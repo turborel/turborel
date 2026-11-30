@@ -1,5 +1,5 @@
-//! The mutations of arrays and row types (RULES.md R-TEST-9, D68): their
-//! equality and order, the operations refused of arrays, element
+//! The mutations of arrays and row types (RULES.md R-TEST-9, D68) cover
+//! their equality and order, the operations refused of arrays, element
 //! reference and assignment, an array's maximum cardinality, ARRAY_AGG's
 //! order, the row value special case, identifier chains, UNNEST's rows,
 //! the record bytes of their parts, a host program's composite arguments
@@ -214,8 +214,8 @@ pub const COMPOSITE: [Mutation; 22] = [
         package: Package::Core,
         breaks: "GET of the DATA of a ROW item is not refused",
         file: "src/db/dynamic/areas.rs",
-        original: "    // or of a row.\n    if area.under_collection(number) || item.code() == code::ROW {",
-        replacement: "    // or of a row.\n    if area.under_collection(number) {",
+        original: "    // have no DATA.\n    if area.under_collection(number) || item.code() == code::ROW {",
+        replacement: "    // have no DATA.\n    if area.under_collection(number) {",
         integration: &["descriptor_nesting::read_into_subordinate_items_20_12"],
         unit: &[],
     },

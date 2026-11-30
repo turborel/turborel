@@ -3,10 +3,10 @@ name = "turborel"
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.89"
-description = "The turborel relational database, as a library: its language SQL-86 and SQL-92 now, as one, extended standard by standard through SQL:2023; transactions that survive a crash; plug-ins. Embedded in a program, or served by turboreld."
+description = "A relational database in Rust, to embed in a program or serve with turboreld. It speaks standard SQL through SQL:2023, with XML, JSON, full-text search, spatial data, property graphs and vectors."
 license = "BSD-2-Clause-Patent"
 repository = "https://github.com/turborel/turborel"
-keywords = ["database", "sql", "relational", "sql-92", "embedded"]
+keywords = ["database", "sql", "relational", "embedded", "dbms"]
 categories = ["database-implementations", "database"]
 readme = "README.md"
 # The test and benchmark targets are declared below, in `test/` and `bench/`.
@@ -14,6 +14,11 @@ autotests = false
 autobenches = false
 
 [dependencies]
+
+[features]
+# Hooks a test waits on in place of a background thread. They are not
+# part of the product, and turborel-test-support turns them on.
+test-hooks = []
 
 [dev-dependencies]
 turborel-test-support = { path = "support" }

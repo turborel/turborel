@@ -1,10 +1,12 @@
-//! \[DESIGN\] The values of a compiled program (RULES.md D841): a leaf
+//! \[DESIGN\] The values of a compiled program (RULES.md D841). A leaf
 //! that is one row of values reading no table is evaluated where it is,
-//! over the frame's slots; a query leaf that plans to one point read of a
-//! whole unique key is read as that point read, and one whose plan kept
-//! is a direct range read as that read (RULES.md D930); any other leaf is
-//! run by the session as the interpreter runs it. And the targets a value is
-//! stored in: a variable or parameter as a whole is its slot, found once.
+//! over the frame's slots. A query leaf that plans to one point read of a
+//! whole unique key is read as that point read. One whose kept plan is a
+//! direct range read is read as that read (RULES.md D930). The session
+//! runs any other leaf as the interpreter runs it.
+//!
+//! The file also finds the targets a value is stored in. A variable or
+//! parameter as a whole is its slot, found once.
 
 use std::sync::{Arc, OnceLock};
 
@@ -28,8 +30,8 @@ pub(super) enum Valued {
     General(Leaf),
 }
 
-/// A row of values evaluated where it is: the leaf's outer expressions,
-/// over the frame, then its row over them.
+/// A row of values evaluated where it is. The leaf's outer expressions are
+/// evaluated over the frame, then its row over them.
 #[derive(Debug)]
 pub(super) struct RowOf {
     pub(super) outer: Vec<Expr>,
@@ -40,11 +42,11 @@ pub(super) struct RowOf {
     pub(super) direct: Option<Direct>,
 }
 
-/// \[DESIGN\] RULES.md D913: a row of values whose outer expressions are
-/// each a slot of the frame, written over the slots themselves. While
-/// each slot holds a value of its type, which its cast gives as it is,
-/// the row so written has the values of the row as bound, and is
-/// evaluated with no outer value copied out of the frame first.
+/// \[DESIGN\] RULES.md D913. A row of values whose outer expressions are
+/// each a slot of the frame, written over the slots themselves. While each
+/// slot holds a value of its type, its cast gives the value as it is. So
+/// the row so written has the values of the row as bound. It is evaluated
+/// with no outer value copied out of the frame first.
 #[derive(Debug)]
 pub(super) struct Direct {
     /// The row, each outer reference the slot it names.
@@ -54,8 +56,8 @@ pub(super) struct Direct {
 }
 
 impl Direct {
-    /// Of the row `row` over the outer expressions `outer`, if each of
-    /// them is a slot.
+    /// The row `row` over the outer expressions `outer` written over the
+    /// slots, if each of them is a slot.
     fn of(row: &[Expr], outer: &[Expr]) -> Option<Direct> {
         let slots =
             outer.iter().map(|e| if let Expr::Dynamic(slot) = e { Some(slot.clone()) } else { None }).collect::<Option<Vec<Slot>>>()?;
@@ -70,8 +72,8 @@ impl Direct {
     }
 }
 
-/// `e`, each outer reference the slot of `slots` it names; one that names
-/// none noted in `missing`.
+/// `e` with each outer reference made the slot of `slots` it names. One
+/// that names none is noted in `missing`.
 fn slotted(e: Expr, slots: &[Slot], missing: &std::cell::Cell<bool>) -> Expr {
     if let Expr::Outer(index, name) = e {
         return slots.get(index).map_or_else(
@@ -94,13 +96,13 @@ pub(super) struct Queried {
     pub(super) reads: Vec<(QualifiedName, u64)>,
     pub(super) point: OnceLock<Option<Arc<Kept>>>,
     /// The plans the program's leaves keep of it (`kept/leaves.rs`), found
-    /// as it is first run: none if it keeps none.
+    /// as it is first run. None if it keeps none.
     pub(super) plans: OnceLock<Option<Arc<LeafPlans>>>,
 }
 
 impl Valued {
-    /// The leaf `leaf` compiled: a row of values that reads nothing is
-    /// evaluated where it is; any other leaf runs as the session runs it.
+    /// The leaf `leaf` compiled. A row of values that reads nothing is
+    /// evaluated where it is. Any other leaf runs as the session runs it.
     pub(super) fn of(leaf: &Leaf) -> Valued {
         let query = &leaf.query;
         let LogicalPlan::Values { rows, .. } = &query.plan else { return Valued::General(leaf.clone()) };
@@ -113,8 +115,8 @@ impl Valued {
         Valued::Row(Box::new(RowOf { outer: query.outer.clone(), row: row.clone(), at: leaf.at, direct }))
     }
 
-    /// The query leaf `leaf` of a SELECT INTO compiled: read as a point
-    /// read once it plans to one.
+    /// The query leaf `leaf` of a SELECT INTO compiled. It is read as a
+    /// point read once it plans to one.
     pub(super) fn of_query(leaf: &Leaf) -> Valued {
         if let LogicalPlan::Values { .. } = &leaf.query.plan {
             return Valued::of(leaf);
@@ -131,8 +133,8 @@ pub(super) struct Stores(pub(super) Vec<Store>);
 /// Where one value is stored.
 #[derive(Debug)]
 pub(super) enum Store {
-    /// [ISO/IEC 9075-2:2023 §9.2] An SQL variable or parameter as a whole:
-    /// its slot and declared type, and where the target is written.
+    /// [ISO/IEC 9075-2:2023 §9.2] An SQL variable or parameter as a whole,
+    /// with its slot and declared type, and where the target is written.
     Slot { at: usize, data_type: DataType, written: usize },
     /// Any other target, assigned as the interpreter assigns it.
     General,
@@ -164,8 +166,8 @@ fn store(spec: &ParameterSpecification, scope: &RoutineScope) -> Store {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §9.2] `value` stored in the slot `store`, as the
-/// SQL variable or parameter it is takes it.
+/// [ISO/IEC 9075-2:2023 §9.2] `value` as an SQL variable or parameter of
+/// `data_type` takes it, for a slot whose target is written at `written`.
 ///
 /// # Errors
 ///

@@ -1,9 +1,10 @@
 //! The mutations of an export's large objects (RULES.md R-TEST-9, D975,
-//! D976): each sent by its locator read and written as its value, in
-//! hexits if binary, its quotes doubled and its characters whole in CSV,
-//! one within a value read whole, the rows of a query that may hold one
-//! read a batch at a time, the transaction the export began ended, native
-//! rows' large objects after their Rows reply, and an import's hexits.
+//! D976) cover each one sent by its locator read and written as its
+//! value, in hexits if binary, its quotes doubled and its characters
+//! whole in CSV, one within a value read whole, the rows of a query that
+//! may hold one read a batch at a time, the transaction the export began
+//! ended, native rows' large objects after their Rows reply, and an
+//! import's hexits.
 
 use super::super::{Mutation, Package};
 
@@ -88,7 +89,7 @@ pub const EXPORTS: [Mutation; 11] = [
     Mutation {
         name: "native-numbered",
         package: Package::Client,
-        breaks: "native rows keep the server's locator, not their own number",
+        breaks: "native rows give a large object a number that none of the octets sent after them carry",
         file: "client/src/export/native.rs",
         original: "            Ok(Lob::of_locator(l.kind(), number, (l.octets(), l.chars())))",
         replacement: "            Ok(Lob::of_locator(l.kind(), number.wrapping_add(7), (l.octets(), l.chars())))",

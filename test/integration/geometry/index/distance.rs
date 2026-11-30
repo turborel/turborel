@@ -2,7 +2,7 @@
 //! as filters and joins, raising what a scan would [ISO/IEC 13249-3:2016
 //! (DIS, SC32 N2593) §5.1.41] (D15, D85, D135).
 
-use super::populated;
+use super::{populated, same_unindexed};
 use crate::common::{rows, state};
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -13,25 +13,15 @@ use turborel::value::Value;
 /// Each query's rows with the index, its plan naming it, and the same
 /// rows without it.
 fn indexed_then_scanned(db: &Database, a: &Session, (index, queries): (&str, &[String])) -> Vec<Vec<String>> {
-    let mut results = Vec::new();
-    for query in queries {
-        let plan = a.physical_plan(query, &Params::new()).unwrap();
-        assert!(plan.contains(index), "{query}\n{plan}");
-        results.push(rows(a, query).unwrap());
-    }
-    a.commit().unwrap();
-    db.drop_index(index).unwrap();
-    for (query, expected) in queries.iter().zip(&results) {
-        assert_eq!(&rows(a, query).unwrap(), expected, "{query}");
-    }
-    results
+    let queries: Vec<&str> = queries.iter().map(String::as_str).collect();
+    same_unindexed(db, a, (index, &queries), (&|_, plan| plan.contains(index), &|_| true))
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.41 Description
-/// 2] D135: ST_Distance compared `<=` or `<` with a limit, either way
-/// round, finds its rows through the R-tree, a polygon at exactly the
-/// limit kept by `<=` alone. A zero limit keeps an intersecting geometry;
-/// a negative or null limit and an empty geometry keep none. Dropping the
+/// 2] D135. ST_Distance compared `<=` or `<` with a limit, either way
+/// round, finds its rows through the R-tree. A polygon at exactly the
+/// limit is kept by `<=` alone. A zero limit keeps an intersecting
+/// geometry. A negative or null limit and an empty geometry keep none. Dropping the
 /// index gives the same rows.
 #[test]
 fn distance_filters_use_windows_and_equal_scans() {
@@ -64,9 +54,9 @@ fn distance_filters_use_windows_and_equal_scans() {
     assert_eq!(results[9], ["1000", "1001"]);
 }
 
-/// Verifies: [DESIGN] D45, D135: a prepared distance comparison fills
-/// both its geometry and its limit each execution, a null limit, a
-/// negative one and an empty geometry finding none.
+/// Verifies: [DESIGN] D45, D135. A prepared distance comparison fills
+/// both its geometry and its limit each execution. A null limit, a
+/// negative one and an empty geometry find none.
 #[test]
 fn distance_windows_bind_parameters() {
     let db = populated();
@@ -95,13 +85,14 @@ fn distance_windows_bind_parameters() {
     );
 }
 
-/// Verifies: [DESIGN] D15, D135: a distance window still raises what a
+/// Verifies: [DESIGN] D15, D135. A distance window still raises what a
 /// scan would. A geometry of another SRID reads every entry, so the error
-/// is raised though no envelope is near, even of a null limit; one beyond
-/// the finite-distance domain leaves the tree uncertified, so a distance
-/// that overflows (22003) is reached; a unit a system cannot convert is
-/// not probed, and its error is the scan's. Another
-/// conjunct that can raise keeps the filter off the index.
+/// is raised though no envelope is near, even of a null limit. A geometry
+/// beyond the finite-distance domain leaves the tree uncertified, so a
+/// distance that overflows (22003) is reached. A unit form the tree cannot
+/// bound, of a unit a system cannot convert or a geodetic one, is not
+/// probed, and its error is the scan's, here a latitude beyond a pole.
+/// Another conjunct that can raise keeps the filter off the index.
 #[test]
 fn distance_windows_preserve_runtime_errors() {
     let db = populated();
@@ -147,10 +138,10 @@ fn distance_windows_preserve_runtime_errors() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.41 Description
-/// 4] D135: a unit form's limit is in the unit named, its window in the
-/// column's own units, so kilometres of an SRID 0 column find the points
-/// within a thousand times as many coordinate units; EXPLAIN shows the
-/// distance scaled. Dropping the index gives the same rows.
+/// 4] D135. A unit form's limit is in the unit named, and its window in
+/// the column's own units. So kilometres of an SRID 0 column find the
+/// points within a thousand times as many coordinate units. EXPLAIN shows
+/// the distance scaled. Dropping the index gives the same rows.
 #[test]
 fn distance_unit_forms_scale_their_windows() {
     let db = super::super::registered();
@@ -177,7 +168,7 @@ fn distance_unit_forms_scale_their_windows() {
     assert_eq!(results[2], ["99", "100", "101"]);
 }
 
-/// Verifies: [ISO/IEC 9075:1992 §7.5] D135: inner, LEFT and FULL joins on
+/// Verifies: [ISO/IEC 9075:1992 §7.5] D135. Inner, LEFT and FULL joins on
 /// a distance limit, a constant or a column of the probing operand, use
 /// the R-tree. A null limit, a null or empty geometry and a negative limit
 /// match nothing and keep their rows with nulls. Dropping the index gives

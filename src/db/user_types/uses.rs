@@ -1,11 +1,11 @@
 //! What references a distinct type, found by binding again each view's
 //! query, each search condition and each generation expression in the
-//! definitions as a statement leaves them: without the type, as DROP TYPE
-//! leaves them [ISO/IEC 9075-2:2023 §11.59 SR4f, SR4h], or with the
-//! privileges a REVOKE leaves [§12.7 GR12]. One that no longer binds
+//! definitions as a statement leaves them. That is without the type, as
+//! DROP TYPE leaves them [ISO/IEC 9075-2:2023 §11.59 SR4f, SR4h], or with
+//! the privileges a REVOKE leaves [§12.7 GR12]. One that then fails to bind
 //! referenced it, by a CAST to it, an array or row type naming it, or a
-//! call of its routines; and each column of a type based on it is lost
-//! with it [§11.59 SR4b, §12.7 GR12h ii].
+//! call of its routines. Each column of a type based on it is lost with it
+//! [§11.59 SR4b, §12.7 GR12h ii].
 
 use std::sync::Arc;
 
@@ -19,29 +19,29 @@ use crate::error::{Result, SqlError};
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §11.59] Drops distinct type `qn`, with each
-    /// type based on it, and its routines [GR8, GR9]: with CASCADE, the
-    /// views, constraints and assertions that reference them, as revoking
-    /// every privilege on them takes them [GR7], and the routines that
-    /// reference them [SR4g], the columns of a type based on them and the
-    /// generated columns that reference them gone already
+    /// type based on it, and its routines [GR8, GR9]. With CASCADE it also
+    /// drops the views, constraints and assertions that reference them, as
+    /// revoking every privilege on them takes them [GR7], and the routines
+    /// that reference them [SR4g]. The columns of a type based on them and
+    /// the generated columns that reference them are gone already
     /// (`Session::dropping_generations`).
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if there is no such type \[SR3\], or, not `cascade`,
-    /// anything references it [SR4]; -910 if, with `cascade`, a column of
+    /// SQLCODE -103 if there is no such type \[SR3\], or, without `cascade`,
+    /// if anything references it [SR4]; -910 if, with `cascade`, a column of
     /// it is still there.
     pub(in crate::db) fn drop_user_type(&mut self, qn: &QualifiedName, cascade: bool) -> Result<Dropped> {
-        match self.catalog.structured_type(qn).cloned() {
-            // [SR4c to SR4e, SR4f iv] What a structured type has more.
-            Some(d) if !cascade => self.structured_unreferenced(&d)?,
-            Some(_) => {}
-            None => {
-                self.user_type_named(qn, "§11.59 SR3")?;
-                // [SR4e, SR4f iv] Its transform groups and casts.
-                if !cascade {
-                    self.no_transform_or_cast(qn)?;
-                }
+        // [SR4c to SR4e, SR4f iv] What a structured type has more.
+        if let Some(d) = self.catalog.structured_type(qn).cloned() {
+            if !cascade {
+                self.structured_unreferenced(&d)?;
+            }
+        } else {
+            self.user_type_named(qn, "§11.59 SR3")?;
+            // [SR4e, SR4f iv] Its transform groups and casts.
+            if !cascade {
+                self.no_transform_or_cast(qn)?;
             }
         }
         let gone = self.types_based_on(qn);
@@ -73,9 +73,9 @@ impl State {
 
     /// [ISO/IEC 9075-2:2023 §11.59 SR4g, GR1, §11.62 GR1] The specific
     /// names of the SQL-invoked routines DROP TYPE with CASCADE of the
-    /// types `gone` drops: those of a parameter or result of a type based
-    /// on one, those whose bodies bind no more without them, and each that
-    /// invokes one of those, at any remove.
+    /// types `gone` drops. These are those of a parameter or result of a
+    /// type based on one, those whose bodies do not bind without them, and
+    /// each that invokes one of those, at any remove.
     pub(in crate::db) fn routines_lost_with(&self, gone: &[QualifiedName]) -> Vec<QualifiedName> {
         if !self.catalog.any_routines() {
             return Vec::new();
@@ -89,15 +89,15 @@ impl State {
 
     /// The columns DROP TYPE with CASCADE loses of each of `types`, one
     /// type or each type of a schema being dropped, in the tables of a
-    /// schema `within` takes: of a type based on them, and generated
-    /// columns that reference them.
+    /// schema `within` takes. These are the columns of a type based on
+    /// them, and the generated columns that reference them.
     pub(in crate::db) fn columns_lost_with(&self, types: &[QualifiedName], within: &dyn Fn(&str) -> bool) -> Vec<Column> {
         let mut gone: Vec<QualifiedName> = Vec::new();
         for qn in types {
             gone.extend(self.types_based_on(qn).into_iter().filter(|t| !gone.contains(t)).collect::<Vec<_>>());
         }
         let mut columns = self.columns_based_on(&gone, within);
-        // Those that invoke a routine lost with them.
+        // Also lost are those that invoke a routine lost with them.
         let routined = self.invoking(&self.routines_lost_with(&gone)).columns.into_iter().filter(|(t, _)| within(&t.auth));
         columns.extend(routined.filter(|c| !columns.contains(c)).collect::<Vec<_>>());
         let after = self.without_types(&gone);
@@ -106,9 +106,9 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §4.2] `qn` and each user-defined type based on
-    /// it: a distinct type whose source type is, a structured type that is
-    /// a subtype of it or has an attribute that is, and those based on
-    /// them in turn, each pass taking one more type at least.
+    /// it. That is a distinct type whose source type is, a structured type
+    /// that is a subtype of it or has an attribute that is, and those based
+    /// on them in turn. Each pass but the last takes one more type at least.
     fn types_based_on(&self, qn: &QualifiedName) -> Vec<QualifiedName> {
         let catalog = &*self.catalog;
         let mut gone = vec![qn.clone()];
@@ -170,10 +170,11 @@ impl State {
     }
 
     /// What binds in these definitions but not in `after`, as `lost`
-    /// takes its refusal: views, CHECKs, domain constraints and
-    /// assertions abandoned, a copy of a domain's constraint on a column
-    /// with the domain's [ISO/IEC 9075:1992 §11.37 SR13-SR16]; and the
-    /// generated columns of the tables of a schema `within` takes, lost.
+    /// takes its refusal. The views, CHECKs, domain constraints and
+    /// assertions are abandoned, and a copy of a domain's constraint on a
+    /// column goes with the domain's [ISO/IEC 9075:1992 §11.37 SR13 to
+    /// SR16]. The generated columns of the tables of a schema `within`
+    /// takes are lost.
     pub(in crate::db) fn unbound_in(&self, after: &State, lost: &dyn Fn(&SqlError) -> bool, within: &dyn Fn(&str) -> bool) -> Abandoned {
         let gone = |r: Result<()>| r.is_err_and(|e| lost(&e));
         let views = self.catalog.views().into_iter().filter(|v| gone(view_degree(after, v).map(|_| ()))).map(|v| v.name.clone()).collect();
@@ -206,10 +207,10 @@ impl State {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §11.59 SR4] That nothing references distinct
-/// type `qn`, with RESTRICT: no column is of a type based on it, nor on a
-/// type of `gone`, those based on it \[SR4b\]; no other type is based on
-/// it [SR4f v]; and no view, constraint or generated column, in
+/// [ISO/IEC 9075-2:2023 §11.59 SR4] Checks that nothing references the
+/// distinct type `qn`, with RESTRICT. No column is of a type based on it,
+/// nor on a type of `gone`, those based on it \[SR4b\]. No other type is
+/// based on it [SR4f v]. No view, constraint or generated column, in
 /// `abandoned`, references it or calls its routines [SR4f, SR4h].
 fn unreferenced(qn: &QualifiedName, gone: &[QualifiedName], columns: &[Column], abandoned: &Abandoned) -> Result<()> {
     let cascade = "so it is dropped only with CASCADE";

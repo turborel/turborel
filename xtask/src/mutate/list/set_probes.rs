@@ -1,15 +1,16 @@
 //! The mutations of set-shaped access on a key planned as index probes
-//! (RULES.md R-TEST-9, D773 to D779): a subquery of many rows made a semi
-//! join; two empty grouping sets taken as one row; the right's keys probed
-//! without DISTINCT; a semi join's probes taken whether chosen or not; a
-//! null bound probing the equalities alone; a bound's constant left out;
-//! a bound's range not priced; a null collection taken as elements; the
-//! object rows of UPDATE and DELETE planned without semi joins; a product
-//! taken as one row by its left; a filter over a product judged untyped;
-//! a range join priced against no probe of fixed columns; and a lateral
-//! derived table bound as a derived table, one of nothing before it bound
-//! laterally, its derived column list or its FETCH left out; a lateral's
-//! collection of one row taken as raising, and COLLECT of one row too.
+//! (RULES.md R-TEST-9, D773 to D779) cover a subquery of many rows made a
+//! semi join; two empty grouping sets taken as one row; the right's keys
+//! probed without DISTINCT; a semi join's probes taken whether chosen or
+//! not; a null bound probing the equalities alone; a bound's constant left
+//! out; a bound's range not priced; a null collection taken as elements;
+//! the object rows of UPDATE and DELETE planned without semi joins; a
+//! product taken as one row by its left; a filter over a product judged
+//! untyped; a range join priced against no probe of fixed columns; and a
+//! lateral derived table bound as a derived table, one of nothing before
+//! it bound laterally, its derived column list or its FETCH left out; a
+//! lateral's collection of one row taken as raising, and COLLECT of one
+//! row too.
 
 use super::{Mutation, Package};
 

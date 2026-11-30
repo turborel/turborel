@@ -1,7 +1,7 @@
-//! The manual's examples (`doc/`), run as printed: each block of SQL of a
-//! page run by the client, in one session, in the page's order, and what
-//! the client shows compared with the block of output printed after it,
-//! which every example of a page tested shows.
+//! The manual's examples (`doc/`), run as printed. Each block of SQL of a
+//! page is run by the client, in one session, in the page's order. What
+//! the client shows is compared with the block of output printed after
+//! it, which every example of a page tested shows.
 //! The client runs with `--null NULL`, as the manual says its examples do.
 
 mod altered;
@@ -18,6 +18,7 @@ mod information;
 mod literals;
 mod monitoring;
 mod partitioning;
+mod privileges;
 mod uuids;
 mod vector;
 mod xml;
@@ -36,7 +37,7 @@ use crate::common::{Running, Scratch, command, options, start};
 /// What the manual's examples show a null value as.
 const NULL_SHOWN: &str = "NULL";
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D42: the examples of CANCEL
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D42. The examples of CANCEL
 /// CONNECTION and END CONNECTION run as printed, by the database's owner,
 /// ANN, as connection 1, beside BOB's, connection 2.
 #[test]
@@ -51,7 +52,7 @@ fn the_connection_statements_run_as_printed() {
     drop(bob);
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D43: the examples of ALTER
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D43. The examples of ALTER
 /// DATABASE run as printed, by the database's owner, ANN, beside the user
 /// BOB.
 #[test]
@@ -76,8 +77,8 @@ const SHELL_PROMPT: &str = "$ ";
 enum Example {
     /// Its SQL, and the output printed after it, if any is.
     Sql { sql: String, shown: Option<String> },
-    /// A session at a shell's prompt: the lines typed, each `$ ` and a
-    /// command, and what each printed after it.
+    /// A session at a shell's prompt. It holds the lines typed, each `$ `
+    /// and a command, and what each printed after it.
     Shell(String),
 }
 
@@ -99,9 +100,9 @@ fn examples(page: &str) -> Vec<Example> {
     examples_in(&text_of(page))
 }
 
-/// The examples of `text`: each block of SQL, and the block of output
-/// that follows it, past blank lines alone, if one does; and each block
-/// of a session at a shell's prompt.
+/// The examples of `text`. They are each block of SQL, and the block of
+/// output that follows it, past blank lines alone, if one does. They are
+/// also each block of a session at a shell's prompt.
 fn examples_in(text: &str) -> Vec<Example> {
     let mut lines = text.lines().peekable();
     let mut found = Vec::new();
@@ -154,7 +155,7 @@ fn shown_over(agent: &mut Agent<Dialer>, mut given: turborel_cli::Options, sql: 
 }
 
 /// The client, connected to `server` as `user`, its session kept from one
-/// example to the next; dropped, its connection before its server.
+/// example to the next. It drops its connection before its server.
 struct Client {
     agent: Agent<Dialer>,
     user: String,
@@ -180,15 +181,15 @@ impl Client {
         shown_over(&mut self.agent, given, sql)
     }
 
-    /// Runs each example of SQL of `page`, in order: each shows the output
-    /// printed after it. How many there were.
+    /// Runs each example of SQL of `page`, in order. Each shows the output
+    /// printed after it. It returns how many there were.
     fn page(&mut self, page: &str) -> usize {
         self.run(page, &examples(page), None)
     }
 
-    /// Runs `all`, examples of `page`, in order: each shows the output
-    /// printed after it; a session at a shell's prompt is run if
-    /// `scratch` holds its files, else passed over. How many there were.
+    /// Runs `all`, examples of `page`, in order. Each shows the output
+    /// printed after it. A session at a shell's prompt is run if `scratch`
+    /// holds its files, else passed over. It returns how many there were.
     fn run(&mut self, page: &str, all: &[Example], scratch: Option<&Scratch>) -> usize {
         for (n, example) in all.iter().enumerate() {
             match (example, scratch) {
@@ -204,10 +205,10 @@ impl Client {
         all.len()
     }
 
-    /// Runs `session`, typed at a shell's prompt: each `cat` shows a file
-    /// it writes in `scratch`; each `turborel` runs as its command line
-    /// says, at the client's server, and shows, its output and failures as
-    /// a terminal shows them, the lines printed after it.
+    /// Runs `session`, typed at a shell's prompt. Each `cat` shows a file it
+    /// writes in `scratch`. Each `turborel` runs as its command line says,
+    /// at the client's server. Its output and failures, as a terminal shows
+    /// them, are the lines printed after it.
     fn session(&mut self, session: &str, scratch: &Scratch) {
         let mut lines = session.lines().peekable();
         while let Some(typed) = lines.next() {
@@ -255,8 +256,8 @@ impl Client {
     }
 
     /// Runs the examples of the section `heading` of `page`, SQL and
-    /// sessions at a shell's prompt alike, their files in `scratch`. How
-    /// many there were.
+    /// sessions at a shell's prompt alike, their files in `scratch`. It
+    /// returns how many there were.
     fn section(&mut self, page: &str, heading: &str, scratch: &Scratch) -> usize {
         let text = text_of(page);
         let (_, from) = text.split_once(&format!("\n{heading}\n")).unwrap_or_else(|| panic!("{page} has no {heading}"));
@@ -265,7 +266,7 @@ impl Client {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8: the User's Guide's examples, of
+/// Verifies: [DESIGN] RULES.md R-DOC-8. The User's Guide's examples, of
 /// Getting Started on, run as printed, one session's, as ANN.
 #[test]
 fn the_users_guide_runs_as_printed() {
@@ -278,10 +279,11 @@ fn the_users_guide_runs_as_printed() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8: the SQL Reference Manual's
+/// Verifies: [DESIGN] RULES.md R-DOC-8. The SQL Reference Manual's
 /// examples of value expressions, predicates, query expressions and
-/// JSON_TABLE, of the tables the first makes, and INSERT's with UPDATE's, and with
-/// DELETE's, of the table the first makes, run as printed, as ANN.
+/// JSON_TABLE, of the tables the first makes, run as printed, as ANN. So
+/// do INSERT's with UPDATE's, and with DELETE's, of the table the first
+/// makes.
 #[test]
 fn the_reference_manuals_examples_run_as_printed() {
     let chapters = ["sql/04-expressions.md", "sql/05-predicates.md", "sql/06-queries.md", "sql/13-json-table.md"];
@@ -296,7 +298,7 @@ fn the_reference_manuals_examples_run_as_printed() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D84: the SQL Reference Manual's
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D84. The SQL Reference Manual's
 /// chapter of the SQL/JSON path language runs as printed, as ANN, and the
 /// guide to JSON data, which makes ANN's schema itself, does too.
 #[test]
@@ -310,7 +312,7 @@ fn the_json_examples_run_as_printed() {
     assert!(ann.page("data/03-json.md") > 0, "the guide shows its examples' output");
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D64: the examples of TRUNCATE
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D64. The examples of TRUNCATE
 /// TABLE run as printed, as ANN.
 #[test]
 fn the_truncate_examples_run_as_printed() {
@@ -340,9 +342,10 @@ fn the_savepoint_examples_run_as_printed() {
     assert!(ann.section("user/06-transactions.md", "## Savepoints", &scratch) > 0, "the section shows its examples");
 }
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D92: the examples of
-/// CREATE INDEX of key parts that are expressions run as printed, as ANN:
-/// those of table PARCELS, made, read through its indexes and refused.
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D92. The examples of
+/// CREATE INDEX of key parts that are expressions run as printed, as ANN.
+/// They are those of table PARCELS, made, read through its indexes and
+/// refused.
 #[test]
 fn the_expression_index_examples_run_as_printed() {
     let db = Database::new();
@@ -354,10 +357,9 @@ fn the_expression_index_examples_run_as_printed() {
     assert_eq!(ann.run(page, &parcels, None), 2, "it shows its examples' output");
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D65, D66: the examples of CREATE
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D65, D66. The examples of CREATE
 /// TABLE run as printed, as ANN, those of LIKE and AS, of UNIQUE NULLS
-/// NOT DISTINCT, and of node and edge tables (D143), among
-/// them.
+/// NOT DISTINCT, and of node and edge tables (D143), among them.
 #[test]
 fn the_create_table_examples_run_as_printed() {
     let db = Database::new();
@@ -366,7 +368,7 @@ fn the_create_table_examples_run_as_printed() {
     assert!(ann.page("sql/statements/create-table.md") > 0, "it shows its examples' output");
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D36: the Operator's Guide's
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D36. The Operator's Guide's
 /// examples of settings and of the server's connections run as printed, by
 /// the database's owner, ANN.
 #[test]
@@ -380,7 +382,7 @@ fn the_operators_guide_runs_as_printed() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D58: the SQL Reference Manual's
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D58. The SQL Reference Manual's
 /// examples of dynamic SQL that direct SQL runs, of SQL descriptor areas
 /// and EXECUTE IMMEDIATE, run as printed, as ANN, one page after another.
 #[test]
@@ -398,7 +400,7 @@ fn the_dynamic_sql_examples_run_as_printed() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D89: the examples of the
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D89. The examples of the
 /// JSON type run as printed, through the client, as ANN, so a value of it
 /// crosses the wire both ways.
 #[test]
@@ -409,7 +411,7 @@ fn the_json_type_examples_run_as_printed() {
     assert!(ann.page("sql/12-json-type.md") > 0, "it shows its examples' output");
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D69: the examples of CREATE TYPE,
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D69. The examples of CREATE TYPE,
 /// then those of DROP TYPE of its types and table, run as printed, as ANN.
 #[test]
 fn the_distinct_type_examples_run_as_printed() {
@@ -421,9 +423,10 @@ fn the_distinct_type_examples_run_as_printed() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D81: the examples of the
-/// statements of structured types, each page in a session of its own, as
-/// ANN: ALTER TYPE, CREATE METHOD, the casts and the orderings.
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D81. The examples of the
+/// statements of structured types, ALTER TYPE, CREATE METHOD, the casts
+/// and the orderings, run as printed, each page in a session of its own,
+/// as ANN.
 #[test]
 fn the_structured_type_examples_run_as_printed() {
     let pages = [
@@ -441,7 +444,7 @@ fn the_structured_type_examples_run_as_printed() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D81: the examples of the transform
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D81. The examples of the transform
 /// statements and SET TRANSFORM GROUP, each page in a session of its own,
 /// as ANN.
 #[test]
@@ -459,7 +462,7 @@ fn the_transform_examples_run_as_printed() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8: the examples of CREATE TRIGGER,
+/// Verifies: [DESIGN] RULES.md R-DOC-8. The examples of CREATE TRIGGER,
 /// then those of DROP TRIGGER, run as printed, as ANN.
 #[test]
 fn the_trigger_examples_run_as_printed() {
@@ -471,7 +474,7 @@ fn the_trigger_examples_run_as_printed() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8: the examples of CREATE FUNCTION,
+/// Verifies: [DESIGN] RULES.md R-DOC-8. The examples of CREATE FUNCTION,
 /// CREATE PROCEDURE, CALL, RETURN and DROP ROUTINE run as printed, in
 /// that order, as ANN.
 #[test]
@@ -491,7 +494,7 @@ fn the_routine_examples_run_as_printed() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8: the examples of the SQL/PSM
+/// Verifies: [DESIGN] RULES.md R-DOC-8. The examples of the SQL/PSM
 /// statements, BEGIN, DECLARE HANDLER, SET, CASE, IF, LOOP, WHILE,
 /// REPEAT, FOR, LEAVE, ITERATE, SIGNAL and RESIGNAL, and of the PTF
 /// statements, PIPE ROW and COPY DESCRIPTOR, each page in a database of
@@ -529,7 +532,7 @@ fn spatial_database() -> Database {
     Database::new()
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D85: the SQL Reference Manual's
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D85. The SQL Reference Manual's
 /// chapter of spatial data, and the guide to it, each in a database of
 /// its own with GEOMETRY registered, run as printed, as ANN.
 #[test]
@@ -541,7 +544,7 @@ fn the_spatial_examples_run_as_printed() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11] RULES.md
-/// R-DOC-8: the SQL Reference Manual's chapter of topology-geometry runs
+/// R-DOC-8. The SQL Reference Manual's chapter of topology-geometry runs
 /// as printed, as ANN.
 #[test]
 fn the_topology_examples_run_as_printed() {
@@ -550,7 +553,7 @@ fn the_topology_examples_run_as_printed() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15] RULES.md
-/// R-DOC-8: the SQL Reference Manual's chapter of linear referencing runs
+/// R-DOC-8. The SQL Reference Manual's chapter of linear referencing runs
 /// as printed, as ANN.
 #[test]
 fn the_linear_referencing_examples_run_as_printed() {
@@ -558,16 +561,15 @@ fn the_linear_referencing_examples_run_as_printed() {
     assert!(Client::of(&db, "ANN").page("sql/17-linear-referencing.md") > 0, "it shows its examples' output");
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D129: the SQL
-/// Reference Manual's chapter of spatial networks and shortest paths runs
-/// as printed, as ANN.
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D129. The SQL Reference Manual's
+/// chapter of spatial networks and shortest paths runs as printed, as ANN.
 #[test]
 fn the_spatial_network_examples_run_as_printed() {
     let db = spatial_database();
     assert!(Client::of(&db, "ANN").page("sql/18-spatial-networks.md") > 0, "it shows its examples' output");
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D85: the examples of CREATE INDEX
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D85. The examples of CREATE INDEX
 /// run as printed, as ANN, of its table STAFF and a view V of it, with
 /// GEOMETRY registered for its R-tree of locations.
 #[test]
@@ -582,7 +584,7 @@ fn the_create_index_examples_run_as_printed() {
     assert!(Client::of(&db, "ANN").page("sql/statements/create-index.md") > 0, "it shows its examples' output");
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8: the SQL Reference Manual's
+/// Verifies: [DESIGN] RULES.md R-DOC-8. The SQL Reference Manual's
 /// chapters of full-text search and its patterns, and the guide to it,
 /// each in a database of its own, run as printed, as ANN, each file a
 /// page shows made imported.

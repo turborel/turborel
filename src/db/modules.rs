@@ -1,14 +1,14 @@
 //! SQL-server modules [ISO/IEC 9075-4:2006 draft §4.1, §9.21, §9.22]
-//! (Feature P001): defined, of a schema statement or a `<schema
+//! (Feature P001), defined by a schema statement or a `<schema
 //! definition>`, and dropped.
 //!
 //! A module's routines are routines of its schema whose descriptors name
-//! it, read in the module (`binder::definition_of`), which hold no
-//! privilege of their own: EXECUTE on the module is what invokes them
-//! [§8.1 SR1] (`binder::held`). Its declared local temporary tables are
-//! the catalog's, in its own schema (`catalog::module_schema`), each
-//! session with an instance of each (`db/temporary.rs`). A routine of it
-//! that goes takes the module with it [§9.2 GR2a, §10.3 GR7]: DROP
+//! it, read in the module (`binder::definition_of`). They hold no
+//! privilege of their own, because EXECUTE on the module is what invokes
+//! them [§8.1 SR1] (`binder::held`). Its declared local temporary tables
+//! are the catalog's, in its own schema (`catalog::module_schema`), and
+//! each session has an instance of each (`db/temporary.rs`). A routine of
+//! it that goes takes the module with it [§9.2 GR2a, §10.3 GR7]. So DROP
 //! MODULE, with CASCADE, is the one way any of it goes.
 
 use std::slice;
@@ -31,16 +31,16 @@ mod privileges;
 
 impl State {
     /// [ISO/IEC 9075-4:2006 draft §9.21] CREATE MODULE `m`, its name, if
-    /// written without a schema, of schema `schema`: its descriptor, its
-    /// declared tables, given `made`'s storage if given, the generators of
-    /// their identity columns their epochs from `epochs`, and its routines,
-    /// and EXECUTE on it granted the owner of its schema by `_SYSTEM`
-    /// \[GR2\].
+    /// written without a schema, of schema `schema`. It makes its
+    /// descriptor, its declared tables, given `made`'s storage if given,
+    /// the generators of their identity columns, with their epochs from
+    /// `epochs`, and its routines. EXECUTE on it is granted the owner of its
+    /// schema by `_SYSTEM` \[GR2\].
     ///
     /// # Errors
     ///
     /// SQLCODE -103 for a Syntax Rule it breaks [SR2, SR5, §9.24 SR3;
-    /// ISO/IEC 9075-2:2023 §10.3 SR1]; a table's or a routine's.
+    /// ISO/IEC 9075-2:2023 §10.3 SR1]. A table's or a routine's errors.
     pub(super) fn create_module(
         &mut self,
         (schema, zone): (&str, i16),
@@ -49,7 +49,7 @@ impl State {
     ) -> Result<Defined> {
         let qn = qualify(&m.name, schema);
         self.new_module(&qn).or_at(m.name.at)?;
-        // [SR7] its names without a schema are of its default schema.
+        // [SR7] Its names without a schema are of its default schema.
         let names = m.schema.clone().unwrap_or_else(|| qn.auth.clone());
         if !self.catalog.schema_exists(&names) {
             let msg = format!("[ISO/IEC 9075-4:2006 draft §9.21 GR3c] there is no schema {names}, the default of module {qn}");
@@ -69,7 +69,7 @@ impl State {
             // [ISO/IEC 9075-4:2006 draft §19.4 Description 7, 8]
             stamps: Stamps::at(self.stamp),
         };
-        // There first, so its routines are read with its SQL-path.
+        // The module is put there first, so its routines are read with its SQL-path.
         self.put_module(desc.clone());
         let own = module_schema(&qn);
         let mut built = Made::default();
@@ -87,8 +87,8 @@ impl State {
         Ok(Defined { made: Some(built), locks, ..Defined::default() })
     }
 
-    /// That `qn` may name a module defined now: its schema is there, and
-    /// holds no module of the name [§9.21 SR2].
+    /// Checks that `qn` may name a module defined now. Its schema must be
+    /// there and hold no module of the name [§9.21 SR2].
     fn new_module(&self, qn: &QualifiedName) -> Result<()> {
         if !self.catalog.schema_exists(&qn.auth) {
             let msg = format!("[ISO/IEC 9075-4:2006 draft §9.21 SR2] there is no schema {}", qn.auth);
@@ -101,14 +101,14 @@ impl State {
     }
 
     /// The routines `routines` of the module `desc`, each read again in it,
-    /// so MODULE.T names its declared tables [§12.8 GR3b]: the locks they
-    /// take, and whether the privileges their bodies need are all held
-    /// grantably [§9.21 GR2].
+    /// so MODULE.T names its declared tables [§12.8 GR3b]. It gives the
+    /// locks they take, and whether the privileges their bodies need are
+    /// all held grantably [§9.21 GR2].
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if one is named in another schema than the module's
-    /// [§9.24 SR3]; a routine's, placed in the statement.
+    /// [§9.24 SR3]. A routine's errors, placed in the statement.
     fn module_routines(&mut self, desc: &ModuleDesc, routines: &[RoutineDefinition]) -> Result<(Vec<(QualifiedName, LockMode)>, bool)> {
         let (mut locks, mut grantable) = (Vec::new(), true);
         let home = Home { schema: &desc.name.auth, names: &desc.schema, module: Some(&desc.name.ident) };
@@ -132,8 +132,9 @@ impl State {
 
     /// [ISO/IEC 9075-4:2006 draft §12.8] The declared local temporary
     /// table `t` of a module, in its own schema `own`, its other names
-    /// without a schema of schema `names`: described, in the catalog, given
-    /// `made`'s storage if given; its name, and what it was given.
+    /// without a schema of schema `names`. It is described and put in the
+    /// catalog, given `made`'s storage if given. It gives its name, and what
+    /// it was given.
     ///
     /// # Errors
     ///
@@ -168,14 +169,14 @@ impl State {
         Ok((qn, table))
     }
 
-    /// The modules of `<schema definition>` `s`, made once its routines
-    /// are, their declared tables' storage put in `built`: and whether a
-    /// privilege on one it would grant was not.
+    /// Makes the modules of `<schema definition>` `s`, once its routines
+    /// are made, and puts their declared tables' storage in `built`. It
+    /// says whether a privilege on one it would grant was not granted.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if one is named in another schema than `s` [§9.21
-    /// SR1]; as `create_module`'s.
+    /// SR1]. As `create_module`.
     pub(super) fn schema_modules(
         &mut self,
         s: &Schema,
@@ -194,11 +195,11 @@ impl State {
         self.schema_module_grants(s)
     }
 
-    /// [ISO/IEC 9075-4:2006 draft §9.22] DROP MODULE `qn`: its routines,
-    /// with CASCADE each routine that invokes one and each view, constraint,
-    /// generated column and trigger that does, and the modules of those
-    /// routines, dropped too [GR1]; its descriptor, with its privileges,
-    /// its routines and its declared tables, destroyed [GR2].
+    /// [ISO/IEC 9075-4:2006 draft §9.22] DROP MODULE `qn`. Its routines are
+    /// dropped [GR1]. With CASCADE so is each routine that invokes one, each
+    /// view, constraint, generated column and trigger that does, and the
+    /// modules of those routines. Its descriptor is destroyed, with its
+    /// privileges, its routines and its declared tables [GR2].
     ///
     /// # Errors
     ///
@@ -214,18 +215,18 @@ impl State {
         let refused =
             |first: String| format!("[ISO/IEC 9075-4:2006 draft §9.22 SR3] {first} invokes a routine of module {qn}: drop it with CASCADE");
         let mut dropped = self.drop_invoked(&own, cascade, &refused)?;
-        // A module whose routines are gone already.
+        // The module may be gone already with its routines.
         if self.catalog.module(qn).is_some() {
             dropped.absorb(self.remove_modules(slice::from_ref(qn))?);
         }
         Ok(dropped)
     }
 
-    /// The routines of specific names `gone`, with every routine of a
-    /// module one of them is of, and each routine that invokes one of
-    /// those, at any remove: those a drop of them takes, as a routine of a
-    /// module goes with its module [§9.2 GR2a, §10.3 GR7]; and those
-    /// modules.
+    /// The routines a drop of the routines of specific names `gone` takes,
+    /// and the modules it takes. A routine of a module goes with its module
+    /// [§9.2 GR2a, §10.3 GR7]. So they are `gone`, every routine of a module
+    /// one of them is of, and each routine that invokes one of those, at
+    /// any remove.
     pub(super) fn module_closure(&self, mut gone: Vec<QualifiedName>) -> (Vec<QualifiedName>, Vec<QualifiedName>) {
         let mut modules: Vec<QualifiedName> = Vec::new();
         loop {
@@ -246,13 +247,13 @@ impl State {
         }
     }
 
-    /// The descriptors of the modules `modules`, their routines gone
-    /// already, destroyed, with their declared tables [§9.22 GR2]: what
-    /// was taken away.
+    /// Destroys the descriptors of the modules `modules`, whose routines
+    /// are gone already, with their declared tables [§9.22 GR2]. It gives
+    /// what was taken away.
     ///
     /// # Errors
     ///
-    /// As `drop_table`'s.
+    /// As `drop_table`.
     pub(super) fn remove_modules(&mut self, modules: &[QualifiedName]) -> Result<Dropped> {
         let mut dropped = Dropped::default();
         for qn in modules {
@@ -271,8 +272,8 @@ impl State {
     }
 
     /// [ISO/IEC 9075-4:2006 draft §9.2 GR1, GR3] The modules DROP SCHEMA
-    /// `auth` drops: those of the schema, and those whose default schema
-    /// is it, or whose SQL-path names it.
+    /// `auth` drops. They are those of the schema, and those whose default
+    /// schema is it or whose SQL-path names it.
     pub(super) fn modules_of_schema(&self, auth: &str) -> Vec<QualifiedName> {
         let naming = |m: &&ModuleDesc| m.name.auth == auth || m.schema == auth || m.path.iter().any(|s| s == auth);
         self.catalog.modules().into_iter().filter(naming).map(|m| m.name.clone()).collect()
@@ -287,15 +288,14 @@ impl State {
 }
 
 /// [ISO/IEC 9075-4:2006 draft §9.21 SR4 to SR6] The SQL-path of the module
-/// `qn` of the `<schema name list>` `written`, if one is, in the catalog
-/// `ours`: the schemas it
-/// names; else its own schema's alone, the implementation-defined path SR4
-/// leaves.
+/// `qn`, in the catalog `ours`. It is the schemas the `<schema name list>`
+/// `written` names, if one is written. Else it is its own schema's alone,
+/// the implementation-defined path SR4 leaves.
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if a schema of it is of another catalog [SR5], or it names
-/// one twice [ISO/IEC 9075-2:2023 §10.3 SR1].
+/// SQLCODE -103 if a schema of it is of another catalog [SR5], or if it
+/// names one twice [ISO/IEC 9075-2:2023 §10.3 SR1].
 fn module_path(qn: &QualifiedName, written: Option<&[(Option<String>, String)]>, ours: &str) -> Result<Vec<String>> {
     let Some(list) = written else { return Ok(vec![qn.auth.clone()]) };
     let mut path: Vec<String> = Vec::new();

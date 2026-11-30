@@ -1,8 +1,8 @@
-//! The transport under the protocol, against a real server: requests
-//! pipelined and their replies, over TCP and over TLS read by the worker
-//! itself; a client half closed; TLS's key updates and close_notify; a
-//! slow or idle client over TLS; and a server stopping with replies in
-//! flight (RULES.md D42, D230-D236).
+//! The transport under the protocol, against a real server (RULES.md D42,
+//! D230 to D235). The tests cover requests pipelined and their replies,
+//! over TCP and over TLS read by the worker itself. They cover a client
+//! half closed, TLS's key updates and close_notify, and a slow or idle
+//! client over TLS. They cover a server stopping with replies in flight.
 
 use std::io::{BufReader, Read, Write};
 use std::net::{Shutdown, TcpStream};
@@ -61,7 +61,7 @@ impl<S: Read + Write> Hand<S> {
         stream.flush().unwrap();
     }
 
-    /// The next reply; none once the server has closed.
+    /// The next reply, or none once the server has closed.
     fn receive(&mut self) -> Option<Reply> {
         let mut head = [0_u8; HEADER];
         self.stream.read_exact(&mut head).ok()?;
@@ -84,7 +84,18 @@ impl<S: Read + Write> Hand<S> {
             match self.receive().unwrap() {
                 Reply::Rows(rows) => found.extend(rows.iter().map(|r| r[0].to_string())),
                 Reply::Complete(_) => return found,
-                other => panic!("{other:?}"),
+                other @ (Reply::Challenge(_)
+                | Reply::Ready { .. }
+                | Reply::Prepared { .. }
+                | Reply::Description(_)
+                | Reply::Suspended
+                | Reply::Error(_)
+                | Reply::Lob(_)
+                | Reply::Notice(_)
+                | Reply::Status { .. }
+                | Reply::Pong
+                | Reply::Debug(_)
+                | Reply::Event(_)) => panic!("{other:?}"),
             }
         }
     }
@@ -129,9 +140,9 @@ fn pipelined<S: Read + Write>(hand: &mut Hand<S>) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D45, D231: requests a client pipelines are
+/// Verifies: [DESIGN] RULES.md D45, D231. Requests a client pipelines are
 /// each answered, in order, their replies sent together, in the clear and
-/// over TLS; a pipeline whose replies pass SERVER.BATCH_BYTES is answered
+/// over TLS. A pipeline whose replies pass SERVER.BATCH_BYTES is answered
 /// whole too, a batch at a time.
 #[test]
 fn pipelined_requests_are_answered_in_order() {
@@ -145,8 +156,8 @@ fn pipelined_requests_are_answered_in_order() {
     pipelined(&mut Hand::hello(TcpStream::connect(server.address).unwrap()));
 }
 
-/// Verifies: [DESIGN] RULES.md D230: over TLS, the worker reads and writes
-/// the session itself: a request longer than a TLS record is read whole, a
+/// Verifies: [DESIGN] RULES.md D230. Over TLS, the worker reads and writes
+/// the session itself. A request longer than a TLS record is read whole, a
 /// result longer than the sockets hold is sent whole, and a key update
 /// the client asks for amid requests is answered, the requests after it
 /// read under the new keys.
@@ -170,11 +181,11 @@ fn over_tls_the_worker_reads_and_writes_the_session_itself() {
     assert!(rest.is_empty(), "closed by close_notify, nothing after");
 }
 
-/// Verifies: [DESIGN] RULES.md D42, D234, D335: a client that closes its
+/// Verifies: [DESIGN] RULES.md D42, D234, D335. A client that closes its
 /// side after its requests hears every reply, however long a loaded
-/// machine runs them, as each has a request sent ahead of it; the last,
+/// machine runs them, as each has a request sent ahead of it. The last,
 /// with none, may be cancelled as its client gone, so its reply is not
-/// asked. Then the connection closes; it did not terminate its session,
+/// asked. Then the connection closes. It did not terminate its session,
 /// which is rolled back [ISO/IEC 9075:1992 §20.1 GR2a].
 #[test]
 fn a_half_closed_client_hears_every_reply() {
@@ -196,18 +207,18 @@ fn a_half_closed_client_hears_every_reply() {
     for _ in 0..5 {
         assert!(hand.rows().is_empty(), "deleted in its transaction");
     }
-    // The last request's replies, or its cancel, then the end: the
+    // The last request's replies or its cancel come, and then the
     // connection closes.
     while hand.receive().is_some() {}
     let mut c = server.connect("X");
     assert_eq!(rows(&c.query("SELECT COUNT(*) FROM T").unwrap()), ["10"], "rolled back");
 }
 
-/// Verifies: [DESIGN] RULES.md D234, D335: a request that runs longer
+/// Verifies: [DESIGN] RULES.md D234, D335. A request that runs longer
 /// than the watch on its client waits to look, with a request sent ahead
 /// of it in the connection's inbox, is answered though its client shut its
-/// side after both: the end of the stream with requests held tells the
-/// client is not gone. Regression test (R-TEST-7): the watch took the end
+/// side after both. The end of the stream with requests held tells the
+/// client is not gone. Regression test (R-TEST-7). The watch took the end
 /// of the stream for the client gone once the inbox, not the socket, held
 /// what was sent ahead, and cancelled what ran.
 #[test]
@@ -226,10 +237,10 @@ fn a_half_closed_clients_long_request_runs_to_its_end() {
     while hand.receive().is_some() {}
 }
 
-/// Verifies: [DESIGN] RULES.md D230, D234: a TLS client whose socket
-/// closes without close_notify is lost, never taken to have ended: its
+/// Verifies: [DESIGN] RULES.md D230, D234. A TLS client whose socket
+/// closes without close_notify is lost, never taken to have ended. Its
 /// session is rolled back, as a connection lost [ISO/IEC 9075:1992 §20.1
-/// GR2a]; one that ends with close_notify hears the server's.
+/// GR2a]. One that ends with close_notify hears the server's.
 #[test]
 fn a_tls_client_closed_without_close_notify_is_lost() {
     let pki = pki("transport-close-notify");
@@ -251,9 +262,9 @@ fn a_tls_client_closed_without_close_notify_is_lost() {
     c.terminate().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D42, D234: over TLS, a client that stops
+/// Verifies: [DESIGN] RULES.md D42, D234. Over TLS, a client that stops
 /// taking its rows, or sends nothing, for SERVER.IDLE_TIMEOUT_MS is let
-/// go: its worker freed, its session rolled back and its place freed.
+/// go. Its worker is freed, its session rolled back and its place freed.
 #[test]
 fn a_slow_or_idle_tls_client_is_let_go() {
     let pki = pki("transport-tls-slow");
@@ -280,9 +291,9 @@ fn a_slow_or_idle_tls_client_is_let_go() {
     reconnect().expect("its place freed");
 }
 
-/// Verifies: [DESIGN] RULES.md D42, D235: a server told to stop finishes
+/// Verifies: [DESIGN] RULES.md D42, D235. A server told to stop finishes
 /// the request it runs and sends its replies whole before it closes the
-/// connection; a request pipelined behind it is not run, the client told
+/// connection. A request pipelined behind it is not run, the client told
 /// the server stops.
 #[test]
 fn a_server_stopping_sends_the_replies_in_flight() {
@@ -317,10 +328,10 @@ fn a_server_stopping_sends_the_replies_in_flight() {
     assert_eq!(cursor.fetch().unwrap().unwrap()[0].to_string(), "mine", "committed");
 }
 
-/// Verifies: [DESIGN] RULES.md D232, D235: a server told to stop a second
+/// Verifies: [DESIGN] RULES.md D232, D235. A server told to stop a second
 /// time hurries, and lets go a client that takes none of its rows, the
 /// worker waiting on it in the write stopping, though SERVER.IDLE_TIMEOUT_MS
-/// is 0, no limit; the client is closed, its session rolled back.
+/// is 0, no limit. The client is closed, its session rolled back.
 #[test]
 fn a_hurried_server_lets_go_a_client_taking_no_rows() {
     use turborel_server::native::Native;
@@ -353,7 +364,7 @@ fn a_hurried_server_lets_go_a_client_taking_no_rows() {
     assert_eq!(cursor.fetch().unwrap().unwrap()[0].to_string(), "4000", "rolled back");
 }
 
-/// Verifies: [DESIGN] RULES.md D196, D231: a client granted compression
+/// Verifies: [DESIGN] RULES.md D196, D231. A client granted compression
 /// that pipelines its requests is answered in order, each reply long
 /// enough compressed on its own, though the replies share a write.
 #[test]
@@ -388,9 +399,9 @@ fn statuses_until<S: Read + Write>(hand: &mut Hand<S>, last: fn(&Reply) -> bool)
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D190: with `status`, a login tells each of
+/// Verifies: [DESIGN] RULES.md D190. With `status`, a login tells each of
 /// the session's settings once, and a statement after it tells only those
-/// it changed. Regression test (R-TEST-7): the login's Statuses were not
+/// it changed. Regression test (R-TEST-7). The login's Statuses were not
 /// held as told, so the first statement sent five of them again.
 #[test]
 fn a_statement_after_a_login_tells_only_what_it_changed() {

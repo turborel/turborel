@@ -37,7 +37,7 @@ fn config(line: &str) -> Config {
 }
 
 /// Serves `config`, runs each of `queries` as the user X over TCP, each to
-/// be done, then stops: the rows of the last, if it has any.
+/// be done, then stops. It returns the rows of the last, if it has any.
 fn served(config: Config, queries: &[&str]) -> Vec<String> {
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let (tell, told) = mpsc::channel();
@@ -65,13 +65,13 @@ fn holds(dir: &Path, bytes: &[u8]) -> bool {
     })
 }
 
-/// Verifies: [EXTENSION] RULES.md D160, D161, D164: BACKUP DATABASE, run by
+/// Verifies: [EXTENSION] RULES.md D160, D161, D164. BACKUP DATABASE, run by
 /// the owner of a database encrypted by ChaCha20-Poly1305 under L, writes
-/// a backup none of whose objects holds a row's text in the clear;
+/// a backup none of whose objects holds a row's text in the clear.
 /// `--verify-backup` with the keys finds it sound, and without them is
-/// refused; `--restore` restores it into a new directory, served then
-/// with the rows committed before it; a restore into a directory there
-/// already is refused.
+/// refused. `--restore` restores it into a new directory, served then with
+/// the rows committed before it. A restore into a directory there already
+/// is refused.
 #[test]
 fn an_encrypted_backup_is_restored_by_the_program() {
     let scratch = Scratch::new("turboreld-backup");
@@ -111,9 +111,9 @@ fn an_encrypted_backup_is_restored_by_the_program() {
     assert!(turboreld::run_backup(&restore, &command, &mut Vec::new()).unwrap_err().contains("there already"));
 }
 
-/// Verifies: [EXTENSION] RULES.md D164: the command line of a restore
+/// Verifies: [EXTENSION] RULES.md D164. The command line of a restore
 /// names its target and where recovery stops, a time as a timestamp of
-/// UTC; one stopping at a time or a restore point names the archive; an
+/// UTC. One stopping at a time or a restore point names the archive. An
 /// option of a restore is refused after `--verify-backup`.
 #[test]
 fn a_restore_s_command_line_names_where_it_stops() {

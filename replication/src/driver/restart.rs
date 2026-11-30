@@ -3,10 +3,10 @@
 //! disk makes it, halts the driver, since the consensus counted on what
 //! failed (D25, D57). The journal may then hold less than the consensus
 //! thinks, so nothing of the replica's memory is kept. Its journal is let
-//! go and opened again from its files, what a crash would leave, its
-//! consensus made again from what that holds, recovering from the group
-//! as a replica started again does [VRR §4.3], and its database deposed
-//! and opened again in place, holding what the journal recovered. So a
+//! go and opened again from its files, as a crash would leave them. Its
+//! consensus is made again from what that holds, and recovers from the
+//! group as a replica started again does [VRR §4.3]. Its database is
+//! deposed and opened again in place, holding what the journal recovered. So a
 //! replica whose disk filled for a while serves again once it writes,
 //! with no restart of its node. Its jobs start it again (`DriverJob`),
 //! waiting longer after each try while its journal still fails.
@@ -21,20 +21,21 @@ use super::{Core, Driver, Effect};
 use crate::{Consensus, Journal, Lsn, Mark, Recovered};
 
 /// \[EXTENSION\] What makes a driver's consensus and journal again from
-/// its files, as its node would start (RULES.md D1429): the journal opened
-/// again, what it holds, and a consensus made from that.
+/// its files, as its node would start (RULES.md D1429). It gives the
+/// journal opened again, what it holds, and a consensus made from that.
 pub type Remake = Arc<dyn Fn() -> Result<(Box<dyn Consensus>, Box<dyn Journal>, Recovered)> + Send + Sync>;
 
 impl Driver {
     /// \[DESIGN\] Starts it again with what `remake` makes (RULES.md
     /// D1429), if it failed of an I/O error (SQLCODE -915) and no turn
-    /// carries out what its database is asked: its journal let go first,
+    /// carries out what its database is asked. Its journal is let go first,
     /// then opened again, its consensus made from what that holds, and its
-    /// database to be deposed and opened again. Whether it was started.
+    /// database is to be deposed and opened again. It tells whether it was
+    /// started.
     ///
     /// # Errors
     ///
-    /// Its failure, if that was not of I/O; `remake`'s, after which it
+    /// Its failure, if that was not of I/O, and `remake`'s, after which it
     /// stays failed.
     pub fn start_again(&self, remake: &Remake) -> Result<bool> {
         let applying = self.applying.lock().unwrap_or_else(PoisonError::into_inner);
@@ -64,10 +65,11 @@ impl Driver {
 }
 
 impl Core {
-    /// Its consensus and journal those given, its log what `recovered`
-    /// holds, everything else as a driver new, and its database asked to
-    /// be deposed and opened again, which tells the consensus where it
-    /// holds the log (`Input::Opened`).
+    /// Its consensus and journal those given, and its log what `recovered`
+    /// holds. Its service, its fetch and its export served are cleared as
+    /// in a driver new. Its database is asked to be deposed and opened
+    /// again, which tells the consensus where it holds the log
+    /// (`Input::Opened`). A retirement and the reads' tick count are kept.
     fn started_again(&mut self, consensus: Box<dyn Consensus>, journal: Box<dyn Journal>, recovered: Recovered) {
         self.consensus = consensus;
         self.journal = journal;
@@ -90,7 +92,7 @@ impl Core {
     }
 }
 
-/// A journal let go: it holds nothing and takes nothing.
+/// A journal let go, which holds nothing and takes nothing.
 struct Gone;
 
 /// What a journal let go refuses with (SQLCODE -915).

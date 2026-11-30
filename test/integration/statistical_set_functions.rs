@@ -1,5 +1,5 @@
 //! The statistical set functions of Feature T621 [ISO/IEC 9075-2:2023
-//! §10.9]: VAR_POP, VAR_SAMP, STDDEV_POP and STDDEV_SAMP, and the binary
+//! §10.9]. VAR_POP, VAR_SAMP, STDDEV_POP and STDDEV_SAMP, and the binary
 //! set functions, against values worked by hand; pairs with a null
 //! dropped and warned of; one row and none; REGR_R2's and CORR's special
 //! cases; DECFLOAT operands; FILTER, GROUP BY, ROLLUP and windows; each
@@ -14,9 +14,9 @@ use crate::common::{code, exec, fetched, rows};
 /// How near a double result must be to the value worked by hand.
 const NEAR: f64 = 1e-12;
 
-/// Schema A: P, of pairs (Y, X) in groups G, and of the same as DECFLOAT,
+/// Schema A holds P, of pairs (Y, X) in groups G, and of the same as DECFLOAT,
 /// D and E. Group 1 is the hand-worked pairs (2, 1), (4, 2), (5, 3),
-/// (9, 4): N 4, SX 10, SY 20, SXS 30, SYS 126, SXY 61, so SXX 5, SYY 26,
+/// (9, 4). N 4, SX 10, SY 20, SXS 30, SYS 126, SXY 61, so SXX 5, SYY 26,
 /// SXY 11. Group 2 is group 1 with a pair of a null Y and one of a null
 /// X. Group 3 is the one pair (7, 3); group 4 X alike, 2; group 5 Y
 /// alike, 6; group 6 falling, Y = 4 − X.
@@ -63,9 +63,9 @@ fn gives(a: &Session, sql: &str, want: &[Option<f64>]) {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR7d ix, SR7h ii, SR7i, SR7j]
-/// of X 1, 2, 3, 4: SX 10, SXS 30, so VAR_POP (30 − 100 / 4) / 4 = 1.25,
+/// of X 1, 2, 3, 4, SX is 10 and SXS 30, so VAR_POP (30 − 100 / 4) / 4 = 1.25,
 /// VAR_SAMP 5 / 3, STDDEV_POP √1.25, STDDEV_SAMP √(5 / 3); of Y 2, 4, 5,
-/// 9, VAR_POP 26 / 4 and VAR_SAMP 26 / 3: each DOUBLE PRECISION, of an
+/// 9, VAR_POP 26 / 4 and VAR_SAMP 26 / 3. Each is DOUBLE PRECISION, of an
 /// INTEGER argument as of a DOUBLE one, a row at a time and in batches.
 #[test]
 fn variances_of_values_worked_by_hand_10_9() {
@@ -81,7 +81,7 @@ fn variances_of_values_worked_by_hand_10_9() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR8b, GR8c, SR9c] of the pairs
-/// of group 1: REGR_COUNT 4, an exact number; REGR_SXX 5, REGR_SYY 26,
+/// of group 1, REGR_COUNT is 4, an exact number; REGR_SXX 5, REGR_SYY 26,
 /// REGR_SXY 11, REGR_AVGX 2.5, REGR_AVGY 5, COVAR_POP 11 / 4, COVAR_SAMP
 /// 11 / 3, REGR_SLOPE 11 / 5, REGR_INTERCEPT (20 × 30 − 10 × 61) / (4 ×
 /// 30 − 100) = −0.5, REGR_R2 121 / 130 and CORR √(121 / 130).
@@ -108,7 +108,7 @@ fn binary_set_functions_of_values_worked_by_hand_10_9() {
             Some(r2.sqrt()),
         ],
     );
-    // Y and X swapped: the fit of X on Y.
+    // Y and X swapped, the fit of X on Y.
     gives(&a, "SELECT REGR_SLOPE(X, Y), REGR_AVGX(X, Y) FROM P WHERE G = 1", &[Some(11.0 / 26.0), Some(5.0)]);
 }
 
@@ -149,8 +149,8 @@ fn one_row_and_none_10_9() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR8c x, xi, xii, xiii] X all
-/// alike, N × SXS = SX × SX: CORR, REGR_R2, REGR_SLOPE and REGR_INTERCEPT
-/// null; Y all alike: CORR null, REGR_R2 1, REGR_SLOPE 0, REGR_INTERCEPT
+/// alike, N × SXS = SX × SX, gives CORR, REGR_R2, REGR_SLOPE and REGR_INTERCEPT
+/// null; Y all alike gives CORR null, REGR_R2 1, REGR_SLOPE 0, REGR_INTERCEPT
 /// Y's value.
 #[test]
 fn regr_r2_and_corr_of_values_alike_10_9() {
@@ -170,7 +170,7 @@ fn corr_is_a_square_root_10_9() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 SR7h i, SR9c ii 1, GR7d ix,
-/// GR8c] of DECFLOAT operands the result is DECFLOAT, found in decimal:
+/// GR8c] of DECFLOAT operands the result is DECFLOAT, found in decimal,
 /// VAR_POP 1.25, VAR_SAMP of Y 26 / 3 to 34 digits, STDDEV_POP of 1 and
 /// 3 exactly 1, REGR_SLOPE 2.2, REGR_INTERCEPT −0.5, REGR_R2 121 / 130;
 /// of a DECFLOAT Y and an INTEGER X too; of X alike STDDEV_POP 0, CORR
@@ -202,14 +202,14 @@ fn filtered_grouped_and_rolled_up_10_9() {
         rows(&a, "SELECT G, REGR_COUNT(Y, X), CAST(VAR_SAMP(X) * 12 AS INTEGER) FROM P WHERE G IN (1, 2) GROUP BY G ORDER BY G").unwrap(),
         ["1,4,20", "2,4,30"]
     );
-    // All 7 pairs: X 1, 2, 3, 4, 3, 2, 2: SX 17, SXS 47, so SXX 47 − 289 / 7, about 5.7.
+    // All 7 pairs, of X 1, 2, 3, 4, 3, 2, 2, give SX 17 and SXS 47, so SXX 47 − 289 / 7, about 5.7.
     let rolled = "SELECT G, REGR_COUNT(Y, X), CAST(REGR_SXX(Y, X) * 10 AS INTEGER) FROM P WHERE G IN (1, 3, 4) \
                   GROUP BY ROLLUP (G) ORDER BY G NULLS LAST";
     assert_eq!(rows(&a, rolled).unwrap(), ["1,4,50", "3,1,0", "4,2,0", "NULL,7,57"]);
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR1e, §7.15, §6.10] each is a
-/// window function: over a frame of the row and the one before it,
+/// window function, over a frame of the row and the one before it,
 /// VAR_POP of X and REGR_COUNT; over a partition, REGR_SLOPE of each row.
 #[test]
 fn window_functions_10_9() {

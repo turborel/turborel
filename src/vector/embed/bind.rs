@@ -46,7 +46,7 @@ const DEFAULT_RETRIES: u32 = 3;
 /// A plug-in configured, and the version, batch size and ON_ERROR the
 /// database read of its options.
 pub type Configured = (Arc<dyn Embedder>, (u32, usize, OnError));
-/// \[DESIGN\] The most bindings kept: one each of as many models.
+/// \[DESIGN\] The most bindings kept, one each of as many models.
 const MOST_BOUND: usize = 256;
 
 fn refused(detail: impl std::fmt::Display) -> SqlError {
@@ -64,13 +64,13 @@ pub fn number_option(option: &ModelOption) -> Result<u32> {
 }
 
 /// The shape `options` declare of a model of `shape`, if each of them is
-/// DIMENSIONS, FORMAT or LAYOUT and agrees with it: what a plug-in that
-/// takes no options of its own takes.
+/// DIMENSIONS, FORMAT or LAYOUT and agrees with it. It is what a plug-in
+/// that takes no options of its own takes.
 ///
 /// # Errors
 ///
-/// SQLCODE -103 for another option; VEC-0031, -103, for one that does
-/// not agree.
+/// SQLCODE -103 for another option, and VEC-0031, SQLCODE -103, for one
+/// that does not agree.
 pub fn configure_shape(shape: ModelShape, options: &[ModelOption]) -> Result<ModelShape> {
     for o in options {
         if !shape_option(o, shape)? {
@@ -99,8 +99,8 @@ fn shape_option(o: &ModelOption, shape: ModelShape) -> Result<bool> {
     Err(refused(format!("VEC-0031 the model's vectors are {made}, not of {} {}", o.name, o.value)))
 }
 
-/// What the database reads of `options`: VERSION, if given; BATCH_SIZE,
-/// else `batch`; ON_ERROR, else `on_error`.
+/// What the database reads of `options`. That is VERSION, if given,
+/// BATCH_SIZE, else `batch`, and ON_ERROR, else `on_error`.
 ///
 /// # Errors
 ///
@@ -156,8 +156,8 @@ impl Embedders {
     ///
     /// # Errors
     ///
-    /// VEC-0030, SQLCODE -103, if no plug-in `plugin` is registered; -103
-    /// for an option the database or the plug-in refuses; VEC-0031 if the
+    /// VEC-0030, SQLCODE -103, if no plug-in `plugin` is registered. -103
+    /// for an option the database or the plug-in refuses. VEC-0031 if the
     /// model's vectors are not of the DIMENSIONS, FORMAT and LAYOUT given.
     pub fn configure(&self, plugin: &str, (file, blob): (Option<&str>, Option<&[u8]>), options: &[ModelOption]) -> Result<Configured> {
         let found = self.named(plugin)?.ok_or_else(|| refused(format!("VEC-0030 no model plug-in {plugin} is registered")))?;
@@ -178,13 +178,13 @@ impl Embedders {
         Ok((embedder, (version, batch, on_error)))
     }
 
-    /// The model `desc` describes, bound to its plug-in: as it was bound
-    /// last, if it has not changed since.
+    /// The model `desc` describes, bound to its plug-in. It is the binding
+    /// made last, if `desc` has not changed since.
     ///
     /// # Errors
     ///
-    /// As `configure`; VEC-0031 if the model's vectors are no longer of
-    /// the shape it was made of; SQLCODE -910 if the bindings were
+    /// As `configure`, VEC-0031 if the model's vectors are no longer of
+    /// the shape it was made of, and SQLCODE -910 if the bindings were
     /// poisoned.
     pub fn bind(&self, desc: &ModelDesc) -> Result<Arc<BoundModel>> {
         let registered = self.named(&desc.plugin)?.is_some();
@@ -199,7 +199,11 @@ impl Embedders {
         } else {
             let stand_in: Arc<dyn Embedder> = Arc::new(Unregistered { name: desc.plugin.clone(), shape: made });
             let (version, batch, on_error) = own_options(&desc.options, DEFAULT_BATCH, OnError::Fail)?;
-            (stand_in, (version.unwrap_or(0), batch, on_error))
+            // Without VERSION the stand-in's version is the one any plug-in
+            // gives by default, so a tag made before the plug-in is
+            // registered matches one made after (R12.5).
+            let version = version.unwrap_or_else(|| stand_in.version());
+            (stand_in, (version, batch, on_error))
         };
         let shape = embedder.shape();
         if shape != made {
@@ -209,8 +213,9 @@ impl Embedders {
             )));
         }
         let bound = Arc::new(BoundModel::new(desc.name.clone(), embedder, settings));
+        let prefix = format!("{:?}|", desc.name);
         let mut all = lock(&self.bound)?;
-        all.retain(|(k, b)| !k.starts_with(&format!("{:?}|", desc.name)) || Arc::strong_count(b) > 1);
+        all.retain(|(k, b)| !k.starts_with(&prefix) || Arc::strong_count(b) > 1);
         if all.len() >= MOST_BOUND {
             all.remove(0);
         }

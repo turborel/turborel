@@ -1,20 +1,20 @@
-//! \[DESIGN\] RULES.md D903: a kept plan whose rows are made of its slots'
-//! values alone, read where it is kept.
+//! \[DESIGN\] RULES.md D903. A kept plan whose rows are made of its slots'
+//! values alone is read where it is kept.
 //!
 //! The executor takes a plan whole, and each operator it opens owns its
-//! part, so every execution of a kept plan ran a copy of it. A projection
+//! part, so an execution of a kept plan by it runs a copy of it. A projection
 //! of a collection derived table over nothing before it, as the lines of
 //! an order unnested from its arrays are, reads no table of its own. Its
 //! rows are the elements of the collections its slots hold, each given to
 //! the expressions of the projection. So it is run here from the plan as
 //! it is kept, lent, with no copy made and no operator opened.
 //!
-//! The rows are made as the operators make them (`unnest.rs`, `exec.rs`):
-//! the collections evaluated once, a row for each ordinal, each
-//! expression evaluated over it in turn, its subqueries run by one runner,
-//! a row's draws of a sequence generator one, a cancel looked for before
-//! the rows are made and as each is given (RULES.md D44). Any other plan
-//! is opened by the executor as before.
+//! The rows are made as the operators make them (`unnest.rs`, `exec.rs`).
+//! The collections are evaluated once, and a row is made for each ordinal,
+//! each expression evaluated over it in turn. Its subqueries are run by one
+//! runner, a row's draws of a sequence generator are one, and a cancel is
+//! looked for before the rows are made and as each is given (RULES.md
+//! D44). Any other plan is opened by the executor.
 
 use super::{Db, Drawn, Runner, Subqueries, batch, batched, eval, unnest};
 use crate::error::Result;
@@ -23,7 +23,7 @@ use crate::physical::Plan;
 use crate::storage::{Row, sized_row};
 use crate::txn::TxId;
 
-/// A kept plan read where it is kept: a projection of a collection
+/// A kept plan read where it is kept, a projection of a collection
 /// derived table over one row of no column.
 pub(crate) struct Lent<'p> {
     exprs: &'p [Expr],
@@ -31,7 +31,7 @@ pub(crate) struct Lent<'p> {
 }
 
 impl<'p> Lent<'p> {
-    /// `plan`, if it is read so in `db`: a projection, of more than its
+    /// `plan`, if it is read so in `db`. It is a projection, of more than its
     /// input's columns as they are, of a collection derived table that is
     /// no JSON table and no GRAPH_TABLE, over one row of no column. None
     /// of a projection the executor reads by batches.
@@ -53,7 +53,7 @@ impl<'p> Lent<'p> {
     ///
     /// # Errors
     ///
-    /// As the plan's, run by the executor; `each`'s.
+    /// As the plan's, run by the executor, or `each`'s.
     pub(crate) fn rows(&self, db: &Db, tx: TxId, each: &mut dyn FnMut(Row) -> Result<()>) -> Result<()> {
         let runner = Runner::new(db, tx);
         runner.interrupted()?;

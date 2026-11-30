@@ -2,16 +2,17 @@
 //! row's frame of a partition held as vectors, as `aggregate.rs` computes
 //! one row after row, by the cheapest way its function and argument
 //! allow (RULES.md D560). COUNT, and SUM and AVG of exact numbers of one
-//! scale, take differences of prefix sums, exact in 128 bits: each frame's
-//! count and total found by a subtraction for each of its ranges, then
+//! scale, take differences of prefix sums, exact in 128 bits. Each frame's
+//! count and total is found by a subtraction for each of its ranges, then
 //! finished as the set function finishes them. MIN and MAX of such
 //! numbers read a segment tree of the least or greatest of each span, a
 //! frame the best of at most a few nodes for each range, while the tree
 //! fits its bytes. SUM and AVG of approximate numbers add them in the
 //! order of the rows, as the set function does, since adding them in
-//! another order may round otherwise: once along the partition of a frame
-//! that only grows, else again for each frame. Any other is computed as
-//! `aggregate.rs` computes it, of the values: an accumulator fed the rows
+//! another order may round otherwise. They add once along the partition
+//! of a frame that only grows, else again for each frame. Any other is
+//! computed as `aggregate.rs` computes it, of the values, by an
+//! accumulator fed the rows
 //! a frame that only grows gains, a tree of states, or each frame fed to a
 //! new one.
 
@@ -30,8 +31,8 @@ const NODE_BYTES: usize = size_of::<Option<i64>>();
 pub(in crate::exec::window) type Frames<'a> = (&'a [Ranges], bool);
 
 /// Adds to `out` the value of `call` over each of `frames`, its argument
-/// `lane`, none of COUNT(*), a tree held if it fits `bytes`; whether one
-/// left out a null.
+/// `lane`, none of COUNT(*), a tree held if it fits `bytes`, and returns
+/// whether one left out a null.
 ///
 /// # Errors
 ///
@@ -60,7 +61,7 @@ pub(in crate::exec::window) fn aggregated(
     }
 }
 
-/// Of each of `values`, their sums so far: one more than there are, the
+/// Of each of `values`, their sums so far, one more than there are, the
 /// first 0.
 fn prefix<T: Copy>(values: impl Iterator<Item = T>, zero: T, add: impl Fn(T, T) -> T) -> Vec<T> {
     let mut sums = vec![zero];
@@ -87,7 +88,7 @@ fn over<T: Copy>(sums: &[T], frame: &Ranges, zero: T, sub: impl Fn(T, T) -> T, a
 }
 
 /// The counts of rows (`lane` none) or of values not null over each frame
-/// [ISO/IEC 9075:1992 §6.5 GR4a]; whether a frame held a null.
+/// [ISO/IEC 9075:1992 §6.5 GR4a], and whether a frame held a null.
 fn counts(lane: Option<&Lane>, frames: &[Ranges], out: &mut Built) -> Result<bool> {
     let len = frames.len();
     let taken = prefix((0..len).map(|r| u64::from(lane.is_none_or(|l| !l.is_null(r)))), 0_u64, u64::saturating_add);
@@ -100,11 +101,11 @@ fn counts(lane: Option<&Lane>, frames: &[Ranges], out: &mut Built) -> Result<boo
     Ok(nulls)
 }
 
-/// Exact numbers: their units, scale and which are null.
+/// Exact numbers, their units, scale and which are null.
 type Exact<'a> = (&'a [i64], u32, &'a [bool]);
 
 /// SUM or AVG, `call`, of exact numbers over each frame, by prefix sums
-/// [ISO/IEC 9075:1992 §6.5 GR2b]; whether a frame left out a null.
+/// [ISO/IEC 9075:1992 §6.5 GR2b], and whether a frame left out a null.
 fn totals(call: &AggCall, (units, scale, nulls): Exact<'_>, frames: &[Ranges], out: &mut Built) -> Result<bool> {
     let sums = prefix(units.iter().map(|&u| i128::from(u)), 0_i128, i128::saturating_add);
     let taken = prefix(nulls.iter().map(|&n| u64::from(!n)), 0_u64, u64::saturating_add);
@@ -124,7 +125,7 @@ fn totals(call: &AggCall, (units, scale, nulls): Exact<'_>, frames: &[Ranges], o
 }
 
 /// SUM or AVG, `call`, of approximate numbers over each frame, added in the
-/// order of the rows; whether a frame left out a null.
+/// order of the rows, and whether a frame left out a null.
 fn floats(call: &AggCall, (numbers, nulls): (&[f64], &[bool]), (frames, grows): Frames<'_>, out: &mut Built) -> Result<bool> {
     let avg = matches!(call.func.0.columnar().map(|c| c.0), Some(ColumnarKind::Avg));
     let finish = |sum, taken: u64, built: &mut Built| -> Result<()> {
@@ -161,7 +162,7 @@ fn floats(call: &AggCall, (numbers, nulls): (&[f64], &[bool]), (frames, grows): 
 }
 
 /// MAX if `max`, else MIN, of exact numbers over each frame, of a segment
-/// tree of the best of each span [ISO/IEC 9075:1992 §6.5 GR2b iii];
+/// tree of the best of each span [ISO/IEC 9075:1992 §6.5 GR2b iii], and
 /// whether a frame left out a null.
 fn extremes(max: bool, (units, scale, nulls): Exact<'_>, frames: &[Ranges], out: &mut Built) -> Result<bool> {
     let best = |a: Option<i64>, b: Option<i64>| match (a, b) {

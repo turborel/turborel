@@ -1,6 +1,6 @@
 //! \[DESIGN\] Greedy Operator Ordering guiding dynamic programming
 //! (Neumann and Radke, "Adaptive Optimization of Very Large Join
-//! Queries", 2018, §4.3, Fig. 7; RULES.md D304): GOO (Fegaras 1998, as
+//! Queries", 2018, §4.3, Fig. 7, RULES.md D304). GOO (Fegaras 1998, as
 //! the paper gives it) joins, of the plans it holds, the two that may be
 //! joined giving fewest rows, until one is left, a bushy tree. Then, while
 //! the budget lasts, the costliest subtree of at most `k` relations whose
@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use super::bits::{Set, bit, count, members, within};
 use super::space::Space;
 
-/// A node of the greedy tree: its set, and its operands' nodes if a join.
+/// A node of the greedy tree, its set, and its operands' nodes if a join.
 #[derive(Debug, Clone, Copy)]
 struct Node {
     set: Set,
@@ -31,8 +31,8 @@ pub(super) enum Inner {
 
 impl Space<'_> {
     /// GOO-DP of the relations of `u`, subtrees of at most `k` planned
-    /// again by `inner` until `budget` table entries are made; whether a
-    /// plan of all of them was found.
+    /// again by `inner` until `budget` table entries are made. It gives
+    /// whether a plan of all of them was found.
     pub(super) fn goo_dp(&mut self, u: Set, (k, budget): (usize, usize), inner: Inner) -> bool {
         let Some(nodes) = self.goo(u) else { return false };
         let mut left = budget;
@@ -58,12 +58,12 @@ impl Space<'_> {
         self.has(u)
     }
 
-    /// GOO: the greedy tree of the relations of `u`, its nodes bottom-up,
-    /// the root last; none if two plans could not be joined.
+    /// GOO, the greedy tree of the relations of `u`, its nodes bottom-up,
+    /// the root last. It is none if two plans could not be joined.
     fn goo(&mut self, u: Set) -> Option<Vec<Node>> {
         let mut nodes: Vec<Node> = members(u).map(|r| Node { set: bit(r), operands: None }).collect();
         let mut forest: Vec<usize> = (0..nodes.len()).collect();
-        // Each pair's rows, kept across the steps: a step changes only the
+        // Each pair's rows, kept across the steps, as a step changes only the
         // pairs of the tree it makes.
         let mut known: HashMap<(Set, Set), Option<f64>> = HashMap::new();
         while forest.len() > 1 {

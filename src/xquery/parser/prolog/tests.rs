@@ -210,8 +210,9 @@ fn variable_function_and_option_declarations() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery §4.15] [XQuery
 /// Appendix F] a function declaration names each of its parameters once
-/// \[err:XQST0039\]; parameters whose names differ as written are told
-/// apart only once their prefixes are resolved.
+/// \[err:XQST0039\]. The parser refuses names the same as written;
+/// names that differ as written are left to the analysis, which compares
+/// them expanded (`analyze/prolog.rs`).
 #[test]
 fn function_parameters_are_named_once() {
     codes(&[("declare function f($a, $b, $a) { 1 }; 1", "XQST0039"), ("declare function f($p:a, $p:a) external; 1", "XQST0039")]);

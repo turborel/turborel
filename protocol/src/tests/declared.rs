@@ -19,11 +19,11 @@ fn body(reply: &Reply) -> Vec<u8> {
     bytes.split_off(crate::HEADER)
 }
 
-/// Verifies: [DESIGN] RULES.md D396: each name a number's type is
-/// declared with is told, one tag holding several: SMALLINT, INTEGER,
-/// BIGINT, DECIMAL and NUMERIC of tag 2, REAL, DOUBLE PRECISION and FLOAT
-/// of tag 3; a distinct type is USER-DEFINED and its name; any other type
-/// is its own name.
+/// Verifies: [DESIGN] RULES.md D396. Each name a number's type is
+/// declared with is told, one tag holding several. SMALLINT, INTEGER,
+/// BIGINT, DECIMAL and NUMERIC are of tag 2, and REAL, DOUBLE PRECISION and
+/// FLOAT of tag 3. A distinct type is USER-DEFINED and its name. Any other
+/// type is its own name.
 #[test]
 fn every_declared_name_is_told() {
     let exact = |p, s, spelled| DataType::Exact { precision: p, scale: s, spelled };
@@ -45,7 +45,7 @@ fn every_declared_name_is_told() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D396: a Description or a Prepared with no
+/// Verifies: [DESIGN] RULES.md D396. A Description or a Prepared with no
 /// declared type is its first form, byte for byte, and one with them is
 /// the same bytes then tag 19, a count and each column's name and text;
 /// both read back as written; a column told reads back told.
@@ -67,7 +67,7 @@ fn declared_types_follow_the_first_form() {
     assert_eq!((untold[0].declared.clone(), untold[0].type_written()), (None, "NUMERIC(10,0)".to_owned()));
 }
 
-/// Verifies: [DESIGN] RULES.md D396, D42: declared types of another count
+/// Verifies: [DESIGN] RULES.md D396, D42. Declared types of another count
 /// than the columns', or a tag the message does not take, fail the
 /// connection; a column without one beside one told is told as its type
 /// says.
@@ -77,7 +77,7 @@ fn declared_types_out_of_count_are_refused() {
     let Reply::Description(read) = Reply::decode(b'D', &body(&Reply::Description(columns))).unwrap() else { panic!("no Description") };
     assert_eq!(read[1].declared, Some(Declared::of(&DataType::Date)));
     let one = body(&Reply::Description(vec![column(DataType::Boolean, true)]));
-    // The tail is its tag, a count and two strings of 7 octets: 27 octets.
+    // The tail is its tag, a count and two strings of 7 octets, 27 octets.
     let head = &one[..one.len() - 27];
     let mut more = one.clone();
     more[one.len() - 26] = 2;

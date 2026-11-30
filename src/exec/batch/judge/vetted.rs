@@ -8,20 +8,20 @@
 //! exactly, so no conjunct is evaluated twice of a row.
 //!
 //! A conjunct passed over is one that cannot raise an error and gives no
-//! warning: a scan is told nothing of a condition that can raise
+//! warning. A scan is told nothing of a condition that can raise
 //! (`logical::pushed_conjuncts`), and the conjuncts told, a comparison of
 //! a column with a constant, IS NULL, IN and NOT IN constants, an OR of
 //! those and a LIKE of a constant pattern, complete no condition of a
 //! warning. So nothing a row would have reported is lost with its second
 //! judging. A filter that can raise an error hears nothing and is given
-//! every row of each batch, as it was before the scan said anything
-//! (`stream.rs`, `parallel/pipeline.rs`).
+//! every row of each batch, as if the scan said nothing (`stream.rs`,
+//! `parallel/pipeline.rs`).
 //!
 //! No other filter hears a scan. One over a projection, a join or a
 //! second filter judges rows or columns that are no longer the scan's. A
 //! filter whose subqueries are made constants judges by the filter made
 //! of that other condition (`judge/bound.rs`), whose conjuncts' places are
-//! not those the scan was told: it is made as any filter is, hears
+//! not those the scan was told. It is made as any filter is, hears
 //! nothing, and judges every conjunct of the rows the scan kept.
 
 use std::sync::Arc;
@@ -36,7 +36,7 @@ use crate::storage::sel::rows_of;
 impl Judging {
     /// As `Judging::of`, of the filter of `cond` directly over a scan of
     /// `columns` whose condition begins with the conjuncts `cond` tells
-    /// it (`logical::pushed_conjuncts`): each conjunct judged over vectors
+    /// it (`logical::pushed_conjuncts`). Each conjunct judged over vectors
     /// knows the told conjunct that is it.
     pub(in crate::exec) fn over_scan(cond: &Cond, columns: &[usize]) -> Judging {
         let mut judging = Judging::of(cond, columns);
@@ -44,7 +44,7 @@ impl Judging {
         judging
     }
 
-    /// What its scan says of the batch it is handed now: nothing, of a
+    /// What its scan says of the batch it is handed, nothing of a
     /// filter that hears no scan.
     pub(super) fn heard(&self) -> Heard {
         self.said.as_ref().map(|said| said.heard()).unwrap_or_default()
@@ -52,7 +52,7 @@ impl Judging {
 
     /// The conjunct `heard` says its scan judged of the batch's first
     /// rows alone, and the place of the first row the scan did not judge
-    /// it of: none if it names none.
+    /// it of, or none if it names none.
     pub(super) fn partly_judged(&self, heard: Heard) -> Option<(&Judged, u32)> {
         let (bit, from) = heard.partly;
         let n = self.told.iter().position(|told| told & bit != 0)?;
@@ -60,7 +60,7 @@ impl Judging {
     }
 
     /// It, judging the stream of one scan, which says to `said` what it
-    /// judged of each batch: heard only by a filter made `over_scan` one
+    /// judged of each batch. It is heard only by a filter made `over_scan` one
     /// of whose conjuncts the scan was told as itself, so no other filter
     /// of a pipeline's steps passes over a conjunct.
     pub(in crate::exec) fn hearing(&self, said: Option<&Arc<Said>>) -> Judging {
@@ -74,8 +74,8 @@ impl Judged {
     /// \[DESIGN\] (RULES.md D1266) `kept`, the rows of `batch`, of those
     /// at `rows` or of all, a filter's other conjuncts keep, less those
     /// this conjunct is false of, of a batch whose scan judged it of the
-    /// rows before the place `from` alone: the rows kept before that
-    /// place the scan found it true of, and they stay; those from that
+    /// rows before the place `from` alone. The rows kept before that
+    /// place the scan found it true of, and they stay. Those from that
     /// place on it kept unjudged, and the conjunct is judged of them
     /// here. None if it gives none over the batch's vectors, the batch
     /// then judged whole a row at a time.
@@ -93,7 +93,7 @@ impl Judged {
     }
 }
 
-// Unit tests: which conjunct knows which told place, and what a filter
+// Unit tests of which conjunct knows which told place, and what a filter
 // judges of a batch its scan vouches for (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests;

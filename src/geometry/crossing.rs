@@ -1,10 +1,10 @@
-//! The exact point-in-ring rule of the prepared point locator: a ray
-//! from the point crosses a ring's edges an odd number of times when the
-//! point is inside, and a point on an edge is on the boundary; a point's
-//! location in a shape composed of rings; and whether two closed segments
-//! meet, exactly, with the buckets a prepared polygon files its edges in
-//! (`buckets.rs`). Every other relationship comes from the planar engine
-//! (`spatial::planar`).
+//! The exact point-in-ring rule of the prepared point locator. A ray from
+//! the point crosses a ring's edges an odd number of times when the point
+//! is inside. A point on an edge is on the boundary. The file also places a
+//! point in a shape composed of rings and decides exactly whether two
+//! closed segments meet. The buckets a prepared polygon files its edges in
+//! are in `buckets.rs`. Every other relationship comes from the planar
+//! engine (`spatial::planar`).
 
 pub(super) mod buckets;
 
@@ -24,10 +24,11 @@ pub(super) enum Location {
     Interior,
 }
 
-/// Where `point` lies in the closed point set of `shape`, exactly: a
+/// Where `point` lies in the closed point set of `shape`, exactly. A
 /// polygon's interior is its shell's less its holes', each ring's by the
-/// ray rule; a line's boundary is its two ends; a collection's parts
-/// combine as point sets.
+/// ray rule. A line's boundary is its two ends, none if it is closed. A
+/// collection's point is interior when it is interior to any part, and on
+/// the boundary when it is on the boundary of one.
 pub(super) fn locate(point: Point, shape: &Shape) -> Location {
     match shape {
         Shape::Point(other) => {
@@ -65,8 +66,8 @@ fn on_line(point: Point, line: &[Point]) -> Location {
     if !same(*first, *last) && (same(point, *first) || same(point, *last)) { Location::Boundary } else { Location::Interior }
 }
 
-/// Whether the closed segments `a` to `b` and `c` to `d` share a point:
-/// by exact orientations, an end on the other segment included.
+/// Whether the closed segments `a` to `b` and `c` to `d` share a point, by
+/// exact orientations. An end that lies on the other segment counts.
 pub(super) fn segments_intersect(a: Point, b: Point, c: Point, d: Point) -> bool {
     if !overlap(a, b, c, d) {
         return false;

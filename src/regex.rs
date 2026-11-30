@@ -17,16 +17,19 @@
 //! the text's length. Character classes come from Unicode 13.0's General
 //! Categories, blocks and case mappings (`regex/unicode.rs`).
 //!
-//! [§9.28 GR9a] The standard's changes to F&O are kept: `^`, `$` and `.`
+//! The `<similar predicate>`'s patterns are read into the same tree and
+//! matched by the same matchers (`regex/similar.rs`, RULES.md D1446).
+//!
+//! [§9.28 GR9a] The standard's changes to F&O are kept. So `^`, `$` and `.`
 //! know UTS #18 RL1.6's newlines, LF, VT, FF, CR, NEL, LINE SEPARATOR,
-//! PARAGRAPH SEPARATOR and CRLF; `\s` matches a space, a tab or a newline
+//! PARAGRAPH SEPARATOR and CRLF. `\s` matches a space, a tab or a newline
 //! sequence, and `\S` any one character `\s` does not. Matching takes no
 //! account of collations [F&O 3.1 §5.6.3].
 //!
 //! XQuery 1.0's functions read a pattern as [XQueryFO §7.6.1] defines it
-//! (`Regex::xquery`): a newline is a line feed alone, for `.`, `^` and
-//! `$`; `\s` is XML Schema's four white space characters; there is no
-//! `(?:` and no flag `q`.
+//! (`Regex::xquery`). There a newline is a line feed alone, for `.`, `^`
+//! and `$`, and `\s` is XML Schema's four white space characters. There
+//! is no `(?:` and no flag `q`.
 
 mod backtrack;
 mod bounded;
@@ -40,6 +43,7 @@ mod onepass;
 mod parse;
 mod pike;
 mod replace;
+mod similar;
 mod text;
 pub(crate) mod unicode;
 
@@ -53,6 +57,7 @@ pub(crate) use unicode::general_category;
 pub use lob_text::LobText;
 pub(crate) use replace::zero_length;
 pub use replace::{Emit, Replacement};
+pub use similar::Similar;
 pub use text::{Ascii, Text, Utf8, Window, first_past_ascii};
 
 use crate::error::{Code, Result, SqlError, SqlState, fail_with};
@@ -64,7 +69,7 @@ fn invalid(why: &str) -> SqlError {
         .with_state(SqlState::INVALID_XQUERY_REGULAR_EXPRESSION)
 }
 
-/// The error of a pattern beyond turborel's limits, `why` (RULES.md D18).
+/// The error of a pattern beyond Turborel's limits, `why` (RULES.md D18).
 fn beyond(why: &str) -> SqlError {
     SqlError::new(Code::Unsupported, format!("[DESIGN] the regular expression is beyond turborel's limits: {why}"))
 }
@@ -112,7 +117,7 @@ impl Captures {
 }
 
 /// Where each group of a match begins and ends, the whole match group 0,
-/// none of a group that matched nothing in it [§9.28 GR10]: of a match
+/// none of a group that matched nothing in it [§9.28 GR10]. The match is
 /// copied out (`Captures`) or read where the matcher left it (`Kept`).
 pub trait Groups {
     /// Where group `group` begins and ends.
@@ -153,10 +158,10 @@ impl Regex {
 
     /// `pattern` compiled under `flag` as XQuery 1.0 reads them [XQueryFO
     /// §7.6.1, §7.6.1.1], what fn:matches, fn:replace and fn:tokenize
-    /// match: a newline is a line feed alone, `.` matching any other
-    /// character, `^` and `$` of each line after and before one; `\s` is
-    /// XML Schema's four white space characters; there is no `(?:`; the
-    /// flags are `s`, `m`, `i` and `x`.
+    /// match. A newline is a line feed alone. `.` matches any other
+    /// character, and `^` and `$` of each line match after and before one.
+    /// `\s` is XML Schema's four white space characters. There is no `(?:`,
+    /// and the flags are `s`, `m`, `i` and `x`.
     ///
     /// # Errors
     ///
@@ -180,7 +185,7 @@ impl Regex {
         let flags = match Flags::of(flag) {
             Ok(flags) => flags,
             Err(e) => {
-                // [GR4] before [GR5]: a pattern no expression is that first.
+                // [GR4] before [GR5]. A pattern that is no expression fails as that first.
                 parse(pattern, Flags::default(), &table, line_feeds)?;
                 return Err(e);
             }
@@ -200,7 +205,7 @@ impl Regex {
     }
 
     /// `pattern` compiled as the value of an XML Schema `pattern` facet
-    /// [Schema2 §4.3.4, Appendix F]: `is_match` is then true of a string
+    /// [Schema2 §4.3.4, Appendix F]. `is_match` is then true of a string
     /// the whole of which it matches [Schema2 §4.3.4.4], as no `^` or `$`
     /// anchors it there.
     ///
@@ -263,7 +268,7 @@ impl Regex {
     }
 
     /// [§9.28 GR11] The match vectors of `text` from character `from`, at
-    /// most `most`: each the first match beginning after the one before
+    /// most `most`. Each is the first match beginning after the one before
     /// it begins, and not before it ends.
     ///
     /// # Errors
@@ -322,24 +327,22 @@ impl Regex {
     /// \[DESIGN\] (RULES.md D1188) Whether a match found at characters
     /// `start` to `end` of a text of `len` is, with the same groups, the
     /// one match of those characters searched as a string of their own,
-    /// as fn:replace searches them [ISO/IEC 9075-2:2023 §9.29]: if they
-    /// are the whole text, which is that string; or if no instruction
-    /// reads beside the character it matches, no `^`, no `$`, no wildcard
-    /// of the flag `s` that looks for an LF after a CR and no
-    /// back-reference, since the way that matched then reads the same
-    /// characters in both, and so does every way preferred to it, which
-    /// failed. The string has no match after it, as one of no characters
-    /// at its end would be one of the zero-length string, which
-    /// `replacement` refuses.
+    /// as fn:replace searches them [ISO/IEC 9075-2:2023 §9.29]. It is if
+    /// they are the whole text. It is too if no instruction reads beside
+    /// the character it matches (`Reads::Characters`), since the way that
+    /// matched then reads the same characters in both, and so does every
+    /// way preferred to it, which failed. The string has no match after
+    /// it. That could only be an empty match at its end, and `replacement`
+    /// refuses a pattern that matches the zero-length string.
     pub fn matches_alone(&self, len: usize, (start, end): (usize, usize)) -> bool {
         (start == 0 && end == len) || self.reads == Reads::Characters
     }
 
     /// \[DESIGN\] (RULES.md D61, D1188) Which matcher searches a text from
-    /// `from` that reads no character at `end` or after: of a
-    /// back-reference, the one that counts its steps, as no other matches
-    /// one; else the one that marks each instruction at each position, if
-    /// its marks are few enough; else the one of threads.
+    /// `from` that reads no character at `end` or after. A back-reference
+    /// takes the one that counts its steps, as no other matches one. Else
+    /// it is the one that marks each instruction at each position, if its
+    /// marks are few enough, and else the one of threads.
     fn matcher(&self, end: usize, from: usize) -> Matcher {
         if self.back_references {
             return Matcher::Backtrack;
@@ -348,10 +351,10 @@ impl Regex {
     }
 
     /// \[DESIGN\] (RULES.md D1188) Searches of it over text after text,
-    /// which keep its automaton between them (`regex/dfa.rs`), if it has
-    /// one: what a call over a vector of texts searches each with. It
-    /// takes up what a searcher done before it left (RULES.md D1292), and
-    /// leaves what it keeps in its turn.
+    /// which keep its automaton between them (`regex/dfa.rs`) if it has
+    /// one. A call over a vector of texts searches each with it. It takes
+    /// up what a searcher done before it left (RULES.md D1292), and leaves
+    /// what it keeps in its turn.
     pub fn searcher(&self) -> Searcher<'_> {
         let left = self.left.take().unwrap_or_else(|| {
             let automaton = !self.back_references && dfa::fits(&self.program);

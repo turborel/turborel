@@ -13,9 +13,6 @@ mod call_modes;
 mod char_strings;
 mod checkpoint;
 mod checkpoint_cost;
-mod explain_unrun;
-mod io_path;
-// The count's, kept beside the other areas' files.
 mod client_sync;
 mod coded_hashes;
 mod commit_path;
@@ -25,6 +22,10 @@ mod computed_keys;
 mod conditions;
 mod copy_columns;
 mod cost_model;
+mod explain_unrun;
+mod io_path;
+// The count's mutations, beside the areas as `list.rs` holds no more
+// modules.
 #[path = "count.rs"]
 mod count;
 mod counted_groups;
@@ -36,6 +37,7 @@ mod lane_runs;
 mod write_costs;
 // The decode kernels' mutations, beside the areas as `list.rs` holds no
 // more modules.
+mod alloc;
 #[path = "decode.rs"]
 mod decode;
 mod dirty_frames;
@@ -44,10 +46,13 @@ mod exports;
 mod expr;
 mod fetch_path;
 // The estimator's, beside the areas as `list.rs` holds no more modules.
-mod alloc;
 #[path = "estimates.rs"]
 mod estimates;
+mod first_groups;
+mod found_tail;
 mod group_table;
+mod group_tables;
+mod grouped_parts;
 mod handed_runs;
 mod hot_rows;
 mod implied_edges;
@@ -56,17 +61,30 @@ mod join_build;
 mod join_estimates;
 mod join_table;
 mod joins;
+mod kernels;
 mod lane_parse;
 mod late;
+mod like_coded;
+mod like_entries;
+mod like_pieces;
 mod liveness;
 mod load_limits;
 mod logins;
+mod mark_joins;
 mod monitoring;
+mod morsel_memory;
+mod narrow_totals;
+mod narrowed_windows;
 mod oltp;
+mod order_entry;
+mod order_entry_allocs;
 mod orders;
+mod outer_steps;
 mod own_copies;
+mod pair_top;
 mod parallel;
 mod parameter_defaults;
+mod placed_rows;
 mod planning_statistics;
 mod point_ops;
 mod probed_subqueries;
@@ -77,48 +95,30 @@ mod reopened;
 mod review_fixes;
 mod rewrites;
 mod row_path;
+mod semi_joins;
 mod server_lines;
 mod set_types;
+mod shared_chunks;
 mod shared_lines;
 mod shared_work;
+mod similar;
 mod skipping;
 mod sorts;
+mod spilled_joins;
 mod split_pairs;
 mod statistics;
+mod steady;
+mod sub_part_order;
 mod subquery_plans;
 mod text_lanes;
-mod tpcc;
-mod tpcc_allocs;
 mod transfer;
 mod tree_path;
 mod txn_layer;
 mod undo_memory;
-mod unread_texts;
-mod vetted;
-// Unnesting's, UUID's and xxHash's mutations, here as `list.rs` holds no more
-// modules.
-mod first_groups;
-mod found_tail;
-mod group_tables;
-mod grouped_parts;
-mod kernels;
-mod like_coded;
-mod like_entries;
-mod like_pieces;
-mod mark_joins;
-mod morsel_memory;
-mod narrow_totals;
-mod narrowed_windows;
-mod outer_steps;
-mod pair_top;
-mod placed_rows;
-mod semi_joins;
-mod shared_chunks;
-mod spilled_joins;
-mod steady;
-mod sub_part_order;
 mod unnesting;
+mod unread_texts;
 mod uuid;
+mod vetted;
 mod wide_parts;
 mod windows_batched;
 mod xxhash;
@@ -126,7 +126,7 @@ mod xxhash;
 use super::Mutation;
 
 /// The core's mutations, then those of the mechanisms beside it.
-pub fn core() -> [&'static [Mutation]; 36] {
+pub fn core() -> [&'static [Mutation]; 37] {
     [
         &super::MUTATIONS,
         &super::assertions::ASSERTIONS,
@@ -136,6 +136,7 @@ pub fn core() -> [&'static [Mutation]; 36] {
         &super::READERS,
         &super::READS,
         &super::COLLATIONS,
+        &super::character_sets::CHARACTER_SETS,
         &super::TAILORINGS,
         &super::sql2023::SQL2023,
         &super::regex::REGEX,
@@ -143,7 +144,7 @@ pub fn core() -> [&'static [Mutation]; 36] {
         &super::SHADOW,
         &super::backup::BACKUP,
         &oltp::OLTP,
-        &tpcc::TPCC,
+        &order_entry::ORDER_ENTRY,
         &txn_layer::TXN_LAYER,
         &checkpoint::CHECKPOINT,
         &io_path::IO_PATH,
@@ -153,7 +154,7 @@ pub fn core() -> [&'static [Mutation]; 36] {
         &bulk::BULK,
         &steady::STEADY_PLANS,
         &alloc::ALLOC,
-        &tpcc_allocs::TPCC_ALLOCS,
+        &order_entry_allocs::ORDER_ENTRY_ALLOCS,
         &char_strings::CHAR_STRINGS,
         &commit_path::COMMIT_PATH,
         &dirty_frames::DIRTY_FRAMES,
@@ -167,8 +168,7 @@ pub fn core() -> [&'static [Mutation]; 36] {
     ]
 }
 
-/// Every area's mutations, in order: the first half's, the second's, then
-/// the planner's newest.
+/// Every area's mutations, in the order they run.
 pub fn all() -> impl Iterator<Item = &'static [Mutation]> {
     first().into_iter().chain(second()).chain(planner())
 }
@@ -262,11 +262,7 @@ fn second() -> [&'static [Mutation]; 48] {
     ]
 }
 
-/// The planner's newest areas, in order: who takes a parallel run's morsels, join estimates, range joins, the
-/// cost model, orders, probed subqueries, predicate transfer, dead entries
-/// taken back by a scan and scans priced by sampled zones, key plans, a
-/// B-link tree probe's path, a commit's stamps in place, the fixed costs cut from a write, a row's fetch by its id,
-/// EXPLAIN of a data change, the work shared, one statement's statistics, the implied edges and the grouping columns computed late.
+/// The planner's newest areas, in the order they run.
 fn planner() -> [&'static [Mutation]; 18] {
     [
         &super::workers::WORKERS,
@@ -290,15 +286,18 @@ fn planner() -> [&'static [Mutation]; 18] {
     ]
 }
 
-/// and T621's, then the spatial areas', the planar engine's, the memory budget's, replication's, the server's, the transport's, the decode kernels' and late materialization's.
+/// The areas run after the planner's, in order. JSON's, full text's and
+/// the graphs' come first, then XML's, the plug-ins', and the lists of
+/// `last`, `closing` and `grouping`.
 pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
-    let json: [&'static [Mutation]; 16] = [
+    let json: [&'static [Mutation]; 17] = [
         &super::projection::PROJECTION,
         &super::json::JSON,
         &super::json_path::JSON_PATH,
         &super::json_type::JSON_TYPE,
         &super::json_index::JSON_INDEX,
         &super::expression_index::EXPRESSION_INDEX,
+        &super::case_folding::CASE_FOLDING,
         &super::json_table::JSON_TABLE,
         &super::fulltext::FULLTEXT,
         &super::fulltext_languages::FULLTEXT_LANGUAGES,
@@ -332,19 +331,8 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
     json.into_iter().chain(xml).chain(plugins()).chain(last()).chain(closing()).chain(grouping())
 }
 
-/// A procedure's parameter defaults', a prepared CALL's parameter modes', an export's large objects', the
-/// transport's, connections' homes', parallel queries', the client's
-/// step with its server, the decode kernels', declared types', batches', late
-/// materialization's, the table of groups', its text lanes', the join table's, XXH3's,
-/// semi joins', a LIKE judged on codes', a LIKE judged of a dictionary's
-/// entries', mark joins', skipping's, the undo store's memory's, the
-/// sessions' own copies', the shared lines', the server's lines', the
-/// kernels', compiled procedures', rows in demand's, the routine
-/// debugger's, a morsel's memory's, a copy by column's, keyed loads', a
-/// window narrowed's, a join built in passes', a filter passing over what
-/// its scan judged's, text key lanes', the rows placed by partition's,
-/// exact totals held in 64 bits', the runs of rows of one key's and the
-/// hashes a memo of codes reads', as `last` holds no more.
+/// The areas run after `last`, in order, in a list of their own as `last`
+/// holds no more.
 fn closing() -> [&'static [Mutation]; 45] {
     [
         &parameter_defaults::PARAMETER_DEFAULTS,
@@ -395,14 +383,9 @@ fn closing() -> [&'static [Mutation]; 45] {
     ]
 }
 
-/// The newest areas, in order: when a partition goes wide's, a lane read
-/// whole's, the groups counted with no row fed's, a morsel's groups by
-/// sub-part's, the runs handed on an entry each's, a group's tables of
-/// symbols', the partitions split into sub-parts', the jemalloc
-/// allocator's, a wave's texts shared', the substring search's last
-/// step's, a database opened again's, a replica's liveness and a login
-/// across a reopen's, as `closing` holds no more.
-fn grouping() -> [&'static [Mutation]; 13] {
+/// The newest areas, in order, in a list of their own as `closing` holds
+/// no more.
+fn grouping() -> [&'static [Mutation]; 14] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -417,14 +400,12 @@ fn grouping() -> [&'static [Mutation]; 13] {
         &reopened::REOPENED,
         &liveness::LIVENESS,
         &logins::LOGINS,
+        &similar::SIMILAR,
     ]
 }
 
-/// External plug-ins' areas, in order: the plug-ins', the packages', the
-/// package files', the kinds', the SDK's, host plug-ins', the
-/// replication and archive host kinds', plug-in settings' and buffer
-/// eviction's, and the planner's; then the routine debugger's protocol's,
-/// as `last` holds no more.
+/// External plug-ins' areas, in order, then the routine debugger's
+/// protocol's, as `last` holds no more.
 fn plugins() -> [&'static [Mutation]; 10] {
     [
         &super::plugins::PLUGINS,
@@ -440,11 +421,8 @@ fn plugins() -> [&'static [Mutation]; 10] {
     ]
 }
 
-/// The last areas, in order: graph compatibility's, the spatial areas', the planar engine's, the
-/// adjacency index's, GRAPH_TABLE's and its joins', stored CHECKs' calls, simple features', partitioning's, UUID's,
-/// the memory budget's,
-/// the command-line client's, replication's, the server's, the native protocol's, the client library's,
-/// join enumeration's and the standard's gaps a benchmark found.
+/// The last areas, in order, from graph compatibility's to those of
+/// RULES.md D330 to D336.
 fn last() -> [&'static [Mutation]; 48] {
     [
         &super::graph_compat::GRAPH_COMPAT,

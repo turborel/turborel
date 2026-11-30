@@ -1,9 +1,9 @@
-//! The compatibility syntax of property graphs [GS §10]: MATCH in a WHERE
-//! clause over node and edge tables or a graph's tables, with
-//! SHORTEST_PATH, FOR PATH, WITHIN GROUP (GRAPH PATH) and LAST_NODE
-//! (§10.1); the identity functions and predicates, JSON properties' dot
-//! notation and hints (§10.2, R5.1); and PGQL and Cypher queries (§10.3).
-//! The modules below hold §10.2 and §10.3.
+//! The compatibility syntax of property graphs [GS §10]. This file holds
+//! §10.1, MATCH in a WHERE clause over node and edge tables or a graph's
+//! tables, with SHORTEST_PATH, FOR PATH, WITHIN GROUP (GRAPH PATH) and
+//! LAST_NODE. The modules below hold the rest. They cover the identity
+//! functions and predicates, JSON properties' dot notation and hints
+//! (§10.2, R5.1), and PGQL and Cypher queries (§10.3).
 
 use turborel::db::{Database, Session};
 
@@ -67,8 +67,8 @@ fn refused(s: &Session, query: &str, holds: &str) -> i32 {
     e.sqlcode()
 }
 
-/// Verifies: [EXTENSION] [GS §10.1] (its first sample): MATCH of a pattern over node
-/// and edge tables, with a condition of a table beside it.
+/// Verifies: [EXTENSION] [GS §10.1] (its first sample). MATCH of a pattern
+/// over node and edge tables, with a condition of a table beside it.
 #[test]
 fn match_reads_node_tables_10_1() {
     let (_db, s) = people();
@@ -81,9 +81,10 @@ fn match_reads_node_tables_10_1() {
     assert_eq!(rows(&s, q), ["1,Alice,2012,2,Bob"]);
 }
 
-/// Verifies: [EXTENSION] [GS §10.1] (its second sample): SHORTEST_PATH with FOR PATH
-/// tables and STRING_AGG, LAST_VALUE and COUNT WITHIN GROUP (GRAPH PATH),
-/// the path's elements in order; ANY SHORTEST from each start to each end.
+/// Verifies: [EXTENSION] [GS §10.1] (its second sample). SHORTEST_PATH with
+/// FOR PATH tables and STRING_AGG, LAST_VALUE and COUNT WITHIN GROUP (GRAPH
+/// PATH), the path's elements in order. It is ANY SHORTEST from each start
+/// to each end.
 #[test]
 fn shortest_path_aggregates_its_path_10_1() {
     let (_db, s) = people();
@@ -109,8 +110,9 @@ fn shortest_path_aggregates_its_path_10_1() {
     assert_eq!(rows(&s, backward), ["Bob,Carol", "Bob,Dave<-Carol"]);
 }
 
-/// Verifies: [EXTENSION] [GS §10.1]: LAST_NODE ( x ) = LAST_NODE ( y ) is SAME of the
-/// two paths' last nodes, and LAST_NODE ( x ) starts a pattern there.
+/// Verifies: [EXTENSION] [GS §10.1]. LAST_NODE ( x ) = LAST_NODE ( y ) is
+/// SAME of the two paths' last nodes, and LAST_NODE ( x ) starts a pattern
+/// there.
 #[test]
 fn last_node_joins_paths_10_1() {
     let (_db, s) = people();
@@ -124,8 +126,8 @@ fn last_node_joins_paths_10_1() {
     assert_eq!(rows(&s, q), ["Bob,Dave"]);
 }
 
-/// Verifies: [EXTENSION] [GS §10.1]: OR and NOT around MATCH, an edge alias written
-/// twice, and a quantifier outside SHORTEST_PATH.
+/// Verifies: [EXTENSION] [GS §10.1]. OR and NOT around MATCH, an edge alias
+/// written twice, and a quantifier outside SHORTEST_PATH.
 #[test]
 fn match_under_or_and_not_10_1() {
     let (_db, s) = people();
@@ -143,8 +145,8 @@ fn match_under_or_and_not_10_1() {
     assert_eq!(rows(&s, two), ["Alice,Bob,Carol", "Alice,Erin,Dave", "Bob,Carol,Dave"]);
 }
 
-/// Verifies: [EXTENSION] [GS §10.1]: MATCH over the tables of a graph of no node
-/// tables, the graph its tables are of.
+/// Verifies: [EXTENSION] [GS §10.1]. MATCH over the tables of a graph of no
+/// node tables, the graph its tables are of.
 #[test]
 fn match_reads_a_graphs_tables_10_1() {
     let (_db, s) = people();
@@ -155,8 +157,8 @@ fn match_reads_a_graphs_tables_10_1() {
     assert_eq!(rows(&s, q), ["Bob,Carol", "Bob,Carol->Dave"]);
 }
 
-/// Verifies: [EXTENSION] [GS §10.1]: what a MATCH may not do, each refused with
-/// SQLCODE -103.
+/// Verifies: [EXTENSION] [GS §10.1]. What a MATCH may not do, each refused
+/// with SQLCODE -103.
 #[test]
 fn match_refusals_10_1() {
     let (_db, s) = people();

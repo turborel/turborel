@@ -1,19 +1,18 @@
 //! \[DESIGN\] What an adjacency index wrote since its compacted adjacency
-//! was built (RULES.md D141): the delta, kept as the vertices
+//! was built (RULES.md D141). The delta is kept as the vertices
 //! whose lists were written, by direction. A reader of a vertex not in it
 //! reads the compacted adjacency, which holds that vertex's list as the
-//! tree does; of a vertex in it, the tree, which holds the compacted
-//! entries and the delta's alike. So every read gives exactly the tree's
-//! entries, the compacted ones and those written since merged in the
-//! tree's order.
+//! tree does. A reader of a vertex in it reads the tree, which holds the
+//! compacted entries and the delta's alike. So every read gives exactly
+//! the tree's entries.
 //!
 //! The vertices are kept in stripes by their key's hash, each with the
 //! compacted adjacency its readers use, so a reader takes one stripe's
 //! lock, shared, and finds both at once. A writer marks a vertex after it
-//! writes the tree: a reader in between may read the list the compacted
+//! writes the tree. A reader in between may read the list the compacted
 //! adjacency holds, without an entry not yet written or with one being
-//! taken out, as a search may meet an entry written while it reads
-//! (`Index`), and each edge row is checked by its reader (D34).
+//! taken out. Any search may meet an entry written while it reads
+//! (`Index`), and each edge row is checked by its reader (D141).
 //!
 //! A build marks in a second set from its start, before it reads the
 //! tree, so a vertex written while it reads is marked in it; the build
@@ -30,11 +29,11 @@ use crate::error::Result;
 use crate::graph::adjacency::Direction;
 use crate::sync::{read, write};
 
-/// \[DESIGN\] Stripes of vertices, so writers of different vertices meet
-/// on one lock seldom: fixed, whatever the index's size.
+/// \[DESIGN\] Stripes of vertices, so writers of different vertices seldom
+/// meet on one lock. The count is fixed, whatever the index's size.
 const STRIPES: u64 = 64;
 /// \[DESIGN\] Vertices marked past those of the compacted adjacency, at
-/// which it is dropped: nearly every list is read from the tree by then,
+/// which it is dropped. By then nearly every list is read from the tree,
 /// and the marks would grow without bound until maintenance builds again.
 pub const LEAST_MARKS: usize = 1 << 10;
 
@@ -48,13 +47,13 @@ struct Stripe {
     building: Option<HashSet<Vec<u8>>>,
 }
 
-/// The delta of an index: its stripes, and how many vertices they mark.
+/// The delta of an index, its stripes and how many vertices they mark.
 pub struct Delta {
     stripes: Vec<RwLock<Stripe>>,
     marked: AtomicUsize,
 }
 
-/// A vertex's mark: its direction's tag, then its key's bytes.
+/// A vertex's mark, its direction's tag and then its key's bytes.
 fn mark_of(direction: Direction, vertex: &[u8]) -> Vec<u8> {
     let mut mark = Vec::with_capacity(vertex.len().saturating_add(1));
     mark.push(tag(direction));
@@ -132,7 +131,7 @@ impl Delta {
         self.marked.load(Ordering::Acquire)
     }
 
-    /// Begins a build: from now, a vertex written is marked for it too.
+    /// Begins a build. From now on a vertex written is marked for it too.
     ///
     /// # Errors
     ///
@@ -145,8 +144,8 @@ impl Delta {
     }
 
     /// Puts `csr`, built, in each stripe's place, with the vertices marked
-    /// since its build began: none if no build began, as of a load, which
-    /// nothing writes meanwhile.
+    /// since its build began. A load begins no build, and nothing writes
+    /// meanwhile, so it marks none.
     ///
     /// # Errors
     ///
@@ -175,7 +174,7 @@ impl Delta {
         Ok(())
     }
 
-    /// Drops the compacted adjacency: every list is read from the tree.
+    /// Drops the compacted adjacency, so every list is read from the tree.
     ///
     /// # Errors
     ///

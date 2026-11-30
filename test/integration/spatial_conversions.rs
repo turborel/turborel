@@ -64,8 +64,8 @@ fn curves_and_polygons_cast_by_their_methods() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.55 Description
-/// 40 to 69] the surfaces, the solid, the collection and the multi types:
-/// a compound surface and a collection hold SELF, a multi type a
+/// 40 to 69] the surfaces, the solid, the collection and the multi types.
+/// A compound surface and a collection hold SELF, a multi type a
 /// collection's elements or SELF, and an element of no type it holds
 /// raises 2FF08; ST_ToNURBS and ST_ToSpiral run as ST_ToNURBSCurve and
 /// ST_ToSpiralCurve; each is a method of ST_Geometry.
@@ -164,4 +164,28 @@ fn brep_solids_are_constructed_of_representations() {
     assert_eq!(made(&a, &format!("NEW ST_BREPSOLID(ST_ASBINARY(ST_GEOMFROMTEXT('{written}')), 4326)")), solid);
     assert_eq!(made(&a, &format!("ST_BREPSOLID(ST_ASGML(ST_GEOMFROMTEXT('{written}')))")), solid);
     assert_eq!(state(&a, "VALUES ST_BREPSOLID('POINT (1 2)')"), "2FF22");
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.7.3 Description
+/// 4a, 4b iii, §10.1.3 Description 4a, §18.1.6 Description 2] the arrays
+/// of ST_Surfaces and ST_Geometries pass ST_CheckNulls, so a null element
+/// raises 2FF09 and an empty one 2FF06. A surface of a compound surface
+/// need meet only one other, not its neighbour in the array. Regression
+/// test. Each mutator had its own check, which raised 2FF03 for a null
+/// element and took an empty one, and the surfaces were compared with
+/// their neighbours only, so the third array raised 2FF85.
+#[test]
+fn mutator_arrays_pass_check_nulls() {
+    let a = session();
+    let square = |x: i32, right: i32| format!("ST_POLYFROMTEXT('POLYGON (({x} 0, {right} 0, {right} 1, {x} 1, {x} 0))')");
+    let base = format!("ST_COMPOUNDSURFACE({})", square(0, 1));
+    let null = format!("{base}.ST_SURFACES(ARRAY[{}, CAST(NULL AS ST_POLYGON)])", square(1, 2));
+    assert_eq!(state(&a, &format!("VALUES {null}")), "2FF09");
+    let empty = format!("{base}.ST_SURFACES(ARRAY[{}, ST_POLYFROMTEXT('POLYGON EMPTY')])", square(1, 2));
+    assert_eq!(state(&a, &format!("VALUES {empty}")), "2FF06");
+    let apart = format!("{base}.ST_SURFACES(ARRAY[{}, {}, {}])", square(0, 1), square(2, 3), square(1, 2));
+    assert_eq!(rows(&a, &format!("VALUES {apart}.ST_NUMSURFACES()")).unwrap(), ["3"]);
+    let points = "ST_GEOMFROMTEXT('MULTIPOINT ((1 1))')";
+    let empty_point = "TREAT(ST_GEOMFROMTEXT('POINT EMPTY') AS ST_POINT)";
+    assert_eq!(state(&a, &format!("VALUES TREAT({points} AS ST_MULTIPOINT).ST_GEOMETRIES(ARRAY[ST_POINT(1, 1), {empty_point}])")), "2FF06");
 }

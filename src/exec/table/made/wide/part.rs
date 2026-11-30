@@ -21,22 +21,22 @@ use crate::error::Result;
 use crate::exec::broken;
 use crate::storage::mask::index;
 
-/// The bits of a hash above those a sub-part is named by: those the
+/// The bits of a hash above those a sub-part is named by, those the
 /// first level of a grouping's partitions takes (`made/written.rs`).
 const ABOVE: u32 = 7;
 
 /// The bits of a hash, 64.
 const WORD: u32 = u64::BITS;
 
-/// The most bits sub-parts are named by: 65,536 of them a partition.
+/// The most bits sub-parts are named by, 65,536 of them a partition.
 pub(super) const MOST_BITS: u32 = 16;
 
-/// A row a wave hands a wide partition: its hash, the segment of its
+/// A row a wave hands a wide partition, by its hash, the segment of its
 /// Made and its place there.
 pub(super) type Handed = (u64, u32, u32);
 
 /// The sub-part, among those `bits` bits name, of a group of hash
-/// `hash`: the bits below those its partition was found by. Whatever
+/// `hash`. It is of the bits below those its partition was found by. Whatever
 /// else splits a partition's groups by further bits of their hashes
 /// names its parts by this, so that the parts are these sub-parts.
 pub(in crate::exec::table::made) fn sub_of(hash: u64, bits: u32) -> usize {
@@ -51,22 +51,22 @@ pub(super) fn bits_for(groups: usize, sub: usize) -> u32 {
     (0..MOST_BITS).find(fits).unwrap_or(MOST_BITS)
 }
 
-/// A sub-part's groups, its table of its own held as `T`: a table while
+/// A sub-part's groups, its table of its own held as `T`, a table while
 /// a wave is merged, frozen between waves.
 pub(super) struct Part<T> {
     /// Each group's hash, the groups in the order of their first rows.
     pub(super) hashes: Vec<u64>,
-    /// Where each group lies: its segment and its place there, or `OWN`
+    /// Where each group lies, by its segment and its place there, or `OWN`
     /// and its number in `own`.
     pub(super) lies: Vec<(u32, u32)>,
     /// Each group's hash by SipHash keyed by the seed, once the partition
-    /// places by those (RULES.md D357); none before.
+    /// places by those (RULES.md D357), and none before.
     pub(super) keyed: Vec<u64>,
     /// The groups that took more than one row, whole.
     pub(super) own: T,
 }
 
-/// What a sub-part's lookups read and count of its partition: the Mades
+/// What a sub-part's lookups read and count of its partition. That is the Mades
 /// adopted, how many groups lie in each, whether the partition places by
 /// keyed hashes, the seed and the bytes a key is made in.
 pub(super) struct Pass<'a> {
@@ -78,8 +78,8 @@ pub(super) struct Pass<'a> {
 }
 
 impl Pass<'_> {
-    /// The hash a sub-part's slots place `key`, of hash `hash`, by: that,
-    /// or its keyed hash once the partition places by those.
+    /// The hash a sub-part's slots place `key`, of hash `hash`, by. That is
+    /// `hash`, or its keyed hash once the partition places by those.
     fn placed_by(&mut self, hash: u64, key: Key<'_>, width: usize) -> u64 {
         if !*self.keyed {
             return hash;
@@ -125,7 +125,7 @@ impl Part<GroupTable> {
     }
 
     /// \[DESIGN\] (RULES.md D357) Places its groups by keyed hashes from
-    /// now on, as the whole partition does, in `slots` made anew.
+    /// then on, as the whole partition does, in `slots` made anew.
     fn rekeyed(&mut self, slots: &mut Slots, pass: &mut Pass<'_>) {
         *pass.keyed = true;
         self.keyed = self.keyed_hashes(pass);
@@ -171,7 +171,7 @@ impl Part<GroupTable> {
     }
 
     /// The number in the table of its own of group `g`, which a row has
-    /// met: taken up there from where it lay, if it lay in a Made, which
+    /// met. It is taken up there from where it lay, if it lay in a Made, which
     /// then holds one group fewer.
     fn owned(&mut self, g: u32, pass: &mut Pass<'_>) -> Result<u32> {
         let Some(lies) = self.lies.get_mut(index(g)) else { return Err(broken("a group a wide partition does not list")) };
@@ -195,7 +195,7 @@ impl Part<GroupTable> {
     ///
     /// # Errors
     ///
-    /// As `Accumulator::merge`; a sum past 128 bits.
+    /// As `Accumulator::merge`, or a sum past 128 bits.
     pub(super) fn looked_up(&mut self, rows: &[Handed], pass: &mut Pass<'_>) -> Result<()> {
         let mut slots = self.placed(rows.len(), pass);
         let (width, segments) = (self.own.keys.width(), pass.segments);
@@ -219,13 +219,13 @@ impl Part<GroupTable> {
     }
 
     /// \[DESIGN\] (RULES.md D1301) Itself split among the sub-parts that
-    /// `more` bits more name, `bits` in all: each group to the sub-part
+    /// `more` bits more name, `bits` in all. Each group goes to the sub-part
     /// its hash names, in the order it was listed, and each group of the
     /// table of its own taken up into that sub-part's.
     ///
     /// # Errors
     ///
-    /// As `Accumulator::merge`; SQLCODE -910 if an accumulator writes no
+    /// As `Accumulator::merge`. SQLCODE -910 if an accumulator writes no
     /// state.
     pub(super) fn split(self, (bits, more): (u32, u32), seed: &Seed) -> Result<Vec<Part<GroupTable>>> {
         let (aggs, width) = (self.own.aggs.clone(), self.own.keys.width());

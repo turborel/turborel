@@ -1,5 +1,5 @@
 //! \[DESIGN\] An adjacency index's compacted adjacency (RULES.md
-//! D141): compressed sparse rows, built in memory from the
+//! D141). It is compressed sparse rows, built in memory from the
 //! tree's entries in their order, by maintenance (`maintain.rs`) or as the
 //! index is loaded (`load.rs`). Each vertex has a dense number, given as it
 //! is first met; each direction kept has, by number, the span of its
@@ -8,8 +8,8 @@
 //! tree's order, so a list read here is the list the tree holds.
 //!
 //! It is held of the database's memory budget (RULES.md D38), reserved as
-//! it grows, and of the index's ADJACENCY.CSR_BYTES: a build that would
-//! pass either stops, and the index is read from its tree alone.
+//! it grows, and of the index's ADJACENCY.CSR_BYTES. A build that would
+//! pass either stops, and the index is then read from its tree alone.
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
@@ -24,11 +24,11 @@ use crate::memory::{MemoryBudget, Reservation};
 use crate::storage::RowId;
 use crate::value::DataType;
 
-/// \[DESIGN\] Bytes a vertex is counted at beside its key's: its key held
-/// twice by reference, its number, its share of a hash table, and its
-/// span in each direction.
+/// \[DESIGN\] Bytes a vertex is counted at beside its key's. They cover its
+/// key held twice by reference, its number, its share of a hash table,
+/// and its span in each direction.
 const VERTEX_BYTES: usize = 96;
-/// Bytes of a step: the other end's number and the row.
+/// Bytes of a step, the other end's number and the row.
 const STEP_BYTES: usize = 12;
 /// Bytes of a step's included columns' end, of an index that has them.
 const INCLUDED_END_BYTES: usize = 4;
@@ -103,12 +103,12 @@ impl Csr {
     }
 
     /// Where the steps of the vertex of key bytes `vertex` are in
-    /// `direction`: none of a vertex it has no number for, which has none.
+    /// `direction`. A vertex it has no number for has none.
     pub fn span(&self, direction: Direction, vertex: &[u8]) -> Range<usize> {
         self.ids.get(vertex).map_or(0..0, |&id| self.lists(direction).span(id))
     }
 
-    /// Step `at` of `direction`: the other end's key bytes, the row, and
+    /// Step `at` of `direction`, as the other end's key bytes, the row, and
     /// the included columns' bytes.
     ///
     /// # Errors
@@ -127,10 +127,10 @@ impl Csr {
     }
 
     /// Pushes onto each list of `lists` the steps of its vertex in
-    /// `direction`, as `steps` would, the vertices `numbered` (each a
-    /// number and the place of its list) read in the order of their
-    /// numbers, one pass over the arrays; each other end's key decoded
-    /// once for all of them.
+    /// `direction`, as `steps` would. Each of `numbered` is a vertex's
+    /// number and the place of its list. They are read in the order of
+    /// their numbers, in one pass over the arrays, and each other end's key
+    /// is decoded once for all of them.
     ///
     /// # Errors
     ///
@@ -169,8 +169,8 @@ impl Csr {
     }
 
     /// Pushes onto `out` the steps of the vertex of key bytes `vertex` in
-    /// `direction`, the other end's key of columns of `other_types`: one of
-    /// the entries of an edge alike but for included columns, adjacent.
+    /// `direction`, the other end's key of columns of `other_types`. Adjacent
+    /// entries of one edge that differ only in included columns make one step.
     ///
     /// # Errors
     ///
@@ -190,7 +190,7 @@ impl Csr {
 }
 
 /// \[DESIGN\] A compacted adjacency as it is built, of entries given in the
-/// tree's order: every forward entry, then every reverse one.
+/// tree's order, every forward entry and then every reverse one.
 pub struct Builder {
     csr: Csr,
     /// Its bytes of the budget, reserved ahead of what it counts.
@@ -216,15 +216,15 @@ impl Builder {
         Ok(Builder { csr, held, most, open: None })
     }
 
-    /// Counts `bytes` more: whether they fit its most, and the budget.
+    /// Counts `bytes` more, and says whether they fit its most and the budget.
     fn grow(&mut self, bytes: usize) -> bool {
         let Some(counted) = self.csr.bytes.checked_add(bytes).filter(|&n| n <= self.most) else { return false };
         self.csr.bytes = counted;
         counted <= self.held.bytes() || self.held.resize(counted.saturating_add(RESERVE_STEP)).is_ok()
     }
 
-    /// The number of the vertex of key bytes `vertex`, given it if new:
-    /// none if it does not fit.
+    /// The number of the vertex of key bytes `vertex`, given it if new. None
+    /// if it does not fit.
     fn number(&mut self, vertex: &[u8]) -> Option<u32> {
         if let Some(&id) = self.csr.ids.get(vertex) {
             return Some(id);
@@ -254,8 +254,8 @@ impl Builder {
         }
     }
 
-    /// Adds the entry `entry` as a step: whether it fit, the build
-    /// stopped if not.
+    /// Adds `entry` as a step, and says whether it fit. The build stops if it
+    /// did not.
     pub fn push(&mut self, entry: &Parsed<'_>) -> bool {
         let (Some(vertex), Some(other)) = (self.number(entry.vertex), self.number(entry.other)) else { return false };
         let included = entry.included.len();
@@ -290,7 +290,8 @@ impl Builder {
         self.csr.out.spans.resize(vertices, (0, 0));
         self.csr.inward.spans.resize(vertices, (0, 0));
         let bytes = self.csr.bytes;
-        // Down to what it counts: the reservation was ahead of it.
+        // The reservation ran ahead of what it counts, so it shrinks to fit.
+        // A failure to shrink only leaves it larger.
         let _ = self.held.resize(bytes);
         self.csr.held = Some(self.held);
         self.csr

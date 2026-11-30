@@ -1,16 +1,17 @@
-//! What a type reference expands to [XQueryFS §8.1.9], read from the
-//! built-in types [XQueryFS §3.5.1] and from the schema a type of an
-//! imported or registered XML Schema is of: an element's attributes and
-//! children, for the attribute and child axes [XQueryFS §8.2.2.1.3,
-//! §8.2.2.1.4], and its typed value, for `data on` [XQueryFS §7.2.6].
+//! What a type reference expands to [XQueryFS §8.1.9]. It is read from the
+//! built-in types [XQueryFS §3.5.1], and from the schema a type of an
+//! imported or registered XML Schema is of. It gives an element's
+//! attributes and children, for the attribute and child axes [XQueryFS
+//! §8.2.2.1.3, §8.2.2.1.4], and its typed value, for `data on` [XQueryFS
+//! §7.2.6].
 //!
 //! A complex type of a schema expands to the union of itself and the types
 //! derived from it in its schema [XQueryFS §8.1.10], as an element of it
-//! may be of any of them; its content is its content model's particles
-//! mapped as [XQueryFS Appendix C.1.4.2] maps occurrences, `?`, `*` or
-//! `+`, interleaved with comments and processing instructions, and of
-//! mixed content with text [XQueryFS §8.1.6, §8.1.7]; its attributes are
-//! its attribute uses, those of its wildcard, and the four of `xsi`
+//! may be of any of them. Its content is its content model's particles,
+//! mapped as [XQueryFS Appendix C.1.4.2] maps occurrences to `?`, `*` or
+//! `+`. They are interleaved with comments and processing instructions,
+//! and with text in mixed content [XQueryFS §8.1.6, §8.1.7]. Its attributes
+//! are its attribute uses, those of its wildcard, and the four of `xsi`
 //! [XQueryFS §8.1.8].
 //!
 //! \[DESIGN\] RULES.md D106: an atomic value carries a built-in type alone,
@@ -52,7 +53,7 @@ const LIST_ITEMS: [(&str, AtomicType); 3] =
 pub struct Expanded {
     /// Its attributes.
     pub attributes: Type,
-    /// Its children: has-node-content of each type of its union
+    /// Its children, has-node-content of each type of its union
     /// [XQueryFS §8.2.2.1.3].
     pub children: Type,
     /// Its typed value, `none` where no rule gives one.
@@ -60,7 +61,7 @@ pub struct Expanded {
 }
 
 /// [XQueryFS §8.1.9] What `of type of`, nillable if `nillable`, expands
-/// to: of a nillable one, its children optional.
+/// to. The children of a nillable one are optional.
 ///
 /// # Errors
 ///
@@ -145,8 +146,8 @@ fn simple_data(schema: &Arc<Schema>, s: Simple, depth: usize) -> Result<Type> {
     })
 }
 
-/// The typed value of a node of the datatype `t`: of its atomic type, its
-/// list's items, or its union's members.
+/// The typed value of a node of the datatype `t`. It is of its atomic
+/// type, its list's items, or its union's members.
 fn variety_data(schema: &Arc<Schema>, t: &SimpleType, depth: usize) -> Result<Type> {
     let next = deeper(depth)?;
     Ok(match t.variety() {
@@ -158,7 +159,7 @@ fn variety_data(schema: &Arc<Schema>, t: &SimpleType, depth: usize) -> Result<Ty
 
 /// [XQuery §2.5.4.2] [XQueryDM §3.3.1.2] The user-defined atomic type of
 /// `schema` the datatype `t` is, of which a value it validates is
-/// annotated (`SimpleType::annotation`); none of a built-in type.
+/// annotated (`SimpleType::annotation`). It is none of a built-in type.
 fn user_defined(schema: &Arc<Schema>, t: &SimpleType) -> Option<Atom> {
     let name = t.annotation()?;
     let def = annotated_type(schema, name)?;
@@ -166,7 +167,7 @@ fn user_defined(schema: &Arc<Schema>, t: &SimpleType) -> Option<Atom> {
 }
 
 /// [XQueryFS §8.1.10] The union interpretation of complex type `id` of
-/// `schema`: itself and each type derived from it, each expanded.
+/// `schema`, which is itself and each type derived from it, each expanded.
 fn complex_union(schema: &Arc<Schema>, id: ComplexId) -> Result<Expanded> {
     let mut attributes = Vec::new();
     let mut children = Vec::new();
@@ -258,8 +259,8 @@ fn built_in_attributes() -> Vec<Type> {
 
 /// \[EXTENSION\] RULES.md D106: the names wildcard `w` admits but
 /// `except`, of the namespaces its {namespace constraint} allows [Schema1
-/// §3.10.4 Wildcard allows Namespace Name]: of not, neither its namespace
-/// nor none [2.2, 2.3]; none if it admits none.
+/// §3.10.4 Wildcard allows Namespace Name]. A constraint of `not` allows
+/// neither its namespace nor none [2.2, 2.3]. It is none if it admits none.
 fn wildcard_name(w: &Wildcard, except: Vec<(Namespace, Box<str>)>) -> Option<Name> {
     let namespaces = match &w.constraint {
         NamespaceConstraint::Any => Namespaces::NotAmong(Vec::new()),
@@ -269,8 +270,8 @@ fn wildcard_name(w: &Wildcard, except: Vec<(Namespace, Box<str>)>) -> Option<Nam
     narrowed(namespaces, None, except)
 }
 
-/// [XQueryFS Appendix C.1.4.2] Particle `p` of `schema` as a type: its
-/// term, of the occurrence its least and most occurrences approximate.
+/// [XQueryFS Appendix C.1.4.2] Particle `p` of `schema` as a type. It is
+/// its term, of the occurrence its least and most occurrences approximate.
 fn particle(schema: &Arc<Schema>, p: &Particle, depth: usize) -> Result<Type> {
     let next = deeper(depth)?;
     let occ = match (p.min, p.max) {
@@ -303,9 +304,9 @@ fn particle(schema: &Arc<Schema>, p: &Particle, depth: usize) -> Result<Type> {
     Ok(Type::occur(term, occ))
 }
 
-/// The element declaration `id` of `schema` as an element type: of a
-/// global one, a choice of it and of the declarations of the substitution
-/// group it heads [XQueryFS §8.1.2], none abstract.
+/// The element declaration `id` of `schema` as an element type. A global
+/// one is a choice of it and of the declarations of the substitution group
+/// it heads [XQueryFS §8.1.2], none abstract.
 fn element_particle(schema: &Arc<Schema>, id: crate::xml::schema::ElementId) -> Type {
     let Some(decl) = schema.element(id) else { return Type::None };
     let members: Vec<_> = if decl.scope == Scope::Global {
@@ -327,8 +328,8 @@ fn element_particle(schema: &Arc<Schema>, id: crate::xml::schema::ElementId) -> 
 
 /// The element types of the global element declarations of `schema`
 /// named `name`, or of all of them if none is named, each with the
-/// substitution group it heads: what a validation against `schema` may
-/// make of an element [XQueryFS §8.6.1].
+/// substitution group it heads. This is what a validation against `schema`
+/// may make of an element [XQueryFS §8.6.1].
 #[must_use]
 pub fn declared_elements(schema: &Arc<Schema>, name: Option<&Name>) -> Type {
     let found = schema.element_names.iter().filter(|(n, _)| name.is_none_or(|w| name_within(&Name::new(n.uri.as_deref(), &n.local), w)));

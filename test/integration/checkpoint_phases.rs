@@ -1,4 +1,4 @@
-//! Checkpoints that capture pages copy on write (RULES.md D25, D590): a
+//! Checkpoints that capture pages copy on write (RULES.md D25, D590). A
 //! crash at each step of one taken while writers run, the walk of the
 //! pages it owes among them, recovers exactly what was committed.
 
@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use turborel::db::{Database, OpenOptions, Opened};
+use turborel::error::Code;
 
 use crate::common::{Scratch, after_crash, number, small_pool, sorted};
 use crate::faults::{FaultyFs, Op, Rule};
@@ -15,8 +16,8 @@ use crate::faults::{FaultyFs, Op, Rule};
 const ROWS: u32 = 400;
 
 /// A database in `dir` of `fs`, its pool small so pages are written back
-/// as it runs, no checkpoint due but those asked for; table T of `ROWS`
-/// rows, with an index on V.
+/// as it runs, no checkpoint due but those asked for. If `made`, it is
+/// given table T of `ROWS` rows, with an index on V, and a checkpoint.
 fn opened(fs: &Arc<dyn turborel::disk::io::FileSystem>, dir: &std::path::Path, made: bool) -> Database {
     let db = Database::new();
     small_pool(&db, 24);
@@ -36,9 +37,9 @@ fn opened(fs: &Arc<dyn turborel::disk::io::FileSystem>, dir: &std::path::Path, m
     db
 }
 
-/// Writers changing T until `stop`: updates of the rows there, inserts
-/// of new ones, some rolled back; a statement failed by a fault is rolled
-/// back and the writer goes on.
+/// Writers changing T until `stop`, by updates of the rows there and
+/// inserts of new ones, some rolled back. A statement failed by a fault is
+/// rolled back and the writer goes on.
 fn writers(db: &Database, stop: &Arc<AtomicBool>) -> Vec<thread::JoinHandle<()>> {
     (0..2_u32)
         .map(|w| {
@@ -53,6 +54,7 @@ fn writers(db: &Database, stop: &Arc<AtomicBool>) -> Vec<thread::JoinHandle<()>>
                         .and_then(|_| s.run(&format!("INSERT INTO T VALUES ({}, 'i{w}')", 10_000 + w * 100_000 + n)));
                     let ended = if changed.is_ok() && n % 5 != 4 { s.commit() } else { s.rollback() };
                     if ended.is_err() {
+                        // A fault may fail this rollback too, and the writer goes on either way.
                         let _ = s.rollback();
                     }
                     n += 1;
@@ -62,7 +64,7 @@ fn writers(db: &Database, stop: &Arc<AtomicBool>) -> Vec<thread::JoinHandle<()>>
         .collect()
 }
 
-/// Readers of T until `stop`, by the key and by the index: their misses,
+/// Readers of T until `stop`, by the key and by the index. Their misses,
 /// which a checkpoint's shut does not hold, evict pages as it notes them.
 fn readers(db: &Database, stop: &Arc<AtomicBool>) -> Vec<thread::JoinHandle<()>> {
     (0..2_u32)
@@ -72,6 +74,7 @@ fn readers(db: &Database, stop: &Arc<AtomicBool>) -> Vec<thread::JoinHandle<()>>
                 let s = db.session("APP");
                 while !stop.load(Ordering::Acquire) {
                     let query = if r == 0 { "SELECT COUNT(*) FROM T WHERE K >= 0" } else { "SELECT COUNT(*) FROM T WHERE V >= ''" };
+                    // The readers are there to evict pages, so what they read is not checked.
                     let _ = s.run(query);
                     let _ = s.commit();
                 }
@@ -86,9 +89,9 @@ fn contents(db: &Database) -> (Vec<String>, Vec<String>) {
     (sorted(&s, "SELECT K, V FROM T"), sorted(&s, "SELECT V, COUNT(*) FROM T WHERE V >= '' GROUP BY V"))
 }
 
-/// One run: the database changed throughout, then a checkpoint taken
-/// while writers run, `rule` failing one step of it or of a write back;
-/// then a crash. Whether the rule fired.
+/// One run, the database changed throughout, then a checkpoint taken
+/// while writers run, `rule` failing one step of it or of a write back,
+/// then a crash. Gives whether the rule fired.
 fn run(scratch: &Scratch, n: usize, rule: Rule) -> bool {
     let dir = scratch.path(&format!("db{n}"));
     let (fs, faults) = FaultyFs::with_faults();
@@ -98,12 +101,16 @@ fn run(scratch: &Scratch, n: usize, rule: Rule) -> bool {
     let stop = Arc::new(AtomicBool::new(false));
     let running = writers(&db, &stop);
     faults.inject(rule);
-    let _ = db.checkpoint();
+    // The rule may fail the checkpoint, which is what the run tries. One
+    // that fired no fault succeeds, and a failure is the fault's.
+    let checkpointed = db.checkpoint().map_err(|e| e.code);
     stop.store(true, Ordering::Release);
     for w in running {
         w.join().unwrap();
     }
     let fired = faults.injected() > 0;
+    assert!(matches!(checkpointed, Ok(()) | Err(Code::Io)), "run {n}: {checkpointed:?}");
+    assert!(fired || checkpointed.is_ok(), "run {n}: failed with no fault");
     faults.clear();
     let expected = contents(&db);
     drop(db);
@@ -113,14 +120,14 @@ fn run(scratch: &Scratch, n: usize, rule: Rule) -> bool {
 }
 
 /// Verifies: [DESIGN] RULES.md D25, D590, a crash at each step of a
-/// checkpoint taken while writers run: as its pages are captured, writers
-/// copying pages it owes and evictions capturing them, before its batch
-/// is committed; as the batch's side file is written, synced, ended by its
-/// commit block and synced again; as the file is written, cut, grown and
-/// synced; as the side file is removed; as the image is recorded. Each
-/// step fails in turn, at its first operation and later ones, then the
-/// database crashes: recovery gives exactly the rows committed, by the key
-/// and by the index, the image recorded or not.
+/// checkpoint taken while writers run. The steps are as its pages are
+/// captured, writers copying pages it owes and evictions capturing them,
+/// before its batch is committed, as the batch's side file is written,
+/// synced, ended by its commit block and synced again, as the file is
+/// written, cut, grown and synced, as the side file is removed, and as the
+/// image is recorded. Each step fails in turn, at its first operation and
+/// later ones, then the database crashes. Recovery gives exactly the rows
+/// committed, by the key and by the index, the image recorded or not.
 #[test]
 fn a_crash_at_each_step_of_a_checkpoint_recovers() {
     let scratch = Scratch::new("checkpoint-phases");
@@ -140,9 +147,9 @@ fn a_crash_at_each_step_of_a_checkpoint_recovers() {
 
 /// Verifies: [DESIGN] RULES.md D590, checkpoints taken one after another
 /// while writers and readers run, readers evicting pages as each
-/// checkpoint notes them, then a crash: each checkpoint taken, each image
-/// whole, the last recovered from with its log, the rows committed all
-/// there and no other.
+/// checkpoint notes them, then a crash. Each checkpoint is taken, each
+/// image whole, and the last recovered from with its log, the rows
+/// committed all there and no other.
 #[test]
 fn checkpoints_while_writers_run_capture_whole_images() {
     let scratch = Scratch::new("checkpoint-images");

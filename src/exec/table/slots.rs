@@ -1,24 +1,24 @@
 //! \[DESIGN\] (RULES.md D356) Where a table's groups are found by their
-//! hashes: open addressing with linear probing, as Richter, Alvarez and
+//! hashes. It is open addressing with linear probing, as Richter, Alvarez and
 //! Dittrich, "A Seven-Dimensional Analysis of Hashing Methods" (2015),
 //! find the most robust for keys a database groups by. Each slot is a word,
 //! the high half of its group's hash above the group's number plus one, 0
 //! of an empty slot, so a probe reads one word a slot and compares a key
-//! only of a slot whose half matches: a portable form of the tags a Swiss
-//! table keeps a byte each and matches sixteen at once. The slots are a
+//! only of a slot whose half matches. That is a portable form of the tags
+//! a Swiss table keeps a byte each and matches sixteen at once. The slots are a
 //! power of two, at most half of them full, so a probe ends within a few
-//! slots; on growth they double and each group is placed again by the hash
+//! slots. On growth they double and each group is placed again by the hash
 //! its table keeps, no key hashed again. Each probe's length is told, so a
 //! table whose probe grows past `MAX_PROBE` hashes its keys anew (RULES.md
 //! D357).
 
 /// \[DESIGN\] (RULES.md D357) The longest probe a table takes before it
-/// hashes its keys anew by SipHash: 128 slots, eight times sixteen, far
+/// hashes its keys anew by SipHash, 128 slots, eight times sixteen. That is far
 /// past what half-full slots of keys spread by their hash ever reach, but
 /// short of what keys made to collide would cost each.
 pub(super) const MAX_PROBE: usize = 128;
 
-/// The fewest slots: a table of few groups costs a cache line or two.
+/// The fewest slots, so a table of few groups costs a cache line or two.
 const LEAST_SLOTS: usize = 16;
 
 /// The bits of a slot's group number plus one, below its hash's half.
@@ -31,11 +31,11 @@ const EMPTY: u64 = 0;
 #[derive(Debug, Default)]
 pub(super) struct Slots {
     slots: Vec<u64>,
-    /// One less than the slots, a power of two; 0 of none.
+    /// One less than the slots, a power of two, or 0 of none.
     mask: u64,
 }
 
-/// What a probe found: the group whose slot's half matched and whose key
+/// What a probe found, the group whose slot's half matched and whose key
 /// was equal, if any, and the slots it read.
 pub(super) struct Probe {
     pub(super) found: Option<u32>,
@@ -91,8 +91,8 @@ impl Slots {
     }
 
     /// Places group `group` of `hash`, the slots grown first if more than
-    /// half of them would be full, each group placed again by `hashes`:
-    /// the probe's length.
+    /// half of them would be full, each group placed again by `hashes`. It
+    /// returns the probe's length.
     pub(super) fn place(&mut self, hash: u64, group: u32, hashes: &[u64]) -> usize {
         let groups = usize::try_from(group).unwrap_or(usize::MAX).saturating_add(1);
         if groups.saturating_mul(2) > self.slots.len() {
@@ -101,8 +101,8 @@ impl Slots {
         self.put(hash, group)
     }
 
-    /// Puts group `group` of `hash` in the first empty slot of its probe:
-    /// the probe's length.
+    /// Puts group `group` of `hash` in the first empty slot of its probe,
+    /// and returns the probe's length.
     fn put(&mut self, hash: u64, group: u32) -> usize {
         let (mut at, mut length) = (self.start(hash), 0_usize);
         let word = (half(hash) << GROUP_BITS) | u64::from(group.wrapping_add(1));
@@ -131,15 +131,15 @@ impl Slots {
     }
 }
 
-// Unit tests: growth past half full, probes wrapping past the last slot,
+// Unit tests of growth past half full, probes wrapping past the last slot,
 // groups placed again by their hashes (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] (RULES.md D356) slots grow past half full and
-    /// every group is found by its hash after, placed again by the hashes
-    /// kept, none hashed again.
+    /// Verifies: [DESIGN] (RULES.md D356) Slots grow past half full and every
+    /// group is found by its hash after, placed again by the hashes kept, none
+    /// hashed again.
     #[test]
     fn slots_grow_and_keep_every_group() {
         let hashes: Vec<u64> = (0_u64..1000).map(|n| n.wrapping_mul(0x9E37_79B9_7F4A_7C15)).collect();
@@ -154,9 +154,9 @@ mod tests {
         assert_eq!(slots.find(7, |_| true).found, None);
     }
 
-    /// Verifies: [DESIGN] (RULES.md D356) a probe that starts at the last
-    /// slot wraps to the first, and one whose half matches but whose key
-    /// differs goes on.
+    /// Verifies: [DESIGN] (RULES.md D356) A probe that starts at the last slot
+    /// wraps to the first, and one whose half matches but whose key differs goes
+    /// on.
     #[test]
     fn probes_wrap_and_compare_keys() {
         let last = 15_u64 | (5_u64 << 32_u32);

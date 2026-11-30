@@ -1,11 +1,11 @@
 //! \[EXTENSION\] ALTER TABLE ... ATTACH PARTITION and DETACH PARTITION
-//! (RULES.md D153). A table attached keeps its rows, which must each be
-//! one its bound holds (checked as the statement ends, with every
-//! constraint of the tree, `validate_attached`), and its indexes: each
-//! template of the tree adopts an index of a partition that has its
+//! (RULES.md D153). A table attached keeps its rows, and each must be one
+//! its bound holds. That is checked as the statement ends, with every
+//! constraint of the tree (`validate_attached`). It keeps its indexes too.
+//! Each template of the tree adopts an index of a partition that has its
 //! definition, under the template's derived name, or is built on it. A
-//! table detached keeps its rows and its indexes, those of the tree's
-//! templates renamed as ordinary indexes of it.
+//! table detached keeps its rows and its indexes. Those of the tree's
+//! templates are renamed as ordinary indexes of it.
 
 use std::sync::Arc;
 
@@ -22,20 +22,20 @@ use crate::partition::refused;
 use crate::txn::{Timestamp, Txn};
 use crate::value::Value;
 
-/// What an ALTER TABLE action did: what it dropped, what it made, how the
-/// rows change.
+/// What an ALTER TABLE action did. It holds what it dropped, what it made,
+/// and how the rows change.
 type Altered = (Dropped, Made, Option<Reshape>);
 
 impl State {
     /// ATTACH PARTITION `table` FOR VALUES `spec` of the partitioned table
     /// `qn`, the names of schema `names`, a datetime of displacement
-    /// `zone`; the structures of the indexes `made`'s, if given.
+    /// `zone`. The structures of the indexes are `made`'s, if given.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if `qn` is not partitioned, the table is not a base
-    /// table of the same columns, is a partition already or above `qn`,
-    /// or the bound is not one `qn`'s strategy takes beside its others.
+    /// SQLCODE -103 if `qn` is not partitioned, if the table is not a base
+    /// table of the same columns or is a partition already or above `qn`,
+    /// or if the bound is not one `qn`'s strategy takes beside its others.
     pub(in crate::db) fn attach_partition(
         &mut self,
         (qn, names, zone): (&QualifiedName, &str, i16),
@@ -54,12 +54,12 @@ impl State {
         for leaf in catalog.partitioning().leaves(&child) {
             self.give_templates(&mut *catalog, &leaf, (&mut built, made))?;
         }
-        // The tree's global indexes, of its rows before; the rows attached
+        // The tree's global indexes hold its rows before. The rows attached
         // are added as they are checked (RULES.md D157).
         let mut dropped = Dropped::default();
         dropped.indexes.extend(self.sync_globals(&mut *catalog, qn, (&mut built, made, tx))?);
         self.catalog = Arc::from(catalog);
-        // Opening the database, no statement adds them, so each such index
+        // As the database opens no statement adds them. So each such index
         // is built again once its tables are reopened.
         for leaf in self.catalog.partitioning().leaves(&child) {
             for (ix, _) in self.globals_over(&leaf) {
@@ -69,9 +69,9 @@ impl State {
         Ok((dropped, built, None))
     }
 
-    /// That `desc`, `child`, may be attached to `parent`: a base table of
-    /// its columns and temporary kind, in no tree yet, not above it, and
-    /// shallow enough.
+    /// Checks that `desc`, `child`, may be attached to `parent`. It must be
+    /// a base table of its columns and temporary kind, in no tree yet, not
+    /// above it, and shallow enough.
     fn check_attachable(&self, (parent, desc): (&TableDesc, &TableDesc), child: &QualifiedName) -> Result<()> {
         let p = self.catalog.partitioning();
         if !p.is_partitioned(&parent.name) {
@@ -112,9 +112,9 @@ impl State {
     }
 
     /// Gives `leaf`, a partition holding rows now in `catalog`'s tree, the
-    /// index of each template of the tree it lacks: one of its own of the
-    /// template's definition, adopted under the derived name, or one built
-    /// of its rows, `made`'s if given.
+    /// index of each template of the tree it lacks. That is one of its own
+    /// of the template's definition, adopted under the derived name, or
+    /// one built of its rows, `made`'s if given.
     pub(in crate::db) fn give_templates(
         &mut self,
         catalog: &mut dyn Catalog,
@@ -128,11 +128,7 @@ impl State {
             }
             let ix = self.bound_derived(ix, &desc)?;
             if let Some(own) = adoptable(catalog, &ix) {
-                self.rename_index(catalog, &own, &ix.name);
-                if let Some(old) = catalog.index(&ix.name).cloned() {
-                    catalog.remove_index(&ix.name);
-                    catalog.add_index(IndexDesc { unique: ix.unique, nulls: ix.nulls, ..old });
-                }
+                self.rename_index(catalog, (own.as_str(), ix.name.as_str()), |old| IndexDesc { unique: ix.unique, nulls: ix.nulls, ..old });
                 continue;
             }
             let kept = made.and_then(|m| m.indexes.iter().find(|(n, _)| *n == ix.name)).map(|(_, s)| Arc::clone(s));
@@ -152,24 +148,26 @@ impl State {
         Ok(())
     }
 
-    /// Renames the index `from` of `catalog` `to`, its structure kept.
-    fn rename_index(&mut self, catalog: &mut dyn Catalog, from: &str, to: &str) {
+    /// Renames the index `from` of `catalog` `to`, keeping its structure,
+    /// its descriptor changed as `with` changes it.
+    fn rename_index(&mut self, catalog: &mut dyn Catalog, (from, to): (&str, &str), with: impl FnOnce(IndexDesc) -> IndexDesc) {
         let Some(old) = catalog.index(from).cloned() else { return };
         catalog.remove_index(from);
-        catalog.add_index(IndexDesc { name: to.to_owned(), ..old });
+        catalog.add_index(with(IndexDesc { name: to.to_owned(), ..old }));
         if let Some(structure) = self.indexes.remove(from) {
             self.indexes.insert(to.to_owned(), structure);
         }
     }
 
     /// DETACH PARTITION `table` of the partitioned table `qn`, the names of
-    /// schema `names`: it keeps its rows, and its indexes of the tree's
-    /// templates, as ordinary ones (`plain_name`).
+    /// schema `names`. It keeps its rows, and its indexes of the tree's
+    /// templates as ordinary ones (`plain_name`).
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if it is no partition of `qn`, or a foreign key
     /// references `qn` or a table above it, whose rows it would take away.
+    /// SQLCODE -910 if no plain name is free for an index (`plain_name`).
     pub(in crate::db) fn detach_partition(
         &mut self,
         (qn, names): (&QualifiedName, &str),
@@ -195,12 +193,8 @@ impl State {
         for (leaf, derived) in leaves.iter().zip(before) {
             let kept: Vec<String> = derived_of(&*catalog, leaf).into_iter().map(|ix| ix.name).collect();
             for name in derived.iter().filter(|n| !kept.contains(n)) {
-                let plain = plain_name(&*catalog, name, leaf);
-                self.rename_index(&mut *catalog, name, &plain);
-                if let Some(ix) = catalog.index(&plain).cloned() {
-                    catalog.remove_index(&plain);
-                    catalog.add_index(IndexDesc { unique: false, ..ix });
-                }
+                let plain = plain_name(&*catalog, name, leaf)?;
+                self.rename_index(&mut *catalog, (name.as_str(), plain.as_str()), |ix| IndexDesc { unique: false, ..ix });
             }
         }
         // The global indexes of both trees, as each needs them (RULES.md D157).
@@ -213,7 +207,7 @@ impl State {
 }
 
 /// An index of `ix`'s table, its own (of no template, enforcing no
-/// constraint), of `ix`'s definition: its method, key and options.
+/// constraint), of `ix`'s definition. That is its method, key and options.
 fn adoptable(catalog: &dyn Catalog, ix: &IndexDesc) -> Option<String> {
     let shown = |options: &[(String, Value)]| options.iter().map(|(n, v)| (n.clone(), v.to_literal())).collect::<Vec<_>>();
     let same = |own: &&IndexDesc| {
@@ -228,24 +222,32 @@ fn adoptable(catalog: &dyn Catalog, ix: &IndexDesc) -> Option<String> {
 }
 
 /// The ordinary name the index `name`, of a template, of the partition
-/// `leaf` detached, takes: the template's name and the table's, joined by
-/// an underscore, else the first of them and a number free.
-fn plain_name(catalog: &dyn Catalog, name: &str, leaf: &QualifiedName) -> String {
-    let base = format!("{}_{}", template_of(name).unwrap_or(name), leaf.ident);
-    if catalog.index(&base).is_none() {
-        return base;
-    }
-    // A catalog holds fewer indexes than this.
-    (2_u64..=u64::from(u32::MAX)).map(|n| format!("{base}_{n}")).find(|n| catalog.index(n).is_none()).unwrap_or(base)
-}
-
-/// The rows of the table `attached`, attached to a tree in `next`, as
-/// transaction `tx` sees them: each held by its partition's bounds, and
-/// satisfying the tree's constraints, checked as the statement ends.
+/// `leaf` detached, takes. It is the template's name and the table's,
+/// joined by an underscore. Else it is that name and a number free.
 ///
 /// # Errors
 ///
-/// SQLCODE -201, SQLSTATE 23T01, for a row no bound holds; for a
+/// SQLCODE -910 if no number up to `u32::MAX` is free, which a catalog
+/// holding fewer indexes than that never sees.
+fn plain_name(catalog: &dyn Catalog, name: &str, leaf: &QualifiedName) -> Result<String> {
+    let base = format!("{}_{}", template_of(name).unwrap_or(name), leaf.ident);
+    if catalog.index(&base).is_none() {
+        return Ok(base);
+    }
+    (2_u64..=u64::from(u32::MAX))
+        .map(|n| format!("{base}_{n}"))
+        .find(|n| catalog.index(n).is_none())
+        .ok_or_else(|| api(format!("[DESIGN] no name {base}_n is free for the index {name} of the partition detached")))
+}
+
+/// The rows of the table `attached`, attached to a tree in `next`, as
+/// transaction `tx` sees them. Each must be held by its partition's
+/// bounds, and satisfy the tree's constraints, checked as the statement
+/// ends.
+///
+/// # Errors
+///
+/// SQLCODE -201, SQLSTATE 23T01, for a row no bound holds. The error of a
 /// constraint a row breaks.
 pub(in crate::db) fn validate_attached(next: &Arc<State>, tx: &Txn, attached: &QualifiedName, mut effects: Effects<'_>) -> Result<()> {
     for leaf in next.catalog.partitioning().leaves(attached) {
@@ -263,9 +265,9 @@ pub(in crate::db) fn validate_attached(next: &Arc<State>, tx: &Txn, attached: &Q
 }
 
 impl State {
-    /// That `action` may alter `qn`: of a table of a partitioning tree,
-    /// neither its columns nor its periods change, which are the tree's,
-    /// and a partitioned table, which holds no rows, keeps no storage
+    /// Checks that `action` may alter `qn`. Of a table of a partitioning
+    /// tree neither its columns nor its periods change, because they are
+    /// the tree's. A partitioned table holds no rows. So it keeps no storage
     /// options and is truncated by its partitions.
     ///
     /// # Errors

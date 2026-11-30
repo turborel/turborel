@@ -3,26 +3,29 @@
 //! §1.3\], and `fn:upper-case` and `fn:lower-case`, by each character's
 //! full case mapping, of Unicode 13.0 (`unicode.rs`).
 //!
-//! \[DESIGN\] RULES.md D106: the normalization forms supported are NFC,
+//! \[DESIGN\] RULES.md D106. The normalization forms supported are NFC,
 //! NFD, NFKC, NFKD and FULLY-NORMALIZED, and the zero-length string, which
-//! normalizes nothing [XQueryFO §7.4.6]. Fully normalized text is defined
-//! by [XML 1.1 Appendix B]: include-normalized, which a string, holding no
-//! character escape and no include, is when it is in NFC, and with no
-//! relevant construct beginning with a composing character. A string has
-//! no markup, so it is its one construct: its fully normalized form is its
-//! NFC, and one whose NFC begins with a composing character has none to
-//! give, err:FOCH0003, as no form of it is supported. A composing
-//! character is one of a canonical combining class not zero, or second in
-//! the canonical decomposition mapping of a primary composite: of the
+//! normalizes nothing [XQueryFO §7.4.6].
+//!
+//! [XML 1.1 Appendix B] defines fully normalized text as include-normalized
+//! text with no relevant construct beginning with a composing character. A
+//! string holds no character escape and no include, so it is
+//! include-normalized when it is in NFC. A string has no markup, so it is
+//! its one construct. So its fully normalized form is its NFC. A string
+//! whose NFC begins with a composing character has no such form, and is
+//! err:FOCH0003, as no form of it is supported. A composing character is
+//! one of a canonical combining class not zero, or one second in the
+//! canonical decomposition mapping of a primary composite. That is of the
 //! table's pairs, or a vowel or trailing consonant jamo, second in a
-//! Hangul syllable's [Unicode §3.12]. A case mapping is SpecialCasing's
-//! unconditional one where it has one, else UnicodeData's simple one, as
-//! no language is known;
-//! those a context or a language governs are not applied. Hangul
+//! Hangul syllable's [Unicode §3.12].
+//!
+//! A case mapping is SpecialCasing's unconditional one where it has one,
+//! and else UnicodeData's simple one. No language is known, so the
+//! mappings a context or a language governs are not applied. Hangul
 //! syllables are decomposed and composed by the arithmetic of [Unicode
-//! §3.12], which \[UAX #15 §14.1.4\] points to, of the jamo \[UAX #15\]'s
-//! tables count: 19 leading consonants from U+1100, 21 vowels from
-//! U+1161 and 27 trailing consonants from U+11A8.
+//! §3.12], which \[UAX #15 §14.1.4\] points to. It counts the jamo as
+//! \[UAX #15\]'s tables do, 19 leading consonants from U+1100, 21 vowels
+//! from U+1161 and 27 trailing consonants from U+11A8.
 
 use super::super::error::{ErrorCode, error};
 use super::super::functions::Context;
@@ -121,9 +124,9 @@ fn decomposed(table: &Table, text: &str, map: Map) -> Vec<char> {
 }
 
 /// `chars`, decomposed and ordered, composed by the Canonical Composition
-/// Algorithm \[UAX #15 §1.3\]: each character not blocked from the last
-/// starter, by a character between of class zero or of its class or more,
-/// replaced with it by their primary composite.
+/// Algorithm \[UAX #15 §1.3\]. Each character that is not blocked from the
+/// last starter is replaced, with the starter, by their primary composite.
+/// A character between of class zero, or of its class or more, blocks it.
 fn composed(table: &Table, chars: Vec<char>) -> Vec<char> {
     let mut out: Vec<char> = Vec::with_capacity(chars.len());
     let mut starter: Option<usize> = None;
@@ -167,10 +170,10 @@ pub fn normalized(text: &str, form: Form) -> Result<String> {
 
 /// Whether `c` is a composing character [XML 1.1 Appendix B]: of a
 /// canonical combining class not zero, or second in the canonical
-/// decomposition mapping of a primary composite (D3 of \[UAX #15\]): a
-/// pair of the table, or a Hangul syllable's, whose mapping is a leading
-/// consonant and a vowel, or a syllable of no trailing consonant and a
-/// trailing one [Unicode §3.12].
+/// decomposition mapping of a primary composite (D3 of \[UAX #15\]). That
+/// is a pair of the table, or a Hangul syllable's, whose mapping is a
+/// leading consonant and a vowel, or a syllable of no trailing consonant
+/// and a trailing one [Unicode §3.12].
 fn composing(table: &Table, c: char) -> bool {
     let code = u32::from(c);
     let vowel = code.checked_sub(V_BASE).is_some_and(|v| v < V_COUNT);
@@ -178,7 +181,7 @@ fn composing(table: &Table, c: char) -> bool {
     table.class(c) != 0 || vowel || trailing || table.composes_second(c)
 }
 
-/// `text` in fully normalized form [XQueryFO §7.4.6] [XML 1.1 Appendix B]:
+/// `text` in fully normalized form [XQueryFO §7.4.6] [XML 1.1 Appendix B],
 /// its NFC, if that does not begin with a composing character.
 ///
 /// # Errors

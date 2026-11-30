@@ -1,29 +1,29 @@
-//! \[EXTENSION\] Rows inserted together (RULES.md D530): the rows of an
-//! INSERT, of a query or of many rows of values, and of a bulk copy, put in
-//! their table a batch at a time. The table's lock is taken once; each
-//! batch's rows go to its storage, then to the log as one record
-//! (`log/record/batch.rs`), then to each index, in the rows' order, so each
-//! index is as inserting them one at a time leaves it: its entries, its
-//! pages and the estimates read from them alike.
+//! \[EXTENSION\] Rows inserted together (RULES.md D530). The rows of an
+//! INSERT, of a query or of many rows of values, and of a bulk copy, are
+//! put in their table a batch at a time. The table's lock is taken once.
+//! Each batch's rows go to its storage, then to the log as one record
+//! (`log/record/batch.rs`), then to each index, in the rows' order. So each
+//! index is as inserting them one at a time leaves it, in its entries, its
+//! pages and the estimates read from them.
 //!
 //! Each row is undone as `insert_row`'s is, by its own undo entry and those
-//! of its index entries, and redone from the record as an insert of its
-//! own, so what a statement does, and what a crash keeps of it, is as if
-//! its rows were inserted one at a time. A table whose rows that would not
-//! be so for, a partition or a partitioned table, one whose rows are
-//! sealed, or a row holding a large object, takes them one at a time.
+//! of its index entries. It is redone from the record as an insert of its
+//! own. So what a statement does, and what a crash keeps of it, is as if
+//! its rows were inserted one at a time. Where that would not hold, rows go
+//! in one at a time. That is so for a partition or a partitioned table, for
+//! a table whose rows are sealed, and for a row holding a large object.
 //!
 //! A batch's rows are read where the statement holds them, never copied
-//! for it (RULES.md D531): its storage encodes each as it is held, its log
-//! record is made from them, and each index's keys, made once, are both
-//! inserted and kept for undo, one undo entry an index a batch. What every
-//! batch needs, the table's storage, its indexes and its checks, is found
-//! once a statement.
+//! for it (RULES.md D531). Its storage encodes each as it is held, and its
+//! log record is made from them. Each index's keys are made once, and both
+//! inserted and kept for undo, with one undo entry an index a batch. What
+//! every batch needs, the table's storage, its indexes and its checks, is
+//! found once a statement.
 
 use std::sync::Arc;
 
 use super::super::integrity::{Effects, RowsChecked};
-use crate::catalog::{ColumnDesc, ConstraintKind, IndexDesc, QualifiedName, TableDesc};
+use crate::catalog::{ConstraintDesc, ConstraintKind, IndexDesc, QualifiedName, TableDesc};
 use crate::db::State;
 use crate::error::{Code, Result, SqlError};
 use crate::exec::HeldRows;
@@ -36,11 +36,11 @@ use crate::storage::{Loaded, Row, RowId, TableStorage};
 use crate::txn::{Txn, Undo, UndoEntry};
 use crate::value::{DataType, Value};
 
-/// \[DESIGN\] The rows a batch holds at most: enough that the costs of a
-/// batch are shared by many rows, few enough that its keys are held in
-/// memory once at most.
+/// \[DESIGN\] The rows a batch holds at most. They are enough that the
+/// costs of a batch are shared by many rows, and few enough that its keys
+/// are held in memory once at most.
 const BATCH_ROWS: usize = 4096;
-/// \[DESIGN\] The bytes of rows one record holds, about, at most: so a
+/// \[DESIGN\] The bytes of rows one record holds, about, at most. So a
 /// record stays well within a log segment and a replay holds little.
 const RECORD_BYTES: usize = 1 << 20;
 
@@ -49,8 +49,11 @@ pub(super) mod load;
 
 /// An index the rows of a table go to, and where its entries are.
 struct Indexed {
+    /// The index's descriptor.
     desc: IndexDesc,
+    /// The partition whose entries it holds, if it is a partition's.
     partition: Option<u64>,
+    /// The index itself.
     index: Arc<dyn Index>,
     /// Whether a load holds its entries back, to build it whole as it ends
     /// (RULES.md D532).
@@ -59,51 +62,59 @@ struct Indexed {
 
 /// What each batch of one statement's rows of a table needs, found once.
 pub(in crate::db) struct Together<'s> {
+    /// The table.
     table: &'s QualifiedName,
+    /// Its storage.
     storage: Arc<dyn TableStorage>,
-    /// Whether each row inserted takes an undo entry of its own: its
-    /// engine cannot undo its own changes.
-    undone: bool,
+    /// How its engine undoes. With `Undo::Log` it cannot undo its own
+    /// changes, so each row inserted takes an undo entry of its own.
+    undo: Undo,
     /// Whether its changes are logged.
     logs: bool,
+    /// The indexes its rows go to.
     indexes: Vec<Indexed>,
     /// The rows of a group, if a load writes its rows straight as frozen
     /// groups (RULES.md D533).
     grouped: Option<usize>,
     /// Whether the table qualifies for extents, so a load goes to groups
-    /// by default: no index, no constraint but NOT NULL, no large object
-    /// column (RULES.md D1147); of a load by column, of keys and indexes
-    /// too (D1235). A trigger's table loads none at all.
+    /// by default (RULES.md D1147). It has no index, no constraint but NOT
+    /// NULL and CHECKs that read no other table, and no large object
+    /// column. A load by column also takes one of keys and indexes (D1235).
+    /// A trigger's table loads none at all.
     qualifies: bool,
+    /// Whether its rows are inserted together (`State::inserts_together`).
+    batched: bool,
 }
 
-/// The rows of a batch gone in: their ids, in order, and of each whether
-/// its key was its key's only entry in every unique index.
+/// The rows of a batch gone in.
 pub(in crate::db) struct Gone {
+    /// Their ids, in order.
     pub(in crate::db) ids: Vec<RowId>,
+    /// For each, whether its key was its key's only entry in every unique
+    /// index.
     pub(in crate::db) alone: Vec<bool>,
 }
 
 impl State {
-    /// Whether rows of `table` are inserted together: it is no partition
-    /// and not partitioned, and its rows are not sealed.
+    /// Whether rows of `table` are inserted together. They are if it is no
+    /// partition and not partitioned, and its rows are not sealed.
     ///
     /// # Errors
     ///
-    /// As `seal_of`.
+    /// As `seal_of` fails.
     pub(crate) fn inserts_together(&self, table: &QualifiedName) -> Result<bool> {
         let p = self.catalog.partitioning();
         let whole = p.is_empty() || (!p.is_partitioned(table) && p.ancestors(table).is_empty());
         Ok(whole && self.seal_of(table)?.is_none())
     }
 
-    /// What the batches of `table` need, of a statement: its storage, how
-    /// it logs and undoes, and its indexes, each found once.
+    /// What the batches of `table` need, for a statement. That is its
+    /// storage, how it logs and undoes, and its indexes, each found once.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if one of its indexes does not exist; as
-    /// `storage_of` and `capabilities`.
+    /// SQLCODE -910 if one of its indexes does not exist; else as
+    /// `storage_of`, `capabilities` and `inserts_together` fail.
     pub(in crate::db) fn together<'s>(&self, table: &'s QualifiedName) -> Result<Together<'s>> {
         let caps = self.capabilities(table)?;
         let mut indexes = Vec::new();
@@ -115,24 +126,25 @@ impl State {
         let storage = Arc::clone(self.storage_of(table)?);
         let logs = Self::logs_changes(caps.persistence);
         let qualifies = indexes.is_empty() && self.catalog.table(table).is_some_and(qualifies);
-        Ok(Together { table, storage, undone: caps.undo == Undo::Log, logs, indexes, grouped: None, qualifies })
+        let batched = self.inserts_together(table)?;
+        Ok(Together { table, storage, undo: caps.undo, logs, indexes, grouped: None, qualifies, batched })
     }
 
     /// [X3.135-1986 §8.7] Inserts `rows` into the table of `together`, with
-    /// their index entries, as `insert_row` inserts each: their row ids, in
-    /// order, and whether each was alone in every unique index, noted in
-    /// `tx` too if `notes`. A row inserted by `insert_row` is taken not to
-    /// have been, as it notes it itself.
+    /// their index entries, as `insert_row` inserts each. It returns their
+    /// row ids, in order, and whether each was alone in every unique index.
+    /// That is noted in `tx` too if `notes`. A row inserted by `insert_row`
+    /// is taken as not alone, since `insert_row` notes it itself.
     ///
     /// # Errors
     ///
-    /// As `insert_row`'s.
+    /// As `insert_row` fails.
     pub(in crate::db) fn insert_rows(&self, tx: &Txn, together: &Together<'_>, rows: &[Row], notes: bool) -> Result<Gone> {
         let table = together.table;
         for row in rows {
             crate::geometry::registered::check_row(&*self.catalog, table, row)?;
         }
-        let one_at_a_time = rows.len() < 2 || rows.iter().flatten().any(Value::needs_keeping) || !self.inserts_together(table)?;
+        let one_at_a_time = rows.len() < 2 || rows.iter().flatten().any(Value::needs_keeping) || !together.batched;
         if one_at_a_time {
             // What each needs of the table, found once (RULES.md D872).
             let writing = self.writing(table)?;
@@ -140,7 +152,7 @@ impl State {
             return Ok(Gone { alone: vec![false; ids.len()], ids });
         }
         self.prepare_write(tx, table)?;
-        // After any wait for a lock: a checkpoint never waits on a waiter.
+        // This comes after any wait for a lock, so a checkpoint never waits on a waiter.
         let _gate = self.tx.gate.enter();
         let ids = self.stored_together(tx, together, rows)?;
         let mut alone = vec![true; ids.len()];
@@ -152,20 +164,19 @@ impl State {
 
     /// Puts `rows` in the storage of `together`, as a frozen group if a
     /// load writes them so (RULES.md D533), else each with its undo entry
-    /// if it takes one, and logs them a record at a time: their ids.
+    /// if it takes one. It logs them a record at a time, and returns their
+    /// ids.
     fn stored_together(&self, tx: &Txn, together: &Together<'_>, rows: &[Row]) -> Result<Vec<RowId>> {
         let table = together.table;
         let loading = together.grouped.and_then(|_| together.storage.loading());
-        // [DESIGN] RULES.md D1146: a table of no index takes a group as an
-        // extent, its record the group's; one with an index logs its rows,
-        // as recovery mends its entries from their images.
+        // [DESIGN] RULES.md D1146. A table of no index takes a group as an
+        // extent, and its record is the group's. One with an index logs its
+        // rows, as recovery mends its entries from their images.
         let whole = together.indexes.is_empty();
         let grouped = loading.map(|l| l.insert_group(tx.id, rows, whole)).transpose()?.flatten();
         if let Some(Loaded { ids, extent: Some(extent), .. }) = &grouped {
             if together.logs {
-                let span = (ids.first().copied().unwrap_or_default(), ids.last().copied().unwrap_or_default());
-                let head = group_record_head(tx.id, (table, self.generation_of(table)), span, extent.len());
-                tx.log_parts(&[&head, extent], u64::try_from(ids.len()).unwrap_or(u64::MAX))?;
+                self.log_extent(tx, table, ids, extent)?;
             }
             return Ok(grouped.map(|g| g.ids).unwrap_or_default());
         }
@@ -175,17 +186,11 @@ impl State {
         while let Some(rest) = rows.get(from..).filter(|r| !r.is_empty()) {
             let taken = record_rows(rest);
             let part = rest.get(..taken).unwrap_or_default();
-            for row in part.iter().filter(|_| !given) {
-                let id = together.storage.insert_from(tx.id, row)?;
-                ids.push(id);
-                if together.undone {
-                    tx.log(UndoEntry::Inserted { table: table.clone(), storage: Arc::clone(&together.storage), id })?;
-                }
+            if !given {
+                stored_rows(tx, together, part, &mut ids)?;
             }
             if together.logs {
-                let made = ids.get(from..from.saturating_add(taken)).unwrap_or_default();
-                let record = insert_rows_record(tx.id, (table, self.generation_of(table)), made, part);
-                tx.log_encoded(&record, u64::try_from(made.len()).unwrap_or(u64::MAX))?;
+                self.log_rows(tx, table, ids.get(from..from.saturating_add(taken)).unwrap_or_default(), part)?;
             }
             from = from.saturating_add(taken);
         }
@@ -193,33 +198,51 @@ impl State {
     }
 }
 
-/// Whether `desc` qualifies for extents (RULES.md D1147): no constraint
-/// but NOT NULL and CHECKs that read no other table (D1148), and no
-/// column of a large object.
+/// Puts `rows` in the storage of `together`, each with its undo entry if
+/// it takes one, and adds their ids to `ids`.
+fn stored_rows(tx: &Txn, together: &Together<'_>, rows: &[Row], ids: &mut Vec<RowId>) -> Result<()> {
+    for row in rows {
+        let id = together.storage.insert_from(tx.id, row)?;
+        ids.push(id);
+        if together.undo == Undo::Log {
+            tx.log(UndoEntry::Inserted { table: together.table.clone(), storage: Arc::clone(&together.storage), id })?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether `desc` qualifies for extents (RULES.md D1147). It does with no
+/// constraint but NOT NULL and CHECKs that read no other table (D1148),
+/// and no column of a large object.
 fn qualifies(desc: &TableDesc) -> bool {
-    let lob = |c: &ColumnDesc| matches!(c.data_type, DataType::Lob { .. });
-    let own = |c: &crate::catalog::ConstraintDesc| match &c.kind {
+    qualifying(desc, |c| match &c.kind {
         ConstraintKind::NotNull(_) => true,
         ConstraintKind::Check { reads, .. } => reads.is_empty(),
         ConstraintKind::Unique { .. } | ConstraintKind::ForeignKey(_) | ConstraintKind::Connection(_) => false,
-    };
-    desc.constraints.iter().all(own) && !desc.columns.iter().any(lob)
+    })
+}
+
+/// Whether every constraint of `desc` is one `own` takes, and no column of
+/// it is of a large object.
+fn qualifying(desc: &TableDesc, own: impl Fn(&ConstraintDesc) -> bool) -> bool {
+    desc.constraints.iter().all(own) && !desc.columns.iter().any(|c| matches!(c.data_type, DataType::Lob { .. }))
 }
 
 impl State {
-    /// \[DESIGN\] RULES.md D1148, D1235: puts the rows `columns` holds,
-    /// the columns of the table of `together` each by its records, in its
-    /// storage as one group, if its load writes groups of as many rows or
-    /// more and the storage takes them so, logs it, its extent as its
-    /// record, else its rows, decoded, as `stored_together` logs rows, and
-    /// adds their entries to its indexes (`keyed.rs`). Their ids, in
-    /// order, and whether each was alone in every unique index; none if
-    /// the group was not written, so the rows go in as rows.
+    /// \[DESIGN\] RULES.md D1148, D1235. Puts the rows `columns` holds, the
+    /// columns of the table of `together` each by its records, in its
+    /// storage as one group. It does so if its load writes groups of as
+    /// many rows or more and the storage takes them so. It logs the group,
+    /// with its extent as its record, or else its rows, decoded, as
+    /// `stored_together` logs rows. It adds their entries to its indexes
+    /// (`keyed.rs`). It returns their ids, in order, and whether each was
+    /// alone in every unique index. It returns none if the group was not
+    /// written, so the rows go in as rows.
     ///
     /// # Errors
     ///
     /// As `prepare_write`, `Loading::insert_records`, logging and
-    /// `index_group`.
+    /// `index_group` fail.
     pub(in crate::db) fn insert_records(&self, tx: &Txn, together: &Together<'_>, columns: &[Records]) -> Result<Option<Gone>> {
         let count = columns.first().map_or(0, Records::len);
         // A group takes as many rows as its load's groups do at most, as rows given are split.
@@ -243,17 +266,15 @@ impl State {
     }
 
     /// Logs the group `loaded`, of the rows `columns` holds, if the table
-    /// of `together` logs its changes: its extent as its record, else its
-    /// rows, decoded, which it gives.
+    /// of `together` logs its changes. Its extent is its record. Without
+    /// one its rows are logged, decoded, and it returns them.
     fn logged_records(&self, tx: &Txn, together: &Together<'_>, columns: &[Records], loaded: &Loaded) -> Result<Option<Vec<Row>>> {
         if !together.logs {
             return Ok(None);
         }
         let table = together.table;
         if let Some(extent) = &loaded.extent {
-            let span = (loaded.ids.first().copied().unwrap_or_default(), loaded.ids.last().copied().unwrap_or_default());
-            let head = group_record_head(tx.id, (table, self.generation_of(table)), span, extent.len());
-            tx.log_parts(&[&head, extent], u64::try_from(loaded.ids.len()).unwrap_or(u64::MAX))?;
+            self.log_extent(tx, table, &loaded.ids, extent)?;
             return Ok(None);
         }
         let rows = self.decoded_rows(table, columns)?;
@@ -261,11 +282,24 @@ impl State {
         while let Some(rest) = rows.get(from..).filter(|r| !r.is_empty()) {
             let taken = record_rows(rest);
             let made = loaded.ids.get(from..from.saturating_add(taken)).unwrap_or_default();
-            let record = insert_rows_record(tx.id, (table, self.generation_of(table)), made, rest.get(..taken).unwrap_or_default());
-            tx.log_encoded(&record, u64::try_from(made.len()).unwrap_or(u64::MAX))?;
+            self.log_rows(tx, table, made, rest.get(..taken).unwrap_or_default())?;
             from = from.saturating_add(taken);
         }
         Ok(Some(rows))
+    }
+
+    /// Logs the group of `table` of the rows `ids`, whose extent `extent`
+    /// is its record (RULES.md D1146).
+    fn log_extent(&self, tx: &Txn, table: &QualifiedName, ids: &[RowId], extent: &[u8]) -> Result<()> {
+        let span = (ids.first().copied().unwrap_or_default(), ids.last().copied().unwrap_or_default());
+        let head = group_record_head(tx.id, (table, self.generation_of(table)), span, extent.len());
+        tx.log_parts(&[&head, extent], u64::try_from(ids.len()).unwrap_or(u64::MAX))
+    }
+
+    /// Logs `rows` of `table`, of the ids `ids`, as one record.
+    fn log_rows(&self, tx: &Txn, table: &QualifiedName, ids: &[RowId], rows: &[Row]) -> Result<()> {
+        let record = insert_rows_record(tx.id, (table, self.generation_of(table)), ids, rows);
+        tx.log_encoded(&record, u64::try_from(ids.len()).unwrap_or(u64::MAX))
     }
 
     /// The description of `table`.
@@ -277,23 +311,14 @@ impl State {
     /// each value decoded.
     fn decoded_rows(&self, table: &QualifiedName, columns: &[Records]) -> Result<Vec<Row>> {
         let desc = self.table_desc(table)?;
-        let bad = || SqlError::new(Code::Corrupt, format!("[DESIGN] a record of a load into {table} does not decode"));
-        (0..columns.first().map_or(0, Records::len))
-            .map(|n| {
-                desc.columns
-                    .iter()
-                    .zip(columns)
-                    .map(|(c, r)| r.record(n).map_or(Ok(Value::Null), |f| c.data_type.decode_record(f).ok_or_else(bad)))
-                    .collect()
-            })
-            .collect()
+        (0..columns.first().map_or(0, Records::len)).map(|n| keyed::decoded_row(desc, columns, n)).collect()
     }
 }
 
 /// Adds the entries of `rows`, of row ids `ids`, to the index of `ix`, in
-/// their order, as `index_add` adds each, and their undo entry: of a
-/// unique index, each row not alone under its key marked so in `alone`,
-/// and each noted in `tx` if `notes`.
+/// their order, as `index_add` adds each, and logs their undo entry. For a
+/// unique index, each row not alone under its key is marked so in `alone`,
+/// and each is noted in `tx` if `notes`.
 fn index_rows(tx: &Txn, ix: &Indexed, (rows, ids): (&[Row], &[RowId]), (notes, alone): (bool, &mut [bool])) -> Result<()> {
     let mut entries: Vec<(Key, RowId)> = Vec::with_capacity(rows.len());
     let mut each = Vec::new();
@@ -303,9 +328,9 @@ fn index_rows(tx: &Txn, ix: &Indexed, (rows, ids): (&[Row], &[RowId]), (notes, a
             continue;
         }
         let id = State::entry_id(ix.partition, id)?;
-        // Of a unique index, whether the key's only entry, so its
-        // constraint need not look for another row; none of an index a
-        // load holds back, which is no unique one.
+        // For a unique index, whether it is the key's only entry, so its
+        // constraint need not look for another row. An index a load holds
+        // back is no unique one, and gives none.
         let only = if ix.held { false } else { ix.index.insert_from(&key, id, ix.desc.unique)? };
         if ix.desc.unique {
             *lone = *lone && only;
@@ -322,8 +347,8 @@ fn index_rows(tx: &Txn, ix: &Indexed, (rows, ids): (&[Row], &[RowId]), (notes, a
     tx.log(UndoEntry::IndexInsertedRows { table: ix.desc.table.clone(), index: Arc::clone(&ix.index), entries })
 }
 
-/// How many of `rows`, at least one, one record holds: as many as come to
-/// `RECORD_BYTES`.
+/// How many of `rows`, at least one, one record holds. That is as many as
+/// come to `RECORD_BYTES`.
 fn record_rows(rows: &[Row]) -> usize {
     let mut bytes = 0_usize;
     let fit = rows.iter().take_while(|row| {
@@ -334,16 +359,17 @@ fn record_rows(rows: &[Row]) -> usize {
 }
 
 /// [X3.135-1986 §8.7 GR1c] Inserts the rows `rows` holds into `table`, of
-/// transaction `tx`, noting each in `effects`: a batch at a time, read
-/// where they are held, if the table takes its rows together; else one at
-/// a time, each where its partition holds it (RULES.md D155). The insert
-/// is part `load` of a load, if given; else, of a batch of rows or more, a
-/// load of its own (RULES.md D532); a load's part that ends it ends it.
+/// transaction `tx`, noting each in `effects`. They go a batch at a time,
+/// read where they are held, if the table takes its rows together. Else
+/// they go one at a time, each where its partition holds it (RULES.md
+/// D155). The insert is part `load` of a load, if given. Else, with a batch
+/// of rows or more, it is a load of its own (RULES.md D532). A load's part
+/// that ends it ends the load.
 ///
 /// # Errors
 ///
 /// As `State::insert_rows`, `State::insert_routed`, `Effects::inserted`
-/// and `load::end`.
+/// and `load::end` fail.
 pub(super) fn insert_held(
     (st, tx): (&State, &Txn),
     table: &QualifiedName,
@@ -353,9 +379,9 @@ pub(super) fn insert_held(
 ) -> Result<()> {
     let load = load.or_else(|| (rows.len() >= BATCH_ROWS).then_some(Load::Alone));
     if rows.len() < 2 || !st.inserts_together(table)? {
-        // [DESIGN] RULES.md D872: of a table that is not partitioned,
-        // each row is its own, written by what its writes need of it,
-        // found once; of a partitioned one, each where it is routed.
+        // [DESIGN] RULES.md D872. In a table that is not partitioned, each
+        // row goes alone, written by what its writes need of the table,
+        // found once. In a partitioned one, each goes where it is routed.
         if st.catalog.partitioning().is_partitioned(table) {
             rows.visit(&mut |row| st.insert_routed(tx, table, row).and_then(|(leaf, id)| effects.inserted(&leaf, id, row)))?;
         } else {
@@ -385,19 +411,19 @@ pub(super) fn loads_alone(rows: usize) -> bool {
     rows >= BATCH_ROWS
 }
 
-/// \[DESIGN\] `rows`, of a compiled program's INSERT run straight on
-/// `table` (RULES.md D901), fewer than a load's, put in it as
-/// `insert_held` puts them: together, under one log record, where the
-/// table takes its rows so and there are two or more, else each by what
-/// its writes need of the table, found once (D872). Nothing is noted for
-/// the statement's end, which checks each row as it is held
-/// (`State::end_straight_rows`): the id of each, in order, and whether
-/// its key was its key's only entry in every unique index, which a row
-/// inserted alone notes in its transaction instead.
+/// \[DESIGN\] Puts `rows`, of a compiled program's INSERT run straight on
+/// `table` (RULES.md D901), fewer than a load's, in it as `insert_held`
+/// puts them. They go together, under one log record, where the table
+/// takes its rows so and there are two or more. Else each goes by what its
+/// writes need of the table, found once (D872). Nothing is noted for the
+/// statement's end, which checks each row as it is held
+/// (`State::end_straight_rows`). It returns the id of each, in order, and
+/// whether its key was its key's only entry in every unique index. A row
+/// inserted alone notes that in its transaction instead.
 ///
 /// # Errors
 ///
-/// As `insert_held`.
+/// As `insert_held` fails.
 pub(super) fn insert_straight((st, tx): (&State, &Txn), table: &QualifiedName, rows: &mut HeldRows<Row>) -> Result<Vec<(RowId, bool)>> {
     let mut gone = Vec::with_capacity(rows.len());
     if rows.len() < 2 || !st.inserts_together(table)? {

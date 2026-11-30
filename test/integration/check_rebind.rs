@@ -38,8 +38,8 @@ impl ScalarFunction for Tick {
     }
 }
 
-/// The definitions of schema A, each CHECK calling a geometry routine:
-/// a column's, a table's, a domain's and an assertion.
+/// The definitions of schema A, each CHECK calling a geometry routine. They
+/// are a column's, a table's, a domain's and an assertion.
 const DEFINITIONS: [&str; 4] = [
     "CREATE DOMAIN WEST AS ST_POINT CHECK (ST_X(VALUE) < 100)",
     "CREATE TABLE SITE (ID INTEGER, P ST_POINT CHECK (ST_X(P) >= 0), W WEST, CONSTRAINT NORTH CHECK (P.ST_Y() >= 0))",
@@ -90,7 +90,7 @@ fn open(dir: &std::path::Path) -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] RULES.md D74, D25: a column's, a table's and a
+/// Verifies: [EXTENSION] RULES.md D74, D25. A column's, a table's and a
 /// domain's CHECK and an assertion calling geometry routines, made while
 /// the session took the calls, are bound again and checked by sessions
 /// that take none. So they are as made, after the database is closed and
@@ -122,13 +122,13 @@ fn geometry_checks_hold_after_reopen_and_recovery_with_calls_off() {
     assert_eq!(rows(&db.session("A"), "SELECT ID FROM SITE ORDER BY ID"), Ok(vec!["3".into(), "4".into()]));
 }
 
-/// Verifies: [EXTENSION] RULES.md D74: with SQL.FUNCTION_CALLS OFF, ALTER
+/// Verifies: [EXTENSION] RULES.md D74. With SQL.FUNCTION_CALLS OFF, ALTER
 /// TABLE and ALTER DOMAIN bind the table's and domain's CHECKs calling
 /// geometry routines again and keep them; a new CHECK or generated column
 /// calling one is refused as it is written, and taken from a session
 /// whose setting is ON, then checked after a crash with the setting OFF.
-/// A regression test: ALTER TABLE took such a call while the session's
-/// setting was OFF.
+/// A regression test (R-TEST-7). ALTER TABLE took such a call while the
+/// session's setting was OFF.
 #[test]
 fn alter_keeps_geometry_checks_and_a_new_one_needs_the_setting() {
     let scratch = Scratch::new("check-rebind-alter");
@@ -176,7 +176,7 @@ const NONDETERMINISTIC: [&str; 7] = [
 ];
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.9 SR5, CR2, §11.4 SR10d, §9.16
-/// SR1am] [EXTENSION] RULES.md D133: a registered function that declares
+/// SR1am] [EXTENSION] RULES.md D133. A registered function that declares
 /// itself not deterministic is a potential source of non-determinism, so
 /// a column's, a table's or a domain's CHECK, one added by ALTER TABLE,
 /// an assertion, a generation expression or a key part of an index
@@ -198,7 +198,7 @@ fn a_registered_function_not_deterministic_is_refused_in_a_check() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.9 SR5, §11.4 SR10d] [EXTENSION]
-/// RULES.md D133: the geometry routines declare themselves deterministic,
+/// RULES.md D133. The geometry routines declare themselves deterministic,
 /// so a generation expression and a CHECK of the same table call them.
 #[test]
 fn geometry_routines_are_deterministic_in_checks_and_generated_columns() {

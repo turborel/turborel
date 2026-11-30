@@ -1,36 +1,36 @@
-//! [ISO/IEC 9075-2:2023 §14.10] TRUNCATE TABLE: every row of a base table
-//! deleted, and, with RESTART IDENTITY, its identity column's sequence
-//! generator restarted at its start value.
+//! [ISO/IEC 9075-2:2023 §14.10] TRUNCATE TABLE. It deletes every row of a
+//! base table. With RESTART IDENTITY it also restarts its identity
+//! column's sequence generator at its start value.
 //!
-//! \[DESIGN\] A persistent table's rows go at once: the table is given a new
-//! generation of its storage, empty, as ALTER TABLE gives it one, staged,
+//! \[DESIGN\] A persistent table's rows go at once. The table is given a new,
+//! empty generation of its storage, as ALTER TABLE gives it one, staged,
 //! logged and published with its transaction (`db/alter/truncate.rs`,
 //! `db/ddl.rs`). No row is deleted one by one, logged or taken from an
 //! index. Its exclusive lock is held to the end of the transaction, so no
-//! other writes it meanwhile, and a statement or transaction that began
-//! before the truncation committed is refused at its next use of the table
-//! (SQLCODE -911), as after ALTER TABLE: the changes it disallows that
+//! other transaction writes it meanwhile. A statement or transaction that
+//! began before the truncation committed is refused at its next use of the
+//! table (SQLCODE -911), as after ALTER TABLE. The changes it disallows that
 //! another transaction would make meanwhile are implementation-defined
 //! [GR4, IA234]. The read that tells whether the table had a row is checked
-//! at commit at every isolation level, so a row another transaction
+//! at commit at every isolation level. So a row another transaction
 //! committed after this one's snapshot refuses the commit rather than going
 //! unseen.
 //!
-//! A temporary table's rows are each session's (RULES.md D49): the
+//! A temporary table's rows are each session's (RULES.md D49). The
 //! session's own are deleted, as a searched DELETE of no condition deletes
-//! them, and with RESTART IDENTITY the generator is restarted, as the ALTER
+//! them. With RESTART IDENTITY the generator is restarted, as the ALTER
 //! TABLE that GR8 effectively executes restarts it.
 //!
-//! [GR5] Without ONLY, the rows of a typed table's proper subtables go
-//! too, as rows of the table, each subtable truncated as the table is;
-//! with ONLY, the table's own rows alone, which it keeps apart from its
+//! [GR5] Without ONLY, the rows of a typed table's proper subtables go too,
+//! as rows of the table, and each subtable is truncated as the table is.
+//! With ONLY, only the table's own rows go, which it keeps apart from its
 //! subtables' (`binder/hierarchy.rs`).
 //!
 //! A cursor of the transaction that reads the table refuses the statement
-//! [GR2, GR3], so none sees the rows go, nor is any row it changed deleted
-//! [GR6]. No row deleted is no data [GR7]. Each CHECK with a subquery, and
-//! each assertion, that reads the table is checked whole
-//! (`db/integrity/rewritten.rs`).
+//! [GR2, GR3]. So none sees the rows go, and no row it changed is deleted
+//! [GR6]. If no row is deleted, the statement raises no data [GR7]. Each
+//! CHECK with a subquery, and each assertion, that reads the table is
+//! checked whole (`db/integrity/rewritten.rs`).
 
 use std::sync::Arc;
 
@@ -39,18 +39,14 @@ use super::{Completion, Session, State, StatementContext};
 use crate::ast::{AlterAction, TableName};
 use crate::binder::{Context, WriteKind, bind_write, qualify};
 use crate::catalog::{QualifiedName, TableDesc, TemporaryKind};
+use crate::db::rule;
 use crate::error::{At, Code, Result, SqlError, SqlState, fail};
 use crate::params::Params;
 use crate::parser::TRUNCATE;
 use crate::txn::Txn;
 
-/// A Syntax Rule of §14.10 broken (SQLCODE -103).
-fn rule(message: String) -> SqlError {
-    SqlError::new(Code::SyntaxRule, message)
-}
-
 impl State {
-    /// [ISO/IEC 9075-2:2023 §14.10 SR2–SR4] The descriptor of table `qn`,
+    /// [ISO/IEC 9075-2:2023 §14.10 SR2 to SR4] The descriptor of table `qn`,
     /// which TRUNCATE TABLE names.
     ///
     /// # Errors
@@ -106,7 +102,7 @@ impl Session {
         let qn = qualify(table, &self.default_schema());
         let subtables = if only { Vec::new() } else { crate::catalog::proper_subtables(&*cx.st.catalog, &qn) };
         let mut done = self.truncate_one(cx, (table, &qn, restart), params)?;
-        // [GR5b] each row of T, a subtable's among them.
+        // [GR5b] Each row of T goes, a subtable's among them.
         for sub in &subtables {
             let named = TableName { auth: Some(sub.auth.clone()), ident: sub.ident.clone(), at: table.at };
             if self.truncate_one(cx, (&named, sub, restart), params)? == Completion::Success {
@@ -116,7 +112,7 @@ impl Session {
         Ok(done)
     }
 
-    /// `truncate_table`'s work of one table `qn`, written `table`.
+    /// The work of `truncate_table` for one table `qn`, written `table`.
     fn truncate_one(
         &self,
         cx: StatementContext<'_>,
@@ -125,7 +121,7 @@ impl Session {
     ) -> Result<Completion> {
         let StatementContext { st, tx } = cx;
         let qn = qn.clone();
-        // [AR1, AR2] only the owner of its schema truncates a table.
+        // [AR1, AR2] Only the owner of its schema truncates a table.
         if !self.owns_schema(st, &qn.auth) {
             return fail(Code::Privilege, format!("[ISO/IEC 9075-2:2023 §14.10 AR2] {qn} is in a schema {} does not own", self.auth()));
         }
@@ -144,7 +140,7 @@ impl Session {
         }
         let w = self.write_bound(st, params, None, |b: Context<'_>| bind_write(b, WriteKind::DeleteSearched, (table, false), &[], None))?;
         let deleted = delete_searched(cx, w, self.effects(st))?;
-        // [GR8] of a table with an identity column alone.
+        // [GR8] Only a table with an identity column has one to restart.
         if restart && desc.columns.iter().any(|c| c.identity().is_some()) {
             self.alter_base_table(st, tx, (&qn, &action, &text), desc.temporary)?;
         }
@@ -154,12 +150,12 @@ impl Session {
 
 /// Whether transaction `tx` sees a row of persistent table `table` in
 /// `st`, read as the whole table, and checked at commit at every isolation
-/// level [ISO/IEC 9075:1992 §4.28]: a row another transaction commits
+/// level [ISO/IEC 9075:1992 §4.28]. A row another transaction commits
 /// meanwhile, which the truncation would take unseen, refuses the commit.
 ///
 /// # Errors
 ///
-/// The read's.
+/// Any error of the read.
 fn had_rows(st: &Arc<State>, tx: &Txn, table: &QualifiedName) -> Result<bool> {
     tx.check_reads(true)?;
     let read = || -> Result<bool> {

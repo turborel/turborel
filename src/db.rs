@@ -1,29 +1,29 @@
 //! The database, its extension points, and sessions.
 //!
-//! What SQL-86 defines is reached through SQL text:
+//! SQL text reaches what SQL-86 defines.
 //!   * `Database::schema` processes a `<schema>` [X3.135-1986 §6.1];
 //!   * `Session::declare_cursor` processes a `<declare cursor>` [X3.135-1986 §8.3];
-//!   * `Session::execute` processes any `<SQL statement>` [X3.135-1986 §7.3]:
-//!     CLOSE, COMMIT WORK, DELETE (positioned or searched), FETCH, INSERT,
+//!   * `Session::execute` processes any `<SQL statement>` [X3.135-1986 §7.3],
+//!     such as CLOSE, COMMIT WORK, DELETE (positioned or searched), FETCH, INSERT,
 //!     OPEN, ROLLBACK WORK, SELECT ... INTO, UPDATE (positioned or searched).
 //!
 //! \[DESIGN\] A `Session` plays an application program bound to a `<module>`, with its authorization
 //! identifier, cursors and current transaction. The binding is left to the implementation [X3.135-1986 §3.4], as is this API.
 //!
-//! What SQL-86 leaves to the implementation is reached through Rust:
+//! Rust reaches what SQL-86 leaves to the implementation.
 //!
 //! | trait               | built in              | used by                          |
 //! |---------------------|-----------------------|----------------------------------|
 //! | `Catalog`           | `MemoryCatalog`         | binder (names, types, owners)    |
 //! | `StorageEngine`     | rowstore, columnstore | planner, executor, transactions  |
-//! | `IndexMethod`       | btree, hash           | planner, UNIQUE \[EXTENSION\]      |
+//! | `IndexMethod`       | btree, hash, vector, spatial and others | planner, UNIQUE \[EXTENSION\] |
 //! | `AggregateFunction` | COUNT SUM AVG MAX MIN | set functions [X3.135-1986 §5.8] |
-//! | `ScalarFunction`    | SQL-92 string functions | standard syntax, \[EXTENSION\] call syntax |
-//! | `Rule`              | 24 rewrite rules      | optimizer                        |
-//! | `Diagnostics`       | none: events dropped  | the database's events (RULES.md D40) |
+//! | `ScalarFunction`    | the standard's functions | standard syntax, \[EXTENSION\] call syntax |
+//! | `Rule`              | 31 rewrite rules      | optimizer                        |
+//! | `Diagnostics`       | none, events dropped  | the database's events (RULES.md D40) |
 //! | `Spill`             | `PagedSpill`          | operators past MEMORY.WORK_BYTES (RULES.md D38) |
-//! | `Credentials`       | none: no password kept | CREATE and ALTER USER (RULES.md D43) |
-//! | `ServedConnections` | none: no connection served | END and CANCEL CONNECTION (RULES.md D42) |
+//! | `Credentials`       | none, no password kept | CREATE and ALTER USER (RULES.md D43) |
+//! | `ServedConnections` | none, no connection served | END and CANCEL CONNECTION (RULES.md D42) |
 //! | `SqlType`           | SQL's standard types  | data types (RULES.md D53)        |
 //! | `Collation`         | UCS_BASIC, UNICODE and others | comparison of strings (RULES.md D60) |
 //! | `XQueryFunction`    | the core of fn:       | XQuery's function calls (RULES.md D106) |
@@ -64,6 +64,7 @@ mod assignment;
 mod background;
 pub mod backup;
 mod catalog_file;
+mod character_sets;
 mod checkpoint;
 mod clock;
 mod collations;
@@ -167,7 +168,7 @@ use stream::Stream;
 pub use stream::{Cursor, Direct};
 pub use users::Credentials;
 
-/// \[DESIGN\] The default of STORAGE.REKEY_BYTES_PER_SECOND: 8 MiB a second,
+/// \[DESIGN\] The default of STORAGE.REKEY_BYTES_PER_SECOND, 8 MiB a second,
 /// a pace a disk bears beside the database's own work (RULES.md D48).
 pub const REKEY_BYTES_PER_SECOND: u64 = 8 << 20;
 pub use checkpoint::OVERDUE;
@@ -220,8 +221,8 @@ struct DeclaredCursor {
     insensitive: bool,
     scroll: bool,
     /// Whether it is updatable [X3.135-1986 §8.3 SR4; ISO/IEC 9075:1992
-    /// §13.1 SR6], once known: at DECLARE if the text parses without the
-    /// opening procedure's parameters, and always at OPEN.
+    /// §13.1 SR6], once known. It is known at DECLARE if the text parses
+    /// without the opening procedure's parameters, and always at OPEN.
     updatable: Option<bool>,
     open: Option<OpenCursor>,
     /// Of a dynamic cursor, the statement prepared that is its specification [ISO/IEC 9075:1992 §17.12, §17.13].
@@ -237,14 +238,14 @@ struct OpenCursor {
 /// viewed table" is implementor-defined [X3.135-1986 §4.12].
 enum CursorRows {
     /// A read-only cursor's table is created when the cursor is opened
-    /// [X3.135-1986 §8.8 GR3b]: a working base table, whose rows are read
-    /// as the cursor is fetched from where that gives the same rows
+    /// [X3.135-1986 §8.8 GR3b]. It is a working base table, whose rows are
+    /// read as the cursor is fetched from where that gives the same rows
     /// (`db/stream.rs`).
     Table(Stream),
-    /// A read-only SCROLL cursor's: read as `Table`'s are, and kept as
-    /// read, so FETCH may move back (`db/scroll.rs`).
+    /// A read-only SCROLL cursor's table. Its rows are read as `Table`'s
+    /// are, and kept as read, so FETCH may move back (`db/scroll.rs`).
     Kept(Kept),
-    /// An updatable cursor's: a working viewed table (`db/scroll.rs`).
+    /// An updatable cursor's table, a working viewed table (`db/scroll.rs`).
     Updatable(Box<Updatable>),
 }
 
@@ -252,8 +253,8 @@ enum CursorRows {
 struct SessionState {
     tx: Option<Arc<Txn>>,
     cursors: HashMap<dynamic::Name, DeclaredCursor>,
-    /// The rows of cursors opened with `open_cursor`, shared with the cursors: settled before the transaction changes a table
-    /// they read, taken away when it ends.
+    /// The rows of cursors opened with `open_cursor`, shared with the cursors. They are settled before the transaction changes
+    /// a table they read, and taken away when it ends.
     anonymous: Vec<Weak<Mutex<Option<Stream>>>>,
     /// The definitions its transaction changed, until it ends (`db/ddl.rs`).
     staged: Option<ddl::Staged>,
@@ -272,18 +273,19 @@ struct SessionState {
     origin: Option<Arc<crate::txn::Origin>>,
 }
 
-/// \[DESIGN\] An application program bound to a `<module>`: an authorization
-/// identifier, the module's cursors, and the current transaction.
+/// \[DESIGN\] An application program bound to a `<module>`. It holds an
+/// authorization identifier, the module's cursors, and the current
+/// transaction.
 pub struct Session {
     db: Database,
     /// The service of its database it began in (`database/service.rs`).
     service: u64,
     /// Its current authorization identifier [ISO/IEC 9075:1992 §4.30], which
-    /// SET SESSION AUTHORIZATION sets [§16.4]: of the top cell of its
+    /// SET SESSION AUTHORIZATION sets [§16.4]. It is the top cell of its
     /// authorization stack, a trigger's or a procedure's owner as it runs.
     auth: RefCell<String>,
     /// [ISO/IEC 9075-2:2023 §4.42.1.2, §19.3] The current role name, which
-    /// SET ROLE sets: none in a trigger's or a procedure's owner's cell.
+    /// SET ROLE sets. A trigger's or a procedure's owner's cell has none.
     role: RefCell<Option<String>>,
     /// [ISO/IEC 9075-2:2023 §4.42.1.2, §19.2 GR6] The SQL-session user
     /// identifier, SESSION_USER, which no trigger or procedure changes.
@@ -294,8 +296,8 @@ pub struct Session {
     /// Set while a call runs, so a plug-in calling back into this session is
     /// refused (RULES.md R-ERR-4).
     busy: Cell<bool>,
-    /// \[DESIGN\] RULES.md D850: whether its caller tells a statement's
-    /// completion only once the transaction has ended (`tell_at_end`).
+    /// \[DESIGN\] Whether its caller tells a statement's completion only
+    /// once the transaction has ended (`tell_at_end`, RULES.md D850).
     told_at_end: Cell<bool>,
     /// The constraint modes of its transaction, and the checks of its
     /// deferred constraints waiting [ISO/IEC 9075:1992 §14.2].
@@ -345,16 +347,16 @@ pub struct Session {
     targets: RefCell<write::Targets>,
 }
 
-/// One call on a session: the snapshot it runs against, and the session
-/// marked busy until the call ends.
+/// One call on a session. It holds the snapshot it runs against, and keeps
+/// the session marked busy until the call ends.
 struct Call<'a> {
     session: &'a Session,
     snapshot: Arc<State>,
-    /// Open while the call runs: what it runs may be cancelled.
+    /// Open while the call runs, so what it runs may be cancelled.
     _window: Window<'a>,
     /// The statement it runs, timed, to tell if it is slow (`db/slow.rs`).
     timed: Option<slow::Timed<&'a str>>,
-    /// The settings its calls of plug-ins are told, its session's (D282).
+    /// Its session's settings, which its calls of plug-ins are told (RULES.md D282).
     _settings: Option<crate::plugin::settings::Calling>,
 }
 
@@ -425,7 +427,7 @@ impl Session {
         }
     }
 
-    /// Starts a call: marks the session busy and takes the current
+    /// Starts a call. It marks the session busy and takes the current
     /// snapshot. A retired database, its replica removed from its group,
     /// serves no call (RULES.md D57).
     ///
@@ -504,8 +506,8 @@ impl Session {
 
     fn commit_in(&self, st: &Arc<State>) -> Result<()> {
         let open = self.inner.borrow().tx.clone();
-        // [DESIGN] RULES.md D452: its increments reserved applied first, so
-        // its constraints are checked of the rows it leaves.
+        // [DESIGN] Its reserved increments are applied first, so its
+        // constraints are checked of the rows it leaves (RULES.md D452).
         if let Some(tx) = open
             && let Err(e) = st.fold(&tx).and_then(|()| self.check_at_commit(st, &tx))
         {
@@ -527,8 +529,8 @@ impl Session {
             (Some(tx), Some(staged)) => self.db.commit_staged(tx, &staged, &committed),
             (None, _) => return Ok(()),
         };
-        // [DESIGN] RULES.md D922: the tables it wrote are named only for
-        // the embedders, while a column waits for them.
+        // [DESIGN] The tables it wrote are named only for the embedders,
+        // while a column waits for them (RULES.md D922).
         let watched = wrote && st.embedders.watching();
         let tables = ending.as_ref().filter(|_| watched).map_or_else(Vec::new, |tx| tx.written_tables());
         if let (Some(tx), true) = (ending, self.commit_ended(&ended, committed.get())) {
@@ -536,11 +538,11 @@ impl Session {
         }
         self.locators_ended(ended.is_ok() || committed.get());
         self.temporaries_ended(st, id);
-        // The transaction has ended. The garbage collected as it did may leave maintenance due; one that wrote
-        // may leave a checkpoint, a fold of kept totals, embeddings, or a sync of the log its commit did not wait for, due.
+        // The transaction has ended. The garbage collected as it ended may leave maintenance due. A transaction that
+        // wrote may leave due a checkpoint, a fold of kept totals, embeddings, or a sync of the log its commit did not wait for.
         self.db.maintain_if_due();
         if wrote {
-            // [DESIGN] RULES.md D1231: the log counted to its commit's record, the log itself not asked.
+            // [DESIGN] The log is counted to its commit's record, and the log itself is not asked (RULES.md D1231).
             self.db.written(&tables, self.stop.served().last_committed());
         }
         ended
@@ -553,7 +555,7 @@ impl Drop for Session {
     fn drop(&mut self) {
         // [EXTENSION] Its debugger, if one is attached, told it ended (RULES.md D1010).
         self.stop.debugged().end();
-        // [DESIGN] RULES.md D1259: with no call to enter, its transaction is ended all the same.
+        // [DESIGN] With no call to enter, its transaction is ended all the same (RULES.md D1259).
         let Ok(call) = self.enter() else { return self.end_unentered() };
         let st = call.state();
         // Drop cannot return an error. A failed commit has rolled back, and a
@@ -566,6 +568,6 @@ impl Drop for Session {
     }
 }
 
-// Unit tests: a session refuses a call back into itself (RULES.md R-ERR-4, R-TEST-2 robustness).
+// Unit tests. A session refuses a call back into itself (RULES.md R-ERR-4, R-TEST-2 robustness).
 #[cfg(test)]
 mod tests;

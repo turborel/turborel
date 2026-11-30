@@ -1,10 +1,10 @@
-//! \[EXTENSION\] A database's transactions ended (RULES.md D334), how many
-//! committed and how many rolled back since it was opened, of every
-//! session, each counted as its session's diagnostics area counts it
-//! [ISO/IEC 9075-2:2023 §23.1 GR2h, GR2i]; those in doubt, held until it
-//! is dropped (RULES.md D25), counted neither. Opened again in place, it
-//! counts on. A handle to the counts reads them as they grow, as
-//! INFORMATION_SCHEMA.SERVER does.
+//! \[EXTENSION\] A database's transactions ended (RULES.md D334). It counts
+//! how many committed and how many rolled back since it was opened, of
+//! every session, each as its session's diagnostics area counts it
+//! [ISO/IEC 9075-2:2023 §23.1 GR2h, GR2i]. Transactions in doubt, held
+//! until the database is dropped (RULES.md D25), are counted as neither. A
+//! database opened again in place counts on. A handle to the counts reads
+//! them as they grow, as INFORMATION_SCHEMA.SERVER does.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError};
@@ -55,7 +55,7 @@ impl Database {
     pub(in crate::db) fn count_ended(&self, committed: bool) {
         let ended = &self.0.ended;
         let count = if committed { &ended.committed } else { &ended.rolled_back };
-        // A count past u64 would take longer than any database runs; it
+        // A count past u64 would take longer than any database runs, so it
         // wraps rather than fails.
         count.fetch_add(1, Ordering::Relaxed);
     }

@@ -1,8 +1,8 @@
 //! \[DESIGN\] Aligned and wrapped output (RULES.md D46, D213). It has
 //! columns as wide as their types, or made narrower to fit the screen and
-//! their values wrapped within them; a border of none, of lines between
-//! columns (the default), or around them too; or each row expanded, a
-//! line for each of its columns, its name then its value.
+//! their values wrapped within them. Its border is none, lines between
+//! columns (the default), or lines around them too. Or each row is
+//! expanded, a line for each of its columns, its name then its value.
 
 use super::{Printer, Style};
 

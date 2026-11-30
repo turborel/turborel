@@ -7,7 +7,7 @@
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
-use crate::common::rows;
+use crate::common::{committed_each, query};
 
 /// Type P of X and Y with the method M of one integer.
 const P: &str = "CREATE TYPE P AS (X INTEGER, Y INTEGER) NOT FINAL METHOD M (N INTEGER) RETURNS INTEGER CONTAINS SQL";
@@ -25,19 +25,6 @@ fn database() -> (Database, Session) {
     db.schema("CREATE SCHEMA AUTHORIZATION B").unwrap();
     let a = db.session("A");
     (db, a)
-}
-
-/// Runs each of `sql` in `s`, which must succeed, and commits.
-fn ok(s: &Session, sql: &[&str]) {
-    for one in sql {
-        s.run(one).unwrap_or_else(|e| panic!("{one}: {e}"));
-    }
-    s.commit().unwrap();
-}
-
-/// The rows of `sql` in `s`, which must succeed.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
 }
 
 /// Asserts `sql` in `s` is refused with SQLCODE class `code`, SQLSTATE
@@ -66,14 +53,14 @@ fn refused_by(s: &Session, sql: &str, cited: &str) {
 #[test]
 fn a_method_specification_names_its_types_11_51() {
     let (db, a) = database();
-    ok(&a, &["CREATE DOMAIN DOM AS INTEGER"]);
+    committed_each(&a, &["CREATE DOMAIN DOM AS INTEGER"]);
     refused_by(&a, "CREATE TYPE Q AS (X INTEGER) NOT FINAL METHOD M () RETURNS DOM CONTAINS SQL", "§11.60 SR16] a result's type");
     refused_by(&a, "CREATE TYPE Q AS (X INTEGER) NOT FINAL METHOD M (N DOM) RETURNS INTEGER CONTAINS SQL", "§11.60 SR16] a parameter's");
     refused_by(&a, "CREATE TYPE Q AS (X INTEGER) NOT FINAL METHOD M () RETURNS INTEGER SPECIFIC B.QM CONTAINS SQL", "§11.51 SR9b vi");
     let b = db.session("B");
-    ok(&b, &["CREATE TYPE Q AS (X INTEGER) NOT FINAL", "GRANT USAGE ON TYPE Q TO A"]);
+    committed_each(&b, &["CREATE TYPE Q AS (X INTEGER) NOT FINAL", "GRANT USAGE ON TYPE Q TO A"]);
     refused_by(&a, "CREATE TYPE Q AS (X INTEGER) NOT FINAL METHOD M () RETURNS B.Q SELF AS RESULT CONTAINS SQL", "§11.51 SR9b xi");
-    ok(&a, &["CREATE TYPE Q AS (X INTEGER) NOT FINAL METHOD M () RETURNS A.Q SELF AS RESULT CONTAINS SQL"]);
+    committed_each(&a, &["CREATE TYPE Q AS (X INTEGER) NOT FINAL METHOD M () RETURNS A.Q SELF AS RESULT CONTAINS SQL"]);
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.51 SR9b v, SR9b vii] (UV102) a
@@ -83,7 +70,7 @@ fn a_method_specification_names_its_types_11_51() {
 #[test]
 fn an_implicit_specific_name_is_made_apart_11_51() {
     let (_db, a) = database();
-    ok(
+    committed_each(
         &a,
         &["CREATE TYPE Q AS (X INTEGER) NOT FINAL METHOD M (N INTEGER) RETURNS INTEGER SPECIFIC Q_M_2 CONTAINS SQL, \
            METHOD M (N DATE) RETURNS INTEGER CONTAINS SQL"],
@@ -103,13 +90,13 @@ fn an_implicit_specific_name_is_made_apart_11_51() {
 #[test]
 fn a_method_is_told_apart_from_a_function_11_51() {
     let (_db, a) = database();
-    ok(&a, &[P, "CREATE FUNCTION F (S P, N INTEGER) RETURNS INTEGER CONTAINS SQL RETURN N"]);
+    committed_each(&a, &[P, "CREATE FUNCTION F (S P, N INTEGER) RETURNS INTEGER CONTAINS SQL RETURN N"]);
     let sub = "CREATE TYPE C UNDER P AS (Z INTEGER) NOT FINAL METHOD F (N INTEGER) RETURNS INTEGER CONTAINS SQL";
     refused_by(&a, sub, "§11.51 SR9b xiv 11] method F of type A.C would not be told apart from function A.F_1");
     refused_by(&a, "ALTER TYPE P ADD METHOD F (N INTEGER) RETURNS INTEGER", "§11.51 SR9b xiv 11");
-    ok(&a, &[C, "CREATE FUNCTION G (S C, N INTEGER) RETURNS INTEGER CONTAINS SQL RETURN N"]);
+    committed_each(&a, &[C, "CREATE FUNCTION G (S C, N INTEGER) RETURNS INTEGER CONTAINS SQL RETURN N"]);
     refused_by(&a, "ALTER TYPE P ADD METHOD G (N INTEGER) RETURNS INTEGER", "§11.51 SR9b xiv 11] method G of type A.P");
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE FUNCTION H (S INTEGER, N INTEGER) RETURNS INTEGER CONTAINS SQL RETURN N",
@@ -122,7 +109,7 @@ fn a_method_is_told_apart_from_a_function_11_51() {
     let function = "CREATE FUNCTION M (S P, N INTEGER) RETURNS INTEGER CONTAINS SQL RETURN N";
     refused_by(&a, function, "§11.60 SR22] function A.M would not be told apart from method M of type A.P");
     refused_by(&a, "CREATE FUNCTION M (S C, N INTEGER) RETURNS INTEGER CONTAINS SQL RETURN N", "§11.60 SR22");
-    ok(&a, &["CREATE METHOD M (N INTEGER) RETURNS INTEGER FOR P RETURN N"]);
+    committed_each(&a, &["CREATE METHOD M (N INTEGER) RETURNS INTEGER FOR P RETURN N"]);
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.57 SR4, SR13, §11.51 SR9b xv 7] an
@@ -133,12 +120,12 @@ fn a_method_is_told_apart_from_a_function_11_51() {
 #[test]
 fn an_overriding_method_returns_within_its_family_11_57() {
     let (_db, a) = database();
-    ok(&a, &[P, C, PR, "CREATE TYPE O AS (Z INTEGER) NOT FINAL"]);
+    committed_each(&a, &[P, C, PR, "CREATE TYPE O AS (Z INTEGER) NOT FINAL"]);
     refused_by(&a, "CREATE TYPE D UNDER P AS (W INTEGER) NOT FINAL OVERRIDING METHOD P (N INTEGER) RETURNS INTEGER", "§11.57 SR4");
     refused_by(&a, "CREATE TYPE D UNDER C AS (W INTEGER) NOT FINAL OVERRIDING METHOD C (N INTEGER) RETURNS INTEGER", "§11.57 SR4");
     let unrelated = "CREATE TYPE PC UNDER PR AS (Z INTEGER) NOT FINAL OVERRIDING METHOD M () RETURNS O";
     refused_by(&a, unrelated, "§11.51 SR9b xv 7] overriding method M returns a subtype");
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE PC UNDER PR AS (Z INTEGER) NOT FINAL",
@@ -146,7 +133,7 @@ fn an_overriding_method_returns_within_its_family_11_57() {
         ],
     );
     refused_by(&a, "ALTER TYPE PC ADD OVERRIDING METHOD M () RETURNS PD", "§11.51 SR9b xv 7");
-    ok(
+    committed_each(
         &a,
         &[
             "ALTER TYPE PC ADD OVERRIDING METHOD M () RETURNS PC",
@@ -166,9 +153,9 @@ fn an_overriding_method_returns_within_its_family_11_57() {
 #[test]
 fn an_overriding_method_is_added_by_alter_type_11_57() {
     let (_db, a) = database();
-    ok(&a, &[P, C, "ALTER TYPE C ADD OVERRIDING METHOD M (N INTEGER) RETURNS INTEGER"]);
+    committed_each(&a, &[P, C, "ALTER TYPE C ADD OVERRIDING METHOD M (N INTEGER) RETURNS INTEGER"]);
     refused_by(&a, "ALTER TYPE P DROP METHOD M (INTEGER) RESTRICT", "§11.58 SR4a iii 1] type A.C overrides method M");
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE METHOD M (N INTEGER) RETURNS INTEGER FOR P RETURN N + 1",
@@ -185,12 +172,12 @@ fn an_overriding_method_is_added_by_alter_type_11_57() {
 #[test]
 fn a_method_body_designates_its_specification_11_60() {
     let (_db, a) = database();
-    ok(&a, &[P, "CREATE TYPE Q AS (X INTEGER) NOT FINAL METHOD M (N INTEGER) RETURNS INTEGER SPECIFIC QM CONTAINS SQL"]);
+    committed_each(&a, &[P, "CREATE TYPE Q AS (X INTEGER) NOT FINAL METHOD M (N INTEGER) RETURNS INTEGER SPECIFIC QM CONTAINS SQL"]);
     refused_by(&a, "CREATE METHOD M (N INTEGER) RETURNS DATE FOR P RETURN N", "§11.60 SR8b ix] method M returns INTEGER");
     let nowhere = "CREATE METHOD M (N INTEGER) RETURNS INTEGER FOR NOWHERE RETURN N";
     refused_by(&a, nowhere, "§11.60 SR8b ii] there is no user-defined type A.NOWHERE");
     refused_by(&a, "CREATE SPECIFIC METHOD NOPE RETURN 1", "§11.60 SR8a iii] no type of schema A has a method of specific name A.NOPE");
-    ok(&a, &["CREATE SPECIFIC METHOD QM RETURN N + SELF.X"]);
+    committed_each(&a, &["CREATE SPECIFIC METHOD QM RETURN N + SELF.X"]);
     assert_eq!(query(&a, "SELECT NEW Q().X(2).M(3) FROM (VALUES (0)) AS T (Z)"), ["5"]);
 }
 
@@ -201,11 +188,11 @@ fn a_method_body_designates_its_specification_11_60() {
 #[test]
 fn a_method_designator_designates_one_method_10_6() {
     let (_db, a) = database();
-    ok(&a, &[P, "CREATE METHOD M (N INTEGER) RETURNS INTEGER FOR P RETURN N"]);
+    committed_each(&a, &[P, "CREATE METHOD M (N INTEGER) RETURNS INTEGER FOR P RETURN N"]);
     refused_by(&a, "DROP METHOD M () FOR NOWHERE RESTRICT", "§10.6 SR3b] there is no user-defined type A.NOWHERE");
     refused_by(&a, "DROP METHOD Z (INTEGER) FOR P RESTRICT", "§10.6 SR3c] INSTANCE Z FOR A.P designates not exactly one method");
-    ok(&a, &["GRANT EXECUTE ON METHOD M (INTEGER) FOR P TO B", "DROP METHOD M FOR P CASCADE"]);
-    ok(&a, &["CREATE METHOD M (N INTEGER) RETURNS INTEGER FOR P RETURN N * 2"]);
+    committed_each(&a, &["GRANT EXECUTE ON METHOD M (INTEGER) FOR P TO B", "DROP METHOD M FOR P CASCADE"]);
+    committed_each(&a, &["CREATE METHOD M (N INTEGER) RETURNS INTEGER FOR P RETURN N * 2"]);
     assert_eq!(query(&a, "SELECT NEW P().M(4) FROM (VALUES (0)) AS T (Z)"), ["8"]);
 }
 
@@ -217,7 +204,7 @@ fn a_method_designator_designates_one_method_10_6() {
 #[test]
 fn an_attribute_is_added_while_nothing_stores_the_type_11_54() {
     let (_db, a) = database();
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE P AS (X INTEGER) NOT FINAL",
@@ -225,12 +212,12 @@ fn an_attribute_is_added_while_nothing_stores_the_type_11_54() {
             "CREATE TABLE TT OF TP (REF IS OID SYSTEM GENERATED)",
         ],
     );
-    refused_by(&a, "ALTER TYPE TP ADD ATTRIBUTE W INTEGER", "§11.54 SR4] A.TT is a typed table of a type of the family of A.TP");
-    ok(&a, &["CREATE FUNCTION W (S P) RETURNS INTEGER CONTAINS SQL RETURN 1"]);
+    refused_by(&a, "ALTER TYPE TP ADD ATTRIBUTE W INTEGER", "§11.54 SR5] A.TT is a typed table of a type of the family of A.TP");
+    committed_each(&a, &["CREATE FUNCTION W (S P) RETURNS INTEGER CONTAINS SQL RETURN 1"]);
     refused_by(&a, "ALTER TYPE P ADD ATTRIBUTE W INTEGER", "§11.54 SR6, SR7] a routine or method W of the family of A.P");
-    ok(&a, &["CREATE FUNCTION V (S P, N INTEGER) RETURNS INTEGER CONTAINS SQL RETURN N"]);
+    committed_each(&a, &["CREATE FUNCTION V (S P, N INTEGER) RETURNS INTEGER CONTAINS SQL RETURN N"]);
     refused_by(&a, "ALTER TYPE P ADD ATTRIBUTE V INTEGER", "§11.54 SR6, SR7] a routine or method V");
-    ok(&a, &["CREATE TABLE U (K INTEGER)", "ALTER TYPE P ADD ATTRIBUTE Y INTEGER"]);
+    committed_each(&a, &["CREATE TABLE U (K INTEGER)", "ALTER TYPE P ADD ATTRIBUTE Y INTEGER"]);
     assert_eq!(query(&a, "SELECT NEW P().Y(3).Y FROM (VALUES (0)) AS T (Z)"), ["3"]);
 }
 
@@ -240,7 +227,7 @@ fn an_attribute_is_added_while_nothing_stores_the_type_11_54() {
 #[test]
 fn an_attribute_is_dropped_while_nothing_needs_it_11_55() {
     let (_db, a) = database();
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE R AS (X INTEGER, Y INTEGER, W INTEGER) NOT FINAL REF FROM (X)",
@@ -252,7 +239,7 @@ fn an_attribute_is_dropped_while_nothing_needs_it_11_55() {
     refused_by(&a, "ALTER TYPE R DROP ATTRIBUTE X RESTRICT", derived);
     let invoked = "§11.55 SR8a] routine A.F_1 invokes the observer or mutator of attribute X";
     refused_by(&a, "ALTER TYPE P DROP ATTRIBUTE X RESTRICT", invoked);
-    ok(&a, &["ALTER TYPE R DROP ATTRIBUTE Y RESTRICT", "ALTER TYPE P DROP ATTRIBUTE Y RESTRICT"]);
+    committed_each(&a, &["ALTER TYPE R DROP ATTRIBUTE Y RESTRICT", "ALTER TYPE P DROP ATTRIBUTE Y RESTRICT"]);
     assert_eq!(query(&a, "SELECT NEW R().W(4), NEW P().X(5) FROM (VALUES (0)) AS T (Z)"), ["A.R(NULL, 4),A.P(5)"]);
 }
 
@@ -264,7 +251,7 @@ fn an_attribute_is_dropped_while_nothing_needs_it_11_55() {
 #[test]
 fn an_attribute_is_of_a_type_not_based_on_its_own_11_52() {
     let (_db, a) = database();
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE DOMAIN DOM AS INTEGER",
@@ -281,7 +268,7 @@ fn an_attribute_is_of_a_type_not_based_on_its_own_11_52() {
     refused_by(&a, "ALTER TYPE P ADD ATTRIBUTE QQ Q", "§11.52 SR5] attribute QQ is of a type based on type A.P");
     refused_by(&a, "ALTER TYPE C ADD ATTRIBUTE QQ Q", "§11.52 SR5] attribute QQ is of a type based on type A.C");
     refused_by(&a, "CREATE TYPE O AS (X INTEGER) NOT FINAL", "§11.51 SR9b vii] schema A has a routine of specific name O_X_OBSERVER");
-    ok(&a, &["DROP FUNCTION F RESTRICT"]);
+    committed_each(&a, &["DROP FUNCTION F RESTRICT"]);
     refused_by(&a, "CREATE TYPE O AS (X INTEGER) NOT FINAL", "§11.51 SR9b vii] schema A has a routine of specific name O_X_MUTATOR");
     refused_by(&a, "CREATE TYPE N AS (X INTEGER, NXT REF(N) SCOPE T) NOT FINAL", "§6.1 SR45] no typed table of type A.N");
 }
@@ -293,7 +280,7 @@ fn an_attribute_is_of_a_type_not_based_on_its_own_11_52() {
 #[test]
 fn attributes_are_of_types_holding_other_types_11_52() {
     let (_db, a) = database();
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE DI AS INTEGER FINAL",
@@ -307,12 +294,12 @@ fn attributes_are_of_types_holding_other_types_11_52() {
     assert_eq!(query(&a, observed), ["2,6,7,NULL"]);
 }
 
-/// Schema A: PT of X and Y DEFAULT 7, BX of LO and HI of PT; T of K and
+/// Schema A holds PT of X and Y DEFAULT 7, BX of LO and HI of PT; T of K and
 /// B of BX, one row; V, a view of T joined to the one row of ONE, which
 /// is not updatable, with an INSTEAD OF UPDATE trigger writing B to T.
 fn boxed() -> (Database, Session) {
     let (db, a) = database();
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE PT AS (X INTEGER, Y INTEGER DEFAULT 7) NOT FINAL",
@@ -337,11 +324,11 @@ fn boxed() -> (Database, Session) {
 #[test]
 fn mutated_set_clauses_of_a_view_reach_its_trigger_14_15() {
     let (_db, a) = boxed();
-    ok(&a, &["UPDATE V SET B.LO.X = 5, B.HI.Y = DEFAULT, B.HI.X = DEFAULT WHERE K = 1"]);
+    committed_each(&a, &["UPDATE V SET B.LO.X = 5, B.HI.Y = DEFAULT, B.HI.X = DEFAULT WHERE K = 1"]);
     assert_eq!(query(&a, "SELECT B FROM T"), ["A.BX(A.PT(5, 7), A.PT(NULL, 7))"]);
-    ok(&a, &["UPDATE V SET B.LO.X = 4, B.LO.Y = B.LO.X + 10"]);
+    committed_each(&a, &["UPDATE V SET B.LO.X = 4, B.LO.Y = B.LO.X + 10"]);
     assert_eq!(query(&a, "SELECT B FROM T"), ["A.BX(A.PT(4, 15), A.PT(NULL, 7))"]);
-    ok(&a, &["UPDATE V SET B.LO = NULL, K = 3, B.HI.X = 9 WHERE K = 1"]);
+    committed_each(&a, &["UPDATE V SET B.LO = NULL, K = 3, B.HI.X = 9 WHERE K = 1"]);
     assert_eq!(query(&a, "SELECT K, B FROM T"), ["1,A.BX(NULL, A.PT(9, 7))"]);
 }
 
@@ -355,7 +342,7 @@ fn mutated_set_clauses_of_a_view_are_refused_14_15() {
     let (_db, a) = boxed();
     refused_by(&a, "UPDATE V SET K.X = 1", "§14.15 SR7b iv, §9.19 SR3] attribute X is set of a value of INTEGER");
     refused_by(&a, "UPDATE V SET B.ZZ = 1", "§9.18 SR10] type A.BX has no attribute ZZ");
-    refused_by(&a, "UPDATE V SET Q.X = 1", "§14.11 SR10] view A.V has no column Q");
+    refused_by(&a, "UPDATE V SET Q.X = 1", "§8.12 SR4] view A.V has no column Q");
     let reads = "UPDATE V SET B.LO.X = 1, B.HI.X = CASE WHEN B IS NULL THEN 0 ELSE 1 END";
     refused(&a, reads, (Code::Unsupported, "0A000", "a later mutated set clause of column B"));
     assert_eq!(query(&a, "SELECT B FROM T"), ["A.BX(A.PT(1, 7), A.PT(2, 7))"]);

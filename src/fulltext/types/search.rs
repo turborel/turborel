@@ -2,14 +2,14 @@
 //! [§5.1.3] methods of FullText, as CONTAINS(SELF, pattern), INTEGER 1 or
 //! 0, and RANK(SELF, pattern), DOUBLE PRECISION. Either takes an FT_Pattern
 //! value or a character string, which is cast to one [§5.1.2, §5.1.3
-//! Definition]. The binder appends to RANK the name of the full-text index
-//! of the column its document is read from, if it has one, and to either,
-//! of a statement that reads thesauri, the relations of the FT_THESAURUS
-//! tables (`fulltext/thesaurus.rs`), after their own arguments.
+//! Definition]. The binder appends to either, after its own arguments, the
+//! name of the full-text index of the column its document is read from, if
+//! it has one. In a statement that reads thesauri it also appends the
+//! relations of the FT_THESAURUS tables (`fulltext/thesaurus.rs`).
 //!
 //! \[EXTENSION\] Rank is BM25 (`fulltext/rank.rs`), or the ranking the
 //! index names (FULLTEXT.RANKING), over the statistics of that index as
-//! its statement first reads them (`CallContext::ranking_statistics`); of
+//! its statement first reads them (`CallContext::ranking_statistics`). With
 //! no index, every inverse document frequency is 1 (RULES.md D87).
 //!
 //! The pattern is read as a `<search expression>` in the document's
@@ -17,26 +17,24 @@
 //! terms those relations give (`Pattern::expanded`), and matched against
 //! the document's tokens (`pattern/eval.rs`). \[DESIGN\] A null document
 //! gives null before its pattern is read, so a call of a null column
-//! raises nothing (RULES.md D87); a null pattern gives null [§5.1.2
+//! raises nothing (RULES.md D87). A null pattern gives null [§5.1.2
 //! Description 3c i, §5.1.3 Description 3b i].
 //!
 //! \[EXTENSION\] SELF may also be a character string or a character large
 //! object, read a chunk at a time, in FT_DefaultLanguage.
 //!
-//! Neither is an index predicate (RULES.md D34): each gives a number, and
+//! Neither is an index predicate (RULES.md D34). Each gives a number, and
 //! each raises for a pattern that is no `<search expression>` (2FF01) or
 //! has nothing to look for (2FF03). A full-text index finds rows for
 //! CONTAINS compared with 1 nonetheless (`predicate_truth`), the WHERE
 //! check raising as a scan would (`rechecked_errors`, D87).
-
-use std::sync::Arc;
 
 use super::ft_pattern::pattern_text;
 use super::{FT_DEFAULT_LANGUAGE, FT_MAX_PATTERN_LENGTH, FtPatternType, FullTextType, is_type};
 use crate::error::{Code, Result, SqlError};
 use crate::fulltext::Language;
 use crate::fulltext::pattern::{CONTAINS, Pattern, RANK, contains, parse};
-use crate::fulltext::rank::{BM25, NoIndex, Ranking, Statistics, built_in, named};
+use crate::fulltext::rank::{BM25, Bm25, NoIndex, Ranking, Statistics};
 use crate::fulltext::thesaurus::{relations_query, terms_of};
 use crate::fulltext::value::{Document, FULLTEXT, document};
 use crate::functions::{AppendedQuery, CallContext, ScalarFunction};
@@ -55,14 +53,14 @@ fn signature(name: &str) -> SqlError {
     SqlError::new(Code::SyntaxRule, format!("[ISO/IEC 13249-2:2002 §5.1.2] {name} takes a FullText value and a pattern"))
 }
 
-/// Whether `t` is the type of a document: FullText, or \[EXTENSION\] a
-/// character string.
+/// Whether `t` is the type of a document. That is FullText, or
+/// \[EXTENSION\] a character string.
 fn is_document(t: &DataType) -> bool {
     is_type(t, FULLTEXT) || t.is_character()
 }
 
-/// Whether `t` is the type of a pattern: FT_Pattern, or a character
-/// string, cast to one.
+/// Whether `t` is the type of a pattern. That is FT_Pattern, or a
+/// character string, cast to one.
 fn is_pattern(t: &DataType) -> bool {
     is_type(t, super::FT_PATTERN) || t.is_character()
 }
@@ -72,7 +70,7 @@ fn is_empty(v: &Value) -> bool {
     match v {
         Value::Char(text) => text.is_empty(),
         Value::Lob(lob) => lob.octets() == 0,
-        Value::Json(_) | Value::Extension(_) => super::fulltext::parts(v).is_ok_and(|(_, text)| text.is_empty()),
+        Value::Extension(_) => super::fulltext::parts(v).is_ok_and(|(_, text)| text.is_empty()),
         Value::Null
         | Value::Exact(_)
         | Value::Approx(_)
@@ -86,20 +84,22 @@ fn is_empty(v: &Value) -> bool {
         | Value::Structured(_)
         | Value::Reference(_)
         | Value::Xml(_)
+        | Value::Json(_)
         | Value::Row(_) => false,
     }
 }
 
-/// The search a call of `name` asks: its pattern read in the document's
-/// language, `fallback` of a character string, and expanded through the thesaurus relations of its third
-/// argument, if it has one, the document and that language; none if the
-/// document or the pattern is null, the document checked first, so a
-/// call of a null column raises nothing (RULES.md D87).
+/// The search a call of `name` asks, with the document and the language.
+/// The pattern is read in the document's language, `fallback` for a
+/// character string. It is expanded through the thesaurus relations the
+/// binder appends, if it appends them. The search is none if the document
+/// or the pattern is null. The document is checked first, so a call of a
+/// null column raises nothing (RULES.md D87).
 ///
 /// # Errors
 ///
-/// 2FF01 if the pattern is no `<search expression>`; as reading the
-/// document's payload, the relations and expanding the pattern.
+/// 2FF01 if the pattern is no `<search expression>`. Else as reading the
+/// document's payload and the relations, and as expanding the pattern.
 fn search<'v>(name: &str, args: &'v [Value], fallback: Language) -> Result<Option<(Pattern, Document<'v>, Language)>> {
     let [self_, pattern, extras @ ..] = args else { return Err(signature(name)) };
     let (_, relations) = given(name, extras)?;
@@ -113,9 +113,9 @@ fn search<'v>(name: &str, args: &'v [Value], fallback: Language) -> Result<Optio
     Ok(Some((expanded, document, language)))
 }
 
-/// The arguments the binder appends, `extras`: the name of the index that
-/// ranks the document's column, a character string, and the thesaurus
-/// relations, of any other type, each if given (RULES.md D87).
+/// The arguments the binder appends, `extras`. They are the name of the
+/// index that ranks the document's column, a character string, and the
+/// thesaurus relations, of any other type, each if given (RULES.md D87).
 ///
 /// # Errors
 ///
@@ -143,8 +143,8 @@ fn argument(position: usize, known: &[Option<DataType>]) -> Option<DataType> {
     }
 }
 
-/// The type a dynamic parameter takes: FullText as the document, a
-/// character string as the pattern.
+/// The type a dynamic parameter takes. The document is FullText and the
+/// pattern a character string.
 fn parameter(position: usize) -> Option<ParameterType> {
     match position {
         0 => Some(ParameterType::Of(FullTextType::data_type())),
@@ -160,14 +160,15 @@ fn result(name: &str, args: &[DataType], output: DataType) -> Result<DataType> {
     if is_document(document) && is_pattern(pattern) && appended { Ok(output) } else { Err(signature(name)) }
 }
 
-/// CONTAINS(SELF, pattern), the Contains methods [§5.1.2]: 1 if the
-/// document holds the pattern, else 0; 0 of a document of no characters.
+/// CONTAINS(SELF, pattern), the Contains methods [§5.1.2]. It is 1 if the
+/// document holds the pattern, else 0. A document of no characters gives 0.
 #[derive(Debug, Clone, Copy)]
 pub struct Contains;
 
 impl Contains {
-    /// 1 if the document of `args` holds their pattern, a character string
-    /// read in `fallback`; 0 of a document of no characters; null of a null.
+    /// 1 if the document of `args` holds their pattern, else 0. A character
+    /// string is read in `fallback`. A document of no characters gives 0,
+    /// and a null gives null.
     ///
     /// # Errors
     ///
@@ -180,8 +181,8 @@ impl Contains {
     }
 }
 
-/// The arguments a full-text index reads of a CONTAINS call: the column
-/// and the pattern, not the thesaurus relations (RULES.md D87).
+/// The arguments a full-text index reads of a CONTAINS call. They are the
+/// column and the pattern, not the thesaurus relations (RULES.md D87).
 const PROBED: usize = 2;
 
 impl ScalarFunction for Contains {
@@ -201,7 +202,7 @@ impl ScalarFunction for Contains {
         parameter(position)
     }
 
-    /// Of no statement: a character string read in FT_DefaultLanguage.
+    /// Of no statement. A character string is read in FT_DefaultLanguage.
     fn call(&self, args: &[Value]) -> Result<Value> {
         Contains::held(args, FT_DEFAULT_LANGUAGE)
     }
@@ -228,7 +229,7 @@ impl ScalarFunction for Contains {
         true
     }
 
-    /// 1: the document holds the pattern [§5.1.2 Description 3c iii A].
+    /// 1, which says the document holds the pattern [§5.1.2 Description 3c iii A].
     fn predicate_truth(&self) -> Option<Value> {
         Some(Value::Exact(Decimal::new(1, 0)))
     }
@@ -248,10 +249,10 @@ impl ScalarFunction for Contains {
     }
 }
 
-/// RANK(SELF, pattern), the Rank methods [§5.1.3]: the document's score
-/// for the pattern, by the ranking and statistics of the index of its
-/// column, or BM25 with every inverse document frequency 1; 0 of a document
-/// of no characters.
+/// RANK(SELF, pattern), the Rank methods [§5.1.3]. It is the document's
+/// score for the pattern, by the ranking and statistics of the index of
+/// its column, or BM25 with every inverse document frequency 1. A document
+/// of no characters gives 0.
 #[derive(Debug, Clone, Copy)]
 pub struct Rank;
 
@@ -260,9 +261,9 @@ impl Rank {
     ///
     /// # Errors
     ///
-    /// As `search`; SQLCODE -910 if no ranking of the statistics' name is
+    /// As `search`, and SQLCODE -910 if no ranking of the statistics' name is
     /// registered, or the ranking breaks its contract.
-    fn ranked(args: &[Value], statistics: &dyn Statistics, ranking: Option<Arc<dyn Ranking>>) -> Result<Value> {
+    fn ranked(args: &[Value], statistics: &dyn Statistics, ranking: Option<&dyn Ranking>) -> Result<Value> {
         // A character string is read in the index's language (D87).
         let fallback = statistics.language().unwrap_or(FT_DEFAULT_LANGUAGE);
         let Some((pattern, document, language)) = search(RANK, args, fallback)? else { return Ok(Value::Null) };
@@ -271,11 +272,11 @@ impl Rank {
         }
         let named = statistics.ranking();
         let ranking = ranking.ok_or_else(|| SqlError::new(Code::Api, format!("[DESIGN] no ranking {named} is registered")))?;
-        Ok(Value::Approx(score(&pattern, document, language, statistics, &*ranking)?))
+        Ok(Value::Approx(score(&pattern, document, language, statistics, ranking)?))
     }
 }
 
-/// The statistics of no index: BM25's default weights.
+/// The statistics of no index, with BM25's default weights.
 const UNINDEXED: NoIndex = NoIndex { k1: DEFAULT_K1, b: DEFAULT_B };
 
 impl ScalarFunction for Rank {
@@ -295,9 +296,11 @@ impl ScalarFunction for Rank {
         parameter(position)
     }
 
-    /// Of no statement: BM25 of no index.
+    /// Of no statement. It is BM25 of no index, the built-in ranking taken
+    /// as it is, with no list of rankings made to find it.
     fn call(&self, args: &[Value]) -> Result<Value> {
-        Rank::ranked(args, &UNINDEXED, named(&built_in(), BM25))
+        let bm25: &dyn Ranking = &Bm25;
+        Rank::ranked(args, &UNINDEXED, Some(bm25))
     }
 
     /// Of the statistics of the index the binder names, as the statement
@@ -305,9 +308,9 @@ impl ScalarFunction for Rank {
     fn call_in(&self, args: &[Value], cx: &dyn CallContext) -> Result<Value> {
         let index = args.get(2..).map(|extras| given(RANK, extras)).transpose()?.and_then(|(index, _)| index);
         let Some(statistics) = index.map(|i| cx.ranking_statistics(i)).transpose()?.flatten() else {
-            return Rank::ranked(args, &UNINDEXED, cx.ranking(BM25));
+            return Rank::ranked(args, &UNINDEXED, cx.ranking(BM25).as_deref());
         };
-        Rank::ranked(args, &*statistics, cx.ranking(statistics.ranking()))
+        Rank::ranked(args, &*statistics, cx.ranking(statistics.ranking()).as_deref())
     }
 
     fn appended_query(&self, constants: &[Option<&Value>]) -> Option<AppendedQuery> {
@@ -328,7 +331,7 @@ impl ScalarFunction for Rank {
         true
     }
 
-    /// FT_RankDeterminism [§5.1.1 DR6], implementation-defined: NOT
+    /// FT_RankDeterminism [§5.1.1 DR6], implementation-defined. It is NOT
     /// DETERMINISTIC, as a rank moves with its index's statistics, though
     /// within a statement they are read once.
     fn deterministic(&self) -> bool {

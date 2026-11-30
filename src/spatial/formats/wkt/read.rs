@@ -1,13 +1,13 @@
 //! Reads the well-known text representation, ISO/IEC 13249-3:2016 (DIS,
-//! SC32 N2593) §5.1.67: the value types, surfaces with their patches and
-//! TIN elements, the solid and the collections. Curves are in
+//! SC32 N2593) §5.1.67. It reads the value types, surfaces with their
+//! patches and TIN elements, the solid and the collections. Curves are in
 //! [`super::curves`].
 //!
 //! \[EXTENSION\] A triangle, polyhedral surface or TIN is read in the form
-//! of Simple feature access too [OGC 06-103r4 §7.2.2, §7.2.3]: a
-//! triangle's `<polygon text>`, and patches of `<polygon text>` with no
-//! PATCHES. The two never begin alike, a list of rings or polygons
-//! opening with a second parenthesis (RULES.md D136).
+//! of Simple feature access too [OGC 06-103r4 §7.2.2, §7.2.3]. That form
+//! is a triangle's `<polygon text>`, and patches of `<polygon text>` with
+//! no PATCHES. The two forms never begin alike, because a list of rings or
+//! polygons opens with a second parenthesis (RULES.md D136).
 
 use super::cursor::{Cursor, mixed};
 use super::curves::{curve, curve_text};
@@ -17,7 +17,7 @@ use crate::spatial::curves::tin::ElementKind;
 use crate::spatial::curves::types::{Coord, Dims};
 use crate::spatial::formats::tree::{Body, Collection, Element, Geometry, Kind, Ring, Rings, Surface, Tin, element_kind_of};
 
-/// [OGC 06-103r4 §6.1.12] The points of a triangle's closed ring.
+/// The points of a triangle's closed ring (§8.4.1 D2, [OGC 06-103r4 §6.1.12]).
 const TRIANGLE_RING: usize = 4;
 
 /// The value `text` represents.
@@ -72,7 +72,7 @@ fn body(c: &mut Cursor, kind: Kind) -> Result<Body> {
     })
 }
 
-/// A multipoint's `<point text>`; a bare point is read too.
+/// A multipoint's `<point text>`. A bare point is read too.
 fn multipoint_member(c: &mut Cursor) -> Result<Option<Coord>> {
     if c.peek() == Some(&Token::Open) || c.is_word("EMPTY") { c.point_text(c.dims) } else { c.point(c.dims).map(Some) }
 }
@@ -106,7 +106,7 @@ fn surface(c: &mut Cursor, kind: Kind) -> Result<Surface> {
     })
 }
 
-/// A `<surface text>`: a bare `<polygon text body>` or a surface with
+/// A `<surface text>`, a bare `<polygon text body>` or a surface with
 /// its keyword.
 fn surface_text(c: &mut Cursor) -> Result<Surface> {
     if c.is_word("EMPTY") || c.peek() == Some(&Token::Open) {
@@ -116,7 +116,7 @@ fn surface_text(c: &mut Cursor) -> Result<Surface> {
     surface(c, kind)
 }
 
-/// A `<shell text>`: a polyhedral or compound surface.
+/// A `<shell text>`, a polyhedral or compound surface.
 fn shell(c: &mut Cursor) -> Result<Surface> {
     let kind = c.keyword(false)?;
     if !matches!(kind, Kind::Polyhedral | Kind::CompoundSurface) {
@@ -125,12 +125,12 @@ fn shell(c: &mut Cursor) -> Result<Surface> {
     surface(c, kind)
 }
 
-/// `<polygon text>`: `<empty set>` or a list of rings.
+/// `<polygon text>`, `<empty set>` or a list of rings.
 fn polygon(c: &mut Cursor) -> Result<Rings> {
     c.list(Cursor::points)
 }
 
-/// `<triangle text>`: three points, kept as a closed ring of four; or
+/// `<triangle text>`, three points kept as a closed ring of four, or
 /// Simple feature access's `<polygon text>` of that ring.
 fn triangle(c: &mut Cursor) -> Result<Ring> {
     let dims = c.dims;
@@ -150,8 +150,8 @@ fn triangle(c: &mut Cursor) -> Result<Ring> {
     Ok(ring)
 }
 
-/// [OGC 06-103r4 §7.2.2] A triangle's `<polygon text>` after its `(`:
-/// one ring of four points, whose closure the model checks.
+/// [OGC 06-103r4 §7.2.2] A triangle's `<polygon text>` after its `(`, one
+/// ring of four points whose closure the model checks.
 fn simple_triangle(c: &mut Cursor) -> Result<Ring> {
     let mut rings = c.items(Cursor::points)?;
     let ring = rings.pop().unwrap_or_default();
@@ -162,7 +162,7 @@ fn simple_triangle(c: &mut Cursor) -> Result<Ring> {
     }
 }
 
-/// [OGC 06-103r4 §7.2.2] A TIN's patch: a triangle's `<polygon text>`.
+/// [OGC 06-103r4 §7.2.2] A TIN's patch, a triangle's `<polygon text>`.
 fn simple_patch(c: &mut Cursor) -> Result<Ring> {
     if !c.opens()? {
         return Ok(Vec::new());
@@ -170,7 +170,7 @@ fn simple_patch(c: &mut Cursor) -> Result<Ring> {
     simple_triangle(c)
 }
 
-/// A `<polygon text representation>` patch: a POLYGON or a TRIANGLE.
+/// A `<polygon text representation>` patch, a POLYGON or a TRIANGLE.
 fn patch(c: &mut Cursor) -> Result<Rings> {
     let kind = c.keyword(false)?;
     if kind == Kind::Polygon {
@@ -182,7 +182,7 @@ fn patch(c: &mut Cursor) -> Result<Rings> {
     }
 }
 
-/// Patches read: those of `( PATCHES ( item, ... )`, the outer
+/// Patches read. They are those of `( PATCHES ( item, ... )`, the outer
 /// parenthesis left open for what follows them, or Simple feature
 /// access's `( patch, ... )` [OGC 06-103r4 §7.2.2], closed.
 enum Patches<T> {
@@ -224,9 +224,9 @@ fn patches(c: &mut Cursor) -> Result<Vec<Rings>> {
     }
 }
 
-/// `<tin text>`: triangle patches, then optional elements and maximum
-/// side length; or Simple feature access's of triangles' `<polygon
-/// text>`s, which has neither.
+/// `<tin text>`, triangle patches and then optional elements and maximum
+/// side length. Simple feature access's form of triangles' `<polygon
+/// text>`s has neither.
 fn tin(c: &mut Cursor) -> Result<Tin> {
     let triangles = match patches_open(c, triangle, simple_patch)? {
         Patches::Empty => return Ok(Tin { triangles: Vec::new(), elements: Vec::new(), max_side: None }),
@@ -244,7 +244,7 @@ fn tin(c: &mut Cursor) -> Result<Tin> {
     Ok(Tin { triangles, elements, max_side })
 }
 
-/// A `<tinelementtype text>`: its keyword, label and geometry.
+/// A `<tinelementtype text>`, its keyword, label and geometry.
 fn element(c: &mut Cursor) -> Result<Element> {
     let Token::Word(word) = c.token()? else {
         return Err(invalid("expected a TIN element type"));

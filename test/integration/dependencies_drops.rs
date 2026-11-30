@@ -1,13 +1,14 @@
 //! What depends on a table constraint by a functional dependency
 //! [ISO/IEC 9075-2:2023 §11.26 SR4 to SR7, SR13, GR1, GR3, GR4, Feature
-//! T301]: the views, CHECKs, domain constraints and assertions whose
-//! grouped queries read a column the constraint makes dependent on their
-//! grouping columns, refused under RESTRICT and dropped under CASCADE.
+//! T301]. That is the views, CHECKs, domain constraints and assertions
+//! whose grouped queries read a column the constraint makes dependent on
+//! their grouping columns. A drop of it is refused under RESTRICT, and
+//! under CASCADE drops them.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
-/// Schema A: T (K, N, J), its key KEYED of K and J; K is NOT NULL by
+/// Schema A with T (K, N, J), its key KEYED of K and J. K is NOT NULL by
 /// K_SET, so its UNIQUE U_K is a key too.
 fn keyed() -> Database {
     let db = Database::new();
@@ -37,9 +38,9 @@ fn reads(a: &Session, query: &str) -> bool {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.26 SR4, SR5, SR13c, GR3]
 /// a view whose grouped query reads a column only a UNIQUE makes
-/// dependent on its grouping column depends on the UNIQUE: RESTRICT is
-/// refused, and CASCADE drops it with the views over it. A view that
-/// needs no constraint, or another key that still holds, is kept.
+/// dependent on its grouping column depends on the UNIQUE. RESTRICT is
+/// refused, and CASCADE drops it with the views over it. A view that needs
+/// no constraint, or another key that still holds, is kept.
 #[test]
 fn a_view_that_needs_a_key_is_dropped_with_it() {
     let db = keyed();
@@ -60,7 +61,7 @@ fn a_view_that_needs_a_key_is_dropped_with_it() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.26 SR4, SR13c, §4.26.3]
 /// a NOT NULL that makes a UNIQUE's column a key is a constraint a view
-/// depends on: dropping it, RESTRICT, is refused while the view needs it.
+/// depends on. Dropping it with RESTRICT is refused while the view needs it.
 #[test]
 fn a_view_that_needs_a_not_null_depends_on_it() {
     let db = Database::new();
@@ -74,7 +75,7 @@ fn a_view_that_needs_a_not_null_depends_on_it() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.26 SR7, SR13a, GR1] a
-/// CHECK of another table whose subquery needs the key depends on it:
+/// CHECK of another table whose subquery needs the key depends on it.
 /// RESTRICT is refused, and CASCADE drops the CHECK alone, its table kept.
 #[test]
 fn a_check_that_needs_a_key_is_dropped_with_it() {
@@ -91,8 +92,8 @@ fn a_check_that_needs_a_key_is_dropped_with_it() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.26 SR7, SR13e, GR4] an
-/// assertion whose query needs the key depends on it: RESTRICT is
-/// refused, and CASCADE drops the assertion.
+/// assertion whose query needs the key depends on it. RESTRICT is refused,
+/// and CASCADE drops the assertion.
 #[test]
 fn an_assertion_that_needs_a_key_is_dropped_with_it() {
     let db = keyed();
@@ -107,7 +108,7 @@ fn an_assertion_that_needs_a_key_is_dropped_with_it() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.26 SR7, SR13e, NOTE 568,
-/// §11.39] a domain constraint whose query needs the key depends on it:
+/// §11.39] a domain constraint whose query needs the key depends on it.
 /// RESTRICT is refused, and CASCADE drops the constraint from the domain,
 /// the domain and its columns kept.
 #[test]

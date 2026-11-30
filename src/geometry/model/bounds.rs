@@ -1,13 +1,18 @@
 //! \[DESIGN\] A value's envelope in x and y, which an R-tree indexes and
-//! the planner prunes by (RULES.md D85): it holds every point of the
-//! value, and may hold more. Points and linear parts give their own
-//! envelope; a circular arc, the box of its whole circle; an elliptical
-//! curve, the box of its whole ellipse; a clothoid or a spiral, the box of
-//! the disc its arc length reaches from its placement; a NURBS curve, the
-//! box of its control points, weighted and not, as it lies in their convex
-//! hull [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2.10]; a geodesic
-//! string, the box of its points widened to the latitude its great circles
-//! reach, x and y read as longitude and latitude in degrees [§4.2.8].
+//! the planner prunes by (RULES.md D85). It holds every point of the
+//! value, and may hold more.
+//!
+//! - Points and linear parts give their own envelope.
+//! - A circular arc gives the box of its whole circle.
+//! - An elliptical curve gives the box of its whole ellipse.
+//! - A clothoid or a spiral gives the box of the disc its arc length
+//!   reaches from its placement.
+//! - A NURBS curve gives the box of its control points, weighted and not,
+//!   as it lies in their convex hull [ISO/IEC 13249-3:2016 (DIS, SC32
+//!   N2593) §4.2.10].
+//! - A geodesic string gives the box of its points widened to the latitude
+//!   its great circles reach, with x and y read as longitude and latitude
+//!   in degrees [§4.2.8].
 
 use super::{Body, Collection, Coords, Curve, Dims, Geom, Placement, Surface};
 use crate::error::Result;
@@ -116,7 +121,7 @@ impl Envelope {
     }
 
     /// Arcs of three points each, every next one starting at the last's
-    /// end: the box of each one's circle, or of its points if collinear.
+    /// end. Each adds the box of its circle, or of its points if collinear.
     fn arcs(&mut self, p: &Coords) -> Result<()> {
         self.points(p)?;
         let stride = self.dims.stride();

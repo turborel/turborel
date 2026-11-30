@@ -6,9 +6,9 @@
 //! and finds, for each join operator, the q-error of its estimate,
 //! max(e/a, a/e) with both at least one row, as Moerkotte et al. define
 //! it. They are grouped by the tables below the join and shown as Leis et
-//! al., "How Good Are Query Optimizers, Really?" (2015), Fig. 3 does:
-//! median, 90th and 95th percentile and largest, and the share of
-//! estimates below the true rows.
+//! al., "How Good Are Query Optimizers, Really?" (2015), Fig. 3 does. It
+//! shows the median, the 90th and 95th percentiles and the largest, and
+//! the share of estimates below the true rows.
 //!
 //! `true-cardinalities` counts each connected set of each query's
 //! relations, up to PLANNER.DP_BUDGET's default of them, by `SELECT
@@ -30,13 +30,13 @@ use crate::imdb;
 pub const ESTIMATES: &str = "estimates";
 /// The mode that runs the workload on its true cardinalities.
 pub const TRUE_CARDINALITIES: &str = "true-cardinalities";
-/// The connected sets counted of one query at most: PLANNER.DP_BUDGET's
+/// The connected sets counted of one query at most, PLANNER.DP_BUDGET's
 /// default.
 const BUDGET: usize = 10_000;
 /// The percentiles shown, the median, 90th, 95th and the largest.
 const PERCENTILES: [usize; 4] = [50, 90, 95, 100];
 
-/// Runs the mode named among the arguments, if one is: whether one was.
+/// Runs the mode named among the arguments, if one is, and says whether one was.
 pub fn run(titles: u64) -> bool {
     let args: Vec<String> = std::env::args().collect();
     let wants = |mode: &str| args.iter().any(|a| a == mode);

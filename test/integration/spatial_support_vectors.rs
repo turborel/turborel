@@ -1,5 +1,5 @@
 //! SQL/MM Spatial's support types and routines [ISO/IEC 13249-3:2016
-//! (DIS, SC32 N2593) §15.13, §17, §18]: ST_Vector, ST_AffinePlacement,
+//! (DIS, SC32 N2593) §15.13, §17, §18]. ST_Vector, ST_AffinePlacement,
 //! ST_NURBSPoint and ST_Knot as SQL types with their
 //! routines, ST_Vector's transform groups as CASTs, the support routines
 //! of arrays, ST_VectorOffsetExp of ST_Vector values, and stored values
@@ -7,18 +7,12 @@
 
 use std::fmt::Write as _;
 
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::{OpenOptions, Session};
 use turborel::geometry::model::write_wkb;
 use turborel::spatial::formats::wkt::read_geom;
-use turborel::value::Value;
 
+use crate::common::made::calling as database;
 use crate::common::{Scratch, after_crash, rows, state};
-
-fn database() -> Database {
-    let db = Database::new();
-    db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
-    db
-}
 
 /// The rows of `sql`, each its columns joined by commas, joined by `;`.
 fn one(a: &Session, sql: &str) -> String {
@@ -95,7 +89,7 @@ fn vector_ordering_and_casts() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.3 to §17.5]
-/// ST_AffinePlacement, ST_NURBSPoint and ST_Knot: their constructors,
+/// ST_AffinePlacement, ST_NURBSPoint and ST_Knot, with their constructors,
 /// observers, mutators and ST_IsEmpty; a mutator refuses a null
 /// argument; none of the three is compared.
 #[test]
@@ -182,7 +176,7 @@ fn vector_offset_expressions_15_13() {
     assert_eq!(one(&a, "VALUES ST_VECTOROFFSETEXP(CAST(NULL AS ST_VECTOR ARRAY[3]))"), "NULL");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D123: a value of each of
+/// Verifies: [DESIGN] RULES.md D25, D123. A value of each of
 /// the seven types, and an index keyed by an angle, survive a reopen
 /// after a crash, read back as written.
 #[test]
@@ -275,7 +269,7 @@ fn array_casts_of_every_type_18_1() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.3.3, §17.3.4,
 /// §17.3.7] the mutators ST_Location and ST_RefDirections of an
-/// ST_AffinePlacement: a location of m is 2FF97, one of another system
+/// ST_AffinePlacement. A location of m is 2FF97, one of another system
 /// than the directions 2FF10, of another dimension 2FF25, a null argument
 /// 2FF03; a null placement gives the null value; a point of fewer
 /// coordinates than the directions does not transform (2FF02).

@@ -3,23 +3,23 @@
 //! `xdt:yearMonthDuration` is a number of months, an `xdt:dayTimeDuration`
 //! a number of seconds, here microseconds [XQueryFO §10.3] (RULES.md D106).
 //!
-//! \[DESIGN\] RULES.md D106: a duration multiplied or divided by a double
-//! is reckoned exactly, the double as the shortest decimal that reads back
-//! as it, then rounded to the month or microsecond, a half up [XQueryFO
-//! §10.6.3]; a result past 128 bits of months or microseconds overflows,
-//! err:FODT0002 [XQueryFO §10.1.1].
+//! \[DESIGN\] RULES.md D106. A duration multiplied or divided by a double
+//! is reckoned exactly, the double taken as the shortest decimal that
+//! reads back as it. It is then rounded to the month or microsecond, a
+//! half up [XQueryFO §10.6.3]. A result past 128 bits of months or
+//! microseconds overflows, err:FODT0002 [XQueryFO §10.1.1].
 
 use std::cmp::Ordering;
 
 use super::super::error::{ErrorCode, error};
 use super::super::functions::Context;
 use super::Builtin;
-use super::args::{arg, as_type, optional, optional_of};
+use super::args::{arg, as_type, optional, optional_of, wrong_type};
 use super::decimal::{Decimal, Rounding};
 use super::numeric::Number;
 use crate::error::{Result, SqlError};
-use crate::value::datetime::{MICROS_PER_DAY, MICROS_PER_SECOND};
-use crate::xml::{Atomic, AtomicType, Sequence, day_time_text, duration_value, year_month_text};
+use crate::value::datetime::{MICROS_PER_DAY, MICROS_PER_MINUTE, MICROS_PER_SECOND};
+use crate::xml::{Atomic, AtomicType, MONTHS, Sequence, day_time_text, duration_value, year_month_text};
 
 /// The functions of [XQueryFO §10.5.1 to §10.5.6].
 pub(super) const FUNCTIONS: [Builtin; 6] = [
@@ -31,11 +31,8 @@ pub(super) const FUNCTIONS: [Builtin; 6] = [
     Builtin::function("seconds-from-duration", 1, 1, seconds_from_duration),
 ];
 
-/// Months in a year.
-const MONTHS: i128 = 12;
-/// Microseconds in an hour and in a minute.
+/// Microseconds in an hour.
 const MICROS_PER_HOUR: i128 = 3_600_000_000;
-const MICROS_PER_MINUTE: i128 = 60_000_000;
 /// The digits of a second's fraction a duration keeps: microseconds.
 const SECOND_SCALE: usize = 6;
 
@@ -44,14 +41,20 @@ fn overflow() -> SqlError {
     error(ErrorCode::FODT0002, "a duration is too large to hold [XQueryFO §10.1.1]")
 }
 
+/// The months and microseconds of `typed`, a duration of its type. A
+/// lexical form that is no duration of its type is refused, not read as
+/// zero, as it is no value of the type [XQueryFO §10.3].
+fn read(typed: &Atomic) -> Result<(i128, i128)> {
+    duration_value(typed).ok_or_else(|| wrong_type("a duration", &format!("'{}' is none", typed.lexical)))
+}
+
 /// The months of `a`, as a parameter of `xdt:yearMonthDuration` takes it.
 ///
 /// # Errors
 ///
-/// err:XPTY0004 of a value of another type.
+/// err:XPTY0004 of a value of another type or a lexical form that is none.
 pub(super) fn months_of(a: &Atomic) -> Result<i128> {
-    let typed = as_type(a.clone(), AtomicType::YearMonthDuration)?;
-    Ok(duration_value(&typed).map_or(0, |(months, _)| months))
+    Ok(read(&as_type(a.clone(), AtomicType::YearMonthDuration)?)?.0)
 }
 
 /// The microseconds of `a`, as a parameter of `xdt:dayTimeDuration` takes
@@ -59,10 +62,9 @@ pub(super) fn months_of(a: &Atomic) -> Result<i128> {
 ///
 /// # Errors
 ///
-/// err:XPTY0004 of a value of another type.
+/// err:XPTY0004 of a value of another type or a lexical form that is none.
 pub(super) fn micros_of(a: &Atomic) -> Result<i128> {
-    let typed = as_type(a.clone(), AtomicType::DayTimeDuration)?;
-    Ok(duration_value(&typed).map_or(0, |(_, micros)| micros))
+    Ok(read(&as_type(a.clone(), AtomicType::DayTimeDuration)?)?.1)
 }
 
 /// The `xdt:yearMonthDuration` of `months` [XQueryFO §10.3.1.3].
@@ -77,65 +79,10 @@ pub fn day_time(micros: i128) -> Atomic {
     Atomic::new(AtomicType::DayTimeDuration, day_time_text(micros))
 }
 
-/// [XQueryFO §10.4.1] `op:yearMonthDuration-equal`.
-///
-/// # Errors
-///
-/// err:XPTY0004 of an operand that is no `xdt:yearMonthDuration`.
-pub fn year_month_duration_equal(a: &Atomic, b: &Atomic) -> Result<bool> {
-    Ok(months_of(a)? == months_of(b)?)
-}
-
-/// [XQueryFO §10.4.2] `op:yearMonthDuration-less-than`.
-///
-/// # Errors
-///
-/// As `year_month_duration_equal`.
-pub fn year_month_duration_less_than(a: &Atomic, b: &Atomic) -> Result<bool> {
-    Ok(months_of(a)? < months_of(b)?)
-}
-
-/// [XQueryFO §10.4.3] `op:yearMonthDuration-greater-than`.
-///
-/// # Errors
-///
-/// As `year_month_duration_equal`.
-pub fn year_month_duration_greater_than(a: &Atomic, b: &Atomic) -> Result<bool> {
-    Ok(months_of(a)? > months_of(b)?)
-}
-
-/// [XQueryFO §10.4.4] `op:dayTimeDuration-equal`.
-///
-/// # Errors
-///
-/// err:XPTY0004 of an operand that is no `xdt:dayTimeDuration`.
-pub fn day_time_duration_equal(a: &Atomic, b: &Atomic) -> Result<bool> {
-    Ok(micros_of(a)? == micros_of(b)?)
-}
-
-/// [XQueryFO §10.4.5] `op:dayTimeDuration-less-than`.
-///
-/// # Errors
-///
-/// As `day_time_duration_equal`.
-pub fn day_time_duration_less_than(a: &Atomic, b: &Atomic) -> Result<bool> {
-    Ok(micros_of(a)? < micros_of(b)?)
-}
-
-/// [XQueryFO §10.4.6] `op:dayTimeDuration-greater-than`.
-///
-/// # Errors
-///
-/// As `day_time_duration_equal`.
-pub fn day_time_duration_greater_than(a: &Atomic, b: &Atomic) -> Result<bool> {
-    Ok(micros_of(a)? > micros_of(b)?)
-}
-
 /// The months and microseconds of `a`, a duration of any of the three
 /// types.
 fn units(a: &Atomic) -> Result<(i128, i128)> {
-    let typed = as_type(a.clone(), AtomicType::Duration)?;
-    Ok(duration_value(&typed).unwrap_or_default())
+    read(&as_type(a.clone(), AtomicType::Duration)?)
 }
 
 /// [XQueryFO §10.4.7.1] `op:duration-equal`: whether the year-month and
@@ -149,7 +96,8 @@ pub fn duration_equal(a: &Atomic, b: &Atomic) -> Result<bool> {
 }
 
 /// The order of two durations of one of the totally ordered types, the
-/// order the value comparisons of durations read.
+/// order `op:yearMonthDuration-equal` to `op:dayTimeDuration-greater-than`
+/// read [XQueryFO §10.4.1 to §10.4.6].
 ///
 /// # Errors
 ///
@@ -312,14 +260,16 @@ fn integer(n: i128) -> Sequence {
 /// xdt:yearMonthDuration?) as xs:integer?`: the years of its canonical
 /// form, of its sign.
 fn years_from_duration(_: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
-    Ok(duration_arg(args, AtomicType::YearMonthDuration)?.map_or_else(Sequence::empty, |m| integer(m.checked_div(MONTHS).unwrap_or(0))))
+    Ok(duration_arg(args, AtomicType::YearMonthDuration)?
+        .map_or_else(Sequence::empty, |m| integer(m.checked_div(i128::from(MONTHS)).unwrap_or(0))))
 }
 
 /// [XQueryFO §10.5.2] `fn:months-from-duration($arg as
 /// xdt:yearMonthDuration?) as xs:integer?`: the months of its canonical
 /// form, of its sign.
 fn months_from_duration(_: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
-    Ok(duration_arg(args, AtomicType::YearMonthDuration)?.map_or_else(Sequence::empty, |m| integer(m.checked_rem(MONTHS).unwrap_or(0))))
+    Ok(duration_arg(args, AtomicType::YearMonthDuration)?
+        .map_or_else(Sequence::empty, |m| integer(m.checked_rem(i128::from(MONTHS)).unwrap_or(0))))
 }
 
 /// The component of `micros`, of its canonical form [XQueryFO §10.3.2.3]:
@@ -345,7 +295,8 @@ fn hours_from_duration(_: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
 /// [XQueryFO §10.5.5] `fn:minutes-from-duration($arg as
 /// xdt:dayTimeDuration?) as xs:integer?`.
 fn minutes_from_duration(_: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
-    Ok(duration_arg(args, AtomicType::DayTimeDuration)?.map_or_else(Sequence::empty, |u| component(u, MICROS_PER_MINUTE, MICROS_PER_HOUR)))
+    Ok(duration_arg(args, AtomicType::DayTimeDuration)?
+        .map_or_else(Sequence::empty, |u| component(u, i128::from(MICROS_PER_MINUTE), MICROS_PER_HOUR)))
 }
 
 /// [XQueryFO §10.5.6] `fn:seconds-from-duration($arg as
@@ -353,7 +304,7 @@ fn minutes_from_duration(_: &Context<'_>, args: &[Sequence]) -> Result<Sequence>
 /// form, with their fraction, of its sign.
 fn seconds_from_duration(_: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
     let Some(micros) = duration_arg(args, AtomicType::DayTimeDuration)? else { return Ok(Sequence::empty()) };
-    let within = micros.checked_rem(MICROS_PER_MINUTE).unwrap_or(0);
+    let within = micros.checked_rem(i128::from(MICROS_PER_MINUTE)).unwrap_or(0);
     let seconds = Decimal::integer(within).divide(&Decimal::integer(i128::from(MICROS_PER_SECOND)), SECOND_SCALE);
     Ok(optional(seconds.map(|s| Atomic::new(AtomicType::Decimal, s.text()))))
 }

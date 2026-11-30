@@ -1,10 +1,11 @@
-//! The adjacency index, `USING adjacency`, through SQL: lookups of an edge
-//! table's source finding the rows a scan finds, of its compacted
-//! adjacency and of what was written since; kept as rows change, rolled
-//! back, of each version a reader may see, reopened and recovered after a
-//! crash, of a budget too small for its compacted adjacency, read by a
-//! temporary table, used by the planner for a join, refused where it
-//! cannot be made, and shown by the Information Schema.
+//! The adjacency index, `USING adjacency`, through SQL. Lookups of an edge
+//! table's source find the rows a scan finds, of its compacted adjacency
+//! and of what was written since. The index is kept as rows change and are
+//! rolled back, of each version a reader may see. It is reopened and
+//! recovered after a crash, and works with a budget too small for its
+//! compacted adjacency. A temporary table takes it, and the planner uses
+//! it for a join. It is refused where it cannot be made, and the
+//! Information Schema shows it.
 
 mod uses;
 
@@ -75,6 +76,7 @@ fn agree(s: &Session, what: &str) {
 /// How many compacted adjacencies hold memory of the budget, as its
 /// owner, G, sees them.
 fn compacted(db: &Database, s: &Session) -> usize {
+    // Made the first call. Every call after is refused, as G is there.
     let _ = db.create_user("G", b"g");
     db.set_owner("G").unwrap();
     let held =
@@ -99,11 +101,12 @@ fn change(s: &Session) {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D34, D141: an adjacency
+/// Verifies: [EXTENSION] RULES.md D34, D141. An adjacency
 /// index's lookups of a source, of a source and destination, and of its
-/// covered columns, find what a scan of a table without it finds: read of
-/// its tree, of its compacted adjacency once maintenance builds it, of
-/// that and what was written since merged, and of one built again.
+/// covered columns, find what a scan of a table without it finds. That
+/// holds read of its tree, of its compacted adjacency once maintenance
+/// builds it, of that and what was written since merged, and of one built
+/// again.
 #[test]
 fn lookups_find_what_a_scan_finds() {
     let db = Database::new();
@@ -120,7 +123,7 @@ fn lookups_find_what_a_scan_finds() {
     agree(&s, "compacted again");
 }
 
-/// Verifies: [EXTENSION] RULES.md R-ERR-5: the index follows INSERT,
+/// Verifies: [EXTENSION] RULES.md R-ERR-5. The index follows INSERT,
 /// UPDATE and DELETE within a transaction, and a rollback takes its
 /// entries back, finding what a scan finds throughout.
 #[test]
@@ -135,8 +138,8 @@ fn the_index_follows_changes_and_rollbacks() {
     assert_eq!(rows(&s, "SELECT ID FROM E WHERE SRC = 7 AND DST = 9 AND ID > 9000"), expected(&[]));
 }
 
-/// Verifies: [EXTENSION] RULES.md D29, D34: the index holds every version
-/// a reader may see: a serializable reader, its snapshot taken, finds an
+/// Verifies: [EXTENSION] RULES.md D29, D34. The index holds every version
+/// a reader may see. A serializable reader, its snapshot taken, finds an
 /// edge's old version by its old source, and not by its new one, while
 /// the writer, committed, finds it by the new one alone.
 #[test]
@@ -158,7 +161,8 @@ fn readers_find_the_version_they_see() {
     assert_eq!(at(&reader, 50), expected(&["9100"]));
 }
 
-/// The database in `dir`, opened of `files`.
+/// The database in `dir`, opened of the file system a crash test uses if
+/// `crashed`, else of the operating system's.
 fn opened(dir: &Path, crashed: bool) -> Database {
     let db = Database::new();
     let files = if crashed { after_crash() } else { os() };
@@ -166,7 +170,7 @@ fn opened(dir: &Path, crashed: bool) -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] RULES.md D25: an index opened again holds what
+/// Verifies: [EXTENSION] RULES.md D25. An index opened again holds what
 /// it held at the checkpoint closing it, its lookups the scan's, of its
 /// tree and of its compacted adjacency built again.
 #[test]
@@ -186,9 +190,10 @@ fn the_index_is_reopened() {
     agree(&s, "compacted");
 }
 
-/// Verifies: [EXTENSION] RULES.md D25: an index opened again after a
+/// Verifies: [EXTENSION] RULES.md D25. An index opened again after a
 /// crash has its last checkpoint's entries mended by the rows recovery
-/// redid: committed changes found, an uncommitted one not.
+/// redid. Committed changes are found and an uncommitted one is not, at
+/// each of two openings.
 #[test]
 fn the_index_is_recovered_after_a_crash() {
     let scratch = Scratch::new("adjacency-recovery");

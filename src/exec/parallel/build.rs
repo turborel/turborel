@@ -1,11 +1,9 @@
 //! \[DESIGN\] (RULES.md D1080) A hash join's built operand put together
 //! by the threads that read it. An operand of more rows than a morsel
-//! holds, read by its morsels, was joined into one batch, hashed, placed
-//! in its table and summed up in its runtime filters by the statement's
-//! thread alone, while the workers that read it waited: the one stretch
-//! of a join run in parallel that a single thread ran. Here each of those
+//! holds, read by its morsels, is joined into one batch, hashed, placed
+//! in its table and summed up in its runtime filters. Each of those steps
 //! is a run of morsels (`run.rs`), taken by the workers and the
-//! statement's thread at once:
+//! statement's thread at once.
 //!
 //! - the batch, a vector of it to a thread, each joined of the morsels'
 //!   vectors at its place (`Batch::joined_at`);
@@ -18,12 +16,12 @@
 //! - the table's parts, and the runtime filter of each key, one to a
 //!   thread.
 //!
-//! No thread writes what another reads: each gives what it made back to
+//! No thread writes what another reads. Each gives what it made back to
 //! the run, in order, and the next run reads it. The table finds the rows
 //! one thread's would, in the same order, and the filters are those the
 //! table built alone makes (`batch/joined/shared.rs`). An operand of no
 //! more rows than a morsel, or a part of one thread, is built by the
-//! statement's thread as before, as its reading took one thread's work.
+//! statement's thread, as its reading took one thread's work.
 
 use std::sync::Arc;
 
@@ -46,12 +44,12 @@ pub(super) struct Crew<'d> {
     pub(super) degree: usize,
 }
 
-/// A run of an operand's rows hashed: its keys' hashes, or their numbers,
-/// and what the numbers say of a direct table, if they were asked.
+/// A run of an operand's rows hashed. It holds its keys' hashes, or their
+/// numbers, and what the numbers say of a direct table, if they were asked.
 type Hashed = (KeyHashes, Option<Span>);
 
-/// What a thread makes of a table as its last run: a part of it, or a
-/// key's runtime filter, if the key has one.
+/// What a thread makes of a table as its last run. That is a part of it,
+/// or a key's runtime filter, if the key has one.
 enum Made {
     Part(BuiltPart),
     Filter(Option<Arc<RuntimeFilter>>),
@@ -64,7 +62,7 @@ impl Crew<'_> {
         Morsels::start(self.db, self.tx, (count, self.degree), work).collect()
     }
 
-    /// The rows of a run of the hashing and the placing: a morsel's.
+    /// The rows of a run of the hashing and the placing, a morsel's.
     fn run_rows(&self) -> usize {
         self.db.settings.count(EXECUTOR_MORSEL_ROWS).max(1)
     }
@@ -72,12 +70,12 @@ impl Crew<'_> {
 
 /// The table of the operand's rows `parts`, batches of its columns
 /// `columns` of its rows `width` wide, every row kept, in order, joined on
-/// `keys`: made by `crew`'s threads if it holds more rows than a morsel
+/// `keys`. It is made by `crew`'s threads if it holds more rows than a morsel
 /// and the crew more than one thread, else by the statement's.
 ///
 /// # Errors
 ///
-/// As `SharedTable::of`; a statement cancelled.
+/// As `SharedTable::of`, or a statement cancelled.
 pub(super) fn shared(parts: Vec<Batch>, (columns, width): (Vec<usize>, usize), keys: &[JoinKey], crew: Crew<'_>) -> Result<SharedTable> {
     let rows = parts.iter().fold(0_usize, |n, part| n.saturating_add(part.rows));
     let seed = crew.db.functions.seed().clone();
@@ -93,7 +91,7 @@ pub(super) fn shared(parts: Vec<Batch>, (columns, width): (Vec<usize>, usize), k
     let runs = Arc::new(parted(&frame, &hashed, (parting, numbers), crew)?);
     drop(hashed);
     let (table, filters) = made(&frame, &runs, parting, (keys.len(), crew))?;
-    // A worker may still be letting go of a run that holds the frame; its
+    // A worker may still be letting go of a run that holds the frame. Its
     // batch is shared with it then, not copied.
     Ok(SharedTable::framed(Arc::unwrap_or_clone(frame), table, filters))
 }
@@ -119,8 +117,9 @@ fn joined(mut parts: Vec<Batch>, crew: Crew<'_>) -> Result<Batch> {
 }
 
 /// The keys of `frame`'s rows hashed, a run of rows at a time, each by a
-/// thread of `crew`'s: given as numbers, and what they say of a direct
-/// table, if `numbers`; integers hashed on the statement's kernels.
+/// thread of `crew`'s. They are given as numbers, and what they say of a
+/// direct table, if `numbers`. Integers are hashed on the statement's
+/// kernels.
 fn hashed(frame: &Arc<Frame>, numbers: bool, crew: Crew<'_>) -> Result<Vec<Hashed>> {
     let (rows, each) = (frame.right.rows, crew.run_rows());
     let (held, kernels) = (Arc::clone(frame), crate::db::kernels::chosen(crew.db));
@@ -138,7 +137,7 @@ fn hashed(frame: &Arc<Frame>, numbers: bool, crew: Crew<'_>) -> Result<Vec<Hashe
 }
 
 /// The rows `hashed` sorted by the parts of `parting`, a run at a time,
-/// each by a thread of `crew`'s; keys given as `numbers` hashed first, if
+/// each by a thread of `crew`'s. Keys given as `numbers` are hashed first, if
 /// the table is not direct.
 fn parted(frame: &Arc<Frame>, hashed: &Arc<Vec<Hashed>>, (parting, numbers): (Parting, bool), crew: Crew<'_>) -> Result<Vec<Parted>> {
     let (held, each, seed) = (Arc::clone(hashed), crew.run_rows(), frame.seed.clone());
@@ -175,7 +174,7 @@ fn made(frame: &Arc<Frame>, runs: &Arc<Vec<Parted>>, parting: Parting, (keys, cr
     Ok((JoinTable::of_parts(&parting, parts, runs), wanted(crew.db).then_some(filters)))
 }
 
-// Unit tests: a table built by many threads against the one the
+// Unit tests of a table built by many threads against the one the
 // statement's thread builds (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -225,12 +224,11 @@ mod tests {
         (table.matched(probe, &left).unwrap(), table.filters(keys).unwrap().len())
     }
 
-    /// Verifies: [DESIGN] RULES.md D1080: a table built by many threads
-    /// pairs every probing row with the rows the table the statement's
-    /// thread builds pairs it with, in order, holds each row's values, and
-    /// makes the runtime filters it makes: of keys dense in their span, direct; of keys
-    /// apart, hashed; of two columns; of texts; on a key whose nulls
-    /// match.
+    /// Verifies: [DESIGN] (RULES.md D1080) A table built by many threads pairs
+    /// every probing row with the rows the table the statement's thread builds
+    /// pairs it with, in order, holds each row's values, and makes the runtime
+    /// filters it makes: of keys dense in their span, direct; of keys apart,
+    /// hashed; of two columns; of texts; on a key whose nulls match.
     #[test]
     fn a_table_built_by_many_threads_is_the_one_a_thread_builds() {
         let db = database();
@@ -260,11 +258,11 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D1080 (MC/DC): a table is built by many
-    /// threads only of more rows than a morsel holds, by a part of more
-    /// than one thread. Decision: degree above 1 and rows above
-    /// EXECUTOR.MORSEL_ROWS. Each alone leaves it to the statement's
-    /// thread: degree 1, and exactly a morsel's rows.
+    /// Verifies: [DESIGN] (RULES.md D1080) (MC/DC) A table is built by many
+    /// threads only of more rows than a morsel holds, by a part of more than one
+    /// thread. Decision: degree above 1 and rows above EXECUTOR.MORSEL_ROWS.
+    /// Each alone leaves it to the statement's thread: degree 1, and exactly a
+    /// morsel's rows.
     #[test]
     fn a_small_operand_or_one_thread_builds_alone() {
         let db = database();
@@ -292,14 +290,13 @@ mod tests {
         out
     }
 
-    /// Verifies: [DESIGN] RULES.md D1087: a table past `SCREENED_BYTES`
-    /// built by many threads screens its probes by its key's Bloom filter
-    /// before its slots, and pairs every probing row as the table of one
-    /// thread, which screens none, pairs it, in order: a key of integers
-    /// of the built rows' scale, paired in its units, and one of another
-    /// scale, compared as values; of an inner join and of a LEFT join,
-    /// whose rows the filter drops are paired with nulls; half the probing
-    /// keys held.
+    /// Verifies: [DESIGN] (RULES.md D1087) A table past `SCREENED_BYTES` built
+    /// by many threads screens its probes by its key's Bloom filter before its
+    /// slots, and pairs every probing row as the table of one thread, which
+    /// screens none, pairs it, in order: a key of integers of the built rows'
+    /// scale, paired in its units, and one of another scale, compared as values;
+    /// of an inner join and of a LEFT join, whose rows the filter drops are
+    /// paired with nulls; half the probing keys held.
     #[test]
     fn probes_screened_by_the_bloom_filter_pair_as_every_probe() {
         let db = database();

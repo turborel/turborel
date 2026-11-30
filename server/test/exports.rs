@@ -1,7 +1,7 @@
-//! An export's large objects (RULES.md D975, D976): each written as its
-//! value, a character one as its text, a binary one in hexits, one sent by
-//! its locator read a chunk at a time, however long, and one within a row
-//! or an array too; an import reads CSV's back; native rows keep them.
+//! An export's large objects (RULES.md D975, D976). Each is written as its
+//! value, a character one as its text, a binary one in hexits. One sent by
+//! its locator is read a chunk at a time, however long, and one within a
+//! row or an array too. An import reads CSV's back. Native rows keep them.
 
 use std::io::{self, Read, Write};
 use std::net::TcpStream;
@@ -37,18 +37,19 @@ fn octets(n: usize) -> Vec<u8> {
     (0..n).map(|i| u8::try_from(i % 256).unwrap()).collect()
 }
 
-/// A large object of `kind` written over `c` a piece at a time: `bytes`.
+/// A large object of `kind` whose octets are `bytes`, written over `c` a
+/// piece at a time.
 fn written(c: &mut Connection<TcpStream>, kind: LobKind, bytes: &[u8]) -> Value {
     let mut writer = c.create_lob(kind).unwrap();
     writer.write_all(bytes).unwrap();
     Value::Lob(writer.finish().unwrap())
 }
 
-/// A row of T's values: its key, and a CLOB, BLOB and NCLOB of `c`, `b`
-/// and `n`, null if none.
+/// A row of T's values. It holds its key, and a CLOB, BLOB and NCLOB of
+/// `c`, `b` and `n`, null if none.
 type Given = (i128, Option<String>, Option<Vec<u8>>, Option<String>);
 
-/// The rows the round trip carries: empty values, short ones, ones longer
+/// The rows the round trip carries, empty values, short ones, ones longer
 /// than a reply's body, and nulls.
 fn given() -> Vec<Given> {
     let long = usize::try_from(MAX_BODY).unwrap() + 1000;
@@ -75,7 +76,7 @@ fn insert(c: &mut Connection<TcpStream>, given: &[Given]) {
     c.query("COMMIT").unwrap();
 }
 
-/// `v`'s octets, read whole over `c` if sent by a locator; none if null.
+/// `v`'s octets, read whole over `c`, or none if null.
 fn read(c: &mut Connection<TcpStream>, v: &Value) -> Option<Vec<u8>> {
     let Value::Lob(l) = v else { return None };
     let mut all = Vec::new();
@@ -99,11 +100,11 @@ fn read_back(c: &mut Connection<TcpStream>, table: &str) -> Vec<Given> {
 }
 
 /// Verifies: [DESIGN] [RFC 4180 §2] [ISO/IEC 9075-2:2023 §4.37.5, §5.3]
-/// RULES.md D975, D976: a table of CLOBs, BLOBs and NCLOBs, empty, short,
-/// longer than a reply's body and null, exports as CSV, each large object
-/// as its value, a binary one in hexits, read a chunk at a time; imported
-/// into another table, every value is as it was; native rows read back
-/// so too.
+/// RULES.md D975, D976. A table of CLOBs, BLOBs and NCLOBs, empty, short,
+/// longer than a reply's body and null, exports as CSV. Each large object
+/// is written as its value, a binary one in hexits, read a chunk at a
+/// time. Imported into another table, every value is as it was. Native
+/// rows read back so too.
 #[test]
 fn large_objects_export_as_their_values_and_import_back() {
     let db = database();
@@ -129,11 +130,11 @@ fn large_objects_export_as_their_values_and_import_back() {
     c.terminate().unwrap();
 }
 
-/// Verifies: [DESIGN] [ISO/IEC 9075-2:2023 §4.37.5] RULES.md D975: a large
+/// Verifies: [DESIGN] [ISO/IEC 9075-2:2023 §4.37.5] RULES.md D975. A large
 /// object within a row or an array, sent by its locator, is read whole
-/// and written within its value's text; under autocommit, the
+/// and written within its value's text. Under autocommit, the
 /// transaction an export of large objects began is ended, so no locator
-/// stays valid; one active before is left so.
+/// stays valid. One active before is left so.
 #[test]
 fn nested_large_objects_and_the_transaction_they_are_read_in() {
     let db = database();
@@ -175,9 +176,9 @@ impl Write for Full {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D975, D976: an export that is no query is
-/// refused; one whose write fails stops, its cursor closed and the
-/// transaction it began rolled back, the connection still of use; a field
+/// Verifies: [DESIGN] RULES.md D975, D976. An export that is no query is
+/// refused. One whose write fails stops, its cursor closed and the
+/// transaction it began rolled back, the connection still of use. A field
 /// for a BLOB column that is not hexits is refused, SQLSTATE 22018.
 #[test]
 fn exports_and_imports_of_large_objects_refused() {

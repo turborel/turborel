@@ -1,10 +1,8 @@
 //! \[DESIGN\] A selector applied to the paths of one start as a search
-//! of paths finds them [GS §7.2] [P1 §5.1]: per end, the partition of the
-//! start and that end, the paths it keeps of those offered in order of
-//! length or cost, and whether it is complete, so a search whose ends
-//! are given may stop.
-
-use std::collections::HashSet;
+//! of paths finds them [GS §7.2] [P1 §5.1]. For each end it keeps the
+//! partition of the start and that end, the paths it keeps of those
+//! offered in order of length or cost, and whether it is complete, so a
+//! search whose ends are given may stop.
 
 use super::ranked::Cost;
 use super::states::Context;
@@ -13,8 +11,9 @@ use crate::graph::binding::PathBinding;
 use crate::graph::limits::Meter;
 use crate::graph::program::Selector;
 use crate::graph::view::ElementId;
+use crate::hash::xxhash::Xxh3Set;
 
-/// One partition: its end, the paths kept, and their measures, each once.
+/// One partition, its end, the paths kept, and their measures, each once.
 struct Part {
     end: ElementId,
     kept: Vec<PathBinding>,
@@ -81,7 +80,10 @@ impl Selection {
     /// Whether every end given has a complete partition, paths now
     /// being offered at `measure`.
     pub(super) fn closed(&self, ctx: &Context<'_>, measure: f64) -> bool {
-        let done: HashSet<ElementId> = self.parts.iter().filter(|p| self.complete(p, Cost(measure))).map(|p| p.end).collect();
+        if ctx.ends.is_none() {
+            return false;
+        }
+        let done: Xxh3Set<ElementId> = self.parts.iter().filter(|p| self.complete(p, Cost(measure))).map(|p| p.end).collect();
         ctx.all_found(&done)
     }
 

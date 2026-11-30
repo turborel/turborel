@@ -1,9 +1,10 @@
 //! Writes GML for ST_AsGML, ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
-//! §5.1.61, by Table 14. The m coordinates are left out (rule 4). An
-//! empty value is its element with no content; curves other than line
-//! strings are a Curve of one segment; elliptical curves, spirals,
-//! NURBS weights and TIN elements use the extension elements the reader
-//! takes back.
+//! §5.1.61, by Table 14. The m coordinates are left out (D4). An empty
+//! value is its element with no content. Curves other than line strings
+//! are a Curve of one segment. Elliptical curves, spirals, NURBS weights
+//! and TIN elements use the extension elements the reader takes back.
+//! Writing to a `String` cannot fail, so the results of `write!` are
+//! dropped.
 
 use super::xml::escape;
 use crate::spatial::curves::types::{Clothoid, Coord, Curve, Dims, Elliptical, Nurbs, Placement, Spiral};
@@ -289,8 +290,8 @@ impl Writer {
         }
     }
 
-    /// The patches inside `holder`, leaving element `name` open; false
-    /// when there are none and `name` was written empty.
+    /// The patches inside `holder`, leaving element `name` open. It is
+    /// false when there are none and `name` was written empty.
     fn patches<T>(&mut self, name: &str, holder: &str, items: &[T], mut item: impl FnMut(&mut Writer, &T)) -> bool {
         if items.is_empty() {
             self.empty(name);
@@ -343,7 +344,7 @@ impl Writer {
     }
 }
 
-/// The dimensions a written document reads back with: z kept, m dropped.
+/// The dimensions a written document reads back with, z kept and m dropped.
 pub fn read_back_dims(dims: Dims) -> Dims {
     if dims.has_z() { Dims::Xyz } else { Dims::Xy }
 }

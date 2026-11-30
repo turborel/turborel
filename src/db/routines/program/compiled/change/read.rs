@@ -18,13 +18,13 @@ use crate::logical::{Cond, Expr, Truth, expr_columns};
 use crate::txn::escrow::bit;
 use crate::value::Value;
 
-/// \[DESIGN\] How deep the select list is walked for its CASEs: one
-/// nested deeper reads all its columns, as an expression of any other
-/// shape does. Bound expressions nest a few levels.
+/// \[DESIGN\] How deep the select list is walked for its CASEs. One nested
+/// deeper reads all its columns, as an expression of any other shape does.
+/// Bound expressions nest a few levels.
 const DEPTH: usize = 32;
 
 /// The columns of the delta table's row the select list `outputs` reads,
-/// the frame holding `frame`: a bit a column.
+/// the frame holding `frame`, a bit a column.
 pub(super) fn read_now(outputs: &[Expr], frame: &[Value]) -> u64 {
     outputs.iter().fold(0, |mask, e| mask | read_of(e, frame, DEPTH))
 }
@@ -59,10 +59,10 @@ fn read_of(e: &Expr, frame: &[Value], depth: usize) -> u64 {
 }
 
 /// Whether `cond` is true with the frame holding `frame`, if it is judged
-/// ahead of its row: none of one that reads the row or more than values,
-/// or that fails.
+/// ahead of its row. None if it reads the row or more than values, or if
+/// it fails.
 fn judged(cond: &Cond, frame: &[Value]) -> Option<bool> {
-    // Of values alone, so of no column of the row either.
+    // It must be of values alone, so of no column of the row either.
     let mut plain = cond.subqueries().is_empty();
     cond.for_each_expr(&mut |e| plain = plain && of_values(e, DEPTH));
     if !plain {
@@ -81,6 +81,6 @@ fn of_values(e: &Expr, depth: usize) -> bool {
     plain
 }
 
-// Unit tests: which columns a select list reads (RULES.md R-TEST-1).
+// Unit tests of which columns a select list reads (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

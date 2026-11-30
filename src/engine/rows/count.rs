@@ -1,15 +1,15 @@
 //! \[DESIGN\] A row table's rows counted from its zones (RULES.md D351,
 //! `TableStorage::count`). The rows of each zone whose rows every reader
-//! sees alone (`zones/visible.rs`) taken from the zone, and those of every
-//! other zone, and past the last, read in place with no column
-//! (`rows/in_place.rs`), so the count is the one a scan of the rows the
+//! sees (`zones/visible.rs`) are taken from the zone. Those of every other
+//! zone, and past the last, are read in place with no column
+//! (`rows/in_place.rs`). So the count is the one a scan of the rows the
 //! reader sees makes, at any isolation level. A settled zone of 1,024 rows
 //! costs one lock and an addition, not 1,024 rows read.
 //!
 //! A table that freezes rows, or still holds groups, is counted from its
-//! groups' directory instead (`frozen/counts.rs`, RULES.md D1180): a
-//! freeze takes out the entries of rows it froze without a change of
-//! their zones, so a zone's rows are not the tree's (`rows/frozen.rs`).
+//! groups' directory instead (`frozen/counts.rs`, RULES.md D1180). A freeze
+//! takes out the entries of rows it froze without a change of their zones,
+//! so a zone's rows are not the tree's (`rows/frozen.rs`).
 
 use std::iter;
 use std::sync::Arc;
@@ -20,10 +20,11 @@ use crate::storage::{Counts, Ramp};
 use crate::txn::TxId;
 
 impl RowTable {
-    /// The counts `TableStorage::count` gives of the rows `tx` sees: of a
-    /// table that freezes rows or holds groups, from its directory, else
-    /// from its zones. Nothing is read, nor the read noted, until the first
-    /// count is asked for, which is when the one way or the other is taken.
+    /// The counts `TableStorage::count` gives of the rows `tx` sees. A table
+    /// that freezes rows or holds groups is counted from its directory, and
+    /// else from its zones. Nothing is read, nor the read noted, until the
+    /// first count is asked for, which is when the one way or the other is
+    /// taken.
     pub(super) fn count_of(self: Arc<Self>, tx: TxId) -> Counts {
         let mut started: Option<Counts> = None;
         Box::new(iter::from_fn(move || {
@@ -61,7 +62,7 @@ fn rows_of(rows: usize) -> u64 {
     u64::try_from(rows).unwrap_or(u64::MAX)
 }
 
-// Unit tests: the count is the scan's for every reader, of zones settled
-// and not (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests that the count is the scan's for every reader, of zones
+// settled and not (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests;

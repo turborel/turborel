@@ -1,14 +1,14 @@
 //! \[DESIGN\] (RULES.md D359) EXCEPT and INTERSECT counted in the
-//! executor's table of groups (`exec/table.rs`): the second operand's rows
-//! each found by its key, hashed by value a vector at a time where read by
-//! batch, and counted, the count of a group in a column beside the table;
-//! then each of the first operand's rows found there, by the same hash and
-//! lanes, no key made into bytes. A key of the first operand not counted
-//! is made a group of no count, so a row given once is known again; once
-//! the table holds the work area of both, such a key goes to a bag of its
-//! own, which spills, by its bytes. Past the work area while counting, the
-//! counts and the keys after them go to the bag or the partitions by their
-//! bytes, as before (`set.rs`).
+//! executor's table of groups (`exec/table.rs`). The second operand's rows
+//! are each found by its key, hashed by value a vector at a time where
+//! read by batch, and counted, the count of a group in a column beside the
+//! table. Then each of the first operand's rows is found there, by the
+//! same hash and lanes, with no key made into bytes. A key of the first
+//! operand not counted is made a group of no count, so a row given once is
+//! known again. Once the table holds the work area of both, such a key
+//! goes to a bag of its own, which spills, by its bytes. Past the work
+//! area while counting, the counts and the keys after them go to the bag
+//! or the partitions by their bytes (`set.rs`).
 
 use super::super::RowIter;
 use super::super::table::{GroupTable, Key, hash_rows, hash_values};
@@ -19,14 +19,14 @@ use crate::exec::Db;
 use crate::storage::sel::nth;
 use crate::storage::{Batch, Row, Sel};
 
-/// The second operand's rows: counted in a table, or, past the work area,
+/// The second operand's rows, counted in a table, or, past the work area,
 /// each key counted so far and after it, by its bytes.
 pub(super) enum Tabled {
     Held(Box<Counts>),
     Past(Each<(Vec<u8>, u64)>),
 }
 
-/// Rows counted by their keys in a table of groups: each group's count and
+/// Rows counted by their keys in a table of groups, with each group's count and
 /// whether a row of it was given.
 pub(super) struct Counts {
     db: Db,
@@ -69,8 +69,8 @@ impl Counts {
         g
     }
 
-    /// Counts `row`, of its first `compared` columns or all: whether it
-    /// made a group.
+    /// Counts `row`, of its first `compared` columns or all, and returns
+    /// whether it made a group.
     fn count_row(&mut self, row: &Row, compared: Option<usize>) -> bool {
         let key = compared.and_then(|n| row.get(..n)).unwrap_or(row);
         let hash = hash_values(self.db.functions.seed(), key);
@@ -118,7 +118,7 @@ impl Counts {
 }
 
 /// The rows of `second` counted in a table of groups of `db` while it holds
-/// no more than `limit` bytes; past that, the keys counted and after.
+/// no more than `limit` bytes, and past that the keys counted and after.
 ///
 /// # Errors
 ///
@@ -191,7 +191,7 @@ impl Judged {
     }
 
     /// The rows of the batch `kept` the set operation keeps, in order, then
-    /// the error of the first it cannot judge, if any; or its error.
+    /// the error of the first it cannot judge, if any, or its error.
     fn batch(&mut self, kept: Result<(Batch, Option<Sel>)>) -> Vec<Result<Row>> {
         let (batch, rows) = match kept {
             Ok(kept) => kept,
@@ -230,7 +230,7 @@ impl Judged {
 
 /// The rows of `first` the set operation `how` keeps, of the second
 /// operand's `counts`, a key not counted kept, past the table, in a bag of
-/// `given` once given: of a batch, a row made only of one kept.
+/// `given` once given. Of a batch, a row is made only of one kept.
 pub(super) fn keeping(first: Operand, mut counts: Box<Counts>, how: Kept, given: Work) -> RowIter {
     counts.limit = counts.limit.saturating_add(given.limit());
     let mut judged = Judged { counts: *counts, how, bag: Bag::new(given) };

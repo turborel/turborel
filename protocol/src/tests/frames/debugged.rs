@@ -1,5 +1,5 @@
-//! The sample frames of the routine debugger (RULES.md D1030, D1032):
-//! each Debug request, each Debugged reply and each Event.
+//! The sample frames of the routine debugger (RULES.md D1030, D1032). They
+//! are each Debug request, each Debugged reply and each Event.
 
 use turborel::catalog::QualifiedName;
 use turborel::debugger::{Action, CursorShown, Event, Frame, Kind, Named, Origin, Paused, Reason};

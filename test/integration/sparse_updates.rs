@@ -21,7 +21,7 @@ use crate::common::{Scratch, after_crash, bytes_of, holds, os, rows};
 const SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION A
    CREATE TABLE T (K INTEGER PRIMARY KEY, A INTEGER, B INTEGER, C CHARACTER(12), D DECIMAL(6,2) NOT NULL CHECK (D > 0))";
 
-/// One point UPDATE each: of an indexed column, of a column no index
+/// One point UPDATE each, of an indexed column, of a column no index
 /// reads, of both, and of an indexed column from its value before. A
 /// value of -1, or of 'none', sets null.
 const PROCEDURES: [&str; 4] = [
@@ -32,7 +32,7 @@ const PROCEDURES: [&str; 4] = [
     "CREATE PROCEDURE BUMPB (IN KK INTEGER) MODIFIES SQL DATA BEGIN UPDATE T SET B = B + 1 WHERE K = KK; END",
 ];
 
-/// Rows of T as the cases begin: row K holds A = K + 100, B = K + 200.
+/// Rows of T as the cases begin, row K holds A = K + 100, B = K + 200.
 const ROWS: i64 = 12;
 
 /// A database in `dir`, opened through `fs`, with T, its indexes, its rows
@@ -64,7 +64,7 @@ fn session(db: &Database, compiled: bool) -> Session {
     s
 }
 
-/// The UPDATEs of the cases, a transaction each list: an indexed column
+/// The UPDATEs of the cases, a transaction each list. They are an indexed column
 /// changed, a column no index reads changed, an indexed column given the
 /// value it has, two columns of which one keeps its value, an indexed
 /// column changed from its own value, and a row changed several times in
@@ -99,7 +99,7 @@ fn run(s: &Session, script: &[Vec<String>]) {
     }
 }
 
-/// T as `s` reads it: its rows, then the keys each value of A and of B
+/// T as `s` reads it, its rows, then the keys each value of A and of B
 /// is found under, so each index answers for the entries it holds.
 fn contents(s: &Session) -> Vec<String> {
     let mut all = rows(s, "SELECT K, A, B, C, D FROM T ORDER BY K").unwrap();
@@ -118,7 +118,7 @@ fn entries(db: &Database) -> (usize, usize) {
     (db.index_entries("T_A").unwrap(), db.index_entries("T_B").unwrap())
 }
 
-/// Verifies: [DESIGN] RULES.md D875, D841; [X3.135-1986 §8.12 GR3]: the
+/// Verifies: [DESIGN] RULES.md D875, D841; [X3.135-1986 §8.12 GR3]. The
 /// same UPDATEs written straight, reading of the row replaced the columns
 /// set alone, and by the general path, reading it whole, leave the same
 /// rows, the same entries in each index and the same log, byte for byte.
@@ -152,7 +152,7 @@ fn updates_by_the_columns_set_leave_what_whole_updates_leave() {
     assert!(compiled.0.contains(&"A = 606: [\"6\"]".to_owned()) && compiled.0.contains(&"A = 506: []".to_owned()), "{:?}", compiled.0);
 }
 
-/// Verifies: [DESIGN] RULES.md D875, D25; [X3.135-1986 §4.16]: recovery
+/// Verifies: [DESIGN] RULES.md D875, D25; [X3.135-1986 §4.16]. Recovery
 /// after a crash replays the records of UPDATEs made of the columns set.
 /// Those committed after the last checkpoint are done again from their
 /// rows after, and those of a transaction open at the crash are undone
@@ -187,7 +187,7 @@ fn recovery_replays_updates_by_the_columns_set() {
     assert_eq!(db.damaged_tables().unwrap(), vec![]);
     let s = session(&db, true);
     assert_eq!(contents(&s), expected);
-    // Its records hold as the rows it finds: written again, they read the same.
+    // Its records hold as the rows it finds, so written again, they read the same.
     run(&s, &[vec!["CALL SETA(9, 109)".to_owned(), "CALL BUMPB(10)".to_owned()]]);
     assert_eq!(rows(&s, "SELECT A, B FROM T WHERE K IN (9, 10) ORDER BY K"), Ok(vec!["109,209".to_owned(), "110,211".to_owned()]));
     drop(open);

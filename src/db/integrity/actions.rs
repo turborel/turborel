@@ -3,22 +3,22 @@
 //! what it does to what the statement did.
 //!
 //! With MATCH PARTIAL a row matches every referenced row its values not
-//! null equal, so an action is done only to the rows it matches no other
-//! row for: its unique matching rows [GR3b]. Which rows match which is
-//! taken as it was before the statement [GR4]: the referenced table now,
-//! with the rows the statement wrote as they were; the association of a
-//! row with a referenced row deleted, or updated in a column it is not null
-//! in, is dropped as that row is acted for, so the last of the rows a row
-//! matched to go acts on it.
+//! null equal. So an action is done only to the rows it matches no other
+//! row for, which are its unique matching rows [GR3b]. Which rows match
+//! which is taken as it was before the statement [GR4]. That is the
+//! referenced table now, with the rows the statement wrote as they were.
+//! The association of a row with a referenced row is dropped as that row
+//! is acted for, if it was deleted or updated in a column the row is not
+//! null in. So the last of the rows a row matched to go acts on it.
 //!
 //! What they keep is bounded as the statement's effects are (RULES.md
-//! D38): the rows matching each row acted for, gathered before any is
-//! acted on; for MATCH PARTIAL, the referenced table as it was before the
-//! statement, made once for each table, its rows found by their values
-//! through lookups made once of it (`integrity/before.rs`), and the
-//! referenced rows each row matched then: lists that spill. The values the
-//! statement gave [GR7], and the associations dropped [GR4], are maps that
-//! spill (`spill/map.rs`).
+//! D38). Three things are lists that spill. They are the rows matching
+//! each row acted for, gathered before any is acted on, and, for MATCH
+//! PARTIAL, the referenced table as it was before the statement and the
+//! referenced rows each row matched then. That table is made once for each
+//! table, its rows found by their values through lookups made once of it
+//! (`integrity/before.rs`). The values the statement gave [GR7], and the
+//! associations dropped [GR4], are maps that spill (`spill/map.rs`).
 
 use super::before::Before;
 use super::references::same_value;
@@ -41,11 +41,11 @@ use std::ops::ControlFlow;
 use std::sync::Arc;
 
 /// What the referential actions of a statement keep while they run, in
-/// the statement's space: the values given [GR7], each row's column's
-/// under its table, row and column; for MATCH PARTIAL, the associations
-/// dropped [GR4], each a row of a foreign key with a referenced row, under
-/// the foreign key's name and the two rows; and each referenced table as
-/// it was before the statement, made when first needed.
+/// the statement's space. The values given [GR7] are kept under each one's
+/// table, row and column. For MATCH PARTIAL, the associations dropped
+/// [GR4] are kept, each a row of a foreign key with a referenced row,
+/// under the foreign key's name and the two rows. So is each referenced
+/// table as it was before the statement, made when first needed.
 struct Acting {
     space: ListSpace,
     given: SpillMap,
@@ -65,9 +65,10 @@ struct Change<'a> {
     new: Option<Row>,
 }
 
-/// The action of a foreign key, `fk`, named `name`, of `child`, for the
-/// row `change` deleted or updated: `rule`, whose referenced values were
-/// `key` and are now `new_key`, if updated; `defaults`, of SET DEFAULT.
+/// The action `rule` of a foreign key, `fk`, named `name`, of `child`, for
+/// the row `change` deleted or updated. The row's referenced values were
+/// `key`, and are now `new_key` if it was updated. `defaults` are those of
+/// SET DEFAULT.
 struct Action<'a> {
     child: &'a TableDesc,
     name: &'a QualifiedName,
@@ -78,17 +79,17 @@ struct Action<'a> {
     new_key: Option<Vec<Value>>,
     defaults: Row,
     /// [ISO/IEC 9075-2:2023 §15.14 GR7a, GR9] What each row it changes is
-    /// given: each generated column's value; and its identity column's next
-    /// value if SET DEFAULT sets it.
+    /// given. That is each generated column's value, and its identity
+    /// column's next value if SET DEFAULT sets it.
     generating: Generating,
 }
 
 impl State {
-    /// [§11.8 GR5, GR6] The referential actions of the rows `effects`
+    /// [§11.8 GR5, GR6] Runs the referential actions of the rows `effects`
     /// deleted and updated, each adding what it does to `effects`, until
-    /// none is left to run: none, and what it did not read again, if no
-    /// foreign key has an action. The values the statement gave are kept
-    /// [GR7] only of the tables an action may give values to.
+    /// none is left to run. If no foreign key has an action, none runs and
+    /// what the statement did is not read again. The values the statement
+    /// gave are kept [GR7] only of the tables an action may give values to.
     pub(super) fn referential_actions(self: &Arc<Self>, tx: &Txn, effects: &mut Effects<'_>) -> Result<()> {
         // None looked for where no table has a foreign key or is a node
         // table (RULES.md D415).
@@ -97,7 +98,7 @@ impl State {
             return Ok(());
         }
         let acted: Vec<&QualifiedName> = self.catalog.tables().into_iter().filter(|t| self.acts_on(&t.name)).map(|t| &t.name).collect();
-        // [EXTENSION] (§4.2, R12.1) a node deleted acts on its edges.
+        // [EXTENSION] [GS §4.2, R12.1] A node deleted acts on its edges.
         let nodes = self.catalog.tables().into_iter().any(|t| self.has_edges(&t.name));
         if acted.is_empty() && !nodes {
             return Ok(());
@@ -129,8 +130,8 @@ impl State {
             };
             let new = if updated { Some(self.storage_of(parent)?.get(tx.id, row)?.unwrap_or_default()) } else { None };
             let change = Change { parent, row, old, new };
-            // [ISO/IEC 9075-2:2023 §4.17.9] a row of a subtable of the
-            // referenced table is a superrow's of it; a child's foreign keys
+            // [ISO/IEC 9075-2:2023 §4.17.9] A row of a subtable of the
+            // referenced table is a superrow's of it. A child's foreign keys
             // are its own and its supertables'.
             for child in self.catalog.tables() {
                 for (name, fk) in self.foreign_keys_of(&child.name).into_iter().filter(|(_, fk)| self.reaches(parent, &fk.table)) {
@@ -142,9 +143,9 @@ impl State {
     }
 
     /// The action of `fk`, foreign key `name` of `child`, on the rows that
-    /// match the row `change` deleted or updated: with MATCH PARTIAL, its
-    /// unique matching rows [GR3b, GR5b, GR6b]. The rows that match are
-    /// all found before any is acted on.
+    /// match the row `change` deleted or updated. With MATCH PARTIAL these
+    /// are its unique matching rows [GR3b, GR5b, GR6b]. The rows that match
+    /// are all found before any is acted on.
     fn act(
         self: &Arc<Self>,
         tx: &Txn,
@@ -156,8 +157,8 @@ impl State {
         let action = if updated { fk.on_update } else { fk.on_delete };
         let key = project(change.old, &fk.referenced).ok_or_else(|| api(format!("[DESIGN] a row of {} is short", fk.table)))?;
         let new_key = change.new.as_ref().and_then(|new| project(new, &fk.referenced));
-        // [GR6] an update acts only where a referenced value not null changed.
-        // By the column's collation: a value equal by it changes nothing.
+        // [GR6] An update acts only where a referenced value not null changed.
+        // A value equal by the column's collation changes nothing.
         let normal = self.normal(&fk.table, &fk.referenced, &key)?;
         let new_normal = new_key.as_ref().map(|k| self.normal(&fk.table, &fk.referenced, k)).transpose()?;
         let changed = new_normal.as_ref().is_some_and(|k| normal.iter().zip(k).any(|(was, now)| !was.is_null() && !same_value(was, now)));
@@ -173,7 +174,7 @@ impl State {
         } else {
             Vec::new()
         };
-        // None the statement deleted: the transaction reads its own changes.
+        // No row the statement deleted is found, because the transaction reads its own changes.
         let matching = self.matching_rows(tx, (child, fk), &key, effects.space.clone())?;
         let draws = action == ReferentialAction::SetDefault
             && fk.columns.iter().any(|&c| child.columns.get(c).is_some_and(|c| c.identity().is_some()));
@@ -186,8 +187,8 @@ impl State {
     }
 
     /// `done`'s action on row `row_id` of its foreign key's table, `row`,
-    /// which matches the row changed: if it is a unique matching row, with
-    /// MATCH PARTIAL [GR3b].
+    /// which matches the row changed. With MATCH PARTIAL it acts only if
+    /// that is a unique matching row [GR3b].
     fn act_on(
         self: &Arc<Self>,
         tx: &Txn,
@@ -207,17 +208,17 @@ impl State {
         if !unique {
             return Ok(());
         }
-        // [ISO/IEC 9075-2:2023 §15.18 GR9b iv, GR10b iv] a unique matching row.
+        // [ISO/IEC 9075-2:2023 §15.18 GR9b iv, GR10b iv] A unique matching row is refused.
         if done.rule == ReferentialAction::Restrict {
             return Err(restrict_violation(done.name, child, change.parent));
         }
-        // [GR8] a row a cursor changed: a cursor operation conflict.
+        // [GR8] A row a cursor changed is a cursor operation conflict.
         effects.cursors.acted_on(child, row_id);
         let cx = StatementContext { st: self, tx };
         if done.rule == ReferentialAction::Cascade && !updated {
-            // [ISO/IEC 9075-2:2023 §15.8 GR2] its BEFORE triggers first.
+            // [ISO/IEC 9075-2:2023 §15.8 GR2] Its BEFORE triggers run first.
             effects.before_deleted_row(cx, child, (row_id, &row))?;
-            // [GR5a i, GR5b i] the matching rows deleted.
+            // [GR5a i, GR5b i] The matching rows are deleted.
             self.delete_row(tx, child, row_id)?;
             return effects.deleted(child, row_id, row);
         }
@@ -230,7 +231,7 @@ impl State {
         done.generating.give(self, &mut next, &NoSubqueries)?;
         let given: Vec<usize> = done.generating.columns().filter(|c| !columns.contains(c)).collect();
         columns.extend(given);
-        // [ISO/IEC 9075-2:2023 §15.14 GR5] its BEFORE triggers first.
+        // [ISO/IEC 9075-2:2023 §15.14 GR5] Its BEFORE triggers run first.
         let next = effects.before_updated_row(cx, (child, &columns), (row_id, &row, next))?;
         acting.give((done.name, child, row_id), &next, &columns)?;
         self.update_row(tx, child, row_id, &next)?;
@@ -240,8 +241,8 @@ impl State {
     /// [§11.8 GR6b i] A CASCADE of MATCH PARTIAL gives a row the new value
     /// V of a referenced column only if every row of `parent` updated in
     /// the statement that the row matched before it, its `associated`, now
-    /// has a value not distinct from V there; else a triggered data change
-    /// violation.
+    /// has a value not distinct from V there. Else it is a triggered data
+    /// change violation.
     fn check_cascade(
         &self,
         tx: &Txn,
@@ -281,9 +282,10 @@ impl State {
     /// [ISO/IEC 9075-2:2023 §15.18 GR7, GR9a iv, GR10a iv] RESTRICT of
     /// `fk`, foreign key `name` of `child`, with MATCH SIMPLE or FULL, of a
     /// referenced row whose referenced values were `key`, deleted or given
-    /// a distinct one: refused if a row of `child` matched it before the
-    /// statement. A row the statement changed not, as it is now, through
-    /// the child's index; one it changed, as it was first.
+    /// a distinct one. It is refused if a row of `child` matched it before
+    /// the statement. A row the statement did not change is read as it is
+    /// now, through the child's index. One it changed is read as it was
+    /// first.
     fn restricted(
         &self,
         tx: &Txn,
@@ -315,8 +317,8 @@ impl State {
 }
 
 /// [ISO/IEC 9075-2:2023 §15.18 GR9a iv, GR10a iv] A row of `child` matched
-/// a row of `parent` deleted or re-keyed, by RESTRICT of foreign key
-/// `name`: a restrict violation.
+/// a row of `parent` deleted or re-keyed, so RESTRICT of foreign key
+/// `name` raises a restrict violation.
 fn restrict_violation(name: &QualifiedName, child: &QualifiedName, parent: &QualifiedName) -> SqlError {
     SqlError::new(
         Code::Constraint,
@@ -327,16 +329,17 @@ fn restrict_violation(name: &QualifiedName, child: &QualifiedName, parent: &Qual
 }
 
 impl Acting {
-    /// Nothing kept yet, what it will keep held in `space`.
+    /// Nothing kept yet. What it will keep is held in `space`.
     fn new(space: &ListSpace) -> Acting {
         let (given, dropped) = (SpillMap::new(space.clone()), SpillMap::new(space.clone()));
         Acting { space: space.clone(), given, dropped, before: Vec::new(), changed: Vec::new() }
     }
 
-    /// [§11.8 GR3b, GR4] The rows of the table `done` acts for a change
-    /// to that a row whose referencing values are `values` matched before
-    /// the statement that did `effects`: of that table as it was then,
-    /// made the first time, through its lookups (`integrity/before.rs`).
+    /// [§11.8 GR3b, GR4] The rows of the table `done` acts for a change to
+    /// that a row whose referencing values are `values` matched before the
+    /// statement that did `effects`. They are found in that table as it was
+    /// then, made the first time, through its lookups
+    /// (`integrity/before.rs`).
     fn associated(
         &mut self,
         db: &State,
@@ -355,9 +358,9 @@ impl Acting {
 
     /// [§11.8 GR3b ii, GR4] Whether row `row` of a foreign key (`name`),
     /// which matched the referenced rows `associated` before the statement,
-    /// is a unique matching row of `parent`, deleted or updated: no other
-    /// of them is still associated with it. Its association with `parent`
-    /// is then dropped if `drop`.
+    /// is a unique matching row of `parent`, deleted or updated. It is so
+    /// if no other of them is still associated with it. Its association
+    /// with `parent` is then dropped if `drop`.
     fn unique(
         &mut self,
         (name, row): (&QualifiedName, RowId),
@@ -380,8 +383,8 @@ impl Acting {
     }
 
     /// [§11.8 GR7] Records the values `row` gives `columns` of row `id` of
-    /// `table`, by its foreign key `name`: refused if one was given another,
-    /// distinct, before in the statement.
+    /// `table`, by its foreign key `name`. It is refused if one was given
+    /// another, distinct, value before in the statement.
     fn give(&mut self, (name, table, id): (&QualifiedName, &QualifiedName, RowId), row: &Row, columns: &[usize]) -> Result<()> {
         for &c in columns {
             let given = row.get(c).unwrap_or(&Value::Null);
@@ -403,7 +406,7 @@ impl Acting {
 }
 
 /// The key of the value given column `column` of row `id` of `table`
-/// [GR7]: the table's name, the row's id, the column.
+/// [GR7]. It is the table's name, the row's id and the column.
 fn given_key(table: &QualifiedName, id: RowId, column: usize) -> Vec<u8> {
     let mut out = Vec::new();
     out.put_str(&table.auth);
@@ -441,18 +444,18 @@ fn record_value(record: &[u8], types: &TypeRegistry) -> Result<Value> {
 }
 
 /// [§11.8 GR4] Whether the association of a row whose referencing values
-/// are `values` with a referenced row whose values were `key` is dropped:
-/// the row deleted (`new` none), or updated to a distinct value in a
-/// column whose referencing value is not null.
+/// are `values` with a referenced row whose values were `key` is dropped.
+/// It is if the referenced row was deleted (`new` is none), or updated to
+/// a distinct value in a column whose referencing value is not null.
 fn dropped_by(values: &[Value], key: &[Value], new: Option<&[Value]>) -> bool {
     let Some(new) = new else { return true };
     values.iter().zip(key).zip(new).any(|((v, was), now)| !v.is_null() && !same_value(was, now))
 }
 
 /// `row`, a row matching `old` by `fk`, with `action` done to its
-/// referencing columns, `new`, if `updated`, being the referenced values
-/// now, and `defaults` the defaults of its table's columns; and the
-/// columns it gave values to.
+/// referencing columns, and the columns it gave values to. If `updated`,
+/// `new` holds the referenced values now. `defaults` holds the defaults
+/// of its table's columns.
 fn acted(
     (fk, action, defaults): (&ForeignKey, ReferentialAction, &Row),
     row: &Row,
@@ -464,24 +467,24 @@ fn acted(
         let new_value = new.and_then(|k| k.get(j)).cloned();
         let was = old.get(r).cloned().unwrap_or(Value::Null);
         let unchanged = new_value.as_ref().is_some_and(|v| same_value(v, &was));
-        // [GR6b] with PARTIAL, an update acts on a column not null that
+        // [GR6b] With PARTIAL, an update acts on a column not null that
         // corresponds to one changed.
         let null_here = row.get(c).is_none_or(Value::is_null);
         if updated && fk.match_type == MatchType::Partial && (null_here || unchanged) {
             continue;
         }
         let value = match action {
-            // [GR6a i, GR6b i] the new value of the referenced column.
+            // [GR6a i, GR6b i] The new value of the referenced column.
             ReferentialAction::Cascade => new_value.unwrap_or(Value::Null),
-            // [GR5a ii; GR6a ii 1] without MATCH FULL, only where it
-            // changed; [GR6a ii 2] with it, each.
+            // [GR5a ii, GR6a ii 1] Without MATCH FULL, only a column that
+            // changed is set. [GR6a ii 2] With it, each is.
             ReferentialAction::SetNull => {
                 if updated && fk.match_type == MatchType::Simple && unchanged {
                     continue;
                 }
                 Value::Null
             }
-            // [GR5a iii; GR6a iii] the default, of the column that
+            // [GR5a iii, GR6a iii] The default, of the column that
             // corresponds to one changed.
             ReferentialAction::SetDefault => {
                 if updated && unchanged {

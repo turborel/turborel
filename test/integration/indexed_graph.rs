@@ -1,7 +1,8 @@
 //! \[DESIGN\] `IndexedGraph`, the graph view over element tables whose
-//! edges an adjacency keeps or a fallback finds: the hops at a vertex in
-//! each orientation, the edges a reader does not see and the vertices it
-//! cannot find left out, and what it reads of its rows.
+//! edges an adjacency keeps or a fallback finds. The tests cover the hops
+//! at a vertex in each orientation, with the edges a reader does not see
+//! and the vertices it cannot find left out. They cover what it reads of
+//! its rows.
 
 use std::sync::Arc;
 
@@ -14,9 +15,9 @@ use turborel::index::Key;
 use turborel::storage::RowId;
 use turborel::value::Value;
 
-/// The vertex table of people: rows 1, 2 and 3, keys A, B and C.
+/// The vertex table of people, rows 1, 2 and 3 of keys A, B and C.
 const PEOPLE: TableId = 0;
-/// The vertex table of cities: row 10, key X.
+/// The vertex table of cities, row 10 of key X.
 const CITIES: TableId = 1;
 /// The directed edge table KNOWS of people, its adjacency kept.
 const KNOWS: TableId = 2;
@@ -79,7 +80,7 @@ fn listed(held: &[(Direction, &str, RowId, &str)], (vertex, direction): (&Key, D
     }
 }
 
-/// KNOWS's adjacency: A knows B (edge 100) and C (edge 101, hidden).
+/// KNOWS's adjacency. A knows B (edge 100) and C (edge 101, hidden).
 struct Knows;
 
 impl Adjacency for Knows {
@@ -103,7 +104,7 @@ impl Adjacency for Knows {
     }
 }
 
-/// The graph of KNOWS and LIVES: A lives in X (edge 200), and edge 201
+/// The graph of KNOWS and LIVES. A lives in X (edge 200), and edge 201
 /// joins A to a city no row has.
 fn graph() -> IndexedGraph {
     let edges = vec![
@@ -128,10 +129,10 @@ fn hops(g: &IndexedGraph, vertex: ElementId, orientation: Orientation) -> Vec<Ho
 
 /// Verifies: [DESIGN] an `IndexedGraph` follows the edges at a vertex
 /// through its edge tables' adjacencies, or its fallback for one with
-/// none, in each way the orientation allows: a directed edge right from
-/// its source and left from its destination, an undirected one from
-/// either end; it leaves out an edge the reader does not see and one
-/// whose other vertex no row has.
+/// none, in each way the orientation allows. A directed edge is followed
+/// right from its source and left from its destination, and an undirected
+/// one from either end. It leaves out an edge the reader does not see and
+/// one whose other vertex no row has.
 #[test]
 fn hops_follow_adjacencies_and_the_fallback() {
     let g = graph();
@@ -188,4 +189,32 @@ fn identities_and_orientations_display() {
     }
     assert_eq!(Orientation::LEFT.reversed(), Orientation::RIGHT);
     assert_eq!(Orientation::LEFT.union(Orientation::UNDIRECTED), Orientation::LEFT_OR_UNDIRECTED);
+}
+
+/// The undirected edge table FRIENDS of people, found by the fallback.
+const FRIENDS: TableId = 4;
+
+/// Verifies: [DESIGN] an `IndexedGraph` follows an undirected self-loop
+/// once, from its source, and an undirected edge to another vertex from
+/// both ends. Regression test: the loop was found from both its ends, which
+/// are one vertex, so it was followed twice.
+#[test]
+fn an_undirected_self_loop_is_one_hop() {
+    let edges = vec![EdgeTable { table: FRIENDS, source: PEOPLE, destination: PEOPLE, directed: false, adjacency: None }];
+    let fallback: Fallback = Arc::new(|_: &EdgeTable, k: &Key, direction: Direction, out: &mut Vec<Step>| {
+        let held = [
+            (Direction::Out, "A", 300, "A"),
+            (Direction::In, "A", 300, "A"),
+            (Direction::Out, "A", 301, "B"),
+            (Direction::In, "B", 301, "A"),
+        ];
+        listed(&held, (k, direction), out);
+        Ok(())
+    });
+    let g = IndexedGraph::new(edges, Arc::new(Rows), fallback);
+    let (a, b) = (ElementId::new(PEOPLE, 1), ElementId::new(PEOPLE, 2));
+    let looped = Hop { edge: ElementId::new(FRIENDS, 300), vertex: a, way: Way::Undirected };
+    let across = Hop { edge: ElementId::new(FRIENDS, 301), vertex: b, way: Way::Undirected };
+    assert_eq!(hops(&g, a, Orientation::ANY), [looped, across]);
+    assert_eq!(hops(&g, b, Orientation::ANY), [Hop { edge: ElementId::new(FRIENDS, 301), vertex: a, way: Way::Undirected }]);
 }

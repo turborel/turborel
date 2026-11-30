@@ -1,10 +1,10 @@
-//! \[DESIGN\] RULES.md D31, D38: the records a grouping by batch writes
-//! past its work area, and reads back. A record of rows: a tag, their
-//! count and numbers, then each column, of a vector of integers its
-//! units, scale and nulls, of any other its values, each with what it
+//! \[DESIGN\] (RULES.md D31, D38) The records a grouping by batch writes
+//! past its work area, and reads back. A record of rows holds a tag, their
+//! count and numbers, then each column. A vector of integers gives its
+//! units, scale and nulls, and any other its values, each with what it
 //! names (`SpilledLobs::put_value`). A record of pieces, groups partly
-//! made: a tag, their count, then each piece: its first row's number, its
-//! grouping values (`SpilledLobs::put_row`), then each set function's
+//! made, holds a tag and their count. Each piece holds its first row's
+//! number, its grouping values (`SpilledLobs::put_row`), then each set function's
 //! state (`Accumulator::write_state`).
 
 use crate::bytes::{Put, Reader};
@@ -24,13 +24,13 @@ const PIECE_TAG: u8 = 1;
 const VALUES: u8 = 0;
 const INTEGERS: u8 = 1;
 
-/// What a record holds: rows of a batch, and their numbers; or pieces.
+/// What a record holds, rows of a batch and their numbers, or pieces.
 pub(super) enum Record {
     Rows(Batch, Vec<u64>),
     Pieces(Vec<Piece>),
 }
 
-/// A group partly made, as written: its first row's number, its grouping
+/// A group partly made, as written, of its first row's number, its grouping
 /// values, and each set function's state, in order.
 pub(in crate::exec::batch::groups) struct Piece {
     pub(in crate::exec::batch::groups) first: u64,
@@ -53,9 +53,9 @@ pub(super) fn record_of(record: &[u8], types: &TypeRegistry, lobs: &SpilledLobs)
     }
 }
 
-/// Appends to `out` group `g` of `table`, partly made, as a piece: its
-/// first row's number, its grouping values, then each set function's
-/// state, each after its length; whether each has one.
+/// Appends to `out` group `g` of `table`, partly made, as a piece. It
+/// writes its first row's number, its grouping values, then each set
+/// function's state, each after its length and whether each has one.
 pub(super) fn put_group((table, g): (&GroupTable, usize), out: &mut Vec<u8>, lobs: &SpilledLobs) -> bool {
     out.put_u64(table.first(g));
     lobs.put_row(out, &table.values(g));
@@ -123,11 +123,11 @@ fn piece_of(reader: &mut Reader<'_>, lobs: &SpilledLobs) -> Result<Piece> {
 }
 
 /// The bytes of a row's number, a `u64`, the least a record holds of each
-/// of its rows: a count of rows past its bytes is not believed.
+/// of its rows. A count of rows past its bytes is not believed.
 const NUMBER_BYTES: usize = 8;
 
 /// Writes to `out`, emptied first, the rows `rows` of `batch`, each its
-/// partition, place and number, as a record: their count and numbers,
+/// partition, place and number, as a record of their count and numbers,
 /// then each column's tag and values.
 pub(super) fn put_batch(batch: &Batch, rows: &[(usize, usize, u64)], out: &mut Vec<u8>, lobs: &SpilledLobs) {
     out.clear();
@@ -227,7 +227,7 @@ pub(super) fn malformed() -> SqlError {
     SqlError::new(Code::Corrupt, "[DESIGN] a spilled batch's record is malformed")
 }
 
-// Unit tests: records of batches and pieces written and read back, and
+// Unit tests of records of batches and pieces written and read back, and
 // records not so (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests {
@@ -271,11 +271,11 @@ mod tests {
         Batch { columns: vec![ints, values, floats, texts, by_entry], rows: 4 }
     }
 
-    /// Verifies: [DESIGN] RULES.md D31, D38: rows of a batch written as a
+    /// Verifies: [DESIGN] (RULES.md D31, D38) Rows of a batch written as a
     /// record (`put_batch`) read back (`batch_of`) as the same rows, in the
-    /// order given, each with its number: integers as integers, of their
-    /// scale, nulls kept, none marked if none is null; other columns as
-    /// their values, texts given as codes of entries among them.
+    /// order given, each with its number: integers as integers, of their scale,
+    /// nulls kept, none marked if none is null; other columns as their values,
+    /// texts given as codes of entries among them.
     #[test]
     fn rows_of_a_batch_are_read_back_as_written() {
         let batch = batch();
@@ -296,10 +296,10 @@ mod tests {
         assert!(matches!(&rows_of(&out).unwrap().0.columns[0], Column::Ints(ints) if ints.nulls.is_none()));
     }
 
-    /// Verifies: [DESIGN] RULES.md D38, robustness: a record not as
-    /// `put_batch` wrote it is refused with SQLCODE -916: cut short, of a
-    /// count of rows its bytes cannot hold, of a column of no known tag, or
-    /// with bytes left over; one of no known kind, or a piece cut short.
+    /// Verifies: [DESIGN] (RULES.md D38) Robustness. A record not as
+    /// `put_batch` wrote it is refused with SQLCODE -916: cut short, of a count
+    /// of rows its bytes cannot hold, of a column of no known tag, or with bytes
+    /// left over; one of no known kind, or a piece cut short.
     #[test]
     fn records_not_of_a_batch_are_refused() {
         let mut out = Vec::new();
@@ -319,10 +319,10 @@ mod tests {
         assert_eq!(code(&[out.as_slice(), &[0_u8]].concat()), Some(Code::Corrupt), "bytes left over");
     }
 
-    /// Verifies: [DESIGN] RULES.md D38, robustness: rows written to
-    /// partitions never made are refused with SQLCODE -910, not lost; a
-    /// pass's run is made the first time rows are written to it; a
-    /// partition's rows of a batch are records of at most `RECORD_ROWS`.
+    /// Verifies: [DESIGN] (RULES.md D38) Robustness. Rows written to
+    /// partitions never made are refused with SQLCODE -910, not lost; a pass's
+    /// run is made the first time rows are written to it; a partition's rows of
+    /// a batch are records of at most `RECORD_ROWS`.
     #[test]
     fn rows_are_written_where_they_belong() {
         let st = State::with_builtins(Box::new(MemoryCatalog::default()));
@@ -383,12 +383,12 @@ mod tests {
         AggCall { func, arg: None, distinct: false, result, filter: None, distribution: None, label: String::new() }
     }
 
-    /// Verifies: [DESIGN] RULES.md D38, D53, D356: groups partly made,
-    /// written as pieces of one record (`put_group`, `put_pieces`), read
-    /// back in order, each as its first row's number, grouping values and
-    /// set functions' states, each merged as it was; a group of a set
-    /// function of no state is not written; a piece read back and written
-    /// again (`put_piece`) is as it was.
+    /// Verifies: [DESIGN] (RULES.md D38, D53, D356) Groups partly made, written
+    /// as pieces of one record (`put_group`, `put_pieces`), read back in order,
+    /// each as its first row's number, grouping values and set functions'
+    /// states, each merged as it was; a group of a set function of no state is
+    /// not written; a piece read back and written again (`put_piece`) is as it
+    /// was.
     #[test]
     fn pieces_are_read_back_as_written() {
         let count = Registry::with_set_functions().aggregate("COUNT").unwrap();

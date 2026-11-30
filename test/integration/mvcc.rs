@@ -1,11 +1,11 @@
-//! Multi-version concurrency control in the row store (RULES.md D29, D31):
-//! readers see the snapshot they began with and never wait; the second
-//! writer of a row is refused; transactions that are not serializable are
-//! refused at commit, and those that read only never are; UNIQUE sees
-//! rows a transaction cannot; indexes hold every version's entry; old
-//! versions are collected once no transaction can read them; and threads
-//! moving money between accounts keep the total.
-//! [X3.135-1986 §4.16]: concurrent execution is serializable.
+//! Multi-version concurrency control in the row store (RULES.md D29, D31).
+//! Readers see the snapshot they began with and never wait. The second
+//! writer of a row is refused. Transactions that are not serializable are
+//! refused at commit, and those that read only never are. UNIQUE sees rows
+//! a transaction cannot. Indexes hold every version's entry. Old versions
+//! are collected once no transaction can read them. Threads moving money
+//! between accounts keep the total.
+//! [X3.135-1986 §4.16] Concurrent execution is serializable.
 
 use std::sync::Arc;
 use std::thread;
@@ -47,7 +47,8 @@ fn values(s: &Session, sql: &str) -> Vec<String> {
 
 const ACCOUNTS: &str = "CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER NOT NULL UNIQUE, V INTEGER)";
 
-/// Two sessions on a table of rows (1, 10) and (2, 20), committed.
+/// Two sessions on a table of rows (1, 10) and (2, 20), committed, and
+/// the database and its row store's files.
 fn accounts(scratch: &Scratch) -> (Database, TableFiles, Session, Session) {
     let (db, files) = database(scratch, ACCOUNTS);
     let s = db.session("A");
@@ -59,9 +60,9 @@ fn accounts(scratch: &Scratch) -> (Database, TableFiles, Session, Session) {
 }
 
 /// Verifies: [X3.135-1986 §4.16] a transaction's changes are invisible to
-/// others until it commits; [DESIGN] RULES.md D29, snapshots: a reader
+/// others until it commits. [DESIGN] RULES.md D29, snapshots. A reader
 /// keeps seeing what was committed when it began, through the other's
-/// commit, and never waits for a writer, nor a writer for it; once it ends,
+/// commit. It never waits for a writer, nor a writer for it. Once it ends,
 /// its next transaction sees the commit.
 #[test]
 fn readers_see_their_snapshot_and_never_wait() {
@@ -77,7 +78,7 @@ fn readers_see_their_snapshot_and_never_wait() {
     assert_eq!(values(&reader, "SELECT K, V FROM T"), ["1,11", "2,20", "3,30"], "a new transaction sees it");
 }
 
-/// Verifies: [DESIGN] RULES.md D29, write conflicts: writers of different
+/// Verifies: [DESIGN] RULES.md D29, write conflicts. Writers of different
 /// rows, found by key, never conflict, and both commit; a row another open
 /// transaction has changed is refused to a second writer (SQLCODE -911),
 /// the statement undone and the transaction going on, though it read the
@@ -114,10 +115,10 @@ fn the_second_writer_of_a_row_is_refused() {
 }
 
 /// Verifies: [X3.135-1986 §4.16] serializable execution; [DESIGN] RULES.md
-/// D29, validation: two transactions that each read both rows and update a
-/// different one (write skew) cannot both commit: the second is refused
+/// D29, validation. Two transactions that each read both rows and update a
+/// different one (write skew) cannot both commit. The second is refused
 /// (SQLCODE -911) and rolled back. A transaction that read a row a
-/// committed one changed, then wrote elsewhere, is refused; one that only
+/// committed one changed, then wrote elsewhere, is refused. One that only
 /// read never is.
 #[test]
 fn write_skew_is_refused_at_commit() {
@@ -145,7 +146,7 @@ fn write_skew_is_refused_at_commit() {
 }
 
 /// Verifies: [X3.135-1986 §4.16] serializable execution; [DESIGN] RULES.md
-/// D29, phantoms: a transaction that counted rows by a condition, through
+/// D29, phantoms. A transaction that counted rows by a condition, through
 /// a scan or through an index, and wrote, is refused at commit if another
 /// committed meanwhile a row the condition matches.
 #[test]
@@ -153,8 +154,9 @@ fn phantoms_are_refused_at_commit() {
     let scratch = Scratch::new("mvcc-phantom");
     let (db, _files, a, b) = accounts(&scratch);
     db.create_index("T_V", "A.T", &["V"], "btree").unwrap();
-    for (counting, sql) in [("a scan", "SELECT COUNT(*) FROM T WHERE K > 0"), ("an index", "SELECT COUNT(*) FROM T WHERE V = 99")] {
-        let _ = values(&a, sql);
+    let counts = [("a scan", "SELECT COUNT(*) FROM T WHERE K > 0", "2"), ("an index", "SELECT COUNT(*) FROM T WHERE V = 99", "0")];
+    for (counting, sql, counted) in counts {
+        assert_eq!(values(&a, sql), [counted], "{counting}");
         run(&b, "INSERT INTO T (K, V) SELECT MAX(K) + 1, 99 FROM T").unwrap_or_else(|_| run(&b, "INSERT INTO T VALUES (9, 99)").unwrap());
         b.commit().unwrap();
         run(&a, "INSERT INTO T VALUES (100, 1)").unwrap();
@@ -165,27 +167,27 @@ fn phantoms_are_refused_at_commit() {
 }
 
 /// Verifies: [X3.135-1986 §4.16] serializable execution; [DESIGN] RULES.md
-/// D29, phantoms of a scan by several conditions: the scan reads only the
-/// rows each of its filter's conditions matches, so a row committed
+/// D29, phantoms of a scan by several conditions. The scan reads only the
+/// rows each of its filter's conditions matches. So a row committed
 /// meanwhile that one of them does not match refuses no commit, and one
 /// that each matches does.
 #[test]
 fn a_scan_reads_the_rows_all_its_conditions_match() {
     let scratch = Scratch::new("mvcc-conjunction");
     let (_db, _files, a, b) = accounts(&scratch);
-    let _ = values(&a, "SELECT COUNT(*) FROM T WHERE K > 0 AND V < 50");
+    assert_eq!(values(&a, "SELECT COUNT(*) FROM T WHERE K > 0 AND V < 50"), ["2"]);
     run(&b, "INSERT INTO T VALUES (50, 99)").unwrap();
     b.commit().unwrap();
     run(&a, "INSERT INTO T VALUES (100, 1)").unwrap();
     a.commit().unwrap();
-    let _ = values(&a, "SELECT COUNT(*) FROM T WHERE K > 0 AND V < 50");
+    assert_eq!(values(&a, "SELECT COUNT(*) FROM T WHERE K > 0 AND V < 50"), ["3"]);
     run(&b, "INSERT INTO T VALUES (60, 5)").unwrap();
     b.commit().unwrap();
     run(&a, "INSERT INTO T VALUES (101, 1)").unwrap();
     assert_eq!(a.commit().map_err(|e| e.code), Err(Code::Conflict), "a row both match");
 }
 
-/// Verifies: [X3.135-1986 §6.4 GR2] UNIQUE; [DESIGN] RULES.md D29: a key
+/// Verifies: [X3.135-1986 §6.4 GR2] UNIQUE; [DESIGN] RULES.md D29. A key
 /// another open transaction has inserted is in doubt, so a second insert of
 /// it is refused with SQLCODE -911; once that transaction commits, the
 /// second insert violates the constraint (SQLCODE -201), though its
@@ -201,8 +203,8 @@ fn unique_sees_rows_a_transaction_cannot() {
     a.commit().unwrap();
     assert_eq!(values(&b, "SELECT COUNT(*) FROM T WHERE K = 5"), ["0"], "b's snapshot does not see it");
     assert_eq!(run(&b, "INSERT INTO T VALUES (5, 1)"), Err(Code::Constraint));
-    // It scanned the table, to which a row was added meanwhile: its commit
-    // would be refused.
+    // It scanned the table, to which a row was added meanwhile, so its
+    // commit would be refused.
     b.rollback().unwrap();
     run(&a, "INSERT INTO T VALUES (6, 0)").unwrap();
     a.rollback().unwrap();
@@ -212,10 +214,10 @@ fn unique_sees_rows_a_transaction_cannot() {
     assert_eq!(run(&b, "INSERT INTO T VALUES (6, 2)"), Err(Code::Conflict), "the delete may roll back");
 }
 
-/// Verifies: [DESIGN] RULES.md D29, indexes: a reader using an index finds
+/// Verifies: [DESIGN] RULES.md D29, indexes. A reader using an index finds
 /// rows by the values its snapshot sees, though another transaction has
-/// since changed them and committed: by the old value, not the new; a new
-/// transaction by the new value, not the old. An index created while old
+/// since changed them and committed. It finds them by the old value, not
+/// the new. A new transaction finds them by the new value, not the old. An index created while old
 /// versions are still read holds their entries too.
 #[test]
 fn indexes_find_rows_by_the_version_a_reader_sees() {
@@ -235,7 +237,7 @@ fn indexes_find_rows_by_the_version_a_reader_sees() {
 
 /// Verifies: [X3.135-1986 §7.3 GR3b i] a failed statement's changes are
 /// cancelled and the transaction goes on, in an engine undoing its own
-/// changes: an UPDATE of every row that ends with a duplicate key leaves
+/// changes. An UPDATE of every row that ends with a duplicate key leaves
 /// every row as it was.
 #[test]
 fn a_failed_statement_is_undone_by_the_engine() {
@@ -247,11 +249,11 @@ fn a_failed_statement_is_undone_by_the_engine() {
     s.commit().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D29, D31, garbage collection: older versions
+/// Verifies: [DESIGN] RULES.md D29, D31, garbage collection. Older versions
 /// stay in the undo store while a transaction may read them, here a
-/// reader that began before many updates, and are released once it has
-/// ended and the table is collected; deleted rows leave the table then. With no transaction open, nothing is
-/// pinned.
+/// reader that began before many updates. They are released once it has
+/// ended and the table is collected, and deleted rows leave the table
+/// then. With no transaction open, nothing is pinned.
 #[test]
 fn old_versions_are_collected_once_unread() {
     let scratch = Scratch::new("mvcc-gc");
@@ -274,7 +276,7 @@ fn old_versions_are_collected_once_unread() {
 }
 
 /// Verifies: [X3.135-1986 §4.16] serializable execution under load; [DESIGN]
-/// RULES.md D29: threads moving money between accounts, each transfer a
+/// RULES.md D29. Threads moving money between accounts, each transfer a
 /// transaction run again when refused (SQLCODE -911), keep the total, and
 /// every transfer is applied once; readers summing meanwhile always see
 /// the total.
@@ -327,11 +329,11 @@ fn undo_segments(dir: &std::path::Path) -> usize {
     std::fs::read_dir(dir.join("undo")).map_or(0, Iterator::count)
 }
 
-/// Verifies: [DESIGN] RULES.md D29, D31: a database kept in a directory
-/// keeps its older row versions on disk, in a log of their own (`undo/`):
-/// a reader that began before many updates reads the rows as they were,
-/// from there; once it ends, the space is taken back as transactions end;
-/// opened again, the database begins the log anew, removing what a run
+/// Verifies: [DESIGN] RULES.md D29, D31. A database kept in a directory
+/// keeps its older row versions on disk, in a log of their own (`undo/`).
+/// A reader that began before many updates reads the rows as they were,
+/// from there. Once it ends, the space is taken back as transactions end.
+/// Opened again, the database begins the log anew, removing what a run
 /// before left.
 #[test]
 fn older_versions_of_a_kept_database_are_on_disk() {
@@ -384,9 +386,9 @@ fn older_versions_of_a_kept_database_are_on_disk() {
     assert_eq!(after.iter().map(|v| v.trim_end().to_owned()).collect::<Vec<_>>(), [format!("{:x>90}", 22)]);
 }
 
-/// Verifies: [DESIGN] RULES.md D29: versions a reader still held when
+/// Verifies: [DESIGN] RULES.md D29. Versions a reader still held when
 /// their table was last collected are collected once it ends, though no
-/// transaction touches their table again: the maintenance pass collects
+/// transaction touches their table again. The maintenance pass collects
 /// every table with versions awaiting collection (RULES.md D920), their
 /// index entries going with them.
 #[test]

@@ -5,7 +5,7 @@
 A topology describes a planar graph of nodes, edges and faces. Each edge
 runs from a start node to an end node along a curve. Faces are the areas
 the edges bound, and the universal face, face 0, is everything outside
-them. The graph stays consistent: no two nodes coincide, no edge crosses
+them. The graph stays consistent. No two nodes coincide, no edge crosses
 another or passes through a node, and each edge knows its faces and the
 next edge round each of them. The routines of SQL/MM Spatial §11 build a
 topology and edit it, keeping it so.
@@ -84,8 +84,9 @@ base tables as the schema's owner.
 | `ST_VALIDATETOPOGEO(t)` | table function | The inconsistencies of a topology, as rows (ERROR, PRIMITIVE1, PRIMITIVE2) |
 
 The procedures are called by CALL. The functions that change a topology
-may modify SQL-data, so they are called where such a function may be:
-in a row of an INSERT's VALUES, a SET clause, or a CALL's argument. The
+may modify SQL-data, so they are called where such a function may be.
+That is in a row of an INSERT's VALUES, a SET clause, or a CALL's
+argument. The
 table functions are called as `TABLE(f(args))` in a FROM clause.
 ST_GETFACEGEOMETRY is called in any value expression. The name of the
 topology given to these three is a literal or a parameter, as the views
@@ -265,7 +266,7 @@ SELECT * FROM TABLE(ST_VALIDATETOPOGEO('Nowhere')) AS V;
 turborel: SQLCODE -301 (SQLSTATE 2FF28): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.1 Description 2e i] node 1 is there
 turborel: SQLCODE -301 (SQLSTATE 2FF43): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.7 Description 2e] no edge 99
 turborel: SQLCODE -301 (SQLSTATE 2FF56): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.17 Description 2b] schema "Field" exists
-turborel: SQLCODE -301 (SQLSTATE 2FF62): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3 Description 2b] table Nowhere.ST_NODE is not defined (at character 14)
+turborel: SQLCODE -301 (SQLSTATE 2FF62): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.19 Description 2b] table Nowhere.ST_NODE is not defined (at character 14)
 ```
 
 | SQLSTATE | When |

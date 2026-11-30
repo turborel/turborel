@@ -1,5 +1,5 @@
-//! The `turboreld` program, run from its command line and as a process:
-//! it serves a database kept in a directory until told to stop, then
+//! The `turboreld` program, run from its command line and as a process.
+//! It serves a database kept in a directory until told to stop, then
 //! closes it.
 
 use std::net::{SocketAddr, TcpListener};
@@ -15,6 +15,7 @@ use turborel_test_support::client::{done, rows};
 #[cfg(unix)]
 use turborel_test_support::server::Raw;
 
+/// The configuration of `line`, a server's.
 pub(crate) fn config(line: &[String]) -> Config {
     match turboreld::parse(line).unwrap() {
         Command::Serve(config) => config,
@@ -24,8 +25,8 @@ pub(crate) fn config(line: &[String]) -> Config {
     }
 }
 
-/// A server running on a thread: where it listens, what stops it once
-/// used or dropped, and its outcome once it stops.
+/// A server running on a thread. It holds where it listens, what stops it
+/// once used or dropped, and its outcome once it stops.
 pub(crate) type Running = (Vec<String>, tokio::sync::oneshot::Sender<()>, std::thread::JoinHandle<Result<(), String>>);
 
 /// Runs `config` on a thread until the returned sender is used or dropped.
@@ -49,16 +50,17 @@ fn running_then(config: Config, then: impl FnOnce(&[String]) + Send + 'static) -
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D36, D42: the program serves the
+/// Verifies: [DESIGN] RULES.md D25, D36, D42. The program serves the
 /// database kept in its directory where its settings say, set from the
-/// command line: over TCP at the port the system chose, and over a Unix
-/// socket too, on Windows a named pipe; told to stop, it closes the database cleanly; run again
-/// with no setting given, it listens where the settings kept say, and
-/// serves what was committed, its files as the settings fixed at its
-/// creation say: through LZ4 and AES-256-GCM, which it registers, the key
-/// from `--keys`, as T's rows are, and refused without it; one given again
-/// otherwise is refused, saying why, and the same taken. Its diagnostics are lines appended to
-/// the file `--log` names.
+/// command line. It listens over TCP at the port the system chose, and over
+/// a Unix socket too, on Windows a named pipe. Told to stop, it closes the
+/// database cleanly. Run again with no setting given, it listens where the
+/// settings kept say. It serves what was committed, its files as the
+/// settings fixed at its creation say. They go through LZ4 and
+/// AES-256-GCM, which it registers, the key from `--keys`, as T's rows do.
+/// Without the key it is refused. A fixed setting given again otherwise is
+/// refused, saying why, and the same value taken. Its diagnostics are lines
+/// appended to the file `--log` names.
 #[test]
 fn the_program_serves_a_kept_database_until_told_to_stop() {
     let scratch = Scratch::new("program");
@@ -120,13 +122,13 @@ fn the_program_serves_a_kept_database_until_told_to_stop() {
     thread.join().unwrap().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D40, D42: on Unix, SIGHUP opens the `--log`
-/// file again, as a log rotation asks once it has moved the file away:
-/// the lines before go to the file moved, those after to a new one at the
-/// path; and the server goes on, then stops cleanly when told. Told where
-/// it listens, and that it stops. The rotation is done as soon as the
-/// program is ready, as a supervisor may: SIGHUP is heard by then, and
-/// `listening` told, in the file moved.
+/// Verifies: [DESIGN] RULES.md D40, D42. On Unix, SIGHUP opens the `--log`
+/// file again, as a log rotation asks once it has moved the file away. The
+/// lines before go to the file moved, and those after to a new one at the
+/// path. The server goes on, then stops cleanly when told. The rotation is
+/// done as soon as the program is ready, as a supervisor may. SIGHUP is
+/// heard by then, and `listening` is told in the file moved, `stopping` in
+/// the new one.
 ///
 /// Regression test (R-TEST-7): SIGHUP ended the server uncleanly, and the
 /// log was never opened again. Regression test (R-TEST-7): the program was
@@ -152,8 +154,8 @@ fn sighup_opens_the_log_again() {
         });
         assert!(reopened, "a new log at the path");
     });
-    // Alive: it answers, refusing trust, which it is not set to take; its
-    // place given back before the client sees the connection closed.
+    // It is alive, and answers, refusing trust, which it is not set to take.
+    // Its place is given back before the client sees the connection closed.
     let mut raw = Raw(std::net::TcpStream::connect(at[0].parse::<SocketAddr>().unwrap()).unwrap());
     assert_eq!(state(&raw.hello_refused("X")).0, "28000");
     stop.send(()).unwrap();
@@ -165,9 +167,9 @@ fn sighup_opens_the_log_again() {
     assert!(after.contains(r#""event":"stopping","connections":0"#) && !after.contains(r#""event":"listening""#), "{after}");
 }
 
-/// Verifies: [DESIGN] RULES.md D40, D42: on Unix, SIGHUP takes the
+/// Verifies: [DESIGN] RULES.md D40, D42. On Unix, SIGHUP takes the
 /// server's TLS certificate and key again, renewed in place in their
-/// files: the connections after are secured by the new ones; files that
+/// files. The connections after are secured by the new ones. Files that
 /// cannot be taken keep the ones there were, told in the log.
 #[cfg(unix)]
 #[test]
@@ -194,8 +196,8 @@ fn sighup_takes_tls_again() {
     ];
     let (at, stop, thread) = running(config(&line.map(str::to_owned)));
     let address: SocketAddr = at[0].parse().unwrap();
-    // Trust is not taken: a refusal of credentials (28000) is a handshake
-    // done, a certificate not trusted a connection failed (08006).
+    // Trust is not taken, so a refusal of credentials (28000) is a handshake
+    // done. A certificate not trusted is a connection failed (08006).
     let reached = |authority: &std::path::Path| {
         let config = turborel_client::tls::trusting(authority).unwrap();
         turborel_client::tls::connect(address, ("localhost", &config), "x", &mut Trust).err().unwrap().sqlstate
@@ -223,9 +225,10 @@ fn sighup_takes_tls_again() {
     assert!(std::fs::read_to_string(&log).unwrap().contains(r#""event":"tls_reloaded""#));
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D42: the program stops, saying why,
+/// Verifies: [DESIGN] RULES.md D36, D42. The program stops, saying why,
 /// when it cannot open its database, set a setting, listen at its address
-/// or at its socket, or is set to listen nowhere; it serves nothing then.
+/// or at its socket, or open its log, or is set to listen nowhere. It
+/// serves nothing then.
 #[test]
 fn the_program_says_why_it_cannot_serve() {
     let scratch = Scratch::new("program-fails");
@@ -254,8 +257,8 @@ fn the_program_says_why_it_cannot_serve() {
     assert!(failed.contains("cannot open the log"), "{failed}");
 }
 
-/// Verifies: [DESIGN] RULES.md D42: `turboreld --help` prints its usage
-/// and succeeds; a wrong command line fails, saying why.
+/// Verifies: [DESIGN] RULES.md D42. `turboreld --help` prints its usage
+/// and succeeds. A wrong command line fails, saying why.
 #[test]
 fn the_program_prints_its_usage_or_what_is_wrong() {
     let program = env!("CARGO_BIN_EXE_turboreld");
@@ -267,7 +270,7 @@ fn the_program_prints_its_usage_or_what_is_wrong() {
     assert!(String::from_utf8(wrong.stderr).unwrap().contains("turboreld: --verbose is not an option"));
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D42: `--memory` keeps the database in
+/// Verifies: [DESIGN] RULES.md D36, D42. `--memory` keeps the database in
 /// memory, created in no directory, so a setting fixed at creation is
 /// refused, saying why, as the Operator's Guide shows it, and the server
 /// does not start. Regression test (R-TEST-7): it was taken, and did
@@ -281,7 +284,7 @@ fn a_database_in_memory_is_given_no_setting_fixed_at_creation() {
     assert_eq!(refused, expected);
 }
 
-/// Verifies: [DESIGN] RULES.md D42, D36: the usage names each setting of
+/// Verifies: [DESIGN] RULES.md D42, D36. The usage names each setting of
 /// the server's own, as the server declares them.
 /// Regression test (R-TEST-7): SERVER.MAX_STATEMENTS was not named.
 #[test]
@@ -296,9 +299,9 @@ fn the_usage_names_every_setting_of_the_server() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D42: the program is ready only once what
+/// Verifies: [DESIGN] RULES.md D42. The program is ready only once what
 /// stops it has been polled, as `turboreld::signalled` hears SIGTERM from
-/// its first poll: a signal sent as soon as it says where it listens
+/// its first poll. So a signal sent as soon as it says where it listens
 /// stops it cleanly.
 /// Regression test (R-TEST-7): it was ready first, and a SIGTERM sent at
 /// once, before its handler was set, ended the process uncleanly, or, set
@@ -324,9 +327,10 @@ fn the_program_hears_what_stops_it_before_it_is_ready() {
     thread.join().unwrap().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D42: `turboreld` serves until SIGTERM, then
-/// stops cleanly: its client's open transaction rolled back, it exits
-/// successfully. A database kept nowhere has nothing to close.
+/// Verifies: [DESIGN] RULES.md D42. `turboreld` serves until SIGTERM, then
+/// stops cleanly. Its client, in an open transaction, is cut off, and the
+/// program exits successfully. A database kept nowhere has nothing to
+/// close.
 #[cfg(unix)]
 #[test]
 fn the_program_stops_cleanly_when_terminated() {

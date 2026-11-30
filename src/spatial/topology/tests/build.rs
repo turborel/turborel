@@ -43,9 +43,9 @@ fn a_ring_makes_a_face() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.12, §11.3.13]
-/// an edge across a face splits it: ST_AddEdgeNewFaces replaces it with two
-/// new faces, ST_AddEdgeModFace keeps it on the right and makes one on the
-/// left; an isolated node inside goes to the part that holds it.
+/// an edge across a face splits it. ST_AddEdgeNewFaces replaces it with
+/// two new faces. ST_AddEdgeModFace keeps it on the right and makes one on
+/// the left. An isolated node inside goes to the part that holds it.
 #[test]
 fn an_edge_splits_a_face() {
     let mut t = square();
@@ -115,9 +115,9 @@ fn split_and_heal() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.14, §11.3.15]
-/// removing an edge between two faces heals them: into a new face, or into
-/// the left one; between a face and the universal face, into the
-/// universal face; and its nodes are kept.
+/// removing an edge between two faces heals them into a new face, or into
+/// the left one. Between a face and the universal face it heals them into
+/// the universal face. Its nodes are kept.
 #[test]
 fn removing_edges_heals_faces() {
     let mut t = square();
@@ -157,7 +157,7 @@ fn move_change_and_remove() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.18] a
-/// collection is noded into a topology: crossing lines meet at a new node,
+/// collection is noded into a topology. Crossing lines meet at a new node,
 /// a polygon's ring bounds a face, a point inside it is an isolated node of
 /// that face, and a hole of the polygon is a face of its own.
 #[test]

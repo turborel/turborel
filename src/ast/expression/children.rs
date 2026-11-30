@@ -237,7 +237,9 @@ impl Predicate {
             }
             Predicate::Between { value, low, high, .. } => value.iter().chain(low).chain(high).for_each(f),
             Predicate::InList { value, list, .. } => value.iter().chain(list).for_each(f),
-            Predicate::Like { value, pattern, escape: third, .. } | Predicate::LikeRegex { value, pattern, flag: third, .. } => {
+            Predicate::Like { value, pattern, escape: third, .. }
+            | Predicate::LikeRegex { value, pattern, flag: third, .. }
+            | Predicate::Similar { value, pattern, escape: third, .. } => {
                 f(value);
                 f(pattern);
                 if let Some(e) = third {
@@ -250,6 +252,7 @@ impl Predicate {
             }
             Predicate::InSubquery { value, .. }
             | Predicate::Set { value, .. }
+            | Predicate::Normalized { value, .. }
             | Predicate::Type { value, .. }
             | Predicate::Xml { value, .. }
             | Predicate::XmlValid { value, .. }
@@ -283,6 +286,8 @@ impl Predicate {
             | Predicate::InList { .. }
             | Predicate::Like { .. }
             | Predicate::LikeRegex { .. }
+            | Predicate::Similar { .. }
+            | Predicate::Normalized { .. }
             | Predicate::JsonExists(_)
             | Predicate::IsJson(_)
             | Predicate::Distinct { .. }

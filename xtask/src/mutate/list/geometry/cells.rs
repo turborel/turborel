@@ -1,14 +1,14 @@
 //! The mutations of a prepared polygon's cell certificates (RULES.md
-//! R-TEST-9, D85): a row's crossings no longer flipping their rings'
+//! R-TEST-9, D85) cover a row's crossings no longer flipping their rings'
 //! parity, holes no longer taking a point out of their polygon, a
 //! crossing placed in the first column it may touch, a boundary cell's
 //! reference side inverted or shared by several rings, another polygon's
-//! hold ignored, the run and the rise near a point ignored, edges
-//! through the corners of its path misplaced, the interval trees' work no
-//! longer counted toward building them, a cell number's floor left
-//! unchecked where subtracting the shift rounds, and the records of cells
-//! several rings touch losing a point's edges, crossings, shell, hole
-//! order or another part's hold.
+//! hold ignored, the run and the rise near a point ignored, edges through
+//! the corners of its path misplaced, the interval trees' work no longer
+//! counted toward building them, a cell number's floor left unchecked
+//! where subtracting the shift rounds, and the records of cells several
+//! rings touch losing a point's edges, crossings, shell, hole order or
+//! another part's hold.
 
 use super::{Mutation, Package};
 

@@ -1,13 +1,14 @@
 //! The error function [XQueryFO §3], which raises an error a query names,
 //! and the trace function [XQueryFO §4].
 //!
-//! \[DESIGN\] RULES.md D106: an error a query raises is SQL/XML's XQuery
-//! error [ISO/IEC 9075-14:2006 draft §6.18 GR3], its message the error's
-//! QName as the URI `NS#LP` [XQueryFO §3] and its description; an error
-//! object is not returned, as [XQueryFO §3] leaves to the implementation.
-//! The trace data set, whose destination is implementation-defined
-//! [XQueryFO §4], is discarded: no statement's evaluation writes where
-//! another session or the server's log would read it.
+//! \[DESIGN\] RULES.md D106. An error a query raises is SQL/XML's XQuery
+//! error [ISO/IEC 9075-14:2006 draft §6.18 GR3]. Its message is the
+//! error's QName as the URI `NS#LP` [XQueryFO §3] and its description. An
+//! error object is not returned, as [XQueryFO §3] leaves to the
+//! implementation. The trace data set, whose destination is
+//! implementation-defined [XQueryFO §4], is discarded. So no statement's
+//! evaluation writes where another session or the server's log would read
+//! it.
 
 use super::super::error::{ErrorCode, error, named_error};
 use super::super::functions::Context;
@@ -19,9 +20,9 @@ use crate::xml::{Atomic, Primitive, Sequence};
 /// The functions of [XQueryFO §3, §4].
 pub(super) const FUNCTIONS: [Builtin; 2] = [Builtin::function("error", 0, 3, raise), Builtin::function("trace", 2, 2, trace)];
 
-/// The error the QName `name` names, described by `description`: of the
-/// namespace of XQuery's errors, as the library raises its own; else as
-/// the URI `NS#LP` [XQueryFO §3].
+/// The error the QName `name` names, described by `description`. One of
+/// the namespace of XQuery's errors is named as the library names its own.
+/// Any other is named as the URI `NS#LP` [XQueryFO §3].
 fn raised(name: &Atomic, description: &str) -> SqlError {
     let local = name.lexical.split_once(':').map_or(&*name.lexical, |(_, l)| l);
     match name.namespace.as_deref() {
@@ -36,8 +37,8 @@ fn raised(name: &Atomic, description: &str) -> SqlError {
 ///
 /// # Errors
 ///
-/// Always: the error named; err:XPTY0004 of an argument of the wrong
-/// type.
+/// Always. It is the error named, or err:XPTY0004 of an argument of the
+/// wrong type.
 fn raise(_: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
     let description = match args.get(1) {
         Some(given) => string(given)?,

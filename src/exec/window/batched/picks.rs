@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-2:2023 §6.10, §9.23 SR5] Rank functions, LEAD and LAG and
 //! the value functions over a partition held as vectors, every row's at
 //! once, as `window.rs` and `value.rs` find them row after row (RULES.md
-//! D560). A rank is arithmetic of the row's place and its peer group's;
+//! D560). A rank is arithmetic of the row's place and its peer group's.
 //! LEAD, LAG and a value function pick the argument of a row found by
 //! arithmetic, under IGNORE NULLS among the rows whose argument is not
 //! null, counted by a prefix count of them.
@@ -44,7 +44,7 @@ fn real(n: usize) -> f64 {
 }
 
 /// The rows of a lane whose value is not null, in order, and of each place
-/// how many are before it: one more than there are places.
+/// how many are before it, one more than there are places.
 struct NotNull {
     places: Vec<usize>,
     before: Vec<usize>,
@@ -64,16 +64,16 @@ impl NotNull {
         NotNull { places, before }
     }
 
-    /// How many are before place `at`; all of a place past the last.
+    /// How many are before place `at`, or all of a place past the last.
     fn before(&self, at: usize) -> usize {
         self.before.get(at).copied().unwrap_or(self.places.len())
     }
 }
 
-/// [§6.10 GR1b] Adds to `out` LEAD or LAG `o` of each row of a partition:
+/// [§6.10 GR1b] Adds to `out` LEAD or LAG `o` of each row of a partition,
 /// the extent `extent` of the row `o.offset` rows after or before it,
 /// under IGNORE NULLS of those whose extent is not null, else its default
-/// of `defaults`; of an offset of 0, its own extent.
+/// of `defaults`, or of an offset of 0, its own extent.
 pub(in crate::exec::window) fn offsets(o: &Offset, (extent, defaults): (&Lane, &Lane), out: &mut Built) {
     let (len, offset) = (extent.len(), usize::try_from(o.offset).unwrap_or(usize::MAX));
     let not_null = o.ignore_nulls.then(|| NotNull::of(extent));
@@ -104,9 +104,9 @@ pub(in crate::exec::window) fn offsets(o: &Offset, (extent, defaults): (&Lane, &
 }
 
 /// [§6.10 GR1c, GR1d] Adds to `out` the value function `pick` of `count`
-/// over each of `frames`: the argument `arg` of its first, last or nth
-/// row, under IGNORE NULLS (`ignore`) of those whose argument is not null;
-/// null if there is none.
+/// over each of `frames`, the argument `arg` of its first, last or nth
+/// row, under IGNORE NULLS (`ignore`) of those whose argument is not null,
+/// or null if there is none.
 pub(in crate::exec::window) fn values((pick, count, ignore): (&Pick, Count, bool), arg: &Lane, frames: &[Ranges], out: &mut Built) {
     let not_null = ignore.then(|| NotNull::of(arg));
     for frame in frames {

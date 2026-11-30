@@ -1,8 +1,9 @@
-//! The replicated log of one replica (RULES.md D25, D57): the suites every
+//! The replicated log of one replica (RULES.md D25, D57). The suites every
 //! log passes, of `turborel-test-support`, run on it as the core runs them
-//! on its built-in logs, over a journal in memory and over the core's file
-//! log; then what is its own: its journal's entries, a replica made again
-//! from its journal, and what it refuses.
+//! on its built-in logs. They run over a journal in memory and over the
+//! core's file log. Then come the tests of what is its own. They cover its
+//! journal's entries, a replica made again from its journal, and what it
+//! refuses.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -54,10 +55,10 @@ impl LogKind for Replicated {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D57, `Log` contract, the replicated log
-/// of one replica, its journal in memory and in a file log: positions,
-/// reading back, syncs and truncation as the contract says; as durable as
-/// its journal.
+/// Verifies: [DESIGN] RULES.md D25, D57. The replicated log of one replica
+/// keeps the `Log` contract, its journal in memory and in a file log. Its
+/// positions, reading back, syncs and truncation are as the contract says.
+/// It is as durable as its journal.
 #[test]
 fn the_replicated_log_keeps_the_contract() {
     let memory = in_memory();
@@ -69,7 +70,7 @@ fn the_replicated_log_keeps_the_contract() {
     assert!(files.capabilities().durable);
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D57, the replicated log: a
+/// Verifies: [DESIGN] RULES.md D25, D57. The replicated log. A
 /// transaction's records appended, synced at the commit, and read back
 /// after the log is opened again, decode to what was written, in order.
 #[test]
@@ -78,11 +79,11 @@ fn records_go_through_the_replicated_log() {
     logs::records_go_through(&Replicated, &scratch.path("log"));
 }
 
-/// Verifies: [X3.135-1986 §8.2 GR3]; [DESIGN] RULES.md D25, D57: over the
+/// Verifies: [X3.135-1986 §8.2 GR3]; [DESIGN] RULES.md D25, D57. Over the
 /// replicated log, a transaction's changes are logged as made, then its
-/// commit record, synced; COMMIT SYNC OFF commits unsynced, a later sync
-/// covering it; a rollback and a failed statement are logged as such; a
-/// read logs nothing; definitions are logged and synced before they are
+/// commit record, synced. COMMIT SYNC OFF commits unsynced, a later sync
+/// covering it. A rollback and a failed statement are logged as such. A
+/// read logs nothing. Definitions are logged and synced before they are
 /// published.
 #[test]
 fn the_database_writes_the_replicated_log_as_any() {
@@ -93,29 +94,29 @@ fn the_database_writes_the_replicated_log_as_any() {
     logs::definitions_are_logged_before_they_are_published(in_memory());
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D57: with the replicated log, a
+/// Verifies: [DESIGN] RULES.md D25, D57. With the replicated log, a
 /// committed transaction's records are in its journal's files once COMMIT
-/// returns: the log opened anew holds its changes and its commit.
+/// returns. The log opened anew holds its changes and its commit.
 #[test]
 fn the_replicated_log_holds_what_was_committed() {
     let scratch = Scratch::new("replicated-holds");
     logs::a_log_holds_what_was_committed(&Replicated, &scratch.path("log"));
 }
 
-/// Verifies: [X3.135-1986 §4.16, §8.9]; [DESIGN] RULES.md D25, D57: a
+/// Verifies: [X3.135-1986 §4.16, §8.9]; [DESIGN] RULES.md D25, D57. A
 /// database recovered from the replicated log after a crash holds what was
-/// committed and only that, its definitions back; recovered again from the
-/// log grown since, the new rows too.
+/// committed and only that, its definitions back. Recovered again from the
+/// log grown since, it holds the new rows too.
 #[test]
 fn a_crashed_database_recovers_from_the_replicated_log() {
     let scratch = Scratch::new("replicated-recovery");
     logs::a_crashed_database_recovers_what_was_committed(&Replicated, &scratch.path("log"));
 }
 
-/// Verifies: [X3.135-1986 §4.16]; [DESIGN] RULES.md D25, D57: a database
+/// Verifies: [X3.135-1986 §4.16]; [DESIGN] RULES.md D25, D57. A database
 /// kept in a directory, its log replicated (`ReplicatedLogs`), closed
-/// cleanly, is reopened in place, its replica made again from its journal;
-/// one stopped without closing is recovered from it.
+/// cleanly, is reopened in place, its replica made again from its journal.
+/// One stopped without closing is recovered from it.
 #[test]
 fn a_database_with_a_replicated_log_reopens_and_recovers() {
     let scratch = Scratch::new("replicated-reopen");
@@ -124,8 +125,8 @@ fn a_database_with_a_replicated_log_reopens_and_recovers() {
     assert_eq!(Replicated.storage().unwrap().name(), STORAGE_NAME);
 }
 
-/// The entries a journal kept in `log` was given, as `LogJournal` writes
-/// them: a record at a position, a truncation, a state.
+/// An entry of tag `tag` as `LogJournal` writes it, at `at`, holding
+/// `bytes`. Tag 1 is a record at a position, 2 a truncation and 3 a state.
 fn entry(tag: u8, at: u64, bytes: &[u8]) -> Vec<u8> {
     let mut entry = vec![tag];
     if tag != 3 {
@@ -139,13 +140,13 @@ fn entry(tag: u8, at: u64, bytes: &[u8]) -> Vec<u8> {
     entry
 }
 
-/// Verifies: [DESIGN] RULES.md D57, the journal kept in a log: records
+/// Verifies: [DESIGN] RULES.md D57. The journal kept in a log. Records
 /// written at the position after the last, truncated, written again, and a
 /// state, are what it holds once opened again; `sync` returns each record
-/// made durable once, in order, those a state made durable too; an entry
+/// made durable once, in order, those a state made durable too. An entry
 /// of no tag known, cut short, at position 0, or writing past the
 /// position after the last while records are held, is refused (SQLCODE
-/// -916); a log whose first entry is a record at a later position begins
+/// -916). A log whose first entry is a record at a later position begins
 /// its window before it, as a log cut by retention does.
 #[test]
 fn the_journal_holds_what_its_writes_left() {
@@ -197,11 +198,11 @@ fn the_journal_holds_what_its_writes_left() {
     );
 }
 
-/// Verifies: [EXTENSION] RULES.md D57, the journal kept in a log: a mark
+/// Verifies: [EXTENSION] RULES.md D57. The journal kept in a log. A mark
 /// written before its record, for the position after the last, is the
 /// record's once that is written next, and void if the journal ends after
-/// it, or if any other entry follows it; a record written later at the
-/// position is another's, unmarked; a mark for a record held marks it.
+/// it, or if any other entry follows it. A record written later at the
+/// position is another's, unmarked. A mark for a record held marks it.
 #[test]
 fn a_mark_before_its_record_is_void_unless_the_record_follows() {
     let marked = |epoch: u64| Mark { epoch, configuration: vec![Member { id: ReplicaId(1), address: "a:1".into() }] };
@@ -240,12 +241,12 @@ fn a_mark_before_its_record_is_void_unless_the_record_follows() {
     );
 }
 
-/// Verifies: [DESIGN] RULES.md D57, a replica alone made again from its
-/// journal [VRR §4.3]: its view written as it first opened, it does not
-/// serve again in the view it served in, but takes the next view at
-/// once, there being no other replica to wait for, its records where
-/// they were; appends go on after them, committed as they are synced,
-/// and the next view is written to its journal.
+/// Verifies: [DESIGN] RULES.md D57 [VRR §4.3]. A replica alone is made
+/// again from its journal, its view written as it first opened. It does
+/// not serve again in the view it served in. It takes the next view at
+/// once, there being no other replica to wait for, its records where they
+/// were. Appends go on after them, committed as they are synced, and the
+/// next view is written to its journal.
 #[test]
 fn a_replica_alone_rejoins_in_the_next_view() {
     let journal: Arc<dyn Log> = Arc::new(MemoryLog::new());
@@ -267,9 +268,9 @@ fn a_replica_alone_rejoins_in_the_next_view() {
     assert_eq!(again.read_at(next).unwrap(), Some(b"after".to_vec()));
 }
 
-/// Verifies: [DESIGN] RULES.md D57, refusals of the replicated log: a new
-/// replica's journal holding an entry (SQLCODE -910); a consensus that
-/// does not serve alone, as a backup of a larger group (-910); a sync the
+/// Verifies: [DESIGN] RULES.md D57. Refusals of the replicated log. A new
+/// replica's journal holding an entry (SQLCODE -910). A consensus that
+/// does not serve alone, as a backup of a larger group (-910). A sync the
 /// group has not committed, as one of a larger group appending with no
 /// backup to hear it (-915).
 #[test]
@@ -287,9 +288,9 @@ fn the_replicated_log_refuses_what_it_cannot_be() {
     log.sync(Lsn(0)).unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D57, a failing journal: an append it cannot
+/// Verifies: [DESIGN] RULES.md D57. A failing journal. An append it cannot
 /// write fails (SQLCODE -915), and so does every call after that changes
-/// the log, as the consensus counted on what the journal lost; a sync it
+/// the log, as the consensus counted on what the journal lost. A sync it
 /// cannot make fails so too. What the log holds is still read.
 #[test]
 fn a_failing_journal_stops_the_replicated_log() {
@@ -314,9 +315,9 @@ fn a_failing_journal_stops_the_replicated_log() {
     assert_eq!(unsynced.sync(at).err().map(|e| e.code), Some(Code::Io), "stopped");
 }
 
-/// A consensus of the test's own: it serves at its first tick, and answers
-/// an append with what `answer` gives, and every output the log carries
-/// out alone without changing anything.
+/// A consensus of the test's own. It serves at its first tick. It answers
+/// an append with what `answer` gives, which may be any output the log
+/// carries out alone.
 struct Scripted {
     answer: fn(Vec<u8>) -> Vec<Output>,
 }
@@ -340,9 +341,9 @@ impl Consensus for Scripted {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D57, the replicated log carries out a
-/// consensus's outputs as its contract says: an append refused, or given
-/// no position, fails (SQLCODE -910); frames, deliveries, outcomes, state
+/// Verifies: [DESIGN] RULES.md D57. The replicated log carries out a
+/// consensus's outputs as its contract says. An append refused, or given
+/// no position, fails (SQLCODE -910). Frames, deliveries, outcomes, state
 /// fetches, events to the operator and a change of role change nothing
 /// the log holds.
 #[test]
@@ -375,15 +376,15 @@ fn the_replicated_log_carries_out_what_its_consensus_says() {
     assert_eq!(Scripted { answer: |_| vec![] }.name(), "scripted");
 }
 
-/// Verifies: [EXTENSION] RULES.md D1413, the journal kept in a log: the
+/// Verifies: [EXTENSION] RULES.md D1413. The journal kept in a log. The
 /// position its database was last given the records through
 /// (`Journal::delivered`) is what it holds once opened again, the highest
 /// written, no further than a truncation or the records it holds, and
 /// none once retention begins the log again before it, the records after
-/// a state transfer's; written between a mark and its record, it leaves
-/// the mark the record's. A regression test: a replica's database, opened
-/// again, recovered from its checkpoint alone, though its journal held
-/// records it had been given committed.
+/// a state transfer's. Written between a mark and its record, it leaves
+/// the mark the record's. Regression test (R-TEST-7). A replica's
+/// database, opened again, recovered from its checkpoint alone, though its
+/// journal held records it had been given committed.
 #[test]
 fn the_journal_holds_where_its_database_was_given_the_log() {
     let log: Arc<dyn Log> = Arc::new(MemoryLog::new());

@@ -131,10 +131,10 @@ fn values(cx: Context<'_>, rows: &[ValuesRow], nesting: &Nesting<'_>) -> Result<
         let object = objects.and_then(|o| o.get(k)).map(|o| o.desc.data_type.clone());
         // [EXTENSION] A column of a type beyond the standard keeps its
         // type. Each value was found assignable to it, a character string
-        // too (RULES.md D53), though [ISO/IEC 9075-2:2023 §9.5] would not
-        // combine the two. A column of the JSON type keeps its type too,
-        // because a character string's JSON text is stored in it as CAST
-        // makes it (RULES.md D89).
+        // too (RULES.md D53), though §9.3 would not bring the two together.
+        // A column of the JSON type keeps its type too, because a character
+        // string's JSON text is assignable to it [ISO/IEC 9075-2:2023
+        // §4.8.2] (RULES.md D89).
         let kept = object.as_ref().filter(|t| matches!(t, DataType::Extension(_) | DataType::Json));
         let data_type = if let Some(kept) = kept {
             kept.clone()

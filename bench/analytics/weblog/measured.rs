@@ -1,8 +1,8 @@
 //! The figures of the web log (`weblog.rs`), each measured on 2026-11-26
 //! from the first 24,000,000 rows of the reference log the queries were
-//! written for, a log of 99,997,497 page views of July 2013: how often
-//! the values of each key occur, the values each column holds most often,
-//! how long the texts are and how many of their characters take two
+//! written for, a log of 99,997,497 page views of July 2013. They give how
+//! often the values of each key occur, the values each column holds most
+//! often, how long the texts are and how many of their characters take two
 //! octets, and a few counts of pairs that say which keys go together.
 //! Nothing here is chosen, and a figure fitted to a measured count says
 //! which count.

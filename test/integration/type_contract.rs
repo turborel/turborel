@@ -38,7 +38,7 @@ pub(crate) fn type_contract(t: &DataType, values: &[Value]) {
 }
 
 /// Checks the contract of `t`'s kind on `t` and `values` but for keys and
-/// anchors: its parameters, assignment, and value and record bytes. The
+/// anchors, which are its parameters, assignment, and value and record bytes. The
 /// values, assigned to `t` first, are returned. Two values are the same
 /// if they are written alike and compare equal, or unknown, as a row of a
 /// null field does.
@@ -69,8 +69,8 @@ fn exact(units: i128, scale: u32) -> Value {
     Value::Exact(Decimal::new(units, scale))
 }
 
-/// Verifies: [DESIGN] RULES.md R-SAFE-3, D53: CHARACTER keeps the
-/// `SqlType` contract: on strings empty, short, of trailing spaces, of
+/// Verifies: [DESIGN] RULES.md R-SAFE-3, D53. CHARACTER keeps the
+/// `SqlType` contract on strings empty, short, of trailing spaces, of
 /// characters below the space and beyond ASCII.
 #[test]
 fn character_keeps_the_type_contract() {
@@ -79,7 +79,7 @@ fn character_keeps_the_type_contract() {
 }
 
 /// Verifies: [DESIGN] RULES.md R-SAFE-3, D53; [ISO/IEC 9075:1992 §8.2 GR3a]
-/// CHARACTER VARYING keeps the `SqlType` contract: on strings empty, of
+/// CHARACTER VARYING keeps the `SqlType` contract on strings empty, of
 /// spaces, of trailing spaces, of characters below and above the space,
 /// beyond ASCII, longer than a key's chunk.
 #[test]
@@ -94,7 +94,7 @@ fn octets<const N: usize>(hexits: [&str; N]) -> Vec<Value> {
 }
 
 /// Verifies: [DESIGN] RULES.md R-SAFE-3, D53; [ISO/IEC 9075-2:2023 §8.2
-/// GR5] BINARY keeps the `SqlType` contract: on binary strings of its
+/// GR5] BINARY keeps the `SqlType` contract on binary strings of its
 /// length, all X'00', all X'FF', X'00' octets amid others.
 #[test]
 fn binary_keeps_the_type_contract() {
@@ -102,7 +102,7 @@ fn binary_keeps_the_type_contract() {
 }
 
 /// Verifies: [DESIGN] RULES.md R-SAFE-3, D53; [ISO/IEC 9075-2:2023 §8.2
-/// GR5] BINARY VARYING keeps the `SqlType` contract: on binary strings
+/// GR5] BINARY VARYING keeps the `SqlType` contract on binary strings
 /// empty, of one octet, of X'00' octets trailing and leading, each
 /// beginning others.
 #[test]
@@ -112,7 +112,7 @@ fn binary_varying_keeps_the_type_contract() {
 }
 
 /// Verifies: [DESIGN] RULES.md R-SAFE-3, D53; [ISO/IEC 9075-2:2023 §4.5.2,
-/// §8.2 GR3] DECFLOAT keeps the `SqlType` contract: on 0, either sign, of
+/// §8.2 GR3] DECFLOAT keeps the `SqlType` contract on 0, either sign, of
 /// 34 digits, at the least and greatest exponents, and an exact number
 /// assigned, which compares equal to the DECFLOAT value it gives.
 #[test]
@@ -139,7 +139,7 @@ fn datetimes<const N: usize>(moment: Moment, texts: [&str; N]) -> Vec<Value> {
 }
 
 /// Verifies: [DESIGN] RULES.md R-SAFE-3, D53; [ISO/IEC 9075:1992 §8.2 GR5]
-/// DATE keeps the `SqlType` contract: on the first and last days, a leap
+/// DATE keeps the `SqlType` contract on the first and last days, a leap
 /// day, days either side of 1970.
 #[test]
 fn date_keeps_the_type_contract() {
@@ -148,7 +148,7 @@ fn date_keeps_the_type_contract() {
 
 /// Verifies: [DESIGN] RULES.md R-SAFE-3, D53; [ISO/IEC 9075:1992 §8.2 GR5]
 /// TIME and TIMESTAMP, WITH TIME ZONE or not, keep the `SqlType`
-/// contract: on midnight, fractions, displacements east and west, one
+/// contract on midnight, fractions, displacements east and west, one
 /// instant in two displacements.
 #[test]
 fn times_and_timestamps_keep_the_type_contract() {
@@ -168,7 +168,7 @@ fn intervals<const N: usize>(q: Qualifier, texts: [&str; N]) -> Vec<Value> {
 }
 
 /// Verifies: [DESIGN] RULES.md R-SAFE-3, D53; [ISO/IEC 9075:1992 §8.2 GR6]
-/// INTERVAL keeps the `SqlType` contract, of each class: on intervals
+/// INTERVAL keeps the `SqlType` contract, of each class, on intervals
 /// negative, zero, positive, and at the leading field's ends.
 #[test]
 fn intervals_keep_the_type_contract() {
@@ -179,8 +179,8 @@ fn intervals_keep_the_type_contract() {
     type_contract(&DataType::Interval(dt), &intervals(dt, days));
 }
 
-/// Verifies: [DESIGN] RULES.md R-SAFE-3, D53: NUMERIC keeps the `SqlType`
-/// contract: on numbers negative, zero, positive, of fewer fraction digits
+/// Verifies: [DESIGN] RULES.md R-SAFE-3, D53. NUMERIC keeps the `SqlType`
+/// contract on numbers negative, zero, positive, of fewer fraction digits
 /// than the scale, at the precision's ends.
 #[test]
 fn exact_numbers_keep_the_type_contract() {
@@ -188,8 +188,8 @@ fn exact_numbers_keep_the_type_contract() {
     type_contract(&DataType::Exact { precision: 9, scale: 2, spelled: Spelled::Numeric }, &numbers);
 }
 
-/// Verifies: [DESIGN] RULES.md R-SAFE-3, D53: FLOAT keeps the `SqlType`
-/// contract, at double and single precision: on numbers of either sign,
+/// Verifies: [DESIGN] RULES.md R-SAFE-3, D53. FLOAT keeps the `SqlType`
+/// contract, at double and single precision, on numbers of either sign,
 /// both zeros, and the largest.
 #[test]
 fn approximate_numbers_keep_the_type_contract() {
@@ -198,8 +198,8 @@ fn approximate_numbers_keep_the_type_contract() {
     type_contract(&DataType::Approximate { precision: 24, spelled: Spelled::Float }, &[-3.5, 0.0, 0.1, 1.0e30].map(Value::Approx));
 }
 
-/// Verifies: [DESIGN] RULES.md R-SAFE-3, D53: a type beyond the standard,
-/// a plug-in's, keeps the `SqlType` contract: the tests' IDENT.
+/// Verifies: [DESIGN] RULES.md R-SAFE-3, D53. A type beyond the standard,
+/// a plug-in's, keeps the `SqlType` contract. It is the tests' IDENT.
 #[test]
 fn a_plug_in_type_keeps_the_type_contract() {
     let ids = [[0_u8; 16], [1; 16], [0xff; 16], [0x7f; 16]].map(crate::ident::ident);
@@ -221,9 +221,9 @@ fn row<const N: usize>(fields: [Value; N]) -> Value {
     Value::Row(Arc::from(fields))
 }
 
-/// Verifies: [DESIGN] RULES.md R-SAFE-3, D53, D68: an array type keeps
+/// Verifies: [DESIGN] RULES.md R-SAFE-3, D53, D68. An array type keeps
 /// the `SqlType` contract but for keys, as no array is in one [ISO/IEC
-/// 9075-2:2023 §9.12 SR3]: on arrays empty, of one element, of a null
+/// 9075-2:2023 §9.12 SR3]. On arrays empty, of one element, of a null
 /// element, and nested, an array of arrays of character strings.
 #[test]
 fn arrays_keep_the_type_contract() {
@@ -235,7 +235,7 @@ fn arrays_keep_the_type_contract() {
 }
 
 /// `codec_contract` of `t` on `values`, none of which has a key, each its
-/// own anchor: of a type ordered by RELATIVE (RULES.md D81,
+/// own anchor, of a type ordered by RELATIVE (RULES.md D81,
 /// D120).
 pub(crate) fn type_contract_unkeyed(t: &DataType, values: &[Value]) {
     for v in codec_contract(t, values) {
@@ -253,9 +253,9 @@ fn type_contract_of_arrays(t: &DataType, values: &[Value]) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md R-SAFE-3, D53, D68: a row type keeps the
+/// Verifies: [DESIGN] RULES.md R-SAFE-3, D53, D68. A row type keeps the
 /// `SqlType` contract, its keys ordered field by field [ISO/IEC
-/// 9075-2:2023 §8.2 GR1b i]: on rows of fields equal in their first and
+/// 9075-2:2023 §8.2 GR1b i]. On rows of fields equal in their first and
 /// differing in their second, of a negative field, and nested; and but
 /// for keys and anchors on rows of a null field, which compare with no
 /// key.
@@ -272,9 +272,9 @@ fn rows_keep_the_type_contract() {
     type_contract(&nested, &[row([row([exact(1, 0)]), exact(2, 0)]), row([row([exact(0, 0)]), exact(9, 0)])]);
 }
 
-/// Verifies: [DESIGN] RULES.md R-SAFE-3, D53, D69: a distinct type keeps
+/// Verifies: [DESIGN] RULES.md R-SAFE-3, D53, D69. A distinct type keeps
 /// the `SqlType` contract as its source does [ISO/IEC 9075-2:2023 §4.9.2,
-/// §11.51 GR2c]: of an exact number and of a fixed-length character
+/// §11.51 GR2c]. Of an exact number and of a fixed-length character
 /// string, its values and keys its source's; an array of a distinct type
 /// [Feature S093] too, but for keys.
 #[test]
@@ -287,7 +287,7 @@ fn distinct_types_keep_the_type_contract() {
     type_contract_of_arrays(&monies, &[array([]), array([exact(1, 2), Value::Null])]);
 }
 
-/// Verifies: [DESIGN] RULES.md R-SAFE-3, D69: a distinct type of an array
+/// Verifies: [DESIGN] RULES.md R-SAFE-3, D69. A distinct type of an array
 /// type has no ordering, so it is comparable with nothing, not even itself
 /// [ISO/IEC 9075-2:2023 §4.9.5, §11.51 GR2c]; its parameters, values and
 /// record bytes still read back, and two distinct types of one source are
@@ -309,8 +309,8 @@ fn a_distinct_type_of_an_array_compares_with_nothing() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.4] [DESIGN] RULES.md R-SAFE-3,
-/// D53, D106: each XML type keeps the `SqlType` contract but for keys and
-/// anchors, which no XML value has: on documents, content and a value its
+/// D53, D106. Each XML type keeps the `SqlType` contract but for keys and
+/// anchors, which no XML value has, on documents, content and a value its
 /// serialization gives.
 #[test]
 fn xml_keeps_the_type_contract() {

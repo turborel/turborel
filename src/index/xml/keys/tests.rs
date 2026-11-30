@@ -1,11 +1,13 @@
 //! Tests of the byte forms of an XML index's keys.
 
+use std::ops::Bound;
+
 use super::*;
 use crate::index::xml::{Method, VALUE_PREFIX_BYTES};
 
 mod truncated;
 
-/// Verifies: [DESIGN] RULES.md D106: ordinals compare as bytes as the
+/// Verifies: [DESIGN] RULES.md D106. Ordinals compare as bytes as the
 /// numbers they write, their end below every one, and read back.
 #[test]
 fn ordinals_order_as_numbers() {
@@ -18,10 +20,10 @@ fn ordinals_order_as_numbers() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D106 [XQueryFO §7.3.1]: string keys order as
-/// strings do by code points, a string before every longer one it begins,
-/// a whole string's key before a cut one's of the same first octets, an
-/// octet 00 escaped; each reads back as one value.
+/// Verifies: [DESIGN] RULES.md D106 [XQueryFO §7.3.1]. String keys order as
+/// strings do by code points, a string before every longer one it begins, a
+/// whole string's key before a cut one's of the same first octets, an octet
+/// 00 escaped; each reads back as one value.
 #[test]
 fn strings_order_by_code_points() {
     let long = "z".repeat(VALUE_PREFIX_BYTES + 1);
@@ -40,7 +42,7 @@ fn strings_order_by_code_points() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D106 [XQueryFO §6.3]: number keys order as
+/// Verifies: [DESIGN] RULES.md D106 [XQueryFO §6.3]. Number keys order as
 /// numbers, -0 as 0, NaN unordered, below every number, and every number
 /// below every string.
 #[test]
@@ -53,10 +55,10 @@ fn numbers_order_as_numbers() {
     assert!(number_value(f64::NAN) < keys[0] && keys[8] < string_value(b"", VALUE_PREFIX_BYTES));
 }
 
-/// Verifies: [DESIGN] RULES.md D106 [XQuery §3.5.2] [XQueryFO §17.1.1]: a
-/// node's number is its value cast as an `xdt:untypedAtomic` to
-/// xs:double, white space collapsed, INF and -INF included; none of a
-/// value that does not cast, or is cut.
+/// Verifies: [DESIGN] RULES.md D106 [XQuery §3.5.2] [XQueryFO §17.1.1]. A
+/// node's number is its value cast as an `xdt:untypedAtomic` to xs:double,
+/// white space collapsed, INF and -INF included; none of a value that does
+/// not cast, or is cut.
 #[test]
 fn a_nodes_number_is_its_value_cast() {
     assert_eq!(number_of(b" 12.5 ", true), Some(12.5_f64));
@@ -69,9 +71,9 @@ fn a_nodes_number_is_its_value_cast() {
     assert_eq!(values_of(b"x", true)[1], vec![UNORDERED]);
 }
 
-/// Verifies: [DESIGN] RULES.md D106 [Pal et al. §3.2.1-§3.2.3]: each
-/// method's entry reads back as the path, value and row it was made of,
-/// in its own order of fields.
+/// Verifies: [DESIGN] RULES.md D106 [Pal et al. §3.2.1-§3.2.3]. Each
+/// method's entry reads back as the path, value and row it was made of, in
+/// its own order of fields.
 #[test]
 fn entries_read_back() {
     let value = string_value(b"x\0y", VALUE_PREFIX_BYTES);
@@ -86,7 +88,7 @@ fn entries_read_back() {
     assert_eq!(parse_entry(Method::Path, &[NAMES]).unwrap_err().sqlcode(), -916_i32);
 }
 
-/// Verifies: [DESIGN] RULES.md D106: an ORDPATH is read to its end, and an
+/// Verifies: [DESIGN] RULES.md D106. An ORDPATH is read to its end, and an
 /// entry's count is one when its value is empty.
 #[test]
 fn ordpaths_and_counts_read_back() {
@@ -105,11 +107,10 @@ fn malformed<T: std::fmt::Debug>(what: &str, result: Result<T>) {
     assert_eq!(result.expect_err(what).sqlcode(), -916_i32, "{what}");
 }
 
-/// Verifies: [DESIGN] RULES.md D106: an entry of each method cut short
-/// anywhere within its fields, a string value or a pathed entry cut
-/// short, a value of no kind, an ordinal longer than eight octets and a
-/// string of a bad end are each a malformed key, SQLCODE -916, never a
-/// panic.
+/// Verifies: [DESIGN] RULES.md D106. An entry of each method cut short
+/// anywhere within its fields, a string value or a pathed entry cut short,
+/// a value of no kind, an ordinal longer than eight octets and a string of
+/// a bad end are each a malformed key, SQLCODE -916, never a panic.
 #[test]
 fn keys_cut_short_are_malformed() {
     let value = string_value(b"x\0y", VALUE_PREFIX_BYTES);

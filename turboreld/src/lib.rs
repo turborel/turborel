@@ -1,22 +1,22 @@
-//! \[DESIGN\] `turboreld`, the turborel server's program (RULES.md D42): its
-//! command line, and a server run from it until it is told to stop, then
-//! the database closed. A library, `main.rs` its one caller, so tests
-//! reach all of it; the server itself is `turborel_server`'s, for any
-//! program to run.
+//! \[DESIGN\] `turboreld`, the turborel server's program (RULES.md D42). It
+//! is its command line, and a server run from it until it is told to stop,
+//! then the database closed. It is a library, `main.rs` its one caller, so
+//! tests reach all of it. The server itself is `turborel_server`'s, for
+//! any program to run.
 //!
 //! Where the server listens and its limits are the database's settings
-//! (RULES.md D36), as all its configuration is: `--set NAME=VALUE` sets
-//! one as the program starts, kept with the database as any setting is;
+//! (RULES.md D36), as all its configuration is. `--set NAME=VALUE` sets
+//! one as the program starts, kept with the database as any setting is.
 //! `--config FILE` sets those a file gives, in a subset of TOML, before
 //! (`config_file.rs`).
 //!
-//! Signals (Unix): SIGTERM, as Ctrl-C everywhere, stops the server, and a
-//! second hurries it (`Server::serve_until`); SIGHUP opens the `--log`
-//! file again, for a rotation that has moved it away, and takes TLS's
-//! certificate, key and client authorities again (`Tls::reload`), for a
-//! certificate renewed in place. Windows has no SIGHUP: a log there is
-//! rotated with the server stopped, and TLS's files are taken again as
-//! their settings change, as everywhere.
+//! On Unix, SIGTERM, as Ctrl-C everywhere, stops the server, and a second
+//! hurries it (`Server::serve_until`). SIGHUP opens the `--log` file again,
+//! for a rotation that has moved it away. It also takes TLS's certificate,
+//! key and client authorities again (`Tls::reload`), for a certificate
+//! renewed in place. Windows has no SIGHUP. A log there is rotated with the
+//! server stopped, and TLS's files are taken again as their settings
+//! change, as everywhere.
 //!
 //! Clients prove who they are by `password`, `scram-sha-256`,
 //! `scram-sha-256-plus` or `certificate`, or, with SERVER.TRUST_LOCAL ON,
@@ -49,7 +49,7 @@ use turborel_server::tls::Tls;
 
 /// The usage text.
 pub const USAGE: &str = "usage: turboreld (--dir PATH | --memory) [options]
-       turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... user COMMAND
+       turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... [--password-file FILE] user COMMAND
        turboreld --dir PATH [--keys DIR] reseal AUTH.TABLE
        turboreld --dir PATH [--keys DIR] rekey
        turboreld --dir PATH [--keys DIR] --restore TARGET [--backup ID] [--archive TARGET]
@@ -58,9 +58,11 @@ pub const USAGE: &str = "usage: turboreld (--dir PATH | --memory) [options]
 
   --dir PATH             serve the database kept in PATH, created if there is none
   --memory               serve a database kept nowhere, lost when the server stops
-  --owner NAME           with --memory, or a replicated database made as the group
-                         starts: make NAME its first user and owner, the password
-                         typed or read from standard input
+  --owner NAME           make NAME the first user and owner of a database that has
+                         none, as one this run creates, the password typed or read
+                         from standard input; a database that has one keeps it
+  --password-file FILE   read the password of --owner, user add or user password from
+                         FILE: all of it, but one line end at its close
   --set NAME=VALUE       set the database's setting NAME as the server starts, kept
                          with the database; more than once for more
   --config FILE          set the database's settings FILE gives, in a subset of TOML, as
@@ -74,7 +76,7 @@ pub const USAGE: &str = "usage: turboreld (--dir PATH | --memory) [options]
   --version              print the release
 
 User commands, on a database no server holds; a password is typed, or read from
-standard input:
+standard input or --password-file:
   user add NAME [--owner]   a user, the database's owner if asked
   user password NAME        a user's new password
   user drop NAME            drop a user
@@ -186,7 +188,7 @@ pub enum Command {
     /// A user command, on the database's directory (`users.rs`).
     User(Config, UserCommand),
     /// A table's rows sealed again, on the database's directory
-    /// (`reseal.rs`): the table, as written.
+    /// (`reseal.rs`), and the table, as written.
     Reseal(Config, String),
     /// The database's files written again in the formats its settings
     /// name now (`rekey.rs`).
@@ -200,18 +202,20 @@ pub enum Command {
 pub struct Config {
     /// Where the database is kept.
     pub store: Store,
-    /// Settings to set as the server starts: names and values.
+    /// Settings to set as the server starts, by name and value.
     pub settings: Vec<(String, Value)>,
     /// The configuration file of more settings to set, if any
     /// (`config_file.rs`).
     pub file: Option<PathBuf>,
-    /// The file the diagnostics are appended to; none for standard error.
+    /// The file the diagnostics are appended to, none for standard error.
     pub log: Option<PathBuf>,
     /// The directory of the encryption keys, if any.
     pub keys: Option<PathBuf>,
-    /// The owner made of a database kept nowhere as it is served, if any
+    /// The owner made of a database that has none as it is served, if any
     /// (`users.rs`).
     pub owner: Option<Owner>,
+    /// The file a password is read from, if any (`password_file.rs`).
+    pub password_file: Option<PathBuf>,
     /// The key of `keys` HMAC-SHA-256 is keyed by, if any.
     pub checksum_key: Option<String>,
 }
@@ -224,6 +228,7 @@ pub struct Config {
 pub fn parse(args: &[String]) -> Result<Command, String> {
     let (mut store, mut settings, mut action) = (None, Vec::new(), None);
     let (mut log, mut keys, mut owner, mut checksum_key, mut file) = (None, None, None, None, None::<PathBuf>);
+    let mut password_file = None;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         let mut value = || rest.next().ok_or_else(|| format!("{arg} needs a value"));
@@ -237,6 +242,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             "--log" => log = Some(PathBuf::from(value()?)),
             "--keys" => keys = Some(PathBuf::from(value()?)),
             "--owner" => owner = Some(Owner { name: value()?.clone(), password: None }),
+            "--password-file" => password_file = Some(PathBuf::from(value()?)),
             "--checksum-key" => checksum_key = Some(value()?.clone()),
             "user" | "reseal" | "rekey" | "--restore" | "--verify-backup" => {
                 action = Some(parse_action(arg, rest.as_slice())?);
@@ -250,11 +256,12 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         (store, _) => store.ok_or_else(|| format!("name --dir or --memory\n\n{USAGE}"))?,
     };
     if owner.is_some() && action.is_some() {
-        return Err(
-            "--owner makes the owner of a database served, kept nowhere or replicated: in a directory, user add NAME --owner".into()
-        );
+        return Err("--owner makes the owner as the server starts: a command on the directory makes one by user add NAME --owner".into());
     }
-    let config = Config { store, settings, file, log, keys, owner, checksum_key };
+    if password_file.is_some() && !(owner.is_some() || action.as_ref().is_some_and(Action::takes_password)) {
+        return Err("--password-file gives the password of --owner, user add or user password".into());
+    }
+    let config = Config { store, settings, file, log, keys, owner, password_file, checksum_key };
     Ok(match action {
         None => Command::Serve(config),
         Some(Action::User(command)) => Command::User(config, command),
@@ -270,6 +277,16 @@ enum Action {
     Reseal(String),
     Rekey,
     Backup(BackupCommand),
+}
+
+impl Action {
+    /// Whether it reads a password (RULES.md D1449).
+    fn takes_password(&self) -> bool {
+        match self {
+            Action::User(command) => command.takes_password(),
+            Action::Reseal(_) | Action::Rekey | Action::Backup(_) => false,
+        }
+    }
 }
 
 /// The action the word `word`, `rest` after it, asks for.
@@ -298,8 +315,8 @@ fn one_file(named: bool, path: &str) -> Result<Option<PathBuf>, String> {
     Ok(Some(PathBuf::from(path)))
 }
 
-/// The setting `NAME=VALUE` names, and its value: a whole number, any
-/// other number, or else a word.
+/// The setting `NAME=VALUE` names, and its value. The value is a whole
+/// number, any other number, or else a word.
 fn setting(text: &str) -> Result<(String, Value), String> {
     let (name, given) = text.split_once('=').ok_or_else(|| format!("--set takes NAME=VALUE, not {text}"))?;
     let value = match (given.parse::<i128>(), given.parse::<f64>()) {
@@ -313,16 +330,17 @@ fn setting(text: &str) -> Result<(String, Value), String> {
 /// Serves `config` until `stop` is done, hurried once `hurry` is
 /// (`Server::serve_until`), then closes the database, if it is kept
 /// somewhere. `ready` is given where it listens, once it does, its
-/// diagnostics have told `listening` and `stop` has been polled once; it
-/// runs on the server's runtime, so it should not wait long. From the
-/// start, SIGHUP opens the log file again (Unix): so before `ready`, and a
-/// signal sent once it is cannot end the process; SIGTERM sent then,
-/// heard by `signalled` from its first poll, stops it cleanly.
+/// diagnostics have told `listening` and `stop` has been polled once. It
+/// runs on the server's runtime, so it should not wait long. On Unix,
+/// SIGHUP opens the log file again from the start. So it does before
+/// `ready`, and a SIGHUP sent once `ready` is called cannot end the
+/// process. A SIGTERM sent then, heard by `signalled` from its first poll,
+/// stops it cleanly.
 ///
 /// # Errors
 ///
-/// What failed, for the operator: opening or closing the database, or
-/// listening.
+/// What failed, for the operator, in opening or closing the database, or
+/// in listening.
 pub fn run(
     config: &Config,
     ready: impl FnOnce(&[String]),
@@ -360,15 +378,15 @@ pub fn run(
 type Retaken = Arc<Mutex<Option<Arc<Tls>>>>;
 
 /// Does `work` with a server of `config`'s database, its settings set as
-/// `config` says; then closes the database, if it is kept somewhere,
+/// `config` says. Then it closes the database, if it is kept somewhere,
 /// whether `work` failed or not. On `hearing`'s runtime, if given, SIGHUP
 /// opens the log file again from the start, and takes again the TLS its
 /// slot holds.
 ///
 /// # Errors
 ///
-/// What failed, for the operator: opening or closing the database, setting
-/// a setting, or `work`.
+/// What failed, for the operator, in opening or closing the database, in
+/// setting a setting, or in `work`.
 fn within(config: &Config, hearing: Option<(&Runtime, &Retaken)>, work: impl FnOnce(Server) -> Result<(), String>) -> Result<(), String> {
     // Read first, so a file that is wrong touches nothing.
     let entries = config_file::entries(config)?;
@@ -385,12 +403,12 @@ fn within(config: &Config, hearing: Option<(&Runtime, &Retaken)>, work: impl FnO
     }
     db.set_diagnostics(Box::new(sink)).map_err(|e| e.to_string())?;
     let host_keys = register(&db, config)?;
-    // The server's settings declared before any is given: a replica's are
-    // read before the database is opened (RULES.md D57).
+    // The server's settings are declared before any is given, because a
+    // replica's are read before the database is opened (RULES.md D57).
     settings::declare(&db).map_err(|e| e.to_string())?;
     let given = config_file::given(&db, config, entries)?;
-    // Those read as the database is created or opened are set before it is;
-    // so are the files a replica presents (RULES.md D57), set again after
+    // Those read as the database is created or opened are set before it is.
+    // So are the files a replica presents (RULES.md D57), set again after
     // with the others of their kind, over any value recorded.
     let (early, late): (Vec<_>, Vec<_>) = given.iter().partition(|g| read_as_opened(&db, &g.name));
     let presented: Vec<&config_file::Given> =
@@ -426,10 +444,11 @@ fn within(config: &Config, hearing: Option<(&Runtime, &Retaken)>, work: impl FnO
 }
 
 /// Registers with `db` the plug-ins the program ships (RULES.md D26, D48,
-/// D460): the kernels of the widest vector instructions the processor has;
-/// LZ4; AES-256-GCM and ChaCha20-Poly1305 with the keys of `--keys`;
-/// SHA-256 and SHA-512; and HMAC-SHA-256 if `--checksum-key` names its key.
-/// The geometry types and their functions are built in.
+/// D460). They are the kernels of the widest vector instructions the
+/// processor has, and LZ4. They are AES-256-GCM and ChaCha20-Poly1305 with
+/// the keys of `--keys`, and SHA-256 and SHA-512. They are the cryptography
+/// of packages, and HMAC-SHA-256 if `--checksum-key` names its key. The
+/// geometry types and their functions are built in.
 pub(crate) fn register(db: &Database, config: &Config) -> Result<hosted::HostKeys, String> {
     db.register_kernels(Box::new(Simd::detect())).map_err(refused("the SIMD kernels"))?;
     db.register_encoding(Box::new(Lz4)).map_err(refused("LZ4"))?;
@@ -458,7 +477,7 @@ fn effect_of(db: &Database, name: &str) -> Option<Effect> {
 }
 
 /// Whether the setting `name` of `db` is read as a database is created or
-/// opened: so set before it is.
+/// opened, and so set before it is.
 fn read_as_opened(db: &Database, name: &str) -> bool {
     let settings = db.settings().unwrap_or_default();
     settings
@@ -468,7 +487,7 @@ fn read_as_opened(db: &Database, name: &str) -> bool {
 }
 
 /// Serves `server` where its settings say, until `stop`, hurried at
-/// `hurry`; `ready` told where it listens; its TLS, if any, put in
+/// `hurry`. `ready` is told where it listens. Its TLS, if any, is put in
 /// `retaken`, for SIGHUP to take again.
 async fn serve(
     server: Server,
@@ -480,11 +499,11 @@ async fn serve(
     let endpoints = listening::bind(server.database(), &native).await.map_err(|e| e.to_string())?;
     *retaken.lock().unwrap_or_else(PoisonError::into_inner) = endpoints.iter().find_map(|e| e.tls.clone());
     let names: Vec<String> = endpoints.iter().map(|e| e.listener.address()).collect();
-    // Ready as `stop` is first polled: once the server takes connections
-    // and has told `listening`, so that line goes to the log a rotation
+    // Ready as `stop` is first polled, once the server takes connections
+    // and has told `listening`. So that line goes to the log a rotation
     // signalled at once moves away. SIGHUP is heard already (`within`).
-    // `stop` is polled once before: it hears what stops the server from
-    // its first poll (`signalled`), so a SIGTERM sent as soon as the
+    // `stop` is polled once before, and it hears what stops the server from
+    // its first poll (`signalled`). So a SIGTERM sent as soon as the
     // program is ready stops it cleanly, neither ending the process nor
     // lost.
     let stop = async move {
@@ -499,11 +518,12 @@ async fn serve(
     Ok(())
 }
 
-/// \[DESIGN\] On Unix, SIGHUP heard on `runtime` from now on, each asking
-/// `reopener` to open the log file again: for a rotation, which moves the
-/// file away and then signals; and the TLS `retaken` holds to take its
-/// files again, on a blocking thread, for a certificate renewed in place;
-/// and no longer the end of the process it is by default.
+/// \[DESIGN\] On Unix, hears SIGHUP on `runtime` from now on. Each asks
+/// `reopener` to open the log file again, for a rotation, which moves the
+/// file away and then signals. Each also asks the TLS `retaken` holds to
+/// take its files again, on a blocking thread, for a certificate renewed
+/// in place. SIGHUP is then no longer the end of the process it is by
+/// default.
 ///
 /// # Errors
 ///
@@ -526,7 +546,7 @@ fn hangups(runtime: &Runtime, reopener: Reopener, retaken: Retaken) -> Result<()
     Ok(())
 }
 
-/// Off Unix there is no SIGHUP: a log is rotated with the server stopped,
+/// Off Unix there is no SIGHUP. A log is rotated with the server stopped,
 /// and TLS's files are taken again as their settings change.
 #[cfg(not(unix))]
 #[expect(clippy::unnecessary_wraps, reason = "fails as on Unix, where the signal may not be heard")]
@@ -536,8 +556,8 @@ fn hangups(_: &Runtime, reopener: Reopener, retaken: Retaken) -> Result<(), Stri
 }
 
 /// Done when the program is told to stop, or, polled once it has been, to
-/// hurry: Ctrl-C, or SIGTERM on Unix. If it cannot be told, it is done at
-/// once, rather than serve with no way to stop cleanly. Each signal is
+/// hurry, by Ctrl-C, or SIGTERM on Unix. If it cannot be told, it is done
+/// at once, rather than serve with no way to stop cleanly. Each signal is
 /// heard from its first poll on.
 pub async fn signalled() {
     #[cfg(unix)]
@@ -558,6 +578,7 @@ mod backup;
 pub mod config_file;
 mod hosted;
 mod opening;
+mod password_file;
 mod rekey;
 mod reseal;
 mod users;
@@ -569,6 +590,6 @@ pub use rekey::run_rekey;
 pub use reseal::{parse_reseal, run_reseal};
 pub use users::{Owner, UserCommand, parse_user, read_owner_password, run_user};
 
-// Unit tests: the command line read (RULES.md R-TEST-1).
+// Unit tests of the command line read (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

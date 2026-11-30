@@ -1,15 +1,16 @@
-//! \[EXTENSION\] `turborel extension`: the package manager of extensions
-//! (design document §13), run on the machine of a server, writing into
-//! its plug-in directory, the first of PLUGINS.DIRECTORIES. A package is a
-//! file, which the operator copies there as they like; there is no
+//! \[EXTENSION\] `turborel extension`, the package manager of extensions
+//! (RULES.md D171, D173). It runs on the machine of a server. It writes
+//! into its plug-in directory, the first of PLUGINS.DIRECTORIES. A package
+//! is a file, which the operator copies there as they like. There is no
 //! registry and nothing is fetched (RULES.md D260).
 //!
-//! * `args.rs`: its command line.
-//! * `installed.rs`: what the plug-in directory holds, and its lock.
-//! * `files.rs`: the package files given to install.
-//! * `commands.rs`: install, remove, autoremove and the lock's export;
-//!   `queries.rs`: list, info, license, verify and why.
-//! * `starter.rs`: new, a starter project; `author.rs`: pack and keygen.
+//! * `args.rs` reads its command line.
+//! * `installed.rs` reads what the plug-in directory holds, and its lock.
+//! * `files.rs` reads the package files given to install.
+//! * `commands.rs` runs install, remove, autoremove and the lock's export.
+//! * `queries.rs` runs list, info, license, verify and why.
+//! * `starter.rs` runs new, which writes a starter project.
+//! * `author.rs` runs pack and keygen.
 
 mod args;
 mod author;
@@ -35,8 +36,9 @@ pub struct Context {
     pub directories: Directories,
     /// PLUGINS.TRUSTED_KEYS and PLUGINS.REQUIRE_SIGNED.
     pub trust: Trust,
-    /// The directory paths given are taken from: `.` from the command
-    /// line, another of a program that runs the commands in place.
+    /// The directory the paths given are taken from. It is `.` from the
+    /// command line, or another of a program that runs the commands in
+    /// place.
     pub cwd: PathBuf,
 }
 

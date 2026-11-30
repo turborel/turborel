@@ -1,6 +1,6 @@
-//! Mutations of registered XML Schemas in the catalog: USAGE on them as
-//! an Access Rule checks it, granted and revoked, and the Information
-//! Schema's views of them (RULES.md R-TEST-9, D106).
+//! Mutations of registered XML Schemas in the catalog cover USAGE on
+//! them as an Access Rule checks it, granted and revoked, and the
+//! Information Schema's views of them (RULES.md R-TEST-9, D106).
 
 use super::{Mutation, Package};
 
@@ -32,7 +32,7 @@ pub const XML_SCHEMA_CATALOG: [Mutation; 10] = [
         package: Package::Core,
         breaks: "a grant made by a grant option revoked stays",
         file: "src/db/usage/xml_schemas.rs",
-        original: "        usage.retain(|u| usage_held(&held, sole(catalog, &u.grantor), owner).1);",
+        original: "        usage.retain(|u| holds(&held, sole(catalog, &u.grantor), owner).1);",
         replacement: "        usage.retain(|_| true);",
         integration: &["xml_schema_catalog::revoke_takes_the_grants_it_abandons"],
         unit: &[],

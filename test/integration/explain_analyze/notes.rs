@@ -1,11 +1,11 @@
 //! \[EXTENSION\] What an operator EXPLAIN ANALYZE counts shows beside its
-//! rows (RULES.md D620, D621): its batches and their mean rows, what it
-//! spilled past its work area, and what it read of an index.
+//! rows (RULES.md D620, D621). That is its batches and their mean rows,
+//! what it spilled past its work area, and what it read of an index.
 
 use super::{analyzed, database, op};
 use crate::common::exec;
 
-/// Verifies: [EXTENSION] RULES.md D621: a scan run by batches shows its
+/// Verifies: [EXTENSION] RULES.md D621. A scan run by batches shows its
 /// batches and their mean rows; run a row at a time, none.
 #[test]
 fn a_scan_by_batches_shows_its_batches() {
@@ -24,7 +24,7 @@ fn a_scan_by_batches_shows_its_batches() {
     assert!(!rowed.text.contains("batches="), "{}", rowed.text);
 }
 
-/// Verifies: [EXTENSION] RULES.md D621: an index scan shows the entries
+/// Verifies: [EXTENSION] RULES.md D621. An index scan shows the entries
 /// it took, the leaf pages of its tree it read, and the rows it fetched;
 /// a sequential scan no index reads.
 #[test]
@@ -40,7 +40,7 @@ fn an_index_scan_shows_its_reads() {
     assert_eq!(op(&seq, "SeqScan ANN.T").notes.entries, 0, "{}", seq.text);
 }
 
-/// Verifies: [EXTENSION] RULES.md D620: past a small work area, a sort and
+/// Verifies: [EXTENSION] RULES.md D620. Past a small work area, a sort and
 /// a grouping each show what they spilled, the runs and partitions they
 /// wrote, and the passes they read back; in a large one, nothing spilled.
 #[test]

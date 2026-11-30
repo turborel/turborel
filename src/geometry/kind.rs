@@ -1,15 +1,15 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2] The 27 geometry types,
-//! built in, each a kind of type through the SqlType contract (RULES.md
-//! D53) and one family (`value/types/family.rs`, RULES.md
-//! D120): ST_GEOMETRY, which GEOMETRY names too, and its
-//! subtypes. Every value is of one payload (`model/payload.rs`), whose
-//! type code is its most specific type; a value of a type is a value of
-//! each supertype, and is assigned to a site of a supertype as it is.
+//! built in. Each is a kind of type through the SqlType contract (RULES.md
+//! D53), and together they are one family (`value/types/family.rs`,
+//! RULES.md D120). The family is ST_GEOMETRY, which GEOMETRY names too,
+//! and its subtypes. Every value is of one payload (`model/payload.rs`),
+//! whose type code is its most specific type. A value of a type is a value
+//! of each supertype, and is assigned to a site of a supertype as it is.
 //!
-//! Values compare as their payloads' bytes here, for the keys and
-//! buckets the engine keeps of them; SQL compares them by
-//! ST_OrderingEquals [§5.1.65], EQUALS ONLY BY RELATIVE, which the binder
-//! calls (`binder/structured/orderings.rs`).
+//! Values compare as their payloads' bytes here, for the keys and buckets
+//! the engine keeps of them. SQL compares them by ST_OrderingEquals
+//! [§5.1.65], EQUALS ONLY BY RELATIVE, which the binder calls
+//! (`binder/structured/orderings.rs`).
 
 mod types;
 
@@ -22,8 +22,8 @@ use crate::value::{DataType, SqlType, Value};
 
 /// The name GEOMETRY, which names ST_GEOMETRY too [ISO/IEC 19125-2].
 pub const NAME: &str = "GEOMETRY";
-/// The bytes of a payload before its type code: the version, the SRID
-/// and the byte order.
+/// The bytes of a payload before its type code. They are the version, the
+/// SRID and the byte order.
 const CODE_AT: usize = 6;
 /// The bytes of a type code.
 const CODE_BYTES: usize = 4;
@@ -32,13 +32,13 @@ const DIMENSION_CODES: u32 = 1000;
 /// The codes of the seven kinds of x and y D85 reads itself.
 const BASIC: std::ops::RangeInclusive<u32> = 1..=7;
 
-/// A geometry type: one of the 27 of the hierarchy, as a kind of type.
+/// A geometry type, one of the 27 of the hierarchy, as a kind of type.
 #[derive(Debug)]
 pub struct GeometryType {
     kind: Kind,
 }
 
-/// The types, as `model::ALL` orders them: ST_GEOMETRY first.
+/// The types, as `model::ALL` orders them, ST_GEOMETRY first.
 pub static TYPES: [GeometryType; KINDS] = [
     GeometryType { kind: Kind::Geometry },
     GeometryType { kind: Kind::Point },
@@ -126,8 +126,8 @@ pub fn geometry_kind(t: &dyn SqlType) -> Option<Kind> {
     is_geometry(t).then(|| Kind::named(t.name())).flatten()
 }
 
-/// Whether the type `t` is a geometry type, of this family: by the
-/// family alone, so a row at a time costs no search of the kinds' names.
+/// Whether the type `t` is a geometry type, of this family. The family
+/// alone decides, so a row at a time costs no search of the kinds' names.
 pub fn is_geometry(t: &dyn SqlType) -> bool {
     let family: &dyn Family = &FAMILY;
     t.family().is_some_and(|f| std::ptr::addr_eq(f, family))
@@ -157,8 +157,8 @@ pub(crate) fn wrap(bytes: Vec<u8>) -> Value {
     Value::Extension(ExtensionValue { kind: GEOMETRY, bytes: bytes.into() })
 }
 
-/// The payload of a geometry value `v`: of a value of this family, by
-/// the family alone, so a row at a time costs no search of the kinds.
+/// The payload of a geometry value `v`, a value of this family. The family
+/// alone decides, so a row at a time costs no search of the kinds.
 pub(crate) fn payload(v: &Value) -> Option<&[u8]> {
     let Value::Extension(e) = v else { return None };
     is_geometry(e.kind).then(|| e.bytes.as_ref())
@@ -175,9 +175,10 @@ pub(super) fn geometry(v: &Value) -> Result<Geometry> {
     decode(payload(v).ok_or_else(|| invalid("expected a geometry value"))?)
 }
 
-/// The planar form of a payload: as D85 reads one of the seven kinds of
-/// x and y; else, or of one holding a part of another kind, the linear
-/// form of x and y of its model value (`Geom::linear`, `Geom::xy`).
+/// The planar form of a payload. One of the seven kinds of x and y is read
+/// as D85 reads it. Any other payload, or one holding a part of another
+/// kind, gives the linear form of x and y of its model value
+/// (`Geom::linear`, `Geom::xy`).
 pub(super) fn decode(bytes: &[u8]) -> Result<Geometry> {
     if code(bytes).is_some_and(|c| BASIC.contains(&c)) {
         let (srid, wkb) = model::header(bytes)?;

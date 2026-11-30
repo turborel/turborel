@@ -1,12 +1,12 @@
 //! \[DESIGN\] The chosen plan of a chain made a physical plan (RULES.md
-//! D303): each relation built by the planner, in the order its plan asks
-//! of it, and each join by its method, the conjuncts it judges over the
+//! D303). Each relation is built by the planner, in the order its plan asks
+//! of it. Each join is made by its method, the conjuncts it judges over the
 //! columns of its pair. A hash join builds the operand of fewer estimated
-//! rows unless the other's order was chosen, a LEFT join so becoming the
-//! RIGHT join of its operands swapped; an index nested-loop join whose
+//! rows unless the other's order was chosen, so a LEFT join may become the
+//! RIGHT join of its operands swapped. An index nested-loop join whose
 //! index cannot be probed by the left's values (`physical/indexed.rs`) is
-//! a hash join instead; a merge join's operand not in its key's order is
-//! sorted; a semi join or an antijoin is hashed, the left built if it has
+//! a hash join instead. A merge join's operand not in its key's order is
+//! sorted. A semi join or an antijoin is hashed, the left built if it has
 //! fewer rows, or probes an index. The columns of a join are its left
 //! operand's then its right's, a semi join's its left's alone, and a
 //! projection over the whole puts them back in the FROM clause's order.
@@ -24,8 +24,8 @@ use crate::physical::shown::Shown;
 use crate::physical::{MergeJoin, PhysicalPlanner, Plan};
 use crate::value::{CompOp, DataType};
 
-/// A realized plan: the plan, the relations whose columns it gives, in
-/// order, and the order of its rows.
+/// A realized plan. It holds the plan, the relations whose columns it gives
+/// in order, and the order of its rows.
 pub(super) struct Realized {
     pub(super) plan: Plan,
     pub(super) layout: Vec<usize>,
@@ -38,9 +38,9 @@ pub(super) struct Realized {
 }
 
 /// The equalities of columns true of every row of a join of kind `kind`
-/// of `l` and `r` judging `conds`: an inner join's are its operands' and
-/// those it judges; a LEFT join, a semi join and an antijoin keep each
-/// row of the left or fewer, so the left's; a FULL join none.
+/// of `l` and `r` judging `conds`. An inner join's are its operands' and
+/// those it judges. A LEFT join, a semi join and an antijoin keep each row
+/// of the left or fewer, so theirs are the left's. A FULL join has none.
 fn equated_below(kind: Kind, (l, r): (&Realized, &Realized), conds: &[Cond]) -> Vec<(usize, usize)> {
     match kind {
         Kind::Inner => {
@@ -60,7 +60,7 @@ fn joined_shape(l: &Realized, r: &Realized) -> String {
     if l.shape.is_empty() { String::new() } else { format!("({} {})", l.shape, r.shape) }
 }
 
-/// What realizing reads: the chain, the model, the table and the order
+/// What realizing reads, the chain, the model, the table and the order
 /// asked.
 pub(super) struct Context<'c> {
     pub(super) query: &'c Query,
@@ -126,14 +126,14 @@ impl Context<'_> {
     }
 
     /// The equalities of `conds` of a column of `left` and one of `right`,
-    /// as places in the columns of the pair, the right's among its own;
-    /// and the rest.
+    /// as places in the columns of the pair, the right's among its own, and
+    /// the rest.
     fn split_keys(&self, (left, right): (&[usize], &[usize]), conds: &[Cond]) -> (Vec<(usize, usize)>, Vec<Cond>) {
         let (mut keys, mut rest) = (Vec::new(), Vec::new());
         for c in conds {
             let pair = if let Cond::Compare(Expr::Column(a), CompOp::Eq, Expr::Column(b)) = c {
                 match (self.place_of(left, *a), self.place_of(right, *b), self.place_of(left, *b), self.place_of(right, *a)) {
-                    (Some(x), Some(y), _, _) | (_, _, Some(x), Some(y)) => Some((x, y)),
+                    (Some(x), Some(y), None | Some(_), None | Some(_)) | (None | Some(_), None | Some(_), Some(x), Some(y)) => Some((x, y)),
                     (None | Some(_), None | Some(_), None | Some(_), None | Some(_)) => None,
                 }
             } else {
@@ -147,9 +147,9 @@ impl Context<'_> {
         (keys, rest)
     }
 
-    /// The conjuncts a join of `sets` judges: its operator's condition's,
-    /// or the inner joins' conjuncts that read both, and, if none of them
-    /// is an equality of columns, the equalities their keys imply of a
+    /// The conjuncts a join of `l` and `r` judges. They are its operator's
+    /// condition's, or the inner joins' conjuncts that read both, and, if
+    /// none of them is an equality of columns, the equalities their keys imply of a
     /// column of each (`Model::implied_keys`, RULES.md D387, D776).
     fn conds(&self, op: Option<usize>, (l, r): (Set, Set)) -> Vec<Cond> {
         if let Some(cond) = op.and_then(|o| self.query.preds.get(o)).and_then(Option::as_ref) {
@@ -291,9 +291,9 @@ impl PhysicalPlanner<'_> {
         Realized { plan, layout, order: l.order, shape, equated: Vec::new() }
     }
 
-    /// An outer join, hashed on its equalities: the operand of fewer rows
-    /// built unless the left's order was chosen, a LEFT join so the RIGHT
-    /// join of its operands swapped.
+    /// An outer join, hashed on its equalities. The operand of fewer rows is
+    /// built unless the left's order was chosen, so a LEFT join may be the
+    /// RIGHT join of its operands swapped.
     fn outer_realized(
         &self,
         cx: &Context<'_>,
@@ -350,6 +350,7 @@ impl PhysicalPlanner<'_> {
         (l, r): (&Realized, &Realized),
         (conds, rows): (&[Cond], f64),
     ) -> Option<Realized> {
+        let outer = equi_kind(kind)?;
         let &[rel] = r.layout.as_slice() else { return None };
         let leaf = cx.query.leaves.get(rel)?;
         let (pairs, rest) = cx.split_keys((&l.layout, &r.layout), conds);
@@ -369,7 +370,7 @@ impl PhysicalPlanner<'_> {
         let width = cx.width(&l.layout);
         // The key's next column bounded by outer values (`indexed/bounded.rs`).
         let (probing, rest) = self.bounded(probing, rest, (width, &type_at));
-        let join = Equijoin { width, keys: &pairs, rest, outer: equi_kind(kind) };
+        let join = Equijoin { width, keys: &pairs, rest, outer };
         let plan = index_join(probing, join, (l.plan.clone(), rows), Shown::of(names.as_deref()));
         // A semi join's columns are its left's alone.
         let layout = if join_alone(kind) { l.layout.clone() } else { layout };
@@ -417,7 +418,7 @@ fn sorted(side: Realized, (key, class): (usize, usize), names: Option<&[String]>
     Plan::Sort { keys, detail, input: Box::new(side.plan), most: None }
 }
 
-/// How EXPLAIN shows a merge join: its key's equality, then the rest of
+/// How EXPLAIN shows a merge join, its key's equality and then the rest of
 /// its condition.
 fn merge_detail(shown: Shown<'_>, (left, right): (usize, usize), rest: Option<&Cond>) -> String {
     let key = shown.text(|names| format!("{} = {}", render_expr(&Expr::Column(left), names), render_expr(&Expr::Column(right), names)));
@@ -425,8 +426,8 @@ fn merge_detail(shown: Shown<'_>, (left, right): (usize, usize), rest: Option<&C
     format!("{key}{more}")
 }
 
-/// The name a relation is shown by: the qualifier of its first column's
-/// name, or its first column's name.
+/// The name a relation is shown by, the qualifier of its first column's
+/// name or its first column's name.
 fn label(plan: &crate::logical::LogicalPlan) -> String {
     let first = plan.names().into_iter().next().unwrap_or_default();
     first.rsplit_once('.').map_or(first.clone(), |(q, _)| q.to_owned())
@@ -438,13 +439,16 @@ fn is_key(c: &Cond, (left, right): (usize, usize)) -> bool {
     (*first, *second) == (left, right) || (*first, *second) == (right, left)
 }
 
-/// Which rows of its left an index join of kind `kind` gives.
-fn equi_kind(kind: Kind) -> EquiKind {
+/// Which rows of its left an index join of kind `kind` gives. A full join
+/// is none, as it keeps the right's unmatched rows, which no probe of the
+/// right's index finds.
+pub(super) fn equi_kind(kind: Kind) -> Option<EquiKind> {
     match kind {
-        Kind::Inner | Kind::Full => EquiKind::Inner,
-        Kind::Left => EquiKind::Left,
-        Kind::Semi => EquiKind::Semi,
-        Kind::Anti => EquiKind::Anti,
+        Kind::Inner => Some(EquiKind::Inner),
+        Kind::Left => Some(EquiKind::Left),
+        Kind::Semi => Some(EquiKind::Semi),
+        Kind::Anti => Some(EquiKind::Anti),
+        Kind::Full => None,
     }
 }
 

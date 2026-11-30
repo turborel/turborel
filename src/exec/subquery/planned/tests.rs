@@ -1,4 +1,4 @@
-//! Unit tests: what a runner keeps of a correlated subquery's plan after
+//! Unit tests of what a runner keeps of a correlated subquery's plan after
 //! each run, and the plan each run is given (RULES.md D675, R-TEST-1,
 //! R-TEST-8).
 
@@ -13,9 +13,10 @@ use crate::physical::same_shape;
 use crate::txn::NO_TRANSACTION;
 use crate::value::{CompOp, Decimal};
 
-/// A state whose table `A.U` (K INTEGER, W INTEGER) holds 200 rows: K
-/// unique if `unique`, else of 10 values, 20 rows each, indexed by the
-/// index `UK`; its subqueries decorrelated after more runs than any test's.
+/// A state whose table `A.U` (K INTEGER, W INTEGER) holds 200 rows. K is
+/// unique if `unique`, else of 10 values, 20 rows each, and indexed by the
+/// index `UK`. Its subqueries are decorrelated after more runs than any
+/// test's.
 fn state(unique: bool) -> Arc<State> {
     state_of(unique, 1_000_000)
 }
@@ -78,13 +79,13 @@ fn named(p: &Planned) -> &'static str {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D675: a correlated subquery learns its
-/// plan with slots over its first runs, each run given the plan made
-/// with its values, and once runs in a row agree, after the first, keeps it:
-/// each later run is given it filled with its value as it is, a probe of
-/// the index by that value, of the shape the plan made with it has, a
-/// decimal of another scale than the first value's not cast to its slot's
-/// type; a null's run is planned by it alone, the plan still kept.
+/// Verifies: [DESIGN] RULES.md D675. A correlated subquery learns its plan
+/// with slots over its first runs, each run given the plan made with its
+/// values. Once runs in a row agree, after the first, it keeps the plan.
+/// Each later run is given it filled with its value as it is, a probe of
+/// the index by that value, of the shape the plan made with it has, and a
+/// decimal of another scale than the first value's is not cast to its
+/// slot's type. A null's run is planned by it alone, the plan still kept.
 #[test]
 fn a_subquery_keeps_its_plan_once_its_runs_agree() {
     let st = state(false);
@@ -112,11 +113,11 @@ fn a_subquery_keeps_its_plan_once_its_runs_agree() {
     assert_eq!(shown(probe(&scaled)), shown(Some(&Probe::Compare { op: CompOp::Eq, value: half })), "of another scale, not cast");
 }
 
-/// Verifies: [DESIGN] RULES.md D675: a plan with slots that is one probe of
-/// a whole unique key is kept from the first run; a run whose value is of
+/// Verifies: [DESIGN] RULES.md D675. A plan with slots that is one probe of
+/// a whole unique key is kept from the first run. A run whose value is of
 /// another kind than its slot's is planned alone, by its value, and the
-/// plan stays kept. MC/DC pairs of fitting: a value of the kind fits; a
-/// null, or one of another kind, not.
+/// plan stays kept. MC/DC pairs of fitting. A value of the kind fits, and
+/// a null, or one of another kind, does not.
 #[test]
 fn a_unique_probe_is_kept_at_once_and_a_value_of_another_kind_is_planned_alone() {
     let st = state(true);
@@ -133,10 +134,10 @@ fn a_unique_probe_is_kept_at_once_and_a_value_of_another_kind_is_planned_alone()
     assert_eq!(format!("{:?}", probe(&plan)), format!("{:?}", probe(&custom)), "planned by its value");
 }
 
-/// Verifies: [DESIGN] RULES.md D675: a run whose value is null leaves the
-/// subquery untried, as a null tells no kind; one of a kind no slot takes,
-/// or of a plan holding a slot of its own, has it planned at each run;
-/// once planned at each run, it stays so.
+/// Verifies: [DESIGN] RULES.md D675. A run whose value is null leaves the
+/// subquery untried, as a null tells no kind. One of a kind no slot takes,
+/// or of a plan holding a slot of its own, has it planned at each run.
+/// Once planned at each run, it stays so.
 #[test]
 fn a_null_waits_and_a_kind_no_slot_takes_plans_each_run() {
     let st = state(false);
@@ -151,12 +152,13 @@ fn a_null_waits_and_a_kind_no_slot_takes_plans_each_run() {
     assert_eq!(named(&runner.planned(&sq, &[int(1)], Planned::Varies).1), "varies");
 }
 
-/// Verifies: [DESIGN] RULES.md D675: a subquery decorrelated after fewer
+/// Verifies: [DESIGN] RULES.md D675. A subquery decorrelated after fewer
 /// runs than a plan learns over is planned at each run until then, as its
 /// learning would cost more than it saves. MC/DC pairs of waiting for
-/// decorrelation: decorrelated soon, planned at each run; one that cannot
-/// be decorrelated, its outer reference in a comparison no key takes,
-/// learns; decorrelated after many runs, learns (as the tests above).
+/// decorrelation. One decorrelated soon is planned at each run. One that
+/// cannot be decorrelated, its outer reference in a comparison no key
+/// takes, learns. One decorrelated after many runs learns, as in the tests
+/// above.
 #[test]
 fn a_subquery_decorrelated_soon_is_planned_at_each_run() {
     let st = state_of(false, 8);
@@ -172,8 +174,9 @@ fn a_subquery_decorrelated_soon_is_planned_at_each_run() {
     assert_eq!(named(&later.planned(&subquery(), &[int(1)], Planned::Untried).1), "learning");
 }
 
-/// Verifies: [DESIGN] RULES.md D675: the slot of each kind an index places
-/// as it is takes a type of that kind, and of a null or another kind none.
+/// Verifies: [DESIGN] RULES.md D675. The slot of each kind an index places
+/// as it is takes a type of that kind, and that of a null or another kind
+/// takes none.
 #[test]
 fn outer_values_type_their_slots_by_kind() {
     let date = crate::value::datetime::Datetime { moment: Moment::Date, utc: 0, zone: 0, zoned: false, precision: 0 };
@@ -190,13 +193,13 @@ fn outer_values_type_their_slots_by_kind() {
     assert_eq!(slot_type(&Value::Row(Arc::from(vec![int(1)]))), None);
 }
 
-/// Verifies: [DESIGN] RULES.md D675: a kept plan fits a later value of its
+/// Verifies: [DESIGN] RULES.md D675. A kept plan fits a later value of its
 /// slot's kind whatever its precision, scale or length, as an index places
-/// each such value as it is, and no value of another kind: a date's slot
-/// takes no timestamp nor time, a timestamp's no date, a number's no
-/// string. MC/DC pairs of fitting by kind: a timestamp of another
+/// each such value as it is. It fits no value of another kind, so a date's
+/// slot takes no timestamp nor time, a timestamp's no date, and a number's
+/// no string. MC/DC pairs of fitting by kind. A timestamp of another
 /// precision fits a timestamp's slot, and one of another kind, a date's,
-/// not.
+/// does not.
 #[test]
 fn a_kept_plan_fits_values_of_its_slots_kinds_alone() {
     let date = crate::value::datetime::Datetime { moment: Moment::Date, utc: 0, zone: 0, zoned: false, precision: 0 };
@@ -213,9 +216,10 @@ fn a_kept_plan_fits_values_of_its_slots_kinds_alone() {
     assert!(of_text.fits(&[Value::Char("abcdef".into())]) && !of_text.fits(&[int(1)]));
 }
 
-/// Verifies: [DESIGN] RULES.md D892, D418: outer expressions naming the
+/// Verifies: [DESIGN] RULES.md D892, D418. Outer expressions naming the
 /// same slot, column or outer reference take the first's slot, and any
-/// other its own; a slot and a column of one number are not the same.
+/// other takes its own. A slot and a column of one number are not the
+/// same.
 #[test]
 fn a_variable_named_twice_is_one_slot() {
     use crate::logical::Slot;
@@ -228,4 +232,25 @@ fn a_variable_named_twice_is_one_slot() {
     assert_eq!(places(&outer), [0, 1, 2, 2, 4, 4, 6, 6]);
     let constants = [Expr::Const(int(1)), Expr::Const(int(1))];
     assert_eq!(places(&constants), [0, 1], "a constant is no name");
+}
+
+/// Verifies: [DESIGN] RULES.md D793. What a kept plan's subqueries settled is
+/// kept and found after a panic poisoned its lock, as every other lock of the
+/// executor is used then. Regression test (R-TEST-7).
+#[test]
+fn settled_plans_outlive_a_poisoned_lock() {
+    let kept = KeptSubqueries::default();
+    let poisoned = std::thread::scope(|scope| {
+        scope
+            .spawn(|| {
+                let _held = kept.0.lock();
+                panic!("poisons the lock");
+            })
+            .join()
+    });
+    assert!(poisoned.is_err());
+    assert!(kept.0.is_poisoned());
+    kept.put(7, &Planned::Varies);
+    assert!(matches!(kept.get(7), Some(Planned::Varies)));
+    assert!(kept.get(8).is_none());
 }

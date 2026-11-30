@@ -1,8 +1,8 @@
 //! \[EXTENSION\] An IVF index's options (RULES.md D41), set by `CREATE
 //! INDEX ... USING ivf WITH (...)` and changed by `ALTER INDEX ... SET`.
 //! The metric and the quantizer fix what a list stores, so they make the
-//! index anew; the rest change in place (`Ivf::tune`), a changed count of
-//! lists taking effect at the next maintenance's training. Defaults are
+//! index anew. The rest change in place (`Ivf::tune`), and a changed count
+//! of lists takes effect at the next maintenance's training. Defaults are
 //! the vector design document's (§10.4).
 
 use crate::catalog::IndexDesc;
@@ -27,7 +27,7 @@ pub const RERANK: &str = "IVF.RERANK";
 
 /// The group of its options.
 const GROUP: &str = "IVF";
-/// The quantizer option's value for none: lists keep full vectors.
+/// The quantizer option's value for none. Lists then keep full vectors.
 pub const NO_QUANTIZER: &str = "NONE";
 /// The default metric (the vector document's R10.2).
 pub const COSINE: &str = "COSINE";
@@ -149,7 +149,7 @@ mod tests {
     }
 
     /// Verifies: [EXTENSION] (RULES.md D41) every option is named once,
-    /// upper case under IVF.; unset options take the defaults; set ones
+    /// upper case under IVF; unset options take the defaults; set ones
     /// are read, words in any case; only the metric, the quantizer, the code
     /// bytes and NORMALIZED rebuild.
     #[test]

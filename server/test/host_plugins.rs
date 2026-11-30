@@ -1,9 +1,9 @@
 //! A host plug-in's listener and package cryptography against a real
 //! server and a real process of the example plug-in
-//! (`plugin/examples/plugin_example`): a client served through the
-//! program's own connections, its bytes relayed; and the program's
-//! digest pinned and checked by the host's own cryptography (RULES.md
-//! D229, D252, D254).
+//! (`plugin/examples/plugin_example`). A client is served through the
+//! program's own connections, its bytes relayed. The program's digest is
+//! pinned and checked by the host's own cryptography (RULES.md D229,
+//! D252, D254).
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -27,7 +27,7 @@ fn program() -> PathBuf {
     built
 }
 
-/// The host plug-in HOSTED of `objects` in `scratch`: its directory.
+/// The directory of the host plug-in HOSTED of `objects` in `scratch`.
 fn hosted(scratch: &Scratch, objects: &str) -> PathBuf {
     let dir = scratch.path("HOSTED");
     std::fs::create_dir_all(&dir).unwrap();
@@ -59,10 +59,10 @@ fn port(dir: &Path) -> u16 {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D254: a server listens through a host
-/// plug-in's listener beside its own: a client the program took is
-/// served, its requests and replies relayed in RELAY calls, the server's
-/// operator shown where it listens.
+/// Verifies: [EXTENSION] RULES.md D254. A server listens through a host
+/// plug-in's listener beside its own. A client the program took is
+/// served, its requests and replies relayed in RELAY calls. The server's
+/// operator is shown where it listens.
 #[test]
 fn a_client_is_served_through_a_host_plugins_listener() {
     let scratch = Scratch::new("host_listener");
@@ -79,7 +79,7 @@ fn a_client_is_served_through_a_host_plugins_listener() {
     server.stop();
 }
 
-/// Verifies: [EXTENSION] RULES.md D229, D252: a host plug-in bringing
+/// Verifies: [EXTENSION] RULES.md D229, D252. A host plug-in bringing
 /// package cryptography starts only with its program's digest pinned in
 /// PLUGINS.HOST, checked by the host's own cryptography as each process
 /// starts; a program of another digest is refused.

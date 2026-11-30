@@ -1,6 +1,6 @@
 //! \[DESIGN\] (RULES.md D668) A leaf of a chain once a phase of predicate
-//! transfer read it: its batches held, each with the rows the phase's
-//! filters kept of it, read once in the leaf's place; or, a leaf the phase
+//! transfer read it. It is its batches held, each with the rows the phase's
+//! filters kept of it, read once in the leaf's place. Or, of a leaf the phase
 //! could not hold within its work area, or did not read, its plan, read
 //! then with every filter the phase made for it told it, as a hash join
 //! tells its scan its runtime filters (`batch/runtime.rs`).
@@ -30,7 +30,7 @@ struct Inner {
     rows: Mutex<Option<Rows>>,
 }
 
-/// A leaf's rows: its batches held, or its plan and the filters it is told.
+/// A leaf's rows, its batches held, or its plan and the filters it is told.
 enum Rows {
     Held(Vec<Kept>),
     Told(Box<Plan>, Vec<Told>),
@@ -58,12 +58,12 @@ impl HeldLeaf {
         (self.0.columns.clone(), self.0.width)
     }
 
-    /// Its batches, given once: those held, or those of its plan, told its
+    /// Its batches, given once, those held, or those of its plan, told its
     /// filters, its columns decoded of the rows they keep alone.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if it was read before or its lock was poisoned; its
+    /// SQLCODE -910 if it was read before or its lock was poisoned, or its
     /// plan's errors.
     pub(in crate::exec) fn batches(&self, (db, tx): (&Db, TxId)) -> Result<Batches> {
         let rows = self.0.rows.lock().map_err(|_| broken("a held leaf's lock was poisoned"))?.take();

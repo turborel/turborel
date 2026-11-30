@@ -1,4 +1,4 @@
-//! The mutations of point operations (RULES.md R-TEST-9, D752): a kept
+//! The mutations of point operations (RULES.md R-TEST-9, D752). A kept
 //! plan is a point read only if it probes a whole unique key, and only
 //! while the setting asks for one; a column given twice is copied, not
 //! moved; and a kept write's object row is the one its read found.

@@ -1,9 +1,9 @@
-//! The VECTOR type: its declarations, formats, layouts and text forms, and
+//! The VECTOR type. Its declarations, formats, layouts and text forms, and
 //! what it refuses of them.
 
 use super::{error, got, table};
 
-/// Verifies: [EXTENSION] vector_standard §3.1 R3.1, R3.2, R3.3, §3.2: each
+/// Verifies: [EXTENSION] vector_standard §3.1 R3.1, R3.2, R3.3, §3.2. Each
 /// format, `*` and the layouts are declared, in any case, and
 /// VECTOR_DIMENSION_FORMAT and VECTOR_LAYOUT report what each column keeps;
 /// INFORMATION_SCHEMA.VECTOR_COLUMNS what each fixes (§16).
@@ -37,7 +37,7 @@ fn every_format_and_star_is_declared() {
     );
 }
 
-/// Verifies: [EXTENSION] vector_standard §5.1, §5.2, R5.6: a vector's text,
+/// Verifies: [EXTENSION] vector_standard §5.1, §5.2, R5.6. A vector's text,
 /// FROM_VECTOR and CAST to VARCHAR give back what CAST and TO_VECTOR read,
 /// dense and sparse, the shortest numbers that read back.
 #[test]
@@ -57,7 +57,7 @@ fn text_and_cast_round_trip() {
     );
 }
 
-/// Verifies: [EXTENSION] vector_standard §5.2 R5.1, R5.3: a character
+/// Verifies: [EXTENSION] vector_standard §5.2 R5.1, R5.3. A character
 /// string is stored in a VECTOR column by INSERT and UPDATE, and CAST
 /// changes a vector's format.
 #[test]
@@ -69,7 +69,7 @@ fn text_is_assigned_and_formats_cast() {
 }
 
 /// Verifies: [EXTENSION] vector_standard §3.1 R3.4, R3.8, §18 VEC-0001,
-/// VEC-0002: a type of a dimension count out of range, an unknown format
+/// VEC-0002. A type of a dimension count out of range, an unknown format
 /// or BINARY SPARSE is refused with SQLCODE -103.
 #[test]
 fn type_specifications_are_refused() {
@@ -81,9 +81,10 @@ fn type_specifications_are_refused() {
 }
 
 /// Verifies: [EXTENSION] vector_standard §3.2 R3.9, §5.2 R5.2, §18
-/// VEC-0003, VEC-0005, VEC-0006, VEC-0007: another dimension count is
+/// VEC-0003, VEC-0005, VEC-0006, VEC-0007. Another dimension count is
 /// 22000, a malformed literal, NaN among them, 22018, an element past
-/// FLOAT32's range or an INT8 element out of range or not whole 22003, each SQLCODE -301.
+/// FLOAT32's range or an INT8 element out of range or not whole
+/// 22003, each SQLCODE -301.
 #[test]
 fn bad_values_are_refused_with_their_states() {
     let (_db, a) = table("V VECTOR(2), I VECTOR(2, INT8)");

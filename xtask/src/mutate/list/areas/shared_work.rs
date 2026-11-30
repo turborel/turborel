@@ -1,12 +1,12 @@
 //! The mutations of work a statement does once where it did it for each
-//! row or each reference (RULES.md R-TEST-9): SUBSTRING and IN a list of
-//! strings evaluated of a vector's text (D1126), a filter's scalar
-//! subquery with no outer reference made a constant as its first row is
-//! judged (D1127), a subquery run once planned with its parts in parallel
-//! (D1128), and a grouping a filter's input and its subqueries compute
-//! alike computed once (D1129), strings looked for among a list's in
-//! order (D1131), and a filter's quiet scalar subqueries bound before a
-//! part's morsels (D1132). A chunk's texts copied at once (D1131) are
+//! row or each reference (RULES.md R-TEST-9) cover SUBSTRING and IN a
+//! list of strings evaluated of a vector's text (D1126), a filter's
+//! scalar subquery with no outer reference made a constant as its first
+//! row is judged (D1127), a subquery run once planned with its parts in
+//! parallel (D1128), and a grouping a filter's input and its subqueries
+//! compute alike computed once (D1129), strings looked for among a list's
+//! in order (D1131), and a filter's quiet scalar subqueries bound before
+//! a part's morsels (D1132). A chunk's texts copied at once (D1131) are
 //! with the texts a scan gathers (`unread_texts.rs`).
 
 use super::super::{Mutation, Package};
@@ -89,8 +89,8 @@ pub const SHARED_WORK: [Mutation; 16] = [
         package: Package::Core,
         breaks: "a grouping is written without the condition of a filter below it, so one under another filter is read as the same (D1129)",
         file: "src/exec/shared/written.rs",
-        original: "        pure_cond(cond, 0).then(|| write!(out, \"filter({cond:?} \").ok()).flatten()?;",
-        replacement: "        pure_cond(cond, 0).then(|| write!(out, \"filter( \").ok()).flatten()?;",
+        original: "        out.put_u8(FILTER);\n        put_cond(out, cond)?;\n",
+        replacement: "        out.put_u8(FILTER);\n",
         integration: &[],
         unit: &["exec::shared::tests::groupings_are_written_alike_only_of_the_same_plan"],
     },
@@ -157,7 +157,7 @@ pub const SHARED_WORK: [Mutation; 16] = [
     Mutation {
         name: "quiet-filter-nulls-unjudged",
         package: Package::Core,
-        breaks: "a column a filter below a set function compares is taken to may hold a null (D1132)",
+        breaks: "a column a filter below a set function compares is taken as one that may hold a null (D1132)",
         file: "src/optimizer/unnesting/quiet.rs",
         original: "        return conjuncts.iter().any(|c| rejects(c, column)) || filled(input, column, catalog, deeper);",
         replacement: "        return filled(input, column, catalog, deeper);",

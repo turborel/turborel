@@ -1,5 +1,5 @@
 //! The character classes of XML 1.0 Third Edition [XML 1.0 Appendix B],
-//! which make its names: a `Letter` is a `BaseChar` or an `Ideographic`
+//! which make its names. A `Letter` is a `BaseChar` or an `Ideographic`
 //! \[84\], and the other name characters are `CombiningChar`, `Digit` and
 //! `Extender`. Each table is a production's ranges as printed, sorted by
 //! code point so a character is found by binary search, a single

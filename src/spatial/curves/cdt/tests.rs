@@ -101,6 +101,6 @@ fn long_constraint_across_a_grid() {
     assert!(m.has_edge(a, b));
     m.legalize();
     assert!(m.has_edge(a, b) && is_constrained_delaunay(&m));
-    // Euler: 2n - h - 2 triangles for n points, h of them on the hull.
+    // By Euler's formula n points, h of them on the hull, make 2n - h - 2 triangles.
     assert_eq!(m.triangles().len(), 2 * 27 - 16 - 2);
 }

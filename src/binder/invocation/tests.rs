@@ -455,10 +455,10 @@ fn nondeterministic_function_makes_its_invocation_so() {
     let f = function("F", &[], "1");
     let not_so = database(vec![SqlRoutineDesc { deterministic: false, ..f.clone() }]);
     let (of_not_so, _) = invoked(&not_so, ("S", Purpose::Query), "S.F()").unwrap().unwrap();
-    assert!(!super::super::dependencies::deterministic(&of_not_so));
+    assert!(!super::super::dependencies::deterministic(&of_not_so, &*not_so.catalog));
     let so = database(vec![f]);
     let (of_so, _) = invoked(&so, ("S", Purpose::Query), "S.F()").unwrap().unwrap();
-    assert!(super::super::dependencies::deterministic(&of_so));
+    assert!(super::super::dependencies::deterministic(&of_so, &*so.catalog));
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60 GR1, §4.35.2] a body

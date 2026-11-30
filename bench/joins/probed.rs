@@ -1,12 +1,12 @@
-//! The measurement behind `PROBE_ROWS` (RULES.md D791): a correlated
-//! scalar subquery's run as one probe of a unique key, against a row of
-//! its decorrelated build, over inner tables of 1,000, 10,000 and 100,000
-//! rows, as an order line reads its item's price: the outer rows an
-//! UNNEST's, so the subquery stays one the runner runs. The probes are
-//! 100 outer rows' runs, never decorrelated; the build is one outer
-//! row's run of a table with no index, decorrelated at its first run, so
-//! it costs its scan and keyed table. The ratio of
-//! the rates is the rows built that cost one probe.
+//! The measurement behind `PROBE_ROWS` (RULES.md D791). A correlated
+//! scalar subquery runs as one probe of a unique key, against a row of its
+//! decorrelated build, over inner tables of 1,000, 10,000 and 100,000 rows,
+//! as an order line reads its item's price. The outer rows are an UNNEST's,
+//! so the subquery stays one the runner runs. The probes are 100 outer
+//! rows' runs, never decorrelated. The build is one outer row's run of a
+//! table with no index, decorrelated at its first run, so it costs its scan
+//! and keyed table. The ratio of the rates is the rows built that cost one
+//! probe.
 
 use super::harness::{Bench, Case};
 use super::joined;
@@ -37,8 +37,8 @@ pub fn sweep(bench: &Bench) {
     }
 }
 
-/// Schema P: X of `inner` rows, K its primary key if `keyed`; a keyed X's
-/// subquery never decorrelated, another's at its first run.
+/// Schema P with X of `inner` rows, K its primary key if `keyed`. A keyed
+/// X's subquery is never decorrelated, and another's is at its first run.
 fn database(inner: u64, keyed: bool) -> Database {
     let db = Database::new();
     let key = if keyed { ", PRIMARY KEY (K)" } else { "" };

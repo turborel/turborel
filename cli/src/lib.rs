@@ -1,10 +1,10 @@
 //! \[DESIGN\] `turborel`, the command-line client of the turborel server
-//! (RULES.md D46): SQL given on its command line, read from files or typed,
-//! run over a connection (`turborel_client`), one statement at a time, each
-//! a `<direct SQL statement>` [ISO/IEC 9075:1992 §20.1]; a query's rows
-//! shown as a table as they come; files' rows imported into tables
-//! (RULES.md D59). A library, `main.rs` its one caller, so
-//! tests reach all of it.
+//! (RULES.md D46). It runs SQL given on its command line, read from files
+//! or typed, over a connection (`turborel_client`). It runs one statement
+//! at a time, each a `<direct SQL statement>` [ISO/IEC 9075:1992 §20.1].
+//! It shows a query's rows as a table as they come. It imports files'
+//! rows into tables (RULES.md D59). It is a library, `main.rs` its one
+//! caller, so tests reach all of it.
 
 pub mod admin;
 mod args;
@@ -57,7 +57,7 @@ pub use split::Splitter;
 /// The usage text.
 pub const USAGE: &str = "usage: turborel [options]
 
-  -h, --host HOST        the server's host (default 127.0.0.1)
+  -h, --host HOST        the server's host (default localhost)
   -p, --port PORT        its port (default 7422)
       --socket PATH      the server's Unix socket, instead; on Windows, its named
                          pipe, as \\\\.\\pipe\\turborel
@@ -132,16 +132,16 @@ running. The program exits with 0 if every statement succeeded, 1 if any
 statement or row failed, 2 if the connection was lost, and 3 if
 STOP_ON_ERROR ended a script at a statement that failed.";
 
-/// How the end of typed input is given: Ctrl-D, or on Windows Ctrl-Z then
+/// How the end of typed input is given, Ctrl-D, or on Windows Ctrl-Z then
 /// Enter.
 #[cfg(not(windows))]
 const END_OF_INPUT: &str = "Ctrl-D";
 #[cfg(windows)]
 const END_OF_INPUT: &str = "Ctrl-Z then Enter";
 
-/// What the program prints as a typed session begins (RULES.md D46): the
-/// client and its licence, the server `connection` reached as `options`
-/// say, as whom, and how to end.
+/// What the program prints as a typed session begins (RULES.md D46). It
+/// names the client and its licence, the server `connection` reached as
+/// `options` say, as whom, and how to end.
 pub fn banner(options: &Options, connection: &Connected) -> String {
     let at = match &options.server {
         Server::Tcp { host, port, tls: Some(_) } => format!("at {host}:{port} over TLS"),
@@ -162,7 +162,7 @@ pub fn banner(options: &Options, connection: &Connected) -> String {
 ///
 /// # Errors
 ///
-/// Why it cannot: the server cannot be reached, or refuses the user.
+/// Why it cannot, as the server cannot be reached, or refuses the user.
 pub fn connect(options: &Options, typed: impl FnOnce() -> std::io::Result<String>) -> Result<Connected, String> {
     in_the_clear(options)?;
     let mut mechanism = mechanism(&options.credentials, typed)?;
@@ -172,10 +172,10 @@ pub fn connect(options: &Options, typed: impl FnOnce() -> std::io::Result<String
     })
 }
 
-/// \[DESIGN\] RULES.md D43: a password is proved only over TLS, a Unix
-/// socket or a named pipe, so one to be proved over plain TCP is refused
-/// before it is asked for (SQLSTATE 28000, as the server refuses it), the
-/// refusal naming the options that reach the server so.
+/// \[DESIGN\] A password is proved only over TLS, a Unix socket or a named
+/// pipe (RULES.md D43). So one to be proved over plain TCP is refused
+/// before it is asked for, with SQLSTATE 28000 as the server refuses it.
+/// The refusal names the options that reach the server so.
 fn in_the_clear(options: &Options) -> Result<(), String> {
     let password = matches!(options.credentials, Credentials::Ask | Credentials::Given(_));
     if !password || !matches!(options.server, Server::Tcp { tls: None, .. }) {
@@ -205,9 +205,9 @@ enum Unreached {
 }
 
 /// Connects to `server` as `user`, proved by `mechanism`, waiting on it as
-/// `timeouts` say: each of its addresses tried in turn, until one is
+/// `timeouts` say. Each of its addresses is tried in turn, until one is
 /// connected to or refuses. If none is reached, the failure says why of
-/// each: one address's, as a TLS handshake failed, is not hidden by
+/// each. So one address's, as a TLS handshake failed, is not hidden by
 /// another's, as one nothing listens at.
 fn reach(server: &Server, (user, mechanism): (&str, &mut dyn Mechanism), timeouts: Timeouts) -> Result<Connected, Unreached> {
     let mut failures: Vec<(String, Failure)> = Vec::new();
@@ -215,7 +215,7 @@ fn reach(server: &Server, (user, mechanism): (&str, &mut dyn Mechanism), timeout
         match connect_to_within(&target, user, mechanism, timeouts) {
             Ok(connection) => return Ok(connection),
             Err(failure) => {
-                // A refusal is the server's answer: no other address is tried.
+                // A refusal is the server's answer, so no other address is tried.
                 if failure.sqlstate != SqlState::CONNECTION_FAILURE.as_str() {
                     return Err(Unreached::Refused(failure));
                 }

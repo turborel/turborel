@@ -1,11 +1,12 @@
 //! \[DESIGN\] (RULES.md D1324) The plain set functions of a pair of
 //! groupings kept by the second's columns alone. A pair computes each
-//! set function without DISTINCT in parts (RULES.md D341): the first
-//! grouping, by the second's columns and the DISTINCT argument, kept a
-//! part's state a group, and the second merged the parts of each of its
-//! groups. A state a group of the first is a state a distinct value,
-//! grown, sent to the partitions and merged there, then merged again by
-//! the second, though the function asks one state a group of the second.
+//! set function without DISTINCT in parts (RULES.md D341). Unsided, the
+//! first grouping, by the second's columns and the DISTINCT argument,
+//! keeps a part's state a group, and the second merges the parts of each
+//! of its groups. A state a group of the first is a state a distinct
+//! value, grown, sent to the partitions and merged there, then merged
+//! again by the second, though the function asks one state a group of
+//! the second.
 //!
 //! Where every part is a column of counts or of exact totals, which
 //! merge in any order (RULES.md D1280), the first grouping keeps no
@@ -45,15 +46,15 @@ use crate::txn::TxId;
 /// that ended the reading, if one did.
 pub(super) type Probed = (Vec<Kept>, Option<SqlError>);
 
-/// The side of a pair: the first grouping's set functions, what they
-/// read of a batch by the second's columns, and each partition's groups.
+/// The side of a pair. It holds the first grouping's set functions, what
+/// they read of a batch by the second's columns, and each partition's groups.
 pub(super) struct Side {
     /// The first grouping's set functions, each a part.
     aggs: Vec<AggCall>,
     /// The second's columns as a batch of the pipeline holds them, the
     /// side's key, and what each part takes of a row.
     read: Read,
-    /// The seed its keys are hashed by: the first grouping's, each lane
+    /// The seed its keys are hashed by, the first grouping's, each lane
     /// of the key grouped unpadded as its column of the first's key is.
     seed: Seed,
     /// Of each of the second's set functions, the part it merges, if it
@@ -66,8 +67,8 @@ pub(super) struct Side {
 
 /// Of each of the second grouping's set functions `aggs`, taking `taken`
 /// of a group of the first, a row of its `width` grouping columns and
-/// then its parts, the part it merges whole: none if a function reads a
-/// part any other way, or two read one, so the first's groups must hold
+/// then its parts, the part it merges whole. They are none if a function
+/// reads a part any other way, or two read one, so the first's groups must hold
 /// their parts.
 fn merged_parts(aggs: &[AggCall], taken: &[Taken], width: usize) -> Option<Vec<Option<usize>>> {
     let mut from: Vec<Option<usize>> = Vec::with_capacity(aggs.len());
@@ -88,8 +89,8 @@ fn merged_parts(aggs: &[AggCall], taken: &[Taken], width: usize) -> Option<Vec<O
 
 impl Side {
     /// The side of the pair `grouping` is the first of, if its plain
-    /// functions are kept so: the second grouping reads the first's
-    /// groups as a batch, the first's are split among the partitions by
+    /// functions are kept so. They are if the second grouping reads the
+    /// first's groups as a batch, the first's are split among the partitions by
     /// the second's columns, so it crosses none, every set function of
     /// the first is a part kept as counts or exact totals, and each is
     /// read by the second only to be merged whole.
@@ -158,17 +159,14 @@ impl Side {
 }
 
 /// \[DESIGN\] (RULES.md D1324) The states a morsel's first groups would
-/// hold, against the lookups its side makes, at which the side is kept:
-/// kept where `saved * .1 >= lookups * .0`. A side looks up each of the
+/// hold, against the lookups its side makes, at which the side is kept.
+/// It is kept where `saved * .1 >= lookups * .0`. A side looks up each of the
 /// morsel's rows by its own key and merges each of its groups into its
 /// partition's table, a merge costing what grouping `DIRECT_ROWS` rows
 /// does (RULES.md D1247). It saves a state of each part for each group of
 /// the first, which a pair of parts grows, hands on, merges in its
-/// partition and merges again in the second grouping. Measured over one
-/// to five plain parts beside two grouping keys whose side keys recur,
-/// every pair that saved three states for five lookups or more ran
-/// faster sided, and every one that lost saved fewer, so the side is
-/// kept from there.
+/// partition and merges again in the second grouping. The decision gives
+/// the measure that chose it.
 const STATES_FOR_LOOKUPS: (usize, usize) = (3, 5);
 
 /// \[DESIGN\] (RULES.md D1324) Of the side's keys the later half of the
@@ -177,10 +175,8 @@ const STATES_FOR_LOOKUPS: (usize, usize) = (3, 5);
 /// made is a group the partitions' side tables grow by, which each later
 /// morsel's merge and the second grouping look up again. Where keys
 /// recur, the side's tables hold about the groups of a morsel, and stay
-/// beside the threads' caches. Measured over side keys of a thousand to a
-/// million values, pairs whose keys recurred one in two or more ran faster
-/// sided, and those that recurred one in seven or fewer slower, so the
-/// side is kept from one in four, between the two by their ratio.
+/// beside the threads' caches. One in four lies between the shares the
+/// decision measured faster and slower, by their ratio.
 const RECURRING: usize = 4;
 
 /// The pieces `whole` as its earlier and its later half, by rows.
@@ -226,11 +222,11 @@ impl Grouping {
     /// grouping's columns alone, if it is the first of a pair whose
     /// plain functions may be kept so (`Side::of`) and the first morsel
     /// of `pipeline` says the side is worth keeping (`Side::worth`), or
-    /// `forced` says so in its place, decided here once for the statement:
-    /// it computes none itself from then on, and its second grouping
+    /// `forced` says so in its place, decided here once for the statement.
+    /// It computes none itself from then on, and its second grouping
     /// takes them of the side. The morsel's batches are kept for its
     /// worker, which reads none again (`morsel_batches`). A pair that
-    /// keeps no side runs as before.
+    /// keeps no side runs unsided.
     ///
     /// # Errors
     ///
@@ -248,7 +244,7 @@ impl Grouping {
             }
         }
         let first = (self.read.as_ref().map_or(&[][..], |read| &read.groups), &self.seed);
-        // A morsel that failed to be read fails in its worker's hands, as before.
+        // A morsel that failed to be read fails in its worker's hands.
         let (worth, groups) = if failed.is_some() { (false, 0) } else { side.worth(first, &held, &Runner::new(db, tx)) };
         let outer: &mut Outer = self.outer.as_mut().ok_or_else(|| broken("a side of no pair"))?;
         outer.probed = Mutex::new(Some((held, failed)));
@@ -264,9 +260,9 @@ impl Grouping {
         Ok(())
     }
     /// \[DESIGN\] (RULES.md D1324) The batches of morsel `m` of
-    /// `pipeline`: the first morsel's as the probe read them, if it read
-    /// them, any other's read now; of a pair with a side, after the side
-    /// was fed them (`Side::fed`).
+    /// `pipeline`. They are the first morsel's as the probe read them, if
+    /// it read them, and any other's read now. Of a pair with a side they
+    /// come after the side was fed them (`Side::fed`).
     ///
     /// # Errors
     ///
@@ -290,7 +286,7 @@ impl Grouping {
     }
 }
 
-// Unit tests: which pairs are sided, and what a morsel's side holds
+// Unit tests of which pairs are sided, and what a morsel's side holds
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

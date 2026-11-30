@@ -1,13 +1,14 @@
-//! \[DESIGN\] Garbage collection under many sessions (RULES.md D29, D445):
-//! one transaction's end collects a table at a time, the others pass it
-//! over, and what they pass over is collected later; a table a batch of
-//! commits at a time, busy or quiet (D451, D920), what a batch leaves
-//! collected by the maintenance job's pass.
+//! \[DESIGN\] Garbage collection under many sessions (RULES.md D29, D445).
+//! One transaction's end collects a table at a time, the others pass it
+//! over, and what they pass over is collected later. A table is collected
+//! a batch of commits at a time, busy or quiet (D451, D920). What a batch
+//! leaves is collected by the maintenance job's pass.
 
 use std::thread;
 use std::time::{Duration, Instant};
 
 use turborel::db::Database;
+use turborel::error::Code;
 use turborel::threads::JobPolicy;
 
 use crate::common::rows;
@@ -21,9 +22,9 @@ const BATCH: usize = 64;
 /// (RULES.md D925).
 const BEHIND: usize = 256;
 
-/// Verifies: [DESIGN] RULES.md D29, D445: sixteen sessions changing the
+/// Verifies: [DESIGN] RULES.md D29, D445. Sixteen sessions changing the
 /// key of an index's rows at once, each end passing over a collection
-/// under way, leave no version behind: once they end, the maintenance
+/// under way, leave no version behind. Once they end, the maintenance
 /// pass collects the rest, and the index holds one entry a row.
 #[test]
 fn collections_passed_over_are_done_later() {
@@ -41,8 +42,11 @@ fn collections_passed_over_are_done_later() {
                 let s = db.session("APP");
                 for n in 0..40 {
                     let sql = format!("UPDATE T SET X = X + 1 WHERE ID = {}", (n * 5 + t * 3) % ROWS);
-                    while s.run(&sql).and_then(|_| s.commit()).is_err() {
-                        let _ = s.rollback();
+                    // Only a conflict with another thread's update is
+                    // run again.
+                    while let Err(e) = s.run(&sql).and_then(|_| s.commit()) {
+                        assert_eq!(e.code, Code::Conflict, "{sql}: {e}");
+                        s.rollback().unwrap();
                     }
                 }
             })
@@ -56,7 +60,7 @@ fn collections_passed_over_are_done_later() {
     assert_eq!(rows(&s, "SELECT SUM(X) FROM T"), Ok(vec!["640".to_owned()]));
 }
 
-/// Verifies: [DESIGN] RULES.md D450, D451, D920, D925: a session
+/// Verifies: [DESIGN] RULES.md D450, D451, D920, D925. A session
 /// collecting after its reply leaves its commit's garbage, and the
 /// versions' index entries, until it collects, and then until a batch is
 /// due, the horizon `BATCH` commits past it; a rollback's versions go at
@@ -91,7 +95,7 @@ fn a_session_collects_once_its_reply_is_sent() {
     assert_eq!(db.index_entries("T_X").unwrap(), 2, "the maintenance pass collected it");
 }
 
-/// Verifies: [DESIGN] RULES.md D453, D920: sixteen sessions that only
+/// Verifies: [DESIGN] RULES.md D453, D920. Sixteen sessions that only
 /// read, ending at once while a table's garbage awaits collection, collect
 /// nothing, as the end of a transaction that wrote nothing collects no
 /// table; the maintenance job, asked for by an end that left the table
@@ -128,7 +132,7 @@ fn reading_ends_leave_collection_to_the_maintenance_pass() {
     assert_eq!(db.index_entries("T_X").unwrap(), ROWS, "every superseded version's entry taken back");
 }
 
-/// Verifies: [DESIGN] RULES.md D920: an end that leaves a table awaiting
+/// Verifies: [DESIGN] RULES.md D920. An end that leaves a table awaiting
 /// collection asks for the maintenance job once, the ends after it asking
 /// no more; once the job's pass has begun, the next such end asks again,
 /// so each batch left is collected.
@@ -149,9 +153,10 @@ fn the_maintenance_pass_is_asked_for_after_each() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D920, D55: under JOBS.POLICY AUTOMATIC the
+/// Verifies: [DESIGN] RULES.md D920, D55. Under JOBS.POLICY AUTOMATIC the
 /// maintenance job's thread makes the pass once its second is up, with no
-/// other transaction: the one commit's garbage, no batch due, is collected.
+/// other transaction. The one commit's garbage, no batch due, is
+/// collected.
 #[test]
 fn the_maintenance_thread_collects_a_quiet_table_after_its_time() {
     let db = busy(1);
@@ -166,12 +171,12 @@ fn the_maintenance_thread_collects_a_quiet_table_after_its_time() {
     assert_eq!(db.index_entries("T_X").unwrap(), 1, "collected by the job's thread");
 }
 
-/// Verifies: [DESIGN] RULES.md D451, D920, D925: a quiet table, no
+/// Verifies: [DESIGN] RULES.md D451, D920, D925. A quiet table, no
 /// transaction open in it, is collected a batch of commits at a time too,
-/// and by the maintenance job, not by the commits: each commit leaves its
+/// and by the maintenance job, not by the commits. Each commit leaves its
 /// garbage, the one that takes the horizon `BATCH` commits past the
-/// earliest too, and that one asks for the job, which the program runs
-/// and which collects all of it.
+/// earliest too. That one asks for the job, which the program runs and
+/// which collects all of it.
 #[test]
 fn a_batch_due_is_left_to_the_maintenance_pass() {
     let db = busy(1);
@@ -188,8 +193,8 @@ fn a_batch_due_is_left_to_the_maintenance_pass() {
     assert_eq!(rows(&w, "SELECT X FROM T"), Ok(vec![(BATCH + 1).to_string()]));
 }
 
-/// Verifies: [DESIGN] RULES.md D925: with the maintenance job not running
-/// (JOBS.POLICY PAUSED), a table's garbage is bounded all the same: the
+/// Verifies: [DESIGN] RULES.md D925. With the maintenance job not running
+/// (JOBS.POLICY PAUSED), a table's garbage is bounded all the same. The
 /// commit that finds its batch due for `BEHIND` commits collects it
 /// itself, its own garbage with it, and no commit before that does.
 #[test]
@@ -209,11 +214,11 @@ fn a_batch_long_due_is_collected_by_the_commit() {
     assert_eq!(rows(&w, "SELECT X FROM T"), Ok(vec!["0".to_owned()]));
 }
 
-/// Verifies: [DESIGN] RULES.md D29, D920: a batch never takes a version a
-/// reader may still read, at READ COMMITTED or at SERIALIZABLE: a
-/// transaction open since before the commits reads its version through
-/// every collection, a batch due and the maintenance pass, and once it
-/// ends the pass takes the version.
+/// Verifies: [DESIGN] RULES.md D29, D920. A batch never takes a version a
+/// reader may still read, whether the writers run at READ COMMITTED or at
+/// SERIALIZABLE. A SERIALIZABLE transaction open since before the commits
+/// reads its version through every collection, a batch due and the
+/// maintenance pass, and once it ends the pass takes the version.
 #[test]
 fn a_batch_keeps_what_an_open_transaction_reads() {
     for level in ["READ COMMITTED", "SERIALIZABLE"] {
@@ -251,7 +256,7 @@ fn busy(rows: usize) -> Database {
     db
 }
 
-/// Verifies: [DESIGN] RULES.md D451, D925: while a transaction is open in
+/// Verifies: [DESIGN] RULES.md D451, D925. While a transaction is open in
 /// a table and the maintenance job does not run, the ends of those that
 /// write it pass its garbage over until its batch has been due for
 /// `BEHIND` commits of the horizon, then one collects it.
@@ -266,7 +271,7 @@ fn a_busy_table_is_collected_a_batch_of_commits_at_a_time() {
     w.run("UPDATE T SET X = 1 WHERE ID = 0").unwrap();
     w.commit().unwrap();
     // Each round a reader begins in T, the other ends, and a commit that
-    // changes no key of T moves the clock: T is never without a
+    // changes no key of T moves the clock. So T is never without a
     // transaction open.
     for n in 1..=BATCH + BEHIND + 4 {
         rows(&readers[n % 2], "SELECT X FROM T").unwrap();
@@ -280,7 +285,7 @@ fn a_busy_table_is_collected_a_batch_of_commits_at_a_time() {
     assert_eq!(db.index_entries("T_X").unwrap(), 2, "collected once the batch was long due");
 }
 
-/// Verifies: [DESIGN] RULES.md D451: a table whose garbage passes the
+/// Verifies: [DESIGN] RULES.md D451. A table whose garbage passes the
 /// bound of versions is collected at the next end of a transaction that
 /// wrote it, however near the horizon; what it collected counts no more.
 #[test]
@@ -292,7 +297,7 @@ fn a_table_with_much_garbage_is_collected_at_once() {
     w.run("UPDATE T SET X = 1").unwrap();
     w.commit().unwrap();
     assert_eq!(db.index_entries("T_X").unwrap(), 5_000, "every old version's entry taken back");
-    // What was collected no longer counts: one more version waits.
+    // What was collected no longer counts, so one more version waits.
     w.run("UPDATE T SET X = 2 WHERE ID = 0").unwrap();
     w.commit().unwrap();
     assert_eq!(db.index_entries("T_X").unwrap(), 5_001, "the one old version's entry kept, no batch due");

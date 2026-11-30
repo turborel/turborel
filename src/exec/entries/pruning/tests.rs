@@ -1,4 +1,4 @@
-//! Unit tests of the entries a scan takes back: only of a row gone at
+//! Unit tests of the entries a scan takes back, which are only of a row gone at
 //! or before the horizon, the horizon read again past the one last read,
 //! and a key that cannot be decoded left (RULES.md R-TEST-1, R-TEST-2).
 
@@ -22,10 +22,10 @@ fn seven() -> Key {
     Key(vec![Value::Exact(Decimal::new(7, 0))])
 }
 
-/// Verifies: [DESIGN] RULES.md D837: an entry is taken back only of a row
-/// gone at or before the horizon. MC/DC of the two decisions: no deletion
-/// (`gone` none) takes nothing; a deletion past the horizon read again
-/// (`at > horizon` both times) takes nothing; one at the horizon, past the
+/// Verifies: [DESIGN] RULES.md D837. An entry is taken back only of a row
+/// gone at or before the horizon. MC/DC of the two decisions. No deletion
+/// (`gone` none) takes nothing. A deletion past the horizon read again
+/// (`at > horizon` both times) takes nothing. One at the horizon, past the
 /// horizon first read (0) but not the one read again, takes the entry.
 #[test]
 fn only_an_entry_of_a_row_gone_before_every_snapshot_is_taken_back() {
@@ -43,7 +43,7 @@ fn only_an_entry_of_a_row_gone_before_every_snapshot_is_taken_back() {
     assert!(pruning.prune(Some(horizon), &seven(), id), "an entry gone already is no failure");
 }
 
-/// Verifies: [DESIGN] RULES.md D837: an entry given as its key's bytes is
+/// Verifies: [DESIGN] RULES.md D837. An entry given as its key's bytes is
 /// decoded only of a row gone, and one that cannot be decoded is left.
 #[test]
 fn an_encoded_key_is_decoded_only_of_a_row_gone() {

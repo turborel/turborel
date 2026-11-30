@@ -1,8 +1,8 @@
-//! \[DESIGN\] RULES.md D364: rows put in the order of their normal keys,
+//! \[DESIGN\] (RULES.md D364) Rows put in the order of their normal keys,
 //! stably. Keys of at most 8 bytes are sorted as `u64`s, of at most 16 as
 //! `u128`s, each beside its row's place, by radix sort (`radix.rs`) if
-//! there are enough of them, else by comparison, the place breaking ties;
-//! longer keys as byte strings, each row's place sorted by its key and
+//! there are enough of them, else by comparison, the place breaking ties.
+//! Longer keys are sorted as byte strings, each row's place sorted by its key and
 //! then by itself. Rows of equal keys of strings longer than their bytes
 //! hold are then sorted by the comparator `ties`, stably, each run of
 //! them apart. The bytes every key shares first order nothing, so each
@@ -18,8 +18,8 @@ use super::radix;
 const RADIX_LEAST: usize = 512;
 
 /// The places, from 0, of `rows` rows whose keys `keys` holds, `width`
-/// bytes each, in the keys' order, rows of equal keys in their places' order;
-/// and if `truncates`, rows of equal keys ordered by `ties` of their
+/// bytes each, in the keys' order, rows of equal keys in their places'
+/// order, and if `truncates`, rows of equal keys ordered by `ties` of their
 /// places. None if the rows are more than a place holds.
 pub(in crate::exec::sort) fn order(
     (keys, rows): (&[u8], usize),
@@ -70,7 +70,7 @@ fn key(keys: &[u8], width: usize, place: u32) -> &[u8] {
 
 /// Each key of `keys`, `width` bytes, past its first `skip`, as an
 /// unsigned integer of `N` bytes, its bytes first and zeros after, by
-/// `of`; beside its place.
+/// `of`, beside its place.
 fn packed<K, const N: usize>(keys: &[u8], (width, skip): (usize, usize), of: impl Fn([u8; N]) -> K) -> Vec<(K, u32)>
 where
     K: radix::Key,

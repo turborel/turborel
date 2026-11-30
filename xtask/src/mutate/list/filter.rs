@@ -1,6 +1,6 @@
-//! The mutations of the `<filter clause>` (RULES.md R-TEST-9): the filter
-//! ignored by groups row by row, by a window's frames and by a nested
-//! window function's walk, a row the filter is unknown of taken, a
+//! The mutations of the `<filter clause>` (RULES.md R-TEST-9) cover the
+//! filter ignored by groups row by row, by a window's frames and by a
+//! nested window function's walk, a row the filter is unknown of taken, a
 //! filtered set function read by batches, a column a grouping set leaves
 //! out read as it is, and SR8's outer reference taken.
 

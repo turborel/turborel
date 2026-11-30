@@ -1,55 +1,14 @@
 //! How fast analytic queries run on the row store and on the column store
-//! (RULES.md D31), the same rows in each: a table of 16 columns and 200,000
-//! rows counted, summed by one column and by twelve, filtered to 1% by a column
-//! in the order the rows were written and by one scattered, to 10% by an
-//! indexed column, to 0.1% by it, summed of its index alone (RULES.md
-//! D34) and of another column, to 3 of its 10 groups by IN, by two columns compared,
-//! by LIKE of its CHARACTER column, a constant pattern and patterns not
-//! constant, grouped, and
-//! two of its columns read whole; joined with D, a table of a row or two
-//! for each group, by an inner join, the table its right operand, by
-//! LEFT, RIGHT and FULL outer joins, and as a product; joined with
-//! itself, its right operand past a work area of 1 MiB; DISTINCT of an
-//! expression; sorted by a scattered column, and by the column in the
-//! rows' order, ascending and descending, which FC's groups are sorted
-//! by and read in, forward and backward; EXCEPT and INTERSECT of
-//! half its keys; and one row fetched by its key, the transactional work
-//! beside them. Each is measured on F, a row store
-//! table, then on FC, a column store one; so is a grouping of W, of
-//! 400,000 rows, by its key, far more groups than the work area holds,
-//! and by 50,000 keys of 8 rows past 64 KiB, made partly as pieces, then
-//! of WC; and set functions of a column of runs of one value, RC's
-//! S, filtered by it and not; and DISTINCT set functions of F and FC
-//! (`analytics/distinct.rs`). Rates are of the tables' rows read, but the key's, of
-//! queries. JSON_VALUE of a member of the JSON type and of JSON text is
-//! measured too (`analytics/json.rs`), path search on a graph of a
-//! million edges (`analytics/graph.rs`), and GRAPH_TABLE queries on an
-//! LDBC SNB-style social network (`analytics/social.rs`), and queries run
-//! by morsels on several threads (`analytics/parallel.rs`). Run with `cargo
-//! xtask bench`, on the harness (RULES.md R-BENCH-1); with `ONLY_VAR` set
-//! to `social`, the social network's workloads alone, to `graph`, path
-//! search's on a graph in memory alone, to `unnesting`, correlated
-//! subqueries unnested and nested alone (`analytics/unnesting.rs`), to
-//! `parallel`, those run by morsels alone, to `distinct`, the DISTINCT
-//! set functions' alone, to `expressions`, expressions evaluated a
-//! vector at a time alone (`analytics/expressions.rs`), to `counts`, a
-//! row-store table counted and
-//! summed, its zones settled and not, alone (`analytics/counts.rs`),
-//! to `decode`, the column store's decoding alone (`analytics/decode.rs`),
-//! to `grouping`, groupings on one thread alone (`analytics/grouping.rs`),
-//! to `joins`, hash joins and their runtime filters alone
-//! (`analytics/joins.rs`), to `late`, a column store's selective
-//! queries, the columns they keep few rows of read late, alone
-//! (`analytics/late.rs`), to `skipping`, a large column store table's
-//! filters, by what they skip, alone (`analytics/skipping.rs`), to
-//! `sorts`, ORDER BY and top-N alone (`analytics/sorts.rs`), to
-//! `goals`, FETCH FIRST over filters, joins and groupings read in order
-//! and groupings streamed alone (`analytics/goals.rs`), to `costs`,
-//! the operators whose speeds the planner's weights stand for, and the
-//! weights they give, alone (`analytics/costs.rs`), to `weblog`, the
-//! queries of a web analytics service on its log of page views, which
-//! run only so (`analytics/weblog.rs`), or to `core`, the
-//! filters, groupings, joins and sorts of F and FC alone.
+//! (RULES.md D31). F is a row store table of 16 columns and 200,000 rows,
+//! and FC holds the same rows in the column store. Each core case runs on
+//! F and then on FC. The cases count, sum, filter, group, join, sort and
+//! fetch one row by its key. Groupings of W and WC run past the work area.
+//! RC holds runs of one value for the set functions over runs. Rates are of
+//! the rows read, and of queries for the fetches by key.
+//!
+//! The other workloads live in the modules beside this one, one module a
+//! workload. `ONLY_VAR` runs one of them alone. Run with `cargo xtask
+//! bench`, on the harness (RULES.md R-BENCH-1).
 
 #![allow(
     clippy::unwrap_used,
@@ -105,22 +64,19 @@ mod windows;
 use harness::{Bench, Case, scatter};
 use turborel::db::{Database, Session};
 
-/// The variable naming the workloads run alone: `social` for the social
-/// network's, `graph` for path search's on a graph in memory,
-/// `unnesting` for correlated subqueries', `parallel` for those run by
-/// morsels, `distinct` for the DISTINCT set functions', `expressions`
-/// for expressions over vectors, `counts` for a
-/// row-store table's counts, `decode` for the column store's decoding,
-/// `grouping` for groupings on one thread, `joins` for hash joins, `late`
-/// for a column store's selective queries, `skipping` for a large column
-/// store table's filters, `sorts` for ORDER BY and top-N, `bands` and
-/// `bands-large` for joins on comparisons by order, `goals` for FETCH
-/// FIRST and groupings read in order, `costs` for the planner's weights,
-/// `windows` for window functions of every frame type.
+/// The variable naming the workloads run alone. It takes `core` for the
+/// cases of F and FC, or the name of a module, one of `social`, `graph`,
+/// `unnesting`, `costs`, `counts`, `decode`, `parallel`, `late`, `joins`,
+/// `skipping`, `sorts`, `goals`, `windows`, `grouping`, `distinct`,
+/// `expressions` and `weblog`. It also takes `bands` and `bands-large` for
+/// the two sizes of `bands.rs`. Unset, every workload runs but `costs`,
+/// `skipping`, `bands-large` and `weblog`.
+/// `skipping`, `bands-large` and `weblog`.
 const ONLY_VAR: &str = "TURBOREL_BENCH_ANALYTICS_ONLY";
 
-/// What `ONLY_VAR` holds for the queries of a web log alone (`analytics/weblog.rs`), which run only so, reported as a
-/// benchmark of that name, so saving their results keeps the others'.
+/// What `ONLY_VAR` holds for the queries of a web log (`analytics/weblog.rs`).
+/// They run only alone and are reported as a benchmark of that name, so
+/// saving their results keeps the others'.
 const WEBLOG: &str = "weblog";
 /// Rows in the table F.
 const ROWS: u64 = 200_000;
@@ -183,7 +139,7 @@ fn main() {
 }
 
 /// Runs the workloads `only` names that need no table F, if it names
-/// one: whether it did.
+/// one, and says whether it did.
 fn alone(bench: &Bench, only: &str) -> bool {
     let run: fn(&Bench) = match only {
         "social" => social::workloads,
@@ -282,9 +238,9 @@ fn measure(bench: &Bench, s: &Session, (table, keyed, label): (&str, &str, &str)
     });
 }
 
-/// Measures the filters by an indexed column of table `table`: to 10%,
-/// counted, and to 0.1%, summed of the column, which its index alone
-/// holds (RULES.md D34), and of another, their cases' names ending in
+/// Measures the filters by an indexed column of table `table`. One keeps
+/// 10% and counts it. Two keep 0.1% and sum the indexed column, which its
+/// index alone holds (RULES.md D34), or another. The cases' names end in
 /// `label`.
 fn by_index(bench: &Bench, s: &Session, (table, label): (&str, &str)) {
     for (name, sql) in [
@@ -329,9 +285,9 @@ fn pieced(bench: &Bench, s: &Session, (keyed, label): (&str, &str)) {
     s.run("SET MEMORY.WORK_BYTES = 4194304").unwrap();
 }
 
-/// Measures the operators that hold rows: sorts, EXCEPT and INTERSECT of
-/// table `table`, and a grouping by key of `keyed` past the work area,
-/// their cases' names ending in `label`.
+/// Measures the operators that hold rows. These are sorts, EXCEPT and
+/// INTERSECT of table `table`, and a grouping by key of `keyed` past the
+/// work area, their cases' names ending in `label`.
 fn holding(bench: &Bench, s: &Session, (table, keyed, label): (&str, &str, &str)) {
     let case = |name: &str| Case::new(format!("{name}{label}"), "rows");
     let run = |sql: String, rows: u64| {
@@ -390,16 +346,13 @@ fn fetched(s: &Session, sql: &str) -> u64 {
     rows
 }
 
-/// Schema B with tables F, in the row store, and FC, in the column store,
-/// each of the same `ROWS` rows: K its key; G one of 10 groups; B
-/// in the order the rows are written, FC's groups sorted by it
-/// (COLUMNSTORE.ORDER), C scattered; the others numbers of
-/// a few distributions, E exact with a fraction, and S text; and D, of the
-/// row store, a name for each group, two for group 1, and one of none;
-/// W, in the row store, and WC, in the column store, of `KEYS` rows each,
-/// K every key once and V one of 1,000; and RC, in the column store, of
-/// `ROWS` rows, S its key over 2,000, its groups sorted by S, so each
-/// chunk of S holds a few runs of one value.
+/// Schema B. F, in the row store, and FC, in the column store, hold the
+/// same `ROWS` rows. K is the key and G one of 10 groups. B is in the
+/// order the rows are written, and FC's groups are sorted by it
+/// (COLUMNSTORE.ORDER). C is scattered. The others are numbers of a few
+/// distributions, E exact with a fraction, and S is text. D, in the row
+/// store, names each group, twice for group 1, and once for none. W and
+/// WC are made by `keyed` and RC by `sorted_runs`.
 fn database() -> Database {
     let db = Database::new();
     db.schema(
@@ -449,7 +402,7 @@ fn database() -> Database {
     s.commit().unwrap();
     // FC's rows frozen, as the maintenance thread would have them.
     db.maintain().unwrap();
-    // H is k / 3: an index finds a tenth of the rows by 6667 of its values.
+    // H is k / 3, so an index finds a tenth of the rows by 6667 of its values.
     db.create_index("F_H", "B.F", &["H"], "btree").unwrap();
     db.create_index("FC_H", "B.FC", &["H"], "btree").unwrap();
     db

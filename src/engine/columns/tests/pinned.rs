@@ -17,7 +17,7 @@ fn stamp(n: i64) -> Value {
     Value::Datetime(Datetime { moment: Moment::Timestamp, utc: n, zone: 60, zoned: true, precision: 6 })
 }
 
-/// Columns of each encoding: their type and values.
+/// Columns of each encoding, their type and values.
 fn columns() -> Vec<(DataType, Vec<Value>)> {
     let null_every = |n: usize, every: usize, v: Value| if n.checked_rem(every) == Some(3) { Value::Null } else { v };
     vec![
@@ -67,7 +67,7 @@ fn digest(fields: impl Fn(&DataType, &[Value]) -> Fields<'static>) -> u64 {
 /// (RULES.md D1342).
 const PINNED: u64 = 7_271_383_335_892_886_586;
 
-/// Verifies: [DESIGN] RULES.md D31, D1144, D1148: the chunks of columns of
+/// Verifies: [DESIGN] RULES.md D31, D1144, D1148. The chunks of columns of
 /// every encoding, of integers narrow and wide, approximate numbers,
 /// texts few and many, CHARACTER strings, truth values and timestamps
 /// with time zone, nulls among them, are the chunks fields of a vector
@@ -77,10 +77,10 @@ fn chunks_are_pinned_byte_for_byte() {
     assert_eq!(digest(|t, values| Fields::of(t, values.iter()).unwrap()), PINNED);
 }
 
-/// Verifies: [DESIGN] RULES.md D1148: fields taken as they are of the
+/// Verifies: [DESIGN] RULES.md D1148. Fields taken as they are of the
 /// records `encode_record` writes of each value give the chunks fields of
-/// the values do, byte for byte, of every encoding; and their width is
-/// found of the records, a fixed column's chunks fixed.
+/// the values do, byte for byte, of every encoding. Their width is found
+/// of the records, so a fixed column's chunks are fixed.
 #[test]
 fn fields_of_records_are_fields_of_their_values() {
     let of_records = |t: &DataType, values: &[Value]| Fields::from_records(t, Cow::Owned(records(t, values)));

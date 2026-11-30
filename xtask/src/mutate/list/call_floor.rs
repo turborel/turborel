@@ -1,10 +1,10 @@
-//! The mutations of a statement's fixed cost (RULES.md R-TEST-9): the
-//! unnamed cursors a session keeps track of, the state overlaid with its
-//! own settings, and the tables of the INSERTs it runs directly, kept
+//! The mutations of a statement's fixed cost (RULES.md R-TEST-9) cover
+//! the unnamed cursors a session keeps track of, the state overlaid with
+//! its own settings, and the tables of the INSERTs it runs directly, kept
 //! between statements; and of a prepared CALL run straight (D940), the
 //! binding it is kept beside, its arguments' casts, its output values and
-//! its savepoint level, the values read for locators
-//! (D941), and the diagnostics area of a body that reads it (D943).
+//! its savepoint level, the values read for locators (D941), and the
+//! diagnostics area of a body that reads it (D943).
 
 use super::{Mutation, Package};
 

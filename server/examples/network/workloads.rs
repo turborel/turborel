@@ -52,8 +52,8 @@ pub fn latency(bench: &Bench, served: &Served) {
     }
 }
 
-/// `count` requests `request` makes, sent `depth` at a time before their
-/// replies are read: how many were answered.
+/// Sends `count` requests `request` makes, `depth` at a time before their
+/// replies are read, and returns how many were answered.
 fn pipelined(raw: &mut Raw, count: usize, depth: usize, request: &dyn Fn(usize) -> Request) -> u64 {
     let mut n = 0;
     while n < count {
@@ -83,7 +83,7 @@ pub fn small(bench: &Bench, served: &Served) {
     }
 }
 
-/// A large result streamed: rows a second, and its bytes.
+/// A large result streamed, measured in rows a second and its bytes.
 pub fn streaming(bench: &Bench, served: &Served) {
     for kind in Kind::ALL {
         let mut raw = Raw::connect(served, kind);
@@ -107,9 +107,9 @@ fn row(n: usize) -> Vec<Value> {
     vec![Value::Exact(Decimal::new(n as i128, 0)), Value::Char(format!("row {n} of the bulk insert").into())]
 }
 
-/// Bulk inserts through a prepared statement, in one transaction: each
-/// row a request answered before the next, through the client library;
-/// and pipelined, by hand.
+/// Bulk inserts through a prepared statement, in one transaction. Each row
+/// is a request answered before the next, through the client library, and
+/// then pipelined, by hand.
 pub fn inserts(bench: &Bench, served: &Served) {
     for kind in Kind::ALL {
         let any = std::cell::RefCell::new(served.connect(kind));
@@ -138,8 +138,8 @@ pub fn inserts(bench: &Bench, served: &Served) {
     }
 }
 
-/// Connections made, logged in and ended: trusted over each transport,
-/// and by SCRAM-SHA-256 over TCP and TLS.
+/// Connections made, logged in and ended. They are trusted over each
+/// transport, and by SCRAM-SHA-256 over TCP and TLS.
 pub fn setup(bench: &Bench, served: &Served) {
     let cases: [(Kind, bool); 5] = [(Kind::Tcp, false), (Kind::Unix, false), (Kind::Tls, false), (Kind::Tcp, true), (Kind::Tls, true)];
     for (kind, scram) in cases {
@@ -176,8 +176,8 @@ pub fn concurrent(bench: &Bench, served: &Served) {
     }
 }
 
-/// Runs `EACH` small queries on each of `raws` at once, each on a thread
-/// of its own: how long each took.
+/// Runs `EACH` small queries on each of `raws` at once, each on a thread of
+/// its own, and returns how long each took.
 fn at_once(raws: Vec<Raw>) -> Vec<Duration> {
     let barrier = std::sync::Barrier::new(raws.len());
     let one = |mut raw: Raw| {

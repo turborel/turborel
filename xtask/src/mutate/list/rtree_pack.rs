@@ -1,10 +1,10 @@
-//! Mutations of R-tree packing and reclamation (RULES.md R-TEST-9, D139):
-//! leaves filled past their fill, levels tiled across each other,
+//! Mutations of R-tree packing and reclamation (RULES.md R-TEST-9, D139)
+//! cover leaves filled past their fill, levels tiled across each other,
 //! duplicate counts lost, held or spilled, a load held past what the
-//! budget grants, the writers' entries dropped by a load, sparse
-//! leaves or branches kept, merged leaves emptied under a scan, retired
-//! pages freed while scans hold them, split stamps repeated, ancestors
-//! left wide, a root kept over one child, a retired parent changed, and a
+//! budget grants, the writers' entries dropped by a load, sparse leaves
+//! or branches kept, merged leaves emptied under a scan, retired pages
+//! freed while scans hold them, split stamps repeated, ancestors left
+//! wide, a root kept over one child, a retired parent changed, and a
 //! narrowed entry ignored by a writer.
 
 use super::{Mutation, Package};
@@ -110,7 +110,7 @@ pub const RTREE_PACK: [Mutation; 16] = [
     Mutation {
         name: "rtree-pack-tiles-across",
         package: Package::Core,
-        breaks: "each node's children are cut from the whole level, so siblings overlap",
+        breaks: "a slab holds half a node more than its whole nodes, so a node takes entries of two slabs and siblings overlap",
         file: "src/engine/rtree/pack.rs",
         original: "let per_slab = span.saturating_mul(nodes.div_ceil(slabs.max(1)));",
         replacement: "let per_slab = span.saturating_mul(nodes.div_ceil(slabs.max(1))).saturating_add(span / 2);",

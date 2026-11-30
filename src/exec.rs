@@ -1,4 +1,4 @@
-//! Execution of physical plans: the General Rules that produce rows. The FROM
+//! Execution of physical plans, by the General Rules that produce rows. The FROM
 //! product [X3.135-1986 §5.20 GR2b], WHERE and HAVING [X3.135-1986 §5.21 GR2,
 //! §5.23], grouping and set functions [X3.135-1986 §5.22, §5.8], the select
 //! list and DISTINCT [X3.135-1986 §5.25 GR2, GR3], UNION and ORDER BY
@@ -7,14 +7,14 @@
 //! [X3.135-1986 §5.18].
 //!
 //! \[DESIGN\] Each plan node becomes an iterator over rows (the
-//! iterator model). Rows are pulled one at a time from the top; an
+//! iterator model). Rows are pulled one at a time from the top. An
 //! aggregation, projection, sort, EXCEPT or INTERSECT of tables' scans
 //! reads them a batch at a time where it can (`exec/batch.rs`,
-//! EXECUTOR.BATCHES). Operators that must
-//! hold rows (sorts, grouping, DISTINCT, joins and products, EXCEPT and
-//! INTERSECT, subqueries' rows) hold up to their work grants of them in memory
-//! and spill the rest (`exec/work.rs`, RULES.md D38); so do the rows a
-//! statement holds past them, a cursor's or a write's (`exec/held.rs`).
+//! EXECUTOR.BATCHES). Operators that must hold rows (sorts, grouping,
+//! DISTINCT, joins and products, EXCEPT and INTERSECT, subqueries' rows)
+//! hold up to their work grants of them in memory and spill the rest
+//! (`exec/work.rs`, RULES.md D38). So do the rows a statement holds past
+//! them, a cursor's or a write's (`exec/held.rs`).
 
 mod answered;
 mod batch;
@@ -74,7 +74,7 @@ pub use batch::HeldLeaf;
 pub(crate) use batch::{batch_layout, transferable};
 pub use db::{Db, Opening, Slots};
 pub use entries::{Entries, is_table_access, row_entries, table_entries};
-pub(crate) use eval::{Escape, like_escape};
+pub(crate) use eval::{COMPARED_ROWS, Escape, SCALAR_ROWS, like_escape};
 pub use eval::{Heard, eval, eval_cond, quantified, warn};
 pub use held::{HeldIter, HeldRows, Holdable};
 pub use join::{DEFAULT_PARTITION_DEPTH, DEFAULT_PARTITIONS};
@@ -97,18 +97,18 @@ pub use subquery::{DEFAULT_DECORRELATE_AFTER, Drawn, KeptSubqueries, NoSubquerie
 
 /// The rows a plan produces, each read or computed when it is pulled. The
 /// iterator owns what it reads (the state, through an `Arc`, and the
-/// tables' scans), so it can be kept between calls: a cursor pulls rows as
-/// it is fetched from.
+/// tables' scans), so it can be kept between calls, and a cursor pulls
+/// rows as it is fetched from.
 pub type RowIter = Box<dyn Iterator<Item = Result<Row>> + Send>;
 
-/// \[DESIGN\] A broken invariant between the planner and the executor: a plan
-/// that names something the state does not have. SQLCODE -910, never a panic
+/// \[DESIGN\] A broken invariant between the planner and the executor, a
+/// plan that names something the state does not have. SQLCODE -910, never a panic
 /// (RULES.md R-ERR-1).
 pub(in crate::exec) fn broken(what: &str) -> SqlError {
     SqlError::new(Code::Api, format!("[DESIGN] {what}"))
 }
 
-/// The rows of a plan that failed as it opened: just its error.
+/// The rows of a plan that failed as it opened, which are just its error.
 fn failed(e: SqlError) -> RowIter {
     Box::new(std::iter::once(Err(e)))
 }
@@ -242,7 +242,8 @@ fn system_plan(plan: Plan, db: &Db, _tx: TxId) -> RowIter {
     system_rows(&read, db)
 }
 
-/// The rows of the sort `plan`: of its first alone asked for, those.
+/// The rows of the sort `plan`, or only its first ones if only those are
+/// asked for.
 #[inline(never)]
 fn sorted_plan(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     let Plan::Sort { keys, input, most, .. } = plan else { return failed(broken("a sort is not one")) };
@@ -311,8 +312,8 @@ fn sorted(keys: &[SortKey], input: Plan, db: &Db, tx: TxId) -> RowIter {
     sort::sort(keys, rows, db, tx)
 }
 
-/// [X3.135-1986 §5.25 GR2, GR5, §5.11 GR7] The rows of `plan`, DISTINCT:
-/// duplicates per the comparison rules, nulls identical.
+/// [X3.135-1986 §5.25 GR2, GR5, §5.11 GR7] The rows of `plan`, DISTINCT.
+/// Duplicates are found by the comparison rules, nulls identical.
 #[inline(never)]
 fn distinct_rows(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     // Grouped by batches, if it can be (`batch::distinct_grouping`).
@@ -373,7 +374,7 @@ fn column(row: &Row, i: usize) -> Result<&Value> {
     row.get(i).ok_or_else(|| broken(&format!("column {i} is not in a row of {} columns", row.len())))
 }
 
-// Unit tests: plans the state cannot run (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests of plans the state cannot run (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -447,11 +448,11 @@ mod tests {
         assert_eq!(code(execute(product, &st, NO_TRANSACTION)), Some(Code::Api));
     }
 
-    /// Verifies: [DESIGN] RULES.md D38, D31 [X3.135-1986 §8.3 GR3b]: a scan
-    /// planned in an order its table no longer gives is read and sorted in
-    /// a work area that spills: with MEMORY.WORK_BYTES at its least, its rows come
-    /// in order; runs that cannot be read back fail it (SQLCODE -915), so
-    /// its rows were written to them.
+    /// Verifies: [DESIGN] RULES.md D38, D31 [X3.135-1986 §8.3 GR3b] a scan
+    /// planned in an order its table does not give is read and sorted in a
+    /// work area that spills. With MEMORY.WORK_BYTES at its least, its rows
+    /// come in order. Runs that cannot be read back fail it (SQLCODE -915),
+    /// so its rows were written to them.
     #[test]
     fn a_scan_no_longer_in_order_is_sorted_by_spilling() {
         use crate::catalog::ColumnDesc;
@@ -507,7 +508,7 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D775: `row_entries` refuses a plan that
+    /// Verifies: [DESIGN] RULES.md D775 `row_entries` refuses a plan that
     /// is not a table access, whose rows hold no row id, with SQLCODE -910.
     #[test]
     fn row_entries_needs_a_table_access() {
@@ -544,7 +545,7 @@ mod tests {
 
     /// Verifies: [DESIGN] each executor of one kind of plan, given a plan
     /// of another, yields SQLCODE -910 rather than panicking (RULES.md
-    /// R-ERR-1); and the batch reader takes it for none of its own.
+    /// R-ERR-1), and the batch reader takes it for none of its own.
     #[test]
     fn executors_refuse_a_plan_of_another_kind() {
         let st = Db::from(Arc::new(state()));
@@ -570,10 +571,10 @@ mod tests {
         assert!(matches!(batch::distinct_grouping(other(), 1_usize), Plan::Values { .. }), "not a DISTINCT: left as it is");
     }
 
-    /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §3.3.4.1, §6.10 GR5c ii]
+    /// Verifies: [DESIGN] [ISO/IEC 9075:1992 §3.3.4.1, §6.10 GR5c ii]
     /// where no subquery can be, a warning an expression raises is heard
-    /// only by what holds `Warnings` (`Heard`), and lost to `NoSubqueries`;
-    /// neither runs a subquery (SQLCODE -910).
+    /// only by what holds `Warnings` (`Heard`), and lost to `NoSubqueries`.
+    /// Neither runs a subquery (SQLCODE -910).
     #[test]
     fn warnings_are_heard_where_they_are_held() {
         use crate::error::{SqlState, Warnings};

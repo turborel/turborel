@@ -1,14 +1,14 @@
 //! A prepared polygon's edges in a static hierarchy of their envelopes.
 //! Each node splits its edges at the median along the axis whose halves'
-//! envelopes overlap least, then whose halves are smaller, not on
-//! alternate axes; edges with equal centres along it are ordered along the
-//! other. So long parallel edges, a comb's teeth, fall into narrow leaves
-//! even where they all share a centre's height. Point location
-//! asks it for the edges meeting one grid cell (`cells.rs`); every edge it
+//! envelopes overlap least, then whose halves are smaller, rather than on
+//! alternate axes. Edges with equal centres along it are ordered along the
+//! other. So long parallel edges, such as a comb's teeth, fall into narrow
+//! leaves even where they all share a centre's height. Point location asks
+//! it for the edges meeting one grid cell (`cells.rs`), and every edge it
 //! returns is still tested exactly (D85). Point distance searches it for
-//! the nearest edge, depth first and nearer child first, skipping only
+//! the nearest edge, depth first and nearer child first. It skips only
 //! subtrees and edges whose envelopes lie beyond the best measure so far,
-//! widened as the chains' search widens it (`distance.rs`), so the minimum
+//! widened as the chains' search widens it (`distance.rs`). So the minimum
 //! is a scan's to the bit.
 
 use std::cmp::Ordering;
@@ -21,22 +21,22 @@ use crate::geometry::robust::distance::segment;
 use crate::geometry::shape::{Point, Shape};
 use crate::memory::{MemoryBudget, Reservation};
 
-/// Edges per leaf: few exact tests per leaf, and few nodes per edge.
+/// Edges per leaf, so a leaf needs few exact tests and an edge few nodes.
 const LEAF: usize = 8;
 /// A median split halves the edges, so no usize-sized count reaches this
 /// depth.
 const MAX_DEPTH: u32 = usize::BITS;
 const HALF: f64 = 0.5;
-/// Nodes a nearest search holds at once: below each level of the deepest
-/// tree, MAX_DEPTH of them, the sibling not yet visited, with room to
+/// Nodes a nearest search holds at once. It holds the sibling not yet
+/// visited below each of the deepest tree's MAX_DEPTH levels, with room to
 /// spare.
 const STACK: usize = 130;
-/// 1 + 2^-40: a squared distance to an envelope, as computed, is within
-/// 2^-50 of its own; one beyond the squared reach by this factor is beyond
-/// the reach itself.
+/// 1 + 2^-40. A squared distance to an envelope, as computed, is within
+/// 2^-50 of its own, so one beyond the squared reach by this factor is
+/// beyond the reach itself.
 const SQUARED_SLACK: f64 = 1.000_000_000_000_909_5;
 
-/// A closed envelope: lower x, lower y, upper x, upper y.
+/// A closed envelope, as lower x, lower y, upper x and upper y.
 pub(super) type Window = [f64; 4];
 /// An edge and the index of its ring, counted over the polygons in order.
 type Edge = (Point, Point, usize);
@@ -45,7 +45,7 @@ struct Node {
     bounds: Window,
     /// The node after this one's subtree, in preorder.
     after: usize,
-    /// A leaf's edges; an empty range for an inner node.
+    /// A leaf's edges, an empty range for an inner node.
     start: usize,
     end: usize,
 }
@@ -86,7 +86,7 @@ impl EdgeTree {
     }
 
     /// The least `segment(point, a, b)` over every edge, as a scan of them
-    /// all takes it; none where the search's arithmetic cannot stay finite
+    /// all takes it. None where the search's arithmetic cannot stay finite
     /// or the hierarchy is inconsistent. A subtree is skipped only when its
     /// envelope misses the square within reach of the best measure so far,
     /// so every edge whose measure could be least is measured.
@@ -131,7 +131,7 @@ impl EdgeTree {
     }
 
     /// Calls `visit` with each edge whose envelope meets the closed
-    /// `window`, and its ring, until it returns false; none if the
+    /// `window`, and its ring, until it returns false. None if the
     /// hierarchy is inconsistent.
     pub(super) fn within(&self, window: Window, mut visit: impl FnMut(Point, Point, usize) -> bool) -> Option<()> {
         let mut at = 0_usize;
@@ -176,9 +176,10 @@ fn build(edges: &mut [Edge], start: usize, nodes: &mut Vec<Node>, depth: u32) ->
     Some(())
 }
 
-/// Whether to split `edges` at their median along y rather than x: the
-/// axis whose halves' envelopes overlap least, then whose halves'
-/// envelopes have the least perimeter, then x. Leaves `edges` reordered.
+/// Whether to split `edges` at their median along y rather than x. The
+/// axis chosen is the one whose halves' envelopes overlap least, then whose
+/// halves' envelopes have the least perimeter, then x. Leaves `edges`
+/// reordered.
 fn axis(edges: &mut [Edge]) -> Option<bool> {
     let middle = edges.len().checked_div(2)?;
     let mut costs = [(0.0_f64, 0.0_f64); 2];
@@ -215,15 +216,16 @@ fn perimeter([x0, y0, x1, y1]: Window) -> f64 {
     (x1 - x0) + (y1 - y0)
 }
 
-/// Whether an envelope lies beyond `reach` of `point`: outside the square
-/// of that half-side about it, an exact test, or by a squared distance
-/// beyond the squared reach by more than that distance's rounding.
+/// Whether an envelope lies beyond `reach` of `point`. It does if it lies
+/// outside the square of that half-side about the point, an exact test, or
+/// at a squared distance beyond the squared reach by more than that
+/// distance's rounding.
 fn beyond(point: Point, bounds: Window, reach: f64) -> bool {
     !meets(bounds, around(point, reach)) || gap(point, bounds) > reach * reach * SQUARED_SLACK
 }
 
-/// An edge's centre along y, if `vertical`, or x; halved before adding so
-/// extreme finite coordinates cannot overflow.
+/// An edge's centre along y, if `vertical`, or x. Each end is halved before
+/// adding so extreme finite coordinates cannot overflow.
 fn centre(([ax, ay], [bx, by], _): Edge, vertical: bool) -> f64 {
     if vertical { ay * HALF + by * HALF } else { ax * HALF + bx * HALF }
 }
@@ -233,8 +235,8 @@ fn around([px, py]: Point, reach: f64) -> Window {
     [(px - reach).next_down(), (py - reach).next_down(), (px + reach).next_up(), (py + reach).next_up()]
 }
 
-/// The squared distance from `point` to an envelope, as computed: it
-/// orders the search, and prunes it only past `SQUARED_SLACK`.
+/// The squared distance from `point` to an envelope, as computed. It orders
+/// the search, and prunes it only past `SQUARED_SLACK`.
 fn gap([px, py]: Point, [x0, y0, x1, y1]: Window) -> f64 {
     let dx = (x0 - px).max(px - x1).max(0.0_f64);
     let dy = (y0 - py).max(py - y1).max(0.0_f64);

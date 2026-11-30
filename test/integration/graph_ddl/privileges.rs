@@ -1,8 +1,8 @@
-//! SELECT on a property graph (§20): only the owner of a graph's schema
-//! defines, alters and drops it, holding SELECT on what it reads; SELECT
-//! on it is granted and revoked as on a view, its owner's found from its
-//! tables; a revoke that leaves its owner without SELECT on one drops it
-//! under CASCADE.
+//! SELECT on a property graph (§20). Only the owner of a graph's schema
+//! defines, alters and drops it, and they must hold SELECT on what it
+//! reads. SELECT on it is granted and revoked as on a view, and its
+//! owner's privilege is found from its tables. A revoke that leaves its
+//! owner without SELECT on one of them drops it under CASCADE.
 
 use turborel::db::Database;
 use turborel::error::SqlState;
@@ -29,10 +29,10 @@ fn privileges(db: &Database, user: &str) -> Vec<String> {
     rows(&db.session(user), query)
 }
 
-/// Verifies: [EXTENSION] §20; [ISO/IEC 9075:1992 §11.19 GR4]: a graph is
+/// Verifies: [EXTENSION] §20; [ISO/IEC 9075:1992 §11.19 GR4]. A graph is
 /// defined, altered and dropped by its schema's owner alone, who holds
-/// SELECT on each element table; its owner holds SELECT on it, grantably
-/// as it holds SELECT on what it reads grantably.
+/// SELECT on each element table. Its owner holds SELECT on it, grantable
+/// when they hold SELECT on all it reads grantably.
 #[test]
 fn the_owner_defines_and_holds_a_graph_20() {
     let db = shared();
@@ -60,10 +60,11 @@ fn the_owner_defines_and_holds_a_graph_20() {
 }
 
 /// Verifies: [EXTENSION] §20; [ISO/IEC 9075:1992 §11.36 GR14, §11.37 SR9,
-/// SR18]: GRANT SELECT ON PROPERTY GRAPH by one who holds it grantably,
-/// a warning by one who does not; of SELECT alone; REVOKE of it, RESTRICT
-/// refusing to abandon a grant that rests on it, CASCADE taking it too;
-/// and the views show each to whom it is granted or by whom.
+/// SR18]. GRANT SELECT ON PROPERTY GRAPH works for one who holds it
+/// grantably and is a warning from one who does not. It grants SELECT
+/// alone. REVOKE under RESTRICT refuses to abandon a grant that rests on
+/// it, and CASCADE takes that grant too. The views show each grant to its
+/// grantee and its grantor.
 #[test]
 fn select_on_a_graph_is_granted_and_revoked_20() {
     let db = shared();
@@ -100,9 +101,9 @@ fn select_on_a_graph_is_granted_and_revoked_20() {
     assert_eq!(privileges(&db, "C"), Vec::<String>::new());
 }
 
-/// Verifies: [EXTENSION] §20; [ISO/IEC 9075:1992 §11.37 SR13, SR18, GR3]:
+/// Verifies: [EXTENSION] §20; [ISO/IEC 9075:1992 §11.37 SR13, SR18, GR3].
 /// REVOKE of SELECT on an element table from a graph's owner is refused
-/// under RESTRICT, and drops the graph under CASCADE; revoking its grant
+/// under RESTRICT, and drops the graph under CASCADE. Revoking its grant
 /// option abandons the grants on the graph that rest on it.
 #[test]
 fn a_revoke_from_the_owner_abandons_the_graph_20() {

@@ -1,14 +1,18 @@
 //! \[EXTENSION\] The driver's part in a state transfer (RULES.md D57,
-//! `transfer.rs`): the export it serves, one for every replica fetching,
-//! taken as the first request comes, numbered so a fetcher tells its answers
-//! from another export's, and let go once no request comes for a while, when
-//! the database is deposed, and before it installs a transfer; one, as an
-//! export holds the database's checkpoints off, which a second one asked of
-//! the same thread would wait on, itself (RULES.md R-ERR-4); and the fetch
-//! of its own, begun as the consensus asks (`Output::FetchState`), kept
-//! while the consensus asks again from the same replica, its answers taken
-//! until the export is whole, which the database installs
-//! (`Standby::import`).
+//! `transfer.rs`).
+//!
+//! It serves one export for every replica fetching. The export is taken as
+//! the first request comes, and numbered so a fetcher tells its answers
+//! from another export's. It is let go once no request comes for a while,
+//! when the database is deposed, and before it installs a transfer. There
+//! is one only, because an export holds the database's checkpoints off,
+//! and a second export asked of the same thread would wait on the first,
+//! itself (RULES.md R-ERR-4).
+//!
+//! It runs a fetch of its own, begun as the consensus asks
+//! (`Output::FetchState`). The fetch is kept while the consensus asks again
+//! from the same replica. Its answers are taken until the export is whole,
+//! and then the database installs it (`Standby::import`).
 
 use std::collections::VecDeque;
 
@@ -25,23 +29,24 @@ use crate::{Input, ReplicaId};
 /// \[EXTENSION\] An export served to the replicas fetching it.
 pub(super) struct Served {
     source: Box<dyn StateSource>,
-    /// The ticks since a request asked of it.
+    /// The ticks since a request was asked of it.
     idle: u64,
     /// Its number, by which a fetcher tells its answers from another's.
     number: u64,
 }
 
 /// \[DESIGN\] The ticks an export served waits for the next request before
-/// it is let go, so a fetcher gone frees the checkpoints: a few heartbeats.
+/// it is let go, so a fetcher gone frees the checkpoints. It is a few
+/// heartbeats.
 const SOURCE_IDLE_TICKS: u64 = 20;
 
 impl Driver {
     /// \[EXTENSION\] Answers the state transfer requests pending, and
-    /// carries out nothing else: for a host whose database waits on a sync
-    /// on the thread the driver turns on, as the simulator's does, which
-    /// serves the replicas fetching its state meanwhile, as a node's other
-    /// threads would; an export is of the last checkpoint, which no call
-    /// in progress changes.
+    /// carries out nothing else. It is for a host whose database waits on a
+    /// sync on the thread the driver turns on, as the simulator's does. That
+    /// host serves the replicas fetching its state meanwhile, as a node's
+    /// other threads would. An export is of the last checkpoint, which no
+    /// call in progress changes.
     ///
     /// # Errors
     ///
@@ -85,7 +90,7 @@ impl Driver {
         served.idle = 0;
         core.source = Some(served);
         if let Some(answer) = answered? {
-            core.transport.send(from, &answer)?;
+            core.send(from, &answer)?;
         }
         Ok(())
     }
@@ -98,19 +103,21 @@ impl Driver {
         Ok(Served { source, idle: 0, number: stamp().wrapping_add(core.exports) })
     }
 
-    /// \[EXTENSION\] Installs the state transfer fetched: the records the
-    /// export carries, with which its checkpoint is recovered, are made
-    /// the log after the position the export's database holds it through
-    /// first (`Input::Installed`), and made durable (`Journal::flush`), so
-    /// the database, which takes the export then, recovers from them
-    /// whatever a crash keeps: a journal behind the files has the replica
-    /// fetch again, files behind the journal never happen; an export
-    /// carrying none, a modelled database's, is taken first, and the
-    /// position it then holds the log through told after. A database
-    /// serving, which took the log over meanwhile, takes none, nor one
-    /// retired, its replica removed meanwhile: the fetch is let go. The
-    /// export served is let go first, as the database it is of is
-    /// replaced: its fetchers begin again.
+    /// \[EXTENSION\] Installs the state transfer fetched.
+    ///
+    /// The records the export carries, with which its checkpoint is
+    /// recovered, are first made the log after the position the export's
+    /// database holds it through (`Input::Installed`). They are made durable
+    /// (`Journal::flush`) before the database takes the export, so it
+    /// recovers from them whatever a crash keeps. A journal behind the files
+    /// has the replica fetch again, and files behind the journal never
+    /// happen. An export carrying none, a modelled database's, is taken
+    /// first, and the position it then holds the log through is told after.
+    ///
+    /// A database serving, which took the log over meanwhile, takes none,
+    /// and nor does one retired, its replica removed meanwhile. The fetch is
+    /// then let go. The export served is let go first, as the database it
+    /// is of is replaced, and its fetchers begin again.
     pub(super) fn install(&self, db: &dyn Standby) -> Result<()> {
         let mut fetched = {
             let mut core = self.core()?;
@@ -151,14 +158,19 @@ impl Driver {
     }
 }
 
-/// The records `source` carries (`RECORDS_FILE`), if it carries any: the
-/// position the export's database holds the log through, and the records
-/// after it.
+/// \[DESIGN\] The bytes of an export's records read at a time, 64 KiB.
+/// That is enough that a read's cost is shared by many records, and few
+/// enough that the buffer is small beside the records it reads.
+const RECORDS_READ: usize = 64 * 1024;
+
+/// The records `source` carries (`RECORDS_FILE`), if it carries any. They
+/// are the position the export's database holds the log through, and the
+/// records after it.
 fn records_of(source: &mut dyn StateSource) -> Result<Option<(Lsn, Vec<Vec<u8>>)>> {
     let Some(index) = source.files().iter().position(|f| f.within == Path::new(RECORDS_FILE)) else { return Ok(None) };
     let length = source.files().get(index).map_or(0, |f| f.length);
     let mut bytes = Vec::new();
-    let mut piece = vec![0; 1 << 16];
+    let mut piece = vec![0; RECORDS_READ];
     while u64::try_from(bytes.len()).unwrap_or(u64::MAX) < length {
         let read = source.read(index, u64::try_from(bytes.len()).unwrap_or(u64::MAX), &mut piece)?;
         if read == 0 {
@@ -171,24 +183,29 @@ fn records_of(source: &mut dyn StateSource) -> Result<Option<(Lsn, Vec<Vec<u8>>)
 
 impl Core {
     /// \[EXTENSION\] An answer frame from `from` for the state transfer being
-    /// fetched, if one is from it: the fetch done, the transfer is installed.
+    /// fetched, if one is from it. Once the fetch is done, the transfer is
+    /// installed.
     pub(super) fn took_answer(&mut self, from: ReplicaId, frame: &[u8]) -> Result<()> {
         let Some((serving, fetching)) = self.fetching.as_mut() else { return Ok(()) };
         if *serving != from {
             return Ok(());
         }
-        if fetching.take(frame)? {
+        let request = if fetching.take(frame)? {
             self.pending.push_back(Effect::Install);
-        } else if let Some(request) = fetching.request() {
-            self.transport.send(from, &request)?;
+            None
+        } else {
+            fetching.request()
+        };
+        match request {
+            Some(request) => self.send(from, &request),
+            None => Ok(()),
         }
-        Ok(())
     }
 
-    /// \[EXTENSION\] `FetchState`: a fetch begun from `from`, but one from it
-    /// under way, which the consensus asking again does not disturb, goes
-    /// on; one from another replica is let go, with its install if one is
-    /// pending.
+    /// \[EXTENSION\] `FetchState`, a fetch begun from `from`. One from it
+    /// already under way goes on, as the consensus asking again does not
+    /// disturb it. One from another replica is let go, with its install if
+    /// one is pending.
     pub(super) fn fetch_from(&mut self, from: ReplicaId) -> Result<()> {
         if self.fetching.as_ref().is_some_and(|(source, _)| *source == from) {
             return Ok(());
@@ -197,21 +214,22 @@ impl Core {
         self.watch.fetching(from);
         let mut fetching = self.transfer.begin(from)?;
         if let Some(request) = fetching.request() {
-            self.transport.send(from, &request)?;
+            self.send(from, &request)?;
         }
         self.fetching = Some((from, fetching));
         Ok(())
     }
 
-    /// \[EXTENSION\] A tick of a state transfer: a request waited on asked
-    /// again, and the export served, if no request asked of it for a
-    /// while, let go, so checkpoints go on.
+    /// \[EXTENSION\] A tick of a state transfer. A request waited on is asked
+    /// again. The export served is let go if no request asked of it for a
+    /// while, so checkpoints go on.
     pub(super) fn tick_transfer(&mut self) -> Result<()> {
-        if let Some((from, fetching)) = self.fetching.as_mut() {
+        let asked = self.fetching.as_mut().and_then(|(from, fetching)| {
             fetching.waited();
-            if let Some(request) = fetching.request() {
-                self.transport.send(*from, &request)?;
-            }
+            fetching.request().map(|request| (*from, request))
+        });
+        if let Some((from, request)) = asked {
+            self.send(from, &request)?;
         }
         if let Some(served) = self.source.as_mut() {
             served.idle = served.idle.saturating_add(1);

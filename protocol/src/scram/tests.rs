@@ -1,10 +1,10 @@
-//! Unit tests of SCRAM-SHA-256: RFC 7677's example exchange, each side's
-//! messages checked against it; and messages malformed, tampered with or
-//! replayed refused (RULES.md R-TEST-1, R-TEST-2).
+//! Unit tests of SCRAM-SHA-256 (RULES.md R-TEST-1, R-TEST-2). They check
+//! each side's messages against RFC 7677's example exchange, and that
+//! messages malformed, tampered with or replayed are refused.
 
 use super::*;
 
-/// RFC 7677 §3's example: its user, password, nonces, salt and iterations.
+/// RFC 7677 §3's example, its user, password, nonces, salt and iterations.
 const USER: &str = "user";
 const PASSWORD: &str = "pencil";
 const CLIENT_NONCE: &str = "rOprNGfwEbeRWgbNEkqO";
@@ -23,11 +23,11 @@ fn server(first: &[u8], password: &str) -> Server {
     Server::begin(First::read(first, PLAIN).unwrap(), SERVER_NONCE, (&decode(SALT).unwrap(), ITERATIONS), kept(password))
 }
 
-/// Verifies: [DESIGN] RFC 7677 §3, RFC 5802 §3: the example exchange of
-/// SCRAM-SHA-256, each message as the RFC gives it: client-first,
-/// server-first, client-final with its proof, and server-final with the
-/// server's signature, which the client checks. Neither side shows a
-/// password or a key.
+/// Verifies: [DESIGN] RFC 7677 §3, RFC 5802 §3. The example exchange of
+/// SCRAM-SHA-256 runs, each message as the RFC gives it. The messages are
+/// client-first, server-first, client-final with its proof, and
+/// server-final with the server's signature, which the client checks.
+/// Neither side shows a password or a key.
 #[test]
 fn the_rfc_7677_example_runs_as_printed() {
     let mut client = Client::new(USER, PASSWORD);
@@ -53,8 +53,8 @@ fn the_rfc_7677_example_runs_as_printed() {
     assert!(!shown.contains(PASSWORD) && shown.contains("Keys(..)"), "{shown}");
 }
 
-/// Verifies: [DESIGN] RULES.md D43: a wrong password's proof is refused;
-/// so is a proof tampered with, and a client-final replayed into another
+/// Verifies: [DESIGN] RULES.md D43. A wrong password's proof is refused.
+/// So is a proof tampered with, and a client-final replayed into another
 /// exchange, whose server nonce differs (SQLSTATE 28000). A salted
 /// password matches the keys of its password alone.
 #[test]
@@ -79,9 +79,9 @@ fn a_wrong_tampered_or_replayed_proof_is_refused() {
     assert!(!kept(PASSWORD).match_salted(&salted_password("pencils", &salt, ITERATIONS)));
 }
 
-/// Verifies: [DESIGN] RULES.md D43: a client does not take a server that
-/// does not prove it knows the verifier: a signature of other keys, an
-/// error of the server's, a malformed one, or one out of turn.
+/// Verifies: [DESIGN] RULES.md D43. A client does not take a server that
+/// does not prove it knows the verifier. It refuses a signature of other
+/// keys, an error of the server's, a malformed one, or one out of turn.
 #[test]
 fn a_client_refuses_a_server_that_does_not_prove_itself() {
     let mut client = Client::new(USER, PASSWORD);
@@ -99,14 +99,15 @@ fn a_client_refuses_a_server_that_does_not_prove_itself() {
     assert!(format!("{client:?}").starts_with("Client(user"));
 }
 
-/// Verifies: [DESIGN] RFC 5802 §7, RULES.md R-ERR-1: a malformed message
-/// of either side is refused, never a panic: a client-first asking for
-/// channel binding or another identity, of extensions, of a nonce with a
-/// comma or none, of a user with a bare `=`; a server-first whose nonce
-/// does not extend the client's, of a salt not base 64, of iterations
-/// zero or no number, or of more attributes; a client-final of another
-/// header, of no proof, a short proof or more attributes. A `y` header
-/// is taken; a user's `=` and `,` are escaped.
+/// Verifies: [DESIGN] RFC 5802 §7, RULES.md R-ERR-1. A malformed message
+/// of either side is refused, never a panic. That holds of a client-first
+/// asking for channel binding or another identity, of extensions, of a
+/// nonce with a comma or none, or of a user with a bare `=`. It holds of a
+/// server-first whose nonce does not extend the client's, of a salt not
+/// base 64, of iterations zero or no number, or of more attributes. It
+/// holds of a client-final of another header, of no proof, a short proof
+/// or more attributes. A `y` header is taken. A user's `=` and `,` are
+/// escaped.
 #[test]
 fn malformed_messages_are_refused() {
     let firsts =
@@ -154,7 +155,8 @@ fn offered(first: &[u8], offer: Offer<'_>) -> Server {
 }
 
 /// The exchange of `client` with a server of what `offer` says, to the
-/// client's final message: the server, client-first and client-final.
+/// client's final message. It gives the server, client-first and
+/// client-final.
 fn exchanged(client: &mut Client, offer: Offer<'_>) -> (Server, Vec<u8>, Vec<u8>) {
     let first = client.first(CLIENT_NONCE);
     let server = offered(&first, offer);
@@ -168,9 +170,9 @@ fn bound_of(client_final: &[u8]) -> Vec<u8> {
     decode(text.split(',').next().unwrap().strip_prefix("c=").unwrap()).unwrap()
 }
 
-/// Verifies: [DESIGN] RFC 5802 §6, §7; RFC 5929 §4: SCRAM-SHA-256-PLUS:
-/// the client's header is `p=tls-server-end-point`, its `c=` that header
-/// then the certificate's hash, which the server checks against its
+/// Verifies: [DESIGN] RFC 5802 §6, §7; RFC 5929 §4. Under
+/// SCRAM-SHA-256-PLUS the client's header is `p=tls-server-end-point`, and
+/// its `c=` is that header then the certificate's hash, which the server checks against its
 /// connection's, and the exchange proves. A client bound to another
 /// certificate's hash, as one is through a server in the middle presenting
 /// its own, is refused, its proof otherwise right. A client of `y` where
@@ -193,13 +195,13 @@ fn a_bound_exchange_proves_on_its_own_channel_alone() {
     unoffered.verify(&plain.finish(&unoffered_final).unwrap()).unwrap();
 }
 
-/// Verifies: [DESIGN] RFC 9266 §2, §3; RFC 5802 §6, §7: over TLS 1.3
-/// the client's header is `p=tls-exporter`, its `c=` that header then the
+/// Verifies: [DESIGN] RFC 9266 §2, §3; RFC 5802 §6, §7. Over TLS 1.3
+/// the client's header is `p=tls-exporter`, and its `c=` is that header then the
 /// connection's exported keying material, which the server checks against
 /// its own of the connection, and the exchange proves. A client of
 /// another connection's material, as one is through a server in the
 /// middle relaying between two TLS connections, is refused, its proof
-/// otherwise right; so is one naming `tls-exporter` whose `c=` carries
+/// otherwise right. So is one naming `tls-exporter` whose `c=` carries
 /// the certificate's hash, a binding other than the header names. A
 /// client naming `tls-server-end-point` is still taken [RFC 5802 §6.1].
 #[test]
@@ -224,19 +226,20 @@ fn an_exporter_bound_exchange_proves_on_its_own_connection_alone() {
     assert!(crossed.msg.contains("channel binding"), "{}", crossed.msg);
 }
 
-/// A case of a header weighed: the header, whether the mechanism is
-/// PLUS, the connection's bindings, `tls-server-end-point` then
+/// A case of a header weighed. It holds the header, whether the mechanism
+/// is PLUS, the connection's bindings, `tls-server-end-point` then
 /// `tls-exporter`, and the refusal expected, if any.
 type Case<'a> = (&'a str, bool, (Option<&'a [u8]>, Option<&'a [u8]>), Option<&'a str>);
 
-/// Verifies: [DESIGN] RFC 5802 §6, §6.1; RFC 5801 §3, §5; RFC 9266 §3: a
-/// header is weighed against what the server offers: `n` is taken with a
-/// channel or without; `y` only where the server offers no binding of
-/// either type, else refused as a downgrade; `p=tls-server-end-point`
-/// and `p=tls-exporter` only of SCRAM-SHA-256-PLUS, each where the
-/// connection has that binding, as over TLS 1.2 it has no `tls-exporter`;
-/// SCRAM-SHA-256-PLUS only with one; another binding type, or another
-/// identity, refused (SQLSTATE 28000).
+/// Verifies: [DESIGN] RFC 5802 §6, §6.1; RFC 5801 §3, §5; RFC 9266 §3. A
+/// header is weighed against what the server offers. `n` is taken with a
+/// channel or without. `y` is taken only where the server offers no
+/// binding of either type, and is else refused as a downgrade.
+/// `p=tls-server-end-point` and `p=tls-exporter` are taken only of
+/// SCRAM-SHA-256-PLUS, each where the connection has that binding, as over
+/// TLS 1.2 it has no `tls-exporter`. SCRAM-SHA-256-PLUS is taken only with
+/// one. Another binding type, or another identity, is refused (SQLSTATE
+/// 28000).
 #[test]
 fn a_header_is_weighed_against_the_offer() {
     let (none, tls12, tls13) = ((None, None), (Some(HASH), None), (Some(HASH), Some(EXPORTED)));

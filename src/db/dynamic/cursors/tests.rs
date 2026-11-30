@@ -1,6 +1,6 @@
-//! Unit tests: a dynamic cursor's query keeps its specification and plan
-//! between its OPENs (RULES.md D45, R-TEST-1), as the plans its statement
-//! made tell, which SQL text does not show.
+//! Unit tests that a dynamic cursor's query keeps its specification and
+//! plan between its OPENs (RULES.md D45, R-TEST-1). The plans its statement
+//! made tell it, which SQL text does not show.
 
 use super::super::Name;
 use crate::db::{Completion, Database, Session};
@@ -8,6 +8,7 @@ use crate::error::Code;
 use crate::params::Params;
 use crate::value::{DataType, Decimal, Spelled, Value};
 
+/// The INTEGER value `n`.
 fn int(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
 }
@@ -17,10 +18,10 @@ fn made(s: &Session, name: &str) -> u64 {
     s.prepared_as(&Name::plain(name), "").unwrap().plans_made()
 }
 
-/// Schema A with T (K INTEGER NOT NULL, N INTEGER) of rows K 1 to 5, N 0;
-/// a session of A, with the statement prepared as S, of `text`, and a
-/// cursor C declared for it, its values the parameter V, its rows fetched
-/// into FK.
+/// Schema A with T (K INTEGER NOT NULL, N INTEGER) of rows K 1 to 5, N 0.
+/// A session of A has the statement `text` prepared as S, and a cursor C
+/// declared for it. Its values come from the parameter V, and its rows are
+/// fetched into FK.
 fn cursor_for(text: &str) -> (Database, Session, Params) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER NOT NULL, N INTEGER)").unwrap();
@@ -49,11 +50,11 @@ fn first(s: &Session, p: &mut Params, v: i128) -> String {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.14 GR5, GR6, §17.6 GR10];
-/// [DESIGN] RULES.md D45, D58: a dynamic cursor's query, read-only, opened
+/// \[DESIGN\] RULES.md D45, D58. A read-only dynamic cursor's query, opened
 /// again with other values, is bound once while what it was bound with
-/// holds, its rows those of its values; bound again once an index is
-/// made; refused once its table is dropped. Regression test (R-TEST-7):
-/// it was bound at each OPEN.
+/// holds. Its rows are those of its values. It is bound again once an index
+/// is made, and refused once its table is dropped. Regression test
+/// (R-TEST-7): it was bound at each OPEN.
 #[test]
 fn a_dynamic_cursors_query_keeps_its_plan_between_opens() {
     let (db, s, mut p) = cursor_for("SELECT K FROM T WHERE K >= ? ORDER BY K");
@@ -71,9 +72,9 @@ fn a_dynamic_cursors_query_keeps_its_plan_between_opens() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.1 SR6, §17.14, §17.20];
-/// [DESIGN] RULES.md D45, D58: a dynamic cursor's query, updatable, keeps
-/// its plan between OPENs, as a positioned UPDATE prepared through it
-/// does, each changing the row the cursor is on.
+/// \[DESIGN\] RULES.md D45, D58. An updatable dynamic cursor's query keeps
+/// its plan between OPENs. So does a positioned UPDATE prepared through
+/// it, each run changing the row the cursor is on.
 #[test]
 fn an_updatable_dynamic_cursor_keeps_its_plan_between_opens() {
     let (_db, s, mut p) = cursor_for("SELECT K FROM T WHERE K >= ?");

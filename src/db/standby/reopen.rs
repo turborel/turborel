@@ -1,32 +1,32 @@
 //! \[DESIGN\] A replica's database opened from its files to follow, and
 //! opened again in place once deposed (RULES.md D57). Its files' log is
 //! the replica's, whose records after the last checkpoint may not be
-//! committed: a view change may yet replace them. So it recovers from its
-//! last checkpoint alone ([VRR §5.1]: "we need to know exactly what log
-//! prefix is captured on disk"): the records before the checkpoint's
-//! position, and the entries of versions awaiting collection the
-//! checkpoint logged after it (`Change::Stale`); a transaction open there
-//! is undone, as recovery undoes one. It then follows, from the first
-//! record of the oldest transaction open at the checkpoint: given again,
+//! committed, as a view change may yet replace them. So it recovers from
+//! its last checkpoint alone [VRR §5.1]. It reads the records before the
+//! checkpoint's position, and the entries of versions awaiting collection
+//! the checkpoint logged after it (`Change::Stale`). A transaction open
+//! there is undone, as recovery undoes one. It then follows from the first
+//! record of the oldest transaction open at the checkpoint. Given again,
 //! the records before the checkpoint's position are applied already, but
-//! those of the transactions it holds again (`db/standby.rs`).
+//! for those of the transactions it holds again (`db/standby.rs`).
 //!
-//! \[DESIGN\] RULES.md D1413: the records its group knows committed past
-//! the checkpoint, which its replica's log holds and tells
-//! (`Log::committed`), are then followed at once, as `Standby::replay`
-//! follows them, as no view change replaces a record committed. So it opens
-//! holding what it held before, not the state of its last checkpoint,
-//! whose users and rows a client would see go and come back.
+//! \[DESIGN\] The records its group knows committed past the checkpoint,
+//! which its replica's log holds and tells (`Log::committed`), are then
+//! followed at once, as `Standby::replay` follows them (RULES.md D1413). No
+//! view change replaces a record committed. So it opens holding what it
+//! held before, not the state of its last checkpoint, whose users and rows
+//! a client would see go and come back.
 //!
-//! Opened again in place, it is the same handle, its jobs, settings,
-//! sinks and the system tables registered since kept: its state made
-//! again as it was before it was first opened from its files, and its
-//! files opened again into it. A session begun before is refused from
+//! Opened again in place, it is the same handle, and keeps its jobs,
+//! settings, sinks and the system tables registered since. Its state is
+//! made again as it was before it was first opened from its files, and its
+//! files are opened again into it. A session begun before is refused from
 //! then on (`database/service.rs`).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use super::super::files::DatabaseFiles;
 use super::super::files::{Mode, OpenOptions};
 use super::super::formats::FileFormats;
 use super::super::image::Image;
@@ -41,9 +41,9 @@ use crate::log::{Log, Lsn, sealed};
 use crate::sync::{lock, lock_builtin};
 use crate::txn::{Following, Held, Transactions};
 
-/// \[DESIGN\] How a database was first opened from its files: its file
-/// manager, its directory, its options, and its state before, from which
-/// it is opened again in place.
+/// \[DESIGN\] How a database was first opened from its files. It holds its
+/// file manager, its directory, its options, and its state before, from
+/// which it is opened again in place.
 pub(in crate::db) struct Opening {
     pub(in crate::db) fs: Arc<dyn FileSystem>,
     pub(in crate::db) dir: PathBuf,
@@ -54,14 +54,16 @@ pub(in crate::db) struct Opening {
 impl Database {
     /// \[DESIGN\] Opens the database kept in `dir` of `fs` into this one, as
     /// `open_files` does, to follow the log a group of replicas keeps, its
-    /// files' log being its replica's (RULES.md D57): recovered from its
-    /// last checkpoint alone, see the module's documentation. Through
-    /// where it holds the log: the records after, once committed, are
-    /// given it (`Standby::replay`).
+    /// files' log being its replica's (RULES.md D57). It is recovered from
+    /// its last checkpoint alone, as the module's documentation tells.
+    /// Returns through where it holds the log. The records after, once
+    /// committed, are given it (`Standby::replay`).
     ///
     /// # Errors
     ///
-    /// As `open_files`.
+    /// As `open_files`; SQLCODE -900, SQLSTATE TBR02, if it holds a table
+    /// keeping state outside its directory and log, which no state transfer
+    /// carries (RULES.md D57): it is then deposed.
     pub fn open_following(&self, fs: &Arc<dyn FileSystem>, dir: &Path, options: &OpenOptions) -> Result<Lsn> {
         if self.log_lost(fs, dir)? {
             super::import::clear_state_files(&**fs, dir)?;
@@ -70,10 +72,10 @@ impl Database {
         self.follow_committed()
     }
 
-    /// \[DESIGN\] RULES.md D1413: the records of its log past where it
-    /// holds the log, through where its group knows them committed
-    /// (`Log::committed`), followed as `Standby::replay` follows them.
-    /// Through where it then holds the log.
+    /// \[DESIGN\] The records of its log past where it holds the log,
+    /// through where its group knows them committed (`Log::committed`),
+    /// followed as `Standby::replay` follows them (RULES.md D1413). Returns
+    /// through where it then holds the log.
     fn follow_committed(&self) -> Result<Lsn> {
         let holds = self.holds_through()?;
         let Some(log) = self.snapshot()?.log.clone() else { return Ok(holds) };
@@ -94,16 +96,16 @@ impl Database {
 
     /// \[DESIGN\] Whether the files in `dir` hold a checkpoint while the
     /// log its replica keeps does not hold every record before the
-    /// checkpoint's position: the replica's journal was lost, or cut to
-    /// where it held the log through when a state transfer was installed,
-    /// as a view change may replace the records after. With them went the
-    /// records the transactions open at the checkpoint are undone with,
-    /// whose versions the checkpoint's pages hold, so the files are of no
-    /// use; the database is made again from nothing, and takes the group's
-    /// state (RULES.md D57). Only a database kept by a group, whose log
-    /// storage is set, is so.
+    /// checkpoint's position. The replica's journal was then lost, or cut
+    /// to where it held the log through when a state transfer was
+    /// installed, as a view change may replace the records after. With them
+    /// went the records that undo the transactions open at the checkpoint,
+    /// whose versions the checkpoint's pages hold. So the files are of no
+    /// use, and the database is made again from nothing and takes the
+    /// group's state (RULES.md D57). Only a database kept by a group, whose
+    /// log storage is set, is so.
     fn log_lost(&self, fs: &Arc<dyn FileSystem>, dir: &Path) -> Result<bool> {
-        let Some(logs) = self.log_storage_set() else { return Ok(false) };
+        let Some(logs) = self.log_storage_set()? else { return Ok(false) };
         let snapshot = self.snapshot()?;
         let reading = FileFormats {
             hash: snapshot.checksum_function(&snapshot.settings)?,
@@ -112,7 +114,7 @@ impl Database {
             encodings: snapshot.encodings.all()?,
         };
         let place = StorePlace::new(fs, dir, &reading);
-        let Some(catalog) = self.catalog_storage().open(&place)? else { return Ok(false) };
+        let Some(catalog) = self.catalog_storage()?.open(&place)? else { return Ok(false) };
         let Some(last) = catalog.last() else { return Ok(false) };
         let image = Image::decode(&last, &snapshot.types)?;
         if image.through == Lsn(0) {
@@ -125,12 +127,20 @@ impl Database {
 
     /// Once opened as `mode` says, from a checkpoint holding every record
     /// before `through`, the oldest transaction open there beginning at
-    /// `start`: to follow, it follows from `start`.
+    /// `start`. If it is to follow, it follows from `start`, unless it holds
+    /// a table keeping state outside its directory and log. Then it is
+    /// deposed and refused (SQLCODE -900, SQLSTATE TBR02, RULES.md D57).
     pub(in crate::db) fn follow_if(&self, mode: Mode, (through, start): (Lsn, Lsn)) -> Result<()> {
         if mode == Mode::Follow {
             let tx = Arc::clone(&self.snapshot()?.tx);
-            *lock_builtin(&tx.following) = Following { image: through, replayed: Lsn(start.0.saturating_sub(1)) };
+            *lock_builtin(&tx.following) = Following { image: through, replayed: Lsn(start.0.saturating_sub(1)), replicated: true };
             tx.hold(Some(Held::Following));
+            // A table no state transfer carries: it serves no change, and
+            // follows nothing, until it is opened again.
+            if let Err(refused) = self.snapshot()?.refuse_kept_elsewhere("opened to follow a group's log") {
+                tx.hold(Some(Held::Deposed));
+                return Err(refused);
+            }
         }
         Ok(())
     }
@@ -141,9 +151,9 @@ impl Database {
     }
 
     /// Recovery from the checkpoint holding every record before `through`
-    /// alone: `log` read from `from`, its records before `through`, and the
-    /// entries the checkpoint logged after it, up to the checkpoint record
-    /// that ends it.
+    /// alone. It reads `log` from `from`, its records before `through`, and
+    /// the entries the checkpoint logged after it, up to the checkpoint
+    /// record that ends it.
     pub(in crate::db) fn replay_to_image(&self, log: &dyn Log, from: Lsn, through: Lsn) -> Result<(RecoveryReport, Touched)> {
         let (encodings, types) = self.openers()?;
         let opened = log.read_from(from).map(|read| read.and_then(|(at, bytes)| Ok((at, sealed::open(&bytes, &encodings, &types)?))));
@@ -151,8 +161,9 @@ impl Database {
         self.replay_records(&mut kept, Definitions::From(through))
     }
 
-    /// Opens the database, deposed or following, again in place: see the
-    /// module's documentation. Through where it then holds the log.
+    /// Opens the database, deposed or following, again in place, as the
+    /// module's documentation tells. Returns through where it then holds
+    /// the log.
     ///
     /// # Errors
     ///
@@ -161,29 +172,7 @@ impl Database {
     pub(in crate::db) fn reopen_in_place(&self) -> Result<Lsn> {
         let opening = self.opening()?.ok_or_else(|| api("[DESIGN] RULES.md D57: only a database opened from its files is opened again"))?;
         let files = self.files()?.ok_or_else(|| api("[DESIGN] RULES.md D57: only a database opened from its files is opened again"))?;
-        let current = self.snapshot()?;
-        if current.tx.held().is_none() {
-            return Err(api("[DESIGN] RULES.md D57: a database serving is deposed before it is opened again"));
-        }
-        let retired = current.tx.held() == Some(Held::Retired);
-        {
-            // No checkpoint nor maintenance of the service ending meanwhile.
-            let _checkpoint = files.checkpointer.taking.take("a checkpoint")?;
-            let _maintenance = self.background().maintenance_turn.take("maintenance")?;
-            lock(&files.held)?.take();
-            let fresh = State {
-                generation: current.generation.saturating_add(1),
-                tx: Arc::new(Transactions::default()),
-                // Its counters as the log replayed anew sets them.
-                sequences: Arc::default(),
-                // The system tables registered since it was first opened
-                // (a replica's REPLICAS) are the handle's, kept.
-                system: current.system.clone(),
-                ..(*opening.state).clone()
-            };
-            drop(current);
-            self.restart_service(fresh)?;
-        }
+        let retired = self.end_service(&opening, &files, "it is opened again")?;
         self.open_managed(&opening.fs, &opening.dir, &opening.options, Mode::Follow)?;
         let holds = self.follow_committed()?;
         self.stay_retired(retired)?;
@@ -191,7 +180,40 @@ impl Database {
         Ok(holds)
     }
 
-    /// Retired before, the database is retired still: its replica was
+    /// Ends its service in place and begins another over `opening`'s state,
+    /// the one it was first opened with. The new service starts with no
+    /// transactions, and its sequences' counters are those the log replayed
+    /// anew sets. The system tables registered since it was first opened (a
+    /// replica's REPLICAS) are the handle's, and are kept. Returns whether
+    /// it was retired. `deed` says what ends the service, for the refusal.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if it serves, or a checkpoint's or maintenance's turn
+    /// cannot be taken.
+    pub(in crate::db) fn end_service(&self, opening: &Opening, files: &DatabaseFiles, deed: &str) -> Result<bool> {
+        let current = self.snapshot()?;
+        if current.tx.held().is_none() {
+            return Err(api(format!("[DESIGN] RULES.md D57: a database serving is deposed before {deed}")));
+        }
+        let retired = current.tx.held() == Some(Held::Retired);
+        // No checkpoint nor maintenance of the service ending meanwhile.
+        let _checkpoint = files.checkpointer.taking.take("a checkpoint")?;
+        let _maintenance = self.background().maintenance_turn.take("maintenance")?;
+        lock(&files.held)?.take();
+        let fresh = State {
+            generation: current.generation.saturating_add(1),
+            tx: Arc::new(Transactions::default()),
+            sequences: Arc::default(),
+            system: current.system.clone(),
+            ..(*opening.state).clone()
+        };
+        drop(current);
+        self.restart_service(fresh)?;
+        Ok(retired)
+    }
+
+    /// Retired before, the database is retired still. Its replica was
     /// removed from its group, and it serves nothing until the server is
     /// stopped, opened again or not (RULES.md D57).
     pub(in crate::db) fn stay_retired(&self, retired: bool) -> Result<()> {
@@ -218,8 +240,8 @@ fn ends_image(read: &Result<(Lsn, Record)>, through: Lsn) -> bool {
 }
 
 /// Whether recovery from the checkpoint holding every record before
-/// `through` reads `read`: a record before it, an entry it logged, or an
-/// error.
+/// `through` reads `read`. It does so of a record before it, an entry the
+/// checkpoint logged, or an error.
 fn of_image(read: &Result<(Lsn, Record)>, through: Lsn) -> bool {
     let Ok((at, record)) = read else { return true };
     if *at < through {

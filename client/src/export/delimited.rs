@@ -1,4 +1,4 @@
-//! \[DESIGN\] Delimited text (RULES.md D195, D975): a record for each row,
+//! \[DESIGN\] Delimited text (RULES.md D195, D975). It writes a record for each row,
 //! its fields split by a delimiter, as CSV [RFC 4180] writes them or as
 //! tab-separated text. A null is written as the null text, unquoted. In
 //! CSV a field is quoted where it holds the delimiter, a quote, a line
@@ -42,14 +42,15 @@ const HEXITS: &[u8; 16] = b"0123456789ABCDEF";
 /// How a delimited layout writes a field that holds what would end it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Quoting {
-    /// [RFC 4180 §2 rules 5-7] In quotes, a quote in it written twice: CSV.
+    /// [RFC 4180 §2 rules 5-7] In quotes, a quote in it written twice, as
+    /// CSV writes it.
     Quoted,
     /// Never quoted, so a field that holds the delimiter, a line break or
-    /// the null text is refused: tab-separated text.
+    /// the null text is refused, as tab-separated text has it.
     Refused,
 }
 
-/// \[DESIGN\] RULES.md D975: rows as delimited text.
+/// \[DESIGN\] Rows as delimited text (RULES.md D975).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Delimited {
     /// How a field that holds the delimiter is written.
@@ -65,14 +66,14 @@ pub struct Delimited {
 }
 
 impl Delimited {
-    /// CSV [RFC 4180]: a header, commas, a null empty, records ended by CR
-    /// LF.
+    /// CSV [RFC 4180], with a header, commas, a null empty, and records
+    /// ended by CR LF.
     pub fn csv() -> Delimited {
         Delimited { quoting: Quoting::Quoted, header: true, delimiter: COMMA, null: String::new(), line_end: CRLF.to_owned() }
     }
 
-    /// Tab-separated text: no header, tabs, a null empty, lines ended by
-    /// LF.
+    /// Tab-separated text, with no header, tabs, a null empty, and lines
+    /// ended by LF.
     pub fn text() -> Delimited {
         Delimited { quoting: Quoting::Refused, header: false, delimiter: TAB, null: String::new(), line_end: LF.to_owned() }
     }
@@ -126,9 +127,9 @@ impl Delimited {
     }
 
     /// Writes `lob`, sent by its locator, to `out` a chunk at a time as
-    /// `lobs` reads it: in hexits if binary; else its text, in quotes in
-    /// CSV, each chunk cut where a character ends, the rest of one kept for
-    /// the next.
+    /// `lobs` reads it. It goes in hexits if binary. Else its text goes, in
+    /// quotes in CSV, each chunk cut where a character ends, the rest of one
+    /// kept for the next.
     fn streamed(&self, out: &mut dyn Write, lob: &Lob, lobs: &mut dyn Lobs) -> io::Result<()> {
         if lob.kind() == LobKind::Binary {
             return lobs.chunks(lob, &mut |chunk| out.write_all(&hexits(chunk)));

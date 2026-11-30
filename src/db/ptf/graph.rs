@@ -1,13 +1,13 @@
 //! \[EXTENSION\] An invocation of a function of GRAPH_ALGO as a plan runs
-//! it (RULES.md D145): the library's algorithm run on its table
-//! arguments' rows (`graph/algo/library.rs`), on as many threads as
-//! EXECUTOR.GRAPH_THREADS says, its arrays held within MEMORY.WORK_BYTES,
-//! stopped as the statement is cancelled; each run noted in
+//! it (RULES.md D145). The library's algorithm runs on its table arguments'
+//! rows (`graph/algo/library.rs`). It runs on as many threads as
+//! EXECUTOR.GRAPH_THREADS says, holds its arrays within MEMORY.WORK_BYTES,
+//! and stops when the statement is cancelled. Each run is noted in
 //! INFORMATION_SCHEMA.GRAPH_ALGO_RUNS (`system/graph_runs.rs`).
 //!
 //! The rows are the statement's, read in its snapshot, so the graph is a
-//! consistent one [GS §18 R18.1], and through the privileges and the
-//! views its table arguments are read with [R18.2].
+//! consistent one [GS §18 R18.1]. They are read through the privileges and
+//! the views its table arguments are read with [R18.2].
 
 mod shape;
 
@@ -20,7 +20,7 @@ use std::time::Instant;
 use crate::catalog::QualifiedName;
 use crate::db::State;
 use crate::error::{Result, SqlError};
-use crate::graph::algo::{Algorithm, Arguments, Control, Input, Memory, Sizes, run};
+use crate::graph::algo::{Algorithm, Arguments, COST, Control, Input, Memory, Sizes, run};
 use crate::settings::{GRAPH_THREADS, MEMORY_WORK_BYTES, held_bytes};
 use crate::storage::Row;
 use crate::system::{GraphRun, Status};
@@ -54,8 +54,8 @@ fn no_column(cost: &str) -> SqlError {
 }
 
 impl GraphCall {
-    /// The place among the edges' columns of the column `cost` names: as
-    /// written, else of its upper case.
+    /// The place among the edges' columns of the column `cost` names. It is
+    /// looked for as written, then in upper case.
     fn cost_column(&self, cost: &str) -> Result<usize> {
         let at = |name: &str| self.edge_columns.iter().position(|c| c == name);
         at(cost).or_else(|| at(&cost.to_uppercase())).ok_or_else(|| no_column(cost))
@@ -78,7 +78,7 @@ impl GraphCall {
     /// The run's (`library::run`); SQLCODE -301 (GRF-0034) if COST names
     /// no column of the edges.
     pub(crate) fn run(&self, values: Vec<Value>, inputs: &[Vec<Row>], (db, tx): (&Arc<State>, TxId)) -> Result<Vec<Row>> {
-        // An invocation its statement reads again, of the rows it gave.
+        // An invocation the statement already ran gives the rows it gave then.
         let call = format!("{}({}) {:?}", self.algorithm.name(), self.shown(&values), self.edge_columns);
         if let Some(rows) = db.ran.graph_runs.held(tx, &call) {
             return Ok(rows.to_vec());
@@ -108,7 +108,7 @@ impl GraphCall {
     fn found(&self, values: Vec<Value>, rows: &[Vec<Row>], (db, tx, threads): (&Arc<State>, TxId, usize)) -> Result<(Vec<Row>, Sizes)> {
         let arguments = Arguments(self.parameters.iter().copied().zip(values).collect());
         let cost =
-            arguments.0.iter().find_map(|(p, v)| if let (true, Value::Char(c)) = (*p == "COST", v) { Some(c.clone()) } else { None });
+            arguments.0.iter().find_map(|(p, v)| if let (true, Value::Char(c)) = (*p == COST.name, v) { Some(c.clone()) } else { None });
         let of_graph = self.shape.as_ref().map(|shape| shape.rows(rows)).transpose()?;
         let (edges, vertices) = match &of_graph {
             Some((edges, vertices)) => (edges.as_slice(), Some(vertices.as_slice())),

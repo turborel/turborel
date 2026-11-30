@@ -1,5 +1,5 @@
 //! XMLVALIDATE [ISO/IEC 9075-14:2006 draft §6.20] and the XML types of
-//! XMLSCHEMA [§4.2.2, §6.1, §11.6]: values validated against registered
+//! XMLSCHEMA [§4.2.2, §6.1, §11.6]. Values validated against registered
 //! XML Schemas, typed, assigned and cast by the rules of their types.
 
 use turborel::db::{Database, Session};
@@ -92,7 +92,7 @@ fn content_and_sequences_are_validated_6_20() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.20 GR6a iii 2 A II, GR6b i]
-/// implementation-defined: of no `<XML valid according to clause>`, each
+/// implementation-defined. Of no `<XML valid according to clause>`, each
 /// element is validated by the registered XML Schema of its namespace,
 /// none the one of no target namespace, that the current user may use;
 /// of a namespace of none, SQLSTATE 2201L, as of one another user's.
@@ -108,7 +108,7 @@ fn data_driven_validation_6_20() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.20 GR3, GR6] each exception of
-/// XMLVALIDATE: DOCUMENT of no document, 2200M; CONTENT of no document
+/// XMLVALIDATE. They are DOCUMENT of no document, 2200M; CONTENT of no document
 /// node, 2200N; SEQUENCE of an atomic value or a text node, 2201J; a
 /// document node of a text child, 2201K; an element of another name than
 /// ELEMENT's, 2201P, or of another namespace than NAMESPACE's, 2201Q; an
@@ -188,7 +188,7 @@ fn what_publishing_keeps_of_validated_values_6_13() {
 /// Verifies: [ISO/IEC 9075-14:2006 draft §11.6 AR1, §4.2.6] the owner of a
 /// registered XML Schema's schema may validate by it, another may not,
 /// SQLCODE -104 (`catalog::xml_schemas::may_use`); a permanently registered
-/// one everyone may use: INFORMATION_SCHEMA.XS, the Schema for Schemas,
+/// one everyone may use. INFORMATION_SCHEMA.XS, the Schema for Schemas,
 /// validates a schema document, adding the attributes its declarations
 /// default [Schema1 §3.4.5], and refuses an element it does not declare,
 /// SQLSTATE 2201R.

@@ -1,16 +1,16 @@
-//! \[DESIGN\] A probe from a key (RULES.md D859): the entries at or after
-//! a key, shown where they lie, in key order, until the caller has seen
-//! enough. A probe of a unique key was a scan, which keeps its bounds as
-//! bytes of its own, two allocations for a read of one entry, and copies
-//! what it takes. A probe borrows its key, shows each entry under its
-//! leaf's latch, or from the thread's copy of the leaf (`leaves.rs`), and
-//! puts each key together in a buffer its thread keeps. So one that ends
-//! in the leaf it began in allocates nothing.
+//! \[DESIGN\] A probe from a key (RULES.md D859). It shows the entries at
+//! or after a key where they lie, in key order, until the caller has seen
+//! enough. A scan keeps its bounds as bytes of its own and copies what it
+//! takes, which a read of one entry need not pay. A probe borrows its key
+//! and shows each entry under its leaf's latch, or from the thread's copy
+//! of the leaf (`leaves.rs`). It puts each key together in a buffer its
+//! thread keeps. So one that ends in the leaf it began in allocates
+//! nothing.
 //!
-//! Past a leaf it moves right as a scan does (Lehman and Yao 1981, §4):
-//! it shows of each leaf only the entries past the last key it showed,
-//! which the buffer still holds, so a leaf merged into the next since
-//! shows none twice (`merge.rs`).
+//! Past a leaf it moves right as a scan does (Lehman and Yao 1981, §4). It
+//! shows of each leaf only the entries past the last key it showed, which
+//! the buffer still holds. So a leaf merged into the next since shows none
+//! twice (`merge.rs`).
 //!
 //! It is a lookup in the tree's tally, and each leaf it reads is noted for
 //! EXPLAIN ANALYZE, as a scan from a key is (RULES.md D621).
@@ -25,7 +25,7 @@ use crate::error::Result;
 use crate::noted::{self, Noted};
 
 /// \[DESIGN\] The most bytes of the buffer a thread keeps for the keys its
-/// probes put together: a key is at most a quarter of a page, and the
+/// probes put together. A key is at most a quarter of a page, and the
 /// largest page is 64 KiB.
 const KEPT_BYTES: usize = 65_536;
 
@@ -34,15 +34,15 @@ thread_local! {
     static KEY: Cell<Vec<u8>> = const { Cell::new(Vec::new()) };
 }
 
-/// What a probe has shown: the last key, whole, if it has shown any.
+/// What a probe has shown, the last key, whole, if it has shown any.
 struct Shown {
     last: Vec<u8>,
     any: bool,
 }
 
 /// Shows `f` the entries of `leaf` at or after `key`, past the last key
-/// shown if one was, until `f` has enough. The leaf to go on to: its right
-/// neighbour, unless `f` stopped or it has none.
+/// shown if one was, until `f` has enough. It returns the leaf to go on to,
+/// its right neighbour, unless `f` stopped or it has none.
 fn show(leaf: &Node<'_>, key: &[u8], shown: &mut Shown, f: &mut impl FnMut(&[u8], &[u8]) -> Result<Visit>) -> Result<Option<PageId>> {
     if leaf.level != 0 {
         return Err(corrupt("a leaf's neighbour is not a leaf"));
@@ -73,7 +73,7 @@ fn show(leaf: &Node<'_>, key: &[u8], shown: &mut Shown, f: &mut impl FnMut(&[u8]
 enum ByCopies {
     /// The entries of the key's leaf shown, and the leaf to go on to.
     Shown(Option<PageId>),
-    /// Nothing shown: the probe descends.
+    /// Nothing shown, so the probe descends.
     Descend,
 }
 
@@ -87,7 +87,7 @@ impl BLinkTree {
     ///
     /// # Errors
     ///
-    /// `f`'s errors; as `get`.
+    /// `f`'s errors, and as `get`.
     pub fn first_from(&self, key: &[u8], mut f: impl FnMut(&[u8], &[u8]) -> Result<Visit>) -> Result<()> {
         let op = self.epochs.guard();
         let mut shown = Shown { last: KEY.take(), any: false };
@@ -98,11 +98,11 @@ impl BLinkTree {
         done
     }
 
-    /// \[DESIGN\] (RULES.md D955) Shows `f` the entries of `key`'s leaf
-    /// as `show` does, if the thread's copies of the inner nodes lead to
-    /// it (`inner.rs`) and it is a leaf of the tree, in it, whose range
-    /// holds `key`: the leaf to go on to. `Descend` if not, nothing shown;
-    /// the probe descends then.
+    /// \[DESIGN\] Shows `f` the entries of `key`'s leaf as `show` does, if
+    /// the thread's copies of the inner nodes lead to it (`inner.rs`,
+    /// RULES.md D955) and it is a leaf of the tree, in it, whose range holds
+    /// `key`. It returns the leaf to go on to. If not, it shows nothing and
+    /// returns `Descend`, and the probe then descends.
     fn shown_by_copies(
         &self,
         within: Within<'_>,

@@ -1,6 +1,6 @@
 //! \[DESIGN\] (RULES.md D1075) A hashed semi join or antijoin as a step of
-//! a pipeline's batches: its right operand built once for every morsel
-//! (`joined/shared.rs`), each batch of a morsel keeps the rows a built
+//! a pipeline's batches. Its right operand is built once for every morsel
+//! (`joined/shared.rs`), and each batch of a morsel keeps the rows a built
 //! row matches, or of an antijoin those none matches, selected, no value
 //! copied, as the serial join gives its left's batches on (`semi.rs`). A
 //! row of a null key matches nothing, so a semi join drops it and an
@@ -30,7 +30,7 @@ pub(in crate::exec) struct SemiStep {
 impl SemiStep {
     /// The step of the semi join, or of `anti` the antijoin, on `keys`
     /// and `cond` beyond them, of operands of `widths`, probing `table`
-    /// from batches of `layout`; none if a batch lacks a column the keys
+    /// from batches of `layout`, or none if a batch lacks a column the keys
     /// or the condition read.
     pub(in crate::exec) fn of(
         table: &Arc<SharedTable>,

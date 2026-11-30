@@ -1,7 +1,7 @@
-//! The mutations of sequence generators (RULES.md R-TEST-9, D62): the
-//! values issued, the reservations logged before them, the counters a
+//! The mutations of sequence generators (RULES.md R-TEST-9, D62) cover
+//! the values issued, the reservations logged before them, the counters a
 //! checkpoint settles and an image holds, the epochs a record logs, and
-//! where NEXT VALUE FOR may be. Of DROP SEQUENCE: RESTRICT not refusing a
+//! where NEXT VALUE FOR may be. Of DROP SEQUENCE, RESTRICT not refusing a
 //! trigger or routine that draws from it, and the generators a definition
 //! draws from not noted.
 
@@ -14,8 +14,8 @@ pub const SEQUENCES: [Mutation; 16] = [
         package: Package::Core,
         breaks: "a generator of CYCLE raises 2200H at its cycle's end, and one of NO CYCLE starts it again",
         file: "src/db/sequences/counters.rs",
-        original: "None if seq.cycle => {",
-        replacement: "None if !seq.cycle => {",
+        original: "    } else if seq.cycle {",
+        replacement: "    } else if !seq.cycle {",
         integration: &["sequences::exhausted_or_cycled_9_35"],
         unit: &["db::sequences::counters::tests::values_issued_9_35"],
     },

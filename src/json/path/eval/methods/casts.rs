@@ -1,25 +1,27 @@
 //! The item methods that cast an SQL/JSON item to an SQL type [ISO/IEC
-//! 9075-2:2023 §9.46 GR11g ii 6 C IX to XIX]: `bigint()`, `boolean()`,
+//! 9075-2:2023 §9.46 GR11g ii 6 C IX to XIX]. They are `bigint()`, `boolean()`,
 //! `date()`, `decimal()`, `integer()`, `number()`, `string()`, `time()`,
 //! `time_tz()`, `timestamp()` and `timestamp_tz()`, Features T865 to T878.
 //!
-//! Each takes items of some kinds alone, each other item the data
-//! exception its rule names; of an item it takes, its value is CAST to the
-//! type, an exception of the cast the path's \[GR11g ii 6 C IX 2 a and the
-//! like\]. Implementation-defined choices: (IV186) the numeric type of
+//! Each takes items of some kinds alone, and each other item is the data
+//! exception its rule names. Of an item it takes, its value is CAST to the
+//! type, and an exception of the cast is the path's \[GR11g ii 6 C IX 2 a
+//! and the like\]. Implementation-defined choices: (IV186) the numeric type of
 //! `number()` is, of a number, its own, so a number is kept as it is, and
 //! of a character string the type of the `<signed numeric literal>` it is,
 //! exact or approximate, as CAST reads one [ISO/IEC 9075:1992 §6.10
 //! GR3b, GR4b]; (IL006) the
 //! maximum length of `string()`'s CHARACTER VARYING is turborel's, 32 767
-//! characters. \[DESIGN\] A cast to a datetime, or from a datetime of a
-//! type without time zone, takes the SQL-session's displacement to be UTC
-//! and its date 0001-01-01, as `cast` does: the evaluator has no
-//! SQL-session.
+//! characters. A string cast by `time_tz()` or `timestamp_tz()` that
+//! writes no displacement is of the SQL-session's [ISO/IEC 9075:1992
+//! §6.10 GR10a, GR11a], which is \[DESIGN\] the displacement as the path
+//! was parsed (`Path::zone`), as `datetime()` takes it. Every other cast
+//! to a datetime takes the SQL-session's displacement to be UTC and its
+//! date 0001-01-01, as `cast` does.
 //!
 //! As printed, `time_tz()` and `timestamp_tz()` take "a number or
 //! character string" \[XVII 1 a, XIX 1 a\], where `time()` and
-//! `timestamp()` take a character string alone. That is followed: a
+//! `timestamp()` take a character string alone. That is followed. A
 //! number is cast, and CAST takes none to a datetime, so it is SQLSTATE
 //! 22005 [ISO/IEC 9075:1992 §6.10 SR4].
 
@@ -29,6 +31,8 @@ use super::super::{exception, item};
 use crate::error::{Result, SqlState};
 use crate::json::Item;
 use crate::value::cast::numeric_literal;
+use crate::value::datetime::Now;
+use crate::value::types::datetime::cast_at;
 use crate::value::{BIGINT_PRECISION, DEFAULT_EXACT_PRECISION, DataType, INTEGER_PRECISION, MAX_CHARACTER_LENGTH, Spelled, Value, cast};
 
 /// [ISO/IEC 9075-2:2023 §6.1 SR38] The precision of a TIME of none
@@ -60,10 +64,14 @@ enum Target {
     Type(DataType),
     /// `number()`'s implementation-defined numeric type (IV186).
     Number,
+    /// A type WITH TIME ZONE, a string of no displacement taken in `zone`,
+    /// in minutes.
+    Zoned { to: DataType, zone: i16 },
 }
 
-/// An item method that casts: the kinds of item it takes, the exception
-/// of any other, the rule that raises it, its name, and what it casts to.
+/// An item method that casts. It holds the kinds of item it takes, the
+/// exception of any other, the rule that raises it, its name, and what it
+/// casts to.
 #[derive(Debug, Clone)]
 pub(super) struct Conversion {
     takes: &'static [Kind],
@@ -167,14 +175,14 @@ pub(super) fn time(precision: Option<u32>) -> Conversion {
 }
 
 /// [§9.46 GR11g ii 6 C XVII] `time_tz()`: CAST (X AS TIME PS WITH TIME
-/// ZONE).
-pub(super) fn time_tz(precision: Option<u32>) -> Conversion {
+/// ZONE), in the SQL-session's displacement `zone`.
+pub(super) fn time_tz(precision: Option<u32>, zone: i16) -> Conversion {
     Conversion {
         takes: NUMBER_OR_STRING,
         refusal: SqlState::NON_TIME_SQL_JSON_ITEM,
         rule: "GR11g ii 6 C XVII 1 a",
         name: "time_tz()",
-        to: Target::Type(DataType::Time { precision: precision.unwrap_or(DEFAULT_TIME_PRECISION), zoned: true }),
+        to: Target::Zoned { to: DataType::Time { precision: precision.unwrap_or(DEFAULT_TIME_PRECISION), zoned: true }, zone },
     }
 }
 
@@ -191,14 +199,14 @@ pub(super) fn timestamp(precision: Option<u32>) -> Conversion {
 }
 
 /// [§9.46 GR11g ii 6 C XIX] `timestamp_tz()`: CAST (X AS TIMESTAMP PS WITH
-/// TIME ZONE).
-pub(super) fn timestamp_tz(precision: Option<u32>) -> Conversion {
+/// TIME ZONE), in the SQL-session's displacement `zone`.
+pub(super) fn timestamp_tz(precision: Option<u32>, zone: i16) -> Conversion {
     Conversion {
         takes: NUMBER_OR_STRING,
         refusal: SqlState::NON_TIMESTAMP_SQL_JSON_ITEM,
         rule: "GR11g ii 6 C XIX 1 a",
         name: "timestamp_tz()",
-        to: Target::Type(DataType::Timestamp { precision: precision.unwrap_or(DEFAULT_TIMESTAMP_PRECISION), zoned: true }),
+        to: Target::Zoned { to: DataType::Timestamp { precision: precision.unwrap_or(DEFAULT_TIMESTAMP_PRECISION), zoned: true }, zone },
     }
 }
 
@@ -228,13 +236,16 @@ impl Conversion {
         match &self.to {
             Target::Type(to) => cast(value, to).map(item),
             Target::Number => number(value).map(item),
+            // The instant is not read. Only a cast of a datetime reads the
+            // current date, and these methods take none.
+            Target::Zoned { to, zone } => cast_at(value, to, Now { utc: 0, zone: *zone }).map(item),
         }
     }
 }
 
 /// (IV186) `value`, a number or a character string, CAST to `number()`'s
-/// type: a number as it is, a string as the `<signed numeric literal>` it
-/// is.
+/// type. A number is kept as it is, and a string is the `<signed numeric
+/// literal>` it is.
 ///
 /// # Errors
 ///

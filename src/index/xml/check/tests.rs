@@ -1,5 +1,5 @@
-//! Tests of a lookup's own answer of a value, read in one pass: the same
-//! as that of the value decoded into a tree and walked, of many values
+//! Tests of a lookup's own answer of a value, read in one pass. It is the
+//! same as that of the value decoded into a tree and walked, of many values
 //! and lookups made by a generator of a fixed seed (RULES.md R-TEST-5).
 
 use std::fmt::Write;
@@ -35,7 +35,7 @@ fn by_tree(query: &XmlQuery, sequence: &Sequence) -> Result<bool> {
 
 /// Whether `node`, below item `root`, is selected, its comparisons hold
 /// of its string value, and each filter of its anchor, its ancestor or
-/// itself, as `anchors` place them: false if one does not, else the error
+/// itself, as `anchors` place them. It is false if one does not, else the error
 /// one raised.
 fn holds_of((query, anchors): (&XmlQuery, &[Anchored]), tree: &Tree, (root, node): (NodeId, NodeId)) -> Result<bool> {
     if !selected(&query.lookup.pattern, tree, (root, node)) || !query.lookup.compared(&tree.string_value(node))? {
@@ -87,8 +87,8 @@ fn related_of(related: &XmlRelated, tree: &Tree, (root, node): (NodeId, NodeId))
     }
 }
 
-/// Whether `pattern` selects `node` from `root`: of its kind, the names
-/// from below `root` down to it its steps'.
+/// Whether `pattern` selects `node` from `root`. It must be of its kind,
+/// and the names from below `root` down to it must be its steps'.
 fn selected(pattern: &PathPattern, tree: &Tree, (root, node): (NodeId, NodeId)) -> bool {
     let kind = match pattern.target {
         Target::Element => Kind::Element,
@@ -104,8 +104,8 @@ fn selected(pattern: &PathPattern, tree: &Tree, (root, node): (NodeId, NodeId)) 
     steps_match(&steps, &names)
 }
 
-/// Whether `filter` holds of `anchor`: a node it selects below it holds;
-/// else the first error one raised; else false.
+/// Whether `filter` holds of `anchor`. It holds if a node it selects below
+/// it holds, else it is the first error one raised, else false.
 fn filter_holds(filter: &XmlFilter, tree: &Tree, anchor: NodeId) -> Result<bool> {
     let mut raised = None;
     let elements = std::iter::once(anchor).chain(tree.descendants(anchor)).filter(|&n| tree.kind(n) == Some(Kind::Element));
@@ -132,7 +132,7 @@ impl PartialEq for Named<'_> {
     }
 }
 
-/// A generator of a fixed seed: xorshift.
+/// A generator of a fixed seed, by xorshift.
 pub(in crate::index::xml) struct Made(pub(in crate::index::xml) u64);
 
 impl Made {
@@ -175,8 +175,8 @@ pub(in crate::index::xml) fn element(made: &mut Made, depth: usize, out: &mut St
     out.push('>');
 }
 
-/// A query made: a lookup of one to three steps, an element or an
-/// attribute, none to two comparisons; and at times one or two filters,
+/// A query made. It is a lookup of one to three steps, an element or an
+/// attribute, none to two comparisons, and at times one or two filters,
 /// each of a step whose node is fixed of a node selected.
 pub(in crate::index::xml) fn lookup(made: &mut Made) -> XmlQuery {
     lookup_of(made, true)
@@ -230,16 +230,16 @@ fn lookup_of(made: &mut Made, filtered: bool) -> XmlQuery {
     query
 }
 
-/// The answer's kind: true, false, or an error's SQLCODE.
+/// The answer's kind, true, false, or an error's SQLCODE.
 pub(in crate::index::xml) fn kind(answer: &Result<bool>) -> std::result::Result<bool, i32> {
     answer.as_ref().copied().map_err(SqlError::sqlcode)
 }
 
 /// Verifies: [EXTENSION] RULES.md D106 [XQuery §3.2, §3.2.2, §3.5.2]
-/// [XQueryDM §6.2.3]: of 400 values made, documents and sequences of
-/// elements, each asked 40 lookups made, some filtered by a predicate of
-/// an ancestor, the answer read in one pass over the stored form is that
-/// of the value decoded and walked: true, false, or an error, in document
+/// [XQueryDM §6.2.3]. Of 400 values made, documents and sequences of
+/// elements, each asked 40 lookups made, some filtered by a predicate of an
+/// ancestor, the answer read in one pass over the stored form is that of
+/// the value decoded and walked, true, false, or an error, in document
 /// order.
 #[test]
 fn one_pass_answers_as_the_tree_does() {
@@ -274,7 +274,7 @@ fn one_pass_answers_as_the_tree_does() {
     assert!(asked.iter().all(|&n| n > 30), "every answer is met often, with a filter and without: {asked:?}");
 }
 
-/// Verifies: [EXTENSION] RULES.md D106, D18: a path of no step, or of more
+/// Verifies: [EXTENSION] RULES.md D106, D18. A path of no step, or of more
 /// than `MAX_STEPS`, is refused; a value held as a large object is read
 /// whole and answered.
 #[test]
@@ -293,8 +293,8 @@ fn paths_are_bounded_and_values_read_whole() {
     assert!(!path(2).matches(&XmlValue::stored(crate::value::lob::Lob::of_octets(&stored))).unwrap());
 }
 
-/// Verifies: [EXTENSION] RULES.md D106 [XQuery §3.2.2, §3.5.2]: a node
-/// selected waits for its anchor's filter: of `//a/b[../c/@x = 1]`, the
+/// Verifies: [EXTENSION] RULES.md D106 [XQuery §3.2.2, §3.5.2]. A node
+/// selected waits for its anchor's filter. Of `//a/b[../c/@x = 1]`, the
 /// first b's anchor raises as it ends, after a later b's anchor holds, and
 /// the first b, before it, answers.
 #[test]
@@ -319,7 +319,7 @@ fn a_node_waits_for_its_anchors_filter() {
     assert_eq!(kind(&query.matches_stored(&encode(&sequence))), Err(-301_i32));
 }
 
-/// The query `/a[c/@x = 1]/b[d]`: of each b, its parent's filter, which
+/// The query `/a[c/@x = 1]/b[d]`. Each b has its parent's filter, which
 /// may raise, and its own.
 fn two_filters() -> XmlQuery {
     let step = |name: &str| Step { axis: Axis::Child, name: Some(QName::local(name)) };
@@ -338,8 +338,8 @@ fn two_filters() -> XmlQuery {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D106 [XQuery §3.2.2, §3.6]: a node
-/// selected waits for each of its anchors: of `/a[c/@x = 1]/b[d]`, a b
+/// Verifies: [EXTENSION] RULES.md D106 [XQuery §3.2.2, §3.6]. A node
+/// selected waits for each of its anchors. Of `/a[c/@x = 1]/b[d]`, a b
 /// whose own filter does not hold is false though its parent's raises, as
 /// `and` may be [XQuery §3.6]; one whose filter holds raises its parent's
 /// error; one of both holding holds; the tree's walk answers alike.
@@ -358,7 +358,7 @@ fn a_node_waits_for_each_of_its_anchors() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D106, D18: a filter of a step whose node
+/// Verifies: [EXTENSION] RULES.md D106, D18. A filter of a step whose node
 /// is not fixed of a node selected, of descendant steps before and after
 /// it, or past the lookup's steps, is refused, SQLCODE -910; more filters
 /// than `MAX_FILTERS`, -900.
@@ -380,4 +380,18 @@ fn filters_are_of_fixed_anchors_and_bounded() {
     assert!(!of(3, MAX_FILTERS).matches_stored(&stored).unwrap());
     assert_eq!(of(3, 1).anchors().unwrap(), [Anchored::Above(0)]);
     assert_eq!(of(0, 1).anchors().unwrap(), [Anchored::Below(0)]);
+}
+
+/// Verifies: [EXTENSION] RULES.md D106 [XQuery §3.5.2, XQueryFO §6.3]. A
+/// node whose value casts to NaN is unequal to every number, so `!=` holds
+/// of it and no other comparison does. A number compared with a NaN literal
+/// is unequal too.
+#[test]
+fn nan_is_unequal_to_every_number() {
+    let of = |op, n: f64| [Comparison { op, literal: Literal::Number(n) }];
+    assert!(compared_by(&of(CompOp::Ne, 1.0_f64), "NaN").unwrap());
+    assert!(compared_by(&of(CompOp::Ne, f64::NAN), "1").unwrap());
+    for op in [CompOp::Eq, CompOp::Lt, CompOp::Le, CompOp::Gt, CompOp::Ge] {
+        assert!(!compared_by(&of(op, 1.0_f64), "NaN").unwrap());
+    }
 }

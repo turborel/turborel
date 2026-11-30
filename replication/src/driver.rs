@@ -1,37 +1,38 @@
-//! \[EXTENSION\] The driver of a replica (RULES.md D55, D57): content-blind,
-//! it joins a [`Consensus`], a [`Journal`], a [`Transport`] and the core's
-//! `Standby` seam of the replica's database, carrying out the consensus's
-//! outputs in order as the crate's contract says.
+//! \[EXTENSION\] The driver of a replica (RULES.md D55, D57). It is
+//! content-blind. It joins a [`Consensus`], a [`Journal`], a [`Transport`]
+//! and the core's `Standby` seam of the replica's database, and carries
+//! out the consensus's outputs in order as the crate's contract says.
 //!
-//! It is a struct stepped without threads: a turn (`Driver::turn`) takes
-//! the frames arrived (`Inbox`), the ticks due (`Ticker`), each frame after
-//! those due before it arrived (D1423), and the journal writes made
-//! durable, steps the consensus with each, and then carries
-//! out what it asked of the database, in order: records delivered,
-//! replayed; a role, the database promoted over the driver's log
-//! (`GroupLog`), or deposed and opened again in place, the position it
-//! then holds the log through told back (`Input::Opened`). Two jobs of the
-//! thread manager run the two halves apart (`DriverJob`, D1425), and the
-//! simulator of `turborel-test-support` calls the whole turn.
+//! It is a struct stepped without threads. A turn (`Driver::turn`) takes
+//! the frames arrived (`Inbox`), the ticks due (`Ticker`) and the journal
+//! writes made durable, and steps the consensus with each. Each frame is
+//! stepped after the ticks due before it arrived (D1423). Then the turn
+//! carries out what the consensus asked of the database, in order.
+//! Records delivered are replayed. A role promotes the database over the
+//! driver's log (`GroupLog`), or deposes it and opens it again in place,
+//! and the position it then holds the log through is told back
+//! (`Input::Opened`). Two jobs of the thread manager run the two halves
+//! apart (`DriverJob`, D1425), and the simulator of
+//! `turborel-test-support` calls the whole turn.
 //!
 //! \[EXTENSION\] A state transfer (RULES.md D57, `transfer.rs`) crosses in
-//! frames the driver tells from the consensus's by their first byte: a
+//! frames the driver tells from the consensus's by their first byte. A
 //! request from a replica fetching is answered out of this database's
-//! export, taken as the first request comes and let go once none comes
-//! for a while, the database is deposed, or a transfer is installed; the
-//! answers to this replica's own fetch, begun as the consensus asks
-//! (`Output::FetchState`), are taken until the export is whole. The
-//! consensus is then told the position (`Input::Installed`) and the journal
-//! made durable before the database installs it (`Standby::import`), for
-//! an export carrying its records, as every database's does; see
-//! `driver/transfer.rs`.
+//! export. The export is taken as the first request comes, and let go once
+//! none comes for a while, the database is deposed, or a transfer is
+//! installed. The answers to this replica's own fetch, begun as the
+//! consensus asks (`Output::FetchState`), are taken until the export is
+//! whole. Then the consensus is told the position (`Input::Installed`),
+//! and the journal is made durable with the export's records before the
+//! database installs it (`Standby::import`). `driver/transfer.rs` has the
+//! steps.
 //!
-//! The database's own calls come through its log: an append steps the
+//! The database's own calls come through its log. An append steps the
 //! consensus, and a sync waits (`Wait`) until the consensus commits the
 //! position, or the service it was appended in ends, the commit then in
 //! doubt (RULES.md D25). What the database is asked to do is carried out
 //! with no lock held, as it calls back through its log (RULES.md
-//! R-ERR-4); a thread carrying it out that waits on a sync, as a
+//! R-ERR-4). A thread carrying it out that waits on a sync, as a
 //! promotion syncing its abort records does, moves the inputs on itself.
 
 mod effects;
@@ -59,7 +60,7 @@ pub use self::restart::Remake;
 pub use self::seams::{Arrived, Blocking, Inbox, Ticker, Ticks, Unwatched, Wait, Watch};
 use self::transfer::Served;
 use crate::transfer::{ANSWER, Fetching, REQUEST, StateTransfer};
-use crate::{Consensus, Input, Journal, Lsn, Output, ReplicaId, Role, Transport};
+use crate::{Consensus, Input, Journal, Lsn, Output, ReplicaId, Role, Transport, misuse};
 
 /// \[EXTENSION\] What a driver is made of.
 pub struct Parts {
@@ -77,8 +78,8 @@ pub struct Parts {
     /// RULES.md D1413).
     pub delivered: Lsn,
     /// \[EXTENSION\] How many bytes of records before the database's last
-    /// checkpoint the journal keeps at least (RULES.md D57, log retention):
-    /// a backup behind by less catches up from the log, by more from a
+    /// checkpoint the journal keeps at least (RULES.md D57, log retention).
+    /// A backup behind by less catches up from the log, and by more from a
     /// state transfer.
     pub retain_bytes: u64,
     /// What sends its frames.
@@ -95,7 +96,8 @@ pub struct Parts {
     pub transfer: Arc<dyn StateTransfer>,
 }
 
-/// \[EXTENSION\] A replica's driver: see the module's documentation.
+/// \[EXTENSION\] A replica's driver, as the module's documentation
+/// describes.
 pub struct Driver {
     core: Mutex<Core>,
     /// Signalled as the driver moves on.
@@ -129,12 +131,12 @@ struct Core {
     journal: Box<dyn Journal>,
     transport: Arc<dyn Transport>,
     watch: Arc<dyn Watch>,
-    /// The position before the first record of the log held: those through
-    /// it let go by retention.
+    /// The position before the first record of the log held. Those through
+    /// it were let go by retention.
     first: Lsn,
-    /// The log: the record at position n at index n − first − 1.
+    /// The log, the record at position n at index n − first − 1.
     records: Vec<Vec<u8>>,
-    /// Their bytes, by the same index (turborel's RULES.md D1231).
+    /// Their bytes, by the same index (RULES.md D1231).
     marks: ByteMarks,
     /// The bytes of records kept before a checkpoint at least.
     retain_bytes: u64,
@@ -142,10 +144,10 @@ struct Core {
     committed: Lsn,
     /// The view the consensus serves as primary of, if it does.
     serving: Option<u64>,
-    /// The first position of its service: a sync of one before, not
+    /// The first position of its service. A sync of one before, not
     /// committed, is of a service ended.
     service_start: Lsn,
-    /// Whether the database serves: promoted in this service.
+    /// Whether the database serves, promoted in this service.
     promoted: bool,
     /// The records it appended in its service, not yet committed.
     own: BTreeMap<u64, Vec<u8>>,
@@ -155,7 +157,8 @@ struct Core {
     /// Through where the database holds the log.
     holds: Lsn,
     /// Through where the records the database was given are committed,
-    /// all held, which it recovers through, opened again (`Log::committed`).
+    /// all held, which it recovers through, opened again (`Log::committed`,
+    /// RULES.md D1413).
     delivered: Lsn,
     /// The position the last append was given, if one was.
     assigned: Option<Lsn>,
@@ -168,22 +171,17 @@ struct Core {
     source: Option<Served>,
     /// The exports taken to serve, counted.
     exports: u64,
-    /// Its failure, after which it takes nothing: the consensus counted on
-    /// what failed.
+    /// Its failure, after which it takes nothing, because the consensus
+    /// counted on what failed.
     failed: Option<SqlError>,
-    /// \[EXTENSION\] Whether the database is retired, its replica removed:
-    /// a state transfer fetched is not installed in it.
+    /// \[EXTENSION\] Whether the database is retired, its replica removed.
+    /// A state transfer fetched is not installed in it.
     retired: bool,
     /// \[DESIGN\] Whether the consensus told its replica removed before its
-    /// database was retired, told once it is (RULES.md D1431).
+    /// database was retired. The removal is told once it is (RULES.md D1431).
     removal_untold: bool,
     /// \[DESIGN\] What its reads are confirmed by (`driver/reads.rs`).
     gate: Gate,
-}
-
-/// An error of the driver's own (SQLCODE -910).
-fn misuse(why: &str) -> SqlError {
-    SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D57: {why}"))
 }
 
 impl Driver {
@@ -257,25 +255,25 @@ impl Driver {
     ///
     /// # Errors
     ///
-    /// The driver's failure: its journal's or transport's, or the
-    /// database's replay, promotion while it serves, or opening again; the
+    /// The driver's failure. That is its journal's or transport's, or the
+    /// database's replay, promotion while it serves, or opening again. The
     /// driver then takes nothing.
     pub fn turn(self: &Arc<Self>, db: &dyn Standby) -> Result<()> {
         self.move_on()?;
         self.carry_out(db)
     }
 
-    /// \[EXTENSION\] Has `pump` called first in each step of its inputs:
-    /// a plug-in transport's frames brought into its inbox (RULES.md
+    /// \[EXTENSION\] Has `pump` called first in each step of its inputs, as
+    /// a plug-in transport brings its frames into the inbox (RULES.md
     /// D271). Its failure halts the driver.
     pub fn pump_with(&self, pump: Pump) {
         *self.pump.lock().unwrap_or_else(PoisonError::into_inner) = Some(pump);
     }
 
     /// \[EXTENSION\] Has `told` called, once, as a turn fails and the
-    /// driver halts of it, never as it is halted from outside: a node
-    /// whose replication is served by host plug-ins stops then (RULES.md
-    /// D270, `Database::stop_node`).
+    /// driver halts of it, never as it is halted from outside. A node whose
+    /// replication is served by host plug-ins stops then (RULES.md D270,
+    /// `Database::stop_node`).
     pub fn on_halt(&self, told: Halted) {
         *self.told.lock().unwrap_or_else(PoisonError::into_inner) = Some(told);
     }
@@ -289,10 +287,13 @@ impl Driver {
         }
     }
 
-    /// \[EXTENSION\] The frames arrived, the ticks due and the journal's writes made durable, each stepping the
-    /// consensus, its outputs carried out but what the database is asked, which waits for a turn. \[DESIGN\] Each
-    /// frame is stepped after the ticks due before it arrived and before the others (RULES.md D1423). A replica
-    /// that did not run for a while so counts its primary's silence from the last frame it heard, not its pause.
+    /// \[EXTENSION\] The frames arrived, the ticks due and the journal's
+    /// writes made durable, each stepping the consensus. Its outputs are
+    /// carried out, but for what the database is asked, which waits for a
+    /// turn. \[DESIGN\] Each frame is stepped after the ticks due before it
+    /// arrived (RULES.md D1423). A replica that did not run for a while so
+    /// counts its primary's silence from the last frame it heard, not from
+    /// its pause.
     ///
     /// # Errors
     ///
@@ -326,7 +327,7 @@ impl Driver {
         Ok(())
     }
 
-    /// \[EXTENSION\] Stops the driver: it takes nothing from now on, failing
+    /// \[EXTENSION\] Stops the driver. It takes nothing from now on, failing
     /// with `why`, as its replica stopped. What a turn in flight asked the
     /// database already is still carried out (`settle` waits for it).
     pub fn halt(&self, why: SqlError) {
@@ -362,7 +363,7 @@ impl Driver {
     }
 
     /// \[EXTENSION\] Through where the consensus has told it the log is
-    /// committed, serving: the syncs of its database's answered.
+    /// committed, serving, so the syncs of its database are answered.
     pub fn committed(&self) -> Lsn {
         self.core.lock().unwrap_or_else(PoisonError::into_inner).committed
     }
@@ -397,20 +398,16 @@ impl Driver {
 }
 
 impl Core {
-    /// \[EXTENSION\] Sends `frame` to `to`; one to a replica the transport
-    /// does not link, refused as no member's (SQLCODE -910), is dropped,
-    /// as one lost: a replica of an epoch before, answered from outside
+    /// \[EXTENSION\] Sends `frame` to `to`. One to a replica the transport
+    /// does not link, refused as no member's (SQLCODE -910), is dropped as
+    /// one lost. Such a replica is of an epoch before, answered from outside
     /// the epoch, that no member of it knew (`vr/reconfigure.rs`).
     fn send(&self, to: ReplicaId, frame: &[u8]) -> Result<()> {
-        match self.transport.send(to, frame) {
-            Ok(()) => Ok(()),
-            Err(e) if e.sqlcode() == -910_i32 => Ok(()),
-            Err(e) => Err(e),
-        }
+        self.transport.send(to, frame).or_else(|e| if e.code == Code::Api { Ok(()) } else { Err(e) })
     }
 
-    /// Steps the consensus with `input`, and carries out what it answers;
-    /// a failure kept, after which the core takes nothing.
+    /// Steps the consensus with `input`, and carries out what it answers. A
+    /// failure is kept, after which the core takes nothing.
     fn step(&mut self, input: Input) -> Result<()> {
         self.gate.stepping(&input);
         let mut out = Vec::new();
@@ -475,10 +472,11 @@ impl Core {
         Ok(())
     }
 
-    /// `Committed(through)`: syncs through it answered.
+    /// `Committed(through)`, with the syncs through it answered.
     fn commit(&mut self, through: Lsn) -> Result<()> {
         self.committed = self.committed.max(through);
-        // [DESIGN] RULES.md D1413: a primary's database holds what it wrote.
+        // [DESIGN] A primary's database holds what it wrote, so it is given
+        // what is committed through the last record held (RULES.md D1413).
         let delivered = through.min(self.op());
         if delivered > self.delivered {
             self.delivered = delivered;
@@ -490,8 +488,8 @@ impl Core {
         Ok(())
     }
 
-    /// `Role`: a service begun, the database to be promoted; or ended, its
-    /// records not committed in doubt, the database to be deposed.
+    /// `Role`. A service begun has the database promoted. A service ended
+    /// puts its records not committed in doubt, and has the database deposed.
     fn role(&mut self, role: Role) {
         match role {
             Role::Primary { view } => {
@@ -530,13 +528,14 @@ impl Core {
 }
 
 impl Core {
-    /// The index among the records held of the record at `at`: none if
-    /// `at` is let go, or is the position after the last, the index after.
+    /// The index among the records held of the record at `at`. It is none
+    /// if `at` is let go. For the position after the last it is the index
+    /// after the last.
     fn index(&self, at: Lsn) -> Option<usize> {
         usize::try_from(at.0.checked_sub(self.first.0)?.checked_sub(1)?).ok()
     }
 
-    /// The op-number: the last position held.
+    /// The op-number, the last position held.
     fn op(&self) -> Lsn {
         Lsn(self.first.0.saturating_add(u64::try_from(self.records.len()).unwrap_or(u64::MAX)))
     }
@@ -550,8 +549,8 @@ impl Core {
             self.marks.drain_front(gone);
             self.first = through;
         } else if through < self.first {
-            // The log begun again before where it was let go: a state
-            // transfer's records follow, none known committed yet.
+            // The log begun again before where it was let go. A state
+            // transfer's records follow, none known given yet (RULES.md D1413).
             self.delivered = self.delivered.min(through);
             self.records.clear();
             self.marks.drain_front(self.marks.len());
@@ -560,13 +559,13 @@ impl Core {
         Ok(())
     }
 
-    /// The position after the last held: a log's end.
+    /// The position after the last held, a log's end.
     fn end(&self) -> Lsn {
         position(self.first, self.records.len())
     }
 
-    /// The bytes of the records held from `from` to `to`: those let go
-    /// before them count as before the first (turborel's RULES.md D1231).
+    /// The bytes of the records held from `from` to `to`. Those let go
+    /// before them count as before the first (RULES.md D1231).
     fn bytes_between(&self, from: Lsn, to: Lsn) -> u64 {
         let first = self.first.0.saturating_add(1);
         self.marks.between(place(first, from.0), place(first, to.0))

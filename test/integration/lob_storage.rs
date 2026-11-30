@@ -1,11 +1,11 @@
-//! Large objects kept by a database in a directory (RULES.md D25, D79):
-//! a value of many chunks logged a chunk at a time and recovered after a
+//! Large objects kept by a database in a directory (RULES.md D25, D79). A
+//! value of many chunks is logged a chunk at a time and recovered after a
 //! crash, before and after a checkpoint, and in a table its transaction
-//! made; a transaction open at the crash leaves nothing; a value written
-//! back unchanged shares its chunks; one inside an array or a row is
-//! held in its row, and a distinct type's kept as its source's; and a
-//! value much larger than the buffer pool is written and read through it;
-//! and a snapshot reads the value it saw, though it was replaced.
+//! made. A transaction open at the crash leaves nothing. A value written
+//! back unchanged shares its chunks. One inside an array or a row is held
+//! in its row, and a distinct type's is kept as its source's. A value much
+//! larger than the buffer pool is written and read through it. A snapshot
+//! reads the value it saw, though it was replaced.
 
 use std::path::Path;
 
@@ -46,7 +46,7 @@ fn read(s: &Session, k: i64) -> String {
     String::from_utf8(c.reader().read(0, c.octets()).unwrap()).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D79: values of many chunks committed
+/// Verifies: [DESIGN] RULES.md D25, D79. Values of many chunks committed
 /// before a checkpoint and after it are back after a crash, whole; one
 /// updated after it to another value is the new one, and one written back
 /// unchanged keeps its value; a row whose transaction was open at the
@@ -88,12 +88,13 @@ fn large_objects_are_recovered_after_a_crash() {
     drop((a, open_tx, crashed));
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D33, D79: a value of many chunks in a
+/// Verifies: [DESIGN] RULES.md D25, D33, D79. A value of many chunks in a
 /// table that its own transaction made, the definition replayed at its
-/// commit, is back after a crash, whole, as is one written after it; a
+/// commit, is back after a crash, whole, as is one written after it. A
 /// transaction that made a table and a value in it and was rolled back
-/// leaves neither. A regression test: the objects were replayed before the
-/// table was made, so were lost, and the database failed to open.
+/// leaves neither. Regression test (R-TEST-7). The objects were replayed
+/// before the table was made, so were lost, and the database failed to
+/// open.
 #[test]
 fn objects_of_a_table_made_in_their_transaction_are_recovered() {
     let scratch = Scratch::new("lob-made");
@@ -117,17 +118,17 @@ fn objects_of_a_table_made_in_their_transaction_are_recovered() {
     let s = db.session("A");
     assert_eq!(rows(&s, "SELECT K, CHAR_LENGTH(C) FROM T ORDER BY K").unwrap(), ["1,600000", "2,300000"]);
     assert_eq!((read(&s, 1), read(&s, 2)), (made, later));
-    assert!(rows(&s, "SELECT K FROM U").is_err(), "U was rolled back");
+    assert_eq!(rows(&s, "SELECT K FROM U"), Err(Code::SyntaxRule), "U was rolled back");
 }
 
-/// Verifies: [DESIGN] RULES.md D69, D79: a large object of a distinct
-/// type's column is kept as its source's, in the table's objects; one
+/// Verifies: [DESIGN] RULES.md D69, D79. A large object of a distinct
+/// type's column is kept as its source's, in the table's objects. One
 /// inside an array or a row, copied from another table's column, is held
-/// in its row whole, so it is whole after its source row is deleted and
-/// after a crash; one longer than a chunk inside a value is refused,
-/// SQLCODE -900, the boundary a chunk. A regression test: the array and
-/// the row named the other table's object, read as no octets, and the
-/// distinct type's value was the other table's object's id.
+/// in its row whole. So it is whole after its source row is deleted and
+/// after a crash. One longer than a chunk inside a value is refused,
+/// SQLCODE -900, the boundary a chunk. Regression test (R-TEST-7). The
+/// array and the row named the other table's object, read as no octets,
+/// and the distinct type's value was the other table's object's id.
 #[test]
 fn large_objects_inside_values_are_kept_with_their_rows() {
     let scratch = Scratch::new("lob-nested");
@@ -140,7 +141,7 @@ fn large_objects_inside_values_are_kept_with_their_rows() {
         )
         .unwrap();
     let a = crashed.session("A");
-    // 257,144 octets, within a chunk, and 1,800,001 octets, of many.
+    // 257,144 octets, within a chunk, and 900,000 octets, of many.
     let (within, long) = (text(200_000, 'w'), text(700_000, 'l'));
     insert(&a, 1, &within);
     insert(&a, 2, &long);
@@ -167,8 +168,8 @@ fn large_objects_inside_values_are_kept_with_their_rows() {
     assert_eq!(whole("SELECT CAST(D AS CLOB) FROM U"), long);
 }
 
-/// Verifies: [DESIGN] RULES.md D79: a value of 24 MiB, 96 chunks, is
-/// written and read through a buffer pool of 512 KiB, never held whole in
+/// Verifies: [DESIGN] RULES.md D79. A value of 24 Mi characters, 124
+/// chunks, is written and read through a buffer pool of 512 KiB, never held whole in
 /// it, and read back by ranges; a checkpoint and a reopen keep it; it is
 /// appended to, and folded to the temporary store, a chunk at a time.
 #[test]
@@ -203,7 +204,7 @@ fn a_value_larger_than_the_pool_passes_through_it() {
     assert_eq!(rows(&s, "SELECT OCTET_LENGTH(UPPER(C)) FROM T WHERE UPPER(C) LIKE '€Z%ZZEND'").unwrap(), [(big.len() + 3).to_string()]);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.41.6] (RULES.md D29, D79) a
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.43.4] (RULES.md D29, D79) a
 /// SERIALIZABLE transaction reads the value of many chunks its snapshot saw,
 /// though another replaced it, committed, and later commits collected what no
 /// other snapshot reads; once it ends, the old value's objects are collected

@@ -1,11 +1,11 @@
-//! Fixtures shared by modules: STAFF and DEPTS of the ORDER BY, OFFSET
-//! and FETCH FIRST tests, the SQLSTATE a query raises, and T of prices of
-//! the row pattern recognition tests.
+//! Fixtures shared by modules. They are STAFF and DEPTS of the ORDER BY,
+//! OFFSET and FETCH FIRST tests, the SQLSTATE a query raises, and T of
+//! prices of the row pattern recognition tests.
 
 use turborel::db::{Database, Session};
 
-/// Schema A: STAFF of five rows, one of no department and no salary;
-/// DEPTS of three departments, keyed.
+/// Schema A with STAFF of five rows, one of no department and no salary,
+/// and DEPTS of three departments, keyed.
 pub fn staff() -> (Database, Session) {
     let db = Database::new();
     db.schema(
@@ -36,7 +36,8 @@ pub fn state(a: &Session, sql: &str) -> String {
 }
 
 /// Schema A, table T of prices by TICKER and day D. Of A, days 1 to 9 at
-/// 10, 9, 8, 9, 10, 11, 10, 9, 12: a V of days 1 to 6, then one of 7 to 9.
+/// 10, 9, 8, 9, 10, 11, 10, 9, 12. That is a V of days 1 to 6, then one of
+/// 7 to 9.
 /// Of B, days 1 to 3 at 5, 4, 5.
 pub fn prices() -> (Database, Session) {
     let db = Database::new();

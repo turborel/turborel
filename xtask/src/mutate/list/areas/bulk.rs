@@ -1,10 +1,10 @@
-//! The mutations of rows inserted together (RULES.md R-TEST-9, D530): the
-//! rows of a record of rows inserted together not redone by recovery; a
-//! key not alone in its unique index left unchecked; rows given a prepared
-//! INSERT inserted but the first; the index entries of a batch undone but
-//! the newest (D531); a load never ended, nor by a statement no part of
-//! it (D532); a load's groups seen by every reader, never undone, or kept
-//! by recovery though their transaction did not commit (D533).
+//! The mutations of rows inserted together (RULES.md R-TEST-9, D530) cover
+//! the rows of a record of rows inserted together not redone by recovery;
+//! a key not alone in its unique index left unchecked; rows given a
+//! prepared INSERT inserted but the first; the index entries of a batch
+//! undone but the newest (D531); a load never ended, nor by a statement no
+//! part of it (D532); a load's groups seen by every reader, never undone,
+//! or kept by recovery though their transaction did not commit (D533).
 
 use super::super::{Mutation, Package};
 

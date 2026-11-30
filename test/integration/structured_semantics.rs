@@ -1,5 +1,5 @@
 //! The semantics of structured types and references [ISO/IEC 9075-2:2023
-//! §4.9.3, §4.11, §9.18, §11.65]: method invocations bound and refused,
+//! §4.9.3, §4.11, §9.18, §11.65]. Method invocations bound and refused,
 //! the EXECUTE an observer, a mutator or a method needs, the functions of
 //! structured values as EXPLAIN shows them, the orderings of a subtype
 //! family and of STATE, values and types kept as a database is closed
@@ -8,15 +8,16 @@
 
 use std::sync::Arc;
 
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::{Database, Session};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::Code;
 use turborel::params::Params;
 use turborel::value::{Decimal, Value};
 
-use crate::common::{Counted, Scratch, after_crash, exec, rows};
+use crate::common::opened;
+use crate::common::{Counted, Scratch, after_crash, committed_each, exec, query};
 
-/// Schema A: PT of X and Y with two methods M, of an INTEGER and of a
+/// Schema A holds PT of X and Y with two methods M, of an INTEGER and of a
 /// CHARACTER VARYING, and N of a SMALLINT; BOX of a PT and W; table T of
 /// one row, (1, PT(1, 2), BOX(PT(5, NULL), NULL)). Schema B may read and
 /// update T and use PT and BOX.
@@ -25,7 +26,7 @@ fn methods() -> (Database, Session) {
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION B").unwrap();
     let a = db.session("A");
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE PT AS (X INTEGER, Y INTEGER) NOT FINAL METHOD M (A INTEGER) RETURNS INTEGER CONTAINS SQL, \
@@ -43,19 +44,6 @@ fn methods() -> (Database, Session) {
         ],
     );
     (db, a)
-}
-
-/// Runs each of `sql` in `s`, which must succeed, and commits.
-fn ok(s: &Session, sql: &[&str]) {
-    for one in sql {
-        s.run(one).unwrap_or_else(|e| panic!("{one}: {e}"));
-    }
-    s.commit().unwrap();
-}
-
-/// The rows of `sql` in `s`, which must succeed.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
 }
 
 /// Asserts `sql` in `s`, read by a cursor if a query, is refused with
@@ -89,7 +77,7 @@ fn methods_and_attributes_are_bound_9_18() {
     refused(&a, "SELECT P.X('abc') FROM T", syntax("§9.18 SR10l iii]"));
     refused(&a, "UPDATE T SET P.Q = 1", syntax("type A.PT has no attribute Q [ISO/IEC 9075-2:2023 §9.18 SR10]"));
     assert_eq!(query(&a, "SELECT P.M(7), P.M('A'), P.N(CAST(3 AS SMALLINT)) FROM T"), ["7,2,4"]);
-    ok(&a, &["UPDATE T SET B.C.X = 9, B.W = 4"]);
+    committed_each(&a, &["UPDATE T SET B.C.X = 9, B.W = 4"]);
     assert_eq!(query(&a, "SELECT B FROM T"), ["A.BOX(A.PT(9, NULL), 4)"]);
 }
 
@@ -110,7 +98,7 @@ fn a_dynamic_argument_chooses_one_method_or_none_9_18() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.18 SR6] An observer, a mutator and
 /// a method are invoked by one who holds EXECUTE on them alone (SQLCODE
-/// -104): of an attribute read, an attribute set, an attribute read on
+/// -104). Of an attribute read, an attribute set, an attribute read on
 /// the way to one set, and a method; the column itself is read, and the
 /// type's owner invokes each.
 #[test]
@@ -142,7 +130,7 @@ fn explain_names_the_functions_of_structured_values_6_17() {
         assert!(plan.contains(shown), "{shown} in {plan}");
     }
     assert_eq!(query(&a, "SELECT P.SPECIFICTYPE, P IS OF (PT3) FROM T"), ["\"TURBOREL\".\"A\".\"PT\",FALSE"]);
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE PERSON AS (NAME CHARACTER VARYING(20)) NOT FINAL REF IS SYSTEM GENERATED",
@@ -161,8 +149,8 @@ fn explain_names_the_functions_of_structured_values_6_17() {
 /// Verifies: [ISO/IEC 9075-2:2023 §11.51 GR3c, §4.35.2, §9.18 SR10] a
 /// view that invokes a type's constructor function, as a routine
 /// invocation and as NEW, binds again as it is read, its subject routine
-/// the one it invoked as it was defined. Regression: the constructor
-/// function was not noted as invoked, so the view bound no more.
+/// the one it invoked as it was defined. It is a regression test, since the
+/// constructor function was not noted as invoked and the view bound no more.
 #[test]
 fn a_view_invoking_a_constructor_function_binds_again_11_51() {
     let (_db, a) = methods();
@@ -170,14 +158,14 @@ fn a_view_invoking_a_constructor_function_binds_again_11_51() {
     assert_eq!(query(&a, "SELECT K, C.X, D.Y FROM MADE"), ["1,NULL,NULL"]);
 }
 
-/// Schema A: PT, PT3 under it and PT4 under PT3, and functions to order
-/// them: PK and PK3 to map, PR and PR3 relative, PL mapping to a large
+/// Schema A holds PT, PT3 under it and PT4 under PT3, and functions to order
+/// them, PK and PK3 to map, PR and PR3 relative, PL mapping to a large
 /// object.
 fn family() -> (Database, Session) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
     let a = db.session("A");
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE PT AS (X INTEGER, Y INTEGER) NOT FINAL",
@@ -211,12 +199,12 @@ fn orderings_agree_across_a_subtype_family_11_65() {
     let sr3 = "the ordering of A.PT3 is of its direct supertype A.PT's comparison form [ISO/IEC 9075-2:2023 §11.65 SR3]";
     refused(&a, "CREATE ORDERING FOR PT3 ORDER FULL BY MAP WITH FUNCTION PK3 (PT3)", syntax(sr3));
     refused(&a, "CREATE ORDERING FOR PT ORDER FULL BY MAP WITH FUNCTION PL (PT)", syntax("[ISO/IEC 9075-2:2023 §11.65 SR8, §9.14 SR3]"));
-    ok(&a, &["CREATE ORDERING FOR PT ORDER FULL BY RELATIVE WITH FUNCTION PR (PT, PT)"]);
+    committed_each(&a, &["CREATE ORDERING FOR PT ORDER FULL BY RELATIVE WITH FUNCTION PR (PT, PT)"]);
     let sr5 = "type A.PT3's direct supertype A.PT compares by MAP, so it does too [ISO/IEC 9075-2:2023 §11.65 SR5]";
     refused(&a, "CREATE ORDERING FOR PT3 ORDER FULL BY MAP WITH FUNCTION PK3 (PT3)", syntax(sr5));
     let sr4 = "the ordering of A.PT3, no maximal supertype, is by MAP [ISO/IEC 9075-2:2023 §11.65 SR4]";
     refused(&a, "CREATE ORDERING FOR PT3 ORDER FULL BY RELATIVE WITH FUNCTION PR3 (PT3, PT3)", syntax(sr4));
-    ok(
+    committed_each(
         &a,
         &[
             "DROP ORDERING FOR PT RESTRICT",
@@ -225,7 +213,7 @@ fn orderings_agree_across_a_subtype_family_11_65() {
         ],
     );
     refused(&a, "CREATE ORDERING FOR PT4 EQUALS ONLY BY STATE", syntax("the ordering of A.PT4, no maximal supertype, is by MAP"));
-    ok(&a, &["DROP ORDERING FOR PT RESTRICT"]);
+    committed_each(&a, &["DROP ORDERING FOR PT RESTRICT"]);
     let subtype = "subtype A.PT3's ordering is not of this form by MAP [ISO/IEC 9075-2:2023 §11.65 SR3, SR5]";
     refused(&a, "CREATE ORDERING FOR PT ORDER FULL BY MAP WITH FUNCTION PK (PT)", syntax(subtype));
     let forms = "SELECT USER_DEFINED_TYPE_NAME, ORDERING_FORM, ORDERING_CATEGORY FROM INFORMATION_SCHEMA.USER_DEFINED_TYPES \
@@ -235,7 +223,7 @@ fn orderings_agree_across_a_subtype_family_11_65() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.65 SR6a iii, §4.2.4] An ordering
 /// by STATE is refused of a type with an attribute of a type of no
-/// comparison type: a structured type of no ordering, an array, a
+/// comparison type, a structured type of no ordering, an array, a
 /// multiset or a row of one, or a distinct type whose ordering is
 /// dropped; an attribute of a type ordered, or of a reference type,
 /// does not refuse it.
@@ -244,7 +232,7 @@ fn state_orderings_need_comparable_attributes_11_65() {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
     let a = db.session("A");
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE N AS (X INTEGER) NOT FINAL",
@@ -255,11 +243,11 @@ fn state_orderings_need_comparable_attributes_11_65() {
         ],
     );
     for (name, attribute) in [("E1", "N"), ("E2", "N ARRAY[2]"), ("E3", "N MULTISET"), ("E4", "ROW(F INTEGER, G N)"), ("E5", "MONEY")] {
-        ok(&a, &[&format!("CREATE TYPE {name} AS (A {attribute}) NOT FINAL")]);
+        committed_each(&a, &[&format!("CREATE TYPE {name} AS (A {attribute}) NOT FINAL")]);
         let cited = format!("attribute A of A.{name} is of a type of no comparison type [ISO/IEC 9075-2:2023 §11.65 SR6a iii]");
         refused(&a, &format!("CREATE ORDERING FOR {name} EQUALS ONLY BY STATE"), syntax(&cited));
     }
-    ok(&a, &["CREATE TYPE E8 AS (A E7, B REF(E7)) NOT FINAL", "CREATE ORDERING FOR E8 EQUALS ONLY BY STATE"]);
+    committed_each(&a, &["CREATE TYPE E8 AS (A E7, B REF(E7)) NOT FINAL", "CREATE ORDERING FOR E8 EQUALS ONLY BY STATE"]);
     let e8 = "SELECT ORDERING_FORM, ORDERING_CATEGORY FROM INFORMATION_SCHEMA.USER_DEFINED_TYPES WHERE USER_DEFINED_TYPE_NAME = 'E8'";
     assert_eq!(query(&a, e8), ["EQUALS,STATE"]);
 }
@@ -275,7 +263,7 @@ fn state_orderings_have_specific_names_11_65() {
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION B").unwrap();
     let a = db.session("A");
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE E6 AS (A INTEGER) NOT FINAL",
@@ -288,17 +276,10 @@ fn state_orderings_have_specific_names_11_65() {
         let cited = format!("{at} is of schema A and no routine's [ISO/IEC 9075-2:2023 §11.65 SR6a iv]");
         refused(&a, &format!("CREATE ORDERING FOR E7 EQUALS ONLY BY STATE {written}"), syntax(&cited));
     }
-    ok(&a, &["CREATE ORDERING FOR E7 EQUALS ONLY BY STATE E7_EQ"]);
+    committed_each(&a, &["CREATE ORDERING FOR E7 EQUALS ONLY BY STATE E7_EQ"]);
     let named = "SELECT USER_DEFINED_TYPE_NAME, ORDERING_ROUTINE_SCHEMA, ORDERING_ROUTINE_NAME \
                  FROM INFORMATION_SCHEMA.USER_DEFINED_TYPES WHERE USER_DEFINED_TYPE_SCHEMA = 'A' ORDER BY 1";
     assert_eq!(query(&a, named), ["E6,A,E6_EQUALS_1", "E7,A,E7_EQ"]);
-}
-
-/// The database in `dir`, opened from its files by `fs`.
-fn opened(fs: &Arc<dyn FileSystem>, dir: &std::path::Path) -> Database {
-    let db = Database::new();
-    db.open_files(fs, dir, &OpenOptions::default()).unwrap();
-    db
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.9.3, §4.11] [DESIGN] RULES.md D81
@@ -313,7 +294,7 @@ fn structured_and_reference_columns_are_kept_4_9_3() {
         let (fs, dir): (Arc<dyn FileSystem>, _) = (Arc::new(OsFileSystem), scratch.path("db"));
         let before = opened(&fs, &dir);
         before.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
-        ok(
+        committed_each(
             &before.session("A"),
             &[
                 "CREATE TYPE PERSON AS (NAME CHARACTER VARYING(20)) NOT FINAL REF IS SYSTEM GENERATED",
@@ -349,7 +330,7 @@ fn keyed_values_are_spilled_9_14() {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
     let a = db.session("A");
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE PT AS (X INTEGER, Y INTEGER) NOT FINAL",
@@ -390,7 +371,7 @@ fn references_group_by_their_octets_8_2() {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
     let a = db.session("A");
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE PERSON AS (NAME CHARACTER VARYING(20)) NOT FINAL REF IS SYSTEM GENERATED",

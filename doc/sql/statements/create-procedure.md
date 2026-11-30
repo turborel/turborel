@@ -35,8 +35,8 @@ READS and MODIFIES are read as words, not key words.
 ## DESCRIPTION
 
 CREATE PROCEDURE defines a procedure of an SQL routine body, run by
-[CALL](call.md). Its body is a single statement: an INSERT, UPDATE,
-DELETE, MERGE, SELECT INTO, GET DIAGNOSTICS or a CALL of another
+[CALL](call.md). Its body is a single statement. That is an INSERT,
+UPDATE, DELETE, MERGE, SELECT INTO, GET DIAGNOSTICS or a CALL of another
 procedure. It may be a program too, a compound statement
 ([BEGIN](begin.md)) or another control statement, whose variables,
 cursors, handlers and loops hold any number of those statements. Each
@@ -67,13 +67,13 @@ it. Past the array's cardinality the array grows, nulls filling the
 elements between. A position below 1 or past the maximum cardinality
 is SQLSTATE 2202E, and an element of a null array SQLSTATE 2200E.
 
-The body runs as the owner of the procedure's schema, of that schema:
+The body runs as the owner of the procedure's schema, of that schema.
 CURRENT_USER in it is that owner, and it uses the owner's privileges,
 whoever calls it. It is bound as it is defined, and sees the tables and
 routines there were when it was made. It has a diagnostics area of its
 own, so GET DIAGNOSTICS in it reads what its own statement did.
 
-The SQL-data access, always written, says what the body may do:
+The SQL-data access, always written, says what the body may do.
 CONTAINS SQL reads and changes no table, READS SQL DATA reads them, and
 MODIFIES SQL DATA changes them too. A BEFORE trigger may call only a
 procedure that does not change SQL-data.
@@ -83,14 +83,14 @@ each privilege the body needs is held grantable. A procedure has a
 specific name, given by SPECIFIC, else its name, an underscore and a
 number.
 
-A procedure of NEW SAVEPOINT LEVEL runs at a savepoint level of its own:
-its body names none of its caller's savepoints, and its own are
-destroyed as it returns, what it changed staying. One of OLD SAVEPOINT
+A procedure of NEW SAVEPOINT LEVEL runs at a savepoint level of its own.
+Its body names none of its caller's savepoints, and its own are
+destroyed as it returns, while what it changed stays. One of OLD SAVEPOINT
 LEVEL, the default, runs at its caller's level, so its body may go back
 to a savepoint its caller established, and one it establishes outlives
 the CALL (see [SAVEPOINT](savepoint.md)).
 
-CREATE PROCEDURE runs within the session's transaction: ROLLBACK undoes
+CREATE PROCEDURE runs within the session's transaction, so ROLLBACK undoes
 it.
 
 ## RULES
@@ -233,7 +233,7 @@ OK
 --------------+--------------
             3 |            1
 (1 row)
-turborel: SQLCODE -103 (SQLSTATE 42000): the <parameter default> of parameter ID (INTEGER) is a CHARACTER(3), which cannot be stored in it [ISO/IEC 9075-2:2023 §11.60 SR16e i, §9.2 SR2]
+turborel: SQLCODE -103 (SQLSTATE 42000): the <parameter default> of parameter ID (INTEGER) is a CHARACTER(3), which cannot be stored in it [ISO/IEC 9075-2:2023 §11.60 SR16e i, §9.2 SR3]
 turborel: SQLCODE -103 (SQLSTATE 42000): an output SQL parameter has no <parameter default> [ISO/IEC 9075-2:2023 §11.60 SR16e ii] (at character 41)
 ```
 

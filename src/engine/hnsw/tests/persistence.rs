@@ -1,5 +1,5 @@
-//! The graph kept in pages: its image, its change log replayed, a log
-//! record cut short, a bulk load, and pages freed.
+//! The graph kept in pages. The tests cover its image, its change log
+//! replayed, a log record cut short, a bulk load, and pages freed.
 
 use super::*;
 
@@ -15,8 +15,8 @@ fn reopened(hnsw: &Hnsw, budget: &Arc<MemoryBudget>, quantizer: Option<Arc<dyn Q
 }
 
 /// Verifies: [EXTENSION] the INMEMORY NEIGHBOR GRAPH survives reopening
-/// (R14.6): opened from its pages after a save, the index answers every
-/// query as before, its counts the same.
+/// (R14.6). Opened from its pages after a save, the index answers every
+/// query as before, with the same counts.
 #[test]
 fn hnsw_image_survives_reopen() {
     let dims = 16;
@@ -31,7 +31,7 @@ fn hnsw_image_survives_reopen() {
 
 /// Verifies: [EXTENSION] changes after the last image are replayed from
 /// the change log at open, so a checkpoint the method did not take loses
-/// none: inserts and removes since the save are there after reopening.
+/// none. Inserts and removes since the save are there after reopening.
 #[test]
 fn hnsw_log_replays_changes_since_the_image() {
     let dims = 8;
@@ -105,8 +105,8 @@ fn hnsw_load_builds_and_saves() {
     assert_eq!(reopened(&hnsw, &budget, None).err().map(|e| e.code), Some(Code::Corrupt), "opened with another quantizer");
 }
 
-/// Verifies: [DESIGN] the image is compact: neighbour lists as varint
-/// gaps take fewer bytes than fixed four-byte ids would.
+/// Verifies: [DESIGN] The image is compact. Neighbour lists as zigzag steps
+/// take fewer bytes than fixed four-byte ids would.
 #[test]
 fn hnsw_image_lists_are_compressed() {
     let dims = 4;
@@ -141,3 +141,27 @@ fn hnsw_free_releases_pages() {
 }
 
 use crate::sync::{lock, read};
+
+/// Verifies: [DESIGN] (RULES.md D97) An image keeps each neighbour list in
+/// its order, nearest first, and how many of it the heuristic kept. So the
+/// eviction that shelter, foster and adopt make after an open weighs by
+/// distance as before. This is a regression test. Before the fix, the image
+/// sorted each list by id and dropped the kept count.
+#[test]
+fn hnsw_image_keeps_list_order() {
+    let dims = 4;
+    let (hnsw, budget) = built(&clustered(600, dims, 6, 41), dims, None);
+    hnsw.save().unwrap();
+    let again = reopened(&hnsw, &budget, None).unwrap();
+    let (before, after) = (read(&hnsw.inner.graph).unwrap(), read(&again.inner.graph).unwrap());
+    assert_eq!(before.levels, after.levels);
+    let mut kept_known = 0_usize;
+    for (id, top) in (0_u32..).zip(before.levels.iter()) {
+        for l in 0..=*top {
+            assert_eq!(after.links(id, l), before.links(id, l), "node {id} layer {l}");
+            assert_eq!(after.kept(id, l), before.kept(id, l), "node {id} layer {l}");
+            kept_known = kept_known.saturating_add(usize::from(before.kept(id, l).is_some()));
+        }
+    }
+    assert!(kept_known > 0);
+}

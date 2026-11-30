@@ -36,7 +36,7 @@ not a key word.
 
 GET DIAGNOSTICS copies what the session's last statement left in its
 diagnostics area into parameters. Out of a compound statement it runs
-only in a program that embeds turborel, through the Rust API, since its
+only in a program that embeds Turborel, through the Rust API, since its
 targets are parameters, which direct SQL, and so the client, has none
 of. The client shows each statement's outcome itself. In a routine's
 body or a compound statement ([BEGIN](begin.md)), its targets are SQL
@@ -50,7 +50,7 @@ DIAGNOSTICS does, the area of the action's last statement. The stack is
 popped as the action ends. STACKED where no handler is active fails with
 SQLSTATE 0Z002.
 
-The area holds one condition after each statement: its completion,
+The area holds one condition after each statement. That is its completion,
 SQLSTATE 00000, or the warning or exception it raised. GET DIAGNOSTICS
 changes nothing of it, so it may be read again.
 
@@ -74,7 +74,7 @@ Each statement's code is the standard's. SELECT has three, 65 for SELECT
 prepared and executed INTO targets. A cursor specification prepared and
 opened is `SELECT CURSOR`, code 85. A positioned UPDATE or DELETE of a
 dynamic cursor is coded 42 or 38, and one prepared 55 or 54, though both
-are named `DYNAMIC UPDATE CURSOR` or `DYNAMIC DELETE CURSOR`. turborel's
+are named `DYNAMIC UPDATE CURSOR` or `DYNAMIC DELETE CURSOR`. Turborel's
 own statements have negative codes.
 
 | Statement | Code |
@@ -94,7 +94,7 @@ The condition information items, of condition 1:
 |---|---|---|
 | CONDITION_NUMBER | exact | 1 |
 | RETURNED_SQLSTATE | character | The SQLSTATE |
-| CLASS_ORIGIN, SUBCLASS_ORIGIN | character | `ISO 9075` for the standard's classes; `TURBOREL` for turborel's own, as TB911 |
+| CLASS_ORIGIN, SUBCLASS_ORIGIN | character | `ISO 9075` for the standard's classes; `TURBOREL` for Turborel's own, as TB911 |
 | MESSAGE_TEXT | character | The message, as the client shows it, without its position |
 | MESSAGE_LENGTH, MESSAGE_OCTET_LENGTH | exact | Its length in characters, and in octets |
 | CONSTRAINT_CATALOG, CONSTRAINT_SCHEMA, CONSTRAINT_NAME | character | The constraint or assertion broken |
@@ -108,19 +108,20 @@ The condition information items, of condition 1:
 | CONDITION_IDENTIFIER | character | Of a condition [SIGNAL](signal.md) raised of a condition declared, its name; else empty |
 
 An item that does not apply is empty, or 0. Of SQLSTATE 09000, CATALOG_NAME,
-SCHEMA_NAME and TABLE_NAME are the trigger's table, and MORE is Y: the
-condition the action failed with is left out, its SQLSTATE and message
-within MESSAGE_TEXT. A name of a table the
-session holds no privilege on is withheld, but for a syntax error or
-access rule violation (SQLSTATE class 42 or 2A). An assertion's name is
+SCHEMA_NAME and TABLE_NAME are the trigger's table, and MORE is Y. The
+condition the action failed with is left out, and its SQLSTATE and
+message are within MESSAGE_TEXT. A name of a table the session holds no
+privilege on is withheld, except of a syntax error or access rule
+violation (SQLSTATE class 42 or 2A). An assertion's name is
 withheld from a session that does not own its schema. An assertion broken
 also names the one table the statement modified of those it reads.
 
 A syntax error or access rule violation names the table that caused
-it: a table the statement names that is not defined, or has no column
-it names, or that a privilege is refused on, or that a foreign key
-references; else the table or view the statement inserts into, updates,
-deletes from, creates, alters, drops, indexes or grants or revokes on.
+it. That is a table the statement names that is not defined, or has no
+column it names, or that a privilege is refused on, or that a foreign
+key references. Otherwise it is the table or view the statement inserts
+into, updates, deletes from, creates, alters, drops, indexes or grants
+or revokes on.
 It names the column where a privilege on it is refused, or the table
 has no column of the name. A declared local temporary table's
 CATALOG_NAME is one space, its SCHEMA_NAME `MODULE`.
@@ -133,15 +134,15 @@ grammar. ALL STATEMENT gives the statement items alone, ALL CONDITION the
 conditions' alone, and ALL CONDITION with a number that condition's
 items alone, without its CONDITION_NUMBER.
 
-Each item is assigned to its target as FETCH assigns a column: a number
+Each item is assigned to its target as FETCH assigns a column. A number
 to a target of any numeric type, a character string to one of any
 character string type, cut to fit with a warning.
 
 ## RULES
 
 1. Each target is a parameter declared, or an SQL parameter or SQL
-   variable in scope, of a type the item's value may be assigned to:
-   numeric for a number, a character string for a character string.
+   variable in scope, of a type the item's value may be assigned to. That
+   is numeric for a number, and a character string for a character string.
 2. ALL's target is of a character string type.
 3. The condition number is exact with scale 0, and 1 to the number of
    conditions there are.

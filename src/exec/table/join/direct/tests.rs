@@ -14,9 +14,9 @@ fn found(table: &Dense, f: f64) -> Vec<u32> {
     table.candidates(bits(f)).to_vec()
 }
 
-/// Verifies: [DESIGN] RULES.md D601: a span of exactly `DENSE_SPAN` times
-/// the rows makes a direct table, one wider none; the rows a miss marks
-/// count for neither.
+/// Verifies: [DESIGN] (RULES.md D601) A span of exactly `DENSE_SPAN` times the
+/// rows makes a direct table, one wider none; the rows a miss marks count for
+/// neither.
 #[test]
 fn a_span_of_four_times_the_rows_is_direct() {
     let at_bound: Vec<u64> = [0.0_f64, 7.0_f64].into_iter().map(bits).collect();
@@ -28,9 +28,9 @@ fn a_span_of_four_times_the_rows_is_direct() {
     assert!(Dense::of(&[], &[]).is_none(), "no rows");
 }
 
-/// Verifies: [DESIGN] RULES.md D601: the rows of a key come in the order
-/// they were built; negative keys are placed; a fraction, a number out of
-/// the span and -0 as 0 are probed as a key's number says.
+/// Verifies: [DESIGN] (RULES.md D601) The rows of a key come in the order they
+/// were built; negative keys are placed; a fraction, a number out of the span
+/// and -0 as 0 are probed as a key's number says.
 #[test]
 fn a_direct_table_finds_a_keys_rows_in_build_order() {
     let keys = [3.0_f64, -2.0_f64, 3.0_f64, 0.0_f64, -2.0_f64, 3.0_f64, 1.0_f64];
@@ -46,9 +46,9 @@ fn a_direct_table_finds_a_keys_rows_in_build_order() {
     assert!(found(&table, f64::NAN).is_empty() && found(&table, f64::INFINITY).is_empty());
 }
 
-/// Verifies: [DESIGN] RULES.md D601: the rows of a null key whose nulls
-/// match are kept apart in build order, found by `NULL_NUMBER` alone, and
-/// count for no span; a key of nulls alone makes no direct table.
+/// Verifies: [DESIGN] (RULES.md D601) The rows of a null key whose nulls match
+/// are kept apart in build order, found by `NULL_NUMBER` alone, and count for no
+/// span; a key of nulls alone makes no direct table.
 #[test]
 fn null_keys_are_kept_apart() {
     let numbers = [bits(5.0_f64), NULL_NUMBER, bits(6.0_f64), NULL_NUMBER, bits(1e12_f64)];
@@ -59,9 +59,8 @@ fn null_keys_are_kept_apart() {
     assert!(Dense::of(&[NULL_NUMBER, NULL_NUMBER], &[false, false]).is_none());
 }
 
-/// Verifies: [DESIGN] RULES.md D601: a key of 2^51 or more in magnitude,
-/// or a fraction, makes no direct table; the extremes of `i64` overflow
-/// no span.
+/// Verifies: [DESIGN] (RULES.md D601) A key of 2^51 or more in magnitude, or a
+/// fraction, makes no direct table; the extremes of `i64` overflow no span.
 #[test]
 fn keys_past_exact_whole_numbers_are_not_direct() {
     assert!(Dense::of(&[bits(2_251_799_813_685_248.0_f64)], &[false]).is_none());

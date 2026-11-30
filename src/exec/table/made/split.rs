@@ -39,7 +39,7 @@ impl GroupTable {
     }
 }
 
-// Unit tests: the sub-parts' tables hold the partition's groups (RULES.md
+// Unit tests that the sub-parts' tables hold the partition's groups (RULES.md
 // R-TEST-1).
 #[cfg(test)]
 mod tests;

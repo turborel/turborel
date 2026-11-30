@@ -20,18 +20,18 @@ use crate::storage::cost_of;
 
 /// \[DESIGN\] The most pairs an outer row may be estimated to make, by both
 /// columns' envelope grids, for a traversal to be taken. A pair costs the
-/// traversal 3.7 to 9.8 µs, by which table it pairs from, against about
-/// 5 µs for a probe's descent, so only joins of about one pair an outer
-/// row gain. The grid takes shapes as independent within a cell, so it
-/// underestimates tables that share their positions: 0.92 pairs where
-/// 4.0 were made on `bench/geometry_join/large.rs`. A quarter of a pair
-/// estimated stands for about one made.
+/// traversal about as much as a probe's descent, so only joins of about
+/// one pair an outer row gain. The grid takes shapes as independent within
+/// a cell, so it underestimates tables that share their positions. A
+/// quarter of a pair estimated stands for about one made, as measured on
+/// `bench/geometry_join/large.rs` (RULES.md D138).
 const PAIRED_MOST: f64 = 0.25;
 
 impl PhysicalPlanner<'_> {
     /// The outer table's R-tree, if `choice`, a probe of `binding`'s
     /// inner column by the rows of `outer`, would cost more than a
-    /// traversal of both trees; `same` if both columns have one SRID.
+    /// traversal of both trees. `same` says whether both columns have one
+    /// SRID.
     pub(super) fn paired(&self, outer: &LogicalPlan, binding: &Binding, choice: &Choice, same: bool) -> Option<Box<Paired>> {
         let operation = binding.function.0.spatial_operation();
         let meets = matches!(operation, Some(SpatialOperation::Intersects | SpatialOperation::Meets));

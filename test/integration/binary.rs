@@ -1,13 +1,14 @@
-//! Binary strings [ISO/IEC 9075-2:2023 §4.4, §6.1]: BINARY, BINARY VARYING
-//! and VARBINARY, their literals, assignment, comparison, keys, and the
-//! operations on them; and SQL-92's bit strings, which SQL:2023 has not.
+//! Binary strings [ISO/IEC 9075-2:2023 §4.4, §6.1]. The tests cover BINARY,
+//! BINARY VARYING and VARBINARY, their literals, assignment, comparison,
+//! keys, and the operations on them. They also cover the bit strings of
+//! ISO/IEC 9075:1992, which the 2023 edition has not.
 
 use turborel::db::{Database, OpenOptions};
 use turborel::error::Code;
 
 use crate::common::{Scratch, code, exec, os, rows, sorted};
 
-/// Schema A: table T of a BINARY(2) F and a VARBINARY(3) V.
+/// Schema A, of table T of a BINARY(2) F and a VARBINARY(3) V.
 fn binaries() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (F BINARY(2), V VARBINARY(3))").unwrap();
@@ -23,11 +24,10 @@ fn squeezed(s: &turborel::db::Session, sql: &str) -> Vec<String> {
 /// BINARY, of a length 1 if none is written, and BINARY VARYING or
 /// VARBINARY, the same type, of a maximum length more than 0, or if none
 /// is written, as with Feature T081, of this implementation's longest
-/// binary string, 32,767 octets [SR6] (IL007); one longer than that is
-/// valid but not processed (SQLCODE -900,
-/// RULES.md D18). BIT and BIT VARYING, which SQL:2023 has not, are no data
-/// types (SQLCODE -104), and BINARY and VARBINARY are no key words, so a
-/// column keeps either name.
+/// binary string, 32,767 octets [SR6] (IL007). One longer than that is
+/// valid but not processed (SQLCODE -900, RULES.md D18). BIT and BIT
+/// VARYING, which SQL:2023 has not, are no data types (SQLCODE -104), and
+/// BINARY and VARBINARY are no key words, so a column keeps either name.
 #[test]
 fn the_binary_string_types_6_1() {
     let db = binaries();
@@ -76,11 +76,12 @@ fn binary_string_literals_5_3() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.2 GR3b viii-xii] a binary
-/// string assigned to BINARY(n) is of n octets: extended with X'00'
-/// octets if shorter, its first n if longer and those after are X'00',
-/// else refused (SQLSTATE 22001); to VARBINARY(n), kept as assigned if no
-/// longer, else its first n octets if those after are X'00', else
-/// refused; no character string or number is assigned to one [§9.2 SR3].
+/// string assigned to BINARY(n) is of n octets. It is extended with X'00'
+/// octets if shorter, and cut to its first n if longer and those after
+/// are X'00', else refused (SQLSTATE 22001). Assigned to VARBINARY(n) it
+/// is kept as assigned if no longer, else cut to its first n octets if
+/// those after are X'00', else refused. No character string or number is
+/// assigned to one [§9.2 SR3].
 #[test]
 fn binary_strings_are_assigned_9_2() {
     let db = binaries();
@@ -177,10 +178,10 @@ fn a_concatenation_too_long_is_cut_or_refused_6_32() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.13 SR7, GR13] CAST of a
-/// binary string to a binary type: of a fixed length, its first octets or
-/// extended with X'00' octets; of a variable length, its first octets at
-/// most. No character string, number or Boolean is cast to one, nor one
-/// to them (SQLCODE -103).
+/// binary string to a binary type of a fixed length gives its first
+/// octets or extends it with X'00' octets. To a variable length it gives
+/// its first octets at most. No character string, number or Boolean is
+/// cast to one, nor one to them (SQLCODE -103).
 #[test]
 fn binary_strings_are_cast_6_13() {
     let db = binaries();
@@ -247,9 +248,9 @@ fn binary_string_keys_and_indexes_11_7() {
     a.commit().unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D25: binary strings of fixed and
-/// variable length, and an index on them, are kept: after a crash and
-/// after a clean close.
+/// Verifies: [EXTENSION] RULES.md D25. Binary strings of fixed and
+/// variable length, and an index on them, are kept after the database
+/// stops without a close and after a clean close.
 #[test]
 fn binary_strings_are_kept() {
     let scratch = Scratch::new("binary");
@@ -279,10 +280,10 @@ fn binary_strings_are_kept() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.1 GR5a, GR7h-GR7l] a
-/// binary string retrieved into a parameter: as it is if it fits; its
-/// first L octets if longer, its indicator set to its length, with the
-/// warning 01004; a fixed length's extended with X'00' octets if shorter,
-/// with no warning.
+/// binary string retrieved into a parameter is given as it is if it fits.
+/// If longer it gives its first L octets, its indicator set to its
+/// length, with the warning 01004. Into a fixed length it is extended
+/// with X'00' octets if shorter, with no warning.
 #[test]
 fn binary_strings_are_retrieved_9_1() {
     use turborel::db::Completion;

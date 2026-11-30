@@ -5,10 +5,11 @@
 //! binder, not this type, refuses the ordering comparisons the design
 //! document forbids (R3.11).
 //!
-//! A character string is stored in a VECTOR by store assignment (R5.1),
-//! read as its text form against the target's dimension count, format and
-//! layout. A column fixing all three keeps a one-byte header in its
-//! record, the version, and the elements (R4.4); the catalog has the rest.
+//! A character string is stored in a VECTOR by store assignment (R5.1).
+//! It is read as a text form against the target's dimension count, format
+//! and layout. A dense column fixing the count and format keeps a one-byte
+//! header in its record, the version, and then the elements (R4.4). The
+//! catalog has the rest.
 
 use std::cmp::Ordering;
 use std::sync::Arc;
@@ -21,8 +22,9 @@ use crate::error::{Code, Result, SqlError};
 use crate::value::types::{Descriptor, ExtensionType, ExtensionValue, Kind, TypeParams};
 use crate::value::{Binary, Bucket, DataType, SqlType, Value};
 
-/// The most octets of a character large object read as a vector's text.
-const MOST_TEXT: u64 = 16_777_216;
+/// The most octets of a character large object read as a vector's text,
+/// as many as a text EMBED reads.
+const MOST_TEXT: u64 = super::embed::MOST_TEXT_BYTES;
 
 /// The VECTOR type.
 #[derive(Debug)]
@@ -38,7 +40,7 @@ pub fn kind() -> Kind {
     &VECTOR_KIND
 }
 
-/// Plain VECTOR: any dimension count, format and layout.
+/// Plain VECTOR, of any dimension count, format and layout.
 pub fn data_type() -> DataType {
     DataType::Extension(ExtensionType { kind: &VECTOR_KIND, params: TypeParams::default() })
 }
@@ -57,8 +59,9 @@ fn fixed(t: &DataType) -> Option<(u32, Element)> {
     params::fixed_shape(t)
 }
 
-/// `v`, a VECTOR value, made one of `t`: its format and layout converted
-/// where `t` fixes them (R5.3, R5.4), its dimension count never (R5.2).
+/// `v`, a VECTOR value, made one of `t`. Its format and layout are
+/// converted where `t` fixes them (R5.3, R5.4). Its dimension count never
+/// is (R5.2).
 ///
 /// # Errors
 ///
@@ -92,7 +95,8 @@ fn checked<'a>(v: &'a Value, t: &DataType) -> Result<VectorRef<'a>> {
     if fits(&view, shape(t)) { Ok(view) } else { Err(not_of(t)) }
 }
 
-/// A character string's text, of a CHARACTER or a CLOB value.
+/// A character string's text, of a CHARACTER or a CLOB value. A CLOB not
+/// UTF-8 is SQLCODE -910, as every reader of a large object's text gives.
 pub(crate) fn text_of(v: &Value) -> Result<Option<String>> {
     if let Value::Char(s) = v {
         return Ok(Some(s.to_string()));
@@ -102,7 +106,7 @@ pub(crate) fn text_of(v: &Value) -> Result<Option<String>> {
         return Ok(None);
     }
     let bytes = lob.bounded(MOST_TEXT)?.ok_or_else(|| super::out_of_range("the vector's text is too long"))?;
-    String::from_utf8(bytes).map(Some).map_err(|_| super::bad_literal("not UTF-8"))
+    String::from_utf8(bytes).map(Some).map_err(|_| crate::value::lob::broken("a character large object's octets are not UTF-8"))
 }
 
 impl SqlType for VectorType {
@@ -118,7 +122,7 @@ impl SqlType for VectorType {
         params::pack_params(written)
     }
 
-    /// Vectors have no order (R3.11), and `=` is not theirs (R3.12):
+    /// Vectors have no order (R3.11), and `=` is not theirs (R3.12).
     /// VECTOR_EQUALS compares them.
     fn ordered(&self) -> bool {
         false

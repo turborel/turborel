@@ -1,16 +1,16 @@
 //! The mutations of structured types, typed tables and reference types
-//! (RULES.md R-TEST-9, D81): an assignment taking no cast AS ASSIGNMENT,
-//! FETCH never casting, DROP TYPE blind to a cast from the type, TREAT
-//! of any value, IS OF inclusive where ONLY and exclusive where not, a
-//! method run by its declared type, ONLY without the hierarchy option, a
-//! table read without its subtables, a supertable's constraints blind to
-//! its subtables' rows, a group of a supertype not the subtype's, a method
-//! reference of no table/method privilege, an ordering by MAP reversed, a
-//! referenceable view written, the reference TREAT takes unchecked, a
-//! grant kept whose grantor's grant option went, a routine kept whose
-//! owner lost USAGE on its parameter's type, and a function taking a
-//! method's place, an observer's grant unseen through a subtype, and an
-//! observer's grant kept by its revoke.
+//! (RULES.md R-TEST-9, D81) cover an assignment taking no cast AS
+//! ASSIGNMENT, FETCH never casting, DROP TYPE blind to a cast from the
+//! type, TREAT of any value, IS OF inclusive where ONLY and exclusive
+//! where not, a method run by its declared type, ONLY without the
+//! hierarchy option, a table read without its subtables, a supertable's
+//! constraints blind to its subtables' rows, a group of a supertype not
+//! the subtype's, a method reference of no table/method privilege, an
+//! ordering by MAP reversed, a referenceable view written, the reference
+//! TREAT takes unchecked, a grant kept whose grantor's grant option went,
+//! a routine kept whose owner lost USAGE on its parameter's type, and a
+//! function taking a method's place, an observer's grant unseen through a
+//! subtype, and an observer's grant kept by its revoke.
 
 use super::{Mutation, Package};
 

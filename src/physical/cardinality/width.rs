@@ -4,13 +4,13 @@
 //!
 //! A plan made with slots and no values asks no range of its index, so
 //! the cap of a range past the statistics (`past.rs`, D891) has nothing
-//! to ask. A stock level's `OL_O_ID < ? AND OL_O_ID >= ? - 20` of one
+//! to ask. A condition `L.ORDER_ID < ? AND L.ORDER_ID >= ? - 20` of one
 //! slot still says the range holds twenty values of the column, whatever
 //! the slot's value. The rows of a value under the index's first columns
 //! held equal are the rows the pass saw over the distinct combinations
 //! of those columns and it, as the pass counted them, so they do not grow
 //! with the rows written since. Their product with the width bounds the
-//! rows the conjuncts keep. Two integers bound a width as well: the
+//! rows the conjuncts keep. Two integers bound a width as well, as the
 //! index's estimate of a range of more entries than it counts is its
 //! share of the tree, coarse by some times for one of a few hundred. It
 //! is asked only of an exact numeric column of scale 0 bounded by
@@ -22,8 +22,8 @@ use crate::logical::{Cond, Expr};
 use crate::stats::Statistics;
 use crate::value::{ArithOp, CompOp, DataType, Value};
 
-/// A bound of a column by a slot plus an integer, or by an integer: the
-/// comparison, the slot's place if a slot's, and the integer.
+/// A bound of a column by a slot plus an integer, or by an integer. It
+/// holds the comparison, the slot's place if a slot's, and the integer.
 type SlotBound = (CompOp, Option<usize>, f64);
 
 impl Estimates<'_> {
@@ -64,7 +64,7 @@ fn slot_range(columns: &[usize], conds: &[Cond]) -> Option<(Vec<usize>, usize, f
 }
 
 /// The rows of one value of `column` under the columns `held`, as the
-/// pass saw them: its rows over the distinct combinations of them all.
+/// pass saw them, its rows over the distinct combinations of them all.
 fn per_value(stats: &dyn Statistics, held: &[usize], column: usize) -> Option<f64> {
     let rows = stats.rows()?;
     let combinations = held.iter().chain(std::iter::once(&column)).try_fold(1.0_f64, |n, &c| stats.distinct(c).map(|d| n * d))?;
@@ -111,7 +111,7 @@ fn compared(c: &Cond, column: usize) -> Option<(CompOp, &Expr)> {
     (*at == column).then_some((op.flip(), left))
 }
 
-// Unit tests: which conjuncts bound a range by one slot, its width, and
+// Unit tests of which conjuncts bound a range by one slot, its width, and
 // a value's rows (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -148,13 +148,13 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D892: a range between a slot less a
+    /// Verifies: [DESIGN] RULES.md D892. A range between a slot less a
     /// constant and the slot, or the slot and it plus one, written either
     /// way round, its first column held equal to a constant or a slot,
     /// holds the values between its bounds, an inclusive bound one more
-    /// and an exclusive lower one less; two slots, a product, a missing
-    /// bound and no column held equal give none; two integers give their
-    /// width, an integer and a slot none. A value's rows are the pass's
+    /// and an exclusive lower one less. Two slots, a product, a missing bound
+    /// and no column held equal give none. Two integers give their width, and
+    /// an integer and a slot none. A value's rows are the pass's
     /// rows over its columns' combinations.
     #[test]
     fn a_range_of_one_slot_is_as_wide_as_its_bounds() {

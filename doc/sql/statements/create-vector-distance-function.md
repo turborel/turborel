@@ -41,9 +41,10 @@ in ROUTINES and dropped by
 [DROP VECTOR DISTANCE FUNCTION](drop-vector-distance-function.md). Its
 owner holds EXECUTE on it and may grant it to others.
 
-The properties say what the distance is: SYMMETRIC, the same in either
-order; NON_NEGATIVE, never below zero; TRIANGLE_INEQUALITY, never more
-from a to c than from a to b and then b to c. VALID FORMATS names the
+The properties say what the distance is. SYMMETRIC says it is the same
+in either order, and NON_NEGATIVE that it is never below zero.
+TRIANGLE_INEQUALITY says it is never more from a to c than from a to b
+and then b to c. VALID FORMATS names the
 formats of the vectors it measures, every format if it names none.
 
 A vector index measures by a built-in metric or one a program
@@ -57,7 +58,7 @@ registers, not by a distance function of SQL
    no query. Its body binds when it is defined.
 3. Its name is not that of a built-in or registered metric.
 4. A property or format is written once.
-5. A vector measured is of a format VALID FORMATS names; of another, the
+5. A vector measured is of a format VALID FORMATS names. Of another, the
    call raises SQLSTATE 22000 (SQLCODE -301).
 
 ## PRIVILEGES

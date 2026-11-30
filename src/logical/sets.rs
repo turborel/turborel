@@ -1,14 +1,14 @@
-//! \[DESIGN\] IN lists judged by a set (RULES.md D31). An `<in predicate>`
-//! of constants is bound as an OR of equalities (`binder/predicates.rs`),
-//! which the planner reads as such: a probe of each value of an index, a
-//! scan told the list. The condition a filter then judges row by row, a
-//! long such list among it, is judged by a set of its values' buckets
-//! (`value::bucket`), made once as the plan is made: a row's value is
-//! looked for in its bucket, not compared with every value. A row's
-//! judgment is that of the OR [X3.135-1986 §5.13 GR2, §5.18 GR2]: true if
-//! the value equals one, as SQL compares them, a string padded with spaces
-//! [§5.11 GR5], numbers by algebraic value [GR4]; else unknown if it or
-//! one of the list is null [§5.11 GR2]; else false.
+//! \[DESIGN\] IN lists judged by a set (RULES.md D1067). An `<in predicate>`
+//! of constants is bound as an OR of equalities (`binder/predicates.rs`).
+//! The planner reads it as such, as a probe of each value of an index or a
+//! scan told the list. The condition a filter then judges row by row may
+//! hold a long such list. That list is judged by a set of its values'
+//! buckets (`value::bucket`), made once as the plan is made. So a row's
+//! value is looked for in its bucket, not compared with every value. A
+//! row's judgment is that of the OR [X3.135-1986 §5.13 GR2, §5.18 GR2]. It
+//! is true if the value equals one, as SQL compares them, a string padded
+//! with spaces [§5.11 GR5] and numbers by algebraic value [GR4]. Else it is
+//! unknown if it or one of the list is null [§5.11 GR2]. Else it is false.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -18,10 +18,10 @@ use super::{Cond, Expr, Truth, in_list};
 use crate::error::Result;
 use crate::value::{Bucket, CompOp, Value, any_lob, bucket, compare, compare_checked};
 
-/// \[DESIGN\] The fewest constants of an IN list judged by a set: of a
+/// \[DESIGN\] The fewest constants of an IN list judged by a set. Of a
 /// shorter one, comparing the value with each costs no more than finding
-/// its bucket (`bench/joins.rs` measures lists of 4 to 64), and the
-/// planner and EXPLAIN keep the OR the binder wrote.
+/// its bucket (`bench/joins.rs` runs lists of 4 to 64). The planner and
+/// EXPLAIN keep the OR the binder wrote.
 pub const IN_SET_LEAST: usize = 8;
 
 /// \[DESIGN\] The constants of an IN list, as a set if there are
@@ -36,9 +36,10 @@ pub struct InSet {
     buckets: Option<HashMap<Bucket, Vec<usize>>>,
     /// Of constants that are character strings alone, nulls aside, each
     /// without its trailing spaces, as two strings are equal if they are
-    /// equal so: of a list of any length, as a vector of strings is
-    /// judged by them, no value made of each (RULES.md D1126), in order
-    /// and each once, so a string is looked for by halving them (D1131).
+    /// equal so. They are kept of a list of any length, because a vector of
+    /// strings is judged by them with no value made of each (RULES.md
+    /// D1126). They are in order and each once, so a string is looked for
+    /// by halving them (D1131).
     texts: Option<Vec<String>>,
 }
 
@@ -95,8 +96,8 @@ impl InSet {
         self.buckets.is_some()
     }
 
-    /// [X3.135-1986 §5.13 GR2, §5.18 GR2] `v` IN the constants: true if it
-    /// equals one, else unknown if it or one of them is null, else false.
+    /// [X3.135-1986 §5.13 GR2, §5.18 GR2] `v` IN the constants. It is true if
+    /// it equals one, else unknown if it or one of them is null, else false.
     pub fn truth(&self, v: &Value) -> Truth {
         let equal = |at: &usize| self.values.get(*at).is_some_and(|c| compare(v, c) == Some(Ordering::Equal));
         if v.is_null() {
@@ -133,11 +134,11 @@ impl InSet {
     }
 
     /// [X3.135-1986 §5.13 GR2, §5.11 GR5] The string `s` IN the constants,
-    /// if they are strings alone: looked for without its trailing spaces.
+    /// if they are strings alone. It is looked for without its trailing spaces.
     pub fn text_truth(&self, s: &str) -> Option<Truth> {
         let texts = self.texts.as_ref()?;
         let unpadded = s.trim_end_matches(' ');
-        // Unpadded once as the set is made, in order: a string is compared
+        // Unpadded once as the set is made, in order. So a string is compared
         // with as many constants as halving them takes, not hashed.
         Some(self.decided(texts.binary_search_by(|c| c.as_str().cmp(unpadded)).is_ok()))
     }
@@ -157,9 +158,9 @@ impl InSet {
 
 /// `cond` with each OR of `IN_SET_LEAST` or more equalities of one column
 /// with constants, as the binder writes an `<in predicate>` of constants,
-/// made a judgment by their set (`Cond::In`); through AND, OR, NOT and IS,
-/// not into expressions. It means the same, and raises nothing: a column
-/// and constants cannot.
+/// made a judgment by their set (`Cond::In`). It goes through AND, OR, NOT
+/// and IS, not into expressions. It means the same, and raises nothing,
+/// because a column and constants cannot.
 pub fn judged_by_sets(cond: Cond) -> Cond {
     if let Cond::Or(..) = cond
         && let Some((column, values)) = in_list(&cond).filter(|(_, values)| values.len() >= IN_SET_LEAST)
@@ -239,9 +240,9 @@ fn recomputable(e: &Expr, depth: usize) -> bool {
     own && parts
 }
 
-/// Whether `a` and `b`, each `recomputable`, are the same expression: the
-/// same operator or function of the same parts, a constant as it is
-/// written.
+/// Whether `a` and `b`, each `recomputable`, are the same expression. They
+/// are the same operator or function of the same parts, a constant as it
+/// is written.
 fn same(a: &Expr, b: &Expr, depth: usize) -> bool {
     let own = same_node(a, b);
     let (mut of_a, mut of_b) = (Vec::new(), Vec::new());
@@ -252,7 +253,7 @@ fn same(a: &Expr, b: &Expr, depth: usize) -> bool {
 }
 
 /// Whether `a` and `b`, each `recomputable`, are the same node, their parts
-/// aside: the same column, constant, function, operator or cast.
+/// aside. They are the same column, constant, function, operator or cast.
 fn same_node(a: &Expr, b: &Expr) -> bool {
     match a {
         Expr::Column(x) => {
@@ -289,7 +290,7 @@ fn same_node(a: &Expr, b: &Expr) -> bool {
     }
 }
 
-// Unit tests: what a set finds, and which ORs become one (RULES.md
+// Unit tests of what a set finds, and which ORs become one (RULES.md
 // R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -346,7 +347,7 @@ mod tests {
         assert_eq!(InSet::of(mixed).text_truth("t1"), None, "not strings alone");
     }
 
-    /// Verifies: [DESIGN] RULES.md D31: an OR of `IN_SET_LEAST` equalities
+    /// Verifies: [DESIGN] RULES.md D1067: an OR of `IN_SET_LEAST` equalities
     /// or more of one column with constants is made a set, under AND,
     /// NOT and IS too; a shorter one, one of two columns, and one already a
     /// set are left as they are.

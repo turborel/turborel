@@ -2,7 +2,7 @@
 
 use super::{bank, direct, failed, gql};
 
-/// Verifies: [EXTENSION] graph standard §9 R9.1: MATCH of a fixed path
+/// Verifies: [EXTENSION] graph standard §9 R9.1. MATCH of a fixed path
 /// and RETURN of properties, ordered.
 #[test]
 fn match_and_return_9_1() {
@@ -11,7 +11,7 @@ fn match_and_return_9_1() {
     assert_eq!(got, ["Cy,Ann,25.00", "Bob,Cy,50.00", "Cy,Dee,75.00", "Ann,Bob,100.00"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §9: GQL_TABLE is a table of SQL.
+/// Verifies: [EXTENSION] graph standard §9. GQL_TABLE is a table of SQL.
 #[test]
 fn gql_table_is_a_table_9() {
     let (_db, s) = bank();
@@ -19,7 +19,7 @@ fn gql_table_is_a_table_9() {
     assert_eq!(got, ["Cy"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §9 [P2 §5.1]: OPTIONAL MATCH
+/// Verifies: [EXTENSION] graph standard §9 [P2 §5.1]. OPTIONAL MATCH
 /// keeps each binding the pattern matches none of, its new variables
 /// null.
 #[test]
@@ -29,7 +29,7 @@ fn optional_match_keeps_the_unmatched_9() {
     assert_eq!(got, ["Ann,Oslo", "Bob,Rome", "Cy,Oslo", "Dee,NULL"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §9: LET adds a value, FILTER
+/// Verifies: [EXTENSION] graph standard §9. LET adds a value, FILTER
 /// keeps the rows its condition is true of, and a label predicate tests
 /// an element's labels.
 #[test]
@@ -41,7 +41,7 @@ fn let_and_filter_9() {
     assert_eq!(labeled, ["2"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §9: FOR binds each element of a
+/// Verifies: [EXTENSION] graph standard §9. FOR binds each element of a
 /// list, WITH ORDINALITY from 1 and WITH OFFSET from 0.
 #[test]
 fn for_each_element_9() {
@@ -50,7 +50,7 @@ fn for_each_element_9() {
     assert_eq!(gql(&s, "FOR x IN [10, 20] WITH OFFSET i RETURN x, i ORDER BY i DESC"), ["20,1", "10,0"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §9: a list literal is read after
+/// Verifies: [EXTENSION] graph standard §9. A list literal is read after
 /// THEN and AND as it is after IN. It is a regression test, since a "["
 /// after THEN or AND was left as written and failed as SQL.
 #[test]
@@ -60,7 +60,7 @@ fn a_list_after_any_operator_9() {
     assert_eq!(gql(&s, "FOR x IN [10, 20] FILTER x > 10 AND [x] IS NOT NULL RETURN x"), ["20"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §9: RETURN groups by its items
+/// Verifies: [EXTENSION] graph standard §9. RETURN groups by its items
 /// that call no aggregate, with GROUP BY or without, and DISTINCT, ORDER
 /// BY, OFFSET and LIMIT page the result.
 #[test]
@@ -75,7 +75,7 @@ fn return_groups_and_pages_9() {
     assert_eq!(paged, ["Cy", "Dee"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §9: each name of RETURN's GROUP
+/// Verifies: [EXTENSION] graph standard §9. Each name of RETURN's GROUP
 /// BY names a returned item that calls no aggregate, else it is refused
 /// (SQLCODE -103). It is a regression test, since the names were read
 /// and then ignored, so a name of nothing or of an aggregate passed.
@@ -90,7 +90,7 @@ fn group_by_names_a_grouping_item_9() {
     }
 }
 
-/// Verifies: [EXTENSION] graph standard §9, §6: a quantified edge, its
+/// Verifies: [EXTENSION] graph standard §9, §6. A quantified edge, its
 /// group variable counted, a path's length, and the restrictors TRAIL
 /// and ACYCLIC.
 #[test]
@@ -105,7 +105,7 @@ fn quantified_paths_and_restrictors_6() {
     assert_eq!(acyclic, ["Bob", "Cy", "Dee"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §6: the selectors keep, of each
+/// Verifies: [EXTENSION] graph standard §6. The selectors keep, of each
 /// pair of endpoints, the shortest paths, and `*` matches the path of no
 /// edge.
 #[test]
@@ -120,7 +120,7 @@ fn selectors_keep_the_shortest_6() {
     assert_eq!(none, ["Dee"], "a path of no edge");
 }
 
-/// Verifies: [EXTENSION] graph standard §9 [P2 §5.1]: the set operators
+/// Verifies: [EXTENSION] graph standard §9 [P2 §5.1]. The set operators
 /// combine statements by column name, and OTHERWISE gives the right's
 /// rows only if the left has none.
 #[test]
@@ -136,7 +136,7 @@ fn set_operators_and_otherwise_9() {
     assert_eq!(kept, ["Ann"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §9 [P2 §5.1]: NEXT feeds one
+/// Verifies: [EXTENSION] graph standard §9 [P2 §5.1]. NEXT feeds one
 /// statement's table to the next, and an inline CALL is joined with the
 /// table on the variables its scope imports.
 #[test]
@@ -153,7 +153,7 @@ fn next_and_call_9() {
     assert_eq!(optional, ["Ann,Oslo", "Bob,Rome", "Cy,Oslo", "Dee,NULL"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §5, §22: an element's identity
+/// Verifies: [EXTENSION] graph standard §5, §22. An element's identity
 /// and labels, and the conditions of an unknown label or property
 /// (GRF-0012).
 #[test]
@@ -171,7 +171,7 @@ fn identities_labels_and_unknowns_5() {
     assert!(msg.contains("GRF-0012"), "{msg}");
 }
 
-/// Verifies: [EXTENSION] graph standard §9: a GQL session reads each
+/// Verifies: [EXTENSION] graph standard §9. A GQL session reads each
 /// direct statement as GQL, of the graph SESSION SET GRAPH names, until
 /// SET takes SQL back.
 #[test]
@@ -180,7 +180,8 @@ fn a_gql_session_9() {
     s.set_setting("SESSION.LANGUAGE", &turborel::value::Value::Char("GQL".into())).unwrap();
     direct(&s, "SESSION SET GRAPH BANK");
     assert_eq!(direct(&s, "MATCH (c:CITY) RETURN c.city_name AS n ORDER BY n"), ["Oslo", "Rome"]);
-    assert!(s.direct("START TRANSACTION READ ONLY").is_err(), "a transaction is active");
+    let refused = s.direct("START TRANSACTION READ ONLY").err().map(|e| e.code);
+    assert_eq!(refused, Some(turborel::error::Code::TransactionState), "a transaction is active");
     direct(&s, "COMMIT");
     direct(&s, "START TRANSACTION READ ONLY");
     assert_eq!(direct(&s, "MATCH (c:CITY {city_name: 'Oslo'}) RETURN c.city_name AS n"), ["Oslo"]);

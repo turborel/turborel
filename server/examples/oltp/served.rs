@@ -1,4 +1,4 @@
-//! The protocol mode's terminals: each a connection over loopback TCP to
+//! The protocol mode's terminals. Each is a connection over loopback TCP to
 //! a server of the case's database, started in this process, logged in by
 //! trust as a client of this machine. A statement that ends its
 //! transaction is sent with the request's ends flag, so the server commits
@@ -16,7 +16,7 @@ use turborel_test_support::server::{Running, start};
 use crate::cases::Serve;
 use crate::client::{Client, Connect, Failed};
 
-/// Connections the server takes: every terminal, and the case's own.
+/// Connections the server takes, for every terminal and the case's own.
 const CONNECTIONS: i128 = 256;
 
 /// Terminals through the protocol.

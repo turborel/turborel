@@ -18,7 +18,7 @@
 use super::Totals;
 use crate::storage::mask::index;
 
-/// The most groups fed by lanes: their partials, of 16 bytes a sum at the
+/// The most groups fed by lanes. Their partials, of 16 bytes a sum at the
 /// most and 8 a count, 6 KiB of four lanes, stay beside the batch's
 /// vectors.
 pub(super) const FEW: usize = 64;
@@ -33,7 +33,7 @@ const PLACES: usize = FEW.wrapping_sub(1);
 
 const _: () = assert!(FEW.is_power_of_two());
 
-/// A batch's rows as lanes are fed them: the integers, and each row's
+/// A batch's rows as lanes are fed them, the integers, and each row's
 /// place among them and its group.
 type Rows<'a> = (&'a [i64], &'a [u32], &'a [u32]);
 
@@ -66,10 +66,10 @@ impl Summing for i128 {
     }
 }
 
-/// Adds to `totals` and `counts`, a group each, the integers of `rows`,
-/// by lanes: whether a total overflowed 128 bits; none, nothing added, of
-/// more than `FEW` groups. Narrow totals whose batch leaves 64 bits are
-/// widened and fed it again (RULES.md D1308).
+/// Adds to `totals` and `counts`, a group each, the integers of `rows`, by
+/// lanes. It returns whether a total overflowed 128 bits, or none, nothing
+/// added, of more than `FEW` groups. Narrow totals whose batch leaves 64 bits
+/// are widened and fed it again (RULES.md D1308).
 pub(super) fn summed(totals: &mut Totals, counts: &mut [i64], rows: Rows<'_>) -> Option<bool> {
     if totals.len() > FEW || counts.len() != totals.len() {
         return None;
@@ -88,8 +88,8 @@ pub(super) fn summed(totals: &mut Totals, counts: &mut [i64], rows: Rows<'_>) ->
 }
 
 /// Adds to `totals`, a group each, the integers of `rows`, by lanes of
-/// the totals' width: whether an add left that width, and then nothing is
-/// added.
+/// the totals' width. It returns whether an add left that width, and then
+/// nothing is added.
 fn by_lanes<T: Summing>(totals: &mut [T], (units, places, groups): Rows<'_>) -> bool {
     let (mut sums, mut over) = ([[T::default(); FEW]; LANES], false);
     let mut fed = |sum: &mut [T; FEW], (&at, &g): (&u32, &u32)| {
@@ -126,12 +126,12 @@ fn by_lanes<T: Summing>(totals: &mut [T], (units, places, groups): Rows<'_>) -> 
     over
 }
 
-/// Adds to `counts`, a group each, the rows of groups `groups`, by lanes:
-/// whether it did, not of more than `FEW` groups.
+/// Adds to `counts`, a group each, the rows of groups `groups`, by lanes.
+/// It returns whether it did, which it does not of more than `FEW` groups.
 ///
 /// \[DESIGN\] (RULES.md D1120) A partial counts no more rows than
 /// `groups` holds, fewer than 2^62, so it is added to with no check of
-/// its width, and the totals are added to saturated as before. The turns
+/// its width, and the totals are added to saturated. The turns
 /// are fed apart from the last, each an array of `LANES` rows, so the
 /// loop of a turn is unrolled, and a row costs a load, an add and a store.
 pub(super) fn counted(counts: &mut [i64], groups: &[u32]) -> bool {
@@ -161,7 +161,7 @@ pub(super) fn counted(counts: &mut [i64], groups: &[u32]) -> bool {
     true
 }
 
-// Unit tests: totals and counts fed by lanes are those of the rows fed
+// Unit tests that totals and counts fed by lanes are those of the rows fed
 // one at a time, of a batch whose rows fill no last turn of the lanes
 // too (RULES.md R-TEST-1).
 #[cfg(test)]

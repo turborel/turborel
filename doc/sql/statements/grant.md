@@ -44,6 +44,7 @@ GRANT: give privileges, or roles
       [ TABLE ] <table name>
     | DOMAIN <domain name>
     | COLLATION <collation name>
+    | CHARACTER SET <character set name>
     | SEQUENCE <sequence generator name>
     | TYPE <user-defined type name>
     | SPECIFIC METHOD <specific method name>
@@ -62,7 +63,7 @@ GRANT: give privileges, or roles
 ## DESCRIPTION
 
 GRANT gives each grantee privileges on a table, a view, a domain, a
-collation CREATE COLLATION made, a sequence generator, a user-defined
+collation CREATE COLLATION made, the character set SQL_TEXT, a sequence generator, a user-defined
 type, a function a distinct type's definition made, a method, a function or procedure
 CREATE FUNCTION or CREATE PROCEDURE made, a module CREATE MODULE
 made, a registered XML Schema *(extension)*, or a registered XQuery
@@ -78,7 +79,7 @@ module *(extension)*:
 | SELECT (methods) | invoke those methods of the typed table's type through a reference whose scope is the table, `r -> m()` |
 | UNDER | define a subtype of the type, or a subtable or subview of the typed table or view |
 | TRIGGER | define a trigger on the table, in a schema of its own (see [CREATE TRIGGER](create-trigger.md)) |
-| USAGE | use the domain: define a column of it, CAST to it; use the collation: name it in COLLATE; use the sequence generator: take its values by NEXT VALUE FOR; use the distinct type: name it as a column's type or a CAST's; use the registered XML Schema: name it in a type of XMLSCHEMA, XMLVALIDATE or IS VALID, validate by it without naming it, or import it in CREATE XML SCHEMA; use the registered XQuery module: import it in a query or in CREATE XQUERY MODULE |
+| USAGE | use the domain: define a column of it, CAST to it; use the collation: name it in COLLATE; use the character set: name it in CHARACTER SET, as a literal's introducer or in CREATE COLLATION; use the sequence generator: take its values by NEXT VALUE FOR; use the distinct type: name it as a column's type or a CAST's; use the registered XML Schema: name it in a type of XMLSCHEMA, XMLVALIDATE or IS VALID, validate by it without naming it, or import it in CREATE XML SCHEMA; use the registered XQuery module: import it in a query or in CREATE XQUERY MODULE |
 | EXECUTE | invoke the function, by name or by a CAST to or from its distinct type; run the procedure by CALL; invoke the method; invoke each routine of the module |
 | DEBUG | *(extension)* debug the function's or the procedure's executions in another session (see [GRANT DEBUG](grant-debug.md)) |
 
@@ -107,37 +108,43 @@ ALL PRIVILEGES is every privilege its user may grant on the object, of
 a routine EXECUTE alone, not DEBUG.
 PUBLIC is every authorization identifier, present and to come.
 
-The privileges granted are those its user holds with grant option: the
-owner of the object's schema holds every privilege on a base table
-with grant option, EXECUTE on a routine or a module of it with grant
-option if the routine's body, or each of the module's, needs only
-privileges it holds with grant option, USAGE on a registered XML
-Schema of it with grant option, and those of a view as the
-tables below give them,
-with TRIGGER on its own views too, but without grant option. An INSTEAD
-OF trigger gives the owner of its schema the privilege of its event on
-its view, with grant option.
-Every user holds USAGE on the permanently registered XML Schemas,
-INFORMATION_SCHEMA.XS, XSI and SQLXML, without grant option.
+The privileges granted are those its user holds with grant option. The
+owner of the object's schema holds these:
+
+- every privilege on a base table, with grant option
+- EXECUTE on a routine or a module of it, with grant option if the
+  routine's body, or each of the module's, needs only privileges it
+  holds with grant option
+- USAGE on a registered XML Schema of it, with grant option
+- the privileges of a view as the tables below give them, with TRIGGER
+  on its own views too, but without grant option
+
+An INSTEAD OF trigger gives the owner of its schema the privilege of its
+event on its view, with grant option. Every user holds USAGE on the
+permanently registered XML Schemas,
+INFORMATION_SCHEMA.XS, XSI and SQLXML, and on the character set
+INFORMATION_SCHEMA.SQL_TEXT, the one there is, each without grant
+option. So no user holds USAGE on SQL_TEXT to grant, and a GRANT of it
+grants nothing.
 A privilege it does not hold with grant option is not granted, and the
 statement completes with the warning SQLSTATE 01007. WITH GRANT OPTION
 lets the grantees grant the privileges in turn.
 
 The grantor is the session's user, or, with GRANTED BY CURRENT_ROLE,
-the role it has set (see [SET ROLE](set-role.md)); without a user, as
-in a trigger of a schema a role owns, the role. The privileges a grantor
+the role it has set ([SET ROLE](set-role.md)). Without a user, as in a
+trigger of a schema a role owns, the grantor is the role. The privileges a grantor
 holds are its own, and, of a role, those of each role applicable for it.
 A privilege a role granted stands while the role holds it with grant
 option, through its roles too.
 
 GRANT of roles grants each role to each grantee, a user, a role or
-PUBLIC. The grantor holds each role WITH ADMIN OPTION: granted so to it,
+PUBLIC. The grantor holds each role WITH ADMIN OPTION, granted so to it
 or to a role applicable for it. WITH ADMIN OPTION lets the grantees grant
 the role, revoke it and drop it in turn. A role granted to a user brings
-its privileges once the user's session sets it; a role granted to a role
+its privileges once the user's session sets it. A role granted to a role
 is applicable for that role, so its privileges are the role's too.
 
-GRANT runs within the session's transaction: ROLLBACK undoes it.
+GRANT runs within the session's transaction, so ROLLBACK undoes it.
 INFORMATION_SCHEMA.TABLE_PRIVILEGES, COLUMN_PRIVILEGES,
 USAGE_PRIVILEGES, UDT_PRIVILEGES, ROUTINE_PRIVILEGES and
 MODULE_PRIVILEGES show the privileges.
@@ -146,7 +153,7 @@ MODULE_PRIVILEGES show the privileges.
 
 1. The object exists. A table named without a schema is of the
    session's default schema.
-2. Of a domain, a collation, a sequence generator, a type, a
+2. Of a domain, a collation, a character set, a sequence generator, a type, a
    registered XML Schema or a registered XQuery module, USAGE alone is
    granted, of a routine EXECUTE or DEBUG alone, and of a
    module EXECUTE alone. Neither is granted of a table. No privilege is granted of a module's routine.
@@ -156,10 +163,10 @@ MODULE_PRIVILEGES show the privileges.
    specific name.
 4. Each column named is the table's.
 5. Of a temporary table, ALL PRIVILEGES alone is granted.
-6. Of GRANTED BY CURRENT_USER, the session has a current user; of
+6. Of GRANTED BY CURRENT_USER, the session has a current user. Of
    GRANTED BY CURRENT_ROLE, it has set a role.
 7. Each role granted exists, and no grantee is the role or a role
-   applicable for it: no role is granted to itself, in a cycle.
+   applicable for it, so no role is granted to itself in a cycle.
 8. The transaction is not READ ONLY.
 
 ## PRIVILEGES
@@ -174,7 +181,7 @@ grantor WITH ADMIN OPTION (SQLSTATE 0P000).
 |---|---|---|
 | 42000 | -102 | The statement is not written as the synopsis shows: a column list of SELECT, among others |
 | 42000 | -103 | A rule above is broken |
-| 0A000 | -900 | The object is a character set or a translation |
+| 0A000 | -900 | The object is a character set other than SQL_TEXT, or a translation |
 | 0P000 | -104 | The grantor holds a role granted not WITH ADMIN OPTION |
 | 25000 | -917 | The transaction is READ ONLY |
 | 01007 | 0 | Not an error: a privilege was not held with grant option, and is not granted |
@@ -211,8 +218,8 @@ OK
 OK, with a warning: SQLSTATE 01007
 ```
 
-BOB holds no DELETE to grant: CAROL is given none. The privileges, as
-the Information Schema shows them, ANN's own left out:
+BOB holds no DELETE to grant, so CAROL is given none. The privileges,
+as the Information Schema shows them, ANN's own left out:
 
 ```sql
 SELECT GRANTOR, GRANTEE, PRIVILEGE_TYPE, IS_GRANTABLE FROM INFORMATION_SCHEMA.TABLE_PRIVILEGES
@@ -297,19 +304,47 @@ turborel: SQLCODE -104 (SQLSTATE 0P000): BOB holds CLERK WITH ADMIN OPTION by no
 OK
 ```
 
+### USAGE on the character set
+
+Run by ANN, who holds USAGE on SQL_TEXT as every user does, but not
+to grant:
+
+```sql
+GRANT USAGE ON CHARACTER SET SQL_TEXT TO BOB WITH GRANT OPTION;
+GRANT ALL PRIVILEGES ON CHARACTER SET INFORMATION_SCHEMA.SQL_TEXT TO CAROL;
+GRANT USAGE ON CHARACTER SET LATIN1 TO BOB;
+COMMIT;
+SELECT GRANTOR, GRANTEE, IS_GRANTABLE FROM INFORMATION_SCHEMA.USAGE_PRIVILEGES
+    WHERE OBJECT_TYPE = 'CHARACTER SET' ORDER BY 1, 2;
+```
+
+```
+OK, with a warning: SQLSTATE 01007
+OK, with a warning: SQLSTATE 01007
+turborel: SQLCODE -900 (SQLSTATE 0A000): a privilege on the character set LATIN1 is valid SQL, but a character set other than SQL_TEXT and a translation are never implemented (at character 15)
+OK
+ GRANTOR                                                      | GRANTEE                                                      | IS_GRANTABLE
+--------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------
+ _SYSTEM                                                      | PUBLIC                                                       | NO
+(1 row)
+```
+
 ## STANDARD
 
 ISO/IEC 9075:1992 §11.36, and X3.135-1986 §6.6 (the `<privilege
 definition>` of a `<schema>`), whose privileges are on tables, with
 UPDATE alone of a column list. Outside a `<schema definition>`, GRANT is
-SQL-92's `<SQL schema statement>` [§20.1]. Of a collation or a sequence
-generator, ISO/IEC 9075-2:2023 §12.2 and §12.3. Of a registered XML
-Schema, ISO/IEC 9075-14 leaves how USAGE is granted to the
-implementation [§4.7.1], and XML SCHEMA is turborel's, granted as on a
-sequence generator; so is XQUERY MODULE, of the XQuery modules turborel
-registers. GRANT of roles is
+SQL-92's `<SQL schema statement>` [§20.1]. Of a collation, a character
+set or a sequence generator, ISO/IEC 9075-2:2023 §12.2 and §12.3.
+PUBLIC's USAGE on SQL_TEXT is not grantable, as ISO/IEC 9075-2:2023
+§10.5 SR2 has it. ISO/IEC 9075:1992 §10.4 SR2 granted it WITH GRANT
+OPTION, and the newer text prevails. Of a registered XML
+Schema, ISO/IEC 9075-14:2006 draft leaves how USAGE is granted to the
+implementation [§4.7.1]. XML SCHEMA is Turborel's, granted as on a
+sequence generator, and so is XQUERY MODULE, of the XQuery modules
+Turborel registers. GRANT of roles is
 ISO/IEC 9075-2:2023 §12.5 (Feature T331), and GRANTED BY §12.8 (T332).
-DEBUG is turborel's *(extension)*.
+DEBUG is Turborel's *(extension)*.
 
 ## SEE ALSO
 

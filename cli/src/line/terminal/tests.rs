@@ -1,12 +1,14 @@
-//! [DESIGN] RULES.md D211: a line edited from the bytes raw mode gives,
-//! read from memory, as the terminal would give them.
+//! Tests of the terminal's line editor (RULES.md D211). A line is edited
+//! from the bytes raw mode gives, read from memory as the terminal would
+//! give them.
 
 use turborel_test_support::Scratch;
 
 use super::*;
 
 /// A line typed as `bytes` after `turborel> `, on 40 columns, with
-/// `history`, completed by `complete`: the line, and what was drawn.
+/// `history`, completed by `complete`. It gives the line, and what was
+/// drawn.
 fn typed(bytes: &[u8], history: &History, complete: &mut dyn FnMut(&str) -> Completion) -> (Option<String>, String) {
     let mut out = Vec::new();
     let typed = Typed { prompt: "turborel> ", width: 40, history };
@@ -19,9 +21,9 @@ fn nothing(_: &str) -> Completion {
     Completion::default()
 }
 
-/// Verifies: [DESIGN] RULES.md D211: Enter submits the line typed, the
-/// prompt drawn first; Ctrl-D on an empty line ends the input, the
-/// cursor moved to a new line; the input's end before Enter ends it too;
+/// Verifies: [DESIGN] RULES.md D211. Enter submits the line typed, the
+/// prompt drawn first. Ctrl-D on an empty line ends the input, the
+/// cursor moved to a new line. The input's end before Enter ends it too.
 /// Ctrl-L clears the screen and draws the line again.
 #[test]
 fn keys_submit_end_and_redraw() {
@@ -38,10 +40,10 @@ fn keys_submit_end_and_redraw() {
     assert!(cleared.contains("\x1b[H\x1b[2J"), "{cleared:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D211: Tab asks for the completions of the
-/// text before the cursor: one is put in place of the word, several are
-/// listed below the line, which is drawn again; Up recalls the history's
-/// last entry.
+/// Verifies: [DESIGN] RULES.md D211. Tab asks for the completions of the
+/// text before the cursor. One is put in place of the word, and several
+/// are listed below the line, which is drawn again. Up recalls the
+/// history's last entry.
 #[test]
 fn tab_completes_and_up_recalls() {
     let mut history = History::default();
@@ -70,8 +72,8 @@ impl Read for Broken {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D211: a terminal that cannot be read is
-/// an error, not a line; an entry remembered is added to the history and
+/// Verifies: [DESIGN] RULES.md D211. A terminal that cannot be read is
+/// an error, not a line. An entry remembered is added to the history and
 /// saved to its file, and a file that cannot be written leaves it kept
 /// for the session alone.
 #[test]

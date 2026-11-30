@@ -1,4 +1,4 @@
-// Unit tests: a build split into parts, given way as its morsels project
+// Unit tests of a build split into parts, given way as its morsels project
 // too many passes (RULES.md R-TEST-1, R-TEST-8).
 
 use super::super::super::Limit;
@@ -17,11 +17,11 @@ fn batch(from: i64, rows: usize) -> Batch {
     Batch { columns, rows }
 }
 
-/// Verifies: [DESIGN] RULES.md D1240 (MC/DC): a build in parts goes on
-/// while the passes its rows so far project of all its morsels are
-/// within the most, and stops at the first morsel that projects more,
-/// long before its last. Of 100 morsels, the first goes on at a most of
-/// a billion passes and stops at a most of one.
+/// Verifies: [DESIGN] (RULES.md D1240) (MC/DC) A build in parts goes on while
+/// the passes its rows so far project of all its morsels are within the most,
+/// and stops at the first morsel that projects more, long before its last. Of
+/// 100 morsels, the first goes on at a most of a billion passes and stops at a
+/// most of one.
 #[test]
 fn a_build_stops_once_its_morsels_project_too_many_passes() {
     let db = Database::new();

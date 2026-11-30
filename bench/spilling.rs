@@ -1,6 +1,6 @@
-//! How fast operators run that spill (RULES.md D38): a sort, grouping,
-//! DISTINCT, a hash join, an outer join and EXCEPT, each over 50,000 rows
-//! of a table, run in memory and spilled, so the cost of spilling shows.
+//! How fast operators run that spill (RULES.md D38). A sort, a grouping,
+//! DISTINCT, a hash join, an outer join and EXCEPT each run over 50,000
+//! rows of a table, in memory and spilled, so the cost of spilling shows.
 //! Run with `cargo xtask bench`, on the harness (RULES.md R-BENCH-1).
 
 #![allow(
@@ -24,9 +24,9 @@ use turborel::value::{Decimal, Value};
 const ROWS: u64 = 50_000;
 /// Rows of each table the setup inserts in one transaction.
 const PER_COMMIT: u64 = 1_000;
-/// MEMORY.WORK_BYTES and SPILL.BATCH_BYTES: a work area that holds every operator's
-/// rows, then 1 MiB, and the least, 64 KiB, both of which spill, in the
-/// default batch, 16 KiB, and the least, 4 KiB.
+/// MEMORY.WORK_BYTES and SPILL.BATCH_BYTES. The first work area holds
+/// every operator's rows. The others are 1 MiB and the least, 64 KiB, and
+/// both spill, in the default batch of 16 KiB and in the least, 4 KiB.
 const MEMORIES: &[(i128, i128, &str)] = &[
     (256 << 20, 16 << 10, "in memory"),
     (1 << 20, 16 << 10, "spilled, 1 MiB"),
@@ -71,9 +71,9 @@ fn fetched(s: &Session, sql: &str) -> u64 {
     rows
 }
 
-/// Schema B with tables T and U of `ROWS` rows each: `K` every key once, in
-/// U from the other end, `G` 5,000 groups, `S` 20,000 strings in T, half
-/// of them in U.
+/// Schema B with tables T and U of `ROWS` rows each. `K` is every key
+/// once, in U from the other end. `G` is one of 5,000 groups. `S` is one of
+/// 20,000 strings in T, and half of them are in U.
 fn database() -> Database {
     let db = Database::new();
     db.schema(

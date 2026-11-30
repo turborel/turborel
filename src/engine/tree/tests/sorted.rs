@@ -1,11 +1,11 @@
 //! Unit tests of keys written in key order, a leaf's run at a time
-//! (RULES.md D1235, `sorted.rs`): each written as `update_alone_into`
+//! (RULES.md D1235, `sorted.rs`). Each written as `update_alone_into`
 //! writes one, alone as it says, while readers scan and splits run.
 
 use super::*;
 use std::sync::atomic::AtomicBool;
 
-/// The key of `n` and its prefix, the first 4 bytes: of `n / 2`, so two
+/// The key of `n` and its prefix, the first 4 bytes. Of `n / 2`, so two
 /// keys share each.
 fn halved(n: u64) -> Vec<u8> {
     let mut key = u32::try_from(n.div_euclid(2)).unwrap().to_be_bytes().to_vec();
@@ -13,7 +13,7 @@ fn halved(n: u64) -> Vec<u8> {
     key
 }
 
-/// Verifies: [DESIGN] RULES.md D1235: keys written in order, some beside
+/// Verifies: [DESIGN] RULES.md D1235. Keys written in order, some beside
 /// a key of their prefix already there, some sharing one with another
 /// written, are each put once, with the value its change wrote, alone
 /// exactly where no other key of its prefix is beside it as it goes in,
@@ -21,7 +21,7 @@ fn halved(n: u64) -> Vec<u8> {
 #[test]
 fn keys_in_order_are_each_written_alone_as_one_would_be() {
     let (tree, _scratch) = tree("sorted-alone");
-    // Odd keys there first: a key 2k shares its prefix with 2k + 1.
+    // Odd keys there first. A key 2k shares its prefix with 2k + 1.
     for n in (1..4000_u64).step_by(4) {
         assert!(tree.insert(&halved(n), &VALUE).unwrap());
     }
@@ -46,8 +46,8 @@ fn keys_in_order_are_each_written_alone_as_one_would_be() {
     assert_eq!(all, (0..4000_u64).map(halved).collect::<Vec<_>>());
 }
 
-/// Verifies: [DESIGN] RULES.md D1235, B-link reads (Lehman and Yao §5):
-/// readers scanning while a writer puts runs of keys in order between
+/// Verifies: [DESIGN] RULES.md D1235, B-link reads (Lehman and Yao §5).
+/// Readers scanning while a writer puts runs of keys in order between
 /// keys already there, splitting leaf after leaf, each find every key
 /// there before, once, in order, whatever they find of those written.
 #[test]
@@ -69,7 +69,7 @@ fn readers_find_every_key_while_runs_split_leaves() {
             });
         }
         for run in 0..10_u64 {
-            // In order already: n * 10 + run grows with n.
+            // In order already, as n * 10 + run grows with n.
             let sorted: Vec<[u8; 8]> = (0..1000).map(|n| key((n * 10 + run) * 2 + 1)).collect();
             let pairs: Vec<(&[u8], usize)> = sorted.iter().map(|k| (k.as_slice(), 8)).collect();
             tree.update_sorted(&pairs, &mut |_, _, into| {

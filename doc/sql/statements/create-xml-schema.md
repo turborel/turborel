@@ -36,7 +36,7 @@ there, and an XML value must be a document. Either is kept as its
 serialization. A `?` written alone takes the type CHARACTER LARGE OBJECT.
 A character string literal holds no line end, so a document written in
 one goes on in quoted parts, one to a line, which are joined as one
-string; a document with line ends is passed as a parameter, or read from
+string. A document with line ends is passed as a parameter, or read from
 a column.
 
 The document's element is an `xs:schema`. Its targetNamespace is the
@@ -45,17 +45,19 @@ none. LOCATION is its schema location, the empty string if not written.
 
 Its `<xs:include>`, `<xs:redefine>` and `<xs:import>` find their documents
 among the registered XML Schemas the owner of its schema may use, those
-of its own schemas and those it holds USAGE on, and nowhere else: no file or URL is read. An include
-or redefine finds the one whose LOCATION is its schemaLocation; an import
-the one at its schemaLocation, which must be of the namespace it imports,
-else the first of that namespace, in order of name. One not found adds
-nothing, so a reference to what it would define is refused. The
-components of what it includes, redefines and imports are its own too. A registered XML Schema depends on those it read:
-DROP XML SCHEMA RESTRICT of one of them is refused while it stands.
+of its own schemas and those it holds USAGE on, and nowhere else. No
+file or URL is read. An include or redefine finds the one whose LOCATION
+is its schemaLocation. An import finds the one at its schemaLocation,
+which must be of the namespace it imports, or else the first of that
+namespace, in order of name. One not found adds nothing, so a reference
+to what it would define is refused. The components of what it includes,
+redefines and imports are its own too. A registered XML Schema depends
+on those it read, so DROP XML SCHEMA RESTRICT of one of them is refused
+while it stands.
 
-The document is checked as XML Schema Part 1 says a schema is: each
-element as its representation allows, every name it refers to defined,
-each content model deterministic. Its simple types are XML Schema Part
+The document is checked as XML Schema Part 1 says a schema is. Each
+element is as its representation allows, every name it refers to is
+defined, and each content model is deterministic. Its simple types are XML Schema Part
 2's built-in datatypes and those its `<xs:simpleType>`s define, by
 restriction with facets, by list or by union, and those a restriction of
 simple content makes with facets. A facet that does not apply to its
@@ -63,11 +65,11 @@ base, or widens or changes a fixed one of its base, a type derived as its
 base's final forbids, and a type defined by way of itself, are refused.
 
 Three XML Schemas are registered always, and are never registered again
-or dropped: INFORMATION_SCHEMA.XS, XSI and SQLXML, of the namespaces of
+or dropped. They are INFORMATION_SCHEMA.XS, XSI and SQLXML, of the namespaces of
 XML Schema, of XML Schema instances and of SQL/XML. A document may
 import SQL/XML's namespace, whose types SQLXML defines.
 
-CREATE XML SCHEMA runs within the session's transaction: ROLLBACK undoes
+CREATE XML SCHEMA runs within the session's transaction, so ROLLBACK undoes
 it.
 
 ## RULES
@@ -126,8 +128,8 @@ registered XML Schema is of the namespace LOST imports, so its type
 
 ## STANDARD
 
-An extension. ISO/IEC 9075-14 §4.2.6 leaves how an XML Schema is
-registered to the implementation; this statement is turborel's. The
+An extension. ISO/IEC 9075-14:2006 draft §4.2.6 leaves how an XML Schema is
+registered to the implementation, and this statement is Turborel's. The
 registered XML Schema name is §5.2's. See
 [CONFORMANCE.md](../../../CONFORMANCE.md#sqlxml).
 

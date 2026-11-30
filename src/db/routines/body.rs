@@ -2,26 +2,24 @@
 //! of an SQL-invoked routine, bound as the routine is defined, and again
 //! as a privilege it needs is revoked or what it reads is dropped.
 //!
-//! The body is bound under the owner of the routine's schema [GR3u], with
-//! the names it writes with no schema of the schema it was defined with,
-//! and sees the columns its descriptor's horizon gives. A function's
+//! The body is bound under the owner of the routine's schema [GR3u]. The
+//! names it writes with no schema are of the schema it was defined with,
+//! and it sees the columns its descriptor's horizon gives. A function's
 //! `<return statement>` is bound as its invocation binds it
-//! (`binder/invocation/body.rs`); any other statement, of a procedure or
-//! a function, as a triggered action's is, with the routine's parameters
-//! its dynamic values (`params/routine.rs`).
+//! (`binder/invocation/body.rs`). Any other statement, of a procedure or a
+//! function, is bound as a triggered action's is, with the routine's
+//! parameters as its dynamic values (`params/routine.rs`).
 //!
-//! The statement is one an SQL routine body may contain: INSERT, a
+//! The statement is one an SQL routine body may contain. That is INSERT, a
 //! searched UPDATE or DELETE, MERGE, a `<select statement: single row>`,
 //! GET DIAGNOSTICS, CALL, a savepoint's statement [§9.18 GR8b iv 2], an
 //! SQL control statement, SIGNAL or RESIGNAL, a statement of a PTF data
-//! area, and in a function's body RETURN. A schema, connection or session
-//! statement, a dynamic one but of a PTF data area, COMMIT, ROLLBACK but
-//! to a savepoint, or one of a cursor, is
-//! refused (IA078) [SR23f, SR23g], so SQLSTATE 2F003 is never raised
-//! [§9.18 GR8b iii to vi]. So too a body that possibly reads
-//! SQL-data of a routine of CONTAINS SQL (IA076), and one that possibly
-//! modifies SQL-data of a routine of READS SQL DATA (IA075) [SR23c, d]:
-//! so SQLSTATEs 2F002 and 2F004 are never raised [§9.18 GR6h, GR8b i, ii].
+//! area, and RETURN in a function's body. Any other statement is refused
+//! (IA078) [SR23f, SR23g], so SQLSTATE 2F003 is never raised [§9.18 GR8b
+//! iii to vi]. So is a body that possibly reads SQL-data of a routine of
+//! CONTAINS SQL (IA076), and one that possibly modifies SQL-data of a
+//! routine of READS SQL DATA (IA075) [SR23c, d]. So SQLSTATEs 2F002 and
+//! 2F004 are never raised [§9.18 GR6h, GR8b i, ii].
 //!
 //! \[DESIGN\] The owner's EXECUTE is grantable if every SELECT, INSERT,
 //! UPDATE and DELETE it holds on each table and view the body names is,
@@ -80,8 +78,8 @@ fn returning(desc: &SqlRoutineDesc) -> Result<()> {
     Err(rule(format!("[ISO/IEC 9075-2:2023 §16.2 SR1] procedure {} contains a <return statement>: only a function's does", desc.name)))
 }
 
-/// [ISO/IEC 9075-2:2023 §11.60 SR23f, SR23g, §16.2 SR1] That `stmt` is one
-/// the body of `desc` may be (IA078).
+/// [ISO/IEC 9075-2:2023 §11.60 SR23f, SR23g, §16.2 SR1] That `stmt` is a
+/// statement the body of `desc` may be (IA078).
 fn allowed(desc: &SqlRoutineDesc, stmt: &SqlStatement) -> Result<()> {
     let may = match stmt {
         SqlStatement::Insert(_)
@@ -91,15 +89,15 @@ fn allowed(desc: &SqlRoutineDesc, stmt: &SqlStatement) -> Result<()> {
         | SqlStatement::Select { .. }
         | SqlStatement::GetDiagnostics(_)
         | SqlStatement::Call(_)
-        // [ISO/IEC 9075-4:2006 draft §11.60 SR23] each statement within is
-        // one a body may contain, as the parser read it.
+        // [ISO/IEC 9075-4:2006 draft §11.60 SR23] The parser read each
+        // statement within as one a body may contain.
         | SqlStatement::Control(_)
         | SqlStatement::Signal(_)
         // [ISO/IEC 9075-2:2023 §9.18 GR8b iv 2] SAVEPOINT, RELEASE
         // SAVEPOINT and ROLLBACK TO SAVEPOINT, with Feature T272.
         | SqlStatement::Savepoint(_)
-        // [ISO/IEC 9075-2:2023 §11.60 SR23f] (IA078) a statement of a PTF
-        // data area alone, as the parser read it, of a PTF component
+        // [ISO/IEC 9075-2:2023 §11.60 SR23f] (IA078) The parser read only a
+        // statement of a PTF data area here, the body of a PTF component
         // procedure.
         | SqlStatement::Dynamic(_) => true,
         SqlStatement::Return(_) => return returning(desc),
@@ -142,8 +140,8 @@ fn allowed(desc: &SqlRoutineDesc, stmt: &SqlStatement) -> Result<()> {
     ))
 }
 
-/// What the statement `stmt` itself possibly does with SQL-data, of the
-/// routines it invokes and the tables it names aside.
+/// What the statement `stmt` itself possibly does with SQL-data, leaving
+/// aside the routines it invokes and the tables it names.
 pub(super) fn written(stmt: &SqlStatement) -> DataAccess {
     let modifies = matches!(
         stmt,
@@ -169,15 +167,15 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if it is no statement a body may be, or does more with
-    /// SQL-data than its SQL-data access indication allows; its own,
-    /// bound, under the routine's owner.
+    /// SQLCODE -103 if it is no statement a body may be, or if it does more
+    /// with SQL-data than its SQL-data access indication allows. Its own,
+    /// bound under the routine's owner.
     pub(in crate::db) fn bind_routine_body(&self, desc: &SqlRoutineDesc, definition: &RoutineDefinition) -> Result<BodyBound> {
         self.bind_routine_body_counting(desc, definition, None)
     }
 
-    /// `bind_routine_body`, its columns those `counting` counts, if not
-    /// each it references.
+    /// `bind_routine_body`, whose columns are those `counting` counts if
+    /// given, else each it references.
     ///
     /// # Errors
     ///
@@ -212,7 +210,8 @@ impl State {
         } else if let SqlStatement::Control(_) | SqlStatement::Signal(_) = stmt {
             let returns = desc.function().then(|| desc.returns.clone()).flatten();
             self.bind_program_checked(cx, stmt, (&owner, &params), returns)?;
-            // As each invocation binds it, its CALLs with it.
+            // A function's body is bound too as each invocation binds it,
+            // with its CALLs.
             if desc.function() {
                 bind_function_body(Context { uses: None, invoked: None, drawn: None, ..cx }, desc, definition)?;
             }
@@ -242,8 +241,8 @@ impl State {
     }
 
     /// The columns of tables and views the body of the routine `r`
-    /// references, each once, as it binds now: those an SQL-server module's
-    /// routines reference [ISO/IEC 9075-4:2006 draft §19.1].
+    /// references, each once, as it binds now. They are those an SQL-server
+    /// module's routines reference [ISO/IEC 9075-4:2006 draft §19.1].
     ///
     /// # Errors
     ///
@@ -266,10 +265,10 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.60 GR1; ISO/IEC 9075-4:2006 draft §9.21
-    /// GR2] Whether `owner` holds grantable every privilege the body that
-    /// names `reads` and invokes `invokes` may use, as the module says: of
-    /// a routine of the module `module`, the routines of the module it
-    /// invokes aside, whose privilege is the one decided.
+    /// GR2] Whether `owner` holds grantable every privilege that a body
+    /// naming `reads` and invoking `invokes` may use, as the module doc says.
+    /// For a routine of the module `module`, the module's own routines it
+    /// invokes are left aside, because their privilege is the one decided.
     pub(in crate::db) fn execute_grantable(
         &self,
         (owner, module): (&str, Option<QualifiedName>),
@@ -311,8 +310,8 @@ fn within(desc: &SqlRoutineDesc, access: DataAccess) -> Result<()> {
 
 /// [ISO/IEC 9075-2:2023 §11.60 SR16e] Adds to `reads` the tables and views
 /// the parameter defaults of `definition`, of schema `schema`, name, and
-/// to `invocations` the routines `defaulted` noted they invoke, each once:
-/// what a CALL evaluates, not the body, so no part of its access.
+/// to `invocations` the routines `defaulted` noted they invoke, each once.
+/// A CALL evaluates them, not the body, so they are no part of its access.
 fn defaults_named(
     (definition, schema): (&RoutineDefinition, &str),
     defaulted: Invoked,

@@ -1,21 +1,21 @@
 //! \[DESIGN\] (RULES.md D667) Which steps of a chain's tree a phase takes,
 //! and whether it is planned. A step's filter holds the keys of the leaf
-//! it is made of; of a leaf of `rows` rows whose key has `d` values, those
-//! are at most min(rows, d). It is kept only where they are at most
-//! `TRANSFER_SHARE` of the values the column it judges has, so it is
+//! it is made of. Of a leaf of `rows` rows whose key has `d` values, those
+//! are at most min(rows, d). A step is kept only where they are at most
+//! `TRANSFER_SHARE` of the values the column it judges has. So it is
 //! expected to drop at least half of that leaf's rows, as RPT+ (Qiao,
 //! Boncz and Zhang, PVLDB 2026) builds a filter only where it is expected
-//! to pay; each leaf's rows are those its own conditions keep, times the
-//! share each step before kept of them, its keys' values taken as
+//! to pay. Each leaf's rows are those its own conditions keep, times the
+//! share each step before kept of them. Its keys' values are taken as
 //! independent and spread alike (Selinger et al., 1979).
 //!
 //! The phase is planned if the rows its steps are expected to drop, each
 //! worth `DROPPED_ROW`, outweigh a Bloom filter's insert and probe of
 //! every row of each step, `BLOOM_ROW` each, and the phase's own
 //! `PHASE_ROWS`. Of the chain's first leaf, a step's rows dropped are
-//! counted only past those a filter of its leaf as planned would drop:
-//! its scan is told the filters of the builds joined with it already
-//! (RULES.md D369).
+//! counted only past those a filter of its leaf as planned would drop,
+//! because its scan is told the filters of the builds joined with it
+//! already (RULES.md D369).
 
 use super::Step;
 use super::chain::{Key, keys, leaves};
@@ -24,25 +24,27 @@ use crate::db::State;
 use crate::logical::Expr;
 use crate::physical::Plan;
 use crate::physical::Seen;
+use crate::physical::cost::HASH_ROW;
 
 /// \[DESIGN\] The most the keys of a step's filter may be of the values of
-/// the column it judges: one in two, RPT+'s.
+/// the column it judges. It is one in two, RPT+'s.
 const TRANSFER_SHARE: f64 = 0.5;
 
 /// \[DESIGN\] The cost of a row inserted into or probing a Bloom filter,
-/// its key hashed, in the cost model's units of a row read: a tenth.
+/// its key hashed, in the cost model's units of a row read.
 const BLOOM_ROW: f64 = 0.1;
 
-/// \[DESIGN\] What a row dropped before the joins saves: its insert into a
-/// join's table or its probe of one, and the rows it would make of the
-/// joins above, half a row read.
-const DROPPED_ROW: f64 = 0.5;
+/// \[DESIGN\] What a row dropped before the joins saves, in rows read. It
+/// saves at least its insert into a join's table or its probe of one,
+/// which the cost model prices at `HASH_ROW`. The rows it would make of the
+/// joins above are not counted, so the saving is a lower bound.
+const DROPPED_ROW: f64 = HASH_ROW;
 
-/// \[DESIGN\] The phase's own cost, in rows read: of holding its leaves
-/// and making its filters, so a chain of few rows keeps its plan.
+/// \[DESIGN\] The phase's own cost, in rows read, of holding its leaves
+/// and making its filters. So a chain of few rows keeps its plan.
 const PHASE_ROWS: f64 = 200.0;
 
-/// \[DESIGN\] The most leaves a chain's phase is planned of: the tree's
+/// \[DESIGN\] The most leaves a chain's phase is planned of, as the tree's
 /// search takes a pass over the keys for each leaf.
 const MOST_LEAVES: usize = 64;
 
@@ -79,8 +81,8 @@ pub(super) fn planned((db, seen): (&State, &Seen), plan: &Plan) -> Option<(Vec<S
     worth(gain, steps.len()).then_some((steps, detail))
 }
 
-/// Of `step`, if it is kept: what it is expected to gain, the rows it
-/// drops less what its filter costs, its leaf's rows reduced by it.
+/// What `step` is expected to gain, if it is kept, and its leaf's rows
+/// reduced by it. The gain is the rows it drops less what its filter costs.
 fn taken(db: (&State, &Seen), reduced: &mut [Reduced<'_>], step: Step) -> Option<f64> {
     let from = reduced.get(step.from.0)?;
     let of = distinct(db, from.leaf, step.from.1);
@@ -124,30 +126,30 @@ fn distinct(db: (&State, &Seen), leaf: &Plan, column: usize) -> Option<f64> {
     None
 }
 
-/// Whether `step` goes the way its key transfers: either way, or of a LEFT
-/// join's key, from its left operand to its right (`chain.rs`).
+/// Whether `step` goes the way its key transfers. That is either way, or
+/// of a LEFT join's key, from its left operand to its right (`chain.rs`).
 fn allowed(keys: &[Key], step: Step) -> bool {
     keys.iter().any(|k| k.step == step || (k.both && k.step == Step { from: step.to, to: step.from, nulls: step.nulls }))
 }
 
 /// Whether a step whose filter holds `keys` keys judging a column of
-/// `values` values is kept: of at most `TRANSFER_SHARE` of them.
+/// `values` values is kept, as it is of at most `TRANSFER_SHARE` of them.
 fn keeps(keys: f64, values: f64) -> bool {
     keys <= TRANSFER_SHARE * values
 }
 
-/// Whether a phase of `steps` steps, expected to gain `gain`, is planned:
-/// of a step at least, and a gain.
+/// Whether a phase of `steps` steps, expected to gain `gain`, is planned.
+/// It is of a step at least, and a gain.
 fn worth(gain: f64, steps: usize) -> bool {
     gain > 0.0_f64 && steps > 0
 }
 
-// Unit tests: the step kept, the phase planned (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests of the step kept and the phase planned (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D667: a step is kept of keys at most
+    /// Verifies: [DESIGN] RULES.md D667. A step is kept of keys at most
     /// half the values it judges, so it is expected to drop half its rows.
     #[test]
     fn a_step_keeps_half_the_values_at_most() {
@@ -155,9 +157,9 @@ mod tests {
         assert!(!keeps(51.0_f64, 100.0_f64));
     }
 
-    /// Verifies: [DESIGN] RULES.md D665 (MC/DC): a step goes the way of its
-    /// key, either way of an inner join's, of a LEFT join's from its left
-    /// to its right alone.
+    /// Verifies: [DESIGN] RULES.md D665 (MC/DC). A step goes the way of its
+    /// key. An inner join's goes either way, and a LEFT join's only from
+    /// its left to its right.
     #[test]
     fn a_left_joins_key_transfers_to_its_right_alone() {
         let step = Step { from: (0, 1), to: (1, 2), nulls: false };
@@ -167,8 +169,8 @@ mod tests {
         assert!(!allowed(&[Key { step, both: false }], back), "a LEFT join's, back");
     }
 
-    /// Verifies: [DESIGN] RULES.md D667 (MC/DC): a phase is planned of a
-    /// gain and a step; no gain, or no step, none.
+    /// Verifies: [DESIGN] RULES.md D667 (MC/DC). A phase is planned of a
+    /// gain and a step. Of no gain, or no step, none is.
     #[test]
     fn a_phase_is_planned_of_a_gain_and_a_step() {
         assert!(worth(1.0_f64, 1_usize));
@@ -176,10 +178,10 @@ mod tests {
         assert!(!worth(1.0_f64, 0_usize), "no step");
     }
 
-    /// Verifies: [DESIGN] RULES.md D1089: a step's values are those its
-    /// leaf's table's statistics count as the statement first saw them: of
-    /// a statement that asked before they were gathered, none, though they
-    /// are gathered before it asks again; of one asking after, their count.
+    /// Verifies: [DESIGN] RULES.md D1089. A step's values are those its
+    /// leaf's table's statistics count as the statement first saw them. A
+    /// statement that asked before they were gathered has none, though they
+    /// are gathered before it asks again. One asking after has their count.
     #[test]
     fn a_step_counts_by_the_statistics_its_statement_saw() {
         let (db, st) = crate::physical::seen::ungathered(&[("T", 1_000, 10)]);

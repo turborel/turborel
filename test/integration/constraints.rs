@@ -1,7 +1,8 @@
-//! \[EXTENSION\] The constraints of ISO/IEC 9075:1992 (RULES.md D32): NOT
-//! NULL, UNIQUE, PRIMARY KEY [§11.7], FOREIGN KEY with its referential
-//! actions [§11.8], CHECK [§11.9], named [§10.6]: their definition, and what
-//! each requires of the rows at the end of every statement [§10.6 GR3].
+//! \[EXTENSION\] The constraints of ISO/IEC 9075:1992 (RULES.md D32). They
+//! are NOT NULL, UNIQUE, PRIMARY KEY [§11.7], FOREIGN KEY with its referential
+//! actions [§11.8], CHECK [§11.9], named [§10.6]. The tests cover their
+//! definition, and what each requires of the rows at the end of every
+//! statement [§10.6 GR3].
 
 use turborel::db::Database;
 use turborel::error::Code;
@@ -13,13 +14,15 @@ fn refused(db: &Database, sql: &str) -> Code {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §10.6 SR1, SR2; §11.7 SR4,
 /// SR5, SR7; §11.8 SR2, SR4, SR7, AR1; §11.9; §11.3 SR5] what a constraint
-/// definition refuses: two PRIMARY KEYs, two unique constraints on the same
-/// columns, a column named twice or not of the table; a name taken in the
-/// schema, or of another schema; a FOREIGN KEY to a table without a PRIMARY
-/// KEY, to columns not of a unique constraint, of another type, to a view,
-/// or to another's table without REFERENCES; a table with no column; and,
-/// a CHECK reading another's table without REFERENCES; a constraint
-/// INITIALLY DEFERRED but NOT DEFERRABLE [§10.6 SR4a i].
+/// definition refuses. It refuses two PRIMARY KEYs, two unique constraints
+/// on the same columns, and a column named twice or not of the table. It
+/// refuses a name taken in the schema, or of another schema. It refuses a
+/// FOREIGN KEY to a table without a PRIMARY KEY, to columns not of a
+/// unique constraint, of another type, to a view, or to another's table
+/// without REFERENCES, MATCH PARTIAL too. It refuses a CHECK reading
+/// another's table without REFERENCES. It refuses a constraint INITIALLY
+/// DEFERRED but NOT DEFERRABLE [§10.6 SR4a i], or DEFERRABLE twice. It
+/// refuses a table with no column.
 #[test]
 fn what_definitions_refuse_11_6() {
     let db = Database::new();
@@ -68,9 +71,10 @@ fn state(s: &turborel::db::Session, sql: &str) -> String {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.7 SR3a, GR2; §11.9; §11.6
-/// GR3; §10.6 GR4] a PRIMARY KEY refuses a duplicate, naming itself, and a null; a CHECK
-/// refuses a row it is false for, not one it is unknown for, on INSERT and
-/// UPDATE; each with SQLSTATE 23000, the statement undone.
+/// GR3; §10.6 GR4] a PRIMARY KEY refuses a duplicate, naming itself, and a
+/// null. A CHECK refuses a row it is false for, not one it is unknown for,
+/// on INSERT and UPDATE. Each refusal is SQLSTATE 23000, the statement
+/// undone.
 #[test]
 fn primary_keys_and_checks_11_7_11_9() {
     let db = Database::new();
@@ -88,9 +92,9 @@ fn primary_keys_and_checks_11_7_11_9() {
     assert_eq!(sorted(&s, "SELECT K, A, B FROM T"), vec!["2,5,2", "3,NULL,7"]);
 }
 
-/// Schema F: P (K PRIMARY KEY), and children of it, one for each action:
-/// R restricts (NO ACTION), D cascades deletes and updates, N sets null, F
-/// references P (K, L) MATCH FULL; G a grandchild through D.
+/// Schema F with P (K PRIMARY KEY), and children of it, one for each
+/// action. R restricts (NO ACTION), D cascades deletes and updates, N sets
+/// null, and F references P (K, L) MATCH FULL. G is a grandchild through D.
 fn families() -> Database {
     let db = Database::new();
     db.schema(
@@ -140,9 +144,9 @@ fn references_are_kept_11_8() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.8 GR5, GR6, GR9] the
-/// referential actions: a delete of a referenced row cascades to its
-/// matching rows, and on to theirs; a change of its key cascades the new
-/// key; SET NULL and SET DEFAULT (null, there being no default) null the
+/// referential actions. A delete of a referenced row cascades to its
+/// matching rows, and on to theirs. A change of its key cascades the new
+/// key. SET NULL and SET DEFAULT (null, there being no default) null the
 /// referencing columns.
 #[test]
 fn referential_actions_11_8() {
@@ -208,8 +212,8 @@ fn references_to_another_schema_11_8() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.8, §4.28]; [DESIGN] RULES.md
-/// D29: a row inserted referencing a row another open transaction deletes
-/// cannot both commit: the second to commit is refused (SQLSTATE 40001).
+/// D29. A row inserted referencing a row another open transaction deletes
+/// cannot both commit. The second to commit is refused (SQLSTATE 40001).
 #[test]
 fn references_are_kept_between_transactions_11_8() {
     let db = families();
@@ -223,8 +227,8 @@ fn references_are_kept_between_transactions_11_8() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.11 GR4] a column added with
-/// constraints is added only if the rows there are satisfy them: UNIQUE,
-/// REFERENCES, CHECK.
+/// constraints is added only if the rows there are satisfy them. So it is
+/// of UNIQUE, REFERENCES and CHECK.
 #[test]
 fn columns_added_with_constraints_11_11() {
     let db = families();
@@ -280,9 +284,10 @@ fn constraints_added_and_dropped_11_16_11_17() {
 /// UNIQUE constraint in a transaction that has not read its table yet,
 /// and, on a column of a collation, its index keys the column's sort keys
 /// at once, so a row written in the same transaction is checked by them.
-/// Regression (R-TEST-7): the first was refused as the table's engine had
-/// not begun the transaction (SQLCODE -910); the second wrote its row by
-/// the column's values to an index of sort keys, refused the same way.
+/// Regression test (R-TEST-7). Without the fix the first was refused as
+/// the table's engine had not begun the transaction (SQLCODE -910). The
+/// second wrote its row by the column's values to an index of sort keys,
+/// and was refused the same way.
 #[test]
 fn a_unique_constraint_added_first_in_a_transaction_11_16() {
     let db = Database::new();
@@ -298,9 +303,9 @@ fn a_unique_constraint_added_first_in_a_transaction_11_16() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.15 SR4, GR1, GR6] a column
-/// dropped takes its own constraints with it — NOT NULL, a CHECK of it
-/// alone — and with CASCADE those of it and other columns too, and the
-/// foreign keys to it; RESTRICT refuses those. The columns after it move,
+/// dropped takes its own constraints with it, NOT NULL and a CHECK of it
+/// alone. With CASCADE it takes those of it and other columns too, and the
+/// foreign keys to it, and RESTRICT refuses those. The columns after it move,
 /// and a foreign key to one of them goes on referencing it.
 #[test]
 fn columns_dropped_with_their_constraints_11_15() {
@@ -327,7 +332,7 @@ fn columns_dropped_with_their_constraints_11_15() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.8 GR2b, GR3b, GR4, GR5b;
-/// §8.10 GR3]: with MATCH PARTIAL a row's values not null must equal a
+/// §8.10 GR3]. With MATCH PARTIAL a row's values not null must equal a
 /// referenced row's, all null passing; a delete cascades only to its unique
 /// matching rows, a row that matches another being kept, until the last
 /// row it matches goes, in one statement too; NO ACTION refuses a delete
@@ -370,9 +375,9 @@ fn partial_matches_11_8() {
     assert_eq!(sorted(&s, "SELECT A, B FROM C"), Vec::<String>::new(), "both rows (1, NULL) matched in one statement");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.8 GR6b]: with MATCH
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.8 GR6b]. With MATCH
 /// PARTIAL an update acts on a unique matching row's columns that are not
-/// null and correspond to one changed: SET NULL nulls them; CASCADE gives
+/// null and correspond to one changed. SET NULL nulls them. CASCADE gives
 /// them the new value, once every referenced row the row matched is
 /// updated to it, else a triggered data change violation (27000).
 #[test]
@@ -413,11 +418,11 @@ fn placed(s: &turborel::db::Session, schema: &str) -> Vec<String> {
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.4 SR8, GR18; §10.6 SR1,
 /// SR2; §11.6 SR2; §11.17 SR2] outside a `<schema definition>`, a
 /// constraint's name written without a schema is of the session's default
-/// schema [SR8b], which may be another than its table's: no Syntax Rule
+/// schema [SR8b], which may be another than its table's. No Syntax Rule
 /// makes them one. It is a constraint of that schema, whose others' names
-/// it may not take, nor they its; ALTER TABLE DROP CONSTRAINT finds it
+/// it may not take, nor they its. ALTER TABLE DROP CONSTRAINT finds it
 /// there. A schema written is taken as written, and must exist, as must
-/// the default schema (3F000); MODULE is no schema of one. A name the
+/// the default schema (3F000). MODULE is no schema of one. A name the
 /// implementation gives is of the table's schema. In a `<schema
 /// definition>`, a name is of its schema [SR8a] and no other [§10.6 SR1].
 #[test]
@@ -460,12 +465,12 @@ fn constraint_names_outside_a_schema_definition_5_4() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D47; [ISO/IEC 9075:1992 §5.4 SR8b,
-/// §10.6 SR1, §11.21, §11.23]: a constraint is named in a schema only by
-/// that schema's owner, a table's or a domain's, written or the default
-/// schema (SQLCODE -104), stricter than SQL-92; a domain constraint's name
-/// written without a schema is of the session's default schema, CREATE
-/// DOMAIN's and ALTER DOMAIN's, ADD and DROP, and in a `<schema definition>` of its
-/// schema and no other.
+/// §10.6 SR1, §11.21, §11.22, §11.25, §11.26]. A constraint is named in a
+/// schema only by that schema's owner, a table's or a domain's, written or
+/// the default schema (SQLCODE -104), stricter than SQL-92. A domain
+/// constraint's name written without a schema is of the session's default
+/// schema, in CREATE DOMAIN and in ALTER DOMAIN's ADD and DROP, and in a
+/// `<schema definition>` of its schema and no other.
 #[test]
 fn constraints_are_named_by_their_schemas_owner_5_4() {
     let db = Database::new();
@@ -498,7 +503,7 @@ fn constraints_are_named_by_their_schemas_owner_5_4() {
     assert_eq!(u.direct(schema).err().map(|e| e.code), Some(Code::SyntaxRule), "§10.6 SR1");
 }
 
-/// Verifies: [EXTENSION] RULES.md D47; [ISO/IEC 9075:1992 §11.2]: DROP
+/// Verifies: [EXTENSION] RULES.md D47; [ISO/IEC 9075:1992 §11.2]. DROP
 /// SCHEMA RESTRICT is refused while a constraint named in the schema is of
 /// a table or domain of another; CASCADE drops those constraints, a domain
 /// constraint's copies on its columns with it, and leaves their tables and

@@ -1,15 +1,14 @@
 //! The behaviours of JSON_QUERY [ISO/IEC 9075-2:2023 §6.35], a `<JSON
-//! query wrapper behavior>` and its ON EMPTY and ON ERROR behaviours; and
-//! an SQL/JSON sequence converted to an SQL/JSON item by them [§9.44],
-//! as of a JSON type, which JSON_QUERY returns if its declared type is one
-//! [§6.35 GR5a]. \[DESIGN\] turborel has no JSON type yet, so no SQL
-//! statement converts so.
+//! query wrapper behavior>` and its ON EMPTY and ON ERROR behaviours. An
+//! SQL/JSON sequence converted to an SQL/JSON item by them [§9.44] is here
+//! too. That is the value of the JSON type JSON_QUERY returns if its
+//! declared type is JSON [§6.35 GR5a].
 
 use super::{caught, exception};
 use crate::error::{Result, SqlState};
 use crate::json::Item;
 
-/// [§6.35] A `<JSON query wrapper behavior>`: whether an SQL/JSON
+/// [§6.35] A `<JSON query wrapper behavior>`, whether an SQL/JSON
 /// sequence is wrapped in an SQL/JSON array. \[SR6\] Without one, WITHOUT
 /// ARRAY is implicit, `Wrapper::Without`; \[SR7\] WITH without CONDITIONAL
 /// or UNCONDITIONAL is WITH UNCONDITIONAL ARRAY, `Wrapper::Unconditional`.
@@ -26,7 +25,7 @@ pub enum Wrapper {
 }
 
 /// [§6.35] A `<JSON query empty behavior>` or `<JSON query error
-/// behavior>`: what JSON_QUERY gives of an empty SQL/JSON sequence, or in
+/// behavior>`, what JSON_QUERY gives of an empty SQL/JSON sequence, or in
 /// place of an exception condition. \[SR4, SR5\] Without one, NULL is
 /// implicit, `QueryBehavior::Null`, ON EMPTY and ON ERROR alike.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,8 +41,9 @@ pub enum QueryBehavior {
 }
 
 impl Wrapper {
-    /// [§9.44 GR4a, §9.49 GR4a] WRAPIT: whether `seq` is wrapped; never
-    /// if it is empty, so that ON EMPTY supersedes the wrapper [NOTE 479].
+    /// [§9.44 GR4a, §9.49 GR4a] WRAPIT, whether `seq` is wrapped. It is
+    /// never if `seq` is empty, so that ON EMPTY supersedes the wrapper
+    /// [NOTE 479].
     /// `single` says whether WITH CONDITIONAL ARRAY leaves it as it is.
     pub(super) fn wraps(self, seq: &[Item], single: fn(&[Item]) -> bool) -> bool {
         if seq.is_empty() {
@@ -57,14 +57,14 @@ impl Wrapper {
     }
 }
 
-/// [§9.44 GR4b, §9.49 GR4b] SEQ2: `seq`, or, if `wrapit`, an SQL/JSON
-/// sequence of one item, the array of `seq`'s items in order.
+/// [§9.44 GR4b, §9.49 GR4b] SEQ2, which is `seq`, or, if `wrapit`, an
+/// SQL/JSON sequence of one item, the array of `seq`'s items in order.
 pub(super) fn wrapped(seq: Vec<Item>, wrapit: bool) -> Vec<Item> {
     if wrapit { vec![Item::Array(seq)] } else { seq }
 }
 
-/// [§9.44 GR4c, §9.49 GR4c] V: the one item of SEQ2 `seq`; of none, the
-/// item `on_empty` gives, none of `QueryBehavior::Null` [NOTE 480].
+/// [§9.44 GR4c, §9.49 GR4c] V, the one item of SEQ2 `seq`. Of none it is
+/// the item `on_empty` gives, none of `QueryBehavior::Null` [NOTE 480].
 /// `rule` is the General Rule applied, its subclause and number, for the
 /// errors.
 ///
@@ -94,7 +94,7 @@ pub(super) fn only(seq: Vec<Item>, on_empty: QueryBehavior, rule: &str) -> Resul
 
 impl QueryBehavior {
     /// The item an empty sequence or an exception condition is replaced
-    /// by: none of NULL, and of ERROR, which replaces neither.
+    /// by. It is none of NULL, and of ERROR, which replaces neither.
     pub(super) fn item(self) -> Option<Item> {
         match self {
             QueryBehavior::Error | QueryBehavior::Null => None,
@@ -111,10 +111,10 @@ fn single_item(seq: &[Item]) -> bool {
 
 /// [§9.44] The SQL/JSON item the SQL/JSON sequence of `status`, STATUS IN
 /// and SQL/JSON SEQUENCE, converts to, wrapped as `wrapper` says, of an
-/// empty one as `on_empty` says \[GR4\]; none, the null value, if empty
-/// and `on_empty` is NULL \[GR5a i\]. An exception condition, of `status`
-/// or the rules, is replaced as `on_error` says \[GR5b\]; an error not one
-/// is raised (`query::is_exception`).
+/// empty one as `on_empty` says \[GR4\]. It is none, the null value, if
+/// empty and `on_empty` is NULL \[GR5a i\]. An exception condition, of
+/// `status` or the rules, is replaced as `on_error` says \[GR5b\]. An error
+/// not one is raised (`query::is_exception`).
 ///
 /// # Errors
 ///

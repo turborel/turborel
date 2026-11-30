@@ -1,17 +1,18 @@
 //! \[DESIGN\] A row table's batches read in place (RULES.md D350). Each
-//! row's newest version read where it lies in its leaf, under the leaf's
-//! latch (`tree/scan/visit.rs`), and the columns asked for gathered
-//! straight from its record into their vectors (`gathered.rs`), so a row
+//! row's newest version is read where it lies in its leaf, under the leaf's
+//! latch (`tree/scan/visit.rs`). The columns asked for are gathered
+//! straight from its record into their vectors (`gathered.rs`). So a row
 //! the reader sees costs no copy of its key, version or record, and a
 //! count of rows reads no column at all.
 //!
 //! What cannot be read under a latch is copied out and read after it, as
-//! a scan of copies reads every row. That is a version the reader does not see,
-//! whose older ones are in the undo store, or whose maker is to be looked
-//! up in the table of late stamps, whose lock is not taken under a latch;
-//! a sealed record, opened by its encodings, a plug-in's call (RULES.md
-//! R-ERR-4); and a record with a column asked for kept out of line, read
-//! from other pages. Rows come in row id order either way.
+//! a scan of copies reads every row. Three kinds cannot. One is a version
+//! the reader does not see as stamped, whose older ones are in the undo
+//! store or whose maker is looked up in the table of late stamps, a lock
+//! not taken under a latch. Another is a sealed record, opened by its
+//! encodings, a plug-in's call (RULES.md R-ERR-4). The last is a record
+//! with a column asked for kept out of line, read from other pages. Rows
+//! come in row id order either way.
 
 use std::iter;
 use std::sync::Arc;
@@ -30,8 +31,8 @@ use crate::storage::{Batches, Ramp, RowId};
 impl RowTable {
     /// The batches of the rows `reader` sees in `ranges` of row ids, each
     /// from its first id up to, not including, its end if it has one, of
-    /// `columns`, each record read in place where it can be, each batch of
-    /// the rows `ramp` gives it.
+    /// `columns`. Each record is read in place where it can be, and each
+    /// batch holds the rows `ramp` gives it.
     pub(super) fn gathered_in(
         self: Arc<Self>,
         (reader, mut ramp): (Reader, Ramp),
@@ -94,7 +95,7 @@ impl RowTable {
     }
 }
 
-// Unit tests: batches read in place are those of the rows the reader sees,
-// as a scan of copies gives them (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests that batches read in place are those of the rows the reader
+// sees, as a scan of copies gives them (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 pub(super) mod tests;

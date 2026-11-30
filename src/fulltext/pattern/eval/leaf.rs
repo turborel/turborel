@@ -1,4 +1,4 @@
-//! The leaves of a pattern being evaluated: each word, phrase and
+//! The leaves of a pattern being evaluated. A leaf is a word, phrase or
 //! expansion, matched against a document's tokens as they are read
 //! [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §6.4.2, §6.5.2, §6.6.2, §6.7.2,
 //! §6.9.2, §6.10.2, §6.17.2]. A leaf keeps whether it was found and, when a
@@ -13,13 +13,15 @@
 //!   only its stop words and stems being its language's.
 //! - Stop words. Every token of the document is kept with its place, stop
 //!   words too, and a stop word compares equal to any stop word and to
-//!   nothing else [§5.1.5 DR6, §6.6.2 Description 3]. A word of a phrase
+//!   nothing else [§5.1.5 Description 6, §6.6.2 Description 3]. A word of a phrase
 //!   that is a stop word of the phrase's language so matches any stop
 //!   word of the document [§4.4.2]. A word by itself that is a stop word
-//!   matches nothing [§6.4.2 Description 2a i: R is False], and no other
+//!   matches nothing [§6.4.2 Description 2a i, R is False], and no other
 //!   word matches a stop word of the document.
 //! - A phrase matches consecutive tokens, an optional word one token or
 //!   none [§6.6.2 Description 5e], across sentence ends.
+
+use std::cell::OnceCell;
 
 use crate::error::Result;
 use crate::fulltext::pattern::fuzzy::{allowed, within};
@@ -50,7 +52,7 @@ impl Place {
     }
 }
 
-/// Where a leaf was found: its first token and its last.
+/// Where a leaf was found, its first token and its last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Span {
     /// The first token.
@@ -62,11 +64,11 @@ pub(super) struct Span {
 /// A step of a word or phrase.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Step {
-    /// An optional word: one token, any, or none.
+    /// An optional word. It matches one token, any, or none.
     Optional,
-    /// A stop word of a phrase: a stop word of the document.
+    /// A stop word of a phrase. It matches a stop word of the document.
     Stop,
-    /// A word: a token, not a stop word, by LIKE.
+    /// A word. It matches a token, not a stop word, by LIKE.
     Word {
         /// The word, or its stem if `stemmed`.
         mask: Vec<MaskChar>,
@@ -78,14 +80,14 @@ pub(super) enum Step {
 /// What a leaf matches.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Matcher {
-    /// Nothing: a stop word by itself.
+    /// Nothing, as a stop word by itself matches.
     Never,
     /// Consecutive tokens matching its steps.
     Sequence(Vec<Step>),
-    /// A token matching any of these words: IS ABOUT.
+    /// A token matching any of these words, for IS ABOUT.
     AnyWord(Vec<Vec<MaskChar>>),
-    /// A token that sounds like the word: equal to it, or of its Soundex
-    /// code if it has one.
+    /// A token that sounds like the word. It is equal to it, or of its
+    /// Soundex code if it has one.
     Sounds {
         /// The word.
         word: String,
@@ -129,7 +131,8 @@ impl Matcher {
     }
 
     /// The matcher of IS ABOUT `literal` \[implementation-defined, §6.17.2
-    /// Description 2\]: any word of it not a stop word of its language.
+    /// Description 2\]. It matches any word of it not a stop word of its
+    /// language.
     pub(super) fn about(literal: &Literal) -> Matcher {
         let words: Vec<Vec<MaskChar>> = literal
             .parts
@@ -196,10 +199,10 @@ fn literal_char(c: MaskChar) -> Option<char> {
     }
 }
 
-/// The word `mask` of `literal` as its steps match it: any word holding
-/// it if it is a single letter of a language read as bigrams (RULES.md
-/// D323); its stem in the literal's language if the literal is stemmed
-/// and the word has no wild card; else as written.
+/// The word `mask` of `literal` as its steps match it. A single letter of
+/// a language read as bigrams matches any word holding it (RULES.md D329).
+/// If the literal is stemmed and the word has no wild card it is its stem
+/// in the literal's language. Else it is as written.
 fn stemmed(mask: &[MaskChar], literal: &Literal) -> Result<Vec<MaskChar>> {
     let text: Option<String> = mask.iter().map(|c| literal_char(*c)).collect();
     if let Some(letter) = text.as_deref().filter(|text| is_single_letter(literal.language, text)) {
@@ -220,6 +223,9 @@ pub(super) struct Seen<'t> {
     /// The characters of its stem in the document's language, if a leaf
     /// needs them.
     pub stem: Vec<char>,
+    /// Its Soundex code, taken once the first leaf that sounds words asks
+    /// it, so the leaves of a pattern share it.
+    sound: OnceCell<Option<String>>,
 }
 
 impl<'t> Seen<'t> {
@@ -230,11 +236,16 @@ impl<'t> Seen<'t> {
     /// Of a stem, a served language's call's.
     pub(super) fn new(token: &'t Token, language: Language, stems: bool) -> Result<Seen<'t>> {
         let stem = if stems { stem(language, &token.word)?.chars().collect() } else { Vec::new() };
-        Ok(Seen { token, chars: token.word.chars().collect(), stem })
+        Ok(Seen { token, chars: token.word.chars().collect(), stem, sound: OnceCell::new() })
+    }
+
+    /// Its Soundex code, if it has one.
+    fn sound(&self) -> Option<&str> {
+        self.sound.get_or_init(|| soundex(&self.token.word)).as_deref()
     }
 }
 
-/// A match of a sequence begun: the step it is at and where it began.
+/// A match of a sequence begun, the step it is at and where it began.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Thread {
     /// The index of the next step.
@@ -243,7 +254,7 @@ struct Thread {
     first: Place,
 }
 
-/// A leaf: its matcher and what it found.
+/// A leaf, its matcher and what it found.
 #[derive(Debug)]
 pub(super) struct Leaf {
     /// What it matches.
@@ -254,8 +265,9 @@ pub(super) struct Leaf {
     pub found: bool,
     /// Where it was found, if `keep`.
     pub spans: Vec<Span>,
-    /// The matches of a sequence begun and not yet done: at most one for
-    /// each step and each of the last tokens as many as its steps.
+    /// The matches of a sequence begun and not yet done. Each is kept once
+    /// by its step and first token. That token is one of the last tokens,
+    /// as many as its steps, so they number at most its steps squared.
     threads: Vec<Thread>,
 }
 
@@ -287,8 +299,7 @@ impl Leaf {
             }
             Matcher::AnyWord(words) => !seen.token.stop && words.iter().any(|w| like(&seen.chars, w)),
             Matcher::Sounds { word, code } => {
-                let alike = *word == seen.token.word || code.as_ref().is_some_and(|c| soundex(&seen.token.word).as_ref() == Some(c));
-                !seen.token.stop && alike
+                !seen.token.stop && (*word == seen.token.word || code.as_deref().is_some_and(|c| seen.sound() == Some(c)))
             }
             Matcher::Spelled { word, edits } => !seen.token.stop && within(&seen.chars, word, *edits),
         };
@@ -331,8 +342,8 @@ fn advance(steps: &[Step], threads: &mut Vec<Thread>, seen: &Seen<'_>, place: Pl
     ends
 }
 
-/// The states reached from `state` without reading a token: it and those
-/// after the optional words that follow it.
+/// The states reached from `state` without reading a token. They are it
+/// and those after the optional words that follow it.
 fn closure(steps: &[Step], state: usize) -> impl Iterator<Item = usize> + '_ {
     let optional = steps.iter().skip(state).take_while(|s| **s == Step::Optional).count();
     state..=state.saturating_add(optional)
@@ -347,12 +358,12 @@ fn step_matches(step: &Step, seen: &Seen<'_>) -> bool {
     }
 }
 
-/// Whether `text` is LIKE `mask`: `_` any one character, `%` any run of
+/// Whether `text` is LIKE `mask`. `_` is any one character, `%` any run of
 /// characters, none too [§6.4.4].
 pub(super) fn like(text: &[char], mask: &[MaskChar]) -> bool {
     let (mut t, mut m) = (0_usize, 0_usize);
-    // The last `%` read: the mask's index after it, and the text's index it
-    // stands at, which a mismatch moves on by one.
+    // The last `%` read. It keeps the mask's index after it, and the text's
+    // index it stands at, which a mismatch moves on by one.
     let mut star: Option<(usize, usize)> = None;
     while let Some(c) = text.get(t) {
         let moved = match mask.get(m) {

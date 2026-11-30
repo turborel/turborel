@@ -1,17 +1,18 @@
-//! Temporal foreign keys [ISO/IEC 9075-2:2023 §4.25.3.3, §11.8 SR18a i]: a
-//! row's period is covered by the union of the periods of the referenced
-//! rows its values match, its match type taking nulls as of any foreign
-//! key; and a referenced row deleted, or its key or period changed, leaves
-//! every row whose period overlapped its own still covered.
+//! Temporal foreign keys [ISO/IEC 9075-2:2023 §4.25.3.3, §11.8 SR18a i].
+//! A row's period must be covered by the union of the periods of the
+//! referenced rows its values match. Its match type takes nulls as of any
+//! foreign key. A referenced row deleted, or with its key or period
+//! changed, must leave every row whose period overlapped its own still
+//! covered.
 //!
 //! The referenced rows of a key are read through the index of the unique
-//! constraint WITHOUT OVERLAPS the foreign key references, in order of
-//! their periods' starts, those starting before the row's period ends: a
-//! sweep that holds nothing and stops at the first gap. Without such an
-//! index of them (a method that orders no keys or finds none by their
-//! first columns, a collated column, or MATCH PARTIAL with a null), the
-//! key's periods are gathered and sorted, as many as the referenced rows
-//! of the key.
+//! constraint WITHOUT OVERLAPS the foreign key references. Those starting
+//! before the row's period ends are read in order of their periods'
+//! starts, in a sweep that holds nothing and stops at the first gap. Some
+//! keys have no such index of them, as with a method that orders no keys
+//! or finds none by their first columns, a collated column, or MATCH
+//! PARTIAL with a null. Then the key's periods are gathered and sorted, as
+//! many as the referenced rows of the key.
 
 use std::cmp::Ordering;
 use std::ops::ControlFlow;
@@ -31,9 +32,9 @@ type Span = (Value, Value);
 
 impl State {
     /// [§11.8 GR2; ISO/IEC 9075-2:2023 §4.25.3.3] Whether `row`, of
-    /// `child`, satisfies its foreign key `fk`: its values match a row of
-    /// the referenced table, and of a temporal one, its period is covered
-    /// by those of the rows they match.
+    /// `child`, satisfies its foreign key `fk`. Its values must match a row
+    /// of the referenced table. Of a temporal one, its period must be
+    /// covered by those of the rows they match.
     pub(super) fn matches_row(&self, tx: &Txn, (child, fk): (&TableDesc, &ForeignKey), row: &Row) -> Result<bool> {
         let values = project(row, &fk.columns).ok_or_else(|| api(format!("[DESIGN] a row of {} is short", child.name)))?;
         let Some((own, _)) = &fk.period else { return self.matches(tx, fk, &values) };
@@ -66,8 +67,8 @@ impl State {
 
     /// The index of `parent` whose key is `columns`, in any order, then the
     /// period's `bounds`, that is ordered, of no collation, and finds keys
-    /// by their first columns and an operator on the next: the index of a
-    /// unique constraint WITHOUT OVERLAPS.
+    /// by their first columns and an operator on the next. That is the
+    /// index of a unique constraint WITHOUT OVERLAPS.
     fn swept(&self, parent: &TableDesc, columns: &[usize], bounds: [usize; 2]) -> Option<&IndexDesc> {
         let n = columns.len();
         let fits = |ix: &&IndexDesc| {
@@ -79,9 +80,9 @@ impl State {
         self.catalog.indexes(&parent.name).into_iter().find(fits)
     }
 
-    /// `covered`, through `ix`, the index of `parent` that `swept` found:
-    /// the rows of the key starting before `span` ends, in order of their
-    /// starts, each taken by an entry of its key as it is now.
+    /// `covered`, through `ix`, the index of `parent` that `swept` found.
+    /// It reads the rows of the key starting before `span` ends, in order
+    /// of their starts, each taken by an entry of its key as it is now.
     fn sweep(
         &self,
         tx: &Txn,
@@ -117,8 +118,8 @@ impl State {
         Ok(order(&reached, &span.1) != Ordering::Less)
     }
 
-    /// [§11.8 GR2] NO ACTION of a temporal foreign key `fk` of `child`:
-    /// whether a row that matched `old`, a row of its referenced table
+    /// [§11.8 GR2] NO ACTION of a temporal foreign key `fk` of `child`. It
+    /// finds whether a row that matched `old`, a row of its referenced table
     /// whose referenced values were `key`, deleted or updated, and whose
     /// period overlapped its own, is no longer covered.
     pub(super) fn temporal_orphans(&self, tx: &Txn, (child, fk): (&TableDesc, &ForeignKey), old: &Row, key: &[Value]) -> Result<bool> {
@@ -159,14 +160,15 @@ fn order(a: &Value, b: &Value) -> Ordering {
     compare(a, b).unwrap_or(Ordering::Equal)
 }
 
-/// [ISO/IEC 9075-2:2023 §4.16.2] Whether spans `a` and `b` overlap: each
-/// starts before the other ends.
+/// [ISO/IEC 9075-2:2023 §4.16.2] Whether spans `a` and `b` overlap. They do
+/// if each starts before the other ends.
 fn overlap(a: &Span, b: &Span) -> bool {
     order(&a.0, &b.1) == Ordering::Less && order(&b.0, &a.1) == Ordering::Less
 }
 
-/// Whether `spans`, in order of their starts, cover `span`: from its start,
-/// each next begins no later than the last reached, until its end.
+/// Whether `spans`, in order of their starts, cover `span`. They do if,
+/// from its start until its end, each next begins no later than the last
+/// reached.
 fn cover(spans: impl Iterator<Item = Span>, span: &Span) -> bool {
     let mut reached = span.0.clone();
     for (start, end) in spans {
@@ -183,7 +185,7 @@ fn cover(spans: impl Iterator<Item = Span>, span: &Span) -> bool {
     order(&reached, &span.1) != Ordering::Less
 }
 
-// Unit tests: the coverage of a span by others, gaps and overlaps
+// Unit tests of the coverage of a span by others, gaps and overlaps
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

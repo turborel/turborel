@@ -1,42 +1,43 @@
-//! \[DESIGN\] The row-store layout of the built-in engine (RULES.md D31): a
-//! table is a B-link tree (`tree.rs`) keyed by row id, each entry the
-//! newest version of a row (`rows/version.rs`) holding its record
-//! (`record.rs`), in one pager file shared by the engine's tables through
-//! the buffer pool. Older versions are in the undo store (`rows/undo.rs`).
+//! \[DESIGN\] The row-store layout of the built-in engine (RULES.md D31). A
+//! table is a B-link tree (`tree.rs`) keyed by row id. Each entry is the
+//! newest version of a row (`rows/version.rs`) and holds its record
+//! (`record.rs`). The engine's tables share one pager file through the
+//! buffer pool. Older versions are in the undo store (`rows/undo.rs`).
 //!
-//! * **Row ids** are logical, 64-bit, given in blocks, one per inserting
-//!   thread, in increasing order within each (`rows/ids.rs`), so a thread
-//!   alone fills the tree's pages in order and keeps them full, and threads
-//!   at once fill different leaves; they never change with updates or
-//!   splits, and are never given out again. The table's meta page records
-//!   the ids reserved, so a table opened again goes on past every id it
-//!   gave.
-//! * **Long values** go out of line (`record.rs`): a value of varying width
-//!   longer than the table's threshold (by default a quarter of a page's
-//!   capacity), and the longest others if the row would not fit its leaf,
-//!   each in a page of its own, of any length (the pager's overflow). The
-//!   page begins with the row id and column it belongs to, checked on every
-//!   read, so a reference that has gone stale is refused, never followed
-//!   to another row's value. Each version has pages of its own; they are
-//!   freed with it, when it is garbage, or when the change that made it is
-//!   undone. One that cannot be freed is left, never failing a change
-//!   already made.
-//! * **Encodings** the table's option ENCODINGS names, such as a
+//! * Row ids are logical and 64 bits wide. They are given in blocks, one
+//!   per inserting thread, in increasing order within each (`rows/ids.rs`).
+//!   So a thread alone fills the tree's pages in order and keeps them full,
+//!   and threads at once fill different leaves. An id never changes with
+//!   updates or splits, and is never given out again. The table's meta page
+//!   records the ids reserved, so a table opened again goes on past every
+//!   id it gave.
+//! * Long values go out of line (`record.rs`). Such a value is one of
+//!   varying width longer than the table's threshold (by default a quarter
+//!   of a page's capacity), or one of the longest others if the row would
+//!   not fit its leaf. Each goes in a page of its own, of any length (the
+//!   pager's overflow). The page begins with the row id and column it
+//!   belongs to, checked on every read, so a stale reference is refused and
+//!   never followed to another row's value. Each version has pages of its
+//!   own. They are freed with it when it is garbage, or when the change that
+//!   made it is undone. One that cannot be freed is left, so a change
+//!   already made never fails.
+//! * The encodings the table's option ENCODINGS names, such as a
 //!   compression, seal its records and long values (`rows/sealing.rs`).
-//! * **Transactions** are isolated by the engine with versions
-//!   (`rows/mvcc.rs`), serializably, or below SERIALIZABLE as each is told;
-//!   it undoes its own changes.
-//! * **Scans** decode only the columns asked for, and fetch only their
-//!   values out of line. A table of the row store skips the blocks of row
-//!   ids its zone maps say a scan's conditions cannot match
-//!   (`rows/zones.rs`); one of the column store freezes its rows into
-//!   groups of their columns' values (`rows/frozen.rs`).
+//! * The engine isolates transactions with versions (`rows/mvcc.rs`),
+//!   serializably or below SERIALIZABLE as each is told. Each undoes its
+//!   own changes.
+//! * Scans decode only the columns asked for, and fetch only their values
+//!   out of line. A table of the row store skips the blocks of row ids its
+//!   zone maps say a scan's conditions cannot match (`rows/zones.rs`). A
+//!   table of the column store freezes its rows into groups of their
+//!   columns' values (`rows/frozen.rs`).
 //!
-//! Durability is the log's (D25): the table is `Logged`, durable through
-//! the store's last checkpoint (`StorageEngine::checkpoint`), taken when
-//! asked, when one comes due, and when the database is closed
-//! (`db/checkpoint.rs`); its locator, the meta page and that position,
-//! finds it again in its file (`StorageEngine::open_table`).
+//! Durability is the log's (D25). The table is `Logged`, durable through
+//! the store's last checkpoint (`StorageEngine::checkpoint`). A checkpoint
+//! is taken when asked, when one comes due, and when the database is closed
+//! (`db/checkpoint.rs`). The table's locator holds the meta page and that
+//! position, and finds the table again in its file
+//! (`StorageEngine::open_table`).
 
 mod count;
 mod counted;
@@ -77,7 +78,9 @@ use lobs::LobSpace;
 pub use meta::TABLE_FORMAT;
 use meta::{locator_of, meta_content};
 use mvcc::{Past, Read, Versions, columns_mask};
-pub use options::{DEFAULT_HELD_BYTES, DEFAULT_REFRESH_FRACTION, DEFAULT_REFRESH_ROWS, DEFAULT_TRACKED_ROWS, Refresh, TableOptions};
+pub use options::{
+    DEFAULT_HELD_BYTES, DEFAULT_REFRESH_FRACTION, DEFAULT_REFRESH_ROWS, DEFAULT_TRACKED_ROWS, Refresh, TableOptions, refresh_of,
+};
 use sealing::Sealing;
 use stats::Gathered;
 pub use store::RowStore;
@@ -101,12 +104,12 @@ use crate::txn::{Concurrency, NO_TRANSACTION, Persistence, ReadMode, Timestamp, 
 
 /// The name of the row store.
 pub const ROW_STORE: &str = "rowstore";
-/// \[DESIGN\] The name of the column store: the row store's tables, each
-/// freezing its rows into groups of its columns' values (RULES.md D31).
+/// \[DESIGN\] The name of the column store. Its tables are the row store's,
+/// each freezing its rows into groups of its columns' values (RULES.md D31).
 pub const COLUMN_STORE: &str = "columnstore";
-/// Row ids reserved at a time: the meta page is written once per block.
+/// Row ids reserved at a time, so the meta page is written once per block.
 const RESERVE: u64 = 1024;
-/// Bytes before a long value in its page: its row id and column.
+/// Bytes before a long value in its page, its row id and column.
 const OWNER: usize = 12;
 /// Bytes of a row id as a key.
 const KEY: usize = 8;
@@ -141,11 +144,11 @@ pub struct RowTable {
     gathered: Gathered,
     /// The store's durable position (`TableFiles`).
     durable: Arc<AtomicU64>,
-    /// Set when the table is dropped: its pages are freed when it goes (`rows/discard.rs`).
+    /// Set when the table is dropped, so its pages are freed when it goes (`rows/discard.rs`).
     discarded: AtomicBool,
     /// How its rows are sealed (`rows/sealing.rs`), its zone maps too.
     sealing: Arc<Sealing>,
-    /// The kernels its frozen groups are decoded and judged on (RULES.md D570): its store's as it was opened.
+    /// The kernels its frozen groups are decoded and judged on, its store's as it was opened (RULES.md D570).
     kernels: Arc<dyn crate::kernels::Kernels>,
     /// Its frozen row groups, of the column store (`rows/frozen.rs`).
     frozen: Frozen,
@@ -173,7 +176,7 @@ impl TableStorage for RowTable {
 
     /// Encoded as it is held, never copied.
     fn insert_from(&self, tx: TxId, row: &Row) -> Result<RowId> {
-        // Past the groups of a load, so its rows go to the tree from now on.
+        // Ends the transaction's load into groups, so its rows go to the tree from here on.
         self.end_direct(tx);
         let id = self.next_id()?;
         let (mut framed, pages) = self.encode_framed(id, row)?;
@@ -235,7 +238,7 @@ impl TableStorage for RowTable {
     /// now on are past it.
     fn restore(&self, tx: TxId, id: RowId, row: Row) -> Result<()> {
         self.next.fetch_max(id.saturating_add(1), Ordering::SeqCst);
-        // A thread's block may hold the id: blocks are taken past it now.
+        // A thread's block may hold the id, so blocks are taken past it from here on.
         self.blocks.clear();
         self.reserve_past(id)?;
         let (mut framed, pages) = self.encode_framed(id, &row)?;
@@ -276,23 +279,22 @@ impl TableStorage for RowTable {
         self.scan_rows(tx, columns, None)
     }
 
-    /// As `scan`, leaving out the rows `condition` does not match, which do not count as read (`scan_rows`). Of a table that
-    /// holds no group, only the rows of the zones it cannot match are left out.
+    /// As `scan`, leaving out the rows `condition` does not match, which do not count as read (`scan_rows`). A table that
+    /// holds no group leaves out only the rows of the zones it cannot match.
     fn scan_where(self: Arc<Self>, tx: TxId, columns: &[usize], condition: &Conjunction) -> Rows {
         self.scan_rows(tx, columns, Some(condition.clone()))
     }
 
     /// A table of the column store gives its frozen rows without making
-    /// each (`rows/frozen/batches.rs`); its tree's rows, and a table of the
-    /// row store its rows, each record decoded straight into the vectors
-    /// (`rows/gathered.rs`); its frozen rows' columns of `late` as their
-    /// places (`rows/frozen/late.rs`).
+    /// each (`rows/frozen/batches.rs`), and the columns of `late` as their
+    /// places (`rows/frozen/late.rs`). The tree's rows of either store have
+    /// each record decoded straight into the vectors (`rows/gathered.rs`).
     fn scan_batches(self: Arc<Self>, tx: TxId, columns: &[usize], condition: Option<&Conjunction>, late: &[usize]) -> Batches {
         self.scan_batches_of(tx, columns, condition.cloned(), (late, &[]))
     }
 
-    /// \[DESIGN\] (RULES.md D1266, D1267) As `scan_batches`, its frozen rows' columns of `asked.1` measured, late with their octet lengths
-    /// (`rows/frozen/batches/measured.rs`), each batch of the column store's frozen rows with what the scan judged of it (`rows/scan.rs`).
+    /// \[DESIGN\] (RULES.md D1266, D1267) As `scan_batches`. The frozen rows' columns of `asked.1` are given late with their octet
+    /// lengths (`rows/frozen/batches/measured.rs`). Each batch of frozen rows carries what the scan judged of it (`rows/scan.rs`).
     fn scan_vetted(self: Arc<Self>, tx: TxId, what: (&[usize], Option<&Conjunction>), asked: (&[usize], &[usize])) -> VettedBatches {
         self.scan_vetted_of(tx, what.0, what.1.cloned(), asked)
     }
@@ -304,9 +306,9 @@ impl TableStorage for RowTable {
         Some(split)
     }
 
-    /// Every table does: of the column store, its frozen rows straight
-    /// from their chunks; of either, its tree's records decoded straight
-    /// into the vectors (`rows/gathered.rs`), no row made.
+    /// Every table does. A table of the column store reads its frozen rows
+    /// straight from their chunks. Either store decodes its tree's records
+    /// straight into the vectors (`rows/gathered.rs`), so no row is made.
     fn reads_by_batch(&self) -> bool {
         true
     }
@@ -322,8 +324,8 @@ impl TableStorage for RowTable {
     }
 
     /// Of the column store, its groups' rows and the tree's merged in the
-    /// order of `keys`, or backward, of the first `most` alone if only those
-    /// are asked for (`rows/frozen/ordered.rs`).
+    /// order of the scan's keys, or backward. Only the first `most` are
+    /// merged if only those are asked for (`rows/frozen/ordered.rs`).
     fn scan_ordered(self: Arc<Self>, tx: TxId, columns: &[usize], order: ScanOrder<'_>, conditions: Option<&Conjunction>) -> Option<Rows> {
         (!order.0.is_empty() && self.ordered_by().starts_with(order.0))
             .then(|| self.scan_ordered_of(tx, (columns, order), conditions.cloned()))
@@ -360,8 +362,9 @@ impl TableStorage for RowTable {
         self.measured(by_column)
     }
 
-    /// A row of the tree costs 0.8, up to 1 as all its columns are read; a
-    /// frozen row 0.25, up to 1 (`rows/frozen.rs`).
+    /// A row of the tree costs 0.8, up to 1 as all its columns are read, and
+    /// up to 1.1 times more by the share of pages the pool misses. A frozen
+    /// row costs 0.25, up to 1 (`rows/frozen.rs`).
     fn scan_cost(&self, columns: &[usize]) -> f64 {
         self.frozen_scan_cost(columns)
     }
@@ -372,8 +375,9 @@ impl TableStorage for RowTable {
         if self.frozen.columns().is_some() { self.frozen_read_share(conditions) } else { self.zones.share(conditions) }
     }
 
-    /// 8.6 of a table the buffer pool holds, more as it holds less of it, shared with the other tables and indexes of its file,
-    /// to 72, to 5900 as the system's cache holds none of the rest; more by the share of the rows frozen (`rows/frozen.rs`).
+    /// 8.6 for a table the buffer pool holds. It grows as the pool holds less of the table, to 72 if the system's cache
+    /// holds the rest, and to 5900 if it holds none. The pool and cache are shared with the other tables and indexes of the
+    /// file. The share of the rows frozen is priced apart (`rows/frozen.rs`).
     fn fetch_cost(&self, columns: usize) -> f64 {
         self.frozen_fetch_cost(columns)
     }
@@ -457,15 +461,15 @@ impl TableStorage for RowTable {
         self.zones.visible(id)
     }
 
-    /// \[DESIGN\] (RULES.md D1233) All of them: each zone is settled
-    /// visible once collection and the horizon pass its writes. Asked by a
-    /// plan weighing an index-only read, which warms the table (D868).
+    /// \[DESIGN\] (RULES.md D1233) All of them, because each zone is settled
+    /// visible once collection and the horizon pass its writes. A plan
+    /// weighing an index-only read asks, and that warms the table (D868).
     fn settled_share(&self) -> Option<f64> {
         self.zones.warm();
         Some(1.0_f64)
     }
 
-    /// Its zone's count of versions superseded one less.
+    /// Takes one from its zone's count of versions superseded.
     fn taken_back(&self, id: RowId) {
         self.zones.superseded(id, false);
     }
@@ -507,8 +511,8 @@ impl TableStorage for RowTable {
         self.apply_object(id, body)
     }
 
-    fn note_stale_lobs(&self, ids: &[u64]) {
-        self.lobs.note_candidates(ids);
+    fn note_stale_lobs(&self, ids: &[u64]) -> Result<()> {
+        self.lobs.note_candidates(ids)
     }
 
     fn recovered(&self) -> Result<()> {
@@ -520,7 +524,7 @@ impl TableStorage for RowTable {
     }
 
     fn read_by_condition(&self, tx: TxId, condition: &Condition) -> Result<()> {
-        // RULES.md D448: a covering scan consumes the index's columns; any other reads each row it chose by id, with its columns.
+        // A covering scan consumes the index's columns, and any other reads each row it chose by id with its columns (RULES.md D448).
         self.note_read(tx, || Read::Condition(Conjunction::of(condition.clone()), columns_mask(condition.columns.iter().copied())))
     }
 
@@ -536,7 +540,7 @@ impl TableStorage for RowTable {
         self.writer_of(tx, id)
     }
 
-    /// Statistics due are the maintenance's (`maintenance_due`).
+    /// Versions alone. Statistics due are left to `maintenance_due`.
     fn uncollected(&self) -> bool {
         self.awaits_collection()
     }
@@ -549,17 +553,17 @@ impl TableStorage for RowTable {
         self.collect(horizon, removed)
     }
 
-    /// Statistics to gather; zones to sum up; rows to freeze, groups to write again, entries to take out.
+    /// Statistics to gather, zones to sum up, rows to freeze, groups to write again or entries to take out.
     fn maintenance_due(&self) -> bool {
         self.gather_wanted() || self.zones.wanted() || self.freeze_wanted() || self.groups_pending()
     }
 
-    /// Statistics gathered as one call's work, once spaced from the last
-    /// pass or `now` (`rows/stats.rs`), zones summed up as the next's,
-    /// freezing as the next's: freezing as this one's too if no zone could
-    /// be summed up, as one of a commit too recent waits for the horizon
-    /// (`rows/zones.rs`). Zones resting, or waiting, are not summed up as
-    /// another table's work or an index's calls this, unless `now` (RULES.md D772).
+    /// One piece of work a call. Statistics are gathered first, once spaced
+    /// from the last pass or if `now` (`rows/stats.rs`). Else zones are summed
+    /// up. If no zone could be summed up, as one with a recent commit waits
+    /// for the horizon (`rows/zones.rs`), the call freezes rows instead.
+    /// Unless `now`, zones resting or waiting are not summed up, so another
+    /// table's work or an index's call is not held up (RULES.md D772).
     fn maintain(&self, horizon: Timestamp, now: bool) -> Result<bool> {
         if self.gather_if_due(now) {
             return Ok(true);
@@ -577,7 +581,7 @@ impl TableStorage for RowTable {
     }
 }
 
-// Unit tests: a long value's page is checked against its row and column,
+// Unit tests. A long value's page is checked against its row and column,
 // a meta page against its format, an undone change keeps its older
 // version for open readers, deleted rows are not written, versions and
 // garbage are read as of a time, and a dropped table frees its pages (RULES.md R-TEST-1, R-TEST-2, R-TEST-7).

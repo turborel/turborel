@@ -3,14 +3,13 @@
 //! block's place and the place moves on by the symbol's length, so a
 //! code is one store of a fixed width and no call, and the text is added
 //! to its vector by one copy at its end, or a block at a time if it is
-//! longer. Decoding straight onto the vector asked it for room a code
-//! and cut it back a code.
+//! longer. The vector is so never asked for room a code.
 
 use super::{ESCAPE, LONGEST, Symbols};
 
 /// \[DESIGN\] (RULES.md D1317) The octets of a block texts are decoded
-/// into before they are added to a vector: 256, thirty-two of the longest
-/// symbol. A page of 8 KiB holds a hundred or more of the texts a table of
+/// into before they are added to a vector. It is 256, thirty-two of the
+/// longest symbol. A page of 8 KiB holds a hundred or more of the texts a table of
 /// symbols codes, each far shorter than a block decoded, so nearly every
 /// such text is decoded whole before it is copied out once, and a decoder
 /// made for one value clears no more than this.
@@ -32,7 +31,7 @@ impl<'s> Decoder<'s> {
         Decoder { symbols, block: [0; BLOCK] }
     }
 
-    /// Appends the text `codes` encode to `out`; none if they end in an
+    /// Appends the text `codes` encode to `out`. None if they end in an
     /// escape, or a code is of no symbol. What was appended of a text
     /// refused is of no use.
     pub(in crate::engine::columns) fn decode(&mut self, codes: &[u8], out: &mut Vec<u8>) -> Option<()> {

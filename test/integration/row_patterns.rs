@@ -1,5 +1,5 @@
 //! Row pattern recognition in FROM [ISO/IEC 9075-2:2023 §6.27, §6.31,
-//! §6.33, §7.6, §7.7 to §7.9, §9.41, §10.9, Features R010, R030]: the
+//! §6.33, §7.6, §7.7 to §7.9, §9.41, §10.9, Features R010, R030]. The
 //! matches of MATCH_RECOGNIZE, the rows each gives, its measures, where the
 //! next match is sought, and what its rules refuse.
 
@@ -61,7 +61,7 @@ fn all_rows_per_match_gives_each_rows_running_measures_7_7() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.7 GR8b, GR11b ii 1, GR11b
 /// iii, NOTE 232, NOTE 233, §7.9 SR17] an empty match gives, of SHOW EMPTY
-/// MATCHES, its row with measures of no rows: COUNT 0, a navigation and
+/// MATCHES, its row with measures of no rows, with COUNT 0, a navigation and
 /// CLASSIFIER null, MATCH_NUMBER its number; none of OMIT EMPTY MATCHES;
 /// WITH UNMATCHED ROWS gives each row no match maps, its measures null, and
 /// not a row an earlier match maps; a variable of no definition is TRUE.
@@ -89,7 +89,7 @@ fn empty_matches_and_unmatched_rows_7_7() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.7 GR8b, §7.9 SR23b] where
-/// the next match is sought: from the row after a match's first of SKIP TO
+/// the next match is sought. It is from the row after a match's first of SKIP TO
 /// NEXT ROW, overlapping it; from the last or first row mapped to a
 /// variable of SKIP TO LAST and FIRST, SKIP TO meaning LAST; of a union
 /// variable, any of its components' rows.
@@ -166,7 +166,7 @@ fn set_functions_over_a_variables_rows_10_9() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.41 GR6, GR10, §7.9 SR19,
-/// SR21] the preferred match: a reluctant quantifier takes the fewest rows;
+/// SR21] the preferred match. A reluctant quantifier takes the fewest rows;
 /// `^` and `$` match at a partition's ends alone; PERMUTE tries its orders
 /// lexicographically; an alternation prefers its left.
 #[test]

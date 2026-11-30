@@ -1,10 +1,9 @@
 //! How fast the graph algorithm library runs (the graph standard's §18,
-//! RULES.md D145): PAGERANK, WCC and TRIANGLE_COUNT on a
-//! generated graph of 1,000,000 edges, on one thread and on four, each
-//! rate of edges per second. The graph is a skewed one, each edge's
-//! source drawn uniformly and its destination from the square of a
-//! uniform draw, so a few vertices take many edges, as in real graphs
-//! (RULES.md R-BENCH-1).
+//! RULES.md D145). PAGERANK, WCC and TRIANGLE_COUNT run on a generated
+//! graph of 1,000,000 edges, on one thread and on four, each rate of edges
+//! per second. The graph is a skewed one, each edge's source drawn
+//! uniformly and its destination from the square of a uniform draw, so a
+//! few vertices take many edges, as in real graphs (RULES.md R-BENCH-1).
 
 use super::harness::{Bench, Case};
 use turborel::graph::algo::{Control, Graph, Memory, Never, PageRank, Vertex, graph, pagerank, triangle_count, wcc};

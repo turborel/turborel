@@ -1,24 +1,24 @@
 //! \[DESIGN\] What of a join's condition a range join's search answers
-//! (RULES.md D580): its conjuncts parted into equalities of a column of
-//! each operand, comparisons of a value of each by `<`, `<=`, `>` or `>=`,
-//! and the rest. Of the comparisons, those of one value of the right
+//! (RULES.md D580). Its conjuncts are parted into equalities of a column
+//! of each operand, comparisons of a value of each by `<`, `<=`, `>` or
+//! `>=`, and the rest. Of the comparisons, those of one value of the right
 //! operand give the bounds it is searched between, a column bounded on
-//! both sides chosen first, as a band is; one comparison of another value
-//! is answered by pruning; every other is the rest's.
+//! both sides chosen first, as a band is. One comparison of another value
+//! is answered by pruning. Every other is the rest's.
 //!
 //! A value compared is an expression of one operand's columns alone, at
 //! least one, that gives the same value of the same row each time it is
-//! evaluated: of columns, constants, arithmetic, CAST, sort keys and
-//! deterministic calls; no subquery, CASE, outer reference, NEXT VALUE FOR,
-//! routine or warning, whose evaluation once for each row, rather than for
-//! each pair, could differ.
+//! evaluated. It is made of columns, constants, arithmetic, CAST, sort keys
+//! and deterministic calls. It holds no subquery, CASE, outer reference,
+//! NEXT VALUE FOR, routine or warning, whose evaluation once for each row,
+//! rather than for each pair, could differ.
 
 use super::{Bound, Pruned};
 use crate::logical::{Cond, Expr, map_expr_columns};
 use crate::physical::JoinKey;
 use crate::value::CompOp;
 
-/// \[DESIGN\] RULES.md R-CF-6: the deepest expression judged; a deeper one
+/// \[DESIGN\] RULES.md R-CF-6. The deepest expression judged. A deeper one
 /// is no value compared.
 const MAX_DEPTH: usize = 64;
 
@@ -90,8 +90,8 @@ struct Found {
 
 impl Found {
     /// Takes `cross`, a comparison of the sorted value if `of_sorted`, as
-    /// a bound or the pruning comparison not yet found: whether it did,
-    /// and its conjunct.
+    /// a bound or the pruning comparison not yet found. It gives whether it
+    /// did, and its conjunct.
     fn take(&mut self, cross: Cross, of_sorted: bool) -> (bool, Cond) {
         let Cross { build, op, probe, conjunct } = cross;
         let above = matches!(op, CompOp::Gt | CompOp::Ge);
@@ -122,8 +122,8 @@ fn same_column(a: &Expr, b: &Expr) -> bool {
     if let (Expr::Column(x), Expr::Column(y)) = (a, b) { x == y } else { false }
 }
 
-/// The comparison whose value the right is sorted by: of a column bounded
-/// on both sides, the first; else the first.
+/// The comparison whose value the right is sorted by. It is the first of a
+/// column bounded on both sides, else the first.
 fn primary(crosses: &[Cross]) -> Option<usize> {
     if crosses.is_empty() {
         return None;
@@ -136,7 +136,7 @@ fn primary(crosses: &[Cross]) -> Option<usize> {
 }
 
 /// The equality `c` is of a column of each operand, the left's first, if
-/// it is "left = right" or "right = left": IS NOT DISTINCT FROM is left to
+/// it is "left = right" or "right = left". IS NOT DISTINCT FROM is left to
 /// the rest, as a null key matches nothing in the search.
 fn equality(c: &Cond, width: usize) -> Option<JoinKey> {
     let Cond::Compare(Expr::Column(a), CompOp::Eq, Expr::Column(b)) = c else { return None };

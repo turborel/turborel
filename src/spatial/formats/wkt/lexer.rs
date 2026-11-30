@@ -1,6 +1,6 @@
 //! The tokens of the well-known text representation, ISO/IEC 13249-3:2016
-//! (DIS, SC32 N2593) §5.1.67: keywords, numbers as ISO/IEC 9075-2 §5.3
-//! writes them, double-quoted element tags, parentheses and commas.
+//! (DIS, SC32 N2593) §5.1.67. They are keywords, numbers as ISO/IEC 9075-2
+//! §5.3 writes them, double-quoted element tags, parentheses and commas.
 //! Spaces separate tokens and are otherwise ignored.
 
 use crate::error::Result;
@@ -85,8 +85,8 @@ fn scan(chars: &[char], from: usize, keep: impl Fn(char) -> bool) -> usize {
     at
 }
 
-/// The number starting at `from`: sign, digits, an optional fraction and
-/// an optional exponent.
+/// The number starting at `from`, made of a sign, digits, an optional
+/// fraction and an optional exponent.
 fn number(chars: &[char], from: usize) -> Result<(Token, usize)> {
     let mut at = from;
     if chars.get(at).is_some_and(|c| *c == '-' || *c == '+') {

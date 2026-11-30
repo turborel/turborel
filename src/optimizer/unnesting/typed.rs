@@ -29,9 +29,9 @@ fn plain(t: &DataType) -> bool {
     )
 }
 
-/// Whether `e`, over the rows of `plan`, is known to be of a plain type:
-/// of columns known to be, by arithmetic, casts to plain types and sort
-/// keys alone.
+/// Whether `e`, over the rows of `plan`, is known to be of a plain type.
+/// It is made of columns known to be, by arithmetic, casts to plain types
+/// and sort keys alone.
 pub(super) fn plain_key(e: &Expr, plan: &LogicalPlan, catalog: &dyn Catalog) -> bool {
     if !plain_form(e) {
         return false;
@@ -98,8 +98,8 @@ fn plain_column(plan: &LogicalPlan, column: usize, catalog: &dyn Catalog) -> boo
     }
 }
 
-/// Whether the projected expression `e` over `input` is of a plain type:
-/// a column of one, or a constant of a value that is not a large object.
+/// Whether the projected expression `e` over `input` is of a plain type,
+/// as a column of one or a constant that is not a large object is.
 fn projected(e: &Expr, input: &LogicalPlan, catalog: &dyn Catalog) -> bool {
     match e {
         Expr::Column(c) => plain_column(input, *c, catalog),

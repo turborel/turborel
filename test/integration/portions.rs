@@ -1,21 +1,23 @@
 //! UPDATE and DELETE FOR PORTION OF an application-time period [ISO/IEC
-//! 9075-2:2023 §14.9, §14.14]: the rows whose period overlaps the portion
+//! 9075-2:2023 §14.9, §14.14]. The rows whose period overlaps the portion
 //! are changed, an UPDATE's period clipped to it, and each row's parts
 //! outside it kept as rows of their own [§15.8 GR9, §15.14 GR12].
 
 use turborel::db::{Database, Session};
-use turborel::error::{Code, SqlError};
+use turborel::error::Code;
 use turborel::params::Params;
 use turborel::value::{DataType, Spelled, Value};
 
-use crate::common::rows;
+use crate::common::refusing::refused_by_rule as refused_by;
+use crate::common::refusing::undone as refused;
+use crate::common::{committed_each, query};
 
 /// Schema A and its table PRICES of the period VALID, of item 1 priced 10
 /// through January 2026, and item 2 priced 20 through February.
 fn database() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
-    ok(
+    committed_each(
         &db.session("A"),
         &[
             "CREATE TABLE PRICES (ITEM INTEGER, PRICE INTEGER, S DATE NOT NULL, E DATE NOT NULL, PERIOD FOR VALID (S, E))",
@@ -23,19 +25,6 @@ fn database() -> Database {
         ],
     );
     db
-}
-
-/// Runs each of `sql` in `s`, which must succeed, and commits.
-fn ok(s: &Session, sql: &[&str]) {
-    for one in sql {
-        s.run(one).unwrap_or_else(|e| panic!("{one}: {e}"));
-    }
-    s.commit().unwrap();
-}
-
-/// The rows of `sql` in `s`.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
 }
 
 /// The rows of PRICES, in order of item and start.
@@ -50,20 +39,6 @@ fn row_count(s: &Session) -> String {
     p.value("N").to_string()
 }
 
-/// The error `sql` fails with in `s`, rolled back.
-fn refused(s: &Session, sql: &str) -> SqlError {
-    let e = s.run(sql).err().unwrap_or_else(|| panic!("{sql} succeeded"));
-    s.rollback().unwrap();
-    e
-}
-
-/// Asserts `sql` fails in `s` by the Syntax Rule `cited`.
-fn refused_by(s: &Session, sql: &str, cited: &str) {
-    let e = refused(s, sql);
-    assert_eq!(e.code, Code::SyntaxRule, "{sql}: {e}");
-    assert!(e.to_string().contains(cited), "{sql}: {e} does not cite {cited}");
-}
-
 /// Verifies: [ISO/IEC 9075-2:2023 §14.9 SR7a iv, GR7; §15.8 GR9]
 /// DELETE FOR PORTION OF deletes the rows whose period overlaps the
 /// portion, and keeps each one's parts before and after it; a row it
@@ -72,7 +47,7 @@ fn refused_by(s: &Session, sql: &str, cited: &str) {
 fn delete_for_portion_of_keeps_the_rest_14_9() {
     let db = database();
     let s = db.session("A");
-    ok(&s, &["DELETE FROM PRICES FOR PORTION OF VALID FROM DATE '2026-01-10' TO DATE '2026-01-20'"]);
+    committed_each(&s, &["DELETE FROM PRICES FOR PORTION OF VALID FROM DATE '2026-01-10' TO DATE '2026-01-20'"]);
     assert_eq!(prices(&s), ["1,10,2026-01-01,2026-01-10", "1,10,2026-01-20,2026-02-01", "2,20,2026-02-01,2026-03-01"]);
     s.run("DELETE FROM PRICES FOR PORTION OF VALID FROM DATE '2026-01-25' TO DATE '2026-02-10' WHERE PRICE > 0").unwrap();
     assert_eq!(row_count(&s), "2");
@@ -95,7 +70,10 @@ fn update_for_portion_of_splits_its_rows_14_14() {
         prices(&s),
         ["1,10,2026-01-01,2026-01-10", "1,12,2026-01-10,2026-01-20", "1,10,2026-01-20,2026-02-01", "2,20,2026-02-01,2026-03-01"]
     );
-    ok(&s, &["UPDATE PRICES FOR PORTION OF VALID FROM DATE '2025-12-01' TO DATE '2027-01-01' SET PRICE = PRICE + 1 WHERE ITEM = 2"]);
+    committed_each(
+        &s,
+        &["UPDATE PRICES FOR PORTION OF VALID FROM DATE '2025-12-01' TO DATE '2027-01-01' SET PRICE = PRICE + 1 WHERE ITEM = 2"],
+    );
     assert_eq!(query(&s, "SELECT PRICE, S, E FROM PRICES WHERE ITEM = 2"), ["21,2026-02-01,2026-03-01"]);
 }
 
@@ -107,7 +85,7 @@ fn update_for_portion_of_splits_its_rows_14_14() {
 fn a_portion_at_a_bound_keeps_no_empty_part_14_9() {
     let db = database();
     let s = db.session("A");
-    ok(&s, &["UPDATE PRICES FOR PORTION OF VALID FROM DATE '2026-01-01' TO DATE '2026-01-15' SET PRICE = 11 WHERE ITEM = 1"]);
+    committed_each(&s, &["UPDATE PRICES FOR PORTION OF VALID FROM DATE '2026-01-01' TO DATE '2026-01-15' SET PRICE = 11 WHERE ITEM = 1"]);
     assert_eq!(
         query(&s, "SELECT PRICE, S, E FROM PRICES WHERE ITEM = 1 ORDER BY S"),
         ["11,2026-01-01,2026-01-15", "10,2026-01-15,2026-02-01"]
@@ -130,7 +108,7 @@ fn a_part_kept_is_inserted_as_a_row_15_14() {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
     let s = db.session("A");
-    ok(
+    committed_each(
         &s,
         &[
             "CREATE TABLE T (ID INTEGER GENERATED ALWAYS AS IDENTITY, V INTEGER, DAYS INTEGER GENERATED ALWAYS AS (V * 2), \
@@ -150,7 +128,7 @@ fn a_part_kept_is_inserted_as_a_row_15_14() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §14.9 SR7a, §14.14 SR7a ii, iii]
-/// Refused: a period the table has not, a view, a SET clause of the
+/// The rules refuse a period the table has not, a view, a SET clause of the
 /// period's columns, a point in time of a column of the table, of no
 /// datetime or of one not comparable with the period's, and a
 /// non-deterministic function in one, also in a subquery's select list or
@@ -160,7 +138,7 @@ fn a_part_kept_is_inserted_as_a_row_15_14() {
 fn for_portion_of_is_refused_against_its_rules_14_14() {
     let db = database();
     let s = db.session("A");
-    ok(
+    committed_each(
         &s,
         &[
             "CREATE VIEW V AS SELECT * FROM PRICES",
@@ -185,7 +163,7 @@ fn for_portion_of_is_refused_against_its_rules_14_14() {
         refused_by(&s, &sql, cited);
     }
     assert_eq!(refused(&s, "DELETE FROM PRICES FOR PORTION OF VALID WHERE ITEM = 1").code, Code::Syntax);
-    ok(&s, &["DELETE FROM PRICES FOR PORTION OF VALID FROM CURRENT_DATE - INTERVAL '1' DAY TO CURRENT_DATE"]);
+    committed_each(&s, &["DELETE FROM PRICES FOR PORTION OF VALID FROM CURRENT_DATE - INTERVAL '1' DAY TO CURRENT_DATE"]);
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §14.14 SR7a; DESIGN]
@@ -236,22 +214,22 @@ fn drop_period_refused_by_a_portion_11_28() {
     for (create, cited, count) in cases {
         let db = database();
         let s = db.session("A");
-        ok(&s, &[create]);
+        committed_each(&s, &[create]);
         refused_by(&s, "ALTER TABLE PRICES DROP PERIOD FOR VALID RESTRICT", cited);
-        ok(&s, &["ALTER TABLE PRICES DROP PERIOD FOR VALID CASCADE"]);
+        committed_each(&s, &["ALTER TABLE PRICES DROP PERIOD FOR VALID CASCADE"]);
         assert_eq!(query(&s, count), ["0"], "{create}");
     }
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §15.8 GR9 NOTE 707]
 /// The parts kept are inserted without constraint checking, and checked
-/// with the rest as the statement ends: a part whose end a CHECK refuses
+/// with the rest as the statement ends. A part whose end a CHECK refuses
 /// fails the DELETE (23000), and nothing is changed.
 #[test]
 fn the_parts_kept_are_checked_as_the_statement_ends_15_8() {
     let db = database();
     let s = db.session("A");
-    ok(&s, &["ALTER TABLE PRICES ADD CONSTRAINT NOT_TENTH CHECK (E <> DATE '2026-01-10')"]);
+    committed_each(&s, &["ALTER TABLE PRICES ADD CONSTRAINT NOT_TENTH CHECK (E <> DATE '2026-01-10')"]);
     let e = refused(&s, "DELETE FROM PRICES FOR PORTION OF VALID FROM DATE '2026-01-10' TO DATE '2026-01-15'");
     assert_eq!(e.sqlstate().as_str(), "23000", "{e}");
     assert_eq!(prices(&s).len(), 2);

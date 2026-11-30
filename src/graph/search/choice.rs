@@ -1,20 +1,20 @@
-//! \[DESIGN\] How a search runs [GS §15, §17]: its algorithm and its
-//! workers, chosen by its selector and restrictors, then by cost.
+//! \[DESIGN\] How a search runs [GS §15, §17]. Its algorithm and its
+//! workers are chosen by its selector and restrictors, then by cost.
 //!
 //! The selector and restrictors name an algorithm's family. Of ANY
 //! SHORTEST, or ANY, from many starts, MS-BFS is chosen when a batch's
 //! starts, times the vertices each is estimated to reach, cover the graph,
 //! so their searches meet and share their work; else BFS from each start,
 //! whose states cost less. A start's reach is estimated from the graph's
-//! size (`GraphView::size`): its average degree's powers summed, to the
-//! search's MAX_PATH_LENGTH, at most every vertex. The degree is of the
+//! size (`GraphView::size`). It is the average degree's powers summed, to
+//! the search's MAX_PATH_LENGTH, and at most every vertex. The degree is of the
 //! edges the pattern's edge labels match, as the graph's statistics count
 //! its label transitions, else of every edge. Without a size, MS-BFS is
 //! chosen.
 //!
 //! Workers are used when there are more than one, the work is estimated
 //! at GRAPH.PARALLEL_MIN_STATES states or more, and there is more than one
-//! piece of it: the starts in morsels, or one start's levels. A hint,
+//! piece of it, as the starts in morsels or one start's levels. A hint,
 //! PATH_ALGO [GS §16 R16.8], replaces the choice of algorithm within the
 //! family, and is refused if no algorithm of it answers the pattern.
 
@@ -101,9 +101,9 @@ fn hinted(natural: Algorithm, hint: PathAlgorithm, point: bool) -> Result<Algori
     })
 }
 
-/// Of ANY SHORTEST from many starts, `natural` MS-BFS, BFS from each
-/// start instead if the reaches of a batch's starts, by `estimate`, do not
-/// cover the graph.
+/// The algorithm by cost. Of ANY SHORTEST from many starts, where
+/// `natural` is MS-BFS, it is BFS from each start instead if the reaches
+/// of a batch's starts, by `estimate`, do not cover the graph.
 fn by_cost(natural: Algorithm, estimate: Option<Estimate>) -> Algorithm {
     let Some(e) = estimate.filter(|_| natural == Algorithm::MultiSourceBfs) else { return natural };
     let batch = u64::try_from(e.starts.min(LANES)).unwrap_or(u64::MAX);
@@ -159,8 +159,8 @@ impl PathSearch<'_> {
         }
     }
 
-    /// How a search by `algorithm` of `starts` starts uses its workers:
-    /// on them if its work, estimated as `estimate` says, pays for them.
+    /// How a search by `algorithm` of `starts` starts uses its workers. It
+    /// runs on them if its work, estimated as `estimate` says, pays for them.
     fn parallelism(&self, algorithm: Algorithm, starts: usize, estimate: Option<Estimate>) -> Parallelism {
         let width = self.options.threads.max(1);
         let one_batch = algorithm == Algorithm::MultiSourceBfs && starts <= LANES;

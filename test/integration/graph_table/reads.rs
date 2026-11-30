@@ -1,6 +1,6 @@
 //! A GRAPH_TABLE's rows clauses, match modes and selectors, and how it
-//! reads its element tables: laterally of the table references before it,
-//! through views, and at a point in system time [GS §7, §8].
+//! reads its element tables [GS §7, §8]. It reads laterally of the table
+//! references before it, through views, and at a point in system time.
 
 use super::{bank, rows};
 
@@ -24,8 +24,8 @@ fn rows_per_vertex_and_step_8() {
 }
 
 /// Verifies: [EXTENSION] [GS §8 R8.1] a GRAPH_TABLE reads the columns of
-/// the table references before it, each row its own matches; of a LEFT
-/// join, a row of none null extended.
+/// the table references before it, each row its own matches. In a LEFT
+/// join, a row of none is null extended.
 #[test]
 fn lateral_reads_8() {
     let (_db, s) = bank();
@@ -56,8 +56,8 @@ fn match_modes_7_3() {
 }
 
 /// Verifies: [EXTENSION] [GS §7.2] ANY CHEAPEST keeps a path of least
-/// COST, ALL CHEAPEST each, CHEAPEST k the k cheapest; a negative COST
-/// fails, 22W34.
+/// COST, ALL CHEAPEST each, and CHEAPEST k the k cheapest. A negative COST
+/// fails with 22W34.
 #[test]
 fn cheapest_paths_7_2() {
     let (_db, s) = bank();
@@ -81,7 +81,7 @@ fn cheapest_paths_7_2() {
 }
 
 /// Verifies: [EXTENSION] [GS §4.1] an element table may be a view, its
-/// rows the view's, read with the graph owner's privileges.
+/// rows the view's.
 #[test]
 fn views_are_element_tables_4_1() {
     let (_db, s) = bank();
@@ -96,8 +96,9 @@ fn views_are_element_tables_4_1() {
     assert_eq!(rows(&s, q), ["ARRAY['t2', 't3', 't4', 't5']"]);
 }
 
-/// A versioned graph of accounts 1 and 2 and a transfer 10 between them,
-/// committed, then the transfer deleted: the start of its version.
+/// Makes a versioned graph of accounts 1 and 2 and a transfer 10 between
+/// them, commits it, then deletes the transfer. It returns the start of
+/// the transfer's version as a TIMESTAMP literal.
 fn history(s: &turborel::db::Session) -> String {
     let period = "S TIMESTAMP(6) GENERATED ALWAYS AS ROW START, E TIMESTAMP(6) GENERATED ALWAYS AS ROW END, PERIOD FOR SYSTEM_TIME (S, E)";
     s.run(&format!("CREATE TABLE P (ID INTEGER PRIMARY KEY, {period}) WITH SYSTEM VERSIONING")).unwrap();
@@ -134,8 +135,8 @@ fn read_as_of_a_point_in_time_7_6() {
 }
 
 /// Verifies: [EXTENSION] [GS §8, §19] AS OF SCN n reads each element
-/// table at the instant SCN n is, the SCN of a change its transaction
-/// timestamp's microseconds; an SCN no instant is SQLSTATE 22008.
+/// table at the instant SCN n is. The SCN of a change is its transaction
+/// timestamp's microseconds. An SCN of no instant is SQLSTATE 22008.
 #[test]
 fn read_as_of_an_scn_8() {
     let (_db, s) = bank();
@@ -153,4 +154,24 @@ fn read_as_of_an_scn_8() {
         let e = s.open_cursor(&q).and_then(|mut c| c.fetch().map(|_| ())).unwrap_err();
         assert_eq!(e.sqlstate().as_str(), "22008", "{out}: {}", e.msg);
     }
+}
+
+/// Verifies: [EXTENSION] [GS §4.1 R4.3] an edge's end is the vertex whose key
+/// its values equal, of exact numbers of two scales. A vertex keyed 1.0 is the
+/// end of an edge whose source is 1.00, and an edge whose end no key equals is
+/// no edge. Regression test (R-TEST-7).
+#[test]
+fn ends_match_keys_of_another_scale_4_1() {
+    let (_db, s) = bank();
+    s.run("CREATE TABLE V (K DECIMAL(3, 1) PRIMARY KEY, NAME VARCHAR(4))").unwrap();
+    s.run("CREATE TABLE E (ID INTEGER PRIMARY KEY, SRC DECIMAL(4, 2), DST DECIMAL(4, 2))").unwrap();
+    s.run("INSERT INTO V VALUES (1.0, 'one'), (2.0, 'two')").unwrap();
+    s.run("INSERT INTO E VALUES (1, 1.00, 2.00), (2, 1.00, 3.00)").unwrap();
+    s.run(
+        "CREATE PROPERTY GRAPH SCALED VERTEX TABLES (V KEY (K) PROPERTIES (K, NAME)) EDGE TABLES (E KEY (ID) \
+         SOURCE KEY (SRC) REFERENCES V (K) DESTINATION KEY (DST) REFERENCES V (K) PROPERTIES (ID)) OPTIONS (TRUSTED MODE)",
+    )
+    .unwrap();
+    let q = "SELECT A, B FROM GRAPH_TABLE (SCALED MATCH (a)-[e]->(b) COLUMNS (a.name AS A, b.name AS B))";
+    assert_eq!(rows(&s, q), ["one,two"]);
 }

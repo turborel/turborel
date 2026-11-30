@@ -1,8 +1,9 @@
-//! \[DESIGN\] Reading a frozen row group (RULES.md D31): the runs of its
-//! rows the conditions of a scan may match, by the least and greatest values
-//! and the nulls of each part of each chunk of the column each compares
-//! (zone maps), and by the parts' Bloom filters; and the rows of a run, only
-//! the columns asked for decoded, a chunk read once for the rows it holds.
+//! \[DESIGN\] Reading a frozen row group (RULES.md D31). A scan finds the
+//! runs of its rows the conditions may match, by the least and greatest
+//! values and the nulls of each part of each chunk of the column each
+//! compares (zone maps), and by the parts' Bloom filters. It then reads the
+//! rows of a run, only the columns asked for decoded, a chunk read once for
+//! the rows it holds.
 
 use super::group::{Group, PART_ROWS, Pages, Part, Seal, Zone};
 use super::prepared::Prepared;
@@ -28,8 +29,8 @@ pub use truths::{bools, bools_at};
 pub type Reading<'p, 'a, S> = (&'p Pages<'a, S>, &'p mut Prepared);
 
 /// The runs of positions of `group`'s rows that each of `conditions` may
-/// match, in order: those every one of them keeps (`kept_by`), every row if
-/// there are none.
+/// match, in order. They are those every one of them keeps (`kept_by`), and
+/// every row if there are none.
 ///
 /// # Errors
 ///
@@ -58,8 +59,8 @@ pub fn read_candidates<S: Seal>(group: &Group, pages: &Pages<'_, S>, conditions:
 }
 
 /// As `read_candidates`, narrowed further by imprints, each conjunct's
-/// at the grain of their blocks (`imprints.rs`, RULES.md D511); and, of a
-/// group with imprints, the places of `conditions`' conjuncts, narrowest
+/// at the grain of their blocks (`imprints.rs`, RULES.md D511). Of a group
+/// with imprints, it gives the places of `conditions`' conjuncts, narrowest
 /// first, by the rows each alone keeps of the group by its zone maps and
 /// imprints, so a scan judges first the one that keeps fewest.
 ///
@@ -81,7 +82,7 @@ pub fn read_ordered<S: Seal>(
             runs = both(&runs, &kept);
         }
     }
-    // Without imprints the order stays as written: by zone maps alone, a
+    // Without imprints the order stays as written. By zone maps alone, a
     // conjunct keeping fewer parts may keep more rows, and cost more.
     if !group.imprinted() {
         return Ok((runs, Vec::new()));
@@ -108,6 +109,11 @@ fn rows_of(runs: &[(u32, u32)]) -> u64 {
     runs.iter().map(|(from, to)| u64::from(to.saturating_sub(*from))).sum()
 }
 
+/// Whether `zone`'s rows meet the run of rows from `from` to `to`.
+pub(super) fn touches(zone: &Zone, (from, to): (u32, u32)) -> bool {
+    zone.run.first < to && zone.run.first.saturating_add(zone.run.rows) > from
+}
+
 /// The runs in both `a` and `b`, each in order and apart.
 pub(super) fn both(a: &[(u32, u32)], b: &[(u32, u32)]) -> Vec<(u32, u32)> {
     let mut out = Vec::new();
@@ -127,12 +133,12 @@ pub(super) fn both(a: &[(u32, u32)], b: &[(u32, u32)]) -> Vec<(u32, u32)> {
 }
 
 /// The runs of positions of `group`'s rows that `condition` may match, in
-/// order: those of the parts of its column's chunks, `PART_ROWS` rows
-/// each, whose values may match: by their least and greatest values, or,
-/// for IS NULL and IS NOT NULL, their nulls; of a conjunct of several
-/// columns, those of the parts of each that it may match with the others'
-/// values anywhere in the group (RULES.md D511); of a LIKE and of a
-/// join's keys, every row.
+/// order. They are those of the parts of its column's chunks, `PART_ROWS`
+/// rows each, whose values may match by their least and greatest values,
+/// or, for IS NULL and IS NOT NULL, by their nulls. Of a conjunct of
+/// several columns, they are the parts of each that it may match with the
+/// others' values anywhere in the group (RULES.md D511). Of a LIKE and of
+/// a join's keys, they are every row.
 fn kept_by(group: &Group, condition: &Conjunct) -> Result<Vec<(u32, u32)>> {
     // A LIKE passes over no part and reads no zone to say so, as the
     // bounds of its prefix, told beside it, do that (RULES.md D1251); nor
@@ -147,8 +153,8 @@ fn kept_by(group: &Group, condition: &Conjunct) -> Result<Vec<(u32, u32)>> {
     }
     let columns = condition.columns();
     let width = columns.iter().max().map_or(0, |c| c.saturating_add(1));
-    // Of a conjunct of several columns, each column's parts with the
-    // others' bounds over the group: the rows of every one it may match.
+    // Of a conjunct of several columns, each column's parts are judged with
+    // the others' bounds over the group, and the rows of every one kept.
     let mut runs = vec![(0, group.rows)];
     for &column in &columns {
         let mut bounds: Vec<Option<(Value, Value)>> = vec![None; width];
@@ -237,7 +243,7 @@ pub fn rows<S: Seal>(
     let mut out: Vec<Row> = (0..count).map(|_| vec![Value::Null; types.len()]).collect();
     for &column in columns {
         let (Some(zones), Some(t)) = (group.zones(column)?, types.get(column)) else { continue };
-        for zone in zones.iter().filter(|z| z.run.first < to && z.run.first.saturating_add(z.run.rows) > from) {
+        for zone in zones.iter().filter(|z| touches(z, (from, to))) {
             pages.with_zone(zone, |bytes| fill(&Chunk::parse_of(bytes, zone)?, (column, t), (zone.run.first, from, to), &mut out))?;
         }
     }
@@ -274,7 +280,7 @@ pub fn values<S: Seal>(
     let count = usize::try_from(to.saturating_sub(from)).unwrap_or(0);
     let mut out = Vec::with_capacity(count);
     let Some(zones) = group.zones(column)? else { return Ok(vec![Value::Null; count]) };
-    for zone in zones.iter().filter(|z| z.run.first < to && z.run.first.saturating_add(z.run.rows) > from) {
+    for zone in zones.iter().filter(|z| touches(z, (from, to))) {
         let (first, end) = (zone.run.first.max(from), zone.run.first.saturating_add(zone.run.rows).min(to));
         prepared.with(pages, (column, zone, t), |chunk, _| {
             for position in first..end {
@@ -287,7 +293,7 @@ pub fn values<S: Seal>(
 }
 
 /// The fields of a column that are integers, of 8 bytes or of 16 that 64
-/// bits hold, each as a signed integer, and whether each is null: none if
+/// bits hold, each as a signed integer, and whether each is null. None if
 /// one of them is not so.
 type Words = Option<(Vec<i64>, Mask)>;
 
@@ -306,11 +312,18 @@ fn float_of(word: i64) -> f64 {
     f64::from_bits(u64::from_le_bytes(word.to_le_bytes()))
 }
 
+/// The type the values of a column of type `t` are stored as. Those of a
+/// distinct type are its source type's, so a column of one is read as its
+/// source type's column is, as imprints take it (`imprints::imprinted`).
+pub(super) fn stored_as(t: &DataType) -> &DataType {
+    if let DataType::Distinct(d) = t { &d.source } else { t }
+}
+
 /// \[DESIGN\] (RULES.md D1287) The scale of the integers that column
 /// `column` of `group`, of type `t`, is read as, of the chunks `touched`
-/// says a reading takes of: that of an exact numeric type of no more
+/// says a reading takes of. It is that of an exact numeric type of no more
 /// digits than 64 bits hold (`narrow_scale`), which a record writes as its
-/// units in 8 bytes; and that of a wider one if the least and greatest
+/// units in 8 bytes. It is that of a wider one if the least and greatest
 /// values of each chunk read fit 64 bits, so every value of it does. A
 /// wide column whose values pass 64 bits pays this test alone, decoding
 /// nothing twice. None of another type, or of a chunk holding a value past
@@ -320,10 +333,10 @@ fn float_of(word: i64) -> f64 {
 ///
 /// As `Group::zones`.
 fn ints_scale(group: &Group, (column, t): (usize, &DataType), touched: impl Fn(&Zone) -> bool) -> Result<Option<u32>> {
-    if let Some(scale) = narrow_scale(t) {
+    if let Some(scale) = narrow_scale(stored_as(t)) {
         return Ok(Some(scale));
     }
-    let Some(scale) = wide_scale(t) else { return Ok(None) };
+    let Some(scale) = wide_scale(stored_as(t)) else { return Ok(None) };
     let Some(zones) = group.zones(column)? else { return Ok(None) };
     let fits = |z: &Zone| z.bounds.as_ref().is_none_or(|(least, greatest)| word_holds(least, scale) && word_holds(greatest, scale));
     Ok(zones.iter().filter(|z| touched(z)).all(fits).then_some(scale))
@@ -331,8 +344,9 @@ fn ints_scale(group: &Group, (column, t): (usize, &DataType), touched: impl Fn(&
 
 /// \[DESIGN\] The values of column `column`, of type `t`, of the rows at
 /// positions `from` to `to` of `group`, as integers (`storage::Ints`), if
-/// `t` is an exact numeric type whose values among them 64 bits hold
-/// (`ints_scale`), and every chunk's encoding holds integers.
+/// `t` is an exact numeric type, or a distinct type of one (`stored_as`),
+/// whose values among them 64 bits hold (`ints_scale`), and every chunk's
+/// encoding holds integers.
 ///
 /// # Errors
 ///
@@ -343,7 +357,7 @@ pub fn ints<S: Seal>(
     (column, t): (usize, &DataType),
     (from, to): (u32, u32),
 ) -> Result<Option<Ints>> {
-    let touched = |z: &Zone| z.run.first < to && z.run.first.saturating_add(z.run.rows) > from;
+    let touched = |z: &Zone| touches(z, (from, to));
     let Some(scale) = ints_scale(group, (column, t), touched)? else { return Ok(None) };
     Ok(words(group, (pages, prepared), (column, t), (from, to))?.map(|((units, nulls), runs)| {
         let ints = Ints::new(units, scale, nulls_of(nulls));
@@ -355,8 +369,8 @@ pub fn ints<S: Seal>(
 }
 
 /// \[DESIGN\] As `ints`, as approximate numbers (`storage::Floats`), if `t`
-/// is an approximate numeric type, which a record writes as its bits in 8
-/// bytes.
+/// is an approximate numeric type or a distinct type of one, which a
+/// record writes as its bits in 8 bytes.
 ///
 /// # Errors
 ///
@@ -367,16 +381,17 @@ pub fn floats<S: Seal>(
     (column, t): (usize, &DataType),
     (from, to): (u32, u32),
 ) -> Result<Option<Floats>> {
-    let DataType::Approximate { .. } = t else { return Ok(None) };
+    let DataType::Approximate { .. } = stored_as(t) else { return Ok(None) };
     Ok(words(group, (pages, prepared), (column, t), (from, to))?
         .map(|((words, nulls), _)| Floats::new(words.into_iter().map(float_of).collect(), nulls_of(nulls))))
 }
 
 /// \[DESIGN\] (RULES.md D354) The fields, zone and precision of a datetime
-/// type without a time zone, which a record writes as its instant's
-/// microseconds in 8 bytes; none of any other type.
+/// type without a time zone, or a distinct type of one, which a record
+/// writes as its instant's microseconds in 8 bytes. None of any other
+/// type.
 fn datetime_shape(t: &DataType) -> Option<(Moment, bool, u8)> {
-    let (moment, precision) = match t {
+    let (moment, precision) = match stored_as(t) {
         DataType::Date => (Moment::Date, 0),
         DataType::Time { precision, zoned: false } => (Moment::Time, *precision),
         DataType::Timestamp { precision, zoned: false } => (Moment::Timestamp, *precision),
@@ -436,8 +451,8 @@ fn words<S: Seal>(
 }
 
 /// As `words`, of the chunks `zones`, kept open by `column` among the
-/// chunks a scan has open, of type `t`: a column's own, or a lengths
-/// lane's (RULES.md D1319, D1375).
+/// chunks a scan has open, of type `t`. They are a column's own, or a
+/// lengths lane's (RULES.md D1319, D1375).
 fn zone_words<S: Seal>(
     zones: &[Zone],
     (pages, prepared): Reading<'_, '_, S>,
@@ -452,7 +467,7 @@ fn zone_words<S: Seal>(
     // run, given back before anything is answered.
     let mut unpacked = std::mem::take(&mut prepared.unpacked);
     let mut read = Ok(Some(()));
-    for zone in zones.iter().filter(|z| z.run.first < to && z.run.first.saturating_add(z.run.rows) > from) {
+    for zone in zones.iter().filter(|z| touches(z, (from, to))) {
         let (first, end) = (zone.run.first.max(from), zone.run.first.saturating_add(zone.run.rows).min(to));
         let at = |p: u32| usize::try_from(p.saturating_sub(zone.run.first)).unwrap_or(usize::MAX);
         let base = units.len();
@@ -484,9 +499,9 @@ fn zone_words<S: Seal>(
 }
 
 /// \[DESIGN\] (RULES.md D1252) The room first made for the texts of a run
-/// that reads `asked`, each a chunk and how many of its rows are read: of
-/// each chunk the octets it takes stored on `pages`, a chunk on a page of
-/// its own the page's, by the share of its rows read. A dictionary's
+/// that reads `asked`, each a chunk and how many of its rows are read. It
+/// is of each chunk the octets it takes stored on `pages`, a chunk on a
+/// page of its own the page's, by the share of its rows read. A dictionary's
 /// entries, varying fields and one value are no more octets than their
 /// chunk stores, so rows read whole seldom pass it, and texts coded by
 /// symbols, or long rows among few read, grow the vector past it.
@@ -503,10 +518,11 @@ pub(super) fn stored<'z, S: Seal>(pages: &Pages<'_, S>, asked: impl Iterator<Ite
 /// type `t`, of the rows at positions `from` to `to` of `group`, as text
 /// (`storage::Texts`), if `t` is a character string type, which a record
 /// writes as its text (a CHARACTER string's then padded as it is read, so
-/// as LIKE sees it), and every chunk's encoding holds text: each chunk's
-/// rows gathered into one vector of octets, judged once
-/// (`texts::Gathered`), as their chunks' entries and each row's code among
-/// them where a chunk of the run shares entries among its rows.
+/// as LIKE sees it), and every chunk's encoding holds text. Each chunk's
+/// rows are gathered into one vector of octets, judged once
+/// (`texts::Gathered`). Where a chunk of the run shares entries among its
+/// rows, they are gathered as their chunks' entries and each row's code
+/// among them.
 ///
 /// # Errors
 ///
@@ -537,8 +553,8 @@ pub fn texts<S: Seal>(
 }
 
 /// \[DESIGN\] Column `c`, of type `t`, of the rows at positions `from` to
-/// `to` of `group`: as integers, approximate numbers, datetimes, truth
-/// values or text if it is of them, each chunk read a run at a time, else
+/// `to` of `group`. It is read as integers, approximate numbers, datetimes,
+/// truth values or text if it is of them, each chunk read a run at a time, else
 /// as values.
 ///
 /// # Errors
@@ -567,3 +583,8 @@ pub fn column_of_run<S: Seal>(
     }
     Ok(Column::from(values(group, (pages, prepared), (c, t), (from, to))?))
 }
+
+// Unit tests of columns of distinct types read as their source types'
+// columns are (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests;

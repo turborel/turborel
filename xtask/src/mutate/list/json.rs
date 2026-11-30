@@ -1,5 +1,5 @@
 //! The mutations of SQL/JSON (RULES.md R-TEST-9, D84) but its path
-//! language's (`json_path.rs`): of the query operators, what ON ERROR
+//! language's (`json_path.rs`). Of the query operators, what ON ERROR
 //! replaces, lax mode's unwrapping, the wrappers, JSON_VALUE of two items
 //! and its DEFAULTs evaluated only when taken, JSON_EXISTS's behaviors,
 //! the 22001 of serialization, and the Syntax Rules the binder and parser
@@ -55,7 +55,7 @@ pub const JSON: [Mutation; 37] = [
     Mutation {
         name: "json-starts-with-of-format-json",
         package: Package::Core,
-        breaks: "§9.46 SR8 lets the initial of starts with be an argument FORMAT JSON",
+        breaks: "the initial of starts with may be an argument FORMAT JSON, against §9.46 SR8",
         file: "src/binder/json.rs",
         original: "if argument.input.format.is_some() || !t.is_character() {",
         replacement: "if !t.is_character() {",

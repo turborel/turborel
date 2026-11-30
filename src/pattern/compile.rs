@@ -16,9 +16,9 @@ use crate::error::Result;
 /// single variables.
 pub(super) const MAX_PERMUTE: usize = 8;
 
-/// \[DESIGN\] The most instructions a program has, some tens of
-/// megabytes, so nested PERMUTEs cannot exhaust memory. A PERMUTE of
-/// `MAX_PERMUTE` variables takes about 400,000.
+/// \[DESIGN\] The most instructions a program has, so nested PERMUTEs
+/// cannot exhaust memory. A PERMUTE of `MAX_PERMUTE` variables takes about
+/// 400,000, ten for each of its 40,320 alternatives.
 pub(super) const MAX_INSTRUCTIONS: usize = 1 << 19;
 
 /// \[DESIGN\] How deep patterns may nest, so compiling, which recurses
@@ -58,8 +58,9 @@ pub(super) enum Instr {
         /// Its counter.
         slot: usize,
     },
-    /// [§9.41 GR6b, GR6c] Between iterations: another (the next
-    /// instruction) or none (`exit`), the more preferred unless reluctant.
+    /// [§9.41 GR6b, GR6c] The choice between iterations. Another iteration
+    /// (the next instruction) is preferred to none (`exit`), unless the
+    /// quantifier is reluctant.
     RepeatLoop {
         /// Its counter.
         slot: usize,
@@ -77,7 +78,7 @@ pub(super) enum Instr {
         /// Its counter.
         slot: usize,
     },
-    /// [§9.41 GR6b i] An iteration ends; one past the first `min` that
+    /// [§9.41 GR6b i] An iteration ends. One past the first `min` that
     /// mapped no row is the last.
     RepeatNext {
         /// Its counter.
@@ -91,7 +92,7 @@ pub(super) enum Instr {
     },
 }
 
-/// A program: its instructions, and how many counters they use.
+/// A program, its instructions and the counters they use.
 #[derive(Debug, Clone)]
 pub(super) struct Code {
     /// The instructions, the search matching on reaching their end.
@@ -100,7 +101,7 @@ pub(super) struct Code {
     pub(super) slots: usize,
 }
 
-/// Where a pattern is compiled: how deep it nests and whether a `{- -}`
+/// Where a pattern is compiled, as how deep it nests and whether a `{- -}`
 /// holds it.
 #[derive(Debug, Clone, Copy)]
 struct Within {
@@ -227,7 +228,7 @@ impl Code {
         Ok(())
     }
 
-    /// [§7.9 SR21] PERMUTE: the alternation of the concatenations of
+    /// [§7.9 SR21] PERMUTE, the alternation of the concatenations of
     /// `patterns` in each order, the orders taken lexicographically.
     fn permute(&mut self, patterns: &[Pattern], within: Within) -> Result<()> {
         if patterns.len() > MAX_PERMUTE {
@@ -262,8 +263,7 @@ pub(super) fn permutations(n: usize) -> Vec<Vec<usize>> {
 /// Turns `order` into the permutation that follows it lexicographically,
 /// false if it is the last.
 fn next_permutation(order: &mut [usize]) -> bool {
-    let pairs = order.windows(PAIR).collect::<Vec<_>>();
-    let Some(pivot) = pairs.iter().rposition(|w| w.first() < w.get(1)) else { return false };
+    let Some(pivot) = order.windows(PAIR).rposition(|w| w.first() < w.get(1)) else { return false };
     let Some(&low) = order.get(pivot) else { return false };
     let Some(swap) = order.iter().rposition(|&x| x > low) else { return false };
     order.swap(pivot, swap);

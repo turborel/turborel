@@ -14,18 +14,18 @@ DROP USER: drop a user of the database *(extension)*
 
 ## DESCRIPTION
 
-DROP USER drops a user: no client may sign in as it by a password from
+DROP USER drops a user. No client may sign in as it by a password from
 then on. What its authorization identifier owns stays, as do the
-privileges granted to it: an identifier is a name, not a user, and a
+privileges granted to it. An identifier is a name, not a user, and a
 user of the identifier made again has them. Each session signed in as
 it ends at its next statement, refused (SQLSTATE 28000), its transaction
 rolled back and its connection closed.
 
-It is made at once, apart from any transaction: no ROLLBACK undoes it.
+It is made at once, apart from any transaction, so no ROLLBACK undoes it.
 
 ## RULES
 
-1. The session has no transaction open: COMMIT or ROLLBACK first.
+1. The session has no transaction open. COMMIT or ROLLBACK first.
 2. Its user is the database's owner.
 3. The user exists, and is not the database's owner. The owner is
    changed by the operator, with `turboreld user owner`

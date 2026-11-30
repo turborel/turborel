@@ -24,13 +24,13 @@ refuses the drop while a view, a constraint, an assertion, a generated
 column or a routine compares, sorts or groups values of the type.
 CASCADE drops those first.
 
-DROP ORDERING runs within the session's transaction: ROLLBACK undoes
+DROP ORDERING runs within the session's transaction, so ROLLBACK undoes
 it.
 
 ## RULES
 
 1. The type has an ordering, and its user owns the type.
-2. RESTRICT: nothing depends on the ordering.
+2. With RESTRICT, nothing depends on the ordering.
 
 ## PRIVILEGES
 

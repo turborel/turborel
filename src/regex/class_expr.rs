@@ -1,7 +1,7 @@
-//! A character class expression read [XSD 1.1 Part 2 §G.4.1 \[75\]-\[82\]]:
-//! a positive or negative character group, of single characters, ranges
-//! and character class escapes, less the class a subtraction names, with
-//! the rules that tell a hyphen's meaning.
+//! A character class expression read [XSD 1.1 Part 2 §G.4.1 \[75\]-\[82\]].
+//! It is a positive or negative character group, of single characters,
+//! ranges and character class escapes, less the class a subtraction names.
+//! The rules that tell a hyphen's meaning are here too.
 
 use super::class::CharSet;
 use super::parse::{Escaped, MAX_NESTING, Parser};
@@ -61,9 +61,9 @@ impl Parser<'_> {
         Ok(set)
     }
 
-    /// [§G.4.1 \[79\]-\[81\]] A `charGroupPart`: a `singleChar`, a
-    /// `charRange` or a `charClassEsc`, under the flag `i` a single
-    /// character or range with its case variants.
+    /// [§G.4.1 \[79\]-\[81\]] A `charGroupPart`, which is a `singleChar`, a
+    /// `charRange` or a `charClassEsc`. Under the flag `i` a single
+    /// character or range takes its case variants.
     fn group_part(&mut self) -> Result<CharSet> {
         let (start, unescaped_hyphen) = match self.part()? {
             Part::Class(set) => return Ok(set),
@@ -96,7 +96,7 @@ impl Parser<'_> {
         Ok(self.cased(CharSet::of(vec![(u32::from(start), u32::from(end))])))
     }
 
-    /// The `singleChar` or `charClassEsc` next: `SingleCharNoEsc` any
+    /// The `singleChar` or `charClassEsc` next. `SingleCharNoEsc` is any
     /// character but `[` and `]` [§G.4.1 \[82\]].
     fn part(&mut self) -> Result<Part> {
         let Some(c) = self.next() else { return Err(self.invalid("a '[' is not closed")) };

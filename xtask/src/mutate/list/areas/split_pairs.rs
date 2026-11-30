@@ -1,5 +1,5 @@
 //! The mutations of a pair's partition merged and grouped again a
-//! sub-part at a time (RULES.md R-TEST-9, D1326): which groups a
+//! sub-part at a time (RULES.md R-TEST-9, D1326) cover which groups a
 //! sub-part takes, which partitions are split, what the sub-parts'
 //! second tables merge, which set functions allow it, the order the
 //! partition's groups are given in, how often a pair's side is taken

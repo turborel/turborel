@@ -1,6 +1,6 @@
 //! USAGE on a collation taken away [ISO/IEC 9075-2:2023 §11.2, §11.44,
-//! §12.7; ISO/IEC 9075:1992 §11.37; RULES.md D60]: the columns reverted, in
-//! what order, and what is refused.
+//! §12.7; ISO/IEC 9075:1992 §11.37; RULES.md D60]. The tests cover the
+//! columns reverted, in what order, and what is refused.
 
 use std::sync::Arc;
 
@@ -25,9 +25,9 @@ fn refused(result: Result<turborel::db::Completion, SqlError>) -> (Option<Code>,
     (e.as_ref().map(|e| e.code), e.map(|e| e.sqlstate().as_str().to_owned()).unwrap_or_default())
 }
 
-/// Schema A holds collation FOLD, case-insensitive and NO PAD, and grants
-/// USAGE on it to B (and C, if `also_c`); B has table T of it, unique, Bob
-/// in it.
+/// Schema A holds collation FOLD, case-insensitive and NO PAD, and its own
+/// table OWN of it, Ann in it. A grants USAGE on FOLD to B, and to C if
+/// `also_c`. B has table T of it, unique, Bob in it.
 fn granted(db: &Database, also_c: bool) {
     db.schema(
         "CREATE SCHEMA AUTHORIZATION A
@@ -88,7 +88,7 @@ fn revoke_usage_reverts_impacted_columns_12_7() {
 /// Verifies: [EXTENSION] RULES.md R-ERR-5, [ISO/IEC 9075:1992 §11.37 SR1;
 /// ISO/IEC 9075-2:2023 §10.7 SR1] a REVOKE with CASCADE of other than USAGE,
 /// or of no collation a definition made, is refused before a row is
-/// copied: the transaction goes on, its table of the collation still.
+/// copied. The transaction goes on, its table of the collation still.
 #[test]
 fn a_revoke_usage_refused_leaves_no_effect() {
     let db = Database::new();
@@ -117,7 +117,7 @@ fn a_revoke_usage_failing_on_a_later_table_only_rolls_back() {
     let a = db.session("A");
     assert_eq!(refused(a.run("REVOKE USAGE ON COLLATION A.FOLD FROM B CASCADE")).0, Some(Code::Constraint), "equal once padded");
     assert_eq!(a.commit().err().map(|e| e.code), Some(Code::CommitFailed));
-    a.rollback().ok();
+    a.rollback().unwrap();
     assert_eq!(query(&b, "SELECT C FROM T WHERE C = 'BOB'"), ["Bob"]);
     assert_eq!(query(&b, "SELECT COUNT(*) FROM U"), ["2"]);
 }
@@ -126,9 +126,10 @@ fn a_revoke_usage_failing_on_a_later_table_only_rolls_back() {
 /// ISO/IEC 9075:1992 §11.8] a table referencing one reverted after it,
 /// whatever their names, is checked again once both are, so a key that no
 /// longer holds by the default fails the statement (SQLCODE -201); one that
-/// holds is checked by the default after. Regression test (R-TEST-7):
-/// the referencing table, first by name, was checked against the
-/// referenced one still of the collation, and a key left dangling.
+/// holds is checked by the default after. Regression test (R-TEST-7).
+/// Without the fix the referencing table, first by name, was checked
+/// against the referenced one still of the collation, and a key was left
+/// dangling.
 #[test]
 fn a_referencing_table_is_checked_once_its_parent_reverts() {
     for revoking in [false, true] {
@@ -143,7 +144,7 @@ fn a_referencing_table_is_checked_once_its_parent_reverts() {
         let a = db.session("A");
         let statement = if revoking { "REVOKE USAGE ON COLLATION A.FOLD FROM B CASCADE" } else { "DROP COLLATION A.FOLD CASCADE" };
         assert_eq!(refused(a.run(statement)).0, Some(Code::Constraint), "bob is not Bob by the default");
-        a.rollback().ok();
+        a.rollback().unwrap();
         b.run("UPDATE C SET K = 'Bob'").unwrap();
         b.commit().unwrap();
         a.run(statement).unwrap();
@@ -154,8 +155,8 @@ fn a_referencing_table_is_checked_once_its_parent_reverts() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.7 GR12ad] a table of a
 /// schema keeping USAGE whose foreign key references a table reverted is
-/// checked again: a key no longer matching fails the statement (SQLCODE
-/// -201); one matching holds after by the referenced column's default.
+/// checked again. A key no longer matching fails the statement (SQLCODE
+/// -201). One matching holds after by the referenced column's default.
 #[test]
 fn a_one_sided_revert_checks_the_key_again() {
     let db = Database::new();
@@ -168,7 +169,7 @@ fn a_one_sided_revert_checks_the_key_again() {
     a.run("INSERT INTO CH VALUES ('bob')").unwrap();
     a.commit().unwrap();
     assert_eq!(refused(a.run("REVOKE USAGE ON COLLATION A.FOLD FROM B CASCADE")).0, Some(Code::Constraint));
-    a.rollback().ok();
+    a.rollback().unwrap();
     a.run("UPDATE CH SET K = 'Bob'").unwrap();
     a.run("REVOKE USAGE ON COLLATION A.FOLD FROM B CASCADE").unwrap();
     a.commit().unwrap();
@@ -177,12 +178,12 @@ fn a_one_sided_revert_checks_the_key_again() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.7 GR12a, GR12c, GR12t,
 /// GR12v; ISO/IEC 9075:1992 §11.37 SR13, SR14, SR18] a view and a CHECK of
-/// a schema left without USAGE that name the collation are abandoned:
-/// RESTRICT is refused (SQLSTATE 2B000), CASCADE drops them; the owner's
-/// own view naming it stays.
+/// a schema left without USAGE that name the collation are abandoned.
+/// RESTRICT is refused (SQLSTATE 2B000), and CASCADE drops them. The
+/// owner's own view naming it stays.
 ///
-/// Regression test (R-TEST-7): the refusal of abandoning gave SQLSTATE
-/// 42000, not 2B000 [ISO/IEC 9075-2:2023 §12.7 GR12q].
+/// Regression test (R-TEST-7). Without the fix the refusal of abandoning
+/// gave SQLSTATE 42000, not 2B000 [ISO/IEC 9075-2:2023 §12.7 GR12q].
 #[test]
 fn revoke_usage_abandons_what_names_the_collation_12_7() {
     let db = Database::new();
@@ -209,10 +210,9 @@ fn revoke_usage_abandons_what_names_the_collation_12_7() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.37 SR7, SR18; ISO/IEC
 /// 9075-2:2023 §12.7 GR12q] a grant option taken from B takes the grant B
-/// made C with it: RESTRICT is refused, first for C's column impacted
-/// (SQLSTATE 2B000), then, with none, for the grant lost (2B000 too);
-/// CASCADE
-/// reverts C's column, and C holds USAGE no longer while B does.
+/// made C with it. RESTRICT is refused, first for C's column impacted
+/// (SQLSTATE 2B000), then, with none, for the grant lost (2B000 too).
+/// CASCADE reverts C's column, and C holds USAGE no longer while B does.
 #[test]
 fn a_grant_option_lost_takes_a_collations_grants_with_it_11_37() {
     let db = Database::new();
@@ -292,8 +292,9 @@ fn drop_collation_reverts_another_owners_table_11_44() {
 
 /// Verifies: [DESIGN] RULES.md D25, D33, [ISO/IEC 9075-2:2023 §12.7 GR12ad]
 /// a REVOKE with CASCADE committed survives reopening, after a close and
-/// from the log alone: the reverted table is of the default, its UNIQUE by
-/// it; one left uncommitted at a failure leaves the table of the collation.
+/// from the log alone. The reverted table is of the default, and so is its
+/// UNIQUE. One left uncommitted at a failure leaves the table of the
+/// collation.
 #[test]
 fn a_revoke_usage_survives_reopening() {
     for closed in [true, false] {

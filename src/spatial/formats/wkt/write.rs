@@ -2,13 +2,15 @@
 //! 13249-3:2016 (DIS, SC32 N2593) §5.1.67. Keywords are upper case, a
 //! nested keyword repeats the outermost `<z m>` where the grammar allows
 //! one (rule ai), numbers take their shortest exact decimal form, a NaN
-//! number or point is `EMPTY`, and angles are in radians.
+//! number or point is `EMPTY`, and angles are in radians. Writing to a
+//! `String` cannot fail, so the results of `write!` are dropped.
 //!
 //! [`write_simple`] writes the form of Simple feature access instead [OGC
 //! 06-103r4 §7.2], which differs only for a triangle, a polyhedral surface
-//! and a TIN: a triangle as the `<polygon text>` of its ring, the others'
-//! patches as `<polygon text>`s with no PATCHES, a TIN's elements and
-//! maximum side length left out, as that form has none (RULES.md D136).
+//! and a TIN. A triangle is the `<polygon text>` of its ring. The others'
+//! patches are `<polygon text>`s with no PATCHES. A TIN's elements and
+//! maximum side length are left out, as that form has none (RULES.md
+//! D136).
 
 use crate::spatial::curves::types::{Clothoid, Coord, Curve, Dims, Elliptical, Measures, Nurbs, Placement, Spiral, Vector, without_m};
 use crate::spatial::formats::tree::{Body, Collection, Element, Geometry, Kind, Ring, Rings, Surface, Tin};
@@ -97,7 +99,7 @@ impl Writer {
         }
     }
 
-    /// `<point text>`: `EMPTY` for no point or a NaN one.
+    /// `<point text>`, `EMPTY` for no point or a NaN one.
     fn point_text(&mut self, p: Option<Coord>, dims: Dims) {
         match p.filter(|q| !q.x.is_nan()) {
             Some(q) => {
@@ -139,7 +141,7 @@ impl Writer {
         }
     }
 
-    /// `<curve text>`: a line string bare, any other with its keyword.
+    /// `<curve text>`, a line string bare and any other with its keyword.
     fn curve_text(&mut self, c: &Curve) {
         if let Curve::LineString(points) = c {
             self.points(points);
@@ -264,8 +266,8 @@ impl Writer {
         self.list(rings, Writer::points);
     }
 
-    /// `<triangle text>`: the ring's first three points; of Simple feature
-    /// access, the `<polygon text>` of the ring.
+    /// `<triangle text>`, the ring's first three points. In the form of
+    /// Simple feature access it is the `<polygon text>` of the ring.
     fn triangle(&mut self, ring: &Ring) {
         if self.simple {
             let rings = if ring.is_empty() { Vec::new() } else { vec![ring.clone()] };
@@ -277,7 +279,7 @@ impl Writer {
         self.list(corners, |w, p| w.point(*p, dims));
     }
 
-    /// `<surface text>` or `<shell text>`: a polygon bare, any other with
+    /// `<surface text>` or `<shell text>`, a polygon bare and any other with
     /// its keyword and no `<z m>`.
     fn surface_text(&mut self, s: &Surface) {
         if let Surface::Polygon(rings) = s {
@@ -300,8 +302,8 @@ impl Writer {
         }
     }
 
-    /// A polyhedral surface's patches: `(PATCHES (POLYGON ..., ...))`, or
-    /// of Simple feature access `(<polygon text>, ...)`.
+    /// A polyhedral surface's patches, `(PATCHES (POLYGON ..., ...))`, or
+    /// `(<polygon text>, ...)` in the form of Simple feature access.
     fn polyhedral(&mut self, patches: &[Rings]) {
         if self.simple {
             self.list(patches, Writer::polygon);

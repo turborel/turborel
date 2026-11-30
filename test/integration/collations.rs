@@ -1,11 +1,12 @@
 //! Collations [ISO/IEC 9075-2:2023 §4.3.6, §9.15, §10.7, §11.43; RULES.md
-//! D60]: what orders and compares by one, and what is refused.
+//! D60]. The tests cover what orders and compares by one, and what is
+//! refused.
 
 use turborel::db::{Cursor, Database, Session};
 use turborel::error::Code;
 
-/// Schema A: P, whose NAME is unique under CASE_INSENSITIVE; W, whose WORD
-/// orders by UNICODE; and N, of a plain column. P holds Bob and Ann.
+/// Schema A with P, whose NAME is unique under CASE_INSENSITIVE, W, whose
+/// WORD orders by UNICODE, and N, of a plain column. P holds Bob and Ann.
 fn collated() -> Database {
     let db = Database::new();
     db.schema(
@@ -35,7 +36,7 @@ fn query(s: &Session, sql: &str) -> Vec<String> {
     lines(s.open_cursor(sql).unwrap())
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.6, §13.1] ORDER BY is by a
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.6, §10.10] ORDER BY is by a
 /// column's collation; a column of none by scalar value; COLLATE overrides
 /// either, in either direction.
 #[test]
@@ -50,7 +51,7 @@ fn order_by_follows_the_collation_9_15() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D60, [ISO/IEC 9075:1992 §11.7] UNIQUE is by
-/// the column's collation: `bob` is a duplicate of `Bob`, refused, and the
+/// the column's collation. `bob` is a duplicate of `Bob`, refused, and the
 /// statement leaves no effect; another name is taken.
 #[test]
 fn unique_follows_the_collation_11_7() {
@@ -359,9 +360,10 @@ fn trims_follow_the_source_collation_6_33() {
 }
 
 /// Verifies: [EXTENSION] RULES.md R-ERR-5, [ISO/IEC 9075-2:2023 §11.44 SR4] a
-/// DROP COLLATION refused leaves no effect, in the transaction that goes on:
-/// its table's rows and collation are as they were, for a statement after
-/// (a defect: RESTRICT reverted the columns before it refused).
+/// DROP COLLATION refused leaves no effect in the transaction that goes on.
+/// Its table's rows and collation are as they were for a statement after.
+/// Regression test (R-TEST-7). Without the fix RESTRICT reverted the
+/// columns before it refused.
 #[test]
 fn a_drop_collation_refused_leaves_no_effect() {
     let db = Database::new();
@@ -401,7 +403,7 @@ fn a_drop_collation_failing_on_a_later_table_only_rolls_back() {
     a.commit().unwrap();
     assert_eq!(a.run("DROP COLLATION A.TIGHT CASCADE").err().map(|e| e.code), Some(Code::Constraint), "equal once padded");
     assert_eq!(a.commit().err().map(|e| e.code), Some(Code::CommitFailed));
-    a.rollback().ok();
+    a.rollback().unwrap();
     assert_eq!(query(&a, "SELECT C FROM T1"), ["kept"]);
     assert_eq!(query(&a, "SELECT COUNT(*) FROM T2"), ["2"]);
     assert_eq!(query(&a, "SELECT COLLATION FOR (C) FROM T1"), ["A.TIGHT"]);

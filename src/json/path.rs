@@ -1,5 +1,5 @@
-//! The SQL/JSON path language [ISO/IEC 9075-2:2023 §9.45, §9.46]: the
-//! text of a path expression read to its syntax tree (`json/path/ast.rs`).
+//! The SQL/JSON path language [ISO/IEC 9075-2:2023 §9.45, §9.46]. Here the
+//! text of a path expression is read to its syntax tree (`json/path/ast.rs`).
 //!
 //! [§9.45 SR2] The text is split into tokens by the lexical rules of
 //! ECMAScript 5.1 the standard adopts, as it modifies them
@@ -9,7 +9,7 @@
 //! `json/path/parse/method.rs` for item methods). Syntax Rules 4 and 8
 //! need the PASSING clause, and are not checked here.
 //!
-//! [§9.45 SR2d] No word is reserved: the lexer yields every word as an
+//! [§9.45 SR2d] No word is reserved. The lexer yields every word as an
 //! identifier, and the parser takes it as a key word only where the Format
 //! has one. A `<JSON path key name>` is never followed by `(` [NOTE 483],
 //! so `$.type` is the member `type`, `$.type()` the item method.
@@ -29,15 +29,14 @@ pub use parse::parse_path;
 
 use crate::error::{Code, SqlError};
 
-/// \[DESIGN\] How deep a path expression nests at most: parentheses,
-/// filters, subscripts, signs and negations around what is read, and the
-/// nodes of its syntax tree, so the parser's recursion and every walk of
-/// the tree, the evaluator's and the binder's, are bounded (RULES.md
-/// R-CF-6, D84). §9.46 sets no limit, so one deeper is SQLCODE -900
-/// (D18). The value is no measurement: it is the bound regular
+/// \[DESIGN\] How deep a path expression nests at most. That counts the
+/// parentheses, filters, subscripts, signs and negations around what is
+/// read, and the nodes of its syntax tree. So the parser's recursion and
+/// every walk of the tree, the evaluator's and the binder's, are bounded
+/// (RULES.md R-CF-6, D84). §9.46 sets no limit, so one deeper is SQLCODE
+/// -900 (D18). The value is no measurement. It is the bound regular
 /// expressions nest to, `regex::parse::MAX_NESTING`, and the SQL parser's
-/// `MAX_NESTING_DEPTH`, which `parser.rs` checks on a 1 MiB stack; no
-/// stack has been measured for a path this deep.
+/// `MAX_NESTING_DEPTH`, which `parser.rs` checks on a 1 MiB stack.
 const MAX_PATH_NESTING: usize = 64;
 
 /// [§9.45 SR4] What a `<JSON path identifier>` that is a variable begins
@@ -128,7 +127,7 @@ fn lexical(at: usize, why: &str) -> SqlError {
 }
 
 /// The error of a path expression that does not conform to `<JSON path
-/// expression>` [§9.46 SR3]: at character `at`, where `expected` was to
+/// expression>` [§9.46 SR3]. At character `at`, where `expected` was to
 /// be, is `found` (RULES.md D24).
 fn syntax(at: usize, expected: &str, found: &str) -> SqlError {
     SqlError::new(

@@ -18,8 +18,8 @@
 //! is taken, whose values alike are one value, so no collation or zone
 //! tells them apart. An index whose first columns the
 //! filter fixes and whose next is the column then gives the rows in the
-//! sort's order, and FETCH FIRST stops at the first (`physical/ordered.rs`),
-//! where the aggregation read every row. A read stopped so evaluates the
+//! sort's order, and FETCH FIRST stops at the first (`physical/ordered.rs`)
+//! where the aggregation would read every row. A read stopped so evaluates the
 //! filter of fewer rows, so it is taken only over a table's rows filtered
 //! by a condition that cannot raise.
 
@@ -63,8 +63,8 @@ impl Rule for ExtremesByOrder {
 }
 
 /// Of `agg`, MIN or MAX of a column whose values alike are one value
-/// (`one_value`) with neither a filter
-/// nor an inverse distribution: the column, and whether it is MAX.
+/// (`one_value`) with neither a filter nor an inverse distribution, the
+/// column and whether it is MAX.
 fn extreme_of(agg: &AggCall) -> Option<(usize, bool)> {
     let name = agg.func.0.name();
     let descending = if name == kw::MAX {
@@ -78,8 +78,8 @@ fn extreme_of(agg: &AggCall) -> Option<(usize, bool)> {
     one_value(&agg.result).then_some((*column, descending))
 }
 
-/// Whether values of `t` alike are one value: an exact number, a date, or
-/// a time or timestamp without time zone. Two strings alike may differ by
+/// Whether values of `t` alike are one value. They are of an exact number, a
+/// date, or a time or timestamp without time zone. Two strings alike may differ by
 /// their collation, two numbers approximate by their sign of zero, and two
 /// times with time zone by their zone.
 fn one_value(t: &DataType) -> bool {
@@ -87,8 +87,8 @@ fn one_value(t: &DataType) -> bool {
 }
 
 /// Whether a conjunct of `cond`, over the column `column` of a row of
-/// `width` alone, is not true of its null: false or unknown, evaluated on
-/// a row of nulls, so no row the filter keeps holds a null there. One whose
+/// `width` alone, is not true of its null. It is false or unknown, evaluated
+/// on a row of nulls, so no row the filter keeps holds a null there. One whose
 /// evaluation fails, or needs a subquery, is not known to be.
 fn rejects_null_of(cond: &Cond, column: usize, width: usize) -> bool {
     let mut conjuncts = Vec::new();
@@ -103,7 +103,7 @@ fn rejects_null_of(cond: &Cond, column: usize, width: usize) -> bool {
 }
 
 /// The table whose rows `plan` is, if it is them, or them filtered by a
-/// condition that cannot raise, and that condition: none of an input
+/// condition that cannot raise, and that condition. It is none of an input
 /// already limited, which the rule made.
 pub(super) fn table_rows(plan: &LogicalPlan) -> Option<(&QualifiedName, Option<&Cond>)> {
     let (cond, rows) = if let LogicalPlan::Filter { cond, input } = plan { (Some(cond), &**input) } else { (None, plan) };

@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The DEBUG privilege on SQL-invoked routines (RULES.md
-//! D1000 to D1002): granted and revoked as EXECUTE is [ISO/IEC 9075-2:2023
+//! D1000 to D1002). It is granted and revoked as EXECUTE is [ISO/IEC 9075-2:2023
 //! §12.2, §12.7], held by the owner by no grant, shown in
 //! ROUTINE_PRIVILEGES, and kept across reopening.
 
@@ -8,7 +8,7 @@ use turborel::error::Code;
 
 use crate::common::Scratch;
 
-/// Schema A, owned by A: T (K) and procedure P, function F.
+/// Schema A, owned by A, with T (K), procedure P and function F.
 fn owned() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER)").unwrap();
@@ -29,7 +29,7 @@ fn rows(s: &Session, query: &str) -> Vec<String> {
     out
 }
 
-/// Each DEBUG on routines of schema A: routine, grantee, grantor and
+/// Each DEBUG on routines of schema A, as routine, grantee, grantor and
 /// grantability, in order.
 fn debugs(s: &Session) -> Vec<String> {
     rows(
@@ -39,10 +39,10 @@ fn debugs(s: &Session) -> Vec<String> {
     )
 }
 
-/// Verifies: [EXTENSION] RULES.md D1000: GRANT DEBUG on a procedure, a
+/// Verifies: [EXTENSION] RULES.md D1000. GRANT DEBUG on a procedure, a
 /// function or a routine, by its name, its parameters' types or its
 /// specific name, is shown in ROUTINE_PRIVILEGES as DEBUG, and REVOKE takes
-/// it away. MC/DC of the routine type: PROCEDURE names P and not F.
+/// it away. MC/DC of the routine type shows PROCEDURE names P and not F.
 #[test]
 fn debug_is_granted_and_revoked() {
     let db = owned();
@@ -65,7 +65,7 @@ fn debug_is_granted_and_revoked() {
     assert_eq!(rows(&a, execute), ["C"], "EXECUTE granted beside it");
 }
 
-/// Verifies: [EXTENSION] RULES.md D1002: ALL PRIVILEGES on a routine is
+/// Verifies: [EXTENSION] RULES.md D1002. ALL PRIVILEGES on a routine is
 /// EXECUTE alone, the standard's privileges, granting and revoking no
 /// DEBUG.
 #[test]
@@ -79,7 +79,7 @@ fn all_privileges_leaves_debug() {
     assert_eq!(debugs(&a), ["P,B,A,NO"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D1001: the owner holds DEBUG by no grant,
+/// Verifies: [EXTENSION] RULES.md D1001. The owner holds DEBUG by no grant,
 /// grantably; one without it may not grant it (SQLCODE -104); one granted
 /// it without the grant option is warned (SQLSTATE 01007) and grants
 /// nothing; one with it grants it on.
@@ -102,7 +102,7 @@ fn debug_is_granted_on_by_its_grant_option() {
     assert_eq!(debugs(&a), ["P,B,A,YES"], "A sees its own grant, not B's");
 }
 
-/// Verifies: [EXTENSION] RULES.md D1000: REVOKE DEBUG with RESTRICT of a
+/// Verifies: [EXTENSION] RULES.md D1000. REVOKE DEBUG with RESTRICT of a
 /// grant another was granted on by is refused (SQLSTATE 2B000); with
 /// CASCADE both go; GRANT OPTION FOR takes the grant option alone and the
 /// grants made by it; revoking what was not granted warns (01006).
@@ -126,8 +126,8 @@ fn debug_revokes_cascade() {
     assert_eq!(a.run("REVOKE DEBUG ON PROCEDURE P FROM B CASCADE").unwrap().sqlstate().as_str(), "01006");
 }
 
-/// Verifies: [EXTENSION] RULES.md D1000: DEBUG is a routine's privilege
-/// alone: of a table, a module's routine or a module it is refused
+/// Verifies: [EXTENSION] RULES.md D1000. DEBUG is a routine's privilege
+/// alone. Of a table, a module's routine or a module it is refused
 /// (SQLCODE -103), and USAGE is refused of a routine.
 #[test]
 fn debug_is_of_routines_alone() {
@@ -140,15 +140,15 @@ fn debug_is_of_routines_alone() {
         "GRANT DEBUG ON MODULE SHOP TO B",
         "GRANT DEBUG ON FUNCTION SHOP_F TO B",
     ] {
-        if refused.contains("SHOP") {
-            a.run("CREATE MODULE SHOP FUNCTION SHOP_F () RETURNS INTEGER CONTAINS SQL RETURN 1; END MODULE").ok();
+        if refused.contains("MODULE SHOP") {
+            a.run("CREATE MODULE SHOP FUNCTION SHOP_F () RETURNS INTEGER CONTAINS SQL RETURN 1; END MODULE").unwrap();
             a.commit().unwrap();
         }
         assert_eq!(a.run(refused).unwrap_err().code, Code::SyntaxRule, "{refused}");
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D1000: a grant of DEBUG is kept across
+/// Verifies: [EXTENSION] RULES.md D1000. A grant of DEBUG is kept across
 /// reopening, by its logged statement without a checkpoint and by the
 /// snapshot after one.
 #[test]

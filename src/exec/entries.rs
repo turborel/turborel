@@ -1,5 +1,5 @@
-//! The rows of a table access, with their ids: the object rows of a
-//! searched UPDATE or DELETE [X3.135-1986 §8.12 GR1, §8.5 GR1], and the
+//! The rows of a table access, with their ids. They are the object rows of
+//! a searched UPDATE or DELETE [X3.135-1986 §8.12 GR1, §8.5 GR1], and the
 //! rows an updatable cursor may cover.
 
 use crate::exec::{Db, Opening};
@@ -23,7 +23,7 @@ use crate::storage::{Conjunction, Near, Row, RowId, TableStorage, row_id_of};
 use crate::txn::{TxId, checked, counted};
 use crate::value::{DataType, Value};
 
-/// What the fetches of one scan of an index share: the columns they read,
+/// What the fetches of one scan of an index share, the columns they read,
 /// chosen once, and what the table keeps from read to read.
 pub(in crate::exec) struct Reading {
     columns: Option<Vec<usize>>,
@@ -70,9 +70,10 @@ impl Reading {
         }
     }
 
-    /// Independent projected probes can change from sparse to clustered
-    /// row ids. Renew the leaf trial without dropping the transaction's
-    /// cached bookkeeping or the row-byte allocation.
+    /// Readies a projected scan for its next probe, whose row ids may lie
+    /// close together where the last's did not. Its count of reads its page
+    /// did not answer starts again, and the page and the row's bytes are
+    /// kept.
     pub(in crate::exec) fn next_probe(&mut self) {
         if self.projection.is_some() {
             self.near.misses = 0;
@@ -80,8 +81,8 @@ impl Reading {
     }
 
     /// For the scan of index `ix` by a statement that reads only `needed`
-    /// and the columns the index's key reads, if it names them; else every
-    /// column.
+    /// and the columns the index's key reads, if it names them, or else
+    /// every column.
     pub(in crate::exec) fn of(ix: &KeyShape, needed: Option<&[usize]>, projection: Option<Arc<dyn KeyProjection>>) -> Reading {
         let columns = needed.map(|needed| {
             let mut read: Vec<usize> = needed.iter().chain(&ix.reads).copied().collect();
@@ -93,7 +94,7 @@ impl Reading {
     }
 
     /// It, taking back the entries of rows gone for every reader by
-    /// `pruning` (RULES.md D837): none of an index whose entries are
+    /// `pruning` (RULES.md D837). It takes back none of an index whose entries are
     /// projections of the keys, which its rows' keys are not.
     pub(in crate::exec) fn pruned(mut self, pruning: Option<Pruning>) -> Reading {
         self.pruning = pruning.filter(|_| self.projection.is_none());
@@ -102,7 +103,7 @@ impl Reading {
 }
 
 /// Row `id` of `storage`, as `tx` sees it, if that version has `key` in the
-/// index `ix`: an index holds the entries of versions `tx` may not
+/// index `ix`. An index holds the entries of versions `tx` may not
 /// see (`Index`). Of a statement that reads only some columns, only those
 /// are read (`TableStorage::get_columns`).
 pub(in crate::exec) fn fetch(
@@ -139,16 +140,16 @@ fn fetched(counts: &mut [usize; 3]) {
 }
 
 /// \[DESIGN\] (RULES.md D821) As `fetch`, of an entry whose key is the
-/// bytes `key` of columns of `types`, of an index `fetch` checks in place:
-/// the row's key columns are encoded as the index made its entry of them,
-/// and the two compared as bytes. Equal bytes are of equal values; bytes
+/// bytes `key` of columns of `types`, of an index `fetch` checks in place.
+/// The row's key columns are encoded as the index made its entry of them,
+/// and the two compared as bytes. Equal bytes are of equal values. Bytes
 /// not equal are decoded and compared as `fetch` compares, so it keeps
 /// every row `fetch` keeps, and no other.
 ///
 /// # Errors
 ///
-/// As `TableStorage::get_near`; as `encode_key` for a row whose key no
-/// index could hold; SQLCODE -916 for an entry whose key is malformed.
+/// As `TableStorage::get_near`, as `encode_key` for a row whose key no
+/// index could hold, or SQLCODE -916 for an entry whose key is malformed.
 pub(in crate::exec) fn fetch_encoded(
     storage: &dyn TableStorage,
     ix: &KeyShape,
@@ -174,11 +175,11 @@ pub(in crate::exec) fn fetch_encoded(
 }
 
 /// \[DESIGN\] (RULES.md D34) The row of an entry of row `id` under `key`
-/// in an index on `columns`, as `tx` sees it, if it does: of a scan
-/// covering the columns read, the row `width` columns wide, made of the
-/// key at `columns` and nulls elsewhere, if every reader sees the row's
-/// one version (`TableStorage::visible_to_all`); else read (`fetch`), of
-/// the columns the statement uses.
+/// in an index on `columns`, as `tx` sees it, if it does. Of a scan
+/// covering the columns read, it is the row `width` columns wide, made of
+/// the key at `columns` and nulls elsewhere, if every reader sees the
+/// row's one version (`TableStorage::visible_to_all`). Otherwise it is
+/// read (`fetch`), of the columns the statement uses.
 pub(super) fn entry_row(
     storage: &dyn TableStorage,
     (ix, width): (&KeyShape, Option<usize>),
@@ -204,24 +205,25 @@ pub(super) fn entry_row(
 /// Rows with their ids, each read when it is pulled.
 pub type Entries = Box<dyn Iterator<Item = Result<(RowId, Row)>> + Send>;
 
-/// The rows, with their ids, produced by a table access: a scan, an index
-/// scan or the index scans of an OR's ranges appended, possibly filtered, possibly under a projection (which is ignored),
-/// each read when it is pulled, and only while the statement is not
+/// The rows, with their ids, produced by a table access. It is a scan, an
+/// index scan or the index scans of an OR's ranges appended, possibly
+/// filtered, possibly under a projection, which is ignored. Each row is
+/// read when it is pulled, and only while the statement is not
 /// cancelled (RULES.md D44). UPDATE, DELETE and updatable cursors need the
 /// ids to change the rows. Of any other plan, its object table's scan
 /// located, each row's id is its last column (RULES.md D775).
 ///
 /// # Errors
 ///
-/// `plan` names a table or index that does not exist (SQLCODE -910);
-/// reading the rows, as they are pulled, as `row_entries` says, and a row
-/// of a plan not a table access with no id (SQLCODE -910).
+/// `plan` names a table or index that does not exist (SQLCODE -910).
+/// Reading the rows, as they are pulled, fails as `row_entries` says, and
+/// a row of a plan not a table access with no id fails (SQLCODE -910).
 pub fn table_entries(plan: Plan, db: &(impl Opening + ?Sized), tx: TxId) -> Result<Entries> {
     object_entries(plan, &db.opening(), tx)
 }
 
-/// `table_entries`' work, in `db`: of a table access, its entries; of any
-/// other plan, its rows, each id taken off its row (RULES.md D775).
+/// `table_entries`' work, in `db`. Of a table access it is its entries. Of
+/// any other plan it is its rows, each id taken off its row (RULES.md D775).
 fn object_entries(plan: Plan, db: &Db, tx: TxId) -> Result<Entries> {
     if !is_table_access(&plan) {
         return Ok(located_entries(plan, db, tx));
@@ -248,7 +250,7 @@ fn entries_in(plan: Plan, db: &Db, tx: TxId) -> Result<Entries> {
             Ok(Box::new(judged(rows, cond, Runner::new(db, tx))))
         }
         // The index scans of an OR's ranges, none overlapping
-        // (`physical/access.rs`): each row once.
+        // (`physical/access.rs`), so each row comes once.
         Plan::Append { left, right, .. } => Ok(Box::new(table_entries(*left, db, tx)?.chain(table_entries(*right, db, tx)?))),
         // [EXTENSION] of a data change EXPLAIN ANALYZE runs (RULES.md D622).
         Plan::Counted(c) => super::counted::entries_through(*c, db, |input| table_entries(input, db, tx)),
@@ -293,7 +295,7 @@ fn judged(rows: Entries, cond: Cond, runner: Runner) -> impl Iterator<Item = Res
 }
 
 /// Whether `plan` is a table access whose entries `table_entries` reads
-/// with their ids: a scan, an index scan or an OR's index scans appended,
+/// with their ids, a scan, an index scan or an OR's index scans appended,
 /// filtered or projected, counted or not. Any other plan of a table's rows
 /// gives each row's id after its columns (RULES.md D775).
 pub fn is_table_access(plan: &Plan) -> bool {
@@ -360,8 +362,8 @@ fn told_entries(input: Plan, condition: &Conjunction, db: &Db, tx: TxId) -> Resu
 }
 
 /// The rows, with their ids, the probe `probe` of index `index` of `table`
-/// finds, read `reverse` if so; of an XML query the index answers, those
-/// it answers (`exec/answered.rs`). The conjunct the scan decides of each
+/// finds, read `reverse` if so. Of an XML query the index answers, they are
+/// those it answers (`exec/answered.rs`). The conjunct the scan decides of each
 /// entry, `decided` (`Plan::IndexScan`), is judged of each row read, as
 /// its filter would.
 ///
@@ -396,7 +398,7 @@ fn index_entries(
 }
 
 /// The rows `table_entries` gives, every one read now, before any is
-/// changed: the object rows of a searched UPDATE or DELETE [X3.135-1986
+/// changed. They are the object rows of a searched UPDATE or DELETE [X3.135-1986
 /// §8.12 GR1, §8.5 GR1]. Held up to MEMORY.WORK_BYTES, the rest spilled
 /// (`exec/held.rs`, RULES.md D38).
 ///

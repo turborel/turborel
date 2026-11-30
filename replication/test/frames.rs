@@ -1,5 +1,5 @@
-//! VR's frames: those malformed or misattributed refused, those out of
-//! place dropped, never a panic.
+//! VR's frames. Those malformed or misattributed are refused, and those
+//! out of place dropped, never with a panic.
 
 use turborel_replication::{Input, Output, ReplicaEvent, ReplicaId};
 
@@ -20,8 +20,8 @@ fn frame(tag: u8, values: &[u64]) -> Vec<u8> {
     bytes
 }
 
-/// A NEWSTATE's end, after its records: no mark, an empty configuration,
-/// and no member number given.
+/// A NEWSTATE's end, after its records. It has no mark, an empty
+/// configuration, and no member number given.
 fn no_marks_no_members(bytes: &mut Vec<u8>) {
     for _ in 0_u32..3_u32 {
         bytes.extend_from_slice(&0_u32.to_le_bytes());
@@ -41,7 +41,7 @@ fn refused(out: &[Output], from: ReplicaId) -> bool {
     *f == from
 }
 
-/// Verifies: [DESIGN] RULES.md D57 robustness: a frame empty, of no tag,
+/// Verifies: [DESIGN] RULES.md D57. Robustness. A frame empty, of no tag,
 /// ending too soon or followed by more bytes, or whose log is not as long
 /// as its op-number says, is refused with an event naming its sender, and
 /// changes nothing.
@@ -66,7 +66,7 @@ fn malformed_frames_are_refused() {
     assert!(matches!(out[..], [Output::Persist { .. }, Output::Send { .. }]), "the frame whole is taken: {out:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D57 robustness: a frame from no member, from
+/// Verifies: [DESIGN] RULES.md D57. Robustness. A frame from no member, from
 /// the replica itself, a PREPARE or COMMIT from no primary of its view, and
 /// a message naming a replica other than its sender, are refused.
 #[test]
@@ -87,10 +87,10 @@ fn misattributed_frames_are_refused() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §4.1, §5.2] messages out of place
-/// are dropped: a NEWSTATE to the primary; a PREPAREOK to a backup; a
-/// GETSTATE past the receiver's log or of another view; a NEWSTATE
-/// beginning past the receiver's log.
+/// Verifies: [DESIGN] RULES.md D57 [VRR §4.1, §5.2]. Messages out of place
+/// are dropped. They are a NEWSTATE to the primary, a PREPAREOK to a
+/// backup, a GETSTATE past the receiver's log or of another view, and a
+/// NEWSTATE beginning past the receiver's log.
 #[test]
 fn messages_out_of_place_are_dropped() {
     let mut group = serving(3);

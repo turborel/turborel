@@ -18,8 +18,8 @@ pub(super) struct Choice {
     pub(super) paired: Option<Box<Paired>>,
 }
 
-/// Which unmatched rows a planned join keeps (`Preserved`): none, the
-/// probing operand's, or both operands'.
+/// Which unmatched rows a planned join keeps (`Preserved`). It keeps none,
+/// the probing operand's, or both operands'.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Preserve {
     Inner,

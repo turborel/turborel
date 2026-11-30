@@ -1,9 +1,9 @@
-//! Robustness tests of the GML representation: every value's document cut
+//! Robustness tests of the GML representation. Every value's document cut
 //! short anywhere is refused with its SQLSTATE or reads as some value.
 
 use super::*;
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.60 §5.1.61] the
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.60, §5.1.61] The
 /// GML of every type, empty and not, in two and three dimensions, cut at
 /// any character, is refused with an SQLSTATE, or reads as a value whose
 /// GML reads back as it.

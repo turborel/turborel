@@ -1,7 +1,7 @@
-//! The inverse geodesic problem, Karney 2013 §3 to §5: reduce to a
-//! canonical configuration, solve meridional and equatorial geodesics
-//! directly, otherwise start from the auxiliary sphere or the astroid
-//! (§5) and solve for the azimuth by Newton's method on λ12, safeguarded
+//! The inverse geodesic problem (Karney 2013 §3 to §5). It reduces to a
+//! canonical configuration and solves meridional and equatorial geodesics
+//! directly. Otherwise it starts from the auxiliary sphere or the astroid
+//! (§5) and solves for the azimuth by Newton's method on λ12, safeguarded
 //! by bisection. Only oblate and spherical ellipsoids occur, as the
 //! `<inverse flattening>` is zero or above one.
 
@@ -60,7 +60,7 @@ struct Sigmas {
     c2: f64,
 }
 
-/// The distances Lengths computes, in units of b.
+/// The lengths `lengths` computes, in units of b.
 struct Lengths {
     s12b: f64,
     m12b: f64,
@@ -340,8 +340,8 @@ fn meridian(g: &Geodesic, ends: (Reduced, Reduced), lam: (f64, f64)) -> Option<S
     })
 }
 
-/// The canonical configuration (Karney 2013 §3): |lat1| ≥ |lat2|,
-/// lat1 ≤ 0, 0 ≤ λ12 ≤ 180°, and the signs that undo it.
+/// The canonical configuration (Karney 2013 §3), with |lat1| ≥ |lat2|,
+/// lat1 ≤ 0 and 0 ≤ λ12 ≤ 180°, and the signs that undo it.
 struct Canonical {
     ends: (Reduced, Reduced),
     lon12: f64,

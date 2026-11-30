@@ -10,13 +10,13 @@ use turborel_protocol::Reply;
 use super::Cut;
 use crate::settings::DEFAULT_LOB_INLINE_BYTES;
 
-/// A request's replies: those gathered, and what a batch's worth is sent
-/// through, ahead of the rest.
+/// A request's replies, those gathered and what a batch's worth is sent
+/// through ahead of the rest.
 pub(in crate::native) struct Outgoing<'a> {
     pub(in crate::native) sink: &'a mut dyn FnMut(Vec<Reply>) -> Result<()>,
     /// The bytes a batch of rows is.
     pub(in crate::native) batch: usize,
-    /// SERVER.LOB_INLINE_BYTES: the longest large object sent whole.
+    /// SERVER.LOB_INLINE_BYTES, the longest large object sent whole.
     pub(in crate::native) inline: usize,
     /// Whether a locator was sent (`native/lobs.rs`).
     pub(in crate::native) located: bool,
@@ -28,7 +28,7 @@ pub(in crate::native) struct Outgoing<'a> {
 impl<'a> Outgoing<'a> {
     /// None gathered yet, batches of `batch` bytes sent through `sink`.
     /// Room is made for one reply, a request's last, which most requests
-    /// gather alone: a vector grown from none took room for four.
+    /// gather alone. A vector grown from none would take room for four.
     pub(in crate::native) fn new(sink: &'a mut dyn FnMut(Vec<Reply>) -> Result<()>, batch: usize) -> Outgoing<'a> {
         Outgoing { sink, batch, inline: DEFAULT_LOB_INLINE_BYTES, located: false, gathered: Vec::with_capacity(1), sends: 0 }
     }
@@ -39,8 +39,9 @@ impl<'a> Outgoing<'a> {
         Outgoing { inline: bytes, ..self }
     }
 
-    /// The replies gathered and not sent ahead: the request's last, for
-    /// the wire to send, or to queue before the next pipelined request's.
+    /// The replies gathered and not sent ahead. They end with the request's
+    /// last, for the wire to send or to queue before the next pipelined
+    /// request's.
     pub(in crate::native) fn finish(self) -> Vec<Reply> {
         self.gathered
     }

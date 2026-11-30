@@ -1,11 +1,11 @@
-//! `<JSON path predicate>`s parsed [ISO/IEC 9075-2:2023 §9.46 F, SR7]:
+//! `<JSON path predicate>`s parsed [ISO/IEC 9075-2:2023 §9.46 F, SR7],
 //! the predicates of a `<JSON filter expression>`.
 //!
 //! A `(` where a predicate may begin opens a `<JSON delimited predicate>`,
 //! a `<JSON unknown predicate>`, or a `<JSON path primary>` that begins
-//! the wff of a comparison, a like_regex or a starts with predicate:
-//! `($.a) == 1`. Which is not known until its `)`, so what it holds is
-//! parsed as a predicate or a wff, whichever it is (`Opened`); a wff
+//! the wff of a comparison, a like_regex or a starts with predicate, as in
+//! `($.a) == 1`. Which it is is not known until its `)`, so what it holds
+//! is parsed as a predicate or a wff, whichever it is (`Opened`). A wff
 //! inside is the primary of a wff that goes on after the `)`. So every
 //! token is read once, with no backtracking.
 
@@ -29,7 +29,7 @@ const COMPARISONS: [(Symbol, Comparison); 6] = [
 /// What is to follow the `<JSON path wff>` of a predicate.
 const NOT_A_PREDICATE: &str = "a <JSON comp op>, like_regex or starts with";
 
-/// What a `(` in a predicate opens: a predicate, or a wff.
+/// What a `(` in a predicate opens, a predicate or a wff.
 enum Opened {
     /// A predicate.
     Predicate(Built<Predicate>),
@@ -111,7 +111,7 @@ impl Parser<'_> {
         Ok(predicate)
     }
 
-    /// Whether a `<JSON exists path predicate>` is next: `exists` and `(`.
+    /// Whether a `<JSON exists path predicate>` is next, `exists` and `(`.
     fn is_exists(&self) -> bool {
         self.is_word(EXISTS) && matches!(self.peek_second(), Some(Token::Symbol(Symbol::LeftParen)))
     }
@@ -127,9 +127,9 @@ impl Parser<'_> {
         built(Predicate::Exists(wff.node), wff.height)
     }
 
-    /// What a `(` read opens: a `<JSON delimited predicate>` or `<JSON
-    /// unknown predicate>`; or a `<JSON path primary>`, and the wff it
-    /// begins, and the predicate that wff begins if one follows it.
+    /// What a `(` read opens. It is a `<JSON delimited predicate>` or `<JSON
+    /// unknown predicate>`, or a `<JSON path primary>`, the wff it begins,
+    /// and the predicate that wff begins if one follows it.
     fn opened(&mut self, depth: usize) -> Result<Opened> {
         let inner = depth.saturating_add(1);
         Parser::enter(inner)?;
@@ -173,10 +173,10 @@ impl Parser<'_> {
 
     /// The rest of a `<JSON like_regex predicate>` of the wff `wff`, its
     /// `like_regex` read. \[SR7\] Its pattern is to be an XQuery regular
-    /// expression, its flags an XQuery option flag: so it is compiled.
+    /// expression, and its flags an XQuery option flag, so it is compiled.
     fn like_regex(&mut self, wff: Built<Expr>) -> Result<Built<Predicate>> {
         let pattern = self.string_literal("a <JSON like_regex pattern>, a string literal")?;
-        // Without `flag`, the `<XQuery option flag>` is none: no letters.
+        // Without `flag`, the `<XQuery option flag>` is none, of no letters.
         let flags = if self.accept_word(FLAG) { self.string_literal("<JSON like_regex flags>, a string literal")? } else { String::new() };
         let regex = Regex::new(&pattern, &flags)?;
         built(Predicate::LikeRegex(wff.node, Box::new(regex)), wff.height)

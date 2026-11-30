@@ -1,15 +1,16 @@
 //! \[DESIGN\] The model of a chain's initial tree, from the planner's
-//! estimates (RULES.md D302): each relation's rows (`physical/cardinality.rs`), the cost of
-//! its best read in no order and in each interesting order it gives, from
-//! the access paths the planner would choose (`physical/access.rs`), the
-//! probes its table's indexes answer (`physical/indexed.rs`), the classes
-//! of the equalities of the inner joins with their columns' distinct
-//! values (`distinct_of`, from the statistics, a plug-in engine's too), and
+//! estimates (RULES.md D302). It holds each relation's rows
+//! (`physical/cardinality.rs`) and the cost of its best read in no order
+//! and in each interesting order it gives, from the access paths the
+//! planner would choose (`physical/access.rs`). It holds the probes its
+//! table's indexes answer (`physical/indexed.rs`) and the classes of the
+//! equalities of the inner joins with their columns' distinct values
+//! (`distinct_of`, from the statistics, a plug-in engine's too). It holds
 //! each other operator's predicate's fraction.
 //!
 //! An order is interesting if it is the order asked of the chain, or that
-//! of a column a merge join may join by: an exact number or a date, whose
-//! order is the order its equality compares by, so equal keys are
+//! of a column a merge join may join by. Such a column is an exact number
+//! or a date, whose order is the order its equality compares by, so equal keys are
 //! adjacent in it (`exec/join/merge.rs`).
 
 use std::collections::HashMap;
@@ -54,9 +55,10 @@ fn wanted_class(want: &[SortKey], orders: &[(usize, usize, bool)]) -> Option<usi
     orders.iter().find(|&&(c, _, merge)| c == key.column && merge).map(|&(_, class, _)| class)
 }
 
-/// The classes of a chain's equalities: of each column a key uses, its
-/// class and whether a merge join may join by it; of each class, its
-/// members and their distinct values; and of each conjunct, its class.
+/// The classes of a chain's equalities. Of each column a key uses it holds
+/// its class and whether a merge join may join by it. Of each class it
+/// holds its members and their distinct values, and of each conjunct its
+/// class.
 struct Classed {
     orders: Vec<(usize, usize, bool)>,
     classes: Vec<Vec<Member>>,
@@ -177,9 +179,9 @@ impl PhysicalPlanner<'_> {
         Some(self.distinct_of(&leaf.plan, col.checked_sub(leaf.start)?))
     }
 
-    /// The fraction of pairs `pred` keeps: of each equality of columns of
-    /// two relations, one in as many as the more distinct has values; of
-    /// each other conjunct, its default.
+    /// The fraction of pairs `pred` keeps. Of each equality of columns of
+    /// two relations it is one in as many as the more distinct has values.
+    /// Of each other conjunct it is its default.
     fn pred_fraction(&self, pred: &Cond, q: &Query) -> f64 {
         let cost = self.weights();
         let known = Known { stats: None, cost: &cost };
@@ -197,7 +199,7 @@ impl PhysicalPlanner<'_> {
             .product()
     }
 
-    /// Relation `r` of `q`: its rows (`physical/cardinality.rs`), its
+    /// Relation `r` of `q`, with its rows (`physical/cardinality.rs`), its
     /// reads in no order and in each interesting order of `model` or
     /// `want` it gives, each read's plan kept, and the probes of its
     /// columns a key of the chain uses, the only ones a join can probe by.
@@ -212,8 +214,9 @@ impl PhysicalPlanner<'_> {
             Rel { rows, upper, most, reads: Vec::new(), plans: Vec::new(), probes: Vec::new(), held: 0.0_f64, bytes, gain: ROW_STORE_GAIN };
         // A relation that is no table's read, a grouping or a join, costs
         // the same in every order, so it is costed as its rows and planned
-        // once, as it is realized. Planning it here too, its own relations
-        // so at each level below it, took time exponential in the nesting.
+        // once, as it is realized. Planning it here too would plan its own
+        // relations again at each level below it, in time exponential in
+        // the nesting.
         if !reads_table(&leaf.plan) {
             rel.reads.push((Order::None, rows));
             return Some(rel);

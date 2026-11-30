@@ -37,10 +37,10 @@ fn out_of_range() -> (Code, String) {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §5.3 SR29, SR30, §20.7 GR6c] RULES.md
-/// D970, D971: a numeric literal no type holds, exact of 39 digits or
+/// D970, D971. A numeric literal no type holds, exact of 39 digits or
 /// approximate past DOUBLE PRECISION's range, breaks a Syntax Rule,
-/// SQLCODE -103 and SQLSTATE 42000, in a statement prepared as in one run,
-/// as a regression test: it was -900, SQLSTATE 0A000, before the fix.
+/// SQLCODE -103 and SQLSTATE 42000, in a statement prepared as in one run.
+/// A regression test, as it was once -900, SQLSTATE 0A000.
 #[test]
 fn a_literal_no_type_holds_breaks_a_syntax_rule_prepared_5_3() {
     let db = setup();
@@ -56,9 +56,9 @@ fn a_literal_no_type_holds_breaks_a_syntax_rule_prepared_5_3() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.13 GR8b ii, GR8a ii, GR9b ii, GR9a
-/// ii] RULES.md D970: text of a number no exact type holds, cast to an
-/// exact type, is 22003, as a regression test: text of 39 digits was 22018
-/// before the fix; cast to an approximate type it is the number, and past
+/// ii] RULES.md D970. Text of a number no exact type holds, cast to an
+/// exact type, is 22003. A regression test, as text of 39 digits was once
+/// 22018. Cast to an approximate type it is the number, and past
 /// that type's range 22003. Text that is no number stays 22018 [GR8b i];
 /// a fraction past the greatest scale is truncated, not refused. Given as
 /// a prepared statement's parameter, as text or as an exact value past the
@@ -88,11 +88,11 @@ fn text_of_a_number_no_type_holds_is_out_of_range_6_13() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.7 GR6c, §22.1 GR6a, §24.1] RULES.md
-/// D971: a query naming a table that is not there, one of a column that is
+/// D971. A query naming a table that is not there, one of a column that is
 /// not, and one not written as its Format says are SQLSTATE 42000 run
-/// directly and prepared alike, each with its SQLCODE, as a regression
-/// test: prepared they were 37000, run 2A000, before the fix; so too
-/// PREPARE's statement that is not preparable.
+/// directly and prepared alike, each with its SQLCODE, and so is
+/// PREPARE's statement that is not preparable. A regression test, as
+/// prepared they were once 37000, and run 2A000.
 #[test]
 fn a_rule_broken_is_42000_run_directly_or_prepared_20_7() {
     let db = setup();

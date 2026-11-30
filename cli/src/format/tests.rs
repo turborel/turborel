@@ -30,9 +30,9 @@ fn layout(style: Style) -> Layout {
     Layout { style, null: "?".into(), ..Layout::default() }
 }
 
-/// Verifies: [DESIGN] RULES.md D46: a column is as wide as its type's
-/// values, at most `MAX_WIDTH`, or its name; numbers align right, text
-/// left; a null is shown as asked; the count ends the table.
+/// Verifies: [DESIGN] RULES.md D46. A column is as wide as its type's
+/// values, at most `MAX_WIDTH`, or its name. Numbers align right, and text
+/// left. A null is shown as asked. The count ends the table.
 #[test]
 fn a_table_is_shaped_by_its_types() {
     let mut out = Vec::new();
@@ -57,7 +57,7 @@ fn a_table_is_shaped_by_its_types() {
     assert_eq!(lines[3], "(1 row)");
 }
 
-/// Verifies: [DESIGN] RULES.md D46; [ISO/IEC 9075:1992 §22.1] a query
+/// Verifies: [DESIGN] RULES.md D46, [ISO/IEC 9075:1992 §22.1]. A query
 /// that completed with a warning says so after its count, with its
 /// SQLSTATE.
 #[test]
@@ -72,7 +72,7 @@ fn a_warning_follows_the_count() {
     assert_eq!(text.lines().last(), Some("(2 rows, with a warning: SQLSTATE 01004)"));
 }
 
-/// Verifies: [DESIGN] RULES.md D46: a failure to write is kept, and
+/// Verifies: [DESIGN] RULES.md D46. A failure to write is kept, and
 /// nothing more is written after it.
 #[test]
 fn a_failure_to_write_is_reported() {
@@ -93,7 +93,7 @@ fn a_failure_to_write_is_reported() {
     assert_eq!(table.finish(2, None).unwrap_err().to_string(), "closed");
 }
 
-/// Verifies: [DESIGN] RULES.md D213: borders 0 and 2, the rows alone,
+/// Verifies: [DESIGN] RULES.md D213. Borders 0 and 2, the rows alone,
 /// and no footer.
 #[test]
 fn borders_rows_alone_and_footers() {
@@ -110,7 +110,7 @@ fn borders_rows_alone_and_footers() {
     assert!(!written(&bare, None, false).contains("rows"));
 }
 
-/// Verifies: [DESIGN] RULES.md D213: expanded rows, a line naming each
+/// Verifies: [DESIGN] RULES.md D213. Expanded rows, a line naming each
 /// and a line for each column; automatic expansion only for rows wider
 /// than the screen.
 #[test]
@@ -123,7 +123,21 @@ fn rows_are_expanded() {
     assert!(written(&auto, None, false).starts_with(" NAME"), "no screen, no expansion");
 }
 
-/// Verifies: [DESIGN] RULES.md D213: wrapped columns are made to fit the
+/// Verifies: [DESIGN] RULES.md D213. Automatic expansion counts a
+/// separator by the columns of the screen it takes, so a separator of one
+/// character beyond ASCII expands rows just where a one-byte one does.
+/// Regression test (R-TEST-7). The separator was counted in bytes, so rows
+/// were expanded that fit the screen.
+#[test]
+fn a_separator_is_measured_in_columns() {
+    let with = |separator: &str| Layout { separator: separator.into(), expanded: Expanded::Auto, ..layout(Style::Unaligned) };
+    for screen in 0..20 {
+        let wide = written(&with("\u{2192}"), Some(screen), false);
+        assert_eq!(wide, written(&with(";"), Some(screen), false).replace(';', "\u{2192}"), "a screen {screen} wide");
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D213. Wrapped columns are made to fit the
 /// screen, their values wrapped within them.
 #[test]
 fn wrapped_columns_fit_the_screen() {
@@ -132,7 +146,7 @@ fn wrapped_columns_fit_the_screen() {
     assert_eq!(written(&wrapped, None, false), written(&layout(Style::Aligned), None, false), "no screen, aligned");
 }
 
-/// Verifies: [DESIGN] RULES.md D213, D219: unaligned values apart by the
+/// Verifies: [DESIGN] RULES.md D213, D219. Unaligned values apart by the
 /// separator; CSV quoted as RFC 4180 says, without a footer; tab-separated
 /// values escaped; each expanded.
 #[test]
@@ -148,7 +162,7 @@ fn values_apart_by_separators() {
     assert_eq!(written(&alone, None, false), "\"a, \"\"b\"\"\",7\n?,-12\n");
 }
 
-/// Verifies: [DESIGN] RULES.md D213: HTML, its text escaped, numbers
+/// Verifies: [DESIGN] RULES.md D213. HTML, its text escaped, numbers
 /// aligned right, the footer after; expanded, a pair of cells a column.
 #[test]
 fn html_tables() {
@@ -165,7 +179,7 @@ fn html_tables() {
     assert_eq!(markup::html("<a&b>"), "&lt;a&amp;b&gt;");
 }
 
-/// Verifies: [DESIGN] RULES.md D213: JSON, an object a row, a number as a
+/// Verifies: [DESIGN] RULES.md D213. JSON, an object a row, a number as a
 /// number, a null as null, text as a string escaped; a number JSON cannot
 /// write as one, as a string.
 #[test]
@@ -183,7 +197,7 @@ fn json_arrays() {
     assert!(!text.contains("\"F\":inf") && !text.contains("\"F\":Inf"), "{text}");
 }
 
-/// Verifies: [DESIGN] RULES.md D213: each option is set and read back by
+/// Verifies: [DESIGN] RULES.md D213. Each option is set and read back by
 /// name; a wrong name or value is refused.
 #[test]
 fn options_are_set_by_name() {

@@ -1,4 +1,4 @@
-//! \[DESIGN\] Join enumeration (RULES.md D300-D309): the joins of a chain of
+//! \[DESIGN\] Join enumeration (RULES.md D300-D309). The joins of a chain of
 //! products, filters and outer joins planned in the order, the shape and
 //! by the methods estimated cheapest, bushy trees among them, rather than
 //! greedily left-deep (`physical/order.rs`, still taken when the setting
@@ -10,23 +10,23 @@
 //! two sets of relations keep its result, so outer joins are reordered
 //! where that is sound. The search adapts to the graph, as Neumann and
 //! Radke, "Adaptive Optimization of Very Large Join Queries", 2018, §4.4,
-//! Fig. 8, do: below `ALWAYS_EXACT` relations, or while the graph has no
-//! more connected subgraphs than PLANNER.DP_BUDGET, exact dynamic
-//! programming, DPccp of a graph of simple edges and inner joins alone,
-//! DPhyp of any (`enumerate/dphyp.rs`); else, of a graph of simple edges
-//! and inner joins of at most PLANNER.LINEARIZED_RELATIONS relations,
-//! linearized DP (`enumerate/linear.rs`); else GOO guiding linearized DP,
-//! or DPhyp of a hypergraph, over subtrees of at most that many relations,
-//! or `HYPER_SUBTREE` (`enumerate/goo.rs`). Each join's method is chosen
+//! Fig. 8, do. Below `ALWAYS_EXACT` relations, or while the graph has no
+//! more connected subgraphs than PLANNER.DP_BUDGET, it is exact dynamic
+//! programming, DPccp of a graph of simple edges and inner joins alone and
+//! DPhyp of any (`enumerate/dphyp.rs`). Else, of a graph of simple edges
+//! and inner joins of at most PLANNER.LINEARIZED_RELATIONS relations, it is
+//! linearized DP (`enumerate/linear.rs`). Else it is GOO guiding linearized
+//! DP, or DPhyp of a hypergraph, over subtrees of at most that many
+//! relations, or `HYPER_SUBTREE` (`enumerate/goo.rs`). Each join's method is chosen
 //! with its order (`enumerate/methods.rs`), and the plan is made of the
 //! choice (`enumerate/realize.rs`).
 //!
 //! A plan is taken if it is estimated cheaper than the FROM clause's
 //! tree, planned by the same methods, by the gain PLANNER.REORDER_GAIN
-//! gives; else the chain is planned as written. A chain of fewer than
-//! `MIN_RELATIONS` relations, or of more than 128, is left to the greedy
-//! planner. EXPLAIN shows
-//! the order taken and the algorithm that found it on the plan's top join.
+//! gives. Else the chain is planned as written. A chain of fewer than
+//! `MIN_RELATIONS` relations, or of more than `MAX_RELATIONS`, is left to
+//! the greedy planner. EXPLAIN shows the order taken and the algorithm that
+//! found it on the plan's top join.
 
 mod bits;
 mod conflicts;
@@ -56,32 +56,32 @@ use super::{PhysicalPlanner, Plan};
 use crate::logical::{Expr, LogicalPlan, SortKey};
 use crate::settings::{DP_BUDGET, JOIN_ENUMERATION, LINEARIZED_RELATIONS};
 
-/// PLANNER.JOIN_ENUMERATION's words: the adaptive enumeration, or the
+/// PLANNER.JOIN_ENUMERATION's words, for the adaptive enumeration or the
 /// greedy left-deep order.
 pub const ADAPTIVE: &str = "ADAPTIVE";
 /// See [`ADAPTIVE`].
 pub const GREEDY: &str = "GREEDY";
 /// See [`ADAPTIVE`].
 pub const ENUMERATIONS: &[&str] = &[ADAPTIVE, GREEDY];
-/// \[DESIGN\] The default of PLANNER.DP_BUDGET: the connected subgraphs
+/// \[DESIGN\] The default of PLANNER.DP_BUDGET, the connected subgraphs
 /// past which exact DP gives way, Neumann and Radke's 10,000 (§4.1).
 pub const DEFAULT_DP_BUDGET: usize = 10_000;
-/// \[DESIGN\] The default of PLANNER.LINEARIZED_RELATIONS: the most
+/// \[DESIGN\] The default of PLANNER.LINEARIZED_RELATIONS, the most
 /// relations linearized DP plans whole, and the subtrees GOO-DP plans
 /// again by it, the paper's 100 (§4.2, §4.3).
 pub const DEFAULT_LINEARIZED: usize = 100;
 /// \[DESIGN\] Below this many relations exact DP is taken without counting
-/// subgraphs: a clique of 13 has fewer than the budget (§4.1).
+/// subgraphs, as a clique of 13 has fewer than the budget (§4.1).
 const ALWAYS_EXACT: usize = 14;
 /// \[DESIGN\] The relations of the subtrees GOO-DP plans again by DPhyp,
-/// of a hypergraph, which cannot be linearized: the paper's 10 (§4.3).
+/// of a hypergraph, which cannot be linearized, the paper's 10 (§4.3).
 const HYPER_SUBTREE: usize = 10;
-/// \[DESIGN\] The fewest relations a chain is enumerated of: two have one
+/// \[DESIGN\] The fewest relations a chain is enumerated of. Two have one
 /// join, which the greedy planner already chooses the method and the
 /// sides of.
 const MIN_RELATIONS: usize = 3;
 
-/// What became of a chain: planned, planned as written, or left to the
+/// What became of a chain, planned, planned as written, or left to the
 /// greedy order.
 enum Outcome {
     Planned(Box<Built>),
@@ -110,7 +110,7 @@ impl Algorithm {
 }
 
 /// Plans every subset of `space`'s graph the adaptive switch reaches, by
-/// the budget and the linearized limit; the algorithm taken.
+/// the budget and the linearized limit, and gives the algorithm taken.
 fn adaptive(space: &mut Space<'_>, (budget, linear): (usize, usize)) -> Algorithm {
     let all = space.graph.all();
     let n = space.graph.n;
@@ -197,7 +197,7 @@ impl PhysicalPlanner<'_> {
 }
 
 /// The cost of the FROM clause's tree, each of its joins by its cheapest
-/// method, if it can be planned: none past any plan, if it has a product
+/// method, if it can be planned. It is past any plan if it has a product
 /// of two sets a class of the inner joins' keys joins, which the model
 /// counts as joined but the tree, planned as written, makes a product of
 /// (RULES.md D387).
@@ -270,7 +270,7 @@ fn annotate(plan: &mut Plan, note: &str) {
     }
 }
 
-// Unit tests: the enumerations' plans and the conflict rules on synthetic
+// Unit tests of the enumerations' plans and the conflict rules on synthetic
 // graphs, and the adaptive switch (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests;

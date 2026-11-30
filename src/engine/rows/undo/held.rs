@@ -1,7 +1,7 @@
-//! \[DESIGN\] The bytes of a row version as a reader holds them: a tree
-//! entry read into its own vector, or an older version shared with the
-//! undo store's memory (`rows/undo.rs`). A reader going back through a
-//! row's versions, or along a table, reads many versions of one batch: each
+//! \[DESIGN\] The bytes of a row version as a reader holds them. They are a
+//! tree entry read into its own vector, or an older version shared with
+//! the undo store's memory (`rows/undo.rs`). A reader going back through a
+//! row's versions, or along a table, reads many versions of one batch. Each
 //! is a count taken of the batch, not a copy of its bytes, and the record a
 //! version holds is the same bytes narrowed, not copied out.
 
@@ -20,8 +20,8 @@ enum Source {
     Record(Arc<Vec<u8>>),
 }
 
-/// \[DESIGN\] Bytes of a row version, or of the record it holds: the range
-/// `from..to` of its source.
+/// \[DESIGN\] Bytes of a row version, or of the record it holds, as the
+/// range `from..to` of its source.
 #[derive(Debug, Clone)]
 pub(in crate::engine::rows) struct Held {
     source: Source,
@@ -40,8 +40,8 @@ impl Held {
         Held { source: Source::Record(Arc::clone(record)), from, to }
     }
 
-    /// The last `len` bytes of these alone: of a version, the record it
-    /// ends with (`version.rs`). All of them if they are fewer.
+    /// The last `len` bytes of these alone, which of a version is the record
+    /// it ends with (`version.rs`). All of them if they are fewer.
     pub(in crate::engine::rows) fn last(mut self, len: usize) -> Held {
         self.from = self.from.max(self.to.saturating_sub(len));
         self
@@ -73,8 +73,8 @@ impl AsRef<[u8]> for Held {
     }
 }
 
-/// \[DESIGN\] The record of a version a reader sees: borrowed from the
-/// newest version read in place, as most reads see it, or held.
+/// \[DESIGN\] The record of a version a reader sees. It is borrowed from
+/// the newest version read in place, as most reads see it, or held.
 #[derive(Debug)]
 pub(in crate::engine::rows) enum Seen<'b> {
     Borrowed(&'b [u8]),

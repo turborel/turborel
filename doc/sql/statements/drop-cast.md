@@ -22,12 +22,12 @@ refuses the drop while a view, a constraint, an assertion, a generated
 column or a routine invokes the cast. CASCADE drops those first, as
 their own drops with CASCADE do.
 
-DROP CAST runs within the session's transaction: ROLLBACK undoes it.
+DROP CAST runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 
 1. The cast exists, and its user owns the cast's user-defined type.
-2. RESTRICT: nothing invokes the cast.
+2. With RESTRICT, nothing invokes the cast.
 
 ## PRIVILEGES
 

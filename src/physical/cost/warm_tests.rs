@@ -1,4 +1,4 @@
-//! Tests of the price of a fetch as the pool warms: a table the pool holds
+//! Tests of the price of a fetch as the pool warms. A table the pool holds
 //! is priced as held, from its first reads after a start (RULES.md D1230).
 
 use std::sync::Arc;
@@ -41,17 +41,17 @@ fn made(fs: &Arc<dyn FileSystem>) {
     db.close().unwrap();
 }
 
-/// How `s` reads T for a range of G of about 4,400 rows: the line of
+/// How `s` reads T for a range of G of about 4,400 rows, the line of
 /// its scan.
 fn read(s: &Session) -> String {
     let plan = s.physical_plan("SELECT S FROM T WHERE G < 5000", &Params::new()).unwrap();
     plan.lines().filter(|l| l.contains("Scan")).map(|l| l.trim().split("  (").next().unwrap_or("").to_owned()).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D1230, D35: a range of a table the pool
+/// Verifies: [DESIGN] RULES.md D1230, D35. A range of a table the pool
 /// holds is read through its index after a start, after the sampled
 /// statistics pass that first reads the table into the empty pool, and
-/// once warm, the same plan in each. Regression test (R-TEST-7): the
+/// once warm, the same plan in each. Regression test (R-TEST-7). The
 /// pass's first reads were counted as misses, and the range was planned
 /// as a scan of the whole table until a few thousand lookups later.
 #[test]

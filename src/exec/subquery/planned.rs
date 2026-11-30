@@ -3,23 +3,26 @@
 //!
 //! A run binds the subquery's outer values as constants (`Subquery::bound`),
 //! then optimizes and plans it as any query, so an index answers a
-//! correlated comparison. The runner plans it, too, with each outer
+//! correlated comparison. The runner also plans it with each outer
 //! reference a slot (`Expr::Dynamic`) of the type of its first value's kind
-//! (`slot_type`), optimized once: each of its first runs plans that with
-//! its values, its paths chosen by them, its probes holding the slots
-//! (`physical/kept.rs`), and runs the plan made with its values. A plan
-//! with slots that is one probe of a whole unique key is kept at once; any
-//! other once `LEARNED_RUNS` runs in a row make both plans one shape, as a
-//! prepared query learns its plan (RULES.md D45, `db/prepared/plans`). Each
-//! later run fills the plan kept with its values, as they are, as binding
-//! them would hold them, and runs it: no rule or planner runs again. A
-//! subquery whose plans keep changing is planned at each run after
-//! `MOST_LEARNING_RUNS`; one whose outer value is of a kind no index
-//! places as it is, or whose plan holds slots of its own, at each run from
-//! the first; and a run whose value is null, or of another kind than its
+//! (`slot_type`), optimized once. Each of its first runs plans that with
+//! its values, so its paths are chosen by them and its probes hold the
+//! slots (`physical/kept.rs`). It then runs the plan made with its values.
+//!
+//! A plan with slots that is one probe of a whole unique key is kept at
+//! once. Any other is kept once `LEARNED_RUNS` runs in a row make both
+//! plans one shape, as a prepared query learns its plan (RULES.md D45,
+//! `db/prepared/plans`). Each later run fills the plan kept with its
+//! values as they are, as binding them would hold them, and runs it. No
+//! rule or planner runs again.
+//!
+//! A subquery whose plans keep changing is planned at each run after
+//! `MOST_LEARNING_RUNS`. One whose outer value is of a kind no index places
+//! as it is, or whose plan holds slots of its own, is planned at each run
+//! from the first. A run whose value is null, or of another kind than its
 //! slot's, is planned alone. Null values say nothing of their kind, so a
-//! subquery learns from its first run with none.
-//! A subquery decorrelated after fewer runs than `MOST_LEARNING_RUNS`
+//! subquery learns from its first run with none. A subquery decorrelated
+//! after fewer runs than `MOST_LEARNING_RUNS`
 //! (EXECUTOR.DECORRELATE_AFTER_RUNS) is planned at each run until then, as
 //! its learning would cost more runs than it saves.
 //!
@@ -30,7 +33,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::mem::discriminant;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use super::super::{PointRead, RowIter, execute, point_operations};
 use super::Runner;
@@ -49,7 +52,7 @@ use crate::value::{
 /// What the runner keeps of a correlated subquery's plan.
 #[derive(Default)]
 pub(super) enum Planned {
-    /// Not yet planned with slots: no run had outer values of a known kind.
+    /// Not planned with slots, as no run had outer values of a known kind.
     #[default]
     Untried,
     /// Its plan with slots, learning.
@@ -62,7 +65,7 @@ pub(super) enum Planned {
 }
 
 impl Planned {
-    /// It again, once it is kept or planned at each run: a plan kept is
+    /// It again, once it is kept or planned at each run. A plan kept is
     /// shared, not copied.
     fn settled(&self) -> Option<Planned> {
         match self {
@@ -73,9 +76,9 @@ impl Planned {
     }
 }
 
-/// \[DESIGN\] A correlated subquery's plan kept: its plan with slots, its
-/// physical plan with slots, and the point read that plan is, if it is
-/// one, found the first time a run asks (RULES.md D900).
+/// \[DESIGN\] A correlated subquery's plan kept. It holds its plan with
+/// slots, its physical plan with slots, and the point read that plan is,
+/// if it is one, found the first time a run asks (RULES.md D900).
 pub(super) struct KeptRun {
     slotted: Slotted,
     plan: Plan,
@@ -125,7 +128,7 @@ impl KeptRun {
 }
 
 /// \[DESIGN\] What a kept plan's correlated subqueries settled, by their
-/// identities, kept across its executions (RULES.md D793): each
+/// identities, kept across its executions (RULES.md D793). Each
 /// execution's runner is its own, so one would otherwise plan each
 /// subquery again at its first run.
 #[derive(Default)]
@@ -140,19 +143,20 @@ impl fmt::Debug for KeptSubqueries {
 impl KeptSubqueries {
     /// What the subquery `at` settled, if it did.
     pub(super) fn get(&self, at: u64) -> Option<Planned> {
-        self.0.lock().ok()?.get(&at).and_then(Planned::settled)
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).get(&at).and_then(Planned::settled)
     }
 
-    /// `planned` kept as the subquery `at`'s, once it is settled.
+    /// `planned` kept as the subquery `at`'s, once it is settled. A map a
+    /// panic poisoned is used as it is, as each entry is whole.
     fn put(&self, at: u64, planned: &Planned) {
-        if let (Some(settled), Ok(mut kept)) = (planned.settled(), self.0.lock()) {
-            kept.insert(at, settled);
+        if let Some(settled) = planned.settled() {
+            self.0.lock().unwrap_or_else(PoisonError::into_inner).insert(at, settled);
         }
     }
 }
 
-/// A subquery's plan, each outer reference a slot, optimized: the slots'
-/// types, of its first outer values none of which was null.
+/// A subquery's plan, each outer reference a slot, optimized, with the
+/// slots' types of its first outer values, none of which was null.
 pub(super) struct Slotted {
     types: Vec<DataType>,
     plan: LogicalPlan,
@@ -160,11 +164,11 @@ pub(super) struct Slotted {
 
 impl Slotted {
     /// Whether `outer` are values of its slots' kinds, none null. A kept
-    /// plan holds a value of its slot's kind as binding it would: an index
+    /// plan holds a value of its slot's kind as binding it would. An index
     /// places every value of a kind its column takes as it is, whatever
     /// its precision, scale or length (`physical/probe.rs`), so the kind
     /// alone is checked, and a value of another kind has its run planned.
-    /// A null is planned too: bound, a comparison with it is unknown and
+    /// A null is planned too. Bound, a comparison with it is unknown and
     /// reads nothing, where a probe by it would find the rows whose key
     /// is null.
     fn fits(&self, outer: &[Value]) -> bool {
@@ -174,10 +178,10 @@ impl Slotted {
 }
 
 /// \[DESIGN\] The type of the slot of an outer reference whose value is
-/// `v`: of its kind, as wide as it is. Its value is placed as it is
+/// `v`, of its kind and as wide as it is. Its value is placed as it is
 /// (`Placing::AsIs`), so the type tells only whether an index places it
-/// so (`placed_as_is`), and stands for it as the planner estimates; none
-/// of a null, whose kind is unknown, nor of a kind no index places so.
+/// so (`placed_as_is`), and stands for it as the planner estimates. It is
+/// none of a null, whose kind is unknown, and of a kind no index places so.
 pub(crate) fn slot_type(v: &Value) -> Option<DataType> {
     Some(match v {
         Value::Char(_) => DataType::Varying { length: MAX_CHARACTER_LENGTH, units: CharUnits::Characters },
@@ -218,7 +222,7 @@ fn slotted(e: Expr, types: &[DataType], places: &[usize]) -> Expr {
     e.map_children(&mut |child| slotted(child, types, places))
 }
 
-/// \[DESIGN\] The slot of each of the outer expressions `outer`: the
+/// \[DESIGN\] The slot of each of the outer expressions `outer`, the
 /// first's of those naming the same column, outer reference or slot, so a
 /// variable named twice is one slot of the plan and one value, as of a
 /// kept program's leaf (RULES.md D418). A range between a variable less a
@@ -248,8 +252,8 @@ impl Runner {
     }
 
     /// The rows of a run of `subquery` for `outer`, by the plan it keeps,
-    /// filled, or planned with them; with no outer values, its only run,
-    /// and with EXECUTOR.KEEP_SUBQUERY_PLANS OFF, planned with them.
+    /// filled, or planned with them. With no outer values it is its only
+    /// run, and with EXECUTOR.KEEP_SUBQUERY_PLANS OFF it is planned with them.
     pub(super) fn per_run(&self, subquery: &Subquery, outer: &[Value], limit: Option<usize>) -> RowIter {
         if outer.is_empty() {
             let ahead = self.ready.borrow_mut().remove(&subquery.id());
@@ -278,7 +282,7 @@ impl Runner {
 
     /// \[DESIGN\] (RULES.md D1128) The rows of `plan`, that of a subquery
     /// run once for its statement, one with no outer reference or one
-    /// decorrelated: optimized and planned as `run` plans it, then its
+    /// decorrelated. It is optimized and planned as `run` plans it, then its
     /// parts marked to run in parallel and its chains given predicate
     /// transfer, as a statement's are (`db/compiled.rs`), if `all` its
     /// rows are read or it reads its input whole before its first row
@@ -293,8 +297,8 @@ impl Runner {
 
     /// \[DESIGN\] (RULES.md D1129) The physical plan of `subquery`, one
     /// with no outer reference, made ahead of its run as `run_once` makes
-    /// it, its parts not yet marked: what the filter holding it looks
-    /// through for the groupings its input computes too (`exec/shared.rs`).
+    /// it, its parts not yet marked. The filter holding it looks through it
+    /// for the groupings its input computes too (`exec/shared.rs`).
     pub(in crate::exec) fn planned_ahead(&self, subquery: &Subquery) -> Plan {
         let seen = Seen::default();
         let (optimized, _) = self.db.optimizer.optimize(subquery.bound(&[]), &RuleContext { db: &self.db, seen: &seen });
@@ -324,7 +328,7 @@ impl Runner {
                     return (custom(), Planned::Kept(kept));
                 }
                 // A kept plan that fails to fill holds an operator a kept
-                // plan does not; the run is planned instead, as each after.
+                // plan does not, so this run is planned, and each after it.
                 match filled_plan_as_is(kept.plan.clone(), outer, budget(&self.db)) {
                     Ok(filled) => (filled, Planned::Kept(kept)),
                     Err(_) => (custom(), Planned::Varies),
@@ -333,13 +337,14 @@ impl Runner {
         }
     }
 
-    /// Of a subquery not yet planned with slots: its first learning run, if
-    /// `outer` holds no null and its slots are typed; else what it keeps,
-    /// planned alone this run: untried while a value is null, at each run
-    /// once a value is of a kind no slot takes or its plan holds slots of
-    /// its own, or once it is decorrelated before learning could pay. A
-    /// plan with slots that is one probe of a whole unique key is kept even
-    /// so, as its probes may cost less than a build (`probed.rs`).
+    /// Of a subquery not planned with slots, its first learning run, if
+    /// `outer` holds no null and its slots are typed. Else it is what the
+    /// subquery keeps, planned alone this run. It stays untried while a
+    /// value is null. It is planned at each run once a value is of a kind
+    /// no slot takes or its plan holds slots of its own, or once it is
+    /// decorrelated before learning could pay. A plan with slots that is
+    /// one probe of a whole unique key is kept even so, as its probes may
+    /// cost less than a build (`probed.rs`).
     fn untried(&self, subquery: &Subquery, outer: &[Value]) -> Result<(Plan, Planned), Planned> {
         if outer.iter().any(Value::is_null) {
             return Err(Planned::Untried);

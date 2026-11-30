@@ -1,4 +1,4 @@
-//! Tests of an XML index's probes of several lookups: the rows each
+//! Tests of an XML index's probes of several lookups, giving the rows each
 //! gives, or any gives.
 
 use super::*;
@@ -21,10 +21,10 @@ fn of(pattern: PathPattern, comparisons: Vec<Comparison>) -> XmlLookup {
     XmlLookup { pattern, comparisons, row: None }
 }
 
-/// Verifies: [EXTENSION] RULES.md D106 [Pal et al. §3.3]: of each method,
-/// a probe of several lookups gives the rows each gives, a row a lookup
-/// gives twice once, of one lookup its rows, of none none; or, of any,
-/// the rows any gives.
+/// Verifies: [EXTENSION] RULES.md D106 [Pal et al. §3.3]. Of each method, a
+/// probe of several lookups gives the rows each gives, a row a lookup gives
+/// twice once, of one lookup its rows, of none none; or, of any, the rows
+/// any gives.
 #[test]
 fn a_probe_gives_the_rows_of_each_lookup_or_of_any() {
     use Axis::{Child, Descendant};

@@ -4,24 +4,24 @@
 
 ## Releases and codenames
 
-A release is numbered MAJOR.MINOR.PATCH, one number for the library,
+A release is numbered MAJOR.MINOR.PATCH. One number covers the library,
 the server, the client and the command-line client, which work together
-when of one release. Each major release has a codename, as may a minor
-or patch release that marks a large step; any other carries its
-predecessor's.
+when they are of one release. Each major release has a codename, as may
+a minor or patch release that marks a large step. Any other release
+carries its predecessor's.
 
 | Release | Codename |
 |---|---|
 | 0.y.z | alpha |
 | 1.0.0 | Sprout |
 
-Turborel is in alpha, 0.0.0: while its version is 0.y.z, its SQL, API,
+Turborel is in alpha, 0.0.0. While its version is 0.y.z, its SQL, API,
 protocol and files may change in any release, and a database made by
-one may not open with another. From 1.0.0 a patch fixes, a minor adds,
+one release may not open with another. From 1.0.0 a patch fixes, a minor adds,
 and only a major release takes away. [VERSIONING.md](../../VERSIONING.md)
 says what each may change.
 
-The programs print their release:
+The programs print their release.
 
 ```
 $ turborel --version

@@ -1,7 +1,7 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.4, §11.3.6, §11.3.7] The
-//! routines of isolated edges and of an edge's geometry: ST_AddIsoEdge,
-//! ST_ChangeEdgeGeom and ST_RemIsoEdge, and the checks of a new curve the
-//! routines that add an edge share.
+//! routines of isolated edges and of an edge's geometry. They are
+//! ST_AddIsoEdge, ST_ChangeEdgeGeom and ST_RemIsoEdge. The checks of a new
+//! curve that the routines adding an edge share are here too.
 
 use super::predicates::{meet_except, same};
 use super::rings::polygon;
@@ -36,14 +36,16 @@ pub(super) fn simple_line(curve: &Geom, rule: &str) -> Result<Vec<Point>> {
 
 impl Topology {
     /// [§11.3.4 Description 2h vii, viii] That `line` starts at node `start`
-    /// and ends at node `end`.
-    pub(super) fn ends_at(&self, line: &[Point], (start, end): (i32, i32), rule: &str) -> Result<(Point, Point)> {
+    /// and ends at node `end`. The start's rule is `rules.0` and the end's
+    /// `rules.1`.
+    pub(super) fn ends_at(&self, line: &[Point], (start, end): (i32, i32), rules: (&str, &str)) -> Result<(Point, Point)> {
         let (p1, p2) = (self.at(start)?, self.at(end)?);
         if !line.first().is_some_and(|p| same(*p, p1)) {
-            return Err(fault(rule, SqlState::SPATIAL_START_NODE_NOT_GEOMETRY_START, &format!("the curve does not start at node {start}")));
+            let detail = format!("the curve does not start at node {start}");
+            return Err(fault(rules.0, SqlState::SPATIAL_START_NODE_NOT_GEOMETRY_START, &detail));
         }
         if !line.last().is_some_and(|p| same(*p, p2)) {
-            return Err(fault(rule, SqlState::SPATIAL_END_NODE_NOT_GEOMETRY_END, &format!("the curve does not end at node {end}")));
+            return Err(fault(rules.1, SqlState::SPATIAL_END_NODE_NOT_GEOMETRY_END, &format!("the curve does not end at node {end}")));
         }
         Ok((p1, p2))
     }
@@ -67,9 +69,10 @@ impl Topology {
         Ok(())
     }
 
-    /// [§11.3.4 Description 2h vi] Whether `line` is within face `face`:
-    /// within its geometry [§5.1.53], or, of the universal face, in the
-    /// interior of no other face, as the universal face has no geometry.
+    /// [§11.3.4 Description 2h vi] Whether `line` is within face `face`.
+    /// That is within its geometry [§5.1.52]. The universal face has no
+    /// geometry, so a line is within it when it is in the interior of no
+    /// other face.
     fn within_face(&self, line: &[Point], face: i32) -> Result<bool> {
         let curve = Geometry::Line(line.to_vec());
         for (f, shape) in self.shapes()? {
@@ -85,11 +88,11 @@ impl Topology {
         Ok(face == UNIVERSAL_FACE)
     }
 
-    /// [§11.3.4] ST_AddIsoEdge: a new edge of `curve` between isolated nodes
-    /// `start` and `end`; its identifier. Reading: a closed curve from a
-    /// node to itself bounds a new face, so it is added as ST_AddEdgeModFace
-    /// adds one; the text's row of one face would leave the face it encloses
-    /// out of the topology.
+    /// [§11.3.4] ST_AddIsoEdge, a new edge of `curve` between isolated
+    /// nodes `start` and `end`. It returns the edge's identifier. A closed
+    /// curve from a node to itself bounds a new face, so it is added as
+    /// ST_AddEdgeModFace adds one. The text's row of one face would leave
+    /// the face it encloses out of the topology.
     ///
     /// # Errors
     ///
@@ -122,7 +125,7 @@ impl Topology {
                 &format!("the curve is not within face {face}"),
             ));
         }
-        self.ends_at(&line, (start, end), &format!("{ADD} vii"))?;
+        self.ends_at(&line, (start, end), (&format!("{ADD} vii"), &format!("{ADD} viii")))?;
         self.no_isolated_node_on(&line, &format!("{ADD} ix"))?;
         self.meets_no_edge(&line, (None, &[]), (&format!("{ADD} x"), SqlState::SPATIAL_GEOMETRY_INTERSECTS_AN_EDGE))?;
         if start == end {
@@ -159,10 +162,10 @@ impl Topology {
         }
     }
 
-    /// [§11.3.7] ST_RemIsoEdge: isolated edge `edge` removed. Reading: Table
-    /// 16 has no "not isolated edge", so its three cases raise "not isolated
-    /// node", as an edge is isolated when its nodes are; an edge that is
-    /// not there is SQLSTATE 2FF43. Its nodes are left isolated in its face.
+    /// [§11.3.7] ST_RemIsoEdge, isolated edge `edge` removed. Table 16 has
+    /// no "not isolated edge". An edge is isolated when its nodes are, so
+    /// its three cases raise "not isolated node". An edge that is not there
+    /// is SQLSTATE 2FF43. Its nodes are left isolated in its face.
     ///
     /// # Errors
     ///
@@ -191,10 +194,10 @@ impl Topology {
         Ok(())
     }
 
-    /// [§11.3.6] ST_ChangeEdgeGeom: edge `edge` given the geometry `curve`,
-    /// its next edges at its nodes set again from it. Reading: an edge that
-    /// is not there is SQLSTATE 2FF43; the text's "anothernode" of
-    /// Description 2g ii is the edge's end node.
+    /// [§11.3.6] ST_ChangeEdgeGeom, edge `edge` given the geometry `curve`.
+    /// The next edges at its nodes are set again from it. An edge that is
+    /// not there is SQLSTATE 2FF43. The text's "anothernode" of Description
+    /// 2g ii is read as the edge's end node.
     ///
     /// # Errors
     ///
@@ -205,7 +208,7 @@ impl Topology {
         self.same_srid(curve, "§11.3.6 Description 3")?;
         let line = simple_line(curve, "§11.3.6 Description 2f")?;
         let e = self.edge(edge, CHANGE)?.clone();
-        let (p1, p2) = self.ends_at(&line, (e.start, e.end), &format!("{CHANGE} i"))?;
+        let (p1, p2) = self.ends_at(&line, (e.start, e.end), (&format!("{CHANGE} i"), &format!("{CHANGE} ii")))?;
         self.no_isolated_node_on(&line, &format!("{CHANGE} iii"))?;
         self.meets_no_edge(&line, (Some(edge), &[p1, p2]), (&format!("{CHANGE} iv"), SqlState::SPATIAL_GEOMETRY_INTERSECTS_AN_EDGE))?;
         if let Some(row) = self.edges.get_mut(&edge) {

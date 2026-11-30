@@ -1,17 +1,16 @@
 //! \[DESIGN\] The client's side of `scram-sha-256` and
 //! `scram-sha-256-plus` (RULES.md D43; RFC 5802, RFC 7677), with the
-//! feature `scram`: the client proves it knows the password, never sending
+//! feature `scram`. The client proves it knows the password, never sending
 //! it, and takes the server only once it has proved it knows the user's
-//! verifier. Over TLS it binds the exchange to the connection: over TLS
-//! 1.3 by `tls-exporter` (RFC 9266), the keying material the connection
-//! exports, else by `tls-server-end-point` (RFC 5929 §4), the hash of the
-//! certificate the server presented; so a server in the middle cannot
-//! relay it. The
-//! exchange is the protocol's own client (`turborel_protocol::scram::Client`),
-//! proving from the keys a password derives, which a `KeyCache` may keep
-//! (`cache.rs`, RULES.md D205), so a connection made again skips their
-//! slow derivation. Whether it binds, its `ChannelBinding` says
-//! (RULES.md D204).
+//! verifier. Over TLS it binds the exchange to the connection, so a server
+//! in the middle cannot relay it. Over TLS 1.3 it binds by `tls-exporter`
+//! (RFC 9266), the keying material the connection exports. Else it binds
+//! by `tls-server-end-point` (RFC 5929 §4), the hash of the certificate the
+//! server presented. The exchange is the protocol's own client
+//! (`turborel_protocol::scram::Client`), proving from the keys a password
+//! derives. A `KeyCache` may keep them (`cache.rs`, RULES.md D205), so a
+//! connection made again skips their slow derivation. Its `ChannelBinding`
+//! says whether it binds (RULES.md D204).
 
 mod cache;
 
@@ -26,19 +25,19 @@ pub use cache::{KEY_CACHE_ENTRIES, KeyCache};
 use crate::connection::{Mechanism, Result, TlsChannel};
 use crate::settings::ChannelBinding;
 
-/// \[DESIGN\] The client's side of `scram-sha-256`, of a user's password:
-/// what a client proves a password by, unless the server takes only
+/// \[DESIGN\] The client's side of `scram-sha-256`, of a user's password.
+/// It is what a client proves a password by, unless the server takes only
 /// `password`.
 ///
-/// Over TLS (`Mechanism::bind`) it is `scram-sha-256-plus`: over TLS 1.3
-/// bound by `tls-exporter`, which RFC 9266 §3 makes the binding of TLS
-/// 1.3; else by `tls-server-end-point`, to the certificate the server
-/// presented. Over TLS 1.2, of a certificate whose signature defines no
+/// Over TLS (`Mechanism::bind`) it is `scram-sha-256-plus`. Over TLS 1.3
+/// it is bound by `tls-exporter`, which RFC 9266 §3 makes the binding of
+/// TLS 1.3. Else it is bound by `tls-server-end-point`, to the certificate
+/// the server presented. Over TLS 1.2, of a certificate whose signature defines no
 /// binding [RFC 5929 §4.1], it is `scram-sha-256` with the header `y` [RFC
 /// 5802 §6], which a server that does bind refuses, as a server in the
 /// middle would make it. Over a Unix socket or a named pipe, or plain
 /// TCP, it binds nothing. `ChannelBinding::Disable` binds nothing
-/// anywhere; `ChannelBinding::Require` refuses to go on unbound.
+/// anywhere. `ChannelBinding::Require` refuses to go on unbound.
 ///
 /// Its exchange overheard lets the eavesdropper guess the password at
 /// leisure, so over plain TCP it is refused before anything is sent,
@@ -50,7 +49,7 @@ pub struct Scram {
     exchange: Option<Client>,
     clear: bool,
     /// The channel binding of the connection about to carry it, as
-    /// `bind` set it; taken by `initial`, so the next connection binds
+    /// `bind` set it. It is taken by `initial`, so the next connection binds
     /// afresh.
     channel: Channel,
     binding: ChannelBinding,
@@ -60,7 +59,7 @@ pub struct Scram {
     used: Option<(Vec<u8>, NonZeroU32)>,
 }
 
-/// A refusal of the exchange: credentials refused (SQLSTATE 28000).
+/// A refusal of the exchange, its credentials refused (SQLSTATE 28000).
 fn refused(why: &str) -> Failure {
     let e = SqlError::new(Code::Connection, format!("[DESIGN] SCRAM: {why}")).with_state(SqlState::INVALID_AUTHORIZATION);
     Failure::from(&e)
@@ -88,7 +87,7 @@ impl Scram {
         }
     }
 
-    /// It, sent over plain TCP too: for a server whose
+    /// It, sent over plain TCP too, for a server whose
     /// SERVER.SCRAM_WITHOUT_TLS is ON, on a network the program trusts.
     #[must_use]
     pub fn in_the_clear(self) -> Scram {
@@ -148,15 +147,15 @@ impl Mechanism for Scram {
         // The user is Hello's, and the proof is made from derived keys, so
         // the exchange holds neither.
         let mut exchange = Client::new("", "").bound(channel);
-        // With no randomness, no nonce: the empty one sent is refused by
-        // the server as malformed.
+        // With no randomness there is no nonce, and the empty one sent is
+        // refused by the server as malformed.
         let first = exchange.first(&scram::nonce().unwrap_or_default());
         self.exchange = Some(exchange);
         self.used = None;
         first
     }
 
-    /// client-final to server-first; then, to server-final, nothing, once
+    /// client-final to server-first. Then, to server-final, nothing, once
     /// the server's signature is right. A failure forgets the keys the
     /// cache gave.
     fn answer(&mut self, challenge: &[u8]) -> Result<Vec<u8>> {
@@ -176,9 +175,9 @@ impl Mechanism for Scram {
         !self.clear
     }
 
-    /// Bound to `channel`'s `tls-exporter`, over TLS 1.3; else to its
-    /// certificate's `tls-server-end-point`; else, of a certificate that
-    /// defines none, able to bind but offered none. Both sides name the
+    /// Bound to `channel`'s `tls-exporter`, over TLS 1.3. Else it is bound to
+    /// its certificate's `tls-server-end-point`. Else, of a certificate that
+    /// defines none, it is able to bind but offered none. Both sides name the
     /// type by the GS2 header, which the proof covers [RFC 5802 §6, §7].
     /// Under `ChannelBinding::Disable`, nothing.
     fn bind(&mut self, channel: &TlsChannel) {

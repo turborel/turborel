@@ -1,17 +1,16 @@
-//! \[DESIGN\] An import by bulk copy by column (RULES.md D1148): where the
+//! \[DESIGN\] An import by bulk copy by column (RULES.md D1148). Where the
 //! server grants `columns` and the source splits its records itself, each
-//! record's fields go straight into `Cells` as they are split, and the
-//! cells go in a CopyColumns once they are about `CHUNK_BYTES`; no value,
-//! and no string, is made of a field, and the cells' buffers are kept
-//! from batch to batch. The server parses each column straight into its
-//! type.
+//! record's fields go straight into `Cells` as they are split. The cells
+//! go in a CopyColumns once they are about `CHUNK_BYTES`. No value, and no
+//! string, is made of a field, and the cells' buffers are kept from batch
+//! to batch. The server parses each column straight into its type.
 //!
 //! Each field's text is what the rows of a copy would send as a
 //! character string, and a null what they would send as null, so the
 //! rows inserted, and the failures, are those of a copy by row
-//! (`copied.rs`): a batch to a copy, a record of too many or too few
-//! fields refused before its batch is sent, a row the server refuses
-//! named by its record. The client casts nothing: a string too long for
+//! (`copied.rs`). Each batch is a copy. A record of too many or too few
+//! fields is refused before its batch is sent. A row the server refuses is
+//! named by its record. The client casts nothing, so a string too long for
 //! its column is refused by the server, which assigns it as INSERT does.
 //! A binary string column is left to the copy by row, which reads its
 //! hexits into octets (RULES.md D976) before it sends them.
@@ -28,8 +27,8 @@ use crate::connection::Connection;
 use crate::copy::CHUNK_BYTES;
 
 /// Whether an import by copy into parameters of `types`, from `source`,
-/// goes by column: `columns` granted, the source splitting its records
-/// itself, and no column a binary string's.
+/// goes by column. It does if `columns` is granted, the source splits its
+/// records itself, and no column is a binary string's.
 pub(super) fn by_column<S: Read + Write, R: Source>(connection: &Connection<S>, source: &R, types: &[ParameterType]) -> bool {
     connection.granted().has(COLUMNS) && source.splits() && !types.iter().any(|t| t.clone().data_type().is_binary())
 }
@@ -59,7 +58,7 @@ pub(super) fn import<S: Read + Write, R: Source>(
 
 impl Run<'_> {
     /// Appends the next of `source`'s records to the cells, checked to have
-    /// a field for each column: where it began, or none at the end.
+    /// a field for each column. It returns where it began, or none at the end.
     fn next<R: Source>(&mut self, source: &mut R) -> Result<Option<Position>, ImportError> {
         self.cells.begin();
         let read = source.record_into(&mut self.cells).map_err(|e| self.kept.stopped(Some(e.position), Cause::Input(e.message)))?;
@@ -74,14 +73,14 @@ impl Run<'_> {
 
     /// Copies a batch of `source`'s records into `table`'s `columns`, its
     /// copy begun at its first record and ended at its last, abandoned if
-    /// a record fails first: whether records may follow.
+    /// a record fails first. It returns whether records may follow.
     fn copied<S: Read + Write, R: Source>(
         &mut self,
         connection: &mut Connection<S>,
         source: &mut R,
         (table, columns): (&str, &[String]),
     ) -> Result<bool, ImportError> {
-        // A record that fails leaves its fields in the cells: the import
+        // A record that fails leaves its fields in the cells. The import
         // stops, and the cells go with it.
         let Some(first) = self.next(source)? else { return Ok(false) };
         let mut copy = connection.copy_begin(table, columns.to_vec(), true).map_err(|f| self.kept.stop(None, Cause::sql(f), 0))?;

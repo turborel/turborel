@@ -1,5 +1,5 @@
 //! Savepoints [ISO/IEC 9075-2:2023 §4.43.2, §17.5, §17.6, §17.8]
-//! (Features T271, T272): SAVEPOINT establishes one, replacing one of the
+//! (Features T271, T272). SAVEPOINT establishes one, replacing one of the
 //! same name; RELEASE SAVEPOINT destroys it and those after it; ROLLBACK
 //! TO SAVEPOINT cancels every change made since, keeping it, while the
 //! transaction goes on. The changes go back in every index, in temporary
@@ -19,7 +19,7 @@ use crate::common::{dynamic_host, number, rows, run_with, set_text};
 mod durability;
 mod levels;
 
-/// Schema A: T (K, V) with a UNIQUE K, rows 1 and 2 committed.
+/// Schema A holds T (K, V) with a UNIQUE K, rows 1 and 2 committed.
 fn defined() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER NOT NULL UNIQUE, V CHAR(4))").unwrap();
@@ -40,7 +40,7 @@ fn values(s: &Session, query: &str) -> Vec<String> {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §17.5 GR2, GR4, §17.8 GR3d, GR3e]
-/// savepoints nest: going back to an inner one cancels what came after
+/// savepoints nest. Going back to an inner one cancels what came after
 /// it alone, and to an outer one what came after that, destroying the
 /// inner; SAVEPOINT of a name in use destroys the one it named and
 /// establishes it here, so going back to it keeps what was done between.
@@ -118,7 +118,7 @@ fn rollback_to_keeps_the_savepoint_17_8() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §17.8 SR1, §4.41.2.4, §17.7 GR7, §17.8
-/// GR2c, Table 41] the savepoint exceptions: RELEASE and ROLLBACK TO of a
+/// GR2c, Table 41] the savepoint exceptions. RELEASE and ROLLBACK TO of a
 /// name none has is 3B001, with no transaction active too; SAVEPOINT
 /// initiates a transaction; COMMIT and ROLLBACK destroy every savepoint;
 /// AND CHAIN with TO SAVEPOINT is a syntax error (42000); 3B001 is of
@@ -156,7 +156,7 @@ fn savepoint_exceptions_17_8() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §17.5 GR3] (IL208) a transaction has at
-/// most 1024 savepoints: the 1025th is 3B002, the statement failing
+/// most 1024 savepoints. The 1025th is 3B002, the statement failing
 /// alone; replacing a name in use is no more, and once one is released
 /// there is room again.
 #[test]
@@ -175,7 +175,7 @@ fn at_most_1024_savepoints_17_5() {
     assert_eq!(values(&a, "SELECT K FROM T ORDER BY K"), ["1", "2"]);
 }
 
-/// Schema A: T with a btree index on V, a hash index on W and an rtree
+/// Schema A holds T with a btree index on V, a hash index on W and an rtree
 /// index on (X, Y); rows 1 and 2 committed.
 fn indexed() -> Database {
     let db = Database::new();
@@ -211,7 +211,7 @@ fn by_index(db: &Database, a: &Session) -> (Vec<String>, Vec<usize>) {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §17.8 GR3d] the rows inserted, updated
 /// and deleted after a savepoint are cancelled in the table and in each
-/// of its indexes, btree, hash and rtree, and its primary key's: queries
+/// of its indexes, btree, hash and rtree, and its primary key's. Queries
 /// by each find what was there at the savepoint, a key freed again takes
 /// a new row, and the indexes hold what they held.
 #[test]
@@ -272,10 +272,10 @@ fn rollback_to_closes_cursors_and_invalidates_later_locators_17_8() {
     a.declare_cursor("DECLARE BEFORE_SP CURSOR FOR SELECT K FROM T").unwrap();
     a.declare_cursor("DECLARE AFTER_SP CURSOR FOR SELECT K FROM T").unwrap();
     a.run("OPEN BEFORE_SP").unwrap();
-    let kept = a.locator_of(Lob::of_text("kept"));
+    let kept = a.locator_of(Lob::of_text("kept")).unwrap();
     a.run("SAVEPOINT S").unwrap();
     a.run("OPEN AFTER_SP").unwrap();
-    let given = a.locator_of(Lob::of_text("given"));
+    let given = a.locator_of(Lob::of_text("given")).unwrap();
     a.run("ROLLBACK TO SAVEPOINT S").unwrap();
     let mut p = dynamic_host();
     assert_eq!(state(a.execute("FETCH BEFORE_SP INTO N", &mut p)), "24000");
@@ -293,7 +293,7 @@ fn command(s: &Session) -> String {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §23.1 GR2c, Table 39] the command codes
-/// of the savepoint statements: SAVEPOINT 63, RELEASE SAVEPOINT 57, and
+/// of the savepoint statements are SAVEPOINT 63, RELEASE SAVEPOINT 57, and
 /// ROLLBACK WORK 62 of ROLLBACK TO SAVEPOINT; a failed one is coded too.
 #[test]
 fn savepoint_statements_are_coded_23_1() {
@@ -341,7 +341,7 @@ fn savepoint_statements_prepared_17_8() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §17.8 GR3d, NOTE 743; §4.43.4] going
 /// back to a savepoint cancels the changes but keeps the transaction and
-/// what it holds: a table changed after the savepoint stays locked
+/// what it holds. A table changed after the savepoint stays locked
 /// against another transaction's change of its definition (SQLCODE
 /// -911) until the transaction ends.
 #[test]
@@ -360,7 +360,7 @@ fn locks_taken_after_a_savepoint_stay_held_17_8() {
 }
 
 /// Verifies: [ISO/IEC 9075-11:2006 draft §6.40 Description 21, §5.49]
-/// INFORMATION_SCHEMA.ROUTINES.NEW_SAVEPOINT_LEVEL: YES of a function and
+/// INFORMATION_SCHEMA.ROUTINES.NEW_SAVEPOINT_LEVEL is YES of a function and
 /// of a procedure of NEW SAVEPOINT LEVEL, NO of one of OLD SAVEPOINT
 /// LEVEL or of neither.
 #[test]

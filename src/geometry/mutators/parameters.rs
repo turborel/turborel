@@ -1,10 +1,10 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.6 to §7.9] The mutators of
-//! the curves given by parameters: the reference location, axis lengths
-//! and angles of an elliptical curve; the control points and knots of a
-//! NURBS curve; the scale factor and distances of a clothoid; the length,
-//! curvatures and type of a spiral; and the start and end measures of
-//! each. A length given with a unit is converted to the unit of SELF's
-//! spatial reference system [§7.6.4 Description 4b].
+//! the curves given by parameters. They set the reference location, axis
+//! lengths and angles of an elliptical curve, the control points and knots
+//! of a NURBS curve, the scale factor and distances of a clothoid, the
+//! length, curvatures and type of a spiral, and the start and end measures
+//! of each. A length given with a unit is converted to the unit of SELF's
+//! spatial reference system [§7.6.4 Description 8 to 10].
 
 use super::{Systems, invalid};
 use crate::error::{Result, SqlState};
@@ -153,8 +153,8 @@ pub(super) fn point_of(bytes: Option<&[u8]>, clause: &str) -> Result<(Vec<f64>, 
 }
 
 /// [§7.6.2, §7.6.3 Description 4c, 4d] The placement of the
-/// ST_AffinePlacement `arg`, and whether it is 3D: its directions are
-/// two, of its location's dimension.
+/// ST_AffinePlacement `arg`, and whether it is 3D. Its directions are two,
+/// of its location's dimension.
 pub(super) fn placement_of(arg: &Value) -> Result<(Placement, bool)> {
     const CLAUSE: &str = "§7.6.3 Description 4";
     let (location, directions) = support::placement_parts(arg)?;
@@ -189,7 +189,7 @@ fn placement(arg: &Value, dims: Dims) -> Result<Placement> {
 fn items<'a>(arg: &'a Value, name: &str) -> Result<&'a [Value]> {
     let Value::Array(items) = arg else { return Err(signature(name)) };
     if items.iter().any(Value::is_null) {
-        return Err(spatial(SqlState::SPATIAL_ELEMENT_IS_A_NULL_VALUE, "§7.7.4 Description 4a", "element is a null value"));
+        return Err(spatial(SqlState::SPATIAL_ELEMENT_IS_A_NULL_VALUE, "§18.1.6 Description 2b", "element is a null value"));
     }
     Ok(items)
 }
@@ -204,7 +204,11 @@ pub(super) fn control_points(arg: &Value, name: &str) -> Result<(Vec<NurbsPoint>
         let (bytes, weight) = support::nurbs_point_parts(item)?;
         let (point, has_z) = point_of(bytes.as_deref(), CLAUSE)?;
         if *z.get_or_insert(has_z) != has_z {
-            return Err(spatial(SqlState::SPATIAL_MIXED_COORDINATE_DIMENSIONS, CLAUSE, "mixed coordinate dimensions"));
+            return Err(spatial(
+                SqlState::SPATIAL_MIXED_COORDINATE_DIMENSIONS,
+                "§18.1.3 Description 8b i 2",
+                "mixed coordinate dimensions",
+            ));
         }
         out.push(NurbsPoint { point, weight });
     }
@@ -219,7 +223,7 @@ pub(super) fn knots(arg: &Value, name: &str) -> Result<Vec<Knot>> {
             let (value, multiplicity) = support::knot_parts(item)?;
             let multiplicity = multiplicity.and_then(|m| u8::try_from(m).ok());
             let (Some(value), Some(multiplicity)) = (value, multiplicity) else {
-                return Err(invalid("§7.7.5 Description 4", "a knot has a value and a multiplicity"));
+                return Err(invalid("§17.5.1", "a knot has a value and a multiplicity"));
             };
             Ok(Knot { value, multiplicity })
         })
@@ -251,7 +255,7 @@ pub(super) fn replace(attribute: Attribute, name: &str, g: &Geom, arg: &Value, u
         }
         Attribute::SpiralType => {
             let Value::Char(text) = arg else { return Err(signature(name)) };
-            let kind = SpiralType::named(text.trim_end()).ok_or_else(|| invalid("§7.9.7 Description 4", "an unknown spiral type"))?;
+            let kind = SpiralType::named(text.trim_end()).ok_or_else(|| invalid("§7.9.1", "an unknown spiral type"))?;
             let Params::Spiral(s) = params(&mut curve, name)? else { return Err(signature(name)) };
             s.spiral_type = kind;
         }

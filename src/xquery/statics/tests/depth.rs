@@ -1,5 +1,5 @@
-//! Tests of the bound on the depth of a static type [XQueryFS §2.4.3]:
-//! each walk of a type nested past `MAX_TYPE_DEPTH` is SQLCODE -900,
+//! Tests of the bound on the depth of a static type [XQueryFS §2.4.3].
+//! Each walk of a type nested past `MAX_TYPE_DEPTH` is SQLCODE -900,
 //! whichever of its constructors nests it, and never overflows the stack.
 
 use std::fmt::Debug;
@@ -13,7 +13,7 @@ use crate::xml::AtomicType;
 use crate::xquery::plan::{Axis, StepTest};
 use crate::xquery::types::NodeKind;
 
-/// How many times a deep type nests its constructor: past the bound.
+/// How many times a deep type nests its constructor. It is past the bound.
 const LEVELS: usize = MAX_TYPE_DEPTH + 8;
 
 /// `xs:integer` within `wrap` `LEVELS` times.
@@ -64,7 +64,7 @@ fn each_walk_of_a_type_too_deep_is_refused() {
     }
 }
 
-/// Checks `result` is SQLCODE -900, or false: a type too deep is never
+/// Checks `result` is SQLCODE -900, or false. A type too deep is never
 /// found a subtype.
 fn refused_or_false(what: &str, result: Result<bool>) {
     match result {
@@ -74,9 +74,9 @@ fn refused_or_false(what: &str, result: Result<bool>) {
 }
 
 /// Verifies: [DESIGN] RULES.md D106, R-CF-6: subtyping and promotion of a
-/// type nested past `MAX_TYPE_DEPTH` is SQLCODE -900, of it on the left
-/// and of a choice it is in; on the right, and within a document type, a
-/// choice, a sequence or an interleaving there, -900 or false, the type
+/// type nested past `MAX_TYPE_DEPTH` is SQLCODE -900 when it is on the left,
+/// alone or in a choice. On the right, alone or within a document type, a
+/// choice, a sequence or an interleaving, it is -900 or false. The type is
 /// never admitted.
 #[test]
 fn subtyping_a_type_too_deep_is_refused() {
@@ -106,8 +106,8 @@ fn subtyping_a_type_too_deep_is_refused() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §8.3.2,
-/// §8.4] a sequence of one type is that type:
-/// a subtype of what it is, and not of what it is not.
+/// §8.4] a sequence of one type is that type. It is a supertype of what
+/// that type admits, and not of what it does not.
 #[test]
 fn a_sequence_of_one_type_is_that_type() {
     let one = Type::Seq(vec![Type::atomic(AtomicType::Integer)]);

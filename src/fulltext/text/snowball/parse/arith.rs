@@ -169,7 +169,7 @@ impl Parser {
         Ok(())
     }
 
-    /// The command of an among, its `(` taken: none for `()`.
+    /// The command of an among, its `(` taken. It is none for `()`.
     fn among_command(&mut self) -> Result<Option<Command>> {
         if self.accept_sym(Sym::Ket) {
             return Ok(None);

@@ -2,14 +2,23 @@
 
 use std::sync::Arc;
 
+use super::super::Fields;
 use super::super::encoded::Body;
-use super::super::{Chunk, Fields};
+use super::super::group::Pages;
 use super::*;
+use crate::disk::buffer::{BufferPool, FileId};
+use crate::engine::columns::fixture::plain_pages;
+pub(super) use crate::engine::columns::fixture::{INTEGER, Plain, file};
 use crate::storage::Coded;
-use crate::value::Spelled;
 use crate::value::datetime::Moment;
 
 const TEXT: DataType = DataType::varying(100);
+
+/// The pages of `pool`'s `file`, chunks compressed if `compress`, with
+/// no imprints.
+pub(super) fn pages(pool: &BufferPool, file: FileId, compress: bool) -> Pages<'_, Plain> {
+    Pages { compress, imprints: false, ..plain_pages(pool, file, 8192) }
+}
 
 /// A conjunct comparing column 0 with `value` by `op`.
 fn compare(op: CompOp, value: Value) -> Conjunct {
@@ -17,8 +26,8 @@ fn compare(op: CompOp, value: Value) -> Conjunct {
 }
 
 /// The conjuncts each vector is judged by, of `constants`, one of each
-/// kind: every comparison, an OR of one and IS NULL, IS NULL and IS NOT
-/// NULL, NOT IN, and IN with a null among its constants.
+/// kind. They are every comparison, an OR of one and IS NULL, IS NULL and
+/// IS NOT NULL, NOT IN, and IN with a null among its constants.
 fn conjuncts(constants: &[Value]) -> Vec<Conjunct> {
     let mut out = Vec::new();
     for c in constants {
@@ -51,7 +60,7 @@ fn judged_as_values(column: &Column, values: &[Value], conjuncts: &[Conjunct], w
     }
 }
 
-/// Where each text of `values` ends, a null of none.
+/// Where each text of `values` ends, a null taking no octets.
 fn text_ends(values: &[Value]) -> Vec<usize> {
     let mut end = 0_usize;
     values
@@ -65,12 +74,12 @@ fn text_ends(values: &[Value]) -> Vec<usize> {
         .collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D360, conjuncts judged over vectors:
-/// integers of a scale, nulls among them, judged by the kernel, the
-/// constant folded to their scale, of constants of a finer scale and past
-/// their range too, and of runs, none null, once a run; approximate numbers, of an
-/// exact constant too; datetimes; each keeps what each value's own
-/// judging keeps.
+/// Verifies: [DESIGN] RULES.md D360, conjuncts judged over vectors.
+/// Integers of a scale, nulls among them, are judged by the kernel with
+/// the constant folded to their scale, of constants of a finer scale and
+/// past their range too. Runs, none null, are judged once a run.
+/// Approximate numbers are judged of an exact constant too, and datetimes
+/// as well. Each keeps what each value's own judging keeps.
 #[test]
 fn numbers_keep_what_their_values_keep() {
     let nulls = Mask::from_bools(&(0_i32..200_i32).map(|n| n % 13_i32 == 0_i32).collect::<Vec<_>>());
@@ -101,15 +110,15 @@ fn numbers_keep_what_their_values_keep() {
     judged_as_values(&Column::Datetimes(datetimes()), &date_values, &conjuncts(&[day]), "datetimes");
 }
 
-/// Verifies: [DESIGN] RULES.md D1295 [X3.135-1986 §5.13 GR2, §5.18]: an
+/// Verifies: [DESIGN] RULES.md D1295 [X3.135-1986 §5.13 GR2, §5.18]. An
 /// IN and a NOT IN of exact constants, judged of integers by the
 /// constants' units folded to their scale, keep what each value's own
-/// judging keeps, nulls among the rows: of a list of eight, of one with a
-/// constant twice, with a null constant, of which NOT IN keeps no row,
-/// with a constant the scale cannot hold and one past 64 bits, of
-/// constants far apart, and of a list with an approximate constant,
-/// judged a value at a time as before; of integers and of integers kept
-/// as runs, judged once a run.
+/// judging keeps, nulls among the rows. The lists are one of eight, one
+/// with a constant twice, one with a null constant, of which NOT IN keeps
+/// no row, one with a constant the scale cannot hold and one past 64
+/// bits, one of constants far apart, and one with an approximate
+/// constant, judged a value at a time. Each is judged of integers and of
+/// integers kept as runs, once a run.
 #[test]
 fn lists_of_exact_constants_keep_what_their_values_keep() {
     let nulls = Mask::from_bools(&(0_i32..200_i32).map(|n| n % 13_i32 == 0_i32).collect::<Vec<_>>());
@@ -136,11 +145,11 @@ fn lists_of_exact_constants_keep_what_their_values_keep() {
     judged_as_values(&Column::Ints(runs), &run_values, &listed, "runs");
 }
 
-/// Verifies: [DESIGN] RULES.md D360, texts judged over vectors: texts,
-/// nulls among them, one not ASCII, one with a trailing space, the empty
-/// one, and a dictionary's codes of them, each entry judged once, keep
-/// what each value's own judging keeps, padded with spaces, of constants
-/// found, padded and of a prefix.
+/// Verifies: [DESIGN] RULES.md D360, texts judged over vectors. Texts,
+/// with nulls, one not ASCII, one with a trailing space and the empty one
+/// among them, and a dictionary's codes of them, each entry judged once,
+/// keep what each value's own judging keeps, padded with spaces. The
+/// constants are found ones, padded ones, and a prefix.
 #[test]
 fn texts_keep_what_their_values_keep() {
     let nulls = Mask::from_bools(&(0_i32..200_i32).map(|n| n % 13_i32 == 0_i32).collect::<Vec<_>>());
@@ -158,11 +167,11 @@ fn texts_keep_what_their_values_keep() {
 }
 
 /// Verifies: [DESIGN] RULES.md D360, texts coded by symbols compared in
-/// place: each text of a chunk coded by symbols, some ending in spaces
+/// place. Each text of a chunk coded by symbols, some ending in spaces
 /// and some in a tab, orders against constants as the decoded text does,
-/// padded with spaces, of constants found in it, the same padded, one not
-/// found, a prefix, one ordered below a space, the empty string; codes
-/// ending in an escape compare as none.
+/// padded with spaces. The constants are ones found in it, the same
+/// padded, one not found, a prefix, one ordered below a space, and the
+/// empty string. Codes ending in an escape compare as none.
 #[test]
 fn texts_coded_by_symbols_compare_padded() {
     let texts: Vec<Value> = (0..300_u32)
@@ -176,7 +185,7 @@ fn texts_coded_by_symbols_compare_padded() {
         .collect();
     let fields = Fields::of(&TEXT, texts.iter().cloned()).unwrap();
     let bytes = fields.alone(&TEXT, 0, (fields.len(), true)).unwrap();
-    let chunk = Chunk::parse(&bytes).unwrap();
+    let chunk = bytes.chunk().unwrap();
     let Body::Fsst(coded) = &chunk.body else { panic!("not coded by symbols") };
     let constants = [
         "customer10@mail3.example.com",
@@ -198,18 +207,18 @@ fn texts_coded_by_symbols_compare_padded() {
     let mut bad = bytes.clone();
     let last = bad.len() - 1;
     bad[last] = 255;
-    let broken = Chunk::parse(&bad).unwrap();
+    let broken = bad.chunk().unwrap();
     let Body::Fsst(broken) = &broken.body else { panic!("not coded by symbols") };
     assert_eq!(broken.compare_padded(299, b"customer299@mail5.example.com\t"), None, "an escape at the end");
 }
 
-/// Verifies: [DESIGN] RULES.md D360, the conjuncts the scan judges: of one
-/// column of a type it decodes into a vector, a comparison, NOT IN; not
-/// one of two columns, nor one of a type it does not judge.
+/// Verifies: [DESIGN] RULES.md D360, the conjuncts the scan judges. It
+/// judges a comparison and a NOT IN of one column of a type it decodes
+/// into a vector. It judges no conjunct of two columns, nor one of a type
+/// it does not judge.
 #[test]
 fn the_scan_judges_conjuncts_of_one_column() {
-    let integer = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
-    let types = [integer, TEXT, DataType::Json];
+    let types = [INTEGER, TEXT, DataType::Json];
     let two = Conjunct::Condition(Condition { columns: vec![0, 1], probe: Probe::Compare { op: CompOp::Eq, value: Value::Null } });
     let of_json = Conjunct::Null { column: 2, not: false };
     let judged =
@@ -220,10 +229,10 @@ fn the_scan_judges_conjuncts_of_one_column() {
     assert!(Judgment::of(None, &types).is_empty());
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.2] (RULES.md D1183) a
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.2] (RULES.md D1183). A
 /// conjunct compared unpadded is judged by the scan over texts and a
 /// dictionary's entries by their octets, a prefix the less and a trailing
-/// space apart, alone and in an OR with a padded comparison; and no
+/// space apart, alone and in an OR with a padded comparison. No
 /// dictionary's order nor sketch takes such a constant.
 #[test]
 fn a_conjunct_unpadded_is_judged_by_octets() {
@@ -260,12 +269,12 @@ fn a_conjunct_unpadded_is_judged_by_octets() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.2] (RULES.md D1183) a
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.2] (RULES.md D1183). A
 /// chunk coded by symbols compares each text with a constant's octets in
-/// place, unpadded, as the decoded text's octets order against it: of
-/// constants found, the same with spaces or a tab after, a prefix, the
-/// empty string and one past every text; codes ending in an escape
-/// compare as none.
+/// place, unpadded, as the decoded text's octets order against it. The
+/// constants are ones found, the same with spaces or a tab after, a
+/// prefix, the empty string and one past every text. Codes ending in an
+/// escape compare as none.
 #[test]
 fn texts_coded_by_symbols_compare_unpadded() {
     let texts: Vec<Value> = (0..300_u32)
@@ -273,7 +282,7 @@ fn texts_coded_by_symbols_compare_unpadded() {
         .collect();
     let fields = Fields::of(&TEXT, texts.iter().cloned()).unwrap();
     let bytes = fields.alone(&TEXT, 0, (fields.len(), true)).unwrap();
-    let chunk = Chunk::parse(&bytes).unwrap();
+    let chunk = bytes.chunk().unwrap();
     let Body::Fsst(symbols) = &chunk.body else { panic!("not coded by symbols") };
     let constants = [
         "customer10@mail3.example.com",
@@ -293,17 +302,17 @@ fn texts_coded_by_symbols_compare_unpadded() {
     let mut bad = bytes.clone();
     let last = bad.len() - 1;
     bad[last] = 255;
-    let broken = Chunk::parse(&bad).unwrap();
+    let broken = bad.chunk().unwrap();
     let Body::Fsst(broken) = &broken.body else { panic!("not coded by symbols") };
     assert_eq!(broken.compare_unpadded(299, b"customer299@mail5.example.com\t"), None, "an escape at the end");
 }
 
-/// Verifies: [DESIGN] RULES.md D1241: the scan judges a sort's bound of
+/// Verifies: [DESIGN] RULES.md D1241. The scan judges a sort's bound of
 /// each row. A bound that holds no value keeps every row and is not
-/// judged; once raised, ascending it keeps the rows at or before it,
-/// one equal to it too, and descending those at or after it; a null is
-/// left out either way; a bound raised again keeps fewer; and of
-/// datetimes it is judged as of integers.
+/// judged. Once raised, ascending it keeps the rows at or before it, one
+/// equal to it too, and descending those at or after it. A null is left
+/// out either way. A bound raised again keeps fewer. Of datetimes it is
+/// judged as of integers.
 #[test]
 fn a_sorts_bound_is_judged_of_each_row() {
     use crate::storage::Threshold;
@@ -338,14 +347,14 @@ fn a_sorts_bound_is_judged_of_each_row() {
     assert!(matches!(plain.now().as_deref().map(|p| &p.conjunct), Some(Conjunct::Null { .. })), "any other conjunct is itself");
 }
 
-/// Verifies: [DESIGN] RULES.md D1187, D1241: a sort's bound of a key by
+/// Verifies: [DESIGN] RULES.md D1187, D1241. A sort's bound of a key by
 /// octets is judged of each row of a column of character strings, over
 /// texts and over a dictionary's entries. Holding no string it is not
-/// judged; raised, each row is kept whose string is at most the bound by
-/// octets, of an ascending key, or at least it, of a descending one, a
-/// string before the same with a tab after it and that before the same
-/// with a space, a row equal to the bound kept and no null; raised again
-/// it keeps fewer.
+/// judged. Raised, it keeps each row whose string is at most the bound by
+/// octets for an ascending key, or at least it for a descending one. A
+/// string comes before the same with a tab after it, and that before the
+/// same with a space. A row equal to the bound is kept and no null is.
+/// Raised again it keeps fewer.
 #[test]
 fn a_sorts_bound_by_octets_is_judged_of_each_text() {
     use crate::storage::Threshold;

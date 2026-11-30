@@ -1,5 +1,5 @@
 //! The built-in vector distances answered by the vector index methods
-//! (the vector design document §9, §10, R13.1; RULES.md D94, D93):
+//! (the vector design document §9, §10, R13.1; RULES.md D94, D93).
 //! VECTOR_DISTANCE in both orders and of a parameter, VECTOR_SEARCH, a
 //! range, the accuracy report, each index's TARGET_ACCURACY, a column
 //! declared NORMALIZED, and a registered metric named `schema.name`.
@@ -46,7 +46,7 @@ fn agreement(s: &Session, exact: &dyn Fn(u64) -> String, approx: &dyn Fn(u64) ->
     f64::from(u32::try_from(found).unwrap()) / f64::from(u32::try_from(asked.max(1)).unwrap())
 }
 
-/// Verifies: [EXTENSION] vector_standard §6.1 R6.1, §13 R13.1: the
+/// Verifies: [EXTENSION] vector_standard §6.1 R6.1, §13 R13.1. The
 /// built-in VECTOR_DISTANCE, its metric named after its vectors or before
 /// them, is served by an index of each method of its metric, EXPLAIN
 /// naming the index, its rows nine in ten of FETCH EXACT's; of another
@@ -80,7 +80,7 @@ fn vector_distance_is_served_by_each_method_r13_1() {
 }
 
 /// Verifies: [EXTENSION] vector_standard §9.2, [ISO/IEC 9075:1992 §17.6
-/// GR5]: a `?` in a distance's vector place takes the type of the column
+/// GR5]. A `?` in a distance's vector place takes the type of the column
 /// it is measured against, so a query vector given as text is read in the
 /// column's dimensions and format, and the prepared search of an index
 /// gives the rows the literal one does.
@@ -108,7 +108,7 @@ fn a_parameter_takes_the_columns_vector_type() {
     assert!(t.is_character());
 }
 
-/// Verifies: [EXTENSION] vector_standard §9.3: VECTOR_SEARCH of the
+/// Verifies: [EXTENSION] vector_standard §9.3. VECTOR_SEARCH of the
 /// built-in distance is an approximate read of an index of each method,
 /// its TOP_N rows the exact nearest nine in ten.
 #[test]
@@ -130,7 +130,7 @@ fn vector_search_reads_each_method_9_3() {
     }
 }
 
-/// Verifies: [EXTENSION] vector_standard §9.4 R9.1, RULES.md D94: a
+/// Verifies: [EXTENSION] vector_standard §9.4 R9.1, RULES.md D94. A
 /// WHERE condition of the distance itself, a range, does not bar the
 /// index, as a built-in distance of a fixed-shape column raises alike for
 /// every row (`rechecked_errors`); the rows are those within the range.
@@ -147,7 +147,7 @@ fn a_range_of_the_distance_is_served_r9_1() {
     assert_eq!(rows(&s, &ranged("APPROX")).unwrap(), rows(&s, &ranged("EXACT")).unwrap());
 }
 
-/// Verifies: [EXTENSION] vector_standard §10.6: INDEX_ACCURACY_REPORT of
+/// Verifies: [EXTENSION] vector_standard §10.6. INDEX_ACCURACY_REPORT of
 /// an index of each method searches each sample by the built-in
 /// VECTOR_DISTANCE of its metric, both ways; of no index it is refused.
 #[test]
@@ -171,7 +171,7 @@ fn s_vector(s: &Session, v: &[f64]) -> Value {
     cursor.fetch().unwrap().unwrap().first().unwrap().clone()
 }
 
-/// Verifies: [EXTENSION] vector_standard §10.2, §10.4, R9.4, R10.2: HNSW
+/// Verifies: [EXTENSION] vector_standard §10.2, §10.4, R9.4, R10.2. HNSW
 /// and IVF declare TARGET_ACCURACY, PQ_BYTES and NORMALIZED as DiskANN
 /// does; an index's TARGET_ACCURACY is what a search of none of its own
 /// aims at, 100 finding nearly every exact row.
@@ -196,13 +196,13 @@ fn each_method_honours_its_target_accuracy_10_2() {
     }
 }
 
-/// A vector of `seed`, each element uniform in [0, 10): of no clusters, so
+/// A vector of `seed`, each element uniform in [0, 10). Of no clusters, so
 /// IVF's lists split the nearest rows of a query among them.
 fn uniform(seed: u64) -> Vec<f64> {
     (0..DIMS as u64).map(|d| (unit(seed * 977 + d) * 1000.0).round() / 100.0).collect()
 }
 
-/// Verifies: [EXTENSION] vector_standard §10.4, R9.4: of vectors in no
+/// Verifies: [EXTENSION] vector_standard §10.4, R9.4. Of vectors in no
 /// clusters, an IVF index of 40 lists, trained, searches all of them at a
 /// TARGET_ACCURACY of 100, every exact row found, and one at 1, most
 /// missed; with its own PROBES set, it searches that many, whatever its
@@ -249,7 +249,7 @@ fn normalized_table(db: &Database, n: u64) {
 }
 
 /// Verifies: [EXTENSION] vector_standard R13.1 ("COSINE may use a DOT
-/// index when the column is flagged normalized"), R8.2: of each method,
+/// index when the column is flagged normalized"), R8.2. Of each method,
 /// an index of DOT whose NORMALIZED is ON serves COSINE and EUCLIDEAN
 /// searches, nine in ten of the exact rows, a graph measuring by
 /// EUCLIDEAN; a COSINE range is the exact one's; a vector whose norm is
@@ -315,7 +315,7 @@ impl VectorMetric for Manhattan {
 }
 
 /// Verifies: [EXTENSION] vector_standard §10.2 `DISTANCE schema.udf_name`,
-/// §6.1 R6.2, R13.1: a metric registered as S.MY_L1 is a CREATE VECTOR
+/// §6.1 R6.2, R13.1. A metric registered as S.MY_L1 is a CREATE VECTOR
 /// INDEX's DISTANCE of each method, and a search of VECTOR_DISTANCE of it
 /// reads the index, nine in ten of the exact rows; a DISTANCE no metric's
 /// is SQLCODE -103; a metric of another name form, or registered twice, is
@@ -347,7 +347,7 @@ fn a_registered_distance_function_is_an_index_metric_10_2() {
     assert_eq!(unknown.code, Code::SyntaxRule);
 }
 
-/// Verifies: [EXTENSION] RULES.md D93, vector_standard §3.1 R3.2, R3.3:
+/// Verifies: [EXTENSION] RULES.md D93, vector_standard §3.1 R3.2, R3.3.
 /// VECTOR and its functions are built in, so a new database takes a
 /// VECTOR(n, FLOAT32) column and VECTOR_DISTANCE with nothing registered,
 /// and a second VECTOR type is refused (SQLCODE -910).
@@ -362,7 +362,7 @@ fn vector_is_built_in_d88() {
     assert_eq!(rows(&s, "SELECT VECTOR_DIMENSION_COUNT(F) FROM W").unwrap(), ["2"]);
 }
 
-/// Verifies: [EXTENSION] vector_standard R3.11, R10.6: there is no CREATE
+/// Verifies: [EXTENSION] vector_standard R3.11, R10.6. There is no CREATE
 /// UNIQUE INDEX statement (SQLCODE -102); a UNIQUE index is a UNIQUE
 /// constraint's, of TABLES.UNIQUE_INDEX_METHOD, and a UNIQUE constraint
 /// of a vector column is refused (-103) whichever method that names,
@@ -379,4 +379,40 @@ fn each_method_refuses_a_unique_index_r3_11() {
         assert_eq!(unique.code, Code::SyntaxRule, "{method}: {unique}");
         s.rollback().unwrap();
     }
+}
+
+/// A metric declared SYMMETRIC that measures from the first vector's side
+/// farther by one.
+struct Lopsided;
+
+impl VectorMetric for Lopsided {
+    fn name(&self) -> &'static str {
+        "S.LOPSIDED"
+    }
+    fn formats(&self) -> &[Element] {
+        &[Element::Float32]
+    }
+    fn properties(&self) -> MetricProperties {
+        MetricProperties { symmetric: true, non_negative: true, triangle: true, normalized_as: None }
+    }
+    fn distance(&self, a: VectorRef<'_>, b: VectorRef<'_>) -> Result<Option<f64>> {
+        let gaps: f64 = (0..a.dims).map(|d| (a.at(d).unwrap_or_default() - b.at(d).unwrap_or_default()).abs()).sum();
+        let side = if a.at(0).unwrap_or_default() > b.at(0).unwrap_or_default() { 1.0_f64 } else { 0.0_f64 };
+        Ok(Some(gaps + side))
+    }
+}
+
+/// Verifies: [EXTENSION] vector_standard §8 R8.3, VEC-0021: a CREATE
+/// VECTOR INDEX of a registered metric spot-checks its declared
+/// properties on a sample of the rows, and a metric breaking one fails
+/// the build, SQLCODE -910. Regression test: the check
+/// was never made at a build, so the index was built.
+#[test]
+fn a_build_spot_checks_its_metric_r8_3() {
+    let db = database(ROWS);
+    db.register_metric(Box::new(Lopsided)).unwrap();
+    let s = db.session("S");
+    s.commit().unwrap();
+    let error = s.run("CREATE VECTOR INDEX T_V ON T (V) ORGANIZATION NEIGHBOR PARTITIONS DISTANCE S.LOPSIDED").unwrap_err();
+    assert_eq!(error.code, Code::Api, "{}", error.msg);
 }

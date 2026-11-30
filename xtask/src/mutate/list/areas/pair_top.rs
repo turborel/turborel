@@ -1,12 +1,12 @@
 //! The mutations of a sort's first rows taken from the second table of a
-//! pair of groupings run as one part (RULES.md R-TEST-9, D1281): which
-//! pairs give them from their tables, and the rows of a partition whose
-//! groups of the first are out of the order of their first rows. The
-//! table they are taken from is broken by `top-groups-of-a-pair`
+//! pair of groupings run as one part (RULES.md R-TEST-9, D1281) cover
+//! which pairs give them from their tables, and the rows of a partition
+//! whose groups of the first are out of the order of their first rows.
+//! The table they are taken from is broken by `top-groups-of-a-pair`
 //! (`grouped_parts.rs`).
 //!
 //! And of the plain set functions of a pair kept in a side by the second
-//! grouping's columns (D1324): which pairs keep one, how its key is
+//! grouping's columns (D1324) cover which pairs keep one, how its key is
 //! grouped, the charge of what it holds, the order the first's groups
 //! are given in, and the states a group of the second takes of it.
 

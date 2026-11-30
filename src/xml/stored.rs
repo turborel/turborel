@@ -1,7 +1,7 @@
-//! \[DESIGN\] RULES.md D106: the stored form of an XML value, version 1,
-//! in the fields of D30. It is read and written in one pass, in document
-//! order, as Pal et al. store XML: binary, streamable, its names
-//! tokenized.
+//! \[DESIGN\] The stored form of an XML value, version 1, in the fields of
+//! D30 (RULES.md D106). It is read and written in one pass, in document
+//! order, as Pal et al. store XML. It is binary and streamable, and its
+//! names are tokenized.
 //!
 //! ```text
 //! u8 version (1), u32 item count, then each item:
@@ -38,11 +38,10 @@
 //! A node's type annotation, nilled, is-id and is-idrefs properties are
 //! kept [XQueryDM §3.3], and the user-defined atomic type of an atomic
 //! value, of an atomic item or of a node's typed value [XQueryDM §2.6.1,
-//! §3.3.1.2]. The annotations were added to version 1 in place, as no
-//! database of an earlier layout is read (RULES.md D106).
+//! §3.3.1.2].
 //!
 //! A node stored is copied, as storing a value copies it
-//! [ISO/IEC 9075-14:2006 draft §10.2 GR1b, §10.18]: its tree is its
+//! [ISO/IEC 9075-14:2006 draft §10.2 GR1b, §10.18]. Its tree is its
 //! subtree alone, and an element that had a parent declares every binding
 //! in its scope [XQueryDM §6.2.1].
 
@@ -99,9 +98,9 @@ const ELEMENT_ID: u8 = 2;
 const ELEMENT_IDREFS: u8 = 4;
 
 /// The atomic types, each stored as its place here, its tag, written
-/// beside it. The tags are part of the stored form, version 1: a type
-/// added is added at the end, and no tag is renumbered, so each value
-/// stored keeps its type.
+/// beside it. The tags are part of the stored form, version 1. A type
+/// added goes at the end, and no tag is renumbered, so each value stored
+/// keeps its type.
 const ATOMIC_TYPES: [AtomicType; 44] = [
     AtomicType::String,             // 0
     AtomicType::UntypedAtomic,      // 1
@@ -215,7 +214,7 @@ impl<'a> Names<'a> {
     }
 }
 
-/// `node` and the nodes below it, stored: its names, then its events.
+/// `node` and the nodes below it, stored as its names, then its events.
 fn encode_node(node: &Node, out: &mut Vec<u8>) {
     let tree = node.tree();
     let mut names = Names::default();
@@ -258,8 +257,8 @@ fn after(tree: &Tree, root: NodeId, id: NodeId, opened: bool, events: &mut Vec<u
     None
 }
 
-/// The event of node `id`, the root of what is stored if `root`; whether
-/// it opened a node, whose children follow it.
+/// The event of node `id`, the root of what is stored if `root`, and
+/// whether it opened a node, whose children follow it.
 fn encode_event<'a>(tree: &'a Tree, id: NodeId, root: bool, names: &mut Names<'a>, events: &mut Vec<u8>) -> bool {
     match tree.kind(id) {
         Some(Kind::Document) => {
@@ -295,8 +294,9 @@ fn encode_event<'a>(tree: &'a Tree, id: NodeId, root: bool, names: &mut Names<'a
     }
 }
 
-/// An element's event: its name, its bindings, every one in its scope
-/// if it is the root stored, and its attributes.
+/// An element's event, which holds its name, its annotation and flags,
+/// its bindings, every one in its scope if it is the root stored, and its
+/// attributes.
 fn encode_element<'a>(tree: &'a Tree, id: NodeId, root: bool, names: &mut Names<'a>, events: &mut Vec<u8>) {
     events.put_u8(ELEMENT);
     events.put_u32(tree.name(id).map_or(0, |n| names.number(n)));
@@ -322,7 +322,7 @@ fn encode_element<'a>(tree: &'a Tree, id: NodeId, root: bool, names: &mut Names<
     }
 }
 
-/// An attribute: its name, its flags and its value.
+/// An attribute, as its name, its flags, its annotation and its value.
 fn encode_attribute<'a>(tree: &'a Tree, id: NodeId, names: &mut Names<'a>, events: &mut Vec<u8>) {
     events.put_u32(tree.name(id).map_or(0, |n| names.number(n)));
     events.put_u8(if tree.is_id(id) { IS_ID } else { 0 } | if tree.is_idrefs(id) { IS_IDREFS } else { 0 });
@@ -334,9 +334,9 @@ fn encode_attribute<'a>(tree: &'a Tree, id: NodeId, names: &mut Names<'a>, event
 ///
 /// # Errors
 ///
-/// SQLCODE -916 if they are no stored form of version 1: a field past the
-/// end or malformed, an unknown tag, a name not numbered, events that do
-/// not make one tree, or bytes after the last item.
+/// SQLCODE -916 if they are no stored form of version 1. That is so of a
+/// field past the end or malformed, an unknown tag, a name not numbered,
+/// events that do not make one tree, or bytes after the last item.
 pub fn decode(bytes: &[u8]) -> Result<Sequence> {
     let mut reader = Reader::new(bytes, WHAT);
     let version = reader.u8()?;
@@ -356,8 +356,8 @@ pub fn decode(bytes: &[u8]) -> Result<Sequence> {
     Ok(Sequence::new(sequence))
 }
 
-/// A node's tree read: its names, then its events to the end of its
-/// root.
+/// A node's tree read from its names, its annotations, then its events to
+/// the end of its root.
 fn decode_node(reader: &mut Reader<'_>) -> Result<Tree> {
     let names = decode_names(reader)?;
     let annotations = decode_annotations(reader, &names)?;
@@ -377,7 +377,7 @@ fn decode_node(reader: &mut Reader<'_>) -> Result<Tree> {
 }
 
 /// The event of tag `tag` read into `builder`, `open` nodes open before
-/// it; how many are open after it.
+/// it, and how many are open after it.
 fn decode_event(reader: &mut Reader<'_>, names: &Tables, builder: &mut Builder, tag: u8, open: usize) -> Result<usize> {
     let built = match tag {
         ELEMENT => {
@@ -431,13 +431,13 @@ fn name<'n>(reader: &mut Reader<'_>, names: &'n [QName]) -> Result<&'n QName> {
     usize::try_from(number).ok().and_then(|n| names.get(n)).ok_or_else(|| reader.corrupt(&format!("the name {number} is not numbered")))
 }
 
-/// A node's tables: its names and its type annotations.
+/// A node's tables of names and of type annotations.
 struct Tables {
     names: Vec<QName>,
     annotations: Vec<Annotation>,
 }
 
-/// The annotation numbered `number` plus 1, none of 0.
+/// The annotation the next field numbers, plus 1, or none of 0.
 fn annotation_of(reader: &mut Reader<'_>, tables: &Tables) -> Result<Option<Annotation>> {
     let number = reader.u32()?;
     let Some(index) = number.checked_sub(1) else { return Ok(None) };
@@ -445,16 +445,16 @@ fn annotation_of(reader: &mut Reader<'_>, tables: &Tables) -> Result<Option<Anno
     found.cloned().map(Some).ok_or_else(|| reader.corrupt(&format!("the annotation {number} is not numbered")))
 }
 
-/// What an element or attribute event says of its nodes' types: the
-/// element's annotation and its nilled, is-id and is-idrefs properties,
-/// and each attribute's annotation, is-id and is-idrefs.
+/// What an element or attribute event says of its nodes' types. That is
+/// the element's annotation and its nilled, is-id and is-idrefs
+/// properties, and each attribute's annotation, is-id and is-idrefs.
 struct Typed {
     element: Option<(Option<Annotation>, (bool, bool, bool))>,
     attributes: Vec<(Option<Annotation>, bool, bool)>,
 }
 
-/// The nodes just made annotated as `typed` says: the element open and
-/// its attributes, or an attribute standing alone, the root.
+/// The nodes just made annotated as `typed` says. They are the element
+/// open and its attributes, or an attribute standing alone, the root.
 fn annotate(builder: &mut Builder, typed: &Typed) -> Result<()> {
     let element = if typed.element.is_some() { builder.current() } else { None };
     if let (Some((Some(annotation), flags)), Some(at)) = (&typed.element, element) {
@@ -493,7 +493,7 @@ fn decode_element(reader: &mut Reader<'_>, tables: &Tables) -> Result<(ElementSt
     Ok((ElementStart { name: element, bindings, attributes }, typed))
 }
 
-/// An attribute read: its name, its flags, its annotation and its value.
+/// An attribute read, as its name, its flags, its annotation and its value.
 fn decode_attribute(reader: &mut Reader<'_>, tables: &Tables) -> Result<(Specified, Option<Annotation>)> {
     let attribute = name(reader, &tables.names)?.clone();
     let flags = reader.u8()?;

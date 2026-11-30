@@ -17,8 +17,8 @@ const KIND_TESTS: [&str; 9] =
     [DOCUMENT_NODE, ELEMENT, ATTRIBUTE, SCHEMA_ELEMENT, SCHEMA_ATTRIBUTE, PROCESSING_INSTRUCTION, COMMENT, TEXT, NODE];
 
 impl Parser {
-    /// Whether a `KindTest` [XQuery Appendix A.1 \[123\]] is next: its name
-    /// and `(`.
+    /// Whether a `KindTest` [XQuery Appendix A.1 \[123\]] is next, which is
+    /// its name and `(`.
     pub(super) fn kind_test_follows(&mut self) -> bool {
         KIND_TESTS.iter().any(|name| self.is_keyword(0, name)) && self.is_sym(1, Sym::LParen)
     }
@@ -97,7 +97,7 @@ impl Parser {
     }
 
     /// The argument of a `DocumentTest` [XQuery Appendix A.1 \[125\]], if
-    /// it has one: an element or schema element test.
+    /// it has one, an element or schema element test.
     fn document_test(&mut self) -> Result<Option<DocumentTest>> {
         let element = self.is_keyword(0, ELEMENT);
         if !(element || self.is_keyword(0, SCHEMA_ELEMENT)) || !self.is_sym(1, Sym::LParen) {
@@ -162,7 +162,7 @@ impl Parser {
     }
 
     /// The argument of a `PITest` [XQuery Appendix A.1 \[128\]], if it has
-    /// one: an `NCName` or a string literal.
+    /// one, an `NCName` or a string literal.
     fn pi_test(&mut self) -> Option<PiTest> {
         let test = match self.peek(0)? {
             Tok::Name(QName { prefix: None, local }) => PiTest::Name(local.clone()),

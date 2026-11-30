@@ -1,12 +1,13 @@
-//! The mutations of join enumeration (RULES.md R-TEST-9, D300-D309): a
-//! conflict rule dropped, an implied equality counted again, the floor
-//! of one row lost, a csg-cmp pair enumerated twice, the budget ignored,
-//! the gain ignored, a merge join offered with both operands sorted, its
-//! runs read again for each left row, its unmatched LEFT rows lost, a
-//! conjunct over an outer join's nulls placed below it, an OR's repeated
-//! equality left in it, the OR implied of a table not added, an index
-//! prefix counted past the limit guessed below the count, and an index
-//! join priced as a probe of one column of a key of several.
+//! The mutations of join enumeration (RULES.md R-TEST-9, D300-D309)
+//! cover a conflict rule dropped, an implied equality counted again, the
+//! floor of one row lost, a csg-cmp pair enumerated twice, the budget
+//! ignored, the gain ignored, a merge join offered with both operands
+//! sorted, its runs read again for each left row, its unmatched LEFT
+//! rows lost, a conjunct over an outer join's nulls placed below it, an
+//! OR's repeated equality left in it, the OR implied of a table not
+//! added, an index prefix counted past the limit guessed below the
+//! count, and an index join priced as a probe of one column of a key of
+//! several.
 
 use super::super::{Mutation, Package};
 

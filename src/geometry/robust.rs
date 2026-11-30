@@ -15,7 +15,7 @@ use std::cmp::Ordering;
 use super::shape::Point;
 use integer::Integer;
 
-/// Shewchuk, `predicates.c` (1996), `exactinit`'s `ccwerrboundA`:
+/// Shewchuk, `predicates.c` (1996), `exactinit`'s `ccwerrboundA`, which is
 /// (3 + 16u)u for binary64 unit roundoff u = 2^-53. The fast filter below
 /// admits only normal products, determinant and bound, so the relative
 /// error analysis encounters neither product underflow nor overflow.
@@ -73,7 +73,7 @@ pub(super) fn orient([ax, ay]: Point, [bx, by]: Point, [cx, cy]: Point) -> Order
 /// A subnormal coordinate difference is exact (differences are multiples
 /// of binary64's least subnormal). Products must be normal; rounded-to-zero
 /// products are never treated as exact. Cancellation and extreme values
-/// fall through to the existing interval and integer proofs.
+/// fall through to the expansion, interval and integer proofs.
 fn filtered([ax, ay]: Point, [bx, by]: Point, [cx, cy]: Point) -> Option<Ordering> {
     let left = (ax - cx) * (by - cy);
     let right = (ay - cy) * (bx - cx);

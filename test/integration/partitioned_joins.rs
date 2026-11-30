@@ -1,4 +1,4 @@
-//! Partitioned join tables [ISO/IEC 9075-2:2023 §7.10, Feature F403]: an
+//! Partitioned join tables [ISO/IEC 9075-2:2023 §7.10, Feature F403]. An
 //! operand of an outer join PARTITION BY some of its columns, the other
 //! operand joined with it partition by partition, a row unmatched in a
 //! partition given its values; LEFT, RIGHT and FULL, either operand or
@@ -13,7 +13,7 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::{Counted, both_ways, exec, fetched, rows, sorted};
 
-/// Schema A: T, of dates 1 to 3; S, of sales of products 'a', 'b' and a
+/// Schema A holds T, of dates 1 to 3; S, of sales of products 'a', 'b' and a
 /// null one on some of them; U, a value of each product; E, empty.
 fn sales() -> (Database, Session) {
     let db = Database::new();
@@ -40,7 +40,7 @@ fn of(s: &Session, sql: &str) -> Vec<String> {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.10 GR4, GR5b, GR5c] a
 /// LEFT join whose second operand is partitioned gives each row of the
-/// first once for each partition: with the rows of that partition it
+/// first once for each partition, with the rows of that partition it
 /// matches, else with nulls but for the partitioning columns, the
 /// partition's [GR4h]. The null product is a partition of its own, its
 /// rows' values not distinct [GR4c i 2)]. A RIGHT join whose first operand
@@ -113,7 +113,7 @@ fn full_joins_fill_both_ways_7_10() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.10 GR4b i 1), GR4c i 1),
 /// NOTE 239, NOTE 240] an empty partitioned operand has no partitions, so
-/// no row of the other operand is extended with one: a LEFT or FULL join
+/// no row of the other operand is extended with one. A LEFT or FULL join
 /// of an empty second operand partitioned, and a FULL join of an empty
 /// first, are empty. A FULL join of an empty first operand not
 /// partitioned gives each row of the second.
@@ -131,7 +131,7 @@ fn empty_partitioned_operands_give_nothing_7_10() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.10 GR4c i 2), §8.15,
-/// §9.11] partitions are of values not distinct: under CASE_INSENSITIVE,
+/// §9.11] partitions are of values not distinct. Under CASE_INSENSITIVE,
 /// 'a' and 'A' are one partition, and under pad space 'x' and 'x '; a
 /// matched row keeps its own value, and an unmatched row is given one of
 /// its partition's. An array column partitions too, as arrays compare for
@@ -223,7 +223,7 @@ fn partitioned_operands_of_any_table_primary_7_10() {
     a.rollback().unwrap();
 }
 
-/// Schema A: T, of 100 dates; S, of 3000 sales of 10 products or none,
+/// Schema A holds T, of 100 dates; S, of 3000 sales of 10 products or none,
 /// each with a note that makes it wide, of either store.
 fn many(store: &str) -> (Database, Session) {
     let db = Database::new();
@@ -252,7 +252,7 @@ fn many(store: &str) -> (Database, Session) {
 }
 
 /// The partitioned LEFT join of T and S on `on`, and what GR4 and GR5b
-/// say it is, written without an outer join: the inner join, and each row
+/// say it is, written without an outer join, as the inner join, and each row
 /// of T with each partition of S no row of that partition matches, its
 /// partitioning column the partition's [GR4h].
 fn left_and_meant(on: &str) -> (String, String) {
@@ -266,7 +266,7 @@ fn left_and_meant(on: &str) -> (String, String) {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.10 GR4, GR5b] [DESIGN]
-/// RULES.md D31, D38: a partitioned LEFT join of tables of either store,
+/// RULES.md D31, D38. A partitioned LEFT join of tables of either store,
 /// by batches and row by row, gives what GR4 says, written as the inner
 /// join and the rows XA without an outer join; with MEMORY.WORK_BYTES at
 /// its least it spills and gives the same rows. EXPLAIN shows the outer

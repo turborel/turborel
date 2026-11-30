@@ -1,11 +1,11 @@
-//! \[DESIGN\] How a query's rows are written (RULES.md D46, D213), aligned
-//! in columns, as they come (the default); unaligned, apart by a
-//! separator; wrapped to the screen's width; as CSV (RFC 4180), as an
-//! HTML table, as JSON, or as tab-separated text. Each style may be
-//! expanded, a row a block of lines, a column's name and value each; or
-//! expanded only when its rows are wider than the screen. A border, the
-//! text of a null, the separator, whether the header and footer are
-//! written, are options of it (`\format`).
+//! \[DESIGN\] How a query's rows are written (RULES.md D46, D213). By
+//! default they are aligned in columns, as they come. They may instead be
+//! unaligned, apart by a separator, or wrapped to the screen's width. They
+//! may be CSV (RFC 4180), an HTML table, JSON, or tab-separated text. Each
+//! style may be expanded, a row a block of lines, a line for each column's
+//! name and value. Or it is expanded only when its rows are wider than the
+//! screen. The border, the text of a null, the separator, and whether the
+//! header and footer are written are options of it (`\format`).
 
 mod markup;
 mod table;
@@ -23,7 +23,7 @@ use crate::show::{Shape, shape};
 use crate::vars::truth;
 use width::Widths;
 
-/// The most a border may be: 0 none, 1 between columns, 2 around too.
+/// The most a border may be. 0 is none, 1 between columns, 2 around too.
 pub const MAX_BORDER: u8 = 2;
 /// The separator of unaligned output, unless one is named.
 pub const DEFAULT_SEPARATOR: &str = "|";
@@ -43,7 +43,8 @@ pub enum Style {
     Html,
     /// A JSON array of an object for each row.
     Json,
-    /// Values apart by tabs, a tab, a newline and a backslash escaped.
+    /// Values apart by tabs, a tab, a newline, a carriage return and a
+    /// backslash escaped.
     Tabs,
 }
 
@@ -87,7 +88,7 @@ pub struct Layout {
     pub style: Style,
     /// Whether rows are expanded.
     pub expanded: Expanded,
-    /// The border: 0, 1 or 2.
+    /// The border, 0, 1 or 2.
     pub border: u8,
     /// What a null is written as.
     pub null: String,
@@ -237,8 +238,8 @@ impl<'a> Printer<'a> {
         }
     }
 
-    /// The printer, its columns as wide as `rows`, all it is to write,
-    /// need, or their names.
+    /// The printer, its columns as wide as `rows` need, or their names.
+    /// `rows` are all it is to write.
     #[must_use]
     pub fn fitted(mut self, rows: &[Row]) -> Printer<'a> {
         let mut widest: Vec<usize> = Vec::new();

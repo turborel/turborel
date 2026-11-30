@@ -1,5 +1,5 @@
 //! \[DESIGN\] (RULES.md D1110) Columns of states merged a column at a
-//! time: the groups of one table's column added to another's in one loop,
+//! time. The groups of one table's column are added to another's in one loop,
 //! the kind of both and their scale compared once, not for each group. A
 //! grouping run in parallel merges each morsel's groups into its
 //! partition's so (`table/made.rs`).
@@ -65,7 +65,7 @@ impl Typed {
     }
 
     /// \[DESIGN\] (RULES.md D1337) COUNT's counts, a group a slot, if it
-    /// is a column of counts: what a reader of states where they lie
+    /// is a column of counts. That is what a reader of states where they lie
     /// takes as the integers they are, where a merge into states fed
     /// nothing would copy each.
     pub(in crate::exec::table::states) fn counts(&self) -> Option<&[i64]> {
@@ -73,8 +73,8 @@ impl Typed {
     }
 
     /// Merges each group at `places` of `other` into the group of `groups`
-    /// beside it, if both are of one kind and scale: whether they were,
-    /// nothing merged if not.
+    /// beside it, if both are of one kind and scale. It returns whether they
+    /// were, nothing merged if not.
     ///
     /// # Errors
     ///
@@ -97,7 +97,7 @@ impl Typed {
 }
 
 impl Exact {
-    /// See `Typed::merge_all`: of the other's kind and scale, a group
+    /// See `Typed::merge_all`. Of the other's kind and scale, a group
     /// that took no value merged as nothing. Each total is taken as
     /// `merge_from` takes it, whichever form either column holds its
     /// totals in, so a group merged alone and one merged among others are

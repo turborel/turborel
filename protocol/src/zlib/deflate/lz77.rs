@@ -1,10 +1,10 @@
-//! \[EXTENSION\] LZ77 with hash chains (RFC 1951 §4, RULES.md D193): each
+//! \[EXTENSION\] LZ77 with hash chains (RFC 1951 §4, RULES.md D193). Each
 //! position's first three bytes are hashed, each hash heads a chain of
 //! the earlier positions with it, and the longest match among the last
 //! `CHAIN` of them within the window is taken, greedily.
 //!
 //! The tables are sized to the input, no larger than the window, so a
-//! short packet costs little, and the whole input is one window's reach:
+//! short packet costs little. The whole input is one window's reach, and
 //! no state is kept from one call to the next.
 
 use super::super::tables::{MAX_MATCH, MIN_MATCH, WINDOW};
@@ -14,9 +14,9 @@ const CHAIN: usize = 32;
 /// The most and fewest bits of a hash.
 const MOST_HASH_BITS: u32 = 15;
 const FEWEST_HASH_BITS: u32 = 8;
-/// The bytes a position's hash is of: the shortest match.
+/// The bytes a position's hash is of, the shortest match.
 const HASHED: usize = 3;
-/// A chain's end: no earlier position.
+/// A chain's end, no earlier position.
 const NONE: usize = usize::MAX;
 
 /// A literal byte, or a match of `length` bytes `distance` back.

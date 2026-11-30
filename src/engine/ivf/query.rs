@@ -1,13 +1,13 @@
-//! \[DESIGN\] IVF search: the centroids measured, then the NPROBE nearest
-//! lists scanned a page at a time, keeping the k nearest live entries the
-//! filter takes in a bounded heap. Past the NPROBE lists, the next nearest
-//! are scanned too until the filter has taken as many entries as those
-//! lists held, and k, so a selective filter widens the search in step
-//! with its selectivity rather than giving fewer or worse rows (vector
-//! design document R9.3). A query
-//! may set its own probes, the document's NEIGHBOR PARTITION PROBES
-//! (§9.2). A quantized index measures codes and gives RERANK_FACTOR
-//! times k candidates, re-scored exactly by the caller's `exact` (R7.1).
+//! \[DESIGN\] IVF search. The centroids are measured, and then the NPROBE
+//! nearest lists are scanned a page at a time. A bounded heap keeps the k
+//! nearest live entries the filter takes. Past the NPROBE lists, the next
+//! nearest are scanned too, until the filter has taken as many entries as
+//! those lists held, and k. So a selective filter widens the search in
+//! step with its selectivity, rather than giving fewer or worse rows
+//! (vector design document R9.3). A query may set its own probes, the
+//! document's NEIGHBOR PARTITION PROBES (§9.2). A quantized index measures
+//! codes and gives RERANK_FACTOR times k candidates, re-scored exactly by
+//! the caller's `exact` (R7.1).
 
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
@@ -22,7 +22,7 @@ use crate::error::Result;
 use crate::sync::lock_builtin;
 
 /// \[DESIGN\] An automatic NPROBE scans one list in eight.
-const AUTO_PROBE_SHARE: usize = 8;
+pub(crate) const AUTO_PROBE_SHARE: usize = 8;
 /// \[DESIGN\] The buffer sets kept for searches, one a thread searching.
 const POOLED: usize = 64;
 
@@ -76,8 +76,8 @@ impl Inner {
         }
     }
 
-    /// The lists a search scans: its own count, else the index's, else
-    /// one in eight; at least one, at most all.
+    /// The lists a search scans. It is the search's own count, else the
+    /// index's, else one in eight, and at least one and at most all.
     fn probes(&self, asked: Option<usize>, lists: usize) -> usize {
         let set = asked.unwrap_or_else(|| self.tuning.probes.load(Relaxed));
         let probes = if set == 0 { lists.div_ceil(AUTO_PROBE_SHARE) } else { set };
@@ -144,7 +144,7 @@ impl Ivf {
         inner.metric.check(q, inner.dims)?;
         let Search { probes, mut filter, exact, .. } = search;
         // The shape is taken under the lock, and its lists read after
-        // (R-ERR-4): the filter, codec and metric run with no lock held.
+        // (R-ERR-4), so the filter, codec and metric run with no lock held.
         let state = self.snapshot()?;
         let wanted = if state.codec.is_some() && inner.tuning.rerank.load(Relaxed) { k.saturating_mul(RERANK_FACTOR) } else { k };
         let probes = inner.probes(probes, state.heads.len());
@@ -155,7 +155,7 @@ impl Ivf {
         let order = std::mem::take(&mut b.order);
         let mut scanned = Ok(());
         // The entries the first `probes` lists held, and those the filter
-        // has taken: past those lists, scanning goes on until it has taken
+        // has taken. Past those lists, scanning goes on until it has taken
         // as many as an unfiltered search measures.
         let (mut quota, mut taken) = (0_u64, 0_u64);
         let probe = inner.metric.probe(q);
@@ -185,7 +185,8 @@ impl Ivf {
     }
 
     /// Every row within `radius` of `q` that `search.filter` takes, of the
-    /// NPROBE nearest lists: approximate, as any search of it is (R9.1).
+    /// NPROBE nearest lists. It is approximate, as any search of it is
+    /// (R9.1).
     ///
     /// # Errors
     ///

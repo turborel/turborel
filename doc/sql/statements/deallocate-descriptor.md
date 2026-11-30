@@ -16,7 +16,7 @@ The `<descriptor name>` is [ALLOCATE DESCRIPTOR](allocate-descriptor.md)'s.
 
 ## DESCRIPTION
 
-DEALLOCATE DESCRIPTOR deallocates an SQL descriptor area: what it held
+DEALLOCATE DESCRIPTOR deallocates an SQL descriptor area. What it held
 is let go, and its name may be allocated again. The session's areas are
 deallocated as it ends.
 
@@ -58,7 +58,7 @@ OK
 ## STANDARD
 
 ISO/IEC 9075:1992 §17.3. SQL-92 makes it no `<directly executable
-statement>` [§20.1]: direct SQL takes it as a statement of this
+statement>` [§20.1], and direct SQL takes it as a statement of this
 implementation's. SQL-86 has no dynamic SQL.
 
 ## SEE ALSO

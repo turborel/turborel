@@ -1,6 +1,6 @@
 //! \[EXTENSION\] CREATE and DROP VECTOR PIPELINE (the vector design's
 //! §12.5). A pipeline keeps a table of chunks in step with a table of
-//! texts:
+//! texts. It is written so.
 //!
 //! ```text
 //! CREATE VECTOR PIPELINE p SOURCE s (key..., text) [CHUNK BY ...]
@@ -11,13 +11,13 @@
 //! Its target exists already. As it is made, its target's rows are
 //! deleted and the chunks of every source row inserted, in the creating
 //! transaction. Four row triggers on the source, made with it, keep the
-//! target: after an insert the new row's chunks are added, after a delete
-//! the old row's removed, and after an update of the text or a key the
-//! old row's removed and the new row's added. MODE SYNC embeds a chunk as
-//! it is inserted, with the model's version tag if the target names a
-//! version column (R12.5); MODE ASYNC leaves both null, for the queue
-//! after commit (`queue.rs`). DROP VECTOR PIPELINE drops the triggers and
-//! keeps the target's rows.
+//! target. After an insert the new row's chunks are added. After a delete
+//! the old row's are removed. After an update of the text or a key the
+//! old row's are removed and the new row's added. MODE SYNC embeds a
+//! chunk as it is inserted, with the model's version tag if the target
+//! names a version column (R12.5). MODE ASYNC leaves both null, for the
+//! queue after commit (`queue.rs`). DROP VECTOR PIPELINE drops the
+//! triggers and keeps the target's rows.
 
 use std::sync::Arc;
 
@@ -40,8 +40,8 @@ const OLD: &str = "PIPELINE_OLD";
 const NEW: &str = "PIPELINE_NEW";
 
 impl PipelineDesc {
-    /// The target's columns a chunk's insert writes: all, or of MODE ASYNC
-    /// those before its embedding.
+    /// The target's columns a chunk's insert writes. These are all of them,
+    /// or under MODE ASYNC those before its embedding.
     fn inserted_columns(&self) -> Vec<String> {
         let written = if self.asynchronous { self.keys.len().saturating_add(2) } else { self.columns.len() };
         self.columns.iter().take(written).map(|c| delimited(c)).collect()
@@ -104,7 +104,8 @@ impl PipelineDesc {
     }
 }
 
-/// That `table` has each of `columns`, as the pipeline's `role` names them.
+/// Checks that `table` has each of `columns`, as the pipeline's `role`
+/// names them.
 fn columns_of(table: &TableDesc, columns: &[String], role: &str) -> Result<()> {
     match columns.iter().find(|c| !table.columns.iter().any(|t| t.name == **c)) {
         Some(c) => Err(refused(format!("the pipeline's {role} {} has no column {c}", table.name))),
@@ -164,8 +165,8 @@ impl State {
         Ok(defined)
     }
 
-    /// DROP VECTOR PIPELINE `qn`: its triggers, then it. Its target's rows
-    /// stay.
+    /// DROP VECTOR PIPELINE `qn`. Its triggers go first, then it. Its
+    /// target's rows stay.
     ///
     /// # Errors
     ///

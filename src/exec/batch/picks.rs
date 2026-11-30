@@ -1,4 +1,4 @@
-//! \[DESIGN\] A projection of columns moved (RULES.md D31, D1167): the
+//! \[DESIGN\] A projection of columns moved (RULES.md D31, D1167), by the
 //! place of each column it gives among those a batch holds, and the
 //! batch of those vectors, each moved, a null value's a vector of nulls.
 
@@ -22,8 +22,8 @@ pub(super) fn picked(exprs: &[Expr], columns: &[usize]) -> Option<Vec<Option<usi
         .collect()
 }
 
-/// `batch` with the vectors at `picks`, in order: each moved, or copied if
-/// a later pick takes it too; of a pick of none, a vector of nulls.
+/// `batch` with the vectors at `picks`, in order, each moved, or copied if
+/// a later pick takes it too, and of a pick of none a vector of nulls.
 pub(super) fn pick(batch: Batch, picks: &[Option<usize>]) -> Batch {
     let mut held: Vec<Option<Column>> = batch.columns.into_iter().map(Some).collect();
     let columns = picks

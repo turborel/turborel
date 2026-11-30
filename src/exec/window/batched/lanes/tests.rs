@@ -1,11 +1,11 @@
 use super::*;
 use crate::storage::Floats;
 
-/// Verifies: [DESIGN] RULES.md D1289, [ISO/IEC 9075:1992 §6.5 GR1b]: a lane
+/// Verifies: [DESIGN] (RULES.md D1289) [ISO/IEC 9075:1992 §6.5 GR1b] a lane
 /// holds 0 in a null's place whatever number its vector held there, as a
 /// column store's chunk leaves a frame's least, a run's number or a
 /// dictionary's first entry, so a sum over a frame, which adds every
-/// place, leaves the null out; the places not null keep their numbers,
+/// place, leaves the null out. The places not null keep their numbers,
 /// a vector with no null among them is taken as it is, and the nulls are
 /// marked. Of approximate numbers the same.
 #[test]

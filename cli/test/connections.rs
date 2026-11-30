@@ -1,6 +1,6 @@
-//! Connections: CONNECT, SET CONNECTION and DISCONNECT [ISO/IEC 9075:1992
-//! §15], run by the client itself, an SQL-agent (RULES.md D46), over
-//! servers it reaches by their addresses.
+//! Connections made, chosen and ended by CONNECT, SET CONNECTION and
+//! DISCONNECT [ISO/IEC 9075:1992 §15]. The client runs them itself, as an
+//! SQL-agent (RULES.md D46), over servers it reaches by their addresses.
 
 use std::io;
 
@@ -31,9 +31,9 @@ fn address(server: &Running) -> String {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §15.1 GR8, GR9; §15.2 GR3; §15.3 GR9];
-/// [DESIGN] RULES.md D46: CONNECT TO an address AS a name makes a
-/// connection to that server, as the user named, current; SET CONNECTION
-/// makes another current, DEFAULT the one the command line made; DISCONNECT
+/// [DESIGN] RULES.md D46. CONNECT TO an address AS a name makes a
+/// connection to that server, as the user named, current. SET CONNECTION
+/// makes another current, DEFAULT the one the command line made. DISCONNECT
 /// ends one, and with the current one ended, none is current until one is
 /// made or chosen.
 #[test]
@@ -64,11 +64,11 @@ fn connections_are_made_chosen_and_ended() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §15.1 GR1, GR3, GR6, GR7, GR10; §15.2
-/// GR1, GR2; §15.3 GR1, GR6]: each refusal by its SQLSTATE: a name in use
-/// (08002), none such (08003), a name or user not an identifier (2E000,
-/// 28000), a server not reached (08001); CONNECT or SET CONNECTION in a
-/// transaction (0A001), DISCONNECT of a connection whose transaction is
-/// active (25000). The connections held go on, as they do past a
+/// GR1, GR2; §15.3 GR1, GR6]. Each refusal comes by its SQLSTATE. They are
+/// a name in use (08002), none such (08003), a name or user not an
+/// identifier (2E000, 28000), and a server not reached (08001). They are
+/// CONNECT or SET CONNECTION in a transaction (0A001), and DISCONNECT of a
+/// connection whose transaction is active (25000). The connections held go on, as they do past a
 /// statement's 28000, SET SESSION AUTHORIZATION refused [§16.4 GR5].
 #[test]
 fn connection_statements_are_refused_saying_why() {
@@ -108,12 +108,12 @@ fn connection_statements_are_refused_saying_why() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §15.1 GR8b, GR11]; [DESIGN]
-/// RULES.md D43, D46: a connection CONNECT makes is secured as the
+/// RULES.md D43, D46. A connection CONNECT makes is secured as the
 /// command line's is, over TLS trusting its certificates, the server's
-/// checked against the host named; on Unix a path beginning '/' is a
-/// socket's, on Windows one beginning '\\' a named pipe's. A password typed is asked for again for each: a wrong one is
-/// refused (08004), and one that cannot be read leaves the server
-/// unreached (08001).
+/// checked against the host named. On Unix a path beginning '/' is a
+/// socket's, and on Windows one beginning '\\' a named pipe's. A password
+/// typed is asked for again for each. A wrong one is refused (08004), and
+/// one that cannot be read leaves the server unreached (08001).
 #[test]
 fn a_connection_made_is_proved_and_secured_as_the_first() {
     let pki = pki("cli-connect");

@@ -1,5 +1,5 @@
 //! Unit tests of TCP keepalive's times read from the settings (RULES.md
-//! R-TEST-1); `transport/tests.rs` sets them on sockets.
+//! R-TEST-1). `transport/tests.rs` sets them on sockets.
 
 use std::time::Duration;
 
@@ -22,10 +22,10 @@ fn set(db: &Database, name: &str, n: i128) -> turborel::error::Result<()> {
     db.set_setting(name, &Value::Exact(Decimal::new(n, 0)))
 }
 
-/// Verifies: [DESIGN] RULES.md D42: SERVER.KEEPALIVE_IDLE_MS,
+/// Verifies: [DESIGN] RULES.md D42. SERVER.KEEPALIVE_IDLE_MS,
 /// SERVER.KEEPALIVE_INTERVAL_MS and SERVER.KEEPALIVE_PROBES are 0 by
-/// default, the system's own times; given, a time is rounded up to whole
-/// seconds, as the systems count them, and each is read apart.
+/// default, which keeps the system's own times. A time given is rounded up
+/// to whole seconds, as the systems count them, and each is read apart.
 #[test]
 fn the_settings_give_the_times() {
     let db = declared();
@@ -40,9 +40,9 @@ fn the_settings_give_the_times() {
     assert_eq!(Keepalive::of(&db), Keepalive { idle: None, ..all }, "0 is the system's own again");
 }
 
-/// Verifies: [DESIGN] RULES.md D42: a time past Linux's most (32767
+/// Verifies: [DESIGN] RULES.md D42. A time past Linux's most (32767
 /// seconds), or probes past its 127, is refused as any setting out of its
-/// range is (SQLCODE -910); the most is taken.
+/// range is (SQLCODE -910). The most is taken.
 #[test]
 fn the_times_are_bounded() {
     let db = declared();
@@ -56,9 +56,10 @@ fn the_times_are_bounded() {
     assert_eq!(Keepalive::of(&db).probes, Some(127_u32));
 }
 
-/// Verifies: [DESIGN] RULES.md D42: Windows sets the idle time and the
-/// interval together, so one given, the other is Windows' own default (2
-/// hours idle, 1 second between probes); neither given, neither is set.
+/// Verifies: [DESIGN] RULES.md D42. Windows sets the idle time and the
+/// interval together. So when one is given, the other is Windows' own
+/// default (2 hours idle, 1 second between probes). When neither is given,
+/// neither is set.
 #[cfg(windows)]
 #[test]
 fn windows_sets_idle_and_interval_together() {
@@ -69,7 +70,7 @@ fn windows_sets_idle_and_interval_together() {
     assert_eq!(together(idle, interval), (idle, interval));
 }
 
-/// Verifies: [DESIGN] RULES.md D42: elsewhere than Windows, the idle time
+/// Verifies: [DESIGN] RULES.md D42. Elsewhere than Windows, the idle time
 /// and the interval are set apart, each only if given.
 #[cfg(not(windows))]
 #[test]

@@ -29,8 +29,8 @@ fn strings_widen_to_longer_strings_of_their_kind() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.19 SR15c] An exact numeric type gives
-/// way to one of no less precision, scale or digits before the point;
-/// MC/DC of the three: each alone false refuses it.
+/// way to one of no less precision, scale or digits before the point.
+/// MC/DC of the three conditions, as each alone false refuses it.
 #[test]
 fn exact_numbers_widen_by_precision_scale_and_digits() {
     assert_eq!(narrowed(&exact(5, 2), &exact(7, 3)), None);

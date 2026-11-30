@@ -18,7 +18,7 @@ use super::super::assignment::Assigned;
 use super::super::dynamic::Name;
 use super::super::write::{Written, object_rows};
 use super::super::{Completion, CursorRows, DeclaredCursor, OpenCursor, Session, State, StatementContext, api};
-use super::changes::Event;
+use super::changes::{Event, of_event};
 use crate::catalog::{QualifiedName, TriggerDesc, TriggerEvent};
 use crate::error::{At, Result};
 use crate::exec::{HeldRows, Runner};
@@ -35,7 +35,7 @@ const SET_RULE: &str = "ISO/IEC 9075-2:2023 §15.5 GR3";
 pub(in crate::db) struct Instead {
     /// The trigger.
     pub(in crate::db) trigger: TriggerDesc,
-    /// The view it is on: the one named, or one under it.
+    /// The view it is on, the one named or one under it.
     pub(in crate::db) view: QualifiedName,
     /// The column of the view each column of the one named is.
     pub(in crate::db) from_named: Vec<usize>,
@@ -60,11 +60,11 @@ impl Instead {
             .collect()
     }
 
-    /// The row of its view that the row `row` of the view named makes:
-    /// each of its columns the view named has given that column's value,
-    /// each other its value of `defaults`, its view's columns' defaults, as
-    /// a column not named in an INSERT [ISO/IEC 9075-2:2023 §15.12 GR2b iii
-    /// 1]. Of a view the view named itself, `defaults` may be empty.
+    /// The row of its view that the row `row` of the view named makes. Each
+    /// of its columns the view named has takes that column's value. Each
+    /// other takes its value of `defaults`, its view's columns' defaults, as
+    /// a column not named in an INSERT does [ISO/IEC 9075-2:2023 §15.12 GR2b
+    /// iii 1]. If its view is the view named, `defaults` may be empty.
     pub(in crate::db) fn of_named(&self, row: Row, defaults: &[Value]) -> Row {
         let mut out: Row = (0..self.width).map(|j| defaults.get(j).cloned().unwrap_or(Value::Null)).collect();
         for (v, &k) in row.into_iter().zip(&self.from_named) {
@@ -77,9 +77,10 @@ impl Instead {
 }
 
 /// [ISO/IEC 9075-2:2023 §15.10 GR3, §15.13 GR3, §15.16 GR3] The INSTEAD OF
-/// trigger that takes a change of event `event` of `named`: of `named`,
-/// if it has one, else of the first view with one down the chain of
-/// updatable views under it; none if no view of that chain has one.
+/// trigger that takes a change of event `event` of `named`. It is the one
+/// of `named` if it has one, else that of the first view with one down the
+/// chain of updatable views under it. It is none if no view of that chain
+/// has one.
 pub(in crate::db) fn instead_for(st: &State, named: &QualifiedName, event: Event) -> Option<Instead> {
     if !st.catalog.any_triggers() {
         return None;
@@ -93,21 +94,18 @@ pub(in crate::db) fn instead_for(st: &State, named: &QualifiedName, event: Event
             return Some(Instead { trigger, view: at, from_named, base, width });
         }
         let (under, columns) = view.updates.as_ref()?;
-        from_named = from_named.iter().filter_map(|&k| columns.get(k).copied()).collect();
+        // Each column of an updatable view is a column of the table under
+        // it, so a column the map has not breaks the chain.
+        from_named = from_named.iter().map(|&k| columns.get(k).copied()).collect::<Option<_>>()?;
         at = under.clone();
     }
 }
 
 /// [ISO/IEC 9075-2:2023 §15.10, §15.13, §15.16] The INSTEAD OF trigger of
-/// view `name` for `event`, if it has one [§11.49 SR5a: one at most].
+/// view `name` for `event`, if it has one. It has one at most [§11.49
+/// SR5a].
 pub(in crate::db) fn instead_trigger(st: &State, name: &QualifiedName, event: Event) -> Option<TriggerDesc> {
-    let of = |t: &&TriggerDesc| match (&t.event, event) {
-        (TriggerEvent::Insert, Event::Insert) | (TriggerEvent::Delete, Event::Delete) | (TriggerEvent::Update(_), Event::Update) => true,
-        (TriggerEvent::Insert, Event::Delete | Event::Update)
-        | (TriggerEvent::Delete, Event::Insert | Event::Update)
-        | (TriggerEvent::Update(_), Event::Insert | Event::Delete) => false,
-    };
-    st.catalog.triggers_on(name).into_iter().filter(|t| t.instead()).find(of).cloned()
+    st.catalog.triggers_on(name).into_iter().filter(|t| t.instead()).find(|t| of_event(&t.event, event)).cloned()
 }
 
 /// The base table under view `view`, and the column of it each column of
@@ -132,13 +130,14 @@ pub(in crate::db) fn updatable(st: &State, name: &QualifiedName) -> bool {
 impl Session {
     /// [ISO/IEC 9075-2:2023 §15.10, §15.16] The searched UPDATE or DELETE
     /// bound as `w`, its object rows decided as if written, taken by
-    /// `instead` in place of the change: the trigger given each row of its
-    /// view the change identifies, before and, of an UPDATE, after its SET
-    /// clauses [§15.5]. How many rows it would have changed.
+    /// `instead` in place of the change. The trigger is given each row of
+    /// its view the change identifies, before and, for an UPDATE, after its
+    /// SET clauses [§15.5]. It gives how many rows the statement would have
+    /// changed.
     ///
     /// # Errors
     ///
-    /// The reads', a value's and the trigger's.
+    /// Any error of the reads, a value or the trigger.
     pub(in crate::db) fn searched_instead(&self, cx: StatementContext<'_>, w: Written, instead: &Instead) -> Result<usize> {
         let StatementContext { st, tx } = cx;
         let updates = instead.trigger.event != TriggerEvent::Delete;
@@ -157,14 +156,14 @@ impl Session {
 
     /// [ISO/IEC 9075-2:2023 §15.6 GR11b, §15.7 GR17b] The positioned UPDATE
     /// or DELETE bound as `w` through cursor `cursor`, written at `at`,
-    /// taken by `instead`: its trigger given the row of its view the
-    /// cursor is on, before and, of an UPDATE, after its SET clauses. A
-    /// DELETE leaves the cursor before the next row [§15.6 GR13]; an UPDATE
-    /// leaves it on its row [§15.7 GR12].
+    /// taken by `instead`. Its trigger is given the row of its view the
+    /// cursor is on, before and, for an UPDATE, after its SET clauses. A
+    /// DELETE leaves the cursor before the next row [§15.6 GR13], and an
+    /// UPDATE leaves it on its row [§15.7 GR12].
     ///
     /// # Errors
     ///
-    /// As `positioned_row`; a value's and the trigger's.
+    /// As `positioned_row` fails, or any error of a value or the trigger.
     pub(in crate::db) fn positioned_instead(
         &self,
         cx: StatementContext<'_>,
@@ -191,8 +190,8 @@ impl Session {
         Ok(Completion::Success)
     }
 
-    /// [ISO/IEC 9075-2:2023 §15.6 GR13] Cursor `name`, its row deleted
-    /// through it, before the next row.
+    /// [ISO/IEC 9075-2:2023 §15.6 GR13] Leaves cursor `name`, its row
+    /// deleted through it, before the next row.
     fn left_row(&self, name: &Name) {
         if let Some(DeclaredCursor { open: Some(OpenCursor { rows: CursorRows::Updatable(u), .. }), .. }) =
             self.inner.borrow_mut().cursors.get_mut(name)
@@ -203,8 +202,8 @@ impl Session {
 }
 
 /// [ISO/IEC 9075-2:2023 §15.5] The candidate new row of the object row
-/// `old` of `w`: its SET values assigned, no generated column computed
-/// again, as no base table is written [§15.16 GR3a].
+/// `old` of `w`, with its SET values assigned. No generated column is
+/// computed again, as no base table is written [§15.16 GR3a].
 fn replaced(w: &Written, old: &Row, runner: &Runner) -> Result<Row> {
     let assigned = Assigned { desc: &w.bound.desc, set: w.set(), generated: &[] };
     assigned.candidate((old, old), (SET_RULE, runner))

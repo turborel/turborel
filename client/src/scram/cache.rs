@@ -6,14 +6,14 @@
 //! step of a login.
 //!
 //! An entry is found by the salt, the iterations and a tag of the
-//! password: an HMAC of it under a secret of the cache's own, random, so
+//! password. The tag is an HMAC of it under a secret of the cache's own, random, so
 //! a wrong password finds nothing and the cache never holds a password
 //! nor what a password could be guessed from offline. The keys a password
 //! derives depend on the salt and iterations alone, not on the user or
 //! the server, so neither is part of the index, a salt being a
-//! verifier's, made at random. The cache holds `KEY_CACHE_ENTRIES` at most, the
-//! oldest dropped first; an entry an exchange used is dropped when that
-//! exchange fails. A cache is shared by its clones, across threads.
+//! verifier's, made at random. The cache holds `KEY_CACHE_ENTRIES` at most,
+//! the oldest dropped first. An entry an exchange used is dropped when
+//! that exchange fails. A cache is shared by its clones, across threads.
 
 use std::collections::VecDeque;
 use std::num::NonZeroU32;
@@ -21,8 +21,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use turborel_protocol::scram::{Derived, Key, hmac, nonce};
 
-/// \[DESIGN\] The most entries a cache holds: a process's servers and
-/// users, few, each of one salt at a time.
+/// \[DESIGN\] The most entries a cache holds. A process has few servers and
+/// users, each of one salt at a time.
 pub const KEY_CACHE_ENTRIES: usize = 64;
 
 /// What an entry is found by.
@@ -44,7 +44,7 @@ struct Entries {
 /// A bounded cache of the keys passwords derived, shared by its clones.
 #[derive(Clone)]
 pub struct KeyCache {
-    /// The secret its tags are made under; none if the system gave no
+    /// The secret its tags are made under. It is none if the system gave no
     /// randomness, and then nothing is kept.
     secret: Option<Arc<str>>,
     entries: Arc<Mutex<Entries>>,
@@ -69,8 +69,8 @@ impl KeyCache {
         KeyCache { secret: nonce().ok().map(Arc::from), entries: Arc::default() }
     }
 
-    /// The entries, whatever a thread that panicked holding them left:
-    /// each entry is whole, pushed or popped at once.
+    /// The entries, whatever a thread that panicked holding them left.
+    /// Each entry is whole, pushed or popped at once.
     fn entries(&self) -> MutexGuard<'_, Entries> {
         self.entries.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -81,8 +81,8 @@ impl KeyCache {
         Some(Index { tag: hmac(secret.as_bytes(), password.as_bytes()), salt: salt.to_vec(), iterations })
     }
 
-    /// The keys `password` derives under `salt` and `iterations`: the
-    /// cache's, or derived, outside the lock, and kept.
+    /// The keys `password` derives under `salt` and `iterations`. They are
+    /// the cache's, or derived outside the lock and kept.
     pub(crate) fn derived(&self, password: &str, salt: &[u8], iterations: NonZeroU32) -> Derived {
         let Some(index) = self.index(password, salt, iterations) else { return Derived::of(password, salt, iterations) };
         {

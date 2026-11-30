@@ -1,9 +1,9 @@
 //! A plain product quantizer for the engine's tests (Jégou, Douze and
 //! Schmid, "Product Quantization for Nearest Neighbor Search", TPAMI
-//! 2011): `subspaces` slices of the vector, 256 centroids each by k-means,
-//! one byte a slice, and the asymmetric distance as a sum of table
-//! lookups. The engine does not depend on it; the database supplies its
-//! own quantizers.
+//! 2011). It cuts the vector into `subspaces` slices, finds 256 centroids
+//! of each by k-means, and codes one byte a slice. The asymmetric distance
+//! is a sum of table lookups. The engine does not depend on it. The
+//! database supplies its own quantizers.
 
 use super::super::kmeans::kmeans;
 use super::*;

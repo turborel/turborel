@@ -1,11 +1,11 @@
-//! The mutations of the allocations taken out of the row store's reads
-//! and writes (RULES.md R-TEST-9): an undo batch's versions shared where
+//! The mutations of the allocations taken out of the row store's reads and
+//! writes (RULES.md R-TEST-9) cover an undo batch's versions shared where
 //! its record holds them, the batches read kept, a version narrowed to its
 //! record, a record's columns decoded as asked and written in place, a
 //! file log's record taken out of its reader, character strings compared
 //! byte by byte, padded, zones kept due resting after a pass over every
-//! zone, an update's log record written in place, and a scan's batch
-//! given room for its rows at once.
+//! zone, an update's log record written in place, and a scan's batch given
+//! room for its rows at once.
 
 use super::super::{Mutation, Package};
 

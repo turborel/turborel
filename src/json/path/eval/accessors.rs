@@ -1,6 +1,6 @@
 //! The accessor ops of an SQL/JSON path expression evaluated [ISO/IEC
-//! 9075-2:2023 §9.46 GR11g ii 1 to 5]: the member, wildcard member, array
-//! and wildcard array accessors, and the filter.
+//! 9075-2:2023 §9.46 GR11g ii 1 to 5]. They are the member, wildcard
+//! member, array and wildcard array accessors, and the filter.
 //!
 //! [§4.48.5] Lax mode wraps or unwraps a base as the op needs, and takes
 //! what it still cannot access for nothing; strict mode raises the
@@ -163,7 +163,7 @@ impl<'a> Evaluator<'a> {
 
 impl<'a> Evaluator<'a> {
     /// [§9.46 GR7] The elements of each item of `base`, Wrap(`base`) in
-    /// lax mode: an item that is no array, alone, itself, so that it keeps
+    /// lax mode. An item that is no array is alone itself, so that it keeps
     /// its place.
     ///
     /// # Errors
@@ -228,7 +228,7 @@ fn position((c, e): (i128, i64), len: usize) -> Position {
 }
 
 /// [§9.46 GR11g ii 3 F II 2] Whether a range from `from` to `to` has no
-/// potential error: both within the array, the first not past the last.
+/// potential error. Both are within the array, the first not past the last.
 fn within(from: Position, to: Position) -> bool {
     let (Position::At(first), Position::At(last)) = (from, to) else { return false };
     first <= last

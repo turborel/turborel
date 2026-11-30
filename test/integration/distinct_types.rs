@@ -1,19 +1,19 @@
 //! Distinct types [ISO/IEC 9075-2:2023 §4.9, §11.51, §11.59; RULES.md
-//! D69]: their definition and the rules it is checked by, DROP TYPE with
-//! RESTRICT and CASCADE, DROP SCHEMA, and the definitions kept after the
-//! database is closed and opened or crashes. Their values are tested in
-//! `distinct_type_values.rs`, their functions in `distinct_type_routines.rs`,
-//! their privileges in `distinct_type_privileges.rs`, dynamic SQL in
-//! `distinct_type_dynamic.rs` and the Information Schema in
-//! `distinct_type_information.rs`.
+//! D69]. This file tests their definition and the rules it is checked by,
+//! DROP TYPE with RESTRICT and CASCADE, DROP SCHEMA, and the definitions
+//! kept after the database is closed and opened or crashes. Their values
+//! are tested in `distinct_type_values.rs`, their functions in
+//! `distinct_type_routines.rs`, their privileges in
+//! `distinct_type_privileges.rs`, dynamic SQL in `distinct_type_dynamic.rs`
+//! and the Information Schema in `distinct_type_information.rs`.
 
 use std::sync::Arc;
 
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::Session;
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::{Code, SqlError};
 
-use crate::common::{Scratch, after_crash, money, rows};
+use crate::common::{Scratch, after_crash, money, opened, rows};
 
 /// The SQLCODE class and the text, with its rule, of the refusal of
 /// `result`.
@@ -64,19 +64,20 @@ fn a_distinct_type_is_defined_11_51() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.51 SR1, SR2, SR3, SR4, SR5a,
-/// SR7b-SR7f, SR8e; §11.34 SR3] CREATE TYPE is refused, each by its rule: of a
-/// schema not there (3F000), or another than its schema definition's; of
-/// a name a type or a domain of the schema has, and CREATE DOMAIN of a
-/// type's name; of an option written twice; of a row type, another
-/// distinct type or a structured type as its representation; and of each
-/// option of a structured type, and a structured type of no finality.
+/// SR7b-SR7f, SR8e; §11.34 SR3] CREATE TYPE is refused, each by its rule.
+/// It is refused of a schema not there (3F000), or another than its schema
+/// definition's. It is refused of a name a type or a domain of the schema
+/// has, and so is CREATE DOMAIN of a type's name. It is refused of an option
+/// written twice, and of a row type, another distinct type or a structured
+/// type as its representation. It is refused of each option of a structured
+/// type, and of a structured type of no finality.
 #[test]
 fn a_definition_is_refused_by_its_rules_11_51() {
     let db = money();
     let a = db.session("A");
     let refused = |sql: &str| {
         let (code, msg) = refusal(a.run(sql));
-        let _ = a.rollback();
+        a.rollback().unwrap();
         (code, msg)
     };
     assert_eq!(refused("CREATE TYPE B.X AS INTEGER").0, Code::SyntaxRule, "SR1");
@@ -108,9 +109,10 @@ fn a_definition_is_refused_by_its_rules_11_51() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60 SR20b; §11.51 GR2b] a function a
 /// type's definition makes may not take a parameter of the type designator
-/// of another function's of its name in the schema. MC/DC: of the name of
-/// MONEY's FNUDT and a source of its designator, refused; of the name and
-/// another designator, made; of the designator and another name, made.
+/// of another function's of its name in the schema. MC/DC follows. Of the
+/// name of MONEY's FNUDT and a source of its designator, it is refused. Of
+/// the name and another designator, it is made. Of the designator and
+/// another name, it is made.
 #[test]
 fn a_function_name_clash_is_refused_11_60() {
     let db = money();
@@ -201,13 +203,6 @@ fn drop_schema_drops_its_types_11_2() {
     a.commit().unwrap();
     assert_eq!(query(&b, "SELECT * FROM U"), ["1"]);
     assert_eq!(query(&b, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.USER_DEFINED_TYPES"), ["0"]);
-}
-
-/// The database in `dir`, opened from its files by `fs`.
-fn opened(fs: &Arc<dyn FileSystem>, dir: &std::path::Path) -> Database {
-    let db = Database::new();
-    db.open_files(fs, dir, &OpenOptions::default()).unwrap();
-    db
 }
 
 /// Verifies: [DESIGN] RULES.md D69, D25 a distinct type, its columns, an

@@ -73,11 +73,11 @@ fn grouped_above(s: &Session, alias: &str, sql: &str) -> bool {
 }
 
 /// Verifies: [ISO/IEC 9075:1992 §7.5 GR5, §6.5 GR1]; [DESIGN] RULES.md
-/// D1117: a grouping over a LEFT join, the right operand grouped first,
+/// D1117. A grouping over a LEFT join, the right operand grouped first,
 /// by columns holding a key of the left operand's table, NOT NULL and of
 /// no collation, is a projection of the joined rows, each a group, and
 /// gives the same rows and the same warning of a left row nothing matched,
-/// of either store: COUNT, MIN and MAX, with another grouping column, with
+/// of either store. It does so of COUNT, MIN and MAX, with another grouping column, with
 /// a filter of the left operand, and under a second grouping of the
 /// counts.
 #[test]
@@ -99,9 +99,9 @@ fn a_grouping_by_a_key_of_the_left_is_a_projection() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1117, D1112: a grouping over a LEFT join
+/// Verifies: [DESIGN] RULES.md D1117, D1112. A grouping over a LEFT join
 /// whose right operand is grouped first stays a grouping where a group
-/// could take two joined rows: by a column that is no key; by a key that
+/// could take two joined rows. It does so by a column that is no key; by a key that
 /// may hold a null; by a key whose constraint is deferrable; by a key of
 /// a collation of its own, whose equal strings differ; of a left operand
 /// that is a join; and of a join equating strings.
@@ -125,10 +125,10 @@ fn a_grouping_by_no_key_of_the_left_stays() {
 }
 
 /// Verifies: [ISO/IEC 9075:1992 §7.5 GR5, §6.5 GR1]; [DESIGN] RULES.md
-/// D1112: COUNT, MAX and MIN of columns that hold no null of the right
+/// D1112. COUNT, MAX and MIN of columns that hold no null of the right
 /// operand of a LEFT join on equalities, grouped by the left's columns,
 /// give the same rows and the same warning of a left row nothing matched
-/// with the right operand grouped first by its keys, of either store: by
+/// with the right operand grouped first by its keys, of either store. It does so by
 /// one column and by another the join does not read, with a filter of the
 /// right operand's own, under a HAVING condition, and under a second
 /// grouping of the counts.
@@ -152,8 +152,8 @@ fn a_grouping_over_a_left_join_is_grouped_first_below_it() {
     assert!(above.contains("SUM(COUNT(O.K))") && below.contains("Aggregate group by [O.C] computing [COUNT(O.K)]"), "{shown}");
 }
 
-/// Verifies: [DESIGN] RULES.md D1112, D15: the rule leaves a grouping
-/// whose rewrite could change a row, a warning or an error: COUNT(*),
+/// Verifies: [DESIGN] RULES.md D1112, D15. The rule leaves a grouping
+/// whose rewrite could change a row, a warning or an error. It leaves COUNT(*),
 /// which counts a left row nothing matched; a column that may hold a
 /// null; SUM; a DISTINCT or filtered function; MIN of character strings;
 /// an expression; a grouping by the right operand's column; a condition

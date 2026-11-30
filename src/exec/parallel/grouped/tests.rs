@@ -18,12 +18,12 @@ fn grouping_of(a: &Session, sql: &str) -> (Arc<crate::db::State>, Grouping) {
     (st, Grouping { spec, having: Some(cond), distinct: false, read: None, seed, outer: None, top: None })
 }
 
-/// Verifies: [DESIGN] (RULES.md D1135, D1440) a part judges its HAVING
-/// condition of one set function's value alone where that is compared
-/// with a constant, on either side, whatever other set functions the
-/// grouping has, and of the group's row where it is not: the condition is
-/// read of the plan, and the groups are given by `finished_above`, which
-/// alone refuses a table that lacks the set function compared.
+/// Verifies: [DESIGN] (RULES.md D1135, D1440) A part judges its HAVING condition
+/// of one set function's value alone where that is compared with a constant, on
+/// either side, whatever other set functions the grouping has, and of the
+/// group's row where it is not: the condition is read of the plan, and the
+/// groups are given by `finished_above`, which alone refuses a table that lacks
+/// the set function compared.
 #[test]
 fn a_having_of_one_set_function_and_a_constant_is_judged_of_its_value() {
     let db = Database::new();

@@ -31,21 +31,21 @@ specification>` [FETCH](fetch.md)'s.
 ## DESCRIPTION
 
 EXECUTE runs the statement prepared by the name, with values for its
-dynamic parameters, the `?`s, in order: the parameters of the USING
-clause, each with its indicator if written, a negative one giving the
-null value; or the items of an SQL descriptor area, each its DATA, or
-the null value if its INDICATOR is negative
+dynamic parameters, the `?`s, in order. The values are the parameters
+of the USING clause, each with its indicator if written, a negative one
+giving the null value. Or they are the items of an SQL descriptor area,
+each its DATA, or the null value if its INDICATOR is negative
 ([SET DESCRIPTOR](set-descriptor.md)). Each value is cast to its
 parameter's type, as CAST does.
 
 A query prepared that is a single SELECT, with no ORDER BY, UNION or FOR
-clause, is run as SELECT ... INTO runs one: its one row is put where the
-INTO clause says, into the targets, as FETCH assigns them, or into the
-items of a descriptor area, each value cast to its item's type, its
-INDICATOR 0 and DATA the value, or INDICATOR -1 of the null value; and
-RETURNED_LENGTH and RETURNED_OCTET_LENGTH of a CHARACTER VARYING or BINARY
-VARYING value. No row is no data, SQLSTATE 02000; more than one, an
-exception. Any other query is read by a cursor
+clause, is run as SELECT ... INTO runs one. Its one row is put where the
+INTO clause says. That is into the targets, as FETCH assigns them, or
+into the items of a descriptor area. There each value is cast to its
+item's type, with INDICATOR 0 and DATA the value, or INDICATOR -1 of
+the null value, and RETURNED_LENGTH and RETURNED_OCTET_LENGTH of a
+CHARACTER VARYING or BINARY VARYING value. No row is no data, SQLSTATE
+02000, and more than one is an exception. Any other query is read by a cursor
 ([ALLOCATE CURSOR](allocate-cursor.md)), not executed.
 
 A CALL whose `?`s are arguments of OUT or INOUT parameters
@@ -53,12 +53,12 @@ A CALL whose `?`s are arguments of OUT or INOUT parameters
 clause says, as a single SELECT puts its row.
 
 Any other statement runs as it would run written there. EXECUTE is a
-statement of its own: the diagnostics area names EXECUTE, and the
+statement of its own. The diagnostics area names EXECUTE, and the
 statement prepared as its DYNAMIC_FUNCTION, `DYNAMIC UPDATE CURSOR` and
-`DYNAMIC DELETE CURSOR` of a positioned UPDATE and DELETE; it begins a
+`DYNAMIC DELETE CURSOR` of a positioned UPDATE and DELETE. It begins a
 transaction if the statement prepared does.
 
-EXECUTE runs only in a program that embeds turborel, as
+EXECUTE runs only in a program that embeds Turborel, as
 [PREPARE](prepare.md) does.
 
 ## RULES
@@ -66,10 +66,10 @@ EXECUTE runs only in a program that embeds turborel, as
 1. A statement of the name is prepared.
 2. A query executed is a single SELECT, and has an INTO clause, as has
    a CALL whose `?`s take outputs.
-3. A statement of dynamic parameters has a USING clause; of none, no
-   USING clause.
+3. A statement of dynamic parameters has a USING clause, and one of
+   none has no USING clause.
 4. The USING clause gives one value for each parameter, of a type cast
-   to the parameter's; a descriptor area's COUNT is from 0 to its
+   to the parameter's. A descriptor area's COUNT is from 0 to its
    occurrences, and its items each describe a valid type, DATA a value
    of it if INDICATOR is not negative.
 5. The INTO clause has a target for each column, or a descriptor area

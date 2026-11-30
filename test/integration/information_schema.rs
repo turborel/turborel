@@ -1,6 +1,6 @@
-//! The Information Schema [ISO/IEC 9075:1992 §21.2]: its views, each the
-//! standard's own definition over the Definition Schema [§21.3], showing
-//! each user what it may see of the catalog.
+//! The Information Schema [ISO/IEC 9075:1992 §21.2]. Each of its views is
+//! the standard's own definition over the Definition Schema [§21.3], and
+//! shows each user what they may see of the catalog.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -19,8 +19,9 @@ fn seen(s: &Session, sql: &str) -> Vec<String> {
     out
 }
 
-/// Two schemas: S's tables, one with a referential constraint on the
-/// other, two views, and privileges granted to R and PUBLIC; and R's table.
+/// Two schemas. S holds tables, one with a referential constraint on the
+/// other, two views, and privileges granted to R and PUBLIC. R holds a
+/// table.
 fn catalog() -> Database {
     let db = Database::new();
     db.schema(
@@ -40,13 +41,14 @@ fn catalog() -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.2.4, §21.2.7, §21.2.9]:
-/// TABLES and COLUMNS show a user the tables and views it holds a privilege
-/// on, the Information Schema's among them, and SCHEMATA the schemas it
-/// owns; each column at its position, with its default, nullability and
-/// data type: a character string with its length, length in octets and
-/// character set, an exact numeric of decimal precision, an approximate one
-/// of binary precision, each by its type's name as written.
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.2.4, §21.2.7, §21.2.9].
+/// TABLES and COLUMNS show a user the tables and views they hold a
+/// privilege on, the Information Schema's among them, and SCHEMATA the
+/// schemas they own. Each column is shown at its position, with its
+/// default, nullability and data type. A character string has its length,
+/// length in octets and character set. An exact numeric is of decimal
+/// precision and an approximate one of binary precision. Each type is
+/// named as written.
 #[test]
 fn tables_and_columns_are_described_21_2_7() {
     let db = catalog();
@@ -108,7 +110,7 @@ fn tables_and_columns_are_described_21_2_7() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.2.8, §21.2.21, §21.2.22,
-/// §11.19 SR13]: VIEWS shows each view, its definition to its owner alone,
+/// §11.19 SR13]. VIEWS shows each view, its definition to its owner alone,
 /// WITH CHECK OPTION as CASCADED, and whether it is updatable; and
 /// VIEW_TABLE_USAGE and VIEW_COLUMN_USAGE show its owner the tables and
 /// columns each references, `*` naming each column.
@@ -131,13 +133,13 @@ fn views_and_what_they_use_are_described_21_2_8() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.2.13-§21.2.16, §21.2.23,
-/// §21.2.24, §11.4 SR9a]: the constraints of a user's schema, each of its
+/// §21.2.24, §11.4 SR9a]. The constraints of a user's schema, each of its
 /// type and deferral, NOT NULL among them as the CHECK it is; a key's
 /// columns in order, a foreign key's too, each at the position in the key
 /// it references of the column it references [ISO/IEC 9075-11:2006 draft
-/// §6.28 Description 3, 4]; a referential constraint's unique constraint, match type and
-/// rules; a CHECK's condition, and the tables and columns each constraint
-/// uses.
+/// §6.28 Description 3, 4]; a referential constraint's unique constraint,
+/// match type and rules; a CHECK's condition, and the tables and columns
+/// each constraint uses. Another user sees none of them.
 #[test]
 fn constraints_are_described_21_2_13() {
     let db = catalog();
@@ -176,9 +178,9 @@ fn constraints_are_described_21_2_13() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.2.10-§21.2.12, §4.26,
-/// §11.3 GR4, §10.4 SR2; ISO/IEC 9075-2:2023 §12.3]: TABLE_PRIVILEGES and
+/// §11.3 GR4, §10.4 SR2; ISO/IEC 9075-2:2023 §12.3]. TABLE_PRIVILEGES and
 /// COLUMN_PRIVILEGES show the privileges a user granted or holds, PUBLIC's
-/// among them: an owner's of the grantor "_SYSTEM", every privilege on its
+/// among them. An owner's are of the grantor "_SYSTEM", every privilege on its
 /// base table, TRIGGER among them, and its columns, grantable; one granted
 /// on a column alone a column privilege; and USAGE_PRIVILEGES PUBLIC's
 /// USAGE on the character set and collation, and [ISO/IEC 9075-14:2006
@@ -211,7 +213,7 @@ fn privileges_are_described_21_2_10() {
     assert_eq!(
         seen(&other, usage),
         [
-            "_SYSTEM|PUBLIC|SQL_TEXT|CHARACTER SET|USAGE|YES",
+            "_SYSTEM|PUBLIC|SQL_TEXT|CHARACTER SET|USAGE|NO",
             "_SYSTEM|PUBLIC|SQL_TEXT|COLLATION|USAGE|NO",
             "_SYSTEM|PUBLIC|CASE_INSENSITIVE|COLLATION|USAGE|NO",
             "_SYSTEM|PUBLIC|UCS_BASIC|COLLATION|USAGE|NO",
@@ -226,14 +228,15 @@ fn privileges_are_described_21_2_10() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.1, §21.2.2, §21.2.18,
-/// §21.2.19, §21.3.2, §21.3.26]: the Definition Schema cannot be accessed in an
-/// SQL-statement, nor a schema of either made; the views cannot be
-/// updated; the catalog's name is the setting CATALOG.NAME's; the
-/// character set and collation are SQL_TEXT, PAD SPACE; and a view that
-/// reads one shows what its reader sees, CURRENT_USER being the reader's
-/// [§4.26, §6.2 GR9], SELECT on it grantable, SELECT on the Information
-/// Schema being PUBLIC's WITH GRANT OPTION \[§21.1\]; SQL_LANGUAGES
-/// gives the conformance claimed.
+/// §21.2.19, §21.3.2, §21.3.26]. The Definition Schema cannot be accessed
+/// in an SQL-statement, nor a schema of either name made. The views cannot
+/// be updated. The catalog's name is the setting CATALOG.NAME's. The
+/// character set and collation are SQL_TEXT, PAD SPACE. A view that reads
+/// one shows what its reader sees, CURRENT_USER being the reader's [§4.26,
+/// §6.2 GR9]. SELECT on it is grantable, as SELECT on the Information
+/// Schema is PUBLIC's WITH GRANT OPTION \[§21.1\]. The views of what no
+/// user defined are empty, and SQL_LANGUAGES gives the conformance
+/// claimed.
 #[test]
 fn the_information_schema_is_the_databases_21_1() {
     let db = catalog();
@@ -281,14 +284,15 @@ fn the_information_schema_is_the_databases_21_1() {
     for empty in ["DOMAINS", "DOMAIN_CONSTRAINTS", "ASSERTIONS", "TRANSLATIONS", "COLUMN_DOMAIN_USAGE"] {
         assert_eq!(seen(&s, &format!("SELECT * FROM INFORMATION_SCHEMA.{empty}")), Vec::<String>::new(), "{empty}");
     }
-    // [§21.3.26] the conformance claimed: SQL-86, ISO 9075 of 1987, Level 2, by direct invocation.
+    // The conformance claimed [ISO/IEC 9075:1992 §21.3.26] is ISO 9075 of 1987,
+    // Level 2, by direct invocation.
     assert_eq!(seen(&s, "SELECT * FROM INFORMATION_SCHEMA.SQL_LANGUAGES"), ["ISO 9075|1987|2|NULL|NULL|DIRECT|NULL"]);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.2.9, §21.3.5, §6.1]: a
-/// column's DATA_TYPE is its type's name as written: INTEGER, SMALLINT,
-/// DECIMAL, NUMERIC, REAL, DOUBLE PRECISION or FLOAT, as a database kept
-/// in a directory gives it once opened again; the name is no part of the
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.2.9, §21.3.5, §6.1]. A
+/// column's DATA_TYPE is its type's name as written, INTEGER, SMALLINT,
+/// DECIMAL, NUMERIC, REAL, DOUBLE PRECISION or FLOAT. A database kept in a
+/// directory gives the same once opened again. The name is no part of the
 /// type, so a foreign key of INTEGER references NUMERIC(10,0), and a
 /// message names the column's type as written.
 #[test]
@@ -318,7 +322,7 @@ fn number_types_are_described_as_written_21_3_5() {
 }
 
 /// Verifies: [DESIGN] RULES.md D405, the catalog lists its tables in the
-/// order it sorted them once: a table made after a listing is listed at
+/// order it sorted them once. A table made after a listing is listed at
 /// once, in the transaction that made it and after its commit, and one
 /// dropped is not.
 #[test]

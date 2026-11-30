@@ -1,8 +1,9 @@
-//! The mutations of savepoints (RULES.md R-TEST-9, D88): the limit let
-//! past, RELEASE keeping the savepoint it names, a savepoint of another
-//! level or before an atomic context named, cursors left open and later
-//! locators left valid, an engine joined after a savepoint not gone back,
-//! staged definitions left uncancelled, and recovery replaying them.
+//! The mutations of savepoints (RULES.md R-TEST-9, D88) cover the limit
+//! let past, RELEASE keeping the savepoint it names, a savepoint of
+//! another level or before an atomic context named, cursors left open and
+//! later locators left valid, an engine joined after a savepoint not gone
+//! back, staged definitions left uncancelled, and recovery replaying
+//! them.
 
 use super::{Mutation, Package};
 

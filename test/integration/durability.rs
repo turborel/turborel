@@ -1,8 +1,8 @@
-//! Commit through the log (RULES.md D25): a transaction's
-//! row changes are logged as made, and it commits when its commit record is
-//! durable; a rollback, a failed statement and changes of definitions are
-//! logged too; what a failing log does to each; and the engines'
-//! persistence: whose changes are logged, and what `Strict` refuses.
+//! Commit through the log (RULES.md D25). A transaction's row changes are
+//! logged as made, and it commits when its commit record is durable. A
+//! rollback, a failed statement and changes of definitions are logged too.
+//! The tests cover what a failing log does to each, and the engines'
+//! persistence, that is whose changes are logged and what `Strict` refuses.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -25,7 +25,7 @@ fn logged() -> (Database, Arc<Watched>) {
     logs::logged(Arc::new(MemoryLog::new()))
 }
 
-/// Verifies: [X3.135-1986 §8.2 GR3]; [DESIGN] RULES.md D25: a transaction's
+/// Verifies: [X3.135-1986 §8.2 GR3]; [DESIGN] RULES.md D25. A transaction's
 /// inserts, updates and deletes are logged as they are made, with their
 /// row ids and images, then its commit record with its commit timestamp,
 /// all under its transaction id; COMMIT returns once the commit record is
@@ -35,7 +35,7 @@ fn a_commit_is_its_record_made_durable() {
     logs::a_commit_is_its_record_made_durable(Arc::new(MemoryLog::new()));
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D36: a session whose LOG.COMMIT_SYNC
+/// Verifies: [DESIGN] RULES.md D25, D36. A session whose LOG.COMMIT_SYNC
 /// is OFF commits once its commit record is written, unsynced, its rows
 /// seen by others at once; the next commit of a session of ON syncs
 /// through its own record, and so the first's; the database's value is
@@ -46,7 +46,7 @@ fn a_commit_need_not_wait_for_the_log() {
     logs::a_commit_need_not_wait_for_the_log(Arc::new(MemoryLog::new()));
 }
 
-/// Verifies: [X3.135-1986 §8.9]; [DESIGN] RULES.md D25: a rolled-back
+/// Verifies: [X3.135-1986 §8.9]; [DESIGN] RULES.md D25. A rolled-back
 /// transaction logs its changes, then an abort record, and syncs nothing; a
 /// transaction that changed nothing logs nothing, and its commit syncs
 /// nothing.
@@ -55,7 +55,7 @@ fn rollbacks_and_reads_are_logged_as_needed() {
     logs::rollbacks_and_reads_are_logged_as_needed(Arc::new(MemoryLog::new()));
 }
 
-/// Verifies: [X3.135-1986 §7.3 GR3b i]; [DESIGN] RULES.md D25: a statement
+/// Verifies: [X3.135-1986 §7.3 GR3b i]; [DESIGN] RULES.md D25. A statement
 /// that fails after changing rows is undone, and logged as undone from its
 /// first change, so recovery does not replay what it cancelled; the
 /// transaction goes on and commits.
@@ -64,14 +64,14 @@ fn a_failed_statement_is_logged_undone() {
     logs::a_failed_statement_is_logged_undone(Arc::new(MemoryLog::new()));
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D470, D1258, a failing log: a change
-/// is held, not written, so it is made though the log fails; a commit
+/// Verifies: [DESIGN] RULES.md D25, D470, D1258, a failing log. A change
+/// is held, not written, so it is made though the log fails. A commit
 /// whose records and commit record cannot be written rolls the
-/// transaction back (SQLCODE -913), and its abort record refused too, the
-/// database takes no change from then on (SQLCODE -915) though the log
-/// takes records again, reads going on; a transaction whose held records
-/// a checkpoint could not write can only roll back, its COMMIT rolling
-/// it back, its abort record written once the log takes records again,
+/// transaction back (SQLCODE -913). Its abort record is refused too, so
+/// the database takes no change from then on (SQLCODE -915), though the
+/// log takes records again. Reads go on. A transaction whose held records
+/// a checkpoint could not write can only roll back. Its COMMIT rolls it
+/// back, its abort record is written once the log takes records again,
 /// and the database goes on.
 #[test]
 fn changes_that_cannot_be_logged_do_not_commit() {
@@ -97,18 +97,19 @@ fn changes_that_cannot_be_logged_do_not_commit() {
     assert_eq!(count(&db.session("APP"), "SELECT ID FROM T WHERE ID = 12"), 1, "the log takes records again");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, a failing log: when the commit record is
+/// Verifies: [DESIGN] RULES.md D25, a failing log. When the commit record is
 /// written but cannot be synced, COMMIT reports the transaction in doubt
 /// (SQLCODE -922, SQLSTATE 08007, transaction resolution unknown [ISO/IEC
-/// 9075:1992 §4.29, §22.1]): no session sees its changes, its own neither,
-/// and it stays open, held until the database is dropped. From then on the
+/// 9075:1992 §4.29, §22.1]). No session sees its changes, its own neither.
+/// It stays open, held until the database is dropped. From then on the
 /// database takes no change, though its log syncs again, as a later sync
-/// may succeed without what the failed one lost: a row change, the commit
-/// of a transaction that wrote, a definition, each SQLCODE -915 naming the
-/// failure; reads, rollbacks and commits of transactions that wrote
-/// nothing go on; a transaction holding its records has its commit
-/// refused, none of them written. Regression test (R-TEST-7): the transaction was stamped
-/// committed, and other sessions saw what recovery could lose.
+/// may succeed without what the failed one lost. A row change, the commit
+/// of a transaction that wrote and a definition are each refused with
+/// SQLCODE -915 naming the failure. Reads, rollbacks and commits of
+/// transactions that wrote nothing go on. A transaction holding its
+/// records has its commit refused, none of them written. Regression test
+/// (R-TEST-7). The transaction was stamped committed, and other sessions
+/// saw what recovery could lose.
 #[test]
 fn a_failed_sync_stops_the_database_taking_changes() {
     let (db, log) = logged();
@@ -148,16 +149,17 @@ fn last_segment(dir: &std::path::Path) -> std::path::PathBuf {
 }
 
 /// Verifies: [DESIGN] RULES.md D25, a commit in doubt, over the operating
-/// system's files: a commit whose log sync fails is reported in doubt
-/// (SQLCODE -922, SQLSTATE 08007), and told as a `failed` event of level
-/// error; another session does not see its rows,
-/// and no writer is taken (-915); it stays held, so the database is not
-/// closed cleanly (-915); opened again, it is recovered from what the log
-/// holds: committed if its commit record reached the disk, its rows there;
-/// rolled back if not (the record cut off, as a write lost with the failed
-/// sync), its rows gone. Regression test (R-TEST-7): a commit whose sync
-/// failed was stamped committed, its rows seen by other sessions though
-/// recovery could lose them.
+/// system's files. A commit whose log sync fails is reported in doubt
+/// (SQLCODE -922, SQLSTATE 08007), and told as a `Failed` event of level
+/// error. Another session does not see its rows, and no writer is taken
+/// (-915). It stays held, so the database is not closed cleanly (-915).
+/// Opened again, it is recovered from what the log holds. It is committed
+/// if its commit record reached the disk, its rows there. It is rolled
+/// back if not, its rows gone, the record cut off as a write lost with the
+/// failed sync.
+/// Regression test (R-TEST-7). A commit whose sync failed was stamped
+/// committed, its rows seen by other sessions though recovery could lose
+/// them.
 #[test]
 fn a_commit_whose_sync_fails_is_in_doubt_until_recovered() {
     use turborel::db::{OpenOptions, Opened};
@@ -205,8 +207,8 @@ fn a_commit_whose_sync_fails_is_in_doubt_until_recovered() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D25: a transaction that wrote before the
-/// log's sync failed cannot commit after it: it is rolled back (SQLCODE
+/// Verifies: [DESIGN] RULES.md D25. A transaction that wrote before the
+/// log's sync failed cannot commit after it. It is rolled back (SQLCODE
 /// -913), naming the failure.
 #[test]
 fn a_writer_open_when_the_log_fails_rolls_back() {
@@ -223,7 +225,7 @@ fn a_writer_open_when_the_log_fails_rolls_back() {
     assert_eq!(count(&db.session("APP"), "SELECT ID FROM T WHERE ID = 20"), 0);
 }
 
-/// Verifies: [X3.135-1986 §6.1]; [DESIGN] RULES.md D25: a `<schema>` and an
+/// Verifies: [X3.135-1986 §6.1]; [DESIGN] RULES.md D25. A `<schema>` and an
 /// index are logged, and synced, before they are published; if the log
 /// cannot take them, they are refused and the definitions stay as they were.
 #[test]
@@ -231,7 +233,7 @@ fn definitions_are_logged_before_they_are_published() {
     logs::definitions_are_logged_before_they_are_published(Arc::new(MemoryLog::new()));
 }
 
-/// Verifies: [DESIGN] RULES.md D25: by default a database logs nothing; a
+/// Verifies: [DESIGN] RULES.md D25. By default a database logs nothing; a
 /// log set later is used by transactions begun from then on, while one
 /// already open keeps the log it began with.
 #[test]
@@ -249,8 +251,8 @@ fn the_log_is_chosen_when_a_transaction_begins() {
     assert_eq!(kinds(&*log), ["Insert", "Commit"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D25: with a file log, a committed
-/// transaction's records are in the log's files once COMMIT returns: a log
+/// Verifies: [DESIGN] RULES.md D25. With a file log, a committed
+/// transaction's records are in the log's files once COMMIT returns. A log
 /// opened anew from them holds its changes and its commit.
 #[test]
 fn a_file_log_holds_what_was_committed() {
@@ -345,13 +347,13 @@ pub(crate) fn insert_alone(db: &Database, table: &str) -> Option<Code> {
 }
 
 /// Verifies: [X3.135-1986 §4.16]; [DESIGN] RULES.md D25, persistence under
-/// `Strict`: a `Forced` engine is written only with a durable log, a `None`
-/// engine only without one, and a `Logged` one always; `Permissive` allows
+/// `Strict`. A `Forced` engine is written only with a durable log, a `None`
+/// engine only without one, and a `Logged` one always. `Permissive` allows
 /// them all.
 ///
-/// MC/DC of the two refusals (persistence, log durable): `Forced` with and
-/// without a durable log, against `Logged` without one; `None` with and
-/// without one, against `Logged` with one.
+/// MC/DC of the two refusals (persistence, log durable) follows. `Forced`
+/// is tried with and without a durable log, against `Logged` without one.
+/// `None` is tried with and without one, against `Logged` with one.
 #[test]
 fn strict_refuses_persistence_the_log_cannot_back() {
     let (durable, _) = declared(Policy::Strict, true);
@@ -364,7 +366,7 @@ fn strict_refuses_persistence_the_log_cannot_back() {
 }
 
 /// Verifies: [X3.135-1986 §4.16]; [DESIGN] RULES.md D25, persistence under
-/// `Strict`: a transaction that writes an `External` engine's table writes
+/// `Strict`. A transaction that writes an `External` engine's table writes
 /// no other, in either order; a refused write leaves the transaction as it
 /// was, so it can go on writing the kind it began with.
 #[test]
@@ -385,7 +387,7 @@ fn an_external_engine_is_written_alone() {
     p.run("INSERT INTO L VALUES (1)").unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D25: the changes of tables the database
+/// Verifies: [DESIGN] RULES.md D25. The changes of tables the database
 /// recovers (`Logged`, `Forced`) are logged; those of `External` and
 /// `None` engines are not, as they are never redone or undone from the log.
 #[test]
@@ -398,15 +400,12 @@ fn only_recovered_engines_are_logged() {
     s.commit().unwrap();
     let tables: Vec<String> = records(&*log)
         .into_iter()
-        .filter_map(|(_, r)| match r.change {
-            Change::Insert { table, .. } => Some(table.ident),
-            _ => None,
-        })
+        .filter_map(|(_, r)| if let Change::Insert { table, .. } = r.change { Some(table.ident) } else { None })
         .collect();
     assert_eq!(tables, ["L", "F"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D25: `TableStorage::apply`, by which
+/// Verifies: [DESIGN] RULES.md D25. `TableStorage::apply`, by which
 /// recovery redoes and undoes, puts or removes a row by id whatever it
 /// holds, and applying a change twice is as applying it once; an engine
 /// keeping nothing is durable through position 0.

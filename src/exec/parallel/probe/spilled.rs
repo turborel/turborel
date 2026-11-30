@@ -1,6 +1,6 @@
 //! \[DESIGN\] (RULES.md D1240) A hash join's operand, read by its morsels,
-//! built in parts once its rows would outgrow the grant, so the join run
-//! in parallel probes it in passes where before it gave way to the join
+//! built in parts once its rows would outgrow the grant. So the join run
+//! in parallel probes it in passes, and does not give way to the join
 //! run alone, which partitions both operands on one thread (RULES.md
 //! D38).
 //!
@@ -12,16 +12,15 @@
 //! the order it would of one table. A row whose key matches nothing, a
 //! null's, is left out, as the table leaves it out.
 //!
-//! A part's rows are held in a list of its share of a pass's bytes and
-//! written to a spill area past it (`exec/held.rs`). The keys of every
-//! row are kept beside them, so the runtime filters the scans of the
-//! probing side are told are those of the whole operand, as of a table
-//! built whole (RULES.md D369). Once read, the parts are put in passes of
-//! no more than a pass's bytes each; a part past them is split by its
-//! cells, its hash's next bits. A build whose passes, or whose projected
-//! passes as its morsels are read, pass the most `cost/spill.rs` allows
-//! (`pass_limit`), or a cell past a pass's bytes, gives way as before,
-//! its lists dropped with the spill areas they hold.
+//! A part's rows are held in a list of its share of a pass's bytes and written
+//! to a spill area past it (`exec/held.rs`). The keys of every row are kept
+//! beside them, so the runtime filters the scans of the probing side are told
+//! are those of the whole operand, as of a table built whole (RULES.md D369).
+//! Once read, the parts are put in passes of no more than a pass's bytes each;
+//! a part past them is split by its cells, its hash's next bits. A build whose
+//! passes, or whose projected passes as its morsels are read, pass the most
+//! `cost/spill.rs` allows (`pass_limit`), or a cell past a pass's bytes, gives
+//! way, its lists dropped with the spill areas they hold.
 
 use std::sync::Arc;
 
@@ -41,8 +40,8 @@ use crate::storage::sel::places_of;
 use crate::storage::{Batch, Row, Sel};
 use crate::txn::TxId;
 
-/// \[DESIGN\] The low bits of a key's hash that name its cell: 12, the
-/// low 6 its part, the next 6 its cell within the part.
+/// \[DESIGN\] The low bits of a key's hash that name its cell, 12. The
+/// low 6 are its part, the next 6 its cell within the part.
 const CELL_BITS: u32 = 12;
 
 /// \[DESIGN\] The bits of a cell that name its part.
@@ -58,7 +57,7 @@ const WORD_BITS: u32 = 6;
 const CELLS: usize = 1 << CELL_BITS;
 
 /// \[DESIGN\] The rows of a part read back into one batch of a pass's
-/// table: a batch's worth, as a spilled list reads them.
+/// table, a batch's worth, as a spilled list reads them.
 const BATCH_ROWS: usize = 4_096;
 
 /// The cell of a key's hash `hash`.
@@ -111,10 +110,10 @@ impl PassMask {
     }
 }
 
-/// The probing rows a pass keeps: those whose keys, of the columns `left`,
-/// hashed as the built rows were, fall in its cells; and those of a key
-/// that matches nothing in the first pass alone, so a LEFT join or an
-/// antijoin gives each once.
+/// The probing rows a pass keeps. They are those whose keys, of the columns
+/// `left`, hashed as the built rows were, fall in its cells, and those of a key
+/// that matches nothing in the first pass alone, so a LEFT join or an antijoin
+/// gives each once.
 pub(in crate::exec::parallel) struct Keep {
     mask: PassMask,
     first: bool,
@@ -125,7 +124,7 @@ pub(in crate::exec::parallel) struct Keep {
 }
 
 impl Keep {
-    /// How its keys are hashed: as the built rows' were split.
+    /// How its keys are hashed, as the built rows' were split.
     fn hashing(&self) -> Hashing<'_> {
         Hashing { seed: &self.seed, keyed: self.keyed, direct: false, kernels: None }
     }
@@ -162,14 +161,14 @@ impl Keep {
     }
 }
 
-/// A pass: its cells, the lists of its rows, and their bytes.
+/// A pass. It holds its cells, the lists of its rows, and their bytes.
 pub(in crate::exec::parallel) struct Pass {
     pub(in crate::exec::parallel) mask: PassMask,
     pub(in crate::exec::parallel) lists: Vec<HeldRows<Row>>,
     bytes: usize,
 }
 
-/// A build split into passes: its first pass's table, beside it the
+/// A build split into passes. It holds its first pass's table, beside it the
 /// first pass's `Keep`, the rest of its passes, and how a probing row is
 /// hashed to its cell.
 pub(in crate::exec::parallel) struct Passed {
@@ -202,12 +201,12 @@ pub(super) struct Spilling {
 /// The operand of a hash join on `keys`, of batches of `shape`, whose
 /// first morsels `parts`, each with the bytes charged for it, outgrew
 /// `limit`, which held `from` before them, built in passes of those and
-/// the rest of its `count` morsels, `rest`; given way if it would take
+/// the rest of its `count` morsels, `rest`. It gives way if it would take
 /// more than `most` passes.
 ///
 /// # Errors
 ///
-/// As reading a morsel or making a table fails; a spill area's.
+/// As reading a morsel or making a table fails, and a spill area's.
 pub(super) fn spilled(
     (parts, rest): (Vec<(Batch, usize)>, impl Iterator<Item = (usize, Result<Taken<Batch>>)>),
     (keys, shape): (&[JoinKey], (Vec<usize>, usize)),
@@ -277,14 +276,14 @@ impl Spilling {
         Hashing { seed: &self.seed, keyed: self.keyed.unwrap_or(false), direct: false, kernels: None }
     }
 
-    /// Adds the rows of `batch`, charged `charged` to the grant, which it
-    /// gives back: whether the build goes on, its keys within the grant
-    /// and its passes, as projected of `done` morsels of `count`, within
-    /// the most.
+    /// Adds the rows of `batch`, charged `charged` to the grant, which it gives
+    /// back. It returns whether the build goes on, its keys within the grant
+    /// and its passes, as projected of `done` morsels of `count`, within the
+    /// most.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if a value nests deeper than a type may; a spill
+    /// SQLCODE -910 if a value nests deeper than a type may, and a spill
     /// area's.
     pub(super) fn add(&mut self, batch: &Batch, charged: usize, (done, count): (usize, usize)) -> Result<bool> {
         self.limit.give(charged);
@@ -300,7 +299,7 @@ impl Spilling {
         let mut hashes = KeyHashes::default();
         hashes.of_batch((batch, None), (&self.places, &self.nulls()), self.hashing())?;
         // A row costs its pass's table what its batch was charged a row and
-        // its place in the table, as the planner weighs a built row: not what
+        // its place in the table, as the planner weighs a built row, not what
         // it takes held as values, which its list spills past its share.
         let per_row = charged.div_ceil(batch.rows).saturating_add(TABLE_ROW_BYTES);
         for (r, (&hash, &miss)) in hashes.hashes.iter().zip(&hashes.misses).enumerate() {
@@ -325,7 +324,7 @@ impl Spilling {
         self.join.iter().map(|k| k.nulls).collect()
     }
 
-    /// The bytes of a pass: a third of what the grant has free of what it
+    /// The bytes of a pass, a third of what the grant has free of what it
     /// held before the build and the keys kept, or will keep once the
     /// build's `done` morsels of `count` are `count`.
     fn pass_bytes(&self, (done, count): (usize, usize)) -> usize {
@@ -343,7 +342,7 @@ impl Spilling {
     }
 
     /// Its runtime filters, of every key, if they are wanted (RULES.md
-    /// D369): of the keys kept of every row, then let go.
+    /// D369), of the keys kept of every row, then let go.
     fn filters(&mut self, db: &State) -> Result<Filters> {
         let (batches, bytes) = std::mem::take(&mut self.keys);
         if !wanted(db) || batches.is_empty() {
@@ -359,12 +358,12 @@ impl Spilling {
     }
 
     /// The build in passes, its first pass's table made by `crew` of its
-    /// batches of `shape`, the join's left keys `left`; none if a cell
+    /// batches of `shape`, the join's left keys `left`. It is none if a cell
     /// outgrows a pass or the passes are more than the most.
     ///
     /// # Errors
     ///
-    /// As making a table fails; a spill area's.
+    /// As making a table fails, and a spill area's.
     pub(super) fn passed(mut self, shape: (Vec<usize>, usize), crew: Crew<'_>) -> Result<Option<Passed>> {
         let filters = self.filters(crew.db)?;
         let pass = self.pass_bytes((1, 1)).max(1);
@@ -381,7 +380,7 @@ impl Spilling {
     }
 
     /// Its parts, each split by its cells if it outgrows `pass` bytes, put
-    /// in passes of no more than `pass` bytes each, in order; none if a
+    /// in passes of no more than `pass` bytes each, in order. They are none if a
     /// cell outgrows them.
     fn packed(&mut self, pass: usize) -> Result<Option<Vec<Pass>>> {
         let mut units = Vec::new();
@@ -464,7 +463,7 @@ impl Spilling {
 ///
 /// # Errors
 ///
-/// As making a table fails; a spill area's.
+/// As making a table fails, and a spill area's.
 pub(in crate::exec::parallel) fn table_of(
     lists: &mut [HeldRows<Row>],
     (shape, keys): (&(Vec<usize>, usize), &[JoinKey]),

@@ -1,4 +1,4 @@
-//! The mutations of Feature T621 (RULES.md R-TEST-9): the sample
+//! The mutations of Feature T621 (RULES.md R-TEST-9) cover the sample
 //! variance's divisor, a pair with a null kept, REGR_R2 of Y alike,
 //! Chan's merge of two states, POWER of a negative base, and FLOOR of a
 //! negative exact number.

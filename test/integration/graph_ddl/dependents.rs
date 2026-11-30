@@ -1,7 +1,7 @@
-//! What a property graph depends on (§4.1 R4.7): DROP of a table, view,
+//! What a property graph depends on (§4.1 R4.7). DROP of a table, view,
 //! column, schema or routine it reads is refused under RESTRICT and drops
-//! it under CASCADE, as of a view; a column it names is not renamed; and
-//! another change of a table that breaks it marks it INVALID until ALTER
+//! it under CASCADE, as for a view. A column it names is not renamed.
+//! Another change of a table that breaks it marks it INVALID until ALTER
 //! PROPERTY GRAPH ... COMPILE finds it holds again.
 
 use super::{BANK, bank, refused_with, rows};
@@ -10,9 +10,9 @@ use super::{BANK, bank, refused_with, rows};
 const VALID: &str = "SELECT PROPERTY_GRAPH_NAME, IS_VALID FROM INFORMATION_SCHEMA.PROPERTY_GRAPHS ORDER BY 1";
 
 /// Verifies: [EXTENSION] §4.1 R4.7; [ISO/IEC 9075:1992 §11.18 SR4, §11.20
-/// SR3, §11.2 SR3]: DROP TABLE and DROP VIEW of what a graph reads, a
-/// table of a property's subquery too, and DROP SCHEMA of a graph's, are
-/// refused under RESTRICT and drop the graph under CASCADE.
+/// SR3, §11.2 SR3]. DROP TABLE and DROP VIEW of what a graph reads, a
+/// table of a property's subquery too, and DROP SCHEMA of a graph's schema
+/// are refused under RESTRICT and drop the graph under CASCADE.
 #[test]
 fn drops_of_what_a_graph_reads_4_1() {
     let db = bank();
@@ -48,10 +48,10 @@ fn drops_of_what_a_graph_reads_4_1() {
     assert_eq!(rows(&b, "SELECT * FROM INFORMATION_SCHEMA.PROPERTY_GRAPHS"), Vec::<String>::new());
 }
 
-/// Verifies: [EXTENSION] §4.1 R4.7; [ISO/IEC 9075:1992 §11.15 SR3]: a
+/// Verifies: [EXTENSION] §4.1 R4.7; [ISO/IEC 9075:1992 §11.15 SR3]. A
 /// column a graph names as a key, an endpoint or a property is dropped
-/// with CASCADE alone, which drops the graph; one it names not is dropped
-/// with it kept; one it names is not renamed.
+/// with CASCADE alone, which drops the graph. A column it does not name is
+/// dropped with the graph kept. A column it names is not renamed.
 #[test]
 fn columns_a_graph_names_4_1() {
     let db = bank();
@@ -70,10 +70,10 @@ fn columns_a_graph_names_4_1() {
     assert_eq!(rows(&a, VALID), Vec::<String>::new());
 }
 
-/// Verifies: [EXTENSION] §4.1 R4.7, R4.3, §22 GRF-0005: a key's PRIMARY
-/// KEY or an endpoint's FOREIGN KEY of an ENFORCED graph dropped
-/// marks the graph INVALID, its definition kept; COMPILE refuses while it is
-/// broken, and makes it valid once it holds again.
+/// Verifies: [EXTENSION] §4.1 R4.7, R4.3, §22 GRF-0005. A key's PRIMARY
+/// KEY or an endpoint's FOREIGN KEY of an ENFORCED graph, once dropped,
+/// marks the graph INVALID with its definition kept. COMPILE refuses while
+/// it is broken, and makes it valid once it holds again.
 #[test]
 fn a_broken_graph_is_invalid_until_compiled_4_1() {
     let db = bank();
@@ -104,9 +104,8 @@ fn a_broken_graph_is_invalid_until_compiled_4_1() {
 }
 
 /// Verifies: [EXTENSION] §4.1 R4.7; [ISO/IEC 9075-2:2023 §11.62 SR4c, GR1,
-/// §4.35.2]: DROP FUNCTION of a routine a property invokes is refused
-/// under RESTRICT and drops the graph under CASCADE; a routine defined
-/// after the graph is none of its subject routines.
+/// §4.35.2]. DROP FUNCTION of a routine a property invokes is refused
+/// under RESTRICT and drops the graph under CASCADE.
 #[test]
 fn routines_a_property_invokes_4_1() {
     let db = bank();

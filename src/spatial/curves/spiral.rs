@@ -4,7 +4,7 @@
 //! t = s/(A√π), so its heading is s²/(2A²) and its curvature s/A². A
 //! spiral starts at the origin heading along x, its curvature
 //! κ(s) = κ₀ + (κ₁ - κ₀) f(s/L) for its type's transition f, an
-//! implementation-defined choice (§7.9.1 D19); its heading has a closed
+//! implementation-defined choice (§7.9.1 D19). Its heading has a closed
 //! form and its position is integrated.
 
 use super::fresnel::fresnel;
@@ -26,12 +26,12 @@ pub fn clothoid_point(a: f64, s: f64) -> (f64, f64) {
 
 /// Two-thirds, from integrating the biquadratic transition's halves.
 const TWO_THIRDS: f64 = 2.0 / 3.0;
-/// Two, three: coefficients of the transitions.
+/// Two and three, coefficients of the transitions.
 const TWO: f64 = 2.0;
 const THREE: f64 = 3.0;
 
-/// The transition f(ξ) for length fraction ξ in [0, 1]: f(0) = 0,
-/// f(1) = 1, each symmetric about the middle.
+/// The transition f(ξ) for length fraction ξ in [0, 1]. Each has
+/// f(0) = 0 and f(1) = 1 and is symmetric about the middle.
 pub fn transition(kind: SpiralKind, xi: f64) -> f64 {
     match kind {
         SpiralKind::Clothoid => xi,
@@ -68,7 +68,7 @@ pub fn transition_integral(kind: SpiralKind, xi: f64) -> f64 {
     }
 }
 
-/// A spiral's shape: length and end curvatures.
+/// A spiral's shape, its length and end curvatures.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Transition {
     /// The kind of transition.
@@ -88,13 +88,13 @@ impl Transition {
         (self.end - self.start).mul_add(transition(self.kind, xi), self.start)
     }
 
-    /// The heading at distance s: ∫₀ˢ κ = κ₀ s + (κ₁ - κ₀) L F(s/L).
+    /// The heading at distance s, ∫₀ˢ κ = κ₀ s + (κ₁ - κ₀) L F(s/L).
     pub fn heading(&self, s: f64) -> f64 {
         let xi = self.fraction(s);
         ((self.end - self.start) * self.length).mul_add(transition_integral(self.kind, xi), self.start * s)
     }
 
-    /// The parameter-plane point at distance s: ∫₀ˢ (cos θ, sin θ).
+    /// The parameter-plane point at distance s, ∫₀ˢ (cos θ, sin θ).
     pub fn point(&self, s: f64) -> (f64, f64) {
         let x = integrate(|u| self.heading(u).cos(), 0.0, s, s);
         let y = integrate(|u| self.heading(u).sin(), 0.0, s, s);
@@ -129,7 +129,7 @@ mod tests {
     }
 
     /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.9.1] A spiral
-    /// with equal curvatures is a circular arc: curvature 1/R over a
+    /// with equal curvatures is a circular arc. Curvature 1/R over a
     /// half turn ends 2R across from its start.
     #[test]
     fn constant_curvature_spiral_is_a_circle() {

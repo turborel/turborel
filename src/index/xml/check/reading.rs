@@ -1,19 +1,19 @@
-//! \[EXTENSION\] RULES.md D106: a query's answer of a value, read as its
-//! events come (`check.rs`), with its filters' [XQuery §3.2.2].
+//! \[EXTENSION\] A query's answer of a value, read as its events come
+//! (`check.rs`), with its filters' [XQuery §3.2.2] (RULES.md D106).
 //!
 //! An element at which the lookup's steps up to a filter's step end is an
-//! anchor of that filter: each element open below it keeps, as bits, the
+//! anchor of that filter. Each element open below it keeps, as bits, the
 //! filter's steps ending at it and matched at or above it, from that
 //! anchor, as the lookup's own from the item. A node a filter selects
 //! answers of its anchor, which holds once one holds, and, as it closes,
 //! does not, raising if one raised.
 //!
 //! A node selected whose comparisons hold answers once each of its
-//! filters' anchors, fixed by its place (`Anchored`), is known: true once
-//! all hold; false once one closes not holding of no error; else, all
-//! known, the error one raised. Until then it waits, as an element
-//! selected and open does; the first answer, by place, is kept until no
-//! node before it waits. Nodes waiting for the same anchors, alike in
+//! filters' anchors, fixed by its place (`Anchored`), is known. It is true
+//! once all hold, and false once one closes not holding of no error. Else,
+//! all known, it is the error one raised. Until then it waits, as an
+//! element selected and open does. The first answer, by place, is kept
+//! until no node before it waits. Nodes waiting for the same anchors, alike in
 //! whether one raised, answer alike, so only the first is kept. A query's
 //! relation of an element to a node selected is read too (`relating.rs`),
 //! a node waiting for an element following it as for an anchor.
@@ -27,8 +27,9 @@ use crate::index::xml::related::XmlRelated;
 use crate::xml::{Event, MAX_NESTING, QName};
 use relating::{Of, Related, Relating};
 
-/// A filter's steps from an anchor, of an element open: the anchor's
-/// number, and the steps ending at the element and matched at or above it.
+/// A filter's steps from an anchor, of an element open. It holds the
+/// anchor's number, and the steps ending at the element and matched at or
+/// above it.
 #[derive(Clone, Copy)]
 struct Filtering {
     anchor: u64,
@@ -36,11 +37,12 @@ struct Filtering {
     reached: Steps,
 }
 
-/// An element open: the steps ending at it and matched at or above it;
-/// if it is selected, its place in document order and where its text
-/// begins; of each filter, its steps from each anchor open at or above
-/// it; the anchors whose filter selects it; where its text begins, if it
-/// is selected by the lookup or a filter; and how many anchors it is.
+/// An element open. It holds the steps ending at it and matched at or
+/// above it, and, if it is selected, its place in document order and
+/// where its text begins. It holds each filter's steps from each anchor
+/// open at or above it, and the anchors whose filter selects it. It holds
+/// where its text begins, if it is selected by the lookup or a filter,
+/// and how many anchors it is.
 struct Open {
     ended: Steps,
     reached: Steps,
@@ -51,8 +53,8 @@ struct Open {
     anchors: usize,
 }
 
-/// An anchor open: its number, its filter, its depth; whether its filter
-/// holds, or the error one of its nodes raised.
+/// An anchor open. It holds its number, its filter, its depth, and whether
+/// its filter holds, or the error one of its nodes raised.
 struct Anchor {
     id: u64,
     filter: usize,
@@ -61,16 +63,17 @@ struct Anchor {
     raised: Option<SqlError>,
 }
 
-/// A node waiting for its anchors: its place, the anchors not yet known,
-/// and the error one known raised.
+/// A node waiting for its anchors. It holds its place, the anchors not yet
+/// known, and the error one known raised.
 struct Waiting {
     at: u64,
     pending: Vec<u64>,
     raised: Option<SqlError>,
 }
 
-/// A filter compiled: it, its steps, the bit of the lookup's step its
-/// anchor is of, and where its anchor is of a node selected.
+/// A filter compiled. It holds the filter, its steps, the bit of the
+/// lookup's step its anchor is of, and where its anchor is of a node
+/// selected.
 struct Compiling<'l> {
     filter: &'l XmlFilter,
     path: Compiled<'l>,
@@ -101,7 +104,7 @@ pub(super) struct Reading<'l> {
     collecting: usize,
     /// The place of the node met last.
     at: u64,
-    /// The first answer, by place: true, or the error raised.
+    /// The first answer, by place, true or the error raised.
     first: Option<(u64, Option<SqlError>)>,
 }
 
@@ -111,8 +114,8 @@ impl<'l> Reading<'l> {
     /// # Errors
     ///
     /// SQLCODE -910 of a path of no step, or of a filter whose anchor is
-    /// not fixed (`XmlLookup::anchored`); -900 of a path of more than
-    /// `MAX_STEPS` steps, or of more filters than `MAX_FILTERS`.
+    /// not fixed (`XmlLookup::anchored`). SQLCODE -900 of a path of more
+    /// than `MAX_STEPS` steps, or of more filters than `MAX_FILTERS`.
     pub(super) fn of(lookup: &'l XmlLookup, filters: &'l [XmlFilter], related: Option<&'l XmlRelated>) -> Result<Reading<'l>> {
         let filters = filters
             .iter()
@@ -181,8 +184,8 @@ impl<'l> Reading<'l> {
         passed.cloned().unwrap_or_else(|| (0, vec![0; self.filters.len()]))
     }
 
-    /// Opens a document node, or an element named `name`: its item's root,
-    /// at which no step but none ends, if nothing is open.
+    /// Opens a document node, or an element named `name`. It is its item's
+    /// root, at which no step but none ends, if nothing is open.
     fn push(&mut self, name: Option<u32>) -> Result<()> {
         if self.open.len() > MAX_NESTING {
             return Err(SqlError::new(
@@ -223,8 +226,8 @@ impl<'l> Reading<'l> {
     }
 
     /// Opens an anchor of each filter whose step ends at an element `depth`
-    /// deep at which `ended` end, its steps from there among `filtering`;
-    /// how many.
+    /// deep at which `ended` end, its steps from there among `filtering`.
+    /// It says how many it opened.
     fn anchor(&mut self, ended: Steps, depth: usize, filtering: &mut [Vec<Filtering>]) -> usize {
         let mut made = 0_usize;
         for ((filter, compiling), steps) in self.filters.iter().enumerate().zip(filtering.iter_mut()) {
@@ -318,8 +321,8 @@ impl<'l> Reading<'l> {
     }
 
     /// The answer of a node selected, `of` an element or an attribute, at
-    /// place `at` and `depth` deep, of value `text`: of its comparisons,
-    /// then of its anchors' filters and its relation.
+    /// place `at` and `depth` deep, of value `text`. It is of its
+    /// comparisons, then of its anchors' filters and its relation.
     fn target_answer(&mut self, (at, depth): (u64, usize), text: &str, of: Of<'_>) {
         let compared = self.lookup.compared(text);
         if !matches!(compared, Ok(true)) {
@@ -352,9 +355,9 @@ impl<'l> Reading<'l> {
         }
     }
 
-    /// The answer of a node anchor `id`'s filter selects, of value `text`:
-    /// the anchor holds once one holds, answering of the nodes waiting for
-    /// it; else keeps the first error raised.
+    /// The answer of a node anchor `id`'s filter selects, of value `text`.
+    /// The anchor holds once one holds, answering of the nodes waiting for
+    /// it. Else it keeps the first error raised.
     fn filter_answer(&mut self, id: u64, text: &str) {
         let Some(anchor) = self.anchors.iter_mut().find(|a| a.id == id) else { return };
         let Some(compiling) = self.filters.get(anchor.filter) else { return };
@@ -373,8 +376,8 @@ impl<'l> Reading<'l> {
         }
     }
 
-    /// Anchor `anchor` closed: of the nodes waiting for it, none holds if
-    /// it does not hold and raised none; each else knows the error.
+    /// Anchor `anchor` closed. Of the nodes waiting for it, none holds if
+    /// it does not hold and raised none. Else each knows the error.
     fn close(&mut self, anchor: &Anchor) {
         if anchor.holds {
             return;
@@ -385,9 +388,9 @@ impl<'l> Reading<'l> {
         }
     }
 
-    /// Anchor `id` known: holding, or of the error `raised`. Each node
+    /// Anchor `id` known, holding or of the error `raised`. Each node
     /// waiting for it waits for it no longer, answering once it waits for
-    /// none: true, or the error one of its anchors raised.
+    /// none. Its answer is true, or the error one of its anchors raised.
     fn known(&mut self, id: u64, raised: Option<&SqlError>) {
         let mut answered = Vec::new();
         for w in &mut self.waiting {
@@ -408,8 +411,8 @@ impl<'l> Reading<'l> {
         }
     }
 
-    /// The answer `answer` of the node at place `at`: kept if it holds or
-    /// raises, and is the first so far.
+    /// The answer `answer` of the node at place `at`. It is kept if it
+    /// holds or raises, and is the first so far.
     fn answer(&mut self, at: u64, answer: Result<bool>) {
         let kept = match answer {
             Ok(false) => return,
@@ -422,8 +425,8 @@ impl<'l> Reading<'l> {
     }
 
     /// The answer, once no node before the first that answers may still
-    /// answer: an element selected and open, or a node waiting for its
-    /// anchors.
+    /// answer. Such a node is an element selected and open, or a node
+    /// waiting for its anchors.
     pub(super) fn answered(&mut self) -> Option<Result<bool>> {
         let (at, _) = self.first.as_ref()?;
         let waiting = self.waiting.iter().map(|w| w.at);

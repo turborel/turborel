@@ -1,12 +1,12 @@
 //! [ISO/IEC 9075:1992 §17.6-§17.8, §17.10, §17.11] PREPARE, DEALLOCATE
-//! PREPARE, DESCRIBE, EXECUTE and EXECUTE IMMEDIATE in SQL text: a
-//! session's prepared statements, by name.
+//! PREPARE, DESCRIBE, EXECUTE and EXECUTE IMMEDIATE in SQL text. These
+//! keep a session's prepared statements, by name.
 //!
 //! EXECUTE and EXECUTE IMMEDIATE run the statement prepared as
-//! `Session::execute_prepared` runs one, as a statement of its own: the
-//! diagnostics area names EXECUTE, or EXECUTE IMMEDIATE, and the statement
-//! prepared as its DYNAMIC_FUNCTION [§18.1 GR1c, GR1d]; and whether it
-//! begins a transaction is the prepared statement's to say [§4.22.6].
+//! `Session::execute_prepared` runs one, as a statement of its own. The
+//! diagnostics area names EXECUTE or EXECUTE IMMEDIATE, and the statement
+//! prepared as its DYNAMIC_FUNCTION [§18.1 GR1c, GR1d]. The prepared
+//! statement decides whether it begins a transaction [§4.22.6].
 
 use super::descriptor::Item;
 use super::nested::described;
@@ -57,9 +57,10 @@ impl Session {
         }
     }
 
-    /// [ISO/IEC 9075:1992 §17.6] PREPARE: the statement the variable holds,
-    /// prepared \[GR7\] as `Session::prepare` prepares one, named; one of
-    /// the name prepared before is deallocated first \[GR6\].
+    /// [ISO/IEC 9075:1992 §17.6] PREPARE. The statement the variable holds
+    /// is prepared \[GR7\] as `Session::prepare` prepares one, and named. A
+    /// statement prepared before under the name is deallocated first
+    /// \[GR6\].
     ///
     /// # Errors
     ///
@@ -118,11 +119,11 @@ impl Session {
         Ok(())
     }
 
-    /// [ISO/IEC 9075:1992 §17.8] DESCRIBE: the SQL descriptor area set as
-    /// §17.9 GR3 or GR4 says, of the statement's `<select list>` columns,
-    /// OUTPUT, or of its `<dynamic parameter specification>`s, INPUT;
-    /// [ISO/IEC 9075-2:2023 §20.10] WITH NESTING, each of a row type or an
-    /// array type followed by its subordinate items.
+    /// [ISO/IEC 9075:1992 §17.8] DESCRIBE. The SQL descriptor area is set as
+    /// §17.9 GR3 or GR4 says. OUTPUT describes the statement's `<select
+    /// list>` columns, and INPUT its `<dynamic parameter specification>`s.
+    /// [ISO/IEC 9075-2:2023 §20.10] WITH NESTING, each item of a row type or
+    /// an array type is followed by its subordinate items.
     ///
     /// # Errors
     ///
@@ -138,9 +139,8 @@ impl Session {
         let key = self.statement_key(name, params, "§17.8 GR1")?;
         let prepared = self.prepared_as(&key, "§17.8 GR1")?;
         let catalog = self.catalog_now()?;
-        // [ISO/IEC 9075-2:2023 §20.10 GR5, GR6f] WITH NESTING, each item's
-        // subordinate items after it.
-        // [§20.10 GR7e] Of a CALL, each `?`'s parameter.
+        // [ISO/IEC 9075-2:2023 §20.10 GR7e] Of a CALL, each `?` is described
+        // with its parameter.
         let called = |top: &mut Item, p: Option<&DynamicParameter>| {
             let (Some(p), Some(specific)) = (p, prepared.procedure()) else { return };
             top.describe_call((p.mode.code(), p.ordinal.unwrap_or(0)), specific, &catalog);
@@ -184,9 +184,9 @@ impl Session {
         self.diagnosed(done, |c| c.sqlstate())
     }
 
-    /// [ISO/IEC 9075:1992 §17.10] EXECUTE: the statement prepared as `name`
-    /// run with the values of its `<parameter using clause>` \[GR6, GR8\];
-    /// a `<dynamic single row select statement>`'s row put where its
+    /// [ISO/IEC 9075:1992 §17.10] EXECUTE. The statement prepared as `name`
+    /// runs with the values of its `<parameter using clause>` \[GR6, GR8\].
+    /// A `<dynamic single row select statement>` puts its row where its
     /// `<result using clause>` says \[GR7, GR8a\].
     ///
     /// # Errors
@@ -257,7 +257,7 @@ impl Session {
     fn single_row(&self, prepared: &Prepared, values: Vec<Value>, targets: &Targets<'_>, params: &mut Params) -> Result<Completion> {
         let executing = Params::executing(values);
         let mut rows = self.open_with((commands::EXECUTE, commands::DYNAMIC_SELECT), |call| self.open_kept(call, prepared, &executing))?;
-        // [§13.5 GR2b] no row: no data.
+        // [§13.5 GR2b] No row gives no data.
         let Some(row) = rows.fetch()? else { return Ok(Completion::NoData) };
         if rows.fetch()?.is_some() {
             return Err(SqlError::new(Code::Cardinality, "[ISO/IEC 9075:1992 §13.5 GR2a] the result has more than one row"));
@@ -267,8 +267,8 @@ impl Session {
         self.put_row(targets, &columns, &row, params)
     }
 
-    /// [ISO/IEC 9075:1992 §17.11] EXECUTE IMMEDIATE: the statement the
-    /// variable holds, prepared and executed \[GR4\], and forgotten.
+    /// [ISO/IEC 9075:1992 §17.11] EXECUTE IMMEDIATE. The statement the
+    /// variable holds is prepared and executed \[GR4\], then forgotten.
     ///
     /// # Errors
     ///

@@ -26,12 +26,11 @@ fn database() -> Database {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.10, §4.12, §6.49, §7.1]; [DESIGN]
-/// RULES.md D42, D45: a query's columns of an array type and of a row type
+/// RULES.md D42, D45. A query's columns of an array type and of a row type
 /// are described as the database declares them, nested types too, an
-/// exact type by its precision and scale; their
-/// values, a null element and a null field among them, reach the client
-/// as they are kept; and an array and a row sent as a prepared statement's
-/// values are kept as sent.
+/// exact type by its precision and scale. Their values, a null element
+/// and a null field among them, reach the client as they are kept. An
+/// array and a row sent as a prepared statement's values are kept as sent.
 #[test]
 fn arrays_and_rows_go_both_ways() {
     let db = database();
@@ -56,10 +55,10 @@ fn arrays_and_rows_go_both_ways() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.9.6, §11.51 GR2b; §20.11, §20.12];
-/// [DESIGN] RULES.md D69: a column of a distinct type is described to the
+/// [DESIGN] RULES.md D69. A column of a distinct type is described to the
 /// client as its source type, by the transform its definition makes
-/// (ID048), and its values, an array of the type's among them, reach the
-/// client as its source's; a value sent as a prepared statement's is made
+/// (ID048). Its values, an array of the type's among them, reach the
+/// client as its source's. A value sent as a prepared statement's is made
 /// a value of the type, as one of its source is.
 #[test]
 fn distinct_types_go_as_their_source() {

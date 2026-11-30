@@ -9,18 +9,17 @@ use crate::index::Probe;
 use crate::storage::{Condition, Conjunct, Conjunction, Liked};
 use crate::value::{CompOp, Value, constant_pattern, constant_prefix};
 
-/// The conjuncts of `cond` comparing a column with a constant, as strings
-/// compare padded or, under a collation of NO PAD that orders them as their
-/// octets do, unpadded (`compared_unpadded`), testing it
-/// IS NULL or IS NOT NULL, IN or NOT IN a list of constants, LIKE a
-/// constant pattern (as the bounds of its prefix, and, of a pattern of no
-/// `_`, itself, as NOT LIKE one is, RULES.md D1251), or an OR of these of
-/// one column, if any, unless `cond` can raise an error: every row `cond` keeps
-/// satisfies each, so a scan tells its engine (`TableStorage::scan_where`),
-/// which may then leave out the rows they do not match, skip the blocks of
-/// rows one cannot match, and count only the rows they all match as read.
+/// The conjuncts of `cond` a scan may be told, unless `cond` can raise an
+/// error. Each compares a column with a constant, padded or unpadded
+/// (`compared_unpadded`), tests it IS NULL or IS NOT NULL, IN or NOT IN a
+/// list of constants, or LIKE a constant pattern, or is an OR of these of
+/// one column. A LIKE is told as the bounds of its prefix and, of a pattern
+/// of no `_`, as itself, as NOT LIKE is (RULES.md D1251). Every row `cond`
+/// keeps satisfies each. So the engine may leave out the rows they do not
+/// match, skip blocks no row of which can match, and count only the rows
+/// they all match as read (`TableStorage::scan_where`).
 pub fn pushed_conjuncts(cond: &Cond) -> Option<Conjunction> {
-    // A condition that can raise an error must see every row: a row the
+    // A condition that can raise an error must see every row. A row the
     // conjunct rejects may still raise it, and whether it does may not
     // depend on the plan, nor on which rows another transaction changed.
     if cond.can_raise() {
@@ -35,16 +34,16 @@ pub fn pushed_conjuncts(cond: &Cond) -> Option<Conjunction> {
 }
 
 /// \[DESIGN\] (RULES.md D1266) Each conjunct of `cond`, an operand of its
-/// ANDs, in their order, with the place among the conjuncts a scan is
-/// told (`pushed_conjuncts`) of the one that is that conjunct itself,
-/// true of exactly the rows it is true of: a comparison with a constant,
-/// IS NULL or IS NOT NULL, IN or NOT IN constants, an OR of these of one
-/// column, a LIKE or NOT LIKE of a constant pattern. None of a conjunct a
-/// scan is not told, nor of the bounds of a LIKE's prefix, which hold of
-/// strings the LIKE is false of, and none at all of a condition that can
-/// raise an error, of which a scan is told nothing. A scan that says it
-/// judged the conjunct at that place exactly has judged the filter's own
-/// conjunct, which the filter then need not judge again.
+/// ANDs, in their order, with the place among the conjuncts a scan is told
+/// (`pushed_conjuncts`) of the one that is that conjunct itself. Such a
+/// conjunct is true of exactly the rows it is true of. It is a comparison
+/// with a constant, IS NULL or IS NOT NULL, IN or NOT IN constants, an OR of
+/// these of one column, or a LIKE or NOT LIKE of a constant pattern. A
+/// conjunct a scan is not told has none, and so do the bounds of a LIKE's
+/// prefix, which hold of strings the LIKE is false of. A condition that can
+/// raise an error has none at all. A scan that says it judged the conjunct
+/// at that place exactly has judged the filter's own conjunct, which the
+/// filter then need not judge again.
 pub fn told_conjuncts(cond: &Cond) -> Vec<(&Cond, Option<usize>)> {
     let (mut found, mut own) = (Vec::new(), Vec::new());
     conjuncts(cond, &mut found, &mut own);
@@ -67,11 +66,11 @@ fn conjuncts<'c>(cond: &'c Cond, found: &mut Vec<Conjunct>, own: &mut Vec<(&'c C
             conjuncts(b, found, own);
             return;
         }
-        // An `<in predicate>` of constants, as the binder writes it; else an
-        // OR of conjuncts of one column.
+        // An `<in predicate>` of constants, as the binder writes it, or else
+        // an OR of conjuncts of one column.
         Cond::Or(..) => single(cond).or_else(|| alternatives(cond)),
-        // NOT IN a list of constants, none null: a null in it leaves no row.
-        // Or NOT LIKE a constant pattern.
+        // NOT IN a list of constants, none null, because a null in it leaves
+        // no row. Or NOT LIKE a constant pattern.
         Cond::Not(inner) => in_list(inner)
             .filter(|(_, values)| !values.iter().any(Value::is_null))
             .map(|(column, values)| Conjunct::NotIn { column, values })
@@ -98,9 +97,9 @@ fn conjuncts<'c>(cond: &'c Cond, found: &mut Vec<Conjunct>, own: &mut Vec<(&'c C
     found.extend(itself);
 }
 
-/// `cond` as one conjunct of one column, if it is: a comparison with a
-/// constant, padded or unpadded, IS NULL or IS NOT NULL, or IN a list of
-/// constants.
+/// `cond` as one conjunct of one column, if it is one. It is a comparison
+/// with a constant, padded or unpadded, IS NULL or IS NOT NULL, or IN a list
+/// of constants.
 fn single(cond: &Cond) -> Option<Conjunct> {
     if let Some((column, op, octets)) = compared_unpadded(cond) {
         return Some(Conjunct::Unpadded { column, op, octets: octets.to_vec() });
@@ -134,7 +133,7 @@ pub fn disjuncts<'c>(cond: &'c Cond, out: &mut Vec<&'c Cond>) {
     }
 }
 
-/// The conjuncts a scan is told of `column` LIKE `pattern` with `escape`:
+/// The conjuncts a scan is told of `column` LIKE `pattern` with `escape`,
 /// the comparisons `like_bounds` gives.
 fn prefixed(column: usize, pattern: &Expr, escape: Option<&Expr>) -> Vec<Conjunct> {
     let bound = |(op, value)| Conjunct::Condition(Condition { columns: vec![column], probe: Probe::Compare { op, value } });
@@ -142,12 +141,12 @@ fn prefixed(column: usize, pattern: &Expr, escape: Option<&Expr>) -> Vec<Conjunc
 }
 
 /// \[DESIGN\] (RULES.md D1251) The conjunct a scan is told of `cond`, a
-/// LIKE of a column, or, if `not`, of NOT of it: of a constant pattern
-/// and escape that raise nothing and are not null (`constant_pattern`),
-/// the pattern of no `_` and of pieces short enough for a machine over
-/// octets (`Liked::of`). A LIKE under a collation that folds or
-/// contracts characters is not of a column as it is
-/// (`binder/collation.rs`), so is none.
+/// LIKE of a column, or, if `not`, of NOT of it. There is one of a constant
+/// pattern and escape that raise nothing and are not null
+/// (`constant_pattern`), the pattern of no `_` and of pieces short enough
+/// for a machine over octets (`Liked::of`). A LIKE under a collation that
+/// folds or contracts characters is not of a column as it is
+/// (`binder/collation.rs`), so it has none.
 fn liked(cond: &Cond, not: bool) -> Option<Conjunct> {
     let Cond::Like(Expr::Column(column), Expr::Const(pattern), escape) = cond else { return None };
     let escape = match escape {
@@ -160,14 +159,14 @@ fn liked(cond: &Cond, not: bool) -> Option<Conjunct> {
 }
 
 /// [X3.135-1986 §5.14] The bounds of the values LIKE the constant
-/// `pattern`, with the constant `escape` if any: above the characters its
-/// pattern begins with, the last made one less, and below them, the last
-/// made one more. Every string that begins with them is between, as it is
-/// first apart from either at that character, whatever follows, spaces
-/// padding it or not [X3.135-1986 §5.11 GR5]; so are some that do not
-/// begin with them, and a filter still judges the LIKE (RULES.md D15).
-/// None if they are none, a bound has no character, or the pattern or
-/// escape is not a constant.
+/// `pattern`, with the constant `escape` if any. They are above the
+/// characters its pattern begins with, the last made one less, and below
+/// them with the last made one more. Every string that begins
+/// with them is between, because it first differs from either at that
+/// character, whatever follows, spaces padding it or not [X3.135-1986 §5.11
+/// GR5]. So are some that do not begin with them, so a filter still judges
+/// the LIKE (RULES.md D15). There are none if the prefix is empty, a bound
+/// has no character, or the pattern or escape is not a constant.
 pub fn like_bounds(pattern: &Expr, escape: Option<&Expr>) -> Vec<(CompOp, Value)> {
     let escape = match escape {
         None => None,
@@ -212,11 +211,11 @@ pub fn compared_with_constant(cond: &Cond) -> Option<(usize, CompOp, &Value)> {
 }
 
 /// [ISO/IEC 9075-2:2023 §4.3.2] (RULES.md D1183) The column, operator and
-/// constant's octets of `cond` if it compares a column of character
+/// constant's octets of `cond`, if it compares a column of character
 /// strings with a constant under a collation of NO PAD that orders strings
-/// as their octets do (`CollationRef::is_octets`): the binder marks the
+/// as their octets do (`CollationRef::is_octets`). The binder marks the
 /// column with the collation and makes the constant its sort key, the
-/// text's octets, so the comparison is of the column's text in place,
+/// text's octets. So the comparison is of the column's text in place,
 /// unpadded, either way round.
 pub fn compared_unpadded(cond: &Cond) -> Option<(usize, CompOp, &[u8])> {
     let Cond::Compare(a, op, b) = cond else { return None };
@@ -251,7 +250,7 @@ pub fn in_list(cond: &Cond) -> Option<(usize, Vec<Value>)> {
     (op == CompOp::Eq).then(|| (c, vec![v.clone()]))
 }
 
-// Unit tests: the conjuncts a scan is told, of LIKE, NOT IN and OR
+// Unit tests of the conjuncts a scan is told, of LIKE, NOT IN and OR
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
@@ -422,7 +421,8 @@ mod tests {
         assert!(matches!((&told[1], &told[2], &told[3]), (Conjunct::Condition(_), Conjunct::Condition(_), Conjunct::Like { .. })));
         assert!(matches!((&told[4], &told[5]), (Conjunct::Condition(_), Conjunct::Condition(_))), "the bounds of `a_c%` alone");
         assert!(matches!((&told[6], &told[7], &told[8]), (Conjunct::NotIn { .. }, Conjunct::Any(_), Conjunct::Null { .. })));
-        assert!(matches!(&told[9], Conjunct::Like { like, .. } if like.not()));
+        let Conjunct::Like { like: negated, .. } = &told[9] else { panic!("a LIKE") };
+        assert!(negated.not());
         let each: Vec<&Cond> = told_conjuncts(&cond).into_iter().map(|(conjunct, _)| conjunct).collect();
         assert_eq!(format!("{each:?}"), format!("{:?}", conjuncts.iter().collect::<Vec<_>>()), "every operand of the ANDs, in order");
         let raising = and(eq(1, 5), like("a!x%", Some("!")));

@@ -14,13 +14,13 @@ use crate::backups::{base, contents, dir_target, open, options};
 use crate::common::{Scratch, os, rows};
 
 /// Verifies: [DESIGN] RULES.md D1164, D57; [EXTENSION] RULES.md D160,
-/// D162: a database reopened clean, marked running, exports its files
+/// D162. A database reopened clean, marked running, exports its files
 /// with no mark among them; a backup of it restores, with its rows, into
 /// a directory with no mark, which reopens with them; a database
 /// following installs its export, a stale mark in its directory taken
 /// out, with its rows.
 ///
-/// Regression test (R-TEST-7): the mark was of no kind of file the
+/// Regression test (R-TEST-7). The mark was of no kind of file the
 /// database knows, so each export, backup and state transfer of a
 /// running database was refused (SQLCODE -910).
 #[test]

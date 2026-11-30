@@ -1,13 +1,13 @@
 //! [ISO/IEC 9075-2:2023 §6.27, §6.31, §6.33, §10.9 GR1a to c, §4.23.2]
 //! What a definition or a measure reads of a row pattern match. A match is
-//! seen as a `Scene`: the rows of its partition, its first row, and the
-//! primary variable each of its rows is mapped to. A value is read of the
-//! rows mapped to its variable up to a count of the match's rows, the
-//! running ones, or of them all, the final ones. Each expression a value
-//! evaluates in a row is over that row, then its classifier, the name of
-//! the variable the match maps it to, null if it maps it to none [§6.33
-//! GR20e], so a definition sees no classifier of a row after its
-//! candidate, then the match's number [§6.31].
+//! seen as a `Scene`, which is the rows of its partition, its first row,
+//! and the primary variable each of its rows is mapped to. A running value
+//! is read of the rows mapped to its variable up to a count of the match's
+//! rows, and a final one of them all. Each expression a value evaluates in
+//! a row is over that row, then its classifier, then the match's number
+//! [§6.31]. The classifier is the name of the variable the match maps the
+//! row to, or null if it maps it to none [§6.33 GR20e], so a definition
+//! sees no classifier of a row after its candidate.
 
 use super::aggregate::Fed;
 use crate::error::{Code, Result, SqlState, fail_with};
@@ -19,10 +19,10 @@ use crate::spill::ListSpace;
 use crate::storage::Row;
 use crate::value::{Decimal, Value};
 
-/// What every value of one recognition is read with: its matching, the
-/// runner of its subqueries, the work area a DISTINCT set function keeps
-/// its values in, and the space an inverse distribution function holds
-/// its values in.
+/// What every value of one recognition is read with. That is its
+/// matching, the runner of its subqueries, the work area a DISTINCT set
+/// function keeps its values in, and the space an inverse distribution
+/// function holds its values in.
 pub(in crate::exec) struct Reading<'a> {
     /// The variables, definitions and skip.
     pub(in crate::exec) matching: &'a Matching,
@@ -45,28 +45,29 @@ pub(in crate::exec) struct Scene<'a> {
     /// The primary variable each row from `start` on is mapped to, as far
     /// as it is known.
     pub(in crate::exec) mapped: &'a [Mapped],
-    /// [§6.31] The match's number in its partition; none in a window
+    /// [§6.31] The match's number in its partition, or none in a window
     /// [§6.31 SR22a].
     pub(in crate::exec) number: Option<u64>,
 }
 
 /// [§6.27 GR11b i] Of the rows `set` of a variable, in order, the one
-/// `logical` from the first, or from the last if `last`; none if there
-/// are not so many [GR11a].
+/// `logical` from the first, or from the last if `last`. It is none if
+/// there are not so many [GR11a].
 fn picked(set: &[usize], logical: usize, last: bool) -> Option<usize> {
     if last { set.len().checked_sub(logical.saturating_add(1)).and_then(|at| set.get(at)).copied() } else { set.get(logical).copied() }
 }
 
-/// [§4.23.2] How many of the match's rows a value reads, of `mapped`:
-/// all if `final_`, else the first `upto`, the rows up to the current row.
+/// [§4.23.2] How many of the match's rows a value reads, of `mapped`. It
+/// is all if `final_`, else the first `upto`, the rows up to the current
+/// row.
 pub(in crate::exec) fn reach(final_: bool, upto: usize, mapped: &[Mapped]) -> usize {
     if final_ { mapped.len() } else { upto.min(mapped.len()) }
 }
 
 impl Reading<'_> {
     /// [ISO/IEC 9075-2:2023 §7.9 SR16, SR18] Whether the primary variable
-    /// `primary` is a component of the variable `variable`: of the
-    /// universal row pattern variable, the last, every one.
+    /// `primary` is a component of the variable `variable`. Every one is a
+    /// component of the universal row pattern variable, the last.
     pub(in crate::exec) fn covers(&self, variable: usize, primary: usize) -> bool {
         if variable.saturating_add(1) == self.matching.variables.len() {
             return true;
@@ -82,15 +83,15 @@ impl Reading<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.33 GR20] The classifier of the `place`th row
-    /// of the partition in `scene`: the name of the primary variable the
-    /// match maps it to, null if it maps it to none.
+    /// of the partition in `scene`. It is the name of the primary variable
+    /// the match maps it to, or null if it maps it to none.
     fn classifier(&self, scene: &Scene<'_>, place: usize) -> Value {
         let mapped = place.checked_sub(scene.start).and_then(|j| scene.mapped.get(j));
         mapped.and_then(|m| self.matching.variables.get(m.variable)).map_or(Value::Null, |v| Value::Char(v.name.clone().into()))
     }
 
     /// The `place`th row of the partition in `scene`, then its classifier,
-    /// then the match's number, null in a window: the row a value's
+    /// then the match's number, null in a window. This is the row a value's
     /// expressions are evaluated over.
     ///
     /// # Errors
@@ -127,14 +128,14 @@ impl Reading<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.27 GR11] The navigation `n` of the rows
-    /// `set` of its variable, places from the match's first row: the row
-    /// its logical offset picks of them, moved by its physical offset
-    /// within the partition, its expression evaluated there; null if there
-    /// is no such row.
+    /// `set` of its variable, places from the match's first row. It is the
+    /// row its logical offset picks of them, moved by its physical offset
+    /// within the partition, with its expression evaluated there. It is
+    /// null if there is no such row.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 2202J if an offset is negative or null [GR2]; the
+    /// SQLSTATE 2202J if an offset is negative or null [GR2], and the
     /// expression's.
     pub(in crate::exec) fn navigated(&self, scene: &mut Scene<'_>, n: &Navigated, set: &[usize]) -> Result<Value> {
         let (logical, physical) = (self.offset(&n.logical)?, self.offset(&n.physical)?);
@@ -155,7 +156,7 @@ impl Reading<'_> {
     ///
     /// # Errors
     ///
-    /// The set function's; its argument's or filter's.
+    /// The set function's, and its argument's or filter's.
     pub(in crate::exec) fn aggregated(&self, scene: &mut Scene<'_>, a: &PatternAggregate, set: &[usize]) -> Result<Value> {
         let mut fed = Fed::new(&a.call, self);
         for &j in set {
@@ -219,7 +220,7 @@ impl Reading<'_> {
     ///
     /// # Errors
     ///
-    /// SQLSTATE 2202K if no row is mapped to it; 2202L if it is the
+    /// SQLSTATE 2202K if no row is mapped to it, and 2202L if it is the
     /// match's first.
     pub(in crate::exec) fn skipped_to(&self, mapped: &[Mapped], (variable, last): (usize, bool), rules: (&str, &str)) -> Result<usize> {
         let set = self.members(mapped, variable, mapped.len());

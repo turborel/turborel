@@ -1,6 +1,6 @@
-//! Searches of an adjacency index: equalities of its key's first columns,
-//! every entry, estimates, a key's rows, and values not of a column's
-//! type, against the edges held (RULES.md D34).
+//! Searches of an adjacency index against the edges held (RULES.md D34).
+//! They cover equalities of its key's first columns, every entry,
+//! estimates, a key's rows, and values not of a column's type.
 
 use super::*;
 use crate::index::searched;
@@ -33,12 +33,13 @@ fn probes(v: i128) -> Vec<Probe> {
     ]
 }
 
-/// Verifies: [DESIGN] RULES.md D34: of every way of keeping edges, read
-/// of the tree and of the compacted adjacency, a search of every entry,
-/// or of an equality of the source, the source and destination, or an
-/// included column too, finds exactly the entries whose key answers it,
-/// each once, with its key; an estimate of a source's equality is exact;
-/// a key's rows, read whole or as taken, are its entries'.
+/// Verifies: [DESIGN] RULES.md D34. Of every way of keeping edges, read of
+/// the tree and of the compacted adjacency, a search finds exactly the
+/// entries whose key answers it, each once, with its key. The searches are
+/// of every entry, and of an equality of the source, of the source and
+/// destination, or of an included column too. An estimate of a source's
+/// equality is exact. A key's rows, read whole or as taken, are its
+/// entries'.
 #[test]
 fn searches_find_the_entries_answering() {
     for kept in [Kept::Both, Kept::Out, Kept::In] {
@@ -70,12 +71,12 @@ fn searches_find_the_entries_answering() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D34: a probe of a comparison other than
-/// equality, of a range or of a function is refused; one of a null finds
-/// nothing [X3.135-1986 §5.11 GR2]; of a value not of the column's type,
-/// the entries whose key compares equal with it, by the comparison rules:
-/// 1.5 none of an INTEGER column, 2.0E0 those of 2, as do steps of them;
-/// a key of the wrong type is an error.
+/// Verifies: [DESIGN] RULES.md D34. A probe of a comparison other than
+/// equality, or of a range, is refused. One of a null finds nothing
+/// [X3.135-1986 §5.11 GR2]. One of a value not of the column's type finds
+/// the entries whose key compares equal with it by the comparison rules.
+/// So 1.5 finds none of an INTEGER column and 2.0E0 finds those of 2, and
+/// steps of them agree. A key of the wrong type is an error.
 #[test]
 fn probes_of_other_values_compare_as_sql_does() {
     let method = method(None);

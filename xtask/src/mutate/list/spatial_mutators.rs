@@ -38,7 +38,7 @@ pub const SPATIAL_MUTATORS: [Mutation; 16] = [
     Mutation {
         name: "spatial-mutators-triangle-holes",
         package: Package::Core,
-        breaks: "a triangle takes no interior rings at all, even none",
+        breaks: "a triangle takes interior rings, holes it cannot have",
         file: "src/geometry/mutators/rings.rs",
         original: "(&g.body, all.is_empty()) {",
         replacement: "(&g.body, true) {",
@@ -68,7 +68,7 @@ pub const SPATIAL_MUTATORS: [Mutation; 16] = [
     Mutation {
         name: "spatial-mutators-empty-point-x",
         package: Package::Core,
-        breaks: "ST_X of the empty point gives it one coordinate",
+        breaks: "ST_X of the empty point is not refused as not well formed, so a value given raises a null argument and a null gives the empty point back",
         file: "src/geometry/mutators/points.rs",
         original: "    if matches!(axis, Axis::X | Axis::Y) {",
         replacement: "    if false {",

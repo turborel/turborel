@@ -1,14 +1,15 @@
-//! \[DESIGN\] A checkpoint of a following database (RULES.md D25, D57): its
+//! \[DESIGN\] A checkpoint of a following database (RULES.md D25, D57). Its
 //! log is its replica's, which it never writes, so it logs nothing. Taking
 //! turns with its replay, it collects every table's garbage, so no entry of
-//! a version awaiting collection needs logging (`Change::Stale`), and is
-//! refused while a reader still holds one; then every engine captures what
+//! a version awaiting collection needs logging (`Change::Stale`). It is
+//! refused while a reader still holds one. Then every engine captures what
 //! it holds through the position after the last record replayed, and the
-//! image is recorded, recovery to read the log from the first record of the
-//! oldest transaction it holds, whose records it applies only as the
-//! transaction ends (`db/standby.rs`). Opened again, it recovers from that
-//! image, and follows from there (`db/standby/reopen.rs`). Not before it
-//! has replayed again what the checkpoint it was opened from holds.
+//! image is recorded. Recovery is to read the log from the first record of
+//! the oldest transaction it holds, whose records it applies only as the
+//! transaction ends (`db/standby.rs`). Opened again, the database recovers
+//! from that image, and follows from there (`db/standby/reopen.rs`). No
+//! checkpoint is taken before it has replayed again what the checkpoint it
+//! was opened from holds.
 
 use super::super::files::DatabaseFiles;
 use super::super::{Database, api};
@@ -18,15 +19,15 @@ use crate::sync::lock_builtin;
 use crate::txn::FollowedRecords;
 
 impl Database {
-    /// `take_checkpoint`'s work for a following database, its turn taken:
-    /// see the module's documentation.
+    /// `take_checkpoint`'s work for a following database, its turn taken, as
+    /// the module says.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 before it replayed again what the checkpoint it was
-    /// opened from holds; -911 while a reader holds a version awaiting
-    /// collection; -914 while a table is damaged; an engine's, or the
-    /// catalog's, errors.
+    /// opened from holds. SQLCODE -911 while a reader holds a version
+    /// awaiting collection, and -914 while a table is damaged. Else as an
+    /// engine or the catalog fails.
     pub(super) fn take_following_checkpoint(&self, files: &DatabaseFiles) -> Result<()> {
         let current = self.snapshot()?;
         let _replaying = current.tx.replaying.take("a checkpoint")?;
@@ -69,7 +70,7 @@ impl Database {
         st.tx.checkpointed(counted);
         // The group's log before what the image holds may go, as the
         // replica's retention says (RULES.md D57).
-        let log = st.log.clone().ok_or_else(|| api("[DESIGN] a database opened from its files has a log"))?;
+        let log = st.file_log()?;
         log.truncate_before(image.start)
     }
 }

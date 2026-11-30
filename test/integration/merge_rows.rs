@@ -1,8 +1,9 @@
-//! The rows a MERGE writes [ISO/IEC 9075-2:2023 §14.12 GR6]: the
-//! constraints they are checked against, immediate and deferred, and the
-//! referential actions they fire; many rows past the work area; the same
-//! rows by batches and row by row, of either layout, with and without an
-//! index on the key; and cursors open on the target [GR2, GR3].
+//! The rows a MERGE writes [ISO/IEC 9075-2:2023 §14.12 GR6]. The tests
+//! cover the constraints they are checked against, immediate and deferred,
+//! and the referential actions they fire. They cover many rows past the
+//! work area, and the same rows by batches and row by row, of either
+//! layout, with and without an index on the key. They cover cursors open
+//! on the target [GR2, GR3].
 
 use std::ops::RangeInclusive;
 
@@ -16,11 +17,11 @@ use crate::merge::{BEFORE, UPSERT, merged, state, statement, target};
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.12 GR6a i 5 C I 2, GR6a ii 8 A I;
 /// §15.11; §15.14; X3.135-1986 §3.3] the rows a MERGE writes are checked
-/// against the table's constraints once all are written: two rows
-/// inserted with one key, a key updated onto another, a key updated onto
-/// one inserted, a key left null, each a violation (SQLSTATE 23000) undoing
-/// the statement; keys passing through each other, and a key deleted and
-/// inserted again, are none.
+/// against the table's constraints once all are written. Two rows inserted
+/// with one key, a key updated onto another, a key updated onto one
+/// inserted, and a key left null are each a violation (SQLSTATE 23000)
+/// undoing the statement. Keys passing through each other, and a key
+/// deleted and inserted again, are none.
 #[test]
 fn constraints_checked_once_every_row_is_written_14_12() {
     let db = merged();
@@ -174,9 +175,9 @@ const ALIKE: [&str; 2] = [
 ];
 
 /// T's rows after `ALIKE`, sorted as `sorted` sorts them, and the
-/// ROW_COUNT of each MERGE: of both kinds of clause, the rows of T RIGHT
-/// OUTER JOIN its source, one of each source row, the null key's too
-/// [ISO/IEC 9075-2:2023 §23.1 GR2f ii 3].
+/// ROW_COUNT of each MERGE. Of both kinds of clause, the count is the rows
+/// of T RIGHT OUTER JOIN its source, one of each source row, the null
+/// key's too [ISO/IEC 9075-2:2023 §23.1 GR2f ii 3].
 fn alike_expected() -> (Vec<String>, Vec<String>) {
     let mut found: Vec<String> = (1..=60_i64)
         .map(|k| match k {
@@ -225,8 +226,8 @@ fn alike(layout: &str, index: Option<&str>, batches: &str) -> (Vec<String>, Vec<
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.12 GR6] RULES.md D31 a MERGE writes
 /// the same rows, and counts them alike, by batches and row by row, into
 /// a table of rows or of columns, with no index on its key or a B-tree or
-/// a hash index: deletes, updates, inserts and a source row of a null key,
-/// matched by none.
+/// a hash index. It does so of deletes, updates, inserts and a source row
+/// of a null key, matched by none.
 #[test]
 fn the_same_rows_by_batches_layouts_and_indexes_14_12() {
     let expected = alike_expected();

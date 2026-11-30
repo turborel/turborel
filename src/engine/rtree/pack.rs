@@ -4,14 +4,14 @@
 //! as Lee and Lee's OMT loading is (CAiSE 2003) (RULES.md D139). The
 //! entries are sorted by the centre of their X extent in a work area
 //! (`spill::sorted_records`) and cut into vertical slabs of about the
-//! square root of the root's children; each slab is sorted by the centre
+//! square root of the root's children. Each slab is sorted by the centre
 //! of its Y extent and cut into runs of as many entries as one child
-//! spans; each run is tiled the same way for the level below, down to
+//! spans. Each run is tiled the same way for the level below, down to
 //! leaves of `FILL` of a node. Tiled bottom-up instead, each level's
 //! slabs would cut across the slabs below, so siblings' envelopes would
 //! overlap and later inserts would widen leaves into each other.
 //! Identical entries become one counted entry. Entries the memory budget
-//! can hold are sorted and tiled in memory (`held.rs`); the rest go
+//! can hold are sorted and tiled in memory (`held.rs`). The rest go
 //! through the work area's sorted spill.
 //!
 //! The packed tree is made beside the tree, unreachable until done. Then,
@@ -38,12 +38,12 @@ use crate::spill::{Area, Records, WorkAreas, sorted_records};
 use crate::storage::RowId;
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] How full a packed node is made: nine tenths of its capacity,
-/// so the inserts that follow fill it before it splits, as a B-link tree's
-/// loaded nodes are.
+/// \[DESIGN\] How full a packed node is made, nine tenths of its capacity,
+/// so the inserts that follow fill it before it splits. A B-link tree's
+/// loaded nodes are filled alike (RULES.md D139).
 const FILL: (usize, usize) = (9, 10);
-/// A record's words: two sort keys, four coordinates, the row and its
-/// count.
+/// The bytes of a record's word. A record holds two sort keys, four
+/// coordinates, the row and its count, a word each.
 const WORD: usize = 8;
 const LOWER_X: usize = 2;
 const LOWER_Y: usize = 3;
@@ -51,7 +51,7 @@ const UPPER_X: usize = 4;
 const UPPER_Y: usize = 5;
 const ROW: usize = 6;
 const COUNT: usize = 7;
-/// The bytes two records of one entry share: all but the count.
+/// The bytes two records of one entry share, all but the count.
 const IDENTITY: usize = WORD * COUNT;
 const RECORD: usize = IDENTITY + WORD;
 /// Flipping a float's sign bit, or all bits of a negative one, orders its
@@ -88,15 +88,16 @@ impl RTree {
         let side = RTree::create_from(Arc::clone(&self.inner.pool), self.inner.file, first)?;
         let loaded = side.pack(entries, (areas, half), first).and_then(|()| self.absorb(&side));
         if loaded.is_err() {
-            // Nothing links to the side tree; failing to free it leaks
-            // pages only, and the load's own error is the one to report.
+            // Nothing links to the side tree, so failing to free it leaks
+            // pages only. The load's own error is the one to report.
             let _ = side.free();
         }
         loaded
     }
 
-    /// Packs `entries` into this tree, empty: in memory while the budget
-    /// holds them (`held.rs`), else through the work area's sorted spill.
+    /// Packs `entries` into this empty tree. They are packed in memory while
+    /// the budget holds them (`held.rs`), else through the work area's
+    /// sorted spill.
     fn pack(&self, entries: &mut dyn Iterator<Item = Result<(Bounds, RowId)>>, work: (&WorkAreas, Area), first: u64) -> Result<()> {
         let mut packer = Packer { tree: self, next: first.saturating_add(1), fill: fill(self.inner.capacity), pages: Vec::new() };
         let mut gathered = held::gather(entries, work.0.budget())?;
@@ -183,8 +184,8 @@ impl Packer<'_> {
     /// The nodes at `level` holding `entries`, at most `count`, in X
     /// order. They are cut into vertical slabs of about the square root of
     /// the nodes, each sorted by Y and cut into runs of one node's span,
-    /// each run tiled the same way a level down. So a node's children tile its region,
-    /// at every level.
+    /// each run tiled the same way a level down. So a node's children tile
+    /// its region, at every level.
     fn tile(
         &mut self,
         level: u8,
@@ -231,8 +232,8 @@ impl Packer<'_> {
     }
 
     /// The entries one node at `level` spans, and those one slab of a
-    /// tiling of `count` entries at that level holds: about the square
-    /// root of the nodes of slabs, each of whole nodes.
+    /// tiling of `count` entries at that level holds. There are about the
+    /// square root of the nodes of slabs, each of whole nodes.
     fn slabbed(&self, level: u8, count: usize) -> (usize, usize) {
         let span = self.span(level);
         let nodes = count.div_ceil(span).max(1);

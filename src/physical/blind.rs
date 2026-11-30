@@ -8,12 +8,12 @@
 //! read above each operator. An inner hash join of whose right operand
 //! nothing above reads a column is made a hashed semi join, and an inner
 //! index join of whose table nothing above reads is made one that stops at
-//! each left row's first match: each left row is given once, not once a
+//! each left row's first match. Each left row is given once, not once a
 //! match, and the joins above see fewer rows. The order stays the one
 //! chosen, so no join costs more than it did.
 //!
 //! A semi join gives its left's columns alone, so the columns of the
-//! operators above are renumbered (`Gone`); a projection gives a null for
+//! operators above are renumbered (`Gone`). A projection gives a null for
 //! a column nothing above reads that it could no longer give. An index
 //! join whose condition can raise is left, as the first match stops it
 //! judging the other pairs (D15).
@@ -30,7 +30,7 @@ use crate::optimizer::SEMI_REDUCTION;
 use crate::value::Value;
 
 /// The columns of an operator's rows the reduction took away, in the
-/// numbering of its rows before: runs of a first column and a count.
+/// numbering of its rows before, as runs of a first column and a count.
 #[derive(Default)]
 struct Gone(Vec<(usize, usize)>);
 
@@ -147,8 +147,8 @@ impl PhysicalPlanner<'_> {
     }
 
     /// A projection of `exprs` over `input`, of whose columns those above
-    /// read `needed`: its input reduced for the expressions read, and of
-    /// the others, each that reads a column taken away a null.
+    /// read `needed`. Its input is reduced for the expressions read. Of the
+    /// others, each that reads a column taken away is made a null.
     fn projected(&self, (exprs, detail, input): (Vec<Expr>, String, Plan), sizes: &Sized, needed: &[usize]) -> Plan {
         let mut reads = Vec::new();
         for e in exprs.iter().enumerate().filter(|(n, _)| needed.contains(n)).map(|(_, e)| e) {
@@ -172,8 +172,8 @@ impl PhysicalPlanner<'_> {
         Plan::Project { exprs: out, detail, input: Box::new(input) }
     }
 
-    /// An inner hash join of `left` and `right` on `keys`: a semi join if
-    /// none of `needed` is of the right, else a hash join of its operands
+    /// An inner hash join of `left` and `right` on `keys`. It is a semi join
+    /// if none of `needed` is of the right, else a hash join of its operands
     /// reduced.
     fn hash_reduced(
         &self,
@@ -204,10 +204,10 @@ impl PhysicalPlanner<'_> {
         (Plan::SemiJoin(Box::new(joined)), gl.beside(Gone(vec![(0, rw)]), lw))
     }
 
-    /// An inner index join, `plan`: one that stops at each left row's first
-    /// match if none of `needed` is of its table and its condition cannot
-    /// raise, its left reduced either way, if its probe's columns can be
-    /// renumbered.
+    /// An inner index join, `plan`, made one that stops at each left row's
+    /// first match if none of `needed` is of its table and its condition
+    /// cannot raise. Its left is reduced either way, if its probe's columns
+    /// can be renumbered.
     fn index_reduced(&self, plan: Plan, (sizes, needed): (&Sized, &[usize])) -> (Plan, Gone) {
         let known = if let Plan::IndexJoin { outer: Preserved::Inner, spatial: None, probe, .. } = &plan {
             sizes.of(0).filter(|_| probe_columns_known(probe))

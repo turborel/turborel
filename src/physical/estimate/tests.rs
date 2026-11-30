@@ -1,4 +1,4 @@
-//! Unit tests of a conjunction's estimate: on the row sample, by ranges
+//! Unit tests of a conjunction's estimate, on the row sample, by ranges
 //! of one column, by an index's joint distinct keys, and by backoff
 //! (RULES.md R-TEST-1, R-TEST-8).
 
@@ -38,12 +38,12 @@ fn share(stats: &dyn Statistics, conds: &[Cond]) -> f64 {
     conjunction(conds, Known { stats: Some(stats), cost: &cost })
 }
 
-/// Verifies: [DESIGN] RULES.md D382, the sample: of two correlated
-/// columns (B = D mod 10), a conjunction of both is estimated on the
-/// sample within two times of the truth, where the product of each
-/// column's share is ten times below it; a conjunction the sample keeps
-/// no row of is bounded by (0 + 3)/n, the empty sample's bound; one of
-/// independent columns stays near the truth.
+/// Verifies: [DESIGN] RULES.md D382, the sample. Of two correlated columns
+/// (B = D mod 10), a conjunction of both is estimated on the sample within
+/// two times of the truth, where the product of each column's share is ten
+/// times below it. A conjunction the sample keeps no row of is bounded by
+/// (0 + 3)/n, the empty sample's bound. One of independent columns stays
+/// near the truth.
 #[test]
 fn a_correlated_conjunction_is_estimated_on_the_sample() {
     let stats = correlated(20_000);
@@ -61,10 +61,10 @@ fn a_correlated_conjunction_is_estimated_on_the_sample() {
 
 /// Verifies: [DESIGN] RULES.md D382, MC/DC of the sample's eligibility,
 /// each condition shown to decide alone against the case that samples
-/// (two conjuncts of two columns of a table of 20,000 rows with a
-/// sample): no sample (not), one conjunct a synopsis answers (not) and a conjunct not
-/// evaluable, of a `?` (not); a lone conjunct no synopsis answers, a
-/// comparison of two columns, is sampled.
+/// (two conjuncts of two columns of a table of 20,000 rows with a sample).
+/// With no sample, with one conjunct a synopsis answers, and with a
+/// conjunct of a `?` not evaluable, it does not sample. A lone conjunct no
+/// synopsis answers, a comparison of two columns, is sampled.
 #[test]
 fn the_sample_is_asked_only_of_what_it_can_answer() {
     let cost = CostModel::default();
@@ -89,10 +89,10 @@ fn known<'a>(stats: &'a TableStats, cost: &'a CostModel) -> Known<'a> {
     Known { stats: Some(stats), cost }
 }
 
-/// Verifies: [DESIGN] RULES.md D382, one column's conjuncts: a lower and
-/// an upper bound of one column keep the rows between them, not the
-/// product of each half's share; a further bound on it keeps no more than
-/// it allows; of unknown statistics the halves are taken as independent.
+/// Verifies: [DESIGN] RULES.md D382, one column's conjuncts. A lower and an
+/// upper bound of one column keep the rows between them, not the product of
+/// each half's share. A further bound on it keeps no more than it allows.
+/// Of unknown statistics the halves are taken as independent.
 #[test]
 fn bounds_of_one_column_are_one_range() {
     let stats = correlated(5_000);
@@ -105,8 +105,8 @@ fn bounds_of_one_column_are_one_range() {
     assert!((unknown - cost.range_selectivity * cost.range_selectivity).abs() < 1e-9_f64);
 }
 
-/// Verifies: [DESIGN] RULES.md D382, backoff: of conjuncts on two
-/// columns of a table that keeps no sample, the most selective counts whole and the
+/// Verifies: [DESIGN] RULES.md D382, backoff. Of conjuncts on two columns
+/// of a table that keeps no sample, the most selective counts whole and the
 /// other by its square root.
 #[test]
 fn conjuncts_no_sample_answers_combine_by_backoff() {
@@ -117,13 +117,13 @@ fn conjuncts_no_sample_answers_combine_by_backoff() {
     assert!((got - low * high.sqrt()).abs() < 1e-9_f64, "{got}");
 }
 
-/// Verifies: [DESIGN] RULES.md D382, rare equalities: of two correlated
+/// Verifies: [DESIGN] RULES.md D382, rare equalities. Of two correlated
 /// columns (D = A mod 100), equalities too rare for the sample to count,
 /// one row in 1,000, are estimated by the columns' joint distinct values
-/// within two times of the truth, where backoff is ten times below it;
-/// a combination the sample never holds, of columns whose every
-/// combination it saw more than once, keeps no row; one that may exist
-/// unseen keeps at most the empty sample's bound.
+/// within two times of the truth, where backoff is ten times below it. A
+/// combination the sample never holds, of columns whose every combination
+/// it saw more than once, keeps no row. One that may exist unseen keeps at
+/// most the empty sample's bound.
 #[test]
 fn rare_equalities_are_estimated_by_joint_distinct_values() {
     let stats = correlated(20_000);
@@ -136,9 +136,9 @@ fn rare_equalities_are_estimated_by_joint_distinct_values() {
     assert!(unseen <= 3.0_f64 / 1_024.0_f64, "{unseen}");
 }
 
-/// Verifies: [DESIGN] RULES.md D382, a small table: of a table its sample
+/// Verifies: [DESIGN] RULES.md D382, a small table. Of a table its sample
 /// holds whole, a conjunction is its share of the sample however few rows
-/// it keeps, none if none; of a sample of half a table, a conjunction it
+/// it keeps, none if none. Of a sample of half a table, a conjunction it
 /// keeps no row of is bounded by 3(1 - 1/2)/n, below the rule of three.
 #[test]
 fn a_sample_of_the_whole_table_is_exact() {
@@ -150,7 +150,7 @@ fn a_sample_of_the_whole_table_is_exact() {
     assert!(none <= 1.5_f64 / 1_024.0_f64 + 1e-12_f64, "{none}");
 }
 
-/// Verifies: [DESIGN] RULES.md D382, the sample's memory: a conjunction
+/// Verifies: [DESIGN] RULES.md D382, the sample's memory. A conjunction
 /// is remembered under one key whatever the order of its conjuncts, and
 /// under another of another constant, column, operator or question, and
 /// 5 and 5.0, identical by the standard, are one constant.
@@ -171,11 +171,10 @@ fn the_sample_remembers_by_the_conjuncts_structure() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D382, an IN list written as a chain of
-/// ORs: of one column, a synopsis answers it, so alone it is estimated as
-/// its disjuncts are, near the share of its 64 values, and never
-/// sampled; an OR of two columns'
-/// equalities anywhere along the chain is not answered.
+/// Verifies: [DESIGN] RULES.md D382, an IN list written as a chain of ORs.
+/// Of one column, a synopsis answers it, so alone it is estimated as its
+/// disjuncts are, near the share of its 64 values, and never sampled. An
+/// OR of two columns' equalities anywhere along the chain is not answered.
 #[test]
 fn a_chain_of_ors_of_one_column_is_answered_by_its_synopsis() {
     let cost = CostModel::default();
@@ -212,13 +211,13 @@ fn held_is_five(f: &crate::functions::ScalarRef) -> Cond {
     Cond::Compare(Expr::Call(f.clone(), vec![Expr::Column(0)]), CompOp::Eq, Expr::Const(number(5)))
 }
 
-/// Verifies: [DESIGN] RULES.md D1299, D382: the sample remembers a
+/// Verifies: [DESIGN] RULES.md D1299, D382. The sample remembers a
 /// conjunct of a function by the function's handle, not by its name
 /// alone. Two functions of one name that hold what differs are two
 /// questions, each with its own answer, and one function asked twice is
 /// one question, answered once.
 ///
-/// Regression test: a function once wrote its name alone, so the second
+/// Regression test (R-TEST-7). A function once wrote its name alone, so the second
 /// of two that held what differed was given the answer of the first.
 #[test]
 fn two_functions_of_one_name_are_two_questions() {
@@ -234,7 +233,7 @@ fn two_functions_of_one_name_are_two_questions() {
     assert_eq!(share(&stats, &[held_is_five(&five)]), 1.0_f64, "and the first keeps its own");
 }
 
-/// Verifies: [DESIGN] RULES.md D1299: an answer the sample remembers
+/// Verifies: [DESIGN] RULES.md D1299. An answer the sample remembers
 /// keeps the handles its key was written of, so none is freed and its
 /// address taken by another function while the answer may be given, and
 /// lets them go when the statistics are dropped.
@@ -251,4 +250,23 @@ fn a_remembered_answer_keeps_its_functions_until_the_statistics_go() {
     assert_eq!(std::sync::Arc::strong_count(&of), kept, "once, however often it is asked");
     drop(stats);
     assert_eq!(std::sync::Arc::strong_count(&of), before, "let go with the statistics");
+}
+
+/// Verifies: [DESIGN] RULES.md D382. A call's arguments are counted in
+/// its key, so a call of two arguments and an operand after it is not
+/// one question with a call of one and other operands that write the
+/// same words. A CASE's arms and a LIKE's ESCAPE are counted alike.
+///
+/// Regression test (R-TEST-7). The arguments were written one after
+/// another with no count, so `HELD(C0, C2) + outer` and
+/// `HELD(C0) + -(C5)` were one key.
+#[test]
+fn a_call_counts_its_arguments() {
+    let f = crate::functions::ScalarRef(std::sync::Arc::new(Held(5)));
+    let call = |args: Vec<Expr>| Box::new(Expr::Call(f.clone(), args));
+    let two =
+        Expr::Arith(call(vec![Expr::Column(7), Expr::Column(2)]), crate::value::ArithOp::Add, Box::new(Expr::Outer(0, String::new())));
+    let one = Expr::Arith(call(vec![Expr::Column(7)]), crate::value::ArithOp::Add, Box::new(Expr::Neg(Box::new(Expr::Column(5)))));
+    let key = |e: &Expr| key_of_expr("kept", e, &|_| {});
+    assert_ne!(key(&two), key(&one));
 }

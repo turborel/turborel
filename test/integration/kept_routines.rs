@@ -1,16 +1,20 @@
 //! \[DESIGN\] A procedure's body kept between the CALLs a session makes
-//! of it (RULES.md D406): its text read once while it stays the same, its
-//! program bound once and kept with what it was bound with, and each
-//! INSERT, searched UPDATE and searched DELETE in it keeping its plan,
-//! as does the one a SELECT ... INTO reads as its delta table (D792), and
+//! of it (RULES.md D406). Its text is read once while it stays the same,
+//! and its program bound once and kept with what it was bound with. Each
+//! INSERT, searched UPDATE and searched DELETE in it keeps its plan, as
+//! does the one a SELECT ... INTO reads as its delta table (D792), and
 //! that SELECT ... INTO's query over it (D793).
 
+use std::sync::Arc;
+
+use turborel::clock::{Clock, FixedClock};
 use turborel::db::{Database, Session};
 use turborel::value::{Decimal, Value};
 
-/// Schema A: S (W, I, Q), stock by warehouse and item, and H (W, I, WHEN_AT),
-/// a history; and P, a procedure that takes `n` of an item from stock,
-/// writes the history, and counts the warehouse's low items into L.
+/// Schema A with S (W, I, Q), stock by depot and item, H (W, I,
+/// WHEN_AT), a history, and L (W, LOW). P is a procedure that takes `n` of
+/// an item from stock, writes the history, and counts the depot's low
+/// items into L.
 fn defined() -> (Database, Session) {
     let db = Database::new();
     db.schema(
@@ -50,7 +54,7 @@ fn rows(s: &Session, query: &str) -> Vec<String> {
 }
 
 /// Verifies: [DESIGN] RULES.md D406, a procedure CALLed again and again
-/// with other arguments runs with each CALL's values: its kept program's
+/// with other arguments runs with each CALL's values. Its kept program's
 /// statements change the rows those values name, and its value read by a
 /// query counts what they changed.
 #[test]
@@ -67,11 +71,13 @@ fn a_kept_body_runs_with_each_calls_arguments() {
 }
 
 /// Verifies: [DESIGN] RULES.md D406, a body whose binding reads the
-/// statement's instant is not kept: each CALL writes the instant of its
-/// own.
+/// statement's instant is not kept, so each CALL writes the instant of
+/// its own.
 #[test]
 fn a_body_that_reads_the_instant_takes_each_calls() {
     let (db, a) = defined();
+    let clock = Arc::new(FixedClock::at(1_000_000));
+    db.set_clock(Arc::clone(&clock) as Arc<dyn Clock>).unwrap();
     a.run(
         "CREATE PROCEDURE STAMP () MODIFIES SQL DATA
          BEGIN
@@ -83,19 +89,19 @@ fn a_body_that_reads_the_instant_takes_each_calls() {
     .unwrap();
     a.commit().unwrap();
     let b = db.session("A");
-    for _ in 0..3 {
+    for second in 2..=4 {
+        clock.set(second * 1_000_000);
         b.run("CALL STAMP()").unwrap();
         b.commit().unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(2));
     }
     assert_eq!(rows(&a, "SELECT COUNT(DISTINCT WHEN_AT) FROM H WHERE W = 0"), ["3"]);
 }
 
 /// Verifies: [DESIGN] RULES.md D406, a body kept is bound again once a
-/// definition it was bound with changes: its table dropped, the procedure
-/// with it, and both made again, the table's columns in another order and
-/// the procedure of the same text, its CALL reads and writes the columns
-/// of the table made again by their names.
+/// definition it was bound with changes. Its table is dropped, and the
+/// procedure with it. Both are made again, the table's columns in another
+/// order and the procedure of the same text. Its CALL then reads and
+/// writes the columns of the table made again by their names.
 #[test]
 fn a_kept_body_is_bound_again_as_definitions_change() {
     let (_db, a) = defined();
@@ -115,8 +121,8 @@ fn a_kept_body_is_bound_again_as_definitions_change() {
 
 /// Verifies: [DESIGN] RULES.md D408, a query of a kept body that probes a
 /// whole primary key with the procedure's parameters keeps its plan, and
-/// each CALL reads the row its own values name: the warehouse and the
-/// item each by its own parameter, a null item naming none.
+/// each CALL reads the row its own values name. The depot and the
+/// item are each named by its own parameter, and a null item names none.
 #[test]
 fn a_kept_leaf_reads_the_row_each_calls_values_name() {
     let (_db, a) = defined();
@@ -146,7 +152,8 @@ fn a_kept_leaf_reads_the_row_each_calls_values_name() {
 /// Verifies: [DESIGN] RULES.md D414, a query of a kept body that reads a
 /// range of rows learns its plan with slots over its first CALLs and
 /// keeps it, and every CALL, before and after, reads the rows its own
-/// values name: a count below a bound, and the least item at or above it.
+/// values name. They are a count below a bound, and the least item at or
+/// above it.
 #[test]
 fn a_kept_leaf_learns_its_plan_and_reads_each_calls_rows() {
     let (_db, a) = defined();
@@ -183,8 +190,8 @@ fn a_kept_leaf_learns_its_plan_and_reads_each_calls_rows() {
 /// Verifies: [ISO/IEC 9075-4:2006 draft §12.2, §14.13]; [DESIGN] RULES.md
 /// D416, a local cursor and a FOR statement's cursor of a kept body, each
 /// opened from the specification and plan it keeps, read the rows each
-/// CALL's values name: before the stock changes, after it changes, and
-/// after an index is made over what they read.
+/// CALL's values name. They do so before the stock changes, after it
+/// changes, and after an index is made over what they read.
 #[test]
 fn a_kept_bodys_cursors_read_each_calls_rows() {
     let (_db, a) = defined();
@@ -236,9 +243,10 @@ fn a_kept_bodys_cursors_read_each_calls_rows() {
 
 /// Verifies: [DESIGN] RULES.md D418, a query of a kept body that joins two
 /// tables, a variable named for a column of each, learns its plan, its
-/// variable one slot, and every CALL reads the row its own values name:
-/// those whose values happen to be equal and those whose are not, before
-/// and after it is learned; and a prepared join learns its plan alike.
+/// variable one slot, and every CALL reads the row its own values name.
+/// That holds of CALLs whose values happen to be equal and of those whose
+/// are not, before and after it is learned. A prepared join learns its
+/// plan alike.
 #[test]
 fn a_kept_join_learns_its_plan_and_reads_each_calls_row() {
     let (_db, a) = defined();
@@ -322,9 +330,9 @@ fn a_kept_write_learns_its_plan_and_changes_each_calls_rows() {
 
 /// Verifies: [ISO/IEC 9075-4:2006 draft §14.13 SR4]; [DESIGN] RULES.md
 /// D613, a FOR statement's cursor no statement can name reads each CALL's
-/// rows read only when its body writes nothing, and as before when its
-/// body updates the rows it reads: each row once, as it was when the
-/// cursor opened, and every change made.
+/// rows read only when its body writes nothing. When its body updates the
+/// rows it reads, it reads each row once, as it was when the cursor
+/// opened, and every change is made.
 #[test]
 fn a_for_cursor_reads_its_rows_whether_its_body_writes_them_or_not() {
     let (_db, a) = defined();
@@ -389,13 +397,13 @@ fn a_kept_body_reads_each_calls_final_table() {
     assert_eq!(rows(&a, "SELECT W, I, Q FROM S WHERE Q <> 20 ORDER BY W, I"), ["1,3,13", "2,9,9"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D793: a body kept reads the delta table of
+/// Verifies: [DESIGN] RULES.md D793. A body kept reads the delta table of
 /// a searched UPDATE whose rows an element of an array finds, by the
 /// change's plan and the query's, each kept once learned, as each CALL's
 /// rows say. An element past the array's end is placed in no probe. The
 /// statement is then planned with its values, and its search condition is
-/// evaluated for each row of the table [§14.14 GR5], so it raises array
-/// element error [ISO/IEC 9075-2:2023 §6.25 GR2b], 2202E, of a warehouse
+/// evaluated for each row of the table [ISO/IEC 9075-2:2023 §14.14 GR5].
+/// So it raises array element error [§6.25 GR2b], 2202E, of a depot
 /// with rows or of one with none.
 #[test]
 fn a_kept_body_reads_each_elements_final_table() {
@@ -419,14 +427,14 @@ fn a_kept_body_reads_each_elements_final_table() {
     }
     a.commit().unwrap();
     assert_eq!(rows(&a, "SELECT COUNT(*), MIN(LOW), MAX(LOW) FROM L"), ["16,19,19"], "each item's stock, one taken");
-    assert_eq!(rows(&a, "SELECT COUNT(*) FROM S WHERE Q = 19"), ["16"], "the items of the CALLs, of warehouse 1");
+    assert_eq!(rows(&a, "SELECT COUNT(*) FROM S WHERE Q = 19"), ["16"], "the items of the CALLs, of depot 1");
     for wh in [1, 9] {
         let past = a.run(&format!("CALL TAKE_ALL({wh}, ARRAY[30], 2)")).unwrap_err();
         assert_eq!(past.sqlstate().as_str(), "2202E", "{past:?}");
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D793: an element past the array's end,
+/// Verifies: [DESIGN] RULES.md D793. An element past the array's end,
 /// of a table whose rows were all deleted after its write's plan was
 /// kept, raises nothing. A kept write whose probe is the
 /// element is run only with values for which it raises nowhere

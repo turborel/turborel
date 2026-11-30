@@ -3,7 +3,7 @@ use std::io::{self, BufReader, Read};
 use super::*;
 use crate::import::Cells;
 
-/// A field as read: its text, or none for null.
+/// A field as read, its text, or none for null.
 type Got = Option<String>;
 
 /// The fields of each record of `text`, written as `dialect` says, and
@@ -17,7 +17,7 @@ fn read(text: &[u8], dialect: Dialect) -> Result<Vec<(Vec<Got>, Position)>, Sour
     Ok(all)
 }
 
-/// `v`, a field's value, as read: a delimited source gives no other.
+/// `v`, a field's value, as read. A delimited source gives no other.
 fn got(v: Value) -> Got {
     match v {
         Value::Null => None,
@@ -56,7 +56,7 @@ fn error(text: &[u8], dialect: Dialect) -> SourceError {
     read(text, dialect).unwrap_err()
 }
 
-/// Verifies: [DESIGN] RULES.md D59 [RFC 4180 §2 rules 1, 2, 4-7]: CSV's
+/// Verifies: [DESIGN] RULES.md D59 [RFC 4180 §2 rules 1, 2, 4-7]. CSV's
 /// records end at CR LF or LF, the last's optional; fields split at
 /// commas, spaces kept; a field in quotes holds commas, line breaks and
 /// quotes written twice; an empty field is null, one of empty quotes the
@@ -76,7 +76,7 @@ fn csv_records_and_fields() {
     assert_eq!(fields("é,\u{1F600}", csv()), [[f("é"), f("\u{1F600}")]]);
 }
 
-/// Verifies: [DESIGN] RULES.md D59: the text for null is null only not in
+/// Verifies: [DESIGN] RULES.md D59. The text for null is null only not in
 /// quotes; an empty field is then the empty string. A byte order mark
 /// beginning the input is passed over, and nowhere else.
 #[test]
@@ -86,7 +86,7 @@ fn csv_null_text_and_byte_order_mark() {
     assert_eq!(fields("\u{FEFF}a,b\n\u{FEFF}c", Dialect::csv()), [vec![f("a"), f("b")], vec![f("\u{FEFF}c")]]);
 }
 
-/// Verifies: [DESIGN] RULES.md D59 [RFC 4180 §2 rule 3]: a header names
+/// Verifies: [DESIGN] RULES.md D59 [RFC 4180 §2 rule 3]. A header names
 /// the fields, read once, whether or not asked for; records are numbered
 /// from the first after it, and each says the line it began on, past the
 /// line breaks of quoted fields; a header missing is refused.
@@ -111,7 +111,7 @@ fn csv_header_and_positions() {
     assert_eq!(Delimited::new(&b"a"[..], Dialect::csv()).headings().unwrap(), None, "no header unless told");
 }
 
-/// Verifies: [DESIGN] RULES.md D59 [RFC 4180 §2 rules 5, 7]: a quote in a
+/// Verifies: [DESIGN] RULES.md D59 [RFC 4180 §2 rules 5, 7]. A quote in a
 /// field not quoted, anything but the delimiter after a closing quote, a
 /// quote left open at the end of the input, and a field not UTF-8 are
 /// refused, saying the record, the line it began on, and the field; the
@@ -146,7 +146,7 @@ impl Read for Failing {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D59: a record longer than the bound is
+/// Verifies: [DESIGN] RULES.md D59. A record longer than the bound is
 /// refused once the bound is read, so an endless input, or a quote never
 /// closed, is read in bounded memory; a record of the bound is read. The
 /// default bound is the protocol's longest body. A reader's failure is
@@ -166,7 +166,7 @@ fn records_are_bounded() {
     assert_eq!(failing.record().unwrap_err().message, "[DESIGN] cannot read: the disk is gone");
 }
 
-/// Verifies: [DESIGN] RULES.md D59: tab-separated text splits at tabs,
+/// Verifies: [DESIGN] RULES.md D59. tab-separated text splits at tabs,
 /// with no quoting, its records at line breaks; an empty field is null.
 #[test]
 fn tab_separated_records() {
@@ -176,7 +176,7 @@ fn tab_separated_records() {
     assert_eq!(fields("a\t\\N", tsv().with_null("\\N")), [[f("a"), None]]);
 }
 
-/// Verifies: [DESIGN] RULES.md D59: a delimiter is one ASCII character,
+/// Verifies: [DESIGN] RULES.md D59. A delimiter is one ASCII character,
 /// not a quote, CR or LF; fields then split at it.
 #[test]
 fn delimiters() {
@@ -191,8 +191,8 @@ fn delimiters() {
 }
 
 /// The records of `text`, written as `dialect` says, split into cells as
-/// an import by column splits them: each record's fields, and where it
-/// began.
+/// an import by column splits them. It gives each record's fields, and
+/// where it began.
 fn by_cells(text: &[u8], dialect: Dialect) -> Result<Vec<(Vec<Got>, Position)>, SourceError> {
     let mut source = Delimited::new(text, dialect);
     let mut all = Vec::new();
@@ -212,10 +212,10 @@ fn by_cells(text: &[u8], dialect: Dialect) -> Result<Vec<(Vec<Got>, Position)>, 
 /// More columns than any record here has fields.
 const WIDE: usize = 8;
 
-/// Verifies: [DESIGN] RULES.md D1148, D59: a record split straight into
+/// Verifies: [DESIGN] RULES.md D1148, D59. A record split straight into
 /// cells has the fields a record of values has, each a text or null, and
-/// begins where it does; one that cannot be read fails in the same words,
-/// at the same place: CSV and tab-separated, quoted fields with commas,
+/// begins where it does. One that cannot be read fails in the same words,
+/// at the same place. That holds for CSV and tab-separated, quoted fields with commas,
 /// doubled quotes and line breaks, a null text of its own, a byte order
 /// mark, CR LF, an empty line, a quote out of place, a quote never
 /// closed, bytes that are not UTF-8.
@@ -245,7 +245,7 @@ fn cells_hold_the_fields_a_record_does() {
     assert_eq!(by_cells(b"K,S\n1,a\n", headed.clone()), read(b"K,S\n1,a\n", headed));
 }
 
-/// Verifies: [DESIGN] RULES.md D1148: a batch of records in cells keeps,
+/// Verifies: [DESIGN] RULES.md D1148. A batch of records in cells keeps,
 /// of each column, a null bit and an end for each row, past a byte of
 /// null bits, and reads back each cell; emptied, the cells hold no row
 /// and are filled again as before.

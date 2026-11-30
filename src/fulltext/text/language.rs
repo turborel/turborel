@@ -25,13 +25,13 @@ use super::served;
 use super::snowball::Stemmer;
 use crate::error::{Code, Result, SqlError, SqlState};
 
-/// A language the tokenizer knows [§4.4]: how it finds, normalizes and
-/// stems words, and which it takes for stop words.
+/// A language the tokenizer knows [§4.4]. It says how words are found,
+/// normalized and stemmed, and which are stop words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Language {
-    /// No language: no stem but the word, and no stop words.
+    /// No language. A word's stem is the word, and there are no stop words.
     None,
-    /// English: Snowball's English stems and stop words.
+    /// English, by Snowball's English stemmer and stop words.
     English,
     /// Arabic, by Snowball's stemmer.
     Arabic,
@@ -172,14 +172,14 @@ const fn bigrams(language: Language, name: &'static str) -> Profile {
     Profile { language, name, program: None, stop: None, fold: Fold::Width, cut: Cut::Bigrams, elisions: &[], middle_dot: false }
 }
 
-/// The French elisions, Snowball's French stemmer's: a single letter of
-/// `cdjlmnstz`, or `qu`.
+/// The French elisions, Snowball's French stemmer's. They are a single
+/// letter of `cdjlmnstz`, or `qu`.
 const FRENCH_ELISIONS: [&str; 10] = ["c", "d", "j", "l", "m", "n", "s", "t", "z", "qu"];
 /// The Italian elisions, Snowball's Italian stemmer's.
 const ITALIAN_ELISIONS: [&str; 17] =
     ["d", "l", "m", "s", "t", "v", "all", "dall", "dell", "gl", "nell", "quell", "quest", "sull", "tutt", "un", "c"];
-/// The Catalan elisions: the articles, preposition and pronouns written
-/// with an apostrophe.
+/// The Catalan elisions. They are the articles, preposition and pronouns
+/// written with an apostrophe.
 const CATALAN_ELISIONS: [&str; 6] = ["d", "l", "m", "n", "s", "t"];
 /// The Irish elisions, Snowball's Irish stemmer's.
 const IRISH_ELISIONS: [&str; 3] = ["b", "d", "m"];
@@ -303,8 +303,8 @@ const PROFILES: [Profile; LANGUAGES] = [
     bigrams(Language::Burmese, "BURMESE"),
 ];
 
-/// Each language's stemmer, read the first time it stems a word: none of
-/// a language that does not stem, or were its program damaged.
+/// Each language's stemmer, read the first time it stems a word. It is
+/// none for a language that does not stem, or were its program damaged.
 static STEMMERS: [OnceLock<Option<Stemmer>>; LANGUAGES] = [const { OnceLock::new() }; LANGUAGES];
 
 /// Each language's stop words, normalized as its words are and sorted,
@@ -320,7 +320,7 @@ impl Language {
     /// # Errors
     ///
     /// SQLSTATE 2FF02 if the tokenizer knows none of that name
-    /// [§5.1.9 GR].
+    /// [§5.1.9 Description 3].
     pub fn named(name: &str) -> Result<Language> {
         let built_in = PROFILES.iter().find(|profile| profile.name.eq_ignore_ascii_case(name)).map(|profile| profile.language);
         let served = || served::named(name).and_then(|slot| u8::try_from(slot).ok()).map(Language::Served);
@@ -353,8 +353,8 @@ impl Language {
         self.serving().is_some_and(|s| s.stems())
     }
 
-    /// The built-in language whose parts it has: itself, or the one a
-    /// served language is LIKE, NONE if no extension serves it now.
+    /// The built-in language whose parts it has. It is itself, or the one
+    /// a served language is LIKE, or NONE if no extension serves it now.
     pub(super) fn base(self) -> Language {
         if let Language::Served(_) = self { self.serving().map_or(Language::None, |s| s.base()) } else { self }
     }
@@ -369,11 +369,6 @@ impl Language {
     /// Whether it has a stemmer.
     pub fn stems(self) -> bool {
         self.served_stems() || self.profile().program.is_some()
-    }
-
-    /// Whether it has stop words of its own.
-    pub fn has_stop_words(self) -> bool {
-        self.serving().is_some_and(|s| s.stop_words().is_some()) || self.profile().stop.is_some()
     }
 
     /// Whether its text is read as character bigrams (D323).

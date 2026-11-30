@@ -24,11 +24,12 @@ is a binary string literal or a parameter.
 
 ## DESCRIPTION
 
-CREATE EMBEDDING MODEL defines a model in a schema: a plug-in that turns
-texts into vectors, registered by the host program, and the options it
-is given. EMBED and VECTOR_EMBEDDING of the model's name, a literal or a
-bare name, call it, and EMBED_VERSION of it gives its version tag,
-`schema.name:version`, which a pipeline's version column keeps.
+CREATE EMBEDDING MODEL defines a model in a schema. A model is a
+plug-in that turns texts into vectors, registered by the host program,
+and the options it is given. EMBED and VECTOR_EMBEDDING of the model's
+name, a literal or a bare name, call it. EMBED_VERSION of it gives its
+version tag, `schema.name:version`, which a pipeline's version column
+keeps.
 
 TYPE names the plug-in. The database reads five options itself and
 gives the plug-in the others, and FROM FILE's path as the option FILE.
@@ -71,7 +72,7 @@ MODEL](drop-embedding-model.md)).
 
 INFORMATION_SCHEMA.EMBEDDING_MODELS lists the models of the schemas the
 user owns and those it may call. CREATE EMBEDDING MODEL runs within the
-session's transaction: ROLLBACK undoes it.
+session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 
@@ -147,7 +148,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): the model plug-in HASH_DENSE reads no m
 
 ## STANDARD
 
-An extension: no part of SQL has embedding models. CREATE EXTERNAL
+An extension. No part of SQL has embedding models. CREATE EXTERNAL
 MODEL's form is another product's, kept for compatibility.
 
 ## SEE ALSO

@@ -1,4 +1,4 @@
-//! The mutations of GRAPH_TABLE (RULES.md R-TEST-9, D141, D142): of its
+//! The mutations of GRAPH_TABLE (RULES.md R-TEST-9, D141, D142). Of its
 //! binding, a variable's candidate tables and an anonymous element's
 //! variable; of its run, a LEFT join's padding, the postfilter, DISTINCT
 //! of a group's set function, ONE ROW PER STEP's steps, an OPTION's limit
@@ -99,8 +99,8 @@ pub const GRAPH_TABLE: [Mutation; 10] = [
         package: Package::Core,
         breaks: "an adjacency index's entry is followed without its row read again, so an edge whose source changed is still followed from the old one",
         file: "src/exec/graph_table/store/expand.rs",
-        original: "                if key_text(&values_of(edge_row, &side.at.columns)) != key_text(&key.0) {",
-        replacement: "                if key_text(&values_of(edge_row, &side.at.columns)) != key_text(&key.0) && false {",
+        original: "                if key_of(&values_of(edge_row, &side.at.columns)) != key_of(&key.0) {",
+        replacement: "                if key_of(&values_of(edge_row, &side.at.columns)) != key_of(&key.0) && false {",
         integration: &["graph_table::adjacency::indexed_matches_follow_changes_13_2"],
         unit: &[],
     },

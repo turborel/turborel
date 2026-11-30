@@ -1,12 +1,12 @@
-//! \[DESIGN\] Groups estimated (RULES.md D370): of grouping columns
+//! \[DESIGN\] Groups estimated (RULES.md D370). Of grouping columns
 //! c1..ck over n input rows, the distinct combinations D are the product
 //! of each column's distinct values, at most the rows of their table if
 //! one table has them all, or, if an index's key is exactly those columns,
 //! the distinct keys its sketch counts, which is that set's distinct
 //! count, correlation and all. The groups n rows fall into are then
 //! D(1 - (1 - 1/D)^n), Cardenas' formula ("Analysis and Performance of
-//! Inverted Data Base Structures", 1975): the distinct values n draws
-//! from D equally likely ones meet, at most n and, of one row, one. Of
+//! Inverted Data Base Structures", 1975). This is the distinct values n
+//! draws from D equally likely ones meet, at most n and, of one row, one. Of
 //! every row of the one table that has the columns, n is no sample but the
 //! whole, and the groups are D itself, at most n, so a grouping by a key
 //! of its whole table is all its rows, not the 63% the formula gives of
@@ -19,14 +19,15 @@ use crate::logical::LogicalPlan;
 use crate::storage::cost_of;
 
 /// The distinct values `n` rows drawn from `distinct` equally likely
-/// ones are expected to meet: none of no rows, one of one, at most `n`.
+/// ones are expected to meet. They are none of no rows, one of one, and at
+/// most `n`.
 pub(in crate::physical) fn cardenas(distinct: f64, n: f64) -> f64 {
     if n.is_nan() || n < 1.0_f64 {
         return 0.0_f64;
     }
-    // The greatest finite number at most, so a product of distinct counts
-    // past every number is still one the formula multiplies by; and one
-    // value of a count that is no number.
+    // The count is the greatest finite number at most, so a product of
+    // distinct counts past every number is still one the formula multiplies
+    // by. A count that is no number is taken as one value.
     let d = if distinct.is_nan() { 1.0_f64 } else { distinct.clamp(1.0_f64, f64::MAX) };
     // 1 - (1 - 1/d)^n as -expm1(n ln(1 - 1/d)), which keeps the digits of
     // a value near nothing (RULES.md D1200). The power itself rounds to 1
@@ -37,7 +38,7 @@ pub(in crate::physical) fn cardenas(distinct: f64, n: f64) -> f64 {
 
 impl Estimates<'_> {
     /// The card of a grouping by `groups` of `input`, with `seeds` groups
-    /// made before any row (the empty grouping sets'): one row of no
+    /// made before any row (the empty grouping sets'). It is one row of no
     /// grouping column, even of no input row.
     pub(super) fn grouped(&self, groups: &[usize], seeds: usize, input: &LogicalPlan, depth: usize) -> Card {
         let seeded = cost_of(seeds);
@@ -49,8 +50,8 @@ impl Estimates<'_> {
         Card { rows, upper: n.upper + seeded }
     }
 
-    /// The groups `n` rows of `input` fall into by its columns `columns`:
-    /// of the whole of the one table that has them, their distinct
+    /// The groups `n` rows of `input` fall into by its columns `columns`.
+    /// Of the whole of the one table that has them, they are their distinct
     /// combinations, else Cardenas' formula of them.
     pub(super) fn groups(&self, input: &LogicalPlan, columns: &[usize], n: f64) -> f64 {
         let (distinct, table_rows) = self.combinations(input, columns);
@@ -63,8 +64,8 @@ impl Estimates<'_> {
     }
 
     /// \[DESIGN\] (RULES.md D1278) The groups `rows` rows of `input` fall
-    /// into by its columns `columns`, as `groups` estimates them: asked of
-    /// the rows of a plan built of `input`, where they are not the rows
+    /// into by its columns `columns`, as `groups` estimates them. It is asked
+    /// of the rows of a plan built of `input`, where they are not the rows
     /// the estimator counts of it.
     pub(in crate::physical) fn groups_of(&self, input: &LogicalPlan, columns: &[usize], rows: f64) -> f64 {
         self.asked(|| self.groups(input, columns, rows))

@@ -42,7 +42,7 @@ column may still be named by one.
 
 ## DESCRIPTION
 
-CREATE TRIGGER defines a trigger: an action its schema runs each time a
+CREATE TRIGGER defines a trigger. A trigger is an action its schema runs each time a
 statement inserts into, deletes from or updates its subject table.
 
 A trigger's action time says when the action runs. A BEFORE trigger
@@ -68,26 +68,28 @@ UPDATE OF its columns runs only for an UPDATE that sets one of them.
 
 Triggers of the same table, time and event run in the order they were
 made. INFORMATION_SCHEMA.TRIGGERS lists them, and the other views of
-triggers what each action names (see [Information
-Schema](../07-information-schema.md)). A sequence generator an action draws
-from is dropped only with CASCADE, which drops the trigger too (see [DROP
-SEQUENCE](drop-sequence.md)). An action's statements run as statements of their own: each runs
-the referential actions, checks the immediate constraints and runs the
+triggers what each action names
+([Information Schema](../07-information-schema.md)). A sequence
+generator an action draws from is dropped only with CASCADE, which
+drops the trigger too ([DROP SEQUENCE](drop-sequence.md)).
+
+An action's statements run as statements of their own. Each runs the
+referential actions, checks the immediate constraints and runs the
 triggers its own changes call for. Every change a statement causes is
 done under the statement's own instant, CURRENT_TIMESTAMP among them,
 and undone together if any part of it fails.
 
-An action runs as the owner of the trigger's schema: CURRENT_USER in it
+An action runs as the owner of the trigger's schema. CURRENT_USER in it
 is that owner, and it uses the owner's privileges, whoever ran the
 statement. An INSTEAD OF trigger gives the schema's owner the privilege
 of its event on the view, with grant option, so the owner may grant it
 to others.
 
 An action sees the tables and views it names, and its subject table, as
-they were when the trigger was made: a column added later is not among
+they were when the trigger was made. A column added later is not among
 the columns of its `SELECT *` or of an INSERT without a column list.
 
-CREATE TRIGGER runs within the session's transaction: ROLLBACK undoes
+CREATE TRIGGER runs within the session's transaction, so ROLLBACK undoes
 it.
 
 ## RULES
@@ -108,9 +110,9 @@ it.
    trigger has no transition tables.
 6. The action holds only INSERT, a searched UPDATE or DELETE, MERGE,
    SELECT INTO, GET DIAGNOSTICS, CALL, and the control statements,
-   SIGNAL and RESIGNAL that hold those: no schema, transaction,
-   connection, session, cursor or dynamic statement but those of a
-   compound statement's own cursors, and no parameter. A compound
+   SIGNAL and RESIGNAL that hold those. It holds no schema,
+   transaction, connection, session, cursor or dynamic statement, but
+   those of a compound statement's own cursors, and no parameter. A compound
    statement of it is ATOMIC.
 7. A BEFORE trigger's action changes no table, calls no procedure that
    possibly changes one, and references no generated column of its new
@@ -142,8 +144,8 @@ Once made, a statement whose trigger's action fails fails with SQLSTATE
 trigger and that failure. Nothing the statement did is kept.
 GET DIAGNOSTICS shows the trigger as TRIGGER_SCHEMA and TRIGGER_NAME,
 and its table as SCHEMA_NAME and TABLE_NAME. A trigger that runs itself
-again stops at 16 levels of triggers and procedures within each other:
-the statement fails with SQLSTATE 09000, SQLCODE -900.
+again stops at 16 levels of triggers and procedures within each other.
+The statement then fails with SQLSTATE 09000, SQLCODE -900.
 
 ## EXAMPLES
 

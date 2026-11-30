@@ -8,7 +8,7 @@ use turborel::db::Database;
 use super::documents;
 use crate::common::{rows, state};
 
-/// The rows of `bodies` CONTAINS finds `pattern` in, by ID.
+/// The IDs of the rows of DOCS that CONTAINS finds `pattern` in, in order.
 fn found(a: &turborel::db::Session, pattern: &str) -> Vec<String> {
     let pattern = pattern.replace('\'', "''");
     rows(a, &format!("SELECT ID FROM DOCS WHERE CONTAINS(BODY, '{pattern}') = 1 ORDER BY ID")).unwrap()
@@ -60,9 +60,9 @@ fn contains_finds_documents() {
 }
 
 /// Verifies: [ISO/IEC 13249-2:2002 §11] the full-text exceptions and
-/// their SQLSTATEs: 2FF01 of a pattern that is no `<search expression>`,
-/// 2FF02 of an unknown, empty or null language, 2FF03 of a pattern with
-/// nothing to look for; and the statement leaves no effect.
+/// their SQLSTATEs. A pattern that is no `<search expression>` is 2FF01.
+/// An unknown, empty or null language is 2FF02. A pattern with nothing to
+/// look for is 2FF03. The statement leaves no effect.
 #[test]
 fn full_text_exceptions_have_their_sqlstates() {
     let db = Database::new();

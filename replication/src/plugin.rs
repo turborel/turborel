@@ -1,22 +1,23 @@
 //! \[EXTENSION\] Replication's extension points served by host plug-ins
-//! (RULES.md D270 to D274): a transport (`PluginTransport`), a journal
-//! (`PluginJournal`), a state transfer (`PluginTransfer`) and a
-//! consensus (`PluginConsensus`), each a program of another party the
-//! node's configuration declares (PLUGINS.HOST), its calls the payloads
-//! of `turborel::plugin::payload::replication`.
+//! (RULES.md D270 to D273). They are a transport (`PluginTransport`), a
+//! journal (`PluginJournal`), a state transfer (`PluginTransfer`) and a
+//! consensus (`PluginConsensus`). Each is a program of another party the
+//! node's configuration declares (PLUGINS.HOST), and its calls are the
+//! payloads of `turborel::plugin::payload::replication`.
 //!
 //! Each object is spoken to through a [`Pipe`], one process of its own
-//! for the object's whole life ([`Hosted`]), as its state, a fetch, the
-//! frames waiting, a consensus's view, lives in that process. A pipe is
+//! for the object's whole life ([`Hosted`]), because its state lives in
+//! that process. That state is a fetch, the frames waiting, or a
+//! consensus's view. A pipe is
 //! fail-stop. Its first failure is kept and every later call fails with
 //! it, no process is started again, and the driver, given the error,
 //! halts and stops the node, so nothing a program half did is taken as
 //! done. The replica is recovered from its journal as the node starts
 //! again, as after a crash.
 //!
-//! The driver calls these with its lock held, as it calls every part
-//! (RULES.md R-ERR-4's aim kept otherwise): a host plug-in's call makes no
-//! SQL and so never calls back into the driver, and PLUGINS.CALL_TIMEOUT_MS
+//! The driver calls these with its lock held, as it calls every part. That
+//! keeps the aim of RULES.md R-ERR-4, because a host plug-in's call makes
+//! no SQL and so never calls back into the driver. PLUGINS.CALL_TIMEOUT_MS
 //! bounds it, past which the node stops.
 //!
 //! `node.rs` takes a node's host objects of these kinds.
@@ -43,8 +44,8 @@ pub use self::node::{Plugged, plugged};
 pub use self::transfer::PluginTransfer;
 pub use self::transport::PluginTransport;
 
-/// \[EXTENSION\] The way to one object of a plug-in: a call of an
-/// operation with its payload, answered by its RESULT's payload.
+/// \[EXTENSION\] The way to one object of a plug-in. Each call of an
+/// operation with its payload is answered by its RESULT's payload.
 pub trait Pipe: Send {
     /// Calls operation `op` with `payload`.
     ///
@@ -55,7 +56,7 @@ pub trait Pipe: Send {
 }
 
 /// \[EXTENSION\] A host plug-in's object on a process of its own, leased
-/// for the object's life: a failure stops the node (`Stop`), as any call
+/// for the object's life. A failure stops the node (`Stop`), as any call
 /// of a host plug-in that fails does.
 pub struct Hosted {
     link: HostLink,
@@ -68,7 +69,7 @@ impl Hosted {
     ///
     /// # Errors
     ///
-    /// SQLSTATE 38T11 if the node is stopped; the pool's, if no process
+    /// SQLSTATE 38T11 if the node is stopped, and the pool's if no process
     /// is free or can be started.
     pub fn new(link: HostLink, kind: u8) -> Result<Hosted> {
         link.running()?;
@@ -89,8 +90,8 @@ impl Pipe for Hosted {
     }
 }
 
-/// A pipe that fails stop: its first failure kept, every later call
-/// failing with it, no call made.
+/// A pipe that fails stop. Its first failure is kept, and every later call
+/// fails with it, with no call made.
 pub(crate) struct Stopping {
     pipe: Mutex<Box<dyn Pipe>>,
     failed: Mutex<Option<SqlError>>,
@@ -109,8 +110,8 @@ impl Stopping {
         self.failed.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
-    /// Operation `op` with `payload`, its answer read whole by `read`;
-    /// a failure, the answer's malformation among them, kept.
+    /// Operation `op` with `payload`, its answer read whole by `read`. A
+    /// failure is kept, a malformed answer among them.
     pub(crate) fn ask<T>(&self, op: u8, payload: Vec<u8>, read: impl FnOnce(&mut Reader<'_>) -> Result<T>) -> Result<T> {
         if let Some(e) = self.failed() {
             return Err(e);
@@ -119,7 +120,7 @@ impl Stopping {
         got.and_then(|bytes| answer(&bytes, read)).map_err(|e| self.fail(&e))
     }
 
-    /// `e` kept as its failure, unless one was: the first is returned.
+    /// `e` kept as its failure, unless one was. The first is returned.
     pub(crate) fn fail(&self, e: &SqlError) -> SqlError {
         let mut failed = self.failed.lock().unwrap_or_else(PoisonError::into_inner);
         let kept = failed.get_or_insert_with(|| {
@@ -134,12 +135,13 @@ impl Stopping {
     }
 }
 
-/// A RESULT's string.
+/// A RESULT's string. It is a function of its own, as `Reader::str` is of
+/// one reader's lifetime and `Stopping::ask` takes a reader of any.
 pub(crate) fn text(r: &mut Reader<'_>) -> Result<String> {
     r.str()
 }
 
-/// A RESULT's byte.
+/// A RESULT's byte, by a function of its own as `text` is.
 pub(crate) fn byte(r: &mut Reader<'_>) -> Result<u8> {
     r.u8()
 }

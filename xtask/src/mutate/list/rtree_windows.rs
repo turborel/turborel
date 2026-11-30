@@ -1,5 +1,5 @@
 //! The mutations of geometry windows beyond intersection (RULES.md
-//! R-TEST-9, D135): relate patterns read as meeting, distance windows
+//! R-TEST-9, D135) cover relate patterns read as meeting, distance windows
 //! unscaled, pruned without a certificate or kept past their circle, read
 //! regions not widened, outer joins that lose their nulls or a FULL join's
 //! matches or filter, null calls of shared names taken by §15, and a

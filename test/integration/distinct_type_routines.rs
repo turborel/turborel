@@ -1,7 +1,7 @@
 //! The functions a distinct type's definition makes [ISO/IEC 9075-2:2023
-//! §11.51 GR2b; §10.4, §9.18; RULES.md D69]: FNUDT and FNSDT invoked by
-//! name, found on the SQL-path or in the schema named, chosen among those
-//! of one name by their parameters' types, and invoked only with EXECUTE.
+//! §11.51 GR2b; §10.4, §9.18; RULES.md D69]. FNUDT and FNSDT are invoked by
+//! name, found on the SQL-path or in the schema named, chosen among those of
+//! one name by their parameters' types, and invoked only with EXECUTE.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -13,10 +13,10 @@ fn query(s: &Session, sql: &str) -> Vec<String> {
     rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
 }
 
-/// Schema A: MONEY of NUMERIC(10, 2); EUROS of DECIMAL(8, 2) and YEN of
-/// INTEGER, whose FNSDT are both AMOUNT; CODE of CHARACTER(3) and LABEL of
-/// CHARACTER VARYING(5), whose FNSDT are both TEXT; table T of a value of
-/// each of the first three, holding one row; and schema B, empty.
+/// Schema A. MONEY is of NUMERIC(10, 2). EUROS of DECIMAL(8, 2) and YEN of
+/// INTEGER have FNSDT both named AMOUNT. CODE of CHARACTER(3) and LABEL of
+/// CHARACTER VARYING(5) have FNSDT both named TEXT. Table T holds one row of
+/// a value of each of the first three. Schema B is empty.
 fn overloaded() -> (Database, Session) {
     let db = Database::new();
     db.schema(
@@ -40,8 +40,10 @@ fn overloaded() -> (Database, Session) {
 /// makes a value of the type from one assignable to its source, and FNSDT
 /// gives the source's value, each of its name alone, found on the
 /// SQL-path, the schema of the session's names (ID047), or of its schema
-/// written. A function calls nothing else in a schema it names without
-/// one, and none is written with its argument missing or another.
+/// written. A schema named that has no function of the name gives none.
+/// An argument missing, one too many or one of another type is refused.
+/// With SQL.FUNCTION_CALLS OFF a name of no function is a syntax error,
+/// and the schema's own functions are still found.
 #[test]
 fn invoked_by_name_10_4() {
     let (_db, a) = overloaded();
@@ -63,28 +65,28 @@ fn invoked_by_name_10_4() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.18 SR10d, SR10h; §9.7; §9.6] of the
-/// functions of one name, the argument's type chooses: AMOUNT of EUROS
-/// and of YEN each by its parameter's type, and of MONEY by none. Of TEXT
-/// of CHARACTER(3)'s CODE and CHARACTER VARYING(5)'s LABEL, each takes
-/// its own type alone, a value of a distinct type assignable to no other.
-/// A ? argument of a name of more than one function has no type.
+/// functions of one name, the argument's type chooses. AMOUNT of EUROS and
+/// of YEN is each chosen by its parameter's type, and of MONEY by none. Of
+/// TEXT of CHARACTER(3)'s CODE and CHARACTER VARYING(5)'s LABEL, each takes
+/// its own type alone, as a value of a distinct type is assignable to no
+/// other. A ? argument of a name of more than one function has no type.
 #[test]
 fn overloads_chosen_by_type_9_18() {
     let (_db, a) = overloaded();
     assert_eq!(query(&a, "SELECT AMOUNT(E), AMOUNT(Y) FROM T"), ["6.00,7"]);
     assert_eq!(code(&a, "SELECT AMOUNT(P) FROM T"), Code::SyntaxRule);
     assert_eq!(query(&a, "SELECT TEXT(CODE('ab')), TEXT(LABEL('ab')) FROM T"), ["ab ,ab"]);
-    assert!(a.prepare("SELECT AMOUNT(?) FROM T").is_err(), "§9.18 SR10h: of two functions");
+    assert_eq!(a.prepare("SELECT AMOUNT(?) FROM T").err().map(|e| e.code), Some(Code::SyntaxRule), "§9.18 SR10h: of two functions");
     let one = a.prepare("SELECT MONEY(?) FROM T").unwrap();
     assert_eq!(one.inputs().len(), 1, "of one function, its parameter's type");
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.18 SR6, §6.13 AR2, §6.1 AR1; §11.51
 /// GR2] a function is invoked, and a CAST to or from a distinct type made,
-/// only by one who holds EXECUTE on it, and the type named only by one who
-/// holds USAGE on it. MC/DC of the choice: B, holding EXECUTE on AMOUNT of
-/// YEN alone, invokes it of a YEN, and of a EUROS, whose function it holds
-/// no EXECUTE on, is refused (-104).
+/// only by one who holds EXECUTE on it. The type is named only by one who
+/// holds USAGE on it. MC/DC of the choice follows. B holds EXECUTE on
+/// AMOUNT of YEN alone, so invokes it of a YEN. Of a EUROS, whose function
+/// they hold no EXECUTE on, B is refused (-104).
 #[test]
 fn invoked_with_execute_9_18() {
     let (db, a) = overloaded();

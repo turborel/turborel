@@ -1,4 +1,4 @@
-//! Temporary tables [ISO/IEC 9075:1992 §4.9, §11.3, §14.3 GR3]: each
+//! Temporary tables [ISO/IEC 9075:1992 §4.9, §11.3, §14.3 GR3]. Each
 //! session's own rows of a table defined in a schema, what a commit does
 //! to them, and the rules temporary tables keep; and declared local
 //! temporary tables, a session's alone [§13.11].
@@ -8,7 +8,7 @@ use turborel::error::Code;
 
 use crate::common::{count, exec, sorted};
 
-/// Schema A: G, global temporary, ON COMMIT DELETE ROWS implicit; L,
+/// Schema A holds G, global temporary, ON COMMIT DELETE ROWS implicit; L,
 /// created local temporary, ON COMMIT PRESERVE ROWS; both keyed by K.
 fn temporary() -> Database {
     let db = Database::new();
@@ -74,7 +74,7 @@ fn a_read_only_transaction_writes_temporary_tables_13_8() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.8 SR4, SR5; §11.9 SR3,
 /// SR4] a foreign key, or a CHECK, of a table refers only to tables of the
-/// kinds it may: a global temporary table to global ones, a created local
+/// kinds it may, a global temporary table to global ones, a created local
 /// one to those or created local ones, a persistent one to none
 /// temporary; and one whose rows a commit keeps to none whose rows it
 /// deletes; else refused (SQLCODE -103).
@@ -108,8 +108,9 @@ fn which_tables_a_temporary_table_refers_to_11_8() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §10.3 SR2, §11.3 SR3, §21.3.8]
 /// privileges on a temporary table are granted as ALL PRIVILEGES alone; ON
 /// COMMIT is of a temporary table alone; [DESIGN] one names no engine or
-/// options, by CREATE TABLE or ALTER TABLE, nor an index of a method not
-/// built in; the Information Schema gives each table's kind; one is dropped as any is.
+/// options, by CREATE TABLE or ALTER TABLE, nor an index of a method not built
+/// in; the Information Schema gives each table's kind; one is dropped as any
+/// is.
 #[test]
 fn what_a_temporary_table_refuses_11_3() {
     let db = temporary();
@@ -140,7 +141,7 @@ fn open(dir: &std::path::Path) -> Database {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.9] a temporary table's
 /// definition is kept, through a crash and a clean close; its rows are
-/// never: written under the Strict policy with a durable log, which
+/// never kept. They are written under the Strict policy with a durable log, which
 /// refuses a table its engine would not keep, and after either the table
 /// is empty.
 #[test]
@@ -167,10 +168,10 @@ fn definitions_last_and_rows_do_not_4_9() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.11, §20.1] a declared local
 /// temporary table is the session's alone, named MODULE.T, its columns
-/// MODULE.T.C, with every privilege; its constraints hold, a foreign key
-/// to a created local temporary table among them; ON COMMIT PRESERVE ROWS keeps
-/// its rows, DELETE ROWS, implicit, empties them; it lasts the session,
-/// through rollbacks, and is declared once [SR1].
+/// MODULE.T.C, with every privilege; its constraints hold, a foreign key to a
+/// created local temporary table among them; ON COMMIT PRESERVE ROWS keeps its
+/// rows, DELETE ROWS, implicit, empties them; it lasts the session, through
+/// rollbacks, and is declared once [SR1].
 #[test]
 fn a_declared_table_is_the_sessions_13_11() {
     let db = temporary();
@@ -191,7 +192,7 @@ fn a_declared_table_is_the_sessions_13_11() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §10.3 SR1, §11.10 SR5, §11.18
-/// SR3, §11.19 SR5, §13.11 GR5, §11.9 SR3a] refused (SQLCODE -103): a
+/// SR3, §11.19 SR5, §13.11 GR5, §11.9 SR3a] refused (SQLCODE -103). A
 /// grant or revoke on a declared local temporary table, altering or
 /// dropping it, a view naming it, and a persistent table's CHECK reading
 /// it; it is in no view of the Information Schema; [DESIGN] no schema is
@@ -218,13 +219,13 @@ fn what_a_declared_table_refuses_13_11() {
     let tables = "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'MODULE'";
     assert_eq!(count(&s, tables), 0, "GR5");
     assert_eq!(db.schema("CREATE SCHEMA \"MODULE\" AUTHORIZATION A").err().map(|e| e.code), Some(Code::SyntaxRule));
-    assert!(s.prepare("DECLARE LOCAL TEMPORARY TABLE MODULE.F (K INTEGER)").is_err());
+    assert_eq!(s.prepare("DECLARE LOCAL TEMPORARY TABLE MODULE.F (K INTEGER)").err().map(|e| e.code), Some(Code::SyntaxRule));
     assert_eq!(count(&s, "SELECT K FROM MODULE.D"), 0);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.9; X3.135-1986 §7.3 GR3b] an instance not
-/// yet written reads as empty, through its index too; a failed statement
-/// on one is undone alone, the transaction going on; one is read and
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.9; X3.135-1986 §7.3 GR3b] an
+/// instance not yet written reads as empty, through its index too; a failed
+/// statement on one is undone alone, the transaction going on; one is read and
 /// written at every isolation level, by its index and its rows.
 #[test]
 fn an_instance_reads_and_writes_as_any_table_4_9() {
@@ -249,7 +250,7 @@ fn an_instance_reads_and_writes_as_any_table_4_9() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.4 SR6, SR8b; §13.11] the
 /// names without a schema's in a declaration are of the session's default
-/// schema, MODULE.T naming a declared table: its domain, the table its
+/// schema, MODULE.T naming a declared table, its domain, the table its
 /// foreign key references, and those its CHECK reads, and a domain it
 /// CASTs to.
 #[test]
@@ -271,7 +272,7 @@ fn names_in_a_declaration_5_4() {
     a.commit().unwrap();
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §14.3 GR3, GR4, GR5a]: at
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §14.3 GR3, GR4, GR5a]. At
 /// COMMIT, a temporary table of ON COMMIT DELETE ROWS is emptied before the
 /// deferred constraints are checked, so a row of it that breaks one does
 /// not roll the transaction back; one of PRESERVE ROWS keeps its rows, so

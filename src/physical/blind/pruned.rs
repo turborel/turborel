@@ -2,35 +2,34 @@
 //! above it (Abadi, Myers, DeWitt and Madden, "Materialization Strategies
 //! in a Column-Oriented DBMS", ICDE 2007, on late materialization).
 //!
-//! A scan read every column its statement uses, and each operator carried
-//! every column its input gave, so a column read only below, by a filter
-//! or as a join's key, was copied into each row of every join above it.
-//! A plan is now walked from the top with the columns of each operator's
-//! rows read above it, its own columns all. A scan reads those and the
-//! ones it is ordered by alone. A filter reads its condition's, a sort its
-//! keys', a grouping its groups' and its set functions', a join its
-//! keys' and its conditions', and a window its partitioning's, its
-//! ordering's and its calls' (`pruned/windowed.rs`, RULES.md D1245). A projection's column moved is read only if
-//! one above reads it; any other expression reads its columns whether or
-//! not it is read, so no error it raises is lost. An operator with a
-//! subquery is left as it is, with all it reads, as the subquery may read
-//! the row, and so is one of any other kind.
+//! A column read only below, by a filter or as a join's key, would else be
+//! copied into each row of every join above it. So a plan is walked from
+//! the top with the columns of each operator's rows read above it, its own
+//! columns all. A scan reads those and the ones it is ordered by alone. A
+//! filter reads its condition's, a sort its keys', a grouping its groups'
+//! and its set functions', and a join its keys' and its conditions'. A
+//! window reads its partitioning's, its ordering's and its calls'
+//! (`pruned/windowed.rs`, RULES.md D1245). A projection's column moved is
+//! read only if one above reads it. Any other expression reads its columns
+//! whether or not it is read, so no error it raises is lost. An operator
+//! with a subquery is left as it is, with all it reads, as the subquery may
+//! read the row, and so is one of any other kind.
 //!
-//! An operand of a join, or the input of a sort or a window, that gives a column
-//! neither it nor one above reads is put under a projection of its
-//! columns that gives that column null (`exec/batch/picks.rs`), or, if it
-//! is a projection of columns, gives null itself, so the join or the sort
-//! carries a vector of nulls in its place, which costs nothing to copy.
-//! The plan is pruned in place, so a deep plan's walk holds little on the
-//! stack. Every column keeps its place, so nothing above is
-//! renumbered, and the plan's own columns are as they were. EXPLAIN shows
-//! each such projection, the columns kept by name and the others as NULL
+//! An operand of a join, or the input of a sort or a window, may give a
+//! column neither it nor one above reads. It is put under a projection of
+//! its columns that gives that column null (`exec/batch/picks.rs`), or, if
+//! it is a projection of columns, gives null itself. So the join or the
+//! sort carries a vector of nulls in its place, which costs nothing to
+//! copy. The plan is pruned in place, so a deep plan's walk holds little on
+//! the stack. Every column keeps its place, so nothing above is renumbered,
+//! and the plan's own columns are as they were. EXPLAIN shows each such
+//! projection, the columns kept by name and the others as NULL
 //! (`pruned/named.rs`).
 //!
-//! A window under a projection, its input such a projection or a scan
-//! of some of its table's columns, is given
-//! the columns that hold a value alone, numbered anew, so a window run a
-//! row at a time carries no nulls (`pruned/narrowed.rs`, RULES.md D1245).
+//! A window under a projection, its input such a projection or a scan of
+//! some of its table's columns, is given the columns that hold a value
+//! alone, numbered anew. So a window run a row at a time carries no nulls
+//! (`pruned/narrowed.rs`, RULES.md D1245).
 //!
 //! A sort whose key is a column's own octets, made by the projection under
 //! it and read above by none, is keyed by the column in place
@@ -51,7 +50,7 @@ use crate::logical::Expr;
 use crate::value::Value;
 
 /// The columns of an operator's rows that may hold a value, the others
-/// null; none if not known here, so any may.
+/// null. It is none if not known here, so any may.
 type Live = Option<Vec<usize>>;
 
 /// A plan of no rows, left in a plan's place while it is moved.
@@ -85,7 +84,7 @@ impl PhysicalPlanner<'_> {
     }
 
     /// Prunes `plan`, of the widths `sizes`, of whose columns those above
-    /// read `needed`: the columns of its rows that may hold a value.
+    /// read `needed`, and gives the columns of its rows that may hold a value.
     fn pruned_in(&self, plan: &mut Plan, sizes: &Sized, needed: &[usize]) -> Live {
         match plan {
             Plan::SeqScan { .. } => scan_pruned(plan, needed),
@@ -124,7 +123,7 @@ impl PhysicalPlanner<'_> {
     }
 
     /// Prunes `plan`, an operator that reads every column of its inputs,
-    /// or of a kind not pruned here: each input as a plan of its own.
+    /// or of a kind not pruned here, each input as a plan of its own.
     fn read_whole(&self, plan: &mut Plan) -> Live {
         plan.each_input(&mut |input| self.prune(input));
         None
@@ -132,8 +131,8 @@ impl PhysicalPlanner<'_> {
 
     /// Prunes `operand`, of the widths `sizes`, an operand of a join or a
     /// sort's input, of whose columns it and those above read `reads`, and
-    /// gives null for each column it gives that none of them reads: a
-    /// projection of columns itself, any other under one. Its columns are
+    /// gives null for each column it gives that none of them reads. A
+    /// projection of columns gives it itself, and any other is put under one. Its columns are
     /// named for EXPLAIN alone.
     fn operand_pruned(&self, operand: &mut Plan, sizes: &Sized, reads: &[usize]) -> Live {
         let live = self.pruned_in(operand, sizes, reads)?;

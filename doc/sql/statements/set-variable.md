@@ -133,7 +133,7 @@ BEGIN DECLARE P, Q INTEGER; SET (P, Q) = (1, 2, 3); END;
 
 ```
 turborel: SQLCODE -811 (SQLSTATE 21000): the assigned row's subquery gives more than one row [ISO/IEC 9075:1992 §7.11 GR1; ISO/IEC 9075-4:2006 draft §14.5 SR1f]
-turborel: SQLCODE -103 (SQLSTATE 42000): a value of CHARACTER(4) cannot be stored in P (INTEGER) [ISO/IEC 9075-2:2023 §9.2 SR2] (at character 29)
+turborel: SQLCODE -103 (SQLSTATE 42000): a value of CHARACTER(4) cannot be stored in P (INTEGER) [ISO/IEC 9075-2:2023 §9.2 SR3] (at character 29)
 turborel: SQLCODE -103 (SQLSTATE 42000): 2 targets are assigned a row of degree 3 [ISO/IEC 9075-4:2006 draft §14.5 SR1b] (at character 28)
 ```
 

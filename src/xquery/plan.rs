@@ -1,18 +1,19 @@
 //! The plan a query is compiled to by its static analysis [XQuery
-//! §2.2.3.1], which its evaluation runs [XQuery §2.2.3.2]: the operation
-//! tree of the query's expressions with every name resolved in the
-//! static context, each variable a slot of a frame, each function call
-//! its function, each name test and constructor's name an expanded QName
-//! (`plan/op.rs`), and the prolog's declarations, with those of the
-//! library modules it imports [XQuery §4.11].
+//! §2.2.3.1], which its evaluation runs [XQuery §2.2.3.2]. It holds the
+//! operation tree of the query's expressions (`plan/op.rs`), with every
+//! name resolved in the static context. Each variable is a slot of a
+//! frame, each function call its function, and each name test and
+//! constructor's name an expanded QName. It also holds the prolog's
+//! declarations, with those of the library modules it imports [XQuery
+//! §4.11].
 //!
-//! \[DESIGN\] RULES.md D106: a plan is made once, as the statement is bound,
-//! shared by every evaluation of it and read by none but them; nothing in
-//! it changes as a query is evaluated. The functions and variables of
-//! every module of the query, the main module's and those of each library
-//! module imported at any remove, are one list of each, so a call or a
-//! reference is a place in it whichever module declares what it names;
-//! each declaration keeps the module it is of, whose static context its
+//! \[DESIGN\] RULES.md D106. A plan is made once, as the statement is
+//! bound. Every evaluation of it shares it, and nothing in it changes as a
+//! query is evaluated. The functions of every module of the query are one
+//! list, and so are the variables. That is the main module's and those of
+//! each library module imported at any remove. So a call or a reference is
+//! a place in a list, whichever module declares what it names. Each
+//! declaration keeps the module it is of, whose static context its
 //! evaluation reads (`ModuleContext`).
 
 mod op;
@@ -21,7 +22,7 @@ use std::sync::Arc;
 
 pub use op::{
     Arith, Axis, CallOp, Callee, CastTarget, Clause, CompareOp, ComputedElement, Content, DirectElement, FlworOp, NameOp, Namespace, Op,
-    OrderKey, Part, PathOp, PathStart, PiOp, QuantifiedOp, StaticNames, StepOp, StepTest, TypeswitchOp,
+    OrderKey, Part, PathOp, PathStart, PiContent, PiOp, PiTarget, QuantifiedOp, StaticNames, StepOp, StepTest, TypeswitchOp,
 };
 
 use super::analyze::InScopeSchema;
@@ -61,7 +62,7 @@ pub struct Plan {
 }
 
 /// What the evaluation reads of one module's static context [XQuery
-/// §2.1.1]: each module has its own [XQuery §4.11].
+/// §2.1.1]. Each module has its own [XQuery §4.11].
 #[derive(Debug, Clone)]
 pub struct ModuleContext {
     /// Its settings.
@@ -86,8 +87,8 @@ impl std::fmt::Debug for Plan {
 
 impl Plan {
     /// What the evaluation reads of the `module`th module's static
-    /// context: the main module's of 0, and of a place no library module
-    /// has, which no plan's declaration names.
+    /// context. It is the main module's of 0, and also of a place no
+    /// library module has, which no declaration of a plan names.
     pub(super) fn context(&self, module: usize) -> &ModuleContext {
         module.checked_sub(1).and_then(|at| self.libraries.get(at)).unwrap_or(&self.main)
     }
@@ -125,7 +126,7 @@ pub enum GlobalValue {
     /// The value passed in at this place of those passed [ISO/IEC
     /// 9075-14:2006 draft §6.18 GR1b].
     Passed(usize),
-    /// None: it is declared `external`, and no value is passed for it
+    /// None, as it is declared `external` and no value is passed for it
     /// [XQuery §4.14].
     Missing,
 }
@@ -150,7 +151,7 @@ pub struct Function {
 pub enum Implementation {
     /// Its body, its parameters the first slots of its frame.
     Body(Body),
-    /// \[EXTENSION\] An external function: the library's of its name and
+    /// \[EXTENSION\] An external function, the library's of its name and
     /// arity [XQuery §4.15].
     External(Arc<dyn XQueryFunction>),
 }
@@ -168,11 +169,11 @@ impl std::fmt::Debug for Implementation {
 /// §2.1.1, Appendix C.1].
 #[derive(Debug, Clone)]
 pub struct Settings {
-    /// Construction mode: whether it is `preserve` [XQuery §4.6].
+    /// Whether the construction mode is `preserve` [XQuery §4.6].
     pub(super) preserve: bool,
-    /// Copy-namespaces mode: whether it preserves [XQuery §4.9].
+    /// Whether the copy-namespaces mode preserves [XQuery §4.9].
     pub(super) copy_preserve: bool,
-    /// Copy-namespaces mode: whether it inherits.
+    /// Whether the copy-namespaces mode inherits.
     pub(super) copy_inherit: bool,
     /// The default collation [XQuery §4.4].
     pub(super) collation: Collator,
@@ -182,8 +183,8 @@ pub struct Settings {
 
 impl Settings {
     /// The settings of a static context no prolog has changed [XQuery
-    /// Appendix C.1]: construction mode preserve, copy-namespaces mode
-    /// preserve and inherit, the codepoint collation, no base URI.
+    /// Appendix C.1]. They are construction mode preserve, copy-namespaces
+    /// mode preserve and inherit, the codepoint collation, and no base URI.
     pub(super) fn initial() -> Settings {
         Settings { preserve: true, copy_preserve: true, copy_inherit: true, collation: Collator::codepoint(), base_uri: None }
     }

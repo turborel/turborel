@@ -1,7 +1,8 @@
-//! \[DESIGN\] A statement run (RULES.md D46, D212, D215, D219), echoed if
-//! ECHO says, refused if SAFE_UPDATES finds it changes every row, its own
-//! transaction if AUTOCOMMIT says, its rows written as the layout says, timed if asked;
-//! then ROW_COUNT, ERROR, SQLSTATE and the last error's variables set.
+//! \[DESIGN\] A statement run (RULES.md D46, D212, D215, D219). It is
+//! echoed if ECHO says, and refused if SAFE_UPDATES finds it changes every
+//! row. It is its own transaction if AUTOCOMMIT says. Its rows are written
+//! as the layout says, and it is timed if asked. Then ROW_COUNT, ERROR,
+//! SQLSTATE and the last error's variables are set.
 
 use std::io::Write;
 use std::time::Duration;
@@ -75,7 +76,7 @@ fn told(failure: &Failure, verbosity: Verbosity, sql: &str) -> String {
     }
 }
 
-/// The lines that tell `notice`: its SQLSTATE and message, then its
+/// The lines that tell `notice`, its SQLSTATE and message, then its
 /// detail and hint, if it has them.
 pub(super) fn notice_line(notice: &Notice) -> String {
     let first = format!("turborel: notice (SQLSTATE {}): {}", notice.sqlstate, notice.message);
@@ -120,8 +121,8 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
             Err(Wrong::Failed(failure)) => self.failed_statement(&failure, sql, typed),
         };
         if let Some(time) = elapsed {
-            // Nothing is left to tell a failure to write a failure to.
             let shown = crate::timing::line(time, self.connection.server_time().as_ref());
+            // Nothing is left to tell a failure to write a failure to.
             let _ = writeln!(self.err, "{shown}").and_then(|()| self.err.flush());
         }
         next
@@ -179,8 +180,8 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
         Ok(state)
     }
 
-    /// Sets the variables of `sql` succeeded, `state` its SQLSTATE and
-    /// rows; the names completion offers read again after a statement that
+    /// Sets the variables of `sql` succeeded, with its SQLSTATE and rows.
+    /// The names completion offers are read again after a statement that
     /// changes the schema, and the prompt's status after one that changes
     /// the session.
     fn succeeded(&mut self, sql: &str, (sqlstate, rows): &(String, Option<u64>)) {
@@ -224,7 +225,7 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
         self.tell(&msg, Next::Go)
     }
 
-    /// Runs `sql`, its rows kept; a failure told and its variables set.
+    /// Runs `sql`, its rows kept. A failure is told and its variables set.
     pub(super) fn kept(&mut self, sql: &str) -> Option<Kept> {
         let mut kept = Kept::default();
         match self.connection.query_into(sql, &mut kept) {
@@ -245,9 +246,9 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D212: a terse failure is its codes and
-    /// message; a verbose one adds the line of the statement where it is,
-    /// marked under its character; without a position, as by default.
+    /// Verifies: [DESIGN] RULES.md D212. A terse failure is its codes and
+    /// message. A verbose one adds the line of the statement where it is,
+    /// marked under its character. Without a position it is as by default.
     #[test]
     fn failures_are_told_as_verbosity_says() {
         let failure = Failure {
@@ -267,7 +268,7 @@ mod tests {
         assert_eq!(told(&nowhere, Verbosity::Verbose, sql), nowhere.to_string());
     }
 
-    /// Verifies: [DESIGN] RULES.md D187, D217: a notice is told by its
+    /// Verifies: [DESIGN] RULES.md D187, D217. A notice is told by its
     /// SQLSTATE and message, then its detail and hint, each on its own
     /// line, if it has them.
     #[test]

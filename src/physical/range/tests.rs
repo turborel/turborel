@@ -9,7 +9,7 @@ use crate::logical::{Cond, Expr, render_cond, render_expr};
 use crate::physical::CostModel;
 use crate::value::{ArithOp, CompOp, Decimal, Value};
 
-/// The names of a pair's columns: two of the left, then two of the right.
+/// The names of a pair's columns, two of the left, then two of the right.
 fn names() -> Vec<String> {
     ["A.X", "A.K", "B.Y", "B.K"].map(str::to_owned).to_vec()
 }
@@ -32,9 +32,9 @@ fn bound(b: Option<&Bound>) -> String {
     b.map_or_else(|| "-".to_owned(), |b| format!("{}{}", if b.closed { "=" } else { "" }, render_expr(&b.probe, &pair)))
 }
 
-/// What `conjuncts` search by, over two left columns, as text: the sorted
-/// value, each bound, the pruning comparison, the keys, the conjuncts
-/// searched and the rest.
+/// What `conjuncts` search by, over two left columns, as text. That is the
+/// sorted value, each bound, the pruning comparison, the keys, the
+/// conjuncts searched and the rest.
 fn shown(conjuncts: Vec<Cond>) -> Option<String> {
     let r = ranged(conjuncts, 2)?;
     let (pair, own) = (names(), names()[2..].to_vec());
@@ -54,10 +54,10 @@ fn shown(conjuncts: Vec<Cond>) -> Option<String> {
     ))
 }
 
-/// Verifies: [DESIGN] RULES.md D580: a band of a right column is its
-/// lower and upper bounds, closed or open, either way round as written;
-/// a band of a computed right value is one bound and the pruning
-/// comparison; a second bound of a side is the rest's.
+/// Verifies: [DESIGN] RULES.md D580. A band of a right column is its
+/// lower and upper bounds, closed or open, either way round as written.
+/// A band of a computed right value is one bound and the pruning
+/// comparison. A second bound of a side is the rest's.
 #[test]
 fn bands_are_bounds_of_the_sorted_value() {
     let band = vec![cmp(col(2), CompOp::Ge, plus(col(0), -5)), cmp(plus(col(0), 5), CompOp::Gt, col(2))];
@@ -71,9 +71,9 @@ fn bands_are_bounds_of_the_sorted_value() {
     assert!(parted.starts_with("B.Y [A.X A.K] - keys 0 searched 2 rest B.Y > A.K"), "{parted}");
 }
 
-/// Verifies: [DESIGN] RULES.md D580: an equality of a column of each
-/// operand is a key; conjuncts of one operand alone, or of `<>`, are the
-/// rest's; conjuncts of no comparison by order are no range join's.
+/// Verifies: [DESIGN] RULES.md D580. An equality of a column of each
+/// operand is a key. Conjuncts of one operand alone, or of `<>`, are the
+/// rest's. Conjuncts of no comparison by order are no range join's.
 #[test]
 fn keys_and_the_rest_are_parted() {
     let conjuncts = vec![
@@ -90,8 +90,8 @@ fn keys_and_the_rest_are_parted() {
     assert!(shown(Vec::new()).is_none());
 }
 
-/// Verifies: [DESIGN] RULES.md D580: a value of no column, or of an outer
-/// reference or CASE, is compared by no search; one of negation and CAST
+/// Verifies: [DESIGN] RULES.md D580. A value of no column, or of an outer
+/// reference or CASE, is compared by no search. One of negation and CAST
 /// is.
 #[test]
 fn values_computed_once_a_row_alone_are_searched() {
@@ -109,8 +109,8 @@ fn period(op: PeriodOperator, written: [bool; 2], args: Vec<Expr>) -> Cond {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.20 GR4a v, GR4b]; [DESIGN] RULES.md
-/// D581: each predicate of two `<period reference>`s, and CONTAINS of a
-/// point, is its comparisons; one of a written period, or another
+/// D581. Each predicate of two `<period reference>`s, and CONTAINS of a
+/// point, is its comparisons. One of a written period, or another
 /// condition, stays whole.
 #[test]
 fn period_predicates_are_their_comparisons_8_20() {
@@ -134,7 +134,7 @@ fn period_predicates_are_their_comparisons_8_20() {
     assert_eq!(expanded_periods(vec![other.clone(), Cond::Not(Box::new(other))]).len(), 2);
 }
 
-/// Verifies: [DESIGN] RULES.md D580: a range join's cost grows more with
+/// Verifies: [DESIGN] RULES.md D580. A range join's cost grows more with
 /// the rows it sorts than with those that search, and a pruning
 /// comparison adds to it.
 #[test]

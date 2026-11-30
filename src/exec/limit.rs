@@ -1,7 +1,8 @@
-//! [ISO/IEC 9075-2:2023 §7.17 GR6, GR7] OFFSET and FETCH FIRST run: the
-//! counts evaluated once, as the rows are first asked for, then the first
-//! rows of the input passed over and the rest kept up to the count, in
-//! their order, and of WITH TIES the peers of the last kept after it. Of
+//! [ISO/IEC 9075-2:2023 §7.17 GR6, GR7] OFFSET and FETCH FIRST, run. The
+//! counts are evaluated once, as the rows are first asked for. Then the
+//! first rows of the input are passed over and the rest kept up to the
+//! count, in their order, and of WITH TIES the peers of the last kept
+//! after it. Of
 //! an input that can raise no exception, no row past those kept is read,
 //! so an input that gives its rows as it reads them, as a scan in an
 //! index's order does, reads no more, and a sort or a scan in an order is
@@ -50,16 +51,16 @@ pub(super) fn limited(plan: Plan, db: &Db, tx: TxId) -> RowIter {
 }
 
 /// The rows `limit` keeps of the input `rows` gives, told how many of its
-/// first rows are asked for, if it is known, read to its end if `drain`;
-/// its counts evaluated with `subqueries`, a percentage's rows held in
-/// `space`.
+/// first rows are asked for, if it is known, and read to its end if
+/// `drain`. Its counts are evaluated with `subqueries`, and a percentage's
+/// rows are held in `space`.
 ///
 /// # Errors
 ///
 /// SQLSTATE 2201X if the offset is below 0 [GR6b], 2201W if the count of
 /// FETCH FIRST is below 1 [GR7c], either null as well, being no number of
-/// rows; their evaluation's; of a percentage, the input's, and holding its
-/// rows'.
+/// rows. Their evaluation's, and of a percentage, the input's and holding
+/// its rows'.
 fn kept(
     limit: &Limit,
     subqueries: &dyn Subqueries,
@@ -110,8 +111,8 @@ impl Rule {
     };
 }
 
-/// The count `e`, evaluated with `subqueries`, as `rule` says it must be: a
-/// number of rows, past `usize::MAX` that.
+/// The count `e`, evaluated with `subqueries`, as `rule` says it must be.
+/// It is a number of rows, or `usize::MAX` if it is greater.
 pub(super) fn count(e: &Expr, subqueries: &dyn Subqueries, rule: &Rule) -> Result<usize> {
     let v = eval(e, &Vec::new(), subqueries)?;
     if v.is_null() {
@@ -136,9 +137,9 @@ struct Ties {
 }
 
 /// The rows of `rows` past the first `skip`, at most `left` of them if
-/// given, and of `ties` the peers of the last of those after it; an error
-/// passed on as it comes; then, if `drain`, the rest read, the first error
-/// among them given.
+/// given, and of `ties` the peers of the last of those after it. An error
+/// is passed on as it comes. Then, if `drain`, the rest are read, and the
+/// first error among them is given.
 struct Limited {
     rows: RowIter,
     skip: usize,
@@ -183,7 +184,7 @@ impl Limited {
     }
 
     /// Once the count is kept, the next row if it is a peer of the last
-    /// kept [GR7d i]; else none, and no row more is read.
+    /// kept [GR7d i], or else none, and no row more is read.
     fn peer(&mut self) -> Option<Result<Row>> {
         let ties = self.ties.as_mut()?;
         let last = ties.last.as_ref()?;
@@ -197,7 +198,7 @@ impl Limited {
     }
 }
 
-// Unit tests: the rows kept of each count, each count refused, the peers
+// Unit tests of the rows kept of each count, each count refused, the peers
 // of WITH TIES and a percentage's count (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

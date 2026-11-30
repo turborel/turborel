@@ -20,7 +20,7 @@ const EQUALS: char = '=';
 
 impl Parser {
     /// `DirAttributeList` [XQuery Appendix A.1 \[97\]], to the `>` or `/>`
-    /// after it, which is not read: each attribute after whitespace.
+    /// after it, which is not read. Each attribute comes after whitespace.
     pub(super) fn dir_attribute_list(&mut self) -> Result<Vec<DirAttribute>> {
         let mut attributes: Vec<DirAttribute> = Vec::new();
         loop {
@@ -47,7 +47,7 @@ impl Parser {
         }
     }
 
-    /// `DirAttributeValue` [XQuery Appendix A.1 \[98\]]: its parts between
+    /// `DirAttributeValue` [XQuery Appendix A.1 \[98\]], its parts between
     /// its quotes, the quote doubled standing for one.
     fn dir_attribute_value(&mut self) -> Result<Vec<AttributeValuePart>> {
         let start = self.lexer.position();
@@ -86,8 +86,8 @@ impl Parser {
         Ok(parts)
     }
 
-    /// The next character of an attribute value begun at `start`: a
-    /// `QuotAttrContentChar` or `AposAttrContentChar`, no `<` [XQuery
+    /// The next character of an attribute value begun at `start`. It is a
+    /// `QuotAttrContentChar` or `AposAttrContentChar`, so no `<` [XQuery
     /// Appendix A.2.1 \[149\], \[150\]].
     fn attribute_char(&mut self, start: usize) -> Result<char> {
         let at = self.lexer.position();
@@ -130,8 +130,8 @@ fn declared_prefix(name: &QName) -> Option<&str> {
     }
 }
 
-/// The value of an attribute's parts, if it is a `URILiteral`: no part
-/// an enclosed expression [XQuery §3.7.1.2].
+/// The value of an attribute's parts, if it is a `URILiteral`, so that no
+/// part is an enclosed expression [XQuery §3.7.1.2].
 fn uri_literal(value: &[AttributeValuePart]) -> Option<String> {
     let mut uri = String::new();
     for part in value {
@@ -145,9 +145,9 @@ fn uri_literal(value: &[AttributeValuePart]) -> Option<String> {
 }
 
 /// The static error of binding `prefix`, the empty string for the
-/// default namespace, to `uri`, with its reason [XQuery §3.7.1.2]: the
+/// default namespace, to `uri`, with its reason [XQuery §3.7.1.2]. The
 /// prefixes `xml` and `xmlns` are bound once and for all, and no other is
-/// bound to `xml`'s namespace \[err:XQST0070\]; and a prefix is undeclared
+/// bound to `xml`'s namespace \[err:XQST0070\]. A prefix is undeclared
 /// only by Namespaces in XML 1.1, which XML 1.0's lexical rules do not
 /// follow \[err:XQST0085\].
 fn namespace_errors(prefix: &str, uri: &str, version: Version) -> Option<(ErrorCode, &'static str)> {

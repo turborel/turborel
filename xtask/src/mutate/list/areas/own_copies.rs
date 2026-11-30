@@ -1,7 +1,8 @@
 //! The mutations of the copies a session keeps of what its statements
-//! share (RULES.md R-TEST-9, D780, D781): its snapshot of the definitions,
-//! taken again only once one is published, and a prepared statement's copy
-//! of what its place keeps, copied again only once the place changes.
+//! share (RULES.md R-TEST-9, D780, D781) cover its snapshot of the
+//! definitions, taken again only once one is published, and a prepared
+//! statement's copy of what its place keeps, copied again only once the
+//! place changes.
 
 use super::super::{Mutation, Package};
 

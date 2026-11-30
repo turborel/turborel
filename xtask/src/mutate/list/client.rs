@@ -1,5 +1,5 @@
-//! The mutations of the client library (RULES.md R-TEST-9, D200 to
-//! D206): pipelines' windows and skipping, several servers and their
+//! The mutations of the client library (RULES.md R-TEST-9, D200 to D206)
+//! cover pipelines' windows and skipping, several servers and their
 //! roles, TLS by mode and channel binding, the SCRAM key cache and its
 //! HMAC, the pool's bound, reset, check and lifetime, and the settings'
 //! layers, password file and URI. Those caught by tests against a server

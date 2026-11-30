@@ -41,7 +41,7 @@ fn exact(precision: u32, scale: u32, spelled: Spelled) -> DataType {
     DataType::Exact { precision, scale, spelled }
 }
 
-/// The columns of the declared-type samples: SMALLINT, BIGINT, DECIMAL,
+/// The columns of the declared-type samples, SMALLINT, BIGINT, DECIMAL,
 /// REAL, DOUBLE PRECISION and a distinct type, each told.
 fn declared_columns() -> Vec<Column> {
     let column =

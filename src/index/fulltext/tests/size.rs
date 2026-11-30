@@ -1,13 +1,13 @@
-//! A unit test of the space the index takes: postings of many short
-//! documents of a few common words (RULES.md R-TEST-1).
+//! A unit test of the space the index takes for the postings of many
+//! short documents of a few common words (RULES.md R-TEST-1).
 
 use super::*;
 
 /// The documents of the size test.
 const DOCUMENTS: u64 = 100_000;
-/// The most bytes of pages a posting may take, measured at 35.6 with
-/// blocks of postings, numbered documents and their entries; one row of
-/// entries for each posting took 72.4.
+/// The most bytes of pages a posting may take. Blocks of postings keep
+/// it under this bound, where one row of entries for each posting would
+/// not.
 const MOST_BYTES_PER_POSTING: u64 = 38;
 
 /// Verifies: [DESIGN] RULES.md D86, space: 100,000 short documents of a

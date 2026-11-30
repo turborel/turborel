@@ -14,8 +14,9 @@ use crate::memory::{MemoryBudget, Reservation};
 /// limit therefore bounds its nonempty levels by this bit length.
 const LEVELS: u32 = usize::BITS.saturating_sub(MAX_PARTS.leading_zeros());
 const CHILDREN: usize = 2;
-/// The 4–128-edge preparation benchmark first showed an intersection
-/// gain beyond noise at 64 edges. Smaller boundaries retain linear scans.
+/// \[DESIGN\] The fewest edges of a ring for which the trees repay
+/// building them, the crossover the geometry benchmark finds (RULES.md
+/// D85). Smaller boundaries keep linear scans.
 const MIN_EDGES: usize = 64;
 
 struct Edge {
@@ -184,7 +185,7 @@ fn visit<T: Tally>(edges: &[Edge], ray: &mut Ray, depth: u32, tally: &mut T) -> 
     visit(right, ray, next, tally)
 }
 
-/// A count of the edges a ray tests: a number, or nothing kept, so a
+/// A count of the edges a ray tests. It is a number, or nothing kept, so a
 /// location that is not counted pays nothing for it.
 pub(super) trait Tally {
     fn tested(&mut self);

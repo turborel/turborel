@@ -1,7 +1,7 @@
 //! The mutations of the groups a FETCH FIRST with no ORDER BY asks of a
-//! grouping (RULES.md R-TEST-9, D1215): how many it is asked for, the
-//! groups a grouping alone stops at, and the groups a part fixes and
-//! tells its input.
+//! grouping (RULES.md R-TEST-9, D1215) cover how many it is asked for,
+//! the groups a grouping alone stops at, and the groups a part fixes
+//! and tells its input.
 
 use super::super::{Mutation, Package};
 

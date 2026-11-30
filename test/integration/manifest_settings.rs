@@ -1,9 +1,9 @@
 //! \[EXTENSION\] Settings an extension's manifest declares and reads
 //! (RULES.md D280 to D282), with a real process of the example plug-in
-//! (`plugin/examples/plugin_example`): declared by CREATE EXTENSION, set
-//! and shown as built-in settings are, told the program with its calls,
-//! a session's own over the database's, changed by ALTER EXTENSION ...
-//! UPDATE and retired by DROP EXTENSION.
+//! (`plugin/examples/plugin_example`). They are declared by CREATE
+//! EXTENSION, and set and shown as built-in settings are. They are told the
+//! program with its calls, a session's own over the database's. They are
+//! changed by ALTER EXTENSION ... UPDATE and retired by DROP EXTENSION.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -17,7 +17,8 @@ SETTING DEPTH TYPE INTEGER MIN 1 MAX 10 DEFAULT 3 SCOPE SESSION DESCRIPTION 'How
 SETTING MODE TYPE CHOICE CHOICES (FAST, SAFE) DEFAULT 'SAFE';
 READS SETTINGS ('SESSION.TIME_ZONE');
 ";
-/// The settings of version 2.0.0: MODE gone, VERBOSE new, DEPTH kept.
+/// The settings of version 2.0.0, with MODE gone, VERBOSE new and DEPTH
+/// kept.
 const SETTINGS_2: &str = "\
 SETTING DEPTH TYPE INTEGER MIN 1 MAX 20 DEFAULT 3 SCOPE SESSION;
 SETTING VERBOSE TYPE SWITCH;
@@ -47,13 +48,13 @@ fn told(s: &Session, name: &str) -> String {
     rows(s, &format!("VALUES (SETTING_OF('{name}'))")).unwrap().join(",")
 }
 
-/// Verifies: [EXTENSION] RULES.md D280 to D282: CREATE EXTENSION declares
+/// Verifies: [EXTENSION] RULES.md D280 to D282. CREATE EXTENSION declares
 /// its manifest's settings under its name, shown in
 /// INFORMATION_SCHEMA.SETTINGS and, with the built-in one it reads, in
-/// EXTENSION_OBJECTS; its program reads each with its calls: a session's
-/// own value of a SESSION setting in that session's calls alone, the
-/// database's value of a DATABASE one in every session's, a built-in one
-/// its READS SETTINGS names, and none it does not.
+/// EXTENSION_OBJECTS. Its program reads each with its calls. It reads a
+/// session's own value of a SESSION setting in that session's calls alone,
+/// and the database's value of a DATABASE one in every session's. It reads
+/// a built-in one its READS SETTINGS names, and none it does not.
 #[test]
 fn an_extensions_settings_are_set_and_told_by_scope() {
     let (_scratch, db) = declared("manifest-settings-scopes", SETTINGS_1);
@@ -75,7 +76,7 @@ fn an_extensions_settings_are_set_and_told_by_scope() {
     assert_eq!(rows(&s, objects).unwrap(), ["SETTING,EXAMPLE.DEPTH", "SETTING,EXAMPLE.MODE", "READS SETTING,SESSION.TIME_ZONE"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D280, D282: a value not of a setting's
+/// Verifies: [EXTENSION] RULES.md D280, D282. A value not of a setting's
 /// type, out of its range or no choice of it is refused as a built-in
 /// setting's is (SQLCODE -301); a session sets no DATABASE setting for
 /// itself; and the program sets no setting but its own, another
@@ -98,10 +99,10 @@ fn values_and_writers_an_extensions_settings_refuse() {
     assert_eq!(told(&s, "EXAMPLE.DEPTH"), "3");
 }
 
-/// Verifies: [EXTENSION] RULES.md D280: ALTER EXTENSION ... UPDATE
-/// declares its new manifest's settings: one kept keeps the database's
-/// value if it is still of its type, one dropped is gone, one new is at
-/// its default; DROP EXTENSION retires them all, and one created again
+/// Verifies: [EXTENSION] RULES.md D280. ALTER EXTENSION ... UPDATE
+/// declares its new manifest's settings. One kept keeps the database's
+/// value if it is still of its type. One dropped is gone, and one new is
+/// at its default. DROP EXTENSION retires them all, and one created again
 /// starts from its default.
 #[test]
 fn update_and_drop_change_an_extensions_settings() {
@@ -126,7 +127,7 @@ fn update_and_drop_change_an_extensions_settings() {
     assert_eq!(rows(&s, names).unwrap(), ["EXAMPLE.DEPTH,3", "EXAMPLE.VERBOSE,OFF"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D280, D281: a manifest whose setting
+/// Verifies: [EXTENSION] RULES.md D280, D281. A manifest whose setting
 /// takes a default not of its values, MIN past MAX, or reads a setting
 /// not built in is refused by CREATE EXTENSION (SQLSTATE 38T06).
 #[test]
@@ -145,9 +146,9 @@ fn a_manifest_of_wrong_settings_is_refused() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D280: the database's value of an
+/// Verifies: [EXTENSION] RULES.md D280. The database's value of an
 /// extension's setting is kept with the definitions, as a built-in
-/// setting's is: the database opened again from its files declares the
+/// setting's is. The database opened again from its files declares the
 /// setting as it makes the extension again, with the value set.
 #[test]
 fn an_extensions_setting_is_kept_with_the_database() {

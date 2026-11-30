@@ -1,4 +1,4 @@
-//! Declared types over a real connection (RULES.md D396): a client
+//! Declared types over a real connection (RULES.md D396). A client
 //! granted `declared-types` is told each column's declared type in a
 //! Description and a Prepared, and one not granted it reads the bytes it
 //! always read.
@@ -30,7 +30,7 @@ fn database() -> Database {
     db
 }
 
-/// The name and the text of each declared type T's columns have; FLOAT(20)
+/// The name and the text of each declared type T's columns have. FLOAT(20)
 /// is held as FLOAT(24), the precision of its values.
 fn expected() -> Vec<(&'static str, &'static str)> {
     vec![
@@ -74,10 +74,10 @@ fn described(server: &Running, capabilities: &[&str], sql: &str) -> (Vec<u8>, Ve
     (frame(&mut raw), frame(&mut raw))
 }
 
-/// Verifies: [DESIGN] RULES.md D396: a client not granted
+/// Verifies: [DESIGN] RULES.md D396. A client not granted
 /// `declared-types` is sent a Description with no tail, its columns of
 /// no declared type, and a client granted it the same bytes, then tag 19
-/// and the declared type of each column; the rows are the same bytes for
+/// and the declared type of each column. The rows are the same bytes for
 /// both, as values are written as ever.
 #[test]
 fn declared_types_are_told_only_to_a_client_that_asks() {
@@ -98,11 +98,11 @@ fn declared_types_are_told_only_to_a_client_that_asks() {
     assert_eq!(told_rows, plain_rows, "values as ever");
 }
 
-/// Verifies: [DESIGN] RULES.md D396: a statement prepared, and described
+/// Verifies: [DESIGN] RULES.md D396. A statement prepared, and described
 /// again by Describe, carries the declared type of each column to a
-/// client granted `declared-types`, as the client asks by default; a
+/// client granted `declared-types`, as the client asks by default. A
 /// column's type is written as declared then, and as its tag says to a
-/// client that asked for nothing; a statement with no columns carries no
+/// client that asked for nothing. A statement with no columns carries no
 /// tail.
 #[test]
 fn the_client_asks_for_declared_types_and_shows_them() {
@@ -130,12 +130,12 @@ fn offering(server: &Running, offer: Offer) -> turborel_client::connection::Conn
     turborel_client::connection::Connection::open_offering(stream, ("Z", &mut Trust), offer).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D396: the library manual's example, a
+/// Verifies: [DESIGN] RULES.md D396. The library manual's example, a
 /// prepared VALUES of a CAST to INTEGER and one to DECIMAL(9,2), whose
 /// columns are written as declared to a client granted `declared-types`,
-/// and as their tags say to one that asked for nothing; a UNION of two
+/// and as their tags say to one that asked for nothing. A UNION of two
 /// INTEGER columns is INTEGER, and of INTEGER and SMALLINT a type
-/// computed. Regression test: the VALUES was NUMERIC(10,0) and
+/// computed. Regression test (R-TEST-7). The VALUES was NUMERIC(10,0) and
 /// NUMERIC(9,2) whether told or not, which the manual's example did not
 /// say.
 #[test]

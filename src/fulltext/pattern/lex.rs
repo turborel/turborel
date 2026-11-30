@@ -1,6 +1,6 @@
 //! The lexical items of a search pattern [ISO/IEC 13249-2:2002 (CD, SC32
-//! N0640) §5.3.1 Description 3]: key words and language names, quoted
-//! words, phrases and names, unsigned integers and the symbols `(`, `)`,
+//! N0640) §5.3.1 Description 3]. They are key words and language names,
+//! quoted words, phrases and names, unsigned integers and the symbols `(`, `)`,
 //! `,`, `|` and `&`. White space separates items and is otherwise not
 //! significant [§4.2.1 NOTE 1].
 
@@ -201,8 +201,8 @@ fn number(first: char, chars: &mut Chars<'_>, at: usize) -> Result<u64> {
     digits.parse().map_err(|_| invalid(at, &format!("[ISO/IEC 13249-2:2002 §5.3.1 Description 3] {digits} is too large a count")))
 }
 
-/// The key word or name whose first letter is `first`: letters, digits
-/// and `_`.
+/// The key word or name whose first letter is `first`. It is made of
+/// letters, digits and `_`.
 fn name(first: char, chars: &mut Chars<'_>) -> String {
     let mut out = String::from(first);
     while let Some((c, _)) = chars.next_if(|(c, _)| c.is_alphanumeric() || *c == '_') {

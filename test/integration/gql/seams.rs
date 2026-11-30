@@ -1,5 +1,5 @@
-//! What a GQL MATCH shares with GRAPH_TABLE (RULES.md D144): CHEAPEST
-//! and the path functions, restrictors over whole paths, group
+//! What a GQL MATCH shares with GRAPH_TABLE (RULES.md D144). That is
+//! CHEAPEST and the path functions, restrictors over whole paths, group
 //! variables' aggregates, a graph's definer's rights, and the identities
 //! a data-modifying statement reads and draws.
 
@@ -11,7 +11,7 @@ fn sys(s: &Session, text: &str) -> Vec<String> {
     direct(s, &format!("EXECUTE GQL ON GRAPH SYS_GRAPH '{}'", text.replace('\'', "''")))
 }
 
-/// Verifies: [EXTENSION] graph standard §6.9, [GS §7.2]: ANY CHEAPEST
+/// Verifies: [EXTENSION] graph standard §6.9, [GS §7.2]. ANY CHEAPEST
 /// keeps the path of least COST, and each path function reads the path
 /// a MATCH binds.
 #[test]
@@ -27,7 +27,7 @@ fn cheapest_and_path_functions_6() {
     assert_eq!(cyclic, ["FALSE,TRUE"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §6, [GS §6.4]: a restrictor holds
+/// Verifies: [EXTENSION] graph standard §6, [GS §6.4]. A restrictor holds
 /// of the whole path, its fixed edges among the quantified ones'.
 #[test]
 fn restrictors_hold_of_the_whole_path_6() {
@@ -37,7 +37,7 @@ fn restrictors_hold_of_the_whole_path_6() {
     assert_eq!(count("ACYCLIC"), ["2"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §6, [GS §6.5]: an aggregate of a
+/// Verifies: [EXTENSION] graph standard §6, [GS §6.5]. An aggregate of a
 /// group variable's property reads that row's group, and COUNT its
 /// elements.
 #[test]
@@ -50,7 +50,7 @@ fn group_variables_aggregate_6() {
     assert_eq!(got, ["Cy,150.00,2,100.00"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §20, [GS §5]: a graph of definer's
+/// Verifies: [EXTENSION] graph standard §20, [GS §5]. A graph of definer's
 /// rights is read by GQL_TABLE with SELECT on the graph alone.
 #[test]
 fn definer_rights_reach_gql_20() {
@@ -65,7 +65,7 @@ fn definer_rights_reach_gql_20() {
     assert!(code < 0);
 }
 
-/// Verifies: [EXTENSION] graph standard §4.2: an INSERT of two nodes of
+/// Verifies: [EXTENSION] graph standard §4.2. An INSERT of two nodes of
 /// equal values takes each one's identity from its own row, so the edge
 /// between them joins two nodes.
 #[test]
@@ -79,7 +79,7 @@ fn equal_nodes_keep_their_own_identities_4_2() {
     assert_eq!(direct(&s, "SELECT COUNT(*) FROM PERSON"), ["4"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §12, [P2 §5.1]: an inline CALL
+/// Verifies: [EXTENSION] graph standard §12, [P2 §5.1]. An inline CALL
 /// whose procedure modifies data runs once for each row of the binding
 /// table, rows of equal values each their own.
 #[test]

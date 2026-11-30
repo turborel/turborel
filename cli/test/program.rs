@@ -12,9 +12,10 @@ fn program(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_turborel")).args(args).env_remove(turborel_cli::PASSWORD_VARIABLE).output().unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D46: `turborel --help` prints its usage and
-/// succeeds, `--version` the release; a wrong command line fails, saying
-/// why; so does a server not reached, at each of its host's addresses.
+/// Verifies: [DESIGN] RULES.md D46. `turborel --help` prints its usage and
+/// succeeds, and `--version` the release. A wrong command line fails,
+/// saying why. So does a server not reached, at each of its host's
+/// addresses.
 #[test]
 fn the_program_prints_its_usage_or_what_is_wrong() {
     let help = program(&["--help"]);
@@ -36,7 +37,7 @@ fn the_program_prints_its_usage_or_what_is_wrong() {
 }
 
 /// `turborel` run with `args`, the platform's certificate authorities those
-/// of the file `roots`, as the environment's SSL_CERT_FILE names it: so
+/// of the file `roots`, as the environment's SSL_CERT_FILE names it. So
 /// what the platform trusts is the test's, whatever the machine's.
 fn trusting(roots: &Path, args: &[&str]) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_turborel"));
@@ -44,10 +45,10 @@ fn trusting(roots: &Path, args: &[&str]) -> Output {
     command.output().unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D26, D46: `--tls-system-roots` trusts the
+/// Verifies: [DESIGN] RULES.md D26, D46. `--tls-system-roots` trusts the
 /// platform's certificate authorities, alone or beside the file `--tls`
-/// names: a server whose authority the platform trusts is reached without
-/// the file; one whose authority it does not is reached only with it. A
+/// names. A server whose authority the platform trusts is reached without
+/// the file. One whose authority it does not is reached only with it. A
 /// platform's store that cannot be read, or holds no certificate, is a
 /// failure that says so.
 #[test]
@@ -78,7 +79,7 @@ fn the_platforms_authorities_are_trusted_when_asked() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1]; [DESIGN] RULES.md D46: the program
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1]; [DESIGN] RULES.md D46. The program
 /// runs its statements over a connection, shows their results, and exits
 /// successfully only if every one succeeded.
 #[test]
@@ -96,10 +97,11 @@ fn the_program_runs_statements() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §14.3 GR5a, §20.1 GR2a];
-/// [DESIGN] RULES.md D46: a run whose statements succeed but whose commit, as the program
-/// ends the session, fails, a deferred constraint not satisfied, fails,
-/// saying why (SQLSTATE 40002); nothing is committed. Regression test
-/// (R-TEST-7): the program exited successfully, the commit's failure lost.
+/// [DESIGN] RULES.md D46. A run whose statements succeed but whose commit
+/// fails, as the program ends the session, a deferred constraint not
+/// satisfied, fails, saying why (SQLSTATE 40002). Nothing is committed.
+/// Regression test (R-TEST-7). The program exited successfully, the
+/// commit's failure lost.
 #[test]
 fn a_commit_that_fails_at_the_end_fails_the_run() {
     let db = Database::new();
@@ -114,8 +116,8 @@ fn a_commit_that_fails_at_the_end_fails_the_run() {
     assert!(session.open_cursor("SELECT K FROM U").unwrap().fetch().unwrap().is_none(), "nothing committed");
 }
 
-/// Verifies: [DESIGN] RULES.md D44, D46: Ctrl-C (SIGINT) cancels the
-/// statement running; the run, not typed, ends there, and fails.
+/// Verifies: [DESIGN] RULES.md D44, D46. Ctrl-C (SIGINT) cancels the
+/// statement running. The run, not typed, ends there, and fails.
 #[cfg(unix)]
 #[test]
 fn ctrl_c_cancels_the_statement_running() {
@@ -123,25 +125,30 @@ fn ctrl_c_cancels_the_statement_running() {
     use std::time::{Duration, Instant};
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER)").unwrap();
+    // A procedure that never ends, so no machine is fast enough to finish
+    // it before Ctrl-C. Each turn reads a row of T, where a cancel is seen.
+    let spin = "CREATE PROCEDURE SPIN () READS SQL DATA
+         BEGIN
+           DECLARE N INTEGER;
+           WHILE 1 = 1 DO
+             SELECT K INTO N FROM T;
+           END WHILE;
+         END";
+    db.session("X").run(spin).unwrap();
     let server = start(&db, &[]);
     let port = server.address.port().to_string();
-    let mut args = vec!["-p", &port, "-U", "X", "-c", "INSERT INTO T VALUES (1)"];
-    // 1024 rows: their cube is too many to count before Ctrl-C.
-    args.extend(std::iter::repeat_n(["-c", "INSERT INTO T SELECT K FROM T"], 10).flatten());
-    args.extend(["-c", "SELECT COUNT(*) FROM T A, T B, T C", "-c", "SELECT 1 FROM T"]);
+    let args = ["-p", &port, "-U", "X", "-c", "INSERT INTO T VALUES (1)", "-c", "CALL SPIN()", "-c", "SELECT 1 FROM T"];
     let mut child = Command::new(env!("CARGO_BIN_EXE_turborel"))
-        .args(&args)
+        .args(args)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
         .unwrap();
     let mut out = BufReader::new(child.stdout.take().unwrap());
-    for _ in 0..11 {
-        let mut line = String::new();
-        out.read_line(&mut line).unwrap();
-        assert_eq!(line, "OK\n");
-    }
-    // Ctrl-C until the count is cancelled: one sent before it begins
+    let mut line = String::new();
+    out.read_line(&mut line).unwrap();
+    assert_eq!(line, "OK\n");
+    // Ctrl-C until the call is cancelled, as one sent before it begins
     // cancels nothing.
     let deadline = Instant::now() + Duration::from_secs(30);
     let status = loop {
@@ -161,9 +168,9 @@ fn ctrl_c_cancels_the_statement_running() {
     assert_eq!(rest, "", "the run ended there");
 }
 
-/// Verifies: [DESIGN] RULES.md D46, D1148: Ctrl-C (SIGINT) during an import
+/// Verifies: [DESIGN] RULES.md D46, D1148. Ctrl-C (SIGINT) during an import
 /// over several connections cancels every job, not the first connection
-/// alone: the import stops short of the file's rows, told once, and the
+/// alone. The import stops short of the file's rows, told once, and the
 /// run fails.
 #[cfg(unix)]
 #[test]
@@ -175,7 +182,7 @@ fn ctrl_c_cancels_each_job_of_an_import() {
     let server = start(&db, &[]);
     let scratch = turborel_test_support::Scratch::new("cli-jobs-ctrl-c");
     let path = scratch.path("rows.csv");
-    // A row committed at a time: too many to import before Ctrl-C.
+    // A row committed at a time, so too many to import before Ctrl-C.
     let all = 300_000_u32;
     let text = (1..=all).fold(String::new(), |mut text, k| {
         writeln!(text, "{k}").unwrap();

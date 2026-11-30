@@ -2,13 +2,14 @@
 
 [Contents](README.md)
 
-A node's replication is made of four parts: the transport that carries
-its group's frames, the journal that keeps its records durable, the
-state transfer that brings a replica far behind up to date, and the
+A node's replication is made of four parts. They are the transport that
+carries its group's frames, the journal that keeps its records durable,
+the state transfer that brings a replica far behind up to date, and the
 consensus, the protocol itself. Each may be served by a host plug-in in
 place of the built-in one, and so may a backup's archive. The built-in
-parts stay: TCP, the journal in the database's files, the differences of
-pages, and Viewstamped Replication serve wherever no plug-in is declared.
+parts stay. TCP, the journal in the database's files, the differences of
+pages, and Viewstamped Replication serve wherever no plug-in is
+declared.
 
 These are host plug-ins, not extensions. They are declared by the host,
 started before any database opens, and never installed by SQL, because
@@ -51,7 +52,7 @@ and a restore starts them itself.
 ## Failing stop
 
 Every replication plug-in is fail-stop. Any failure of a call stops the
-part, the replica's driver halts, and the node stops: every statement
+part, the replica's driver halts, and the node stops. Every statement
 after fails with SQLSTATE 38T11, and the database recovers from its
 files and journal as it next starts. A failure is an ERROR answered, a
 process that ended, a call that timed out, or an answer too long or not

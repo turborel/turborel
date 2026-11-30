@@ -1,17 +1,17 @@
-//! \[DESIGN\] RULES.md D914: the assignment `SET A = A || ARRAY[x]` of a
+//! \[DESIGN\] RULES.md D914. The assignment `SET A = A || ARRAY[x]` of a
 //! compiled program, run in place. `A` is an SQL variable or parameter of
-//! an array type, assigned as a whole, and the source is the
-//! concatenation [ISO/IEC 9075-2:2023 §6.47] of `A` itself and an array
-//! of one element [§6.49].
+//! an array type, assigned as a whole. The source is the concatenation
+//! [ISO/IEC 9075-2:2023 §6.47] of `A` itself and an array of one element
+//! [§6.49].
 //!
 //! As bound, it reads `A`, makes an array of its elements and `x`, and
 //! assigns that to `A` element by element [§9.2 GR3b xxii]. While `A`
-//! holds an array of its type with room for one element more, that
-//! leaves `A`'s elements as they are and `x`, cast and assigned to the
-//! element type, after them. So `x` alone is evaluated, cast and
-//! assigned, and it is appended to the array the frame holds. An array
-//! that is null, full or not of its type is assigned as bound, which
-//! raises what its rules raise.
+//! holds an array of its type with room for one element more, that leaves
+//! `A`'s elements as they are, with `x` after them, cast and assigned to
+//! the element type. So only `x` is evaluated, cast and assigned, and it
+//! is appended to the array the frame holds. An array that is null, full
+//! or not of its type is assigned as bound, which raises what its rules
+//! raise.
 
 use std::sync::Arc;
 
@@ -30,20 +30,23 @@ use crate::value::{DataType, Value, cast, held};
 /// An assignment that appends one element to its target.
 #[derive(Debug)]
 pub(super) struct Append {
-    /// The frame's slot of the array, and its type.
+    /// The frame's slot of the array.
     slot: usize,
+    /// The array's type.
     array: Arc<ArrayType>,
     /// The element appended, over the outer values of `outer`.
     element: Expr,
+    /// The outer values the element is evaluated over.
     outer: Vec<Expr>,
-    /// The outer value that is the array, if the element reads it not:
-    /// it is then not read out of the frame.
+    /// The outer value that is the array, if the element does not read
+    /// it. It is then not read out of the frame.
     own: Option<usize>,
     /// The element type the constructor's array is cast to an array of,
     /// if it is cast.
     cast: Option<DataType>,
-    /// Where the target and the source are written.
+    /// Where the target is written.
     written: usize,
+    /// Where the source is written.
     at: usize,
 }
 
@@ -93,9 +96,10 @@ fn names_slot(r: &RowOf, i: usize, (at, data_type): (usize, &DataType)) -> bool 
     if let Some(Expr::Dynamic(slot)) = r.outer.get(i) { slot.index == at && slot.data_type == *data_type } else { false }
 }
 
-/// Of `right`, an array constructor of one element, as it is if its
-/// element type is `array`'s, or cast to an array of that element type:
-/// the element, and the element type it is cast to, if it is cast.
+/// The element of `right`, and the element type it is cast to if it is
+/// cast. `right` must be an array constructor of one element. It is taken
+/// as it is if its element type is `array`'s, or cast to an array of that
+/// element type.
 fn constructed(right: &Expr, array: &ArrayType) -> Option<(Expr, Option<DataType>)> {
     let (inner, cast) = if let Expr::Cast(x, to) = right {
         let DataType::Array(wide) = to else { return None };
@@ -130,9 +134,9 @@ fn reads_outer(e: &Expr, own: usize) -> bool {
 }
 
 impl Exec<'_> {
-    /// The assignment `a`, which appends `ap`, run in place, if its
-    /// target holds an array of its type with room for one element more;
-    /// none if it is to be assigned as bound.
+    /// The assignment `a`, which appends `ap`, run in place, if its target
+    /// holds an array of its type with room for one element more. None if
+    /// it is to be assigned as bound.
     ///
     /// # Errors
     ///
@@ -155,9 +159,9 @@ impl Exec<'_> {
         Ok(Some(Completion::Success))
     }
 
-    /// The element `ap` appends: evaluated over its outer values, the
-    /// array's own left unread if the element reads it not, and cast to
-    /// the element type as the constructor's array is.
+    /// The element `ap` appends. It is evaluated over its outer values, and
+    /// the array's own is left unread if the element does not read it. It
+    /// is cast to the element type as the constructor's array is.
     fn element(&self, ap: &Append) -> Result<Value> {
         let none = Row::new();
         let over_frame = Framed { inner: &self.hosted, frame: self.frame.dynamic_values(), outer: &[] };

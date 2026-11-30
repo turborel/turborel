@@ -30,22 +30,22 @@ those of [GRANT](grant.md).
 ## DESCRIPTION
 
 REVOKE takes from each grantee the privileges its user granted it on
-the object; GRANT OPTION FOR takes only the grant option, leaving the
+the object. GRANT OPTION FOR takes only the grant option, leaving the
 privileges. A privilege another user granted the grantee is not taken.
 
 What a privilege taken leaves without the privileges it needs is
-abandoned: a privilege the grantee granted on, by the grant option it
-loses; a view, a constraint, an assertion, a domain constraint or a
-trigger of the grantee's that needs the privilege: TRIGGER on its table,
-SELECT on it if the trigger names a transition variable or table, or one
-its action's statements need. A function or procedure of a schema whose
+abandoned. That is a privilege the grantee granted on, by the grant
+option it loses. It is also a view, a constraint, an assertion, a domain
+constraint or a trigger of the grantee's that needs the privilege. A
+trigger needs TRIGGER on its table, SELECT on it if the trigger names a
+transition variable or table, and those its action's statements need.
+A function or procedure of a schema whose
 owner loses a privilege its body needs, or EXECUTE on a routine its body
 invokes, is abandoned too, with what invokes it. A routine of a module
 goes with its module, and what invokes a module's routine needs EXECUTE
 on the module ([CREATE MODULE](create-module.md)). RESTRICT refuses the
-revoke (SQLSTATE 2B000) if
-anything would be abandoned; CASCADE destroys what is abandoned, and
-what that abandons in turn.
+revoke (SQLSTATE 2B000) if anything would be abandoned. CASCADE
+destroys what is abandoned, and what that abandons in turn.
 
 A generated column whose generation expression names a domain or a
 collation is lost when its table's schema's owner loses USAGE on it.
@@ -55,7 +55,7 @@ table no column is refused before it drops any. If the revoke fails after
 one is dropped, the transaction can only roll back.
 
 USAGE taken on a collation leaves some schemas' owners without it. A
-column or domain of such a schema that is of the collation is impacted:
+column or domain of such a schema that is of the collation is impacted.
 RESTRICT refuses the revoke (SQLSTATE 2B000), and CASCADE makes it of the
 default collation, each table's rows copied and its indexes built again,
 as ALTER TABLE does. That can take as long, and it fails if a constraint
@@ -75,7 +75,7 @@ of a table is refused before it drops any.
 
 USAGE taken on a registered XML Schema abandons the grants the grantee
 made by the grant option it loses, and what names it of a schema whose
-owner it leaves without USAGE: each registered XML Schema that includes,
+owner it leaves without USAGE. That is each registered XML Schema that includes,
 redefines or imports it, and each view, constraint, assertion, trigger
 and routine that validates by it or is of a type of XMLSCHEMA of it.
 RESTRICT refuses the revoke (SQLSTATE 2B000), and CASCADE drops them as
@@ -90,36 +90,41 @@ XQuery module that imported it and each view, constraint, assertion,
 trigger and routine whose query imported it. RESTRICT refuses the revoke (SQLSTATE
 2B000), and CASCADE drops them as DROP XQUERY MODULE with CASCADE does.
 
+USAGE on the character set SQL_TEXT is never taken. PUBLIC holds it
+without grant option, of the grantor "_SYSTEM", so no user has granted
+it, and a REVOKE of it finds nothing to take and completes with the
+warning SQLSTATE 01006.
+
 A privilege named that its user had not granted the grantee is not
 taken, and the statement completes with the warning SQLSTATE 01006.
 
-The revoker is the grantor GRANT would be: the session's user, or, with
+The revoker is the grantor GRANT would be, the session's user or, with
 GRANTED BY CURRENT_ROLE, its role.
 
 REVOKE of roles takes each role from each grantee, as the revoker
-granted it; ADMIN OPTION FOR takes only the admin option, leaving the
+granted it. ADMIN OPTION FOR takes only the admin option, leaving the
 role. The revoker holds each role WITH ADMIN OPTION. A grant of the role
 the grantee made by the admin option it loses is abandoned, unless the
 grantee holds the admin option another way. So is a privilege a role
 granted that it held only through a role it no longer has, and what
 needs that privilege, as for privileges taken. RESTRICT refuses the
 revoke (SQLSTATE 2B000) if a privilege or an object would be abandoned,
-and leaves an abandoned grant of a role as it is; CASCADE destroys what
+and leaves an abandoned grant of a role as it is. CASCADE destroys what
 is abandoned, grants of roles among them.
 
-REVOKE runs within the session's transaction: ROLLBACK undoes it.
+REVOKE runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 
-1. The object exists, as for [GRANT](grant.md); each role named exists.
-2. RESTRICT: nothing is abandoned, and no column or domain is impacted.
-3. Of GRANTED BY CURRENT_USER, the session has a current user; of
+1. The object exists, as for [GRANT](grant.md), and each role named exists.
+2. With RESTRICT, nothing is abandoned, and no column or domain is impacted.
+3. Of GRANTED BY CURRENT_USER, the session has a current user. Of
    GRANTED BY CURRENT_ROLE, it has set a role.
 4. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
-None of privileges: a user revokes only what it granted. Of roles, the
+None of privileges, as a user revokes only what it granted. Of roles, the
 revoker holds each WITH ADMIN OPTION.
 
 ## ERRORS
@@ -136,9 +141,9 @@ revoker holds each WITH ADMIN OPTION.
 
 ## EXAMPLES
 
-Of the privileges of [GRANT](grant.md): BOB holds SELECT on STAFF with
-grant option, granted SELECT to CAROL, and has a view STAFF_NAMES of
-STAFF. Run by ANN:
+The examples go on from the privileges of [GRANT](grant.md). BOB holds
+SELECT on STAFF with grant option, granted SELECT to CAROL, and has a
+view STAFF_NAMES of STAFF. Run by ANN:
 
 ```sql
 REVOKE SELECT ON STAFF FROM BOB RESTRICT;
@@ -165,12 +170,12 @@ OK
 OK, with a warning: SQLSTATE 01006
 ```
 
-Taking BOB's grant option took CAROL's SELECT, which it had granted;
-taking BOB's SELECT took his view. ANN had granted BOB no DELETE.
+Taking BOB's grant option took CAROL's SELECT, which BOB had granted.
+Taking BOB's SELECT took BOB's view. ANN had granted BOB no DELETE.
 
-Of a collation: ANN made FOLD, `FOR SQL_TEXT FROM CASE_INSENSITIVE NO
-PAD`, and granted BOB USAGE on it, and BOB's table FRIENDS has a column
-N of it, unique, holding Bob. Run by ANN:
+Of a collation, ANN made FOLD, `FOR SQL_TEXT FROM CASE_INSENSITIVE NO
+PAD`, and granted BOB USAGE on it. BOB's table FRIENDS has a column N of
+it, unique, holding Bob. Run by ANN:
 
 ```sql
 REVOKE USAGE ON COLLATION ANN.FOLD FROM BOB RESTRICT;
@@ -206,8 +211,8 @@ OK
 
 N compares by the default collation now, so 'bob' is not Bob.
 
-Of roles: ANN granted SENIOR to BOB WITH ADMIN OPTION, and BOB granted
-it to CAROL by that option (see [GRANT](grant.md)). Run by ANN:
+Of roles, ANN granted SENIOR to BOB WITH ADMIN OPTION, and BOB granted
+it to CAROL by that option ([GRANT](grant.md)). Run by ANN:
 
 ```sql
 REVOKE SENIOR FROM BOB CASCADE;
@@ -230,17 +235,44 @@ SET ROLE 'SENIOR';
 turborel: SQLCODE -104 (SQLSTATE 0P000): no role SENIOR is granted to CAROL or to PUBLIC [ISO/IEC 9075-2:2023 §19.3 GR3, GR4]
 ```
 
+### USAGE on the character set
+
+Run by ANN, who granted USAGE on SQL_TEXT to no one, as no one can:
+
+```sql
+REVOKE GRANT OPTION FOR USAGE ON CHARACTER SET SQL_TEXT FROM BOB RESTRICT;
+REVOKE USAGE ON CHARACTER SET SQL_TEXT FROM CAROL CASCADE;
+REVOKE USAGE ON CHARACTER SET SQL_TEXT FROM PUBLIC RESTRICT;
+COMMIT;
+SELECT GRANTOR, GRANTEE, IS_GRANTABLE FROM INFORMATION_SCHEMA.USAGE_PRIVILEGES
+    WHERE OBJECT_TYPE = 'CHARACTER SET' ORDER BY 1, 2;
+```
+
+```
+OK, with a warning: SQLSTATE 01006
+OK, with a warning: SQLSTATE 01006
+OK, with a warning: SQLSTATE 01006
+OK
+ GRANTOR                                                      | GRANTEE                                                      | IS_GRANTABLE
+--------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------
+ _SYSTEM                                                      | PUBLIC                                                       | NO
+(1 row)
+```
+
+PUBLIC's USAGE stays, so every user still uses SQL_TEXT.
+
 ## STANDARD
 
-ISO/IEC 9075:1992 §11.37. Of a collation, ISO/IEC 9075-2:2023 §12.7,
-as SQL-92 has no rule for a column of one; of a sequence generator, which
-SQL-92 lacks, the same; of a registered XML Schema, whose USAGE ISO/IEC
-9075-14 leaves to the implementation [§4.7.1], as of a sequence
-generator; of a registered XQuery module, turborel's, as of a registered
-XML Schema. SQL-86 has no REVOKE. ISO/IEC 9075-2:2023 §12.7
+ISO/IEC 9075:1992 §11.37. Of a collation or a character set it is ISO/IEC 9075-2:2023
+§12.7, as SQL-92 has no rule for a column of one. Of a sequence
+generator, which SQL-92 lacks, it is the same. Of a registered XML
+Schema, whose USAGE ISO/IEC 9075-14:2006 draft leaves to the
+implementation [§4.7.1], it is as of a sequence generator. Of a
+registered XQuery module, Turborel's, it is as of a registered XML
+Schema. SQL-86 has no REVOKE. ISO/IEC 9075-2:2023 §12.7
 GR12h loses a generated column only when its generation expression loses
 EXECUTE on a routine. Losing it over USAGE on a domain or collation is
-turborel's reading, as the expression would no longer bind. REVOKE of
+Turborel's reading, as the expression would no longer bind. REVOKE of
 roles is ISO/IEC 9075-2:2023 §12.7 (Feature T331), and GRANTED BY §12.8
 (T332).
 

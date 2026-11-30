@@ -122,8 +122,8 @@ impl Parser {
         Ok(Expr::FunctionCall(Box::new(name), arguments))
     }
 
-    /// `EnclosedExpr` [XQuery Appendix A.1 \[29\]]: `{`, an `Expr`, `}`;
-    /// `rule` the production that has it.
+    /// `EnclosedExpr` [XQuery Appendix A.1 \[29\]], which is `{`, an `Expr`
+    /// and `}`. `rule` is the production that has it.
     pub(super) fn enclosed_expr(&mut self, rule: &str) -> Result<Expr> {
         self.expect_sym(Sym::LBrace, rule)?;
         let inner = self.expr()?;
@@ -131,9 +131,9 @@ impl Parser {
         Ok(inner)
     }
 
-    /// `{`, an `Expr` if one is there, `}`: the content of a computed
-    /// constructor that may be empty [XQuery Appendix A.1 \[111\], \[113\],
-    /// \[116\]].
+    /// `{`, an `Expr` if one is there, and `}`. This is the content of a
+    /// computed constructor that may be empty [XQuery Appendix A.1 \[111\],
+    /// \[113\], \[116\]].
     fn optional_enclosed(&mut self, rule: &str) -> Result<Option<Expr>> {
         self.expect_sym(Sym::LBrace, rule)?;
         let inner = if self.is_sym(0, Sym::RBrace) { None } else { Some(self.expr()?) };
@@ -173,8 +173,8 @@ impl Parser {
         Ok(Expr::Constructor(Box::new(constructor)))
     }
 
-    /// The name of a computed element or attribute constructor: a QName,
-    /// or an expression in braces [XQuery Appendix A.1 \[111\], \[113\]].
+    /// The name of a computed element or attribute constructor, a QName or
+    /// an expression in braces [XQuery Appendix A.1 \[111\], \[113\]].
     fn computed_name(&mut self, rule: &str) -> Result<ComputedName> {
         if self.is_sym(0, Sym::LBrace) {
             return Ok(ComputedName::Expr(self.enclosed_expr(rule)?));

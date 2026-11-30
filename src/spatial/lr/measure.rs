@@ -1,25 +1,25 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.4.4, §15.4.5, §15.9.1
 //! Description 16 to 18] The plane geometry linear referencing measures
-//! on: a curve's linear form as a path of vertices, the station at a
-//! distance along it, the foot of a point on it, and the station of an m
-//! coordinate.
+//! on. It holds a curve's linear form as a path of vertices, the station
+//! at a distance along it, the foot of a point on it, and the station of
+//! an m coordinate.
 //!
-//! Implementation-defined choices, as §15.9.1 leaves how a distance is
-//! measured to the LRM: a distance along a curve is measured in the x-y
-//! plane, along its linear form (`Geom::linear`), in the units of its
-//! coordinates; z and m are interpolated along each segment.
+//! §15.9.1 leaves how a distance is measured to the LRM, so these choices
+//! are implementation-defined. A distance along a curve is measured in
+//! the x-y plane, along its linear form (`Geom::linear`), in the units of
+//! its coordinates. Its z and m are interpolated along each segment.
 
 use super::{deeper, failed};
 use crate::error::{Result, SqlState};
 use crate::geometry::model::{Body, Collection, Coords, Curve, Dims, Geom, Rings, Surface};
 
-/// \[DESIGN\] Implementation-defined: two places are the same, and a point
-/// is "precisely on" a curve [§15.4.5 Description 4], when they are
-/// within this part of the larger of 1 and the curve's length, the
-/// rounding a few operations on binary64 values make.
+/// \[DESIGN\] An implementation-defined choice. Two places are the same,
+/// and a point is "precisely on" a curve [§15.4.5 Description 4], when
+/// they are within this part of the larger of 1 and the curve's length.
+/// It is the rounding a few operations on binary64 values make.
 pub const RELATIVE_TOLERANCE: f64 = 1.0e-9_f64;
 
-/// A vertex: x and y, and z and m where the value has them.
+/// A vertex, of x and y, and of z and m where the value has them.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Vertex {
     /// x.
@@ -32,8 +32,8 @@ pub(crate) struct Vertex {
     pub m: Option<f64>,
 }
 
-/// A place on a path: its distance along it, its coordinates, and the
-/// unit direction of the path there.
+/// A place on a path. It holds its distance along the path, its
+/// coordinates, and the unit direction of the path there.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Station {
     /// The distance along the path from its start.
@@ -58,7 +58,7 @@ pub(crate) struct Foot {
     pub side: f64,
 }
 
-/// A curve's linear form: its vertices, and the distance along it of
+/// A curve's linear form, as its vertices and the distance along it of
 /// each.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Path {
@@ -69,7 +69,7 @@ pub(crate) struct Path {
 }
 
 impl Path {
-    /// The path of a curve: its linear form, a linestring.
+    /// The path of a curve, which is its linear form as a linestring.
     ///
     /// # Errors
     ///
@@ -168,8 +168,8 @@ impl Path {
         })
     }
 
-    /// The tolerance of places on it: `RELATIVE_TOLERANCE` of the larger
-    /// of 1 and its length.
+    /// The tolerance of places on it, `RELATIVE_TOLERANCE` times the
+    /// larger of 1 and its length.
     pub fn tolerance(&self) -> f64 {
         RELATIVE_TOLERANCE * self.length().max(1.0_f64)
     }
@@ -222,7 +222,8 @@ fn polygon_rings(s: &Surface) -> Option<&Rings> {
     }
 }
 
-/// The paths of a geometry's linear form: each point, linestring and ring.
+/// The paths of a geometry's linear form, one of each point, linestring
+/// and ring.
 ///
 /// # Errors
 ///
@@ -257,7 +258,7 @@ fn sequences_of<'g>(b: &'g Body, out: &mut Vec<&'g [f64]>, depth: usize) -> Resu
     Ok(())
 }
 
-/// The vertex nearest `(x, y)` on any of `paths`: its foot's place.
+/// The place on any of `paths` nearest `(x, y)`, the place of its foot.
 pub(crate) fn nearest(paths: &[Path], x: f64, y: f64) -> Option<Vertex> {
     let mut best: Option<Foot> = None;
     for p in paths {
@@ -269,7 +270,7 @@ pub(crate) fn nearest(paths: &[Path], x: f64, y: f64) -> Option<Vertex> {
     best.map(|f| f.station.at)
 }
 
-/// The place of a point value: its vertex.
+/// The vertex of a point value.
 ///
 /// # Errors
 ///
@@ -286,7 +287,7 @@ pub(crate) fn point_vertex(g: &Geom) -> Result<Vertex> {
     vertex(coords, g.dims).ok_or_else(|| failed(SqlState::SPATIAL_EMPTY_POINT_VALUE, "§15.4.5 Description 2b", "empty point value"))
 }
 
-/// The point value at `v`, of SRID `srid`: with z and m where `v` has
+/// The point value at `v`, of SRID `srid`, with z and m where `v` has
 /// them.
 ///
 /// # Errors
@@ -303,7 +304,7 @@ pub(crate) fn point_geom(v: Vertex, srid: i32) -> Result<Geom> {
     Geom::new(srid, dims, Body::Point(coords))
 }
 
-/// SQLSTATE 2FF02: a curve that has no location, as `detail` says.
+/// SQLSTATE 2FF02, of a curve that has no location, as `detail` says.
 fn no_location(detail: &str) -> crate::error::SqlError {
     failed(SqlState::SPATIAL_INVALID_ARGUMENT, "§15.4.1 Description 2", detail)
 }

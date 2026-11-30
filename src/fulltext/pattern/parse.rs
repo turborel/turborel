@@ -1,6 +1,6 @@
 //! Reading a search pattern [ISO/IEC 13249-2:2002 (CD, SC32 N0640)
-//! §5.3.1 Description 3]: the `<search expression>` grammar, its key words
-//! in any case [§5.3.2, §5.1.2 Description 4], into a `Pattern`.
+//! §5.3.1 Description 3]. The `<search expression>` grammar is read, its
+//! key words in any case [§5.3.2, §5.1.2 Description 4], into a `Pattern`.
 //!
 //! The choices this standard leaves to the implementation, or where its
 //! text disagrees with itself, are these.
@@ -14,7 +14,7 @@
 //!   NEAR may be an `<expansion function invocation>`, as §5.3.1
 //!   Description 5f reads it.
 //! - Every document unit of §5.3.1 Description 3f is supported, singular
-//!   or plural, after WITHIN and after IN SAME; CHARACTERS and WORDS make
+//!   or plural, after WITHIN and after IN SAME. CHARACTERS and WORDS make
 //!   no context [§4.2.5.2].
 //! - A stop word may stand anywhere a word may [§5.1.2 Description 3b]. A
 //!   pattern every word of which is a stop word of its language is
@@ -187,7 +187,7 @@ impl Parser {
         Ok(depth)
     }
 
-    /// `<search expression>`: terms joined by `|`.
+    /// `<search expression>`, terms joined by `|`.
     fn search_expression(&mut self) -> Result<Parsed> {
         let (mut left, mut depth) = self.search_term()?;
         while self.is(&Lexeme::Bar) {
@@ -200,7 +200,7 @@ impl Parser {
         Ok((left, depth))
     }
 
-    /// `<search term>`: factors joined by `&`.
+    /// `<search term>`, factors joined by `&`.
     fn search_term(&mut self) -> Result<Parsed> {
         let (mut left, mut depth) = self.search_factor()?;
         while self.is(&Lexeme::Ampersand) {
@@ -213,7 +213,7 @@ impl Parser {
         Ok((left, depth))
     }
 
-    /// `<search factor>`: `[ NOT ] <search primary>`.
+    /// `<search factor>`, that is `[ NOT ] <search primary>`.
     fn search_factor(&mut self) -> Result<Parsed> {
         let at = self.at();
         if !self.eat_key(NOT) {
@@ -238,8 +238,8 @@ impl Parser {
         self.after_argument(argument, at)
     }
 
-    /// What follows `(` at `at`: a `<search expression>` and `)`, or a
-    /// list of literals before NEAR or IN SAME.
+    /// What follows `(` at `at`. It is a `<search expression>` and `)`, or
+    /// a list of literals before NEAR or IN SAME.
     fn parenthesized(&mut self, at: usize) -> Result<Parsed> {
         self.nesting = self.nesting.saturating_add(1);
         self.deeper(0, at)?;
@@ -264,8 +264,8 @@ impl Parser {
         Ok(parsed)
     }
 
-    /// `( pattern )`, of depth `depth`, at `at`: a list of one literal
-    /// before NEAR or IN SAME, else the pattern.
+    /// `( pattern )`, of depth `depth`, at `at`. It is a list of one
+    /// literal before NEAR or IN SAME, else the pattern.
     fn parenthesized_argument(&mut self, pattern: Pattern, depth: usize, at: usize) -> Result<Parsed> {
         if !self.is_key(NEAR) && !self.is_key(IN) {
             return Ok((pattern, depth));
@@ -276,8 +276,8 @@ impl Parser {
         self.after_argument(Argument::List(vec![literal]), at)
     }
 
-    /// What follows the argument `argument`, at `at`: NEAR, IN SAME, or
-    /// nothing, when it is a primary by itself.
+    /// What follows the argument `argument`, at `at`. It is NEAR, IN SAME,
+    /// or nothing, when it is a primary by itself.
     fn after_argument(&mut self, argument: Argument, at: usize) -> Result<Parsed> {
         if self.eat_key(NEAR) {
             return self.proximity(argument, at);
@@ -436,8 +436,8 @@ impl Parser {
         Ok(relation)
     }
 
-    /// The `<word>` of SOUNDS LIKE or FUZZY FORM OF: one word, no wild
-    /// card, no escape [§5.3.1 Description 3d].
+    /// The `<word>` of SOUNDS LIKE or FUZZY FORM OF. It is one word, with no
+    /// wild card and no escape [§5.3.1 Description 3d].
     fn plain_word(&mut self) -> Result<Literal> {
         let at = self.at();
         let word = self.word_or_phrase_written()?;
@@ -502,8 +502,8 @@ impl Parser {
         }
     }
 
-    /// A `<language specification>`, if one is next: a name, not a key
-    /// word, before a quote. Else the default.
+    /// A `<language specification>`, if one is next. It is a name, not a
+    /// key word, before a quote. Else it is the default.
     ///
     /// # Errors
     ///

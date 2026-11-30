@@ -26,7 +26,7 @@ JSON_SERIALIZE ( <JSON value expression> [ RETURNING <data type> [ FORMAT JSON ]
 
 ## Values
 
-A value of JSON is an SQL/JSON item: an object, an array, a string, a
+A value of JSON is an SQL/JSON item. That is an object, an array, a string, a
 number, true, false, or null. The JSON null is a value, not the SQL
 null value, so a column of JSON can hold both. An object keeps its
 members in the order they were written, and may hold two members of one
@@ -88,7 +88,7 @@ JSON_VALUE, JSON_QUERY, JSON_EXISTS, IS JSON and JSON_TABLE take a value
 of JSON as they take JSON text, FORMAT JSON implicit. A path of members,
 wildcards and integer subscripts in lax mode is read on the value as it
 is stored, from the root to what it selects. IS JSON of a value of JSON
-does not parse it: it is TRUE of its kind, WITH UNIQUE KEYS too.
+does not parse it, and is TRUE of its kind, WITH UNIQUE KEYS too.
 
 JSON_QUERY of a value of JSON returns JSON unless RETURNING names a
 character string type, and so do JSON_OBJECT, JSON_ARRAY,
@@ -129,11 +129,11 @@ NULL ON ERROR, a value of JSON. A last method that gives an SQL type,
 JSON_VALUE RETURNING that type instead.
 
 A name after a column is an identifier, so a regular one is in upper
-case: write `DOC."buyer"` for the key buyer. A quoted string, `.*`,
+case. Write `DOC."buyer"` for the key buyer. A quoted string, `.*`,
 `[*]`, `last` and `to` are read as the path language writes them, keys
 in the case written. A `.*` that ends an item of a select list, before
-a comma, AS or FROM, is SQL's all fields reference of a row instead;
-write the chain on after it, or start it with a quoted key, to read a
+a comma, AS or FROM, is SQL's all fields reference of a row instead.
+Write the chain on after it, or start it with a quoted key, to read a
 document's members there.
 
 ```sql
@@ -157,7 +157,7 @@ SELECT DOC.'items'[*].'qty', DOC.'items'[last] FROM ORDERS WHERE ID = 1;
 ## Comparison and ordering
 
 Any two values of JSON compare, and a value of JSON compares with no
-other type. Equal values are equivalent items: numbers of one value,
+other type. Equal values are equivalent items. They are numbers of one value,
 strings of the same characters, arrays of equal elements in order, and
 objects of equal members whatever their order. They order the JSON null
 first, then numbers by value, strings by character, false, true,

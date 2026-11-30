@@ -1,11 +1,11 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §14, §16, §17, §18] The types
 //! of SQL/MM Spatial beside the geometry types, built in, each a kind of
-//! type through the SqlType contract (RULES.md D53,
-//! D123): ST_SpatialRefSys, ST_Angle, ST_Direction,
-//! ST_Vector, ST_AffinePlacement, ST_NURBSPoint and ST_Knot; their
-//! routines (`ops.rs` and a module of each); and the support routines of
-//! geometry arrays (`arrays.rs`). ST_TINElement, of §17.1 too, is
-//! `geometry/tin_element.rs`'s. Beside them are the text types of
+//! type through the SqlType contract (RULES.md D53, D123). They are
+//! ST_SpatialRefSys, ST_Angle, ST_Direction, ST_Vector,
+//! ST_AffinePlacement, ST_NURBSPoint and ST_Knot. Here too are their
+//! routines (`ops.rs` and a module of each) and the support routines of
+//! geometry arrays (`arrays.rs`). ST_TINElement, of §17.1, lives in
+//! `geometry/tin_element.rs`. Beside them are the text types of
 //! Simple feature access [OGC 06-104r4 §7.2.20], ANNOTATION_TEXT,
 //! ANNOTATION_TEXT_ELEMENT and ANNOTATION_TEXT_ELEMENT_ARRAY
 //! (`annotation.rs`, RULES.md D136).
@@ -42,7 +42,7 @@ use std::sync::Arc;
 
 pub use annotation::MAX_ARRAY_SIZE as MAX_ANNOTATION_SIZE;
 pub use arrays::{ArrayProcedure, procedures};
-pub(crate) use arrays::{checked_geometries, same_dims};
+pub(crate) use arrays::{checked_geometries, checked_nulls, dimension, geometry_coord_dim};
 pub use ops::{Form, Op, Routine, Ty};
 pub use transforms::{TRANSFORM_GROUPS, TransformGroup};
 pub use types::SupportType;
@@ -91,7 +91,7 @@ pub const SUPPORTS: [Support; 10] = [
     Support::AnnotationText,
 ];
 
-/// How a type's values are ordered [ISO/IEC 9075-2:2023 §4.13].
+/// How a type's values are ordered [ISO/IEC 9075-2:2023 §4.9.5].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ordering {
     /// EQUALS ONLY BY RELATIVE WITH ST_OrderingEquals.
@@ -178,7 +178,7 @@ impl Support {
     }
 
     /// The subclause of its ordering definition, of a type that declares
-    /// one; else its own clause.
+    /// one, else its own clause.
     pub const fn ordering_clause(self) -> &'static str {
         match self {
             Support::SpatialRefSys => "§14.1.7",
@@ -332,8 +332,8 @@ pub fn angle_radians(v: &Value) -> crate::error::Result<f64> {
     values::angle_of(v).map(crate::spatial::srs::angle::Angle::radians)
 }
 
-/// [§17.2] The coordinates and SRID of an ST_Vector value: x, y and z if
-/// it has one; none of the empty set.
+/// [§17.2] The coordinates and SRID of an ST_Vector value, which are x, y,
+/// and z if it has one. It is none of the empty set.
 ///
 /// # Errors
 ///
@@ -361,7 +361,7 @@ pub struct VectorParts {
 }
 
 /// [§17.3] An ST_AffinePlacement's location, an ST_Point's payload, and
-/// its reference directions; none of each it has not.
+/// its reference directions, none of each it has not.
 ///
 /// # Errors
 ///
@@ -394,7 +394,7 @@ pub fn knot_parts(v: &Value) -> crate::error::Result<(Option<f64>, Option<i32>)>
     Ok((k.value, k.multiplicity))
 }
 
-/// [Annex A.1] The meta-variables of the types' sizes: each name, value
+/// [Annex A.1] The meta-variables of the types' sizes, as each name, value
 /// and description, as ST_SIZINGS shows them [§20.5].
 pub fn sizings() -> Vec<(&'static str, Option<i64>, &'static str)> {
     let n = |v: u32| Some(i64::from(v));
@@ -413,8 +413,8 @@ pub fn sizings() -> Vec<(&'static str, Option<i64>, &'static str)> {
     ]
 }
 
-/// The routines registered as functions: the constructors and the
-/// functions of §14, §16, §17 and §18.
+/// The routines registered as functions, which are the constructors and
+/// the functions of §14, §16, §17 and §18.
 pub(crate) fn functions() -> Vec<Arc<dyn ScalarFunction>> {
     ops::all().filter(|op| op.form != Form::Method).map(|op| -> Arc<dyn ScalarFunction> { Arc::new(Routine(op)) }).collect()
 }

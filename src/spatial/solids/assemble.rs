@@ -1,12 +1,13 @@
 //! \[DESIGN\] A result's pieces made a geometry value. Coplanar polygons
-//! facing one way merge: their edges are split where a vertex of another
+//! facing one way merge. Their edges are split where a vertex of another
 //! lies on them, edges met both ways cancel, and what is left chains into
 //! rings, an exterior turning as the plane faces and holes the other way.
 //! A solid's merged faces group into shells by the vertices they share;
 //! a shell bounding a positive volume is a solid's exterior and one
 //! bounding a negative volume a cavity of the exterior around it.
 //! Segments chain into line strings. The value is of the most specific
-//! type that holds its parts: one kind of part alone, else a collection.
+//! type that holds its parts. That is one kind of part alone, else a
+//! collection.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -18,9 +19,6 @@ use super::pieces::{Poly, Seg};
 use super::triangulate::{dominant, newell};
 use super::{after, before, pick};
 use crate::geometry::model::{Body, Collection, Curve, Rings, Surface};
-
-/// A polygon of rounded points: its rings, exterior first, each closed.
-pub type Face = Vec<Vec<P3>>;
 
 /// The body of the result `pieces` at `scale`.
 pub fn body(pieces: &Pieces, scale: Scale) -> Body {
@@ -53,7 +51,7 @@ pub fn body(pieces: &Pieces, scale: Scale) -> Body {
     }
 }
 
-/// A merged face: its rings of rounded points, exterior first, closed.
+/// A merged face, its rings of rounded points exterior first, closed.
 pub type Merged = Vec<Vec<P3>>;
 
 /// The polygons `polys` merged plane by plane, at `scale`.
@@ -190,8 +188,8 @@ fn simplified(mut open: Vec<usize>, vertices: &[Hom]) -> Vec<usize> {
     open
 }
 
-/// Rings sorted into faces: each exterior, turning as `normal` points,
-/// with the holes, turning the other way, inside it.
+/// Rings sorted into faces. Each exterior turns as `normal` points and
+/// holds the holes inside it, which turn the other way.
 fn shape_faces(normal: P3, rings: Vec<Vec<P3>>) -> Vec<Merged> {
     let dot = |n: P3| n[0] * normal[0] + n[1] * normal[1] + n[2] * normal[2];
     let (exteriors, holes): (Vec<Vec<P3>>, Vec<Vec<P3>>) = rings.into_iter().partition(|r| dot(newell(r)) > 0.0_f64);
@@ -239,8 +237,8 @@ pub fn volume(faces: &[&Merged]) -> f64 {
         .sum()
 }
 
-/// The solids of merged `faces`: shells by shared vertices, each cavity
-/// in the smallest exterior whose box holds it.
+/// The solids of merged `faces`. Shells are grouped by shared vertices,
+/// and each cavity goes in the smallest exterior whose box holds it.
 fn solids(faces: &[Merged]) -> Vec<Vec<Surface>> {
     let mut exteriors: Vec<(f64, [P3; 2], Vec<Surface>)> = Vec::new();
     let mut cavities = Vec::new();

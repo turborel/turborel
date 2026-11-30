@@ -30,8 +30,8 @@ fn rectangles(count: usize) -> Vec<Option<Bounds>> {
         .collect()
 }
 
-/// Verifies: [DESIGN] D85: temporary spatial groups return exactly the
-/// overlapping closed envelopes, once each, in their original row
+/// Verifies: [DESIGN] RULES.md D85, temporary spatial groups return exactly
+/// the overlapping closed envelopes, once each, in their original row
 /// positions. NULL bounds, coincident shapes, boundary touches, extreme
 /// finite coordinates and inputs beyond a mask word retain every match.
 #[test]
@@ -55,10 +55,10 @@ fn packed_masks_match_linear_search_across_group_boundaries() {
     }
 }
 
-/// Verifies: [DESIGN] D38, D85: the hierarchy allocation estimate covers
-/// retained vectors and leaf boundaries for every tested split size.
-/// Empty bounds need no nodes; unrepresentable budgets saturate and can
-/// be refused before allocation.
+/// Verifies: [DESIGN] RULES.md D38, D85, the hierarchy allocation estimate
+/// covers retained vectors and leaf boundaries for every tested split
+/// size. Empty bounds need no nodes. Unrepresentable budgets saturate and
+/// can be refused before allocation.
 #[test]
 fn packed_allocations_fit_the_reserved_bound() {
     for count in [0_usize, 1, 64, 65, 96, 128, 129, 193, 256, 257, 513, 1025] {

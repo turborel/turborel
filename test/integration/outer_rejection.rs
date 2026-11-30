@@ -9,7 +9,7 @@ use turborel::params::Params;
 use crate::common::{set_all_rules, sorted};
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5 GR5; X3.135-1986 §5.11
-/// GR2] [DESIGN] RULES.md D1061: a WHERE comparison of a column of each
+/// GR2] [DESIGN] RULES.md D1061. A WHERE comparison of a column of each
 /// operand of a LEFT, RIGHT or FULL join, plain, of arithmetic, negated,
 /// or of a CASE that is null of the nulls, makes the join inner, as it is
 /// unknown of every row the join gives nulls, and so where the join is an

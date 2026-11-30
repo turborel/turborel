@@ -1,15 +1,15 @@
 //! Function calls and the variables of the prolog, evaluated [XQuery
-//! §3.1.5, §4.14]: a call's arguments converted to its parameters' types,
-//! a declared function's body evaluated in a frame of its own with no
-//! focus, a library function called with the call's dynamic context, and
-//! the result converted to the result type; a variable of the prolog
-//! evaluated once, as it is first read. A declared function's body, and a
+//! §3.1.5, §4.14]. A call's arguments are converted to its parameters'
+//! types. A declared function's body is evaluated in a frame of its own
+//! with no focus, and a library function is called with the call's dynamic
+//! context. The result is converted to the result type. A variable of the
+//! prolog is evaluated once, as it is first read. A declared function's body, and a
 //! variable's initializing expression, are evaluated in the static
 //! context of the module that declares it [XQuery §4.11].
 
 use std::rc::Rc;
 
-use super::super::error::{ErrorCode, error};
+use super::super::error::{ErrorCode, error, missing};
 use super::super::functions::{Context, QueryContext, XQueryFunction};
 use super::super::plan::{CallOp, Callee, GlobalValue, Implementation};
 use super::super::types::SeqType;
@@ -33,9 +33,9 @@ impl Evaluator<'_> {
         }
     }
 
-    /// The call of the `at`th function of the prolog with `arguments`: its
-    /// body in a frame of its own, the focus undefined, or the external
-    /// function's.
+    /// The call of the `at`th function of the prolog with `arguments`. It
+    /// evaluates its body in a frame of its own, the focus undefined, or
+    /// calls the external function.
     fn declared_call(&self, at: usize, arguments: Vec<Seq>) -> Result<Seq> {
         let Some(function) = self.plan.functions.get(at) else { return Err(missing("function")) };
         let mut values = Vec::with_capacity(arguments.len());
@@ -84,10 +84,11 @@ impl Evaluator<'_> {
         converted(result, function.result(), "the result of a function")
     }
 
-    /// The value of the `at`th global [XQuery §4.14]: a variable passed in,
-    /// or one of the prolog, its initializing expression evaluated as it is
-    /// first read, with the query's focus; of the declared type, if any
-    /// \[err:XPTY0004\]; an external variable passed no value err:XPDY0002.
+    /// The value of the `at`th global [XQuery §4.14]. It is a variable
+    /// passed in, or one of the prolog, its initializing expression
+    /// evaluated as it is first read, with the query's focus. It is of the
+    /// declared type, if any \[err:XPTY0004\]. An external variable passed
+    /// no value is err:XPDY0002.
     pub(super) fn global(&self, at: usize) -> Result<Rc<Seq>> {
         if let Some(Some(value)) = self.globals.borrow().get(at) {
             return Ok(Rc::clone(value));
@@ -114,10 +115,4 @@ impl Evaluator<'_> {
         }
         Ok(value)
     }
-}
-
-/// The error of a plan naming what it does not have, which no compiled
-/// plan does (SQLCODE -910).
-fn missing(what: &str) -> crate::error::SqlError {
-    crate::error::SqlError::new(crate::error::Code::Api, format!("[DESIGN] a plan calls or reads a {what} it does not have"))
 }

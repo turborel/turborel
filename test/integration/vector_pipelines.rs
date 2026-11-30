@@ -1,6 +1,6 @@
 //! \[EXTENSION\] Vector pipelines, auto-embedded columns and the queue of
 //! embeddings after commit (the vector design's §12.3 to §12.5, R12.5,
-//! R12.6): CREATE and DROP VECTOR PIPELINE, MODE SYNC and ASYNC, the
+//! R12.6). CREATE and DROP VECTOR PIPELINE, MODE SYNC and ASYNC, the
 //! version column, GENERATED ALWAYS AS (EMBED(...)) STORED ASYNC, the hint
 //! VECTOR_WAIT_FRESH, FROM CHUNK_TEXT, bracketed comments, the views
 //! VECTOR_PIPELINES and EMBEDDING_QUEUE, and the queue through a crash.
@@ -26,7 +26,7 @@ fn documents(s: &Session) {
     s.run("CREATE EMBEDDING MODEL M WITH (TYPE = 'COUNTED')").unwrap();
 }
 
-/// Verifies: [EXTENSION] vector design §12.5, R12.5: a pipeline of MODE
+/// Verifies: [EXTENSION] vector design §12.5, R12.5. A pipeline of MODE
 /// SYNC fills its target from its source as it is made, and keeps it in
 /// step as rows are inserted, updated and deleted, each chunk embedded
 /// with its model's version; DROP VECTOR PIPELINE keeps the target's rows
@@ -93,7 +93,7 @@ fn a_pipeline_is_refused_of_what_it_cannot_keep() {
     s.run("DROP EMBEDDING MODEL M").unwrap();
 }
 
-/// Verifies: [EXTENSION] vector design R12.6, R12.3: a pipeline of MODE
+/// Verifies: [EXTENSION] vector design R12.6, R12.3. A pipeline of MODE
 /// ASYNC leaves its chunks' embeddings null as they are written; the
 /// queue after commit, a job asked for by each commit that writes, fills
 /// them, its texts given the model in batches; a statement hinted
@@ -133,7 +133,7 @@ fn an_async_pipeline_is_filled_after_commit_r12_6() {
     assert_eq!(rows(&db.session("V"), queue).unwrap(), Vec::<String>::new(), "of a schema V does not own");
 }
 
-/// Verifies: [EXTENSION] vector design R12.5: a model's new version has
+/// Verifies: [EXTENSION] vector design R12.5. A model's new version has
 /// the chunks of a pipeline with a version column embedded again by the
 /// queue, SYNC as ASYNC, the version column naming the new version.
 #[test]
@@ -158,7 +158,7 @@ fn a_new_version_is_embedded_again_r12_5() {
     assert_eq!(rows(&s, CHUNKS).unwrap(), ["1,1,one two three,FALSE,U.M:9"]);
 }
 
-/// Verifies: [EXTENSION] vector design §12.4, R12.6: a generated column of
+/// Verifies: [EXTENSION] vector design §12.4, R12.6. A generated column of
 /// EMBED, STORED and SYNC, is computed as a row is written; ASYNC, it is
 /// null until the queue fills it; an update of a column it reads makes it
 /// null again, of another keeps it, and SET of it to DEFAULT computes it
@@ -192,13 +192,13 @@ fn an_async_generated_column_is_filled_after_commit_r12_6() {
     assert_eq!(rows(&s, queue).unwrap(), ["A,E,U.M:1"]);
 }
 
-/// Verifies: [EXTENSION] vector design §12.3: CHUNK_TEXT in FROM is the
-/// table of the chunks of its text, its chunking a string, written as
-/// words or CHUNK_TEXT's default, its correlation name the function's if none is written, its
-/// columns CHUNK_ID, CHUNK_OFFSET, CHUNK_LENGTH and CHUNK_TEXT unless a
-/// derived column list names them; it may read a table before it. A comma
-/// within SPLIT_ON's string is kept, the regression test of one read as a
-/// space.
+/// Verifies: [EXTENSION] vector design §12.3. CHUNK_TEXT in FROM is the
+/// table of the chunks of its text, its chunking a string, written as words
+/// or CHUNK_TEXT's default, its correlation name the function's if none is
+/// written, its columns CHUNK_ID, CHUNK_OFFSET, CHUNK_LENGTH and CHUNK_TEXT
+/// unless a derived column list names them; it may read a table before it.
+/// A comma within SPLIT_ON's string is kept. It is the regression test of
+/// one read as a space.
 #[test]
 fn chunk_text_is_a_table_in_from_r12_3() {
     let (db, _) = database();
@@ -232,7 +232,7 @@ fn bracketed_comments_are_separators_t351() {
     assert_eq!(rows(&s, "VALUES (6 /* -- */)").unwrap(), ["6"]);
 }
 
-/// Verifies: [EXTENSION] vector design R12.6, §12.5: a pipeline's rows
+/// Verifies: [EXTENSION] vector design R12.6, §12.5. A pipeline's rows
 /// waiting for the queue, committed but not yet filled, survive a crash;
 /// the queue fills them as the database opens again, once its plug-in is
 /// registered; the pipeline keeps its target after recovery.

@@ -1,5 +1,5 @@
 //! The definitions that name a registered XML Schema [ISO/IEC 9075-14:2006
-//! draft §4.2.6]: bound to the one they named as they were created, and
+//! draft §4.2.6]. Bound to the one they named as they were created, and
 //! its dependents, which DROP XML SCHEMA RESTRICT keeps and CASCADE drops.
 
 use std::sync::Arc;
@@ -22,7 +22,7 @@ fn parsed(text: &str) -> String {
     format!("XMLPARSE(DOCUMENT '{text}' PRESERVE WHITESPACE)")
 }
 
-/// Whether `s` may drop registered XML Schema A.O with RESTRICT: the
+/// Whether `s` may drop registered XML Schema A.O with RESTRICT, as the
 /// SQLCODE of the refusal, if refused, rolled back.
 fn restrict(s: &Session) -> Option<i32> {
     match s.run("DROP XML SCHEMA O RESTRICT") {
@@ -38,7 +38,7 @@ fn restrict(s: &Session) -> Option<i32> {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.6] [EXTENSION] RULES.md
-/// D106: a view, a CHECK, a domain's constraint, an assertion, a trigger
+/// D106. A view, a CHECK, a domain's constraint, an assertion, a trigger
 /// and a routine that name registered XML Schema A.O through XMLVALIDATE,
 /// IS VALID or a type of XMLSCHEMA each keep DROP XML SCHEMA RESTRICT
 /// from dropping it, SQLCODE -103; CASCADE drops each, and the schema, so
@@ -125,7 +125,7 @@ fn a_view_keeps_the_schema_it_named_4_2_6() {
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.6, §10.20 SR2e] [XQuery
 /// §3.13] a view whose query has a validate expression keeps the
 /// registered XML Schemas in scope as it was created, and depends on
-/// them: one of a lesser name of the same target namespace registered
+/// them. One of a lesser name of the same target namespace registered
 /// after takes no place in it, though a statement's validate then finds
 /// it; DROP XML SCHEMA RESTRICT of one it kept is refused, SQLCODE -103,
 /// of the later one not, and CASCADE drops the view; a view whose query
@@ -158,7 +158,7 @@ fn a_validating_view_keeps_its_schemas_in_scope_10_20() {
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.6, §10.20 SR2e] [ISO/IEC
 /// 9075-2:2023 §12.7 GR12a, GR12q] a view whose validate expression had a
 /// registered XML Schema in scope through USAGE granted on it depends on
-/// that USAGE too: REVOKE RESTRICT is refused, SQLSTATE 2B000, and
+/// that USAGE too. REVOKE RESTRICT is refused, SQLSTATE 2B000, and
 /// REVOKE CASCADE destroys the view.
 #[test]
 fn revoking_usage_abandons_a_validating_view_10_20() {

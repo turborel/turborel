@@ -1,8 +1,8 @@
-//! \[DESIGN\] Calls of scalar functions over vectors (RULES.md D363): a
+//! \[DESIGN\] Calls of scalar functions over vectors (RULES.md D363). A
 //! function with a body over vectors (`ScalarFunction::eval_batch`), as
 //! ABS, CHAR_LENGTH, UPPER, LOWER, EXTRACT and CAST of a datetime to a
-//! datetime type have (RULES.md D1320), is called once for
-//! the rows given; any other is called for each row's values, borrowed
+//! datetime type have (RULES.md D1320), is called once for the rows
+//! given. Any other is called for each row's values, borrowed
 //! from its arguments' vectors (`call_borrowed`), as a row's evaluation
 //! calls it, the tree above it still evaluated a vector at a time. A
 //! function that may raise a warning is called as a row's evaluation
@@ -20,7 +20,7 @@ use crate::storage::Column;
 use crate::value::collation::CollationRef;
 use crate::value::{Binary, Value};
 
-/// `v` as a function's argument over vectors: its column, or its
+/// `v` as a function's argument over vectors, its column or its
 /// constant.
 fn arg_of<'v>(v: &'v Vector<'_>) -> Arg<'v> {
     match v {
@@ -30,15 +30,15 @@ fn arg_of<'v>(v: &'v Vector<'_>) -> Arg<'v> {
     }
 }
 
-/// `function` of `args`, `count` rows of each, in `statement`: none if a
+/// `function` of `args`, `count` rows of each, in `statement`, or none if a
 /// row's call would raise an error or a warning.
 pub(super) fn called(function: &ScalarRef, args: &[Vector<'_>], (count, statement): (usize, &dyn Subqueries)) -> Option<Vector<'static>> {
     let f = &function.0;
-    if !f.warns() {
-        let given: Vec<Arg<'_>> = args.iter().map(arg_of).collect();
-        if let Some(made) = f.eval_batch(&given, count) {
-            return made.ok().map(Vector::Owned);
-        }
+    // A function that warns gives a vector only if no row warns
+    // (`ScalarFunction::eval_batch`).
+    let given: Vec<Arg<'_>> = args.iter().map(arg_of).collect();
+    if let Some(made) = f.eval_batch(&given, count) {
+        return made.ok().map(Vector::Owned);
     }
     let seqs: Vec<_> = args.iter().map(Vector::seq).collect();
     let temp = statement.temp_lobs();
@@ -62,7 +62,7 @@ pub(super) fn called(function: &ScalarRef, args: &[Vector<'_>], (count, statemen
 }
 
 /// The sort keys of each of `count` rows of `x` under `collation`, made
-/// together: none if making them would raise.
+/// together, or none if making them would raise.
 pub(super) fn sort_keys(x: &Vector<'_>, collation: &CollationRef, count: usize) -> Option<Vector<'static>> {
     if collation.is_octets() {
         return Some(values(octets(x, count)));
@@ -74,9 +74,9 @@ pub(super) fn sort_keys(x: &Vector<'_>, collation: &CollationRef, count: usize) 
 
 /// [ISO/IEC 9075-2:2023 §4.3.2] (RULES.md D1183) The sort keys of each of
 /// `count` rows of `x` under a collation whose key is the text itself
-/// (`CollationRef::is_octets`): each string's octets as a binary string,
-/// read from a vector of texts with no value made of the text first; a
-/// null stays null, as `CollationRef::sort_key` leaves it.
+/// (`CollationRef::is_octets`). Each is a string's octets as a binary
+/// string, read from a vector of texts with no value made of the text
+/// first. A null stays null, as `CollationRef::sort_key` leaves it.
 fn octets(x: &Vector<'_>, count: usize) -> Vec<Value> {
     let keyed = |v: &Value| if let Value::Char(s) = v { Value::Binary(Binary::of(s.as_bytes())) } else { v.clone() };
     if let Some(Column::Texts(texts)) = x.column() {

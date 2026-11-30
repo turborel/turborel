@@ -1,7 +1,7 @@
 //! \[EXTENSION\] A vector held as `f64`s while it is made or converted,
 //! and its encoding into the canonical image (design document §4.1,
-//! §4.2): each element checked against its format (R3.9, §3.2), sparse
-//! dimensions ascending with zeros dropped (R4.1), the norm computed.
+//! §4.2). Each element is checked against its format (R3.9, §3.2). Sparse
+//! dimensions ascend and zeros are dropped (R4.1). The norm is computed.
 
 use super::{
     BITS_PER_BYTE, Element, FLAG_HAS_NORM, FLAG_NORMALIZED, FLAG_SPARSE, HEADER, Layout, MAX_BINARY_DIMS, MAX_DIMS, MAX_SPARSE_DIMS,
@@ -19,7 +19,7 @@ pub enum Entries {
     Sparse(Vec<(u32, f64)>),
 }
 
-/// A vector being made: its format, dimension count and values.
+/// A vector being made, its format, dimension count and values.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Vector {
     /// Its element format.
@@ -33,14 +33,14 @@ pub struct Vector {
 /// Why `dims` dimensions do not fit `element` and `layout` (R3.4, R3.8).
 pub(crate) fn dims_fault(dims: u32, element: Element, layout: Layout) -> Option<String> {
     let binary = matches!(element, Element::Binary);
-    match layout {
-        Layout::Sparse if binary => Some("BINARY vectors are dense only".to_owned()),
-        Layout::Sparse => {
+    match (layout, binary) {
+        (Layout::Sparse, true) => Some("BINARY vectors are dense only".to_owned()),
+        (Layout::Sparse, false) => {
             (dims == 0 || dims > MAX_SPARSE_DIMS).then(|| format!("a sparse vector has 1 to {MAX_SPARSE_DIMS} dimensions, not {dims}"))
         }
-        Layout::Dense if binary => (dims == 0 || dims > MAX_BINARY_DIMS || !dims.is_multiple_of(BITS_PER_BYTE))
+        (Layout::Dense, true) => (dims == 0 || dims > MAX_BINARY_DIMS || !dims.is_multiple_of(BITS_PER_BYTE))
             .then(|| format!("a BINARY vector has 8 to {MAX_BINARY_DIMS} dimensions, a multiple of 8, not {dims}")),
-        Layout::Dense => (dims == 0 || dims > MAX_DIMS).then(|| format!("a vector has 1 to {MAX_DIMS} dimensions, not {dims}")),
+        (Layout::Dense, false) => (dims == 0 || dims > MAX_DIMS).then(|| format!("a vector has 1 to {MAX_DIMS} dimensions, not {dims}")),
     }
 }
 
@@ -63,8 +63,9 @@ impl Vector {
     ///
     /// # Errors
     ///
-    /// SQLCODE -301: SQLSTATE 22003 if `dims` is out of range; 22018 if a
-    /// dimension repeats, descends or is past `dims` (VEC-0016).
+    /// SQLCODE -301 with SQLSTATE 22003 if `dims` is out of range, and
+    /// with 22018 if a dimension repeats, descends or is past `dims`
+    /// (VEC-0016).
     pub fn sparse(element: Element, dims: u32, pairs: Vec<(u32, f64)>) -> Result<Vector> {
         if let Some(fault) = dims_fault(dims, element, Layout::Sparse) {
             return Err(out_of_range(&fault));
@@ -120,7 +121,14 @@ impl Vector {
     pub fn laid(self, layout: Layout) -> Result<Vector> {
         match (self.layout(), layout) {
             (Layout::Dense, Layout::Dense) | (Layout::Sparse, Layout::Sparse) => Ok(self),
-            (Layout::Sparse, Layout::Dense) => Vector::dense(self.element, self.values()),
+            (Layout::Sparse, Layout::Dense) => {
+                // The count is checked before a value of each dimension is
+                // made, since a sparse vector may have 2^31 - 1 of them.
+                if let Some(fault) = dims_fault(self.dims, self.element, Layout::Dense) {
+                    return Err(out_of_range(&fault));
+                }
+                Vector::dense(self.element, self.values())
+            }
             (Layout::Dense, Layout::Sparse) => {
                 let pairs = (0..self.dims).zip(self.values()).filter(|(_, v)| *v != 0.0_f64).collect();
                 Vector::sparse(self.element, self.dims, pairs)
@@ -128,9 +136,9 @@ impl Vector {
         }
     }
 
-    /// It in `element` (R5.3): among the float formats and INT8, its
-    /// values checked as it is encoded; to or from BINARY only through
-    /// VECTOR_QUANTIZE (R5.5).
+    /// It in `element` (R5.3). Among the float formats and INT8 its
+    /// values are checked when it is encoded. It goes to or from BINARY
+    /// only through VECTOR_QUANTIZE (R5.5).
     ///
     /// # Errors
     ///
@@ -168,11 +176,14 @@ impl Vector {
             Entries::Dense(values) => pack(self.element, values.iter().copied(), &mut out, &mut squares)?,
             Entries::Sparse(pairs) => {
                 flags |= FLAG_SPARSE;
-                out.extend_from_slice(&u32::try_from(pairs.len()).unwrap_or(u32::MAX).to_le_bytes());
-                for (at, _) in pairs {
+                // A value its format rounds to zero is not stored, so the
+                // image stays the one its decoding makes again (R4.1).
+                let kept: Vec<&(u32, f64)> = pairs.iter().filter(|(_, v)| !rounds_to_zero(self.element, *v)).collect();
+                out.extend_from_slice(&u32::try_from(kept.len()).unwrap_or(u32::MAX).to_le_bytes());
+                for (at, _) in &kept {
                     out.extend_from_slice(&at.to_le_bytes());
                 }
-                pack(self.element, pairs.iter().map(|(_, v)| *v), &mut out, &mut squares)?;
+                pack(self.element, kept.iter().map(|(_, v)| *v), &mut out, &mut squares)?;
             }
         }
         let norm = single(squares.sqrt());
@@ -194,6 +205,16 @@ impl Vector {
     /// As `encode`.
     pub fn value(&self) -> Result<Value> {
         self.encode().map(value_of)
+    }
+}
+
+/// Whether `element` stores `x` as zero. Only the float formats round a
+/// value that is not zero to zero. The others refuse what is not integral.
+fn rounds_to_zero(element: Element, x: f64) -> bool {
+    match element {
+        Element::Float32 => single(x) == 0.0_f32,
+        Element::Float16 => half(half_bits(x)) == 0.0_f32,
+        Element::Float64 | Element::Int8 | Element::Binary => false,
     }
 }
 
@@ -257,7 +278,7 @@ fn bit_range(x: f64) -> crate::error::SqlError {
 }
 
 /// The image of a dense vector of `dims` elements of `element` packed in
-/// `bytes`, as `encode` makes it: its norm summed in the same order.
+/// `bytes`, as `encode` makes it. Its norm is summed in the same order.
 pub(crate) fn dense_image(element: Element, dims: u32, bytes: &[u8]) -> Vec<u8> {
     let view = VectorRef { element, dims, norm: None, normalized: false, bytes, indices: None };
     let squares = (0..dims).map(|d| view.value(d).unwrap_or_default()).fold(0.0_f64, |sum, x| sum + x * x);
@@ -274,7 +295,7 @@ pub(crate) fn dense_image(element: Element, dims: u32, bytes: &[u8]) -> Vec<u8> 
     out
 }
 
-/// `image` read, if it is a canonical image: as `encode` would make it.
+/// `image` read, if it is a canonical image, the one `encode` would make.
 ///
 /// # Errors
 ///

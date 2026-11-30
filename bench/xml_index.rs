@@ -2,38 +2,38 @@
 //! of several sizes, against the XML indexes, the primary's of Pal et al.
 //! (§3.1) among them (RULES.md D106).
 //!
-//! For each size, a predicate `/order/item[. = "thing N"]` asked of every
-//! value of a table's worth of documents:
+//! For each size, a predicate `/order/item[. = "thing N"]` is asked of
+//! every value of a table's worth of documents.
 //!
-//! * decoded: each value's stored form decoded into a tree and the path
-//!   walked, as an evaluator reading values whole does;
-//! * streamed: one pass over each value's events (`xml::Events`), the
-//!   path matched as elements open, no tree built, the least a reader of
-//!   the stored form can do;
-//! * checked: each value answered by the lookup's own check
-//!   (`XmlLookup::matches`), one pass over its events;
-//! * rows found: the rows an `xml_path` and an `xml_value` index give for
-//!   it (`Index::xml_rows`), of an index of the first of those documents,
-//!   about 200,000 items';
-//! * looked up: those rows, each row's value then checked
-//!   (`XmlLookup::matches`); and decoded: each decoded and walked instead;
-//! * answered: the primary's answer, from its entries alone
-//!   (`Index::xml_answers`), of the one row that holds, asked of it, and of
-//!   every row; and of the same, filtered by its order's number,
-//!   `/order[@no = 0]/item[. = "thing N"]`, and of the item's following
+//! * `decoded` decodes each value's stored form into a tree and walks the
+//!   path, as an evaluator reading values whole does.
+//! * `streamed` makes one pass over each value's events (`xml::Events`),
+//!   the path matched as elements open, no tree built. That is the least a
+//!   reader of the stored form can do.
+//! * `checked` answers each value by the lookup's own check
+//!   (`XmlLookup::matches`), one pass over its events.
+//! * `rows found` gives the rows an `xml_path` and an `xml_value` index
+//!   give for it (`Index::xml_rows`), of an index of the first of those
+//!   documents, about 200,000 items'.
+//! * `looked up` takes those rows and checks each row's value
+//!   (`XmlLookup::matches`), and `looked up and decoded` decodes and
+//!   walks each instead.
+//! * `answered` gives the primary's answer from its entries alone
+//!   (`Index::xml_answers`), of the one row that holds, asked of it, and
+//!   of every row. It also answers the same filtered by its order's number,
+//!   `/order[@no = 0]/item[. = "thing N"]`, and the item's following
 //!   quantity, `.../following-sibling::qty`, by their ORDPATHs, beside the
 //!   check of each value of each.
 //!
-//! And statements of a table of 2,000 orders of 10 items, read whole and
-//! by each method's index, of the shapes the planner reads an index for:
-//! a predicate of two steps, of each step, of `and`; queries joined by
-//! AND; a parent step; a numeric predicate in ON, read below its guard;
-//! a following sibling; and a query of a column of XML(SEQUENCE).
+//! Then statements run on a table of 2,000 orders of 10 items, read whole
+//! and by each method's index. They take the shapes the planner reads an
+//! index for. These are a predicate of two steps, of each step and of
+//! `and`, queries joined by AND, a parent step, a numeric predicate in ON
+//! read below its guard, a following sibling, and a query of a column of
+//! XML(SEQUENCE).
 //!
 //! Index building is outside the timer. Run with `cargo xtask bench
-//! xml_index`, on the harness (RULES.md R-BENCH-1). When the XQuery
-//! evaluator is there, its XMLEXISTS of the same predicate is a case of
-//! its own here.
+//! xml_index`, on the harness (RULES.md R-BENCH-1).
 
 #![allow(
     clippy::unwrap_used,
@@ -63,13 +63,13 @@ use turborel::value::xml::{Typing, XmlType, XmlValue};
 use turborel::value::{CompOp, DataType, Value};
 use turborel::xml::{Event, Events, Item, NodeId, QName, Sequence, Syntax, Whitespace, decode, encode, parse};
 
-/// Items of each order: a small, a middling and a large document.
+/// Items of each order, of a small, a middling and a large document.
 const SIZES: [usize; 3] = [10, 1_000, 50_000];
-/// The stored forms read in each run, about: fewer of larger documents.
+/// The stored forms read in each run, about, fewer of larger documents.
 const OCTETS_READ: usize = 64 * 1024 * 1024;
 /// The documents read, at most.
 const INDEXED: usize = 2_000;
-/// The items of the documents an index holds, about: fewer of larger
+/// The items of the documents an index holds, about, fewer of larger
 /// documents, so building it stays short.
 const INDEXED_ITEMS: usize = 200_000;
 
@@ -123,10 +123,10 @@ fn main() {
     statements(&bench);
 }
 
-/// The primary's cases of `items` items, of an index of `indexed`: its
-/// answer of the one row that holds, asked of it, as `lookup` and as
-/// filtered; and of every row; with the check of each of `values`,
-/// filtered.
+/// The primary's cases of `items` items, of an index of `indexed`. It
+/// answers the one row that holds, asked of it, as `lookup` and as
+/// filtered, and answers every row. The check of each of `values` runs
+/// beside it, filtered.
 fn primary(bench: &Bench, items: usize, (values, indexed_values): (&[Vec<u8>], &[Vec<u8>]), lookup: &XmlLookup) {
     let index = indexed(Method::Primary, indexed_values);
     let filtered = filtered(lookup);
@@ -166,8 +166,8 @@ fn filtered(lookup: &XmlLookup) -> XmlQuery {
     XmlQuery { lookup: lookup.clone(), filters: vec![XmlFilter { at: 1, pattern: no, comparisons: vec![zero] }], related: None }
 }
 
-/// An order of `items` items, the `n`th of a table: each document's
-/// items but one named alike, so one document holds the item asked.
+/// An order of `items` items, the `n`th of a table. Each document's items
+/// but one are named alike, so one document holds the item asked.
 fn order(items: usize, n: usize) -> String {
     let mut text = format!("<order no=\"{n}\">");
     for i in 0..items {
@@ -284,7 +284,7 @@ const SHAPES: [(&str, &str, u64); 8] = [
 
 /// The statements of `SHAPES` of a table T (K, X, S) of `ORDERS` orders of
 /// 10 items each, S of XML(SEQUENCE) the same, and a table O of their
-/// numbers: read whole, then by each method's index on X and on S.
+/// numbers. They are read whole, then by each method's index on X and on S.
 fn statements(bench: &Bench) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, X XML(DOCUMENT), S XML) CREATE TABLE O (K INTEGER)").unwrap();

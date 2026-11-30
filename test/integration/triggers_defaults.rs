@@ -1,14 +1,15 @@
 //! The defaults of the columns of a view an INSTEAD OF trigger is given
-//! rows of: each column's counterpart column's default [ISO/IEC
+//! rows of. Each takes its counterpart column's default [ISO/IEC
 //! 9075-2:2023 §11.5 GR3d], its own or its domain's, none of one whose
 //! counterpart is an identity or generated column [GR3a], and none of one
 //! with no single counterpart [GR3e]; by an INSERT, an UPDATE's SET
 //! DEFAULT, a MERGE, and an INSERT through a view over the trigger's
 //! [§15.12 GR2b iii 1] (Feature T213).
 
+use crate::common::texts::texts as rows;
 use turborel::db::{Database, Session};
 
-/// Schema A: domain D of default 9; T, whose K, N, Q and S have defaults,
+/// Schema A holds domain D of default 9; T, whose K, N, Q and S have defaults,
 /// ID an identity column and G a generated one, with row (1, 10); V, a
 /// read-only view of T's columns and of P, an expression; L, a log in
 /// the order its rows came, by SEQ.
@@ -38,16 +39,6 @@ fn defaulted() -> Database {
     .unwrap();
     a.commit().unwrap();
     db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// L's rows, in the order they came, without SEQ.

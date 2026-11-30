@@ -3,9 +3,9 @@
 
 use crate::ast::{QueryExpression, RowElement, SelectList, SelectSublist};
 
-/// Where an INSERT's `query` of another degree than its `m` columns is
-/// placed: at its first value or select list item too many, or, of too
-/// few, at its first row or item.
+/// Where the error of an INSERT's `query` of another degree than its `m`
+/// columns is placed. With too many it is at its first value or select
+/// list item too many. With too few it is at its first row or item.
 pub(super) fn degree_at(query: &QueryExpression, m: usize) -> Option<usize> {
     match query.body() {
         QueryExpression::Values(rows) => {

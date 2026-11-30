@@ -1,12 +1,12 @@
-//! [X3.135-1986 §8.3 GR3b] A sort key: a column of a node's output, its
-//! direction, where its nulls go, and whether its character strings are
-//! ordered by their octets (RULES.md D1185).
+//! [X3.135-1986 §8.3 GR3b] A sort key. It names a column of a node's
+//! output, its direction, where its nulls go, and whether its character
+//! strings are ordered by their octets (RULES.md D1185).
 
 use std::cmp::Ordering;
 
 use crate::value::{SortOrder, Value, sort_cmp};
 
-/// [X3.135-1986 §8.3 GR3b] a sort column of the node's output, and its direction.
+/// [X3.135-1986 §8.3 GR3b] A sort column of the node's output, and its direction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SortKey {
     /// The column's position in the node's output.
@@ -20,8 +20,9 @@ pub struct SortKey {
     /// are ordered by their octets, a prefix the less, as a collation of
     /// NO PAD whose sort key is the text itself orders them [ISO/IEC
     /// 9075-2:2023 §4.3.2], in place of the padded order of the default.
-    /// The physical plan's pruning alone sets it, of a sort that read a
-    /// key made of the column; no logical plan's key has it.
+    /// Only the physical plan's pruning sets it, of a sort that read a key
+    /// made of the column (`physical/blind/pruned/octets.rs`). No logical
+    /// plan's key has it.
     pub octets: bool,
 }
 
@@ -41,10 +42,10 @@ impl SortKey {
         SortOrder { descending: self.descending, nulls_first: self.nulls_first }
     }
 
-    /// [ISO/IEC 9075-2:2023 §10.10 GR1] The order of `a` and `b` under it:
-    /// nulls placed by its null ordering, values in their order, reversed
-    /// if descending; two character strings of a key by octets as their
-    /// octets order (RULES.md D1185).
+    /// [ISO/IEC 9075-2:2023 §10.10 GR1] The order of `a` and `b` under it.
+    /// Nulls are placed by its null ordering, and values in their order,
+    /// reversed if descending. Two character strings of a key by octets
+    /// are in their octets' order (RULES.md D1185).
     pub fn cmp(&self, a: &Value, b: &Value) -> Ordering {
         self.order().placed((a.is_null(), b.is_null()), || {
             if self.octets
@@ -57,7 +58,7 @@ impl SortKey {
     }
 }
 
-// Unit tests: a key by octets against the padded order (RULES.md R-TEST-1).
+// Unit tests of a key by octets against the padded order (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;

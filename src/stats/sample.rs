@@ -1,19 +1,20 @@
-//! \[DESIGN\] A sample of a table's rows (RULES.md D382): up to
-//! `SAMPLE_ROWS` whole rows, drawn by Vitter's Algorithm R over the rows
-//! a statistics pass reads, every row of a small table and a uniform
-//! sample of those a large table's pass samples, from a fixed seed so
-//! the same rows give the same sample. The planner evaluates on it a
-//! conjunction whose conjuncts go together, or that no column's synopsis
-//! answers (`physical/estimate/sampled.rs`): what share of the sample it
-//! keeps is the share of the table, whatever the correlation between its
-//! columns (Hertzschuch, Hartmann, Habich and Lehner, "Simplicity done
-//! right for join ordering", CIDR 2021; "Small selectivities matter",
-//! SIGMOD 2021).
+//! \[DESIGN\] A sample of a table's rows (RULES.md D382). It keeps up to
+//! `SAMPLE_ROWS` whole rows, drawn by Vitter's Algorithm R over the rows a
+//! statistics pass reads. A small table's pass reads every row, and a large
+//! table's pass reads a sample. The random choices come from a fixed seed,
+//! so the same rows give the same sample.
+//!
+//! The planner evaluates on it a conjunction whose conjuncts go together,
+//! or that no column's synopsis answers (`physical/estimate/sampled.rs`).
+//! The share of the sample it keeps is taken as the share of the table,
+//! whatever the correlation between its columns (Hertzschuch, Hartmann,
+//! Habich and Lehner, "Simplicity done right for join ordering", CIDR
+//! 2021, and "Small selectivities matter", SIGMOD 2021).
 //!
 //! A character string is kept as its first `ROW_CHARACTERS` characters,
-//! a binary string its first `ROW_OCTETS` octets, and a large object as
-//! the empty one of its kind, so a sample of long values takes a bounded
-//! memory; a pattern is judged on what is kept.
+//! a binary string as its first `ROW_OCTETS` octets, and a large object as
+//! the empty one of its kind. So a sample of long values takes bounded
+//! memory. A pattern is judged on what is kept.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -25,27 +26,28 @@ use crate::value::lob::Lob;
 
 use super::parts::{SEED, xorshift};
 
-/// \[DESIGN\] The most rows a sample keeps: enough that a conjunction
-/// keeping one row in a hundred is seen ten times, few enough that
-/// evaluating a conjunction on them is a small share of planning.
+/// \[DESIGN\] The most rows a sample keeps. They are enough that a
+/// conjunction keeping one row in a hundred is seen ten times, and few
+/// enough that evaluating a conjunction on them is a small share of
+/// planning.
 pub const SAMPLE_ROWS: usize = 1_024;
-/// \[DESIGN\] The most characters of a string a sampled row keeps:
-/// longer than a column's sample keeps (`parts::SAMPLED_CHARACTERS`), as
-/// a pattern with a leading wildcard looks inside the value.
+/// \[DESIGN\] The most characters of a string a sampled row keeps. It is
+/// more than a column's sample keeps (`parts::SAMPLED_CHARACTERS`),
+/// because a pattern with a leading wildcard looks inside the value.
 pub const ROW_CHARACTERS: usize = 256;
 /// \[DESIGN\] The most octets of a binary string a sampled row keeps.
 pub const ROW_OCTETS: u32 = 256;
 
-/// \[DESIGN\] The most answers a sample remembers: past them it forgets
+/// \[DESIGN\] The most answers a sample remembers. Past them it forgets
 /// all and begins again.
 pub const REMEMBERED: usize = 1_024;
 
-/// \[DESIGN\] (RULES.md D1299) A question asked of a sample: its key,
-/// and the functions the key was written of, each by the address of its
-/// handle. Two functions of one name may hold what differs, as EXTRACT
-/// of two fields does, and only the handle tells them apart, so an
-/// answer kept under the key keeps the handles: none is freed, and its
-/// address taken by another function, while the answer may be given.
+/// \[DESIGN\] (RULES.md D1299) A question asked of a sample. It holds its
+/// key and the functions the key was written of, each known by the address
+/// of its handle. Two functions of one name may hold what differs, as
+/// EXTRACT of two fields does, and only the handle tells them apart. So an
+/// answer kept under the key keeps the handles. None is then freed, and
+/// its address taken by another function, while the answer may be given.
 #[derive(Debug, Default)]
 pub struct Asked {
     key: u64,
@@ -90,13 +92,13 @@ impl RowSample {
         &self.rows
     }
 
-    /// The answer to the question `asked`, by `find` the first time it
-    /// is asked, remembered after: the sample never changes, and the
+    /// The answer to the question `asked`, found by `find` the first time
+    /// it is asked and remembered after. The sample never changes, and the
     /// planner asks the same of it for each plan it weighs and each
-    /// statement it plans, where evaluating up to `SAMPLE_ROWS` rows each
-    /// time would cost more than the rest of planning. At most
-    /// `REMEMBERED` answers are kept, each with the functions its key was
-    /// written of (`Asked`), let go when the answer is forgotten or the
+    /// statement it plans. Evaluating up to `SAMPLE_ROWS` rows each time
+    /// would cost more than the rest of planning. At most `REMEMBERED`
+    /// answers are kept, each with the functions its key was written of
+    /// (`Asked`). They are let go when the answer is forgotten or the
     /// sample dropped.
     pub fn remembered(&self, asked: Asked, find: impl FnOnce() -> f64) -> f64 {
         if let Some(answer) = self.answers.lock().ok().and_then(|a| a.get(&asked.key).map(|&(answer, _)| answer)) {
@@ -134,9 +136,9 @@ impl RowReservoir {
         RowReservoir { rows: Vec::new(), most, seen: 0, random: SEED }
     }
 
-    /// Adds `row`: the n-th replaces a kept one with chance `most` / n,
-    /// so every row is kept with the same chance, and is copied only if
-    /// it is.
+    /// Adds `row`. The n-th replaces a kept one with chance `most` / n, so
+    /// every row is kept with the same chance. A row is copied only if it
+    /// is kept.
     pub fn add(&mut self, row: &Row) {
         self.seen = self.seen.saturating_add(1);
         if self.rows.len() < self.most {
@@ -160,8 +162,8 @@ fn kept(row: &Row) -> Row {
     row.iter().map(kept_value).collect()
 }
 
-/// `value` as a sampled row keeps it: a long string cut, a large object
-/// the empty one of its kind, any other whole.
+/// `value` as a sampled row keeps it. A long string is cut, a large object
+/// is the empty one of its kind, and any other is kept whole.
 fn kept_value(value: &Value) -> Value {
     match value {
         Value::Char(s) => match s.char_indices().nth(ROW_CHARACTERS) {

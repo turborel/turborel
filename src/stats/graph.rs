@@ -1,21 +1,21 @@
-//! \[DESIGN\] Statistics of a property graph (RULES.md D151), for the
-//! planner's estimates of a pattern's matches and the executor's choice of
-//! where a search starts: of each element table its rows, and the
-//! statistics of each property that is a column alone; of each edge table
-//! its out-degree and in-degree distributions; and of each label
-//! transition, a source label, an edge label and a destination label, the
-//! edges that make it.
+//! \[DESIGN\] Statistics of a property graph (RULES.md D151). The planner
+//! estimates a pattern's matches by them, and the executor chooses where a
+//! search starts. They hold each element table's rows and the statistics
+//! of each property that is a column alone. They hold each edge table's
+//! out-degree and in-degree distributions. And they hold the edges that
+//! make each label transition, of a source label, an edge label and a
+//! destination label.
 //!
 //! They are made of the statistics of the element tables (`stats.rs`), as
-//! those are gathered: no pass of their own. An edge table's degrees at an
-//! end are the frequencies of its endpoint columns' values
-//! (`stats/frequencies.rs`): each vertex with an edge there is one value.
-//! Of an endpoint of several columns they are those of its column with
-//! the most distinct values, its maximum the least of its columns' maxima,
-//! each a bound above the degrees of the whole key. A table whose
-//! statistics are not gathered yet gives none, and asking for them makes
-//! them due (`State::statistics`); so they are recovered as a table's are,
-//! gathered again once a database reopened asks for them.
+//! those are gathered, with no pass of their own. An edge table's degrees
+//! at an end are the frequencies of its endpoint columns' values
+//! (`stats/frequencies.rs`), each vertex with an edge there one value. Of
+//! an endpoint of several columns they are those of its column with the
+//! most distinct values, and the maximum is the least of its columns'
+//! maxima. Each is a bound above the degrees of the whole key. A table
+//! whose statistics are not gathered yet gives none, and asking for them
+//! makes them due (`State::statistics`). So they are recovered as a
+//! table's are, gathered again once a reopened database asks for them.
 
 use std::sync::Arc;
 
@@ -26,9 +26,9 @@ use crate::value::Value;
 /// Of an edge table, the end its edges are counted at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
-    /// At its source: each vertex's out-degree.
+    /// At its source, each vertex's out-degree.
     Out,
-    /// At its destination: each vertex's in-degree.
+    /// At its destination, each vertex's in-degree.
     In,
 }
 
@@ -38,16 +38,16 @@ pub struct Degree {
     /// The edges of each vertex with one there, on average.
     pub average: f64,
     /// The edges of each vertex of the vertex table at that end, on
-    /// average, those with none among them, if its rows are known: the
-    /// fan-out of a step from a vertex of it.
+    /// average, those with none among them, if its rows are known. It is
+    /// the fan-out of a step from a vertex of it.
     pub fan_out: Option<f64>,
     /// The most, the median and the percentiles of the edges of a vertex
     /// with one there.
     pub frequencies: Frequencies,
 }
 
-/// \[DESIGN\] A property's statistics, of a property that is a column
-/// alone; none of one that is an expression.
+/// \[DESIGN\] A property's statistics. A property that is a column alone
+/// has them, and one that is an expression has none.
 #[derive(Debug, Clone)]
 pub struct PropertyStatistics {
     /// The property's name.
@@ -77,7 +77,7 @@ pub struct ElementStatistics {
     pub properties: Vec<PropertyStatistics>,
 }
 
-/// \[DESIGN\] A label transition: the edges from a vertex of one label
+/// \[DESIGN\] A label transition, the edges from a vertex of one label
 /// along an edge of another to a vertex of a third.
 #[derive(Debug, Clone)]
 pub struct Transition {
@@ -91,8 +91,8 @@ pub struct Transition {
     pub edges: f64,
 }
 
-/// What a graph's statistics are made of, of one of its tables: the
-/// table's statistics and the names of its columns, in order.
+/// What a graph's statistics are made of, for one of its tables. It gives
+/// the table's statistics and the names of its columns, in order.
 pub type TableOf<'a> = &'a dyn Fn(&QualifiedName) -> Option<(Arc<dyn Statistics>, Vec<String>)>;
 
 /// \[DESIGN\] A property graph's statistics.
@@ -100,7 +100,7 @@ pub type TableOf<'a> = &'a dyn Fn(&QualifiedName) -> Option<(Arc<dyn Statistics>
 pub struct GraphStatistics {
     /// The graph.
     pub graph: QualifiedName,
-    /// Its element tables', in the graph's order.
+    /// Its element tables' statistics, in the graph's order.
     pub elements: Vec<ElementStatistics>,
     /// Its label transitions, each once, of edge tables whose rows are
     /// known, in the order first met.
@@ -108,7 +108,7 @@ pub struct GraphStatistics {
 }
 
 impl GraphStatistics {
-    /// Of `graph`, each of its tables' statistics as `table` gives them.
+    /// The statistics of `graph`, each of its tables' as `table` gives them.
     pub fn of(graph: &GraphDesc, table: TableOf<'_>) -> GraphStatistics {
         let elements: Vec<ElementStatistics> = graph.elements.iter().map(|e| element(graph, e, table)).collect();
         let mut transitions: Vec<Transition> = Vec::new();
@@ -123,7 +123,7 @@ impl GraphStatistics {
         GraphStatistics { graph: graph.name.clone(), elements, transitions }
     }
 
-    /// The element table of alias `alias`'s statistics.
+    /// The statistics of the element table of alias `alias`.
     pub fn element(&self, alias: &str) -> Option<&ElementStatistics> {
         self.elements.iter().find(|e| e.alias == alias)
     }
@@ -144,7 +144,7 @@ impl GraphStatistics {
     }
 
     /// The edges of the label transitions matching `source`, `edge` and
-    /// `destination`, any label of a part not given; none if no edge
+    /// `destination`, any label of a part not given. It is none if no edge
     /// table's rows are known.
     pub fn transitions(&self, source: Option<&str>, edge: Option<&str>, destination: Option<&str>) -> Option<f64> {
         let is = |want: Option<&str>, label: &str| want.is_none_or(|w| w == label);
@@ -152,13 +152,13 @@ impl GraphStatistics {
         matching.map(|t| t.edges).reduce(|a, b| a + b)
     }
 
-    /// Property `name` of element table `alias`'s statistics.
+    /// The statistics of property `name` of element table `alias`.
     pub fn property(&self, alias: &str, name: &str) -> Option<&PropertyStatistics> {
         self.element(alias)?.properties.iter().find(|p| p.name == name)
     }
 }
 
-/// Adds `edges` to the transition `labels`, or makes it.
+/// Adds `edges` to the transition of the three labels, or makes it.
 fn add(transitions: &mut Vec<Transition>, (source, edge, destination): (&str, &str, &str), edges: f64) {
     if let Some(t) = transitions.iter_mut().find(|t| t.source == source && t.edge == edge && t.destination == destination) {
         t.edges += edges;
@@ -204,15 +204,15 @@ fn places(end: &EndpointDesc, names: &[String]) -> Option<Vec<usize>> {
     end.columns.iter().map(|c| names.iter().position(|n| n == c)).collect()
 }
 
-/// The edges of an edge table at `end`, its statistics `stats` and its
-/// columns `names`: those whose endpoint columns are not NULL.
+/// The edges of an edge table at `end` whose endpoint columns are not
+/// NULL, of its statistics `stats` and its columns `names`.
 fn present((stats, names): &(Arc<dyn Statistics>, Vec<String>), end: &EndpointDesc) -> Option<f64> {
     let nulls = places(end, names)?.into_iter().filter_map(|c| stats.nulls(c)).fold(0.0_f64, f64::max);
     Some(stats.rows()? * (1.0_f64 - nulls).clamp(0.0_f64, 1.0_f64))
 }
 
 /// The edges of edge table `e` that make a transition, if its rows are
-/// known: those with neither end NULL, at most.
+/// known. It is at most those with neither end NULL.
 fn edges_of(e: &ElementTableDesc, table: TableOf<'_>) -> Option<f64> {
     let found = table(&e.table)?;
     Some(present(&found, e.source()?)?.min(present(&found, e.destination()?)?))
@@ -237,7 +237,7 @@ fn degree(found: &(Arc<dyn Statistics>, Vec<String>), end: &EndpointDesc, vertex
     Some(Degree { average, fan_out, frequencies })
 }
 
-// Unit tests: degrees of one column and of several, transitions summed
+// Unit tests of degrees of one column and of several, transitions summed
 // over edge tables, and what is not known (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

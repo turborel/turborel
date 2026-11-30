@@ -1,16 +1,17 @@
-//! \[EXTENSION\] The archiving of the log (RULES.md D163): the job
+//! \[EXTENSION\] The archiving of the log (RULES.md D163). The job
 //! `turborel-archive`, run as JOBS.POLICY says, reads the log's records
-//! after the last archived, by `Log::read_from`, so whatever the `Log`,
-//! and archives them a segment an object under the database's timeline
-//! (`backup/timeline.rs`): once ARCHIVE.SEGMENT_BYTES are gathered, or
-//! once a record has waited ARCHIVE.TIMEOUT_MS. Only durable records are
-//! archived, the log synced through the last before its segment is
-//! written. While ARCHIVE.MODE is ON a checkpoint truncates the log only
+//! after the last archived, by `Log::read_from`, so whatever the `Log`. It
+//! archives them a segment an object under the database's timeline
+//! (`backup/timeline.rs`). A segment is written once ARCHIVE.SEGMENT_BYTES
+//! are gathered, or once a record has waited ARCHIVE.TIMEOUT_MS. Only
+//! durable records are archived, the log synced through the last before
+//! its segment is written. While ARCHIVE.MODE is ON a checkpoint truncates the log only
 //! before the last record archived (`Floor`), and before nothing until the
 //! archiver has found how far the archive goes. A segment older than
 //! ARCHIVE.RETENTION_SECONDS, whose records the newest backup does not
 //! need, is removed.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -28,14 +29,14 @@ use crate::settings::{
 use crate::sync::lock;
 
 /// \[EXTENSION\] The least wait between the archiver's rounds while
-/// ARCHIVE.MODE is ON: a tenth of a second, so ARCHIVE.TIMEOUT_MS 0 does
-/// not spin.
+/// ARCHIVE.MODE is ON. It is a tenth of a second, so ARCHIVE.TIMEOUT_MS 0
+/// does not spin.
 const LEAST_WAIT: Duration = Duration::from_millis(100);
 
 /// \[EXTENSION\] Microseconds in a second, for ARCHIVE.RETENTION_SECONDS.
 const MICROS: i64 = 1_000_000;
 
-/// Where the archiver stands: the archive it writes to, and how far.
+/// Where the archiver stands, so the archive it writes to and how far.
 #[derive(Default)]
 pub(super) struct Archiver {
     location: String,
@@ -58,7 +59,7 @@ struct Asked {
     force: bool,
 }
 
-/// The archive job's work: a round, then another as ARCHIVE.TIMEOUT_MS
+/// The archive job's work. It is a round, then another as ARCHIVE.TIMEOUT_MS
 /// says, while ARCHIVE.MODE is ON.
 pub(in crate::db) fn archived(db: &Database) -> Result<Option<Duration>> {
     let Some(asked) = db.archive_asked(false)? else { return Ok(None) };
@@ -68,8 +69,9 @@ pub(in crate::db) fn archived(db: &Database) -> Result<Option<Duration>> {
 }
 
 impl Database {
-    /// What the settings ask of the archiver, if it is to run: ARCHIVE.MODE
-    /// ON, the database kept in files and serving. The floor freed if not.
+    /// What the settings ask of the archiver, if it is to run. It runs while
+    /// ARCHIVE.MODE is ON and the database is kept in files and serving.
+    /// Else the floor is freed.
     fn archive_asked(&self, force: bool) -> Result<Option<Asked>> {
         let st = self.snapshot()?;
         let Some(files) = self.files()? else { return Ok(None) };
@@ -90,13 +92,13 @@ impl Database {
 
     /// \[EXTENSION\] Archives now every durable record not yet archived,
     /// whatever ARCHIVE.SEGMENT_BYTES and ARCHIVE.TIMEOUT_MS say (RULES.md
-    /// D163): the last record archived, if any.
+    /// D163). Returns the last record archived, if any.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if ARCHIVE.MODE is OFF or ARCHIVE.TARGET empty, or the
     /// archive holds records of this timeline past the log's end, as of
-    /// another database; the log's; the target's.
+    /// another database. Else as the log or the target fails.
     pub fn archive_now(&self) -> Result<Option<Lsn>> {
         let asked =
             self.archive_asked(true)?.ok_or_else(|| api("[EXTENSION] RULES.md D163: the log is archived only while ARCHIVE.MODE is ON"))?;
@@ -132,8 +134,10 @@ impl Database {
         Ok((target, archived))
     }
 
-    /// A round of the archiver: see the module's documentation.
+    /// A round of the archiver, as the module says. Rounds take turns, so
+    /// `archive_now` and the job never read the same last archived.
     fn archive_round(&self, asked: &Asked) -> Result<Option<Lsn>> {
+        let _turn = self.backups().rounds.take()?;
         let log = self.snapshot()?.log.clone().ok_or_else(|| api("[EXTENSION] a database kept in files has a log"))?;
         let (target, archived) = self.archive_place(asked, &*log)?;
         if let Some(files) = self.files()? {
@@ -165,15 +169,16 @@ impl Database {
     }
 
     /// Whether records gathered have waited long enough to be archived
-    /// short of a segment's bytes: asked to, or ARCHIVE.TIMEOUT_MS since
-    /// they were first found waiting.
+    /// short of a segment's bytes. They have if asked to, or once
+    /// ARCHIVE.TIMEOUT_MS passed since they were first found waiting.
     fn waited(&self, asked: &Asked) -> Result<bool> {
         let mut state = lock(&self.backups().archiver)?;
         let since = *state.waiting.get_or_insert_with(Instant::now);
         Ok(crate::backup::decide::waited_enough(asked.force, since.elapsed(), asked.timeout))
     }
 
-    /// Archives `records`, synced first, as a segment: its last record.
+    /// Archives `records`, synced first, as a segment. Returns its last
+    /// record.
     fn archive_segment(&self, target: &dyn BackupTarget, asked: &Asked, log: &dyn Log, records: Vec<(Lsn, Vec<u8>)>) -> Result<Lsn> {
         let (Some(&(first, _)), Some(&(last, _))) = (records.first(), records.last()) else {
             return Err(api("[EXTENSION] a segment holds a record"));
@@ -209,7 +214,8 @@ impl Database {
     }
 
     /// Removes the segments of `target` past ARCHIVE.RETENTION_SECONDS
-    /// whose records the newest backup completed does not need.
+    /// whose records the newest backup completed does not need. A retention
+    /// of 0 keeps every segment.
     fn retain(&self, target: &dyn BackupTarget, asked: &Asked) -> Result<()> {
         let st = self.snapshot()?;
         let seconds = i64::try_from(st.settings.integer(ARCHIVE_RETENTION_SECONDS)).unwrap_or(i64::MAX);
@@ -219,8 +225,12 @@ impl Database {
         let cutoff = st.clock.now().saturating_sub(seconds.saturating_mul(MICROS));
         let history = self.backup_history()?;
         let needed = history.iter().filter_map(newest_from).max().unwrap_or_default();
+        let mut when: BTreeMap<String, i64> = BTreeMap::new();
+        for (name, wall) in history.iter().filter_map(|e| archived_when(e, &asked.location)) {
+            when.entry(name).or_insert(wall);
+        }
         for segment in segments(target, asked.timeline)? {
-            let archived_at = history.iter().find_map(|e| archived_when(e, &asked.location, &segment.name));
+            let archived_at = when.get(&segment.name).copied();
             if crate::backup::decide::segment_expired(archived_at, cutoff, (segment.last, needed)) {
                 target.remove(&segment.name)?;
                 let removed = SegmentEntry {
@@ -237,8 +247,8 @@ impl Database {
         Ok(())
     }
 
-    /// Takes the archiver's settings as they now are: the floor held or
-    /// freed, and the job asked for while ARCHIVE.MODE is ON.
+    /// Takes the archiver's settings as they are. The floor is held or
+    /// freed, and the job is asked for while ARCHIVE.MODE is ON.
     pub(in crate::db) fn archive_settings_applied(&self) -> Result<()> {
         let st = self.snapshot()?;
         let Some(files) = self.files()? else { return Ok(()) };
@@ -260,20 +270,18 @@ fn newest_from(entry: &Entry) -> Option<Lsn> {
     }
 }
 
-/// When the segment `name` of the archive at `location` was archived, if
-/// `entry` records it.
-fn archived_when(entry: &Entry, location: &str, name: &str) -> Option<i64> {
+/// The segment of the archive at `location` that `entry` records
+/// archived, and when, if it records one.
+fn archived_when(entry: &Entry, location: &str) -> Option<(String, i64)> {
     match entry {
-        Entry::Archived(s) => {
-            ((s.location.as_str(), segment_name(s.timeline, s.first, s.last).as_str()) == (location, name)).then_some(s.wall)
-        }
+        Entry::Archived(s) => (s.location == location).then(|| (segment_name(s.timeline, s.first, s.last), s.wall)),
         Entry::Backup(_) | Entry::Removed(_) | Entry::Point { .. } | Entry::Restored { .. } => None,
     }
 }
 
-/// The records of `log` after `archived`: read from it, which the floor
-/// keeps, or from the start if it was truncated past it, each before or
-/// at it passed over.
+/// The records of `log` after `archived`. They are read from it, which the
+/// floor keeps, or from the start if the log was truncated past it. Each
+/// record before or at it is passed over.
 fn records_after(log: &dyn Log, archived: Option<Lsn>) -> Box<dyn Iterator<Item = Result<(Lsn, Vec<u8>)>> + '_> {
     let Some(from) = archived else { return log.read_from(Lsn(0)) };
     let mut at_last = log.read_from(from).peekable();

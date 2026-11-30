@@ -1,6 +1,6 @@
-//! What ISO/IEC 9075-2:2023 §23.1 adds to GET DIAGNOSTICS: targets of
-//! another type than their items' (Feature F122), ALL (Feature F123), the
-//! transaction counts (Feature T511), the statement codes, CONDITION in
+//! What ISO/IEC 9075-2:2023 §23.1 adds to GET DIAGNOSTICS. It adds targets
+//! of another type than their items' (Feature F122), ALL (Feature F123),
+//! the transaction counts (Feature T511), the statement codes, CONDITION in
 //! EXCEPTION's place, and the items of routines and triggers.
 
 use turborel::db::{Completion, Database, Session};
@@ -60,8 +60,8 @@ fn exact(precision: u32, scale: u32) -> DataType {
     DataType::Exact { precision, scale, spelled: Spelled::Numeric }
 }
 
-/// Targets: NUM, NUMERIC(9); TXT, CHARACTER VARYING(32767); and J, 1, a
-/// condition number.
+/// The host targets. NUM is NUMERIC(9), TXT is CHARACTER VARYING(32767),
+/// and J is the condition number 1.
 fn host() -> Params {
     Params::new().declare("NUM", exact(9, 0), Value::Null).declare("TXT", DataType::varying(32_767), Value::Null).declare(
         "J",
@@ -70,8 +70,8 @@ fn host() -> Params {
     )
 }
 
-/// Schema A: T, keyed by K, which CHECK POSITIVE keeps above 0, holding
-/// 1, 2 and 3, committed.
+/// Schema A with table T, keyed by K, which CHECK POSITIVE keeps above 0.
+/// T holds 1, 2 and 3, committed.
 fn diagnosed() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER NOT NULL UNIQUE, N CHAR(2), CONSTRAINT POSITIVE CHECK (K > 0))")
@@ -105,9 +105,9 @@ fn all(s: &Session, qualifier: &str) -> String {
     p.value("TXT").to_string()
 }
 
-/// [§23.1 GR6a] The presentation of each of `items`, each read alone, of
-/// the statement or of `condition`, `X = value`, an item of a zero-length
-/// value, or one of spaces, left out.
+/// [§23.1 GR6a] The presentation `X = value` of each of `items`, each read
+/// alone, of the statement or of `condition`. An item whose value is empty
+/// or all spaces is left out.
 fn presented(s: &Session, items: &[(&str, bool)], condition: Option<u32>) -> Vec<String> {
     items
         .iter()
@@ -123,14 +123,14 @@ fn counts(s: &Session) -> [String; 3] {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §23.1 SR1, CR3, §9.1 SR3,
-/// SR5] Feature F122: an item goes to a target of any type its value may
-/// be assigned to, a number to SMALLINT, DECIMAL with a scale, DOUBLE
-/// PRECISION or DECFLOAT, a character string to CHARACTER or CHARACTER
-/// VARYING of any length, as retrieval assignment assigns it [§9.1 GR]: a
-/// string cut to fit is the warning 01004, a number too large for its
-/// target SQLSTATE 22003. A number to a character string, a character
-/// string to a number, an item to a datetime, BOOLEAN or binary string
-/// target are SQLCODE -103.
+/// SR5] Feature F122. An item goes to a target of any type its value may
+/// be assigned to. A number goes to SMALLINT, DECIMAL with a scale, DOUBLE
+/// PRECISION or DECFLOAT. A character string goes to CHARACTER or CHARACTER
+/// VARYING of any length. Each is assigned as retrieval assignment assigns
+/// it [§9.1 GR]. A string cut to fit is the warning 01004, and a number too
+/// large for its target is SQLSTATE 22003. A number to a character string,
+/// a character string to a number, and an item to a datetime, BOOLEAN or
+/// binary string target are SQLCODE -103.
 #[test]
 fn targets_of_another_type_f122_23_1() {
     let db = diagnosed();
@@ -175,13 +175,13 @@ fn targets_of_another_type_f122_23_1() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §23.1 GR2c, GR2d, GR2e,
-/// Table 39] COMMAND_FUNCTION_CODE names the statement by its code and
-/// DYNAMIC_FUNCTION_CODE the statement prepared by its: 0 before any, of
-/// a statement that did not parse, and of one not prepared; a code tells
-/// apart the statements one identifier names, the SELECTs of one row, of
-/// a cursor read whole and prepared, and the positioned UPDATE of a
-/// dynamic cursor from one prepared; this implementation's statements
-/// have negative codes (IV212).
+/// Table 39] COMMAND_FUNCTION_CODE names the statement by its code, and
+/// DYNAMIC_FUNCTION_CODE names the prepared statement by its code. Each is
+/// 0 before any statement, of a statement that did not parse, and of one
+/// not prepared. A code tells apart the statements one identifier names.
+/// These are the SELECTs of one row, of a cursor read whole and prepared,
+/// and the positioned UPDATE of a dynamic cursor and of one prepared. This
+/// implementation's own statements have negative codes (IV212).
 #[test]
 fn statement_codes_23_1() {
     let db = setup();
@@ -226,10 +226,10 @@ fn statement_codes_23_1() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §23.1 GR2d, GR2e, Table 39]
 /// a positioned UPDATE or DELETE of a dynamic cursor is a `<dynamic
 /// update statement: positioned>` or a `<dynamic delete statement:
-/// positioned>`, codes 42 and 38; prepared and executed, a `<preparable
-/// dynamic update statement: positioned>` or a `<preparable dynamic delete
-/// statement: positioned>`, codes 55 and 54, of the identifiers SQL-92
-/// gives both [ISO/IEC 9075:1992 §18.1 Table 22].
+/// positioned>`, codes 42 and 38. Prepared and executed, it is a
+/// `<preparable dynamic update statement: positioned>` or a `<preparable
+/// dynamic delete statement: positioned>`, codes 55 and 54. Both take the
+/// identifiers ISO/IEC 9075:1992 gives them [§18.1 Table 22].
 #[test]
 fn positioned_statements_of_dynamic_cursors_coded_23_1() {
     let db = setup();
@@ -259,15 +259,15 @@ fn positioned_statements_of_dynamic_cursors_coded_23_1() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §23.1 GR2h, GR2i, GR2j, CR2]
-/// Feature T511: TRANSACTIONS_COMMITTED and TRANSACTIONS_ROLLED_BACK
-/// count the transactions the statement before committed and rolled back,
-/// 0 of a statement that ends none, a COMMIT or ROLLBACK of none among
-/// them; a transaction that read alone, or changed definitions, commits;
-/// one whose COMMIT fails on a deferred constraint is rolled back, and so
-/// counted, as is one an engine refuses to commit (40001); through the
-/// Rust API and EXECUTE IMMEDIATE too.
-/// TRANSACTION_ACTIVE is 1 while one is active, a failed statement
-/// leaving it so, and 0 before any.
+/// Feature T511. TRANSACTIONS_COMMITTED and TRANSACTIONS_ROLLED_BACK count
+/// the transactions the statement before committed and rolled back. Both
+/// are 0 of a statement that ends none, a COMMIT or ROLLBACK of none among
+/// them. A transaction that only read, or changed definitions, commits. One
+/// whose COMMIT fails on a deferred constraint is rolled back and counted
+/// so, and so is one an engine refuses to commit (40001). The counts hold
+/// through the Rust API and EXECUTE IMMEDIATE too. TRANSACTION_ACTIVE is 1
+/// while a transaction is active, a failed statement leaving it so, and 0
+/// before any.
 #[test]
 fn transaction_counts_t511_23_1() {
     let db = diagnosed();
@@ -317,11 +317,11 @@ fn transaction_counts_t511_23_1() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §23.1 SR2, GR6a, CR4]
-/// Feature F123: ALL assigns each statement item, then each condition's
-/// CONDITION_NUMBER and items, as `X = value` joined by semicolons, an
-/// item whose value is a zero-length string left out: before any
-/// statement, the statement items alone; after one, its condition too,
-/// the same whatever the condition, as each item read alone gives it.
+/// Feature F123. ALL assigns each statement item, then each condition's
+/// CONDITION_NUMBER and items, as `X = value` joined by semicolons. An item
+/// whose value is a zero-length string is left out. Before any statement
+/// it gives the statement items alone. After one it gives its condition
+/// too, whatever the condition, as each item read alone gives it.
 #[test]
 fn all_information_f123_23_1() {
     let db = diagnosed();
@@ -356,11 +356,11 @@ fn all_information_f123_23_1() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §23.1 SR2, SR3, GR3, GR6a
-/// iv] ALL assigns its string as a FETCH would [§9.1]: cut to fit a
-/// shorter target with the warning 01004, padded in a fixed-length one,
-/// the area left as it was. Its target not a character string is SQLCODE
-/// -103, as is a condition number not exact with scale 0; one of no
-/// condition is SQLSTATE 35000, before any statement too.
+/// iv] ALL assigns its string as a FETCH would [§9.1]. It is cut to fit a
+/// shorter target with the warning 01004, padded in a fixed-length one, and
+/// the area is left as it was. A target that is not a character string is
+/// SQLCODE -103, and so is a condition number not exact with scale 0. A
+/// number of no condition is SQLSTATE 35000, before any statement too.
 #[test]
 fn all_information_assigned_and_refused_23_1() {
     let db = diagnosed();
@@ -388,9 +388,9 @@ fn all_information_assigned_and_refused_23_1() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §23.1 GR4l, GR4q, GR5]
-/// CONDITION reads a condition as EXCEPTION does; the items of a routine,
+/// CONDITION reads a condition as EXCEPTION does. The items of a routine,
 /// its parameters and a trigger are zero-length strings, and
-/// PARAMETER_ORDINAL_POSITION 0, as no condition is raised in an
+/// PARAMETER_ORDINAL_POSITION is 0, as no condition is raised in an
 /// SQL-invoked routine or a trigger.
 #[test]
 fn condition_and_the_items_of_routines_and_triggers_23_1() {

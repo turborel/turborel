@@ -1,16 +1,15 @@
 //! Self-intersection of polylines, for ST_IsSimple, ST_IsRing and
 //! ST_3DIsRing of curves, ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.1.8,
-//! §7.1.9. A curve is tested on its linearization; segments meet when
+//! §7.1.9. A curve is tested on its linearization. Segments meet when
 //! they come within the point tolerance of each other. Neighbours may
 //! share their common vertex and nothing more, and a closed polyline's
 //! last segment neighbours its first.
 
 use super::numeric::{POINT_TOLERANCE, V3, axpy, dot, norm, sub};
 use super::piece::Metric;
-use std::cmp::Ordering;
 
-/// Whether the polyline through `points` crosses or touches itself;
-/// a closed one (first point equal to last) may meet only there.
+/// Whether the polyline through `points` neither crosses nor touches
+/// itself. A closed one (first point equal to last) may meet only there.
 pub fn is_simple(points: &[V3], metric: Metric) -> bool {
     let points = distinct(points, metric);
     let count = points.len().saturating_sub(1);
@@ -21,12 +20,12 @@ pub fn is_simple(points: &[V3], metric: Metric) -> bool {
     let tolerance = POINT_TOLERANCE * scale(&points);
     let segments: Vec<(V3, V3)> = points.windows(2).filter_map(|w| if let [a, b] = w { Some((*a, *b)) } else { None }).collect();
     let mut order: Vec<usize> = (0..count).collect();
-    order.sort_by(|i, j| low_x(&segments, *i).total_cmp(&low_x(&segments, *j)).then(Ordering::Equal));
+    order.sort_by(|i, j| low_x(&segments, *i).total_cmp(&low_x(&segments, *j)));
     let mut active: Vec<usize> = Vec::new();
+    let pair = Pair { segments: &segments, count, closed, tolerance };
     for i in order {
         let start = low_x(&segments, i);
         active.retain(|j| high_x(&segments, *j) + tolerance >= start);
-        let pair = Pair { segments: &segments, count, closed, tolerance };
         if active.iter().any(|j| pair.conflict(i, *j)) {
             return false;
         }
@@ -35,7 +34,7 @@ pub fn is_simple(points: &[V3], metric: Metric) -> bool {
     true
 }
 
-/// The points with each run of equal ones kept once; a closed ring stays
+/// The points with each run of equal ones kept once. A closed ring stays
 /// closed.
 fn distinct(points: &[V3], metric: Metric) -> Vec<V3> {
     let mut out: Vec<V3> = Vec::with_capacity(points.len());
@@ -89,24 +88,24 @@ impl Pair<'_> {
         let last = self.count.saturating_sub(1);
         let (early, late) = if i < j { (one, other) } else { (other, one) };
         if second == first.saturating_add(1) {
-            // Consecutive: they share the later one's start and may only turn there.
+            // Consecutive segments share the later one's start and may only turn there.
             return self.near(late.1, early.0, early.1) || self.near(early.0, late.0, late.1);
         }
         if self.closed && first == 0 && second == last {
-            // The ring's first and last: they share its start.
+            // The ring's first and last segments share its start.
             return self.near(early.1, late.0, late.1) || self.near(late.0, early.0, early.1);
         }
         segment_distance(one, other) <= self.tolerance
     }
 
-    /// Whether `p` lies on the segment a b, other than at b's end that
-    /// the neighbours share.
+    /// Whether `point` lies within the tolerance of the segment from `from`
+    /// to `to`. The callers never pass the vertex two neighbours share.
     fn near(&self, point: V3, from: V3, to: V3) -> bool {
         super::linearize::stray(from, to, point) <= self.tolerance
     }
 }
 
-/// The least distance between segments a b and c d.
+/// The least distance between segments `first` and `second`.
 pub fn segment_distance(first: (V3, V3), second: (V3, V3)) -> f64 {
     let ((p0, p1), (q0, q1)) = (first, second);
     let (along, across, between) = (sub(p1, p0), sub(q1, q0), sub(p0, q0));

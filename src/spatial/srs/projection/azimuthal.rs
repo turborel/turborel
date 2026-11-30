@@ -1,9 +1,9 @@
-//! Azimuthal projections of EPSG Guidance Note 7-2: Polar Stereographic
+//! Azimuthal projections of EPSG Guidance Note 7-2. They are Polar Stereographic
 //! variants A (9810), B (9829) and C (9830), Oblique Stereographic (9809)
 //! and Lambert Azimuthal Equal Area (9820), polar and oblique aspects.
 //!
-//! The stereographic formulas are written through isometric latitude ψ:
-//! the polar t is e^−ψ, and the oblique method's conformal sphere has
+//! The stereographic formulas are written through isometric latitude ψ.
+//! The polar t is e^−ψ, and the oblique method's conformal sphere has
 //! χ = gd(n ψ + ½ ln c), Gudermannian gd(x) = atan(sinh x), which is the
 //! Guidance Note's w = c (Sa Sb^e)^n with ln Sa + e ln Sb = 2ψ.
 
@@ -27,7 +27,7 @@ fn hemisphere(phi: f64) -> f64 {
     1.0_f64.copysign(phi)
 }
 
-/// Polar Stereographic: ρ = scale·t, t = e^∓ψ.
+/// Polar Stereographic, with ρ = scale·t and t = e^∓ψ.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Polar {
     ellipsoid: Ellipsoid,

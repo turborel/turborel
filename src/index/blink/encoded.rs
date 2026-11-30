@@ -1,7 +1,8 @@
 //! \[DESIGN\] (RULES.md D821) A search whose entries keep their keys as
 //! the tree holds them. Each entry is lent from the scan, none copied
-//! (RULES.md D809), its row id cut off and its key handed on as it is,
-//! none decoded: the caller compares a row's key with it as bytes. A range
+//! (RULES.md D809), its row id cut off and its key handed on as it is.
+//! None is decoded, because the caller compares a row's key with it as
+//! bytes. A range
 //! whose keys are each checked against the probe decodes them to check
 //! them, so it is searched as `search` searches.
 
@@ -19,13 +20,13 @@ use crate::index::{Encoded, EncodedEntries, EncodedEntry, KeyOrder, KeyProbe, Pr
 use crate::value::Value;
 
 /// \[DESIGN\] (RULES.md D881) The most entries of a key a probe takes
-/// from its tree at once, under a leaf's latch, before it gives them: a
+/// from its tree at once, under a leaf's latch, before it gives them. A
 /// unique key has one, or a few of versions awaiting collection.
 const AT_ONCE: usize = 8;
 
 impl KeyProbe for BLinkIndex {
     /// Each value's anchor (`engine/key.rs`), one after another, if `key`
-    /// has a value for each column and each anchor is exact: the entries
+    /// has a value for each column and each anchor is exact. The entries
     /// beginning with them are then those of keys equal to `key`, and no
     /// key read need be checked.
     fn whole_key(&self, key: &[Value], out: &mut Vec<u8>) -> bool {
@@ -35,10 +36,10 @@ impl KeyProbe for BLinkIndex {
     }
 
     /// \[DESIGN\] (RULES.md D859) By a probe from the key borrowed
-    /// (`BLinkTree::first_from`), which allocates nothing: each entry's
+    /// (`BLinkTree::first_from`), which allocates nothing. Each entry's
     /// row and hint are taken under the leaf's latch, `AT_ONCE` at most,
-    /// and given once it is let go, as the tree is not to be used under
-    /// it. Each entry's key is `key`, as they all begin with it. A key of
+    /// and given once it is let go, because the tree is not to be used
+    /// under it. Each entry's key is `key`, as they all begin with it. A key of
     /// more entries has the rest read by a scan past the last given.
     fn entries_of(&self, key: &[u8], each: &mut dyn FnMut(EncodedEntry<'_>) -> Result<bool>) -> Result<()> {
         let mut taken = [(0, 0); AT_ONCE];
@@ -72,7 +73,7 @@ impl KeyProbe for BLinkIndex {
 }
 
 /// The entries `probe` selects of `index`, in `order`, their keys as the
-/// tree holds them; none if a key read must be checked.
+/// tree holds them. None if a key read must be checked.
 pub(super) fn searched(index: Arc<BLinkIndex>, probe: &Probe, order: KeyOrder) -> Option<Encoded> {
     let range = index.range(probe).filter(|range| !range.checked)?;
     let direction = match order {

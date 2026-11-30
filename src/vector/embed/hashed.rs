@@ -1,17 +1,18 @@
-//! \[EXTENSION\] The built-in models: feature hashing (Weinberger,
+//! \[EXTENSION\] The built-in models, by feature hashing (Weinberger,
 //! Dasgupta, Langford, Smola and Attenberg, "Feature Hashing for Large
 //! Scale Multitask Learning", ICML 2009). A text's tokens, and each run
-//! of `ngrams` tokens, are its features; a feature's hash picks its
-//! dimension, and for a dense vector a second hash bit its sign, so that
-//! collisions cancel on average and the inner product of two vectors is
+//! of up to `ngrams` tokens, are its features. A feature's hash picks its
+//! dimension, and for a dense vector a second hash bit picks its sign. So
+//! collisions cancel on average, and the inner product of two vectors is
 //! an unbiased estimate of that of their feature counts (§2 of the
 //! paper).
 //!
-//! * HASH_DENSE: 384 FLOAT32 dimensions, tokens and pairs of them, each
-//!   feature +1 or -1, the vector made of norm 1 (so COSINE and DOT agree).
-//! * HASH_SPARSE: a SPARSE vocabulary of 2^20, tokens alone, each weight
-//!   1 + ln(count), the vector of norm 1, for lexical search through an
-//!   inverted index.
+//! * HASH_DENSE has 384 FLOAT32 dimensions. Its features are tokens and
+//!   pairs of them, each +1 or -1, and the vector is made of norm 1, so
+//!   COSINE and DOT agree.
+//! * HASH_SPARSE has a SPARSE vocabulary of 2^20. Its features are tokens
+//!   alone, each weighted 1 + ln(count), and the vector is of norm 1. It
+//!   serves lexical search through an inverted index.
 //!
 //! A token is a run of letters and digits, in lower case. Equal texts
 //! give equal vectors on every machine, as the hash is XXH3-128
@@ -28,7 +29,7 @@ use crate::hash::xxhash::xxh3_128_halves;
 use crate::vector::chunk::Span;
 use crate::vector::{Element, Layout, Vector};
 
-/// The dense model's name and dimensions.
+/// The dense model's name.
 pub const HASH_DENSE: &str = "HASH_DENSE";
 /// Its dimensions, as small sentence models have.
 pub const HASH_DENSE_DIMS: u32 = 384;
@@ -71,7 +72,8 @@ impl HashedEmbedder {
         HashedEmbedder::new(HASH_SPARSE, HASH_SPARSE_DIMS, Layout::Sparse, 1)
     }
 
-    /// Each feature of `text`: its dimension and, dense, its sign.
+    /// Each feature of `text`, as its dimension and, for a dense model,
+    /// its sign.
     fn features(&self, text: &str) -> Vec<(u32, bool)> {
         let chars: Vec<char> = text.chars().collect();
         let tokens: Vec<String> = token_spans(&chars).iter().map(|&(from, to)| lowered(&chars, (from, to))).collect();
@@ -124,7 +126,7 @@ fn lowered(chars: &[char], (from, to): Span) -> String {
     chars.get(from..to).unwrap_or_default().iter().flat_map(|c| c.to_lowercase()).collect()
 }
 
-/// The spans of the tokens of `chars`: runs of letters and digits.
+/// The spans of the tokens of `chars`, its runs of letters and digits.
 pub fn token_spans(chars: &[char]) -> Vec<Span> {
     let mut out = Vec::new();
     let mut start = None;
@@ -155,7 +157,7 @@ impl Embedder for HashedEmbedder {
         token_spans(&text.chars().collect::<Vec<_>>())
     }
     /// DIMENSIONS sets its dimensions and NGRAMS the most tokens of its
-    /// features, 1 to `MOST_NGRAMS`; FORMAT and LAYOUT agree with it.
+    /// features, 1 to `MOST_NGRAMS`. FORMAT and LAYOUT must agree with it.
     fn configured(&self, options: &[ModelOption]) -> Result<Option<Arc<dyn Embedder>>> {
         let mut made = self.clone();
         for o in options {

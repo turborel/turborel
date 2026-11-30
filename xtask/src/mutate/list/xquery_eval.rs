@@ -1,17 +1,18 @@
 //! Mutations of the evaluation of XQuery and of the SQL/XML operators that
-//! evaluate it: the depth bound, document order, reverse axes, numeric
-//! predicates, general comparisons, order by, boundary whitespace,
-//! copy-namespaces, circular variables, cancellation, arithmetic,
-//! dates, constructors, NULL ON EMPTY, passing BY VALUE and XMLTABLE's
-//! defaults; the reduction of a query to an XML index's lookup, its
-//! steps of other axes among it, and the planner's reading of one; and
-//! the user-defined atomic types of values, as validated, cast, stored and
-//! matched (RULES.md R-TEST-9, D15, D44, D106).
+//! evaluate it cover the depth bound, document order, reverse axes,
+//! numeric predicates, the names of parameters and positional variables,
+//! general comparisons, order by, boundary whitespace, copy-namespaces,
+//! circular variables, cancellation, arithmetic, dates, constructors, NULL
+//! ON EMPTY, passing BY VALUE and XMLTABLE's defaults; the reduction of a
+//! query to an XML index's lookup, its steps of other axes among it, and
+//! the planner's reading of one; and the user-defined atomic types of
+//! values, as validated, cast, stored and matched (RULES.md R-TEST-9, D15,
+//! D44, D106).
 
 use super::{Mutation, Package};
 
 /// Each mechanism broken alone, and the tests that fail.
-pub const XQUERY_EVAL: [Mutation; 36] = [
+pub const XQUERY_EVAL: [Mutation; 40] = [
     Mutation {
         name: "xquery-depth-bound",
         package: Package::Core,
@@ -49,6 +50,46 @@ pub const XQUERY_EVAL: [Mutation; 36] = [
         file: "src/xquery/eval/path.rs",
         original: "return op::numeric_equal(a, &Atomic::new(AtomicType::Integer, position.to_string()));",
         replacement: "return ebv(value);",
+        integration: &[],
+        unit: &["xquery::eval::tests::paths::predicates"],
+    },
+    Mutation {
+        name: "xquery-parameter-expanded-names",
+        package: Package::Core,
+        breaks: "two parameters of one expanded name are taken as two",
+        file: "src/xquery/analyze/prolog.rs",
+        original: "            if names.iter().any(|n| n.same(&name)) {",
+        replacement: "            if false {",
+        integration: &[],
+        unit: &["xquery::analyze::tests::function_parameters_differ_by_expanded_name"],
+    },
+    Mutation {
+        name: "xquery-positional-variable-name",
+        package: Package::Core,
+        breaks: "a for clause's positional variable may have its variable's name",
+        file: "src/xquery/analyze/flwor.rs",
+        original: "        if position.as_ref().is_some_and(|p| p.same(&var)) {",
+        replacement: "        if false {",
+        integration: &[],
+        unit: &["xquery::analyze::tests::positional_variables_differ_from_their_variables"],
+    },
+    Mutation {
+        name: "xquery-pi-target-type",
+        package: Package::Core,
+        breaks: "a computed processing instruction's target may be of any atomic type",
+        file: "src/xquery/eval/construct/nodes.rs",
+        original: "    if !target.kind.derives_from(AtomicType::String) && target.kind != AtomicType::UntypedAtomic {",
+        replacement: "    if false {",
+        integration: &[],
+        unit: &["xquery::eval::tests::constructors::computed_pi_targets_are_typed"],
+    },
+    Mutation {
+        name: "xquery-integer-predicate",
+        package: Package::Core,
+        breaks: "an integer predicate read as a number keeps every item",
+        file: "src/xquery/eval/path.rs",
+        original: "            return Ok(n == position);",
+        replacement: "            return Ok(n != 0);",
         integration: &[],
         unit: &["xquery::eval::tests::paths::predicates"],
     },

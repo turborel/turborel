@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.53] a point is
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.52] a point is
 /// on a line anywhere along it, and inside it only off its two ends.
 #[test]
 fn points_on_lines() {

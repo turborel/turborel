@@ -4,7 +4,7 @@ use turborel::db::Database;
 
 use super::Client;
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D140: the examples of
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D140. The examples of
 /// CREATE PROPERTY GRAPH, then those of ALTER PROPERTY GRAPH and of DROP
 /// PROPERTY GRAPH, run as printed, as ANN.
 #[test]
@@ -19,7 +19,7 @@ fn the_property_graph_examples_run_as_printed() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D144: the examples of CREATE
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D144. The examples of CREATE
 /// GRAPH TYPE, CREATE GRAPH, EXECUTE GQL, DROP GRAPH and DROP GRAPH TYPE,
 /// run as printed, as ANN.
 #[test]
@@ -39,7 +39,7 @@ fn the_gql_examples_run_as_printed() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D145: the chapter of the
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D145. The chapter of the
 /// graph algorithms runs as printed, as ANN.
 #[test]
 fn the_graph_algorithm_examples_run_as_printed() {
@@ -49,7 +49,7 @@ fn the_graph_algorithm_examples_run_as_printed() {
     assert!(ann.page("sql/21-graph-algorithms.md") > 0, "the chapter shows its examples' output");
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D141, D142, D149, D150: the SQL
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D141, D142, D149, D150. The SQL
 /// Reference Manual's chapter of property graphs and the examples of
 /// CREATE ADJACENCY INDEX, CREATE LABEL INDEX and CREATE REACHABILITY
 /// INDEX run as printed, each as ANN in a database of its own;
@@ -73,7 +73,7 @@ fn the_graph_table_examples_run_as_printed() {
     assert!(ann.page("data/06-graphs.md") > 0, "the guide shows its examples' output");
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D151: the examples of
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D151. The examples of
 /// GRAPH_STATISTICS of the Information Schema's chapter run as printed,
 /// as ANN, the statistics of its tables gathered after the first, as the
 /// chapter says the maintenance has.
@@ -93,7 +93,7 @@ fn the_graph_statistics_examples_run_as_printed() {
     assert_eq!(ann.run(page, rest, None), 2, "{page} shows its examples' output");
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8: the chapter of the graph
+/// Verifies: [DESIGN] RULES.md R-DOC-8. The chapter of the graph
 /// compatibility syntax runs as printed, as ANN.
 #[test]
 fn the_graph_compatibility_examples_run_as_printed() {

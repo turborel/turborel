@@ -1,31 +1,31 @@
-//! A string parsed as an XML value [ISO/IEC 9075-14:2006 draft §10.16]:
-//! a textual XML 1.0 or XML 1.1 document, or content, as Namespaces in XML
+//! A string parsed as an XML value [ISO/IEC 9075-14:2006 draft §10.16]. It
+//! is a textual XML 1.0 or XML 1.1 document, or content, as Namespaces in XML
 //! modifies them [GR2 to GR5], read into a tree of the data model
 //! [GR7, GR9] [XQueryDM §6], its white space stripped as OPTION says
 //! \[GR8\].
 //!
 //! turborel supports Feature X211, XML 1.1 support, so a text of either
 //! version is read \[GR6a\]. \[GR5\] A textual XML 1.1 content is read as
-//! a well-formed external parsed entity of [XML 1.1] and [Namespaces 1.1]:
-//! the draft names XML 1.0 in GR5 as in GR4, which would make GR5 the
+//! a well-formed external parsed entity of [XML 1.1] and [Namespaces 1.1].
+//! The draft names XML 1.0 in GR5 as in GR4, which would make GR5 the
 //! same rule.
 //!
-//! \[GR7e\] implementation-defined: no external DTD subset and no
-//! external entity is read; a document that has an external subset is
-//! read by its internal subset alone, as a processor that does not
+//! \[GR7e\] It is implementation-defined what is read, and here no
+//! external DTD subset and no external entity is read. A document that
+//! has an external subset is read by its internal subset alone, as a processor that does not
 //! validate reads it [XML §5.1]. An entity reference that would need an
 //! entity or a declaration not read cannot be expanded, and the data
 //! model has every entity expanded [XQueryDM §3.2], so it is the
-//! exception GR6 raises. \[GR7a ii, iii\] implementation-defined: the
-//! document node keeps no notation and no unparsed entity. \[GR7b\] No
-//! node has a base URI.
+//! exception GR6 raises. \[GR7a ii, iii\] It is implementation-defined
+//! what the document node keeps, and here it keeps no notation and no
+//! unparsed entity. \[GR7b\] No node has a base URI.
 //!
-//! A text is read by a `Parser` (`parse/input.rs`): its XML or text
-//! declaration (`parse/decl.rs`), its document type declaration
+//! A text is read by a `Parser` (`parse/input.rs`). It reads the XML or text
+//! declaration (`parse/decl.rs`), the document type declaration
 //! (`parse/dtd.rs`, `parse/attlist.rs`), then its content
 //! (`parse/content.rs`), names resolved by Namespaces in XML
 //! (`parse/names.rs`). A binary string is decoded first
-//! (`parse/encoding.rs`). No part recurses: entities are read on a stack
+//! (`parse/encoding.rs`). No part recurses. Entities are read on a stack
 //! of the texts being read, and elements on a stack of those open.
 
 mod attlist;
@@ -49,22 +49,22 @@ use crate::error::{Code, Result, SqlError, SqlState};
 /// The SYNTAX of a parse [ISO/IEC 9075-14:2006 draft §10.16 GR1].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Syntax {
-    /// DOCUMENT: the text is a document.
+    /// DOCUMENT, so the text is a document.
     Document,
-    /// CONTENT: the text is a document or content.
+    /// CONTENT, so the text is a document or content.
     Content,
 }
 
 /// The OPTION of a parse [ISO/IEC 9075-14:2006 draft §10.16 GR1].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Whitespace {
-    /// PRESERVE WHITESPACE: every character is kept.
+    /// PRESERVE WHITESPACE, so every character is kept.
     Preserve,
-    /// STRIP WHITESPACE: text of white space alone is removed \[GR8\].
+    /// STRIP WHITESPACE, so text of white space alone is removed \[GR8\].
     Strip,
 }
 
-/// A text being read: the document entity, or the replacement text of an
+/// A text being read, the document entity or the replacement text of an
 /// entity it references.
 #[derive(Debug)]
 struct Frame {
@@ -81,14 +81,14 @@ struct Frame {
 struct OpenElement {
     /// Its name as written, which its end tag must match.
     name: String,
-    /// How many texts were being read when it started: its end tag is
-    /// in the same one [XML §4.3.2].
+    /// How many texts were being read when it started, as its end tag must
+    /// be in the same one [XML §4.3.2].
     frames: usize,
     /// Whether it is potentially whitespace-strippable \[GR8a\].
     strippable: bool,
 }
 
-/// What the document node's own children have been: what decides whether
+/// What the document node's own children have been, which decides whether
 /// the text is a document or content \[GR6\].
 #[derive(Debug, Default)]
 struct TopLevel {
@@ -183,10 +183,10 @@ impl Parser {
     }
 
     /// The text read as a document or as content, as `syntax` requires
-    /// \[GR6a\]: a document has one element, no text but white space beside
-    /// it and an XML declaration if any [XML §2.1 \[1\], §2.8 \[22\]];
-    /// content has no document type declaration, and a text declaration
-    /// if any [XML §4.3.2 \[78\]].
+    /// \[GR6a\]. A document has one element, no text but white space beside
+    /// it, and an XML declaration if any [XML §2.1 \[1\], §2.8 \[22\]].
+    /// Content has no document type declaration, and a text declaration if
+    /// any [XML §4.3.2 \[78\]].
     fn verdict(&self) -> Result<()> {
         let document = self.document_form();
         match (self.syntax, document) {

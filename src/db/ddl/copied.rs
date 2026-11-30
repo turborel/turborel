@@ -1,10 +1,10 @@
-//! The rows of a table an ALTER TABLE gives a new generation of its
-//! storage, copied there by the transaction's own writes, each changed as
-//! the action changes the table [ISO/IEC 9075:1992 §11.11 GR2, §11.15
-//! GR4; ISO/IEC 9075-2:2023 §11.19 GR1]; and the rows of a table checked
-//! of a constraint added [ISO/IEC 9075:1992 §11.16 GR2]. Each is read a
-//! row at a time from a scan of the storage, so neither holds the table's
-//! rows.
+//! The rows of a table that an ALTER TABLE gives a new generation of its
+//! storage. They are copied there by the transaction's own writes, each
+//! changed as the action changes the table [ISO/IEC 9075:1992 §11.11 GR2,
+//! §11.15 GR4; ISO/IEC 9075-2:2023 §11.19 GR1]. The rows of a table are
+//! also checked here against a constraint added [ISO/IEC 9075:1992 §11.16
+//! GR2]. Both read a row at a time from a scan of the storage, so neither
+//! holds the table's rows.
 
 use std::sync::Arc;
 
@@ -40,13 +40,13 @@ fn retyped(next: &State, table: &QualifiedName, reshape: Reshape) -> Option<(usi
 
 /// Copies the rows of `table` that transaction `tx` sees in `st` into its
 /// new generation in `next`, each reshaped as the action says, by `tx`'s
-/// own writes: under its new name, of a table renamed.
+/// own writes. A table renamed is copied under its new name.
 ///
 /// # Errors
 ///
 /// SQLCODE -201 if a column added NOT NULL would be null in a row
-/// [ISO/IEC 9075:1992 §11.11 GR2]; a value's assignment to a column's new
-/// type [§9.2]; the reads' and writes'.
+/// [ISO/IEC 9075:1992 §11.11 GR2]. The errors of a value's assignment to a
+/// column's new type \[§9.2\], and those of the reads and writes.
 pub(in crate::db) fn copy_rows(
     st: &Arc<State>,
     next: &Arc<State>,
@@ -61,18 +61,19 @@ pub(in crate::db) fn copy_rows(
     let target = renamed_to(table, action);
     let width = st.catalog.table(table).map_or(0, |t| t.columns.len());
     let columns: Vec<usize> = (0..width).collect();
-    // [§11.11 GR2] every value of a column added is its default.
+    // [§11.11 GR2] Every value of a column added is its default.
     let added = added_column(next, &target, action);
     let fill = added.as_ref().map(|c| default_value(c, effects.user().of(next.catalog.roles()), effects.now)).transpose()?;
     effects.rewritten(&target);
-    // [ISO/IEC 9075-2:2023 §11.11 GR2a, GR2b] or, of an identity column,
-    // its generator's next value, of a generated column, its expression's.
+    // [ISO/IEC 9075-2:2023 §11.11 GR2a, GR2b] Or, for an identity column,
+    // its generator's next value, and for a generated column, its
+    // expression's value.
     let generating = match next.catalog.table(&target).filter(|_| added.is_some()) {
         Some(desc) => Generating::of_column(next, desc, desc.columns.len().saturating_sub(1))?,
         None => Generating::default(),
     };
-    // [ISO/IEC 9075-2:2023 §11.27 GR1c] of a system-time period added,
-    // its start the transaction timestamp, its end the highest value
+    // [ISO/IEC 9075-2:2023 §11.27 GR1c] For a system-time period added,
+    // its start is the transaction timestamp and its end the highest value
     // (IV181).
     let stamp = if matches!(reshape, Reshape::Two(None)) { next.stamp_of(tx, &target)? } else { None };
     let retyped = retyped(next, &target, reshape);
@@ -106,18 +107,19 @@ pub(in crate::db) fn copy_rows(
     next.end_statement(tx, effects)
 }
 
-/// [ISO/IEC 9075:1992 §11.16 GR2] The rows of `table` transaction `tx`
-/// sees, in `next`, its definitions with a constraint added, satisfy its
-/// constraints: NOT NULL too, a PRIMARY KEY's columns not null [§11.7
-/// SR3a], and one SET NOT NULL adds [ISO/IEC 9075-2:2023 §11.15 GR1d].
+/// [ISO/IEC 9075:1992 §11.16 GR2] Checks that the rows of `table` that
+/// transaction `tx` sees satisfy its constraints in `next`, its definitions
+/// with a constraint added. That covers NOT NULL, a PRIMARY KEY's columns
+/// not null \[§11.7 SR3a\], and one SET NOT NULL adds [ISO/IEC 9075-2:2023
+/// §11.15 GR1d].
 pub(in crate::db) fn validate_rows(next: &Arc<State>, tx: &Txn, table: &QualifiedName, mut effects: Effects<'_>) -> Result<()> {
-    // [EXTENSION] a partitioned table's rows are its partitions' (RULES.md D153).
+    // [EXTENSION] A partitioned table's rows are its partitions' (RULES.md D153).
     if next.catalog.partitioning().is_partitioned(table) {
         return super::super::partitions::validate_attached(next, tx, table, effects);
     }
     next.read_lock(tx, table)?;
-    let desc = next.catalog.table(table).cloned().ok_or_else(|| api(format!("[DESIGN] no table {table}")))?;
-    let columns: Vec<usize> = (0..desc.columns.len()).collect();
+    let width = next.catalog.table(table).map(|d| d.columns.len()).ok_or_else(|| api(format!("[DESIGN] no table {table}")))?;
+    let columns: Vec<usize> = (0..width).collect();
     effects.rewritten(table);
     for read in Arc::clone(next.storage_of(table)?).scan(tx.id, &columns) {
         let (id, row) = read?;
@@ -127,8 +129,9 @@ pub(in crate::db) fn validate_rows(next: &Arc<State>, tx: &Txn, table: &Qualifie
 }
 
 /// [ISO/IEC 9075-2:2023 §14.10 GR5] The end of TRUNCATE TABLE of `table`,
-/// its new generation in `next` of no row, in transaction `tx`: each CHECK
-/// with a subquery, and each assertion, that reads it checked, whole.
+/// whose new generation in `next` has no row, in transaction `tx`. Each
+/// CHECK with a subquery, and each assertion, that reads it is checked
+/// whole.
 ///
 /// # Errors
 ///

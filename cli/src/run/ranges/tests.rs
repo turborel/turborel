@@ -28,7 +28,7 @@ fn befores(text: &str, split: &Split, written: Written) -> Vec<Before> {
 
 /// Checks that `split` of `text` has its ranges contiguous, none empty,
 /// from the first record to the end, each but the first beginning just
-/// after a line break, the lines and records before each counted: so
+/// after a line break, the lines and records before each counted. So
 /// together they are the file's records, each once.
 fn covers(text: &str, split: &Split, written: Written) {
     let bytes = text.as_bytes();
@@ -57,12 +57,12 @@ fn covers(text: &str, split: &Split, written: Written) {
     assert_eq!(at, bytes.len(), "to the end");
 }
 
-/// Verifies: [DESIGN] RULES.md D1148: a file is split into at most as
+/// Verifies: [DESIGN] RULES.md D1148. A file is split into at most as
 /// many ranges as jobs, contiguous and none empty, the first at the first
 /// record, the others each just after a line break at or past an equal
-/// share, the last to the end: together the file, each byte once, with
-/// the lines and records before each counted. A file of fewer lines than
-/// jobs has a range a line; one job has the file whole; a last line
+/// share, the last to the end. Together they are the file, each byte once,
+/// with the lines and records before each counted. A file of fewer lines
+/// than jobs has a range a line. One job has the file whole. A last line
 /// without its line break is the last range's.
 #[test]
 fn ranges_begin_at_lines_and_cover_the_file_once() {
@@ -85,9 +85,9 @@ fn ranges_begin_at_lines_and_cover_the_file_once() {
     assert_eq!(lines.ranges.iter().map(|r| (r.start, r.end)).collect::<Vec<_>>(), [(0, 2), (2, 4), (4, 6)]);
 }
 
-/// Verifies: [DESIGN] RULES.md D1148 [RFC 4180 §2 rule 3]: a header is
+/// Verifies: [DESIGN] RULES.md D1148 [RFC 4180 §2 rule 3]. A header is
 /// kept apart, its line break with it, even one holding a quoted line
-/// break, and the first range begins after it; its lines are counted
+/// break, and the first range begins after it. Its lines are counted
 /// before every range, and it is no record of data.
 #[test]
 fn a_header_is_kept_apart() {
@@ -102,12 +102,12 @@ fn a_header_is_kept_apart() {
     assert!(only.ranges.is_empty(), "no records, no range");
 }
 
-/// Verifies: [DESIGN] RULES.md D1148 [RFC 4180 §2 rule 6]: a CSV range that
+/// Verifies: [DESIGN] RULES.md D1148 [RFC 4180 §2 rule 6]. A CSV range that
 /// would begin within a quoted field, after a line break it holds, is
 /// found by the quotes before it, odd in number, and refused saying to
-/// import with one job; a quoted line break before
-/// where a range begins is no such, and its record is counted once; of
-/// tab-separated text a quote encloses nothing, so it splits.
+/// import with one job. A quoted line break before where a range begins
+/// is no such, and its record is counted once. In tab-separated text a
+/// quote encloses nothing, so it splits.
 #[test]
 fn a_record_split_between_jobs_is_found() {
     let long = format!("1,\"{}\"\n2,b\n", "line\n".repeat(20));
@@ -128,7 +128,7 @@ fn a_record_split_between_jobs_is_found() {
     assert_eq!((counted.lines, counted.records), (4, 3), "the quoted line break is no record's end");
 }
 
-/// Verifies: [DESIGN] RULES.md D1148: quotes are counted whole however
+/// Verifies: [DESIGN] RULES.md D1148. Quotes are counted whole however
 /// many a block holds, every byte a quote among them, and across reads.
 #[test]
 fn quotes_are_counted_whole() {

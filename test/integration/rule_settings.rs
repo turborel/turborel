@@ -1,5 +1,5 @@
 //! The optimizer's rules turned on and off by settings (RULES.md D35,
-//! D36): one setting a rule, `OPTIMIZER.` and its name, ON by default; a
+//! D36). One setting a rule, `OPTIMIZER.` and its name, ON by default; a
 //! session's own for itself, the database's kept with its definitions; a
 //! rule a plug-in adds given its setting as it is added.
 
@@ -15,7 +15,7 @@ use crate::common::{Scratch, after_crash, count, setup};
 /// A query whose filter, TRUE, SIMPLIFY_CONDITIONS or `DropTrue` removes.
 const ALWAYS: &str = "SELECT ID FROM T WHERE 1 = 1";
 
-/// A rule of a plug-in: it drops a filter known TRUE.
+/// A rule of a plug-in, which drops a filter known TRUE.
 struct DropTrue;
 
 impl Rule for DropTrue {
@@ -44,7 +44,7 @@ fn word(w: &str) -> Value {
     Value::Char(w.into())
 }
 
-/// Verifies: [DESIGN] RULES.md D35, D36: each built-in rule has a setting
+/// Verifies: [DESIGN] RULES.md D35, D36. Each built-in rule has a setting
 /// of its own, listed, ON by default; a session that sets one OFF plans
 /// without the rule, other sessions with it; the database's OFF is every
 /// session's that sets none, and a session's ON stays above it.
@@ -66,15 +66,15 @@ fn a_rule_is_turned_off_by_its_setting() {
     assert!(!filtered(&s), "the session's own over the database's");
 }
 
-/// Verifies: [DESIGN] RULES.md D35, D36, D25: the database's value of a
+/// Verifies: [DESIGN] RULES.md D35, D36, D25. The database's value of a
 /// rule's setting is kept with its definitions, so it holds when the
-/// database is opened again (what `with_optimizer` set was lost so); a
+/// database is opened again; a
 /// plug-in's rule has its setting as it is added, and a value the
 /// database was given for it before, as it was opened again, is its
 /// value; a rule whose setting would be another kind's is refused, and
 /// nothing is changed.
 ///
-/// Regression test (R-TEST-7): a rule turned off was on again once the
+/// Regression test (R-TEST-7). A rule turned off was on again once the
 /// database was opened again.
 #[test]
 fn a_rules_setting_outlives_the_database() {
@@ -93,7 +93,11 @@ fn a_rules_setting_outlives_the_database() {
     drop(db);
     let db = open();
     assert_eq!(db.setting(&switch_name(SIMPLIFY_CONDITIONS)).unwrap().to_string(), "OFF", "kept");
-    assert!(db.setting("OPTIMIZER.DROP_TRUE").is_err(), "not declared until the rule is added");
+    assert_eq!(
+        db.setting("OPTIMIZER.DROP_TRUE").err().map(|e| e.code),
+        Some(turborel::error::Code::Api),
+        "not declared until the rule is added"
+    );
     db.with_optimizer(|o| o.add(Box::new(DropTrue))).unwrap();
     let listed = db.settings().unwrap();
     let drop_true = listed.iter().find(|l| l.definition.name == "OPTIMIZER.DROP_TRUE").unwrap();

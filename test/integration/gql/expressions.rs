@@ -1,18 +1,20 @@
 //! GQL's expressions written again as SQL over a binding table (RULES.md
-//! D144): label expressions, group variables read alone and across their
-//! elements, path functions, the properties of an open graph, named
-//! procedure calls, and the refusals of each.
+//! D144). The tests cover label expressions, group variables read alone
+//! and across their elements, path functions, the properties of an open
+//! graph, named procedure calls, and the refusals of each.
 
 use super::{bank, direct, failed, gql};
 
-/// Verifies: [EXTENSION] graph standard §5, RULES.md D144: a label
+/// Verifies: [EXTENSION] graph standard §5, RULES.md D144. A label
 /// expression of a variable outside its pattern tests the label set, with
-/// "|", "&", "!", "%", parentheses and IS NOT LABELED, a label named as a
-/// variable of the scope read as the label. A variable bound across
-/// element tables of different labels holds each element's own label
-/// set, unpadded. It is a regression test, since the set of a CITY read
-/// `|        CITY|PLACE|`, the empty arm of the ACCOUNT test padded to
-/// its length, and `place:CITY` was false of every city.
+/// "|", "&", "!", "%", parentheses and IS NOT LABELED. A label named as a
+/// variable of the scope is read as the label. A variable bound across
+/// element tables of different labels holds each element's own label set,
+/// unpadded.
+///
+/// Regression test (R-TEST-7). The set of a CITY read
+/// `|        CITY|PLACE|`, as the empty arm of the ACCOUNT test was padded
+/// to its length, and `place:CITY` was false of every city.
 #[test]
 fn label_expressions_outside_the_pattern_5() {
     let (_db, s) = bank();
@@ -32,7 +34,7 @@ fn label_expressions_outside_the_pattern_5() {
     assert_eq!(got, ["2", "6", "4", "4", "6", "2", "6"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §5, RULES.md D144: a label
+/// Verifies: [EXTENSION] graph standard §5, RULES.md D144. A label
 /// expression missing its label is refused (SQLCODE -102).
 #[test]
 fn a_label_expression_needs_a_label_5() {
@@ -42,7 +44,7 @@ fn a_label_expression_needs_a_label_5() {
     assert!(msg.contains("expected a label"), "{msg}");
 }
 
-/// Verifies: [EXTENSION] graph standard §5, RULES.md D144: a label
+/// Verifies: [EXTENSION] graph standard §5, RULES.md D144. A label
 /// expression in parentheses must end in ")" (SQLCODE -102). The reading
 /// of the request refuses `a:(CITY]` before the label test is written.
 #[test]
@@ -53,13 +55,12 @@ fn a_parenthesized_label_expression_needs_its_right_parenthesis_5() {
     assert!(msg.contains("expected \")\""), "{msg}");
 }
 
-/// Verifies: [EXTENSION] graph standard §6, RULES.md D144: an aggregate
-/// of a group variable takes DISTINCT, a group variable's property is
-/// refused as a single value (GRF-0022, SQLCODE -103), an aggregate of
-/// a group variable's property whose argument goes on past it is refused
-/// (SQLCODE -102), and so are PREV
-/// and a path function of an element variable outside a pattern (SQLCODE
-/// -103).
+/// Verifies: [EXTENSION] graph standard §6, RULES.md D144. An aggregate
+/// of a group variable takes DISTINCT. A group variable's property is
+/// refused as a single value (GRF-0022, SQLCODE -103). An aggregate of a
+/// group variable's property whose argument goes on past it is refused
+/// (SQLCODE -102). PREV and a path function of an element variable outside
+/// a pattern are refused (SQLCODE -103).
 #[test]
 fn group_variables_and_path_functions_6() {
     let (_db, s) = bank();
@@ -81,7 +82,7 @@ fn group_variables_and_path_functions_6() {
     }
 }
 
-/// Verifies: [EXTENSION] graph standard §4.3, RULES.md D144: an open
+/// Verifies: [EXTENSION] graph standard §4.3, RULES.md D144. An open
 /// graph's property compared with a Boolean literal is read as BOOLEAN,
 /// and an aggregate of a group variable's property across its elements
 /// reads each from its map, as a number for SUM.
@@ -101,10 +102,10 @@ fn open_graph_properties_and_groups_4_3() {
     assert!(msg.contains("GRF-0022"), "{msg}");
 }
 
-/// Verifies: [EXTENSION] graph standard §9 [P2 §5.1]: a named procedure's
-/// call joins each row with the rows of its table function, YIELD naming
-/// its columns, OPTIONAL keeping the rows it gives none; FOR without a
-/// place unnests a list; a variable bound twice is refused (SQLCODE -103).
+/// Verifies: [EXTENSION] graph standard §9 [P2 §5.1]. A named procedure's
+/// call joins each row with the rows of its table function. YIELD names its
+/// columns, and OPTIONAL keeps the rows it gives none. FOR without a place
+/// unnests a list. A variable bound twice is refused (SQLCODE -103).
 #[test]
 fn named_calls_and_bindings_9() {
     let (_db, s) = bank();
@@ -131,9 +132,9 @@ fn named_calls_and_bindings_9() {
     assert!(msg.contains("already bound"), "{msg}");
 }
 
-/// Verifies: [EXTENSION] graph standard §9, RULES.md D144: GQL_TABLE
+/// Verifies: [EXTENSION] graph standard §9, RULES.md D144. GQL_TABLE
 /// refuses a data-modifying statement (SQLCODE -900), which runs through
-/// EXECUTE GQL alone; a group variable bound again as one element is
+/// EXECUTE GQL alone. A group variable bound again as one element is
 /// refused (SQLCODE -103).
 #[test]
 fn gql_table_reads_only_9() {

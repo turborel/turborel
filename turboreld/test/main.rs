@@ -1,8 +1,8 @@
-//! Integration tests of `turboreld`: its command line, and the program run
-//! as a process, its clients connecting over loopback TCP or a Unix socket
-//! (on Windows, a named pipe).
-//! One test binary (RULES.md D5), one module per area.
-//! Every test traces to its requirements with a `/// Verifies:` line.
+//! Integration tests of `turboreld`. They cover its command line, and the
+//! program run as a process, its clients connecting over loopback TCP or a
+//! Unix socket (on Windows, a named pipe). There is one test binary
+//! (RULES.md D5), one module per area. Every test traces to its
+//! requirements with a `/// Verifies:` line.
 //!
 //! A panic is how a test reports failure, so test code may unwrap, index and
 //! panic (RULES.md R-ERR-1 applies to production code only).
@@ -34,6 +34,7 @@ mod backup;
 mod config_file;
 mod geometry;
 mod keys;
+mod password_file;
 mod program;
 mod replication;
 mod subcommands;

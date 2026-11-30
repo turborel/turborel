@@ -1,4 +1,4 @@
-//! The thread manager (RULES.md D55): a database's background work run as
+//! The thread manager (RULES.md D55). A database's background work run as
 //! JOBS.POLICY says, each job shown with its state, its threads told as
 //! events, and stopped and started again around a close.
 
@@ -20,7 +20,7 @@ fn job(db: &Database, label: &str) -> JobInfo {
 }
 
 /// Schema A, with a column store table C of 3000 rows, committed, so its
-/// rows have maintenance due: freezing.
+/// rows have maintenance due, its freezing.
 fn written(db: &Database) {
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE C (K INTEGER) USING columnstore WITH (COLUMNSTORE.GROUP_ROWS = 2048)").unwrap();
     let a = db.session("A");
@@ -29,7 +29,7 @@ fn written(db: &Database) {
     a.commit().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D55, D36: under JOBS.POLICY MANUAL a
+/// Verifies: [DESIGN] RULES.md D55, D36. Under JOBS.POLICY MANUAL a
 /// job asked for is due, no thread started for it, until the program runs
 /// it (`Database::run_due`); its runs are counted, and no event tells of a
 /// thread. JOBS.POLICY takes only its words.
@@ -52,7 +52,7 @@ fn manual_work_waits_for_the_program() {
     assert_eq!(refused.err().map(|e| e.code), Some(Code::Api));
 }
 
-/// Verifies: [DESIGN] RULES.md D55: under AUTOMATIC, the default, a job
+/// Verifies: [DESIGN] RULES.md D55. Under AUTOMATIC, the default, a job
 /// asked for starts its thread, told as an event; PAUSED stops and joins
 /// it, told too, and work asked for then waits, due, with no thread, until
 /// AUTOMATIC starts one again.
@@ -77,8 +77,8 @@ fn automatic_work_runs_on_threads_paused_waits() {
     assert!(job(&db, "turborel-maintenance").threaded, "started again for the work due");
 }
 
-/// Verifies: [DESIGN] RULES.md D55, D25: a close that fails, a
-/// transaction open, stops no checkpoint for good: its jobs start again,
+/// Verifies: [DESIGN] RULES.md D55, D25. A close that fails, a
+/// transaction open, stops no checkpoint for good. Its jobs start again,
 /// and a checkpoint coming due after is taken by its thread.
 #[test]
 fn a_failed_close_leaves_checkpoints_running() {
@@ -100,7 +100,7 @@ fn a_failed_close_leaves_checkpoints_running() {
     db.close().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D55, D37, D36: INFORMATION_SCHEMA.JOBS
+/// Verifies: [DESIGN] RULES.md D55, D37, D36. INFORMATION_SCHEMA.JOBS
 /// shows the database's owner each job of its background work, with its
 /// state, whether it has a thread, its runs and panics, and its last
 /// error; any other sees none. The owner pauses it in SQL, as the
@@ -136,11 +136,11 @@ fn threads_are_shown_to_the_owner() {
     assert_eq!(db.setting("JOBS.POLICY").unwrap().to_string(), "PAUSED");
 }
 
-/// Verifies: [DESIGN] RULES.md D55, D25: the program's last handle,
+/// Verifies: [DESIGN] RULES.md D55, D25. The program's last handle,
 /// dropped while a job's thread is in the middle of a checkpoint, stops
 /// and joins it there, so the database's directory, its lock given up as
 /// the drop returns, opens again at once.
-/// Regression test (R-TEST-7): the job held the database as it worked,
+/// Regression test (R-TEST-7). The job held the database as it worked,
 /// and its thread, not the program's, dropped it last, giving the lock up
 /// only then, so the open was refused.
 #[test]
@@ -170,7 +170,7 @@ fn the_last_handle_dropped_joins_its_jobs() {
     again.close().unwrap();
 }
 
-/// A plug-in's job: counts its runs, and fails while told to.
+/// A plug-in's job, which counts its runs, and fails while told to.
 struct Counting {
     label: &'static str,
     runs: Arc<AtomicU64>,
@@ -195,8 +195,8 @@ fn counting(label: &'static str) -> Arc<Counting> {
     Arc::new(Counting { label, runs: Arc::default(), fail: Arc::default() })
 }
 
-/// Verifies: [DESIGN] RULES.md D55: a plug-in's job added to a database
-/// (`Database::add_job`) is one of its jobs, shown with its state: asked
+/// Verifies: [DESIGN] RULES.md D55. A plug-in's job added to a database
+/// (`Database::add_job`) is one of its jobs, shown with its state. Asked
 /// for under MANUAL, it is due until the program runs it; its error is
 /// noted, told as an event, and returned by `run_due`; under AUTOMATIC
 /// its own thread runs it. A label not of the form `turborel-<kind>`, or

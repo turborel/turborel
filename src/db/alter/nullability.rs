@@ -50,13 +50,13 @@ pub(super) fn bounded_period(desc: &TableDesc, at: usize) -> Option<(&str, bool)
 impl State {
     /// Column `column` of base table `qn` made NOT NULL, or not, as
     /// `action` says, the constraint it is given named in schema `names`.
-    /// What a DROP NOT NULL took away.
+    /// Returns what a DROP NOT NULL took away.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if the table has no such column [ISO/IEC 9075:1992
     /// §11.12 SR3], or it is an identity column [ISO/IEC 9075-2:2023 §11.12
-    /// SR6]; as `drop_not_null`.
+    /// SR6], and as `drop_not_null` fails.
     pub(super) fn alter_nullability(
         &mut self,
         (qn, names): (&QualifiedName, &str),
@@ -84,7 +84,7 @@ impl State {
 
     /// [ISO/IEC 9075-2:2023 §11.15 GR1] The column at `at` of `desc`, unless
     /// NOT NULL already, given a NOT NULL constraint of a name free in the
-    /// schema [GR1b, GR1c]; its rows are checked as the statement ends
+    /// schema [GR1b, GR1c]. Its rows are checked as the statement ends
     /// [GR1d].
     fn set_not_null(&mut self, (qn, names): (&QualifiedName, &str), desc: &TableDesc, at: usize) -> Result<()> {
         if desc.columns.get(at).is_some_and(|c| c.not_null) {
@@ -104,13 +104,13 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.16 GR1] Each NOT NULL constraint of the
-    /// column at `at` of `desc` dropped with CASCADE [GR1c]. What went
-    /// with them.
+    /// column at `at` of `desc` dropped with CASCADE [GR1c]. Returns what
+    /// went with them.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if the column bounds a period [SR2, SR3] or is in the
-    /// PRIMARY KEY [SR4]; as DROP CONSTRAINT.
+    /// PRIMARY KEY [SR4], and as DROP CONSTRAINT fails.
     fn drop_not_null(&mut self, qn: &QualifiedName, desc: &TableDesc, at: usize) -> Result<Dropped> {
         let column = desc.columns.get(at).map_or("", |c| c.name.as_str());
         if let Some((period, system)) = bounded_period(desc, at) {

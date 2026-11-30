@@ -31,7 +31,7 @@ fn prepared(told: (bool, bool)) -> Reply {
     Reply::Prepared { statement: 1, parameters: inputs, columns: vec![column("B"), column("C")], called }
 }
 
-/// Verifies: [DESIGN] [ISO/IEC 9075-2:2023 §20.10 GR7e] RULES.md D978: a
+/// Verifies: [DESIGN] [ISO/IEC 9075-2:2023 §20.10 GR7e] RULES.md D978. A
 /// Prepared untold of its modes is its first form, byte for byte; told,
 /// the same bytes then tag 20, after a declared types' tag 19 if there is
 /// one, the procedure's specific name and each `?` with its mode's code
@@ -53,14 +53,14 @@ fn parameter_modes_follow_the_first_form() {
     assert!(columns[0].declared.is_some(), "declared types beside it");
 }
 
-/// Verifies: [DESIGN] RULES.md D978, D42: a mode of no code of Table 33, an
+/// Verifies: [DESIGN] RULES.md D978, D42. A mode of no code of Table 33, an
 /// ordinal position of 0, and the modes' tag before the declared types'
 /// fail the connection.
 #[test]
 fn parameter_modes_malformed_are_refused() {
     let (plain, told) = (body(&prepared((false, false))), body(&prepared((true, false))));
     let tail = told[plain.len()..].to_vec();
-    // Past tag 20, the name "S" and "P_1", and the count: the first mode.
+    // The first mode lies past tag 20, the names "S" and "P_1", and the count.
     let first = 1 + 5 + 7 + 4;
     let refused = |b: &[u8]| Reply::decode(b'P', b).map_err(|e| kind_of(&e)).err();
     let mut bad_mode = told.clone();

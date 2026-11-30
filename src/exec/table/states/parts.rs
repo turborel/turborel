@@ -1,14 +1,12 @@
-//! \[DESIGN\] (RULES.md D1186) The states of a part of a set function
-//! (D341) kept in a column. A grouping whose groups are the parts of
-//! another, as the first of the two DISTINCT_AGGREGATES makes, computes
-//! PARTIAL of each set function, which told the table nothing of what it
-//! is, so each group held an accumulator of each on the heap, fed a
-//! group's rows at a time. A part of COUNT, SUM, AVG, MAX or MIN is now
-//! kept as that function's column of states is (`typed.rs`): fed, grown,
-//! merged, written and sent to another thread as the function's own, as a
-//! part's state is its function's. Only what a group gives differs, the
-//! part: its state after the tag of one, or its result where it writes no
-//! state, the bytes the part's accumulator gives (`functions::part_value`).
+//! \[DESIGN\] (RULES.md D1186) The states of a part of a set function (D341)
+//! kept in a column. A grouping whose groups are the parts of another, as the
+//! first of the two DISTINCT_AGGREGATES makes, computes PARTIAL of each set
+//! function. A part of COUNT, SUM, AVG, MAX or MIN is kept as that function's
+//! column of states is (`typed.rs`). It is fed, grown, merged, written and sent
+//! to another thread as the function's own, as a part's state is its
+//! function's. Only what a group gives differs. It gives the part, its state
+//! after the tag of one, or its result where it writes no state, the bytes the
+//! part's accumulator gives (`functions::part_value`).
 //!
 //! \[DESIGN\] (RULES.md D1280) The second grouping of the two takes a
 //! part's column as the column it is. It keeps the function's states in a
@@ -17,7 +15,7 @@
 //! partitions' columns are merged by. No part is made a value, and no
 //! accumulator reads one back. That holds of a part whose function
 //! writes its state from a column of counts or of exact totals, which is
-//! merged in any order. Any other part is given as its value, as before.
+//! merged in any order. Any other part is given as its value.
 
 use super::{Boxed, States, Typed};
 use crate::error::Result;
@@ -48,7 +46,7 @@ pub(super) fn finished(typed: &Typed, g: usize) -> Result<Value> {
     part_value(|out| typed.write(g, out), || typed.finish(g))
 }
 
-/// Each group's accumulator of the part `agg`, as it would be: the
+/// Each group's accumulator of the part `agg`, as it would be, the
 /// function's, as the column holds it, given what a part is.
 pub(super) fn boxed(typed: &Typed, agg: &AggCall) -> Boxed {
     typed.to_boxed_by(agg, part_acc)
@@ -63,7 +61,7 @@ impl States {
         matches!(self, States::Part(Typed::Count(_) | Typed::Exact(_)))
     }
 
-    /// The column of a part's states, taken as it is; none of any other.
+    /// The column of a part's states, taken as it is, or none of any other.
     pub(in crate::exec::table) fn into_part(self) -> Option<Typed> {
         if let States::Part(typed) = self { Some(typed) } else { None }
     }
@@ -80,7 +78,7 @@ impl States {
     ///
     /// # Errors
     ///
-    /// As `Accumulator::merge`, a sum past 128 bits; SQLCODE -910 if they
+    /// As `Accumulator::merge`, or a sum past 128 bits. SQLCODE -910 if they
     /// are not a column of the part's function.
     pub(in crate::exec::table) fn merge_part(&mut self, part: &Typed, taken: (&[u32], &[u32])) -> Result<()> {
         let States::Typed(mine) = self else { return Err(broken("a part's column merged into no column")) };

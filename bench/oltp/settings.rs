@@ -1,17 +1,17 @@
 //! What a run measures, from environment variables, so one case can run
-//! alone, under a profiler as well:
+//! alone, under a profiler as well.
 //!
-//! - `TURBOREL_OLTP_WORKLOADS`, by commas, of `tpcc` and the sysbench-style
+//! - `TURBOREL_OLTP_WORKLOADS`, by commas, of `orders` and the scripted
 //!   workloads' names; all if unset.
 //! - `TURBOREL_OLTP_THREADS`, by commas; 1, 8 and 32 if unset.
 //! - `TURBOREL_OLTP_SECS`, the seconds of each timed run, five of them after
 //!   one untimed; 2 if unset.
 //! - `TURBOREL_OLTP_PROCEDURES`, `old`, `new` or both by a comma, the
-//!   TPROC-C-style procedure sets; both if unset.
+//!   order-entry procedure sets; both if unset.
 //! - `TURBOREL_OLTP_SYNC`, `off` for commits that do not wait for the log's
 //!   sync; on if unset.
-//! - `TURBOREL_OLTP_TABLE_SIZE`, the rows of each sysbench-style table;
-//!   100,000 if unset.
+//! - `TURBOREL_OLTP_TABLE_SIZE`, the rows of each scripted workload's
+//!   table; 100,000 if unset.
 //! - `TURBOREL_OLTP_POOL_MB`, the buffer pool's mebibytes; 4,096 if unset.
 //! - `TURBOREL_OLTP_CORES`, the cores the terminals may keep busy, for the
 //!   time a transaction takes, where the processor's parallelism is not
@@ -48,9 +48,9 @@ pub enum Mode {
 const THREADS: [usize; 3] = [1, 8, 32];
 /// The default seconds of each timed run.
 const SECS: u64 = 2;
-/// The rows of each sysbench-style table on the measurement box.
+/// The rows of each scripted workload's table on the measurement box.
 const TABLE_SIZE: i64 = 100_000;
-/// The default buffer pool, in mebibytes: every table fits.
+/// The default buffer pool, in mebibytes, which every table fits in.
 const POOL_MB: i128 = 4_096;
 
 fn var(name: &str) -> Option<String> {

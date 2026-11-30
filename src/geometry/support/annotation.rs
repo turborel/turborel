@@ -8,21 +8,21 @@
 //!   method, of four arguments, is ANNOTATION_TEXT_ELEMENT, the type's
 //!   name [ISO/IEC 9075-2:2023 §4.9.3.3], and the function
 //!   AnnotationTextElement the clause names.
-//! * ANNOTATION_TEXT_ELEMENT_ARRAY is a varying array of elements:
+//! * ANNOTATION_TEXT_ELEMENT_ARRAY is a varying array of elements.
 //!   ElementN(n) is its element n, the null value past its end, and
 //!   ElementN(element, n) the array with element n replaced, or added
 //!   after the last.
-//! * ANNOTATION_TEXT is its elements and their envelope: the envelope of
-//!   their locations and leader lines, each of one SRID, or the null
-//!   value if they have none. CONCAT appends another text's elements.
+//! * ANNOTATION_TEXT is its elements and their envelope. The envelope is
+//!   that of their locations and leader lines, each of one SRID, or the
+//!   null value if they have none. CONCAT appends another text's elements.
 //!
 //! Each type has the constructor function every structured type has,
 //! its attributes the null value, and the array none [§4.9.3.3]. Each
 //! routine gives the null value of a null argument, as the clause
 //! declares them RETURNS NULL ON NULL INPUT. MaxArraySize, the length of
 //! a text string and of an array, is `MAX_ARRAY_SIZE`. The text has no
-//! well-known text or binary [Annex A.2.6 Note]; a value is shown as the
-//! constructors that make it.
+//! well-known text or binary [Annex A.2.6 Note], so a value is shown as
+//! the constructors that make it.
 
 use super::Support::{self, AnnotationText as T, TextElement as E, TextElementArray as A};
 use super::ops::{Op, Ty, arg, elements, integer, text};
@@ -34,8 +34,8 @@ use crate::error::{Code, Result, SqlError, SqlState};
 use crate::geometry::model::{Body, Collection, Dims, Geom, Kind};
 use crate::value::Value;
 
-/// MaxArraySize: the characters of a text string or of text attributes,
-/// and the elements of an array.
+/// MaxArraySize, the most characters of a text string or of text
+/// attributes, and the most elements of an array.
 pub const MAX_ARRAY_SIZE: u32 = 4096;
 
 const ELEMENT: Ty = Ty::Of(E);
@@ -51,8 +51,8 @@ fn fault(state: SqlState, detail: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[OGC 06-104r4 §7.2.20] {detail}")).with_state(state)
 }
 
-/// An ANNOTATION_TEXT_ELEMENT value: none of each attribute that is the
-/// null value.
+/// An ANNOTATION_TEXT_ELEMENT value, with none of each attribute that is
+/// the null value.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub(super) struct Element {
     pub value: Option<String>,
@@ -162,16 +162,22 @@ fn array_shown(all: &[Element]) -> String {
 /// most `MAX_ARRAY_SIZE`.
 fn listed(args: &[Value], at: usize) -> Result<Vec<Element>> {
     let items = elements(args, at)?;
-    if items.len() > usize::try_from(MAX_ARRAY_SIZE).unwrap_or(usize::MAX) {
-        return Err(fault(SqlState::ARRAY_ELEMENT_ERROR, "an array holds more than MaxArraySize elements"));
-    }
+    within_size(items.len())?;
     if items.iter().any(Value::is_null) {
         return Err(fault(SqlState::SPATIAL_ELEMENT_IS_A_NULL_VALUE, "an element of the array is the null value"));
     }
     items.iter().map(Element::of).collect()
 }
 
-/// ElementN(n): element n, counted from 1, or the null value past the
+/// That `count` elements are at most MaxArraySize.
+fn within_size(count: usize) -> Result<()> {
+    if count > usize::try_from(MAX_ARRAY_SIZE).unwrap_or(usize::MAX) {
+        return Err(fault(SqlState::ARRAY_ELEMENT_ERROR, "an array holds more than MaxArraySize elements"));
+    }
+    Ok(())
+}
+
+/// ElementN(n), element n, counted from 1, or the null value past the
 /// array's ends.
 fn element_n(args: &[Value]) -> Result<Value> {
     let all = array_of(arg(args, 0)?)?;
@@ -179,8 +185,8 @@ fn element_n(args: &[Value]) -> Result<Value> {
     Ok(at.and_then(|i| all.get(i)).map_or(Value::Null, Element::value_of))
 }
 
-/// ElementN(element, n): the array with element n `element`, or with
-/// `element` after its last of n one past it.
+/// ElementN(element, n), the array with element n `element`, or with
+/// `element` after its last if n is one past it.
 fn set_element_n(args: &[Value]) -> Result<Value> {
     let mut all = array_of(arg(args, 0)?)?;
     let element = Element::of(arg(args, 1)?)?;
@@ -196,8 +202,8 @@ fn set_element_n(args: &[Value]) -> Result<Value> {
     Ok(array_value(&all))
 }
 
-/// An ANNOTATION_TEXT value: its envelope's payload and its elements,
-/// none of each that is the null value.
+/// An ANNOTATION_TEXT value, as its envelope's payload and its elements,
+/// with none of each that is the null value.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub(super) struct Text {
     pub envelope: Option<Vec<u8>>,
@@ -216,8 +222,15 @@ impl Text {
         read_all(bytes_of(v, T)?, T, |r| Ok(Text { envelope: some(r, geometry_of)?, elements: some(r, read_elements)? }))
     }
 
-    /// The text of `elements`, with their envelope.
-    fn of_elements(elements: Vec<Element>) -> Result<Value> {
+    /// The text of `elements`, with their envelope. CONCAT's elements are
+    /// those of two texts, so they too are bounded here.
+    ///
+    /// # Errors
+    ///
+    /// SQLSTATE 2202E for more than MaxArraySize elements, and as
+    /// `envelope`.
+    pub(super) fn of_elements(elements: Vec<Element>) -> Result<Value> {
+        within_size(elements.len())?;
         Ok(Text { envelope: envelope(&elements)?, elements: Some(elements) }.value_of())
     }
 
@@ -229,7 +242,7 @@ impl Text {
 
 /// The envelope of the locations and leader lines of `elements`, as
 /// ST_Envelope gives it of them all [ISO/IEC 13249-3:2016 (DIS, SC32
-/// N2593) §5.1.19]; none if they have none.
+/// N2593) §5.1.19]. It is none if they have none.
 ///
 /// # Errors
 ///

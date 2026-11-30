@@ -1,17 +1,18 @@
-//! What the planner's weights stand for, measured (RULES.md D35, D650):
-//! of CR, a row store table of 1,000,000 rows, and CC, a column store one
-//! of the same rows, on one thread, a row scanned by batch and a row at a
-//! time, for one column and for all; a row of each operand hashed by a
-//! hash join of 1,000,000 rows by 1,000,000; a row grouped into 1,000
-//! groups and into 1,000,000; a row sorted, against the same rows read
-//! unsorted; each of those past a work area of 1 MiB, its rows spilled;
-//! a row of a conjunct judged; and a part run on eight threads, of two
-//! sizes, for what starting its workers costs. Each weight is then
-//! printed as the planner prices it, in rows of a scan of the row store,
-//! so a weight's source is this run (`physical/cost.rs`,
-//! `physical/cost/spill.rs`, `physical/cost/parallel.rs`). Run with
-//! `cargo xtask bench`, on the harness (RULES.md R-BENCH-1); with
-//! `ONLY_VAR` of `analytics.rs` set to `costs`, these alone.
+//! What the planner's weights stand for, measured (RULES.md D35, D650).
+//! CR is a row store table of 1,000,000 rows and CC a column store one of
+//! the same rows. On one thread, each case times one operator. A row is
+//! scanned by batch and a row at a time, for one column and for all. A
+//! row of each operand is hashed by a hash join of 1,000,000 rows by
+//! 1,000,000. A row is grouped into 1,000 groups and into 1,000,000, and
+//! sorted, against the same rows read unsorted. Each of those runs again
+//! past a work area of 1 MiB, its rows spilled. A row of a conjunct is
+//! judged. A part runs on eight threads, of two sizes, for what starting
+//! its workers costs. Each weight is then printed as the planner prices
+//! it, in rows of a scan of the row store, so a weight's source is this
+//! run (`physical/cost.rs`, `physical/cost/spill.rs`,
+//! `physical/cost/parallel.rs`). Run with `cargo xtask bench`, on the
+//! harness (RULES.md R-BENCH-1), or with `ONLY_VAR` of `analytics.rs` set
+//! to `costs` for these alone.
 
 use super::harness::{Bench, Case, note, scatter};
 use turborel::db::{Database, Session};
@@ -19,8 +20,8 @@ use turborel::threads::JobPolicy;
 
 /// Rows of CR and of CC.
 const ROWS: u64 = 1_000_000;
-/// Rows of CS and of CSC, the small tables a part of eight threads reads:
-/// past EXECUTOR.PARALLEL_MIN_ROWS, so they run in parallel.
+/// Rows of CS and of CSC, the small tables a part of eight threads reads.
+/// They are past EXECUTOR.PARALLEL_MIN_ROWS, so they run in parallel.
 const SMALL: u64 = 131_072;
 /// Rows each INSERT of the setup writes.
 const PER_INSERT: u64 = 1_000;
@@ -32,9 +33,9 @@ const SMALL_F: f64 = 131_072.0;
 /// The threads of the parallel cases.
 const THREADS: usize = 8;
 
-/// Schema B: CR and CC, `ROWS` rows each, K their key in order, G one of
-/// 1,000, H a scattered key of its own, A one of 97, P a filler of 24
-/// characters; CS and CSC, the first `SMALL` of their rows.
+/// Schema B. CR and CC have `ROWS` rows each. K is their key in order, G
+/// one of 1,000, H a scattered key of its own, A one of 97, and P a filler
+/// of 24 characters. CS and CSC hold the first `SMALL` of their rows.
 fn database() -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -79,8 +80,8 @@ fn fetched(s: &Session, sql: &str) -> u64 {
     rows
 }
 
-/// The cases of a table, `{t}` in each query standing for it: each name,
-/// query and the settings it runs under.
+/// The cases of a table, `{t}` in each query standing for it. Each has a
+/// name, a query and the settings it runs under.
 const CASES: [(&str, &str, &str); 14] = [
     ("scan of one column", "SELECT SUM(A) FROM {t}", ""),
     ("scan of one column, a row at a time", "SELECT SUM(A) FROM {t}", "EXECUTOR.BATCHES = 'OFF'"),
@@ -103,7 +104,7 @@ const CASES: [(&str, &str, &str); 14] = [
 ];
 
 /// Measures `sql` of `rows` rows under `setting`, if one, as `name`, on
-/// `threads` threads: the seconds a row takes.
+/// `threads` threads, and gives the seconds a row takes.
 fn timed(bench: &Bench, s: &Session, (name, sql, setting): (&str, &str, &str), (rows, threads): (u64, usize)) -> f64 {
     s.run(&format!("SET EXECUTOR.DEGREE = {threads}")).unwrap();
     let setting = setting.replace("{w}", &SPILLED_WORK.to_string());
@@ -162,8 +163,8 @@ fn weights(secs: &[f64], (unit, scan): (f64, f64), (big, little): (f64, f64), la
     note(&format!("  spilled grouped row {:.3}", of(secs[10] - secs[9])));
     note(&format!("  SORT_COMPARE {:.4}", of(secs[12] - secs[11]) / n.log2()));
     note(&format!("  spilled sorted row {:.3}", of(secs[13] - secs[12])));
-    // A part's seconds are its start and its rows' share of each thread:
-    // s = start / rows + per_row, of two sizes.
+    // A part's seconds are its start and its rows' share of each thread,
+    // so s = start / rows + per_row, of two sizes.
     let per_row = (big * n - little * SMALL_F) / (n - SMALL_F);
     note(&format!("  part start of {THREADS} threads {:.0}, a row on them {:.3}", of((little - per_row) * SMALL_F), of(per_row)));
 }

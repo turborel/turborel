@@ -1,13 +1,13 @@
 //! \[EXTENSION\] The routine debugger, from a client (RULES.md D1030 to
-//! D1035): a connection granted `debugger` attaches to the session of
-//! another connection, by that one's ID, sets breakpoints in the routines
+//! D1035). A connection granted `debugger` attaches to the session of
+//! another connection, by that one's ID. It sets breakpoints in the routines
 //! and triggers its user may debug, and drives that session's routines as
 //! they pause, step by step, reading their call stack, parameters,
 //! variables and cursors. What it hears of its target, an `Event`, comes
 //! unasked, and is kept until `debug_wait` reads it.
 //!
-//! Two connections: the target runs its statements as ever; the debugger
-//! waits for its events beside it, often on another thread.
+//! There are two connections. The target runs its statements as ever. The
+//! debugger waits for its events beside it, often on another thread.
 
 use std::io::{BufRead, ErrorKind, Read, Write};
 use std::time::Duration;
@@ -53,11 +53,12 @@ impl<S: Read + Write> Connection<S> {
     }
 
     /// \[EXTENSION\] This connection's ID, as INFORMATION_SCHEMA.CONNECTIONS
-    /// shows it: what a debugger attaches to its session by.
+    /// shows it. A debugger attaches to its session by it.
     ///
     /// # Errors
     ///
-    /// A connection failure: `debugger` not granted, or the server gone.
+    /// A connection failure, if `debugger` is not granted or the server is
+    /// gone.
     pub fn debug_id(&mut self) -> Result<u64> {
         match self.debugged(DebugRequest::Identify)? {
             DebugReply::Connection(id) => Ok(id),
@@ -68,7 +69,7 @@ impl<S: Read + Write> Connection<S> {
     }
 
     /// \[EXTENSION\] This connection attached as the debugger of the session
-    /// of connection `id`: one of its own user's, or any if its user is
+    /// of connection `id`. That is one of its own user's, or any if its user is
     /// the database's owner or holds MONITOR (RULES.md D1031).
     ///
     /// # Errors
@@ -80,8 +81,8 @@ impl<S: Read + Write> Connection<S> {
         self.debug_done(DebugRequest::Attach(id))
     }
 
-    /// \[EXTENSION\] This connection detached: its breakpoints gone, its
-    /// target, if paused, going on.
+    /// \[EXTENSION\] This connection detached. Its breakpoints are gone, and
+    /// its target, if paused, goes on.
     ///
     /// # Errors
     ///
@@ -137,7 +138,7 @@ impl<S: Read + Write> Connection<S> {
         }
     }
 
-    /// \[EXTENSION\] The paused target told to go on as `how` says: to the
+    /// \[EXTENSION\] The paused target told to go on as `how` says. It goes to the
     /// next statement, into a routine it invokes (`Into`) or not (`Over`),
     /// to the next of the frame it returns to (`Out`), or to a breakpoint
     /// (`Continue`).
@@ -176,15 +177,17 @@ impl<S: Read + Write> Connection<S> {
     }
 
     /// \[EXTENSION\] The next event of the session this connection debugs
-    /// not yet read: one kept, else the next the server sends, waited for
-    /// at most `within`, without limit if none; none if none came. A
+    /// not yet read. That is one kept, else the next the server sends,
+    /// waited for at most `within`, without limit if none. It is none if
+    /// none came. A
     /// connection made over a stream given to `open` waits only without
     /// limit. It is read between requests, never while one is answered.
     ///
     /// # Errors
     ///
-    /// A connection failure: `within` given of a stream given to `open`,
-    /// the server gone, or a reply where an event was waited for.
+    /// A connection failure, if `within` is given of a stream given to
+    /// `open`, the server is gone, or a reply comes where an event was
+    /// waited for.
     pub fn debug_wait(&mut self, within: Option<Duration>) -> Result<Option<Event>> {
         if let Some(kept) = self.told.events.pop_front() {
             return Ok(Some(kept));
@@ -217,7 +220,8 @@ impl<S: Read + Write> Connection<S> {
     }
 
     /// Whether a frame begins to arrive within `within`, without limit if
-    /// none: nothing of it read, the connection's own timeout put back.
+    /// none. Nothing of it is read, and the connection's own timeout is put
+    /// back.
     fn arrives_within(&mut self, within: Option<Duration>) -> Result<bool> {
         let kept = self.read_timeout();
         if within != kept {
@@ -239,8 +243,7 @@ impl<S: Read + Write> Connection<S> {
         }
     }
 
-    /// The events kept, dropped: of a target the connection no longer
-    /// debugs.
+    /// Drops the events kept, of a target the connection no longer debugs.
     fn events_dropped(&mut self) {
         self.told.events.clear();
     }

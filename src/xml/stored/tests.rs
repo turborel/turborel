@@ -28,10 +28,10 @@ fn corrupt(bytes: &[u8]) -> String {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.2 GR1b, §10.18] [DESIGN]
-/// RULES.md D106: a value stored and read back is the same value: its
-/// documents, elements, attributes with their ID flags, namespace
-/// bindings, text, comments and processing instructions, and its atomic
-/// values, in order.
+/// RULES.md D106. A value stored and read back is the same value. That
+/// holds of its documents, elements, attributes with their ID flags,
+/// namespace bindings, text, comments and processing instructions, and
+/// its atomic values, in order.
 #[test]
 fn a_value_reads_back_as_stored() {
     let text = "<?xml version='1.1'?><!--c--><a xmlns='d' xmlns:p='u' p:x='1'><p:b/>t&#1;<?p d?><c xmlns:p=''/></a>";
@@ -57,9 +57,9 @@ fn a_value_reads_back_as_stored() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.18] [XQueryDM §6.2.1]
-/// [DESIGN] RULES.md D106: a node below the root of its tree is stored as
+/// [DESIGN] RULES.md D106. A node below the root of its tree is stored as
 /// a copy whose root has no parent, an element declaring every binding in
-/// its scope; a text, comment, processing instruction or attribute alone
+/// its scope. A text, comment, processing instruction or attribute alone
 /// is stored as itself.
 #[test]
 fn nodes_below_a_root_are_stored_as_copies() {
@@ -87,10 +87,12 @@ fn nodes_below_a_root_are_stored_as_copies() {
     assert_eq!(attribute.tree().parent(NodeId::ROOT), None);
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D106: bytes that are no stored form of
-/// version 1 are corruption, SQLCODE -916: another version, a field past
-/// the end, an unknown tag, a name or annotation not numbered, an unknown
-/// typing, events that make no tree, or bytes after the last item.
+/// Verifies: [DESIGN] RULES.md D30, D106. Bytes that are no stored form of
+/// version 1 are corruption, SQLCODE -916. That is so of another version,
+/// a field past the end, an unknown tag, a name or annotation not
+/// numbered, an unknown typing, events that make no tree, or bytes after
+/// the last item. A name not numbered is named by the number stored, a
+/// regression test for an atomic type's name, named one less.
 #[test]
 fn corrupt_bytes_are_refused() {
     let good = encode(&Sequence::document(parse("<a>t</a>", Syntax::Document, Whitespace::Preserve).unwrap()));
@@ -105,6 +107,8 @@ fn corrupt_bytes_are_refused() {
     assert!(corrupt(&[&typed[..], &[ELEMENT, 0, 0, 0, 0, 1, 0, 0, 0]].concat()).contains("the annotation 1 is not numbered"));
     let bad_typing = [1, 1, 0, 0, 0, NODE, 1, 0, 0, 0, 0, 1, 0, 0, 0, b'a', 1, 0, 0, 0, 0, 0, 0, 0, 9];
     assert!(corrupt(&bad_typing).contains("an annotation's typing is 9"));
+    let unnamed_type = [1, 1, 0, 0, 0, NODE, 1, 0, 0, 0, 0, 1, 0, 0, 0, b'a', 1, 0, 0, 0, 0, 0, 0, 0, 4, 0, 5, 0, 0, 0];
+    assert!(corrupt(&unnamed_type).contains("the name 5 is not numbered"));
     assert!(corrupt(&[&no_names[..], &[9]].concat()).contains("an event's tag is 9"));
     assert!(corrupt(&[&no_names[..], &[DOCUMENT, DOCUMENT]].concat()).contains("an event's tag is 1"));
     assert!(corrupt(&[&no_names[..], &[END]].concat()).contains("closes no node"));
@@ -125,10 +129,10 @@ fn events_of(bytes: &[u8]) -> Result<Vec<Event<'_>>> {
     Ok(read)
 }
 
-/// Verifies: [DESIGN] RULES.md D106: the stored form is read as events in
-/// document order, each item begun, an element's attributes with it, a
-/// node standing alone its own item; and bytes that are no stored form
-/// are refused as `decode` refuses them, SQLCODE -916.
+/// Verifies: [DESIGN] RULES.md D106. The stored form is read as events in
+/// document order, each item begun, an element's attributes with it, and
+/// a node standing alone its own item. Bytes that are no stored form are
+/// refused as `decode` refuses them, SQLCODE -916.
 #[test]
 fn the_stored_form_is_read_as_events() {
     let tree = parse("<a x=\"1\">t<!--c--><b/></a>", Syntax::Content, Whitespace::Preserve).unwrap();
@@ -157,9 +161,9 @@ fn the_stored_form_is_read_as_events() {
     assert_eq!(code(&[bytes.as_slice(), &[0]].concat()), -916_i32, "bytes after the last item");
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D106: each atomic type is stored by
-/// its own tag, the first thirteen as before the others were added, so a
-/// value stored before is read as it was; every type is read back.
+/// Verifies: [DESIGN] RULES.md D30, D106. Each atomic type is stored by
+/// its own tag, which is fixed, so a value stored is read as it was.
+/// Every type is read back.
 #[test]
 fn every_atomic_type_has_a_tag() {
     assert_eq!(ATOMIC_TYPES.get(12), Some(&AtomicType::HexBinary));
@@ -190,13 +194,13 @@ fn qualified_names_keep_their_namespace() {
     assert_eq!(first.namespace.as_deref(), Some("http://e.org/n"));
 }
 
-/// Verifies: [DESIGN] [XQueryDM §2.6.1, §3.3.1.2] RULES.md D106: an atomic value of
-/// a user-defined type is stored with its type's name, so it reads back of
-/// that type, a qualified name with its namespace URI too; read as
-/// events, each atomic item is passed over whole, so the item after it is
-/// read (a regression: a qualified name's namespace URI was read as the
-/// next item's tag); a mark of its type of neither kind is corruption,
-/// SQLCODE -916.
+/// Verifies: [DESIGN] [XQueryDM §2.6.1, §3.3.1.2] RULES.md D106. An atomic
+/// value of a user-defined type is stored with its type's name, so it
+/// reads back of that type, and a qualified name with its namespace URI
+/// too. Read as events, each atomic item is passed over whole, so the item
+/// after it is read. This is a regression test, as a qualified name's
+/// namespace URI was read as the next item's tag. A mark of its type of
+/// neither kind is corruption, SQLCODE -916.
 #[test]
 fn user_defined_atomic_types_are_stored() {
     let name = Arc::new(QName { prefix: None, uri: Some("urn:t".into()), local: "small".into() });
@@ -228,11 +232,11 @@ fn validated() -> Item {
     Item::Node(crate::xml::schema::validate(&schema, &document, crate::xml::schema::Mode::Strict).unwrap().unwrap())
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D106: a stored form cut short at any
-/// octet, of documents and elements, namespace bindings, attributes,
-/// text, comments, processing instructions, annotations and atomic
-/// values of built-in and user-defined types, is corruption, SQLCODE
-/// -916, read whole or as events, never a panic; whole, it reads back.
+/// Verifies: [DESIGN] RULES.md D30, D106. A stored form cut short at any
+/// octet is corruption, SQLCODE -916, read whole or as events, and never a
+/// panic. The form holds documents and elements, namespace bindings,
+/// attributes, text, comments, processing instructions, annotations and
+/// atomic values of built-in and user-defined types. Whole, it reads back.
 #[test]
 fn a_stored_form_cut_short_anywhere_is_refused() {
     let text = "<!--c--><?p d?><a xmlns='d' xmlns:p='u' p:x='1'><p:b y='2'>t</p:b><!--k--><?q r?></a>";

@@ -1,8 +1,8 @@
-//! The mutations of OFFSET and FETCH FIRST (RULES.md R-TEST-9): rows not
-//! passed over, one more kept, a null count or one below its least taken,
-//! SR3j ix 3 and ix 4 dropped, a query of OFFSET or FETCH FIRST updatable,
-//! an OFFSET over a work table found of the rows an iteration adds, a
-//! recursive query of ORDER BY losing its plan, OFFSET read as a
+//! The mutations of OFFSET and FETCH FIRST (RULES.md R-TEST-9) cover rows
+//! not passed over, one more kept, a null count or one below its least
+//! taken, SR3j ix 3 and ix 4 dropped, a query of OFFSET or FETCH FIRST
+//! updatable, an OFFSET over a work table found of the rows an iteration
+//! adds, a recursive query of ORDER BY losing its plan, OFFSET read as a
 //! correlation name before its count; of WITH TIES no peer kept, or every
 //! row a peer, or no ORDER BY taken; of PERCENT a count of the rows after
 //! OFFSET, a floor for a ceiling, a DECFLOAT's ceiling inexact, a null
@@ -196,8 +196,8 @@ pub const LIMITS: [Mutation; 22] = [
         package: Package::Core,
         breaks: "a percentage keeps the floor of its rows, not the ceiling [§7.17 GR7b ii]",
         file: PERCENT,
-        original: "format!(\"{:.0}\", x.ceil())",
-        replacement: "format!(\"{:.0}\", x.floor())",
+        original: "crate::vector::integral(x.ceil())",
+        replacement: "crate::vector::integral(x.floor())",
         integration: &[PERCENTAGE],
         unit: &[PERCENT_KEPT],
     },

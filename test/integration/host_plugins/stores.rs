@@ -1,11 +1,10 @@
 //! \[EXTENSION\] A host plug-in's log, catalog, spill and file system
-//! (RULES.md D248, D250, D251): a database kept by the program, opened
-//! again from it, and the program killed mid-commit, mid-recovery and
-//! mid-page-write, the node stopped each time and every commit synced
+//! (RULES.md D248, D250, D251). A database kept by the program is opened
+//! again from it. The program is killed mid-commit, mid-recovery and
+//! mid-page-write. The node stops each time, and every commit synced is
 //! given back after.
 
 use turborel::db::{Database, OpenOptions};
-use turborel::value::Value;
 
 use super::{crash, hosted, started};
 use crate::common::{exec, rows};
@@ -13,7 +12,7 @@ use crate::common::{exec, rows};
 /// The host plug-in's stores.
 const STORES: &str = "HOST LOG STORAGE FILELOG (BATCH = 16); HOST CATALOG STORAGE FILECAT; HOST SPILL MEMORY; HOST FILE SYSTEM PASS;";
 
-/// `db` opened from `dir` on its file system: the host plug-in's.
+/// Opens `db` from `dir` on its file system, the host plug-in's.
 fn opened(db: &Database, dir: &std::path::Path) -> turborel::error::Result<()> {
     db.open_files(&db.file_system()?, dir, &OpenOptions::default()).map(drop)
 }
@@ -28,12 +27,12 @@ fn filled(db: &Database, n: i32) {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D248, D251, D229: a database whose
-/// log, catalog and files a host plug-in keeps is opened again from them;
-/// the program killed halfway through writing a commit's records stops
-/// the node, the commit in doubt; killed as recovery reads the log, the
-/// opening fails; and the next opening gives back every commit synced
-/// before, none of the one it died in.
+/// Verifies: [EXTENSION] RULES.md D248, D251, D229. A database whose
+/// log, catalog and files a host plug-in keeps is opened again from them.
+/// The program killed halfway through writing a commit's records stops the
+/// node, and the commit is in doubt. Killed as recovery reads the log, it
+/// fails the opening. The next opening gives back every commit synced
+/// before, and none of the one it died in.
 #[test]
 fn a_host_plugins_log_survives_kills_mid_commit_and_mid_recovery() {
     let (scratch, plugin, spec) = hosted("host_log", STORES);
@@ -70,7 +69,7 @@ fn a_host_plugins_log_survives_kills_mid_commit_and_mid_recovery() {
     again.checkpoint().unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D251, D229: the program serving the
+/// Verifies: [EXTENSION] RULES.md D251, D229. The program serving the
 /// file system killed halfway through writing a page stops the node, and
 /// the next opening recovers every commit from the log.
 #[test]
@@ -90,9 +89,9 @@ fn a_host_plugins_file_system_survives_a_kill_mid_page_write() {
     assert_eq!(rows(&again.session("U"), "SELECT COUNT(*) FROM T").unwrap(), ["30"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D250: a sort past MEMORY.WORK_BYTES
-/// spills to the host plug-in, its runs in the process an area keeps,
-/// and gives what it gives in memory.
+/// Verifies: [EXTENSION] RULES.md D250. A sort past MEMORY.WORK_BYTES
+/// spills to the host plug-in, its runs kept in an area of the process. It
+/// gives what it gives in memory.
 #[test]
 fn a_sort_spills_to_a_host_plugin() {
     let (_scratch, plugin, spec) = hosted("host_spill", "HOST SPILL MEMORY;");
@@ -108,5 +107,4 @@ fn a_sort_spills_to_a_host_plugin() {
     let spilled = rows(&s, "SELECT K FROM T ORDER BY K, S").unwrap();
     assert_eq!(spilled, in_memory);
     assert!(std::fs::read_to_string(plugin.join("spill.log")).is_ok_and(|l| l.contains("run")), "runs made in the program");
-    db.set_setting("PLUGINS.HOST", &Value::Char(spec.into())).unwrap();
 }

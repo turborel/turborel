@@ -9,12 +9,12 @@
 //! type's whiteSpace facet says [XQueryFO §17.1.1] [Schema2 §4.3.6], then
 //! checked against the facets that type fixes [XQueryFO §17.2].
 //!
-//! \[DESIGN\] RULES.md D106: implementation-defined limits [XQueryFO
-//! §10.1.1, §17.1.1]: a date's year is from 0001 to 9999, as SQL's are,
-//! a year past them failing with err:FODT0001; seconds, and the seconds of
-//! a duration, are kept to the microsecond, more digits of their fraction
-//! dropped; a duration is at most what 128 bits of months or microseconds
-//! hold, else err:FODT0002. An `xs:decimal` or `xs:integer` has any
+//! \[DESIGN\] The limits below are implementation-defined [XQueryFO
+//! §10.1.1, §17.1.1] (RULES.md D106). A date's year is from 0001 to 9999,
+//! as SQL's are, and a year past them fails with err:FODT0001. Seconds,
+//! and the seconds of a duration, are kept to the microsecond, and more
+//! digits of their fraction are dropped. A duration is at most what 128
+//! bits of months or microseconds hold, else err:FODT0002. An `xs:decimal` or `xs:integer` has any
 //! number of digits. A zero time zone is written Z, as its canonical form
 //! in [Schema2 §3.2.7.2] is. Every string is a lexical form of
 //! `xs:anyURI`, as the extent to which one is checked is
@@ -36,25 +36,25 @@ mod tests;
 pub use binary::{base64, base64_text, hex, hex_text};
 pub use duration::{day_time_text, units as duration_value, year_month_text};
 pub use exact::Exact;
-pub use moment::{LAST_YEAR, Moment, Shape};
+pub use moment::{LAST_YEAR, MONTHS, Moment, Shape};
 pub use number::{double, real_text};
 pub use types::{Ordered, Primitive, Production, WhiteSpace};
 pub use value::{EqualityKey, canonical, compare, digits, equal, equality_key, length};
 
-use super::chars::is_space;
+use super::chars::{Version, is_space, qname_parts};
 use super::sequence::{Atomic, AtomicType};
 use crate::error::{Code, Result, SqlError, SqlState};
 
 /// The error of an XQuery evaluation of XMLCAST, `why`, by the rule and
-/// error code `code` [ISO/IEC 9075-14:2006 draft §6.6 GR3d vi, GR4j]:
-/// SQLSTATE 10000, XQuery error.
+/// error code `code` [ISO/IEC 9075-14:2006 draft §6.6 GR3d vi, GR4j]. It
+/// is SQLSTATE 10000, XQuery error.
 pub fn xquery_error(why: &str, code: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[ISO/IEC 9075-14:2006 draft §6.6 GR3d vi, GR4j] XQuery error: {why} {code}"))
         .with_state(SqlState::XQUERY_ERROR)
 }
 
-/// The error of a value that is not of `to`, `why`: err:FORG0001
-/// [XQueryFO §17.1.1, §17.4].
+/// The error err:FORG0001 of a value that is not of the type it is cast
+/// to, `why` [XQueryFO §17.1.1, §17.4].
 fn not_of(why: &str) -> SqlError {
     xquery_error(why, "[XQueryFO §17.1.1, §17.4] err:FORG0001")
 }
@@ -71,14 +71,14 @@ pub fn duration_units(text: &str, year_month: bool) -> Result<i128> {
     units.ok_or_else(|| xquery_error(&format!("'{text}' is no duration"), "[XQueryFO §17.1.1] err:FORG0001"))
 }
 
-/// `value` cast as the built-in type `to` [XQueryFO §17]: itself if of
-/// `to`, of `to` alone if of a user-defined type restricting it; as a
-/// string or untyped, its string; from a string, a type derived from one,
-/// or an untyped value, the value of `to` its normalized text is a
-/// lexical form of; else, cast as the type a cast treats `to`'s as
-/// primitive as the types' casting rules say, then checked against the
-/// facets `to` fixes [XQueryFO §17.4, §17.5]. The value made is of no
-/// user-defined type.
+/// `value` cast as the built-in type `to` [XQueryFO §17]. A value of `to`
+/// is itself, and one of a user-defined type restricting `to` is of `to`
+/// alone. A value cast as a string or untyped is its string. A string, a
+/// value of a type derived from one, or an untyped value is cast as the
+/// value of `to` its normalized text is a lexical form of. Any other value
+/// is cast as the primitive type a cast treats `to` as, by the types'
+/// casting rules, then checked against the facets `to` fixes [XQueryFO
+/// §17.4, §17.5]. The value made is of no user-defined type.
 ///
 /// # Errors
 ///
@@ -110,8 +110,9 @@ pub fn cast(value: &Atomic, to: AtomicType) -> Result<Atomic> {
 }
 
 /// [XQueryFO §17.1, §17.1.1] The casts to `xs:NOTATION` and `xs:QName`
-/// refused: to `xs:NOTATION`, abstract, err:XPST0080; to `xs:QName`, of a
-/// string err:XPST0083, as XMLCAST casts no literal, else err:XPTY0004.
+/// refused. A cast to `xs:NOTATION`, which is abstract, is err:XPST0080.
+/// A cast of a string to `xs:QName` is err:XPST0083, as XMLCAST casts no
+/// literal, and of any other value err:XPTY0004.
 fn refuse_names(value: &Atomic, to: AtomicType) -> Result<()> {
     let why = format!("{} is not cast as {}", value.kind.name(), to.name());
     let target = to.primitive();
@@ -126,9 +127,9 @@ fn refuse_names(value: &Atomic, to: AtomicType) -> Result<()> {
     Err(xquery_error(&why, code))
 }
 
-/// `text` normalized as `white_space` says [Schema2 §4.3.6]: of replace,
-/// each tab, line feed and carriage return a space; of collapse, then
-/// runs of spaces one space, none at either end.
+/// `text` normalized as `white_space` says [Schema2 §4.3.6]. Replace makes
+/// each tab, line feed and carriage return a space. Collapse does that,
+/// then makes each run of spaces one space, with none at either end.
 #[must_use]
 pub fn normalize(text: &str, white_space: WhiteSpace) -> String {
     match white_space {
@@ -140,9 +141,10 @@ pub fn normalize(text: &str, white_space: WhiteSpace) -> String {
 
 /// The value of `to` whose lexical form `text` is, once normalized as
 /// `to`'s whiteSpace facet says [Schema2 §4.1.4 Datatype Valid] [Schema1
-/// §3.1.4, §3.14.4]: a literal read as validation reads it, as a cast from a
-/// string reads it [XQueryFO §17.1.1], and as a literal of `xs:QName` or
-/// `xs:NOTATION` too; none if it is no lexical form of `to`.
+/// §3.1.4, §3.14.4]. The literal is read as validation reads it, as a
+/// cast from a string reads it [XQueryFO §17.1.1], and a literal of
+/// `xs:QName` or `xs:NOTATION` is read too. It is none if `text` is no
+/// lexical form of `to`.
 ///
 /// # Errors
 ///
@@ -179,7 +181,7 @@ fn lexical(c: &str, p: Primitive) -> Result<Option<String>> {
         Primitive::DayTimeDuration => duration::day_time(c)?.map(day_time_text),
         Primitive::HexBinary => hex(c).map(|octets| hex_text(&octets)),
         Primitive::Base64Binary => base64(c).map(|octets| base64_text(&octets)),
-        Primitive::QName | Primitive::Notation => text::is_qname(c).then(|| c.to_owned()),
+        Primitive::QName | Primitive::Notation => qname_parts(Version::V11, c).map(|_| c.to_owned()),
         Primitive::DateTime
         | Primitive::Time
         | Primitive::Date
@@ -192,9 +194,9 @@ fn lexical(c: &str, p: Primitive) -> Result<Option<String>> {
 }
 
 /// `found`, the string of a value of the type `to` is treated as, if it
-/// is a value of `to` [XQueryFO §17.4]: within the bounds an integer type
-/// fixes, and of the production a type derived from `xs:token` matches
-/// [Schema2 §3.3, Appendix A].
+/// is a value of `to` [XQueryFO §17.4]. It is one if it is within the
+/// bounds an integer type fixes and matches the production a type derived
+/// from `xs:token` fixes [Schema2 §3.3, Appendix A].
 fn derived(found: String, to: AtomicType) -> Option<String> {
     let (least, most) = to.bounds();
     if least.is_some() || most.is_some() {
@@ -235,8 +237,8 @@ fn between(value: &Atomic, to: Primitive) -> Result<Option<String>> {
     }
 }
 
-/// [XQueryFO §17.1.7] `value`, hex or base64, cast as the other: the same
-/// octets; none of another type.
+/// [XQueryFO §17.1.7] `value`, hex or base64, cast as the other keeps its
+/// octets. It is none of another type.
 fn binary_convert(value: &Atomic, to: Primitive) -> Option<String> {
     let octets = match value.kind.primitive() {
         Primitive::HexBinary => hex(&value.lexical)?,

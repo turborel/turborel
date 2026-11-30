@@ -171,6 +171,8 @@ fn conjunct_match(c: &mut SearchCondition) -> Option<&mut MatchClause> {
             | Predicate::InSubquery { .. }
             | Predicate::Like { .. }
             | Predicate::LikeRegex { .. }
+            | Predicate::Similar { .. }
+            | Predicate::Normalized { .. }
             | Predicate::JsonExists(_)
             | Predicate::IsJson(_)
             | Predicate::Null { .. }

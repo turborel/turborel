@@ -1,10 +1,12 @@
 //! [ISO/IEC 9075-2:2023 §4.46, §11.49, §11.50, §15.19 to §15.21] Triggers
-//! (Features T200, T211 to T218): defined and dropped (`define.rs`), the
-//! privileges of an INSTEAD OF trigger (`instead.rs`), the state changes of
-//! a statement (`changes.rs`), the triggers they activate executed
-//! (`fire.rs`), each invocation of a triggered action (`run.rs`), and the
-//! INSTEAD OF trigger that takes a change of a view in place of it
-//! (`routed.rs`, `rerouted.rs`).
+//! (Features T200, T211 to T218).
+//!
+//! Triggers are defined and dropped in `define.rs`. The privileges of an
+//! INSTEAD OF trigger are in `instead.rs`. The state changes of a statement
+//! are in `changes.rs`, and the triggers they activate are executed in
+//! `fire.rs`. Each invocation of a triggered action is in `run.rs`. The
+//! INSTEAD OF trigger that takes a change of a view in place of it is in
+//! `routed.rs` and `rerouted.rs`.
 
 mod changes;
 mod debugged;

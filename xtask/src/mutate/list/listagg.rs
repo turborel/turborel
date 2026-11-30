@@ -1,4 +1,4 @@
-//! The mutations of LISTAGG and ANY_VALUE (RULES.md R-TEST-9): the
+//! The mutations of LISTAGG and ANY_VALUE (RULES.md R-TEST-9) cover the
 //! separator, the order of the keys and their collations, DISTINCT and the
 //! copy it keeps, what the accumulator lets go past MLRT, each case of ON
 //! OVERFLOW TRUNCATE, the value ANY_VALUE keeps, the refusal of both in a

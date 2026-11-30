@@ -1,6 +1,7 @@
-//! Tests of evaluating an SQL/JSON path expression: its primaries, Wrap
-//! and Unwrap, the named variables and the bound of its recursion; and the
-//! helpers the tests of the evaluator's parts share.
+//! Tests of evaluating an SQL/JSON path expression. They cover its
+//! primaries, Wrap and Unwrap, the named variables and the bound of its
+//! recursion. The helpers the tests of the evaluator's parts share are
+//! here too.
 
 use super::*;
 use crate::error::SqlError;
@@ -91,7 +92,7 @@ fn a_named_variable_is_the_item_passed() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.46 GR11b i 1 A] a
 /// variable passed the empty sequence, as a FORMAT JSON argument that is
-/// the null value is, gives none: as a filter's operand too.
+/// the null value is, gives none. So it does as a filter's operand too.
 #[test]
 fn a_variable_may_be_the_empty_sequence() {
     let variables = vec![("x".to_owned(), Vec::new())];
@@ -129,7 +130,7 @@ fn a_named_variable_not_passed_is_refused_before_evaluation() {
         assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 SR4"), "{path}");
         assert!(e.msg.contains("$y"), "{path}: {}", e.msg);
     }
-    // Before anything is evaluated: the exception of 1/0 is not raised.
+    // The refusal comes before anything is evaluated, so the exception of 1/0 is not raised.
     let e = run_with("lax 1 / 0 + $y", "0", &[]).unwrap_err();
     assert_eq!(e.sqlcode(), -103_i32);
 }

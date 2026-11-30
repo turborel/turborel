@@ -1,8 +1,8 @@
-//! The mutations of `<null ordering>` (RULES.md R-TEST-9): the ordering
-//! implied and the one written, where a null goes, its sort prefix and
-//! the values that share it, rows compared whole, by batches and by row,
-//! a table kept in order read for an ordering it does not give, ARRAY_AGG
-//! and its label, and EXPLAIN.
+//! The mutations of `<null ordering>` (RULES.md R-TEST-9) cover the
+//! ordering implied and the one written, where a null goes, its sort
+//! prefix and the values that share it, rows compared whole, by batches
+//! and by row, a table kept in order read for an ordering it does not
+//! give, ARRAY_AGG and its label, and EXPLAIN.
 
 use super::{Mutation, Package};
 
@@ -65,8 +65,8 @@ pub const NULL_ORDERING: [Mutation; 12] = [
         file: "src/exec/sort.rs",
         original: ".map_or(Ordering::Equal, |(x, y)| k.cmp(x, y)))",
         replacement: ".map_or(Ordering::Equal, |(x, y)| SortKey { nulls_first: k.descending, ..*k }.cmp(x, y)))",
-        integration: &["null_ordering::nulls_are_placed_in_memory_spilled_and_by_batches_10_10"],
-        unit: &["exec::sort::merge::tests::merged_by_prefixes_as_compared_whole"],
+        integration: &[],
+        unit: &["exec::sort::merge::tests::merged_by_keys_as_compared_whole"],
     },
     Mutation {
         name: "null-ordering-cells-unplaced",

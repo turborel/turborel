@@ -1,11 +1,11 @@
-//! \[DESIGN\] A source's records inserted into a table (RULES.md D59):
-//! through one prepared INSERT, its columns the source's headings, or
-//! else the table's, as a prepared query's description gives them
-//! [ISO/IEC 9075:1992 §17.6, §17.9 GR3]; each value cast by the server to
-//! its column's type [§17.6 GR5, §17.9 GR5f, g], but a string for a
-//! character string column, which is assigned to it as INSERT assigns
+//! \[DESIGN\] A source's records inserted into a table (RULES.md D59).
+//! They go through one prepared INSERT. Its columns are the source's
+//! headings, or else the table's, as a prepared query's description gives
+//! them [ISO/IEC 9075:1992 §17.6, §17.9 GR3]. The server casts each value
+//! to its column's type [§17.6 GR5, §17.9 GR5f, g]. A string for a
+//! character string column is instead assigned to it as INSERT assigns
 //! [§13.8 GR4b iii], so one too long is refused, not cut. A batch of rows
-//! is committed at a time; a failure rolls the batch back and stops, or,
+//! is committed at a time. A failure rolls the batch back and stops. Or,
 //! if asked, a bad row is skipped and reported, and the import goes on.
 
 use std::fmt;
@@ -23,15 +23,15 @@ use crate::lobs::LOB_INLINE_OCTETS;
 use crate::statements::Statement;
 
 /// \[DESIGN\] How many rows an import commits at a time, unless it is
-/// told: enough that a commit's cost is shared by many rows, few enough
-/// that a failure rolls back little.
+/// told. That is enough that a commit's cost is shared by many rows, and
+/// few enough that a failure rolls back little.
 pub const DEFAULT_BATCH: u64 = 1000;
 
 /// Ends a batch [ISO/IEC 9075:1992 §14.3].
 const COMMIT: &str = "COMMIT";
 /// Undoes a batch [ISO/IEC 9075:1992 §14.4].
 const ROLLBACK: &str = "ROLLBACK";
-/// The most parts of a `<table name>`: catalog, schema and table
+/// The most parts of a `<table name>`, catalog, schema and table
 /// [ISO/IEC 9075:1992 §5.4].
 const MAX_NAME_PARTS: usize = 3;
 /// The rule by which INSERT assigns a value to its column.
@@ -42,7 +42,7 @@ const INSERT_ASSIGNS: &str = "ISO/IEC 9075:1992 §13.8 GR4b iii";
 pub struct Import {
     /// The `<table name>` the rows go into, as SQL writes it.
     pub table: String,
-    /// How many rows are committed at a time; 0 for all at once.
+    /// How many rows are committed at a time, 0 for all at once.
     pub batch: u64,
     /// Whether a row refused, by the server or as a string too long for
     /// its column, or of too many or too few fields, is skipped and
@@ -70,17 +70,17 @@ pub struct Imported {
 /// Why a row, or an import, failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Cause {
-    /// The source's: it cannot be read, or a record does not fit the
+    /// The source's, as it cannot be read, or a record does not fit the
     /// columns.
     Input(String),
-    /// An SQL condition: the server's, or of a string too long for its
+    /// An SQL condition, the server's, or of a string too long for its
     /// column.
     Sql(Box<Failure>),
 }
 
 impl Cause {
     /// The SQL condition `failure`, of a statement the import made, not
-    /// the user: so without its position in that statement.
+    /// the user, so without its position in that statement.
     pub(super) fn sql(failure: Failure) -> Cause {
         Cause::Sql(Box::new(Failure { position: None, ..failure }))
     }
@@ -95,7 +95,7 @@ impl fmt::Display for Cause {
     }
 }
 
-/// A row skipped: where it began, and why.
+/// A row skipped, where it began, and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rejected {
     /// Where its record began.
@@ -134,12 +134,12 @@ impl fmt::Display for ImportError {
 
 impl std::error::Error for ImportError {}
 
-/// An error of an import before any row: nothing committed.
+/// An error of an import before any row, nothing committed.
 fn before(cause: Cause) -> ImportError {
     ImportError { position: None, cause, committed: 0, rolled_back: 0 }
 }
 
-/// `n` rows, in words: "1 row", "2 rows".
+/// `n` rows, in words, as "1 row" or "2 rows".
 pub fn rows(n: u64) -> String {
     format!("{n} row{}", if n == 1 { "" } else { "s" })
 }
@@ -171,10 +171,10 @@ fn table_name(text: &str) -> Result<String, String> {
     Ok(parts.join("."))
 }
 
-/// The column `heading` names: the `<identifier>` it is, if it is one, a
-/// regular one in upper case [ISO/IEC 9075:1992 §5.2 SR10], and so a key
-/// word, as it would be one but for being reserved; else its name as
-/// written.
+/// The column `heading` names. It is the `<identifier>` it is, if it is
+/// one, a regular one in upper case [ISO/IEC 9075:1992 §5.2 SR10]. So is a
+/// key word, as it would be one but for being reserved. Else it is its
+/// name as written.
 fn column_name(heading: &Heading) -> String {
     match lex(&heading.name).as_deref() {
         Ok([Token { tok: Tok::Identifier(name), .. }, Token { tok: Tok::End, .. }]) => name.clone(),
@@ -183,14 +183,14 @@ fn column_name(heading: &Heading) -> String {
     }
 }
 
-/// `values` as they are sent for parameters of `types`: a character
-/// string for a character string column assigned to it as INSERT assigns
-/// it [ISO/IEC 9075:1992 §13.8 GR4b iii, §9.2 GR3b, GR3e], so one too
-/// long is refused, where the CAST of a parameter's value would cut it,
-/// with a warning [§6.10 GR5c ii, GR6c ii; §17.9 GR5g]; a character
+/// `values` as they are sent for parameters of `types`. A character
+/// string for a character string column is assigned to it as INSERT
+/// assigns it [ISO/IEC 9075:1992 §13.8 GR4b iii, §9.2 GR3b, GR3e]. So one
+/// too long is refused, where the CAST of a parameter's value would cut
+/// it, with a warning [§6.10 GR5c ii, GR6c ii; §17.9 GR5g]. A character
 /// string for a binary string column, a binary large object's among them,
-/// read as its octets' hexits, as an export writes them (RULES.md D976);
-/// any other value as it is, for the server to cast.
+/// is read as its octets' hexits, as an export writes them (RULES.md
+/// D976). Any other value goes as it is, for the server to cast.
 pub(super) fn assigned(values: &[Value], types: &[ParameterType]) -> Result<Vec<Value>, Failure> {
     let each = values.iter().zip(types).map(|(v, t)| {
         let to = t.clone().data_type();
@@ -206,9 +206,9 @@ pub(super) fn assigned(values: &[Value], types: &[ParameterType]) -> Result<Vec<
     each.collect()
 }
 
-/// \[DESIGN\] RULES.md D976: the binary string whose octets `field`'s
-/// hexits write, two to each, of either case, as a `<binary string
-/// literal>` writes them [ISO/IEC 9075-2:2023 §5.3 SR4].
+/// \[DESIGN\] The binary string whose octets `field`'s hexits write, two
+/// to each, of either case, as a `<binary string literal>` writes them
+/// [ISO/IEC 9075-2:2023 §5.3 SR4] (RULES.md D976).
 ///
 /// # Errors
 ///
@@ -229,19 +229,19 @@ pub(super) fn cancelled(failure: &Failure) -> bool {
     failure.sqlcode == SqlError::new(Code::Cancelled, "").sqlcode()
 }
 
-/// \[DESIGN\] RULES.md D59: inserts `source`'s records into the table
-/// `how` names, over `connection`, as `how` says; each row skipped is
-/// given to `rejected`. The connection's session must have no
-/// transaction active, as an import commits its batches.
+/// \[DESIGN\] Inserts `source`'s records into the table `how` names, over
+/// `connection`, as `how` says (RULES.md D59). Each row skipped is given to
+/// `rejected`. The connection's session must have no transaction active,
+/// as an import commits its batches.
 ///
 /// # Errors
 ///
-/// Why it stopped, where, and how many rows were committed: a transaction
-/// active; the table not named right, or not found; the source's
-/// headings naming no columns of it; a record that cannot be read, or of
-/// too many or too few fields; a row refused, by the server or as a
-/// string too long for its column; a commit that fails. The batch under
-/// way is rolled back.
+/// Why it stopped, where, and how many rows were committed. It stops for
+/// a transaction active, or the table not named right, or not found. It
+/// stops for the source's headings naming no columns of it, or a record
+/// that cannot be read, or of too many or too few fields. It stops for a
+/// row refused, by the server or as a string too long for its column, or
+/// a commit that fails. The batch under way is rolled back.
 pub fn import<S: Read + Write, R: Source>(
     connection: &mut Connection<S>,
     source: &mut R,
@@ -343,7 +343,7 @@ impl<S: Read + Write> Run<'_, S> {
                 if self.in_batch == self.how.batch { self.commit() } else { Ok(()) }
             }
             Err(failure) => {
-                // A row is skipped only if it alone was undone: the
+                // A row is skipped only if it alone was undone, so the
                 // batch's transaction goes on, and the connection.
                 let alone = self.in_batch == 0 || self.connection.in_transaction();
                 if !alone || failure.ends_connection() || cancelled(&failure) {
@@ -397,7 +397,7 @@ impl<S: Read + Write> Run<'_, S> {
     }
 
     /// Skips the row `row` and reports it to `rejected`, if the import
-    /// skips bad rows; else stops.
+    /// skips bad rows, or else stops.
     fn reject(&mut self, row: Rejected, rejected: &mut impl FnMut(Rejected)) -> Result<(), ImportError> {
         if !self.how.skip {
             return Err(self.stop(Some(row.position), row.cause));
@@ -407,11 +407,11 @@ impl<S: Read + Write> Run<'_, S> {
         Ok(())
     }
 
-    /// Stops the import at `position`, for `cause`: the batch under way
+    /// Stops the import at `position`, for `cause`. The batch under way is
     /// rolled back.
     fn stop(&mut self, position: Option<Position>, cause: Cause) -> ImportError {
         if !self.connection.is_lost() && self.connection.in_transaction() {
-            // The import has failed already: a rollback that fails too
+            // The import has failed already. A rollback that fails too
             // loses the connection, which ends the session's transaction.
             let _ = self.connection.query(ROLLBACK);
         }

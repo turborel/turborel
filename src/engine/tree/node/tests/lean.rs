@@ -1,5 +1,5 @@
 //! Unit tests of a key's value read from a leaf with no node made of it
-//! (RULES.md D950, `lean.rs`): it finds what a search of the node parsed
+//! (RULES.md D950, `lean.rs`). It finds what a search of the node parsed
 //! finds, wherever it is told to look first, and nothing in bytes that
 //! are no leaf of the tree, in it.
 
@@ -14,14 +14,15 @@ fn leaf_of(n: u16) -> Vec<u8> {
     leaf(Some(b"p9999x"), Some(PageId(9)), &borrowed)
 }
 
-/// Verifies: [DESIGN] RULES.md D950: of leaves of 1, 31, 32 and 400
+/// Verifies: [DESIGN] RULES.md D950. Of leaves of 1, 31, 32 and 400
 /// entries, every key present is found at the slot and with the value a
 /// search of the node parsed gives, and every key between two, below or
 /// above all, or without the leaf's prefix is not found, absent if the
 /// leaf's high key is at or past it and unknown if not; told to look
 /// first at the key's slot, at another, or past the last, it finds the
-/// same. MC/DC of the slot tried first: (given, holds the key) taken,
-/// against given and of another key, and not given, each searched.
+/// same. The MC/DC cases of the slot tried first are (given, holds the
+/// key) taken, against given and of another key, and not given, each
+/// searched.
 #[test]
 fn a_key_is_found_in_a_leafs_bytes_as_a_search_finds_it() {
     for n in [1_u16, 31, 32, 400] {
@@ -46,11 +47,11 @@ fn a_key_is_found_in_a_leafs_bytes_as_a_search_finds_it() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D950, D500: a key is found only in a leaf
-/// of the tree asked for that is in it. MC/DC of the leaf's check: (a
-/// leaf, not taken out, of the tree) read, against an inner node, a leaf
-/// marked taken out, and a leaf of another tree, each holding the key and
-/// each refused; so are bytes shorter than a header, a slot leading past
+/// Verifies: [DESIGN] RULES.md D950, D500. A key is found only in a leaf
+/// of the tree asked for that is in it. The MC/DC cases of the leaf's
+/// check are (a leaf, not taken out, of the tree) read, against an inner
+/// node, a leaf marked taken out, and a leaf of another tree, each
+/// holding the key and each refused; so are bytes shorter than a header, a slot leading past
 /// the heap, and more slots than bytes, with no panic; and in slots that
 /// do not fill the end, out of place, the key is not found.
 #[test]

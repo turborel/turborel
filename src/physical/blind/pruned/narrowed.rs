@@ -5,11 +5,11 @@
 //! some of its table's columns. A window run a row at a time holds,
 //! sorts, splits and spills its rows whole, nulls and all. So a window
 //! under a projection, whose input is such a projection or scan, under a
-//! sort or not, is given the columns that hold a value alone: the
-//! projection under it keeps those, or one of them is put over the scan,
-//! and its partitioning, its ordering, its calls, the sort's keys and the
-//! projection above it are numbered anew. The projection above gives what it gave, so nothing above it
-//! changes. Any other window keeps its nulls, which cost nothing in a
+//! sort or not, is given the columns that hold a value alone. The
+//! projection under it keeps those, or one of them is put over the scan.
+//! Its partitioning, its ordering, its calls, the sort's keys and the
+//! projection above it are numbered anew. The projection above gives what
+//! it gave, so nothing above it changes. Any other window keeps its nulls, which cost nothing in a
 //! batch's vectors.
 
 use super::super::super::{PhysicalPlanner, Plan};
@@ -18,8 +18,8 @@ use crate::logical::{Expr, Window, expr_columns, map_expr_columns};
 use crate::value::Value;
 
 impl PhysicalPlanner<'_> {
-    /// `plan` with each window under a projection narrowed so. A function
-    /// of little on the stack, as the walk is as deep as the plan.
+    /// `plan` with each window under a projection narrowed so. It keeps
+    /// little on the stack, as the walk is as deep as the plan.
     pub(super) fn narrowed(&self, plan: &mut Plan) {
         plan.each_input(&mut |input| self.narrowed(input));
         self.narrowed_here(plan);
@@ -31,8 +31,8 @@ impl PhysicalPlanner<'_> {
         let Plan::Project { exprs: above, input, .. } = plan else { return };
         let Plan::Window { window, .. } = &mut **input else { return };
         let Some((live, width)) = self.narrowing(above, window) else { return };
-        // A column of its input moves to its place among those held; one
-        // of its calls, or one a nested window function gives, after them.
+        // A column of its input moves to its place among those held. One of
+        // its calls, or one a nested window function gives, moves after them.
         let to =
             |c: usize| if c < width { live.binary_search(&c).unwrap_or(c) } else { c.saturating_sub(width).saturating_add(live.len()) };
         for e in above.iter_mut() {
@@ -50,8 +50,8 @@ impl PhysicalPlanner<'_> {
 
     /// The columns of `window`'s input that hold a value, in order, and its
     /// input's width, if it can be narrowed under the projection of
-    /// `above`: it searches for no row pattern, its input holds no value in
-    /// some column, and every column it and `above` read holds one.
+    /// `above`. It can if it searches for no row pattern, its input holds no
+    /// value in some column, and every column it and `above` read holds one.
     fn narrowing(&self, above: &[Expr], window: &Window<Plan>) -> Option<(Vec<usize>, usize)> {
         if window.calls.iter().any(|c| c.frame.matching.is_some()) {
             return None;
@@ -68,9 +68,9 @@ impl PhysicalPlanner<'_> {
     }
 
     /// The columns of `input`, or of what it sorts, that hold a value, in
-    /// order, and its width, if some hold none: of a projection of columns
-    /// and nulls, its columns; of a scan that reads some of its table's
-    /// columns, those.
+    /// order, and its width, if some hold none. Of a projection of columns
+    /// and nulls they are its columns. Of a scan that reads some of its
+    /// table's columns they are those.
     fn held(&self, input: &Plan) -> Option<(Vec<usize>, usize)> {
         let below = if let Plan::Sort { input, .. } = input { &**input } else { input };
         let (live, width) = if let Plan::Project { exprs, .. } = below {
@@ -92,9 +92,9 @@ impl PhysicalPlanner<'_> {
 
     /// `input`, a window's projection of columns and nulls or scan of some
     /// columns, or a sort of either, of the columns `live` that hold a
-    /// value of its `width`, its keys numbered by `to`: the projection
-    /// keeping its columns alone, or the scan put under a projection of
-    /// them, named so.
+    /// value of its `width`, its keys numbered by `to`. The projection keeps
+    /// its columns alone, or the scan is put under a projection of them,
+    /// named so.
     fn narrowed_input(&self, input: &mut Plan, (live, width): (&[usize], usize), to: &dyn Fn(usize) -> usize) {
         if let Plan::Sort { keys, input: below, .. } = input {
             for k in keys.iter_mut() {

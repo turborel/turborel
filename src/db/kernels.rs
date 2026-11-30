@@ -1,18 +1,18 @@
-//! \[DESIGN\] A database's kernels (RULES.md D354, D460): the portable
-//! ones built in, or one set a crate registers in their place, such as
-//! `turborel-simd`'s, before the database opens its tables. A second
-//! registration is refused. EXECUTOR.KERNELS names the set a statement
-//! runs on, read as it begins: `PORTABLE` forces the built-in bodies, to
-//! diagnose a registered set; any other value, the default empty among
-//! them, runs the registered set, or the portable one if none is. The
-//! setting is the executor's: a table of the column store decodes and
-//! judges on the set registered, which it takes as it opens (RULES.md
-//! D570), and SET leaves it as it is.
+//! \[DESIGN\] A database's kernels (RULES.md D354, D460). They are the
+//! portable ones built in, or one set a crate registers in their place,
+//! such as `turborel-simd`'s, before the database opens its tables. A
+//! second registration is refused. EXECUTOR.KERNELS names the set a
+//! statement runs on, read as it begins. `PORTABLE` forces the built-in
+//! bodies, to diagnose a registered set. Any other value, the default
+//! empty one among them, runs the registered set, or the portable one if
+//! none is. The setting is the executor's alone. A table of the column
+//! store decodes and judges on the set registered, which it takes as it
+//! opens (RULES.md D570), and SET leaves it as it is.
 //!
 //! The set registered also sums the built-in vector metrics, with the
 //! vector indexes and quantizers that measure by them (RULES.md D571).
 //! Where STORAGE.CHECKSUM names CRC-32/ISCSI, the set's CRC-32C kernel
-//! checksums the files (D572). The function keeps its id, name and
+//! checksums the files (RULES.md D572). The function keeps its id, name and
 //! digests, so every file reads as before.
 
 use std::sync::Arc;
@@ -55,8 +55,9 @@ impl Database {
     }
 }
 
-/// The kernels a statement of `st` runs on, as EXECUTOR.KERNELS chooses:
-/// the portable ones if it says `PORTABLE`, else the registered set.
+/// The kernels a statement of `st` runs on, as EXECUTOR.KERNELS chooses.
+/// They are the portable ones if it says `PORTABLE`, else the registered
+/// set.
 pub(crate) fn chosen(st: &State) -> Arc<dyn Kernels> {
     if let Value::Char(name) = st.settings.get(EXECUTOR_KERNELS)
         && name.trim().eq_ignore_ascii_case(PORTABLE)

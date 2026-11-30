@@ -1,4 +1,4 @@
-//! Robustness of the VECTOR image: dense and sparse images of every
+//! Robustness of the VECTOR image. Dense and sparse images of every
 //! element cut short or followed by a byte are refused, never misread.
 
 use super::*;
@@ -16,8 +16,8 @@ fn images() -> Vec<Vec<u8>> {
     all
 }
 
-/// Verifies: [DESIGN] the VECTOR image (design document §3), R-ERR-2: a
-/// dense and a sparse image of every element reads back canonical; cut
+/// Verifies: [DESIGN] the VECTOR image (design document §4) and R-ERR-2.
+/// A dense and a sparse image of every element reads back canonical. Cut
 /// at any byte, or followed by one, it is refused with SQLCODE -916.
 #[test]
 fn every_image_prefix_is_refused() {

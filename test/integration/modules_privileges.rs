@@ -1,14 +1,14 @@
 //! EXECUTE on an SQL-server module [ISO/IEC 9075-4:2006 draft §8.1, §10.1
-//! to §10.3, §18.2, §18.6]: what invokes a module's routines needs it,
-//! GRANT and REVOKE of it, the revoke's abandonment, the owner's privilege
-//! made grantable, and the views that show it.
+//! to §10.3, §18.2, §18.6]. What invokes a module's routines needs it. The
+//! tests cover GRANT and REVOKE of it, the revoke's abandonment, the
+//! owner's privilege made grantable, and the views that show it.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
-/// User OWNER, the database's owner; schemas A, B and O of their owners: O.OT (K) of row 5, which A may
-/// read; A.T (K) of row 1; A's module SHOP: PLACE (X) inserts X into T,
-/// COUNTED () counts T's rows.
+/// User OWNER, and schemas A, B and O of their owners. O.OT (K) holds row
+/// 5, which A may read, and A.T (K) row 1. A's module SHOP has PLACE (X),
+/// which inserts X into T, and COUNTED (), which counts T's rows.
 fn defined() -> Database {
     let db = Database::new();
     db.create_user("OWNER", b"x").unwrap();
@@ -112,9 +112,9 @@ fn a_revoke_of_execute_on_a_module_abandons_10_3() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §9.21 GR2, §10.1 GR1]
 /// The owner's EXECUTE on a module is grantable once it holds grantably
-/// every privilege its routines need: not while A may read O.OT without
-/// the grant option, then once O grants it, so A grants EXECUTE on the
-/// module with effect.
+/// every privilege its routines need. It is not while A may read O.OT
+/// without the grant option. It is once O grants it, so A grants EXECUTE
+/// on the module with effect.
 #[test]
 fn the_owner_s_execute_becomes_grantable_10_1() {
     let db = defined();

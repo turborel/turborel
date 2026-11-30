@@ -1,18 +1,18 @@
-//! \[DESIGN\] Logins (RULES.md D42, D43): the checks of authentication,
-//! slow on purpose (a password's PBKDF2, D26), run on blocking threads of
-//! their own, at most SERVER.MAX_LOGINS at once, apart from the workers
-//! statements run on: so clients that never log in cannot keep the
+//! \[DESIGN\] Logins (RULES.md D42, D43). The checks of authentication are
+//! slow on purpose, as a password's PBKDF2 is (D26). They run on blocking
+//! threads of their own, at most SERVER.MAX_LOGINS at once, apart from the
+//! workers statements run on. So clients that never log in cannot keep the
 //! statements of those who did waiting.
 //!
-//! And a client whose logins fail is slowed, by where it connects from,
-//! never by the user it names: a user locked out after failures would let
-//! anyone lock out anyone. After a failure from an address, its next login
-//! waits 100 ms, doubled with each failure after, up to SERVER.LOGIN_DELAY_MS;
-//! logins of one address waiting take turns, one a delay, so connections in
-//! parallel guess no faster. A login accepted forgets the address's
-//! failures, and so do ten minutes without one. An IPv6 address counts by
-//! its /64, the least a site is given; clients of a Unix socket or a named
-//! pipe count as one address.
+//! A client whose logins fail is slowed by where it connects from, never by
+//! the user it names. A user locked out after failures would let anyone
+//! lock out anyone. After a failure from an address, its next login waits
+//! `FIRST_DELAY`, doubled with each failure after, up to
+//! SERVER.LOGIN_DELAY_MS. Logins of one address that wait take turns, one a
+//! delay, so connections in parallel guess no faster. A login accepted
+//! forgets the address's failures, and so does `FORGET_AFTER` without one.
+//! An IPv6 address counts by its /64, the least a site is given. Clients of
+//! a Unix socket or a named pipe count as one address.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv6Addr};
@@ -34,12 +34,12 @@ pub const FIRST_DELAY: Duration = Duration::from_millis(100);
 /// \[DESIGN\] How long an address's failures are kept after its last.
 pub const FORGET_AFTER: Duration = Duration::from_secs(600);
 
-/// \[DESIGN\] The addresses whose failures are kept at most: past them, the
+/// \[DESIGN\] The most addresses whose failures are kept. Past them, the
 /// one longest without a failure is forgotten, so a flood of addresses
 /// holds no more memory than this.
 pub const MOST_ADDRESSES: usize = 10_000;
 
-/// The bits of an IPv6 address that name its site: its /64.
+/// The bits of an IPv6 address that name its site, its /64.
 const SITE_BITS: u32 = 64;
 
 /// Where logins come from, as their failures are counted.
@@ -49,6 +49,8 @@ enum Source {
     Address(IpAddr),
     /// A Unix socket's or a named pipe's clients.
     Local,
+    /// The clients a host plug-in relays without naming their addresses.
+    Relayed,
 }
 
 impl Source {
@@ -62,27 +64,29 @@ impl Source {
                 }
             },
             Origin::Local => Source::Local,
+            Origin::Relayed => Source::Relayed,
         }
     }
 }
 
-/// An address's failed logins: how many in a row, and when the next of
-/// its logins may be checked.
+/// An address's failed logins. It holds how many failed in a row, and when
+/// the next of its logins may be checked.
 #[derive(Debug, Clone, Copy)]
 struct Failures {
     count: u32,
     next: Instant,
 }
 
-/// The wait after `failures` failures in a row: `FIRST_DELAY`, doubled
-/// with each after the first, at most `most`.
+/// The wait after `failures` failures in a row. It is `FIRST_DELAY`,
+/// doubled with each after the first, and at most `most`.
 fn delay(failures: u32, most: Duration) -> Duration {
     let doubled = 1_u32.checked_shl(failures.saturating_sub(1)).unwrap_or(u32::MAX);
     FIRST_DELAY.saturating_mul(doubled).min(most)
 }
 
-/// Room for one more address among `failed`, as of `now`: those forgotten
-/// dropped, and if none was, the one longest without a failure.
+/// Room for one more address among `failed`, as of `now`. Those forgotten
+/// are dropped. If that leaves no room, the one longest without a failure
+/// is dropped too.
 fn make_room(failed: &mut HashMap<Source, Failures>, now: Instant) {
     failed.retain(|_, f| now.saturating_duration_since(f.next) <= FORGET_AFTER);
     if failed.len() < MOST_ADDRESSES {
@@ -93,8 +97,8 @@ fn make_room(failed: &mut HashMap<Source, Failures>, now: Instant) {
     }
 }
 
-/// \[DESIGN\] What checks logins: on blocking threads of their own, at
-/// most SERVER.MAX_LOGINS at once; their failures counted by address.
+/// \[DESIGN\] What checks logins, on blocking threads of their own, at most
+/// SERVER.MAX_LOGINS at once. Their failures are counted by address.
 #[derive(Default)]
 pub struct Logins {
     limit: Arc<Limit>,
@@ -107,8 +111,8 @@ impl Logins {
         self.failed.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// When a login from `peer` may be checked, as of `now`, if it waits:
-    /// its turn taken, so the next waits a delay more.
+    /// When a login from `peer` may be checked, as of `now`, if it waits.
+    /// Its turn is taken, so the next waits a delay more.
     fn turn(&self, peer: &Peer, now: Instant, most: Duration) -> Option<Instant> {
         let mut failed = self.failures();
         let source = Source::of(peer);
@@ -122,9 +126,9 @@ impl Logins {
         (at > now).then_some(at)
     }
 
-    /// Waits until a login from `peer` may be checked: at once, unless
-    /// logins from its address failed, as SERVER.LOGIN_DELAY_MS of `db`
-    /// bounds.
+    /// Waits until a login from `peer` may be checked. That is at once,
+    /// unless logins from its address failed, and at most as long as
+    /// SERVER.LOGIN_DELAY_MS of `db` says.
     pub async fn wait_turn(&self, db: &Database, peer: &Peer) {
         let Some(most) = millis(db, LOGIN_DELAY_MS) else { return };
         if let Some(at) = self.turn(peer, Instant::now(), most) {
@@ -132,7 +136,7 @@ impl Logins {
         }
     }
 
-    /// Counts a failed login of `peer`, as of `now`: its address's next
+    /// Counts a failed login of `peer`, as of `now`, so its address's next
     /// waits a delay more.
     fn failed_at(&self, peer: &Peer, now: Instant, most: Duration) {
         let mut failed = self.failures();
@@ -146,15 +150,16 @@ impl Logins {
         failed.insert(source, Failures { count, next: kept.next.max(after) });
     }
 
-    /// Counts a failed login of `peer`; none if SERVER.LOGIN_DELAY_MS of
-    /// `db` is 0.
+    /// Counts a failed login of `peer`, unless SERVER.LOGIN_DELAY_MS of `db`
+    /// is 0.
     pub fn failed(&self, db: &Database, peer: &Peer) {
         if let Some(most) = millis(db, LOGIN_DELAY_MS) {
             self.failed_at(peer, Instant::now(), most);
         }
     }
 
-    /// Forgets the failures of `peer`'s address: a login of it accepted.
+    /// Forgets the failures of `peer`'s address, once a login of it is
+    /// accepted.
     pub fn accepted(&self, peer: &Peer) {
         self.failures().remove(&Source::of(peer));
     }
@@ -175,6 +180,26 @@ impl Logins {
     }
 }
 
+/// \[DESIGN\] What a test reads of a server's logins, beside what it serves.
+#[cfg(any(test, feature = "test-support"))]
+impl Logins {
+    /// The failed logins in a row now counted against `address`.
+    #[must_use]
+    pub fn failures_from(&self, address: IpAddr) -> u32 {
+        let source = Source::of(&Peer::tcp(std::net::SocketAddr::new(address, 0)));
+        self.failures().get(&source).map_or(0, |f| f.count)
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl crate::server::Server {
+    /// What checks its logins, read by a test while it serves.
+    #[must_use]
+    pub fn logins(&self) -> Arc<Logins> {
+        Arc::clone(&self.logins)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,10 +215,11 @@ mod tests {
         time.checked_add(wait).unwrap()
     }
 
-    /// Verifies: [DESIGN] RULES.md D43: an address's logins wait only after
-    /// one failed: 100 ms after the first, doubled with each failure after,
-    /// at most the setting's; logins waiting take turns, a delay apart; one
-    /// accepted forgets them; another address waits for nothing.
+    /// Verifies: [DESIGN] RULES.md D43. An address's logins wait only after
+    /// one failed. They wait `FIRST_DELAY` after the first, doubled with
+    /// each failure after, at most the setting's. Logins that wait take
+    /// turns, a delay apart. One accepted forgets them. Another address
+    /// waits for nothing.
     #[test]
     fn failed_logins_slow_their_address() {
         let logins = Logins::default();
@@ -212,8 +238,8 @@ mod tests {
         assert_eq!(logins.turn(&ann, now, MOST), None, "forgotten");
     }
 
-    /// Verifies: [DESIGN] RULES.md D43: failures are forgotten
-    /// `FORGET_AFTER` after the last; IPv6 addresses count by their /64, an
+    /// Verifies: [DESIGN] RULES.md D43. Failures are forgotten
+    /// `FORGET_AFTER` after the last. IPv6 addresses count by their /64, an
     /// IPv4 one written as IPv6 as itself, and a Unix socket's or a named
     /// pipe's clients as one.
     #[test]
@@ -232,8 +258,8 @@ mod tests {
         assert!(!logins.failures().contains_key(&Source::Local));
     }
 
-    /// Verifies: [DESIGN] RULES.md D43: no more than `MOST_ADDRESSES`
-    /// addresses are kept: past them, those forgotten go first, else the
+    /// Verifies: [DESIGN] RULES.md D43. No more than `MOST_ADDRESSES`
+    /// addresses are kept. Past them, those forgotten go first, else the
     /// one longest without a failure.
     #[test]
     fn addresses_kept_are_bounded() {

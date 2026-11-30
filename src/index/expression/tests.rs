@@ -5,12 +5,12 @@ fn exact(precision: u32, scale: u32) -> DataType {
     DataType::Exact { precision, scale, spelled: Spelled::Numeric }
 }
 
-/// Verifies: [EXTENSION] [X3.135-1986 §5.9 SR4, GR6a] RULES.md D92:
-/// a sum, difference or product of exact operands is admitted only if its
-/// every value fits `MAX_EXACT_PRECISION` digits, a quotient never, and
-/// an operand not exact never. Boundaries: two INTEGERs' sum (11 digits)
-/// fits; a sum needing 39 digits does not, one needing 38 does; a product
-/// of 19 and 19 digits fits, of 20 and 19 does not.
+/// Verifies: [EXTENSION] [X3.135-1986 §5.9 SR4, GR6a] RULES.md D92. A sum,
+/// difference or product of exact operands is admitted only if its every
+/// value fits `MAX_EXACT_PRECISION` digits. A quotient never is, and an
+/// operand not exact never is. At the boundaries, two INTEGERs' sum (11
+/// digits) fits. A sum needing 39 digits does not, and one needing 38
+/// does. A product of 19 and 19 digits fits, and one of 20 and 19 does not.
 #[test]
 fn exact_arithmetic_is_admitted_only_where_no_row_overflows() {
     let int = exact(10, 0);

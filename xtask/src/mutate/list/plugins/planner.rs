@@ -1,7 +1,8 @@
 //! The mutations of the planner's plug-ins (RULES.md R-TEST-9, D275 to
-//! D279): a rule skipped warned and named, its phase, its plan checked,
-//! an engine's and an index's statistics kept and asked again, and the
-//! statistics a procedure asks by its privileges, of its column.
+//! D279) cover a rule skipped warned and named, its phase, its plan
+//! checked, an engine's and an index's statistics kept and asked again,
+//! and the statistics a procedure asks by its privileges, of its
+//! column.
 
 use super::super::{Mutation, Package};
 

@@ -1,10 +1,11 @@
-//! \[DESIGN\] Large objects over the protocol (RULES.md D45, D79): a
-//! result's large object sent whole if it is at most SERVER.LOB_INLINE_BYTES
-//! long, else by a locator of the session's [ISO/IEC 9075-2:2023 §4.37.5],
-//! which the client reads a chunk at a time by Lob requests; and those
-//! requests run. A locator is valid until its transaction ends, so a
-//! request that would end the transaction with its statement keeps it
-//! once a locator is sent, as a cursor left open does.
+//! \[DESIGN\] Large objects over the protocol (RULES.md D45, D79). A
+//! result's large object is sent whole if it is at most
+//! SERVER.LOB_INLINE_BYTES long. Otherwise it is sent as a locator of the
+//! session's [ISO/IEC 9075-2:2023 §4.37.5], which the client reads a chunk
+//! at a time by Lob requests. Those requests run here. A locator is valid
+//! until its transaction ends, so a request that would end the transaction
+//! with its statement keeps it once a locator is sent, as a cursor left
+//! open does.
 
 use turborel::db::Session;
 use turborel::error::Result;
@@ -18,12 +19,12 @@ use super::requests::Held;
 use turborel::db::Completion;
 
 /// `row`, each large object in it held whole if at most `inline` octets
-/// long, read now, else by a new locator of `session`'s; `located` set
-/// if one is.
+/// long, read now, and otherwise by a new locator of `session`'s.
+/// `located` is set if one is.
 ///
 /// # Errors
 ///
-/// Reading a large object's.
+/// As reading a large object fails.
 pub(super) fn placed_row(session: &Session, row: Row, inline: usize, located: &mut bool) -> Result<Row> {
     if !row.iter().any(holds_lob) {
         return Ok(row);
@@ -58,7 +59,8 @@ fn placed(session: &Session, v: Value, inline: usize, located: &mut bool) -> Res
     match v {
         Value::Lob(l) => placed_lob(session, l, inline, located).map(Value::Lob),
         // [ISO/IEC 9075-14:2006 draft §10.15] Serialized as the protocol
-        // carries it (RULES.md D106): one with none refused, 2200W.
+        // carries it (RULES.md D106). One that cannot be serialized is
+        // refused with SQLSTATE 2200W.
         Value::Xml(x) => x.text().map(|text| Value::Xml(XmlValue::serialized(&text))),
         Value::Array(items) => {
             Ok(Value::Array(items.iter().cloned().map(|i| placed(session, i, inline, located)).collect::<Result<Vec<_>>>()?.into()))
@@ -91,7 +93,8 @@ fn placed(session: &Session, v: Value, inline: usize, located: &mut bool) -> Res
     }
 }
 
-/// `l` held whole if at most `inline` octets long, else a locator of it.
+/// `l` held whole if at most `inline` octets long, and otherwise a locator
+/// of it.
 fn placed_lob(session: &Session, l: Lob, inline: usize, located: &mut bool) -> Result<Lob> {
     if l.inline().is_some() {
         return Ok(l);
@@ -105,23 +108,24 @@ fn placed_lob(session: &Session, l: Lob, inline: usize, located: &mut bool) -> R
     }
     let (kind, totals) = (l.kind(), (l.octets(), l.chars()));
     *located = true;
-    Ok(Lob::of_locator(kind, session.locator_of(l), totals))
+    Ok(Lob::of_locator(kind, session.locator_of(l)?, totals))
 }
 
 impl Held {
-    /// Runs `request`: the reply that gives back what it asked for, or its
+    /// Runs `request` and gives the reply with what it asked for, or its
     /// completion.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 0F001 if its locator is not valid; the session's.
+    /// SQLSTATE 0F001 if its locator is not valid, and otherwise as the
+    /// session's call fails.
     pub(super) fn lob(&mut self, request: LobRequest) -> Result<Reply> {
         let done = || Reply::Complete(Completion::Success.into());
         match request {
             LobRequest::Read { locator, from, count, characters } => {
                 self.session.read_lob(locator, (from, count), characters).map(|bytes| Reply::Lob(LobReply::Data(bytes)))
             }
-            LobRequest::Create(kind) => Ok(Reply::Lob(LobReply::Locator(self.session.create_lob(kind)))),
+            LobRequest::Create(kind) => self.session.create_lob(kind).map(|l| Reply::Lob(LobReply::Locator(l))),
             LobRequest::Append { locator, bytes } => self.session.append_lob(locator, &bytes).map(|()| done()),
             LobRequest::Free(locator) => self.session.free_locator(locator).map(|()| done()),
             LobRequest::Hold(locator) => self.session.hold_locator(locator).map(|()| done()),

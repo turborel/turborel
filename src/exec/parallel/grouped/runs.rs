@@ -1,14 +1,12 @@
 //! \[DESIGN\] (RULES.md D1125) What a partition of a grouping run in
 //! parallel gives of its groups, and the order they are given in. A
-//! partition gave a row of values of each of its groups, all made before
-//! the first was read, in memory no grant was charged. A grouping with
-//! no HAVING condition nor second grouping now gives its table's groups
-//! as a batch (`table/given.rs`), the table's own vectors, which the
-//! grant holds already, and a row is made of a group only as it is given.
-//! Any other partition gives rows, as before.
+//! grouping with no HAVING condition nor second grouping gives its
+//! table's groups as a batch (`table/given.rs`). That is the table's own
+//! vectors, which the grant holds already, and a row is made of a group
+//! only as it is given. Any other partition gives rows.
 //!
-//! The partitions' groups are given in the order of their first rows:
-//! each run is in that order, and of the runs' groups next given the one
+//! The partitions' groups are given in the order of their first rows.
+//! Each run is in that order, and of the runs' groups next given the one
 //! of the earliest first row is taken, as a merge of sorted runs takes
 //! them, with the runs read back from the spill (RULES.md D1226). A run
 //! read to its end gives back what it held. A partition whose groups go
@@ -30,8 +28,8 @@ use crate::exec::table::{Key, Keys};
 use crate::storage::{BATCH_ROWS, Batch, Row};
 
 /// A partition's groups, each with its first row's number, in the order
-/// of those numbers: finished rows, or a table's groups as a batch and
-/// the numbers beside it.
+/// of those numbers. They are finished rows, or a table's groups as a
+/// batch and the numbers beside it.
 pub(super) enum Run {
     Rows(Vec<(u64, Row)>),
     Columns(Batch, Vec<u64>),
@@ -46,9 +44,9 @@ impl Run {
         }
     }
 
-    /// Its groups one at a time, each with its number, in its order: a
-    /// batch's each made a row as it is given, and the batch given back
-    /// at its end.
+    /// Its groups one at a time, each with its number, in its order. A
+    /// batch's are each made a row as it is given, and the batch is given
+    /// back at its end.
     fn given(self) -> Given {
         match self {
             Run::Rows(rows) => Box::new(rows.into_iter().map(Ok)),
@@ -74,14 +72,14 @@ impl Run {
     }
 }
 
-/// The row of group `g` of `batch`: each column's value of it.
+/// The row of group `g` of `batch`, each column's value of it.
 fn row_of(batch: &Batch, g: usize) -> Row {
     (0..batch.columns.len()).map(|c| batch.cell(c, g).to_value()).collect()
 }
 
 /// The groups of each partition, each partition's in the order of their
-/// first rows, given in that order: of the partitions' first groups not
-/// yet given, the earliest, as a merge of sorted runs takes them.
+/// first rows, given in that order. Of the partitions' first groups not
+/// yet given, the earliest is taken, as a merge of sorted runs takes them.
 pub(super) struct Ordered {
     runs: Vec<Given>,
     /// Each run's group next given, if any.
@@ -170,7 +168,7 @@ pub(super) fn batches((held, given): (Vec<Run>, Vec<Given>), (columns, ordered):
 }
 
 /// \[DESIGN\] (RULES.md D1220) Runs of batches given as batches, their
-/// groups in the order of their first rows: of the runs' groups next
+/// groups in the order of their first rows. Of the runs' groups next
 /// given the earliest is taken, as `Ordered` takes it, and its values are
 /// put straight into the next batch's vectors, of their types
 /// (`table/keys.rs`), no row made of it.
@@ -229,7 +227,7 @@ impl Iterator for Handed {
     }
 }
 
-// Unit tests: runs of rows and of batches are given in one order (RULES.md
+// Unit tests that runs of rows and of batches are given in one order (RULES.md
 // R-TEST-1).
 #[cfg(test)]
 mod tests;

@@ -1,17 +1,17 @@
-//! How a case is measured: its terminals, each on a thread of its own and
+//! How a case is measured. Its terminals, each on a thread of its own and
 //! a session of its own, run for the set seconds, once untimed and then
 //! five times, on the harness, which reports the median transactions per
 //! second. Beside it go the figures the timed runs make together.
 //!
-//! The time per transaction is portable only as wall time: the standard
-//! library reads no processor time. It is reported as the time of the
-//! cores the terminals could keep busy, the wall time times the lesser of
-//! the threads and the processor's parallelism, per transaction. With
-//! commits that sync, that includes the waits for the disk, which
-//! `TURBOREL_OLTP_SYNC=off` takes out; then, at no more threads than
-//! cores, it is the processor time a transaction costs, a bound above it
-//! otherwise. Allocations are not counted: that needs a global allocator
-//! of the bench's own, which is unsafe code.
+//! The time per transaction is portable only as wall time, because the
+//! standard library reads no processor time. It is reported as the time
+//! of the cores the terminals could keep busy, the wall time times the
+//! lesser of the threads and the processor's parallelism, per transaction.
+//! With commits that sync, that includes the waits for the disk, which
+//! `TURBOREL_OLTP_SYNC=off` takes out. Then, at no more threads than cores,
+//! it is the processor time a transaction costs, and a bound above it
+//! otherwise. Allocations are not counted, because that needs a global
+//! allocator of the bench's own, which is unsafe code.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -67,14 +67,15 @@ impl Totals {
 /// processor's parallelism is not what the process may use.
 const CORES_VAR: &str = "TURBOREL_OLTP_CORES";
 
-/// The cores the terminals may keep busy: `CORES_VAR`, or the processor's
+/// The cores the terminals may keep busy, `CORES_VAR` or the processor's
 /// parallelism as the process sees it.
 pub fn cores() -> usize {
     std::env::var(CORES_VAR).ok().and_then(|c| c.parse().ok()).unwrap_or_else(|| thread::available_parallelism().map_or(1, usize::from))
 }
 
 /// Runs `terminal(t, until)` for `t` in `0..threads`, each on a thread of
-/// its own, until `secs` from now: what each gave, and the wall time.
+/// its own, until `secs` from now, and gives what each gave and the wall
+/// time.
 pub fn on_threads<T: Send>(threads: usize, secs: Duration, terminal: impl Fn(usize, Instant) -> T + Sync) -> (Vec<T>, Duration) {
     let results = Mutex::new(Vec::with_capacity(threads));
     let started = Instant::now();

@@ -1,7 +1,7 @@
-//! \[DESIGN\] A column read for its octet length alone (RULES.md D1267)
-//! and a comparison of octets judged where a chunk holds them (D1268).
-//! A column store's scan gives such a column late with its values'
-//! lengths and makes no text of it. Each query gives what a table of
+//! \[DESIGN\] A column read for its octet length alone (RULES.md D1267),
+//! of the lengths lane a frozen group keeps (D1319). A column store's
+//! scan gives such a column late with its values' lengths and makes no
+//! text of it. Each query gives what a table of
 //! the row store gives and what it gives read a row at a time, of
 //! dictionaries, texts coded by symbols and plain chunks, of nulls, the
 //! empty string, strings of spaces and characters of many octets, of
@@ -13,7 +13,7 @@ use turborel::threads::JobPolicy;
 
 use crate::common::{both_ways, exec, rows};
 
-/// Rows of each table frozen.
+/// The rows of each table that are frozen.
 const ROWS: i64 = 6000;
 
 /// The values of row `k`: K its key; G one of seven groups; W one of a
@@ -59,14 +59,14 @@ fn tables() -> (Database, Session) {
     (db, a)
 }
 
-/// The queries each table answers alike, `{t}` its name: a column read
-/// for its length alone, with the comparison with the empty string that
-/// its lengths tell and each of its operators; with no filter; with a
-/// filter of another column; projected, in arithmetic and as a sort's
-/// key; a column read for its length and its text both; CHAR_LENGTH,
-/// which no store keeps; a column under a collation that pads, whose
-/// comparison its lengths do not tell; and a CHARACTER column, padded as
-/// it is read.
+/// The queries each table answers alike, `{t}` its name. Most read a
+/// column for its length alone. They test the comparison with the empty
+/// string that its lengths tell and each of its operators, with no
+/// filter, and with a filter of another column. They read it projected,
+/// in arithmetic and as a sort's key. Others read a column for its length
+/// and its text both, and CHAR_LENGTH, which no store keeps. The last read
+/// a column under a collation that pads, whose comparison its lengths do
+/// not tell, and a CHARACTER column, padded as it is read.
 const QUERIES: [&str; 23] = [
     "SELECT G, SUM(OCTET_LENGTH(U)), AVG(OCTET_LENGTH(U)), COUNT(*) FROM {t} WHERE U <> '' GROUP BY G",
     "SELECT G, SUM(OCTET_LENGTH(W)), COUNT(W), COUNT(*) FROM {t} WHERE W <> '' GROUP BY G",
@@ -111,7 +111,7 @@ fn alike(s: &Session, what: &str) {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR5] RULES.md D1267, D1268: a
+/// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR5, GR6] RULES.md D1267, D1319. A
 /// column store table gives what a table of the row store gives, and
 /// what it gives read a row at a time, where a column is read for its
 /// octet length alone, filtered by the comparison with the empty string
@@ -132,8 +132,8 @@ fn measured_columns_answer_as_rows() {
     alike(&a, "on one thread");
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR5] RULES.md D1267, the values
-/// themselves: the octet length of a string of characters of many octets
+/// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR5, GR6] RULES.md D1267, the values
+/// themselves. The octet length of a string of characters of many octets
 /// counts its octets, of the empty string is 0 and of a null is null,
 /// and under a collation of NO PAD a space is not the empty string,
 /// while under one that pads it is. Normal range and boundaries.
@@ -141,7 +141,8 @@ fn measured_columns_answer_as_rows() {
 fn lengths_are_of_octets_and_spaces_compare_as_their_collation_says() {
     let (_db, a) = tables();
     let one = |sql: &str| read(&a, sql).join("|");
-    // k = 1: 7919 % 8 = 7, the empty string; k = 3: 23757 % 8 = 5, 'green  '; k = 5: 39595 % 8 = 3, 'h\u{e9}llo'.
+    // For k = 1, 7919 % 8 = 7, the empty string. For k = 3, 23757 % 8 = 5,
+    // 'green  '. For k = 5, 39595 % 8 = 3, 'h\u{e9}llo'.
     assert_eq!(one("SELECT OCTET_LENGTH(W) FROM C WHERE K = 1"), "0");
     assert_eq!(one("SELECT OCTET_LENGTH(U) FROM C WHERE K = 1"), "30", "http://site1.example/p\u{e9}ge2919");
     assert_eq!(one("SELECT OCTET_LENGTH(W) FROM C WHERE K = 5"), "6");
@@ -159,10 +160,10 @@ fn lengths_are_of_octets_and_spaces_compare_as_their_collation_says() {
 }
 
 /// Verifies: [X3.135-1986 §5.9 GR5] RULES.md D1267, an expression of a
-/// column read for its length that its vectors cannot give: a division
-/// by zero raises what a table of the row store raises, and a product
-/// past 64 bits gives what it gives, the batch then evaluated a row at a
-/// time, of the column's values decoded. Robustness.
+/// column read for its length that its vectors cannot give. A division by
+/// zero raises what a table of the row store raises. A product past 64
+/// bits gives what it gives, the batch then evaluated a row at a time, of
+/// the column's values decoded. Robustness.
 #[test]
 fn an_expression_of_a_length_raises_as_rows_raise() {
     let (_db, a) = tables();

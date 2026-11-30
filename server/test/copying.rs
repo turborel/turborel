@@ -1,7 +1,8 @@
 //! Rows in and out over a real connection, and the statements and cursors
-//! a client describes (RULES.md D188, D194, D195): bulk copy in, export as
-//! CSV and as native rows, Describe, several cursors of one statement, and
-//! the log position of a commit a replica's session waits for.
+//! a client describes (RULES.md D188, D194, D195). The tests cover bulk
+//! copy in, export as CSV and as native rows, Describe, several cursors of
+//! one statement, and the log position of a commit a replica's session
+//! waits for.
 
 use std::fmt::Write as _;
 use std::net::TcpStream;
@@ -36,12 +37,12 @@ fn row(k: i32, s: &str) -> Vec<Value> {
     vec![int(k), Value::Char(s.into())]
 }
 
-/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §13.8 GR4b iii] RULES.md D195:
-/// rows copied in go into the table's columns, named or all, each value
-/// assigned as INSERT assigns it; a copy is all or nothing, a row refused
-/// undoing every row of it, its detail naming the row; a copy abandoned
+/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §13.8 GR4b iii] RULES.md D195.
+/// Rows copied in go into the table's columns, named or all, each value
+/// assigned as INSERT assigns it. A copy is all or nothing, a row refused
+/// undoing every row of it, its detail naming the row. A copy abandoned
 /// undoes its rows, and so does one the client terminates the session
-/// during; the connection takes requests after each.
+/// during. The connection takes requests after each.
 #[test]
 fn rows_are_copied_in_all_or_nothing() {
     let db = database();
@@ -66,16 +67,16 @@ fn rows_are_copied_in_all_or_nothing() {
     for k in 0..20_000 {
         copying.send(row(10_000 + k, "e")).unwrap();
     }
-    // Not abandoned: the client terminates with the copy under way.
+    // Not abandoned, so the client terminates with the copy under way.
     let _ = std::mem::ManuallyDrop::new(copying);
     ending.terminate().unwrap();
     let kept = c.query("SELECT COUNT(*), MIN(K) FROM T WHERE K >= 3000").unwrap();
     assert_eq!(rows(&kept), ["1,3000"], "the transaction committed at its end, the copy undone");
 }
 
-/// Verifies: [DESIGN] [RFC 4180 §2] RULES.md D195: a query's rows export as
+/// Verifies: [DESIGN] [RFC 4180 §2] RULES.md D195. A query's rows export as
 /// CSV, a header then a record each, quoted where they must be, a null
-/// empty; and as native rows, read back as they were.
+/// empty. They export as native rows too, read back as they were.
 #[test]
 fn a_query_exports_as_csv_and_native_rows() {
     let db = database();
@@ -94,8 +95,8 @@ fn a_query_exports_as_csv_and_native_rows() {
 }
 
 /// Verifies: [DESIGN] [ISO/IEC 9075:1992 §17.7 GR2, §13.2 GR1] RULES.md
-/// D188: a statement is described again, and an open cursor; a statement
-/// has several cursors open at once, each read on its own; it is not
+/// D188. A statement is described again, and an open cursor. A statement
+/// has several cursors open at once, each read on its own. It is not
 /// destroyed while one is open.
 #[test]
 fn a_statement_has_several_cursors_described() {
@@ -118,8 +119,8 @@ fn a_statement_has_several_cursors_described() {
     c.deallocate(query).unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D194: a commit's completion carries its log
-/// position; a session whose REPLICATION.READ_AFTER names a position the
+/// Verifies: [DESIGN] RULES.md D194. A commit's completion carries its log
+/// position. A session whose REPLICATION.READ_AFTER names a position the
 /// database has applied reads at once, and one it has not fails past
 /// STATEMENT.TIMEOUT_MS with SQLSTATE TBR01.
 #[test]
@@ -144,9 +145,9 @@ fn a_session_reads_after_a_commits_position() {
     assert_eq!(rows(&reader.query("SELECT COUNT(*) FROM T").unwrap()), ["1"], "a SET never waits, so it is cleared");
 }
 
-/// An import of `text`, CSV, into T over `c`, `batch` rows at a time: the
-/// rows T then holds, in order, or why the import stopped; T emptied
-/// after.
+/// An import of `text`, CSV, into T over `c`, `batch` rows at a time. It
+/// returns the rows T then holds, in order, or why the import stopped. T
+/// is emptied after.
 fn imported(c: &mut Connection<TcpStream>, text: &str, batch: u64) -> Result<Vec<String>, String> {
     let mut source = Delimited::new(text.as_bytes(), Dialect::csv().with_null("-"));
     let done = import(c, &mut source, &Import { batch, ..Import::into("T") }, &mut |_| {});
@@ -156,14 +157,14 @@ fn imported(c: &mut Connection<TcpStream>, text: &str, batch: u64) -> Result<Vec
     done.map(|_| held).map_err(|e| e.to_string())
 }
 
-/// Verifies: [DESIGN] RULES.md D1148, D195: where `columns` is granted, an
-/// import goes by column and inserts the rows an import by row does: each
-/// field's text cast to its column's type, a field written as the null
-/// text null, a quoted one its text, doubled quotes one; and stops where
-/// one by row stops, telling the same record, failure and rows committed
-/// and rolled back: a value its column refuses, a string too long, a
-/// record of too few fields. Many rows go in several CopyColumns, and in
-/// several batches.
+/// Verifies: [DESIGN] RULES.md D1148, D195. Where `columns` is granted, an
+/// import goes by column and inserts the rows an import by row does. Each
+/// field's text is cast to its column's type. A field written as the null
+/// text is null, a quoted one is its text, and doubled quotes are one. It
+/// stops where one by row stops, telling the same record, failure and rows
+/// committed and rolled back. That holds for a value its column refuses, a
+/// string too long, and a record of too few fields. Many rows go in
+/// several CopyColumns, and in several batches.
 #[test]
 fn an_import_by_column_is_an_import_by_row() {
     let db = database();

@@ -1,15 +1,15 @@
-//! \[EXTENSION\] VECTOR built in, and its plug-ins (RULES.md D93): the
-//! type and its functions, given every database as it is made; distance
-//! metrics (`VectorMetric`) and quantizers (`Quantizer`), built in and
+//! \[EXTENSION\] VECTOR built in, and its plug-ins (RULES.md D93). Every
+//! database is given the type and its functions as it is made. Distance
+//! metrics (`VectorMetric`) and quantizers (`Quantizer`) are built in and
 //! registered (`Database::register_metric`, `register_quantizer`).
-//! VECTOR_DISTANCE names a metric (design document §6.1 R6.2), and a
-//! vector index names a metric and a quantizer (§10.2), a distance
+//! VECTOR_DISTANCE names a metric (design document §6.1 R6.2). A vector
+//! index names a metric and a quantizer (§10.2), and names a distance
 //! function of a schema as `DISTANCE schema.udf_name`.
 //!
-//! The registries are shared, not copied with each change of the
-//! database's state, as full text's rankings are: the functions of VECTOR
-//! and the vector index methods are made as the database is, and see a
-//! metric registered later at their next call.
+//! The registries are shared, as full text's rankings are, and not copied
+//! with each change of the database's state. The functions of VECTOR and
+//! the vector index methods are made as the database is. They see a metric
+//! registered later at their next call.
 
 use std::sync::{Arc, PoisonError, RwLock, Weak};
 
@@ -28,21 +28,24 @@ use crate::vector::quantizer::{Quantizer, Quantizers, built_in_quantizers, quant
 /// The metrics and quantizers registered, beside the built-in.
 #[derive(Clone, Default)]
 pub(crate) struct SharedVectors {
+    /// The metrics registered by the host program.
     metrics: Arc<RwLock<Vec<Arc<dyn VectorMetric>>>>,
+    /// The quantizers registered by the host program.
     quantizers: Arc<RwLock<Vec<Arc<dyn Quantizer>>>>,
     /// \[EXTENSION\] The metrics of extensions, held by the states that
     /// hold their extensions, newest last (RULES.md D169).
     extension: Arc<RwLock<Vec<Weak<dyn VectorMetric>>>>,
-    /// \[EXTENSION\] The quantizers of extensions, so held (RULES.md D221).
+    /// \[EXTENSION\] The quantizers of extensions, held the same way
+    /// (RULES.md D169).
     extension_quantizers: Arc<RwLock<Vec<Weak<dyn Quantizer>>>>,
     /// \[DESIGN\] The kernels registered, which the built-in metrics sum
-    /// on (RULES.md D571); none, the portable ones.
+    /// on (RULES.md D571). With none they sum on the portable ones.
     kernels: Arc<RwLock<Option<Arc<dyn Kernels>>>>,
 }
 
 impl SharedVectors {
     /// Every metric, the built-in first, as they are registered when it is
-    /// called: what VECTOR_DISTANCE and a vector index read.
+    /// called. VECTOR_DISTANCE and a vector index read this.
     pub(crate) fn metrics(&self) -> Metrics {
         let (shared, extension) = (Arc::clone(&self.metrics), Arc::clone(&self.extension));
         let kernels = Arc::clone(&self.kernels);
@@ -62,8 +65,8 @@ impl SharedVectors {
         *self.kernels.write().unwrap_or_else(PoisonError::into_inner) = Some(kernels);
     }
 
-    /// \[EXTENSION\] Adds `metric`, an extension's, held weakly: found by
-    /// name while a state holds its extension (RULES.md D169).
+    /// \[EXTENSION\] Adds `metric`, an extension's, held weakly. It is found
+    /// by name while a state holds its extension (RULES.md D169).
     pub(crate) fn add_extension_metric(&self, metric: &Arc<dyn VectorMetric>) {
         let mut all = self.extension.write().unwrap_or_else(PoisonError::into_inner);
         all.retain(|m| m.strong_count() > 0);
@@ -91,7 +94,7 @@ impl SharedVectors {
     }
 
     /// \[EXTENSION\] Adds `quantizer`, an extension's, held weakly
-    /// (RULES.md D221).
+    /// (RULES.md D169).
     pub(crate) fn add_extension_quantizer(&self, quantizer: &Arc<dyn Quantizer>) {
         let mut all = self.extension_quantizers.write().unwrap_or_else(PoisonError::into_inner);
         all.retain(|q| q.strong_count() > 0);
@@ -105,6 +108,8 @@ impl SharedVectors {
         builtin || self.quantizers.read().unwrap_or_else(PoisonError::into_inner).iter().any(|q| q.name().eq_ignore_ascii_case(name))
     }
 
+    /// Registers `metric`, unless a metric of its name is found already or
+    /// it measures no format.
     fn add_metric(&self, metric: Arc<dyn VectorMetric>) -> Result<()> {
         if metric_named(&self.metrics(), metric.name()).is_some() {
             return Err(SqlError::new(Code::Api, format!("[EXTENSION] a metric {} is registered already", metric.name())));
@@ -116,6 +121,8 @@ impl SharedVectors {
         Ok(())
     }
 
+    /// Registers `quantizer`, unless a quantizer of its name is found
+    /// already.
     fn add_quantizer(&self, quantizer: Arc<dyn Quantizer>) -> Result<()> {
         if quantizer_named(&self.quantizers(), quantizer.name()).is_some() {
             return Err(SqlError::new(Code::Api, format!("[EXTENSION] a quantizer {} is registered already", quantizer.name())));
@@ -125,12 +132,13 @@ impl SharedVectors {
     }
 }
 
-/// That the columns `keyed` of index `name` of method `m` are of types it
-/// keys (`IndexMethod::check_columns`): by default values grouped, as
-/// keys are [ISO/IEC 9075-2:2023 §9.12 SR3], of an XML method one XML
-/// column (RULES.md D106); and \[EXTENSION\] are no vectors, if `m` keys by
-/// value, by `=` or an order: a vector has neither (design document §17,
-/// RULES.md D93). A method of its own search, a vector index's, keys them.
+/// Checks that the columns `keyed` of index `name` of method `m` are of
+/// types it keys (`IndexMethod::check_columns`). By default these are
+/// values grouped, as keys are [ISO/IEC 9075-2:2023 §9.12 SR3]. For an XML
+/// method it is one XML column (RULES.md D106). \[EXTENSION\] They are no
+/// vectors if `m` keys by value, by `=` or an order, because a vector has
+/// neither (design document §17, RULES.md D93). A method of its own
+/// search, such as a vector index, keys them.
 ///
 /// # Errors
 ///
@@ -145,9 +153,9 @@ pub(super) fn keyed_by<'a>(m: &dyn IndexMethod, keyed: impl Iterator<Item = &'a 
     types.iter().try_for_each(|t| crate::binder::orderless_operand(t, &what))
 }
 
-/// \[EXTENSION\] That the routine `desc`, if a distance function of SQL
-/// (design document §8), is one: its body binds over its two vectors to a
-/// number, and its name is no metric's built in or registered, which
+/// \[EXTENSION\] Checks that the routine `desc`, if a distance function of
+/// SQL (design document §8), is one. Its body binds over its two vectors to
+/// a number. Its name is no metric's built in or registered, which
 /// VECTOR_DISTANCE would otherwise name in its place.
 ///
 /// # Errors
@@ -174,9 +182,10 @@ fn upper_identifier(name: &str) -> bool {
     authorization_identifier(name).ok().as_deref() == Some(name)
 }
 
-/// Whether `name` may name a metric: a regular identifier in upper case,
-/// or two joined by a period, a distance function's schema and its own
-/// name, as `DISTANCE schema.udf_name` writes it (§10.2).
+/// Whether `name` may name a metric. It is a regular identifier in upper
+/// case, or two joined by a period. The two are a distance function's
+/// schema and its own name, as `DISTANCE schema.udf_name` writes it
+/// (design document §10.2).
 fn metric_name(name: &str) -> bool {
     match name.split_once('.') {
         Some((schema, own)) => upper_identifier(schema) && upper_identifier(own),
@@ -186,11 +195,13 @@ fn metric_name(name: &str) -> bool {
 
 impl State {
     /// \[EXTENSION\] The functions of VECTOR, built in as full text's are
-    /// (RULES.md D93), VECTOR_DISTANCE naming every metric registered when
-    /// it is called. Of no name another built-in function has, so none is
-    /// refused.
+    /// (RULES.md D93). VECTOR_DISTANCE names every metric registered when
+    /// it is called.
     pub(super) fn vector_functions(&mut self) {
         let metrics = self.vectors.metrics();
+        // No function has the name of another built-in function, so none
+        // is refused. The unit test `every_vector_function_is_registered`
+        // shows it, as a database being built has no error to give.
         for f in crate::vector::functions_with(&metrics) {
             let _ = self.functions.add_scalar(f);
         }
@@ -206,7 +217,7 @@ impl Database {
     /// RULES.md D93). Its name is a regular identifier in upper case, or a
     /// distance function's, a schema's name and its own joined by a
     /// period, which an index names by `DISTANCE schema.udf_name`. Its
-    /// contract is `VectorMetric`'s; VECTOR_DISTANCE refuses a result that
+    /// contract is `VectorMetric`'s. VECTOR_DISTANCE refuses a result that
     /// breaks it with SQLCODE -910.
     ///
     /// # Errors
@@ -252,3 +263,6 @@ impl Database {
         crate::index::vector::vector_methods(pool, file, &plugins, &rankings).into_iter().try_for_each(|m| self.register_index_method(m))
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -1,7 +1,7 @@
-//! SQL descriptor areas [ISO/IEC 9075:1992 §17.1-§17.5, §17.8, §17.9]:
-//! ALLOCATE, DEALLOCATE, GET and SET DESCRIPTOR, DESCRIBE's filling of one
-//! by the codes of Tables 18 to 20, and EXECUTE's values of one, and into
-//! one (RULES.md D58).
+//! SQL descriptor areas [ISO/IEC 9075:1992 §17.1-§17.5, §17.8, §17.9].
+//! The tests cover ALLOCATE, DEALLOCATE, GET and SET DESCRIPTOR, DESCRIBE's
+//! filling of one by the codes of Tables 18 to 20, and EXECUTE's values of
+//! one and into one (RULES.md D58).
 
 use turborel::db::{Completion, Session};
 use turborel::error::{Code, SqlState};
@@ -35,8 +35,8 @@ fn count(s: &Session) -> String {
 /// §5.4 SR16, SR17, §4.22.6] ALLOCATE DESCRIPTOR, in direct SQL too, of a
 /// name that is an `<identifier>`, LOCAL and GLOBAL apart, of 1 to 1000
 /// occurrences; DEALLOCATE DESCRIPTOR of one allocated; each transaction
-/// initiating; a session holds 64 at most, more valid SQL beyond a limit
-/// (SQLCODE -900).
+/// initiating. A session holds 64 at most, and one more is valid SQL
+/// beyond a limit (SQLCODE -900).
 #[test]
 fn allocate_and_deallocate_descriptor_17_2_17_3() {
     let db = setup();
@@ -94,10 +94,31 @@ fn set_and_get_descriptor_17_4_17_5() {
     assert_eq!(run(&s, "SET DESCRIPTOR 'X' COUNT = 1", &mut p), Err("33000".to_owned()), "§17.5 GR1");
 }
 
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.1, §17.2 GR3, §17.5 GR2]
+/// A descriptor's numeric fields are 64-bit integers, an
+/// implementation-defined precision, so COUNT or a field past that range
+/// is refused (22003). An item number or WITH MAX past it is past every
+/// area's occurrences (07009). A regression test. Before, such a value was
+/// taken as the greatest or least `i64`, so COUNT and TYPE were set to
+/// another value.
+#[test]
+fn a_field_past_its_range_is_refused_17_5() {
+    let db = setup();
+    let s = db.session("APP");
+    let mut p = dynamic_host();
+    run(&s, "ALLOCATE DESCRIPTOR 'D' WITH MAX 2", &mut p).unwrap();
+    let past = "99999999999999999999";
+    assert_eq!(run(&s, &format!("SET DESCRIPTOR 'D' VALUE {past} TYPE = 4"), &mut p), Err("07009".to_owned()), "an item number");
+    assert_eq!(run(&s, &format!("ALLOCATE DESCRIPTOR 'E' WITH MAX {past}"), &mut p), Err("07009".to_owned()), "WITH MAX");
+    assert_eq!(run(&s, &format!("SET DESCRIPTOR 'D' COUNT = {past}"), &mut p), Err("22003".to_owned()), "COUNT");
+    assert_eq!(run(&s, &format!("SET DESCRIPTOR 'D' VALUE 1 TYPE = {past}"), &mut p), Err("22003".to_owned()), "TYPE");
+    assert_eq!(count(&s), "0", "nothing set");
+}
+
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.4 SR1-SR3, §17.5 SR1-SR3,
-/// Table 17] the types of GET's targets and SET's values: COUNT, an item
-/// number and a numeric field exact with scale 0, a field of a name a
-/// character string, of 128 characters at least as a target; SET sets no
+/// Table 17] the types of GET's targets and SET's values. COUNT, an item
+/// number and a numeric field are exact with scale 0. A field of a name is
+/// a character string, of 128 characters at least as a target. SET sets no
 /// NAME, and a field once (SQLCODE -103).
 #[test]
 fn the_types_of_fields_17_4_17_5() {
@@ -125,13 +146,13 @@ fn the_types_of_fields_17_4_17_5() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.5 GR4, GR5a-j; ISO/IEC
-/// 9075-2:2023 §20.5 GR4c iii 3] TYPE set sets the fields its type takes:
-/// a character string's character set, SQL_TEXT, and LENGTH 1; a binary
-/// string's LENGTH 1, BINARY's code 60 and BINARY VARYING's 61, 14 no
-/// code now; a datetime's PRECISION
-/// 0; an interval's DATETIME_INTERVAL_PRECISION 2; NUMERIC's and
-/// DECIMAL's SCALE 0 and PRECISION 18, the default; FLOAT's PRECISION 53;
-/// DATETIME_INTERVAL_CODE set, PRECISION 6 of a TIMESTAMP and of an
+/// 9075-2:2023 §20.5 GR4c iii 3] TYPE set sets the fields its type takes.
+/// A character string gets its character set, SQL_TEXT, and LENGTH 1. A
+/// binary string gets LENGTH 1, BINARY code 60 and BINARY VARYING 61, and
+/// 14 is no code. A datetime gets PRECISION 0, and an interval
+/// DATETIME_INTERVAL_PRECISION 2. NUMERIC and DECIMAL get SCALE 0 and
+/// PRECISION 18, the default, and FLOAT gets PRECISION 53. With
+/// DATETIME_INTERVAL_CODE set, PRECISION is 6 of a TIMESTAMP and of an
 /// interval to SECOND, else 0.
 #[test]
 fn type_set_sets_its_fields_17_5() {
@@ -170,11 +191,11 @@ fn type_set_sets_its_fields_17_5() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.8 GR2, §17.9 GR3, GR4,
 /// §17.1 Tables 18-20, §6.1 SR27; ISO/IEC 9075-2:2023 §20.1 Table 30,
-/// §20.10 GR7d ii] DESCRIBE OUTPUT describes each column:
-/// TYPE its code, the fields its type takes, NULLABLE, NAME and UNNAMED,
-/// a datetime's length in positions; DESCRIBE INPUT each dynamic
-/// parameter, NULLABLE 1 and UNNAMED 1; a statement of no row has COUNT
-/// 0; more columns than occurrences warn (01005), COUNT their number.
+/// §20.10 GR7d ii] DESCRIBE OUTPUT describes each column. It gives TYPE its
+/// code, the fields its type takes, NULLABLE, NAME and UNNAMED, and a
+/// datetime's length in positions. DESCRIBE INPUT describes each dynamic
+/// parameter, NULLABLE 1 and UNNAMED 1. A statement of no row has COUNT 0.
+/// More columns than occurrences warn (01005), and COUNT is their number.
 #[test]
 fn describe_by_the_codes_of_tables_18_to_20_17_9() {
     let db = setup();
@@ -221,7 +242,7 @@ fn describe_by_the_codes_of_tables_18_to_20_17_9() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.9 GR5b-g, §17.10 GR6]
-/// EXECUTE USING SQL DESCRIPTOR: each dynamic parameter the DATA of its
+/// EXECUTE USING SQL DESCRIPTOR. Each dynamic parameter the DATA of its
 /// item, the null value of a negative INDICATOR; COUNT not of the
 /// occurrences is refused (07008), not the parameters' number (07001), an
 /// item not valid or DATA not of its type (07001).
@@ -258,7 +279,7 @@ fn execute_using_a_descriptor_17_9() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.9 GR6, GR7, §17.10 GR7]
-/// EXECUTE INTO SQL DESCRIPTOR: each column's value cast to its item's
+/// EXECUTE INTO SQL DESCRIPTOR. Each column's value cast to its item's
 /// type, INDICATOR 0 and DATA the value, or INDICATOR -1 of the null
 /// value; RETURNED_LENGTH and RETURNED_OCTET_LENGTH of a varying string;
 /// COUNT not the columns' number refused (07002), and an item's type no

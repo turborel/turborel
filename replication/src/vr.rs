@@ -1,22 +1,22 @@
 //! \[EXTENSION\] Viewstamped Replication as a [`Consensus`] (RULES.md D57),
-//! from \[VRR\]: "VR uses a primary replica to order client requests; the
+//! from \[VRR\]. "VR uses a primary replica to order client requests; the
 //! other replicas are backups that simply accept the order selected by the
 //! primary" [VRR §3]. Its one client is the primary's database, whose
-//! records are its requests; a record's op-number is its [`Lsn`].
+//! records are its requests. A record's op-number is its [`Lsn`].
 //!
-//! The state is [VRR §4]'s Figure 2: "the configuration", "the replica
-//! number", "the current view-number, initially 0", "the current status",
-//! "the op-number assigned to the most recently received request,
-//! initially 0", "the log", "the commit-number" — but not "the
-//! client-table": records are never resubmitted, so there is nothing to
-//! filter (a departure, D57). "The primary is chosen round-robin, starting
-//! with replica 1, as the system moves to new views": here the members in
+//! The state is [VRR §4]'s Figure 2. It holds "the configuration", "the
+//! replica number", "the current view-number, initially 0", "the current
+//! status", "the op-number assigned to the most recently received request,
+//! initially 0", "the log" and "the commit-number". It has no "client-table",
+//! because records are never resubmitted, so there is nothing to filter (a
+//! departure, D57). "The primary is chosen round-robin, starting with
+//! replica 1, as the system moves to new views." Here the members go in
 //! order, the first being the primary of view 0.
 //!
-//! \[DESIGN\] Departures from \[VRR\], each for durability (D57: a record
-//! durable before a backup acknowledges it, after \[VR88\]):
-//! * [VRR §4.1] says "The protocol does not require any writing to disk";
-//!   here a backup sends PREPAREOK only once the record is durable in its
+//! \[DESIGN\] The departures from \[VRR\] are each for durability. D57 has a
+//! record durable before a backup acknowledges it, after \[VR88\].
+//! * [VRR §4.1] says "The protocol does not require any writing to disk".
+//!   Here a backup sends PREPAREOK only once the record is durable in its
 //!   journal (`Persist`, then `Persisted`), and a primary counts itself
 //!   toward a quorum only once its own copy is durable. So commit means a
 //!   quorum holds the record durably, and the group survives losing power
@@ -24,24 +24,25 @@
 //! * The view-number is written (`PersistState`) before a replica sends
 //!   STARTVIEWCHANGE or DOVIEWCHANGE, and with v′ and the new log before it
 //!   takes part in a view as normal. [VRR §8.2] notes this is "the approach
-//!   used in the original version of VR"; the STARTVIEWCHANGE round is
+//!   used in the original version of VR". The STARTVIEWCHANGE round is
 //!   kept all the same.
 //! * A replica made again from its journal ([`Vr::restart`]) rejoins as
-//!   [VRR §4.3] has one whose disk is intact do: "it is the same as a node
-//!   that has been unable to communicate for some period of time". One
+//!   [VRR §4.3] has one whose disk is intact do. "It is the same as a node
+//!   that has been unable to communicate for some period of time." One
 //!   whose journal holds no state, lost or never written, recovers from
 //!   the group first by \[VRR\]'s RECOVERY protocol (`vr/recovery.rs`).
-//!   One that was the primary of its view does not serve in it again:
-//!   records it sent may have been committed by its backups though its
-//!   own copy did not survive, so it starts the next view change as it
-//!   opens. One that was in a view change takes no further part in it, and
-//!   waits for its timer or a later view.
+//!   One that was the primary of its view does not serve in it again. Its
+//!   backups may have committed records it sent though its own copy did
+//!   not survive, so it starts the next view change as it opens. One that
+//!   was in a view change takes no further part in it, and waits for its
+//!   timer or a later view.
 //! * The primary's database learns of commit through `Committed`, and does
-//!   not wait to execute a request: it wrote the record before appending
-//!   it. Backups' databases are delivered committed records to replay. A
-//!   new primary serves only once the log it took over is committed and
-//!   delivered, so its database has replayed every record before it writes
-//!   its own; [VRR §4.2 step 4] has it accept requests at once.
+//!   not wait to execute a request, because it wrote the record before
+//!   appending it. Backups' databases are delivered committed records to
+//!   replay. A new primary serves only once the log it took over is
+//!   committed and delivered, so its database has replayed every record
+//!   before it writes its own. [VRR §4.2 step 4] has it accept requests at
+//!   once.
 //!
 //! Normal operation is in `vr/normal.rs`, the view change in
 //! `vr/view_change.rs`, state transfer in `vr/transfer.rs`, recovery in
@@ -60,29 +61,29 @@ mod window;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use turborel::error::{Code, Result, SqlError};
+use turborel::error::Result;
 
 use self::frame::{Marks, Message, ViewState};
 pub use self::lease::LEASE_TICKS;
 use self::recovery::Recovering;
 pub use self::standing::Standing;
 use self::window::Window;
-use crate::{Configuration, Consensus, Input, Lsn, Member, Output, Recovered, ReplicaEvent, ReplicaId};
+use crate::{Configuration, Consensus, Input, Lsn, Member, Output, Recovered, ReplicaEvent, ReplicaId, misuse};
 
 /// Its name, as [`Consensus::name`] gives it.
 pub const NAME: &str = "vr";
-/// \[DESIGN\] Ticks between a primary's heartbeats, by default: "if the
+/// \[DESIGN\] Ticks between a primary's heartbeats, by default. "If the
 /// primary does not receive a new client request in a timely way, it
 /// instead informs the backups of the latest commit by sending them a
 /// ⟨COMMIT v, k⟩ message" [VRR §4.1 step 6].
 pub const HEARTBEAT_TICKS: u64 = 2;
 /// \[DESIGN\] Ticks a backup waits to hear from its primary, by default,
-/// before it starts a view change: "If a timeout expires without a
+/// before it starts a view change. "If a timeout expires without a
 /// communication from the primary, the replicas carry out a view change to
 /// switch to a new primary" [VRR §4.2].
 pub const VIEW_TIMEOUT_TICKS: u64 = 10;
 /// \[DESIGN\] Records a primary sends again to a backup at each heartbeat,
-/// past the last it acknowledged, by default: [VRR §4.1] leaves
+/// past the last it acknowledged, by default. [VRR §4.1] leaves
 /// "re-sending protocol messages that haven't received responses" to the
 /// implementation.
 pub const RESEND_RECORDS: u64 = 8;
@@ -113,28 +114,28 @@ impl Default for VrOptions {
 /// recovering" [VRR §4, Figure 2].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
-    /// Normal: processing records.
+    /// Normal, processing records.
     Normal,
     /// In a view change.
     ViewChange,
     /// \[EXTENSION\] Fetching the log of a later view it learned of, before
-    /// it takes part in it [VRR §5.2]; or a state transfer of its database,
-    /// the log alone no longer reaching back to what it holds (RULES.md
-    /// D57).
+    /// it takes part in it [VRR §5.2]. Or fetching a state transfer of its
+    /// database, when the log alone does not reach back to what it holds
+    /// (RULES.md D57).
     Transfer,
-    /// Recovering: its journal held no state, so it learns the group's
+    /// Recovering. Its journal held no state, so it learns the group's
     /// from the others before it takes part [VRR §4.3] (`vr/recovery.rs`).
     Recovering,
-    /// \[EXTENSION\] Leaving: no member of the epoch entered, it answers
+    /// \[EXTENSION\] Leaving. No member of the epoch entered, it answers
     /// the new members until enough of them are normal in it, then is
     /// removed [VRR §7] (`vr/reconfigure.rs`).
     Leaving,
-    /// \[EXTENSION\] Removed: it takes no further part.
+    /// \[EXTENSION\] Removed, taking no further part.
     Removed,
 }
 
 /// Counts of journal writes, by which a `Persisted` is matched to the
-/// `Persist` it answers: one each, in order.
+/// `Persist` it answers, one each, in order.
 #[derive(Debug, Default)]
 struct Writes {
     /// `Persist`s given.
@@ -142,7 +143,7 @@ struct Writes {
     /// `Persisted`s taken.
     taken: u64,
     /// `Persist`s given before the last `PersistState`, which made them
-    /// durable: their `Persisted` tell nothing new.
+    /// durable. Their `Persisted` tell nothing new.
     synced: u64,
 }
 
@@ -153,7 +154,7 @@ struct Timers {
     heard: u64,
     /// Since the last heartbeat or message sent again.
     beat: u64,
-    /// Every tick taken: a primary's beats are numbered by it.
+    /// Every tick taken. A primary's beats are numbered by it.
     now: u64,
 }
 
@@ -162,10 +163,10 @@ struct Timers {
 struct Lead {
     /// Each backup's PREPAREOK with the highest op-number, in this view.
     acked: BTreeMap<ReplicaId, u64>,
-    /// The op-number of the log it took over: records through it are
+    /// The op-number of the log it took over. Records through it are
     /// delivered to its database before it serves.
     inherited: u64,
-    /// Whether its database serves: `Role(Primary)` given.
+    /// Whether its database serves, `Role(Primary)` given.
     serving: bool,
     /// Each backup's highest beat echoed, in this view (`vr/lease.rs`).
     beats: BTreeMap<ReplicaId, u64>,
@@ -185,37 +186,37 @@ struct Candidate {
 /// What a view change has gathered, for the view-number it is in.
 #[derive(Debug, Default)]
 struct Change {
-    /// Whether this replica started it, and so may take part in it: one
+    /// Whether this replica started it, and so may take part in it. One
     /// made again from its journal waits for the next (`Vr::restart`).
     open: bool,
     /// The replicas STARTVIEWCHANGE came from.
     started: BTreeSet<ReplicaId>,
     /// Whether this replica sent its DOVIEWCHANGE.
     done: bool,
-    /// The new primary's: the DOVIEWCHANGEs, by replica.
+    /// The new primary's DOVIEWCHANGEs, by replica.
     candidates: BTreeMap<ReplicaId, Candidate>,
 }
 
-/// \[EXTENSION\] Viewstamped Replication: one replica's state machine.
+/// \[EXTENSION\] Viewstamped Replication, one replica's state machine.
 #[derive(Debug)]
 pub struct Vr {
     /// The epoch [VRR §7].
     epoch: u64,
     /// The epoch's members, with their addresses.
     configuration: Configuration,
-    /// The members' numbers, in order: the primary of view v is the
+    /// The members' numbers, in order. The primary of view v is the
     /// (v mod n)th.
     members: Vec<ReplicaId>,
-    /// The highest member number any epoch of the group gave, never given again (`vr/reconfigure.rs`).
+    /// The highest member number any epoch of the group gave, never given again (RULES.md D1421).
     highest: u32,
     me: ReplicaId,
     options: VrOptions,
     view: u64,
-    /// v′: "the latest view in which its status was normal".
+    /// v′, "the latest view in which its status was normal".
     normal_view: u64,
     status: Status,
-    /// The log: a window, the records through its first position let go by
-    /// retention (`window.rs`).
+    /// The log, a window, the records through its first position let go by
+    /// retention (`vr/window.rs`).
     log: Window,
     commit: u64,
     /// Through where the journal holds the log durably.
@@ -229,27 +230,27 @@ pub struct Vr {
     change: Change,
     /// The records this replica appended while serving, not yet committed.
     own: BTreeMap<u64, Vec<u8>>,
-    /// Records appended in a service that ended before they were committed:
-    /// in doubt until the commit-number passes them.
+    /// Records appended in a service that ended before they were committed.
+    /// They are in doubt until the commit-number passes them.
     in_doubt: BTreeMap<u64, Vec<u8>>,
     /// A GETSTATE asked and not yet answered, by the op-number it named.
     asked: Option<u64>,
-    /// Deposed, its database opening again: it serves no view until the
+    /// Deposed, its database opening again. It serves no view until the
     /// database tells where it holds the log (`opened`).
     reopening: bool,
     /// What its recovery has gathered, while recovering.
     recovering: Recovering,
-    /// Whether its view-number is not yet in its journal: a replica of a
+    /// Whether its view-number is not yet in its journal. A replica of a
     /// new group writes it as it is opened, so a journal holding records
     /// holds the state too.
     unwritten: bool,
-    /// The position of the mark the epoch began at: 0 in the first.
+    /// The position of the mark the epoch began at, 0 in the first.
     epoch_began: u64,
     /// Leaving, the new epoch's members heard normal in it.
     started: BTreeSet<ReplicaId>,
     /// In a transfer, the replica the state and the log are fetched from,
-    /// when it is not the primary of the view: the sender of a message of
-    /// a later epoch, or of a NEEDSTATE (`vr/transfer.rs`).
+    /// when it is not the primary of the view. It is the sender of a message
+    /// of a later epoch, or of a NEEDSTATE (`vr/transfer.rs`).
     source: Option<ReplicaId>,
     /// The tick its reads are confirmed until, as last told (`Lease`).
     leased: u64,
@@ -257,15 +258,15 @@ pub struct Vr {
 
 impl Vr {
     /// \[EXTENSION\] A replica `me` of a new group of `configuration`, in
-    /// epoch 0, view 0, its journal empty, by fiat: where the host knows
-    /// the group is new, as a test harness does. A node's replica is made
-    /// by `restart` from its journal, which, empty, has it recover from
-    /// the group.
+    /// epoch 0, view 0, its journal empty, by fiat, for a host that knows
+    /// the group is new (`GroupLogs::in_files`). Otherwise a replica is made
+    /// by `restart`, which, its journal empty, recovers from the group.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if `configuration` is empty or names a replica twice,
-    /// `me` is not one of them, or an option is 0.
+    /// `me` is not one of them, an option is 0, or the lease is longer than
+    /// half a view timeout (RULES.md D1417).
     pub fn new(configuration: &[Member], me: ReplicaId, options: VrOptions) -> Result<Vr> {
         let sorted = members_of(configuration);
         if sorted.len() != configuration.len() || !sorted.contains(&me) {
@@ -274,8 +275,8 @@ impl Vr {
         if options.heartbeat_ticks == 0 || options.view_timeout_ticks == 0 || options.resend_records == 0 {
             return Err(misuse("its options count at least one tick, and one record"));
         }
-        if !(1..options.view_timeout_ticks).contains(&options.lease_ticks) {
-            return Err(misuse("its lease lasts at least one tick, and fewer than a view timeout"));
+        if options.lease_ticks == 0 || options.lease_ticks.saturating_mul(2) > options.view_timeout_ticks {
+            return Err(misuse("its lease lasts at least one tick, and at most half a view timeout"));
         }
         Ok(Vr {
             epoch: 0,
@@ -310,27 +311,27 @@ impl Vr {
     }
 
     /// \[EXTENSION\] Replica `me` made again after a crash, from what its
-    /// journal held: its records are durable, and it rejoins in the view it
-    /// wrote last, normal there if it was normal there and was not its
-    /// primary, else in a view change (see the module's documentation).
-    /// Its commit-number is learned again from the group; its driver tells
-    /// where its database, opened from its files, holds the log
-    /// (`Input::Opened`), and what is committed after it is delivered. A
-    /// journal holding no state, lost or never written, makes a replica
-    /// recovering (`vr/recovery.rs`), its RECOVERY carrying `nonce`, a
-    /// number no earlier start of it had. The epoch and configuration
-    /// the state holds are its, over `configuration`, the node's setting,
-    /// which is its starting point only [VRR §7].
+    /// journal held. Its records are durable, and it rejoins in the view it
+    /// wrote last. It is normal there if it was normal there and was not
+    /// its primary, else in a view change, as the module's documentation
+    /// says. Its commit-number starts at what its state recorded, and is
+    /// learned again from the group. Its driver tells where its database,
+    /// opened from its files, holds the log (`Input::Opened`), and what is
+    /// committed after it is delivered. A journal holding no state, lost or
+    /// never written, makes a replica recovering (`vr/recovery.rs`), its
+    /// RECOVERY carrying `nonce`, a number no earlier start of it had. The
+    /// epoch and configuration the state holds are its, over
+    /// `configuration`, the node's setting, its starting point only [VRR §7].
     ///
     /// # Errors
     ///
-    /// As `new`; SQLCODE -916 if the state is malformed.
+    /// As `new`, and SQLCODE -916 if the state is malformed.
     pub fn restart(configuration: &[Member], me: ReplicaId, options: VrOptions, recovered: Recovered, nonce: u64) -> Result<Vr> {
         let mut vr = Vr::new(configuration, me, options)?;
         let marks = recovered.marks.iter().map(|(at, c)| (at.0, c.clone())).collect();
         vr.log = Window::new(recovered.first.0, recovered.records, marks);
-        // Every record let go was committed and applied: its database holds
-        // it in its files.
+        // Every record let go was committed and applied, so its database
+        // holds it in its files.
         vr.commit = recovered.first.0;
         vr.delivered = recovered.first.0;
         vr.applied = recovered.first.0;
@@ -350,7 +351,7 @@ impl Vr {
         vr.highest = vr.highest.max(state.highest);
         vr.view = state.view;
         vr.normal_view = state.normal_view;
-        // What it knew committed as the state was written: the records
+        // What it knew committed as the state was written. The records
         // through it, written before, are durable with the state, and were
         // never cut since.
         vr.commit = vr.commit.max(state.commit.min(vr.op()));
@@ -361,7 +362,7 @@ impl Vr {
             vr.status = Status::Leaving;
         } else if vr.behind_epoch() {
             // The epoch adopted from behind, its commit-number before the
-            // mark the epoch began at: it fetches the state first
+            // mark the epoch began at. It fetches the state first
             // (`vr/reconfigure.rs`).
             vr.status = Status::Transfer;
         } else if state.view != state.normal_view || vr.is_primary() {
@@ -370,7 +371,7 @@ impl Vr {
         Ok(vr)
     }
 
-    /// The op-number: its log's last position.
+    /// The op-number, its log's last position.
     fn op(&self) -> u64 {
         self.log.op()
     }
@@ -380,8 +381,8 @@ impl Vr {
         self.log.record(n)
     }
 
-    /// \[EXTENSION\] `Input::Retain`: the records through `through` let go,
-    /// as far as they are committed (RULES.md D57); the journal told.
+    /// \[EXTENSION\] `Input::Retain`, the records through `through` let go,
+    /// as far as they are committed (RULES.md D57). The journal is told.
     fn retain(&mut self, through: u64, out: &mut Vec<Output>) {
         let through = through.min(self.commit);
         if through <= self.log.first() {
@@ -404,7 +405,7 @@ impl Vr {
         self.primary_of(self.view) == self.me
     }
 
-    /// "A group of f + 1 replicas is often referred to as a quorum"; for a
+    /// "A group of f + 1 replicas is often referred to as a quorum". For a
     /// group of another size K, "the threshold is the largest f such that
     /// 2f + 1 is less than or equal to the group size, K, and a quorum is
     /// of size K − f" [VRR §2.2].
@@ -458,12 +459,11 @@ impl Vr {
 
     /// Takes a frame from `from`, refusing it if it is malformed or from
     /// this replica. One from no member of the epoch is taken as
-    /// `taken_outside` says (`vr/reconfigure.rs`); one of an earlier epoch
-    /// from a member behind it is answered EPOCHSTARTED, by which the
-    /// member asks for the state, but a RECOVERY, which a new member
-    /// sends knowing no epoch, and a GETSTATE, answered so the asker
-    /// learns the epoch; one of a later epoch has this replica learn it.
-    /// A removed replica takes nothing.
+    /// `taken_outside` says (`vr/reconfigure.rs`). A removed replica takes
+    /// nothing else. One of an earlier epoch from a member behind it is
+    /// answered EPOCHSTARTED, by which it asks for the state. One of a later
+    /// epoch has this replica learn it. RECOVERY, RECOVERYRESPONSE and
+    /// GETSTATE are of any epoch, as a new member knows no epoch.
     fn receive(&mut self, from: ReplicaId, frame: &[u8], out: &mut Vec<Output>) {
         let (epoch, message) = match Message::decode(frame) {
             Ok(decoded) => decoded,
@@ -487,7 +487,7 @@ impl Vr {
         }
         let of_any_epoch = matches!(message, Message::Recovery(_) | Message::GetState(_) | Message::RecoveryResponse(_));
         if epoch < self.epoch && !of_any_epoch {
-            // A member behind the epoch: told it started, by which it asks
+            // A member behind the epoch is told it started, by which it asks
             // for the state and learns it.
             return self.tell_left(from, out);
         }
@@ -499,9 +499,9 @@ impl Vr {
 
     /// Takes a message from `from`, sent in `epoch`. A message naming a
     /// replica that did not send it, or a primary's message from no
-    /// primary of its view, is refused: the transport says who sent each
-    /// frame. A replica recovering takes only the messages of its
-    /// recovery; one leaving, what the new members ask of it.
+    /// primary of its view, is refused, because the transport says who sent
+    /// each frame. A replica recovering takes only the messages of its
+    /// recovery. One leaving takes only what the new members ask of it.
     fn dispatch(&mut self, from: ReplicaId, (epoch, message): (u64, Message), out: &mut Vec<Output>) {
         let sender = match &message {
             Message::Prepare(m) => self.primary_of(m.view),
@@ -518,8 +518,8 @@ impl Vr {
         };
         let of_recovery = matches!(message, Message::Recovery(_) | Message::RecoveryResponse(_));
         if self.status == Status::Recovering && !of_recovery {
-            // Recovering, its members its node's setting only: it judges
-            // no sender by them, and takes nothing but its recovery's.
+            // Recovering, its members are its node's setting only. So it
+            // judges no sender by them, and takes nothing but its recovery's.
             return;
         }
         if sender != from {
@@ -587,11 +587,6 @@ impl Consensus for Vr {
         self.serve(out);
         self.tell_lease(out);
     }
-}
-
-/// An error of the host's use of the API (SQLCODE -910).
-fn misuse(why: &str) -> SqlError {
-    SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D57: {why}"))
 }
 
 /// Reports a frame refused.

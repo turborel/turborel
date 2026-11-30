@@ -1,4 +1,4 @@
-//! Period predicates [ISO/IEC 9075-2:2023 §8.20]: OVERLAPS, EQUALS,
+//! Period predicates [ISO/IEC 9075-2:2023 §8.20]. OVERLAPS, EQUALS,
 //! CONTAINS, PRECEDES, SUCCEEDS, IMMEDIATELY PRECEDES and IMMEDIATELY
 //! SUCCEEDS of periods written PERIOD ( start , end ) or named by a
 //! `<period reference>`, CONTAINS of a point in time too; and what DROP
@@ -8,7 +8,7 @@ use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlError};
 use turborel::value::{DataType, Value};
 
-use crate::common::rows;
+use crate::common::{committed_each, query};
 
 /// Schema A, its table BOOKINGS of the period BOOKED, of rooms 1, 2 and
 /// 3, booked from January 1, 5 and 10 2026 to the 5th, 10th and 20th,
@@ -16,7 +16,7 @@ use crate::common::rows;
 fn database() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
-    ok(
+    committed_each(
         &db.session("A"),
         &[
             "CREATE TABLE BOOKINGS (ROOM INTEGER, S DATE NOT NULL, E DATE NOT NULL, PERIOD FOR BOOKED (S, E))",
@@ -29,20 +29,7 @@ fn database() -> Database {
     db
 }
 
-/// Runs each of `sql` in `s`, which must succeed, and commits.
-fn ok(s: &Session, sql: &[&str]) {
-    for one in sql {
-        s.run(one).unwrap_or_else(|e| panic!("{one}: {e}"));
-    }
-    s.commit().unwrap();
-}
-
-/// The rows of `sql` in `s`.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
-}
-
-/// The error `sql` fails with in `s`, rolled back: a query's as it is
+/// The error `sql` fails with in `s`, rolled back, a query's as it is
 /// opened or read through.
 fn refused(s: &Session, sql: &str) -> SqlError {
     let failed = if sql.starts_with("SELECT") {
@@ -71,7 +58,7 @@ fn rooms(s: &Session, predicate: &str) -> Vec<String> {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.20 GR4b]
-/// Each predicate of a <period reference> and a period written: a period
+/// Each predicate of a `<period reference>` and a period written. A period
 /// that meets another overlaps it not, precedes it and immediately
 /// precedes it; one of the same bounds equals it.
 #[test]
@@ -152,7 +139,7 @@ fn period_references_are_resolved_8_20() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.20 SR1, SR2]
-/// Refused: a written period of TIME, of two types, or not of
+/// The rules refuse a written period of TIME, of two types, or not of
 /// datetimes; a point in time of TIME; an operand that is no period, or
 /// names a period of two tables; IMMEDIATELY not before PRECEDES or
 /// SUCCEEDS.
@@ -176,13 +163,13 @@ fn period_predicates_are_refused_against_their_rules_8_20() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.20]
 /// EQUALS, CONTAINS, PRECEDES, SUCCEEDS and IMMEDIATELY are no key words
-/// of SQL-92: a column or an alias may be so named, and a period
+/// of SQL-92, so a column or an alias may be so named, and a period
 /// predicate is a value of the select list.
 #[test]
 fn the_words_of_period_predicates_name_columns() {
     let db = database();
     let s = db.session("A");
-    ok(&s, &["CREATE TABLE W (CONTAINS INTEGER, PRECEDES INTEGER, EQUALS INTEGER)", "INSERT INTO W VALUES (1, 2, 3)"]);
+    committed_each(&s, &["CREATE TABLE W (CONTAINS INTEGER, PRECEDES INTEGER, EQUALS INTEGER)", "INSERT INTO W VALUES (1, 2, 3)"]);
     assert_eq!(query(&s, "SELECT CONTAINS, PRECEDES SUCCEEDS, EQUALS IMMEDIATELY FROM W"), ["1,2,3"]);
     assert_eq!(query(&s, "SELECT W.CONTAINS FROM W WHERE CONTAINS = 1"), ["1"]);
     assert_eq!(query(&s, "SELECT ROOM, BOOKED CONTAINS DATE '2026-01-05' FROM BOOKINGS ORDER BY ROOM"), ["1,FALSE", "2,TRUE", "3,FALSE"]);
@@ -231,20 +218,20 @@ fn drop_period_restrict_is_refused_by_a_reference_11_28() {
     for (create, cited) in cases {
         let db = database();
         let s = db.session("A");
-        ok(&s, &[create]);
+        committed_each(&s, &[create]);
         refused_by(&s, "ALTER TABLE BOOKINGS DROP PERIOD FOR BOOKED RESTRICT", &format!("§11.28 {cited}"));
     }
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.28 GR2f]
 /// DROP PERIOD CASCADE drops what references the period, and keeps what
-/// does not: a view, a CHECK, an assertion, a routine and a trigger
+/// does not. A view, a CHECK, an assertion, a routine and a trigger
 /// referencing it go; a view of its columns alone stays.
 #[test]
 fn drop_period_cascade_drops_its_references_11_28() {
     let db = database();
     let s = db.session("A");
-    ok(
+    committed_each(
         &s,
         &[
             "CREATE VIEW V AS SELECT ROOM FROM BOOKINGS WHERE BOOKED CONTAINS DATE '2026-01-01'",
@@ -263,7 +250,7 @@ fn drop_period_cascade_drops_its_references_11_28() {
     assert_eq!(count("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE CONSTRAINT_NAME IN ('IN_2026', 'NONE_LATE')"), "0");
     assert_eq!(count("SELECT COUNT(*) FROM INFORMATION_SCHEMA.ROUTINES WHERE ROUTINE_SCHEMA = 'A'"), "0");
     assert_eq!(count("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TRIGGERS WHERE TRIGGER_SCHEMA = 'A'"), "0");
-    ok(&s, &["INSERT INTO BOOKINGS VALUES (9, DATE '2026-01-05', DATE '2026-01-01')"]);
+    committed_each(&s, &["INSERT INTO BOOKINGS VALUES (9, DATE '2026-01-05', DATE '2026-01-01')"]);
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.28 SR3d vii]
@@ -274,16 +261,16 @@ fn drop_period_cascade_drops_its_references_11_28() {
 fn a_generation_expression_keeps_its_period_11_28() {
     let db = database();
     let s = db.session("A");
-    ok(&s, &["ALTER TABLE BOOKINGS ADD COLUMN NEW_YEAR BOOLEAN GENERATED ALWAYS AS (BOOKED CONTAINS DATE '2026-01-01')"]);
+    committed_each(&s, &["ALTER TABLE BOOKINGS ADD COLUMN NEW_YEAR BOOLEAN GENERATED ALWAYS AS (BOOKED CONTAINS DATE '2026-01-01')"]);
     assert_eq!(query(&s, "SELECT ROOM, NEW_YEAR FROM BOOKINGS ORDER BY ROOM"), ["1,TRUE", "2,FALSE", "3,FALSE"]);
     for behavior in ["RESTRICT", "CASCADE"] {
         refused_by(&s, &format!("ALTER TABLE BOOKINGS DROP PERIOD FOR BOOKED {behavior}"), "§11.28 SR3d vii");
     }
-    ok(&s, &["ALTER TABLE BOOKINGS DROP COLUMN NEW_YEAR RESTRICT", "ALTER TABLE BOOKINGS DROP PERIOD FOR BOOKED RESTRICT"]);
+    committed_each(&s, &["ALTER TABLE BOOKINGS DROP COLUMN NEW_YEAR RESTRICT", "ALTER TABLE BOOKINGS DROP PERIOD FOR BOOKED RESTRICT"]);
 }
 
 /// Verifies: [ISO/IEC 9075:1992 §8.11]
-/// OVERLAPS of two rows of two values is still the <overlaps predicate>,
+/// OVERLAPS of two rows of two values is the `<overlaps predicate>`,
 /// not a period predicate.
 #[test]
 fn overlaps_of_rows_is_unchanged() {

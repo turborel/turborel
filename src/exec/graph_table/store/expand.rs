@@ -1,34 +1,34 @@
-//! \[DESIGN\] A vectorized Expand: the hops of a whole frontier of a
-//! GRAPH_TABLE's search found at once. The vertices' rows are read in the
-//! order of their ids; of each edge table, the lists of every vertex at
+//! \[DESIGN\] A vectorized Expand finds the hops of a whole frontier of a
+//! GRAPH_TABLE's search at once. The vertices' rows are read in the
+//! order of their ids. Of each edge table, the lists of every vertex at
 //! one of its ends are asked of its adjacency index together
 //! (`Adjacency::steps_many`), and the edge rows they name are read once
 //! each, in the order of their ids, then checked as one vertex's are
 //! (RULES.md D34). A vertex's hops are those it would have alone, so a
 //! search's results do not change.
 
-use std::collections::HashMap;
-
-use super::{Store, key_text, table_id, values_of};
+use super::{Store, key_of, table_id, values_of};
 use crate::error::Result;
 use crate::graph::adjacency::{Direction, Step};
 use crate::graph::view::{ElementId, Hop, Orientation, Way};
+use crate::hash::xxhash::Xxh3Map;
 use crate::index::Key;
 use crate::logical::EndShape;
 use crate::storage::{Row, RowId};
 
-/// The edge rows read of a frontier's lists, by edge table and id: none of
-/// a row the reader does not see.
-type EdgeRows = HashMap<(usize, RowId), Option<Row>>;
+/// The edge rows read of a frontier's lists, by edge table and id, with
+/// none of a row the reader does not see.
+type EdgeRows = Xxh3Map<(usize, RowId), Option<Row>>;
 
-/// A frontier being expanded: what is asked, and its vertices' rows.
+/// A frontier being expanded, with what is asked and its vertices' rows.
 struct Frontier<'a> {
     asked: &'a [(ElementId, Orientation)],
     rows: Vec<Option<Row>>,
 }
 
-/// One end of an edge table, followed one way: the table, whether from its
-/// sources, its end there and its other end, and how its hops are made.
+/// One end of an edge table, followed one way. It holds the table, whether
+/// from its sources, its end there and its other end, and how its hops
+/// are made.
 #[derive(Clone, Copy)]
 struct Side<'a> {
     table: usize,
@@ -43,8 +43,8 @@ struct Side<'a> {
 }
 
 impl Store {
-    /// `GraphView::expand`: of each of `asked`, its vertex's hops in its
-    /// orientation, pushed onto `out` in the order asked.
+    /// `GraphView::expand`. Of each of `asked`, its vertex's hops in its
+    /// orientation are pushed onto `out` in the order asked.
     ///
     /// # Errors
     ///
@@ -52,7 +52,7 @@ impl Store {
     pub(super) fn expand_all(&self, asked: &[(ElementId, Orientation)], out: &mut Vec<Vec<Hop>>) -> Result<()> {
         let frontier = Frontier { asked, rows: self.vertex_rows(asked)? };
         let mut found: Vec<Vec<Hop>> = vec![Vec::new(); asked.len()];
-        let mut edges = EdgeRows::new();
+        let mut edges = EdgeRows::default();
         for (t, source) in self.graph.tables.iter().enumerate() {
             let Some(ends) = &source.ends else { continue };
             let (out_way, in_way) = if ends.directed { (Way::Right, Way::Left) } else { (Way::Undirected, Way::Undirected) };
@@ -102,7 +102,7 @@ impl Store {
     }
 
     /// Of each of `places` of the frontier, the edges of `side` at its
-    /// vertex: each edge and the vertex at its other end.
+    /// vertex, each edge with the vertex at its other end.
     fn lists_of(
         &self,
         side: Side<'_>,
@@ -126,7 +126,7 @@ impl Store {
                 // An entry may be of a version the reader does not see, or
                 // whose ends have changed since (RULES.md D34).
                 let Some(Some(edge_row)) = edges.get(&(side.table, step.edge)) else { continue };
-                if key_text(&values_of(edge_row, &side.at.columns)) != key_text(&key.0) {
+                if key_of(&values_of(edge_row, &side.at.columns)) != key_of(&key.0) {
                     continue;
                 }
                 of.extend(self.ends_of(side.other, edge_row)?.into_iter().map(|o| (step.edge, o)));

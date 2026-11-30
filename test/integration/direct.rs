@@ -1,5 +1,5 @@
 //! Direct SQL statements (`Session::direct`), as a server's clients send
-//! them: a query gives its rows, any other statement its completion.
+//! them. A query gives its rows, and any other statement its completion.
 
 use turborel::db::{Completion, Database, Direct};
 use turborel::error::Code;
@@ -18,12 +18,12 @@ fn direct(s: &turborel::db::Session, sql: &str) -> Result<Result<Vec<String>, i3
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1, §20.2]: a `<direct
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1, §20.2]. A `<direct
 /// select statement: multiple rows>`, begun by SELECT, VALUES, TABLE or a
-/// parenthesis, with an ORDER BY or not, gives its rows; other direct
-/// statements, data, schema and transaction statements, their completion,
-/// SQLCODE 100 for a searched DELETE that finds no row; a statement that
-/// does not parse is refused, as `run` refuses it.
+/// parenthesis, with an ORDER BY or not, gives its rows. Other direct
+/// statements, data, schema and transaction statements, give their
+/// completion, and SQLCODE 100 for a searched DELETE that finds no row. A
+/// statement that does not parse is refused, as `run` refuses it.
 #[test]
 fn a_query_gives_rows_and_any_other_statement_its_completion() {
     let db = Database::new();
@@ -42,10 +42,10 @@ fn a_query_gives_rows_and_any_other_statement_its_completion() {
     assert!(direct(&s, "").is_err());
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1, §11.1 AR1]; [DESIGN]: a
-/// `<schema definition>` is a direct statement; through a session, whose
-/// own its schema must be: another's is refused (SQLCODE -104), nothing of
-/// it created; a schema that exists already is refused as
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1, §11.1 AR1]; [DESIGN]. A
+/// `<schema definition>` is a direct statement. Through a session its
+/// schema must be the session's own. Another's is refused (SQLCODE -104),
+/// and nothing of it is created. A schema that exists already is refused as
 /// `Database::schema` refuses it.
 #[test]
 fn a_session_creates_its_own_schema_only() {
@@ -59,10 +59,10 @@ fn a_session_creates_its_own_schema_only() {
     assert_eq!(direct(&s, "CREATE SCHEMA AUTHORIZATION X"), Err(Code::SyntaxRule));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1]: direct SQL declares no
-/// cursor: DECLARE CURSOR, not a `<directly executable statement>`, is
-/// refused (SQLCODE -102), so OPEN, FETCH, CLOSE and a positioned UPDATE or
-/// DELETE name no cursor declared; a query's rows are read by a cursor of
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1]. Direct SQL declares no
+/// cursor. DECLARE CURSOR, not a `<directly executable statement>`, is
+/// refused (SQLCODE -102). So OPEN, FETCH, CLOSE and a positioned UPDATE or
+/// DELETE name no cursor declared. A query's rows are read by a cursor of
 /// its own, fetched a row at a time.
 #[test]
 fn direct_sql_declares_no_cursor_but_reads_a_query_by_one() {
@@ -82,10 +82,9 @@ fn direct_sql_declares_no_cursor_but_reads_a_query_by_one() {
 
 /// Verifies: [EXTENSION] [DESIGN] EXPLAIN before a query, SELECT, VALUES,
 /// TABLE, WITH or a parenthesis, gives the lines `Session::explain` gives
-/// of it, one row each, of one column PLAN; an error of the query is
-/// placed in the statement as written. EXPLAIN is no key word: a table so
-/// named is read, and a first word that begins no statement is refused,
-/// saying so.
+/// of it, one row each, of one column PLAN. An error of the query is placed
+/// in the statement as written. EXPLAIN is no key word. A table so named is
+/// read, and a first word that begins no statement is refused, saying so.
 #[test]
 fn explain_gives_the_plan_as_rows() {
     let db = Database::new();

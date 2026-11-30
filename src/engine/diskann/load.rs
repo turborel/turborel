@@ -1,18 +1,18 @@
-//! \[DESIGN\] Building a whole index from its entries: "run Vamana on a
-//! dataset P and store the resulting graph on an SSD" [DiskANN, NeurIPS
-//! 2019 §3.1]. Entries are numbered and written as nodes without edges as
-//! they come, a seeded reservoir sample kept for k-means, and their
-//! vectors kept in memory while they fit the build
-//! memory (reserved of the budget). Then two Vamana passes in memory
-//! (`vamana.rs`), or, past the memory, the merged build (`merged.rs`),
-//! give the edges; the codes are trained and written, the row map is
-//! loaded sorted, and the cache is made.
+//! \[DESIGN\] Building a whole index from its entries. The paper says to
+//! "run Vamana on a dataset P and store the resulting graph on an SSD"
+//! [DiskANN, NeurIPS 2019 §3.1]. Entries are numbered as they come. A
+//! seeded reservoir sample of them is kept for k-means. Their vectors are
+//! kept in memory while they fit the build memory, reserved of the budget,
+//! and past it they are written as nodes without edges. Then two Vamana
+//! passes in memory (`vamana.rs`) give the edges, or, past the memory, the
+//! merged build (`merged.rs`) does. Last, the codes are trained and
+//! written, the row map is loaded sorted, and the cache is made.
 
-use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 
 use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};
+use crate::hash::xxhash::Xxh3Map;
 use crate::memory::Reservation;
 use crate::sync::lock_builtin;
 
@@ -22,14 +22,18 @@ use super::meta::NO_NODE;
 use super::node::{LIVE, Node, corrupt};
 use super::prune::Vectors;
 use super::random::Random;
-use super::rowmap::{hash_of, key};
+use super::rowmap::{PROBES, hash_of, key};
 use super::vamana::{self, Build};
+
+#[cfg(test)]
+mod tests;
 
 /// What a build's memory is reserved as.
 const RESERVED_AS: &str = "the build of a DiskANN index";
 /// Reservations grow by at least this, 1 MiB, so a build reserves rarely.
 const RESERVE_STEP: usize = 1 << 20;
-/// Bytes a node costs a build beside its vector: row, count, list slot.
+/// Bytes a node costs a build beside its vector, for its row, count and
+/// list slot.
 const NODE_OVERHEAD: usize = 32;
 
 /// Entries read so far.
@@ -38,21 +42,23 @@ struct Loaded {
     vectors: Option<Vec<f32>>,
     rows: Vec<u64>,
     counts: Vec<u32>,
-    keys: HashMap<(u64, u64), u32>,
+    keys: Xxh3Map<(u64, u64), u32>,
     sample: Vec<f32>,
     seen: usize,
     reservation: Reservation,
 }
 
 impl DiskAnn {
-    /// Builds the index, empty, from `entries`: (vector, row id) pairs,
+    /// Builds the index, empty, from `entries` of (vector, row id) pairs,
     /// repeats counted. Nothing else may use it until this returns.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if it is not empty, for a vector of other dimensions
-    /// or a metric that broke its contract; -918 if the budget refuses
-    /// the merged build's clusters; the entries' own; the buffer pool's.
+    /// SQLCODE -910 if it is not empty, for a vector of other dimensions,
+    /// or for a metric that broke its contract. SQLCODE -900 if too many
+    /// vectors of one row share a hash, or past 2^32 - 2 nodes. SQLCODE
+    /// -918 if the budget refuses the merged build's clusters. The entries'
+    /// own errors, and the buffer pool's.
     pub fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
         if lock_builtin(&self.inner.alloc).next != 0 {
             return Err(SqlError::new(Code::Api, "[DESIGN] a DiskANN index is loaded only while it is empty"));
@@ -62,7 +68,7 @@ impl DiskAnn {
             vectors: Some(Vec::new()),
             rows: Vec::new(),
             counts: Vec::new(),
-            keys: HashMap::new(),
+            keys: Xxh3Map::default(),
             sample: Vec::new(),
             seen: 0,
             reservation: self.inner.budget.reserve(0, RESERVED_AS)?,
@@ -91,20 +97,11 @@ impl DiskAnn {
         self.refresh_cache()
     }
 
-    /// Takes one entry: a count on a node already made, or a new node.
+    /// Takes one entry, as a count on a node already made or as a new node.
     fn take(&self, loaded: &mut Loaded, vector: &[f32], row: u64, (random, memory): (&mut Random, usize)) -> Result<()> {
         let mut stored = Vec::new();
         self.inner.shape.vector_bytes(vector, &mut stored);
-        let identity = (hash_of(&stored), row);
-        if let Some(&id) = loaded.keys.get(&identity) {
-            if !self.loaded_holds(loaded, id, &stored)? {
-                return Err(SqlError::new(Code::Unsupported, "[EXTENSION] two vectors of one row share a DiskANN hash"));
-            }
-            let count =
-                loaded.counts.get_mut(usize::try_from(id).unwrap_or(usize::MAX)).ok_or_else(|| corrupt("a loaded node is missing"))?;
-            *count = count.checked_add(1).ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a DiskANN entry has too many references"))?;
-            return Ok(());
-        }
+        let Some(identity) = self.loaded_place(loaded, &stored, row)? else { return Ok(()) };
         let id = u32::try_from(loaded.rows.len())
             .ok()
             .filter(|&n| n != NO_NODE)
@@ -128,6 +125,26 @@ impl DiskAnn {
             return Ok(());
         }
         self.spill(loaded, id, vector)
+    }
+
+    /// Counts (`stored`, `row`) on its loaded node and gives none, or gives
+    /// the first free (hash, row) a new node takes. It probes as the row
+    /// map's `find` does, so a hash shared by two vectors of one row moves
+    /// the later to the next hash.
+    fn loaded_place(&self, loaded: &mut Loaded, stored: &[u8], row: u64) -> Result<Option<(u64, u64)>> {
+        let first = hash_of(stored);
+        for probe in 0..PROBES {
+            let identity = (first.wrapping_add(probe), row);
+            let Some(&id) = loaded.keys.get(&identity) else { return Ok(Some(identity)) };
+            if self.loaded_holds(loaded, id, stored)? {
+                let count =
+                    loaded.counts.get_mut(usize::try_from(id).unwrap_or(usize::MAX)).ok_or_else(|| corrupt("a loaded node is missing"))?;
+                *count =
+                    count.checked_add(1).ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a DiskANN entry has too many references"))?;
+                return Ok(None);
+            }
+        }
+        Err(SqlError::new(Code::Unsupported, "[EXTENSION] too many vectors of one row share a DiskANN hash"))
     }
 
     /// Whether loaded node `id` stores `stored`.

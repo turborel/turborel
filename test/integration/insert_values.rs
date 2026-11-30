@@ -1,8 +1,8 @@
-//! The rows of an INSERT's VALUES [ISO/IEC 9075-2:2023 §7.3, §14.11]:
-//! a `?` of the object column's type whatever the other rows hold
-//! [§20.7 GR5a xix 1 A], a row's value kept whole when another row's is
-//! shorter or longer, assignment past a column's length refused [§9.2],
-//! and a `?` cut by its cast warned of [§20.11 GR6c ii 2 B] (RULES.md D390,
+//! The rows of an INSERT's VALUES [ISO/IEC 9075-2:2023 §7.3, §14.11]. A
+//! `?` is of the object column's type whatever the other rows hold
+//! [§20.7 GR5a xix 1 A]. A row's value is kept whole when another row's is
+//! shorter or longer. Assignment past a column's length is refused [§9.2].
+//! A `?` cut by its cast is warned of [§20.11 GR6c ii 2 B] (RULES.md D390,
 //! D391).
 
 use turborel::db::{Completion, Database, Session};
@@ -12,8 +12,8 @@ use turborel::value::{Binary, Value};
 
 use crate::common::rows;
 
-/// Schema A: table SCANS of an INTEGER ID, a BLOB(10M) B, a CLOB(1M) C, a
-/// VARCHAR(3) V, a CHAR(5) F and a VARBINARY(3) VB.
+/// Schema A, with table SCANS of an INTEGER ID, a BLOB(10M) B, a CLOB(1M)
+/// C, a VARCHAR(3) V, a CHAR(5) F and a VARBINARY(3) VB.
 fn scans() -> Database {
     let db = Database::new();
     db.schema(
@@ -42,13 +42,13 @@ fn refused(s: &Session, sql: &str) -> String {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.7 GR5a xix 1 A, §14.11 SR16, §7.3
-/// SR3] RULES.md D390: a `?` in a row of an INSERT's VALUES of several rows
-/// takes its object column's type, not that of another row's literal, so a
-/// 4 MiB BLOB and an 80 KB CLOB bound beside a row of X'0102' and 'short'
-/// are stored whole and read back octet for octet. So too as an operand of
-/// a UNION ALL of VALUES, and a VARCHAR(3)'s `?` beside a literal 'a'.
-/// Regression test: each was cut to the literal's length, BINARY(2) and
-/// CHAR(5), with no error.
+/// SR3] RULES.md D390. A `?` in a row of an INSERT's VALUES of several rows
+/// takes its object column's type, not that of another row's literal. So a
+/// BLOB of 4 Mi octets and a CLOB of 78,000 octets bound beside a row of
+/// X'0102' and 'short' are stored whole and read back octet for octet. So
+/// too as an operand of a UNION ALL of VALUES, and a VARCHAR(3)'s `?`
+/// beside a literal 'a'. Regression test (R-TEST-7). Each was cut to the
+/// literal's length, BINARY(2) and CHAR(5), with no error.
 #[test]
 fn a_parameter_takes_its_object_columns_type_20_7() {
     let db = scans();
@@ -69,7 +69,7 @@ fn a_parameter_takes_its_object_columns_type_20_7() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.3 SR3, §9.5 SR3a, SR3b, §14.11 SR16]
-/// RULES.md D390: the rows of VALUES, a longer literal in the first and a
+/// RULES.md D390. The rows of VALUES, a longer literal in the first and a
 /// shorter one in the second or the other way round, and the operands of
 /// an INSERT's UNION ALL, each store their values whole.
 #[test]
@@ -97,10 +97,10 @@ fn rows_of_other_lengths_store_whole_7_3() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.2 GR3b iii, v, xii, §14.11 SR16]
-/// RULES.md D390: a
-/// value longer than its column, in either row of VALUES of several rows,
-/// or in an operand of a UNION ALL, is refused with SQLSTATE 22001 and no
-/// row is stored, so no value is cut to fit.
+/// RULES.md D390. A value longer than its column, in either row of VALUES
+/// of several rows, in an operand of a UNION ALL, or in a derived table of
+/// VALUES, is refused with SQLSTATE 22001 and no row is stored, so no
+/// value is cut to fit.
 #[test]
 fn assignment_past_the_length_is_refused_9_2() {
     let db = scans();
@@ -119,12 +119,12 @@ fn assignment_past_the_length_is_refused_9_2() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.11 GR6c ii 2 B, §20.7 GR5a xxx,
-/// §6.13 GR12d ii, GR13b ii] RULES.md D391: a `?`'s value longer than its
+/// §6.13 GR12d ii, GR13b ii] RULES.md D391. A `?`'s value longer than its
 /// type is cast to it, cut, with the warning string data, right truncation
 /// (01004), in a row of one or of several, executed again from its kept
 /// plan too, and as a CALL's argument, of its parameter's type, so the cut
-/// is never silent; one that fits raises none. Regression test: the
-/// warning was dropped.
+/// is never silent. One that fits raises none. Regression test
+/// (R-TEST-7). The warning was dropped.
 #[test]
 fn a_parameter_cut_by_its_cast_is_warned_of_20_11() {
     let db = scans();
@@ -137,7 +137,7 @@ fn a_parameter_cut_by_its_cast_is_warned_of_20_11() {
     let p = s.prepare("INSERT INTO SCANS (ID, VB) VALUES (2, X'01'), (3, ?)").unwrap();
     assert_eq!(s.execute_prepared(&p, &[Value::Binary(Binary::new(vec![1, 2, 3, 4]))]).unwrap(), warned);
     // A CALL's argument is bound as a constant, the procedure's parameter
-    // of its type [§20.7 GR5a xxx].
+    // of its type [ISO/IEC 9075-2:2023 §20.7 GR5a xxx].
     s.run("CREATE PROCEDURE P (IN X VARCHAR(3)) MODIFIES SQL DATA INSERT INTO SCANS (ID, V) VALUES (0, X)").unwrap();
     let p = s.prepare("CALL P(?)").unwrap();
     assert_eq!(s.execute_prepared(&p, &[Value::Char("klmnop".into())]).unwrap(), warned, "a CALL's argument");

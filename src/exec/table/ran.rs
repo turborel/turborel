@@ -1,6 +1,6 @@
 //! \[DESIGN\] (RULES.md D1438) A table's set functions fed runs of rows of
 //! one group each, a run a group (`states/typed/ran.rs`), where every
-//! one of them takes them so: no row is listed for its group, and each
+//! one of them takes them so. No row is listed for its group, and each
 //! function adds each run once.
 
 use super::GroupTable;
@@ -22,7 +22,7 @@ impl GroupTable {
 
     /// \[DESIGN\] (RULES.md D1438) Feeds each of `runs` of `batch`'s rows
     /// to its group, each set function as `taken` says, one that takes
-    /// them so (`takes_ran`); warnings heard by `runner`. Its rows are
+    /// them so (`takes_ran`), warnings heard by `runner`. Its rows are
     /// counted taken.
     ///
     /// # Errors
@@ -38,6 +38,6 @@ impl GroupTable {
     }
 }
 
-// Unit tests: runs fed as rows are (RULES.md R-TEST-1).
+// Unit tests that runs are fed as rows are (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

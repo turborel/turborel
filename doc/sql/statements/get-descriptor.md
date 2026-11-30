@@ -39,11 +39,11 @@ component procedure, which reads it into its SQL variables.
 ## DESCRIPTION
 
 Of PTF, the area is one a polymorphic table function's component
-procedure is passed the name of ([CREATE FUNCTION](create-function.md)):
-a table argument's row type, the columns a component reads of it, the
-result's row type, or a table argument's partitioning or ordering. Of an
-ordering, SORT_DIRECTION is 1 of ASC and -1 of DESC, NULL_ORDERING 1 of
-NULLS FIRST and -1 of NULLS LAST.
+procedure is passed the name of ([CREATE FUNCTION](create-function.md)).
+It describes a table argument's row type, the columns a component reads
+of it, the result's row type, or a table argument's partitioning or
+ordering. Of an ordering, SORT_DIRECTION is 1 of ASC and -1 of DESC,
+and NULL_ORDERING is 1 of NULLS FIRST and -1 of NULLS LAST.
 
 GET DESCRIPTOR copies COUNT, TOP_LEVEL_COUNT, KEY_TYPE, or fields of the item descriptor area of
 the number given, from 1, into parameters. An item beyond COUNT is no
@@ -94,24 +94,36 @@ The codes of TYPE:
 | 19 | ROW | 50 | ARRAY |
 | 25 | BIGINT | 55 | MULTISET |
 
-The codes of DATETIME_INTERVAL_CODE, of a datetime: 1 DATE, 2 TIME, 3
-TIMESTAMP, 4 TIME WITH TIME ZONE, 5 TIMESTAMP WITH TIME ZONE; of an
-interval: 1 YEAR, 2 MONTH, 3 DAY, 4 HOUR, 5 MINUTE, 6 SECOND, 7 YEAR TO
-MONTH, 8 DAY TO HOUR, 9 DAY TO MINUTE, 10 DAY TO SECOND, 11 HOUR TO
-MINUTE, 12 HOUR TO SECOND, 13 MINUTE TO SECOND.
+The codes of DATETIME_INTERVAL_CODE are these:
 
-GET DESCRIPTOR runs only in a program that embeds turborel, through
-`Session::execute`: its targets are parameters, which direct SQL has
-none of.
+| Code | Of a datetime | Of an interval |
+|---|---|---|
+| 1 | DATE | YEAR |
+| 2 | TIME | MONTH |
+| 3 | TIMESTAMP | DAY |
+| 4 | TIME WITH TIME ZONE | HOUR |
+| 5 | TIMESTAMP WITH TIME ZONE | MINUTE |
+| 6 | | SECOND |
+| 7 | | YEAR TO MONTH |
+| 8 | | DAY TO HOUR |
+| 9 | | DAY TO MINUTE |
+| 10 | | DAY TO SECOND |
+| 11 | | HOUR TO MINUTE |
+| 12 | | HOUR TO SECOND |
+| 13 | | MINUTE TO SECOND |
+
+GET DESCRIPTOR runs only in a program that embeds Turborel, through
+`Session::execute`. Its targets are parameters, and direct SQL has none.
 
 ## RULES
 
 1. An area of the name is allocated.
 2. The item number is exact numeric with scale 0, from 1 to the area's
    occurrences.
-3. COUNT's and TOP_LEVEL_COUNT's target and a numeric field's are exact numeric with scale 0;
-   a name's field's a character string of 128 characters or more; DATA's
-   of the item's type, a varying string's of its length or longer.
+3. COUNT's and TOP_LEVEL_COUNT's target and a numeric field's are exact
+   numeric with scale 0. A name's field's is a character string of 128
+   characters or more. DATA's is of the item's type, and a varying
+   string's of its length or longer.
 4. DATA of a negative INDICATOR is got with INDICATOR.
 5. DATA is not got of an item of TYPE ROW, nor of an item that is part of
    an array's element.
@@ -134,8 +146,8 @@ None.
 
 ## EXAMPLES
 
-In a program, of the parameters [PREPARE](prepare.md) declares, and N,
-exact, and WHAT, CHARACTER(128); MY_NAME holding `Ada`:
+A program has the parameters [PREPARE](prepare.md) declares, N, exact,
+and WHAT, CHARACTER(128). MY_NAME holds `Ada`:
 
 ```rust
 s.execute("ALLOCATE DESCRIPTOR 'ROW' WITH MAX 3", &mut p)?;

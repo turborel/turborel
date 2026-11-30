@@ -1,7 +1,6 @@
 //! TLS by mode and channel binding (RULES.md D204), the password file
 //! (D203) and the SCRAM key cache (D205), as settings connect to a server.
 
-use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use turborel::db::Database;
@@ -11,7 +10,7 @@ use turborel_server::auth::Authenticator;
 use turborel_server::password::Pbkdf2;
 use turborel_server::scram::Scram as Scrammed;
 
-use crate::common::{Pki, Running, pki, rows, secured, start, start_with};
+use crate::common::{FEW_ITERATIONS, Pki, Running, pki, rows, secured, start, start_with};
 
 /// A server of `pki` whose TLS is `tls`, and whose user ANN proves the
 /// password "ann's" by SCRAM-SHA-256, or SCRAM-SHA-256-PLUS, beside
@@ -19,7 +18,7 @@ use crate::common::{Pki, Running, pki, rows, secured, start, start_with};
 fn served(pki: &Pki, tls: &str) -> (Database, Running) {
     let db = Database::new();
     secured(&db, pki, tls);
-    let made = Pbkdf2::new(NonZeroU32::new(10_000).unwrap());
+    let made = Pbkdf2::new(FEW_ITERATIONS);
     db.create_user("ANN", made.make("ann's").unwrap().as_bytes()).unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER)").unwrap();
     let scram = Scrammed::new(db.clone(), &made).unwrap();
@@ -38,11 +37,12 @@ fn secure(settings: &Settings) -> bool {
     settings.connect().unwrap().target().is_some_and(Target::is_tls)
 }
 
-/// Verifies: [DESIGN] RULES.md D204: to a server offering TLS, `prefer`
-/// and `require` connect over it, its certificate unchecked; `verify-full`
-/// over it once the certificate is of an authority trusted and of the
-/// name asked, refusing another name; `verify-ca` takes another name, but
-/// not no authority; `disable` connects in the clear.
+/// Verifies: [DESIGN] RULES.md D204. To a server offering TLS, `prefer`
+/// and `require` connect over it, its certificate unchecked. `verify-full`
+/// connects over it once the certificate is of an authority trusted and of
+/// the name asked, and refuses another name. `verify-ca` takes another
+/// name, but refuses with no authority trusted. `disable` connects in the
+/// clear.
 #[test]
 fn each_tls_mode_checks_as_it_says() {
     let pki = pki("client-tls-modes");
@@ -61,8 +61,8 @@ fn each_tls_mode_checks_as_it_says() {
     assert!(none.message.contains("no certificate authority is trusted"), "{}", none.message);
 }
 
-/// Verifies: [DESIGN] RULES.md D204: to a server offering no TLS,
-/// `prefer` connects in the clear, as the handshake fails; `require`
+/// Verifies: [DESIGN] RULES.md D204. To a server offering no TLS,
+/// `prefer` connects in the clear, as the handshake fails. `require`
 /// does not connect.
 #[test]
 fn prefer_falls_back_and_require_does_not() {
@@ -75,10 +75,10 @@ fn prefer_falls_back_and_require_does_not() {
     assert!(settings(&format!("turborel://X@{}/?tls_mode=require", server.address)).connect().is_err());
 }
 
-/// Verifies: [DESIGN] RULES.md D203, D204, D205: a password from the
+/// Verifies: [DESIGN] RULES.md D203, D204, D205. A password from the
 /// password file proves the user by SCRAM over TLS, its channel bound
-/// where `channel_binding=require` asks; a reconnection by the same
-/// settings takes its keys from their cache; binding required in the
+/// where `channel_binding=require` asks. A reconnection by the same
+/// settings takes its keys from their cache. Binding required in the
 /// clear, or of trust, is refused before any connection (SQLSTATE 28000).
 #[test]
 fn a_password_file_and_bound_scram_and_the_key_cache() {

@@ -1,8 +1,8 @@
 //! Unit tests of the configuration file's subset of TOML (RULES.md
-//! R-TEST-1, R-TEST-2): what it reads, each value as a setting's, and what
-//! it refuses, where. Setting names are data to the parser, so most are
-//! made up; those checked against the registry are the server's own, by
-//! their constants.
+//! R-TEST-1, R-TEST-2). They cover what it reads, each value as a
+//! setting's, and what it refuses, where. Setting names are data to the
+//! parser, so most are made up. Those checked against the registry are the
+//! server's own, by their constants.
 
 use super::*;
 use std::path::PathBuf;
@@ -15,13 +15,13 @@ fn read_as_text(text: &str) -> Vec<String> {
     read(text).unwrap().iter().map(|e| format!("{}={}", e.name, e.value)).collect()
 }
 
-/// The refusal of `text`: its line, its column, and its message.
+/// The refusal of `text`, by its line, its column, and its message.
 fn refusal(text: &str) -> (usize, usize, String) {
     let refused = read(text).unwrap_err();
     (refused.at.line, refused.at.column, refused.message)
 }
 
-/// Verifies: [DESIGN] RULES.md D36: a file of nothing, blanks and
+/// Verifies: [DESIGN] RULES.md D36. A file of nothing, blanks and
 /// comments sets nothing, whatever its newlines, and a byte order mark
 /// leading it is passed over.
 #[test]
@@ -31,9 +31,10 @@ fn a_file_of_comments_sets_nothing() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D36: a setting's name is the parts of its
-/// header's key and its own joined by periods: bare, quoted and dotted
-/// keys, blanks around the periods, a header for the pairs after it.
+/// Verifies: [DESIGN] RULES.md D36. A setting's name is the parts of its
+/// header's key and its own joined by periods. This holds of bare, quoted
+/// and dotted keys, blanks around the periods, and a header for the pairs
+/// after it.
 #[test]
 fn keys_and_headers_name_settings() {
     let text = "TOP = 1\nA.B = 2\n\"C\" . 'D' = 3\n[ G ]\nX = 4 # after\nY.Z = 5\n[G2.\"H-I\"]\nk_1 = 6\n";
@@ -45,9 +46,10 @@ fn keys_and_headers_name_settings() {
     assert_eq!(read("  \tIndented = 1").unwrap()[0].at, At { line: 1_usize, column: 4_usize });
 }
 
-/// Verifies: [DESIGN] RULES.md D36: each value as a setting's: strings
-/// basic and literal, integers with underscores and signs, floats,
-/// booleans as the words ON and OFF, arrays of strings joined by commas.
+/// Verifies: [DESIGN] RULES.md D36. Each value is read as a setting's.
+/// They are strings basic and literal, integers with underscores and
+/// signs, floats, booleans as the words ON and OFF, and arrays of strings
+/// joined by commas.
 #[test]
 fn values_are_settings_values() {
     let text = "S = \"a b\"\nL = 'C:\\dir'\nI = 1_000_000\nN = -42\nP = +7\nZ = 0\nF = 0.5\nE = 1e3\nG = -2.5E-2\nU = 1_0.0_1e0_1\nT = true\nO = false\nA = [\"x\", 'y' ]\nM = []\n";
@@ -75,9 +77,9 @@ fn values_are_settings_values() {
     assert!(matches!(read("F = 1.5").unwrap()[0].value, Value::Approx(_)));
 }
 
-/// Verifies: [DESIGN] RULES.md D36: a basic string's escapes, each of
-/// TOML 1.0's, are the characters they stand for; a literal string's
-/// reverse solidus is itself; a tab is taken as it is.
+/// Verifies: [DESIGN] RULES.md D36. A basic string's escapes, each of
+/// TOML 1.0's, are the characters they stand for. A literal string's
+/// reverse solidus is itself. A tab is taken as it is.
 #[test]
 fn escapes_are_read_in_basic_strings() {
     let entries = read("E = \"\\b\\t\\n\\f\\r\\\"\\\\\\u00E9\\U0001F600\ttab\"\nL = '\\n'").unwrap();
@@ -86,7 +88,7 @@ fn escapes_are_read_in_basic_strings() {
     assert_eq!(literal, "\\n");
 }
 
-/// Verifies: [DESIGN] RULES.md D36: an array may span lines, with
+/// Verifies: [DESIGN] RULES.md D36. An array may span lines, with
 /// comments and a comma after its last string, and lines may end CR LF.
 #[test]
 fn an_array_spans_lines() {
@@ -94,10 +96,10 @@ fn an_array_spans_lines() {
     assert_eq!(read_as_text(text), ["HOSTS=127.0.0.1,::1", "NEXT=1"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D36: what TOML has beyond the subset is
-/// refused, its line and column said: multi-line strings, other bases,
-/// infinite and not-a-number floats, dates and times, inline tables,
-/// arrays of tables, arrays of other than strings.
+/// Verifies: [DESIGN] RULES.md D36. What TOML has beyond the subset is
+/// refused, its line and column said. That is multi-line strings, other
+/// bases, infinite and not-a-number floats, dates and times, inline
+/// tables, arrays of tables, and arrays of other than strings.
 #[test]
 fn what_is_beyond_the_subset_is_refused() {
     let cases: [(&str, usize, usize, &str); 12] = [
@@ -121,7 +123,7 @@ fn what_is_beyond_the_subset_is_refused() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D36: a malformed key, value, string,
+/// Verifies: [DESIGN] RULES.md D36. A malformed key, value, string,
 /// number or line is refused where it is, saying what was expected.
 #[test]
 fn malformed_lines_are_refused_where_they_are() {
@@ -154,9 +156,9 @@ fn malformed_lines_are_refused_where_they_are() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D36: a header is a key in brackets, an
+/// Verifies: [DESIGN] RULES.md D36. A header is a key in brackets, an
 /// array's strings are separated by commas, hold none themselves, and
-/// close; a comment holds no control character.
+/// close. A comment holds no control character.
 #[test]
 fn headers_arrays_and_comments_are_refused_when_malformed() {
     let cases: [(&str, usize, usize, &str); 8] = [
@@ -176,7 +178,7 @@ fn headers_arrays_and_comments_are_refused_when_malformed() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D36: a setting given twice, in any case,
+/// Verifies: [DESIGN] RULES.md D36. A setting given twice, in any case,
 /// by a dotted key or under a header, and a header given twice, are
 /// refused at the second, the first's line said.
 #[test]
@@ -186,8 +188,8 @@ fn a_setting_or_header_given_twice_is_refused() {
     assert_eq!(refusal("[A.B]\n[\"A\".B]"), (2_usize, 1_usize, "the table [A.B] is given twice, first at line 1".to_owned()));
 }
 
-/// Verifies: [DESIGN] RULES.md D36: a refusal is shown `LINE:COLUMN:
-/// message`, as the program prefixes it with the file's path.
+/// Verifies: [DESIGN] RULES.md D36. A refusal is shown as
+/// `LINE:COLUMN: message`, which the program prefixes with the file's path.
 #[test]
 fn a_refusal_is_shown_with_its_place() {
     assert_eq!(read("\n  A").unwrap_err().to_string(), "2:4: a key is followed by = and its value");
@@ -203,13 +205,14 @@ fn config(file: &str, set: &[(&str, i128)]) -> Config {
         log: None,
         keys: None,
         owner: None,
+        password_file: None,
         checksum_key: None,
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D42: the settings given are the
+/// Verifies: [DESIGN] RULES.md D36, D42. The settings given are the
 /// file's, each where it is, but those `--set` gives too, then `--set`'s,
-/// so the command line wins; a file's name of no setting declared in a
+/// so the command line wins. A file's name of no setting declared in a
 /// group of the database's or a server's is refused with its path and
 /// line, and one of another group is left to a plug-in (D281).
 #[test]

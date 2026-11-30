@@ -1,5 +1,5 @@
 //! The SQL/JSON constructor functions and the `<JSON predicate>` [ISO/IEC
-//! 9075-2:2023 §4.48.4; RULES.md D84]: JSON_OBJECT and JSON_ARRAY
+//! 9075-2:2023 §4.48.4; RULES.md D84]. They are JSON_OBJECT and JSON_ARRAY
 //! [§6.34], JSON_OBJECTAGG and JSON_ARRAYAGG [§10.11] and IS JSON [§8.22],
 //! with their null clauses, key uniqueness constraints and output
 //! clauses, in statements.
@@ -43,8 +43,9 @@ fn json_object_6_34() {
 /// Verifies: [ISO/IEC 9075-2:2023 §6.34 GR2d ii 1 D, GR2d ii 2, GR5a;
 /// §9.43 GR2a iii; Feature T830] WITH UNIQUE KEYS makes two members of one
 /// name 22030, one left out ABSENT ON NULL too, and a FORMAT JSON value of
-/// an object of two members of one key 22037; a null name is 22004, a
-/// text longer than the type returned 22001.
+/// an object of two members of one key 22037. A null name is 22004, a
+/// FORMAT JSON value that is no JSON text 22032, and a text longer than
+/// the type returned 22001.
 #[test]
 fn json_object_errors_6_34() {
     let (_db, s) = people();
@@ -89,10 +90,10 @@ fn json_array_6_34() {
 /// keeping it in an object by default; a null name 22004, two of one
 /// name WITH UNIQUE KEYS 22030; over a window too. RULES.md R-TEST-8,
 /// the pairs of JSON_ARRAYAGG's decision "ABSENT ON NULL and a null
-/// value" (ABSENT and null: left out; NULL ON NULL and null: kept; ABSENT
-/// and a number: kept) and of "no rows and no query" (no rows of
-/// JSON_ARRAYAGG: null; no rows of JSON_ARRAY by query, of
-/// `json_array_6_34`: `[]`; rows: an array).
+/// value" (ABSENT and null, left out; NULL ON NULL and null, kept; ABSENT
+/// and a number, kept) and of "no rows and no query" (no rows of
+/// JSON_ARRAYAGG, null; no rows of JSON_ARRAY by query, of
+/// `json_array_6_34`, `[]`; rows, an array).
 #[test]
 fn json_aggregates_10_11() {
     let (_db, s) = people();
@@ -142,10 +143,10 @@ fn json_aggregates_past_the_work_area_10_11() {
 /// T822] IS JSON is True of a JSON text of the kind it names, VALUE by
 /// default, False of one of another kind or of a string no JSON text,
 /// and, WITH UNIQUE KEYS, of an object of two members of one key; Unknown
-/// of the null value; IS NOT JSON its negation. It is a predicate where one
-/// may be: a WHERE clause, a select list, a CHECK constraint, which it is
-/// no potential source of non-determinism of, and a view WITH CHECK
-/// OPTION, whose WITH it leaves.
+/// of the null value; IS NOT JSON its negation. It is a predicate where
+/// one may be. That is a WHERE clause, a select list, a CHECK constraint,
+/// which it is no potential source of non-determinism of, and a view WITH
+/// CHECK OPTION, whose WITH it leaves.
 #[test]
 fn is_json_8_22() {
     let (_db, s) = people();
@@ -171,7 +172,7 @@ fn is_json_8_22() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.34 F, SR7c; §8.22 Format; §10.11; §10.12
 /// SR3, SR6 to SR8; §10.13 SR2; §9.14 SR3] The binder's refusals, as the
-/// statement is prepared: a name no character string, a value of a binary
+/// statement is prepared. They are a name no character string, a value of a binary
 /// string without FORMAT JSON or of an array, a value FORMAT JSON of no
 /// string, ENCODING of a character string, a type returned of no string
 /// (SQLCODE -900 of a binary one), a query of more columns than one, an
@@ -202,15 +203,17 @@ fn constructor_refusals_10_12() {
     ];
     for (sql, refusal) in cases {
         assert_eq!(refused(&s, sql), refusal, "{sql}");
-        assert!(s.prepare(sql).is_err(), "{sql} is refused as it is prepared");
+        let prepared = s.prepare(sql).err().map(|e| (e.sqlcode(), e.sqlstate().as_str().to_owned(), e.rule));
+        assert_eq!(prepared, Some(refusal), "{sql} is refused as it is prepared");
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.34, §8.22, §10.11] The Format's errors:
-/// KEY before a colon, a member of no VALUE nor colon, NULL ON of no NULL,
-/// WITH UNIQUE of no UNIQUE, IS of no JSON after FORMAT JSON, IS JSON of a
-/// row, are each SQLCODE -102. And each decision of two conditions of the
-/// reading, by its pairs [RULES.md R-TEST-8]: FORMAT and JSON (IS JSON
+/// Verifies: [ISO/IEC 9075-2:2023 §6.34, §8.22, §10.11] The Format's errors
+/// are each SQLCODE -102. They are KEY before a colon, a member of no
+/// VALUE nor colon, NULL ON of no NULL, WITH UNIQUE of no UNIQUE, IS of no
+/// JSON after FORMAT JSON, and IS JSON of a row. Each decision of two
+/// conditions of the reading is tested by its pairs [RULES.md R-TEST-8].
+/// They are FORMAT and JSON (IS JSON
 /// after `J FORMAT JSON`, an item `ID FORMAT`, an item `ID JSON`), IS and
 /// JSON (`J IS JSON`, `J IS NULL`), NULL and ON (`NULL ON NULL`, `NULL`
 /// alone, `ON` alone), WITH and UNIQUE (`WITH UNIQUE`, WITH CHECK OPTION,
@@ -243,7 +246,7 @@ fn constructor_syntax_6_34() {
 /// Verifies: [ISO/IEC 9075-2:2023 §5.2] JSON_OBJECT, JSON_ARRAY,
 /// JSON_OBJECTAGG and JSON_ARRAYAGG are the functions only before "(",
 /// and ABSENT, KEYS, SCALAR, OBJECT and JSON words only where the Formats
-/// have them: so columns of those names are columns.
+/// have them, so columns of those names are columns.
 #[test]
 fn constructor_words_stay_identifiers_5_2() {
     let (_db, s) = people();

@@ -1,7 +1,7 @@
 //! \[DESIGN\] An inner hash join of streams whose right operand outgrew its
 //! work area, partitioned as the row path partitions it
 //! (`exec/join/partitioned.rs`, RULES.md D38), where no order of its left
-//! operand's is asked for (`in_order`): each pair of partitions is taken
+//! operand's is asked for (`in_order`). Each pair of partitions is taken
 //! in turn, its right put in a join's table (`shared.rs`, RULES.md D368)
 //! and its left's rows, a batch of them at a time, probe it, the joined
 //! rows put in batches as they are made. So no joined row is written to a
@@ -34,7 +34,7 @@ type Columns = (Vec<usize>, Vec<usize>);
 ///
 /// # Errors
 ///
-/// The left operand's; the spill area's.
+/// The left operand's, or the spill area's.
 pub(super) fn joined(
     left: RowIter,
     parts: Partitions,
@@ -59,7 +59,7 @@ pub(super) fn joined(
     }))
 }
 
-/// The right of a pair of partitions being joined: in a join's table, or
+/// The right of a pair of partitions being joined, in a join's table, or
 /// built in a table of the spill area, the sources of what its rows name
 /// held by the work area either way.
 enum Pairing {
@@ -72,7 +72,7 @@ struct Parted {
     pending: Pending,
     work: Work,
     types: TypeRegistry,
-    /// The pair of partitions being joined: its right built, and its
+    /// The pair of partitions being joined, its right built, and its
     /// left's rows still to probe it.
     current: Option<(Pairing, Records)>,
     keys: (Vec<JoinKey>, Seed),
@@ -89,7 +89,7 @@ struct Parted {
 
 impl Parted {
     /// Joins the next left rows of the pair of partitions being joined, or
-    /// takes up the next pair; the joined rows readied in batches.
+    /// takes up the next pair, the joined rows readied in batches.
     fn step(&mut self) -> Result<()> {
         if self.current.is_none() {
             self.current = self.taken_up()?;
@@ -175,7 +175,7 @@ impl Parted {
     }
 }
 
-/// Puts in `out` the joined row of `l` and `r`: their values of `columns`,
+/// Puts in `out` the joined row of `l` and `r`, their values of `columns`,
 /// the left's then the right's.
 fn put(out: &mut Batch, (l, r): (&Row, &Row), (left_columns, right_columns): &(Vec<usize>, Vec<usize>)) {
     let values = left_columns.iter().map(|&c| l.get(c)).chain(right_columns.iter().map(|&c| r.get(c)));

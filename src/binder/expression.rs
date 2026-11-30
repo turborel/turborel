@@ -297,7 +297,9 @@ impl Binder<'_> {
         };
         let (exprs, types) = self.arguments(&*f.0, args, scope)?;
         let t = f.0.return_type(&types)?;
-        Ok((Expr::Call(f, exprs), t))
+        // [ISO/IEC 9075-2:2023 §6.33 GR7c] a fold bound to its declared type.
+        let called = f.0.typed(&types).unwrap_or(f);
+        Ok((Expr::Call(called, exprs), t))
     }
 
     /// [ISO/IEC 9075:1992 §6.13] `<concatenation>` of character or binary
@@ -585,6 +587,6 @@ pub(super) fn nondeterministic_source(item: &str, what: &str) -> SqlError {
 /// that makes a call of the set function `name` a potential source of
 /// non-determinism. Such are ANY_VALUE, ARRAY_AGG and LISTAGG, and of
 /// others there is none.
-fn possibly_nondeterministic(name: &str) -> Option<&'static str> {
+pub(super) fn possibly_nondeterministic(name: &str) -> Option<&'static str> {
     [(ANY_VALUE, "ap"), (ARRAY_AGG, "ar"), (LISTAGG, "as")].into_iter().find(|(f, _)| *f == name).map(|(_, item)| item)
 }

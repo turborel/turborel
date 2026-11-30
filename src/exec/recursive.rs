@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §7.17 GR2c ii] The rows of a member of a
-//! recursive stratum: its members' plans evaluated over their work tables
+//! recursive stratum, its members' plans evaluated over their work tables
 //! until a fixpoint is reached, then the member's result, all of it found
 //! as the query opens, as a grouping's is.
 //!
@@ -33,11 +33,11 @@ use crate::spill::norm_row;
 use crate::storage::Row;
 use crate::txn::{TxId, checked};
 
-/// \[DESIGN\] The default of EXECUTOR.MAX_ITERATIONS: the most iterations
+/// \[DESIGN\] The default of EXECUTOR.MAX_ITERATIONS, the most iterations
 /// a recursive query takes before it is refused.
 pub const DEFAULT_MAX_ITERATIONS: usize = 1_000_000;
 
-/// The rows of a work table: a member's after the last iteration, shared
+/// The rows of a work table, a member's after the last iteration, shared
 /// by every plan that reads it.
 #[derive(Clone)]
 pub struct WorkRows(Arc<Mutex<HeldRows<Row>>>);
@@ -132,7 +132,7 @@ fn evaluated(plans: &[Plan], work: &[WorkRows], db: &Db, tx: TxId) -> Result<Vec
 }
 
 /// The rows of the member whose query is the UNION of `anchor` and `step`,
-/// `distinct` if UNION DISTINCT: `anchor`'s, then `step`'s over the rows
+/// `distinct` if UNION DISTINCT. They are `anchor`'s, then `step`'s over the rows
 /// last added, until it adds none.
 fn delta((anchor, step): (Plan, &Plan), distinct: bool, db: &Db, tx: TxId) -> Result<HeldRows<Row>> {
     let limit = db.settings.count(MAX_ITERATIONS);
@@ -145,7 +145,7 @@ fn delta((anchor, step): (Plan, &Plan), distinct: bool, db: &Db, tx: TxId) -> Re
         within(iterations, limit)?;
         let last = WorkRows::new(new);
         new = added(execute(given(step.clone(), std::slice::from_ref(&last)), db, tx), &mut seen, db)?;
-        // Each row moved, not the list appended: its rows then join the
+        // Each row is moved, not the list appended, so its rows join the
         // segments `all` holds, which a list appended a segment an
         // iteration would not.
         for row in last.into_rows()? {
@@ -155,7 +155,7 @@ fn delta((anchor, step): (Plan, &Plan), distinct: bool, db: &Db, tx: TxId) -> Re
     Ok(all)
 }
 
-/// The rows of `rows`, held: of those `seen` is given, each not added
+/// The rows of `rows`, held. Of those `seen` is given, each not added
 /// before alone, and added to it.
 fn added(rows: RowIter, seen: &mut Option<Bag>, db: &State) -> Result<HeldRows<Row>> {
     let mut out = HeldRows::new(db.list_space());
@@ -186,7 +186,7 @@ fn within(iterations: usize, limit: usize) -> Result<()> {
 }
 
 /// `plan`, each work table of its stratum given the rows of its member's
-/// of `work`: not those of a recursive query in it, of a stratum of its own.
+/// of `work`, but not those of a recursive query in it, of a stratum of its own.
 fn given(mut plan: Plan, work: &[WorkRows]) -> Plan {
     give(&mut plan, work);
     plan

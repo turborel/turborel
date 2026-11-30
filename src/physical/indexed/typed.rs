@@ -1,9 +1,10 @@
 //! \[DESIGN\] The declared type of a column of a plan an index join's
 //! values come from, which an index places among its keys only if of its
-//! column's kind (`alike`). Of an UNNEST, an element's is its collection's
-//! element type [ISO/IEC 9075-2:2023 §7.6 SR8n]; of a grouping, a set
-//! function's its result type of its argument's; of a projection, a sum
-//! or difference of exact numbers is exact (RULES.md D774).
+//! column's kind (`alike`). Of an UNNEST, an element's type is its
+//! collection's element type [ISO/IEC 9075-2:2023 §7.6 SR8n]. Of a
+//! grouping, a set function's type is its result type of its argument's.
+//! Of a projection, a sum or difference of exact numbers is exact (RULES.md
+//! D774).
 
 use crate::logical::{AggCall, Expr, LogicalPlan, Unnest};
 use crate::physical::PhysicalPlanner;
@@ -46,10 +47,11 @@ impl PhysicalPlanner<'_> {
         }
     }
 
-    /// The type of `e`'s values over `input`'s rows, if known: a column's,
-    /// a constant's (`constant_type`) or a slot's, a CAST's target, a function's result of
-    /// its arguments' types, a subquery's column's of its plan, or of a sum
-    /// or difference of exact numbers an exact number.
+    /// The type of `e`'s values over `input`'s rows, if known. It is known
+    /// of a column, a constant (`constant_type`) or a slot, of a CAST as its
+    /// target, of a function as its result of its arguments' types, and of
+    /// a subquery as its column's in its plan. A sum or difference of exact
+    /// numbers is an exact number.
     fn expr_type(&self, e: &Expr, input: &LogicalPlan) -> Option<DataType> {
         if let Expr::Column(c) = e {
             return self.column_type(input, *c);
@@ -75,10 +77,10 @@ impl PhysicalPlanner<'_> {
         matches!((&of_a, &of_b), (DataType::Exact { .. }, DataType::Exact { .. })).then_some(of_a)
     }
 
-    /// The type of column `column` of the UNNEST `u`: its input's, or its
-    /// collection's element type, or a field's of a row type spread over
-    /// columns, as a lateral derived table's rows are (RULES.md D778); none
-    /// of its ordinal, a JSON table's or a GRAPH_TABLE's.
+    /// The type of column `column` of the UNNEST `u`. It is its input's, or
+    /// its collection's element type, or a field's of a row type spread over
+    /// columns, as a lateral derived table's rows are (RULES.md D778). It is
+    /// none of its ordinal, a JSON table's or a GRAPH_TABLE's.
     fn unnested_type(&self, u: &Unnest<LogicalPlan>, column: usize) -> Option<DataType> {
         let Some(mut at) = column.checked_sub(u.input.width()) else { return self.column_type(&u.input, column) };
         if u.json.is_some() || u.graph.is_some() {
@@ -120,10 +122,10 @@ fn element_type(of: &DataType) -> Option<DataType> {
     Some(m.element.clone())
 }
 
-/// The type of the constant `value`, if known: of a collection, as an
-/// SQL variable or a host array is once its slot is filled (RULES.md
-/// D836), the collection type of its elements' type, if each element not
-/// null is of one kind; else a value's own (`exec::slot_type`).
+/// The type of the constant `value`, if known. A collection, as an SQL
+/// variable or a host array is once its slot is filled (RULES.md D836),
+/// has the collection type of its elements' type, if each element not null
+/// is of one kind. Any other value has its own (`exec::slot_type`).
 fn constant_type(value: &Value) -> Option<DataType> {
     if let Value::Array(each) = value {
         return Some(DataType::array(elements_type(each)?, u32::try_from(each.len()).ok()?));

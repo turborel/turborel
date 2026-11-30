@@ -1,9 +1,9 @@
 //! \[EXTENSION\] The authentication mechanisms extensions bring (RULES.md
-//! D169): a mechanism no authenticator of the server has is asked of the
-//! extensions of the database served, so CREATE EXTENSION of one with an
+//! D169). A mechanism no authenticator of the server has is asked of the
+//! extensions of the database served. So CREATE EXTENSION of one with an
 //! AUTHENTICATOR makes its mechanism one clients may ask for, and DROP
 //! EXTENSION takes it away. Each exchange is a conversation with the
-//! extension's program on a process of its own; the user it accepts is the
+//! extension's program in a process of its own. The user it accepts is the
 //! user the client named.
 
 use std::sync::Arc;
@@ -13,8 +13,8 @@ use turborel::plugin::bridge::auth::{AuthStep, Connecting, PluginAuthenticator, 
 
 use crate::auth::{Authenticator, Exchange, Peer, Step};
 
-/// What an extension's mechanism is named, as the server tells of it: the
-/// name the client asked for is the extension's.
+/// What an extension's mechanism is named, as the server tells of it. The
+/// name the client asked for is the extension's own.
 const MECHANISM: &str = "extension";
 
 /// The authenticator of `mechanism` an extension of `db` brings, if one
@@ -58,7 +58,7 @@ impl Exchange for Begun {
     }
 }
 
-/// An exchange the program could not begin: refused at its first step.
+/// An exchange the program could not begin, refused at its first step.
 struct Failed(String);
 
 impl Exchange for Failed {
@@ -71,7 +71,7 @@ impl Exchange for Failed {
 mod tests {
     use super::*;
 
-    /// Verifies: [EXTENSION] RULES.md D169: an exchange an extension's
+    /// Verifies: [EXTENSION] RULES.md D169. An exchange an extension's
     /// program could not begin is refused at its first step, with why.
     #[test]
     fn an_exchange_not_begun_is_refused() {

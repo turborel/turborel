@@ -1,7 +1,8 @@
-//! \[DESIGN\] Set functions computed over a table read a batch at a time
-//! (RULES.md D31, `TableStorage::scan_batches`): the same results as row by
-//! row, of either layout, frozen rows changed among them; and the rows they
-//! read counted as read, for serializability.
+//! \[DESIGN\] Set functions, groupings, projections and DISTINCT computed
+//! over a table read a batch at a time (RULES.md D31,
+//! `TableStorage::scan_batches`). They give the same results as row by
+//! row, of either layout, frozen rows changed among them, and the rows
+//! they read are counted as read, for serializability.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -11,14 +12,14 @@ mod runs;
 
 use crate::common::{both_ways, exec, rows, sorted};
 
-/// The rows written: K, a key; G, one of 7 groups; S, a text, null for
-/// every 11th; N, a number in the order the rows were written, null for
-/// every 13th.
+/// How many rows each table is written. K is a key and G one of 7 groups.
+/// S is a text, null for every 11th row. N is K divided by 10, so in the
+/// order the rows were written, null for every 13th row.
 const ROWS: i64 = 6000;
 
-/// Tables R, of the row store, and C, of the column store in groups of 2048, of
-/// schema A, alike: written, their rows frozen, then some changed,
-/// deleted and added, in each.
+/// Tables R, of the row store, and C, of the column store in groups of
+/// 2048, of schema A, alike. Each is written and its rows frozen, then
+/// some are changed, deleted and added.
 fn both(db: &Database) -> Session {
     db.set_job_policy(JobPolicy::Manual).unwrap();
     db.schema(
@@ -91,11 +92,12 @@ fn answers(s: &Session, table: &str) -> Vec<Vec<String>> {
     QUERIES.iter().map(|q| rows(s, &q.replace("{t}", table)).unwrap()).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D31, set functions read by batches: COUNT,
+/// Verifies: [DESIGN] RULES.md D31, set functions read by batches. COUNT,
 /// SUM, AVG, MIN and MAX of no GROUP BY, of a table of each layout, give
-/// what they give row by row: nulls left out, frozen rows changed, deleted
-/// and added to, under filters a scan is told and not, none matched; and
-/// a SUM over an expression agrees with one over the column.
+/// what they give row by row. Nulls are left out, and frozen rows are
+/// changed, deleted and added to, under filters a scan is told and not,
+/// and of none matched. A SUM over an expression agrees with one over the
+/// column.
 #[test]
 fn set_functions_by_batch_answer_as_row_by_row() {
     let db = Database::new();
@@ -111,7 +113,7 @@ fn set_functions_by_batch_answer_as_row_by_row() {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, D29, D448, serializability under
-/// batches: a set function read by batches counts the columns of the rows
+/// batches. A set function read by batches counts the columns of the rows
 /// it reads as read, so of two transactions one reading what the other
 /// changes, the reader committing second is refused (SQLCODE -911), in a
 /// table of either layout. A change that writes the value N already held
@@ -148,12 +150,13 @@ const GROUPED: [&str; 6] = [
     "SELECT G, SUM(N + 0), COUNT(DISTINCT S) FROM {t} GROUP BY G",
 ];
 
-/// Verifies: [DESIGN] RULES.md D31, grouped set functions read by batches:
-/// each group's set functions give what they give row by row, of a table
-/// of each layout, frozen rows changed among them, grouped by one column
-/// or two, nulls a group of their own, filtered or not, no row matched;
-/// and groups past the work area, their rows written and grouped as row
-/// by row groups them, given in the order their first rows came.
+/// Verifies: [DESIGN] RULES.md D31, grouped set functions read by batches.
+/// Each group's set functions give what they give row by row, of a table
+/// of each layout, frozen rows changed among them. They are grouped by one
+/// column or two, nulls a group of their own, filtered or not, and of no
+/// row matched. Groups past the work area have their rows written and
+/// grouped as row by row groups them. Of the row store they come in the
+/// order their first rows came.
 #[test]
 fn groups_by_batch_answer_as_row_by_row() {
     let db = Database::new();
@@ -164,11 +167,11 @@ fn groups_by_batch_answer_as_row_by_row() {
     off_alike(&a, &GROUPED);
     assert_eq!(columns[1].len(), 100, "97 texts, 'changed', 'new' and null");
     assert!(columns[4].is_empty(), "no row, no group");
-    // One group for each row: past a work area of 64 KiB.
+    // One group for each row is past a work area of 64 KiB.
     exec(&a, "SET MEMORY.WORK_BYTES = 65536").unwrap();
     let many = "SELECT K, COUNT(*), SUM(N) FROM {t} GROUP BY K";
     assert_eq!(sorted(&a, &many.replace("{t}", "C")), sorted(&a, &many.replace("{t}", "R")));
-    // A table of rows gives its batches in the order of its scan: its
+    // A table of rows gives its batches in the order of its scan, so its
     // groups by batch come in the order row by row gives them.
     let by_row: Vec<String> = rows(&a, "SELECT K, COUNT(*), SUM(N), SUM(N + 0) FROM R GROUP BY K")
         .unwrap()
@@ -178,10 +181,11 @@ fn groups_by_batch_answer_as_row_by_row() {
     assert_eq!(rows(&a, &many.replace("{t}", "R")).unwrap(), by_row);
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D38: grouped by batch, datetimes and
-/// intervals make the groups they make row by row: dates, intervals, and
-/// timestamps of one instant written at two time zones, one group; made
-/// distinct, and joined past the work area, alike.
+/// Verifies: [DESIGN] RULES.md D31, D38. Grouped by batch, datetimes and
+/// intervals make the groups they make row by row. These are dates,
+/// intervals, and timestamps of one instant written at two time zones,
+/// which make one group. Made distinct, and joined past the work area,
+/// they are alike too.
 #[test]
 fn datetimes_group_by_batch_as_row_by_row() {
     let db = Database::new();
@@ -207,10 +211,10 @@ fn datetimes_group_by_batch_as_row_by_row() {
         a.run(&format!("INSERT INTO T VALUES {}", values.join(", "))).unwrap();
     }
     a.commit().unwrap();
-    // Of W, its groups' counts only: which of the instant's two spellings
-    // a group gives is its first row's, and the maintenance thread may
-    // freeze the table's rows between two queries, which then read them
-    // in another order.
+    // Of W, only its groups' counts are compared. Which of the instant's
+    // two spellings a group gives is its first row's, and the maintenance
+    // thread may freeze the table's rows between two queries, which then
+    // read them in another order.
     let shown = |column: &str| if column == "W" { "COUNT(*)".to_owned() } else { column.to_owned() };
     for column in ["D", "I", "W"] {
         let by_batch = sorted(&a, &format!("SELECT {}, COUNT(*) FROM T GROUP BY {column}", shown(column)));
@@ -236,7 +240,7 @@ fn datetimes_group_by_batch_as_row_by_row() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D31, [X3.135-1986 §5.9 GR5]: a filter that
+/// Verifies: [DESIGN] RULES.md D31, [X3.135-1986 §5.9 GR5]. A filter that
 /// can raise an error raises it by batch as row by row, judged whole a row
 /// at a time, not narrowed first by its conjuncts judged over vectors.
 #[test]
@@ -264,13 +268,13 @@ const PROJECTIONS: [&str; 10] = [
     "SELECT K, (SELECT COUNT(*) FROM {t} WHERE K < 3) FROM {t} WHERE K < 5",
 ];
 
-/// Verifies: [DESIGN] RULES.md D31, projections read by batches: of a table
-/// of the column store, columns and constants give the rows a table of
-/// ROWS gives, frozen rows changed among them, filtered or not, none
-/// matched; expressions of them, arithmetic, functions, CAST and CASE,
-/// each of a row of the values it reads, alike, nulls among them; one of a
-/// subquery, made row by row, alike; one that raises an error raises it;
-/// and a cursor reading a few of its rows reads them.
+/// Verifies: [DESIGN] RULES.md D31, projections read by batches. Of a
+/// table of the column store, columns and constants give the rows a table
+/// of the row store gives, frozen rows changed among them, filtered or
+/// not, and of none matched. Expressions of them, arithmetic, functions,
+/// CAST and CASE, nulls among their values, are alike. One of a subquery,
+/// made row by row, is alike. One that raises an error raises it, and a
+/// cursor reading a few of its rows reads them.
 #[test]
 fn projections_by_batch_answer_as_row_by_row() {
     let db = Database::new();
@@ -294,9 +298,9 @@ fn projections_by_batch_answer_as_row_by_row() {
     a.commit().unwrap();
 }
 
-/// Filters a scan is told, each beside one alike that it is not told, its
-/// columns in expressions: `{s}`, `{k}`, `{n}` and `{g}` the columns S, K,
-/// N and G.
+/// Filters a scan is told, each beside one alike that it is not told. In
+/// them `{s}`, `{k}`, `{n}` and `{g}` stand for the columns S, K, N and G,
+/// held in expressions.
 const TOLD: [&str; 8] = [
     "{s} LIKE 's1%'",
     "{s} LIKE 'changed'",
@@ -308,7 +312,7 @@ const TOLD: [&str; 8] = [
     "{k} BETWEEN 100 AND 200 AND {s} LIKE 's1%' AND {g} NOT IN (2, 4)",
 ];
 
-/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.13, §5.14, §5.18]:
+/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.13, §5.14, §5.18].
 /// LIKE of a constant pattern, an escape among them, NOT IN, and OR of
 /// one column, told a scan, skipping the blocks they cannot match, keep
 /// the rows the same filter keeps of every row, in a table of either
@@ -332,7 +336,7 @@ fn filters_told_a_scan_keep_the_rows_they_would() {
     }
 }
 
-/// DISTINCT and UNION queries: `{t}` the table, R or C.
+/// DISTINCT and UNION queries, `{t}` the table, R or C.
 const DISTINCTS: [&str; 14] = [
     "SELECT DISTINCT G FROM {t}",
     "SELECT DISTINCT S, G FROM {t}",
@@ -351,14 +355,14 @@ const DISTINCTS: [&str; 14] = [
 ];
 
 /// Verifies: [DESIGN] RULES.md D31, D38 [X3.135-1986 §5.25 GR2, GR5, §8.3
-/// GR2b]: a DISTINCT of columns, and a UNION of them, read by batches,
-/// grouped, gives the rows DISTINCT
-/// gives row by row, of a table of either store, in the same order of the
-/// row store's, whose scan gives its rows in one order either way: nulls
-/// alike, a column twice, filtered, none matched, of a subquery; UNION of
-/// operands filtered, of nulls, three of both stores, UNION ALL counted;
-/// of an expression, row by row, alike; past the work area, the rows not
-/// held partitioned, alike.
+/// GR2b]. A DISTINCT of columns, and a UNION of them, read by batches and
+/// grouped, gives the rows DISTINCT gives row by row, of a table of either
+/// store. Of the row store, whose scan gives its rows in one order either
+/// way, the order is the same too. The cases are nulls, a column twice, a
+/// filter, none matched and a subquery; a UNION of operands filtered, of
+/// nulls, and of three of both stores; UNION ALL counted; and an
+/// expression. Past the work area, the rows not held are partitioned, and
+/// the result is alike.
 #[test]
 fn distinct_by_batch_answers_as_row_by_row() {
     let db = Database::new();
@@ -395,11 +399,12 @@ fn distinct_by_batch_answers_as_row_by_row() {
 }
 
 /// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.9 GR1, GR4, GR5, §5.8
-/// GR1]: set functions of expressions evaluated a vector at a time give
-/// what they give row by row, of a table of either store: arithmetic and
-/// negation, nulls among their operands, grouped or not, filtered; one
-/// nested deeper than a vector's evaluation goes, a row at a time, alike;
-/// one that raises an error of a row raises it, grouped or not.
+/// GR1]. Set functions of expressions evaluated a vector at a time give
+/// what they give row by row, of a table of either store. The expressions
+/// are arithmetic and negation, nulls among their operands, grouped or
+/// not, filtered. One nested deeper than a vector's evaluation goes is
+/// evaluated a row at a time, alike. One that raises an error of a row
+/// raises it, grouped or not.
 #[test]
 fn set_functions_of_vectors_answer_as_row_by_row() {
     let db = Database::new();
@@ -423,13 +428,13 @@ fn set_functions_of_vectors_answer_as_row_by_row() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.9 GR1a i, GR1b i, §7.8 GR1]
-/// RULES.md D31: read by batches and row by row, of a table of either
+/// RULES.md D31. Read by batches and row by row, of a table of either
 /// store, a grouped table of 0 groups gives no row even of a select list
 /// of only set functions, by GROUP BY of no rows or HAVING that removes
-/// the single group; the single group of no rows HAVING keeps, and a query
-/// not grouped, of no rows, give one.
-/// Regression test (R-TEST-7): the grouped ones once gave a row of the set
-/// functions' values of no rows.
+/// the single group. The single group of no rows HAVING keeps, and a query
+/// not grouped, of no rows, give one. Regression test (R-TEST-7). Without
+/// the fix the grouped ones gave a row of the set functions' values of no
+/// rows.
 #[test]
 fn zero_groups_by_batch_give_no_row() {
     let db = Database::new();
@@ -450,7 +455,7 @@ fn zero_groups_by_batch_give_no_row() {
     }
 }
 
-/// Queries over projections of expressions, read as streams: `{t}` the
+/// Queries over projections of expressions, read as streams, `{t}` the
 /// table, R or C.
 const COMPUTED: [&str; 9] = [
     "SELECT DISTINCT G * 2, -N FROM {t} WHERE K < 1000",
@@ -465,13 +470,13 @@ const COMPUTED: [&str; 9] = [
 ];
 
 /// Verifies: [DESIGN] RULES.md D31, D15 [X3.135-1986 §5.25 GR2, GR5,
-/// §5.9]: a projection of expressions of a stream's columns is a stream,
-/// each expression evaluated of the rows a batch keeps, as integers, of
-/// values a vector at a time, or a row at a time: DISTINCT of it, a
-/// grouping, set functions, UNION ALL give what they give row by row, of a
-/// table of either store; one whose expression raises an error of a row
-/// raises it, and an EXISTS that stops at a row before the failing one
-/// raises none.
+/// §5.9]. A projection of expressions of a stream's columns is a stream.
+/// Each expression is evaluated of the rows a batch keeps, as integers,
+/// of values a vector at a time, or a row at a time. DISTINCT of it, a
+/// grouping, set functions and UNION ALL give what they give row by row,
+/// of a table of either store. One whose expression raises an error of a
+/// row raises it, and an EXISTS that stops at a row before the failing
+/// one raises none.
 #[test]
 fn projections_of_expressions_stream_as_row_by_row() {
     let db = Database::new();
@@ -492,13 +497,13 @@ fn projections_of_expressions_stream_as_row_by_row() {
     assert_eq!(both_ways(&a, stops), (vec!["5".to_owned()], vec!["5".to_owned()]));
 }
 
-/// Verifies: [DESIGN] RULES.md D1161: grouped by texts the column store
+/// Verifies: [DESIGN] RULES.md D1161. Grouped by texts the column store
 /// gives as codes of its dictionaries, groups are what the row store's
-/// texts make, at EXECUTOR.DEGREE 1 and in parallel: by two such columns,
-/// nulls a group of their own, a text and the same with trailing spaces
-/// one group; by three, past a work area of 64 KiB, the groups held and
-/// those written alike; and by a coded column beside one of integers,
-/// which is grouped as before.
+/// texts make, at EXECUTOR.DEGREE 1 and in parallel. By two such columns,
+/// nulls are a group of their own, and a text and the same with trailing
+/// spaces are one group. By three, past a work area of 64 KiB, the groups
+/// held and those written are alike. A coded column beside one of
+/// integers is grouped by values, not codes, alike.
 #[test]
 fn texts_coded_group_by_their_codes_as_the_texts_group() {
     let db = Database::new();

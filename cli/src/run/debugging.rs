@@ -1,6 +1,6 @@
-//! \[EXTENSION\] `\debug` run (RULES.md D1036): each word one call of the
-//! client's debugger (`turborel_client::debug`) on the current connection,
-//! and what it gave written as lines. A pause is written as its call
+//! \[EXTENSION\] `\debug` run (RULES.md D1036). Each word is one call of
+//! the client's debugger (`turborel_client::debug`) on the current
+//! connection, and what it gave is written as lines. A pause is written as its call
 //! stack, the innermost frame first, each with its routine, its line and
 //! column, and its parameters, variables and cursors.
 
@@ -16,9 +16,9 @@ use super::{Next, Shell, Statements};
 use crate::command::DebugCommand;
 use crate::format::cell;
 
-/// The part `typed` of a name, as SQL reads an `<identifier>`: within
-/// double quotes as written, each doubled quote one; else in upper case
-/// [ISO/IEC 9075-2:2023 §5.2].
+/// The part `typed` of a name, as SQL reads an `<identifier>` [ISO/IEC
+/// 9075-2:2023 §5.2]. Within double quotes it is as written, each doubled
+/// quote one. Else it is in upper case.
 fn identifier(typed: &str) -> String {
     match typed.strip_prefix('"').and_then(|t| t.strip_suffix('"')) {
         Some(delimited) => delimited.replace("\"\"", "\""),
@@ -26,13 +26,29 @@ fn identifier(typed: &str) -> String {
     }
 }
 
-/// The name `typed`, as SQL reads a `<schema qualified name>`: its schema
-/// before a period, if one is, each part read as an identifier is.
+/// The name `typed`, as SQL reads a `<schema qualified name>`. Its schema
+/// is before a period outside double quotes, if one is, and each part is
+/// read as an identifier.
 fn qualified(typed: &str) -> QualifiedName {
-    match typed.split_once('.') {
-        Some((schema, name)) => QualifiedName { auth: identifier(schema), ident: identifier(name) },
-        None => QualifiedName { auth: String::new(), ident: identifier(typed) },
+    match period(typed).map(|at| (typed.get(..at), typed.get(at.saturating_add(1)..))) {
+        Some((Some(schema), Some(name))) => QualifiedName { auth: identifier(schema), ident: identifier(name) },
+        Some(_) | None => QualifiedName { auth: String::new(), ident: identifier(typed) },
     }
+}
+
+/// Where in `typed` the first period outside double quotes is, if one is.
+/// A doubled quote within quotes closes and opens them again, so it keeps
+/// the period after it inside.
+fn period(typed: &str) -> Option<usize> {
+    let mut quoted = false;
+    for (at, c) in typed.char_indices() {
+        if c == '"' {
+            quoted = !quoted;
+        } else if c == '.' && !quoted {
+            return Some(at);
+        }
+    }
+    None
 }
 
 /// What `asked` gives of `connection`, written as lines, null values as
@@ -67,7 +83,7 @@ fn nothing_within(within: Option<Duration>) -> String {
     within.map_or_else(|| "No event.".to_owned(), |w| format!("No event within {} seconds.", w.as_secs_f64()))
 }
 
-/// A breakpoint: its number, routine, line and condition.
+/// A breakpoint, its number, routine, line and condition.
 fn breakpoint(b: &DebugBreakpoint) -> String {
     let line = format!("{} at {}.{} line {}", b.number, b.routine.auth, b.routine.ident, b.line);
     match &b.condition {
@@ -86,7 +102,7 @@ fn event(e: &Event, null: &str) -> String {
     }
 }
 
-/// A pause, as lines: why, then each frame, the innermost first.
+/// A pause, as lines. They say why, then each frame, the innermost first.
 fn stack(p: &Paused, null: &str) -> String {
     let mut lines = vec![match p.reason {
         Reason::Breakpoint(number) => format!("Paused at breakpoint {number}."),
@@ -129,5 +145,23 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
             Ok(text) => self.say(&text),
             Err(failure) => self.tell(&format!("\\debug: {failure}"), Next::Go),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies: [EXTENSION] RULES.md D1036 [ISO/IEC 9075-2:2023 §5.2]. A
+    /// routine's name is split at its first period outside double quotes,
+    /// each part read as an identifier. Regression test (R-TEST-7). A
+    /// period within a delimited schema name split it there.
+    #[test]
+    fn a_name_is_split_at_a_period_outside_quotes() {
+        let name = |auth: &str, ident: &str| QualifiedName { auth: auth.to_owned(), ident: ident.to_owned() };
+        assert_eq!(qualified("s.r"), name("S", "R"));
+        assert_eq!(qualified("r"), name("", "R"));
+        assert_eq!(qualified("\"a.b\".r"), name("a.b", "R"));
+        assert_eq!(qualified("\"a\"\".b\".\"r.s\""), name("a\".b", "r.s"));
     }
 }

@@ -1,8 +1,8 @@
-//! Paths, axes and predicates evaluated [XQuery §3.2, §3.3.2]: each step
-//! of a path evaluated with each node before it as its focus, the nodes
-//! it gives in document order each once [XQuery §3.2]; an axis's nodes
-//! read by the links of their tree in document order [XQuery §3.2.1.1],
-//! a reverse axis's positions counted from its last [XQuery §3.2.2].
+//! Paths, axes and predicates evaluated [XQuery §3.2, §3.3.2]. Each step
+//! of a path is evaluated with each node before it as its focus, the nodes
+//! it gives in document order each once [XQuery §3.2]. An axis's nodes are
+//! read by the links of their tree in document order [XQuery §3.2.1.1], and
+//! a reverse axis's positions are counted from its last [XQuery §3.2.2].
 
 use super::super::error::{ErrorCode, error};
 use super::super::library::op;
@@ -36,10 +36,10 @@ impl Evaluator<'_> {
         Ok(current)
     }
 
-    /// `E1/E2` of the nodes `input` of E1 and the step E2 [XQuery §3.2]:
-    /// E2 evaluated with each node as the focus, its nodes in document
-    /// order each once, or its atomic values in order; both,
-    /// err:XPTY0018.
+    /// `E1/E2` of the nodes `input` of E1 and the step E2 [XQuery §3.2].
+    /// E2 is evaluated with each node as the focus. It gives its nodes in
+    /// document order each once, or its atomic values in order, and both
+    /// are err:XPTY0018.
     fn step_of_nodes(&self, step: &StepOp, input: Vec<Node>, frame: &mut Frame) -> Result<Seq> {
         let size = input.len();
         let (mut found_nodes, mut atomics) = (Vec::new(), Vec::new());
@@ -63,8 +63,8 @@ impl Evaluator<'_> {
         Ok(atomics)
     }
 
-    /// A step evaluated in `focus` [XQuery §3.2.1]: an axis step of the
-    /// context node, or a filter expression.
+    /// A step evaluated in `focus` [XQuery §3.2.1], an axis step of the
+    /// context node or a filter expression.
     fn step(&self, step: &StepOp, frame: &mut Frame, focus: &Focus) -> Result<Seq> {
         match step {
             StepOp::Axis(axis, test, predicates) => {
@@ -94,15 +94,15 @@ impl Evaluator<'_> {
         }
     }
 
-    /// A filter expression [XQuery §3.3.2]: the items of its primary
+    /// A filter expression [XQuery §3.3.2], the items of its primary
     /// expression for which every predicate is true.
     pub(super) fn filter(&self, base: &Op, predicates: &[Op], frame: &mut Frame, focus: &Focus) -> Result<Seq> {
         let items = self.shared(base, frame, focus)?;
         self.predicates((*items).clone(), predicates, frame)
     }
 
-    /// `items` filtered by each predicate in turn [XQuery §3.2.2]: an item
-    /// kept if the predicate's value, evaluated with the item as the
+    /// `items` filtered by each predicate in turn [XQuery §3.2.2]. An item
+    /// is kept if the predicate's value, evaluated with the item as the
     /// focus, is a number equal to its position, or else if its effective
     /// boolean value is true.
     fn predicates(&self, mut items: Seq, predicates: &[Op], frame: &mut Frame) -> Result<Seq> {
@@ -123,21 +123,30 @@ impl Evaluator<'_> {
     }
 }
 
-/// The predicate truth value of `value` at `position` [XQuery §3.2.2]: of
-/// one number, whether it is equal to the position; else the effective
-/// boolean value.
+/// The predicate truth value of `value` at `position` [XQuery §3.2.2]. Of
+/// one number it is whether the number is equal to the position, and else
+/// the effective boolean value.
 fn truth_of(value: &[Item], position: usize) -> Result<bool> {
     if let [Item::Atomic(a)] = value
         && super::super::types::numeric(a.kind)
     {
+        // An integer's lexical form is read as the number it writes, so no
+        // `xs:integer` of the position is made for each item. One that
+        // `usize` does not read, a negative one or one past it, is compared
+        // as a number.
+        if a.kind.derives_from(AtomicType::Integer)
+            && let Ok(n) = a.lexical.parse::<usize>()
+        {
+            return Ok(n == position);
+        }
         return op::numeric_equal(a, &Atomic::new(AtomicType::Integer, position.to_string()));
     }
     ebv(value)
 }
 
 /// The root of the tree of the context node, a document node [XQuery
-/// §3.2]: no context item is err:XPDY0002, one not a node
-/// err:XPTY0020, a root no document node err:XPDY0050.
+/// §3.2]. No context item is err:XPDY0002, one not a node err:XPTY0020,
+/// and a root no document node err:XPDY0050.
 fn root_of(focus: &Focus) -> Result<Node> {
     let node = match &focus.item {
         Some(Item::Node(node)) => node,
@@ -180,7 +189,7 @@ fn along(tree: &Tree, id: NodeId, axis: Axis) -> Vec<NodeId> {
         Axis::Following => {
             let start = if attribute { Some(id) } else { tree.following(id) };
             match start {
-                Some(start) => tree.nodes().filter(|&n| n >= start && n != id && tree.kind(n) != Some(Kind::Attribute)).collect(),
+                Some(start) => tree.nodes_from(start).filter(|&n| n != id && tree.kind(n) != Some(Kind::Attribute)).collect(),
                 None => Vec::new(),
             }
         }
@@ -200,8 +209,8 @@ fn ancestors(tree: &Tree, id: NodeId, with_self: bool) -> Vec<NodeId> {
 }
 
 /// Whether node `id` of the tree of `node` passes `test` on `axis` [XQuery
-/// §3.2.1.2]: a name test of a node of the axis's principal kind and the
-/// name; a kind test as it matches.
+/// §3.2.1.2]. A name test passes a node of the axis's principal kind and
+/// the name. A kind test passes what it matches.
 fn passes(node: &Node, id: NodeId, axis: Axis, test: &StepTest) -> bool {
     let tree = node.tree();
     match test {

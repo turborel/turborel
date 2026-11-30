@@ -1,22 +1,20 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3] The routines that
-//! change a network, each a procedure written in Rust: those the text
-//! defines as procedures are invoked by CALL, those it defines as
-//! functions in a value expression that may invoke a function that
-//! possibly modifies SQL-data (RULES.md D125). Each reads
-//! the network's views, makes its change to the network read, checking in
-//! the order its Description gives, and writes the rows that changed.
+//! change a network, as `crate::spatial::routines` runs them.
 
 use std::sync::Arc;
 
-use super::{INTEGER, int_value, load, name_type, network_name, optional_geometry, required, save};
+use super::{load, name_type, network_name, optional_geometry, required, save};
 use crate::error::{Result, SqlState};
 use crate::functions::builtin::{Procedure, ProcedureContext};
-use crate::geometry::data_type_of;
-use crate::geometry::model::{Geom, Kind};
+use crate::geometry::model::Geom;
 use crate::spatial::network::heal::Heal;
 use crate::spatial::network::split::Split;
 use crate::spatial::network::{Network, fault};
+use crate::spatial::routines::{Param, Routine, Store, changed};
 use crate::value::{DataType, Value};
+
+/// How a routine reads and writes a network.
+const STORE: Store<Network> = Store { load, save };
 
 mod whole;
 
@@ -79,31 +77,15 @@ const ALL: [NetRoutine; 16] = [
 
 /// The routines, built in.
 pub fn procedures() -> Vec<Arc<dyn Procedure>> {
-    ALL.into_iter().map(|r| -> Arc<dyn Procedure> { Arc::new(r) }).collect()
+    crate::spatial::routines::procedures(&ALL)
 }
 
-/// Its kinds of parameter after the network's name.
-#[derive(Debug, Clone, Copy)]
-enum Param {
-    /// An INTEGER.
-    Int,
-    /// An ST_Point.
-    Point,
-    /// An ST_Curve.
-    Curve,
-    /// A topology's name.
-    Name,
-    /// An ST_GeomCollection.
-    Collection,
-}
-
-/// The rules of a null argument after the network's name, by position:
-/// the Description's 2d, then 2e.
+/// The rules of a null argument after the network's name, by position.
+/// They are the Description's 2d, then 2e.
 const NULL_RULES: [&str; 2] = ["2d", "2e"];
 
-impl NetRoutine {
-    /// Its name, as an identifier folds.
-    pub fn sql_name(self) -> &'static str {
+impl Routine for NetRoutine {
+    fn sql_name(self) -> &'static str {
         match self {
             Self::AddIsoNetNode => "ST_ADDISONETNODE",
             Self::MoveIsoNetNode => "ST_MOVEISONETNODE",
@@ -124,6 +106,61 @@ impl NetRoutine {
         }
     }
 
+    fn params(self) -> &'static [Param] {
+        match self {
+            Self::AddIsoNetNode => &[Param::Point],
+            Self::MoveIsoNetNode | Self::NewGeoLinkSplit | Self::ModGeoLinkSplit => &[Param::Int, Param::Point],
+            Self::RemIsoNetNode | Self::RemoveLink | Self::NewLogLinkSplit | Self::ModLogLinkSplit => &[Param::Int],
+            Self::AddLink => &[Param::Int, Param::Int, Param::Curve],
+            Self::ChangeLinkGeom => &[Param::Int, Param::Curve],
+            Self::NewLinkHeal | Self::ModLinkHeal => &[Param::Int, Param::Int],
+            Self::InitTopoNet => &[],
+            Self::LogiNetFromTGeo | Self::SpatNetFromTGeo => &[Param::Name],
+            Self::SpatNetFromGeom => &[Param::Collection],
+        }
+    }
+
+    fn is_function(self) -> bool {
+        matches!(
+            self,
+            Self::AddIsoNetNode
+                | Self::AddLink
+                | Self::NewLogLinkSplit
+                | Self::ModLogLinkSplit
+                | Self::NewGeoLinkSplit
+                | Self::ModGeoLinkSplit
+                | Self::NewLinkHeal
+        )
+    }
+
+    fn name_type() -> DataType {
+        name_type()
+    }
+
+    fn run(self, args: &[Value], cx: &mut dyn ProcedureContext) -> Result<Option<i32>> {
+        let name = network_name(args.first(), self.rule(), self == Self::InitTopoNet)?;
+        match self {
+            Self::InitTopoNet => whole::init(&name, cx).map(|()| None),
+            Self::LogiNetFromTGeo => whole::from_topology(&name, args, false, cx).map(|()| None),
+            Self::SpatNetFromTGeo => whole::from_topology(&name, args, true, cx).map(|()| None),
+            Self::SpatNetFromGeom => whole::from_geometry(&name, args, cx).map(|()| None),
+            Self::AddIsoNetNode
+            | Self::MoveIsoNetNode
+            | Self::RemIsoNetNode
+            | Self::AddLink
+            | Self::ChangeLinkGeom
+            | Self::RemoveLink
+            | Self::NewLogLinkSplit
+            | Self::ModLogLinkSplit
+            | Self::NewGeoLinkSplit
+            | Self::ModGeoLinkSplit
+            | Self::NewLinkHeal
+            | Self::ModLinkHeal => changed(cx, &STORE, (&name, self.rule()), |net| self.edit(net, args)),
+        }
+    }
+}
+
+impl NetRoutine {
     /// The subclause of its Description.
     fn rule(self) -> &'static str {
         match self {
@@ -146,35 +183,6 @@ impl NetRoutine {
         }
     }
 
-    /// Its parameters after the network's name.
-    fn params(self) -> &'static [Param] {
-        match self {
-            Self::AddIsoNetNode => &[Param::Point],
-            Self::MoveIsoNetNode | Self::NewGeoLinkSplit | Self::ModGeoLinkSplit => &[Param::Int, Param::Point],
-            Self::RemIsoNetNode | Self::RemoveLink | Self::NewLogLinkSplit | Self::ModLogLinkSplit => &[Param::Int],
-            Self::AddLink => &[Param::Int, Param::Int, Param::Curve],
-            Self::ChangeLinkGeom => &[Param::Int, Param::Curve],
-            Self::NewLinkHeal | Self::ModLinkHeal => &[Param::Int, Param::Int],
-            Self::InitTopoNet => &[],
-            Self::LogiNetFromTGeo | Self::SpatNetFromTGeo => &[Param::Name],
-            Self::SpatNetFromGeom => &[Param::Collection],
-        }
-    }
-
-    /// Whether the text defines it as a function, of an INTEGER result.
-    pub fn is_function(self) -> bool {
-        matches!(
-            self,
-            Self::AddIsoNetNode
-                | Self::AddLink
-                | Self::NewLogLinkSplit
-                | Self::ModLogLinkSplit
-                | Self::NewGeoLinkSplit
-                | Self::ModGeoLinkSplit
-                | Self::NewLinkHeal
-        )
-    }
-
     /// The integer argument at `k`, which is not null [Description 2d,
     /// 2e].
     fn int(self, args: &[Value], k: usize) -> Result<i32> {
@@ -189,7 +197,7 @@ impl NetRoutine {
     }
 
     /// Its change of `net`, of its arguments `args`, the network's name
-    /// first; the identifier it returns, if it returns one.
+    /// first. It returns the identifier the routine returns, if any.
     fn edit(self, net: &mut Network, args: &[Value]) -> Result<Option<i32>> {
         let geom = |k: usize| optional_geometry(args.get(k));
         Ok(match self {
@@ -210,68 +218,5 @@ impl NetRoutine {
             Self::ModLinkHeal => net.heal((self.int(args, 1)?, self.int(args, 2)?), Heal::Modify)?,
             Self::InitTopoNet | Self::LogiNetFromTGeo | Self::SpatNetFromTGeo | Self::SpatNetFromGeom => None,
         })
-    }
-
-    /// It run of `args` in `cx`: the identifier it returns, if any.
-    fn run(self, args: &[Value], cx: &mut dyn ProcedureContext) -> Result<Option<i32>> {
-        let name = network_name(args.first(), self.rule())?;
-        match self {
-            Self::InitTopoNet => whole::init(&name, cx).map(|()| None),
-            Self::LogiNetFromTGeo => whole::from_topology(&name, args, false, cx).map(|()| None),
-            Self::SpatNetFromTGeo => whole::from_topology(&name, args, true, cx).map(|()| None),
-            Self::SpatNetFromGeom => whole::from_geometry(&name, args, cx).map(|()| None),
-            Self::AddIsoNetNode
-            | Self::MoveIsoNetNode
-            | Self::RemIsoNetNode
-            | Self::AddLink
-            | Self::ChangeLinkGeom
-            | Self::RemoveLink
-            | Self::NewLogLinkSplit
-            | Self::ModLogLinkSplit
-            | Self::NewGeoLinkSplit
-            | Self::ModGeoLinkSplit
-            | Self::NewLinkHeal
-            | Self::ModLinkHeal => {
-                let before = load(cx, &name)?;
-                let mut after = before.clone();
-                let made = self.edit(&mut after, args)?;
-                save(cx, &name, (&before, &after))?;
-                Ok(made)
-            }
-        }
-    }
-}
-
-/// The type of parameter `p`.
-fn type_of(p: Param) -> DataType {
-    match p {
-        Param::Int => INTEGER,
-        Param::Point => data_type_of(Kind::Point),
-        Param::Curve => data_type_of(Kind::Curve),
-        Param::Name => name_type(),
-        Param::Collection => data_type_of(Kind::GeomCollection),
-    }
-}
-
-impl Procedure for NetRoutine {
-    fn name(&self) -> &str {
-        self.sql_name()
-    }
-
-    fn parameters(&self, count: usize) -> Option<Vec<DataType>> {
-        let params = self.params();
-        (count == params.len().saturating_add(1)).then(|| std::iter::once(name_type()).chain(params.iter().map(|p| type_of(*p))).collect())
-    }
-
-    fn returns(&self, count: usize) -> Option<DataType> {
-        (self.is_function() && self.parameters(count).is_some()).then_some(INTEGER)
-    }
-
-    fn call(&self, args: &[Value], cx: &mut dyn ProcedureContext) -> Result<()> {
-        self.run(args, cx).map(|_| ())
-    }
-
-    fn evaluate(&self, args: &[Value], cx: &mut dyn ProcedureContext) -> Result<Value> {
-        Ok(self.run(args, cx)?.map_or(Value::Null, int_value))
     }
 }

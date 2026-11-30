@@ -2,7 +2,7 @@
 
 How Turborel's releases are numbered and named, and what each kind of
 release may change. The files a database is kept in and the wire protocol
-have version numbers of their own; this file lists them.
+have version numbers of their own, and this file lists them.
 
 [Release numbers](#release-numbers) · [Alpha](#alpha) ·
 [Compatibility](#compatibility) · [Codenames](#codenames) ·
@@ -13,37 +13,39 @@ have version numbers of their own; this file lists them.
 
 ## Release numbers
 
-A release is numbered **MAJOR.MINOR.PATCH**, as in
+A release is numbered MAJOR.MINOR.PATCH, as in
 [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). One
-number is the version of every part of turborel at once: the library, the
-protocol, the client, the server, `turboreld`, the command-line client and
-the crates they rest on. They are released together, and a client and a
+number is the version of every part of Turborel at once. That is the
+library, the protocol, the client, the server, `turboreld`, the
+command-line client and the crates they rest on. They are released together, and a client and a
 server of the same release always work together.
 
 ## Alpha
 
-Turborel is in alpha, version **0.0.0**, until its first release. While
+Turborel is in alpha, version 0.0.0, until its first release. While
 its version is 0.y.z nothing is promised. SQL's behaviour, settings, the
 Rust API, the protocol and the files a database is kept in may change in
-any release. A renamed setting is renamed in place, with no alias. A database made by
-one may not open with another, and is made again from its SQL.
+any release. A renamed setting is renamed in place, with no alias. A
+database made by one release may not open with another, and is made again
+from its SQL.
 
-The first stable release is **1.0.0**.
+The first stable release is 1.0.0.
 
 ## Compatibility
 
 From 1.0.0, what a release may change follows from its number:
 
-- **PATCH** (1.0.0 to 1.0.1) fixes what is wrong. It adds nothing, and
+- A PATCH release (1.0.0 to 1.0.1) fixes what is wrong. It adds nothing, and
   changes no file format, no protocol version, nothing the Rust API
   offers, and no SQL that ran correctly before.
-- **MINOR** (1.0.1 to 1.1.0) adds, and keeps what was: SQL, settings, API
-  items, protocol capabilities (exchanged in Hello and Ready, so a client
-  and a server agree on the ones both have). A database kept by one
+- A MINOR release (1.0.1 to 1.1.0) adds, and keeps what was. That covers
+  SQL, settings, API items and protocol capabilities, which are exchanged
+  in Hello and Ready so that a client and a server agree on the ones both
+  have. A database kept by one
   release of a major version opens with every later release of that major
   version.
-- **MAJOR** (1.4.2 to 2.0.0) may change anything: a file format, the
-  protocol's version, the Rust API, how a statement behaves. Its release
+- A MAJOR release (1.4.2 to 2.0.0) may change anything, whether a file
+  format, the protocol's version, the Rust API or how a statement behaves. Its release
   says how a database is brought from the major version before to it.
 
 ## Codenames
@@ -69,8 +71,7 @@ Each format is written with its version where it is kept, and checked when
 read. A version a release doesn't know is refused, never guessed at.
 During alpha every version is 1, and a format may change without its
 version changing, so a database made by one build may not open with
-another. From 1.0.0
-a change that a reader of the version before cannot read takes a new
+another. From 1.0.0 a change that a reader of the version before cannot read takes a new
 version, and comes with a major release (see
 [Compatibility](#compatibility)).
 
@@ -143,13 +144,15 @@ all at its number:
 | Crate | Depends on |
 |---|---|
 | `turborel` | |
-| `turborel-lz4`, `turborel-aes`, `turborel-protocol` | `turborel` |
+| `turborel-jemalloc` | |
+| `turborel-lz4`, `turborel-aes`, `turborel-simd`, `turborel-protocol`, `turborel-plugin` | `turborel` |
 | `turborel-client` | `turborel`, `turborel-protocol` |
-| `turborel-server` | `turborel`, `turborel-protocol` |
-| `turboreld` | `turborel`, `turborel-server`, `turborel-lz4`, `turborel-aes` |
+| `turborel-server` | `turborel`, `turborel-protocol`, `turborel-replication` |
+| `turboreld` | `turborel`, `turborel-server`, `turborel-lz4`, `turborel-simd`, `turborel-aes`, and `turborel-jemalloc` by its feature `jemalloc`, on by default |
 | `turborel-cli` | `turborel`, `turborel-client` |
 
-`turborel-test-support` and `xtask` are not published (`publish = false`).
+`turborel-replication`, `turborel-test-support` and `xtask` are not
+published (`publish = false`).
 
 Every crate carries the license's text. The library's is the repository's
 `LICENSE`, and each other crate's folder links to it, which `cargo package`

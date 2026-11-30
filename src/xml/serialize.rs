@@ -1,18 +1,19 @@
 //! An XML value serialized as text by the XML output method
 //! [ISO/IEC 9075-14:2006 draft §10.15 GR11] [Serialization §5], after
-//! sequence normalization [Serialization §2]: atomic values as their
-//! lexical forms, adjacent ones a space apart, document nodes as their
-//! children, and no attribute alone.
+//! sequence normalization [Serialization §2]. Atomic values are written as
+//! their lexical forms, adjacent ones a space apart, and document nodes as
+//! their children. No attribute stands alone.
 //!
-//! \[GR10\] implementation-dependent: no CDATA section, no document type
-//! declaration, no URI escaping, no content type, no Unicode
-//! normalization and no character map. \[GR5\] Nothing is indented. Each
+//! \[GR10\] The implementation-dependent parameters write no CDATA section,
+//! no document type declaration, no URI escaping, no content type, no
+//! Unicode normalization and no character map. \[GR5\] Nothing is indented. Each
 //! character the text could not hold, or a parse would change, is a
 //! character reference [Serialization §5]; a name or a character the
 //! version cannot hold is an error [Serialization §5.1.1].
 //!
-//! \[DESIGN\] RULES.md D106: each tree is walked by its links, so nothing
-//! recurses; the namespace declarations written are kept on a stack.
+//! \[DESIGN\] Each tree is walked by its links, so nothing recurses
+//! (RULES.md D106). The namespace declarations written are kept on a
+//! stack.
 
 use std::fmt::Write;
 
@@ -21,7 +22,7 @@ use super::sequence::{Item, Node, Sequence};
 use super::tree::{Kind, NodeId, QName, Tree, XML_PREFIX};
 use crate::error::{Code, Result, SqlError, SqlState};
 
-/// How a value is serialized: the parameters of [Serialization §3] that
+/// How a value is serialized, by the parameters of [Serialization §3] that
 /// SQL/XML sets [§10.15 GR4 to GR9].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Parameters {
@@ -50,6 +51,7 @@ pub struct Parameters {
 pub fn serialize(value: &Sequence, parameters: &Parameters) -> Result<String> {
     let mut writer = Writer { out: String::new(), parameters: *parameters, scope: Vec::new(), marks: Vec::new() };
     if parameters.declaration {
+        // Writing to a `String` cannot fail.
         let _ = write!(writer.out, "<?xml version=\"{}\" encoding=\"{}\"?>", parameters.version.number(), parameters.encoding);
     }
     let mut after_atomic = false;
@@ -78,7 +80,7 @@ fn unserializable(why: &str, rule: &str) -> SqlError {
         .with_state(SqlState::XQUERY_SERIALIZATION_ERROR)
 }
 
-/// A namespace binding written: its prefix, none for the default
+/// A namespace binding written, as its prefix, none for the default
 /// namespace, and its URI, empty to undeclare it.
 type Binding = (Option<Box<str>>, Box<str>);
 
@@ -93,8 +95,9 @@ struct Writer {
 }
 
 impl Writer {
-    /// A node of the value: a document node's children, or the node; no
-    /// attribute [Serialization §2].
+    /// A node of the value written. A document node writes its children,
+    /// and any other node itself. An attribute is refused [Serialization
+    /// §2].
     fn top(&mut self, node: &Node) -> Result<()> {
         let tree = node.tree();
         match node.kind() {
@@ -194,10 +197,11 @@ impl Writer {
     }
 
     /// The namespace declarations element `id`, of name `name`, writes,
-    /// brought into scope: those it makes, or, if `first`, every binding
-    /// in its scope, less those already written; then one for each prefix
-    /// of its name or its attributes' names not bound to its URI, so a
-    /// parse of the text names them as the tree does [Serialization §5].
+    /// brought into scope. They are those it makes, or, if `first`, every
+    /// binding in its scope, less those already written. Then comes one for
+    /// each prefix of its name or its attributes' names not bound to its
+    /// URI, so a parse of the text names them as the tree does
+    /// [Serialization §5].
     fn declarations(&mut self, tree: &Tree, id: NodeId, first: bool, name: &QName) -> Result<Vec<Binding>> {
         let made: Vec<Binding> = if first {
             tree.in_scope(id).into_iter().filter(|(p, _)| *p != Some(XML_PREFIX)).map(|(p, u)| (p.map(Box::from), Box::from(u))).collect()
@@ -227,9 +231,9 @@ impl Writer {
         Ok(written)
     }
 
-    /// `prefix`, or the default namespace if none, bound to `uri` by
-    /// `written` or, failing it, by what is written, else bound so by a
-    /// declaration added to `written`; `xml` is bound already.
+    /// `prefix`, or the default namespace if none, bound to `uri`. It is
+    /// bound by `written`, or failing that by what is written, or else by a
+    /// declaration added to `written`. `xml` is bound already.
     fn require(&self, written: &mut Vec<Binding>, prefix: Option<&str>, uri: &str) -> Result<()> {
         if prefix == Some(XML_PREFIX) {
             return Ok(());
@@ -247,7 +251,7 @@ impl Writer {
     }
 
     /// The URI `prefix`, or the default namespace if none, is bound to in
-    /// what is written: empty if none is, or it is undeclared.
+    /// what is written, empty if none is or it is undeclared.
     fn bound(&self, prefix: Option<&str>) -> &str {
         self.scope.iter().rev().find(|(p, _)| p.as_deref() == prefix).map(|(_, u)| &**u).unwrap_or_default()
     }
@@ -342,14 +346,15 @@ impl Writer {
     /// [Serialization §5].
     fn character(&mut self, c: char) {
         if c.is_control() || c == '\u{2028}' {
+            // Writing to a `String` cannot fail.
             let _ = write!(self.out, "&#x{:X};", u32::from(c));
         } else {
             self.out.push(c);
         }
     }
 
-    /// A comment written [XML §2.5 [15]]: its content holds no `--`, ends
-    /// with no `-`, and holds only characters the version writes.
+    /// A comment written [XML §2.5 [15]]. Its content must hold no `--`,
+    /// end with no `-`, and hold only characters the version writes.
     fn comment(&mut self, content: &str) -> Result<()> {
         self.literal(content)?;
         if content.contains("--") || content.ends_with('-') {
@@ -361,9 +366,9 @@ impl Writer {
         Ok(())
     }
 
-    /// A processing instruction written [XML §2.6 [16]]: its target a
-    /// name, its content holding no `?>` and only characters the version
-    /// writes.
+    /// A processing instruction written [XML §2.6 [16]]. Its target must be
+    /// a name, and its content must hold no `?>` and only characters the
+    /// version writes.
     fn processing_instruction(&mut self, target: &str, content: &str) -> Result<()> {
         self.literal(content)?;
         if content.contains("?>") || !is_name(self.parameters.version, target) || target.contains(COLON) {

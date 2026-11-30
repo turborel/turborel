@@ -15,12 +15,12 @@ CREATE USER: make a user of the database *(extension)*
 
 ## DESCRIPTION
 
-CREATE USER makes a user: an authorization identifier that a client of
+CREATE USER makes a user. A user is an authorization identifier that a client of
 the server may prove it is, by the password given. The database keeps
 no password, only a verifier made of it, from which the password cannot
 be found sooner than by guessing.
 
-A user is a name a client signs in as; what it may do is the privileges
+A user is a name a client signs in as. What it may do is the privileges
 granted to its authorization identifier, as to any. A session the host
 program of an embedded database starts may be of any identifier, a user
 or not. Every client of a server proves it is a user, unless the
@@ -28,20 +28,20 @@ server's setting SERVER.TRUST_LOCAL is ON, not its default, which trusts a
 client of its own machine as whoever it says it is
 ([Users](../../operator/05-users.md)).
 
-The authorization identifier is an identifier: a regular one, such as
-`carol`, is folded to upper case, CAROL; a delimited one, such as
+The authorization identifier is an identifier. A regular one, such as
+`carol`, is folded to upper case, CAROL. A delimited one, such as
 `"carol"`, is taken as written. INFORMATION_SCHEMA.USERS lists the users
 to the owner, and to any other user itself alone.
 
-CREATE USER is made at once, apart from any transaction: no ROLLBACK
+CREATE USER is made at once, apart from any transaction, so no ROLLBACK
 undoes it.
 
 ## RULES
 
-1. The session has no transaction open: COMMIT or ROLLBACK first.
+1. The session has no transaction open. COMMIT or ROLLBACK first.
 2. Its user is the database's owner.
-3. No user has the identifier, and no role (see [CREATE ROLE](create-role.md)).
-4. The database has a credentials plug-in to make a verifier: a server
+3. No user has the identifier, and no role ([CREATE ROLE](create-role.md)).
+4. The database has a credentials plug-in to make a verifier. A server
    always has one.
 
 ## PRIVILEGES
@@ -99,7 +99,7 @@ turborel: SQLCODE -104 (SQLSTATE 42000): only the database's owner runs a user s
 ## STANDARD
 
 An extension. Which identifiers are authorization identifiers is
-implementation-defined [ISO/IEC 9075:1992 §5.4]; neither SQL-86 nor
+implementation-defined [ISO/IEC 9075:1992 §5.4]. Neither SQL-86 nor
 SQL-92 has a statement that makes one.
 
 ## SEE ALSO

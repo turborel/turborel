@@ -1,13 +1,13 @@
-//! What an updatable cursor's plan says of the rows of its table: the
-//! condition each must still satisfy, and the columns its order reads.
+//! What an updatable cursor's plan says of the rows of its table. That is
+//! the condition each must still satisfy, and the columns its order reads.
 
 use crate::error::{Code, Result, SqlError};
 use crate::logical::{Cond, LogicalPlan, SortKey, and_all, expr_columns};
 
 /// The condition the rows of an updatable cursor's table satisfy, over the
-/// rows of the table it reads: the conditions of the filters of `plan`
-/// below its select list, its WHERE clause's and its view's. A row must
-/// still satisfy it when the cursor reaches it (`db/scroll.rs`).
+/// rows of the table it reads. It joins the conditions of the filters of
+/// `plan` below its select list, its WHERE clause's and its view's. A row
+/// must still satisfy it when the cursor reaches it (`db/scroll.rs`).
 pub(super) fn row_condition(plan: &LogicalPlan) -> Option<Cond> {
     let mut conds = Vec::new();
     let mut node = plan;
@@ -42,8 +42,9 @@ pub(super) fn row_condition(plan: &LogicalPlan) -> Option<Cond> {
 }
 
 /// [ISO/IEC 9075:1992 §13.9 SR4] The columns of its table an updatable
-/// cursor's ORDER BY reads: those the keys of the Sort in its `plan` are
-/// made of, through the projections and filters between it and the table.
+/// cursor's ORDER BY reads. They are those the keys of the Sort in its
+/// `plan` are made of, through the projections and filters between it and
+/// the table.
 ///
 /// # Errors
 ///
@@ -55,7 +56,7 @@ pub(super) fn ordered_columns(plan: &LogicalPlan) -> Result<Vec<usize>> {
 }
 
 /// The keys of the Sort under the projections atop `plan`, and what it
-/// sorts; none if it has no Sort.
+/// sorts. It is `None` if there is no Sort.
 ///
 /// # Errors
 ///

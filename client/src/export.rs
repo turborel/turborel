@@ -1,8 +1,9 @@
-//! \[DESIGN\] Export (RULES.md D195, D975): a query's rows streamed from the
-//! server and written as they come, so memory holds a batch whatever the
-//! result's size, by a `Layout`: as delimited text (`Delimited`), CSV [RFC
-//! 4180] among it, or as native rows, the protocol's own frames, which
-//! `read_native` reads back, every value as it was, of whatever type.
+//! \[DESIGN\] Export (RULES.md D195, D975). A query's rows are streamed from
+//! the server and written as they come, so memory holds a batch whatever
+//! the result's size. A `Layout` writes them. It may write delimited text
+//! (`Delimited`), CSV [RFC 4180] among it. It may write native rows, the
+//! protocol's own frames, which `read_native` reads back, every value as
+//! it was, of whatever type.
 //!
 //! A large object comes whole if it is short (SERVER.LOB_INLINE_BYTES),
 //! else by its locator [ISO/IEC 9075-2:2023 §4.37.5]. Each one sent so is
@@ -40,12 +41,12 @@ pub enum ExportFormat {
     /// CSV [RFC 4180], with a header of the columns' names
     /// (`Delimited::csv`).
     Csv,
-    /// The protocol's frames: a Description, Rows, a Complete (`Native`).
+    /// The protocol's frames, a Description, Rows and a Complete (`Native`).
     Native,
 }
 
-/// \[DESIGN\] RULES.md D975: what reads the large objects of an export's
-/// rows, as a `Layout` writes them.
+/// \[DESIGN\] What reads the large objects of an export's rows, as a
+/// `Layout` writes them (RULES.md D975).
 pub trait Lobs {
     /// `lob`'s octets, a chunk at a time, each given to `each` in order. One
     /// held whole is given at once, one sent by its locator a chunk a
@@ -57,8 +58,8 @@ pub trait Lobs {
     fn chunks(&mut self, lob: &Lob, each: &mut dyn FnMut(&[u8]) -> io::Result<()>) -> io::Result<()>;
 }
 
-/// \[DESIGN\] RULES.md D975: how an export writes a query's rows to its
-/// output. A program may write any format by one.
+/// \[DESIGN\] How an export writes a query's rows to its output (RULES.md
+/// D975). A program may write any format by one.
 pub trait Layout {
     /// Writes what comes before the rows, given their columns.
     ///
@@ -111,7 +112,7 @@ pub fn holds_located(v: &Value) -> bool {
     }
 }
 
-/// Whether a value of `t` may hold a large object: one of a large object
+/// Whether a value of `t` may hold a large object. One of a large object
 /// type, or of a composite type of one. A client is not told a structured
 /// type's attributes, nor what an extension's value holds, so either may.
 pub(crate) fn may_hold_lob(t: &DataType) -> bool {
@@ -140,7 +141,7 @@ pub(crate) fn may_hold_lob(t: &DataType) -> bool {
 }
 
 /// `v`, each large object in it sent by its locator, depth first, given to
-/// `each` for the value to stand in its place; `v` itself if it holds none.
+/// `each` for the value to stand in its place. It is `v` itself if it holds none.
 ///
 /// # Errors
 ///
@@ -245,9 +246,9 @@ impl<S: Read + Write> Lobs for Reading<'_, S> {
 }
 
 impl<S: Read + Write> Connection<S> {
-    /// \[DESIGN\] RULES.md D195, D975: runs the query `sql` and writes its
-    /// rows to `out` as `format` says, as they come: how many. Its large
-    /// objects are written as their values.
+    /// \[DESIGN\] Runs the query `sql` and writes its rows to `out` as
+    /// `format` says, as they come, and returns how many (RULES.md D195,
+    /// D975). Its large objects are written as their values.
     ///
     /// # Errors
     ///

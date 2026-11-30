@@ -1,14 +1,14 @@
 //! [ISO/IEC 9075-2:2023 §4.26.2] The counterparts of a plan's columns in
 //! the base tables it reads. A column is a counterpart of the column a
 //! column reference that specifies it references, and so, in turn, of
-//! that column's counterpart: a projection that is a column reference, a
-//! grouping column, a column of either operand of a join, or a column a
-//! filter, an ordering, a window or a collection derived table passes on.
-//! Any other value, a set function's, a window function's, an element's,
-//! or a column of a set operation, which is specified by no column
-//! reference, has none. A view, bound into the plan of the query that
-//! reads it, is passed through, so each column found is of a leaf
-//! generally underlying table, a base table.
+//! that column's counterpart. Such a column is a projection that is a
+//! column reference, a grouping column, a column of either operand of a
+//! join, or a column a filter, an ordering, a window or a collection
+//! derived table passes on. Any other value has none, because no column
+//! reference specifies it. A set function's, a window function's, an
+//! element's and a set operation's columns are such. A view, bound into
+//! the plan of the query that reads it, is passed through. So each column
+//! found is of a leaf generally underlying table, a base table.
 //!
 //! What a view's column takes as its default is found from it [§11.5
 //! GR3d] (`binder/counterparts.rs`).
@@ -16,7 +16,7 @@
 use super::{Expr, LogicalPlan};
 use crate::catalog::QualifiedName;
 
-/// A column of a base table: the table, and the column's place in it.
+/// A column of a base table, the table and the column's place in it.
 pub type BaseColumn = (QualifiedName, usize);
 
 impl LogicalPlan {

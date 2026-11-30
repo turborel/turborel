@@ -1,10 +1,10 @@
 //! A replica's database kept in files, following its replica's log
-//! (RULES.md D57): opened to follow (`Database::open_following`), it
+//! (RULES.md D57). Opened to follow (`Database::open_following`), it
 //! recovers from its last checkpoint alone, never from the records of its
-//! log after it, which a view change may yet replace; its checkpoints,
-//! taken following, log nothing; and deposed, it is opened again in place
-//! (`Standby::reopen`), the same handle, sessions begun before refused
-//! as connections lost. The records its group knows committed past the
+//! log after it, which a view change may yet replace. Its checkpoints,
+//! taken following, log nothing. Deposed, it is opened again in place
+//! (`Standby::reopen`), the same handle, and sessions begun before are
+//! refused as connections lost. The records its group knows committed past the
 //! checkpoint (`Log::committed`) it follows as it opens (RULES.md D1413).
 
 use std::path::Path;
@@ -25,7 +25,7 @@ use crate::common::{exec, rows};
 /// The directory of the following database.
 const DIR: &str = "/db";
 
-/// A log storage giving one log, as a replica's driver gives its own: the
+/// A log storage giving one log, as a replica's driver gives its own. The
 /// database's directory holds no log of its own.
 struct Given(Arc<MemoryLog>);
 
@@ -142,13 +142,13 @@ fn last(log: &MemoryLog) -> Lsn {
     Lsn(log.end().0 - 1_u64)
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §5.1], D25: a database opened to
-/// follow, new, holds nothing and takes no change (SQLCODE -917); given
-/// the log, it takes a checkpoint, logging nothing to it, a transaction of
-/// its primary then open held; opened again from its files, it recovers
-/// from that checkpoint alone, none of the records after it applied
-/// though its log holds them, and follows from the first record of the
-/// transaction it held: given the records again, it holds what its
+/// Verifies: [DESIGN] RULES.md D57 [VRR §5.1], D25. A database opened to
+/// follow, new, holds nothing and takes no change (SQLCODE -917). Given
+/// the log, it takes a checkpoint, logging nothing to it, and holds a
+/// transaction of its primary then open. Opened again from its files, it
+/// recovers from that checkpoint alone, none of the records after it
+/// applied though its log holds them. It follows from the first record of
+/// the transaction it held. Given the records again, it holds what its
 /// primary holds, that transaction too once committed.
 #[test]
 fn a_following_database_recovers_from_its_checkpoint_alone() {
@@ -180,12 +180,12 @@ fn a_following_database_recovers_from_its_checkpoint_alone() {
     open.commit().unwrap();
     give(&again, &log, Lsn(last(&log).0 - 1_u64), last(&log));
     assert_eq!(shown(&again), shown(&primary));
-    // What a batch left collected (RULES.md D920): one entry a row.
+    // A batch leaves one entry a row to collect (RULES.md D920).
     primary.maintain().unwrap();
     assert_eq!(again.index_entries("T_V").unwrap(), primary.index_entries("T_V").unwrap());
 }
 
-/// Verifies: [DESIGN] RULES.md D57: a following database's checkpoint is
+/// Verifies: [DESIGN] RULES.md D57. A following database's checkpoint is
 /// refused (SQLCODE -910) until it has replayed again what the checkpoint
 /// it was opened from holds.
 #[test]
@@ -207,14 +207,15 @@ fn a_following_checkpoint_waits_for_its_image() {
     again.checkpoint().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D57: deposed, a following database is
-/// opened again in place (`Standby::reopen`): the same handle recovered
-/// from its last checkpoint, its settings and jobs kept, following again,
-/// through where it then holds the log given; a session begun before is
+/// Verifies: [DESIGN] RULES.md D57. Deposed, a following database is
+/// opened again in place (`Standby::reopen`). The same handle is recovered
+/// from its last checkpoint, its settings and jobs kept, and follows again
+/// through where it then holds the log given. A session begun before is
 /// refused as a connection lost (SQLCODE -919, SQLSTATE 08006, RULES.md
-/// D1413), one begun after reads. One serving, or not opened from its
-/// files, is refused (-910). A regression test: the session begun before
-/// was refused as a defect (-910), which no client tells from one.
+/// D1413). One begun after reads. One serving, or not opened from its
+/// files, is refused (-910). Regression test (R-TEST-7). The session begun
+/// before was refused as a defect (-910), so no client could tell it from
+/// a fault.
 #[test]
 fn a_deposed_database_is_opened_again_in_place() {
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
@@ -250,12 +251,13 @@ fn a_deposed_database_is_opened_again_in_place() {
 }
 
 /// Verifies: [DESIGN] RULES.md D57, D470, a promoted database's change
-/// spanning its checkpoint: serving, a transaction updates committed rows,
-/// its records written open, a checkpoint is taken before its commit
-/// record, and the rows are changed again after; deposed and opened again
-/// in place from that checkpoint, given the log again from the
-/// transaction's first record, it holds what it held serving, for each
-/// seed of how its records were written and where a second update falls.
+/// spanning its checkpoint. Serving, a transaction updates committed rows,
+/// its records written open. A checkpoint is taken before its commit
+/// record, and the rows are changed again after. Deposed and opened again
+/// in place from that checkpoint, and given the log again from the
+/// transaction's first record, it holds what it held serving. This holds
+/// for each seed of how its records were written and where a second
+/// update falls.
 #[test]
 fn a_change_spanning_a_promoted_checkpoint_is_followed_again() {
     for seed in 0_u64..4 {
@@ -286,7 +288,7 @@ fn a_change_spanning_a_promoted_checkpoint_is_followed_again() {
 }
 
 /// Verifies: [DESIGN] RULES.md D57, D470, a change spanning a following
-/// checkpoint: the primary's transaction updates and deletes committed
+/// checkpoint. The primary's transaction updates and deletes committed
 /// rows, its records written open, and the following database is given
 /// them and checkpoints before their commit record; the rows are changed
 /// again after. Opened again from that checkpoint and given the log from
@@ -328,14 +330,14 @@ fn a_change_spanning_a_following_checkpoint_is_followed_again() {
     }
 }
 
-/// A database serving from files of its own, logging to `log`: T of 1200
-/// rows of V 'base', then two transactions open across a checkpoint, the
-/// first updating and deleting some rows, the second, whose records follow
-/// the first's, one more. By `seed`'s bits: the first past what it holds,
-/// its records written as it goes, or not, the checkpoint writing them;
-/// the first updating a row again after or not; both committing or, an
-/// index on T made while they are open, rolled back. The rows are then
-/// changed again.
+/// A database serving from files of its own, logging to `log`. T holds
+/// 1200 rows of V 'base'. Then two transactions are open across a
+/// checkpoint. The first updates and deletes some rows, and the second,
+/// whose records follow the first's, one more. `seed`'s bits choose three
+/// things. The first transaction goes past what it holds, its records
+/// written as it goes, or the checkpoint writes them. The first updates a
+/// row again after or not. Both commit, or an index on T is made while
+/// they are open and both roll back. The rows are then changed again.
 fn spanned(log: &Arc<MemoryLog>, seed: u64) -> Database {
     let (past, twice, commits) = (seed & 1 == 0, seed & 2 != 0, seed & 4 == 0);
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
@@ -376,10 +378,10 @@ fn values(db: &Database) -> Vec<String> {
 }
 
 /// Verifies: [DESIGN] RULES.md D57, D470, a state transfer of a checkpoint
-/// a transaction spans (`spanned`), for each of its seeds: a database
-/// following installs the primary's export, holding the group's log, and
-/// given the records after where it then holds it, holds what the
-/// primary holds; promoted, it changes those rows again.
+/// a transaction spans (`spanned`), for each of its seeds. A database
+/// following installs the primary's export, holding the group's log.
+/// Given the records after where it then holds it, it holds what the
+/// primary holds. Promoted, it changes those rows again.
 #[test]
 fn a_transfer_of_a_checkpoint_a_transaction_spans_is_followed() {
     for seed in 0_u64..8 {
@@ -395,23 +397,20 @@ fn a_transfer_of_a_checkpoint_a_transaction_spans_is_followed() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D57, a database following whose replica's
-/// log no longer holds every record before its checkpoint's position, as
-/// a crash after a state transfer leaves it once its replica cut the log
-/// to the position it holds it through (a view change may replace the
-/// records after): opened to follow, its files are of no use, the
-/// records the open transactions are undone with gone, so it is made
-/// again from nothing, holding the log through 0; the group's state
-/// fetched again, its log holding the records again, and given the
-/// records after, it holds what the primary holds; for each seed of
-/// `spanned`. Regression test (R-TEST-7): it recovered from the checkpoint
-/// with the records it had, so a transaction open there whose records
-/// were cut off was not undone. In the replication simulation
-/// (`reconfigure`, seed 1) replaying an index made after then read one of
-/// its versions' older ones, gone with the undo store of the database
-/// exported (SQLCODE -916). In one process the rows here come back right
-/// even so, as the dropped records' versions are not read through to an
-/// older one, so the test asserts the database is made again.
+/// Verifies: [DESIGN] RULES.md D57, a following database whose log has
+/// lost records before its checkpoint's position. A crash after a state
+/// transfer leaves it so, once its replica cut the log to where it holds
+/// it. Opened to follow, its files are of no use, because the records that
+/// undo its open transactions are gone. So it is made again from nothing,
+/// holding the log through 0. Given the group's state again and the
+/// records after, it holds what the primary holds, for each seed of
+/// `spanned`.
+///
+/// Regression test (R-TEST-7). It recovered from the checkpoint with the
+/// records it had, so a transaction open there was not undone. The rows
+/// come back right in one process even so, so the test asserts that the
+/// database is made again. The replication simulation (`reconfigure`,
+/// seed 1) showed the fault (SQLCODE -916).
 #[test]
 fn a_following_database_whose_log_was_cut_is_made_again() {
     for seed in (0_u64..8).rev() {
@@ -444,20 +443,20 @@ fn a_following_database_whose_log_was_cut_is_made_again() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D57, D920, D25: a database following that
-/// installs an export of a checkpoint which saw versions awaiting
-/// collection, their index entries in its image, takes those entries back
-/// as it meets the records the checkpoint logged them in, after the
-/// position the export holds the log through, as recovery from that
-/// checkpoint would; its entries are then its primary's, one a row, after
-/// the maintenance pass of each. Given the records one call each, in the
-/// log's order and with a row's change back to its stale entry's key
-/// moved before them, as a writer going on during the checkpoint may log
-/// it, the row keeps the entry of its version now. Regression test
-/// (R-TEST-7): a commit leaving its versions for a later batch (D920)
-/// made a checkpoint's stale entries common, and a replica that installed
-/// an export kept them for good (the replication simulation's
-/// `transfer`, seed 0).
+/// Verifies: [DESIGN] RULES.md D57, D920, D25. A following database may
+/// install an export of a checkpoint that saw versions awaiting
+/// collection, so their index entries are in its image. It takes those
+/// entries back as it meets the records the checkpoint logged them in, as
+/// recovery from that checkpoint would. After the maintenance pass of
+/// each, its entries are its primary's, one a row. The records are given
+/// one call each, in the log's order, and also with a row's change back to
+/// its stale entry's key moved before them, as a writer during the
+/// checkpoint may log it. Either way the row keeps the entry of its
+/// current version.
+///
+/// Regression test (R-TEST-7). A replica that installed an export kept
+/// its stale entries for good (the replication simulation's `transfer`,
+/// seed 0).
 #[test]
 fn a_following_database_takes_back_the_stale_entries_of_its_export() {
     for moved in [false, true] {
@@ -530,14 +529,14 @@ fn until_stale(log: &MemoryLog, moved: bool) -> (Arc<MemoryLog>, Vec<Vec<u8>>) {
     (given, order.map(|(_, bytes)| bytes.clone()).collect())
 }
 
-/// Verifies: [DESIGN] RULES.md D57, D1413: a following database follows,
+/// Verifies: [DESIGN] RULES.md D57, D1413. A following database follows,
 /// as it opens, the records of its log past its last checkpoint that its
-/// group knows committed (`Log::committed`), and no record after them:
-/// opened again in place, deposed, and opened from its files again after
+/// group knows committed (`Log::committed`), and no record after them.
+/// Opened again in place, deposed, and opened from its files again after
 /// a crash, it holds the rows it held, through where they were known
-/// committed, and is given the rest. A regression test: opened, it held
-/// its checkpoint's rows alone, and a client saw the rows and users made
-/// after it go until the group gave them again.
+/// committed, and is given the rest. Regression test (R-TEST-7). Opened,
+/// it held its checkpoint's rows alone, so a client saw the rows and users
+/// made after the checkpoint vanish until the group gave them again.
 #[test]
 fn a_following_database_opens_through_what_its_group_knows_committed() {
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
@@ -572,11 +571,12 @@ fn a_following_database_opens_through_what_its_group_knows_committed() {
     assert_eq!(shown(&again), shown(&primary));
 }
 
-/// Verifies: [DESIGN] RULES.md D1427: a login begun before its database
+/// Verifies: [DESIGN] RULES.md D1427. A login begun before its database
 /// was deposed and opened again in place is refused as a connection
 /// rejected (SQLSTATE 08004), as its exchange may have read the users of
-/// the state the reopen began from, which has none. A regression test, a
-/// node listing a user refused its login as a wrong password.
+/// the state the reopen began from, which has none. Regression test
+/// (R-TEST-7). A node that listed a user refused their login as a wrong
+/// password.
 #[test]
 fn a_login_the_database_was_opened_again_during_is_rejected_not_refused() {
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());

@@ -1,8 +1,8 @@
 //! \[DESIGN\] A join's right operand read again for each row of its left
-//! (RULES.md D38): a product's [X3.135-1986 §5.20 GR2b], and an outer
+//! (RULES.md D38), a product's [X3.135-1986 §5.20 GR2b] and an outer
 //! join's with no equalities of columns to hash on. It is held in memory
 //! while it fits the work area, else in a run of the spill area, read again
-//! from its first record each time; either way in the order it came. A
+//! from its first record each time, and either way in the order it came. A
 //! product reads it once for each left row, so what it reads is as many
 //! rows as it gives. A run is read back only while the statement is not
 //! cancelled (`exec/work.rs`), so a pass that gives no row a later operator
@@ -17,7 +17,7 @@ use crate::spill::{SpillRun, SpilledLobs, row_bytes};
 use crate::storage::Row;
 use crate::value::types::TypeRegistry;
 
-/// The bytes counted of a row held beyond its own: the flag an outer join
+/// The bytes counted of a row held beyond its own, the flag an outer join
 /// keeps of it, whether it matched (`outer.rs`).
 const FLAG_BYTES: usize = 1;
 
@@ -35,7 +35,7 @@ pub(in crate::exec) enum Rescanned {
 
 impl Rescanned {
     /// The rows `rows`, in memory until they outgrow `work`, then in a run
-    /// of its spill area; and how many there are.
+    /// of its spill area, and how many there are.
     ///
     /// # Errors
     ///
@@ -48,7 +48,7 @@ impl Rescanned {
         Ok(gathering.done())
     }
 
-    /// The bytes it holds in memory, near enough: none once spilled.
+    /// The bytes it holds in memory, near enough, or none once spilled.
     pub(in crate::exec) fn held_bytes(&self) -> usize {
         match self {
             Rescanned::Held(rows) => rows.iter().map(row_bytes).sum(),
@@ -75,7 +75,7 @@ impl Rescanned {
     }
 }
 
-/// Rows being gathered into a `Rescanned`: in memory until they outgrow
+/// Rows being gathered into a `Rescanned`, in memory until they outgrow
 /// their work area, then in a run of its spill area.
 #[derive(Default)]
 struct Gathering {
@@ -125,7 +125,7 @@ pub(in crate::exec) fn product(left: RowIter, right: Rescanned) -> RowIter {
     Box::new(Product { left, right, current: None })
 }
 
-/// A product, as it is pulled: the left row being paired, and the pass of
+/// A product, as it is pulled, the left row being paired and the pass of
 /// the right it is paired with.
 struct Product {
     left: RowIter,

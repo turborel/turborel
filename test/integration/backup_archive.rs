@@ -32,12 +32,13 @@ fn commit_row(db: &Database, k: i64) {
     s.run("COMMIT").unwrap();
 }
 
-/// The segment files of the log of the database in `dir`.
+/// How many files the log of the database in `dir` holds, its `.records`
+/// files left out.
 fn segments(dir: &std::path::Path) -> usize {
     std::fs::read_dir(dir.join("log")).unwrap().filter(|e| e.as_ref().unwrap().path().extension().is_none_or(|x| x != "records")).count()
 }
 
-/// Verifies: [EXTENSION] RULES.md D163: with ARCHIVE.MODE ON and nothing yet
+/// Verifies: [EXTENSION] RULES.md D163. With ARCHIVE.MODE ON and nothing yet
 /// archived, checkpoints keep the log's every segment, so the archive
 /// begins at its first record; archived, the next checkpoint lets them
 /// go. With it OFF, a checkpoint does.
@@ -70,7 +71,7 @@ fn a_checkpoint_keeps_what_the_archive_lacks() {
     assert!(segments(&scratch.path("kept")) < before, "archived, let go");
 }
 
-/// Verifies: [EXTENSION] RULES.md D163: a segment older than
+/// Verifies: [EXTENSION] RULES.md D163. A segment older than
 /// ARCHIVE.RETENTION_SECONDS whose records the newest backup does not need
 /// is removed, and the history records it; an old one the backup needs
 /// is kept, so a restore from that backup through the archive still
@@ -99,7 +100,7 @@ fn old_segments_are_removed() {
     assert_eq!(contents(&restored(&opts, &clock)).len(), 7);
 }
 
-/// Verifies: [EXTENSION] RULES.md D165: a restore begins a timeline past
+/// Verifies: [EXTENSION] RULES.md D165. A restore begins a timeline past
 /// every one of the archive, its history written there; the restored
 /// database archives under it, never over the old timeline, which its
 /// first database goes on writing; a restore along either timeline holds
@@ -158,7 +159,7 @@ impl Encoding for AsLz4 {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D161: with BACKUP.COMPRESSION ON a
+/// Verifies: [EXTENSION] RULES.md D161. With BACKUP.COMPRESSION ON a
 /// backup's objects pass through LZ4 first, smaller than without, and
 /// restore; with LZ4 not registered, a backup is refused, saying so.
 #[test]
@@ -183,4 +184,43 @@ fn backups_are_compressed_as_asked() {
     back.register_encoding(Box::new(AsLz4)).unwrap();
     back.open_files(&os(), &scratch.path("back"), &OpenOptions::default()).unwrap();
     assert_eq!(contents(&back).len(), 1_000);
+}
+
+/// Verifies: [EXTENSION] RULES.md D163. Rounds of the archiver asked for
+/// on many threads at once take turns, so no record is archived in two
+/// segments. A regression test, as two rounds once read the same last
+/// record archived and wrote its successors twice.
+#[test]
+fn rounds_at_once_archive_each_record_once() {
+    let scratch = Scratch::new("archive-at-once");
+    let clock = Arc::new(FixedClock::at(1_000));
+    let db = Arc::new(open(&scratch.path("db"), &clock));
+    archiving(&db, &dir_target(&scratch.path("archive")));
+    base(&db, 5);
+    let threads: Vec<_> = (0..4_i64)
+        .map(|t| {
+            let db = Arc::clone(&db);
+            std::thread::spawn(move || {
+                for k in 0..20 {
+                    commit_row(&db, 1_000 + t * 100 + k);
+                    db.archive_now().unwrap();
+                }
+            })
+        })
+        .collect();
+    for t in threads {
+        t.join().unwrap();
+    }
+    db.create_user("OWNER", b"x").unwrap();
+    db.set_owner("OWNER").unwrap();
+    let ranges = "SELECT FIRST_POSITION, LAST_POSITION FROM INFORMATION_SCHEMA.ARCHIVED_SEGMENTS ORDER BY 1";
+    let found: Vec<(u64, u64)> = rows(&db.session("OWNER"), ranges)
+        .unwrap()
+        .iter()
+        .map(|r| {
+            let (first, last) = r.split_once(',').unwrap();
+            (first.parse().unwrap(), last.parse().unwrap())
+        })
+        .collect();
+    assert!(found.windows(2).all(|w| w[0].1 < w[1].0), "overlapping segments {found:?}");
 }

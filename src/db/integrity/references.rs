@@ -1,11 +1,12 @@
 //! \[EXTENSION\] Referential constraints at the end of a statement [ISO/IEC
-//! 9075:1992 §11.8]: whether a row's referencing values match [GR2, §8.10],
-//! the rows that match a referenced row [GR3], and NO ACTION; the
-//! referential actions are `integrity/actions.rs`'s.
+//! 9075:1992 §11.8]. This module finds whether a row's referencing values
+//! match [GR2, §8.10], the rows that match a referenced row [GR3], and NO
+//! ACTION. The referential actions are in `integrity/actions.rs`.
 //!
-//! Each search reads a row at a time, through an index a key's rows as
-//! they are taken: a check stops at the first row it needs, and the rows
-//! an action is for are held as a list that spills (RULES.md D34, D38).
+//! Each search reads a row at a time. Through an index, it reads a key's
+//! rows as they are taken. So a check stops at the first row it needs, and
+//! the rows an action is for are held as a list that spills (RULES.md D34,
+//! D38).
 
 use std::ops::ControlFlow;
 use std::sync::Arc;
@@ -19,15 +20,16 @@ use crate::storage::{Near, Row, RowId, project};
 use crate::txn::Txn;
 use crate::value::{Value, compare};
 
-/// What is called with each row a search finds, with its id: whether to go
-/// on to the next.
+/// What is called with each row a search finds, with its id. It says
+/// whether to go on to the next.
 pub(super) type Visit<'a> = &'a mut dyn FnMut(RowId, Row) -> Result<ControlFlow<()>>;
 
 impl State {
     /// [§11.8 GR2, §8.10 GR2-GR4] Whether `values`, of a foreign key's
-    /// referencing columns, match a row of its referenced table: with no
-    /// match type, any null matches; with FULL, all null do, some not;
-    /// with PARTIAL, all null do, else those not null must equal a row's.
+    /// referencing columns, match a row of its referenced table. With no
+    /// match type, values with any null match. With FULL, values all null
+    /// match, and values partly null do not. With PARTIAL, values all null
+    /// match, and else those not null must equal a row's.
     pub(super) fn matches(&self, tx: &Txn, fk: &ForeignKey, values: &[Value]) -> Result<bool> {
         match wanted(fk, values) {
             ControlFlow::Break(decided) => Ok(decided),
@@ -48,7 +50,7 @@ impl State {
     }
 
     /// Whether a row of `table` has `columns` equal to `values` [§8.2],
-    /// none null: the first found ends the search.
+    /// none null. The first found ends the search.
     fn has_row_with(&self, tx: &Txn, table: &QualifiedName, columns: &[usize], values: &[Value]) -> Result<bool> {
         let mut found = false;
         self.each_row_with(tx, table, (columns, values), &mut |_, _| {
@@ -59,10 +61,10 @@ impl State {
     }
 
     /// Calls `each` with the rows of `table`, with their ids, whose
-    /// `columns` equal `values` [§8.2], none null, until it breaks: through
-    /// an index of exactly those columns if there is one, its rows of the
-    /// key read as taken (`Index::key_rows`), else read in full, a row at
-    /// a time.
+    /// `columns` equal `values` [§8.2], none null, until it breaks. They are
+    /// read through an index of exactly those columns if there is one, its
+    /// rows of the key read as taken (`Index::key_rows`). Else the table is
+    /// read in full, a row at a time.
     pub(super) fn each_row_with(
         &self,
         tx: &Txn,
@@ -70,30 +72,40 @@ impl State {
         (columns, values): (&[usize], &[Value]),
         each: Visit<'_>,
     ) -> Result<()> {
-        // By each column's collation, as an index of it holds them.
+        // Values compare by each column's collation, as an index of it holds them.
         let wanted = self.normal(table, columns, values)?;
-        let of_row = |row: &Row| project(row, columns).map(|v| self.normal(table, columns, &v));
-        let equal = |row: &Row| of_row(row).is_some_and(|v| v.is_ok_and(|v| v.iter().zip(&wanted).all(|(x, y)| equals(x, y))));
+        // A row's values that cannot be collated fail the search. They are
+        // never taken as unequal, which would decide the constraint wrongly.
+        let equal = |row: &Row| -> Result<bool> {
+            let Some(v) = project(row, columns) else { return Ok(false) };
+            Ok(self.normal(table, columns, &v)?.iter().zip(&wanted).all(|(x, y)| equals(x, y)))
+        };
         let index = self
             .catalog
             .indexes(table)
             .into_iter()
             .find(|ix| ix.columns.len() == columns.len() && ix.columns.iter().all(|c| columns.contains(c)));
-        let Some(ix) = index else { return self.each_row_where(tx, table, &equal, each) };
+        let Some(ix) = index else {
+            return self.each_row_where(tx, table, &|_| true, &mut |id, row| {
+                if equal(&row)? { each(id, row) } else { Ok(ControlFlow::Continue(())) }
+            });
+        };
         self.read_lock(tx, table)?;
         let storage = self.storage_of(table)?;
         let key: Option<Vec<Value>> =
             ix.columns.iter().map(|c| columns.iter().position(|x| x == c).and_then(|at| values.get(at)).cloned()).collect();
         let key = ix.key_values(key.ok_or_else(|| api("[DESIGN] an index key is not the values looked up"))?);
-        // The key's rows read as they are taken, so a search that stops
-        // at the first never holds the rest.
-        // What the table keeps from one row's read to the next.
+        // The key's rows are read as they are taken, so a search that stops
+        // at the first never holds the rest. `near` is what the table keeps
+        // from one row's read to the next.
         let mut near = Near::default();
         for found in Arc::clone(self.index_of(&ix.name)?).key_rows(&key) {
             let id = found?;
-            if let Some(row) = storage.get_near(tx.id, id, None, &mut near)?.filter(|r| equal(r))
-                && each(id, row)?.is_break()
-            {
+            let Some(row) = storage.get_near(tx.id, id, None, &mut near)? else { continue };
+            if !equal(&row)? {
+                continue;
+            }
+            if each(id, row)?.is_break() {
                 break;
             }
         }
@@ -101,7 +113,7 @@ impl State {
     }
 
     /// Calls `each` with the rows of `table`, with their ids, that `keep`
-    /// keeps, until it breaks: read in full, a row at a time.
+    /// keeps, until it breaks. The table is read in full, a row at a time.
     pub(in crate::db) fn each_row_where(
         &self,
         tx: &Txn,
@@ -114,7 +126,10 @@ impl State {
         let all: Vec<usize> = (0..width).collect();
         for read in Arc::clone(self.storage_of(table)?).scan(tx.id, &all) {
             let (id, row) = read?;
-            if keep(&row) && each(id, row)?.is_break() {
+            if !keep(&row) {
+                continue;
+            }
+            if each(id, row)?.is_break() {
                 break;
             }
         }
@@ -122,8 +137,9 @@ impl State {
     }
 
     /// [§11.8 GR3] The rows of `child` that match a referenced row whose
-    /// referenced values are `key`, by `fk`: all found before any is acted
-    /// on, held in `space` as a statement's object rows are (RULES.md D38).
+    /// referenced values are `key`, by `fk`. All are found before any is
+    /// acted on, held in `space` as a statement's object rows are (RULES.md
+    /// D38).
     pub(super) fn matching_rows(
         &self,
         tx: &Txn,
@@ -134,7 +150,7 @@ impl State {
         let mut found = HeldRows::new(space);
         let mut keep = |id, row| found.push((id, row)).map(|()| ControlFlow::Continue(()));
         match fk.match_type {
-            // Equal values: none null.
+            // They match by equal values, so a key with a null matches none.
             MatchType::Simple | MatchType::Full => {
                 if !key.iter().any(Value::is_null) {
                     self.each_row_with(tx, &child.name, (&fk.columns, key), &mut keep)?;
@@ -148,9 +164,9 @@ impl State {
         Ok(found)
     }
 
-    /// [§11.8 GR2] NO ACTION: once `old`, a row of the table foreign key
-    /// `fk` (`name`) of `child` references, is deleted, or row `id` updated
-    /// from it, every row that matched it still matches.
+    /// [§11.8 GR2] NO ACTION. Once `old`, a row of the table foreign key
+    /// `fk` (`name`) of `child` references, is deleted, or row `id` is
+    /// updated from it, every row that matched it must still match.
     pub(super) fn check_referenced(
         &self,
         tx: &Txn,
@@ -207,9 +223,10 @@ impl State {
 }
 
 /// [§11.8 GR2, §8.10 GR2-GR4] What `values`, of foreign key `fk`'s
-/// referencing columns, need of a referenced row: none, if they match
-/// whatever it has (`Break(true)`), or match nothing (`Break(false)`);
-/// else its values in the referenced columns given.
+/// referencing columns, need of a referenced row. They need nothing if
+/// they match whatever it has (`Break(true)`) or match nothing
+/// (`Break(false)`). Else they need its values in the referenced columns
+/// given.
 pub(super) fn wanted(fk: &ForeignKey, values: &[Value]) -> ControlFlow<bool, (Vec<usize>, Vec<Value>)> {
     let nulls = values.iter().filter(|v| v.is_null()).count();
     if nulls == values.len() {
@@ -223,19 +240,19 @@ pub(super) fn wanted(fk: &ForeignKey, values: &[Value]) -> ControlFlow<bool, (Ve
 }
 
 /// [§11.8 GR3b i] Whether referencing `values` match referenced `key` with
-/// MATCH PARTIAL: one at least not null, and each not null equal to its
+/// MATCH PARTIAL. One at least is not null, and each not null equals its
 /// referenced value.
 pub(super) fn partially(values: &[Value], key: &[Value]) -> bool {
     values.iter().any(|v| !v.is_null()) && values.iter().zip(key).all(|(v, k)| v.is_null() || equals(v, k))
 }
 
-/// Whether `a` equals `b` [§8.2]: neither null.
+/// Whether `a` equals `b` [§8.2]. A null equals nothing.
 fn equals(a: &Value, b: &Value) -> bool {
     compare(a, b) == Some(std::cmp::Ordering::Equal)
 }
 
-/// Whether `a` and `b` are not distinct [ISO/IEC 9075:1992 §3.1]: equal,
-/// or both null.
+/// Whether `a` and `b` are not distinct [ISO/IEC 9075:1992 §3.1], which
+/// is to say equal, or both null.
 pub(super) fn same_value(a: &Value, b: &Value) -> bool {
     (a.is_null() && b.is_null()) || equals(a, b)
 }

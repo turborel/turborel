@@ -2,7 +2,7 @@
 //! pages of `doc/sql/statements`, compiled into the client so it is the
 //! syntax of the release it came with. `\h` alone lists the statements;
 //! `\h NAME` writes the page's one-line summary and its synopsis. A name
-//! is matched in upper case, its spaces as one; a name no page has
+//! is matched in upper case, its spaces as one. A name no page has
 //! exactly lists the statements it begins, or writes the one page it
 //! begins.
 
@@ -58,7 +58,7 @@ pub fn help(topic: Option<&str>) -> Result<String, String> {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D219: the pages compiled in are every
+    /// Verifies: [DESIGN] RULES.md D219. The pages compiled in are every
     /// page of `doc/sql/statements`.
     #[test]
     fn every_statement_page_is_compiled_in() {
@@ -71,9 +71,9 @@ mod tests {
         assert_eq!(compiled, files);
     }
 
-    /// Verifies: [DESIGN] RULES.md D219: a statement's help is its summary
-    /// and synopsis, its name matched in any case and spacing; a name that
-    /// begins several lists them; none is refused; nothing lists all.
+    /// Verifies: [DESIGN] RULES.md D219. A statement's help is its summary
+    /// and synopsis, its name matched in any case and spacing. A name that
+    /// begins several lists them. None is refused. Nothing lists all.
     #[test]
     fn help_writes_a_statements_syntax() {
         let table = help(Some("alter   table")).unwrap();

@@ -92,19 +92,18 @@ fn pair_waved(a: &Session, sql: &str, (forced, degree, sided): (Forced, usize, b
     Some(Waved { rows: rows.iter().map(|row| format!("{row:?}")).collect(), runs: count, counted, splits })
 }
 
-/// Verifies: [DESIGN] RULES.md D1326, D1113 a pair whose second grouping
-/// one value of holds nearly every group of the first gives, its
-/// partitions merged on three threads and the partition of that value
-/// merged and grouped again a sub-part at a time, the groups, their order
-/// and each set function's value it gives merged on one thread, where no
-/// partition holds more than the thread's share: of a count of distinct
-/// values beside COUNT(\*), an exact sum and the least of a column, each
-/// of which merges a part of the first, and of an approximate sum of
-/// distinct values, whose partition is merged whole; under a grant that holds every group
-/// and smaller ones, under one of which several waves are merged, so the
-/// partition's groups of the waves before are frozen and taken up by each
-/// sub-part, and under the least of which the groups go to the spill or
-/// the grouping gives way.
+/// Verifies: [DESIGN] (RULES.md D1326, D1113) A pair whose second grouping one
+/// value of holds nearly every group of the first gives, its partitions merged
+/// on three threads and the partition of that value merged and grouped again a
+/// sub-part at a time, the groups, their order and each set function's value it
+/// gives merged on one thread, where no partition holds more than the thread's
+/// share: of a count of distinct values beside COUNT(\*), an exact sum and the
+/// least of a column, each of which merges a part of the first, and of an
+/// approximate sum of distinct values, whose partition is merged whole; under a
+/// grant that holds every group and smaller ones, under one of which several
+/// waves are merged, so the partition's groups of the waves before are frozen
+/// and taken up by each sub-part, and under the least of which the groups go to
+/// the spill or the grouping gives way.
 ///
 /// Decision: a partition split by its share of the groups. Of the value
 /// that holds nearly all: split, its parts judged by the first's set
@@ -138,13 +137,13 @@ fn a_pair_split_into_sub_parts_gives_the_groups_merged_alone() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1326, D1324 a pair whose plain set
-/// functions are kept in a side is split, and, its heavy partition merged
-/// and grouped again a sub-part at a time, takes each second group's states of the
-/// side once: COUNT(\*) and an exact sum beside a count of distinct values
-/// give what the pair gives on one thread with no side, under a grant
-/// that holds every group and smaller ones, so the sub-parts of a
-/// partition of several waves each make groups of the same second value.
+/// Verifies: [DESIGN] (RULES.md D1326, D1324) A pair whose plain set functions
+/// are kept in a side is split, and, its heavy partition merged and grouped
+/// again a sub-part at a time, takes each second group's states of the side
+/// once: COUNT(\*) and an exact sum beside a count of distinct values give what
+/// the pair gives on one thread with no side, under a grant that holds every
+/// group and smaller ones, so the sub-parts of a partition of several waves each
+/// make groups of the same second value.
 ///
 /// Decision: the side taken by the table the sub-parts' second tables
 /// are merged into, not by each of them. Of the second group of G 0,
@@ -171,13 +170,12 @@ fn a_sided_pair_split_into_sub_parts_takes_its_side_once() {
     assert!(seen.iter().any(|&(_, waves, spills)| waves > 0 && spills == 0), "no grant merged several waves and held them: {seen:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D1326 a split partition's groups are given
-/// in the order of their numbers. Of 400 values of G beside 0, those
-/// that share the partition of G 0 have their groups of G and X in every
-/// sub-part, so the second's table merged of the sub-parts' makes them in
-/// the order the sub-parts first meet them, not that of their first rows.
-/// Each grant gives the groups, their order and their values merged on
-/// one thread.
+/// Verifies: [DESIGN] (RULES.md D1326) A split partition's groups are given in
+/// the order of their numbers. Of 400 values of G beside 0, those that share the
+/// partition of G 0 have their groups of G and X in every sub-part, so the
+/// second's table merged of the sub-parts' makes them in the order the sub-parts
+/// first meet them, not that of their first rows. Each grant gives the groups,
+/// their order and their values merged on one thread.
 ///
 /// Decision: the rows of the merged second table put in the order of
 /// their numbers. Of the values that share the heavy partition: as on one
@@ -225,14 +223,14 @@ fn padded() -> (Database, Session) {
     (db, a)
 }
 
-/// Verifies: [DESIGN] RULES.md D1326 [ISO/IEC 9075-2:2023 §7.13 GR2] a
-/// split partition's group of the second keeps the value of its first
-/// row, whichever sub-part holds it, where its first groups' values are
-/// equal but unlike, as strings that differ by trailing spaces are. The
-/// sub-parts' second tables merged in the order of the sub-parts kept the
-/// value of the first sub-part's group, `'h '` where a later sub-part
-/// held the group of the first row, `'h'`; this test failed so before
-/// the fix (R-TEST-7). Each grant gives the rows of one thread.
+/// Verifies: [DESIGN] (RULES.md D1326) [ISO/IEC 9075-2:2023 §7.13 GR2] A split
+/// partition's group of the second keeps the value of its first row, whichever
+/// sub-part holds it, where its first groups' values are equal but unlike, as
+/// strings that differ by trailing spaces are. The sub-parts' second tables
+/// merged in the order of the sub-parts kept the value of the first sub-part's
+/// group, `'h '` where a later sub-part held the group of the first row, `'h'`;
+/// this test failed so before the fix (R-TEST-7). Each grant gives the rows of
+/// one thread.
 #[test]
 fn a_split_partition_keeps_the_value_of_its_groups_first_row() {
     let (db, a) = padded();

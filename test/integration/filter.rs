@@ -1,10 +1,11 @@
-//! The `<filter clause>` [ISO/IEC 9075-2:2023 §10.9, Feature T612]: each
-//! set function, COUNT(*), DISTINCT, ARRAY_AGG and LISTAGG fed only the
-//! rows its filter is true of, grouped and not, by batches and row by row,
-//! in grouping sets and prepared statements, over windows growing, moving
-//! and with nested window functions, past the work area; an argument not
-//! computed of a row not taken; each Syntax Rule; FILTER still a name; and
-//! a constraint of a filtered set function.
+//! The `<filter clause>` [ISO/IEC 9075-2:2023 §10.9, Feature T612]. Each
+//! set function, COUNT(*), DISTINCT, ARRAY_AGG and LISTAGG is fed only the
+//! rows its filter is true of. This is tested grouped and not, by batches
+//! and row by row, in grouping sets and prepared statements, over windows
+//! growing, moving and with nested window functions, and past the work
+//! area. An argument is not computed of a row not taken. The tests also
+//! cover each Syntax Rule, FILTER still a name, and a constraint of a
+//! filtered set function.
 
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlError, SqlState};
@@ -12,8 +13,8 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::{Counted, both_ways, exec, fetched, rows, sorted};
 
-/// Schema A: T, of rows in three groups, a null V in two of them and a
-/// group of null V alone; U, of numbers.
+/// Schema A. T holds rows in three groups, a null V in two of them, and a
+/// group of null V alone. U holds numbers.
 fn rows_of_groups() -> (Database, Session) {
     let db = Database::new();
     db.schema(
@@ -39,11 +40,11 @@ fn ordered(a: &Session, sql: &str) -> Vec<String> {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR4, GR5, GR7] each
-/// set function of a group is fed only the rows its filter is true of:
-/// COUNT(*) counts them, SUM, AVG, MAX and COUNT(DISTINCT ...) of them are
-/// as of a CASE that is null elsewhere, alike by batches and row by row; a
-/// group no row of which passes gives COUNT 0 and SUM null; a filter
-/// unknown takes no row; one call filtered and one not are two.
+/// set function of a group is fed only the rows its filter is true of.
+/// COUNT(*) counts them. SUM, AVG, MAX and COUNT(DISTINCT ...) of them are
+/// as of a CASE that is null elsewhere, alike by batches and row by row. A
+/// group no row of which passes gives COUNT 0 and SUM null. A filter
+/// unknown takes no row. One call filtered and one not are two.
 #[test]
 fn grouped_set_functions_take_the_rows_filtered_10_9() {
     let (_db, a) = rows_of_groups();
@@ -76,7 +77,7 @@ fn array_agg_and_listagg_take_the_rows_filtered_10_9() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR4, GR7a] a row its
 /// filter does not take is not aggregated, so its argument is not
 /// computed, row by row, by batches and over a window, nested window
-/// functions in it or not: a division by its zero raises nothing; a null
+/// functions in it or not. A division by its zero raises nothing. A null
 /// of it is not eliminated, so no 01003, though a null of a row taken is.
 #[test]
 fn rows_not_taken_compute_no_argument_10_9() {
@@ -103,9 +104,9 @@ fn rows_not_taken_compute_no_argument_10_9() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR4, §7.15] over a
 /// window each frame's set function takes the rows of it its filter is
-/// true of, as of a CASE null elsewhere: a frame growing, moving, of a
-/// partition, excluding rows, DISTINCT, and of nested window functions
-/// computed once or for each frame.
+/// true of, as of a CASE null elsewhere. This holds of a frame growing,
+/// moving, of a partition, excluding rows, DISTINCT, and of nested window
+/// functions computed once or for each frame.
 #[test]
 fn window_set_functions_take_the_rows_filtered_10_9() {
     let (_db, a) = rows_of_groups();
@@ -240,8 +241,8 @@ fn filter_names_a_column_5_2() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.16, §10.9 GR4] an
 /// assertion of a filtered set function, of a table's rows and of groups,
-/// is checked as its query says, each filtered row counting and no other:
-/// rows the filter does not take change nothing, one it takes past the
+/// is checked as its query says, each filtered row counting and no other.
+/// Rows the filter does not take change nothing. One it takes past the
 /// bound is refused.
 #[test]
 fn constraints_of_filtered_set_functions_10_9() {

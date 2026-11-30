@@ -1,5 +1,5 @@
 //! \[DESIGN\] Counted writes of a sparse inverted index. A row's vector
-//! is counted under its hash (`keys.rs`): the insert that finds no count
+//! is counted under its hash (`keys.rs`). The insert that finds no count
 //! writes its postings, one to each dimension it holds, before its count,
 //! and the remove that takes its last count takes them back before the
 //! count goes. A failure part way takes back what the write did, so a
@@ -22,16 +22,16 @@ use crate::engine::tree::Direction;
 use crate::error::{Code, Result, SqlError};
 use crate::storage::RowId;
 
-/// A tree entry: its key and value.
+/// A tree entry, its key and value.
 type Entry = (Vec<u8>, Vec<u8>);
 
 impl SparseTree {
-    /// Adds an entry of `row` with `vector`: a count, and the first
-    /// count's postings.
+    /// Adds an entry of `row` with `vector`. That is a count, and with the
+    /// first count its postings.
     ///
     /// # Errors
     ///
-    /// The tree's; SQLCODE -910 if the count would overflow, or -900 if
+    /// The tree's. SQLCODE -910 if the count would overflow, or -900 if
     /// one row has more versions of a dimension than a block holds. A
     /// failed insert has taken back what it wrote.
     pub fn insert(&self, vector: &SparseVector, row: RowId) -> Result<()> {
@@ -61,8 +61,8 @@ impl SparseTree {
         Ok(())
     }
 
-    /// Takes back one entry of `row` with `vector`, if there is one: its
-    /// count, and with the last its postings.
+    /// Takes back one entry of `row` with `vector`, if there is one. That
+    /// is its count, and with the last count its postings.
     ///
     /// # Errors
     ///
@@ -90,13 +90,13 @@ impl SparseTree {
         Ok(())
     }
 
-    /// Undoes a failed write's postings: puts them back if `put`, else
-    /// cuts them. Its own failure leaves the index as the failure did; the
+    /// Undoes a failed write's postings. It puts them back if `put`, else
+    /// cuts them. Its own failure leaves the index as the failure did. The
     /// caller reports the first error, which the statement's undo meets.
     fn take_back(&self, entries: impl Iterator<Item = (u32, f32)>, row: RowId, put: bool) {
         for (dimension, weight) in entries {
             let undone = if put { self.add(dimension, row, weight) } else { self.cut(dimension, row, weight) };
-            // The first error is the one reported; a second changes nothing
+            // The first error is the one reported. A second changes nothing
             // the caller can act on.
             let _ = undone;
         }
@@ -153,9 +153,9 @@ impl SparseTree {
         Ok(())
     }
 
-    /// The block of `dimension` a posting of `row` goes in: of the
-    /// greatest key at most `row`, else the dimension's first; none if the
-    /// dimension has no block.
+    /// The block of `dimension` a posting of `row` goes in. It is the block
+    /// of the greatest key at most `row`, else the dimension's first, and
+    /// none if the dimension has no block.
     pub(super) fn block_at(&self, dimension: u32, row: RowId) -> Result<Option<Entry>> {
         let (low, high) = (keys::block_key(dimension, 0), keys::block_key(dimension, row));
         let tree = &self.inner.tree;
@@ -172,10 +172,11 @@ impl SparseTree {
     }
 
     /// Writes `postings` in place of the blocks of `dimension` under
-    /// `olds`, adjacent, in key order: in pieces that fit, each under its
-    /// first row's key, the first under the first old key unless it starts
-    /// below it. Pieces under new keys are written first; then old keys
-    /// given pieces, left to right; then the old keys left are taken away.
+    /// `olds`, adjacent, in key order. They go in pieces that fit, each
+    /// under its first row's key, and the first under the first old key
+    /// unless it starts below it. Pieces under new keys are written first,
+    /// then old keys given pieces, left to right. Last, the old keys left
+    /// are taken away.
     /// A posting only ever moves to a key at most its old one, or to a new
     /// key, so a reader finds each in one block or another throughout.
     pub(super) fn regroup(&self, dimension: u32, olds: &[Vec<u8>], postings: Postings, quantization: Quantization) -> Result<()> {
@@ -200,7 +201,7 @@ impl SparseTree {
     }
 
     /// `postings` in blocks of at most the block size that each fit one
-    /// entry of the tree, cut at row boundaries: each its first row and
+    /// entry of the tree, cut at row boundaries. Each is its first row and
     /// its bytes, in row order.
     pub(super) fn pieces(&self, postings: Postings, quantization: Quantization) -> Result<Vec<(RowId, Vec<u8>)>> {
         let room = self.inner.tree.max_entry().saturating_sub(BLOCK_KEY);

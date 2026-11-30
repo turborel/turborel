@@ -1,8 +1,8 @@
 //! The mutations of the graph pattern matching language's syntax
-//! (RULES.md R-TEST-9): termination, where selectors go, COST literals,
-//! the degree each variable is seen at and the GRF conditions of each,
-//! the normal form, the orientation table and the names read as graph
-//! functions inside a GRAPH_TABLE only.
+//! (RULES.md R-TEST-9) cover termination, where selectors go, COST
+//! literals, the degree each variable is seen at and the GRF conditions
+//! of each, the normal form, the orientation table and the names read
+//! as graph functions inside a GRAPH_TABLE only.
 
 use super::{Mutation, Package};
 
@@ -136,7 +136,7 @@ pub const GRAPH_SYNTAX: [Mutation; 15] = [
     Mutation {
         name: "gpml-no-implicit-nodes",
         package: Package::Core,
-        breaks: "an edge pattern gets no anonymous node where none is written [P1 §6.2]",
+        breaks: "a factor that is no node pattern after an edge pattern gets no anonymous node between them [P1 §6.2]",
         file: "src/parser/graph/normalize.rs",
         original: "        if (is_edge(&f) && !after_node) || (after_edge && !is_node(&f)) {\n",
         replacement: "        if is_edge(&f) && !after_node {\n",

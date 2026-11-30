@@ -1,11 +1,11 @@
-//! \[EXTENSION\] The cryptography of extension packages (design document
-//! §13.4, RULES.md D26): SHA-256 digests and Ed25519 signatures from
-//! aws-lc-rs, the library TLS and SCRAM use, given to the core through
-//! its `PackageCrypto` and `Signer`, which declare them without a
-//! dependency of their own.
+//! \[EXTENSION\] The cryptography of extension packages (RULES.md D26,
+//! D173). SHA-256 digests and Ed25519 signatures come from aws-lc-rs, the
+//! library TLS and SCRAM use. They are given to the core through its
+//! `PackageCrypto` and `Signer`, which declare them without a dependency
+//! of their own.
 //!
 //! A signing key is kept as a file of one line, the 32 bytes of its
-//! Ed25519 seed in hexadecimal; its public key is the 32 bytes the
+//! Ed25519 seed in hexadecimal. Its public key is the 32 bytes the
 //! package names its signer by, also in hexadecimal.
 
 use std::path::Path;
@@ -84,7 +84,7 @@ impl SigningKey {
         SigningKey::of_seed(seed)
     }
 
-    /// The text of its key file: its seed in hexadecimal.
+    /// The text of its key file, its seed in hexadecimal.
     pub fn file_text(&self) -> String {
         format!("{}\n", hex(&self.seed))
     }
@@ -104,9 +104,9 @@ impl Signer for SigningKey {
 mod package_tests {
     use super::*;
 
-    /// Verifies: [EXTENSION] design document §13.4: SHA-256 of "abc" is the
-    /// standard's; a signature verifies by its key, and not of another
-    /// message or by another key; a key written to its file reads back.
+    /// Verifies: [EXTENSION] RULES.md D173. SHA-256 of "abc" is the
+    /// standard's. A signature verifies by its key, and not of another
+    /// message or by another key. A key written to its file reads back.
     #[test]
     fn digests_and_signatures_are_ed25519_and_sha256() {
         assert_eq!(hex(&Crypto.sha256(b"abc")), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
@@ -119,9 +119,9 @@ mod package_tests {
         assert_eq!(SigningKey::of_seed(seed).unwrap().public_key(), key.public_key());
     }
 
-    /// Verifies: [EXTENSION] design document §13.4: a key shows its public
-    /// key alone, never its seed; a key file that cannot be read, or holds
-    /// no seed in hexadecimal, is refused (SQLCODE -915, -301).
+    /// Verifies: [EXTENSION] RULES.md D173. A key shows its public key
+    /// alone, never its seed. A key file that cannot be read, or holds no
+    /// seed in hexadecimal, is refused (SQLCODE -915, -301).
     #[test]
     fn a_key_shows_no_secret_and_a_bad_file_is_refused() {
         let key = SigningKey::of_seed([7; SEED_LEN]).unwrap();

@@ -1,9 +1,9 @@
 //! \[DESIGN\] Batches of datetimes and truth values, filters of an OR of
-//! comparisons, and morsels read by batch (RULES.md D354): each query gives
+//! comparisons, and morsels read by batch (RULES.md D354). Each query gives
 //! by batches what it gives a row at a time, of either engine, frozen rows
-//! changed among them; a raising filter raises the error a row at a time
-//! raises, after the rows before it; and a part run in parallel by batch
-//! gives the rows it gives alone, in its order.
+//! changed among them. A raising filter raises the error a row at a time
+//! raises, after the rows before it. A part run in parallel by batch gives
+//! the rows it gives alone, in its order.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -16,8 +16,9 @@ use crate::common::{both_ways, exec, rows};
 /// The rows written to each table.
 const ROWS: i64 = 6000;
 
-/// The values of row `k`: K, D a date, T a timestamp, B a truth value, null
-/// every third, F an approximate number, N an integer, null every 13th.
+/// The values of row `k`. They are K, D a date, T a timestamp, B a truth
+/// value null every third, F an approximate number, and N an integer null
+/// every 13th.
 fn row(k: i64) -> String {
     let date = format!("DATE '{}-{:02}-{:02}'", 2000 + k % 20, 1 + k % 12, 1 + k % 28);
     let time = format!("TIMESTAMP '2021-03-04 {:02}:{:02}:{:02}'", k % 24, k % 60, (k * 7) % 60);
@@ -26,8 +27,8 @@ fn row(k: i64) -> String {
     format!("({k}, {date}, {time}, {truth}, {}E0, {n})", k % 50)
 }
 
-/// Tables R, of the row store, and C, of the column store, alike: written,
-/// frozen, then changed.
+/// Tables R, of the row store, and C, of the column store, alike. Each is
+/// written, frozen, then changed.
 fn tables() -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -127,8 +128,8 @@ const PARALLEL: [&str; 7] = [
 
 /// Verifies: [DESIGN] RULES.md D354, D290 a part run in parallel whose
 /// morsels are read by batch, filtered and grouped over their vectors,
-/// gives the rows the plan run alone a row at a time gives, in its order;
-/// of the column store, kept serial by batch, the same rows.
+/// gives the rows the plan run alone a row at a time gives, in its order.
+/// Of the column store, kept serial by batch, it gives the same rows.
 #[test]
 fn morsels_read_by_batch_give_the_rows_alone_gives() {
     let (_db, a) = tables();
@@ -168,9 +169,9 @@ fn sorted_rows(r: Result<Vec<String>, Code>) -> Result<Vec<String>, Code> {
 
 /// Verifies: [DESIGN] RULES.md D355 the planner keeps serial a grouping or
 /// DISTINCT whose groups, as the statistics estimate them, are so many
-/// that each morsel grouped apart barely shrinks; of few groups, or of
-/// groups it has no statistics of, it runs the part in parallel; and each
-/// gives the same rows either way.
+/// that each morsel grouped apart barely shrinks. Of few groups, or of
+/// groups it has no statistics of, it runs the part in parallel. The
+/// grouping of many groups gives the same rows by batch as by rows.
 #[test]
 fn groupings_of_many_groups_stay_serial() {
     let db = Database::new();

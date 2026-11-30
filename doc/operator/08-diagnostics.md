@@ -6,8 +6,8 @@
 
 The server tells what an operator must know as events, a line of JSON
 each, to standard error or the file `--log` names. On Unix, a file
-`--log` makes is the server's user's alone (0600); one that exists is
-appended to as it is:
+`--log` makes is readable by the server's user alone (0600). A file that
+exists is appended to as it is.
 
 ```
 {"time":"2026-10-28T19:41:24.918Z","level":"info","event":"opened","how":"reopened"}
@@ -15,8 +15,8 @@ appended to as it is:
 {"time":"2026-10-28T17:12:28.772Z","level":"warning","event":"failed","sqlcode":-913,"sqlstate":"40002","message":"..."}
 ```
 
-Each has its `time`, in UTC to the millisecond, its `level`, `info`,
-`warning` or `error`, its `event`, and the fields of its event:
+Each line has its `time`, in UTC to the millisecond, its `level`,
+`info`, `warning` or `error`, its `event`, and the fields of its event.
 
 | Event | Level | Fields | When |
 |---|---|---|---|
@@ -30,6 +30,7 @@ Each has its `time`, in UTC to the millisecond, its `level`, `info`,
 | `setting_changed` | info | `name`, `value`, `null` when set back to its default | the database's value of a setting is changed |
 | `user_changed` | info | `name`, `dropped`, `true` or `false` | a user is made, given a password or dropped |
 | `owner_changed` | info | `name` | the database is given an owner |
+| `owner_kept` | info | `name`, the user `--owner` named, as given; `owner`, the owner kept | the server started with `--owner`, and the database had an owner, so nothing changed ([Users](05-users.md#the-owner-as-the-server-starts)) |
 | `reconfigured` | info | `members` | the members of the group of replicas keeping the database were changed, to `members`, by ALTER DATABASE REPLICATION MEMBERS on this node ([Replication](09-replication.md)) |
 | `failed` | error for SQLCODE -914, -915, -916 and -922; warning for -913 and -918 | `sqlcode`, `sqlstate`, `message` | a failure an operator must know of: a table damaged (-914), an I/O error (-915), as a file not read, a log segment that could not be begun (told once until one is), a log segment that could not be synced (the database then takes no change until it is opened again), files left as the database closed, a file whose sync failed as it was to be closed ([Open files](03-databases.md#open-files)), a file nothing needs, as a spill file done with, that could not be removed; stored data corrupt (-916); a commit rolled back (-913); a commit in doubt, its commit record not synced (-922); memory or another resource refused (-918) |
 | `slow_statement` | warning | `user`, `millis`, `statement` | a statement worked longer than DIAGNOSTICS.SLOW_STATEMENT_MS |
@@ -49,7 +50,7 @@ Each has its `time`, in UTC to the millisecond, its `level`, `info`,
 A `peer` is the client's address and port, or `local` for a Unix
 socket.
 
-The log itself says two things:
+The log itself tells two events.
 
 | Event | Level | Fields | When |
 |---|---|---|---|
@@ -58,9 +59,9 @@ The log itself says two things:
 
 ## Levels
 
-DIAGNOSTICS.LEVEL says the least level written: INFO, the default,
-every event; WARNING, warnings and errors; ERROR, errors alone. The
-database's owner sets it on a running server:
+DIAGNOSTICS.LEVEL says the least level written. INFO, the default,
+writes every event, WARNING writes warnings and errors, and ERROR writes
+errors alone. The database's owner sets it on a running server.
 
 ```sql
 SET DATABASE DIAGNOSTICS.LEVEL = 'WARNING';
@@ -73,8 +74,9 @@ written.
 
 On Unix, SIGHUP opens the `--log` file again at its path, so a log
 rotation moves the file away and then signals the server. The lines
-told before the signal stay in the file moved; those after go to a new
-file, the server's user's alone. With logrotate:
+told before the signal stay in the file moved. Those after go to a new
+file, readable by the server's user alone. With logrotate, it is done
+so.
 
 ```
 /var/log/turborel/main.log {
@@ -88,13 +90,14 @@ file, the server's user's alone. With logrotate:
 }
 ```
 
-Windows has no SIGHUP: there, a log is rotated with the server stopped.
+Windows has no SIGHUP, so there a log is rotated with the server
+stopped.
 A log to standard error is rotated by whatever reads it.
 
 ## Slow statements
 
-DIAGNOSTICS.SLOW_STATEMENT_MS, in milliseconds, tells each statement whose
-work takes as long or longer, 0 for none, the default:
+DIAGNOSTICS.SLOW_STATEMENT_MS, in milliseconds, tells each statement
+whose work takes as long or longer. Its default, 0, tells none.
 
 ```sql
 SET DATABASE DIAGNOSTICS.SLOW_STATEMENT_MS = 50;
@@ -105,7 +108,7 @@ SET DATABASE DIAGNOSTICS.SLOW_STATEMENT_MS = 50;
 ```
 
 A statement's text is told as its session gave it, values written in it
-included; but while anything of the database is encrypted, its files, a
-table or its spill areas ([Encryption](07-encryption.md)), a slow statement is told by
-who ran it and its time alone, `"statement":null`, so no value meant for
-an encrypted table reaches the log in the clear.
+included. But while anything of the database is encrypted, whether its
+files, a table or its spill areas ([Encryption](07-encryption.md)), a slow
+statement is told by who ran it and its time alone, `"statement":null`.
+So no value meant for an encrypted table reaches the log in the clear.

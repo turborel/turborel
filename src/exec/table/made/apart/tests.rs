@@ -117,16 +117,16 @@ fn told(made: &Made, parts: usize, seed: &Seed) -> Vec<String> {
     all
 }
 
-/// Verifies: [DESIGN] RULES.md D1313, D1260 a morsel's rows written once
-/// by partition hand over what the rows appended in the order they come
-/// and then gathered by partition hand over: the same hashes, first rows'
-/// numbers, places, starts and keys, a partition's rows in the order they
-/// came, and each partition's table merges them into the same groups of
-/// the same states. Of integer keys with nulls and of text keys, of a
-/// batch a filter kept some rows of, of keys all null, by whole keys and
-/// by the hash of one lane or the other, a text's compared unpadded too
-/// (RULES.md D1113, D1183). So do they of rows put by sub-part within a
-/// partition, written so and appended and gathered so (RULES.md D1405).
+/// Verifies: [DESIGN] (RULES.md D1313, D1260) A morsel's rows written once by
+/// partition hand over what the rows appended in the order they come and then
+/// gathered by partition hand over: the same hashes, first rows' numbers,
+/// places, starts and keys, a partition's rows in the order they came, and each
+/// partition's table merges them into the same groups of the same states. Of
+/// integer keys with nulls and of text keys, of a batch a filter kept some rows
+/// of, of keys all null, by whole keys and by the hash of one lane or the other,
+/// a text's compared unpadded too (RULES.md D1113, D1183). So do they of rows
+/// put by sub-part within a partition, written so and appended and gathered so
+/// (RULES.md D1405).
 #[test]
 fn rows_written_by_partition_are_the_rows_appended_and_gathered() {
     for (nulls, unpadded, fine) in [(false, false, 0), (true, false, 0), (false, true, 0), (true, false, FINE), (false, true, FINE)] {
@@ -167,13 +167,12 @@ fn groups(made: &Made, parts: usize, seed: &Seed) -> (Vec<String>, Vec<u32>) {
     (merged(&[made], parts, seed), made.starts.clone())
 }
 
-/// Verifies: [DESIGN] RULES.md D1313 a table written by partition is
-/// handed over as it lies only by the partitions it was written by. Asked
-/// for other partitions it is gathered as any table is, and each of those
-/// partitions' tables merges what it hands over into the groups the rows
-/// appended and gathered by them give: every key's rows still in the
-/// order they came, so each state is the same, and a key lies in one
-/// partition.
+/// Verifies: [DESIGN] (RULES.md D1313) A table written by partition is handed
+/// over as it lies only by the partitions it was written by. Asked for other
+/// partitions it is gathered as any table is, and each of those partitions'
+/// tables merges what it hands over into the groups the rows appended and
+/// gathered by them give: every key's rows still in the order they came, so each
+/// state is the same, and a key lies in one partition.
 ///
 /// Decision: as many partitions as it was written by, or not; the lanes
 /// it was written by, or not. Written by 8 and no lane: asked 8 and no
@@ -192,11 +191,11 @@ fn a_table_written_by_other_partitions_is_gathered_again() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1313 the rows of each batch that are fed
-/// to a table written by partition go to the groups at their places: a
-/// batch's rows are those after the rows of the batches before it, each
-/// noted as given and as read of its batch, a filter's rows where it
-/// kept some, and what was noted of the batch before is forgotten.
+/// Verifies: [DESIGN] (RULES.md D1313) The rows of each batch that are fed to a
+/// table written by partition go to the groups at their places: a batch's rows
+/// are those after the rows of the batches before it, each noted as given and as
+/// read of its batch, a filter's rows where it kept some, and what was noted of
+/// the batch before is forgotten.
 #[test]
 fn rows_fed_of_a_batch_go_to_the_groups_at_their_places() {
     let (held, seed) = (held(false), Seed::fixed(0x5EED));
@@ -216,12 +215,11 @@ fn rows_fed_of_a_batch_go_to_the_groups_at_their_places() {
     assert_eq!(pending.read, (0..400).collect::<Vec<u32>>());
 }
 
-/// Verifies: [DESIGN] RULES.md D1313 [X3.135-1986 §5.8 GR1] a column of
-/// states set as its rows' takes nothing of a null and says one was
-/// passed over, so the group of a null has the state of no row; and a
-/// column that holds states already, or is asked what it does not set
-/// (the count of a column, a column that is no integer), is left as it
-/// is to be fed.
+/// Verifies: [DESIGN] (RULES.md D1313) [X3.135-1986 §5.8 GR1] A column of states
+/// set as its rows' takes nothing of a null and says one was passed over, so the
+/// group of a null has the state of no row; and a column that holds states
+/// already, or is asked what it does not set (the count of a column, a column
+/// that is no integer), is left as it is to be fed.
 #[test]
 fn states_set_as_their_rows_take_nothing_of_a_null() {
     let (held, seed) = (held(false), Seed::fixed(0x5EED));
@@ -266,12 +264,12 @@ fn wider(held: &[(Batch, Option<Sel>)], hashes: &[u64], seed: &Seed) -> GroupTab
     table
 }
 
-/// Verifies: [DESIGN] RULES.md D1313, D1308 the totals of rows written by
-/// partition are set in 64 bits, and a partition's table merges them
-/// with totals held in 128 bits, in either order, into what it merges of
-/// the same rows appended and fed. Each key's COUNT(*), SUM, MIN and MAX
-/// are those of all its rows, where the rows of one key leave 64 bits
-/// between them and where the wider table's values leave them alone.
+/// Verifies: [DESIGN] (RULES.md D1313, D1308) The totals of rows written by
+/// partition are set in 64 bits, and a partition's table merges them with totals
+/// held in 128 bits, in either order, into what it merges of the same rows
+/// appended and fed. Each key's COUNT(*), SUM, MIN and MAX are those of all its
+/// rows, where the rows of one key leave 64 bits between them and where the
+/// wider table's values leave them alone.
 #[test]
 fn totals_set_in_64_bits_merge_with_wider_ones_as_fed_ones_do() {
     let (mut held, seed) = (held(false), Seed::fixed(0x5EED));

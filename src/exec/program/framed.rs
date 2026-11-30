@@ -1,6 +1,6 @@
-//! \[DESIGN\] A leaf of a program evaluated where it is (RULES.md D610):
-//! the frame's values read as its slots, and the leaf's outer values as
-//! its outer references, so neither is copied into its expressions.
+//! \[DESIGN\] A leaf of a program evaluated where it is (RULES.md D610).
+//! The frame's values are read as its slots, and the leaf's outer values
+//! as its outer references, so neither is copied into its expressions.
 
 use std::sync::Arc;
 

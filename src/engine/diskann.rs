@@ -1,19 +1,20 @@
 //! \[EXTENSION\] DiskANN, after Subramanya, Devvrit, Kadekodi,
 //! Krishnaswamy and Simhadri, "DiskANN: Fast Accurate Billion-point
-//! Nearest Neighbor Search on a Single Node", NeurIPS 2019: a Vamana graph
-//! of bounded degree whose nodes, each its full-precision vector followed
-//! by its edges, sit in pages of the shared pager file [§3.2], searched by
-//! BeamSearch [§3.3] guided by compressed codes held in memory [§3.1] and
-//! re-ranked by the full vectors its reads bring [§3.5], with the nodes a
-//! few hops from the medoid cached [§3.4]. Built by two Vamana passes
-//! [§2.3, Algorithm 3], or, past its build memory, by the merged build of
-//! overlapping k-means clusters [§3.1, §4.3].
+//! Nearest Neighbor Search on a Single Node", NeurIPS 2019. The index is a
+//! Vamana graph of bounded degree. Each node holds its stored vector and
+//! then its edges, and the nodes sit in pages of the shared pager file
+//! [§3.2]. BeamSearch [§3.3] walks the graph, guided by compressed codes
+//! held in memory [§3.1], and re-ranks by the vectors its reads bring
+//! [§3.5]. The nodes a few hops from the medoid are cached [§3.4]. Two
+//! Vamana passes build the graph [§2.3, Algorithm 3]. Past its build
+//! memory, the merged build of overlapping k-means clusters builds it
+//! instead [§3.1, §4.3].
 //!
-//! Beyond the paper, which builds once and never changes its graph, are
-//! the FreshDiskANN updates (Singh, Subramanya, Krishnaswamy and Simhadri,
-//! "FreshDiskANN", arXiv:2105.09613, 2021), insertion by search, prune
-//! and back edges, deletion by tombstone, and consolidation; filtered
-//! search, range search and partitioned graphs.
+//! The paper builds once and never changes its graph. Beyond it are the
+//! FreshDiskANN updates (Singh, Subramanya, Krishnaswamy and Simhadri,
+//! "FreshDiskANN", arXiv:2105.09613, 2021). These are insertion by search,
+//! prune and back edges, deletion by tombstone, and consolidation. Filtered
+//! search and range search are beyond it too.
 //!
 //! The engine is generic. Distances come through `Metric` and compressed
 //! codes through `Quantizer` and `Codes`, so it holds no metric of its
@@ -22,7 +23,7 @@
 //!
 //! Durability is the data file's shadowed checkpoint, as the R-tree's.
 //! Nodes are written in place, never logged. Each change is ordered so a
-//! failure leaves no logical change (D19), as `fresh.rs` tells.
+//! failure leaves no logical change (R-ERR-5), as `fresh.rs` tells.
 
 mod beam;
 mod cache;
@@ -31,20 +32,17 @@ mod codes;
 mod consolidate;
 mod fresh;
 mod frontier;
-mod half;
 mod kmeans;
 mod load;
 mod merged;
 mod meta;
 mod node;
-mod partitioned;
 mod prune;
 mod random;
 mod rowmap;
 mod store;
 mod vamana;
 
-use std::collections::HashSet;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
@@ -53,9 +51,11 @@ use crate::disk::pager::PageId;
 use crate::engine::locks::Locks;
 use crate::engine::tree::BLinkTree;
 use crate::error::{Code, Result, SqlError};
+use crate::hash::xxhash::Xxh3Set;
 use crate::memory::MemoryBudget;
 use crate::sync::{lock_builtin, read, write};
 
+pub(crate) use beam::MOST_ROUNDS;
 pub use beam::{Candidate, Search, SearchStats};
 use cache::Cache;
 use chunks::{Chunks, NO_PAGE};
@@ -64,33 +64,33 @@ use frontier::Visited;
 use meta::{Meta, NO_NODE};
 pub use node::{Element, MOST_DEGREE, MOST_DIMENSIONS};
 use node::{Shape, corrupt};
-pub use partitioned::Partitions;
 
 /// \[EXTENSION\] A distance between two vectors of the index's dimensions.
 ///
-/// Contract: deterministic bit for bit; finite (a NaN or infinity is
-/// refused with SQLCODE -910); `distance(a, a)` the least; never panics,
-/// never calls back into the database. A graph searches well for a metric
-/// that is symmetric with the triangle inequality; any other ordering is
+/// The contract is this. A distance is deterministic bit for bit. It is
+/// finite, and a NaN or infinity is refused with SQLCODE -910. The least
+/// distance is `distance(a, a)`. A metric never panics and never calls
+/// back into the database. A graph searches well for a metric that is
+/// symmetric and keeps the triangle inequality. Any other ordering is
 /// searched as a heuristic.
 pub trait Metric: Send + Sync {
     /// The distance from `a` to `b`, smaller nearer.
     fn distance(&self, a: &[f32], b: &[f32]) -> f32;
     /// The distance from `a` to `b`, each given with its squared norm
-    /// (`kernels::squared_norm`), which a node record keeps and a search
-    /// works out once for its query: `distance`'s bit for bit, by
-    /// default `distance` itself, the norms unused.
+    /// (`kernels::squared_norm`). A node record keeps the norm, and a
+    /// search works out its query's once. It equals `distance` bit for
+    /// bit. By default it is `distance` itself, and the norms go unused.
     fn normed(&self, a: Probe<'_>, b: Probe<'_>) -> f32 {
         self.distance(a.0, b.0)
     }
-    /// The distances from `a` to each of `many`, in order: `distance`'s,
-    /// in one call, as a plug-in's metric measures a node's neighbours in
-    /// one round trip. Default: `distance` of each.
+    /// The distances from `a` to each of `many`, in order, in one call.
+    /// Each equals `distance`. A plug-in's metric so measures a node's
+    /// neighbours in one round trip. By default it is `distance` of each.
     fn distances(&self, a: &[f32], many: &[&[f32]]) -> Vec<f32> {
         many.iter().map(|b| self.distance(a, b)).collect()
     }
     /// Whether `distances` is cheaper than `distance` of each, so a
-    /// search gathers a node's neighbours first. Default: no.
+    /// search gathers a node's neighbours first. By default it is not.
     fn batches(&self) -> bool {
         false
     }
@@ -108,18 +108,20 @@ impl<F: Fn(&[f32], &[f32]) -> f32 + Send + Sync> Metric for F {
 /// \[EXTENSION\] A trained compression of vectors into short codes, whose
 /// approximate distances guide a search [DiskANN, NeurIPS 2019 §3.1].
 ///
-/// Contract: `encode` writes exactly `code_bytes`; distances are finite
-/// and approximate the metric's; `write` gives bytes the quantizer's
-/// `read` turns back into an equal codebook; nothing panics or calls back.
+/// The contract is this. `encode` writes exactly `code_bytes`. Distances
+/// are finite and approximate the metric's. `write` gives bytes that the
+/// quantizer's `read` turns back into an equal codebook. Nothing panics or
+/// calls back.
 pub trait Codes: Send + Sync {
     /// Bytes of one code.
     fn code_bytes(&self) -> usize;
     /// `vector`'s code, into `out` of `code_bytes` bytes.
     fn encode(&self, vector: &[f32], out: &mut [u8]);
-    /// The measure of one query's code distances (asymmetric distance
-    /// computation: one table per query, made once, a sum of lookups a
-    /// code). It borrows the codes, so a codebook of any kind, a plug-in
-    /// quantizer's among them, tabulates as it likes.
+    /// The measure of one query's code distances. This is asymmetric
+    /// distance computation. One table is made per query, and a code's
+    /// distance is a sum of lookups. The table borrows the codes, so a
+    /// codebook of any kind, a plug-in quantizer's among them, tabulates as
+    /// it likes.
     fn table<'a>(&'a self, query: &[f32]) -> Box<dyn CodeTable + 'a>;
     /// The codebook's bytes, kept in the index.
     fn write(&self) -> Vec<u8>;
@@ -134,8 +136,8 @@ pub trait CodeTable {
 
 /// \[EXTENSION\] What trains and reads `Codes`.
 ///
-/// Contract: training is deterministic for one sample and seed; it reads
-/// no clock and no other randomness.
+/// Training is deterministic for one sample and seed. It reads no clock
+/// and no other randomness.
 pub trait Quantizer: Send + Sync {
     /// A codebook trained on `sample`, vectors of `dims` coordinates one
     /// after another, from `seed`.
@@ -203,8 +205,9 @@ pub struct Tuning {
     pub build_memory: usize,
 }
 
-/// \[DESIGN\] Defaults: L = 100, α = 1.2 [§4.1, §4.3], W = 4, C = 3 [§3.4],
-/// k = 40 and ℓ = 2 [§3.1].
+/// \[DESIGN\] The defaults. The paper gives α = 1.2 [§4.1, §4.3], W = 4
+/// [§3.3], C = 3 [§3.4], k = 40 and ℓ = 2 [§3.1], and R = 64 for its
+/// merged shards [§4.3]. L = 100 is the design's.
 pub mod defaults {
     /// L of builds.
     pub const BUILD_LIST: u32 = 100;
@@ -224,10 +227,12 @@ pub mod defaults {
     pub const CLUSTERS: u32 = 40;
     /// ℓ [§3.1].
     pub const COPIES: u32 = 2;
-    /// FreshDiskANN consolidates once a fifth of the nodes are dead.
+    /// Consolidation is due once more than a fifth of the nodes are dead
+    /// (R10.10).
     pub const CONSOLIDATE_PERCENT: u32 = 20;
-    /// Nodes before an index built by inserts trains its codes: enough
-    /// that 256 centroids of each subspace see several points each.
+    /// Nodes before an index built by inserts trains its codes. That is
+    /// enough for 256 centroids of each subspace to see several points
+    /// each.
     pub const TRAIN_AT: u32 = 4096;
     /// Build memory, 256 MiB.
     pub const BUILD_MEMORY: usize = 256 << 20;
@@ -254,8 +259,8 @@ impl Default for Tuning {
     }
 }
 
-/// \[DESIGN\] A seed of builds when none is given: the meta page's number
-/// mixed in, so two indexes differ but each repeats.
+/// \[DESIGN\] The seed of builds when none is given. The meta page's number
+/// is mixed in, so two indexes differ but each repeats.
 const SEED_BASE: u64 = 0x5EED_D15C_A11D_0001;
 
 /// A DiskANN graph in one pager file. Clones share it.
@@ -275,8 +280,8 @@ struct Inner {
     budget: Arc<MemoryBudget>,
     rowmap: BLinkTree,
     nodes: RwLock<Chunks>,
-    /// Allocation: the next node, the free list's head. Its lock also
-    /// orders meta page writes.
+    /// The next node and the free list's head. Its lock also orders meta
+    /// page writes.
     alloc: Mutex<Alloc>,
     medoid: AtomicU32,
     live: AtomicU64,
@@ -289,7 +294,7 @@ struct Inner {
     /// Per-node latches of writers (`engine/locks.rs`), by node number.
     latches: Locks,
     /// Nodes being inserted, which consolidation leaves alone.
-    pending: Mutex<HashSet<u32>>,
+    pending: Mutex<Xxh3Set<u32>>,
     /// Per-query visited arrays, reused (generation stamped).
     visits: Mutex<Vec<Visited>>,
     hops: AtomicU64,
@@ -324,7 +329,8 @@ impl DiskAnn {
     ///
     /// # Errors
     ///
-    /// SQLCODE -900 if a node does not fit a page; the buffer pool's.
+    /// SQLCODE -900 past `MOST_DIMENSIONS` or `MOST_DEGREE`, or if a node
+    /// does not fit a page. The buffer pool's.
     pub fn create(
         pool: Arc<BufferPool>,
         file: FileId,
@@ -362,16 +368,17 @@ impl DiskAnn {
         };
         *pool.write(file, meta)? = state.bytes();
         let book = Book::empty(codes);
-        Ok(Self::with((pool, file, meta), shape, state, (nodes_of(nodes), rowmap, book), (tuning, plugins, budget)))
+        Ok(Self::with((pool, file, meta), shape, state, (RwLock::new(nodes), rowmap, book), (tuning, plugins, budget)))
     }
 
-    /// Opens the index whose meta page is `meta`: its directories, its
-    /// codes into memory reserved of `budget`, and its hot-node cache.
+    /// Opens the index whose meta page is `meta`. It reads its directories,
+    /// reads its codes into memory reserved of `budget`, and makes its
+    /// hot-node cache.
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 for a malformed index; -918 if its codes cannot be
-    /// reserved; the buffer pool's.
+    /// SQLCODE -916 for a malformed index, -918 if its codes cannot be
+    /// reserved, and the buffer pool's.
     pub fn open(
         pool: Arc<BufferPool>,
         file: FileId,
@@ -386,7 +393,7 @@ impl DiskAnn {
         let codes = Chunks::open(&pool, file, state.codes)?;
         let rowmap = BLinkTree::open(Arc::clone(&pool), file, state.rowmap)?;
         let book = Book::empty(codes);
-        let index = Self::with((pool, file, meta), shape, state, (nodes_of(nodes), rowmap, book), (tuning, plugins, budget));
+        let index = Self::with((pool, file, meta), shape, state, (RwLock::new(nodes), rowmap, book), (tuning, plugins, budget));
         index.open_codes(&state)?;
         index.refresh_cache()?;
         Ok(index)
@@ -419,7 +426,7 @@ impl DiskAnn {
                 cache: RwLock::new(Cache::default()),
                 cached_at: AtomicU64::new(0),
                 latches: Locks::new(),
-                pending: Mutex::new(HashSet::new()),
+                pending: Mutex::new(Xxh3Set::default()),
                 visits: Mutex::new(Vec::new()),
                 hops: AtomicU64::new(0),
                 searches: AtomicU64::new(0),
@@ -500,7 +507,7 @@ impl DiskAnn {
         Ok(())
     }
 
-    /// Writes the meta page: what a checkpoint makes durable.
+    /// Writes the meta page, which a checkpoint makes durable.
     ///
     /// # Errors
     ///
@@ -522,10 +529,6 @@ impl DiskAnn {
         i.rowmap.free()?;
         i.pool.free(i.file, i.meta)
     }
-}
-
-fn nodes_of(chunks: Chunks) -> RwLock<Chunks> {
-    RwLock::new(chunks)
 }
 
 /// SQLCODE -910 for a plug-in's distance that is not finite.

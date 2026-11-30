@@ -18,8 +18,17 @@ pub trait Put {
     fn put_u64(&mut self, v: u64);
     /// Sixteen bytes.
     fn put_i128(&mut self, v: i128);
-    /// The length, as a `u32`, then the bytes.
+    /// The length, as a `u32`, then the bytes. It is for fields that are
+    /// short by their nature, such as names and messages. Its count stops at
+    /// `u32::MAX`, so a field that may be longer is written by `put_counted`.
     fn put_bytes(&mut self, v: &[u8]);
+    /// As `put_bytes`, but refused if the length does not fit a `u32`.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -900 if `v` holds more than `u32::MAX` bytes. Nothing is
+    /// appended then.
+    fn put_counted(&mut self, v: &[u8]) -> Result<()>;
     /// As `put_bytes`, of the string's UTF-8.
     fn put_str(&mut self, v: &str);
 }
@@ -41,9 +50,20 @@ impl Put for Vec<u8> {
         self.put_u32(u32::try_from(v.len()).unwrap_or(u32::MAX));
         self.extend_from_slice(v);
     }
+    fn put_counted(&mut self, v: &[u8]) -> Result<()> {
+        self.put_u32(counted(v.len())?);
+        self.extend_from_slice(v);
+        Ok(())
+    }
     fn put_str(&mut self, v: &str) {
         self.put_bytes(v.as_bytes());
     }
+}
+
+/// The count a field of `len` bytes is written with, if a `u32` holds it.
+fn counted(len: usize) -> Result<u32> {
+    u32::try_from(len)
+        .map_err(|_| SqlError::new(Code::Unsupported, format!("[DESIGN] a field of {len} bytes is longer than a stored field may be")))
 }
 
 /// Reads fields from bytes, front to back.
@@ -243,3 +263,6 @@ impl<'a> Reader<'a> {
         Err(self.corrupt("bytes follow its end"))
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -6,8 +6,8 @@ use crate::error::Result;
 
 impl Waves<'_> {
     /// \[DESIGN\] (RULES.md D1324) Charges what a pair's side holds more
-    /// than it did to the grant: whether the grant holds it, the first's
-    /// partitions gone to the spill if it takes that. The side stays in
+    /// than it did to the grant. It returns whether the grant holds it, the
+    /// first's partitions gone to the spill if it takes that. The side stays in
     /// memory, so past that the part gives way.
     ///
     /// # Errors

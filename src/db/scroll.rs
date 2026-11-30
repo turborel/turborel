@@ -1,7 +1,8 @@
-//! The rows a cursor is moved among by FETCH (`db/position.rs`): a scrollable
-//! read-only cursor's, kept as they are read, and an updatable cursor's, each
-//! derived as the cursor reaches it. Each cursor holds its rows, or their ids,
-//! up to `settings::held_bytes`, the rest spilled (`exec/held.rs`, RULES.md D38).
+//! The rows a cursor is moved among by FETCH (`db/position.rs`). A
+//! scrollable read-only cursor's rows are kept as they are read. An
+//! updatable cursor's rows are each derived as the cursor reaches it. Each
+//! cursor holds its rows, or their ids, up to `settings::held_bytes`, and
+//! the rest are spilled (`exec/held.rs`, RULES.md D38).
 
 use std::sync::Arc;
 
@@ -16,9 +17,9 @@ use crate::storage::{Row, RowId, TableStorage, project};
 use crate::txn::TxId;
 use crate::value::{Decimal, Value};
 
-/// \[DESIGN\] A read-only SCROLL cursor's rows [ISO/IEC 9075:1992 §13.1]:
-/// read from its stream as FETCH reaches them, and kept, so it may move
-/// back.
+/// \[DESIGN\] A read-only SCROLL cursor's rows [ISO/IEC 9075:1992 §13.1].
+/// They are read from its stream as FETCH reaches them, and kept, so it
+/// may move back.
 pub(super) struct Kept {
     /// The rows still to read, and the tables they are read from.
     pub(super) stream: Stream,
@@ -35,12 +36,12 @@ impl Kept {
         Kept { stream, rows: HeldRows::new(st.list_space()), done: false, at: Position::Before(0) }
     }
 
-    /// [ISO/IEC 9075:1992 §13.3] FETCH, moving as `to` says: the row it is
-    /// then on, or none for no data.
+    /// [ISO/IEC 9075:1992 §13.3] FETCH, moving as `to` says. It gives the
+    /// row it is then on, or none for no data.
     ///
     /// # Errors
     ///
-    /// Reading a row failed: the cursor stays where it was \[GR7\].
+    /// Reading a row failed. The cursor stays where it was \[GR7\].
     pub(super) fn fetch(&mut self, to: Move) -> Result<Option<Row>> {
         let from = self.at;
         let (at, row) = fetch(self, from, to)?;
@@ -75,39 +76,39 @@ impl Places for Kept {
 }
 
 /// An updatable cursor's rows, a working viewed table, each "derived only
-/// when the cursor is positioned on that row" [X3.135-1986 §4.12]: which
-/// rows it may cover, and in what order, is decided at OPEN; each is read
-/// when the cursor reaches it, and covered only if it still satisfies
+/// when the cursor is positioned on that row" [X3.135-1986 §4.12]. OPEN
+/// decides which rows it may cover, and in what order. Each is read when
+/// the cursor reaches it, and covered only if it still satisfies
 /// `condition`, the cursor's WHERE clause and its view's. A row deleted,
-/// or changed so it no longer does, is passed over, which is where §4.12
-/// puts the cursor for a deleted row ("positioned before the row that is
-/// immediately after the position of the deleted row"). A row inserted, or
-/// changed so it satisfies the condition, after OPEN is not covered: the
-/// implementor-defined effect of an insertion on the cursor's position is
-/// none. The cursor keeps the snapshot it was opened with, so every FETCH
-/// reads through the definitions of its OPEN (RULES.md D27).
+/// or changed so it no longer does, is passed over, as §4.12 places the
+/// cursor for a deleted row. A row inserted, or changed so it satisfies
+/// the condition, after OPEN is not covered, so the implementor-defined
+/// effect of an insertion on the cursor's position is none. The cursor
+/// keeps the snapshot of its OPEN for every FETCH (RULES.md D27).
 pub(super) struct Updatable {
     pub(super) snapshot: Arc<State>,
     /// The table or view its `<from clause>` names.
     pub(super) named: QualifiedName,
-    /// The table it reads: `named`, or the updatable view's base table.
+    /// The table it reads, which is `named` or the updatable view's base
+    /// table.
     pub(super) table: QualifiedName,
     /// The rows it may cover, in its order.
     pub(super) ids: HeldRows<RowId>,
     /// [ISO/IEC 9075-2:2023 §4.17.9] Of a typed table read with its proper
-    /// subtables, those subtables, and of each row the table it is of: 0
-    /// for `table`, k for the subtable k - 1. Empty, and none, of another.
+    /// subtables, those subtables. `of` gives the table each row is of, 0
+    /// for `table` and k for the subtable k - 1. Both are empty or none
+    /// for another table.
     pub(super) subtables: Vec<QualifiedName>,
     pub(super) of: Option<HeldRows<RowId>>,
     /// [ISO/IEC 9075-2:2023 §14.8 SR9, §14.13 SR9] Its `<table reference>`
-    /// is ONLY: a positioned UPDATE or DELETE through it names ONLY too.
+    /// is ONLY, so a positioned UPDATE or DELETE through it names ONLY too.
     pub(super) only: bool,
     /// Of each of its columns, the column of `table` it is.
     pub(super) projection: Vec<usize>,
     pub(super) condition: Option<Cond>,
     pub(super) at: Position,
-    /// The columns of `table` a positioned UPDATE may set: those of its
-    /// FOR UPDATE [ISO/IEC 9075:1992 §13.1 SR13, SR14; §13.9 SR8].
+    /// The columns of `table` a positioned UPDATE may set, which are those
+    /// of its FOR UPDATE [ISO/IEC 9075:1992 §13.1 SR13, SR14; §13.9 SR8].
     pub(super) settable: Vec<usize>,
     /// The columns of `table` its ORDER BY reads, which a positioned
     /// UPDATE may not set [§13.9 SR4].
@@ -115,27 +116,27 @@ pub(super) struct Updatable {
     /// The rows updated or deleted through it, each with its table
     /// [§11.8 GR8].
     pub(super) changed: Vec<(QualifiedName, RowId)>,
-    /// The row it is on, if it is on one: the id at `at`, and the table
-    /// it is of, as `of` gives it.
+    /// The row it is on, if it is on one. That is the id at `at`, and the
+    /// table it is of, as `of` gives it.
     pub(super) on: Option<(usize, RowId)>,
 }
 
 impl Updatable {
-    /// The row the cursor is on, if it is on one, and the table it is of:
-    /// `table`, or one of its proper subtables.
+    /// The row the cursor is on, if it is on one, and the table it is of.
+    /// That table is `table` or one of its proper subtables.
     pub(super) fn current(&self) -> Option<(&QualifiedName, RowId)> {
         let (k, id) = self.on?;
         let table = if k == 0 { Some(&self.table) } else { self.subtables.get(k.saturating_sub(1)) };
         Some((table?, id))
     }
 
-    /// Whether it reads `table`: its own, or one of its subtables.
+    /// Whether it reads `table`, as its own or as one of its subtables.
     pub(super) fn reads(&self, table: &QualifiedName) -> bool {
         self.table == *table || self.subtables.contains(table)
     }
 
-    /// [X3.135-1986 §4.12] The current row deleted: the cursor is before
-    /// the row after it.
+    /// [X3.135-1986 §4.12] The current row deleted. The cursor is then
+    /// before the row after it.
     pub(super) fn deleted(&mut self) {
         if let Position::On(i) = self.at {
             self.at = Position::Before(i.saturating_add(1));
@@ -144,11 +145,12 @@ impl Updatable {
     }
 
     /// [ISO/IEC 9075:1992 §13.3] FETCH by transaction `tx`, moving as `to`
-    /// says: the values of the row it is then on, or none for no data.
+    /// says. It gives the values of the row it is then on, or none for no
+    /// data.
     ///
     /// # Errors
     ///
-    /// Reading a row, or evaluating its condition, failed: the cursor stays
+    /// Reading a row, or evaluating its condition, failed. The cursor stays
     /// where it was \[GR7\].
     pub(super) fn fetch(&mut self, tx: TxId, to: Move) -> Result<Option<Row>> {
         let storages = std::iter::once(&self.table)
@@ -175,15 +177,15 @@ impl Updatable {
     }
 }
 
-/// The rows an updatable cursor may cover, in its order, read by `plans`,
-/// one for each table it reads (`Updating`): those of each plan's table
-/// access, sorted, if a Sort is in it, on the keys it has. Each key is a
-/// column of the projections between the Sort and the access, of a column
-/// of the cursor or of a value its ORDER BY computes [ISO/IEC 9075-2:2023
-/// §7.17 SR26 d i 10], so each row is projected as they project it. Read
-/// by transaction `tx`, their ids held, and sorted, as the statement's
-/// work area holds them; and of more than one plan, the table of each,
-/// the plan's place.
+/// The rows an updatable cursor may cover, in its order, read by `plans`
+/// by transaction `tx`, one plan for each table it reads (`Updating`).
+/// They are the rows of each plan's table access, sorted on its keys if a
+/// Sort is in it. Each key is a column of the projections between the Sort
+/// and the access, of a column of the cursor or of a value its ORDER BY
+/// computes [ISO/IEC 9075-2:2023 §7.17 SR26 d i 10], so each row is
+/// projected as they project it. Their ids are held, and sorted, as the
+/// statement's work area holds them. Of more than one plan, the second
+/// list gives each row's table as its plan's place.
 ///
 /// # Errors
 ///
@@ -351,8 +353,8 @@ fn id_of(row: &Row, at: usize) -> Result<RowId> {
 }
 
 /// An updatable cursor's places, each row derived as transaction `tx`
-/// sees it now, from the storage of the table it is of: of `storages`, the
-/// one `of` gives, or the first if none does.
+/// sees it now, from the storage of the table it is of. That storage is
+/// the one of `storages` that `of` gives, or the first if none does.
 struct Derived<'a> {
     storages: &'a [Arc<dyn TableStorage>],
     tx: TxId,
@@ -407,7 +409,7 @@ impl Places for Derived<'_> {
     }
 }
 
-// Unit tests: an updatable cursor's places (RULES.md R-TEST-1, R-TEST-2).
+// Unit tests of an updatable cursor's places (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests {
     use super::*;

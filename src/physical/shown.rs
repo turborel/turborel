@@ -1,7 +1,7 @@
-//! \[DESIGN\] What EXPLAIN shows of an operator: text made of the names of
-//! its input's columns, when a plan is made to be shown; none, when it is
-//! made to run, so a statement run pays nothing for it; and a plan written
-//! as EXPLAIN writes it, an operator a line.
+//! \[DESIGN\] What EXPLAIN shows of an operator. When a plan is made to be
+//! shown, it is text made of the names of its input's columns. When it is
+//! made to run, it is none, so a statement run pays nothing for it. A plan
+//! is written as EXPLAIN writes it, an operator a line.
 
 use std::fmt::Write;
 
@@ -34,7 +34,7 @@ impl<'a> Shown<'a> {
 
 impl PhysicalPlanner<'_> {
     /// `names`, an input's column names, as the operators over it are
-    /// described by: not at all, of a plan to run.
+    /// described by. A plan to run is not described at all.
     pub(super) fn showing<'n>(&self, names: &'n [String]) -> Shown<'n> {
         Shown::of(self.shown.then_some(names))
     }
@@ -127,7 +127,7 @@ impl Plan {
             Plan::Recursive { member, fixpoint } => writeln!(out, "{pad}Recursive member {member} ({})", fixpoint.word()),
             Plan::WorkTable { member, .. } => writeln!(out, "{pad}WorkTable of member {member}"),
             Plan::Transition { .. } => writeln!(out, "{pad}Transition table"),
-            // Made as a plan runs, never planned: shown as its subplan.
+            // Made as a plan runs, never planned, so shown as its subplan.
             Plan::Shared(s) => return s.input.write(out, depth),
             Plan::Unnest(u) => write_unnest(u, out, &pad),
             Plan::Window { detail, .. } | Plan::Recognize { detail, .. } | Plan::MergeAppend { detail, .. } => {
@@ -202,7 +202,7 @@ fn streamed_word(streamed: bool) -> &'static str {
 }
 
 /// How EXPLAIN shows a scan in the order of the columns `order`, read
-/// `backward` if so: nothing, of none.
+/// `backward` if so, and nothing of no order.
 fn scan_order(order: &[usize], backward: bool) -> String {
     match (order.is_empty(), backward) {
         (true, _) => String::new(),
@@ -211,17 +211,17 @@ fn scan_order(order: &[usize], backward: bool) -> String {
     }
 }
 
-/// What EXPLAIN shows of the unnesting `u`: a GRAPH_TABLE's searches and
-/// automata, a JSON table, or the collections unnested.
+/// What EXPLAIN shows of the unnesting `u`. That is a GRAPH_TABLE's
+/// searches and automata, a JSON table, or the collections unnested.
 fn write_unnest(u: &Unnest<Plan>, out: &mut String, pad: &str) -> std::fmt::Result {
     match (&u.graph, &u.json) {
-        // [GS §16 R16.9] a GRAPH_TABLE: its searches and automata.
-        (Some(g), _) => {
+        // [GS §16 R16.9] A GRAPH_TABLE's searches and automata.
+        (Some(g), None | Some(_)) => {
             let left = if u.outer.is_some() { "LeftOuter " } else { "" };
             let lines: Vec<String> = g.render().lines().map(|l| format!("{pad}{left}{l}")).collect();
             writeln!(out, "{}", lines.join("\n"))
         }
-        // [ISO/IEC 9075-2:2023 §7.11] a JSON table.
+        // [ISO/IEC 9075-2:2023 §7.11] A JSON table.
         (None, Some(j)) => writeln!(out, "{pad}{}{}", if u.outer.is_some() { "LeftOuter " } else { "" }, j.render()),
         (None, None) => writeln!(
             out,
@@ -233,8 +233,8 @@ fn write_unnest(u: &Unnest<Plan>, out: &mut String, pad: &str) -> std::fmt::Resu
     }
 }
 
-/// The line of a nearest read: its index, measure and cost, and how it
-/// reads, certified or approximate (R13.5).
+/// The line of a nearest read. It shows its index, measure and cost, and
+/// how it reads, certified or approximate (R13.5).
 fn nearest_line(read: &super::NearestRead) -> String {
     let how = read.approximate.as_ref().map_or_else(|| "certified bounds or scan".to_owned(), super::ApproximateRead::render);
     format!(
@@ -244,10 +244,10 @@ fn nearest_line(read: &super::NearestRead) -> String {
 }
 
 /// \[EXTENSION\] (RULES.md D376) Writes the counted operator `c`, `depth`
-/// levels below the top, its line followed by what it did: its rows, the
-/// times it was opened if not once, an index join's probes, which are its
-/// outer rows, and its time if its clock moved; and its estimate before
-/// them, if its line shows none.
+/// levels below the top, its line followed by what it did. That is its
+/// rows, the times it was opened if not once, an index join's probes,
+/// which are its outer rows, and its time if its clock moved. Its estimate
+/// comes before them, if its line shows none.
 fn write_counted(c: &super::Counted, out: &mut String, depth: usize) {
     let mut text = String::new();
     c.input.write(&mut text, depth);
@@ -284,8 +284,8 @@ fn counted_note(c: &super::Counted) -> String {
 }
 
 /// \[EXTENSION\] What `notes` hold of an operator that gave `rows` rows,
-/// added to `actual` (RULES.md D620, D621): its batches and their mean
-/// rows, what it spilled, each count of what it read of indexes, and the
+/// added to `actual` (RULES.md D620, D621). They are its batches and their
+/// mean rows, what it spilled, each count of what it read of indexes, and the
 /// groups of its first morsel's side if it keeps one (RULES.md D1324),
 /// each only if any.
 fn noted_of(notes: &NotesRead, rows: u64, actual: &mut String) {
@@ -309,20 +309,20 @@ pub(crate) fn millis(micros: u64) -> String {
 }
 
 impl Plan {
-    /// Whether its own line shows its estimate: a table's read's, an
-    /// index join's, a filter's of a table's read.
+    /// Whether its own line shows its estimate, as a table's read's, an
+    /// index join's and a filter's of a table's read do.
     fn shows_estimate(&self) -> bool {
         matches!(self, Plan::SeqScan { .. } | Plan::IndexScan { .. } | Plan::IndexJoin { .. } | Plan::Filter { of_read: true, .. })
     }
 }
 
-// Unit tests: a plan shown is described, one run is not; what a counted
-// operator adds to its line (RULES.md R-TEST-1).
+// Unit tests of a plan shown being described and one run not, and of what
+// a counted operator adds to its line (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] an operator is described by its input's column
+    /// Verifies: [DESIGN] An operator is described by its input's column
     /// names when the plan is shown, and by nothing when it is run.
     #[test]
     fn an_operator_is_described_only_when_the_plan_is_shown() {
@@ -333,13 +333,13 @@ mod tests {
         assert!(Shown::of(None).names().is_none());
     }
 
-    /// The counted list of one row of one value, its line `Values 1`.
+    /// The counted rows of one row of one value, its line `Values 1`.
     fn counted_values() -> super::super::Counted {
         let input = Plan::Values { rows: vec![vec![crate::logical::Expr::Const(crate::value::Value::Null)]], detail: "1".into() };
         super::super::Counted { count: std::sync::Arc::default(), input }
     }
 
-    /// Verifies: [EXTENSION] RULES.md D376, D378, R-TEST-8: a counted
+    /// Verifies: [EXTENSION] RULES.md D376, D378, R-TEST-8. A counted
     /// operator's line is followed by its estimate, as its line shows none,
     /// then never run, if it was not opened; else its rows, its openings
     /// past one, and its time once its clock moved, in milliseconds to the

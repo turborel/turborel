@@ -1,7 +1,8 @@
-//! Indexes whose key parts are expressions (RULES.md D92): the
-//! expressions admitted and those refused, the plans that read such an
-//! index and the rows they find, the same as a scan's, and its entries
-//! kept through writes, rollback, ALTER TABLE, a reopening and a failure.
+//! Indexes whose key parts are expressions (RULES.md D92). The tests cover
+//! the expressions admitted and those refused, and the plans that read such
+//! an index and the rows they find, the same as a scan's. They cover its
+//! entries kept through writes, rollback, ALTER TABLE, a reopening and a
+//! failure.
 
 use std::sync::Arc;
 
@@ -12,12 +13,12 @@ use turborel::params::Params;
 
 use crate::common::{Scratch, exec, failure, locking_database, rows, sorted};
 
-/// The rows of table T: ID, NAME, A, B and DOC, a JSON text.
+/// The number of rows of each of tables T and P.
 const ROWS: i32 = 300;
 
 /// Schema S, its table T (ID, NAME, A, B, DOC), A and B not null, of
-/// `ROWS` rows, and the
-/// table's twin P, the same rows and no index.
+/// `ROWS` rows, and the table's twin P, the same rows and no index. DOC
+/// is a JSON text.
 fn table(db: &Database) -> Session {
     db.schema(
         "CREATE SCHEMA AUTHORIZATION S \
@@ -47,7 +48,7 @@ fn both(s: &Session, sql: &str) -> (Vec<String>, Vec<String>) {
     (rows(s, sql).unwrap(), rows(s, &sql.replace(" T ", " P ")).unwrap())
 }
 
-/// Verifies: [EXTENSION] RULES.md D92: an index of UPPER(NAME),
+/// Verifies: [EXTENSION] RULES.md D92. An index of UPPER(NAME),
 /// of A + B and of JSON_VALUE ... NULL ON ERROR, by btree and by hash, is
 /// probed by `=`, a range and IN of an expression of the same form, finds
 /// the rows a scan finds, and EXPLAIN shows the expression it probes.
@@ -77,7 +78,7 @@ fn an_expression_is_probed_by_its_index() {
     assert!(!plan(&s, "SELECT ID FROM T WHERE LOWER(NAME) = 'name7'").contains("T_UP"));
 }
 
-/// Verifies: [EXTENSION] RULES.md D92: a btree index of an
+/// Verifies: [EXTENSION] RULES.md D92. A btree index of an
 /// expression never null gives ORDER BY of it its order, and of a GROUP BY
 /// of it, so no sort is planned, in either direction, the rows those of a
 /// sort.
@@ -99,7 +100,7 @@ fn an_expression_index_gives_its_order() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D92: INSERT, UPDATE of an input
+/// Verifies: [EXTENSION] RULES.md D92. INSERT, UPDATE of an input
 /// column and of another, DELETE and ROLLBACK keep the index's entries,
 /// so a probe finds what a scan of the same rows finds, in the row store,
 /// which keeps versions, and in an engine that keeps one, where an UPDATE
@@ -138,11 +139,11 @@ fn written(db: &Database) {
     assert_eq!(rows(&s, listed).unwrap().iter().map(|r| r.replace(' ', "")).collect::<Vec<_>>(), ["(UPPER(NAME)),ID"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D92, D15: an expression that can
-/// raise an exception condition, or is not deterministic, is no key part:
-/// a quotient, a product that can overflow, a CAST, CURRENT_DATE, JSON_VALUE
+/// Verifies: [EXTENSION] RULES.md D92, D15. An expression that can raise
+/// an exception condition, or is not deterministic, is no key part. A
+/// quotient, a product that can overflow, a CAST, CURRENT_DATE, JSON_VALUE
 /// ERROR ON ERROR or of a path with datetime(), and a subquery are each
-/// refused with SQLCODE -103; so is a method other than btree and hash of
+/// refused with SQLCODE -103. So is a method other than btree and hash of
 /// an expression, and a column the table lacks.
 #[test]
 fn an_expression_that_can_raise_is_refused() {
@@ -168,11 +169,12 @@ fn an_expression_that_can_raise_is_refused() {
     s.run("CREATE INDEX X ON T ((A + B + 1), (-A))").unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D92: a subquery under a simple CASE's
+/// Verifies: [EXTENSION] RULES.md D92. A subquery under a simple CASE's
 /// WHEN, the second part of an IN predicate, makes the expression no key
-/// part, refused as containing a `<query expression>` (SQLCODE -103), as
-/// one under a searched CASE's WHEN is. A regression test (R-TEST-7): the
-/// pass over a CASE's subqueries skipped those of a simple CASE.
+/// part. It is refused as containing a `<query expression>` (SQLCODE -103),
+/// as one under a searched CASE's WHEN is. It is a regression test
+/// (R-TEST-7), since the pass over a CASE's subqueries skipped those of a
+/// simple CASE.
 #[test]
 fn a_subquery_under_a_simple_case_is_refused() {
     let db = Database::new();
@@ -188,7 +190,7 @@ fn a_subquery_under_a_simple_case_is_refused() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D92, D31: a column an index's
+/// Verifies: [EXTENSION] RULES.md D92, D31. A column an index's
 /// expression reads is not renamed (SQLCODE -103); dropped, it takes the
 /// index with it; another column dropped moves the expression's input,
 /// read where it is now.
@@ -210,7 +212,7 @@ fn altering_an_input_column_keeps_or_drops_the_index() {
     assert_eq!(left, ["T_SUM"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D92, D25: an expression index is
+/// Verifies: [EXTENSION] RULES.md D92, D25. An expression index is
 /// kept as written and bound again as the database opens, from a
 /// checkpoint after it closes and from its log alone, as after a failure,
 /// its entries those of the rows written before.
@@ -242,7 +244,7 @@ fn an_expression_index_survives_reopening() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D92, D49: an expression index on
+/// Verifies: [EXTENSION] RULES.md D92, D49. An expression index on
 /// a temporary table holds each session's own rows, probed as any is.
 #[test]
 fn a_temporary_table_takes_an_expression_index() {

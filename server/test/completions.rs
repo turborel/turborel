@@ -1,9 +1,9 @@
 //! What a completion carries over a real connection, as the client was
-//! granted (RULES.md D186, D187, D197 to D199): the rows a statement
-//! counted, as GET DIAGNOSTICS ROW_COUNT does (issue 5); the identity
-//! values an INSERT generated (issue 6); a transaction ended as its cursor
-//! does (issue 8); every condition a statement raised (issue 10); and an
-//! error's structured diagnostics.
+//! granted (RULES.md D186, D187, D197 to D199). It carries the rows a
+//! statement counted, as GET DIAGNOSTICS ROW_COUNT does, and the identity
+//! values an INSERT generated. A transaction ends as its cursor does. It
+//! carries every condition a statement raised, and an error's structured
+//! diagnostics.
 
 use turborel::db::Database;
 use turborel::params::Params;
@@ -15,7 +15,7 @@ use crate::common::{rows, start, state};
 use crate::negotiated::offering;
 
 /// How long the holder of a row keeps it once the other connection waits
-/// for it: the least that connection's statement waits for the lock.
+/// for it. It is the least that connection's statement waits for the lock.
 const LOCK_HELD: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// The looks at CONNECTIONS for a connection waiting on a lock, 5 ms
@@ -57,11 +57,11 @@ fn diagnosed(db: &Database, sql: &str) -> u64 {
     params.get("N").unwrap().value.to_string().parse().unwrap()
 }
 
-/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §18.1 GR1e] RULES.md D197, issue 5:
-/// a completion carries the rows its INSERT, UPDATE, DELETE or MERGE
+/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §18.1 GR1e] RULES.md D197. A
+/// completion carries the rows its INSERT, UPDATE, DELETE or MERGE
 /// changed, the very ROW_COUNT GET DIAGNOSTICS gives for it, under
-/// autocommit too; a query's, the rows it returned, once all were; a client
-/// not granted `row-counts` is told none.
+/// autocommit too. A query's carries the rows it returned, once all were.
+/// A client not granted `row-counts` is told none.
 #[test]
 fn a_completion_counts_rows_as_get_diagnostics_does() {
     let (db, twin) = (database(), database());
@@ -94,10 +94,11 @@ fn a_completion_counts_rows_as_get_diagnostics_does() {
 }
 
 /// Verifies: [DESIGN] [ISO/IEC 9075-2:2023 §11.4 SR10, §15.10 GR] RULES.md
-/// D198, issue 6: an INSERT's completion carries the identity values it
-/// generated, one or many in the order of its rows, by VALUES or by a
-/// query; of a table with a trigger whose INSERT generates values of its
-/// own, only the statement's; none of a statement that generated none.
+/// D198. An INSERT's completion carries the identity values it generated,
+/// one or many in the order of its rows, by VALUES or by a query. Of a
+/// table with a trigger whose INSERT generates values of its own, it
+/// carries only the statement's. A statement that generated none carries
+/// none.
 #[test]
 fn an_insert_tells_the_identity_values_it_generated() {
     let db = database();
@@ -124,11 +125,11 @@ fn an_insert_tells_the_identity_values_it_generated() {
     assert_eq!(c.last_generated().len(), 0);
 }
 
-/// Verifies: [DESIGN] RULES.md D199, issue 8: granted `fetch-ends`, an
-/// Execute that ends its transaction and leaves its cursor open commits it
-/// once a Fetch reads the last row, or a Close closes the cursor early, and
-/// rolls it back if its rows fail; not granted, the transaction stays
-/// active after the last Fetch.
+/// Verifies: [DESIGN] RULES.md D199. Granted `fetch-ends`, an Execute that
+/// ends its transaction and leaves its cursor open commits it once a Fetch
+/// reads the last row, or a Close closes the cursor early. It rolls it
+/// back if its rows fail. Not granted, the transaction stays active after
+/// the last Fetch.
 #[test]
 fn a_cursor_ends_its_transaction_as_it_ends() {
     let db = database();
@@ -160,11 +161,12 @@ fn a_cursor_ends_its_transaction_as_it_ends() {
 }
 
 /// Verifies: [DESIGN] [ISO/IEC 9075-4:2006 draft §17.2, §17.3 GR6a iii]
-/// RULES.md D187, issue 10: granted `conditions`, a completion carries each
+/// RULES.md D187. Granted `conditions`, a completion carries each
 /// condition its statement raised, in order, each with the fields of an
-/// error: the warnings its SIGNALs raised with their messages, and the
-/// condition of class 02 it completed with; no notice besides; their
-/// diagnostics only to a client granted them, as an error's.
+/// error. They are the warnings its SIGNALs raised with their messages,
+/// and the condition of class 02 it completed with. No notice comes
+/// besides. Their diagnostics go only to a client granted them, as an
+/// error's do.
 #[test]
 fn a_completion_carries_every_condition() {
     let db = database();
@@ -188,11 +190,11 @@ fn a_completion_carries_every_condition() {
     assert!(bare.conditions().iter().all(|f| f.diagnostics.is_none()), "not granted diagnostics");
 }
 
-/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §18.1 GR3f, GR3g] RULES.md D186: an
-/// error carries its severity and what it is about: a duplicate key its
-/// constraint, table and schema, and the key in its detail; a value its
-/// column refuses, the column's type; a client not granted `diagnostics`
-/// reads none.
+/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §18.1 GR3f, GR3g] RULES.md D186. An
+/// error carries its severity and what it is about. A duplicate key
+/// carries its constraint, table and schema, and the key in its detail. A
+/// value its column refuses carries the column's type. A client not
+/// granted `diagnostics` reads none.
 #[test]
 fn an_error_says_what_it_is_about() {
     let db = Database::new();
@@ -213,14 +215,14 @@ fn an_error_says_what_it_is_about() {
     assert_eq!(rows(&c.query("SELECT COUNT(*) FROM U").unwrap()), ["1"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D240: granted `row-counts`, a completion
+/// Verifies: [DESIGN] RULES.md D240. Granted `row-counts`, a completion
 /// carries the server's time for its statement, no more than the client
-/// waited for it; a cursor's summed over its requests and told by the
-/// Fetch that completes it, no more than the client waited for those
-/// requests, so not the time between them; the time waited for a lock
+/// waited for it. A cursor's is summed over its requests and told by the
+/// Fetch that completes it. It is no more than the client waited for those
+/// requests, so not the time between them. The time waited for a lock is
 /// among it, at least as long as the lock was held once it waited, and
-/// none of a statement that waited for none; none of a Close; not
-/// granted, none.
+/// none of a statement that waited for none. A Close carries none. Not
+/// granted, there is none.
 #[test]
 fn a_completion_tells_the_servers_time() {
     let db = database();

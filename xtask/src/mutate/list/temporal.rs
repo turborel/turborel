@@ -1,20 +1,21 @@
-//! The mutations of periods (RULES.md R-TEST-9): a column named PERIOD
-//! read as a period, a period constraint that takes a start equal to its
-//! end, its name taken twice, a deferrable NOT NULL taken as known, types
-//! that differ taken, a domain's name taken by CREATE TABLE, a second
-//! period added, a period's column dropped, its constraint dropped alone,
-//! a NOT NULL dropped that leaves its column nullable, a period lost on
-//! reopening, and the Information Schema missing one; of period
-//! predicates, a comparison that takes meeting periods or a period's end,
-//! the exceptions and nulls judged out of order, a type refused taken, a
-//! period reference unresolved or ambiguous, and DROP PERIOD missing what
-//! references the period; of FOR PORTION OF, a row that meets the portion
-//! changed, a period not clipped or set, a point in time not judged, a
-//! part kept dropped, bounded wrongly, not generated or not inserted as
-//! an INSERT, and an interval's TO taking another's; of a key WITHOUT
-//! OVERLAPS, rows that meet or are of other keys refused, overlaps missed
-//! through the index or the table, a period not judged or not kept, and
-//! its rules of a period, a foreign key and DROP PERIOD broken.
+//! The mutations of periods (RULES.md R-TEST-9) cover a column named
+//! PERIOD read as a period, a period constraint that takes a start equal
+//! to its end, its name taken twice, a deferrable NOT NULL taken as
+//! known, types that differ taken, a domain's name taken by CREATE TABLE,
+//! a second period added, a period's column dropped, its constraint
+//! dropped alone, a NOT NULL dropped that leaves its column nullable, a
+//! period lost on reopening, and the Information Schema missing one; of
+//! period predicates, a comparison that takes meeting periods or a
+//! period's end, the exceptions and nulls judged out of order, a type
+//! refused taken, a period reference unresolved or ambiguous, and DROP
+//! PERIOD missing what references the period; of FOR PORTION OF, a row
+//! that meets the portion changed, a period not clipped or set, a point
+//! in time not judged, a part kept dropped, bounded wrongly, not
+//! generated or not inserted as an INSERT, and an interval's TO taking
+//! another's; of a key WITHOUT OVERLAPS, rows that meet or are of other
+//! keys refused, overlaps missed through the index or the table, a period
+//! not judged or not kept, and its rules of a period, a foreign key and
+//! DROP PERIOD broken.
 
 use super::{Mutation, Package};
 
@@ -299,7 +300,7 @@ pub const TEMPORAL: [Mutation; 51] = [
     Mutation {
         name: "portion-period-column-set",
         package: Package::Core,
-        breaks: "a SET clause of the period's end column is taken [§14.14 SR7a ii]",
+        breaks: "a SET clause of the period's start column is taken [§14.14 SR7a ii]",
         file: "src/binder/portion.rs",
         original: "set.iter().find(|s| s.column == period.start || s.column == period.end)",
         replacement: "set.iter().find(|s| s.column == period.end)",
@@ -514,8 +515,8 @@ pub const TEMPORAL: [Mutation; 51] = [
         package: Package::Core,
         breaks: "a PRIMARY KEY WITHOUT OVERLAPS is no PRIMARY KEY to a foreign key [§11.8 SR4b]",
         file: "src/db/constraints/referenced.rs",
-        original: "keys.into_iter().find(|k| k.1)",
-        replacement: "keys.into_iter().find(|k| k.1 && k.2.is_none())",
+        original: "        return match keys.find(|k| k.1) {",
+        replacement: "        return match keys.find(|k| k.1 && k.2.is_none()) {",
         integration: &["temporal_keys::a_key_without_overlaps_is_refused_against_its_rules_11_7"],
         unit: &[],
     },

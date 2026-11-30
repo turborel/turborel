@@ -1,6 +1,6 @@
 //! \[DESIGN\] (RULES.md D1325) The states of runs handed on an entry
 //! each, set as each run's. An entry takes every row of its run, so its
-//! state is that of those rows and of no other: COUNT(\*) the run's
+//! state is that of those rows and of no other. COUNT(\*) takes the run's
 //! length, and a set function of an integer column its rows' integers
 //! taken in the order they lie, added of a sum or a mean, the best kept
 //! of an extreme, a null passed over and the rows that are not null
@@ -24,10 +24,10 @@ use crate::storage::mask::index;
 use crate::storage::sel::nth;
 use crate::storage::{Ints, Sel};
 
-/// The state a run of `ints` leaves a function of `kind`: its total or
+/// The state a run of `ints` leaves a function of `kind`, its total or
 /// best value of the rows from `from` to `to` of `rows`, or of all, and
-/// how many of them are not null [X3.135-1986 §5.8 GR1]; 0 and none of a
-/// run all of nulls. None of a sum that leaves 64 bits.
+/// how many of them are not null [X3.135-1986 §5.8 GR1]. It is 0 and none
+/// of a run all of nulls, and none of a sum that leaves 64 bits.
 fn folded(kind: ColumnarKind, ints: &Ints, rows: Option<&[u32]>, (from, to): (usize, usize)) -> Option<(i64, i64)> {
     let (mut total, mut count) = (0_i64, 0_i64);
     for n in from..to {
@@ -75,8 +75,9 @@ fn lengths(held: &Held, runs: &Runs, places: &[u32]) -> Vec<i64> {
 
 impl States {
     /// \[DESIGN\] (RULES.md D1325) Makes its states those of entries of
-    /// a run each, as `Typed::set_runs` makes a column's: whether a null
-    /// was passed over; none, nothing made, of states that are fed.
+    /// a run each, as `Typed::set_runs` makes a column's. It returns whether
+    /// a null was passed over, or none, nothing made, of states that are
+    /// fed.
     pub(in crate::exec::table) fn set_runs(&mut self, take: &Taken, of: (&Held, &Runs), places: &[u32]) -> Option<bool> {
         if let States::Typed(typed) = self { typed.set_runs(take, of, places) } else { None }
     }
@@ -108,7 +109,7 @@ impl Typed {
 }
 
 impl Exact {
-    /// As `Typed::set_runs`, of a column of integers of one scale: each
+    /// As `Typed::set_runs`, of a column of integers of one scale. Each
     /// entry's total or best value that of its run's integers, and its
     /// count the rows of the run that are not null.
     fn set_runs(&mut self, take: &Taken, (held, runs): (&Held, &Runs), places: &[u32]) -> Option<bool> {

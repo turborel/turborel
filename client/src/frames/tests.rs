@@ -1,8 +1,8 @@
-//! Unit tests of a connection's frames against a scripted server stream:
-//! a reply holding a value the client cannot take read past with the rest
-//! of its request's, a malformed one losing the connection (RULES.md
-//! D393); and Terminate bounded on a stream that bounds itself, a Notice
-//! before its Error read past (D394).
+//! Unit tests of a connection's frames against a scripted server stream.
+//! A reply holding a value the client cannot take is read past with the
+//! rest of its request's, and a malformed one loses the connection
+//! (RULES.md D393). Terminate is bounded on a stream that bounds itself,
+//! and a Notice before its Error is read past (D394).
 
 use std::cell::Cell;
 use std::collections::VecDeque;
@@ -227,7 +227,7 @@ fn bad_then_own(what: &str, bad: Vec<u8>) {
     assert_eq!((done.sqlcode, done.sqlstate.as_str()), (100_i32, "02000"), "{what}: the next statement's own reply");
 }
 
-/// Verifies: [DESIGN] RULES.md D393: a reply whose frame is whole but
+/// Verifies: [DESIGN] RULES.md D393. A reply whose frame is whole but
 /// holds a value the client cannot take, damaged JSON, JSON nested too
 /// deep, a truth byte not 0 or 1, a bad units byte or a malformed
 /// condition, fails its statement alone, the rest of the statement's
@@ -251,7 +251,7 @@ fn a_bad_value_is_read_past_with_its_statements_replies() {
     bad_then_own("a condition, more to come", [complete_with_bad_condition(true), end].concat());
 }
 
-/// Verifies: [DESIGN] RULES.md D393: a cursor's batch holding a bad value
+/// Verifies: [DESIGN] RULES.md D393. A cursor's batch holding a bad value
 /// is read past up to its Suspended, and the statement after gets its own
 /// reply; a Describe of a cursor, answered by a Description alone, reads
 /// nothing past it; a Complete with a bad condition still tells whether a
@@ -275,7 +275,7 @@ fn a_cursor_or_a_describe_with_a_bad_value_reads_only_its_own() {
     assert!(committing.in_transaction(), "as the Complete's head said");
 }
 
-/// Verifies: [DESIGN] RULES.md D393: a malformed frame, a flag neither 0
+/// Verifies: [DESIGN] RULES.md D393. A malformed frame, a flag neither 0
 /// nor 1 or bytes after its last field, loses the connection (SQLSTATE
 /// 08006), and the next statement is told so.
 #[test]
@@ -293,7 +293,7 @@ fn a_malformed_frame_loses_the_connection() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D394: Terminate on a stream that bounds
+/// Verifies: [DESIGN] RULES.md D394. Terminate on a stream that bounds
 /// itself, given to `open_within`, waits at most its read timeout, else
 /// `TERMINATE_WITHIN`, for a server that never answers nor closes, and
 /// is told the server did not answer in time. Regression test
@@ -311,7 +311,7 @@ fn terminate_waits_on_a_bounded_stream_at_most_its_limit() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D394: a Notice and a Status before the
+/// Verifies: [DESIGN] RULES.md D394. A Notice and a Status before the
 /// Error that ends Terminate are read past, and the Error reported; a
 /// Notice before the close ends it well. Regression test (R-TEST-7).
 /// The bytes after a Notice were taken as its own, and Terminate failed
@@ -326,7 +326,7 @@ fn terminate_reads_past_a_notice_to_its_error() {
     connected(&[], vec![encoded(&[notice])]).terminate().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D1047: a read or a flush a signal
+/// Verifies: [DESIGN] RULES.md D1047. A read or a flush a signal
 /// interrupts is asked again, and is no failure of the connection. On a
 /// stream whose every read and flush is interrupted once, a connection
 /// opens, runs a statement, and ends by Terminate, its Notice read past.
@@ -345,7 +345,7 @@ fn a_read_or_a_flush_interrupted_is_asked_again() {
     c.terminate().unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D1032, D1035: an Event that comes among
+/// Verifies: [EXTENSION] RULES.md D1032, D1035. An Event that comes among
 /// a request's replies is kept, not taken as its reply, and `debug_wait`
 /// gives it, then one the server sends later; a wait on a stream that has
 /// nothing more gives none within its time, its timeout put back after,
@@ -368,7 +368,7 @@ fn an_event_is_kept_until_waited_for() {
     assert!(!c.is_lost());
 }
 
-/// Verifies: [EXTENSION] RULES.md D393, D1032: an Event among the replies
+/// Verifies: [EXTENSION] RULES.md D393, D1032. An Event among the replies
 /// read past after a bad value ends no request, so the next statement
 /// still takes its own reply, and the Event is kept for a wait.
 #[test]

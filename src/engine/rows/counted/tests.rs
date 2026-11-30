@@ -34,11 +34,11 @@ fn row(n: i128) -> Vec<Value> {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, D25, a table's count of rows kept with
-/// its pages: saved, as a checkpoint saves it, a table of a shadowed file
-/// opened takes it from its meta page with no pass over its rows, the
-/// rows of a transaction open counted as its newest versions are; one of
-/// a file not shadowed counts them by a pass, to the same count. A save
-/// with the count unchanged writes nothing.
+/// its pages. Once it is saved, as a checkpoint saves it, a table of a
+/// shadowed file opened takes it from its meta page with no pass over its
+/// rows. The rows of a transaction open are counted as its newest versions
+/// are. A table of a file not shadowed counts them by a pass, to the same
+/// count. A save with the count unchanged writes nothing.
 #[test]
 fn a_saved_count_needs_no_pass() {
     let files = shadowed();
@@ -57,17 +57,17 @@ fn a_saved_count_needs_no_pass() {
     let plain = TableFiles { shadows: None, ..files.clone() };
     let counted = RowTable::open(&plain, meta, &TYPES, TableOptions::default()).unwrap();
     assert_eq!((counted.row_count(), files.passes.load(Ordering::Acquire)), (2995, 1), "a pass, of a file not shadowed");
-    // Unchanged: the meta page is not written, so a page not a table's
+    // Unchanged, the count is not written, so a page that is not a table's
     // meta page stays as it is.
     *files.pool.write(files.file, meta).unwrap() = vec![0_u8];
     files.save_counts().unwrap();
     assert_eq!(&*files.pool.read(files.file, meta.0).unwrap(), &[0_u8]);
 }
 
-/// Verifies: [DESIGN] RULES.md D31, a table's count of rows saved: a meta
-/// page malformed is refused as the count is written (SQLCODE -916), the
-/// checkpoint then failing; a table dropped frees its meta page, saves its
-/// count no more, and writes its meta page no more (SQLCODE -910).
+/// Verifies: [DESIGN] RULES.md D31, a table's count of rows saved. A meta
+/// page malformed is refused as the count is written (SQLCODE -916), and
+/// the checkpoint then fails. A table dropped frees its meta page, saves
+/// its count no more, and writes its meta page no more (SQLCODE -910).
 #[test]
 fn a_count_is_saved_only_to_its_meta_page() {
     let files = shadowed();
@@ -82,10 +82,10 @@ fn a_count_is_saved_only_to_its_meta_page() {
     assert_eq!(counted.holding(|_| Ok(())).err().map(|e| e.code), Some(Code::Api), "its meta page freed");
 }
 
-/// Verifies: [DESIGN] RULES.md D861: a count moved by threads at once,
-/// each on its stripe, one adding what another takes, sums to what was
-/// added less what was taken; set, it is that count; and a sum below zero
-/// reads as none.
+/// Verifies: [DESIGN] RULES.md D861, a count by stripes. A count moved by
+/// threads at once, each on its stripe, one adding what another takes,
+/// sums to what was added less what was taken. Once set, it is that count.
+/// A sum below zero reads as none.
 #[test]
 fn a_count_moved_by_threads_at_once_sums_exactly() {
     let table = RowTable::create(&shadowed(), &TYPES, TableOptions::default()).unwrap();

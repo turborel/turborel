@@ -1,26 +1,27 @@
 //! \[EXTENSION\] SQL-schema statements in transactions [ISO/IEC 9075:1992
-//! §4.28]: ALTER TABLE [§11.10] (`db/alter.rs`); DROP SCHEMA, TABLE, VIEW,
-//! DOMAIN and ASSERTION [§11.2, §11.18, §11.20, §11.27, §11.35]
-//! (`db/drop.rs`); a `<schema definition>` (`db/staged_schema.rs`); and
-//! the CREATE, GRANT and REVOKE statements of `db/definitions.rs`.
+//! §4.28]. They are ALTER TABLE \[§11.10\] (`db/alter.rs`), DROP SCHEMA,
+//! TABLE, VIEW, DOMAIN and ASSERTION \[§11.2, §11.18, §11.20, §11.27,
+//! §11.35\] (`db/drop.rs`), a `<schema definition>`
+//! (`db/staged_schema.rs`), and the CREATE, GRANT and REVOKE statements of
+//! `db/definitions.rs`.
 //!
 //! A transaction's changes of definitions are its own until it commits
-//! (RULES.md D27): its statements see the published definitions with its
+//! (RULES.md D27). Its statements see the published definitions with its
 //! changes made on a copy (`Staged`), made again on a newer copy when
-//! others publish meanwhile; others see none of them. Each change takes its
+//! others publish meanwhile. Others see none of them. Each change takes its
 //! table's exclusive lock, held to the end, so no other transaction
 //! changes that table or its definitions meanwhile, and none of its writers
 //! is left open. A change is logged under the transaction, and recovery
 //! makes it at the transaction's commit record (`db/recovery.rs`).
 //!
 //! COMMIT publishes the changes with the transaction's rows, before any
-//! snapshot counts it (`State::commit_publishing`); ROLLBACK forgets them.
+//! snapshot counts it (`State::commit_publishing`). ROLLBACK forgets them.
 //! A dropped table's storage, and its indexes', are discarded once no
 //! snapshot holds them (`TableStorage::discard`, `Index::discard`).
 //! Whether SQL-schema and SQL-data statements may share a transaction is
-//! implementation-defined [§4.28]: they may. A schema statement is refused
-//! while one of the transaction's cursors reads its table, the effect on an
-//! open cursor being implementation-defined too [§4.28].
+//! implementation-defined \[§4.28\], and here they may. A schema statement
+//! is refused while one of the transaction's cursors reads its table, the
+//! effect on an open cursor being implementation-defined too \[§4.28\].
 
 mod copied;
 
@@ -49,19 +50,20 @@ use crate::txn::{LockMode, Timestamp, Txn};
 
 /// The definitions a transaction changed, not yet published.
 pub(super) struct Staged {
-    /// What its statements see: the published definitions it was made
-    /// from, with its changes.
+    /// What its statements see, the published definitions it was made from
+    /// with its changes.
     state: Arc<State>,
     /// The generation of the published snapshot `state` was made from.
     base: u64,
-    /// Its changes, in order, each with what it made: the storage and
-    /// indexes an ALTER TABLE gave its table, published as they are.
+    /// Its changes, in order.
     changes: Vec<Change>,
+    /// What each change made, the storage and indexes an ALTER TABLE gave
+    /// its table, published as they are.
     made: Vec<Option<Made>>,
 }
 
 impl Staged {
-    /// Discards what its changes made: the transaction rolled back.
+    /// Discards what its changes made, as the transaction rolled back.
     pub(super) fn discard(&self) {
         self.made.iter().flatten().for_each(Made::discard);
     }
@@ -71,28 +73,38 @@ impl Staged {
         self.changes.len()
     }
 
-    /// [ISO/IEC 9075-2:2023 §17.8 GR3d] Its changes from the `kept`th on
-    /// cancelled, and the definitions made again on `published` with
-    /// those before: what the cancelled ones made, to be discarded.
+    /// [ISO/IEC 9075-2:2023 §17.8 GR3d] Cancels its changes from the
+    /// `kept`th on, and makes the definitions again on `published` with
+    /// those before. Returns what the cancelled ones made, to be discarded.
     ///
     /// # Errors
     ///
-    /// Making a change again fails, as `Session::definitions` does.
+    /// If making a change again fails, as in `Session::definitions`.
     pub(super) fn cancel_from(&mut self, kept: usize, published: &Arc<State>) -> Result<Vec<Made>> {
         self.changes.truncate(kept);
         let cancelled = self.made.split_off(kept.min(self.made.len()));
+        self.rebase(published)?;
+        Ok(cancelled.into_iter().flatten().collect())
+    }
+
+    /// Makes its changes again on `published`, which becomes its base.
+    ///
+    /// # Errors
+    ///
+    /// If making a change again fails, as in `Session::definitions`.
+    fn rebase(&mut self, published: &Arc<State>) -> Result<()> {
         let mut next = State::clone(published);
         for (change, made) in self.changes.iter().zip(&self.made) {
             next.apply_change(change, made.as_ref())?;
         }
         self.state = Arc::new(next);
         self.base = published.generation;
-        Ok(cancelled.into_iter().flatten().collect())
+        Ok(())
     }
 }
 
-/// A change of definitions a statement made: the definitions with it, the
-/// change, as logged, and what it made.
+/// A change of definitions a statement made. It holds the definitions with
+/// it, the change as logged, and what it made.
 pub(super) struct Changed {
     pub(super) next: Arc<State>,
     pub(super) change: Change,
@@ -104,8 +116,8 @@ pub(super) struct Changed {
 pub(super) struct Dropped {
     pub(super) storage: Vec<Arc<dyn TableStorage>>,
     pub(super) indexes: Vec<Arc<dyn Index>>,
-    /// The names of what a drop took away, or changed the definitions
-    /// of: those whose locks its transaction holds exclusive (`db/drop.rs`).
+    /// The names of what a drop took away, or changed the definitions of.
+    /// Its transaction holds their locks exclusive (`db/drop.rs`).
     pub(super) names: Vec<QualifiedName>,
 }
 
@@ -117,7 +129,7 @@ impl Dropped {
         self.names.extend(other.names);
     }
 
-    /// Discards what was taken away: freed once no snapshot holds it.
+    /// Discards what was taken away, freed once no snapshot holds it.
     pub(super) fn discard(self) {
         self.storage.iter().for_each(|s| s.discard());
         self.indexes.iter().for_each(|i| i.discard());
@@ -126,12 +138,12 @@ impl Dropped {
 
 impl State {
     /// Makes `change`, a change of definitions a transaction made, with
-    /// what its statement made, if given, else anew: what it took away.
-    /// The checks of its statement were made when it ran.
+    /// what its statement made, if given, or else anew. Returns what it
+    /// took away. The checks of its statement were made when it ran.
     ///
     /// # Errors
     ///
-    /// The change's own; SQLCODE -910 if it is not one a transaction makes.
+    /// The change's own. SQLCODE -910 if it is not one a transaction makes.
     pub(super) fn apply_change(&mut self, change: &Change, made: Option<&Made>) -> Result<Dropped> {
         match change {
             Change::Drop { object, cascade } => self.drop_object(object, *cascade),
@@ -183,17 +195,17 @@ impl State {
 
 impl State {
     /// Makes `staged`'s changes, of a transaction that committed at `at`,
-    /// with what they made, and records them among the definitions: what
-    /// they took away.
+    /// with what they made, and records them among the definitions. Returns
+    /// what they took away.
     fn publish(&mut self, staged: &Staged, at: Timestamp) -> Result<Vec<Dropped>> {
         let mut dropped = Vec::new();
         for (change, made) in staged.changes.iter().zip(&staged.made) {
             dropped.push(self.apply_change(change, made.as_ref())?);
-            // Statements and transactions that began before see it no more
-            // (`TableLock::check_generation`): a table altered, or created,
-            // whose rows their snapshots do not see.
+            // Statements and transactions that began before no longer see a
+            // table altered or created, whose rows their snapshots do not
+            // see (`TableLock::check_generation`).
             let renewed: Vec<QualifiedName> = match change {
-                // [EXTENSION] of a table renamed, its new name too (RULES.md D402).
+                // [EXTENSION] A table renamed is renewed under its new name too (RULES.md D402).
                 Change::AlterTable { table, action, .. } => renamed_by(table, action),
                 Change::Defined { schema, sql, placed: Some(_), .. } => super::definitions::created(schema, sql).into_iter().collect(),
                 Change::Schema { sql, engines, .. } => super::staged_schema::schema_tables(sql, engines),
@@ -225,7 +237,7 @@ impl State {
             };
             for table in renewed {
                 self.lock_of(&table)?.replaced(self.generation_of(&table), at);
-                // [DESIGN] each session's instance of a temporary one, too
+                // [DESIGN] So is each session's instance of a temporary one
                 // (RULES.md D49).
                 if self.catalog.table(&table).is_some_and(|t| t.temporary.is_some()) {
                     self.temporaries.published(&table, self.generation_of(&table), at);
@@ -237,37 +249,32 @@ impl State {
 }
 
 impl Session {
-    /// The definitions a call of this session sees: `published`, or its
-    /// transaction's, made again on `published` if that is newer.
+    /// The definitions a call of this session sees. They are `published`,
+    /// or its transaction's, made again on `published` if that is newer.
     ///
     /// # Errors
     ///
-    /// Making a change again fails: the call fails, and the transaction can
-    /// only roll back.
+    /// If making a change again fails. The call fails, and the transaction
+    /// can only roll back.
     pub(super) fn definitions(&self, published: Arc<State>) -> Result<Arc<State>> {
         let mut inner = self.inner.borrow_mut();
         let Some(staged) = inner.staged.as_mut() else { return Ok(published) };
         if staged.base != published.generation {
-            let mut next = State::clone(&published);
-            for (change, made) in staged.changes.iter().zip(&staged.made) {
-                next.apply_change(change, made.as_ref())?;
-            }
-            staged.state = Arc::new(next);
-            staged.base = published.generation;
+            staged.rebase(&published)?;
         }
         Ok(Arc::clone(&staged.state))
     }
 
-    /// The transaction's changes of definitions, taken away: its end.
+    /// Takes the transaction's changes of definitions away, as it ends.
     pub(super) fn take_staged(&self) -> Option<Staged> {
         self.inner.borrow_mut().staged.take()
     }
 
     /// [ISO/IEC 9075:1992 §11.10] ALTER TABLE, in transaction `tx`, its
-    /// action written as `text` (`db/alter.rs`): for a column added or
-    /// dropped, or storage rebuilt, the table given a new generation of
-    /// its storage and its rows copied there; for a constraint added, its
-    /// rows checked against it.
+    /// action written as `text` (`db/alter.rs`). For a column added or
+    /// dropped, or storage rebuilt, the table is given a new generation of
+    /// its storage and its rows are copied there. For a constraint added,
+    /// its rows are checked against it.
     pub(super) fn alter_table(
         &self,
         st: &Arc<State>,
@@ -280,7 +287,7 @@ impl Session {
         let _calls = Parser::refusing_calls(text, st.settings.is_on(FUNCTION_CALLS));
         let schema = self.default_schema();
         let qn = qualify(table, &schema);
-        // [AR1] only the owner of its schema alters a table.
+        // [AR1] Only the owner of its schema alters a table.
         if !self.owns_schema(st, &qn.auth) {
             return fail(Code::Privilege, format!("[ISO/IEC 9075:1992 §11.10 AR1] {qn} is in a schema {} does not own", self.auth()));
         }
@@ -291,9 +298,9 @@ impl Session {
                 format!("[ISO/IEC 9075:1992 §11.10 SR5] {qn} is a declared local temporary table: it is not altered"),
             );
         }
-        // [ISO/IEC 9075-2:2023 §11.23 GR3] the generated columns on a column
-        // dropped with CASCADE dropped first; the transaction only rolls
-        // back if the drop then fails.
+        // [ISO/IEC 9075-2:2023 §11.23 GR3] The generated columns on a column
+        // dropped with CASCADE are dropped first. If the drop then fails,
+        // the transaction can only roll back.
         let AlterAction::DropColumn { column, behavior: DropBehavior::Cascade, .. } = action else {
             return self.alter_base_table(st, tx, (&qn, action, text), temporary);
         };
@@ -310,8 +317,8 @@ impl Session {
     }
 
     /// `alter_table` of table `qn`, temporary as `temporary` says, without
-    /// its Access Rule: as a collation's columns are reverted, whoever owns
-    /// them [ISO/IEC 9075-2:2023 §11.44 GR2, §12.7 GR12ad].
+    /// its Access Rule. A collation's columns are reverted this way, whoever
+    /// owns them [ISO/IEC 9075-2:2023 §11.44 GR2, §12.7 GR12ad].
     pub(super) fn alter_base_table(
         &self,
         st: &Arc<State>,
@@ -321,15 +328,15 @@ impl Session {
     ) -> Result<Completion> {
         let schema = self.default_schema();
         self.prepare_altered(st, tx, (qn, action, &schema))?;
-        // [DESIGN] Of a temporary table, no other transaction using an
-        // instance of it meanwhile, nor one having written one since this
-        // transaction's snapshot (RULES.md D49).
+        // [DESIGN] A temporary table is altered only if no other
+        // transaction uses an instance of it meanwhile, nor wrote one since
+        // this transaction's snapshot (RULES.md D49).
         if temporary.is_some() {
             st.temporaries.alter(qn, (tx.id, tx.snapshot()))?;
         }
         let mut next = State::clone(st);
         let zone = self.now.get().zone;
-        // [XQuery §5.2.3] typed statically as the session asks, logged with it.
+        // [XQuery §5.2.3] Typed statically as the session asks, logged with it.
         let typed = st.settings.is_on(XQUERY_STATIC_TYPING);
         let _typed = making_typed(typed);
         let mut epochs = Epochs::fresh();
@@ -342,41 +349,43 @@ impl Session {
         }
         let next = Arc::new(next);
         let checked = match (reshape, action) {
-            // [DESIGN] Of a temporary table, each session's instance's rows,
-            // not the definition's (`db/temporary/reshape.rs`).
+            // [DESIGN] For a temporary table, each session's instance's rows
+            // are reshaped, not the definition's (`db/temporary/reshape.rs`).
             (Some(reshape), _) => match temporary {
                 Some(_) => self.reshape_instances((st, &next), tx, (qn, action, reshape)),
-                // [EXTENSION] the entries of a partition's rows of its old
-                // storage taken from the global indexes over them, and those
-                // of its new made as they are copied (RULES.md D157).
+                // [EXTENSION] The entries of a partition's rows in its old
+                // storage are taken from the global indexes over them, and
+                // those of its new storage made as they are copied (RULES.md
+                // D157).
                 None => st.unindex_partitions(tx, qn).and_then(|()| copy_rows(st, &next, tx, qn, (action, reshape, self.effects(&next)))),
             },
-            // [ISO/IEC 9075-2:2023 §11.15 GR1d] the rows checked of the
-            // NOT NULL constraint added.
+            // [ISO/IEC 9075-2:2023 §11.15 GR1d] The rows are checked against
+            // the NOT NULL constraint added.
             (None, AlterAction::AlterColumn { action: AlterColumnAction::SetNotNull, .. }) => match temporary {
                 Some(_) => self.validate_instances((st, &next), tx, (qn, action)),
                 None => validate_rows(&next, tx, qn, self.effects(&next)),
             },
-            // [§11.12 GR1] a default changes no row, nor does an option
-            // changed in place, nor a partition detached.
+            // [§11.12 GR1] A default changes no row, nor does an option
+            // changed in place.
             (None, AlterAction::AlterColumn { .. } | AlterAction::Storage(_)) => Ok(()),
-            // [EXTENSION] the rows detached out of the global indexes of
-            // the tree they leave (RULES.md D157).
+            // [EXTENSION] A partition detached changes no row, but its rows
+            // are taken out of the global indexes of the tree they leave
+            // (RULES.md D157).
             (None, AlterAction::DetachPartition(table)) => st.unindex_partitions(tx, &qualify(table, &schema)),
-            // [ISO/IEC 9075-2:2023 §14.10 GR5] Of a temporary table, the
-            // session's rows deleted already (`db/truncate.rs`).
+            // [ISO/IEC 9075-2:2023 §14.10 GR5] For a temporary table, the
+            // session's rows are deleted already (`db/truncate.rs`).
             (None, AlterAction::Truncate { .. }) => match temporary {
                 Some(_) => Ok(()),
                 None => st.unindex_partitions(tx, qn).and_then(|()| emptied_rows(&next, tx, qn, self.effects(&next))),
             },
-            // [EXTENSION] the rows attached held by their bounds (RULES.md D153).
+            // [EXTENSION] The rows attached must be held by their bounds (RULES.md D153).
             (None, AlterAction::AttachPartition { table, .. }) => {
                 let child = qualify(table, &schema);
                 next.index_partitions(tx, &child)
                     .and_then(|()| super::partitions::validate_attached(&next, tx, &child, self.effects(&next)))
             }
-            // [DESIGN] Of a temporary table, each session's rows, as it sees
-            // them (`db/temporary/reshape.rs`).
+            // [DESIGN] For a temporary table, each session's rows are
+            // checked, as it sees them (`db/temporary/reshape.rs`).
             (None, _) => match temporary {
                 Some(_) => self.validate_instances((st, &next), tx, (qn, action)),
                 None => validate_rows(&next, tx, qn, self.effects(&next)),
@@ -386,7 +395,7 @@ impl Session {
             made.discard();
             return Err(e);
         }
-        // [DESIGN] a table renamed logged with its storage's generation (RULES.md D402).
+        // [DESIGN] A table renamed is logged with its storage's generation (RULES.md D402).
         let logged = super::alter::logged_rename(&next, qn, action).unwrap_or_else(|| text.to_owned());
         let change = Change::AlterTable { table: qn.clone(), action: logged, schema, zone, epochs: epochs.given(), typed };
         self.stage(st, tx, Changed { next, change, made: Some(made) })?;
@@ -394,15 +403,15 @@ impl Session {
     }
 
     /// Before ALTER TABLE `qn` `action`, its names of schema `schema`, in
-    /// transaction `tx`: the exclusive lock of each table it changes, and
-    /// of the name it gives one.
+    /// transaction `tx`, takes the exclusive lock of each table it changes,
+    /// and of the name it gives one.
     fn prepare_altered(&self, st: &Arc<State>, tx: &Txn, (qn, action, schema): (&QualifiedName, &AlterAction, &str)) -> Result<()> {
         self.prepare_change(st, tx, qn)?;
-        // [EXTENSION] the table attached or detached changed too (RULES.md D153).
+        // [EXTENSION] The table attached or detached is changed too (RULES.md D153).
         if let AlterAction::AttachPartition { table, .. } | AlterAction::DetachPartition(table) = action {
             self.prepare_change(st, tx, &qualify(table, schema))?;
         }
-        // [EXTENSION] the name a table is given held (RULES.md D402).
+        // [EXTENSION] The name a table is given is held (RULES.md D402).
         if let AlterAction::RenameTable { .. } = action {
             self.prepare_change(st, tx, &super::alter::renamed_to(qn, action))?;
         }
@@ -410,8 +419,8 @@ impl Session {
     }
 
     /// Before a change of definitions to `table`, a table, view or schema
-    /// (`QualifiedName::of_schema`), in transaction `tx`: no cursor of the
-    /// transaction reads it, and its exclusive lock is held.
+    /// (`QualifiedName::of_schema`), in transaction `tx`, checks that no
+    /// cursor of the transaction reads it, and takes its exclusive lock.
     pub(super) fn prepare_change(&self, st: &Arc<State>, tx: &Txn, table: &QualifiedName) -> Result<()> {
         if self.cursor_reads(table) {
             return fail(
@@ -428,11 +437,15 @@ impl Session {
     /// logged.
     pub(super) fn stage(&self, st: &Arc<State>, tx: &Txn, changed: Changed) -> Result<()> {
         let Changed { next, change: logged, made } = changed;
-        tx.log_change(logged.clone())?;
-        tx.wrote_definitions()?;
+        // What was made is never published if the change is not logged.
+        if let Err(e) = tx.log_change(logged.clone()).and_then(|()| tx.wrote_definitions()) {
+            made.iter().for_each(Made::discard);
+            return Err(e);
+        }
         let mut inner = self.inner.borrow_mut();
         let base = inner.staged.as_ref().map_or(st.generation, |s| s.base);
-        let mut staged = inner.staged.take().unwrap_or(Staged { state: Arc::clone(st), base, changes: Vec::new(), made: Vec::new() });
+        let mut staged =
+            inner.staged.take().unwrap_or_else(|| Staged { state: Arc::clone(st), base, changes: Vec::new(), made: Vec::new() });
         staged.changes.push(logged);
         staged.made.push(made);
         staged.state = next;
@@ -443,20 +456,20 @@ impl Session {
 
 impl Database {
     /// Commits `tx`, publishing `staged`, its changes of definitions, with
-    /// it: made on the definitions published by then, which no other
-    /// transaction changed for the tables these are of, as it held their
-    /// locks; the definitions logged, so a checkpoint keeps them. Sets
+    /// it. They are made on the definitions published by then, which no
+    /// other transaction changed for their tables, as it held their locks.
+    /// The definitions are logged, so a checkpoint keeps them. Sets
     /// `committed` once it has committed, so a failure after is told from
     /// one before.
     ///
     /// # Errors
     ///
-    /// As for a commit; a change that cannot be made then, the transaction
-    /// having committed (SQLCODE -910).
+    /// As for a commit. SQLCODE -910 for a change that cannot be made then,
+    /// the transaction having committed.
     pub(super) fn commit_staged(&self, tx: &Txn, staged: &Staged, committed: &Cell<bool>) -> Result<()> {
         let current = self.snapshot()?;
         let mut taken = Vec::new();
-        let committed = current.commit_publishing(tx, &mut |at| {
+        let outcome = current.commit_publishing(tx, &mut |at| {
             committed.set(true);
             let dropped = self.change(|st| st.publish(staged, at));
             taken = dropped.map_err(|e| {
@@ -468,6 +481,6 @@ impl Database {
             Ok(())
         });
         taken.into_iter().for_each(Dropped::discard);
-        committed
+        outcome
     }
 }

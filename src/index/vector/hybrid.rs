@@ -1,7 +1,7 @@
 //! \[EXTENSION\] The hybrid index method, "hybrid", of the vector design
 //! document's §10.1 ("HYBRID: full-text index + vector index over the
-//! same documents") and §11.1 (CREATE HYBRID VECTOR INDEX): an index of
-//! two columns, a document's text and its embedding, holding a full-text
+//! same documents") and §11.1 (CREATE HYBRID VECTOR INDEX). It is an index
+//! of two columns, a document's text and its embedding, holding a full-text
 //! index of the text (RULES.md D86) and a vector index of the embedding,
 //! HNSW by default (R10.2), or IVF, DiskANN, or the inverted index of a
 //! SPARSE column (`index/sparse.rs`), as HYBRID.VECTOR_METHOD names.
@@ -9,10 +9,10 @@
 //! Each part is made by its own method, from the options of that method's
 //! group (`options.rs`), so a hybrid index reads its documents and orders
 //! its vectors as an index of either method would. Its parts are kept in
-//! the method's file and its memory as their methods keep their own; a
-//! checkpoint checkpoints them. The query that reads it is HYBRID_SEARCH
+//! the method's file and its memory as their methods keep their own, and
+//! a checkpoint checkpoints them. The query that reads it is HYBRID_SEARCH
 //! (§11.2, `binder/hybrid_search.rs`), which reads a top-k of each part
-//! and fuses them; an ordinary query reads either part as it would an
+//! and fuses them. An ordinary query reads either part as it would an
 //! index of the part's method (`index.rs`).
 //!
 //! An index that embeds its text itself, by a MODEL and a CHUNKER (§11.1,
@@ -30,8 +30,8 @@ mod options;
 use std::sync::Arc;
 
 pub use options::{
-    CHUNKER_OPTION, CHUNKS_SUFFIX, MODE_OPTION, MODEL_OPTION, PIPELINE_SUFFIX, STATE_OPTION, STATES, VECTOR_METHOD_OPTION, VECTORS_SUFFIX,
-    embeds, vector_part,
+    BUILDING, CHUNKER_OPTION, CHUNKS_SUFFIX, DROPPING, MODE_OPTION, MODEL_OPTION, PIPELINE_SUFFIX, READY, STATE_OPTION, STATES,
+    VECTOR_METHOD_OPTION, VECTORS_SUFFIX, embeds, vector_part,
 };
 
 use self::index::{HybridIndex, TEXT, VECTOR};
@@ -56,7 +56,7 @@ fn unsupported(detail: &str) -> SqlError {
     SqlError::new(Code::Unsupported, format!("[EXTENSION] the hybrid index method {detail}"))
 }
 
-/// \[EXTENSION\] The hybrid index method: a full-text method and the
+/// \[EXTENSION\] The hybrid index method, a full-text method and the
 /// vector methods, each making its part.
 pub struct HybridMethod {
     text: FullTextMethod,
@@ -92,7 +92,7 @@ impl HybridMethod {
     }
 
     /// \[EXTENSION\] The method, its dense vector parts ordering by the
-    /// metrics and compressing by the quantizers `plugins` gives: the
+    /// metrics and compressing by the quantizers `plugins` gives, the
     /// database's.
     #[must_use]
     pub fn with_plugins(self, (metrics, quantizers): &(Metrics, Quantizers)) -> HybridMethod {
@@ -126,8 +126,8 @@ impl HybridMethod {
 
     /// The index of `columns` `on` describes, of its options, or with
     /// every option its default if none, as `create` and `open` are
-    /// given; made anew or, of a locator, opened; none if a part keeps
-    /// nothing to open.
+    /// given. It is made anew or, of a locator, opened, and none if a part
+    /// keeps nothing to open.
     fn index(&self, columns: &[DataType], on: Option<(&TableDesc, &IndexDesc)>, locator: Option<&[u8]>) -> Result<Option<Box<dyn Index>>> {
         let [text_type, vector_type] = columns else {
             return match columns {
@@ -160,8 +160,9 @@ impl HybridMethod {
 
 impl HybridMethod {
     /// The index of a text column alone, of an index that embeds its text
-    /// (`db/index_statements/hybrid_embedded.rs`): its text part, which
-    /// is the index, its locator the part's, its embeddings indexed apart.
+    /// (`db/index_statements/hybrid_embedded.rs`). It is its text part,
+    /// which is the index, its locator the part's, its embeddings indexed
+    /// apart.
     fn text_alone(
         &self,
         text_type: &DataType,
@@ -179,8 +180,8 @@ impl HybridMethod {
     }
 }
 
-/// The index of parts `text` and `vector`, if both are; else, or if the
-/// vector part failed, the text part discarded, so its pages are freed.
+/// The index of parts `text` and `vector`, if both are. Else, or if the
+/// vector part failed, the part made is discarded, so its pages are freed.
 fn both(text: Option<Box<dyn Index>>, vector: Result<Option<Box<dyn Index>>>) -> Result<Option<Box<dyn Index>>> {
     match (text, vector) {
         (Some(text), Ok(Some(vector))) => Ok(Some(Box::new(HybridIndex::new(text, vector)))),
@@ -192,7 +193,7 @@ fn both(text: Option<Box<dyn Index>>, vector: Result<Option<Box<dyn Index>>>) ->
             text.discard();
             Err(error)
         }
-        (None, vector) => {
+        (None, vector @ (Ok(_) | Err(_))) => {
             if let Ok(Some(vector)) = &vector {
                 vector.discard();
             }
@@ -202,8 +203,8 @@ fn both(text: Option<Box<dyn Index>>, vector: Result<Option<Box<dyn Index>>>) ->
 }
 
 impl IndexMethod for HybridMethod {
-    /// Of its text column, as the full-text method serves a score of it;
-    /// of its vector column, as a vector method serves a distance of it.
+    /// Of its text column, as the full-text method serves a score of it,
+    /// and of its vector column, as a vector method serves a distance of it.
     fn supports_nearest(&self, query: &NearestQuery, columns: &[DataType]) -> NearestSupport {
         if let ([text], TEXT) = (columns, query.column) {
             return self.text.supports_nearest(query, std::slice::from_ref(text));
@@ -227,7 +228,7 @@ impl IndexMethod for HybridMethod {
         let (Some(text), TEXT) = (columns.first().filter(|_| columns.len() <= 2), predicate.column) else { return false };
         self.text.supports_predicate(predicate, std::slice::from_ref(text))
     }
-    /// The metric of its vector part; none of a text alone.
+    /// The metric of its vector part, and none of a text alone.
     fn metric(&self, index: &IndexDesc) -> Option<String> {
         let (_, vector) = options::parts(index);
         vector.columns.first()?;
@@ -245,7 +246,7 @@ impl IndexMethod for HybridMethod {
         self.text.attach(host)?;
         self.vectors().into_iter().try_for_each(|m| m.attach(host))
     }
-    /// None: its key is a text and a vector, which have no order together.
+    /// None, because its key is a text and a vector, which have no order together.
     fn supports(&self, _op: CompOp) -> bool {
         false
     }

@@ -1,12 +1,12 @@
 //! COMMIT and ROLLBACK in an SQL control statement NOT ATOMIC executed
 //! directly [ISO/IEC 9075-4:2006 draft §4.10.4; ISO/IEC 9075-2:2023 §17.7,
-//! §17.8]: the transaction ends within the statement, and the statements
+//! §17.8]. The transaction ends within the statement, and the statements
 //! after run in a new one.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
-/// Schema A: T (K), row 1, committed.
+/// Schema A holds T (K), row 1, committed.
 fn defined() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER)").unwrap();
@@ -72,7 +72,7 @@ fn commit_closes_the_local_cursors_17_7() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §17.7 GR2; ISO/IEC 9075-4:2006 draft §14.2 GR3]
 /// A COMMIT in the action of a handler that handles a condition raised in
 /// an ATOMIC compound statement within its own runs while that statement
-/// does, in an atomic execution context: it raises invalid transaction
+/// does, in an atomic execution context. It raises invalid transaction
 /// termination (SQLSTATE 2D000), and the ATOMIC statement is undone.
 #[test]
 fn commit_in_an_atomic_context_is_invalid_17_7() {
@@ -90,8 +90,8 @@ fn commit_in_an_atomic_context_is_invalid_17_7() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §14.1 GR3; ISO/IEC 9075:1992 §4.22.6]
 /// A statement of a compound statement run directly sees the table a
-/// statement before it created, and what it committed, where before it
-/// read the state the compound statement began with (regression).
+/// statement before it created, and what it committed. A regression test,
+/// as it once read the state the compound statement began with.
 #[test]
 fn a_statement_sees_the_definitions_before_it_14_1() {
     let db = defined();

@@ -1,6 +1,6 @@
 //! The item methods of an SQL/JSON path expression evaluated [ISO/IEC
-//! 9075-2:2023 §9.46 GR11g ii 6], each applied to every item of its base:
-//! `type()`, `size()`, `double()`, `ceiling()`, `floor()` and `abs()`
+//! 9075-2:2023 §9.46 GR11g ii 6], each applied to every item of its base.
+//! `type()`, `size()`, `double()`, `ceiling()`, `floor()` and `abs()` are
 //! here, `datetime()` in `methods/datetime.rs`, `keyvalue()` in
 //! `methods/keyvalue.rs`, and the casts of `bigint()` to `timestamp_tz()`
 //! in `methods/casts.rs`. \[GR11g ii 6 A\] In lax mode the base of each
@@ -75,9 +75,9 @@ impl<'a> Evaluator<'a> {
             Method::Number => casts::converted(&self.lax_unwrap(base), &casts::NUMBER),
             Method::String => casts::converted(&self.lax_unwrap(base), &casts::STRING),
             Method::Time(precision) => casts::converted(&self.lax_unwrap(base), &casts::time(*precision)),
-            Method::TimeTz(precision) => casts::converted(&self.lax_unwrap(base), &casts::time_tz(*precision)),
+            Method::TimeTz(precision) => casts::converted(&self.lax_unwrap(base), &casts::time_tz(*precision, self.zone)),
             Method::Timestamp(precision) => casts::converted(&self.lax_unwrap(base), &casts::timestamp(*precision)),
-            Method::TimestampTz(precision) => casts::converted(&self.lax_unwrap(base), &casts::timestamp_tz(*precision)),
+            Method::TimestampTz(precision) => casts::converted(&self.lax_unwrap(base), &casts::timestamp_tz(*precision, self.zone)),
         }
     }
 

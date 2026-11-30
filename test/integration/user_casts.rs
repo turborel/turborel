@@ -1,6 +1,6 @@
 //! User-defined casts, transform groups and the routines a schema defines
 //! for its types [ISO/IEC 9075-2:2023 §4.13, §6.4, §6.13 SR12, AR2b, GR3,
-//! §9.1, §9.2 SR3, GR2, §11.1, §11.62 SR4] (Features S211, S241): CAST
+//! §9.1, §9.2 SR3, GR2, §11.1, §11.62 SR4] (Features S211, S241). CAST
 //! by a cast function, a value assigned by one AS ASSIGNMENT where its
 //! type is not assignable, CURRENT_TRANSFORM_GROUP_FOR_TYPE of a type or
 //! its supertype, and DROP FUNCTION of a cast, ordering or transform
@@ -11,9 +11,9 @@ use turborel::error::Code;
 use turborel::params::Params;
 use turborel::value::{DataType, Spelled, Value};
 
-use crate::common::rows;
+use crate::common::{committed_each, query};
 
-/// Schema A, made by one CREATE SCHEMA: P of X, with the method M; Q
+/// Schema A, made by one CREATE SCHEMA, holds P of X, with the method M; Q
 /// under P; an ordering of P by SORD, a cast of P to CHARACTER(5) by
 /// SCAST, a cast of P to INTEGER by PTOI AS ASSIGNMENT, of ten times X;
 /// TP of one P of X 2, TI of an integer.
@@ -37,21 +37,8 @@ fn database() -> Database {
     .unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION B").unwrap();
     let a = db.session("A");
-    ok(&a, &["INSERT INTO TP VALUES (NEW P().X(2))", "GRANT SELECT ON TP TO B", "GRANT USAGE ON TYPE P TO B"]);
+    committed_each(&a, &["INSERT INTO TP VALUES (NEW P().X(2))", "GRANT SELECT ON TP TO B", "GRANT USAGE ON TYPE P TO B"]);
     db
-}
-
-/// Runs each of `sql` in `s`, which must succeed, and commits.
-fn ok(s: &Session, sql: &[&str]) {
-    for one in sql {
-        s.run(one).unwrap_or_else(|e| panic!("{one}: {e}"));
-    }
-    s.commit().unwrap();
-}
-
-/// The rows of `sql` in `s`, which must succeed.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
 }
 
 /// Asserts `sql` in `s`, read by a cursor if a query, is refused with
@@ -104,14 +91,14 @@ fn a_user_defined_cast_invokes_its_function_6_13() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.13, §9.2 SR3, GR2] A value whose
 /// type is not assignable to its site is stored by the cast AS ASSIGNMENT
-/// to the site's type: by INSERT of VALUES and of a query, UPDATE, MERGE, a
+/// to the site's type, by INSERT of VALUES and of a query, UPDATE, MERGE, a
 /// function's result, and a procedure's SET, FETCH and SELECT INTO; an
 /// argument is not, and a cast not AS ASSIGNMENT stores nothing.
 #[test]
 fn a_value_is_stored_by_a_cast_as_assignment_9_2() {
     let db = database();
     let a = db.session("A");
-    ok(
+    committed_each(
         &a,
         &[
             "INSERT INTO TI VALUES (NEW P().X(1))",
@@ -125,7 +112,7 @@ fn a_value_is_stored_by_a_cast_as_assignment_9_2() {
     assert_eq!(query(&a, "SELECT TWICE(N), BACK(4) FROM TI ORDER BY N"), ["40,40", "60,40"]);
     // [§9.18 SR10d iv] a parameter's type is in its argument's precedence list.
     refused(&a, "SELECT TWICE(V) FROM TP", (Code::SyntaxRule, "§9.18 SR10d"));
-    ok(
+    committed_each(
         &a,
         &["CREATE PROCEDURE PR (OUT S INTEGER) READS SQL DATA \
            BEGIN DECLARE X1, Y1 INTEGER; DECLARE K CURSOR FOR SELECT V FROM TP; \
@@ -135,10 +122,10 @@ fn a_value_is_stored_by_a_cast_as_assignment_9_2() {
     let mut p = Params::new().declare("S", DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer }, Value::Null);
     a.execute("CALL PR(S)", &mut p).unwrap();
     assert_eq!(p.get("S").map(|p| p.value.to_string()), Some("100".to_owned()));
-    ok(&a, &["MERGE INTO TI USING TP ON 1 = 0 WHEN NOT MATCHED THEN INSERT VALUES (V)"]);
+    committed_each(&a, &["MERGE INTO TI USING TP ON 1 = 0 WHEN NOT MATCHED THEN INSERT VALUES (V)"]);
     assert_eq!(query(&a, "SELECT N FROM TI ORDER BY N"), ["20", "20", "30"]);
     let char5 = "CREATE TABLE TC (C CHARACTER(5))";
-    ok(&a, &[char5]);
+    committed_each(&a, &[char5]);
     refused(&a, "INSERT INTO TC VALUES (NEW P().X(1))", (Code::SyntaxRule, "§9.2"));
 }
 
@@ -149,7 +136,7 @@ fn a_value_is_stored_by_a_cast_as_assignment_9_2() {
 fn the_transform_group_of_a_type_is_its_supertypes_else_the_default_6_4() {
     let db = database();
     let a = db.session("A");
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE FUNCTION TOSQL (V P) RETURNS INTEGER DETERMINISTIC CONTAINS SQL RETURN V.X",
@@ -174,7 +161,7 @@ fn the_transform_group_of_a_type_is_its_supertypes_else_the_default_6_4() {
 fn a_cast_ordering_or_transform_function_is_dropped_with_cascade_11_62() {
     let db = database();
     let a = db.session("A");
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE FUNCTION TOSQL (V P) RETURNS INTEGER DETERMINISTIC CONTAINS SQL RETURN V.X",
@@ -185,13 +172,13 @@ fn a_cast_ordering_or_transform_function_is_dropped_with_cascade_11_62() {
     refused(&a, "DROP FUNCTION SORD RESTRICT", (Code::SyntaxRule, "§11.62 SR4a"));
     refused(&a, "DROP FUNCTION TOSQL RESTRICT", (Code::SyntaxRule, "§11.62 SR4d i"));
     refused(&a, "DROP FUNCTION SCAST RESTRICT", (Code::SyntaxRule, "§11.62 SR4d ii"));
-    ok(&a, &["DROP FUNCTION SORD CASCADE", "DROP FUNCTION TOSQL CASCADE", "DROP FUNCTION SCAST CASCADE"]);
+    committed_each(&a, &["DROP FUNCTION SORD CASCADE", "DROP FUNCTION TOSQL CASCADE", "DROP FUNCTION SCAST CASCADE"]);
     let one = "FROM (VALUES 1) AS T(Z)";
     refused(&a, &format!("SELECT NEW P().X(1) < NEW P().X(2) {one}"), (Code::SyntaxRule, "P"));
     refused(&a, &format!("SELECT CAST(NEW P().X(1) AS CHARACTER(5)) {one}"), (Code::SyntaxRule, "§6.13 SR12"));
     assert_eq!(query(&a, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TRANSFORMS WHERE GROUP_NAME = 'G'"), ["0"]);
     // [§11.59 SR4f iv] a distinct type a cast names is dropped with CASCADE.
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE MONEY AS DECIMAL(9,2) FINAL",
@@ -200,5 +187,5 @@ fn a_cast_ordering_or_transform_function_is_dropped_with_cascade_11_62() {
         ],
     );
     refused(&a, "DROP TYPE MONEY RESTRICT", (Code::SyntaxRule, "§11.59 SR4f iv"));
-    ok(&a, &["DROP TYPE MONEY CASCADE"]);
+    committed_each(&a, &["DROP TYPE MONEY CASCADE"]);
 }

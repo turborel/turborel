@@ -1,19 +1,18 @@
 //! How fast the built-in index methods work through the `Index` trait the
-//! database uses: "btree" (`index/blink.rs`) and "hash" (`index/hash.rs`),
-//! entries added under scattered integer keys, found again by equality as
-//! a query's probe and as a UNIQUE check, on one and on several threads,
-//! in a buffer pool that holds every index; "fulltext"
-//! (`index/fulltext.rs`), documents added and searched (`fulltext.rs`);
-//! "json" (`index/json.rs`), JSON_EXISTS answered by the index beside a
-//! scan (`json.rs`); the vector methods, built and searched by a sweep of
-//! their knobs (`vector.rs`); and "adjacency" (`index/adjacency.rs`), a
-//! million edges built and followed beside a btree on their source
-//! (`adjacency.rs`); and "btree" by key pattern, in order, scattered and
-//! at a hot right edge, looked up and read by ranges (`patterns.rs`).
+//! database uses. "btree" (`index/blink.rs`) and "hash" (`index/hash.rs`)
+//! take entries under scattered integer keys and find them again by
+//! equality, as a query's probe and as a UNIQUE check, on one and on
+//! several threads, in a buffer pool that holds every index. "fulltext"
+//! (`index/fulltext.rs`) takes documents and searches them (`fulltext.rs`).
+//! "json" (`index/json.rs`) answers JSON_EXISTS beside a scan (`json.rs`).
+//! The vector methods are built and searched by a sweep of their knobs
+//! (`vector.rs`). "adjacency" (`index/adjacency.rs`) builds a million
+//! edges and follows them beside a btree on their source (`adjacency.rs`).
+//! "btree" also runs by key pattern, in order, scattered and at a hot
+//! right edge, looked up and read by ranges (`patterns.rs`).
 //! TURBOREL_INDEXES names one of btree, hash, patterns, fulltext, json,
-//! vector and adjacency to run it alone. Run with `cargo xtask
-//! bench`, on the harness
-//! (RULES.md R-BENCH-1).
+//! vector and adjacency to run it alone. Run with `cargo xtask bench`, on
+//! the harness (RULES.md R-BENCH-1).
 
 #![allow(
     clippy::unwrap_used,
@@ -48,11 +47,11 @@ use turborel::value::{CompOp, DataType, Decimal, Value};
 
 /// Entries per thread.
 const ENTRIES: u64 = 200_000;
-/// Frames: enough for every index.
+/// Frames enough for every index.
 const FRAMES: usize = 32_768;
 /// Thread counts.
 const THREADS: [usize; 3] = [1, 4, 8];
-/// The indexed column: an INTEGER.
+/// The indexed column, an INTEGER.
 const COLUMN: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Numeric };
 
 fn main() {
@@ -122,7 +121,8 @@ fn index(bench: &Bench, method: &str) -> Box<dyn Index> {
 }
 
 /// Inserts `ENTRIES` entries from each of `threads` threads, thread `t`'s
-/// `n`th under key `key_of(t, n)`, its row the key; the entries inserted.
+/// `n`th under key `key_of(t, n)`, its row the key, and gives the entries
+/// inserted.
 fn insert(index: &dyn Index, threads: usize, key_of: impl Fn(usize, u64) -> u64 + Sync) -> u64 {
     on_threads(threads, |t| {
         for n in 0..ENTRIES {

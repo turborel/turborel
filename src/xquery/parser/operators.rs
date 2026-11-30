@@ -1,8 +1,9 @@
 //! The operators [XQuery Appendix A.1 \[46\] to \[59\]], by their
-//! precedence [Appendix A.4]: the binary operators from `or` to
-//! `intersect` and `except` by precedence climbing, each chain of one
-//! precedence one node; then `instance of`, `treat`, `castable` and
-//! `cast`, each at most once and in that order; then the unary signs.
+//! precedence [Appendix A.4]. The binary operators from `or` to
+//! `intersect` and `except` are read by precedence climbing, and each
+//! chain of one precedence is one node. Then come `instance of`, `treat`,
+//! `castable` and `cast`, each at most once. They are written in the
+//! reverse of that order, `cast` first. Then come the unary signs.
 
 use super::Parser;
 use crate::error::Result;
@@ -132,10 +133,10 @@ impl Parser {
         self.binary(Level::Or)
     }
 
-    /// The expression of the operators of precedence `min` and above:
-    /// operands, each of the operators above `min` and the postfix ones,
-    /// joined by the operators of `min` and above, each precedence a
-    /// chain [XQuery Appendix A.4].
+    /// The expression of the operators of precedence `min` and above. Its
+    /// operands are each of the operators above `min` and the postfix ones.
+    /// They are joined by the operators of `min` and above, each precedence
+    /// a chain [XQuery Appendix A.4].
     fn binary(&mut self, min: Level) -> Result<Expr> {
         let left = self.instanceof_expr()?;
         self.binary_rest(min, left)
@@ -182,7 +183,7 @@ impl Parser {
 
     /// `InstanceofExpr` [XQuery Appendix A.1 \[54\]] and the postfix
     /// operators below it, `TreatExpr` \[55\], `CastableExpr` \[56\] and
-    /// `CastExpr` \[57\]: each at most once, the innermost first.
+    /// `CastExpr` \[57\], each at most once, the innermost first.
     fn instanceof_expr(&mut self) -> Result<Expr> {
         let operand = self.unary_expr()?;
         self.postfix(operand)
@@ -218,7 +219,7 @@ impl Parser {
         matched
     }
 
-    /// `UnaryExpr` [XQuery Appendix A.1 \[58\]]: its signs, then its
+    /// `UnaryExpr` [XQuery Appendix A.1 \[58\]], its signs and then its
     /// `ValueExpr` \[59\].
     fn unary_expr(&mut self) -> Result<Expr> {
         let signs = self.signs();
@@ -243,8 +244,8 @@ impl Parser {
 }
 
 /// `left` and `right` joined by `op`, `left` holding only operators of
-/// `op`'s precedence or above: a chain `left` is of `op`'s precedence
-/// grows by one. None if `op` is a comparison or `to` and `left` is one
+/// `op`'s precedence or above. If `left` is a chain of `op`'s precedence,
+/// it grows by one. None if `op` is a comparison or `to` and `left` is one
 /// already, which the grammar allows only once [XQuery Appendix A.1
 /// \[48\], \[49\]].
 fn joined(left: Expr, op: Binary, right: Expr) -> Option<Expr> {
@@ -280,7 +281,7 @@ fn joined(left: Expr, op: Binary, right: Expr) -> Option<Expr> {
 }
 
 /// The operands of a chain `left`, as `operands` takes it apart, with
-/// `right` after them; `left` and `right` if `left` is no such chain.
+/// `right` after them. It is `left` and `right` if `left` is no such chain.
 fn chain(left: Expr, right: Expr, operands: impl FnOnce(Expr) -> std::result::Result<Vec<Expr>, Expr>) -> Vec<Expr> {
     match operands(left) {
         Ok(chain) => appended(chain, right),

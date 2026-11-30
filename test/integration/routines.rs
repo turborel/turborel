@@ -1,13 +1,14 @@
-//! SQL-invoked functions of an SQL routine body (Feature T321): defined
+//! SQL-invoked functions of an SQL routine body (Feature T321). Defined
 //! [ISO/IEC 9075-2:2023 §11.60] and invoked [§9.18, §10.4], their body a
 //! `<return statement>` [§16.2].
 
+use crate::common::texts::texts as rows;
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlState};
 use turborel::params::Params;
 use turborel::value::{DataType, Value};
 
-/// Schema A: T (K, P) of rows (1, 10) and (2, 20).
+/// Schema A holds T (K, P) of rows (1, 10) and (2, 20).
 fn defined() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, P INTEGER)").unwrap();
@@ -15,16 +16,6 @@ fn defined() -> Database {
     a.run("INSERT INTO T VALUES (1, 10), (2, 20)").unwrap();
     a.commit().unwrap();
     db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// The SQLCODE class of `sql` run in `s`, which fails.
@@ -62,8 +53,8 @@ fn a_column_hides_a_parameter_6_6() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.18 GR4c i, GR10a iii, §9.2] each
-/// argument is stored in its parameter, the result in the result type:
-/// a value too long for either is SQLSTATE 22001, one out of range 22003;
+/// argument is stored in its parameter, the result in the result type.
+/// A value too long for either is SQLSTATE 22001, one out of range 22003;
 /// RETURN NULL is a null of the result type [§16.2 SR2].
 #[test]
 fn arguments_and_results_are_stored_9_2() {
@@ -226,9 +217,9 @@ fn a_when_condition_invokes_a_function_11_49() {
 
 /// Verifies: [DESIGN] [ISO/IEC 9075-2:2023 §9.18 GR8b ix 2] two functions whose bodies are
 /// subqueries of no outer reference, invoked in one select list, each give
-/// their own value, where the second gave the first's, the runner keeping a
-/// subquery's rows by the address of one made for the first and freed
-/// (regression).
+/// their own value. A regression test, as the runner once kept a
+/// subquery's rows by the address of one made for the first and freed,
+/// so the second gave the first's value.
 #[test]
 fn functions_of_subquery_bodies_give_their_own_values() {
     let db = defined();

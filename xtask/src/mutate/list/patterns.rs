@@ -1,4 +1,4 @@
-//! The mutations of row pattern recognition (RULES.md R-TEST-9): the
+//! The mutations of row pattern recognition (RULES.md R-TEST-9) cover the
 //! matcher's order of preference, empty iterations, anchors, exclusion and
 //! PERMUTE; the parser's quantifiers, skips and refusals; the binder's
 //! navigation, semantics, skips, output columns and Syntax Rules; and the

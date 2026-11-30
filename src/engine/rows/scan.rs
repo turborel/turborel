@@ -1,6 +1,6 @@
-//! A row table's scans: the rows a transaction sees, read through the table
-//! they come from, so a scan owns what it reads and outlives the call that
-//! started it (`TableStorage::scan`).
+//! A row table's scans. They give the rows a transaction sees, read through
+//! the table they come from, so a scan owns what it reads and outlives the
+//! call that started it (`TableStorage::scan`).
 
 use std::iter;
 use std::ops::{Bound, Deref};
@@ -67,12 +67,12 @@ impl Ranged {
 }
 
 /// \[DESIGN\] The record of a row's newest version, `newest`, if a read by
-/// row id decodes it where it lies in its leaf (RULES.md D869): `reader`
-/// sees the version as it is stamped, it is no deletion, and its record is
-/// not sealed. None of any other, which is copied out and read after, as a
-/// scan by batch reads it (`rows/in_place.rs`): one whose maker is looked
-/// up, one the reader goes behind, to the undo store, and one its
-/// encodings open.
+/// row id decodes it where it lies in its leaf (RULES.md D869). It does if
+/// `reader` sees the version as it is stamped, it is no deletion, and its
+/// record is not sealed. None of any other, which is copied out and read
+/// after, as a scan by batch reads it (`rows/in_place.rs`). Those are one
+/// whose maker is looked up, one the reader goes behind to the undo store,
+/// and one its encodings open.
 fn standing(newest: &[u8], reader: Reader) -> Result<Option<&[u8]>> {
     let version = Version::parse(newest)?;
     let read = reader.sees(version.maker) && !version.deleted && !sealed(version.record);
@@ -85,14 +85,14 @@ enum Shown<T> {
     Read(T),
     /// The tree has no entry of the row.
     Absent,
-    /// The entry is to be copied out and read after: one that did not
-    /// stand for the reader (`standing`), or one with a value asked for
+    /// The entry is to be copied out and read after. It is one that did
+    /// not stand for the reader (`standing`), or one with a value asked for
     /// kept out of line.
     Later,
 }
 
 /// What a read where the entry lies gave, `shown`, none of a tree with no
-/// entry: an error raised for a value `outside` the record is a read to
+/// entry. An error raised for a value `outside` the record is a read to
 /// make after, from a copy.
 fn later<T>(shown: Result<Option<Shown<T>>>, outside: bool) -> Result<Shown<T>> {
     match shown {
@@ -139,11 +139,12 @@ impl RowTable {
     }
 
     /// \[DESIGN\] Appends to `out` the values of `columns` of row `id` as
-    /// `tx` sees it, in their order, and no other: whether it sees the
-    /// row, `out` as it was if not. A read of a few columns makes no row
-    /// of the table's width, and `near` and `out`, kept by the caller from
-    /// read to read, are written into again, not made for each (RULES.md
-    /// D862). The read is noted as `TableStorage::get_columns` notes it.
+    /// `tx` sees it, in their order, and no other. Returns whether it sees
+    /// the row, with `out` as it was if not. A read of a few columns makes
+    /// no row of the table's width. `near` and `out`, kept by the caller
+    /// from read to read, are written into again, not made for each
+    /// (RULES.md D862). The read is noted as `TableStorage::get_columns`
+    /// notes it.
     ///
     /// # Errors
     ///
@@ -184,8 +185,8 @@ impl RowTable {
     }
 
     /// The tree's entries in `ranges` of row ids, in order, each from its
-    /// first id up to, not including, its end if it has one; read through
-    /// `table`, which the scan holds.
+    /// first id up to, not including, its end if it has one. They are read
+    /// through `table`, which the scan holds.
     pub(super) fn ranged(table: &Arc<Self>, ranges: Vec<(RowId, Option<RowId>)>) -> Ranged {
         let mut ranges = ranges.into_iter();
         let current = ranges.next().map(|range| Self::range(table, range));
@@ -200,8 +201,8 @@ impl RowTable {
     }
 
     /// The rows `tx` sees, `columns` decoded, and only those `condition`
-    /// matches, if given, which is then what counts as read; of a table
-    /// that holds no group, every row of the zones it may match.
+    /// matches, if given, which is then what counts as read. Of a table
+    /// that holds no group, it gives every row of the zones it may match.
     pub(super) fn scan_rows(self: Arc<Self>, tx: TxId, columns: &[usize], condition: Option<Conjunction>) -> Rows {
         let read = || Read::scan(condition.as_ref(), columns);
         let reader = match self.reader(tx).and_then(|reader| self.note_read(tx, read).map(|()| reader)) {
@@ -212,7 +213,7 @@ impl RowTable {
         let mut columns = columns.to_vec();
         columns.extend(condition.iter().flat_map(Conjunction::columns));
         // Its groups as they are before its tree is read (`rows/frozen.rs`),
-        // those it sees (`frozen/stamped.rs`).
+        // of those it sees (`frozen/stamped.rs`).
         let directory = match self.directory_for(reader) {
             Ok(directory) => directory,
             Err(e) => return Box::new(iter::once(Err(e))),
@@ -223,9 +224,9 @@ impl RowTable {
         if self.frozen.columns().is_some() || !directory.groups.is_empty() {
             return Box::new(Merged::new(Arc::clone(&self), (Merging::Seen(reader), directory), columns, condition));
         }
-        // Only the zones whose rows the conditions may match (`rows/zones.rs`);
-        // their rows not judged here, the filter judging every row given:
-        // judging twice cost more than it saved.
+        // Only the zones whose rows the conditions may match are read
+        // (`rows/zones.rs`). Their rows are not judged here. The filter
+        // judges every row given, as judging twice cost more than it saved.
         let ranges = self.zones.ranges(condition.as_ref());
         Box::new(Self::ranged(&self, ranges).filter_map(move |entry| {
             let found = entry.and_then(|(key, newest)| {
@@ -238,9 +239,8 @@ impl RowTable {
     }
 
     /// The rows `tx` sees, `columns` decoded, and only those `condition`
-    /// matches, if given, in the order of `keys`, or backward, the first
-    /// `most` alone if only those are asked for
-    /// (`frozen/ordered.rs`).
+    /// matches, if given, in the order of `order`, or backward, the first
+    /// `most` alone if only those are asked for (`frozen/ordered.rs`).
     pub(super) fn scan_ordered_of(
         self: Arc<Self>,
         tx: TxId,
@@ -268,8 +268,8 @@ impl RowTable {
 
     /// The merge `scan_ordered_of` reads, the read noted.
     fn ordered(self: Arc<Self>, tx: TxId, (columns, order): (&[usize], ScanOrder<'_>), condition: Option<Conjunction>) -> Result<Ordered> {
-        // The order's columns are consumed too: they chose which rows come
-        // first (RULES.md D448).
+        // The order's columns are consumed too, as they chose which rows
+        // come first (RULES.md D448).
         let read = || Read::scan(condition.as_ref(), &[columns, order.0].concat());
         let reader = self.reader(tx)?;
         self.note_read(tx, read)?;
@@ -278,13 +278,13 @@ impl RowTable {
     }
 
     /// The rows `tx` sees by batch, of `columns`, only those `condition`
-    /// matches if given, which is then what counts as read: a table that
+    /// matches if given, which is then what counts as read. A table that
     /// freezes rows gives its frozen rows straight from their chunks
-    /// (`rows/frozen/batches.rs`), any other its tree's records, each
-    /// column decoded straight into its vector (`gathered.rs`); one that
-    /// no longer freezes but still holds groups its scan's rows, gathered.
-    /// The frozen rows' columns of `asked.0` are given late (RULES.md D361),
-    /// and those of `asked.1` measured (RULES.md D1267).
+    /// (`rows/frozen/batches.rs`). Any other gives its tree's records, each
+    /// column decoded straight into its vector (`gathered.rs`). One that no
+    /// longer freezes but still holds groups gives its scan's rows,
+    /// gathered. The frozen rows' columns of `asked.0` are given late
+    /// (RULES.md D361), and those of `asked.1` measured (RULES.md D1267).
     pub(super) fn scan_batches_of(
         self: Arc<Self>,
         tx: TxId,
@@ -306,9 +306,9 @@ impl RowTable {
         }
     }
 
-    /// \[DESIGN\] (RULES.md D1266) As `scan_batches_of`, each batch of a
-    /// table that freezes rows with what its scan judged of it
-    /// (`frozen/batches/vetted.rs`); of any other nothing is said.
+    /// \[DESIGN\] As `scan_batches_of`, each batch of a table that freezes
+    /// rows with what its scan judged of it (RULES.md D1266,
+    /// `frozen/batches/vetted.rs`). Of any other nothing is said.
     pub(super) fn scan_vetted_of(
         self: Arc<Self>,
         tx: TxId,
@@ -325,22 +325,23 @@ impl RowTable {
         }
     }
 
-    /// `TableStorage::versions`: the versions not yet readable by all,
-    /// the frozen rows, then each tree entry's versions as of the times,
-    /// none before the table's last collection: a horizon given lower, as
-    /// one read while a transaction begins is, would go back to versions
-    /// it released (RULES.md D1322).
+    /// `TableStorage::versions`. It gives the versions not yet readable by
+    /// all, the frozen rows, then each tree entry's versions as of the
+    /// times, none before the table's last collection. A horizon given
+    /// lower, as one read while a transaction begins is, would go back to
+    /// versions it released (RULES.md D1322).
     pub(super) fn versions_as_of(self: Arc<Self>, horizon: Timestamp, as_of: Timestamp, columns: &[usize]) -> Rows {
         let horizon = self.collected_horizon(horizon);
         let keep: Box<dyn Fn(Timestamp, bool) -> bool + Send> = Box::new(move |at, own| if own { at <= as_of } else { at <= horizon });
         let unreadable = self.pending(keep, Some(columns)).map(|read| read.map(|(id, row, _)| (id, row)));
-        let frozen = match self.frozen.directory() {
-            Ok(directory) => Merged::new(Arc::clone(&self), (Merging::FrozenOnly, directory), columns.to_vec(), None),
+        let held = match self.frozen.directory() {
+            Ok(directory) => directory,
             Err(e) => return Box::new(iter::once(Err(e))),
         };
+        let frozen = Merged::new(Arc::clone(&self), (Merging::FrozenOnly, Arc::clone(&held)), columns.to_vec(), None);
         let columns = columns.to_vec();
-        // Held to the end, so no entry of a row frozen meanwhile is taken out before it is read.
-        let held = self.frozen.directory();
+        // The directory the frozen rows are read of is held to the end, so
+        // no entry of a row frozen since is taken out before it is read.
         Box::new(unreadable.chain(frozen).chain(Self::entries(&self).flat_map(move |entry| {
             let _held = &held;
             let found = entry.and_then(|(key, newest)| self.versions_of(row_id(&key)?, newest, (horizon, as_of), &columns));
@@ -382,6 +383,6 @@ impl RowTable {
     }
 }
 
-// Unit tests: what a read that finds no row tells (RULES.md R-TEST-1).
+// Unit tests of what a read that finds no row tells (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

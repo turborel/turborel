@@ -1,6 +1,6 @@
-//! \[EXTENSION\] A json index's options (RULES.md D41): whether it posts
-//! paths alone, JSON.PATHS_ONLY, and how many member names deep it posts,
-//! JSON.MAX_DEPTH. Its postings depend on both, so a change of either
+//! \[EXTENSION\] A json index's options (RULES.md D41). JSON.PATHS_ONLY says
+//! whether it posts paths alone, and JSON.MAX_DEPTH how many member names
+//! deep it posts. Its postings depend on both, so a change of either
 //! makes the index anew. Both are kept in its locator too, so an index
 //! opened reads documents as it was made to.
 
@@ -18,11 +18,11 @@ use crate::value::{Decimal, Value};
 pub const PATHS_ONLY_OPTION: &str = "JSON.PATHS_ONLY";
 /// The option of the most member names of a path an index posts.
 pub const MAX_DEPTH_OPTION: &str = "JSON.MAX_DEPTH";
-/// The format of a locator: the format, the tree's meta page, then the
-/// shape.
+/// The version of a locator's format. A locator holds it, the tree's meta
+/// page, then the shape.
 const LOCATOR_VERSION: u8 = 1;
 
-/// The shape of an index made with no options: every path and value.
+/// The shape of an index made with no options, every path and value.
 pub(super) fn whole() -> Shape {
     Shape { paths_only: false, max_depth: MAX_NESTING }
 }

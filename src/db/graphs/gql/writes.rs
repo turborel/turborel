@@ -1,11 +1,11 @@
 //! \[EXTENSION\] The writes of GQL's data-modifying statements to a
 //! graph's element tables (graph standard §12, RULES.md D144), each an
 //! SQL statement of the session's transaction with its values as
-//! parameters, so R12.3 holds: they are logged and undone as SQL's are.
+//! parameters. So R12.3 holds, and they are logged and undone as SQL's are.
 //!
 //! In a graph over tables, of Mode A or a closed GQL graph, an element's
-//! labels choose the one base table it is written to (R12.1, else
-//! GRF-0051); its properties are that table's columns. A closed graph's
+//! labels choose the one base table it is written to (§12.1, else
+//! GRF-0051). Its properties are that table's columns. A closed graph's
 //! element takes its key from the graph's sequence, and its type is the
 //! table's (GRF-0053 of a label or property it has not). An open graph
 //! writes its two tables, the labels as text and the properties as a
@@ -27,8 +27,8 @@ use crate::value::{DataType, Value};
 /// A value to write, and its type.
 pub(super) type Typed = (Value, DataType);
 
-/// The error of a write the graph's tables cannot take: GRF-0051 of a
-/// graph over tables, GRF-0053 of a closed GQL graph's type.
+/// The error of a write the graph's tables cannot take. It is GRF-0051 of
+/// a graph over tables, and GRF-0053 of a closed GQL graph's type.
 pub(super) fn refused(graph: &Graph, closed: bool, what: &str) -> SqlError {
     if closed {
         return SqlError::new(Code::Constraint, format!("[EXTENSION] GRF-0053 {what}, against the graph type of {}", graph.desc.name));
@@ -52,8 +52,8 @@ pub(super) fn property_column(graph: &Graph, closed: bool, e: &ElementTableDesc,
 }
 
 /// The element tables of kind `kind` over the one base table an element
-/// of labels `labels` is written to (R12.1): more than one of an edge
-/// table of node and edge tables, one for each pair of node tables it
+/// of labels `labels` is written to (§12.1). There is more than one of an
+/// edge table of node and edge tables, one for each pair of node tables it
 /// joins (§4.2).
 pub(super) fn written_tables<'g>(
     s: &Session,
@@ -80,8 +80,8 @@ fn one_table(tables: &[&ElementTableDesc]) -> bool {
     tables.first().is_some_and(|f| tables.iter().all(|e| e.table == f.table))
 }
 
-/// The value `v` written to property `p` of `e`: a null of the
-/// property's type.
+/// The value `v` written to property `p` of `e`. A null is made a null of
+/// the property's type.
 pub(super) fn typed_for(e: &ElementTableDesc, p: &str, v: &Typed) -> Typed {
     match e.property(p).filter(|_| v.0.is_null()) {
         Some(d) => (Value::Null, d.data_type.clone()),
@@ -90,7 +90,7 @@ pub(super) fn typed_for(e: &ElementTableDesc, p: &str, v: &Typed) -> Typed {
 }
 
 /// Parameters `GQL_P0`, `GQL_P1`, ... of `values`, and their names
-/// written: a null value's, a null of its type.
+/// written. A null value is written as a null of its type.
 pub(super) fn params(values: &[Typed]) -> (Params, Vec<String>) {
     let mut p = Params::new();
     let mut names = Vec::new();
@@ -111,8 +111,9 @@ pub(super) fn params(values: &[Typed]) -> (Params, Vec<String>) {
 pub(super) type Written<'a> = (Vec<(String, Typed)>, Option<(&'a str, &'a str)>);
 
 /// Of an edge of `e` and its endpoints `ep` that joins the vertices
-/// `src` and `dst` identify: its select list and its FROM and WHERE, the
-/// endpoint columns added to `names` and the identities to `values`.
+/// `src` and `dst` identify. It gives its select list and its FROM and
+/// WHERE, and the parameters of `values`. It adds the endpoint columns to
+/// `names` and the identities to `values`.
 ///
 /// # Errors
 ///
@@ -123,10 +124,10 @@ fn edge_source(
     (graph, e, ep): (&Graph, &ElementTableDesc, &Endpoints),
     (names, values): (&mut Vec<String>, &mut Vec<Typed>),
     ((src, dst), closed): ((&str, &str), bool),
-) -> Result<(String, String)> {
+) -> Result<(String, String, Params)> {
     let n = values.len();
     values.extend([id_value(src), id_value(dst)]);
-    let (_, written) = params(values);
+    let (given, written) = params(values);
     let mut selected: Vec<String> = written.iter().take(n).cloned().collect();
     let (mut from, mut wheres) = (Vec::new(), Vec::new());
     for (q, end, id) in [("\"$s\"", &ep.source, src), ("\"$d\"", &ep.destination, dst)] {
@@ -140,7 +141,7 @@ fn edge_source(
         let param = written.get(n.saturating_add(wheres.len())).cloned().unwrap_or_default();
         wheres.push(s.keyed(v, q, &param)?);
     }
-    Ok((selected.join(", "), format!("{} WHERE {}", from.join(", "), wheres.join(" AND "))))
+    Ok((selected.join(", "), format!("{} WHERE {}", from.join(", "), wheres.join(" AND ")), given))
 }
 
 /// Whether `e` is over a node or edge table (§4.2).
@@ -160,8 +161,8 @@ impl Session {
         self.execute(sql, &mut p).map(|_| ())
     }
 
-    /// The rows of the query `sql` with the parameters `params`: its
-    /// columns' types, and its rows.
+    /// The rows of the query `sql` with the parameters `params`, and its
+    /// columns' types.
     pub(super) fn read_all(&self, sql: &str, params: &Params) -> Result<(Vec<DataType>, Vec<Row>)> {
         let commands = (crate::db::area::commands::SELECT_ROWS, crate::db::area::commands::UNRECOGNIZED);
         let mut cursor = self.open_with(commands, |call| self.open_in(call, sql, params))?;
@@ -183,8 +184,8 @@ impl Session {
 
     /// Inserts a row of `e` of the columns and values `cols`, its key from
     /// the sequence of closed graph `g` if given, and, of an edge, its
-    /// endpoint columns selected from the vertices `ends` identifies: its
-    /// key's values.
+    /// endpoint columns selected from the vertices `ends` identifies. It
+    /// gives its key's values.
     ///
     /// # Errors
     ///
@@ -210,21 +211,20 @@ impl Session {
         let mut names: Vec<String> = cols.iter().map(|(c, _)| identifier(c)).collect();
         let mut values: Vec<Typed> = cols.iter().map(|(_, v)| v.clone()).collect();
         let table = qualified_identifier(&e.table);
-        let sql = if let (Some(ends), Some(ep)) = (ends, &e.endpoints) {
-            let (selected, from) = edge_source(self, (graph, e, ep), (&mut names, &mut values), (ends, g.is_some()))?;
-            format!("INSERT INTO {table} ({}) SELECT {selected} FROM {from}", names.join(", "))
+        let (sql, mut p) = if let (Some(ends), Some(ep)) = (ends, &e.endpoints) {
+            let (selected, from, p) = edge_source(self, (graph, e, ep), (&mut names, &mut values), (ends, g.is_some()))?;
+            (format!("INSERT INTO {table} ({}) SELECT {selected} FROM {from}", names.join(", ")), p)
         } else {
-            let (_, written) = params(&values);
-            format!("INSERT INTO {table} ({}) VALUES ({})", names.join(", "), written.join(", "))
+            let (p, written) = params(&values);
+            (format!("INSERT INTO {table} ({}) VALUES ({})", names.join(", "), written.join(", ")), p)
         };
-        self.write(&sql, &values)?;
+        self.execute(&sql, &mut p).map(|_| ())?;
         if keyed {
             return Ok(e.key.iter().filter_map(|k| cols.iter().find(|(c, _)| c == k).map(|(_, v)| v.clone())).collect());
         }
-        // The node or edge table drew its key (§4.2): the INSERT tells
+        // The node or edge table drew its key (§4.2). The INSERT tells
         // which, so no other row of the same values is taken for it.
-        let drawn = self.drawn_identities().into_iter().next();
-        drawn
+        self.first_drawn_identity()
             .map(|v| vec![(v, id_type())])
             .ok_or_else(|| SqlError::new(Code::Data, format!("[EXTENSION] the row inserted into {} drew no identity", e.alias)))
     }
@@ -235,8 +235,8 @@ impl Session {
     }
 }
 
-/// The JSON object of `props`, the members of `base` kept but those it
-/// sets; a null value removes its member.
+/// The JSON object of `props`, with the members of `base` it does not set
+/// kept. A null value removes its member.
 pub(super) fn props_json(base: &Value, props: &[(String, Value)]) -> Result<Value> {
     let mut members: Vec<Member> = Vec::new();
     if let Value::Json(j) = base {

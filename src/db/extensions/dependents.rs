@@ -1,10 +1,11 @@
 //! \[EXTENSION\] What keeps an extension from being dropped (RULES.md
-//! D228): what the database stores by its objects. A table of its storage
-//! engine, an index of its index method, a column of its type or by its
-//! collation, a collation made from its collation, and an index naming
-//! its ranking or quantizer each keep it, with RESTRICT and with CASCADE
-//! alike: their rows and entries are the program's, or read by its
-//! objects, so none is dropped but by a statement naming it.
+//! D228). That is what the database stores by its objects. A table of its
+//! storage engine, an index of its index method, a column of its type or
+//! by its collation, a collation made from its collation, and an index
+//! naming its ranking, quantizer or language each keep it. They keep it
+//! with RESTRICT and with CASCADE alike. Their rows and entries are the
+//! program's, or read by its objects, so none is dropped but by a
+//! statement naming it.
 
 use super::super::State;
 use super::refused;
@@ -84,7 +85,7 @@ fn index_needs(ix: &IndexDesc, d: &Declared) -> bool {
 }
 
 impl State {
-    /// That nothing the database stores depends on an object of
+    /// Checks that nothing the database stores depends on an object of
     /// `installed`.
     ///
     /// # Errors

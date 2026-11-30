@@ -1,6 +1,6 @@
-//! Mutations of the full-text index and its tokenizer: counted versions,
-//! document numbers, statistics, normalization, stop words, blocks and
-//! recovery (RULES.md R-TEST-9, D86).
+//! Mutations of the full-text index and its tokenizer cover counted
+//! versions, document numbers, statistics, normalization, stop words,
+//! blocks and recovery (RULES.md R-TEST-9, D86).
 
 use super::{Mutation, Package};
 
@@ -11,8 +11,8 @@ pub const FULLTEXT: [Mutation; 15] = [
         package: Package::Core,
         breaks: "a second version of a row's document is not counted, so removing one version takes the other's postings",
         file: "src/index/fulltext/write.rs",
-        original: "count: found.count.saturating_add(1), ..found }.encode())));",
-        replacement: "count: found.count, ..found }.encode())));",
+        original: "count: found.count.saturating_add(1), ..found }.encode())))?;",
+        replacement: "count: found.count, ..found }.encode())))?;",
         integration: &["index_contracts::full_text_method_keeps_the_index_contract"],
         unit: &[
             "index::fulltext::tests::method::an_index_opens_by_its_locator",

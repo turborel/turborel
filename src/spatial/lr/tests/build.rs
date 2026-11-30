@@ -1,6 +1,6 @@
 //! Tests of the constructors, observers and mutators [ISO/IEC 13249-3:2016
-//! (DIS, SC32 N2593) §15.1.2 to §15.13.3]: their values, defaults, null
-//! rules and exceptions.
+//! (DIS, SC32 N2593) §15.1.2 to §15.13.3]. They test their values,
+//! defaults, null rules and exceptions.
 
 use super::*;
 
@@ -48,8 +48,8 @@ fn lrm_offset_defaults() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.1.3 to §15.1.7
-/// Description 4] the LRM mutators: null argument first, then a null SELF
-/// gives the null value.
+/// Description 4] the LRM mutators. A null argument is checked first, and
+/// then a null SELF gives the null value.
 #[test]
 fn lrm_mutators() {
     let all = units();
@@ -98,8 +98,8 @@ fn lrm_offset_mutators() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.3.2 Description
 /// 4, 6, §15.4.2 Description 4, §15.5.2 Description 4] each element
-/// constructor refuses a null required argument; a feature's referents
-/// default to ARRAY[]; a curve must be an ST_Curve.
+/// constructor refuses a null required argument. A feature's referents
+/// default to ARRAY[], and a curve must be an ST_Curve.
 #[test]
 fn element_constructors() {
     let f = LrFeature::new(parts(1, 1), Some("F".to_owned())).unwrap();
@@ -149,7 +149,7 @@ fn subtype_mutators() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.2.2 to §15.2.6]
-/// the linear element mutators; changing the default measure raises the
+/// the linear element mutators. Changing the default measure raises the
 /// warning 01F82.
 #[test]
 fn linear_element_mutators() {
@@ -211,8 +211,8 @@ fn position_expressions() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.7.2 to §15.7.4,
-/// §15.8.2 to §15.8.4] measures and start values: a unit, when given, is
-/// checked; the null unit is allowed.
+/// §15.8.2 to §15.8.4] measures and start values. A unit, when given, is
+/// checked, and the null unit is allowed.
 #[test]
 fn measures_and_start_values() {
     let all = units();
@@ -246,7 +246,7 @@ fn from(name: &str) -> ReferentNames {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.9.2 Description
-/// 30, 32, §15.9.3 to §15.9.7] distance expressions: a towards referent
+/// 30, 32, §15.9.3 to §15.9.7] distance expressions. A towards referent
 /// needs a from referent, in the constructor and the mutator.
 #[test]
 fn distance_expressions() {
@@ -361,8 +361,9 @@ fn vector_offsets() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.10.2 to §15.10.7]
-/// referents: names and types are required; the mutators of name and type
-/// refuse the null value; a position alone or a location alone is kept.
+/// referents. Names and types are required, the mutators of name and type
+/// refuse the null value, and a position alone or a location alone is
+/// kept.
 #[test]
 fn referents() {
     let all = units();

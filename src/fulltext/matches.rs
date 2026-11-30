@@ -1,21 +1,21 @@
-//! \[EXTENSION\] TEXT_MATCHES(document, words): whether a document holds
-//! every word of a search, the words compared normalized [ISO/IEC
+//! \[EXTENSION\] TEXT_MATCHES(document, words) tells whether a document
+//! holds every word of a search, the words compared normalized [ISO/IEC
 //! 13249-2:2002 (CD, SC32 N0640) §4.5], stop words of the search left out
 //! [§4.4.2]. The standard's CONTAINS method of FULLTEXT values takes a
-//! text search language; this function takes plain words, and is what a
+//! text search language. This function takes plain words. It is what a
 //! full-text index (`index/fulltext.rs`, RULES.md D86) finds rows for
-//! (D34): it is deterministic and never raises for character strings,
-//! but for a large object's storage failing as it is read.
+//! (D34). It is deterministic and never raises for character strings. It
+//! raises only when a large object's storage fails as it is read.
 //!
 //! Both arguments are character strings, large objects too, read a chunk
-//! at a time. A null argument gives null; words with no word that is not a
+//! at a time. A null argument gives null. Words with no word that is not a
 //! stop word give true, as every document holds them all.
 //!
-//! Both are read in one language (RULES.md D327): the FULLTEXT.LANGUAGE
-//! of the full-text index of the document's column, whose name the binder
-//! gives a call as its third argument, as it gives CONTAINS and RANK
-//! theirs (D87); else FT_DefaultLanguage, ENGLISH, as CONTAINS reads a
-//! character string. A FULLTEXT value names its own language, and is
+//! Both are read in one language (RULES.md D327). It is the
+//! FULLTEXT.LANGUAGE of the full-text index of the document's column,
+//! whose name the binder gives a call as its third argument, as it gives
+//! CONTAINS and RANK theirs (D87). Else it is FT_DefaultLanguage, ENGLISH,
+//! as CONTAINS reads a character string. A FULLTEXT value names its own language, and is
 //! searched by CONTAINS.
 
 use std::collections::HashSet;
@@ -31,17 +31,17 @@ use crate::value::{DataType, MAX_CHARACTER_LENGTH, Value};
 /// The name of `TextMatches`.
 pub const TEXT_MATCHES: &str = "TEXT_MATCHES";
 
-/// The arguments TEXT_MATCHES's index reads: the column and the words,
-/// not the index's name the binder appends.
+/// The arguments TEXT_MATCHES's index reads. They are the column and the
+/// words, not the index's name the binder appends.
 const PROBED: usize = 2;
 
 /// The normalized words of `words` in `language` that are not its stop
-/// words, each once; none if `words` is null.
+/// words, each once. They are none if `words` is null.
 ///
 /// # Errors
 ///
-/// SQLCODE -900 if it is not a character string; a large object's read
-/// errors; a served language's calls.
+/// SQLCODE -910 if it is not a character string. Else a large object's
+/// read errors, or a served language's calls'.
 pub fn search_words(words: &Value, language: Language) -> Result<Option<Vec<String>>> {
     let Some(chars) = chars_of(words)? else { return Ok(None) };
     let mut out = Vec::new();
@@ -116,7 +116,7 @@ impl ScalarFunction for TextMatches {
     fn parameter_type(&self, _position: usize, _args: &[Option<DataType>]) -> Option<ParameterType> {
         Some(ParameterType::Of(DataType::varying(MAX_CHARACTER_LENGTH)))
     }
-    /// Of no statement: both read in FT_DefaultLanguage.
+    /// Of no statement. Both are read in FT_DefaultLanguage.
     fn call(&self, args: &[Value]) -> Result<Value> {
         TextMatches::matched(args, FT_DEFAULT_LANGUAGE)
     }
@@ -143,7 +143,7 @@ impl ScalarFunction for TextMatches {
     }
 }
 
-// Unit tests: the function's truth table, of strings and large objects
+// Unit tests of the function's truth table, of strings and large objects
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
@@ -158,10 +158,11 @@ mod tests {
         TextMatches.call(&[document, words]).unwrap()
     }
 
-    /// Verifies: [EXTENSION] TEXT_MATCHES: true iff every word of the
+    /// Verifies: [EXTENSION] TEXT_MATCHES is true iff every word of the
     /// search occurs among the document's, compared normalized, in any
-    /// order; false when one is missing; null when either argument is
-    /// null, the null document checked first and the null words too.
+    /// order. It is false when one is missing. It is null when either
+    /// argument is null, the null document checked first and the null
+    /// words too.
     #[test]
     fn every_word_must_occur_normalized() {
         let document = text("The quick brown Fox, jumping.");
@@ -174,7 +175,7 @@ mod tests {
         assert!(call(Value::Null, Value::Null).is_null());
     }
 
-    /// Verifies: [EXTENSION] TEXT_MATCHES: words with no word in them give
+    /// Verifies: [EXTENSION] in TEXT_MATCHES words with no word in them give
     /// true for every document, an empty one too, and null for a null
     /// document.
     #[test]
@@ -185,9 +186,9 @@ mod tests {
         assert!(call(Value::Null, text("")).is_null());
     }
 
-    /// Verifies: [EXTENSION] TEXT_MATCHES of character large objects:
-    /// either argument may be one, read a chunk at a time, and gives what
-    /// the same text as a string gives; a binary large object is refused.
+    /// Verifies: [EXTENSION] TEXT_MATCHES of character large objects.
+    /// Either argument may be one, read a chunk at a time, and gives what
+    /// the same text as a string gives. A binary large object is refused.
     #[test]
     fn large_objects_match_as_strings_do() {
         let long = format!("{} needle", "hay ".repeat(100_000));
@@ -200,10 +201,10 @@ mod tests {
         assert_eq!(TextMatches.call(&[binary, text("needle")]).unwrap_err().code, Code::Api);
     }
 
-    /// Verifies: [EXTENSION] TEXT_MATCHES's declaration: two character
-    /// strings of any kind give BOOLEAN; another count or type is refused
-    /// with SQLCODE -103 (syntax rule); it is an index predicate and
-    /// deterministic; a parameter is a character string.
+    /// Verifies: [EXTENSION] TEXT_MATCHES's declaration. Two character
+    /// strings of any kind give BOOLEAN. Another count or type is refused
+    /// with SQLCODE -103 (syntax rule). It is an index predicate and
+    /// deterministic. A parameter is a character string.
     #[test]
     fn it_takes_two_character_strings() {
         let clob = DataType::Lob { kind: LobKind::Character, length: 1_000, units: crate::value::CharUnits::Characters };

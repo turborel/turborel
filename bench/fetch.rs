@@ -1,20 +1,22 @@
-//! What one fetch of a row by its row id costs (RULES.md D31, D862): a
-//! table of an order entry's stock, 100,000 rows of 17 columns under a
+//! What one fetch of a row by its row id costs (RULES.md D31, D862). The
+//! table is an order entry's stock, 100,000 rows of 17 columns under a
 //! unique index of two integers, every page in the pool. One integer
 //! column is read by row id through `TableStorage::get_listed` with a
-//! `Near` held from read to read, for row ids scattered and in key order,
-//! then behind a probe of the unique index, outside a transaction, and in
-//! transactions of a few reads each whose reads are not checked (READ
-//! COMMITTED) and are (SERIALIZABLE). On one thread and on eight. Each
-//! case's rate is also noted as nanoseconds a fetch on each thread.
-//! TURBOREL_FETCH names a case to run it alone, and TURBOREL_FETCH_THREADS
-//! a count of threads, for a profile. Then the same table of the column
-//! store, two groups of 65,536 rows, every row frozen and every header
-//! held: one column, four, eight and all seventeen read by scattered row
-//! ids, and one in key order, on one thread. A frozen fetch of each count
-//! of columns against a fetch of the tree's is what the planner's
-//! `FROZEN_FETCH` and `FROZEN_FETCH_COLUMN` price
-//! (`engine/rows/frozen.rs`, RULES.md D1091, D1097). Run with `cargo xtask bench`, on the harness (RULES.md
+//! `Near` held from read to read, for row ids scattered and in key order.
+//! It is then read behind a probe of the unique index, outside a
+//! transaction, and in transactions of a few reads each whose reads are
+//! not checked (READ COMMITTED) and are (SERIALIZABLE). These run on one
+//! thread and on eight. Each case's rate is also noted as nanoseconds a
+//! fetch on each thread. TURBOREL_FETCH names a case to run it alone, and
+//! TURBOREL_FETCH_THREADS a count of threads, for a profile.
+//!
+//! Then the same table is kept in the column store, two groups of 65,536
+//! rows, every row frozen and every header held. One column, four, eight
+//! and all seventeen are read by scattered row ids, and one in key order,
+//! on one thread. A frozen fetch of each count of columns against a fetch
+//! of the tree's is what the planner's `FROZEN_FETCH` and
+//! `FROZEN_FETCH_COLUMN` price (`engine/rows/frozen.rs`, RULES.md D1091,
+//! D1097). Run with `cargo xtask bench`, on the harness (RULES.md
 //! R-BENCH-1).
 
 #![allow(
@@ -45,9 +47,9 @@ use turborel::txn::{NO_TRANSACTION, ReadMode, TxId};
 use turborel::value::Spelled;
 use turborel::value::{DataType, Decimal, Value};
 
-/// Rows of the table: a warehouse's STOCK.
+/// Rows of the table, a warehouse's STOCK.
 const ROWS: u64 = 100_000;
-/// Frames: enough for the table and its index.
+/// Frames enough for the table and its index.
 const FRAMES: usize = 32_768;
 /// Thread counts.
 const THREADS: [usize; 2] = [1, 8];
@@ -55,15 +57,15 @@ const THREADS: [usize; 2] = [1, 8];
 const PASSES: u64 = 4;
 /// Reads of one transaction.
 const READS: u64 = 16;
-/// The column read: S_QUANTITY, an integer.
+/// The column read, S_QUANTITY, an integer.
 const READ: [usize; 1] = [2];
-/// Four columns read: S_QUANTITY, a S_DIST, S_YTD and S_DATA.
+/// Four columns read, S_QUANTITY, a S_DIST, S_YTD and S_DATA.
 const READ_FOUR: [usize; 4] = [2, 5, 13, 16];
-/// Eight columns read: those four, three more S_DIST and S_ORDER_CNT.
+/// Eight columns read, those four, three more S_DIST and S_ORDER_CNT.
 const READ_EIGHT: [usize; 8] = [2, 3, 5, 7, 9, 13, 14, 16];
 /// Every column read.
 const READ_ALL: [usize; 17] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
-/// Rows of the table of the column store: two groups whole, so none is
+/// Rows of the table of the column store, two groups whole, so none is
 /// left in its tree.
 const FROZEN_ROWS: u64 = 2 * 65_536;
 const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Numeric };
@@ -145,9 +147,9 @@ fn frozen(bench: &Bench, only: Option<&str>) {
 }
 
 impl Stock {
-    /// Thread `t`'s reads of one run: every row `PASSES` times, scattered
-    /// or in key order, by its id or behind a probe of the index. Not
-    /// inlined, so a profile names it.
+    /// Thread `t`'s reads of one run. It reads every row `PASSES` times,
+    /// scattered or in key order, by its id or behind a probe of the index.
+    /// It is not inlined, so a profile names it.
     #[inline(never)]
     fn read(&self, t: usize, (scattered, probed): (bool, bool), how: How, columns: &[usize]) {
         let (mut near, mut out, mut bytes) = (Near::default(), Row::new(), Vec::new());
@@ -202,12 +204,12 @@ fn number(n: u64) -> Value {
     Value::Exact(Decimal::new(i128::from(n), 0))
 }
 
-/// The key of item `n`: its warehouse and its number.
+/// The key of item `n`, its warehouse and its number.
 fn key(n: u64) -> Key {
     Key(vec![number(1), number(n)])
 }
 
-/// Row `n`: S_I_ID, S_W_ID, S_QUANTITY, ten S_DIST of 24 characters,
+/// Row `n`, with S_I_ID, S_W_ID, S_QUANTITY, ten S_DIST of 24 characters,
 /// S_YTD, S_ORDER_CNT, S_REMOTE_CNT and S_DATA.
 fn row(n: u64) -> Row {
     let mut row = vec![number(n), number(1), number(10 + n % 91)];

@@ -1,8 +1,8 @@
 //! What a routine dropped may be to a user-defined type [ISO/IEC
-//! 9075-2:2023 §11.62 SR4a, SR4d, GR2 to GR4]: the ordering function of
-//! a type, a function of a transform group, or a cast function. RESTRICT
-//! drops none of them; CASCADE drops the ordering, the transform or the
-//! cast with it.
+//! 9075-2:2023 §11.62 SR4a, SR4d, GR2 to GR4]. It may be the ordering
+//! function of a type, a function of a transform group, or a cast
+//! function. RESTRICT drops none of them. CASCADE drops the ordering, the
+//! transform or the cast with it.
 
 use super::super::ddl::Dropped;
 use super::super::{State, rule};
@@ -21,9 +21,10 @@ enum Use {
 }
 
 impl State {
-    /// [ISO/IEC 9075-2:2023 §11.62 SR4a, SR4d, GR2 to GR4] Of the routine
-    /// of specific name `specific`, dropped: with `cascade` each ordering,
-    /// transform and cast it is the function of, dropped with CASCADE.
+    /// [ISO/IEC 9075-2:2023 §11.62 SR4a, SR4d, GR2 to GR4] What goes with
+    /// the routine of specific name `specific` as it is dropped. With
+    /// `cascade` each ordering, transform and cast it is the function of is
+    /// dropped with CASCADE.
     ///
     /// # Errors
     ///
@@ -32,21 +33,25 @@ impl State {
         let uses = self.function_uses(specific);
         let mut dropped = Dropped::default();
         for u in uses {
-            dropped.absorb(match u {
-                Use::Ordering(udt) if cascade => self.drop_ordering(&udt, true)?,
-                Use::Transform(udt, group) if cascade => self.drop_transform(&udt, Some(&group), true)?,
-                Use::Cast(source, target) if cascade => self.drop_cast(&source, &target, true)?,
+            if cascade {
+                dropped.absorb(match u {
+                    Use::Ordering(udt) => self.drop_ordering(&udt, true)?,
+                    Use::Transform(udt, group) => self.drop_transform(&udt, Some(&group))?,
+                    Use::Cast(source, target) => self.drop_cast(&source, &target, true)?,
+                });
+                continue;
+            }
+            return Err(rule(match u {
                 Use::Ordering(udt) => {
-                    return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.62 SR4a] {specific} is the ordering function of {udt}: drop it with CASCADE")));
+                    format!("[ISO/IEC 9075-2:2023 §11.62 SR4a] {specific} is the ordering function of {udt}: drop it with CASCADE")
                 }
-                Use::Transform(udt, group) => {
-                    let msg = format!("[ISO/IEC 9075-2:2023 §11.62 SR4d i] {specific} is a function of transform group {group} of {udt}: drop it with CASCADE");
-                    return Err(rule(msg));
-                }
-                Use::Cast(source, target) => {
-                    return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.62 SR4d ii] {specific} is the cast function from {source} to {target}: drop it with CASCADE")));
-                }
-            });
+                Use::Transform(udt, group) => format!(
+                    "[ISO/IEC 9075-2:2023 §11.62 SR4d i] {specific} is a function of transform group {group} of {udt}: drop it with CASCADE"
+                ),
+                Use::Cast(source, target) => format!(
+                    "[ISO/IEC 9075-2:2023 §11.62 SR4d ii] {specific} is the cast function from {source} to {target}: drop it with CASCADE"
+                ),
+            }));
         }
         Ok(dropped)
     }
@@ -62,7 +67,7 @@ impl State {
         for udt in types {
             let groups =
                 catalog.transforms(&udt).iter().filter(|g| g.to_sql.as_ref() == Some(specific) || g.from_sql.as_ref() == Some(specific));
-            uses.extend(groups.map(|g| Use::Transform(udt.clone(), g.name.clone())).collect::<Vec<_>>());
+            uses.extend(groups.map(|g| Use::Transform(udt.clone(), g.name.clone())));
         }
         uses.extend(catalog.casts().into_iter().filter(|c| c.function == *specific).map(|c| Use::Cast(c.source.clone(), c.target.clone())));
         uses

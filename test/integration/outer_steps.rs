@@ -1,5 +1,5 @@
 //! \[DESIGN\] A LEFT outer join's probe as a step of a pipeline run in
-//! parallel (RULES.md D1076): the join, and a grouping over it, give the
+//! parallel (RULES.md D1076). The join, and a grouping over it, give the
 //! rows the plan run alone gives, in its order, of either engine.
 
 use turborel::db::{Database, Session};
@@ -12,8 +12,8 @@ use crate::common::{exec, rows};
 /// Tables C, customers, and O, their orders, of the column store in
 /// groups of 2048, and CW and OW, of the row store, alike. C has K, a
 /// key, null for every 37th, and N. O has K, a key; CK, a customer's key
-/// or one no customer has, null for every 29th, a third of the customers
-/// having none; N; and S, a text.
+/// or one no customer has, null for every 29th, only a third of the
+/// customers having any; N; and S, a text.
 fn tables() -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -67,12 +67,12 @@ fn both(s: &Session, sql: &str) -> (Rows, Rows, String) {
 
 /// Verifies: [ISO/IEC 9075:1992 §7.5 GR4, GR5b] (RULES.md D1076) a LEFT
 /// outer join on its keys alone is a step of its left operand's pipeline,
-/// inside the part run in parallel as EXPLAIN shows: its rows are those
-/// of the plan run alone, in its order, a left row no right row matches
-/// given once with nulls, one of a null key too; so are a grouping over
+/// inside the part run in parallel as EXPLAIN shows. Its rows are those of
+/// the plan run alone, in its order. A left row no right row matches is
+/// given once with nulls, one of a null key too. So are a grouping over
 /// it, the count of each customer's orders and the customers of each
-/// count, a condition of the right operand's own under it; read by
-/// batch, and a row at a time with EXECUTOR.BATCHES off.
+/// count, with a condition of the right operand's own under it. This holds
+/// read by batch, and a row at a time with EXECUTOR.BATCHES off.
 #[test]
 fn a_left_join_is_a_step_of_its_lefts_pipeline() {
     let (_db, a) = tables();

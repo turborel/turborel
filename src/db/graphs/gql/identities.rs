@@ -1,11 +1,10 @@
-//! \[EXTENSION\] Elements' identities as GQL's data-modifying statements
-//! read and write them (graph standard §5 R5.1, RULES.md D144): the text
-//! ELEMENT_ID gives, `{"table":"ACCOUNT","key":[6]}`, its element table's
-//! alias and its key's values, so a binding table's identities are
-//! GRAPH_TABLE's. A node or edge table's element is its pseudo-column's
-//! text alone. A row is found by its key, each value read from the
-//! identity in SQL as its column's type, so no value is spliced into the
-//! text.
+//! \[EXTENSION\] Elements' identities as GQL's data-modifying statements read
+//! and write them (graph standard §5 R5.1, RULES.md D144). An identity is the
+//! text ELEMENT_ID gives, `{"table":"ACCOUNT","key":[6]}`, of its element
+//! table's alias and its key's values. So a binding table's identities are
+//! GRAPH_TABLE's. A node or edge table's element is its pseudo-column's text
+//! alone. A row is found by its key, each value read from the identity in SQL
+//! as its column's type, so no value is spliced into the text.
 
 use crate::binder::gql::Graph;
 use crate::catalog::{EDGE_ID, ElementKind, ElementTableDesc, EndpointDesc, NODE_ID, identifier, qualified_identifier};
@@ -76,12 +75,13 @@ pub(super) fn key_value(param: &str, i: usize, t: &str) -> String {
 
 impl Session {
     /// The condition that the row of `e`, its table written `q`, is the
-    /// element of identity parameter `param`: each key column equal to its
-    /// value.
+    /// element of identity parameter `param`. Each key column is equal to
+    /// its value.
     ///
     /// # Errors
     ///
-    /// SQLCODE -301 if `e`'s table is not there.
+    /// SQLCODE -301 if `e`'s table is not there. SQLCODE -910 if a key
+    /// column is not one of its columns.
     pub(super) fn keyed(&self, e: &ElementTableDesc, q: &str, param: &str) -> Result<String> {
         let st = self.gql_state()?;
         let Some(t) = st.catalog.table(&e.table) else {
@@ -89,7 +89,9 @@ impl Session {
         };
         let mut at = Vec::new();
         for (i, k) in e.key.iter().enumerate() {
-            let column = t.columns.iter().find(|c| c.name == *k).map(|c| c.data_type.to_string()).unwrap_or_default();
+            let Some(column) = t.columns.iter().find(|c| c.name == *k).map(|c| c.data_type.to_string()) else {
+                return Err(SqlError::new(Code::Api, format!("[DESIGN] element table {} has no key column {k}", e.alias)));
+            };
             // A node or edge table's element is its pseudo-column's text (§5 R5.1).
             let value = if *k == NODE_ID || *k == EDGE_ID {
                 format!("COALESCE({}, {param})", key_value(param, i, &column))

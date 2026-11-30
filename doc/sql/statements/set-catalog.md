@@ -20,9 +20,9 @@ a `?`.
 
 SET CATALOG sets the catalog that names written without one are of. A
 database is one catalog, named by its setting CATALOG.NAME, TURBOREL
-unless set; it is the default catalog already, so SET CATALOG of its name
-changes nothing, and of any other is refused. The value is read as an
-identifier, its spaces trimmed: `' turborel '` names TURBOREL.
+unless set. It is the default catalog already, so SET CATALOG of its
+name changes nothing, and of any other is refused. The value is read as
+an identifier, its spaces trimmed, so `' turborel '` names TURBOREL.
 
 SET CATALOG begins no transaction, and may run in one.
 
@@ -59,7 +59,8 @@ turborel: SQLCODE -103 (SQLSTATE 42000): SET CATALOG takes a character string [I
 ## STANDARD
 
 ISO/IEC 9075:1992 §16.1. Which identifiers are valid catalog names is
-the implementation's to say [§5.4 SR20]: here the one catalog's. SQL-86
+the implementation's to say [§5.4 SR20], and here it is the one
+catalog's. SQL-86
 has no catalogs.
 
 ## SEE ALSO

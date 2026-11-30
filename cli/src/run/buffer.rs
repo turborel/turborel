@@ -1,9 +1,9 @@
 //! \[DESIGN\] The commands of the statement begun (RULES.md D210, D215,
 //! D219). `\g` and `\G` run it, or the last statement if none is begun,
-//! its results sent elsewhere or expanded; `\gset` stores its one row's
-//! columns as variables; `\gexec` runs each value of its result as a
-//! statement; `\gdesc` describes its result without running it (D396);
-//! `\watch` runs it again and again; `\e` edits it.
+//! its results sent elsewhere or expanded. `\gset` stores its one row's
+//! columns as variables. `\gexec` runs each value of its result as a
+//! statement. `\gdesc` describes its result without running it (D396).
+//! `\watch` runs it again and again. `\e` edits it.
 
 use std::path::Path;
 use std::process::Command as Program;
@@ -41,7 +41,7 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
     }
 
     /// `\gset` stores the statement's one row, each column as the variable
-    /// `prefix` and its name; a null unsets it.
+    /// `prefix` and its name. A null unsets it.
     pub(super) fn gset(&mut self, splitter: &mut Splitter, prefix: &str) -> Next {
         let Some(sql) = self.begun(splitter, "gset") else { return Next::Go };
         self.last = Some(sql.clone());
@@ -64,7 +64,7 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
     }
 
     /// `\gexec` runs the statement, then each value of its result, row by
-    /// row, as a statement; nulls are passed over.
+    /// row, as a statement. Nulls are passed over.
     pub(super) fn gexec(&mut self, splitter: &mut Splitter) -> Next {
         let Some(sql) = self.begun(splitter, "gexec") else { return Next::Go };
         self.last = Some(sql.clone());
@@ -89,7 +89,7 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
     }
 
     /// `\watch` runs the statement every `every`, `count` times if given,
-    /// else until Ctrl-C or a failure; a line names each run before it.
+    /// else until Ctrl-C or a failure. A line names each run before it.
     pub(super) fn watch(&mut self, splitter: &mut Splitter, every: Duration, count: Option<u64>) -> Next {
         let Some(sql) = self.begun(splitter, "watch") else { return Next::Go };
         let pressed = self.interrupts.map(crate::interrupt::Interrupts::presses);

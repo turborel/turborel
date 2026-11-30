@@ -1,12 +1,12 @@
 //! The Syntax Rules of a recursive `<with list>` [ISO/IEC 9075-2:2023
 //! §7.17 SR3j ix] over the table references of a `<from clause>` other
-//! than a table or a derived table: a JSON table, a graph table and a
+//! than a table or a derived table. They are a JSON table, a graph table and a
 //! graph algorithm's table function.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
-/// Schema A: T (K, V), rows (1, 10), (2, 20) and (3, 30); E (S, D) of
+/// Schema A holds T (K, V), rows (1, 10), (2, 20) and (3, 30); E (S, D) of
 /// edges 1 to 2 and 2 to 3; and the graph G over T and E.
 fn tables() -> Database {
     let db = Database::new();

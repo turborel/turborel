@@ -1,10 +1,10 @@
-//! \[DESIGN\] A window's input pruned and narrowed (RULES.md D1245): a
-//! window reads its partitioning's, its ordering's and its calls'
-//! columns alone, its rows carry those alone, and it gives the rows the
-//! same window gives when every column is read above it, so nothing is
-//! pruned or narrowed; of every kind of call and frame, its select list
-//! reading a column the window does not, run alone, in parallel a row at
-//! a time and by batch. A call nothing above reads is still computed, so
+//! \[DESIGN\] A window's input pruned and narrowed (RULES.md D1245). A
+//! window reads its partitioning's, its ordering's and its calls' columns
+//! alone, and its rows carry those alone. It gives the rows the same
+//! window gives when every column is read above it, so nothing is pruned
+//! or narrowed. This holds of every kind of call and frame, its select
+//! list reading a column the window does not. It holds run alone, in
+//! parallel, a row at a time and by batch. A call nothing above reads is still computed, so
 //! the error it raises is not lost.
 
 use turborel::db::{Database, Session};
@@ -18,9 +18,9 @@ use crate::common::{exec, rows};
 /// Every column of N, as a select list reads them.
 const ALL: &str = "P, O, X, Y, T, Z";
 
-/// Table N of 3000 rows: K, a key; P, one of 7; O, one of 37, so a
-/// partition's rows tie on it; X, one of 11, 0 among them; Y, a number
-/// no window reads; T, a text no window reads; and Z, a text of one of 5.
+/// Table N of 3000 rows. K is a key and P one of 7. O is one of 37, so a
+/// partition's rows tie on it. X is one of 11, 0 among them. Y is a number
+/// and T a text no window reads. Z is a text of one of 5.
 fn table() -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -41,8 +41,8 @@ fn table() -> (Database, Session) {
     (db, a)
 }
 
-/// The windows: each a call and its window specification, its ordering
-/// unique where its value depends on the order of peers.
+/// The windows, each a call and its window specification. The ordering is
+/// unique where the value depends on the order of peers.
 fn windows() -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     let mut add = |call: &str, spec: &str| out.push((call.to_owned(), spec.to_owned()));
@@ -113,7 +113,7 @@ fn run_as(s: &Session, mode: &str) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1245: a window of each kind of call and
+/// Verifies: [DESIGN] RULES.md D1245. A window of each kind of call and
 /// frame, its select list reading a column it does not read, gives the
 /// rows it gives with every column read above it, alone, in parallel a
 /// row at a time and by batch; its plan reads the columns it and the
@@ -137,7 +137,7 @@ fn a_narrowed_window_gives_the_rows_of_the_whole_one() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1245: a window's call no one above reads
+/// Verifies: [DESIGN] RULES.md D1245. A window's call no one above reads
 /// is computed all the same, so dividing by a column's zero raises, alone
 /// and in parallel; and a window read above in its order gives its rows
 /// in that order.

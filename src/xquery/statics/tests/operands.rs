@@ -1,14 +1,14 @@
 //! Tests that a type error in any operand of an expression is the whole
-//! query's: each kind of expression, an operand of each of its places of
-//! a type no operator has, `1 + 'a'`.
+//! query's. Each kind of expression gets, in each of its places, an
+//! operand of a type no operator has, `1 + 'a'`.
 
 use super::alone;
 
 /// An operand of no type an operator of it has [XQueryFS Appendix B.2].
 const BAD: &str = "(1 + 'a')";
 
-/// Each of `templates`, its `B` the operand `BAD`, compiled alone: each
-/// err:XPTY0004.
+/// Each of `templates`, its `B` the operand `BAD`, compiled alone. Each
+/// must be err:XPTY0004.
 fn each_fails(templates: &[&str]) {
     for template in templates {
         let query = template.replace('B', BAD);
@@ -107,7 +107,7 @@ fn constructors_and_calls_pass_on_their_operands_type_errors() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §4.1.5,
 /// §7.2] a built-in function typed by a rule of its own still has its
-/// arguments checked by its signature [XQueryFO]: a collation, a QName,
+/// arguments checked by its signature [XQueryFO]. A collation, a QName,
 /// a position, a length or a zero of another type is err:XPTY0004.
 #[test]
 fn special_functions_check_their_signatures() {

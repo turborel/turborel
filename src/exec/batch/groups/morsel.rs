@@ -1,9 +1,10 @@
-//! \[DESIGN\] A morsel's groups made by batch (RULES.md D293, D354, D356):
-//! its batches' rows grouped as a grouping by batch groups them
-//! (`groups.rs`), in the executor's table (`exec/table.rs`), each batch's
-//! keys hashed a vector at a time and each set function's states fed in
-//! one loop, no row made, a run of a column kept as runs taken whole; held whole, as a grouping run in parallel charges
-//! what each morsel's groups hold to its grant once they are made
+//! \[DESIGN\] A morsel's groups made by batch (RULES.md D293, D354, D356).
+//! Its batches' rows are grouped as a grouping by batch groups them
+//! (`groups.rs`), in the executor's table (`exec/table.rs`). Each batch's
+//! keys are hashed a vector at a time and each set function's states fed
+//! in one loop, no row made, a run of a column kept as runs taken whole.
+//! The groups are held whole, as a grouping run in parallel charges what
+//! each morsel's groups hold to its grant once they are made
 //! (`parallel/grouped.rs`).
 //!
 //! \[DESIGN\] (RULES.md D1260, D1313) A morsel whose rows a table would
@@ -11,7 +12,7 @@
 //! own, with no group looked for and no slot taken, and the partition
 //! that merges the morsel finds each key's group as it merges any
 //! morsel's. The rows are written once where their partition's run lies
-//! (`table/made/apart.rs`): the morsel's batches are held and hashed, the
+//! (`table/made/apart.rs`). The morsel's batches are held and hashed, the
 //! rows of each partition counted, and then each column is written at its
 //! size, every row's value at its place.
 //!
@@ -30,7 +31,7 @@ use crate::logical::AggCall;
 use crate::storage::sel::nth;
 use crate::storage::{Batch, Sel};
 
-/// How a morsel hands its rows on ungrouped: among how many partitions,
+/// How a morsel hands its rows on ungrouped, among how many partitions,
 /// by the lanes of which key columns, whether a run of one key each, and
 /// by the sub-parts of how many bits below each partition (RULES.md
 /// D1260, D1313, D1325, D1405).
@@ -38,14 +39,14 @@ pub(in crate::exec) type Apart<'a> = (usize, &'a [usize], bool, u32);
 
 /// The groups of the rows of `batches`, one morsel's, as `read` reads them,
 /// keyed by hashes of `seed`, each its first row numbered from `first` in
-/// the order the rows come, its set functions `aggs` fed and not finished;
+/// the order the rows come, its set functions `aggs` fed and not finished,
 /// their warnings heard by `runner`. The table is made with room for
 /// `room` groups, as many as the morsel is expected to make. If `apart`
 /// is given, every row is a group of its own, none looked for (RULES.md
 /// D1260), the groups written by partition among as many partitions as
 /// it says, by the lanes of the key it says, or by whole keys of none
 /// (RULES.md D1313), within a partition by the sub-parts as many bits
-/// below it as it says name (RULES.md D1405); and, if it says so, the
+/// below it as it says name (RULES.md D1405). If it says so, the
 /// rows of a run of one key are one such group (RULES.md D1325).
 ///
 /// # Errors
@@ -157,7 +158,7 @@ fn writing(aggs: &[AggCall]) -> Option<Vec<Box<dyn Accumulator>>> {
 }
 
 /// \[DESIGN\] (RULES.md D1170) The one group of the rows of `batches`, a
-/// morsel's, of no grouping columns: `states` fed each batch's vectors as
+/// morsel's, of no grouping columns. Its `states` are fed each batch's vectors as
 /// a set function of no grouping is fed (`batch.rs`), no row hashed nor
 /// taken by a group, then written into the table's one group, made of
 /// the first row, numbered `first`. A morsel of no rows makes none.
@@ -189,8 +190,8 @@ fn one_group(
         let written = written.ok_or_else(|| broken("a set function of no grouping wrote no state"))?;
         table.merge_written(0, (first, &written))?;
     }
-    // Its rows are told as looked up, as they were before lookups were
-    // counted apart from rows (RULES.md D1325).
+    // Each of its rows is told as looked up, so the morsel shows no run
+    // followed (RULES.md D1325).
     (table.taken, table.looked) = (taken, taken);
     Ok(table)
 }
@@ -230,7 +231,8 @@ pub(super) fn hashed(
         return;
     };
     // Each run's first row, as its place among the rows given and in the
-    // batch: the first row given, then the row after each end but the last.
+    // batch. They are the first row given, then the row after each end but
+    // the last.
     table.looked = table.looked.saturating_add(ends.len());
     let begins: Vec<usize> = std::iter::once(0).chain(ends.iter().copied()).take(ends.len()).collect();
     let firsts: Vec<u32> = begins.iter().map(|&n| narrow(nth(rows, n))).collect();
@@ -247,8 +249,8 @@ pub(super) fn hashed(
 /// columns `at` into `table` a run at a time, where rows of one key come
 /// one after another (`run_ends`), each run's first row hashed by `seed`
 /// and looked up, numbered from `number`, and feeds each run to its group
-/// whole, each set function as `taken` says, warnings heard by `runner`:
-/// whether it did. It does only of every row of a batch, given as it
+/// whole, each set function as `taken` says, warnings heard by `runner`.
+/// It returns whether it did. It does only of every row of a batch, given as it
 /// lies, that makes fewer runs than rows, where each of the table's set
 /// functions takes runs so (`GroupTable::takes_ran`).
 ///

@@ -5,8 +5,8 @@
 //! \[DESIGN\] A system-generated reference's octets are the value its
 //! subtable family's sequence generator gives the row, as sixteen octets,
 //! most significant first. A derived reference's are the values of the
-//! derivational attributes as `value::codec` writes a row's (UA063): equal
-//! for values written alike, and different for values that differ.
+//! derivational attributes as `value::codec` writes a row's (UA063). They
+//! are equal for values written alike, and different for values that differ.
 
 use crate::catalog::TableDesc;
 use crate::db::{State, api, rule};
@@ -49,9 +49,9 @@ pub(in crate::db) fn derived_reference(row: &Row, columns: &[usize]) -> Result<V
     Ok(Value::Reference(Binary::new(octets)))
 }
 
-/// [ISO/IEC 9075-2:2023 §14.11 SR3, SR5, §11.3 GR4n] That the base table
-/// `desc` is insertable-into: of a typed table, its structured type is
-/// instantiable.
+/// [ISO/IEC 9075-2:2023 §14.11 SR3, SR5, §11.3 GR4n] Checks that the base
+/// table `desc` is insertable-into. For a typed table its structured type
+/// is instantiable.
 ///
 /// # Errors
 ///
@@ -67,7 +67,7 @@ pub(in crate::db) fn insertable_into(st: &State, desc: &TableDesc) -> Result<()>
     Ok(())
 }
 
-// Unit tests: the octets of REF values (RULES.md R-TEST-1, private logic).
+// Unit tests of the octets of REF values (RULES.md R-TEST-1, private logic).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -79,10 +79,10 @@ mod tests {
         b.bytes().to_vec()
     }
 
-    /// Verifies: [ISO/IEC 9075-2:2023 §14.11 GR7d i] [DESIGN] a
+    /// Verifies: [ISO/IEC 9075-2:2023 §14.11 GR7d i] [DESIGN] A
     /// system-generated reference is the generator's value as sixteen
-    /// octets, distinct values distinct; a value no integer is SQLCODE
-    /// -910.
+    /// octets, and distinct values give distinct ones. A value that is no
+    /// integer is SQLCODE -910.
     #[test]
     fn system_references_are_the_generators_values() {
         let one = octets(system_reference(&Value::Exact(Decimal::new(1, 0))));
@@ -93,10 +93,10 @@ mod tests {
         assert_eq!(system_reference(&Value::Null).unwrap_err().code, Code::Api);
     }
 
-    /// Verifies: [ISO/IEC 9075-2:2023 §14.11 GR7d ii] [DESIGN] (UA063) a
+    /// Verifies: [ISO/IEC 9075-2:2023 §14.11 GR7d ii] [DESIGN] (UA063) A
     /// derived reference is equal for equal derivational values and
-    /// different for different ones; one of more than REF_OCTETS octets is
-    /// SQLCODE -900, and a column the row lacks -910.
+    /// different for different ones. One of more than `REF_OCTETS` octets
+    /// is SQLCODE -900, and a column the row lacks is SQLCODE -910.
     #[test]
     fn derived_references_follow_their_values() {
         let row: Row = vec![Value::Char("A".into()), Value::Exact(Decimal::new(7, 0)), Value::Char("B".into())];

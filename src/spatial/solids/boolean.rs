@@ -1,10 +1,10 @@
 //! \[DESIGN\] The 3D set operations of ISO/IEC 13249-3:2016 (DIS, SC32
-//! N2593) §5.1.30 to §5.1.33 on pieces, exactly. Volumes combine by
-//! partitions (Thibault and Naylor, 1987): the union keeps each solid's
-//! faces outside the other and their shared faces once; the intersection
-//! keeps each solid's faces inside the other; the difference keeps the
-//! first's faces outside the second and the second's inside the first,
-//! turned. Surfaces, curves and points keep what lies in, or out of, the
+//! N2593) §5.1.32, §5.1.34, §5.1.36 and §5.1.38 on pieces, exactly.
+//! Volumes combine by partitions (Thibault and Naylor, 1987). The union
+//! keeps each solid's faces outside the other and their shared faces
+//! once. The intersection keeps each solid's faces inside the other. The
+//! difference keeps the first's faces outside the second and the
+//! second's inside the first, turned. Surfaces, curves and points keep what lies in, or out of, the
 //! other value, and the intersection adds where pieces of the two cross.
 //! Then a lower piece inside a higher one of the result goes, so the
 //! result is a point set with no part counted twice.
@@ -59,9 +59,9 @@ fn second_inside(face: &Poly, first: &Operand) -> Vec<Poly> {
     first.against(face.clone()).into_iter().filter(|(_, label)| *label == Label::In).map(|(part, _)| part).collect()
 }
 
-/// Adds where pieces of `first` and `second` cross: the segments and
-/// points where their surfaces and solids' faces meet, and the points
-/// where curves cross them and each other.
+/// Adds where pieces of `first` and `second` cross. These are the
+/// segments and points where their surfaces and solids' faces meet, and
+/// the points where curves cross them and each other.
 fn crossings(first: &Operand, second: &Operand, out: &mut Pieces) {
     let faces = |o: &Operand| o.pieces.solids.iter().flatten().chain(&o.pieces.polys).cloned().collect::<Vec<Poly>>();
     let (mine, theirs) = (faces(first), faces(second));
@@ -102,7 +102,7 @@ pub fn union(first: &Operand, second: &Operand) -> Pieces {
     out
 }
 
-/// The pieces of `first − second`, closed: a part of `first` goes where
+/// The pieces of `first − second`, closed. A part of `first` goes where
 /// it lies in a part of `second` of its dimension or higher.
 pub fn difference(first: &Operand, second: &Operand) -> Pieces {
     let mut volume = Vec::new();
@@ -125,7 +125,7 @@ fn outside<T: Member>(pieces: &[T], operand: &Operand, reach: Reach) -> Vec<T> {
     pieces.iter().flat_map(|p| split_in(p.clone(), operand, reach).1).collect()
 }
 
-/// `pieces` with no part counted twice: surfaces, curves and points
+/// `pieces` with no part counted twice. Surfaces, curves and points
 /// inside a higher part, or inside an earlier one of their own kind, go.
 pub fn reduced(pieces: Pieces) -> Pieces {
     let volume = Operand::new(Pieces { solids: pieces.solids.clone(), ..Pieces::default() });

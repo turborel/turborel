@@ -2,15 +2,16 @@
 //! and S(x) = ∫₀ˣ sin(πt²/2) dt that place a clothoid, ISO/IEC 13249-3:2016
 //! (DIS, SC32 N2593) §4.2.11. The power series serves near zero, adaptive
 //! quadrature the middle, and the auxiliary functions f and g (DLMF 7.12)
-//! beyond, so no range loses more than a few units in the last place.
+//! beyond, so each range uses the form that is accurate there.
 
 use super::numeric::{HALF, Sum, integrate};
 use std::f64::consts::{FRAC_PI_2, PI};
 
-/// The power series is used up to here; its largest term is e^(πx²/2).
+/// The power series is used up to here. Its largest term is about
+/// e^(πx²/2), so beyond this the cancellation costs too many digits.
 const SERIES_UP_TO: f64 = 2.0;
-/// The asymptotic expansion is used from here; πx² ≥ 113 makes its
-/// terms fall below 10⁻¹⁷ before they diverge.
+/// The asymptotic expansion is used from here. Past πx² = 113 its terms
+/// fall below 10⁻¹⁷ before they diverge.
 const ASYMPTOTIC_FROM: f64 = 6.0;
 /// Series terms beyond this are below a double's resolution for |x| ≤ 2.
 const SERIES_TERMS: u32 = 40;
@@ -18,7 +19,7 @@ const SERIES_TERMS: u32 = 40;
 const ASYMPTOTIC_TERMS: u32 = 30;
 /// The period of cos(πt²/2) in t², used to reduce its argument exactly.
 const PERIOD: f64 = 4.0;
-/// Three and four: factors of the series' coefficients.
+/// Three and four, factors of the series' coefficients.
 const THREE: f64 = 3.0;
 const FOUR: f64 = 4.0;
 
@@ -48,7 +49,7 @@ fn phase(x: f64) -> f64 {
     FRAC_PI_2 * (reduced + low)
 }
 
-/// The Maclaurin series: C = Σ (-1)ⁿ (π/2)²ⁿ x⁴ⁿ⁺¹ / ((2n)! (4n+1)) and
+/// The Maclaurin series C = Σ (-1)ⁿ (π/2)²ⁿ x⁴ⁿ⁺¹ / ((2n)! (4n+1)) and
 /// S = Σ (-1)ⁿ (π/2)²ⁿ⁺¹ x⁴ⁿ⁺³ / ((2n+1)! (4n+3)).
 fn series(x: f64) -> (f64, f64) {
     let power = FRAC_PI_2 * x * x;

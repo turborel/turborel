@@ -1,4 +1,4 @@
-//! Tests of a hash join's cost in the enumeration: past its grant, in passes,
+//! Tests of a hash join's cost in the enumeration, past its grant, in passes,
 //! at its part's degree, and after its runtime filter (RULES.md D651 to D653,
 //! D1240).
 
@@ -80,9 +80,9 @@ fn plain(grant: f64) -> CostModel {
     CostModel { runtime_filters: false, grant_bytes: grant, ..CostModel::default() }
 }
 
-/// Verifies: [DESIGN] (RULES.md D651) a hash join whose built rows outgrow
-/// its grant costs more by both operands spilled; within it, nothing
-/// more.
+/// Verifies: [DESIGN] (RULES.md D651) A hash join whose built rows outgrow
+/// its grant costs more by both operands spilled. Within it, it costs
+/// nothing more.
 #[test]
 fn a_build_past_its_grant_costs_its_spill() {
     let fits = hashed(plain(1e9_f64), Kind::Inner);
@@ -91,10 +91,10 @@ fn a_build_past_its_grant_costs_its_spill() {
     assert!((spills.per_row - fits.per_row).abs() < f64::EPSILON);
 }
 
-/// Verifies: [DESIGN] (RULES.md D652) a hash join whose parts run on eight
-/// threads over the column store costs each row hashed an eighth; over
-/// the row store, whose parts gain nothing, each row whole, and its start
-/// more.
+/// Verifies: [DESIGN] (RULES.md D652) A hash join whose parts run on eight
+/// threads over the column store costs each row hashed an eighth. Over the
+/// row store, whose parts gain nothing, it costs each row whole, and its
+/// start more.
 #[test]
 fn a_parallel_part_shares_the_hashing() {
     let alone = hashed(plain(1e9_f64), Kind::Inner);
@@ -105,10 +105,10 @@ fn a_parallel_part_shares_the_hashing() {
     assert!((rows.per_row - alone.per_row).abs() < 1e-12_f64 && rows.fixed > alone.fixed, "{alone:?} {rows:?}");
 }
 
-/// Verifies: [DESIGN] (RULES.md D653) an inner join's probing rows cost
-/// less where its runtime filter keeps a hundred keys of a million; an
-/// outer join's, or one with filters off, the whole hashing. MC/DC of
-/// `kind == Kind::Inner && w.runtime_filters`: each alone false.
+/// Verifies: [DESIGN] (RULES.md D653) An inner join's probing rows cost
+/// less where its runtime filter keeps a hundred keys of a million. An
+/// outer join's, or one with filters off, cost the whole hashing. MC/DC of
+/// `kind == Kind::Inner && w.runtime_filters` makes each alone false.
 #[test]
 fn a_selective_build_filters_its_probing_rows() {
     let filtered = hashed(CostModel { grant_bytes: 1e9_f64, ..CostModel::default() }, Kind::Inner);
@@ -118,14 +118,14 @@ fn a_selective_build_filters_its_probing_rows() {
     assert!((outer.per_row - off.per_row).abs() < f64::EPSILON);
 }
 
-/// Verifies: [DESIGN] (RULES.md D1240) Regression test (R-TEST-7): an
+/// Verifies: [DESIGN] (RULES.md D1240) Regression test (R-TEST-7). An
 /// antijoin built past its grant on eight threads was weighed probed in
 /// passes, which no pipeline runs it in, and chosen over its index's
 /// probes, then run partitioned. Only an inner join and a LEFT one its
 /// left probing cost passes, less than both operands spilled; a semi
 /// join, an antijoin and a LEFT join whose left is built cost the spill.
-/// MC/DC of `kind == Kind::Inner || (kind == Kind::Left && probes_left)`:
-/// the inner join, the LEFT one probing and the LEFT one built.
+/// MC/DC of `kind == Kind::Inner || (kind == Kind::Left && probes_left)`
+/// takes the inner join, the LEFT one probing and the LEFT one built.
 #[test]
 fn only_a_join_a_pipeline_builds_in_parts_costs_passes() {
     let degrees = Degrees { most: 8, morsel: 1_000, least: 0 };

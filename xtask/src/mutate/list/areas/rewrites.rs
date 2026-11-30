@@ -1,20 +1,20 @@
 //! The mutations of the optimizer's rewrites (RULES.md R-TEST-9, D373 to
-//! D375): the rules' places among the rules, the guard of a hoisted part
-//! that can raise and the operands it may read again, the typed bound of
-//! exact arithmetic, the filters that may go into a set operation or below
-//! a window, the FETCH FIRST that may go into UNION ALL, and the keys a
-//! join is removed on; of D1061, an outer join left by a comparison of
-//! both operands, a CASE taken as its first result that may be chosen,
+//! D375) cover the rules' places among the rules, the guard of a hoisted
+//! part that can raise and the operands it may read again, the typed bound
+//! of exact arithmetic, the filters that may go into a set operation or
+//! below a window, the FETCH FIRST that may go into UNION ALL, and the
+//! keys a join is removed on; of D1061, an outer join left by a comparison
+//! of both operands, a CASE taken as its first result that may be chosen,
 //! and the operand given nulls mistaken under a product; of D1201, a
 //! grouping reduced by a column of another collation, by a dependency not
 //! strict, to no column or with a group made before any row, a late rule
 //! applied with the others, and a carried value replaced; of D1202, a
-//! column fetched late that something above the grouping reads, of a
-//! table whose key is not determined or whatever the fetch reads, and the
-//! rows not sorted again; of D1172, a COUNT of a column that may hold a
-//! null or a COUNT DISTINCT taken to count rows; of D1216, a constant
-//! subtracted added, a sum that could pass its range or a DISTINCT one
-//! taken apart, and each sum given a sum and count of its own.
+//! column fetched late that something above the grouping reads, of a table
+//! whose key is not determined or whatever the fetch reads, and the rows
+//! not sorted again; of D1172, a COUNT of a column that may hold a null or
+//! a COUNT DISTINCT taken to count rows; of D1216, a constant subtracted
+//! added, a sum that could pass its range or a DISTINCT one taken apart,
+//! and each sum given a sum and count of its own.
 
 use super::super::{Mutation, Package};
 
@@ -87,7 +87,7 @@ pub const REWRITES: [Mutation; 41] = [
     Mutation {
         name: "rewrites-typed-bound-widened",
         package: Package::Core,
-        breaks: "exact arithmetic past 18 digits can raise",
+        breaks: "exact arithmetic of 39 digits, past MAX_EXACT_PRECISION, is taken as unable to raise",
         file: "src/logical/raises.rs",
         original: "    (precision <= MAX_EXACT_PRECISION).then_some((precision, scale))",
         replacement: "    (precision <= MAX_EXACT_PRECISION + 1).then_some((precision, scale))",
@@ -247,7 +247,7 @@ pub const REWRITES: [Mutation; 41] = [
     Mutation {
         name: "pregrouped-whatever-it-spares",
         package: Package::Core,
-        breaks: "the right operand is grouped first though it has a row a key (RULES.md D1112)",
+        breaks: "the right operand is grouped first though grouping it spares fewer rows than the left operand has (RULES.md D1112)",
         file: "src/optimizer/pregrouped.rs",
         original: "rows(shape.right) - rows(&keyed) > rows(shape.left)",
         replacement: "rows(shape.right) - rows(&keyed) > -1.0_f64",
@@ -449,8 +449,8 @@ pub const REWRITES: [Mutation; 41] = [
         package: Package::Core,
         breaks: "a column equal to one compared with a `?` is not given it, so plans with slots and with values differ (D1344)",
         file: "src/optimizer/transitivity.rs",
-        original: "        (Expr::Column(i), Expr::Dynamic(slot)) => (*i, *op, right, Held::Place(slot.index)),",
-        replacement: "        (Expr::Column(_), Expr::Dynamic(_)) => return None,",
+        original: "    } else if let Expr::Dynamic(slot) = value {\n        Held::Place(slot.index)\n",
+        replacement: "    } else if let Expr::Dynamic(_) = value {\n        return None;\n",
         integration: &["equated_joins::a_column_equal_to_a_parameter_gives_its_equal_the_comparison"],
         unit: &[],
     },

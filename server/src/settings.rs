@@ -1,18 +1,14 @@
-//! \[DESIGN\] The server's settings (RULES.md D36, D42): declared on the
-//! database it serves, as a plug-in's are, so they are set as any setting
-//! is, kept with the database's definitions, and listed with the others.
-//! The server reads each when it needs it: where it listens, TLS, trust
-//! and passwords' iterations as it starts, recording the values it started
-//! with (`mark_started`); TLS's files, what clients prove themselves by,
-//! TCP keepalive's times and the longest message, as connections begin;
-//! its limits as statements and connections begin, and its time to stop
-//! as it is told to, so a change of one takes effect with no restart. One
-//! that cannot be read is read as its default. The native protocol's are
-//! `settings/protocol.rs`.
+//! \[DESIGN\] The server's settings (RULES.md D36, D42). They are declared
+//! on the database it serves, as a plug-in's are. So they are set, kept and
+//! listed as any setting is. The server reads each when it needs it, as
+//! each definition's effect says, and records those read as it starts
+//! (`mark_started`). So a change of one read later takes effect with no
+//! restart. One that cannot be read is read as its default. The native
+//! protocol's are in `settings/protocol.rs`.
 
 mod protocol;
 
-use std::num::NonZeroUsize;
+use std::num::{NonZeroU32, NonZeroUsize};
 
 use turborel::db::Database;
 use turborel::error::Result;
@@ -22,46 +18,49 @@ use turborel_protocol::{DEFAULT_PORT, MAX_BODY};
 
 pub use protocol::{COMPRESSION_MIN_BYTES, READ_AFTER, read_after};
 
-/// Where TCP connections are taken: hosts or addresses, by commas.
+/// Where TCP connections are taken, as hosts or addresses by commas.
 pub const HOST: &str = "SERVER.HOST";
-/// The TCP port connections are taken at; 0 for one the system chooses.
+/// The TCP port connections are taken at, or 0 for one the system chooses.
 pub const PORT: &str = "SERVER.PORT";
-/// The Unix socket connections are taken at, on Windows the named pipe,
+/// The Unix socket connections are taken at, or the named pipe on Windows,
 /// if not empty.
 pub const SOCKET: &str = "SERVER.SOCKET";
-/// Whether TCP connections may, or must, use TLS: OFF, ON or REQUIRED.
+/// Whether TCP connections may, or must, use TLS, as OFF, ON or REQUIRED.
 pub const TLS: &str = "SERVER.TLS";
 /// The PEM file of the server's certificate chain, its own first.
 pub const TLS_CERTIFICATE: &str = "SERVER.TLS_CERTIFICATE";
 /// The PEM file of the server's private key.
 pub const TLS_KEY: &str = "SERVER.TLS_KEY";
-/// The words of `TLS`: none, offered, or required of TCP clients.
-pub const TLS_MODES: &[&str] = &["OFF", "ON", "REQUIRED"];
+/// The words of `TLS`, for none, offered, or required of TCP clients.
+pub const TLS_MODES: &[&str] = &[OFF, ON, TLS_REQUIRED];
+/// The word of `TLS` by which TCP clients must use TLS.
+pub const TLS_REQUIRED: &str = "REQUIRED";
 /// The PEM file of the authorities whose certificates a TLS client may
-/// present, to log in by them (`certificate.rs`); empty, none is asked for.
+/// present, to log in by them (`certificate.rs`). If it is empty, none is
+/// asked for.
 pub const TLS_CLIENT_CA: &str = "SERVER.TLS_CLIENT_CA";
-/// Whether SCRAM-SHA-256 is taken over plain TCP: ON or OFF.
+/// Whether SCRAM-SHA-256 is taken over plain TCP, ON or OFF.
 pub const SCRAM_WITHOUT_TLS: &str = "SERVER.SCRAM_WITHOUT_TLS";
-/// Whether a client of this machine is trusted as who it says: ON or OFF.
+/// Whether a client of this machine is trusted as who it says, ON or OFF.
 pub const TRUST_LOCAL: &str = "SERVER.TRUST_LOCAL";
 /// The PBKDF2 iterations of a password's verifier made from the server's
 /// start on.
 pub const PASSWORD_ITERATIONS: &str = "SERVER.PASSWORD_ITERATIONS";
-/// \[DESIGN\] The default of `PASSWORD_ITERATIONS`: OWASP's least for
-/// PBKDF2-HMAC-SHA256.
-pub const DEFAULT_PASSWORD_ITERATIONS: usize = 600_000;
-/// \[DESIGN\] The fewest `PASSWORD_ITERATIONS`: for tests, and machines
-/// too slow for more; below it, a password is too quickly guessed.
-const MIN_PASSWORD_ITERATIONS: i128 = 10_000;
-/// Statements run at once, at most: the workers.
+/// \[DESIGN\] The default of `PASSWORD_ITERATIONS`, the protocol's own,
+/// which a client that makes verifiers takes too.
+pub const DEFAULT_PASSWORD_ITERATIONS: NonZeroU32 = turborel_protocol::DEFAULT_ITERATIONS;
+/// \[DESIGN\] The fewest `PASSWORD_ITERATIONS`, for tests and for machines
+/// too slow for more. Below it, a password is too quickly guessed.
+pub const MIN_PASSWORD_ITERATIONS: NonZeroU32 = NonZeroU32::new(10_000).unwrap();
+/// Statements run at once, at most, which are the workers.
 pub const WORKERS: &str = "SERVER.WORKERS";
 /// Connections open at once, at most.
 pub const MAX_CONNECTIONS: &str = "SERVER.MAX_CONNECTIONS";
 /// Connections past `MAX_CONNECTIONS` refused at once, each told why.
 pub const MAX_REFUSALS: &str = "SERVER.MAX_REFUSALS";
-/// \[DESIGN\] The default of `MAX_REFUSALS`: a few, so clients that flood
-/// the server hold no more of it than the handshakes of these (RULES.md
-/// D55).
+/// \[DESIGN\] The default of `MAX_REFUSALS`. It is a few, so clients that
+/// flood the server hold no more of it than the handshakes of these
+/// (RULES.md D55).
 pub const DEFAULT_MAX_REFUSALS: usize = 16;
 /// The longest message taken from a client, in bytes, read as its
 /// connection is taken.
@@ -73,113 +72,115 @@ pub const DEFAULT_MAX_STATEMENTS: usize = 1024;
 /// \[DESIGN\] The longest large object a result sends whole, in octets;
 /// a longer one is sent by its locator (RULES.md D79).
 pub const LOB_INLINE_BYTES: &str = "SERVER.LOB_INLINE_BYTES";
-/// \[DESIGN\] The default of `LOB_INLINE_BYTES`: 64 KiB.
+/// \[DESIGN\] The default of `LOB_INLINE_BYTES`, 64 KiB.
 pub const DEFAULT_LOB_INLINE_BYTES: usize = 64 * 1024;
-/// \[DESIGN\] The greatest `LOB_INLINE_BYTES`: half the longest message
-/// by default, so a row of one is sent.
+/// \[DESIGN\] The greatest `LOB_INLINE_BYTES`. It is half the longest
+/// message by default (`MAX_BODY`), so a row of one is sent.
 const MOST_LOB_INLINE_BYTES: i128 = 8 * 1024 * 1024;
 /// About how many bytes of rows go in one batch.
 pub const BATCH_BYTES: &str = "SERVER.BATCH_BYTES";
 /// The milliseconds a connection has, from when it is taken, to be secured
-/// and authenticated, the two together; 0 for no limit.
+/// and authenticated, the two together, or 0 for no limit.
 pub const LOGIN_TIMEOUT_MS: &str = "SERVER.LOGIN_TIMEOUT_MS";
-/// \[DESIGN\] The default of `LOGIN_TIMEOUT_MS`: a minute.
+/// \[DESIGN\] The default of `LOGIN_TIMEOUT_MS`, a minute.
 pub const DEFAULT_LOGIN_TIMEOUT_MS: usize = 60_000;
 /// The milliseconds the server waits on a client, for its next request or
-/// to take what it is sent, before it closes the connection; 0 for no
+/// to take what it is sent, before it closes the connection, or 0 for no
 /// limit.
 pub const IDLE_TIMEOUT_MS: &str = "SERVER.IDLE_TIMEOUT_MS";
 /// The milliseconds a server told to stop lets its connections finish
-/// their statements, before it cancels them and closes the connections; 0
-/// for no limit.
+/// their statements, before it cancels them and closes the connections, or
+/// 0 for no limit.
 pub const SHUTDOWN_TIMEOUT_MS: &str = "SERVER.SHUTDOWN_TIMEOUT_MS";
-/// \[DESIGN\] The default of `SHUTDOWN_TIMEOUT_MS`: half a minute, so a
+/// \[DESIGN\] The default of `SHUTDOWN_TIMEOUT_MS`, half a minute. So a
 /// statement near its end finishes, and a stop asked by a service manager
 /// ends before it gives up and kills the server.
 pub const DEFAULT_SHUTDOWN_TIMEOUT_MS: usize = 30_000;
 /// The milliseconds the server waits for the next request of a client
 /// whose transaction is active, before it closes the connection, the
-/// transaction rolled back and its locks let go; 0 for no limit.
+/// transaction rolled back and its locks let go, or 0 for no limit.
 pub const IDLE_IN_TRANSACTION_TIMEOUT_MS: &str = "SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS";
-/// Authentications checked at once, at most: apart from `WORKERS`, so
+/// Authentications checked at once, at most, apart from `WORKERS`. So
 /// clients logging in never hold the workers statements need.
 pub const MAX_LOGINS: &str = "SERVER.MAX_LOGINS";
-/// \[DESIGN\] The most `MAX_LOGINS`: the blocking threads a server's
-/// runtime allows them, beside `MAX_WORKERS`. Fixed, not a setting
-/// (RULES.md D36): the runtime's shape, fixed as it is made, bounding
-/// SERVER.MAX_LOGINS, which is the setting.
+/// \[DESIGN\] The most `MAX_LOGINS`, the blocking threads a server's runtime
+/// allows them beside `MAX_WORKERS`. It is fixed as the runtime is made, so
+/// it is not a setting (RULES.md D36).
 pub const MOST_LOGINS: usize = 64;
-/// \[DESIGN\] The default of `MAX_LOGINS`: a few, so a flood of logins
+/// \[DESIGN\] The default of `MAX_LOGINS`. It is a few, so a flood of logins
 /// takes no more than a few processors' time, and each is checked in the
 /// time its hashing takes.
 pub const DEFAULT_MAX_LOGINS: usize = 4;
 /// The longest, in milliseconds, a client's login waits after failed ones
-/// from its address; 0 for no wait.
+/// from its address, or 0 for no wait.
 pub const LOGIN_DELAY_MS: &str = "SERVER.LOGIN_DELAY_MS";
-/// \[DESIGN\] The default of `LOGIN_DELAY_MS`: ten seconds, a sixth of
-/// `DEFAULT_LOGIN_TIMEOUT_MS`, so a delayed client still has time to log in.
+/// \[DESIGN\] The default of `LOGIN_DELAY_MS`, ten seconds, a sixth of
+/// `DEFAULT_LOGIN_TIMEOUT_MS`. So a delayed client still has time to log in.
 pub const DEFAULT_LOGIN_DELAY_MS: usize = 10_000;
 /// The milliseconds a TCP connection is idle before the system probes
-/// whether its client is still there; 0 for the system's own.
+/// whether its client is still there, or 0 for the system's own.
 pub const KEEPALIVE_IDLE_MS: &str = "SERVER.KEEPALIVE_IDLE_MS";
 /// The milliseconds between the system's probes of a TCP connection's
-/// client, unanswered; 0 for the system's own.
+/// client, unanswered, or 0 for the system's own.
 pub const KEEPALIVE_INTERVAL_MS: &str = "SERVER.KEEPALIVE_INTERVAL_MS";
-/// The probes unanswered after which the system closes a TCP connection;
-/// 0 for the system's own.
+/// The probes unanswered after which the system closes a TCP connection,
+/// or 0 for the system's own.
 pub const KEEPALIVE_PROBES: &str = "SERVER.KEEPALIVE_PROBES";
-/// \[DESIGN\] The most of `KEEPALIVE_IDLE_MS` and `KEEPALIVE_INTERVAL_MS`:
-/// Linux's most, 32767 seconds (`MAX_TCP_KEEPIDLE` and
+/// \[DESIGN\] The most of `KEEPALIVE_IDLE_MS` and `KEEPALIVE_INTERVAL_MS`.
+/// It is Linux's most, 32767 seconds (`MAX_TCP_KEEPIDLE` and
 /// `MAX_TCP_KEEPINTVL` in its `include/net/tcp.h`).
 const MOST_KEEPALIVE_MS: i128 = 32_767_000;
-/// \[DESIGN\] The most `KEEPALIVE_PROBES`: Linux's most
-/// (`MAX_TCP_KEEPCNT` in its `include/net/tcp.h`); Windows takes 255.
+/// \[DESIGN\] The most `KEEPALIVE_PROBES`, Linux's most (`MAX_TCP_KEEPCNT`
+/// in its `include/net/tcp.h`). Windows takes 255.
 const MOST_KEEPALIVE_PROBES: i128 = 127;
 
 /// \[EXTENSION\] This node's number among the members of its database's
-/// replica group (RULES.md D57); 0, the database is not replicated.
+/// replica group (RULES.md D57), or 0 if the database is not replicated.
 pub const REPLICA: &str = "REPLICATION.REPLICA";
-/// \[EXTENSION\] The members of the group: each its number, `=`, and the
-/// host and port its replica takes frames at, by commas.
+/// \[EXTENSION\] The members of the group, by commas. Each is its number,
+/// `=`, and the host and port its replica takes frames at.
 pub const MEMBERS: &str = "REPLICATION.MEMBERS";
-/// \[EXTENSION\] Where this node takes the members' frames; empty, its own.
+/// \[EXTENSION\] Where this node takes the members' frames, or where its
+/// own member in `MEMBERS` says if empty.
 pub const LISTEN: &str = "REPLICATION.LISTEN";
 /// \[EXTENSION\] The PEM file of the members' certificates' authorities.
 pub const REPLICATION_CA: &str = "REPLICATION.CA";
-/// \[EXTENSION\] Whether the members secure their frames by mutual TLS:
-/// ON, or OFF for a group on one machine, as in tests.
+/// \[EXTENSION\] Whether the members secure their frames by mutual TLS, ON,
+/// or OFF for a group on one machine, as in tests.
 pub const REPLICATION_TLS: &str = "REPLICATION.TLS";
 /// \[EXTENSION\] The milliseconds between the ticks of the replica's
-/// consensus: its heartbeats and timeouts count in them.
+/// consensus. Its heartbeats and timeouts count in them.
 pub const TICK_MS: &str = "REPLICATION.TICK_MS";
 /// \[EXTENSION\] The bytes of the group's log a replica keeps before its
 /// database's last checkpoint at least (log retention).
 pub const RETAIN_BYTES: &str = "REPLICATION.RETAIN_BYTES";
-/// \[DESIGN\] The default of `RETAIN_BYTES`: 256 MiB, a few of the log's
-/// segments, so a backup down for a short while catches up from the log.
+/// \[DESIGN\] The default of `RETAIN_BYTES`, 256 MiB, a few of the log's
+/// segments. So a backup down for a short while catches up from the log.
 pub const DEFAULT_RETAIN_BYTES: usize = 256 * 1024 * 1024;
-/// \[DESIGN\] The default of `TICK_MS`: a tenth of a second, so a
-/// heartbeat goes each second and a view change comes within seconds.
+/// \[DESIGN\] The default of `TICK_MS`, a tenth of a second. So by VR's
+/// ticks (`vr::HEARTBEAT_TICKS`, `vr::VIEW_TIMEOUT_TICKS`) a view change
+/// begins about a second after the primary is lost.
 pub const DEFAULT_TICK_MS: usize = 100;
+/// \[DESIGN\] The fewest `TICK_MS`. Shorter ticks would spend a processor
+/// on heartbeats.
+const MIN_TICK_MS: i128 = 10;
+/// \[DESIGN\] The most `TICK_MS`, a minute, so a lost primary is replaced in minutes.
+const MOST_TICK_MS: i128 = 60_000;
 
-/// \[DESIGN\] The most workers: the blocking threads a server's runtime
-/// should allow. Fixed, not a setting (RULES.md D36): the runtime's shape,
-/// fixed as it is made, bounding SERVER.WORKERS, which is the setting.
+/// \[DESIGN\] The most workers, the blocking threads a server's runtime
+/// allows. It is fixed as the runtime is made, so not a setting (RULES.md D36).
 pub const MAX_WORKERS: usize = 1024;
 /// \[DESIGN\] The default workers for each processor the system reports at
-/// start: four, so clients past the processors run their statements as
-/// they come instead of queueing for a permit, while statements at once,
-/// and the memory their sorts and tables hold, stay bounded. With one per
-/// processor, a client a processor too many waited at each request, and a
-/// worker holding a permit that the system preempted held up the rest.
+/// start. Four let clients past the processors run as they come, not queue
+/// for a permit, and keep statements at once and their memory bounded.
 pub const WORKERS_PER_PROCESSOR: usize = 4;
-/// \[DESIGN\] The default host: this machine only, until the operator says.
+/// \[DESIGN\] The default host, this machine only, until the operator says.
 pub const DEFAULT_HOST: &str = "127.0.0.1";
 /// \[DESIGN\] The default limit of connections.
 pub const DEFAULT_MAX_CONNECTIONS: usize = 100;
-/// \[DESIGN\] The default batch of rows: about 64 KiB.
+/// \[DESIGN\] The default batch of rows, about 64 KiB.
 pub const DEFAULT_BATCH_BYTES: usize = 64 * 1024;
-/// \[DESIGN\] The shortest limit of messages: any but a statement or a row.
+/// \[DESIGN\] The shortest limit of messages, for any but a statement or row.
 const MIN_MESSAGE_BYTES: i128 = 1024;
 /// \[DESIGN\] The longest text of a host list or a socket's path.
 const MAX_TEXT: usize = 1024;
@@ -188,13 +189,13 @@ fn whole(n: usize) -> Value {
     Value::Exact(Decimal::new(i128::try_from(n).unwrap_or(i128::MAX), 0))
 }
 
-/// A setting of the server's: not a session's.
+/// A setting of the server's, not a session's.
 fn setting(name: &str, kind: Kind, default: Value, effect: Effect, doc: &str) -> Definition {
     Definition { name: name.into(), kind, default, per_session: false, node: false, effect, doc: doc.into() }
 }
 
-/// A setting of the node's (RULES.md D36, D57): never logged, given as it
-/// starts.
+/// A setting of the node's (RULES.md D36, D57). It is never logged, and is
+/// given as the node starts.
 fn node(name: &str, kind: Kind, default: Value, doc: &str) -> Definition {
     Definition { name: name.into(), kind, default, per_session: false, node: true, effect: Effect::Start, doc: doc.into() }
 }
@@ -210,8 +211,8 @@ fn limit(name: &str, (min, max): (i128, i128), default: usize, doc: &str) -> Def
     setting(name, Kind::Integer { min, max }, whole(default), Effect::Statement, doc)
 }
 
-/// The server's settings, as `declare` declares them: so a program knows
-/// their names before it makes a server, as `turboreld` checks a
+/// The server's settings, as `declare` declares them. So a program knows
+/// their names before it makes a server, as `turboreld` does to check a
 /// configuration file's.
 pub fn definitions() -> Vec<Definition> {
     let mut all = Vec::from(started());
@@ -224,10 +225,10 @@ pub fn definitions() -> Vec<Definition> {
     all
 }
 
-/// \[EXTENSION\] The replica's settings (RULES.md D57), the node's own,
-/// read as it starts, before its database is opened: its number, the
-/// group's members, where it listens, how the members' frames are
-/// secured, and the pace of its ticks.
+/// \[EXTENSION\] The replica's settings (RULES.md D57), the node's own. They
+/// are read as it starts, before its database is opened. They give its
+/// number, the group's members, where it listens, how the members' frames
+/// are secured, the pace of its ticks, and the log it retains.
 pub fn replication() -> [Definition; 7] {
     let text = Kind::Text { max: MAX_TEXT };
     [
@@ -263,7 +264,7 @@ pub fn replication() -> [Definition; 7] {
         ),
         node(
             TICK_MS,
-            Kind::Integer { min: 10, max: 60_000 },
+            Kind::Integer { min: MIN_TICK_MS, max: MOST_TICK_MS },
             whole(DEFAULT_TICK_MS),
             "The milliseconds between the ticks of the replica's consensus, in which its heartbeats and the timeouts of its view changes count.",
         ),
@@ -276,9 +277,8 @@ pub fn replication() -> [Definition; 7] {
     ]
 }
 
-/// \[EXTENSION\] Declares the replica's settings on `db`, unless they
-/// are: before its database is opened, as they are read then
-/// (`replication::prepare`).
+/// \[EXTENSION\] Declares the replica's settings on `db` not yet declared,
+/// before its database is opened, which reads them (`replication::prepare`).
 ///
 /// # Errors
 ///
@@ -293,7 +293,7 @@ pub fn declare_replication(db: &Database) -> Result<()> {
 }
 
 /// TCP keepalive's times, read as each connection is taken
-/// (`keepalive.rs`): a change taken for the connections after.
+/// (`keepalive.rs`). A change is taken for the connections after.
 fn kept_alive() -> [Definition; 3] {
     [
         connected(
@@ -353,8 +353,8 @@ fn proofs() -> [Definition; 4] {
     ]
 }
 
-/// The settings read as the server starts: where it listens, TLS, who it
-/// trusts, and its passwords' iterations.
+/// The settings read as the server starts. They say where it listens, TLS,
+/// who it trusts, and its passwords' iterations.
 fn started() -> [Definition; 6] {
     let text = Kind::Text { max: MAX_TEXT };
     [
@@ -376,7 +376,7 @@ fn started() -> [Definition; 6] {
         setting(
             TLS,
             Kind::Choice(TLS_MODES),
-            Value::Char("OFF".into()),
+            Value::Char(OFF.into()),
             Effect::Start,
             "Whether TCP connections may use TLS (ON), or must (REQUIRED).",
         ),
@@ -389,8 +389,8 @@ fn started() -> [Definition; 6] {
         ),
         setting(
             PASSWORD_ITERATIONS,
-            Kind::Integer { min: MIN_PASSWORD_ITERATIONS, max: i128::from(u32::MAX) },
-            whole(DEFAULT_PASSWORD_ITERATIONS),
+            Kind::Integer { min: i128::from(MIN_PASSWORD_ITERATIONS.get()), max: i128::from(u32::MAX) },
+            whole(usize::try_from(DEFAULT_PASSWORD_ITERATIONS.get()).unwrap_or(usize::MAX)),
             Effect::Start,
             "The PBKDF2 iterations of a password's verifier made from the start on.",
         ),
@@ -476,8 +476,8 @@ fn waits() -> [Definition; 5] {
     ]
 }
 
-/// Declares the server's settings on `db`, those it has not declared
-/// already: a database may be served again, by another server.
+/// Declares the server's settings on `db` that are not declared already,
+/// because a database may be served again, by another server.
 ///
 /// # Errors
 ///
@@ -491,16 +491,16 @@ pub fn declare(db: &Database) -> Result<()> {
     Ok(())
 }
 
-/// `db`'s value of the setting `name`, declared by `declare`; its default
-/// if it cannot be read, as when the database is closed, so that a limit
-/// is never quietly another than the one declared.
+/// `db`'s value of the setting `name`, declared by `declare`. It is its
+/// default if it cannot be read, as when the database is closed, so that a
+/// limit is never quietly another than the one declared.
 fn value(db: &Database, name: &str) -> Option<Value> {
     db.setting(name).ok().or_else(|| definitions().into_iter().find(|d| d.name == name).map(|d| d.default))
 }
 
-/// `db`'s value of the whole-number setting `name`, declared by `declare`:
-/// its default if it cannot be read (`value`); 0 if it is no setting of
-/// the server's.
+/// `db`'s value of the whole-number setting `name`, declared by `declare`.
+/// It is its default if it cannot be read (`value`), and 0 if it is no
+/// setting of the server's.
 pub fn count(db: &Database, name: &str) -> usize {
     match value(db, name) {
         Some(Value::Exact(d)) => usize::try_from(d.units).unwrap_or(usize::MAX),
@@ -528,14 +528,14 @@ pub fn count(db: &Database, name: &str) -> usize {
 }
 
 /// `db`'s value of the setting `name`, declared by `declare`, as
-/// milliseconds: none if it is 0, no limit.
+/// milliseconds. It is none if it is 0, which is no limit.
 pub fn millis(db: &Database, name: &str) -> Option<std::time::Duration> {
     let n = count(db, name);
     (n > 0).then(|| std::time::Duration::from_millis(u64::try_from(n).unwrap_or(u64::MAX)))
 }
 
-/// `db`'s value of the text setting `name`, declared by `declare`: its
-/// default if it cannot be read (`value`); empty if it is no setting of
+/// `db`'s value of the text setting `name`, declared by `declare`. It is its
+/// default if it cannot be read (`value`), and empty if it is no setting of
 /// the server's.
 pub fn text(db: &Database, name: &str) -> String {
     match value(db, name) {
@@ -564,8 +564,9 @@ pub fn text(db: &Database, name: &str) -> String {
 }
 
 /// Records `db`'s values of the server's settings read as it starts as
-/// those it started with, so INFORMATION_SCHEMA.SETTINGS shows one set
-/// since as waiting for a restart (RULES.md D36): as it starts listening.
+/// those it started with, as it starts listening. So
+/// INFORMATION_SCHEMA.SETTINGS shows one set since as waiting for a restart
+/// (RULES.md D36).
 ///
 /// # Errors
 ///
@@ -575,15 +576,15 @@ pub fn mark_started(db: &Database) -> Result<()> {
     db.settings_started(&names.iter().map(String::as_str).collect::<Vec<_>>())
 }
 
-// Unit tests: the settings read when they cannot be (RULES.md R-TEST-1).
+// Unit tests of the settings read when they cannot be (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D36, D42: a setting of the server's that
+    /// Verifies: [DESIGN] RULES.md D36, D42. A setting of the server's that
     /// cannot be read, as of a database it was never declared on, is read
     /// as its default, and one that is none of the server's as nothing.
-    /// Regression test (R-TEST-7): it was read as 1, which made the
+    /// Regression test (R-TEST-7). It was read as 1, which made the
     /// server's limits, as of connections, 1.
     #[test]
     fn a_setting_not_read_is_its_default() {

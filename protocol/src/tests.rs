@@ -1,6 +1,6 @@
-//! Unit tests of the wire protocol: every message read back as written,
-//! byte by byte where the layout is the contract; malformed ones refused as
-//! connection failures (RULES.md R-TEST-1, R-TEST-2).
+//! Unit tests of the wire protocol (RULES.md R-TEST-1, R-TEST-2). Every
+//! message reads back as written, byte by byte where the layout is the
+//! contract, and malformed ones are refused as connection failures.
 
 mod added;
 mod called;
@@ -45,7 +45,7 @@ fn request_round_trip(request: &Request) {
 }
 
 /// Values compare as SQL says, so a reply read back is checked by the
-/// bytes it encodes to: exact to the bit.
+/// bytes it encodes to, exact to the bit.
 fn reply_round_trip(reply: &Reply) {
     let mut bytes = Vec::new();
     reply.encode(&mut bytes);
@@ -62,7 +62,7 @@ fn kind_of(e: &SqlError) -> (i32, SqlState) {
 
 const FAILED: (i32, SqlState) = (-919, SqlState::CONNECTION_FAILURE);
 
-/// Verifies: [DESIGN] RULES.md D42, D45: every request reads back as
+/// Verifies: [DESIGN] RULES.md D42, D45. Every request reads back as
 /// written; a frame is its kind, its body's length and the body, the fields
 /// little-endian; a cancel key is never shown.
 #[test]
@@ -199,10 +199,11 @@ fn every_reply() -> Vec<Reply> {
     ]
 }
 
-/// Verifies: [DESIGN] RULES.md D42, D45: every reply reads back as written:
-/// each data type and each kind of value, a multiset nested and empty, a null, a column named and one
-/// not, a parameter of each kind, an error with its rule and position and
-/// one without; `row_size` is the bytes a row takes.
+/// Verifies: [DESIGN] RULES.md D42, D45. Every reply reads back as written.
+/// That holds of each data type and each kind of value, a multiset nested
+/// and empty, a null, a column named and one not, a parameter of each kind,
+/// and an error with its rule and position and one without. `row_size` is
+/// the bytes a row takes.
 #[test]
 fn replies_read_back_as_written() {
     for reply in &every_reply() {
@@ -219,7 +220,7 @@ fn replies_read_back_as_written() {
     assert_eq!(bytes.get(HEADER + row.len()..), Some(&[[0xff; 16].as_slice(), &[1, 0, 0, 0]].concat()[..]));
 }
 
-/// Verifies: [DESIGN] RULES.md D42: a body longer than the reader takes is
+/// Verifies: [DESIGN] RULES.md D42. A body longer than the reader takes is
 /// a connection failure (SQLCODE -919, SQLSTATE 08006) from its header
 /// alone; one exactly as long is taken.
 #[test]
@@ -231,10 +232,11 @@ fn a_body_past_the_limit_is_refused_from_its_header() {
     assert_eq!(header([b'Q', 0xff, 0xff, 0xff, 0xff], MAX_BODY).map_err(|e| kind_of(&e)).err(), Some(FAILED));
 }
 
-/// Verifies: [DESIGN] RULES.md D42, R-ERR-1: a malformed message is a
-/// connection failure, never a panic: a kind of the other side or of none,
-/// a body cut short or with bytes after its end, a flag neither 0 nor 1, a
-/// tag of no value or data type, a string not UTF-8, a key cut short.
+/// Verifies: [DESIGN] RULES.md D42, R-ERR-1. A malformed message is a
+/// connection failure, never a panic. That holds of a kind of the other
+/// side or of none, a body cut short or with bytes after its end, a flag
+/// neither 0 nor 1, a tag of no value or data type, a string not UTF-8, and
+/// a key cut short.
 #[test]
 fn malformed_messages_are_connection_failures() {
     let failed = |e: SqlError| kind_of(&e);
@@ -255,10 +257,10 @@ fn malformed_messages_are_connection_failures() {
     assert!(e.msg.contains("reply received is malformed"), "{e}");
 }
 
-/// Verifies: [DESIGN] RULES.md D42, R-ERR-2: a failure carries all an
-/// error says: its SQLCODE, its SQLSTATE, closer than its code's where it
-/// was raised with one, its message, its rule and its position; and shows
-/// them as the error does.
+/// Verifies: [DESIGN] RULES.md D42, R-ERR-2. A failure carries all an
+/// error says. That is its SQLCODE, its SQLSTATE, closer than its code's
+/// where it was raised with one, its message, its rule and its position.
+/// It shows them as the error does.
 #[test]
 fn a_failure_says_what_its_error_says() {
     let e = SqlError::at(Code::SyntaxRule, 7, "[X3.135-1986 §5.7 SR3b] column K is ambiguous");
@@ -271,12 +273,13 @@ fn a_failure_says_what_its_error_says() {
     assert_eq!((refused.sqlcode, refused.sqlstate.as_str(), refused.rule, refused.position), (-919_i32, "08006", None, None));
 }
 
-/// Verifies: [DESIGN] RULES.md D42, D45, D79: the types and values of the
-/// later kinds read back as written: DECFLOAT, CHARACTER VARYING, CLOB and
-/// BLOB, an array, a row and a distinct type, sent as its source; a large
-/// object held whole of each kind, one by its locator, and one neither,
-/// sent as locator 0; arrays, rows and a value of a type beyond the
-/// standard, unregistered; `row_size` is the bytes each row takes.
+/// Verifies: [DESIGN] RULES.md D42, D45, D79. The types and values of the
+/// later kinds read back as written. The types are DECFLOAT, CHARACTER
+/// VARYING, CLOB and BLOB, an array, a row and a distinct type, sent as its
+/// source. The values are a large object held whole of each kind, one by
+/// its locator, and one neither, sent as locator 0, and arrays, rows and a
+/// value of a type beyond the standard, unregistered. `row_size` is the
+/// bytes each row takes.
 #[test]
 fn later_types_and_values_read_back_as_written() {
     use turborel::value::DecFloat;
@@ -318,10 +321,10 @@ fn later_types_and_values_read_back_as_written() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.2, §4.2.3] [DESIGN] RULES.md
-/// D42, D106: XML types read back with their modifiers, of XMLSCHEMA with
+/// D42, D106. XML types read back with their modifiers, of XMLSCHEMA with
 /// the registered XML Schema, namespace and element they indicate [§6.1
 /// GR1], and XML values as their serialization, the text a value held in
-/// its tree is serialized to; `row_size` is the bytes each row takes.
+/// its tree is serialized to. `row_size` is the bytes each row takes.
 #[test]
 fn xml_types_and_values_read_back_as_written() {
     use turborel::value::types::XmlSchemaNamed;
@@ -360,14 +363,14 @@ fn xml_types_and_values_read_back_as_written() {
     assert_eq!(texts, ["<b/>", "<a>&lt;</a>", "NULL"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D42, R-ERR-1: a malformed value or type of
-/// the later kinds is a connection failure: a large object of no kind, a
-/// character one not UTF-8, an array type of no maximum cardinality, and a
-/// row type of no fields.
+/// Verifies: [DESIGN] RULES.md D42, R-ERR-1. A malformed value or type of
+/// the later kinds is a connection failure. That holds of a large object
+/// of no kind, a character one not UTF-8, an array type of no maximum
+/// cardinality, and a row type of no fields.
 #[test]
 fn malformed_later_kinds_are_connection_failures() {
     let failed = |e: SqlError| kind_of(&e);
-    // A Rows reply of one row of one value: the value's tag, then its bytes.
+    // A Rows reply of one row of one value, the value's tag then its bytes.
     let one = |value: &[u8]| [&[1, 0, 0, 0, 1, 0, 0, 0][..], value].concat();
     assert_eq!(Reply::decode(b'B', &one(&[20, 2, 0, 0, 0, 0])).map_err(failed).err(), Some(FAILED), "no such kind");
     assert_eq!(Reply::decode(b'B', &one(&[20, 0, 1, 0, 0, 0, 0xff])).map_err(failed).err(), Some(FAILED), "not UTF-8");

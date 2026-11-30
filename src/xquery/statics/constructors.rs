@@ -1,12 +1,12 @@
-//! Constructors typed [XQueryFS §4.7]: a direct constructor as the
+//! Constructors typed [XQueryFS §4.7]. A direct constructor is typed as the
 //! computed constructor it is normalized to [XQueryFS §4.7.1, §4.7.2].
 //!
 //! An element's content is `fs:item-sequence-to-node-sequence` of its
-//! attributes and content [XQueryFS §4.7.3.1, §7.1.5]: attributes, then
-//! elements, text, comments, processing instructions and atomic values,
-//! of which it makes `attribute*, (element | text | processing-instruction
-//! | comment)*`; the element is of its name and of type `xs:anyType` in
-//! construction mode preserve, `xdt:untyped` in strip. A document's
+//! attributes and content [XQueryFS §4.7.3.1, §7.1.5]. That is attributes,
+//! then elements, text, comments, processing instructions and atomic
+//! values, of which it makes `attribute*, (element | text |
+//! processing-instruction | comment)*`. The element is of its name, and of
+//! type `xs:anyType` in construction mode preserve, `xdt:untyped` in strip. A document's
 //! content is that too, of no attribute [XQueryFS §4.7.3.3]. A computed
 //! name is one `xs:QName`, `xs:string` or `xdt:untypedAtomic`, of a
 //! processing instruction `xs:NCName` for the first [XQueryFS §4.7.3.1,
@@ -19,7 +19,7 @@
 //! element's content is converted alike, as the evaluation converts it
 //! [XQuery §3.7.1.3].
 
-use super::super::plan::{ComputedElement, Content, DirectElement, NameOp, Op, Part, PiOp};
+use super::super::plan::{ComputedElement, Content, DirectElement, NameOp, Op, Part, PiContent, PiOp, PiTarget};
 use super::super::types::SchemaType;
 use super::sequence::any_element;
 use super::subtype::subtype;
@@ -40,7 +40,7 @@ impl Statics<'_> {
         self.element(name, &content)
     }
 
-    /// [XQueryFS §4.7.3.2] A computed attribute constructor: of
+    /// [XQueryFS §4.7.3.2] A computed attribute constructor. It is of
     /// `xdt:untypedAtomic`, its content `fs:item-sequence-to-untypedAtomic`
     /// of any items.
     pub(super) fn attribute(&mut self, name: &NameOp, content: Option<&Op>, frame: &mut Frame) -> Result<Type> {
@@ -52,7 +52,7 @@ impl Statics<'_> {
         Ok(Type::Item(Item::Attribute(Box::new(Node { name, nillable: false, of }))))
     }
 
-    /// [XQueryFS §4.7.3.3] A document constructor: its content's nodes
+    /// [XQueryFS §4.7.3.3] A document constructor. Its content's nodes are
     /// elements, text, processing instructions and comments alone.
     pub(super) fn document(&mut self, content: &Op, frame: &mut Frame) -> Result<Type> {
         let t = items_to_nodes(&self.expr(content, frame)?)?;
@@ -63,21 +63,21 @@ impl Statics<'_> {
         Ok(Type::Item(Item::Document(Box::new(t))))
     }
 
-    /// [XQueryFS §4.7.3.5] A processing instruction constructor: a computed
-    /// target one `xs:NCName`, `xs:string` or `xdt:untypedAtomic`.
+    /// [XQueryFS §4.7.3.5] A processing instruction constructor. A computed
+    /// target is one `xs:NCName`, `xs:string` or `xdt:untypedAtomic`.
     pub(super) fn pi(&mut self, pi: &PiOp, frame: &mut Frame) -> Result<Type> {
-        if let Err(target) = &pi.target {
+        if let PiTarget::Computed(target) = &pi.target {
             let t = data(&self.expr(target, frame)?)?;
             one_name(&t, AtomicType::NcName)?;
         }
-        if let Err(Some(content)) = &pi.content {
+        if let PiContent::Computed(Some(content)) = &pi.content {
             self.expr(content, frame)?;
         }
         Ok(Type::Item(Item::Pi))
     }
 
-    /// [XQueryFS §4.7.1] A direct element constructor: its attributes, each
-    /// of `xdt:untypedAtomic`, then its content, the element they make.
+    /// [XQueryFS §4.7.1] A direct element constructor. Its attributes, each
+    /// of `xdt:untypedAtomic`, then its content make the element.
     pub(super) fn direct(&mut self, e: &DirectElement, frame: &mut Frame) -> Result<Type> {
         let mut parts = Vec::new();
         for (name, value) in &e.attributes {
@@ -101,18 +101,18 @@ impl Statics<'_> {
         self.element(name_of(&e.name), &Type::seq(parts))
     }
 
-    /// [XQueryFS §4.7.3.1] The element named `name` of `content`: its
-    /// content converted to nodes, attributes before the rest; of type
-    /// `xs:anyType` in construction mode preserve, else `xdt:untyped`.
+    /// [XQueryFS §4.7.3.1] The element named `name` of `content`. Its
+    /// content is converted to nodes, attributes before the rest. It is of
+    /// type `xs:anyType` in construction mode preserve, else `xdt:untyped`.
     fn element(&self, name: Name, content: &Type) -> Result<Type> {
         items_to_nodes(content)?;
         let of = if self.plan.context(self.module).settings.preserve { SchemaType::AnyType } else { SchemaType::Untyped };
         Ok(Type::Item(Item::Element(Box::new(Node { name, nillable: false, of }))))
     }
 
-    /// A computed element's or attribute's name: of a QName its own; of an
-    /// expression, one `xs:QName`, `xs:string` or `xdt:untypedAtomic`
-    /// atomized \[XQueryFS §4.7.3.1\], of any name.
+    /// A computed element's or attribute's name. A QName gives its own. An
+    /// expression gives any name, and its atomized value is one `xs:QName`,
+    /// `xs:string` or `xdt:untypedAtomic` [XQueryFS §4.7.3.1].
     fn name(&mut self, name: &NameOp, frame: &mut Frame, kind: AtomicType) -> Result<Name> {
         match name {
             NameOp::Fixed(q) => Ok(name_of(q)),
@@ -125,7 +125,7 @@ impl Statics<'_> {
     }
 }
 
-/// The name of type of `q`.
+/// The name of a type named `q`.
 fn name_of(q: &QName) -> Name {
     Name::new(q.uri.as_deref(), &q.local)
 }
@@ -145,9 +145,9 @@ fn one_name(t: &Type, kind: AtomicType) -> Result<()> {
 
 /// [XQueryFS §7.1.5] `fs:item-sequence-to-node-sequence` of `t`, of type
 /// `attribute*, (element | text | processing-instruction | comment |
-/// xs:string | ... | xs:NOTATION)*`: `attribute*, (element | text |
-/// processing-instruction | comment)*`, its attributes and its other
-/// nodes of `t`'s, its atomic values text.
+/// xs:string | ... | xs:NOTATION)*`. It is `attribute*, (element | text |
+/// processing-instruction | comment)*`, with `t`'s attributes and other
+/// nodes, and text for its atomic values.
 ///
 /// # Errors
 ///

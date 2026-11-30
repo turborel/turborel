@@ -1,3 +1,7 @@
+//! Unit tests of commits and their stamps (RULES.md D440, R-TEST-1). They
+//! show which locks a commit takes and what its versions name, which no API
+//! shows.
+
 use std::sync::Arc;
 
 use turborel_test_support::Scratch;
@@ -36,10 +40,10 @@ fn maker(table: &RowTable, id: RowId) -> Maker {
     Version::parse(&table.tree.get(&key(id)).unwrap().unwrap()).unwrap().maker
 }
 
-/// Verifies: [DESIGN] RULES.md D29, D440: a commit is seen by snapshots at
-/// or after its timestamp at once, through the status table, its version
-/// still naming the transaction; settling stamps it; a rolled-back
-/// transaction's version is never seen.
+/// Verifies: [DESIGN] RULES.md D29, D440. A commit is seen at once by
+/// snapshots at or after its timestamp, through the status table, while
+/// its version still names the transaction. Settling stamps it. A
+/// rolled-back transaction's version is never seen.
 #[test]
 fn a_commit_is_seen_before_its_stamp() {
     let scratch = Scratch::new("unit-stamps");
@@ -62,7 +66,7 @@ fn a_commit_is_seen_before_its_stamp() {
     assert_eq!(value(&table, 11, id).as_deref(), Some("new  "));
 }
 
-/// Verifies: [DESIGN] RULES.md D440: a writer replacing a version committed
+/// Verifies: [DESIGN] RULES.md D440. A writer replacing a version committed
 /// but not stamped appends it stamped, so a reader going back to it reads
 /// it as committed once its transaction's status is forgotten.
 #[test]
@@ -80,7 +84,7 @@ fn an_unstamped_version_is_appended_stamped() {
     assert_eq!(value(&table, 12, id).as_deref(), Some("first"));
 }
 
-/// Verifies: [DESIGN] RULES.md D843: a commit of many rows, their leaves
+/// Verifies: [DESIGN] RULES.md D843. A commit of many rows, their leaves
 /// split by the transaction's own later inserts, stamps each in place from
 /// where its write left it, an update, an insert and a deletion alike.
 #[test]
@@ -103,7 +107,7 @@ fn a_commit_stamps_its_rows_where_their_writes_left_them() {
 }
 
 /// Whether `work`, run on a thread of its own, returns within five
-/// seconds: not if it waits on a lock the test holds.
+/// seconds. It does not if it waits on a lock the test holds.
 fn returns(work: impl FnOnce() + Send + 'static) -> bool {
     let (done, finished) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -113,7 +117,7 @@ fn returns(work: impl FnOnce() + Send + 'static) -> bool {
     finished.recv_timeout(std::time::Duration::from_secs(5)).is_ok()
 }
 
-/// Verifies: [DESIGN] RULES.md D870: a commit whose rows to stamp and
+/// Verifies: [DESIGN] RULES.md D870. A commit whose rows to stamp and
 /// garbage are within the bytes held makes its lists with no work areas,
 /// so it commits and settles though another holds the store's work areas.
 #[test]
@@ -137,12 +141,12 @@ fn a_commit_within_the_bytes_held_takes_no_work_areas() {
     assert!(table.awaits_collection(), "its garbage is filed");
 }
 
-/// Verifies: [DESIGN] RULES.md D448, D870: a transaction that changed
+/// Verifies: [DESIGN] RULES.md D448, D870. A transaction that changed
 /// nothing in a table and recorded no read there validates, commits and
 /// settles though another holds the table's validated transactions and its
 /// queue of commits to stamp, and is not kept among the validated. MC/DC
-/// of keeping it: (no change, no read) not kept, against (change, no read)
-/// and (no change, read), each kept.
+/// of keeping it pairs (no change, no read), not kept, against (change, no
+/// read) and (no change, read), each kept.
 #[test]
 fn a_transaction_that_left_nothing_takes_no_lock_of_the_table() {
     let scratch = Scratch::new("unit-stamps-nothing-left");

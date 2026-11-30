@@ -1,4 +1,4 @@
-//! Distance comparisons' candidates (RULES.md D135): `ST_Distance(g, q)`
+//! Distance comparisons' candidates (RULES.md D135). `ST_Distance(g, q)`
 //! compared `<` or `<=` with a limit is true only of a row whose envelope
 //! lower bound from `q`'s is within the limit's radius, as a geometry's
 //! computed distance is at least that bound of its envelopes (D85). The
@@ -60,10 +60,10 @@ pub(super) fn near(tree: &RTree, (bounds, radius): (Bounds, Radius), budget: Opt
 
 /// What a distance search reads.
 enum Read {
-    /// Every entry: the tree cannot certify a window, or the radius is
-    /// unbounded or too large for one.
+    /// Every entry, because the tree cannot certify a window, or the
+    /// radius is unbounded or too large for one.
     Every,
-    /// No entry: the comparison is true of no distance.
+    /// No entry, because the comparison is true of no distance.
     Nothing,
     /// The entries of the widened window within the radius.
     Window(Bounds, f64),
@@ -73,15 +73,16 @@ enum Read {
 fn read(tree: &RTree, (bounds, radius): (Bounds, Radius)) -> Result<Read> {
     let certified = distance_domain().and_then(|domain| tree.within_domain(bounds, domain))?;
     Ok(match (certified, radius) {
-        (false, _) | (true, Radius::All) => Read::Every,
+        (false, Radius::None | Radius::All | Radius::Of(_)) | (true, Radius::All) => Read::Every,
         (true, Radius::None) => Read::Nothing,
         (true, Radius::Of(radius)) => expanded(bounds, radius).map_or(Read::Every, |window| Read::Window(window, radius)),
     })
 }
 
 /// The envelopes a distance search reads, for a serializable read
-/// (`Index::read_region`, RULES.md D134): its widened window, none of a
-/// search of no entry, or none at all where it reads every entry or fails.
+/// (`Index::read_region`, RULES.md D134). They are its widened window, no
+/// envelope of a search of no entry, or none at all where it reads every
+/// entry or fails.
 pub(super) fn region(tree: &RTree, (bounds, radius): (Bounds, Radius)) -> Option<Vec<Bounds>> {
     match read(tree, (bounds, radius)).ok()? {
         Read::Every => None,

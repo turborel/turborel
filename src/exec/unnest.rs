@@ -1,5 +1,5 @@
-//! [ISO/IEC 9075-2:2023 §7.6 SR8] A `<collection derived table>`, run:
-//! of each row of its input, the rows its collections' elements make, one
+//! [ISO/IEC 9075-2:2023 §7.6 SR8] A `<collection derived table>`, run. Of
+//! each row of its input, it gives the rows its collections' elements make, one
 //! for each ordinal from 1 to the greatest cardinality among them, an
 //! element past a collection's cardinality null [SR8j, SR8k]. A null
 //! collection has none [SR8f]. Of the second operand of a LEFT join, an
@@ -38,7 +38,7 @@ pub(super) fn unnested(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     Box::new(checked(made, db.tx.stop_of(tx)))
 }
 
-/// The rows `u` makes of the input row `row`: `row`, then its elements of
+/// The rows `u` makes of the input row `row`, `row` and then its elements of
 /// each ordinal, then the ordinal if it is asked for. Its input is not
 /// read here, so a plan kept is read as it is, lent (`lent.rs`).
 pub(super) fn of_row<P>(u: &Unnest<P>, row: Row, runner: &Runner) -> Result<Vec<Row>> {
@@ -74,8 +74,8 @@ pub(super) fn of_row<P>(u: &Unnest<P>, row: Row, runner: &Runner) -> Result<Vec<
     Ok(kept)
 }
 
-/// The elements of a collection's value `v`, none if it is null: of a
-/// multiset, as the array it is cast to [ISO/IEC 9075-2:2023 §7.6 SR8e
+/// The elements of a collection's value `v`, none if it is null. Of a
+/// multiset they are as the array it is cast to [ISO/IEC 9075-2:2023 §7.6 SR8e
 /// i] holds them, in an order implementation-dependent [§6.13 NOTE 173].
 fn collection(v: Value) -> Result<Option<Arc<[Value]>>> {
     match v {
@@ -99,7 +99,7 @@ fn collection(v: Value) -> Result<Option<Arc<[Value]>>> {
     }
 }
 
-/// Adds `element` to `made`: itself, or [SR8n] each of its `degree`
+/// Adds `element` to `made`, itself or [SR8n] each of its `degree`
 /// fields if its type is a row type, all null if it is null.
 fn spread_into(made: &mut Row, element: Value, degree: Option<usize>) -> Result<()> {
     let Some(degree) = degree else {

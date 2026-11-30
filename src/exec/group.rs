@@ -1,19 +1,23 @@
-//! [X3.135-1986 §5.22, §5.8] Grouping and set functions: rows partitioned into
-//! groups, each set function fed its group's rows. \[DESIGN\] A plug-in's
-//! accumulator is opaque, so it is never written out (RULES.md D38): a pass
-//! holds groups until they fill the work area, and the rows of groups it has
-//! no room for are partitioned by grouping key, numbered by where they came
-//! (`partition.rs`), so each partition's groups are made alone; a partition
-//! that outgrows the work area too is partitioned again, as many times as
-//! SPILL.PARTITION_DEPTH says, then made in passes, each reading again the
-//! rows the last had no room for. Each group is numbered by its first row, and
-//! the groups merged by number, so they are given in the order their first
-//! rows came, as in memory. The values a DISTINCT set function has taken, of
-//! every group of a pass, are kept as keys of one bag, which spills to a table
-//! once they outgrow it (`exec/work.rs`): the work area split in two, half the
-//! groups', half the bag's, so they hold no more than one. The values of the
-//! inverse distribution functions of a pass are sorted in a part of their own
-//! of what is left, split so again (`group/distribution.rs`).
+//! [X3.135-1986 §5.22, §5.8] Grouping and set functions. Rows are
+//! partitioned into groups, and each set function is fed its group's rows.
+//!
+//! \[DESIGN\] A plug-in's accumulator is opaque, so it is never written out
+//! (RULES.md D38). A pass holds groups until they fill the work area. The
+//! rows of groups it has no room for are partitioned by grouping key and
+//! numbered by where they came (`partition.rs`), so each partition's groups
+//! are made alone. A partition that outgrows the work area too is
+//! partitioned again, as many times as SPILL.PARTITION_DEPTH says, and then
+//! made in passes, each reading again the rows the last had no room for.
+//! Each group is numbered by its first row, and the groups are merged by
+//! number, so they are given in the order their first rows came, as in
+//! memory.
+//!
+//! The values a DISTINCT set function has taken, of every group of a pass,
+//! are kept as keys of one bag, which spills to a table once they outgrow
+//! it (`exec/work.rs`). The work area is split in two, half the groups' and
+//! half the bag's, so they hold no more than one. The values of the inverse
+//! distribution functions of a pass are sorted in a part of their own of
+//! what is left, split so again (`group/distribution.rs`).
 
 mod distribution;
 mod streamed;
@@ -55,7 +59,7 @@ pub(super) struct Spec {
 
 /// [ISO/IEC 9075-2:2023 §4.3.2] (RULES.md D1183) Which grouping columns a
 /// grouping under `collations` that reads vectors groups unpadded, if it
-/// may read them: each column by no collation, or by one of NO PAD that
+/// may read them. Each column is by no collation, or by one of NO PAD that
 /// orders strings as their octets do, whose strings a table hashes and
 /// compares in place. None if a column is by any other collation, whose
 /// sort keys rows alone are grouped by.
@@ -63,7 +67,7 @@ pub(in crate::exec) fn unpadded_keys(collations: &[Option<CollationRef>]) -> Opt
     collations.iter().map(|c| c.as_ref().map_or(Some(false), |c| c.is_octets().then_some(true))).collect()
 }
 
-/// The key of a group of `values`: by their sort keys where `spec` says, so
+/// The key of a group of `values`, by their sort keys where `spec` says, so
 /// values equal by a collation are of one group, which keeps the first's
 /// [ISO/IEC 9075:1992 §8.2 GR3d].
 pub(in crate::exec) fn group_key(spec: &Spec, values: &Row) -> Result<Vec<u8>> {
@@ -74,20 +78,20 @@ pub(in crate::exec) fn group_key(spec: &Spec, values: &Row) -> Result<Vec<u8>> {
     Ok(norm_row(&values.iter().zip(&spec.collations).map(keyed).collect::<Result<Row>>()?))
 }
 
-/// One group: its grouping values, the set functions fed so far, of its
+/// One group, with its grouping values, the set functions fed so far, of its
 /// inverse distribution functions what picks their values, and the number
 /// of its first row, which orders the output.
 struct Group {
     first: u64,
     values: Row,
-    /// Its key (`group_key`), as the pass found it by: what a DISTINCT
+    /// Its key (`group_key`), as the pass found it by, which a DISTINCT
     /// set function's values are told apart under.
     key: Vec<u8>,
     states: Vec<Box<dyn Accumulator>>,
     picks: Vec<Option<Pick>>,
 }
 
-/// What a pass groups: seeds, each its group's values, then rows, each
+/// What a pass groups, seeds, each its group's values, and then rows, each
 /// with its number.
 enum Seeded {
     Seed(u64, Row),
@@ -100,12 +104,12 @@ type Numbered<'a> = Box<dyn Iterator<Item = Result<Seeded>> + 'a>;
 /// Groups finished, each with the number of its first row, in that order.
 pub(super) type Finished = Vec<(u64, Row)>;
 
-/// [X3.135-1986 §5.22 GR2] The groups of `input` under `spec`: the rows
+/// [X3.135-1986 §5.22 GR2] The groups of `input` under `spec`, the rows
 /// whose grouping values are identical, nulls included per
 /// [X3.135-1986 §5.11 GR7], each the grouping values, then one result per
 /// set function, in the order their first rows came, in a work area of
-/// `db`, read as `tx` sees it. They are made now, as grouping must see
-/// every row; the one group of a grouping by no column, of set functions
+/// `db`, read as `tx` sees it. They are made at once, as grouping must see
+/// every row. The one group of a grouping by no column, of set functions
 /// none DISTINCT or of an inverse distribution, is made as it is asked for,
 /// with no key or work area (`streamed::whole`, RULES.md D785). Never
 /// inlined into the caller, whose frame is on the stack while its input is
@@ -118,7 +122,7 @@ pub(super) fn grouping(spec: Spec, input: RowIter, db: &Db, tx: TxId) -> RowIter
     }
 }
 
-/// A grouping being made: in its work area, and, of DISTINCT set
+/// A grouping being made, in its work area, and, of DISTINCT set
 /// functions, the half of it their bag of values taken holds, and of
 /// inverse distribution functions, the part their values are sorted in.
 struct Grouper {
@@ -129,7 +133,7 @@ struct Grouper {
     sorts: Option<Work>,
 }
 
-/// What the rows of a pass are fed to beside their groups: the bag of the
+/// What the rows of a pass are fed to beside their groups, the bag of the
 /// values DISTINCT set functions took, and the sort of the values of
 /// inverse distribution functions.
 struct Fed<'a> {
@@ -141,8 +145,8 @@ struct Fed<'a> {
     key: Vec<u8>,
 }
 
-/// Where a pass writes the rows of the groups it has no room for: to
-/// partitions, or to one run, for the next pass; each made when first
+/// Where a pass writes the rows of the groups it has no room for, to
+/// partitions or to one run for the next pass, each made when first
 /// needed.
 enum Overflow {
     Partitions(Option<Partitioner>),
@@ -183,7 +187,7 @@ impl Grouper {
     }
 
     /// A new group of the grouping values `values`, its first row numbered
-    /// `first`: `row`, or of a group of no rows none.
+    /// `first`, which is `row`, or none of a group of no rows.
     fn group(&self, first: u64, (values, key): (Row, Vec<u8>), row: Option<&Row>) -> Result<Group> {
         let picks = match row {
             Some(row) => picks(&self.spec.aggs, row, &self.runner)?,
@@ -194,7 +198,7 @@ impl Grouper {
 
     /// The groups of `input`, from memory if they fit the work area, else
     /// merged from runs. Without GROUP BY, there is a single group even of
-    /// no rows ([X3.135-1986 §5.23 GR1, §5.25 GR1]); and the seeds are
+    /// no rows ([X3.135-1986 §5.23 GR1, §5.25 GR1]), and the seeds are
     /// groups too, made first, numbered before the rows, in the first pass,
     /// which holds them whatever else it holds.
     fn grouped(&mut self, input: RowIter) -> Result<RowIter> {
@@ -250,7 +254,7 @@ impl Grouper {
             let (n, row) = match r? {
                 Seeded::Seed(n, values) => {
                     let key = group_key(&self.spec, &values)?;
-                    bytes = bytes.saturating_add(key.len()).saturating_add(row_bytes(&values));
+                    bytes = bytes.saturating_add(group_bytes(&key, &values));
                     if let Entry::Vacant(vacant) = found.entry(key) {
                         let kept = vacant.key().clone();
                         vacant.insert(self.group(n, (values, kept), None)?);
@@ -260,7 +264,7 @@ impl Grouper {
                 Seeded::Row(n, row) => (n, row),
             };
             let values: Row = self.spec.groups.iter().map(|&c| column(&row, c).cloned()).collect::<Result<_>>()?;
-            // One look-up of the key a row: its group found, or made.
+            // One look-up of the key of a row finds its group, or makes it.
             let group = match found.entry(group_key(&self.spec, &values)?) {
                 Entry::Occupied(occupied) => occupied.into_mut(),
                 Entry::Vacant(vacant) => {
@@ -268,7 +272,7 @@ impl Grouper {
                         overflow.push(vacant.key(), &numbered(n, &row, self.work.lobs()), &mut self.work)?;
                         continue;
                     }
-                    bytes = bytes.saturating_add(vacant.key().len()).saturating_add(row_bytes(&values));
+                    bytes = bytes.saturating_add(group_bytes(vacant.key(), &values));
                     bytes = bytes.saturating_add(self.spec.aggs.len().saturating_mul(STATE_BYTES));
                     let kept = vacant.key().clone();
                     vacant.insert(self.group(n, (values, kept), Some(&row))?)
@@ -290,6 +294,13 @@ impl Grouper {
         }
         run.into_records()
     }
+}
+
+/// The bytes a group of key `key` and values `values` holds of the work
+/// area beside its set functions. Its key is held twice, as the key it is
+/// found by and in the group, for its DISTINCT set functions.
+fn group_bytes(key: &[u8], values: &Row) -> usize {
+    key.len().saturating_mul(2).saturating_add(row_bytes(values))
 }
 
 /// The set functions of a new group, fed nothing.
@@ -325,7 +336,7 @@ fn feed(aggs: &[AggCall], group: &mut Group, row: &Row, fed: &mut Fed<'_>) -> Re
                     sorting.push((*first, n), (d.order, pick), v)?;
                     continue;
                 }
-                // The group's key, the function's place, and the value: one
+                // The group's key, the function's place, and the value make one
                 // key for each value each function of each group took.
                 let taken = || {
                     scratch.clear();
@@ -343,8 +354,8 @@ fn feed(aggs: &[AggCall], group: &mut Group, row: &Row, fed: &mut Fed<'_>) -> Re
     Ok(())
 }
 
-/// What a set function takes of a row: nothing, its filter not true of
-/// it; the row, counted by COUNT(*); or its argument's value.
+/// What a set function takes of a row. It is nothing, its filter not true
+/// of it, or the row, counted by COUNT(*), or its argument's value.
 pub(super) enum Argument {
     Passed,
     Counted,
@@ -353,9 +364,9 @@ pub(super) enum Argument {
 
 /// What the set function `a` takes of `row`, as a streamed grouping
 /// feeds it (`group/streamed.rs`), its argument computed by
-/// `runner`: [ISO/IEC 9075-2:2023 §10.9 GR4] nothing of a row its filter is
-/// not true of, the argument not computed; [ISO/IEC 9075:1992 §6.5 GR1b] a
-/// null argument warns as it is eliminated.
+/// `runner`. It is nothing of a row its filter is not true of, the argument
+/// not computed [ISO/IEC 9075-2:2023 §10.9 GR4]. A null argument warns as
+/// it is eliminated [ISO/IEC 9075:1992 §6.5 GR1b].
 pub(super) fn argument(a: &AggCall, row: &Row, runner: &Runner) -> Result<Argument> {
     if !admitted(a.filter.as_ref(), row, runner)? {
         return Ok(Argument::Passed);
@@ -369,7 +380,8 @@ pub(super) fn argument(a: &AggCall, row: &Row, runner: &Runner) -> Result<Argume
 }
 
 /// [ISO/IEC 9075-2:2023 §10.9 GR4] Whether a set function of the filter
-/// `filter` aggregates `row`: the filter true of it, or none written.
+/// `filter` aggregates `row`, which it does if the filter is true of it or
+/// none is written.
 pub(super) fn admitted(filter: Option<&Cond>, row: &Row, runner: &Runner) -> Result<bool> {
     match filter {
         None => Ok(true),
@@ -377,7 +389,7 @@ pub(super) fn admitted(filter: Option<&Cond>, row: &Row, runner: &Runner) -> Res
     }
 }
 
-/// The row of a finished group: its grouping values, then each set
+/// The row of a finished group, its grouping values and then each set
 /// function's result, of `aggs`, of an inverse distribution function of
 /// its values read from `sorted`.
 fn finished(Group { first, values: mut row, states, picks, .. }: Group, aggs: &[AggCall], mut sorted: Option<&mut Sorted>) -> Result<Row> {
@@ -390,9 +402,9 @@ fn finished(Group { first, values: mut row, states, picks, .. }: Group, aggs: &[
     Ok(row)
 }
 
-/// [X3.135-1986 §5.8 GR1, GR2] Whether `v` joins the argument of a set function:
-/// a null never does, and for DISTINCT each value joins only once (`first`
-/// tells whether this is its first time, and keeps it).
+/// [X3.135-1986 §5.8 GR1, GR2] Whether `v` joins the argument of a set
+/// function. A null never does, and for DISTINCT each value joins only
+/// once (`first` tells whether this is its first time, and keeps it).
 fn joins_argument(distinct: bool, v: &Value, first: impl FnOnce() -> Result<bool>) -> Result<bool> {
     if v.is_null() {
         return Ok(false);
@@ -403,7 +415,7 @@ fn joins_argument(distinct: bool, v: &Value, first: impl FnOnce() -> Result<bool
     first()
 }
 
-// Unit tests: the set-function argument decision, and groups made before
+// Unit tests of the set-function argument decision, and of groups made before
 // any row (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -414,14 +426,14 @@ mod tests {
     use crate::value::Decimal;
     use std::sync::Arc;
 
-    /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.13 GR2a] a seed is a
-    /// group even of no rows, its set functions fed nothing; rows of its
-    /// values feed it, no second group made of them; rows of others make
-    /// groups after it.
+    /// Verifies: [ISO/IEC 9075-2:2023 §7.13 GR2a] (Feature T431) a seed is a
+    /// group even of no rows, its set functions fed nothing. Rows of its
+    /// values feed it, and no second group is made of them. Rows of others
+    /// make groups after it.
     ///
     /// Decision: a seed's key is or is not that of a row. Each row set
-    /// changes the outcome alone: none, one of the seed's key, one of
-    /// another key.
+    /// changes the outcome alone, which are none, one of the seed's key,
+    /// and one of another key.
     #[test]
     fn seeds_are_groups_even_of_no_rows() {
         let db = Arc::new(State::with_builtins(Box::new(MemoryCatalog::default())));
@@ -440,14 +452,24 @@ mod tests {
         assert_eq!(grouped(vec![vec![int(5)]]), [format!("{nine},{:?}", int(0)), format!("{five},{:?}", int(1))]);
     }
 
-    /// Verifies: [X3.135-1986 §5.23 GR1, §5.25 GR1] RULES.md D785: a
+    /// Verifies: [DESIGN] RULES.md D38. A group's key counts against the work
+    /// area once for each copy held, the map's and the group's. Regression test
+    /// (R-TEST-7).
+    #[test]
+    fn both_copies_of_a_key_are_counted() {
+        let values: Row = vec![Value::Null];
+        assert_eq!(group_bytes(&[], &values), row_bytes(&values));
+        assert_eq!(group_bytes(&[1, 2, 3], &values), row_bytes(&values).saturating_add(6));
+    }
+
+    /// Verifies: [X3.135-1986 §5.23 GR1, §5.25 GR1] RULES.md D785 a
     /// grouping by no column, made before no row, of set functions none
     /// DISTINCT, is its one group, made whole. Of no rows too, its set
-    /// functions fed nothing; any grouping column, seed or DISTINCT set
+    /// functions are fed nothing. Any grouping column, seed or DISTINCT set
     /// function makes it by key.
     ///
     /// Decision: `!groups.is_empty() || !seeds.is_empty() || alone`. MC/DC:
-    /// all false (whole), then each true alone (by key).
+    /// all false (whole), and then each true alone (by key).
     #[test]
     fn a_grouping_by_no_column_is_made_whole() {
         let db = Arc::new(State::with_builtins(Box::new(MemoryCatalog::default())));
@@ -482,10 +504,11 @@ mod tests {
     }
 
     /// Verifies: [X3.135-1986 §5.8 GR1, GR2] nulls never join a set function's
-    /// argument; without DISTINCT every other value does, with DISTINCT once.
+    /// argument. Without DISTINCT every other value does, with DISTINCT once.
     ///
-    /// Decisions `v.is_null()` then `!distinct`. Each changes the outcome alone:
-    /// null vs value (with and without DISTINCT); DISTINCT vs not, on a repeat.
+    /// Decisions `v.is_null()` then `!distinct`. Each changes the outcome
+    /// alone, null against a value (with and without DISTINCT), and
+    /// DISTINCT against none, on a repeat.
     #[test]
     fn values_join_the_argument_once_per_distinct() {
         let one = Value::Exact(Decimal::new(1, 0));

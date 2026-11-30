@@ -1,9 +1,9 @@
 //! How fast path search runs on a random directed graph of 100,000
-//! vertices and 1,000,000 edges held in memory: BFS of ANY SHORTEST from
-//! one start to every vertex, on one worker and level by level on four;
-//! BiBFS between pairs of vertices; and MS-BFS from 256 starts, 64 at once,
-//! to 1,000 ends, on one worker and in morsels on four (RULES.md
-//! R-BENCH-1).
+//! vertices and 1,000,000 edges held in memory. BFS of ANY SHORTEST runs
+//! from one start to every vertex, on one worker and level by level on
+//! four. BiBFS runs between pairs of vertices. MS-BFS runs from 256
+//! starts, 64 at once, to 1,000 ends, on one worker and in morsels on four
+//! (RULES.md R-BENCH-1).
 
 use std::hint::black_box;
 
@@ -26,7 +26,7 @@ const ENDS: u64 = 1_000;
 /// Thread counts.
 const THREADS: [usize; 2] = [1, 4];
 
-/// The graph: each vertex's edges to vertices scattered over all.
+/// The graph, each vertex's edges going to vertices scattered over all.
 fn graph() -> (InMemoryGraph, Vec<ElementId>) {
     let mut g = InMemoryGraph::new();
     let vertices: Vec<ElementId> = (0..VERTICES).map(|_| g.vertex(0, &[])).collect();

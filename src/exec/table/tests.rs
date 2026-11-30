@@ -17,9 +17,9 @@ fn table(width: usize) -> GroupTable {
     GroupTable::new(width, &[], &Seed::fixed(0x5EED), usize::MAX)
 }
 
-/// Verifies: [DESIGN] (RULES.md D356) a key's hash is one of its value,
-/// whatever vector holds it: of a batch's integers, numbers and texts,
-/// nulls among them, of values, and of a key of no column.
+/// Verifies: [DESIGN] (RULES.md D356) A key's hash is one of its value, whatever
+/// vector holds it: of a batch's integers, numbers and texts, nulls among them,
+/// of values, and of a key of no column.
 #[test]
 fn keys_hash_alike_in_any_vector() {
     let seed = Seed::fixed(7);
@@ -51,11 +51,11 @@ fn keys_hash_alike_in_any_vector() {
     assert_eq!(none, vec![hash_values(&seed, &[]); 4]);
 }
 
-/// Verifies: [DESIGN] (RULES.md D573) a key's hash is XXH3-64 by the
-/// seed: a word's of its 8 bytes, a text's of its bytes less its trailing
-/// spaces, a key of two columns that of the 16 bytes of their hashes; and
-/// texts coded by a dictionary hash as their entries, nulls as null,
-/// of fewer rows than entries and of more.
+/// Verifies: [DESIGN] (RULES.md D573) A key's hash is XXH3-64 by the seed: a
+/// word's of its 8 bytes, a text's of its bytes less its trailing spaces, a key
+/// of two columns that of the 16 bytes of their hashes; and texts coded by a
+/// dictionary hash as their entries, nulls as null, of fewer rows than entries
+/// and of more.
 #[test]
 fn keys_hash_by_xxh3_in_any_vector() {
     use crate::hash::xxhash::xxh3_64_with_seed;
@@ -80,9 +80,9 @@ fn keys_hash_by_xxh3_in_any_vector() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D356) groups are found as their keys'
-/// bytes are equal, numbered in the order they were made, each finished
-/// with its first row's number and first value, past the slots' growth.
+/// Verifies: [DESIGN] (RULES.md D356) Groups are found as their keys' bytes are
+/// equal, numbered in the order they were made, each finished with its first
+/// row's number and first value, past the slots' growth.
 #[test]
 fn groups_are_found_in_the_order_made() {
     let mut groups = table(2);
@@ -110,11 +110,11 @@ fn groups_are_found_in_the_order_made() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D357) keys whose hashes all collide make
-/// a probe past `MAX_PROBE`, and the table hashes its keys by SipHash
-/// keyed by its seed from then on: every group is found again, in the
-/// order made, and new groups are made after them. Keys equal never
-/// collide, so the probe bound is what turns it, not their count.
+/// Verifies: [DESIGN] (RULES.md D357) Keys whose hashes all collide make a probe
+/// past `MAX_PROBE`, and the table hashes its keys by SipHash keyed by its seed
+/// from then on: every group is found again, in the order made, and new groups
+/// are made after them. Keys equal never collide, so the probe bound is what
+/// turns it, not their count.
 #[test]
 fn colliding_keys_turn_the_table_keyed() {
     let mut groups = table(1);
@@ -138,10 +138,10 @@ fn colliding_keys_turn_the_table_keyed() {
     assert!(!spread.is_keyed());
 }
 
-/// Verifies: [DESIGN] (RULES.md D356) a table kept to its first groups
-/// finds those as before and no other, makes new ones after them, gives
-/// back the room of the others, its slots' too, and is full only of a
-/// group past its limit, never empty.
+/// Verifies: [DESIGN] (RULES.md D356) A table kept to its first groups still
+/// finds those and no other, makes new ones after them, gives back the room of
+/// the others, its slots' too, and is full only of a group past its limit, never
+/// empty.
 #[test]
 fn a_table_truncated_keeps_its_first_groups() {
     let mut groups = GroupTable::new(1, &[], &Seed::fixed(1), 1);
@@ -165,13 +165,12 @@ fn a_table_truncated_keeps_its_first_groups() {
     assert_eq!(bytes, expected);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.2] (RULES.md D1183) a
-/// seed that says a key's column is grouped unpadded hashes its strings
-/// whole and its tables compare them so: `'a'` and `'a '` hash apart and
-/// are two groups, of a vector of texts, of a dictionary's and of values
-/// alike, where the plain seed makes them one; the column beside it, not
-/// said so, still groups padded; and keys frozen for another thread keep
-/// comparing so.
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] (Feature F690) (RULES.md D1183) A seed
+/// that says a key's column is grouped unpadded hashes its strings whole and its
+/// tables compare them so: `'a'` and `'a '` hash apart and are two groups, of a
+/// vector of texts, of a dictionary's and of values alike, where the plain seed
+/// makes them one; the column beside it, not said so, still groups padded; and
+/// keys frozen for another thread keep comparing so.
 #[test]
 fn keys_grouped_unpadded_tell_trailing_spaces_apart() {
     let plain = Seed::fixed(7);
@@ -213,8 +212,9 @@ fn keys_grouped_unpadded_tell_trailing_spaces_apart() {
     }
 }
 
-/// The hash of the exact number of `units` at `scale` as it was made
-/// before RULES.md D1351, by `Decimal::normalized` alone.
+/// The hash of the exact number of `units` at `scale` by
+/// `Decimal::normalized` alone, with none of the shortcuts of RULES.md
+/// D1351.
 fn exact_by_decimal(seed: &Seed, units: i128, scale: u32) -> u64 {
     let (units, scale) = Decimal::new(units, scale).normalized();
     if let (0, Ok(integer)) = (scale, i64::try_from(units)) {
@@ -225,13 +225,13 @@ fn exact_by_decimal(seed: &Seed, units: i128, scale: u32) -> u64 {
     seed.joined(seed.joined(seed.word(low), seed.word(high)), seed.word(u64::from(scale)))
 }
 
-/// Verifies: [DESIGN] RULES.md D1351, D356: an exact number hashes as its
-/// normalized form did by `Decimal::normalized`, whole numbers and units
-/// within 64 bits normalized apart from it: of every scale from 0 to 38,
-/// of zero, of units with trailing zeros and without, negative ones, the
-/// least and greatest within 64 bits and the units just past them. So
-/// values of mixed scales hash alike as they compare, 5, 5.0 and 5.00,
-/// and one of units past 64 bits as the same value within them.
+/// Verifies: [DESIGN] (RULES.md D1351, D356) An exact number hashes as its
+/// normalized form does by `Decimal::normalized`, whole numbers and units within
+/// 64 bits normalized apart from it: of every scale from 0 to 38, of zero, of
+/// units with trailing zeros and without, negative ones, the least and greatest
+/// within 64 bits and the units just past them. So values of mixed scales hash
+/// alike as they compare, 5, 5.0 and 5.00, and one of units past 64 bits as the
+/// same value within them.
 #[test]
 fn an_exact_number_hashes_as_its_normalized_form() {
     let seed = Seed::fixed(0x5EED);

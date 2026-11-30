@@ -1,5 +1,6 @@
 //! `turboreld`'s commands on a database no server holds, run as a
-//! process: its release, users, reseal, rekey and a backup verified.
+//! process. They are its release, users, reseal, rekey and a backup
+//! verified.
 
 use std::io::Write;
 use std::process::{Command, Output, Stdio};
@@ -24,12 +25,12 @@ fn said(run: &Output) -> (String, String) {
     (String::from_utf8_lossy(&run.stdout).into_owned(), String::from_utf8_lossy(&run.stderr).into_owned())
 }
 
-/// Verifies: [DESIGN] RULES.md D42: `turboreld --version` prints the
-/// release; `user add` reads the password from standard input when it is
-/// no terminal, and `user list` shows the user, the owner marked; `rekey`
-/// writes the database's files again; `reseal` of a table there is not
-/// fails, saying why (SQLCODE -103) after the diagnostics; `--verify-backup` of a target that holds no backup
-/// fails, saying why.
+/// Verifies: [DESIGN] RULES.md D42. `turboreld --version` prints the
+/// release. `user add` reads the password from standard input when it is
+/// no terminal, and `user list` shows the user. `rekey` writes the
+/// database's files again. `reseal` of a table that is not there fails,
+/// saying why (SQLCODE -103) after the diagnostics. `--verify-backup` of a
+/// target that holds no backup fails, saying why.
 #[test]
 fn the_commands_run_as_a_process() {
     let version = program(&["--version"], "");

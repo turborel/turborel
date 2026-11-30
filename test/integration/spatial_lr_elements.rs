@@ -1,7 +1,7 @@
 //! The routines of linear elements, position expressions, measures,
 //! start values and LRMs in SQL [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
 //! §15.1 to §15.8], and casts to the linear referencing types, called
-//! through SQL: what each returns, and the SQLSTATE of each exception
+//! through SQL. It covers what each returns, and the SQLSTATE of each exception
 //! condition it raises.
 
 use turborel::db::{Database, Session};
@@ -20,7 +20,7 @@ fn session() -> (Database, Session) {
     (db, a)
 }
 
-/// Checks each case: the value of the expression on the left, or, of an
+/// Checks each case, the value of the expression on the left, or, of an
 /// expected text starting "ERR ", the SQLSTATE it raises.
 fn check(a: &Session, cases: &[(&str, &str)]) {
     for (expr, expected) in cases {
@@ -46,7 +46,7 @@ const FEATURE: &str = "ST_LRFEATURE(2, 1, ST_LRMEASURE(0), 'road', CAST(NULL AS 
 const LRM: &str = "ST_LRM(1, 'km', 'absolute', 'metre', CAST(NULL AS VARCHAR(5) ARRAY[1]))";
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.2.2 to §15.2.6,
-/// §15.4] a linear element's observers and mutators: a changed default
+/// §15.4] a linear element's observers and mutators. A changed default
 /// measure raises the warning 01F82; a null measure or LRM identifier
 /// raises 2FF03, of a null SELF too; a curve of a point 2FF08.
 #[test]
@@ -158,9 +158,11 @@ fn position_routines_15_6() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.7, §15.8] the
-/// observers and mutators of ST_LRMeasure and ST_StartValue: a null
-/// measure raises 2FF03 and an unsupported unit 2FF14; an LRM identifier
-/// not an integer raises 22000 and one out of the range of INTEGER 22003.
+/// observers and mutators of ST_LRMeasure and ST_StartValue. A null
+/// measure raises 2FF03 and an unsupported unit 2FF14. An LRM identifier
+/// is assigned to its INTEGER parameter [ISO/IEC 9075-2:2023 §9.18 GR4c
+/// i], its fraction dropped, and one out of the range of INTEGER raises
+/// 22003. A regression test. A number with a fraction raised 22000.
 #[test]
 fn measure_and_start_value_routines_15_7() {
     let (_db, a) = session();
@@ -177,14 +179,16 @@ fn measure_and_start_value_routines_15_7() {
             (&format!("{s}.ST_MEASURE()"), "MEASURE 5"),
             (&format!("{s}.ST_MEASURE(ST_LRMEASURE(6))"), "(LRMID 1, 6)"),
             (&format!("{s}.ST_MEASURE(CAST(NULL AS ST_LRMEASURE))"), "ERR 2FF03"),
-            ("ST_STARTVALUE(1e10, ST_LRMEASURE(5))", "ERR 22000"),
+            ("ST_STARTVALUE(1e10, ST_LRMEASURE(5))", "ERR 22003"),
+            ("ST_STARTVALUE(7.9, ST_LRMEASURE(5))", "(LRMID 7, 5)"),
+            ("ST_STARTVALUE(7e0, ST_LRMEASURE(5))", "(LRMID 7, 5)"),
             ("ST_STARTVALUE(CAST(3000000000 AS BIGINT), ST_LRMEASURE(5))", "ERR 22003"),
         ],
     );
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.1.5 to
-/// §15.1.10] an LRM's type, constraints and offsets: setting the offset
+/// §15.1.10] an LRM's type, constraints and offsets. Setting the offset
 /// unit gives the default directions; a direction with no offset unit
 /// raises 2FF89.
 #[test]
@@ -210,7 +214,7 @@ fn lrm_offset_routines_15_1() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.14, ISO/IEC
-/// 9075-2:2023 §9.2 SR2, §9.18 SR10b] a character string casts to the
+/// 9075-2:2023 §9.2 SR3, §9.18 SR10b] a character string casts to the
 /// value of its text, a value to its own type, and the null value to any;
 /// a value of another type raises 2FF08; a call no routine takes 42000.
 #[test]
@@ -236,7 +240,7 @@ fn casts_to_linear_referencing_types() {
 #[test]
 fn define_lrm_arguments_and_array_limits() {
     let (_db, a) = session();
-    let definition = "'LRM LRMID 1, LRMNAME \"km\", LRMTYPE \"absolute\", LRMUOM \"metre\"'";
+    let definition = "'LRMID 1, LRMNAME \"km\", LRMTYPE \"absolute\", LRMUOM \"metre\"'";
     let unnamed = format!("CALL ST_DEFINELRM(CAST(NULL AS VARCHAR(5)), 1, 'ACME', 7, {definition}, 'd')");
     assert_eq!(a.run(&unnamed).unwrap_err().sqlstate().as_str(), "23000");
     let half = format!("CALL ST_DEFINELRM('Y', 1, 'ACME', CAST(NULL AS INTEGER), {definition}, 'd')");

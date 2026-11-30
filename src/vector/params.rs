@@ -1,17 +1,17 @@
-//! \[EXTENSION\] A VECTOR type's parameters (design document §3.1):
-//! `VECTOR`, `VECTOR(dims)` and `VECTOR(dims, format [, layout])`, kept
-//! in the two unsigned integers a type beyond the standard has (RULES.md
-//! D53).
+//! \[EXTENSION\] A VECTOR type's parameters (design document §3.1). They
+//! are `VECTOR`, `VECTOR(dims)` and `VECTOR(dims, format [, layout])`,
+//! kept in the two unsigned integers a type beyond the standard has
+//! (RULES.md D53).
 //!
 //! The first is the dimension count, 0 for `*`. The second, if written,
 //! is the format's code (`Element::code`), 0 for `*`, plus `LAYOUT_STEP`
 //! for SPARSE. With no parameters every dimension count and format is
 //! taken (R3.1), and either layout. A plain VECTOR parameter of a routine
 //! must take a sparse vector of more dimensions than a dense one may
-//! have, so DENSE is fixed only where written. With the count alone the
-//! format is FLOAT32 and the layout DENSE (R3.2). The parser reads `*` and the words through
-//! `param_word`, then folds a third parameter into the second with
-//! `pack_params`.
+//! have, so plain VECTOR does not fix DENSE. With the count alone the
+//! format is FLOAT32 and the layout DENSE (R3.2). The parser reads `*`
+//! and the words through `param_word`. It then folds a third parameter
+//! into the second with `pack_params`.
 
 use super::build::dims_fault;
 use super::kind::VECTOR_KIND;
@@ -37,7 +37,7 @@ pub const LAYOUT_STEP: u32 = 256;
 const STAR: &str = "*";
 /// The parameters' encoding in the catalog.
 const VERSION: u8 = 1;
-/// The most written parameters: dimension count, format and layout.
+/// The most written parameters, the dimension count, format and layout.
 const MOST_WRITTEN: usize = 3;
 
 /// What a VECTOR type fixes.
@@ -55,8 +55,9 @@ pub struct Shape {
 pub(crate) const OPEN: Shape = Shape { dims: None, element: None, layout: None };
 
 /// The value a word or `*` written as parameter `at` (from 0) stands for,
-/// if one: `*` for the dimension count or format, a format's name for
-/// the format, DENSE or SPARSE for the layout, in any case (R3.3).
+/// if it stands for one. `*` may be the dimension count or format, a
+/// format's name the format, and DENSE or SPARSE the layout, in any case
+/// (R3.3).
 pub fn param_word(at: usize, word: &str) -> Option<u32> {
     let star = word.trim() == STAR;
     match at {
@@ -76,8 +77,8 @@ pub fn param_word(at: usize, word: &str) -> Option<u32> {
 }
 
 /// The stored parameters of `written`, each as a number or as
-/// `param_word` gave it: a third, the layout, folded into the second.
-/// A dimension count of 0 is refused, as `*` is stored as ANY (R3.4).
+/// `param_word` gave it. A third, the layout, is folded into the second.
+/// A dimension count of 0 is refused, because `*` is stored as ANY (R3.4).
 pub fn pack_params(written: &[u32]) -> Option<Vec<u32>> {
     let mut packed = match written {
         [dims, format, layout] => vec![*dims, format.checked_add(*layout)?],
@@ -165,7 +166,7 @@ pub fn shape_of(t: &DataType) -> Option<Shape> {
 }
 
 /// A dense column's dimension count and format, if `t` is a VECTOR type
-/// fixing both: as a vector index needs (R3.6, R10.3).
+/// fixing both, as a vector index needs (R3.6, R10.3).
 pub fn fixed_shape(t: &DataType) -> Option<(u32, Element)> {
     let s = shape_of(t)?;
     match s.layout? {

@@ -1,14 +1,14 @@
 //! \[DESIGN\] A stable merge sort of places, by a comparison that may find
 //! two values not comparable (RULES.md D580). The standard library's sort
 //! may panic on a comparison that is no total order (R-ERR-1), which a
-//! comparison of values of kinds that do not compare would be; this one
+//! comparison of values of kinds that do not compare would be. This one
 //! never does, and says whether every comparison it made was of values
 //! that compare, so the range join holds only an order it can search.
 
 use std::cmp::Ordering;
 
-/// `0..n` in the order `compare` gives, equal places in their own order;
-/// none if `compare` found two values not comparable.
+/// `0..n` in the order `compare` gives, equal places in their own order,
+/// or none if `compare` found two values not comparable.
 pub(super) fn sorted(n: usize, compare: &mut dyn FnMut(usize, usize) -> Option<Ordering>) -> Option<Vec<usize>> {
     let mut places: Vec<usize> = (0..n).collect();
     let mut spare: Vec<usize> = Vec::with_capacity(n);
@@ -28,8 +28,8 @@ pub(super) fn sorted(n: usize, compare: &mut dyn FnMut(usize, usize) -> Option<O
     Some(places)
 }
 
-/// The places of `first` and `second`, each in order, merged onto `out`:
-/// of equal ones, `first`'s before. None if two are not comparable.
+/// The places of `first` and `second`, each in order, merged onto `out`,
+/// of equal ones `first`'s before. None if two are not comparable.
 fn merge(
     (first, second): (&[usize], &[usize]),
     out: &mut Vec<usize>,
@@ -51,7 +51,7 @@ fn merge(
 }
 
 /// The first place of `places` past those `below` is true of, which must
-/// be a prefix of them: none if it is not known of one.
+/// be a prefix of them, or none if it is not known of one.
 pub(super) fn first(places: std::ops::Range<usize>, below: &mut dyn FnMut(usize) -> Option<bool>) -> Option<usize> {
     let (mut low, mut high) = (places.start, places.end);
     while low < high {
@@ -69,7 +69,7 @@ pub(super) fn first(places: std::ops::Range<usize>, below: &mut dyn FnMut(usize)
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D580: places are sorted stably by their
+    /// Verifies: [DESIGN] (RULES.md D580) places are sorted stably by their
     /// values, and a comparison that finds two values not comparable makes
     /// none.
     #[test]
@@ -82,7 +82,7 @@ mod tests {
         assert_eq!(sorted(3, &mut |a, b| (a != 2 && b != 2).then(|| a.cmp(&b))), None);
     }
 
-    /// Verifies: [DESIGN] RULES.md D580: the first place past a prefix is
+    /// Verifies: [DESIGN] (RULES.md D580) the first place past a prefix is
     /// found by halving, none if a value is not comparable.
     #[test]
     fn finds_the_end_of_a_prefix() {

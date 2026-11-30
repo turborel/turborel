@@ -33,7 +33,7 @@ CURRENT_TRANSFORM_GROUP_FOR_TYPE a type's group, that of the type
 itself if it has one, else of its nearest supertype that does, else the
 default group, else the empty string.
 
-No host language or external routine of turborel uses a transform, so
+No host language or external routine of Turborel uses a transform, so
 the names choose no function. They are kept for the programs that read
 them.
 
@@ -85,7 +85,8 @@ turborel: SQLCODE -301 (SQLSTATE 0S000): 'TWO WORDS' is no <group name> [ISO/IEC
 
 ## STANDARD
 
-ISO/IEC 9075-2:2023 §19.12, §19.13, §6.4, Feature S241. See
+ISO/IEC 9075-2:2023 §19.9, the `<set transform group statement>`, and
+§6.4, Feature S241. See
 [CONFORMANCE.md](../../../CONFORMANCE.md#structured-types).
 
 ## SEE ALSO

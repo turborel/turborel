@@ -1,4 +1,4 @@
-//! The first pass of recovery, analysis (RULES.md D25): which
+//! The first pass of recovery, analysis (RULES.md D25). It finds which
 //! transactions committed and where, which rolled back, and which ranges
 //! of their changes undone statements cancelled.
 
@@ -17,8 +17,10 @@ pub(super) struct Analysis {
     /// Each transaction rolled back, and where its abort record is.
     pub(super) rolled_back: HashMap<TxId, Lsn>,
     /// For each transaction, the ranges of positions its undone statements
-    /// cancelled: from the statement's first change to its undo record.
+    /// cancelled. Each runs from the statement's first change to its undo
+    /// record.
     pub(super) cancelled: HashMap<TxId, Vec<(Lsn, Lsn)>>,
+    /// Each transaction that changed a row or a large object, or ended.
     pub(super) transactions: HashSet<TxId>,
     /// The highest transaction id or timestamp read.
     pub(super) highest: u64,
@@ -26,9 +28,9 @@ pub(super) struct Analysis {
 
 impl Analysis {
     /// Whether recovery redoes or undoes every change of transaction `tx`
-    /// to a table whose pages hold every change logged before `durable`:
-    /// it read its changes, and it did not commit, or committed at or
-    /// after `durable` (RULES.md D533).
+    /// to a table whose pages hold every change logged before `durable`. It
+    /// does if it read the changes, and the transaction did not commit or
+    /// committed at or after `durable` (RULES.md D533).
     pub(super) fn redoes(&self, tx: TxId, durable: Lsn) -> bool {
         self.transactions.contains(&tx) && self.committed.get(&tx).is_none_or(|&at| at >= durable)
     }
@@ -43,7 +45,7 @@ impl Analysis {
                 self.transactions.insert(record.tx);
             }
             Change::StatementUndone { from } => self.cancelled.entry(record.tx).or_default().push((*from, lsn)),
-            // A transaction counts once it changed a row or ended; one that
+            // A transaction counts once it changed a row or ended. One that
             // only defined an index does neither.
             Change::Abort => {
                 self.rolled_back.insert(record.tx, lsn);
@@ -85,15 +87,15 @@ impl Analysis {
         ranges.iter().find(|&&(from, to)| from <= change.lsn && change.lsn < to).map(|&(_, to)| to)
     }
 
-    /// Whether `change` stands: its transaction committed, and no undone
-    /// statement cancelled it.
+    /// Whether `change` stands. It does if its transaction committed and no
+    /// undone statement cancelled it.
     pub(super) fn stands(&self, change: &RowChange) -> bool {
         self.committed.contains_key(&change.tx) && self.cancelled_at(change).is_none()
     }
 
-    /// Where a change that does not stand was undone as the database ran:
-    /// its statement's undo record, or its transaction's abort record;
-    /// `None` if a crash interrupted it.
+    /// Where a change that does not stand was undone as the database ran.
+    /// That is its statement's undo record, or its transaction's abort
+    /// record. `None` if a crash interrupted it.
     pub(super) fn undone_at(&self, change: &RowChange) -> Option<Lsn> {
         self.cancelled_at(change).or_else(|| self.rolled_back.get(&change.tx).copied())
     }

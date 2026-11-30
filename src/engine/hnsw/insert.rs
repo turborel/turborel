@@ -1,16 +1,17 @@
-//! \[DESIGN\] HNSW insertion (Malkov and Yashunin, §4, Algorithm 1) and
-//! its neighbour selection by heuristic (Algorithm 4): a candidate is kept
-//! only if it is nearer the base than every neighbour kept before it, so
-//! the links reach out in different directions; extendCandidates adds the
-//! candidates' own neighbours first, keepPrunedConnections fills the list
+//! \[DESIGN\] HNSW insertion (Malkov and Yashunin, §4, Algorithm 1) and its
+//! neighbour selection by heuristic (Algorithm 4). A candidate is kept only
+//! if it is nearer the base than every neighbour kept before it, so the
+//! links reach out in different directions. extendCandidates adds the
+//! candidates' own neighbours first. keepPrunedConnections fills the list
 //! up to its most from those set aside.
 //!
-//! An insertion is planned, then published (R-ERR-4, `view`). Every
-//! layer's search and selection read the graph through a `Source`, with
-//! no lock held as the metric runs; then, under the lock, the node and
-//! its lists are added in one change, and its back edges where they fit.
-//! A neighbour whose list is full has it chosen again the same way: read,
-//! selected with no lock held, and written only if it is still as read.
+//! An insertion is planned and then published (R-ERR-4, `view`). Every
+//! layer's search and selection read the graph through a `Source`, with no
+//! lock held as the metric runs. Then, under the lock, the node and its
+//! lists are added in one change, and its back edges where they fit. A
+//! neighbour whose list is full has it chosen again the same way. The list
+//! is read, selected with no lock held, and written only if it is still as
+//! read.
 
 use std::mem::take;
 
@@ -23,20 +24,21 @@ use super::view::{Source, Step};
 /// How neighbours are chosen as nodes are linked.
 #[derive(Debug, Clone, Copy)]
 pub struct Build {
-    /// efConstruction: the candidates an insertion searches for.
+    /// efConstruction, the candidates an insertion searches for.
     pub ef_construction: usize,
     /// extendCandidates.
     pub extend: bool,
     /// keepPrunedConnections.
     pub keep_pruned: bool,
-    /// M: the most neighbours a node keeps on an upper layer.
+    /// M, the most neighbours a node keeps on an upper layer.
     pub m: usize,
-    /// M0: the most it keeps on layer 0.
+    /// M0, the most it keeps on layer 0.
     pub m0: usize,
 }
 
 impl Build {
-    /// The most neighbours a node keeps on `level`: M0 on layer 0, else M.
+    /// The most neighbours a node keeps on `level`, M0 on layer 0 and M
+    /// above.
     pub fn most(&self, level: u8) -> usize {
         if level == 0 { self.m0 } else { self.m }
     }
@@ -48,10 +50,10 @@ fn vector_at(vecs: &[f32], dims: usize, at: usize) -> &[f32] {
     vecs.get(at.saturating_mul(dims)..at.saturating_add(1).saturating_mul(dims)).unwrap_or_default()
 }
 
-/// SELECT-NEIGHBORS-HEURISTIC (Algorithm 4): of the candidates in
-/// `s.chosen`, sorted nearest `base` first, those kept, in `s.chosen`,
-/// and how many the heuristic kept, in `s.known`. If `fetched`, `s.vecs`
-/// holds their vectors already, found by `s.place`.
+/// SELECT-NEIGHBORS-HEURISTIC (Algorithm 4). The candidates are in
+/// `s.chosen`, sorted nearest `base` first. Those kept are left in
+/// `s.chosen`, and how many the heuristic kept goes in `s.known`. If
+/// `fetched`, `s.vecs` holds their vectors already, found by `s.place`.
 ///
 /// # Errors
 ///
@@ -78,8 +80,8 @@ pub fn select<S: Source>(
 }
 
 /// The heuristic's choice itself, over vectors fetched. Each pair is
-/// measured at most once: a candidate against each neighbour kept, until
-/// one is nearer it than the base is.
+/// measured at most once. A candidate is measured against each neighbour
+/// kept, until one is nearer it than the base is.
 fn heuristic(metric: &Metric, (dims, most, keep_pruned): (usize, usize, bool), s: &mut Scratch) {
     let Scratch { chosen, kept, pruned, vecs, place, kept_at, known, .. } = s;
     kept.clear();
@@ -105,7 +107,7 @@ fn heuristic(metric: &Metric, (dims, most, keep_pruned): (usize, usize, bool), s
     std::mem::swap(chosen, kept);
 }
 
-/// extendCandidates: each candidate's neighbours on `level` join them.
+/// extendCandidates. Each candidate's neighbours on `level` join them.
 fn extend<S: Source>(src: &mut S, metric: &Metric, base: &[f32], level: u8, s: &mut Scratch) -> Step<()> {
     let Scratch { visited, chosen, .. } = s;
     visited.begin(0);
@@ -122,9 +124,9 @@ fn extend<S: Source>(src: &mut S, metric: &Metric, base: &[f32], level: u8, s: &
     Ok(())
 }
 
-/// INSERT (Algorithm 1), planned: the lists of a node of `q` up to layer
-/// `level`, in `s.plan`, top layer first, chosen by searching from the
-/// entry; the entry searched from, `NONE` if the graph was empty.
+/// INSERT (Algorithm 1), planned. The lists of a node of `q` up to layer
+/// `level` go in `s.plan`, top layer first, chosen by searching from the
+/// entry. Gives the entry searched from, `NONE` if the graph was empty.
 ///
 /// # Errors
 ///
@@ -172,7 +174,7 @@ fn layers<S: Source>(
     Ok(())
 }
 
-/// What a node inserted stores: its floats, or its code.
+/// What a node inserted stores, its floats or its code.
 pub enum Payload<'a> {
     /// Full precision.
     Floats(&'a [f32]),
@@ -181,11 +183,12 @@ pub enum Payload<'a> {
 }
 
 impl Graph {
-    /// Publishes an insertion planned in `s.plan`: the node of `row` and
-    /// `hash`, up to layer `level`, storing `payload`, with its lists and
-    /// its back edges where they fit; those that do not are left in
-    /// `s.over`. Makes it the entry if it is the first or tops the
-    /// others. Calls no plug-in, so it is made under the lock.
+    /// Publishes an insertion planned in `s.plan`. It adds the node of
+    /// `row` and `hash`, up to layer `level`, storing `payload`, with its
+    /// lists and with its back edges where they fit. Those that do not fit
+    /// are left in `s.over`. It makes the node the entry if it is the first
+    /// or tops the others. It calls no plug-in, so it is made under the
+    /// lock.
     pub fn publish(&mut self, (row, hash, level): (u64, u64, u8), payload: &Payload<'_>, s: &mut Scratch) -> u32 {
         let id = match payload {
             Payload::Floats(v) => self.push((row, hash, 1), level, v),
@@ -210,11 +213,12 @@ impl Graph {
         id
     }
 
-    /// Makes node `e`'s list on `level` `s.chosen`'s ids, chosen again
-    /// with `new` among the candidates, if it is still `s.before`:
-    /// whether it was. The choice is first sheltered (`Graph::shelter`,
-    /// RULES.md D97), so it lets go of no node's last incoming edge on
-    /// layer 0; a node it must let go of all the same `new` links to.
+    /// Makes node `e`'s list on `level` the ids of `s.chosen`, chosen again
+    /// with `new` among the candidates, if the list is still `s.before`.
+    /// Gives whether it was. The choice is first sheltered
+    /// (`Graph::shelter`, RULES.md D97), so it lets go of no node's last
+    /// incoming edge on layer 0. A node it must let go of all the same is
+    /// linked from `new`.
     pub fn apply(&mut self, (e, level, new): (u32, u8, u32), s: &mut Scratch) -> bool {
         if self.links(e, level) != s.before.as_slice() {
             return false;
@@ -295,23 +299,23 @@ fn choose<S: Source>(
     }
     measured(metric, base, src.dims(), s);
     if !full {
-        // Room again, as another change shrank the list: the new node is
-        // added, nothing let go.
+        // Room again, as another change shrank the list. The new node is
+        // added, and nothing is let go.
         return Ok(());
     }
     select(src, metric, base, (level, build, true), s)
 }
 
 /// The heuristic's choice of a full list `before` and `new`, if `new` is
-/// one it sets aside, worked out from what the list keeps: `before`'s
-/// first `k` were kept, the rest set aside, each nearest `base` first.
-/// The heuristic weighs candidates nearest first, each against those kept
-/// before it, so one set aside changes no other's lot: the choice is the
-/// list with `new` among those set aside, less the farthest of them past
-/// the room. So it measures `new` against the kept nearer than it, and
-/// the base against as many of the list as place it, not every pair.
-/// Whether it was set aside, the choice then in `s.chosen`; `s.vecs` holds
-/// `before`'s vectors and then `new`'s.
+/// one it sets aside, worked out from what the list keeps. `before`'s first
+/// `k` were kept and the rest set aside, each nearest `base` first. The
+/// heuristic weighs candidates nearest first, each against those kept
+/// before it. So one set aside changes no other's lot, and the choice is
+/// the list with `new` among those set aside, less the farthest of them
+/// past the room. It so measures `new` against the kept nearer than it,
+/// and the base against as many of the list as place it, not every pair.
+/// Gives whether `new` was set aside, the choice then in `s.chosen`.
+/// `s.vecs` holds `before`'s vectors and then `new`'s.
 fn unkept(
     metric: &Metric,
     (base, before, k): (&[f32], &[u32], usize),

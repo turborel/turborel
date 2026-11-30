@@ -1,15 +1,15 @@
-//! \[DESIGN\] The graph a path search walks, whatever holds it: elements
-//! named by their element table and row, their labels, an edge's
-//! endpoints and cost, and the edges at a vertex in the orientations an
-//! edge pattern allows [GS §3, §6.3].
+//! \[DESIGN\] The graph a path search walks, whatever holds it. Its
+//! elements are named by their element table and row. It gives their
+//! labels, an edge's endpoints and cost, and the edges at a vertex in the
+//! orientations an edge pattern allows [GS §3, §6.3].
 //!
 //! A graph is a multigraph whose edges are directed or undirected
-//! [GS §3] [P1 §2]: each edge followed from a vertex is a `Hop`, saying
+//! [GS §3] [P1 §2]. Each edge followed from a vertex is a `Hop`, saying
 //! which way it was followed, so the seven orientations of an edge
 //! pattern [GS §6.3] are sets of ways.
 //!
 //! `IndexedGraph` is a view over element tables whose edges an
-//! `Adjacency` keeps, with a closure for an edge table it does not: the
+//! `Adjacency` keeps, with a closure for an edge table it does not. The
 //! search reads every graph through the same trait.
 
 use std::fmt;
@@ -26,7 +26,7 @@ pub type TableId = u32;
 /// The number of a label within its graph.
 pub type LabelId = u32;
 
-/// \[GS §5 R5.1\] An element's identity: its element table and its row,
+/// \[GS §5 R5.1\] An element's identity, its element table and its row,
 /// stable across updates. Its order is the order DETERMINISTIC_PATHS
 /// breaks ties by [GS §7.2 R7.2].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -85,21 +85,21 @@ const UNDIRECTED_BIT: u8 = 4;
 pub struct Orientation(u8);
 
 impl Orientation {
-    /// `<-[ ]-`: directed, pointing left.
+    /// `<-[ ]-`, directed, pointing left.
     pub const LEFT: Orientation = Orientation(LEFT_BIT);
-    /// `~[ ]~`: undirected.
+    /// `~[ ]~`, undirected.
     pub const UNDIRECTED: Orientation = Orientation(UNDIRECTED_BIT);
-    /// `-[ ]->`: directed, pointing right.
+    /// `-[ ]->`, directed, pointing right.
     pub const RIGHT: Orientation = Orientation(RIGHT_BIT);
-    /// `<~[ ]~`: left or undirected.
+    /// `<~[ ]~`, left or undirected.
     pub const LEFT_OR_UNDIRECTED: Orientation = Orientation(LEFT_BIT | UNDIRECTED_BIT);
-    /// `~[ ]~>`: undirected or right.
+    /// `~[ ]~>`, undirected or right.
     pub const UNDIRECTED_OR_RIGHT: Orientation = Orientation(UNDIRECTED_BIT | RIGHT_BIT);
-    /// `<-[ ]->`: left or right.
+    /// `<-[ ]->`, left or right.
     pub const LEFT_OR_RIGHT: Orientation = Orientation(LEFT_BIT | RIGHT_BIT);
-    /// `-[ ]-`: any orientation.
+    /// `-[ ]-`, any orientation.
     pub const ANY: Orientation = Orientation(LEFT_BIT | RIGHT_BIT | UNDIRECTED_BIT);
-    /// No way at all: the union of none.
+    /// No way at all, the union of none.
     pub const NONE: Orientation = Orientation(0);
 
     /// Whether it matches an edge followed `way`.
@@ -114,7 +114,7 @@ impl Orientation {
     }
 
     /// The orientation matching the edges this one matches, followed
-    /// from their other end: left and right swapped.
+    /// from their other end, so left and right are swapped.
     #[must_use]
     pub fn reversed(self) -> Orientation {
         let swapped = (self.0 & UNDIRECTED_BIT) | if self.allows(Way::Left) { RIGHT_BIT } else { 0 };
@@ -150,7 +150,7 @@ pub struct Hop {
     pub way: Way,
 }
 
-/// An edge's endpoints [GS §3]: an ordered pair if it is directed.
+/// An edge's endpoints [GS §3], an ordered pair if it is directed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Endpoints {
     /// Its source, or one end of an undirected edge.
@@ -162,7 +162,7 @@ pub struct Endpoints {
 }
 
 /// \[DESIGN\] How big a graph is, for a search's choice of algorithm and
-/// workers: an estimate, never read for a result.
+/// workers. It is an estimate, never read for a result.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GraphSize {
     /// Its vertices.
@@ -190,8 +190,8 @@ pub trait GraphView: Send + Sync {
     fn hops(&self, vertex: ElementId, orientation: Orientation, out: &mut Vec<Hop>) -> Result<()>;
 
     /// Pushes onto `out`, for each of `asked` in order, the hops `hops`
-    /// gives of its vertex and orientation, in any order: a frontier
-    /// expanded at once, which a view may read in one pass.
+    /// gives of its vertex and orientation, in any order. A frontier is
+    /// expanded at once, so a view may read it in one pass.
     ///
     /// # Errors
     ///
@@ -227,9 +227,9 @@ pub trait GraphView: Send + Sync {
     fn cost(&self, edge: ElementId) -> Result<f64>;
 }
 
-/// \[DESIGN\] An edge table of an `IndexedGraph`: its endpoints' vertex
-/// tables, whether its edges are directed, and the adjacency an index
-/// keeps of it, if one does.
+/// \[DESIGN\] An edge table of an `IndexedGraph`. It holds its endpoints'
+/// vertex tables, whether its edges are directed, and the adjacency an
+/// index keeps of it, if one does.
 #[derive(Clone)]
 pub struct EdgeTable {
     /// Its number in the graph.
@@ -245,9 +245,9 @@ pub struct EdgeTable {
 }
 
 /// \[DESIGN\] What an `IndexedGraph` reads of its element tables' rows,
-/// which the executor provides: the key of a vertex, the row of a key,
-/// whether an edge row is visible to the reader, an element's labels, an
-/// edge's endpoints and cost.
+/// which the executor provides. That is the key of a vertex, the row of a
+/// key, whether an edge row is visible to the reader, an element's labels,
+/// and an edge's endpoints and cost.
 pub trait ElementRows: Send + Sync {
     /// The key of vertex `vertex`, as its edges' adjacency names it.
     ///
@@ -261,8 +261,8 @@ pub trait ElementRows: Send + Sync {
     ///
     /// Any error reading the table.
     fn vertex(&self, table: TableId, key: &Key) -> Result<Option<RowId>>;
-    /// Whether the reader sees edge `edge`'s row: an adjacency's entries
-    /// may be of versions it does not (RULES.md D34).
+    /// Whether the reader sees edge `edge`'s row. An adjacency's entries
+    /// may be of versions it does not (RULES.md D141).
     ///
     /// # Errors
     ///
@@ -289,9 +289,14 @@ pub trait ElementRows: Send + Sync {
 }
 
 /// \[DESIGN\] The steps of an edge table no adjacency keeps, found by the
-/// caller some other way, as a scan of the edge table would: the edges of
-/// `table` at the vertex of key `vertex`, in `direction`.
+/// caller some other way, as a scan of the edge table would. They are the
+/// edges of `table` at the vertex of key `vertex`, in `direction`.
 pub type Fallback = Arc<dyn Fn(&EdgeTable, &Key, Direction, &mut Vec<Step>) -> Result<()> + Send + Sync>;
+
+/// How a side of an edge table is followed. It is the way, the direction,
+/// the vertex table of the other ends and the row of a self-loop already
+/// followed.
+type Side = (Way, Direction, TableId, Option<RowId>);
 
 /// \[DESIGN\] A graph over element tables whose edges are found through
 /// adjacencies, or through the fallback where an edge table has none.
@@ -316,20 +321,21 @@ impl IndexedGraph {
         }
     }
 
-    /// Pushes the hops of `table` at `vertex`, of key `key`, followed
-    /// `way` in `direction`, whose other ends are of vertex table `other`.
-    fn push(&self, table: &EdgeTable, key: &Key, (way, direction, other): (Way, Direction, TableId), out: &mut Vec<Hop>) -> Result<()> {
+    /// Pushes the hops of `table` at key `key`, followed `way` in
+    /// `direction`, whose other ends are of vertex table `other`, but a
+    /// hop back to row `looped`.
+    fn push(&self, table: &EdgeTable, key: &Key, (way, direction, other, looped): Side, out: &mut Vec<Hop>) -> Result<()> {
         let mut steps = Vec::new();
         self.steps(table, key, direction, &mut steps)?;
         for step in steps {
             let edge = ElementId::new(table.table, step.edge);
             // An entry may be of a version the reader cannot see, and an
             // edge's other end may be gone from a graph whose keys are
-            // trusted, not enforced: either drops the edge [GS §4.1 R4.3].
+            // trusted, not enforced. Either drops the edge [GS §4.1 R4.3].
             if !self.rows.visible(edge)? {
                 continue;
             }
-            if let Some(row) = self.rows.vertex(other, &step.vertex)? {
+            if let Some(row) = self.rows.vertex(other, &step.vertex)?.filter(|&row| Some(row) != looped) {
                 out.push(Hop { edge, vertex: ElementId::new(other, row), way });
             }
         }
@@ -347,10 +353,12 @@ impl GraphView for IndexedGraph {
         for table in &self.edges {
             let (out_way, in_way) = if table.directed { (Way::Right, Way::Left) } else { (Way::Undirected, Way::Undirected) };
             if table.source == vertex.table && orientation.allows(out_way) {
-                self.push(table, &key, (out_way, Direction::Out, table.destination), out)?;
+                self.push(table, &key, (out_way, Direction::Out, table.destination, None), out)?;
             }
+            // An undirected self-loop is followed once, from its source.
+            let looped = (!table.directed && table.source == table.destination).then_some(vertex.row);
             if table.destination == vertex.table && orientation.allows(in_way) {
-                self.push(table, &key, (in_way, Direction::In, table.source), out)?;
+                self.push(table, &key, (in_way, Direction::In, table.source, looped), out)?;
             }
         }
         Ok(())

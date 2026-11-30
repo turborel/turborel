@@ -1,14 +1,14 @@
 //! OLTP workloads in seconds, deterministic, in this process, so a change's
 //! cost per transaction shows without a server, a network or a queue, and
-//! a profiler can run on one case alone. A TPROC-C-style workload of one
+//! a profiler can run on one case alone. An order-entry workload of one
 //! warehouse runs its five transactions as stored procedures, in either of
-//! two procedure sets (`oltp/tpcc.rs`), and eight sysbench-style workloads
-//! run point queries, range queries, updates, deletes and inserts on ten
-//! tables (`oltp/sysbench.rs`); each case runs on a database of its own, kept in
+//! two procedure sets (`oltp/orders.rs`). Eight scripted workloads run point
+//! queries, range queries, updates, deletes and inserts on ten tables
+//! (`oltp/scripted.rs`). Each case runs on a database of its own, kept in
 //! files and durable as a server keeps it. Each reports transactions per
 //! second, on the harness (RULES.md R-BENCH-1), and the time of a
 //! transaction (`oltp/measure.rs`). The settings are environment variables
-//! (`oltp/settings.rs`): `TURBOREL_OLTP_WORKLOADS=tpcc
+//! (`oltp/settings.rs`). For example `TURBOREL_OLTP_WORKLOADS=orders
 //! TURBOREL_OLTP_THREADS=8 TURBOREL_OLTP_PROCEDURES=new cargo bench --bench
 //! oltp` runs one case.
 
@@ -38,30 +38,30 @@ mod client;
 mod harness;
 #[path = "oltp/measure.rs"]
 mod measure;
+#[path = "oltp/orders.rs"]
+mod orders;
+#[path = "oltp/orders_load.rs"]
+mod orders_load;
+#[path = "oltp/orders_procs.rs"]
+mod orders_procs;
+#[path = "oltp/orders_procs_new.rs"]
+mod orders_procs_new;
+#[path = "oltp/orders_run.rs"]
+mod orders_run;
+#[path = "oltp/orders_schema.rs"]
+mod orders_schema;
 #[path = "oltp/random.rs"]
 mod random;
+#[path = "oltp/scripted.rs"]
+mod scripted;
+#[path = "oltp/scripted_load.rs"]
+mod scripted_load;
+#[path = "oltp/scripted_run.rs"]
+mod scripted_run;
 #[path = "oltp/settings.rs"]
 mod settings;
 #[path = "oltp/store.rs"]
 mod store;
-#[path = "oltp/sysbench.rs"]
-mod sysbench;
-#[path = "oltp/sysbench_load.rs"]
-mod sysbench_load;
-#[path = "oltp/sysbench_run.rs"]
-mod sysbench_run;
-#[path = "oltp/tpcc.rs"]
-mod tpcc;
-#[path = "oltp/tpcc_load.rs"]
-mod tpcc_load;
-#[path = "oltp/tpcc_procs.rs"]
-mod tpcc_procs;
-#[path = "oltp/tpcc_procs_new.rs"]
-mod tpcc_procs_new;
-#[path = "oltp/tpcc_run.rs"]
-mod tpcc_run;
-#[path = "oltp/tpcc_schema.rs"]
-mod tpcc_schema;
 
 use harness::Bench;
 use settings::{Mode, Settings};

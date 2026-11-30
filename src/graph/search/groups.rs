@@ -1,15 +1,13 @@
-//! \[DESIGN\] PathSearch-AllShort [GS §15]: ALL SHORTEST and SHORTEST k
-//! GROUP by a breadth-first search keeping, for each state reached at
-//! each length, every state and letter it is reached from: a predecessor
-//! DAG whose walks to an end are its walks of that length.
+//! \[DESIGN\] PathSearch-AllShort [GS §15] finds ALL SHORTEST and
+//! SHORTEST k GROUP by a breadth-first search. For each state reached at
+//! each length it keeps every state and letter it is reached from. That is
+//! a predecessor DAG whose walks to an end are its walks of that length.
 //!
 //! A state is kept at its k shortest lengths alone. A walk to an end at
 //! one of the end's k shortest lengths has its every prefix at one of
 //! its state's k shortest lengths, or the end would have k shorter ones,
 //! the same suffix after each; so the DAG holds every walk the selector
 //! keeps, and the search, at most k levels of each state, ends.
-
-use std::collections::{HashMap, HashSet};
 
 use super::expand::ahead;
 use super::states::{Context, States, index};
@@ -18,6 +16,7 @@ use crate::graph::binding::{Letter, PathBinding};
 use crate::graph::limits::Meter;
 use crate::graph::run::Runner;
 use crate::graph::view::ElementId;
+use crate::hash::xxhash::{Xxh3Map, Xxh3Set};
 
 /// A state at one length, and what it is reached from.
 struct Record {
@@ -38,7 +37,7 @@ struct Dag<'c, 's> {
     states: States,
     records: Vec<Record>,
     /// The lengths each state is kept at so far.
-    levels: HashMap<u32, usize>,
+    levels: Xxh3Map<u32, usize>,
     ends: Vec<(ElementId, End)>,
 }
 
@@ -64,7 +63,7 @@ impl Dag<'_, '_> {
 
     /// Whether every end given has its k lengths, all shorter than `length`.
     fn closed(&self, length: usize) -> bool {
-        let done: HashSet<ElementId> = self
+        let done: Xxh3Set<ElementId> = self
             .ends
             .iter()
             .filter(|(_, e)| e.lengths.len() >= self.k && e.lengths.last().is_some_and(|&l| l < length))
@@ -74,11 +73,11 @@ impl Dag<'_, '_> {
     }
 
     /// The record of `vertex` and `threads` at `length`, reached from
-    /// `pred` by `letter`: added to this level's, or made if its state has
-    /// fewer than k lengths. Whether the search goes on.
+    /// `pred` by `letter`. It is added to this level's, or made if its state
+    /// has fewer than k lengths. It says whether the search goes on.
     fn reach(
         &mut self,
-        level: &mut HashMap<u32, u32>,
+        level: &mut Xxh3Map<u32, u32>,
         (vertex, threads): (ElementId, Vec<crate::graph::run::Thread>),
         (pred, letter): (Option<u32>, Letter),
         (length, meter): (usize, &mut Meter),
@@ -135,8 +134,8 @@ impl Dag<'_, '_> {
 pub(super) fn groups(ctx: &Context<'_>, start: ElementId, k: u64, meter: &mut Meter) -> Result<Vec<PathBinding>> {
     let k = usize::try_from(k).unwrap_or(usize::MAX);
     let mut runner = Runner::new(ctx.nfa, ctx.view);
-    let mut dag = Dag { ctx, k, states: States::of(ctx.nfa), records: Vec::new(), levels: HashMap::new(), ends: Vec::new() };
-    let mut level = HashMap::new();
+    let mut dag = Dag { ctx, k, states: States::of(ctx.nfa), records: Vec::new(), levels: Xxh3Map::default(), ends: Vec::new() };
+    let mut level = Xxh3Map::default();
     for (note, threads) in runner.start(start)? {
         let letter = dag.states.first(start, note);
         dag.reach(&mut level, (start, threads), (None, letter), (0, meter))?;

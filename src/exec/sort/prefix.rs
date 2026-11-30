@@ -1,15 +1,15 @@
-//! \[DESIGN\] RULES.md D38: rows sorted by a prefix of their first key.
+//! \[DESIGN\] (RULES.md D38) Rows sorted by a prefix of their first key.
 //! Each value's prefix is a number whose order is its key's, of values of
-//! one kind: an exact number's floor, the first bytes of a string padded
+//! one kind. It is an exact number's floor, the first bytes of a string padded
 //! with spaces, an approximate number's bits in order, a datetime's
 //! instant in UTC (as a time or timestamp WITH TIME ZONE compares), an
-//! interval's units, a binary string's first octets and its length;
-//! reversed if the key is DESC; a null's the least or the greatest, as the
+//! interval's units, or a binary string's first octets and its length. It
+//! is reversed if the key is DESC. A null's is the least or the greatest, as the
 //! key's null ordering places it [ISO/IEC 9075-2:2023 §10.10 GR1e ii],
 //! and a value's that is the same not held whole. Two rows whose
 //! prefixes differ are in that order. In memory, the prefixes and the
 //! rows' places are sorted, side by side, rows of equal prefixes compared
-//! whole, then by place, so the sort is stable; then the rows are put in
+//! whole, then by place, so the sort is stable. Then the rows are put in
 //! that order. If every prefix holds its value whole (an integer, an
 //! instant or an interval within 64 bits, not at either end, a string of no
 //! more than its bytes, an approximate number, a binary string of no more
@@ -32,7 +32,7 @@ const SIGN: u64 = 1 << 63;
 /// The bytes of a string a prefix holds.
 const PREFIX_BYTES: usize = 8;
 
-/// The octets of a binary string a prefix holds; the last of its
+/// The octets of a binary string a prefix holds. The last of its
 /// `PREFIX_BYTES` holds the string's length.
 const BINARY_PREFIX_BYTES: usize = 7;
 
@@ -40,7 +40,7 @@ const BINARY_PREFIX_BYTES: usize = 7;
 const BINARY_HELD: u32 = 7;
 
 /// The length a binary string's prefix gives one longer than
-/// `BINARY_HELD`: greater than any it holds whole.
+/// `BINARY_HELD`, greater than any it holds whole.
 const LONG_BINARY: u8 = u8::MAX;
 
 /// `rows`, sorted by `keys` [X3.135-1986 §8.3 GR3b], stably.
@@ -58,7 +58,7 @@ pub(super) fn sorted(keys: &[SortKey], mut rows: Vec<Row>) -> Vec<Row> {
     order.iter().filter_map(|&(_, at)| slots.get_mut(at).and_then(Option::take)).collect()
 }
 
-/// What a sort key's value is, as its prefix knows it: the prefixes of
+/// What a sort key's value is, as its prefix knows it. The prefixes of
 /// values of kinds alike (`alike`) are in their values' order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -70,24 +70,24 @@ pub(super) enum Kind {
     Char,
     /// An approximate number.
     Approx,
-    /// A datetime of one type's fields: one of others' compares with it as
+    /// A datetime of one type's fields. One of others' compares with it as
     /// equal.
     Datetime(Moment),
-    /// An interval, year-month or not: one of the other class compares
-    /// with it as equal.
+    /// An interval, year-month or not. One of the other class compares with
+    /// it as equal.
     Interval(bool),
     /// A binary string.
     Binary,
 }
 
 /// Whether prefixes of values of kinds `a` and `b` are in their values'
-/// order: of one kind, or of a null.
+/// order, as of one kind or of a null.
 pub(super) fn alike(a: Kind, b: Kind) -> bool {
     a == b || a == Kind::Null || b == Kind::Null
 }
 
-/// The kind of a key's values, `held` so far, with one of `next`; none if
-/// they are not alike.
+/// The kind of a key's values, `held` so far, with one of `next`, or none
+/// if they are not alike.
 pub(super) fn joined(held: Kind, next: Kind) -> Option<Kind> {
     if !alike(held, next) {
         return None;
@@ -102,12 +102,12 @@ pub(super) struct Prefix {
     pub(super) kind: Kind,
     /// The prefix, reversed of a DESC key.
     pub(super) bits: u64,
-    /// Whether it holds its value whole: two such of kinds alike are equal
+    /// Whether it holds its value whole, so two such of kinds alike are equal
     /// only of equal values.
     pub(super) whole: bool,
 }
 
-/// The prefix of `value`, of a key of `order`; none if its kind has none,
+/// The prefix of `value`, of a key of `order`, or none if its kind has none,
 /// or it is an exact number whose floor cannot be found.
 pub(super) fn prefix_of(value: &Value, order: SortOrder) -> Option<Prefix> {
     let (kind, bits, held) = match value {
@@ -134,7 +134,7 @@ pub(super) fn prefix_of(value: &Value, order: SortOrder) -> Option<Prefix> {
             (Kind::Binary, bits, held)
         }
         // Truth values are compared whole, and two keys of them seldom
-        // tie past one byte, so a prefix would save little; a DECFLOAT
+        // tie past one byte, so a prefix would save little. A DECFLOAT
         // number is compared whole.
         // No large object is a sort key [ISO/IEC 9075-2:2023 §9.14 SR3].
         Value::Bool(_)
@@ -153,7 +153,7 @@ pub(super) fn prefix_of(value: &Value, order: SortOrder) -> Option<Prefix> {
 }
 
 /// The prefix of a value of `kind` whose prefix is `bits`, held whole if
-/// `held`, of a key of `order`: reversed if descending, a null's the least
+/// `held`, of a key of `order`, reversed if descending, a null's the least
 /// under NULLS FIRST and the greatest under NULLS LAST [ISO/IEC
 /// 9075-2:2023 §10.10 GR1e ii].
 fn finished((kind, bits, held): (Kind, u64, bool), order: SortOrder) -> Prefix {
@@ -182,7 +182,7 @@ pub(super) fn prefix_of_cell(cell: Cell<'_>, order: SortOrder) -> Option<Prefix>
 }
 
 /// Each row's prefix of `key` and its place, if its values are of one kind
-/// that has prefixes, and the key does not order strings by their octets;
+/// that has prefixes, and the key does not order strings by their octets,
 /// and whether every prefix holds its value whole.
 fn prefixes(key: &SortKey, rows: &[Row]) -> Option<(Vec<(u64, usize)>, bool)> {
     // A string's prefix is of the padded order, so a key by octets has
@@ -201,7 +201,7 @@ fn prefixes(key: &SortKey, rows: &[Row]) -> Option<(Vec<(u64, usize)>, bool)> {
     Some((out, whole))
 }
 
-/// The prefix of an exact number: its floor, held to 64 bits, in order;
+/// The prefix of an exact number, its floor, held to 64 bits, in order,
 /// and whether it is the number whole, an integer not at either end, so no
 /// null's prefix is its.
 fn exact(d: &Decimal) -> Option<(u64, bool)> {
@@ -209,16 +209,16 @@ fn exact(d: &Decimal) -> Option<(u64, bool)> {
     Some((bits, held && d.scale == 0))
 }
 
-/// The prefix of an integer: it, held to 64 bits, in order; and whether it
-/// is the integer whole, not at either end.
+/// The prefix of an integer, the integer held to 64 bits, in order, and
+/// whether it is the integer whole, not at either end.
 fn signed(n: i128) -> (u64, bool) {
     let held = i64::try_from(n).unwrap_or(if n < 0 { i64::MIN } else { i64::MAX });
     let whole = held != i64::MIN && held != i64::MAX && i128::from(held) == n;
     (held.cast_unsigned() ^ SIGN, whole)
 }
 
-/// The prefix of a string: its first bytes, padded with spaces, as a
-/// string is when compared [X3.135-1986 §5.11 GR3]; its bytes' order is
+/// The prefix of a string, its first bytes, padded with spaces, as a
+/// string is when compared [X3.135-1986 §5.11 GR3]. Its bytes' order is
 /// its characters' in UTF-8.
 fn text(s: &str) -> u64 {
     let mut bytes = [b' '; PREFIX_BYTES];
@@ -228,7 +228,7 @@ fn text(s: &str) -> u64 {
     u64::from_be_bytes(bytes)
 }
 
-/// The prefix of an approximate number: its bits, negative zero as zero,
+/// The prefix of an approximate number, its bits, negative zero as zero,
 /// in order.
 fn approximate(f: f64) -> u64 {
     let bits = if f == 0.0_f64 { 0.0_f64.to_bits() } else { f.to_bits() };
@@ -236,11 +236,11 @@ fn approximate(f: f64) -> u64 {
 }
 
 /// The prefix of a binary string, compared octet by octet, then by
-/// length [ISO/IEC 9075-2:2023 §8.2 GR5]: its first octets, then its
-/// length, or `LONG_BINARY` if longer than they hold; and whether it is no
+/// length [ISO/IEC 9075-2:2023 §8.2 GR5], its first octets, then its
+/// length, or `LONG_BINARY` if longer than they hold, and whether it is no
 /// longer. Of two strings, one the start of the other, the shorter's
-/// prefix is no greater: its octets are padded with 0s, and its length is
-/// less.
+/// prefix is no greater, as its octets are padded with 0s and its length
+/// is less.
 fn binary_string(b: &Binary) -> (u64, bool) {
     let mut bytes = [0_u8; PREFIX_BYTES];
     for (to, from) in bytes.iter_mut().zip(b.bytes().iter().take(BINARY_PREFIX_BYTES)) {
@@ -280,13 +280,13 @@ mod tests {
         Value::Interval(Interval { units, qualifier: Qualifier { start, end, leading: 2_u8, fraction: 0_u8 } })
     }
 
-    /// Verifies: [DESIGN] RULES.md D38 [ISO/IEC 9075:1992 §8.2 GR4, GR5,
-    /// GR6]: of two values of one kind, the lesser's prefix is no greater,
-    /// and those held whole differ: timestamps by their instants, whatever
-    /// their zones, those of one instant alike; intervals by their units,
-    /// past 64 bits not whole; binary strings octet by octet, then by
-    /// length, past 7 octets not whole, the empty one least [ISO/IEC
-    /// 9075-2:2023 §8.2 GR5]. A plug-in's value has none.
+    /// Verifies: [DESIGN] (RULES.md D38) [ISO/IEC 9075:1992 §8.2 GR4, GR5,
+    /// GR6] of two values of one kind, the lesser's prefix is no greater,
+    /// and those held whole differ. Timestamps differ by their instants,
+    /// whatever their zones, those of one instant alike. Intervals differ by
+    /// their units, past 64 bits not whole. Binary strings differ octet by
+    /// octet, then by length, past 7 octets not whole, the empty one least
+    /// [ISO/IEC 9075-2:2023 §8.2 GR5]. A plug-in's value has none.
     #[test]
     fn prefixes_of_datetimes_intervals_and_binary_strings_keep_order() {
         let of = |v: &Value| prefix_of(v, SortOrder::of(false, None)).unwrap();
@@ -310,11 +310,11 @@ mod tests {
         assert_eq!(prefix_of(&unregistered("POINT", "(1 2)", &[1_u8]), SortOrder::of(false, None)), None);
     }
 
-    /// Verifies: [DESIGN] RULES.md D38 [X3.135-1986 §5.11 GR3, GR4]: of two
-    /// values, the lesser's prefix is no greater: exact numbers of any
-    /// scale, negative ones, those past 64 bits; strings padded, a
-    /// character below a space, multibyte; approximate numbers, zeros of
-    /// either sign alike.
+    /// Verifies: [DESIGN] (RULES.md D38) [X3.135-1986 §5.11 GR3, GR4] of two
+    /// values, the lesser's prefix is no greater. This holds of exact
+    /// numbers of any scale, negative ones and those past 64 bits, of
+    /// strings padded, a character below a space and multibyte, and of
+    /// approximate numbers, zeros of either sign alike.
     #[test]
     fn prefixes_keep_order() {
         let exacts = [
@@ -340,8 +340,8 @@ mod tests {
         assert_eq!(approximate(-0.0_f64), approximate(0.0_f64));
     }
 
-    /// Verifies: [DESIGN] RULES.md D31, D38: the prefix of a batch's cell is
-    /// its value's, ascending and DESC: of an integer of any scale, an
+    /// Verifies: [DESIGN] (RULES.md D31, D38) the prefix of a batch's cell
+    /// is its value's, ascending and DESC, of an integer of any scale, an
     /// approximate number, a text short and longer than a prefix, a value
     /// read in place, and a null.
     #[test]
@@ -397,14 +397,14 @@ mod tests {
         hexits.iter().map(|h| if h.is_empty() { Value::Null } else { Value::Binary(Binary::of_hex(h).unwrap()) }).collect()
     }
 
-    /// Verifies: [DESIGN] RULES.md D38 [X3.135-1986 §8.3 GR3b]: rows sorted
-    /// by prefixes are in the order comparing them whole gives, stably:
+    /// Verifies: [DESIGN] (RULES.md D38) [X3.135-1986 §8.3 GR3b] rows sorted
+    /// by prefixes are in the order comparing them whole gives, stably,
     /// ascending and DESC, nulls among them first or last [ISO/IEC
     /// 9075-2:2023 §10.10 GR1e ii], ties of a whole prefix broken by the
     /// next key, strings longer than a prefix, exact numbers of fractions,
     /// approximate numbers, binary strings, the empty one, whose prefix is
-    /// a null's under NULLS FIRST ascending and NULLS LAST descending; a
-    /// key of two kinds sorted whole.
+    /// a null's under NULLS FIRST ascending and NULLS LAST descending. A key
+    /// of two kinds is sorted whole.
     #[test]
     fn sorted_by_prefixes_as_whole() {
         let int = |n: i128| Value::Exact(Decimal::new(n, 0_u32));
@@ -435,10 +435,10 @@ mod tests {
         assert!(sorted(&[], vec![vec![int(2_i128)], vec![int(1_i128)]]).len() == 2, "no key, the rows as they were");
     }
 
-    /// Verifies: [DESIGN] RULES.md D38 [X3.135-1986 §8.3 GR3b] [ISO/IEC
-    /// 9075:1992 §8.2 GR4, GR5, GR6]: rows sorted by prefixes of timestamps
+    /// Verifies: [DESIGN] (RULES.md D38) [X3.135-1986 §8.3 GR3b] [ISO/IEC
+    /// 9075:1992 §8.2 GR4, GR5, GR6] rows sorted by prefixes of timestamps
     /// of zones, of intervals, of binary strings longer and shorter than a
-    /// prefix, are in the order comparing them whole gives, stably; a key
+    /// prefix, are in the order comparing them whole gives, stably. A key
     /// of datetimes of two types, of intervals of two classes, or of a
     /// plug-in's values, which have no prefixes, sorted whole.
     #[test]

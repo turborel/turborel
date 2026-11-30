@@ -1,12 +1,12 @@
-//! \[DESIGN\] What a connection holds while it is served (RULES.md D42):
-//! its place under SERVER.MAX_CONNECTIONS, or among the refusals in
-//! flight, and its row of INFORMATION_SCHEMA.CONNECTIONS. Its stream gives
-//! them back the moment it shuts down or is dropped, before the system
-//! closes the socket, so a client that has seen its connection closed is
-//! never counted, nor shown. Over TLS they are given back before
-//! close_notify is sent, so a client that does not take it keeps its
-//! socket open outside the limit, for SERVER.IDLE_TIMEOUT_MS at most,
-//! until the server hurries if that is 0.
+//! \[DESIGN\] What a connection holds while it is served (RULES.md D42).
+//! It holds its place under SERVER.MAX_CONNECTIONS, or among the refusals
+//! in flight, and its row of INFORMATION_SCHEMA.CONNECTIONS. Its stream
+//! gives them back the moment it shuts down or is dropped, before the
+//! system closes the socket. So a client that has seen its connection
+//! closed is never counted, nor shown. Over TLS they are given back before
+//! close_notify is sent. A client that does not take it keeps its socket
+//! open outside the limit for SERVER.IDLE_TIMEOUT_MS at most, or until the
+//! server hurries if that is 0.
 
 use std::io;
 use std::pin::Pin;
@@ -17,7 +17,7 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 use crate::transport::Transport;
 
-/// What a connection holds; none once given back.
+/// What a connection holds, or none once given back.
 type Kept = Option<Vec<Box<dyn Send>>>;
 
 /// \[DESIGN\] What a connection holds, shared with its stream.
@@ -40,7 +40,8 @@ impl Hold {
 
     /// Gives back all it holds, and anything kept from now.
     fn release(&self) {
-        // Dropped outside the lock: a place given back wakes its waiters.
+        // Dropped outside the lock, because a place given back wakes its
+        // waiters.
         let held = self.locked().take();
         drop(held);
     }
@@ -127,9 +128,9 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D42: a stream gives back what its
+    /// Verifies: [DESIGN] RULES.md D42. A stream gives back what its
     /// connection holds before its peer reads its end, as it shuts down,
-    /// and as it is dropped; what is kept after is given back at once; it
+    /// and as it is dropped. What is kept after is given back at once. It
     /// reads and writes through.
     #[test]
     fn a_stream_gives_back_its_hold_before_it_closes() {

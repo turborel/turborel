@@ -32,12 +32,12 @@ fn fixture() -> (RecordFormat, Row) {
     (RecordFormat::new(&types), row)
 }
 
-/// Verifies: [DESIGN] RULES.md D916, D475: the image made of a record is
-/// the image of the row the record holds, the values the codec writes of
-/// the row decoded, byte for byte, with the places of the columns set: of
-/// each kind of column, a CHARACTER string given its spaces back, of one
-/// byte a character and of more, a VARCHAR as it is, and nulls among
-/// them; an image written into again holds the later row alone.
+/// Verifies: [DESIGN] RULES.md D916, D475. The image made of a record is
+/// the image of the row the record holds. It is the values the codec writes
+/// of the row decoded, byte for byte, with the places of the columns set.
+/// The row has each kind of column, a CHARACTER string given its spaces
+/// back, of one byte a character and of more, a VARCHAR as it is, and nulls
+/// among them. An image written into again holds the later row alone.
 #[test]
 fn a_records_image_is_its_rows() {
     let (format, base) = fixture();
@@ -55,9 +55,9 @@ fn a_records_image_is_its_rows() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D916: no image is made of a record of
+/// Verifies: [DESIGN] RULES.md D916. No image is made of a record of
 /// another format, of one that keeps a value out of line, or of one whose
-/// string is not UTF-8 or is longer than its column: each is refused with
+/// string is not UTF-8 or is longer than its column. Each is refused with
 /// SQLCODE -916.
 #[test]
 fn a_malformed_records_image_is_refused() {

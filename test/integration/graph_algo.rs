@@ -1,7 +1,7 @@
 //! \[EXTENSION\] The graph algorithm library of the graph standard's §18
-//! (RULES.md D145): the functions of GRAPH_ALGO over a table of
-//! edges, their arguments positional and named, their results joined to
-//! tables, INTO PROPERTY, and INFORMATION_SCHEMA.GRAPH_ALGO_RUNS.
+//! (RULES.md D145). The tests cover the functions of GRAPH_ALGO over a
+//! table of edges, their arguments positional and named, their results
+//! joined to tables, INTO PROPERTY, and INFORMATION_SCHEMA.GRAPH_ALGO_RUNS.
 
 use turborel::db::{Database, Session};
 use turborel::error::SqlError;
@@ -11,9 +11,9 @@ use crate::common::{failed, rows};
 mod named;
 mod property;
 
-/// Schema G: V (ID INTEGER PRIMARY KEY, NAME), vertices 1 to 5; E (SRC,
-/// DST, W DOUBLE PRECISION, LABEL), the edges 1 → 2 (1), 2 → 3 (2),
-/// 3 → 1 (1), 3 → 4 (5) and 1 → 4 (10); vertex 5 is of no edge.
+/// Schema G. V (ID INTEGER PRIMARY KEY, NAME) holds the vertices 1 to 5.
+/// E (SRC, DST, W DOUBLE PRECISION, LABEL) holds the edges 1 → 2 (1),
+/// 2 → 3 (2), 3 → 1 (1), 3 → 4 (5) and 1 → 4 (10). Vertex 5 is of no edge.
 fn graph() -> Database {
     let db = Database::new();
     db.schema(
@@ -46,12 +46,13 @@ fn refused(s: &Session, sql: &str) -> (i32, String) {
 }
 
 /// Verifies: [EXTENSION] [GS §18] Each algorithm of GRAPH_ALGO over the
-/// table E: WCC and SCC label each vertex by the least key of its
-/// component, VERTICES adding the vertex of no edge; BFS_LEVELS and SSSP
-/// give the vertices reached from START, SSSP by the least sum of COST;
+/// table E. WCC and SCC label each vertex by the least key of its
+/// component, and VERTICES adds the vertex of no edge. BFS_LEVELS and SSSP
+/// give the vertices reached from START, SSSP by the least sum of COST.
 /// TRIANGLE_COUNT, LOCAL_CLUSTERING and K_CORE read the edges with no
-/// direction; BETWEENNESS counts the shortest paths through each vertex;
-/// JACCARD_SIMILARITY the pairs of a threshold; PAGERANK's ranks sum to 1.
+/// direction. BETWEENNESS counts the shortest paths through each vertex.
+/// JACCARD_SIMILARITY gives the pairs past a threshold. PAGERANK's ranks
+/// sum to 1. LOUVAIN and LABEL_PROPAGATION name each community by a vertex.
 #[test]
 fn every_algorithm_over_a_table_of_edges() {
     let db = graph();
@@ -78,11 +79,10 @@ fn every_algorithm_over_a_table_of_edges() {
 }
 
 /// Verifies: [EXTENSION] [GS §18] A result joins to the table of its
-/// vertices by key; it is TABLE ( ... ) of a `<PTF derived table>` too,
-/// its columns renamed by a derived column list; the edges are any query,
-/// so a subgraph of a label is a WHERE, and an edge of a null key is
-/// none; the threads EXECUTOR.GRAPH_THREADS
-/// says give the same rows.
+/// vertices by key. It is TABLE ( ... ) of a `<PTF derived table>` too,
+/// its columns renamed by a derived column list. The edges are any query,
+/// so a subgraph of a label is a WHERE, and an edge of a null key is none.
+/// The threads EXECUTOR.GRAPH_THREADS says give the same rows.
 #[test]
 fn results_join_to_tables() {
     let db = graph();
@@ -103,10 +103,10 @@ fn results_join_to_tables() {
 /// Verifies: [EXTENSION] [GS §18, §22] An invocation is refused with
 /// SQLCODE -103 if GRAPH_ALGO has no function of its name, an argument
 /// names no parameter or follows a named one unnamed, START is missing,
-/// or a key is not comparable with the source's; with -301 and GRF-0034
-/// if COST names no column, a cost is not a number, or SSSP's costs make
-/// a negative cycle the start reaches, a damping past 1 too; or the
-/// edges are a value that names no graph.
+/// or a key is not comparable with the source's. It is refused with -301
+/// and GRF-0034 if COST names no column, a cost is not a number, or SSSP's
+/// costs make a negative cycle the start reaches. A damping past 1 is -301
+/// too. Edges given as a value that names no graph are -103.
 #[test]
 fn invocations_refused() {
     let db = graph();
@@ -133,12 +133,12 @@ fn invocations_refused() {
 }
 
 /// Verifies: [EXTENSION] [GS §18] INTO PROPERTY writes a result as a
-/// column of the vertices' table: added of DOUBLE PRECISION, BIGINT or
-/// the key's type if the table has none of its name, each row of a
-/// result row set, the others null; of a column there already, set
-/// again; the key the table's primary key unless named; in the
-/// statement's transaction, so ROLLBACK undoes it. A result of pairs is
-/// no property (-103).
+/// column of the vertices' table. The column is added, of DOUBLE PRECISION,
+/// BIGINT or the key's type, if the table has none of its name. Each row
+/// of a result row is set and the others are null. A column there already
+/// is set again. The key is the table's primary key unless named. The write
+/// is in the statement's transaction, so ROLLBACK undoes it. A result of
+/// pairs is no property (-103).
 #[test]
 fn into_property_writes_a_column() {
     let db = graph();
@@ -160,10 +160,10 @@ fn into_property_writes_a_column() {
 }
 
 /// Verifies: [EXTENSION] [GS §20] INFORMATION_SCHEMA.GRAPH_ALGO_RUNS shows
-/// each run, numbered from 1: its algorithm, its value arguments, its
-/// user, its graph's vertices and edges, its rows, its threads, those
-/// EXECUTOR.GRAPH_THREADS says, and how it ended, a failed run's message; the database's owner sees every run,
-/// another user only their own.
+/// each run, numbered from 1. A row holds its algorithm, its value
+/// arguments, its user, its graph's vertices and edges, its rows, and its
+/// threads, those EXECUTOR.GRAPH_THREADS says. It holds how the run ended
+/// and a failed run's message. Each user sees only their own runs.
 #[test]
 fn runs_are_shown() {
     let db = graph();
@@ -181,4 +181,15 @@ fn runs_are_shown() {
     assert_eq!(query(&s, "SELECT THREADS FROM INFORMATION_SCHEMA.GRAPH_ALGO_RUNS WHERE RUN_ID = 3"), ["4"]);
     let other = db.session("H");
     assert_eq!(query(&other, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.GRAPH_ALGO_RUNS"), ["0"]);
+}
+
+/// Verifies: [EXTENSION] [GS §18] a count argument past 32 bits is
+/// refused with SQLCODE -301 and SQLSTATE 22003. Regression test:
+/// ITERATIONS past 32 bits ran capped at 4294967295.
+#[test]
+fn count_arguments_past_32_bits_refused() {
+    let db = graph();
+    let s = db.session("G");
+    let past = failed(&s, "SELECT * FROM GRAPH_ALGO.PAGERANK(TABLE (E), ITERATIONS => 5000000000) AS P");
+    assert_eq!((past.sqlcode(), past.sqlstate().as_str()), (-301, "22003"));
 }

@@ -1,4 +1,4 @@
-//! Unit tests of a record made of another's bytes: it is the record
+//! Unit tests of a record made of another's bytes. It is the record
 //! encoded whole, or it is not made (RULES.md R-TEST-1, R-TEST-2).
 
 use crate::engine::record::{RecordFormat, Spill};
@@ -8,8 +8,9 @@ use crate::value::cast::cast;
 use crate::value::{DataType, Spelled, Value};
 
 /// A column of each kind a value is built for here, of fixed width and of
-/// varying, with two values of it written as text: nine columns, so the
-/// null bitmap takes two bytes, the first and the last of varying width.
+/// varying, with two values of it written as text. There are nine columns,
+/// so the null bitmap takes two bytes. The first and the last are of
+/// varying width.
 fn columns() -> Vec<(DataType, [&'static str; 2])> {
     vec![
         (DataType::varying(40), ["first", "the first column, grown"]),
@@ -51,12 +52,12 @@ fn patched(format: &RecordFormat, (old, new): (&Row, &Row), set: &[usize]) -> Ve
     bytes
 }
 
-/// Verifies: [DESIGN] RULES.md D915: a record patched in one column is,
-/// byte for byte, the record of the row after encoded whole. Of each kind
-/// of column, of fixed width and of varying: a value made another, a
-/// value made NULL and NULL made a value, the column before it NULL or
-/// not; of the first column, of one in the middle and of the last; and of
-/// a varying column grown, shrunk, emptied and filled.
+/// Verifies: [DESIGN] RULES.md D915. A record patched in one column is,
+/// byte for byte, the record of the row after encoded whole. Each kind of
+/// column, of fixed width and of varying, is tried. A value is made
+/// another, a value is made NULL and NULL is made a value, with the column
+/// before it NULL or not. The first column, one in the middle and the last
+/// are tried, and a varying column grown, shrunk, emptied and filled.
 #[test]
 fn a_record_patched_in_one_column_is_the_record_encoded() {
     let (format, base) = fixture();
@@ -77,11 +78,11 @@ fn a_record_patched_in_one_column_is_the_record_encoded() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D915: several columns set at once, of
+/// Verifies: [DESIGN] RULES.md D915. Several columns set at once, of
 /// fixed width and of varying, named in any order and one named twice,
-/// give the record encoded whole; a patch appends after what the buffer
-/// holds; and columns not set are never read of the row, which holds NULL
-/// in them.
+/// give the record encoded whole. A patch appends after what the buffer
+/// holds. Columns not set are never read of the row, which holds NULL in
+/// them.
 #[test]
 fn a_record_patched_in_several_columns_is_the_record_encoded() {
     let (format, base) = fixture();
@@ -104,12 +105,12 @@ fn a_record_patched_in_several_columns_is_the_record_encoded() {
     assert_eq!(out, [vec![7_u8, 7], encoded(&format, &after)].concat());
 }
 
-/// Verifies: [DESIGN] RULES.md D915: a record is not made of one that
-/// keeps a value out of line, of one of another format, such as a sealed
-/// record, of one cut short or with bytes past its last value, or where
-/// the record made would not be kept whole, a value past the threshold or
-/// the record past the most a row may take; one exactly at each limit is
-/// made. The buffer is then as it was.
+/// Verifies: [DESIGN] RULES.md D915. A record is not made of one that
+/// keeps a value out of line, of one of another format such as a sealed
+/// record, or of one cut short or with bytes past its last value. Nor is it
+/// made where the record made would not be kept whole, with a value past
+/// the threshold or the record past the most a row may take. One exactly
+/// at each limit is made. The buffer is then as it was.
 #[test]
 fn a_record_that_cannot_be_patched_is_refused() {
     let (format, base) = fixture();
@@ -137,7 +138,7 @@ fn a_record_that_cannot_be_patched_is_refused() {
     assert!(!refused(&whole, &longer, Some(Spill { threshold: 100, most })), "a record at the most");
 }
 
-/// Verifies: [DESIGN] RULES.md D915: a value set that is not of its
+/// Verifies: [DESIGN] RULES.md D915. A value set that is not of its
 /// column's type, a row not of the format's width and a column the
 /// format has not are refused with SQLCODE -910, the buffer as it was.
 #[test]

@@ -35,8 +35,8 @@ fn cube_measures() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.1.4, §8.6] Two
-/// triangles of a square TIN: area 1, perimeter 4 with the shared
-/// diagonal not counted; a separate patch makes the surface not
+/// triangles of a square TIN have area 1 and perimeter 4, the shared
+/// diagonal not counted. A separate patch makes the surface not
 /// contiguous.
 #[test]
 fn tin_boundary_and_contiguity() {
@@ -64,8 +64,8 @@ fn tin_boundary_and_contiguity() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.4.1] Triangle
-/// rings are one closed ring of four points: holes raise 2FF66, other
-/// counts 2FF75, an open ring 2FF74. A holed patch subtracts its hole;
+/// rings are one closed ring of four points. Holes raise 2FF66, other
+/// counts 2FF75 and an open ring 2FF74. A holed patch subtracts its hole;
 /// a flat patch has its boundary's centroid.
 #[test]
 fn triangles_and_holes() {

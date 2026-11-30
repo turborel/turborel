@@ -1,15 +1,15 @@
 //! The subqueries of a plan's expressions and conditions, and the base
 //! tables they read. The body of an SQL-invoked function invoked is no
 //! subquery of the plan, as its outer expressions are over the row of its
-//! parameters (`logical/invoked.rs`), but the tables it reads are read by
-//! the plan: so the walks that find those reach it too.
+//! parameters (`logical/invoked.rs`). But the tables it reads are read by
+//! the plan, so the walks that find those reach it too.
 
 use super::{Cond, Expr, LogicalPlan, Subquery};
 use crate::catalog::QualifiedName;
 
 /// Adds to `out` the subqueries of `e`, those of its conditions among
-/// them, not those nested in them; and, if `bodies`, the bodies of the
-/// functions it invokes.
+/// them, not those nested in them. If `bodies`, it adds the bodies of the
+/// functions it invokes too.
 fn expr_subqueries<'e>(e: &'e Expr, out: &mut Vec<&'e Subquery>, bodies: bool) {
     match e {
         Expr::Subquery(s, _) => out.push(s),
@@ -21,7 +21,7 @@ fn expr_subqueries<'e>(e: &'e Expr, out: &mut Vec<&'e Subquery>, bodies: bool) {
             if let (true, Some(body)) = (bodies, &i.body) {
                 out.push(body);
             }
-            // [ISO/IEC 9075-4:2006 draft §11.2] a program's leaves, its
+            // [ISO/IEC 9075-4:2006 draft §11.2] A program's leaves, its
             // cursors' and its called procedures' among them.
             if let (true, Some(program)) = (bodies, &i.program) {
                 out.extend(program.all_leaves().into_iter().map(|l| &*l.query));
@@ -43,8 +43,8 @@ fn expr_subqueries<'e>(e: &'e Expr, out: &mut Vec<&'e Subquery>, bodies: bool) {
 }
 
 /// The subqueries of `c`, those of its expressions among them, not those
-/// nested in them; and, if `bodies`, the bodies of the functions it
-/// invokes.
+/// nested in them. If `bodies`, the bodies of the functions it invokes
+/// are among them too.
 fn cond_subqueries(c: &Cond, bodies: bool) -> Vec<&Subquery> {
     let mut out = c.subqueries();
     c.for_each_expr(&mut |e| expr_subqueries(e, &mut out, bodies));
@@ -115,8 +115,8 @@ impl LogicalPlan {
     }
 
     /// Those, and, if `bodies`, the bodies of the functions this node's
-    /// own expressions and conditions invoke: what reads the tables it
-    /// reads beside its inputs.
+    /// own expressions and conditions invoke. These are what read the
+    /// tables it reads beside its inputs.
     pub(super) fn subqueries_of(&self, bodies: bool) -> Vec<&Subquery> {
         let mut out = Vec::new();
         match self {
@@ -146,7 +146,7 @@ impl LogicalPlan {
             LogicalPlan::Limit { limit, .. } => limit.exprs().for_each(|e| expr_subqueries(e, &mut out, bodies)),
             LogicalPlan::Polymorphic(p) => {
                 p.arguments.iter().for_each(|e| expr_subqueries(e, &mut out, bodies));
-                // [ISO/IEC 9075-2:2023 §9.25 GR20] its start, fulfill and
+                // [ISO/IEC 9075-2:2023 §9.25 GR20] Its start, fulfill and
                 // finish component procedures' leaves.
                 if bodies {
                     out.extend(p.call.programs().flat_map(|program| program.all_leaves()).map(|l| &*l.query));

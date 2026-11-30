@@ -39,8 +39,8 @@ impl ScalarFunction for Borrowed {
     }
 }
 
-/// Verifies: [DESIGN] D31: batch scalar calls borrow constant and column
-/// values, including repeated references and rows, without copying shared
+/// Verifies: [DESIGN] (RULES.md D31) Batch scalar calls borrow constant and
+/// column values, including repeated references and rows, without copying shared
 /// payloads. Selected rows retain their input order.
 #[test]
 fn batch_scalar_arguments_borrow_shared_values() {
@@ -98,11 +98,11 @@ fn by_rows(cond: &Cond, batch: &Batch, layout: &[usize], rows: &[usize]) -> Vec<
         .collect()
 }
 
-/// Verifies: [DESIGN] D15, D31: comparing a scalar result directly over
-/// batch columns agrees with row evaluation for every comparison and
-/// either operand order, zero through five arguments, repeated columns,
-/// constants and NULLs. Calls occur once for each selected row in order,
-/// even for a function that does not promise determinism.
+/// Verifies: [DESIGN] (RULES.md D15, D31) Comparing a scalar result directly
+/// over batch columns agrees with row evaluation for every comparison and either
+/// operand order, zero through five arguments, repeated columns, constants and
+/// NULLs. Calls occur once for each selected row in order, even for a function
+/// that does not promise determinism.
 #[test]
 fn batch_calls_preserve_arguments_comparisons_and_selection() {
     let log = Arc::new(Mutex::new(Vec::new()));
@@ -135,9 +135,9 @@ fn batch_calls_preserve_arguments_comparisons_and_selection() {
     }
 }
 
-/// Verifies: [DESIGN] D15, D31: a failed call retains the successful
-/// prefix, reports the original error and never evaluates a later row.
-/// Empty selections never call, including a failing constant argument.
+/// Verifies: [DESIGN] (RULES.md D15, D31) A failed call retains the successful
+/// prefix, reports the original error and never evaluates a later row. Empty
+/// selections never call, including a failing constant argument.
 #[test]
 fn batch_calls_stop_at_the_first_error_after_the_successful_prefix() {
     let log = Arc::new(Mutex::new(Vec::new()));
@@ -162,9 +162,9 @@ fn batch_calls_stop_at_the_first_error_after_the_successful_prefix() {
     assert!(log.lock().unwrap().is_empty());
 }
 
-/// Verifies: [DESIGN] D15, D31: only a direct scalar comparison with
-/// constant or present column arguments uses batch calls. Other
-/// expressions retain the general evaluator and its error ordering.
+/// Verifies: [DESIGN] (RULES.md D15, D31) Only a direct scalar comparison with
+/// constant or present column arguments uses batch calls. Other expressions
+/// retain the general evaluator and its error ordering.
 #[test]
 fn batch_calls_decline_arguments_that_need_expression_evaluation() {
     let function = ScalarRef(Arc::new(Function(Arc::new(Mutex::new(Vec::new())))));
@@ -178,9 +178,9 @@ fn batch_calls_decline_arguments_that_need_expression_evaluation() {
     assert!(Call::of(&column, &[0]).is_none());
 }
 
-/// Verifies: [DESIGN] D31, D79: a direct batch scalar comparison gives
-/// UPPER the temporary store needed for a result longer than one chunk
-/// and reads that result for comparison, as the row evaluator does.
+/// Verifies: [DESIGN] (RULES.md D31, D79) A direct batch scalar comparison gives
+/// UPPER the temporary store needed for a result longer than one chunk and reads
+/// that result for comparison, as the row evaluator does.
 #[test]
 fn borrowed_batch_preserves_temporary_large_objects() {
     let function = crate::functions::Registry::with_set_functions().scalar("UPPER").unwrap();
@@ -196,10 +196,10 @@ fn borrowed_batch_preserves_temporary_large_objects() {
     assert_eq!(temp.made(), 1);
 }
 
-/// Verifies: [DESIGN] D15, D31, D79: a large-object read error in a
-/// scalar result comparison retains the successful prefix and the same
-/// error as row evaluation, with either operand order. An unreadable
-/// source must not become an unknown comparison and silently disappear.
+/// Verifies: [DESIGN] (RULES.md D15, D31, D79) A large-object read error in a
+/// scalar result comparison retains the successful prefix and the same error as
+/// row evaluation, with either operand order. An unreadable source must not
+/// become an unknown comparison and silently disappear.
 #[test]
 fn borrowed_batch_reports_large_object_comparison_errors() {
     let kind = DataType::Lob { kind: LobKind::Character, length: 10, units: crate::value::CharUnits::Characters };

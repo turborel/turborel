@@ -1,21 +1,20 @@
-//! \[DESIGN\] A chunk's dictionary written (RULES.md D512): its entries
-//! as first seen, or of texts in order as strings compare, so a scan
-//! judges a range of them as a range of codes (`judged/sorted.rs`).
-
-use std::collections::HashMap;
+//! \[DESIGN\] A chunk's dictionary written (RULES.md D512). Its entries are
+//! kept as first seen, or, of texts, in order as strings compare. A scan
+//! then judges a range of texts as a range of codes (`judged/sorted.rs`).
 
 use super::super::fields::Cells;
 use super::super::packed::pack;
 use super::super::{too_large, word};
 use super::{MOST_ENTRIES, SORTED};
 use crate::error::Result;
+use crate::hash::xxhash::Xxh3Map;
 use crate::value::compare_strings;
 
 /// Appends `fields` as a dictionary of their values, each one's entry in a
 /// code of `bits`, bit-packed; its entries in order as strings compare if
 /// `sorted`, they being texts (RULES.md D512), else as first seen.
 pub(super) fn write(fields: Cells<'_>, (bits, sorted): (u32, bool), out: &mut Vec<u8>) -> Result<()> {
-    let mut places: HashMap<&[u8], usize> = HashMap::new();
+    let mut places: Xxh3Map<&[u8], usize> = Xxh3Map::default();
     let mut entries: Vec<&[u8]> = Vec::new();
     let codes: Vec<u64> = fields
         .iter()

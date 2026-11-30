@@ -1,6 +1,6 @@
-//! The `turboreld` program configured by a file, `--config FILE`: the
-//! source of the database's settings as it starts, beside `--set`
-//! (RULES.md D36, D42).
+//! The `turboreld` program configured by a file, `--config FILE` (RULES.md
+//! D36, D42). The file is a source of the database's settings as it
+//! starts, beside `--set`.
 
 use std::net::SocketAddr;
 
@@ -31,18 +31,19 @@ fn line(words: &[&str]) -> Vec<String> {
     words.iter().map(|w| (*w).to_owned()).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D42: the program serves a database
+/// Verifies: [DESIGN] RULES.md D36, D42. The program serves a database
 /// configured by the Operator's Guide's file, each setting it gives set
-/// as `--set` sets it: the one fixed as the database is made before it is,
-/// its headers and keys naming the settings, a boolean a switch's OFF, an
-/// array a list; and `--set` wins over the file, as SERVER.PORT shows.
+/// as `--set` sets it. The one fixed as the database is made is set before
+/// it is. Its headers and keys name the settings, a boolean gives a
+/// switch's OFF, and an array a list. `--set` wins over the file, as
+/// SERVER.PORT shows.
 #[test]
 fn the_program_takes_its_settings_from_a_file() {
     let scratch = Scratch::new("config-file");
     let file = scratch.path("main.toml");
     std::fs::write(&file, GUIDE_FILE).unwrap();
     let (dir, file) = (scratch.path("db").display().to_string(), file.display().to_string());
-    // Port 0, as a test must; and a client of this machine trusted.
+    // Port 0, as a test must, and a client of this machine trusted.
     let set = |name: &str, value: &str| format!("{name}={value}");
     let (port, trust) = (set(PORT, "0"), set(TRUST_LOCAL, "ON"));
     let (at, stop, thread) = running(config(&line(&["--dir", &dir, "--config", &file, "--set", &port, "--set", &trust])));
@@ -64,10 +65,10 @@ fn the_program_takes_its_settings_from_a_file() {
     thread.join().unwrap().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D42: a file that cannot be read, is
+/// Verifies: [DESIGN] RULES.md D36, D42. A file that cannot be read, is
 /// not of the subset, names no setting, or gives a value its setting does
 /// not take is refused, its path and the line said, and the server does
-/// not start; a file wrong before any setting is set makes no database.
+/// not start. A file wrong before any setting is set makes no database.
 #[test]
 fn a_wrong_file_is_refused_with_its_line() {
     let scratch = Scratch::new("config-file-wrong");
@@ -92,7 +93,7 @@ fn a_wrong_file_is_refused_with_its_line() {
     assert!(failed.starts_with(&format!("cannot read {missing}")), "{failed}");
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D38: a file that gives a buffer pool
+/// Verifies: [DESIGN] RULES.md D36, D38. A file that gives a buffer pool
 /// above the default memory budget, and a budget that holds it, makes the
 /// database, the budget set before the pool is reserved of it.
 #[test]

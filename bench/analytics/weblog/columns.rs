@@ -1,9 +1,9 @@
 //! The measured figures of the web log's columns that no query's speed
 //! turns on (`weblog.rs`), counted on 2026-11-26 with the figures of
-//! `measured.rs`, in the same rows. Of a column of whole numbers: what it
+//! `measured.rs`, in the same rows. A column of whole numbers gives what it
 //! is drawn by, the values it holds most often as a table of pairs of a
 //! value and its share in parts of a million, and its least and greatest
-//! value with how many other values it has. Of a column of texts: what it
+//! value with how many other values it has. A column of texts gives what it
 //! is drawn by, its shape, the octets of the texts it holds most often as
 //! a table of pairs of the octets and the share of the rows that are not
 //! empty, and how many other texts it has.

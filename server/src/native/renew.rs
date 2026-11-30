@@ -1,14 +1,18 @@
 //! \[DESIGN\] A session renewed on the same connection (RULES.md D189).
-//! Reset puts it back to its state at login: a new session of the same
-//! user, the old one's transaction rolled back, its prepared statements,
-//! cursors, temporary tables and settings gone, its cancel key kept, its
-//! authentication not asked again; its reply a Complete. ChangeUser
-//! authenticates the connection again, as another user or the same, as
-//! Hello does, and then renews the session so, with a new cancel key; its
-//! reply Ready. A ChangeUser refused closes the connection, as a Hello
-//! refused does. Before either reply come a notice that the transaction
-//! active was rolled back, to a client granted `notices`, and the new
-//! session's status, to one granted `status`.
+//! Reset puts it back to its state at login. It makes a new session of the
+//! same user and rolls back the old one's transaction. Its prepared
+//! statements, cursors, temporary tables and settings go. Its cancel key is
+//! kept, and its authentication is not asked again. Its reply is a
+//! Complete.
+//!
+//! ChangeUser authenticates the connection again, as another user or the
+//! same, as Hello does. It then renews the session so, with a new cancel
+//! key, and its reply is Ready. A ChangeUser refused closes the connection,
+//! as a Hello refused does.
+//!
+//! Before either reply, a client granted `notices` is told that the
+//! transaction active was rolled back. A client granted `status` is told
+//! the new session's status.
 
 use std::time::Instant;
 
@@ -24,17 +28,17 @@ use crate::server::Services;
 use crate::shown::Present;
 use crate::told;
 
-/// Puts `session` in place of `lent`'s, the old one rolled back on a
-/// worker: the replies that come before the renewal's own, the notice
-/// that the transaction was rolled back by `what` and the new status, as
-/// granted.
+/// Puts `session` in place of `lent`'s and rolls the old one back on a
+/// worker. It gives the replies that come before the renewal's own. They
+/// are the notice that the transaction was rolled back by `what` and the
+/// new status, as granted.
 async fn renewed(lent: &mut Lent, services: &Services, session: Session, what: &str) -> Result<Vec<Reply>> {
     let active = lent.held.session.transaction().is_some();
     let old = lent.held.renew(session);
     services
         .run(move || {
             // A failed rollback has marked its tables damaged (RULES.md
-            // D19): the new session is the client's either way.
+            // D19), and the new session is the client's either way.
             let _ = old.rollback();
         })
         .await?;
@@ -49,12 +53,12 @@ async fn renewed(lent: &mut Lent, services: &Services, session: Session, what: &
     Ok(replies)
 }
 
-/// Resets `lent`'s session, of `login`: a new one of its user, under the
+/// Resets `lent`'s session, of `login`, to a new one of its user under the
 /// same cancel key.
 ///
 /// # Errors
 ///
-/// The worker failed, or the reply could not be sent: the connection is
+/// The worker failed, or the reply could not be sent, so the connection is
 /// gone.
 pub(super) async fn reset(lent: &mut Lent, (services, present): (&Services, &Present), login: &Login) -> Result<()> {
     let session = services.database().session(&login.authorization);
@@ -65,14 +69,15 @@ pub(super) async fn reset(lent: &mut Lent, (services, present): (&Services, &Pre
     services.idle(lent.wire.send_all(&replies)).await
 }
 
-/// Authenticates `lent`'s connection again, as `asked`: a user, a
-/// mechanism and its first bytes; then renews its session as that user,
-/// under a new cancel key, `login` now its.
+/// Authenticates `lent`'s connection again, as `asked`, a user, a
+/// mechanism and its first bytes. It then renews its session as that user,
+/// under a new cancel key, and `login` becomes its.
 ///
 /// # Errors
 ///
-/// The authentication refused, or not done within SERVER.LOGIN_TIMEOUT_MS;
-/// the worker failed, or a reply could not be sent: the connection ends.
+/// The authentication was refused, or not done within
+/// SERVER.LOGIN_TIMEOUT_MS. Or the worker failed, or a reply could not be
+/// sent. The connection ends.
 pub(super) async fn change_user(
     lent: &mut Lent,
     (services, present, peer): (&Services, &Present, &Peer),
@@ -81,7 +86,8 @@ pub(super) async fn change_user(
 ) -> Result<()> {
     let (given, mechanism, initial) = asked;
     let (logins, db) = (services.logins(), services.database());
-    // As a Hello's login, none while it is opened again (RULES.md D1413, D1427).
+    // As for a Hello, no login is taken while the database is opened again
+    // (RULES.md D1413, D1427).
     let opened = db.login_service()?;
     logins.wait_turn(db, peer).await;
     let (user, authenticator) = super::admitted(services, VERSION, &given, &mechanism).inspect_err(|e| {
@@ -92,8 +98,13 @@ pub(super) async fn change_user(
     let exchanging = super::exchanged(&mut lent.wire, (peer, present), services, (exchange, initial, opened));
     let authorization = services.login(Instant::now(), exchanging).await?;
     super::not_a_role(services, &authorization)?;
-    let member = db.is_user(&authorization)?.then(|| authorization.clone());
     let session = db.session(&authorization);
+    // As for a Hello, a database being opened again does not hold its
+    // users yet, so the session is refused before its user is looked up
+    // (RULES.md D1413).
+    session.check_service()?;
+    // A user's session lasts while the user does (RULES.md D43).
+    let member = db.is_user(&authorization)?.then(|| authorization.clone());
     let key = services.register_cancel(session.canceller())?;
     present.stoppable(session.canceller());
     present.authenticated(&authorization);

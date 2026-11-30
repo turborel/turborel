@@ -34,8 +34,8 @@ XQuery's validate expression validates nodes by them in a query.
 
 UNTYPED, ANY and XMLSCHEMA say whether a value may carry types from an
 XML Schema. Every value XMLPARSE makes is UNTYPED. DOCUMENT and CONTENT
-alone are ANY. An UNTYPED column takes values of an UNTYPED type only;
-an ANY or SEQUENCE column takes any XML value. A type of XMLSCHEMA holds
+alone are ANY. An UNTYPED column takes values of an UNTYPED type only,
+and an ANY or SEQUENCE column takes any XML value. A type of XMLSCHEMA holds
 values valid by a [registered XML Schema](#registered-xml-schemas),
 which [The XMLSCHEMA types](#the-xmlschema-types) describes.
 
@@ -54,8 +54,8 @@ an XML method ([XML indexes](#xml-indexes)).
 [The Information Schema](07-information-schema.md) shows a type's modifiers
 in XML_PRIMARY_MODIFIER and XML_SECONDARY_MODIFIER, the second null of
 SEQUENCE. A parameter or result of a routine of an XML type is passed by
-reference: XML_PASSING_MECHANISM in PARAMETERS and XML_RETURN_MECHANISM
-in ROUTINES are BY REF.
+reference, so XML_PASSING_MECHANISM in PARAMETERS and
+XML_RETURN_MECHANISM in ROUTINES are BY REF.
 
 ```sql
 CREATE TABLE PAGES (ID INTEGER, BODY XML(DOCUMENT(UNTYPED)), NOTES XML);
@@ -89,14 +89,14 @@ STRIP WHITESPACE removes text that is white space alone, except within
 an element whose `xml:space` is `preserve`. PRESERVE WHITESPACE keeps
 every character.
 
-The internal DTD subset is read: its entities are expanded and its
+The internal DTD subset is read, its entities expanded and its
 attribute defaults added. No external DTD or external entity is read,
 so a parse never opens a file or a URL. A reference to an entity that
 would need one fails as the parse does.
 
 A binary string is read by its byte order mark and the encoding its XML
-declaration names: UTF-8, UTF-16, UTF-16BE, UTF-16LE, ISO-8859-1 or
-US-ASCII.
+declaration names, which is UTF-8, UTF-16, UTF-16BE, UTF-16LE,
+ISO-8859-1 or US-ASCII.
 
 ## XMLSERIALIZE
 
@@ -109,8 +109,9 @@ XMLSERIALIZE ( [ DOCUMENT | CONTENT ] <XML value expression> AS <data type>
 
 XMLSERIALIZE writes a value as text of the character or binary string
 type AS names. CONTENT is the default. DOCUMENT requires a document,
-else SQLSTATE 2200L. ENCODING, of a binary string alone, is UTF8 by
-default; UTF16 writes big-endian after a byte order mark. VERSION is
+and fails with SQLSTATE 2200L of another value. ENCODING, of a binary
+string alone, is UTF8 by default, and UTF16 writes big-endian after a
+byte order mark. VERSION is
 '1.0' by default.
 
 An XML declaration is written with INCLUDING XMLDECLARATION, and for a
@@ -171,9 +172,10 @@ CAST takes an XML value to another XML type, and nothing else to or from
 one. A value cast to a DOCUMENT or CONTENT type is checked as one stored
 in such a column. BY REF, the default, keeps the value's nodes, and casts
 to an UNTYPED type only from an UNTYPED one, and to a type of XMLSCHEMA
-only from one its column would take. BY VALUE copies them: to an UNTYPED
-type without their types, to a type of XMLSCHEMA validating them by its
-registered XML Schema, as [XMLVALIDATE](#xmlvalidate) does.
+only from one its column would take. BY VALUE copies them. To an
+UNTYPED type it copies them without their types, and to a type of
+XMLSCHEMA it validates them by its registered XML Schema, as
+[XMLVALIDATE](#xmlvalidate) does.
 
 ```
 CAST ( <value expression> AS <XML type> [ BY REF | BY VALUE ] )
@@ -212,29 +214,32 @@ an SQL type. Between two XML types it is CAST. No SQL value is cast to a
 type of XMLSCHEMA.
 
 An SQL value cast to XML(CONTENT) becomes a document node holding its
-text: a string's characters, a number as CAST writes it, a truth value
-as `true` or `false`, a date and time with a T between them, an interval
-as an XML duration such as `P01Y02M`, and a binary string in hex, or in
-base64 where XMLBINARY USING BASE64 is in scope
-([XML options](#xml-options-of-a-scope)). Cast
-to XML(SEQUENCE), it becomes one atomic value of the XML Schema type its
-type maps to, in that type's canonical form: `xs:decimal` 1.5 for
-NUMERIC 1.50, `xdt:yearMonthDuration` P1Y2M, `xs:hexBinary` or, of
-BASE64, `xs:base64Binary` for a binary string. A character no XML 1.1
-character fails with SQLSTATE 0N002. No SQL value is cast to
-XML(DOCUMENT). No array, multiset or row is cast either, but a value of
-a distinct type whose source is an array or a multiset is cast to
-XML(CONTENT), written as XMLELEMENT writes it as content; cast to
-XML(SEQUENCE), it is refused (SQLCODE -900).
+text. That is a string's characters, a number as CAST writes it, a
+truth value as `true` or `false`, a date and time with a T between
+them, an interval as an XML duration such as `P01Y02M`, and a binary
+string in hex, or in base64 where XMLBINARY USING BASE64 is in scope
+([XML options](#xml-options-of-a-scope)).
 
-An XML value cast to an SQL type gives the text of its one item: a
+Cast to XML(SEQUENCE), an SQL value becomes one atomic value of the XML
+Schema type its type maps to, in that type's canonical form. So NUMERIC
+1.50 becomes `xs:decimal` 1.5, an interval `xdt:yearMonthDuration`
+P1Y2M, and a binary string `xs:hexBinary`, or `xs:base64Binary` of
+BASE64. A character that is no XML 1.1 character fails with SQLSTATE
+0N002.
+
+No SQL value is cast to XML(DOCUMENT). No array, multiset or row is
+cast either. A value of a distinct type whose source is an array or a
+multiset is cast to XML(CONTENT), written as XMLELEMENT writes it as
+content. Cast to XML(SEQUENCE), it is refused (SQLCODE -900).
+
+An XML value cast to an SQL type gives the text of its one item. That is a
 document node's children, an element's text, or, of an element a
 validation typed, its typed value ([XMLVALIDATE](#xmlvalidate)). That text is read as a
 value of the XML Schema type the SQL type maps to, restricted as the
 table below shows, its white space collapsed first unless the type is a
 string type. The value is then cast to the SQL type. A value the
 restriction does not take fails with SQLSTATE 10000 where CAST would
-round, pad or cut it: CHAR(5) takes text of five characters alone, and
+round, pad or cut it. So CHAR(5) takes text of five characters alone, and
 NUMERIC(6,1) no second digit of fraction.
 
 | SQL type | XML Schema type, and what it takes |
@@ -254,7 +259,7 @@ A date or time with a time zone is moved to UTC for a type without one.
 A time or timestamp is checked as XMLCAST writes a value of its type, its
 fraction padded with zeros, so TIMESTAMP takes 14:30:00 and 14:30:00.5,
 and TIMESTAMP(0) refuses 14:30:00.5. Text that is no such value, or more
-than one item, fails with SQLSTATE 10000; a value with no item is null.
+than one item, fails with SQLSTATE 10000. A value with no item is null.
 
 ```sql
 SELECT ID, XMLCAST(BODY AS VARCHAR(20)) FROM ORDERS ORDER BY ID;
@@ -294,13 +299,13 @@ XMLDOCUMENT ( <XML value expression> [ RETURNING { CONTENT | SEQUENCE } ] )
 ```
 
 XMLDOCUMENT makes a new document node whose children are copies of the
-value's nodes; a document node of the value gives its children instead.
+value's nodes. A document node of the value gives its children instead.
 Adjacent atomic values become one text node, a space apart, and adjacent
 text is joined. An attribute standing alone among the value's items
 fails with SQLSTATE 10000. XMLDOCUMENT of the null value is null.
 
-RETURNING CONTENT, the default, makes a value of XML(CONTENT(UNTYPED));
-RETURNING SEQUENCE one of XML(SEQUENCE). A document node is not always
+RETURNING CONTENT, the default, makes a value of XML(CONTENT(UNTYPED)),
+and RETURNING SEQUENCE one of XML(SEQUENCE). A document node is not always
 a document, so a DOCUMENT column refuses one that is not, as the
 example below shows.
 
@@ -311,7 +316,7 @@ example below shows.
 <XML value expression> IS [ NOT ] CONTENT
 ```
 
-IS DOCUMENT is true of a document: one document node whose children are
+IS DOCUMENT is true of a document, one document node whose children are
 one element, with comments and processing instructions beside it. IS
 CONTENT is true of one document node. Each is unknown of the null value.
 Either may follow WHEN in a simple CASE, testing its operand.
@@ -371,20 +376,20 @@ XMLTEXT ( <character value expression> [ RETURNING { CONTENT | SEQUENCE } ] )
 ```
 
 XMLELEMENT makes an element. Its name, and each attribute's, is an
-identifier: a regular identifier's in upper case, a delimited one's as
-written, with a prefix if it has a colon. An attribute or a forest
+identifier. A regular identifier's is in upper case, and a delimited
+one's as written, with a prefix if it has a colon. An attribute or a forest
 element named by no AS must be a column, and takes the column's name.
 An attribute whose value is null is left out. Each value of the content
-becomes the element's content: an XML value's nodes, copied, or another
-value's text. A character string is escaped as text; a number, a
+becomes the element's content, an XML value's nodes, copied, or another
+value's text. A character string is escaped as text. A number, a
 datetime, an interval or a truth value is written as XML Schema writes
-it; a binary string is written in hex, or in base64 where XMLBINARY
+it. A binary string is written in hex, or in base64 where XMLBINARY
 USING BASE64 is in scope. An attribute's value is of a
 predefined type other than XML, or of a distinct type of one.
 
 Content may be an array or a multiset too, or a value of a distinct type
 whose source is one. Each element becomes an element named `element`,
-holding its own value written as content is; a null element becomes
+holding its own value written as content is. A null element becomes
 `<element xsi:nil="true"/>`, which declares the prefix `xsi`. An element
 that is a row writes an element of each field that is not null, named by
 the field's name as an XML name, its characters an XML name may not hold
@@ -393,14 +398,19 @@ XMLSERIALIZE writes it. A collection of XML(SEQUENCE), XML alone among
 them, of a structured or a reference type, or of DECFLOAT, and content
 of a row, are refused (SQLCODE -103).
 
-The content option says what an element of content all null is: EMPTY
-ON NULL, the default, an empty element; NULL ON NULL the null value;
-ABSENT ON NULL nothing; NIL ON NULL an empty element with the attribute
-`xsi:nil="true"`. NIL ON NO CONTENT gives that attribute to an element
-with no element or text in its content.
+The content option says what an element of content all null is:
+
+- EMPTY ON NULL, the default, makes an empty element.
+- NULL ON NULL makes the null value.
+- ABSENT ON NULL makes nothing.
+- NIL ON NULL makes an empty element with the attribute
+  `xsi:nil="true"`.
+
+NIL ON NO CONTENT gives that attribute to an element with no element or
+text in its content.
 
 XMLFOREST makes an element of each value, named as attributes are, and
-gives them in order. Its content option applies to each element; NULL
+gives them in order. Its content option applies to each element. NULL
 ON NULL is its default, so a forest of null values alone is null.
 
 XMLNAMESPACES binds prefixes to namespaces for the names of the element
@@ -415,11 +425,11 @@ XMLCONCAT gives the items of each value that is not null, in order, and
 is null if every value is. XMLCOMMENT makes a comment, which may not
 hold two hyphens together or end with one (SQLSTATE 2200S). XMLPI makes
 a processing instruction of a target and text, its leading white space
-removed, which may not hold `?>` (SQLSTATE 2200T); its target may not be
+removed, which may not hold `?>` (SQLSTATE 2200T). Its target may not be
 `xml`. XMLTEXT makes a text node. A character no XML 1.1 text holds is
 SQLSTATE 0N002.
 
-Each operator is RETURNING CONTENT by default: its value is a document
+Each operator is RETURNING CONTENT by default, and its value is a document
 node of what it makes, of XML(CONTENT(UNTYPED)), which a DOCUMENT or
 CONTENT column takes. RETURNING SEQUENCE gives what it makes itself, of
 XML(SEQUENCE).
@@ -486,10 +496,10 @@ XMLAGG ( <XML value expression> [ ORDER BY <sort specification list> ]
 ```
 
 XMLAGG is a set function. It gives the XML values of a group, in the
-order of its sort keys, one after another; values that are null are left
+order of its sort keys, one after another. Values that are null are left
 out, and a group of no value not null gives the null value. Without
 ORDER BY the order is that in which the rows are read. RETURNING CONTENT,
-the default, makes a document node of them; RETURNING SEQUENCE gives them
+the default, makes a document node of them, and RETURNING SEQUENCE gives them
 as a sequence. XMLAGG may be the aggregate of a window function. Values
 that together hold more than 64 MiB fail with SQLSTATE 2200R.
 
@@ -508,14 +518,14 @@ SELECT XMLSERIALIZE(XMLELEMENT(NAME "staff", XMLAGG(XMLELEMENT(NAME "emp", XMLAT
 
 An array or a multiset may hold XML values, of any XML type or of a
 distinct type of one, and so may a field of a row and an attribute of a
-structured type. A distinct type may have an XML type as its source:
+structured type. A distinct type may have an XML type as its source, as
 `CREATE TYPE LEAF AS XML(DOCUMENT(ANY)) FINAL`. Its function to its
 source is named XML, as `XML(COVER)` below, and CAST takes a value to the
 type and back. A routine's parameter or result may be of any of them.
 
 Each XML value inside is assigned as one stored in a column of its
 type is, so an array of XML(DOCUMENT) refuses an element that is not a
-document (SQLSTATE 2200L). None of these is ever compared: an array,
+document (SQLSTATE 2200L). None of these is ever compared. An array,
 multiset, row or distinct type holding XML is refused wherever an XML
 value is (SQLCODE -103), and so are DISTINCT, SET, IS A SET, MEMBER,
 SUBMULTISET and the multiset operators but MULTISET UNION ALL over a
@@ -577,13 +587,13 @@ error's code, such as `err:XPST0008`.
 ### Arguments
 
 An argument with no name is the context item, `.`, of which there is at
-most one. One with a name is a variable, `$name`; a regular identifier is
+most one. One with a name is a variable, `$name`. A regular identifier is
 upper case, so `AS n` is `$N`, and a delimited one, `AS "n"`, keeps its
 case. An XML value is passed BY REF, its nodes themselves, or BY VALUE,
-a copy; the mechanism after PASSING applies to every argument that
+a copy. The mechanism after PASSING applies to every argument that
 writes none. Another value is cast to XML(SEQUENCE) as XMLCAST casts it,
-and writes no mechanism. A null context item makes the result null; a
-null variable is the empty sequence. A context item of more than one
+and writes no mechanism. A null context item makes the result null, and
+a null variable is the empty sequence. A context item of more than one
 item fails with SQLSTATE 2200V.
 
 The XMLNAMESPACES declarations in scope, of an XMLELEMENT, XMLFOREST or
@@ -595,10 +605,10 @@ namespaces too, beside `xml`, `xs`, `xsi`, `fn`, `xdt`, `local` and
 ### XMLQUERY
 
 XMLQUERY gives the query's value. RETURNING SEQUENCE gives it as it is,
-of XML(SEQUENCE), BY REF or a copy BY VALUE; it needs a mechanism, its
+of XML(SEQUENCE), BY REF or a copy BY VALUE. It needs a mechanism, its
 own or the one after PASSING. RETURNING CONTENT, the default, gives a
 document node of it, as XMLDOCUMENT does, of XML(CONTENT(UNTYPED)). NULL
-ON EMPTY makes the empty sequence null, EMPTY ON EMPTY keeps it.
+ON EMPTY makes the empty sequence null, and EMPTY ON EMPTY keeps it.
 
 ```sql
 CREATE TABLE ORDERS2 (ID INTEGER, DOC XML);
@@ -651,13 +661,17 @@ XMLTABLE is a table of FROM. It may refer to the columns of the tables
 before it, as a lateral derived table does. Each item of its row
 pattern's value is a row. FOR ORDINALITY numbers the rows from 1. A
 regular column's pattern, PATH or the column's name, is evaluated with
-the row's item as the context item. Its value is the empty sequence's
-DEFAULT, else null; or it is cast to the column's type: of XML(SEQUENCE),
-the value as it is, passed by the column's mechanism or the one after
-PASSING; of another XML type, a document node of it, copied; of another
-type, XMLCAST of a document node of it. An attribute cannot be made a
-document node, so a column of an attribute's value writes `data(@name)`,
-not `@name`.
+the row's item as the context item. Of the empty sequence its value is
+the column's DEFAULT, or null. Otherwise it is cast to the column's
+type, in one of these ways:
+
+- of XML(SEQUENCE), the value as it is, passed by the column's
+  mechanism or the one after PASSING
+- of another XML type, a document node of it, copied
+- of another type, XMLCAST of a document node of it
+
+An attribute cannot be made a document node, so a column of an
+attribute's value writes `data(@name)`, not `@name`.
 
 ```sql
 SELECT O.ID, I.N, I.NAME, I.PRICE FROM ORDERS2 O, XMLTABLE('/order/item' PASSING BY REF O.DOC COLUMNS N FOR ORDINALITY, NAME VARCHAR(10) PATH '.', PRICE DECIMAL(5,2) DEFAULT 0 PATH 'data(@price)') AS I ORDER BY O.ID, I.N;
@@ -679,7 +693,7 @@ SELECT * FROM XMLTABLE(XMLNAMESPACES('urn:t' AS "t"), '<t:r xmlns:t="urn:t"><t:v
 
 ### What XQuery evaluates
 
-Every expression of XQuery 1.0 is evaluated: paths on every axis, in
+Every expression of XQuery 1.0 is evaluated. That is paths on every axis, in
 document order, predicates, sequences and ranges, arithmetic and
 comparisons, FLWOR expressions with order by, quantified, conditional
 and typeswitch expressions, instance of, treat, cast and castable, direct
@@ -697,8 +711,8 @@ module given as a query is refused with `err:XPST0003`, as a query is a
 main module.
 
 An element a query constructs has the type annotation `xs:anyType`, and
-an element it copies keeps its own, a validated element its type; after
-`declare construction strip;` each is `xdt:untyped`. An element test
+an element it copies keeps its own, and a validated element its type.
+After `declare construction strip;` each is `xdt:untyped`. An element test
 such as `element(*, xdt:untyped)` tells them apart. XMLELEMENT and
 XMLFOREST RETURNING SEQUENCE make an element of `xs:anyType` too. A
 value of XML(CONTENT(UNTYPED)), as RETURNING CONTENT makes, has every
@@ -720,11 +734,11 @@ SELECT XMLCAST(XMLQUERY('./* instance of element(*, xdt:untyped)' PASSING BY REF
 ```
 
 A cast to `xs:QName`, and its constructor function, takes a string
-literal alone, as `xs:QName("h:td")` or `"td" cast as xs:QName`; any
+literal alone, as `xs:QName("h:td")` or `"td" cast as xs:QName`. Any
 other operand fails as the query is prepared, with `err:XPST0083`. The
 prefix is resolved by the query's namespaces, those of its prolog and
 of the XMLNAMESPACES in scope among them, a name with none by the
-default element namespace; a prefix bound to none fails with
+default element namespace. A prefix bound to none fails with
 `err:FONS0004`.
 
 ```sql
@@ -745,8 +759,8 @@ XQuery's static typing gives each expression of a query a type before
 it is evaluated, and refuses a query whose types do not fit, as XQuery
 1.0 and XPath 2.0 Formal Semantics types it. It is off by default. The
 setting XQUERY.STATIC_TYPING ON puts it in effect for the statements a
-session, or with SET DATABASE every session, prepares; a query puts it
-in effect for itself with the option `static-typing` of turborel's
+session, or with SET DATABASE every session, prepares. A query puts it
+in effect for itself with the option `static-typing` of Turborel's
 namespace of options, `urn:turborel:option`. Its value `off` takes
 nothing out of effect.
 
@@ -757,20 +771,25 @@ declare option t:static-typing "on";
 
 In effect, every type error, `err:XPTY0004` and the others XQuery names,
 is raised as the statement is prepared, SQLSTATE 10000, before any row
-is read; an expression whose type is empty, such as a path to an element
+is read. An expression whose type is empty, such as a path to an element
 no type has, is `err:XPST0005`, and the context item read where none is
-passed `err:XPST0001`. A value passed is of the type its SQL type gives:
-an XML(DOCUMENT) or XML(CONTENT) value an optional document of elements
-of its kind, of a registered XML Schema's declarations for XMLSCHEMA; an
-SQL value of the XML Schema type it maps to. The typing is pessimistic:
-a query refused may evaluate without error on every value, as `$x/a + 1`
-of a document whose elements `a` are many in type though one in fact;
-`exactly-one`, `zero-or-one` and a predicate `[1]` state what the types
-cannot. A value passed that cannot be null, a NOT NULL column or a
-literal, is one, not optional. A definition such as a view, a CHECK or a
-routine is typed as it is made, as XQUERY.STATIC_TYPING of the session
-making it or its query's option asks, and keeps that typing: it is read
-as it was made, whatever the session reading it asks.
+passed is `err:XPST0001`.
+
+A value passed is of the type its SQL type gives. An XML(DOCUMENT) or
+XML(CONTENT) value is an optional document of elements of its kind, of
+a registered XML Schema's declarations for XMLSCHEMA. An SQL value is
+of the XML Schema type it maps to. A value passed that cannot be null,
+a NOT NULL column or a literal, is one, not optional.
+
+The typing is pessimistic. A query refused may evaluate without error
+on every value, as `$x/a + 1` of a document whose elements `a` are many
+in type though one in fact. `exactly-one`, `zero-or-one` and a
+predicate `[1]` state what the types cannot.
+
+A definition such as a view, a CHECK or a routine is typed as it is
+made, as XQUERY.STATIC_TYPING of the session making it or its query's
+option asks, and keeps that typing. It is read as it was made, whatever
+the session reading it asks.
 
 ```sql
 SET XQUERY.STATIC_TYPING = 'ON';
@@ -798,7 +817,7 @@ turborel: SQLCODE -301 (SQLSTATE 10000): XQuery error err:XPTY0004: argument 1 o
 A query calls every function of XQuery 1.0 Functions and Operators, the
 W3C Candidate Recommendation of 3 November 2005, by its name in the
 namespace `fn`, the default, so `count(//item)` is `fn:count(//item)`.
-Each converts its arguments as its signature says: a node's typed value
+Each converts its arguments as its signature says. That is a node's typed value
 where a value is wanted, an untyped value cast to the type wanted, an
 integer promoted to a decimal or double, and the empty sequence where
 `?` allows it.
@@ -827,7 +846,7 @@ fails with `err:FODC0005`, `fn:doc-available` is false, and
 `fn:collection` fails with `err:FODC0004`, or `err:FODC0002` of none. The
 current dateTime is the statement's, the same through it, in the
 session's time zone, which is the implicit time zone. `fn:error` fails
-with SQLSTATE 10000, its message the error's code and description;
+with SQLSTATE 10000, its message the error's code and description.
 `fn:trace` gives its value and writes nothing.
 
 `xs:integer` and `xs:decimal` values have up to 1,024 digits, and an
@@ -837,10 +856,12 @@ scale of an operand, and is cut there otherwise. Floats and doubles
 compute as IEEE 754 does. `fn:normalize-unicode` normalizes by Unicode
 13.0, to NFC, NFD, NFKC, NFKD or FULLY-NORMALIZED. A fully normalized
 string is its NFC, as XML 1.1 defines full normalization, the string
-being its one construct; a string whose NFC begins with a composing
+being its one construct. A string whose NFC begins with a composing
 character, a combining mark or a character second in a canonical
-composition, has none and fails with `err:FOCH0003`. `fn:upper-case` and `fn:lower-case` map each character
-in full, as Unicode's tables do apart from language and context.
+composition, has none and fails with `err:FOCH0003`.
+
+`fn:upper-case` and `fn:lower-case` map each character in full, as
+Unicode's tables do apart from language and context.
 `fn:matches`, `fn:replace` and `fn:tokenize` read XQuery 1.0's regular
 expressions, with the flags `s`, `m`, `i` and `x`.
 
@@ -887,17 +908,17 @@ turborel: SQLCODE -301 (SQLSTATE 10000): XQuery error err:FOCH0003: a string beg
 Strings compare by Unicode code points unless the query declares
 another collation or a function is given one. A collation of the
 database is the URI `urn:turborel:collation:` then its name, as
-`urn:turborel:collation:UNICODE`; another fails with `err:FOCH0002`.
+`urn:turborel:collation:UNICODE`. Another fails with `err:FOCH0002`.
 `fn:contains`, `fn:starts-with`, `fn:ends-with`, `fn:substring-before`
 and `fn:substring-after` match by the collation's collation units. Of
 the code point collation, and of one that compares one character at a
 time as `CASE_INSENSITIVE` does, each character is a unit. Of `UNICODE`
 and its tailorings a unit is a character and the marks after it, or a
-contraction, as `ch` is in `UNICODE_CS`, so a match never splits one: a
+contraction, as `ch` is in `UNICODE_CS`, so a match never splits one. A
 precomposed `é` matches `e` and a combining acute accent, and `c` is
 not found in `chata` by `UNICODE_CS`. A unit matches another of the same
 weights at every level the collation compares, so `UNICODE` tells case
-and accents apart. A match is minimal: it begins and ends at a unit of
+and accents apart. A match is minimal. It begins and ends at a unit of
 some weight, so a character ignored at every level, as a control
 character is, is left outside it.
 
@@ -923,15 +944,19 @@ CREATE INDEX <index name> ON <table name> ( <XML column name> )
     USING { XML_PATH | XML_VALUE | XML_PROPERTY | XML_PRIMARY }
 ```
 
-An XML index *(extension)* keys the nodes of an XML column's values, so a query of a
-path reads the rows whose values hold it, not every row
+An XML index *(extension)* keys the nodes of an XML column's values, so
+a query of a path reads the rows whose values hold it, not every row
 ([CREATE INDEX](statements/create-index.md)). It keys each element and
-attribute below each item of a value: its path from the item, as names in
-namespaces; its value, the text of an element's descendants or an
-attribute's, as a string, by its first 64 octets, and as a number if the
-whole of it is one; and its place in document order. The methods order
-their keys for different questions, after Pal et al., "Indexing XML Data
-Stored in a Relational Database" (VLDB 2004):
+attribute below each item of a value by these:
+
+- its path from the item, as names in namespaces
+- its value, the text of an element's descendants or an attribute's,
+  as a string, by its first 64 octets, and as a number if the whole of
+  it is one
+- its place in document order
+
+The methods order their keys for different questions, after Pal et al.,
+"Indexing XML Data Stored in a Relational Database" (VLDB 2004):
 
 | Method | Keyed by | Answers best |
 |---|---|---|
@@ -940,15 +965,15 @@ Stored in a Relational Database" (VLDB 2004):
 | XML_PROPERTY | row, path, value | the values of paths of one row |
 | XML_PRIMARY | row, place in document order; and row, path, value | a query of one large value, answered from the index alone |
 
-XML_PRIMARY keeps each node whole: its kind, its path and its value up to
+XML_PRIMARY keeps each node whole, its kind, its path and its value up to
 512 octets. It answers whether a row's value holds a path, a value at it
 and predicates of its steps, such as `/order[@no = 17]/item[qty]`,
-without reading the value; a row whose answer needs a longer value is read and
-checked. It suits large values queried for a few of their nodes; of
-small values, reading the value costs less. It takes about twice the
+without reading the value. A row whose answer needs a longer value is
+read and checked. It suits large values queried for a few of their
+nodes. Of small values, reading the value costs less. It takes about twice the
 space of the others.
 
-Each indexes one XML column alone; another column, or more than one, is
+Each indexes one XML column alone, and another column, or more than one, is
 refused (SQLCODE -103). Like every index, it is built of the rows there,
 kept with each change, and changes no result. A value with more than
 262,144 elements and attributes, or one of a name or path too long for
@@ -985,30 +1010,33 @@ OK
 The planner reads an XML index for a condition on a table's rows that
 keeps a row only if a query's value of the row's column is not empty:
 
-- XMLEXISTS, in WHERE or in a join's ON;
-- XMLQUERY ... NULL ON EMPTY IS NOT NULL;
-- XMLTABLE joined to the rows it is of, not by a LEFT join: a row its
-  row pattern gives nothing of gives no row.
+- XMLEXISTS, in WHERE or in a join's ON
+- XMLQUERY ... NULL ON EMPTY IS NOT NULL
+- XMLTABLE joined to the rows it is of, not by a LEFT join, as a row
+  its row pattern gives nothing of gives no row
 
 The query's context item is the column, of any XML type, passed BY REF
-or BY VALUE, and nothing else is passed. Its
-body is one path from `.` or `/` of child, descendant (`//`) and
-attribute steps over names or `*`, among which `self` of a name and
-`parent` (`..`) of a child or attribute step may stand, and as its last
-step `ancestor`, `ancestor-or-self`, `following`, `following-sibling`,
-`preceding` or `preceding-sibling` of a name, or a kind test such as
-`text()`. Any step may have predicates, each a
-relative path of such steps, or a comparison of one, or of `.` of the
-last step, with a literal, or several of these joined by `and`, as in
+or BY VALUE, and nothing else is passed. Its body is one path from `.`
+or `/` of child, descendant (`//`) and attribute steps over names or
+`*`. Among them `self` of a name and `parent` (`..`) of a child or
+attribute step may stand. Its last step may be `ancestor`,
+`ancestor-or-self`, `following`, `following-sibling`, `preceding` or
+`preceding-sibling` of a name, or a kind test such as `text()`.
+
+Any step may have predicates. Each is a relative path of such steps, or
+a comparison of one, or of `.` of the last step, with a literal, or
+several of these joined by `and`, as in
 `/order[@no = "17"][customer]/item[qty = "2" and name]`. A comparison by
 `=`, `!=`, `<`, `<=`, `>` or `>=` with a string or a number narrows the
-rows the index gives; any other leaves its path alone. The index reads
-the path, each predicate's path from the start, and, of a last step of
-another axis, the path of its elements, and gives the rows each of them
-gives; of a predicate compared with a number, which may
-fail of a node it cannot cast, the rows its own path gives too. Several
-such conditions of one column joined by AND are read alike. A query of
-another shape, or a table too small to gain, is read whole.
+rows the index gives, and any other leaves its path alone.
+
+The index reads the path, each predicate's path from the start, and, of
+a last step of another axis, the path of its elements, and gives the
+rows each of them gives. Of a predicate compared with a number, which
+may fail of a node it cannot cast, it gives the rows its own path gives
+too. Several such conditions of one column joined by AND are read
+alike. A query of another shape, or a table too small to gain, is read
+whole.
 
 The index gives the rows whose values may hold such a node. Each is
 fetched and the condition checked on it, so the result is a full read's.
@@ -1018,26 +1046,27 @@ of the table may raise an error, the table is read whole, so the error
 is raised whatever rows the index would skip. In ON, a query that may
 raise an error, as a numeric comparison may, is still evaluated on every
 row of its table while the other table has rows, and on none while it
-has none: the index gives its rows only then, as a WHERE clause's would,
+has none. The index gives its rows only then, as a WHERE clause's would,
 and the query checks each.
 
-A value of XML(SEQUENCE) may be no one document node: several items, an
-atomic value, an element or none. A query of it may fail, as of several
-items (SQLSTATE 2200V), or start from no document, so the index gives
-the row of every such value, whatever the path; each is checked, and its
-error raised as by a full read.
+A value of XML(SEQUENCE) may be no one document node, but several
+items, an atomic value, an element or none. A query of it may fail, as
+of several items (SQLSTATE 2200V), or start from no document. So the
+index gives the row of every such value, whatever the path, and each is
+checked, its error raised as by a full read.
 
 XML_PRIMARY answers of each row from the index alone a query of a path,
-its comparisons with strings and its steps' predicates, where each
-predicate's node is fixed of a node the path selects, as it is but of a
-predicate between two `//` steps, and a last step of another axis, by
-comparing the places in document order its index keeps: a row it
-holds of is not checked, only one whose answer needs a value longer
-than it keeps whole. Of the other methods, of a query compared with a
-number or by a value comparison, and of a column of XML(SEQUENCE), each
-row given is checked. The
-planner weighs reading an index against reading every row and checking
-its value, by the values' average length. EXPLAIN shows the index read
+its comparisons with strings and its steps' predicates. It does so
+where each predicate's node is fixed of a node the path selects, as it
+is except of a predicate between two `//` steps. It answers a last step
+of another axis by comparing the places in document order its index
+keeps. A row it answers is not checked, and only one whose answer needs
+a value longer than it keeps whole is. Of the other methods, of a query
+compared with a number or by a value comparison, and of a column of
+XML(SEQUENCE), each row given is checked.
+
+The planner weighs reading an index against reading every row and
+checking its value, by the values' average length. EXPLAIN shows the index read
 by its method, the path, predicate and comparison it looks up, and
 whether it answers the query.
 
@@ -1128,7 +1157,7 @@ OK
 ```
 
 A parent step is a predicate of the step before it, which the primary
-answers; a predicate compared with a number is read by its own lookup,
+answers. A predicate compared with a number is read by its own lookup,
 each row it gives checked:
 
 ```sql
@@ -1190,11 +1219,12 @@ XMLFOREST, and is among the namespaces of XMLQUERY's, XMLEXISTS's and
 XMLTABLE's queries.
 
 XMLBINARY says how XMLELEMENT, XMLFOREST, XMLCAST and XMLMAP of no
-ENCODING write a binary string, and how XMLCAST reads one: BASE64 in
-base64, HEX in hex. Where no XMLBINARY is in scope it is HEX. XMLPI always writes hex.
+ENCODING write a binary string, and how XMLCAST reads one. BASE64 is in
+base64, and HEX in hex. Where no XMLBINARY is in scope it is HEX. XMLPI
+always writes hex.
 
 The options after WITH, before a query's WITH list or alone, are in
-scope of the whole query: its subqueries, derived tables, the queries
+scope of the whole query. That is its subqueries, derived tables, the queries
 of its WITH list and the operands of its UNION, EXCEPT and INTERSECT.
 A comma comes between the options and the WITH list, and only there.
 After the first word of DELETE, INSERT, MERGE or UPDATE, positioned or
@@ -1203,11 +1233,12 @@ a domain or an assertion, and a generation expression are in their
 scope, and keep them with their text, so they mean the same whenever
 the definition is read again. DECLARE as a compound statement begins
 puts them in scope of all it holds. The innermost declaration of a name
-wins: an XMLELEMENT's own, then each query's from the inside out, then
-the statement's or the definition's, then the compound statements'.
+wins. An XMLELEMENT's own comes first, then each query's from the
+inside out, then the statement's or the definition's, then the
+compound statements'.
 
-A view keeps the options of its query, and a routine those of its body;
-neither sees those of the statement that reads or invokes it.
+A view keeps the options of its query, and a routine those of its body.
+Neither sees those of the statement that reads or invokes it.
 
 ```sql
 WITH XMLBINARY USING BASE64 SELECT XMLSERIALIZE(XMLFOREST(ID, PHOTO) AS VARCHAR(60)) FROM STAFF WHERE ID = 1;
@@ -1253,19 +1284,19 @@ Name. A character no XML 1.1 name holds, or a first character no name
 begins with, is written `_xHHHH_` in hexadecimal, or `_xHHHHHH_` beyond
 the Basic Multilingual Plane, and an underscore before a lowercase `x`
 is written `_x005F_`. PARTIALLY ESCAPED, the default, keeps a colon
-after the first character; FULLY ESCAPED escapes every colon and the
+after the first character. FULLY ESCAPED escapes every colon and the
 first letter of a leading `xml` in any case.
 
-XMLNAME_TO_IDENTIFIER maps an XML Name back: each `_xHHHH_` or
+XMLNAME_TO_IDENTIFIER maps an XML Name back. Each `_xHHHH_` or
 `_xHHHHHH_` of an assigned Unicode character becomes that character,
 any other stays as written. It gives the delimited identifier, in
 double quotes, each double quote doubled. Either mapping read back
 gives the identifier again.
 
 Each takes a character string, not a large object, and gives a
-CHARACTER VARYING string: of XMLNAME_TO_IDENTIFIER twice the argument's
-length and 2, of IDENTIFIER_TO_XMLNAME 9 times it, at most 32,767
-characters. A longer result fails with SQLSTATE 22001. A null argument
+CHARACTER VARYING string. That of XMLNAME_TO_IDENTIFIER is of twice the
+argument's length and 2, and that of IDENTIFIER_TO_XMLNAME of 9 times
+it, at most 32,767 characters. A longer result fails with SQLSTATE 22001. A null argument
 gives null. The words are no key words.
 
 ```sql
@@ -1288,7 +1319,7 @@ VALUES (XMLNAME_TO_IDENTIFIER('order_x0020_line'), XMLNAME_TO_IDENTIFIER('say_x0
 XMLMAP *(extension)* maps a table, a schema or the catalog to XML, and
 to an XML Schema document that describes that XML, as SQL/XML defines
 the mappings. SQL/XML gives the mappings no syntax, so XMLMAP is
-turborel's own. Its clauses are written in this order, each at most
+Turborel's own. Its clauses are written in this order, each at most
 once.
 
 ```
@@ -1303,9 +1334,9 @@ XMLMAP ( { TABLE <table name> | SCHEMA <schema name> | CATALOG }
 DATA, the default, gives the data. A table is an element named after
 it, holding an element `row` for each row, which holds an element for
 each column named after the column. A value is written as XMLFOREST
-writes it: a string's characters escaped, a number, a datetime, an
-interval or a truth value as XML Schema writes it, an XML value as its
-serialization. A schema is an element named after it, holding the
+writes it. A string's characters are escaped, a number, a datetime, an
+interval or a truth value is written as XML Schema writes it, and an
+XML value as its serialization. A schema is an element named after it, holding the
 element of each of its tables, and the catalog an element named after
 it (the setting CATALOG.NAME), holding the element of each schema.
 Names are escaped as XMLELEMENT's are, a character a name cannot hold
@@ -1315,16 +1346,17 @@ tables and schemas in order of name.
 NULLS ABSENT, the default, leaves a null value's element out. NULLS NIL
 writes it empty, with the attribute `xsi:nil="true"`. AS FOREST maps a
 table to an element named after the table for each row, with no element
-around them; AS ELEMENT, the default, maps it as above. TARGETNAMESPACE
-puts the elements in a namespace; with none, or with `''`, they are in
-none. ENCODING writes binary strings in HEX or BASE64; with none
-written, they are in the XMLBINARY in scope, HEX outside every one.
+around them. AS ELEMENT, the default, maps it as above. TARGETNAMESPACE
+puts the elements in a namespace, and with none, or with `''`, they are
+in none. ENCODING writes binary strings in HEX or BASE64. With none
+written, they are in the XMLBINARY in scope, and HEX outside every one.
 
 METADATA gives the XML Schema document instead. It defines a type of
 each column's data type, distinct type or domain, named after it, a type
-of each table's rows, and, AS ELEMENT, of each table; then of the
-schema and of the catalog, and declares the element at the root of the
-data. DATA AND METADATA gives both: the schema document, then the data.
+of each table's rows, and, AS ELEMENT, of each table. Then it defines
+those of the schema and of the catalog, and declares the element at
+the root of the data. DATA AND METADATA gives both, the schema
+document and then the data.
 
 Only what the user may read is mapped. TABLE needs SELECT on the table
 (SQLCODE -104). A schema or the catalog holds only the tables the user
@@ -1348,15 +1380,17 @@ completes with the warning 01010 (column cannot be mapped).
 
 A view whose query maps a table depends on the table, so DROP TABLE
 RESTRICT is refused while it does. A view, a routine or a trigger whose
-text maps a schema depends on the schema: DROP SCHEMA RESTRICT is
+text maps a schema depends on the schema. DROP SCHEMA RESTRICT is
 refused while it is there, and CASCADE drops it. A mapping of a schema
 or of the catalog reads the tables there are as it runs, so a table
-added later is mapped, and one dropped is not; a mapping of the catalog
-depends on nothing that can be dropped. As a view that maps a schema
-could be in the schema it maps, a mapping of a schema or the catalog
-leaves out a view whose query maps a schema or the catalog, or reads a
-view that does; one that meets such a mapping through a routine is
-refused (SQLCODE -103). A CHECK constraint may not hold
+added later is mapped, and one dropped is not. A mapping of the catalog
+depends on nothing that can be dropped.
+
+As a view that maps a schema could be in the schema it maps, a mapping
+of a schema or the catalog leaves out a view whose query maps a schema
+or the catalog, or reads a view that does. One that meets such a
+mapping through a routine is refused (SQLCODE -103). A CHECK constraint
+may not hold
 XMLMAP (SQLCODE -103), as it reads rows in an order not determined. A
 target namespace of the namespace of `xml` or `xmlns` is refused
 (SQLCODE -103), and a schema that is not there is SQLSTATE 3F000.
@@ -1465,7 +1499,7 @@ OK
 XS is not deterministic, as each of its elements may hold an annotation
 whose content is any element at all. Every user holds USAGE on XS
 already, without grant option, so the first grant gives BOB nothing
-more; the second lets BOB's own registered XML Schemas import NOTES.
+more. The second lets BOB's own registered XML Schemas import NOTES.
 
 XML_SCHEMAS_S, XML_SCH_NSPACES_S and XML_SCH_ELEMENTS_S show the same
 rows as the three views, under SQL/XML's short names
@@ -1513,7 +1547,7 @@ imports.
 XML(DOCUMENT(XMLSCHEMA ...)) and XML(CONTENT(XMLSCHEMA ...)) hold
 values valid by a registered XML Schema. ID names it. URI names it by its
 target namespace, NO NAMESPACE by having none, and LOCATION by its
-schema location too: of those its user may use, the one of the least
+schema location too. Of those its user may use, the one of the least
 name is taken. The element clause narrows the type to elements of a
 namespace of the schema, or to one global element declaration, whose
 name is the identifier's text as written, so `ELEMENT "book"` names the
@@ -1523,19 +1557,20 @@ it does not declare with 2201N, as the type is written.
 
 A column of such a type takes a value of a type of XMLSCHEMA of the
 same registered XML Schema, of the namespace and the element the column
-names, if it names them; anything else is refused with SQLCODE -103. Such
+names, if it names them. Anything else is refused with SQLCODE -103. Such
 a value is made by XMLVALIDATE, or by CAST BY VALUE, which validates as
 XMLVALIDATE does. A value sent by a client as a parameter of such a type
 is refused with SQLSTATE 2201R, as no validation made it. A column, a
 domain and a distinct type of such a type keep its registered XML Schema
-from being dropped, even with CASCADE; a routine with a parameter or
+from being dropped, even with CASCADE. A routine with a parameter or
 result of one is dropped with it by DROP XML SCHEMA CASCADE.
 
-The elements and attributes of a validated value are typed: XQuery reads
+The elements and attributes of a validated value are typed. XQuery reads
 an `xs:integer` element as an integer, and XMLCAST to an SQL type casts
 that value. Values of types of XMLSCHEMA of one registered XML Schema
 brought together by UNION or CASE are of a type of it that names what
-all name; with any other type, XML(CONTENT(ANY)). A type of XMLSCHEMA is
+all name. Brought together with any other type, they are of
+XML(CONTENT(ANY)). A type of XMLSCHEMA is
 written with ID and the registered XML Schema's full name.
 
 ```sql
@@ -1579,7 +1614,7 @@ XQuery's `validate strict` does, and gives a copy of it whose elements
 and attributes carry their types, with the default values the schema
 gives added. DOCUMENT takes a document and validates it whole, its IDs
 and identity constraints checked. CONTENT takes a document node and
-validates each element child of it alone; SEQUENCE takes document,
+validates each element child of it alone. SEQUENCE takes document,
 element, comment and processing instruction nodes, and validates each
 element, and each element child of a document node, alone. Comments and
 processing instructions are copied. The null value gives the null value.
@@ -1588,23 +1623,24 @@ ACCORDING TO names the registered XML Schema, as a type of XMLSCHEMA
 does, and its user must be able to use it. Its element clause makes each
 element validated be of that namespace or that name. Without it, each
 element is validated by the registered XML Schema of its namespace that
-the user may use, the one of the least name if there are several; an
-element of no namespace by one of no target namespace. The registered
-XML Schemas INFORMATION_SCHEMA.XS, XSI and SQLXML validate as the texts
-define them: XS by the Schema for Schemas, so a schema document is
-valid by it; SQLXML by SQL/XML's own XML Schema; XSI declares no
-element.
+the user may use, the one of the least name if there are several. An
+element of no namespace is validated by one of no target namespace.
+The registered XML Schemas INFORMATION_SCHEMA.XS, XSI and SQLXML
+validate as the texts define them. XS validates by the Schema for
+Schemas, so a schema document is valid by it. SQLXML validates by
+SQL/XML's own XML Schema, and XSI declares no element.
 
 Of a DOCUMENT or CONTENT value with ACCORDING TO, the result is of
 XML(DOCUMENT(XMLSCHEMA ...)) or XML(CONTENT(XMLSCHEMA ...)) of what the
-clause names; without, of XML(DOCUMENT(ANY)) or XML(CONTENT(ANY)). Of
+clause names. Without it the result is of XML(DOCUMENT(ANY)) or
+XML(CONTENT(ANY)). Of
 XML(SEQUENCE), the result is of XML(SEQUENCE).
 
 A view, a CHECK, a domain's constraint, an assertion, a trigger or a
 routine that names a registered XML Schema, by XMLVALIDATE, IS VALID or a
 type of XMLSCHEMA, takes the one it named when it was created, even if
 another of the same target namespace and a lesser name is registered
-later, and depends on it: DROP XML SCHEMA RESTRICT is refused, and
+later, and depends on it. DROP XML SCHEMA RESTRICT is refused, and
 CASCADE drops it too.
 
 | SQLSTATE | When |
@@ -1649,7 +1685,7 @@ turborel: SQLCODE -301 (SQLSTATE 2201L): no registered XML Schema of namespace '
 ```
 
 IS VALID is True if XMLVALIDATE of the value would succeed, and raises
-nothing: it is False of a value not of the shape DOCUMENT, CONTENT or
+nothing. It is False of a value not of the shape DOCUMENT, CONTENT or
 SEQUENCE asks, or of an element not valid, or not of the element
 clause's name or namespace. Without ACCORDING TO, an element of a
 namespace of no registered XML Schema the user may use makes it Unknown,
@@ -1686,18 +1722,19 @@ XMLTABLE, validates one document or element node and gives a new one,
 of no parent, whose elements and attributes carry their types, as
 XMLVALIDATE's do. It validates by the registered XML Schemas the user may
 use, of each target namespace the one of the least name, chosen as the
-statement is prepared: the element validated, the node or a document
+statement is prepared. The element validated, the node or a document
 node's element, is validated by the one of its namespace, with whatever
-that one imports; of a namespace none of them has,
-INFORMATION_SCHEMA.XS, XSI or SQLXML. A view, a constraint, a trigger or a routine whose query has a
-validate expression keeps the ones chosen when it was created, and
-depends on each of them, as on a registered XML Schema it names.
+that one imports. Of a namespace none of them has, it is validated by
+INFORMATION_SCHEMA.XS, XSI or SQLXML. A view, a constraint, a trigger or
+a routine whose query has a validate expression keeps the ones chosen
+when it was created, and depends on each of them, as on a registered
+XML Schema it names.
 
 strict, the default, needs a global declaration of the element. lax
 takes one if there is one, else gives the element the type `xs:anyType`,
 its attributes `xdt:untypedAtomic`, and validates each child element the
-same way. A document node's IDs and identity constraints are checked;
-an element node's are not. Each error is SQLSTATE 10000, the message
+same way. A document node's IDs and identity constraints are checked,
+and an element node's are not. Each error is SQLSTATE 10000, the message
 naming XQuery's code:
 
 | Code | When |
@@ -1735,12 +1772,12 @@ import schema [ namespace <prefix> = | default element namespace ]
 ```
 
 A query's prolog imports a registered XML Schema the user may use by
-its target namespace: of several, the one whose schema location is one
+its target namespace. Of several, it imports the one whose schema location is one
 of the locations after `at`, else the one of the least name,
 INFORMATION_SCHEMA.XS, XSI or SQLXML after the others. The prefix is
 bound to the namespace, or the namespace made the default element
 namespace. The schema's type definitions, element declarations and
-attribute declarations then name sequence types: `element(*, p:t)`
+attribute declarations then name sequence types. `element(*, p:t)`
 matches an element whose type is `p:t` or derived from it,
 `schema-element(p:e)` one of the declaration `p:e` or of the
 substitution group it heads, nilled only if `p:e` is nillable, and
@@ -1753,16 +1790,16 @@ is an atomic type of the query as the built-in ones are. `$v instance
 of p:t` holds of a value of `p:t` or of a type derived from it,
 `treat as`, typeswitch and a function's parameters and result take it,
 and `cast as p:t` and the constructor function `p:t(...)` make a value
-of it, checking the type's facets: a value they refuse fails with
+of it, checking the type's facets. A value they refuse fails with
 `err:FORG0001`. A string is read as the type's literal, its whitespace
-normalized and its patterns matched first; another value is cast to the
+normalized and its patterns matched first. Another value is cast to the
 built-in type the type restricts, then its patterns are matched against
 its canonical form. A cast to a type derived from `xs:QName` is of a
 string literal alone. The typed value of an element or attribute a
 validation typed is of its own type, a list's items of the item type
 and a union's of the member that validated each, and a value keeps its
 type when stored. Otherwise a value of `p:t` is a value of the built-in
-type it restricts: it compares, computes and serializes as one, and a
+type it restricts. It compares, computes and serializes as one, and a
 cast to that type keeps the value and drops `p:t`. A list or union type
 is no atomic type (`err:XPST0051`).
 
@@ -1811,7 +1848,7 @@ after `at`, else the one of the least name. The prefix is bound to the
 namespace.
 
 A query imports a module's own functions and variables, not those of the
-modules it imports. Each module is analysed in its own static context: a
+modules it imports. Each module is analysed in its own static context. A
 module sees none of the namespaces the statement declares, and its
 functions keep its own setters, such as its construction mode. A library
 module imports the modules it imported as it was registered, whoever
@@ -1819,12 +1856,13 @@ runs the query, so a user needs USAGE alone on the modules its query
 imports. A module imports modules registered before it, or, once
 [ALTER XQUERY MODULE](statements/alter-xquery-module.md) replaces its
 text, after it, so modules of one namespace may import one another and
-call each other's functions; a cycle of modules not all of one namespace
-is refused (`err:XQST0073`). The modules a user may use are those of its own schemas and
-those it holds USAGE on ([GRANT](statements/grant.md)). A view, a
-constraint, a trigger or a routine depends on the modules its queries
-import, and keeps them: it imports those it imported as it was defined,
-never one registered later.
+call each other's functions. A cycle of modules not all of one
+namespace is refused (`err:XQST0073`). The modules a user may use are
+those of its own schemas and those it holds USAGE on
+([GRANT](statements/grant.md)). A view, a constraint, a trigger or a
+routine depends on the modules its queries import, and keeps them. It
+imports those it imported as it was defined, never one registered
+later.
 
 | Code | When |
 |---|---|

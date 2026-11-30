@@ -43,15 +43,6 @@ pub fn boolean_less_than(a: &Atomic, b: &Atomic) -> Result<bool> {
     Ok(!truth(a)? && truth(b)?)
 }
 
-/// [XQueryFO §9.2.3] `op:boolean-greater-than`.
-///
-/// # Errors
-///
-/// As `boolean_equal`.
-pub fn boolean_greater_than(a: &Atomic, b: &Atomic) -> Result<bool> {
-    Ok(truth(a)? && !truth(b)?)
-}
-
 /// [XQueryFO §15.1.1] The effective boolean value of `value`: false of
 /// the empty sequence; true of one whose first item is a node; of one
 /// boolean itself; of one string, untyped value or URI whether it is not

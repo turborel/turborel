@@ -1,23 +1,22 @@
-//! \[DESIGN\] The server (RULES.md D42): listeners take connections, and a
-//! `Protocol` plug-in serves each, on the services the server shares:
-//! the database, its authenticators, and a bounded pool of workers that
-//! run statements. Threads doing I/O never run one: a statement may wait
-//! for a lock, a page or a sync, so it runs on a worker, and the workers'
+//! \[DESIGN\] The server (RULES.md D42). Listeners take connections, and a
+//! `Protocol` plug-in serves each on the services the server shares. They
+//! are the database, its authenticators, and a bounded pool of workers that
+//! run statements. Threads doing I/O never run one, as a statement may wait
+//! for a lock, a page or a sync. It runs on a worker, and the workers'
 //! number caps how many run at once.
 //!
 //! Its limits are the database's settings (`settings.rs`), read as they
 //! are needed, so a change takes effect without a restart.
 //!
-//! The server stops when told: no connection is taken after that, each
+//! The server stops when told. No connection is taken after that, each
 //! connection finishes the statement it runs and is closed, and `serve`
-//! returns once every one is; the database is then the caller's, to close.
-//! Past SERVER.SHUTDOWN_TIMEOUT_MS, or told to stop again, it hurries: the
-//! statements its sessions run are cancelled (RULES.md D44), and every
-//! wait on a client ends, so each connection is closed, its session rolled
-//! back.
+//! returns once every one is. The database is then the caller's to close.
+//! Past SERVER.SHUTDOWN_TIMEOUT_MS, or told to stop again, it hurries. The
+//! statements its sessions run are cancelled (RULES.md D44), and every wait
+//! on a client ends, so each connection is closed, its session rolled back.
 //!
-//! It tells what it does (`told.rs`): where it listens, that it stops or
-//! hurries, accepts that failed, TLS and logins that failed, and
+//! It tells what it does (`told.rs`). It tells where it listens, that it
+//! stops or hurries, accepts that failed, TLS and logins that failed, and
 //! connections refused past SERVER.MAX_CONNECTIONS.
 
 use std::future::Future;
@@ -30,6 +29,7 @@ use tokio::task::JoinSet;
 use turborel::db::Database;
 use turborel::diagnostics::Event;
 use turborel::error::{Code, Result, SqlError, SqlState};
+use turborel::settings::ON;
 use turborel::txn::Stop;
 use turborel::value::Value;
 use turborel_protocol::{CancelKey, broken};
@@ -60,24 +60,23 @@ use crate::transport::{Listener, Transport};
 
 /// \[DESIGN\] How long a listener waits after failing to accept, so a
 /// failure that lasts, such as running out of file descriptors, does not
-/// keep a thread busy. Fixed, not a setting (RULES.md D36): it answers a
-/// failure of the system's, which no work of the server's tunes.
+/// keep a thread busy. It is fixed, not a setting (RULES.md D36), as it
+/// answers a failure of the system's, which no work of the server's tunes.
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 
 /// \[DESIGN\] How often a server hurrying cancels its sessions' statements
 /// again, so one begun as it hurried is cancelled too.
 const RECANCEL: Duration = Duration::from_millis(100);
 
-/// A connection's place: under SERVER.MAX_CONNECTIONS, served; or among
-/// the refusals in flight, refused.
+/// A connection's place. Under SERVER.MAX_CONNECTIONS it is served, and
+/// among the refusals in flight it is refused.
 enum Place {
     Served(Held),
     Refused(Held),
 }
 
-/// The place of a connection taken: under `most` of `connections`, else
-/// among `refusing` refusals in flight (SERVER.MAX_REFUSALS); none past
-/// these.
+/// The place of a connection taken, under `most` of `connections` or else
+/// among `refusing` refusals in flight (SERVER.MAX_REFUSALS), if it has one.
 fn place(connections: &Arc<Limit>, refusals: &Arc<Limit>, (most, refusing): (usize, usize)) -> Option<Place> {
     connections.try_take(most).map(Place::Served).or_else(|| refusals.try_take(refusing).map(Place::Refused))
 }
@@ -85,17 +84,18 @@ fn place(connections: &Arc<Limit>, refusals: &Arc<Limit>, (most, refusing): (usi
 /// What a `Protocol` returns.
 pub type Serving = Pin<Box<dyn Future<Output = ()> + Send>>;
 
-/// \[DESIGN\] A wire protocol: an extension point (RULES.md D39, D42), so
+/// \[DESIGN\] A wire protocol, an extension point (RULES.md D39, D42), so
 /// more than one can serve the same database.
 ///
-/// Contract (RULES.md R-SAFE-3): `serve` runs a connection to its end:
-/// authenticates it through the services' authenticators, each check on
-/// a login's thread (`Services::logins`) within SERVER.LOGIN_TIMEOUT_MS of
-/// `Connection::arrived` (`Services::login`), runs each statement on a
-/// worker (`Services::run`, `Services::spawn`, `Services::spawn_with`),
-/// and ends when the client goes, the server stops (`Services::stopping`)
-/// or its operator ends it (`Present::ended`), its session ended on a
-/// worker. `refuse` tells the client why it is refused, and closes.
+/// The contract (RULES.md R-SAFE-3) is this. `serve` runs a connection to
+/// its end. It authenticates it through the services' authenticators, each
+/// check on a login's thread (`Services::logins`), within
+/// SERVER.LOGIN_TIMEOUT_MS of `Connection::arrived` (`Services::login`). It
+/// runs each statement on a worker (`Services::run`, `Services::spawn`,
+/// `Services::spawn_with`). It ends when the client goes, the server stops
+/// (`Services::stopping`) or its operator ends it (`Present::ended`), and
+/// ends its session on a worker. `refuse` tells the client why it is
+/// refused, and closes.
 pub trait Protocol: Send + Sync {
     /// The protocol's name.
     fn name(&self) -> &'static str;
@@ -116,8 +116,8 @@ pub struct Connection {
     /// Its row of INFORMATION_SCHEMA.CONNECTIONS, for what serves it to
     /// say who logged in and whether a statement runs (`shown.rs`).
     pub present: Present,
-    /// When it was taken: its SERVER.LOGIN_TIMEOUT_MS runs from then, TLS's
-    /// handshake and authentication within the one limit
+    /// When it was taken. Its SERVER.LOGIN_TIMEOUT_MS runs from then, with
+    /// TLS's handshake and authentication within the one limit
     /// (`Services::login`).
     pub arrived: Instant,
 }
@@ -136,13 +136,14 @@ pub struct Endpoint {
 #[derive(Clone)]
 pub struct Services(Arc<Shared>);
 
+/// What the services share.
 struct Shared {
     db: Database,
     authenticators: Vec<Arc<dyn Authenticator>>,
     workers: Arc<Limit>,
-    /// The connections keeping a worker waiting for their next request,
-    /// as many as MAX_WORKERS at most, the blocking pool's threads beside
-    /// those running statements (`native/lent.rs`, `runtime.rs`).
+    /// The connections keeping a thread waiting for their next request, as
+    /// many as `MAX_WORKERS` at most. They are the blocking pool's threads
+    /// beside those running statements (`native/lent.rs`, `runtime.rs`).
     hot: Arc<Limit>,
     stop: stage::Heard,
     /// What cancels each connection's statements, by its key (RULES.md D45).
@@ -152,7 +153,7 @@ struct Shared {
     /// Failed accepts, and connections refused, told at most once a minute.
     throttles: (Throttle, Throttle),
     /// What checks logins, apart from the workers (`logins.rs`).
-    logins: Logins,
+    logins: Arc<Logins>,
 }
 
 impl Services {
@@ -161,17 +162,17 @@ impl Services {
         &self.0.db
     }
 
-    /// The authenticator of `mechanism`, if the server has one, else an
-    /// extension of the database brings one (`extensions.rs`): its
-    /// refusals told, for an audit of who tried to connect.
+    /// The authenticator of `mechanism`, if the server has one, or else if
+    /// an extension of the database brings one (`extensions.rs`). Its
+    /// refusals are told, for an audit of who tried to connect.
     pub fn authenticator(&self, mechanism: &str) -> Option<Arc<dyn Authenticator>> {
         let own = self.0.authenticators.iter().find(|a| a.mechanism() == mechanism).cloned();
         let inner = own.or_else(|| crate::extensions::extended(&self.0.db, mechanism))?;
         Some(Arc::new(Told { inner, db: self.0.db.clone() }))
     }
 
-    /// Runs `work` on a worker, once one is free: once fewer statements
-    /// run than SERVER.WORKERS says.
+    /// Runs `work` on a worker once one is free, as fewer statements run
+    /// than SERVER.WORKERS says.
     ///
     /// # Errors
     ///
@@ -181,8 +182,8 @@ impl Services {
     }
 
     /// `work` on a worker, once fewer statements run than SERVER.WORKERS
-    /// says: counted waiting until then, and busy while it runs. Its handle
-    /// may be dropped, as a request's is, its replies the worker's to write.
+    /// says. It is counted waiting until then, and busy while it runs. Its
+    /// handle may be dropped, as a request's is, its replies the worker's.
     pub async fn spawn<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> tokio::task::JoinHandle<T> {
         self.spawn_with(move |permit| {
             let done = work();
@@ -192,25 +193,25 @@ impl Services {
         .await
     }
 
-    /// As `spawn`, `work` given its permit, to give up while it waits on
-    /// its client and take again (`Permit`).
+    /// As `spawn`, with `work` given its permit, to give up while it waits
+    /// on its client and take again (`Permit`).
     pub async fn spawn_with<T: Send + 'static>(&self, work: impl FnOnce(Permit) -> T + Send + 'static) -> tokio::task::JoinHandle<T> {
         let permit = self.permit().await;
         tokio::task::spawn_blocking(move || work(permit))
     }
 
     /// A worker's permit, for work a connection's own thread runs
-    /// (`native/home.rs`): taken as `spawn` takes it.
+    /// (`native/home.rs`), taken as `spawn` takes it.
     pub(crate) async fn permit(&self) -> Permit {
         Permit::taken(&self.0.workers, &self.0.shown, &self.0.db).await
     }
 
     /// A connection's place among those keeping a thread of the blocking
     /// pool, a worker waiting for their next request or a home of their
-    /// own (`native/home.rs`), if fewer than MAX_WORKERS do, so the pool
-    /// has a thread for each beside the statements running; held while it
-    /// is. Neither holds a permit while it waits, so a statement waiting
-    /// for one is not kept waiting by it.
+    /// own (`native/home.rs`), if fewer than `MAX_WORKERS` do. The pool so
+    /// has a thread for each beside the statements running. It is held while
+    /// the connection keeps one. Neither holds a permit while it waits, so a
+    /// statement waiting for one is not kept waiting by it.
     pub(crate) fn hot(&self) -> Option<Held> {
         self.0.hot.try_take(MAX_WORKERS)
     }
@@ -221,32 +222,32 @@ impl Services {
         &self.0.logins
     }
 
-    /// `work`, if it is done within SERVER.LOGIN_TIMEOUT_MS of `arrived`, when
-    /// the connection was taken: as it is secured and authenticated, the
-    /// two within the one limit, so a client that never finishes does not
-    /// hold its place.
+    /// `work`, if it is done within SERVER.LOGIN_TIMEOUT_MS of `arrived`,
+    /// when the connection was taken. That covers it being secured and
+    /// authenticated, the two within the one limit, so a client that never
+    /// finishes does not hold its place.
     ///
     /// # Errors
     ///
-    /// `work`'s; a connection failure if the time ran out.
+    /// As `work` fails, or a connection failure if the time ran out.
     pub async fn login<T>(&self, arrived: Instant, work: impl Future<Output = Result<T>>) -> Result<T> {
         self.bounded(LOGIN_TIMEOUT_MS, arrived, work, "to begin TLS and authenticate").await
     }
 
-    /// `work`, if it is done within SERVER.IDLE_TIMEOUT_MS: as the server waits
-    /// on its client, for a request or to take what it is sent.
+    /// `work`, if it is done within SERVER.IDLE_TIMEOUT_MS, as the server
+    /// waits on its client for a request or to take what it is sent.
     ///
     /// # Errors
     ///
-    /// `work`'s; a connection failure if the time ran out.
+    /// As `work` fails, or a connection failure if the time ran out.
     pub async fn idle<T>(&self, work: impl Future<Output = Result<T>>) -> Result<T> {
         self.bounded(IDLE_TIMEOUT_MS, Instant::now(), work, IDLE_WAITING).await
     }
 
     /// `work`, if it is done within the milliseconds of the setting `name`
-    /// of `from`; none of 0, no limit; and before the server hurries. The
-    /// connection fails once the time runs out, having waited `waiting`, or
-    /// the server hurries.
+    /// of `from`, and before the server hurries. A setting of 0 is no limit.
+    /// The connection fails once the time runs out, having waited
+    /// `waiting`, or once the server hurries.
     async fn bounded<T>(&self, name: &str, from: Instant, work: impl Future<Output = Result<T>>, waiting: &str) -> Result<T> {
         let timed = async {
             let Some(limit) = millis(self.database(), name) else { return work.await };
@@ -266,13 +267,14 @@ impl Services {
 
     /// `work`, if it is done within SERVER.IDLE_TIMEOUT_MS of `from`, and
     /// within SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS of it too if
-    /// `in_transaction`: as the server waits for a client's next request,
-    /// the wait of its worker on the client counted from `from` (RULES.md
-    /// D842), its locks held while its transaction is active.
+    /// `in_transaction`. It bounds the server's wait for a client's next
+    /// request, the wait of its worker on the client counted from `from`
+    /// (RULES.md D842), as its locks are held while its transaction is
+    /// active.
     ///
     /// # Errors
     ///
-    /// `work`'s; a connection failure if the time ran out.
+    /// As `work` fails, or a connection failure if the time ran out.
     pub async fn idle_since<T>(&self, from: Instant, in_transaction: bool, work: impl Future<Output = Result<T>>) -> Result<T> {
         let waiting = "with its transaction active and nothing from the client";
         let work =
@@ -288,17 +290,18 @@ impl Services {
     /// Done once the server stops.
     pub async fn stopping(&self) {
         let mut stop = self.0.stop.watch();
-        // An error means the server is gone: stopped, too.
+        // An error means the server is gone, so it has stopped too.
         let _ = stop.wait_for(|stage| *stage != Stage::Serving).await;
     }
 
     /// Done once the server hurries.
     async fn hurried(&self) {
         let mut stop = self.0.stop.watch();
+        // An error means the server is gone, which ends every wait too.
         let _ = stop.wait_for(|stage| *stage == Stage::Hurried).await;
     }
 
-    /// One more connection refused past SERVER.MAX_CONNECTIONS: told at
+    /// One more connection refused past SERVER.MAX_CONNECTIONS, told at
     /// most once a minute.
     fn refused(&self) {
         if let Some(refused) = self.0.throttles.1.one(Instant::now()) {
@@ -307,7 +310,7 @@ impl Services {
         }
     }
 
-    /// One more accept that failed, for `why`: told at most once a minute.
+    /// One more accept that failed, for `why`, told at most once a minute.
     fn accept_failed(&self, why: &std::io::Error) {
         if let Some(failures) = self.0.throttles.0.one(Instant::now()) {
             self.database().tell(&Event::AcceptFailed { failures, message: why.to_string() });
@@ -315,8 +318,8 @@ impl Services {
     }
 
     /// \[DESIGN\] A new key that cancels `stop`'s statements from another
-    /// connection (RULES.md D45); kept until what is returned is dropped
-    /// (`Cancels::register`).
+    /// connection (RULES.md D45). It is kept until what is returned is
+    /// dropped (`Cancels::register`).
     ///
     /// # Errors
     ///
@@ -338,32 +341,34 @@ impl Services {
     }
 }
 
-/// \[DESIGN\] A server of `Database`: the database stays the caller's,
+/// \[DESIGN\] A server of `Database`. The database stays the caller's,
 /// who may run sessions of its own beside the server's.
 pub struct Server {
     db: Database,
     authenticators: Vec<Arc<dyn Authenticator>>,
     shown: Arc<Shown>,
+    /// What checks logins once it serves, made with it, so a test may read it.
+    pub(crate) logins: Arc<Logins>,
 }
 
 impl Server {
-    /// A server of `db`, with no authenticator yet; the server's settings
-    /// declared on `db`, unless they are already, and its passwords'
-    /// verifiers made as they say (`password::Pbkdf2`, told
-    /// SERVER.PASSWORD_ITERATIONS as it changes), for the users SQL
-    /// creates; and its tables, CONNECTIONS and SERVER, and what END and
-    /// CANCEL CONNECTION reach its connections by (`Operator`), registered
-    /// with it (`shown.rs`), in place of any of a server before.
+    /// A server of `db`, with no authenticator yet. The server's settings
+    /// are declared on `db`, unless they are already. Its passwords'
+    /// verifiers for the users SQL creates are made as they say
+    /// (`password::Pbkdf2`, told SERVER.PASSWORD_ITERATIONS as it changes).
+    /// Its tables, CONNECTIONS, SERVER and CONNECTION_ATTRIBUTES, and what
+    /// END and CANCEL CONNECTION reach its connections by (`Operator`), are
+    /// registered with `db` (`shown.rs`), in place of any of a server before.
     ///
     /// # Errors
     ///
-    /// `settings::declare`'s; those of registering a system table or
-    /// setting a plug-in.
+    /// As `settings::declare`, registering a system table or setting a
+    /// plug-in fails.
     pub fn new(db: Database) -> Result<Server> {
         declare(&db)?;
         // A row's second writer waits for the first to end, as clients of a
-        // server expect; deadlocks are refused (RULES.md D28).
-        db.set_setting_default("LOCKS.WAIT", &Value::Char("ON".into()))?;
+        // server expect, and deadlocks are refused (RULES.md D28).
+        db.set_setting_default("LOCKS.WAIT", &Value::Char(ON.into()))?;
         db.set_credentials(Box::new(Pbkdf2::of(&db)))?;
         let shown = Arc::new(Shown::default());
         db.register_system_table(Box::new(shown::Connections(Arc::clone(&shown))))?;
@@ -371,7 +376,7 @@ impl Server {
         db.register_system_table(Box::new(shown::ConnectionAttributes(Arc::clone(&shown))))?;
         db.replace_scalar_function(Box::new(shown::QueryAttribute(Arc::clone(&shown.requests))))?;
         db.set_served_connections(Box::new(Operator::of(&shown)))?;
-        Ok(Server { db, authenticators: Vec::new(), shown })
+        Ok(Server { db, authenticators: Vec::new(), shown, logins: Arc::default() })
     }
 
     /// The database served.
@@ -405,19 +410,19 @@ impl Server {
     }
 
     /// Serves `endpoints` until `stop` is done, first polled once it takes
-    /// connections and has told `listening`; then takes no connection,
-    /// lets each finish its statement and closes it, and returns once all
-    /// are. Past SERVER.SHUTDOWN_TIMEOUT_MS, or once `hurry` is done, which is
-    /// first polled once `stop` is, so a signal it waits for is the next
-    /// one, it hurries: cancels every session's statement and ends every
-    /// wait on a client. It runs on the caller's runtime, whose blocking
-    /// threads should be as many as SERVER.WORKERS may say
+    /// connections and has told `Event::Listening`. It then takes no
+    /// connection, lets each finish its statement and closes it, and returns
+    /// once all are. Past SERVER.SHUTDOWN_TIMEOUT_MS, or once `hurry` is
+    /// done, it hurries. It cancels every session's statement and ends every
+    /// wait on a client. `hurry` is first polled once `stop` is, so a signal
+    /// it waits for is the next one. It runs on the caller's runtime, whose
+    /// blocking threads should be as many as SERVER.WORKERS may say
     /// (`settings::MAX_WORKERS`).
     pub async fn serve_until(self, endpoints: Vec<Endpoint>, stop: impl Future<Output = ()>, hurry: impl Future<Output = ()>) {
         let (announce, heard) = stage::channel();
         let limits = (Arc::new(Limit::default()), Arc::new(Limit::default()));
         let (cancels, throttles) = (Arc::default(), (Throttle::default(), Throttle::default()));
-        let (db, authenticators, shown, logins) = (self.db, self.authenticators, self.shown, Logins::default());
+        let (db, authenticators, shown, logins) = (self.db, self.authenticators, self.shown, self.logins);
         let (workers, hot) = (Arc::default(), Arc::default());
         let services = Services(Arc::new(Shared { db, authenticators, workers, hot, stop: heard, cancels, shown, throttles, logins }));
         let addresses = endpoints.iter().map(|e| e.listener.address()).collect();
@@ -456,10 +461,10 @@ async fn drained(tasks: &mut JoinSet<()>) {
     while tasks.join_next().await.is_some() {}
 }
 
-/// Takes `endpoint`'s connections, each served, or refused, on a task of its
-/// own, while it has a place among `limits`, the connections and the
-/// refusals in flight, else closed at once; until the server stops; then
-/// waits for every one to end.
+/// Takes `endpoint`'s connections until the server stops, and then waits
+/// for every one to end. Each is served or refused on a task of its own
+/// while it has a place among the connections and the refusals in flight,
+/// and otherwise closed at once.
 async fn listen(endpoint: Endpoint, services: Services, (connections, refusals): (Arc<Limit>, Arc<Limit>)) {
     let mut open = JoinSet::new();
     loop {
@@ -479,7 +484,7 @@ async fn listen(endpoint: Endpoint, services: Services, (connections, refusals):
                     }
                 }
                 Err(e) => {
-                    // An accept a signal interrupts is no failure, and is asked again at once.
+                    // An accept a signal interrupts is no failure, and is asked again at once (RULES.md D1047).
                     if e.kind() != std::io::ErrorKind::Interrupted {
                         services.accept_failed(&e);
                         tokio::time::sleep(ACCEPT_BACKOFF).await;
@@ -501,11 +506,11 @@ struct Arrival {
 
 impl Arrival {
     /// Secures `transport` as the endpoint says, then serves it if its
-    /// `place` is under the limit of connections, else refuses it; in its
-    /// own task, so neither TLS nor a refusal holds up the connections after
-    /// it. Its place, and its row of CONNECTIONS, are given back as its
-    /// stream shuts down or is dropped, before its client can see it
-    /// closed (`holding.rs`): the stream is held so below TLS, for a
+    /// `place` is under the limit of connections, and otherwise refuses it.
+    /// It runs in its own task, so neither TLS nor a refusal holds up the
+    /// connections after it. Its place and its row of CONNECTIONS are given
+    /// back as its stream shuts down or is dropped, before its client can
+    /// see it closed (`holding.rs`). The stream is held so below TLS, for a
     /// handshake that fails, and above, before TLS's close_notify.
     async fn welcome(self, transport: Box<dyn Transport>, peer: Peer, place: Place) {
         let arrived = Instant::now();
@@ -530,8 +535,8 @@ impl Arrival {
     }
 
     /// `transport` and `peer` secured, if the endpoint has TLS and the
-    /// client begins it; none if the handshake fails, or the client is in
-    /// the clear where TLS is required, which it is told.
+    /// client begins it. It is none if the handshake fails, or if the client
+    /// is in the clear where TLS is required, which it is told.
     async fn secured(&self, transport: Box<dyn Transport>, peer: Peer, arrived: Instant) -> Option<(Box<dyn Transport>, Peer)> {
         let Some(tls) = &self.tls else { return Some((transport, peer)) };
         let handshake = self.services.login(arrived, async { tls.secure(transport).await.map_err(|e| broken(e.to_string())) });
@@ -549,7 +554,7 @@ impl Arrival {
                 Some((plain, peer))
             }
             // A client whose handshake failed cannot be told why in the
-            // protocol: TLS has told it. The operator is.
+            // protocol, as TLS has told it. The operator is told.
             Err(e) => {
                 told(&e);
                 None
@@ -573,9 +578,9 @@ fn too_many() -> SqlError {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D42, D55: a connection taken is served
-    /// while fewer than the most are; past them, refused while fewer than
-    /// SERVER.MAX_REFUSALS refusals are in flight; past these, given no
+    /// Verifies: [DESIGN] RULES.md D42. A connection taken is served while
+    /// fewer than the most are. Past them, it is refused while fewer than
+    /// SERVER.MAX_REFUSALS refusals are in flight. Past these, it is given no
     /// place, to be closed at once. A place given back makes room again.
     #[test]
     fn connections_past_the_limit_are_refused_then_closed() {

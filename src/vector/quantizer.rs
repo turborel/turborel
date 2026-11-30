@@ -1,15 +1,14 @@
-//! \[EXTENSION\] Vector compression for indexes (design document §7.2):
-//! the `Quantizer` extension point, which trains a `Codebook` on a sample
-//! and reads one back; a codebook encodes vectors as short codes and
-//! gives, for one query, a `CodeDistance` that measures codes without
-//! decoding them. Built in: PQ (`pq.rs`), SQ8 (`sq8.rs`) and BQ
-//! (`bq.rs`).
+//! \[EXTENSION\] Vector compression for indexes (design document §7.2).
+//! The `Quantizer` extension point trains a `Codebook` on a sample and
+//! reads one back. A codebook encodes vectors as short codes. For one
+//! query it gives a `CodeDistance` that measures codes without decoding
+//! them. PQ (`pq.rs`), SQ8 (`sq8.rs`) and BQ (`bq.rs`) are built in.
 //!
-//! Contract (RULES.md R-SAFE-3), for every implementation:
-//! * Training is deterministic given the sample's order and the seed: no
-//!   clock, no operating-system randomness.
-//! * `encode` writes exactly `code_bytes` bytes; a code distance is
-//!   finite; nothing panics.
+//! The contract (RULES.md R-SAFE-3) holds for every implementation.
+//! * Training is deterministic given the sample's order and the seed. It
+//!   reads no clock and no operating-system randomness.
+//! * `encode` writes exactly `code_bytes` bytes. A code distance is
+//!   finite. Nothing panics.
 //! * `write` gives bytes `read` turns back into an equal codebook.
 //! * No method calls back into a `Database` or holds a lock across a
 //!   call (RULES.md R-ERR-4).
@@ -31,9 +30,10 @@ pub(crate) const CODEBOOK_VERSION: u8 = 1;
 /// The distance of a code a metric could not measure, so it ranks last.
 pub(crate) const UNMEASURED: f32 = f32::MAX;
 
-/// A vector compressor, an extension point: see the module's contract.
+/// A vector compressor, an extension point. The module's doc gives its
+/// contract.
 pub trait Quantizer: Send + Sync {
-    /// Its name: fixed, upper case, unique.
+    /// Its name, fixed, upper case and unique.
     fn name(&self) -> &str;
     /// A codebook for vectors of `dims` dimensions with codes of
     /// `code_bytes` bytes (0 for its default), trained on `sample` with
@@ -41,8 +41,8 @@ pub trait Quantizer: Send + Sync {
     ///
     /// # Errors
     ///
-    /// A sample's error; SQLCODE -301 for an empty sample, a vector not
-    /// of `dims` dimensions or a code length it cannot make.
+    /// A sample's error, and SQLCODE -301 for an empty sample, a vector
+    /// not of `dims` dimensions or a code length it cannot make.
     fn train(
         &self,
         sample: &mut dyn Iterator<Item = Result<Vec<f32>>>,
@@ -80,7 +80,7 @@ pub trait CodeDistance {
     fn distance(&self, code: &[u8]) -> f32;
 }
 
-/// The quantizers a database knows: the built-in ones, then those
+/// The quantizers a database knows, the built-in ones and then those
 /// registered.
 pub type Quantizers = Arc<dyn Fn() -> Vec<Arc<dyn Quantizer>> + Send + Sync>;
 
@@ -91,15 +91,6 @@ fn built_ins() -> Vec<Arc<dyn Quantizer>> {
 /// The built-in quantizers alone.
 pub fn built_in_quantizers() -> Quantizers {
     Arc::new(built_ins)
-}
-
-/// The built-in quantizers, then `extra`.
-pub fn quantizers_with(extra: Vec<Arc<dyn Quantizer>>) -> Quantizers {
-    Arc::new(move || {
-        let mut all = built_ins();
-        all.extend(extra.iter().cloned());
-        all
-    })
 }
 
 /// The quantizer named `name`, in any case.
@@ -163,9 +154,9 @@ pub(crate) fn measure(metric: &dyn VectorMetric) -> Option<Measure> {
     .find_map(|(n, m)| (n == name).then_some(m))
 }
 
-/// The distance a measure gives from its sums: of a term over the
-/// dimensions, and for COSINE the reconstruction's squared norm and the
-/// query's norm.
+/// The distance a measure gives from its sums. `sum` is a term's over the
+/// dimensions. For COSINE, `squares` is the reconstruction's squared norm
+/// and `query_norm` the query's norm.
 pub(crate) fn finish(m: Measure, sum: f64, squares: f64, query_norm: f64) -> f32 {
     let d = match m {
         Measure::Square | Measure::Gap => sum,
@@ -180,8 +171,8 @@ pub(crate) fn finish(m: Measure, sum: f64, squares: f64, query_norm: f64) -> f32
     if d.is_finite() { d } else { UNMEASURED }
 }
 
-/// A measure of codes by decoding each and asking the metric: for a
-/// metric a codebook does not tabulate, a user-defined one among them.
+/// A measure of codes by decoding each and asking the metric. It serves a
+/// metric a codebook does not tabulate, such as a user-defined one.
 pub(crate) struct Decoding<'a, B: Codebook + ?Sized> {
     /// The codebook.
     pub(crate) book: &'a B,

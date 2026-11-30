@@ -1,9 +1,9 @@
 //! The mutations of a hash join run in parallel whose built operand
-//! outgrows its grant (RULES.md R-TEST-9, D1240): its rows put in parts
-//! by their keys' cells, a pass keeping the probing rows of its cells
-//! alone and those of a key that matches nothing in the first pass alone,
-//! the runtime filters of the whole operand on the first pass's table, a
-//! pass past the first probing its own table, and a build past
+//! outgrows its grant (RULES.md R-TEST-9, D1240) cover its rows put in
+//! parts by their keys' cells, a pass keeping the probing rows of its
+//! cells alone and those of a key that matches nothing in the first pass
+//! alone, the runtime filters of the whole operand on the first pass's
+//! table, a pass past the first probing its own table, and a build past
 //! the most passes the planner's constants allow given way.
 
 use super::super::{Mutation, Package};

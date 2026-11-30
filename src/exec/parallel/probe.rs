@@ -1,18 +1,17 @@
-//! \[DESIGN\] The built operand of a hash join run in parallel (RULES.md
-//! D292, D368): its rows read by its morsels on up to the degree's threads
-//! if it is a part run in parallel, each morsel's gathered into a batch,
-//! else by batch on the statement's thread if it gives batches (RULES.md
-//! D1050), else row by row; then joined in order into one batch and put
-//! in a join's table (`batch/joined/shared.rs`), which every morsel of
-//! the probing pipeline then reads at once, as no thread writes it again.
-//! Leis et al.,
-//! "Morsel-Driven Parallelism" (2014), §4.2, build one table of every row.
-//! An operand read by its morsels, of more rows than one holds, is put
-//! together by those threads too (`parallel/build.rs`, RULES.md D1080):
-//! its table in parts of the hashes' high bits, each part made by one
-//! thread of its own rows, so no insertion is atomic, a thing the core
-//! cannot make without `unsafe` (RULES.md R-SAFE-1). Any other is put
-//! together by the statement's thread, a pass over the hashes.
+//! \[DESIGN\] The built operand of a hash join run in parallel (RULES.md D292,
+//! D368). Its rows are read by its morsels on up to the degree's threads if it
+//! is a part run in parallel, each morsel's gathered into a batch, else by
+//! batch on the statement's thread if it gives batches (RULES.md D1050), else
+//! row by row. Then they are joined in order into one batch and put in a join's
+//! table (`batch/joined/shared.rs`), which every morsel of the probing pipeline
+//! then reads at once, as no thread writes it again. Leis et al.,
+//! "Morsel-Driven Parallelism" (2014), §4.2, build one table of every row. An
+//! operand read by its morsels, of more rows than one holds, is put together by
+//! those threads too (`parallel/build.rs`, RULES.md D1080), its table in parts
+//! of the hashes' high bits, each part made by one thread of its own rows, so
+//! no insertion is atomic, a thing the core cannot make without `unsafe`
+//! (RULES.md R-SAFE-1). Any other is put together by the statement's thread, a
+//! pass over the hashes.
 //!
 //! A row with a null key is left out, as none matches it [X3.135-1986
 //! §5.11 GR2], but of a key on which a null matches a null [ISO/IEC
@@ -39,8 +38,10 @@ use spilled::Passed;
 
 pub(super) mod spilled;
 
-/// \[DESIGN\] The partitions of a parallel grouping's and window's rows:
-/// enough that each thread of any degree takes several, a power of two.
+/// \[DESIGN\] The partitions of the rows of a parallel grouping read row
+/// by row, a window's and a set operation's. They are enough that each
+/// thread of any degree takes several, a power of two. A grouping read by
+/// batch has its own (`grouped/waves.rs`, RULES.md D1407).
 pub(super) const PARTS: usize = 64;
 
 /// A hash join's built operand.
@@ -89,19 +90,19 @@ fn held_bytes(batch: &Batch) -> usize {
     batch.bytes().saturating_add(batch.rows.saturating_mul(TABLE_ROW_BYTES))
 }
 
-/// A hash join's built operand: one table, or of one read by its morsels
+/// A hash join's built operand. It is one table, or of one read by its morsels
 /// past the grant, its passes (RULES.md D1240).
 pub(super) enum Built {
     Whole(Arc<Table>),
     Passed(Box<Passed>),
 }
 
-/// The operand `right` of a hash join on `keys`, built: by its morsels on
-/// up to `degree` threads if it is a part run in parallel, else read by
-/// the statement's thread; none if its rows outgrow `limit`, the join then
-/// giving way to the serial one, which partitions them (RULES.md D38); or
-/// of one read by its morsels, its passes, if `passes`, the most it may
-/// take, is given (RULES.md D1240).
+/// The operand `right` of a hash join on `keys`, built. It is built by its
+/// morsels on up to `degree` threads if it is a part run in parallel, else read
+/// by the statement's thread. It is none if its rows outgrow `limit`, the join
+/// then giving way to the serial one, which partitions them (RULES.md D38). Of
+/// one read by its morsels it is its passes, if `passes`, the most it may take,
+/// is given (RULES.md D1240).
 ///
 /// # Errors
 ///
@@ -132,7 +133,7 @@ pub(super) fn built_within(
 }
 
 /// The operand `right` of a hash join on `keys`, read row by row by the
-/// statement's thread; given way if its rows outgrow `limit`.
+/// statement's thread. It gives way if its rows outgrow `limit`.
 ///
 /// # Errors
 ///
@@ -156,12 +157,12 @@ fn rows_built(right: &Plan, keys: &[JoinKey], (db, tx): (&Db, TxId), limit: &Lim
 /// \[DESIGN\] (RULES.md D1050) The operand `right` of a hash join on
 /// `keys`, one that gives batches of `columns` of rows `width` wide, read
 /// by batch on the statement's thread as the serial join reads it
-/// (`stream::whole_keyed`): its scans judge the conditions told them
+/// (`stream::whole_keyed`). Its scans judge the conditions told them
 /// over their vectors and decode late the columns of the rows kept alone,
 /// and each batch's kept rows are held as vectors of their kinds, no row
 /// made of them. Every join built here finds its rows by their keys
 /// alone, so a grouping keyed by all its columns is read in any order
-/// (RULES.md D1221). Given way if they outgrow `limit`.
+/// (RULES.md D1221). It gives way if they outgrow `limit`.
 ///
 /// # Errors
 ///
@@ -190,9 +191,9 @@ fn batch_built(
     Ok(Held::Kept(Arc::new(Table { keys: keys.to_vec(), shared: Arc::new(shared.on(crate::db::kernels::chosen(db))) })))
 }
 
-/// Whether `plan` is a pipeline its morsels read (`pipeline::branched`):
-/// scans, filters, projections, counted operators and hash joins' left
-/// operands, appended; any other part run in parallel, as a grouping,
+/// Whether `plan` is a pipeline its morsels read (`pipeline::branched`).
+/// That is scans, filters, projections, counted operators and hash joins'
+/// left operands, appended. Any other part run in parallel, as a grouping,
 /// is read whole.
 pub(in crate::exec) fn pipelined(plan: &Plan) -> bool {
     match plan {
@@ -236,19 +237,19 @@ pub(in crate::exec) fn pipelined(plan: &Plan) -> bool {
     }
 }
 
-/// The width of the operand's rows `rows`; of none, past its keys'
+/// The width of the operand's rows `rows`, or of none, past its keys'
 /// columns, as no row is read of it.
 fn width_of(rows: &[Row], keys: &[JoinKey]) -> usize {
     rows.first().map_or_else(|| keys.iter().map(|k| k.right.saturating_add(1)).max().unwrap_or(0), Vec::len)
 }
 
 /// `pipeline`, a hash join's operand, built by its morsels on up to
-/// `degree` threads, each morsel's rows gathered into a batch: of its
+/// `degree` threads, each morsel's rows gathered into a batch, of its
 /// batches, kept rows alone, if it is read by batch, else of its rows.
 /// Each morsel's rows are charged to `limit` as they are gathered
 /// (RULES.md D1150), so the join gives way once they outgrow it, not
-/// after a morsel whose rows a join below made many more than its table's;
-/// or, if `passes` is given, the most it may take, built in passes from
+/// after a morsel whose rows a join below made many more than its table's.
+/// If `passes` is given, the most it may take, built in passes from
 /// then on (RULES.md D1240).
 fn parallel_built(
     pipeline: Pipeline,
@@ -281,8 +282,8 @@ fn parallel_built(
     Ok(Held::Kept(Built::Whole(Arc::new(Table { keys: keys.to_vec(), shared: Arc::new(shared.on(crate::db::kernels::chosen(db))) }))))
 }
 
-/// The columns of an operand's batches `parts` and their rows' width:
-/// `shape`, of one read by batch, else every column of the widest.
+/// The columns of an operand's batches `parts` and their rows' width.
+/// They are `shape`, of one read by batch, else every column of the widest.
 fn shape_of(shape: Option<(Vec<usize>, usize)>, parts: &[(Batch, usize)], keys: &[JoinKey]) -> (Vec<usize>, usize) {
     shape.unwrap_or_else(|| {
         let widest = parts.iter().map(|(b, _)| b.columns.len()).max().unwrap_or_else(|| width_of(&[], keys));
@@ -291,9 +292,9 @@ fn shape_of(shape: Option<(Vec<usize>, usize)>, parts: &[(Batch, usize)], keys: 
 }
 
 /// Morsel `m` of `pipeline`, a hash join's operand, gathered into a batch
-/// charged to `limit` as it grows: of the kept rows of its batches if it
-/// is read by batch, those of `width`, else of its rows; nothing if it
-/// outgrows the grant.
+/// charged to `limit` as it grows. It is of the kept rows of its batches
+/// if it is read by batch, those of `width`, else of its rows. It is
+/// nothing if it outgrows the grant.
 ///
 /// # Errors
 ///
@@ -328,7 +329,7 @@ fn morsel_built(
     Ok(tally.taken(batch))
 }
 
-// Unit tests: a key's partition, and an operand built by batch (RULES.md
+// Unit tests of a key's partition, and an operand built by batch (RULES.md
 // R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -362,7 +363,7 @@ mod tests {
 
     /// The rows `plan` builds on its first column in `db`, and whether
     /// their table is direct, as one of a vector of integers alone is
-    /// (RULES.md D601); none if it gave way.
+    /// (RULES.md D601). They are none if it gave way.
     fn built_of(db: &Database, plan: &Plan) -> Option<(usize, bool)> {
         let state = Db::from(db.snapshot().unwrap());
         let keys = [JoinKey { left: 0, right: 0, nulls: false }];
@@ -372,11 +373,10 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D1050: a hash join's operand that is no
-    /// part run in parallel is built of its batches' vectors, the rows its
-    /// filter keeps alone, so keys dense in their span get a direct table
-    /// (D601), which vectors of values never do; one past the work area
-    /// gives way.
+    /// Verifies: [DESIGN] (RULES.md D1050) A hash join's operand that is no part
+    /// run in parallel is built of its batches' vectors, the rows its filter
+    /// keeps alone, so keys dense in their span get a direct table (D601), which
+    /// vectors of values never do; one past the work area gives way.
     ///
     /// Decision: batches are on, the operand gives batches, and its tables
     /// read by batch. Each alone sends it to the rows it gives one by one:
@@ -415,13 +415,12 @@ mod tests {
         })
     }
 
-    /// Verifies: [DESIGN] RULES.md D1150, D38: a hash join's operand that
-    /// is a part run in parallel, itself a join whose every row matches a
-    /// hundred, is built of its morsels while their rows fit the grant;
-    /// once a morsel outgrows it, the morsel is given up as it is gathered
-    /// and the build gives way to the serial join, which partitions its
-    /// rows to its spill area, so no morsel is held past the grant. By
-    /// batch and row by row.
+    /// Verifies: [DESIGN] (RULES.md D1150, D38) A hash join's operand that is a
+    /// part run in parallel, itself a join whose every row matches a hundred, is
+    /// built of its morsels while their rows fit the grant; once a morsel
+    /// outgrows it, the morsel is given up as it is gathered and the build gives
+    /// way to the serial join, which partitions its rows to its spill area, so
+    /// no morsel is held past the grant. By batch and row by row.
     ///
     /// Decision: the operand's morsels fit the grant, or not; they are
     /// read by batch, or row by row.
@@ -453,10 +452,9 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D357: a key's partition is the same each
-    /// time a query's seed is asked it, so its morsels agree, and keys
-    /// spread over the partitions; under another seed it is the XXH3 of
-    /// that seed.
+    /// Verifies: [DESIGN] (RULES.md D357) A key's partition is the same each
+    /// time a query's seed is asked it, so its morsels agree, and keys spread
+    /// over the partitions; under another seed it is the XXH3 of that seed.
     #[test]
     fn a_key_keeps_its_partition_within_a_query() {
         let seed = Seed::fixed(0x5EED);

@@ -1,5 +1,5 @@
 //! \[DESIGN\] Where a server is, and how a client reaches it (RULES.md
-//! D42): over TCP, a Unix socket (on Windows, a named pipe), or TLS. A
+//! D42). It is over TCP, a Unix socket (on Windows, a named pipe), or TLS. A
 //! connection made to a target remembers it, so it can be reached again to
 //! cancel a statement.
 
@@ -59,7 +59,7 @@ impl std::fmt::Debug for Target {
 }
 
 impl Target {
-    /// The local socket at `path`: a Unix socket, or on Windows a named
+    /// The local socket at `path`, a Unix socket, or on Windows a named
     /// pipe.
     ///
     /// # Errors
@@ -97,10 +97,11 @@ impl Target {
         }
     }
 
-    /// A stream to the server, as `opened`; but of a `Target::Tls` whose
-    /// server is reached and its TLS handshake fails, the same connection
-    /// made again over plain TCP, and that target, as `TlsMode::Prefer`
-    /// asks: never twice the wait of a server that cannot be reached.
+    /// A stream to the server, as `opened`. But of a `Target::Tls` whose
+    /// server is reached and its TLS handshake fails, it is the same
+    /// connection made again over plain TCP, and that target, as
+    /// `TlsMode::Prefer` asks. It never waits twice for a server that
+    /// cannot be reached.
     ///
     /// # Errors
     ///
@@ -120,7 +121,7 @@ impl Target {
         self.opened(within).map(|opened| (self.clone(), opened))
     }
 
-    /// A stream to the server: TLS's handshake done.
+    /// A stream to the server, TLS's handshake done.
     ///
     /// # Errors
     ///
@@ -205,9 +206,9 @@ pub fn connect_to(target: &Target, user: &str, mechanism: &mut dyn Mechanism) ->
 }
 
 /// Connects to the server at `target` as `user`, authenticated by
-/// `mechanism`, waiting on the server as `timeouts` say: to connect, to
-/// begin TLS and for each step of the login, `connect`; for each read or
-/// write after, `read`.
+/// `mechanism`, waiting on the server as `timeouts` say. It waits by
+/// `connect` to connect, to begin TLS and for each step of the login. It
+/// waits by `read` for each read or write after.
 ///
 /// # Errors
 ///

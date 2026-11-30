@@ -1,5 +1,5 @@
-//! Unit tests: which routines depend on what is dropped, of those whose
-//! finding needs no body bound.
+//! Unit tests of which routines depend on what is dropped. They cover the
+//! cases whose finding needs no body bound.
 
 use super::*;
 use crate::catalog::{Catalog, DataAccess, Horizon, MemoryCatalog, ParameterMode, RoutineKind, SqlParameter};
@@ -63,7 +63,7 @@ fn state(routines: Vec<SqlRoutineDesc>) -> State {
 /// No routine.
 const NONE: [QualifiedName; 0] = [];
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.2 SR4l, GR10] the
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.2 SR4l, GR10] The
 /// routines of a schema are those whose specific names are in it, and
 /// none of another.
 #[test]
@@ -75,9 +75,9 @@ fn a_schemas_routines_are_those_in_it() {
     assert_eq!(st.schema_routines_of("C"), NONE);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.59 SR4g, GR1] a
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.59 SR4g, GR1] A
 /// routine is typed by a user-defined type if a parameter's type or its
-/// result type is based on it, an array of it included, and not if
+/// result type is based on it, an array of it included. It is not if
 /// neither is.
 #[test]
 fn routines_typed_by_a_type_are_found_by_parameter_or_result() {
@@ -96,9 +96,9 @@ fn routines_typed_by_a_type_are_found_by_parameter_or_result() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.31 SR7e, §11.33 SR5d]
-/// under RESTRICT, a table or view a routine's body references is not
-/// dropped, SQLCODE -103 citing the rule of a table or of a view; one no
-/// body references takes no routine.
+/// Under RESTRICT, a table or view a routine's body references is not
+/// dropped. The error is SQLCODE -103, citing the rule of a table or of a
+/// view. Dropping one no body references takes no routine.
 #[test]
 fn a_table_a_routine_reads_is_dropped_only_with_cascade() {
     let (read, unread) = (name("A", "T"), name("A", "U"));
@@ -115,10 +115,10 @@ fn a_table_a_routine_reads_is_dropped_only_with_cascade() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.62 SR4c i, GR1,
-/// §4.35.2] what invokes a routine dropped includes each other routine
-/// whose body invokes it, by its specific name fixed as that routine was
-/// defined; not a routine dropped with it, though it invokes it, nor one
-/// invoking another routine of the same name.
+/// §4.35.2] What invokes a routine dropped includes each other routine
+/// whose body invokes it, by the specific name fixed as that routine was
+/// defined. It does not include a routine dropped with it, though that
+/// invokes it, nor one invoking another routine of the same name.
 #[test]
 fn routines_invoking_one_dropped_are_abandoned() {
     let (dropped, invoker) = (name("A", "F_1"), name("A", "G_1"));

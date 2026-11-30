@@ -1,14 +1,17 @@
+//! Tests of one line being typed (RULES.md D211).
+
 use super::*;
 
+/// Types `text` into `editor`, a key a character.
 fn typed(editor: &mut Editor<'_>, text: &str) {
     for c in text.chars() {
         editor.key(Key::Char(c));
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D211: keys edit the line; Enter gives it;
-/// Ctrl-D ends input only on an empty line, else deletes; Ctrl-C throws
-/// the line away; Tab asks for completion.
+/// Verifies: [DESIGN] RULES.md D211. Keys edit the line, and Enter gives
+/// it. Ctrl-D ends input only on an empty line, else deletes. Ctrl-C throws
+/// the line away. Tab asks for completion.
 #[test]
 fn keys_edit_and_end_the_line() {
     let history = History::default();
@@ -27,8 +30,8 @@ fn keys_edit_and_end_the_line() {
     assert!(editor.buffer().is_empty());
 }
 
-/// Verifies: [DESIGN] RULES.md D211: Up and Down walk the history, the
-/// line typed kept at its end; an entry of several lines is one.
+/// Verifies: [DESIGN] RULES.md D211. Up and Down walk the history, the
+/// line typed kept at its end. An entry of several lines is one.
 #[test]
 fn up_and_down_walk_the_history() {
     let mut history = History::default();
@@ -46,9 +49,9 @@ fn up_and_down_walk_the_history() {
     assert_eq!(editor.buffer().text(), "dr");
 }
 
-/// Verifies: [DESIGN] RULES.md D211: Ctrl-R searches backwards as the
-/// query is typed, again for an older entry; a key that is not of the
-/// search takes the entry found; Escape leaves the line as it was.
+/// Verifies: [DESIGN] RULES.md D211. Ctrl-R searches backwards as the
+/// query is typed, and again for an older entry. A key that is not of the
+/// search takes the entry found. Escape leaves the line as it was.
 #[test]
 fn ctrl_r_searches_backwards() {
     let mut history = History::default();
@@ -74,8 +77,8 @@ fn ctrl_r_searches_backwards() {
     assert_eq!(other.buffer().text(), "insert");
 }
 
-/// Verifies: [DESIGN] RULES.md D211: one candidate takes the word's place;
-/// several add their common start, or are listed if it adds nothing.
+/// Verifies: [DESIGN] RULES.md D211. One candidate takes the word's place.
+/// Several add their common start, or are listed if it adds nothing.
 #[test]
 fn completions_are_applied() {
     let history = History::default();
@@ -94,7 +97,7 @@ fn completions_are_applied() {
     assert_eq!(fresh.complete(&Completion::default()), None);
 }
 
-/// Verifies: [DESIGN] RULES.md D211: the line is drawn from its first row,
+/// Verifies: [DESIGN] RULES.md D211. The line is drawn from its first row,
 /// line breaks as spaces, the cursor put back where it is, on a narrow
 /// screen too.
 #[test]

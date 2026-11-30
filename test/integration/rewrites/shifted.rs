@@ -8,7 +8,7 @@ use turborel::db::Session;
 
 use super::{COLUMNS, alike, left, plan, rule, tables};
 
-/// Schema Q's tables, and of each store W: K, a key, null in some rows;
+/// Schema Q's tables, and of each store W. K is a key, null in some rows;
 /// V, a SMALLINT; D, a DECIMAL(9, 2), null in some rows; B, a DECIMAL(30, 0); F,
 /// approximate; and W0, of W's columns and no rows.
 fn with_w() -> Session {
@@ -32,10 +32,10 @@ fn with_w() -> Session {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR7a, GR7c, GR7d ii, GR7d vi]
-/// [DESIGN] RULES.md D1216: SUM of an exact value and an exact literal,
+/// [DESIGN] RULES.md D1216. SUM of an exact value and an exact literal,
 /// added either way round or subtracted either way round, gives the sum
 /// it gives with the rule off, of either store, by batches and row by
-/// row: of many such sums of one value, which share one sum and count;
+/// row. It does so of many such sums of one value, which share one sum and count;
 /// of a value with nulls, whose warning is raised still; of a scale of
 /// the value's and of the literal's; under a filter clause; of each group
 /// of a grouping, a group of nulls alone, whose sum is null, among them;
@@ -65,8 +65,8 @@ fn sums_of_a_value_and_a_constant_share_its_sum_and_count() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR7b i, GR7d iii, GR7d vi]
-/// [DESIGN] RULES.md D1216: the rule leaves a SUM whose two forms could
-/// differ: DISTINCT, made a grouping first or not; an approximate value or literal; a value of so many
+/// [DESIGN] RULES.md D1216. The rule leaves a SUM whose two forms could
+/// differ. It leaves DISTINCT, made a grouping first or not; an approximate value or literal; a value of so many
 /// digits that a sum of it could pass its type's range, as one of 30 digits;
 /// AVG, whose quotient is truncated; a product; two constants; a call's
 /// value; and grouping sets. Each gives what it gives with the rule off.
@@ -91,9 +91,9 @@ fn sums_that_could_differ_are_left() {
     rule(&s, DISTINCT_AGGREGATES, true);
 }
 
-/// Verifies: [X3.135-1986 §5.8 SR9c] [DESIGN] RULES.md D1216: AVG of a
+/// Verifies: [X3.135-1986 §5.8 SR9c] [DESIGN] RULES.md D1216. AVG of a
 /// value and a constant is not AVG of the value and the constant where
-/// the mean is below zero, as AVG truncates toward zero: of -1, -1 and 1
+/// the mean is below zero, as AVG truncates toward zero. Of -1, -1 and 1
 /// the mean of the values and 1 is 0.66, and the mean and 1 is 0.67. So
 /// AVG is left, and gives the first.
 #[test]

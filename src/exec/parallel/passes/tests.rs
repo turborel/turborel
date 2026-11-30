@@ -1,4 +1,4 @@
-// Unit tests: a pipeline over a hash join built in parts past the grant,
+// Unit tests of a pipeline over a hash join built in parts past the grant,
 // probed in passes (RULES.md R-TEST-1, R-TEST-8).
 
 use std::sync::Arc;
@@ -95,13 +95,12 @@ fn run(db: &Database, bytes: i128, batches: bool) -> (Option<(usize, Vec<String>
     (made, state.work.budget().reserved().saturating_sub(before))
 }
 
-/// Verifies: [DESIGN] RULES.md D1240: a hash join run in parallel whose
-/// built operand outgrows the grant is built in parts and probed in
-/// passes, its rows those of the table built whole, by batch and row by
-/// row; and of a grant so small its passes would be more than the most
-/// the probing side's cost allows, it gives way while its operand is
-/// read, nothing left held of the budget, the spill areas of its parts
-/// let go.
+/// Verifies: [DESIGN] (RULES.md D1240) A hash join run in parallel whose built
+/// operand outgrows the grant is built in parts and probed in passes, its rows
+/// those of the table built whole, by batch and row by row; and of a grant so
+/// small its passes would be more than the most the probing side's cost allows,
+/// it gives way while its operand is read, nothing left held of the budget, the
+/// spill areas of its parts let go.
 #[test]
 fn a_build_past_the_grant_is_probed_in_passes_or_gives_way() {
     let db = database();
@@ -139,10 +138,10 @@ fn kept(db: &Database, bytes: i128) -> Pipeline {
     pipeline
 }
 
-/// Verifies: [DESIGN] RULES.md D1240: the first pass's table, whose
-/// runtime filters the probing side's scans are told, carries the filters
-/// of the whole operand, not of its own rows alone: of keys 1 to 8, each
-/// pass holding one or two, the bounds of the table built whole.
+/// Verifies: [DESIGN] (RULES.md D1240) The first pass's table, whose runtime
+/// filters the probing side's scans are told, carries the filters of the whole
+/// operand, not of its own rows alone: of keys 1 to 8, each pass holding one or
+/// two, the bounds of the table built whole.
 #[test]
 fn the_first_pass_carries_the_whole_operands_filters() {
     let db = database_of(|k| k.rem_euclid(8).saturating_add(1).to_string());
@@ -153,11 +152,11 @@ fn the_first_pass_carries_the_whole_operands_filters() {
     assert_eq!(bounds(&passed), bounds(&whole));
 }
 
-/// Verifies: [DESIGN] RULES.md D1240, D1241: a later pass's pipeline
-/// leaves late the columns the first pass's leaves, and leaves them so
-/// as the first's does: of the pipeline told the keys of a sort of its
-/// first rows that decodes them, the columns no step and no key reads, not
-/// every column no step reads, which its own steps would leave.
+/// Verifies: [DESIGN] (RULES.md D1240, D1241) A later pass's pipeline leaves
+/// late the columns the first pass's leaves, and leaves them so as the first's
+/// does: of the pipeline told the keys of a sort of its first rows that decodes
+/// them, the columns no step and no key reads, not every column no step reads,
+/// which its own steps would leave.
 #[test]
 fn a_later_pass_leaves_late_what_the_first_leaves() {
     let db = database();

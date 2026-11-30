@@ -1,12 +1,12 @@
-//! \[DESIGN\] Distance kernels over dense vectors' packed bytes of the
-//! formats the database's kernels leave out (design document §6.6):
-//! FLOAT64 in sixteen `f64` lanes, each with its own accumulator, over
-//! fixed-size chunks, then a scalar tail; BINARY counted bits over 64-bit
-//! words. FLOAT32, FLOAT16 and INT8 are summed by the database's kernels
-//! (`Kernels::distance_packed`, `distance_i8`, RULES.md D571), whose
-//! portable bodies these follow. No `unsafe` and no intrinsics (RULES.md
-//! R-SAFE-1). The order of every sum is fixed, so a distance is the same
-//! on every run.
+//! \[DESIGN\] Distance kernels over dense vectors' packed bytes, for the
+//! formats the database's kernels leave out (design document §6.6).
+//! FLOAT64 is summed in sixteen `f64` lanes, each with its own
+//! accumulator, over fixed-size chunks, and then a scalar tail. BINARY
+//! counts bits over 64-bit words. FLOAT32, FLOAT16 and INT8 are summed by
+//! the database's kernels (`Kernels::distance_packed`, `distance_i8`,
+//! RULES.md D571), whose portable bodies these follow. There is no
+//! `unsafe` and no intrinsic (RULES.md R-SAFE-1). The order of every sum
+//! is fixed, so a distance is the same on every run.
 
 use crate::kernels::DistanceTerm;
 use crate::kernels::portable::distance::distance_f32;
@@ -16,11 +16,10 @@ const LANES: usize = 16;
 /// The bytes of a binary word counted at once.
 const WORD: usize = 8;
 
-/// `v·v`, summed as `Kernels::distance_f32` sums a dot product. It is the
-/// squared norm a vector index keeps with each vector it holds, and works
-/// out once for a query, so a metric measured by norms (COSINE) does not
-/// sum them at every call, and gives bit for bit the distance it gave
-/// summing them.
+/// `v·v`, summed as `Kernels::distance_f32` sums a dot product. A vector
+/// index keeps this squared norm with each vector it holds and works it
+/// out once for a query. So COSINE does not sum the norms at every call,
+/// and its distance is bit for bit the one summing them would give.
 #[inline]
 pub(crate) fn squared_norm(v: &[f32]) -> f32 {
     distance_f32(v, v, DistanceTerm::Dot)

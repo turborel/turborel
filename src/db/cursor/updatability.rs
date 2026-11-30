@@ -1,7 +1,7 @@
 //! A cursor's updatability [ISO/IEC 9075:1992 §13.1 SR5, SR6, SR12 to
-//! SR14]: as declared, the columns it may set, and its rows opened for
-//! positioned UPDATE and DELETE [§13.9 SR4, SR8]; and where FETCH moves
-//! it [§13.3 SR3, SR4].
+//! SR14]. It covers the updatability declared, the columns a cursor may
+//! set, and its rows opened for positioned UPDATE and DELETE \[§13.9 SR4,
+//! SR8\]. It also says where FETCH moves it \[§13.3 SR3, SR4\].
 
 use std::sync::Arc;
 
@@ -20,8 +20,9 @@ use crate::txn::Txn;
 use crate::value::{DataType, Value};
 
 /// [ISO/IEC 9075:1992 §13.1 SR5, SR6] How a cursor's updatability is
-/// given: FOR READ ONLY, written or implicit; FOR UPDATE written; or FOR
-/// UPDATE implicit, the cursor then updatable if its table is.
+/// given. It is FOR READ ONLY, written or implicit, FOR UPDATE written, or
+/// FOR UPDATE implicit. With the last the cursor is updatable if its table
+/// is.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Wanted {
     ReadOnly,
@@ -44,21 +45,21 @@ pub(super) fn wanted(spec: &CursorSpecification, (insensitive, scroll): (bool, b
             }
             Ok(Wanted::Written)
         }
-        // [SR5a] INSENSITIVE, SCROLL or ORDER BY: READ ONLY; so too OFFSET
-        // or FETCH FIRST, of a query not updatable [ISO/IEC 9075-2:2023
-        // §7.17 SR7].
+        // [SR5a] INSENSITIVE, SCROLL or ORDER BY makes it READ ONLY. So do
+        // OFFSET and FETCH FIRST, which make a query not updatable [ISO/IEC
+        // 9075-2:2023 §7.17 SR7].
         None => Ok(if insensitive || scroll || spec.query.ordered().is_some() { Wanted::ReadOnly } else { Wanted::Implicit }),
     }
 }
 
-/// `wanted`, of a cursor `nameless` or not: of one no statement can name,
-/// read only, unless its text says FOR UPDATE. No positioned statement is
-/// positioned on it, and of a cursor of no `<cursor name>`, which can
-/// write no `<cursor sensitivity>`, ASENSITIVE is implicit [ISO/IEC
-/// 9075-4:2006 draft §14.13 SR6c; ISO/IEC 9075-2:2023 §14.2 SR1]: whether
-/// changes made while it is open are visible through it is
-/// implementation-dependent [§4.40.2], so it may be read as any read-only
-/// cursor is (RULES.md D613).
+/// `wanted`, of a cursor `nameless` or not. A cursor no statement can name
+/// is read only, unless its text says FOR UPDATE, because no positioned
+/// statement is positioned on it. A cursor of no `<cursor name>` can write
+/// no `<cursor sensitivity>`, so ASENSITIVE is implicit [ISO/IEC
+/// 9075-4:2006 draft §14.13 SR6c; ISO/IEC 9075-2:2023 §14.2 SR1]. Whether
+/// changes made while it is open are visible through it is then
+/// implementation-dependent \[§4.40.2\], so it may be read as any
+/// read-only cursor is (RULES.md D613).
 pub(super) fn nameless_read_only(wanted: Wanted, nameless: bool) -> Wanted {
     match wanted {
         Wanted::Implicit => {
@@ -73,8 +74,8 @@ pub(super) fn nameless_read_only(wanted: Wanted, nameless: bool) -> Wanted {
 }
 
 /// [ISO/IEC 9075:1992 §13.1 SR6] Whether the cursor of `spec`, declared as
-/// `flags` say, is updatable, as far as its text tells: FOR UPDATE, or an
-/// updatable table.
+/// `flags` say, is updatable, as far as its text tells. It is if it says
+/// FOR UPDATE, or reads an updatable table.
 ///
 /// # Errors
 ///
@@ -87,13 +88,13 @@ pub(in crate::db) fn declared_updatable(spec: &CursorSpecification, flags: (bool
     })
 }
 
-/// [ISO/IEC 9075:1992 §13.1 SR13, SR14] The columns of `table` (`desc`) a
-/// positioned UPDATE through the cursor may set: those its FOR UPDATE
-/// names, or, naming none, every one.
+/// [ISO/IEC 9075:1992 §13.1 SR13, SR14] The columns of table `desc` a
+/// positioned UPDATE through the cursor may set. They are those its FOR
+/// UPDATE names, or every one if it names none.
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if it names a column `table` has not \[SR14\].
+/// SQLCODE -103 if it names a column the table has not \[SR14\].
 fn settable(desc: &TableDesc, updatability: Option<&Updatability>) -> Result<Vec<usize>> {
     let Some(Updatability::Update(Some(names))) = updatability else { return Ok((0..desc.columns.len()).collect()) };
     names
@@ -111,7 +112,8 @@ fn settable(desc: &TableDesc, updatability: Option<&Updatability>) -> Result<Vec
 /// # Errors
 ///
 /// SQLCODE -103 if it is not NEXT and the cursor is not SCROLL \[SR3\], or
-/// its J is not exact numeric with scale 0 \[SR4\]; -301 if J is null.
+/// its J is not exact numeric with scale 0 \[SR4\]. SQLCODE -301 if J is
+/// null.
 pub(in crate::db) fn movement(orientation: &FetchOrientation, scroll: bool, valued: &Valued<'_>) -> Result<Move> {
     let to = match orientation {
         FetchOrientation::Next => Move::Next,
@@ -160,10 +162,11 @@ fn how_far(j: &ValueSpecification, valued: &Valued<'_>) -> Result<i128> {
     }
 }
 
-/// An updatable cursor of `spec`, compiled as `updating` says, its
-/// `<from clause>` naming `named`: its rows, of its table and of each
-/// proper subtable it reads, may be updated or deleted through it, and its
-/// subqueries' tables are read.
+/// Opens an updatable cursor of `spec`, compiled as `updating` says, its
+/// `<from clause>` naming `named`. Its rows, of its table and of each
+/// proper subtable it reads, may be updated or deleted through it, so
+/// those tables are locked for update. Its subqueries' tables are locked
+/// for reading.
 pub(super) fn open_updatable(
     st: &Arc<State>,
     tx: &Txn,

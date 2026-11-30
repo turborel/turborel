@@ -20,7 +20,7 @@ use crate::logical::AggCall;
 use crate::spill::norm_row;
 use crate::value::{Decimal, Value, cast};
 
-/// The most places a pair of frames is cut at: each end of each of their
+/// The most places a pair of frames is cut at, each end of each of their
 /// ranges.
 const CUTS: usize = 12;
 
@@ -57,13 +57,13 @@ impl Sliding {
     }
 
     /// [GR4b] The value of `call`, COUNT(DISTINCT ...) of its argument at
-    /// `slot`, over `frame` of `part`, and whether it left out a null: the
-    /// rows of the last frame counted, those it has not taken away and
+    /// `slot`, over `frame` of `part`, and whether it left out a null. It
+    /// takes the rows of the last frame counted, those it has not taken away and
     /// those it has added.
     ///
     /// # Errors
     ///
-    /// The spill area's; SQLCODE -910 if `call` is COUNT(*).
+    /// The spill area's, or SQLCODE -910 if `call` is COUNT(*).
     pub(super) fn value(&mut self, (call, slot): (&AggCall, usize), frame: &Ranges, part: &mut Partition) -> Result<(Value, bool)> {
         let mut cuts = [0_usize; CUTS];
         for (cut, at) in cuts.iter_mut().zip(frame.iter().chain(&self.held).flat_map(|&(from, to)| [from, to])) {

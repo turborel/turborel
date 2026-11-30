@@ -64,7 +64,7 @@ fn group(pool: &crate::disk::buffer::BufferPool, file: crate::disk::buffer::File
     (pages, group, whole)
 }
 
-/// Each chunk of the VARCHAR column: its first row, the row past its
+/// Each chunk of the VARCHAR column, with its first row, the row past its
 /// last, and its encoding.
 fn chunks(pages: &Pages<'_, Plain>, group: &Group) -> Vec<(u32, u32, u8)> {
     let zones = group.zones(1).unwrap().unwrap();
@@ -79,15 +79,15 @@ fn shares(kind: u8) -> bool {
     kind == DICTIONARY || kind == CONSTANT
 }
 
-/// Verifies: [DESIGN] RULES.md D1252, D1316, a run's texts across
-/// chunks: a VARCHAR column whose chunks are dictionaries, texts coded
-/// by symbols and others, and a CHARACTER column, nulls and empty
-/// strings among their rows, read by runs of 100, 700 and 2,048 rows
-/// through one cache, give the rows read one at a time; a run of chunks
-/// that share no entry is texts, one that reads a dictionary or a chunk
-/// of one value is codes of no more entries than rows, and so is a run
-/// that reads the last rows of a chunk and the first of the next where
-/// one of the two shares entries and the other does not.
+/// Verifies: [DESIGN] RULES.md D1252, D1316, a run's texts across chunks.
+/// The columns are a VARCHAR whose chunks are dictionaries, texts coded by
+/// symbols and others, and a CHARACTER, nulls and empty strings among
+/// their rows. Read by runs of 100, 700 and 2,048 rows through one cache,
+/// they give the rows read one at a time. A run of chunks that share no
+/// entry is texts. One that reads a dictionary or a chunk of one value is
+/// codes of no more entries than rows. So is a run that reads the last
+/// rows of a chunk and the first of the next where one of the two shares
+/// entries and the other does not.
 #[test]
 fn runs_across_chunks_of_several_encodings_read_as_their_rows() {
     let (pool, file) = file();
@@ -120,7 +120,7 @@ fn runs_across_chunks_of_several_encodings_read_as_their_rows() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1252, D1316, texts at positions across
-/// chunks: rows at positions of the same columns, some one after
+/// chunks. Rows at positions of the same columns, some one after
 /// another and some apart, a vector of them at a time, give the rows
 /// read one at a time, their entries no more than the rows asked, so a
 /// dictionary asked for a few rows gives only the entries they read.

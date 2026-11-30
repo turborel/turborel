@@ -1,7 +1,7 @@
 //! \[DESIGN\] The merged build, for builds past memory [DiskANN, NeurIPS
-//! 2019 §3.1, §4.3]: k-means on a sample, each point sent to its ℓ
-//! nearest centres, a Vamana graph built in memory for each cluster's
-//! points, and the graphs merged "by taking a simple union of edges".
+//! 2019 §3.1, §4.3]. K-means runs on a sample. Each point is sent to its ℓ
+//! nearest centres. A Vamana graph is built in memory for each cluster's
+//! points, and the graphs are merged "by taking a simple union of edges".
 //!
 //! The nodes are already in their pages, so they are the spill. A
 //! cluster's vectors are read from them, and its edges written back to
@@ -20,7 +20,8 @@ use super::node::Node;
 use super::prune::Vectors;
 use super::vamana::{self, Build, centroid};
 
-/// Bytes a clustered point costs beside its vector: id, edges, state.
+/// Bytes a clustered point costs beside its vector, for its id, edges and
+/// state.
 const POINT_OVERHEAD: usize = 64;
 /// The most clusters a build makes.
 const MOST_CLUSTERS: usize = 4096;
@@ -105,12 +106,12 @@ impl DiskAnn {
         Ok(())
     }
 
-    /// Links each part of the merged graph the medoid cannot reach, as an
-    /// insert links a new node: a search for one of its nodes, the
-    /// visited set pruned into its edges and back edges to it, which
-    /// makes its whole part reachable. This is beyond the paper, whose
-    /// overlapping clusters connect real data [§3.1]. Clusters far apart
-    /// may not overlap at all, and an unreachable node is never found.
+    /// Links each part of the merged graph that the medoid cannot reach,
+    /// as an insert links a new node. It searches for one of the part's
+    /// nodes, prunes the visited set into its edges, and adds back edges to
+    /// it. That makes the whole part reachable. This is beyond the paper,
+    /// whose overlapping clusters connect real data [§3.1]. Clusters far
+    /// apart may not overlap at all, and an unreachable node is never found.
     fn stitch(&self, n: u32, medoid: u32) -> Result<()> {
         let mut reached = vec![false; usize::try_from(n).unwrap_or(0)];
         self.reach(medoid, &mut reached)?;

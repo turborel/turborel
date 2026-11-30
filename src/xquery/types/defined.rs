@@ -1,9 +1,8 @@
 //! The schema types a schema import brings into the in-scope schema types
-//! [XQuery §4.10]: each type definition of a registered XML Schema
-//! imported, by its name, and the schemas imported, against which a
-//! node's type annotation is resolved [XQueryDM §3.3.1.1] and its
-//! derivation checked by the schema's own Type Derivation OK [Schema1
-//! §3.4.6, §3.14.6].
+//! [XQuery §4.10]. Each type definition of a registered XML Schema imported
+//! is known by its name. A node's type annotation is resolved against the
+//! schemas imported [XQueryDM §3.3.1.1], and its derivation is checked by
+//! the schema's own Type Derivation OK [Schema1 §3.4.6, §3.14.6].
 
 use std::fmt;
 use std::sync::Arc;
@@ -51,9 +50,9 @@ impl fmt::Display for Defined {
 }
 
 impl Defined {
-    /// derives-from(it, `expected`) [XQuery §2.5.4]: Type Derivation OK
-    /// [Schema1 §3.4.6, §3.14.6] in its schema, of no method blocked; of a
-    /// type of another schema, whether it has that type's name.
+    /// derives-from(it, `expected`) [XQuery §2.5.4]. In its schema this is
+    /// Type Derivation OK [Schema1 §3.4.6, §3.14.6] with no method blocked.
+    /// For a type of another schema it is whether it has that type's name.
     #[must_use]
     pub fn derives_from(&self, expected: &SchemaType) -> bool {
         let target = match expected {
@@ -83,8 +82,8 @@ impl Defined {
         self.datatype().is_some_and(|t| matches!(t.variety(), Variety::Atomic(_)))
     }
 
-    /// The datatype it defines, of a simple type definition: a built-in
-    /// atomic type's, or the one its schema made.
+    /// The datatype it defines, if it is a simple type definition. That is a
+    /// built-in atomic type's, or the one its schema made.
     fn datatype(&self) -> Option<Arc<SimpleType>> {
         match self.def {
             TypeDef::Simple(Simple::Atomic(t)) => Some(Arc::new(SimpleType::built_in(t))),
@@ -99,9 +98,10 @@ impl Defined {
         self.datatype().and_then(|t| t.atomic())
     }
 
-    /// `value` cast as it [XQuery §3.12.3] [XQueryFO §17.2]: a string or
-    /// untyped value validated as a literal, another cast as its built-in
-    /// type and checked against its facets, made a value of it.
+    /// `value` cast as it [XQuery §3.12.3] [XQueryFO §17.2]. A string or
+    /// untyped value is validated as a literal. Another is cast as its
+    /// built-in type and checked against its facets. The result is made a
+    /// value of it.
     ///
     /// # Errors
     ///
@@ -116,10 +116,10 @@ impl Defined {
 }
 
 /// derives-from(the user-defined atomic type `name` of a value,
-/// `expected`, a type of an imported schema) [XQuery §2.5.4.2]: the type
-/// of that name in the schema `expected` is of, if it has one, derived
-/// from `expected` by Type Derivation OK; else not, as the data model has
-/// one type of a name [XQueryDM §2.6.1].
+/// `expected`, a type of an imported schema) [XQuery §2.5.4.2]. It is
+/// whether the type of that name in the schema of `expected` derives from
+/// `expected` by Type Derivation OK. Without such a type it is false, as
+/// the data model has one type of a name [XQueryDM §2.6.1].
 #[must_use]
 pub fn value_derives(name: &QName, expected: &SchemaType) -> bool {
     let SchemaType::Defined(d) = expected else { return false };
@@ -142,9 +142,9 @@ impl PartialEq for Imports {
 impl Eq for Imports {}
 
 /// derives-from(the type annotation `name` of a node, `expected`) [XQuery
-/// §2.5.4], `name` naming no built-in type: the type resolved in the
+/// §2.5.4], `name` naming no built-in type. The type is resolved in the
 /// schema of `expected`, if it is one imported, else in the first of
-/// `imports` that has it; if none has it, derived from `xs:anyType`
+/// `imports` that has it. If none has it, it derives from `xs:anyType`
 /// alone.
 #[must_use]
 pub fn annotation_derives(name: &QName, expected: &SchemaType, imports: &Imports) -> bool {

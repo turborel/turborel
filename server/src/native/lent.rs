@@ -1,19 +1,21 @@
 //! \[DESIGN\] A connection's session and wire, lent to the worker that
 //! runs each request and given back once its replies are written
-//! (RULES.md D42, D45). A fast client's next request the worker takes
-//! itself: it waits on the wire, apart from the runtime, as long as
-//! `WAITED`, its permit to run statements given up meanwhile for another
-//! connection's, so a request answered wakes no thread of the server's
-//! but the one that runs it, and a reply is written by the thread that
-//! made it, from its own cache. The connection's home waits on, as long
-//! as `waiting::HOME_WAITED`, its permit given up once `WAITED` has
-//! passed (RULES.md D842). A request that comes later, the connection's
-//! task reads through the runtime, and lends the session and wire again. A request that has come whole behind the one answered the
-//! worker takes at once, its replies joining the last one's in one write
-//! (RULES.md D231); a client slow to take them it waits on in the write
-//! itself (D232). A worker that cannot give the loan back as it should,
-//! having panicked or never run, gives it back failed, so the connection
-//! ends rather than waits for it.
+//! (RULES.md D42, D45). The worker takes a fast client's next request
+//! itself. It waits on the wire, apart from the runtime, as long as
+//! `WAITED`, and lends its permit to run statements to another connection
+//! meanwhile. A request answered so wakes no thread of the server's but the
+//! one that runs it, and a reply is written by the thread that made it,
+//! from its own cache. The connection's home waits on as long as
+//! `waiting::HOME_WAITED`, its permit given up once `WAITED` has passed
+//! (RULES.md D842). The connection's task reads a request that comes later
+//! through the runtime, and lends the session and wire again.
+//!
+//! The worker takes a request that has come whole behind the one answered
+//! at once, and its replies join the last one's in one write (RULES.md
+//! D231). It waits in the write itself on a client slow to take them
+//! (D232). A worker that cannot give the loan back as it should, as it
+//! panicked or never ran, gives it back failed. The connection so ends
+//! rather than waits for it.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -33,27 +35,28 @@ use crate::settings;
 use crate::shown::Present;
 
 /// \[DESIGN\] How long a worker waits for a client's next request before
-/// the connection's task does: a client in a tight loop answers within
-/// microseconds, one that thinks within milliseconds or more, and a worker
-/// is not kept from the connection's task for one. The system may round
-/// it up to its timer's tick. Fixed, not a setting (RULES.md D36): the
-/// shape of a hand-off between threads, which no work of the server's
-/// tunes.
+/// the connection's task does (RULES.md D842). A client in a tight loop
+/// answers well within it, and one that thinks takes far longer, so a
+/// worker is not kept from the connection's task for one. The system may
+/// round it up to its timer's tick. It is fixed, not a setting (RULES.md
+/// D36), as it is the shape of a hand-off between threads, which no work of
+/// the server's tunes.
 pub(super) const WAITED: Duration = Duration::from_millis(1);
 
 /// \[DESIGN\] How often a worker waiting on its client to take its replies
-/// looks whether the operator ended the connection or the server hurries:
-/// as often as an operator's end cancels a statement again
-/// (`native.rs`'s `CANCEL_AGAIN`), so either is seen as soon. Fixed, not a
-/// setting (RULES.md D36).
+/// looks whether the operator ended the connection or the server hurries.
+/// It is as often as an operator's end cancels a statement again
+/// (`native.rs`'s `CANCEL_AGAIN`), so either is seen as soon. It is fixed,
+/// not a setting (RULES.md D36).
 pub(super) const LOOKED: Duration = Duration::from_millis(20);
 
-/// What a worker is lent: the session and what it holds between requests,
-/// the wire of the connection's messages, why the connection failed, if a
-/// read or a write did, and whether its client is fast.
+/// What a worker is lent.
 pub(super) struct Lent {
+    /// The session and what it holds between requests.
     pub(super) held: Held,
+    /// The wire of the connection's messages.
     pub(super) wire: Wire,
+    /// Why the connection failed, if a read or a write did.
     pub(super) failed: Option<SqlError>,
     /// Whether the client's last request came within `WAITED` of being
     /// waited for, so a worker waits for its next.
@@ -75,17 +78,17 @@ struct MayWait {
 }
 
 impl MayWait {
-    /// Whether the worker waits: a home whatever its client's pace, any
-    /// other worker only for a fast client. A statement of another
-    /// connection's waiting for a worker does not stop it: waiting, it
-    /// holds no permit past `WAITED`.
+    /// Whether the worker waits. A home waits whatever its client's pace,
+    /// and any other worker only for a fast client. A statement of another
+    /// connection's waiting for a worker does not stop it, since a worker
+    /// waiting holds no permit past `WAITED`.
     fn allowed(&self) -> bool {
         (self.fast || self.homed) && self.direct
     }
 }
 
 impl Lent {
-    /// `held` and `wire`, to be lent; the client taken as fast until it
+    /// `held` and `wire`, to be lent. The client is taken as fast until it
     /// is slow.
     pub(super) fn new(held: Held, wire: Wire) -> Lent {
         Lent { held, wire, failed: None, fast: true, idle_since: None }
@@ -93,14 +96,14 @@ impl Lent {
 
     /// Does `work` (`Held::handle`), its replies written through `running`
     /// in batches of about `batch` bytes, within `max_statements` prepared
-    /// statements; shown running meanwhile. Its last replies are queued
+    /// statements, and shown running meanwhile. Its last replies are queued
     /// rather than written while the client's next request has come whole
-    /// and fewer than `batch` bytes are queued: a client that pipelines its
-    /// requests reads their replies in one write (RULES.md D231).
+    /// and fewer than `batch` bytes are queued. A client that pipelines its
+    /// requests so reads their replies in one write (RULES.md D231).
     ///
     /// # Errors
     ///
-    /// A write of replies failed: the connection is gone.
+    /// A write of replies failed, so the connection is gone.
     fn answer(&mut self, work: Work, running: &Running, (batch, max_statements, inline): (usize, usize, usize)) -> Result<()> {
         let Lent { held, wire, .. } = self;
         running.present.running(true);
@@ -119,28 +122,32 @@ impl Lent {
             return Ok(());
         }
         let sent = running.flush(wire);
-        // [DESIGN] RULES.md D450: the garbage of a transaction it ended,
-        // collected once its reply is on its way.
+        // [DESIGN] The garbage of a transaction it ended is collected once
+        // its reply is on its way (RULES.md D450).
         held.session.collect();
         sent
     }
 
-    /// The client's next request, if it has come whole, or else, waited
-    /// for apart from the runtime, if the client is fast or the worker is
-    /// its home, and the wire can be read so (`MayWait`), and the
-    /// connection may keep a worker (`Services::hot`): `WAITED`, and by a
-    /// home `waiting::HOME_WAITED` (RULES.md D842); `permit` lent
-    /// meanwhile, given up if another waits for one (`Permit::lend`, D815)
-    /// or once `WAITED` has passed, and taken again once a request to run
-    /// came, else given up. The replies queued are sent before it waits,
-    /// and before it gives the client back to the connection's task. None,
-    /// the client slow from now, if none came in time; none, too, for a
-    /// request the connection's task is to read: one that is no work, or
-    /// malformed, or that came once the connection is no longer served.
+    /// The client's next request, if it has come whole, or else waited for
+    /// apart from the runtime (RULES.md D842). It waits only if the client
+    /// is fast or the worker is its home, and the wire can be read so
+    /// (`MayWait`), and the connection may keep a worker (`Services::hot`).
+    /// It waits `WAITED`, and a home `waiting::HOME_WAITED`.
+    ///
+    /// `permit` is lent meanwhile. It is given up if another waits for one
+    /// (`Permit::lend`, D815) or once `WAITED` has passed. It is taken again
+    /// once a request to run came, and otherwise given up. The replies
+    /// queued are sent before it waits, and before it gives the client back
+    /// to the connection's task.
+    ///
+    /// It is none, the client slow from now, if none came in time. It is
+    /// none too for a request the connection's task is to read. That is one
+    /// that is no work, or malformed, or that came once the connection is no
+    /// longer served.
     ///
     /// # Errors
     ///
-    /// The read or a write failed: the connection is gone.
+    /// The read or a write failed, so the connection is gone.
     fn next(&mut self, running: &Running, permit: &mut Permit) -> Result<Option<Work>> {
         if !self.wire.has_whole() {
             running.flush(&mut self.wire)?;
@@ -160,13 +167,13 @@ impl Lent {
     }
 
     /// The client's next request, taken if it has come whole, or waited
-    /// for as `next` says: by a home as long as `HOME_WAITED`, and by any
-    /// other worker as long as `WAITED`, `permit` given up once `WAITED`
-    /// has passed (RULES.md D842).
+    /// for as `next` says. A home waits as long as `HOME_WAITED`, and any
+    /// other worker as long as `WAITED`, with `permit` given up once
+    /// `WAITED` has passed (RULES.md D842).
     ///
     /// # Errors
     ///
-    /// The read failed: the connection is gone.
+    /// The read failed, so the connection is gone.
     fn arrived_or_waited(&mut self, running: &Running, permit: &mut Permit) -> Result<Option<Work>> {
         match self.taken(running) {
             Arrived::Taken(work) => return Ok(Some(work)),
@@ -211,11 +218,11 @@ impl Lent {
         Ok(next)
     }
 
-    /// The client's next request, as `Wire::arrived` finds it; work taken
+    /// The client's next request, as `Wire::arrived` finds it. Work taken
     /// has its wait for a worker measured from now (`Held::arrived`).
     fn taken(&mut self, running: &Running) -> Arrived<Work> {
-        let granted = self.held.granted;
-        let arrived = self.wire.arrived(|request| super::next::work_of(request, granted).filter(|_| running.still()));
+        let (granted, session) = (self.held.granted, &self.held.session);
+        let arrived = self.wire.arrived(|request| super::next::work_of(request, granted).filter(|_| running.still(session)));
         if let Arrived::Taken(_) = arrived {
             self.held.arrived();
         }
@@ -232,7 +239,7 @@ struct Pipelined {
 }
 
 impl Pipelined {
-    /// Whether they wait: a reply is never held for a request not yet
+    /// Whether they wait. A reply is never held for a request not yet
     /// sent, nor past a batch.
     fn held(&self) -> bool {
         self.whole && self.room
@@ -247,7 +254,7 @@ pub(super) struct Slot {
 }
 
 impl Slot {
-    /// An empty slot: the loan is the connection's task's.
+    /// An empty slot, as the loan is the connection's task's.
     pub(super) fn new() -> Arc<Slot> {
         Arc::new(Slot { lent: Mutex::new(None), back: Notify::new() })
     }
@@ -268,14 +275,16 @@ impl Slot {
         self.back.notify_one();
     }
 
+    /// The slot, locked.
     fn locked(&self) -> std::sync::MutexGuard<'_, Option<Lent>> {
         // The loan is put and taken whole, so a poisoned lock is whole.
         self.lent.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
-/// The loan, on the worker: given back as this is dropped, failed if the
-/// worker panicked or never ran, as a runtime stopping has it.
+/// The loan, on the worker. It is given back as this is dropped, and
+/// failed if the worker panicked or never ran, as a runtime stopping has
+/// it.
 pub(super) struct Loan {
     slot: Arc<Slot>,
     lent: Option<Lent>,
@@ -288,13 +297,13 @@ impl Loan {
         Loan { slot: Arc::clone(slot), lent: Some(lent), ran: false }
     }
 
-    /// Does `work` and writes its replies, then each next request of a
-    /// fast client that comes within `WAITED` while the connection is
-    /// still served (`Lent::next`), with `permit`, the worker's, given up
-    /// while it waits; the replies written through `running`, within
-    /// `limits`: SERVER.BATCH_BYTES, SERVER.MAX_STATEMENTS and
-    /// SERVER.LOB_INLINE_BYTES. A read or a
-    /// write that fails ends the request, the loan given back failed.
+    /// Does `work` and writes its replies. It then does each next request
+    /// that comes while the worker waits and the connection is still served
+    /// (`Lent::next`). The worker's `permit` is given up while it waits. The
+    /// replies are written through `running`, within `limits`, which are
+    /// SERVER.BATCH_BYTES, SERVER.MAX_STATEMENTS and
+    /// SERVER.LOB_INLINE_BYTES. A read or a write that fails ends the
+    /// request, and the loan is given back failed.
     pub(super) fn run(mut self, work: Work, running: &Running, mut permit: Permit, limits: (usize, usize, usize)) {
         self.ran = true;
         let Some(lent) = self.lent.as_mut() else { return };
@@ -320,8 +329,8 @@ impl Drop for Loan {
     }
 }
 
-/// The connection, as its worker runs for it: the runtime to send through,
-/// what it shows, and whether it is still served.
+/// The connection, as its worker runs for it. It holds the runtime to send
+/// through, what it shows, and whether it is still served.
 #[derive(Clone)]
 pub(super) struct Running {
     services: Services,
@@ -345,37 +354,40 @@ impl Running {
         Running { services, handle: Handle::current(), present, ended, user, homed: false, user_seen: Arc::default() }
     }
 
-    /// Its worker the connection's home if `homed`, else a thread of the
-    /// pool's taken for this request alone.
+    /// Makes its worker the connection's home if `homed`, and otherwise a
+    /// thread of the pool's taken for this request alone.
     pub(super) fn at_home(&mut self, homed: bool) {
         self.homed = homed;
     }
 
-    /// Whether the connection is still served, as the task asks before
-    /// each request it reads: the server taking statements, its operator
-    /// not having ended it, and its user, if it is a user's, not dropped
-    /// (RULES.md D43).
-    fn still(&self) -> bool {
+    /// Whether the connection, of `session`, is still served, as the task
+    /// asks before each request it reads. The server must take statements,
+    /// and its operator must not have ended it. Its database must not have
+    /// been opened again under `session` (RULES.md D1413). Its user, if it
+    /// is a user's, must not be dropped (RULES.md D43). A request it is not
+    /// still served for is left to the task, which ends the connection.
+    fn still(&self, session: &Session) -> bool {
         let db = self.services.database();
         // The watch's guard is dropped before the database is asked, so an
         // operator ending the connection never waits on that call (R-ERR-4).
         let ended = *self.ended.borrow();
         self.services.is_serving()
             && !ended
+            && session.check_service().is_ok()
             && self.user.as_deref().is_none_or(|name| self.user_seen.is(db.publications(), || db.is_user(name).unwrap_or(false)))
     }
 
-    /// Whether the connection's task is to take the client back: its
-    /// operator ended it, or the server no longer takes statements.
+    /// Whether the connection's task is to take the client back, as its
+    /// operator ended it or the server no longer takes statements.
     pub(super) fn leaving(&self) -> bool {
         *self.ended.borrow() || !self.services.is_serving()
     }
 
     /// The longest a home waits on its client for the next request, from
-    /// when it began: `HOME_WAITED`, or SERVER.IDLE_TIMEOUT_MS if less, or
-    /// SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS if less while `session`'s
-    /// transaction is active, so the connection's task, counting from
-    /// then too, ends the connection as it would have.
+    /// when it began. It is `HOME_WAITED`, or SERVER.IDLE_TIMEOUT_MS if
+    /// less, or SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS if less while
+    /// `session`'s transaction is active. The connection's task counts from
+    /// then too, so it ends the connection as it would have.
     pub(super) fn idle_bound(&self, session: &Session) -> Duration {
         let db = self.services.database();
         let idle = settings::millis(db, settings::IDLE_TIMEOUT_MS);
@@ -384,14 +396,15 @@ impl Running {
         super::waiting::bounded(idle, in_transaction)
     }
 
-    /// Sends the replies queued in `wire`: apart from the runtime, waiting
-    /// on the socket itself if the wire allows (`flush_waiting`); else the
-    /// rest on the runtime, within SERVER.IDLE_TIMEOUT_MS
-    /// (`Services::idle`), unless the operator ends the connection first.
+    /// Sends the replies queued in `wire`. They go apart from the runtime,
+    /// the worker waiting on the socket itself if the wire allows
+    /// (`flush_waiting`). Otherwise the rest go on the runtime, within
+    /// SERVER.IDLE_TIMEOUT_MS (`Services::idle`), unless the operator ends
+    /// the connection first.
     ///
     /// # Errors
     ///
-    /// The write failed, or ran out of time; the operator ended the
+    /// The write failed or ran out of time, or the operator ended the
     /// connection.
     fn flush(&self, wire: &mut Wire) -> Result<()> {
         if wire.queued() == 0 {
@@ -422,7 +435,7 @@ impl Running {
     ///
     /// # Errors
     ///
-    /// As `flush`'s; the server hurried.
+    /// As `flush`'s, or the server hurried.
     fn flush_waiting(&self, wire: &mut Wire) -> Result<()> {
         let limit = settings::millis(self.services.database(), settings::IDLE_TIMEOUT_MS);
         let began = Instant::now();
@@ -448,11 +461,11 @@ impl Running {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D42, D842: a worker waits on its client
+    /// Verifies: [DESIGN] RULES.md D42, D842. A worker waits on its client
     /// for the next request only while the client is fast, or the worker
-    /// is its home, and the wire is read apart from the runtime. MC/DC
-    /// pairs: from fast alone allowed, `fast` false forbids it and `homed`
-    /// true then allows it again; `direct` false alone forbids it.
+    /// is its home, and the wire is read apart from the runtime. In the
+    /// MC/DC pairs, from fast alone allowed, `fast` false forbids it and
+    /// `homed` true then allows it again. `direct` false alone forbids it.
     #[test]
     fn a_worker_waits_on_a_fast_client_read_directly() {
         assert!(MayWait { fast: true, homed: false, direct: true }.allowed());
@@ -462,10 +475,10 @@ mod tests {
         assert!(!MayWait { fast: true, homed: true, direct: false }.allowed(), "a home through the runtime only");
     }
 
-    /// Verifies: [DESIGN] RULES.md D231: a request's last replies wait for
+    /// Verifies: [DESIGN] RULES.md D231. A request's last replies wait for
     /// the next request's only while that has come whole and fewer than a
-    /// batch's bytes wait. MC/DC pairs, from both: `whole` false; `room`
-    /// false: each alone sends them.
+    /// batch's bytes wait. In the MC/DC pairs, from both, `whole` false and
+    /// `room` false each alone send them.
     #[test]
     fn replies_wait_only_for_a_request_come_whole_within_a_batch() {
         assert!(Pipelined { whole: true, room: true }.held());
@@ -473,8 +486,8 @@ mod tests {
         assert!(!Pipelined { whole: true, room: false }.held(), "a batch waits already");
     }
 
-    /// Verifies: [DESIGN] RULES.md D42: the loan is taken once it is given
-    /// back, whoever waits for it first; a loan dropped by a worker that
+    /// Verifies: [DESIGN] RULES.md D42. The loan is taken once it is given
+    /// back, whoever waits for it first. A loan dropped by a worker that
     /// never ran comes back failed, so the connection ends.
     #[test]
     fn a_loan_dropped_unrun_comes_back_failed() {

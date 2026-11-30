@@ -1,6 +1,6 @@
-//! \[EXTENSION\] `\debug`'s words read (RULES.md D1036): what a debugger's
-//! connection asks of the session it debugs, each a word after `\debug`
-//! and its arguments.
+//! \[EXTENSION\] `\debug`'s words read (RULES.md D1036). Each asks the
+//! session a debugger's connection debugs for one thing. It is a word after
+//! `\debug`, then its arguments.
 
 use std::time::Duration;
 
@@ -11,7 +11,7 @@ use super::seconds;
 /// What `\debug` asks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DebugCommand {
-    /// `\debug id`: this connection's ID.
+    /// `\debug id`, this connection's ID.
     Id,
     /// `\debug attach ID`.
     Attach(u64),
@@ -38,12 +38,12 @@ pub enum DebugCommand {
     Interrupt,
     /// `\debug stack`.
     Stack,
-    /// `\debug wait [SECONDS]`: the next event, waited for at most so
+    /// `\debug wait [SECONDS]`, the next event, waited for at most so
     /// long, without limit if not given.
     Wait(Option<Duration>),
 }
 
-/// The words of `\debug break` before its condition: `break`, the kind,
+/// The words of `\debug break` before its condition, `break`, the kind,
 /// the name and the line.
 const BEFORE_CONDITION: usize = 4;
 
@@ -88,7 +88,7 @@ fn one_number(word: &str, rest: &[String]) -> Result<u64, String> {
     }
 }
 
-/// How `\debug step` goes on: into, unless `over` or `out` is given.
+/// How `\debug step` goes on, into unless `over` or `out` is given.
 fn step(rest: &[String]) -> Result<Action, String> {
     match rest {
         [] => Ok(Action::Into),
@@ -103,8 +103,8 @@ fn step(rest: &[String]) -> Result<Action, String> {
 }
 
 /// The condition of `\debug break`, its line after `\debug` being
-/// `line`: what follows its line's number, as written; none if nothing
-/// does.
+/// `line`. It is what follows its line's number, as written, or none if
+/// nothing does.
 fn condition(line: &str) -> Option<String> {
     let mut left = line.trim_start();
     for _ in 0..BEFORE_CONDITION {

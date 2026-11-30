@@ -6,8 +6,8 @@ use crate::regex::bounded::{self, Scratch};
 use crate::regex::dfa::{Dfa, Scan, fits};
 use crate::regex::{Regex, Utf8, pike};
 
-/// Patterns and flags: those before `BLIND` tell no character past ASCII
-/// from another, the rest do.
+/// Patterns and flags. Those before `BLIND` tell no character past ASCII
+/// from another, and the rest do.
 const PATTERNS: [(&str, &str); 14] = [
     ("[^/]+", ""),
     ("^https?://(www\\.)?([^/]+)/.*$", "s"),
@@ -44,10 +44,10 @@ const TEXTS: [&str; 11] = [
     "\u{1F600}/\u{212A}",
 ];
 
-/// Verifies: [DESIGN] RULES.md D1345: a program tells no character past
+/// Verifies: [DESIGN] RULES.md D1345 a program tells no character past
 /// ASCII from another where each instruction that matches a character
-/// matches all of them or none: `[^/]`, the wildcard of the flag `s` and
-/// characters of ASCII. A class or a character past ASCII, a
+/// matches all of them or none, as `[^/]`, the wildcard of the flag `s` and
+/// characters of ASCII do. A class or a character past ASCII, a
 /// category, the wildcard without the flag, which leaves out the
 /// newlines past ASCII, a letter whose case has one past ASCII under the
 /// flag `i` (K and the Kelvin sign), and a back-reference tell them
@@ -68,7 +68,7 @@ fn which_programs_tell_the_characters_past_ascii_apart() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1345 [F&O 3.1 §5.6]: over each pattern
+/// Verifies: [DESIGN] RULES.md D1345 [F&O 3.1 §5.6] over each pattern
 /// with no back-reference and each text read where it lies, from each
 /// position a character begins at, the matcher that marks, alone and in
 /// a searcher, finds the match and the groups the matcher of threads

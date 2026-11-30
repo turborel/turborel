@@ -8,7 +8,7 @@ use turborel::params::Params;
 use crate::common::sorted;
 use crate::plugins::fixture::plugged;
 
-/// Verifies: [EXTENSION] RULES.md D169: a read restricted by a range,
+/// Verifies: [EXTENSION] RULES.md D169. A read restricted by a range,
 /// open or closed, inclusive or not, or by IS NULL, asks the strategy
 /// which partitions it admits, each bound and restriction carried whole,
 /// and returns the rows a read of every partition returns, a DEFAULT
@@ -44,7 +44,7 @@ fn a_strategy_is_asked_of_each_restriction() {
     assert!(plan.contains("T0") && plan.contains("T1") && !plan.contains("TD"), "keys routed, not admitted: {plan}");
 }
 
-/// Verifies: [EXTENSION] RULES.md D169, D172: a partition's bound of a
+/// Verifies: [EXTENSION] RULES.md D169, D172. A partition's bound of a
 /// range of values, MINVALUE and MAXVALUE, or of a list, is carried to
 /// the strategy, which refuses each as no bound of its own, and the
 /// partition is not made.

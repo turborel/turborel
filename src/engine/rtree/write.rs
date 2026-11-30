@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 
 use super::node::{Entry, MAX_LEVEL, Node};
 use super::scan::Walk;
-use super::{Meta, RTree, Visit, corrupt, meta_bytes};
+use super::{Meta, RTree, Visit, Visits, corrupt, meta_bytes};
 use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};
 use crate::spatial::{Bounds, partition};
@@ -22,9 +22,8 @@ pub(super) enum Delta {
 
 impl RTree {
     /// Changes the count of `(bounds, row)` if it is in the tree, and says
-    /// in which leaf. A leaf
-    /// retired since it was found is not changed: the search starts again,
-    /// and finds the entry where reclamation put it.
+    /// in which leaf. A leaf retired since it was found is not changed. The
+    /// search starts again, and finds the entry where reclamation put it.
     pub(super) fn change_existing(&self, bounds: Bounds, row: RowId, delta: Delta) -> Result<Option<PageId>> {
         loop {
             let Some(id) = self.find(bounds, row)? else { return Ok(None) };
@@ -174,8 +173,8 @@ impl RTree {
         node.right = Some(new);
         node.pending = true;
         if let Err(error) = self.store(id, &node) {
-            // No link was published: freeing can only fail by leaking an
-            // unreachable page; preserve the original insertion error.
+            // No link was published, so a failed free only leaks an
+            // unreachable page. The insertion's own error is the one kept.
             let _ = self.inner.pool.free(self.inner.file, new);
             return Err(error);
         }
@@ -213,12 +212,9 @@ impl RTree {
     }
 
     fn post(&self, id: PageId, node: &mut Node, mut parent: Visit) -> Result<Posted> {
-        let mut visited = 0_u64;
+        let mut visits = Visits::default();
         loop {
-            visited = visited.saturating_add(1);
-            if visited > self.inner.pool.pages_in_use(self.inner.file)? {
-                return Err(corrupt("its parent links contain a cycle"));
-            }
+            visits.count(self, "its parent links contain a cycle")?;
             let _parent = self.inner.locks.lock(parent.id)?;
             let mut above = self.read(parent.id)?;
             if above.retired {
@@ -256,7 +252,7 @@ impl RTree {
     }
 
     /// A root may have grown after the writer remembered its path. Find
-    /// its original child, not the geometrically cheapest parent: posting
+    /// its original child, not the geometrically cheapest parent. Posting
     /// elsewhere would make a reader of the original entry miss the split.
     /// Empty when `id` has become the root, the tree having shrunk to it.
     fn ancestry(&self, id: PageId, level: u8) -> Result<Vec<Visit>> {
@@ -265,12 +261,9 @@ impl RTree {
             return Ok(Vec::new());
         }
         let mut stack = vec![(root, Vec::new())];
-        let mut visited = 0_u64;
+        let mut visits = Visits::default();
         while let Some((visit, path)) = stack.pop() {
-            visited = visited.saturating_add(1);
-            if visited > self.inner.pool.pages_in_use(self.inner.file)? {
-                return Err(corrupt("its parent search contains a cycle"));
-            }
+            visits.count(self, "its parent search contains a cycle")?;
             let node = self.read(visit.id)?;
             if node.stamp != visit.stamp {
                 let right = node.right.ok_or_else(|| corrupt("a changed ancestor has no sibling"))?;

@@ -1,13 +1,14 @@
-//! A polymorphic table function's component procedures: a describe
+//! A polymorphic table function's component procedures. They are a describe
 //! component that gives the result row type and the columns it reads,
 //! private parameters through start, fulfill and finish, and descriptor
 //! parameters [ISO/IEC 9075-2:2023 §9.24, §9.25, §9.26, §20.4 to §20.6,
 //! §20.28] (Features B205, B206, B208, B209).
 
+use crate::common::texts::texts as rows;
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
-/// Schema A: T (K, N, M), rows (1, 10, 100), (2, 20, 200).
+/// Schema A holds T (K, N, M), rows (1, 10, 100), (2, 20, 200).
 fn defined() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER, M INTEGER)").unwrap();
@@ -15,18 +16,8 @@ fn defined() -> Database {
     db
 }
 
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
-}
-
 /// PICK (T TABLE PASS THROUGH WITH ROW SEMANTICS, C DESCRIPTOR), of no
-/// column list: its describe component reads the one column C names and
+/// column list. Its describe component reads the one column C names and
 /// gives the result one column, PICKED, of its type; its fulfill pipes
 /// each row's value of it.
 fn pick(a: &Session) {
@@ -146,7 +137,7 @@ fn pipe_row_is_of_a_component_alone_20_28() {
 }
 
 /// Verifies: [X3.135-1986 §5.20] [ISO/IEC 9075-2:2023 §7.6 SR7d i, SR15a; §9.25 GR20] (Feature B205)
-/// A function of RETURNS ONLY PASS THROUGH: its rows its table argument's
+/// A function of RETURNS ONLY PASS THROUGH gives as rows its table argument's
 /// rows it pipes, of no proper column and no correlation name, its range
 /// variable naming them. [DESIGN] The Information Schema shows it a
 /// function, its result of no data type; [EXTENSION] its generic table

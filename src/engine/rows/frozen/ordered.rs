@@ -1,18 +1,22 @@
 //! \[DESIGN\] A column store table's rows in the order of the columns its
 //! groups are sorted by (`TableStorage::scan_ordered`, RULES.md D31), so an
-//! ORDER BY of them needs no sort: each group's rows read in their order,
-//! or backward, from its last run, for an ORDER BY of them all descending,
-//! a vector at a time, each column decoded into a vector of its values, the
-//! runs a condition may match only, those the tree has an entry for left
-//! out; the tree's rows the reader sees sorted as ORDER BY sorts them; and
-//! all merged, the least next of each, or the greatest backward, by their
-//! keys. The merge gives rows, or batches of the columns asked for alone,
-//! so a statement read by batches makes no row (`scan_ordered_batches`). A
-//! group not sorted by them, one frozen before COLUMNSTORE.ORDER named them
-//! and not yet written again, is read whole and sorted. Of the first rows
-//! alone asked for, as FETCH FIRST asks, each source sorted keeps those of
-//! its own rows alone, found without sorting the rest. The directory is
-//! taken before the tree is read, as a merged scan takes it (`merge.rs`),
+//! ORDER BY of them needs no sort.
+//!
+//! Each group's rows are read in their order a vector at a time, each
+//! column decoded into a vector of its values. For an ORDER BY of them all
+//! descending, they are read backward from the group's last run. Only the
+//! runs a condition may match are read, and the rows the tree has an entry
+//! for are left out. The tree's rows the reader sees are sorted as ORDER BY
+//! sorts them. Then all are merged by their keys, the least next of each
+//! source first, or the greatest when backward. The merge gives rows, or
+//! batches of the columns asked for alone, so a statement read by batches
+//! makes no row (`scan_ordered_batches`).
+//!
+//! A group not sorted by them, one frozen before COLUMNSTORE.ORDER named
+//! them and not yet written again, is read whole and sorted. When only the
+//! first rows are asked for, as FETCH FIRST asks, each source sorted keeps
+//! that many of its own rows, found without sorting the rest. The directory
+//! is taken before the tree is read, as a merged scan takes it (`merge.rs`),
 //! so a row frozen meanwhile is read once.
 
 use std::cmp::Ordering;
@@ -31,9 +35,9 @@ use crate::error::Result;
 use crate::storage::{BATCH_ROWS, Batch, Batches, Column, Conjunction, Row, RowId, ScanOrder};
 use crate::value::{Value, sort_cmp};
 
-/// Rows of a source read, by column: each column decoded's values, the
-/// rows' ids, and the places among them of the rows to give, in the order
-/// given, the next at `at`.
+/// Rows of a source read, by column. It holds each decoded column's values,
+/// the rows' ids, and the places among them of the rows to give, in the
+/// order given. The next to give is at `at`.
 #[derive(Default)]
 struct Part {
     values: Vec<Vec<Value>>,
@@ -48,13 +52,8 @@ impl Part {
         self.keep.get(self.at).copied()
     }
 
-    /// Row `n`'s values of the columns decoded at `places`.
-    fn key(&self, places: &[usize], n: usize) -> Vec<Value> {
-        places.iter().map(|&c| self.values.get(c).and_then(|v| v.get(n)).cloned().unwrap_or(Value::Null)).collect()
-    }
-
-    /// Row `n`'s value of the column decoded at `c`: a copy if it is to be
-    /// given `again`, else taken out.
+    /// Row `n`'s value of the column decoded at `c`. It is a copy if it is
+    /// to be given `again`, else it is taken out.
     fn give(&mut self, c: usize, n: usize, again: bool) -> Value {
         if again { value_of(self, c, n).cloned().unwrap_or(Value::Null) } else { self.take(c, n) }
     }
@@ -74,17 +73,24 @@ struct Unread {
     prepared: Prepared,
 }
 
-/// Where rows come from, each in the order of the keys: the part read
-/// last, and of a sorted group, its runs left.
+/// Where rows come from, each in the order of the keys. It holds the part
+/// read last and, of a sorted group, its runs left.
 struct Source {
     part: Part,
     runs: Option<Unread>,
 }
 
-/// How two rows' keys compare, as ORDER BY sorts them, then their ids;
-/// reversed, each descending, if `backward`.
-fn by_keys(a: (&[Value], RowId), b: (&[Value], RowId), backward: bool) -> Ordering {
-    let ascending = a.0.iter().zip(b.0).map(|(x, y)| sort_cmp(x, y)).find(|o| o.is_ne()).unwrap_or_else(|| a.1.cmp(&b.1));
+/// How row `a` of one part and row `b` of another compare by the columns
+/// decoded at `keys`, as ORDER BY sorts them, then by their ids. Each is
+/// descending if `backward`. A value not decoded compares as null.
+fn rows_cmp((one, a): (&Part, usize), (other, b): (&Part, usize), keys: &[usize], backward: bool) -> Ordering {
+    let null = Value::Null;
+    let id = |part: &Part, r: usize| part.ids.get(r).copied().unwrap_or_default();
+    let ascending = keys
+        .iter()
+        .map(|&k| sort_cmp(value_of(one, k, a).unwrap_or(&null), value_of(other, k, b).unwrap_or(&null)))
+        .find(|o| o.is_ne())
+        .unwrap_or_else(|| id(one, a).cmp(&id(other, b)));
     if backward { ascending.reverse() } else { ascending }
 }
 
@@ -93,8 +99,8 @@ pub(in crate::engine::rows) struct Ordered {
     table: Arc<RowTable>,
     reader: Reader,
     directory: Arc<Directory>,
-    /// The columns decoded, by their places, in order, each once: those
-    /// asked for, the keys and the condition's.
+    /// The columns decoded, by their places, in order, each once. They are
+    /// those asked for, the keys and the condition's.
     decoded: Vec<usize>,
     /// The columns asked for, as places among `decoded`, and whether each
     /// is asked for again after, so given as a copy.
@@ -102,15 +108,16 @@ pub(in crate::engine::rows) struct Ordered {
     again: Vec<bool>,
     /// The keys, as places among `decoded`.
     keys: Vec<usize>,
-    /// Read backward: each key descending.
+    /// Whether it is read backward, each key descending.
     backward: bool,
     /// Of the first rows alone asked for, how many.
     most: Option<usize>,
     condition: Option<Conjunction>,
-    /// The ids of the tree's entries, in order: their groups' rows left out.
+    /// The ids of the tree's entries, in order. The groups' rows of these
+    /// ids are left out.
     shadowed: Vec<RowId>,
     sources: Vec<Source>,
-    /// The sources with rows left, as a heap: the first, the source whose
+    /// The sources with rows left, as a heap. The first is the source whose
     /// next row is first in order, compared in place (`row_cmp`).
     heads: Vec<usize>,
     started: bool,
@@ -120,7 +127,7 @@ impl Ordered {
     /// The rows of `table` `reader` sees, of the columns `asked`, only
     /// those `condition` matches if given, in the order of the columns
     /// `keys`, or backward, the first `most` alone if only those are asked
-    /// for; `directory` its groups, taken before its tree is read.
+    /// for. `directory` holds its groups, taken before its tree is read.
     pub(in crate::engine::rows) fn new(
         table: Arc<RowTable>,
         (reader, directory): (Reader, Arc<Directory>),
@@ -226,16 +233,13 @@ impl Ordered {
         part
     }
 
-    /// Orders `part`'s rows kept by their keys, or backward; of the first
-    /// `most` alone asked for, keeps those alone, found first. Its order is
-    /// of the keys then the rows' ids, so those are the first a whole sort
-    /// gives.
+    /// Orders `part`'s rows kept by their keys, or backward. If only the
+    /// first `most` are asked for, it keeps those alone, found first. The
+    /// order is by the keys then the rows' ids, so those are the first a
+    /// whole sort gives.
     fn sort(&self, part: &mut Part) {
         let mut keep = mem::take(&mut part.keep);
-        let order = |a: &usize, b: &usize| {
-            let id = |n: usize| part.ids.get(n).copied().unwrap_or_default();
-            by_keys((&part.key(&self.keys, *a), id(*a)), (&part.key(&self.keys, *b), id(*b)), self.backward)
-        };
+        let order = |a: &usize, b: &usize| rows_cmp((&*part, *a), (&*part, *b), &self.keys, self.backward);
         if let Some(most) = self.most.filter(|&most| most < keep.len()) {
             if let Some(last) = most.checked_sub(1) {
                 keep.select_nth_unstable_by(last, order);
@@ -263,9 +267,9 @@ impl Ordered {
     }
 
     /// The next part of `runs` to read that has rows to give, each column
-    /// decoded: of at most a vector of rows, those the tree has no entry
-    /// for and the condition matches, in the order read; none once none
-    /// is left.
+    /// decoded. It is of at most a vector of rows, and gives those the tree
+    /// has no entry for and the condition matches, in the order read. None
+    /// once none is left.
     fn read_part(&self, runs: &mut Unread) -> Result<Option<Part>> {
         let pages = self.table.pages_for(&runs.group)?;
         let types = self.table.format.types();
@@ -335,13 +339,7 @@ impl Ordered {
     fn row_cmp(&self, first: usize, second: usize) -> Ordering {
         let (Some(one), Some(other)) = (self.sources.get(first), self.sources.get(second)) else { return Ordering::Equal };
         let (Some(row), Some(other_row)) = (one.part.current(), other.part.current()) else { return Ordering::Equal };
-        let id = |part: &Part, at: usize| part.ids.get(at).copied().unwrap_or_default();
-        let keys = self.keys.iter().map(|&k| match (value_of(&one.part, k, row), value_of(&other.part, k, other_row)) {
-            (Some(value), Some(other_value)) => sort_cmp(value, other_value),
-            (Some(_) | None, _) => Ordering::Equal,
-        });
-        let ascending = keys.into_iter().find(|o| o.is_ne()).unwrap_or_else(|| id(&one.part, row).cmp(&id(&other.part, other_row)));
-        if self.backward { ascending.reverse() } else { ascending }
+        rows_cmp((&one.part, row), (&other.part, other_row), &self.keys, self.backward)
     }
 
     /// Whether the source at heap place `i` comes before the one at `j`.
@@ -378,8 +376,8 @@ impl Ordered {
         }
     }
 
-    /// The next row in order: its source, and its place in the source's
-    /// part, whose values are taken before the source moves on
+    /// The next row in order, as its source, its place in the source's
+    /// part, and its id. Its values are taken before the source moves on
     /// (`moved_on`).
     fn next_place(&mut self) -> Result<Option<(usize, usize, RowId)>> {
         if !self.started {
@@ -391,8 +389,8 @@ impl Ordered {
         Ok(place.map(|(n, id)| (at, n, id)))
     }
 
-    /// Moves source `at`, the first of the heap, on past the row it gave:
-    /// to its place by its next row, or out, of none.
+    /// Moves source `at`, the first of the heap, on past the row it gave.
+    /// It goes to its place by its next row, or out if it has none.
     fn moved_on(&mut self, at: usize) -> Result<()> {
         if let Some(source) = self.sources.get_mut(at) {
             source.part.at = source.part.at.saturating_add(1);
@@ -416,7 +414,7 @@ impl Ordered {
     }
 
     /// The next batch of up to `BATCH_ROWS` rows, of the columns asked for,
-    /// in order; none once none is left.
+    /// in order. None once none is left.
     fn next_batch(&mut self) -> Result<Option<Batch>> {
         let mut columns: Vec<Vec<Value>> = vec![Vec::with_capacity(BATCH_ROWS); self.asked.len()];
         let mut rows = 0;
@@ -444,9 +442,9 @@ fn value_of(part: &Part, k: usize, r: usize) -> Option<&Value> {
     part.values.get(k).and_then(|v| v.get(r))
 }
 
-/// The next part of `runs` to read, of at most `VECTOR_ROWS` rows: the
-/// first of the first run, or the last of the last, `backward`; the rest
-/// of its run left in `runs`.
+/// The next part of `runs` to read, of at most `VECTOR_ROWS` rows. It is
+/// the first of the first run, or the last of the last if `backward`. The
+/// rest of its run is left in `runs`.
 pub(super) fn next_part(runs: &mut VecDeque<(u32, u32)>, backward: bool) -> Option<(u32, u32)> {
     let most = u32::try_from(VECTOR_ROWS).unwrap_or(u32::MAX);
     if backward {

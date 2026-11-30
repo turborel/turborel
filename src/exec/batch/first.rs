@@ -12,8 +12,8 @@
 //! functions each count rows or take a column, raise nothing whatever
 //! rows they are given (`filterable`), and take no column that may hold a
 //! null, whose elimination is a warning [§10.9 GR7a]. It groups by some
-//! column, as a grouping by none has one group; makes no group before its
-//! rows, as grouping sets do; and is not streamed, since one streamed
+//! column, as a grouping by none has one group. It makes no group before
+//! its rows, as grouping sets do. It is not streamed, since one streamed
 //! gives each group as its last row passes and reads no further once the
 //! count is given.
 

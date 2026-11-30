@@ -1,6 +1,6 @@
 //! Writing the GML of a linear referencing value, as `lr/gml.rs` defines
-//! it [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.1.12 and its peers]:
-//! the document `gml/read.rs` reads back to the same value, but for the m
+//! it [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.1.12 and its peers].
+//! `gml/read.rs` reads the document back to the same value, but for the m
 //! coordinates GML does not carry.
 
 use super::{
@@ -48,12 +48,12 @@ fn leaf(name: &str, text: &str) -> String {
     wrap(name, &escape(text))
 }
 
-/// `leaf` of a text that may be the null value: nothing if it is.
+/// `leaf` of a text that may be the null value, or nothing if it is.
 fn opt_leaf(name: &str, text: Option<&str>) -> String {
     text.map(|t| leaf(name, t)).unwrap_or_default()
 }
 
-/// [§15.7.1] A measure: its number, its unit the attribute `uom`.
+/// [§15.7.1] A measure, as its number with its unit the attribute `uom`.
 fn measure(name: &str, m: &LrMeasure) -> String {
     match &m.units {
         Some(u) => format!("<{name} {UOM}=\"{}\">{}</{name}>", escape(u), m.measure),

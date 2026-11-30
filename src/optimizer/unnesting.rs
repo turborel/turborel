@@ -31,7 +31,7 @@
 //! join or an antijoin first, by a rule of its own (`semi.rs`), and one of
 //! EXISTS or a quantified comparison elsewhere a mark join (`marked.rs`).
 //!
-//! Subqueries it leaves are run as before, for each binding
+//! Subqueries it leaves are run for each binding, as written
 //! (`exec/subquery.rs`). Those are the subqueries of UNIQUE or MATCH, of
 //! plans or outer rows that are possibly non-deterministic or change
 //! data (`pure.rs`), of an operator it does not push D down, and

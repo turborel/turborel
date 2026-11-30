@@ -2,7 +2,7 @@
 
 [Contents](README.md)
 
-A value expression computes a value: of a column, a literal, an
+A value expression computes a value, of a column, a literal, an
 operator, a function or a subquery. The examples here are of a table
 STAFF:
 
@@ -21,24 +21,27 @@ OK
 
 The simplest values are:
 
-- a literal, `42`, `'Ada'` or `TRUE` ([Lexical Elements](01-lexical.md));
-- a column, `NAME` or `S.NAME` ([Names](03-names.md));
+- a literal, `42`, `'Ada'` or `TRUE` ([Lexical Elements](01-lexical.md))
+- a column, `NAME` or `S.NAME` ([Names](03-names.md))
 - USER, the same as CURRENT_USER, the session's authorization
-  identifier; CURRENT_ROLE, the role the session has set (see
-  [SET ROLE](statements/set-role.md)), null if none; SESSION_USER and
-  SYSTEM_USER, which are the same here, the session's user. In a trigger
-  or a routine of a schema a role owns, CURRENT_USER is null and
-  CURRENT_ROLE the role, while SESSION_USER stays the session's;
+  identifier
+- CURRENT_ROLE, the role the session has set
+  ([SET ROLE](statements/set-role.md)), null if none
+- SESSION_USER and SYSTEM_USER, which are the same here, the session's
+  user. In a trigger or a routine of a schema a role owns, CURRENT_USER
+  is null and CURRENT_ROLE the role, while SESSION_USER stays the
+  session's.
 - CURRENT_DATE, CURRENT_TIME(p) and CURRENT_TIMESTAMP(p), the instant
-  the statement began, the last two WITH TIME ZONE, in the session's;
-  LOCALTIME(p) and LOCALTIMESTAMP(p), the same instant WITHOUT TIME
+  the statement began, the last two WITH TIME ZONE, in the session's
+- LOCALTIME(p) and LOCALTIMESTAMP(p), the same instant WITHOUT TIME
   ZONE, its fields in the session's time zone, of precision 0 and 6 if
   none is written. Standing alone or before their precision they are
   these functions, so a column of either name is written qualified or
-  in double quotes;
-- in a program, a parameter, or a `?` of a prepared statement;
-- a scalar subquery: a query of one column, in parentheses, its value
-  that of its one row, or null if it has none. A second row is refused.
+  in double quotes.
+- in a program, a parameter, or a `?` of a prepared statement
+- a scalar subquery, a query of one column in parentheses, whose value
+  is that of its one row, or null if it has none. A second row is
+  refused.
 
 ```sql
 VALUES (LOCALTIMESTAMP = CAST(CURRENT_TIMESTAMP AS TIMESTAMP WITHOUT TIME ZONE));
@@ -63,21 +66,20 @@ SELECT NAME FROM STAFF WHERE ID = (SELECT ID FROM STAFF);
 turborel: SQLCODE -811 (SQLSTATE 21000): a <scalar subquery> or <row subquery> gives more than one row [ISO/IEC 9075:1992 §7.11 GR1]
 ```
 
-**The null value** is no value: a column of no value, a set function of
-no rows. An operator or function of a null is null. NULL is not a value
-expression of its own: it is written only where its type is known, as
+The null value is no value, as of a column of no value or a set
+function of no rows. An operator or function of a null is null. NULL is
+not a value expression of its own. It is written only where its type is known, as
 a value inserted, a SET, a DEFAULT, or `CAST(NULL AS INTEGER)`.
 
 ## Numeric expressions
 
 `+`, `-`, `*` and `/` on numbers, and a sign, `-x`. `*` and `/` bind
-tighter than `+` and `-`; parentheses group. An expression of exact
-numbers is exact, of 38 digits at most; one of an approximate number is
-approximate; one of a DECFLOAT is DECFLOAT(34), rounded to 34 digits.
-A quotient of exact numbers keeps at least 6 digits after the point,
-truncated, its trailing zeros dropped, so 10 / 4 is 2.5 and 1 / 3 is
-0.333333; a product's scale is its operands' scales
-summed. Division by zero is refused, and so is a result past 38 digits.
+tighter than `+` and `-`, and parentheses group. An expression of exact
+numbers is exact, of 38 digits at most. One of an approximate number is
+approximate, and one of a DECFLOAT is DECFLOAT(34), rounded to 34
+digits. A quotient of exact numbers keeps at least 6 digits after the
+point, truncated, its trailing zeros dropped, so 10 / 4 is 2.5 and
+1 / 3 is 0.333333. A product's scale is its operands' scales summed. Division by zero is refused, and so is a result past 38 digits.
 
 ```sql
 VALUES (1 + 2 * 3, -(4 - 6), 10 / 4, 2.50 * 2, 1E0 / 3);
@@ -150,7 +152,7 @@ turborel: SQLCODE -301 (SQLSTATE 2201G): the width bucket bounds are equal [ISO/
 
 LN, EXP, POWER and SQRT are DOUBLE PRECISION, or DECFLOAT(34) if an
 operand is DECFLOAT. FLOOR and CEILING of an exact number are exact of
-scale 0, found exactly; of an approximate number or a DECFLOAT they are
+scale 0, found exactly. Of an approximate number or a DECFLOAT they are
 of its type. Each is null if an operand is. POWER of 0 to the power 0 is
 1, and of a negative number to a whole power is negative only of an odd
 power. Of a DECFLOAT, SQRT and a whole power are found to 34 digits, and
@@ -182,7 +184,7 @@ turborel: SQLCODE -301 (SQLSTATE 2201F): a negative base is raised only to a who
 ```
 
 ABS is of its operand's type. MOD takes exact numbers of scale 0, and
-is of the divisor's type, or DECFLOAT(34) if either is a DECFLOAT; a
+is of the divisor's type, or DECFLOAT(34) if either is a DECFLOAT. A
 divisor of 0 is refused (SQLSTATE 22012, SQLCODE -301). The
 trigonometric functions, LOG and LOG10 are DOUBLE PRECISION, or
 DECFLOAT(34) if an operand is DECFLOAT. ASIN and ACOS of a number below
@@ -211,15 +213,16 @@ turborel: SQLCODE -301 (SQLSTATE 22003): the result is out of range [ISO/IEC 907
 
 ## String expressions
 
-`||` joins two strings, or two binary strings; of CHARACTER VARYING, or
-BINARY VARYING, if either is. Binary strings joined past 32,767 octets
-keep their first ones if the rest are X'00', else are refused (SQLSTATE
-22001). The string functions:
+`||` joins two strings, or two binary strings. The result is of
+CHARACTER VARYING, or BINARY VARYING, if either is. Binary strings
+joined past 32,767 octets keep their first ones if the rest are X'00',
+and are refused if not (SQLSTATE 22001). The string functions are
+these:
 
 | Function | Value |
 |---|---|
 | SUBSTRING(s FROM start [FOR length] [USING units]) | the characters of s from start, counting from 1, length of them or the rest; of a binary string, its octets |
-| UPPER(s), LOWER(s) | s in upper or lower case |
+| UPPER(s), LOWER(s) | s with every character that has a case in upper or lower case |
 | TRIM([[LEADING \| TRAILING \| BOTH] [c] FROM] s) | s without the character c, a space if not written, at its start, end or both, the default |
 | LTRIM(s [, set]), RTRIM(s [, set]), BTRIM(s [, set]) | s without any of the characters of set, a space if not written, at its start, its end or both |
 | LPAD(s, n [, pad]), RPAD(s, n [, pad]) | s brought to n characters, cut if longer, else with pad, a space if not written, repeated before it or after it; '' if n is less than 1 |
@@ -262,6 +265,33 @@ VALUES (LTRIM('xxyAda', 'xy'), RTRIM('Ada...', '.'), '[' || BTRIM('  Ada  ') || 
 (1 row)
 ```
 
+UPPER and LOWER fold every character that has a case, not the Latin
+letters alone, by the full case mappings of Unicode 13.0. So `é` becomes
+`É`, `ß` becomes `SS`, and `İ` becomes `i` and a combining dot above.
+The mappings that depend on a language or on the characters around one
+are not taken, so `Σ` always becomes `σ`. A fold is of its string's
+type, and a fold longer than that type is cut to its length, with the
+warning 01004 if a character cut is not a space. A literal is as long
+as it is written, so `UPPER('Straße')` is `STRASS`. Cast a string to a
+longer type first to keep its whole fold. A fold too long for the
+column it is stored in is refused with SQLSTATE 22001.
+
+```sql
+VALUES (UPPER('déjà vu'), LOWER('ÉCOLE'), UPPER(CAST('Straße' AS VARCHAR(10))));
+VALUES (UPPER('Straße'), LOWER('İ'));
+```
+
+```
+         |       |
+---------+-------+------------
+ DÉJÀ VU | école | STRASSE
+(1 row)
+        |
+--------+---
+ STRASS | i
+(1 row, with a warning: SQLSTATE 01004)
+```
+
 ```sql
 VALUES (POSITION(X'0B' IN X'0A0B0C'), SUBSTRING(X'0A0B0C' FROM 2), X'0A' || X'0B', OCTET_LENGTH(X'0A0B'), BIT_LENGTH(X'0A0B'));
 ```
@@ -291,7 +321,7 @@ VALUES (CHAR_LENGTH('café' USING OCTETS), POSITION('crème' IN 'café crème' U
 ```
 
 CONVERT and TRANSLATE, of character sets other than SQL_TEXT, are valid
-SQL Turborel does not process: SQLCODE -900.
+SQL Turborel does not process (SQLCODE -900).
 
 ### Regular expressions
 
@@ -346,23 +376,28 @@ reserved, so a column may be named any of them.
 
 ## Datetime and interval expressions
 
-A datetime plus or minus an interval of its fields; an interval plus
-or minus another of its class; an interval times or divided by a number;
-the difference of two datetimes, in parentheses, given an interval
-qualifier: `(D2 - D1) DAY`. A datetime may be given in another time
-zone: `TS AT TIME ZONE INTERVAL '+02:00' HOUR TO MINUTE`, or `TS AT
-LOCAL`, the session's. [Data Types](02-data-types.md) shows them, and
+The datetime operations are these:
+
+- a datetime plus or minus an interval of its fields
+- an interval plus or minus another of its class
+- an interval times or divided by a number
+- the difference of two datetimes, in parentheses, given an interval
+  qualifier, as `(D2 - D1) DAY`
+
+A datetime may be given in another time zone, as `TS AT TIME ZONE
+INTERVAL '+02:00' HOUR TO MINUTE`, or `TS AT LOCAL`, the session's. [Data Types](02-data-types.md) shows them, and
 what is refused.
 
 ## CASE, NULLIF and COALESCE
 
 A searched CASE gives the result of the first WHEN whose condition is
-true, else of its ELSE, else null; a simple CASE compares one value with
-each WHEN's. A simple CASE's WHEN may list several values, separated by
-commas, and is true if any of them equals the value. NULLIF(a, b) is null if a equals b, else a. COALESCE(a, b,
-...) is the first of its values not null. Their results are of a type
-that holds each result's: strings of the longest, numbers of the most
-digits; values of types that do not mix are refused.
+true, or else of its ELSE, or else null. A simple CASE compares one
+value with each WHEN's. A simple CASE's WHEN may list several values,
+separated by commas, and is true if any of them equals the value.
+NULLIF(a, b) is null if a equals b, and a if not. COALESCE(a, b, ...)
+is the first of its values not null. Their results are of a type that
+holds each result's, strings of the longest and numbers of the most
+digits. Values of types that do not mix are refused.
 
 ```sql
 SELECT ID,
@@ -384,9 +419,10 @@ SELECT ID,
 ```
 
 A simple CASE's WHEN may also be the second part of a predicate, its
-first part the CASE's value: a comparison such as `> 8000`, BETWEEN, IN,
-LIKE, IS NULL, a quantified comparison or MATCH, with NOT where the
-predicate takes one. Values and predicates mix in one list. The CASE's
+first part the CASE's value. It may be a comparison such as `> 8000`,
+BETWEEN, IN, LIKE, SIMILAR, IS NULL, IS NORMALIZED, a quantified
+comparison or MATCH, with NOT where the predicate takes one. Values and
+predicates mix in one list. The CASE's
 value may be a row, such as `(A, B)`, compared with rows, and a pair of
 datetimes is compared by OVERLAPS, every WHEN then being OVERLAPS.
 
@@ -404,6 +440,23 @@ SELECT ID,
             2 | top    | late
             3 | mid    | late
             4 | unpaid | early
+(4 rows)
+```
+
+```sql
+SELECT ID,
+       CASE NAME WHEN SIMILAR TO '(Ada|Grace)' THEN 'pioneer' WHEN NOT SIMILAR TO '%a' THEN 'not -a' ELSE 'ends in a' END AS KIND,
+       CASE NAME WHEN IS NOT NFC NORMALIZED THEN 'mixed' ELSE 'NFC' END AS FORM
+  FROM STAFF ORDER BY ID;
+```
+
+```
+           ID | KIND      | FORM
+--------------+-----------+-------
+            1 | pioneer   | NFC
+            2 | pioneer   | NFC
+            3 | not -a    | NFC
+            4 | ends in a | NFC
 (4 rows)
 ```
 
@@ -480,7 +533,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): UUID_V4 takes no arguments (at characte
 
 ## Set functions
 
-A set function computes one value of a set of rows: of the whole table
+A set function computes one value of a set of rows, of the whole table
 a query reads, or of each group of its GROUP BY.
 
 | Function | Value |
@@ -513,10 +566,10 @@ a query reads, or of each group of its GROUP BY.
 | REGR_SXX(y, x), REGR_SYY(y, x), REGR_SXY(y, x) | the sums of the squares of the deviations of x and of y from their means, and of their products |
 
 Each but COUNT(*) leaves out the nulls of x, and with DISTINCT counts
-each value of x once: `COUNT(DISTINCT DEPT)`. Of no rows, COUNT is 0
+each value of x once, as `COUNT(DISTINCT DEPT)`. Of no rows, COUNT is 0
 and the others null. A query whose set function left out a null
 completes with a warning, SQLSTATE 01003, null value eliminated in set
-function: so does the scalar subquery above, as Barbara's salary is
+function. So does the scalar subquery above, as Barbara's salary is
 null.
 
 A query of DISTINCT set functions is computed by two groupings. Its rows
@@ -529,10 +582,10 @@ included. EXPLAIN names the rule that does so, distinct_aggregates
 OPTIMIZER.DISTINCT_AGGREGATES turns it off.
 
 SUM is refused, SQLSTATE 22003, only if its total does not fit its
-type, whatever order the rows are read in: past 38 digits of exact
-numbers, the range of approximate ones or of DECFLOAT, or an interval's
-leading field.
-So 999999999999999999, 1 and -1 sum to 999999999999999999. AVG is
+type, whatever order the rows are read in. That is past 38 digits of
+exact numbers, the range of approximate ones or of DECFLOAT, or an
+interval's leading field. So 999999999999999999, 1 and -1 sum to
+999999999999999999. AVG is
 refused only if the mean does not fit. Its digits past its scale are
 dropped, not rounded, as those of every exact quotient are, so the mean
 of 10.00, 10.00 and 12.00 is 10.6666. A SUM of DECFLOAT values is
@@ -594,11 +647,11 @@ PRECISION, or DECFLOAT(34) if an argument is DECFLOAT, but REGR_COUNT,
 which is exact. VAR_POP, VAR_SAMP, STDDEV_POP and STDDEV_SAMP take no
 DISTINCT or ALL (SQLSTATE 42000, SQLCODE -103). Those of two arguments,
 y and x, leave out each row in which either is null, with the warning
-01003. Of no rows REGR_COUNT is 0 and the others null; of one row
+01003. Of no rows REGR_COUNT is 0 and the others null. Of one row
 VAR_SAMP, STDDEV_SAMP and COVAR_SAMP are null, the variance of a sample
 of one being unknown. Where every x is alike, CORR, REGR_R2, REGR_SLOPE
-and REGR_INTERCEPT are null, as the line would be upright; where every y
-is alike and the x are not, CORR is null and REGR_R2 1. CORR is the size
+and REGR_INTERCEPT are null, as the line would be upright. Where every
+y is alike and the x are not, CORR is null and REGR_R2 1. CORR is the size
 of the coefficient, not its sign. The standard defines it as the square
 root of its square, so of y falling as x rises it is 1, not -1, and
 REGR_SLOPE gives the sign. A sum on the way past the range of the
@@ -631,7 +684,7 @@ SELECT VAR_POP(DISTINCT SALARY) FROM STAFF;
 turborel: SQLCODE -103 (SQLSTATE 42000): VAR_POP takes no <set quantifier>: neither DISTINCT nor ALL [ISO/IEC 9075-2:2023 §10.9 SR2] (at character 15)
 ```
 
-The mean is found by a subquery: `WHERE SALARY > (SELECT AVG(SALARY)
+The mean is found by a subquery, as `WHERE SALARY > (SELECT AVG(SALARY)
 FROM STAFF)`. A column WHERE fixes may be selected:
 
 ```sql
@@ -834,11 +887,15 @@ JSON_ARRAYAGG and JSON_OBJECTAGG make JSON text of a group's rows, as
 operands, and keep the nulls the other set functions leave out.
 JSON_ARRAYAGG takes ORDER BY within its parentheses, as ARRAY_AGG does,
 and without one its order is that of the rows read. Each takes FILTER
-and OVER, and the clauses of its constructor: `NULL ON NULL` or
-`ABSENT ON NULL`, ABSENT ON NULL by default of JSON_ARRAYAGG and NULL ON
-NULL of JSON_OBJECTAGG; of JSON_OBJECTAGG, `WITH UNIQUE KEYS`; FORMAT
-JSON after the value; and `RETURNING type`. A null name is SQLSTATE
-22004.
+and OVER, and the clauses of its constructor. Those are these:
+
+- `NULL ON NULL` or `ABSENT ON NULL`, ABSENT ON NULL by default of
+  JSON_ARRAYAGG and NULL ON NULL of JSON_OBJECTAGG
+- of JSON_OBJECTAGG, `WITH UNIQUE KEYS`
+- FORMAT JSON after the value
+- `RETURNING type`
+
+A null name is SQLSTATE 22004.
 
 ```sql
 SELECT DEPT, JSON_ARRAYAGG(NAME ORDER BY SALARY DESC RETURNING VARCHAR(20)) AS BY_PAY,
@@ -1047,7 +1104,7 @@ OK
 ## SQL/JSON
 
 JSON_VALUE and JSON_QUERY take a value out of JSON text, a character
-string, by an SQL/JSON path expression;
+string, by an SQL/JSON path expression.
 [JSON_EXISTS](05-predicates.md#json_exists) tests whether the path
 finds anything, and [JSON_TABLE](13-json-table.md) presents what it
 finds as a table. Each of the first three is written as
@@ -1072,11 +1129,11 @@ Either is null if the text is. A behavior ON EMPTY says what the value
 is if the path finds nothing, and one ON ERROR what it is in place of a
 data exception, as text that is no JSON, two items found, or an array
 for JSON_VALUE. Each is NULL if not written. JSON_VALUE takes ERROR,
-NULL or DEFAULT and a value expression, cast to the RETURNING type;
+NULL or DEFAULT and a value expression, cast to the RETURNING type.
 JSON_QUERY takes ERROR, NULL, EMPTY ARRAY or EMPTY OBJECT. ERROR ON
 EMPTY makes an empty result an error that ON ERROR then replaces, so
 ERROR ON EMPTY alone is null of no item. Only a data exception, an
-SQLSTATE of class 22, is replaced: an error of a limit, SQLCODE -900, is
+SQLSTATE of class 22, is replaced. An error of a limit, SQLCODE -900, is
 raised whatever ON ERROR says.
 
 ```sql
@@ -1131,12 +1188,13 @@ replaces.
 
 The value expression of a DEFAULT is evaluated only for a row that
 takes it. A DEFAULT ON EMPTY is evaluated only if the path finds
-nothing, and a DEFAULT ON ERROR only in place of an exception. So a DEFAULT that could fail, as
-a division, does so only where it is used. NEXT VALUE FOR in a DEFAULT
-is the exception, as it draws once of each row wherever it is written,
-and the operator's DEFAULTs are then evaluated of every row. A DEFAULT ON EMPTY whose cast to the RETURNING type fails is
-an exception that ON ERROR replaces in turn; a DEFAULT ON ERROR whose
-cast fails raises it.
+nothing, and a DEFAULT ON ERROR only in place of an exception. So a
+DEFAULT that could fail, as a division, does so only where it is used.
+NEXT VALUE FOR in a DEFAULT is the exception, as it draws once of each
+row wherever it is written, and the operator's DEFAULTs are then
+evaluated of every row. A DEFAULT ON EMPTY whose cast to the RETURNING
+type fails is an exception that ON ERROR replaces in turn. A DEFAULT ON
+ERROR whose cast fails raises it.
 
 The text JSON_QUERY writes is not cut to its RETURNING type. Text
 longer than the type is SQLSTATE 22001, SQLCODE -301, whatever ON ERROR
@@ -1167,31 +1225,37 @@ turborel: SQLCODE -301 (SQLSTATE 22001): the JSON text of 7 characters or octets
 ### The path language
 
 [The SQL/JSON Path Language](11-json-path.md) gives the language in
-full: its grammar, every method and the SQLSTATE of each error.
+full, with its grammar, every method and the SQLSTATE of each error.
 In short, a path begins with its mode, `lax` or `strict`, then `$`, the
-text, and its accessors: `.name` or `."name"` a member of an object, `.*` every
-member's value, `[n]`, `[n to m]` and `[last]` elements of an array,
-counted from 0, `[*]` every element, and the item methods. `.type()`
-names an item's kind and `.size()` counts an array's elements;
-`.double()`, `.ceiling()`, `.floor()` and `.abs()` compute; `.bigint()`,
-`.integer()`, `.decimal(p, s)`, `.number()`, `.boolean()`, `.string()`,
-`.date()`, `.time(p)`, `.time_tz(p)`, `.timestamp(p)` and
-`.timestamp_tz(p)` cast an item as CAST does, the precisions optional;
-`.datetime()` reads a string as the date, time or timestamp it is, and
-`.datetime("template")` as the template reads it, as in
-[CAST](#cast)'s FORMAT: a TIMESTAMP if the template has fields of the
-date and the time, a DATE or a TIME if of one, WITH TIME ZONE if it has
-TZH, a string it does not read being SQLSTATE 22031; and
-`.keyvalue()` gives an object's members, each as an object of its
-`key`, its `value` and an `id`. A number may be written in hexadecimal,
-`0x1F`. A
-filter, `? (predicate)`, keeps the items its predicate is true of, `@`
-being the item tested: `==`, `!=`, `<>`, `<`, `<=`, `>` and `>=`
+text, and its accessors. They are these:
+
+- `.name` or `."name"`, a member of an object
+- `.*`, every member's value
+- `[n]`, `[n to m]` and `[last]`, elements of an array, counted from 0
+- `[*]`, every element
+- the item methods
+
+Of the item methods, `.type()` names an item's kind and `.size()`
+counts an array's elements. `.double()`, `.ceiling()`, `.floor()` and
+`.abs()` compute. `.bigint()`, `.integer()`, `.decimal(p, s)`,
+`.number()`, `.boolean()`, `.string()`, `.date()`, `.time(p)`,
+`.time_tz(p)`, `.timestamp(p)` and `.timestamp_tz(p)` cast an item as
+CAST does, the precisions optional. `.datetime()` reads a string as the
+date, time or timestamp it is. `.datetime("template")` reads it as the
+template reads it, as in [CAST](#cast)'s FORMAT. It gives a TIMESTAMP
+if the template has fields of the date and the time, a DATE or a TIME
+if of one, and WITH TIME ZONE if it has TZH. A string it does not read
+is SQLSTATE 22031. `.keyvalue()` gives an object's members, each as an
+object of its `key`, its `value` and an `id`.
+
+A number may be written in hexadecimal, `0x1F`. A filter,
+`? (predicate)`, keeps the items its predicate is true of, `@` being
+the item tested. In it `==`, `!=`, `<>`, `<`, `<=`, `>` and `>=`
 compare, `exists (path)`, `starts with` and `like_regex` test, and
 `&&`, `||`, `!` and `(...) is unknown` combine. `+`, `-`, `*`, `/` and
-`%` compute with numbers. Unlike SQL, the language is case-sensitive:
-`$.Buyer` is not `$.buyer`, and `true`, `null` and the methods are lower
-case.
+`%` compute with numbers. Unlike SQL, the language is case-sensitive.
+So `$.Buyer` is not `$.buyer`, and `true`, `null` and the methods are
+lower case.
 
 The casting methods take what CAST takes, and an item of another kind
 is an exception ON ERROR replaces, as `.date()` of a string that is no
@@ -1250,10 +1314,10 @@ VALUES (JSON_VALUE('"29.02.2024"', 'lax $.datetime("DD.MM.YYYY")' RETURNING DATE
 (1 row)
 ```
 
-PASSING gives the path variables: `PASSING value AS name` is `$name` in
+PASSING gives the path variables. `PASSING value AS name` is `$name` in
 the path, a string, number, truth value or datetime as it is, and with
 FORMAT JSON a string's JSON text, parsed. The name is the identifier's
-value, as SQL reads one: a regular identifier is upper case, so
+value, as SQL reads one. A regular identifier is upper case, so
 `PASSING 2 AS n` is `$N`, and a delimited one is as written, so
 `PASSING 'B' AS "p"` is `$p`. A variable the path names and PASSING
 does not is an error as the statement is prepared.
@@ -1276,7 +1340,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): the named variable $n of the SQL/JSON p
 
 A cast that cuts a string to the RETURNING type completes with the
 warning 01004, as CAST does. A binary string's JSON text, FORMAT JSON
-ENCODING, is valid SQL turborel does not process: SQLCODE -900.
+ENCODING, is valid SQL Turborel does not process (SQLCODE -900).
 [Appendix A](../appendix/a-sqlstate.md) lists the SQLSTATEs of
 SQL/JSON, 22032 to 2203G, and [Limits](../appendix/d-limits.md) how deep
 JSON text and a path may nest. The functions' names and the words of
@@ -1295,15 +1359,15 @@ JSON_ARRAY(query [FORMAT JSON] [NULL ON NULL | ABSENT ON NULL] [RETURNING type [
 ```
 
 A name is a character string, and a null one is SQLSTATE 22004. A value
-that is a string, a number or a truth value is kept, one of another
-type, as a date, written as a string, and a value FORMAT JSON is the
+that is a string, a number or a truth value is kept. One of another
+type, as a date, is written as a string, and a value FORMAT JSON is the
 JSON text it holds, parsed. A value that is itself a constructor or a
 JSON_QUERY is FORMAT JSON of itself, so constructors nest. NULL ON NULL
-keeps a null value as JSON's null, ABSENT ON NULL leaves it out;
-JSON_OBJECT keeps it by default, JSON_ARRAY leaves it out. WITH UNIQUE
+keeps a null value as JSON's null, and ABSENT ON NULL leaves it out.
+JSON_OBJECT keeps it by default, and JSON_ARRAY leaves it out. WITH UNIQUE
 KEYS makes two members of one name SQLSTATE 22030. JSON_ARRAY of a query
 is an array of its one column's values, in the order its ORDER BY gives,
-`[]` of no rows; a lone subquery in parentheses is so too. Each is
+`[]` of no rows, and a lone subquery in parentheses is so too. Each is
 CHARACTER VARYING(32767) without RETURNING, and text longer than its
 type is SQLSTATE 22001.
 
@@ -1332,11 +1396,13 @@ turborel: SQLCODE -301 (SQLSTATE 22030): two members of a JSON object WITH UNIQU
 Grace's note is JSON's null, which JSON_QUERY gives as the text `null`
 and JSON_OBJECT, of it FORMAT JSON, leaves out ABSENT ON NULL. In
 JSON_ARRAY of a query whose FROM clause ends in a table of no
-correlation name, FORMAT is read as that table's correlation name:
+correlation name, FORMAT is read as that table's correlation name. So
 write `JSON_ARRAY(SELECT J FROM T AS T FORMAT JSON)`, or the query in
-parentheses. The standard counts JSON_VALUE, JSON_QUERY and JSON_EXISTS
-as possibly non-deterministic, so a CHECK constraint or a generated
-column holds none of them, SQLCODE -103; the constructors and [IS
+parentheses.
+
+The standard counts JSON_VALUE, JSON_QUERY and JSON_EXISTS as possibly
+non-deterministic, so a CHECK constraint or a generated column holds
+none of them (SQLCODE -103). The constructors and [IS
 JSON](05-predicates.md#is-json) may be there.
 
 ## XML values
@@ -1363,14 +1429,14 @@ VALUES (XMLSERIALIZE(XMLPARSE(CONTENT 'tea <b>and</b> cups' PRESERVE WHITESPACE)
 
 A [condition](05-predicates.md), such as `SALARY > 6000` or `DEPT IS
 NULL OR SALARY < 6000`, is a value of type BOOLEAN wherever a value is
-written: in a select list, a VALUES row, an UPDATE's SET, a CASE result,
+written, as in a select list, a VALUES row, an UPDATE's SET, a CASE result,
 a CAST operand, a set function's argument, or in parentheses. Its value
 is TRUE, FALSE, or null when it is unknown. In a comparison, a condition
 of its own is written in parentheses, `(A = 1) = (B = 2)`.
 
 ## CAST
 
-CAST(*value* AS *type*) gives a value in another type, or a domain's:
+CAST(*value* AS *type*) gives a value in another type, or a domain's.
 [Data Types](02-data-types.md) shows which types CAST takes to which.
 
 CAST(*value* AS *type* FORMAT '*template*') writes a datetime as a
@@ -1410,7 +1476,7 @@ time zone. A template that is not valid for the types, or a string type
 shorter than the template's least length, is refused as the statement
 is prepared (SQLCODE -103).
 
-The standard: ISO/IEC 9075:1992 §6.2–§6.15 and §7.11; X3.135-1986 §5.6–§5.9;
-ISO/IEC 9075-2:2023 §6.29, §6.46 and §10.9 for truth values, §6.31–§6.33
-for binary strings, §6.13 and §9.50–§9.52 for FORMAT, §6.14 and §9.35 for
-NEXT VALUE FOR.
+The standard is ISO/IEC 9075:1992 §6.2 to §6.15 and §7.11, and
+X3.135-1986 §5.6 to §5.9. ISO/IEC 9075-2:2023 gives truth values in
+§6.29, §6.46 and §10.9, binary strings in §6.31 to §6.33, FORMAT in
+§6.13 and §9.50 to §9.52, and NEXT VALUE FOR in §6.14 and §9.35.

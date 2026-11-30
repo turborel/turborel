@@ -1,13 +1,13 @@
 //! \[DESIGN\] A point read through its index's own probe of a whole key
 //! (RULES.md D881). The index gives the bytes its entries of the key
 //! begin with (`KeyProbe::whole_key`) and lends each entry as it reads it
-//! (`KeyProbe::entries_of`), so the read boxes no iterator, holds neither
+//! (`KeyProbe::entries_of`). So the read boxes no iterator, holds neither
 //! its index nor its table, tells what it read with the probe it holds,
-//! moved, and decodes no key but for a row made of one. What its key needs of the index's
-//! definition is found once, as its plan is kept. It records its read,
-//! looks for a cancel, counts and takes back entries as the search does
-//! (`point.rs`, `entries.rs`): an index or a probe it does not fit is
-//! searched as before.
+//! moved, and decodes no key but for a row made of one. What its key needs
+//! of the index's definition is found once, as its plan is kept. It
+//! records its read, looks for a cancel, counts and takes back entries as
+//! the search does (`point.rs`, `entries.rs`). An index or a probe it does
+//! not fit is searched by the index's search.
 
 use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
@@ -29,8 +29,8 @@ use crate::value::{CompOp, Value};
 pub(super) struct Keyed {
     /// The index's key, of its columns as they are.
     shape: KeyShape,
-    /// The columns a read of the row for some columns reads: those and
-    /// the key's, in order, each once (`entries::Reading::of`).
+    /// The columns a read of the row for some columns reads, which are those
+    /// and the key's, in order, each once (`entries::Reading::of`).
     fetched: Vec<usize>,
     /// Of a covering read, how many columns the table has.
     width: Option<usize>,
@@ -42,8 +42,8 @@ pub(super) struct Keyed {
 
 /// \[DESIGN\] (RULES.md D881, D862) A point read's row read as the values
 /// of the columns it reads alone (`TableStorage::get_listed`), into a row
-/// kept with its plan, with no row of the table's width made: of a read
-/// that gives columns of its row, is not covering and gives no row id.
+/// kept with its plan, with no row of the table's width made. It is of a
+/// read that gives columns of its row, is not covering and gives no row id.
 #[derive(Debug, Clone)]
 struct Listed {
     /// Where each key column's value is among those read.
@@ -57,14 +57,14 @@ struct Listed {
 /// \[DESIGN\] (RULES.md D881) What a kept point read's table keeps from
 /// one read by row id to the next (`storage::Near`), held with the plan,
 /// so each execution reuses its buffer and what its transaction's first
-/// read there found. One execution takes it at a time: another running
+/// read there found. One execution takes it at a time. Another running
 /// at once, or under it, reads with one of its own. A copy of the plan
 /// starts with none.
 #[derive(Default)]
 struct KeptNear(Mutex<Kept>);
 
-/// What `KeptNear` keeps: what the table keeps, the row a listed read
-/// reads into, the bytes of the key probed, and the list of the key's
+/// What `KeptNear` keeps. That is what the table keeps, the row a listed
+/// read reads into, the bytes of the key probed, and the list of the key's
 /// columns its read is told with, its room kept from read to read.
 type Kept = (Near, Row, Vec<u8>, Vec<usize>);
 
@@ -82,10 +82,10 @@ impl std::fmt::Debug for KeptNear {
 
 impl Keyed {
     /// Of the point read of `index` of `table` for `probe`, reading the
-    /// columns `needed`, in `st`: none unless the probe is an equality on
-    /// its first columns and the index keys its table's own rows by its
-    /// columns as they are, with no sort key, expression or projection,
-    /// as `entries::fetch` checks a row in place.
+    /// columns `needed`, in `st`. It is none unless the probe is an
+    /// equality on its first columns and the index keys its table's own
+    /// rows by its columns as they are, with no sort key, expression or
+    /// projection, as `entries::fetch` checks a row in place.
     pub(super) fn of(
         st: &State,
         (table, index): (&crate::catalog::QualifiedName, &str),
@@ -123,8 +123,8 @@ impl Keyed {
     }
 }
 
-/// The values of the key `probe` asks for by equality: of its first
-/// columns, or its first.
+/// The values of the key `probe` asks for by equality, of its first
+/// columns or its first.
 fn key_of(probe: &Probe) -> Option<&[Value]> {
     match probe {
         Probe::Prefix { equal, then: None } => Some(equal),
@@ -139,8 +139,8 @@ fn key_of(probe: &Probe) -> Option<&[Value]> {
     }
 }
 
-/// What one probe reads through: its table, its index, and what it
-/// counts.
+/// What one probe reads through, which is its table, its index, and what
+/// it counts.
 pub(super) struct Probing<'s> {
     st: &'s State,
     keyed: &'s Keyed,
@@ -157,7 +157,7 @@ pub(super) struct Probing<'s> {
 
 impl Probing<'_> {
     /// Row `entry` names, as its transaction sees it, if that version has
-    /// the key probed, read of `columns` or whole: as `entries::fetch`
+    /// the key probed, read of `columns` or whole, as `entries::fetch`
     /// reads it. The entry's key is the probe's, each value placed exactly
     /// (`KeyProbe::whole_key`), so the row is checked against the probe's
     /// values in place of the entry's, decoded.
@@ -180,7 +180,7 @@ impl Probing<'_> {
     }
 
     /// As `fetch`, of the columns it reads alone, as `listed` places
-    /// them: the columns it gives, of the row seen, if it has the key.
+    /// them. It gives the columns it gives, of the row seen, if it has the key.
     fn listed(&mut self, entry: &EncodedEntry<'_>, listed: &Listed) -> Result<Option<Row>> {
         self.counts[0] = self.counts[0].saturating_add(1);
         self.held.clear();
@@ -200,9 +200,9 @@ impl Probing<'_> {
         Ok(Some(listed.outputs.iter().map(value).collect()))
     }
 
-    /// As `entries::entry_row`: of a covering read of a row every reader
-    /// sees, the row made of the entry's key; else the row fetched, of
-    /// the columns read.
+    /// As `entries::entry_row`. Of a covering read of a row every reader
+    /// sees, it is the row made of the entry's key. Else it is the row
+    /// fetched, of the columns read.
     fn row(&mut self, entry: &EncodedEntry<'_>) -> Result<Option<Row>> {
         if let Some(width) = self.keyed.width
             && self.storage.visible_to_all(entry.row)
@@ -234,7 +234,7 @@ pub(super) enum Asked<'a> {
 
 /// What a point read's probe of a whole key gave.
 pub(super) enum Probed<'p> {
-    /// Nothing was done: it is not read so, and the caller searches for
+    /// Nothing was done. It is not read so, and the caller searches for
     /// its probe, given back.
     Unread(Cow<'p, Probe>),
     /// The row its transaction sees under the key, with its id, if any.
@@ -250,15 +250,15 @@ fn looked(stop: Option<&Stop>) -> Result<()> {
 
 impl PointRead {
     /// Whether its index is probed by a whole key whose columns are all
-    /// among `columns`: a row read of those alone is then checked against
+    /// among `columns`. A row read of those alone is then checked against
     /// its key as one read whole is.
     pub(super) fn keyed_within(&self, columns: &[usize]) -> bool {
         self.keyed.as_ref().is_some_and(|keyed| keyed.shape.columns.iter().all(|c| columns.contains(c)))
     }
 
     /// The row under `probe`, its slots placed, read through the index's
-    /// probe of a whole key, as `asked`: the row and its id, none if `tx`
-    /// sees none; or that it is not read so.
+    /// probe of a whole key, as `asked`. It gives the row and its id, or none
+    /// if `tx` sees none, or says that it is not read so.
     ///
     /// # Errors
     ///
@@ -271,15 +271,15 @@ impl PointRead {
         // An index naming the region its search reads is searched.
         let regional = keyed.shape.columns.len() == 1 && index.read_region(&probe).is_some();
         let Some(by) = index.key_probe().filter(|_| !regional) else { return Ok(Probed::Unread(probe)) };
-        // What the plan keeps from read to read: its table's, the row a
-        // listed read reads into, and the key's bytes.
+        // What the plan keeps from read to read, which is its table's, the
+        // row a listed read reads into, and the key's bytes.
         let (mut kept, mut own) = (keyed.near.0.try_lock().ok(), Kept::default());
         let (near, held, bytes, told_by) = kept.as_deref_mut().unwrap_or(&mut own);
         if !key_of(&probe).is_some_and(|key| by.whole_key(key, bytes)) {
             return Ok(Probed::Unread(probe));
         }
-        // What it read, told with the probe it holds, moved, not copied:
-        // the condition `scan::asked` makes of a key of its columns.
+        // What it read, told with the probe it holds, moved, not copied. It
+        // is the condition `scan::asked` makes of a key of its columns.
         let told = keyed.told(told_by, probe);
         storage.read_by_condition(tx, &told)?;
         let key = key_of(&told.probe).unwrap_or_default();

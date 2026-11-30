@@ -1,5 +1,5 @@
 //! Adaptive joins choose scans only with useful estimates and affordable
-//! bounded input; every fallback keeps all previously consumed rows.
+//! bounded input. Every fallback keeps all previously consumed rows.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -137,9 +137,10 @@ fn measured(state: &Arc<State>, plan: Plan, (budget, estimates): (usize, bool)) 
     (searches.load(Ordering::Relaxed), estimates_made.load(Ordering::Relaxed), rows)
 }
 
-/// Verifies: [DESIGN] D85: selective probes need no extra cardinality
-/// estimates. A broad probe later in the input still triggers adaptation,
-/// without repeating or losing any already-emitted outer row's pairs.
+/// Verifies: [DESIGN] (RULES.md D85) selective probes need no extra
+/// cardinality estimates. A broad probe later in the input still triggers
+/// adaptation, without repeating or losing any already-emitted outer row's
+/// pairs.
 #[test]
 fn observed_probes_stay_lazy_and_adapt_after_a_selective_prefix() {
     let state = populated_rows(10_000);
@@ -160,10 +161,10 @@ fn observed_probes_stay_lazy_and_adapt_after_a_selective_prefix() {
     assert_eq!(pairs, expected);
 }
 
-/// Verifies: [DESIGN] D85: setup is amortized over observed candidate
-/// work, without extra estimates for a wholly selective join. Several
-/// moderate probes can jointly justify adaptation; no one broad probe
-/// is required, and their already-emitted pairs are not replayed.
+/// Verifies: [DESIGN] (RULES.md D85) setup is amortized over observed
+/// candidate work, without extra estimates for a wholly selective join.
+/// Several moderate probes can jointly justify adaptation, so no one broad
+/// probe is required, and their already-emitted pairs are not replayed.
 #[test]
 fn completed_probes_accumulate_before_pricing_the_remaining_input() {
     let state = populated_rows(10_000);
@@ -183,11 +184,11 @@ fn completed_probes_accumulate_before_pricing_the_remaining_input() {
     assert_eq!(actual, expected);
 }
 
-/// Verifies: [DESIGN] D85: after one broad probe, spatial joins scan the
-/// remaining outer input in either
-/// argument order, while selective probes, unavailable estimates and
-/// refused memory retain index access. The result pairs are unchanged.
-/// Disabling the adaptive choice alone fails the access-count assertion.
+/// Verifies: [DESIGN] (RULES.md D85) after one broad probe, spatial joins
+/// scan the remaining outer input in either argument order, while selective
+/// probes, unavailable estimates and refused memory retain index access. The
+/// result pairs are unchanged. Disabling the adaptive choice alone fails the
+/// access-count assertion.
 #[test]
 fn broad_joins_scan_and_selective_or_unaffordable_joins_probe() {
     let state = populated();
@@ -214,9 +215,10 @@ fn broad_joins_scan_and_selective_or_unaffordable_joins_probe() {
     assert_eq!((searches, rows.len()), (0, 0));
 }
 
-/// Verifies: [DESIGN] D38, D85: exceeding the build memory limit or running
-/// out of memory after some rows were buffered resumes every row exactly
-/// once. Reservations are released after either execution path is dropped.
+/// Verifies: [DESIGN] (RULES.md D38, D85) exceeding the build memory limit
+/// or running out of memory after some rows were buffered resumes every row
+/// exactly once. Reservations are released after either execution path is
+/// dropped.
 #[test]
 fn adaptive_fallback_keeps_the_buffer_and_first_overflow_row() {
     let state = populated();
@@ -237,8 +239,8 @@ fn adaptive_fallback_keeps_the_buffer_and_first_overflow_row() {
     assert_eq!(partial_rows.iter().map(|row| row[0].to_string()).collect::<Vec<_>>(), ["1", "2", "3"]);
 }
 
-/// Verifies: [DESIGN] D85: a broad build larger than one mask word can
-/// scan once, with each original outer row's full set of matches. The
+/// Verifies: [DESIGN] (RULES.md D85) a broad build larger than one mask
+/// word can scan once, with each original outer row's full set of matches. The
 /// memory-bounded hierarchy preserves duplicates across every group.
 #[test]
 fn adaptive_spatial_builds_extend_beyond_one_mask_word() {
@@ -255,7 +257,7 @@ fn adaptive_spatial_builds_extend_beyond_one_mask_word() {
     assert_eq!(actual, expected);
 }
 
-/// Verifies: [DESIGN] D38: build rows are charged before retention. A
+/// Verifies: [DESIGN] (RULES.md D38) build rows are charged before retention. A
 /// failed growth stops reading immediately, preserving the overflow row
 /// for fallback, and dropping the buffer releases its reservation.
 #[test]
@@ -283,8 +285,8 @@ fn adaptive_build_stops_when_its_reservation_cannot_grow() {
     assert!(input.next().is_none());
 }
 
-/// Verifies: [DESIGN] D31, D85: projecting inside either spatial join
-/// path preserves every selected value, including geometry values,
+/// Verifies: [DESIGN] (RULES.md D31, D85) projecting inside either spatial
+/// join path preserves every selected value, including geometry values,
 /// reordered duplicates and zero-column rows. Memory refusal and missing
 /// estimates retain that projection when they resume ordinary probes.
 #[test]
@@ -329,8 +331,8 @@ fn pairs_of(rows: &[Row]) -> Vec<(String, String)> {
     pairs
 }
 
-/// Verifies: [DESIGN] D38, D138: a broad build past its work area is
-/// partitioned by a grid and spilled, in one cell or several, held a part
+/// Verifies: [DESIGN] (RULES.md D38, D138) a broad build past its work
+/// area is partitioned by a grid and spilled, in one cell or several, held a part
 /// at a time, and gives each pair once, as probes do. No probe follows the
 /// first, and NULL and empty outer geometries pair with nothing. Its
 /// reservations are all released.

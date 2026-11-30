@@ -1,5 +1,5 @@
-//! \[DESIGN\] The states of a search of walks: a vertex and a set of
-//! threads, each numbered once, with the notes of their letters.
+//! \[DESIGN\] The states of a search of walks. A state is a vertex and a
+//! set of threads, each numbered once, with the notes of their letters.
 //!
 //! Of an automaton whose threads hold no registers or counters, the
 //! plain one of most patterns, a set's states are found in dense arrays
@@ -7,7 +7,6 @@
 //! up to `DENSE_ROWS` rows of a table and `DENSE_TABLES` tables; and the
 //! set last made is compared before the sets are hashed.
 
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::error::Result;
@@ -16,16 +15,18 @@ use crate::graph::nfa::Nfa;
 use crate::graph::program::CostFn;
 use crate::graph::run::{Runner, Successor, Thread};
 use crate::graph::view::{ElementId, GraphView};
+use crate::hash::xxhash::{Xxh3Map, Xxh3Set};
 
-/// \[DESIGN\] The bytes a state is counted as: its entries in the maps,
-/// its parent and its letter.
+/// \[DESIGN\] The bytes a state is counted as, for its entries in the
+/// maps, its parent and its letter.
 pub(super) const STATE_BYTES: usize = 96;
 
 /// \[DESIGN\] The bytes each thread of a state's set is counted as.
 pub(super) const THREAD_BYTES: usize = 48;
 
-/// \[DESIGN\] The rows of a table whose states a dense array holds: 16
-/// MiB of each set and table at most.
+/// \[DESIGN\] The rows of a table whose states a dense array holds. That
+/// is 16 MiB of each set and table at most, charged to the search's work
+/// area as the array grows.
 const DENSE_ROWS: u64 = 1 << 22;
 
 /// \[DESIGN\] The tables whose states dense arrays hold.
@@ -38,6 +39,9 @@ const ABSENT: u32 = u32::MAX;
 #[derive(Default)]
 struct Dense {
     by_set: Vec<Vec<Vec<u32>>>,
+    /// The bytes the arrays have grown by since the search last counted
+    /// them.
+    grown: usize,
 }
 
 impl Dense {
@@ -48,17 +52,22 @@ impl Dense {
             return None;
         }
         let (s, t, r) = (index(set), index(vertex.table), usize::try_from(vertex.row).ok()?);
+        let mut grown = 0_usize;
         if self.by_set.len() <= s {
+            grown = grown.saturating_add(s.saturating_add(1).saturating_sub(self.by_set.len()).saturating_mul(size_of::<Vec<Vec<u32>>>()));
             self.by_set.resize_with(s.saturating_add(1), Vec::new);
         }
         let tables = self.by_set.get_mut(s)?;
         if tables.len() <= t {
+            grown = grown.saturating_add(t.saturating_add(1).saturating_sub(tables.len()).saturating_mul(size_of::<Vec<u32>>()));
             tables.resize_with(t.saturating_add(1), Vec::new);
         }
         let rows = tables.get_mut(t)?;
         if rows.len() <= r {
+            grown = grown.saturating_add(r.saturating_add(1).saturating_sub(rows.len()).saturating_mul(size_of::<u32>()));
             rows.resize(r.saturating_add(1), ABSENT);
         }
+        self.grown = self.grown.saturating_add(grown);
         rows.get_mut(r)
     }
 }
@@ -66,7 +75,7 @@ impl Dense {
 /// What a step of a search costs.
 #[derive(Clone, Copy)]
 pub(crate) enum Costs<'s> {
-    /// 1 an edge: a search by length.
+    /// 1 an edge, for a search by length.
     Length,
     /// The COST expression's [GS §7.2].
     Hook(&'s CostFn),
@@ -82,7 +91,7 @@ pub(crate) struct Context<'s> {
     /// The cost of an edge.
     pub(crate) cost: Costs<'s>,
     /// The vertices a path may end at, if they are given.
-    pub(crate) ends: Option<Arc<HashSet<ElementId>>>,
+    pub(crate) ends: Option<Arc<Xxh3Set<ElementId>>>,
 }
 
 impl Context<'_> {
@@ -92,7 +101,7 @@ impl Context<'_> {
     }
 
     /// Whether every end given is in `found`.
-    pub(super) fn all_found(&self, found: &HashSet<ElementId>) -> bool {
+    pub(super) fn all_found(&self, found: &Xxh3Set<ElementId>) -> bool {
         self.ends.as_ref().is_some_and(|ends| ends.iter().all(|e| found.contains(e)))
     }
 
@@ -110,38 +119,38 @@ impl Context<'_> {
 pub(super) struct States {
     /// Of a plain automaton, its states by set and vertex.
     dense: Option<Dense>,
-    /// The set last found, and its number.
-    last: Option<(Vec<Thread>, u32)>,
-    sets: HashMap<Vec<Thread>, u32>,
+    /// The number of the set last found.
+    last: Option<u32>,
+    sets: Xxh3Map<Vec<Thread>, u32>,
     threads: Vec<Vec<Thread>>,
-    nodes: HashMap<(ElementId, u32), u32>,
+    nodes: Xxh3Map<(ElementId, u32), u32>,
     /// Each state's vertex and set.
     of: Vec<(ElementId, u32)>,
     pub(super) notes: Notes,
 }
 
 impl States {
-    /// The states of a search of `nfa`: in dense arrays if it is plain.
+    /// The states of a search of `nfa`, in dense arrays if it is plain.
     pub(super) fn of(nfa: &Nfa) -> States {
         States { dense: nfa.plain().then(Dense::default), ..States::default() }
     }
 
     /// The number of the set `threads`.
     fn set(&mut self, threads: Vec<Thread>) -> u32 {
-        if let Some((last, set)) = &self.last
-            && same(last, &threads)
+        if let Some(set) = self.last
+            && self.threads.get(index(set)).is_some_and(|last| same(last, &threads))
         {
-            return *set;
+            return set;
         }
         let next = u32::try_from(self.threads.len()).unwrap_or(u32::MAX);
         let set = if let Some(&set) = self.sets.get(&threads) {
             set
         } else {
             self.threads.push(threads.clone());
-            self.sets.insert(threads.clone(), next);
+            self.sets.insert(threads, next);
             next
         };
-        self.last = Some((threads, set));
+        self.last = Some(set);
         set
     }
 
@@ -163,9 +172,12 @@ impl States {
         (fresh, true)
     }
 
-    /// The bytes state `node` is counted as.
-    pub(super) fn bytes(&self, node: u32) -> usize {
-        STATE_BYTES.saturating_add(self.threads(node).len().saturating_mul(THREAD_BYTES))
+    /// The bytes new state `node` is counted as. They are its own, and what
+    /// the dense arrays grew by to hold it, so the arrays are charged to
+    /// the search's work area as its states are.
+    pub(super) fn bytes(&mut self, node: u32) -> usize {
+        let grown = self.dense.as_mut().map_or(0, |d| std::mem::take(&mut d.grown));
+        STATE_BYTES.saturating_add(self.threads(node).len().saturating_mul(THREAD_BYTES)).saturating_add(grown)
     }
 
     /// The vertex of state `node`.
@@ -206,8 +218,8 @@ fn bare(t: &Thread) -> bool {
     t.counters.is_empty() && t.registers.is_empty() && t.marks.is_empty()
 }
 
-/// Whether the sets `a` and `b` are one: of bare threads, by their
-/// instructions alone.
+/// Whether the sets `a` and `b` are one. Bare threads are compared by
+/// their instructions alone.
 fn same(a: &[Thread], b: &[Thread]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(t, u)| if bare(t) && bare(u) { t.pc == u.pc } else { t == u })
 }
@@ -229,3 +241,6 @@ pub(super) fn walk_to(parents: &[(Option<u32>, Letter)], at: u32, notes: &Notes)
     letters.reverse();
     PathBinding::of(&letters, notes)
 }
+
+#[cfg(test)]
+mod tests;

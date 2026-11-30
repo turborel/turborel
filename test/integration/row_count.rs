@@ -1,4 +1,4 @@
-//! \[DESIGN\] A bare COUNT(*) counted by its table's storage: of the row
+//! \[DESIGN\] A bare COUNT(*) counted by its table's storage, of the row
 //! store from its settled zones (RULES.md D350, D351), of the column store
 //! from its groups' directory (D1180); the count a scan makes,
 //! at every isolation level, of rows committed, uncommitted, deleted and
@@ -75,8 +75,8 @@ fn counts_at_every_level(db: &Database) {
     assert_eq!(refused.err(), Some(Code::Conflict), "read the whole table, which another changed");
 }
 
-/// Verifies: [X3.135-1986 §5.8 GR4b] [DESIGN] RULES.md D351, D29: COUNT(*) is the scan's count at READ COMMITTED, REPEATABLE
-/// READ and SERIALIZABLE: of rows committed, from settled zones; of
+/// Verifies: [X3.135-1986 §5.8 GR4b] [DESIGN] RULES.md D351, D29. COUNT(*) is the scan's count at READ COMMITTED, REPEATABLE
+/// READ and SERIALIZABLE. It holds of rows committed, from settled zones; of
 /// another session's uncommitted inserts and deletions, not counted, and
 /// of its own, counted; of a commit after a snapshot, counted by READ
 /// COMMITTED's next statement and not by REPEATABLE READ's snapshot; of
@@ -88,7 +88,7 @@ fn a_count_is_the_scans_at_every_isolation_level() {
     }
 }
 
-/// Verifies: [X3.135-1986 §5.8 GR4b] [DESIGN] RULES.md D1180, D29: COUNT(*)
+/// Verifies: [X3.135-1986 §5.8 GR4b] [DESIGN] RULES.md D1180, D29. COUNT(*)
 /// of a table of the column store, its rows frozen into groups sorted by
 /// a column of their own, is the scan's count at every isolation level,
 /// as frozen rows are deleted and rows added; EXPLAIN notes it counted by
@@ -114,7 +114,7 @@ fn a_grouped_count_is_the_scans_at_every_isolation_level() {
     counts_at_every_level(&db);
 }
 
-/// Verifies: [EXTENSION] [DESIGN] RULES.md D351: EXPLAIN notes the table
+/// Verifies: [EXTENSION] [DESIGN] RULES.md D351. EXPLAIN notes the table
 /// a bare COUNT(*) counts by its storage, under a projection too, and
 /// never runs it in parallel, of a table of the column store too (D1180),
 /// and a count of a column known not null, which counts rows (D1172); of

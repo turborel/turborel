@@ -11,9 +11,9 @@ fn each(cases: &[(&str, &str)]) {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQuery §2.3.1]
 /// [XQueryFS §4] an expression of each kind whose type is empty is
-/// err:XPST0005: a filter, a union, an intersection, a sequence, a FLWOR,
-/// a conditional, a typeswitch, a treat and a `let`'s value; a call of a
-/// function declared `empty-sequence()` is not.
+/// err:XPST0005. That holds for a filter, a union, an intersection, a
+/// sequence, a FLWOR, a conditional, a typeswitch, a treat and a `let`'s
+/// value. A call of a function declared `empty-sequence()` is not an error.
 #[test]
 fn the_empty_type_of_each_kind_of_expression() {
     each(&[
@@ -31,10 +31,10 @@ fn the_empty_type_of_each_kind_of_expression() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §4.5,
-/// Appendix B.2] [XQuery §3.5] comparisons: node comparisons of nodes
-/// alone; value comparisons of one value each, an untyped one a string;
-/// general comparisons of each pair of values, by the operator mapping,
-/// so of `xs:anyAtomicType` none.
+/// Appendix B.2] [XQuery §3.5] comparisons. Node comparisons take nodes
+/// alone. Value comparisons take one value each, an untyped one as a
+/// string. General comparisons check each pair of values by the operator
+/// mapping, so `xs:anyAtomicType` compares with none.
 #[test]
 fn comparisons_of_each_kind() {
     each(&[
@@ -53,11 +53,11 @@ fn comparisons_of_each_kind() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §4.3,
-/// §4.4, §4.11, §4.12, §4.13] ranges of one integer each; unary and
-/// binary arithmetic of numbers, durations and dates; unions, intersect
-/// and except of nodes alone; quantified expressions, typeswitch cases
-/// and their variables; cast of one value, or of none to an optional
-/// type; castable; treat.
+/// §4.4, §4.11, §4.12, §4.13] ranges of one integer each. Unary and
+/// binary arithmetic take numbers, durations and dates. Unions, intersect
+/// and except take nodes alone. Quantified expressions, typeswitch cases
+/// and their variables are typed. A cast takes one value, or none to an
+/// optional type. Castable and treat are typed too.
 #[test]
 fn operators_of_each_kind() {
     each(&[
@@ -86,11 +86,11 @@ fn operators_of_each_kind() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §4.2,
-/// §4.8, §4.13, §7.1.4] paths whose last step is of nodes or of atomic
-/// values, not both (err:XPTY0018); predicates numeric or of an
-/// effective boolean value; FLWOR clauses: positional variables,
-/// declared types, `where` and `order by` keys compared by `gt` per item;
-/// validate of one element or document (err:XQTY0030).
+/// §4.8, §4.13, §7.1.4] a path's last step is of nodes or of atomic
+/// values, not both (err:XPTY0018). Predicates are numeric or of an
+/// effective boolean value. FLWOR clauses type positional variables,
+/// declared types, `where`, and `order by` keys compared by `gt` per item.
+/// Validate takes one element or document (err:XQTY0030).
 #[test]
 fn paths_flwors_and_validate() {
     each(&[
@@ -118,9 +118,9 @@ fn paths_flwors_and_validate() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §4.7]
-/// [XQuery §3.7] constructors: a computed name of one string or QName; a
-/// document of no attribute; attributes before an element's other
-/// content (err:XQTY0024); direct content of every kind.
+/// [XQuery §3.7] constructors. A computed name is one string or QName. A
+/// document holds no attribute. Attributes come before an element's other
+/// content (err:XQTY0024). Direct content of every kind is typed.
 #[test]
 fn constructors_of_each_kind() {
     each(&[

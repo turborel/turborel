@@ -1,11 +1,10 @@
 //! \[DESIGN\] Joins whose keys each match many rows, run in parallel in a
-//! small work area (RULES.md D1150, D1151): a morsel's rows, many of each
-//! of its table's, outgrow the part's grant, so each such morsel is given
-//! up and read again as it is given, by the stream, the sort, the window's
+//! small work area (RULES.md D1150, D1151). A morsel's rows, many of each of
+//! its table's, outgrow the part's grant. So each such morsel is given up
+//! and read again as it is given, by the stream, the sort, the window's
 //! partitions and a join above it, of its keys or of an expression of its
-//! columns; every answer is the
-//! one the plan gives alone, in its order, on both stores, by batch and
-//! row by row.
+//! columns. Every answer is the one the plan gives alone, in its order, on
+//! both stores, by batch and row by row.
 
 use turborel::db::{Database, Session};
 use turborel::threads::JobPolicy;
@@ -13,9 +12,9 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::{exec, rows, sorted};
 
-/// Schema A: F, of the column store, and R, of the row store, alike, of
-/// `rows` rows of keys 0 to 2; B of `built` rows of the same keys, so each
-/// row of F or R matches a third of B.
+/// Schema A. F, of the column store, and R, of the row store, are alike,
+/// of `rows` rows of keys 0 to 2. B holds `built` rows of the same keys, so
+/// each row of F or R matches a third of B.
 fn tables(rows: usize, built: usize) -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -39,8 +38,8 @@ fn tables(rows: usize, built: usize) -> (Database, Session) {
     (db, a)
 }
 
-/// Queries of `{t}`, F or R, over its join with B: the join's rows, a
-/// grouping of them, a sort, a window, a join of them, an EXCEPT.
+/// Queries of `{t}`, F or R, over its join with B. They are the join's
+/// rows, a grouping of them, a sort, a window, a join of them and an EXCEPT.
 const QUERIES: [&str; 6] = [
     "SELECT {t}.K, B.TAG FROM {t} JOIN B ON {t}.G = B.G",
     "SELECT B.TAG, COUNT(*), SUM({t}.K) FROM {t} JOIN B ON {t}.G = B.G GROUP BY B.TAG",
@@ -55,10 +54,9 @@ const QUERIES: [&str; 6] = [
 const ON_EXPRESSION: [&str; 1] =
     ["SELECT COUNT(*), SUM(X.K) FROM R AS Q JOIN (SELECT {t}.K, B.TAG FROM {t} JOIN B ON {t}.G = B.G) AS X ON Q.K = X.TAG + X.K"];
 
-/// The answers of `queries` of F and R, each with its query: of those
-/// that end in an ORDER BY of their own, in its order. A window's ORDER
-/// BY orders no result (RULES.md D1245), so such a query's rows are
-/// compared sorted.
+/// The answers of `queries` of F and R, each with its query. Those that end
+/// in an ORDER BY of their own are in its order. A window's ORDER BY orders
+/// no result (RULES.md D1245), so such a query's rows are compared sorted.
 fn answers(a: &Session, queries: &[&str]) -> Vec<(String, Vec<String>)> {
     let mut out = Vec::new();
     for query in queries {
@@ -104,20 +102,21 @@ fn answer_as_alone(a: &Session, queries: &[&str], bytes: usize) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1150, D1151, D38 (R-TEST-1): a join
-/// whose every row matches a hundred, run at degree 4 in morsels of 256
-/// rows in a work area of 256 KiB, each morsel's 25,600 rows far past its
-/// grant, gives what it gives alone at degree 1 in a work area that holds
-/// it whole, by batch and row by row: the stream, its grouping, its sort
-/// in order, its window, a join of it and its EXCEPT. Before, each
-/// morsel's rows were held whole outside the grant.
+/// Verifies: [DESIGN] RULES.md D1150, D1151, D38 (R-TEST-1). A join whose
+/// every row matches a hundred runs at degree 4 in morsels of 256 rows in a
+/// work area of 256 KiB, each morsel's 25,600 rows far past its grant. It
+/// gives what it gives alone at degree 1 in a work area that holds it
+/// whole, by batch and row by row. That is the stream, its grouping, its
+/// sort in order, its window, a join of it and its EXCEPT.
+/// Regression test (R-TEST-7). Each morsel's rows were held whole outside
+/// the grant.
 #[test]
 fn a_join_past_its_grant_answers_as_alone() {
     let (_db, a) = tables(1_200, 300);
     answer_as_alone(&a, &QUERIES, 262_144);
 }
 
-/// Verifies: [DESIGN] RULES.md D1150, D38 (R-TEST-1): a join on an
+/// Verifies: [DESIGN] RULES.md D1150, D38 (R-TEST-1). A join on an
 /// expression of the columns of a join whose every row matches twenty,
 /// its morsels of 256 rows past a work area of 64 KiB, gives what it
 /// gives alone, by batch and row by row.

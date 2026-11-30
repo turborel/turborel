@@ -1,5 +1,5 @@
 //! \[DESIGN\] The values of connection settings that are one of a few
-//! words (RULES.md D202): how TLS is used, whether SCRAM binds its
+//! words (RULES.md D202). They say how TLS is used, whether SCRAM binds its
 //! channel, what a server must be to be taken, and whether servers are
 //! tried in order. Each is written in lower case, as a setting, the
 //! environment and a URI give it.
@@ -13,13 +13,13 @@ use super::invalid;
 /// none whatever this says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TlsMode {
-    /// Never: plain TCP.
+    /// Never, so plain TCP.
     Disable,
-    /// TLS if the server takes it, else plain TCP; its certificate not
+    /// TLS if the server takes it, else plain TCP. Its certificate is not
     /// checked.
     #[default]
     Prefer,
-    /// TLS or no connection; the server's certificate not checked.
+    /// TLS or no connection. The server's certificate is not checked.
     Require,
     /// TLS, the server's certificate signed by an authority trusted, its
     /// name not checked.
@@ -33,12 +33,12 @@ pub enum TlsMode {
 /// (RULES.md D204).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ChannelBinding {
-    /// Never: `scram-sha-256` even over TLS.
+    /// Never, so `scram-sha-256` even over TLS.
     Disable,
-    /// Over TLS: `scram-sha-256-plus` where the connection has a binding.
+    /// Over TLS, `scram-sha-256-plus` where the connection has a binding.
     #[default]
     Prefer,
-    /// Always: a connection without a binding, or a mechanism that binds
+    /// Always. A connection without a binding, or a mechanism that binds
     /// none, is refused before it proves anything.
     Require,
 }
@@ -50,9 +50,9 @@ pub enum TargetRole {
     /// Any server.
     #[default]
     Any,
-    /// One that takes changes: a server alone, or its group's primary.
+    /// One that takes changes, a server alone or its group's primary.
     ReadWrite,
-    /// One that takes none: a replica following its group's log.
+    /// One that takes none, a replica following its group's log.
     ReadOnly,
 }
 

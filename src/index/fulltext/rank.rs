@@ -1,12 +1,13 @@
-//! \[DESIGN\] Rank [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.1.3, §4.3]:
-//! how relevant a document is to a pattern, by a ranking over a snapshot
-//! of statistics (`crate::fulltext::rank`): the sum over the words the
-//! pattern asks for that are not under NOT, of each term a word matches in
-//! the document (`matcher.rs`), of the ranking's weight of the term there.
+//! \[DESIGN\] Rank [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.1.3, §4.3].
+//! It says how relevant a document is to a pattern, by a ranking over a
+//! snapshot of statistics (`crate::fulltext::rank`). It is the sum of the
+//! ranking's weight of each term a word matches in the document
+//! (`matcher.rs`), over the words the pattern asks for that are not under
+//! NOT.
 //!
-//! A document's terms are counted as its index posts them: its words not
-//! stop words, each kept under its term, words alike in the term's bytes
-//! counted as one. The weights are summed in one order, by the pattern's
+//! A document's terms are counted as its index posts them. Its words that
+//! are not stop words are each kept under its term, and words alike in the
+//! term's bytes count as one. The weights are summed in one order, by the pattern's
 //! words then their terms' bytes, so Rank and an index's top-k (`topk.rs`)
 //! give one document the same value, bit for bit. The value is never
 //! negative and at most the sum of the ranking's bounds of the pattern's
@@ -15,8 +16,8 @@
 //!
 //! A snapshot (`Snapshot`) reads the index's totals once, when it is made,
 //! and each term's statistics once, when first asked, remembering them for
-//! the statement; what it remembers is held against the memory budget, as
-//! a mask may match many terms.
+//! the statement. What it remembers is held against the memory budget,
+//! because a mask may match many terms.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
@@ -31,11 +32,12 @@ use crate::fulltext::text::{StopWords, tokenize_with};
 use crate::fulltext::value::{self, Document};
 use crate::fulltext::{Language, Languages};
 use crate::memory::Reservation;
+use crate::stats::parts::count;
 use crate::sync::lock_builtin;
 use crate::value::Value;
 
 /// \[DESIGN\] How far a weight may pass its bound before the ranking is
-/// taken to break its contract: floating point's error.
+/// taken to break its contract, floating point's error.
 pub(super) const BOUND_SLACK: f64 = 1e-9;
 
 /// \[DESIGN\] The bytes a remembered term is reserved for, past its own.
@@ -76,9 +78,9 @@ pub(super) fn broken(ranking: &dyn Ranking, what: &str) -> SqlError {
 }
 
 /// `ranking`'s weight of `term`, of frequency `frequency` in a document of
-/// `length` words, checked against its bound: a term a document holds more
-/// often than the snapshot says, as one indexed since, of that frequency
-/// at most.
+/// `length` words, checked against its bound. A term a document holds more
+/// often than the snapshot says, as one indexed since, is weighed as of
+/// that frequency at most.
 ///
 /// # Errors
 ///
@@ -142,9 +144,9 @@ pub(crate) fn score(
     Ok(total)
 }
 
-/// \[DESIGN\] An index's statistics for one statement: its totals and
-/// weights as they were when it was made, each term's as it was when first
-/// read.
+/// \[DESIGN\] An index's statistics for one statement. It holds its totals
+/// and weights as they were when it was made, and each term's as it was
+/// when first read.
 pub(super) struct Snapshot {
     /// The index.
     index: Arc<FullTextIndex>,
@@ -188,12 +190,12 @@ impl Statistics for Snapshot {
 }
 
 impl FullTextIndex {
-    /// \[EXTENSION\] A snapshot of its statistics for one statement: its
-    /// totals and options read now, each term's when first asked.
+    /// \[EXTENSION\] A snapshot of its statistics for one statement. Its
+    /// totals and options are read now, and each term's when first asked.
     ///
     /// # Errors
     ///
-    /// The tree's; SQLCODE -916 if the totals are malformed; -1 if the
+    /// The tree's; SQLCODE -916 if the totals are malformed; -918 if the
     /// memory budget is spent.
     pub fn snapshot(self: &Arc<Self>) -> Result<Arc<dyn Statistics>> {
         let totals = self.totals()?;
@@ -207,7 +209,7 @@ impl FullTextIndex {
 
     /// \[EXTENSION\] The rank of `document`, a FullText value or a
     /// character string, for `pattern` by `statistics` and the ranking
-    /// they name [§5.1.3], as `score` gives it; none of a null document.
+    /// they name [§5.1.3], as `score` gives it. None of a null document.
     ///
     /// # Errors
     ///
@@ -228,11 +230,4 @@ impl FullTextIndex {
         crate::fulltext::rank::named(&self.rankings, statistics.ranking())
             .ok_or_else(|| SqlError::new(Code::Api, format!("[EXTENSION] no ranking {}", statistics.ranking())))
     }
-}
-
-/// A count as a float, rounded past 2^53.
-fn count(value: u64) -> f64 {
-    let high = u32::try_from(value >> 32_u32).unwrap_or(u32::MAX);
-    let low = u32::try_from(value & u64::from(u32::MAX)).unwrap_or(u32::MAX);
-    f64::from(high) * 4_294_967_296.0_f64 + f64::from(low)
 }

@@ -1,5 +1,5 @@
-//! Mutations of the full-text languages: the Snowball interpreter, the
-//! normalization of each language, elisions, the Catalan middle dot,
+//! Mutations of the full-text languages cover the Snowball interpreter,
+//! the normalization of each language, elisions, the Catalan middle dot,
 //! character bigrams, single letters and joined thesaurus terms, and the
 //! languages an index notes, the languages plug-ins serve and the
 //! language TEXT_MATCHES reads in (RULES.md R-TEST-9, D320 to D329).

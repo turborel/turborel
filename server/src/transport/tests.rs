@@ -1,6 +1,6 @@
-//! Unit tests of the TCP listener: each connection it takes has its
-//! keepalive on, at the times its database's settings say, read back from
-//! the socket (RULES.md R-TEST-1).
+//! Unit tests of the TCP listener (RULES.md R-TEST-1). Each connection it
+//! takes has its keepalive on, at the times its database's settings say,
+//! read back from the socket.
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::time::Duration;
@@ -20,7 +20,7 @@ struct Loopback {
 }
 
 impl Loopback {
-    /// One listening, keepalive's times read from `db` if given.
+    /// One listening, with keepalive's times read from `db` if given.
     fn new(db: Option<Database>) -> Loopback {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_io().build().unwrap();
         let bound = runtime.block_on(Tcp::bind("127.0.0.1:0".parse().unwrap())).unwrap();
@@ -44,8 +44,8 @@ impl Loopback {
     }
 }
 
-/// A database with the server's settings declared, keepalive's times as
-/// given: milliseconds idle, milliseconds between probes, probes.
+/// A database with the server's settings declared, and keepalive's times
+/// as given in milliseconds idle, milliseconds between probes, and probes.
 fn timed((idle, interval, probes): (i128, i128, i128)) -> Database {
     let db = Database::new();
     settings::declare(&db).unwrap();
@@ -55,10 +55,10 @@ fn timed((idle, interval, probes): (i128, i128, i128)) -> Database {
     db
 }
 
-/// Verifies: [DESIGN] RULES.md D42: a TCP connection the server takes
-/// has its keepalive on, so a client gone without closing is found out;
-/// with no database, or settings of 0, at the system's own times, left as
-/// they were.
+/// Verifies: [DESIGN] RULES.md D42. A TCP connection the server takes
+/// has its keepalive on, so a client gone without closing is found out.
+/// With no database, or settings of 0, it is at the system's own times,
+/// left as they were.
 #[test]
 fn a_connection_taken_is_kept_alive() {
     let plain = Loopback::new(None);
@@ -81,15 +81,16 @@ fn system_times_kept(server: &tokio::net::TcpStream, default: &tokio::net::TcpSt
     assert_eq!(SockRef::from(default).tcp_keepalive_time().unwrap(), own);
 }
 
-/// Nothing to read back: these platforms have no option to read the idle
-/// time by.
+/// Nothing to read back, because these platforms have no option to read
+/// the idle time by.
 #[cfg(any(windows, target_os = "haiku", target_os = "openbsd", target_os = "vita"))]
 fn system_times_kept(_: &tokio::net::TcpStream, _: &tokio::net::TcpStream) {}
 
-/// Verifies: [DESIGN] RULES.md D42: SERVER.KEEPALIVE_IDLE_MS,
+/// Verifies: [DESIGN] RULES.md D42. SERVER.KEEPALIVE_IDLE_MS,
 /// SERVER.KEEPALIVE_INTERVAL_MS and SERVER.KEEPALIVE_PROBES are set on
-/// each TCP connection taken, read back from its socket, a time rounded up
-/// to whole seconds; a change is taken for the connections after.
+/// each TCP connection taken, read back from its socket, with a time
+/// rounded up to whole seconds. A change is taken for the connections
+/// after.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn the_settings_times_are_set_on_each_connection() {
@@ -107,9 +108,9 @@ fn the_settings_times_are_set_on_each_connection() {
     assert_eq!(SockRef::from(&server).tcp_keepalive_retries().unwrap(), 4_u32, "a connection taken keeps its own");
 }
 
-/// Verifies: [DESIGN] RULES.md D42: each of keepalive's times is set
-/// apart: one given, the others are the system's own, as on a socket never
-/// given them.
+/// Verifies: [DESIGN] RULES.md D42. Each of keepalive's times is set
+/// apart. When one is given, the others are the system's own, as on a
+/// socket never given them.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn each_time_is_set_apart() {
@@ -127,8 +128,8 @@ fn each_time_is_set_apart() {
     assert_eq!(read(&idled), (Duration::from_secs(9_u64), own.1, own.2));
 }
 
-/// Verifies: [DESIGN] RULES.md D42: on Windows, SERVER.KEEPALIVE_PROBES is
-/// set on each TCP connection taken, read back from its socket; its idle
+/// Verifies: [DESIGN] RULES.md D42. On Windows, SERVER.KEEPALIVE_PROBES is
+/// set on each TCP connection taken, read back from its socket. Its idle
 /// time and interval have no option to read them back by, so only their
 /// setting without failure is shown.
 #[cfg(windows)]

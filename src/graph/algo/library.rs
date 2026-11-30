@@ -1,21 +1,21 @@
 //! \[EXTENSION\] The library's functions as SQL invokes them (RULES.md
-//! D145): each algorithm's name in schema GRAPH_ALGO, its
+//! D145). This file holds each algorithm's name in schema GRAPH_ALGO, its
 //! parameters and its result's columns, and a run of one on the rows of
 //! its table arguments, each vertex its key value (`keys.rs`).
 //!
-//! An invocation's first argument is the graph: a table argument whose
-//! first two columns are each edge's source and destination keys. The
-//! parameter VERTICES, a table argument too, adds the vertices its first
-//! column holds, so a vertex of no edge is one. A graph's name in place of
-//! the table is the seam a graph of the catalog plugs in at: its edge
-//! tables' endpoint keys are the same two columns.
+//! An invocation's first argument is the graph. It is a table argument
+//! whose first two columns are each edge's source and destination keys.
+//! The parameter VERTICES, a table argument too, adds the vertices its
+//! first column holds, so a vertex of no edge is one. A graph of the
+//! catalog named in place of the table is read as the same two columns,
+//! its edge tables' endpoint keys.
 
 use super::keys::Keys;
 use super::{
     Betweenness, Cancel, Control, Jaccard, LabelPropagation, Louvain, PageRank, UNREACHED, Undirected, Vertex, betweenness, bfs_levels,
     graph, jaccard, k_core, label_propagation, local_clustering, louvain, pagerank, scc, sssp, triangle_count, wcc,
 };
-use crate::error::{Code, Result, SqlError};
+use crate::error::{Code, Result, SqlError, SqlState};
 use crate::storage::Row;
 use crate::value::{Decimal, Value};
 
@@ -70,9 +70,9 @@ pub const ALGORITHMS: [Algorithm; 12] = [
 /// What a parameter takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// The edges: a table argument.
+    /// The edges, a table argument.
     Edges,
-    /// More vertices: a table argument, its first column their keys.
+    /// More vertices, a table argument, its first column their keys.
     Vertices,
     /// A vertex's key.
     Start,
@@ -84,7 +84,7 @@ pub enum Kind {
     Cost,
 }
 
-/// A parameter: its name and what it takes.
+/// A parameter, its name and what it takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Parameter {
     /// Its name, which a named argument gives.
@@ -112,7 +112,8 @@ const fn p(name: &'static str, kind: Kind) -> Parameter {
 const EDGES: Parameter = p("EDGES", Kind::Edges);
 const VERTICES: Parameter = p("VERTICES", Kind::Vertices);
 const START: Parameter = p("START", Kind::Start);
-const COST: Parameter = p("COST", Kind::Cost);
+/// The cost column of a weighted algorithm, which a PTF names by its value.
+pub(crate) const COST: Parameter = p("COST", Kind::Cost);
 const SEED: Parameter = p("SEED", Kind::Count);
 const ITERATIONS: Parameter = p("ITERATIONS", Kind::Count);
 const TOLERANCE: Parameter = p("TOLERANCE", Kind::Number);
@@ -147,7 +148,7 @@ impl Algorithm {
         ALGORITHMS.into_iter().find(|a| a.name() == name)
     }
 
-    /// Its parameters, in order: the edges first, the vertices last.
+    /// Its parameters in order, the edges first and the vertices last.
     pub fn parameters(self) -> &'static [Parameter] {
         match self {
             Algorithm::PageRank => &[EDGES, DAMPING, ITERATIONS, TOLERANCE, VERTICES],
@@ -209,8 +210,13 @@ impl Arguments {
     }
 
     /// The number of `name`, else `default`.
-    fn number(&self, name: &str, default: f64) -> f64 {
-        self.get(name).and_then(Value::as_f64).unwrap_or(default)
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -301 if it is given and not a number.
+    fn number(&self, algorithm: Algorithm, name: &str, default: f64) -> Result<f64> {
+        let Some(v) = self.get(name) else { return Ok(default) };
+        v.as_f64().ok_or_else(|| super::invalid(algorithm.name(), name, "a number"))
     }
 
     /// The count of `name`, if given.
@@ -228,13 +234,20 @@ impl Arguments {
     }
 
     /// The count of `name` as a `u32`, else `default`.
+    ///
+    /// # Errors
+    ///
+    /// As `count`, and SQLCODE -301 with SQLSTATE 22003 past 32 bits.
     fn count_u32(&self, algorithm: Algorithm, name: &str, default: u32) -> Result<u32> {
-        Ok(self.count(algorithm, name)?.map_or(default, |c| u32::try_from(c).unwrap_or(u32::MAX)))
+        let Some(c) = self.count(algorithm, name)? else { return Ok(default) };
+        u32::try_from(c).map_err(|_| {
+            super::invalid(algorithm.name(), name, &format!("at most {}", u32::MAX)).with_state(SqlState::NUMERIC_VALUE_OUT_OF_RANGE)
+        })
     }
 }
 
-/// The rows of a run's table arguments: its edges, its vertices if
-/// given, and the edges' cost column if named.
+/// The rows of a run's table arguments. They are its edges, its vertices
+/// if given, and the edges' cost column if named.
 pub struct Input<'r> {
     /// The edges' rows, each's source and destination keys first.
     pub edges: &'r [Row],
@@ -244,8 +257,7 @@ pub struct Input<'r> {
     pub cost: Option<usize>,
 }
 
-/// What a run read and gave: the graph's vertices and edges and its
-/// result's rows.
+/// The sizes of the graph a run read, its vertices and its edges.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Sizes {
     /// The graph's vertices.
@@ -254,10 +266,10 @@ pub struct Sizes {
     pub edges: usize,
 }
 
-/// [GS §18] `algorithm` run on `input` with `arguments` under `control`:
-/// its result's rows, each a vertex's key and its value, or a pair's two
-/// keys and their similarity, in the order of the vertices' keys; and the
-/// graph's sizes.
+/// [GS §18] `algorithm` run on `input` with `arguments` under `control`.
+/// It gives its result's rows, each a vertex's key and its value, or a
+/// pair's two keys and their similarity, in the order of the vertices'
+/// keys. It gives the graph's sizes too.
 ///
 /// # Errors
 ///
@@ -308,9 +320,9 @@ fn directed<C: Cancel>(
         Algorithm::PageRank => {
             let defaults = PageRank::default();
             let p = PageRank {
-                damping: arguments.number(DAMPING.name, defaults.damping),
+                damping: arguments.number(algorithm, DAMPING.name, defaults.damping)?,
                 iterations: arguments.count_u32(algorithm, ITERATIONS.name, defaults.iterations)?,
-                tolerance: arguments.number(TOLERANCE.name, defaults.tolerance),
+                tolerance: arguments.number(algorithm, TOLERANCE.name, defaults.tolerance)?,
             };
             keys.valued(pagerank(g, &p, control)?.ranks.into_iter().map(|r| Some(real(r))))
         }
@@ -352,9 +364,9 @@ fn undirected<C: Cancel>(
         Algorithm::Louvain => {
             let defaults = Louvain::default();
             let p = Louvain {
-                resolution: arguments.number(RESOLUTION.name, defaults.resolution),
+                resolution: arguments.number(algorithm, RESOLUTION.name, defaults.resolution)?,
                 levels: arguments.count_u32(algorithm, LEVELS.name, defaults.levels)?,
-                tolerance: arguments.number(TOLERANCE.name, defaults.tolerance),
+                tolerance: arguments.number(algorithm, TOLERANCE.name, defaults.tolerance)?,
                 seed: arguments.count(algorithm, SEED.name)?.unwrap_or(defaults.seed),
             };
             keys.labelled(&louvain(u, &p, control)?.labels)
@@ -367,7 +379,7 @@ fn undirected<C: Cancel>(
         Algorithm::KCore => keys.valued(k_core(u, control)?.into_iter().map(|k| Some(count(u64::from(k))))),
         Algorithm::Jaccard => {
             let top_k = arguments.count(algorithm, TOP_K.name)?.map(|k| usize::try_from(k).unwrap_or(usize::MAX));
-            let p = Jaccard { top_k, threshold: arguments.number(THRESHOLD.name, Jaccard::default().threshold) };
+            let p = Jaccard { top_k, threshold: arguments.number(algorithm, THRESHOLD.name, Jaccard::default().threshold)? };
             keys.paired(jaccard(u, &p, control)?)
         }
         Algorithm::PageRank | Algorithm::Wcc | Algorithm::Scc | Algorithm::BfsLevels | Algorithm::Sssp | Algorithm::Betweenness => {

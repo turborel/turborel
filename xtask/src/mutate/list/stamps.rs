@@ -1,6 +1,7 @@
-//! Mutations of the creation and last-altered timestamps of Feature T011:
-//! the instant a definition is stamped with, logged with it and kept in
-//! the catalog's image, and what the views show (RULES.md R-TEST-9, D37).
+//! Mutations of the creation and last-altered timestamps of Feature T011
+//! cover the instant a definition is stamped with, logged with it and
+//! kept in the catalog's image, and what the views show (RULES.md
+//! R-TEST-9, D37).
 
 use super::{Mutation, Package};
 
@@ -67,7 +68,7 @@ pub const STAMPS: [Mutation; 7] = [
         package: Package::Core,
         breaks: "ALTER XQUERY MODULE moves a registered XQuery module's creation timestamp too",
         file: "src/db/definitions/xquery_modules/alter.rs",
-        original: "        desc.stamps.created = old.stamps.created;",
+        original: "        desc.stamps.created = created;",
         replacement: "",
         integration: &[],
         unit: &["db::definitions::xquery_modules::tests::alter_xquery_module_moves_last_altered_alone"],

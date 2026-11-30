@@ -1,10 +1,10 @@
-//! The mutations of window functions (RULES.md R-TEST-9): the ranks and
-//! peers, each bound of ROWS, RANGE and GROUPS, nulls of RANGE and the
-//! direction of its offset, the exclusion, the pointers begun again for
-//! each partition, the frame that grows, the order a tree of states is
-//! merged in, the clamped day, 22013, the Syntax Rules, the partitioning
-//! collation, the sort of the input, DISTINCT of a grouped query, and the
-//! WINDOW clause read after a table.
+//! The mutations of window functions (RULES.md R-TEST-9) cover the ranks
+//! and peers, each bound of ROWS, RANGE and GROUPS, nulls of RANGE and
+//! the direction of its offset, the exclusion, the pointers begun again
+//! for each partition, the frame that grows, the order a tree of states
+//! is merged in, the clamped day, 22013, the Syntax Rules, the
+//! partitioning collation, the sort of the input, DISTINCT of a grouped
+//! query, and the WINDOW clause read after a table.
 
 use super::{Mutation, Package};
 
@@ -144,9 +144,9 @@ pub const WINDOWS: [Mutation; 21] = [
         name: "window-tree-merged-out-of-order",
         package: Package::Core,
         breaks: "a tree of states merges a range's last states last to first",
-        file: "src/exec/window/aggregate.rs",
-        original: "        later.get(..count).unwrap_or_default().iter().rev().try_for_each(|&at| take(at))?;",
-        replacement: "        later.get(..count).unwrap_or_default().iter().try_for_each(|&at| take(at))?;",
+        file: "src/exec/window/states.rs",
+        original: "            later.get(..count).unwrap_or_default().iter().rev().try_for_each(|&at| take(at))?;",
+        replacement: "            later.get(..count).unwrap_or_default().iter().try_for_each(|&at| take(at))?;",
         integration: &[],
         unit: &["exec::window::aggregate::tests::frames_that_move_are_their_rows_values_7_15"],
     },

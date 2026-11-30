@@ -1,6 +1,6 @@
 //! The mutations of the result type of values brought together (RULES.md
-//! R-TEST-9, D396): numbers of one type written alike shown by the name
-//! of a type computed.
+//! R-TEST-9, D396) cover numbers of one type written alike shown by the
+//! name of a type computed.
 
 use super::super::{Mutation, Package};
 

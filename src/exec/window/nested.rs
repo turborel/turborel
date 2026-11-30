@@ -1,11 +1,11 @@
-//! [ISO/IEC 9075-2:2023 §6.11 GR] Nested window functions, run: the
+//! [ISO/IEC 9075-2:2023 §6.11 GR] Nested window functions, run as the
 //! argument of a window function's set function that holds them, over
 //! each row's frame. Each row's places hold the input's columns the
 //! argument reads, of its own row or another's, in place of the argument.
 //! A context row of the input's width, holding those columns of the
 //! frame's row R2 and after them each nested function's value, inner
 //! first, is what the argument and each default are evaluated over
-//! unchanged; a value expression is evaluated over the columns of the row
+//! unchanged. A value expression is evaluated over the columns of the row
 //! its marker and offset give instead [GR4e ii].
 //!
 //! An argument of no marker of the current row R1 or of its frame
@@ -29,7 +29,7 @@ use crate::spill::ListSpace;
 use crate::storage::Row;
 use crate::value::{Decimal, Value};
 
-/// The frame a precomputed argument is found of: none, as no marker of
+/// The frame a precomputed argument is found of, none, as no marker of
 /// such an argument reads it.
 const NO_FRAME: Ranges = [EMPTY, EMPTY, EMPTY];
 
@@ -39,17 +39,17 @@ const NO_FRAME: Ranges = [EMPTY, EMPTY, EMPTY];
 pub(super) struct Shape {
     /// The input's columns its expressions read, in order.
     used: Vec<usize>,
-    /// The input's width: where the nested functions' values begin in a
+    /// The input's width, where the nested functions' values begin in a
     /// context row.
     width: usize,
     /// Of each nested function, the rows its `<row marker delta>` moves
-    /// its marker by, 0 if none is written; none if its offset is null.
+    /// its marker by, 0 if none is written, or none if its offset is null.
     deltas: Vec<Option<i128>>,
 }
 
 impl Shape {
     /// That of `call` over rows of `width` columns, its offsets evaluated
-    /// once [§7.15 GR5b]; none if it holds no nested window function.
+    /// once [§7.15 GR5b], or none if it holds no nested window function.
     ///
     /// # Errors
     ///
@@ -85,8 +85,8 @@ impl Shape {
     }
 }
 
-/// \[GR4d\] The rows the offset of `n` moves its marker by: less if after a
-/// minus sign; none if null.
+/// \[GR4d\] The rows the offset of `n` moves its marker by, less if after a
+/// minus sign, or none if null.
 fn delta(n: &Nested, runner: &Runner) -> Result<Option<i128>> {
     let Some((minus, offset)) = &n.delta else { return Ok(Some(0)) };
     let by = eval(offset, &Vec::new(), runner)?;
@@ -102,14 +102,14 @@ fn delta(n: &Nested, runner: &Runner) -> Result<Option<i128>> {
 }
 
 /// Whether an argument holding `nested` is of the frame's row and its
-/// partition alone: no marker is of the current row or of its frame.
+/// partition alone, as no marker is of the current row or of its frame.
 fn alone(nested: &[Nested]) -> bool {
     !nested.iter().any(|n| n.marker.of_current())
 }
 
 /// \[DESIGN\] How many more segments of a partition's places a call
-/// holding `nested` keeps at once than a set function: one for each
-/// VALUE_OF's row; and of an argument computed once, its list's in memory
+/// holding `nested` keeps at once than a set function, one for each
+/// VALUE_OF's row, and of an argument computed once, its list's in memory
 /// and its reader's, as its reader of each row is let go by then.
 pub(super) fn readers(nested: &[Nested]) -> usize {
     let values = nested.iter().filter(|n| n.value.is_some()).count();
@@ -138,7 +138,7 @@ impl<'a> Context<'a> {
     }
 
     /// \[GR1\] The argument `arg` at R2, the `r2`th row of `part`, of the
-    /// frame `frame` of R1, the `r1`th: each nested function's value
+    /// frame `frame` of R1, the `r1`th, each nested function's value
     /// found, inner first, then the argument.
     fn argument(&mut self, arg: &Expr, (r1, r2, frame): (usize, usize, &Ranges), part: &mut Partition, runner: &Runner) -> Result<Value> {
         let own = columns(self.walker.get(&mut part.keys, r2)?, self.slot, self.shape.taken())?.to_vec();
@@ -162,7 +162,7 @@ impl<'a> Context<'a> {
     }
 
     /// [ISO/IEC 9075-2:2023 §10.9 GR4] Whether the set function of the
-    /// filter `filter` takes R2, the `r2`th row of `part`: the filter, of
+    /// filter `filter` takes R2, the `r2`th row of `part`, as the filter, of
     /// R2's columns, true of it, or none written.
     fn admits(&mut self, filter: Option<&Cond>, r2: usize, part: &mut Partition, runner: &Runner) -> Result<bool> {
         let Some(c) = filter else { return Ok(true) };
@@ -189,7 +189,7 @@ impl<'a> Context<'a> {
     }
 }
 
-/// The `taken` values of `placed` from `slot` on: the columns of its row
+/// The `taken` values of `placed` from `slot` on, the columns of its row
 /// a call reads.
 fn columns(placed: &Placed, slot: usize, taken: usize) -> Result<&[Value]> {
     placed.values.get(slot..slot.saturating_add(taken)).ok_or_else(|| broken("a window's row has not the columns its argument reads"))
@@ -205,7 +205,7 @@ fn put(row: &mut Row, used: &[usize], values: &[Value]) -> Result<()> {
 
 /// [GR2, GR3b] The window partition row number of `marker`'s row, from 1,
 /// R1 the `r1`th row and R2 the `r2`th of a partition of `len` rows, in
-/// the frame `frame` of R1: its first and last rows those of its first
+/// the frame `frame` of R1, its first and last rows those of its first
 /// and last ranges not empty, as exclusion leaves them.
 fn row_number(marker: Marker, (r1, r2): (usize, usize), frame: &Ranges, len: usize) -> Result<usize> {
     let empty = || broken("a nested window function evaluated in an empty frame");
@@ -221,7 +221,7 @@ fn row_number(marker: Marker, (r1, r2): (usize, usize), frame: &Ranges, len: usi
 }
 
 /// [GR4d, GR4e i] The place, from 0, of row M, the row `number` moved by
-/// `delta`, in a partition of `len` rows: none if the offset is null (no
+/// `delta`, in a partition of `len` rows, or none if the offset is null (no
 /// `delta`), M is below 1 or past `len`.
 fn place(number: usize, delta: Option<i128>, len: usize) -> Option<usize> {
     let m = i128::try_from(number).ok()?.checked_add(delta?)?;
@@ -245,21 +245,21 @@ enum Way<'a> {
     /// Its argument computed once for each row, into `own`, and the set
     /// function run over that.
     Alone { framed: Framed<'a>, own: Partition },
-    /// Its argument computed for each row of each frame, by `context`; a
-    /// DISTINCT one's values kept in a bag of `work`; the last frame and
+    /// Its argument computed for each row of each frame, by `context`, a
+    /// DISTINCT one's values kept in a bag of `work`, and the last frame and
     /// its value and nulls, reused if `cached`.
     Walked { context: Context<'a>, arg: &'a Expr, work: Work, cached: bool, last: Option<(Ranges, Value, bool)> },
 }
 
 impl<'a> Nest<'a> {
     /// The set function of `call`, of `shape`, over the frames `bounds`
-    /// finds of `part`, its values from `slot` on; an argument computed
+    /// finds of `part`, its values from `slot` on, an argument computed
     /// once held in `keyed` and given a tree of states of at most `tree`
     /// bytes, a DISTINCT one's values kept in `work`.
     ///
     /// # Errors
     ///
-    /// The spill area's; the argument's evaluation's; the set function's.
+    /// The spill area's, the argument's evaluation's, or the set function's.
     pub(super) fn new(
         (call, shape): (&'a WindowCall, &'a Shape),
         (bounds, slot): (&Bounds, usize),
@@ -296,7 +296,7 @@ impl<'a> Nest<'a> {
     ///
     /// # Errors
     ///
-    /// The spill area's; the argument's evaluation's; the set function's.
+    /// The spill area's, the argument's evaluation's, or the set function's.
     pub(super) fn value(&mut self, frame: Ranges, row: usize, part: &mut Partition, runner: &Runner) -> Result<(Value, bool)> {
         let (context, arg, work, cached, last) = match &mut self.way {
             Way::Alone { framed, own } => return framed.value(frame, own),
@@ -325,7 +325,7 @@ impl<'a> Nest<'a> {
     }
 }
 
-// Unit tests: nested window functions against their General Rules by
+// Unit tests of nested window functions against their General Rules by
 // hand, over random partitions and frames (RULES.md R-TEST-1, R-TEST-5).
 #[cfg(test)]
 mod tests;

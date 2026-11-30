@@ -1,11 +1,11 @@
 //! [ISO/IEC 9075-2:2023 §7.15 GR3, GR4; §10.10 GR1e ii 1] Where a batch's
-//! rows begin a window partition or a peer group (RULES.md D560): of their
-//! normal keys, the partitioning's then the ordering's, each row's bytes
-//! compared with the row's before it by `Kernels::boundaries`, of the
-//! partitioning's bytes for partitions and of all for peers; the values
-//! compared only where a string was cut short in its key, or where the
-//! keys have no normal form. A batch's first row is compared with the
-//! last of the batch before: by bytes if both are of the sort's one
+//! rows begin a window partition or a peer group (RULES.md D560). It is
+//! found of their normal keys, the partitioning's then the ordering's, each
+//! row's bytes compared with the row's before it by `Kernels::boundaries`,
+//! of the partitioning's bytes for partitions and of all for peers. The
+//! values are compared only where a string was cut short in its key, or
+//! where the keys have no normal form. A batch's first row is compared with
+//! the last of the batch before, by bytes if both are of the sort's one
 //! layout, else by their values.
 
 use crate::exec::sort::{RunKeys, alike_cells};
@@ -13,7 +13,7 @@ use crate::kernels::Kernels;
 use crate::logical::SortKey;
 use crate::storage::{Batch, Column};
 
-/// The last row read of a window's input: a batch of it alone, and its
+/// The last row read of a window's input, a batch of it alone, and its
 /// key if of the sort's one layout.
 pub(in crate::exec::window) struct Last {
     pub(in crate::exec::window) row: Batch,
@@ -32,7 +32,7 @@ impl Last {
     }
 }
 
-/// The keys of a window: its partitioning's, then those and its ordering's.
+/// The keys of a window, its partitioning's, then those and its ordering's.
 pub(in crate::exec::window) type Sorted<'a> = (&'a [SortKey], &'a [SortKey]);
 
 /// Of each row of `batch`, whether it begins a partition and whether it
@@ -88,7 +88,7 @@ fn set_bits(words: &[u64], flags: &mut [bool]) {
 
 /// Of rows whose partitioning's bytes are equal, of a key with a string
 /// cut short, whether they begin a partition or a peer group, by their
-/// values: equal bytes may hide a difference past a string's cut, while
+/// values. Equal bytes may hide a difference past a string's cut, while
 /// bytes that differ always tell values apart.
 fn recheck(batch: &Batch, (parts, peers): (&mut [bool], &mut [bool]), sorted: Sorted<'_>) {
     for (r, (part, peer)) in parts.iter_mut().zip(peers.iter_mut()).enumerate().skip(1) {

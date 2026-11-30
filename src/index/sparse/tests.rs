@@ -1,5 +1,5 @@
-//! Inverted index method requirements: counted entries under projected
-//! keys, every entry once, bulk loads, options read and changed in place,
+//! Tests of the inverted index method's requirements. They cover counted
+//! entries under projected keys, every entry once, bulk loads, options read and changed in place,
 //! locators, refusals, top-k through the method's index, and approximate
 //! searches (`tests/nearest.rs`).
 
@@ -45,8 +45,8 @@ fn index() -> (SparseMethod, Arc<SparseIndex>) {
 }
 
 /// Verifies: [EXTENSION] (D85) Entries are counted under the hash of
-/// their vector: `rows` finds them by the vector, and by the projected key
-/// every vector shares finds every row; `Probe::All` gives each (projected
+/// their vector. `rows` finds them by the vector, and by the projected key
+/// every vector shares finds every row. `Probe::All` gives each (projected
 /// key, row) once, and each insert is taken back by one remove.
 #[test]
 fn entries_are_counted_under_projected_keys() {

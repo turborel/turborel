@@ -1,7 +1,7 @@
 //! \[EXTENSION\] The object of each host kind a starter project serves
-//! (RULES.md D229, D263): a host plug-in's, which the node names in
+//! (RULES.md D229, D263). It is a host plug-in's, which the node names in
 //! PLUGINS.HOST. The kinds a call or two serves do something small and
-//! whole; a kind that keeps what the database relies on (the log, the
+//! whole. A kind that keeps what the database relies on (the log, the
 //! catalog, spill, files, connections, keys, replication and the
 //! archive) refuses each call until its author writes it, which stops
 //! the node, so a starter never pretends to keep data.
@@ -16,7 +16,7 @@ macro_rules! refused {
     };
 }
 
-/// WIRE: a replica transport refusing each call.
+/// WIRE, a replica transport refusing each call.
 const WIRE: &str = concat!(
     "/// WIRE: how replicas reach each other, every call refused until it is written.\nstruct Wire;\n\n",
     "impl ReplicaTransport for Wire {\n",
@@ -27,7 +27,7 @@ const WIRE: &str = concat!(
     "}\n"
 );
 
-/// BOOK: a journal refusing each call.
+/// BOOK, a journal refusing each call.
 const BOOK: &str = concat!(
     "/// BOOK: the consensus journal's storage, every call refused until it is written.\nstruct Book;\n\n",
     "impl Journal for Book {\n",
@@ -42,7 +42,7 @@ const BOOK: &str = concat!(
     "}\n"
 );
 
-/// SHIP: a state transfer refusing each call.
+/// SHIP, a state transfer refusing each call.
 const SHIP: &str = concat!(
     "/// SHIP: how a replica's state is shipped, every call refused until it is written.\nstruct Ship;\n\n",
     "impl StateTransfer for Ship {\n",
@@ -55,7 +55,7 @@ const SHIP: &str = concat!(
     "}\n"
 );
 
-/// VOTE: a consensus refusing each step.
+/// VOTE, a consensus refusing each step.
 const VOTE: &str = concat!(
     "/// VOTE: the replication protocol, every step refused until it is written.\nstruct Vote;\n\n",
     "impl Consensus for Vote {\n",
@@ -64,7 +64,7 @@ const VOTE: &str = concat!(
     "    fn describe(&mut self) -> String {\n        \"VOTE, not written yet\".to_owned()\n    }\n}\n"
 );
 
-/// VAULT: an archive refusing each call.
+/// VAULT, an archive refusing each call.
 const VAULT: &str = concat!(
     "/// VAULT: where the log is archived and backups kept, refused until it is written.\nstruct Vault;\n\n",
     "impl Target for Vault {\n",
@@ -380,7 +380,7 @@ impl Job for Tidy {
     },
 ];
 
-/// SCANS: an eviction policy resisting scans, as its plug-in's setting
+/// SCANS, an eviction policy resisting scans, as its plug-in's setting
 /// ONCE weighs a page read once.
 const SCANS: &str = "/// SCANS: least recently used, a page read once evicted before one
 /// used again by as many intervals as the plug-in's setting ONCE says.
@@ -395,7 +395,7 @@ impl EvictionAdvisor for Scans {
 }
 ";
 
-/// FILES: the database's files, every call refused until it is written.
+/// FILES, the database's files, every call refused until it is written.
 const FILES: &str = "/// FILES: the database's files, every call refused until it is written.
 struct Store;
 

@@ -6,9 +6,9 @@
 //! offset vector has no spatial reference system, so one given loses its
 //! SRID and one returned is of SRID 0.
 
-use super::super::args::{Args, P, geom_out, lr_out, or_null, text, vectors_out};
+use super::super::args::{Args, P, geom_out, given, lr_out, or_null, text, vectors_out};
 use super::super::routine::{Routine, called, null_call};
-use super::super::{DESCRIPTION_LENGTH, NAME_LENGTH, TYPE_LENGTH};
+use super::super::{DESCRIPTION_LENGTH, NAME_LENGTH, REFERENT_TYPE_LENGTH};
 use super::{LATERAL, MEASURE, POSITION, REFERENT, VECTOR, VERTICAL};
 use crate::error::Result;
 use crate::geometry::model::Kind as GeomKind;
@@ -16,7 +16,7 @@ use crate::spatial::lr::{LatOffsetExp, LrValue, Referent, VectorOffsetExp, VerOf
 use crate::value::Value;
 
 const NAME: P = P::Text(NAME_LENGTH);
-const KIND: P = P::Text(TYPE_LENGTH);
+const KIND: P = P::Text(REFERENT_TYPE_LENGTH);
 const POINT: P = P::Geo(GeomKind::Point);
 const GEOMETRY: P = P::Geo(GeomKind::Geometry);
 const DESCRIPTION: P = P::Text(DESCRIPTION_LENGTH);
@@ -51,8 +51,7 @@ fn referent(a: &Args<'_>, (position, location): (Option<usize>, Option<usize>)) 
 
 /// The ST_LRMeasure at `at`, a null-call routine's argument.
 fn measure(a: &Args<'_>, at: usize) -> Result<crate::spatial::lr::LrMeasure> {
-    a.measure(at)?
-        .ok_or_else(|| crate::error::SqlError::new(crate::error::Code::Corrupt, "[DESIGN] a null-call routine was given the null value"))
+    given(a.measure(at)?)
 }
 
 /// The routines.
@@ -61,6 +60,9 @@ pub static ROUTINES: &[Routine] = &[
     null_call("ST_REFERENT", &[NAME, KIND], REFERENT, |a| referent(a, (None, None))),
     null_call("ST_REFERENT", &[NAME, KIND, POINT], REFERENT, |a| referent(a, (Some(2), None))),
     null_call("ST_REFERENT", &[NAME, KIND, POSITION], REFERENT, |a| referent(a, (None, Some(2)))),
+    // [§15.10.2 Description 8] calls this constructor null-call, but
+    // Descriptions 2, 4 and 6 pass it NULL and 8a tests for a null name, so
+    // it is read as called on null input.
     called("ST_REFERENT", &[NAME, KIND, POINT, POSITION], REFERENT, |a| referent(a, (Some(2), Some(3)))).reading(),
     // [§15.10.3 to §15.10.7] Its observers and mutators.
     null_call("ST_REFERENTNAME", &[REFERENT], NAME, |a| Ok(or_null(this(a)?.as_ref().map(Referent::referent_name), text))),
@@ -86,7 +88,7 @@ pub static ROUTINES: &[Routine] = &[
     // [§15.11] ST_LatOffsetExp.
     null_call("ST_LATOFFSETEXP", &[MEASURE], LATERAL, |a| lateral_out(Some(LatOffsetExp::new(measure(a, 0)?)))),
     null_call("ST_LATOFFSETEXP", &[MEASURE, GEOMETRY], LATERAL, |a| {
-        let g = a.geom(1, GeomKind::Geometry)?.ok_or_else(|| crate::error::SqlError::new(crate::error::Code::Corrupt, "[DESIGN] null"))?;
+        let g = given(a.geom(1, GeomKind::Geometry)?)?;
         lateral_out(Some(LatOffsetExp::with_geometry(measure(a, 0)?, g)))
     }),
     null_call("ST_LATOFFSETEXP", &[MEASURE, DESCRIPTION], LATERAL, |a| {
@@ -113,7 +115,7 @@ pub static ROUTINES: &[Routine] = &[
     // [§15.12] ST_VerOffsetExp.
     null_call("ST_VEROFFSETEXP", &[MEASURE], VERTICAL, |a| vertical_out(Some(VerOffsetExp::new(measure(a, 0)?)))),
     null_call("ST_VEROFFSETEXP", &[MEASURE, GEOMETRY], VERTICAL, |a| {
-        let g = a.geom(1, GeomKind::Geometry)?.ok_or_else(|| crate::error::SqlError::new(crate::error::Code::Corrupt, "[DESIGN] null"))?;
+        let g = given(a.geom(1, GeomKind::Geometry)?)?;
         vertical_out(Some(VerOffsetExp::with_geometry(measure(a, 0)?, g)))
     }),
     null_call("ST_VEROFFSETEXP", &[MEASURE, DESCRIPTION], VERTICAL, |a| {

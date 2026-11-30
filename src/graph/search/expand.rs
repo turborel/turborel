@@ -1,16 +1,17 @@
 //! \[DESIGN\] A breadth-first search's levels expanded a batch of states
-//! at a time: the hops of every vertex of the batch asked of the view at
-//! once (`GraphView::expand`), so a view over tables and an adjacency
-//! index reads them in one pass, not one vertex at a time. The states
-//! are then taken in the level's order, as before, so the search finds
-//! what it found.
+//! at a time. The hops of every vertex of the batch are asked of the view
+//! at once (`GraphView::expand`), so a view over tables and an adjacency
+//! index reads them in one pass, not one vertex at a time. The states are
+//! then taken in the level's order, so the search finds what it would
+//! find a vertex at a time.
 
 use super::states::States;
 use crate::error::Result;
 use crate::graph::run::Runner;
 
-/// \[DESIGN\] The states whose hops are found at once: enough to read an
-/// index's lists in order, few enough that their hops are not many.
+/// \[DESIGN\] The states whose hops are found at once. They are enough to
+/// read an index's lists in order, and few enough that their hops are not
+/// many (RULES.md D152).
 const EXPAND_BATCH: usize = 1024;
 
 /// Finds at once the hops of the vertices of `nodes`, states of `states`,

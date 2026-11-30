@@ -1,4 +1,4 @@
-//! Unit tests: which runs of a correlated subquery are read by the point
+//! Unit tests of which runs of a correlated subquery are read by the point
 //! read its plan kept is, and what each gives (RULES.md D900, R-TEST-1,
 //! R-TEST-8).
 
@@ -13,8 +13,8 @@ use crate::txn::NO_TRANSACTION;
 use crate::value::{CompOp, Decimal};
 
 /// A state whose table `A.U` (K INTEGER, W INTEGER) holds 200 rows, W a
-/// thousand more than K for each: K the primary key if `unique`, else
-/// indexed by `UK` and of 10 values; with the settings `set`.
+/// thousand more than K for each, with the settings `set`. K is the
+/// primary key if `unique`, else indexed by `UK` and of 10 values.
 fn state(unique: bool, set: &[(&str, Value)]) -> Arc<State> {
     let db = crate::db::Database::new();
     for (name, value) in set {
@@ -53,19 +53,20 @@ fn shown(rows: &SubqueryRows) -> String {
     format!("{:?}", rows.rows().unwrap().map(|r| r.unwrap()).collect::<Vec<_>>())
 }
 
-/// What the point read of `sq` gives `runner` for `outer`, as text; none
-/// if the run is not read so.
+/// What the point read of `sq` gives `runner` for `outer`, as text, or
+/// none if the run is not read so.
 fn pointed(runner: &Runner, sq: &Subquery, outer: &[Value]) -> Option<String> {
     runner.pointed(sq, outer, None).unwrap().map(|rows| shown(&rows))
 }
 
-/// Verifies: [DESIGN] RULES.md D900: a subquery whose plan is one probe of
+/// Verifies: [DESIGN] RULES.md D900. A subquery whose plan is one probe of
 /// a whole unique key is read by its point read from its second run, its
-/// first having kept the plan, and gives the row its plan gives: the row
-/// of its key, none of a key no row has, and of a limit of none, none. A
-/// decimal of another scale than its slot's is placed as it is. MC/DC
-/// pairs of reading so: a plan kept, read so, and none kept yet, not; a
-/// value of its slot's kind, read so, and a null or a string, not.
+/// first having kept the plan. It gives the row its plan gives, which is
+/// the row of its key, none of a key no row has, and none of a limit of
+/// none. A decimal of another scale than its slot's is placed as it is.
+/// MC/DC pairs of reading so. A plan kept is read so, and none kept yet is
+/// not. A value of its slot's kind is read so, and a null or a string is
+/// not.
 #[test]
 fn a_kept_unique_probe_is_read_as_a_point_read() {
     let st = state(true, &[]);
@@ -87,10 +88,10 @@ fn a_kept_unique_probe_is_read_as_a_point_read() {
     assert_eq!(shown(&runner.rows(&sq, &[Value::Null], None).unwrap()), "[]");
 }
 
-/// Verifies: [DESIGN] RULES.md D900: a plan that is no point read, a probe
-/// of a key that is not unique, kept once its runs agree, is not read so;
-/// nor is a unique key's with EXECUTOR.POINT_OPERATIONS OFF or with
-/// EXECUTOR.KEEP_SUBQUERY_PLANS OFF; each run gives its rows by its plan.
+/// Verifies: [DESIGN] RULES.md D900. A plan that is no point read, a probe
+/// of a key that is not unique, kept once its runs agree, is not read so.
+/// Nor is a unique key's with EXECUTOR.POINT_OPERATIONS OFF or with
+/// EXECUTOR.KEEP_SUBQUERY_PLANS OFF. Each run gives its rows by its plan.
 #[test]
 fn a_plan_that_is_no_point_read_is_run_by_the_executor() {
     let many = [("EXECUTOR.DECORRELATE_AFTER_RUNS", int(1_000_000))];
@@ -109,7 +110,7 @@ fn a_plan_that_is_no_point_read_is_run_by_the_executor() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D900, D793: the runner of a later execution
+/// Verifies: [DESIGN] RULES.md D900, D793. The runner of a later execution
 /// of a kept plan reads a subquery an earlier one settled by its point
 /// read from its first run, the plan kept shared with it, not copied.
 #[test]
@@ -126,7 +127,7 @@ fn a_later_execution_reads_by_the_point_read_an_earlier_one_kept() {
     assert_eq!(pointed(&alone, &sq, &[int(9)]), None, "a runner of no kept plan settles its own");
 }
 
-/// Verifies: [DESIGN] RULES.md D900: a probe of a unique key of two
+/// Verifies: [DESIGN] RULES.md D900. A probe of a unique key of two
 /// columns places each outer value at its own column's place, so the
 /// row read is the one whose key is the two values in their order.
 #[test]

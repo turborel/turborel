@@ -10,8 +10,9 @@
 //! preserved row that matches none keeps its binding, a FULL join's
 //! binding that of whichever side the row has. A side that reads none is
 //! then D's product with it, which gives the same rows as D on the
-//! preserved side alone would, at the product's cost. A join condition that can raise an error is left as it
-//! is, as it would then be judged on pairs of two bindings. A set
+//! preserved side alone would, at the product's cost. A join condition
+//! that can raise an error is left as it is, as it would then be judged on
+//! pairs of two bindings. A set
 //! operator's operands both take D, and compare its columns with the
 //! rest, as D ⋈ (T1 ∪ T2) is (D ⋈ T1) ∪ (D ⋈ T2), and so of EXCEPT and
 //! INTERSECT.

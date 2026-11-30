@@ -1,6 +1,6 @@
-//! Unit tests of `db/integrity/held.rs`: each effect and each check
-//! written and read back as it was; a record not one refused (RULES.md
-//! R-TEST-1, R-TEST-2).
+//! Unit tests of `db/integrity/held.rs`. Each effect and each check is
+//! written and read back as it was, and a record of neither is refused
+//! (RULES.md R-TEST-1, R-TEST-2).
 
 use super::*;
 use crate::error::Code;
@@ -22,9 +22,9 @@ fn again<T: Holdable>(item: &T) -> (T, Vec<u8>) {
     (T::read(&record, &TypeRegistry::default(), &SpilledLobs::new()).unwrap(), record)
 }
 
-/// Verifies: [DESIGN] RULES.md D38, `Holdable for Effect`: each effect a
+/// Verifies: [DESIGN] RULES.md D38, `Holdable for Effect`. Each effect a
 /// statement did is read back from its record as it was, and counts its
-/// old row in its bytes; a record of no effect, or with bytes past it, is
+/// old row in its bytes. A record of no effect, or with bytes past it, is
 /// SQLCODE -916.
 #[test]
 fn effects_are_read_back() {
@@ -49,9 +49,9 @@ fn effects_are_read_back() {
     assert_eq!(Effect::read(&longer, &TypeRegistry::default(), &SpilledLobs::new()).err().map(|e| e.code), Some(Code::Corrupt));
 }
 
-/// Verifies: [DESIGN] RULES.md D38, `Holdable for Check`: each check of a
+/// Verifies: [DESIGN] RULES.md D38, `Holdable for Check`. Each check of a
 /// constraint is read back from its record as it was, a NO ACTION check's
-/// row id or none among them; a record of no check is SQLCODE -916.
+/// row id or its lack among them. A record of no check is SQLCODE -916.
 #[test]
 fn checks_are_read_back() {
     let checks = [
@@ -82,9 +82,9 @@ fn checks_are_read_back() {
     assert_eq!(Check::read(&unknown, &TypeRegistry::default(), &SpilledLobs::new()).err().map(|e| e.code), Some(Code::Corrupt));
 }
 
-/// Of an assertion's check, and of its rows', `checks`: each row's read
-/// back with its table and id, and the row before it, if kept, each name
-/// and row counted among its bytes.
+/// Checks `checks`, an assertion's check and its rows' checks. Each row's
+/// check is read back with its table and id, and the row before it if
+/// kept. Each name and row is counted among its bytes.
 fn asserted_rows_are_read_back(checks: &[Check]) {
     let (Check::AssertedRow { table, id, before, .. }, _) = again(&checks[1]) else { panic!("not an asserted row") };
     assert_eq!((table, id, before.is_none()), (named("T"), 4_u64, true));
@@ -92,4 +92,15 @@ fn asserted_rows_are_read_back(checks: &[Check]) {
     let (Check::AssertedRow { id: kept, before: was, .. }, _) = again(&checks[2]) else { panic!("not an asserted row") };
     assert_eq!((kept, format!("{was:?}")), (5_u64, format!("{:?}", Some(old()))));
     assert!(checks[2].bytes() > checks[1].bytes(), "the row before counted");
+}
+
+/// Verifies: [DESIGN] RULES.md D38. A regression test. A column past
+/// `u32::MAX` of an update is read back as it was. Its record cut it to
+/// `u32::MAX` before.
+#[test]
+fn a_column_past_u32_is_read_back() {
+    let far = usize::try_from(u64::from(u32::MAX).saturating_add(1)).unwrap_or(usize::MAX);
+    let effect = Effect::Updated { table: named("T"), id: 1, old: old(), columns: vec![far] };
+    let (Effect::Updated { columns, .. }, _) = again(&effect) else { panic!("not updated") };
+    assert_eq!(columns, vec![far]);
 }

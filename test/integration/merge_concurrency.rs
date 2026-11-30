@@ -67,10 +67,10 @@ fn merging(clause: &str) -> String {
 /// version, its SET values computed from it, so no update is lost; no
 /// longer one, it is left alone and its source row not inserted, the
 /// MERGE completing successfully. MC/DC of the check, ON and the clause's
-/// condition both true of the committed version: both true, updated from
-/// 11 to 111; ON true and the condition (T.V = 10) false, left alone, for
-/// UPDATE and DELETE; ON false (K now 7), left alone; the row deleted,
-/// left alone.
+/// condition both true of the committed version. Both true, it is updated
+/// from 11 to 111. ON true and the condition (T.V = 10) false, it is left
+/// alone, for UPDATE and DELETE. ON false (K now 7), it is left alone. The
+/// row deleted, it is left alone.
 #[test]
 fn a_row_changed_meanwhile_is_checked_again_14_12() {
     let increment = "UPDATE T SET V = V + 1 WHERE K = 1";

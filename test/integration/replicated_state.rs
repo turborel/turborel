@@ -1,8 +1,8 @@
-//! Replicated state (RULES.md D57): all of a database's durable state is
+//! Replicated state (RULES.md D57). All of a database's durable state is
 //! in its log, its catalog, or the durable files its file manager knows.
 //! Every kind of log record, listed in `record::KINDS`, is written by a
 //! statement, and recovery, which is the database's replay of its log,
-//! makes again from it what the statement did: a database crashed after
+//! makes again from it what the statement did. A database crashed after
 //! the statement and recovered holds the same rows, index entries and
 //! Information Schema as before the crash. Every durable file the file
 //! manager registers is in the database's export manifest, or carried by
@@ -25,7 +25,7 @@ use crate::common::{Scratch, after_crash, contents, exec, number, os, rows};
 use crate::file_manager::keeping;
 use crate::table_settings::{Calls, Noted};
 
-/// The users whose sessions the state is read through: the schemas'
+/// The users whose sessions the state is read through, the schemas'
 /// owners, and the database's owner, once set, who alone sees USERS.
 const READERS: [&str; 3] = ["APP", "B", "U"];
 
@@ -40,7 +40,7 @@ fn open(dir: &Path) -> (Database, Opened) {
     (db, opened)
 }
 
-/// Schema APP: T, with a UNIQUE key, a B-link index and one of "noted", 10
+/// Schema APP holds T, with a UNIQUE key, a B-link index and one of "noted", 10
 /// rows committed.
 fn base(db: &Database) {
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL UNIQUE, V CHAR(10))").unwrap();
@@ -118,11 +118,14 @@ const WRITERS: [Writer; 26] = [
         kind: 15,
         run: |db| {
             // Versions a reader may still see, awaiting collection as the
-            // checkpoint is taken: their index entries are logged.
+            // checkpoint is taken, so their index entries are logged.
             let reader = db.session("APP");
-            assert_eq!(rows(&reader, "SELECT COUNT(*) FROM T WHERE K < 5").map(|r| r.len()), Ok(1), "a snapshot, held open");
+            let before = rows(&reader, "SELECT V FROM T WHERE K < 5").unwrap();
+            assert!(!before.is_empty() && before.iter().all(|v| v.trim_end() != "later"), "a snapshot, held open: {before:?}");
             committed(db, &["UPDATE T SET V = 'later' WHERE K < 5"]);
             db.checkpoint().unwrap();
+            let after = rows(&reader, "SELECT V FROM T WHERE K < 5").unwrap();
+            assert!(after.len() == before.len() && after.iter().all(|v| v.trim_end() == "later"), "committed since: {after:?}");
             reader.commit().unwrap();
         },
     },
@@ -151,7 +154,7 @@ const WRITERS: [Writer; 26] = [
         kind: 23,
         run: |db| {
             // A large object a reader may still see, awaiting collection
-            // as the checkpoint is taken: its objects are logged.
+            // as the checkpoint is taken, so its objects are logged.
             large_object(db, "M");
             let reader = db.session("APP");
             assert_eq!(rows(&reader, "SELECT CHAR_LENGTH(C) FROM M").unwrap(), ["300000"], "a snapshot, held open");
@@ -228,10 +231,10 @@ fn kinds_logged(dir: &Path) -> Vec<u8> {
     log.read_from(Lsn(0)).map(|read| Record::decode(&read.unwrap().1, &TypeRegistry::default()).unwrap().change.kind()).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D57, D25, the coverage of record kinds: for
+/// Verifies: [DESIGN] RULES.md D57, D25 (the coverage of record kinds). For
 /// every kind `record::KINDS` lists, a statement writes a record of it,
 /// and a database crashed after it and recovered, by the replay of its
-/// log, holds what it held before the crash: each table's rows, each
+/// log, holds what it held before the crash, as each table's rows, each
 /// index's entries, and the Information Schema, its definitions, settings
 /// and users among them; the statements listed cover every kind.
 #[test]
@@ -276,11 +279,11 @@ fn on_disk(dir: &Path) -> Vec<PathBuf> {
     found
 }
 
-/// Verifies: [DESIGN] RULES.md D57, D56, the file manager's check: after
+/// Verifies: [DESIGN] RULES.md D57, D56 (the file manager's check). After
 /// statements writing every kind of record but a second user's, a plug-in's table keeping a
 /// file of its own, and a checkpoint, every file INFORMATION_SCHEMA.FILES
 /// shows of CLASS DURABLE is in the export manifest, but the log's and the
-/// catalog's, which their own stores carry (no export hook is declared);
+/// catalog's, which their own stores carry;
 /// each file in the directory on disk is listed, of those classes' kinds,
 /// or the directory's lock; each listed has its length on disk and its
 /// owner, the plug-in's own file the plug-in's; a file of no kind the
@@ -295,7 +298,7 @@ fn every_durable_file_is_exported() {
     db.register_index_method(Box::new(Noted(BTreeMethod::in_memory(), Calls::default()))).unwrap();
     db.open_files(&os(), &dir, &OpenOptions::default()).unwrap();
     base(&db);
-    // Each once, in an order they all run in: the index altered before it
+    // Each once, in an order they all run in. The index is altered before it
     // is dropped; the user made by the owner's statement alone.
     let order = WRITERS.iter().filter(|w| w.kind != 10 && w.kind != 16).chain(WRITERS.iter().filter(|w| w.kind == 10));
     for writer in order {

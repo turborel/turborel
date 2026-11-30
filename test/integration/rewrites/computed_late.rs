@@ -18,10 +18,10 @@ fn from_fetch(s: &Session, sql: &str, part: &str) -> Vec<String> {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR6, GR7]; [DESIGN] RULES.md
-/// D1306, D15: a query that sorts by columns of its select list and
+/// D1306, D15. A query that sorts by columns of its select list and
 /// keeps the first rows gives the same rows in the same order with the
 /// expressions of its select list that cannot raise computed after the
-/// FETCH FIRST, of either store, by batches and row by row: of a
+/// FETCH FIRST, of either store, by batches and row by row. It does so of a
 /// grouping and of a table's rows; a constant; an expression written
 /// before the sort key, and ones that read the sort key, two columns and
 /// columns not selected; with OFFSET, WITH TIES and a percentage; beside
@@ -48,7 +48,7 @@ fn expressions_of_the_select_list_are_computed_of_the_rows_kept() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1306, D1305: below its FETCH FIRST, the
+/// Verifies: [DESIGN] RULES.md D1306, D1305. Below its FETCH FIRST, the
 /// plan of a grouping by a column and expressions of it is the plan of
 /// the query that counts by the column alone, optimized and physical, so
 /// the grouping's first groups are kept as that query keeps them.
@@ -66,8 +66,8 @@ fn the_plan_below_the_fetch_first_is_the_one_of_the_columns_alone() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §7.17]; [DESIGN] RULES.md D1306, D15:
-/// the rule leaves a select list sorted by one of its expressions; one
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17]; [DESIGN] RULES.md D1306, D15.
+/// The rule leaves a select list sorted by one of its expressions; one
 /// whose only expression may raise; one of column references alone; one
 /// under FETCH FIRST with no sort; and one sorted with no FETCH FIRST.
 #[test]

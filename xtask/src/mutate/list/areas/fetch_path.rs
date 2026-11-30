@@ -1,7 +1,7 @@
 //! The mutations of a row's fetch by its id (RULES.md R-TEST-9, D950,
-//! D954 to D956): a key found in a leaf's bytes, the leaf found through
-//! the inner nodes' copies, the snapshot of a transaction whose reads
-//! are not checked, and an integer key written straight.
+//! D954 to D956) cover a key found in a leaf's bytes, the leaf found
+//! through the inner nodes' copies, the snapshot of a transaction whose
+//! reads are not checked, and an integer key written straight.
 
 use super::super::{Mutation, Package};
 

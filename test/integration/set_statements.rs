@@ -1,4 +1,4 @@
-//! The SET statements of a session [ISO/IEC 9075:1992 §14.1, §16.1, §16.2]:
+//! The SET statements of a session [ISO/IEC 9075:1992 §14.1, §16.1, §16.2].
 //! SET TRANSACTION, the modes of the next transaction; SET CATALOG, of the
 //! one catalog; and SET SCHEMA, the default schema of unqualified names.
 //! And SET of a setting (RULES.md D36), its refusals told in words.
@@ -21,7 +21,7 @@ fn state(s: &Session, sql: &str) -> String {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §14.1, §4.28, §13.6-§13.10 GR1,
-/// §12.3 GR6c v]: SET TRANSACTION sets the modes of the next transaction
+/// §12.3 GR6c v]. SET TRANSACTION sets the modes of the next transaction
 /// alone, and is refused while one is active; a READ ONLY one reads, but
 /// changes no data or schema (SQLSTATE 25000); one begun with no SET
 /// TRANSACTION before it is READ WRITE and READ COMMITTED.
@@ -53,7 +53,7 @@ fn set_transaction_sets_the_next_transaction_14_1() {
     assert_eq!(count(&s, "SELECT ID FROM T WHERE ID = 9"), 0);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §14.1 SR1-SR5, GR2, GR5]: the
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §14.1 SR1-SR5, GR2, GR5]. The
 /// modes each written once; READ UNCOMMITTED implies READ ONLY and is not
 /// with READ WRITE; every level is taken, each run as SERIALIZABLE; a
 /// `<diagnostics size>` is exact with scale 0, and at least 1 (SQLSTATE
@@ -97,7 +97,7 @@ fn transaction_modes_are_checked_14_1() {
     assert_eq!(mode("SET TRANSACTION READ WRITE"), write(IsolationLevel::ReadCommitted), "the refused ones changed nothing");
 }
 
-/// Verifies: [EXTENSION] RULES.md D29: TRANSACTION.ISOLATION is the level of
+/// Verifies: [EXTENSION] RULES.md D29. TRANSACTION.ISOLATION is the level of
 /// a transaction that names none, READ COMMITTED by default where
 /// [ISO/IEC 9075:1992 §14.1 SR2] says SERIALIZABLE; it holds from the next
 /// transaction, a session's own over the database's and SET TRANSACTION over
@@ -131,12 +131,12 @@ fn transaction_isolation_is_the_level_of_one_that_names_none() {
     assert_eq!(level(&s), TransactionMode { access: AccessMode::ReadOnly, isolation: IsolationLevel::ReadUncommitted }, "§14.1 SR4");
 
     let refused = s.set_setting("TRANSACTION.ISOLATION", &word("SOMETIMES"));
-    assert!(refused.is_err(), "no level");
+    assert_eq!(refused.err().map(|e| e.code), Some(Code::Api), "no level");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §16.2, §4.30]: SET SCHEMA sets
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §16.2, §4.30]. SET SCHEMA sets
 /// the schema of the unqualified names of the statements after it, the
-/// session's authorization identifier's until then: its value without the
+/// session's authorization identifier's until then. It takes its value without the
 /// spaces around it, a `<schema name>`, a regular `<identifier>` in upper
 /// case, perhaps qualified by the catalog's name, given by a literal or a
 /// parameter. Privileges stay the session's user's, and CURRENT_USER; a
@@ -182,7 +182,7 @@ fn set_schema_qualifies_unqualified_names_16_2() {
     assert_eq!(rows(&s, "SELECT K FROM T"), expected(&["7"]), "a delimited identifier, by a parameter");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §16.1 SR1, GR2; §5.4 SR20]:
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §16.1 SR1, GR2; §5.4 SR20].
 /// SET CATALOG of the one catalog's name, in any case and padded,
 /// succeeds; of another's, or of no identifier, is refused with SQLSTATE
 /// 3D000; of a number, as a Syntax Rule broken. It begins no transaction.
@@ -199,7 +199,7 @@ fn set_catalog_names_the_one_catalog_16_1() {
     assert_eq!(exec(&s, "SET CATALOG 1").err(), Some(Code::SyntaxRule), "SR1");
 }
 
-/// Verifies: [EXTENSION]; [DESIGN] RULES.md D36: a value a setting does
+/// Verifies: [EXTENSION]; [DESIGN] RULES.md D36. A value a setting does
 /// not take is refused (SQLCODE -301), saying what it takes as
 /// INFORMATION_SCHEMA.SETTINGS shows it, and the value as SQL writes it;
 /// so is a name nothing is registered under, in SET DATABASE.
@@ -215,7 +215,7 @@ fn a_value_refused_is_told_in_words() {
     assert_eq!(told("SET MEMORY.WORK_BYTES = 'big'"), "MEMORY.WORK_BYTES takes INTEGER FROM 65536 TO 9223372036854775807, not 'big'");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1 GR6b iii, iv]: a
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1 GR6b iii, iv]. A
 /// `<schema definition>` is an SQL-schema statement, so it is refused in a
 /// READ ONLY transaction (SQLCODE -917), the one active or the one SET
 /// TRANSACTION makes next; in one READ WRITE, it is made.
@@ -231,4 +231,24 @@ fn a_read_only_transaction_defines_no_schema_20_1() {
     assert_eq!(defined("CREATE SCHEMA ACTIVE_ONE"), Some(Code::TransactionState), "the active");
     s.rollback().unwrap();
     assert_eq!(defined("CREATE SCHEMA WRITTEN"), None);
+}
+
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.17 GR12]. A regression
+/// test. CREATE INDEX, DROP INDEX, CREATE USER and SET DATABASE change the
+/// definitions as an SQL-schema statement does, so each is refused while a
+/// READ ONLY transaction is active (SQLCODE -917). They ran there before.
+#[test]
+fn a_read_only_transaction_changes_no_index_user_or_database_setting() {
+    let db = setup();
+    let s = db.session("APP");
+    let refused = |sql: &str| {
+        s.run("SET TRANSACTION READ ONLY").unwrap();
+        rows(&s, "SELECT ID FROM T").unwrap();
+        let code = s.direct(sql).err().map(|e| e.code);
+        s.rollback().unwrap();
+        code
+    };
+    for sql in ["CREATE INDEX TI ON T (ID)", "DROP INDEX TI", "CREATE USER U WITH PASSWORD 'p'", "SET DATABASE LOCKS.WAIT = 'ON'"] {
+        assert_eq!(refused(sql), Some(Code::TransactionState), "{sql}");
+    }
 }

@@ -4,7 +4,9 @@
 //! so the planner sees, and an index can answer, plain comparisons; those
 //! with a `<table subquery>` as a comparison with its rows
 //! (`Cond::Quantified`); LIKE_REGEX as a BOOLEAN [ISO/IEC 9075-2:2023
-//! §8.7].
+//! §8.7], and SIMILAR and IS NORMALIZED so too (`predicates/similar.rs`).
+
+mod similar;
 
 use std::sync::Arc;
 
@@ -149,17 +151,21 @@ impl Binder<'_> {
         Ok(pairs)
     }
 
+    /// [X3.135-1986 §5.11; ISO/IEC 9075:1992 §8.2] the `<comparison
+    /// predicate>` "left op right".
+    fn comparison(&self, left: &RowValue, op: CompOp, right: &RowValue, scope: Scope<'_>) -> Result<Cond> {
+        let (x, y) = self.rows_paired(left, right, scope)?;
+        comparable(&x, &y.iter().map(|(_, t)| t.clone()).collect::<Vec<_>>(), "ISO/IEC 9075:1992 §8.2 SR1, SR3")?;
+        ordered(self.db, &x, op, "the comparison")?;
+        let (x, y) = self.keyed_rows((left, right), &x, &y)?;
+        let (x, y) = self.udt_pairs((x, y), op)?;
+        Ok(compare_rows(&exprs(&x), op, &exprs(&y)))
+    }
+
     /// [X3.135-1986 §5.10; ISO/IEC 9075:1992 §8.1] a `<predicate>`.
     pub(super) fn predicate(&self, p: &Predicate, scope: Scope<'_>) -> Result<Cond> {
         Ok(match p {
-            Predicate::Comparison(left, op, right) => {
-                let (x, y) = self.rows_paired(left, right, scope)?;
-                comparable(&x, &y.iter().map(|(_, t)| t.clone()).collect::<Vec<_>>(), "ISO/IEC 9075:1992 §8.2 SR1, SR3")?;
-                ordered(self.db, &x, *op, "the comparison")?;
-                let (x, y) = self.keyed_rows((left, right), &x, &y)?;
-                let (x, y) = self.udt_pairs((x, y), *op)?;
-                compare_rows(&exprs(&x), *op, &exprs(&y))
-            }
+            Predicate::Comparison(left, op, right) => self.comparison(left, *op, right, scope)?,
             // [ISO/IEC 9075-2:2023 §8.15 SR5, §9.11] each field an operand of
             // an equality operation, which an array may be.
             Predicate::Distinct { left, right, not } => {
@@ -181,6 +187,8 @@ impl Binder<'_> {
             Predicate::Quantified { value, op, all, subquery } => self.quantified(value, (*op, quantifier(*all)), subquery, scope)?,
             Predicate::Like { value, pattern, escape, not } => self.like([value, pattern], escape.as_deref(), *not, scope)?,
             Predicate::LikeRegex { value, pattern, flag, not } => self.like_regex([value, pattern], flag.as_deref(), *not, scope)?,
+            Predicate::Similar { value, pattern, escape, not } => self.similar([value, pattern], escape.as_deref(), *not, scope)?,
+            Predicate::Normalized { value, form, not } => self.normalized(value, *form, *not, scope)?,
             // [ISO/IEC 9075-2:2023 §8.23] the BOOLEAN JSON_EXISTS gives.
             Predicate::JsonExists(j) => Cond::Value(self.json_operator(j, scope)?.0),
             Predicate::IsJson(p) => self.is_json(p, scope)?,

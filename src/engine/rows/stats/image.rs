@@ -1,9 +1,9 @@
 //! \[DESIGN\] A table's statistics as the bytes its statistics page holds
-//! (RULES.md D1093, `stats/saved.rs`): every number a pass found, and
-//! every value, a bound, a histogram's bound, a common value or a sampled
-//! row's, written as a record of the table's own format (`record.rs`), so
-//! a value is read back of its column's type with nothing new to describe
-//! it.
+//! (RULES.md D1093, `stats/saved.rs`). The page holds every number a pass
+//! found. Every value, a bound, a histogram's bound, a common value or a
+//! sampled row's, is written as a record of the table's own format
+//! (`record.rs`). A value is so read back of its column's type with nothing
+//! new to describe it.
 //!
 //! ```text
 //! page:     format u8 (STATISTICS_FORMAT) | rows u64 | width f64 |
@@ -20,8 +20,8 @@
 //! ```
 //!
 //! The record numbered n of the histogram's holds each column's bound n,
-//! NULL of a column with fewer, and so of the common values; a column
-//! with no least value is NULL in both records of bounds. Integers are
+//! NULL of a column with fewer, and so of the common values. A column with
+//! no least value is NULL in both records of bounds. Integers are
 //! little-endian, and a number is its IEEE-754 bits.
 
 use std::sync::Arc;
@@ -35,15 +35,16 @@ use crate::value::Value;
 
 /// The format of a statistics page.
 const STATISTICS_FORMAT: u8 = 1;
-/// A column's flag: values may lie past its bounds.
+/// A column's flag, set if values may lie past its bounds.
 const UNBOUNDED: u8 = 1;
-/// A column's flag: how often its values repeat follows.
+/// A column's flag, set if how often its values repeat follows.
 const FREQUENT: u8 = 2;
-/// A column's flag: its envelopes' statistics follow.
+/// A column's flag, set if its envelopes' statistics follow.
 const ENVELOPED: u8 = 4;
 
-/// What is read of a column before the records: it, and how many of the
-/// histogram's and the common values' records hold a value of it.
+/// What is read of a column before the records. It is the column, and how
+/// many of the histogram's and the common values' records hold a value of
+/// it.
 struct Read {
     column: ColumnStats,
     bounds: usize,
@@ -71,8 +72,7 @@ fn count_of(r: &mut Reader<'_>) -> Result<usize> {
 fn put_record(format: &RecordFormat, out: &mut Vec<u8>, row: &Row) -> Result<()> {
     let mut record = Vec::new();
     format.encode(row, &mut record)?;
-    out.put_bytes(&record);
-    Ok(())
+    out.put_counted(&record)
 }
 
 /// Appends what `column` holds but its values.
@@ -120,7 +120,7 @@ fn column_of(r: &mut Reader<'_>) -> Result<Read> {
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if they are of other columns than the table's; the
+/// SQLCODE -910 if they are of other columns than the table's, and the
 /// record format's, of a value it does not write.
 pub(super) fn encoded(stats: &TableStats, format: &RecordFormat) -> Result<Vec<u8>> {
     if stats.columns.len() != format.columns() {
@@ -171,7 +171,7 @@ fn values_of(rows: &[Row], at: usize, count: usize, r: &Reader<'_>) -> Result<Ve
 /// # Errors
 ///
 /// SQLCODE -916 if `content` is not what `encoded` writes of such a
-/// table; the record format's.
+/// table, and the record format's.
 pub(super) fn decoded(content: &[u8], format: &RecordFormat) -> Result<TableStats> {
     let mut r = Reader::new(content, "statistics of a table");
     if r.u8()? != STATISTICS_FORMAT {

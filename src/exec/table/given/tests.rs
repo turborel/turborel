@@ -59,12 +59,11 @@ fn table(firsts: &[u64]) -> GroupTable {
     table
 }
 
-/// Verifies: [DESIGN] (RULES.md D1123) a table's groups given as a batch
-/// hold, of each group and column, the value the group's finished row
-/// holds, a null where it holds one, a text with its trailing spaces, and
-/// each group's first row's number beside them; integers, texts,
-/// approximate numbers and counts in vectors of their types, no value
-/// made of them.
+/// Verifies: [DESIGN] (RULES.md D1123) A table's groups given as a batch hold,
+/// of each group and column, the value the group's finished row holds, a null
+/// where it holds one, a text with its trailing spaces, and each group's first
+/// row's number beside them; integers, texts, approximate numbers and counts in
+/// vectors of their types, no value made of them.
 #[test]
 fn groups_given_as_a_batch_hold_what_their_rows_hold() {
     let expected = table(&[4, 9, 30]).finished().unwrap();
@@ -91,9 +90,9 @@ fn groups_given_as_a_batch_hold_what_their_rows_hold() {
     assert_eq!(kinds, ["ints", "texts", "floats", "values", "values", "values", "nulls", "ints", "values"]);
 }
 
-/// Verifies: [DESIGN] (RULES.md D1123) a table tells whether its groups
-/// are in the order of their first rows: those made in that order are,
-/// one made before a group of an earlier first row is not.
+/// Verifies: [DESIGN] (RULES.md D1123) A table tells whether its groups are in
+/// the order of their first rows: those made in that order are, one made before
+/// a group of an earlier first row is not.
 #[test]
 fn a_table_tells_whether_its_groups_are_in_first_row_order() {
     assert!(table(&[4, 9, 30]).in_order());
@@ -102,12 +101,11 @@ fn a_table_tells_whether_its_groups_are_in_first_row_order() {
     assert!(GroupTable::new(1, &[], &Seed::fixed(1), usize::MAX).in_order(), "no group is in order");
 }
 
-/// Verifies: [DESIGN] (RULES.md D1256) one set function's results given
-/// as a column hold what the groups' finished rows hold of it, a group's
-/// row made alone is its finished row, the first rows' numbers are told,
-/// and finishing the other set functions for their errors raises none
-/// where none fails; a set function the table does not compute is
-/// refused (SQLCODE -910).
+/// Verifies: [DESIGN] (RULES.md D1256) One set function's results given as a
+/// column hold what the groups' finished rows hold of it, a group's row made
+/// alone is its finished row, the first rows' numbers are told, and finishing
+/// the other set functions for their errors raises none where none fails; a set
+/// function the table does not compute is refused (SQLCODE -910).
 #[test]
 fn one_result_column_and_one_row_are_the_finished_rows() {
     let table = table(&[4, 9, 30]);

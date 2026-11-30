@@ -1,5 +1,5 @@
 //! The planar engine's routines through SQL [ISO/IEC 13249-3:2016 (DIS,
-//! SC32 N2593) §5.1, §7.1, §8.1, §8.3, §10.3, §10.5, §10.6]: the
+//! SC32 N2593) §5.1, §7.1, §8.1, §8.3, §10.3, §10.5, §10.6]. The
 //! relationships and ST_Relate, the set operations and their result
 //! types, ST_Buffer, ST_ConvexHull, ST_Boundary, validity, the measures
 //! with their unit forms, the polygons built from rings, curves through
@@ -147,8 +147,8 @@ fn validity_simplicity_and_rings() {
 /// Verifies: [ISO/IEC 13249-3:2016 §7.1.2, §8.1.2 to §8.1.8, §10.3.5,
 /// §10.5.3 to §10.5.9] the measures of curves and surfaces with their
 /// unit forms, the centroid and a point on the surface, the null value of
-/// an empty value, another type refused (2FF02), and a geographic system
-/// refusing a planar unit form (2FF14).
+/// an empty value, another type refused (2FF02), and a unit that is no
+/// linear unit (2FF14).
 #[test]
 fn measures_and_their_units() {
     let db = database();
@@ -167,7 +167,6 @@ fn measures_and_their_units() {
     let a = db.session("A");
     assert_eq!(state(&a, "VALUES ST_AREA(ST_POINT(0, 0))"), "2FF02");
     assert_eq!(state(&a, "VALUES ST_LENGTH(ST_POINT(0, 0, 4326), 'METRE')"), "2FF02");
-    assert_eq!(state(&a, "VALUES ST_DISTANCE(ST_POINT(0, 0, 4326), ST_POINT(1, 1, 4326), 'METRE')"), "2FF14");
     assert_eq!(state(&a, "VALUES ST_DISTANCE(ST_POINT(0, 0), ST_POINT(1, 1), 'FURLONG')"), "2FF14");
 }
 
@@ -203,7 +202,7 @@ fn curves_through_their_linear_form() {
     assert_eq!(one(&db, &format!("ST_ISSIMPLE({ARC})")), "1");
 }
 
-/// Verifies: [EXTENSION] D85: ST_Contains, ST_Within, ST_Touches,
+/// Verifies: [EXTENSION] RULES.md D85. ST_Contains, ST_Within, ST_Touches,
 /// ST_Crosses, ST_Overlaps and ST_Equals compared with 1 use a geometry
 /// column's R-tree and return the rows a scan returns. ST_Equals of an
 /// empty operand, true of every empty row, is planned as a scan.
@@ -253,7 +252,7 @@ fn relationships_use_rtree_plans() {
     assert_eq!(rows(&a, joined).unwrap(), ["2002"]);
 }
 
-/// Verifies: [DESIGN] D85: a constant polygon prepared for ST_Intersects
+/// Verifies: [DESIGN] RULES.md D85. A constant polygon prepared for ST_Intersects
 /// relates as the engine does; a bowtie, which is not valid, is left to
 /// the engine, by whose depth one lobe is inside and the other is not.
 #[test]

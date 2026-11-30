@@ -1,8 +1,8 @@
 //! Checks a tree of items against the productions of ISO/IEC 13249-3:2016
 //! (DIS, SC32 N2593) §14.1.9 and builds the coordinate system it holds.
 //! Items appear in the order the productions give. The \[EXTENSION\] items
-//! come last in their parent: TOWGS84 after a `<spheroid>`, AXIS after a
-//! system's units, AUTHORITY at the end of any item.
+//! come last in their parent. TOWGS84 follows a `<spheroid>`, AXIS follows
+//! a system's units, and AUTHORITY ends any item.
 
 use std::iter::Peekable;
 use std::vec::IntoIter;
@@ -91,8 +91,8 @@ fn datum(node: Node) -> Outcome<Datum> {
     Ok(Datum { name, spheroid, to_wgs84, authority })
 }
 
-/// `<spheroid>`: the semi-major axis is above zero (§14.1.9 Description
-/// 1l); the inverse flattening is zero for a sphere or above one.
+/// `<spheroid>`. The semi-major axis is above zero (§14.1.9 Description
+/// 1l), and the inverse flattening is zero for a sphere or above one.
 fn spheroid(node: Node) -> Outcome<Spheroid> {
     let mut args = Args::new(node);
     let name = args.text("<spheroid name>")?;
@@ -119,7 +119,7 @@ fn prime_meridian(node: Node) -> Outcome<PrimeMeridian> {
     Ok(PrimeMeridian { name, longitude, authority })
 }
 
-/// `<unit>`: the conversion factor is above zero (§14.1.9 Description 1m).
+/// `<unit>`, whose conversion factor is above zero (§14.1.9 Description 1m).
 fn unit(node: Node) -> Outcome<Unit> {
     let mut args = Args::new(node);
     let name = args.text("<unit name>")?;
@@ -170,7 +170,7 @@ fn helmert(node: Node) -> Outcome<Helmert> {
     Ok(Helmert { translation: [tx, ty, tz], rotation: [rx, ry, rz], scale })
 }
 
-/// AUTHORITY: an organization and its code, quoted.
+/// AUTHORITY, an organization and its code, quoted.
 fn authority(node: Node) -> Outcome<Authority> {
     let mut args = Args::new(node);
     let name = args.text("an authority name")?;
@@ -179,7 +179,7 @@ fn authority(node: Node) -> Outcome<Authority> {
     Ok(Authority { name, code })
 }
 
-/// AXIS: a name and a direction key word.
+/// AXIS, a name and a direction key word.
 fn axis(node: Node) -> Outcome<Axis> {
     let mut args = Args::new(node);
     let name = args.text("an axis name")?;

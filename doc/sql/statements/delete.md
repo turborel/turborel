@@ -18,39 +18,41 @@ DELETE: delete rows
 ## DESCRIPTION
 
 DELETE removes the rows of a table, or through an updatable view of the
-table it is drawn from, for which the search condition is true; every
-row, without WHERE. The search condition is evaluated for every row
-before any is deleted. A foreign key that references a row deleted acts
-as it says: refuses the delete, deletes or changes the rows that refer
+table it is drawn from, for which the search condition is true. Without
+WHERE it removes every row. The search condition is evaluated for every
+row before any is deleted. A foreign key that references a row deleted
+acts as it says. It refuses the delete, deletes or changes the rows that refer
 to it, or sets their columns null or to their defaults. A DELETE that
 deletes no row completes with no data.
 
-The table's triggers run as [CREATE TRIGGER](create-trigger.md) says:
-its BEFORE triggers once the rows are found, before any is deleted, its AFTER triggers at the end of the
-statement. A view with an INSTEAD OF trigger of the statement's event
-runs it in place of the change, and nothing is written through the view:
-its row count is of the rows the trigger was given. An updatable view
+The table's triggers run as [CREATE TRIGGER](create-trigger.md) says.
+Its BEFORE triggers run once the rows are found, before any is deleted,
+and its AFTER triggers at the end of the statement. A view with an
+INSTEAD OF trigger of the statement's event runs it in place of the
+change, and nothing is written through the view. Its row count is of
+the rows the trigger was given. An updatable view
 over such a view runs its trigger the same way, and so does the
 positioned form through a cursor over either. The
 rows a referential action deletes or changes run their own table's
 triggers too.
 
-FOR PORTION OF a period of the table (see [CREATE TABLE](create-table.md))
+FOR PORTION OF a period of the table ([CREATE TABLE](create-table.md))
 deletes only the time from its first point to its second. It deletes
 the rows the WHERE condition is true of whose period overlaps that
 time, and keeps each one's parts before and after it as rows of their
 own, whose period ends where the portion begins or begins where it
 ends. A part kept takes its identity column's next value and its
 generated columns again, and is inserted as an INSERT inserts a row,
-its INSERT triggers running; the constraints judge it with the rest as
+its INSERT triggers running. The constraints judge it with the rest as
 the statement ends. Its row count is of the rows deleted.
 
 WITH's XML options, XMLNAMESPACES and XMLBINARY, are in scope of the
-whole statement, its search condition and subqueries too: see [XML Values](../19-xml.md#xml-options-of-a-scope).
+whole statement, its search condition and subqueries too
+([XML Values](../19-xml.md#xml-options-of-a-scope)).
 
 The positioned form, WHERE CURRENT OF a cursor, runs only in a program
-that embeds turborel; see [DECLARE CURSOR](declare-cursor.md), and, of a
-cursor named by an extended name, [ALLOCATE CURSOR](allocate-cursor.md).
+that embeds Turborel ([DECLARE CURSOR](declare-cursor.md), and, of a
+cursor named by an extended name, [ALLOCATE CURSOR](allocate-cursor.md)).
 
 A query reads the rows the statement changed as a table, written OLD
 TABLE, NEW TABLE or FINAL TABLE around the statement
@@ -58,8 +60,8 @@ TABLE, NEW TABLE or FINAL TABLE around the statement
 
 ## RULES
 
-1. The table exists and is not read-only: a base table, or a view that
-   can be updated.
+1. The table exists and is not read-only. It is a base table, or a
+   view that can be updated.
 2. The search condition contains no set function outside a subquery.
 3. The rows left, and those referential actions change, satisfy the
    constraints.

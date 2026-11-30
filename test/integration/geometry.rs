@@ -17,7 +17,7 @@ fn registered() -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] D53, D85, D120: GEOMETRY passes the
+/// Verifies: [EXTENSION] D53, D85, D120. GEOMETRY passes the
 /// shared SqlType contract but for keys, which a type ordered by RELATIVE
 /// has none of, on every supported shape, empty values and extreme SRIDs.
 #[test]
@@ -43,8 +43,8 @@ fn geometry_keeps_the_shared_type_contract() {
     crate::type_contract::type_contract_unkeyed(&geometry::data_type_with_srid(4326).unwrap(), &fixed);
 }
 
-/// Verifies: [EXTENSION] D85: SQL constructors and observers round trip
-/// WKT/WKB while keeping SRID separate. Empty is not NULL; failed
+/// Verifies: [EXTENSION] D85. SQL constructors and observers round trip
+/// WKT and WKB while keeping SRID separate. Empty is not NULL. A failed
 /// multirow construction leaves no insertion, on both storage engines.
 #[test]
 fn sql_geometry_values_and_failed_writes() {
@@ -72,7 +72,7 @@ fn sql_geometry_values_and_failed_writes() {
     }
 }
 
-/// Verifies: [EXTENSION] D85: prepared constructors bind text and SRID
+/// Verifies: [EXTENSION] D85. Prepared constructors bind text and SRID
 /// independently, reject fractional/out-of-range SRIDs, compare by
 /// ST_OrderingEquals, and refuse a UNIQUE constraint of a geometry column
 /// when it is declared [ISO/IEC 9075-2:2023 §9.12 SR3] (D120).
@@ -93,7 +93,7 @@ fn prepared_values_have_exact_srid_and_representation_keys() {
     assert_eq!(exec(&a, "CREATE INDEX SPATIAL ON SHAPES (G) USING rtree").err(), Some(Code::Unsupported));
 }
 
-/// Verifies: [EXTENSION] D53, D85: constructor NULL propagation, CAST
+/// Verifies: [EXTENSION] D53, D85. Constructor NULL propagation, CAST
 /// default SRID, invalid type parameters and argument type/arity checks.
 #[test]
 fn nulls_casts_and_signatures_are_explicit() {
@@ -121,9 +121,9 @@ fn nulls_casts_and_signatures_are_explicit() {
     assert_eq!(exec(&a, "CREATE TABLE BAD (G GEOMETRY(4326, 1))").err(), Some(Code::SyntaxRule));
 }
 
-/// Verifies: [EXTENSION] D85: SQL users construct points from numeric
-/// columns and inspect or relabel them without assembling WKT strings;
-/// a third number not an integer is z [ISO/IEC 13249-3:2016 (DIS, SC32
+/// Verifies: [EXTENSION] D85. SQL users construct points from numeric
+/// columns and inspect or relabel them without assembling WKT strings.
+/// A third number not an integer is z [ISO/IEC 13249-3:2016 (DIS, SC32
 /// N2593) §6.1.2 Description 13].
 #[test]
 fn point_functions_work_with_numeric_columns_and_prepared_parameters() {
@@ -144,9 +144,9 @@ fn point_functions_work_with_numeric_columns_and_prepared_parameters() {
     assert_eq!(rows(&a, "VALUES ST_Y(ST_GEOMFROMTEXT('LINESTRING (0 0, 1 1)'))").unwrap_err(), Code::Data);
 }
 
-/// Verifies: [EXTENSION] D25, D53, D85: checkpoint and log recovery keep
+/// Verifies: [EXTENSION] D25, D53, D85. Checkpoint and log recovery keep
 /// geometry coordinates, empty values and SRIDs. Uncommitted updates
-/// disappear after crash; the types are built in, so no registration is
+/// disappear after a crash. The types are built in, so no registration is
 /// needed to open the files.
 #[test]
 fn geometry_survives_checkpoint_and_crash_recovery() {
@@ -183,7 +183,7 @@ fn geometry_survives_checkpoint_and_crash_recovery() {
     drop(crashed);
 }
 
-/// Verifies: [EXTENSION] D85: integer-valued spatial relationships work
+/// Verifies: [EXTENSION] D85. Integer-valued spatial relationships work
 /// in SQL filters and joins, preserve NULL and EMPTY semantics, and bind
 /// prepared geometry parameters. D15 errors survive other filters.
 #[test]
@@ -213,7 +213,7 @@ fn sql_relationships_refine_shapes_and_preserve_errors() {
     assert_eq!(rows(&a, "VALUES ST_INTERSECTS(ST_POINT(0, 0), 1)").unwrap_err(), Code::SyntaxRule);
 }
 
-/// Verifies: [DESIGN] D15, D85: constant preparation preserves results
+/// Verifies: [DESIGN] D15, D85. Constant preparation preserves results
 /// with folding disabled, sees new parameters after prepared plans have
 /// learned their shape, and never raises a skipped branch's runtime error.
 #[test]
@@ -253,9 +253,10 @@ fn prepared_relationships_preserve_parameter_reuse_and_lazy_errors() {
     }
 }
 
-/// Verifies: [EXTENSION] D85: ST_DISTANCE measures geometry in filters,
-/// joins and deterministic nearest ordering; prepared constants preserve
-/// NULL/EMPTY results and D15 errors when other filters would skip a row.
+/// Verifies: [EXTENSION] D85. ST_DISTANCE measures geometry in filters,
+/// joins and deterministic nearest ordering. Prepared constants preserve
+/// NULL and EMPTY results, and D15 errors when other filters would skip a
+/// row.
 #[test]
 fn sql_distance_filters_joins_and_nearest_ordering() {
     let db = registered();
@@ -292,7 +293,7 @@ fn sql_distance_filters_joins_and_nearest_ordering() {
     assert_eq!(rows(&a, "SELECT ID FROM SHAPES WHERE ID = 1 AND ST_DISTANCE(G, ST_POINT(0, 0)) < 7").unwrap_err(), Code::Data);
 }
 
-/// Verifies: [EXTENSION] D53, D85: an optional column SRID rejects mixed
+/// Verifies: [EXTENSION] D53, D85. An optional column SRID rejects mixed
 /// references atomically in both engines, accepts NULL/EMPTY, applies to
 /// prepared writes and CAST, and survives checkpoint and log recovery.
 #[test]

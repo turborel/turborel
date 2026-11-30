@@ -1,12 +1,12 @@
-//! RULES.md R-BENCH-1: `cargo xtask bench` runs the benchmarks in `bench/`,
+//! `cargo xtask bench` runs the benchmarks in `bench/` (RULES.md R-BENCH-1),
 //! built optimized, keeps their results, and compares two runs. Those that
 //! need the server and the client are examples of the server's crate on
 //! the same harness (`SERVED`), as `network` is.
 //!
 //! Each benchmark appends its results to the file named by `OUT_VAR`
-//! (`bench/harness.rs`), one line each: benchmark, operation, threads,
-//! bytes, unit, then the median, lowest and highest rate per second, tab
-//! separated. This tool starts the file with a header naming the toolchain
+//! (`bench/harness.rs`), one line each. A line holds the benchmark, the
+//! operation, the threads, the bytes, the unit, then the median, lowest
+//! and highest rate per second, tab separated. This tool starts the file with a header naming the toolchain
 //! and the machine, since results compare only on the same ones. A run is
 //! kept as `LAST`; `--save LABEL` keeps its results under `LABEL`,
 //! replacing those of the benchmarks run and keeping the others, and
@@ -45,17 +45,19 @@ const HOST: &str = "host: ";
 const HEADER: &str = "# ";
 /// Per-operation latency metadata from the shared harness, kept with its benchmark.
 const LATENCY: &str = "@latency\t";
-/// What a measurement's work gave, kept with its benchmark: the benchmark,
-/// the operation, the threads, then the result as the benchmark words it.
+/// What a measurement's work gave, kept with its benchmark. Its line holds
+/// the benchmark, the operation, the threads, then the result as the
+/// benchmark words it.
 const RESULT: &str = "@result\t";
-/// The smallest change called real: results move this much between runs
+/// The smallest change called real. Results move this much between runs
 /// on one machine (a cooler or busier machine, other processes), more than
 /// the spread within one run shows.
 const NOISE_FLOOR: f64 = 0.05;
 
 /// \[DESIGN\] The benchmarks that need the server and the client, which
-/// the core crate's targets cannot depend on (RULES.md D3): examples of the
-/// server's crate on the same harness, run optimized as a benchmark is.
+/// the core crate's targets cannot depend on (RULES.md D3). They are
+/// examples of the server's crate on the same harness, run optimized as a
+/// benchmark is.
 const SERVED: [&str; 1] = ["network"];
 /// The package they are examples of.
 const SERVED_PACKAGE: &str = "turborel-server";
@@ -79,7 +81,7 @@ struct Options<'a> {
     save: Option<&'a str>,
     /// Compare the results with those kept under this label.
     compare: Option<&'a str>,
-    /// A suite's options: the variable each is handed in, and its value.
+    /// A suite's options, the variable each is handed in, and its value.
     settings: Vec<(&'static str, &'a str)>,
     /// The processors a suite's run is kept to.
     cpus: Option<&'a str>,
@@ -182,7 +184,7 @@ fn results_file(label: &str) -> String {
     format!("{label}.{EXTENSION}")
 }
 
-/// The header of a results file: the toolchain and the machine.
+/// The header of a results file, naming the toolchain and the machine.
 fn header(root: &Path) -> Result<String> {
     let rustc = command::tool_output(root, Path::new("rustc"), &["-V"])?;
     let cores = thread::available_parallelism().map_or(0, std::num::NonZero::get);
@@ -200,7 +202,7 @@ fn read(path: &Path) -> Result<String> {
 /// One result of a results file.
 #[derive(Debug, PartialEq)]
 struct Row<'a> {
-    /// The benchmark, operation, threads and bytes: what identifies it.
+    /// The benchmark, operation, threads and bytes, which identify it.
     key: [&'a str; 4],
     unit: &'a str,
     median: f64,
@@ -233,7 +235,7 @@ fn rows(text: &str) -> Vec<Row<'_>> {
 }
 
 /// The results kept as a label, `before`, with those of the benchmarks run
-/// now replaced by `now`'s: so saving after running one benchmark keeps the
+/// now replaced by `now`'s, so saving after running one benchmark keeps the
 /// others. The header is `now`'s.
 fn merged(before: &str, now: &str) -> String {
     let run: Vec<&str> = rows(now).iter().map(|r| r.key[0]).collect();
@@ -251,8 +253,8 @@ fn benchmark_of(line: &str) -> Option<&str> {
     rows(line).first().map(|row| row.key[0])
 }
 
-/// Each result of `now` against the same one in `base`: the change in its
-/// median, and whether it is beyond the noise of both.
+/// Each result of `now` against the same one in `base`, with the change in
+/// its median and whether it is beyond the noise of both.
 fn comparison(base: &str, now: &str) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for header in base.lines().chain(now.lines()).filter(|l| l.starts_with(HEADER)) {
@@ -284,7 +286,7 @@ fn comparison(base: &str, now: &str) -> Vec<String> {
 }
 
 /// What each measurement's work gave, of the lines of `text` that keep
-/// it: the benchmark, operation and threads, then the result.
+/// it, as the benchmark, operation and threads, then the result.
 fn results(text: &str) -> Vec<([&str; 3], &str)> {
     text.lines().filter_map(|line| line.strip_prefix(RESULT)).filter_map(result).collect()
 }
@@ -296,8 +298,8 @@ fn result(line: &str) -> Option<([&str; 3], &str)> {
 }
 
 /// A line for each measurement of `now` whose work gave another result
-/// than the same one's in `base`: both results, as their benchmark words
-/// them.
+/// than the same one's in `base`, with both results as their benchmark
+/// words them.
 fn differing(base: &str, now: &str) -> Vec<String> {
     let before = results(base);
     let mut lines = Vec::new();

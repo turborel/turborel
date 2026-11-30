@@ -15,14 +15,14 @@ use crate::storage::mask::index;
 impl GroupTable {
     /// \[DESIGN\] (RULES.md D1300) Appends the groups at `places` of `made`
     /// as groups of its own, in that order, none of them looked up nor
-    /// placed, as what calls it knows their keys are none it holds: their
-    /// keys, hashes and first rows appended a column at a time, and their
+    /// placed, as what calls it knows their keys are none it holds. Their
+    /// keys, hashes and first rows are appended a column at a time, and their
     /// states merged into states fed nothing, as a merge makes a new
     /// group's.
     ///
     /// # Errors
     ///
-    /// As `Accumulator::merge`; a sum past 128 bits.
+    /// As `Accumulator::merge`, or a sum past 128 bits.
     pub(super) fn take_up(&mut self, made: &Made, places: &[u32]) -> Result<()> {
         let from = self.hashes.len();
         let word = |words: &[u64], i: u32, missing: u64| words.get(index(i)).copied().unwrap_or(missing);
@@ -38,7 +38,7 @@ impl GroupTable {
     }
 
     /// \[DESIGN\] (RULES.md D1300) A table of a wide partition's own, of
-    /// keys of `width` columns, each group computing `aggs`: no group
+    /// keys of `width` columns, each group computing `aggs`. It holds no group
     /// yet, and none ever given a slot, as none is looked up in it. No
     /// two of its groups hold one key, as the partition's slots found
     /// each before it was taken up.
@@ -49,13 +49,13 @@ impl GroupTable {
     }
 
     /// \[DESIGN\] (RULES.md D1300) Appends the group at `place` of `made`
-    /// as a group of its own, not looked up and given no slot: its key,
+    /// as a group of its own, not looked up and given no slot. That is its key,
     /// hash and first row, and each set function's state merged into one
     /// fed nothing, as a merge makes a new group's. Gives its number.
     ///
     /// # Errors
     ///
-    /// As `Accumulator::merge`; a sum past 128 bits.
+    /// As `Accumulator::merge`, or a sum past 128 bits.
     pub(super) fn taken_up(&mut self, made: &Made, place: u32) -> Result<u32> {
         let at = index(place);
         let (hash, first) = (made.hashes.get(at).copied().unwrap_or(0), made.firsts.get(at).copied().unwrap_or(u64::MAX));
@@ -67,12 +67,12 @@ impl GroupTable {
     }
 
     /// \[DESIGN\] (RULES.md D1301) Merges the group at `place` of `made`
-    /// into its group `g`: its first row the earlier, each set function's
+    /// into its group `g`, its first row the earlier, each set function's
     /// state after those the group holds.
     ///
     /// # Errors
     ///
-    /// As `Accumulator::merge`; a sum past 128 bits.
+    /// As `Accumulator::merge`, or a sum past 128 bits.
     pub(super) fn merged_one(&mut self, g: u32, made: &Made, place: u32) -> Result<()> {
         let at = index(place);
         let first = made.firsts.get(at).copied().unwrap_or(u64::MAX);

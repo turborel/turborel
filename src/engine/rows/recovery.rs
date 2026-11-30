@@ -1,13 +1,15 @@
 //! \[DESIGN\] The row store's side of recovery (RULES.md D25, D31). After a
-//! crash a table is reopened as its last checkpoint left it, which may hold
-//! versions made by transactions open then: they name older versions in
-//! the undo store, which did not survive the process. So a table opened
-//! counts its rows by their newest versions alone, as its last checkpoint
-//! saved the count or by a pass (`rows/counted.rs`), and has its
-//! statistics gathered only once first asked for, after recovery is done
-//! (`rows/stats.rs`); and recovery writes each row's newest version
-//! outright, committed, never following the version it replaces to older
-//! ones (`apply`), and moves the count by whether that version was a row.
+//! crash a table is reopened as its last checkpoint left it. That may hold
+//! versions made by transactions open then. They name older versions in
+//! the undo store, which did not survive the process.
+//!
+//! So a table opened counts its rows by their newest versions alone. The
+//! count is the one its last checkpoint saved, or one made by a pass
+//! (`rows/counted.rs`). Its statistics are gathered only once first asked
+//! for, after recovery is done (`rows/stats.rs`). Recovery writes each
+//! row's newest version outright, committed, and never follows the version
+//! it replaces to older ones (`apply_newest`). It moves the count by
+//! whether that version was a row.
 
 use std::ops::Bound;
 use std::sync::atomic::Ordering;
@@ -19,8 +21,8 @@ use crate::error::Result;
 use crate::storage::{Row, RowId};
 
 impl RowTable {
-    /// The rows whose newest version is not a deletion: the tree's, and
-    /// the frozen rows no entry of the tree stands for.
+    /// The rows whose newest version is not a deletion. They are the
+    /// tree's, and the frozen rows no entry of the tree stands for.
     pub(super) fn count_newest(&self) -> Result<usize> {
         let directory = self.frozen.directory()?;
         let mut rows = usize::try_from(directory.rows()).unwrap_or(usize::MAX);
@@ -37,7 +39,7 @@ impl RowTable {
     }
 
     /// Makes row `id` hold `row`, or be absent, as a version committed
-    /// before every snapshot, whatever version is there; ids given from now
+    /// before every snapshot, whatever version is there. Ids given from now
     /// on are past it.
     pub(super) fn apply_newest(&self, id: RowId, row: Option<&Row>) -> Result<()> {
         self.next.fetch_max(id.saturating_add(1), Ordering::SeqCst);
@@ -52,18 +54,18 @@ impl RowTable {
             // What it named is freed by the sweep at recovery's end, if no
             // row's newest version names it then (`rows/lobs/owned.rs`).
             if !old.deleted && !self.lobs.columns().is_empty() {
-                self.lobs.note_candidates(&self.objects(id, old.record)?);
+                self.lobs.note_candidates(&self.objects(id, old.record)?)?;
             }
             self.free_values(id, old.record);
         }
         if !self.lobs.columns().is_empty() {
-            self.lobs.note_touched(id);
+            self.lobs.note_touched(id)?;
         }
         Ok(())
     }
 
-    /// Makes `row` row `id`'s only version, committed; the version it
-    /// replaced, if any.
+    /// Makes `row` row `id`'s only version, committed, and returns the
+    /// version it replaced, if any.
     fn put_newest(&self, id: RowId, row: &Row) -> Result<Option<Vec<u8>>> {
         let k = key(id);
         let (record, pages) = self.encode(id, row)?;
@@ -74,10 +76,16 @@ impl RowTable {
         });
         let old = written.inspect_err(|_| self.free(&pages))?;
         self.mark_shadow(id);
-        // A frozen row with no entry was there already.
-        let was = match &old {
-            Some(o) => Version::parse(o).is_ok_and(|v| !v.deleted),
-            None => self.frozen_row(id, Some(&[]))?.is_some(),
+        // A frozen row with no entry was there already. Given one now, it
+        // counts toward its group's rewrite (`frozen/rewrite.rs`).
+        let was = if let Some(o) = &old {
+            Version::parse(o).is_ok_and(|v| !v.deleted)
+        } else {
+            let frozen = self.frozen_row(id, Some(&[]))?.is_some();
+            if frozen {
+                self.frozen.shadow();
+            }
+            frozen
         };
         if !was {
             self.counted.live.fetch_add(1, Ordering::AcqRel);
@@ -85,8 +93,9 @@ impl RowTable {
         Ok(old)
     }
 
-    /// Removes row `id`; its version, if it had one. A frozen row keeps a
-    /// deletion committed before every snapshot (`rows/frozen.rs`).
+    /// Removes row `id`, and returns its version, if it had one. A frozen
+    /// row keeps a deletion committed before every snapshot
+    /// (`rows/frozen.rs`).
     fn remove_newest(&self, id: RowId) -> Result<Option<Vec<u8>>> {
         let k = key(id);
         let frozen = self.frozen_row(id, Some(&[]))?.is_some();

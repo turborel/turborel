@@ -1,4 +1,4 @@
-//! Unit tests of the full-text index's entries: each key and value reads
+//! Unit tests of the full-text index's entries. Each key and value reads
 //! back as written, and bytes cut short or left over are refused.
 
 use super::*;
@@ -13,7 +13,7 @@ fn refused<T: std::fmt::Debug>(r: Result<T>) {
     assert_eq!(r.unwrap_err().code, Code::Corrupt);
 }
 
-/// Verifies: [DESIGN] RULES.md D86, full-text entries: a document key, a
+/// Verifies: [DESIGN] RULES.md D86, full-text entries. A document key, a
 /// document number's value, a hashed key, a block key and a count read
 /// back as written, at the extremes of their numbers.
 #[test]
@@ -34,9 +34,9 @@ fn keys_and_values_read_back() {
     assert_eq!(Counts::decode(&counts.encode()).unwrap(), counts);
 }
 
-/// Verifies: [DESIGN] RULES.md D86, full-text entries, R-ERR-2: every
+/// Verifies: [DESIGN] RULES.md D86, full-text entries, R-ERR-2. Every
 /// entry cut at any byte, or followed by one, is refused with SQLCODE
-/// -916; so are a document key of another tag, a varint longer than a
+/// -916. So are a document key of another tag, a varint longer than a
 /// u64's, and a length or count past 32 bits.
 #[test]
 fn malformed_entries_are_refused() {

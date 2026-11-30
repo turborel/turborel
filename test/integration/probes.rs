@@ -1,4 +1,4 @@
-//! Index probes of a filter's conjuncts (RULES.md D31, D34): a LIKE's
+//! Index probes of a filter's conjuncts (RULES.md D31, D34). A LIKE's
 //! prefix, an OR of one column's ranges and an IN list, columns of every
 //! standard kind, and numbers of the other kind, an OR's in order; a few
 //! rows of a join probing an index of the other operand's table (D35);
@@ -18,7 +18,7 @@ use crate::common::{both_ways, rows, sorted};
 /// Rows in each table of `twins`.
 const ROWS: i32 = 300;
 
-/// Schema P: tables I, indexed, and S, not, of the same rows: K 0 to 299,
+/// Schema P holds tables I, indexed, and S, not, of the same rows. K is 0 to 299,
 /// N 'n' and K, C 'c' and K mod 40 (CHAR, padded), D a day from
 /// 2020-01-01, Z an instant written at a displacement of K mod 3 hours, V
 /// an interval of K days, B the octet of K mod 256, X K / 10 as a DOUBLE
@@ -61,7 +61,7 @@ fn planned(s: &Session, query: &str, least: usize) -> String {
 }
 
 /// Verifies: [X3.135-1986 §5.14 GR5, §5.11 GR5]; [DESIGN] RULES.md D34,
-/// D15: a LIKE of a constant pattern is answered by a probe of the range
+/// D15. A LIKE of a constant pattern is answered by a probe of the range
 /// of the characters it begins with, the last one less and one more,
 /// strings padded or not, an escaped `%` among them; the filter still
 /// judges the LIKE of every row the probe finds.
@@ -86,8 +86,8 @@ fn a_like_prefix_is_probed_and_still_judged() {
     planned(&s, "SELECT K FROM I WHERE C LIKE 'c39'", 0);
 }
 
-/// Verifies: [X3.135-1986 §5.13 GR2, §5.18 GR2]; [DESIGN] RULES.md D34:
-/// an IN list of constants, and an OR of ranges of one column, are
+/// Verifies: [X3.135-1986 §5.13 GR2, §5.18 GR2]; [DESIGN] RULES.md D34.
+/// An IN list of constants, and an OR of ranges of one column, are
 /// answered by a probe of each range, joined where they overlap or touch,
 /// so each row is found once; by a hash index too, for equalities; an
 /// UPDATE and a DELETE find their rows so.
@@ -117,7 +117,7 @@ fn an_in_list_and_an_or_of_ranges_are_probed() {
 }
 
 /// Verifies: [DESIGN] RULES.md D34 [ISO/IEC 9075:1992 §8.2 GR5, GR6]
-/// [ISO/IEC 9075-2:2023 §8.2 GR5]: columns of DATE, TIMESTAMP WITH TIME
+/// [ISO/IEC 9075-2:2023 §8.2 GR5]. Columns of DATE, TIMESTAMP WITH TIME
 /// ZONE, INTERVAL and BINARY are
 /// probed by constants of their kinds, an instant written at another
 /// displacement finding the rows of that instant.
@@ -140,12 +140,12 @@ fn datetimes_intervals_and_binary_strings_are_probed() {
     }
 }
 
-/// Verifies: [X3.135-1986 §5.11 GR4]; [DESIGN] RULES.md D34: a column of
+/// Verifies: [X3.135-1986 §5.11 GR4]; [DESIGN] RULES.md D34. A column of
 /// approximate numbers is probed by an exact constant, and one of exact
 /// numbers by an approximate one, each placed among the column's values,
 /// so the probe finds the rows SQL's comparison keeps.
 ///
-/// Regression test (R-TEST-7): an exact constant was made its nearest
+/// Regression test (R-TEST-7). An exact constant was made its nearest
 /// approximate number, so `X = 0.1` found the row of 0.1E0, which is not
 /// 0.1 by algebraic value and which a scan rightly leaves out.
 #[test]
@@ -169,7 +169,7 @@ fn numbers_of_the_other_kind_are_probed_exactly() {
 }
 
 /// Verifies: [X3.135-1986 §5.20 GR2b, §5.21 GR2, §5.18 GR2]; [DESIGN]
-/// RULES.md D15, D35: a conjunct that can raise an error and reads one
+/// RULES.md D15, D35. A conjunct that can raise an error and reads one
 /// operand of a product is evaluated on every row of that operand, if the
 /// other has rows, so the equality of the operands is still a hash join's
 /// key, and the other's comparison an index probe; it raises its error
@@ -184,7 +184,7 @@ fn a_raising_conjunct_of_one_operand_keeps_the_hash_join() {
     let query = "SELECT I.K, S.N FROM I, S WHERE I.K = S.K AND UPPER(S.N) = 'N7' AND I.K < 50";
     let plan = s.explain(query, &Params::new()).unwrap();
     assert!(plan.contains(PUSH_RAISING_FILTER_INTO_PRODUCT), "{plan}");
-    // On the equality: S's few rows each probing I's index, or a hash join
+    // On the equality, S's few rows each probing I's index, or a hash join
     // of I's rows its index finds.
     let probed = plan.contains("IndexNestedLoop P.I using I_K [btree]: S.K = I.K AND I.K < 50");
     assert!(probed || plan.contains("HashJoin") && plan.contains("IndexOnlyScan P.I using I_K [btree]: I.K < 50"), "{plan}");
@@ -207,7 +207,7 @@ fn a_raising_conjunct_of_one_operand_keeps_the_hash_join() {
     assert_eq!((rows(&s, raising), rows(&s, quiet)), (Err(Code::Data), Ok(Vec::new())));
 }
 
-/// Verifies: [X3.135-1986 §5.20 GR2b]; [DESIGN] RULES.md D15, D35: over
+/// Verifies: [X3.135-1986 §5.20 GR2b]; [DESIGN] RULES.md D15, D35. Over
 /// three tables, a conjunct that can raise an error and reads one of them
 /// is evaluated on its rows when the other two have rows, and the others
 /// are joined in the order found cheapest.
@@ -227,7 +227,7 @@ fn a_raising_conjunct_of_one_of_three_operands() {
     assert_eq!(rows(&s, "SELECT I.K FROM I, S, E WHERE I.K = S.K AND S.K = E.K AND 100 / (S.K - 7) < 0"), Ok(Vec::new()));
 }
 
-/// Schema P of `twins`, with table E of a few rows: K 4, 8, 8, a null and
+/// Schema P of `twins`, with table E of a few rows, K 4, 8, 8, a null and
 /// 1000, C, D and B of K as I's and S's are, of 1000 C 'c0', D
 /// 2030-01-01 and B X'FF'.
 fn with_few() -> Database {
@@ -256,7 +256,7 @@ fn joined(s: &Session, query: &str, least: usize) -> String {
 }
 
 /// Verifies: [X3.135-1986 §5.20 GR2b, §5.21 GR2, §5.11 GR2]; [ISO/IEC
-/// 9075:1992 §7.5]; [DESIGN] RULES.md D35, D15: a few rows joined on an
+/// 9075:1992 §7.5]; [DESIGN] RULES.md D35, D15. A few rows joined on an
 /// equality with a table's indexed column each probe the index, in either
 /// order of the FROM clause, the rest of the condition and the table's own
 /// filter judged of the pairs found, an equality the probe does not answer
@@ -293,7 +293,7 @@ fn few_rows_probe_an_index_of_the_other_table() {
 }
 
 /// Verifies: [X3.135-1986 §5.20 GR2b, §5.11 GR4]; [DESIGN] RULES.md D35,
-/// D34: a few rows probe an index on a DATE or a BINARY column, by values of
+/// D34. A few rows probe an index on a DATE or a BINARY column, by values of
 /// its kind; an index on two columns by both, or by its first if the
 /// second is NOT NULL or the index holds keys with a null (D403); not a
 /// hash index by its first column alone, nor an index by values of
@@ -337,7 +337,7 @@ fn few_rows_probe_indexes_of_every_kind_they_can() {
 }
 
 /// Verifies: [X3.135-1986 §5.20 GR2b]; [ISO/IEC 9075:1992 §7.5]; [DESIGN]
-/// RULES.md D35: of a RIGHT outer join, a few rows of the preserved right
+/// RULES.md D35. Of a RIGHT outer join, a few rows of the preserved right
 /// operand each probe an index of the left's table, its columns first
 /// still, the rest of the condition judged of the pairs found, a row that
 /// finds none kept after nulls; and a derived table of a table's columns,
@@ -376,10 +376,10 @@ fn right_joins_and_derived_tables_probe_an_index() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D35: the rows of a join's left operand that
+/// Verifies: [DESIGN] RULES.md D35. The rows of a join's left operand that
 /// is itself a join, of a LEFT join here, so join ordering leaves it, are
 /// estimated by the distinct values of the columns
-/// its equality compares, not by a default share of its product: G of two
+/// its equality compares, not by a default share of its product. With G of two
 /// values in each of L and M, their join's rows are half their product,
 /// too many to probe T's index each, so the greedy order hash joins T; joined on K, a
 /// key of each, they are as few as either's rows, and probe it.
@@ -423,8 +423,8 @@ fn a_joined_left_operand_is_estimated_by_distinct_values() {
 }
 
 /// Verifies: [X3.135-1986 §5.13 GR2, §5.18 GR2, §5.11 GR2, GR4, GR5];
-/// [DESIGN] RULES.md D31: a long IN list of constants a filter judges is
-/// judged by their set, row by row and over vectors alike: of numbers of
+/// [DESIGN] RULES.md D31. A long IN list of constants a filter judges is
+/// judged by their set, row by row and over vectors alike, of numbers of
 /// either kind by algebraic value, of strings padded; NOT IN of a list with
 /// a null is true of no row, IN of one true of the rows equal to one; the
 /// rows are those the index's probes find.
@@ -455,7 +455,7 @@ fn long_in_lists_are_judged_by_a_set() {
     assert_eq!(both_ways(&s, &nulled), (Vec::new(), Vec::new()));
 }
 
-/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §7.5 GR1c]; RULES.md D15, D35: an
+/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §7.5 GR1c]; RULES.md D15, D35. An
 /// ON conjunct of an outer join that can raise an error, of the columns of
 /// the operand given nulls alone, is evaluated on every row of that
 /// operand when the other has rows, as on every row of their product, so
@@ -483,11 +483,11 @@ fn a_raising_on_conjunct_of_the_operand_given_nulls_moves() {
     assert_eq!(rows(&s, raising), Ok(Vec::new()));
 }
 
-/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §7.5 GR1c]; RULES.md D15, D35: an
+/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §7.5 GR1c]; RULES.md D15, D35. An
 /// ON conjunct of an outer join that can raise an error, of the columns of
 /// one operand alone, the preserved one's among them, is judged of every
 /// row of that operand when the other has rows, as on every row of their
-/// product, and the join is on its equalities still (hashed on them): a
+/// product, and the join is on its equalities still (hashed on them). A
 /// row it is not true of matches none, its error is raised though the row
 /// matches nothing by its keys, and none is raised when the other operand
 /// is empty. LEFT, RIGHT and FULL joins, read by batches and row by row.
@@ -529,7 +529,7 @@ fn a_raising_on_conjunct_of_one_operand_is_judged_of_its_rows() {
     }
 }
 
-/// Verifies: [X3.135-1986 §8.3 GR3b]; [DESIGN] RULES.md D34: the index
+/// Verifies: [X3.135-1986 §8.3 GR3b]; [DESIGN] RULES.md D34. The index
 /// scans of an OR's ranges, an IN list's among them, give their rows in the
 /// index's order, ascending, or descending read backward, the last range
 /// first, so an ORDER BY of the column sorts nothing.

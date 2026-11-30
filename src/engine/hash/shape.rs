@@ -1,11 +1,11 @@
-//! \[DESIGN\] The shape of a linear hash table (`engine/hash.rs`): its
-//! level and split pointer, packed in one word so readers take it in one
-//! load.
+//! \[DESIGN\] The shape of a linear hash table (`engine/hash.rs`). It is
+//! the level and split pointer, packed in one word so readers take it in
+//! one load.
 
 /// Bits of the packed shape that hold the split pointer.
 const SPLIT_BITS: u32 = 56;
 
-/// A level and split pointer: 2^level + split buckets.
+/// A level and split pointer, for 2^level + split buckets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Shape {
     pub(super) level: u8,
@@ -42,7 +42,7 @@ impl Shape {
         if split == self.round() { Shape { level: self.level.saturating_add(1), split: 0 } } else { Shape { level: self.level, split } }
     }
 
-    /// The shape after one merge: its split pointer is the bucket the last
+    /// The shape after one merge. Its split pointer is the bucket the last
     /// merges into.
     pub(super) fn shrunk(self) -> Shape {
         if self.split == 0 {

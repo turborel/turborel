@@ -30,7 +30,7 @@ fn one_scale(held: &Held, c: usize) -> Option<u32> {
 
 impl Lane {
     /// The lane of the integers of scale `scale` at `c` of the rows kept
-    /// of `held`, each at its place of `places`: a null's unit 0, as a
+    /// of `held`, each at its place of `places`. A null's unit is 0, as a
     /// lane appended to holds it, no type yet of a lane of nulls alone,
     /// as one appended to has none, and told to hold a null only if one
     /// came (RULES.md D1274).
@@ -75,7 +75,7 @@ impl Lane {
 impl Keys {
     /// \[DESIGN\] (RULES.md D1313) The keys of the rows kept of `held`,
     /// of the columns at `at`, the key of the `n`th row as they come at
-    /// place `places[n]`, each lane compared as `like`'s is: the keys
+    /// place `places[n]`, each lane compared as `like`'s is. They are the keys
     /// those rows appended in the order they come and then put in the
     /// order of their places hold. `sources` names the row at each
     /// place, its batch and its row in it.

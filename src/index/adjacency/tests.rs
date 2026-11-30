@@ -40,7 +40,7 @@ pub(super) fn method(bytes: Option<usize>) -> AdjacencyMethod {
 /// amount), kept as `kept` says.
 pub(super) fn index(method: &AdjacencyMethod, kept: Kept) -> Arc<AdjacencyIndex> {
     let layout = Layout::new(&[int(), int(), int()], (1, 1), kept).unwrap();
-    let (pool, file) = method.files().unwrap();
+    let (pool, file) = method.files.get().unwrap();
     Arc::new(method.index_of(BLinkTree::create(pool, file).unwrap(), layout, (KeyCounts::new(), DEFAULT_CSR_BYTES)))
 }
 
@@ -57,7 +57,7 @@ pub(super) fn random_edge(state: &mut u64, vertices: u64, rows: u64) -> (i128, i
     (pick(vertices), pick(vertices), pick(3), u64::try_from(pick(rows)).unwrap())
 }
 
-/// What the index should hold: each (source, destination, amount, row)
+/// What the index should hold, each (source, destination, amount, row)
 /// entry with its versions.
 #[derive(Default, Clone)]
 pub(super) struct Model(pub(super) BTreeMap<(i128, i128, i128, RowId), u32>);
@@ -79,8 +79,8 @@ impl Model {
         }
     }
 
-    /// The steps of `vertex` in `direction`: (other end, row), each once,
-    /// in the order of the other end, then the row.
+    /// The steps of `vertex` in `direction`, as (other end, row) pairs, each
+    /// once, in the order of the other end and then the row.
     pub(super) fn steps(&self, vertex: i128, direction: Direction) -> Vec<(i128, RowId)> {
         let mut steps: Vec<(i128, RowId)> = self
             .0
@@ -117,8 +117,7 @@ pub(super) fn steps(index: &AdjacencyIndex, vertex: i128, direction: Direction) 
         .collect()
 }
 
-/// Checks every vertex's steps and degree, both ways, against the model;
-/// and its entries in the tree, every key with its value.
+/// Checks every vertex's steps and degree, both ways, against the model.
 pub(super) fn agrees(index: &AdjacencyIndex, model: &Model, vertices: i128, what: &str) {
     for v in 0..vertices {
         for direction in [Direction::Out, Direction::In] {
@@ -133,9 +132,9 @@ pub(super) fn dump(index: &AdjacencyIndex) -> Vec<(Vec<u8>, Vec<u8>)> {
     index.tree.scan(Bound::Unbounded, Bound::Unbounded, Order::Forward).map(Result::unwrap).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D29: entries are counted by version, a
-/// pair inserted twice staying until removed twice, its vertex's degree
-/// counting it once; versions of an edge differing only in an included
+/// Verifies: [DESIGN] RULES.md D29. Entries are counted by version. A pair
+/// inserted twice stays until removed twice, and its vertex's degree
+/// counts it once. Versions of an edge differing only in an included
 /// property are one step, and two entries of its degree.
 #[test]
 fn versions_are_counted_and_steps_made_once() {
@@ -162,10 +161,10 @@ fn versions_are_counted_and_steps_made_once() {
     assert_eq!(dump(&ix).len(), 4, "an entry and a degree each way");
 }
 
-/// Verifies: [DESIGN] of seeded random inserts and removes, of versions
+/// Verifies: [DESIGN] after seeded random inserts and removes, versions
 /// among them, each vertex's steps and degree, both ways, are those of
-/// every edge held, as a scan of them gives; an index kept one way
-/// follows the other way too, by reading its entries whole.
+/// every edge held. An index kept one way follows the other way too, by
+/// reading its entries whole.
 #[test]
 fn steps_are_the_edges_held() {
     for kept in [Kept::Both, Kept::Out, Kept::In] {
@@ -184,9 +183,9 @@ fn steps_are_the_edges_held() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D29, D34: a load leaves the index as
-/// inserting each entry would, an entry given twice counted as two
-/// versions, degrees and every entry alike.
+/// Verifies: [DESIGN] RULES.md D29, D34. A load leaves the index as
+/// inserting each entry would. An entry given twice counts as two
+/// versions, and the degrees and every entry are alike.
 #[test]
 fn a_load_is_as_inserts() {
     let method = method(None);
@@ -207,9 +206,9 @@ fn a_load_is_as_inserts() {
     assert_eq!(dump(&loaded), dump(&inserted));
 }
 
-/// Verifies: [EXTENSION] RULES.md D41: a locator reads back its layout
-/// and key counts, and an index opened of it holds its entries; another
-/// version is refused; a layout with no source or no destination column
+/// Verifies: [EXTENSION] RULES.md D41. A locator reads back its layout
+/// and key counts, and an index opened of it holds its entries. Another
+/// version is refused. A layout with no source or no destination column
 /// is refused.
 #[test]
 fn a_locator_reads_back_and_layouts_are_checked() {

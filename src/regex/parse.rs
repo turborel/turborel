@@ -22,24 +22,24 @@ const CATEGORY_LETTERS: [(char, &str); 7] =
     [('L', "ultmo"), ('M', "nce"), ('N', "dlo"), ('P', "cdseifo"), ('Z', "slp"), ('S', "mcko"), ('C', "cfon")];
 /// [§G.4.2.3 \[96\]] What a block escape's name begins with.
 const BLOCK_PREFIX: &str = "Is";
-/// [Schema2 Appendix F \[37\]] The characters `\s` matches in XML Schema:
-/// space, tab, line feed and carriage return.
+/// [Schema2 Appendix F \[37\]] The characters `\s` matches in XML Schema,
+/// which are space, tab, line feed and carriage return.
 const SCHEMA_SPACES: [char; 4] = [' ', '\t', '\n', '\r'];
 /// [Schema2 Appendix F \[37\]] The characters `.` does not match in XML
-/// Schema: line feed and carriage return.
+/// Schema, which are line feed and carriage return.
 const SCHEMA_NOT_DOT: [char; 2] = ['\n', '\r'];
 
 /// A regular expression read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Node {
-    /// Nothing: the empty string.
+    /// Nothing, the empty string.
     Empty,
-    /// One character of the set: a normal character, an escaped one, or a
-    /// character class.
+    /// One character of the set. The set is a normal character, an escaped
+    /// one, or a character class.
     Set(CharSet),
     /// [§9.28 GR9a i] The wildcard `.`.
     Dot,
-    /// [§9.28 GR9a ii] `\s`: a space, a tab or a newline sequence, CRLF
+    /// [§9.28 GR9a ii] `\s`, a space, a tab or a newline sequence, CRLF
     /// one of them.
     Space,
     /// `^`, a line's start.
@@ -99,11 +99,11 @@ pub(super) struct Parser<'t> {
 /// The dialect a pattern is read in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Dialect {
-    /// As SQL reads XQuery's [§9.28 GR9a]: F&O 3.1's, with UTS #18's
+    /// As SQL reads XQuery's [§9.28 GR9a]. It is F&O 3.1's, with UTS #18's
     /// newlines.
     Sql,
-    /// As XQuery 1.0 reads it [XQueryFO §7.6.1]: a newline a line feed
-    /// alone, `\s` XML Schema's, no `(?:`.
+    /// As XQuery 1.0 reads it [XQueryFO §7.6.1]. A newline is a line feed
+    /// alone, `\s` is XML Schema's, and there is no `(?:`.
     XQuery1,
     /// As an XML Schema `pattern` facet reads it [Schema2 Appendix F].
     Schema,
@@ -127,33 +127,21 @@ pub(super) enum Escaped {
 /// to count.
 pub(super) fn parse(pattern: &str, flags: Flags, table: &Table, line_feeds: bool) -> Result<Parsed> {
     let text = if flags.has(Flag::Extended) { super::flags::stripped(pattern) } else { pattern.to_owned() };
-    let mut p = Parser {
-        chars: text.chars().collect(),
-        at: 0,
-        caseless: flags.has(Flag::Caseless),
-        table,
-        opened: 0,
-        closed: Vec::new(),
-        back_references: false,
-        dialect: if line_feeds { Dialect::XQuery1 } else { Dialect::Sql },
-    };
+    let dialect = if line_feeds { Dialect::XQuery1 } else { Dialect::Sql };
+    let mut p = Parser::new(&text, flags.has(Flag::Caseless), table, dialect);
     let node = if flags.has(Flag::Literal) {
-        // [F&O 3.1 §5.6.2] q: each character itself.
+        // [F&O 3.1 §5.6.2] Under the flag q each character is itself.
         Node::Concat(p.chars.clone().into_iter().map(|c| Node::Set(p.cased(CharSet::single(c)))).collect())
     } else {
-        let node = p.reg_exp(0)?;
-        if p.peek().is_some() {
-            return Err(p.invalid("a ')' closes no group"));
-        }
-        node
+        p.whole()?
     };
     Ok(Parsed { node, groups: p.opened, back_references: p.back_references, line_feeds })
 }
 
 /// `pattern` read as the `pattern` facet of XML Schema reads it [Schema2
-/// §4.3.4, Appendix F]: a regular expression that matches the whole of a
-/// string, so it is read between a `^` and a `$` of its own; `^` and `$`
-/// normal characters, and no flags, reluctant quantifiers, groups that
+/// §4.3.4, Appendix F]. Such an expression matches the whole of a string,
+/// so it is read between a `^` and a `$` of its own. In it `^` and `$` are
+/// normal characters. It has no flags, reluctant quantifiers, groups that
 /// capture nothing, or back-references.
 ///
 /// # Errors
@@ -161,25 +149,27 @@ pub(super) fn parse(pattern: &str, flags: Flags, table: &Table, line_feeds: bool
 /// SQLSTATE 2201S if it is no such regular expression; SQLCODE -900 as
 /// `parse` says.
 pub(super) fn parse_schema(pattern: &str, table: &Table) -> Result<Parsed> {
-    let mut p = Parser {
-        chars: pattern.chars().collect(),
-        at: 0,
-        caseless: false,
-        table,
-        opened: 0,
-        closed: Vec::new(),
-        back_references: false,
-        dialect: Dialect::Schema,
-    };
-    let node = p.reg_exp(0)?;
-    if p.peek().is_some() {
-        return Err(p.invalid("a ')' closes no group"));
-    }
+    let mut p = Parser::new(pattern, false, table, Dialect::Schema);
+    let node = p.whole()?;
     let anchored = Node::Concat(vec![Node::Start, Node::Group(Box::new(node), None), Node::End]);
     Ok(Parsed { node: anchored, groups: p.opened, back_references: false, line_feeds: false })
 }
 
-impl Parser<'_> {
+impl<'t> Parser<'t> {
+    /// A parser of `pattern` in `dialect`, at its start.
+    fn new(pattern: &str, caseless: bool, table: &'t Table, dialect: Dialect) -> Parser<'t> {
+        Parser { chars: pattern.chars().collect(), at: 0, caseless, table, opened: 0, closed: Vec::new(), back_references: false, dialect }
+    }
+
+    /// The whole pattern, a regular expression no `)` follows.
+    fn whole(&mut self) -> Result<Node> {
+        let node = self.reg_exp(0)?;
+        if self.peek().is_some() {
+            return Err(self.invalid("a ')' closes no group"));
+        }
+        Ok(node)
+    }
+
     pub(super) fn peek(&self) -> Option<char> {
         self.chars.get(self.at).copied()
     }
@@ -278,8 +268,8 @@ impl Parser<'_> {
         })
     }
 
-    /// The rest of a parenthesized expression, after its "(": a group that
-    /// captures unless "?:" begins it [F&O 3.1 §5.6.1.3].
+    /// The rest of a parenthesized expression, after its "(". It is a group
+    /// that captures unless "?:" begins it [F&O 3.1 §5.6.1.3].
     fn group(&mut self, depth: usize) -> Result<Node> {
         // [Schema2 Appendix F \[9\]] [XQueryFO §7.6.1] XML Schema and
         // XQuery 1.0 have no "(?:".
@@ -302,8 +292,8 @@ impl Parser<'_> {
         Ok(Node::Group(Box::new(inner), number))
     }
 
-    /// An escape as an atom, after its "\": a back-reference, `\s` with
-    /// its CRLF, or what `escape` names.
+    /// An escape as an atom, after its "\". It is a back-reference, `\s`
+    /// with its CRLF, or what `escape` names.
     fn escape_atom(&mut self) -> Result<Node> {
         let Some(c) = self.peek() else { return Err(self.invalid("a '\\' ends the pattern")) };
         if self.dialect == Dialect::Schema {
@@ -327,7 +317,7 @@ impl Parser<'_> {
     }
 
     /// [§G.4.2.1 \[84\], §G.4.2 \[83\]; F&O 3.1 §5.6.1.1] What the escape
-    /// after a "\" names: one character, or a class.
+    /// after a "\" names, one character or a class.
     pub(super) fn escape(&mut self) -> Result<Escaped> {
         let Some(c) = self.next() else { return Err(self.invalid("a '\\' ends the pattern")) };
         if self.dialect == Dialect::XQuery1 && matches!(c, 's' | 'S') {
@@ -356,8 +346,8 @@ impl Parser<'_> {
         })
     }
 
-    /// [§G.4.2.5] `\d`, `\D`, `\w` or `\W`, of categories: `\d` is Nd, and
-    /// `\w` every character but those of P, Z and C.
+    /// [§G.4.2.5] `\d`, `\D`, `\w` or `\W`, of categories. `\d` is Nd, and
+    /// `\w` is every character but those of P, Z and C.
     fn categorized(&self, letter: char) -> CharSet {
         let nd = || self.table.categories(&[CATEGORIES.iter().position(|c| *c == "Nd").unwrap_or_default()]);
         let not_word = || {
@@ -375,7 +365,7 @@ impl Parser<'_> {
     }
 
     /// [§G.4.2.2, §G.4.2.3; F&O 3.1 §5.6.1.5] The rest of `\p{X}`, or of
-    /// `\P{X}` if `complement`, after its "p": a category or a block.
+    /// `\P{X}` if `complement`, after its "p". It names a category or a block.
     fn property(&mut self, complement: bool) -> Result<CharSet> {
         if !self.accept('{') {
             return Err(self.invalid("'\\p' and '\\P' are followed by '{'"));
@@ -423,8 +413,8 @@ impl Parser<'_> {
     }
 
     /// [F&O 3.1 §5.6.1.4] The rest of a back-reference after its first
-    /// digit: a digit more only if the group it then numbers was opened
-    /// before it, and the group closed before it.
+    /// digit. It takes a digit more only if the group it then numbers was
+    /// opened before it. That group must be closed before it.
     fn back_reference(&mut self, first: char) -> Result<Node> {
         let opened = u32::try_from(self.opened).unwrap_or(u32::MAX);
         let mut n = first.to_digit(DECIMAL).unwrap_or_default();
@@ -465,8 +455,8 @@ impl Parser<'_> {
         Ok(Some(Quantity { min, max, greedy }))
     }
 
-    /// The rest of '{' `quantity` '}', after its "{" and up to its "}": n,
-    /// n, or n,m with n no greater than m.
+    /// The rest of '{' `quantity` '}', after its "{" and up to its "}". It
+    /// is n, n, or n,m with n no greater than m.
     fn quantity(&mut self) -> Result<(u32, Option<u32>)> {
         let min = self.count()?.ok_or_else(|| self.invalid("a '{' is followed by a number"))?;
         let max = if self.accept(',') { self.count()? } else { Some(min) };
@@ -492,8 +482,9 @@ impl Parser<'_> {
 }
 
 /// [Schema2 Appendix F \[10\], \[37\]] What the character `c`, read as an
-/// atom, is in XML Schema where it differs from XQuery: `^` and `$` normal
-/// characters, `.` any character but a line feed or carriage return.
+/// atom, is in XML Schema where it differs from XQuery. There `^` and `$`
+/// are normal characters, and `.` is any character but a line feed or
+/// carriage return.
 fn schema_atom(c: char) -> Option<Node> {
     match c {
         '^' | '$' => Some(Node::Set(CharSet::single(c))),
@@ -503,9 +494,9 @@ fn schema_atom(c: char) -> Option<Node> {
 }
 
 /// [Schema2 Appendix F \[24\], \[37\]] What the escape `\c` names in XML
-/// Schema where it differs from XQuery: `\s` and `\S` of its four white
-/// space characters; none of a digit, which no back-reference follows, or
-/// of `$`, no metacharacter there.
+/// Schema where it differs from XQuery. `\s` and `\S` are of its four white
+/// space characters. A digit escapes nothing, as there is no back-reference,
+/// and nor does `$`, which is no metacharacter there.
 fn schema_escape(c: char) -> SchemaEscape {
     match c {
         's' => SchemaEscape::Class(CharSet::chars(&SCHEMA_SPACES)),

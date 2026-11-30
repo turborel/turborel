@@ -14,7 +14,7 @@ fn counted(table: &Arc<RowTable>, tx: TxId) -> u64 {
     Arc::clone(table).count(tx).unwrap().sum::<Result<u64>>().unwrap()
 }
 
-/// Whether `table`'s count is the scan's for each of `readers`.
+/// Asserts that `table`'s count is the scan's for each of `readers`.
 fn counts_as_scanned(table: &Arc<RowTable>, readers: &[TxId]) {
     for &tx in readers {
         let scanned = u64::try_from(scanned(table, tx, &[]).len()).unwrap();
@@ -28,13 +28,14 @@ fn settled(table: &RowTable, horizon: u64) {
     while table.maintain(horizon, true).unwrap() {}
 }
 
-/// Verifies: [DESIGN] RULES.md D351, D29: the count is the scan's for
-/// every reader, of zones settled and not: committed rows, from settled
-/// zones once summed up; a transaction's own uncommitted inserts and
-/// deletions, its zones no longer settled; another's uncommitted rows,
-/// counted by no other reader; a commit after an open reader's snapshot,
-/// its zone left unsettled for as long as the reader is open, and
-/// settled once it ends; deletions summed up.
+/// Verifies: [DESIGN] RULES.md D351, D29, the count is the scan's for every
+/// reader, of zones settled and not. That holds of committed rows, counted
+/// from settled zones once summed up. It holds of a transaction's own
+/// uncommitted inserts and deletions, whose zones are no longer settled,
+/// and of another's uncommitted rows, counted by no other reader. It holds
+/// of a commit after an open reader's snapshot, its zone left unsettled for
+/// as long as the reader is open and settled once it ends, and of deletions
+/// summed up.
 #[test]
 fn a_count_is_the_scans_for_every_reader() {
     let files = files();
@@ -77,9 +78,9 @@ fn a_count_is_the_scans_for_every_reader() {
     assert_eq!(counted(&table, NO_TRANSACTION), 4_701);
 }
 
-/// Verifies: [DESIGN] RULES.md D351, D31: a table opened has every zone
-/// unsettled, so its rows are counted by reading them, then from its
-/// zones once settled; a table that freezes rows is counted too.
+/// Verifies: [DESIGN] RULES.md D351, D31, a table opened. It has every zone
+/// unsettled, so its rows are counted by reading them, then from its zones
+/// once settled. A table that freezes rows is counted too.
 #[test]
 fn a_count_of_a_table_opened_reads_until_settled() {
     let files = files();
@@ -99,10 +100,10 @@ fn a_count_of_a_table_opened_reads_until_settled() {
     assert_eq!(counted(&frozen, NO_TRANSACTION), 0, "a table that freezes rows counted from its directory (D1180)");
 }
 
-/// Verifies: [DESIGN] RULES.md D351, D29, serializable reads: a count read
+/// Verifies: [DESIGN] RULES.md D351, D29, serializable reads. A count read
 /// counts as reading the whole table, so a transaction that counted and
 /// writes is refused (SQLCODE -911) once another committed an insert
-/// meanwhile; a count never read notes no read, and refuses nothing.
+/// meanwhile. A count never read notes no read, and refuses nothing.
 #[test]
 fn a_count_read_conflicts_with_an_insert_as_a_scan_does() {
     let files = files();

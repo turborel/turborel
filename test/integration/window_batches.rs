@@ -1,6 +1,6 @@
 //! Window functions over batches (RULES.md D560) against the same window
 //! a row at a time (EXECUTOR.BATCHES OFF) [ISO/IEC 9075-2:2023 §6.10,
-//! §7.15, §9.23]: every rank function, LEAD and LAG, each value function
+//! §7.15, §9.23]. Every rank function, LEAD and LAG, each value function
 //! and the built-in set functions, over frames of ROWS, RANGE and GROUPS
 //! with every exclusion, partitions and orderings of numbers, strings
 //! longer than a sort key's field and dates, nulls first and last, of a
@@ -13,7 +13,7 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::{Rng, exec, rows};
 
-/// Rows of W and WC from a fixed seed: partitions P with a null one,
+/// Rows of W and WC from a fixed seed. They have partitions P with a null one,
 /// ordering keys K with peers and nulls, exact D and approximate F with
 /// nulls, strings S sharing a long start, and dates T.
 fn tables() -> (Database, Session) {
@@ -45,7 +45,7 @@ fn tables() -> (Database, Session) {
     (db, a)
 }
 
-/// The rows of `sql`, sorted, or its error's code: over batches and a row
+/// The rows of `sql`, sorted, or its error's code, over batches and a row
 /// at a time.
 fn both(s: &Session, sql: &str) -> (Result<Vec<String>, Code>, Result<Vec<String>, Code>) {
     let sorted = |r: Result<Vec<String>, Code>| {
@@ -61,7 +61,7 @@ fn both(s: &Session, sql: &str) -> (Result<Vec<String>, Code>, Result<Vec<String
     (batched, by_rows)
 }
 
-/// The windows tried: partitioning and ordering.
+/// The windows tried, of partitioning and ordering.
 const WINDOWS: [&str; 4] =
     ["PARTITION BY P ORDER BY K", "ORDER BY K DESC NULLS FIRST", "PARTITION BY S ORDER BY D", "PARTITION BY P ORDER BY T"];
 
@@ -112,7 +112,7 @@ const UNFRAMED: [&str; 10] = [
     "LEAD(S, 3) IGNORE NULLS",
 ];
 
-/// `frame` as it fits `window`: a RANGE offset of a date is an interval.
+/// `frame` as it fits `window`, where a RANGE offset of a date is an interval.
 fn fits(window: &str, frame: &str) -> String {
     if frame.contains("RANGE BETWEEN 5") && window.ends_with("BY T") {
         return "RANGE BETWEEN INTERVAL '5' DAY PRECEDING AND INTERVAL '2' DAY FOLLOWING".to_string();
@@ -187,5 +187,5 @@ fn a_range_bound_overflowing_raises_its_error_over_batches() {
     let sql = "SELECT I, SUM(K) OVER (ORDER BY T RANGE BETWEEN INTERVAL '9999' YEAR(4) FOLLOWING AND UNBOUNDED FOLLOWING) FROM W";
     let (batched, by_rows) = both(&a, sql);
     assert_eq!(batched, by_rows);
-    assert!(batched.is_err());
+    assert_eq!(batched, Err(Code::Data));
 }

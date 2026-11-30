@@ -1,8 +1,9 @@
 //! [ISO/IEC 9075-2:2023 §7.17 GR5, GR7] \[DESIGN\] A sort of which only
-//! the first rows are asked for, by FETCH FIRST and OFFSET (`exec/limit.rs`):
-//! as the rows come, only the first `most` in order are held, in a heap
+//! the first rows are asked for, by FETCH FIRST and OFFSET
+//! (`exec/limit.rs`). As the rows come, only the first `most` in order are
+//! held, in a heap
 //! whose greatest is the one to give up first, ties going to the row that
-//! came first, as the sort's do; of WITH TIES, the rows that are peers of
+//! came first, as the sort's do. Of WITH TIES, the rows that are peers of
 //! the greatest held are held too, as long as it is. So it holds about
 //! `most` rows however many it reads, and gives what the whole sort would
 //! give first. Once those it holds outgrow the work area, they and the rest
@@ -47,7 +48,7 @@ impl PartialEq for Held {
 
 impl Eq for Held {}
 
-/// The rows held: the first `most` in order, and of WITH TIES the peers
+/// The rows held, the first `most` in order, and of WITH TIES the peers
 /// of the greatest of them that came after it, and their bytes.
 struct Top {
     keys: Arc<[SortKey]>,
@@ -59,7 +60,7 @@ struct Top {
 
 impl Top {
     /// Takes `held` among the first, if it is, giving up the greatest so
-    /// far for it; else, of WITH TIES, among the peers if it is one.
+    /// far for it, or else, of WITH TIES, among the peers if it is one.
     fn add(&mut self, held: Held) {
         if self.heap.len() < self.most.rows {
             self.hold(held);
@@ -85,7 +86,7 @@ impl Top {
         self.heap.push(held);
     }
 
-    /// `given_up`, once the greatest held: a peer of the greatest now, of
+    /// `given_up`, once the greatest held, as a peer of the greatest now, of
     /// WITH TIES, else let go, with the peers, if the greatest is no more
     /// their peer.
     fn after(&mut self, given_up: Held) {
@@ -110,8 +111,8 @@ impl Top {
 }
 
 /// The first `most` rows of `input` sorted by `keys`, in a work area of
-/// `work`, and of WITH TIES the peers of the last after it; of more, the
-/// rest after them, sorted, once those held outgrow `work`.
+/// `work`, and of WITH TIES the peers of the last after it. Of more, the
+/// rest come after them, sorted, once those held outgrow `work`.
 ///
 /// # Errors
 ///
@@ -137,7 +138,7 @@ pub(super) fn top(keys: &[SortKey], mut input: RowIter, most: Most, work: &mut W
 }
 
 /// The rows `top` holds, then the rest of `input`, sorted as a whole sort
-/// sorts them: those held in the order they came, so equal rows keep it.
+/// sorts them, those held in the order they came, so equal rows keep it.
 /// A row given up already is past the first, so not needed.
 fn whole(top: Top, input: RowIter, work: &mut Work) -> Result<RowIter> {
     let mut sorter = Sorter::new(top.keys.to_vec());
@@ -154,7 +155,7 @@ mod batched;
 
 pub(super) use batched::top_batches;
 
-// Unit tests: the first rows held against a whole sort's, of ONLY and WITH
+// Unit tests of the first rows held against a whole sort's, of ONLY and WITH
 // TIES, and once they outgrow the work area (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

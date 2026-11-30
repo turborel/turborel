@@ -23,7 +23,7 @@ fn joined() -> (turborel::db::Database, Session) {
     (db, s)
 }
 
-/// Verifies: [EXTENSION] RULES.md D156: a join on the partition key and an
+/// Verifies: [EXTENSION] RULES.md D156. A join on the partition key and an
 /// index's columns probes the index of each partition, each probe routed,
 /// as its values are bound, to the one partition that may hold its rows;
 /// EXPLAIN tells so; a LEFT join keeps a row no partition matches with
@@ -42,7 +42,7 @@ fn a_join_probes_the_partition_each_row_routes_to() {
     assert_eq!(sorted(&s, left), ["3,3.00", "4,4.00", "5,5.00", "9,NULL"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D156, D157: a join on columns that fix
+/// Verifies: [EXTENSION] RULES.md D156, D157. A join on columns that fix
 /// no partition key probes every partition's index, EXPLAIN telling how
 /// many; given a global index of them, it probes that, once a row.
 #[test]
@@ -60,7 +60,7 @@ fn a_join_on_other_columns_probes_each_partition_or_a_global_index() {
     assert_eq!(sorted(&s, sql), rows);
 }
 
-/// Verifies: [EXTENSION] RULES.md D156: a prepared join, planned once,
+/// Verifies: [EXTENSION] RULES.md D156. A prepared join, planned once,
 /// routes each probe by the values of each execution's rows, the rows of
 /// each execution its own; the rows of a collection derived table read
 /// laterally of the table before it are joined, and a subquery of the

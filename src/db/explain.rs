@@ -28,13 +28,14 @@ pub(super) use changed::analyzing;
 const PLAN_COLUMN: &str = "PLAN";
 
 impl Session {
-    /// Every stage for a `<cursor specification>`: the plan as bound, the rules
-    /// that fired, the optimized plan, and the physical plan. Its parameters
-    /// have the values in `params`, as at OPEN [X3.135-1986 §8.8 GR3a].
-    /// Maintenance its planning noted due is asked for, as no transaction's
-    /// end asks for it here (RULES.md D473). \[EXTENSION\] Of a data change
-    /// statement, as a prepared statement's with the values of its `?`s,
-    /// what it would do, with nothing run (RULES.md D980).
+    /// Every stage for a `<cursor specification>`. These are the plan as
+    /// bound, the rules that fired, the optimized plan, and the physical
+    /// plan. Its parameters have the values in `params`, as at OPEN
+    /// [X3.135-1986 §8.8 GR3a]. Maintenance its planning noted due is asked
+    /// for, as no transaction's end asks for it here (RULES.md D473).
+    /// \[EXTENSION\] A data change statement shows what it would do, as a
+    /// prepared statement's with the values of its `?`s, with nothing run
+    /// (RULES.md D980).
     ///
     /// # Errors
     ///
@@ -86,10 +87,10 @@ impl Session {
     }
 
     /// \[EXTENSION\] `EXPLAIN <cursor specification>`, `sql` the
-    /// specification: a cursor of one column, PLAN, whose rows are the
-    /// lines `explain` gives, in order. It opens a transaction, as a query
-    /// does, but reads no table. So too `EXPLAIN <data change statement>`,
-    /// which locks and writes none either (RULES.md D982).
+    /// specification. It gives a cursor of one column, PLAN, whose rows are
+    /// the lines `explain` gives, in order. It opens a transaction, as a
+    /// query does, but reads no table. So too `EXPLAIN <data change
+    /// statement>`, which locks and writes none either (RULES.md D982).
     ///
     /// # Errors
     ///
@@ -133,8 +134,8 @@ fn plan_rows(st: &Arc<State>, text: &str) -> Result<(Vec<OutColumn>, Stream)> {
     Ok((vec![column], Stream::made(st, rows)?))
 }
 
-/// The stages of `c`, each headed by a comment line, the rules that fired
-/// with repeats collapsed: "merge_filters x2".
+/// The stages of `c`, each headed by a comment line. Repeats of a rule
+/// that fired are collapsed, as in "merge_filters x2".
 fn shown(c: &Compiled) -> String {
     let mut runs: Vec<(&str, usize)> = Vec::new();
     for rule in &c.trace {
@@ -169,8 +170,8 @@ fn with_count(st: &State, physical: &Plan, text: String) -> String {
 
 /// \[EXTENSION\] `text`, a plan, with a last line naming the objects of
 /// extensions it calls, each as its extension's name dotted with its own
-/// (RULES.md D172): a function written as called, a metric or model as
-/// its name quoted.
+/// (RULES.md D172). A function is found written as called, and a metric
+/// or model as its name quoted.
 fn with_plugin_calls(st: &State, text: String) -> String {
     let upper = text.to_uppercase();
     let mut calls = Vec::new();

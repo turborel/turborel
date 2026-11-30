@@ -21,6 +21,9 @@ impl ErrorCode {
     /// [XQuery Appendix F] A name, prefix or variable is not defined in the
     /// static context.
     pub const XPST0008: ErrorCode = ErrorCode("XPST0008");
+    /// [XQuery Appendix F] The schemas a prolog imports are not valid
+    /// together.
+    pub const XQST0012: ErrorCode = ErrorCode("XQST0012");
     /// [XQuery Appendix F] No function signature has a function call's name
     /// and arity.
     pub const XPST0017: ErrorCode = ErrorCode("XPST0017");
@@ -51,6 +54,9 @@ impl ErrorCode {
     /// [XQuery Appendix F] Two functions of a module have one expanded
     /// QName and arity.
     pub const XQST0034: ErrorCode = ErrorCode("XQST0034");
+    /// [XQuery Appendix F] Two schema components imported define one name
+    /// in one symbol space.
+    pub const XQST0035: ErrorCode = ErrorCode("XQST0035");
     /// [XQuery Appendix F] A computed processing instruction's name is no
     /// `xs:NCName`.
     pub const XQDY0041: ErrorCode = ErrorCode("XQDY0041");
@@ -82,6 +88,12 @@ impl ErrorCode {
     /// [XQuery Appendix F] A variable's initializing expression depends on
     /// the variable.
     pub const XQST0054: ErrorCode = ErrorCode("XQST0054");
+    /// [XQuery Appendix F] Two schema imports of a prolog specify one target
+    /// namespace.
+    pub const XQST0058: ErrorCode = ErrorCode("XQST0058");
+    /// [XQuery Appendix F] No schema or module of the target namespace a
+    /// schema or module import specifies is found.
+    pub const XQST0059: ErrorCode = ErrorCode("XQST0059");
     /// [XQuery Appendix F] A function is declared in no namespace.
     pub const XQST0060: ErrorCode = ErrorCode("XQST0060");
     /// [XQuery Appendix F] A validate expression's document node does not
@@ -118,6 +130,9 @@ impl ErrorCode {
     /// [XQuery Appendix F] Strict validation finds no top-level element
     /// declaration.
     pub const XQDY0084: ErrorCode = ErrorCode("XQDY0084");
+    /// [XQuery Appendix F] A for clause's variable and its positional
+    /// variable have one expanded QName.
+    pub const XQST0089: ErrorCode = ErrorCode("XQST0089");
     /// [XQueryFO Appendix C] Division by zero.
     pub const FOAR0001: ErrorCode = ErrorCode("FOAR0001");
     /// [XQueryFO Appendix C] Numeric operation overflow or underflow.

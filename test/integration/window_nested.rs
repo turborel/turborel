@@ -1,4 +1,4 @@
-//! Nested window functions [ISO/IEC 9075-2:2023 §6.11, Feature T619]:
+//! Nested window functions [ISO/IEC 9075-2:2023 §6.11, Feature T619].
 //! ROW_NUMBER of each row marker over frames of ROWS, RANGE and GROUPS
 //! with exclusions, partitioned; VALUE_OF at each marker moved either way,
 //! past the partition giving the default, of a null and a parameter
@@ -8,22 +8,18 @@
 //! area against a definition by a subquery. The Syntax Rules are
 //! `window_nested_rules.rs`'s.
 
-use turborel::value::{Decimal, Value};
+use turborel::value::Value;
 
+use crate::common::number as int;
 use crate::common::{Counted, both_ways, exec, sorted};
 use crate::windows::{by_row, ordered, prepared, sales};
 
-/// The exact number `n`.
-fn int(n: i128) -> Value {
-    Value::Exact(Decimal::new(n, 0))
-}
-
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.11 GR2, GR3] ROW_NUMBER
-/// of a marker is its row's place in the partition from 1: BEGIN_PARTITION
-/// 1 and END_PARTITION the partition's rows; CURRENT_ROW the row computed
-/// for; FRAME_ROW the frame's row the set function takes; BEGIN_FRAME and
-/// END_FRAME the frame's first and last rows as its exclusion leaves it;
-/// over ROWS, RANGE and GROUPS.
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.11 GR2, GR3] ROW_NUMBER of a
+/// marker is its row's place in the partition from 1. BEGIN_PARTITION is 1
+/// and END_PARTITION the partition's rows; CURRENT_ROW the row computed for;
+/// FRAME_ROW the frame's row the set function takes; BEGIN_FRAME and
+/// END_FRAME the frame's first and last rows as its exclusion leaves it; over
+/// ROWS, RANGE and GROUPS.
 #[test]
 fn row_numbers_of_each_marker_6_11() {
     let (_db, a) = sales();
@@ -135,7 +131,7 @@ fn grouped_empty_and_distinct_6_11() {
 }
 
 /// Queries of nested window functions over partitions past a 64 KiB work
-/// area: an argument computed once for each row, by a tree of states;
+/// area. They are an argument computed once for each row, by a tree of states;
 /// one computed for each frame; VALUE_OF at the partition's end and the
 /// frame's start.
 const SPILLED: [&str; 3] = [
@@ -148,7 +144,7 @@ const SPILLED: [&str; 3] = [
 ];
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.11 GR]; [DESIGN] RULES.md
-/// D38: past the work area, nested window functions give what they give
+/// D38. Past the work area, nested window functions give what they give
 /// in memory, the rows, their columns and a precomputed argument spilled;
 /// row by row and by batches alike; and a frame weighted by its rows'
 /// distance from the current row is what its definition by a subquery

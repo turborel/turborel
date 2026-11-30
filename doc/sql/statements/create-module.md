@@ -30,13 +30,14 @@ PROCEDURE](create-procedure.md) or [CREATE FUNCTION](create-function.md).
 
 ## DESCRIPTION
 
-CREATE MODULE defines a module of a schema: its routines, which are
-invoked as the schema's routines are, by their names in the module's
-schema, and temporary tables its routines alone see. The module is a
+CREATE MODULE defines a module of a schema. A module holds routines,
+which are invoked as the schema's routines are, by their names in the
+module's schema. It holds temporary tables its routines alone see too.
+The module is a
 schema element. [DROP MODULE](drop-module.md) drops it whole, with its
 routines and tables.
 
-A module's routine is no schema-level routine: DROP ROUTINE does not
+A module's routine is no schema-level routine. DROP ROUTINE does not
 drop it, and no privilege is granted on it. EXECUTE on the module
 invokes each of its routines. The owner of the module's schema holds
 it, granted by `_SYSTEM`, with grant option once it holds with grant
@@ -50,7 +51,7 @@ own declared tables, and no view of the Information Schema shows the
 module's.
 
 SCHEMA names the schema a name written without one stands for within
-the module: a table's, a type's, a sequence generator's. It is the
+the module, the name of a table, a type or a sequence generator. It is the
 module's own schema if not written. PATH lists the schemas a routine
 name written without a schema is looked for in, in order. A function
 invoked is of the first schema of the path that has one the arguments
@@ -59,7 +60,7 @@ arguments. Without PATH, the path is the module's schema.
 
 NAMES ARE names the module's character set, SQL_TEXT, the one there is.
 
-CREATE MODULE runs within the session's transaction: ROLLBACK undoes
+CREATE MODULE runs within the session's transaction, so ROLLBACK undoes
 it. INFORMATION_SCHEMA.MODULES shows the module, and ROUTINES its
 routines, with MODULE_CATALOG, MODULE_SCHEMA and MODULE_NAME the
 module's name and SCHEMA_LEVEL_ROUTINE NO.

@@ -1,12 +1,12 @@
-//! \[DESIGN\] The query hypergraph (RULES.md D300, D301): a node for each
+//! \[DESIGN\] The query hypergraph (RULES.md D300, D301). A node for each
 //! relation, and an edge, simple or a hyperedge, for each conjunct of an
 //! inner join and for each other operator, as Moerkotte and Neumann,
 //! "Dynamic Programming Strikes Back", 2008, §5.8, make one of an
-//! operator's total eligibility set: its left side the tables of the
-//! operator's left operand its predicate reads, its right side those of
+//! operator's total eligibility set. Its left side is the tables of the
+//! operator's left operand its predicate reads, and its right side those of
 //! its right operand. A product with no conjunct is an edge between a
 //! table of each operand, so the graph is connected and the product's
-//! place is still searched; a non-inner operator whose predicate reads
+//! place is still searched. A non-inner operator whose predicate reads
 //! no table of an operand takes that operand whole.
 //!
 //! Each operator keeps the conflict rules CD-C gives it
@@ -23,15 +23,15 @@ mod implied;
 use super::bits::{Set, bit, lowest_bit, within};
 use super::conflicts::{self, Kind, Rule, Shape};
 
-/// An operator of the initial tree: its shape, and its conflict rules.
+/// An operator of the initial tree, its shape and its conflict rules.
 #[derive(Debug, Clone)]
 pub(super) struct Op {
     pub(super) shape: Shape,
     pub(super) rules: Vec<Rule>,
 }
 
-/// An edge: the sets its two sides are, the operator it is of, and the
-/// conjunct of an inner join it is, if one.
+/// An edge. It holds the sets its two sides are, the operator it is of,
+/// and the conjunct of an inner join it is, if one.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Edge {
     pub(super) left: Set,
@@ -46,7 +46,7 @@ impl Edge {
         (within(self.left, a) && within(self.right, b)) || (within(self.left, b) && within(self.right, a))
     }
 
-    /// Whether it is simple: one relation on each side.
+    /// Whether it is simple, with one relation on each side.
     fn simple(&self) -> bool {
         self.left.is_power_of_two() && self.right.is_power_of_two()
     }
@@ -112,12 +112,12 @@ impl Graph {
     }
 
     /// Whether it has a hyperedge or an operator other than the inner
-    /// join: DPccp's graphs have neither, DPhyp's may.
+    /// join. DPccp's graphs have neither, and DPhyp's may.
     pub(super) fn is_hyper(&self) -> bool {
         !self.hyper.is_empty() || self.ops.iter().any(|o| o.shape.kind != Kind::Inner)
     }
 
-    /// N(S, X) (DPhyp §3.2): the relations not in `s` nor `x` a simple
+    /// N(S, X) (DPhyp §3.2), the relations not in `s` nor `x` a simple
     /// edge joins to `s`, and the first relation of each hyperedge's side
     /// that has none of them whose other side is within `s`.
     pub(super) fn neighbours(&self, s: Set, x: Set) -> Set {

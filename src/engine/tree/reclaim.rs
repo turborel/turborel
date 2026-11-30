@@ -1,29 +1,28 @@
 //! \[DESIGN\] Empty and sparse leaves taken out of a B-link tree, and their
 //! pages freed once no reader can hold them (RULES.md D31, D814), after
-//! Lanin and Shasha, "A Symmetric Concurrent B-Tree Algorithm", FJCC 1986:
-//! a leaf emptied by a delete, or left sparse and merged (`merge.rs`),
-//! gives its range to its right neighbour, and keeps a link to it, so a
+//! Lanin and Shasha, "A Symmetric Concurrent B-Tree Algorithm", FJCC 1986.
+//! A leaf emptied by a delete, or left sparse and merged (`merge.rs`),
+//! gives its range to its right neighbour and keeps a link to it. So a
 //! reader or writer that reaches it goes where its range went.
 //!
-//! **Unlinking** a leaf L whose neighbours P, left, and R, right, have
-//! its parent: P, L, R and the parent are locked in that order, bottom to
-//! top and left to right, as every writer locks; then, each check made
-//! again under the locks, R is written with L's entries and its own, if L
-//! has any, P's right link is made R, L is marked deleted with its link to
-//! R, and the parent sends L's range to R: L's entry's child made R, and
-//! R's own entry taken out. A node is bounded only by its high key, so R
-//! holds L's range with its high key and link unchanged, and nothing above
-//! grows. Whoever reaches L, by a parent or a link read before, moves
-//! right to R, as past any split. A leaf first or last under its parent
-//! stays.
+//! Take a leaf L whose neighbours P, left, and R, right, have its parent.
+//! P, L, R and the parent are locked in that order, bottom to top and left
+//! to right, as every writer locks. Each check is then made again under
+//! the locks. R is written with L's entries and its own, if L has any. P's
+//! right link is made R, and L is marked deleted with its link to R. The
+//! parent sends L's range to R. L's entry's child is made R, and R's own
+//! entry is taken out. A node is bounded only by its high key, so R holds
+//! L's range with its high key and link unchanged, and nothing above
+//! grows. Whoever reaches L, by a parent or a link read before, moves right
+//! to R, as past any split. A leaf first or last under its parent stays.
 //!
-//! **Epochs.** A page freed may be given to another node, so L's page is
-//! freed only once no reader may still hold its number. Every operation on
-//! the tree, and every scan while it lives, is counted in the epoch current
-//! as it began, on the thread's stripe of counters, each on its own cache
-//! line. The epoch moves on once no operation of the one before it is left;
-//! a page taken out in epoch e is freed once the epoch is e + 2, when every
-//! operation that began before it was taken out has ended.
+//! A page freed may be given to another node, so L's page is freed only
+//! once no reader may still hold its number. Every operation on the tree,
+//! and every scan while it lives, is counted in the epoch current as it
+//! began. The count is on the thread's stripe of counters, each on its own
+//! cache line. The epoch moves on once no operation of the one before it
+//! is left. A page taken out in epoch e is freed once the epoch is e + 2,
+//! when every operation that began before it was taken out has ended.
 //!
 //! A thread that makes many operations on one tree pins it, and is counted
 //! once for all of them (`pin.rs`).
@@ -35,12 +34,13 @@
 //! read that loaded the stamp inside its epoch and finds it unchanged holds
 //! the number of no page retired since.
 //!
-//! **In the epoch, by the types** (RULES.md D1270). A page number read from
-//! a node may be followed only by an operation counted in the epoch, and
-//! every path of the tree that reads or locks a page by such a number
-//! takes a `Within`, which only an operation counted lends: its guard, or a
-//! scan's or a pin's count. A descent made outside the epoch does not
-//! compile. `Within` holds nothing, so passing it costs no instruction.
+//! The types keep each read in the epoch (RULES.md D1270). A page number
+//! read from a node may be followed only by an operation counted in the
+//! epoch. Every path of the tree that reads or locks a page by such a
+//! number takes a `Within`, which only an operation counted lends. That is
+//! its guard, or a scan's or a pin's count. A descent made outside the
+//! epoch does not compile. `Within` holds nothing, so passing it costs no
+//! instruction.
 
 use std::marker::PhantomData;
 use std::sync::Mutex;
@@ -56,8 +56,8 @@ use crate::sync::{lock_builtin, thread_stripe};
 /// The epochs made so far, so each has a number of its own.
 static MADE: AtomicU64 = AtomicU64::new(1);
 
-/// \[DESIGN\] Stripes of the epoch counters: more than the threads that use
-/// a tree at once, so they seldom share one.
+/// \[DESIGN\] Stripes of the epoch counters. There are more than the threads
+/// that use a tree at once, so they seldom share one.
 const STRIPES: usize = 64;
 
 /// The operations of one stripe under way, by the parity of their epoch.
@@ -76,24 +76,24 @@ pub(crate) struct Epochs {
     stamp: AtomicU64,
 }
 
-/// An operation counted in its epoch: its stripe and the epoch's parity.
+/// An operation counted in its epoch, by its stripe and the epoch's parity.
 #[derive(Clone, Copy)]
 pub(crate) struct Entered {
     stripe: usize,
     parity: usize,
 }
 
-/// \[DESIGN\] (RULES.md D1270) Proof that its holder is counted in a
-/// tree's epoch for as long as `'e`: lent by an operation's guard, or by
-/// the count a scan or a pin holds, and made nowhere else. It is of no
+/// \[DESIGN\] Proof that its holder is counted in a tree's epoch for as long
+/// as `'e` (RULES.md D1270). It is lent by an operation's guard, or by the
+/// count a scan or a pin holds, and made nowhere else. It is of no
 /// size. It does not say which tree's epoch, so lending one tree's to
 /// another tree's path is a mistake the types do not catch.
 #[derive(Clone, Copy)]
 pub(super) struct Within<'e>(PhantomData<&'e ()>);
 
 impl<'e> Within<'e> {
-    /// The proof `count` lends while it is borrowed: a guard, or the
-    /// count a scan or a pin keeps.
+    /// The proof `count` lends while it is borrowed. `count` is a guard, or
+    /// the count a scan or a pin keeps.
     #[inline]
     fn lent<T>(_count: &'e T) -> Within<'e> {
         Within(PhantomData)
@@ -109,8 +109,8 @@ impl Entered {
     }
 }
 
-/// An operation under way: counted until it is dropped, unless the thread
-/// has the tree pinned, whose count is then its own (`pin.rs`).
+/// An operation under way. It is counted until it is dropped, unless the
+/// thread has the tree pinned, whose count is then its own (`pin.rs`).
 pub(super) struct Guard<'e> {
     counted: Option<(&'e Epochs, Entered)>,
 }
@@ -148,8 +148,8 @@ impl Epochs {
         }
     }
 
-    /// Counts an operation beginning, in the epoch current: counted, and
-    /// the epoch still current once it is, or counted again.
+    /// Counts an operation beginning, in the epoch current. If the epoch
+    /// moved on while it was counted, it is counted again in the new one.
     pub(crate) fn enter(&self) -> Entered {
         let stripe = thread_stripe(STRIPES);
         loop {
@@ -170,8 +170,8 @@ impl Epochs {
         Guard { counted: Some((self, self.enter())) }
     }
 
-    /// An operation guarded until the guard is dropped: counted, unless
-    /// the thread has the tree pinned, which counts it already
+    /// An operation guarded until the guard is dropped. It is counted,
+    /// unless the thread has the tree pinned, which counts it already
     /// (`pin.rs`).
     pub(super) fn guard(&self) -> Guard<'_> {
         if super::pin::noted(self.number) {
@@ -216,8 +216,8 @@ impl Epochs {
         lock_builtin(&self.retired).push((epoch, page));
     }
 
-    /// The pages taken out that no operation may hold now, the epoch moved
-    /// on first if it can: taken from those to free.
+    /// Takes from those to free the pages taken out that no operation may
+    /// hold now. The epoch is moved on first if it can be.
     pub(crate) fn freeable(&self) -> Vec<PageId> {
         self.advance();
         let now = self.current.load(Ordering::SeqCst);
@@ -232,8 +232,8 @@ impl Epochs {
         lock_builtin(&self.retired).extend(pages.map(|page| (0, page)));
     }
 
-    /// Every page taken out and not yet freed: for a tree no one uses any
-    /// more.
+    /// Takes every page taken out and not yet freed. It is for a tree no one
+    /// uses any more.
     pub(crate) fn all_retired(&self) -> Vec<PageId> {
         lock_builtin(&self.retired).drain(..).map(|(_, page)| page).collect()
     }
@@ -243,13 +243,13 @@ impl BLinkTree {
     /// Takes leaf `leaf`, emptied or left sparse by a delete of `key`, out
     /// of the tree, its entries merged into its right neighbour, if its
     /// left and right neighbours have the same parent, `path`'s last, and
-    /// the entries fit (`merge.rs`); with no lock held.
-    /// Then frees the pages no operation may hold any more, keeping those
-    /// its file fails to free (`free_freeable`).
+    /// the entries fit (`merge.rs`). The caller holds no lock. Then it frees
+    /// the pages no operation may hold any more, keeping those its file
+    /// fails to free (`free_freeable`).
     ///
     /// # Errors
     ///
-    /// The buffer pool's errors; SQLCODE -916 if a node is malformed.
+    /// The buffer pool's errors. SQLCODE -916 if a node is malformed.
     pub(super) fn unlink(&self, within: Within<'_>, (leaf, key): (PageId, &[u8]), path: &Path) -> Result<()> {
         if let Some(&parent) = path.stack.last() {
             self.unlink_under(within, (leaf, key), parent)?;
@@ -261,7 +261,7 @@ impl BLinkTree {
     /// \[DESIGN\] Frees the pages taken out that no operation may hold any
     /// more (RULES.md D814). A page its file fails to free now, as a
     /// failed write zeroing it, is kept with those after it, to free at a
-    /// later unlink: the tree no longer reaches it, so the delete that took
+    /// later unlink. The tree no longer reaches it, so the delete that took
     /// it out stands, and until then it is only space. Failing the delete
     /// would fail the undo of an insert, which damages its table.
     fn free_freeable(&self) {
@@ -278,7 +278,7 @@ impl BLinkTree {
         while let Some(page) = pages.next() {
             if self.pool.free_when_released(self.file, page).is_err() {
                 let kept: Vec<PageId> = std::iter::once(page).chain(pages).collect();
-                // Noted again; if that fails too, a crash costs their space.
+                // Noted again. If that fails too, a crash costs their space.
                 self.note_retired(&kept).unwrap_or_default();
                 self.epochs.keep(kept.into_iter());
                 return;
@@ -286,19 +286,19 @@ impl BLinkTree {
         }
     }
 
-    /// The child left of `leaf` under `parent`, and `leaf`'s entry, if
-    /// `leaf` is one of its entries' children: not its first; and the
-    /// child of the entry after, its right neighbour's, if it has one.
-    /// The entry is found by `key`, one of the leaf's range, as a descent
-    /// finds a child, not by a walk of the parent's entries, which a
-    /// delete from a sparse leaf that cannot merge made at every delete.
+    /// The child left of `leaf` under `parent`, `leaf`'s entry, and the
+    /// child of the entry after, its right neighbour. It is none unless
+    /// `leaf` is the child of an entry, not the first child, and an entry
+    /// follows. The entry is found by `key`, one of the leaf's range, as a
+    /// descent finds a child. A walk of the parent's entries would cost
+    /// every delete from a sparse leaf that cannot merge.
     fn around(&self, within: Within<'_>, parent: PageId, (leaf, key): (PageId, &[u8])) -> Result<Option<(PageId, usize, PageId)>> {
         let page = self.page(within, parent)?;
         let node = Node::parse(&page)?;
         if node.level != 1 || node.deleted {
             return Ok(None);
         }
-        // The entries below `key`: the last of them has its child.
+        // The entries below `key`. The last of them has the leaf as child.
         let below = node.search(key)?.unwrap_or_else(|at| at);
         let Some(at) = below.checked_sub(1) else { return Ok(None) };
         if node::child_of(node.entry(at)?.1)? != leaf {
@@ -320,8 +320,8 @@ impl BLinkTree {
         Ok(l.level == 0 && !l.deleted && !p.deleted && p.right == Some(leaf) && l.right == Some(right))
     }
 
-    /// What merging `leaf` into `right` makes of `right` now; if `locked`
-    /// is not, only whether it may be tried (`merge.rs`).
+    /// What merging `leaf` into `right` makes of `right` now. If not
+    /// `locked`, it tells only whether a merge may be tried (`merge.rs`).
     fn merging(&self, within: Within<'_>, leaf: PageId, right: PageId, locked: bool) -> Result<Merging> {
         let (leaf_page, right_page) = (self.page(within, leaf)?, self.page(within, right)?);
         let (l, r) = (Node::parse(&leaf_page)?, Node::parse(&right_page)?);
@@ -331,8 +331,9 @@ impl BLinkTree {
         if locked { self.merged(&l, &r) } else { Ok(Merging::Range) }
     }
 
-    /// `unlink`'s work under `parent`: nothing if a check fails. The leaf's
-    /// entries, if it has any left, go to its right neighbour first.
+    /// `unlink`'s work under `parent`, which does nothing if a check fails.
+    /// The leaf's entries, if it has any left, go to its right neighbour
+    /// first.
     fn unlink_under(&self, within: Within<'_>, (leaf, key): (PageId, &[u8]), parent: PageId) -> Result<()> {
         let Some((left, _, right)) = self.around(within, parent, (leaf, key))? else { return Ok(()) };
         if matches!(self.merging(within, leaf, right, false)?, Merging::Full) {
@@ -360,7 +361,7 @@ impl BLinkTree {
             node::remove(&mut page, at.saturating_add(1))?;
         }
         self.epochs.retire(leaf);
-        // Noted once the tree no longer reaches it; if that fails, a crash
+        // Noted once the tree no longer reaches it. If that fails, a crash
         // costs its space (`retired.rs`).
         self.note_retired(&[leaf]).unwrap_or_default();
         super::count(&self.counters.unlinked);

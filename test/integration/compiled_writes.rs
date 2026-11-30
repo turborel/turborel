@@ -1,8 +1,8 @@
 //! \[DESIGN\] A compiled program's point change written straight on its
-//! table (RULES.md D841): each body here runs compiled and interpreted,
+//! table (RULES.md D841). Each body here runs compiled and interpreted,
 //! as `compiled_procedures` runs them, and gives the same of each. A
 //! point change checks the constraints of the row it writes as its
-//! statement's end checks them; one whose end would check more, or whose
+//! statement's end checks them. One whose end would check more, or whose
 //! increments are reserved, runs the general path. Each condition that
 //! sends it there has a case, each called several times as the kept plans
 //! settle, and then so that its check fails. An INSERT of a query's rows
@@ -10,8 +10,8 @@
 
 use crate::compiled_procedures::{database, same};
 
-/// The tables of these cases: P, referenced by C's PK; C, with a NOT NULL
-/// column, a UNIQUE one, a foreign key and a CHECK; E, with a deferrable
+/// The tables of these cases. P is referenced by C's PK. C has a NOT NULL
+/// column, a UNIQUE one, a foreign key and a CHECK. E has a deferrable
 /// CHECK.
 const SETUP: [&str; 6] = [
     "CREATE TABLE P (K INTEGER PRIMARY KEY, V INTEGER)",
@@ -51,17 +51,17 @@ fn alike(setup: &[&str], script: &[String]) -> Vec<String> {
     same(&all, &script)
 }
 
-/// `call` with each argument list of `args`, the last one's to fail.
+/// A CALL of `call` for each argument list of `args`, in order.
 fn calls(call: &str, args: &[&str]) -> Vec<String> {
     args.iter().map(|a| format!("CALL {call}({a})")).collect()
 }
 
 /// Verifies: [DESIGN] RULES.md D841, a point UPDATE checks the NOT NULL,
 /// foreign key and UNIQUE constraints of the columns it writes, and a
-/// CHECK of its row, at its end as the general path checks them: SQLSTATE
-/// 23000 of each broken, the row left as it was; and its OLD TABLE of no
-/// row read as no data, which a NOT FOUND handler handles, straight and on
-/// the general path alike.
+/// CHECK of its row, at its end as the general path checks them. Each one
+/// broken gives SQLSTATE 23000 and leaves the row as it was. Its OLD TABLE
+/// of no row reads as no data, which a NOT FOUND handler handles, straight
+/// and on the general path alike.
 #[test]
 fn a_point_change_checks_its_rows_constraints() {
     let mut script = calls("SETV", &["1, 10", "1, 11", "2, 12", "1, 13", "2, -1", "9, 1"]);
@@ -85,9 +85,9 @@ fn a_point_change_checks_its_rows_constraints() {
 }
 
 /// Verifies: [DESIGN] RULES.md D841, a point change whose statement's end
-/// checks more than its row runs the general path, as interpreted: of a
-/// deferrable constraint, immediate or deferred, a key a foreign key references, updated or
-/// deleted.
+/// checks more than its row runs the general path, as interpreted. The
+/// cases are a deferrable constraint, immediate or deferred, and a key a
+/// foreign key references, updated or deleted.
 #[test]
 fn a_point_change_falls_back_where_its_end_checks_more() {
     let mut script = calls("SETDK", &["1, 10", "1, 11", "2, 12", "1, 13", "2, 0"]);
@@ -129,7 +129,7 @@ fn a_point_change_alongside_triggers_and_escrow() {
 }
 
 /// What a point UPDATE of C's foreign key gives once another session
-/// deletes the row of P it then references, before it commits: its
+/// deletes the row of P it then references, before it commits. It is the
 /// commit's outcome, compiled or interpreted.
 fn reference_deleted_under(compiled: bool) -> String {
     let (db, a) = database(compiled);
@@ -154,9 +154,9 @@ fn reference_deleted_under(compiled: bool) -> String {
 
 /// Verifies: [DESIGN] RULES.md D841, D880, [ISO/IEC 9075:1992 §4.28] a
 /// point change's foreign key check reads serializably below
-/// SERIALIZABLE, straight as on the general path: the row it referenced
-/// deleted by another transaction before it commits, its commit is
-/// refused (SQLSTATE 40001), so no row is left referencing none.
+/// SERIALIZABLE, straight as on the general path. When another transaction
+/// deletes the row it referenced before it commits, its commit is refused
+/// (SQLSTATE 40001), so no row is left referencing none.
 #[test]
 fn a_point_change_checks_its_reference_serializably() {
     assert_eq!(reference_deleted_under(false), "error 40001");
@@ -166,9 +166,9 @@ fn a_point_change_checks_its_reference_serializably() {
 /// Verifies: [DESIGN] RULES.md D841, [ISO/IEC 9075:1992 §11.5 GR2] an
 /// INSERT of a compiled program gives a column whose default is
 /// CURRENT_TIMESTAMP the instant of each execution, not that of the
-/// execution its target was kept at, compiled as interpreted: of five
-/// rows inserted, the last a day after the others, it alone has the
-/// latest instant; a column of a constant default has it in each.
+/// execution its target was kept at, compiled as interpreted. Of five rows
+/// inserted, the last a day after the others, it alone has the latest
+/// instant. A column of a constant default has it in each.
 #[test]
 fn an_insert_takes_its_defaults_at_each_execution() {
     const DAY: i64 = 86_400_000_000;
@@ -249,9 +249,9 @@ fn an_insert_of_a_querys_rows_checks_each() {
 
 /// Verifies: [DESIGN] RULES.md D901, an INSERT of rows enough to be a load
 /// of their own (D532) is handed to the general path once its rows are
-/// found, and gives what interpreted gives: ten thousand rows each call,
-/// then a NOT NULL broken in the last thousand of them, and a key BIG
-/// has, each SQLSTATE 23000 with no row of that call kept.
+/// found, and gives what interpreted gives. Each call gives ten thousand
+/// rows. Then a NOT NULL broken in the last thousand of them, and a key
+/// BIG has, are each SQLSTATE 23000 with no row of that call kept.
 #[test]
 fn an_insert_of_a_loads_rows_runs_the_general_path() {
     let mut script = calls("MANY", &["0, 1", "100000, 1", "200000, 1", "300000, 1", "400000, 0", "500000, 1", "300000, 2"]);
@@ -269,9 +269,10 @@ fn an_insert_of_a_loads_rows_runs_the_general_path() {
 /// OPTION, a table with a trigger, a catalog with an assertion, a table
 /// with a system-time period and a row holding a large object, each
 /// called as its plans settle and then so that a constraint is broken.
-/// A regression test (R-TEST-7): an INSERT of one row of values into a
-/// table with a system-time period was written straight with its period
-/// unstamped once its plans were kept, and refused for its null start.
+/// Regression test (R-TEST-7). Without the fix an INSERT of one row of
+/// values into a table with a system-time period was written straight with
+/// its period unstamped once its plans were kept, and refused for its null
+/// start.
 #[test]
 fn an_insert_of_a_querys_rows_falls_back_where_its_end_checks_more() {
     let setup = [
@@ -354,12 +355,12 @@ fn lines_then(compiled: bool, level: &str, change: &str) -> String {
 
 /// Verifies: [DESIGN] RULES.md D901, [ISO/IEC 9075:1992 §4.28] an INSERT
 /// of a query's rows written straight reads as the general path does at
-/// each isolation level: what its commit gives after another transaction
+/// each isolation level. What its commit gives after another transaction
 /// committed a change of what it read is the same compiled and
-/// interpreted, at READ COMMITTED and at SERIALIZABLE, of a row its
-/// foreign key references deleted, of a value its subquery read changed,
-/// and of a row of the table it read left as it was. Its foreign key
-/// check reads serializably at every level, so the row a line references
+/// interpreted, at READ COMMITTED and at SERIALIZABLE. That holds of a row
+/// its foreign key references deleted, of a value its subquery read
+/// changed, of a row of P it did not read changed, and of a row of a table
+/// it did not read deleted. Its foreign key check reads serializably at every level, so the row a line references
 /// deleted before it commits has its commit refused (SQLSTATE 40001) at
 /// both. What its subquery read is recorded where reads are checked, so a
 /// change of that value is refused at SERIALIZABLE.
@@ -384,8 +385,8 @@ fn an_insert_of_a_querys_rows_reads_as_its_level_says() {
 }
 
 /// The records a memory log holds after `script` ran in a database
-/// compiled or not, `SETUP` and `LINES` made in it first: each record's
-/// bytes, in order.
+/// compiled or not, `SETUP` and `LINES` made in it first. They are each
+/// record's bytes, in order.
 fn logged(compiled: bool, script: &[String]) -> Vec<Vec<u8>> {
     use turborel::log::{Log, Lsn, MemoryLog};
     let (db, a) = database(compiled);
@@ -406,10 +407,10 @@ fn logged(compiled: bool, script: &[String]) -> Vec<Vec<u8>> {
 }
 
 /// Verifies: [DESIGN] RULES.md D901, D530, an INSERT of a query's rows
-/// written straight logs what the general path logs, record for record:
-/// its rows together in one record where there are two or more, one row
-/// alone in its own, a statement refused undone, and rows enough to be a
-/// load as the general path loads them.
+/// written straight logs what the general path logs, record for record.
+/// Its rows are together in one record where there are two or more, and
+/// one row is alone in its own. A statement refused is undone. Rows enough
+/// to be a load are logged as the general path loads them.
 #[test]
 fn an_insert_of_a_querys_rows_logs_what_the_general_path_logs() {
     let mut script = calls("LINES", &["10, ARRAY[1, 2, 3], ARRAY[1, 2, 3]", "20, ARRAY[4, 5], ARRAY[1, 1]", "30, ARRAY[6], ARRAY[2]"]);

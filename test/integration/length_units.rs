@@ -1,7 +1,7 @@
 //! Character length units [ISO/IEC 9075-2:2023 §6.1, §6.31, §6.33;
-//! Feature T062]: CHAR_LENGTH, POSITION and SUBSTRING counting in
-//! characters or octets, and character string types whose length is in
-//! octets.
+//! Feature T062]. CHAR_LENGTH, POSITION and SUBSTRING count in
+//! characters or octets, and a character string type may have its length
+//! in octets.
 
 use turborel::db::{Database, OpenOptions, Session};
 use turborel::error::Code;
@@ -15,7 +15,7 @@ fn state(s: &Session, sql: &str) -> Option<String> {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.31 GR2, GR5; §6.33 GR3]
 /// CHAR_LENGTH, POSITION and SUBSTRING count in characters, or with USING
-/// OCTETS in octets of the string's UTF-8: a substring takes the whole
+/// OCTETS in octets of the string's UTF-8. A substring takes the whole
 /// characters within its octets (UV074); a negative length is 22011, a
 /// null operand null; USING CHARACTERS is the default.
 #[test]
@@ -38,9 +38,9 @@ fn functions_count_in_units_6_31() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.31, §6.33] USING is of a
-/// character string's CHAR_LENGTH, POSITION and SUBSTRING alone: of a
-/// binary string's SQLCODE -103, of another function or without its units
-/// a syntax error.
+/// character string's CHAR_LENGTH, POSITION and SUBSTRING alone. Of a
+/// binary string's it is SQLCODE -103, and of another function or without
+/// its units a syntax error.
 #[test]
 fn units_refused_6_31() {
     let db = setup();
@@ -56,7 +56,7 @@ fn units_refused_6_31() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.1 SR9, SR16; §9.2 GR3;
 /// §6.13 GR5c, GR6c] a character string type's length in octets bounds
-/// its values' UTF-8: a longer value is 22001 unless only spaces are past
+/// its values' UTF-8. A longer value is 22001 unless only spaces are past
 /// it, a fixed one is padded to so many octets, CAST cuts whole characters
 /// with the warning 01004; CHARACTERS is the default; the type is shown
 /// with its units, its octet length its length.
@@ -101,7 +101,7 @@ fn octet_lengths_brought_together_9_5() {
     s.run("INSERT INTO OCTETS_D VALUES ('aé')").unwrap();
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.1 SR16] RULES.md D25: a
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.1 SR16] RULES.md D25. A
 /// length in octets is kept, of a row store's columns and a column
 /// store's, after a crash and after a clean close.
 #[test]

@@ -1,9 +1,7 @@
-//! \[DESIGN\] PathSearch-BFS [GS §15]: breadth-first search of the product
-//! of the graph and the automaton from one start, for ANY SHORTEST and
-//! ANY. The first state accepting at a vertex is reached by a shortest
+//! \[DESIGN\] PathSearch-BFS [GS §15] is a breadth-first search of the
+//! product of the graph and the automaton from one start, for ANY SHORTEST
+//! and ANY. The first state accepting at a vertex is reached by a shortest
 //! walk there, kept by its parent pointers.
-
-use std::collections::HashSet;
 
 use super::expand::{ahead, prefetch};
 use super::states::{Context, States, walk_to};
@@ -12,6 +10,7 @@ use crate::graph::binding::{Letter, PathBinding};
 use crate::graph::limits::Meter;
 use crate::graph::run::Runner;
 use crate::graph::view::ElementId;
+use crate::hash::xxhash::Xxh3Set;
 
 /// A breadth-first search's states, each with its parent and letter, and
 /// the first state accepting at each end found.
@@ -20,7 +19,7 @@ pub(super) struct Tree {
     pub(super) states: States,
     pub(super) parents: Vec<(Option<u32>, Letter)>,
     pub(super) found: Vec<(ElementId, u32)>,
-    pub(super) ends: HashSet<ElementId>,
+    pub(super) ends: Xxh3Set<ElementId>,
 }
 
 impl Tree {
@@ -30,8 +29,8 @@ impl Tree {
     }
 
     /// Adds the state of `vertex` and `threads`, reached from `parent` by
-    /// `letter`, if it is new: whether the search goes on, and the state
-    /// if it is new.
+    /// `letter`, if it is new. It says whether the search goes on, and
+    /// gives the state if it is new.
     pub(super) fn add(
         &mut self,
         ctx: &Context<'_>,
@@ -76,7 +75,7 @@ fn ctx_accepts(ctx: &Context<'_>, threads: &[crate::graph::run::Thread]) -> bool
     threads.iter().any(|t| matches!(ctx.nfa.instr(t.pc), Some(crate::graph::nfa::Instr::Accept)))
 }
 
-/// ANY SHORTEST from `start`: a shortest walk to each end it reaches.
+/// ANY SHORTEST from `start`, a shortest walk to each end it reaches.
 ///
 /// # Errors
 ///
@@ -115,8 +114,8 @@ pub(super) fn any_shortest(ctx: &Context<'_>, start: ElementId, meter: &mut Mete
 pub const LEVEL_MORSEL: usize = 64;
 
 /// ANY SHORTEST from `start`, level-synchronous on `width` workers [GS
-/// §17]: each level's states expanded in parallel, their successors then
-/// added in the level's order, as `any_shortest` adds them.
+/// §17]. Each level's states are expanded in parallel. Their successors
+/// are then added in the level's order, as `any_shortest` adds them.
 ///
 /// # Errors
 ///

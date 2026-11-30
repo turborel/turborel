@@ -1,8 +1,8 @@
 //! The `<distinct predicate>` [ISO/IEC 9075-2:2023 §8.15, Features T151,
-//! T152]: X IS [NOT] DISTINCT FROM Y, never Unknown, of values, rows,
-//! arrays, distinct types and collated strings; where it is refused; as a
-//! simple CASE's when operand; and a join on IS NOT DISTINCT FROM, hashed
-//! on it, a null key matching a null key.
+//! T152]. X IS [NOT] DISTINCT FROM Y is never Unknown, of values, rows,
+//! arrays, distinct types and collated strings. The tests also cover where
+//! it is refused, its use as a simple CASE's when operand, and a join on IS
+//! NOT DISTINCT FROM, hashed on it, a null key matching a null key.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -12,15 +12,15 @@ use turborel::value::{DataType, Decimal, Spelled, Value};
 
 use crate::common::{Counted, both_ways, exec, rows, sorted};
 
-/// The truth of predicate `p` of each row of T, in the order of K: T, F or
-/// U, so Unknown and False differ.
+/// The truth of predicate `p` of each row of T, in the order of K, as T, F
+/// or U, so Unknown and False differ.
 fn truths(s: &Session, p: &str) -> Vec<String> {
     let sql = format!("SELECT K, CASE WHEN {p} THEN 'T' WHEN NOT ({p}) THEN 'F' ELSE 'U' END FROM T ORDER BY K");
     rows(s, &sql).unwrap().iter().map(|r| r.split_once(',').map_or(String::new(), |(_, t)| t.to_owned())).collect()
 }
 
-/// Schema A: T of K and two INTEGERs A and B, holding each pairing of a
-/// null and a value; O, of one row.
+/// Schema A with T of K and two INTEGERs A and B, holding each pairing of a
+/// null and a value, and O, of one row.
 fn pairs() -> Database {
     let db = Database::new();
     db.schema(
@@ -91,7 +91,7 @@ fn rows_and_arrays_are_distinct_by_their_parts_8_15() {
     a.rollback().unwrap();
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.15 SR3, §9.11, §4.8.4] a value of a
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.15 SR3, §9.11, §4.9.5] a value of a
 /// distinct type is distinct from another of it as their sources are;
 /// strings of a collation are as it compares them, so 'bob' is not
 /// distinct from 'Bob' under CASE_INSENSITIVE, and COLLATE says another.
@@ -119,10 +119,10 @@ fn distinct_types_and_collations_8_15() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.15 SR1, SR3, SR5] the predicands'
 /// degrees must be equal and their respective values comparable, each an
-/// operand of an equality operation, else SQLCODE -103: (A, B) and (1, 2,
-/// 3); a number and a string; a distinct type and its source; a BOOLEAN
-/// and a number; (A, B) and (1). A bare NULL is no row value predicand
-/// [§7.2, §6.5], as of `=`.
+/// operand of an equality operation, else SQLCODE -103. The refused pairs
+/// are (A, B) and (1, 2, 3), a number and a string, a distinct type and its
+/// source, a BOOLEAN and a number, and (A, B) and (1). A bare NULL is no row
+/// value predicand [§7.2, §6.5], as of `=`.
 #[test]
 fn distinct_predicates_are_refused_8_15() {
     let db = pairs();
@@ -159,7 +159,7 @@ fn distinct_when_operands_6_12() {
 /// dynamic parameter of a distinct predicate takes the other predicand's
 /// type, as of `=`, and a null for it finds the null values; a CHECK
 /// constraint of it is false of two nulls, so refuses them, where one of
-/// `<>` is Unknown of them and allows them [§11.9 GR1].
+/// `<>` is Unknown of them and allows them [ISO/IEC 9075-2:2023 §11.9 GR1].
 #[test]
 fn distinct_predicates_with_parameters_and_checks_8_15() {
     let db = pairs();
@@ -190,9 +190,9 @@ fn distinct_predicates_with_parameters_and_checks_8_15() {
     a.rollback().unwrap();
 }
 
-/// Schema A: F, of the column store, and R, of the row store, of K and a
-/// key G, of one of 7 values or null; D, naming the values of G and null
-/// twice; N, of a collated NAME, null for some.
+/// Schema A. F, of the column store, and R, of the row store, hold K and a
+/// key G of one of 7 values or null. D names the values of G and null
+/// twice. N holds a collated NAME, null for some.
 fn joined() -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -248,7 +248,7 @@ const KEYS: [(&str, &str); 2] = [
 ];
 
 /// Runs each of `JOINS` on each of `KEYS` of F and R, by batches and row
-/// by row: each gives what the OR it means gives.
+/// by row. Each gives what the OR it means gives.
 fn joins_answer_as_their_meaning(a: &Session) {
     for query in JOINS {
         for (key, meant) in KEYS {
@@ -264,7 +264,7 @@ fn joins_answer_as_their_meaning(a: &Session) {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.15 GR1a, §7.10 GR1] [DESIGN] RULES.md
-/// D31, D38: a join on IS NOT DISTINCT FROM of a column of each operand is
+/// D31, D38. A join on IS NOT DISTINCT FROM of a column of each operand is
 /// hashed on it, as EXPLAIN shows, a null key matching a null key; inner,
 /// LEFT, RIGHT and FULL, by batches and row by row, of either store, with
 /// a key of `=` beside it, gives what the condition it means gives, which
@@ -280,7 +280,7 @@ fn joins_on_distinct_keys_match_nulls_8_15() {
     assert_eq!(rows(&a, "SELECT COUNT(*) FROM R, D WHERE R.G = D.G AND D.G IS NULL").unwrap(), ["0"]);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.15, §9.11] [EXTENSION] RULES.md D60:
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.15, §9.11] RULES.md D60
 /// a join on IS NOT DISTINCT FROM of collated strings matches them as the
 /// collation compares them, and a null name a null name.
 #[test]
@@ -295,7 +295,7 @@ fn collated_joins_on_distinct_keys_8_15() {
     assert_eq!(row, expected, "row by row");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.15] [DESIGN] RULES.md D38: with
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.15] [DESIGN] RULES.md D38. With
 /// MEMORY.WORK_BYTES at its least, joins on IS NOT DISTINCT FROM spill,
 /// their operands partitioned on their keys, and give what they give in
 /// memory, a null key partitioned with a null key.

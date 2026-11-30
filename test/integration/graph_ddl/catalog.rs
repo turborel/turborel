@@ -51,10 +51,10 @@ fn graph_desc(ident: &str, table: &QualifiedName) -> GraphDesc {
 }
 
 /// Verifies: [DESIGN] `Catalog` contract, for `MemoryCatalog`, of property
-/// graphs (RULES.md D140): each recorded is found by name, in
-/// place of one of its name; `graphs` lists them in the order of their
-/// names; one removed is found by none, the others as before; a duplicate
-/// is independent; a graph is no table or view.
+/// graphs (RULES.md D140). Each graph recorded is found by name, and takes
+/// the place of one of its name. `graphs` lists them in the order of their
+/// names. One removed is found by none, and the others stay as before. A
+/// duplicate is independent. A graph is no table or view.
 #[test]
 fn memory_catalog_keeps_the_graph_contract() {
     let mut catalog = MemoryCatalog::default();

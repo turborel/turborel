@@ -1,17 +1,18 @@
 //! \[DESIGN\] DISTINCT set functions computed by two groupings (RULES.md
 //! D340). [ISO/IEC 9075-2:2023 §10.9 GR7b i] A DISTINCT set function
 //! takes each value of its argument once, its redundant duplicates
-//! eliminated by the comparison rules, so it is the function without DISTINCT of the groups of
-//! its rows by the grouping columns and its argument: the rows grouped by
-//! both first, then those groups by the grouping columns alone, each
-//! giving its value of the argument once. Both groupings are groupings
-//! the executor makes of batches, of one key each row, where a DISTINCT
-//! function kept a key for each value of each group of each function.
+//! eliminated by the comparison rules. So it is the function without
+//! DISTINCT of the groups of its rows by the grouping columns and its
+//! argument. The rows are grouped by both first, then those groups by the
+//! grouping columns alone, each giving its value of the argument once.
+//! Both are groupings the executor makes of batches, one key each row,
+//! not a key for each value of each group of each function.
 //!
 //! MAX and MIN take the greatest or least value [GR7d iv], which removing
 //! values alike does not change, as a tie keeps the first value either
-//! way (`functions/extremes.rs`), so their DISTINCT is dropped. Each other DISTINCT function's values are a slot:
-//! its argument and its filter, which functions of both alike share. Of
+//! way (`functions/extremes.rs`), so their DISTINCT is dropped. Each other
+//! DISTINCT function's values are a slot, its argument and its filter,
+//! which functions of both alike share. Of
 //! more than one slot, each row is made once for each, a marker telling
 //! which (`levels.rs`, RULES.md D342). A function without DISTINCT is
 //! computed in parts by the first grouping and merged by the second
@@ -58,17 +59,17 @@ impl Rule for DistinctAggregates {
     }
 }
 
-/// Whether `a` is MAX or MIN with DISTINCT [ISO/IEC 9075-2:2023 §10.9
-/// GR7d iv]: the same of a value's duplicates or not.
+/// Whether `a` is MAX or MIN with DISTINCT, the same of a value's duplicates
+/// or not [ISO/IEC 9075-2:2023 §10.9 GR7d iv].
 fn extreme(a: &AggCall) -> bool {
     let name = a.func.0.name();
     a.distinct && (name == kw::MAX || name == kw::MIN)
 }
 
-/// The values of a DISTINCT set function: its argument, and its filter
+/// The values of a DISTINCT set function, its argument and its filter
 /// [ISO/IEC 9075-2:2023 §10.9 GR4a].
 struct Slot {
-    /// The value the first grouping groups by: the argument, or, of
+    /// The value the first grouping groups by. It is the argument, or, of
     /// `keyed`, the string its sort key was made of.
     arg: Expr,
     filter: Option<Cond>,
@@ -76,9 +77,9 @@ struct Slot {
     /// of a string under a collation whose key is the text itself
     /// (`CollationRef::is_octets`), that collation. The first grouping
     /// groups by the string under it, which a table hashes and compares
-    /// in place (RULES.md D1183), where it grouped by a binary string
-    /// made of each row. Two strings share a group then exactly when
-    /// their keys are equal, so the groups are the same.
+    /// in place (RULES.md D1183), and makes no binary string of each row.
+    /// Two strings share a group then exactly when their keys are equal,
+    /// so the groups are the same.
     keyed: Option<CollationRef>,
 }
 
@@ -100,8 +101,8 @@ struct Shape {
     slots: Vec<Slot>,
     /// Of each function, its slot, if it is DISTINCT.
     of: Vec<Option<usize>>,
-    /// How the functions without DISTINCT are computed in parts: by
-    /// their states, unless one writes none.
+    /// How the functions without DISTINCT are computed in parts. They are
+    /// computed by their states, unless one writes none.
     split: Split,
     /// The functions.
     aggs: Vec<AggCall>,
@@ -139,15 +140,15 @@ impl Shape {
         self.of.iter().any(Option::is_none)
     }
 
-    /// How many times each row is made: once for each slot, and once for
-    /// the functions computed whole, if any.
+    /// How many times each row is made. It is once for each slot, and once
+    /// for the functions computed whole, if any.
     fn copies(&self) -> usize {
         self.slots.len().saturating_add(usize::from(self.split == Split::Whole && self.has_plain()))
     }
 }
 
-/// Whether `e` may be computed in another plan than its own: no subquery,
-/// no value drawn of a sequence generator, no routine invoked in it.
+/// Whether `e` may be computed in another plan than its own. It holds no
+/// subquery, draws no value of a sequence generator and invokes no routine.
 fn movable(e: &Expr) -> bool {
     let mut moves = !matches!(e, Expr::Subquery(..) | Expr::NextValue(_) | Expr::Invoked(_));
     e.for_each_child(&mut |c| moves = moves && movable(c));

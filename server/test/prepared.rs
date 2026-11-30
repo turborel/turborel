@@ -1,7 +1,7 @@
-//! The protocol over a connection (RULES.md D45): prepared statements
-//! and their cursors, read a batch at a time [ISO/IEC 9075:1992 §17];
-//! requests sent before the last is answered; and a running statement
-//! cancelled from another connection.
+//! The protocol over a connection (RULES.md D45). The tests cover prepared
+//! statements and their cursors, read a batch at a time [ISO/IEC 9075:1992
+//! §17], and requests sent before the last is answered. They cover a
+//! running statement cancelled from another connection too.
 
 use turborel::db::Database;
 use turborel::value::{Decimal, Value};
@@ -33,10 +33,10 @@ fn keys(batch: &[Vec<Value>]) -> Vec<String> {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.7 GR7a, SR5a, §20.10] a CALL
 /// prepared over a connection takes `?` as the argument of an OUT or
-/// INOUT parameter: Prepared describes its input parameters, an INOUT
-/// one's among them, and a column for each output; executed, its outputs'
+/// INOUT parameter. Prepared describes its input parameters, an INOUT
+/// one's among them, and a column for each output. Executed, its outputs'
 /// values come as a row of those columns before its completion, null of
-/// a row not found; a CALL of none completes as another statement does.
+/// a row not found. A CALL of none completes as another statement does.
 #[test]
 fn a_prepared_call_sends_its_outputs_as_a_row() {
     let db = database(3);
@@ -66,11 +66,11 @@ fn a_prepared_call_sends_its_outputs_as_a_row() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.6, §17.8, §17.10, §17.14,
-/// §17.15, §17.16, §17.7]; [DESIGN] RULES.md D45: a statement prepared over
-/// a connection is described, its parameters' types and its columns; a
+/// §17.15, §17.16, §17.7]; [DESIGN] RULES.md D45. A statement prepared over
+/// a connection is described, its parameters' types and its columns. A
 /// query's cursor opened with values sends the rows asked for and says it
-/// has more, which fetch sends, until it has none and is closed; closed,
-/// it is opened again; another statement executes with its values.
+/// has more, which fetch sends, until it has none and is closed. Closed,
+/// it is opened again. Another statement executes with its values.
 #[test]
 fn prepared_statements_read_a_batch_at_a_time() {
     let db = database(5);
@@ -99,11 +99,11 @@ fn prepared_statements_read_a_batch_at_a_time() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.2 GR1, §13.3 GR1, §13.4
-/// GR1, §17.7 GR1, GR2, §17.9 GR5a, §17.10 GR1]: over a connection, a
+/// GR1, §17.7 GR1, GR2, §17.9 GR5a, §17.10 GR1]. Over a connection, a
 /// cursor opened while open, or fetched or closed while not, is an invalid
-/// cursor state (SQLSTATE 24000); a statement destroyed while its cursor
-/// is open too; one not prepared, an invalid statement name (26000);
-/// values not one for each parameter, 07001. The connection goes on.
+/// cursor state (SQLSTATE 24000). So is a statement destroyed while its
+/// cursor is open. One not prepared is an invalid statement name (26000).
+/// Values not one for each parameter give 07001. The connection goes on.
 #[test]
 fn prepared_statements_are_refused_saying_why() {
     let db = database(3);
@@ -121,24 +121,33 @@ fn prepared_statements_are_refused_saying_why() {
     let Some(Reply::Error(unknown)) = raw.receive() else { panic!("no error") };
     assert_eq!(state(&unknown), ("26000", -921));
     raw.send(&Request::Deallocate { statement: 9 });
-    assert!(matches!(raw.receive(), Some(Reply::Error(f)) if f.sqlstate == "26000"));
+    {
+        let Some(Reply::Error(f)) = raw.receive() else { panic!("not the value expected") };
+        assert_eq!(f.sqlstate, "26000");
+    }
     raw.send(&Request::Prepare { statement: 1, sql: "SELECT K FROM T".into() });
     assert!(matches!(raw.receive(), Some(Reply::Prepared { statement: 1, .. })));
     raw.send(&Request::Execute { statement: 1, values: vec![], rows: 1, ends: false, cursor: 0, attributes: Vec::new() });
     assert!(matches!(raw.receive(), Some(Reply::Rows(_))), "no Description: Prepared gave the columns");
     assert!(matches!(raw.receive(), Some(Reply::Suspended)));
     raw.send(&Request::Deallocate { statement: 1 });
-    assert!(matches!(raw.receive(), Some(Reply::Error(f)) if f.sqlstate == "24000"), "open");
+    {
+        let Some(Reply::Error(f)) = raw.receive() else { panic!("open") };
+        assert_eq!(f.sqlstate, "24000", "open");
+    }
     raw.send(&Request::Prepare { statement: 1, sql: "SELECT 1 FROM T".into() });
-    assert!(matches!(raw.receive(), Some(Reply::Error(f)) if f.sqlstate == "24000"), "prepared again, its cursor open [§17.6 GR6]");
+    {
+        let Some(Reply::Error(f)) = raw.receive() else { panic!("prepared again, its cursor open [§17.6 GR6]") };
+        assert_eq!(f.sqlstate, "24000", "prepared again, its cursor open [§17.6 GR6]");
+    }
     assert_eq!(rows(&c.query("SELECT COUNT(*) FROM T").unwrap()), ["3"], "the connection goes on");
 }
 
-/// Verifies: [DESIGN] RULES.md D45: requests sent together are each
-/// answered in order, what one of them fails leaving the rest to run; a
-/// result of more than a batch among them comes whole, and in its place;
-/// a statement whose request ends its transaction is committed in its
-/// turn, and it holds; a Terminate sent with them is taken after them.
+/// Verifies: [DESIGN] RULES.md D45. Requests sent together are each
+/// answered in order, what one of them fails leaving the rest to run. A
+/// result of more than a batch among them comes whole, and in its place.
+/// A statement whose request ends its transaction is committed in its
+/// turn, and it holds. A Terminate sent with them is taken after them.
 #[test]
 fn requests_sent_together_are_each_answered_in_their_turn() {
     let db = database(40);
@@ -167,7 +176,10 @@ fn requests_sent_together_are_each_answered_in_their_turn() {
     assert!(matches!(raw.receive(), Some(Reply::Error(_))), "the failure, in its turn");
     for _ in 0..40 {
         assert!(matches!(raw.receive(), Some(Reply::Description(_))));
-        assert!(matches!(raw.receive(), Some(Reply::Rows(r)) if r[0][0].to_string() == "40"));
+        {
+            let Some(Reply::Rows(r)) = raw.receive() else { panic!("not the value expected") };
+            assert_eq!(r[0][0].to_string(), "40");
+        }
         assert!(matches!(raw.receive(), Some(Reply::Complete(Completed { sqlcode: 0, .. }))));
     }
     assert!(matches!(raw.receive(), Some(Reply::Complete(Completed { sqlcode: 0, active: false, .. }))), "committed with it");
@@ -176,8 +188,8 @@ fn requests_sent_together_are_each_answered_in_their_turn() {
     assert_eq!(rows(&c.query("SELECT COUNT(*) FROM T").unwrap()), ["41"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D45: requests sent before the last is
-/// answered are each answered, in order; a connection holds at most
+/// Verifies: [DESIGN] RULES.md D45. Requests sent before the last is
+/// answered are each answered, in order. A connection holds at most
 /// SERVER.MAX_STATEMENTS prepared statements, one prepared again taking
 /// its own place.
 #[test]
@@ -199,22 +211,28 @@ fn requests_are_answered_in_order() {
     }
     raw.send_bytes(&bytes);
     assert!(matches!(raw.receive(), Some(Reply::Prepared { statement: 7, .. })));
-    assert!(matches!(raw.receive(), Some(Reply::Rows(r)) if r.len() == 1 && r[0][0].to_string() == "2"));
+    {
+        let Some(Reply::Rows(r)) = raw.receive() else { panic!("not the value expected") };
+        assert!(r.len() == 1 && r[0][0].to_string() == "2");
+    }
     assert!(matches!(raw.receive(), Some(Reply::Complete(Completed { sqlcode: 0, .. }))));
     assert!(matches!(raw.receive(), Some(Reply::Description(_))));
     assert!(matches!(raw.receive(), Some(Reply::Rows(_))));
     assert!(matches!(raw.receive(), Some(Reply::Complete(Completed { sqlcode: 0, .. }))));
-    assert!(matches!(raw.receive(), Some(Reply::Error(f)) if f.sqlcode == -918), "past the limit");
+    {
+        let Some(Reply::Error(f)) = raw.receive() else { panic!("past the limit") };
+        assert_eq!(f.sqlcode, -918, "past the limit");
+    }
     assert!(matches!(raw.receive(), Some(Reply::Prepared { statement: 7, .. })), "its own place");
 }
 
-/// Verifies: [EXTENSION] [DESIGN] RULES.md D45: a Query or an Execute that
+/// Verifies: [EXTENSION] [DESIGN] RULES.md D45. A Query or an Execute that
 /// ends the transaction with its statement is committed once the
 /// statement succeeds, its completion saying no transaction is active,
-/// and another connection sees its change; rolled back if the statement
-/// fails, a change before it undone; the client's autocommit sends each
-/// statement so, and a cursor it opens keeps its transaction until it is
-/// closed (RULES.md D199).
+/// and another connection sees its change. It is rolled back if the
+/// statement fails, a change before it undone. The client's autocommit
+/// sends each statement so, and a cursor it opens keeps its transaction
+/// until it is closed (RULES.md D199).
 #[test]
 fn a_request_may_end_its_transaction_with_its_statement() {
     let db = database(3);
@@ -228,11 +246,17 @@ fn a_request_may_end_its_transaction_with_its_statement() {
     raw.send(&Request::Query { sql: "INSERT INTO T VALUES (5)".into(), ends: false, attributes: Vec::new(), multi: false });
     assert!(matches!(raw.receive(), Some(Reply::Complete(Completed { active: true, .. }))));
     raw.send(&Request::Query { sql: "INSERT INTO T VALUES ('x')".into(), ends: true, attributes: Vec::new(), multi: false });
-    assert!(matches!(raw.receive(), Some(Reply::Error(f)) if !f.active));
+    {
+        let Some(Reply::Error(f)) = raw.receive() else { panic!("not the value expected") };
+        assert!(!f.active);
+    }
     raw.send(&Request::Prepare { statement: 1, sql: "SELECT COUNT(*) FROM T".into() });
     assert!(matches!(raw.receive(), Some(Reply::Prepared { .. })));
     raw.send(&Request::Execute { statement: 1, values: vec![], rows: 0, ends: true, cursor: 0, attributes: Vec::new() });
-    assert!(matches!(raw.receive(), Some(Reply::Rows(r)) if r[0][0].to_string() == "4"), "rolled back");
+    {
+        let Some(Reply::Rows(r)) = raw.receive() else { panic!("rolled back") };
+        assert_eq!(r[0][0].to_string(), "4", "rolled back");
+    }
     assert!(matches!(raw.receive(), Some(Reply::Complete(Completed { active: false, .. }))));
     c.set_autocommit(true);
     assert!(c.autocommit());
@@ -252,9 +276,9 @@ fn a_request_may_end_its_transaction_with_its_statement() {
     assert!(!c.in_transaction(), "a failure ends it too");
 }
 
-/// Verifies: [DESIGN] RULES.md D44, D45: a statement a connection runs is
+/// Verifies: [DESIGN] RULES.md D44, D45. A statement a connection runs is
 /// cancelled from another thread, over a new connection with the key its
-/// Ready gave: it fails (SQLCODE -920) and the session goes on. A cancel
+/// Ready gave. It fails (SQLCODE -920) and the session goes on. A cancel
 /// with a key of no connection does nothing.
 #[test]
 fn a_running_statement_is_cancelled_over_another_connection() {
@@ -269,7 +293,7 @@ fn a_running_statement_is_cancelled_over_another_connection() {
         let outcome = c.query("SELECT COUNT(*) FROM T A, T B, T C");
         (c, outcome.map(|o| done_or_rows(&o)))
     });
-    // Cancelled once it runs: a cancel before is of nothing.
+    // Cancelled once it runs, as a cancel before is of nothing.
     while !running.is_finished() {
         canceller.cancel().unwrap();
         std::thread::yield_now();
@@ -289,7 +313,8 @@ fn done_or_rows(outcome: &Outcome) -> usize {
 }
 
 /// Runs a long statement over `c` on a thread, cancelling it with
-/// `canceller` until it ends: what it gave, and `c` back.
+/// `canceller` until it ends. It gives `c` back and the statement's
+/// SQLCODE, 0 if it succeeded.
 fn cancelled<S: std::io::Read + std::io::Write + Send + 'static>(
     mut c: turborel_client::connection::Connection<S>,
     canceller: &turborel_client::Canceller,
@@ -305,11 +330,12 @@ fn cancelled<S: std::io::Read + std::io::Write + Send + 'static>(
     running.join().unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D44, D45: a statement is cancelled over the
-/// way its connection was made: over TLS, with the same trust in the
-/// server, and over its Unix socket or, on Windows, named pipe. A connection over a stream given
-/// to it cannot reach its server again, so has no canceller; a canceller
-/// never shows its key, and fails to cancel once the server is gone.
+/// Verifies: [DESIGN] RULES.md D44, D45. A statement is cancelled over the
+/// way its connection was made. It goes over TLS, with the same trust in
+/// the server, and over its Unix socket or, on Windows, named pipe. A
+/// connection over a stream given to it cannot reach its server again, so
+/// has no canceller. A canceller never shows its key, and fails to cancel
+/// once the server is gone.
 #[test]
 fn a_statement_is_cancelled_over_tls_and_a_socket() {
     let pki = crate::common::pki("cancel-tls");
@@ -339,10 +365,10 @@ fn a_statement_is_cancelled_over_tls_and_a_socket() {
     assert_eq!(canceller.cancel().map_err(|f| state(&f).0.to_owned()).err().as_deref(), Some("08006"), "the server is gone");
 }
 
-/// Verifies: [EXTENSION] RULES.md D53, D45: a value of a type beyond the
+/// Verifies: [EXTENSION] RULES.md D53, D45. A value of a type beyond the
 /// standard reaches a client without its plug-in as the type's name, its
 /// text and its kind's bytes, shown as its text, and its column's type as
-/// one beyond the standard; sent back as a statement's value, the server
+/// one beyond the standard. Sent back as a statement's value, the server
 /// reads it as its type again.
 #[test]
 fn plug_in_values_cross_the_wire() {
@@ -375,7 +401,7 @@ fn plug_in_values_cross_the_wire() {
     assert_eq!(rows(&c.query("SELECT COUNT(*) FROM T WHERE N IS NULL").unwrap()), ["1"]);
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §7.6] RULES.md D174: over a connection
+/// Verifies: [ISO/IEC 9075-2:2023 §7.6] RULES.md D174. Over a connection
 /// a query of a delta table sends rows, directly and prepared, the
 /// statement run at each opening.
 #[test]
@@ -398,7 +424,7 @@ fn rows_of_a_data_change_statement_are_sent() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.11 GR6c ii 2 B, §20.7 GR5a xix 1 A,
-/// xxi, xxvi, §6.13 GR12d ii, §9.2 GR3b v] RULES.md D391: over a
+/// xxi, xxvi, §6.13 GR12d ii, §9.2 GR3b v] RULES.md D391. Over a
 /// connection, a `?`'s value longer than the type its place gives it is
 /// cast to that type, cut, and the statement completes with the warning
 /// 01004, executed again from its kept plan too. That is so of an
@@ -406,7 +432,7 @@ fn rows_of_a_data_change_statement_are_sent() {
 /// comparison operand, of the other operand's, whose cut value is the one
 /// compared. A literal of the same length is assigned, not cast, and is
 /// refused with 22001. A value that fits raises no warning. Regression
-/// test: the value was cut with SQLSTATE 00000.
+/// test (R-TEST-7). The value was cut with SQLSTATE 00000.
 #[test]
 fn a_parameter_cut_to_its_type_warns() {
     let db = Database::new();

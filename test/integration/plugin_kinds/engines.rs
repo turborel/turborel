@@ -1,5 +1,5 @@
 //! \[EXTENSION\] Tables kept by an extension's storage engine (RULES.md
-//! D224, D225), FILES of the example: rows written a batch a call at
+//! D224, D225), FILES of the example. It covers rows written a batch a call at
 //! commit, read a page a call; transactions isolated by the coordinator's
 //! table locks; rollback, savepoints, a program restarted mid-transaction,
 //! and a crash of the database recovered.
@@ -18,7 +18,7 @@ fn insert(from: u32, n: u32) -> String {
     format!("INSERT INTO T VALUES {}", values.join(", "))
 }
 
-/// Verifies: [EXTENSION] RULES.md D224: a table USING an extension's
+/// Verifies: [EXTENSION] RULES.md D224. A table USING an extension's
 /// engine keeps its rows in the program, written at commit a BATCH of
 /// rows a call and scanned a page a call; updates and deletes are read
 /// back; a rollback, and one to a savepoint, leave the program untold.
@@ -50,7 +50,7 @@ fn an_engines_rows_are_batched() {
     assert_eq!(rows(&s, "SELECT COUNT(*), MAX(K), MIN(K) FROM T").unwrap(), ["991,6000,0"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D224: the coordinator isolates an
+/// Verifies: [EXTENSION] RULES.md D224. The coordinator isolates an
 /// engine's transactions by table locks, so a reader of a table a writer
 /// holds is refused (-911, locking no-wait), and writers on threads of
 /// their own, waiting for the lock, lose no row.
@@ -83,7 +83,7 @@ fn an_engines_transactions_are_serialized() {
     assert_eq!(rows(&s, "SELECT COUNT(*), COUNT(DISTINCT K) FROM T").unwrap(), ["205,205"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D225: a process of the extension that
+/// Verifies: [EXTENSION] RULES.md D225. A process of the extension that
 /// stops while a transaction has written a table fails that transaction
 /// at commit as a serialization failure (40001) to run again, rolled
 /// back, and the table keeps its committed
@@ -107,7 +107,7 @@ fn a_program_restarted_mid_transaction_fails_it() {
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM T").unwrap(), ["11"], "the next transaction commits");
 }
 
-/// Verifies: [EXTENSION] RULES.md D225: an engine's table survives a
+/// Verifies: [EXTENSION] RULES.md D225. An engine's table survives a
 /// checkpoint, commits after it and a crash, the log's changes applied
 /// again past the position the program is durable through; a transaction
 /// the crash cut leaves nothing.

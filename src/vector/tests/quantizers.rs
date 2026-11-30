@@ -1,5 +1,5 @@
-//! Unit tests of the quantizers: training, codes, tables, bytes, and
-//! recall against exact distances.
+//! Unit tests of the quantizers. They cover training, codes, tables,
+//! bytes, and recall against exact distances.
 
 use super::*;
 use crate::vector::metric::{COSINE, DOT, EUCLIDEAN, HAMMING, MANHATTAN, built_in_metrics, metric_named};
@@ -55,10 +55,10 @@ fn recall(book: &dyn Codebook, metric: &str, points: &[Vec<f32>], queries: &[Vec
     f64::from(u32::try_from(found).unwrap()) / f64::from(u32::try_from(queries.len().saturating_mul(10)).unwrap())
 }
 
-/// Verifies: [EXTENSION] §7.2 PQ: with 8 subspaces of 256 centroids,
+/// Verifies: [EXTENSION] §7.2 PQ. With 8 subspaces of 256 centroids,
 /// ranking by the per-query table then re-ranking 4·k (R7.1) finds most
-/// of the exact ten nearest neighbours; the table is the decoded codes'
-/// distance; the same seed trains the same codebook.
+/// of the exact ten nearest neighbours. The table is the decoded codes'
+/// distance. The same seed trains the same codebook.
 #[test]
 fn product_quantization_recalls_neighbours() {
     let points = clustered(1);
@@ -99,7 +99,7 @@ fn scalar_and_binary_quantization_recall() {
 
 /// Verifies: [EXTENSION] every built-in codebook's bytes read back as an
 /// equal codebook (the contract's write/read round trip), and bytes cut
-/// short or of another version are SQLCODE -916; each measures every
+/// short or of another version are SQLCODE -916. Each measures every
 /// built-in metric over FLOAT32, falling back to decoding where it has no
 /// table, with finite distances.
 #[test]

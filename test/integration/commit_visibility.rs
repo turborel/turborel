@@ -1,7 +1,8 @@
 //! When a commit becomes visible [X3.135-1986 §4.16; RULES.md D29, D440,
-//! D441]: every row of it at once, to readers at snapshots and to writers,
-//! while its versions are stamped after its locks are released; to
-//! snapshots once durable, and to a writer at once, whose reply waits.
+//! D441]. Every row of it becomes visible at once, to readers at snapshots
+//! and to writers, while its versions are stamped after its locks are
+//! released. It is visible to snapshots once durable, and to a writer at
+//! once, whose reply waits.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,7 +14,7 @@ use turborel::error::Code;
 use turborel::log::Log;
 use turborel::txn::LockWait;
 
-use crate::common::{exec, rows};
+use crate::common::{exec, rows, until_waiting};
 use crate::isolation_anomalies::Slow;
 
 /// Rows of the table the visibility tests write.
@@ -40,7 +41,7 @@ fn spread(s: &Session) -> Vec<String> {
     read.split(',').map(str::to_owned).collect()
 }
 
-/// Verifies: [X3.135-1986 §4.16]; [DESIGN] RULES.md D29, D440: a reader
+/// Verifies: [X3.135-1986 §4.16]; [DESIGN] RULES.md D29, D440. A reader
 /// taking a new snapshot at each statement, while a writer commits updates
 /// of every one of `ROWS` rows, sees each commit whole or not at all,
 /// though its versions are stamped one by one after the commit is
@@ -71,7 +72,7 @@ fn a_commit_of_many_rows_is_seen_whole() {
     assert_eq!(spread(&w), ["4", "4", &ROWS.to_string()]);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28] RULES.md D29, D440: a
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28] RULES.md D29, D440. A
 /// writer that writes over rows committed but not yet stamped writes over
 /// the committed values, and a reader at a snapshot taken before keeps
 /// reading the values before them, from the versions the writer kept.
@@ -94,7 +95,7 @@ fn a_writer_over_unstamped_rows_keeps_the_older_versions() {
     assert_eq!(rows(&old, "SELECT SUM(V) FROM T").unwrap(), [expected.to_string()]);
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D441: a READ COMMITTED writer waiting
+/// Verifies: [DESIGN] RULES.md D25, D441. A READ COMMITTED writer waiting
 /// for a row goes on once its first writer releases its locks, before that
 /// commit's sync, and writes over it; its statement's reply waits for the
 /// sync, and when the sync fails it is in doubt (SQLCODE -922), as the
@@ -113,7 +114,7 @@ fn a_reply_waits_for_the_commit_it_wrote_over() {
     let second = db.session("A");
     second.run("SET TRANSACTION ISOLATION LEVEL READ COMMITTED").unwrap();
     let waiting = thread::spawn(move || exec(&second, "UPDATE T SET V = V + 1 WHERE K = 1").map(drop));
-    thread::sleep(Duration::from_millis(50));
+    until_waiting(&db, 1);
     log.failing.store(true, Ordering::SeqCst);
     assert_eq!(first.commit().map_err(|e| e.code), Err(Code::InDoubt));
     assert_eq!(waiting.join().unwrap(), Err(Code::InDoubt), "it wrote over the commit in doubt");

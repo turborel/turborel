@@ -1,8 +1,8 @@
 //! The mutations of a LIKE judged of a dictionary's entries once each
-//! (RULES.md R-TEST-9, D1253): when the entries are judged, each row
-//! kept by its code, nulls left out, entries out of order refused, the
-//! answer turned for NOT LIKE, and each entry matched alone where the
-//! pattern has no piece to search the arena for.
+//! (RULES.md R-TEST-9, D1253) cover when the entries are judged, each
+//! row kept by its code, nulls left out, entries out of order refused,
+//! the answer turned for NOT LIKE, and each entry matched alone where
+//! the pattern has no piece to search the arena for.
 
 use super::super::{Mutation, Package};
 

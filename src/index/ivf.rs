@@ -1,16 +1,16 @@
-//! \[EXTENSION\] The IVF index method, "ivf": an approximate
+//! \[EXTENSION\] The IVF index method, "ivf". It is an approximate
 //! nearest-neighbour index of one fixed-dimension vector column, its
 //! vectors in lists by their nearest k-means centroid, over the engine in
 //! `engine/ivf.rs` (the vector design document's NEIGHBOR PARTITIONS,
-//! §10.1, §10.4). Its options are in `options.rs`; what it shares with
-//! the other vector methods, in `vector.rs`.
+//! §10.1, §10.4). Its options are in `options.rs`. What it shares with
+//! the other vector methods is in `vector.rs`.
 //!
 //! Its lists are pages of the method's file, written through as each
-//! change is made; only its centroids, its lists' directory and a map of
+//! change is made. Only its centroids, its lists' directory and a map of
 //! its entries are in memory, reserved of the database's budget (RULES.md
 //! D38). A checkpoint writes the directory's records, then syncs the
-//! file. Not a graph, it may order by a metric that is not a true one,
-//! DOT among them (R8.2 binds graph indexes alone).
+//! file. It is not a graph, so it may order by a metric that is not a true
+//! one, DOT among them (R8.2 binds graph indexes alone).
 
 pub mod options;
 
@@ -25,7 +25,7 @@ use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::MemoryPages;
 use crate::engine::hnsw::Search;
-use crate::engine::ivf::Ivf;
+use crate::engine::ivf::{AUTO_PROBE_SHARE, Ivf};
 use crate::error::{Code, Result, SqlError};
 use crate::memory::Host;
 use crate::storage::TableOption;
@@ -36,8 +36,6 @@ use crate::vector::single;
 
 /// The name of `IvfMethod`.
 pub const IVF_METHOD: &str = "ivf";
-/// An automatic NPROBE scans one list in this many, as the engine's.
-const AUTO_PROBE_SHARE: usize = 8;
 
 /// \[EXTENSION\] The IVF index method, in one pager file.
 pub struct IvfMethod {
@@ -60,13 +58,13 @@ impl IvfMethod {
         IvfMethod { place: Place::sharing(memory) }
     }
 
-    /// Ordering by the metrics `metrics` gives: the database's.
+    /// Ordering by the metrics `metrics` gives, the database's.
     #[must_use]
     pub fn with_metrics(self, metrics: Metrics) -> IvfMethod {
         IvfMethod { place: self.place.with_metrics(metrics) }
     }
 
-    /// Compressing by the quantizers `quantizers` gives: the database's.
+    /// Compressing by the quantizers `quantizers` gives, the database's.
     #[must_use]
     pub fn with_quantizers(self, quantizers: Quantizers) -> IvfMethod {
         IvfMethod { place: self.place.with_quantizers(quantizers) }
@@ -91,7 +89,7 @@ impl IvfMethod {
         }
         let held = Held::new(IvfEngine { ivf, probes: AtomicUsize::new(o.config.probes), dims: column.width() });
         self.place.keep(&held);
-        Ok(Box::new(VectorIndex::new(held, column, (&metric.0, &metric.1), o.shared)))
+        Ok(Box::new(VectorIndex::new(held, column, metric, o.shared)))
     }
 }
 
@@ -113,7 +111,7 @@ impl IndexMethod for IvfMethod {
         self.place.attach(host);
         Ok(())
     }
-    /// No comparison: vectors have no order (R3.11).
+    /// No comparison, because vectors have no order (R3.11).
     fn supports(&self, _op: CompOp) -> bool {
         false
     }

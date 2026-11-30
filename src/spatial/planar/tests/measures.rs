@@ -88,8 +88,9 @@ fn lengths_and_areas() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 §8.1.6, §8.1.8, §10.5.7, §10.5.9] the
-/// centroid of surfaces with holes, none without a surface, and a point on the surface that lies
-/// in its interior even where the centroid does not.
+/// centroid of surfaces with holes, none without a surface, and a point
+/// on the surface that lies in its interior even where the centroid does
+/// not.
 #[test]
 fn centroids_and_points_on_surfaces() {
     assert_eq!(centroid(&wkt("POLYGON ((0 0, 4 0, 4 2, 0 2, 0 0))")), Some([2.0_f64, 1.0_f64]));

@@ -1,45 +1,15 @@
 //! [ISO/IEC 9075-2:2023 §4.26.2, §4.26.7, §4.26.12, §4.26.14] What a
 //! condition makes known of the rows it is true of, each equality
-//! AND-component of it and each column it compares; what an outer join
-//! keeps of its operands' dependencies and adds of its condition; and
-//! which expressions are deterministic, as those rules require.
+//! AND-component of it and each column it compares; and what an outer join
+//! keeps of its operands' dependencies and adds of its condition. Which
+//! expressions and conditions are deterministic, as those rules require,
+//! `determinism.rs` judges.
 
+use super::determinism::{deterministic, deterministic_cond};
 use super::{Attrs, Known};
+use crate::catalog::Catalog;
 use crate::logical::{Cond, Expr, OuterJoin, cond_columns, expr_columns};
 use crate::value::CompOp;
-
-/// Whether `e` gives one value of one row. It has no subquery, no NEXT VALUE FOR
-/// and no function or routine that is not deterministic [§9.16]. A parameter and an
-/// outer reference are one value in each evaluation, as is a datetime
-/// value function in a statement.
-pub(in crate::binder) fn deterministic(e: &Expr) -> bool {
-    match e {
-        Expr::Column(_) | Expr::Const(_) | Expr::Outer(..) | Expr::Dynamic(_) => true,
-        Expr::Neg(a) | Expr::Cast(a, _) | Expr::Domain(a, _) | Expr::SortKey(a, _) | Expr::Warned(a, _) => deterministic(a),
-        Expr::Arith(a, _, b) => deterministic(a) && deterministic(b),
-        Expr::Call(f, args) => f.0.deterministic() && args.iter().all(deterministic),
-        Expr::Case(arms, other) => arms.iter().all(|(c, v)| deterministic_cond(c) && deterministic(v)) && deterministic(other),
-        Expr::Truth(c) => deterministic_cond(c),
-        Expr::Subquery(..) | Expr::NextValue(_) => false,
-        // [ISO/IEC 9075-2:2023 §9.16 SR1am] An invocation of a deterministic
-        // routine is no source of non-determinism.
-        Expr::Invoked(i) => i.deterministic && i.args.iter().all(deterministic),
-    }
-}
-
-/// Whether the condition `c` is deterministic. It is of deterministic
-/// expressions, and has no subquery.
-pub(super) fn deterministic_cond(c: &Cond) -> bool {
-    match c {
-        Cond::Const(_) => true,
-        Cond::Or(a, b) | Cond::And(a, b) => deterministic_cond(a) && deterministic_cond(b),
-        Cond::Not(a) | Cond::Is(a, ..) => deterministic_cond(a),
-        Cond::Compare(a, _, b) | Cond::Distinct(a, b) => deterministic(a) && deterministic(b),
-        Cond::IsNull(a, _) | Cond::Value(a) | Cond::In(a, _) => deterministic(a),
-        Cond::Like(a, b, escape) => deterministic(a) && deterministic(b) && escape.as_ref().is_none_or(deterministic),
-        Cond::Exists(_) | Cond::Quantified(..) | Cond::Unique(..) | Cond::Match { .. } => false,
-    }
-}
 
 /// [§4.26.2] The AND-components of `c`, added to `out`.
 fn and_components<'c>(c: &'c Cond, out: &mut Vec<&'c Cond>) {
@@ -52,11 +22,12 @@ fn and_components<'c>(c: &'c Cond, out: &mut Vec<&'c Cond>) {
 }
 
 /// Whether `e` is deterministic and references no column. It is then one value in
-/// all the rows, as a `<literal>` is [§4.26.12 note 68].
-fn constant(e: &Expr) -> bool {
+/// all the rows, as a `<literal>` is [§4.26.12 note 68]. The types of base
+/// tables' columns are read of `catalog`.
+fn constant(e: &Expr, catalog: &dyn Catalog) -> bool {
     let mut read = Vec::new();
     expr_columns(e, &mut read);
-    read.is_empty() && deterministic(e)
+    read.is_empty() && deterministic(e, catalog)
 }
 
 /// The column `e` is, a null where the column is. It is the column, or a sort
@@ -119,8 +90,9 @@ impl Known {
     /// [§4.26.12, §4.26.14] The rows of it `cond` is true of. What is
     /// known of it holds of them, and of each equality AND-component of
     /// `cond`, as `equal` says; each column an AND-component compares, or
-    /// says IS NOT NULL of, is not null in them.
-    pub(super) fn filtered(mut self, cond: &Cond) -> Known {
+    /// says IS NOT NULL of, is not null in them. What is deterministic is
+    /// judged of the types `catalog` declares.
+    pub(super) fn filtered(mut self, cond: &Cond, catalog: &dyn Catalog) -> Known {
         let mut components = Vec::new();
         and_components(cond, &mut components);
         for c in components {
@@ -129,7 +101,7 @@ impl Known {
                     self.compared(l);
                     self.compared(r);
                     if *op == CompOp::Eq {
-                        self.equal(l, r);
+                        self.equal(l, r, catalog);
                     }
                 }
                 Cond::IsNull(e, true) => self.compared(e),
@@ -166,7 +138,7 @@ impl Known {
     /// [note 68], the empty set determines the column. Of a column reference
     /// and a deterministic expression of columns, those columns determine it
     /// [note 69].
-    fn equal(&mut self, left: &Expr, right: &Expr) {
+    fn equal(&mut self, left: &Expr, right: &Expr, catalog: &dyn Catalog) {
         let attribute = |e: &Expr| self.compared_column(e).and_then(|column| self.attribute_of(column));
         match (attribute(left), attribute(right)) {
             (Some(first), Some(second)) => {
@@ -174,8 +146,8 @@ impl Known {
                     self.same(first, second);
                 }
             }
-            (Some(first), None) => self.computed(right, first),
-            (None, Some(second)) => self.computed(left, second),
+            (Some(first), None) => self.computed(right, first, catalog),
+            (None, Some(second)) => self.computed(left, second, catalog),
             (None, None) => {}
         }
     }
@@ -199,7 +171,7 @@ impl Known {
     /// AND-component of it compares with a constant or with a column of
     /// the preserved operand; and that column is null wherever that one is,
     /// as no row matches it then.
-    fn preserving(&mut self, cond: &Cond, width: usize, left: bool) {
+    fn preserving(&mut self, cond: &Cond, (width, left): (usize, bool), catalog: &dyn Catalog) {
         let preserved = |c: usize| (c < width) == left;
         let mut read = Vec::new();
         cond_columns(cond, &mut read);
@@ -218,7 +190,7 @@ impl Known {
                     self.nulled_with.push((x, y));
                 }
                 let compared = self.compared_column(q).is_some_and(|c| !preserved(c));
-                if compared && (constant(p) || self.compared_column(p).is_some_and(preserved)) {
+                if compared && (constant(p, catalog) || self.compared_column(p).is_some_and(preserved)) {
                     self.depends(dja.clone(), Attrs::from([y]));
                 }
             }
@@ -233,17 +205,18 @@ impl Known {
 /// what `Known::preserving` adds; of each operand's BUC-sets and BPK-sets,
 /// those `Known::keyed` keeps. A partitioned join's plan is read as the
 /// nodes it is made of, its join partitioning columns' rules not applied.
-pub(super) fn outer_joined(kind: OuterJoin, cond: &Cond, (left, right): (Known, Known)) -> Known {
+/// What is deterministic is judged of the types `catalog` declares.
+pub(super) fn outer_joined(kind: OuterJoin, cond: &Cond, (left, right): (Known, Known), catalog: &dyn Catalog) -> Known {
     let width = left.columns.len();
     let mut known = match kind {
         OuterJoin::Left => left.beside(right.null_extended()),
         OuterJoin::Right => left.null_extended().beside(right),
         OuterJoin::Full => left.null_extended().beside(right.null_extended()),
     };
-    if deterministic_cond(cond) {
+    if deterministic_cond(cond, catalog) {
         match kind {
-            OuterJoin::Left => known.preserving(cond, width, true),
-            OuterJoin::Right => known.preserving(cond, width, false),
+            OuterJoin::Left => known.preserving(cond, (width, true), catalog),
+            OuterJoin::Right => known.preserving(cond, (width, false), catalog),
             OuterJoin::Full => {}
         }
     }

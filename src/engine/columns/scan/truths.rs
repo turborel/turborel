@@ -2,7 +2,8 @@
 //! as bits (`storage::Bools`), the true ones set and the nulls as the
 //! chunk's bitmap keeps them, in place of a value a row.
 
-use super::{Group, Mask, Reading, Seal, nulls_of};
+use super::positions::asked_of;
+use super::{Group, Mask, Reading, Seal, nulls_of, touches};
 use crate::error::Result;
 use crate::storage::Bools;
 use crate::value::DataType;
@@ -22,7 +23,7 @@ pub fn bools<S: Seal>(
 ) -> Result<Option<Bools>> {
     let (DataType::Boolean, Some(zones)) = (t, group.zones(column)?) else { return Ok(None) };
     let (mut bits, mut nulls) = (Mask::default(), Mask::default());
-    for zone in zones.iter().filter(|z| z.run.first < to && z.run.first.saturating_add(z.run.rows) > from) {
+    for zone in zones.iter().filter(|z| touches(z, (from, to))) {
         let (first, end) = (zone.run.first.max(from), zone.run.first.saturating_add(zone.run.rows).min(to));
         let at = |p: u32| usize::try_from(p.saturating_sub(zone.run.first)).unwrap_or(usize::MAX);
         let held = prepared.with(pages, (column, zone, t), |chunk, _| Ok(chunk.bools((at(first), at(end)), (&mut bits, &mut nulls))))?;
@@ -50,14 +51,7 @@ pub fn bools_at<S: Seal>(
 ) -> Result<Option<Bools>> {
     let (DataType::Boolean, Some(zones)) = (t, group.zones(column)?) else { return Ok(None) };
     let (mut bits, mut nulls) = (Mask::default(), Mask::default());
-    let mut rest = positions;
-    for zone in zones {
-        let end = zone.run.first.saturating_add(zone.run.rows);
-        let (these, after) = rest.split_at(rest.partition_point(|&p| p < end));
-        rest = after;
-        if these.is_empty() {
-            continue;
-        }
+    for (zone, these) in asked_of(zones, positions) {
         let at = |p: u32| usize::try_from(p.saturating_sub(zone.run.first)).unwrap_or(usize::MAX);
         let held = prepared.with(pages, (column, zone, t), |chunk, _| {
             Ok(these.iter().try_for_each(|&p| chunk.bools((at(p), at(p).saturating_add(1)), (&mut bits, &mut nulls))))

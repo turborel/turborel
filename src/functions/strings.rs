@@ -5,11 +5,14 @@
 //! calls it with its operands in order (`parser/primary/strings.rs`).
 //!
 //! The trims and pads are in `functions/trim.rs`, POSITION and the lengths
-//! in `strings/counts.rs`, and OVERLAY in `strings/overlay.rs`.
+//! in `strings/counts.rs`, OVERLAY in `strings/overlay.rs`, UPPER and
+//! LOWER in `strings/fold.rs`, and the `<normalized predicate>` in
+//! `strings/normalized.rs`.
 //!
 //! A result is of the type its Syntax Rules give: CHARACTER VARYING of
 //! SUBSTRING [§6.7 SR2a], the string's type of UPPER and
-//! LOWER [§6.7 SR3a], and of `||` fixed or varying as its operands are
+//! LOWER [§6.7 SR3a], which fold every character that has a case
+//! (`strings/fold.rs`), and of `||` fixed or varying as its operands are
 //! [§6.13 SR3a]. Of binary strings [ISO/IEC 9075-2:2023 §4.4], `||`,
 //! SUBSTRING, POSITION and OCTET_LENGTH take them too, as SQL:2023's rules
 //! say. Of large objects [ISO/IEC 9075-2:2023 §6.32, §6.33] each gives a
@@ -18,22 +21,26 @@
 //! a time (`functions/lobs/ops.rs`).
 
 mod counts;
+pub(super) mod fold;
+mod normalized;
 mod overlay;
 pub(super) mod shapes;
 mod slices;
 
 use std::sync::Arc;
 
-use super::lobs::ops::{concatenation, fold, within_octets};
+use super::lobs::ops::{concatenation, within_octets};
 use super::{Arg, ScalarFunction};
 use crate::error::{Code, Result, SqlState, fail, fail_with};
 use crate::lexer::kw;
 use crate::params::ParameterType;
 use crate::storage::Column;
-use crate::value::lob::{Lob, LobKind, TempLobs};
+use crate::value::lob::{Lob, LobKind};
 use crate::value::{BIGINT_PRECISION, Binary, DataType, Decimal, MAX_BINARY_LENGTH, MAX_CHARACTER_LENGTH, Value};
 use crate::value::{CharUnits, Spelled};
 use counts::{Length, Position, Unit};
+use fold::Fold;
+pub use normalized::{IsNormalized, NORMALIZED, normal_form};
 pub use overlay::{OVERLAY, PLACING};
 use shapes::{large, large_concatenation};
 
@@ -70,8 +77,8 @@ fn named(name: &'static str, units: Option<CharUnits>) -> &'static str {
 pub fn functions() -> Vec<Arc<dyn ScalarFunction>> {
     let mut all: Vec<Arc<dyn ScalarFunction>> = vec![
         Arc::new(Concatenation),
-        Arc::new(Fold { upper: true }),
-        Arc::new(Fold { upper: false }),
+        Arc::new(Fold::new(true)),
+        Arc::new(Fold::new(false)),
         Arc::new(Length { name: kw::OCTET_LENGTH, unit: Unit::Octets, binary: true }),
         Arc::new(Length { name: kw::BIT_LENGTH, unit: Unit::Bits, binary: true }),
     ];
@@ -531,50 +538,4 @@ pub(crate) fn substring_raise_free(name: &str, args: &[crate::logical::Expr], ty
         _ => false,
     };
     names.contains(&name) && shaped
-}
-
-/// [§6.7] `<fold>`: UPPER or LOWER, of the simple Latin letters \[GR2c\];
-/// of the string's type \[SR3a\], a character large object's too [ISO/IEC
-/// 9075-2:2023 §6.33 SR9].
-struct Fold {
-    upper: bool,
-}
-
-impl ScalarFunction for Fold {
-    fn name(&self) -> &'static str {
-        if self.upper { kw::UPPER } else { kw::LOWER }
-    }
-    fn return_type(&self, args: &[DataType]) -> Result<DataType> {
-        let [s] = args else { return fail(Code::Api, "[DESIGN] UPPER and LOWER take one string") };
-        // [SR3a] the string's type.
-        if !large(s).is_some_and(|l| l.kind == LobKind::Character) {
-            character(self.name(), s)?;
-        }
-        Ok(s.clone())
-    }
-    /// \[EXTENSION\] Of a character string not a large object, which it
-    /// folds in place, a letter at a time: no error (RULES.md D92).
-    fn index_safe(&self, args: &[crate::index::expression::KeyArgument<'_>]) -> bool {
-        let [one] = args else { return false };
-        one.data_type.is_some_and(|t| t.is_character() && !t.is_lob())
-    }
-    fn call(&self, args: &[Value]) -> Result<Value> {
-        self.call_with(args, None)
-    }
-    /// [ISO/IEC 9075-2:2023 §6.33 GR7] Of a character large object, one
-    /// made a chunk at a time, kept in `temp` past one.
-    fn call_with(&self, args: &[Value], temp: Option<&dyn TempLobs>) -> Result<Value> {
-        let [s] = args else { return fail(Code::Api, "[DESIGN] UPPER and LOWER take one string") };
-        if let Value::Lob(l) = s {
-            return Ok(Value::Lob(fold(l, self.upper, temp)?));
-        }
-        Ok(text(s)?
-            .map_or(Value::Null, |s| Value::Char(if self.upper { s.to_ascii_uppercase().into() } else { s.to_ascii_lowercase().into() })))
-    }
-    /// \[DESIGN\] (RULES.md D363) Of a vector of character strings, its
-    /// text folded whole (`over_vectors::folded`).
-    fn eval_batch(&self, args: &[Arg<'_>], _rows: usize) -> Option<Result<Column>> {
-        let [Arg::Column(Column::Texts(texts))] = args else { return None };
-        Some(Ok(Column::Texts(super::over_vectors::folded(texts, self.upper))))
-    }
 }

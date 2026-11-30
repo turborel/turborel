@@ -1,9 +1,10 @@
 //! \[DESIGN\] Connection settings from outside the program (RULES.md D202,
-//! D203): where the servers are, as whom to connect, how, and what a
-//! server must be, read from layers of `Options`: the program's own (or a
-//! connection URI's), then a service's section of the service file, then
-//! the environment, then the defaults, each setting taken from the first
-//! layer that has it. A password none of them gives is looked up in the
+//! D203). They say where the servers are, as whom to connect, how, and
+//! what a server must be. They are read from layers of `Options`. The
+//! layers are the program's own (or a connection URI's), then a service's
+//! section of the service file, then the environment, then the defaults.
+//! Each setting is taken from the first layer that has it. A password none
+//! of them gives is looked up in the
 //! password file. `Settings::connect` connects as they say (`failover.rs`).
 
 mod files;
@@ -42,7 +43,7 @@ pub const DEFAULT_PASSFILE: &str = ".turborel_pass";
 const LIST: char = ',';
 
 /// A setting that cannot be read, or settings no connection can be made
-/// by: SQLSTATE 08001, the client unable to connect.
+/// by. It is SQLSTATE 08001, the client unable to connect.
 pub(crate) fn invalid(msg: &str) -> Failure {
     Failure::from(&SqlError::new(Code::Connection, msg).with_state(SqlState::UNABLE_TO_CONNECT))
 }
@@ -79,7 +80,7 @@ pub struct Settings {
     pub hosts: Vec<Host>,
     /// The user to connect as.
     pub user: String,
-    /// The user's password, if given; else the password file's.
+    /// The user's password, if given, else the password file's.
     pub password: Option<String>,
     /// How TLS is used.
     pub tls_mode: TlsMode,
@@ -87,7 +88,7 @@ pub struct Settings {
     pub channel_binding: ChannelBinding,
     /// The program's name, as it tells the server.
     pub application_name: Option<String>,
-    /// How long each step of connecting waits; none, no limit.
+    /// How long each step of connecting waits. None is no limit.
     pub connect_timeout: Option<Duration>,
     /// The password file, if any.
     pub passfile: Option<PathBuf>,
@@ -98,7 +99,7 @@ pub struct Settings {
     /// The files TLS is made of.
     pub tls: TlsFiles,
     /// The SCRAM keys of its connections, so a reconnection skips their
-    /// derivation; shared by its clones.
+    /// derivation. Its clones share it.
     #[cfg(feature = "scram")]
     pub key_cache: crate::scram::KeyCache,
 }
@@ -139,8 +140,9 @@ fn hosts(hosts: &str, ports: &str) -> Result<Vec<Host>> {
     names.iter().enumerate().map(|(i, name)| host(name, fallback(i))).collect()
 }
 
-/// The host `name` is: a path, of a local socket; `[<address>]` or
-/// `[<address>]:<port>`, of IPv6; `<name>:<port>`; or a name, at `port`.
+/// The host `name` is. A path is a local socket's. `[<address>]` or
+/// `[<address>]:<port>` is IPv6. Else it is `<name>:<port>`, or a name at
+/// `default`.
 fn host(name: &str, default: u16) -> Result<Host> {
     if name.is_empty() {
         return Err(invalid("[DESIGN] a host of the list is empty"));
@@ -161,7 +163,7 @@ fn host(name: &str, default: u16) -> Result<Host> {
     Ok(Host::Tcp(name.to_owned(), default))
 }
 
-/// The time `text` is, in whole seconds; 0 for no limit.
+/// The time `text` is, in whole seconds, and 0 for no limit.
 fn seconds(key: &str, text: &str) -> Result<Option<Duration>> {
     let n: u64 = text.trim().parse().map_err(|_| invalid(&format!("[DESIGN] {key} is {text}, not a whole number of seconds")))?;
     Ok((n > 0).then(|| Duration::from_secs(n)))
@@ -247,7 +249,7 @@ impl Settings {
         })
     }
 
-    /// The password to prove at `host`: the settings', else the password
+    /// The password to prove at `host`. It is the settings', else the password
     /// file's for `host`, its port and the user, if the file can be read.
     pub fn password_for(&self, host: &Host) -> Option<String> {
         if let Some(password) = &self.password {

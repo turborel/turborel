@@ -1,8 +1,8 @@
 //! \[DESIGN\] Runtime filters that reach every scan they can (RULES.md
-//! D600): a hash join's filter goes down both operands of an inner hash
-//! join below it, by the keys that equate them, so chains of joins give
+//! D600). A hash join's filter goes down both operands of an inner hash
+//! join below it, by the keys that equate them. So chains of joins give
 //! the same rows with the filters on and off, at degree 1 and 4, held and
-//! spilled; a build of few keys is judged as a set and told as spans; a
+//! spilled. A build of few keys is judged as a set and told as spans. A
 //! filter never hides an error a row it would drop raises.
 
 use turborel::db::{Database, Session};
@@ -13,9 +13,9 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::{Rng, exec, failed, sorted};
 
-/// Schema A: F, of the column store, and R, of the row store, of random
-/// rows of `seed`; D, a dimension of 40 keys, E, one of decimal keys of
-/// another scale, and N, of names collated of no case.
+/// Schema A. F, of the column store, and R, of the row store, hold random
+/// rows of `seed`. D is a dimension of 40 keys, E one of decimal keys of
+/// another scale, and N one of names collated of no case.
 fn tables(seed: u64) -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -47,8 +47,8 @@ fn tables(seed: u64) -> (Database, Session) {
     (db, a)
 }
 
-/// A random row of F and R of key `k`: G one of 200 or null, H one of 9,
-/// N a name of mixed case.
+/// A random row of F and R of key `k`. G is one of 200 or null, H one of
+/// 9, and N a name of mixed case.
 fn row(rng: &mut Rng, k: usize) -> String {
     let group = if rng.chance(10) { "NULL".to_owned() } else { rng.below(200).to_string() };
     let name = rng.pick(&["Ann", "ann", "BOB", "cy", "Dee"]);
@@ -57,8 +57,8 @@ fn row(rng: &mut Rng, k: usize) -> String {
 
 /// Chains of joins of `{t}`, F or R, the other `{u}`, and the dimensions,
 /// where a filter crosses a join's keys to the other operand or into a
-/// build: by a right key, a left key, a decimal of another scale, names
-/// collated, a join by two keys, and in a derived table.
+/// build. It crosses by a right key, a left key, a decimal of another
+/// scale, names collated, a join by two keys, and in a derived table.
 const CHAINS: [&str; 7] = [
     "SELECT {t}.K, D.TAG FROM {t} JOIN {u} ON {t}.K = {u}.K JOIN D ON {u}.G = D.K WHERE D.TAG < 3",
     "SELECT COUNT(*), SUM({u}.H) FROM {t} JOIN {u} ON {t}.G = {u}.K JOIN D ON {t}.G = D.K WHERE D.TAG = 1",
@@ -84,10 +84,10 @@ fn chains_answer_alike(a: &Session, how: &str) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D600 (R-TEST-5): over random rows of
+/// Verifies: [DESIGN] RULES.md D600 (R-TEST-5). Over random rows of
 /// seeds fixed, every chain of `CHAINS` gives the same rows with the
-/// filters on and off, at degree 1 and 4, held and spilled; 6 and 6.00
-/// match; 'Ann' and 'ANN' match of a collation of no case.
+/// filters on and off, at degree 1 and 4, held and spilled. 6 and 6.00
+/// match, and 'Ann' and 'ANN' match of a collation of no case.
 #[test]
 fn chains_of_joins_answer_alike() {
     for seed in [11_u64, 424_242] {
@@ -103,7 +103,7 @@ fn chains_of_joins_answer_alike() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D600, D15 (R-TEST-7): a filter crossing a
+/// Verifies: [DESIGN] RULES.md D600, D15 (R-TEST-7). A filter crossing a
 /// join into a build stops above a condition that can raise there, so
 /// `1 / (H - 5)` of a row of H = 5, whose G no key of D's matches,
 /// raises with the filters on as off, at degree 1 and 4.
@@ -133,7 +133,7 @@ fn scanned(a: &Session, sql: &str, table: &str) -> u64 {
     analyzed.operators.iter().filter(|o| o.label.starts_with(&label)).map(|o| o.rows).sum()
 }
 
-/// Verifies: [DESIGN] RULES.md D600: the few keys of D a filter of
+/// Verifies: [DESIGN] RULES.md D600. The few keys of D a filter of
 /// TAG leaves, told by their joins, keep the scans of FX and RX, tables
 /// of F's and R's rows of no index, to the rows they can match, where
 /// with the filters off each scan gives every row; EXPLAIN ANALYZE counts
@@ -146,8 +146,8 @@ fn a_filter_reaches_both_operands_of_a_join_below() {
     exec(&a, "INSERT INTO FX SELECT K, G FROM F").unwrap();
     exec(&a, "INSERT INTO RX SELECT K, G FROM R").unwrap();
     a.commit().unwrap();
-    // The runtime filters alone are measured: a phase of predicate
-    // transfer (D665) would keep the scans to their matches before the joins.
+    // The runtime filters alone are counted. A phase of predicate transfer
+    // (D665) would keep the scans to their matches before the joins.
     exec(&a, "SET PLANNER.PREDICATE_TRANSFER = 'OFF'").unwrap();
     let sql = "SELECT FX.K, D.TAG FROM FX JOIN RX ON FX.K = RX.K JOIN D ON RX.G = D.K WHERE D.TAG = 3";
     let (f_on, r_on) = (scanned(&a, sql, "FX"), scanned(&a, sql, "RX"));

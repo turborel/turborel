@@ -1,10 +1,10 @@
 //! The creation and last-altered timestamps of Feature T011 [ISO/IEC
 //! 9075-11:2006 draft §5.6, §6.30 Description 13, 14, §6.40 Description
 //! 24, 25, §6.58 Description 13; ISO/IEC 9075-4:2006 draft §19.4
-//! Description 7, 8]: each the CURRENT_TIMESTAMP of the statement that
-//! made what it describes, kept in its descriptor, logged with its
-//! definition, and so the same after a checkpoint, a reopening, a crash
-//! and a standby's replay, whatever the clock reads then.
+//! Description 7, 8]. Each is the CURRENT_TIMESTAMP of the statement that
+//! made what it describes. It is kept in its descriptor and logged with
+//! its definition, so it is the same after a checkpoint, a reopening, a
+//! crash and a standby's replay, whatever the clock reads then.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -21,8 +21,8 @@ const T0: i64 = 1_709_210_096_780_000;
 const T1: i64 = T0 + 60_000_000;
 /// Two minutes later.
 const T2: i64 = T0 + 120_000_000;
-/// A day later: what a clock reads as a database is opened again, or a
-/// standby replays, which no timestamp takes.
+/// A day later. A clock reads it as a database is opened again or a
+/// standby replays, and no timestamp takes it.
 const LATER: i64 = T0 + 86_400_000_000;
 
 /// The routines, method specifications, triggers and modules of `db`,
@@ -40,11 +40,12 @@ fn stamps(db: &Database) -> Vec<String> {
     shown
 }
 
-/// Defines, as `clock` moves: at T0, by the operator, schema A of table T
-/// and function G; at T1, by A in the displacement +05:30, function F,
-/// procedure P, structured type PERSON of a method specification,
-/// distinct type MONEY, trigger TR and module SHOP; at T2, PERSON's
-/// method's body, its attribute AGE, and schema LIB of function H.
+/// Defines what the tests read, as `clock` moves. At T0 the operator
+/// defines schema A of table T and function G. At T1, A defines, in the
+/// displacement +05:30, function F, procedure P, structured type PERSON of
+/// a method specification, distinct type MONEY, trigger TR and module
+/// SHOP. At T2, A defines PERSON's method's body, its attribute AGE, and
+/// schema LIB of function H.
 fn define(db: &Database, clock: &FixedClock) {
     clock.set(T0);
     db.schema(
@@ -90,14 +91,14 @@ fn opened(dir: &Path, at: i64) -> (Database, Arc<FixedClock>) {
 /// Verifies: [ISO/IEC 9075-11:2006 draft §6.40 Description 24, 25, §6.30
 /// Description 13, 14, §6.58 Description 13, §5.6; ISO/IEC 9075-4:2006
 /// draft §19.4 Description 7, 8; ISO/IEC 9075-2:2023 §11.60 GR4, GR5]
-/// (Feature T011): CREATED is the CURRENT_TIMESTAMP of the statement that
+/// (Feature T011). CREATED is the CURRENT_TIMESTAMP of the statement that
 /// made the routine, method specification, trigger or module, in its
 /// session's displacement, of TIME_STAMP's two digits of the second's
-/// fraction, and equal to CURRENT_TIMESTAMP in its own transaction;
+/// fraction. It equals CURRENT_TIMESTAMP in its own transaction.
 /// LAST_ALTERED is CREATED, as nothing has altered them. A routine a
-/// type's definition makes, or an attribute added to it, is of that
-/// statement's; a method's body, of CREATE METHOD's, while its
-/// specification keeps the type's; a schema's routines, of its
+/// type's definition makes, or an attribute added to it, takes that
+/// statement's. A method's body takes CREATE METHOD's, while its
+/// specification keeps the type's. A schema's routines take its
 /// definition's, the operator's in the database's displacement. The
 /// short name views show the same.
 #[test]
@@ -151,11 +152,11 @@ fn created_is_the_current_timestamp_of_the_definition_t011() {
 
 /// Verifies: [ISO/IEC 9075-11:2006 draft §6.40 Description 24, 25, §6.30
 /// Description 13, 14, §6.58 Description 13; ISO/IEC 9075-4:2006 draft
-/// §19.4 Description 7, 8] (Feature T011); [DESIGN] RULES.md D25, D37:
-/// the timestamps are kept with the definitions: after a crash, by the
-/// definitions' records replayed, and after a checkpoint and a clean
-/// close, by the catalog's image, the same as they were made, though the
-/// clock reads a day later each time.
+/// §19.4 Description 7, 8] (Feature T011); [DESIGN] RULES.md D25, D37.
+/// The timestamps are kept with the definitions. After a crash they come
+/// of the definitions' records replayed. After a checkpoint and a clean
+/// close they come of the catalog's image. Each time they are the same as
+/// they were made, though the clock reads a day later.
 #[test]
 fn timestamps_survive_recovery_and_checkpoints_t011() {
     let scratch = Scratch::new("information-timestamps");
@@ -164,7 +165,7 @@ fn timestamps_survive_recovery_and_checkpoints_t011() {
         let (db, clock) = opened(&dir, T0);
         define(&db, &clock);
         stamps(&db)
-        // Left without a checkpoint or a close: a crash.
+        // Left without a checkpoint or a close, as a crash leaves it.
     };
     {
         let (db, _) = opened(&dir, LATER);
@@ -178,7 +179,7 @@ fn timestamps_survive_recovery_and_checkpoints_t011() {
 }
 
 /// Verifies: [ISO/IEC 9075-11:2006 draft §6.40 Description 24, 25]
-/// (Feature T011); [DESIGN] RULES.md D57: a standby replaying its
+/// (Feature T011); [DESIGN] RULES.md D57. A standby replaying its
 /// primary's log shows the timestamps its primary does, its own clock
 /// reading a day later.
 #[test]

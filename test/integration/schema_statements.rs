@@ -1,5 +1,5 @@
 //! \[EXTENSION\] SQL-schema statements outside a `<schema definition>`
-//! [ISO/IEC 9075:1992 §20.1], in transactions (RULES.md D33, D47): CREATE
+//! [ISO/IEC 9075:1992 §20.1], in transactions (RULES.md D33, D47). CREATE
 //! TABLE [§11.3], CREATE VIEW [§11.19] and GRANT [§11.36]; REVOKE is
 //! `revoke.rs`'s. And the warning of any definition too long for the
 //! Information Schema to show [§11.9 GR2, §11.19 GR13, §11.34 GR4].
@@ -24,8 +24,8 @@ fn schemas() -> Database {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.3 GR1, GR3, GR4, §4.28]; [DESIGN]
-/// RULES.md D33, D47: CREATE TABLE on its own defines a base table in the
-/// session's schema, its constraints and all: its transaction writes and
+/// RULES.md D33, D47. CREATE TABLE on its own defines a base table in the
+/// session's schema, its constraints and all. Its transaction writes and
 /// reads it at once, others see it once it commits, and a ROLLBACK forgets
 /// it; its owner holds every privilege on it.
 #[test]
@@ -54,7 +54,7 @@ fn a_table_is_created_in_a_transaction_11_3() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.3 SR2, AR1, §11.19 SR3, AR1,
-/// §11.8 AR1, §5.4 SR8b, §12.3 GR6c v]; [DESIGN] RULES.md D47: a table or
+/// §11.8 AR1, §5.4 SR8b, §12.3 GR6c v]; [DESIGN] RULES.md D47. A table or
 /// view is defined in a schema that exists, by its owner, under a name no
 /// table or view of it has, its constraints' names new too; not in a READ
 /// ONLY transaction.
@@ -82,7 +82,7 @@ fn what_a_definition_needs_11_3() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.19 GR1-GR3]; [DESIGN]
-/// RULES.md D47: CREATE VIEW on its own defines a view in the session's
+/// RULES.md D47. CREATE VIEW on its own defines a view in the session's
 /// schema, over what its owner may read; it is the transaction's until it
 /// commits; and GRANT on its own gives others what its grantor holds with
 /// grant option, `TABLE` written or not.
@@ -122,8 +122,8 @@ fn a_privilege_granted_twice_is_one_11_36() {
     assert_eq!(held, Ok(vec!["DELETE,YES".into(), "SELECT,YES".into()]));
 }
 
-/// Verifies: [DESIGN] RULES.md D28, D47: two transactions defining one
-/// name take turns on its lock: the second is refused while the first
+/// Verifies: [DESIGN] RULES.md D28, D47. Two transactions defining one
+/// name take turns on its lock. The second is refused while the first
 /// holds it (no-wait), and, once the first commits, finds the name taken.
 #[test]
 fn one_name_is_defined_once_11_3() {
@@ -136,7 +136,7 @@ fn one_name_is_defined_once_11_3() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1, §17.6]; [DESIGN] RULES.md
-/// D45, D47: the statements are direct SQL statements, and preparable.
+/// D45, D47. The statements are direct SQL statements, and preparable.
 #[test]
 fn definitions_are_direct_and_preparable_20_1() {
     let db = schemas();
@@ -155,8 +155,8 @@ fn opened(dir: &Path) -> Database {
     db
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D33, D47: the definitions of a
-/// transaction are logged and recovered with it: a table created, filled,
+/// Verifies: [DESIGN] RULES.md D25, D33, D47. The definitions of a
+/// transaction are logged and recovered with it. A table created, filled,
 /// dropped and created again under its name keeps only the rows of the
 /// one that stands; a view and the privileges granted stand; a table a
 /// transaction open at the crash created is gone.
@@ -189,9 +189,9 @@ fn definitions_are_recovered_11_3() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.9 GR2, §11.19 GR13,
-/// §11.34 GR4]: a definition whose search condition or query expression
+/// §11.34 GR4]. A definition whose search condition or query expression
 /// the Information Schema cannot show whole, being longer than
-/// CHARACTER_DATA, completes with a warning: 01009 of a CHECK, a domain's
+/// CHARACTER_DATA, completes with a warning, 01009 of a CHECK, a domain's
 /// or a table's, added by ALTER TABLE or ALTER DOMAIN too, and of an
 /// assertion; 0100A of a view's query; in a `<schema definition>` too. The
 /// Information Schema shows it as null. One it shows completes with none.

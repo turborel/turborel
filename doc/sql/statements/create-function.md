@@ -59,7 +59,7 @@ the value, with variables, cursors, handlers, loops, and CALLs of
 procedures.
 
 An invocation evaluates each argument, in order, and stores its value
-in its parameter, as an INSERT stores a value in a column: a value too
+in its parameter, as an INSERT stores a value in a column. A value too
 long for a parameter's type, or out of its range, fails the statement.
 A function of RETURNS NULL ON NULL INPUT given a null returns null, its
 body not run. CALLED ON NULL INPUT, the default, runs it. The value of
@@ -85,34 +85,35 @@ name and its name. A column of a table the body reads hides a parameter
 of its name.
 
 The body is bound as the owner of the function's schema binds it, of
-that schema: it uses the owner's privileges, whoever invokes it, and
+that schema. It uses the owner's privileges, whoever invokes it, and
 sees the tables and functions there were when it was made. A view,
 constraint, trigger, generated column or routine that invokes a
 function keeps invoking the one it invoked when it was made, even once
 an overload that would suit its arguments better is created. A function
 defined in CREATE SCHEMA may be granted on in the same definition.
 
-The SQL-data access, always written, says what the body may do:
-CONTAINS SQL reads no table, and READS SQL DATA reads them. A function of
-MODIFIES SQL DATA changes them too. It is invoked only where a value is
-given to a statement, not read in a query: in a SET clause of UPDATE or
-MERGE, a row of INSERT's or MERGE's VALUES, an argument of CALL, or a
-value of a program. It runs as a statement nested in the one invoking
-it, and its changes are undone with that statement. A query, a WHERE,
-an ON, a CHECK, a trigger's WHEN, COALESCE and NULLIF invoke none. The
-rows an UPDATE changes are found before it invokes one, so rows the
-function inserts are not changed by it.
+The SQL-data access, always written, says what the body may do.
+CONTAINS SQL reads no table, and READS SQL DATA reads them. A function
+of MODIFIES SQL DATA changes them too. It is invoked only where a value
+is given to a statement, not read in a query. That is in a SET clause
+of UPDATE or MERGE, a row of INSERT's or MERGE's VALUES, an argument of
+CALL, or a value of a program. It runs as a statement nested in the one
+invoking it, and its changes are undone with that statement. A query, a
+WHERE, an ON, a CHECK, a trigger's WHEN, COALESCE and NULLIF invoke
+none. The rows an UPDATE changes are found before it invokes one, so
+rows the function inserts are not changed by it.
+
 DETERMINISTIC says the function gives the same value for the same
-arguments, as turborel takes on trust. NOT DETERMINISTIC is the default.
+arguments, as Turborel takes on trust. NOT DETERMINISTIC is the default.
 A CHECK constraint or a generated column may invoke only a function
 that is deterministic and reads no table.
 
 The owner holds EXECUTE on the function from the system, and may grant
 it if each privilege the body needs is held grantable. A function has
-a specific name, which names it apart from its name: SPECIFIC gives it,
-else it is the function's name, an underscore and a number.
+a specific name, which names it apart from its name. SPECIFIC gives it.
+Otherwise it is the function's name, an underscore and a number.
 
-CREATE FUNCTION runs within the session's transaction: ROLLBACK undoes
+CREATE FUNCTION runs within the session's transaction, so ROLLBACK undoes
 it.
 
 ### Polymorphic table functions
@@ -215,12 +216,11 @@ table function holds EXECUTE on each of its components.
 
 An invocation of a name no function of the schema or registered
 function takes fails with SQLCODE -103, as does one two functions take
-alike, and one only functions the invoker holds no EXECUTE on take
-with -104. Once made, an invocation fails with the SQLSTATE of what
-fails in it:
-22001 or 22003 of a value an argument or the result cannot be stored
-in, 2F005 of a body that ends without RETURN, or the SQLSTATE a SIGNAL
-in it raises. GET DIAGNOSTICS shows the
+alike. One that only functions the invoker holds no EXECUTE on take
+fails with -104. Once made, an invocation fails with the SQLSTATE of
+what fails in it. That is 22001 or 22003 of a value an argument or the
+result cannot be stored in, 2F005 of a body that ends without RETURN,
+or the SQLSTATE a SIGNAL in it raises. GET DIAGNOSTICS shows the
 function as ROUTINE_SCHEMA, ROUTINE_NAME and SPECIFIC_NAME, and of an
 argument the parameter as PARAMETER_NAME, PARAMETER_MODE and
 PARAMETER_ORDINAL_POSITION.

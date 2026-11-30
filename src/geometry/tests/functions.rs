@@ -4,8 +4,8 @@ use super::*;
 use crate::functions::ScalarFunction;
 use crate::value::{Binary, DataType, Decimal};
 
-/// Verifies: [EXTENSION] D85: SQL type names retain their SQL/MM spelling
-/// for every basic kind, including empty geometries; Rust reports WKT kinds.
+/// Verifies: [EXTENSION] D85. SQL type names keep their SQL/MM spelling
+/// for every basic kind, including empty geometries. Rust reports WKT kinds.
 #[test]
 fn type_names_distinguish_sql_names_from_wkt_kinds() {
     let names = [
@@ -24,7 +24,7 @@ fn type_names_distinguish_sql_names_from_wkt_kinds() {
     }
 }
 
-/// Verifies: [EXTENSION] D85: function arity, input types, exact signed
+/// Verifies: [EXTENSION] D85. Function arity, input types, exact signed
 /// SRIDs, NULL propagation and unsupported index opt-in are explicit.
 #[test]
 fn function_contracts_reject_arity_and_propagate_null() {
@@ -54,8 +54,8 @@ fn function_contracts_reject_arity_and_propagate_null() {
     }
 }
 
-/// Verifies: [EXTENSION] D85: SRIDs are signed 32-bit integers without
-/// rounding; text, binary and geometry arguments are not interchangeable.
+/// Verifies: [EXTENSION] D85. SRIDs are signed 32-bit integers without
+/// rounding. Text, binary and geometry arguments are not interchangeable.
 #[test]
 fn function_contracts_refuse_malformed_types_and_srids() {
     let text = Value::Char("POINT EMPTY".into());
@@ -78,8 +78,8 @@ fn function_contracts_refuse_malformed_types_and_srids() {
     assert!(GEOMETRY.cast(Value::Null, &data_type()).unwrap().is_null());
 }
 
-/// Verifies: [EXTENSION] D85: point construction needs finite coordinates;
-/// ordinates preserve their order, EMPTY has no ordinate, and relabeling
+/// Verifies: [EXTENSION] D85. Point construction needs finite coordinates.
+/// Ordinates preserve their order, EMPTY has no ordinate, and relabeling
 /// keeps the coordinates exactly while changing the reference identifier.
 #[test]
 fn point_construction_and_relabeling_preserve_coordinates() {
@@ -100,7 +100,7 @@ fn point_construction_and_relabeling_preserve_coordinates() {
     assert!(GeometryFunction::Point.call(&[Value::Approx(0.0), Value::Char("y".into())]).is_err());
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.4, §5.1.5] D85:
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.57, §5.1.59] D85.
 /// ST_AsText and ST_AsBinary return large objects, so a representation
 /// beyond a string type's limit is returned whole, and the Rust codecs
 /// round trip it.
@@ -116,4 +116,16 @@ fn sql_observer_limits_do_not_truncate_geometries() {
         .collect();
     assert_eq!(lengths, [text.len(), geometry.to_wkb().len()].map(|n| u64::try_from(n).unwrap()));
     assert_eq!(Geometry::from_wkb(&geometry.to_wkb(), 0).unwrap().to_wkt(), text);
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.30 DR 1, §20.4
+/// DR 1] a unit form's unit is of the one ST_MaxUnitNameLength, the
+/// length the catalog's UNIT_NAME column and ST_SIZINGS give. Regression
+/// test. The routines in space declared a unit of 128 characters, where
+/// the catalog holds 64.
+#[test]
+fn a_unit_is_of_the_one_maximum_length() {
+    let unit = DataType::Varying { length: crate::system::UNIT_NAME_LENGTH, units: crate::value::CharUnits::Characters };
+    let known = [Some(data_type()), None];
+    assert_eq!(SolidFunction::Length.argument_type(1, &known), Some(unit));
 }

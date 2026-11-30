@@ -1,16 +1,19 @@
-//! \[EXTENSION\] The driver's log (RULES.md D25, D57): the core `Log` a
-//! replica's database writes to and recovers from, over its driver. Its
-//! positions are the consensus's: `append` steps the consensus, and
-//! `sync(p)` waits (`Wait`) until the consensus commits `p`; a record
-//! appended in a service that ended before it was committed is in doubt
-//! (RULES.md D25), its sync failing. Its records are the journal's as
-//! written, which the database, opened to follow, reads only through its
-//! last checkpoint (`Database::open_following`). And `GroupLogs`, the log
-//! storage giving the database this log as it is opened from its files:
-//! of a driver made before, or, on files, of one made as the database
-//! opens, its journal the file log in the directory's `log/`.
+//! \[EXTENSION\] The driver's log (RULES.md D25, D57). It is the core
+//! `Log` a replica's database writes to and recovers from, over its
+//! driver. Its positions are the consensus's. `append` steps the
+//! consensus, and `sync(p)` waits (`Wait`) until the consensus commits
+//! `p`. A record appended in a service that ended before it was committed
+//! is in doubt (RULES.md D25), and its sync fails. Its records are the
+//! journal's as written. The database, opened to follow, reads them
+//! through its last checkpoint, then follows them through the position
+//! the log knows committed (`Log::committed`, `Database::open_following`,
+//! RULES.md D1413).
+//!
+//! `GroupLogs` is the log storage giving the database this log as it is
+//! opened from its files. The log is of a driver made before, or, on
+//! files, of one made as the database opens, its journal the file log in
+//! the directory's `log/`.
 
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use turborel::db::{LogStorage, OpenedLog, StorePlace};
@@ -19,10 +22,11 @@ use turborel::error::{Code, Result, SqlError};
 use turborel::log::{FileLog, FileLogOptions, Log, LogCapabilities, Records};
 
 use super::{Core, Driver, Inbox, Parts, Remake, Ticker, Wait, Watch, misuse, position};
+use crate::storage::{journal_dir, told};
 use crate::{Configuration, Consensus, Input, Journal, LogJournal, Lsn, Member, Recovered, ReplicaId, StateTransfer, Transport};
 
-/// \[EXTENSION\] A replica's log, over its driver: see the module's
-/// documentation.
+/// \[EXTENSION\] A replica's log, over its driver, as the module's
+/// documentation describes.
 pub struct GroupLog {
     driver: Arc<Driver>,
 }
@@ -35,7 +39,7 @@ impl GroupLog {
 }
 
 impl Driver {
-    /// Appends `record`: the position the consensus gives it.
+    /// Appends `record`, at the position the consensus gives it.
     fn append(&self, record: &[u8]) -> Result<Lsn> {
         let mut core = self.core()?;
         core.assigned = None;
@@ -49,8 +53,8 @@ impl Driver {
     }
 
     /// \[EXTENSION\] Appends `record` as a reconfiguration to
-    /// `configuration` [VRR §7]: the position the consensus gives it, the
-    /// last of the epoch.
+    /// `configuration` [VRR §7], at the position the consensus gives it,
+    /// the last of the epoch.
     fn reconfigure(&self, record: &[u8], configuration: Configuration) -> Result<Lsn> {
         let mut core = self.core()?;
         core.assigned = None;
@@ -68,8 +72,8 @@ impl Driver {
         Ok(at)
     }
 
-    /// Whether `through` is committed, or its sync fails; `None` while it
-    /// waits.
+    /// Whether `through` is committed, or its sync fails, and `None` while
+    /// it waits.
     fn synced(&self, through: Lsn) -> Option<Result<()>> {
         let core = match self.core() {
             Ok(core) => core,
@@ -94,7 +98,7 @@ impl Log for GroupLog {
         LogCapabilities { durable: self.driver.durable }
     }
 
-    /// \[DESIGN\] Nothing: the replica's journal syncs as its own options
+    /// \[DESIGN\] Nothing. The replica's journal syncs as its own options
     /// say, whatever LOG.DURABILITY says (RULES.md D57, D25). A record
     /// durable before a backup acknowledges it is what VR's safety rests
     /// on, so no setting of the database may make the journal's syncs no
@@ -130,8 +134,8 @@ impl Log for GroupLog {
     }
 
     /// \[EXTENSION\] The database holds every record before `before` in its
-    /// files: the records before it may go, but the bytes of them the
-    /// retention keeps (RULES.md D57); the consensus lets go what is
+    /// files. The records before it may go, but for the bytes of them the
+    /// retention keeps (RULES.md D57). The consensus lets go what is
     /// committed of them, and the journal follows.
     fn truncate_before(&self, before: Lsn) -> Result<()> {
         self.driver.core()?.retain_before(before)
@@ -165,16 +169,16 @@ impl Log for GroupLog {
     }
 }
 
-/// \[EXTENSION\] What makes a replica's consensus: of the group's
+/// \[EXTENSION\] What makes a replica's consensus, of the group's
 /// configuration, the replica among its members, and what its journal held
-/// (`Recovered`), a journal holding nothing making a replica to recover
-/// from the group (RULES.md D57); none only where the host knows the
-/// group is new, as a test harness does.
+/// (`Recovered`). A journal holding nothing makes a replica to recover
+/// from the group (RULES.md D57). It is given none only where the host
+/// knows the group is new, as a test harness does.
 pub type Make = Arc<dyn Fn(&[Member], ReplicaId, Option<Recovered>) -> Result<Box<dyn Consensus>> + Send + Sync>;
 
 /// \[EXTENSION\] What a driver on files is joined to beside its consensus
-/// and journal (`Parts`): its transport, where its frames arrive, its
-/// ticks, how its syncs wait, and what it tells.
+/// and journal (`Parts`). They are its transport, where its frames arrive,
+/// its ticks, how its syncs wait, what it tells, and its state transfer.
 pub struct Joined {
     /// What sends its frames.
     pub transport: Arc<dyn Transport>,
@@ -190,15 +194,16 @@ pub struct Joined {
     pub transfer: Arc<dyn StateTransfer>,
 }
 
-/// \[EXTENSION\] The log storage of a replica's database: its log is its
-/// driver's (`GroupLog`), kept in the driver's journal. Of a driver given
-/// (`of`), the journal is wherever the driver keeps it, and the directory
-/// holds no log of its own; on files (`in_files`), the journal is the
-/// core's file log in the directory's `log/`, of the database's checksum
-/// and encodings, as `ReplicatedLogs` keeps a replica alone's, and the
-/// driver is made as the database opens, from what the journal holds,
-/// or new, of a new group, as the database is created in its directory:
-/// `driver` gives it, to join to the database once opened
+/// \[EXTENSION\] The log storage of a replica's database. Its log is its
+/// driver's (`GroupLog`), kept in the driver's journal.
+///
+/// Of a driver given (`of`), the journal is wherever the driver keeps it,
+/// and the directory holds no log of its own. On files (`in_files`), the
+/// journal is the core's file log in the directory's `log/`, of the
+/// database's checksum and encodings, as `ReplicatedLogs` keeps a replica
+/// alone's. The driver is then made as the database opens, from what the
+/// journal holds, or new, of a new group, as the database is created in
+/// its directory. `driver` gives it, to join to the database once opened
 /// (`Driver::join`) and run as its job (`DriverJob`).
 pub struct GroupLogs {
     driver: Mutex<Option<Arc<Driver>>>,
@@ -222,8 +227,8 @@ pub type OpenJournal = Arc<dyn Fn() -> Result<(Box<dyn Journal>, Recovered)> + S
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Retention {
     /// The bytes of records before the database's last checkpoint the
-    /// journal keeps at least: a backup behind by less catches up from the
-    /// log, by more from a state transfer.
+    /// journal keeps at least. A backup behind by less catches up from the
+    /// log, and by more from a state transfer.
     pub bytes: u64,
 }
 
@@ -235,8 +240,8 @@ struct OnFiles {
     make: Make,
     joined: Joined,
     retention: Retention,
-    /// Whether the group is new: the consensus of a database created in
-    /// its directory is made new (`make` given `None`), not from the
+    /// Whether the group is new. If so the consensus of a database created
+    /// in its directory is made new (`make` given `None`), not from the
     /// journal, empty, which would recover from the group.
     new_group: bool,
 }
@@ -250,14 +255,15 @@ impl GroupLogs {
     /// \[EXTENSION\] The log storage of replica `me` of `members`, whose
     /// journal is a file log of `options` in the directory's `log/`, its
     /// consensus what `make` makes, its driver joined to `joined`, keeping
-    /// the log as `retention` says. \[DESIGN\] A replica of a `new_group`
-    /// is made new (`make` given `None`) as its database is created in
-    /// its directory, normal in view 0 from the start; one of a group that
-    /// runs is made from its journal, and, holding none, recovers from
-    /// the group, which a replica as empty as a new group's could be a new
-    /// member of, or a member of whose journal and files were lost
-    /// (RULES.md D57). A database opened, not created, is always made
-    /// from its journal: a node started again over its files, its journal
+    /// the log as `retention` says.
+    ///
+    /// \[DESIGN\] A replica of a `new_group` is made new (`make` given
+    /// `None`) as its database is created in its directory, normal in view
+    /// 0 from the start. One of a group that runs is made from its journal,
+    /// and, holding none, recovers from the group. A replica that empty
+    /// could be a new member, or a member whose journal and files were lost
+    /// (RULES.md D57). A database opened, not created, is always made from
+    /// its journal. So a node started again over its files, its journal
     /// lost, takes the group's state, whatever it is told.
     pub fn in_files(
         options: FileLogOptions,
@@ -270,7 +276,7 @@ impl GroupLogs {
         GroupLogs { driver: Mutex::new(None), files: Some(files), journal: None, opened: Mutex::new(None), remake: Mutex::new(None) }
     }
 
-    /// \[EXTENSION\] It, its journal the one `journal` opens, a host
+    /// \[EXTENSION\] It, with its journal the one `journal` opens, a host
     /// plug-in's (RULES.md D272), not a file log in the directory.
     #[must_use]
     pub fn with_journal(mut self, journal: OpenJournal) -> GroupLogs {
@@ -291,8 +297,8 @@ impl GroupLogs {
 
     /// \[DESIGN\] What makes the driver's journal and consensus again
     /// from its files, as its node would start, once its database was
-    /// opened on files (RULES.md D1429): none of a journal a host plug-in
-    /// serves, or of a driver given.
+    /// opened on files (RULES.md D1429). It is none for a journal a host
+    /// plug-in serves, or for a driver given.
     pub fn remake(&self) -> Option<Remake> {
         self.remake.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
@@ -318,8 +324,8 @@ impl GroupLogs {
     }
 
     /// The driver over `journal`, kept in a file log on files, made and
-    /// kept, its consensus new if the journal was `created` of a new
-    /// group; of a log storage of a driver given, that driver.
+    /// kept. Its consensus is new if the journal was `created` of a new
+    /// group. A log storage of a driver given gives that driver.
     fn made(&self, journal: Arc<dyn Log>, created: bool) -> Result<Arc<Driver>> {
         let (journal, recovered) = LogJournal::open(journal)?;
         self.made_of((Box::new(journal), recovered), created)
@@ -357,7 +363,7 @@ impl GroupLogs {
     }
 }
 
-/// Whether a journal recovered holds anything: a state, a record, or
+/// Whether a journal recovered holds anything, a state, a record, or
 /// records let go.
 fn holds_any(recovered: &Recovered) -> bool {
     recovered.state.is_some() || !recovered.records.is_empty() || recovered.first > Lsn(0)
@@ -365,19 +371,6 @@ fn holds_any(recovered: &Recovered) -> bool {
 
 /// The name of `GroupLogs`, for messages and events.
 pub const GROUP_LOGS: &str = "group";
-
-/// The directory of the journal at `place`.
-fn journal_dir(place: &StorePlace<'_>) -> PathBuf {
-    place.dir.join("log")
-}
-
-/// `log`, telling the events of `place`, if it has any.
-fn told(log: FileLog, place: &StorePlace<'_>) -> Arc<dyn Log> {
-    Arc::new(match place.events {
-        Some(events) => log.telling(Arc::clone(events)),
-        None => log,
-    })
-}
 
 impl LogStorage for GroupLogs {
     fn name(&self) -> &'static str {
@@ -402,7 +395,7 @@ impl LogStorage for GroupLogs {
             return Ok(None);
         }
         // `place.through` counts in the group's positions, not the
-        // journal's: every segment is checked.
+        // journal's, so every segment is checked.
         let (journal, recovery) =
             FileLog::open(Arc::clone(place.fs), &dir, &place.formats.hashes, &place.formats.encodings, files.options.clone())?;
         let driver = self.made(told(journal, place), false)?;
@@ -410,8 +403,8 @@ impl LogStorage for GroupLogs {
         Ok(Some(OpenedLog { log: driver.log(), cut: recovery.cut }))
     }
 
-    /// On files, whether the directory holds the journal; of a driver
-    /// given, none: the journal is the driver's.
+    /// On files, whether the directory holds the journal. Of a driver
+    /// given, it holds none, as the journal is the driver's.
     fn exists(&self, place: &StorePlace<'_>) -> Result<bool> {
         if self.files.is_none() || self.driver().is_some() {
             return Ok(false);
@@ -443,26 +436,29 @@ impl LogStorage for GroupLogs {
 
 impl Core {
     /// \[EXTENSION\] The database holds every record before `before` in its
-    /// files: the log through the position that leaves `retain_bytes` of
-    /// records before `before` may go (RULES.md D57).
+    /// files. The log may go through the last position past which the
+    /// records before `before` hold at least `retain_bytes` (RULES.md D57).
     fn retain_before(&mut self, before: Lsn) -> Result<()> {
-        // The export served is of the checkpoint before this one: let go,
-        // so the next request takes a fresh one, which a fetcher behind
+        // The export served is of the checkpoint before this one. It is let
+        // go, so the next request takes a fresh one, which a fetcher behind
         // the window can take up the log from.
         self.source = None;
-        let mut through = before.0.saturating_sub(1);
-        let mut kept = 0_u64;
-        while through > self.first.0 {
-            let size = self.index(Lsn(through)).and_then(|i| self.records.get(i)).map_or(0, Vec::len);
-            kept = kept.saturating_add(u64::try_from(size).unwrap_or(u64::MAX));
-            if kept > self.retain_bytes {
-                break;
+        let end = self.index(before).unwrap_or(0).min(self.marks.len());
+        // The last place from which the records to `end` hold the bytes
+        // retained, found by halves, as their bytes fall as it moves on.
+        let (mut low, mut high) = (0_usize, end);
+        while low < high {
+            let middle = low.saturating_add(1).midpoint(high);
+            if self.marks.between(middle, end) >= self.retain_bytes {
+                low = middle;
+            } else {
+                high = middle.saturating_sub(1);
             }
-            through = through.saturating_sub(1);
         }
-        if through <= self.first.0 {
+        if low == 0 {
             return Ok(());
         }
+        let through = self.first.0.saturating_add(u64::try_from(low).unwrap_or(u64::MAX));
         self.step(Input::Retain(Lsn(through)))
     }
 }

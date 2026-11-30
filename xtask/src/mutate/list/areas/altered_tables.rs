@@ -1,10 +1,10 @@
 //! The mutations of ALTER TABLE's column nullability, data type and table
-//! RENAME TO (RULES.md R-TEST-9, D399 to D402): the rows SET NOT NULL
-//! adds a constraint of left unchecked, a primary key's column let drop
-//! NOT NULL, a shorter string taken as wider, the copy firing triggers,
-//! a routine's body read only by its counting, a view that names a table
-//! renamed passed over, and the generation a rename gives left out of its
-//! log record.
+//! RENAME TO (RULES.md R-TEST-9, D399 to D402) cover the rows SET NOT
+//! NULL adds a constraint of left unchecked, a primary key's column let
+//! drop NOT NULL, a shorter string taken as wider, the copy firing
+//! triggers, a routine's body read only by its counting, a view that
+//! names a table renamed passed over, and the generation a rename gives
+//! left out of its log record.
 
 use super::super::{Mutation, Package};
 
@@ -65,8 +65,8 @@ pub const ALTERED_TABLES: [Mutation; 7] = [
         package: Package::Core,
         breaks: "RENAME TO passes over a view that names the table",
         file: "src/db/alter/renamed/texts.rs",
-        original: "        for v in self.catalog.views().into_iter().filter(|v| v.reads.contains(qn)) {",
-        replacement: "        for v in self.catalog.views().into_iter().filter(|v| v.reads.contains(qn) && false) {",
+        original: "        if let Some(v) = self.catalog.views().into_iter().find(|v| v.reads.contains(qn)) {",
+        replacement: "        if let Some(v) = self.catalog.views().into_iter().find(|v| v.reads.contains(qn) && false) {",
         integration: &["renamed_tables::a_rename_waits_for_the_texts_that_name_the_table"],
         unit: &[],
     },

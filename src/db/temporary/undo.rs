@@ -1,11 +1,11 @@
 //! \[DESIGN\] Where an instance of a temporary table keeps the older versions
-//! its transactions keep (RULES.md D49): a log whose records are pages of the
-//! instance's own scratch file (`db/temporary/pages.rs`), so they share its
-//! pool of MEMORY.WORK_BYTES reserved of the budget, go to the file as the
-//! pool evicts them, through the encodings spill files take as each is written
-//! (RULES.md D48), and are removed with it: never logged, never recovered. The
-//! undo store over it (`engine/rows/undo.rs`) gathers versions in batches of a
-//! page's content, so a record is mostly one page.
+//! its transactions keep (RULES.md D49). They go to a log whose records are
+//! pages of the instance's own scratch file (`db/temporary/pages.rs`). So they
+//! share its pool of MEMORY.WORK_BYTES, reserved of the budget. They go to the
+//! file as the pool evicts them, through the encodings spill files take
+//! (RULES.md D48). They are removed with the file, and are never logged or
+//! recovered. The undo store over the log (`engine/rows/undo.rs`) gathers
+//! versions in batches of a page's content, so a record is mostly one page.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -17,10 +17,10 @@ use crate::log::marks::{ByteMarks, place};
 use crate::log::{Log, LogCapabilities, Lsn, Records};
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] A log in pages of a scratch file: each record a page of its
-/// own (with overflow pages if longer than one holds), found by its
-/// position; positions are 1, 2, 3, ..., as `MemoryLog`'s. Not durable:
-/// it lasts as long as its file.
+/// \[DESIGN\] A log in pages of a scratch file. Each record is a page of
+/// its own, with overflow pages if it is longer than one holds, and is
+/// found by its position. Positions are 1, 2, 3 and so on, as `MemoryLog`'s
+/// are. It is not durable, and lasts as long as its file.
 pub(super) struct PagedLog {
     pool: Arc<BufferPool>,
     file: FileId,
@@ -54,7 +54,7 @@ impl Log for PagedLog {
         LogCapabilities { durable: false }
     }
 
-    /// The page written under the state's lock, so positions follow the
+    /// Writes the page under the state's lock, so positions follow the
     /// order of appends.
     fn append(&self, record: &[u8]) -> Result<Lsn> {
         let mut state = lock_builtin(&self.state);
@@ -75,7 +75,7 @@ impl Log for PagedLog {
         Ok(())
     }
 
-    /// The pages taken as it is called, each read as its record is.
+    /// Takes the pages as it is called, and reads each as its record is.
     fn read_from(&self, from: Lsn) -> Records<'_> {
         let pages: Vec<(Lsn, PageId)> = lock_builtin(&self.state).pages.range(from..).map(|(&at, &page)| (at, page)).collect();
         Box::new(pages.into_iter().map(move |(at, page)| Ok((at, self.content(page)?))))
@@ -86,8 +86,8 @@ impl Log for PagedLog {
         page.map(|p| self.content(p)).transpose()
     }
 
-    /// Each page freed in the file; one that cannot be stays, for a later
-    /// call.
+    /// Frees each page in the file. One that cannot be freed stays for a
+    /// later call.
     fn truncate_before(&self, before: Lsn) -> Result<()> {
         let mut state = lock_builtin(&self.state);
         while let Some((&at, &page)) = state.pages.first_key_value().filter(|(at, _)| **at < before) {

@@ -16,7 +16,7 @@ ALTER EMBEDDING MODEL: change an embedding model's options *(extension)*
 
 ## DESCRIPTION
 
-ALTER EMBEDDING MODEL merges its options into the model's: each one
+ALTER EMBEDDING MODEL merges its options into the model's. Each one
 written replaces the model's of its name, and the others stay. Its
 plug-in is given the options again. ALTER EXTERNAL MODEL is the same
 statement, its LOCATION given as ENDPOINT (see [CREATE EMBEDDING
@@ -28,9 +28,9 @@ target has a version column, kept with an older tag, are embedded again
 by the queue after commit (see [CREATE VECTOR
 PIPELINE](create-vector-pipeline.md)).
 
-The model's vectors keep their shape: a change of TYPE, DIMENSIONS,
+The model's vectors keep their shape, so a change of TYPE, DIMENSIONS,
 FORMAT or LAYOUT that gives another is refused. ALTER EMBEDDING MODEL
-runs within the session's transaction: ROLLBACK undoes it.
+runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 
@@ -82,7 +82,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): VEC-0031 ALTER EMBEDDING MODEL keeps th
 
 ## STANDARD
 
-An extension: no part of SQL has embedding models.
+An extension. No part of SQL has embedding models.
 
 ## SEE ALSO
 

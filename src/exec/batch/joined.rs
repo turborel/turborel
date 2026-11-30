@@ -1,4 +1,4 @@
-//! \[DESIGN\] Joins of streams, a batch at a time (RULES.md D31): an inner
+//! \[DESIGN\] Joins of streams, a batch at a time (RULES.md D31), of an inner
 //! hash join, an outer join [ISO/IEC 9075:1992 §7.5] or a product
 //! [X3.135-1986 §5.20 GR2b], of two subtrees that give batches, each column
 //! the join reads of their rows to match them among those their batches
@@ -6,15 +6,15 @@
 //!
 //! Each reads its right operand first, as the row path does, and holds it
 //! as vectors while they fit the work area (`joined/held.rs`), else its
-//! rows as the row path holds them; each of its left operand's batches
+//! rows as the row path holds them. Each of its left operand's batches
 //! then probes it, or is paired with it, a batch of the joined rows made
-//! at a time (`joined/pairs.rs`): their columns the left's, gathered from
+//! at a time (`joined/pairs.rs`). Their columns are the left's, gathered from
 //! the batch probing as vectors of their kind, then the right's, gathered
 //! so of the right held as vectors, else made of its rows. An inner hash
 //! join and a LEFT one of no raising condition probe a built right
 //! (`joined/probe.rs`), an inner one's partitions past the work area each
-//! in turn (`joined/parted.rs`); any other outer join probes a right held
-//! with a flag of each row, whether it matched (`joined/outer.rs`); a
+//! in turn (`joined/parted.rs`). Any other outer join probes a right held
+//! with a flag of each row, whether it matched (`joined/outer.rs`). A
 //! product pairs batches (`joined/nested.rs`). An outer join's right
 //! operand past the work area is joined as the row path joins it
 //! (`exec/join/outer.rs`) and its rows gathered into batches.
@@ -51,7 +51,7 @@ use probe::Kind;
 pub(in crate::exec) use semi::SemiStep;
 pub(in crate::exec) use shared::{Filters, Frame, SharedTable};
 
-/// The operands of `plan`, if it is a join: a product, a hash join or an
+/// The operands of `plan`, if it is a join, a product, a hash join or an
 /// outer join.
 pub(super) fn operands(plan: &Plan) -> Option<(&Plan, &Plan)> {
     match plan {
@@ -128,7 +128,7 @@ fn semi_layout(s: &crate::physical::SemiJoin, db: &State) -> Option<(Vec<usize>,
 }
 
 /// The columns of the pairs of its operands' rows the join `plan`, whose
-/// left operand is `width` columns wide, reads to match them: of its
+/// left operand is `width` columns wide, reads to match them, of its
 /// keys, its condition, and its operands' own conditions.
 fn read(plan: &Plan, width: usize) -> Vec<usize> {
     let mut columns = Vec::new();
@@ -183,14 +183,14 @@ fn read(plan: &Plan, width: usize) -> Vec<usize> {
 }
 
 /// The batches of the join `plan`, one of streams (`layout`), each made
-/// only while the statement is not cancelled (RULES.md D44): a join of
+/// only while the statement is not cancelled (RULES.md D44). A join of
 /// operands held in memory reads no table as it makes them. The columns of
 /// an inner hash join's left operand `deferred` leaves unread, but its
 /// keys, are given late (RULES.md D361).
 ///
 /// # Errors
 ///
-/// A table's storage missing; the right operand's errors.
+/// A table's storage missing, or the right operand's errors.
 pub(super) fn batches_with(plan: Plan, (db, tx): (&Db, TxId), deferred: &Deferred) -> Result<Batches> {
     let stop = db.tx.stop_of(tx);
     if let Plan::HashJoin { .. } = &plan {
@@ -212,7 +212,7 @@ pub(super) fn batches_with(plan: Plan, (db, tx): (&Db, TxId), deferred: &Deferre
     Ok(Box::new(checked(joined(plan, db, tx)?, stop)))
 }
 
-/// `batches_with`'s work: the join's batches, of a function for each kind of
+/// `batches_with`'s work, the join's batches, of a function for each kind of
 /// join, chosen by reference and handed the plan at one call, so this
 /// frame, which each level of a chain of joins adds to the stack, holds no
 /// copy of a plan for each (RULES.md R-CF-6).
@@ -255,7 +255,7 @@ fn joined(plan: Plan, db: &Db, tx: TxId) -> Result<Batches> {
     made(plan, db, tx)
 }
 
-/// Of a plan that is no join of streams: none.
+/// Of a plan that is no join of streams, none.
 ///
 /// # Errors
 ///
@@ -284,7 +284,7 @@ fn hash_batches(plan: Plan, db: &Db, tx: TxId) -> Result<Batches> {
     probe::probed((*left, *right, keys), (Kind::Inner, Deferred::default(), Vec::new()), db, tx)
 }
 
-/// The batches of `plan`, an outer join of streams: a LEFT one probing, if
+/// The batches of `plan`, an outer join of streams, a LEFT one probing, if
 /// it can, else joined as outer joins are.
 ///
 /// # Errors
@@ -300,10 +300,10 @@ fn outer_batches(plan: Plan, db: &Db, tx: TxId) -> Result<Batches> {
     outer::joined(Joining { kind, keys, cond, own, widths }, (*left, *right), db, tx)
 }
 
-/// The rows of `plan`, a subtree that gives batches: made of them, each of
-/// its width, its columns the batches do not hold null, if every table it
-/// reads reads by batch; else read row by row, as a table that makes each
-/// row of a batch gives them as fast so.
+/// The rows of `plan`, a subtree that gives batches. They are made of them,
+/// each of its width, its columns the batches do not hold null, if every table
+/// it reads reads by batch. Else they are read row by row, as a table that
+/// makes each row of a batch gives them as fast so.
 fn operand_rows(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     if !stream::reads_by_batch(&plan, db) {
         return execute(plan, db, tx);
@@ -316,7 +316,7 @@ fn operand_rows(plan: Plan, db: &Db, tx: TxId) -> RowIter {
 }
 
 /// The rows of `plan`, a subtree that gives batches, of the columns its
-/// batches hold alone, in their order (`stream::layout`): made of its
+/// batches hold alone, in their order (`stream::layout`), made of its
 /// batches if every table it reads reads by batch, else of its rows.
 fn narrow_rows(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     let (columns, _) = stream::layout(&plan, db).unwrap_or_default();
@@ -361,8 +361,8 @@ pub(in crate::exec) fn gathered(rows: RowIter, columns: &[usize]) -> Batches {
 }
 
 /// The batches of `plan`, a subtree that gives them, a join's left
-/// operand: of its rows in the order asked of them, if one is
-/// (`in_order`), gathered; else as it gives them.
+/// operand. They are of its rows in the order asked of them, if one is
+/// (`in_order`), gathered, else as it gives them.
 ///
 /// # Errors
 ///
@@ -391,14 +391,13 @@ pub(super) fn ordered(plan: &Plan) -> bool {
     in_order(plan)
 }
 
-/// Whether the rows of `plan`, a subtree that gives batches, are asked for
-/// in an order, as the planner relies on (`physical.rs`) where a batch
-/// comes in none (RULES.md D31): a scan's in its table's
-/// (`TableStorage::scan_ordered`), a join's in its left operand's, a semi
-/// join's too. A plan
-/// that gives no batches is taken to be, so its order is kept, as are an
-/// index scan's and an index or merge join's, which a stream gathers
-/// (`told.rs`). A grouping by hash gives its groups in none, and so
+/// Whether the rows of `plan`, a subtree that gives batches, are asked for in
+/// an order, as the planner relies on (`physical.rs`) where a batch comes in
+/// none (RULES.md D31). A scan's are in its table's
+/// (`TableStorage::scan_ordered`), and a join's and a semi join's in its left
+/// operand's. A plan that gives no batches is taken to be, so its order is
+/// kept, as are an index scan's and an index or merge join's, which a stream
+/// gathers (`told.rs`). A grouping by hash gives its groups in none, and so
 /// does a DISTINCT by hash.
 fn in_order(plan: &Plan) -> bool {
     match plan {
@@ -434,7 +433,7 @@ fn in_order(plan: &Plan) -> bool {
         | Plan::Transition { .. } => true,
         Plan::Shared(s) => in_order(&s.input),
         // A pipeline run in parallel gives its batches in its morsels'
-        // order (`parallel/batches.rs`), as its plan alone would; a
+        // order (`parallel/batches.rs`), as its plan alone would. A
         // grouping by hash run in parallel gives its groups in none, as
         // it does alone (RULES.md D1063).
         Plan::Parallel(p) => {
@@ -443,18 +442,18 @@ fn in_order(plan: &Plan) -> bool {
     }
 }
 
-// Unit tests: operands of joins no statement plans as streams (RULES.md
+// Unit tests of operands of joins no statement plans as streams (RULES.md
 // R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::catalog::QualifiedName;
 
-    /// Verifies: [DESIGN] RULES.md D31: whether a join's left operand is
-    /// asked for its rows in an order: a scan in none is not; the rows of
-    /// two streams, one after the other, are if either is; a plan that
-    /// gives no batches is taken to be, so its order is kept; a pipeline
-    /// run in parallel is as its plan.
+    /// Verifies: [DESIGN] (RULES.md D31) Whether a join's left operand is asked
+    /// for its rows in an order: a scan in none is not; the rows of two streams,
+    /// one after the other, are if either is; a plan that gives no batches is
+    /// taken to be, so its order is kept; a pipeline run in parallel is as its
+    /// plan.
     #[test]
     fn rows_asked_for_in_an_order() {
         let scan = || {

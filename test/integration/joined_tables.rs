@@ -1,4 +1,4 @@
-//! \[EXTENSION\] Joined tables [ISO/IEC 9075:1992 §7.5]: CROSS, INNER and
+//! \[EXTENSION\] Joined tables [ISO/IEC 9075:1992 §7.5]. They are CROSS, INNER and
 //! LEFT, RIGHT, FULL outer joins on a condition, NATURAL and USING joins,
 //! UNION joins, nested and in parentheses; and derived tables and AS, with
 //! derived column lists [§6.3].
@@ -8,7 +8,7 @@ use turborel::params::Params;
 
 use crate::common::{code, exec, expected, rows, setup, sorted};
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5 SR2, SR3, GR1, GR5]: a
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5 SR2, SR3, GR1, GR5]. A
 /// CROSS join gives every pair; an INNER join, written or implicit, the
 /// pairs its condition is true for; LEFT, RIGHT and FULL joins those, and
 /// the rows of their preserved operands that match none, the other's
@@ -39,7 +39,7 @@ fn joins_on_conditions_7_5() {
     assert!(plan.contains("LeftOuterJoin"), "{plan}");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5 SR4a, §6.3 SR2]: a join
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5 SR4a, §6.3 SR2]. A join
 /// condition references the columns of its two operands, not another table
 /// of the FROM clause; every table of a joined table is exposed to the
 /// query, nested joins in parentheses among them.
@@ -55,7 +55,7 @@ fn join_scopes_7_5() {
     assert_eq!(code(&s, "SELECT * FROM (T) JOIN U ON 1 = 1"), Code::Syntax, "only a joined table in parentheses");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5 SR6, SR9, GR1d, GR6]: a
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5 SR6, SR9, GR1d, GR6]. A
 /// NATURAL join equates the columns of the same name, a USING join those it
 /// names; its result has each such column once, first, as COALESCE gives
 /// it, which a column reference unqualified names and * gives, and which
@@ -79,7 +79,7 @@ fn natural_and_using_joins_7_5() {
     assert_eq!(code(&s, "SELECT * FROM T NATURAL JOIN U ON T.ID = U.ID"), Code::SyntaxRule, "SR2a");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.3 SR1, SR6, SR7; §7.11]: a
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.3 SR1, SR6, SR7; §7.11]. A
 /// derived table, with AS or not, its columns named by its query or by a
 /// derived column list, as many as it has, none twice; a correlation name
 /// with AS, and with a derived column list, on a table; a derived table in
@@ -101,7 +101,7 @@ fn derived_tables_6_3() {
     assert_eq!(code(&s, "SELECT ID FROM T AS A WHERE T.ID = 1"), Code::SyntaxRule, "A hides T");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5 SR10, §11.19]: a view of
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5 SR10, §11.19]. A view of
 /// a joined table is read as its rows, and is read-only.
 #[test]
 fn views_of_joined_tables_7_5() {
@@ -115,11 +115,11 @@ fn views_of_joined_tables_7_5() {
     assert_eq!(exec(&v, "UPDATE AB SET C = 'Y'"), Err(Code::SyntaxRule), "read-only");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5 F]: a join's second
-/// operand is a `<table reference>`, so a joined table: in "A JOIN B LEFT
-/// JOIN C ON c1 ON c2" the LEFT join of B and C is the second operand, the
-/// first ON its, the second that of the join of A and it; without the inner
-/// ON, the joins are taken left to right.
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5 Format]. A join's second
+/// operand is a `<table reference>`, so it may be a joined table. In "A
+/// JOIN B LEFT JOIN C ON c1 ON c2" the LEFT join of B and C is the second
+/// operand. The first ON is its, and the second that of the join of A and
+/// it. Without the inner ON, the joins are taken left to right.
 #[test]
 fn a_joined_table_is_a_second_operand_7_5() {
     let db = setup();

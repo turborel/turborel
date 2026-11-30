@@ -1,6 +1,6 @@
-//! \[DESIGN\] (RULES.md D1188) Where a program takes the rest of any text:
-//! a greedy loop of the wildcard that matches every character, after
-//! which nothing is asked but that the string ends there. `.*$` under
+//! \[DESIGN\] (RULES.md D1188) Where a program takes the rest of any text.
+//! That is a greedy loop of the wildcard that matches every character,
+//! after which nothing is asked but that the string ends there. `.*$` under
 //! the flag `s` is one, and so is the end of `(.+)$`. From the loop's
 //! first instruction the way preferred takes every character to the
 //! string's end, where `$` holds, whatever the characters are, so a
@@ -10,12 +10,9 @@ use super::Inst;
 use crate::regex::class::CharSet;
 use crate::regex::text::Lines;
 
-/// The last code point.
-const LAST: u32 = 0x10_FFFF;
-
-/// The loop of `insts` that takes the rest of any text, if they have one:
-/// its first instruction, and the one after it, which the string's end
-/// leads to.
+/// The loop of `insts` that takes the rest of any text, if they have one.
+/// It is given as its first instruction and the one after it, which the
+/// string's end leads to.
 pub(super) fn rest(insts: &[Inst]) -> Option<(usize, usize)> {
     let end = insts.iter().position(|inst| *inst == Inst::LineEnd(Lines::Whole))?;
     let straight = |inst: &Inst| matches!(inst, Inst::Save(_) | Inst::Match);
@@ -31,10 +28,11 @@ pub(super) fn rest(insts: &[Inst]) -> Option<(usize, usize)> {
 }
 
 /// Whether `body`, a loop's instructions from `at`, between its fork and
-/// its jump back, match one character whatever it is: CRLF or else any
-/// character but a CR before an LF, or a character of the set of all.
+/// its jump back, match one character whatever it is. They are CRLF or
+/// else any character but a CR before an LF, or a character of the set of
+/// all.
 fn every_character(body: &[Inst], at: usize) -> bool {
-    let all = CharSet::of(vec![(0, LAST)]);
+    let all = CharSet::every();
     match body {
         [Inst::LoopEnter(_), Inst::Set(set), Inst::LoopCheck(_)] => *set == all,
         [

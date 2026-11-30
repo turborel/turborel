@@ -10,7 +10,7 @@ use crate::spill::testing::{Held, areas};
 use crate::value::types::TypeRegistry;
 use crate::value::{ArithOp, DataType, Spelled};
 
-/// A step of a xorshift generator from `state`: the same cases every run
+/// A step of a xorshift generator from `state`, the same cases every run
 /// (RULES.md R-TEST-5).
 fn below(state: &mut u64, n: usize) -> usize {
     *state ^= *state << 13_u32;
@@ -39,7 +39,7 @@ enum Delta {
     By(i128),
 }
 
-/// A nested window function of a case, as written: its marker; its delta;
+/// A nested window function of a case, as written, its marker, its delta,
 /// and of VALUE_OF, whether its value expression adds the value of the
 /// nested function before it to V, and whether it has a default, W.
 #[derive(Debug, Clone, Copy)]
@@ -49,7 +49,7 @@ struct Written {
     value: Option<(bool, bool)>,
 }
 
-/// The input's width: V and W.
+/// The input's width, V and W.
 const WIDTH: usize = 2;
 
 /// `a` + `b`.
@@ -208,7 +208,7 @@ fn rows(state: &mut u64) -> Vec<(Option<i128>, Option<i128>)> {
     (0..below(state, 24)).map(|_| (value(state), value(state))).collect()
 }
 
-/// Random ranges of `len` places: up to three, apart and in order.
+/// Random ranges of `len` places, up to three, apart and in order.
 fn ranges(state: &mut u64, len: usize) -> Ranges {
     let mut points: Vec<usize> = (0_u32..6).map(|_| below(state, len.checked_add(1).unwrap())).collect();
     points.sort_unstable();
@@ -223,15 +223,15 @@ fn database() -> (Work, Runner) {
     (Work::new(&db), Runner::new(&db, crate::txn::NO_TRANSACTION))
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.11 GR1 to GR4, NOTE 170]
+/// Verifies: [ISO/IEC 9075-2:2023 §6.11 GR1 to GR4, NOTE 170] (Feature T619)
 /// a set function of nested window functions over a frame that moves is
 /// its value over the frame's rows of the argument the General Rules
 /// give, each marker's row its row number, VALUE_OF the value at the
 /// marker moved or the default, of a null offset too, inner functions in
-/// outer ones' value expressions; whether computed once for each row or
-/// for each row of each frame, the frame of the row before reused; over
-/// frames of up to three ranges, some empty; of SUM and COUNT; of
-/// partitions in memory and spilled; 3,000 fixed cases.
+/// outer ones' value expressions. It holds whether computed once for each
+/// row or for each row of each frame, the frame of the row before reused,
+/// over frames of up to three ranges, some empty, of SUM and COUNT, and of
+/// partitions in memory and spilled, 3,000 fixed cases.
 #[test]
 fn nested_functions_are_their_general_rules_6_11() {
     let mut state = 0x9E37_79B9_7F4A_7C15_u64;
@@ -255,11 +255,11 @@ fn nested_functions_are_their_general_rules_6_11() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.11 GR, §9.23 SR8d] a
+/// Verifies: [ISO/IEC 9075-2:2023 §6.11 GR, §9.23 SR8d] (Feature T619) a
 /// DISTINCT set function of nested window functions over a frame that
 /// grows takes each value once of each frame, its values taken apart for
-/// each frame where the argument is of the current row; in memory and
-/// spilled; 600 fixed cases.
+/// each frame where the argument is of the current row, in memory and
+/// spilled, 600 fixed cases.
 #[test]
 fn a_distinct_set_function_of_nested_functions_6_11() {
     let mut state = 0x2545_F491_4F6C_DD1D_u64;
@@ -281,9 +281,9 @@ fn a_distinct_set_function_of_nested_functions_6_11() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.11 GR4d, GR4e i] row M is
+/// Verifies: [ISO/IEC 9075-2:2023 §6.11 GR4d, GR4e i] (Feature T619) row M is
 /// the marker's row moved by the offset, none if the offset is null, below
-/// 1 or past the partition; offsets past any place are none, not an
+/// 1 or past the partition. Offsets past any place are none, not an
 /// overflow.
 #[test]
 fn row_m_is_the_marker_moved_6_11() {
@@ -297,9 +297,9 @@ fn row_m_is_the_marker_moved_6_11() {
     assert_eq!(place(1, Some(i128::MIN), 5), None);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.11 GR3b] BEGIN_FRAME and
+/// Verifies: [ISO/IEC 9075-2:2023 §6.11 GR3b] (Feature T619) BEGIN_FRAME and
 /// END_FRAME are the first and last rows of the frame as exclusion leaves
-/// it, of its first and last ranges not empty; an empty frame has none.
+/// it, of its first and last ranges not empty. An empty frame has none.
 #[test]
 fn frame_markers_are_of_the_ranges_not_empty_6_11() {
     let frame = [EMPTY, (2, 4), (6, 7)];
@@ -310,7 +310,7 @@ fn frame_markers_are_of_the_ranges_not_empty_6_11() {
 }
 
 /// Verifies: [DESIGN] a call reads only the input's columns its
-/// expressions name, in order, once each; its offsets evaluated once,
+/// expressions name, in order, once each, its offsets evaluated once,
 /// signed, a null one none.
 #[test]
 fn a_shape_reads_the_columns_named_6_11() {

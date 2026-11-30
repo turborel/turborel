@@ -1,9 +1,9 @@
-//! \[DESIGN\] The Lob messages (RULES.md D45, D79): what a client asks of
-//! a large object it reaches by its locator [ISO/IEC 9075-2:2023
-//! §4.37.5], a range of it read, a new one made a piece at a time, or the
-//! locator freed or held, and what the server gives back, the octets read
-//! or the new locator. Freeing, holding and appending reply with a
-//! completion, as a statement does.
+//! \[DESIGN\] The Lob messages (RULES.md D45, D79). A client reaches a
+//! large object by its locator [ISO/IEC 9075-2:2023 §4.37.5]. It may read
+//! a range of it, make a new one a piece at a time, or free or hold the
+//! locator. The server gives back the octets read or the new locator.
+//! Freeing, holding and appending reply with a completion, as a statement
+//! does.
 
 use turborel::bytes::{Put, Reader};
 use turborel::error::Result;
@@ -14,9 +14,10 @@ use crate::fields::{flag, put_flag};
 /// What a client asks of a large object.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LobRequest {
-    /// At most `count` of its octets from octet `from`, from 0, or of a
-    /// character one its characters if `characters`: a chunk at most, of
-    /// whole characters, as the server sends at once.
+    /// At most `count` of its octets from octet `from`, from 0. Of a
+    /// character large object it counts characters if `characters`. The
+    /// reply is at most one chunk, as the server sends at once, and holds
+    /// whole characters.
     Read {
         /// Its locator.
         locator: u32,
@@ -29,8 +30,9 @@ pub enum LobRequest {
     },
     /// A new large object of `kind`, empty, to append to.
     Create(LobKind),
-    /// `bytes` added to one made by Create and not yet used: UTF-8 of a
-    /// character one, a character possibly split between two Appends.
+    /// `bytes` added to one made by Create and not yet used. Of a character
+    /// large object they are UTF-8, and a character may be split between
+    /// two Appends.
     Append {
         /// Its locator.
         locator: u32,

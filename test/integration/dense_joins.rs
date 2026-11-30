@@ -1,8 +1,8 @@
-//! \[DESIGN\] Hash joins of dense keys (RULES.md D601): a join whose one
-//! key is of whole numbers dense in their span finds a probe's rows at
-//! its key's place, and gives the rows, in the order, it gives hashed,
-//! of keys negative, of another scale, of fractions, duplicated and
-//! sparse, of nulls that match, at degree 1 and 4, held and spilled.
+//! \[DESIGN\] Hash joins of dense keys (RULES.md D601). A join whose one
+//! key is of whole numbers dense in their span finds a probe's rows at its
+//! key's place. It gives the rows, in the order, it gives hashed. This holds
+//! of keys negative, of another scale, of fractions, duplicated and sparse,
+//! and of nulls that match, at degree 1 and 4, held and spilled.
 
 use turborel::db::{Database, Session};
 use turborel::threads::JobPolicy;
@@ -10,9 +10,9 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::{Rng, exec, rows};
 
-/// Schema A: P, a probe of 4000 random rows; D, a dimension of keys -20
-/// to 99, each twice, and two null; S, of 50 keys spread over a million; X, of keys of
-/// scale 2, whole and not.
+/// Schema A. P is a probe of 4000 random rows. D is a dimension of keys
+/// -20 to 99, each twice, and two null. S has 50 keys spread over a
+/// million. X has keys of scale 2, whole and not.
 fn tables(seed: u64) -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -54,11 +54,11 @@ fn probe_row(rng: &mut Rng, k: usize) -> String {
     format!("({k}, {g}, {m}, {f})")
 }
 
-/// Joins of P with the dimensions by one key: of integers, of a decimal
-/// of scale 2 and a double against integers, of integers against a
-/// decimal dimension, a sparse build, and in a semi join, an outer join
-/// and a grouping; of nulls that match, by IS NOT DISTINCT FROM and a
-/// correlated subquery unnested into a join on its outer reference.
+/// Joins of P with the dimensions by one key. They are of integers, of a
+/// decimal of scale 2 and a double against integers, of integers against a
+/// decimal dimension, of a sparse build, and in a semi join, an outer join
+/// and a grouping. Nulls match by IS NOT DISTINCT FROM and by a correlated
+/// subquery unnested into a join on its outer reference.
 const QUERIES: [&str; 10] = [
     "SELECT P.K, D.TAG FROM P JOIN D ON P.G = D.K",
     "SELECT P.K, D.TAG FROM P JOIN D ON P.M = D.K",
@@ -90,11 +90,12 @@ fn queries_answer_alike(a: &Session, how: &str) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D601 (R-TEST-5): over random rows of seeds
-/// fixed, every query of `QUERIES` gives the same rows with
-/// EXECUTOR.DENSE_JOINS on and off, in the same order at degree 1, at
-/// degree 4 and spilled; 6, 6.00 and 6E0 match a key of 6, and 6.50
-/// none; a key of each build row's twice found in build order.
+/// Verifies: [DESIGN] RULES.md D601 (R-TEST-5) over random rows of fixed
+/// seeds. Every query of `QUERIES` gives the same rows with
+/// EXECUTOR.DENSE_JOINS on and off, at degree 1, at degree 4 and spilled.
+/// At degree 1 it gives them in the same order, so a key's two build rows
+/// are found in build order. The probe's 6, 6.00 and 6E0 match a key of 6
+/// and its 6.50 none, as hashed.
 #[test]
 fn dense_joins_answer_as_hashed() {
     for seed in [3_u64, 77_001] {

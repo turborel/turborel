@@ -1,5 +1,5 @@
-//! Tests of serializing an SQL/JSON item: the text written, which parses
-//! back to an equivalent item, and the items of which none is.
+//! Tests of serializing an SQL/JSON item. They check the text written,
+//! which parses back to an equivalent item, and the items of which none is.
 
 use super::*;
 use crate::json::tests::{nested, number, object, string, truth};

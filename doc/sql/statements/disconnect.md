@@ -16,7 +16,7 @@ The `<connection name>` is a character string literal.
 
 ## DESCRIPTION
 
-DISCONNECT ends a connection, and its session: the one named, the
+DISCONNECT ends a connection, and its session. It ends the one named, the
 default connection, the current one, or ALL of them. If the current
 connection is ended, none is current, and every statement but CONNECT
 and SET CONNECTION is refused until one is. The client runs it, as it
@@ -27,8 +27,8 @@ statement completes with the warning SQLSTATE 01002.
 
 ## RULES
 
-1. The connection is established; of CURRENT, one is current.
-2. No connection ended has a transaction active: COMMIT or ROLLBACK
+1. The connection is established, and of CURRENT, one is current.
+2. No connection ended has a transaction active. COMMIT or ROLLBACK
    first.
 
 ## PRIVILEGES

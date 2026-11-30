@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use super::dependencies::Known;
+use super::dependencies::{Known, chosen_type};
 use super::from::{Tree, from_plan};
 use super::{Binder, Grouping, Scope, nondeterministic, rule};
 use crate::ast::{ColumnSpecification, ValueExpression};
@@ -80,7 +80,7 @@ impl Binder<'_> {
         if !self.dependent(pos, &g.determinants)? {
             return Err(rule(format!("{why} (found {})", self.names.get(pos).map_or("", String::as_str))));
         }
-        if self.purpose.constrains() && chosen_of_group(t) {
+        if self.purpose.constrains() && chosen_type(t) {
             return Err(rule(
                 "[ISO/IEC 9075:1992 §11.9 SR6; ISO/IEC 9075-2:2023 §6.7 GR1e] a CHECK condition shall not contain a query that is possibly non-deterministic: a reference to a column functionally dependent on grouping columns, of a character string, a datetime with time zone or a user-defined type",
             ));
@@ -138,14 +138,6 @@ impl Grouping {
             None => self.columns.is_empty(),
         }
     }
-}
-
-/// [§6.7 GR1e] Whether the value a group has of a column of type `t` is
-/// chosen among its rows' values (UV070). It is so of a character string,
-/// a datetime with time zone or a user-defined type.
-fn chosen_of_group(t: &DataType) -> bool {
-    let zoned = matches!(t, DataType::Time { zoned: true, .. } | DataType::Timestamp { zoned: true, .. });
-    zoned || t.is_character() || matches!(t, DataType::Distinct(_) | DataType::Extension(_))
 }
 
 /// [§6.7 GR1e] The value of the group-invariant column `pos`, of type `t`

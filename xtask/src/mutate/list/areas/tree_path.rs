@@ -1,11 +1,10 @@
 //! The mutations of a B-link tree probe's path (RULES.md R-TEST-9, D840,
-//! D852, D853, D854, D855, D856, D857,
-//! D858, D859, D863 to D866, D1329):
-//! the search over a node's slots, inner copies kept with their headers
-//! parsed, writers that find their leaf from its parent and change it
-//! through the frame they own, under one latch, from the leaf noted for a
-//! row, their page pinned through its hint, paths kept in place,
-//! scans' buffers and bounds, and read-ahead's pages found by their hints.
+//! D852, D853, D854, D855, D856, D857, D858, D859, D863 to D866, D1329)
+//! cover the search over a node's slots, inner copies kept with their
+//! headers parsed, writers that find their leaf from its parent and change
+//! it through the frame they own, under one latch, from the leaf noted for
+//! a row, their page pinned through its hint, paths kept in place, scans'
+//! buffers and bounds, and read-ahead's pages found by their hints.
 
 use super::super::{Mutation, Package};
 

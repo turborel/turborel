@@ -1,24 +1,24 @@
 //! \[EXTENSION\] SQL-schema statements outside a `<schema definition>`
-//! [ISO/IEC 9075:1992 §20.1], in a transaction (RULES.md D33, D47): CREATE
-//! TABLE [§11.3], CREATE VIEW [§11.19], CREATE and ALTER DOMAIN [§11.21,
-//! §11.22] (`db/domains.rs`), CREATE ASSERTION [§11.34]
-//! (`db/assertions.rs`), GRANT [§11.36] and REVOKE [§11.37]
-//! (`db/revoke.rs`), of ISO/IEC 9075-2:2023, CREATE COLLATION
-//! (`db/collations.rs`) and CREATE and ALTER SEQUENCE (`db/sequences.rs`),
-//! CREATE XML SCHEMA (`definitions/xml_schemas.rs`) and CREATE and ALTER
-//! XQUERY MODULE (`definitions/xquery_modules.rs`).
+//! [ISO/IEC 9075:1992 §20.1], in a transaction (RULES.md D33, D47). They
+//! are CREATE TABLE \[§11.3\], CREATE VIEW \[§11.19\], CREATE and ALTER
+//! DOMAIN \[§11.21, §11.22\] (`db/domains.rs`), CREATE ASSERTION \[§11.34\]
+//! (`db/assertions.rs`), GRANT \[§11.36\] and REVOKE \[§11.37\]
+//! (`db/revoke.rs`). From ISO/IEC 9075-2:2023 they are CREATE COLLATION
+//! (`db/collations.rs`) and CREATE and ALTER SEQUENCE (`db/sequences.rs`).
+//! They also include CREATE XML SCHEMA (`definitions/xml_schemas.rs`) and
+//! CREATE and ALTER XQUERY MODULE (`definitions/xquery_modules.rs`).
 //!
-//! An object is defined by the owner of its schema, its own name and the
-//! names in it written without a schema qualified by the session's default
-//! schema [§5.4 SR8b], which its stored texts keep, so they are read again
-//! with the names they were written with. Each statement takes the lock of
-//! the name it defines, or grants or revokes on, exclusive, and shared
-//! ones on the tables it reads and, defining, on its schema; it is made on
-//! the definitions as they are once it holds them, so one that waited sees
-//! what the other did. Its change is logged as its text, with the
-//! CURRENT_TIMESTAMP it ran at, and made again from it at commit
-//! (`Change::Defined`), what it makes stamped with that instant, not the
-//! clock's then [ISO/IEC 9075-2:2023 §11.60 GR5].
+//! An object is defined by the owner of its schema. Its own name, and the
+//! names in it written without a schema, are qualified by the session's
+//! default schema \[§5.4 SR8b\]. Its stored texts keep those, so they are
+//! read again with the names they were written with. Each statement takes
+//! an exclusive lock on the name it defines, grants or revokes on. It takes
+//! shared locks on the tables it reads and, defining, on its schema. It is
+//! made on the definitions as they are once it holds them, so one that
+//! waited sees what the other did. Its change is logged as its text, with
+//! the CURRENT_TIMESTAMP it ran at, and made again from it at commit
+//! (`Change::Defined`). What it makes is stamped with that instant, not
+//! the clock's then [ISO/IEC 9075-2:2023 §11.60 GR5].
 
 pub(super) mod xml_schemas;
 pub(super) mod xquery_modules;
@@ -48,7 +48,7 @@ use crate::value::datetime::Now;
 /// What a schema statement did to the definitions.
 #[derive(Default)]
 pub(super) struct Defined {
-    /// How it completed: with a warning, if it granted or revoked less
+    /// How it completed. It has a warning if it granted or revoked less
     /// than it named.
     pub(super) completion: Completion,
     /// The storage and indexes of a table it created.
@@ -57,7 +57,7 @@ pub(super) struct Defined {
     pub(super) dropped: Dropped,
     /// Of a table it created, its engine and its storage's generation.
     pub(super) placed: Option<(String, u32)>,
-    /// The locks it needs beside its object's: the names it reads, or
+    /// The locks it needs beside its object's, on the names it reads or
     /// changes the definitions of.
     pub(super) locks: Vec<(QualifiedName, LockMode)>,
     /// The tables whose rows must satisfy a constraint it added to them
@@ -69,8 +69,8 @@ pub(super) struct Defined {
 }
 
 impl Session {
-    /// `statement`, written `text`, in transaction `tx`: its change staged
-    /// with the transaction's.
+    /// `statement`, written `text`, in transaction `tx`. Its change is
+    /// staged with the transaction's.
     pub(super) fn schema_statement(&self, st: &Arc<State>, tx: &Txn, statement: &SchemaStatement, text: &str) -> Result<Completion> {
         // Its own texts read again as the session read it (RULES.md D74).
         let _calls = Parser::refusing_calls(text, st.settings.is_on(FUNCTION_CALLS));
@@ -84,8 +84,8 @@ impl Session {
         let text = shaped.as_deref().unwrap_or(text);
         self.refuse_declared(st, statement, (&object, &schema))?;
         st.acquire_name(tx, &object, LockMode::Exclusive)?;
-        // The generated columns a REVOKE with CASCADE loses dropped first
-        // (`db/generated/named.rs`).
+        // The generated columns a REVOKE with CASCADE loses are dropped
+        // first (`db/generated/named.rs`).
         let mut lost = Vec::new();
         if let SchemaStatement::Revoke(r) = statement
             && r.behavior == DropBehavior::Cascade
@@ -105,14 +105,14 @@ impl Session {
     }
 
     /// `statement`, written `text`, staged with transaction `tx`'s changes
-    /// once the locks of all it defines or changes are held, the lock of
-    /// `object` held already: made again, on the definitions then, each
-    /// time it needs one more.
+    /// once the locks of all it defines or changes are held. The lock of
+    /// `object` is held already. Each time it needs one more lock, it is
+    /// made again on the definitions then.
     fn staged_statement(&self, tx: &Txn, statement: &SchemaStatement, (text, object): (&str, QualifiedName)) -> Result<Completion> {
         let schema = self.default_schema();
-        // [ISO/IEC 9075:1992 §5.3 SR18] the displacement of a datetime it
-        // writes without one, and [ISO/IEC 9075-2:2023 §11.60 GR5] the
-        // timestamps of what it makes, logged with it.
+        // [ISO/IEC 9075:1992 §5.3 SR18; ISO/IEC 9075-2:2023 §11.60 GR5] The
+        // displacement of a datetime it writes without one, and the
+        // timestamps of what it makes, are logged with it.
         let now = self.now.get();
         let mut held = vec![(object, LockMode::Exclusive)];
         loop {
@@ -124,36 +124,20 @@ impl Session {
             let wanted: Vec<(QualifiedName, LockMode)> = defined.locks.iter().filter(|l| !held.contains(l)).cloned().collect();
             if wanted.is_empty() {
                 let next = Arc::new(next);
-                // [ISO/IEC 9075-2:2023 §11.3 GR10] the rows of its query, of
-                // a table created WITH DATA, inserted before it is staged.
-                let mut filled = Ok(None);
-                if let SchemaStatement::Table(t) = statement {
-                    filled = self.inserted_data(&next, tx, t);
-                }
-                if let SchemaStatement::Vector(v) = statement {
-                    filled = self.pipeline_filled(&next, tx, v).map(|()| None);
-                }
-                let filled = match filled {
+                // What it made is never published if a check fails, so it
+                // is discarded then.
+                let filled = match self.filled_and_checked(&next, tx, statement, &defined) {
                     Ok(filled) => filled,
                     Err(e) => {
                         defined.made.iter().for_each(Made::discard);
                         return Err(e);
                     }
                 };
-                for table in &defined.validate {
-                    validate_rows(&next, tx, table, self.effects(&next))?;
-                }
-                if let Some(a) = &defined.asserted {
-                    next.check_assertion(tx, a)?;
-                    next.start_totals(tx, a)?;
-                    // Checked whole, so not again of rows written before.
-                    self.deferral.borrow_mut().forget(a, next.list_space())?;
-                }
                 let (sql, placed, epochs) = (text.to_owned(), defined.placed, epochs.given());
                 let typed = making_typed_now();
                 let change = Change::Defined { auth: auth.clone(), role: role.clone(), schema, now, sql, placed, epochs, typed };
                 self.stage(&fresh, tx, Changed { next, change, made: defined.made })?;
-                // [§14.11 GR3] no row inserted is no data.
+                // [§14.11 GR3] No row inserted is no data.
                 let completion = if filled == Some(0) { Completion::NoData } else { defined.completion };
                 return Ok(long_texts::warned(completion, text, || long_texts::of_statement(statement)));
             }
@@ -166,13 +150,43 @@ impl Session {
         }
     }
 
+    /// The rows `statement` puts in what it made, then the checks
+    /// `defined` asks for. Returns how many rows a table created WITH DATA
+    /// was given, if it was.
+    ///
+    /// # Errors
+    ///
+    /// The error of filling, of a row that breaks a constraint added, or of
+    /// an assertion created that does not hold.
+    fn filled_and_checked(&self, next: &Arc<State>, tx: &Txn, statement: &SchemaStatement, defined: &Defined) -> Result<Option<usize>> {
+        // [ISO/IEC 9075-2:2023 §11.3 GR10] The rows of the query of a table
+        // created WITH DATA are inserted before it is staged.
+        let mut filled = None;
+        if let SchemaStatement::Table(t) = statement {
+            filled = self.inserted_data(next, tx, t)?;
+        }
+        if let SchemaStatement::Vector(v) = statement {
+            self.pipeline_filled(next, tx, v)?;
+        }
+        for table in &defined.validate {
+            validate_rows(next, tx, table, self.effects(next))?;
+        }
+        if let Some(a) = &defined.asserted {
+            next.check_assertion(tx, a)?;
+            next.start_totals(tx, a)?;
+            // Checked whole, so not again of rows written before.
+            self.deferral.borrow_mut().forget(a, next.list_space())?;
+        }
+        Ok(filled)
+    }
+
     /// The object `statement` defines or alters, or grants or revokes
     /// privileges on, its name qualified by `schema`.
     ///
     /// # Errors
     ///
-    /// For an object defined or a domain altered: SQLCODE -104 if its
-    /// schema is not the session's own.
+    /// For an object defined or altered, SQLCODE -104 if its schema is not
+    /// the session's own.
     fn object_of(&self, st: &State, statement: &SchemaStatement, schema: &str) -> Result<QualifiedName> {
         match statement {
             SchemaStatement::Table(t) => self.own_object(st, &t.name, (schema, "ISO/IEC 9075:1992 §11.3 AR1")),
@@ -197,7 +211,7 @@ impl Session {
             SchemaStatement::Extension(e) => Ok(super::extensions::extension_lock(&e.definition().name)),
             SchemaStatement::GraphType(t) => self.own_object(st, &t.name, (schema, "EXTENSION")),
             SchemaStatement::GqlGraph(g) => self.own_object(st, &g.name, (schema, "EXTENSION")),
-            // [EXTENSION] as CREATE COLLATION [ISO/IEC 9075-2:2023 §11.43 SR1].
+            // [EXTENSION] Owned as CREATE COLLATION's is [ISO/IEC 9075-2:2023 §11.43 SR1].
             SchemaStatement::XmlSchema(x) => self.own_object(st, &x.name, (schema, "EXTENSION")),
             SchemaStatement::XQueryModule(m) | SchemaStatement::AlterXQueryModule(m) => self.own_object(st, &m.name, (schema, "EXTENSION")),
             SchemaStatement::AlterType(_)
@@ -208,7 +222,7 @@ impl Session {
             | SchemaStatement::AlterTransform(_) => self.type_object(st, statement, schema),
             SchemaStatement::AlterSequence(a) => {
                 let qn = qualify(&a.name, schema);
-                // [ISO/IEC 9075-2:2023 §11.73 AR1] only the owner of its
+                // [ISO/IEC 9075-2:2023 §11.73 AR1] Only the owner of its
                 // schema alters a sequence generator.
                 if !self.owns_schema(st, &qn.auth) {
                     let msg =
@@ -219,7 +233,7 @@ impl Session {
             }
             SchemaStatement::AlterDomain(a) => {
                 let qn = qualify(&a.name, schema);
-                // [§11.22 AR1] only the owner of its schema alters a domain.
+                // [§11.22 AR1] Only the owner of its schema alters a domain.
                 if !self.owns_schema(st, &qn.auth) {
                     let msg = format!("[ISO/IEC 9075:1992 §11.22 AR1] domain {qn} is in a schema {} does not own", self.auth());
                     return Err(SqlError::new(Code::Privilege, msg).or_at(a.name.at));
@@ -247,11 +261,11 @@ impl Session {
 impl Session {
     /// Whether an enabled authorization identifier of the session owns the
     /// schema `schema` [ISO/IEC 9075:1992 §11.1 GR2; ISO/IEC 9075-2:2023
-    /// §4.42.4] (`owner_of`): its user, its role, or a role applicable for
-    /// that role. It is the Access Rule
-    /// of every statement that defines or changes what is in it. None owns
+    /// §4.42.4] (`owner_of`). That is its user, its role, or a role
+    /// applicable for that role. It is the Access Rule of every statement
+    /// that defines or changes what is in the schema. None owns
     /// DEFINITION_SCHEMA, the database's own, whose tables of kept totals
-    /// (`db/assertions/kept.rs`) no statement names [§21.1].
+    /// (`db/assertions/kept.rs`) no statement names \[§21.1\].
     pub(super) fn owns_schema(&self, st: &State, schema: &str) -> bool {
         let authorization = self.authorization();
         schema != crate::system::DEFINITION_SCHEMA && authorization.of(st.catalog.roles()).cell.includes(owner_of(&*st.catalog, schema))
@@ -261,11 +275,11 @@ impl Session {
 impl State {
     /// Makes `statement` of the cell `auth` and `role` [ISO/IEC 9075-2:2023
     /// §4.42.1.2], its names in schema `schema`, run as CURRENT_TIMESTAMP
-    /// was `now`: its datetimes of `now`'s displacement, and what it makes
-    /// stamped with `now` [§11.60 GR5]; a table
-    /// it creates given `placed`'s engine and generation and `made`'s
-    /// storage, if given; a sequence generator it defines or restarts its
-    /// epoch from `epochs`.
+    /// was `now`. Its datetimes are of `now`'s displacement, and what it
+    /// makes is stamped with `now` \[§11.60 GR5\]. A table it creates is
+    /// given `placed`'s engine and generation and `made`'s storage, if
+    /// given. A sequence generator it defines or restarts takes its epoch
+    /// from `epochs`.
     pub(super) fn define(
         &mut self,
         ((auth, role), schema, now): ((&str, Option<&str>), &str, Now),
@@ -277,7 +291,7 @@ impl State {
         match statement {
             SchemaStatement::Table(t) => {
                 let defined = self.create_table((schema, zone), t, (placed, made, epochs))?;
-                // [EXTENSION] (§4.2) a node or edge table joins SYS_GRAPH.
+                // [EXTENSION] (RULES.md D143) A node or edge table joins SYS_GRAPH.
                 self.refresh_sys_graphs()?;
                 Ok(defined)
             }
@@ -324,12 +338,12 @@ impl State {
     }
 
     /// Makes the definition `sql`, a schema statement logged
-    /// (`Change::Defined`), again, with the epochs it logged: what it took
-    /// away.
+    /// (`Change::Defined`), again, with the epochs it logged. Returns what
+    /// it took away.
     ///
     /// # Errors
     ///
-    /// The statement's own; SQLCODE -910 if it is not a schema statement.
+    /// The statement's own. SQLCODE -910 if it is not a schema statement.
     pub(super) fn redefine(
         &mut self,
         (cell, schema, now): ((&str, Option<&str>), &str, Now),
@@ -354,7 +368,7 @@ impl State {
         if let Some((engine, _)) = placed {
             self.placement.insert(qn.clone(), engine.clone());
         }
-        // [EXTENSION] a partition's columns its parent's (RULES.md D153).
+        // [EXTENSION] A partition's columns are its parent's (RULES.md D153).
         let mut desc = match t.partitioning.as_deref().and_then(|p| p.of.as_ref()) {
             Some(of) => self.partition_described(schema, (t, of), placed)?,
             None => self.table_described((schema, zone), t, placed)?,
@@ -365,11 +379,11 @@ impl State {
         let partition_locks = self.define_partitioning(&mut *catalog, (schema, zone), t, &desc)?;
         let mut built = self.place_table(&mut *catalog, &desc, made)?;
         self.derive_indexes(&mut *catalog, &desc.name, (&mut built, made))?;
-        // [EXTENSION] the global indexes its keys need (RULES.md D157).
+        // [EXTENSION] The global indexes its keys need (RULES.md D157).
         self.sync_globals(&mut *catalog, &desc.name, (&mut built, made, None))?;
-        // [ISO/IEC 9075-2:2023 §11.3 GR1c] A system-versioned table, its
-        // history made (RULES.md D82).
-        // [EXTENSION] a partition of a system-versioned table, its own (RULES.md D159).
+        // [ISO/IEC 9075-2:2023 §11.3 GR1c] A system-versioned table has its
+        // history table made (RULES.md D82). [EXTENSION] So does a
+        // partition of a system-versioned table (RULES.md D159).
         let of_versioned = catalog
             .partitioning()
             .of(&desc.name)
@@ -379,8 +393,8 @@ impl State {
         }
         self.catalog = Arc::from(catalog);
         let mut reads = read_by(&desc);
-        // [ISO/IEC 9075-2:2023 §11.3] what its columns were found from, so
-        // they are found alike at commit (`db/contents.rs`).
+        // [ISO/IEC 9075-2:2023 §11.3] What its columns were found from is
+        // locked, so they are found alike at commit (`db/contents.rs`).
         for name in contents_read(t, schema) {
             if name != qn && !reads.contains(&name) {
                 reads.push(name);
@@ -392,8 +406,9 @@ impl State {
     }
 
     /// [ISO/IEC 9075:1992 §11.3] The descriptor of base table `t` in schema
-    /// `schema`, its constraints bound, a generation after `placed`'s or
-    /// the last of its name: its rules checked, nothing made.
+    /// `schema`, its constraints bound, with `placed`'s generation or one
+    /// after the last of its name. Its rules are checked, and nothing is
+    /// made.
     pub(super) fn table_described(
         &mut self,
         (schema, zone): (&str, i16),
@@ -431,9 +446,9 @@ impl State {
         Ok(Defined { locks: in_schema(&qn, reads), ..Defined::default() })
     }
 
-    /// That `qn` may name a table or view defined now: its schema exists,
-    /// and holds no table or view of the name, as the Syntax Rule
-    /// `rule_cited` says.
+    /// Checks that `qn` may name a table or view defined now. Its schema
+    /// must exist and hold no table, view or property graph of the name, as
+    /// the Syntax Rule `rule_cited` says.
     pub(super) fn new_object(&self, qn: &QualifiedName, rule_cited: &str) -> Result<()> {
         if !self.catalog.schema_exists(&qn.auth) {
             let msg = format!("[ISO/IEC 9075:1992 {rule_cited}] there is no schema {0}: CREATE SCHEMA AUTHORIZATION {0} first", qn.auth);
@@ -453,35 +468,26 @@ impl State {
     }
 
     /// [ISO/IEC 9075:1992 §11.36] GRANT `p` by `auth`, its names in schema
-    /// `schema`: what `auth` holds with grant option of what it names
-    /// granted, a warning for the rest [GR14, GR15].
+    /// `schema`. What `auth` holds with grant option of what it names is
+    /// granted, with a warning for the rest \[GR14, GR15\].
     fn grant(&mut self, auth: &str, schema: &str, p: &PrivilegeDefinition) -> Result<Defined> {
-        if p.object == PrivilegeObject::Collation {
-            return self.grant_collation_usage(auth, p).or_at(p.table.at);
-        }
-        if p.object == PrivilegeObject::Domain {
-            return self.grant_usage(auth, schema, p).or_at(p.table.at);
-        }
-        if p.object == PrivilegeObject::Sequence {
-            return self.grant_sequence_usage(auth, schema, p).or_at(p.table.at);
-        }
-        if p.object == PrivilegeObject::Module {
-            return self.grant_on_module(auth, schema, p).or_at(p.table.at);
-        }
-        if p.object == PrivilegeObject::Graph {
-            return self.grant_on_graph(auth, schema, p).or_at(p.table.at);
-        }
-        if p.object == PrivilegeObject::Model {
-            return self.grant_model_execute(auth, schema, p).or_at(p.table.at);
-        }
-        if p.object == PrivilegeObject::XmlSchema {
-            return self.grant_xml_schema_usage(auth, schema, p).or_at(p.table.at);
-        }
-        if p.object == PrivilegeObject::XQueryModule {
-            return self.grant_xquery_module_usage(auth, schema, p).or_at(p.table.at);
-        }
-        if matches!(p.object, PrivilegeObject::Type | PrivilegeObject::SpecificRoutine(_) | PrivilegeObject::Routine(_)) {
-            return self.grant_on_type(auth, schema, p).or_at(p.table.at);
+        let on_object = match p.object {
+            PrivilegeObject::Collation => Some(self.grant_collation_usage(auth, p)),
+            PrivilegeObject::CharacterSet => Some(Self::grant_character_set_usage(p)),
+            PrivilegeObject::Domain => Some(self.grant_usage(auth, schema, p)),
+            PrivilegeObject::Sequence => Some(self.grant_sequence_usage(auth, schema, p)),
+            PrivilegeObject::Module => Some(self.grant_on_module(auth, schema, p)),
+            PrivilegeObject::Graph => Some(self.grant_on_graph(auth, schema, p)),
+            PrivilegeObject::Model => Some(self.grant_model_execute(auth, schema, p)),
+            PrivilegeObject::XmlSchema => Some(self.grant_xml_schema_usage(auth, schema, p)),
+            PrivilegeObject::XQueryModule => Some(self.grant_xquery_module_usage(auth, schema, p)),
+            PrivilegeObject::Type | PrivilegeObject::SpecificRoutine(_) | PrivilegeObject::Routine(_) => {
+                Some(self.grant_on_type(auth, schema, p))
+            }
+            PrivilegeObject::Table => None,
+        };
+        if let Some(granted) = on_object {
+            return granted.or_at(p.table.at);
         }
         let (granted, warned) = self.describe_grant((auth, schema), p).or_at(p.table.at)?;
         let name = qualify(&p.table, schema);
@@ -505,9 +511,9 @@ pub(super) fn created(schema: &str, sql: &str) -> Option<QualifiedName> {
     Some(qualify(&t.name, schema))
 }
 
-/// The locks a table or view `qn` defined takes beside its own, shared:
-/// those of what it reads, `reads`, and of its schema, which is not
-/// dropped meanwhile (`db/drop.rs`).
+/// The shared locks a table or view `qn` defined takes beside its own.
+/// They are those of what it reads, `reads`, and of its schema, which is
+/// then not dropped meanwhile (`db/drop.rs`).
 pub(super) fn in_schema(qn: &QualifiedName, reads: Vec<QualifiedName>) -> Vec<(QualifiedName, LockMode)> {
     reads.into_iter().chain([QualifiedName::of_schema(&qn.auth)]).map(|name| (name, LockMode::Shared)).collect()
 }

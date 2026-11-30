@@ -1,7 +1,7 @@
-// Unit tests of path search (RULES.md R-TEST-1): the [P1] bank fixture's
-// conformance tests, every restrictor and selector against a brute-force
-// enumerator, the cross-iteration extension of [P2], the parallel and
-// multi-source searches, the limits and cancellation.
+// Unit tests of path search (RULES.md R-TEST-1). They hold the [P1] bank
+// fixture's conformance tests, every restrictor and selector against a
+// brute-force enumerator, the cross-iteration extension of [P2], the
+// parallel and multi-source searches, and the limits and cancellation.
 
 mod bank;
 mod choice;
@@ -81,8 +81,8 @@ fn spell(path: &PathBinding, names: &HashMap<ElementId, String>) -> String {
     path.elements.iter().map(|e| names.get(e).cloned().unwrap_or_else(|| e.to_string())).collect::<Vec<_>>().join(",")
 }
 
-/// A generator of a fixed sequence, for random graphs the same on every
-/// run (RULES.md R-TEST-5): xorshift64*.
+/// A generator of a fixed sequence, xorshift64*, for random graphs the
+/// same on every run (RULES.md R-TEST-5).
 struct Seeded(u64);
 
 impl Seeded {

@@ -1,9 +1,9 @@
-//! The database a workload runs on: kept in files in the harness's
+//! The database a workload runs on. It is kept in files in the harness's
 //! directory, durable as a server keeps it by default, each commit waiting
 //! for its log record to be synced (LOG.COMMIT_SYNC ON, LOG.DURABILITY
-//! DATA), unless the run turns the commit's sync off to tell the engine's
-//! work from the waits for the disk. A row's second writer waits for the
-//! first, as in a database a server serves (LOCKS.WAIT ON).
+//! DATA). The run may turn the commit's sync off to tell the engine's work
+//! from the waits for the disk. A row's second writer waits for the first,
+//! as in a database a server serves (LOCKS.WAIT ON).
 
 use std::path::Path;
 

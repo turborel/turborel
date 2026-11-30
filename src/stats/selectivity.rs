@@ -1,12 +1,12 @@
 //! \[DESIGN\] The share of rows a comparison of a column with a value
-//! keeps, from the column's statistics (RULES.md D31, D381): a common
-//! value its own share, any other the rest shared among the other
-//! distinct values; an order, the common values below the value and the
-//! histogram's share of the rest; none outside the least and greatest
-//! values while they are bounds. Once rows were written since the pass
-//! (`stats/since.rs`), a value past the greatest keeps at least what an
-//! equality of it would, or, of a column growing with insertion, the
-//! share of rows written since, not none.
+//! keeps, from the column's statistics (RULES.md D381). A common value
+//! keeps its own share. Any other keeps the rest shared among the other
+//! distinct values. An order keeps the common values below the value and
+//! the histogram's share of the rest. A value outside the least and
+//! greatest keeps none while they are bounds. Once rows were written since
+//! the pass (`stats/since.rs`), a value past the greatest keeps at least
+//! what an equality of it would. Of a column growing with insertion, it
+//! keeps the share of rows written since.
 
 use std::cmp::Ordering;
 
@@ -30,8 +30,8 @@ impl ColumnStats {
         self.selectivity_since(op, value, Since::NONE)
     }
 
-    /// Its distinct non-null values, at least one, as every divisor of
-    /// them takes them, a column of nulls alone among them.
+    /// Its distinct non-null values, at least one, as every divisor takes
+    /// them. A column of nulls alone gives one too.
     pub fn distinct_at_least_one(&self) -> f64 {
         self.distinct.max(1.0_f64)
     }
@@ -74,10 +74,10 @@ impl ColumnStats {
         }
     }
 
-    /// The least share an order comparison keeps of values beyond its
-    /// least or greatest, they not being bounds: as an equality's,
-    /// `average`; past the greatest of a column growing with insertion,
-    /// the share of rows written since.
+    /// The least share an order comparison keeps of values beyond the
+    /// least or greatest, when they are not bounds. It is an equality's,
+    /// `average`. Past the greatest of a column growing with insertion, it
+    /// is the share of rows written since, if that is more.
     fn beyond(&self, op: CompOp, place: Place, (average, since): (f64, Since)) -> f64 {
         let toward = match op {
             CompOp::Gt | CompOp::Ge => place == Place::Past,

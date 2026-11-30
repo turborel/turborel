@@ -1,4 +1,4 @@
-//! Unit tests: which expressions the declared types prove cannot raise,
+//! Unit tests of which expressions the declared types prove cannot raise,
 //! at each rule's precision boundary (RULES.md R-TEST-1, R-TEST-8).
 
 use super::*;

@@ -53,7 +53,7 @@ pub(in crate::exec) use read::Lying;
 /// The segment of a group that lies in the table of its sub-part's own.
 const OWN: u32 = u32::MAX;
 
-/// A Made a partition adopted: the Made, let go once none of the
+/// A Made a partition adopted. It holds the Made, let go once none of the
 /// partition's groups lies in it any more, and the bytes of it the
 /// partition's rows hold.
 struct Segment {
@@ -72,7 +72,7 @@ fn made_of(segments: &[Segment], segment: u32) -> Option<&Made> {
     segments.get(index(segment)).and_then(|held| held.made.as_deref())
 }
 
-/// A partition's run of a wave's Made: the Made and the places of the
+/// A partition's run of a wave's Made, the Made and the places of the
 /// partition's rows in it, in their order.
 pub(in crate::exec) type Run<'a> = (&'a Arc<Made>, &'a [u32]);
 
@@ -94,7 +94,7 @@ pub(in crate::exec) struct Wide {
     scratch: Vec<u8>,
 }
 
-/// A wide partition between waves, as it goes to another thread: each
+/// A wide partition between waves, as it goes to another thread, each
 /// sub-part's table of its own frozen. It holds no slots.
 pub(in crate::exec) struct Adopted {
     segments: Vec<Segment>,
@@ -169,7 +169,7 @@ impl Wide {
     }
 
     /// \[DESIGN\] (RULES.md D1301) Lists its groups in the sub-parts that
-    /// `bits` bits name, if those are more than it has: each sub-part
+    /// `bits` bits name, if those are more than it has. Each sub-part is
     /// split among those the further bits name, in its order.
     fn parted(&mut self, bits: u32) -> Result<()> {
         let more = bits.saturating_sub(self.bits);
@@ -187,7 +187,7 @@ impl Wide {
     /// \[DESIGN\] (RULES.md D1301) The rows of `wave` in the order of
     /// their sub-parts, `handed` in all, each with its hash and where it
     /// lies, the Mades' segments numbered from `base` on, and where each
-    /// sub-part's rows begin, with the last's end: counted, then placed,
+    /// sub-part's rows begin, with the last's end. They are counted, then placed,
     /// so the rows of a sub-part keep the wave's order.
     fn scattered(&self, wave: &[Run<'_>], (base, handed): (usize, usize)) -> (Vec<Handed>, Vec<usize>) {
         let hash_at = |made: &Made, place: u32| made.hashes.get(index(place)).copied().unwrap_or(0);
@@ -228,7 +228,7 @@ impl Wide {
     ///
     /// # Errors
     ///
-    /// As `Accumulator::merge`; a sum past 128 bits.
+    /// As `Accumulator::merge`, or a sum past 128 bits.
     pub(in crate::exec) fn absorb_wave(&mut self, wave: &[Run<'_>], sub: usize) -> Result<usize> {
         let (before, base) = (self.len(), self.segments.len());
         let handed: usize = wave.iter().map(|(_, places)| places.len()).sum();
@@ -250,7 +250,7 @@ impl Wide {
         Ok(self.len().saturating_sub(before))
     }
 
-    /// As it goes to another thread between waves: each sub-part's table
+    /// As it goes to another thread between waves, each sub-part's table
     /// of its own frozen.
     ///
     /// # Errors
@@ -261,7 +261,7 @@ impl Wide {
         Ok(Adopted { segments: self.segments, lying: self.lying, parts, bits: self.bits, keyed: self.keyed })
     }
 
-    /// The wide partition `adopted` was, taken up again: each sub-part's
+    /// The wide partition `adopted` was, taken up again, each sub-part's
     /// table of its own thawed, of the set functions `aggs`, its keys
     /// hashed by `seed`. No group is placed until a wave is merged.
     ///
@@ -285,7 +285,7 @@ impl Wide {
     }
 
     /// Its groups gathered into one table, in the order of their first
-    /// rows, for what reads a table: each group of one row taken up from
+    /// rows, for what reads a table. Each group of one row is taken up from
     /// where it lies, a Made's a set function at a time, and each group
     /// of several rows from its sub-part's own table. The sub-parts'
     /// lists are each in that order and are put in one by the first
@@ -293,7 +293,7 @@ impl Wide {
     ///
     /// # Errors
     ///
-    /// As `Accumulator::merge`; SQLCODE -910 if an accumulator writes no
+    /// As `Accumulator::merge`. SQLCODE -910 if an accumulator writes no
     /// state.
     pub(in crate::exec) fn into_table(self) -> Result<GroupTable> {
         let len = self.len();
@@ -317,7 +317,7 @@ impl Wide {
     }
 }
 
-/// A group to gather: its first row's number, its segment, the sub-part
+/// A group to gather. It holds its first row's number, its segment, the sub-part
 /// whose own table holds it if its segment is `OWN`, and its place.
 type Gathered = (u64, u32, u32, u32);
 
@@ -342,7 +342,7 @@ fn taken_in_order(table: &mut GroupTable, order: &[Gathered], (segments, owns): 
     taken(table, of, &run)
 }
 
-// Unit tests: a wide partition holds the groups a table holds (RULES.md
+// Unit tests that a wide partition holds the groups a table holds (RULES.md
 // R-TEST-1).
 #[cfg(test)]
 mod tests;

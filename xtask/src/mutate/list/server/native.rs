@@ -1,10 +1,10 @@
 //! The mutations of the native protocol's capabilities (RULES.md R-TEST-9,
-//! D185 to D199): what is granted, what a completion carries, the
+//! D185 to D199) cover what is granted, what a completion carries, the
 //! transaction a cursor ends, the conditions and diagnostics a client is
-//! told, a copy's failing row, the session put back by Reset, a SET
-//! that never waits on a replica, the server's time for a statement, the
-//! row of a connection ended, a half-closed client's requests held, and
-//! a failed statement's result unsent.
+//! told, a copy's failing row, the session put back by Reset, a SET that
+//! never waits on a replica, the server's time for a statement, the row of
+//! a connection ended, a half-closed client's requests held, and a failed
+//! statement's result unsent.
 
 use super::super::{Mutation, Package};
 

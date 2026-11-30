@@ -49,8 +49,8 @@ fn points_inside_polygons() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.1.8] Arcs are
-/// crossed exactly: a disk's point is within it; a lens of two arcs
-/// keeps its point between them; a clothoid side is bisected.
+/// crossed exactly. A disk's point is within it, a lens of two arcs
+/// keeps its point between them, and a clothoid side is bisected.
 #[test]
 fn points_inside_curved_polygons() {
     let disk = [Curve::Circle(vec![xy(1.0, 0.0), xy(0.0, 1.0), xy(-1.0, 0.0)])];

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use super::*;
 use crate::catalog::{Catalog, ColumnDesc, ConstraintAttributes, ConstraintDesc, ConstraintKind, MemoryCatalog, QualifiedName, TableDesc};
 use crate::functions::{ScalarFunction, ScalarRef};
-use crate::logical::{OuterJoin, Subquery};
+use crate::logical::{Limit, OuterJoin, Subquery};
 use crate::value::{CompOp, DataType, Decimal, Spelled, Value};
 
 /// A column `name` of INTEGER, NOT NULL if `not_null`.
@@ -227,19 +227,22 @@ fn coalesce(x: usize, y: usize) -> Expr {
     Expr::Case(vec![(Cond::IsNull(Expr::Column(x), true), Expr::Column(x))].into(), Box::new(Expr::Column(y)))
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.26.15, §4.26.7] of a
-/// projection, a column reference keeps its attribute, a deterministic
-/// expression is determined by its columns, one not deterministic or of a
-/// subquery is not; a COALESCE of x is alike x where x is known not null or
-/// the other is null with it, not otherwise.
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.26.15, §9.16 SR1ad,
+/// §4.26.7] of a projection, a column reference keeps its attribute, a
+/// deterministic expression is determined by its columns, a subquery of
+/// no potential source of non-determinism among them, and one not
+/// deterministic is not, a subquery of OFFSET among them; a COALESCE of x
+/// is alike x where x is known not null or the other is null with it, not
+/// otherwise.
 #[test]
 fn a_projection_keeps_and_computes() {
     let db = database(vec![constraint(unique(vec![0], (true, true)), false)]);
     let project = |exprs: Vec<Expr>, input: LogicalPlan| of(&db, &LogicalPlan::Project { exprs, input: Box::new(input) });
     let neg = Expr::Neg(Box::new(Expr::Column(1)));
-    let sub = Expr::Subquery(Arc::new(Subquery::new(scan(), vec![])), 0);
-    let k = project(vec![Expr::Column(0), neg, dice(Expr::Column(1)), sub], scan());
-    assert!(k.determines(&[0], 1) && !k.determines(&[0], 2) && !k.determines(&[0], 3));
+    let sub = |plan: LogicalPlan| Expr::Subquery(Arc::new(Subquery::new(plan, vec![])), 0);
+    let offset = LogicalPlan::Limit { limit: Limit { offset: Some(one()), fetch: None }, input: Box::new(scan()) };
+    let k = project(vec![Expr::Column(0), neg, dice(Expr::Column(1)), sub(scan()), sub(offset)], scan());
+    assert!(k.determines(&[0], 1) && !k.determines(&[0], 2) && k.determines(&[], 3) && !k.determines(&[0], 4));
     let alike = project(vec![coalesce(0, 1), Expr::Column(2)], scan());
     assert!(alike.determines(&[0], 1), "of a column not null");
     let nullable = project(vec![coalesce(1, 0), Expr::Column(1)], scan());

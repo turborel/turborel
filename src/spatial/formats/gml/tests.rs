@@ -27,8 +27,8 @@ fn state(text: &str) -> String {
     read_geom(text, &Catalog).unwrap_err().sqlstate().as_str().to_owned()
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.60 §5.1.61 Table
-/// 14] Every type, empty and not, in two and three dimensions reads back
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.60, §5.1.61,
+/// Table 14] Every type, empty and not, in two and three dimensions reads back
 /// from its GML, and the GML is stable.
 #[test]
 fn every_type_round_trips() {
@@ -46,7 +46,7 @@ fn every_type_round_trips() {
     }
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.61 4] Measures
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.61 D4] Measures
 /// are left out of GML, and z comes back.
 #[test]
 fn measures_are_left_out() {
@@ -60,9 +60,9 @@ fn measures_are_left_out() {
     }
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.60 3-7 Table 14]
-/// Positions in every form, z only when all have one, and the other
-/// elements of Table 14.
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.60 D3 to D7,
+/// Table 14] Positions in every form, z only when all have one, and the
+/// other elements of Table 14.
 #[test]
 fn reads_table_14_forms() {
     let g = |text: &str| read(text).unwrap().0;
@@ -108,8 +108,8 @@ fn reads_table_14_curves() {
     assert_eq!((t.triangles.len(), t.elements.len(), t.max_side), (1, 2, Some(5.0_f64)));
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.60 2 7] Unknown
-/// elements raise 2FF24 and unknown reference systems 2FF59; a URN and
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.60 D2, D7] Unknown
+/// elements raise 2FF24 and unknown reference systems 2FF59. A URN and
 /// reference system text resolve.
 #[test]
 fn errors_and_reference_systems() {
@@ -144,4 +144,22 @@ fn errors_and_reference_systems() {
     ] {
         assert_eq!(state(text), "2FF24", "{text}");
     }
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.60, §22 Table 16]
+/// an angle's uom names an angular unit, by name, EPSG code or short
+/// form, and any other uom raises 2FF14. Regression test: an unknown uom
+/// was read as degrees.
+#[test]
+fn an_angle_uom_names_an_angular_unit() {
+    let arc = |uom: &str| {
+        let angles = format!("<startAngle uom='{uom}'>0</startAngle><endAngle uom='{uom}'>1</endAngle>");
+        format!("<ArcByCenterPoint><pos>0 0</pos><radius>1</radius>{angles}</ArcByCenterPoint>")
+    };
+    for uom in ["rad", "urn:ogc:def:uom:EPSG::9101", "RADIAN"] {
+        let Body::Curve(Curve::CircularString(points)) = read(&arc(uom)).unwrap().0.body else { panic!("{uom}") };
+        assert!((points[2].x - 1.0_f64.cos()).abs() < 1e-12_f64, "{uom}");
+    }
+    assert_eq!(state(&arc("furlong")), "2FF14");
+    assert_eq!(state(&arc("metre")), "2FF14");
 }

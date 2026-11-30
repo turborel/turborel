@@ -19,12 +19,12 @@ use super::Plan;
 pub(crate) use super::shown::millis;
 use crate::noted::{Notes, NotesRead};
 
-/// \[DESIGN\] How deep a plan is wrapped (RULES.md R-CF-6): deeper than any
-/// plan the binder makes nests. An operator below it runs uncounted.
+/// \[DESIGN\] How deep a plan is wrapped (RULES.md R-CF-6). It is deeper
+/// than any plan the binder makes nests. An operator below it runs uncounted.
 const MAX_DEPTH: usize = 1_024;
 
-/// \[DESIGN\] What one operator did as it ran: the rows it gave, the times
-/// it was opened and the microseconds it took, by the database's clock,
+/// \[DESIGN\] What one operator did as it ran. It holds the rows it gave,
+/// the times it was opened and the microseconds it took, by the database's clock,
 /// its inputs' among them. Each thread running it adds what it counted as
 /// it finishes, so threads add once each, not once a row.
 #[derive(Debug, Default)]
@@ -92,8 +92,8 @@ impl NodeCount {
     }
 }
 
-/// \[EXTENSION\] An operator EXPLAIN ANALYZE counts: run as `input`, its
-/// rows and time added to `count`.
+/// \[EXTENSION\] An operator EXPLAIN ANALYZE counts. It is run as `input`,
+/// its rows and time added to `count`.
 #[derive(Debug, Clone)]
 pub struct Counted {
     /// What it did.
@@ -138,8 +138,8 @@ fn wrap_inputs(plan: &mut Plan, made: &mut Vec<Arc<NodeCount>>, depth: usize) {
 }
 
 /// The operator under the top of the part `part` that the top counts as
-/// its own: the sort below a window, and the grouping below a filter, its
-/// HAVING condition, whose groups the part filters itself (RULES.md
+/// its own. These are the sort below a window, and the grouping below a
+/// filter, its HAVING condition, whose groups the part filters itself (RULES.md
 /// D1073).
 fn inner_of(part: &mut Plan) -> Option<&mut Plan> {
     if let Plan::Window { window, .. } = part {
@@ -203,7 +203,7 @@ pub struct Operator {
     /// The times it was opened.
     pub loops: u64,
     /// The microseconds it took, its inputs' among them, by the database's
-    /// clock: none if the clock did not move, or of an operator of a
+    /// clock. It is none if the clock did not move, or of an operator of a
     /// pipeline run in parallel.
     pub micros: Option<u64>,
     /// The tables read below it, its own among them.
@@ -214,7 +214,7 @@ pub struct Operator {
     pub notes: NotesRead,
 }
 
-/// \[EXTENSION\] What EXPLAIN ANALYZE found of a query it ran: each
+/// \[EXTENSION\] What EXPLAIN ANALYZE found of a query it ran. It holds each
 /// operator, in the order EXPLAIN shows them, the rows of the query, its
 /// time, and the text EXPLAIN ANALYZE shows.
 #[derive(Debug, Clone, PartialEq)]
@@ -230,7 +230,7 @@ pub struct Analyzed {
 }
 
 /// The operators of `plan`, a counted plan run, each added to `out`, it
-/// `depth` levels below the top; the tables it reads.
+/// `depth` levels below the top, and the tables it reads.
 pub(crate) fn operators(plan: Plan, depth: usize, out: &mut Vec<Operator>) -> usize {
     if depth > MAX_DEPTH {
         return 0;
@@ -299,7 +299,7 @@ fn operator(node: &Plan, count: &NodeCount, depth: usize) -> Operator {
     }
 }
 
-// Unit tests: which operators are counted (RULES.md R-TEST-1).
+// Unit tests of which operators are counted (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -310,9 +310,9 @@ mod tests {
         Plan::Values { rows: Vec::new(), detail: String::new() }
     }
 
-    /// Verifies: [EXTENSION] RULES.md D378: each operator is counted but a
-    /// part run in parallel, whose top operator is; each count is made
-    /// once; and what is counted is found again, each operator at its
+    /// Verifies: [EXTENSION] RULES.md D378. Each operator is counted but a
+    /// part run in parallel, whose top operator is. Each count is made
+    /// once. What is counted is found again, each operator at its
     /// depth, below a part's mark one deeper.
     #[test]
     fn each_operator_is_counted_but_a_parallel_mark() {

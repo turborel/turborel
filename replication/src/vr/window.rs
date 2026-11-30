@@ -1,8 +1,8 @@
-//! \[EXTENSION\] A replica's log as a window (RULES.md D57): the records
-//! after `first`, those through it let go by log retention, each held by
-//! the replica's database durably, in its files, so the log need not hold
-//! it; the window's last position is the op-number. A record may be
-//! marked a reconfiguration, to the next epoch's members [VRR §7].
+//! \[EXTENSION\] A replica's log as a window (RULES.md D57). It holds the
+//! records after `first`. Those through it were let go by log retention,
+//! as the replica's database holds each durably in its files, so the log
+//! need not hold it. The window's last position is the op-number. A record
+//! may be marked a reconfiguration, to the next epoch's members [VRR §7].
 
 use std::collections::BTreeMap;
 
@@ -11,7 +11,7 @@ use crate::Mark;
 /// \[EXTENSION\] The records of a log after a position.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Window {
-    /// The position before the first record held: every position through
+    /// The position before the first record held. Every position through
     /// it was let go.
     first: u64,
     /// The records, from position `first + 1`.
@@ -55,7 +55,7 @@ impl Window {
         self.first
     }
 
-    /// The op-number: the last position held, `first` if none is.
+    /// The op-number, the last position held, or `first` if none is.
     pub(crate) fn op(&self) -> u64 {
         self.first.saturating_add(u64::try_from(self.records.len()).unwrap_or(u64::MAX))
     }
@@ -66,7 +66,7 @@ impl Window {
         self.records.get(usize::try_from(index).ok()?)
     }
 
-    /// The records after `after`, through the op-number: all of them if
+    /// The records after `after`, through the op-number, or all of them if
     /// `after` is before the window.
     pub(crate) fn after(&self, after: u64) -> Vec<Vec<u8>> {
         let skip = usize::try_from(after.saturating_sub(self.first)).unwrap_or(usize::MAX);
@@ -85,9 +85,9 @@ impl Window {
         self.marks.retain(|&at, _| at <= op);
     }
 
-    /// Lets the records through `through` go, if any is held: the window
-    /// then begins after `through`, even past the records it held, which
-    /// are all let go.
+    /// Lets the records through `through` go, if `through` is past where
+    /// the window begins. The window then begins after `through`, even past
+    /// the records it held, which are all let go.
     pub(crate) fn retain_after(&mut self, through: u64) {
         if through <= self.first {
             return;
@@ -99,8 +99,8 @@ impl Window {
     }
 
     /// How many records of `theirs`, after `after`, agree with those held
-    /// at the same positions: the length of the common prefix of the two
-    /// from `after` on, as far as both hold records.
+    /// at the same positions. It is the length of the common prefix of the
+    /// two from `after` on, as far as both hold records.
     pub(crate) fn agreeing(&self, after: u64, theirs: &[Vec<u8>]) -> usize {
         theirs
             .iter()

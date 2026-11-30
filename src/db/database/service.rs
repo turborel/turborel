@@ -1,8 +1,8 @@
-//! \[DESIGN\] A database's services (RULES.md D57): opened from its files,
-//! it keeps how, so a replica's database deposed is opened again in place
-//! (`db/standby/reopen.rs`), the same handle, its jobs, settings and sinks
-//! kept; each time it begins another service, and a session of an earlier
-//! one is refused.
+//! \[DESIGN\] A database's services (RULES.md D57). A database opened from
+//! its files keeps how it was opened. So a replica's database that was
+//! deposed is opened again in place (`db/standby/reopen.rs`), as the same
+//! handle with its jobs, settings and sinks. Each time, it begins another
+//! service, and a session of an earlier one is refused.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -13,7 +13,7 @@ use crate::error::{Code, Result, SqlError, SqlState};
 use crate::sync::lock;
 
 impl Database {
-    /// The service it is in: 0 until it is first opened again in place.
+    /// The service it is in, 0 until it is first opened again in place.
     pub(in crate::db) fn service(&self) -> u64 {
         self.0.service.load(Ordering::Acquire)
     }
@@ -23,9 +23,9 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// SQLCODE -919 (SQLSTATE 08006) if `of` is not the service it is in:
-    /// the session is of no further use, as a connection lost, and its
-    /// client connects again (RULES.md D1413).
+    /// SQLCODE -919 (SQLSTATE 08006) if `of` is not the service it is in.
+    /// The session is then of no further use, as after a connection lost,
+    /// and its client connects again (RULES.md D1413).
     pub(in crate::db) fn refuse_earlier(&self, of: u64) -> Result<()> {
         if of == self.service() {
             return Ok(());
@@ -97,11 +97,11 @@ impl Database {
     }
 
     /// Begins another service over `state`, the database as it was before
-    /// it was first opened from its files: its files given up, its
+    /// it was first opened from its files. Its files are given up, and its
     /// transactions in doubt let go, as recovery from its files decides
-    /// them, and the sessions of earlier services refused from now on.
+    /// them. The sessions of earlier services are refused from now on.
     pub(in crate::db) fn restart_service(&self, mut state: State) -> Result<()> {
-        state.published();
+        state.published()?;
         let _turn = self.take_turn()?;
         *lock(&self.0.files)? = None;
         lock(&self.0.in_doubt)?.clear();

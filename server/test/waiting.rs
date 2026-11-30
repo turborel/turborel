@@ -1,8 +1,8 @@
 //! A connection's home waiting on its client for the next request, longer
-//! than a fast client takes (RULES.md D842): the client's idle time is
-//! counted from its last reply whoever waits, its permit is free for
-//! another connection meanwhile, and the server stopping or its operator
-//! ending the connection ends the wait.
+//! than a fast client takes (RULES.md D842). The client's idle time is
+//! counted from its last reply whoever waits. Its permit is free for
+//! another connection meanwhile. The server stopping, or its operator
+//! ending the connection, ends the wait.
 
 use std::time::Duration;
 
@@ -17,7 +17,7 @@ use crate::common::{busy, rows, start, state};
 /// \[DESIGN\] An idle limit, shorter than a home waits for its client at
 /// most, so the home gives the client back at the limit.
 const LIMIT_MS: i128 = 300;
-/// \[DESIGN\] A pause past `LIMIT_MS` and short of twice it: a server that
+/// \[DESIGN\] A pause past `LIMIT_MS` and short of twice it. A server that
 /// counted the client's idle time anew from the home's giving it back
 /// would still take a request sent after it.
 const PAST_LIMIT: Duration = Duration::from_millis(450);
@@ -61,12 +61,12 @@ fn told_by_now(raw: &mut Raw) -> turborel_protocol::Failure {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1 GR2a]; [DESIGN] RULES.md
-/// D42, D842: a client idle for SERVER.IDLE_TIMEOUT_MS from its last reply
+/// D42, D842. A client idle for SERVER.IDLE_TIMEOUT_MS from its last reply
 /// is closed then, told so (SQLSTATE 08006), though its home waited on it
-/// first and gave it back to the connection's task; one that thinks for
+/// first and gave it back to the connection's task. One that thinks for
 /// less is answered.
 ///
-/// Regression test (R-TEST-7): the task counted the idle time anew from
+/// Regression test (R-TEST-7). The task counted the idle time anew from
 /// when the home gave the client back, so a client could idle for the
 /// limit twice over.
 #[test]
@@ -87,9 +87,10 @@ fn a_client_idle_past_the_limit_is_closed_though_its_home_waited() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1 GR2a]; [DESIGN] RULES.md
-/// D42, D842: a client idle in its active transaction for
+/// D42, D842. A client idle in its active transaction for
 /// SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS from its last reply is closed
-/// then, though its home waited on it first, its transaction rolled back.
+/// then, though its home waited on it first, and its transaction is rolled
+/// back.
 #[test]
 fn a_client_idle_in_a_transaction_past_the_limit_is_closed_though_its_home_waited() {
     let db = database();
@@ -106,7 +107,7 @@ fn a_client_idle_in_a_transaction_past_the_limit_is_closed_though_its_home_waite
     assert_eq!(rows(&c.query("SELECT COUNT(*) FROM T").unwrap()), ["0"], "rolled back");
 }
 
-/// Verifies: [DESIGN] RULES.md D42, D815, D842: a home waiting on its
+/// Verifies: [DESIGN] RULES.md D42, D815, D842. A home waiting on its
 /// client holds no permit to run statements, so with SERVER.WORKERS 1
 /// another connection's statement runs while the first client thinks,
 /// and the first goes on after it.
@@ -129,7 +130,7 @@ fn a_home_waiting_on_its_client_holds_no_permit() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1 GR2a]; [DESIGN] RULES.md
-/// D42, D842: an operator ending a connection whose home waits on its
+/// D42, D842. An operator ending a connection whose home waits on its
 /// client closes it, told so (SQLSTATE 08006), its transaction rolled
 /// back, without a request from the client.
 #[test]
@@ -150,7 +151,7 @@ fn an_operator_ends_a_connection_whose_home_waits() {
     assert_eq!(rows(&c.query("SELECT COUNT(*) FROM T").unwrap()), ["0"], "rolled back");
 }
 
-/// Verifies: [DESIGN] RULES.md D42, D235, D842: a server stopping while a
+/// Verifies: [DESIGN] RULES.md D42, D235, D842. A server stopping while a
 /// connection's home waits on its client closes the connection and
 /// stops, the client told it is stopping or finding it closed.
 #[test]

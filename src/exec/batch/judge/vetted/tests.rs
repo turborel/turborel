@@ -29,13 +29,13 @@ fn batch(first: &[i64], second: &[i64]) -> Batch {
     Batch { columns: vec![column(first), column(second)], rows: first.len() }
 }
 
-/// Verifies: [DESIGN] RULES.md D1266 the first filter over a scan knows,
-/// of each conjunct it judges over vectors, the bit of the told conjunct
-/// that is it, kept with the conjunct through their ordering: a LIKE is
-/// judged last and still knows its own place, past the two bounds of its
-/// prefix, which no conjunct of the filter is. A filter made any other
-/// way knows none and hears no scan, nor does one of a condition that
-/// can raise an error, of which a scan is told nothing.
+/// Verifies: [DESIGN] (RULES.md D1266) The first filter over a scan knows, of
+/// each conjunct it judges over vectors, the bit of the told conjunct that is
+/// it, kept with the conjunct through their ordering: a LIKE is judged last and
+/// still knows its own place, past the two bounds of its prefix, which no
+/// conjunct of the filter is. A filter made any other way knows none and hears
+/// no scan, nor does one of a condition that can raise an error, of which a scan
+/// is told nothing.
 #[test]
 fn each_conjunct_judged_knows_its_told_place() {
     let below = Cond::Compare(Expr::Column(0), CompOp::Lt, int(5));
@@ -53,15 +53,14 @@ fn each_conjunct_judged_knows_its_told_place() {
     assert!(judging.hearing(None).said.is_none());
 }
 
-/// Verifies: [DESIGN] RULES.md D1266 (MC/DC) a filter passes over a
-/// conjunct of a batch only if the scan says it judged that conjunct's
-/// own told conjunct exactly of the batch. The conjunct and the scan's
-/// word are varied apart: with nothing said both conjuncts are judged;
-/// with the first said, it is passed over, so a row it is false of is
-/// kept as the scan vouched, and the second is still judged; with both
-/// said, every row given is kept; with the bit of another place said,
-/// both are judged; and the rows judged are those given, the scan's
-/// kept rows. A batch the scan says nothing of after one it vouched for
+/// Verifies: [DESIGN] (RULES.md D1266) (MC/DC) A filter passes over a conjunct
+/// of a batch only if the scan says it judged that conjunct's own told conjunct
+/// exactly of the batch. The conjunct and the scan's word are varied apart: with
+/// nothing said both conjuncts are judged; with the first said, it is passed
+/// over, so a row it is false of is kept as the scan vouched, and the second is
+/// still judged; with both said, every row given is kept; with the bit of
+/// another place said, both are judged; and the rows judged are those given, the
+/// scan's kept rows. A batch the scan says nothing of after one it vouched for
 /// is judged whole.
 #[test]
 fn a_conjunct_is_passed_over_only_of_a_batch_the_scan_judged_it_of() {
@@ -85,14 +84,13 @@ fn a_conjunct_is_passed_over_only_of_a_batch_the_scan_judged_it_of() {
     assert_eq!(kept(0, None), [0], "a batch nothing is said of, after batches vouched for");
 }
 
-/// Verifies: [DESIGN] RULES.md D1266 a conjunct the scan judged of a
-/// batch's first rows alone is judged by the filter of the rows from the
-/// place the scan stopped at, and of none before it: a row before that
-/// place is kept though the conjunct is false of it, as the scan
-/// vouched, a row from it on is kept only if the conjunct is true of
-/// it, and the other conjunct is judged of every row. With the place at
-/// the batch's first row every row is judged, past its last none is, and
-/// the same holds of the rows a filter before kept.
+/// Verifies: [DESIGN] (RULES.md D1266) A conjunct the scan judged of a batch's
+/// first rows alone is judged by the filter of the rows from the place the scan
+/// stopped at, and of none before it: a row before that place is kept though the
+/// conjunct is false of it, as the scan vouched, a row from it on is kept only
+/// if the conjunct is true of it, and the other conjunct is judged of every row.
+/// With the place at the batch's first row every row is judged, past its last
+/// none is, and the same holds of the rows a filter before kept.
 #[test]
 fn a_conjunct_judged_of_the_first_rows_is_judged_of_the_rest() {
     let db = Db::from(Database::new().snapshot().unwrap());

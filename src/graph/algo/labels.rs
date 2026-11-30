@@ -1,16 +1,16 @@
 //! \[EXTENSION\] LABEL_PROPAGATION (the graph standard's §18,
-//! `GRAPH_ALGO.LABEL_PROPAGATION(g)`): communities of the graph's
+//! `GRAPH_ALGO.LABEL_PROPAGATION(g)`) finds communities of the graph's
 //! undirected form by the label propagation of Raghavan, Albert and
 //! Kumara ("Near linear time algorithm to detect community structures
 //! in large-scale networks", Phys. Rev. E 76, 2007). Each vertex starts
-//! labelled by itself; each iteration gives each vertex the label most
+//! labelled by itself. Each iteration gives each vertex the label most
 //! frequent among its neighbours and itself, the least label between
-//! equals, until no label changes or after `iterations`.
+//! equals. It stops when no label changes or after `iterations`.
 //!
-//! The iterations are synchronous: each reads the last one's labels
-//! alone, so a morsel of vertices is computed by itself, and the least
-//! label wins a tie rather than a random one, so every run and width
-//! gives the same labels. Counting a vertex's own label damps the
+//! The iterations are synchronous. Each reads the last one's labels
+//! alone, so a morsel of vertices is computed by itself. The least label
+//! wins a tie rather than a random one, so every run and width gives the
+//! same labels. Counting a vertex's own label damps the
 //! two-cycle a synchronous run may fall into on a bipartite graph. Each
 //! community is labelled at the end by its least vertex.
 
@@ -19,10 +19,10 @@ use super::csr::{Undirected, Vertex, ix, vertex};
 use super::parallel::{MORSEL, morsels};
 use crate::error::Result;
 
-/// \[DESIGN\] The most iterations: labels settle in a few on most graphs.
+/// \[DESIGN\] The most iterations. Labels settle in a few on most graphs.
 pub const ITERATIONS: u32 = 10;
 
-/// The arrays of a vertex's labels held: the last and the next.
+/// The arrays of a vertex's labels held, the last and the next.
 const ARRAYS: usize = 2;
 
 /// LABEL_PROPAGATION's parameters.

@@ -1,6 +1,6 @@
-//! \[DESIGN\] Of the zones (see the module's documentation), whether every
-//! reader sees a zone's rows alone, for index-only scans (RULES.md D34):
-//! the flags readers look at, and how a sum up settles them.
+//! \[DESIGN\] Whether every reader sees a zone's rows alone, for
+//! index-only scans (RULES.md D34). This file holds the flags readers look
+//! at, and how a sum up settles them.
 
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 
@@ -22,9 +22,11 @@ pub(super) enum Seen {
     /// deletion.
     #[default]
     Visible,
-    /// One not committed, or after the horizon: to be looked at again.
+    /// One not committed, or committed after the horizon, so the zone is
+    /// looked at again.
     Recent,
-    /// One a deletion: until collection takes it out, or a write.
+    /// One a deletion, until collection takes it out or a write changes the
+    /// zone.
     Deleted,
 }
 
@@ -39,7 +41,7 @@ impl Seen {
     }
 }
 
-/// Takes one from `count`, unless it is none: what it was.
+/// Takes one from `count`, unless it is none, and answers what it was.
 fn take_one(count: &AtomicU64) -> Option<u64> {
     let mut now = count.load(AtomicOrdering::Acquire);
     loop {
@@ -55,7 +57,7 @@ impl Zones {
     /// Whether every row of the zone of row `id` is visible to every reader
     /// (see the module's documentation).
     pub(in crate::engine::rows) fn visible(&self, id: RowId) -> bool {
-        // Asked of a table cold: not visible, and kept from now on.
+        // A cold table asked is not visible, and keeps zones from now on.
         self.warm();
         self.slots.get(zone_at(id)).is_some_and(|slot| slot.visible.load(AtomicOrdering::Acquire))
     }
@@ -65,7 +67,7 @@ impl Zones {
     /// order, as `ranges` gives them (`RowTable::count_of`). Each zone's
     /// flag and rows are read together under its lock, which a write takes
     /// to clear the flag and a sum up to set both, so a zone counted holds
-    /// exactly the rows its flag was set for; its rows are then every
+    /// exactly the rows its flag was set for. Its rows are then every
     /// reader's, as a write the reader sees would have cleared it.
     pub(in crate::engine::rows) fn settled(&self) -> (u64, Vec<(RowId, Option<RowId>)>) {
         self.warm();
@@ -85,7 +87,7 @@ impl Zones {
     }
 
     /// Notes a version of row `id` superseded by a commit, to be collected
-    /// if `added`, else collected, with its index entries: the zone
+    /// if `added`, else collected with its index entries. The zone is
     /// unsettled again once none is left.
     pub(in crate::engine::rows) fn superseded(&self, id: RowId, added: bool) {
         if added {
@@ -103,7 +105,7 @@ impl Zones {
         }
     }
 
-    /// Counts a version of row `id` superseded: for the table while it is
+    /// Counts a version of row `id` superseded, for the table while it is
     /// cold, else for its zone.
     fn supersede(&self, id: RowId) {
         if self.owe() {
@@ -132,12 +134,13 @@ impl Zones {
 
 impl RowTable {
     /// Settles `zone`, the zone of `slot`, under its lock, its rows showing
-    /// `seen`: visible if they are and none of their superseded versions is
-    /// left to collect; left unsettled of a commit too recent; else not
-    /// visible, until collection or a write unsettles it. Whether settled.
+    /// `seen`. It is visible if they are and none of their superseded
+    /// versions is left to collect. It is left unsettled of a commit too
+    /// recent. Else it is not visible, until collection or a write
+    /// unsettles it. It answers whether it settled.
     pub(super) fn settle(&self, slot: &Slot, zone: &mut Zone, seen: Seen) -> bool {
-        // Nor while versions superseded before the table was warm are
-        // left, which no zone counts (`zones/cold.rs`).
+        // It is not settled either while versions superseded before the
+        // table was warm are left, which no zone counts (`zones/cold.rs`).
         if seen == Seen::Recent || self.zones.owing() {
             return false;
         }
@@ -151,7 +154,7 @@ impl RowTable {
 
     /// What the newest versions of the rows of zone `at`, not stale, show
     /// of their visibility to a reader at or after `horizon`, and how many
-    /// are no deletion: a zone settled so, its bounds kept, decodes no row
+    /// are no deletion. A zone settled so keeps its bounds, decodes no row
     /// and reads no older version.
     pub(super) fn settled_of(&self, at: usize, horizon: Timestamp) -> Result<(Seen, u32)> {
         let first = u64::try_from(at).unwrap_or(u64::MAX).saturating_mul(ZONE_ROWS);

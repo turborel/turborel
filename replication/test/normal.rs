@@ -11,11 +11,10 @@ const PRIMARY: ReplicaId = ReplicaId(1);
 const BACKUP: ReplicaId = ReplicaId(2);
 const OTHER: ReplicaId = ReplicaId(3);
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §4] the primary of view 0 is the
+/// Verifies: [DESIGN] RULES.md D57 [VRR §4]. The primary of view 0 is the
 /// first member, which serves as it opens, its view written first and its
-/// epoch told; an
-/// append is given the next position and written to the journal; a group
-/// of one commits it once durable, and never before.
+/// epoch told. An append is given the next position and written to the
+/// journal. A group of one commits it once durable, and never before.
 #[test]
 fn one_replica_commits_once_its_record_is_durable() {
     let mut group = vr_group(1);
@@ -43,18 +42,18 @@ fn one_replica_commits_once_its_record_is_durable() {
     assert_eq!(committed(&group.flush(PRIMARY)), vec![1, 2]);
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §4.1 steps 4, 5] a backup sends
+/// Verifies: [DESIGN] RULES.md D57 [VRR §4.1 steps 4, 5]. A backup sends
 /// PREPAREOK only once the record is durable in its journal (a departure
 /// from [VRR]), and the primary counts itself toward the quorum only once
-/// its own copy is durable: MC/DC of the quorum, primary durable or not
-/// with one backup durable.
+/// its own copy is durable. This is MC/DC of the quorum, the primary
+/// durable or not with one backup durable.
 #[test]
 fn commit_waits_for_a_quorum_holding_the_record_durably() {
     let mut group = serving(3);
     group.instant_disks = false;
     group.step(PRIMARY, Input::Append(record("a")));
     group.settle();
-    // Both backups hold the record, neither durably: no PREPAREOK yet.
+    // Both backups hold the record, neither durably, so no PREPAREOK yet.
     assert!(group.frames.is_empty());
     group.flush(BACKUP);
     group.settle();
@@ -62,7 +61,7 @@ fn commit_waits_for_a_quorum_holding_the_record_durably() {
     assert_eq!(committed(&group.flush(PRIMARY)), vec![1], "one backup, the primary durable");
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §4.1 step 5] f + 1 backups holding a
+/// Verifies: [DESIGN] RULES.md D57 [VRR §4.1 step 5]. F + 1 backups holding a
 /// record durably commit it, though the primary's own copy is not durable.
 #[test]
 fn backups_alone_may_make_a_quorum() {
@@ -76,9 +75,9 @@ fn backups_alone_may_make_a_quorum() {
     assert_eq!(committed(&group.node(PRIMARY).outputs), vec![1]);
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §4.1 steps 6, 7] backups learn of
+/// Verifies: [DESIGN] RULES.md D57 [VRR §4.1 steps 6, 7]. Backups learn of
 /// commits from the next PREPARE or the primary's COMMIT, and are delivered
-/// the committed records in order; the primary's database, which wrote
+/// the committed records in order. The primary's database, which wrote
 /// them, is delivered none.
 #[test]
 fn backups_deliver_committed_records_in_order() {
@@ -100,7 +99,7 @@ fn backups_deliver_committed_records_in_order() {
     assert!(!group.node(BACKUP).outputs.iter().any(|o| matches!(o, Output::Committed(_))), "only a serving primary is told of commits");
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §5.2] a backup that missed PREPAREs
+/// Verifies: [DESIGN] RULES.md D57 [VRR §5.2]. A backup that missed PREPAREs
 /// asks for the log after its op-number (GETSTATE) and appends what it is
 /// sent (NEWSTATE), so it holds the primary's log.
 #[test]
@@ -115,9 +114,9 @@ fn a_backup_behind_catches_up_by_state_transfer() {
     assert_eq!(group.node(OTHER).journal.records(), group.node(PRIMARY).journal.records());
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §4.1] the primary sends again, at
+/// Verifies: [DESIGN] RULES.md D57 [VRR §4.1]. The primary sends again, at
 /// each heartbeat, the records a backup has not acknowledged, and a COMMIT
-/// to a backup that has them all; a PREPARE held already is acknowledged
+/// to a backup that has them all. A PREPARE held already is acknowledged
 /// again.
 #[test]
 fn heartbeats_send_again_what_was_not_acknowledged() {
@@ -140,7 +139,7 @@ fn heartbeats_send_again_what_was_not_acknowledged() {
     assert_eq!(group.node(BACKUP).journal.records(), &[record("a"), record("b")]);
 }
 
-/// Verifies: [DESIGN] RULES.md D57 robustness: an append to a replica that
+/// Verifies: [DESIGN] RULES.md D57. Robustness. An append to a replica that
 /// serves as no primary is refused with an event, and nothing else.
 #[test]
 fn an_append_to_a_backup_is_refused() {
@@ -148,8 +147,8 @@ fn an_append_to_a_backup_is_refused() {
     assert_eq!(group.step(BACKUP, Input::Append(record("a"))), vec![Output::Event(ReplicaEvent::AppendRefused)]);
 }
 
-/// Verifies: [DESIGN] RULES.md D57 robustness: a `Persisted` that is not for
-/// the next position is ignored; one for a position already durable
+/// Verifies: [DESIGN] RULES.md D57. Robustness. A `Persisted` that is not for
+/// the next position is ignored. One for a position already durable
 /// commits nothing again.
 #[test]
 fn a_persisted_out_of_order_is_ignored() {
@@ -162,7 +161,7 @@ fn a_persisted_out_of_order_is_ignored() {
     assert_eq!(group.step(PRIMARY, Input::Persisted(Lsn(1))), Vec::new());
 }
 
-/// Verifies: [DESIGN] RULES.md D57 robustness: a group of no members, or
+/// Verifies: [DESIGN] RULES.md D57. Robustness. A group of no members, or
 /// naming one twice, a replica not among them, options of 0 ticks or
 /// records, and a lease of no tick or as long as a view timeout, are
 /// refused (SQLCODE -910).
@@ -190,10 +189,25 @@ fn bad_configurations_are_refused() {
     assert_eq!(vr.name(), "vr");
 }
 
-/// Verifies: [DESIGN] RULES.md D57 the database's applied position is kept
-/// for the operator; a state installed while the replica is normal in
-/// its view, past its log, moves it there: the log let go through the
-/// position, its state written, and it stands at the position, committed,
+/// Verifies: [DESIGN] RULES.md D1417. A lease longer than half a view
+/// timeout is refused (SQLCODE -910), and one of half is taken, so a lease
+/// lapses before a view change can begin even where the primary's clock
+/// runs at half the backups' rate. Regression test (R-TEST-7). A lease of
+/// one tick short of a view timeout was taken.
+#[test]
+fn a_lease_past_half_a_view_timeout_is_refused() {
+    let half = VrOptions { lease_ticks: 5, view_timeout_ticks: 10, ..options() };
+    assert!(Vr::new(&config(3), PRIMARY, half).is_ok());
+    for lease_ticks in [6, 9] {
+        let long = VrOptions { lease_ticks, view_timeout_ticks: 10, ..options() };
+        assert_eq!(Vr::new(&config(3), PRIMARY, long).unwrap_err().sqlcode(), -910_i32, "a lease of {lease_ticks}");
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D57. The database's applied position is kept
+/// for the operator. A state installed while the replica is normal in its
+/// view, past its log, moves it there. The log is let go through the
+/// position and its state written. It stands at the position, committed,
 /// delivered and applied, in the view still.
 #[test]
 fn applied_positions_are_kept_and_an_install_moves_the_replica() {
@@ -212,7 +226,7 @@ fn applied_positions_are_kept_and_an_install_moves_the_replica() {
     assert_eq!((standing.status, standing.primary), (Status::Normal, PRIMARY));
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §4, Figure 2] a replica's standing
+/// Verifies: [DESIGN] RULES.md D57 [VRR §4, Figure 2]. A replica's standing
 /// gives its view-number, status, primary, op-number, commit-number, and
 /// how far its journal and database reached.
 #[test]

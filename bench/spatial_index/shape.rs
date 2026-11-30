@@ -1,15 +1,16 @@
-//! The shape an R-link tree is left in (RULES.md D139): node count, bytes,
-//! average fill and the total overlap of node envelopes, per level, after
-//! a packed load, after an insert-by-insert load, and after a long mix of
-//! inserts, moves and deletes on each. Also the packed load's rate beside
-//! the insert-by-insert one. Set TURBOREL_SPATIAL_SHAPE=only to run just
-//! this part.
+//! The shape an R-link tree is left in (RULES.md D139). Per level it gives
+//! the node count, the bytes, the average fill and the total overlap of
+//! node envelopes, after a packed load, after an insert-by-insert load,
+//! and after a long mix of inserts, moves and deletes on each. It also
+//! gives the packed load's rate beside the insert-by-insert one. Set
+//! TURBOREL_SPATIAL_SHAPE=only to run just this part.
 
 use std::sync::Arc;
 
 use super::harness::{self, Bench, Case};
 use super::{FRAMES, coordinate, fresh_named};
 use turborel::engine::rtree::RTree;
+use turborel::hash::xxhash::xxh3_64_words;
 use turborel::memory::MemoryBudget;
 use turborel::spill::{Area, WorkAreas};
 
@@ -65,7 +66,7 @@ fn age(tree: &RTree, distribution: &str, rows: u64) {
     let mut next = rows;
     let mut deleted = Vec::new();
     for step in 0..rows * AGE {
-        let row = usize::try_from(step.wrapping_mul(0x9e37_79b9) % rows).unwrap();
+        let row = usize::try_from(xxh3_64_words(&[step], 0) % rows).unwrap();
         match step % 5 {
             0 => {
                 if let Some(at) = place[row].take() {

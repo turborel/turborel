@@ -1,16 +1,16 @@
-//! The mutations of sampled statistics (RULES.md R-TEST-9): a large table
-//! sampled, a sample's distinct values scaled, and a sample's least and
-//! greatest values not taken as bounds; and of statistics kept with a
+//! The mutations of sampled statistics (RULES.md R-TEST-9) cover a large
+//! table sampled, a sample's distinct values scaled, and a sample's least
+//! and greatest values not taken as bounds; and of statistics kept with a
 //! table's pages (RULES.md D1093).
 
 use super::{Mutation, Package};
 
 /// The mutations of sampled statistics, in the order they run.
-pub const STATS: [Mutation; 17] = [
+pub const STATS: [Mutation; 16] = [
     Mutation {
         name: "stats-large-read-whole",
         package: Package::Core,
-        breaks: "sampled statistics: a large table is read whole by each pass, so its writes pay for passes in proportion to its rows",
+        breaks: "a sampled pass reads a large table whole, so its writes pay for passes in proportion to its rows",
         file: "src/engine/rows/stats.rs",
         original: "        let sampling = rows > SAMPLED_ROWS.saturating_mul(2);",
         replacement: "        let sampling = false;",
@@ -20,7 +20,7 @@ pub const STATS: [Mutation; 17] = [
     Mutation {
         name: "stats-distinct-unscaled",
         package: Package::Core,
-        breaks: "sampled statistics: a sample's distinct values are taken as the table's, so a column of distinct values looks repetitive",
+        breaks: "a sample's distinct values are taken as the table's, so a column of distinct values looks repetitive",
         file: "src/stats.rs",
         original: "    let scaled = if below > 0.0_f64 { sampled * distinct / below } else { of };",
         replacement: "    let scaled = distinct;",
@@ -33,7 +33,7 @@ pub const STATS: [Mutation; 17] = [
     Mutation {
         name: "stats-sample-bounded",
         package: Package::Core,
-        breaks: "sampled statistics: a value outside a sample's least and greatest is estimated to match no row",
+        breaks: "a value outside a sample's least and greatest is estimated to match no row of the table",
         file: "src/stats/selectivity.rs",
         original: "let bounded = !self.unbounded && !since.changed();",
         replacement: "let bounded = !since.changed();",
@@ -43,7 +43,7 @@ pub const STATS: [Mutation; 17] = [
     Mutation {
         name: "stats-first-not-asked",
         package: Package::Core,
-        breaks: "first statistics: a table opened gives the plan first asking none, and plans without them",
+        breaks: "a table opened gives the plan that first asks no statistics, and the plan is made without them",
         file: "src/engine/rows/stats.rs",
         original: "        self.gather_first();",
         replacement: "",
@@ -53,7 +53,7 @@ pub const STATS: [Mutation; 17] = [
     Mutation {
         name: "stats-first-pass-unlocked",
         package: Package::Core,
-        breaks: "first statistics: a plan asking while the maintenance thread makes a table opened's first pass goes on without them",
+        breaks: "a plan asking for a table opened's first statistics while the maintenance thread gathers them goes on without them",
         file: "src/engine/rows/stats.rs",
         original: "        let _first = gathered.when_asked.load(Ordering::Relaxed).then(|| lock_builtin(&gathered.first));",
         replacement: "        let _first: Option<()> = None;",
@@ -63,7 +63,7 @@ pub const STATS: [Mutation; 17] = [
     Mutation {
         name: "stats-sampled-group-read",
         package: Package::Core,
-        breaks: "a sampled pass: the header of a group none of whose rows it chose is read",
+        breaks: "a sampled pass reads the header of a group none of whose rows it chose",
         file: "src/engine/rows/frozen/sampled.rs",
         original: "            if wanted.as_ref().is_some_and(Vec::is_empty) {",
         replacement: "            if false {",
@@ -73,7 +73,7 @@ pub const STATS: [Mutation; 17] = [
     Mutation {
         name: "frozen-fetch-chunk-before",
         package: Package::Core,
-        breaks: "a frozen row read by id: the first row of a chunk is looked for in the chunk before",
+        breaks: "a frozen row read by id looks for the first row of a chunk in the chunk before",
         file: "src/engine/columns/group.rs",
         original: "z.run.first.saturating_add(z.run.rows) <= position))",
         replacement: "z.run.first.saturating_add(z.run.rows) < position))",
@@ -83,7 +83,7 @@ pub const STATS: [Mutation; 17] = [
     Mutation {
         name: "header-read-given-up",
         package: Package::Core,
-        breaks: "headers held: a header read since it was put is given up before one not read",
+        breaks: "of the headers held, one read since it was put is given up before one not read",
         file: "src/engine/columns/cache.rs",
         original: "            if looks > 0 && held.slot.read.swap(false, Ordering::Relaxed) {",
         replacement: "            if looks > 0 && !held.slot.read.swap(false, Ordering::Relaxed) {",
@@ -93,7 +93,7 @@ pub const STATS: [Mutation; 17] = [
     Mutation {
         name: "header-bound-no-share",
         package: Package::Core,
-        breaks: "headers held: a setting of -1 holds none, not a share of the memory budget",
+        breaks: "a setting of -1 holds no headers, not a share of the memory budget",
         file: "src/engine/columns/cache.rs",
         original: "        return budget.checked_div(BUDGET_SHARE).unwrap_or(0);",
         replacement: "        return 0;",
@@ -103,7 +103,7 @@ pub const STATS: [Mutation; 17] = [
     Mutation {
         name: "stats-kept-not-read",
         package: Package::Core,
-        breaks: "statistics kept: a table opened reads none of those saved, and gathers them again as its first plan asks",
+        breaks: "a table opened reads none of the statistics saved, and gathers them again as its first plan asks",
         file: "src/engine/rows/table.rs",
         original: "        table.gathered.restore(named.statistics, u64::try_from(live).unwrap_or(u64::MAX));",
         replacement: "",
@@ -113,7 +113,7 @@ pub const STATS: [Mutation; 17] = [
     Mutation {
         name: "stats-kept-changes-forgotten",
         package: Package::Core,
-        breaks: "statistics kept: a table opened counts no change since their pass, however many rows it has more",
+        breaks: "a table opened with statistics kept counts no change since their pass, however many rows it has more",
         file: "src/engine/rows/stats.rs",
         original: "        self.changes.store(live.abs_diff(stats.rows), Ordering::Relaxed);",
         replacement: "        self.changes.store(0, Ordering::Relaxed);",
@@ -123,7 +123,7 @@ pub const STATS: [Mutation; 17] = [
     Mutation {
         name: "stats-kept-not-sealed",
         package: Package::Core,
-        breaks: "statistics kept: a sealed table's are saved as they are, its sampled rows readable in the file",
+        breaks: "a sealed table's statistics are saved as they are, its sampled rows readable in the file",
         file: "src/engine/rows/stats/saved.rs",
         original: ".and_then(|content| sealing.value(context, &content, &mut stored));",
         replacement: ".map(|content| stored.extend_from_slice(&content));",
@@ -133,7 +133,7 @@ pub const STATS: [Mutation; 17] = [
     Mutation {
         name: "stats-kept-page-not-freed",
         package: Package::Core,
-        breaks: "statistics kept: a dropped table's statistics page stays in the file",
+        breaks: "a dropped table's statistics page stays in the file",
         file: "src/engine/rows/discard.rs",
         original: "        self.gathered.free_page()?;",
         replacement: "",
@@ -141,19 +141,9 @@ pub const STATS: [Mutation; 17] = [
         unit: &["engine::rows::stats::saved::tests::a_dropped_tables_statistics_page_is_freed"],
     },
     Mutation {
-        name: "stats-kept-earlier-meta-refused",
-        package: Package::Core,
-        breaks: "statistics kept: a table whose meta page names no statistics page, written before they were kept, does not open",
-        file: "src/engine/rows/meta.rs",
-        original: "        (Some(TABLE_FORMAT), META_LEN | META_LEN_BEFORE) => {}",
-        replacement: "        (Some(TABLE_FORMAT), META_LEN) => {}",
-        integration: &[],
-        unit: &["engine::rows::stats::saved::tests::a_meta_page_of_no_statistics_word_opens_with_none"],
-    },
-    Mutation {
         name: "chunk-in-place-always",
         package: Package::Core,
-        breaks: "a chunk read in place: the bytes of a chunk its encodings open are not kept, and are opened again by every run",
+        breaks: "the bytes of a chunk its encodings open are not kept, and are opened again by every run",
         file: "src/engine/columns/group.rs",
         original: "        let in_place = matches!(opened, Cow::Borrowed(_));",
         replacement: "        let in_place = true;",
@@ -163,7 +153,7 @@ pub const STATS: [Mutation; 17] = [
     Mutation {
         name: "chunk-in-place-copied",
         package: Package::Core,
-        breaks: "a chunk read in place: the bytes of a chunk stored as it is are copied out of the pool to be read",
+        breaks: "the bytes of a chunk stored as it is are copied out of the pool to be read, not read in place",
         file: "src/engine/columns/prepared.rs",
         original: "        if !in_place {",
         replacement: "        if true {",

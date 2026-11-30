@@ -2,10 +2,10 @@
 
 [Contents](README.md)
 
-A query expression gives a table: of rows from tables, joined, filtered,
-grouped and selected, or of rows written out, and of those combined by
-set operations. [SELECT](statements/select.md) gives the syntax whole;
-this chapter its parts. The examples are of STAFF, of [Value
+A query expression gives a table. Its rows are from tables, joined,
+filtered, grouped and selected, or are rows written out, and of those
+combined by set operations. [SELECT](statements/select.md) gives the
+syntax whole, and this chapter its parts. The examples are of STAFF, of [Value
 Expressions](04-expressions.md), and of a table DEPT:
 
 ```sql
@@ -22,8 +22,8 @@ OK
 
 The FROM clause names the tables a query reads. Of more than one, it
 reads every combination of their rows, each row of one with each of the
-other, which WHERE then filters. A table may be given a **correlation
-name**, `STAFF S`, which then names it in the query.
+other, which WHERE then filters. A table may be given a correlation
+name, `STAFF S`, which then names it in the query.
 
 A typed table is read with the rows of its subtables, cut to its own
 columns. `ONLY (t)` reads its own rows alone. Of the tables of
@@ -46,10 +46,10 @@ SELECT LABEL FROM ONLY (ITEMS);
 (1 row)
 ```
 
-A **derived table** is a query in parentheses, given a correlation name
-and, if written, names for its columns: `(SELECT ...) AS C (D, N)`.
+A derived table is a query in parentheses, given a correlation name
+and, if written, names for its columns, as `(SELECT ...) AS C (D, N)`.
 
-A **joined table** joins two tables in the FROM clause:
+A joined table joins two tables in the FROM clause:
 
 | Join | Rows |
 |---|---|
@@ -60,8 +60,8 @@ A **joined table** joins two tables in the FROM clause:
 | `A CROSS JOIN B` | every pair |
 | `A UNION JOIN B` | each row of A, B's columns null, and each of B, A's null |
 
-`USING (c, ...)` joins on the columns named, equal in both; NATURAL on
-every column of one name in both. Either gives each such column once.
+`USING (c, ...)` joins on the columns named, equal in both, and NATURAL
+on every column of one name in both. Either gives each such column once.
 Joins nest, and may be written in parentheses.
 
 ```sql
@@ -101,7 +101,7 @@ SELECT * FROM (SELECT DEPT, COUNT(*) FROM STAFF GROUP BY DEPT) AS C (D, N) WHERE
 ### Reading a table's history
 
 A system-versioned table ([CREATE TABLE](statements/create-table.md))
-is read as its current rows. Read **FOR SYSTEM_TIME**, after its name
+is read as its current rows. Read FOR SYSTEM_TIME, after its name
 and before its correlation name, it is read with its historical rows,
 those whose system-time period the clause names:
 
@@ -196,7 +196,7 @@ OK
 
 ### Partitioned joins
 
-An operand of an outer join may be **partitioned**: `B PARTITION BY
+An operand of an outer join may be partitioned. `B PARTITION BY
 (c, ...)` splits B into partitions, one for each distinct value of its
 columns c, a null value making one too. The other operand is then joined
 with each partition in turn. A row that pairs with none of a partition's
@@ -310,7 +310,7 @@ An index nested-loop join is taken only where its probes would stay
 cheap even if the other side gave several times the rows estimated, at
 most as many as the statistics allow, since an estimate too low makes
 its probes far dearer than one hash join. PLANNER.ESTIMATE_MARGIN sets
-how many times; 1 trusts the estimate. Where the other side reads a
+how many times, and 1 trusts the estimate. Where the other side reads a
 range of an index, its rows are the fewer of the statistics' estimate
 and the index's estimate of the range.
 
@@ -400,7 +400,7 @@ an array's element there, null past its last. WITH ORDINALITY adds a
 column of the place, from 1, of type INTEGER. An array of rows gives a
 column of each field. UNNEST reads the tables before it in the FROM
 clause, each of their rows giving its own rows, so a table's array column
-is unnested row by row; a LEFT join keeps a row whose array gives none.
+is unnested row by row. A LEFT join keeps a row whose array gives none.
 UNNEST of a multiset gives a row of each element, of one multiset alone
 and without WITH ORDINALITY, as a multiset's elements have no places.
 
@@ -684,16 +684,17 @@ SELECT D, E OVER W AS E, COUNT(*) OVER W AS N FROM PRICES
 
 ## The WHERE, GROUP BY and HAVING clauses
 
-**WHERE** keeps the rows its condition is true of.
+WHERE keeps the rows its condition is true of.
 
-**GROUP BY** makes groups of the rows, one of each value of its columns,
-the nulls one group. A query then gives a row of each group: what it
+GROUP BY makes groups of the rows, one of each value of its columns,
+the nulls one group. A query then gives a row of each group. What it
 selects is a grouping column, a column functionally dependent on the
-grouping columns, or of a set function, computed of the group. **HAVING** keeps the groups its condition is true of; without
-GROUP BY, it makes the whole table one group, even of no rows. A
-grouped query of no groups gives no row, though it selects only set
-functions: GROUP BY a column of no rows makes no groups, and HAVING may
-keep none.
+grouping columns, or of a set function, computed of the group.
+
+HAVING keeps the groups its condition is true of. Without GROUP BY, it
+makes the whole table one group, even of no rows. A grouped query of no
+groups gives no row, though it selects only set functions. GROUP BY a
+column of no rows makes no groups, and HAVING may keep none.
 
 ```sql
 SELECT DEPT, COUNT(*) AS N, SUM(SALARY) AS TOTAL FROM STAFF
@@ -713,7 +714,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): outside a set function, a grouped query
 
 A column is functionally dependent on the grouping columns when their
 values decide its value, so it has one value in each group. The rules of
-the standard say which columns are, and turborel knows these:
+the standard say which columns are, and Turborel knows these:
 
 - A table's PRIMARY KEY, or a UNIQUE constraint of columns NOT NULL or of
   NULLS NOT DISTINCT, decides each of its columns. A constraint that is
@@ -726,6 +727,15 @@ the standard say which columns are, and turborel knows these:
   NATURAL or USING join's common column is one of them.
 - A view, a derived table and a WITH query keep what their query decides,
   and EXCEPT keeps its first operand's, INTERSECT both's, UNION nothing.
+- A column such a query computes is decided by the columns its expression
+  reads, if the expression is deterministic. A subquery is, unless it
+  holds a potential source of non-determinism, something whose value may
+  depend on which rows are read first. Those are OFFSET and FETCH FIRST,
+  ANY_VALUE, ARRAY_AGG and LISTAGG, ROW_NUMBER, NTILE, LEAD, LAG,
+  FIRST_VALUE, LAST_VALUE, NTH_VALUE and a window of ROWS, MAX and MIN of
+  a character string, a user-defined type or a datetime with time zone,
+  DISTINCT, UNION, EXCEPT, INTERSECT and grouping of one, a function NOT
+  DETERMINISTIC, and a view or WITH query that holds one.
 
 A column grouped with COLLATE decides nothing. Of grouping sets, a column
 must be dependent on each set's columns. DEPT is the key of DEPT, so it
@@ -749,10 +759,32 @@ SELECT ID, NAME, SALARY FROM STAFF GROUP BY ID HAVING SALARY > 6000;
 (2 rows)
 ```
 
+Of a derived table, the title of each row's department, read by a
+subquery, is decided by DEPT, which ID decides. The greatest title is
+not, as MAX of a character string chooses one of strings equal but for
+their trailing spaces:
+
+```sql
+SELECT T.ID, T.TITLE FROM (SELECT ID, (SELECT D.TITLE FROM DEPT D WHERE D.DEPT = S.DEPT) AS TITLE FROM STAFF S) AS T
+    GROUP BY T.ID ORDER BY T.ID;
+SELECT T.ID, T.TITLE FROM (SELECT ID, (SELECT MAX(TITLE) FROM DEPT) AS TITLE FROM STAFF) AS T GROUP BY T.ID;
+```
+
+```
+           ID | TITLE
+--------------+----------------------
+            1 | Engineering
+            2 | Engineering
+            3 | NULL
+            4 | NULL
+(4 rows)
+turborel: SQLCODE -103 (SQLSTATE 42000): outside a set function, a grouped query may only reference grouping columns and columns functionally dependent on them (found T.TITLE) [X3.135-1986 §5.25 SR7; ISO/IEC 9075-2:2023 §6.7 SR8] (at character 13)
+```
+
 A grouping column that the other grouping columns decide adds nothing to
 the grouping's work. Of `GROUP BY D.DEPT, D.TITLE` the groups are told
 apart by DEPT alone, and TITLE is carried with each group as if GROUP BY
-had not named it. For this turborel counts only the dependencies that
+had not named it. For this Turborel counts only the dependencies that
 hold of values however they are told apart. One through an expression or
 a generated column counts of exact numbers, truth values and datetimes
 without a time zone, and an equality counts between two values of one
@@ -844,7 +876,7 @@ SELECT DEPT, COUNT(*) AS N, SUM(SALARY) AS TOTAL, GROUPING(DEPT) AS G
 
 A subquery that refers to a column of the query around it is
 correlated, and its value is the one it has for that row's values
-[X3.135-1986 §5.21 GR3]. turborel unnests it as it optimizes the query.
+[X3.135-1986 §5.21 GR3]. Turborel unnests it as it optimizes the query.
 The subquery is computed once, for every set of values of the outer
 columns at a time, and joined with the outer rows, rather than run for
 each of them. Its rows, nulls and errors are those it would have run
@@ -860,7 +892,7 @@ EXISTS, NOT EXISTS, IN and NOT IN of a subquery that is one of the
 conditions ANDed in a WHERE or HAVING clause become a semi join or an
 antijoin. Each outer row is kept at its first matching row, or kept for
 having none, and no row of the subquery is read twice for it. NOT IN
-keeps its exact meaning with nulls: a row is kept only if no value of
+keeps its exact meaning with nulls, so a row is kept only if no value of
 the subquery equals it or may equal it. EXPLAIN shows HashSemiJoin,
 HashAntiJoin and their kin, and the setting OPTIMIZER.SEMI_JOINS turns
 the rewrite off. HashRightSemiJoin and HashRightAntiJoin hold the outer
@@ -911,10 +943,11 @@ SELECT NAME, (SELECT COUNT(*) FROM STAFF T WHERE T.DEPT = S.DEPT) AS PEERS FROM 
 
 ## The select list
 
-The select list says the columns of the result: `*`, every column of
-the FROM clause's tables in order; `S.*`, every column of one; or value
-expressions, each named by `AS` or, if a column, as it. DISTINCT keeps
-one of each row alike, nulls alike; ALL, the default, every row.
+The select list says the columns of the result. It is `*`, every
+column of the FROM clause's tables in order, or `S.*`, every column of
+one, or value expressions, each named by `AS` or, if a column, as it.
+DISTINCT keeps one of each row alike, nulls alike, and ALL, the
+default, keeps every row.
 
 ```sql
 SELECT DISTINCT DEPT FROM STAFF ORDER BY DEPT;
@@ -939,8 +972,11 @@ SELECT NAME AS WHO, SALARY / 12 AS MONTHLY FROM STAFF WHERE ID = 1;
 (1 row)
 ```
 
-ORDER BY sorts by columns of the result alone, named or by position: a
-column the query does not select is not a sort key.
+ORDER BY sorts by keys. A key is a column of the result, named or by
+position, or any value expression. Of a query specification that is
+not DISTINCT, a key may read a column the query does not select, as
+[SELECT](statements/select.md) rule 3 says. Of any other query
+expression each key is of the result's columns alone.
 
 A key is ascending unless DESC follows it. Nulls sort after every value
 ascending and before every value descending. NULLS FIRST or NULLS LAST
@@ -983,7 +1019,7 @@ and a window.
 A window is written in parentheses. PARTITION BY divides the rows into
 partitions, each of the rows alike in its columns, nulls alike and
 strings by their collation. ORDER BY orders each partition, and rows
-alike in its keys are **peers**. Either may be left out. Without
+alike in its keys are peers. Either may be left out. Without
 PARTITION BY the whole table is one partition, and without ORDER BY
 every row of a partition is a peer of every other.
 
@@ -1008,7 +1044,7 @@ ROW_NUMBER, RANK, DENSE_RANK and NTILE are of COUNT's type, and
 PERCENT_RANK and CUME_DIST are DOUBLE PRECISION. LAG, LEAD and the three
 value functions are of x's type.
 
-A set function OVER a window computes over the row's **frame**. Without
+A set function OVER a window computes over the row's frame. Without
 ORDER BY the frame is the whole partition. With it the frame is the rows
 up to the row's last peer, so SUM is a running total. Below, each row is
 ranked by salary over the table and totalled over its department.
@@ -1264,10 +1300,11 @@ turborel: SQLCODE -103 (SQLSTATE 42000): SUM(DISTINCT ...) is over a window of n
 ## Set operations
 
 UNION gives the rows of either query, EXCEPT those of the first not in
-the second, INTERSECT those of both; each once, unless ALL keeps each
-as often as the operation gives it. INTERSECT binds tighter than UNION
-and EXCEPT. The two queries are of one degree, their columns paired by
-position, of comparable types; CORRESPONDING pairs them by name instead,
+the second, and INTERSECT those of both. Each row is given once, unless
+ALL keeps each as often as the operation gives it. INTERSECT binds
+tighter than UNION and EXCEPT. The two queries are of one degree, their
+columns paired by position, of comparable types. CORRESPONDING pairs
+them by name instead,
 of the columns both have, or those of BY (...).
 
 ```sql
@@ -1453,7 +1490,7 @@ SELECT DEPT, (SELECT NAME FROM STAFF S WHERE S.DEPT = D.DEPT ORDER BY SALARY DES
 ```
 
 `FETCH FIRST n PERCENT ROWS ONLY` keeps n percent of the rows, counted
-before OFFSET passes over any, rounded up: CEILING(n × rows / 100.0E0).
+before OFFSET passes over any, rounded up, as CEILING(n × rows / 100.0E0).
 `WITH TIES` in place of ONLY keeps, after the last row its count keeps,
 the rows that sort as its peers, equal by every key, nulls equal to each
 other. WITH TIES needs an ORDER BY.
@@ -1612,9 +1649,9 @@ ORDER BY (SALARY - 7000) * (SALARY - 7000) FETCH APPROX FIRST 2 ROWS ONLY WITH T
 A target accuracy is a percentage from 1 to 100, and overrides the
 index's own TARGET_ACCURACY. A query of neither aims at the index's,
 unless the index's own search list, EF_SEARCH or PROBES is set, which it
-then searches by. PARAMETERS sets the search instead: EFSEARCH and SEARCH_LIST
-the candidates a graph keeps, BEAM_WIDTH the nodes it reads at once, and
-NEIGHBOR PARTITION PROBES the partitions it reads. The settings
+then searches by. PARAMETERS sets the search instead. EFSEARCH and
+SEARCH_LIST set the candidates a graph keeps, BEAM_WIDTH the nodes it
+reads at once, and NEIGHBOR PARTITION PROBES the partitions it reads. The settings
 VECTOR.SEARCH_LIST and VECTOR.BEAM_WIDTH hold when a query names none.
 
 Each row an index finds is read, checked against the whole WHERE
@@ -1686,8 +1723,8 @@ TABLE DEPT;
 (2 rows)
 ```
 
-A row of one value may be written without parentheses: `VALUES 1, 2` is
-two rows.
+A row of one value may be written without parentheses, so `VALUES 1, 2`
+is two rows.
 
 ## WITH and WITH RECURSIVE
 
@@ -1709,10 +1746,10 @@ SELECT DEPT FROM BIG WHERE PEOPLE > 1;
 
 WITH RECURSIVE lets a query read itself, and the queries of the list
 read each other. Each such query is a UNION of an anchor, which reads
-none of them, and queries that read them. The anchor's rows come first;
-then each query is evaluated again over the rows they gave, until it
+none of them, and queries that read them. The anchor's rows come first.
+Then each query is evaluated again over the rows they gave, until it
 gives no more. UNION keeps each row once, so a query over a graph with
-cycles ends; UNION ALL keeps every row. Every column list is written.
+cycles ends, and UNION ALL keeps every row. Every column list is written.
 
 ```sql
 CREATE TABLE BOSS (ID INTEGER, REPORTS_TO INTEGER);
@@ -1743,10 +1780,10 @@ depths up to 9, and `CAST(0 AS INTEGER)` would hold more.
 A query reads the queries of its list once in each query specification,
 in its FROM clause or a derived table there, beside no set function, not
 on the side of an outer join that nulls give, under no INTERSECT ALL or
-EXCEPT ALL and not after EXCEPT; and each cycle of queries reading each
+EXCEPT ALL and not after EXCEPT. Each cycle of queries reading each
 other passes through an anchor. A query that never stops growing is
 refused once it has taken EXECUTOR.MAX_ITERATIONS iterations, a million
-unless the session sets another number; 0 sets none.
+unless the session sets another number, and 0 sets no limit.
 
 ```sql
 SET EXECUTOR.MAX_ITERATIONS = 100;
@@ -1820,5 +1857,6 @@ SELECT ID, SEQ FROM UNDER ORDER BY SEQ;
 (4 rows)
 ```
 
-The standard: ISO/IEC 9075:1992 §7.1–§7.11; X3.135-1986 §5.19–§5.25;
-WITH, ISO/IEC 9075-2:2023 §7.17, and SEARCH and CYCLE, §7.18.
+The standard is ISO/IEC 9075:1992 §7.1 to §7.11, and X3.135-1986 §5.19
+to §5.25. WITH is ISO/IEC 9075-2:2023 §7.17, and SEARCH and CYCLE are
+§7.18.

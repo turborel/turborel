@@ -1,18 +1,18 @@
-//! RULES.md R-DEV-2: the lint baselines only shrink, counted per file and lint.
+//! The lint baselines only shrink, counted per file and lint (RULES.md R-DEV-2).
 //!
 //! A file's `#![cfg_attr(not(lint_audit), expect(...))]` baseline hides the
 //! lints it lists, so on its own it would also hide new violations of those
 //! lints. This check builds with `--cfg lint_audit`, which turns the baselines
 //! off, counts every violation per file and lint, and compares the counts with
-//! `xtask/lint-baseline.txt`: a count may fall, never rise.
+//! `xtask/lint-baseline.txt`. A count may fall, never rise.
 //!
 //! With no baseline in any source file and none recorded, the audit build
-//! would be the lint build again, so it is skipped: the lints of `verify`
-//! already deny every violation.
+//! would be the lint build again, so it is skipped, since the lints of
+//! `verify` already deny every violation.
 //!
-//! Counts are kept per baseline owner: a module in `src/<name>/` is covered by
-//! the baseline of `src/<name>.rs`, so moving code within a module tree changes
-//! no count.
+//! Counts are kept per baseline owner. A module in `src/<name>/` is covered
+//! by the baseline of `src/<name>.rs`, so moving code within a module tree
+//! changes no count.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
@@ -33,8 +33,8 @@ const TARGET_DIR: &str = "target/lint-audit";
 const AUDIT_FLAGS: &str = "--cfg lint_audit";
 /// How a file-level baseline starts (RULES.md R-DEV-2).
 const BASELINE_ATTRIBUTE: &str = "#![cfg_attr(not(lint_audit)";
-// Cargo's `--message-format=json` messages: the fields read, and the kind of
-// message that carries a diagnostic.
+// The fields read of cargo's `--message-format=json` messages, and the kind
+// of message that carries a diagnostic.
 const REASON_KEY: &str = "reason";
 const COMPILER_MESSAGE: &str = "compiler-message";
 const MESSAGE_KEY: &str = "message";
@@ -158,8 +158,8 @@ fn current(root: &Path) -> Result<Counts> {
     Ok(counts)
 }
 
-/// The file whose baseline covers `file`: `src/<name>.rs` for any file under
-/// `src/<name>/`, otherwise the file itself.
+/// The file whose baseline covers `file`, `src/<name>.rs` for any file under
+/// `src/<name>/` and otherwise the file itself.
 fn owner(file: &str) -> String {
     match file.strip_prefix(LIBRARY_DIR).and_then(|rest| rest.strip_prefix('/')).and_then(|rest| rest.split_once('/')) {
         Some((module, _)) => format!("{LIBRARY_DIR}/{module}.{RUST_EXTENSION}"),
@@ -167,7 +167,7 @@ fn owner(file: &str) -> String {
     }
 }
 
-/// A lint violation in a cargo message: (file, lint, line, column) of its
+/// A lint violation in a cargo message, as (file, lint, line, column) of its
 /// primary span. The same violation is reported once per target that compiles
 /// the file, so the position tells repeats apart.
 fn violation(message: &Json) -> Option<(String, String, String, String)> {
@@ -214,7 +214,7 @@ mod tests {
         assert_eq!(owner("xtask/src/json.rs"), "xtask/src/json.rs");
     }
 
-    /// Verifies: [TOOL] R-DEV-2: a file has a baseline only if a line starts
+    /// Verifies: [TOOL] R-DEV-2 a file has a baseline only if a line starts
     /// with the baseline attribute; one named in a comment or a string does
     /// not count.
     #[test]

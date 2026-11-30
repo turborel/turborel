@@ -1,18 +1,18 @@
-//! \[DESIGN\] Statements of text, split at each `;` that ends one: not one
-//! in a `<character string literal>` or a `<delimited identifier>`, where
-//! a quote is written twice, nor in a `<comment>`, which runs from two
+//! \[DESIGN\] Statements of text, split at each `;` that ends one. A `;`
+//! ends none in a `<character string literal>` or a `<delimited identifier>`,
+//! where a quote is written twice, nor in a `<comment>`, which runs from two
 //! minus signs or more to the end of the line [ISO/IEC 9075:1992 §5.2,
 //! §5.3]. A statement of nothing but separators is none. A statement is
 //! sent without the separators around it, but for the `<newline>` that
-//! ends a comment last in it, which a comment needs [X3.135-1986 §5.3];
-//! the end of the text ends a comment as a newline would.
+//! ends a comment last in it, which a comment needs [X3.135-1986 §5.3].
+//! The end of the text ends a comment as a newline would.
 //!
 //! A `;` in a `<compound triggered SQL statement>` [ISO/IEC 9075-2:2023
 //! §11.49], or a `<compound statement>` or another SQL control statement
 //! [ISO/IEC 9075-4:2006 draft §14.1 to §14.13], ends none either. In code,
 //! the word BEGIN, a key word nothing else begins with, opens a block. In
 //! one, BEGIN, CASE, IF, LOOP and REPEAT open a level, as DO does, which
-//! begins the statements of WHILE and FOR; END closes one, and the word
+//! begins the statements of WHILE and FOR. END closes one, and the word
 //! after END, as in END IF, opens none. The block ends with the END of its
 //! BEGIN. A statement whose first word, after a label and its colon if one
 //! is written, is IF, CASE, LOOP, REPEAT, WHILE or FOR is a control
@@ -86,7 +86,7 @@ pub struct Splitter {
     dash: bool,
     /// Whether the statement has a character outside separators.
     significant: bool,
-    /// Whether it had one before that minus sign: if a second makes the
+    /// Whether it had one before that minus sign. If a second makes the
     /// two a comment, the first was none.
     before_dash: bool,
     /// Where the `<newline>` ending the last comment ends, in `text`.
@@ -200,7 +200,7 @@ impl Splitter {
         };
     }
 
-    /// The statement read so far, if it is one; the text begun anew.
+    /// The statement read so far, if it is one. The text is begun anew.
     fn ended(&mut self) -> Option<String> {
         self.word.clear();
         (self.last, self.depth, self.lead) = (Last::Other, 0, Lead::Start);
@@ -216,7 +216,7 @@ impl Splitter {
         self.significant || self.state != State::Code
     }
 
-    /// The statement left at the end of the text, ended by it: if it is
+    /// The statement left at the end of the text, ended by it, if it is
     /// one.
     pub fn finish(&mut self) -> Option<String> {
         if self.state == State::Comment {
@@ -239,10 +239,10 @@ mod tests {
         all
     }
 
-    /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.2, §5.3]; [DESIGN] RULES.md D46: text
-    /// splits at each `;` that ends a statement, not one in a string, its
-    /// quote doubled, nor in a delimited identifier, nor in a comment; a
-    /// statement of separators alone is none; the last needs no `;`.
+    /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.2, §5.3]; [DESIGN] RULES.md D46.
+    /// Text splits at each `;` that ends a statement, not one in a string,
+    /// its quote doubled, nor in a delimited identifier, nor in a comment.
+    /// A statement of separators alone is none. The last needs no `;`.
     #[test]
     fn statements_split_at_their_ends() {
         assert_eq!(split("SELECT 1; SELECT 2"), ["SELECT 1", "SELECT 2"]);
@@ -256,8 +256,8 @@ mod tests {
         assert_eq!(split("-- one\n-- two\n;"), Vec::<String>::new());
     }
 
-    /// Verifies: [DESIGN] RULES.md D46: text given in parts splits as if
-    /// whole; a statement begun, or a string or a comment open, is pending.
+    /// Verifies: [DESIGN] RULES.md D46. Text given in parts splits as if
+    /// whole. A statement begun, or a string or a comment open, is pending.
     #[test]
     fn text_in_parts_splits_as_whole() {
         let mut splitter = Splitter::default();
@@ -272,9 +272,9 @@ mod tests {
     }
 
     /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.49] a `;` in BEGIN
-    /// ATOMIC ... END ends no statement, a CASE ... END in the block
-    /// closing no block, words matched in any case; the `;` after the
-    /// block's END ends the statement; ATOMIC alone, or a word BEGIN only
+    /// ATOMIC ... END ends no statement. A CASE ... END in the block closes
+    /// no block, and words are matched in any case. The `;` after the
+    /// block's END ends the statement. ATOMIC alone, or a word BEGIN only
     /// begins, opens none.
     #[test]
     fn semicolons_in_begin_atomic_end_no_statement() {
@@ -299,11 +299,11 @@ mod tests {
 
     /// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §14.1 to §14.13] a `;` in a
     /// compound statement, plain or ATOMIC, ends no statement, nor one in
-    /// IF, CASE, LOOP, REPEAT, or WHILE or FOR, whose DO opens a level;
-    /// END IF and the like close one level, the word after END opening
-    /// none; out of a block IF, LOOP, REPEAT and DO open none. MC/DC of
-    /// `opens`: BEGIN out of a block opens, an opener in one opens, an
-    /// opener after END does not, an opener out of a block does not.
+    /// IF, CASE, LOOP, REPEAT, or WHILE or FOR, whose DO opens a level.
+    /// END IF and the like close one level, and the word after END opens
+    /// none. Out of a block IF, LOOP, REPEAT and DO open none. For MC/DC of
+    /// `opens`, BEGIN out of a block opens, an opener in one opens, an
+    /// opener after END does not, and an opener out of a block does not.
     #[test]
     fn semicolons_in_control_statements_end_no_statement() {
         let body = "CREATE PROCEDURE P () BEGIN DECLARE I INTEGER DEFAULT 0; \
@@ -321,8 +321,8 @@ mod tests {
 
     /// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §9.21] a `;` in a
     /// CREATE MODULE, after a routine of it or in a body, ends no
-    /// statement; END MODULE closes it, a module in a schema definition
-    /// too; MODULE alone, as in MODULE.T, opens nothing.
+    /// statement. END MODULE closes it, a module in a schema definition
+    /// too. MODULE alone, as in MODULE.T, opens nothing.
     #[test]
     fn semicolons_in_a_module_end_no_statement() {
         let module = "create module M PROCEDURE P () BEGIN SET X = 1; END; \
@@ -338,8 +338,8 @@ mod tests {
     }
 
     /// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §4.10.7, §14.6 to §14.13] a
-    /// control statement run alone, labelled or not, keeps its `;`s: IF,
-    /// CASE, LOOP, REPEAT, and WHILE and FOR by their DO. A query whose
+    /// control statement run alone, labelled or not, keeps its `;`s. That
+    /// holds of IF, CASE, LOOP, REPEAT, and WHILE and FOR by their DO. A query whose
     /// first word is none of them, or whose label-like first word is not
     /// one, splits as before.
     #[test]

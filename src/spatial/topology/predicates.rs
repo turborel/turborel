@@ -1,9 +1,10 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.3, §5.1.43 to §5.1.54]
-//! The exact predicates topology-geometry decides by: whether a point is
-//! a curve's, whether two curves meet away from given points, where a
-//! point lies against a ring, and which way a ring turns. Each is built on
-//! the exact orientation of three points (`geometry/robust.rs`), so a
-//! decision never depends on rounding.
+//! The exact predicates topology-geometry decides by. They say whether a
+//! point is a curve's, whether two curves meet away from given points,
+//! where a point lies against a ring, and which way a ring turns. Each is
+//! built on the exact orientation of three points
+//! (`spatial/planar/predicates.rs`), so a decision never depends on
+//! rounding.
 
 use std::cmp::Ordering;
 
@@ -51,9 +52,9 @@ pub(super) fn inside_line(p: Point, points: &[Point]) -> bool {
     on_line(p, points) && !end(points.first()) && !end(points.last())
 }
 
-/// The points the closed segments `a`-`b` and `c`-`d` share: none if they
-/// do not meet, one if they meet in a point, and both of its ends if they
-/// overlap along a part of positive length.
+/// The points the closed segments `a`-`b` and `c`-`d` share. There are
+/// none if they do not meet and one if they meet in a point. If they
+/// overlap along a part of positive length, both ends of that part are.
 fn meeting(a: Point, b: Point, c: Point, d: Point) -> Vec<Point> {
     let (o1, o2) = (orient(a, b, c), orient(a, b, d));
     let (o3, o4) = (orient(c, d, a), orient(c, d, b));
@@ -71,13 +72,14 @@ fn meeting(a: Point, b: Point, c: Point, d: Point) -> Vec<Point> {
 }
 
 /// Whether two orientations are strictly opposite.
-fn proper(x: Ordering, y: Ordering) -> bool {
+pub(super) fn proper(x: Ordering, y: Ordering) -> bool {
     matches!((x, y), (Ordering::Less, Ordering::Greater) | (Ordering::Greater, Ordering::Less))
 }
 
-/// The point where the segments `a`-`b` and `c`-`d` cross, rounded; only a
-/// witness for a message, never decided on.
-fn crossing(first: [Point; 2], second: [Point; 2]) -> Point {
+/// The point where the segments `first` and `second` cross, rounded. A
+/// witness in a message is never decided on. The noding takes it as a
+/// new vertex.
+pub(super) fn crossing(first: [Point; 2], second: [Point; 2]) -> Point {
     let [[ax, ay], [bx, by]] = first;
     let [[cx, cy], [dx, dy]] = second;
     let denominator = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx);
@@ -85,14 +87,16 @@ fn crossing(first: [Point; 2], second: [Point; 2]) -> Point {
     [ax + along * (bx - ax), ay + along * (by - ay)]
 }
 
-/// Whether the closed boxes of two segments overlap: a cheap test first.
-fn boxes_meet([a, b]: [Point; 2], [c, d]: [Point; 2]) -> bool {
+/// Whether the closed boxes of two segments overlap. It is a cheap test
+/// made first.
+pub(super) fn boxes_meet([a, b]: [Point; 2], [c, d]: [Point; 2]) -> bool {
     let ([ax, ay], [bx, by], [cx, cy], [dx, dy]) = (a, b, c, d);
     ax.max(bx) >= cx.min(dx) && cx.max(dx) >= ax.min(bx) && ay.max(by) >= cy.min(dy) && cy.max(dy) >= ay.min(by)
 }
 
 /// A point the lines through `first` and `second` share that is not one
-/// of `allowed`; none if every point they share is one of them.
+/// of `allowed`. It is none if every point they share is one of them. Two
+/// segments that overlap along a part always give a point.
 pub(super) fn meet_except(first: &[Point], second: &[Point], allowed: &[Point]) -> Option<Point> {
     for w in first.windows(2) {
         let [a, b] = w else { continue };
@@ -110,14 +114,15 @@ pub(super) fn meet_except(first: &[Point], second: &[Point], allowed: &[Point]) 
     None
 }
 
-/// [§5.1.8] Whether the line through `points` is simple: it passes through
-/// no point twice, but for a closed line's end, and has a segment.
+/// [§5.1.8] Whether the line through `points` is simple. It passes
+/// through no point twice, but for a closed line's end, and it has a
+/// segment of positive length.
 pub(super) fn is_simple(points: &[Point]) -> bool {
     let segments: Vec<[Point; 2]> = points.windows(2).filter_map(|w| if let [a, b] = w { Some([*a, *b]) } else { None }).collect();
     if segments.iter().all(|[a, b]| same(*a, *b)) {
         return false;
     }
-    let closed = matches!((points.first(), points.last()), (Some(f), Some(l)) if same(*f, *l));
+    let closed = points.first().zip(points.last()).is_some_and(|(f, l)| same(*f, *l));
     let count = segments.len();
     segments
         .iter()
@@ -125,8 +130,9 @@ pub(super) fn is_simple(points: &[Point]) -> bool {
         .all(|(i, s)| segments.iter().enumerate().skip(i.saturating_add(1)).all(|(j, t)| simple_pair((i, *s), (j, *t), (count, closed))))
 }
 
-/// Whether segments `s`, number `i`, and `t`, number `j > i`, of a line of
-/// `count` segments, `closed` or not, meet only where the line allows.
+/// Whether segments `first`, number `i`, and `second`, number `j > i`, of
+/// a line of `count` segments, `closed` or not, meet only where the line
+/// allows.
 fn simple_pair((i, first): (usize, [Point; 2]), (j, second): (usize, [Point; 2]), (count, closed): (usize, bool)) -> bool {
     let [start, end] = first;
     let [other_start, other_end] = second;
@@ -143,7 +149,7 @@ fn simple_pair((i, first): (usize, [Point; 2]), (j, second): (usize, [Point; 2])
     }
 }
 
-/// [§5.1.47] Where `p` lies against the closed ring `ring`, decided by
+/// [§5.1.52] Where `p` lies against the closed ring `ring`, decided by
 /// counting crossings of a ray to the right of it, each decided exactly.
 pub(super) fn side(p: Point, ring: &[Point]) -> Side {
     let mut inside = false;
@@ -164,7 +170,7 @@ pub(super) fn side(p: Point, ring: &[Point]) -> Side {
     if inside { Side::Inside } else { Side::Outside }
 }
 
-/// Whether the closed ring `ring` turns counterclockwise: whether the area
+/// Whether the closed ring `ring` turns counterclockwise, so that the area
 /// it bounds is on its left. A ring of no area turns neither way.
 pub(super) fn counterclockwise(ring: &[Point]) -> bool {
     let Some((at, low)) = ring.iter().enumerate().skip(1).min_by(|(_, [px, py]), (_, [qx, qy])| py.total_cmp(qy).then(px.total_cmp(qx)))
@@ -197,7 +203,7 @@ pub(super) fn area(ring: &[Point]) -> f64 {
     twice / 2.0_f64
 }
 
-/// The box of `points`: its least and greatest x and y.
+/// The box of `points`, as its least x and y and its greatest x and y.
 pub(super) fn bounds(points: &[Point]) -> Option<[f64; 4]> {
     let [x, y] = *points.first()?;
     Some(points.iter().fold([x, y, x, y], |[a, b, c, d], [px, py]| [a.min(*px), b.min(*py), c.max(*px), d.max(*py)]))

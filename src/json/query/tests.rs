@@ -1,13 +1,14 @@
-//! Tests of processing the `<JSON API common syntax>`: the context item,
-//! the PASSING clause's arguments, the path evaluated of them, which
-//! errors are exception conditions; and the helpers the tests of the
-//! operators share.
+//! Tests of processing the `<JSON API common syntax>`. They cover the
+//! context item, the PASSING clause's arguments, the path evaluated of
+//! them, and which errors are exception conditions. The helpers the tests
+//! of the operators share are here too.
 
 use super::*;
 use crate::error::Code;
 use crate::json::parse_path;
 use crate::value::datetime::{Clocked, Field};
 use crate::value::interval::{Interval, Qualifier};
+use crate::value::json::Json;
 use crate::value::lob::{CHUNK_OCTETS, Lob};
 use crate::value::{Binary, Spelled, compare};
 
@@ -127,6 +128,17 @@ fn an_argument_format_json_is_parsed() {
     assert_eq!(error(&text("0"), "lax 1", &[("x", text("[1,"), true)]).sqlstate().as_str(), "22032");
 }
 
+/// Verifies: [ISO/IEC 9075-2:2023 §9.46 GR5] an argument FORMAT
+/// JSON that is no JSON text is SQLSTATE 22032 of a context item of the
+/// JSON type too, whose path the stored form serves. A regression test:
+/// the fast path once returned before the arguments were parsed.
+#[test]
+fn an_argument_is_parsed_of_a_json_context_item() {
+    let context = Value::Json(Json::parse("[1]", Keys::Any).unwrap());
+    assert_eq!(error(&context, "lax $", &[("x", text("{"), true)]).sqlstate().as_str(), "22032");
+    assert_eq!(error(&text("[1]"), "lax $", &[("x", text("{"), true)]).sqlstate().as_str(), "22032");
+}
+
 /// Verifies: [ISO/IEC 9075-2:2023 §10.12 SR6] an argument
 /// FORMAT JSON is a string: of another type SQLCODE -103; a binary
 /// string SQLCODE -900.
@@ -155,6 +167,15 @@ fn an_argument_is_the_scalar_its_value_is() {
     gives(&text("[10, 20]"), "lax $[$i]", &[("i", typed("1", &integer()), false)], "[20]");
     gives(&text("0"), "lax $s", &[("s", text("[1]"), false)], r#"["[1]"]"#);
     gives(&text("0"), "lax $n.type()", &[("n", Value::Null, false)], r#"["null"]"#);
+}
+
+/// Verifies: [ISO/IEC 9075-2:2023 §9.46 GR11b i 1] a value of the
+/// JSON type is its item as an argument, not its text as a string. A
+/// regression test: it was once cast to a character string.
+#[test]
+fn an_argument_of_the_json_type_is_its_item() {
+    let json = Value::Json(Json::parse(r#"{"a": [1]}"#, Keys::Any).unwrap());
+    assert!(item(&json).equivalent(&parse(r#"{"a": [1]}"#, Keys::Any).unwrap()).unwrap());
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.46 GR11b i 2 B] an

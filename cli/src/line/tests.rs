@@ -1,13 +1,16 @@
+//! Tests of decoding keys and editing the buffer (RULES.md D211).
+
 use super::*;
 
+/// The keys `bytes` decode to.
 fn keys(bytes: &[u8]) -> Vec<Key> {
     let mut decoder = Decoder::default();
     bytes.iter().filter_map(|b| decoder.feed(*b)).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D211: bytes decode to keys: characters,
-/// UTF-8 among them, control keys, and the ANSI escape sequences of the
-/// arrows, Home, End, Delete and moves by word.
+/// Verifies: [DESIGN] RULES.md D211. Bytes decode to keys. They are
+/// characters, UTF-8 among them, control keys, and the ANSI escape
+/// sequences of the arrows, Home, End, Delete and moves by word.
 #[test]
 fn bytes_decode_to_keys() {
     assert_eq!(keys("aé€\r".as_bytes()), [Key::Char('a'), Key::Char('é'), Key::Char('€'), Key::Enter]);
@@ -44,7 +47,7 @@ fn bytes_decode_to_keys() {
     assert_eq!(decoder.flush(), None);
 }
 
-/// Verifies: [DESIGN] RULES.md D211: the buffer inserts and deletes at its
+/// Verifies: [DESIGN] RULES.md D211. The buffer inserts and deletes at its
 /// cursor, moves by characters and words, and cuts.
 #[test]
 fn the_buffer_edits_at_its_cursor() {

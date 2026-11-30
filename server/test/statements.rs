@@ -1,7 +1,7 @@
-//! Statements over a connection: their rows and completions, their errors
-//! as the database gives them, rows in batches, and sessions: one per
-//! connection, ended as the connection ends, beside the embedding
-//! program's own.
+//! Statements over a connection. The tests cover their rows and
+//! completions, their errors as the database gives them, and rows in
+//! batches. They cover sessions too, one per connection, ended as the
+//! connection ends, beside the embedding program's own.
 
 use std::sync::Arc;
 
@@ -18,6 +18,7 @@ use turborel_server::settings::{BATCH_BYTES, DEFAULT_BATCH_BYTES, WORKERS};
 
 use crate::common::{done, rows, start, state};
 
+/// A database whose schema X holds T, of K, C and F.
 fn database() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER NOT NULL, C CHAR(3), F REAL)").unwrap();
@@ -36,10 +37,10 @@ fn embedded(db: &Database, sql: &str) -> Vec<String> {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1, §20.2]; [DESIGN]
-/// RULES.md D42: a client runs direct SQL statements in its session, as
-/// its authorization identifier: a query gives its columns, named and
-/// typed, and its rows, every kind of value exact; other statements their
-/// completion, SQLCODE 100 for a searched DELETE that finds no row. The
+/// RULES.md D42. A client runs direct SQL statements in its session, as
+/// its authorization identifier. A query gives its columns, named and
+/// typed, and its rows, every kind of value exact. Other statements give
+/// their completion, SQLCODE 100 for a searched DELETE that finds no row. The
 /// embedding program's sessions see what the client commits, and the
 /// client what they commit.
 #[test]
@@ -68,8 +69,9 @@ fn a_client_runs_direct_statements() {
 }
 
 /// An engine, `failing`, whose tables give a row, then fail to read the
-/// next (SQLCODE -915): a failure while a cursor is fetched from, after
-/// rows were sent. A test-local plug-in (RULES.md D6); it takes no rows.
+/// next (SQLCODE -915). That is a failure while a cursor is fetched from,
+/// after rows were sent. A test-local plug-in (RULES.md D6), it takes no
+/// rows.
 struct Failing;
 
 struct FailingTable;
@@ -123,11 +125,11 @@ fn embedded_error(db: &Database, sql: &str) -> turborel::error::SqlError {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D42, R-ERR-2: a statement's error reaches
-/// the client as the database gave it: its SQLCODE, SQLSTATE, message,
-/// rule and position, whether raised before any row or while rows are
-/// fetched, after some have been sent; the connection and its session go
-/// on.
+/// Verifies: [DESIGN] RULES.md D42, R-ERR-2. A statement's error reaches
+/// the client as the database gave it, with its SQLCODE, SQLSTATE,
+/// message, rule and position. It does whether raised before any row or
+/// while rows are fetched, after some have been sent. The connection and
+/// its session go on.
 #[test]
 fn errors_reach_the_client_as_the_database_gives_them() {
     let db = database();
@@ -150,16 +152,22 @@ fn errors_reach_the_client_as_the_database_gives_them() {
     raw.hello("X");
     raw.send(&Request::Query { sql: "SELECT K FROM Y.B".into(), ends: false, attributes: Vec::new(), multi: false });
     assert!(matches!(raw.receive(), Some(Reply::Description(_))));
-    assert!(matches!(raw.receive(), Some(Reply::Rows(rows)) if rows.len() == 1), "the row read before");
-    assert!(matches!(raw.receive(), Some(Reply::Error(failure)) if failure.sqlcode == -915));
+    {
+        let Some(Reply::Rows(rows)) = raw.receive() else { panic!("the row read before") };
+        assert_eq!(rows.len(), 1, "the row read before");
+    }
+    {
+        let Some(Reply::Error(failure)) = raw.receive() else { panic!("not the value expected") };
+        assert_eq!(failure.sqlcode, -915);
+    }
     assert_eq!(done(&c.query("INSERT INTO T (K) VALUES (1)").unwrap()), 0);
     assert_eq!(rows(&c.query("SELECT K FROM T ORDER BY K").unwrap()), ["0", "1"]);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.2 GR3]; [DESIGN] RULES.md D42: a
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.2 GR3]; [DESIGN] RULES.md D42. A
 /// query's description comes first, then its rows in batches of about
-/// the bytes set, then its completion: SQLCODE 0 if there were rows, 100
-/// if none.
+/// the bytes set, then its completion. That is SQLCODE 0 if there were
+/// rows, and 100 if none.
 #[test]
 fn rows_come_in_batches_after_their_description() {
     let db = database();
@@ -173,9 +181,15 @@ fn rows_come_in_batches_after_their_description() {
         let mut raw = server.raw();
         raw.hello("X");
         raw.send(&Request::Query { sql: "SELECT K FROM T ORDER BY K".into(), ends: false, attributes: Vec::new(), multi: false });
-        assert!(matches!(raw.receive(), Some(Reply::Description(columns)) if columns.len() == 1));
+        {
+            let Some(Reply::Description(columns)) = raw.receive() else { panic!("not the value expected") };
+            assert_eq!(columns.len(), 1);
+        }
         for size in sizes {
-            assert!(matches!(raw.receive(), Some(Reply::Rows(rows)) if rows.len() == size));
+            {
+                let Some(Reply::Rows(rows)) = raw.receive() else { panic!("not the value expected") };
+                assert_eq!(rows.len(), size);
+            }
         }
         assert!(matches!(raw.receive(), Some(Reply::Complete(Completed { sqlcode: 0, .. }))));
         raw.send(&Request::Query { sql: "SELECT K FROM T WHERE K > 3".into(), ends: false, attributes: Vec::new(), multi: false });
@@ -185,11 +199,12 @@ fn rows_come_in_batches_after_their_description() {
 }
 
 /// Verifies: [X3.135-1986 §7.1 GR2]; [ISO/IEC 9075:1992 §20.1 GR2a];
-/// [DESIGN] RULES.md D42: a session the client terminates ends as
-/// SESSION.COMMIT_AT_END says, committed by default, rolled back when set so; one
-/// whose connection is lost, or cut by the server stopping, terminated
-/// unexpectedly, so is rolled back whatever SESSION.COMMIT_AT_END says; the client
-/// cut off is told so (SQLSTATE 08006), and its connection takes no more.
+/// [DESIGN] RULES.md D42. A session the client terminates ends as
+/// SESSION.COMMIT_AT_END says, committed by default, rolled back when set
+/// so. One whose connection is lost, or cut by the server stopping, is
+/// terminated unexpectedly, so is rolled back whatever
+/// SESSION.COMMIT_AT_END says. The client cut off is told so (SQLSTATE
+/// 08006), and its connection takes no more.
 #[test]
 fn a_session_ends_as_its_connection_does() {
     let db = database();
@@ -222,12 +237,12 @@ fn a_session_ends_as_its_connection_does() {
 }
 
 /// Verifies: [X3.135-1986 §7.1 GR2]; [ISO/IEC 9075:1992 §14.3 GR5a, §20.1
-/// GR2a]; [DESIGN] RULES.md D19, D42: a session the client terminates,
-/// committed as SESSION.COMMIT_AT_END says, whose commit fails as a deferred
-/// constraint is not satisfied, is rolled back, and its client told why
-/// (SQLSTATE 40002) before the connection closes; one whose commit
-/// succeeds terminates without error. Regression test (R-TEST-7): the
-/// failure was lost as the session was dropped, and the client's
+/// GR2a]; [DESIGN] RULES.md D42, D394. A session the client terminates,
+/// committed as SESSION.COMMIT_AT_END says, whose commit fails as a
+/// deferred constraint is not satisfied, is rolled back. Its client is
+/// told why (SQLSTATE 40002) before the connection closes. One whose
+/// commit succeeds terminates without error. Regression test (R-TEST-7).
+/// The failure was lost as the session was dropped, and the client's
 /// terminate succeeded.
 #[test]
 fn a_commit_that_fails_as_the_client_terminates_is_told() {
@@ -246,7 +261,7 @@ fn a_commit_that_fails_as_the_client_terminates_is_told() {
     assert_eq!(embedded(&db, "SELECT K FROM Y.U"), ["2"], "committed");
 }
 
-/// Verifies: [DESIGN] RULES.md D27, D42: many clients run at once, on
+/// Verifies: [DESIGN] RULES.md D27, D42. Many clients run at once, on
 /// fewer workers than clients, each in its own session; what each commits
 /// is all there.
 #[test]
@@ -270,11 +285,11 @@ fn many_clients_run_at_once() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR1b, §6.10 GR5c ii,
-/// §3.3.4.1, §22.1]; [DESIGN] RULES.md D45: a warning an expression
-/// raises reaches the client: its SQLSTATE in a statement's Complete, and,
-/// once a query's rows are all read, in the Complete that ends them, of a
-/// query run directly, streamed, or prepared; none of a statement that
-/// raises none.
+/// §3.3.4.1, §22.1]; [DESIGN] RULES.md D45. A warning an expression
+/// raises reaches the client. Its SQLSTATE comes in a statement's
+/// Complete, and, once a query's rows are all read, in the Complete that
+/// ends them, of a query run directly, streamed, or prepared. A statement
+/// that raises none tells none.
 #[test]
 fn a_client_hears_the_warnings_of_expressions() {
     let db = database();

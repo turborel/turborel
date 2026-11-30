@@ -11,7 +11,7 @@ use turborel::error::Code;
 
 use crate::common::{exec, rows};
 
-/// Schema A: tables T (K, V) and U (N), sequence generator Q, function F;
+/// Schema A holds tables T (K, V) and U (N), sequence generator Q, function F;
 /// TR1, a row trigger drawing from Q; TR2, an UPDATE OF V trigger whose
 /// condition invokes F; TR3, a statement trigger; TR4, a row trigger after
 /// TR1; and P, a procedure drawing from Q. B holds SELECT on T, C INSERT.
@@ -47,8 +47,8 @@ fn shown(s: &Session, sql: &str) -> Vec<String> {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-11:2006 draft §5.69, §6.58
-/// Description 2 to 13, §5.64, §6.53]: TRIGGERS has each trigger on a table
-/// the user holds a privilege but SELECT on: its event, its place among the
+/// Description 2 to 13, §5.64, §6.53]. TRIGGERS has each trigger on a table
+/// the user holds a privilege but SELECT on, with its event, its place among the
 /// triggers of its table, event, time and orientation, in the order of
 /// creation, its condition and statement as written to the owner of its
 /// schema and null to others, its orientation, its time, its transition
@@ -79,7 +79,7 @@ fn triggers_are_described_5_69() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-11:2006 draft §5.65 to §5.68,
-/// §6.54 to §6.57]: the usage views show, to the owner of a trigger's
+/// §6.54 to §6.57]. The usage views show, to the owner of a trigger's
 /// schema alone, the tables each triggered action reads, its triggered
 /// action column set, its subject routines by specific name, and the
 /// sequence generators it draws from.
@@ -101,11 +101,11 @@ fn what_triggers_name_is_described_5_68() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.74 SR3a, SR3b, GR1]: DROP SEQUENCE
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.74 SR3a, SR3b, GR1]. DROP SEQUENCE
 /// with RESTRICT is refused (SQLCODE -103) while a trigger's triggered
 /// action or a routine's body draws from the generator; with CASCADE the
 /// trigger and the routine go with it, and a generator created again of
-/// its name is drawn from by neither. Regression: RESTRICT dropped it,
+/// its name is drawn from by neither. A regression test. RESTRICT once dropped it,
 /// leaving the trigger and the procedure to fail, or to draw from the new
 /// generator.
 #[test]

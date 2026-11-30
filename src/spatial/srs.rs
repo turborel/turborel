@@ -8,8 +8,9 @@
 //! model ([`wkt`], [`model`]), the ST_SpatialRefSys semantics
 //! ([`system`]), the units of measure ([`units`]), ellipsoids and datum shifts ([`ellipsoid`]), map
 //! projections ([`projection`]), the transform pipeline of ST_Transform
-//! ([`transform`]), ellipsoidal geodesics for geodetic ST_Distance,
-//! ST_Length and ST_Area ([`geodesic`]), and the ST_Angle and
+//! ([`transform`]), ellipsoidal geodesics ([`geodesic`]) and the geodetic
+//! ST_Distance, ST_Length, ST_Perimeter and ST_Area of a geographic
+//! system on them ([`geodetic`]), and the ST_Angle and
 //! ST_Direction types ([`angle`], [`direction`]).
 
 pub mod angle;
@@ -17,6 +18,7 @@ pub mod direction;
 pub mod ellipsoid;
 pub mod fault;
 pub mod geodesic;
+pub mod geodetic;
 pub mod model;
 mod notation;
 mod number;

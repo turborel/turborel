@@ -1,4 +1,4 @@
-//! The mutations of grouping sets (RULES.md R-TEST-9): ROLLUP, CUBE,
+//! The mutations of grouping sets (RULES.md R-TEST-9) cover ROLLUP, CUBE,
 //! GROUPING SETS nested and concatenated, the groups of the empty set made
 //! before any row and what must not lose them, GROUPING, the null of a
 //! column left out in set functions' arguments, ALL and DISTINCT, the

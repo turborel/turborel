@@ -1,20 +1,21 @@
-//! [ISO/IEC 9075-2:2023 §15.21 GR5, GR6] A triggered action invoked: its
-//! WHEN condition evaluated, then each statement of its triggered SQL
-//! statement executed, as a statement of its own [§9.17], in the context
-//! the trigger pushes on the session.
+//! [ISO/IEC 9075-2:2023 §15.21 GR5, GR6] The invocation of a triggered
+//! action. Its WHEN condition is evaluated. Then each statement of its
+//! triggered SQL statement is executed as a statement of its own [§9.17],
+//! in the context the trigger pushes on the session.
 //!
 //! As the action runs, the trigger's context is pushed on the session
-//! [GR6a, GR6b, GR6k, GR6l] (`db/nested.rs`), with a savepoint level of
-//! its own [GR6c, GR6j] (`db/savepoints.rs`), in which no savepoint's
-//! statement runs [GR6e iii]. Its statement timestamp is the statement's
-//! that caused it [§9.17 GR5]. One that fails fails that statement,
-//! undone whole [§4.46.2], so its own changes are undone too.
+//! [GR6a, GR6b, GR6k, GR6l] (`db/nested.rs`). It has a savepoint level of
+//! its own [GR6c, GR6j] (`db/savepoints.rs`), in which no savepoint
+//! statement runs [GR6e iii]. Its statement timestamp is that of the
+//! statement that caused it [§9.17 GR5]. An action that fails fails that
+//! statement, which is undone whole [§4.46.2], so the action's own changes
+//! are undone too.
 //!
-//! Each statement keeps its plans, bound once with the action's
-//! transition variables as slots and the handles of its transition
-//! tables, filled at each invocation (RULES.md D45), as a prepared
-//! statement's are: kept per session, trigger and depth of nesting, so an
-//! action nested in its own invocation reads its own transition tables.
+//! Each statement keeps its plans as a prepared statement does (RULES.md
+//! D45). They are bound once, with the action's transition variables as
+//! slots and the handles of its transition tables, and filled at each
+//! invocation. They are kept per session, trigger and depth of nesting, so
+//! an action nested in its own invocation reads its own transition tables.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -43,8 +44,9 @@ pub(in crate::db) struct Triggering {
 }
 
 /// A triggered action, read from its trigger's text, as one depth of
-/// nesting runs it: what it was read with, its WHEN condition and its
-/// statements, their kept plans, and its transition variables and tables.
+/// nesting runs it. It holds the catalog it was read with, its WHEN
+/// condition and its statements, their kept plans, and its transition
+/// variables and tables.
 struct Action {
     catalog: Weak<dyn Catalog>,
     when: Option<SearchCondition>,
@@ -55,9 +57,9 @@ struct Action {
     transitions: Arc<Transitions>,
 }
 
-/// What one invocation of a triggered action is given [§15.21 GR5a]: the
-/// values of its old and new transition variables, the subject table's
-/// columns each, and the rows of its old and new transition tables.
+/// What one invocation of a triggered action is given [§15.21 GR5a]. It is
+/// the values of its old and new transition variables, each of the subject
+/// table's columns, and the rows of its old and new transition tables.
 pub(in crate::db) struct Invocation {
     pub(in crate::db) values: Vec<Value>,
     pub(in crate::db) old_table: Option<HeldRows<Row>>,
@@ -66,19 +68,20 @@ pub(in crate::db) struct Invocation {
 
 impl Session {
     /// [ISO/IEC 9075-2:2023 §15.21 GR5, GR6] Invokes the triggered action
-    /// of trigger `t` in `cx`, with `given`: the new row as its statements
-    /// left it, of a BEFORE row trigger, if they ran.
+    /// of trigger `t` in `cx`, with `given`. For a BEFORE row trigger it
+    /// gives the new row as its statements left it, if they ran.
     ///
     /// # Errors
     ///
     /// SQLSTATE 09000, about the trigger, with the SQLCODE of the error of
-    /// its WHEN condition or of a statement that failed [GR5b i 1, GR6m];
-    /// so too past `MAX_NESTING` nested contexts (`db/nested.rs`).
+    /// its WHEN condition or of a statement that failed [GR5b i 1, GR6m].
+    /// The same is raised past `MAX_NESTING` nested contexts
+    /// (`db/nested.rs`).
     pub(in crate::db) fn invoke(&self, cx: StatementContext<'_>, t: &TriggerDesc, given: Invocation) -> Result<Option<Vec<Value>>> {
         self.invoked(cx, t, given).map_err(|e| triggered_exception(t, &e))
     }
 
-    /// `invoke`'s work, its error not yet the trigger's.
+    /// The work of `invoke`, its error not yet made the trigger's.
     fn invoked(&self, cx: StatementContext<'_>, t: &TriggerDesc, given: Invocation) -> Result<Option<Vec<Value>>> {
         let depth = self.nesting.depth();
         let action = self.action(cx.st, t, depth)?;
@@ -93,7 +96,8 @@ impl Session {
         }
         for ((at, stmt), plans) in action.statements.placed().zip(&action.plans) {
             self.may_run(cx.st, stmt)?;
-            // [EXTENSION] RULES.md D1014: one look at a flag with no debugger.
+            // [EXTENSION] RULES.md D1014. With no debugger this costs one look
+            // at a flag.
             let stepped = self.stop.debugged().on() && !matches!(stmt, SqlStatement::Control(_));
             let _framed = if stepped { self.trigger_step(cx.st, t, at, &params)? } else { None };
             let keeping = self.keeping(cx.st, plans);
@@ -122,8 +126,8 @@ impl Session {
         Ok(matches!(eval(&e, &Row::new(), &Runner::new(cx.st, cx.tx.id))?, Value::Bool(true)))
     }
 
-    /// The action of trigger `t` as depth `depth` runs it: kept, if what
-    /// it was read with holds, else read again.
+    /// The action of trigger `t` as depth `depth` runs it. It is the one
+    /// kept if the catalog it was read with holds, else it is read again.
     fn action(&self, st: &State, t: &TriggerDesc, depth: usize) -> Result<Arc<Action>> {
         let key = (t.name.clone(), t.created, depth);
         let kept = self.triggering.kept.borrow().get(&key).cloned();
@@ -163,9 +167,9 @@ fn read_action(st: &State, t: &TriggerDesc) -> Result<Action> {
     })
 }
 
-/// The columns of the subject table of trigger `t` its action sees: as
-/// many of the table's in `st` as it had when the trigger was defined
-/// [ISO/IEC 9075-2:2023 §11.21 GR2, Note 561], a view's all.
+/// The columns of the subject table of trigger `t` its action sees. These
+/// are as many of the table's in `st` as it had when the trigger was
+/// defined [ISO/IEC 9075-2:2023 §11.11 GR2, Note 561], or all of a view's.
 ///
 /// # Errors
 ///
@@ -221,15 +225,15 @@ pub(super) fn parsed(text: &str) -> Result<TriggerDefinition> {
 ///
 /// # Errors
 ///
-/// Its text is no `<trigger definition>`: a defect.
+/// Its text is no `<trigger definition>`, which is a defect.
 pub(crate) fn trigger_texts(t: &TriggerDesc) -> Result<(Option<String>, String)> {
     let definition = parsed(&t.text)?;
     Ok((definition.when_text, definition.action_text))
 }
 
 /// [ISO/IEC 9075-2:2023 §15.21 GR6m, §23.1 GR4g] The triggered action
-/// exception of trigger `t`, raised for `cause`: SQLSTATE 09000, about the
-/// trigger and its table, its SQLCODE and its text the cause's.
+/// exception of trigger `t`, raised for `cause`. It is SQLSTATE 09000,
+/// about the trigger and its table, with the SQLCODE and text of the cause.
 fn triggered_exception(t: &TriggerDesc, cause: &SqlError) -> SqlError {
     let msg = format!(
         "[ISO/IEC 9075-2:2023 §15.21 GR6m] the triggered action of trigger {} failed: SQLSTATE {}: {}",

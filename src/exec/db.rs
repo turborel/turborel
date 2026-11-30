@@ -1,6 +1,6 @@
-//! \[DESIGN\] The database as an execution sees it: its state, and the
+//! \[DESIGN\] The database as an execution sees it, its state and the
 //! values of its statement's slots (`Expr::Dynamic`) if the plan it runs
-//! is a kept one that reads them where they are (RULES.md D45).
+//! is a kept one that reads them where they are (RULES.md D610).
 //!
 //! Every operator is opened with it, and hands it to those it opens and to
 //! the runner of its subqueries, so a plan opened, or a subquery run,
@@ -66,12 +66,12 @@ impl Db {
         &self.state
     }
 
-    /// `probe`, each of `slots` placed with its slot's value: as it is if
-    /// it has none (RULES.md D610).
+    /// `probe`, each of `slots` placed with its slot's value, or as it is
+    /// if it has none (RULES.md D610).
     ///
     /// # Errors
     ///
-    /// As `physical::placed`; SQLCODE -910 if it has no slot values.
+    /// As `physical::placed`, or SQLCODE -910 if it has no slot values.
     pub fn probe<'p>(&self, probe: &'p Probe, slots: &[ProbeSlot]) -> Result<Cow<'p, Probe>> {
         placed(probe, slots, self.slots.as_deref().unwrap_or_default())
     }
@@ -96,7 +96,7 @@ impl From<Arc<State>> for Db {
     }
 }
 
-/// What a plan is opened in: an execution's `Db`, as it is, or a state
+/// What a plan is opened in, an execution's `Db` as it is or a state
 /// alone, for a plan with no slots.
 pub trait Opening {
     /// The `Db` a plan is opened in.

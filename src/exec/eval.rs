@@ -1,4 +1,4 @@
-//! Evaluation of bound expressions and conditions against a row: `<value
+//! Evaluation of bound expressions and conditions against a row, `<value
 //! expression>` [X3.135-1986 §5.9; ISO/IEC 9075:1992 §6.6-§6.11] and
 //! `<search condition>` with three-valued logic [X3.135-1986 §5.18; ISO/IEC
 //! 9075:1992 §8.12], the subqueries among them run by `Subqueries`.
@@ -20,9 +20,16 @@ mod context;
 
 use called::{argument, called, called_warned, operand};
 
+/// [ISO/IEC 9075:1992 §7.11 GR1] The message of a scalar subquery of
+/// more than one row. An unnested plan raises it too (`optimizer/unnesting/calls.rs`).
+pub(crate) const SCALAR_ROWS: &str = "[ISO/IEC 9075:1992 §7.11 GR1] a <scalar subquery> or <row subquery> gives more than one row";
+/// [X3.135-1986 §5.11 GR1] The message of a comparison's subquery of more
+/// than one row. An unnested plan raises it too.
+pub(crate) const COMPARED_ROWS: &str = "[X3.135-1986 §5.11 GR1] the <subquery> of a comparison gives more than one value";
+
 /// Where no subquery can be, as `NoSubqueries`, the warnings raised heard
-/// by the `Warnings` it holds: a session's, or the optimizer's own, to
-/// learn whether an expression raises one.
+/// by the `Warnings` it holds. They are a session's, or the optimizer's
+/// own, to learn whether an expression raises one.
 pub struct Heard<'w>(pub &'w Warnings);
 
 impl Subqueries for Heard<'_> {
@@ -53,9 +60,9 @@ fn column(row: &Row, i: usize) -> Result<&Value> {
 ///
 /// # Errors
 ///
-/// An arithmetic, cast or function error; a scalar subquery with more than
-/// one row [ISO/IEC 9075:1992 §7.11 GR1]; a column the row does not have
-/// (SQLCODE -910).
+/// An arithmetic, cast or function error, a scalar subquery with more than
+/// one row [ISO/IEC 9075:1992 §7.11 GR1], or a column the row does not
+/// have (SQLCODE -910).
 pub fn eval(e: &Expr, row: &Row, subqueries: &dyn Subqueries) -> Result<Value> {
     // [DESIGN] The rest are evaluated by `eval_rest`, so the frame a
     // nesting of operators recurs through holds none of their locals
@@ -87,7 +94,7 @@ fn slot_value(slot: &Slot, subqueries: &dyn Subqueries) -> Result<Value> {
     let Some(value) = subqueries.slot(slot.index) else {
         return Err(broken(&format!("<dynamic parameter specification> {} has no value", slot.index.saturating_add(1))));
     };
-    // [DESIGN] RULES.md D910: a value of the slot's type already is what
+    // [DESIGN] RULES.md D910. A value of the slot's type already is what
     // its cast gives, so none is made.
     if held(value, &slot.data_type) {
         return Ok(value.clone());
@@ -117,7 +124,7 @@ fn eval_rest(e: &Expr, row: &Row, subqueries: &dyn Subqueries) -> Result<Value> 
         Expr::Invoked(i) => super::invoked::invoke(i, row, subqueries),
         Expr::Dynamic(slot) => slot_value(slot, subqueries),
         // [ISO/IEC 9075:1992 §6.9 GR2] the first WHEN true gives the result,
-        // the others not evaluated; else the ELSE.
+        // the others not evaluated, or else the ELSE.
         Expr::Case(whens, otherwise) => {
             for (cond, result) in whens.iter() {
                 if eval_cond(cond, row, subqueries)? == Truth::True {
@@ -154,7 +161,7 @@ fn eval_rest(e: &Expr, row: &Row, subqueries: &dyn Subqueries) -> Result<Value> 
             subqueries.rows(s, &outer_values(s, row, subqueries)?, Some(2))?.of_first(2, |rows| match rows {
                 [] => Ok(Value::Null),
                 [one] => one.get(*at).cloned().ok_or_else(|| broken("a subquery gave a row shorter than its degree")),
-                _ => fail(Code::Cardinality, "[ISO/IEC 9075:1992 §7.11 GR1] a <scalar subquery> or <row subquery> gives more than one row"),
+                _ => fail(Code::Cardinality, SCALAR_ROWS),
             })
         }
     }
@@ -194,7 +201,7 @@ fn truth(holds: bool) -> Truth {
 ///
 /// # Errors
 ///
-/// As for [`eval`], for any `<value expression>` in the condition; a
+/// As for [`eval`], for any `<value expression>` in the condition, and a
 /// subquery's errors.
 pub fn eval_cond(c: &Cond, row: &Row, subqueries: &dyn Subqueries) -> Result<Truth> {
     use Truth::{False, True, Unknown};
@@ -223,7 +230,7 @@ pub fn eval_cond(c: &Cond, row: &Row, subqueries: &dyn Subqueries) -> Result<Tru
         Cond::Compare(a, op, b) => compared::compared((a, *op, b), row, subqueries)?,
         // [ISO/IEC 9075-2:2023 §8.15 GR1] never unknown.
         Cond::Distinct(a, b) => truth(distinct(&eval(a, row, subqueries)?, &eval(b, row, subqueries)?)?),
-        // [X3.135-1986 §5.15 GR2-GR4]: IS NULL is never unknown.
+        // [X3.135-1986 §5.15 GR2-GR4] IS NULL is never unknown.
         Cond::IsNull(e, not) => truth(eval(e, row, subqueries)?.is_null() != *not),
         Cond::Like(e, pattern, escape) => liked((e, pattern, escape.as_ref()), row, subqueries)?,
         // [X3.135-1986 §5.17 GR2, GR3] true if and only if S is not empty.
@@ -244,7 +251,7 @@ pub fn eval_cond(c: &Cond, row: &Row, subqueries: &dyn Subqueries) -> Result<Tru
     })
 }
 
-/// [X3.135-1986 §5.11 GR2, GR3] "x op y"; of two rows, as their fields
+/// [X3.135-1986 §5.11 GR2, GR3] "x op y", and of two rows, as their fields
 /// compare [ISO/IEC 9075-2:2023 §8.2 GR7].
 pub(super) fn compared(x: &Value, op: CompOp, y: &Value) -> Truth {
     if let (Value::Row(a), Value::Row(b)) = (x, y) {
@@ -285,10 +292,10 @@ fn known(t: Option<bool>) -> Truth {
 }
 
 /// [ISO/IEC 9075:1992 §8.2 GR7] "Rx op Ry", for rows of values of the same
-/// degree: = true if each pair is equal, false if one is not; <> the
-/// reverse; < true if the pairs are equal up to one that is less, false if
-/// Rx >= Ry is true; and so on; else unknown. For one value it is "x op y"
-/// \[GR1\].
+/// degree. = is true if each pair is equal and false if one is not. <> is
+/// the reverse. < is true if the pairs are equal up to one that is less,
+/// and false if Rx >= Ry is true, and so on for the others. Otherwise it
+/// is unknown. For one value it is "x op y" \[GR1\].
 pub fn compare_rows(xs: &[Value], op: CompOp, ys: &[Value]) -> Truth {
     known(rows_hold(xs, op, ys))
 }
@@ -304,9 +311,9 @@ fn decided((holds, fails): (bool, bool)) -> Truth {
     }
 }
 
-/// "R op q S", S the rows `rows`, as wide as R: [X3.135-1986 §5.16 GR2;
-/// ISO/IEC 9075:1992 §8.7] for ALL and SOME, and for one row [X3.135-1986
-/// §5.11 GR1, GR2].
+/// "R op q S", S the rows `rows`, as wide as R, for ALL and SOME
+/// [X3.135-1986 §5.16 GR2, ISO/IEC 9075:1992 §8.7], and for one row
+/// [X3.135-1986 §5.11 GR1, GR2].
 ///
 /// # Errors
 ///
@@ -316,7 +323,7 @@ pub fn quantified(xs: &[Value], (op, quantifier): (CompOp, Quantifier), rows: im
     if quantifier == Quantifier::One {
         let Some(only) = rows.next().transpose()? else { return Ok(Truth::Unknown) };
         if rows.next().transpose()?.is_some() {
-            return fail(Code::Cardinality, "[X3.135-1986 §5.11 GR1] the <subquery> of a comparison gives more than one value");
+            return fail(Code::Cardinality, COMPARED_ROWS);
         }
         return compare_rows_read(xs, op, &only);
     }
@@ -337,11 +344,11 @@ pub fn quantified(xs: &[Value], (op, quantifier): (CompOp, Quantifier), rows: im
     })
 }
 
-/// [ISO/IEC 9075-2:2023 §8.11 GR2] UNIQUE: true unless two of `rows` are
-/// equal. If `nulls_distinct`, a row with a null equals none \[GR2b\]; else
-/// nulls are values, a null equal to a null \[GR2c\], and two rows all null
-/// are equal (IA201, §4.25.3.2). `first` tells whether a row's key is seen
-/// the first time, and keeps it.
+/// [ISO/IEC 9075-2:2023 §8.11 GR2] UNIQUE is true unless two of `rows` are
+/// equal. If `nulls_distinct`, a row with a null equals none \[GR2b\].
+/// Otherwise nulls are values, a null equal to a null \[GR2c\], and two
+/// rows all null are equal (IA201, §4.25.3.2). `first` tells whether a
+/// row's key is seen the first time, and keeps it.
 ///
 /// # Errors
 ///
@@ -364,10 +371,10 @@ pub(super) fn unique(
 }
 
 /// [ISO/IEC 9075:1992 §8.10 GR2-GR4] "R MATCH \[UNIQUE\] \[PARTIAL | FULL\]
-/// S", S the rows `rows`: with none, true if R has a null; with PARTIAL or
-/// FULL, true if all of R is null, and with FULL false if some is; else
-/// true if a row (a unique one, with UNIQUE) equals R, with PARTIAL in the
-/// values of R not null.
+/// S", S the rows `rows`. With neither PARTIAL nor FULL it is true if R has
+/// a null. With PARTIAL or FULL it is true if all of R is null, and with
+/// FULL false if some is. Otherwise it is true if a row (a unique one,
+/// with UNIQUE) equals R, with PARTIAL in the values of R not null.
 ///
 /// # Errors
 ///
@@ -402,7 +409,7 @@ fn matched(xs: &[Value], (unique, match_type): (bool, MatchType), rows: impl Int
     Ok(truth(if unique { count == 1 } else { count > 0 }))
 }
 
-/// [X3.135-1986 §5.14] "x LIKE y ESCAPE z" of `row`: z, x and y
+/// [X3.135-1986 §5.14] "x LIKE y ESCAPE z" of `row`, with z, x and y
 /// evaluated in turn, then z judged (`like_escape`), then x matched.
 fn liked((x, y, z): (&Expr, &Expr, Option<&Expr>), row: &Row, subqueries: &dyn Subqueries) -> Result<Truth> {
     let escape = z.map(|e| eval(e, row, subqueries)).transpose()?;
@@ -426,9 +433,9 @@ pub(crate) enum Escape {
 }
 
 /// [X3.135-1986 §5.14 GR4, GR5] Of "x LIKE y ESCAPE z", z's character if
-/// one is given, judged before x and y are matched: null if z is, as
-/// LIKE is then unknown [ISO/IEC 9075:1992 §8.5 GR1]; one not of one
-/// character a data exception \[GR3a i\].
+/// one is given, judged before x and y are matched. It is null if z is, as
+/// LIKE is then unknown [ISO/IEC 9075:1992 §8.5 GR1], and one not of one
+/// character is a data exception \[GR3a i\].
 ///
 /// # Errors
 ///
@@ -478,8 +485,8 @@ pub(crate) fn like_escape(escape: Option<&Value>) -> Result<Escape> {
 }
 
 /// [X3.135-1986 §5.14 GR4, GR5] "x LIKE y", `escape` its escape character
-/// if any (`like_escape`): unknown if x or y is null [ISO/IEC 9075:1992
-/// §8.5 GR2]; matched by `subqueries`, which may hold the pattern split
+/// if any (`like_escape`). It is unknown if x or y is null [ISO/IEC 9075:1992
+/// §8.5 GR2], and matched by `subqueries`, which may hold the pattern split
 /// (`Subqueries::like`).
 ///
 /// # Errors
@@ -497,7 +504,7 @@ pub(crate) fn like_truth(x: &Value, pattern: &Value, (escape, subqueries): (Opti
     })
 }
 
-// Unit tests: comparisons of rows of values (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests of comparisons of rows of values (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -507,9 +514,9 @@ mod tests {
         Value::Exact(Decimal::new(v, 0))
     }
 
-    /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §8.2 GR7] rows compare equal only if
-    /// every pair does, unequal if one pair does not; in order by the first
-    /// pair not equal, unknown if a null comes first.
+    /// Verifies: [ISO/IEC 9075:1992 §8.2 GR7] (Feature F641) rows compare equal
+    /// only if every pair does, unequal if one pair does not, and in order by
+    /// the first pair not equal, unknown if a null comes first.
     #[test]
     fn rows_compare_pairwise() {
         use Truth::{False, True, Unknown};
@@ -525,12 +532,12 @@ mod tests {
         assert_eq!(compare_rows(&row(Some(2), Some(0)), CompOp::Le, &row(Some(1), Some(9))), False);
     }
 
-    /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §8.9 GR2, §8.10 GR2-GR4] UNIQUE counts
-    /// no row with a null; MATCH by its type. [ISO/IEC 9075-2:2023 §8.11
-    /// GR2c] UNIQUE NULLS NOT DISTINCT counts each, a null equal to a null,
-    /// rows all null among them (IA201). MC/DC of the skip: a row with a
-    /// null skipped only if NULLS DISTINCT (rows 2 and 4), one of none
-    /// never (rows 1 and 3).
+    /// Verifies: [ISO/IEC 9075:1992 §8.9 GR2, §8.10 GR2-GR4] (Features F291,
+    /// F292, F741) UNIQUE counts no row with a null, and MATCH by its type.
+    /// [ISO/IEC 9075-2:2023 §8.11 GR2c] UNIQUE NULLS NOT DISTINCT counts each,
+    /// a null equal to a null, rows all null among them (IA201). MC/DC of the
+    /// skip: a row with a null skipped only if NULLS DISTINCT (rows 2 and 4),
+    /// one of none never (rows 1 and 3).
     #[test]
     fn unique_and_match() {
         let rows_of = |rows: &[Row]| rows.iter().cloned().map(Ok).collect::<Vec<Result<Row>>>();

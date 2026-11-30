@@ -1,4 +1,4 @@
-//! Unit tests: the keys a join may be removed on, and the joins removed
+//! Unit tests of the keys a join may be removed on, and the joins removed
 //! and kept (RULES.md R-TEST-1, R-TEST-8). The rows of the queries are
 //! compared with the rule on and off in `test/integration/rewrites`.
 
@@ -50,7 +50,7 @@ fn table(ident: &str, constraints: Vec<ConstraintDesc>) -> TableDesc {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.25.2, §4.25.3.2]; [DESIGN] RULES.md
-/// D375: a key is one a join may be removed on when its constraint is
+/// D375. A key is one a join may be removed on when its constraint is
 /// not deferrable and each of its columns is NOT NULL by a constraint not
 /// deferrable, or of the PRIMARY KEY, and of no collation of its own.
 ///
@@ -74,7 +74,7 @@ fn keys_must_be_unique_not_null_and_not_deferred() {
     assert!(!unique_within(&deferred, &[0]) && unique_within(&nullable, &[0, 1]));
 }
 
-/// Verifies: [DESIGN] RULES.md D375, D15: a condition is quiet unless it
+/// Verifies: [DESIGN] RULES.md D375, D15. A condition is quiet unless it
 /// can raise of its columns' types or draws a value of a sequence
 /// generator.
 #[test]
@@ -101,10 +101,10 @@ fn scan(ident: &str) -> LogicalPlan {
     LogicalPlan::Scan { table: name(ident), names: vec!["K".into(), "V".into(), "W".into()], needed: Vec::new(), located: false }
 }
 
-/// Verifies: [ISO/IEC 9075:1992 §7.5 GR1c, GR5]; [DESIGN] RULES.md D375:
-/// a LEFT join to P on its key, P's columns unread, is its left operand;
-/// a RIGHT join mirrors it; a FULL join, a join on a column not a key, to
-/// a table of no key, and one whose P column is read above, are kept.
+/// Verifies: [ISO/IEC 9075:1992 §7.5 GR1c, GR5]; [DESIGN] RULES.md D375.
+/// A LEFT join to P on its key, P's columns unread, is its left operand.
+/// A RIGHT join mirrors it. A FULL join, a join on a column not a key, one
+/// to a table of no key, and one whose P column is read above, are kept.
 ///
 /// Decision `unread && keyed` in `outer_eliminated`. MC/DC: (T T)
 /// removed; (F T) kept; (T F) kept.

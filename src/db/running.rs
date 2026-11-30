@@ -6,7 +6,7 @@
 //! transaction never waits on this thread for its locks (`txn/locks.rs`).
 //! A COMMIT or ROLLBACK of a control statement ends that transaction
 //! within the call, and the statements after it run in a new one, begun as
-//! the first of them needs one (`routines/program/host.rs`): so the
+//! the first of them needs one (`routines/program/host.rs`). So the
 //! session, not the call, records the transaction running.
 
 use std::sync::Arc;
@@ -34,9 +34,9 @@ impl Session {
         }
     }
 
-    /// The state a call of it runs against now: the published state, with
-    /// the definitions its transaction changed, its temporary tables and
-    /// its own settings.
+    /// The state a call of it runs against now. That is the published
+    /// state, with the definitions its transaction changed, its temporary
+    /// tables and its own settings.
     ///
     /// # Errors
     ///
@@ -58,8 +58,8 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// SQLCODE -919: SQLSTATE 08006 if its database was opened again since
-    /// it began, 08004 while it is being opened again.
+    /// SQLCODE -919, with SQLSTATE 08006 if its database was opened again
+    /// since it began, or 08004 while it is being opened again.
     pub fn check_service(&self) -> Result<()> {
         self.db.refuse_earlier(self.service)?;
         self.db.refuse_while_reopening()
@@ -93,15 +93,15 @@ impl Session {
         Ok(tx)
     }
 
-    /// Begins the statement next of `tx`, of `st` (`Txn::begin_statement`):
-    /// a load under way in it ended as it begins, unless the statement
+    /// Begins the statement next of `tx`, of `st` (`Txn::begin_statement`).
+    /// A load under way in it ends as it begins, unless the statement
     /// `continues` it (RULES.md D532).
     ///
     /// # Errors
     ///
     /// As `Txn::begin_statement` and `State::end_load`.
     pub(super) fn begin_in(&self, st: &State, tx: &Txn, continues: bool) -> Result<()> {
-        // [DESIGN] RULES.md D1417: a primary's reads confirmed by its group.
+        // [DESIGN] A primary's reads are confirmed by its group (RULES.md D1417).
         if let Some(log) = &st.log {
             log.confirm_reads()?;
         }
@@ -112,9 +112,9 @@ impl Session {
     }
 
     /// \[DESIGN\] `result`, told once every commit what the statement saw
-    /// past its snapshot rests on is durable (RULES.md D441): of `tx`, its
-    /// transaction, and of the one active now, should an SQL control
-    /// statement have begun another.
+    /// past its snapshot rests on is durable (RULES.md D441). That holds of
+    /// `tx`, its transaction, and of the one active now, should an SQL
+    /// control statement have begun another.
     ///
     /// # Errors
     ///
@@ -128,11 +128,11 @@ impl Session {
         }
     }
 
-    /// \[DESIGN\] RULES.md D850: `result`, a statement's completion in
-    /// `tx`, told at once if its caller tells it only once the transaction
-    /// has ended (`tell_at_end`): the end's own reply then waits for what
-    /// it rests on, after the transaction's locks are released. A failure
-    /// is told as `replied` tells it.
+    /// \[DESIGN\] `result`, a statement's completion in `tx`, told at once
+    /// if its caller tells it only once the transaction has ended
+    /// (`tell_at_end`). The end's own reply then waits for what it rests
+    /// on, after the transaction's locks are released (RULES.md D850). A
+    /// failure is told as `replied` tells it.
     ///
     /// # Errors
     ///
@@ -144,23 +144,19 @@ impl Session {
         self.replied(tx, result)
     }
 
-    /// \[DESIGN\] RULES.md D850: whether its caller tells the completion
-    /// of each statement it runs from now on, but of one that opens a
-    /// cursor, only once the transaction has ended, as a server's request
-    /// that ends its transaction with its statement does. Then such a
-    /// statement returns with no wait for the commits it read past its
-    /// snapshot to be durable, while it holds its row locks. The commit
-    /// that ends its transaction returns once its own commit is durable,
-    /// and so every commit before it; a rollback, or a commit refused,
-    /// once those it rests on are. A caller that tells a completion
-    /// before the transaction ends calls `settle_told` first.
+    /// \[DESIGN\] Whether its caller tells the completion of each statement
+    /// it runs from now on, except one that opens a cursor, only once the
+    /// transaction has ended. Such a statement then returns with no wait
+    /// for what it read past its snapshot to be durable (RULES.md D850). A
+    /// caller that tells a completion before the transaction ends calls
+    /// `settle_told` first.
     pub fn tell_at_end(&self, at_end: bool) {
         self.told_at_end.set(at_end);
     }
 
-    /// \[DESIGN\] RULES.md D850: returns once every commit what its open
-    /// transaction did rests on is durable, as a statement's completion
-    /// would have waited had `tell_at_end` not been set.
+    /// \[DESIGN\] Returns once every commit what its open transaction did
+    /// rests on is durable, as a statement's completion would have waited
+    /// had `tell_at_end` not been set (RULES.md D850).
     ///
     /// # Errors
     ///
@@ -175,9 +171,9 @@ impl Session {
     }
 
     /// [ISO/IEC 9075-2:2023 §17.7, §17.8] COMMIT if `commit`, else
-    /// ROLLBACK, run by an SQL control statement run directly: its
-    /// transaction ended within it, every cursor of it not holdable closed
-    /// [§17.7 GR3], and none running until the next statement begins one.
+    /// ROLLBACK, run by an SQL control statement run directly. Its
+    /// transaction ends within it, and every cursor of it not holdable is
+    /// closed [§17.7 GR3]. None runs until the next statement begins one.
     ///
     /// # Errors
     ///

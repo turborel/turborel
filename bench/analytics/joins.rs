@@ -1,18 +1,18 @@
-//! How fast hash joins run (RULES.md D368, D369): of JF, a row store table
-//! of 1,000,000 rows, and JFC, a column store one of the same rows, joined
-//! with a selective build side of 2,000 scattered keys, whose Bloom filter
-//! drops 99% of the probe's rows; with one of a narrow range of keys in
-//! the probe's order, whose bounds skip the column store's groups; with a
-//! large build side of 1,000,000 rows; with one of 4 rows of each key, so
-//! each probe row matches 4; on two keys; by LEFT, RIGHT and FULL outer
-//! joins; with keys in clusters whose spans skip the groups between them
-//! (D600); a chain whose range reaches a join's build and its other
-//! operand (D600); and with the large build side past a work area of 4
-//! MiB, its partitions spilled. Each runs at EXECUTOR.DEGREE 1 and at the
-//! system's threads, and the selective ones at EXECUTOR.RUNTIME_FILTERS
-//! OFF too.
-//! Run with `cargo xtask bench`, on the harness (RULES.md R-BENCH-1); with
-//! `ONLY_VAR` of `analytics.rs` set to `joins`, these alone.
+//! How fast hash joins run (RULES.md D368, D369). JF is a row store table
+//! of 1,000,000 rows and JFC a column store one of the same rows. Each is
+//! joined with a selective build side of 2,000 scattered keys, whose Bloom
+//! filter drops 99% of the probe's rows. It is joined with a narrow range
+//! of keys in the probe's order, whose bounds skip the column store's
+//! groups, and with a large build side of 1,000,000 rows. It is joined
+//! with 4 rows of each key, so each probe row matches 4, on two keys, on a
+//! decimal key, and by LEFT, RIGHT and FULL outer joins. Keys in clusters
+//! skip the groups between them (D600), and a chain's range reaches a
+//! join's build and its other operand (D600). The large build side runs
+//! again past a work area of 4 MiB, its partitions spilled. Each case runs
+//! at EXECUTOR.DEGREE 1 and at the system's threads, and the selective ones
+//! at EXECUTOR.RUNTIME_FILTERS OFF too. Run with `cargo xtask bench`, on
+//! the harness (RULES.md R-BENCH-1), or with `ONLY_VAR` of `analytics.rs`
+//! set to `joins` for these alone.
 
 use super::harness::{Bench, Case, scatter};
 use turborel::db::{Database, Session};
@@ -44,12 +44,13 @@ const QUERIES: [(&str, &str); 11] = [
     ("chain, a range's filter through a join", "SELECT COUNT(*), SUM({t}.A) FROM {t} JOIN JL ON {t}.K = JL.K JOIN JR ON JL.K = JR.K"),
 ];
 
-/// Schema B: JF and JFC, `ROWS` rows each, K their key in order, G one of
-/// 1,000, H one of `KEYS` scattered, A one of 97, D H as a price; JL, a
-/// row of each of their keys; JS, `SELECTIVE` of H's keys scattered; JR,
-/// `SELECTIVE` keys of K in a narrow range; JG, as many in 20 clusters
-/// spread over K's range; JD, 4 rows of each G; JM, a
-/// row of each G and A of 50 values. Background work runs only when asked.
+/// Schema B. JF and JFC have `ROWS` rows each. K is their key in order, G
+/// one of 1,000, H one of `KEYS` scattered, A one of 97, and D is H as a
+/// price. JL holds a row of each of their keys. JS holds `SELECTIVE` of H's
+/// keys scattered, and JR `SELECTIVE` keys of K in a narrow range. JG holds
+/// as many in 20 clusters spread over K's range. JD holds 4 rows of each G,
+/// and JM a row of each G and A of 50 values. Background work runs only
+/// when asked.
 fn database() -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -135,12 +136,12 @@ pub fn workloads(bench: &Bench) {
         for (name, sql) in QUERIES {
             measured(bench, &s, (&format!("{name}{label}"), &sql.replace("{t}", table)), degrees);
         }
-        // Of a build without the setting, as it was: the same runs.
-        let _ = s.run("SET EXECUTOR.RUNTIME_FILTERS = 'OFF'");
+        // The selective joins again without runtime filters, on one thread.
+        s.run("SET EXECUTOR.RUNTIME_FILTERS = 'OFF'").unwrap();
         for (name, sql) in QUERIES.iter().take(2).chain(QUERIES.iter().skip(9)) {
             measured(bench, &s, (&format!("{name}{label}, no runtime filter"), &sql.replace("{t}", table)), &[1]);
         }
-        let _ = s.run("SET EXECUTOR.RUNTIME_FILTERS TO DEFAULT");
+        s.run("SET EXECUTOR.RUNTIME_FILTERS TO DEFAULT").unwrap();
         s.run("SET MEMORY.WORK_BYTES = 4194304").unwrap();
         let (name, sql) = QUERIES[2];
         measured(bench, &s, (&format!("{name}{label}, 4 MiB work area"), &sql.replace("{t}", table)), &[1]);

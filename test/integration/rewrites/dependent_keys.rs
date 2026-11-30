@@ -57,9 +57,9 @@ pub fn with_keys() -> (Database, Session) {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.26.1, §4.26.3, §4.26.7, §4.26.12,
-/// §9.12]; [DESIGN] RULES.md D1201: a grouping whose columns hold a key of
+/// §9.12]; [DESIGN] RULES.md D1201. A grouping whose columns hold a key of
 /// their table, or a column an equality makes the key's, gives the same
-/// rows grouped by the determining columns alone, of either store: of one
+/// rows grouped by the determining columns alone, of either store. It does so of one
 /// table, the key written first and last; of a join, with set functions
 /// of the other table, DISTINCT and filtered; of a column equal to the
 /// key; of the rows a LEFT join extends with nulls, the key its preserved
@@ -99,8 +99,8 @@ fn a_grouping_by_a_key_and_its_dependents_groups_by_the_key() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.26.1, §4.26.3, §4.26.7, §7.13 GR2a];
-/// [DESIGN] RULES.md D1201: the rule leaves a grouping whose columns do not
-/// determine each other, or not strictly: columns no key is among; a
+/// [DESIGN] RULES.md D1201. The rule leaves a grouping whose columns do not
+/// determine each other, or not strictly. It leaves columns no key is among; a
 /// UNIQUE column that may be null, two rows null in it; a FULL join's
 /// equality, each side null of the other's rows; grouping sets, which
 /// make a group of no rows; a key grouped by another collation than its

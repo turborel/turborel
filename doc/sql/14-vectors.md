@@ -305,7 +305,7 @@ SELECT VECTOR_NORM(EMBEDDING) AS NORM, VECTOR_NORM(EMBEDDING, NORM1) AS NORM1,
 ## Aggregates
 
 SUM and AVG of vectors, or VECTOR_SUM and VECTOR_AVG, are of each
-element; VECTOR_MIN and VECTOR_MAX give each element's least and
+element. VECTOR_MIN and VECTOR_MAX give each element's least and
 greatest. Null vectors are left out, and of no vector the result is
 null. A sum of sparse vectors is sparse.
 

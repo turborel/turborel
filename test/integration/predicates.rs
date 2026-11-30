@@ -28,15 +28,15 @@ fn between_is_a_range_5_12() {
     let big = big();
     let plan = big.session("APP").physical_plan("SELECT ID FROM T WHERE ID BETWEEN 58 AND 60", &Params::new()).unwrap();
     assert!(plan.contains("IndexOnlyScan"), "a selective bound probes an index, of every column read: {plan}");
-    assert_eq!(rows(&big.session("APP"), "SELECT ID FROM T WHERE ID BETWEEN 58 AND 60 ORDER BY ID").unwrap().len(), 3);
+    assert_eq!(rows(&big.session("APP"), "SELECT ID FROM T WHERE ID BETWEEN 58 AND 60 ORDER BY ID").unwrap(), ["58", "59", "60"]);
 }
 
 /// Verifies: [X3.135-1986 §5.13 GR2, §5.16 GR2c-e] "x IN (s1, s2, ...)"
 /// is true if x equals one, false if it equals none, unknown otherwise, and
-/// NOT IN its negation: so a null x, or a null in the list and no match,
-/// leaves the row out either way; the list has one or more values
-/// [ISO/IEC 9075-2:2023 §8.4 Format], the regression test of one refused,
-/// as SQL-92 refuses it; its values are comparable with x [SR1].
+/// NOT IN its negation, so a null x, or a null in the list and no match,
+/// leaves the row out either way. The list has one or more values
+/// [ISO/IEC 9075-2:2023 §8.4 Format]. This is the regression test of one
+/// refused, as SQL-92 refuses it. Its values are comparable with x [SR1].
 #[test]
 fn in_lists_are_any_equal_5_13() {
     let db = setup();
@@ -59,7 +59,7 @@ fn in_lists_are_any_equal_5_13() {
     assert_eq!(code(&s, "SELECT ID FROM T WHERE ID IN ()"), Code::Syntax);
 }
 
-/// Verifies: [X3.135-1986 §5.14 GR2-GR6] LIKE: `_` one character, `%` any
+/// Verifies: [X3.135-1986 §5.14 GR2-GR6] In LIKE, `_` is one character, `%` any
 /// number, others themselves, by the partitioning of GR5 with no padding,
 /// so a CHAR(6) 'ANN' matches 'ANN   ' and 'ANN%' but not 'ANN'; NOT LIKE
 /// its negation, a null value unknown either way; with an escape character
@@ -97,7 +97,7 @@ fn like_matches_patterns_5_14() {
 }
 
 /// Verifies: [X3.135-1986 §5.9 SR4d, GR6b] a quotient of exact numbers
-/// loses no leading significant digit: 1 / 3 is not 0 but 0.333333,
+/// loses no leading significant digit, so 1 / 3 is not 0 but 0.333333,
 /// 6 / 2 is 3, 1 / 4 is 0.25, -7 / 2 is -3.5, and AMT / 4 is 2.625; a
 /// divisor of 0 is a data exception [GR5].
 #[test]

@@ -1,13 +1,14 @@
 //! [ISO/IEC 9075-2:2023 §11.17, §11.18] The scope of a reference column
-//! added or dropped: ALTER TABLE … ALTER COLUMN … ADD SCOPE and DROP
+//! added or dropped, by ALTER TABLE … ALTER COLUMN … ADD SCOPE and DROP
 //! SCOPE.
 //!
 //! The column's type changes, and so does that of the column of each
 //! proper subtable of the table that corresponds to it [§11.17 GR2, §11.18
 //! GR6]. No row changes. A scope dropped takes away what dereferences the
-//! column: each routine, view, constraint, assertion and trigger that
-//! bound before and binds no more, refused under RESTRICT [§11.18 SR5] and
-//! dropped under CASCADE [GR1 to GR5] (`db/alter/depending.rs`).
+//! column. That is each routine, view, constraint, assertion and trigger
+//! that bound before and binds no more. RESTRICT refuses the drop while one
+//! is there [§11.18 SR5], and CASCADE drops them [GR1 to GR5]
+//! (`db/alter/depending.rs`).
 
 use std::sync::Arc;
 
@@ -23,10 +24,9 @@ use crate::value::DataType;
 use crate::value::types::UdtName;
 
 impl State {
-    /// [§11.17, §11.18] The scope of column `column` of
-    /// the base table `qn`, its names of schema `names`, added or dropped
-    /// as `action` says: what was taken away, and the tables whose
-    /// columns changed.
+    /// [§11.17, §11.18] The scope of column `column` of the base table `qn`,
+    /// its names of schema `names`, added or dropped as `action` says.
+    /// Returns what was taken away, and the tables whose columns changed.
     ///
     /// # Errors
     ///
@@ -50,12 +50,12 @@ impl State {
             )));
         };
         self.originally_defined(&desc, column, clause)?;
+        if matches!(action, AlterColumnAction::DropScope(_)) && r.scope.is_none() {
+            return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.18 SR1] column {column} of {qn} has no scope to drop")));
+        }
         let scope = match action {
             AlterColumnAction::AddScope(table) => {
                 Some(self.added_scope(&qualify(table, names), r.scope.is_some(), &udt_qualified(&r.referenced.name))?)
-            }
-            AlterColumnAction::DropScope(_) if r.scope.is_none() => {
-                return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.18 SR1] column {column} of {qn} has no scope to drop")));
             }
             AlterColumnAction::DropScope(_)
             | AlterColumnAction::SetDefault(_)
@@ -85,8 +85,8 @@ impl State {
     }
 
     /// [§11.17 SR2, §11.18 SR2] That `column` of `desc`, if a referenceable
-    /// table, is one of its originally-defined columns: none it inherits
-    /// from its direct supertable.
+    /// table, is one of its originally-defined columns, so not one it
+    /// inherits from its direct supertable.
     fn originally_defined(&self, desc: &TableDesc, column: &str, clause: &str) -> Result<()> {
         let Some(sup) = desc.typed.as_ref().and_then(|t| t.supertable.as_ref()) else { return Ok(()) };
         if self.catalog.table(sup).is_some_and(|s| s.column(column).is_some()) {
@@ -100,7 +100,7 @@ impl State {
 
     /// [§11.17 SR3, SR5] The scope `stn` added to a column of a reference
     /// type of the referenced type `udt`, which has one already if
-    /// `scoped`: a referenceable table of that type.
+    /// `scoped`. The scope must be a referenceable table of that type.
     fn added_scope(&self, stn: &QualifiedName, scoped: bool, udt: &QualifiedName) -> Result<UdtName> {
         if scoped {
             return Err(rule("[ISO/IEC 9075-2:2023 §11.17 SR3] the column has a scope already".to_owned()));
@@ -114,7 +114,7 @@ impl State {
 
     /// [§11.17 GR1, GR2, §11.18 GR6] Column `column` of table `qn`, and the
     /// column of each proper subtable that corresponds to it, made of type
-    /// `changed`: the tables changed.
+    /// `changed`. Returns the tables changed.
     fn rescoped(&mut self, qn: &QualifiedName, column: &str, changed: &DataType) -> Vec<QualifiedName> {
         let family: Vec<QualifiedName> = std::iter::once(qn.clone()).chain(proper_subtables(&*self.catalog, qn)).collect();
         let mut catalog = self.catalog.duplicate();
@@ -129,9 +129,9 @@ impl State {
 
     /// [§11.18 SR5, GR1 to GR5] What contains a dereference of the column
     /// whose scope was dropped, the definitions `before` it was, `read`
-    /// the tables it may read: the routines and triggers, and what
-    /// `drop_dependents_of` finds, that bound before and bind no more,
-    /// dropped if `cascade`.
+    /// the tables it may read. These are the routines and triggers, and what
+    /// `drop_dependents_of` finds, that bound before and bind no more. Each
+    /// is dropped if `cascade`.
     fn drop_dereferencing(&mut self, before: &State, read: &[QualifiedName], cascade: bool) -> Result<Dropped> {
         let routines: Vec<QualifiedName> = (self.catalog.routines().into_iter())
             .filter(|r| before.routine_binds(r).is_ok() && self.routine_binds(r).is_err())

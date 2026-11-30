@@ -1,6 +1,6 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §16.2] The routines of
-//! ST_Direction, each the engine's (`spatial::srs::direction`): the seven
-//! constructors, ST_Radians, ST_AngleNAzimuth, the nine bearing and
+//! ST_Direction, each the engine's (`spatial::srs::direction`). They are
+//! the seven constructors, ST_Radians, ST_AngleNAzimuth, the nine bearing and
 //! azimuth strings, ST_AddAngle, ST_SubtractAngle, the text and GML
 //! representations, ST_DirectionFrmTxt, ST_DirectionFrmGML and
 //! ST_OrderingCompare [§16.2.21], the function the type is ordered by.

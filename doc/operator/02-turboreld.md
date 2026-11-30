@@ -6,7 +6,7 @@
 
 ```
 turboreld (--dir PATH | --memory) [options]
-turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... user COMMAND
+turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... [--password-file FILE] user COMMAND
 turboreld --dir PATH [--keys DIR] reseal AUTH.TABLE
 turboreld --dir PATH [--keys DIR] rekey
 turboreld --dir PATH [--keys DIR] --restore TARGET [--backup ID] [--archive TARGET]
@@ -18,7 +18,8 @@ turboreld [--keys DIR] --verify-backup TARGET [--backup ID]
 |---|---|
 | `--dir PATH` | serve the database kept in the directory PATH, made if there is none |
 | `--memory` | serve a database kept nowhere, lost when the server stops |
-| `--owner NAME` | with `--memory`, or a replicated database made as its group starts ([Replication](09-replication.md)): make NAME the database's first user and owner, its password typed or read from standard input ([Users](05-users.md#the-owner-of-a-database-kept-nowhere)) |
+| `--owner NAME` | make NAME the database's first user and owner, if it has no owner as the server starts, its password typed or read from standard input or `--password-file`; a database that has an owner keeps it ([Users](05-users.md#the-owner-as-the-server-starts)) |
+| `--password-file FILE` | read the password of `--owner`, `user add` or `user password` from FILE, all of it but one line end at its close; refused if others may read it, on Unix ([Users](05-users.md#passwords-from-a-file)) |
 | `--set NAME=VALUE` | set the database's setting NAME as the server starts, kept with the database; more than once for more |
 | `--config FILE` | set the database's settings FILE gives, as `--set` does; a setting `--set` gives too is set as `--set` gives it ([Configuration files](#configuration-files)) |
 | `--log FILE` | append the diagnostics, a line of JSON each, to FILE; standard error by default |
@@ -27,34 +28,41 @@ turboreld [--keys DIR] --verify-backup TARGET [--backup ID]
 | `--help` | print the usage |
 | `--version` | print the release |
 
-`user COMMAND` manages the users of a database no server holds
-([Users](05-users.md)); `reseal AUTH.TABLE` seals a table's rows again
-through the encodings it names now, so a key it named before may be
-retired ([Encryption](07-encryption.md#retiring-a-key)); `rekey` writes
-the database's files again, at once, in the formats STORAGE.ENCODINGS
-and STORAGE.CHECKSUM_KEY name now ([The files' formats](07-encryption.md#the-files-formats)).
-`--restore` restores a backup of TARGET into PATH, a directory not there
-yet, and `--verify-backup` checks one without restoring it, the newest
-or the one `--backup` names; `--archive` and an `--until` option recover
-it to a point in time ([Backups and Recovery](10-backups.md)). The settings `--set` sets, and
-those of a `--config` file ([Configuration files](#configuration-files)), are those of
-[Settings](../appendix/c-settings.md), each set before the database is
-opened if it is read as the database opens, after if not, and kept with
-the database. A setting fixed when the database is made (TAKES_EFFECT
-CREATION, [Settings](04-settings.md#when-a-change-takes-effect)) takes
-the value given as `--dir` names a directory of no database, which it
-then makes. Of a directory that holds a database already, it may be
-given only as the database was made: so given, it changes nothing;
-given otherwise, the database is not opened, and the server does not
-start:
+The commands do these things.
+
+- `user COMMAND` manages the users of a database no server holds
+  ([Users](05-users.md)).
+- `reseal AUTH.TABLE` seals a table's rows again through the encodings
+  the table names, so a key it named before may be retired
+  ([Encryption](07-encryption.md#retiring-a-key)).
+- `rekey` writes the database's files again, at once, in the formats
+  STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name
+  ([The files' formats](07-encryption.md#the-files-formats)).
+- `--restore` restores a backup of TARGET into PATH, a directory not
+  there yet. `--verify-backup` checks a backup without restoring it.
+  Either takes the newest backup or the one `--backup` names, and
+  `--archive` and an `--until` option recover it to a point in time
+  ([Backups and Recovery](10-backups.md)).
+
+The settings `--set` sets, and those of a `--config` file, are those of
+[Settings](../appendix/c-settings.md). Each is set before the database is
+opened if it is read as the database opens, and after if not, and each is
+kept with the database.
+
+A setting fixed when the database is made (TAKES_EFFECT CREATION,
+[Settings](04-settings.md#when-a-change-takes-effect)) takes the value
+given when `--dir` names a directory of no database, which the server
+then makes. For a directory that holds a database already, it may be
+given only as the database was made, and then it changes nothing. Given
+otherwise, the database is not opened, and the server does not start.
 
 ```
 $ turboreld --dir /var/lib/turborel/main --set STORAGE.PAGE_BYTES=4096
 turboreld: cannot open /var/lib/turborel/main: SQLCODE -910 (SQLSTATE TB910): the database was created with STORAGE.PAGE_BYTES = 8192, fixed then: it cannot be 4096
 ```
 
-With `--memory`, no directory makes the database, so a setting fixed
-when it is made is refused, and the server does not start:
+With `--memory`, no directory holds the database, so a setting fixed
+when it is made is refused, and the server does not start.
 
 ```
 $ turboreld --memory --set STORAGE.PAGE_BYTES=4096
@@ -63,16 +71,18 @@ turboreld: cannot set STORAGE.PAGE_BYTES: it is fixed when a database is created
 
 ## Configuration files
 
-`--config FILE` names a file of settings, each set as the server starts
-as `--set` sets it: those read as the database opens before it opens,
-the others after, each kept with the database. It is a source of the
-database's settings, not a configuration of its own: each key names a
-setting of [Settings](../appendix/c-settings.md), each value is the
-setting's. A setting given by the file and by `--set` too is set as
-`--set` gives it: the command line wins. The options of the command
-line (`--dir`, `--log`, `--keys` and the rest) say where the database,
-its diagnostics and its keys are, not how the database behaves; they
-are not in the file.
+`--config FILE` names a file of settings. Each is set as the server
+starts, as `--set` sets it. Those read as the database opens are set
+before it opens, and the others after, and each is kept with the
+database.
+
+The file is a source of the database's settings, not a configuration of
+its own. Each key names a setting of
+[Settings](../appendix/c-settings.md), and each value is the setting's. A
+setting given by the file and by `--set` too is set as `--set` gives it,
+so the command line wins. The options of the command line, as `--dir`,
+`--log` and `--keys`, say where the database, its diagnostics and its
+keys are, not how the database behaves. They are not in the file.
 
 ```toml
 # The settings of the main database's server, set as it starts.
@@ -93,11 +103,12 @@ $ turboreld --dir /var/lib/turborel/main --config /etc/turborel/main.toml
 turboreld: listening at 127.0.0.1:7422
 ```
 
-The file is in a subset of TOML 1.0: what it reads means what TOML
+The file is in a subset of TOML 1.0, and what it reads means what TOML
 means. A setting's name is the key of the last table header and the
-pair's own key, joined by periods: `PORT = 7422` under `[SERVER]` sets
+pair's own key, joined by periods. So `PORT = 7422` under `[SERVER]` sets
 SERVER.PORT, as `SERVER.PORT = 7422` does before the first header. A
-name is in any case, as setting names are. A value is
+name is in any case, as setting names are. A value is written in one of
+these forms.
 
 | Written | Is |
 |---|---|
@@ -107,7 +118,7 @@ name is in any case, as setting names are. A value is
 | `true`, `false` | ON, OFF |
 | `["a", 'b']` | the strings joined by commas, `a,b`, for a setting that takes a list, as SERVER.HOST and STORAGE.ENCODINGS do; `[]` for none |
 
-In the notation of SQL's standard, the subset is:
+In the notation of SQL's standard, the subset is this.
 
 ```
 <configuration file> ::= [ <line> [ { <newline> <line> }... ] ]
@@ -141,20 +152,21 @@ In the notation of SQL's standard, the subset is:
 ```
 
 A `<basic character>` is any character but a double quote, a reverse
-solidus, and a control character other than tab; a `<literal
-character>` any but a quote and such a control character; a `<comment
-character>` any but such a control character and a newline. A string is
-on one line; a string of an array holds no comma. A `<hex digit>4` is
+solidus, and a control character other than tab. A `<literal character>`
+is any but a quote and such a control character. A
+`<comment character>` is any but such a control character and a newline.
+A string is on one line, and a string of an array holds no comma. A `<hex digit>4` is
 four hexadecimal digits, of a Unicode scalar value. A leading byte order
 mark is passed over.
 
-Refused, with the rest of TOML: multi-line strings, integers other than
-decimal, infinite and not-a-number floats, dates and times, arrays of
-anything but strings, inline tables, and arrays of tables. A setting
-given twice, or a table header, is refused too. The file is read, and
-each of its keys checked to name a setting, before any setting is set;
-what is wrong is told with the file's path, line and column, and the
-server does not start:
+The rest of TOML is refused. That covers multi-line strings, integers
+other than decimal, infinite and not-a-number floats, dates and times,
+arrays of anything but strings, inline tables, and arrays of tables. A
+setting or a table header given twice is refused too.
+
+The file is read, and each of its keys checked to name a setting, before
+any setting is set. What is wrong is told with the file's path, line and
+column, and the server does not start.
 
 ```
 $ turboreld --dir /var/lib/turborel/main --config /etc/turborel/main.toml
@@ -162,7 +174,7 @@ turboreld: /etc/turborel/main.toml:3:1: no setting is named STORAGE.NO_SUCH
 ```
 
 A value its setting does not take is told the same way, as `--set`'s
-is: `/etc/turborel/main.toml:1:1: cannot set SERVER.WORKERS: ...`.
+is, as in `/etc/turborel/main.toml:1:1: cannot set SERVER.WORKERS: ...`.
 
 ## Starting and stopping
 
@@ -172,16 +184,17 @@ turboreld: listening at 0.0.0.0:7422
 ```
 
 The server opens the database, recovering it if it stopped without
-closing ([Databases](03-databases.md)), and says where it listens once it
-takes connections, which the diagnostics tell too, as `listening`, before
-it says so. By then it hears SIGHUP, SIGTERM and Ctrl-C too
-([Signals](#signals)), so a supervisor may rotate the log, or stop the
-server cleanly, as soon as it is told. By
-default it listens at 127.0.0.1, port 7422: only clients of its own
-machine reach it, and each proves it is a user.
+closing ([Databases](03-databases.md)). Once it takes connections it
+says where it listens, and the diagnostics tell it first, as `listening`.
+By then it hears SIGHUP, SIGTERM and Ctrl-C ([Signals](#signals)), so a
+supervisor may rotate the log, or stop the server cleanly, as soon as it
+is told.
 
-One server holds a database at a time: another started on the same
-directory, or a user command, is refused while one does:
+By default the server listens at 127.0.0.1, port 7422. Only clients of
+its own machine reach it, and each proves it is a user.
+
+One server holds a database at a time. Another server started on the
+same directory, or a user command, is refused while one does.
 
 ```
 turboreld: cannot open /var/lib/turborel/main: SQLCODE -915 (SQLSTATE TB915): /var/lib/turborel/main/lock is locked: another process, or another database of this one, holds it
@@ -189,23 +202,24 @@ turboreld: cannot open /var/lib/turborel/main: SQLCODE -915 (SQLSTATE TB915): /v
 
 ## Signals
 
-Ctrl-C, or SIGTERM on Unix, stops the server: it takes no new
-connections, each connection finishes the statement it runs, its
-transaction rolled back, and the database is closed cleanly, which the
-diagnostics tell as `stopping`, then `closed`. The replies of the
-request a connection runs are sent whole before it closes; a request
-its client sent behind it is not run, and the client is told:
+Ctrl-C, or SIGTERM on Unix, stops the server. It takes no new
+connections. Each connection finishes the statement it runs, and its
+transaction is rolled back. The database is then closed cleanly, which
+the diagnostics tell as `stopping`, then `closed`. The replies of the
+request a connection runs are sent whole before it closes. A request its
+client sent behind that one is not run, and the client is told so.
 
 ```
 turborel: SQLCODE -919 (SQLSTATE 08006): the server is stopping
 ```
 
 A statement that runs on is given SERVER.SHUTDOWN_TIMEOUT_MS, 30,000
-milliseconds by default, 0 for no limit. Past it, or at a second Ctrl-C
-or SIGTERM, the server hurries, told as `stop_hurried`: the statement
-each session runs is cancelled, as a client's cancel does, every
-connection is closed, its transaction rolled back, and the database is
-then closed cleanly as before:
+milliseconds by default, or 0 for no limit. Past it, or at a second
+Ctrl-C or SIGTERM, the server hurries, which the diagnostics tell as
+`stop_hurried`. The statement each session runs is cancelled, as a
+client's cancel does. Every connection is closed, its transaction rolled
+back, and the database is then closed cleanly. Here the server is
+started with a timeout of five seconds.
 
 ```
 $ turboreld --dir /var/lib/turborel/main --set SERVER.SHUTDOWN_TIMEOUT_MS=5000
@@ -213,25 +227,27 @@ turboreld: listening at 127.0.0.1:7422
 ```
 
 A server killed without closing, as by SIGKILL or a crash, loses no
-committed transaction: the database is recovered as it is next opened.
+committed transaction. The database is recovered as it is next opened.
 
-SIGHUP, on Unix, opens the `--log` file again: a log rotation moves the
-file away, then sends SIGHUP, and the lines after go to a new file at
-the same path, made the server's user's alone
-([Diagnostics](08-diagnostics.md#rotating-the-log)). It takes TLS's
-certificate, key and client authorities again from their files too, so
+SIGHUP, on Unix, opens the `--log` file again. A log rotation moves the
+file away, then sends SIGHUP, and the lines after go to a new file at the
+same path, readable by the server's user alone
+([Diagnostics](08-diagnostics.md#rotating-the-log)). SIGHUP also takes
+TLS's certificate, key and client authorities again from their files, so
 a certificate renewed in place secures the connections after
 ([TLS](06-network.md#tls)). It does not stop the server. Windows has no
-such signal: there, a log is rotated with the server stopped, and TLS's
+such signal. There a log is rotated with the server stopped, and TLS's
 files are taken again as their settings change.
 
-The server's threads are named `turborel-server-<n>`: its I/O threads,
-one for every two processors, and the threads statements run on, made as
-they are needed, at most SERVER.WORKERS running a statement at once.
-Others wait on a client for its next request, as long as a second, which
-they read themselves, up to 1024 of them, and run no statement while
-they wait. The database's own
-are `turborel-checkpoint`, `turborel-maintenance`, `turborel-log-sync`,
-`turborel-read-ahead` and `turborel-assertion-totals`, and a plug-in's
-`turborel-<kind>`
+The server's threads are named `turborel-server-<n>`. They are its I/O
+threads, one for every two processors, and the threads statements run
+on, made as they are needed, with at most SERVER.WORKERS running a
+statement at once. Others, up to 1,024, wait as long as a second on a
+client for its next request, which they read themselves, and run no
+statement while they wait. The thread that writes the diagnostics is
+`turborel-server-log`.
+
+The database's own threads are `turborel-checkpoint`,
+`turborel-maintenance`, `turborel-log-sync`, `turborel-read-ahead` and
+`turborel-assertion-totals`. A plug-in's is `turborel-<kind>`
 ([Background work](03-databases.md#background-work)).

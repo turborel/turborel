@@ -1,23 +1,23 @@
-//! How fast GRAPH_TABLE queries run on a social network shaped as LDBC
-//! SNB's is: people who know each other, the number each knows of a
-//! power-law distribution, a few forums, posts and comments, who created
-//! each (HAS_CREATOR), what each comment replies to (REPLY_OF) and who
-//! likes which post (LIKES); a property graph over tables, made of a fixed
-//! seed, of 1,000 people a unit of scale. Measured through SQL: friends
-//! one and two KNOWS away (rigid patterns), friends of friends filtered by
-//! city and birth year, ANY SHORTEST between two people, ANY SHORTEST from
-//! the people of a city, many starts at once, and TRAIL of one to three
-//! edges within MAX_PATH_LENGTH; and the rigid patterns joined: KNOWS
-//! walked back from one person, every walk of one or two KNOWS, and the
-//! KNOWS triangles of every person; and friends one and two away in
-//! PLAIN, a TRUSTED graph whose copy of KNOWS has no adjacency index, so
-//! its 2 joins of one whole scan are joined and its 8 of two searched
-//! (RULES.md D147, R-BENCH-1).
+//! How fast GRAPH_TABLE queries run on a social network. People know each
+//! other, and the number each knows follows a power law. There are a few
+//! forums, posts and comments, who created each (HAS_CREATOR), what each
+//! comment replies to (REPLY_OF) and who likes which post (LIKES). It is a
+//! property graph over tables, made of a fixed seed, of 1,000 people a
+//! unit of scale. The cases run through SQL. They find friends one and two
+//! KNOWS away (rigid patterns), friends of friends filtered by city and
+//! birth year, ANY SHORTEST between two people, ANY SHORTEST from the
+//! people of a city with many starts at once, and TRAIL of one to three
+//! edges within MAX_PATH_LENGTH. The rigid patterns are also joined. KNOWS
+//! is walked back from one person, every walk of one or two KNOWS is
+//! found, and so are the KNOWS triangles of every person. Last, friends one
+//! and two away are found in PLAIN, a TRUSTED graph whose copy of KNOWS has
+//! no adjacency index, so its 2 joins of one whole scan are joined and its
+//! 8 of two searched (RULES.md D147, R-BENCH-1).
 //!
-//! The scale is `SCALE_VAR`, 1 if unset; `WORKLOAD_VAR` runs one workload
-//! alone. Each workload's rows are summed
-//! into a checksum, printed before it is measured, that does not depend
-//! on their order, so a change to the search is seen not to change them.
+//! The scale is `SCALE_VAR`, 1 if unset, and `WORKLOAD_VAR` runs one
+//! workload alone. Each workload's rows are summed into a checksum, printed
+//! before it is measured, that does not depend on their order, so a change
+//! to the search is seen not to change them.
 
 #![allow(
     clippy::cast_precision_loss,
@@ -31,9 +31,10 @@ use std::env;
 
 use super::harness::{Bench, Case, note, scatter};
 use turborel::db::{Database, Session};
+use turborel::hash::xxhash::xxh3_64;
 use turborel::params::Params;
 
-/// The variable of the scale: thousands of people.
+/// The variable of the scale, in thousands of people.
 pub const SCALE_VAR: &str = "TURBOREL_BENCH_SOCIAL_SCALE";
 /// The variable naming the one workload run, by a part of its name;
 /// every workload if unset.
@@ -82,7 +83,7 @@ const GRAPH: &str = "CREATE PROPERTY GRAPH SOCIAL
 /// First names people are given.
 const NAMES: [&str; 8] = ["Ada", "Bo", "Chen", "Dana", "Emil", "Fay", "Gus", "Hana"];
 
-/// A seeded sequence: splitmix64, the same on every run.
+/// A seeded sequence, splitmix64, the same on every run.
 struct Seeded(u64);
 
 impl Seeded {
@@ -99,7 +100,7 @@ impl Seeded {
         self.next() % n.max(1)
     }
 
-    /// A number in `0..n`, small ones far likelier: a power law's.
+    /// A number in `0..n`, small ones far likelier, as a power law draws.
     fn skewed(&mut self, n: u64) -> u64 {
         let u = (self.next() >> 11) as f64 / (1_u64 << 53) as f64;
         ((u * u * u) * n as f64) as u64 % n.max(1)
@@ -113,10 +114,10 @@ fn insert(s: &Session, table: &str, rows: &[String]) {
     }
 }
 
-/// The KNOWS edges of `people` people: person p knows a number of people
-/// falling as a power of its rank, the people it knows chosen likelier
-/// among the first, as the well connected are; no one knows itself, and
-/// no one twice.
+/// The KNOWS edges of `people` people. Person p knows a number of people
+/// falling as a power of its rank. The people it knows are chosen likelier
+/// among the first, as the well connected are. No one knows itself, and no
+/// one twice.
 fn knows(rng: &mut Seeded, people: u64) -> Vec<String> {
     let mut seen = HashSet::new();
     let mut rows = Vec::new();
@@ -178,19 +179,14 @@ fn database(people: u64) -> Database {
     db
 }
 
-/// FNV-1a of `text`.
-fn fnv(text: &str) -> u64 {
-    text.bytes().fold(0xCBF2_9CE4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3))
-}
-
-/// The rows of `sql`, fetched: how many, and the sum of their hashes.
+/// The rows of `sql`, fetched, as how many and the sum of their hashes.
 fn summed(s: &Session, sql: &str) -> (u64, u64) {
     let mut cursor = s.open_cursor(sql).unwrap();
     let (mut rows, mut sum) = (0_u64, 0_u64);
     while let Some(row) = cursor.fetch().unwrap() {
         let text: Vec<String> = row.iter().map(|v| v.to_string().trim().to_owned()).collect();
         rows += 1;
-        sum = sum.wrapping_add(fnv(&text.join("|")));
+        sum = sum.wrapping_add(xxh3_64(text.join("|").as_bytes()));
     }
     s.commit().unwrap();
     (rows, sum)
@@ -269,10 +265,10 @@ pub fn workloads(bench: &Bench) {
     planned(bench, &s, &from);
 }
 
-/// A TRAIL of 1 to 3 edges, searched, and the workloads a rigid
-/// pattern's join plan answers (RULES.md D147, D148): an edge walked
-/// back, a small quantifier unrolled, and a cycle; each from `from` where
-/// it starts from a person, in `s`.
+/// A TRAIL of 1 to 3 edges, searched, and the workloads a rigid pattern's
+/// join plan answers (RULES.md D147, D148). These are an edge walked back,
+/// a small quantifier unrolled, and a cycle, each from `from` where it
+/// starts from a person, in `s`.
 fn planned(bench: &Bench, s: &Session, from: &[u64]) {
     let of = |starts: &[u64], sql: &dyn Fn(u64) -> String| starts.iter().map(|&p| sql(p)).collect::<Vec<_>>();
     let trails = of(from, &|p| {

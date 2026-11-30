@@ -2,22 +2,23 @@
 
 [Contents](README.md)
 
-A predicate is true, false or **unknown**: unknown where a null makes
+A predicate is true, false or unknown. It is unknown where a null makes
 the answer unknown. A WHERE, a HAVING, an ON, a CHECK or a WHEN keeps a
-row only where its condition is true; a CHECK refuses a row only where
-its condition is false. The examples are of the table STAFF of
-[Value Expressions](04-expressions.md): Ada, ENG, 7200; Grace, ENG,
-8100; Edsger, OPS, 5400; and Barbara, of no department or salary.
+row only where its condition is true, and a CHECK refuses a row only
+where its condition is false. The examples are of the table STAFF of
+[Value Expressions](04-expressions.md), of the rows (Ada, ENG, 7200),
+(Grace, ENG, 8100), (Edsger, OPS, 5400), and Barbara, of no department
+or salary.
 
 ## Comparison
 
 `=`, `<>`, `<`, `>`, `<=` and `>=` compare two values of comparable
-types: numbers with numbers, strings with strings, datetimes of the same
-fields, intervals of one class. A comparison with a null is unknown.
+types. Those are numbers with numbers, strings with strings, datetimes
+of the same fields, and intervals of one class. A comparison with a null is unknown.
 Strings compare as if the shorter were padded with spaces.
 
-Rows of values compare too, `(a, b) = (x, y)`: equal if each pair is;
-ordered by the first pair that differs.
+Rows of values compare too, `(a, b) = (x, y)`. They are equal if each
+pair is, and ordered by the first pair that differs.
 
 ```sql
 SELECT ID FROM STAFF WHERE SALARY > 7000 ORDER BY ID;
@@ -42,7 +43,8 @@ Barbara's null salary is neither above 7000 nor not.
 
 ## BETWEEN
 
-`x BETWEEN a AND b` is `x >= a AND x <= b`; NOT BETWEEN its negation.
+`x BETWEEN a AND b` is `x >= a AND x <= b`, and NOT BETWEEN is its
+negation.
 
 ```sql
 SELECT ID FROM STAFF WHERE SALARY BETWEEN 5000 AND 7500 ORDER BY ID;
@@ -58,9 +60,9 @@ SELECT ID FROM STAFF WHERE SALARY BETWEEN 5000 AND 7500 ORDER BY ID;
 
 ## IN
 
-`x IN (a, b, ...)` is true if x equals one of the values; `x IN
+`x IN (a, b, ...)` is true if x equals one of the values, and `x IN
 (subquery)` if it equals one of the subquery's. NOT IN is its
-negation: unknown if x equals none and one of them is null.
+negation, and is unknown if x equals none and one of them is null.
 
 ```sql
 SELECT ID FROM STAFF WHERE DEPT IN ('OPS', 'HR') ORDER BY ID;
@@ -75,9 +77,9 @@ SELECT ID FROM STAFF WHERE DEPT IN ('OPS', 'HR') ORDER BY ID;
 
 ## LIKE
 
-`s LIKE pattern [ESCAPE c]` matches a string against a pattern: `_`
-any one character, `%` any characters, none among them; the escape
-character before one of them, or itself, takes it as written. The
+`s LIKE pattern [ESCAPE c]` matches a string against a pattern. In the
+pattern `_` is any one character, and `%` any characters, or none. The
+escape character before one of them, or itself, takes it as written. The
 pattern is matched to the whole string, case and spaces as they are.
 
 ```sql
@@ -127,13 +129,17 @@ VALUES (CASE WHEN X'0A250B' LIKE X'0A215F25' ESCAPE X'21' THEN 'yes' ELSE 'no' E
 ## LIKE_REGEX
 
 `s LIKE_REGEX pattern [FLAG flag]` is true if some part of s matches an
-XQuery regular expression; `NOT LIKE_REGEX` if none does. Unlike LIKE,
-the pattern need not match the whole string: `^` and `$` anchor it at
-the ends. The flag is letters, each turning an option on: `i` ignores
-case, `s` lets `.` match a newline, `m` makes `^` and `$` match at each
-line, `x` ignores white space in the pattern, and `q` takes every
-character of the pattern as itself. The pattern and flag may come from
-columns or parameters. It is unknown if any operand is null.
+XQuery regular expression, and `NOT LIKE_REGEX` if none does. Unlike
+LIKE, the pattern need not match the whole string, and `^` and `$`
+anchor it at the ends. The flag is letters, each turning an option on:
+
+- `i` ignores case.
+- `s` lets `.` match a newline.
+- `m` makes `^` and `$` match at each line.
+- `x` ignores white space in the pattern.
+- `q` takes every character of the pattern as itself.
+
+The pattern and flag may come from columns or parameters. It is unknown if any operand is null.
 
 ```sql
 SELECT ID FROM STAFF WHERE NAME LIKE_REGEX '^[AE]' ORDER BY ID;
@@ -162,6 +168,91 @@ CASE_INSENSITIVE column needs the flag `i`. A newline is any of LF, VT,
 FF, CR, NEL, LINE SEPARATOR, PARAGRAPH SEPARATOR and CRLF, which counts
 as one. [Limits](../appendix/d-limits.md) gives the size a pattern may
 have.
+
+## SIMILAR
+
+`s SIMILAR TO pattern [ESCAPE c]` is true if the whole of s is one of
+the strings the pattern describes; NOT SIMILAR is its negation. As in
+LIKE, `_` is any one character and `%` any characters. `|` separates
+choices, parentheses group, and `*`, `+` and `?` after a part take it
+any number of times, once or more, or once at most. `{m}`, `{m,}` and
+`{m,n}` take it m times, m times or more, or m to n times, m being 1
+or more. A bracket is one character, of those it lists, as `[a-z0-9]`,
+of those it does not list after a `^`, as `[^0-9]`, or of its first
+list but not the second, as `[a-z^aeiou]`. `[:ALPHA:]`, `[:UPPER:]`,
+`[:LOWER:]`, `[:DIGIT:]`, `[:ALNUM:]`, `[:SPACE:]` and `[:WHITESPACE:]`
+in a bracket are those sets of characters, ALPHA of the letters A to Z
+of either case. The escape character before one of
+`[ ] ( ) | ^ - + * _ % ? {` or itself takes it as written. The pattern
+may come from a column or a parameter, and SIMILAR is unknown if any
+operand is null.
+
+```sql
+SELECT ID FROM STAFF WHERE NAME SIMILAR TO '(Ada|Grace)' ORDER BY ID;
+SELECT ID FROM STAFF WHERE NAME SIMILAR TO '[A-E]%[^e]a' ORDER BY ID;
+SELECT ID FROM STAFF WHERE DEPT NOT SIMILAR TO 'E{1}N_';
+SELECT ID FROM STAFF WHERE NAME SIMILAR TO 'a{0}';
+```
+
+```
+           ID
+--------------
+            1
+            2
+(2 rows)
+           ID
+--------------
+            1
+            4
+(2 rows)
+           ID
+--------------
+            3
+(1 row)
+turborel: SQLCODE -301 (SQLSTATE 2201B): the pattern of SIMILAR is not a regular expression: a <low value> is a positive integer, not 0 (at character 4) [ISO/IEC 9075-2:2023 §8.6 GR2]
+```
+
+A string is similar to a pattern if it equals one of the pattern's
+strings under its collation. Under one of PAD SPACE, the default's,
+spaces at the end count for nothing, so `'ab  '` is similar to `'ab'`
+and `'ab'` to `'ab  '`, and a CHAR column's padding matches. So too
+`'Edsger'` is similar to `'%[^r]'`, as `'Edsger '` is one of its
+strings and equals `'Edsger'`. Under
+UCS_BASIC or SQL_TEXT of NO PAD they count. A range of a bracket is of
+the characters whose code points lie between its ends, so SIMILAR is
+refused under any other collation (SQLCODE -103). A pattern that is no
+regular expression is SQLSTATE 2201B, an escape not of one character
+22019, an escape that is one of the characters the pattern gives a
+meaning written alone 2200C, and the escape `:` in a pattern of a
+`[:name:]` 2200B. A match value of a large object is matched as it is
+read, however long; a pattern or escape longer than 262,144 octets is
+refused (SQLSTATE 0A000).
+
+## IS NORMALIZED
+
+`s IS [NOT] [NFC | NFD | NFKC | NFKD] NORMALIZED` is true if s is in the
+Unicode normalization form named, NFC if none is, false if it is not,
+and unknown if s is null. NFC holds each letter and its accents composed
+as one character where Unicode has one, NFD each decomposed; NFKC and
+NFKD also replace each compatibility character, as the ligature `ﬁ`, by
+the characters it stands for. IS NOT NORMALIZED is the negation. A
+large object longer than 262,144 octets is refused (SQLSTATE 0A000).
+
+```sql
+SELECT COUNT(*) FROM STAFF WHERE NAME IS NORMALIZED;
+VALUES ('café' IS NORMALIZED, 'café' IS NFD NORMALIZED, 'ﬁ' IS NFC NORMALIZED, 'ﬁ' IS NOT NFKC NORMALIZED);
+```
+
+```
+
+----------------------
+                    4
+(1 row)
+       |       |       |
+-------+-------+-------+-------
+ TRUE  | FALSE | TRUE  | TRUE
+(1 row)
+```
 
 ## JSON_EXISTS
 
@@ -198,8 +289,9 @@ the second row.
 
 `s [FORMAT JSON] IS [NOT] JSON [VALUE | ARRAY | OBJECT | SCALAR] [WITH
 UNIQUE [KEYS] | WITHOUT UNIQUE [KEYS]]` is true if the character string
-s is JSON text of the kind named, any kind, VALUE, if none is: an array,
-an object, or a scalar, which is neither. It is false of text of
+s is JSON text of the kind named, or of any kind, VALUE, if none is
+named. The kinds are an array, an object, and a scalar, which is
+neither. It is false of text of
 another kind or no JSON text, and WITH UNIQUE KEYS of an object with two
 members of one name. It is unknown if s is null. IS NOT JSON is its
 negation.
@@ -220,7 +312,7 @@ A CHECK constraint may hold it, as `CHECK (DOC IS JSON OBJECT)`.
 
 ## NULL
 
-`x IS NULL` is true if x is null; `IS NOT NULL` if it is not. It is
+`x IS NULL` is true if x is null, and `IS NOT NULL` if it is not. It is
 never unknown. Of a row of values, IS NULL is true if each value is
 null, IS NOT NULL if none is.
 
@@ -270,7 +362,7 @@ it as on `a = b`, a null key joining a null key.
 ## Quantified comparison
 
 `x op ALL (subquery)` is true if the comparison is true of every row of
-the subquery, and of none; `x op ANY (subquery)`, or SOME, if it is
+the subquery, and of none. `x op ANY (subquery)`, or SOME, is true if it is
 true of one. ANY or SOME before anything but a subquery is the set
 function of truth values, so `x = ANY(y)` compares x with it.
 
@@ -315,7 +407,7 @@ SELECT ID FROM STAFF S WHERE EXISTS (SELECT * FROM STAFF T WHERE T.DEPT = S.DEPT
 `UNIQUE (subquery)` is true if no two rows of the subquery are equal,
 rows with a null not counting. `UNIQUE NULLS DISTINCT (subquery)` is the
 same. `UNIQUE NULLS NOT DISTINCT (subquery)` counts them too, a null
-equal to a null: it is false if two rows are equal but for nulls in the
+equal to a null. It is false if two rows are equal but for nulls in the
 same columns, two rows all null among them.
 
 ```sql
@@ -356,9 +448,9 @@ SELECT COUNT(*) FROM STAFF
 
 `row MATCH [UNIQUE] [PARTIAL | FULL] (subquery)` is true if the row
 matches a row of the subquery, and with UNIQUE exactly one. With
-neither PARTIAL nor FULL, a row with a null matches; FULL, a row all
-null, and one of no null that equals a row; PARTIAL, a row whose values
-not null equal a row's. It is never unknown. It is the test a foreign
+neither PARTIAL nor FULL, a row with a null matches. With FULL, a row
+all null matches, and one of no null that equals a row. With PARTIAL, a
+row matches whose values not null equal a row's. It is never unknown. It is the test a foreign
 key makes of its MATCH.
 
 ```sql
@@ -377,7 +469,7 @@ SELECT ID FROM STAFF WHERE (DEPT) MATCH FULL (SELECT DEPT FROM STAFF WHERE ID = 
 ## OVERLAPS
 
 `(start1, end1) OVERLAPS (start2, end2)` is true if two periods of time
-share an instant; each period's end may be given as an interval from its
+share an instant. Each period's end may be given as an interval from its
 start.
 
 ```sql
@@ -492,11 +584,12 @@ SELECT N FROM ORDERS WHERE DEREF(WHAT) IS OF (ONLY ITEM);
 
 ## DOCUMENT and CONTENT
 
-`x IS DOCUMENT` is true if the [XML value](19-xml.md) x is a document: one
+`x IS DOCUMENT` is true if the [XML value](19-xml.md) x is a document, one
 document node whose children are one element, with comments and
 processing instructions beside it. `x IS CONTENT` is true if x is one
 document node, of any children. Each is unknown if x is null, and takes
-NOT. The operand is one XML value, else SQLCODE -103.
+NOT. The operand is one XML value, or the statement is refused with
+SQLCODE -103.
 
 ```sql
 CREATE TABLE PAGES (ID INTEGER, BODY XML);
@@ -529,7 +622,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): IS DOCUMENT tests an XML value, not a v
 ## Search conditions
 
 Predicates are joined by AND, OR and NOT, NOT binding tightest, then
-AND; parentheses group. Of true, false and unknown:
+AND, and parentheses group. Of true, false and unknown:
 
 | a | b | a AND b | a OR b | NOT a |
 |---|---|---|---|---|
@@ -572,5 +665,5 @@ value of any other type there is refused, SQLCODE -103. A condition is
 also a value ([Value Expressions](04-expressions.md#conditions-as-values)),
 so `(SALARY > 7000) IS NULL` is true where the comparison is unknown.
 
-The standard: ISO/IEC 9075:1992 §8.1–§8.12; X3.135-1986 §5.10–§5.18;
-ISO/IEC 9075-2:2023 §6.46 for a BOOLEAN value as a condition.
+The standard is ISO/IEC 9075:1992 §8.1 to §8.12, and X3.135-1986 §5.10
+to §5.18. A BOOLEAN value as a condition is ISO/IEC 9075-2:2023 §6.46.

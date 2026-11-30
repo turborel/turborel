@@ -1,5 +1,5 @@
-//! Unit tests of a session's savepoints and savepoint levels: names at
-//! levels, replaced, released and gone back to, the limit, atomic
+//! Unit tests of a session's savepoints and savepoint levels. They cover
+//! names at levels, replaced, released and gone back to, the limit, atomic
 //! execution contexts, and the statements run directly (RULES.md
 //! R-TEST-1, R-TEST-2).
 

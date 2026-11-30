@@ -1,8 +1,8 @@
-//! \[DESIGN\] A load given by column, as text (RULES.md D1148): parsed
-//! straight into each column's type and written as a group, its table
-//! then as a load of the same rows given as rows of text leaves it; and,
-//! where the rows break a constraint or a cell is no value of its type,
-//! refused as they are.
+//! \[DESIGN\] A load given by column, as text (RULES.md D1148). It is
+//! parsed straight into each column's type and written as a group, and
+//! leaves its table as a load of the same rows given as rows of text
+//! does. Where the rows break a constraint or a cell is no value of its
+//! type, it is refused as those rows are.
 
 use std::sync::Arc;
 
@@ -18,7 +18,7 @@ use crate::common::rows;
 /// The rows of a load.
 const ROWS: usize = 9000;
 
-/// T, of the column store in groups of 4096 rows: a key, an amount, a
+/// T, of the column store in groups of 4096 rows, of a key, an amount, a
 /// name, a day, a column the copy leaves to its default, and a CHECK.
 const TABLE: &str = "CREATE TABLE T (K INTEGER NOT NULL, AMOUNT NUMERIC(10, 2), NAME VARCHAR(12), DUE DATE, \
                      KEPT INTEGER DEFAULT 7, CHECK (AMOUNT >= 0)) USING columnstore WITH (COLUMNSTORE.GROUP_ROWS = 4096)";
@@ -71,11 +71,10 @@ fn table(s: &Session) -> (Vec<String>, bool) {
     (all, rows(s, in_tree).unwrap() == ["0"])
 }
 
-/// Verifies: [DESIGN] RULES.md D1148, D1147: rows given by column as text
+/// Verifies: [DESIGN] RULES.md D1148, D1147. Rows given by column as text
 /// go straight to groups, each column parsed into its type, the column
-/// the INSERT leaves its default, its nulls nulls; T is then as the same
-/// rows given as rows of text leave it, and as a load in parts of any
-/// size leaves it.
+/// the INSERT leaves its default, its nulls nulls. T is then as the same
+/// rows given as rows of text leave it.
 #[test]
 fn a_load_by_column_is_a_load_of_its_rows() {
     let all: Vec<_> = (0..ROWS).map(cells).collect();
@@ -100,11 +99,12 @@ fn a_load_by_column_is_a_load_of_its_rows() {
 }
 
 /// Verifies: [X3.135-1986 §6.3 GR1]; [ISO/IEC 9075:1992 §11.6 GR3,
-/// §13.8 GR4b iii]; [DESIGN] RULES.md D1148: rows given by column that
+/// §13.8 GR4b iii]; [DESIGN] RULES.md D1148. Rows given by column that
 /// break T's NOT NULL constraint or its CHECK, or a cell no value of its
-/// column's type or too long for it, are refused, as rows they are, and
-/// leave T as it was. Each part is of fewer rows than a group, so it
-/// would go by column.
+/// column's type, are refused as those rows would be, and leave T as it
+/// was. A cell too long for its column, whose cast warns, fails the
+/// execution with SQLCODE -910, so the copy inserts those rows one at a
+/// time, which tells the warning. Each part is of fewer rows than a group.
 #[test]
 fn a_load_by_column_that_breaks_a_rule_is_refused() {
     let broken = |n: usize, cell: usize, text: Option<&str>| {

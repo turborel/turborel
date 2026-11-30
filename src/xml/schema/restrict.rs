@@ -1,14 +1,14 @@
-//! Derivation by restriction [Schema2 §4.1.2.1]: the facets a step may
-//! specify [Schema2 §4.1.3, §4.1.5], each a value of its base's value
-//! space where it is one, merged with its base's facets, and the rules a
-//! restriction keeps: a fixed facet keeps its value, each facet narrows
+//! Derivation by restriction [Schema2 §4.1.2.1]. A step may specify facets
+//! [Schema2 §4.1.3, §4.1.5], each a value of its base's value space where
+//! it is one, and they are merged with its base's facets. A restriction
+//! keeps three rules. A fixed facet keeps its value, each facet narrows
 //! its base's, and the facets agree with one another [Schema2 §4.3].
 //!
-//! \[DESIGN\] RULES.md D106: a bound a step specifies replaces its base's
-//! bound on that side, inclusive or exclusive, which the rules above make
-//! no wider; so "both minInclusive and minExclusive specified for the same
-//! datatype" [Schema2 §4.3.9.4] is read, as the rule for the upper bounds
-//! [Schema2 §4.3.8.4] says, of one derivation step.
+//! \[DESIGN\] A bound a step specifies replaces its base's bound on that
+//! side, inclusive or exclusive, and the rules above make it no wider
+//! (RULES.md D106). So "both minInclusive and minExclusive specified for
+//! the same datatype" [Schema2 §4.3.9.4] is read of one derivation step,
+//! as the rule for the upper bounds [Schema2 §4.3.8.4] says.
 
 use std::cmp::Ordering;
 use std::sync::Arc;
@@ -80,8 +80,8 @@ const ORDERED: [(FacetKind, FacetKind, &[Ordering], &str); 4] = [
 
 impl SimpleType {
     /// The type derived from `base` by restriction with the facets
-    /// `specified` [Schema2 §4.1.2.1]: of `base`'s variety, its facets
-    /// `base`'s with these merged in.
+    /// `specified` [Schema2 §4.1.2.1]. It is of `base`'s variety, and its
+    /// facets are `base`'s with these merged in.
     ///
     /// # Errors
     ///
@@ -126,9 +126,9 @@ impl SimpleType {
     }
 }
 
-/// [Schema2 §4.1.3, §4.1.5, §4.3.8.4, §4.3.9.4] The facets of one step:
-/// each applicable to `base`; none but pattern and enumeration twice; not
-/// both bounds of one side.
+/// [Schema2 §4.1.3, §4.1.5, §4.3.8.4, §4.3.9.4] The facets of one step
+/// checked. Each must apply to `base`, none but pattern and enumeration
+/// may come twice, and both bounds of one side may not be given.
 fn step(base: &SimpleType, specified: &[FacetSpec]) -> Result<()> {
     let mut seen: Vec<FacetKind> = Vec::with_capacity(specified.len());
     for s in specified {
@@ -150,7 +150,7 @@ fn step(base: &SimpleType, specified: &[FacetSpec]) -> Result<()> {
     Ok(())
 }
 
-/// [Schema2 §4.3.4.2] A pattern's value, compiled: a regular expression
+/// [Schema2 §4.3.4.2] A pattern's value, compiled as a regular expression
 /// of [Schema2 Appendix F].
 fn pattern(text: &str) -> Result<Pattern> {
     let regex = Regex::schema(text).map_err(|e| invalid_type("§4.3.4.2", &format!("'{text}' is no regular expression: {e}")))?;
@@ -164,14 +164,14 @@ fn fixed(kind: FacetKind) -> crate::error::SqlError {
 }
 
 /// A bound of `kind` whose value is `literal`, of `base`'s value space,
-/// merged into `facets`, which hold `base`'s: no other than a fixed one of
-/// `base`, nor beyond a bound of `base` [Schema2 §4.3.7.4, §4.3.8.4,
-/// §4.3.9.4, §4.3.10.4]; the other bound of its side removed.
+/// merged into `facets`, which hold `base`'s. It may be no other than a
+/// fixed one of `base`, nor beyond a bound of `base` [Schema2 §4.3.7.4,
+/// §4.3.8.4, §4.3.9.4, §4.3.10.4]. The other bound of its side is removed.
 fn bound(facets: &mut Facets, base: &SimpleType, (kind, literal): (FacetKind, &str), fixed_now: bool) -> Result<()> {
     let why = || format!("'{literal}' is no value of {}", base.name);
-    // [Schema2 §4.3.7.2] a value of the base's value space, its own bounds
-    // aside, which the rules below compare it with: so a bound may restate
-    // its base's exclusive one, as they allow.
+    // [Schema2 §4.3.7.2] The value is of the base's value space, its own
+    // bounds aside, as the rules below compare it with them. So a bound may
+    // restate its base's exclusive one, as they allow.
     let mut unbounded = base.clone();
     for slot in [
         &mut unbounded.facets.max_inclusive,
@@ -199,15 +199,17 @@ fn bound(facets: &mut Facets, base: &SimpleType, (kind, literal): (FacetKind, &s
         FacetKind::MaxInclusive => (&mut facets.max_inclusive, &mut facets.max_exclusive),
         FacetKind::MaxExclusive => (&mut facets.max_exclusive, &mut facets.max_inclusive),
         FacetKind::MinExclusive => (&mut facets.min_exclusive, &mut facets.min_inclusive),
-        FacetKind::MinInclusive
-        | FacetKind::Length
+        FacetKind::MinInclusive => (&mut facets.min_inclusive, &mut facets.min_exclusive),
+        // `bound` is given the four bounds alone; another facet has no slot
+        // here to merge into.
+        FacetKind::Length
         | FacetKind::MinLength
         | FacetKind::MaxLength
         | FacetKind::Pattern
         | FacetKind::Enumeration
         | FacetKind::WhiteSpace
         | FacetKind::TotalDigits
-        | FacetKind::FractionDigits => (&mut facets.min_inclusive, &mut facets.min_exclusive),
+        | FacetKind::FractionDigits => return Ok(()),
     };
     *this = held;
     *other = None;
@@ -215,9 +217,9 @@ fn bound(facets: &mut Facets, base: &SimpleType, (kind, literal): (FacetKind, &s
 }
 
 /// A facet whose value is a count or the whiteSpace, `s`, merged into
-/// `facets`, which hold the base's: no other than a fixed one, and no
-/// wider than the base's [Schema2 §4.3.1.4, §4.3.2.4, §4.3.3.4,
-/// §4.3.6.4, §4.3.11.4].
+/// `facets`, which hold the base's. It may be no other than a fixed one,
+/// and no wider than the base's [Schema2 §4.3.1.4, §4.3.2.4, §4.3.3.4,
+/// §4.3.6.4, §4.3.11.4, §4.3.12.4].
 fn count(facets: &mut Facets, s: &FacetSpec) -> Result<()> {
     let held = |value| Some(Held { value, fixed: s.fixed });
     let kind = s.facet.kind();
@@ -242,7 +244,7 @@ fn count(facets: &mut Facets, s: &FacetSpec) -> Result<()> {
             facets.total_digits = held(n);
         }
         Facet::FractionDigits(n) => {
-            narrower(facets.fraction_digits.as_ref(), (kind, n), &[], "§4.3.12.1")?;
+            narrower(facets.fraction_digits.as_ref(), (kind, n), &[Ordering::Greater], "§4.3.12.4 fractionDigits valid restriction")?;
             facets.fraction_digits = held(n);
         }
         Facet::WhiteSpace(w) => white_space(facets, w, s.fixed)?,
@@ -256,9 +258,9 @@ fn count(facets: &mut Facets, s: &FacetSpec) -> Result<()> {
     Ok(())
 }
 
-/// Whether the count `n` of facet `kind` may replace `slot`, the base's:
-/// not if the base's is fixed and other, nor if it is in an order of
-/// `wider` to the base's, by `rule`.
+/// Whether the count `n` of facet `kind` may replace `slot`, the base's.
+/// It may not if the base's is fixed and other, nor if it is in an order
+/// of `wider` to the base's, by `rule`.
 fn narrower(slot: Option<&Held<u64>>, (kind, n): (FacetKind, u64), wider: &[Ordering], rule: &str) -> Result<()> {
     let Some(parent) = slot else { return Ok(()) };
     if parent.fixed && parent.value != n {
@@ -271,8 +273,8 @@ fn narrower(slot: Option<&Held<u64>>, (kind, n): (FacetKind, u64), wider: &[Orde
 }
 
 /// [Schema2 §4.3.6.1, §4.3.6.4 whiteSpace valid restriction] The
-/// whiteSpace `w` merged into `facets`: not other than a fixed one, nor
-/// preserve or replace over collapse, nor preserve over replace.
+/// whiteSpace `w` merged into `facets`. It may not be other than a fixed
+/// one, nor preserve or replace over collapse, nor preserve over replace.
 fn white_space(facets: &mut Facets, w: WhiteSpace, fixed_now: bool) -> Result<()> {
     if let Some(parent) = &facets.white_space {
         if parent.fixed && parent.value != w {
@@ -290,9 +292,9 @@ fn white_space(facets: &mut Facets, w: WhiteSpace, fixed_now: bool) -> Result<()
 }
 
 /// [Schema2 §4.3.1.4, §4.3.2.4, §4.3.7.4 to §4.3.10.4, §4.3.12.4] The
-/// facets of one type agree: length not with minLength or maxLength;
-/// minLength no more than maxLength; each lower bound below or at each
-/// upper one; fractionDigits no more than totalDigits.
+/// facets of one type agree. Length is not with minLength or maxLength,
+/// minLength is no more than maxLength, each lower bound is below or at
+/// each upper one, and fractionDigits is no more than totalDigits.
 fn agree(facets: &Facets) -> Result<()> {
     if facets.length.is_some() && (facets.min_length.is_some() || facets.max_length.is_some()) {
         return Err(invalid_type("§4.3.1.4 length and minLength or maxLength", "both are facets of the type"));

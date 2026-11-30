@@ -1,15 +1,15 @@
-//! What a workload's terminal speaks to: a session in this process, or a
-//! connection to a server (the protocol mode, an example of the server's
-//! crate). Each statement is prepared once and executed with new values,
-//! as the drivers the workloads follow use them; one that `ends` the
-//! transaction commits it once it succeeds and rolls it back if it fails,
-//! in the same request, as the protocol's ends flag does.
+//! What a workload's terminal speaks to. It is a session in this process,
+//! or a connection to a server (the protocol mode, an example of the
+//! server's crate). Each statement is prepared once and executed with new
+//! values, as the drivers the workloads follow use them. One that `ends`
+//! the transaction commits it once it succeeds and rolls it back if it
+//! fails, in the same request, as the protocol's ends flag does.
 
 use turborel::db::{Database, Direct, Prepared, Session};
 use turborel::error::SqlError;
 use turborel::value::Value;
 
-/// A statement that failed: its SQLCODE, by which failures are counted.
+/// A statement that failed, with its SQLCODE, by which failures are counted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Failed(pub i32);
 
@@ -27,8 +27,8 @@ pub trait Client {
     /// Prepares `sql`.
     fn prepare(&mut self, sql: &str) -> Result<Self::Statement, Failed>;
 
-    /// Executes `statement` with `values`, its rows read to the end: how
-    /// many rows it gave, 0 for a statement that is no query.
+    /// Executes `statement` with `values`, its rows read to the end, and
+    /// gives how many rows it gave, 0 for a statement that is no query.
     fn execute(&mut self, statement: &Self::Statement, values: &[Value], ends: bool) -> Result<u64, Failed>;
 
     /// Runs `sql` as direct SQL, a query's rows returned.

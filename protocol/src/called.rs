@@ -1,11 +1,12 @@
-//! \[DESIGN\] Parameter modes (RULES.md D978): with `parameter-modes`, a
+//! \[DESIGN\] Parameter modes (RULES.md D978). With `parameter-modes`, a
 //! Prepared of a CALL of an SQL-invoked procedure carries, in its tail,
 //! the procedure's specific name and each of the statement's `?`s, in the
-//! order written: the mode and ordinal position of the parameter whose
-//! argument holds it, and its type [ISO/IEC 9075-2:2023 §20.10 GR7e]. Its
-//! head's parameters are the input ones alone, those an Execute gives
-//! values for, as ever; the output ones' values come back as the row its
-//! columns describe. A Prepared of any other statement has no such field.
+//! order written. Each `?` has the mode and ordinal position of the
+//! parameter whose argument holds it, and its type [ISO/IEC 9075-2:2023
+//! §20.10 GR7e]. Its head's parameters are the input ones alone, those an
+//! Execute gives values for, as ever. The output ones' values come back as
+//! the row its columns describe. A Prepared of any other statement has no
+//! such field.
 //!
 //! ```text
 //! 20 called     the specific name's schema and name, strings; count u32,
@@ -24,8 +25,8 @@ use crate::declared::read_declared;
 use crate::fields::{counted, parameter, put_count, put_parameter};
 use crate::tail::{CALLED, DECLARED, Tail};
 
-/// \[DESIGN\] RULES.md D978: what a Prepared of a CALL tells of the
-/// procedure it invokes and of its `?`s.
+/// \[DESIGN\] What a Prepared of a CALL tells of the procedure it invokes
+/// and of its `?`s (RULES.md D978).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Called {
     /// [ISO/IEC 9075-2:2023 §20.10 GR7e vi] The procedure's specific name.
@@ -60,8 +61,8 @@ fn called_parameter(r: &mut Reader<'_>) -> Result<DynamicParameter> {
     Ok(DynamicParameter { mode, ordinal: Some(ordinal), data_type: parameter(r)? })
 }
 
-/// The tail of a Prepared: its declared types given to `columns`, one for
-/// each or none, and what it tells of a CALL, if it does.
+/// Reads the tail of a Prepared. Its declared types go to `columns`, one
+/// for each or none, and what it tells of a CALL, if anything, is returned.
 pub(crate) fn prepared_tail(r: &mut Reader<'_>, columns: &mut [Column]) -> Result<Option<Called>> {
     let mut tail = Tail::new();
     let mut called = None;

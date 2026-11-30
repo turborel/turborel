@@ -1,6 +1,6 @@
 //! Spilling of what a data-changing statement did, kept for its
 //! constraints' checks at its end, and of the checks of deferred
-//! constraints, kept until they are made (RULES.md D38): held past
+//! constraints, kept until they are made (RULES.md D38). Held past
 //! MEMORY.WORK_BYTES in spill areas, every constraint's outcome as it is in
 //! memory.
 
@@ -10,11 +10,11 @@ use turborel::error::Code;
 use crate::common::{Counted, sorted, spill_bytes};
 use crate::spilling::{SMALL, bytes};
 
-/// Rows of each table but P and H: some thousands, each with a long
+/// Rows of each table but P and H, some thousands, each with a long
 /// string, many times the smallest work area.
 const ROWS: i64 = 3000;
 
-/// What a statement came to: done, or its error's code and message.
+/// What a statement came to, done, or its error's code and message.
 type Outcome = Result<(), (Code, String)>;
 
 /// The outcome of running `sql` in `s`.
@@ -23,7 +23,7 @@ fn outcome(s: &Session, sql: &str) -> Outcome {
 }
 
 /// Schema S, spilling to a counted provider, its work areas the smallest
-/// if `small`, and a session of it: P (K PRIMARY KEY) of rows 0 and 1; C,
+/// if `small`, and a session of it. P (K PRIMARY KEY) holds of rows 0 and 1; C,
 /// of `ROWS` rows, half referencing each row of P, deleted with it (ON
 /// DELETE CASCADE); H, one row, referencing P's row 1 (NO ACTION); Q, of
 /// `ROWS` rows, K its PRIMARY KEY, V UNIQUE and CHECK (V >= 0); and D, of
@@ -65,11 +65,11 @@ fn database(small: bool) -> (Database, Counted, Session) {
 }
 
 /// Verifies: [DESIGN] RULES.md D38 [ISO/IEC 9075:1992 §10.6 GR3, §11.8 GR2,
-/// GR5]. Regression test (R-TEST-7): what a statement did, each row's id
+/// GR5]. Regression test (R-TEST-7). What a statement did, each row's id
 /// and the old values of those deleted, was held in memory for the checks
 /// at its end. With MEMORY.WORK_BYTES at its least, a DELETE of one row whose
 /// referential action deletes thousands holds them in a spill area, and
-/// ends as it does in memory: done, the rows deleted with it; or, a NO
+/// ends as it does in memory. It is done, the rows deleted with it; or, a NO
 /// ACTION foreign key broken after them, refused, SQLCODE -201, and undone,
 /// every row deleted put back.
 #[test]
@@ -92,9 +92,9 @@ fn a_statements_effects_spill_and_are_checked() {
 }
 
 /// Verifies: [DESIGN] RULES.md D38 [X3.135-1986 §6.4 GR2, §8.12; ISO/IEC
-/// 9075:1992 §11.6 GR3, §11.7 GR2]: with MEMORY.WORK_BYTES at its least, an
+/// 9075:1992 §11.6 GR3, §11.7 GR2]. With MEMORY.WORK_BYTES at its least, an
 /// UPDATE, an INSERT or a DELETE of thousands of rows, its effects and
-/// their checks spilled, ends as it does in memory: a key passing through
+/// their checks spilled, ends as it does in memory. A key passing through
 /// duplicates and ending unique is done; a duplicate of a PRIMARY KEY or a
 /// UNIQUE, or a CHECK false, refused with the same condition, and undone.
 #[test]
@@ -125,11 +125,11 @@ fn a_statements_checks_spill_with_the_same_outcomes() {
 }
 
 /// Verifies: [DESIGN] RULES.md D38 [ISO/IEC 9075:1992 §10.6 GR3, §14.2
-/// GR3, §14.3 GR4, GR5a]. Regression test (R-TEST-7): the checks of a
+/// GR3, §14.3 GR4, GR5a]. Regression test (R-TEST-7). The checks of a
 /// deferred constraint waited in memory until made. With MEMORY.WORK_BYTES at
 /// its least, those of an UPDATE of thousands of rows wait in a spill
 /// area, held while the transaction runs and freed as it commits, rolls
-/// back, or they are made; and each ends as in memory: SET CONSTRAINTS
+/// back, or they are made; and each ends as in memory. SET CONSTRAINTS
 /// IMMEDIATE refused while one is false, the checks kept, and done once
 /// all hold; an immediate check refusing the statement; COMMIT rolling
 /// back, SQLSTATE 40002, while one is false.

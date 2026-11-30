@@ -21,7 +21,7 @@ DROP VECTOR DISTANCE FUNCTION drops a function
 [CREATE VECTOR DISTANCE FUNCTION](create-vector-distance-function.md)
 defined, as [DROP FUNCTION](drop-routine.md) drops it, with the
 privileges on it. VECTOR_DISTANCE no longer names it. It runs within
-the session's transaction: ROLLBACK undoes it.
+the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 

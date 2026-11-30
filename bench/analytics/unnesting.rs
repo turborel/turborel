@@ -1,12 +1,13 @@
 //! How fast correlated subqueries run unnested (RULES.md D310 to D319)
-//! and nested, each run for each binding of its outer references, the
+//! and nested, each run for each binding of its outer references. The
 //! rules OPTIMIZER.SEMI_JOINS, OPTIMIZER.MARK_JOINS and
-//! OPTIMIZER.UNNEST_SUBQUERIES on and off: over TPC-H-shaped tables of
-//! 2,000 orders and 8,000 line items, the subqueries of queries 2, 4, 17,
-//! 21 and 22, a join beside a correlated subquery, a scalar subquery of a
-//! select list, NOT IN, a SQL function whose body is a correlated
-//! subquery, and EXISTS under OR, IN and ALL in a select list, which mark
-//! joins take (RULES.md D641, R-BENCH-1).
+//! OPTIMIZER.UNNEST_SUBQUERIES are switched on and off. The tables hold
+//! 2,000 orders and 8,000 line items of a decision-support schema. The
+//! cases are the subqueries of five of its usual queries, a join beside a
+//! correlated subquery, a scalar subquery of a select list, NOT IN, a SQL
+//! function whose body is a correlated subquery, and EXISTS under OR, IN
+//! and ALL in a select list, which mark joins take (RULES.md D641,
+//! R-BENCH-1).
 
 use super::harness::{Bench, Case, scatter};
 use turborel::db::{Database, Session};
@@ -15,7 +16,7 @@ use turborel::value::Value;
 
 /// Orders.
 const ORDERS: u64 = 2_000;
-/// Line items: four for each order.
+/// Line items, four for each order.
 const LINES: u64 = 4 * ORDERS;
 /// Parts and suppliers.
 const PARTS: u64 = 400;

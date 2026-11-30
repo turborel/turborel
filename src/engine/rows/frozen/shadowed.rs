@@ -1,5 +1,5 @@
 //! Unit tests of a scan by batch of frozen groups some of whose rows the
-//! tree shadows (`batches.rs`, `columns/scan.rs`): the frozen rows left
+//! tree shadows (`batches.rs`, `columns/scan.rs`). The frozen rows left
 //! are read at their positions, of every kind of column.
 
 use std::ops::Bound;
@@ -43,8 +43,8 @@ fn row(n: i128) -> Row {
     ]
 }
 
-/// A table in memory of the column store, groups of 2048 frozen at once
-/// and never written again, of rows `0..rows`; and their ids.
+/// A table in memory of the column store, of rows `0..rows`, with groups
+/// of 2048 frozen at once and never written again, and the rows' ids.
 fn table(rows: i128) -> (Arc<RowTable>, Vec<RowId>) {
     let fs = MemoryFileSystem::new();
     let pager = Arc::new(
@@ -76,8 +76,8 @@ fn batched(table: &Arc<RowTable>) -> Vec<String> {
     batched_where(table, None)
 }
 
-/// As `batched`, the scan told `condition`, if any: every row it gives,
-/// the filter not applied.
+/// As `batched`, the scan told `condition`, if any. It shows every row the
+/// scan gives, with no filter applied after it.
 fn batched_where(table: &Arc<RowTable>, condition: Option<&Conjunction>) -> Vec<String> {
     let mut shown = Vec::new();
     for batch in Arc::clone(table).scan_batches(NO_TRANSACTION, &[0, 1, 2, 3, 4], condition, &[]) {
@@ -91,13 +91,13 @@ fn batched_where(table: &Arc<RowTable>, condition: Option<&Conjunction>) -> Vec<
     shown
 }
 
-/// Verifies: [DESIGN] RULES.md D31, a group read past the tree's
-/// entries: once rows of a frozen group are updated, the tree's entries
-/// shadowing them and the group not written again, a scan by batch reads
-/// each other row of the group at its position, of an integer, a Boolean
-/// with nulls, a decimal, a double and a text column, a chunk all of
-/// whose rows are shadowed passed over; every row is given once, the
-/// updated ones as updated.
+/// Verifies: [DESIGN] RULES.md D31, a group read past the tree's entries.
+/// Rows of a frozen group are updated, so the tree's entries shadow them,
+/// and the group is not written again. A scan by batch then reads each
+/// other row of the group at its position, of an integer, a Boolean with
+/// nulls, a decimal, a double and a text column. A chunk all of whose rows
+/// are shadowed is passed over. Every row is given once, the updated ones
+/// as updated.
 #[test]
 fn shadowed_rows_are_read_past_at_their_positions() {
     let (table, ids) = table(5000);
@@ -130,8 +130,8 @@ fn below(n: i128) -> Conjunction {
     Conjunction(vec![Conjunct::Condition(Condition { columns: vec![0], probe })])
 }
 
-/// The scan's rows with the shadow bits trusted, not trusted, and all set:
-/// the same each way.
+/// The scan's rows with the shadow bits trusted, not trusted, and all set.
+/// They are the same each way.
 fn same_every_way(table: &Arc<RowTable>) -> Vec<String> {
     let trusted = batched(table);
     table.trust_shadow_bits(false);
@@ -144,13 +144,12 @@ fn same_every_way(table: &Arc<RowTable>) -> Vec<String> {
     trusted
 }
 
-/// Verifies: [DESIGN] RULES.md D510, shadow bits: a group no write
-/// touched has none set; an update, a deletion and an insert into a
-/// group's range, by a transaction or outside one, set the bits of their
-/// rows alone; an insert still open as its range is frozen is marked as
-/// the group is published; and a scan gives the same rows whether it
-/// trusts the bits, reads the tree over every group, or finds every bit
-/// set, as the bits are rebuilt when the table is opened.
+/// Verifies: [DESIGN] RULES.md D510, shadow bits. A group no write
+/// touched has none set. An update and a deletion in a group's range set
+/// the bits of their rows alone. An insert still open as its range is
+/// frozen is marked as the group is published. A scan gives the same rows
+/// whether it trusts the bits, reads the tree over every group, or finds
+/// every bit set.
 #[test]
 fn shadow_bits_mark_writes_and_keep_scans_the_same() {
     let (table, ids) = table(1000);
@@ -179,9 +178,10 @@ fn shadow_bits_mark_writes_and_keep_scans_the_same() {
 }
 
 /// Verifies: [DESIGN] RULES.md D510, zones over the tree's rows of a
-/// column store table: a scan told a condition reads the tree's rows only
-/// of the zones it may match, a frozen row updated to match given through
-/// them although its group cannot match, and every row matching given.
+/// column store table. A scan told a condition reads the tree's rows only
+/// of the zones it may match. A frozen row updated to match is given
+/// through them although its group cannot match, and every row matching
+/// is given.
 #[test]
 fn delta_zones_skip_the_tree_rows_no_condition_matches() {
     let (table, ids) = table(5000);
@@ -203,10 +203,10 @@ fn delta_zones_skip_the_tree_rows_no_condition_matches() {
 }
 
 /// Verifies: [DESIGN] RULES.md D473, a sampled pass decodes its sample
-/// alone: the frozen rows given are those kept and not shadowed, each
-/// once and whole, and the spans decoded cover the rows kept only, in
-/// runs of at most a vector. MC/DC of the filter: kept and not shadowed
-/// (given) against not kept, and against shadowed.
+/// alone. The frozen rows given are those kept and not shadowed, each once
+/// and whole. The spans decoded cover the rows kept only, in runs of at
+/// most a vector. MC/DC of the filter pairs kept and not shadowed (given)
+/// against not kept, and against shadowed.
 #[test]
 fn frozen_rows_are_decoded_only_when_kept() {
     let (table, ids) = table(5000);
@@ -244,13 +244,13 @@ fn shown(values: &[Value]) -> Vec<String> {
     values.iter().map(ToString::to_string).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D1091, a frozen row read by its id: the
+/// Verifies: [DESIGN] RULES.md D1091, a frozen row read by its id. The
 /// values of the columns listed alone are appended, in their order, after
-/// what the row held; every row of a group is found in the chunk that
-/// holds it, a column of several chunks too, the first and last row of
-/// each among them; a row no group holds is not there, the row held as it
-/// was; and a read of named columns still gives a row of the table's
-/// width.
+/// what the row held. Every row of a group is found in the chunk that
+/// holds it, in a column of several chunks too, the first and last row of
+/// each among them. A row no group holds is not there, and the row held is
+/// left as it was. A read of named columns still gives a row of the
+/// table's width.
 #[test]
 fn a_frozen_row_is_read_by_id_of_its_listed_columns_alone() {
     let (table, ids) = table(5000);
@@ -273,12 +273,11 @@ fn a_frozen_row_is_read_by_id_of_its_listed_columns_alone() {
     assert_eq!((whole.len(), whole[2].to_string()), (5, row(100)[2].to_string()));
 }
 
-/// Verifies: [DESIGN] RULES.md D1092, a sampled pass costs its sample:
-/// of a table of two groups, a pass whose one run of row ids lies in the
-/// second gives that run's rows alone, each with its own values, and
-/// reads the header of that group alone. MC/DC of the group passed over:
-/// none of its ids in a run chosen (its header unread) against some
-/// (read).
+/// Verifies: [DESIGN] RULES.md D1092, a sampled pass costs its sample. Of
+/// a table of two groups, a pass whose one run of row ids lies in the
+/// second gives that run's rows alone, each with its own values, and reads
+/// the header of that group alone. MC/DC of the group passed over pairs
+/// none of its ids in a run chosen (its header unread) against some (read).
 #[test]
 fn a_sampled_pass_reads_only_the_groups_of_its_runs() {
     let (table, ids) = table(5000);

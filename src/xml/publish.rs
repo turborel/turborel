@@ -29,8 +29,8 @@ pub fn text(content: &str) -> Result<Sequence> {
     alone(|b| b.text(content))
 }
 
-/// [§6.11 GR3 to GR5] The comment node of `content`, alone: if
-/// `'<!--' || content || '-->'` is a Comment [XML 1.1 §2.5 \[15\]], of
+/// [§6.11 GR3 to GR5] The comment node of `content`, alone. It is made
+/// if `'<!--' || content || '-->'` is a Comment [XML 1.1 §2.5 \[15\]], of
 /// characters [XML 1.1 §2.2 \[2\]] with no two hyphens together and no
 /// hyphen last.
 ///
@@ -50,10 +50,10 @@ pub fn comment(content: &str) -> Result<Sequence> {
 }
 
 /// [§6.17 GR4, GR9] The processing instruction of `target`, an NCName
-/// other than `xml` in any case [SR2, SR3], and `content`, alone: if
-/// `'<?' || target || ' ' || content || '?>'` is a PI [XML 1.1 §2.6
-/// \[16\]], `content` of characters [XML 1.1 §2.2 \[2\]] and no `?>`;
-/// its leading white space removed [XQuery §3.7.3.5].
+/// other than `xml` in any case [SR2, SR3], and `content`, alone. It is
+/// made if `'<?' || target || ' ' || content || '?>'` is a PI [XML 1.1
+/// §2.6 \[16\]], so `content` is of characters [XML 1.1 §2.2 \[2\]] and
+/// holds no `?>`. Its leading white space is removed [XQuery §3.7.3.5].
 ///
 /// # Errors
 ///
@@ -73,8 +73,8 @@ pub fn processing_instruction(target: &str, content: &str) -> Result<Sequence> {
 }
 
 /// [§10.14] The concatenation of XML values `values`, in order, each
-/// `None` if null: every item of each value but the null value, in order;
-/// `None`, the null value, if every value is.
+/// `None` if null. It is every item of each value but the null value, in
+/// order, or `None`, the null value, if every value is.
 #[must_use]
 pub fn concatenate<'a>(values: impl IntoIterator<Item = Option<&'a Sequence>>) -> Option<Sequence> {
     let mut items: Option<Vec<Item>> = None;

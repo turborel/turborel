@@ -1,29 +1,29 @@
-//! \[DESIGN\] What the server shows of itself (RULES.md D42, D55): two
-//! system tables it registers with the database it serves, beside the
-//! database's own, its rows the database's owner's alone.
+//! \[DESIGN\] What the server shows of itself (RULES.md D42, D55). It
+//! registers three system tables with the database it serves, beside the
+//! database's own.
 //!
-//! * INFORMATION_SCHEMA.CONNECTIONS: each connection served, by its
-//!   number: its user once authenticated, where it came from, whether it
-//!   is secure, whether it is logging in, idle or running a statement, the
-//!   application its client named, and what its session does now: the
-//!   statement it runs and when it began, when its transaction began, and
-//!   what it waits on (`shown/activity.rs`, RULES.md D520).
-//!   The database's owner, and a user granted the role MONITOR the owner
-//!   created, see every connection; any other user their own.
-//! * INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES: the attributes each
+//! * INFORMATION_SCHEMA.CONNECTIONS has a row for each connection served,
+//!   by its number. It shows its user once authenticated, where it came
+//!   from, whether it is secure, and whether it is logging in, idle or
+//!   running a statement. It shows the application its client named, and
+//!   what its session does now (`shown/activity.rs`, RULES.md D520). The
+//!   database's owner, and a user granted the role MONITOR the owner
+//!   created, see every connection. Any other user sees its own.
+//! * INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES has the attributes each
 //!   connection's client gave in Hello (`shown/attributes.rs`, RULES.md
 //!   D191).
-//! * INFORMATION_SCHEMA.SERVER: one row of counts: workers running a
-//!   statement, statements waiting for one, connections, those refused
-//!   past SERVER.MAX_CONNECTIONS, told or closed at once, and the
-//!   database's transactions committed and rolled back since it was
-//!   opened, of every session, served or not (RULES.md D334).
+//! * INFORMATION_SCHEMA.SERVER has one row of counts, for the owner alone.
+//!   It counts workers running a statement, statements waiting for one,
+//!   connections, and those refused past SERVER.MAX_CONNECTIONS, told or
+//!   closed at once. It counts the database's transactions committed and
+//!   rolled back since it was opened, of every session, served or not
+//!   (RULES.md D334).
 //!
 //! A server not serving shows no connections, and counts of none.
 //!
-//! An operator ends a connection by its ID (`Operator::end`): what it runs
-//! is cancelled, as a client's cancel does (RULES.md D44), and it is closed
-//! once that has stopped, its session rolled back.
+//! An operator ends a connection by its ID (`Operator::end`). What it runs
+//! is cancelled, as a client's cancel does (RULES.md D44). It is closed
+//! once that has stopped, and its session rolled back.
 
 mod activity;
 mod attributes;
@@ -49,19 +49,33 @@ pub(crate) use attributes::ConnectionAttributes;
 use attributes::application;
 pub(crate) use requests::{QueryAttribute, Requests, trace};
 
-/// The states of a connection, as CONNECTIONS names them: logging in,
-/// idle, running a statement; kept as their places here.
+/// The states of a connection, as CONNECTIONS names them, for logging in,
+/// idle and running a statement. A state is kept as its place here.
 const STATES: [&str; 3] = ["LOGIN", "IDLE", "RUNNING"];
 /// Of `STATES`, the place of idle and of running.
 const IDLE: u8 = 1;
 const RUNNING: u8 = 2;
+/// [ISO/IEC 9075:1992 §5.2 SR8] The length of USER_NAME, an identifier's
+/// longest.
+const NAME_LENGTH: u32 = 128;
+/// \[DESIGN\] The length of PEER, room for any address and port, or a
+/// socket's path.
+const PEER_LENGTH: u32 = 128;
+/// The words of SECURE, and its length, the longer's.
+const YES: &str = "YES";
+const NO: &str = "NO";
+const SECURE_LENGTH: u32 = 3;
+/// The length of STATE, its longest word's, RUNNING.
+const STATE_LENGTH: u32 = 7;
+/// The name the server's connections go by in diagnostics.
+const SERVED: &str = "server";
 
 /// The state at `place` of `STATES`.
 fn state(place: &AtomicU8) -> &'static str {
     STATES.get(usize::from(place.load(Ordering::Relaxed))).copied().unwrap_or_default()
 }
 
-/// What the server shows: its connections, and its counts.
+/// What the server shows, its connections and its counts.
 #[derive(Default)]
 pub(crate) struct Shown {
     next: AtomicU64,
@@ -116,11 +130,11 @@ struct Entry {
     queued: Arc<AtomicBool>,
 }
 
-/// \[DESIGN\] A connection's row of CONNECTIONS, while it is served: what
-/// serves it says who logged in and whether a statement runs. The row
-/// goes with its `Listed`, which the connection's stream holds, so before
-/// its client can see the connection closed (`holding.rs`). Cloned for
-/// the worker running a statement, to say so.
+/// \[DESIGN\] A connection's row of CONNECTIONS, while it is served. What
+/// serves it says who logged in and whether a statement runs. The row goes
+/// with its `Listed`, which the connection's stream holds, so it goes
+/// before its client can see the connection closed (`holding.rs`). It is
+/// cloned for the worker running a statement, to say so.
 #[derive(Clone)]
 pub struct Present {
     shown: Arc<Shown>,
@@ -133,8 +147,8 @@ pub struct Present {
 }
 
 impl Shown {
-    /// The row of a connection taken from `peer`, logging in; it goes as
-    /// the `Listed` is dropped.
+    /// The row of a connection taken from `peer`, logging in. It goes as the
+    /// `Listed` is dropped.
     pub(crate) fn connected(self: &Arc<Self>, peer: &Peer) -> (Present, Listed) {
         let id = self.next.fetch_add(1, Ordering::Relaxed).saturating_add(1);
         let (end, ended) = watch::channel(false);
@@ -153,21 +167,23 @@ impl Shown {
         (Present { shown: Arc::clone(self), id, ended, queued, state }, Listed { shown: Arc::clone(self), id })
     }
 
-    /// Cancels what the connection `id` runs, if it is served.
+    /// Cancels what the connection `id` runs. False if it is not served.
     fn cancel(&self, id: u64) -> bool {
-        let Some(entry) = self.locked().get(&id).cloned() else { return false };
-        if let Some(stop) = &entry.stop {
+        let Some(stop) = self.locked().get(&id).map(|e| e.stop.clone()) else { return false };
+        if let Some(stop) = stop {
             stop.cancel();
         }
         true
     }
 
-    /// Ends the connection `id`, if it is served: what it runs cancelled.
+    /// Ends the connection `id`, and cancels what it runs. False if it is
+    /// not served.
     fn end(&self, id: u64) -> bool {
-        let Some(entry) = self.locked().get(&id).cloned() else { return false };
-        // Its connection may have gone since: then there is nothing to end.
-        let _ = entry.end.send(true);
-        if let Some(stop) = &entry.stop {
+        let Some((end, stop)) = self.locked().get(&id).map(|e| (Arc::clone(&e.end), e.stop.clone())) else { return false };
+        // Its connection may have gone since, and then there is nothing to
+        // end.
+        let _ = end.send(true);
+        if let Some(stop) = stop {
             stop.cancel();
         }
         true
@@ -180,14 +196,14 @@ impl Shown {
 }
 
 impl Present {
-    /// Its row taken out now, before its client is told why it closes:
-    /// a client that reads that it closed never finds it listed after
+    /// Takes its row out now, before its client is told why it closes. So a
+    /// client that reads that it closed never finds it listed after
     /// (RULES.md D42). The `Listed` then has nothing left to take out.
     pub fn unlisted(&self) {
         self.shown.locked().remove(&self.id);
     }
 
-    /// Its user, `user`, authenticated: idle from now.
+    /// Its user, `user`, authenticated, so it is idle from now.
     pub fn authenticated(&self, user: &str) {
         if let Some(entry) = self.shown.locked().get_mut(&self.id) {
             entry.user = Some(user.to_owned());
@@ -203,16 +219,16 @@ impl Present {
         }
     }
 
-    /// What cancels its session's statements, `stop`: so an operator
-    /// ending it stops what it runs.
+    /// What cancels its session's statements, `stop`, so an operator ending
+    /// it stops what it runs.
     pub fn stoppable(&self, stop: Arc<Stop>) {
         if let Some(entry) = self.shown.locked().get_mut(&self.id) {
             entry.stop = Some(stop);
         }
     }
 
-    /// Cancels what its session runs, if anything does: as an operator
-    /// ending it waits for its statement to stop.
+    /// Cancels what its session runs, if anything, as an operator ending it
+    /// does while it waits for its statement to stop.
     pub fn cancel(&self) {
         let stop = self.shown.locked().get(&self.id).and_then(|e| e.stop.clone());
         if let Some(stop) = stop {
@@ -236,11 +252,13 @@ impl Present {
     /// Done once an operator ends the connection (`Operator::end`).
     pub async fn ended(&self) {
         let mut ended = self.ended.clone();
-        // An error means the row is gone: it is not served, so ended too.
+        // An error means the row is gone. It is not served, so it is ended
+        // too.
         let _ = ended.wait_for(|e| *e).await;
     }
 
-    /// Whether a statement of it runs now.
+    /// Sets whether a statement of it runs now, which ends its wait for a
+    /// worker.
     pub fn running(&self, running: bool) {
         self.state.store(if running { RUNNING } else { IDLE }, Ordering::Relaxed);
         self.queued.store(false, Ordering::Relaxed);
@@ -258,8 +276,8 @@ impl Present {
         self.id
     }
 
-    /// \[EXTENSION\] RULES.md D1031: the user and the session's `Stop` of
-    /// the connection `id`, once it has a session; none if it is not
+    /// \[EXTENSION\] The user and the session's `Stop` of the connection
+    /// `id`, once it has a session (RULES.md D1031). None if it is not
     /// served or still logging in.
     pub(crate) fn session_of(&self, id: u64) -> Option<(Option<String>, Arc<Stop>)> {
         let rows = self.shown.locked();
@@ -291,16 +309,16 @@ impl Operator {
         Operator(Arc::clone(shown))
     }
 
-    /// Ends the connection `id`: the statement it runs, if any, cancelled
-    /// (SQLCODE -920), it is closed, told so (SQLSTATE 08006), its session
-    /// rolled back, as one lost is [ISO/IEC 9075:1992 §20.1 GR2a]. False if
-    /// no connection of that ID is served.
+    /// Ends the connection `id`. The statement it runs, if any, is cancelled
+    /// (SQLCODE -920). It is closed and told so (SQLSTATE 08006). Its
+    /// session is rolled back, as one lost is [ISO/IEC 9075:1992 §20.1
+    /// GR2a]. False if no connection of that ID is served.
     pub fn end(&self, id: u64) -> bool {
         self.0.end(id)
     }
 
     /// Cancels the statement the connection `id` runs, if one runs
-    /// (SQLCODE -920), as its client's cancel does (RULES.md D44): its
+    /// (SQLCODE -920), as its client's cancel does (RULES.md D44). Its
     /// session goes on. False if no connection of that ID is served.
     pub fn cancel(&self, id: u64) -> bool {
         self.0.cancel(id)
@@ -317,7 +335,7 @@ impl Operator {
 /// connections through it (RULES.md D42).
 impl ServedConnections for Operator {
     fn name(&self) -> &'static str {
-        "server"
+        SERVED
     }
 
     fn end(&self, id: u64) -> bool {
@@ -370,10 +388,10 @@ impl SystemTable for Connections {
         let application = text("APPLICATION", attributes::value_length(), false);
         let mut columns = vec![
             counted("ID"),
-            text("USER_NAME", 128, false),
-            text("PEER", 128, true),
-            text("SECURE", 3, true),
-            text("STATE", 7, true),
+            text("USER_NAME", NAME_LENGTH, false),
+            text("PEER", PEER_LENGTH, true),
+            text("SECURE", SECURE_LENGTH, true),
+            text("STATE", STATE_LENGTH, true),
             application,
         ];
         columns.extend(activity::columns());
@@ -382,7 +400,7 @@ impl SystemTable for Connections {
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
         let every = seen.may_monitor();
-        let yes = |is: bool| Value::Char(if is { "YES" } else { "NO" }.into());
+        let yes = |is: bool| Value::Char(if is { YES } else { NO }.into());
         let rows = self.0.locked().clone();
         let holders = activity::holders(rows.iter().filter_map(|(id, e)| e.stop.as_deref().map(|s| (*id, s))));
         Ok(rows
@@ -448,10 +466,10 @@ impl SystemTable for Server {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D55: a connection taken is shown
-    /// logging in, from where it came, a Unix socket's or a named pipe's
-    /// as local; idle once authenticated, running as a statement runs; and
-    /// its row goes as its `Listed` does, not with what serves it.
+    /// Verifies: [DESIGN] RULES.md D55. A connection taken is shown logging
+    /// in, from where it came, with a Unix socket's or a named pipe's as
+    /// local. It is idle once authenticated, and running as a statement
+    /// runs. Its row goes as its `Listed` does, not with what serves it.
     #[test]
     fn a_connection_is_shown_while_it_is_served() {
         let shown = Arc::new(Shown::default());
@@ -470,9 +488,9 @@ mod tests {
         assert_eq!(shown.locked().len(), 0, "gone");
     }
 
-    /// Verifies: [DESIGN] RULES.md D42: an operator ends a connection by
-    /// its ID: its connection hears it, as soon as it waits; an ID of none
-    /// served ends nothing; the connections are listed by ID, with their
+    /// Verifies: [DESIGN] RULES.md D42. An operator ends a connection by its
+    /// ID, and its connection hears it as soon as it waits. An ID of none
+    /// served ends nothing. The connections are listed by ID, with their
     /// users once authenticated.
     #[test]
     fn an_operator_ends_a_connection_by_its_id() {

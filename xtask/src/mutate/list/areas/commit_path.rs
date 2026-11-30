@@ -1,7 +1,7 @@
-//! The mutations of the commit path (RULES.md R-TEST-9, D740, D795, D796):
-//! group commit's reach and marks, the durable timestamp's waiters woken
-//! alone, the shared collection state an end leaves as it is, and blocks
-//! filed after a publish published by it.
+//! The mutations of the commit path (RULES.md R-TEST-9, D740, D795, D796)
+//! cover group commit's reach and marks, the durable timestamp's waiters
+//! woken alone, the shared collection state an end leaves as it is, and
+//! blocks filed after a publish published by it.
 
 use super::super::{Mutation, Package};
 

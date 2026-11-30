@@ -29,14 +29,14 @@
 //! against the rows the writer changed, before and after each change, which
 //! catches phantoms. A read through a spatial index is matched by the
 //! envelopes of those rows' geometries against the region it read (RULES.md
-//! D134). A scan with no condition counts as reading the whole
-//! table. A transaction that wrote nothing commits at its snapshot and is
+//! D134). A scan with no condition counts as reading the whole table. A
+//! transaction that wrote nothing commits at its snapshot and is
 //! never checked (`txn.rs`).
 //!
 //! Commit stores the commit timestamp in the store's status table, which
-//! makes every version the transaction wrote committed at once; each is
-//! stamped with it after the transaction's locks are released, and read
-//! through the status table until then (`stamps.rs`, `status.rs`).
+//! makes every version the transaction wrote committed at once (RULES.md
+//! D440). Each is stamped after the transaction's locks are released
+//! (`stamps.rs`, `status.rs`).
 //!
 //! Rollback puts back the entries its changes replaced, newest first. A
 //! failed statement does so back to its savepoint. What an undone change
@@ -101,8 +101,8 @@ use crate::sync::lock_builtin;
 use crate::txn::{ReadMode, Timestamp, TxId};
 use crate::value::types::TypeRegistry;
 
-/// SQLCODE -911: a row another transaction changed. Its row id, of no
-/// meaning to whoever reads the message, is not told.
+/// SQLCODE -911, for a row another transaction changed. The message does
+/// not tell the row id, which means nothing to whoever reads it.
 fn conflict() -> SqlError {
     SqlError::new(
         Code::Conflict,
@@ -128,13 +128,13 @@ type Found = (Vec<u8>, std::result::Result<Descended, Vec<PageId>>);
 pub(super) enum Reader {
     /// A transaction, at its snapshot.
     At { tx: TxId, snapshot: Timestamp },
-    /// No transaction: the newest committed versions.
+    /// No transaction. It reads the newest committed versions.
     Latest,
 }
 
 impl Reader {
-    /// Whether it sees a version `maker` made, a commit stamped late
-    /// taken as open unless the maker is looked up first (`RowTable::maker`).
+    /// Whether it sees a version `maker` made. A commit not yet stamped
+    /// counts as open unless the maker is looked up first (`RowTable::maker`).
     pub(super) fn sees(self, maker: Maker) -> bool {
         match (self, maker) {
             (Reader::At { snapshot, .. }, Maker::Committed(at)) => at <= snapshot,
@@ -156,14 +156,14 @@ struct Change {
     appended: Option<Lsn>,
     /// The large objects the version it replaced names and its own does not (`rows/lobs/owned.rs`).
     dropped: Vec<u64>,
-    /// Whether it is not a row's change but a large object's making: `id`
-    /// is the object's.
+    /// Whether it is not a row's change but a large object's making. Then
+    /// `id` is the object's.
     made: bool,
     /// The columns the version it replaced holds as its new one does, whose
     /// index entries the two share (`TableStorage::keep_entries`).
     unchanged: u64,
-    /// Whether it is not a row's change but a group's making, of a load:
-    /// `id` is its first row's (`frozen/stamped.rs`).
+    /// Whether it is not a row's change but the making of a load's group.
+    /// Then `id` is its first row's (`frozen/stamped.rs`).
     group: bool,
     /// Where its write left the row's entry, for its stamp (RULES.md D843).
     placed: Placed,
@@ -181,9 +181,9 @@ impl Change {
 /// A transaction's bookkeeping in a table.
 struct Open {
     snapshot: Timestamp,
-    /// Its changes: given the work areas to spill to only at its first,
-    /// so a transaction that reads alone takes nothing the store's
-    /// transactions share (RULES.md D783).
+    /// Its changes. The list is given the work areas to spill to only at
+    /// its first change, so a transaction that only reads takes nothing the
+    /// store's transactions share (RULES.md D783).
     changes: SpillList<Change>,
     spilling: Spilling,
     reads: Reads,
@@ -192,7 +192,7 @@ struct Open {
     /// The snapshot it read at when it first recorded a read.
     reads_since: Option<Timestamp>,
     /// Whether its writes keep what every snapshot reads
-    /// (`TableStorage::preserving`): then no commit is checked against it,
+    /// (`TableStorage::preserving`). Then no commit is checked against it,
     /// nor it against any.
     preserving: bool,
     /// The large objects it made, and those a version it wrote names
@@ -203,15 +203,15 @@ struct Open {
 
 /// Where a transaction's list of changes spills.
 enum Spilling {
-    /// Nowhere: it holds none yet.
+    /// Nowhere, as it holds none yet.
     Held,
     /// To the store's work areas, from its first change on.
     ToAreas,
 }
 
 impl Open {
-    /// Its changes, to push one to: from the first, a list that spills to
-    /// `versions`' work areas.
+    /// Its changes, to push one to. From the first change on, the list
+    /// spills to `versions`' work areas.
     fn changes_in(&mut self, versions: &Versions) -> &mut SpillList<Change> {
         if matches!(self.spilling, Spilling::Held) {
             self.changes = SpillList::new(versions.space());
@@ -221,20 +221,20 @@ impl Open {
     }
 }
 
-/// A transaction validated in the table: kept while one could still be
-/// ordered against it.
+/// A transaction validated in the table. It is kept while one could still
+/// be ordered against it.
 struct Validated {
     tx: TxId,
     snapshot: Timestamp,
     at: Timestamp,
     reads: Reads,
     writes: Xxh3Set<RowId>,
-    /// Whether it wrote more rows than are tracked, which then count as
-    /// every row: its writes and their rows are not kept.
+    /// Whether it wrote more rows than are tracked. Then they count as
+    /// every row, and its writes and their rows are not kept.
     wrote_many: bool,
     /// What it changed (`reads.rs`), decoded only once a reader's
     /// conditions, regions or scans are checked against it (RULES.md D444,
-    /// D448): none until then.
+    /// D448). It is none until then.
     images: Option<Images>,
 }
 
@@ -252,9 +252,9 @@ enum Dead {
     /// The large objects a change dropped (`rows/lobs/owned.rs`), freed
     /// once no snapshot reads the version it replaced.
     Objects(Vec<u64>),
-    /// A committed version appended for a change that was undone: no
+    /// A committed version appended for a change that was undone. No
     /// version in the tree refers to it, but a reader that read the undone
-    /// version before it was taken out may still go back to it. Kept
+    /// version before it was taken out may still go back to it. It is kept
     /// apart from a commit's garbage, in `Versions::undone`.
     Undone(Lsn),
 }
@@ -265,14 +265,14 @@ pub(super) struct Versions {
     validated: Mutex<Certified>,
     /// By commit timestamp, each a list that spills.
     garbage: Mutex<BTreeMap<Timestamp, SpillList<Dead>>>,
-    /// The versions undone changes appended (`Dead::Undone`), by the newest
-    /// transaction then open in the table besides the one undoing
-    /// (`NO_TRANSACTION`: none), each a list that spills: released once
-    /// none of those is open.
+    /// The versions undone changes appended (`Dead::Undone`). Each list is
+    /// filed under the newest transaction then open in the table besides
+    /// the one undoing, or under `NO_TRANSACTION` if there was none. Each
+    /// list spills, and is released once none of those is open.
     undone: Mutex<BTreeMap<TxId, SpillList<Dead>>>,
-    /// The earliest timestamp of the garbage, and of the validated, kept
-    /// under their locks (0: unknown): a horizon before both has nothing to
-    /// collect, which every transaction's end finds without a lock.
+    /// The earliest timestamp of the garbage, and of the validated, stored
+    /// under their locks (0 unknown, `u64::MAX` none). A horizon before both
+    /// has nothing to collect, which every end finds without a lock.
     garbage_due: AtomicU64,
     validated_due: AtomicU64,
     /// The versions filed as garbage and not yet collected, which make a
@@ -280,20 +280,20 @@ pub(super) struct Versions {
     garbage_items: AtomicU64,
     /// Whether `undone` holds versions, which make a collection due.
     undone_waiting: AtomicBool,
-    /// The latest horizon the table was collected at: no reader is before
-    /// it, and what commits at or before it superseded may be gone from
-    /// the undo store (`RowTable::unpinned`).
+    /// The latest horizon the table was collected at. No reader is before
+    /// it, and what commits at or before it superseded may be gone from the
+    /// undo store (`RowTable::unpinned`).
     collected: AtomicU64,
     /// The statuses of the store's writing transactions (`status.rs`).
     statuses: Arc<Statuses>,
     /// Commits whose versions here are not all stamped yet (`stamps.rs`).
     unstamped: Mutex<Vec<Unstamped>>,
-    /// How many `unstamped` holds, stored under its lock: a settle of a
+    /// How many `unstamped` holds, stored under its lock, so a settle of a
     /// table with none queued takes no lock (RULES.md D870).
     queued: AtomicUsize,
     /// The most rows of a transaction's reads, or writes, tracked one by
     /// one (TRANSACTIONS.TRACKED_ROWS), and the bytes of its changes held
-    /// (TRANSACTIONS.HELD_BYTES); and the store's defaults of them.
+    /// (TRANSACTIONS.HELD_BYTES). `base` holds the store's defaults of both.
     tracked: AtomicUsize,
     held: AtomicUsize,
     base: Bounds,
@@ -345,22 +345,21 @@ impl Versions {
     /// Where a list of its spills.
     fn space(&self) -> ListSpace {
         let areas = self.work.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-        // Its lists hold row ids and timestamps, no values.
+        // Its lists hold no value to decode, so they need no types.
         ListSpace { limit: self.held(), batch: DEFAULT_SPILL_BATCH, areas, types: TypeRegistry::default() }
     }
 
-    /// Where a list that will never hold more than `bytes` spills: nowhere
-    /// while they are within the bytes held, as it never would, so the
-    /// work areas, which every session shares, are not taken (RULES.md
-    /// D870); else as `space`.
+    /// Where a list that will never hold more than `bytes` spills. Within
+    /// the bytes held it never would, so it takes none of the work areas
+    /// every session shares (RULES.md D870). Else it spills as `space` says.
     fn space_within(&self, bytes: usize) -> ListSpace {
         if bytes <= self.held() { ListSpace::default() } else { self.space() }
     }
 }
 
 impl RowTable {
-    /// Who made a version, a transaction committed but not yet stamped in
-    /// it counted as committed (`status.rs`).
+    /// Who made a version. A transaction committed but not yet stamped in
+    /// it counts as committed (`status.rs`).
     pub(super) fn maker(&self, version: &Version<'_>) -> Maker {
         match version.maker {
             Maker::Open(by) => self.versions.statuses.committed(by).map_or(Maker::Open(by), Maker::Committed),
@@ -407,7 +406,7 @@ impl RowTable {
         Ok(())
     }
 
-    /// As `visible_from`, of a newest version read into `newest`: its own
+    /// As `visible_from`, of a newest version read into `newest`. Its own
     /// record is borrowed, not copied, as it is what most reads see.
     pub(super) fn visible_in<'b>(&self, newest: &'b [u8], reader: Reader) -> Result<Option<Seen<'b>>> {
         let version = Version::parse(newest)?;
@@ -420,8 +419,8 @@ impl RowTable {
     }
 
     /// The record of the version of the row whose newest version is
-    /// `newest` that `reader` sees, if it sees the row: the bytes of the
-    /// version it ends, narrowed, not copied out (`undo/held.rs`).
+    /// `newest` that `reader` sees, if it sees the row. It is the bytes of
+    /// the walk's last version, narrowed, not copied (`undo/held.rs`).
     pub(super) fn visible_from(&self, newest: impl Into<Held>, reader: Reader) -> Result<Option<Held>> {
         let mut bytes = newest.into();
         loop {
@@ -455,8 +454,8 @@ impl RowTable {
         Ok(())
     }
 
-    /// Undoes `change` of `tx`: the entry it replaced put back, or the row
-    /// it added taken out.
+    /// Undoes `change` of `tx`. The entry it replaced is put back, or the
+    /// row it added is taken out.
     fn undo_change(&self, tx: TxId, change: Change) -> Result<()> {
         if change.group {
             return self.unpublish_group(tx, change.id);
@@ -487,8 +486,8 @@ impl RowTable {
             if let Some(appended) = change.appended {
                 self.add_undone(tx, appended);
             }
-            // What is taken out is the transaction's own version: its values
-            // out of line are its own too.
+            // What is taken out is the transaction's own version, so its
+            // values out of line are its own too.
             if let Some(replaced) = replaced {
                 let version = Version::parse(&replaced)?;
                 self.count_undone(&version, inserted);
@@ -505,7 +504,8 @@ impl RowTable {
     /// Ends `tx` without committing it here.
     pub(super) fn end_open(&self, tx: TxId) -> Result<()> {
         let undone = self.undo_changes(tx, 0);
-        // Its list's spill area goes with it, though a thread keeps it (D871).
+        // Its list's spill area goes with it, though a thread keeps it
+        // (RULES.md D871).
         if let Some(ended) = self.versions.open.remove(tx) {
             ended.let_go();
         }
@@ -522,16 +522,16 @@ impl RowTable {
         lock_builtin(&open).changes_in(&self.versions).push(change, &mut encode_change).map(drop)
     }
 
-    /// How many changes `tx` has made, those from now on begun apart: its
-    /// savepoint.
+    /// How many changes `tx` has made. Those made from now on are begun
+    /// apart, so the count is its savepoint.
     pub(super) fn changes(&self, tx: TxId) -> usize {
         self.open_of(tx).map_or(0, |open| lock_builtin(&open).changes.mark())
     }
 }
 
 impl RowTable {
-    /// The newest state of row `id`, for UNIQUE, the directory held until
-    /// its values out of line are fetched (RULES.md D1140).
+    /// The newest state of row `id`, for UNIQUE. The frozen directory is
+    /// held until its values out of line are fetched (RULES.md D1140).
     pub(super) fn newest_of(&self, tx: TxId, id: RowId) -> Result<Newest> {
         let _pinned = self.frozen.pinned();
         let Some(newest) = self.tree.get(&key(id))? else { return self.frozen_newest(tx, id) };
@@ -551,9 +551,9 @@ impl RowTable {
         Ok(Newest { row, pending: Some(pending), writer: Some(by), stamp: 0 })
     }
 
-    /// Of `newest_of`, the writer and the stamp alone: the newest version's
-    /// maker, with no older version read nor any row decoded, as a writer
-    /// refused needs no more to decide whether to wait (RULES.md D747).
+    /// Of `newest_of`, the writer and the stamp alone, from the newest
+    /// version's maker. No older version is read nor any row decoded, as a
+    /// refused writer needs no more to decide whether to wait (RULES.md D747).
     pub(super) fn writer_of(&self, tx: TxId, id: RowId) -> Result<(Option<TxId>, Timestamp)> {
         let Some(newest) = self.tree.get(&key(id))? else { return Ok((None, 0)) };
         Ok(match self.maker(&Version::parse(&newest)?) {

@@ -4,9 +4,9 @@
 //! rules a restriction keeps (`schema/restrict.rs`), and the validation of
 //! a literal and the cast of a value to one (`schema/validate.rs`).
 //!
-//! \[DESIGN\] RULES.md D106: a type is a value, its base, item and member
-//! types shared, and its facets merged with its base's as it is made, so
-//! validating a literal never walks its derivation. Lists and unions nest
+//! \[DESIGN\] A type is a value, its base, item and member types shared,
+//! and its facets merged with its base's as it is made, so validating a
+//! literal never walks its derivation (RULES.md D106). Lists and unions nest
 //! at most `MAX_TYPE_NESTING` deep, so validating walks a bounded depth.
 //!
 //! XML Schema Part 1, Structures \[Schema1\], over those simple types: the schema components of
@@ -17,8 +17,8 @@
 //! automata (`schema/automaton.rs`). A schema is what a registered XML
 //! Schema holds [ISO/IEC 9075-14:2006 draft §4.2.6].
 //!
-//! \[DESIGN\] RULES.md D106: a schema is an arena of its components, each
-//! kind in a table of its own and referring to others by their place in
+//! \[DESIGN\] A schema is an arena of its components (RULES.md D106). Each
+//! kind is in a table of its own and refers to others by their place in
 //! it, so the cycles [Schema1 §3.1.1] allows (an element of a type whose
 //! content holds the element) are indexes, not references. Simple types
 //! are the built-in datatypes of XML Schema Part 2 (`xml/atomic.rs`) and
@@ -27,7 +27,7 @@
 //! string is validated against either by Datatype Valid [Schema2 §4.1.4].
 //!
 //! \[DESIGN\] No external resource is ever fetched [Schema1 §4.3.2
-//! clause 1]: an `<include>`, `<redefine>` or `<import>` names a schema
+//! clause 1]. An `<include>`, `<redefine>` or `<import>` names a schema
 //! document only among those it is read with (`Library`), by its schema
 //! location or, for an import, its namespace. Reading recurses through
 //! nested declarations, derivation chains and references, each bounded by
@@ -51,18 +51,24 @@ mod xpath;
 #[cfg(test)]
 mod tests;
 
-pub use assess::{Failure, INVALID, Mode, NOT_A_DOCUMENT, NOT_A_NODE, UNDECLARED, validate};
-pub use automaton::{Automaton, MAX_POSITIONS, MAX_STATES, StateId};
-pub use check::{substitutable, type_derives};
+pub use assess::{Failure, Mode, NOT_A_DOCUMENT, NOT_A_NODE, UNDECLARED, validate};
+use automaton::MAX_POSITIONS;
+pub use check::type_derives;
 pub use component::{
-    AnnotationRef, AttributeDecl, AttributeGroupDef, AttributeGroupId, AttributeId, AttributeUse, ComplexId, ComplexType, Compositor,
-    ConstraintId, ContentType, Derivations, ElementDecl, ElementId, Expanded, GroupDefId, GroupId, IdentityCategory, IdentityConstraint,
-    Method, ModelGroup, ModelGroupDef, NamespaceConstraint, Notation, NotationId, Particle, Process, Schema, Scope, Simple, SimpleId,
-    SimpleTypeDef, Term, TypeDef, Typed, ValueConstraint, ValueKind, Wildcard,
+    ComplexId, Compositor, ContentType, Derivations, ElementId, Expanded, NamespaceConstraint, Particle, Schema, Scope, Simple, Term,
+    TypeDef, Wildcard,
 };
 pub use named::{annotated_type, annotation_name, built_in_type, defined_twice};
 pub use read::{Library, Source, read};
-pub use xpath::{NameTest, Path, Step};
+
+// The names the tests take from here by glob, which nothing outside the
+// module uses.
+#[cfg(test)]
+use assess::INVALID;
+#[cfg(test)]
+use component::{ComplexType, Method, Process, SimpleTypeDef, ValueKind};
+#[cfg(test)]
+use xpath::{NameTest, Step};
 
 pub use facet::{Facet, FacetKind, FacetSpec, Facets, Held, Pattern, applicable};
 
@@ -73,8 +79,8 @@ use crate::error::{Code, Result, SqlError};
 
 /// \[DESIGN\] How deep lists and unions nest in a type at most, so a
 /// validation, which descends into each, is bounded (RULES.md R-CF-6). A
-/// type nested deeper is SQLCODE -900 (D18). The value is no measurement:
-/// a schema's types nest a few deep.
+/// type nested deeper is SQLCODE -900 (D18). The value is no measurement,
+/// since a schema's types nest a few deep.
 pub const MAX_TYPE_NESTING: usize = 32;
 
 /// [Schema2 §3.3.5, §3.3.10, §3.3.12] The built-in list types.
@@ -114,8 +120,8 @@ pub struct SimpleType {
     annotation: Option<Arc<QName>>,
 }
 
-/// The error of a type definition no valid one, `why`, by `rule`: a
-/// constraint on schemas broken [Schema2 §5].
+/// The error of a simple type definition that is not valid, `why`, by the
+/// constraint on schemas `rule` it breaks [Schema2 §5].
 fn invalid_type(rule: &str, why: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[Schema2 {rule}] the simple type definition is not valid: {why}"))
 }
@@ -127,8 +133,8 @@ impl SimpleType {
         SimpleType { name: t.name().into(), variety: Variety::Atomic(t), facets: Facets::built_in(t), depth: 0, annotation: None }
     }
 
-    /// The built-in list type `list` [Schema2 Appendix A]: a list of its
-    /// item type, of one item at least.
+    /// The built-in list type `list` [Schema2 Appendix A]. It is a list of
+    /// its item type, of one item at least.
     #[must_use]
     pub fn built_in_list(list: BuiltInList) -> SimpleType {
         let (name, item) = match list {
@@ -144,8 +150,8 @@ impl SimpleType {
         SimpleType { name: name.into(), variety: Variety::List(Arc::new(SimpleType::built_in(item))), facets, depth: 1, annotation: None }
     }
 
-    /// The list type of `item` [Schema2 §4.1.2.2]: its whiteSpace collapse
-    /// and fixed [Schema2 §4.3.6].
+    /// The list type of `item` [Schema2 §4.1.2.2]. Its whiteSpace is
+    /// collapse and fixed [Schema2 §4.3.6].
     ///
     /// # Errors
     ///
@@ -235,8 +241,8 @@ impl SimpleType {
         }
     }
 
-    /// How its literals are normalized [Schema2 §4.3.6]: by its
-    /// whiteSpace facet; a union's not at all, as the member it is
+    /// How its literals are normalized [Schema2 §4.3.6], by its whiteSpace
+    /// facet. A union's are not normalized at all, as the member it is
     /// validated by normalizes them.
     #[must_use]
     pub fn white_space(&self) -> WhiteSpace {
@@ -272,12 +278,12 @@ pub const MAX_DEPTH: usize = 64;
 
 /// \[DESIGN\] How many type definitions, substitution group affiliations or
 /// attribute group references a chain of them follows at most (RULES.md
-/// R-CF-6): a derivation [Schema1 §3.4.6 ct-props-correct.3], a
-/// substitution group [Schema1 §3.3.6] or attribute groups referring to
-/// others [Schema1 §3.6.3 src-attribute_group.3]; and how many simple type
-/// definitions are read within one another, each naming the next as its
-/// base, item or member type [Schema1 §3.14.2], which bounds the reader's
-/// stack.
+/// R-CF-6). Such a chain is a derivation [Schema1 §3.4.6
+/// ct-props-correct.3], a substitution group [Schema1 §3.3.6] or attribute
+/// groups referring to others [Schema1 §3.6.3 src-attribute_group.3]. It
+/// is also how many simple type definitions are read within one another,
+/// each naming the next as its base, item or member type [Schema1
+/// §3.14.2], which bounds the reader's stack.
 pub const MAX_CHAIN: usize = 64;
 
 /// \[DESIGN\] How many schema documents one schema is read from at most,
@@ -286,7 +292,7 @@ pub const MAX_CHAIN: usize = 64;
 pub const MAX_DOCUMENTS: usize = 256;
 
 /// The error of a text that is no schema document, or of components that
-/// are no schema, by the constraint `rule` it breaks, `why`: SQLSTATE
+/// are no schema, by the constraint `rule` it breaks, `why`. It is SQLSTATE
 /// 22000. \[EXTENSION\] Part 14 leaves how an XML Schema is registered to
 /// the implementation [ISO/IEC 9075-14:2006 draft §4.2.6], and so the
 /// condition of a schema that cannot be registered.

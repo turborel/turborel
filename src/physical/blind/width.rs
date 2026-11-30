@@ -32,9 +32,9 @@ fn sum(a: Option<usize>, b: Option<usize>) -> Option<usize> {
 }
 
 impl PhysicalPlanner<'_> {
-    /// The widths of `plan` and of its inputs: a scan's, its table's and
-    /// its row id's; a join's, its operands'; a semi join's, its left's;
-    /// a window's, its input's and its calls'.
+    /// The widths of `plan` and of its inputs. A scan's is its table's and
+    /// its row id's. A join's is its operands', and a semi join's its
+    /// left's. A window's is its input's and its calls'.
     pub(super) fn sized(&self, plan: &Plan) -> Sized {
         let table = |name| self.db.catalog.table(name).map(|t| t.columns.len());
         let alone = |width| Sized { width, kids: Vec::new() };

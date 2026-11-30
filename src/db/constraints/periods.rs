@@ -1,14 +1,14 @@
-//! Periods [ISO/IEC 9075-2:2023 §4.16, §11.3, §11.27]: a period's name and
-//! columns judged, as CREATE TABLE defines one or ALTER TABLE adds one; of
-//! an application-time period, its period constraint, CHECK (start < end),
-//! named; of the system-time period, SYSTEM_TIME, its columns those of
+//! Periods [ISO/IEC 9075-2:2023 §4.16, §11.3, §11.27]. A period's name and
+//! columns are judged as CREATE TABLE defines one or ALTER TABLE adds one.
+//! An application-time period gets its named period constraint, CHECK
+//! (start < end). The system-time period, SYSTEM_TIME, has the columns of
 //! ROW START and ROW END.
 
 use super::{Described, Pending, Within};
 use crate::ast::ReferentialAction;
 use crate::ast::{PeriodDefinition, PeriodName, TableConstraint, TableDefinition, TableElement};
 use crate::catalog::{ColumnDesc, ConstraintDesc, ConstraintKind, PeriodDesc, QualifiedName, TableDesc};
-use crate::db::rule;
+use crate::db::{api, rule};
 use crate::error::{At, Result};
 use crate::parser::period_constraint;
 use crate::value::DataType;
@@ -48,8 +48,8 @@ impl Defining {
 /// # Errors
 ///
 /// SQLCODE -103 if it has more than one system-time period or more than
-/// one application-time period \[SR1\], or a period of a temporary table
-/// \[SR2a\]; or WITH SYSTEM VERSIONING without a system-time period
+/// one application-time period \[SR1\], a period of a temporary table
+/// \[SR2a\], or WITH SYSTEM VERSIONING without a system-time period
 /// \[SR3\].
 pub(in crate::db) fn written_periods(t: &TableDefinition) -> Result<Vec<&PeriodDefinition>> {
     let periods: Vec<&PeriodDefinition> =
@@ -69,11 +69,12 @@ pub(in crate::db) fn written_periods(t: &TableDefinition) -> Result<Vec<&PeriodD
     Ok(periods)
 }
 
-/// [ISO/IEC 9075-2:2023 §11.3 SR2e v 2 B, GR4e] Of table `desc`, defined
-/// by `t` `within`, its names of schema `names`, where `taken` are the
-/// constraint names there are besides its own: its application-time
-/// period's descriptor and period constraint, CHECK (start < end), if it
-/// defines one; then its keys WITHOUT OVERLAPS judged (`keyed_periods`).
+/// [ISO/IEC 9075-2:2023 §11.3 SR2e v 2 B, GR4e] Adds the periods of table
+/// `desc`, defined by `t` `within`, its names of schema `names`. `taken`
+/// are the constraint names there are besides its own. An
+/// application-time period gets its descriptor and its period constraint,
+/// CHECK (start < end). Then its keys WITHOUT OVERLAPS are judged
+/// (`keyed_periods`).
 ///
 /// # Errors
 ///
@@ -103,13 +104,13 @@ pub(in crate::db) fn define_period(
     keyed_periods(desc)
 }
 
-/// [ISO/IEC 9075-2:2023 §11.4 SR6a] Of `desc`, a table whose system-time
-/// period is `system`, if it defines one, each column of ROW START or ROW
-/// END that period's start or end column.
+/// [ISO/IEC 9075-2:2023 §11.4 SR6a] Checks that each column of ROW START or
+/// ROW END of `desc` is the start or end column of its system-time period
+/// `system`.
 ///
 /// # Errors
 ///
-/// SQLCODE -103 of another.
+/// SQLCODE -103 if one is not, or there is no such period.
 pub(in crate::db) fn system_columns(desc: &TableDesc, system: Option<&PeriodDefinition>) -> Result<()> {
     for c in &desc.columns {
         let Some(end) = c.system_time() else { continue };
@@ -125,13 +126,15 @@ pub(in crate::db) fn system_columns(desc: &TableDesc, system: Option<&PeriodDefi
     Ok(())
 }
 
-/// [ISO/IEC 9075-2:2023 §11.7 SR3b, SR6b; §11.8 SR10] Each unique
-/// constraint of `desc` WITHOUT OVERLAPS of a period of it; and no unique
-/// constraint or foreign key of a system-time period column of it.
+/// [ISO/IEC 9075-2:2023 §11.7 SR3b, SR6b; §11.8 SR10] Checks that each
+/// unique constraint of `desc` WITHOUT OVERLAPS is of a period it has, and
+/// that no unique constraint or foreign key is of a system-time period
+/// column.
 ///
 /// # Errors
 ///
-/// SQLCODE -103 of one of a period it has not, or of such a column.
+/// SQLCODE -103 for a constraint of a period it lacks, or of such a
+/// column.
 pub(in crate::db) fn keyed_periods(desc: &TableDesc) -> Result<()> {
     for c in &desc.constraints {
         let (columns, cited) = match &c.kind {
@@ -159,9 +162,9 @@ pub(in crate::db) fn keyed_periods(desc: &TableDesc) -> Result<()> {
 }
 
 /// [ISO/IEC 9075-2:2023 §11.3 SR2e v 2 B, §11.27 GR2a] The name of the
-/// period constraint of period `period` of `table`, UV100: the table's
-/// name, the period's and PERIOD, joined by underscores, then numbered if
-/// a constraint of schema `table.auth` of `taken` has it.
+/// period constraint of period `period` of `table` (UV100). It is the
+/// table's name, the period's and PERIOD, joined by underscores, then
+/// numbered if a constraint of schema `table.auth` in `taken` has it.
 pub(in crate::db) fn constraint_name(table: &QualifiedName, period: &str, taken: &[QualifiedName]) -> QualifiedName {
     let base = format!("{}_{period}_{PERIOD}", table.ident);
     let named = |ident: String| QualifiedName { auth: table.auth.clone(), ident };
@@ -175,12 +178,12 @@ pub(in crate::db) fn constraint_name(table: &QualifiedName, period: &str, taken:
 }
 
 /// [ISO/IEC 9075-2:2023 §11.3 SR2e v 2 B, §11.27 GR2b] The period
-/// constraint of `def`, named `name`: CHECK (start < end), written where
-/// the period is.
+/// constraint of `def`, named `name`. It is CHECK (start < end), written
+/// where the period is.
 ///
 /// # Errors
 ///
-/// None in practice: its text is made of delimited names.
+/// None in practice, because its text is made of delimited names.
 pub(in crate::db) fn period_check(def: &PeriodDefinition, name: &QualifiedName) -> Result<TableConstraint> {
     let mut check = period_constraint(&name.ident, (&def.start.0, &def.end.0))?;
     check.at = def.at;
@@ -191,8 +194,8 @@ pub(in crate::db) fn period_check(def: &PeriodDefinition, name: &QualifiedName) 
 }
 
 /// [ISO/IEC 9075-2:2023 §4.15.6, §11.3 SR2e iv] Whether the column at `at`
-/// of `desc` is known not nullable by a constraint NOT DEFERRABLE: NOT
-/// NULL, or a PRIMARY KEY it is of.
+/// of `desc` is known not nullable by a NOT NULL or PRIMARY KEY constraint
+/// that is NOT DEFERRABLE.
 pub(in crate::db) fn not_nullable(desc: &TableDesc, at: usize) -> bool {
     desc.constraints.iter().any(|c| {
         let of = match &c.kind {
@@ -214,13 +217,13 @@ fn datetime_bound(t: &DataType) -> bool {
 
 /// [ISO/IEC 9075-2:2023 §11.3 SR2d, SR2e; §11.27 SR4, SR5c, SR5e to
 /// SR5i] The descriptor of the period `def` of `desc`, defined as
-/// `defining` says, its period constraint, of an application-time period,
-/// named `constraint`: its start and end columns two of the table's, of
-/// one type, DATE or a timestamp type, written so if CREATE TABLE defines
-/// it, each known not nullable; of an application-time period, neither an
-/// identity nor a generated column, nor of a system-time period; of the
-/// system-time period, its start of ROW START and its end of ROW END
-/// \[SR2e v 1\]; and no column named as the period.
+/// `defining` says. An application-time period's constraint is named
+/// `constraint`. No column may be named as the period. Its start and end
+/// are two of the table's columns, known not nullable. They are of one
+/// type, DATE or a timestamp type, written so if CREATE TABLE defines it.
+/// An application-time period's columns are neither identity nor
+/// generated columns. The system-time period starts at ROW START and ends
+/// at ROW END \[SR2e v 1\].
 ///
 /// # Errors
 ///
@@ -251,9 +254,10 @@ pub(in crate::db) fn period_of(
             rule(format!("[ISO/IEC 9075-2:2023 {cited}] period {name} starts and ends at one column, {}", start.name)).or_at(def.end.1)
         );
     }
-    // [§11.3 SR2e iii] CREATE TABLE judges the <data type or domain name>
-    // written, which a domain's name is not DATE or a timestamp type;
-    // [§11.27 SR5g] ALTER TABLE, the declared types.
+    // [ISO/IEC 9075-2:2023 §11.3 SR2e iii] CREATE TABLE judges the `<data
+    // type or domain name>` written, and a domain's name is not DATE or a
+    // timestamp type. ALTER TABLE judges the declared types \[§11.27
+    // SR5g\].
     let written = defining != Defining::Created || (start.domain.is_none() && end.domain.is_none());
     if !written || !datetime_bound(&start.data_type) || start.data_type != end.data_type {
         let cited = defining.cite("SR2e iii", "SR5g");
@@ -274,11 +278,11 @@ pub(in crate::db) fn period_of(
     Ok(PeriodDesc { name: name.to_owned(), start: start.name.clone(), end: end.name.clone(), constraint })
 }
 
-/// [ISO/IEC 9075-2:2023 §11.3 SR2e v; §11.27 SR4d, SR5i] That `c`, the
-/// end column of period `def` of `desc` if `end`, else its start column, is
-/// of ROW END or ROW START of the system-time period; of an
-/// application-time period, neither an identity nor a generated column, nor
-/// of a system-time period.
+/// [ISO/IEC 9075-2:2023 §11.3 SR2e v; §11.27 SR4d, SR5i] Checks `c`, the
+/// end column of period `def` of `desc` if `end`, else its start column.
+/// Of the system-time period, it is of ROW END or ROW START. Of an
+/// application-time period, it is neither an identity nor a generated
+/// column, which also keeps out the system-time period's columns.
 ///
 /// # Errors
 ///
@@ -303,8 +307,8 @@ fn period_column(desc: &TableDesc, def: &PeriodDefinition, (end, c): (bool, &Col
     Ok(())
 }
 
-/// [ISO/IEC 9075-2:2023 §11.23 SR6] Whether column `column` of `desc` may
-/// be dropped: no period of it starts or ends there.
+/// [ISO/IEC 9075-2:2023 §11.23 SR6] Checks that column `column` of `desc`
+/// may be dropped, because no period of it starts or ends there.
 ///
 /// # Errors
 ///
@@ -316,18 +320,24 @@ pub(in crate::db) fn unbounding(desc: &TableDesc, column: &str) -> Result<()> {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §11.26 SR10] The constraint at `at` of `desc`,
-/// removed from it, if it may be dropped: it is no period's constraint
-/// \[SR10a\], and each period's columns are known not nullable still
-/// \[SR10b\].
+/// [ISO/IEC 9075-2:2023 §11.26 SR10] Removes the constraint at `at` of
+/// `desc` and returns it, if it may be dropped. It may if it is no
+/// application-time period's constraint \[SR10a\], and each such
+/// period's columns are still known not nullable without it \[SR10b\].
+/// A system-time period's columns are known not nullable as they are
+/// generated, not by a constraint, so no drop changes them \[SR11b,
+/// SR11c\].
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if not.
+/// SQLCODE -103 if not. SQLCODE -910 if there is no constraint at `at`.
 pub(in crate::db) fn removed_constraint(desc: &mut TableDesc, at: usize) -> Result<ConstraintDesc> {
+    if at >= desc.constraints.len() {
+        return Err(api(format!("[DESIGN] table {} has no constraint at {at}", desc.name)));
+    }
     let removed = desc.constraints.remove(at);
     let dropped = &removed.name;
-    for p in &desc.periods {
+    for p in desc.periods.iter().filter(|p| p.constraint.is_some()) {
         if p.constraint.as_ref() == Some(dropped) {
             return Err(rule(format!(
                 "[ISO/IEC 9075-2:2023 §11.26 SR10a] {dropped} is the constraint of period {} of {}, dropped with the period",
@@ -348,14 +358,15 @@ pub(in crate::db) fn removed_constraint(desc: &mut TableDesc, at: usize) -> Resu
 
 /// [ISO/IEC 9075-2:2023 §11.8 SR2, SR18a i] The periods of the foreign key
 /// `p`, named `name`, of `child`, referencing table `target`, `parent`, if
-/// temporal: the referencing period, then the referenced one.
+/// it is temporal. They are the referencing period, then the referenced
+/// one.
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if one is written without the other, or the referenced
-/// columns are not \[SR2a\]; if it writes CASCADE, SET NULL or SET
-/// DEFAULT \[SR2b\]; if either table lacks its period \[SR18a i 4, 5\];
-/// or the periods are not of one type \[SR18a i 8\].
+/// SQLCODE -103 if one period is written without the other, or without
+/// the referenced columns \[SR2a\]. Also if it writes CASCADE, SET NULL or
+/// SET DEFAULT \[SR2b\], if either table lacks its period \[SR18a i 4,
+/// 5\], or if the periods are not of one type \[SR18a i 8\].
 pub(in crate::db) fn temporal_reference(
     (child, parent): (&TableDesc, &TableDesc),
     p: &Pending,

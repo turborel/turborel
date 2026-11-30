@@ -1,17 +1,16 @@
-//! \[DESIGN\] Batch streams (RULES.md D31): the rows of a subtree of a plan
-//! given a batch at a time, for an aggregation or a projection over it to
-//! read. A subtree gives them if it is a table's scan, one in an order
-//! read in it and its rows gathered, as a plan over it relies on; a filter
-//! of one, told the simple conjuncts of its condition (`scan_of`) if it is
-//! in none, or of any other stream; an inner hash join, a product or an
-//! outer join of streams [ISO/IEC 9075:1992 §7.5] (`joined.rs`); a
-//! projection of columns of a stream, its batches the vectors of those
-//! columns, in order, moved; one of expressions of its columns, each
-//! evaluated of the rows a batch keeps (`project::computed`); or the rows
-//! of two streams each holding every column of their rows, alike
-//! (`Plan::Append`, UNION ALL), a chain of them gathered without a frame
-//! each, every operand's batches in turn, each opened once those before it
-//! are read.
+//! \[DESIGN\] Batch streams (RULES.md D31). They are the rows of a
+//! subtree of a plan given a batch at a time, for an aggregation or a
+//! projection over it to read. A table's scan gives them, and so does one
+//! in an order, read in it and its rows gathered. A filter of one gives
+//! them, told the simple conjuncts of its condition (`scan_of`) if it is in
+//! none, and so does a filter of any other stream. So do an inner hash
+//! join, a product and an outer join of streams [ISO/IEC 9075:1992 §7.5]
+//! (`joined.rs`). So does a projection of columns of a stream, its batches
+//! those columns' vectors moved, or one of expressions of its columns,
+//! each evaluated of the rows a batch keeps (`project::computed`). So do
+//! the rows of two streams each holding every column of their rows,
+//! alike (`Plan::Append`, UNION ALL). A chain of them is gathered with no
+//! frame each, each operand opened once those before it are read.
 //!
 //! A batch holds a vector of each column of the subtree's rows it reads,
 //! in order of `Stream::columns`, and the rows of it a filter kept, if one

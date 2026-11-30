@@ -26,8 +26,8 @@ use crate::storage::RowId;
 use crate::sync::lock_builtin;
 use crate::txn::{Timestamp, TxId};
 
-/// Tries of a stamp that finds its row's entry changed as it writes:
-/// each change is a write or a freeze over the row, after which the stamp
+/// Tries of a stamp that finds its row's entry changed as it writes. Each
+/// change is a write or a freeze over the row, after which the stamp
 /// is not needed or finds the entry again.
 const STAMP_TRIES: usize = 8;
 
@@ -41,16 +41,20 @@ impl ListItem for Stamp {
     }
 }
 
-/// A stamp as a record: the row id, the leaf and the tree's stamp, each
-/// a u64.
+/// The bytes of a stamp's record, its three u64s.
+const STAMP_BYTES: usize = 3 * size_of::<u64>();
+
+/// A stamp as a record. It holds the row id, the leaf and the tree's stamp,
+/// each a u64.
 fn encode_stamp(stamp: &Stamp) -> Vec<u8> {
-    let mut out = Vec::with_capacity(24);
+    let mut out = Vec::with_capacity(STAMP_BYTES);
     out.put_u64(stamp.0);
     out.put_u64(stamp.1.leaf);
     out.put_u64(stamp.1.stamp);
     out
 }
 
+/// The stamp of a record `encode_stamp` made.
 fn decode_stamp(record: &[u8]) -> Result<Stamp> {
     let mut r = Reader::new(record, "row to stamp");
     let id = r.u64()?;
@@ -59,9 +63,10 @@ fn decode_stamp(record: &[u8]) -> Result<Stamp> {
     Ok(Stamp(id, placed))
 }
 
-/// A commit whose versions in a table are not all stamped: its
-/// transaction, its timestamp, and the rows left, none if its changes could
-/// not be read back, so it is never stamped and its status kept.
+/// A commit whose versions in a table are not all stamped. It holds its
+/// transaction, its timestamp, and the rows left. The rows are none if its
+/// changes could not be read back, and then it is never stamped and its
+/// status is kept.
 pub(super) struct Unstamped {
     tx: TxId,
     at: Timestamp,
@@ -69,10 +74,10 @@ pub(super) struct Unstamped {
 }
 
 impl RowTable {
-    /// Commits `tx` at `at` here: its status stored, and what its versions
-    /// superseded made garbage for when `at` is past the horizon, filed
-    /// once while it is within the bytes held (RULES.md D870); the rows it
-    /// wrote first are left to stamp.
+    /// Commits `tx` at `at` here. Its status is stored, and what its
+    /// versions superseded is made garbage for when `at` is past the
+    /// horizon, filed once while it is within the bytes held (RULES.md
+    /// D870). The rows it wrote first are left to stamp.
     pub(in crate::engine::rows) fn commit_open(&self, tx: TxId, at: Timestamp) {
         let removed = self.versions.open.remove(tx);
         let Some(open) = removed else { return };
@@ -82,7 +87,8 @@ impl RowTable {
         };
         let count = u64::try_from(changes.len()).unwrap_or(u64::MAX);
         if count == 0 {
-            // It changed nothing here: no list, nor the work areas (RULES.md D783).
+            // It changed nothing here, so it takes no list and no work areas
+            // (RULES.md D783).
             return self.versions.statuses.commit(tx, at, false);
         }
         let held = self.versions.held();
@@ -129,9 +135,9 @@ impl RowTable {
         self.versions.queued.store(unstamped.len(), Ordering::SeqCst);
     }
 
-    /// Adds to `dead` the garbage `change` leaves: its bytes. An object
-    /// made for no version it wrote, as for an attempt that failed, is no
-    /// one's, and freed now.
+    /// Adds to `dead` the garbage `change` leaves, and answers its bytes.
+    /// An object made for no version it wrote, as for an attempt that
+    /// failed, is no one's, and is freed now.
     fn committed(&self, change: Change, adopted: &Xxh3Set<u64>, dead: &mut Vec<Dead>) -> usize {
         if change.made {
             if !adopted.contains(&change.id) {
@@ -177,8 +183,8 @@ impl RowTable {
         }
     }
 
-    /// Stamps what commits have left: their own stamping failed, or a
-    /// table was committed without being settled.
+    /// Stamps what commits have left, because their own stamping failed or
+    /// a table was committed without being settled.
     pub(super) fn stamp_late(&self) {
         let late: Vec<Unstamped> = {
             let mut unstamped = lock_builtin(&self.versions.unstamped);
@@ -191,9 +197,9 @@ impl RowTable {
         }
     }
 
-    /// Stamps the rows of `commit`, a deletion's row made garbage to leave
-    /// the tree; once all are, its status is told so. Those that cannot
-    /// be are queued again.
+    /// Stamps the rows of `commit`, and files a deletion's row as garbage
+    /// to leave the tree. Once all are stamped, its status is told so.
+    /// Those that cannot be stamped are queued again.
     fn stamp_all(&self, commit: Unstamped) {
         let Unstamped { tx, at, rows } = commit;
         let Some(rows) = rows else {
@@ -213,8 +219,8 @@ impl RowTable {
                 unread = true;
                 continue;
             };
-            // [DESIGN] RULES.md D924: the rows a leaf holds one after
-            // another, so each leaf is latched once for them all.
+            // Sorted so the rows a leaf holds come one after another, and
+            // each leaf is latched once for them all (RULES.md D924).
             segment.sort_unstable_by_key(|Stamp(id, placed)| (placed.stamp, placed.leaf, *id));
             let mut from = 0;
             while let Some(Stamp(_, placed)) = segment.get(from) {
@@ -244,8 +250,8 @@ impl RowTable {
         let mut done = 0_usize;
         if let (Some(Stamp(_, placed)), true) = (run.first(), run.len() > 1) {
             let keys: Vec<_> = run.iter().map(|Stamp(id, _)| key(*id)).collect();
-            // Counted as they are noted: a failure of the leaf past some
-            // leaves those stamped, and the rest to be stamped alone.
+            // Counted as they are noted. A failure of the leaf past some
+            // leaves those stamped, and the rest are stamped alone.
             let _ = self.tree.change_placed_run(*placed, &keys, |n, bytes| {
                 if let Some(Stamp(id, _)) = run.get(n) {
                     note(*id, stamp_in_place(bytes, tx, at).map(|stamped| stamped.unwrap_or(false)));
@@ -259,9 +265,9 @@ impl RowTable {
         }
     }
 
-    /// As `stamp`, starting at the leaf `placed` names: in place, with no
-    /// descent, unless the leaf may have left the tree or no longer holds
-    /// the row (RULES.md D843).
+    /// As `stamp`, starting at the leaf `placed` names. It stamps in place,
+    /// with no descent, unless the leaf may have left the tree or no longer
+    /// holds the row (RULES.md D843).
     fn stamp_placed(&self, tx: TxId, (id, placed): (RowId, Placed), at: Timestamp) -> Result<bool> {
         let k = key(id);
         match self.tree.change_placed(placed, &k, |bytes| stamp_in_place(bytes, tx, at))? {
@@ -271,7 +277,8 @@ impl RowTable {
     }
 
     /// Stamps the newest version of row `id`, made by `tx`, committed at
-    /// `at`, unless it is no longer the newest: whether it is a deletion.
+    /// `at`, unless it is no longer the newest. It answers whether the
+    /// version is a deletion.
     /// The entry is replaced only as read, so a writer that has written over
     /// the version meanwhile, which appended it stamped, keeps its own.
     pub(super) fn stamp(&self, tx: TxId, id: RowId, at: Timestamp) -> Result<bool> {
@@ -308,7 +315,7 @@ impl RowTable {
     }
 }
 
-// Unit tests: commits read through the status table before their stamps,
-// and versions appended stamped (RULES.md R-TEST-1).
+// Unit tests that commits read through the status table before their
+// stamps, and that versions are appended stamped (RULES.md R-TEST-1).
 #[cfg(test)]
 pub(super) mod tests;

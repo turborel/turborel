@@ -3,9 +3,9 @@
 //! the octet length of each row's value, a null where the value is null,
 //! as integers in the store's own encodings on pages of their own, with
 //! zones as any column of integers has. A reader that wants a value's
-//! length and not its text (D1267) reads the lane as it reads integers,
-//! many thousand rows a page, where the text's own chunks hold a few
-//! hundred and give a length only by their entries' ends or by the sum
+//! length and not its text (D1267) reads the lane as it reads integers.
+//! A page of the lane holds far more rows than a page of the text's own
+//! chunks, which give a length only by their entries' ends or by the sum
 //! of a value's codes. The lane's bounds say of a part of its rows
 //! whether any value is empty, or every one is.
 //!
@@ -14,8 +14,8 @@
 //! value is padded as it is read and its length is its type's. A group
 //! written in the hybrid layout has none either, nor has one written
 //! before lanes were. Of such a group a length is read of the text's
-//! chunks as before (`scan/lengths.rs`), so every group is read alike
-//! whichever wrote it.
+//! chunks (`scan/lengths.rs`), so every group is read alike whichever
+//! wrote it.
 
 use std::borrow::Cow;
 
@@ -27,12 +27,13 @@ use crate::error::Result;
 use crate::storage::lanes::Records;
 use crate::value::{DataType, NARROW_EXACT_PRECISION, Spelled};
 
-/// The type a lane's lengths are written as: an exact number of scale 0
-/// in a field of 8 bytes, which every integer encoding holds.
+/// The type a lane's lengths are written as. It is an exact number of
+/// scale 0 in a field of 8 bytes, which every integer encoding holds.
 pub const LENGTH: DataType = DataType::Exact { precision: NARROW_EXACT_PRECISION, scale: 0, spelled: Spelled::Numeric };
 
 /// The octet length of each value of `records`, a VARCHAR column's, as
-/// the records of a column of `LENGTH`: a null where the value is null.
+/// the records of a column of `LENGTH`, with a null where the value is
+/// null.
 fn lengths_of(records: &Records) -> Records {
     let mut lengths = Records { bytes: Vec::with_capacity(records.len().saturating_mul(size_of::<i64>())), ..Records::default() };
     lengths.ends.reserve(records.len());
@@ -84,7 +85,7 @@ impl Group {
     }
 
     /// The number a lane's chunks are kept by among the chunks a scan
-    /// has open (`prepared.rs`): past every column's own.
+    /// has open (`prepared.rs`). It is past every column's own.
     pub fn lane_key(&self, column: usize) -> usize {
         self.columns.len().saturating_add(column)
     }

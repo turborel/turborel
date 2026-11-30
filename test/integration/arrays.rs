@@ -1,14 +1,14 @@
 //! Arrays [ISO/IEC 9075-2:2023 §4.12.2, §6.1, §6.25, §6.31, §6.47, §6.48,
-//! §6.49, §10.9, §14.15]: made, read, compared, cast, aggregated and
+//! §6.49, §10.9, §14.15], made, read, compared, cast, aggregated and
 //! assigned element by element. Their storage, defaults, domains and
-//! description are in `composite_columns.rs`.
+//! description are tested in `composite_columns.rs`.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
 use crate::common::{code, failure, fetched, rows, sorted};
 
-/// Schema A: table T of an INTEGER K and an INTEGER ARRAY[3] A, holding
+/// Schema A, of table T of an INTEGER K and an INTEGER ARRAY[3] A, holding
 /// (1, [1, 2, 3]), (2, [4]), (3, null) and (4, [null, 5]).
 fn arrays() -> Database {
     let db = Database::new();
@@ -75,11 +75,11 @@ fn constructed_by_query_6_49() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.25 SR2, GR1, GR2] an element
 /// reference is the element at its index, from 1; null if the array or the
-/// index is; 2202E outside 1 to the cardinality. MC/DC of "i > 0 and i is
-/// at most the cardinality": index 1 against 0 (the first condition), and
-/// 3 against 4 of an array of 3 (the second). An index of a scale is
-/// refused. An array in parentheses is referenced too, as an element of
-/// VALUES.
+/// index is; 2202E outside 1 to the cardinality. The MC/DC pairs of "i > 0
+/// and i is at most the cardinality" are index 1 against 0, for the first
+/// condition, and 3 against 4 of an array of 3, for the second. A negative
+/// index fails too. An index of a scale is refused. An array in
+/// parentheses is referenced too, as an element of VALUES.
 #[test]
 fn element_reference_6_25() {
     let db = arrays();
@@ -112,9 +112,9 @@ fn cardinalities_6_31() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.48 GR2] TRIM_ARRAY drops the last
-/// elements: null if the count is [GR2b] or the array is [GR2e]; 2202E if
-/// the count is negative [GR2c] or more than the cardinality [GR2g]; an
-/// empty array of all [GR2i i].
+/// elements. It is null if the count is [GR2b] or the array is [GR2e]. It
+/// is 2202E if the count is negative [GR2c] or more than the cardinality
+/// [GR2g]. Of all of them it is an empty array [GR2i i].
 #[test]
 fn trimmed_6_48() {
     let db = arrays();
@@ -142,12 +142,13 @@ fn concatenated_6_47() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.2 GR1b ii] arrays are equal if of
-/// one cardinality, each pair of elements equal. MC/DC of the three
-/// outcomes: cardinalities differing give False though a null is there
-/// ([1, null] = [1]); a pair known unequal gives False though another is
-/// unknown, before it or after ([1, null] = [2, null], [null, 1] = [null,
-/// 2]); otherwise a null gives Unknown ([1, null] = [1, 2]); otherwise
-/// True ([1, 2] = [1, 2]).
+/// one cardinality, each pair of elements equal. The cases show MC/DC of
+/// the three outcomes. Cardinalities differing give False though a null
+/// is there ([1, null] = [1]). A pair known unequal gives False though
+/// another is unknown, before it or after ([1, null] = [2, null], [null,
+/// 1] = [null, 2]). Otherwise a null gives Unknown ([1, null] = [1, 2]),
+/// and otherwise the result is True ([1, 2] = [1, 2]). A WHERE clause of
+/// = and <> of an array column finds its rows.
 #[test]
 fn compared_for_equality_8_2() {
     let db = arrays();
@@ -166,7 +167,7 @@ fn compared_for_equality_8_2() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.11, §9.14 SR3] arrays are compared
-/// for equality alone: an ordering comparison, BETWEEN, MAX and MIN,
+/// for equality alone. An ordering comparison, BETWEEN, MAX and MIN,
 /// GREATEST and an ORDER BY of an array are refused.
 #[test]
 fn not_ordered_9_14() {
@@ -185,7 +186,7 @@ fn not_ordered_9_14() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.12 SR3, §7.10 SR10e] arrays are
-/// grouped by no operation: GROUP BY, DISTINCT, a set operation of
+/// grouped by no operation. GROUP BY, DISTINCT, a set operation of
 /// DISTINCT and a DISTINCT set function of an array column are refused,
 /// as is a row holding an array. UNION ALL groups nothing, and a NATURAL
 /// join of array columns compares them in an equality operation [§9.11],
@@ -254,7 +255,7 @@ fn element_assigned_14_15() {
     assert_eq!(failure(a.run("UPDATE T SET A[4] = 7 WHERE K = 2")), (Code::Data, "2202E".to_owned()), "V 3");
     assert_eq!(failure(a.run("UPDATE T SET A[0] = 7 WHERE K = 2")), (Code::Data, "2202E".to_owned()), "V 3");
     assert_eq!(failure(a.run("UPDATE T SET A[1] = 7 WHERE K = 3")), (Code::Data, "2200E".to_owned()), "A");
-    assert!(a.run("UPDATE T SET A[1] = DEFAULT").is_err(), "§6.5 SR3");
+    assert_eq!(failure(a.run("UPDATE T SET A[1] = DEFAULT")).0, Code::SyntaxRule, "§6.5 SR3");
     assert_eq!(failure(a.run("UPDATE T SET K[1] = 7")).0, Code::SyntaxRule, "SR11a");
 }
 

@@ -1,9 +1,9 @@
-//! The text forms ST_Angle and ST_Direction share: the keyword and
-//! parenthesis tokens of the `<angle text representation>` (ISO/IEC
-//! 13249-3:2016 (DIS, SC32 N2593) §16.1.21) and the
-//! `<direction text representation>` (§16.2.23), and the GML measures of §16.1.15,
-//! §16.1.16, §16.2.6 and §16.2.7, an element whose `uom` attribute names
-//! the unit and whose content is the value.
+//! The text forms ST_Angle and ST_Direction share. They are the keyword
+//! and parenthesis tokens of the `<angle text representation>` (ISO/IEC
+//! 13249-3:2016 (DIS, SC32 N2593) §16.1.21) and the `<direction text
+//! representation>` (§16.2.23), and the GML measures of §16.1.15,
+//! §16.1.16, §16.2.6 and §16.2.7. A measure is an element whose `uom`
+//! attribute names the unit and whose content is the value.
 
 use super::fault::{Condition, Fault, Outcome};
 use super::number;
@@ -108,22 +108,13 @@ pub(super) fn element<'t>(text: &'t str, local: &str) -> Option<(Option<&'t str>
     None
 }
 
-/// Radians per unit of the GML `uom`: an EPSG unit URN or code, or a unit
-/// name. No `uom` means radians.
+/// Radians per unit of the GML `uom`, given as an EPSG unit URN or code,
+/// or a unit name. No `uom` means radians.
 fn angular_factor(uom: Option<&str>) -> Outcome<f64> {
     let Some(uom) = uom else {
         return Ok(1.0_f64);
     };
-    let code = uom.rsplit(':').next().unwrap_or(uom);
-    let name = match code.to_ascii_lowercase().as_str() {
-        "9101" | "rad" => units::RADIAN,
-        "9102" | "9122" | "deg" => units::DEGREE,
-        "9103" => "ARC-MINUTE",
-        "9104" => "ARC-SECOND",
-        "9105" | "grad" | "gon" => "GRAD",
-        _ => code,
-    };
-    units::require(name, Kind::Angular).map(|unit| unit.factor)
+    units::require(units::angular_uom(uom), Kind::Angular).map(|unit| unit.factor)
 }
 
 /// The radians the GML measure element `local` in `gml` holds.

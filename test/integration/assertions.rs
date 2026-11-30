@@ -1,7 +1,7 @@
-//! Assertions [ISO/IEC 9075:1992 §11.34, §11.35]: constraints of a schema,
-//! on no table, checked as each statement that changes a table they read
-//! ends, or at commit if deferred; their rules, their drops, and what the
-//! Information Schema shows of them.
+//! Assertions [ISO/IEC 9075:1992 §11.34, §11.35] are constraints of a
+//! schema, on no table, checked as each statement that changes a table
+//! they read ends, or at commit if deferred. These tests cover their
+//! rules, their drops, and what the Information Schema shows of them.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -13,8 +13,8 @@ use turborel::value::{DataType, Decimal, MAX_EXACT_PRECISION, Spelled, Value};
 
 use crate::common::{count, exec, rows};
 
-/// Schema A: tables T and U, of a column K each; assertion FEW: T has
-/// fewer than three rows.
+/// Schema A, of tables T and U of a column K each, and assertion FEW, that
+/// T has fewer than three rows.
 fn asserted() -> Database {
     let db = Database::new();
     db.schema(
@@ -29,9 +29,9 @@ fn asserted() -> Database {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.34 GR2; §10.6 GR3] an
 /// assertion is checked as each statement that changes a table it reads
-/// ends: not satisfied if and only if its condition is false, the
-/// statement then undone; a statement on a table it does not read is not
-/// held to it.
+/// ends. It is not satisfied if and only if its condition is false, and
+/// the statement is then undone. A statement on a table it does not read
+/// is not held to it.
 #[test]
 fn an_assertion_is_checked_11_34() {
     let db = asserted();
@@ -93,10 +93,10 @@ fn a_deferred_assertion_14_2() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.35 SR2, AR1, GR1; §11.18
-/// SR4; §11.15 SR4; §11.37 GR5; §11.2 SR3, GR4] DROP ASSERTION drops
-/// it; a table or column it reads is dropped with
-/// RESTRICT only once it is gone, and takes it with CASCADE, as its schema
-/// does.
+/// SR4; §11.15 SR4; §11.37 GR5; §11.2 SR3, GR4] DROP ASSERTION drops it,
+/// and only the schema's owner may. A table or column it reads is dropped
+/// with RESTRICT only once it is gone, and takes it with CASCADE, as its
+/// schema does.
 #[test]
 fn drop_assertion_11_35() {
     let db = asserted();
@@ -181,9 +181,10 @@ fn assertions_in_the_information_schema_21_2() {
     assert_eq!(squeeze(read), ["U,LATER"], "of the columns it references: FEW references none");
 }
 
-/// Verifies: [DESIGN] RULES.md D25: assertions and their drops are logged
-/// and kept by a checkpoint, as is what a view is drawn from, which one
-/// reading it needs: as they were after a crash and after a clean close.
+/// Verifies: [DESIGN] RULES.md D25. Assertions and their drops are logged
+/// and kept by a checkpoint, as is what a view is drawn from, which an
+/// assertion reading the view needs. They are as they were after a
+/// database dropped without a close and after a clean close.
 #[test]
 fn assertions_are_kept() {
     let open = |dir: &std::path::Path| {
@@ -219,8 +220,8 @@ fn assertions_are_kept() {
     kept(&open(&dir));
 }
 
-/// The standard COUNT, as a plug-in that counts the counts it begins: how
-/// often a constraint of a COUNT is checked.
+/// The standard COUNT, as a plug-in that counts the counts it begins, so
+/// a test sees how often a constraint of a COUNT is checked.
 struct Counted(Arc<AtomicUsize>);
 struct Tally(i128);
 impl AggregateFunction for Counted {
@@ -257,10 +258,10 @@ fn counts_of(counts: &AtomicUsize, s: &Session, work: &[&str], end: &str) -> usi
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.10.1, §14.2, §14.3 GR4,
-/// GR5a]; [DESIGN] RULES.md D51: a deferred assertion, and a deferred
+/// GR5a]; [DESIGN] RULES.md D51. A deferred assertion, and a deferred
 /// CHECK reading another table, are checked once at commit, however many
-/// statements of the transaction changed a table they read: as for one
-/// statement; a violation still rolls back; SET CONSTRAINTS IMMEDIATE
+/// statements of the transaction changed a table they read, as for one
+/// statement. A violation still rolls back. SET CONSTRAINTS IMMEDIATE
 /// checks each once, and keeps those that fail for the next.
 #[test]
 fn a_deferred_check_is_made_once_14_3() {

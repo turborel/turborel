@@ -1,13 +1,7 @@
-//! Unit tests of the row store: a long value's page checked against its
-//! row and column, a meta page against its format, an undone change's
-//! older version kept for open readers, deleted rows not written, the
-//! versions and the garbage read as of a time, a dropped table's pages
-//! freed, a fetch priced by what its table reads and by the system's
-//! cache, the pages its pool reads ahead as the settings say, writes
-//! that keep what every snapshot reads failing no reader, a validation
-//! out of commit order still checked, a scan keeping a transaction's
-//! bookkeeping only while it is open, and an older version lost told with
-//! what the store knew (RULES.md R-TEST-1, R-TEST-2, R-TEST-7).
+//! Unit tests of the row store (RULES.md R-TEST-1, R-TEST-2, R-TEST-7).
+//! They cover the checks of pages read, the versions kept and read, the
+//! pages a dropped table frees, the costs a plan is given, the pages read
+//! ahead, and the validation of writes.
 
 use turborel_test_support::Scratch;
 
@@ -26,10 +20,10 @@ use crate::value::DataType;
 
 mod fill;
 
-/// Verifies: [DESIGN] RULES.md D31, values out of line: a reference
+/// Verifies: [DESIGN] RULES.md D31, values out of line. A reference
 /// read for another row or another column than its page holds is
-/// refused with SQLCODE -916, never answered with another row's value;
-/// a meta page of another length or format is not one.
+/// refused with SQLCODE -916, never answered with another row's value.
+/// A meta page of another length or format is not one.
 #[test]
 fn stale_references_are_refused() {
     let scratch = Scratch::new("unit-rows");
@@ -49,23 +43,25 @@ fn stale_references_are_refused() {
     let meta = Meta { tree: PageId(3), reserved: 9, directory: 11, zones: 13, rows: 17, lobs: 19, statistics: 23 };
     assert_eq!(parse_meta(&meta_content(meta)), Some(meta));
     assert_eq!(parse_meta(&[TABLE_FORMAT; 3]), None);
+    let content = meta_content(meta);
+    assert_eq!(parse_meta(&content[..content.len() - 8]), None, "a meta page cut short");
     let mut other_format = meta_content(meta);
     other_format[0] = 3;
     assert_eq!(parse_meta(&other_format), None);
 }
 
-/// Verifies: [DESIGN] RULES.md D29, D31, garbage collection: what an
+/// Verifies: [DESIGN] RULES.md D29, D31, garbage collection. What an
 /// undone change appended to the undo store stays readable by a
 /// transaction open when it was undone, and is released once that
 /// transaction has ended.
 ///
-/// Regression (RULES.md R-TEST-7): a transaction's change, undone, put
+/// Regression (RULES.md R-TEST-7). A transaction's change, undone, put
 /// the old entry back in the tree and released at once the committed
-/// version it had appended to the undo store, so a reader that had read
-/// the undone version, and was going back from it, found it gone
-/// (SQLCODE -916; seen as a rare failure of
-/// `mvcc::transfers_on_threads_keep_the_total`). Now the version is
-/// kept until every transaction open then has ended.
+/// version it had appended to the undo store. A reader that had read the
+/// undone version, and was going back from it, found it gone with SQLCODE
+/// -916. It was seen as a rare failure of
+/// `mvcc::transfers_on_threads_keep_the_total`. The version is kept until
+/// every transaction open then has ended.
 #[test]
 fn an_undone_change_keeps_its_older_version_for_open_readers() {
     let scratch = Scratch::new("unit-undone");
@@ -90,13 +86,13 @@ fn an_undone_change_keeps_its_older_version_for_open_readers() {
     assert_eq!(files.undo().pinned(), 0, "released once the reader ended");
 }
 
-/// Verifies: [DESIGN] RULES.md D1321, an older version lost: a reader
+/// Verifies: [DESIGN] RULES.md D1321, an older version lost. A reader
 /// going back to a version the undo store no longer holds is refused with
 /// SQLCODE -916. The message tells who read, each version walked with its
 /// maker as written and as read, the position not found, the oldest
 /// position pinned, the position the log is kept from, and the store's
-/// latest snapshot and horizon, in a few hundred characters and with no
-/// value of the row.
+/// latest snapshot and horizon, in under 512 bytes and with no value of
+/// the row.
 #[test]
 fn an_older_version_lost_tells_what_the_store_knew() {
     let scratch = Scratch::new("unit-lost");
@@ -132,11 +128,11 @@ fn an_older_version_lost_tells_what_the_store_knew() {
     assert!(!lost.msg.contains("abcde") && !lost.msg.contains("vwxyz") && lost.msg.len() < 512, "{}", lost.msg);
 }
 
-/// Verifies: [DESIGN] RULES.md D29, D31, writes to deleted rows: a
+/// Verifies: [DESIGN] RULES.md D29, D31, writes to deleted rows. A
 /// transaction cannot update or delete a row it deleted itself, nor one a
-/// committed transaction it sees deleted (SQLCODE -910, no such row); one
+/// committed transaction it sees deleted (SQLCODE -910, no such row). One
 /// whose snapshot is before that deletion is refused as a conflict
-/// (SQLCODE -911), the row changed after it began.
+/// (SQLCODE -911), as the row changed after it began.
 #[test]
 fn deleted_rows_cannot_be_written() {
     let scratch = Scratch::new("unit-deleted");
@@ -163,10 +159,10 @@ fn deleted_rows_cannot_be_written() {
 }
 
 /// Verifies: [DESIGN] RULES.md D29, `TableStorage::newest` and
-/// `write_newest`: the newest state of a row names the open transaction
-/// changing it, and, once it commits, stamps its version with its commit;
-/// a transaction whose snapshot is older writes over that version given
-/// its stamp, and is refused (SQLCODE -911) given another, or while
+/// `write_newest`. The newest state of a row names the open transaction
+/// changing it, and, once it commits, stamps its version with its commit.
+/// A transaction whose snapshot is older writes over that version given
+/// its stamp. It is refused (SQLCODE -911) given another, or while
 /// another transaction's change is open.
 #[test]
 fn the_newest_version_is_written_over_by_its_stamp() {
@@ -197,9 +193,9 @@ fn the_newest_version_is_written_over_by_its_stamp() {
     assert_eq!(shown(table.newest(10, a).unwrap().row), shown(Some(row("z"))), "its own change");
 }
 
-/// Verifies: [DESIGN] RULES.md D29, `TableStorage::preserving`: a
+/// Verifies: [DESIGN] RULES.md D29, `TableStorage::preserving`. A
 /// transaction whose writes keep what every snapshot reads fails no reader
-/// of the rows it rewrites, and none fails it; the same writes of another
+/// of the rows it rewrites, and none fails it. The same writes of another
 /// transaction fail the reader at its commit.
 #[test]
 fn preserving_writes_fail_no_reader() {
@@ -237,11 +233,11 @@ fn preserving_writes_fail_no_reader() {
 }
 
 /// Verifies: [DESIGN] RULES.md D29, D448, the validated kept in the order
-/// of their commits: a transaction validated after another that commits
+/// of their commits. A transaction validated after another that commits
 /// later, as two commits at once may be, is still found by a reader whose
 /// snapshot is before its commit, which a reader walking only those
 /// committed after its snapshot must not pass over. The writer of row `a`
-/// commits at 11 and validates first; one of row `b` commits at 5 and
+/// commits at 11 and validates first. One of row `b` commits at 5 and
 /// validates next. A reader of `a` at snapshot 8, committing at 13, missed
 /// the change of `a` and is refused, and one at snapshot 11 is not.
 #[test]
@@ -266,11 +262,11 @@ fn a_validation_out_of_commit_order_is_still_checked() {
     }
 }
 
-/// Verifies: [DESIGN] `TableStorage::versions`, what an index build counts:
-/// of the versions committed by `as_of`, each one a reader at or after
-/// `horizon` may read, and each one collection will take back that none
-/// can read; not a version committed after `as_of`, nor one not yet
-/// committed, whose writers count them (`Database::create_index`).
+/// Verifies: [DESIGN] `TableStorage::versions`, what an index build counts.
+/// Of the versions committed by `as_of`, it counts each one a reader at or
+/// after `horizon` may read, and each one collection will take back that
+/// none can read. It counts no version committed after `as_of`, nor one
+/// not yet committed, whose writers count them (`Database::create_index`).
 #[test]
 fn versions_are_those_committed_by_a_time() {
     let scratch = Scratch::new("unit-versions");
@@ -299,11 +295,11 @@ fn versions_are_those_committed_by_a_time() {
     assert_eq!(versions(13, 12), ["b"], "taken back");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.18 GR2], RULES.md D33: a
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.18 GR2], RULES.md D33. A
 /// dropped table frees every page it took, its rows', the values they keep
-/// out of line, its older versions' and its tree's, when the last
-/// reference to it goes, not when it is discarded; a table not discarded
-/// keeps them; a new table reuses them.
+/// out of line, its older versions' and its tree's. It frees them when the
+/// last reference to it goes, not when it is discarded. A table not
+/// discarded keeps them, and a new table reuses them.
 #[test]
 fn a_discarded_table_frees_its_pages_when_it_goes() {
     let fs = crate::disk::memory::MemoryFileSystem::new();
@@ -347,9 +343,9 @@ fn a_discarded_table_frees_its_pages_when_it_goes() {
     assert!(with_kept > before);
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D29, `TableStorage::garbage`: the
+/// Verifies: [DESIGN] RULES.md D25, D29, `TableStorage::garbage`. The
 /// versions awaiting collection are read as they are pulled, only those
-/// superseded by commits at or before the timestamp asked for, the
+/// superseded by commits at or before the timestamp asked for, and the
 /// superseded rows as they were.
 #[test]
 fn garbage_is_read_as_of_a_commit() {
@@ -390,15 +386,15 @@ fn wide(n: u32) -> Row {
     vec![crate::value::Value::Char(format!("{n:>200}").into())]
 }
 
-/// Verifies: [DESIGN] RULES.md D35, a fetch's cost (`TableStorage::fetch_cost`):
-/// a small table the buffer pool holds costs `ROW_FETCH_HELD` a fetch,
+/// Verifies: [DESIGN] RULES.md D35, a fetch's cost (`TableStorage::fetch_cost`).
+/// A small table the buffer pool holds costs `ROW_FETCH_HELD` a fetch,
 /// however large another table of its file grows. Regression test
-/// (R-TEST-7): its share of the pool was the pool over its file's pages in
+/// (R-TEST-7). Its share of the pool was the pool over its file's pages in
 /// use, the same for each of the file's tables, so it was priced near a
 /// table the pool holds little of. Once a table has counted
-/// `LEAST_LOOKUPS` lookups, the pages they missed price it: none, for the
-/// small table; most, for the large one, read scattered through a pool of
-/// 16 frames.
+/// `LEAST_LOOKUPS` lookups, the pages they missed price it. The small
+/// table missed none. The large one, read scattered through a pool of 16
+/// frames, missed most.
 #[test]
 fn a_fetch_is_priced_by_what_its_table_reads() {
     let files = small_pool();
@@ -425,11 +421,11 @@ fn a_fetch_is_priced_by_what_its_table_reads() {
     assert!(missed > 10.0_f64 && missed <= frozen::ROW_FETCH_CACHED, "{missed}");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D35: a scan of the tree's rows costs
+/// Verifies: [DESIGN] RULES.md D31, D35. A scan of the tree's rows costs
 /// `ROW_SCAN_MISSED` more of the share of its pages the pool does not
-/// hold: none more of a table the pool holds, more of one of 2,000 wide
-/// rows in 16 frames; a page missed costs more than one held as a fetch's
-/// does, from the system's cache (`TableStorage::miss_cost`).
+/// hold. It costs none more of a table the pool holds, and more of one of
+/// 2,000 wide rows in 16 frames. A page missed costs more than one held as
+/// a fetch's does, from the system's cache (`TableStorage::miss_cost`).
 #[test]
 fn a_scan_is_priced_by_what_its_pool_holds() {
     let files = small_pool();
@@ -447,11 +443,12 @@ fn a_scan_is_priced_by_what_its_pool_holds() {
     assert!((table.miss_cost() - (frozen::ROW_FETCH_CACHED - frozen::ROW_FETCH_HELD)).abs() < 1e-9_f64, "{}", table.miss_cost());
 }
 
-/// Verifies: [DESIGN] RULES.md D35, D36: a fetch the pool misses is
+/// Verifies: [DESIGN] RULES.md D35, D36. A fetch the pool misses is
 /// priced as read from the system's cache by the share of the file past
-/// the pool STORAGE.SYSTEM_CACHE_BYTES holds, the rest as from the disk:
-/// `ROW_FETCH_CACHED` while it holds all, `ROW_FETCH_DISK` at 0, and more
-/// as it holds less; as held while the file fits the pool.
+/// the pool STORAGE.SYSTEM_CACHE_BYTES holds, and the rest as from the
+/// disk. It costs `ROW_FETCH_CACHED` while the cache holds all,
+/// `ROW_FETCH_DISK` at 0, and more as it holds less. It is priced as held
+/// while the file fits the pool.
 #[test]
 fn a_fetch_is_priced_by_the_system_cache() {
     let files = small_pool();
@@ -474,10 +471,10 @@ fn a_fetch_is_priced_by_the_system_cache() {
     assert!((costs[4] - from(frozen::ROW_FETCH_DISK)).abs() < 1e-9_f64, "{costs:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D36: the row store gives the pages read
+/// Verifies: [DESIGN] RULES.md D30, D36. The row store gives the pages read
 /// ahead, STORAGE.READ_AHEAD_PAGES, to its pool as it is told the
-/// settings: to its data file's; and to its pages' in memory before they
-/// are made, as they are made, and after.
+/// settings. It gives them to its data file's, and to its pages' in memory
+/// before they are made, as they are made, and after.
 #[test]
 fn its_pool_reads_ahead_the_pages_set() {
     use crate::disk::buffer::READ_AHEAD_PAGES;
@@ -505,9 +502,9 @@ fn its_pool_reads_ahead_the_pages_set() {
     assert_eq!(made.pool.read_ahead_pages(), READ_AHEAD_PAGES, "after");
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D55: pages in memory have their pool
-/// served by the reader they are given, made before it is given or after:
-/// pages asked for are queued for it, a window of them at most, not read
+/// Verifies: [DESIGN] RULES.md D30, D55. Pages in memory have their pool
+/// served by the reader they are given, made before it is given or after.
+/// Pages asked for are queued for it, a window of them at most, not read
 /// at once.
 #[test]
 fn pages_in_memory_are_read_ahead_by_their_reader() {
@@ -529,7 +526,7 @@ fn pages_in_memory_are_read_ahead_by_their_reader() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D29, a scan's reads by row id: what a scan
+/// Verifies: [DESIGN] RULES.md D29, a scan's reads by row id. What a scan
 /// keeps of a transaction's bookkeeping serves that transaction's reads of
 /// that table only while it is open there. Ended by commit or by rollback,
 /// or read through another table, the read is refused as one by a
@@ -558,9 +555,9 @@ fn a_scan_keeps_a_transactions_bookkeeping_only_while_it_is_open() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D443, D750, D751: collection reads the row
-/// of a version only when the removal needs it: one whose successor kept
-/// the columns asked about is removed unread, one whose successor changed
+/// Verifies: [DESIGN] RULES.md D443, D750, D751. Collection reads the row
+/// of a version only when the removal needs it. One whose successor kept
+/// the columns asked about is removed unread. One whose successor changed
 /// them is read, of its columns only those the removal asks for, and
 /// given back.
 #[test]

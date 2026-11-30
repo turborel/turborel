@@ -1,7 +1,7 @@
-//! The buffer pool (RULES.md D30): pages cached, written back on flush and
-//! on eviction, frames pinned while held, block files cached for reading, a
-//! failed write-back or load leaving the pool consistent, and threads using
-//! the pool at once.
+//! The buffer pool (RULES.md D30). These tests cover pages cached, written
+//! back on flush and on eviction, frames pinned while held, block files
+//! cached for reading, a failed write-back or load leaving the pool
+//! consistent, and threads using the pool at once.
 
 use std::path::Path;
 use std::sync::{Arc, mpsc};
@@ -26,7 +26,7 @@ pub(crate) fn pool(frames: usize) -> BufferPool {
     BufferPool::new(frames, Box::new(Clock::new(frames))).unwrap()
 }
 
-/// A new page of `file` holding `content`; its number.
+/// A new page of `file` holding `content`, and its number.
 pub(crate) fn put(pool: &BufferPool, file: FileId, content: &[u8]) -> PageId {
     let (id, mut page) = pool.new_page(file).unwrap();
     page.extend_from_slice(content);
@@ -37,10 +37,10 @@ pub(crate) fn get(pool: &BufferPool, file: FileId, id: PageId) -> Result<Vec<u8>
     Ok(pool.read(file, id.0)?.to_vec())
 }
 
-/// Verifies: [DESIGN] RULES.md D30, buffer pool: pages made and written
-/// through the pool read back from it without reading the file (hits);
-/// `flush` writes the dirty ones to the pager, which then reads them; a
-/// page written again is dirty again.
+/// Verifies: [DESIGN] RULES.md D30, buffer pool. Pages made and written
+/// through the pool read back from it without reading the file (hits).
+/// `flush` writes the dirty ones to the pager, which then reads them, and
+/// writes nothing when none is dirty. A page written again is dirty again.
 #[test]
 fn pages_are_cached_and_written_back_on_flush() {
     let scratch = Scratch::new("buffer-cache");
@@ -68,7 +68,7 @@ fn pages_are_cached_and_written_back_on_flush() {
     assert_eq!((content.as_slice(), pool.frames()), (&b"page 0, again"[..], 4));
 }
 
-/// Verifies: [DESIGN] RULES.md D30, buffer pool: with more pages than
+/// Verifies: [DESIGN] RULES.md D30, buffer pool. With more pages than
 /// frames, frames are evicted, dirty pages written back first, and pages
 /// read again on a miss come back as written.
 #[test]
@@ -84,11 +84,11 @@ fn eviction_writes_back_dirty_pages() {
     assert!(counts.evictions >= 4 && counts.write_backs >= 4 && counts.misses >= 4, "{counts:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D30, buffer pool: a held page pins its frame:
-/// with every frame held, another page cannot be read (SQLCODE -918, D38:
-/// the pool too small for the work, refused at once) until one is
-/// released; a held page cannot be freed; a freed page leaves the pool and
-/// its file.
+/// Verifies: [DESIGN] RULES.md D30, D38, buffer pool. A held page pins its
+/// frame. With every frame held, another page cannot be read until one is
+/// released. It is refused at once with SQLCODE -918, naming the setting to
+/// raise. A held page cannot be freed. A freed page leaves the pool and its
+/// file.
 #[test]
 fn held_pages_pin_their_frames() {
     let scratch = Scratch::new("buffer-pins");
@@ -110,15 +110,27 @@ fn held_pages_pin_their_frames() {
 }
 
 /// How long a read that must be refused at once is given before the test
-/// takes it to be spinning: far more than any refusal takes.
+/// takes it to be spinning, far more than any refusal takes.
 pub(crate) const REFUSAL_LIMIT: Duration = Duration::from_secs(10);
 
-/// Verifies: [DESIGN] RULES.md D30, D38, buffer pool: a page read by its
-/// hint holds its frame's latch and no pin; with that the only frame,
+/// Waits until `pool` has slept more than `after` rounds in all for frames
+/// held (`PoolCounts::held_waits`), so another thread waits now for a
+/// frame or a page this one holds. It fails once `REFUSAL_LIMIT` is past.
+pub(crate) fn until_held_waits(pool: &BufferPool, after: u64) {
+    let began = std::time::Instant::now();
+    while pool.counts().held_waits <= after {
+        assert!(began.elapsed() < REFUSAL_LIMIT, "no wait for a frame held");
+        thread::yield_now();
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D30, D38, buffer pool. A page read by its
+/// hint holds its frame's latch and no pin. With that the only frame,
 /// another page is refused at once (SQLCODE -918), as with a pin.
 ///
-/// Regression test (R-TEST-7): the frame looked evictable, being unpinned,
-/// but could not be latched, and the read wanting it spun for ever.
+/// Regression test (R-TEST-7). Without the fix the frame looked evictable,
+/// being unpinned, but could not be latched, and the read wanting it spun
+/// for ever.
 #[test]
 fn a_page_read_by_its_hint_holds_its_frame() {
     let scratch = Scratch::new("buffer-hinted-held");
@@ -140,12 +152,13 @@ fn a_page_read_by_its_hint_holds_its_frame() {
     assert_eq!(get(&pool, file, a).unwrap(), b"a", "released, the frame is taken");
 }
 
-/// Verifies: [DESIGN] RULES.md D30, buffer pool: `free_when_released` of a
+/// Verifies: [DESIGN] RULES.md D30, buffer pool. `free_when_released` of a
 /// page the calling thread holds read by its hint, latched and unpinned,
 /// waits a bounded while, then is refused (SQLCODE -910), not waiting for
-/// itself for ever; released, the page is freed.
+/// itself for ever. Released, the page is freed.
 ///
-/// Regression test (R-TEST-7): it yielded and looked again for ever.
+/// Regression test (R-TEST-7). Without the fix it yielded and looked again
+/// for ever.
 #[test]
 fn freeing_a_page_its_caller_holds_by_hint_is_refused() {
     let scratch = Scratch::new("buffer-free-hinted");
@@ -168,14 +181,15 @@ fn freeing_a_page_its_caller_holds_by_hint_is_refused() {
     assert_eq!(pool.read(file, a.0).err().map(|e| e.code), Some(Code::Api), "freed");
 }
 
-/// Verifies: [DESIGN] RULES.md D30, buffer pool: `free_when_released` of a
+/// Verifies: [DESIGN] RULES.md D30, buffer pool. `free_when_released` of a
 /// page the calling thread holds pinned, read on a miss, waits a bounded
 /// while, then is refused (SQLCODE -910) naming the page, not waiting for
-/// itself for ever; a page another thread pins for a moment is waited
-/// for, and freed once released.
+/// itself for ever. A page another thread pins until the free waits is
+/// waited for, and freed once released.
 ///
-/// Regression test (R-TEST-7): a page pinned was waited for without
-/// limit, so a caller holding a pin on the page it freed never returned.
+/// Regression test (R-TEST-7). Without the fix a page pinned was waited for
+/// without limit, so a caller holding a pin on the page it freed never
+/// returned.
 #[test]
 fn freeing_a_page_its_caller_pins_is_refused() {
     let scratch = Scratch::new("buffer-free-pinned");
@@ -205,8 +219,10 @@ fn freeing_a_page_its_caller_pins_is_refused() {
             let misses = pool.counts().misses;
             let held = pool.read(file, b.0).unwrap();
             assert_eq!((&*held, pool.counts().misses), (&b"b"[..], misses + 1), "a miss: pinned");
+            let waits = pool.counts().held_waits;
             sender.send(()).unwrap();
-            thread::sleep(LATCH_MOMENT);
+            until_held_waits(&pool, waits);
+            drop(held);
         })
     };
     receiver.recv_timeout(REFUSAL_LIMIT).unwrap();
@@ -216,14 +232,10 @@ fn freeing_a_page_its_caller_pins_is_refused() {
     assert_eq!(get(&pool, file, c).unwrap(), b"c");
 }
 
-/// How long a thread holds a page read by its hint, in a test where
-/// another waits for its latch: a moment, well within a claim's wait.
-const LATCH_MOMENT: Duration = Duration::from_millis(1);
-
-/// Verifies: [DESIGN] RULES.md D30, D38, buffer pool: with the only frame
+/// Verifies: [DESIGN] RULES.md D30, D38, buffer pool. With the only frame
 /// latched by another thread's read by its hint, unpinned, a read of
-/// another page waits for the latch to be let go, a moment later, and then
-/// takes the frame, rather than being refused (SQLCODE -918).
+/// another page waits for the latch to be let go, once it is seen waiting,
+/// and then takes the frame, rather than being refused (SQLCODE -918).
 #[test]
 fn a_claim_waits_for_a_frame_latched_for_a_moment() {
     let scratch = Scratch::new("buffer-hinted-moment");
@@ -236,8 +248,10 @@ fn a_claim_waits_for_a_frame_latched_for_a_moment() {
         thread::spawn(move || {
             let held = pool.read(file, b.0).unwrap();
             assert_eq!((&*held, pool.counts().misses), (&b"b"[..], 0_u64), "a hit: by its hint");
+            let waits = pool.counts().held_waits;
             sender.send(()).unwrap();
-            thread::sleep(LATCH_MOMENT);
+            until_held_waits(&pool, waits);
+            drop(held);
         })
     };
     receiver.recv_timeout(REFUSAL_LIMIT).unwrap();
@@ -246,14 +260,14 @@ fn a_claim_waits_for_a_frame_latched_for_a_moment() {
 }
 
 /// Threads each reading its own page over and over, by its hint, one
-/// fewer than the pool's frames; the pages one more thread reads in turn,
-/// none of them in the pool; and the rounds of each.
+/// fewer than the pool's frames. Then the pages one more thread reads in
+/// turn, none of them in the pool, and the rounds of each.
 const HOT_READERS: u8 = 4;
 const COLD_PAGES: u8 = 8;
 const HOT_ROUNDS: usize = 2000;
 const COLD_ROUNDS: usize = 300;
-/// How long a hot reader holds its page, and then lets it go, each round:
-/// half the time latched.
+/// How long a hot reader holds its page, and then lets it go, each round,
+/// so it is latched half the time.
 const HOT_HOLD: Duration = Duration::from_micros(50);
 /// How long the threads are given before the test takes them to be stuck.
 const STUCK_LIMIT: Duration = Duration::from_secs(120);
@@ -267,12 +281,11 @@ fn read_hot(pool: &BufferPool, file: FileId, id: PageId, content: u8) {
     thread::sleep(HOT_HOLD);
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D38, buffer pool: threads holding
-/// pages read by their hints, latched for a moment and unpinned, while
-/// another reads pages not in the pool, claiming frames, and each, its
-/// page evicted, claims one again; with as many frames as threads, no read
-/// is refused (no SQLCODE -918) and none hangs; every page reads as
-/// written.
+/// Verifies: [DESIGN] RULES.md D30, D38, buffer pool. Threads holding
+/// pages read by their hints, latched for a moment and unpinned, run while
+/// another reads pages not in the pool, claiming frames. With as many
+/// frames as threads, no read is refused (no SQLCODE -918) and none hangs.
+/// Every page reads as written.
 #[test]
 fn claims_wait_for_frames_latched_by_hinted_reads() {
     let scratch = Scratch::new("buffer-hinted-busy");
@@ -310,10 +323,11 @@ fn claims_wait_for_frames_latched_by_hinted_reads() {
     assert!(pool.counts().evictions > 0, "the cold reader claimed frames");
 }
 
-/// Verifies: [DESIGN] RULES.md D30, buffer pool: a block file's blocks are
-/// cached for reading, a second read being a hit; they cannot be written
-/// through the pool, nor pages made in a block file (SQLCODE -910); an
-/// unregistered file and a pool without frames are refused.
+/// Verifies: [DESIGN] RULES.md D30, buffer pool. A block file's blocks are
+/// cached for reading, a second read being a hit. They cannot be written
+/// through the pool, nor pages made in a block file (SQLCODE -910). An
+/// unregistered file and a pool without frames are refused with SQLCODE
+/// -910 too.
 #[test]
 fn block_files_are_cached_for_reading() {
     let scratch = Scratch::new("buffer-blocks");
@@ -335,11 +349,11 @@ fn block_files_are_cached_for_reading() {
     assert_eq!(BufferPool::new(0, Box::new(Clock::new(0))).err().map(|e| e.code), Some(Code::Api));
 }
 
-/// Verifies: [DESIGN] RULES.md D30, buffer pool: when writing back an
+/// Verifies: [DESIGN] RULES.md D30, buffer pool. When writing back an
 /// evicted dirty page fails, the read that needed its frame fails with
 /// that error, and the page stays in the pool, dirty, with its content, to
-/// be written back later; when a page cannot be read (corrupt), the read
-/// fails and the pool stays usable.
+/// be written back later. When a page cannot be read (corrupt), the read
+/// fails with SQLCODE -916 and the pool stays usable.
 #[test]
 fn failed_write_backs_and_loads_leave_the_pool_consistent() {
     let scratch = Scratch::new("buffer-failures");
@@ -369,12 +383,13 @@ fn failed_write_backs_and_loads_leave_the_pool_consistent() {
     assert_eq!(get(&pool, file, a).unwrap(), b"a, not yet written", "the pool still works");
 }
 
-/// Threads using the pool at once, and pages each owns.
+/// Threads using the pool at once, the pages each owns, and the rounds each
+/// writes them.
 const THREADS: u8 = 4;
 const PAGES_EACH: u8 = 8;
 const ROUNDS: u8 = 20;
 
-/// Verifies: [DESIGN] RULES.md D30, buffer pool: threads reading and
+/// Verifies: [DESIGN] RULES.md D30, buffer pool. Threads reading and
 /// writing their own pages through a pool smaller than all their pages, at
 /// once, see their own writes, and every page ends as last written.
 #[test]
@@ -406,7 +421,7 @@ fn threads_share_a_small_pool() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D30, buffer pool: a dirty page whose frame
+/// Verifies: [DESIGN] RULES.md D30, buffer pool. A dirty page whose frame
 /// another thread takes is found again only once it is written back, so a
 /// thread wanting it while the write-back runs waits for it and reads what
 /// was last written, not the file's older copy.
@@ -419,7 +434,7 @@ fn a_page_being_written_back_is_waited_for() {
     let (p, q, s) = (put(&pool, file, b"old"), put(&pool, file, b"q"), put(&pool, file, b"s"));
     pool.flush().unwrap();
     pool.write(file, p).unwrap().copy_from_slice(b"new");
-    // Q and S held, so P's frame is the one a new page takes; its write-back held up.
+    // Q and S held, so P's frame is the one a new page takes. Its write-back is held up.
     let (held_q, held_s) = (pool.read(file, q.0).unwrap(), pool.read(file, s.0).unwrap());
     let offset = (p.0 + 1) * 4096;
     faults.inject(Rule::delay(Duration::from_millis(300)).at_or_past(offset).below(offset + 4096).times(1));
@@ -437,9 +452,9 @@ fn a_page_being_written_back_is_waited_for() {
     assert_eq!(get(&pool, file, p).unwrap(), b"new");
 }
 
-/// Verifies: [DESIGN] RULES.md D30, buffer pool: `flush` returns only once
+/// Verifies: [DESIGN] RULES.md D30, buffer pool. `flush` returns only once
 /// a dirty page another thread is writing back, to take its frame, is in
-/// the file; `free` of such a page waits for it too.
+/// the file. `free` of such a page waits for it too.
 #[test]
 fn flush_waits_for_write_backs_under_way() {
     let scratch = Scratch::new("buffer-flush-race");

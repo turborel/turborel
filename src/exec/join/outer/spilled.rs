@@ -1,20 +1,20 @@
 //! \[DESIGN\] An outer join on keys whose right operand outgrows its work
 //! area (RULES.md D38), partitioned as the hash join is
-//! (`join/partitioned.rs`): both operands' rows numbered, in the order they
-//! came, and written to runs by a hash of their key values; a right
-//! partition that still outgrows the work area partitioned again, with its
-//! left partition, by another hash, up to SPILL.PARTITION_DEPTH times; one
-//! that does not shrink, as when one key holds most of its rows, or is past
-//! that depth, joined a part of the work area's size at a time
+//! (`join/partitioned.rs`). Both operands' rows are numbered, in the order
+//! they came, and written to runs by a hash of their key values. A right
+//! partition that still outgrows the work area is partitioned again, with
+//! its left partition, by another hash, up to SPILL.PARTITION_DEPTH times.
+//! One that does not shrink, as when one key holds most of its rows, or is
+//! past that depth, is joined a part of the work area's size at a time
 //! (`outer/chunked.rs`). Each pair of partitions is joined with a flag for
 //! each right row held, whether it matched.
 //!
-//! The outer join's rows come in its order [ISO/IEC 9075:1992 §7.5]: the
-//! left operand's, each row with its matches in the right's order, or with
-//! nulls; then the right's that matched none. The partitions' rows of each
+//! The outer join's rows come in its order [ISO/IEC 9075:1992 §7.5], the
+//! left operand's, each row with its matches in the right's order or with
+//! nulls, then the right's that matched none. The partitions' rows of each
 //! are merged by number. A row with a null key matches nothing
-//! [X3.135-1986 §5.11 GR2]: it goes straight to the rows of a preserved
-//! side.
+//! [X3.135-1986 §5.11 GR2], so it goes straight to the rows of a
+//! preserved side.
 
 use super::super::super::partition::{merge_all, numbered, unnumbered};
 use super::super::super::work::Work;
@@ -39,9 +39,9 @@ pub(super) fn joined(left: RowIter, (held, rest): (Vec<Row>, RowIter), spec: &Sp
     }
 }
 
-/// The runs of numbered rows an outer join gives: of its left operand's
-/// rows, each with its matches or nulls; and of its right's that matched
-/// none, after nulls. Each merged by number.
+/// The runs of numbered rows an outer join gives, of its left operand's
+/// rows, each with its matches or nulls, and of its right's that matched
+/// none, after nulls. Each is merged by number.
 pub(super) struct Sources {
     pub(super) left: Vec<Records>,
     pub(super) right: Vec<Records>,
@@ -66,7 +66,7 @@ fn partitioned(left: RowIter, (held, rest): (Vec<Row>, RowIter), spec: &Spec, wo
 }
 
 /// The right operand's numbered rows of a null key, `records`, each after
-/// nulls if the right is preserved, in a run of `work`; the right's own
+/// nulls if the right is preserved, in a run of `work`. The right's own
 /// condition, `judged` if the left has a row, judged of each, though such
 /// a row matches nothing.
 pub(super) fn alone_rights(records: Records, (spec, judged): (&Spec, Option<&Cond>), work: &mut Work) -> Result<Records> {
@@ -85,8 +85,8 @@ pub(super) fn alone_rights(records: Records, (spec, judged): (&Spec, Option<&Con
 
 /// Joins the right partition `right`, of `bytes`, with its left partition
 /// `probes`, at `depth` from the first, their rows added to `sources`, the
-/// right's own condition `judged` of each of its rows, if given: the pair
-/// partitioned again if the right outgrows the work area and the depth
+/// right's own condition `judged` of each of its rows, if given. The pair
+/// is partitioned again if the right outgrows the work area and the depth
 /// allows, else joined a part of the right at a time.
 fn pair(
     (right, bytes, probes): (Box<dyn SpillRun>, usize, Box<dyn SpillRun>),
@@ -108,7 +108,7 @@ fn pair(
     Ok(())
 }
 
-/// How an outer join's rows are partitioned: by a hash of their key
+/// How an outer join's rows are partitioned, by a hash of their key
 /// values, into as many partitions as the work area writes at once.
 pub(super) struct Parts {
     /// The seed of its hash, XXH3-64, its work area's to draw (`Work::drawn`).
@@ -137,7 +137,7 @@ impl Parts {
     }
 
     /// The right operand `rows`, numbered, in partitions, each with the
-    /// bytes its rows take held in memory; and, of a preserved right or
+    /// bytes its rows take held in memory, and, of a preserved right or
     /// one with a condition of its own, its rows with a null key.
     pub(super) fn rights(&self, rows: impl Iterator<Item = Result<Row>>, spec: &Spec, work: &mut Work) -> Result<Partitioned> {
         let mut runs = self.runs(work)?;
@@ -160,9 +160,9 @@ impl Parts {
         Ok((runs, lonely))
     }
 
-    /// The left operand `rows`, numbered, in partitions; of a preserved
+    /// The left operand `rows`, numbered, in partitions, and, of a preserved
     /// left, its rows with a null key or not matched as their own condition
-    /// is not true of them, with nulls; and whether it had a row. The right
+    /// is not true of them, with nulls, and whether it had a row. The right
     /// has rows, as it outgrew the work area, so the left's own condition
     /// is judged of each [ISO/IEC 9075:1992 §7.5 GR1c].
     pub(super) fn lefts(&self, rows: RowIter, spec: &Spec, work: &mut Work) -> Result<Lefts> {

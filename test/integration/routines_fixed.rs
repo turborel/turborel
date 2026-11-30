@@ -1,5 +1,5 @@
 //! The subject routines of a definition are fixed as it is defined
-//! [ISO/IEC 9075-2:2023 §4.35.2] (RULES.md D73): a view, a CHECK, a
+//! [ISO/IEC 9075-2:2023 §4.35.2] (RULES.md D73). A view, a CHECK, a
 //! generated column, a trigger, a routine's body, an assertion or a domain
 //! constraint invokes the routine it invoked then, though a better overload
 //! is made or EXECUTE on one is granted later, across reopening too; and
@@ -15,7 +15,7 @@ use crate::common::{Scratch, failure, function_calls, rows};
 /// The function F of a DOUBLE PRECISION parameter, which returns 1.
 const APPROXIMATE: &str = "CREATE FUNCTION F (X DOUBLE PRECISION) RETURNS INTEGER DETERMINISTIC CONTAINS SQL RETURN 1";
 
-/// The function F of an INTEGER parameter, which returns 2: a better
+/// The function F of an INTEGER parameter, which returns 2, a better
 /// subject routine than the DOUBLE PRECISION one for an exact argument
 /// (RULES.md D74).
 const EXACT: &str = "CREATE FUNCTION F (X INTEGER) RETURNS INTEGER DETERMINISTIC CONTAINS SQL RETURN 2";
@@ -23,7 +23,7 @@ const EXACT: &str = "CREATE FUNCTION F (X INTEGER) RETURNS INTEGER DETERMINISTIC
 /// A direct query of F of the INTEGER column K of T.
 const DIRECT: &str = "SELECT F(K) FROM T";
 
-/// Schema A: T (K INTEGER) of row 1, and F of a DOUBLE PRECISION
+/// Schema A holds T (K INTEGER) of row 1, and F of a DOUBLE PRECISION
 /// parameter alone, which returns 1.
 fn approximate() -> Database {
     let db = Database::new();
@@ -189,7 +189,7 @@ fn a_later_grant_leaves_a_view_4_35_2() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.35.2, §11.60 GR3] a view's subject
-/// routine is kept across reopening: after stopping without a checkpoint,
+/// routine is kept across reopening, after stopping without a checkpoint,
 /// by its logged definition, and after a checkpoint, by the snapshot.
 #[test]
 fn subject_routines_are_kept_across_reopening_4_35_2() {
@@ -225,7 +225,7 @@ fn subject_routines_are_kept_across_reopening_4_35_2() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.35.2, §11.62 SR4c, GR1] DROP ROUTINE
 /// finds what invokes a routine by the subject routines of each
-/// definition: a view of F (DOUBLE PRECISION) does not keep F (INTEGER)
+/// definition. A view of F (DOUBLE PRECISION) does not keep F (INTEGER)
 /// from being dropped with RESTRICT, and runs on; it keeps F (DOUBLE
 /// PRECISION) from it, and goes with CASCADE.
 #[test]
@@ -286,7 +286,7 @@ fn a_registered_function_never_takes_over_4_35_2() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.35.2, §12.7 GR12o, SR3b] a revoke
-/// of EXECUTE on a view's subject routine abandons the view: refused with
+/// of EXECUTE on a view's subject routine abandons the view. It is refused with
 /// RESTRICT (2B000), and with CASCADE the view is dropped. A revoke of
 /// EXECUTE on an overload the view does not invoke leaves it.
 #[test]

@@ -1,5 +1,5 @@
 //! User-defined casts, orderings and transforms, and the session's
-//! transform groups [ISO/IEC 9075-2:2023 §11.63 to §11.71, §19.13]: each
+//! transform groups [ISO/IEC 9075-2:2023 §11.63 to §11.71, §19.13]. Each
 //! defined, dropped, and refused by its rule with its SQLCODE and
 //! SQLSTATE.
 

@@ -1,31 +1,33 @@
 //! \[EXTENSION\] State transfer, an extension point (RULES.md D57,
-//! R-SAFE-3): how an export of a database crosses to a replica the log
-//! alone can no longer bring up to date ([VRR §5.2]: "Should a gap occur,
-//! the slow replica first brings itself almost up to date using
-//! application state … to get to a recent checkpoint, and then completes
-//! the job by obtaining the log forward from the point"). Over the group's
-//! own transport, in frames: the replica fetching asks, a request at a
-//! time, and the replica serving answers each out of the export, so the
-//! transport's queues never hold more than one answer; a request lost or
-//! answered late is asked again by the fetcher's ticks. The frames are
-//! told apart from the consensus's by their first byte (`REQUEST`,
-//! `ANSWER`), which the driver reads before either sees them. Each
-//! answer names the fetch it answers and the export it is of, the driver
-//! numbering each export it serves: an answer of another export, taken
-//! as the export served was let go for want of requests and another taken,
+//! R-SAFE-3). It is how an export of a database crosses to a replica the
+//! log alone can no longer bring up to date. "Should a gap occur, the slow
+//! replica first brings itself almost up to date using application state …
+//! to get to a recent checkpoint, and then completes the job by obtaining
+//! the log forward from the point" [VRR §5.2].
+//!
+//! It runs over the group's own transport, in frames. The replica fetching
+//! asks one request at a time, and the replica serving answers each out of
+//! the export, so the transport's queues never hold more than one answer.
+//! A request lost or answered late is asked again by the fetcher's ticks.
+//! The frames are told apart from the consensus's by their first byte
+//! (`REQUEST`, `ANSWER`), which the driver reads before either sees them.
+//! Each answer names the fetch it answers and the export it is of, as the
+//! driver numbers each export it serves. An export served is let go for
+//! want of requests, and another taken. An answer of another export then
 //! restarts the fetch, whose pieces must be of one export.
 //!
-//! Built in: [`WholeFiles`], the export's image and files whole, in
-//! pieces of `PIECE` bytes, each file staged by the fetcher in a directory
-//! of its own (the database's `transfer/`, cleared as it opens) until the
-//! whole export is there; and [`PageDifferences`] (`transfer/pages.rs`),
-//! which takes of each file only the blocks that differ from the
-//! fetcher's own, as [VRR §5.1] suggests, the node's transfer.
+//! Two are built in. [`WholeFiles`] moves the export's image and files
+//! whole, in pieces of `PIECE` bytes. The fetcher stages each file in a
+//! directory of its own (the database's `transfer/`, cleared as it opens)
+//! until the whole export is there. [`PageDifferences`]
+//! (`transfer/pages.rs`) takes of each file only the blocks that differ
+//! from the fetcher's own, as [VRR §5.1] suggests. It is the node's
+//! transfer.
 
 mod pages;
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -45,18 +47,18 @@ pub const REQUEST: u8 = 0xF0;
 pub const ANSWER: u8 = 0xF1;
 
 /// \[EXTENSION\] Moves an export of a database between replicas, never
-/// decoding it: the fetcher's side ([`Fetching`]) and the server's.
+/// decoding it. It has the fetcher's side ([`Fetching`]) and the server's.
 ///
-/// Contract (for the contract tests of every implementation):
+/// The contract tests check this contract for every implementation.
 /// * A fetch begun gives requests (`Fetching::request`), each answered by
 ///   `serve` out of the source, and takes the answers (`Fetching::take`)
-///   until it is done; what it then gives (`Fetching::fetched`) has the
+///   until it is done. What it then gives (`Fetching::fetched`) has the
 ///   same image, the same files and the same bytes of each as the source.
 /// * A request is answered with one frame, or none if it is no request
-///   of this transfer; a request lost, or an answer lost, damaged or of
-///   another fetch, is asked again (`Fetching::request` after `Fetching::waited`),
-///   never installed; an answer of another export than the fetch began
-///   with restarts the fetch.
+///   of this transfer. A request lost, or an answer lost, damaged or of
+///   another fetch, is asked again (`Fetching::request` after
+///   `Fetching::waited`), never installed. An answer of another export
+///   than the fetch began with restarts the fetch.
 /// * Frames begin with `REQUEST` or `ANSWER`.
 pub trait StateTransfer: Send + Sync {
     /// Its name, for the operator.
@@ -68,8 +70,8 @@ pub trait StateTransfer: Send + Sync {
     /// SQLCODE -915 if where it stages the export cannot be made.
     fn begin(&self, from: ReplicaId) -> Result<Box<dyn Fetching>>;
     /// Answers `request`, a frame from the first of `to_export`, out of
-    /// `source`, the export the driver numbered the second: the answer to
-    /// send, or none if the frame is no request of this transfer.
+    /// `source`, the export the driver numbered the second. It gives the
+    /// answer to send, or none if the frame is no request of this transfer.
     ///
     /// # Errors
     ///
@@ -79,18 +81,18 @@ pub trait StateTransfer: Send + Sync {
 
 /// \[EXTENSION\] A fetch of an export under way.
 pub trait Fetching: Send {
-    /// The next request to send, if one is due: the first, or the one
+    /// The next request to send, if one is due, the first or the one
     /// waited on again.
     fn request(&mut self) -> Option<Vec<u8>>;
-    /// A tick passed waiting for an answer: the request is due again once
+    /// A tick passed waiting for an answer. The request is due again once
     /// enough have.
     fn waited(&mut self);
-    /// An answer frame arrived: whether the fetch is done.
+    /// An answer frame arrived. It tells whether the fetch is done.
     ///
     /// # Errors
     ///
-    /// SQLCODE -919 if the frame is malformed; -915 if the export cannot be
-    /// staged.
+    /// SQLCODE -919 if the frame is malformed, and -915 if the export cannot
+    /// be staged.
     fn take(&mut self, frame: &[u8]) -> Result<bool>;
     /// The export fetched, once done.
     ///
@@ -106,12 +108,12 @@ pub const PIECE: usize = 1 << 20;
 pub(crate) const ASK_AGAIN_TICKS: u64 = 5;
 /// What a frame is called in errors.
 const FRAME: &str = "state transfer frame";
-/// A request for the manifest; or for a piece of a file.
+/// A request for the manifest, or for a piece of a file.
 const MANIFEST: u8 = 1;
 const PIECE_OF: u8 = 2;
 
-/// The manifest, as an answer carries it: the image, then each file's
-/// path within the database's directory, length and owner.
+/// The manifest, as an answer carries it. It holds the image, then each
+/// file's path within the database's directory, length and owner.
 fn put_manifest(out: &mut Vec<u8>, source: &dyn StateSource) {
     out.put_bytes(source.image());
     out.put_u32(u32::try_from(source.files().len()).unwrap_or(u32::MAX));
@@ -122,14 +124,14 @@ fn put_manifest(out: &mut Vec<u8>, source: &dyn StateSource) {
     }
 }
 
-/// The manifest read from an answer: the image, and the files, each to be
-/// staged as `0`, `1`, … in `staging`.
+/// The manifest read from an answer. It gives the image, and the files,
+/// each to be staged as `0`, `1`, … in `staging`.
 fn manifest_read(r: &mut Reader<'_>, staging: &Path) -> Result<(Vec<u8>, Vec<ExportedFile>)> {
     let image = r.bytes()?.to_vec();
     let count = r.u32()?;
     let mut files = Vec::new();
     for n in 0..count {
-        let (within, length, owner) = (PathBuf::from(r.str()?), r.u64()?, r.str()?);
+        let (within, length, owner) = (within(&r.str()?)?, r.u64()?, r.str()?);
         let owner = if owner.is_empty() { FileOwner::Database } else { FileOwner::Plugin(owner) };
         files.push(ExportedFile { path: staging.join(n.to_string()), within, length, owner });
     }
@@ -137,8 +139,24 @@ fn manifest_read(r: &mut Reader<'_>, staging: &Path) -> Result<(Vec<u8>, Vec<Exp
     Ok((image, files))
 }
 
-/// \[EXTENSION\] The built-in transfer: whole files, in pieces, staged in
-/// `dir` of `fs` by the fetcher.
+/// \[DESIGN\] The path `listed` names within the database's directory, as
+/// a manifest from a peer lists it (RULES.md D57). It is refused unless
+/// each of its parts is a name, so no file is put outside the directory, by
+/// `..` or by a path from the root.
+fn within(listed: &str) -> Result<PathBuf> {
+    let path = PathBuf::from(listed);
+    let named = path.components().all(|part| matches!(part, Component::Normal(_)));
+    if listed.is_empty() || !named {
+        return Err(SqlError::new(
+            Code::Connection,
+            format!("[DESIGN] RULES.md D57: the manifest lists {listed}, no path within the directory"),
+        ));
+    }
+    Ok(path)
+}
+
+/// \[EXTENSION\] The built-in transfer of whole files, in pieces, staged
+/// in `dir` of `fs` by the fetcher.
 pub struct WholeFiles {
     fs: Arc<dyn FileSystem>,
     dir: PathBuf,
@@ -153,14 +171,48 @@ impl WholeFiles {
     }
 }
 
+/// Removes what `dir` stages, made if it is not there.
+pub(crate) fn clear(fs: &dyn FileSystem, dir: &Path) -> Result<()> {
+    fs.create_dir_all(dir)?;
+    for stale in fs.read_dir(dir)? {
+        fs.remove(&stale)?;
+    }
+    Ok(())
+}
+
+/// Removes what a fetch staged of `files`, and lets them go. A file the
+/// fetch had not begun has nothing staged.
+pub(crate) fn unstage(fs: &dyn FileSystem, files: &mut Vec<ExportedFile>) -> Result<()> {
+    for staged in files.drain(..) {
+        if fs.exists(&staged.path)? {
+            fs.remove(&staged.path)?;
+        }
+    }
+    Ok(())
+}
+
+/// The state a fetch staged in `files` of `fs`, its image `image`, once it
+/// is `done`.
+pub(crate) fn fetched_state(
+    done: bool,
+    fs: Arc<dyn FileSystem>,
+    image: Option<Vec<u8>>,
+    files: Vec<ExportedFile>,
+) -> Result<Box<dyn StateSource>> {
+    if !done {
+        return Err(SqlError::new(Code::Api, "[EXTENSION] RULES.md D57: the state transfer is not fetched yet"));
+    }
+    Ok(Box::new(Staged::new(fs, image.unwrap_or_default(), files)))
+}
+
 /// A number no fetch or export of this process, or of one before it in
-/// this replica's place, has had: the clock's nanoseconds, to add a count
-/// to.
+/// this replica's place, has had. It is the clock's nanoseconds, to add a
+/// count to.
 pub(crate) fn stamp() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| u64::try_from(since.as_nanos()).unwrap_or(u64::MAX))
 }
 
-/// A request, as a frame: the tag, the fetch's number, what for.
+/// A request, as a frame of the tag, the fetch's number and what it is for.
 fn request(fetch: u64, what: u8, file: u32, at: u64) -> Vec<u8> {
     let mut out = vec![REQUEST];
     out.put_u64(fetch);
@@ -176,10 +228,7 @@ impl StateTransfer for WholeFiles {
     }
 
     fn begin(&self, _from: ReplicaId) -> Result<Box<dyn Fetching>> {
-        self.fs.create_dir_all(&self.dir)?;
-        for stale in self.fs.read_dir(&self.dir)? {
-            self.fs.remove(&stale)?;
-        }
+        clear(&*self.fs, &self.dir)?;
         let number = stamp().wrapping_add(self.begun.fetch_add(1, Ordering::Relaxed));
         Ok(Box::new(Fetch {
             fs: Arc::clone(&self.fs),
@@ -225,7 +274,7 @@ impl StateTransfer for WholeFiles {
     }
 }
 
-/// A plug-in's name, as an owner is carried: empty for the database's own.
+/// A plug-in's name, as an owner is carried, and empty for the database's own.
 pub(crate) fn owner_name(owner: &FileOwner) -> String {
     match owner {
         FileOwner::Plugin(name) => name.clone(),
@@ -233,8 +282,8 @@ pub(crate) fn owner_name(owner: &FileOwner) -> String {
     }
 }
 
-/// A fetch of whole files under way: the manifest first, then each file
-/// piece by piece, staged as `0`, `1`, … in the directory.
+/// A fetch of whole files under way. It takes the manifest first, then
+/// each file piece by piece, staged as `0`, `1`, … in the directory.
 struct Fetch {
     fs: Arc<dyn FileSystem>,
     dir: PathBuf,
@@ -276,29 +325,25 @@ impl Fetching for Fetch {
         }
         let export = r.u64()?;
         match r.u8()? {
-            MANIFEST if self.image.is_none() => {
-                self.export = Some(export);
-                let (image, files) = manifest_read(&mut r, &self.dir)?;
-                self.image = Some(image);
-                self.files = files;
-                self.open_next(0)?;
-            }
-            PIECE_OF if self.image.is_some() && self.export != Some(export) => self.restart()?,
-            PIECE_OF if self.image.is_some() => {
-                let (file, at) = (usize::try_from(r.u32()?).unwrap_or(usize::MAX), r.u64()?);
-                let piece = r.bytes()?;
-                r.finish()?;
-                let Some((open, written)) = self.open.as_ref().filter(|(o, _)| *o == file && at == self.at) else { return Ok(false) };
-                written.write_all_at(piece, at)?;
-                self.at = at.saturating_add(u64::try_from(piece.len()).unwrap_or(u64::MAX));
-                if self.at >= self.files.get(*open).map_or(0, |f| f.length) || piece.is_empty() {
-                    written.sync(Durability::Full)?;
-                    let next = open.saturating_add(1);
-                    self.open = None;
-                    self.open_next(next)?;
+            MANIFEST => {
+                if self.image.is_none() {
+                    self.export = Some(export);
+                    let (image, files) = manifest_read(&mut r, &self.dir)?;
+                    self.image = Some(image);
+                    self.files = files;
+                    self.open_next(0)?;
                 }
             }
-            MANIFEST | PIECE_OF => {}
+            PIECE_OF => match (self.image.is_some(), self.export == Some(export)) {
+                (false, _) => {}
+                (true, false) => self.restart()?,
+                (true, true) => {
+                    let written = self.piece(&mut r)?;
+                    if !written {
+                        return Ok(false);
+                    }
+                }
+            },
             other => return Err(r.corrupt(&format!("{other} is the tag of no answer"))),
         }
         self.waited = ASK_AGAIN_TICKS;
@@ -306,24 +351,35 @@ impl Fetching for Fetch {
     }
 
     fn fetched(self: Box<Self>) -> Result<Box<dyn StateSource>> {
-        if !self.done {
-            return Err(SqlError::new(Code::Api, "[EXTENSION] RULES.md D57: the state transfer is not fetched yet"));
-        }
-        Ok(Box::new(Staged::new(self.fs, self.image.unwrap_or_default(), self.files)))
+        fetched_state(self.done, self.fs, self.image, self.files)
     }
 }
 
 impl Fetch {
-    /// The fetch begun again, from the manifest: the export served changed
-    /// under it, and its pieces must be of one.
+    /// Writes the piece `r` holds, of the file open, the next file opened
+    /// once it is whole. False if it is of no file open, or not where the
+    /// fetch is in it.
+    fn piece(&mut self, r: &mut Reader<'_>) -> Result<bool> {
+        let (file, at) = (usize::try_from(r.u32()?).unwrap_or(usize::MAX), r.u64()?);
+        let piece = r.bytes()?;
+        r.finish()?;
+        let Some((open, written)) = self.open.as_ref().filter(|(o, _)| *o == file && at == self.at) else { return Ok(false) };
+        written.write_all_at(piece, at)?;
+        self.at = at.saturating_add(u64::try_from(piece.len()).unwrap_or(u64::MAX));
+        if self.at >= self.files.get(*open).map_or(0, |f| f.length) || piece.is_empty() {
+            written.sync(Durability::Full)?;
+            let next = open.saturating_add(1);
+            self.open = None;
+            self.open_next(next)?;
+        }
+        Ok(true)
+    }
+
+    /// The fetch begun again, from the manifest, because the export served
+    /// changed under it, and its pieces must be of one.
     fn restart(&mut self) -> Result<()> {
         self.open = None;
-        // Those staged so far: a file the fetch had not begun has none.
-        for staged in self.files.drain(..) {
-            if self.fs.exists(&staged.path)? {
-                self.fs.remove(&staged.path)?;
-            }
-        }
+        unstage(&*self.fs, &mut self.files)?;
         self.export = None;
         self.image = None;
         self.at = 0;
@@ -345,7 +401,7 @@ impl Fetch {
     }
 }
 
-/// An export staged: its image, and its files where the fetch put them.
+/// An export staged, its image, and its files where the fetch put them.
 pub(crate) struct Staged {
     fs: Arc<dyn FileSystem>,
     image: Vec<u8>,
@@ -382,7 +438,7 @@ impl StateSource for Staged {
     }
 }
 
-/// Where a transfer stages what it fetches: `dir`'s `transfer/`.
+/// Where a transfer stages what it fetches, `dir`'s `transfer/`.
 pub fn staging_dir(dir: &Path) -> PathBuf {
     dir.join(turborel::files::TRANSFER)
 }

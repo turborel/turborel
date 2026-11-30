@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §11.49 GR6, §11.50 GR1] The privileges an INSTEAD
-//! OF trigger gives the owner of its view's schema, granted by the special
-//! grantor `SYSTEM_GRANTOR`, grantable: INSERT, UPDATE or DELETE on the
-//! view, and INSERT or UPDATE on each of its columns, as its event is. They
-//! are revoked with CASCADE as the trigger is dropped.
+//! OF trigger gives the owner of its view's schema. The special grantor
+//! `SYSTEM_GRANTOR` grants them, grantable. They are INSERT, UPDATE or
+//! DELETE on the view, and INSERT or UPDATE on each of its columns, as its
+//! event is. They are revoked with CASCADE as the trigger is dropped.
 
 use super::super::State;
 use super::super::ddl::Dropped;
@@ -27,12 +27,12 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.50 GR1] Revokes, with CASCADE, the
-    /// privileges the INSTEAD OF trigger `t`, dropped, gave: what that took
-    /// away.
+    /// privileges the INSTEAD OF trigger `t`, dropped, gave. It gives what
+    /// that took away.
     ///
     /// # Errors
     ///
-    /// As a drop's of what it abandons.
+    /// As a drop fails for what it abandons.
     pub(in crate::db) fn revoke_instead(&mut self, t: &TriggerDesc) -> Result<Dropped> {
         let owner = crate::catalog::owner_of(&*self.catalog, &t.name.auth).to_owned();
         let revoked = self.instead_privileges(t);

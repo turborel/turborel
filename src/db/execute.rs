@@ -1,5 +1,5 @@
-//! A session's statements run [X3.135-1986 §7.3]: each parsed, run in its
-//! transaction, undone if it fails, and its condition placed in the
+//! A session's statements run [X3.135-1986 §7.3]. Each is parsed, run in
+//! its transaction and undone if it fails. Its condition is placed in the
 //! diagnostics area (`db/area.rs`).
 
 use std::sync::Arc;
@@ -36,9 +36,9 @@ type Positioned = fn(&Session, StatementContext<'_>, (&Name, usize), &Written) -
 type RowsRun = fn(StatementContext<'_>, Written, &mut Effects<'_>) -> Result<Option<usize>>;
 
 impl Session {
-    /// Execute an `<SQL statement>` [X3.135-1986 §7.3]. `params` plays the part
-    /// of the procedure's parameters: inputs are read from it, and FETCH and
-    /// SELECT ... INTO write their targets into it.
+    /// Execute an `<SQL statement>` [X3.135-1986 §7.3]. `params` plays the
+    /// part of the procedure's parameters. Inputs are read from it, and
+    /// FETCH and SELECT ... INTO write their targets into it.
     ///
     /// # Errors
     ///
@@ -68,10 +68,10 @@ impl Session {
         }
     }
 
-    /// `execute`, of a statement prepared, if `prepared` names EXECUTE or
+    /// `execute`, of a statement prepared if `prepared` names EXECUTE or
     /// EXECUTE IMMEDIATE, which runs it (`execute_prepared`), with the
-    /// plans it keeps: the diagnostics area then names that, and the
-    /// statement as its DYNAMIC_FUNCTION [ISO/IEC 9075:1992 §18.1 GR1c,
+    /// plans it keeps. The diagnostics area then names that command, and
+    /// the statement as its DYNAMIC_FUNCTION [ISO/IEC 9075:1992 §18.1 GR1c,
     /// GR1d].
     pub(super) fn execute_as(&self, sql: &str, params: &mut Params, prepared: Option<(Command, &Plans)>) -> Result<Completion> {
         self.wait_if_hinted(sql)?;
@@ -117,10 +117,11 @@ impl Session {
                 None => e,
             })
         });
-        // [ISO/IEC 9075:1992 §11.8 GR8] a referential action on a row a
-        // cursor changed: a warning, about the cursor [§18.1 GR3e].
+        // [ISO/IEC 9075:1992 §11.8 GR8] A referential action on a row a
+        // cursor changed gives a warning about the cursor [§18.1 GR3e].
         let conflict = self.conflict.borrow_mut().take();
-        // [ISO/IEC 9075:1992 §3.3.4.1] else one an expression raised.
+        // [ISO/IEC 9075:1992 §3.3.4.1] Else the warning an expression
+        // raised.
         let raised = self.raised();
         let outcome = outcome.map(|done| {
             if conflict.is_some() && done == Completion::Success {
@@ -137,21 +138,22 @@ impl Session {
     }
 
     /// \[EXTENSION\] `ALTER TABLE table RESEAL`, of base table `table`
-    /// written `AUTH.TABLE`: seals its rows again, through the encodings its
-    /// option ENCODINGS names now (RULES.md D48): as ALTER TABLE changing its engine does,
-    /// in this session's transaction, it gives the table a new generation
-    /// of its storage, its rows copied there by the transaction's own
-    /// writes, its indexes made anew. Once the transaction commits and a
-    /// checkpoint follows, nothing of the table is read through the
-    /// encodings, or the keys, it named before: a key may be retired.
+    /// written `AUTH.TABLE`. It seals the rows again, through the encodings
+    /// the option ENCODINGS names now (RULES.md D48). As ALTER TABLE
+    /// changing the engine does, in this session's transaction, it gives the
+    /// table a new generation of its storage. The transaction's own writes
+    /// copy the rows there, and the indexes are made anew. Once the
+    /// transaction commits and a checkpoint follows, nothing of the table is
+    /// read through the encodings, or the keys, it named before. So a key
+    /// may be retired.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if `table` is not written `AUTH.TABLE`; as ALTER
-    /// TABLE's otherwise [ISO/IEC 9075:1992 §11.10]: SQLCODE -104 if the
-    /// session's user does not own its schema, SQLCODE -103 if it is no
-    /// base table, or a temporary one; the copy's own, as an encoding
-    /// named that is not registered.
+    /// SQLCODE -910 if `table` is not written `AUTH.TABLE`. Otherwise as
+    /// ALTER TABLE's [ISO/IEC 9075:1992 §11.10]. That is SQLCODE -104 if the
+    /// session's user does not own its schema, and SQLCODE -103 if it is no
+    /// base table, or a temporary one. The copy's own errors pass through,
+    /// as of an encoding named that is not registered.
     pub fn reseal_table(&self, table: &str) -> Result<Completion> {
         let name = super::qualified_name(table)?;
         let call = self.enter()?;
@@ -163,9 +165,9 @@ impl Session {
         self.diagnosed(outcome, |done| done.sqlstate())
     }
 
-    /// `sql`, parsed with `params`, of its tokens if lexed already: of a
-    /// prepared statement, as it keeps it, while what it was parsed with
-    /// holds (RULES.md D45).
+    /// `sql`, parsed with `params`, of its tokens if lexed already. A
+    /// prepared statement is taken as it keeps it, while what it was parsed
+    /// with holds (RULES.md D45).
     fn parsed(
         call: &Call<'_>,
         (sql, lexed): (&str, Option<Result<Lexed>>),
@@ -179,8 +181,8 @@ impl Session {
         let lexed = lexed.unwrap_or_else(|| crate::lexer::lexed(sql))?;
         let st = call.state();
         let stmt = Arc::new(params.parser(lexed, st.settings.is_on(FUNCTION_CALLS), &st.catalog_name()).sql_statement()?);
-        // [DESIGN] RULES.md D1419: one holding a delta table, whose rows
-        // each run gives, is kept by no place another's run shares.
+        // [DESIGN] RULES.md D1419. A statement holding a delta table, whose
+        // rows each run gives, is kept by no place another's run shares.
         if let Some(k) = keeping.filter(|_| stmt.deltas().is_empty()) {
             k.keep_statement(Arc::clone(&stmt))?;
         }
@@ -188,7 +190,7 @@ impl Session {
     }
 
     /// COMMIT, ROLLBACK or a savepoint's statement `stmt`, run directly in
-    /// `call`: of these only SAVEPOINT initiates a transaction
+    /// `call`. Of these only SAVEPOINT initiates a transaction
     /// [ISO/IEC 9075-2:2023 §4.41.2.4].
     fn transaction_statement(&self, call: &Call<'_>, stmt: &SqlStatement) -> Result<Completion> {
         if let SqlStatement::Savepoint(s) = stmt {
@@ -228,8 +230,8 @@ impl Session {
             SqlStatement::SetTimeZone(v) => return done(self.set_time_zone(st, v.as_ref(), params)),
             SqlStatement::SetSetting { name, value } => return done(self.set_named(st, name, value.as_ref(), params)),
             SqlStatement::SetDatabase { name, value } => return done(self.set_database(st, name, value.as_ref(), params)),
-            SqlStatement::Index(index) => return self.index_statement(st, index),
-            SqlStatement::User(user) => return self.user_statement(user),
+            SqlStatement::Index(index) => return self.may_define().and_then(|()| self.index_statement(st, index)),
+            SqlStatement::User(user) => return self.may_define().and_then(|()| self.user_statement(user)),
             SqlStatement::Served(served) => return self.served_statement(served),
             // [ISO/IEC 9075:1992 §4.28] not transaction initiating.
             SqlStatement::GetDiagnostics(get) => return self.get_diagnostics(st, get, params),
@@ -289,9 +291,9 @@ impl Session {
 
     /// [X3.135-1986 §8.4, §8.11] The positioned DELETE or UPDATE of
     /// `table` giving `set`, bound as `kind`, run in `cx` by `run` through
-    /// the cursor its `<cursor name>` names: a dynamic cursor's, of a
-    /// statement prepared that names it [ISO/IEC 9075:1992 §17.6 GR2]; of
-    /// a prepared statement, bound as it keeps it (`keeping`, RULES.md D45).
+    /// the cursor its `<cursor name>` names. That is a dynamic cursor's, of
+    /// a statement prepared that names it [ISO/IEC 9075:1992 §17.6 GR2]. A
+    /// prepared statement is bound as it keeps it (`keeping`, RULES.md D45).
     fn positioned(
         &self,
         cx: StatementContext<'_>,
@@ -361,9 +363,9 @@ impl Session {
         Ok(self.affected(n))
     }
 
-    /// Runs a statement that runs in the transaction `tx`: not COMMIT,
-    /// ROLLBACK or another that `execute_parsed` runs itself; of a prepared
-    /// statement, with the plans it keeps. As it runs, a PTF describe
+    /// Runs a statement that runs in the transaction `tx`, so not COMMIT,
+    /// ROLLBACK or another that `execute_parsed` runs itself. A prepared
+    /// statement runs with the plans it keeps. As it runs, a PTF describe
     /// component procedure its binding runs reads SQL-data in `tx`.
     pub(super) fn run_statement(
         &self,
@@ -464,7 +466,7 @@ impl Session {
             | SqlStatement::Execute(_)
             | SqlStatement::ExecuteGql(_)
             | SqlStatement::DeclareTable(_) => Ok(Completion::Success),
-            // [ISO/IEC 9075-2:2023 §15.21 GR6a, §9.18 GR6f] of a triggered
+            // [ISO/IEC 9075-2:2023 §15.21 GR6a, §9.18 GR6e] of a triggered
             // action's or a procedure body's own diagnostics area.
             SqlStatement::GetDiagnostics(get) => self.get_diagnostics(cx.st, get, params),
         }
@@ -474,12 +476,11 @@ impl Session {
 /// [ISO/IEC 9075:1992 §15] Why a session runs no connection statement.
 const AGENTS_CONNECTIONS: &str = "[DESIGN] CONNECT, SET CONNECTION and DISCONNECT are the SQL-agent's: a client runs them, as turborel's does, not a session (RULES.md D46)";
 
-/// [X3.135-1986 §7.3 GR3b i] `ran`, of `stmt` in `cx`, a failure undone;
-/// if that fails too, the damage is the error reported, and it names the
-/// first one. [ISO/IEC
-/// 9075-2:2023 §4.41.5; ISO/IEC 9075-4:2006 draft §4.10.4] Of a statement
-/// that is not atomic, each statement within is undone alone as it fails,
-/// so what those before it did stays.
+/// [X3.135-1986 §7.3 GR3b i] `ran`, of `stmt` in `cx`, with a failure
+/// undone. If undoing fails too, that damage is the error reported, and it
+/// names the first one. [ISO/IEC 9075-2:2023 §4.41.5; ISO/IEC 9075-4:2006
+/// draft §4.10.4] Of a statement that is not atomic, each statement within
+/// is undone alone as it fails, so what those before it did stays.
 fn settled(cx: StatementContext<'_>, stmt: &SqlStatement, ran: Result<Completion>) -> Result<Completion> {
     if !super::routines::atomic(stmt) {
         return ran;
@@ -488,8 +489,8 @@ fn settled(cx: StatementContext<'_>, stmt: &SqlStatement, ran: Result<Completion
 }
 
 /// [ISO/IEC 9075-4:2006 draft §14.1 SR15] The session's name of the cursor
-/// `name` names where `params` are: of a local cursor of the compound
-/// statement the statement is in, its own.
+/// `name` names where `params` are. A local cursor of the compound
+/// statement the statement is in has its own.
 fn cursor_named(name: &str, params: &Params) -> Name {
     params.local_cursor(name).map_or_else(|| Name::plain(name), |key| Name::plain(&key))
 }
@@ -505,8 +506,8 @@ fn event_of(kind: WriteKind) -> Event {
 
 /// [ISO/IEC 9075:1992 §18.1 GR3g] The table or view statement `stmt`
 /// inserts into, changes, defines, alters, drops, indexes, or grants or
-/// revokes privileges on: the table a syntax error or access rule
-/// violation it raises is about, unless what raised it names another.
+/// revokes privileges on. A syntax error or access rule violation it
+/// raises is about that table, unless what raised it names another.
 pub(super) fn target_of(stmt: &SqlStatement) -> Option<&TableName> {
     match stmt {
         SqlStatement::Insert(ins) => Some(&ins.table),

@@ -1,7 +1,8 @@
-//! Combine adjacent column selections, including the projection that
-//! restores a reversed join's output order. The executor can then select
-//! the final values directly from the pair (D31). Computed expressions
-//! remain separate so an unused output cannot hide an error (D15).
+//! \[DESIGN\] Adjacent column selections combined, including the projection
+//! that restores a reversed join's output order. The executor can then
+//! select the final values directly from the pair (D35). Computed
+//! expressions remain separate so an unused output cannot hide an error
+//! (D15).
 
 use super::Plan;
 use crate::logical::Expr;

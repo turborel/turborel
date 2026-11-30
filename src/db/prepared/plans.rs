@@ -1,43 +1,36 @@
 //! \[EXTENSION\] Plans kept between executions of a prepared statement
 //! (RULES.md D45).
 //!
-//! A query, an INSERT, a MERGE, a CALL, and a searched or positioned UPDATE or DELETE keep
-//! their text parsed and their plan bound, each `?` a slot (`Expr::Dynamic`): each
-//! execution fills the slots with its values (`logical/dynamic.rs`), then
-//! rewrites and plans the plan, so the access paths are chosen by its values and
-//! by the statistics of then, as a plan bound with the values as constants would
-//! be. A query, a searched UPDATE or a searched DELETE whose physical plan, of
-//! its rows or its object rows, is one probe fixing a whole unique key, which no
-//! value changes, keeps that plan too, made once with its slots, filled at each
-//! execution instead (`physical/kept.rs`). Any other query learns its plan: each
-//! of its first executions also plans it with its slots, its paths chosen by its
-//! values; once `LEARNED_RUNS` in a row make the two plans one shape
-//! (`physical/kept/shape.rs`), it keeps the one with its slots and fills it at
-//! each execution. One whose plans keep changing stops learning after
-//! `MOST_LEARNING_RUNS`, and is planned at each execution. A table it reads that
-//! gains or loses rows as its statistics would be gathered again for has it learn
-//! again. A query keeps its `<cursor specification>` parsed, whether opened as an
-//! unnamed cursor or as a dynamic cursor [§17.14]. Another statement keeps its
-//! text parsed alone.
+//! A query, an INSERT, a MERGE, a CALL, and a searched or positioned UPDATE
+//! or DELETE keep their text parsed and their plan bound. Each `?` is a slot
+//! (`Expr::Dynamic`). Each execution fills the slots with its values
+//! (`logical/dynamic.rs`), then rewrites and plans the plan. So the access
+//! paths follow its values and the statistics of then, as if the values
+//! were constants.
 //!
-//! What is kept was made with the definitions and the session as they
-//! were (`Key`): the snapshot's generation, which every published change
-//! of definitions, settings, functions and the optimizer's rules makes
-//! anew; the catalog, which every change made anew, the transaction's own
-//! uncommitted ones and privileges granted and revoked among them, and
-//! which the session's declared local temporary tables make anew only when
-//! they or the catalog under them change (`db/declared.rs`); the
-//! top cell of the authorization stack, its identifier and its role, which
-//! privileges are checked and CURRENT_USER and CURRENT_ROLE are valued by,
-//! and the SQL-session user identifier, SESSION_USER's; the default schema; the time zone displacement; the
-//! session's own settings, SQL.FUNCTION_CALLS among them. An execution
-//! that finds any of them changed binds the statement again, so its
-//! Syntax and Access Rules are checked again, against the definitions of
-//! then [ISO/IEC 9075:1992 §17.6 GR10]: a privilege revoked is missing at
-//! the next execution. A binding that reads a value, a `?`'s otherwise
-//! than as a slot or the statement's instant [§6.8 GR3], as CURRENT_DATE
-//! or a default does, holds it, and is not kept: such a statement is bound
-//! at each execution.
+//! A physical plan that follows no value is kept too, made once with its
+//! slots (`physical/kept.rs`, RULES.md D610). Any other query learns its
+//! plan. Its first executions also plan it with its slots. Once
+//! `LEARNED_RUNS` in a row give both plans one shape
+//! (`physical/kept/shape.rs`), it keeps the one with slots. One whose plans
+//! keep changing stops learning after `MOST_LEARNING_RUNS`. A table it reads
+//! that gains or loses enough rows to need new statistics has it learn again
+//! (`grown.rs`). A query keeps its `<cursor specification>` parsed, whether it
+//! is opened as an unnamed or a dynamic cursor [§17.14]. Another statement
+//! keeps its parsed text alone.
+//!
+//! What is kept holds only while its `Key` holds. The key is the snapshot's
+//! generation, the catalog, the top cell of the authorization stack, the
+//! SQL-session user identifier, the default schema, the time zone
+//! displacement and the session's own settings. The catalog changes with
+//! the transaction's own uncommitted changes and grants too, and with the
+//! session's declared local temporary tables (`db/declared.rs`). An
+//! execution that finds the key changed binds the statement again, so its
+//! Syntax and Access Rules are checked against the definitions of then
+//! [ISO/IEC 9075:1992 §17.6 GR10]. A privilege revoked is thus missing at
+//! the next execution. A binding that reads a value, such as CURRENT_DATE or
+//! a default, holds it and is not kept. The statement's instant read as a
+//! slot is the exception [§6.8 GR3] (RULES.md D613).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
@@ -67,8 +60,8 @@ mod grown;
 mod learning;
 mod point;
 
-/// What a prepared statement keeps between its executions, shared by its
-/// clones, and in its place, by the statements prepared alike
+/// What a prepared statement keeps between its executions. Its clones share
+/// it, and so do the statements prepared alike, through its place
 /// (`shared.rs`).
 #[derive(Debug, Default)]
 pub(crate) struct Plans {
@@ -121,9 +114,9 @@ impl Kept {
         Kept { key, statement: None, specification: None, plan: None, clocked: false, physical: Physical::Untried }
     }
 
-    /// Its query's physical plan, kept, or its logical plan to make one
-    /// of, if not tried yet; of a plan that varies with its values, what
-    /// its tables were as it stopped learning, if it did; none of no query.
+    /// Its query's physical plan if kept, or its logical plan to make one
+    /// of if not tried yet. Of a plan that varies with its values, what its
+    /// tables were as it stopped learning, if it did. None if no query.
     fn found(&self) -> Option<Found> {
         let (columns, logical) = self.plan.as_ref()?.query()?;
         match &self.physical {
@@ -142,21 +135,22 @@ impl Kept {
 pub(super) enum Physical {
     /// Not yet planned with its slots.
     Untried,
-    /// Its paths follow its values: planned at each execution; with what
-    /// its tables were as it stopped learning, if it did, so it learns
-    /// again once one drifts (`grown.rs`).
+    /// Its paths follow its values, so it is planned at each execution. It
+    /// holds what its tables were as it stopped learning, if it did, so it
+    /// learns again once one drifts (`grown.rs`).
     Varies(Option<Learnt>),
     /// Planned at each execution with its values, which it runs, and with
     /// its slots, until `LEARNED_RUNS` in a row give both one shape.
     Learning(Learning),
-    /// Kept, its slots read where they are, its scalar calls prepared
-    /// once (RULES.md D610), shared by its executions; with the tables it
-    /// reads and, of a plan learned, what it is measured from (`grown.rs`).
+    /// Kept and shared by its executions. Its slots are read where they
+    /// are and its scalar calls are prepared once (RULES.md D610). It holds
+    /// the tables it reads and, if learned, what it is measured from
+    /// (`grown.rs`).
     Fixed(Arc<KeptPhysical>, Arc<[QualifiedName]>, Option<Learnt>),
 }
 
-/// What `Keeping::written` finds kept of a write's object rows' plan,
-/// once tried: as `Physical` holds it.
+/// What `Keeping::written` finds kept of a write's object rows' plan, once
+/// tried, as `Physical` holds it.
 enum WriteFound {
     Varies(Option<Learnt>),
     Learning(Learning),
@@ -167,9 +161,9 @@ enum WriteFound {
 /// values of its slots, of a plan kept with them (RULES.md D610).
 pub(in crate::db) type Opened = (Vec<OutColumn>, Run, Arc<[QualifiedName]>, Option<Slots>);
 
-/// What `Keeping::physical` finds kept of a query: its columns, and its
-/// physical plan with the tables it reads and their rows if learned, or
-/// its logical plan to make one of, and what it learned.
+/// What `Keeping::physical` finds kept of a query. That is its columns, and
+/// either its physical plan with the tables it reads and what it learned,
+/// or its logical plan to make one of.
 enum Found {
     Untried(Vec<OutColumn>, LogicalPlan),
     Learning(Vec<OutColumn>, LogicalPlan, Learning),
@@ -185,7 +179,7 @@ pub(in crate::db) enum KeptPlan {
     /// A searched or positioned UPDATE's or DELETE's, shared with each
     /// execution, which fills its own SET values and object rows' plan.
     Write(Arc<BoundWrite>),
-    /// An INSERT's table and its query's plan, if any, shared (D902).
+    /// An INSERT's table and its query's plan, if any, shared (RULES.md D902).
     Insert(Arc<Target>, Option<Arc<LogicalPlan>>),
     /// A MERGE, bound, and where each of its WHEN NOT MATCHED clauses
     /// inserts, in order.
@@ -194,7 +188,8 @@ pub(in crate::db) enum KeptPlan {
     Call(Arc<crate::db::routines::BoundCall>),
 }
 
-/// What a plan is made with, besides the statement's text, as the module says.
+/// What a plan is made with, besides the statement's text, as the module
+/// doc lists it.
 #[derive(Debug, Clone)]
 pub(in crate::db) struct Key {
     generation: u64,
@@ -207,9 +202,9 @@ pub(in crate::db) struct Key {
     own: Own,
 }
 
-/// A prepared statement's plans, as one execution of it sees them: in the
-/// snapshot `st`, by `session`. What holds now is read from them as it is
-/// compared with what a plan was kept with, copied only as one is kept.
+/// A prepared statement's plans, as one execution sees them in the snapshot
+/// `st` by `session`. What holds now is compared in place with what a plan
+/// was kept with, and copied only when a plan is kept.
 pub(in crate::db) struct Keeping<'a> {
     plans: &'a Plans,
     st: &'a State,
@@ -262,8 +257,8 @@ impl Keeping<'_> {
         self.plans.own.read(&self.plans.kept, |kept| kept.filter(|k| self.holds(&k.key)).and_then(get))
     }
 
-    /// Keeps what `put` puts, with what holds now: beside what is kept with
-    /// it, in place of what was kept with what held before.
+    /// Keeps what `put` puts, with what holds now. It goes beside what is
+    /// kept with the same key, and replaces what was kept with an old one.
     ///
     /// # Errors
     ///
@@ -303,8 +298,8 @@ impl Keeping<'_> {
         self.keep(|k| k.statement = Some(statement))
     }
 
-    /// Counts a plan made, and keeps it with what holds now, if given: if
-    /// it holds no value it read.
+    /// Counts a plan made. Keeps it with what holds now if given, which it
+    /// is only if it holds no value it read.
     ///
     /// # Errors
     ///
@@ -338,9 +333,9 @@ impl Keeping<'_> {
         self.kept(|k| k.plan.clone().map(|p| (p, k.clocked)))
     }
 
-    /// `slots`, an execution's values of its `?`s, and of a plan that reads
-    /// the statement's instant as a slot, `clocked`, that instant after
-    /// them, as a TIMESTAMP(6) WITH TIME ZONE [ISO/IEC 9075:1992 §6.8 GR3]
+    /// `slots`, an execution's values of its `?`s. If the plan reads the
+    /// statement's instant as a slot, `clocked`, that instant follows them
+    /// as a TIMESTAMP(6) WITH TIME ZONE [ISO/IEC 9075:1992 §6.8 GR3]
     /// (RULES.md D613).
     pub(in crate::db) fn slots_of(&self, slots: Slots, clocked: bool) -> Slots {
         if !clocked {
@@ -350,13 +345,12 @@ impl Keeping<'_> {
         slots.iter().cloned().chain(std::iter::once(instant)).collect()
     }
 
-    /// A query's columns, its physical plan and the tables it reads, if
-    /// its plan is kept with what holds now: its plan with slots, shared,
-    /// with `params`' values for its slots to read where they are
-    /// (RULES.md D610), if its paths follow no value
-    /// (`physical::keepable`) or it learned them, and no table it reads has
-    /// moved since (`Learnt::now`); else, while it learns, planned with its
-    /// values.
+    /// A query's columns, its physical plan and the tables it reads, if its
+    /// plan is kept with what holds now. The plan is its shared plan with
+    /// slots, which read `params`' values where they are (RULES.md D610). It
+    /// is kept if its paths follow no value (`physical::keepable`) or it
+    /// learned them, and no table it reads has moved since (`Learnt::now`).
+    /// While it learns, it is planned with its values.
     ///
     /// # Errors
     ///
@@ -378,15 +372,14 @@ impl Keeping<'_> {
                     self.keep(|k| k.physical = Physical::Learning(Learning::default()))?;
                     return Ok(None);
                 }
-                let (run, slots) = point::run(&plan, params.dynamic_slots());
-                Ok(Some((columns, run, reads, slots)))
+                Ok(Some((columns, Run::Point(plan), reads, params.dynamic_slots())))
             }
         }
     }
 
-    /// Whether a plan kept, measured from `learnt` if learned, fits its
-    /// tables still (`grown.rs`): if they grew within it, kept again as
-    /// `kept` makes it of what it is measured from now.
+    /// Whether a plan kept, measured from `learnt` if learned, still fits
+    /// its tables (`grown.rs`). If they grew within it, it is kept again as
+    /// `kept` makes it, measured from now.
     ///
     /// # Errors
     ///
@@ -399,8 +392,8 @@ impl Keeping<'_> {
         }
     }
 
-    /// Of a query not yet planned with its slots: its plan with them, made
-    /// once, kept if its paths follow no value; else it learns.
+    /// A query not yet planned with its slots, planned with them once. The
+    /// plan is kept if its paths follow no value. Else the query learns.
     ///
     /// # Errors
     ///
@@ -413,15 +406,14 @@ impl Keeping<'_> {
         let reads: Arc<[QualifiedName]> = optimized.tables().into();
         let plan = Arc::new(prepared_plan(plan, crate::optimizer::prepared::budget(self.st))?);
         self.keep(|k| k.physical = Physical::Fixed(Arc::clone(&plan), Arc::clone(&reads), None))?;
-        let (run, slots) = point::run(&plan, params.dynamic_slots());
-        Ok((columns, run, reads, slots))
+        Ok((columns, Run::Point(plan), reads, params.dynamic_slots()))
     }
 
-    /// `w`, a kept UPDATE or DELETE, run with `slots`: its object rows by
-    /// its physical plan made once with its slots, kept, if its paths
-    /// follow no value (`physical::keepable`) or it learned them (RULES.md
-    /// D422) and no table it reads has moved since; else, while it learns
-    /// or once it stopped, planned with its values as it runs.
+    /// `w`, a kept UPDATE or DELETE, run with `slots`. Its object rows are
+    /// found by a physical plan made once with its slots and kept, if its
+    /// paths follow no value (`physical::keepable`) or it learned them
+    /// (RULES.md D422), and no table it reads has moved since. Else they are
+    /// planned with its values as it runs.
     ///
     /// # Errors
     ///
@@ -461,8 +453,8 @@ impl Keeping<'_> {
     }
 
     /// An execution of `w`, a kept UPDATE or DELETE learning its object
-    /// rows' plan as a query does (`learn`, RULES.md D422): planned with
-    /// `values`, which it runs, and with its slots.
+    /// rows' plan as a query does (`learn`, RULES.md D422). It is planned
+    /// with its values, which it runs, and with its slots.
     ///
     /// # Errors
     ///
@@ -477,9 +469,9 @@ impl Keeping<'_> {
         Written::slotted(w, Some((plan, reads)), slots)
     }
 
-    /// An execution of a query learning its plan, which `was` says: its
-    /// plan made with `values`, to run, and what is kept after it, as
-    /// `Learning::kept` says, from it and its plan made with slots.
+    /// An execution of a query learning its plan, so far as `was` says. Its
+    /// plan is made with `values` and run. What is kept after it comes from
+    /// that plan and its plan made with slots, as `Learning::kept` says.
     ///
     /// # Errors
     ///
@@ -501,7 +493,7 @@ impl Session {
     }
 
     /// An UPDATE or DELETE, searched or positioned, as `bind` binds it with
-    /// `params`: of a prepared statement, as it keeps it, its values
+    /// `params`. Of a prepared statement it is as it keeps it, its values
     /// filled in (`Keeping::written`).
     ///
     /// # Errors
@@ -532,7 +524,8 @@ impl Session {
     }
 
     /// [X3.135-1986 §8.8 GR3a] The `<cursor specification>` `sql`, parsed
-    /// with `params`: of a prepared statement, as it keeps it, but one holding a delta table, never kept (RULES.md D1419).
+    /// with `params`. Of a prepared statement it is as it keeps it. One
+    /// holding a delta table is never kept (RULES.md D1419).
     ///
     /// # Errors
     ///
@@ -554,8 +547,8 @@ impl Session {
     }
 
     /// The columns and plan of the cursor specification `spec`, bound with
-    /// `params`: of a prepared statement, as it keeps them, its values
-    /// filled in.
+    /// `params`. Of a prepared statement they are as it keeps them, its
+    /// values filled in.
     ///
     /// # Errors
     ///
@@ -582,8 +575,8 @@ impl Session {
     }
 
     /// [ISO/IEC 9075:1992 §17.14] `p`, a query, opened as an unnamed cursor
-    /// in the call `call` with `params`: its specification and plan as it
-    /// keeps them, its values filled in.
+    /// in the call `call` with `params`. Its specification and plan are as
+    /// it keeps them, its values filled in.
     pub(in crate::db) fn open_kept(&self, call: &Call<'_>, p: &Prepared, params: &Params) -> Result<Cursor> {
         let st = call.state();
         let k = self.keeping(st, &p.plans);
@@ -594,7 +587,7 @@ impl Session {
     }
 }
 
-// Unit tests: what is kept of a physical plan, which no API shows
+// Unit tests of what is kept of a physical plan, which no API shows
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

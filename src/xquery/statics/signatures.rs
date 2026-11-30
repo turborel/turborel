@@ -1,13 +1,13 @@
 //! The signatures of the functions of XQuery 1.0 Functions and Operators
 //! \[XQueryFO\], as its sections print them, which the static typing of a
-//! call reads [XQueryFS §4.1.5]: each function's local name in the
+//! call reads [XQueryFS §4.1.5]. Each gives a function's local name in the
 //! namespace `fn`, its parameters' types and its result's, and whether it
 //! takes any number of arguments past its parameters, as fn:concat does
 //! [XQueryFO §7.4.1].
 //!
 //! \[DESIGN\] RULES.md D106: a built-in function declares its parameters
 //! `item()*` to the evaluation, as it converts its arguments itself
-//! (`functions/builtin.rs`); the static typing needs the types its
+//! (`functions/builtin.rs`). The static typing needs the types its
 //! signature declares, so they are a table here, a row of each signature,
 //! written as \[XQueryFO\] writes it.
 
@@ -221,10 +221,10 @@ const ANY_ATOMIC: &str = "xdt:anyAtomicType";
 /// The occurrence indicators a signature writes, each with what it is.
 const OCCURRENCES: [(char, Occurrence); 3] = [('?', Occurrence::Optional), ('*', Occurrence::Any), ('+', Occurrence::Many)];
 
-/// The sequence type a signature writes as `text`: `item()`, `node()`,
-/// `element()`, `document-node()`, `numeric` or an atomic type's name,
-/// with its occurrence indicator; none of `none`, the type of no value,
-/// and of a name of no type.
+/// The sequence type a signature writes as `text`. That is `item()`,
+/// `node()`, `element()`, `document-node()`, `numeric` or an atomic type's
+/// name, with its occurrence indicator. It is none of `none`, the type of
+/// no value, and of a name of no type.
 #[must_use]
 pub fn sequence_type(text: &str) -> Option<SeqType> {
     let found = OCCURRENCES.iter().find_map(|(c, o)| text.strip_suffix(*c).map(|item| (item, *o)));

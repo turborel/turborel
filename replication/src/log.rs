@@ -1,20 +1,19 @@
-//! \[EXTENSION\] The replicated log (RULES.md D25, D57): a core `Log`
-//! whose records a [`Consensus`] orders, and a [`Journal`] keeps. The
-//! database writes to it as to any log: `append` gives the record to the
-//! consensus, whose position for it is the log's, and `sync(p)` returns
-//! once the consensus has committed `p`, so commit and the write-ahead
-//! rule are the core's as they are (RULES.md D25).
+//! \[EXTENSION\] The replicated log of a replica alone (RULES.md D25, D57).
+//! It is a core `Log` whose records a [`Consensus`] orders, and a
+//! [`Journal`] keeps. The database writes to it as to any log. `append`
+//! gives the record to the consensus, whose position for it is the log's,
+//! and `sync(p)` returns once the consensus has committed `p`. So commit
+//! and the write-ahead rule are the core's as they are.
 //!
-//! Of one replica, for now: a group of one, whose quorum is itself ([VRR
-//! §2.2]: "the threshold is the largest f such that 2f + 1 is less than or
-//! equal to the group size, K, and a quorum is of size K − f", so f = 0
-//! and a quorum is 1). It tolerates no failure, below what [VRR §7.1] calls
-//! "the minimum group size needed for VR", 3: what it commits survives a
-//! crash as its journal does. It drives its consensus itself, on the
-//! threads that call it, under one lock: with no other replica, no frame
-//! is sent, and a record commits once its own journal holds it durably.
-//! The driver that joins replicas over a transport, a job of the thread
-//! manager (D55), is `driver.rs`.
+//! A group of one has itself as its quorum. "The threshold is the largest
+//! f such that 2f + 1 is less than or equal to the group size, K, and a
+//! quorum is of size K − f" [VRR §2.2], so f = 0 and a quorum is 1. It
+//! tolerates no failure, below "the minimum group size needed for VR", 3
+//! [VRR §7.1]. What it commits survives a crash as its journal does. It
+//! drives its consensus itself, on the threads that call it, under one
+//! lock. With no other replica, no frame is sent, and a record commits
+//! once its own journal holds it durably. The driver that joins replicas
+//! over a transport, a job of the thread manager (D55), is `driver.rs`.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -25,13 +24,14 @@ use turborel::log::{Log, LogCapabilities, Records};
 use crate::{Consensus, Input, Journal, LogJournal, Lsn, Output, Recovered, ReplicaEvent, Role};
 
 /// \[EXTENSION\] The most ticks a replica alone is stepped, as its log is
-/// made, before it serves as primary: a new VR replica serves after one;
-/// one made again from its journal after its view change's timeout
+/// made, before it serves as primary. A new VR replica serves after one.
+/// One made again from its journal serves after its view change's timeout
 /// (`VrOptions::view_timeout_ticks`, by default 10), as it does not serve
 /// again in the view it served in.
 pub const TICKS_ALONE: u32 = 10_000;
 
-/// \[EXTENSION\] A replicated log: see the module's documentation.
+/// \[EXTENSION\] A replicated log of a replica alone, as the module's
+/// documentation describes.
 pub struct ReplicatedLog {
     driven: Mutex<Driven>,
     durable: bool,
@@ -41,17 +41,17 @@ pub struct ReplicatedLog {
 struct Driven {
     consensus: Box<dyn Consensus>,
     journal: Box<dyn Journal>,
-    /// The log's records: the one at position n at index n − 1, as the
+    /// The log's records, the one at position n at index n − 1, as the
     /// consensus had them persisted.
     records: Vec<Vec<u8>>,
-    /// Their bytes, by the same index (turborel's RULES.md D1231).
+    /// Their bytes, by the same index (RULES.md D1231).
     marks: ByteMarks,
     /// Through where the consensus said the log is committed.
     committed: Lsn,
     /// Whether the consensus serves as primary, so takes appends.
     serving: bool,
-    /// The journal's failure, after which the log takes nothing: the
-    /// consensus counted on what the journal could not keep.
+    /// The journal's failure, after which the log takes nothing, because
+    /// the consensus counted on what the journal could not keep.
     failed: Option<SqlError>,
 }
 
@@ -64,7 +64,7 @@ struct Told {
     refused: bool,
 }
 
-/// \[EXTENSION\] Makes the consensus of a replica alone: new, for `None`,
+/// \[EXTENSION\] Makes the consensus of a replica alone, new for `None`,
 /// or again from what its journal held.
 pub type MakeAlone = Arc<dyn Fn(Option<Recovered>) -> Result<Box<dyn Consensus>> + Send + Sync>;
 
@@ -74,7 +74,7 @@ impl ReplicatedLog {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if `log` holds an entry; as `alone`.
+    /// SQLCODE -910 if `log` holds an entry, and those of `alone`.
     pub fn create(log: Arc<dyn Log>, make: &MakeAlone) -> Result<ReplicatedLog> {
         let (journal, recovered) = LogJournal::open(log)?;
         if recovered != Recovered::default() {
@@ -88,7 +88,7 @@ impl ReplicatedLog {
     ///
     /// # Errors
     ///
-    /// `LogJournal::open`'s; `make`'s; as `alone`.
+    /// Those of `LogJournal::open`, of `make` and of `alone`.
     pub fn open(log: Arc<dyn Log>, make: &MakeAlone) -> Result<ReplicatedLog> {
         let (journal, recovered) = LogJournal::open(log)?;
         let records = recovered.records.clone();
@@ -96,15 +96,15 @@ impl ReplicatedLog {
     }
 
     /// \[EXTENSION\] The log of a replica alone, of `consensus`, made new or
-    /// again from what `journal` held, whose records are `records`: its
-    /// consensus told its database holds the records (it recovers them
-    /// from this log as it opens), then stepped until it serves as
-    /// primary.
+    /// again from what `journal` held, whose records are `records`. Its
+    /// consensus is told its database holds the records, as it recovers
+    /// them from this log as it opens. Then it is stepped until it serves
+    /// as primary.
     ///
     /// # Errors
     ///
-    /// The journal's; SQLCODE -910 if the consensus does not serve within
-    /// `TICKS_ALONE` ticks: it is not of a group of one.
+    /// The journal's, and SQLCODE -910 if the consensus does not serve
+    /// within `TICKS_ALONE` ticks, as it is not of a group of one.
     pub fn alone(consensus: Box<dyn Consensus>, journal: Box<dyn Journal>, records: Vec<Vec<u8>>) -> Result<ReplicatedLog> {
         let durable = journal.durable();
         let held = Lsn(u64::try_from(records.len()).unwrap_or(u64::MAX));
@@ -181,14 +181,12 @@ impl Driven {
             }
             Output::Role(Role::Backup) => self.serving = false,
             Output::Event(ReplicaEvent::AppendRefused) => told.refused = true,
-            // Alone: no frame is sent, no record is in doubt, and none is
-            // delivered that the database has not: it appended each, or
-            // recovered it from the log as it opened.
-            // Nor is any let go: alone, the log is kept whole, and no other
-            // replica fetches it; a journal lost is recovered from the
-            // database alone, at once.
-            // Alone, its epoch's one member, it reconfigures to itself at
-            // most, and is never removed.
+            // Alone, no frame is sent and no record is in doubt. None is
+            // delivered that the database lacks, as it appended each, or
+            // recovered it from the log as it opened. None is let go, as
+            // the log is kept whole and no other replica fetches it. Its
+            // epoch's one member reconfigures to itself at most, and is
+            // never removed.
             Output::Send { .. }
             | Output::Deliver { .. }
             | Output::Outcome { .. }
@@ -287,8 +285,8 @@ impl Log for ReplicatedLog {
         Ok(at.0.checked_sub(1).and_then(|i| usize::try_from(i).ok()).and_then(|i| driven.records.get(i)).cloned())
     }
 
-    /// Removes nothing: alone, the log is kept whole, no other replica
-    /// ever asking for it (log retention is the driver's, `driver.rs`).
+    /// Removes nothing. Alone, the log is kept whole, as no other replica
+    /// ever asks for it. Log retention is the driver's (`driver.rs`).
     fn truncate_before(&self, _before: Lsn) -> Result<()> {
         Ok(())
     }

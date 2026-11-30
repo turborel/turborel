@@ -1,16 +1,17 @@
 //! \[EXTENSION\] A database's backups, archive, restore points and restores
-//! (RULES.md D160 to D166): the parts that need the database, over the
-//! formats and targets of `backup.rs`.
+//! (RULES.md D160 to D166). These are the parts that need the database,
+//! over the formats and targets of `backup.rs`.
 //!
-//! * `take.rs`: an online backup, full or incremental (D160, D162).
-//! * `restore.rs` and `chain.rs`: a restore from a backup and the archive,
-//!   to a recovery target (D164, D165).
-//! * `verify.rs`: a backup's objects checked without restoring it (D161).
-//! * `archive.rs`: the job archiving the log, and the floor below which a
+//! * `take.rs` takes an online backup, full or incremental (D160).
+//! * `restore.rs` and `chain.rs` restore from a backup and the archive, to
+//!   a recovery target (D162, D164, D165). `assemble.rs` makes a restored
+//!   file of a backup's chain.
+//! * `verify.rs` checks a backup's objects without restoring it (D161).
+//! * `archive.rs` is the job archiving the log, and the floor below which a
 //!   checkpoint keeps the log until it is archived (D163).
-//! * `history.rs`: the durable history INFORMATION_SCHEMA shows (D166).
-//! * `points.rs`: restore points, and a target rescanned.
-//! * `statements.rs`: the SQL statements, the owner's alone.
+//! * `history.rs` is the durable history INFORMATION_SCHEMA shows (D166).
+//! * `points.rs` holds restore points, and a target rescanned.
+//! * `statements.rs` holds the SQL statements, the owner's alone.
 
 mod archive;
 mod assemble;
@@ -18,6 +19,7 @@ pub mod chain;
 mod history;
 mod points;
 mod restore;
+mod round;
 mod statements;
 mod take;
 mod verify;
@@ -44,8 +46,8 @@ use crate::plugin::bridge::backup::PluginTargets;
 use crate::plugin::manifest::HostKind;
 use crate::sync::lock_builtin;
 
-/// \[EXTENSION\] A backup under way: its entry, and its bytes copied of
-/// those it has to copy.
+/// \[EXTENSION\] A backup under way. It holds its entry, and its bytes
+/// copied of those it has to copy.
 #[derive(Debug, Clone)]
 pub struct Progress {
     /// What the history will record of it.
@@ -56,23 +58,25 @@ pub struct Progress {
     pub total: u64,
 }
 
-/// \[EXTENSION\] What a database keeps of its backups while it runs: the
-/// providers of targets, the backups under way, its history once read, and
-/// the archiver's place.
+/// \[EXTENSION\] What a database keeps of its backups while it runs. That
+/// is the providers of targets, the backups under way, its history once
+/// read, and the archiver's place and turn.
 #[derive(Default)]
 pub(crate) struct Backups {
     targets: Targets,
     pub(crate) running: Mutex<BTreeMap<String, Progress>>,
     history: Mutex<Option<history::HistoryFile>>,
     archiver: Mutex<archive::Archiver>,
+    /// The archiver's turn, so two rounds never write one record twice.
+    rounds: round::Rounds,
     /// Ids given, so two backups begun in one microsecond differ.
     taken: AtomicU64,
 }
 
 /// \[EXTENSION\] The first position of the log a checkpoint keeps, as the
-/// archive needs (RULES.md D163): every position, until the archiver
-/// knows how far the archive goes; then the last archived; or
-/// none while archiving is off.
+/// archive needs (RULES.md D163). It is every position until the archiver
+/// knows how far the archive goes, then the last archived. It is none
+/// while archiving is off.
 #[derive(Debug)]
 pub(crate) struct Floor(AtomicU64);
 
@@ -126,13 +130,13 @@ impl Database {
     }
 
     /// \[EXTENSION\] The target at `location`, of the provider its scheme
-    /// names (RULES.md D166): one registered, else a host plug-in's
+    /// names (RULES.md D166). It is one registered, else a host plug-in's
     /// archive of that scheme (D274), else an extension's (D169), else
     /// none.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if no provider has its scheme; the provider's.
+    /// SQLCODE -910 if no provider has its scheme, or as the provider fails.
     pub fn open_target(&self, location: &str) -> Result<Arc<dyn BackupTarget>> {
         let targets = &self.backups().targets;
         let Some(scheme) = scheme_of(location).filter(|scheme| !targets.serves(scheme)) else { return targets.open(location) };
@@ -162,8 +166,8 @@ impl Database {
         &self.background().backups
     }
 
-    /// The formats its files are written and read in now: what its
-    /// backup objects are written and read in (RULES.md D161).
+    /// The formats its files are written and read in now. Its backup
+    /// objects are written and read in them too (RULES.md D161).
     fn object_formats(&self) -> Result<(Writing, Reading)> {
         formats_of(&*self.snapshot()?)
     }

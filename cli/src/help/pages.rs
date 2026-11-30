@@ -1,8 +1,8 @@
-//! The pages of `doc/sql/statements`, each by its file's name; a test
+//! The pages of `doc/sql/statements`, each by its file's name. A test
 //! holds this list to the directory's.
 
 /// Each page's file name and text.
-pub const PAGES: [(&str, &str); 140] = [
+pub const PAGES: [(&str, &str); 141] = [
     ("allocate-cursor.md", include_str!("../../../doc/sql/statements/allocate-cursor.md")),
     ("allocate-descriptor.md", include_str!("../../../doc/sql/statements/allocate-descriptor.md")),
     ("alter-database.md", include_str!("../../../doc/sql/statements/alter-database.md")),
@@ -109,6 +109,7 @@ pub const PAGES: [(&str, &str); 140] = [
     ("hold-locator.md", include_str!("../../../doc/sql/statements/hold-locator.md")),
     ("if.md", include_str!("../../../doc/sql/statements/if.md")),
     ("insert.md", include_str!("../../../doc/sql/statements/insert.md")),
+    ("into-property.md", include_str!("../../../doc/sql/statements/into-property.md")),
     ("iterate.md", include_str!("../../../doc/sql/statements/iterate.md")),
     ("leave.md", include_str!("../../../doc/sql/statements/leave.md")),
     ("loop.md", include_str!("../../../doc/sql/statements/loop.md")),

@@ -7,10 +7,10 @@ use turborel_client::target::Target;
 
 use crate::common::{rows, start};
 
-/// Verifies: [DESIGN] RULES.md D42: a target over TCP gives a stream to
-/// its server, over which a connection opens and runs statements; a
+/// Verifies: [DESIGN] RULES.md D42. A target over TCP gives a stream to
+/// its server, over which a connection opens and runs statements. A
 /// target and a connection show where they reach, never a secret, and
-/// whether the connection is lost; a local socket's target shows its
+/// whether the connection is lost. A local socket's target shows its
 /// path.
 #[test]
 fn a_target_streams_and_shows_where_it_reaches() {

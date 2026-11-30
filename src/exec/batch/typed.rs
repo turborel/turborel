@@ -17,7 +17,7 @@ use crate::logical::{AggCall, Expr, MAX_JUDGED_DEPTH, can_raise_typed};
 use crate::physical::Plan;
 use crate::value::DataType;
 
-/// The declared type of column `column` of the rows of `plan`, if known:
+/// The declared type of column `column` of the rows of `plan`, if known,
 /// of a table's column, through the operators that pass a column on as
 /// it is, an inner hash join's operands, and a grouping, whose set
 /// functions bound their values (`logical::set_function_type`).
@@ -25,7 +25,7 @@ pub(super) fn column_type(plan: &Plan, column: usize, db: &State) -> Option<Data
     typed(plan, column, db, 0)
 }
 
-/// `column_type`, `depth` operators down; past `MAX_JUDGED_DEPTH` not
+/// `column_type`, `depth` operators down, and past `MAX_JUDGED_DEPTH` not
 /// known (RULES.md R-CF-6).
 fn typed(plan: &Plan, column: usize, db: &State, depth: usize) -> Option<DataType> {
     if depth > MAX_JUDGED_DEPTH {
@@ -104,13 +104,13 @@ fn passing(plan: &Plan) -> Option<&Plan> {
 }
 
 /// Whether column `column` of the rows of `plan` is known to hold no
-/// null: a table's column declared so, through the operators that pass a
+/// null, a table's column declared so, through the operators that pass a
 /// column on as it is and add no row of nulls.
 pub(super) fn never_null(plan: &Plan, column: usize, db: &State) -> bool {
     filled(plan, column, db, 0)
 }
 
-/// `never_null`, `depth` operators down; past `MAX_JUDGED_DEPTH` not
+/// `never_null`, `depth` operators down, and past `MAX_JUDGED_DEPTH` not
 /// known (RULES.md R-CF-6).
 fn filled(plan: &Plan, column: usize, db: &State, depth: usize) -> bool {
     if depth > MAX_JUDGED_DEPTH {
@@ -136,14 +136,14 @@ fn filled(plan: &Plan, column: usize, db: &State, depth: usize) -> bool {
 }
 
 /// Whether evaluating any of `exprs`, over the rows of `input`, can raise
-/// an error: as `Expr::can_raise` judges it, unless the declared types of
+/// an error, as `Expr::can_raise` judges it, unless the declared types of
 /// the columns it reads prove it cannot.
 pub(super) fn exprs_raise(exprs: &[Expr], input: &Plan, db: &State) -> bool {
     exprs.iter().any(|e| e.can_raise() && can_raise_typed(e, &|c| column_type(input, c, db)))
 }
 
-/// Whether the set function `a`, over the rows of `input`, raises nothing
-/// of its own whatever rows it is given: COUNT, MIN and MAX, and SUM and
+/// Whether the set function `a`, over the rows of `input`, raises nothing of
+/// its own whatever rows it is given. Those are COUNT, MIN and MAX, and SUM and
 /// AVG of exact values whose sum the declared types keep within an exact
 /// number's digits (RULES.md D1060).
 pub(super) fn quiet(a: &AggCall, input: &Plan, db: &State) -> bool {

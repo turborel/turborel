@@ -1,14 +1,14 @@
-//! \[EXTENSION\] A table's engine and options (RULES.md D41): those `CREATE
-//! TABLE ... USING engine WITH (...)` gives it, and those `ALTER TABLE ...
-//! SET (...)` and `ALTER TABLE ... USING engine WITH (...)` change. A
-//! change of options that change in place is published with the new
-//! descriptor, the table's storage told (`TableStorage::reconfigure`); a
-//! change of engine, or of an option that needs a rebuild, gives the table
-//! a new generation of its storage, made with them, and its rows are copied
-//! there, as for a change of its columns (`db/alter.rs`). `ALTER TABLE ...
-//! RESEAL`, of no engine and no option, gives the table a new generation as
-//! it is: its rows sealed again through the encodings it names now
-//! (RULES.md D48).
+//! \[EXTENSION\] A table's engine and options (RULES.md D41). `CREATE TABLE
+//! ... USING engine WITH (...)` gives them, and `ALTER TABLE ... SET (...)`
+//! and `ALTER TABLE ... USING engine WITH (...)` change them. A change of
+//! options that change in place is published with the new descriptor, and
+//! the table's storage is told (`TableStorage::reconfigure`). A change of
+//! engine, or of an option that needs a rebuild, gives the table a new
+//! generation of its storage, made with them. Its rows are copied there, as
+//! for a change of its columns (`db/alter.rs`). `ALTER TABLE ... RESEAL`,
+//! of no engine and no option, gives the table a new generation as it is.
+//! Its rows are sealed again through the encodings it names now (RULES.md
+//! D48).
 
 use super::{Made, Reshape};
 use crate::ast::{AlterAction, Literal, OptionValue, TableStorage};
@@ -63,7 +63,7 @@ pub(in crate::db) fn value_of(value: &OptionValue) -> Value {
         OptionValue::Literal(Literal::Exact(d)) => Value::Exact(*d),
         OptionValue::Literal(Literal::Approximate(x)) => Value::Approx(*x),
         OptionValue::Literal(Literal::Binary(b)) => Value::Binary(b.clone()),
-        // An option is the database's, of no session: its datetime of UTC.
+        // An option is the database's, of no session, so its datetime is of UTC.
         OptionValue::Literal(Literal::Datetime(w)) => crate::binder::datetime_literal(w, 0),
         OptionValue::Literal(Literal::Interval(i)) => Value::Interval(*i),
         OptionValue::Literal(Literal::Boolean(b)) => b.map_or(Value::Null, Value::Bool),
@@ -77,17 +77,17 @@ impl State {
         found.cloned().ok_or_else(|| refused(&format!("there is no storage engine {name}")))
     }
 
-    /// The options a table of `engine` takes: the engine's, then those
-    /// plug-ins declared for every table (`Database::declare_table_option`).
+    /// The options a table of `engine` takes. They are the engine's, then
+    /// those plug-ins declared for every table (`Database::declare_table_option`).
     pub(crate) fn options_of(&self, engine: &str) -> Vec<TableOption> {
         let own = self.engines.get(engine).map(|e| e.table_options()).unwrap_or_default();
         own.into_iter().chain(self.table_options.iter().map(|(_, o)| o.clone())).collect()
     }
 
-    /// `desc` with the engine and options `storage` writes: its engine, if
-    /// it names one, else `desc`'s; the options it sets added to `desc`'s,
-    /// of which those of its engine are kept only if the engine does not
-    /// change. While the database is opened from its files, an option no
+    /// `desc` with the engine and options `storage` writes. The engine is
+    /// the one it names, else `desc`'s. The options it sets are added to
+    /// `desc`'s, of which those of its engine are kept only if the engine does
+    /// not change. While the database is opened from its files, an option no
     /// plug-in declares yet is kept as written, so a table whose plug-in is
     /// registered later, or not again, is made all the same.
     ///
@@ -148,13 +148,13 @@ impl State {
         Ok(())
     }
 
-    /// ALTER TABLE `qn` SET or USING, as `action` writes: in place, or by
-    /// a rebuild, its storage `made`'s if given, else new. What it took
-    /// away, what it made, and how the rows change, if they are copied.
+    /// ALTER TABLE `qn` SET or USING, as `action` writes. It is done in place,
+    /// or by a rebuild, its storage `made`'s if given, else new. Returns what
+    /// it took away, what it made, and how the rows change, if they are copied.
     ///
     /// # Errors
     ///
-    /// As `stored`; the engine's.
+    /// As `stored` fails, and as the engine does.
     pub(super) fn alter_storage(
         &mut self,
         qn: &QualifiedName,
@@ -171,15 +171,15 @@ impl State {
         }
         let mut next = self.stored(&desc, storage)?;
         let declared = self.options_of(&next.engine);
-        // RESEAL, of no engine and no option (SET takes one at least): the
-        // storage made anew as it is, its rows sealed again through the
-        // table's encodings now.
+        // RESEAL is of no engine and no option, since SET takes one at least.
+        // It makes the storage anew as it is, its rows sealed again through
+        // the table's encodings now.
         let anew = storage.engine.is_none() && storage.options.is_empty();
         if !anew && next.engine == desc.engine && !needs_rebuild(&declared, &desc.options, &next.options) {
             let mut catalog = self.catalog.duplicate();
             catalog.replace_table(next.clone());
             self.catalog = std::sync::Arc::from(catalog);
-            // Published, or replayed: the storage takes them now.
+            // Published, or replayed, so the storage takes them now.
             if tx.is_none() {
                 self.storage_of(qn)?.reconfigure(&next);
                 for ix in self.catalog.indexes(qn) {

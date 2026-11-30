@@ -1,12 +1,12 @@
 //! \[DESIGN\] The input of OFFSET and FETCH FIRST told how many of its first
-//! rows are asked for (`Most`): a sort, which then holds those alone
-//! (`exec/sort/top.rs`), or a scan in an order, which then reads no more
-//! than those of a source it sorts (`TableStorage::scan_ordered`), each
-//! through projections that keep each row and raise no exception, so no
-//! row they would compute is left out. A scan is not told of WITH TIES,
-//! whose peers are of ORDER BY's keys, perhaps fewer than the scan's. A
-//! grouping right under them, with no sort between, is asked for that
-//! many of its groups, any of them, if it may make no more
+//! rows are asked for (`Most`). It may be a sort, which then holds those
+//! alone (`exec/sort/top.rs`), or a scan in an order, which then reads no
+//! more than those of a source it sorts (`TableStorage::scan_ordered`).
+//! Either is told through projections that keep each row and raise no
+//! exception, so no row they would compute is left out. A scan is not
+//! told of WITH TIES, whose peers are of ORDER BY's keys, perhaps fewer
+//! than the scan's. A grouping right under them, with no sort between, is
+//! asked for that many of its groups, any of them, if it may make no more
 //! (`batch/first.rs`, RULES.md D1215).
 
 use crate::db::State;
@@ -17,8 +17,8 @@ use crate::physical::Plan;
 /// `plan`, its first `most` rows alone asked for, told so where it can be.
 pub(super) fn bounded(plan: Plan, most: Most, db: &State) -> Plan {
     match plan {
-        // [ISO/IEC 9075-2:2023 §7.17 GR5a] any of its groups (RULES.md
-        // D1215); of WITH TIES, whose peers are of an order, none.
+        // [ISO/IEC 9075-2:2023 §7.17 GR5a] Any of its groups (RULES.md
+        // D1215), and none of WITH TIES, whose peers are of an order.
         grouping @ Plan::Aggregate { .. } => asked(grouping, most, db),
         Plan::Sort { keys, detail, input, .. } => Plan::Sort { keys, detail, input, most: Some(most) },
         Plan::SeqScan { table, columns, rows, cost, order, backward, most: before, located } => {
@@ -33,7 +33,7 @@ pub(super) fn bounded(plan: Plan, most: Most, db: &State) -> Plan {
             p.input = bounded(p.input, most, db);
             Plan::Parallel(p)
         }
-        // [EXTENSION] a counted operator, as its input (RULES.md D378).
+        // [EXTENSION] A counted operator is told as its input is (RULES.md D378).
         Plan::Counted(mut c) => {
             c.input = bounded(c.input, most, db);
             Plan::Counted(c)

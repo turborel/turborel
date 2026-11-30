@@ -1,21 +1,23 @@
-//! \[EXTENSION\] RULES.md D106 [XQuery §3.2.1.1]: a query's relation of an
-//! element to a node selected, read as the events come: an element of the
-//! name above a node is open as it is selected; one preceding it has
-//! closed before it opened, not above it; one preceding it of its parent
-//! has opened before it below its parent. One following it opens after it
-//! ends, and one following it of its parent opens after it ends, before
-//! its parent ends: a node waits for it, as for an anchor, which holds as
-//! such an element opens, and does not as its item, or its parent, ends.
-//! Elements are those below an item, as an index keys them.
+//! \[EXTENSION\] A query's relation of an element to a node selected, read
+//! as the events come (RULES.md D106, [XQuery §3.2.1.1]).
+//!
+//! An element of the name above a node is open as it is selected. One
+//! preceding it has closed before it opened, not above it. One preceding
+//! it of its parent has opened before it below its parent. One following
+//! it opens after it ends, and one following it of its parent opens after
+//! it ends, before its parent ends. So a node waits for it, as for an
+//! anchor, which holds as such an element opens, and does not as its item,
+//! or its parent, ends. Elements are those below an item, as an index keys
+//! them.
 
 use crate::index::xml::related::{Relation, XmlRelated};
 use crate::xml::QName;
 
-/// What an element open knows of the relation: whether it is of the
-/// name; whether one above it is; whether one closed before it opened;
-/// whether one of its parent opened before it; whether one of its own
-/// children has opened; and the anchor of a child of it of the name not
-/// yet opened, which a child's following sibling waits for.
+/// What an element open knows of the relation. It knows whether it is of
+/// the name, whether one above it is, whether one closed before it opened,
+/// whether one of its parent opened before it, and whether one of its own
+/// children has opened. It holds the anchor of a child of it of the name
+/// not yet opened, which a child's following sibling waits for.
 pub(super) struct Opened {
     named: bool,
     above: bool,
@@ -31,7 +33,7 @@ struct Before {
     sibling: bool,
 }
 
-/// The node a relation is asked of: an element closed, or an attribute of
+/// The node a relation is asked of, an element closed or an attribute of
 /// the element open last.
 #[derive(Clone, Copy)]
 pub(super) enum Of<'o> {
@@ -41,7 +43,7 @@ pub(super) enum Of<'o> {
     Attribute,
 }
 
-/// What a relation answers of a node: no, yes, or once the anchor holds.
+/// What a relation answers of a node, no, yes, or once the anchor holds.
 pub(super) enum Related {
     No,
     Yes,
@@ -74,7 +76,7 @@ impl<'l> Relating<'l> {
     }
 
     /// Opens the item's root, if nothing is open, or an element named
-    /// `name`: the anchors of nodes waiting for it, which it holds.
+    /// `name`. It gives the anchors of nodes waiting for it, which it holds.
     pub(super) fn push(&mut self, name: Option<u32>) -> Vec<u64> {
         let passes = name.and_then(|n| usize::try_from(n).ok()).and_then(|n| self.names.get(n)).copied().unwrap_or(false);
         let named = passes && !self.open.is_empty();
@@ -97,9 +99,9 @@ impl<'l> Relating<'l> {
         self.open.pop()
     }
 
-    /// `closed` closed: the anchors of nodes waiting for it that do not
-    /// hold, of a following sibling of a child of it, and as its item ends,
-    /// of a following element.
+    /// `closed` closed. It gives the anchors of nodes waiting for it that
+    /// do not hold, of a following sibling of a child of it, and as its
+    /// item ends, of a following element.
     pub(super) fn closed(&mut self, closed: &Opened) -> Vec<u64> {
         self.closed |= closed.named;
         let mut ended: Vec<u64> = closed.sibling.into_iter().collect();

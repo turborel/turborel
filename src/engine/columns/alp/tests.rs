@@ -8,7 +8,7 @@ fn factors(e: u8, f: u8) -> Factors {
 }
 
 /// The values a chunk of `fields`, their factors chosen as a chunk's are,
-/// reads back: one at a time and of the range `from` to `to` at once.
+/// reads back, one at a time and of the range `from` to `to` at once.
 fn read_back(fields: &[Option<Vec<u8>>], (from, to): (usize, usize)) -> (Vec<Option<u64>>, Vec<u64>) {
     let mut trials = Trials::default();
     fields.iter().flatten().for_each(|f| trials.add(f));
@@ -28,9 +28,9 @@ fn field(v: f64) -> Vec<u8> {
     v.to_bits().to_le_bytes().to_vec()
 }
 
-/// Verifies: [DESIGN] RULES.md D31, ALP: integers convert to and from
+/// Verifies: [DESIGN] RULES.md D31, ALP. Integers convert to and from
 /// approximate numbers exactly up to 2^53, negative ones too, and no
-/// further; a number rounds away from zero, as `f64::round`.
+/// further. A number rounds away from zero, as `f64::round` does.
 #[test]
 fn integers_convert_exactly() {
     for n in [0_i64, 1, -1, 1234, -987_654_321, EXACT, -EXACT, (1_i64 << 40_i32) + 7] {
@@ -42,9 +42,9 @@ fn integers_convert_exactly() {
     assert_eq!(rounded(-2.5), Some(-3), "away from zero, as f64::round");
 }
 
-/// Verifies: [DESIGN] RULES.md D353, ALP: a decimal of few digits is
-/// n × 10^f × 10^-e, of the least e and f that give it back,
-/// 0.30000000000000004 among them, which is 3 × 0.1 multiplied; -0, the
+/// Verifies: [DESIGN] RULES.md D353, ALP. A decimal of few digits is
+/// n × 10^f × 10^-e, of the least e and f that give it back.
+/// 0.30000000000000004 is among them, as 3 × 0.1 multiplied. -0, the
 /// greatest and the least normal number, the infinities and a NaN are not
 /// of any factors.
 #[test]
@@ -62,12 +62,12 @@ fn numbers_are_decimals_exactly() {
     assert_eq!(pairs().count() * 2, EXPONENTS * (EXPONENTS + 1), "f at most e");
 }
 
-/// Verifies: [DESIGN] RULES.md D353, ALP decoded by multiplication: every
-/// n a pair of factors keeps reads back as the value it was made of, bit
-/// for bit, by the decoder's multiplication, of decimals of 1 to 18 digits
-/// and of every pair; and a value the multiplication would not give back,
-/// as 0.3 of n 3 and e 1 (3 × 0.1 is 0.30000000000000004), is not kept of
-/// those factors.
+/// Verifies: [DESIGN] RULES.md D353, ALP decoded by multiplication. Every
+/// n a pair of factors keeps reads back by the decoder's multiplication
+/// as the value it was made of, bit for bit, for decimals of 1 to 18
+/// digits and every pair. A value the multiplication would not give back
+/// is not kept of those factors, as 0.3 of n 3 and e 1, because 3 × 0.1
+/// is 0.30000000000000004.
 #[test]
 fn factors_give_back_their_values() {
     let mut kept = 0_usize;
@@ -88,11 +88,11 @@ fn factors_give_back_their_values() {
     assert!(pairs().any(|p| encoded(0.3, p).is_some()), "0.3 is kept of other factors");
 }
 
-/// Verifies: [DESIGN] RULES.md D353, ALP decoded by multiplication: a
-/// chunk of prices, nulls, exceptions (-0, NaN, an infinity, the least
-/// and greatest numbers, a third) and negative values among them, reads
-/// back bit for bit one at a time and of every range at once; a chunk of
-/// n past 2^51, read checked, too.
+/// Verifies: [DESIGN] RULES.md D353, ALP decoded by multiplication. A
+/// chunk of prices with nulls, exceptions (-0, NaN, an infinity, the least
+/// and greatest numbers, a third) and negative values among them reads
+/// back bit for bit, one at a time and of every range at once. So does a
+/// chunk of n past 2^51, read checked.
 #[test]
 fn chunks_of_decimals_read_back_bit_for_bit() {
     let odd = [-0.0_f64, f64::NAN, f64::INFINITY, f64::MIN, f64::MAX, 1.0_f64 / 3.0_f64, f64::MIN_POSITIVE, -1e-300_f64];
@@ -114,9 +114,9 @@ fn chunks_of_decimals_read_back_bit_for_bit() {
     assert_eq!(one.into_iter().map(Option::unwrap).collect::<Vec<_>>(), words, "past 2^51");
 }
 
-/// Verifies: [DESIGN] RULES.md D353, ALP decoded by multiplication: a
+/// Verifies: [DESIGN] RULES.md D353, ALP decoded by multiplication. A
 /// property sweep of fixed seeds, of decimals of random digits and
-/// exponents, and of random bits, reads back bit for bit.
+/// exponents and of random bits, reads back bit for bit.
 #[test]
 fn decimals_sweep_of_fixed_seeds() {
     let mut state = 0x9E37_79B9_7F4A_7C15_u64;
@@ -146,29 +146,14 @@ fn decimals_sweep_of_fixed_seeds() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D353, ALP's header bit: a chunk written
-/// before the factors were, its first byte an exponent alone, is read by
-/// division, each value n / 10^e as it was written, one at a time and at
-/// once; first bytes of an exponent above 18, of f above e, and too short,
-/// are refused with SQLCODE -916.
+/// Verifies: [DESIGN] RULES.md D353, ALP's header bit. A chunk whose first
+/// byte has no `FACTORED` bit, an exponent alone, is refused with SQLCODE
+/// -916, as are first bytes of f above e, of an exponent above 18, or too
+/// short. A chunk of f above e is not written.
 #[test]
-fn chunks_before_the_factors_read_by_division() {
-    let mut old = vec![1_u8];
-    old.extend_from_slice(&0_u32.to_le_bytes());
-    old.push(4);
-    old.extend_from_slice(&(-3_i64).to_le_bytes());
-    // n of 3 values: -3 + 0, -3 + 6, -3 + 15: -0.3, 0.3, 1.2.
-    old.extend_from_slice(&[0x60_u8, 0x0f_u8]);
-    let alp = Alp::parse(&old, 3).unwrap();
-    let values: Vec<f64> = (0_usize..3_usize).map(|n| f64::from_bits(u64::from_le_bytes(alp.field(n).unwrap()))).collect();
-    assert_eq!(values.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), [-0.3_f64, 0.3_f64, 1.2_f64].map(f64::to_bits));
-    let mut words = Vec::new();
-    alp.words((0, 3), &mut words, &crate::kernels::Portable).unwrap();
-    assert_eq!(
-        words.iter().map(|&w| u64::from_le_bytes(w.to_le_bytes())).collect::<Vec<_>>(),
-        [-0.3_f64, 0.3_f64, 1.2_f64].map(f64::to_bits)
-    );
+fn chunks_without_their_factors_are_refused() {
     let refused = |bytes: &[u8]| Alp::parse(bytes, 0).err().map(|e| e.code);
+    assert_eq!(refused(&[1, 0, 0, 0, 0, 4]), Some(crate::error::Code::Corrupt), "an exponent alone");
     assert_eq!(refused(&[19, 0, 0, 0, 0, 0]), Some(crate::error::Code::Corrupt), "an exponent of 19");
     assert_eq!(refused(&[FACTORED | 0x02, 3, 0, 0, 0, 0]), Some(crate::error::Code::Corrupt), "f above e");
     assert_eq!(refused(&[FACTORED | 0x13, 0, 0, 0, 0, 0]), Some(crate::error::Code::Corrupt), "e of 19");

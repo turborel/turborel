@@ -1,9 +1,9 @@
 //! \[DESIGN\] (RULES.md D361) The source a column store's late columns are
 //! decoded of. It holds the frozen group a scan read them of, with the
-//! directory's entry of it, so its pages are not freed while a batch holding its rows
-//! lives (`frozen.rs`, `Entry`), as the scan's own directory holds them. A
-//! group is replaced, never changed, so its rows decoded later are those
-//! the scan would have decoded then.
+//! directory's entry of it. So the group's pages are not freed while a
+//! batch holding its rows lives (`frozen.rs`, `Entry`), just as the scan's
+//! own directory keeps them. A group is replaced, never changed, so its rows
+//! decoded later are those the scan would have decoded then.
 
 use std::sync::{Arc, Mutex};
 

@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The vertices of a graph its rows give, each a key value
-//! (RULES.md D145): numbered in the order of their keys, so a
+//! (RULES.md D145). They are numbered in the order of their keys, so a
 //! run's result, and a component labelled by its least vertex, is the same
 //! whatever order the rows come in.
 
@@ -9,6 +9,8 @@ use super::csr::{ix, vertex};
 use super::{Charge, Memory, Pair, Vertex};
 use crate::error::{Result, SqlError};
 use crate::storage::Row;
+use crate::value::datetime::Moment;
+use crate::value::lob::LobKind;
 use crate::value::{Value, compare};
 
 /// The places of an edge row's source and destination keys.
@@ -21,9 +23,73 @@ pub(crate) struct Keys<'m> {
     _held: Charge<'m>,
 }
 
-/// The order of two keys; of keys no comparison orders, as equal.
+/// The order of two keys. Keys the comparison orders are in its order.
+/// Keys it does not order are in the order of their families, so a number
+/// and a string are two vertices, never one. \[DESIGN\] Keys of one family
+/// that do not compare, such as two XML values, are taken as equal.
 fn order(a: &Value, b: &Value) -> Ordering {
-    compare(a, b).unwrap_or(Ordering::Equal)
+    compare(a, b).unwrap_or_else(|| family(a).cmp(&family(b)))
+}
+
+/// The families of values, in the order keys of different families take.
+/// Numbers are one family, character strings and character large objects
+/// another, binary strings and binary large objects a third. Each datetime
+/// type and each interval class is a family of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Family {
+    Null,
+    Number,
+    Character,
+    Binary,
+    Truth,
+    Date,
+    Time,
+    Timestamp,
+    YearMonth,
+    DayTime,
+    Array,
+    Multiset,
+    Row,
+    Structured,
+    Reference,
+    Json,
+    Xml,
+    Extension,
+}
+
+/// The family of `v`.
+fn family(v: &Value) -> Family {
+    match v {
+        Value::Null => Family::Null,
+        Value::Exact(_) | Value::Approx(_) | Value::DecFloat(_) => Family::Number,
+        Value::Char(_) => Family::Character,
+        Value::Lob(l) => match l.kind() {
+            LobKind::Character => Family::Character,
+            LobKind::Binary => Family::Binary,
+        },
+        Value::Binary(_) => Family::Binary,
+        Value::Bool(_) => Family::Truth,
+        Value::Datetime(d) => match d.moment {
+            Moment::Date => Family::Date,
+            Moment::Time => Family::Time,
+            Moment::Timestamp => Family::Timestamp,
+        },
+        Value::Interval(i) => {
+            if i.qualifier.year_month() {
+                Family::YearMonth
+            } else {
+                Family::DayTime
+            }
+        }
+        Value::Array(_) => Family::Array,
+        Value::Multiset(_) => Family::Multiset,
+        Value::Row(_) => Family::Row,
+        Value::Structured(_) => Family::Structured,
+        Value::Reference(_) => Family::Reference,
+        Value::Json(_) => Family::Json,
+        Value::Xml(_) => Family::Xml,
+        Value::Extension(_) => Family::Extension,
+    }
 }
 
 /// GRF-0034, of a cost `what`.

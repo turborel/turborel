@@ -1,4 +1,4 @@
-//! RULES.md R-SIZE-2: source files stay within `MAX_LINES` lines.
+//! Source files stay within `MAX_LINES` lines (RULES.md R-SIZE-2).
 
 use std::path::Path;
 
@@ -31,13 +31,13 @@ pub fn check(root: &Path) -> Result<()> {
     }
 }
 
-/// The limit for `file`: its baseline entry, or `MAX_LINES`.
+/// The limit for `file`, its baseline entry or `MAX_LINES`.
 fn limit(file: &str) -> usize {
     FILE_LENGTH_BASELINE.iter().find(|(name, _)| *name == file).map_or(MAX_LINES, |(_, lines)| *lines)
 }
 
-/// What is wrong with `file`, `lines` long, under `limit`: too long, or a
-/// baseline entry that no longer records its size. A baseline only shrinks, so
+/// What is wrong with `file`, `lines` long, under `limit`. It is too long,
+/// or its baseline entry does not record its size. A baseline only shrinks, so
 /// a file that got shorter lowers its entry, and one back within `MAX_LINES`
 /// loses it (RULES.md R-DEV-2).
 fn problem(file: &str, lines: usize, limit: usize) -> Option<String> {
@@ -68,12 +68,13 @@ mod tests {
         assert!(problem("a.rs", BASELINE + 1, BASELINE).is_some());
     }
 
-    /// Verifies: [TOOL] R-SIZE-2, R-DEV-2 a baseline entry must record its file's
-    /// size: one back within `MAX_LINES` is deleted, one above a shrunk file is
-    /// lowered.
+    /// Verifies: [TOOL] R-SIZE-2, R-DEV-2 a baseline entry must record its
+    /// file's size. One back within `MAX_LINES` is deleted, and one above a
+    /// shrunk file is lowered.
     ///
-    /// Decisions in order: `limit <= MAX_LINES` (no entry), `lines <= MAX_LINES`,
-    /// `lines < limit`. Each case below changes exactly one of them.
+    /// The decisions, in order, are `limit <= MAX_LINES` (no entry), `lines
+    /// <= MAX_LINES` and `lines < limit`. Each case below changes exactly one
+    /// of them.
     #[test]
     fn stale_baseline_is_reported() {
         assert!(problem("a.rs", MAX_LINES, MAX_LINES).is_none()); // no entry

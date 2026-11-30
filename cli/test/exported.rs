@@ -1,5 +1,5 @@
 //! `\export` of large objects, as a user runs the program (RULES.md D975,
-//! D976): a CLOB, an NCLOB and a BLOB written as their values, whole or
+//! D976). A CLOB, an NCLOB and a BLOB are written as their values, whole or
 //! sent by a locator, and read back by `--import`.
 
 use std::path::Path;
@@ -57,7 +57,7 @@ fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D216, D975, D976: `\export` in a script the
+/// Verifies: [DESIGN] RULES.md D216, D975, D976. `\export` in a script the
 /// program runs writes each large object as its value, a binary one in
 /// hexits, one longer than a server sends whole read by its locator, as
 /// CSV, as text and as native rows; `--import` reads the CSV back into

@@ -1,6 +1,6 @@
 //! \[DESIGN\] (RULES.md D1114) An index nested-loop join whose left
 //! operand holds a part run in parallel, so reads many rows, probes its
-//! index on the part's threads: its left operand's rows are read by the
+//! index on the part's threads. Its left operand's rows are read by the
 //! statement's thread, a wave of morsels at a time, each of a share of
 //! the rows of a morsel of a scan (`PROBE_SHARE`), and
 //! each morsel's rows are joined by a thread of up to the part's degree,
@@ -11,7 +11,7 @@
 //! is the one raised, after the rows before it.
 //!
 //! A join takes part only if a worker evaluates its condition alone and
-//! it gives each left row's rows as it reads that row: an inner, LEFT,
+//! it gives each left row's rows as it reads that row. It is an inner, LEFT,
 //! semi or antijoin, of no spatial join, nor of a probe by a function's
 //! predicate, which a statement's prepared budget bounds.
 
@@ -27,17 +27,17 @@ use crate::settings::EXECUTOR_MORSEL_ROWS;
 use crate::storage::Row;
 use crate::txn::TxId;
 
-/// \[DESIGN\] How deep a plan is walked for a part (RULES.md R-CF-6):
+/// \[DESIGN\] How deep a plan is walked for a part (RULES.md R-CF-6),
 /// deeper than any plan the binder makes nests.
 const MAX_DEPTH: usize = 1024;
 
 /// \[DESIGN\] The rows of a morsel of a scan, EXECUTOR.MORSEL_ROWS, a
-/// morsel of probes takes a share of: a probe costs a walk of the index
-/// and a read of its row, as many rows scanned as this. Measured by a
-/// sweep of 1, 4, 16 and 64, 16 the fastest and 4 near it.
+/// morsel of probes takes a share of. A probe costs a walk of the index
+/// and a read of its row, about as many rows scanned as this. The value
+/// came of a sweep.
 const PROBE_SHARE: usize = 16;
 
-/// \[DESIGN\] The morsels of a wave, by thread: enough that the threads
+/// \[DESIGN\] The morsels of a wave, by thread. They are enough that the threads
 /// rarely wait on the last of a wave, few enough that a wave holds few rows.
 const WAVE_PER_THREAD: usize = 4;
 
@@ -45,7 +45,7 @@ const WAVE_PER_THREAD: usize = 4;
 /// joins them.
 type Wave = Arc<Vec<Mutex<Vec<Row>>>>;
 
-/// Whether the index join `plan` takes part: one a worker joins alone.
+/// Whether the index join `plan` takes part, as one a worker joins alone does.
 fn joins_alone(plan: &Plan) -> bool {
     let Plan::IndexJoin { outer, spatial: None, probe, cond, .. } = plan else { return false };
     let gives_as_read = !matches!(outer, Preserved::Both(_));
@@ -53,8 +53,9 @@ fn joins_alone(plan: &Plan) -> bool {
 }
 
 /// The degree the index join `plan` probes on, by the parts run in
-/// parallel its left operand holds, below any index joins that take part:
-/// the greatest of their degrees; 1 to probe on the statement's thread.
+/// parallel its left operand holds, below any index joins that take part.
+/// It is the greatest of their degrees, or 1 to probe on the statement's
+/// thread.
 pub(in crate::exec) fn loop_degree(plan: &mut Plan) -> usize {
     if !joins_alone(plan) {
         return 1;
@@ -67,7 +68,7 @@ pub(in crate::exec) fn loop_degree(plan: &mut Plan) -> usize {
 }
 
 /// The greatest degree of a part run in parallel `plan` holds, `depth`
-/// below the join; 1 of none.
+/// below the join, or 1 of none.
 fn part_degree(plan: &mut Plan, depth: usize) -> usize {
     if let Plan::Parallel(p) = plan {
         return p.degree;
@@ -107,7 +108,7 @@ fn leaf(plan: &mut Plan, depth: usize) -> Plan {
 }
 
 /// The rows of the index joins `plan`, its columns `output` if some, of
-/// the left rows `rows` of the lowest: each join's left operand the rows
+/// the left rows `rows` of the lowest. Each join's left operand is the rows
 /// of the one below.
 fn joined(plan: Plan, output: Option<Columns>, rows: Vec<Row>, (db, tx): (&Db, TxId)) -> RowIter {
     let deeper = if let Plan::IndexJoin { left, .. } = &plan { matches!(**left, Plan::IndexJoin { .. }) } else { false };
@@ -164,7 +165,7 @@ impl Looped {
         wave
     }
 
-    /// Starts the next wave's morsels: whether it holds any.
+    /// Starts the next wave's morsels, and returns whether it holds any.
     fn started(&mut self) -> bool {
         let wave: Wave = Arc::new(self.wave());
         if wave.is_empty() {

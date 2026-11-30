@@ -120,7 +120,7 @@ column.
 GENERATED, ALWAYS and EXPRESSION are non-reserved words, so a domain may
 be named GENERATED. INCLUDING, EXCLUDING, DEFAULTS, DATA and NULLS are
 non-reserved words too. ON UPDATE and ON DELETE may be written in either order, each once. The
-data types are in [Data Types](../02-data-types.md); a column may also
+data types are in [Data Types](../02-data-types.md). A column may also
 be of a type a plug-in registers *(extension)*, written by its name and,
 in parentheses, one or two unsigned integers it takes.
 
@@ -137,13 +137,18 @@ partitioned table, of its columns, defaults, CHECK constraints and
 periods, and may partition it again. Both are described in
 [Partitioned Tables](../23-partitioning.md) *(extension)*.
 
-CREATE TABLE defines a base table: its columns, each of a data type or a
-domain, its constraints, and, *(extension)*, the storage engine that
-keeps its rows and that engine's options.
+CREATE TABLE defines a base table. It defines the table's columns, each
+of a data type or a domain, and its constraints. It defines the storage
+engine that keeps its rows too, and that engine's options
+*(extension)*.
+
+CREATE TABLE runs within the session's transaction, so ROLLBACK undoes it.
+
+### Columns
 
 A column's default is its own, written DEFAULT, else its domain's, else
 the null value. A datetime literal written without a time zone takes
-the session's ([SET TIME ZONE](set-time-zone.md)); CURRENT_DATE and the
+the session's ([SET TIME ZONE](set-time-zone.md)). CURRENT_DATE and the
 others are taken as the statement that inserts the row runs. A binary
 string shorter than its BINARY column is padded with X'00' octets.
 
@@ -160,9 +165,9 @@ An identity column is NOT NULL NOT DEFERRABLE, a constraint the table is
 given if none is written.
 
 A CHECK's and a generation expression's XML options, XMLNAMESPACES and
-XMLBINARY, are in scope of it, and kept with its text: see
-[XML Values](../19-xml.md#xml-options-of-a-scope). The Information Schema's CHECK_CLAUSE
-shows the search condition without them.
+XMLBINARY, are in scope of it, and kept with its text
+([XML Values](../19-xml.md#xml-options-of-a-scope)). The Information
+Schema's CHECK_CLAUSE shows the search condition without them.
 
 A generated column holds the value of its expression, computed from the
 other columns of its row as the row is inserted or updated and kept with
@@ -179,7 +184,9 @@ inserted, or updated in a column the expression reads, by INSERT,
 UPDATE or MERGE, and the queue after commit fills it later. An update
 that sets it to DEFAULT computes it then.
 
-**Constraints.** NOT NULL refuses the null value. UNIQUE refuses two
+### Constraints
+
+NOT NULL refuses the null value. UNIQUE refuses two
 rows of the same values in its columns, of rows none of whose values is
 null. UNIQUE NULLS NOT DISTINCT takes a null as a value too, the same as
 another null, so it refuses a second row of a null where a row has one
@@ -189,17 +196,21 @@ PRIMARY KEY is UNIQUE and NOT NULL, one to a table. WITHOUT OVERLAPS
 of the table's period, after the columns, makes two rows of the same
 values a duplicate only if their periods overlap. So a key holds one
 row at each point in time, and a row may end where the next of its key
-begins. A foreign key
-refuses a row whose values do not match a row of the referenced table:
-of its PRIMARY KEY, or of the columns named, which a UNIQUE or PRIMARY
-KEY constraint is on, not one WITHOUT OVERLAPS. Its MATCH says how a row with nulls in the foreign
-key's columns is taken: with none written, it is accepted if any of
-them is null; MATCH FULL accepts it only if all are null, and refuses
-one with some null and some not; MATCH PARTIAL accepts it if its values
-that are not null match a row's. ON UPDATE and ON DELETE say what is done to the
-rows that refer to one changed or deleted: refused (NO ACTION, the
-default), changed or deleted with it (CASCADE), or their values set null
-or to their defaults. NO ACTION judges the rows as the statement ends,
+begins.
+
+A foreign key refuses a row whose values do not match a row of the
+referenced table. They match its PRIMARY KEY, or the columns named,
+which a UNIQUE or PRIMARY KEY constraint is on, not one WITHOUT
+OVERLAPS. Its MATCH says how a row with nulls in the foreign key's
+columns is taken. With none written, the row is accepted if any of them
+is null. MATCH FULL accepts it only if all are null, and refuses one
+with some null and some not. MATCH PARTIAL accepts it if its values
+that are not null match a row's.
+
+ON UPDATE and ON DELETE say what is done to the rows that refer to one
+changed or deleted. They are refused (NO ACTION, the default), changed
+or deleted with it (CASCADE), or their values are set null or to their
+defaults. NO ACTION judges the rows as the statement ends,
 or at commit if deferred. RESTRICT refuses at once a row deleted, or a
 referenced value changed, while a row referenced it before the
 statement (SQLSTATE 23001), so a statement that deletes a row and the
@@ -211,37 +222,47 @@ the rows its values match. One row may span several that meet, as a
 price held across two of its periods. The columns it references are a
 key WITHOUT OVERLAPS of the referenced period. A row of the referenced
 table deleted, or its period shortened, is refused while a row that
-refers to it is then left outside them. A CHECK refuses a row for which its condition is
-false; it may read other tables through subqueries.
+refers to it is then left outside them.
 
-**System time.** PERIOD FOR SYSTEM_TIME names a column GENERATED ALWAYS
+A CHECK refuses a row for which its condition is false. It may read
+other tables through subqueries.
+
+### System time
+
+PERIOD FOR SYSTEM_TIME names a column GENERATED ALWAYS
 AS ROW START and one GENERATED ALWAYS AS ROW END as the table's
 system-time period, which the database gives every row. A row written
 begins at the transaction timestamp, the instant the transaction first
 changed data, and ends at the highest value of its type, 9999-12-31 of
-DATE. WITH SYSTEM VERSIONING makes the table system-versioned: a row a
+DATE. WITH SYSTEM VERSIONING makes the table system-versioned. A row a
 later transaction updates or deletes is kept as a historical row, which
 ends at that transaction's timestamp. Statements read, key and
 constrain the current rows alone, unless a query reads the table FOR
 SYSTEM_TIME ([Query Expressions](../06-queries.md#reading-a-tables-history)).
-A transaction that changes a row
-another began after its own timestamp is refused, SQLSTATE 2201H. A
-system-versioned table may have an application-time period too, a
-bitemporal table: UPDATE and DELETE FOR PORTION OF it keep each row
-they change as a historical row, the parts they keep beginning at the
-transaction timestamp, and its keys judge the current rows alone.
+A transaction that changes a row another began after its own timestamp
+is refused, SQLSTATE 2201H.
+
+A system-versioned table may have an application-time period too, which
+makes it a bitemporal table. UPDATE and DELETE FOR PORTION OF it keep
+each row they change as a historical row, and the parts they keep begin
+at the transaction timestamp. Its keys judge the current rows alone.
+
+### Constraint names and checking
 
 A constraint is checked at the end of each statement, or, DEFERRABLE
 INITIALLY DEFERRED or deferred by [SET CONSTRAINTS](set-constraints.md),
 at commit. A constraint not named is given a name in the table's
-schema: the table's, its kind, and a number, as `EMPLOYEES_PRIMARY1`. A
-constraint's name written without a schema is of the session's default
-schema, which may be another than the table's: in a session whose
+schema, made of the table's name, its kind, and a number, as
+`EMPLOYEES_PRIMARY1`. A constraint's name written without a schema is
+of the session's default schema, which may be another than the table's.
+In a session whose
 default schema is ANN, `CREATE TABLE SHOP.ITEMS (ID INTEGER CONSTRAINT
 KEYED PRIMARY KEY)` names its constraint ANN.KEYED. In a [CREATE
 SCHEMA](create-schema.md), it is of the schema being defined.
 
-**Periods.** PERIOD FOR names two columns of the table as a period,
+### Periods
+
+PERIOD FOR names two columns of the table as a period,
 from its start column, included, to its end column, excluded. The table
 gets the period constraint CHECK (start < end), named for the table and
 the period with `_PERIOD` after, as `ROOMS_STAY_PERIOD`, and numbered if
@@ -250,26 +271,30 @@ dropped, nor made nullable. [ALTER TABLE](alter-table.md) adds or drops
 one. The view PERIODS of the [Information Schema](../07-information-schema.md)
 shows each.
 
-**Temporary tables.** GLOBAL TEMPORARY or LOCAL TEMPORARY defines a
-table whose rows are each session's own: empty as the session begins,
-gone when it ends, and never recovered. ON COMMIT DELETE ROWS, the
-default, empties them as each transaction ends; PRESERVE ROWS keeps
-them. See [Temporary Tables](../../user/09-temporary-tables.md).
+### Temporary tables
 
-**Storage** *(extension)*. USING names the engine that keeps the table's
-rows, else the database's setting TABLES.ENGINE; WITH sets the engine's
-options for the table. INFORMATION_SCHEMA.TABLE_OPTIONS shows them, and
+GLOBAL TEMPORARY or LOCAL TEMPORARY defines a table whose rows are each
+session's own. They are empty as the session begins, gone when it ends,
+and never recovered. ON COMMIT DELETE ROWS, the default, empties them as
+each transaction ends, and PRESERVE ROWS keeps them. See [Temporary Tables](../../user/09-temporary-tables.md).
+
+### Storage *(extension)*
+
+USING names the engine that keeps the table's rows, or else the
+database's setting TABLES.ENGINE does. WITH sets the engine's options
+for the table. INFORMATION_SCHEMA.TABLE_OPTIONS shows them, and
 [Appendix G](../../appendix/g-table-options.md) lists the built-in
 engines'. A temporary table names neither.
 
-**Row store or column store** *(extension)*. The built-in engines are two:
-`rowstore`, the default, which keeps each row's values together, and
-`columnstore`, which keeps each column's values together once rows are
-frozen into groups. A table that is read in bulk, a few of its columns at
-a time, reads faster in the column store; one whose rows are mostly
-fetched by key, and changed, in the row store. Its rows, and what queries
-of it give, are the same in either; see [Appendix
-G](../../appendix/g-table-options.md).
+The built-in engines are two. `rowstore`, the default, keeps each row's
+values together. `columnstore` keeps each column's values together once
+rows are frozen into groups. A table that is read in bulk, a few of its
+columns at a time, reads faster in the column store. One whose rows are
+mostly fetched by key, and changed, reads faster in the row store. Its
+rows, and what queries of it give, are the same in either
+([Appendix G](../../appendix/g-table-options.md)).
+
+### LIKE and AS
 
 LIKE copies the columns of another table, or of a view, in its place
 among the table's other elements. Each column copied has the name and
@@ -294,19 +319,24 @@ The table named by LIKE, and the tables and views the query reads, are
 held shared until the transaction ends, so no other transaction alters
 or drops one meanwhile. The table keeps no tie to them after that.
 
+### Typed tables
+
 A typed table, `OF` a structured type, has a column of each attribute
 of the type, in order, and first a self-referencing column, named by REF
 IS, whose value identifies its row. The type's reference type
-specification says how that value is made: SYSTEM GENERATED by turborel,
-never given twice, USER GENERATED by the INSERT, or DERIVED from
-attributes a unique constraint keeps. A typed table `UNDER` another is
+specification says how that value is made. SYSTEM GENERATED values are
+made by Turborel and never given twice. USER GENERATED values are given
+by the INSERT. DERIVED values are made from attributes a unique
+constraint keeps. A typed table `UNDER` another is
 its subtable, of a direct subtype of the supertable's type. A row of a
 subtable is a row of each supertable too, so a supertable read without
 ONLY reads its subtables' rows, cut to its columns, and its constraints
 hold of them. WITH OPTIONS gives a column a SCOPE, a default or
 constraints. ALTER TABLE adds or drops no column of a typed table.
 
-AS NODE or AS EDGE *(extension)* makes a node table or an edge table,
+### Node and edge tables *(extension)*
+
+AS NODE or AS EDGE makes a node table or an edge table,
 the native graph tables of the property graph standard's Mode B. A node
 table is given a hidden column `$NODE_ID`, and an edge table `$EDGE_ID`,
 `$FROM_ID` and `$TO_ID`, after its own columns. These pseudo-columns are
@@ -346,7 +376,7 @@ database keeps. Each node table is a vertex table of it, keyed by
 `$NODE_ID` and labelled by its name, with its own columns as
 properties. Each edge table is an edge table of it once for each pair of
 node tables it may join, keyed by `$EDGE_ID` and labelled by its name.
-When it joins one pair, its alias is its name; else it is the edge
+When it joins one pair, its alias is its name. Otherwise it is the edge
 table's name and the pair's, as in `KNOWS PERSON TO CITY`. SYS_GRAPH
 changes as the tables are created, altered and dropped, and goes with
 the schema's last node table. No statement creates, alters or drops it.
@@ -359,18 +389,16 @@ added. It drops and alters no pseudo-column, and adds no system
 versioning. DROP TABLE of a node table that a CONNECTION constraint
 names needs CASCADE, which drops the constraint.
 
-CREATE TABLE runs within the session's transaction: ROLLBACK undoes it.
-
 ## RULES
 
 1. The table's schema exists, and its user owns it. A table named without
    a schema is of the session's default schema.
-2. No table or view of the schema has the name; no column is defined
-   twice; the table has a column.
+2. No table or view of the schema has the name, no column is defined
+   twice, and the table has a column.
 3. A constraint's name is new in its schema, which exists, and which
-   the table's schema's owner owns *(extension)*; in a CREATE SCHEMA, its
-   schema is the one being defined; it is not of MODULE but for a
-   declared local temporary table, whose constraints' are.
+   the table's schema's owner owns *(extension)*. In a CREATE SCHEMA, its
+   schema is the one being defined. It is not of MODULE, except of a
+   declared local temporary table, whose constraints' names are.
 4. A table has at most one PRIMARY KEY, and no two unique constraints on
    the same columns.
 5. A foreign key's referenced table is a base table, its referenced
@@ -382,13 +410,14 @@ CREATE TABLE runs within the session's transaction: ROLLBACK undoes it.
    possibly non-deterministic. A call of a function the program
    registered is possibly non-deterministic if the function says it is
    not deterministic *(extension)*.
-7. A default is of the column's type: a literal it can hold, a user
-   function of a character column of at least 128 characters, or a
+7. A default is of the column's type. It is a literal the type can
+   hold, a user function of a character column of at least 128 characters, or a
    datetime value function of its fields.
-8. ON COMMIT is of a temporary table; USING and WITH are not.
-9. Of temporary tables, which may refer to which follows SQL-92: a
-   persistent table to persistent ones; a global temporary to global
-   ones; one that keeps its rows at commit to none that deletes them.
+8. ON COMMIT is of a temporary table, and USING and WITH are not.
+9. Of temporary tables, which may refer to which follows SQL-92. A
+   persistent table refers to persistent ones, and a global temporary
+   table to global ones. One that keeps its rows at commit refers to
+   none that deletes them.
 10. The engine is registered, and takes each option written, of a value
     it accepts.
 11. The transaction is not READ ONLY.
@@ -408,8 +437,8 @@ CREATE TABLE runs within the session's transaction: ROLLBACK undoes it.
     temporary table, but in [DECLARE LOCAL TEMPORARY
     TABLE](declare-local-temporary-table.md).
 16. Of AS, each column of the query has a name, and no two have the same
-    one, unless column names are written: as many as the query's
-    columns, no two the same. The query has no dynamic parameter and
+    one, unless column names are written. Those are as many as the
+    query's columns, and no two are the same. The query has no dynamic parameter and
     reads no declared local temporary table. AS is not written in a
     [CREATE SCHEMA](create-schema.md).
 17. NULLS DISTINCT or NULLS NOT DISTINCT follows UNIQUE in a table
@@ -520,7 +549,7 @@ OK
 (2 rows)
 ```
 
-The option names the column as the table does: `region`, a regular
+The option names the column as the table does, so `region`, a regular
 identifier, is REGION.
 
 An identity column and a generated column:
@@ -799,32 +828,43 @@ OK
 ## STANDARD
 
 ISO/IEC 9075:1992 §11.3 to §11.9, and §10.6 for constraint names and
-attributes; X3.135-1986 §6.2 to §6.4, whose tables have NOT NULL and
-UNIQUE only. Identity columns and generated columns are ISO/IEC
-9075-2:2023 §4.17.12, §4.17.13 and §11.4, Features T174 and T175. LIKE
-is ISO/IEC 9075-2:2023 §11.3, Feature T171, and its options Feature
-T173; AS is Feature T172. Periods are ISO/IEC 9075-2:2023 §4.16 and
-§11.3, Feature T181, the name of the period constraint left to the
-implementation, and so are WITHOUT OVERLAPS, §11.7, and a foreign key
-of a period, §11.8; RESTRICT is §15.18, Feature T191; the view PERIODS is this implementation's own.
-System-versioned tables are §4.17.2.3 and §11.3, Feature T180, the
-transaction timestamp's type TIMESTAMP(6) WITH TIME ZONE (IV072);
-TABLE_TYPE SYSTEM VERSIONED is an extension. That AS is not written in a CREATE SCHEMA, and
-that neither names a declared local temporary table, are this
-implementation's own. The null treatment of UNIQUE is ISO/IEC
-9075-2:2023 §11.7, Feature F292. With none written it is NULLS DISTINCT,
-and NULLS NOT DISTINCT takes two rows all null as the same, both choices
-the standard leaves to the implementation. Outside a `<schema definition>`, CREATE TABLE is SQL-92's
-`<SQL schema statement>` [§20.1], and a constraint's name written without
-a schema is of the default schema [§5.4 SR8b]. USING and WITH are
-extensions. AS NODE, AS EDGE, the pseudo-columns and CONNECTION
-constraints are the property graph implementation standard's Mode B,
-§4.2, R5.1 for the identities and R12.1 and R12.2 for a node's edges and
-CONNECTION; the views GRAPH_TABLES and CONNECTION_CONSTRAINTS and the
-column IS_HIDDEN are this implementation's own. PARTITION BY and
-PARTITION OF are extensions. The XML options of a
-CHECK and of a generation expression are ISO/IEC 9075-14:2006 draft
-§12.1 and §12.2, Features X083 and X133.
+attributes. X3.135-1986 §6.2 to §6.4, whose tables have NOT NULL and
+UNIQUE only. Outside a `<schema definition>`, CREATE TABLE is SQL-92's
+`<SQL schema statement>` [§20.1], and a constraint's name written
+without a schema is of the default schema [§5.4 SR8b].
+
+The parts SQL-92 lacks are of ISO/IEC 9075-2:2023:
+
+- Identity columns and generated columns are §4.17.12, §4.17.13 and
+  §11.4, Features T174 and T175.
+- LIKE is §11.3, Feature T171, and its options Feature T173. AS is
+  Feature T172.
+- Periods are §4.16 and §11.3, Feature T181, and so are WITHOUT
+  OVERLAPS, §11.7, and a foreign key of a period, §11.8. The name of the
+  period constraint is left to the implementation.
+- RESTRICT is §15.18, Feature T191.
+- System-versioned tables are §4.17.2.3 and §11.3, Feature T180. The
+  transaction timestamp's type is TIMESTAMP(6) WITH TIME ZONE (IV072).
+- The null treatment of UNIQUE is §11.7, Feature F292. With none
+  written it is NULLS DISTINCT, and NULLS NOT DISTINCT takes two rows
+  all null as the same. Both are choices the standard leaves to the
+  implementation.
+
+The XML options of a CHECK and of a generation expression are ISO/IEC
+9075-14:2006 draft §12.1 and §12.2, Features X083 and X133.
+
+AS NODE, AS EDGE, the pseudo-columns and CONNECTION constraints are the
+property graph implementation standard's Mode B, §4.2, with R5.1 for
+the identities and R12.1 and R12.2 for a node's edges and CONNECTION.
+
+These are this implementation's own:
+
+- the view PERIODS, the views GRAPH_TABLES and CONNECTION_CONSTRAINTS,
+  and the column IS_HIDDEN
+- TABLE_TYPE SYSTEM VERSIONED
+- that AS is not written in a CREATE SCHEMA, and that neither LIKE nor
+  AS names a declared local temporary table
+- USING, WITH, PARTITION BY and PARTITION OF
 
 ## SEE ALSO
 

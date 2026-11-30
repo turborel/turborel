@@ -19,11 +19,11 @@ CREATE VIEW: define a viewed table
     AS <query expression>
 ```
 
-The `<query expression>` is any query; see [SELECT](select.md).
+The `<query expression>` is any query ([SELECT](select.md)).
 
 ## DESCRIPTION
 
-CREATE VIEW defines a view: a table whose rows are those of its query,
+CREATE VIEW defines a view. A view is a table whose rows are those of its query,
 found again each time the view is read. The view's columns are named by
 its column list, or else as the query names them.
 
@@ -46,32 +46,33 @@ trigger too.
 
 WITH CHECK OPTION refuses a row inserted or updated through the view
 that is not then a row of it. CASCADED, the default, checks the row
-against the condition of every view the change passes through; LOCAL,
-against this view's own, and those of views below it that are WITH
+against the condition of every view the change passes through. LOCAL
+checks it against this view's own, and those of views below it that are WITH
 CHECK OPTION themselves.
 
-A view sees the columns its tables had when it was defined: a column
+A view sees the columns its tables had when it was defined, so a column
 added to one later is not one of its.
 
 The view's owner holds SELECT on it, grantable if the owner holds SELECT
-grantable on each table it reads; and, on an updatable view, INSERT,
+grantable on each table it reads. On an updatable view it holds INSERT,
 UPDATE and DELETE as it holds them on the table below. It holds
-REFERENCES on a column of the view where it holds REFERENCES on some
-column of each table and view the query's FROM clauses name, and on each
-column of them the view's column is drawn from: those its select list
-item names, and those the FROM, WHERE, GROUP BY and HAVING clauses name,
-a join condition's and a derived table's query's among them; a column a
+REFERENCES on a column of the view where it holds REFERENCES on two
+kinds of column. The first is some column of each table and view the
+query's FROM clauses name. The second is each column of them the view's
+column is drawn from. Those are the columns its select list item names,
+and those the FROM, WHERE, GROUP BY and HAVING clauses name, a join
+condition's and a derived table's query's among them. A column a
 NATURAL or USING join has in common is drawn from both its tables'.
 
-CREATE VIEW runs within the session's transaction: ROLLBACK undoes it.
+CREATE VIEW runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 
 1. The view's schema exists, and its user owns it. A view named without
    a schema is of the session's default schema.
 2. No table or view of the schema has the name.
-3. A column list names as many columns as the query has, none twice;
-   without one, the query names each of its columns, none twice.
+3. A column list names as many columns as the query has, none twice.
+   Without one, the query names each of its columns, none twice.
 4. WITH CHECK OPTION is of an updatable view, none of whose underlying
    views has an INSTEAD OF trigger.
 5. The query names no declared local temporary table.
@@ -152,11 +153,11 @@ turborel: SQLCODE -103 (SQLSTATE 42000): ANN.BAD3 is WITH CHECK OPTION, so must 
 ## STANDARD
 
 ISO/IEC 9075:1992 §11.19, and X3.135-1986 §6.5, whose view is of a query
-specification. Which views are updatable is SQL-92's [§7.9 SR12]; a
+specification. Which views are updatable is SQL-92's [§7.9 SR12], and a
 query of ORDER BY, OFFSET or FETCH FIRST is ISO/IEC 9075-2:2023's [§7.17
 SR7, SR11], Features F852, F859 and F864. LOCAL
 and CASCADED are SQL-92's [§11.19 SR13, GR11]. A view is not
-materialized: its query is bound into each query that reads it, which is
+materialized. Its query is bound into each query that reads it, which is
 the implementor's to choose [X3.135-1986 §6.5 GR1]. A view sees the columns
 of when it was defined [§11.11 GR2, note].
 

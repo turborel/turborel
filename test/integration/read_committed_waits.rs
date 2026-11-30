@@ -1,5 +1,5 @@
 //! READ COMMITTED writers of a row in demand [ISO/IEC 9075:1992 §4.28;
-//! RULES.md D454]: each waits for the row's writer and writes the version
+//! RULES.md D454]. Each waits for the row's writer and writes the version
 //! it committed, however many writers come before it, ending only on the
 //! lock timeout or a deadlock; and a statement of a procedure's body reads
 //! at a snapshot taken as it begins, so a wait in one statement leaves the
@@ -12,7 +12,7 @@ use turborel::db::Database;
 use turborel::txn::LockWait;
 use turborel::value::Value;
 
-use crate::common::rows;
+use crate::common::{rows, until_waiting};
 
 /// How many sessions write the one row at once.
 const SESSIONS: usize = 32;
@@ -38,7 +38,7 @@ fn database() -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28] RULES.md D454: many
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28] RULES.md D454. Many
 /// READ COMMITTED sessions incrementing one row each wait their turn and
 /// write the version committed before them, none refused however many
 /// writers it waits behind, and no increment is lost.
@@ -69,14 +69,12 @@ fn many_writers_of_one_row_lose_nothing_and_are_never_refused_4_28() {
     assert_eq!(rows(&s, "SELECT V FROM T WHERE K = 1").unwrap().concat(), count.to_string());
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28] RULES.md D454: at
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28] RULES.md D454. At
 /// READ COMMITTED a procedure's statement after one that waited for a
 /// row reads what was committed while it waited.
 #[test]
 fn a_procedure_statement_after_a_wait_reads_what_was_committed_4_28() {
     let db = database();
-    // Its increment waits for the row's writer, not reserved (RULES.md D452).
-    db.set_setting("TRANSACTION.ESCROW", &Value::Char("OFF".into())).unwrap();
     let a = db.session("A");
     a.run(
         "CREATE PROCEDURE P () MODIFIES SQL DATA BEGIN DECLARE X INTEGER; \
@@ -105,10 +103,10 @@ fn a_procedure_statement_after_a_wait_reads_what_was_committed_4_28() {
     assert_eq!(rows(&first, "SELECT V FROM T WHERE K = 1").unwrap().concat(), "101");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28] RULES.md D455: a READ
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28] RULES.md D455. A READ
 /// COMMITTED update of a column a CHECK constraint guards, made over the
 /// version another transaction committed while it waited, is not refused
-/// as it commits: the check read the row it wrote itself, which no other
+/// as it commits, because the check read the row it wrote itself, which no other
 /// transaction could change before its commit.
 #[test]
 fn a_checked_column_written_after_a_wait_commits_4_28() {
@@ -126,7 +124,7 @@ fn a_checked_column_written_after_a_wait_commits_4_28() {
         second.run("UPDATE C SET V = V + 1 WHERE K = 1").map_err(|e| e.msg)?;
         second.commit().map_err(|e| e.msg)
     });
-    thread::sleep(Duration::from_millis(50));
+    until_waiting(&db, 1);
     first.commit().unwrap();
     assert_eq!(waiting.join().unwrap(), Ok(()));
     assert_eq!(rows(&first, "SELECT V FROM C").unwrap(), ["2"]);

@@ -1,4 +1,4 @@
-//! A table's statistics kept with its pages (RULES.md D1093): a database
+//! A table's statistics kept with its pages (RULES.md D1093). A database
 //! opened again plans by the statistics it was closed with, no pass made;
 //! a table that never had any gathers its first as a plan asks; a table
 //! truncated or dropped takes its statistics with it; and those of a
@@ -34,7 +34,7 @@ fn fill(db: &Database, table: &str, (word, n): (&str, u32)) {
     exec(&s, "COMMIT WORK").unwrap();
 }
 
-/// What COLUMN_STATISTICS shows of column C of `table`: its rows and its
+/// What COLUMN_STATISTICS shows of column C of `table`, its rows and its
 /// least value.
 fn shown(db: &Database, table: &str) -> Vec<String> {
     let sql = format!(
@@ -44,16 +44,16 @@ fn shown(db: &Database, table: &str) -> Vec<String> {
     rows(&db.session("APP"), &sql).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D1093: the statistics a pass gathered are
+/// Verifies: [DESIGN] RULES.md D1093. The statistics a pass gathered are
 /// saved by the checkpoint a close takes, and the database opened again
-/// has them at once, as that pass found them: a row written after the
+/// has them at once, as that pass found them. A row written after the
 /// pass, of a value below every other, is not their least value, as it
 /// would be had a pass been made by the asking; a table whose statistics
 /// were never gathered has none saved, and once opened gathers them by a
 /// pass as it is asked (D1092), which finds its rows as they are. MC/DC
-/// of the pass a table opened makes: gathered and saved (none made)
+/// of the pass a table opened makes, gathered and saved (none made)
 /// against never gathered (made).
-/// Regression test (R-TEST-7): a table's statistics were lost at every
+/// Regression test (R-TEST-7). A table's statistics were lost at every
 /// start, so the first plan of each table after a start read a sample of
 /// it before it could be made.
 #[test]
@@ -82,9 +82,9 @@ fn a_database_opened_has_the_statistics_it_was_closed_with() {
     assert_eq!(shown(&open(&dir, false), "T"), ["120,known 000"], "kept through a close that saved none anew");
 }
 
-/// Verifies: [DESIGN] RULES.md D1093, [ISO/IEC 9075-2:2023 §14.10]: the
+/// Verifies: [DESIGN] RULES.md D1093, [ISO/IEC 9075-2:2023 §14.10]. The
 /// statistics of a table truncated, and of one dropped, go with its
-/// storage: saved by a checkpoint before, they are not those of the table
+/// storage. Saved by a checkpoint before, they are not those of the table
 /// emptied, nor of a table made after of the same name, in this run or
 /// once the database is opened again.
 #[test]
@@ -114,7 +114,7 @@ fn a_truncated_or_dropped_tables_statistics_go_with_it() {
     assert_eq!(rows(&again.session("APP"), "SELECT COUNT(*) FROM T"), Ok(vec!["0".to_owned()]));
 }
 
-/// Verifies: [EXTENSION] RULES.md D1093, D30, D48: the statistics saved
+/// Verifies: [EXTENSION] RULES.md D1093, D30, D48. The statistics saved
 /// of an encrypted table, which hold a sample of its rows and its
 /// values' bounds, are sealed as its rows are, so the data file holds
 /// none of them; opened with its encodings the table has them, and opened

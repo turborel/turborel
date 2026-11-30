@@ -1,5 +1,5 @@
 //! \[DESIGN\] (RULES.md D1075) A semi join's or an antijoin's probe of a
-//! table built for a pipeline's morsels: of each row of a batch, whether
+//! table built for a pipeline's morsels. Of each row of a batch it tells whether
 //! a built row matches it, its keys equal [X3.135-1986 §5.11], or not
 //! distinct where a null matches a null [ISO/IEC 9075-2:2023 §8.15], and
 //! what the join asks beyond them true of the pair. The first built row
@@ -18,13 +18,13 @@ impl SharedTable {
     }
 
     /// Of each row of `batch` at `rows`, its key columns at `left`,
-    /// whether a built row matches it: one of its key of which `keeps`,
+    /// whether a built row matches it, one of its key of which `keeps`,
     /// given the row's place and the built batch and row, is true. The
     /// keys' hashes are made in `hashes`.
     ///
     /// # Errors
     ///
-    /// As `keeps` fails; SQLCODE -910 if a value nests deeper than a type
+    /// As `keeps` fails. SQLCODE -910 if a value nests deeper than a type
     /// may.
     pub(in crate::exec) fn found(
         &self,

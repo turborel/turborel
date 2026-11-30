@@ -1,9 +1,9 @@
-//! How fast joins on comparisons by order run (RULES.md D580, D581): a
-//! band join, narrow and wide, of two tables of integers each row's own,
-//! and the overlap of two tables' application-time periods, of a few days
-//! each, scattered over centuries. The group `bands` joins tables of
-//! `SMALL` rows, which a nested loop also joins in a few seconds; the
-//! group `bands-large` joins tables of `LARGE` rows, which only a range
+//! How fast joins on comparisons by order run (RULES.md D580, D581). One
+//! is a band join, narrow and wide, of two tables of integers each row's
+//! own. The other is the overlap of two tables' application-time periods,
+//! of a few days each, scattered over centuries. The group `bands` joins
+//! tables of `SMALL` rows, which a nested loop also joins in a few seconds.
+//! The group `bands-large` joins tables of `LARGE` rows, which only a range
 //! join does (RULES.md R-BENCH-1).
 
 use super::harness::{Bench, Case, scatter};
@@ -98,8 +98,9 @@ fn civil(day: u64) -> String {
     format!("{year:04}-{month:02}-{of_month:02}")
 }
 
-/// The days from 0000-03-01, the algorithm's epoch, to 1000-01-01: of
-/// the year 999 counted from March, the 306 days from March 1 to January 1.
+/// The days from 0000-03-01, the algorithm's epoch, to 1000-01-01. They
+/// are the 306 days from March 1 to January 1 of the year 999 counted from
+/// March.
 fn days_to_1000() -> i64 {
     let (year, era) = (999_i64, 2_i64);
     let year_of_era = year - era * 400;

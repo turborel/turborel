@@ -3,11 +3,11 @@ name = "turborel-client"
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.89"
-description = "A client of the turborel server: a blocking connection over its wire protocol (RULES.md D42). No dependencies beyond the standard library and turborel's, but for TLS with the feature `tls`, the platform's certificate authorities with `system-roots`, and SCRAM-SHA-256 with the feature `scram`."
+description = "A client library for the turborel server. It holds a blocking connection, with TLS and SCRAM-SHA-256 as features."
 license = "BSD-2-Clause-Patent"
 repository = "https://github.com/turborel/turborel"
 readme = "../README.md"
-keywords = ["database", "sql", "client", "turborel"]
+keywords = ["database", "sql", "client", "driver", "turborel"]
 categories = ["database", "network-programming"]
 autotests = false
 

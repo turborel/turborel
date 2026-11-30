@@ -160,6 +160,29 @@ pub enum Predicate {
         /// NOT LIKE_REGEX was written.
         not: bool,
     },
+    /// [ISO/IEC 9075-2:2023 §8.6] `<similar predicate>` ::= `<row value
+    /// predicand>` \[NOT\] SIMILAR TO `<similar pattern>` \[ESCAPE
+    /// `<escape character>`\], each a `<character value expression>`
+    Similar {
+        /// The value matched, CM.
+        value: Box<ValueExpression>,
+        /// The `<similar pattern>`, SP.
+        pattern: Box<ValueExpression>,
+        /// The `<escape character>`, EC, if one was given.
+        escape: Option<Box<ValueExpression>>,
+        /// NOT SIMILAR was written \[SR2\].
+        not: bool,
+    },
+    /// [ISO/IEC 9075-2:2023 §8.12] `<normalized predicate>` ::= `<row
+    /// value predicand>` IS \[NOT\] \[`<normal form>`\] NORMALIZED
+    Normalized {
+        /// The value tested, CVE: a row of one value \[SR1\].
+        value: RowValue,
+        /// The `<normal form>`, NFC if none is written \[SR2\].
+        form: crate::xquery::library::Form,
+        /// IS NOT NORMALIZED was written \[SR3\].
+        not: bool,
+    },
     /// [ISO/IEC 9075-2:2023 §8.23] `<JSON exists predicate>` ::=
     /// JSON_EXISTS ( `<JSON API common syntax>` \[`<JSON exists error
     /// behavior>` ON ERROR\] ).

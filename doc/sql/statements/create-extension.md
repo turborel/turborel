@@ -38,10 +38,11 @@ signature as PLUGINS.TRUSTED_KEYS and PLUGINS.REQUIRE_SIGNED say. No process is
 started until an object is called.
 
 The database logs the statement with the manifest it read, so recovery
-and a replica make the extension again of the log alone, and keeps the
-extension's version, the database's lock of its packages, in its
-catalog. CREATE EXTENSION runs within the session's transaction:
-ROLLBACK undoes it, its processes stopped.
+and a replica make the extension again of the log alone. That logged
+text adds MANIFEST and what follows it, which a statement does not
+write. The database keeps the extension's version in its catalog, as
+its lock of the extension's packages. CREATE EXTENSION runs within the
+session's transaction. ROLLBACK undoes it and stops its processes.
 
 ## RULES
 
@@ -51,7 +52,8 @@ ROLLBACK undoes it, its processes stopped.
 2. A version installed meets VERSION and each range required of it.
 3. The directory is under one of PLUGINS.DIRECTORIES.
 4. The manifest is of format 1, and its NAME is the extension's.
-5. The transaction is not READ ONLY.
+5. The statement does not write MANIFEST.
+6. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
@@ -64,7 +66,7 @@ user may call its objects.
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 42000 | -102 | The statement is not of the form above |
-| 42000 | -103 | Rule 1 is broken |
+| 42000 | -103 | Rule 1 or 5 is broken |
 | 42000 | -104 | Its user is not the database's owner |
 | 38T05 | -301 | The directory is under none of PLUGINS.DIRECTORIES, or no cryptography is given to check a package |
 | 38T06 | -301 | The manifest breaks a rule of format 1 |
@@ -108,7 +110,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): there is an extension EXAMPLE already (
 
 ## STANDARD
 
-An extension: no part of SQL loads programs of other parties.
+An extension. No part of SQL loads programs of other parties.
 
 ## SEE ALSO
 

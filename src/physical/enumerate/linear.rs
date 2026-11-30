@@ -1,24 +1,24 @@
 //! \[DESIGN\] Search space linearization (Neumann and Radke, "Adaptive
 //! Optimization of Very Large Join Queries", 2018, §4.2, Fig. 5, Fig. 6;
-//! RULES.md D304): the relations are put in one order, that of the best
+//! RULES.md D304). The relations are put in one order, that of the best
 //! left-deep tree IKKBZ finds of a spanning tree of least selectivities,
 //! and dynamic programming then joins only runs of that order, each split
 //! in two runs, in O(n³). A linear optimal tree is found exactly, and a
 //! bushy one is never dearer than the best linear one.
 //!
 //! IKKBZ (Ibaraki and Kameda 1984; Krishnamurthy, Boral and Zaniolo 1986,
-//! as the paper gives it) roots the tree at each relation in turn; below
+//! as the paper gives it) roots the tree at each relation in turn. Below
 //! each node it merges its children's chains by rank, `(T - 1) / C`, the
-//! cost against the benefit of a join under Cout, and joins a node with
-//! the head of its chain into one compound while the head's rank is lower,
-//! so each chain is in ascending rank; the root's chain of least cost is
-//! the order. Of a compound of `a` then `b`, `T = T(a) T(b)` and
+//! cost against the benefit of a join under Cout. It joins a node with the
+//! head of its chain into one compound while the head's rank is lower, so
+//! each chain is in ascending rank. The root's chain of least cost is the
+//! order. Of a compound of `a` then `b`, `T = T(a) T(b)` and
 //! `C = C(a) + T(a) C(b)`.
 
 use super::bits::{Set, bit, members};
 use super::space::Space;
 
-/// A module of a chain: its relations, in order, and its T and C.
+/// A module of a chain, its relations in order, and its T and C.
 #[derive(Debug, Clone)]
 struct Module {
     rels: Vec<usize>,
@@ -77,8 +77,8 @@ impl Space<'_> {
     }
 
     /// Of the relations of `u`, the spanning tree of least selectivities
-    /// (Prim's), as each relation's neighbours in it; none if simple edges
-    /// do not span them.
+    /// (Prim's), as each relation's neighbours in it. It is none if simple
+    /// edges do not span them.
     fn spanning(&self, u: Set) -> Option<Vec<Vec<(usize, f64)>>> {
         let first = members(u).next()?;
         let mut tree = vec![Vec::new(); self.graph.n];
@@ -109,9 +109,9 @@ impl Space<'_> {
     }
 
     /// The chain of the subtree of `node`, reached from `parent`, if it is
-    /// not the root, by an edge
-    /// of selectivity `s`: the node, then its children's chains merged by
-    /// rank, the node joined with the head while that ranks lower.
+    /// not the root, by an edge of selectivity `s`. It is the node, then its
+    /// children's chains merged by rank, the node joined with the head while
+    /// that ranks lower.
     fn chain(&self, tree: &[Vec<(usize, f64)>], (node, parent): (usize, Option<usize>), s: f64, depth: usize) -> Vec<Module> {
         let t = s * self.model.rows(node);
         let mut head = Module { rels: vec![node], t, c: t };

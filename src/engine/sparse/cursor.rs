@@ -1,15 +1,15 @@
 //! \[DESIGN\] A cursor over one dimension's posting blocks, for Block-Max
 //! WAND (`wand.rs`). It has two positions, as Ding and Suel's has (SIGIR
-//! 2011, §4): a shallow one, the block whose header it has read, moved
-//! without decoding a posting; and a deep one, the posting it is at,
-//! which decodes its block.
+//! 2011, §4). The shallow one is the block whose header it has read, moved
+//! without decoding a posting. The deep one is the posting it is at, which
+//! decodes its block.
 //!
 //! It reads the blocks by a forward scan of the tree, a leaf at a time,
 //! holding no latch between them. A block split or merged while it reads
 //! may come again in part, so it skips every posting of a row at most the
-//! last row of the blocks it has passed: a writer never parts two postings
-//! of one row (`block.rs`), and a block's rows lie below the next block's
-//! key (`keys.rs`).
+//! last row of the blocks it has passed. This is safe because a writer
+//! never parts two postings of one row (`block.rs`), and a block's rows
+//! lie below the next block's key (`keys.rs`).
 
 use std::sync::Arc;
 
@@ -39,14 +39,14 @@ struct Current {
 pub(super) struct Cursor {
     /// The query's weight of the dimension.
     pub weight: f64,
-    /// The most a posting of the dimension adds to a score, never below 0:
-    /// a row without the dimension gets 0 of it.
+    /// The most a posting of the dimension adds to a score, never below 0,
+    /// as a row without the dimension gets 0 of it.
     pub bound: f64,
     scan: Scan<Arc<BLinkTree>>,
     block: Option<Current>,
     /// The last row of the blocks passed.
     floor: Option<u64>,
-    /// The row of the deep position; none past the last.
+    /// The row of the deep position, none past the last.
     pub doc: Option<u64>,
 }
 
@@ -63,7 +63,7 @@ impl Cursor {
     }
 
     /// Moves the shallow position to the block holding rows from `target`,
-    /// reading only headers; none past the last.
+    /// reading only headers. It is in none past the last.
     pub(super) fn shallow(&mut self, target: u64) -> Result<()> {
         while self.block.as_ref().is_none_or(|b| b.header.last < target) {
             if let Some(passed) = self.block.take() {
@@ -77,18 +77,18 @@ impl Cursor {
     }
 
     /// The most a posting of the shallow block adds to a score, never
-    /// below 0; 0 past the last block.
+    /// below 0, and 0 past the last block.
     pub(super) fn block_bound(&self) -> f64 {
         self.block.as_ref().map_or(0.0_f64, |b| reach(self.weight, b.header.max, b.header.min).max(0.0_f64))
     }
 
-    /// The last row of the shallow block; none past the last block.
+    /// The last row of the shallow block, none past the last block.
     pub(super) fn block_last(&self) -> Option<u64> {
         self.block.as_ref().map(|b| b.header.last)
     }
 
     /// Moves the deep position to the first posting of a row at least
-    /// `target`, decoding its block; `doc` none if there is none.
+    /// `target`, decoding its block. `doc` is none if there is none.
     pub(super) fn advance(&mut self, target: u64) -> Result<()> {
         let mut want = match self.floor {
             Some(floor) => target.max(floor.saturating_add(1)),
@@ -111,7 +111,7 @@ impl Cursor {
                 self.doc = Some(row);
                 return Ok(());
             }
-            // A header whose last row is past the postings: read on.
+            // A header whose last row is past the postings, so read on.
             let Some(next) = current.header.last.checked_add(1) else {
                 self.doc = None;
                 return Ok(());
@@ -120,8 +120,8 @@ impl Cursor {
         }
     }
 
-    /// The score the deep position's row gets of this dimension: the most
-    /// of its versions' postings, how far that may be from the score of
+    /// The score the deep position's row gets of this dimension. It is the
+    /// most of its versions' postings, how far that may be from the score of
     /// the weights inserted, and whether the row has several postings, of
     /// several versions, so that the score may mix theirs.
     pub(super) fn score(&self) -> Scored {

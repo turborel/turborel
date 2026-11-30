@@ -1,5 +1,5 @@
-//! The mutations of the JSON type (RULES.md R-TEST-9, D89): of its
-//! stored form, the key directory's order and its binary search; of its
+//! The mutations of the JSON type (RULES.md R-TEST-9, D89). Of its stored
+//! form, the key directory's order and its binary search; of its
 //! comparison key, an object's members sorted, a string's escape, a truth
 //! value's order; of the paths read in place, lax mode alone and a
 //! member's key; of the parser, a method named by a key word and a `.*`
@@ -15,7 +15,7 @@ pub const JSON_TYPE: [Mutation; 19] = [
     Mutation {
         name: "json-type-object-key-unsorted",
         package: Package::Core,
-        breaks: "an object's comparison key keeps its members in written order, so {a:1,b:2} and {b:2,a:1} are unequal",
+        breaks: "an object's comparison key keeps its members in the reverse of written order, not sorted, so {a:1,b:2} and {b:2,a:1} are unequal",
         file: "src/json/binary/key.rs",
         original: "            members.sort();",
         replacement: "            members.reverse();",
@@ -55,7 +55,7 @@ pub const JSON_TYPE: [Mutation; 19] = [
     Mutation {
         name: "json-type-directory-unsorted",
         package: Package::Core,
-        breaks: "an object's key directory is written in member order, not key order, so its own check refuses it",
+        breaks: "an object's key directory is written in the reverse of member order, not key order, so its own check refuses it",
         file: "src/json/binary/write.rs",
         original: "    directory.sort_by(|a, b| a.0.cmp(b.0));",
         replacement: "    directory.reverse();",

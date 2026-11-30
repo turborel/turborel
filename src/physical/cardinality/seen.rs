@@ -1,11 +1,11 @@
 //! \[DESIGN\] (RULES.md D1089) What one statement's planning reads of the
-//! tables it plans: each table's statistics and rows, and each index's
-//! distinct keys, and what a table's sample shows of an expression
+//! tables it plans. These are each table's statistics and rows, each
+//! index's distinct keys, and what a table's sample shows of an expression
 //! (D1279), asked the first time a step of the planning wants them and
 //! kept for every step after. The optimizer's rules, the physical
 //! planner, the parts marked to run in parallel, predicate transfer and
-//! what a prepared statement's plan learned is measured from all read
-//! them here. The maintenance thread may gather a table's statistics at
+//! what a prepared statement's plan learned is measured from all read them
+//! here. The maintenance thread may gather a table's statistics at
 //! any moment, and a statement planned partly before and partly after
 //! would weigh one plan by two states of one table.
 
@@ -63,7 +63,7 @@ impl Seen {
     }
 
     /// The distinct keys the index `name`, `index`, counts, asked of it
-    /// the first time: a sketch's count is an estimate made anew at each
+    /// the first time, as a sketch's count is an estimate made anew at each
     /// asking.
     pub(crate) fn index_keys(&self, name: &str, index: &dyn Index) -> Option<f64> {
         self.keys_of(name, || index.distinct_keys())
@@ -105,7 +105,7 @@ impl Seen {
 
 /// A database whose jobs run only when asked, of each table `(name, rows,
 /// keys)` of `tables` in the schema X, its column K of `keys` values and
-/// V of a value a row, none of its statistics gathered; with its state.
+/// V of a value a row, none of its statistics gathered, with its state.
 #[cfg(test)]
 pub(crate) fn ungathered(tables: &[(&str, usize, usize)]) -> (crate::db::Database, Arc<State>) {
     let db = crate::db::Database::new();
@@ -140,14 +140,14 @@ pub(crate) fn scanned(t: &str) -> crate::physical::Plan {
     crate::physical::Plan::SeqScan { table: named(t), columns: vec![0, 1], rows, cost, order, backward: false, most, located: false }
 }
 
-// Unit tests: one statement's statistics asked once (RULES.md R-TEST-1,
+// Unit tests of one statement's statistics asked once (RULES.md R-TEST-1,
 // R-TEST-8).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D1089: a table's statistics and rows
-    /// are asked of the state the first time and kept: none before the
+    /// Verifies: [DESIGN] RULES.md D1089. A table's statistics and rows
+    /// are asked of the state the first time and kept. None before the
     /// table is gathered stay none after, and the rows counted stay the
     /// rows counted, while a statement that asks afresh sees the
     /// statistics gathered and the rows written since.

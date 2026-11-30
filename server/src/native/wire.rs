@@ -1,15 +1,15 @@
-//! A connection's messages, framed: requests read, replies written. The
-//! wire is lent with the session to the worker running a request
-//! (`native/lent.rs`), which reads and writes it apart from the runtime
-//! where its transport allows (`Transport::direct`), and waits so for a
-//! fast client's next request; the connection's task reads and writes it
-//! through the runtime, which takes the transport back from the thread
+//! A connection's messages, framed. Requests are read and replies written
+//! here. The wire is lent with the session to the worker running a request
+//! (`native/lent.rs`). The worker reads and writes it apart from the
+//! runtime where its transport allows (`Transport::direct`), and waits so
+//! for a fast client's next request. The connection's task reads and writes
+//! it through the runtime, which takes the transport back from the thread
 //! as it does.
 //!
 //! What the client sends is taken into memory as its bytes arrive, never
-//! reserved whole as a header declares it: a client that declares a long
-//! body and sends little of it holds little, and a connection holds
-//! `INBOX` bytes between requests.
+//! reserved whole as a header declares it (RULES.md D233). A client that
+//! declares a long body and sends little of it so holds little, and a
+//! connection holds `INBOX` bytes between requests.
 //!
 //! Once a client is granted `compression` (RULES.md D196), each frame
 //! sent of at least SERVER.COMPRESSION_MIN_BYTES is compressed where that
@@ -30,19 +30,20 @@ use turborel_protocol::{Failure, HEADER, Reply, Request, broken};
 
 use crate::transport::Transport;
 
-/// \[DESIGN\] The bytes a connection holds for what its client sends: the
+/// \[DESIGN\] The bytes a connection holds for what its client sends. The
 /// inbox grows past them for a longer request, by at most `RESERVED` at a
 /// time as its bytes arrive, and shrinks back once it is taken.
 const INBOX: usize = 8 * 1024;
+/// \[DESIGN\] The most the inbox grows by at a time (`INBOX`).
 const RESERVED: usize = 64 * 1024;
-/// \[DESIGN\] The bytes taken at a time from a refused client, until it
-/// closes (`Wire::close_refusing`): thrown away, so few.
+/// \[DESIGN\] The bytes taken at a time from a refused client until it
+/// closes (`Wire::close_refusing`). They are thrown away, so few are taken.
 const DRAINED: usize = 1024;
 
 /// A connection's messages.
 pub(super) struct Wire {
     transport: Box<dyn Transport>,
-    /// What the client has sent and is not taken yet: `inbox[start..end]`.
+    /// What the client has sent and is not taken yet, `inbox[start..end]`.
     inbox: Vec<u8>,
     start: usize,
     end: usize,
@@ -52,9 +53,9 @@ pub(super) struct Wire {
     /// The replies encoded last, and how many of their bytes are sent.
     out: Vec<u8>,
     sent: usize,
-    /// What the client was granted of the wire's own: the shortest frame
-    /// compressed, if it was granted `compression`, and whether an Error
-    /// carries diagnostics.
+    /// What the client was granted of the wire's own. It is the shortest
+    /// frame compressed, if it was granted `compression`, and whether an
+    /// Error carries diagnostics.
     compress: Option<usize>,
     diagnostics: bool,
     /// Whether the inbox holds what the client sent and is not taken yet,
@@ -66,31 +67,31 @@ pub(super) struct Wire {
 pub(super) enum Arrived<T> {
     /// Taken, as asked.
     Taken(T),
-    /// Left: not asked for, or malformed, so its failure comes in its
-    /// turn, from `Wire::receive`.
+    /// Left, as it was not asked for or is malformed. A malformed one's
+    /// failure comes in its turn, from `Wire::receive`.
     Left,
     /// None is whole yet.
     Awaited,
 }
 
-/// The connection failed receiving: `why`.
+/// The connection failed receiving, for `why`.
 fn cannot_receive(why: &dyn std::fmt::Display) -> SqlError {
     broken(format!("[DESIGN] cannot receive: {why}"))
 }
 
-/// The connection failed sending: `why`.
+/// The connection failed sending, for `why`.
 fn cannot_send(why: &dyn std::fmt::Display) -> SqlError {
     broken(format!("[DESIGN] cannot send: {why}"))
 }
 
-/// Whether `e` says nothing is there yet: nothing came, or the wait for
+/// Whether `e` says nothing is there yet, as nothing came or the wait for
 /// it ran out.
 fn nothing_yet(e: &std::io::Error) -> bool {
     matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)
 }
 
-/// The client closed the connection: within a message, if part of one
-/// had come.
+/// The client closed the connection, within a message if part of one had
+/// come.
 fn closed(within_message: bool) -> SqlError {
     if within_message {
         return cannot_receive(&"the connection closed within a message");
@@ -98,9 +99,9 @@ fn closed(within_message: bool) -> SqlError {
     cannot_receive(&"the client closed the connection")
 }
 
-/// `reply` as it is sent: the diagnostics of an Error, a Notice or each
-/// condition a Complete carries left out unless the client was granted
-/// them (`diagnostics`), so every condition reads alike.
+/// `reply` as it is sent. The diagnostics of an Error, a Notice or each
+/// condition a Complete carries are left out unless the client was granted
+/// them (`diagnostics`, RULES.md D186), so every condition reads alike.
 fn told(reply: &Reply, diagnostics: bool) -> std::borrow::Cow<'_, Reply> {
     use std::borrow::Cow;
     match (reply, diagnostics) {
@@ -134,8 +135,8 @@ fn told(reply: &Reply, diagnostics: bool) -> std::borrow::Cow<'_, Reply> {
 }
 
 impl Wire {
-    /// The messages of `transport`: its requests, of at most `max_body`
-    /// bytes, and its replies.
+    /// The messages of `transport`, its requests of at most `max_body`
+    /// bytes and its replies.
     pub(super) fn new(transport: Box<dyn Transport>, max_body: u32, types: TypeRegistry) -> Wire {
         let (out, compress, diagnostics) = (Vec::new(), None, false);
         let ahead = Arc::new(AtomicBool::new(false));
@@ -143,8 +144,8 @@ impl Wire {
     }
 
     /// Compresses each frame sent of at least `threshold` bytes from now
-    /// on, none if `None`, and inflates those received; sends Errors with
-    /// their diagnostics if `diagnostics`.
+    /// on, none if `None`, and inflates those received. It sends Errors
+    /// with their diagnostics if `diagnostics`.
     pub(super) fn grant(&mut self, compress: Option<usize>, diagnostics: bool) {
         (self.compress, self.diagnostics) = (compress, diagnostics);
     }
@@ -188,9 +189,9 @@ impl Wire {
         }
     }
 
-    /// Reads what the client sends, apart from the runtime, waiting at
-    /// most `within` for it: whether anything came. Nothing, too, if the
-    /// transport cannot be read so.
+    /// Reads what the client sends apart from the runtime, waiting at most
+    /// `within` for it, and says whether anything came. Nothing comes if
+    /// the transport cannot be read so.
     pub(super) fn fill_within(&mut self, within: Duration) -> Result<bool> {
         self.make_room();
         let Wire { transport, inbox, start, end, .. } = self;
@@ -218,7 +219,8 @@ impl Wire {
     }
 
     /// The next request, if it has come whole and `take` gives something
-    /// of it: a client's requests sent together, read without waiting.
+    /// of it. A client's requests sent together are so read without
+    /// waiting.
     pub(super) fn arrived<T>(&mut self, take: impl FnOnce(Request) -> Option<T>) -> Arrived<T> {
         let (kind, len) = match self.framed() {
             Ok(Some(framed)) => framed,
@@ -243,8 +245,8 @@ impl Wire {
         request.map(Some)
     }
 
-    /// The request of `kind` whose frame is `len` bytes, the next: inflated
-    /// first if it is compressed, and compression was granted.
+    /// The next request, of `kind`, whose frame is `len` bytes. It is
+    /// inflated first if it is compressed and compression was granted.
     fn decoded(&self, kind: u8, len: usize) -> Result<Request> {
         let body = self.body(len);
         if kind != COMPRESSED {
@@ -258,7 +260,7 @@ impl Wire {
     }
 
     /// The kind and whole length of the next request, if it has come
-    /// whole; refused as its header is, if that is malformed or declares
+    /// whole. It is refused by its header if that is malformed or declares
     /// more than `max_body`.
     fn framed(&self) -> Result<Option<(u8, usize)>> {
         let waiting = self.inbox.get(self.start..self.end).unwrap_or_default();
@@ -274,8 +276,8 @@ impl Wire {
         self.inbox.get(self.start.saturating_add(HEADER)..self.start.saturating_add(len)).unwrap_or_default()
     }
 
-    /// Takes the next request's `len` bytes: the inbox, emptied, shrinks
-    /// back to `INBOX`.
+    /// Takes the next request's `len` bytes. The inbox, once emptied,
+    /// shrinks back to `INBOX`.
     fn consume(&mut self, len: usize) {
         self.start = self.start.saturating_add(len);
         self.note_ahead();
@@ -288,8 +290,8 @@ impl Wire {
         }
     }
 
-    /// Makes room past `end` for the next bytes: the inbox compacted, or
-    /// grown by at most `RESERVED`, if it is full.
+    /// Makes room past `end` for the next bytes. A full inbox is compacted,
+    /// or grown by at most `RESERVED`.
     fn make_room(&mut self) {
         if self.start == self.end {
             (self.start, self.end) = (0, 0);
@@ -308,7 +310,7 @@ impl Wire {
     }
 
     /// The bytes the request begun in the inbox lacks, if its header has
-    /// come; else `INBOX`.
+    /// come, and otherwise `INBOX`.
     fn lacking(&self) -> usize {
         let head = self.inbox.get(self.start..self.start.saturating_add(HEADER)).and_then(|h| <[u8; HEADER]>::try_from(h).ok());
         let Some(Ok((_, length))) = head.map(|head| turborel_protocol::header(head, self.max_body)) else { return INBOX };
@@ -316,8 +318,8 @@ impl Wire {
     }
 
     /// Queues `replies` behind those not yet sent, for the next write, each
-    /// frame compressed if compression was granted: the replies of requests
-    /// a client pipelined go out together.
+    /// frame compressed if compression was granted. The replies of requests
+    /// a client pipelined so go out together.
     pub(super) fn queue(&mut self, replies: &[Reply]) {
         if self.sent == self.out.len() {
             self.out.clear();
@@ -338,16 +340,16 @@ impl Wire {
         self.out.len().saturating_sub(self.sent)
     }
 
-    /// Whether the client's next request has come whole: a client that
+    /// Whether the client's next request has come whole, so a client that
     /// pipelines its requests reads their replies together.
     pub(super) fn has_whole(&self) -> bool {
         matches!(self.framed(), Ok(Some(_)))
     }
 
     /// Writes the replies queued apart from the runtime, as much as the
-    /// transport takes at once, or within its wait: whether all of it; the
-    /// rest is for `send_rest`. None of it if the transport cannot be
-    /// written so.
+    /// transport takes at once or within its wait, and says whether it
+    /// wrote all of it. The rest is for `send_rest`. None of it is written
+    /// if the transport cannot be written so.
     pub(super) fn sent_now(&mut self) -> Result<bool> {
         let Wire { transport, out, sent, .. } = self;
         let Some(direct) = transport.direct() else { return Ok(false) };
@@ -384,11 +386,12 @@ impl Wire {
     }
 
     /// Writes the replies queued apart from the runtime, waiting at most
-    /// `within` for the client to take each part: whether all of it.
+    /// `within` for the client to take each part, and says whether it wrote
+    /// all of it.
     ///
     /// # Errors
     ///
-    /// The write failed: the connection is gone.
+    /// The write failed, so the connection is gone.
     pub(super) fn sent_within(&mut self, within: Duration) -> Result<bool> {
         let Some(direct) = self.transport.direct() else { return Ok(false) };
         direct.wait(within).map_err(|e| cannot_send(&e))?;
@@ -417,22 +420,23 @@ impl Wire {
 
     /// Closes the connection, its replies sent.
     pub(super) async fn close(&mut self) {
-        // The connection ends whatever happens: a client gone hears nothing.
+        // The connection ends whatever happens, and a client gone hears
+        // nothing.
         let _ = self.transport.shutdown().await;
     }
 
     /// Tells the client of `why`, if it still listens, and closes.
     pub(super) async fn close_with(&mut self, why: &SqlError) {
-        // Told if it still listens: a client gone hears nothing.
+        // Told only if it still listens, as a client gone hears nothing.
         let _ = self.send_now(&Reply::Error(Failure::from(why))).await;
         self.close().await;
     }
 
     /// Tells the client of `why`, closes its side, and takes what the
-    /// client sends until it closes too, or `within` runs out: a
-    /// connection closed with a message unread is reset, and a reset loses
-    /// what was sent before it on Windows, the refusal with it; taken, the
-    /// close is clean, and the client reads why. A client that has read its
+    /// client sends until it closes too or `within` runs out. A connection
+    /// closed with a message unread is reset, and on Windows a reset loses
+    /// what was sent before it, the refusal with it. With all taken, the
+    /// close is clean and the client reads why. A client that has read its
     /// refusal closes at once, so this waits on none but one that neither
     /// sends nor closes.
     pub(super) async fn close_refusing(&mut self, why: &SqlError, within: Duration) {
@@ -445,7 +449,8 @@ impl Wire {
                 }
             }
         };
-        // Waited for only this long: a client that never closes is dropped.
+        // Waited for only this long, so a client that never closes is
+        // dropped.
         let _ = tokio::time::timeout(within, drained).await;
     }
 }
@@ -468,11 +473,11 @@ mod tests {
         out
     }
 
-    /// Verifies: [DESIGN] RULES.md D42: a request is read whole from the
-    /// bytes it arrives in, however they are split, and the next sent with
-    /// it is found arrived, taken if asked for and left if not, or if it is
-    /// not whole; a wire that no thread reads itself reads nothing apart
-    /// from the runtime, and sends nothing so, the runtime sending it all.
+    /// Verifies: [DESIGN] RULES.md D42. A request is read whole from the
+    /// bytes it arrives in, however they are split. The next sent with it
+    /// is found arrived, taken if asked for, and left if not or if it is not
+    /// whole. A wire that no thread reads itself reads nothing apart from
+    /// the runtime and sends nothing so, and the runtime sends it all.
     #[test]
     fn requests_are_framed_from_the_bytes_that_arrive() {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
@@ -487,7 +492,10 @@ mod tests {
                 far.write_all(&rest).await.unwrap();
                 far
             });
-            assert!(matches!(wire.receive().await.unwrap(), Request::Query { sql, .. } if sql == "SELECT 1"));
+            {
+                let Request::Query { sql, .. } = wire.receive().await.unwrap() else { panic!("not the value expected") };
+                assert_eq!(sql, "SELECT 1");
+            }
             assert!(!wire.is_direct());
             assert!(!wire.fill_within(Duration::from_millis(1)).unwrap(), "not read apart from the runtime");
             assert!(matches!(wire.arrived(|_| None::<()>), Arrived::Left), "whole, not taken");
@@ -509,11 +517,11 @@ mod tests {
         });
     }
 
-    /// Verifies: [DESIGN] RULES.md D231, D233: replies queued wait behind
-    /// those not yet sent, and go in one write; once all are sent the next
+    /// Verifies: [DESIGN] RULES.md D231, D233. Replies queued wait behind
+    /// those not yet sent and go in one write. Once all are sent, the next
     /// queued begins the buffer anew, so it holds one write's replies, not
-    /// every reply sent. A request come whole is seen without taking it;
-    /// many come whole hold the inbox at `INBOX`, the server reading no
+    /// every reply sent. A request come whole is seen without taking it.
+    /// Many come whole hold the inbox at `INBOX`, and the server reads no
     /// more until they are taken.
     #[test]
     fn replies_queue_into_one_write_and_requests_are_seen_whole() {
@@ -550,11 +558,11 @@ mod tests {
         tokio::time::timeout(Duration::from_millis(50), receiving).await.is_err()
     }
 
-    /// Verifies: [DESIGN] RULES.md D42: a body longer than
+    /// Verifies: [DESIGN] RULES.md D42. A body longer than
     /// SERVER.MAX_MESSAGE_BYTES is refused by its header, before it is
-    /// read; a long body allowed is taken as its bytes arrive, the inbox
-    /// grown by at most `RESERVED` at a time, never reserved whole, and
-    /// shrunk back once the request is taken; a client closing within a
+    /// read. A long body allowed is taken as its bytes arrive. The inbox
+    /// grows by at most `RESERVED` at a time, is never reserved whole, and
+    /// shrinks back once the request is taken. A client closing within a
     /// message fails the connection.
     #[test]
     fn a_body_is_taken_as_it_arrives_never_reserved_whole() {
@@ -571,7 +579,10 @@ mod tests {
             assert!(still_waiting(wire.receive()).await);
             assert!(wire.inbox.len() <= bytes.len() && wire.inbox.len() < 2 * RESERVED, "grown by steps: {}", wire.inbox.len());
             far.write_all(&bytes[RESERVED..]).await.unwrap();
-            assert!(matches!(wire.receive().await.unwrap(), Request::Query { sql, .. } if sql.len() == 200_000));
+            {
+                let Request::Query { sql, .. } = wire.receive().await.unwrap() else { panic!("not the value expected") };
+                assert_eq!(sql.len(), 200_000);
+            }
             assert_eq!(wire.inbox.len(), INBOX, "shrunk back");
             far.write_all(&bytes[..HEADER + 10]).await.unwrap();
             drop(far);

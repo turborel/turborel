@@ -1,8 +1,8 @@
-//! \[DESIGN\] A json index read (RULES.md D34): the documents posting what
-//! a call asks (`need.rs`), found by its rarest part's postings, each then
-//! looked up in the others' by one descent, and ORs merged in order;
-//! every document posting `UNREAD` too; every document, by its entries;
-//! and the rows of a document, by its hash.
+//! \[DESIGN\] A json index read (RULES.md D34). It finds the documents
+//! posting what a call asks (`need.rs`) by its rarest part's postings, each
+//! then looked up in the others' by one descent, and merges ORs in order.
+//! It adds every document posting `UNREAD`. It also reads every document,
+//! by its entries, and the rows of a document, by its hash.
 //!
 //! A search holds a leaf of each posting list it merges, and what it gives
 //! holds the index, so its pages are not freed while it is read.
@@ -22,11 +22,12 @@ use crate::error::{Code, Result, SqlError};
 use crate::index::{Entries, Probe, RowIds};
 use crate::storage::RowId;
 
-/// Documents found, in order of hash and row, each once.
+/// Documents found, each once, in order of hash and row, or of row for
+/// `every`.
 type Docs = Box<dyn Iterator<Item = Result<Doc>> + Send>;
 
-/// An index's tree, reached through the index it holds: what a search
-/// reads, so the index outlives the search.
+/// An index's tree, reached through the index it holds. A search reads
+/// it, so the index outlives the search.
 struct Held(Arc<JsonIndex>);
 
 impl Deref for Held {
@@ -52,9 +53,9 @@ fn refused() -> SqlError {
     SqlError::new(Code::Unsupported, "[EXTENSION] the json index method answers SQL/JSON calls and every entry, no comparison")
 }
 
-/// `search`: every document for `Probe::All`; for a call, those posting
-/// what it asks, and every one posting `UNREAD`; every document if it asks
-/// nothing.
+/// `search`. It gives every document for `Probe::All`. For a call it gives
+/// those posting what it asks and every one posting `UNREAD`, or every
+/// document if it asks nothing.
 pub(super) fn search(index: &Arc<JsonIndex>, probe: &Probe) -> Entries {
     let found: Docs = match probe {
         Probe::All => every(index),
@@ -85,8 +86,8 @@ fn every(index: &Arc<JsonIndex>) -> Docs {
     )
 }
 
-/// The documents `need` finds, in order: of an AND, its rarest part's,
-/// each looked up in the rest; of an OR, its parts' merged.
+/// The documents `need` finds, in order. An AND gives its rarest part's,
+/// each looked up in the rest. An OR gives its parts' merged.
 fn drive(index: &Arc<JsonIndex>, need: &Need) -> Docs {
     match need {
         Need::Every => every(index),
@@ -144,9 +145,9 @@ fn holds(index: &JsonIndex, need: &Need, doc: &Doc) -> Result<bool> {
     }
 }
 
-/// The documents `need` may find, by the counts of its terms: of an AND
-/// its rarest part's, of an OR its parts' together; none known of every
-/// document.
+/// The documents `need` may find, by the counts of its terms. An AND
+/// takes its rarest part's and an OR its parts' together. Every document
+/// has no count known.
 ///
 /// # Errors
 ///
@@ -184,8 +185,8 @@ pub(super) fn count(index: &JsonIndex, term: &Term) -> Result<u64> {
     index.tree.get(&count_key(term))?.map_or(Ok(0), |v| count_of(&v))
 }
 
-/// The estimate of `probe`: of a call, its need's, and the documents it
-/// cannot read, all of which every probe finds.
+/// The estimate of `probe`. A call's is its need's plus the documents the
+/// index cannot read, which every probe finds.
 pub(super) fn estimated(index: &JsonIndex, probe: &Probe) -> Option<usize> {
     let Probe::Predicate { predicate, value } = probe else { return None };
     let call = predicate.function.0.json_probe()?;

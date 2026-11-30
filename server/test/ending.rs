@@ -1,6 +1,6 @@
-//! How a connection ends at the server's word: ended by its operator, its
-//! user dropped, or idle in a transaction too long; and how a statement
-//! ends once its client is gone.
+//! How a connection ends at the server's word. It is ended by its
+//! operator, by its user dropped, or by idling in a transaction too long.
+//! The tests also cover how a statement ends once its client is gone.
 
 use std::time::Duration;
 
@@ -31,12 +31,12 @@ fn count(db: &Database, user: &str, table: &str) -> String {
 /// How many connections the test of the rows of ended connections ends.
 const ENDED: usize = 200;
 
-/// Verifies: [DESIGN] RULES.md D42: a connection its operator ended is
+/// Verifies: [DESIGN] RULES.md D42. A connection its operator ended is
 /// no longer listed once its client has read why it closed, so a client
 /// that finds it lost and looks again never finds it, nor ends it in
 /// another's place.
 ///
-/// Regression test (R-TEST-7): the row went only as the socket shut down,
+/// Regression test (R-TEST-7). The row went only as the socket shut down,
 /// after the reply telling why, so a client that read it could find the
 /// row a moment after and an operator end it again, ending none.
 #[test]
@@ -53,10 +53,10 @@ fn a_connection_ended_is_not_listed_once_its_client_is_told() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1 GR2a]; [DESIGN] RULES.md
-/// D42, D44: an operator ends a connection by its ID: one idle is closed,
-/// told so (SQLSTATE 08006), its transaction rolled back; one whose
+/// D42, D44. An operator ends a connection by its ID. One idle is closed,
+/// told so (SQLSTATE 08006), its transaction rolled back. One whose
 /// statement waits for a lock has it cancelled, then is closed, so the
-/// lock is no longer waited for; the others go on. An ID of none served
+/// lock is no longer waited for. The others go on. An ID of none served
 /// ends nothing.
 #[test]
 fn an_operator_ends_a_connection() {
@@ -94,13 +94,14 @@ fn an_operator_ends_a_connection() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1 GR2a, §22.1 Table 23];
-/// [DESIGN] RULES.md D42, D43, D44: in SQL, the database's owner cancels
-/// what another connection runs, by its ID, CANCEL CONNECTION, that
-/// connection's statement failing (SQLCODE -920), its session going on;
-/// and ends it, END CONNECTION, that connection then closed (SQLSTATE
-/// 08006), rolled back. Each in the owner's own transaction too, which
-/// goes on; ending its own connection, the owner's is ended so. Another user is refused (SQLCODE -104); an ID of none served
-/// is refused (SQLSTATE 08003), the owner's connection going on.
+/// [DESIGN] RULES.md D42, D43, D44. In SQL, the database's owner cancels
+/// what another connection runs by its ID, by CANCEL CONNECTION. That
+/// connection's statement fails (SQLCODE -920), and its session goes on.
+/// The owner ends it by END CONNECTION, and that connection is closed
+/// (SQLSTATE 08006) and rolled back. Each works in the owner's own
+/// transaction too, which goes on. Ending its own connection, the owner's
+/// is ended so. Another user is refused (SQLCODE -104). An ID of none
+/// served is refused (SQLSTATE 08003), the owner's connection going on.
 #[test]
 fn the_owner_ends_and_cancels_connections_in_sql() {
     let db = Database::new();
@@ -132,7 +133,7 @@ fn the_owner_ends_and_cancels_connections_in_sql() {
     });
     let y = id_of(&server, "Y");
     long.0.set_read_timeout(Some(Duration::from_millis(20))).unwrap();
-    // Cancelled once it runs: a cancel before is of nothing.
+    // Cancelled once it runs, as a cancel before is of nothing.
     let cancelled = loop {
         owner.query(&format!("CANCEL CONNECTION {y}")).unwrap();
         match long.receive() {
@@ -153,15 +154,15 @@ fn the_owner_ends_and_cancels_connections_in_sql() {
     assert_eq!(count(&db, "X", "T"), "100", "rolled back");
     owner.query("COMMIT").unwrap();
     let own = id_of(&server, "OWNER");
-    // Its own: ended as its statement ends, its reply let go or not.
+    // Its own is ended as its statement ends, its reply let go or not.
     drop(owner.query(&format!("END CONNECTION {own}")));
     assert_eq!(state(&owner.query("VALUES 1").unwrap_err()).0, "08006", "a session ends its own so too");
 }
 
-/// Verifies: [DESIGN] RULES.md D43: a user's sessions end once the user is
-/// dropped: its next statement is refused (SQLSTATE 28000) and its
+/// Verifies: [DESIGN] RULES.md D43. A user's sessions end once the user is
+/// dropped. Its next statement is refused (SQLSTATE 28000) and its
 /// connection closed, its transaction rolled back. A new password ends
-/// none; nor does dropping a user end the session of another identifier,
+/// none. Nor does dropping a user end the session of another identifier,
 /// a user or not.
 #[test]
 fn a_dropped_users_sessions_end() {
@@ -185,10 +186,10 @@ fn a_dropped_users_sessions_end() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1 GR2a]; [DESIGN] RULES.md
-/// D36, D42: a client that sends nothing for
+/// D36, D42. A client that sends nothing for
 /// SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS while its transaction is active
 /// is told so (SQLSTATE 08006) and closed, its transaction rolled back and
-/// its locks let go; one outside a transaction waits as long as it likes.
+/// its locks let go. One outside a transaction waits as long as it likes.
 #[test]
 fn a_connection_idle_in_a_transaction_is_closed() {
     let db = Database::new();
@@ -216,10 +217,10 @@ const MANY: usize = 1000;
 /// only for a server that never finds it.
 const LOCK_WAIT_MS: u32 = 60_000;
 
-/// Verifies: [ISO/IEC 9075:1992 §20.1 GR2a]; [DESIGN] RULES.md D335, D44: a
+/// Verifies: [ISO/IEC 9075:1992 §20.1 GR2a]; [DESIGN] RULES.md D335, D44. A
 /// statement whose client closes its connection while it runs is
-/// cancelled, the connection's session rolled back and its locks let go:
-/// a statement that would run far longer than any test stops, and another
+/// cancelled, the connection's session rolled back and its locks let go.
+/// A statement that would run far longer than any test stops, and another
 /// session's UPDATE of the row the gone session updated waits no more,
 /// that update undone.
 #[test]

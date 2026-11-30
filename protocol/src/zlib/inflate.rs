@@ -1,6 +1,6 @@
 //! \[EXTENSION\] Inflate, DEFLATE's decoder (RFC 1951 §3.2, RULES.md
-//! D193): stored, fixed and dynamic Huffman blocks, read a bit at a time
-//! from the least significant end of each byte.
+//! D193). It reads stored, fixed and dynamic Huffman blocks, a bit at a
+//! time from the least significant end of each byte.
 //!
 //! Output is bounded. A stream that would inflate past the limit its
 //! caller gives is refused as soon as it passes it, so a small stream
@@ -23,14 +23,14 @@ use huffman::Huffman;
 const STORED: u32 = 0;
 const FIXED: u32 = 1;
 const DYNAMIC: u32 = 2;
-/// The bits of a dynamic header's counts: HLIT 5, HDIST 5, HCLEN 4, and
+/// The bits of a dynamic header's counts, HLIT 5, HDIST 5, HCLEN 4, and
 /// of each code length code length, 3.
 const HLIT_BITS: u32 = 5;
 const HDIST_BITS: u32 = 5;
 const HCLEN_BITS: u32 = 4;
 const CODE_LENGTH_BITS: u32 = 3;
-/// A repeat's count bits and least count: 16 takes 2 bits from 3, 17
-/// takes 3 from 3, 18 takes 7 from 11.
+/// A repeat's count bits and least count. 16 takes 2 bits from 3, 17
+/// takes 3 from 3, and 18 takes 7 from 11.
 const REPEAT_PREVIOUS_BITS: (u32, usize) = (2, 3);
 const REPEAT_ZERO_BITS: (u32, usize) = (3, 3);
 const REPEAT_ZERO_LONG_BITS: (u32, usize) = (7, 11);
@@ -111,7 +111,7 @@ impl Output {
 }
 
 /// The DEFLATE stream at the start of `bits` inflated, at most `limit`
-/// bytes; `bits` is left after its last block.
+/// bytes. `bits` is left after its last block.
 pub(crate) fn inflate(bits: &mut Bits<'_>, limit: usize) -> Result<Vec<u8>> {
     let mut output = Output { out: Vec::new(), limit };
     loop {
@@ -134,7 +134,7 @@ pub(crate) fn inflate(bits: &mut Bits<'_>, limit: usize) -> Result<Vec<u8>> {
     }
 }
 
-/// A stored block: LEN, its complement NLEN, then LEN bytes (§3.2.4).
+/// A stored block, LEN, its complement NLEN, then LEN bytes (§3.2.4).
 fn stored(bits: &mut Bits<'_>, output: &mut Output) -> Result<()> {
     bits.align();
     let header = bits.bytes(4)?;
@@ -230,7 +230,7 @@ fn extra(bits: &mut Bits<'_>, base: Option<&u16>, extra: Option<&u8>) -> Result<
 }
 
 /// Whether `lengths` make a code `Huffman` takes, as a code length code
-/// if `complete`: for the tests.
+/// if `complete`, for the tests.
 #[cfg(test)]
 pub(crate) fn huffman_check(lengths: &[u8], complete: bool) -> Result<()> {
     if complete { Huffman::complete(lengths).map(|_| ()) } else { Huffman::new(lengths).map(|_| ()) }

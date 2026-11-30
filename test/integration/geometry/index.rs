@@ -2,7 +2,7 @@
 
 use super::registered;
 use crate::common::{Scratch, after_crash, rows, serializable};
-use turborel::db::{Database, OpenOptions};
+use turborel::db::{Database, OpenOptions, Session};
 use turborel::error::Code;
 use turborel::geometry::Geometry;
 use turborel::params::Params;
@@ -38,9 +38,58 @@ fn populate(db: &Database) {
     db.create_index("SHAPES_G", "A.SHAPES", &["G"], "rtree").unwrap();
 }
 
-/// Verifies: [EXTENSION] D85: ST_Intersects = 1 in either orientation
-/// uses envelope candidates and rechecks polygon holes. Adding/removing
-/// the index preserves results for NULL, EMPTY, boundaries and equality.
+/// Whether `a` commits after another session, its snapshot earlier, runs
+/// `write` and commits. It is false if `a` is refused as not serializable.
+fn commits_after(db: &Database, a: &Session, write: &str) -> bool {
+    let b = db.session("A");
+    b.run(write).unwrap();
+    b.commit().unwrap();
+    match a.commit() {
+        Ok(()) => true,
+        Err(error) => {
+            assert_eq!(error.code, Code::Conflict, "{error:?}");
+            false
+        }
+    }
+}
+
+/// Table WINDOWS of schema A, its G of type `reference`, of a polygon, a
+/// point, an empty point and a null.
+fn with_windows(db: &Database, reference: &str) {
+    let a = db.session("A");
+    a.run(&format!("CREATE TABLE WINDOWS (ID INTEGER, G {reference})")).unwrap();
+    a.run("INSERT INTO WINDOWS VALUES (10, ST_GEOMFROMTEXT('POLYGON ((0 0, 3 0, 3 3, 0 3, 0 0))', 4326)), (11, ST_POINT(5, 5, 4326)), (12, ST_GEOMFROMTEXT('POINT EMPTY', 4326)), (13, NULL)").unwrap();
+    a.commit().unwrap();
+}
+
+/// The plan checks of `same_unindexed`. The first is asked of each query's
+/// place in the list and its plan with the index, the second of each plan
+/// once the index is dropped.
+type PlanChecks<'a> = (&'a dyn Fn(usize, &str) -> bool, &'a dyn Fn(&str) -> bool);
+
+/// Each of `queries`' rows, the first of `checks` true of its plan, then
+/// the same rows once `index` is dropped, the second true of its plan then.
+fn same_unindexed(db: &Database, a: &Session, (index, queries): (&str, &[&str]), checks: PlanChecks<'_>) -> Vec<Vec<String>> {
+    let (planned, dropped) = checks;
+    let mut results = Vec::new();
+    for (at, query) in queries.iter().enumerate() {
+        let plan = a.physical_plan(query, &Params::new()).unwrap();
+        assert!(planned(at, &plan), "{query}\n{plan}");
+        results.push(rows(a, query).unwrap());
+    }
+    a.commit().unwrap();
+    db.drop_index(index).unwrap();
+    for (query, expected) in queries.iter().zip(&results) {
+        let plan = a.physical_plan(query, &Params::new()).unwrap();
+        assert!(dropped(&plan), "{query}\n{plan}");
+        assert_eq!(&rows(a, query).unwrap(), expected, "{query}");
+    }
+    results
+}
+
+/// Verifies: [EXTENSION] D85. ST_Intersects = 1 in either orientation
+/// uses envelope candidates and rechecks polygon holes. Dropping the index
+/// preserves results for NULL, EMPTY, boundaries and equality.
 #[test]
 fn geometry_index_filters_refine_candidates_and_equal_scans() {
     let db = populated();
@@ -76,7 +125,7 @@ fn geometry_index_filters_refine_candidates_and_equal_scans() {
     }
 }
 
-/// Verifies: [DESIGN] D15, D85: prepared geometry lookups replace NULL,
+/// Verifies: [DESIGN] D15, D85. Prepared geometry lookups replace NULL,
 /// EMPTY and reference-changing values. An SRID mismatch outside every
 /// stored envelope must still raise, even when the query geometry is empty.
 #[test]
@@ -103,8 +152,8 @@ fn geometry_index_prepared_values_preserve_srid_errors() {
     assert_eq!(rows(&a, bad).unwrap_err(), Code::Data);
 }
 
-/// Verifies: [DESIGN] D85: old snapshots see their own envelope and shape;
-/// equal-envelope versions retain one counted entry and different-envelope
+/// Verifies: [DESIGN] D85. Old snapshots see their own envelope and shape.
+/// Equal-envelope versions retain one counted entry and different-envelope
 /// versions are rechecked. NULL updates and rollback cannot leave ghosts.
 #[test]
 fn geometry_index_rechecks_visible_projection_and_shape() {
@@ -139,7 +188,7 @@ fn geometry_index_rechecks_visible_projection_and_shape() {
     assert_eq!(rows(&reader, far).unwrap(), Vec::<String>::new());
 }
 
-/// Verifies: [DESIGN] D85: geometry candidates retain serializable read
+/// Verifies: [DESIGN] D85. Geometry candidates retain serializable read
 /// tracking. Two readers of an empty window cannot both insert there and
 /// commit, even though the R-tree returned neither inserted row initially.
 #[test]
@@ -159,7 +208,7 @@ fn geometry_index_reads_track_serializable_phantoms() {
     }
 }
 
-/// Verifies: [DESIGN] D85: recovery preserves geometry projections and
+/// Verifies: [DESIGN] D85. Recovery preserves geometry projections and
 /// their version counts. A checkpoint containing an uncommitted update
 /// is undone while committed same-envelope and new-envelope changes survive.
 #[test]
@@ -201,11 +250,11 @@ fn geometry_index_recovers_projected_versions_and_open_writes() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.7 SR1, §11.8, §9.12 SR3] [ISO/IEC
-/// 13249-3:2016 (DIS, SC32 N2593) §5.1.65] D120: a geometry
-/// type is ST-EC-ordered, so a UNIQUE, PRIMARY KEY or referential
-/// constraint of a geometry column is refused when it is declared, by
-/// CREATE TABLE and ALTER TABLE, whatever the unique index method; an
-/// R-tree of the column is still made.
+/// 13249-3:2016 (DIS, SC32 N2593) §5.1.65] D120. A geometry type is
+/// ST-EC-ordered. So a UNIQUE, PRIMARY KEY or referential constraint of a
+/// geometry column is refused when it is declared, by CREATE TABLE and
+/// ALTER TABLE, whatever the unique index method. An R-tree of the column
+/// is still made.
 #[test]
 fn geometry_columns_are_no_key_of_a_constraint() {
     let db = registered();
@@ -227,8 +276,8 @@ fn geometry_columns_are_no_key_of_a_constraint() {
     db.create_index("P_G", "A.P", &["G"], "rtree").unwrap();
 }
 
-/// Verifies: [DESIGN] D15, D85: an index does not manufacture an SRID
-/// error on an empty/null-only table, but an EMPTY geometry still has a
+/// Verifies: [DESIGN] D15, D85. An index does not manufacture an SRID
+/// error on a table of no rows or only nulls, but an EMPTY geometry still has a
 /// reference. Invalid later writes roll back every earlier spatial entry.
 #[test]
 fn geometry_index_empty_inputs_and_failed_writes_keep_sql_semantics() {
@@ -250,9 +299,9 @@ fn geometry_index_empty_inputs_and_failed_writes_keep_sql_semantics() {
     }
 }
 
-/// Verifies: [DESIGN] D49, D85: a temporary index forwards its geometry
+/// Verifies: [DESIGN] D49, D85. A temporary index forwards its geometry
 /// projection even before its pages exist. Different sessions own distinct
-/// entries; ON COMMIT DELETE recreates the same projection after clearing.
+/// entries. ON COMMIT DELETE recreates the same projection after clearing.
 #[test]
 fn geometry_index_temporary_instances_keep_projection_and_ownership() {
     for retention in ["PRESERVE", "DELETE"] {

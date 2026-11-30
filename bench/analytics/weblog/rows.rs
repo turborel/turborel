@@ -163,9 +163,9 @@ impl Maker {
         }
     }
 
-    /// The draw of a column, the `column`th measured one, drawn by `by`:
-    /// the row's own `draw`, or the one that belongs to the view's user or
-    /// counter.
+    /// The draw of a column, the `column`th measured one, drawn by `by`.
+    /// It is the row's own `draw`, or the one that belongs to the view's
+    /// user or counter.
     fn drawn_by(&self, by: By, view: &View, column: u64, draw: u64) -> u64 {
         match by {
             By::Row => draw,

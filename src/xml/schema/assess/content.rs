@@ -1,10 +1,10 @@
 //! The children of an element of complex content assessed [Schema1 §3.4.4
-//! cvc-complex-type.2]: each element child matched to a particle of the
-//! content model's automaton, whose particle determines how it is
-//! assessed [Schema1 §3.9.4 cvc-particle]; character children allowed by
-//! mixed content alone, or white space by element-only content; and, as
-//! the element closes, its content complete, and a mixed element's value
-//! constraint met [Schema1 §3.3.4 cvc-elt.5].
+//! cvc-complex-type.2]. Each element child is matched to a particle of the
+//! content model's automaton, and that particle determines how it is
+//! assessed [Schema1 §3.9.4 cvc-particle]. Mixed content alone allows
+//! character children, and element-only content allows white space. As
+//! the element closes, its content must be complete and a mixed element's
+//! value constraint met [Schema1 §3.3.4 cvc-elt.5].
 
 use super::super::automaton::Leaf;
 use super::super::check::substitutable;
@@ -45,17 +45,15 @@ impl<'s> Run<'s> {
                 Ok(Assess::Decl(decl))
             }
             Content::Any(how) => Ok(*how),
-            Content::Empty | Content::Nil => {
-                Err(Failure::new("[Schema1 §3.4.4 cvc-complex-type.2.1]", "an element of empty content has no child").into())
-            }
+            Content::Empty => Err(Failure::new("[Schema1 §3.4.4 cvc-complex-type.2.1]", "an element of empty content has no child").into()),
         }
     }
 
     /// [Schema1 §3.9.4 cvc-particle.2.3] The declaration that validates an
-    /// element named `name` matched to element declaration particle `d`:
-    /// `d`, of that name and not abstract; else a top-level declaration of
-    /// that name that may stand for `d` [Schema1 §3.3.6
-    /// cos-equiv-derived-ok-rec].
+    /// element named `name` matched to element declaration particle `d`.
+    /// It is `d` if `d` is of that name and not abstract. Else it is a
+    /// top-level declaration of that name that may stand for `d` [Schema1
+    /// §3.3.6 cos-equiv-derived-ok-rec].
     fn context_declaration(&self, d: ElementId, name: &super::super::component::Expanded) -> Option<ElementId> {
         let decl = self.schema.element(d)?;
         if decl.name == *name && !decl.abstract_ {
@@ -65,14 +63,14 @@ impl<'s> Run<'s> {
         substitutable(self.schema, member, d, decl.disallowed).then_some(member)
     }
 
-    /// Text node `text` among the children of the element of `frame`:
-    /// copied, if its content allows it [Schema1 §3.4.4 cvc-complex-type.2.1,
+    /// Text node `text` among the children of the element of `frame`,
+    /// copied if its content allows it [Schema1 §3.4.4 cvc-complex-type.2.1,
     /// 2.3].
     pub(super) fn text(&mut self, frame: &mut Frame<'s>, text: NodeId) -> Step<()> {
         let content = self.tree.content(text);
         let blank = content.chars().all(is_space);
         match frame.content {
-            Content::Empty | Content::Nil => {
+            Content::Empty => {
                 return Err(
                     Failure::new("[Schema1 §3.4.4 cvc-complex-type.2.1]", "an element of empty content has no character child").into()
                 );
@@ -91,8 +89,8 @@ impl<'s> Run<'s> {
         Ok(())
     }
 
-    /// The element of `frame` closed: its content complete [Schema1 §3.4.4
-    /// cvc-complex-type.2.4], a mixed element's fixed value met
+    /// The element of `frame` closed. Its content must be complete [Schema1
+    /// §3.4.4 cvc-complex-type.2.4], and a mixed element's fixed value met
     /// [Schema1 §3.3.4 cvc-elt.5.2.2.2.1] or its default added [Schema1
     /// §3.3.5].
     pub(super) fn leave(&mut self, frame: &Frame<'s>) -> Step<()> {
@@ -110,7 +108,7 @@ impl<'s> Run<'s> {
                     return Err(incomplete().into());
                 }
             }
-            Content::Empty | Content::Nil | Content::Any(_) => {}
+            Content::Empty | Content::Any(_) => {}
         }
         if let Some(value) = frame.value {
             if !frame.filled {
@@ -124,9 +122,9 @@ impl<'s> Run<'s> {
     }
 
     /// The IDs and IDREFs of `value` noted for the validation root's
-    /// ID/IDREF table [Schema1 §3.15.5]: each atomic value of a type that
-    /// is or is derived from `xs:ID` or `xs:IDREF`, as the type validating
-    /// it, a union's member or a list's item type, made it.
+    /// ID/IDREF table [Schema1 §3.15.5]. They are its atomic values of a
+    /// type that is or is derived from `xs:ID` or `xs:IDREF`, as the type
+    /// validating it, a union's member or a list's item type, made it.
     pub(super) fn note_ids(&mut self, value: &Typed) {
         for atom in &value.atoms {
             if atom.kind.derives_from(AtomicType::Id) {

@@ -1,6 +1,6 @@
 //! \[DESIGN\] The values of a configuration file (`config_file.rs` gives
-//! their grammar): strings, integers, floats, booleans and arrays of
-//! strings, each the value of a setting.
+//! their grammar). They are strings, integers, floats, booleans and arrays
+//! of strings, each the value of a setting.
 
 // The words of a switch, which `true` and `false` give (RULES.md D36).
 use turborel::settings::{OFF, ON};
@@ -175,7 +175,7 @@ impl Reader {
         char::from_u32(code).ok_or_else(|| Refusal { at, message: format!("U+{code:X} is not a Unicode scalar value") })
     }
 
-    /// An `<array>` of strings, as their value: joined by commas.
+    /// An `<array>` of strings, as their value, joined by commas.
     fn array(&mut self) -> Result<Value, Refusal> {
         let at = self.at;
         self.bump();
@@ -215,7 +215,7 @@ impl Reader {
         Ok(string)
     }
 
-    /// An `<array blank>`: spaces, tabs, newlines and comments.
+    /// An `<array blank>`, of spaces, tabs, newlines and comments.
     fn array_blank(&mut self) -> Result<(), Refusal> {
         loop {
             match self.peek() {
@@ -233,8 +233,8 @@ impl Reader {
     }
 }
 
-/// The value of the number `token`: an `<integer>`, an exact whole number,
-/// or a `<float>`, an approximate one.
+/// The value of the number `token`. An `<integer>` is an exact whole
+/// number, and a `<float>` an approximate one.
 fn number(token: &str) -> Result<Value, String> {
     let unsigned = token.strip_prefix(['+', '-']).unwrap_or(token);
     if is_date(unsigned) {
@@ -262,14 +262,14 @@ fn number(token: &str) -> Result<Value, String> {
 }
 
 /// Whether `token`, without its sign, is a date or a time, as TOML writes
-/// them: with a colon, or a minus sign but in an exponent.
+/// them, with a colon, or a minus sign but in an exponent.
 fn is_date(token: &str) -> bool {
     let minus = token.chars().zip(token.chars().skip(1)).any(|(before, c)| c == '-' && !matches!(before, 'e' | 'E'));
     token.contains(':') || minus
 }
 
-/// What the number `token`, without its sign, is by its form; none if it
-/// is neither an `<integer>` nor a `<float>`.
+/// What the number `token`, without its sign, is by its form. It is none
+/// if it is neither an `<integer>` nor a `<float>`.
 fn shape(token: &str) -> Option<Shape> {
     let chars: Vec<char> = token.chars().collect();
     let mut rest = digits(&chars, false)?;
@@ -295,7 +295,7 @@ fn split(chars: &[char]) -> Option<(char, &[char])> {
 }
 
 /// What follows `<digits>` at the start of `chars`, a 0 leading more of
-/// them only where `leading_zeros`; none if they are not there.
+/// them only where `leading_zeros`. It is none if they are not there.
 fn digits(chars: &[char], leading_zeros: bool) -> Option<&[char]> {
     let run = chars.iter().take_while(|c| c.is_ascii_digit() || **c == '_').count();
     let (body, rest) = chars.split_at_checked(run)?;

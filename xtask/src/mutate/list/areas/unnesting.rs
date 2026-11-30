@@ -18,7 +18,7 @@ const MATCHED: &str = "decorrelation::unnested_queries_match_nested_ones";
 /// The test of nulls, empty sets and cardinality.
 const NULLS: &str = "decorrelation::nulls_empty_sets_and_cardinality";
 /// The test of a join beside a correlated subquery.
-const JOINED: &str = "decorrelation::tpch::a_join_beside_a_correlated_subquery_stays_a_join";
+const JOINED: &str = "decorrelation::supply::a_join_beside_a_correlated_subquery_stays_a_join";
 /// The test of inlined functions.
 const INLINED: &str = "decorrelation::functions::functions_are_inlined_and_unnested";
 
@@ -110,7 +110,7 @@ pub const UNNESTING: [Mutation; 19] = [
         file: "src/optimizer/unnesting/found.rs",
         original: "            semi_joins(cond, &mut out);\n",
         replacement: "",
-        integration: &["decorrelation::tpch::tpch_subqueries_are_unnested"],
+        integration: &["decorrelation::supply::decision_support_subqueries_are_unnested"],
         unit: &[],
     },
     Mutation {

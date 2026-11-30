@@ -1,9 +1,9 @@
-//! Robustness tests of the well-known text: every value's text cut short
+//! Robustness tests of the well-known text. Every value's text cut short
 //! anywhere is refused with its SQLSTATE or reads as some value.
 
 use super::*;
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.67] the text of
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.67] The text of
 /// every type, empty and not, in every coordinate dimension, cut at any
 /// character, is refused with an SQLSTATE, or, where the cut leaves a
 /// text of its own (a number cut short), reads as a value whose canonical

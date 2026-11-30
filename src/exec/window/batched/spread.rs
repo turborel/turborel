@@ -1,7 +1,7 @@
-//! \[DESIGN\] RULES.md D560: a window's whole partitions computed on
+//! \[DESIGN\] (RULES.md D560) A window's whole partitions computed on
 //! several threads. The rows held, every partition of them whole, are cut
-//! at partition starts into a group for each thread, near equal in rows;
-//! each group's calls are computed by a morsel of the statement's run
+//! at partition starts into a group for each thread, near equal in rows.
+//! Each group's calls are computed by a morsel of the statement's run
 //! (`exec/parallel/run.rs`), the groups held in place, so a group that
 //! raises an error leaves every row where it was for the window to give
 //! way with. The groups' values come back in order, so the rows keep it.

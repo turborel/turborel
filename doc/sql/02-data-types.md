@@ -8,7 +8,7 @@ which is a data type with a default and constraints, of a
 [distinct type](#distinct-types), of a [structured type](#structured-types),
 of a [reference type](#reference-types), or *(extension)* of a type a plug-in
 registers, written by its name and, in parentheses, one or two unsigned
-integers it takes; so may a domain.
+integers it takes. So may a domain.
 
 Some such types are built in, in every database, and each is written
 by its name, in any case. [UUID](#uuids) is described below.
@@ -75,22 +75,23 @@ so none of them is a type a column is of.
 | ANNOTATION_TEXT, ANNOTATION_TEXT_ELEMENT, ANNOTATION_TEXT_ELEMENT_ARRAY | text placed on a map, its elements, an array of them | see [Annotation text](10-spatial.md#annotation-text) |
 | ST_LRM, ST_LRCURVE, ST_POSITIONEXP, ... | a linear referencing method, a linear element, a position along it | the 13 types of [Linear Referencing](17-linear-referencing.md) |
 
-The longest string is 32,767 characters, the longest binary string 32,767
-octets, the longest large object 4G characters or octets, an exact number holds at most 38 digits and a DECFLOAT at most
-34. A type past a limit
-is valid SQL Turborel does not process: SQLCODE -900, SQLSTATE 0A000.
+The longest string is 32,767 characters, the longest binary string
+32,767 octets, and the longest large object 4G characters or octets. An
+exact number holds at most 38 digits and a DECFLOAT at most 34. A type
+past a limit is valid SQL Turborel does not process, refused with
+SQLCODE -900, SQLSTATE 0A000.
 The [Limits](../appendix/d-limits.md) appendix lists them all.
 
 ## Character strings
 
 A character string is a sequence of Unicode characters. CHARACTER(n)
-holds exactly n: a shorter value is padded with spaces as it is stored.
+holds exactly n, and a shorter value is padded with spaces as it is stored.
 CHARACTER VARYING(n) holds the value as written, up to n characters.
 Written without a length, it holds the longest string, 32,767
 characters, as `CAST(x AS VARCHAR)` does. A value is stored at its own
-length, so a longer maximum costs nothing. Strings are compared as if the shorter were
-padded with spaces, so `'ab'` equals `'ab   '`, and ordered by Unicode
-scalar value.
+length, so a longer maximum costs nothing. Strings are compared as if
+the shorter were padded with spaces, so `'ab'` equals `'ab   '`, and
+are ordered by Unicode scalar value.
 
 A value longer than its column is refused, unless all it has past the
 length is spaces, which are dropped:
@@ -145,7 +146,7 @@ turborel: SQLCODE -301 (SQLSTATE 22001): a value of 6 octets, not spaces beyond 
 Strings brought together, by CASE, UNION or `||`, keep a length in
 octets if all of them have one, and otherwise count characters.
 
-NATIONAL CHARACTER is CHARACTER: there is one character set, SQL_TEXT,
+NATIONAL CHARACTER is CHARACTER. There is one character set, SQL_TEXT,
 which holds every Unicode character, so the national one is the same.
 The Information Schema shows such a column as CHARACTER.
 
@@ -167,19 +168,19 @@ SELECT CITY FROM PLACES ORDER BY CITY COLLATE UNICODE;
 | CASE_INSENSITIVE | Scalar value of each character's case folding |
 
 In a comparison a literal takes the column's collation. Two columns of
-different collations need COLLATE. A collation's order never changes: a new
-Unicode version would be a new collation. See
-[CREATE COLLATION](statements/create-collation.md) and
-[SET COLLATION](statements/set-collation.md).
+different collations need COLLATE. A collation's order never changes,
+and a new Unicode version would be a new collation
+([CREATE COLLATION](statements/create-collation.md),
+[SET COLLATION](statements/set-collation.md)).
 
 ## Binary strings
 
 A binary string is a sequence of octets, written `X'A0FF'`, two hexits
 to an octet. Spaces may stand among the hexits, and parts on separate
 lines are one literal, as a character string's are. A literal is
-BINARY of its octets. A value of BINARY(n) has exactly n octets: one
+BINARY of its octets. A value of BINARY(n) has exactly n octets. One
 shorter is padded with X'00' octets, and one longer is cut if the octets
-past n are all X'00', else refused. BINARY VARYING(n), or VARBINARY(n),
+past n are all X'00', and refused if not. BINARY VARYING(n), or VARBINARY(n),
 holds up to n, cut the same way. Written without a length, it holds the
 longest binary string, 32,767 octets.
 
@@ -207,8 +208,9 @@ turborel: SQLCODE -301 (SQLSTATE 22001): a binary string of 5 octets, not X'00' 
 ```
 
 A binary string is neither a number nor characters. CAST takes one only
-to another binary type, and nothing else to one. SQL-92's BIT and BIT
-VARYING, and its `B'...'` literals, are gone, as SQL:2023 has none.
+to another binary type, and nothing else to one. There are no BIT and
+BIT VARYING types and no `B'...'` literals, as SQL:2023 has none of
+SQL-92's bit strings.
 
 ## Large objects
 
@@ -267,7 +269,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): ORDER BY orders values of CHARACTER LAR
 A value stored in a site shorter than it is refused (SQLSTATE 22001),
 unless what is past the site is spaces, which are cut. One cast shorter
 is cut with the warning 01004. A client reads a long value by its
-locator, a chunk at a time, and may write one the same way; FREE
+locator, a chunk at a time, and may write one the same way. FREE
 LOCATOR and HOLD LOCATOR end a locator early or keep it past a commit.
 The [client library](../client/02-library.md#large-objects) and the
 [embedded library](../client/03-embedding.md#large-objects) say how.
@@ -279,8 +281,8 @@ value, so `UNKNOWN` and `NULL` written into a column are the same. TRUE
 is greater than FALSE, and a truth value compares with truth values
 alone.
 
-A condition is a value wherever a value is written: in a select list, a
-VALUES row, an UPDATE's SET, a CASE result or a CAST operand. A BOOLEAN
+A condition is a value wherever a value is written, as in a select
+list, a VALUES row, an UPDATE's SET, a CASE result or a CAST operand. A BOOLEAN
 value is a condition wherever one is written, so `WHERE DONE` reads a
 column. A value of any other type there is refused.
 
@@ -332,12 +334,12 @@ The warning is SQLSTATE 01003, a null left out of a set function.
 
 ## Numbers
 
-**Exact numbers** are decimal: NUMERIC(p, s) and DECIMAL(p, s) hold p
+Exact numbers are decimal. NUMERIC(p, s) and DECIMAL(p, s) hold p
 digits, s of them after the decimal point, and are the same type.
 INTEGER is NUMERIC(10, 0), SMALLINT NUMERIC(5, 0) and BIGINT
-NUMERIC(18, 0). A value with more
-fraction digits than its column's scale is truncated to fit; one with
-more digits before the point than the column holds is refused.
+NUMERIC(18, 0). A value with more fraction digits than its column's
+scale is truncated to fit. One with more digits before the point than
+the column holds is refused.
 
 Arithmetic on exact numbers is exact, to 38 digits. A sum has one digit
 before the point more than the wider of its operands, a product the
@@ -348,10 +350,10 @@ and its trailing zeros are dropped, so 7 / 2 is 3.5 and 1 / 3 is
 0.333333. A result past 38 digits is refused. A column of up to 18
 digits keeps each value in 8 bytes, a wider one in 16.
 
-**Approximate numbers** are binary floating point: REAL of 24 binary
-digits, DOUBLE PRECISION of 53. FLOAT(p) is REAL for p up to 24, else
-DOUBLE PRECISION; FLOAT is DOUBLE PRECISION. They are shown in E
-notation. A REAL keeps only what 24 bits hold, as 0.1 shows:
+Approximate numbers are binary floating point, REAL of 24 binary
+digits and DOUBLE PRECISION of 53. FLOAT(p) is REAL for p up to 24,
+and DOUBLE PRECISION above. FLOAT is DOUBLE PRECISION. They are shown
+in E notation. A REAL keeps only what 24 bits hold, as 0.1 shows:
 
 ```sql
 CREATE TABLE NUM (I INTEGER, S SMALLINT, D DECIMAL(5,2), R REAL, P DOUBLE PRECISION);
@@ -377,19 +379,20 @@ turborel: SQLCODE -301 (SQLSTATE 22003): 1234.50 does not fit DECIMAL(5,2) witho
 turborel: SQLCODE -301 (SQLSTATE 22003): the exact numeric result needs more than the implementor-defined 38 digits [X3.135-1986 §5.9 GR6]
 ```
 
-INTEGER holds 2147483647, and more: it is NUMERIC(10, 0), of ten
+INTEGER holds 2147483647, and more, as it is NUMERIC(10, 0), of ten
 digits. A type is shown, in messages and in the Information Schema, by
-the name it was written with, INTEGER or DECIMAL(5,2); a type computed,
-of a sum or a literal, as NUMERIC or FLOAT. Values of one type written
-alike keep its name when brought together, so a UNION of two INTEGER
-columns is INTEGER, and of INTEGER and SMALLINT NUMERIC. The name is no part of the
-type: INTEGER and NUMERIC(10, 0) are one type, so a foreign key of one
-references the other.
+the name it was written with, INTEGER or DECIMAL(5,2). A type computed,
+of a sum or a literal, is shown as NUMERIC or FLOAT. Values of one type
+written alike keep its name when brought together, so a UNION of two
+INTEGER columns is INTEGER, and of INTEGER and SMALLINT NUMERIC. The
+name is no part of the type. INTEGER and NUMERIC(10, 0) are one type,
+so a foreign key of one references the other.
 
 BIGINT holds every number of 18 digits, from -999999999999999999 to
 999999999999999999, the most digits a 64-bit integer always holds, so
 a 64-bit integer past them, as 9223372036854775807 is, does not fit
-and is refused; DECIMAL(19) holds it. BIGINT is no key word, so a column may be named BIGINT.
+and is refused. DECIMAL(19) holds it. BIGINT is no key word, so a
+column may be named BIGINT.
 
 DECFLOAT(p) is decimal floating point. A value has at most p digits, p
 from 1 to 34, with a decimal exponent, so it keeps decimal fractions
@@ -442,8 +445,9 @@ so its binary value, 1000000000000000019884624838656, is the factor.
 
 ## Datetimes
 
-DATE holds a date of the years 1 to 9999; TIME(p) a time of day, its
-seconds of p fraction digits, at most 6; TIMESTAMP(p) a date and a time.
+DATE holds a date of the years 1 to 9999. TIME(p) holds a time of day,
+its seconds of p fraction digits, at most 6. TIMESTAMP(p) holds a date
+and a time.
 WITH TIME ZONE adds a time zone displacement, from -12:59 to +14:00.
 Literals are written `DATE '2026-10-28'`, `TIME '13:45:30.125'`,
 `TIMESTAMP '2026-10-28 13:45:30'`, a displacement after the time if
@@ -452,12 +456,12 @@ written, `+02:00`.
 A datetime is kept as an instant, in UTC. One with a time zone keeps its
 displacement and is shown in it. One without is taken in the session's
 time zone ([SET TIME ZONE](statements/set-time-zone.md)) as it is
-written, and shown in the session's zone as it is read: so after SET
+written, and shown in the session's zone as it is read. So after SET
 TIME ZONE, it shows the same instant in the new zone. Datetimes are
 compared as instants. CURRENT_DATE, CURRENT_TIME and CURRENT_TIMESTAMP
 give the instant the statement began, the same throughout it. EXTRACT
-gives a field: YEAR, MONTH, DAY, HOUR, MINUTE, SECOND, and of a datetime
-with a time zone TIMEZONE_HOUR and TIMEZONE_MINUTE.
+gives a field, one of YEAR, MONTH, DAY, HOUR, MINUTE and SECOND, and
+of a datetime with a time zone TIMEZONE_HOUR and TIMEZONE_MINUTE.
 
 ```sql
 CREATE TABLE EV (D DATE, T TIME(2), TS TIMESTAMP, TZ TIMESTAMP WITH TIME ZONE);
@@ -492,13 +496,13 @@ shows as 19:15 at +05:30.
 
 An interval is a span of time, of a year-month class (YEAR, MONTH, YEAR
 TO MONTH) or a day-time class (DAY, HOUR, MINUTE, SECOND, and the ranges
-between them). Its qualifier names its fields: the leading one of up to
-9 digits, 2 by default, `INTERVAL '3' DAY(4)`; SECOND of up to 6
-fraction digits. The two classes do not mix: a month has no fixed
-number of days.
+between them). Its qualifier names its fields. The leading one is of
+up to 9 digits, 2 by default, as `INTERVAL '3' DAY(4)`, and SECOND of up
+to 6 fraction digits. The two classes do not mix, as a month has no
+fixed number of days.
 
-A datetime plus or minus an interval of its fields is a datetime; an
-interval plus or minus another of its class is an interval; an interval
+A datetime plus or minus an interval of its fields is a datetime. An
+interval plus or minus another of its class is an interval. An interval
 may be multiplied or divided by a number. The difference of two
 datetimes, in parentheses and given a qualifier, is an interval:
 
@@ -524,18 +528,18 @@ turborel: SQLCODE -103 (SQLSTATE 42000): INTERVAL YEAR(2) + INTERVAL DAY(2) is n
 ```
 
 A month added keeps the day, so January 31 plus a month would be
-February 31, which is no date: SQL-92 refuses it, rather than moving to
+February 31, which is no date. SQL-92 refuses it, rather than moving to
 another day.
 
 ## Arrays and rows
 
 An array holds elements of one type, in order, from none to its
-maximum cardinality: `INTEGER ARRAY[3]` holds up to three integers. Any
+maximum cardinality, so `INTEGER ARRAY[3]` holds up to three integers. Any
 type of the standard may be an element's, an array or a row among them,
 so `INTEGER ARRAY[2] ARRAY[4]` is an array of arrays. An element may be
 null, and so may the array itself, which differs from an array of no
 elements. A row type holds a value of each of its fields, each named
-and of its own type: `ROW(X INTEGER, Y INTEGER)`.
+and of its own type, as `ROW(X INTEGER, Y INTEGER)`.
 
 ```sql
 CREATE TABLE ROUTES (ID INTEGER PRIMARY KEY, STOPS VARCHAR(20) ARRAY[10],
@@ -556,7 +560,7 @@ array's elements as rows.
 ## Multisets
 
 A multiset holds elements of one type in no order, each as many times as
-it was put in: `VARCHAR(10) MULTISET` holds strings, the same one more
+it was put in. `VARCHAR(10) MULTISET` holds strings, the same one more
 than once if need be. Any type of the standard may be an element's, an
 array, a row or another multiset among them. An element may be null, and
 so may the multiset itself, which differs from a multiset of no
@@ -670,7 +674,7 @@ make and write them.
 
 ## JSON
 
-JSON holds an SQL/JSON item: an object, an array, a string, a number,
+JSON holds an SQL/JSON item. That is an object, an array, a string, a number,
 true, false or the JSON null, which is a value and not the SQL null
 value. A value is kept parsed, as a tree its accessors read in place,
 never as JSON text, and an object keeps its members in the order they
@@ -731,7 +735,7 @@ made by `FULLTEXT(text [, language])`, `NEW FullText(text [, language])`
 or a CAST of text, and searched by its methods, Contains and Rank, and
 by a fulltext index. FT_PATTERN holds a search pattern of at most 32,767
 characters, which a character string is assigned to and cast to. Both
-are the types of SQL/MM Full-Text, built in; [Full-Text
+are the types of SQL/MM Full-Text, built in, and [Full-Text
 Search](08-fulltext.md) describes them.
 
 ## Vectors
@@ -750,9 +754,9 @@ describes them, their distances and their indexes.
 
 ## Spatial types
 
-ST_GEOMETRY, also named GEOMETRY, holds a geometry: a point, a curve, a
-surface, a solid or a collection of them, with its coordinates and its
-SRID. Its 26 subtypes, ST_POINT, ST_LINESTRING, ST_POLYGON,
+ST_GEOMETRY, also named GEOMETRY, holds a geometry. That is a point, a
+curve, a surface, a solid or a collection of them, with its coordinates
+and its SRID. Its 26 subtypes, ST_POINT, ST_LINESTRING, ST_POLYGON,
 ST_MULTIPOINT, ST_MULTILINESTRING, ST_MULTIPOLYGON, ST_GEOMCOLLECTION,
 the curves ST_CIRCULARSTRING, ST_COMPOUNDCURVE, ST_NURBSCURVE and the
 others, the surfaces, ST_TIN and the solids, each hold geometries of
@@ -777,18 +781,21 @@ spatial networks add no types of their own.
 
 ## Assignment and CAST
 
-**Assignment** stores a value in a column, or a parameter: INSERT,
-UPDATE, a default, FETCH and SELECT INTO each assign. The value is taken
-to the column's type: a string padded or its trailing spaces dropped, a
-number's extra fraction digits truncated, a datetime's extra fraction
-digits dropped; a value that does not fit is refused (SQLSTATE 22001 of
-a string, 22003 of a number). A value of another kind, as a number to a character column, is
-refused as the statement is read. A string read into a parameter too
-short for it is cut to fit instead, its indicator holding its length,
-with the warning 01004, a binary string too; a binary string shorter
-than a BINARY parameter is padded with X'00' octets, with no warning.
+Assignment stores a value in a column, or a parameter. INSERT, UPDATE,
+a default, FETCH and SELECT INTO each assign. The value is taken to the
+column's type. A string is padded or its trailing spaces dropped, a
+number's extra fraction digits are truncated, and a datetime's extra
+fraction digits are dropped. A value that does not fit is refused
+(SQLSTATE 22001 of a string, 22003 of a number). A value of another
+kind, as a number to a character column, is refused as the statement is
+read.
 
-**CAST** ( *value* AS *type* ) gives the value in another type, or a
+A string read into a parameter too short for it is cut to fit instead,
+its indicator holding its length, with the warning 01004, and so is a
+binary string. A binary string shorter than a BINARY parameter is
+padded with X'00' octets, with no warning.
+
+CAST ( *value* AS *type* ) gives the value in another type, or a
 domain's, checking the domain's constraints:
 
 | From \ To | Character | Binary | Exact | Approximate | DECFLOAT | Datetime | Interval |
@@ -864,10 +871,11 @@ VALUES CAST(X'01' AS BINARY(3));
 (1 row)
 ```
 
-The standard: ISO/IEC 9075:1992 §4.2–§4.5 and §6.1 the types, §6.10
-CAST, §9.1 and §9.2 assignment, §10.1 the interval qualifier; ISO/IEC
-9075-2:2023 §4.4, §4.6 and §6.1 the binary string and Boolean types,
-§6.13 their CAST, §9.1 and §9.2 their assignment, §4.5 and §6.30 the
-decimal floating-point type and its arithmetic, §4.7.2 the range of time
-zone displacements (IL061, IL062); X3.135-1986 §5.5,
-whose types are CHARACTER and the numbers.
+The standard is ISO/IEC 9075:1992 §4.2 to §4.5 and §6.1 for the types,
+§6.10 for CAST, §9.1 and §9.2 for assignment, and §10.1 for the
+interval qualifier. ISO/IEC 9075-2:2023 gives the binary string and
+Boolean types in §4.4, §4.6 and §6.1, their CAST in §6.13 and their
+assignment in §9.1 and §9.2. It gives the decimal floating-point type
+and its arithmetic in §4.5 and §6.30, and the range of time zone
+displacements in §4.7.2 (IL061, IL062). X3.135-1986 §5.5 has the types
+CHARACTER and the numbers alone.

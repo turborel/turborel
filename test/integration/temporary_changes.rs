@@ -1,5 +1,5 @@
 //! Changes to a temporary table's definition while sessions hold rows in
-//! it (RULES.md D49): ALTER TABLE [ISO/IEC 9075:1992 §11.10] adding or
+//! it (RULES.md D49). ALTER TABLE [ISO/IEC 9075:1992 §11.10] adding or
 //! dropping a column of each session's instance [§11.11 GR2, §11.15 GR4],
 //! or changing a default or constraint of every session's at once
 //! [§11.12, §11.16, §11.17], each session's rows checked as it sees them;
@@ -12,7 +12,7 @@ use turborel::params::Params;
 
 use crate::common::{code, exec, rows, sorted};
 
-/// Schema A: L, created local temporary, ON COMMIT PRESERVE ROWS, keyed by
+/// Schema A holds L, created local temporary, ON COMMIT PRESERVE ROWS, keyed by
 /// K; G, global temporary, ON COMMIT DELETE ROWS; P, persistent.
 fn temporary() -> Database {
     let db = Database::new();
@@ -32,7 +32,7 @@ fn of_l(s: &Session) -> Vec<String> {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.11 GR2, §11.15 GR4];
-/// [DESIGN] RULES.md D49: a column added to a temporary table is added to
+/// [DESIGN] RULES.md D49. A column added to a temporary table is added to
 /// each session's rows, every value of it its default, the altering
 /// session's own and another's; a column dropped goes from them; while the
 /// transaction altering it is open, no other reads or writes an instance
@@ -67,9 +67,9 @@ fn a_column_is_added_to_and_dropped_from_each_sessions_rows_11_11() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.11 GR2, GR4]; [DESIGN]
-/// RULES.md D49: the constraints of a column added hold of each session's
+/// RULES.md D49. The constraints of a column added hold of each session's
 /// rows, its own and another's, or the ALTER TABLE is refused (SQLCODE
-/// -201): a NOT NULL column whose default is null, a CHECK its default
+/// -201). A NOT NULL column whose default is null, a CHECK its default
 /// breaks; rows a session's transaction has open, of a table whose rows a
 /// commit deletes, are its own to alter.
 #[test]
@@ -94,7 +94,7 @@ fn a_column_added_is_checked_of_each_sessions_rows_11_11() {
     b.commit().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D49: an ALTER TABLE of a temporary table,
+/// Verifies: [DESIGN] RULES.md D49. An ALTER TABLE of a temporary table,
 /// of any action, is refused (SQLCODE -911) while another session's
 /// transaction has its rows open, so no instance changes under an open
 /// transaction; once that transaction ends, it is altered, the session's
@@ -116,7 +116,7 @@ fn what_altering_a_temporary_table_waits_for_11_10() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.13 GR2, §11.14 GR1,
-/// §11.16 GR2, §11.17 GR2]; [DESIGN] RULES.md D49: while two sessions hold
+/// §11.16 GR2, §11.17 GR2]; [DESIGN] RULES.md D49. While two sessions hold
 /// rows of a temporary table, a default set or dropped is every session's
 /// at once, no row changed; a UNIQUE constraint added holds of each
 /// session's rows apart, each session's entries of its index made of its
@@ -164,7 +164,7 @@ fn what_changes_no_row_is_every_sessions_at_once_11_12() {
     assert_eq!(exec(&b, "INSERT INTO L VALUES (9, 'x')").err(), Some(Code::Constraint), "another's, of its rows");
 }
 
-/// Schema R: PK, keyed by K, and F, global temporary, ON COMMIT PRESERVE
+/// Schema R holds PK, keyed by K, and F, global temporary, ON COMMIT PRESERVE
 /// ROWS; sessions `r` and `o` each holding, committed, a row of each, K 1
 /// and 2.
 fn referring(db: &Database) -> (Session, Session) {
@@ -184,10 +184,10 @@ fn referring(db: &Database) -> (Session, Session) {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.8 GR2, §11.11 GR2, §11.15
-/// GR4, §11.16 GR2]; [DESIGN] RULES.md D49: a constraint that reads
+/// GR4, §11.16 GR2]; [DESIGN] RULES.md D49. A constraint that reads
 /// another temporary table holds of each session's rows as that session
-/// sees the other table, its own instance of it, empty if it has none yet:
-/// a FOREIGN KEY added, and a CHECK of a column added; refused (SQLCODE
+/// sees the other table, its own instance of it, empty if it has none yet.
+/// So hold a FOREIGN KEY added, and a CHECK of a column added; refused (SQLCODE
 /// -201) by another session's row its own instance does not satisfy;
 /// columns added and dropped while such constraints hold.
 #[test]
@@ -219,10 +219,10 @@ fn constraints_read_each_sessions_own_instances_11_16() {
     r.rollback().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D49, [ISO/IEC 9075:1992 §11.11 GR2]: a
+/// Verifies: [DESIGN] RULES.md D49, [ISO/IEC 9075:1992 §11.11 GR2]. A
 /// column added to a temporary table whose constraint reads another, while
 /// another session's transaction has that other table's rows open, its
-/// entries of an index made since unmade: that session's rows are copied,
+/// entries of an index made since unmade. That session's rows are copied,
 /// its constraint read through the entries it has.
 #[test]
 fn a_copy_reads_what_another_session_has_open_11_11() {
@@ -239,11 +239,11 @@ fn a_copy_reads_what_another_session_has_open_11_11() {
     assert_eq!(sorted(&o, "SELECT K FROM PK"), ["2", "3"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D49: an ALTER TABLE of a temporary table is
+/// Verifies: [DESIGN] RULES.md D49. An ALTER TABLE of a temporary table is
 /// refused (SQLCODE -911) in a transaction that began before another
 /// session committed rows of it, which its snapshot does not see; not for
 /// a commit that only read them; run again, it sees and alters them.
-/// Regression test (R-TEST-7): the column added copied that session's
+/// Regression test (R-TEST-7). The column added copied that session's
 /// rows as the snapshot saw them, and the rows committed since were lost.
 #[test]
 fn an_alter_sees_every_sessions_rows_11_11() {
@@ -271,11 +271,11 @@ fn an_alter_sees_every_sessions_rows_11_11() {
     assert_eq!(of_l(&a), ["1,x   ,3", "2,x   ,3", "3,x   ,3"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D49, [ISO/IEC 9075:1992 §11.11 GR2]: an
+/// Verifies: [DESIGN] RULES.md D49, [ISO/IEC 9075:1992 §11.11 GR2]. An
 /// ALTER TABLE refused by one session's rows, after another's were
-/// copied, leaves no copy behind: a later ALTER TABLE of the same
+/// copied, leaves no copy behind. A later ALTER TABLE of the same
 /// transaction copies each session's rows as they are. Regression test
-/// (R-TEST-7): the copies of the refused statement, emptied by its undo,
+/// (R-TEST-7). The copies of the refused statement, emptied by its undo,
 /// were taken as the rows of the session whose copy succeeded, which lost
 /// them.
 #[test]
@@ -293,7 +293,7 @@ fn a_refused_alter_leaves_no_copy_11_11() {
     assert_eq!(of_l(&c), ["5,c   ,2"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D49: a transaction that began before an
+/// Verifies: [DESIGN] RULES.md D49. A transaction that began before an
 /// ALTER TABLE of a temporary table committed reads its rows no more, its
 /// snapshot not seeing them copied (SQLSTATE TB911); run again, it does.
 #[test]
@@ -316,7 +316,7 @@ fn by_index(s: &Session) -> (Vec<String>, Vec<String>) {
     (sorted(s, "SELECT K FROM L WHERE V = 'b'"), sorted(s, "SELECT V FROM L WHERE K = 2"))
 }
 
-/// Verifies: [EXTENSION] RULES.md D34, D49: CREATE INDEX on a temporary
+/// Verifies: [EXTENSION] RULES.md D34, D49. CREATE INDEX on a temporary
 /// table, of rows sessions hold, gives each session's instance entries of
 /// its own rows, as a session made later, which the planner reads; a
 /// session whose transaction had its rows open uses the index only once

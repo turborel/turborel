@@ -1,5 +1,5 @@
 //! The mutations of the collations `UNICODE_<LOCALE>` (RULES.md R-TEST-9,
-//! D60): where a relation puts its string, what a tailored string's
+//! D60) cover where a relation puts its string, what a tailored string's
 //! elements hold, the options, script reordering, the positions a reset
 //! names, and how a key holds a wide weight; and of LIKE under them.
 
@@ -10,7 +10,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "tailored-before-ignored",
         package: Package::Core,
-        breaks: "[before n]: the run before a weight starts at it, so its strings go after it",
+        breaks: "under [before n] the run before a weight starts at it, so its strings go after it",
         file: "src/value/collation/tailored/build.rs",
         original: "            if run.before {",
         replacement: "            if run.before && false {",
@@ -20,7 +20,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "tailored-after-last",
         package: Package::Core,
-        breaks: "a relation's place: a string goes after what earlier rules put after its reset",
+        breaks: "a relation's string goes after what earlier rules put after its reset, not nearer the reset",
         file: "src/value/collation/tailored/build.rs",
         original: "self.link(node, run, ends.tail, None) } else { self.link(node, run, None, ends.head) }?;",
         replacement: "self.link(node, run, ends.tail, None) } else { self.link(node, run, ends.tail, None) }?;",
@@ -30,7 +30,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "tailored-prefix-dropped",
         package: Package::Core,
-        breaks: "a reset of several elements: a string takes only the last, so German phonebook ä is e",
+        breaks: "a string after a reset of several elements takes only the last, so German phonebook ä is e",
         file: "src/value/collation/tailored/build.rs",
         original: "            let mut elements = reset.clone();",
         replacement: "            let mut elements: Vec<Symbol> = reset.last().copied().into_iter().collect();",
@@ -40,7 +40,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "tailored-discontiguous",
         package: Package::Core,
-        breaks: "S2.1.1: a mark after a tailored letter is not found once another comes between",
+        breaks: "a mark after a tailored letter is not found once another comes between [UTS #10 S2.1.1]",
         file: "src/value/collation/tailored.rs",
         original: "        if greatest < class && matched.len() < longest {",
         replacement: "        if greatest < class && matched.len() < longest && false {",
@@ -50,7 +50,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "tailored-case-first",
         package: Package::Core,
-        breaks: "[caseFirst upper]: lower case stays first at the third level",
+        breaks: "under [caseFirst upper] lower case stays first at the third level",
         file: "src/value/collation/tailored.rs",
         original: "        if upper_first && l3 != 0 && !e.upper {",
         replacement: "        if upper_first && l3 != 0 && !e.upper && false {",
@@ -60,7 +60,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "tailored-backwards",
         package: Package::Core,
-        breaks: "[backwards 2]: second-level weights compared from the start",
+        breaks: "under [backwards 2] second-level weights are compared from the start",
         file: "src/value/collation/tailored.rs",
         original: "            second.reverse();",
         replacement: "            second.truncate(second.len());",
@@ -70,7 +70,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "tailored-key-bytes",
         package: Package::Core,
-        breaks: "a key's bytes: a weight whose lower 32 bits are zero takes seven bytes, which reorders no key but changes every index",
+        breaks: "a weight whose lower 32 bits are zero takes seven bytes of a key, which reorders no key but changes every index",
         file: "src/value/collation/tailored.rs",
         original: "    if low == 0 {\n        out.push(NARROW);",
         replacement: "    if low == 0 && false {\n        out.push(NARROW);",
@@ -80,7 +80,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "tailored-pad",
         package: Package::Core,
-        breaks: "a tailoring's pad: PAD SPACE, not UNICODE's NO PAD",
+        breaks: "a tailoring pads as PAD SPACE, not as UNICODE's NO PAD",
         file: "src/value/collation.rs",
         original: "    if name == UNICODE || name.starts_with(TAILORED) { Pad::None } else { Pad::Space }",
         replacement: "    if name == UNICODE { Pad::None } else { Pad::Space }",
@@ -90,7 +90,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "tailored-reorder-ignored",
         package: Package::Core,
-        breaks: "[reorder]: no primary is moved, so Greek stays after Latin and ideographs after both",
+        breaks: "[reorder] moves no primary, so Greek stays after Latin and ideographs after both",
         file: "src/value/collation/tailored.rs",
         original: "        self.reorder.as_ref().map_or(p, |r| r.primary(p))",
         replacement: "        self.reorder.as_ref().map_or(p, |_| p)",
@@ -100,7 +100,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "reorder-specials-moved",
         package: Package::Core,
-        breaks: "[reorder]: the special groups not named are put together, so a range of punctuation among the digits moves",
+        breaks: "under [reorder] the special groups not named are put together, so a range of punctuation among the digits moves",
         file: "src/value/collation/reorder.rs",
         original: "    out.sort_unstable();",
         replacement: "    out.truncate(out.len());",
@@ -110,7 +110,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "tailored-last-regular",
         package: Package::Core,
-        breaks: "[last regular]: what follows it is in the group before the ideographs, so Chinese tailored ideographs stay after Latin",
+        breaks: "what follows [last regular] is in the group before the ideographs, so Chinese tailored ideographs stay after Latin",
         file: "src/value/collation/tailored/build.rs",
         original: "const LAST_REGULAR: u16 = 0xFB3F;",
         replacement: "const LAST_REGULAR: u16 = 0xFB02;",
@@ -120,7 +120,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "tailored-group-first",
         package: Package::Core,
-        breaks: "a reset to U+FDD1 and a character: it names the character, not the first of its group",
+        breaks: "a reset to U+FDD1 and a character names the character, not the first of its group",
         file: "src/value/collation/tailored/build.rs",
         original: "let first = group_first(primary)?.ok_or_else(",
         replacement: "let first = Some(primary).ok_or_else(",
@@ -140,7 +140,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "tailored-quaternary-tertiary",
         package: Package::Core,
-        breaks: "[strength 3]: a relation <<<< is one of the third level, so Japanese katakana differs from hiragana",
+        breaks: "under [strength 3] a relation <<<< is one of the third level, so Japanese katakana differs from hiragana",
         file: "src/value/collation/tailored/build.rs",
         original: "                QUATERNARY if strength < QUATERNARY => 0,",
         replacement: "                QUATERNARY if strength < QUATERNARY => LEVELS,",
@@ -150,7 +150,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "tailored-strength-ignored",
         package: Package::Core,
-        breaks: "[strength 3]: the fourth level is compared, so punctuation differs under Japanese",
+        breaks: "under [strength 3] the fourth level is compared, so punctuation differs under Japanese",
         file: "src/value/collation/tailored.rs",
         original: "levels.iter().enumerate().take(built.strength)",
         replacement: "levels.iter().enumerate().take(QUATERNARY)",
@@ -160,7 +160,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "tailored-weighs-variable",
         package: Package::Core,
-        breaks: "weighs: a variable character weighs under [strength 3], so Japanese punctuation counts toward the bound of a LIKE run",
+        breaks: "a variable character weighs under [strength 3], so Japanese punctuation counts toward the bound of a LIKE run",
         file: "src/value/collation/tailored.rs",
         original: "e.weights[0] != 0 && (fourth || !e.variable))",
         replacement: "e.weights[0] != 0 && (fourth || !e.variable || true))",
@@ -170,7 +170,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "tailored-prefix-ignored",
         package: Package::Core,
-        breaks: "a prefix: a string is weighed alone after it, so a Japanese long vowel mark stays a symbol",
+        breaks: "a string after a prefix is weighed alone, so a Japanese long vowel mark stays a symbol",
         file: "src/value/collation/tailored.rs",
         original: "= prefixed(&built.prefixed, built.longest, chars, at) {",
         replacement: "= prefixed(&built.prefixed, built.longest, chars, at).filter(|_| false) {",
@@ -180,7 +180,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "tailored-suppress-ignored",
         package: Package::Core,
-        breaks: "[suppressContractions]: UNICODE's contractions are made, so Serbian й stays a letter",
+        breaks: "[suppressContractions] is ignored and UNICODE's contractions are made, so Serbian й stays a letter",
         file: "src/value/collation/tailored.rs",
         original: "            Some(c) if self.suppressed.contains(c) => {",
         replacement: "            Some(c) if self.suppressed.contains(c) && false => {",
@@ -190,7 +190,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "rules-range-literal",
         package: Package::Core,
-        breaks: "a list's range: a plain - is itself, so the POSIX locale lists the dash, not the characters between",
+        breaks: "a plain - in a list is itself, not a range, so the POSIX locale lists the dash, not the characters between",
         file: "src/value/collation/rules.rs",
         original: "        if piece.plain && piece.c == RANGE && !out.is_empty() {",
         replacement: "        if piece.plain && piece.c == RANGE && !out.is_empty() && false {",
@@ -200,7 +200,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "rules-marks-not-blank",
         package: Package::Core,
-        breaks: "white space: a direction mark is text, so a relation names the mark with its letter",
+        breaks: "a direction mark is text, not white space, so a relation names the mark with its letter",
         file: "src/value/collation/rules/tokens.rs",
         original: "' ' | '\\u{85}' | '\\u{200E}' | '\\u{200F}' |",
         replacement: "' ' | '\\u{85}' |",
@@ -210,7 +210,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "like-collated-bound",
         package: Package::Core,
-        breaks: "LIKE under a collation: a run tries substrings of one weighing character, so a contraction is not found",
+        breaks: "a LIKE run under a collation tries substrings of one weighing character, so a contraction is not found",
         file: "src/value/like/collated.rs",
         original: "            if weighing > most {",
         replacement: "            if weighing > 1 {",
@@ -220,7 +220,7 @@ pub const TAILORINGS: [Mutation; 22] = [
     Mutation {
         name: "like-collated-one-empty",
         package: Package::Core,
-        breaks: "LIKE under a collation: _ matches no character",
+        breaks: "under a collation the _ of a LIKE matches no character",
         file: "src/value/like/collated.rs",
         original: "                Part::One => mark(&mut next, from.saturating_add(1)),",
         replacement: "                Part::One => mark(&mut next, from),",

@@ -1,14 +1,14 @@
 //! The ST_Direction type of ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
-//! §16.2: a direction held as its north azimuth, the angle clockwise from
-//! true north in [0, 2π) (§16.2.1 Description 2 and 3), its
-//! constructors from bearings, azimuths, points and lines, its bearing
-//! and azimuth strings, angle arithmetic, ordering, and its text and GML
-//! representations.
+//! §16.2. It is a direction held as its north azimuth, the angle
+//! clockwise from true north in [0, 2π) (§16.2.1 Description 2 and 3).
+//! This file holds its constructors from bearings, azimuths, points and
+//! lines, its bearing and azimuth strings, angle arithmetic, ordering, and
+//! its text and GML representations.
 //!
-//! Directions between points are planar: the azimuth of the vector from
-//! one point to the other in the x (east) and y (north) axes, the reading
-//! of "measured clockwise from True North" (§16.2.2 Description 9 f) for
-//! a projected or unspecified system. The strings round, which is the
+//! Directions between points are planar. Each is the azimuth of the
+//! vector from one point to the other in the x (east) and y (north) axes.
+//! That is the reading of "measured clockwise from True North" (§16.2.2
+//! Description 9 f) for a projected or unspecified system. The strings round, which is the
 //! implementation-defined choice of §16.2.8 to §16.2.16 Description 5.
 
 use std::cmp::Ordering;
@@ -95,7 +95,7 @@ pub(super) fn line_ends(line: &[&[f64]]) -> Outcome<[[f64; 2]; 2]> {
     Ok(ends)
 }
 
-/// Whether two points coincide; a difference of zero is equality of
+/// Whether two points coincide. A difference of zero is equality of
 /// finite coordinates, signed zeros included.
 fn same_point(a: [f64; 2], b: [f64; 2]) -> bool {
     a[0] - b[0] == 0.0_f64 && a[1] - b[1] == 0.0_f64
@@ -117,7 +117,7 @@ fn reduce(radians: f64) -> f64 {
 }
 
 impl Direction {
-    /// ST_Direction(DOUBLE PRECISION): the north azimuth `radians`.
+    /// ST_Direction(DOUBLE PRECISION), of the north azimuth `radians`.
     ///
     /// # Errors
     ///
@@ -126,7 +126,7 @@ impl Direction {
         azimuth(radians, "§16.2.2 Description 2a")
     }
 
-    /// ST_Direction(CHARACTER, ST_Angle, CHARACTER): the bearing
+    /// ST_Direction(CHARACTER, ST_Angle, CHARACTER), of the bearing
     /// `north_south` `angle` `east_west`, such as N 30° E.
     ///
     /// # Errors
@@ -150,7 +150,7 @@ impl Direction {
         Ok(Direction { azimuth: Angle::new(reduce(radians)) })
     }
 
-    /// ST_Direction(CHARACTER, ST_Angle): the north ('N') or south ('S')
+    /// ST_Direction(CHARACTER, ST_Angle), of the north ('N') or south ('S')
     /// azimuth `angle`.
     ///
     /// # Errors
@@ -232,7 +232,7 @@ impl Direction {
         Direction { azimuth: Angle::new(reduce(self.radians() - angle.radians())) }
     }
 
-    /// ST_OrderingCompare(ST_Direction, ST_Direction): −1, 0 or 1.
+    /// ST_OrderingCompare(ST_Direction, ST_Direction), which is −1, 0 or 1.
     pub fn ordering_compare(self, another: Direction) -> i32 {
         match self.radians().partial_cmp(&another.radians()) {
             Some(Ordering::Less) => -1,
@@ -241,8 +241,8 @@ impl Direction {
         }
     }
 
-    /// The quadrant bearing of §16.2.8 Description 4: N or S, the angle
-    /// from that pole, E or W.
+    /// The quadrant bearing of §16.2.8 Description 4, as N or S, the angle
+    /// from that pole, and E or W.
     fn quadrant(self) -> (&'static str, Angle, &'static str) {
         let degrees = self.azimuth.degrees();
         let half = Angle::from_degrees(HALF_TURN);
@@ -263,7 +263,7 @@ impl Direction {
         if self.azimuth.degrees() < HALF_TURN { self.azimuth.add(half) } else { self.azimuth.subtract(half) }
     }
 
-    /// The nine bearing and azimuth strings of §16.2.8 to §16.2.16:
+    /// The nine bearing and azimuth strings of §16.2.8 to §16.2.16.
     /// ST_RadianBearing is `string(Reference::Bearing, Measure::Radians,
     /// places)`, ST_DMSSAzimuth `string(Reference::South, Measure::Dms,
     /// places)`, and so on.
@@ -294,12 +294,12 @@ impl Direction {
         Ok(text.trim_end().to_owned())
     }
 
-    /// ST_AsText(): `DIRECTION(N r)`.
+    /// ST_AsText(), as `DIRECTION(N r)`.
     pub fn as_text(self) -> String {
         format!("DIRECTION(N {})", number::shortest(self.radians()))
     }
 
-    /// ST_DirectionFrmTxt: the `<direction text representation>`.
+    /// ST_DirectionFrmTxt, of the `<direction text representation>`.
     ///
     /// # Errors
     ///
@@ -318,7 +318,7 @@ impl Direction {
         }
     }
 
-    /// ST_AsGML(): a GML DirectionVector of horizontal and vertical angles.
+    /// ST_AsGML(), a GML DirectionVector of horizontal and vertical angles.
     pub fn as_gml(self) -> String {
         format!(
             "<gml:DirectionVector xmlns:gml=\"{GML_NAMESPACE}\">{}{}</gml:DirectionVector>",
@@ -327,7 +327,7 @@ impl Direction {
         )
     }
 
-    /// ST_DirectionFrmGML and ST_GMLToSQL: the horizontal angle of the
+    /// ST_DirectionFrmGML and ST_GMLToSQL, of the horizontal angle of the
     /// DirectionVector in `gml`.
     ///
     /// # Errors
@@ -351,13 +351,32 @@ fn indicator(value: &str, first: &str, second: &str) -> Option<bool> {
     }
 }
 
-/// The fixed characters of each string method besides its decimals.
+/// [§16.2.8 Description 2] ST_RadianBearing's fixed characters.
+const RADIAN_BEARING_OVERHEAD: usize = 6;
+/// [§16.2.9 Description 2] ST_DegreesBearing's fixed characters.
+const DEGREES_BEARING_OVERHEAD: usize = 7;
+/// [§16.2.10 Description 2] ST_DMSBearing's fixed characters.
+const DMS_BEARING_OVERHEAD: usize = 13;
+/// [§16.2.11, §16.2.14 Description 2] ST_RadianNAzimuth's and
+/// ST_RadianSAzimuth's fixed characters.
+const RADIAN_AZIMUTH_OVERHEAD: usize = 4;
+/// [§16.2.12, §16.2.15 Description 2] ST_DegreesNAzimuth's and
+/// ST_DegreesSAzimuth's fixed characters.
+const DEGREES_AZIMUTH_OVERHEAD: usize = 6;
+/// [§16.2.13, §16.2.16 Description 2] ST_DMSNAzimuth's and ST_DMSSAzimuth's
+/// fixed characters.
+const DMS_AZIMUTH_OVERHEAD: usize = 12;
+
+/// The fixed characters of each string method besides its decimals, the
+/// number ST_MaxDirectionString is lessened by in Description 2 of each of
+/// §16.2.8 to §16.2.16.
 fn overhead(reference: Reference, measure: Measure) -> usize {
     match (reference, measure) {
-        (Reference::Bearing, Measure::Radians) | (Reference::North | Reference::South, Measure::Degrees) => 6,
-        (Reference::Bearing, Measure::Degrees) => 7,
-        (Reference::Bearing, Measure::Dms) => 13,
-        (Reference::North | Reference::South, Measure::Radians) => 4,
-        (Reference::North | Reference::South, Measure::Dms) => 12,
+        (Reference::Bearing, Measure::Radians) => RADIAN_BEARING_OVERHEAD,
+        (Reference::Bearing, Measure::Degrees) => DEGREES_BEARING_OVERHEAD,
+        (Reference::Bearing, Measure::Dms) => DMS_BEARING_OVERHEAD,
+        (Reference::North | Reference::South, Measure::Radians) => RADIAN_AZIMUTH_OVERHEAD,
+        (Reference::North | Reference::South, Measure::Degrees) => DEGREES_AZIMUTH_OVERHEAD,
+        (Reference::North | Reference::South, Measure::Dms) => DMS_AZIMUTH_OVERHEAD,
     }
 }

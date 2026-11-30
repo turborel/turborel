@@ -2,9 +2,9 @@
 //! join, each followed by its id (RULES.md D775). A semi join keeps its
 //! left's rows alone, each once, but no table access reads them, so the
 //! ids of the rows it keeps are not those an access gives with them
-//! (`exec::table_entries`). Its object table's scan is then located: each
-//! row it reads is followed by its id (`storage::located`), which the
-//! semi joins over it, the filters and the projections keep last.
+//! (`exec::table_entries`). So its object table's scan is located. Each
+//! row it reads is followed by its id (`storage::located`), and the semi
+//! joins, filters and projections over the scan keep that id last.
 
 use crate::logical::{Expr, LogicalPlan, map_cond_columns};
 use crate::storage::ROW_ID;

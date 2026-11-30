@@ -26,7 +26,7 @@ read such a view with the view. A pipeline's target keeps its rows.
 DROP EXTERNAL MODEL is the same statement.
 
 DROP SCHEMA with CASCADE drops the schema's models. DROP EMBEDDING
-MODEL runs within the session's transaction: ROLLBACK undoes it.
+MODEL runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 
@@ -80,7 +80,7 @@ OK
 
 ## STANDARD
 
-An extension: no part of SQL has embedding models.
+An extension. No part of SQL has embedding models.
 
 ## SEE ALSO
 

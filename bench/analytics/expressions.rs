@@ -1,9 +1,9 @@
 //! How fast expressions evaluated a vector at a time run (RULES.md D362,
-//! D363): set functions of arithmetic of decimals and integers, grouped
-//! and filtered as a pricing summary report is, a revenue sum filtered by
-//! ranges, filters comparing expressions of several columns, an OR of
-//! them, CASE, ABS and CHAR_LENGTH, of F and FC. Run alone with `ONLY_VAR`
-//! set to `expressions`.
+//! D363). The cases are set functions of arithmetic of decimals and
+//! integers, grouped and filtered as a pricing summary report is, a revenue
+//! sum filtered by ranges, filters comparing expressions of several
+//! columns, an OR of them, CASE, ABS and CHAR_LENGTH, of F and FC. Run
+//! alone with `ONLY_VAR` set to `expressions`.
 
 use crate::harness::{Bench, Case};
 use crate::{ROWS, fetched};

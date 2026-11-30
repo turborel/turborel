@@ -9,8 +9,8 @@ use turborel::params::Params;
 use crate::common::{exec, sorted};
 
 /// Q, of a key K and a number D equal to it, and X, of a tag TAG and a
-/// key K, each of the row store and of the column store (`store`): Q of
-/// K from 0 to 89 and a null, X of K from 0 to 59, its tag K mod 3 but
+/// key K, each of the row store or of the column store (`store`). Q holds
+/// K from 0 to 89 and a null. X holds K from 0 to 59, its tag K mod 3 but
 /// null of every seventh row, and a row of a null key.
 fn tables(store: &str) -> (Database, Session) {
     let db = Database::new();
@@ -32,8 +32,9 @@ fn tables(store: &str) -> (Database, Session) {
 
 /// Each join on computed keys, the same query whose equality is of
 /// approximate arithmetic that can raise, left a nested loop, and how
-/// many rows it gives: one side computed, both, a key cast to the other's
-/// type, and a LEFT join, whose rows of a null key find no match.
+/// many rows it gives. The joins have one side computed, both, a key cast
+/// to the other's type, and a LEFT join, whose rows of a null key find no
+/// match.
 const CASES: [(&str, &str, usize); 4] = [
     ("SELECT Q.K, X.K FROM Q, X WHERE Q.K = X.TAG + X.K", "SELECT Q.K, X.K FROM Q, X WHERE Q.K + 0E0 = X.TAG + X.K", 51),
     ("SELECT Q.K, X.K FROM Q, X WHERE Q.K * 2 = X.TAG + X.K", "SELECT Q.K, X.K FROM Q, X WHERE Q.K * 2 + 0E0 = X.TAG + X.K", 24),
@@ -72,7 +73,7 @@ fn hashed(plan: &str) -> bool {
     plan.contains("HashJoin") || plan.contains("hashed on")
 }
 
-/// Verifies: [DESIGN] RULES.md D1086: an equality of an expression of one
+/// Verifies: [DESIGN] RULES.md D1086. An equality of an expression of one
 /// operand's columns with one of the other's, `Q.K = X.TAG + X.K`, both
 /// sides computed, a key cast to the other's type, and the condition of a
 /// LEFT join, is a hash join on the computed keys, of the row store and

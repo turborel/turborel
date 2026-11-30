@@ -1,9 +1,9 @@
-//! \[DESIGN\] A pool of connections (RULES.md D206): a bounded set a
+//! \[DESIGN\] A pool of connections (RULES.md D206), a bounded set a
 //! program's threads share. `Pool::get` hands out an idle connection that
 //! answers, or makes one while fewer than `PoolConfig::max` are made, or
 //! waits for one to come back, at most `PoolConfig::wait`. A connection
 //! handed out comes back as its `Pooled` is dropped, reset to the state
-//! it logged in with (`reset.rs`); one lost, or whose reset fails, is
+//! it logged in with (`reset.rs`). One lost, or whose reset fails, is
 //! closed instead, so no borrower sees another's session. Idle beyond
 //! `PoolConfig::idle_timeout`, or older than `PoolConfig::max_lifetime`,
 //! a connection is closed rather than handed out, and no more than
@@ -28,11 +28,11 @@ use crate::settings::Settings;
 /// \[DESIGN\] The connections a pool makes at most by default.
 pub const DEFAULT_MAX: usize = 10;
 /// \[DESIGN\] How long `get` waits by default for a connection to come
-/// back: as `timeouts::CONNECT_WITHIN`, as long as a person waits.
+/// back. It is `timeouts::CONNECT_WITHIN`, as long as a person waits.
 pub const DEFAULT_WAIT: Duration = crate::timeouts::CONNECT_WITHIN;
-/// \[DESIGN\] How long a connection may stay idle by default: ten minutes.
+/// \[DESIGN\] How long a connection may stay idle by default, ten minutes.
 pub const DEFAULT_IDLE_TIMEOUT: Duration = Duration::from_secs(600);
-/// \[DESIGN\] How long a connection lives by default: an hour, so a pool
+/// \[DESIGN\] How long a connection lives by default, an hour, so a pool
 /// moves to servers added and settings changed in time.
 pub const DEFAULT_MAX_LIFETIME: Duration = Duration::from_secs(3600);
 
@@ -65,9 +65,9 @@ pub struct PoolConfig {
     pub max: usize,
     /// The most kept idle.
     pub max_idle: usize,
-    /// How long one may stay idle; none, as long as it lives.
+    /// How long one may stay idle. None is as long as it lives.
     pub idle_timeout: Option<Duration>,
-    /// How long one lives from when it was made; none, without limit.
+    /// How long one lives from when it was made. None is without limit.
     pub max_lifetime: Option<Duration>,
     /// How long `get` waits for one to come back.
     pub wait: Duration,
@@ -75,8 +75,8 @@ pub struct PoolConfig {
     /// handed out.
     pub check: bool,
     /// Statements run, after the pool's own, as each connection comes
-    /// back: what else a program's sessions change and the next must
-    /// not see.
+    /// back. They undo what else a program's sessions change and the next
+    /// must not see.
     pub reset: Vec<String>,
 }
 
@@ -94,14 +94,14 @@ impl Default for PoolConfig {
     }
 }
 
-/// A connection idle in the pool: when it was made, and since when idle.
+/// A connection idle in the pool, when it was made, and since when idle.
 struct Idle {
     connection: Connected,
     made: Instant,
     since: Instant,
 }
 
-/// The pool's connections: those idle, and how many are made.
+/// The pool's connections, those idle, and how many are made.
 struct State {
     idle: Vec<Idle>,
     made: usize,
@@ -161,7 +161,7 @@ impl crate::timeouts::Bound for GivenBack {
     }
 }
 
-/// A failure of the pool's own: its lock poisoned (SQLCODE -910,
+/// A failure of the pool's own, its lock poisoned (SQLCODE -910,
 /// R-ERR-4), or no connection in time.
 fn pool_failed(code: Code, msg: &str) -> Failure {
     let e = SqlError::new(code, msg);
@@ -191,7 +191,7 @@ impl<S: Source> Shared<S> {
     }
 }
 
-/// What `get` takes next: an idle connection, a place to make one, or
+/// What `get` takes next, an idle connection, a place to make one, or
 /// nothing yet.
 enum Next {
     Idle(Box<Idle>),
@@ -206,14 +206,14 @@ impl<S: Source> Pool<S> {
         Pool { shared: Arc::new(Shared { source, config, state, returned: Condvar::new() }) }
     }
 
-    /// A connection: an idle one that answers, else a new one while the
+    /// A connection. It is an idle one that answers, else a new one while the
     /// pool has room, else the first to come back within
     /// `PoolConfig::wait`.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 08001 if none comes back in time; the source's failure to
-    /// make one; SQLCODE -910 if the pool's lock is poisoned.
+    /// SQLSTATE 08001 if none comes back in time. The source's failure to
+    /// make one. SQLCODE -910 if the pool's lock is poisoned.
     pub fn get(&self) -> Result<Pooled<S>> {
         let deadline = Instant::now().checked_add(self.shared.config.wait);
         loop {
@@ -236,7 +236,7 @@ impl<S: Source> Pool<S> {
     }
 
     /// What `get` takes next, waiting for a connection to come back until
-    /// `deadline`; connections gone stale closed on the way.
+    /// `deadline`. Connections gone stale are closed on the way.
     fn next(&self, deadline: Option<Instant>) -> Result<Next> {
         let mut state = self.shared.state()?;
         loop {
@@ -260,7 +260,7 @@ impl<S: Source> Pool<S> {
         }
     }
 
-    /// `idle`, handed out if it answers or need not be checked; else
+    /// `idle`, handed out if it answers or need not be checked. Else it is
     /// closed, its place given up.
     fn checked(&self, idle: Idle) -> Option<Pooled<S>> {
         let Idle { mut connection, made, .. } = idle;
@@ -308,7 +308,7 @@ impl<S: Source> std::ops::DerefMut for Pooled<S> {
 }
 
 impl<S: Source> Drop for Pooled<S> {
-    /// Gives the connection back, reset; or closes it, if it is lost, its
+    /// Gives the connection back, reset. Or closes it, if it is lost, its
     /// reset fails, it has lived its time, or enough are idle.
     fn drop(&mut self) {
         let mut connection = std::mem::replace(&mut self.connection, Connected::stand_in(Box::new(GivenBack)));

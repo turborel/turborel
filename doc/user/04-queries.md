@@ -6,7 +6,7 @@ The examples are of the tables of [Getting Started](02-getting-started.md).
 
 ## The query specification
 
-A query says what to select, from which tables, of which rows:
+A query says what to select, from which tables, of which rows.
 
 ```sql
 SELECT NAME, SALARY FROM EMPLOYEES WHERE DEPT = 'ENG' ORDER BY SALARY DESC;
@@ -20,17 +20,18 @@ SELECT NAME, SALARY FROM EMPLOYEES WHERE DEPT = 'ENG' ORDER BY SALARY DESC;
 (2 rows)
 ```
 
-SELECT names the columns of the result, or `*` for all; FROM the
-tables; WHERE the condition each row kept meets
+SELECT names the columns of the result, or `*` for all. FROM names the
+tables, and WHERE the condition each row kept meets
 ([Predicates](../sql/05-predicates.md)). GROUP BY makes a row of each
-group, of set functions such as COUNT and AVG, and HAVING keeps the
-groups its condition is true of ([Query Expressions](../sql/06-queries.md)).
+group, of set functions such as COUNT and AVG. HAVING keeps the groups
+its condition is true of ([Query Expressions](../sql/06-queries.md)).
 
 ## Joins
 
-A join pairs the rows of two tables: `A JOIN B ON condition` the pairs
-the condition is true of; LEFT, RIGHT and FULL joins also keep the rows
-of one or both that pair with none, the other's columns null.
+A join pairs the rows of two tables. `A JOIN B ON condition` keeps the
+pairs the condition is true of. LEFT, RIGHT and FULL joins also keep the
+rows of one or both tables that pair with none, the other's columns
+null.
 
 ```sql
 SELECT D.NAME, COUNT(*) AS STAFF, AVG(E.SALARY) AS AVERAGE
@@ -48,8 +49,8 @@ SELECT D.NAME, COUNT(*) AS STAFF, AVG(E.SALARY) AS AVERAGE
 
 ## Subqueries
 
-A query in parentheses may stand for a value, its one row's, or for a
-set of rows, with IN, EXISTS, ANY and ALL:
+A query in parentheses may stand for a value, that of its one row, or
+for a set of rows, with IN, EXISTS, ANY and ALL.
 
 ```sql
 SELECT NAME FROM EMPLOYEES WHERE SALARY > (SELECT AVG(SALARY) FROM EMPLOYEES);
@@ -75,13 +76,13 @@ SELECT NAME FROM EMPLOYEES WHERE DEPT IN (SELECT CODE FROM DEPARTMENTS WHERE NAM
 (2 rows)
 ```
 
-The second subquery reads D.CODE, a column of the query around it: it
-is found again for each department.
+The second subquery reads D.CODE, a column of the query around it, so
+it is found again for each department.
 
 ## Set operations
 
 UNION, EXCEPT and INTERSECT combine the rows of two queries of the same
-columns:
+columns.
 
 ```sql
 SELECT CODE FROM DEPARTMENTS EXCEPT SELECT DEPT FROM EMPLOYEES WHERE SALARY < 6000;
@@ -97,7 +98,8 @@ SELECT CODE FROM DEPARTMENTS EXCEPT SELECT DEPT FROM EMPLOYEES WHERE SALARY < 60
 ## Ordering
 
 Without ORDER BY, rows come in no order to count on. ORDER BY sorts by
-columns of the result, each ascending or DESC, nulls last ascending:
+columns of the result, each ascending or DESC. Nulls sort after every
+value, so last ascending and first descending.
 
 ```sql
 SELECT DEPT, NAME, SALARY FROM EMPLOYEES ORDER BY DEPT, SALARY DESC;
@@ -112,5 +114,7 @@ SELECT DEPT, NAME, SALARY FROM EMPLOYEES ORDER BY DEPT, SALARY DESC;
 (3 rows)
 ```
 
-A sort key is a column the query selects: ORDER BY DEPT of a query
-that does not select DEPT is refused.
+A sort key may also be a column the query does not select, as
+`ORDER BY DEPT` of a query that selects only NAME, or an expression of
+the table's columns. Such a key is computed for the sort and left out of
+the result ([ORDER BY](../sql/06-queries.md#order-by)).

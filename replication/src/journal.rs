@@ -1,12 +1,12 @@
 //! \[EXTENSION\] A replica's journal, an extension point (RULES.md D57,
-//! R-SAFE-3): where a driver keeps what its consensus has it persist, the
-//! records of its log and the protocol's own state, so a replica made
-//! again after a crash has not forgotten what it did ([VRR §4.3]: "If nodes
-//! record their state on disk before sending messages, a node will be able
-//! to rejoin the system as soon as it has reinitialized its state by
-//! reading from disk").
+//! R-SAFE-3). It is where a driver keeps what its consensus has it persist,
+//! the records of its log and the protocol's own state, so a replica made
+//! again after a crash has not forgotten what it did. "If nodes record
+//! their state on disk before sending messages, a node will be able to
+//! rejoin the system as soon as it has reinitialized its state by reading
+//! from disk" [VRR §4.3].
 //!
-//! Built in: [`LogJournal`], a journal kept in a core `Log`, so a journal
+//! The built-in one is [`LogJournal`], a journal kept in a core `Log`, so a journal
 //! on files is the core's file log, checksummed, encoded through the
 //! database's encodings, and cut at a torn end as the database's own log
 //! is (RULES.md D25).
@@ -20,21 +20,22 @@ use turborel::log::Log;
 
 use crate::{Configuration, Lsn, Mark, Member, Recovered, ReplicaId};
 
-/// \[EXTENSION\] A replica's journal: the outputs `Persist`, `Truncate` and
-/// `PersistState` of a [`Consensus`](crate::Consensus) carried out.
+/// \[EXTENSION\] A replica's journal, where the outputs `Persist`,
+/// `Truncate` and `PersistState` of a [`Consensus`](crate::Consensus) are
+/// carried out.
 ///
-/// Contract:
-/// * Writes take effect in the order given; a crash keeps a prefix of
+/// Its contract follows.
+/// * Writes take effect in the order given. A crash keeps a prefix of
 ///   them, and every write before a `sync` or `persist_state` that returned.
 /// * `persist_state` makes the state, and every write before it, durable
 ///   at once, before it returns.
 /// * `sync` returns the positions of the records made durable since it
-///   last returned, each once, in the order they were persisted: those
-///   `persist_state` and `flush` made durable too; a journal on a slow
-///   disk may make its writes durable after `sync` returns.
+///   last returned, each once, in the order they were persisted. Those
+///   `persist_state` and `flush` made durable are among them. A journal on
+///   a slow disk may make its writes durable after `sync` returns.
 /// * `flush` makes every write durable, before it returns, and returns
 ///   as `sync` does.
-/// * Opened again, it holds what a crash kept (`Recovered`): the records
+/// * Opened again, it holds what a crash kept (`Recovered`), the records
 ///   as the writes left them, and the last state.
 pub trait Journal: Send {
     /// Whether what it makes durable survives a crash.
@@ -52,22 +53,22 @@ pub trait Journal: Send {
     /// As `persist`.
     fn truncate(&mut self, after: Lsn) -> Result<()>;
     /// \[EXTENSION\] Lets the records through `through` go (RULES.md D57,
-    /// log retention): opened again, the journal's records begin after it
-    /// (`Recovered::first`), whether or not it held every one through it;
-    /// `through` before where they began, the journal begins again there,
-    /// holding none: a state transfer installed begins the log before
-    /// where it was let go, with the exporter's records persisted after.
+    /// log retention). Opened again, the journal's records begin after it
+    /// (`Recovered::first`), whether or not it held every one through it.
+    /// If `through` is before where they began, the journal begins again
+    /// there, holding none. So a state transfer installed begins the log
+    /// before where it was let go, with the exporter's records persisted after.
     ///
     /// # Errors
     ///
     /// As `persist`.
     fn retain(&mut self, through: Lsn) -> Result<()>;
     /// \[EXTENSION\] Marks the record at `at`, persisted before or next,
-    /// as the reconfiguration `mark` [VRR §7]: opened again, the journal's
-    /// `Recovered::marks` has it, as long as the record is held; a mark
-    /// at the position after the last is the record's persisted next, at
-    /// once, and void otherwise, as a record persisted there later, after
-    /// a crash lost the one marked, is another's.
+    /// as the reconfiguration `mark` [VRR §7]. Opened again, the journal's
+    /// `Recovered::marks` has it, as long as the record is held. A mark at
+    /// the position after the last is the record's persisted next, at once,
+    /// and void otherwise, as a record persisted there later, after a crash
+    /// lost the one marked, is another's.
     ///
     /// # Errors
     ///
@@ -87,10 +88,10 @@ pub trait Journal: Send {
     ///
     /// SQLCODE -915 if they cannot be made durable.
     fn sync(&mut self) -> Result<Vec<Lsn>>;
-    /// \[EXTENSION\] Makes every write durable, before it returns; the
-    /// records made durable since `sync` or this last returned, by
-    /// position (RULES.md D57: a state transfer's records are durable
-    /// before the database takes the transfer).
+    /// \[EXTENSION\] Makes every write durable, before it returns, and
+    /// returns the records made durable since `sync` or this last returned,
+    /// by position. A state transfer's records are durable before the
+    /// database takes the transfer (RULES.md D57).
     ///
     /// # Errors
     ///
@@ -101,8 +102,8 @@ pub trait Journal: Send {
     /// D1413). Opened again, its `Recovered::delivered` has it, as long as
     /// it holds them, and the database recovers through it. Made durable
     /// with the writes after it, as a crash that loses it loses only what
-    /// the database recovers at once. Default: nothing kept, the database
-    /// then recovering from its last checkpoint alone.
+    /// the database recovers at once. By default nothing is kept, and the
+    /// database then recovers from its last checkpoint alone.
     ///
     /// # Errors
     ///
@@ -115,7 +116,7 @@ pub trait Journal: Send {
 /// What the entries of a [`LogJournal`] are called in errors.
 const JOURNAL: &str = "replication journal entry";
 
-/// \[EXTENSION\] The tags of a [`LogJournal`]'s entries; never reused.
+/// \[EXTENSION\] The tags of a [`LogJournal`]'s entries, never reused.
 const RECORD: u8 = 1;
 const TRUNCATE: u8 = 2;
 const STATE: u8 = 3;
@@ -126,7 +127,7 @@ const MARK: u8 = 5;
 /// (`Journal::delivered`, RULES.md D1413).
 const DELIVERED: u8 = 6;
 
-/// A configuration as entries and frames carry it: its members, each its
+/// A configuration as entries and frames carry it, its members, each its
 /// number and address.
 pub(crate) fn put_configuration(out: &mut Vec<u8>, configuration: &Configuration) {
     out.put_u32(u32::try_from(configuration.len()).unwrap_or(u32::MAX));
@@ -150,7 +151,7 @@ pub(crate) fn read_configuration(r: &mut Reader<'_>) -> Result<Configuration> {
     Ok(configuration)
 }
 
-/// A mark as entries and frames carry it: the epoch it begins, then its
+/// A mark as entries and frames carry it, the epoch it begins, then its
 /// configuration.
 pub(crate) fn put_mark(out: &mut Vec<u8>, mark: &Mark) {
     out.put_u64(mark.epoch);
@@ -167,15 +168,20 @@ pub(crate) fn read_mark(r: &mut Reader<'_>) -> Result<Mark> {
     Ok(Mark { epoch, configuration: read_configuration(r)? })
 }
 
-/// \[EXTENSION\] A journal kept in a core `Log`: each write one record of
-/// it, a tag then its fields (`turborel::bytes`): a record, its position,
-/// whether the mark written just before is its, then its bytes; a
-/// truncation, the last position kept; a state, its
-/// bytes; a retention, the last position let go; a delivery, the last
-/// position given the database. Opening it reads them
-/// all, in order, as the writes left the journal. A retention, once
-/// durable, lets the log's records before the first record kept go
-/// (`Log::truncate_before`): a file log drops its segments before it.
+/// \[EXTENSION\] A journal kept in a core `Log`. Each write is one record
+/// of it, a tag then its fields (`turborel::bytes`).
+/// * A record holds its position, whether the mark written just before is
+///   its, then its bytes.
+/// * A truncation holds the last position kept.
+/// * A state holds its bytes.
+/// * A retention holds the last position let go.
+/// * A mark holds its position, its epoch and its configuration.
+/// * A delivery holds the last position given the database.
+///
+/// Opening it reads them all, in order, as the writes left the journal. A
+/// retention, once durable, lets the log's records before the first record
+/// kept go (`Log::truncate_before`), so a file log drops its segments
+/// before it.
 pub struct LogJournal {
     log: Arc<dyn Log>,
     /// The log's position of the last entry written and not yet synced.
@@ -186,7 +192,7 @@ pub struct LogJournal {
     owed: Vec<Lsn>,
     /// Where in the log each record held was written, by its position.
     written: BTreeMap<u64, Lsn>,
-    /// The position the last write marked, if it was a mark: the record
+    /// The position the last write marked, if it was a mark. The record
     /// written next there is marked by it.
     marking: Option<u64>,
 }
@@ -196,8 +202,8 @@ impl LogJournal {
     ///
     /// # Errors
     ///
-    /// The log's errors reading; SQLCODE -916 if an entry is malformed, or
-    /// writes a record past the position after the last.
+    /// The log's errors reading, and SQLCODE -916 if an entry is malformed,
+    /// or writes a record past the position after the last.
     pub fn open(log: Arc<dyn Log>) -> Result<(LogJournal, Recovered)> {
         let mut recovered = Recovered::default();
         let mut written = BTreeMap::new();
@@ -256,9 +262,9 @@ impl Journal for LogJournal {
         self.write(&entry)
     }
 
-    /// The retention written and made durable first, so the log is never
-    /// cut before a journal that does not say so; then the log before the
-    /// first record kept let go.
+    /// The retention is written and made durable first, so the log is never
+    /// cut before a journal that does not say so. Then the log before the
+    /// first record kept is let go.
     fn retain(&mut self, through: Lsn) -> Result<()> {
         let mut entry = vec![RETAIN];
         entry.put_u64(through.0);
@@ -289,7 +295,7 @@ impl Journal for LogJournal {
         self.sync_writes()
     }
 
-    /// Every write made durable: a file log syncs as `sync` is asked.
+    /// Every write made durable, as a file log syncs when `sync` is asked.
     fn sync(&mut self) -> Result<Vec<Lsn>> {
         self.sync_writes()?;
         Ok(std::mem::take(&mut self.owed))
@@ -306,8 +312,8 @@ impl Journal for LogJournal {
     }
 }
 
-/// A RETAIN entry applied: the records through `through` let go, the
-/// journal beginning after it, before or after where it did.
+/// A RETAIN entry applied. The records through `through` are let go, and
+/// the journal begins after it, before or after where it did.
 fn retain(recovered: &mut Recovered, written: &mut BTreeMap<u64, Lsn>, through: u64) {
     if through > recovered.first.0 {
         let gone = usize::try_from(through.saturating_sub(recovered.first.0)).unwrap_or(usize::MAX).min(recovered.records.len());
@@ -326,15 +332,15 @@ fn retain(recovered: &mut Recovered, written: &mut BTreeMap<u64, Lsn>, through: 
 }
 
 /// `recovered` as the entry `entry`, written at `at` of the log, leaves
-/// it; `written` where each record kept was written.
+/// it. `written` is where each record kept was written.
 fn apply(recovered: &mut Recovered, entry: &[u8], (at, written): (Lsn, &mut BTreeMap<u64, Lsn>)) -> Result<()> {
     let mut r = Reader::new(entry, JOURNAL);
     match r.u8()? {
         RECORD => {
             let position = r.u64()?;
             let marked = flag(&mut r)?;
-            // The log's first entry, the entries before let go with the
-            // records they wrote: the journal begins before it.
+            // The log's first entry, the entries before it let go with the
+            // records they wrote. The journal begins before it.
             if recovered.records.is_empty() && position > recovered.first.0.saturating_add(1) {
                 recovered.first = Lsn(position.saturating_sub(1));
             }
@@ -344,8 +350,8 @@ fn apply(recovered: &mut Recovered, entry: &[u8], (at, written): (Lsn, &mut BTre
             recovered.records.truncate(kept);
             recovered.records.push(r.rest().to_vec());
             // A mark at this position is the record's if the record says
-            // so, written just after it; another's record there, written
-            // after a crash lost the one marked, is unmarked; the records
+            // so, written just after it. Another's record there, written
+            // after a crash lost the one marked, is unmarked. The records
             // after, let go, take their marks.
             recovered.marks.retain(|&at_mark, _| at_mark.0 < position || (at_mark.0 == position && marked));
             written.split_off(&position);
@@ -386,7 +392,7 @@ fn apply(recovered: &mut Recovered, entry: &[u8], (at, written): (Lsn, &mut BTre
     Ok(())
 }
 
-/// A flag read: 0 or 1.
+/// A flag read, 0 or 1.
 ///
 /// # Errors
 ///

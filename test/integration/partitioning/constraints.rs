@@ -6,7 +6,7 @@ use crate::common::{exec, sorted};
 
 use super::sales;
 
-/// Verifies: [EXTENSION] RULES.md D153, D157: a foreign key to a
+/// Verifies: [EXTENSION] RULES.md D153, D157. A foreign key to a
 /// partitioned table finds the referenced row in its partition, and one
 /// from it is checked of each partition's rows; a CHECK of it holds of
 /// each partition's rows, through it or written to the partition itself.
@@ -32,7 +32,7 @@ fn constraints_hold_through_the_tree() {
     assert_eq!(sorted(&s, "SELECT BUYER FROM O0"), ["9"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D155: a row trigger of a partitioned
+/// Verifies: [EXTENSION] RULES.md D155. A row trigger of a partitioned
 /// table fires for the rows of its partitions, written through it or to a
 /// partition; a row an UPDATE moves to another partition is an update of
 /// the partitioned table.

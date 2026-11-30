@@ -1,7 +1,7 @@
 //! Label and reachability indexes of a graph's element tables (RULES.md
-//! D149, D150): CREATE LABEL INDEX and CREATE REACHABILITY INDEX ON
-//! GRAPH, the CREATE INDEX statements they are, what EXPLAIN names of
-//! them, and a GRAPH_TABLE read through them giving the rows it gives
+//! D149, D150). The tests cover CREATE LABEL INDEX and CREATE REACHABILITY
+//! INDEX ON GRAPH, the CREATE INDEX statements they are, and what EXPLAIN
+//! names of them. A GRAPH_TABLE read through them gives the rows it gives
 //! without them, after changes, maintenance, reopened and after a crash.
 
 use std::path::Path;
@@ -10,11 +10,12 @@ use turborel::db::{Database, OpenOptions, Session};
 use turborel::params::Params;
 
 use super::{BANK, FIXTURE, rows};
-use crate::common::{Scratch, after_crash, os};
+use crate::common::{Scratch, after_crash};
 
-/// Searches a reachability index prunes, ends kept by a WHERE of their
-/// own, followed forward and backward, of each selector and restrictor
-/// kind, and an end of no WHERE and a lateral one, which it does not.
+/// Searches a reachability index prunes, whose ends are kept by a WHERE of
+/// their own. They are followed forward and backward, of each selector and
+/// restrictor kind. The last two it does not prune, as one has an end of
+/// no WHERE and the other a lateral one.
 const SEARCHES: &[&str] = &[
     "SELECT A, B, N FROM GRAPH_TABLE (BANK MATCH ANY SHORTEST (a:Account)-[t:Transfer]->+(b:Account WHERE b.owner = 'Charles') \
      COLUMNS (a.id AS A, b.id AS B, COUNT(t.*) AS N))",
@@ -56,8 +57,8 @@ fn answers(s: &Session, queries: &[&str]) -> Vec<Result<Vec<String>, i32>> {
         .collect()
 }
 
-/// The fixture in `db`, an account of no transfers added, its graph
-/// BANK committed; a session of A.
+/// The fixture in `db`, with an account of no transfers added and its
+/// graph BANK committed. It returns a session of A.
 fn fixture(db: &Database) -> Session {
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
     let s = db.session("A");
@@ -91,20 +92,22 @@ fn both(plain: &Session, kept: &Session, sql: &str) {
     }
 }
 
-/// Checks the sessions give the same answers, which are `want` if given.
+/// Checks that the sessions give the same answers to `SEARCHES` and
+/// `LABEL_TESTS`. `when` names the check.
 fn same(plain: &Session, kept: &Session, when: &str) {
     for queries in [SEARCHES, LABEL_TESTS] {
         assert_eq!(answers(kept, queries), answers(plain, queries), "{when}");
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D149, D150: CREATE LABEL INDEX makes an
-/// index of the labels method of each base element table's key, named of
-/// the graph or of the name written, or of the one table it names;
-/// CREATE REACHABILITY INDEX one of the reachability method of an edge
-/// table's ends; plain CREATE INDEX of either method too. A graph or an
-/// element table the graph has not is refused, GRF-0001 and GRF-0012,
-/// and an edge table named as a vertex table, a syntax error -102.
+/// Verifies: [EXTENSION] RULES.md D149, D150. CREATE LABEL INDEX makes an
+/// index of the labels method of each base element table's key. It is
+/// named of the graph or of the name written, or makes one of the one
+/// table it names. CREATE REACHABILITY INDEX makes one of the reachability
+/// method of an edge table's ends. Plain CREATE INDEX makes either too, of
+/// the columns its method takes, else -900. A graph or an element table
+/// the graph has not is refused (GRF-0001, GRF-0012). An edge table named
+/// as a vertex table is a syntax error (-102).
 #[test]
 fn graph_index_statements_make_indexes() {
     let db = Database::new();
@@ -133,11 +136,11 @@ fn graph_index_statements_make_indexes() {
     assert_eq!(s.run("CREATE INDEX L3 ON ACCOUNT (OWNER) USING labels").unwrap_err().sqlcode(), -900);
 }
 
-/// Verifies: [EXTENSION] RULES.md D149, D150: a GRAPH_TABLE read through
+/// Verifies: [EXTENSION] RULES.md D149, D150. A GRAPH_TABLE read through
 /// label and reachability indexes gives the rows, or the error, it gives
-/// without them, of every label operator and of pruned searches, after
-/// edges are added (labels kept), taken back (labels dropped) and once
-/// maintenance has made them again.
+/// without them, of every label operator and of pruned searches. This
+/// holds after edges are added, after they are taken back, once
+/// maintenance has made the indexes again, and after a vertex is added.
 #[test]
 fn indexed_searches_give_the_rows_unindexed_ones_do() {
     let (plain_db, kept_db) = (Database::new(), Database::new());
@@ -160,7 +163,7 @@ fn indexed_searches_give_the_rows_unindexed_ones_do() {
     assert!(answers(&plain, &[failing])[0].is_err(), "the search reaches a6");
 }
 
-/// Verifies: [EXTENSION] RULES.md D149, D150: within a transaction a
+/// Verifies: [EXTENSION] RULES.md D149, D150. Within a transaction a
 /// GRAPH_TABLE read through the indexes sees its own changes, and not
 /// those it rolled back.
 #[test]
@@ -178,9 +181,9 @@ fn indexed_searches_see_their_own_changes() {
     same(&plain, &kept, "rolled back");
 }
 
-/// Verifies: [EXTENSION] [GS §16 R16.9] RULES.md D149, D150: EXPLAIN
+/// Verifies: [EXTENSION] [GS §16 R16.9] RULES.md D149, D150. EXPLAIN
 /// names the reachability index that prunes a path pattern's starts and
-/// the label index each element table's labels are tested by; a pattern
+/// the label index each element table's labels are tested by. A pattern
 /// whose end has no WHERE of its own is not pruned.
 #[test]
 fn explain_names_the_indexes_read() {
@@ -198,29 +201,31 @@ fn explain_names_the_indexes_read() {
     assert!(!plan.contains("pruned"), "{plan}");
 }
 
-/// The database in `dir`, opened of `files`.
-fn opened(dir: &Path, crashed: bool) -> Database {
+/// The database in `dir`, opened on the files as a process sees them after
+/// a crash, where an earlier opener's lock stands against no one
+/// (`after_crash`).
+fn opened(dir: &Path) -> Database {
     let db = Database::new();
-    let files = if crashed { after_crash() } else { os() };
-    db.open_files(&files, dir, &OpenOptions::default()).unwrap();
+    db.open_files(&after_crash(), dir, &OpenOptions::default()).unwrap();
     db
 }
 
-/// Verifies: [EXTENSION] RULES.md D25, D149, D150: a graph's label and
-/// reachability indexes opened again, and after a crash, give the rows
-/// they gave, committed changes found and an uncommitted one not.
+/// Verifies: [EXTENSION] RULES.md D25, D149, D150. A graph's label and
+/// reachability indexes, opened again and after a crash, give the rows
+/// they gave. Committed changes are found and an uncommitted one is not.
+/// The graph made again drops no index.
 #[test]
 fn graph_indexes_are_reopened_and_recovered() {
     let scratch = Scratch::new("graph-table-indexes");
     let dir = scratch.path("db");
-    let db = opened(&dir, true);
+    let db = opened(&dir);
     let s = fixture(&db);
     indexed(&s);
     let before = answers(&s, SEARCHES);
     s.run("COMMIT WORK").unwrap();
     db.close().unwrap();
     drop((s, db));
-    let db = opened(&dir, true);
+    let db = opened(&dir);
     let s = db.session("A");
     assert_eq!(answers(&s, SEARCHES), before, "reopened");
     assert_eq!(indexes_of(&s, "reachability").len(), 1);
@@ -230,7 +235,7 @@ fn graph_indexes_are_reopened_and_recovered() {
     let changed = (answers(&s, SEARCHES), answers(&s, LABEL_TESTS));
     s.run("INSERT INTO TRANSFER VALUES ('t10', 'a5', 'a7', DATE '2020-10-01', 5)").unwrap();
     drop(db);
-    let db = opened(&dir, true);
+    let db = opened(&dir);
     let s = db.session("A");
     assert_eq!(indexes_of(&s, "labels").len(), 8);
     assert_eq!((answers(&s, SEARCHES), answers(&s, LABEL_TESTS)), changed, "recovered");
@@ -240,7 +245,7 @@ fn graph_indexes_are_reopened_and_recovered() {
     assert_eq!(answers(&s, SEARCHES), changed.0, "dropped no index");
 }
 
-/// Verifies: [EXTENSION] RULES.md D49, D149, D150: a temporary table
+/// Verifies: [EXTENSION] RULES.md D49, D149, D150. A temporary table
 /// takes indexes of both methods, kept in memory of each session's rows.
 #[test]
 fn temporary_tables_take_graph_indexes() {
@@ -257,10 +262,10 @@ fn temporary_tables_take_graph_indexes() {
     assert_eq!(rows(&s, "SELECT SRC FROM HOP"), ["2"]);
 }
 
-/// Verifies: [EXTENSION] [GS §20] RULES.md D150: the starts a
-/// reachability index drops are not searched: a search to the account no
-/// transfer reaches passes MAX_SEARCH_STATES from every account, 54061,
-/// and not from the one start kept, which is its end.
+/// Verifies: [EXTENSION] [GS §20] RULES.md D150. The starts a
+/// reachability index drops are not searched. A search to the account no
+/// transfer reaches passes MAX_SEARCH_STATES from every account (54061).
+/// It does not from the one start kept, which is its end.
 #[test]
 fn pruned_starts_are_not_searched() {
     let db = Database::new();

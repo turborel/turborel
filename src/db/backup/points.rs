@@ -6,7 +6,7 @@
 //! holds, so a rescan records again what it finds there and the history
 //! lacks, and marks gone what the history has and it does not.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::chain::{backup_ids, manifest_of};
 use crate::backup::history::{BackupEntry, BackupState, Entry, SegmentEntry};
@@ -31,14 +31,15 @@ pub struct Rescanned {
 }
 
 impl Database {
-    /// \[EXTENSION\] Makes restore point `name`: its record logged and
-    /// synced, and the history noting it (RULES.md D164). Its position.
+    /// \[EXTENSION\] Makes restore point `name`. Its record is logged and
+    /// synced, and the history notes it (RULES.md D164). Returns its
+    /// position.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if the database has no log, or a restore point of the
-    /// name was made before; -915 if the log cannot take it, or the record
-    /// cannot be synced.
+    /// name was made before. SQLCODE -915 if the log cannot take it, or the
+    /// record cannot be synced.
     pub fn create_restore_point(&self, name: &str) -> Result<Lsn> {
         let made = self.backup_history()?.iter().any(|e| point_named(e, name));
         if made {
@@ -59,12 +60,12 @@ impl Database {
 
     /// \[EXTENSION\] Records again what the target at `location` holds and
     /// the history lacks, and marks gone what it has and the target does
-    /// not (RULES.md D166): see the module's documentation.
+    /// not (RULES.md D166), as the module says.
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 (SQLSTATE TBB01) if a manifest is damaged; the
-    /// target's; -915 if the history cannot be written.
+    /// SQLCODE -916 (SQLSTATE TBB01) if a manifest is damaged. SQLCODE -915
+    /// if the history cannot be written. Else as the target fails.
     pub fn rescan_target(&self, location: &str) -> Result<Rescanned> {
         let target = self.open_target(location)?;
         let at = target.location();
@@ -72,8 +73,8 @@ impl Database {
         let history = self.backup_history()?;
         let mut done = Rescanned::default();
         let held = backup_ids(&*target)?;
-        let known: BTreeSet<String> = history.iter().filter_map(|e| completed_at(e, &at)).collect();
-        for id in held.iter().filter(|id| !known.contains(*id)) {
+        let known = completed_now(&history, &at);
+        for id in held.iter().filter(|id| !known.contains_key(*id)) {
             let m = manifest_of(&target, id, &reading)?;
             let entry = BackupEntry {
                 id: m.id,
@@ -92,7 +93,7 @@ impl Database {
             self.record_history(Entry::Backup(entry))?;
             done.backups = done.backups.saturating_add(1);
         }
-        for entry in history.iter().filter_map(|e| completed_entry(e, &at)).filter(|b| !held.contains(&b.id)) {
+        for entry in known.values().copied().filter(|b| !held.contains(&b.id)) {
             self.record_history(Entry::Backup(BackupEntry { state: BackupState::Gone, ..entry.clone() }))?;
             done.gone = done.gone.saturating_add(1);
         }
@@ -121,8 +122,13 @@ impl Database {
                 }
             }
         }
-        for entry in history.iter().filter_map(|e| archived_entry(e, location)) {
-            let name = segment_name(entry.timeline, entry.first, entry.last);
+        // Each name once, so a segment archived twice is marked removed once.
+        let archived: BTreeMap<String, &SegmentEntry> = history
+            .iter()
+            .filter_map(|e| archived_entry(e, location))
+            .map(|entry| (segment_name(entry.timeline, entry.first, entry.last), entry))
+            .collect();
+        for (name, entry) in archived {
             if crate::backup::decide::went((recorded.contains(&name), found.contains(&name))) {
                 self.record_history(Entry::Removed(SegmentEntry { wall, ..entry.clone() }))?;
                 done.removed = done.removed.saturating_add(1);
@@ -140,18 +146,26 @@ fn point_named(entry: &Entry, name: &str) -> bool {
     }
 }
 
-/// The id of the backup `entry` records completed to `location`, if it
-/// does.
-fn completed_at(entry: &Entry, location: &str) -> Option<String> {
-    completed_entry(entry, location).map(|b| b.id.clone())
-}
-
-/// The backup `entry` records completed to `location`, if it does.
-fn completed_entry<'e>(entry: &'e Entry, location: &str) -> Option<&'e BackupEntry> {
-    match entry {
-        Entry::Backup(b) => ((b.state, b.location.as_str()) == (BackupState::Completed, location)).then_some(b),
-        Entry::Archived(_) | Entry::Removed(_) | Entry::Point { .. } | Entry::Restored { .. } => None,
+/// The backups of `location` whose latest entry in `history` records them
+/// completed, by id. A backup marked gone, or in any other state since, is
+/// not one, so a rescan marks it gone once.
+fn completed_now<'e>(history: &'e [Entry], location: &str) -> BTreeMap<String, &'e BackupEntry> {
+    let mut now = BTreeMap::new();
+    for entry in history {
+        let b = match entry {
+            Entry::Backup(b) => b,
+            Entry::Archived(_) | Entry::Removed(_) | Entry::Point { .. } | Entry::Restored { .. } => continue,
+        };
+        if b.location != location {
+            continue;
+        }
+        if b.state == BackupState::Completed {
+            now.insert(b.id.clone(), b);
+        } else {
+            now.remove(&b.id);
+        }
     }
+    now
 }
 
 /// The segment `entry` records archived to `location`, if it does.

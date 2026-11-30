@@ -1,5 +1,5 @@
 //! The columns of the Information Schema's views that ISO/IEC 9075-11:2006
-//! draft Clause 5 gives beyond ISO/IEC 9075:1992's: an interval type's
+//! draft Clause 5 gives beyond ISO/IEC 9075:1992's. They are an interval type's
 //! fields and leading precision, whether a table is insertable-into and a
 //! column updatable, a temporary table's commit action, a schema's and a
 //! routine's SQL-path, the position in its unique constraint of a column a
@@ -10,13 +10,13 @@ use turborel::db::{Database, Session};
 
 use crate::common::rows;
 
-/// Schema A: table T (K, I of INTERVAL YEAR(3) TO MONTH, S of INTERVAL
-/// SECOND(4, 2)) of a primary key (K, I), and R, whose foreign key
-/// references T's key in the other order; domain D of INTERVAL DAY; views
-/// UV, updatable, and RV, not; global temporary tables GD and GP, ON
-/// COMMIT DELETE and PRESERVE ROWS; function F of an interval parameter and
-/// result, procedure P; module M of PATH A, LIB; type PERSON. B holds
-/// SELECT on T.
+/// Schema A. It holds table T (K, I of INTERVAL YEAR(3) TO MONTH, S of
+/// INTERVAL SECOND(4, 2)) of a primary key (K, I), and R, whose foreign
+/// key references T's key in the other order. It holds domain D of
+/// INTERVAL DAY, and views UV, updatable, and RV, not. It holds global
+/// temporary tables GD and GP, ON COMMIT DELETE and PRESERVE ROWS. It
+/// holds function F of an interval parameter and result, procedure P,
+/// module M of PATH A, LIB, and type PERSON. B holds SELECT on T.
 fn described() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION LIB").unwrap();
@@ -100,8 +100,8 @@ fn insertable_updatable_and_commit_action_6_50() {
 /// ORDINAL_POSITION is a column's position in its constraint, a foreign
 /// key's too, and POSITION_IN_UNIQUE_CONSTRAINT the position in the
 /// referenced key of the column each referencing column references, null
-/// of a key's own columns: of F (A, B) REFERENCES W (Y, X) over UNIQUE
-/// (X, Y), A is 1 and 2, B 2 and 1; the character set SQL_TEXT is of the
+/// of a key's own columns. Of F (A, B) REFERENCES W (Y, X) over UNIQUE
+/// (X, Y), A is 1 and 2, B 2 and 1. The character set SQL_TEXT is of the
 /// repertoire SQL_TEXT.
 #[test]
 fn schema_path_key_positions_and_repertoire_6_28() {

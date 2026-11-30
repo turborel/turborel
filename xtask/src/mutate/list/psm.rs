@@ -1,9 +1,9 @@
-//! The mutations of SQL/PSM (RULES.md R-TEST-9): the handler chosen and
-//! where the flow goes after it, what UNDO and a failed statement undo,
-//! LEAVE, WHILE, REPEAT and FOR, a block's cursors, completion conditions
-//! and 45000 of SIGNAL, the stacked diagnostics area, scopes, data access
-//! of nested statements, and where a function that possibly modifies
-//! SQL-data is run and refused.
+//! The mutations of SQL/PSM (RULES.md R-TEST-9) cover the handler chosen
+//! and where the flow goes after it, what UNDO and a failed statement
+//! undo, LEAVE, WHILE, REPEAT and FOR, a block's cursors, completion
+//! conditions and 45000 of SIGNAL, the stacked diagnostics area, scopes,
+//! data access of nested statements, and where a function that possibly
+//! modifies SQL-data is run and refused.
 
 use super::{Mutation, Package};
 
@@ -54,7 +54,7 @@ pub const PSM: [Mutation; 23] = [
         package: Package::Core,
         breaks: "LEAVE of an outer label stops at the innermost compound statement [§14.9 GR1]",
         file: "src/exec/program/run.rs",
-        original: "            (Flow::Leave(label), completion) if label == b.label => Ok((Flow::Next, completion)),",
+        original: "            (Flow::Leave(label), completion) => Ok((if label == b.label { Flow::Next } else { Flow::Leave(label) }, completion)),",
         replacement: "            (Flow::Leave(_), completion) => Ok((Flow::Next, completion)),",
         integration: &["psm_control::labels_leave_and_iterate_14_9"],
         unit: &[],

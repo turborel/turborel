@@ -1,7 +1,8 @@
 //! The mutations of a morsel's runs of one key handed on an entry each
-//! (RULES.md R-TEST-9, D1325): what the morsels' tables tell of their
-//! lookups, which batches are held by their runs, how an entry's first
-//! row is numbered, and the states an entry is given of its run's rows.
+//! (RULES.md R-TEST-9, D1325) cover what the morsels' tables tell of
+//! their lookups, which batches are held by their runs, how an entry's
+//! first row is numbered, and the states an entry is given of its run's
+//! rows.
 
 use super::super::{Mutation, Package};
 
@@ -77,8 +78,8 @@ pub const HANDED_RUNS: [Mutation; 15] = [
         package: Package::Core,
         breaks: "a table that follows runs counts every row as looked up, so it is judged by its rows (RULES.md D1325)",
         file: MORSEL,
-        original: "but the last.\n    table.looked = table.looked.saturating_add(ends.len());",
-        replacement: "but the last.\n    table.looked = table.looked.saturating_add(count);",
+        original: "    // the last.\n    table.looked = table.looked.saturating_add(ends.len());",
+        replacement: "    // the last.\n    table.looked = table.looked.saturating_add(count);",
         integration: &[],
         unit: &[HAND_ON],
     },
