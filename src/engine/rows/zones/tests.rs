@@ -66,7 +66,7 @@ pub(super) fn equal(column: usize, value: i128) -> Conjunction {
 
 /// The first values of the rows `tx` reads of `table` where `conditions`,
 /// judged of the rows the scan gives, as a filter judges them.
-fn found(table: &Arc<RowTable>, tx: u64, conditions: &Conjunction) -> Vec<String> {
+pub(super) fn found(table: &Arc<RowTable>, tx: u64, conditions: &Conjunction) -> Vec<String> {
     let rows = Arc::clone(table).scan_where(tx, &[0], conditions).map(|r| r.unwrap().1);
     rows.filter(|row| conditions.matches(row)).map(|row| row[0].to_string()).collect()
 }
@@ -78,7 +78,7 @@ pub(super) fn reads(table: &RowTable, conditions: &Conjunction, id: RowId) -> bo
 
 /// Has `table` sum up its zones, of rows a reader at or after `horizon`
 /// may read, until none is due.
-fn summed(table: &RowTable, horizon: u64) {
+pub(super) fn summed(table: &RowTable, horizon: u64) {
     while table.maintain(horizon, true).unwrap() {}
 }
 
@@ -329,7 +329,9 @@ fn a_dropped_tables_saved_zones_are_freed() {
 /// encodings, not registered, cannot seal them. Each segment is saved
 /// empty, so the table opened knows none of its zones and sums them up. A
 /// segment malformed, of other columns than the table keeps or sealed
-/// as no encoding reads, is refused as the table opens (SQLCODE -916).
+/// as no encoding reads, is not read as the table opens, which reads no
+/// segment (RULES.md D1496). Read once asked for, it leaves its zones not
+/// known, so a scan reads them, and they are summed up from the rows.
 #[test]
 fn zones_unsealable_or_malformed_are_not_known() {
     let files = files();
@@ -351,8 +353,10 @@ fn zones_unsealable_or_malformed_are_not_known() {
     // more encodings than any pipeline holds.
     for stored in [vec![0_u8, 5, 0, 0, 0, 0, 0, 0, 0], vec![255_u8]] {
         *files.pool.write(files.file, segment).unwrap() = stored;
-        let refused = RowTable::open(&files, meta, &TYPES, TableOptions::default()).err().map(|e| e.code);
-        assert_eq!(refused, Some(Code::Corrupt));
+        let opened = Arc::new(RowTable::open(&files, meta, &TYPES, TableOptions::default()).unwrap());
+        assert!(reads(&opened, &equal(0, -1), 0) && opened.maintenance_due(), "malformed: not known");
+        summed(&opened, u64::MAX);
+        assert!(!reads(&opened, &equal(0, -1), 0), "summed up from the rows");
     }
 }
 

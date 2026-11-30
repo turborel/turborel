@@ -119,6 +119,7 @@ impl RowTable {
             sealing: Arc::clone(&sealing),
             directory: PageId(directory),
             segments: Vec::new(),
+            unread: Vec::new(),
         });
         // A column store table's zones are of its tree's rows alone, so a
         // scan skips the tree's blocks as it does frozen chunks. They are kept

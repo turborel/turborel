@@ -104,23 +104,19 @@ impl DiskAnnMethod {
         let (plugins, metric) = self.plugins(&o, column)?;
         let (pool, file) = self.place.files()?;
         let budget = self.place.budget();
-        let engine = match locator {
-            // [DESIGN] RULES.md D1495. Read on first use.
-            Some(locator) => {
-                let (meta, rerank) = (located(locator, column)?, o.rerank);
-                let tuning = o.tuning;
-                Deferred::later(
-                    meta,
-                    Box::new(move || {
-                        let ann = DiskAnn::open(Arc::clone(&pool), file, meta, (tuning, plugins.clone()), Arc::clone(&budget))?;
-                        DiskEngine::of(ann, column, rerank)
-                    }),
-                )
-            }
-            None => {
-                let layout = Layout { dims: column.dims, degree: o.degree, element: o.element };
-                Deferred::now(DiskEngine::of(DiskAnn::create(pool, file, layout, (o.tuning, plugins), budget)?, column, o.rerank)?)
-            }
+        // [DESIGN] RULES.md D1495. One opened is read on first use.
+        let engine = if let Some(locator) = locator {
+            let (meta, rerank, tuning) = (located(locator, column)?, o.rerank, o.tuning);
+            Deferred::later(
+                meta,
+                Box::new(move || {
+                    let ann = DiskAnn::open(Arc::clone(&pool), file, meta, (tuning, plugins.clone()), Arc::clone(&budget))?;
+                    DiskEngine::of(ann, column, rerank)
+                }),
+            )
+        } else {
+            let layout = Layout { dims: column.dims, degree: o.degree, element: o.element };
+            Deferred::now(DiskEngine::of(DiskAnn::create(pool, file, layout, (o.tuning, plugins), budget)?, column, o.rerank)?)
         };
         let held = Held::new(engine);
         self.place.keep(&held);
