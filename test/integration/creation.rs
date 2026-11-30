@@ -6,13 +6,13 @@
 use std::path::Path;
 
 use turborel::db::{Database, OpenOptions, Opened};
-use turborel::disk::io::OpenMode;
+use turborel::disk::io::{FileSystem, OpenMode};
 use turborel::error::Code;
 use turborel::hash::crc::{CRC32_ISCSI, Crc, CrcParams};
 use turborel::hash::{HashFunction, HashId};
 use turborel::value::Value;
 
-use crate::common::{RunLength, Scramble, Scratch, after_crash, listed, number, os, rows};
+use crate::common::{RunLength, Scramble, Scratch, after_crash, number, os, rows};
 use crate::database::files_at;
 
 /// A CRC of its own name and id, a hash function a plug-in registers.
@@ -50,16 +50,15 @@ fn all_bytes(dir: &Path) -> Vec<u8> {
     let (fs, held) = files_at(dir);
     let (mut all, mut left) = (Vec::new(), vec![dir.to_path_buf()]);
     while let Some(path) = left.pop() {
-        match fs.read_dir(&path) {
-            Ok(entries) => left.extend(entries),
-            Err(_) => {
-                let file = fs.open(&path, OpenMode::ReadOnly).unwrap();
-                let mut bytes = vec![0; usize::try_from(file.size().unwrap()).unwrap()];
-                if !bytes.is_empty() {
-                    file.read_exact_at(&mut bytes, 0).unwrap();
-                }
-                all.extend(bytes);
+        if let Ok(entries) = fs.read_dir(&path) {
+            left.extend(entries);
+        } else {
+            let file = fs.open(&path, OpenMode::ReadOnly).unwrap();
+            let mut bytes = vec![0; usize::try_from(file.size().unwrap()).unwrap()];
+            if !bytes.is_empty() {
+                file.read_exact_at(&mut bytes, 0).unwrap();
             }
+            all.extend(bytes);
         }
     }
     drop(held);
@@ -75,19 +74,20 @@ fn all_bytes(dir: &Path) -> Vec<u8> {
 fn a_database_keeps_the_formats_it_was_created_with() {
     let scratch = Scratch::new("creation-formats");
     let dir = scratch.path("db");
-    let (db, opened) = open(&dir, |db| {
-        db.register_hash_function(plugged()).unwrap();
-        db.set_setting("STORAGE.PAGE_BYTES", &number(16384)).unwrap();
-        db.set_setting("STORAGE.CHECKSUM", &text("test-crc")).unwrap();
-        db.set_setting("LOG.SEGMENT_BYTES", &number(8192)).unwrap();
-    })
-    .unwrap();
-    assert_eq!(opened, Opened::Created);
+    // Its log is counted through the file system it is open in, before a
+    // close's checkpoint lets the older segments go.
+    let fs = after_crash();
+    let db = Database::new();
+    db.register_hash_function(plugged()).unwrap();
+    db.set_setting("STORAGE.PAGE_BYTES", &number(16384)).unwrap();
+    db.set_setting("STORAGE.CHECKSUM", &text("test-crc")).unwrap();
+    db.set_setting("LOG.SEGMENT_BYTES", &number(8192)).unwrap();
+    assert_eq!(db.open_files(&fs, &dir, &OpenOptions::default()).unwrap(), Opened::Created);
     fill(&db);
+    let segments = fs.read_dir(&dir.join("log")).unwrap().len();
+    assert!(segments > 2, "segments of 8 KiB: {segments}");
     db.close().unwrap();
     drop(db);
-    let segments = listed(&dir, &dir.join("log")).len();
-    assert!(segments > 2, "segments of 8 KiB: {segments}");
 
     assert_eq!(open(&dir, |_| {}).err().map(|e| e.code), Some(Code::Api), "TEST-CRC is not registered");
     let (db, opened) = open(&dir, |db| db.register_hash_function(plugged()).unwrap()).unwrap();
