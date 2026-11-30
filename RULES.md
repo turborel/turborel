@@ -31150,7 +31150,8 @@ the copies' pinned ones, and the log as before. The archive's floor
 <drop copy statement> ::= DROP DATABASE COPY <character string literal>
 ```
 
-The literal is the copy's directory, on the same store. No copy point
+The literal is the copy's directory, on the same store, and a relative
+one is beside the database's directory, in its parent. No copy point
 is the log's end, after a checkpoint. A timestamp string is read as a
 TIMESTAMP literal's, in UTC unless it writes a time zone. Both run by
 the database's owner alone (SQLCODE -104), outside a transaction
