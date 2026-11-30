@@ -10,7 +10,7 @@ use std::time::Duration;
 use turborel::debugger::{Action, Event, Kind, Reason};
 use turborel::error::SqlState;
 
-use crate::debugger::{defined, int, keys, named, paused, resumed, target, top, value};
+use crate::common::debugged::{defined, int, keys, named, paused, resumed, target, top, value};
 
 /// Verifies: [EXTENSION] RULES.md D1477, D1011. A breakpoint whose
 /// condition is false pauses nothing. The target runs to its end with no

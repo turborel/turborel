@@ -1,6 +1,7 @@
 //! Fixtures and helpers shared by the integration tests.
 
 mod altered;
+pub mod debugged;
 mod dynamic;
 mod encodings;
 mod fixtures;

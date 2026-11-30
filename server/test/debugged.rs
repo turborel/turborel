@@ -11,8 +11,8 @@ use std::time::Duration;
 use turborel::catalog::QualifiedName;
 use turborel_client::debug::{Action, Event, Kind, Reason};
 
+use crate::common::debugged::{COMES, defined, paused, running, value};
 use crate::common::{start, state};
-use crate::debugging::{COMES, defined, paused, running, value};
 
 /// The procedure P of ANN's schema.
 fn p() -> QualifiedName {

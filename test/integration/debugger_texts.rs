@@ -9,7 +9,7 @@ use turborel::debugger::{Action, Kind};
 use turborel::error::Code;
 use turborel::value::Value;
 
-use crate::debugger::{defined, named, paused, resumed, target, top};
+use crate::common::debugged::{defined, named, paused, resumed, target, top};
 
 /// The values of the one column of `query` in `s`, null as none.
 fn texts(s: &Session, query: &str) -> Vec<Option<String>> {

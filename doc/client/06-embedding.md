@@ -1466,6 +1466,66 @@ fn main() -> Result<(), turborel::error::SqlError> {
 }
 ```
 
+## Debugging routines
+
+A session debugs another session of the same database as a debugger
+connection does ([Debugging Routines](../user/11-debugging.md)).
+`Session::debug_target` gives what another session attaches by, and
+`Session::attach` gives a `Debugger`. Its calls are the client
+library's, without the connection. `break_at` sets a breakpoint by line,
+and `text` gives the routine's text, which lines count in. `wait` gives
+the next event, waiting at most the time it is given. Each pause has a
+number, from 1, and `resume` names the pause it answers, so a word to a
+pause that has ended is refused. A breakpoint's condition is judged by
+the target where it is hit, and pauses nothing where it is not true.
+`detach` lets the target go at once, as dropping the `Debugger` does.
+
+The target runs on a thread of its own, as a paused session waits for
+its debugger.
+
+```rust
+use std::sync::mpsc::channel;
+use std::time::Duration;
+
+use turborel::catalog::QualifiedName;
+use turborel::db::Database;
+use turborel::debugger::{Action, Event, Kind};
+
+fn main() -> Result<(), turborel::error::SqlError> {
+    let db = Database::new();
+    db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)")?;
+    let app = db.session("APP");
+    app.run("CREATE PROCEDURE ADD_ONE (IN X INTEGER) MODIFIES SQL DATA\nBEGIN\n  INSERT INTO T VALUES (X);\nEND")?;
+    app.run("COMMIT")?;
+    let (told, heard) = channel();
+    let (go, word) = channel::<()>();
+    let other = db.clone();
+    let target = std::thread::spawn(move || -> turborel::error::Result<()> {
+        let s = other.session("APP");
+        told.send(s.debug_target()).ok();
+        word.recv().ok();
+        s.run("CALL ADD_ONE (1)")?;
+        s.run("CALL ADD_ONE (7)")?;
+        s.run("COMMIT")
+    });
+    let Ok(t) = heard.recv() else { return Ok(()) };
+    let debugger = app.attach(&t)?;
+    let name = QualifiedName { auth: "APP".into(), ident: "ADD_ONE".into() };
+    let (_, text) = debugger.text(&app, (Kind::Procedure, &name))?;
+    assert_eq!(text.lines().nth(2), Some("  INSERT INTO T VALUES (X);"));
+    debugger.break_at(&app, (Kind::Procedure, &name), 3, Some("X > 5"))?;
+    go.send(()).ok();
+    // The CALL of 1 passes by, and the CALL of 7 pauses.
+    if let Some(Event::Paused(paused)) = debugger.wait(Duration::from_secs(10))? {
+        assert_eq!((paused.number, paused.failed.as_deref()), (1, None));
+        debugger.resume(paused.number, Action::Continue)?;
+    }
+    target.join().ok().transpose()?;
+    debugger.detach();
+    Ok(())
+}
+```
+
 ## See also
 
 [The Client Library](03-library.md) tells how to connect to a server
