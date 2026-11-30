@@ -113,6 +113,13 @@ fn noted(s: &Signalled, within: Option<Duration>) -> Result<()> {
 /// `read_exact`'s too, rather than being asked again by the standard
 /// library's loop with the whole limit. A stream not bounded here is asked
 /// again as it is.
+///
+/// MC/DC of `patiently`'s two decisions, a limit set here and the time
+/// left differing from it, and a limit set here and a wait shortened
+/// (R-TEST-8). A bounded stream's first call is given its whole limit and
+/// its calls made again the time left. An unbounded stream is never
+/// bounded. A bounded stream no signal interrupts is bounded once alone,
+/// its limit never put back, as no wait was shortened.
 #[test]
 fn a_stream_interrupted_waits_the_time_left() {
     let mut patient = Patient::bounded(Signalled::new(2), noted, Some(LIMIT)).unwrap();
@@ -135,4 +142,7 @@ fn a_stream_interrupted_waits_the_time_left() {
     assert_eq!(unbounded.read(&mut buf).unwrap(), 4);
     assert!(unbounded.get_ref().bounds.borrow().is_empty());
     assert!(unbounded.limit().is_none());
+    let mut calm = Patient::bounded(Signalled::new(0), noted, Some(LIMIT)).unwrap();
+    assert_eq!(calm.read(&mut buf).unwrap(), 4);
+    assert_eq!(*calm.get_ref().bounds.borrow(), [Some(LIMIT)], "bounded as it was made, and never again");
 }

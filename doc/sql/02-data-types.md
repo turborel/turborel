@@ -848,6 +848,26 @@ turborel: SQLCODE -301 (SQLSTATE 22001): '12345' is longer than CHARACTER(3) [IS
 turborel: SQLCODE -103 (SQLSTATE 42000): CAST of NUMERIC(1,0) to BINARY(8) is not valid [ISO/IEC 9075-2:2023 §6.13 SR7] (at character 7)
 ```
 
+A string CAST to an exact type is read exactly, each of its digits kept.
+One of more whole digits than 38, the most an exact type holds, is out
+of range, SQLSTATE 22003, however near to the range the approximate
+number nearest it is. One written with an exponent is an approximate
+literal, whose value is an approximate number, and it is CAST as that
+number is [ISO/IEC 9075-2:2023 §5.3 GR8, §6.13 GR8b].
+
+```sql
+VALUES CAST('99999999999999999999999999999999999999' AS NUMERIC(38,0));
+VALUES CAST('100000000000000000000000000000000000000' AS NUMERIC(38,0));
+```
+
+```
+
+----------------------------------------
+ 99999999999999999999999999999999999999
+(1 row)
+turborel: SQLCODE -301 (SQLSTATE 22003): '100000000000000000000000000000000000000' has more whole digits than an exact number holds [ISO/IEC 9075-2:2023 §6.13 GR8b ii, GR8a ii]
+```
+
 A string CAST to a shorter character type is cut to its length, the
 statement completing with the warning 01004 if a character cut is not
 a space. A binary string CAST to a shorter binary type is cut, with the

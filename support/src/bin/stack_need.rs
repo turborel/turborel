@@ -68,7 +68,8 @@ fn fits(case: &str, bytes: usize) -> bool {
 fn measure() -> ExitCode {
     let mut most = (0_usize, "");
     for case in names() {
-        let need = if fits(case, MOST) { least(case) } else { MOST };
+        let fit = fits(case, MOST);
+        let need = if fit { least(case) } else { MOST };
         println!("{case}\t{} KiB{}", kib(need), if need >= MOST { " or more" } else { "" });
         if need > most.0 {
             most = (need, case);
@@ -86,12 +87,14 @@ fn kib(bytes: usize) -> usize {
 /// The least stack, to `STEP`, on which `case` runs, of `LEAST` at least.
 fn least(case: &str) -> usize {
     let (mut fails, mut runs) = (LEAST.saturating_sub(STEP), MOST);
-    if fits(case, LEAST) {
+    let fit = fits(case, LEAST);
+    if fit {
         return LEAST;
     }
     while runs.saturating_sub(fails) > STEP {
         let mid = fails.saturating_add(runs.saturating_sub(fails).checked_div(2).unwrap_or(0));
-        if fits(case, mid) { runs = mid } else { fails = mid }
+        let fit = fits(case, mid);
+        if fit { runs = mid } else { fails = mid }
     }
     runs
 }

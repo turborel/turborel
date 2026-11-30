@@ -59,6 +59,11 @@ fn literals_no_exact_number_holds() {
 /// of the maximum precision is exact, and an approximate literal is the
 /// approximate number of its value, as for any target.
 ///
+/// MC/DC of the refusal's decision, of an exact target, no exponent and
+/// more whole digits than 38 (R-TEST-8). Each pair differs in one
+/// condition and its outcome: 39 digits for an exact target and for any
+/// number, 39 digits with and without an exponent, and 38 digits and 39.
+///
 /// Regression test (R-TEST-7). Without the fix 39 digits were read as the
 /// double nearest them, which an exact type of 38 digits may hold.
 #[test]
@@ -72,6 +77,10 @@ fn text_for_an_exact_target_is_read_exactly() {
     }
     assert!(matches!(exact_numeric_literal("1E38"), Ok(Value::Approx(_))));
     assert_eq!(state("1 E38"), "22018");
+    let ten = format!("1{}", "0".repeat(38));
+    assert!(numeric_literal(&ten).is_ok(), "39 digits are a number, read for any target");
+    assert!(matches!(exact_numeric_literal(&format!("{ten}E0")), Ok(Value::Approx(_))), "an exponent makes it approximate");
+    assert!(exact_numeric_literal(&most).is_ok(), "38 digits are in range");
 }
 
 /// The digits of `t` without underscores, as the reading that made text

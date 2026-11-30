@@ -215,7 +215,8 @@ fn views() -> Deep {
     let mut made = 0_usize;
     for k in 1..=EXPANDED {
         let under = format!("V{}", k.saturating_sub(1));
-        if s.run(&format!("CREATE VIEW V{k} AS {}", query(depth, &under))).is_err() {
+        let created = s.run(&format!("CREATE VIEW V{k} AS {}", query(depth, &under)));
+        if created.is_err() {
             break;
         }
         made = k;
@@ -255,7 +256,8 @@ fn deep_functions(body: impl Fn(usize) -> String) -> Deep {
     let mut made = 0_usize;
     for k in 1..=EXPANDED {
         let sql = format!("CREATE FUNCTION F{k} (X INTEGER) RETURNS INTEGER CONTAINS SQL RETURN {}", body(k));
-        if s.run(&sql).is_err() || drained(&s, &format!("SELECT F{k}(ID) FROM T")).is_err() {
+        let invoked = s.run(&sql).and_then(|_| drained(&s, &format!("SELECT F{k}(ID) FROM T")));
+        if invoked.is_err() {
             break;
         }
         made = k;
@@ -298,12 +300,14 @@ fn found(nested: impl Fn(usize) -> String, most: usize) -> Deep {
     let db = tables();
     let s = db.session("APP");
     let (mut ok, mut failed) = (0_usize, most);
-    if drained(&s, &nested(most)).is_ok() {
+    let shallow = drained(&s, &nested(most));
+    if shallow.is_ok() {
         return Deep { db, user: "APP", statements: vec![nested(most)], refused: None };
     }
     while failed.saturating_sub(ok) > 1 {
         let mid = ok.saturating_add(failed.saturating_sub(ok).checked_div(2).unwrap_or(0));
-        if drained(&s, &nested(mid)).is_ok() { ok = mid } else { failed = mid }
+        let ran = drained(&s, &nested(mid));
+        if ran.is_ok() { ok = mid } else { failed = mid }
     }
     let code = drained(&s, &nested(failed)).unwrap_err().code;
     drop(s);
