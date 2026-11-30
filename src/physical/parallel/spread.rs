@@ -36,8 +36,8 @@ const ROW_RETURNED: f64 = 1.0;
 /// It is none unless EXECUTOR.SPREAD_MEMBERS asks some and a server gave
 /// the database its group's members (`Database::set_spreader`).
 pub(super) fn members(db: &State, stream: &Plan, (rows, degree): (usize, usize)) -> usize {
-    let asked = db.settings.count(EXECUTOR_SPREAD_MEMBERS);
-    if asked == 0 || db.jobs.spreading().get().is_none() {
+    let asked = asked(db);
+    if asked == 0 {
         return 0;
     }
     let morsels = rows.div_ceil(db.settings.count(EXECUTOR_MORSEL_ROWS).max(1));
@@ -48,6 +48,16 @@ pub(super) fn members(db: &State, stream: &Plan, (rows, degree): (usize, usize))
     .max(1);
     let returned = piped(stream).unwrap_or_else(|| cost_of(rows)).max(1.0_f64) * ROW_RETURNED;
     asked.min(worth((cost_of(rows), returned), (degree, workers))).min(morsels.saturating_sub(degree).div_euclid(workers))
+}
+
+/// The members EXECUTOR.SPREAD_MEMBERS asks, if a server gave the
+/// database its group's members, or none.
+fn asked(db: &State) -> usize {
+    let asked = db.settings.count(EXECUTOR_SPREAD_MEMBERS);
+    if asked == 0 || db.jobs.spreading().get().is_none() {
+        return 0;
+    }
+    asked
 }
 
 /// The members worth `⌊d·c / (w·r)⌋` of a part whose morsels cost `read`
@@ -89,10 +99,46 @@ fn ends(plan: &Plan) -> bool {
     matches!(plan, Plan::Aggregate { .. } | Plan::Distinct { .. } | Plan::Sort { .. } | Plan::Window { .. } | Plan::SetOp { .. })
 }
 
-// Unit tests of the members a part is worth (RULES.md R-TEST-1).
+// Unit tests of the members a part asks and is worth (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
-    use super::worth;
+    use std::sync::Arc;
+
+    use super::{asked, worth};
+    use crate::catalog::MemoryCatalog;
+    use crate::db::State;
+    use crate::error::{Code, Result, SqlError};
+    use crate::parts::{Member, PartLink, Spreader};
+    use crate::value::{Decimal, Value};
+
+    /// A spreader of no members, which a part only asks is there.
+    struct Nobody;
+
+    impl Spreader for Nobody {
+        fn members(&self) -> Vec<Member> {
+            Vec::new()
+        }
+
+        fn open(&self, _: Member) -> Result<Box<dyn PartLink>> {
+            Err(SqlError::new(Code::Api, "[DESIGN] no member"))
+        }
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D1517 (MC/DC). A part asks the
+    /// members EXECUTOR.SPREAD_MEMBERS sets only of a database a server gave
+    /// its group's members. With a spreader, the setting at zero asks none
+    /// and at two asks two, so the setting decides. At two, taking the
+    /// spreader away asks none, so the spreader decides.
+    #[test]
+    fn a_part_asks_members_only_if_set_and_a_server_gave_them() {
+        let mut st = State::with_builtins(Box::new(MemoryCatalog::default()));
+        st.jobs.spreading().set(Some(Arc::new(Nobody)));
+        assert_eq!(asked(&st), 0, "none set");
+        st.settings.set("EXECUTOR.SPREAD_MEMBERS", Some(&Value::Exact(Decimal::new(2, 0)))).unwrap();
+        assert_eq!(asked(&st), 2, "two set and a spreader");
+        st.jobs.spreading().set(None);
+        assert_eq!(asked(&st), 0, "no spreader");
+    }
 
     /// Verifies: [EXTENSION] RULES.md D1518. A part whose rows given back
     /// cost what reading them costs is worth no member; one keeping a
