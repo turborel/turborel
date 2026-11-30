@@ -1,4 +1,5 @@
-//! \[EXTENSION\] The routine debugger (RULES.md D1003 to D1014). One
+//! \[EXTENSION\] The routine debugger (RULES.md D1003 to D1014, D1475 to
+//! D1479). One
 //! session, the debugger, attached to another, its target, stops the
 //! target's SQL-invoked procedures, functions and triggered actions at
 //! breakpoints, steps through their statements and reads their call stack,
@@ -10,19 +11,24 @@
 //! its statements begins (`exec/program/debug.rs`). With no debugger
 //! attached that is one load and one branch. Attached, each run of a
 //! program is a frame on the link's stack (`tracked.rs`), and a statement
-//! that a breakpoint or a step stops at pauses its session. The frames are
-//! taken as they are, and the debugger is told. The session waits for the
-//! debugger's word, its cancellation, or DEBUGGER.PAUSE_TIMEOUT_MS, after
-//! which it goes on by itself, so no lock it holds is held for ever.
+//! that a breakpoint or a step stops at pauses its session. A breakpoint's
+//! condition is judged first, on the target's own thread in its frame, so
+//! a false one pauses nothing (`judged.rs`, RULES.md D1477). The frames
+//! are taken as they are, the pause is numbered, and the debugger is told.
+//! The session waits for the debugger's word to that pause, its
+//! cancellation, or DEBUGGER.PAUSE_TIMEOUT_MS, after which it goes on by
+//! itself, so no lock it holds is held for ever.
 //!
 //! The session's side, which attaches, sets breakpoints, steps and waits
 //! for an event, is `db/debugging.rs`.
 
+mod judged;
 mod link;
 mod tracked;
 
+pub(crate) use judged::{condition_of, judged, leaf};
 pub use link::Link;
-pub(crate) use link::refused;
+pub(crate) use link::{Hit, refused};
 pub(crate) use tracked::{Tracked, may_debug};
 
 use crate::catalog::QualifiedName;
@@ -129,8 +135,16 @@ pub enum Reason {
 /// A session paused, with why, and its frames, the outermost first.
 #[derive(Debug, Clone)]
 pub struct Paused {
+    /// \[DESIGN\] Its number, from 1, counted by the link of its debugger.
+    /// A resume names the pause it answers by it, so a word meant for one
+    /// pause never lets a later one go (RULES.md D1478).
+    pub number: u64,
     /// Why it paused.
     pub reason: Reason,
+    /// \[DESIGN\] Of a pause at a breakpoint whose condition could not be
+    /// judged, the error judging it raised. The target pauses so its
+    /// debugger can see why (RULES.md D1477).
+    pub failed: Option<String>,
     /// Its call stack, the outermost first, the paused statement's frame
     /// last.
     pub frames: Vec<Frame>,
@@ -175,6 +189,7 @@ pub struct Breakpoint {
     /// begins.
     pub(crate) span: (usize, usize),
     /// A `<search condition>` over the frame's parameters and variables,
-    /// if given. It pauses only where that is true (RULES.md D1009).
+    /// if given. It pauses only where that is true, judged at the hit in
+    /// the target's frame (RULES.md D1477).
     pub condition: Option<String>,
 }

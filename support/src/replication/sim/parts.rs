@@ -199,6 +199,7 @@ impl Watch for SimWatch {
             ReplicaEvent::Recovering | ReplicaEvent::Recovered { .. } | ReplicaEvent::Reconfigured { .. } => Ok(()),
             ReplicaEvent::FrameRefused { from, why } => Err(format!("replica {} refused a frame from {}: {why}", self.id.0, from.0)),
             ReplicaEvent::AppendRefused => Err(format!("replica {} refused an append while serving", self.id.0)),
+            ReplicaEvent::Foreign { at } => Err(format!("replica {} was refused, its log another group's from {}", self.id.0, at.0)),
         };
         if let Err(why) = found {
             world.fail(&why);

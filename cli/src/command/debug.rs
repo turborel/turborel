@@ -38,6 +38,13 @@ pub enum DebugCommand {
     Interrupt,
     /// `\debug stack`.
     Stack,
+    /// `\debug text KIND NAME`, the text of a routine or a trigger.
+    Text {
+        /// What the name names.
+        kind: Kind,
+        /// The routine's or the trigger's name, as typed.
+        name: String,
+    },
     /// `\debug wait [SECONDS]`, the next event, waited for at most so
     /// long, without limit if not given.
     Wait(Option<Duration>),
@@ -56,7 +63,7 @@ const BEFORE_CONDITION: usize = 4;
 pub fn debug(args: &[String], line: &str) -> Result<DebugCommand, String> {
     let (word, rest) = args
         .split_first()
-        .ok_or("\\debug takes a word: id, attach, detach, break, clear, breakpoints, step, continue, interrupt, stack or wait")?;
+        .ok_or("\\debug takes a word: id, attach, detach, break, clear, breakpoints, step, continue, interrupt, stack, text or wait")?;
     let none = |found: DebugCommand| if rest.is_empty() { Ok(found) } else { Err(format!("\\debug {word} takes no arguments")) };
     match word.to_ascii_lowercase().as_str() {
         "id" => none(DebugCommand::Id),
@@ -71,6 +78,10 @@ pub fn debug(args: &[String], line: &str) -> Result<DebugCommand, String> {
         "continue" => none(DebugCommand::Resume(Action::Continue)),
         "interrupt" => none(DebugCommand::Interrupt),
         "stack" => none(DebugCommand::Stack),
+        "text" => match rest {
+            [kind, name] => kind_of("text", kind).map(|kind| DebugCommand::Text { kind, name: name.clone() }),
+            [] | [_] | [_, _, _, ..] => Err("\\debug text takes procedure, function or trigger, and a name".to_owned()),
+        },
         "wait" => match rest {
             [] => Ok(DebugCommand::Wait(None)),
             [within] => seconds(within).map(|s| DebugCommand::Wait(Some(s))),
@@ -118,12 +129,17 @@ fn breakpoint(rest: &[String], condition: Option<String>) -> Result<DebugCommand
     let [kind, name, line, ..] = rest else {
         return Err("\\debug break takes procedure, function or trigger, a name and a line".to_owned());
     };
-    let kind = match kind.to_ascii_lowercase().as_str() {
-        "procedure" => Kind::Procedure,
-        "function" => Kind::Function,
-        "trigger" => Kind::Trigger,
-        other => return Err(format!("\\debug break takes procedure, function or trigger, not {other}")),
-    };
+    let kind = kind_of("break", kind)?;
     let line = line.parse().ok().filter(|l| *l > 0).ok_or_else(|| format!("{line} is no line"))?;
     Ok(DebugCommand::Break { kind, name: name.clone(), line, condition })
+}
+
+/// The kind `typed` of what `\debug word` names.
+fn kind_of(word: &str, typed: &str) -> Result<Kind, String> {
+    match typed.to_ascii_lowercase().as_str() {
+        "procedure" => Ok(Kind::Procedure),
+        "function" => Ok(Kind::Function),
+        "trigger" => Ok(Kind::Trigger),
+        other => Err(format!("\\debug {word} takes procedure, function or trigger, not {other}")),
+    }
 }

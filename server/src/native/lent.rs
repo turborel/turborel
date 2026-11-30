@@ -8,7 +8,9 @@
 //! from its own cache. The connection's home waits on as long as
 //! `waiting::HOME_WAITED`, its permit given up once `WAITED` has passed
 //! (RULES.md D842). The connection's task reads a request that comes later
-//! through the runtime, and lends the session and wire again.
+//! through the runtime, and lends the session and wire again. No worker
+//! waits on the client of a connection attached as a debugger, whose task
+//! waits for its target's events beside its requests (RULES.md D1476).
 //!
 //! The worker takes a request that has come whole behind the one answered
 //! at once, and its replies join the last one's in one write (RULES.md
@@ -75,15 +77,29 @@ struct MayWait {
     homed: bool,
     /// The wire is read apart from the runtime (`Wire::is_direct`).
     direct: bool,
+    /// Whether the connection hears a debugger's events too.
+    hears: Hears,
+}
+
+/// What a connection hears between its requests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Hears {
+    /// Its client's next request alone.
+    Requests,
+    /// The events of the session it debugs too (`Held::debugging`).
+    Events,
 }
 
 impl MayWait {
     /// Whether the worker waits. A home waits whatever its client's pace,
     /// and any other worker only for a fast client. A statement of another
     /// connection's waiting for a worker does not stop it, since a worker
-    /// waiting holds no permit past `WAITED`.
+    /// waiting holds no permit past `WAITED`. None waits for a debugger's
+    /// client, as a wait on the wire hears no event of its target. The
+    /// connection's task waits for both, so an event that comes while the
+    /// client is idle is sent at once, never after a wait (RULES.md D1476).
     fn allowed(&self) -> bool {
-        (self.fast || self.homed) && self.direct
+        (self.fast || self.homed) && self.direct && self.hears == Hears::Requests
     }
 }
 
@@ -180,7 +196,8 @@ impl Lent {
             Arrived::Left => return Ok(None),
             Arrived::Awaited => {}
         }
-        let may = MayWait { fast: self.fast, homed: running.homed, direct: self.wire.is_direct() };
+        let hears = if self.held.debugging.is_some() { Hears::Events } else { Hears::Requests };
+        let may = MayWait { fast: self.fast, homed: running.homed, direct: self.wire.is_direct(), hears };
         if !may.allowed() {
             return Ok(None);
         }
@@ -461,18 +478,27 @@ impl Running {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D42, D842. A worker waits on its client
-    /// for the next request only while the client is fast, or the worker
-    /// is its home, and the wire is read apart from the runtime. In the
-    /// MC/DC pairs, from fast alone allowed, `fast` false forbids it and
-    /// `homed` true then allows it again. `direct` false alone forbids it.
+    /// Verifies: [DESIGN] RULES.md D42, D842, D1476. A worker waits on its
+    /// client for the next request only while the client is fast, or the
+    /// worker is its home, and the wire is read apart from the runtime, and
+    /// the connection is not attached as a debugger. In the MC/DC pairs,
+    /// from fast alone allowed, `fast` false forbids it and `homed` true
+    /// then allows it again. `direct` false alone forbids it, and hearing
+    /// a debugger's events alone forbids it, of a home and of a fast client
+    /// alike. Without the last, a debugger's home waited up to
+    /// `HOME_WAITED` on the wire with its target's event pending, and this
+    /// test failed.
     #[test]
     fn a_worker_waits_on_a_fast_client_read_directly() {
-        assert!(MayWait { fast: true, homed: false, direct: true }.allowed());
-        assert!(!MayWait { fast: false, homed: false, direct: true }.allowed(), "slow");
-        assert!(MayWait { fast: false, homed: true, direct: true }.allowed(), "a home waits on a slow client");
-        assert!(!MayWait { fast: true, homed: false, direct: false }.allowed(), "through the runtime only");
-        assert!(!MayWait { fast: true, homed: true, direct: false }.allowed(), "a home through the runtime only");
+        let may = |fast, homed, direct, hears| MayWait { fast, homed, direct, hears }.allowed();
+        let (requests, events) = (Hears::Requests, Hears::Events);
+        assert!(may(true, false, true, requests));
+        assert!(!may(false, false, true, requests), "slow");
+        assert!(may(false, true, true, requests), "a home waits on a slow client");
+        assert!(!may(true, false, false, requests), "through the runtime only");
+        assert!(!may(true, true, false, requests), "a home through the runtime only");
+        assert!(!may(false, true, true, events), "no home waits on a debugger's client");
+        assert!(!may(true, false, true, events), "nor any worker on a fast one");
     }
 
     /// Verifies: [DESIGN] RULES.md D231. A request's last replies wait for

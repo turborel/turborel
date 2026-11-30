@@ -11,6 +11,10 @@
 //! runtime's. The runtime would cost two moves between threads at each
 //! request, and two of the socket between the runtime and the thread.
 //!
+//! No worker waits so on a connection attached as a debugger, which its
+//! task waits on for its target's events too (`lent::MayWait`, RULES.md
+//! D1476).
+//!
 //! The wait ends before SERVER.IDLE_TIMEOUT_MS would end the connection, or
 //! SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS while a transaction is active. The
 //! task that takes the client back so ends it as it would have.

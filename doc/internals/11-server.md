@@ -107,7 +107,11 @@ an answered request wakes only the thread that runs it (D42). Over TLS
 the worker drives the encrypted session over the socket itself, and the
 runtime takes the same session back when no worker has it (D230). A
 request that comes later is read by the connection's task through the
-runtime and handed to the home again.
+runtime and handed to the home again. A connection attached as a
+debugger is never read so. A thread blocked in a read hears nothing but
+its client, so the connection's task waits for the request and for the
+debugged session's next event at once, and sends the event as it comes
+(D1476).
 
 ```text
 client -> connection task (runtime)    first request, or a slow client's

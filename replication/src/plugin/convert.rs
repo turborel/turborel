@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use turborel::plugin::payload::replication::consensus::{Event, Input as WireInput, Output as WireOutput};
 use turborel::plugin::payload::replication::{Held, Member as WireMember};
 
-use crate::{Configuration, Input, Lsn, Mark, Member, Output, Recovered, ReplicaEvent, ReplicaId, Role};
+use crate::{Configuration, HandOver, Input, Lsn, Mark, Member, Output, Recovered, ReplicaEvent, ReplicaId, Role};
 
 /// A configuration, as payloads carry it.
 pub fn configuration_to(configuration: &[Member]) -> Vec<WireMember> {
@@ -49,6 +49,7 @@ pub fn input_to(input: Input) -> WireInput {
         Input::Retain(at) => WireInput::Retain(at.0),
         Input::Reconfigure { record, configuration } => WireInput::Reconfigure(record, configuration_to(&configuration)),
         Input::Opened(at) => WireInput::Opened(at.0),
+        Input::HandOver(to) => WireInput::HandOver(to.0),
     }
 }
 
@@ -64,6 +65,7 @@ pub fn input_from(input: WireInput) -> Input {
         WireInput::Retain(at) => Input::Retain(Lsn(at)),
         WireInput::Reconfigure(record, members) => Input::Reconfigure { record, configuration: configuration_from(members) },
         WireInput::Opened(at) => Input::Opened(Lsn(at)),
+        WireInput::HandOver(to) => Input::HandOver(ReplicaId(to)),
     }
 }
 
@@ -87,6 +89,7 @@ pub fn output_to(output: Output) -> WireOutput {
         Output::Epoch { epoch, configuration } => WireOutput::Epoch(epoch, configuration_to(&configuration)),
         Output::Retire => WireOutput::Retire,
         Output::Lease { ticks } => WireOutput::Lease(ticks),
+        Output::HandOver(answer) => handed_to(answer),
         Output::Event(event) => WireOutput::Event(event_to(event)),
     }
 }
@@ -113,6 +116,7 @@ pub fn output_from(output: WireOutput) -> Output {
         WireOutput::Epoch(epoch, members) => Output::Epoch { epoch, configuration: configuration_from(members) },
         WireOutput::Retire => Output::Retire,
         WireOutput::Lease(ticks) => Output::Lease { ticks },
+        WireOutput::Handed(answer, view) => Output::HandOver(handed_from(answer, view)),
         WireOutput::Event(event) => Output::Event(event_from(event)),
     }
 }
@@ -127,6 +131,7 @@ fn event_to(event: ReplicaEvent) -> Event {
         ReplicaEvent::Recovered { view, from } => Event::Recovered(view, from.0),
         ReplicaEvent::Reconfigured { epoch, configuration } => Event::Reconfigured(epoch, configuration_to(&configuration)),
         ReplicaEvent::Removed => Event::Removed,
+        ReplicaEvent::Foreign { at } => Event::Foreign(at.0),
     }
 }
 
@@ -140,6 +145,38 @@ fn event_from(event: Event) -> ReplicaEvent {
         Event::Recovered(view, from) => ReplicaEvent::Recovered { view, from: ReplicaId(from) },
         Event::Reconfigured(epoch, members) => ReplicaEvent::Reconfigured { epoch, configuration: configuration_from(members) },
         Event::Removed => ReplicaEvent::Removed,
+        Event::Foreign(at) => ReplicaEvent::Foreign { at: Lsn(at) },
+    }
+}
+
+/// \[EXTENSION\] The bytes of a hand-over's answers, as protocol 1 carries
+/// them (RULES.md D1490).
+const BEGUN: u8 = 0;
+const NOT_SERVING: u8 = 1;
+const NO_MEMBER: u8 = 2;
+const PRIMARY: u8 = 3;
+const BEHIND: u8 = 4;
+
+/// A hand-over's answer, as an output carries it, with a begun's view.
+fn handed_to(answer: HandOver) -> WireOutput {
+    match answer {
+        HandOver::Begun { view } => WireOutput::Handed(BEGUN, view),
+        HandOver::NotServing => WireOutput::Handed(NOT_SERVING, 0),
+        HandOver::NoMember => WireOutput::Handed(NO_MEMBER, 0),
+        HandOver::Primary => WireOutput::Handed(PRIMARY, 0),
+        HandOver::Behind => WireOutput::Handed(BEHIND, 0),
+    }
+}
+
+/// A hand-over's answer an output carried. A byte of no answer is a
+/// refusal, so a program's mistake begins no view change.
+fn handed_from(answer: u8, view: u64) -> HandOver {
+    match answer {
+        BEGUN => HandOver::Begun { view },
+        NO_MEMBER => HandOver::NoMember,
+        PRIMARY => HandOver::Primary,
+        BEHIND => HandOver::Behind,
+        _ => HandOver::NotServing,
     }
 }
 

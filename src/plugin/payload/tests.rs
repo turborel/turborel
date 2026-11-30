@@ -213,6 +213,7 @@ fn consensus_payloads_cut_short_are_refused() {
         Input::Retain(8),
         Input::Reconfigure(vec![9], members_of.clone()),
         Input::Opened(10),
+        Input::HandOver(11),
     ];
     for i in &inputs {
         assert_eq!(&whole(&written(|out| put_input(out, i)), input), i);
@@ -233,6 +234,7 @@ fn consensus_payloads_cut_short_are_refused() {
         Output::Reach(members_of.clone()),
         Output::Epoch(18, members_of),
         Output::Lease(19),
+        Output::Handed(0, 20),
     ];
     for o in all {
         assert_eq!(whole(&written(|out| put_outputs(out, std::slice::from_ref(&o))), outputs), [o]);
