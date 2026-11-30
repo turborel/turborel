@@ -112,7 +112,7 @@ pub struct World {
     /// Whether the host models databases a seed may make anew.
     pub(super) seeds: bool,
     /// The seeds of replicas crashed, not yet given their databases.
-    seeded: Vec<(usize, Vec<Vec<u8>>)>,
+    pub(super) seeded: Vec<(usize, Vec<Vec<u8>>)>,
     /// The last things the replicas told, and the crashes and starts, each
     /// at its moment. A violation found names them.
     trail: VecDeque<String>,
@@ -161,7 +161,22 @@ impl World {
         let (network, checker, report) = (Network::default(), Checker::default(), Report::default());
         let mut epochs = Epochs::default();
         let _ = epochs.entered(ReplicaId(0), 0, &super::super::group::configuration(&members));
-        World { seed, plan, weather, rng, now: 0, epochs, nodes, network, checker, report, failed: None, seeds: false, seeded: Vec::new(), trail: VecDeque::new() }
+        World {
+            seed,
+            plan,
+            weather,
+            rng,
+            now: 0,
+            epochs,
+            nodes,
+            network,
+            checker,
+            report,
+            failed: None,
+            seeds: false,
+            seeded: Vec::new(),
+            trail: VecDeque::new(),
+        }
     }
 
     /// The run's seed.
@@ -492,11 +507,7 @@ impl World {
         let whole = !self.recovering_any() && !self.epochs.pending_any();
         let lose = self.rng.chance(self.plan.faults.lose_journal) && member && whole;
         let seeding = lose && self.seeds && self.plan.faults.seed > 0 && self.rng.chance(self.plan.faults.seed);
-        let seed = seeding.then(|| {
-            let committed = self.checker.committed();
-            let given = self.rng.below(u64::try_from(committed.len()).unwrap() + 1);
-            committed[..usize::try_from(given).unwrap()].to_vec()
-        });
+        let seed = seeding.then(|| super::seeding::chosen(&mut self.rng, self.checker.committed()));
         let node = &mut self.nodes[index];
         {
             let mut disk = node.disk.lock().unwrap();
@@ -517,23 +528,12 @@ impl World {
         node.up_at = if calm { self.now + 1 } else { self.now + down };
         self.report.crashes += 1;
         let id = node.id;
-        let told = match (&seed, lose) {
-            (Some(records), _) => format!("crashed, its journal lost, seeded with {} records", records.len()),
-            (None, true) => "crashed, its journal lost".to_owned(),
-            (None, false) => "crashed".to_owned(),
-        };
-        self.note(id, &told);
+        self.note(id, &super::seeding::told(seed.as_deref(), lose));
         if let Some(records) = seed {
             self.seeded.push((index, records));
         }
     }
 
-    /// The records replica `index`'s database is seeded with, taken, if its
-    /// last crash seeded it.
-    pub(super) fn take_seed(&mut self, index: usize) -> Option<Vec<Vec<u8>>> {
-        let at = self.seeded.iter().position(|(i, _)| *i == index)?;
-        Some(self.seeded.swap_remove(at).1)
-    }
 
     /// Makes replica `index` again. It gives what its journal holds and the
     /// parts its driver is made of. Its link links its node's setting of
