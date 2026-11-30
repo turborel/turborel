@@ -232,7 +232,9 @@ fn a_crash_between_seal_and_commit() {
     faults.clear();
     assert_eq!(on_disk(&*fs, &dir.join("plugins").join(NAME).join("file")).unwrap(), b"one", "not yet copied");
     drop(db);
-    let (_, host, _) = opened(&after_crash(), &dir);
+    // The database is held while its plug-in reads, as a store's files are
+    // reached only while their database holds them open.
+    let (_db, host, _) = opened(&after_crash(), &dir);
     assert_eq!(got(&host, "file").unwrap(), b"four", "the copy made again as it opened");
 }
 
