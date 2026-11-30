@@ -251,8 +251,8 @@ impl Pipeline {
         // only those of the morsel's branch count any row.
         let counted =
             self.branches.iter().flat_map(|b| &b.steps).filter_map(|s| if let Step::Count(count) = s { Some(count) } else { None });
-        for (count, &rows) in counted.zip(&counts) {
-            count.stepped(rows);
+        for (count, &stepped) in counted.zip(&counts) {
+            count.stepped(stepped);
         }
         Ok(Some(rows))
     }

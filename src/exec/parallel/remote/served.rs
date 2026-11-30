@@ -60,7 +60,9 @@ pub(crate) fn served(db: &State, (part, tx, stop): (CutPart, TxId, &Stop), (mors
                 Ok(None) => {}
                 Ok(Some(Ok(Message::Release(m)))) => {
                     told.skipped.lock().unwrap_or_else(PoisonError::into_inner).insert(m);
-                    *told.released() += 1;
+                    let mut released = told.released();
+                    *released = released.saturating_add(1);
+                    drop(released);
                     told.moved.notify_all();
                 }
                 // Anything else, or the link lost, ends the part.
@@ -155,17 +157,23 @@ fn morsel((part, recounts): (&CutPart, Recounts), m: u32, link: &Arc<dyn PartLin
 /// As reading a large object fails, and SQLCODE -900 of one held inside
 /// another value.
 fn held(row: Row) -> Result<Row> {
-    row.into_iter()
-        .map(|v| match v {
-            Value::Lob(l) if l.inline().is_none() => {
-                let bytes = l.bounded(u64::MAX)?.unwrap_or_default();
-                Ok(Value::Lob(Lob::of_parts(l.kind(), vec![Part::Inline(Arc::from(bytes), l.chars())])))
-            }
-            other if crate::value::any_lob(std::slice::from_ref(&other))? && !matches!(other, Value::Lob(_)) => Err(SqlError::new(
-                Code::Unsupported,
-                "[EXTENSION] a large object held inside another value is read by the member that asked the part",
-            )),
-            other => Ok(other),
-        })
-        .collect()
+    row.into_iter().map(held_value).collect()
+}
+
+/// `v` held whole, as `held` says.
+fn held_value(v: Value) -> Result<Value> {
+    if let Value::Lob(l) = &v {
+        if l.inline().is_some() {
+            return Ok(v);
+        }
+        let bytes = l.bounded(u64::MAX)?.unwrap_or_default();
+        return Ok(Value::Lob(Lob::of_parts(l.kind(), vec![Part::Inline(Arc::from(bytes), l.chars())])));
+    }
+    if crate::value::any_lob(std::slice::from_ref(&v))? {
+        return Err(SqlError::new(
+            Code::Unsupported,
+            "[EXTENSION] a large object held inside another value is read by the member that asked the part",
+        ));
+    }
+    Ok(v)
 }
