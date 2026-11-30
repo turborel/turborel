@@ -24,13 +24,19 @@ use turborel::log::Lsn;
 use turborel::value::Value;
 use turborel_replication::{Driver, GroupLogs, PageDifferences, StateTransfer};
 
+mod actions;
+mod appends;
 mod report;
 
+pub use appends::{AppendsReport, simulate_appends};
 pub use report::DatabaseReport;
+
+use actions::{Action, pick};
 
 use super::super::group::Make;
 use super::{Host, Plan, Plug, Rng, Runner, Violation, serving_primary};
 use crate::database::{contents, number, rows};
+use crate::full::FullDisk;
 use crate::volatile::VolatileFileSystem;
 
 /// The users whose sessions a database's contents are read through.
@@ -46,35 +52,6 @@ const CHECKPOINTS: u32 = 10;
 const READS: u32 = 20;
 /// The most moments a reader on a backup holds its snapshot.
 const READ_MOMENTS: u64 = 60;
-/// The kinds of action the primary's database takes, by weight. They are
-/// insert, update, delete, a statement undone, commit, rollback, a table
-/// defined in a transaction, an index, and a setting.
-const ACTIONS: [(Action, u64); 9] = [
-    (Action::Insert, 14),
-    (Action::Update, 4),
-    (Action::Delete, 2),
-    (Action::Undone, 2),
-    (Action::Commit, 10),
-    (Action::Rollback, 2),
-    (Action::Table, 1),
-    (Action::Index, 1),
-    (Action::Setting, 1),
-];
-
-/// An action of the primary's database.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Action {
-    Insert,
-    Update,
-    Delete,
-    Undone,
-    Commit,
-    Rollback,
-    Table,
-    Index,
-    Setting,
-}
-
 /// Each replica's file system, kept across its crashes, its database while
 /// it is up, and its serving session with a transaction open, with the view
 /// it was opened in. It is a handle, shared with the run's ground.
@@ -87,6 +64,8 @@ struct Kept {
     /// Each replica's file system, which loses what was not synced when
     /// the replica crashes.
     systems: Vec<Arc<VolatileFileSystem>>,
+    /// Each replica's file system as its database sees it, which fills.
+    disks: Vec<Arc<FullDisk>>,
     databases: Vec<Option<Database>>,
     open: Vec<Option<(Session, u64)>>,
     /// A reader on each backup's database, holding its snapshot until a
@@ -133,8 +112,8 @@ impl Host for Files {
             let mut kept = self.kept();
             kept.opened += u64::from(kept.systems.len() > index);
             kept.grown(index);
-            let system: Arc<VolatileFileSystem> = Arc::clone(&kept.systems[index]);
-            system
+            let disk: Arc<FullDisk> = Arc::clone(&kept.disks[index]);
+            disk
         };
         let db = Database::new();
         let holds = open_following(&db, &fs, driver).map_err(|e| format!("replica {}: its database did not open: {e}", index + 1))?;
@@ -163,8 +142,14 @@ impl Host for Files {
     fn transfer(&mut self, index: usize) -> Arc<dyn StateTransfer> {
         let mut kept = self.kept();
         kept.grown(index);
-        let system: Arc<VolatileFileSystem> = Arc::clone(&kept.systems[index]);
-        Arc::new(PageDifferences::new(system, Path::new(DIR)))
+        let disk: Arc<FullDisk> = Arc::clone(&kept.disks[index]);
+        Arc::new(PageDifferences::new(disk, Path::new(DIR)))
+    }
+
+    fn filled(&mut self, index: usize, full: bool) {
+        let mut kept = self.kept();
+        kept.grown(index);
+        kept.disks[index].fill(full);
     }
 }
 
@@ -172,7 +157,10 @@ impl Kept {
     /// Grown to hold replica `index`.
     fn grown(&mut self, index: usize) {
         while self.systems.len() <= index {
-            self.systems.push(Arc::new(VolatileFileSystem::new()));
+            let system = Arc::new(VolatileFileSystem::new());
+            let seen: Arc<dyn FileSystem> = system.clone();
+            self.disks.push(Arc::new(FullDisk::over(seen)));
+            self.systems.push(system);
             self.databases.push(None);
             self.open.push(None);
             self.readers.push(None);
@@ -554,19 +542,6 @@ fn open_following(db: &Database, fs: &Arc<dyn FileSystem>, driver: &Arc<Driver>)
     db.set_setting("CHECKPOINT.AFTER_CHANGES", &number(i64::MAX))?;
     db.set_log_storage(Box::new(GroupLogs::of(Arc::clone(driver))))?;
     db.open_following(fs, Path::new(DIR), &OpenOptions::default())
-}
-
-/// An action at random, by the weights of `ACTIONS`.
-fn pick(rng: &mut Rng) -> Action {
-    let total: u64 = ACTIONS.iter().map(|&(_, weight)| weight).sum();
-    let mut left = rng.below(total);
-    for (action, weight) in ACTIONS {
-        if left < weight {
-            return action;
-        }
-        left -= weight;
-    }
-    Action::Insert
 }
 
 /// Runs `plan` from `seed` with real databases, each replica made by

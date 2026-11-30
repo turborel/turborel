@@ -20,6 +20,7 @@ mod common;
 
 mod contract;
 mod databases;
+mod disk_full;
 mod driver;
 mod engines;
 mod frames;

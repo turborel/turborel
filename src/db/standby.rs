@@ -283,6 +283,7 @@ impl Standby for Database {
     }
 
     fn retire(&self) -> Result<()> {
+        self.mark_retired();
         self.snapshot()?.tx.hold(Some(Held::Retired));
         Ok(())
     }

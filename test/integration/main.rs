@@ -184,6 +184,7 @@ mod filter;
 mod first_groups;
 mod fixed_length_limits;
 mod following;
+mod following_disk_full;
 mod formatted_casts;
 mod fulltext;
 mod fulltext_index;
