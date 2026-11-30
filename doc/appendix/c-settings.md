@@ -344,7 +344,7 @@ Each is described in a sentence.
 - SERVER.LOB_INLINE_BYTES. The longest large object, in octets, a result sends whole; a longer one is sent by its locator, which the client reads a chunk at a time.
 - SERVER.LOGIN_DELAY_MS. The longest, in milliseconds, a login waits after failed ones from its client's address. Zero means no wait.
 - SERVER.LOGIN_TIMEOUT_MS. The milliseconds a connection has, from when it is taken, to begin TLS and authenticate, the two together, before it is closed. Zero means no limit.
-- SERVER.MAX_CONNECTIONS. Connections the server takes at once, at most. A user's CONNECTION LIMIT bounds its own within it ([Limits of a user](../operator/05-users.md#limits-of-a-user)).
+- SERVER.MAX_CONNECTIONS. Connections the server takes at once, at most.
 - SERVER.MAX_LOGINS. Authentications the server checks at once, at most, apart from its statements' workers.
 - SERVER.MAX_MESSAGE_BYTES. The longest message, in bytes, the server takes from a client, read as the client's connection is taken.
 - SERVER.MAX_REFUSALS. Connections past SERVER.MAX_CONNECTIONS the server refuses at once, each told why (SQLSTATE 08004) once its TLS, if any, is begun; one past these is closed at once, told nothing.
