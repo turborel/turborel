@@ -17,7 +17,7 @@ DROP DATABASE COPY: drop a copy of the database and every file of its own *(exte
 
 DROP DATABASE COPY drops a copy made of the database by
 [CREATE DATABASE COPY](create-database-copy.md). The literal is the
-copy's directory. Every object of the copy's own goes from the store, and
+copy's directory, a relative one beside the database's. Every object of the copy's own goes from the store, and
 the checkpoint it was made of is no longer kept for it, so the files the
 database no longer reads are swept at its next checkpoint. The files of
 the database the copy shared stay the database's.
@@ -57,8 +57,7 @@ Run by ANN, the database's owner, of a database kept in a store:
 ```sql
 CREATE DATABASE COPY 'copies/friday';
 DROP DATABASE COPY 'copies/friday';
-SELECT COUNT(*) FROM INFORMATION_SCHEMA.DATABASE_COPIES WHERE COPY_LOCATION = 'copies/friday';
-COMMIT;
+SELECT COUNT(*) FROM INFORMATION_SCHEMA.DATABASE_COPIES;
 DROP DATABASE COPY 'copies/friday';
 ```
 
@@ -69,8 +68,7 @@ OK
 ----------
         0
 (1 row)
-OK
-turborel: SQLCODE -910 (SQLSTATE TB910): copies/friday is no copy of this database (at character 19)
+turborel: SQLCODE -917 (SQLSTATE 25000): DROP DATABASE COPY runs outside a transaction: commit or roll back first
 ```
 
 ## STANDARD

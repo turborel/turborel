@@ -80,10 +80,12 @@ and AS OF RESTORE POINT name an earlier one. A point before the newest
 checkpoint needs an older checkpoint kept, and STORAGE.RETAIN_SECONDS
 keeps each one that long, with the log after it.
 
-Here ANN makes a copy as of a restore point, before a change she may
-want to look back at.
+Here ANN keeps a day of checkpoints and makes a copy as of a restore
+point, before a change she may want to look back at. A relative
+directory is beside the database's.
 
 ```sql
+SET DATABASE STORAGE.RETAIN_SECONDS = 86400;
 CREATE SCHEMA AUTHORIZATION ANN CREATE TABLE ORDERS (ID INTEGER PRIMARY KEY, ITEM VARCHAR(20));
 INSERT INTO ORDERS VALUES (1, 'lamp'), (2, 'desk');
 COMMIT;
@@ -91,7 +93,7 @@ CREATE RESTORE POINT BEFORE_SALE;
 INSERT INTO ORDERS VALUES (3, 'chair');
 COMMIT;
 CREATE DATABASE COPY 'copies/before_sale' AS OF RESTORE POINT BEFORE_SALE;
-SELECT COPY_LOCATION, SETTLED FROM INFORMATION_SCHEMA.DATABASE_COPIES;
+SELECT TIMELINE, SETTLED FROM INFORMATION_SCHEMA.DATABASE_COPIES;
 ```
 
 ```
@@ -102,9 +104,10 @@ OK
 OK
 OK
 OK
- COPY_LOCATION                                                | SETTLED
---------------------------------------------------------------+---------
- copies/before_sale                                           | NO
+OK
+ TIMELINE | SETTLED
+----------+---------
+        2 | NO
 (1 row)
 ```
 

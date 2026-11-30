@@ -39,7 +39,8 @@ use crate::value::{Decimal, Value};
 /// \[EXTENSION\] A copy of a database to make (RULES.md D1543).
 #[derive(Debug, Clone)]
 pub struct CopyOptions {
-    /// The copy's directory, on the same store, not there yet.
+    /// The copy's directory, on the same store, not there yet. A relative
+    /// one is beside this database's, in its directory's parent.
     pub dir: PathBuf,
     /// The point it is a copy as of.
     pub target: RecoveryTarget,
@@ -109,6 +110,17 @@ fn checkpoint_for(kept: &[KeptCheckpoint], target: &RecoveryTarget) -> Option<Ke
         RecoveryTarget::Point(_) => kept.first().copied(),
         RecoveryTarget::End | RecoveryTarget::Position(_) | RecoveryTarget::Time(_) => kept.iter().rev().find(at_or_before).copied(),
     }
+}
+
+/// Copy directory `copy`, a relative one beside database directory `dir`,
+/// in its parent.
+fn beside(dir: &Path, copy: &Path) -> PathBuf {
+    if copy.is_relative()
+        && let Some(parent) = dir.parent()
+    {
+        return parent.join(copy);
+    }
+    copy.to_path_buf()
 }
 
 /// The records a copy holds, put, and how far they went.
@@ -195,9 +207,10 @@ impl Database {
         let st = self.snapshot()?;
         let log = st.log.clone().ok_or_else(|| api("[EXTENSION] a database kept in files has a log"))?;
         let (writing, reading) = self.backup_formats()?;
-        let (store, name) = (versions.store(), versions.branch_log(&options.dir));
+        let to = beside(dir, &options.dir);
+        let (store, name) = (versions.store(), versions.branch_log(&to));
         // The records of a making cut short, of a copy never made, go.
-        if !fs.exists(&options.dir)? && store.list(&name)?.contains(&name) {
+        if !fs.exists(&to)? && store.list(&name)?.contains(&name) {
             store.remove(&name)?;
         }
         let taken = take_records(&*log, (&*store, &name, &writing), Lsn(k.start), &options.target)?;
@@ -213,7 +226,7 @@ impl Database {
         let next = self.next_timeline(archive.as_ref(), (parent_timeline, ancestry), branch)?;
         let descriptor =
             Descriptor { parent: dir.clone(), checkpoint: k.through, branch: branch.0, timeline: next, wall: st.clock.now(), log: name };
-        versions.branch(dir, &Branch { to: options.dir.clone(), descriptor })?;
+        versions.branch(dir, &Branch { to, descriptor })?;
         Ok(CopyReport { checkpoint: Lsn(k.through), branch, records: taken.records, timeline: next })
     }
 
@@ -238,7 +251,7 @@ impl Database {
     pub fn drop_copy(&self, copy: &Path) -> Result<()> {
         let files = self.exported_files()?;
         let versions = files.dir.0.versions().ok_or_else(no_store)?;
-        versions.drop_copy(&files.dir.1, copy)
+        versions.drop_copy(&files.dir.1, &beside(&files.dir.1, copy))
     }
 
     /// \[EXTENSION\] The copy relations this database is in, as parent and

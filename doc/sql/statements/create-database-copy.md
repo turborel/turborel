@@ -22,7 +22,8 @@ CREATE DATABASE COPY: make a copy of the database as of a point, sharing its fil
 
 CREATE DATABASE COPY makes a copy of a database whose files are kept in
 a store, STORAGE.STORE ([Stores and Copies](../../operator/12-stores.md)).
-The literal is the copy's directory in the same store. The copy is the
+The literal is the copy's directory in the same store, and a relative
+one is beside the database's directory, in its parent. The copy is the
 database as it was at the point, holding every transaction committed by
 it and none after, as the database would after a crash there.
 
@@ -72,16 +73,17 @@ The database's owner alone.
 
 ## EXAMPLES
 
-Run by ANN, the database's owner, of a database kept in a store:
+Run by ANN, the database's owner, of a database kept in a store. The
+copy `copies/monday` is beside the database's directory.
 
 ```sql
 CREATE SCHEMA AUTHORIZATION ANN CREATE TABLE ACCOUNTS (ID INTEGER PRIMARY KEY, BALANCE DECIMAL(10,2));
 INSERT INTO ACCOUNTS VALUES (1, 100.00), (2, 250.00);
 COMMIT;
 CREATE DATABASE COPY 'copies/monday';
-SELECT COPY_LOCATION, TIMELINE, SETTLED FROM INFORMATION_SCHEMA.DATABASE_COPIES;
+SELECT TIMELINE, SETTLED FROM INFORMATION_SCHEMA.DATABASE_COPIES;
+CREATE DATABASE COPY 'copies/tuesday';
 COMMIT;
-CREATE DATABASE COPY 'copies/monday';
 CREATE DATABASE COPY 'copies/never' AS OF POSITION 0;
 ```
 
@@ -90,13 +92,13 @@ OK
 OK
 OK
 OK
- COPY_LOCATION                                                | TIMELINE | SETTLED
---------------------------------------------------------------+----------+---------
- copies/monday                                                |        2 | NO
+ TIMELINE | SETTLED
+----------+---------
+        2 | NO
 (1 row)
+turborel: SQLCODE -917 (SQLSTATE 25000): CREATE DATABASE COPY runs outside a transaction: commit or roll back first
 OK
-turborel: SQLCODE -910 (SQLSTATE TB910): something is at copies/monday already (at character 21)
-turborel: SQLCODE -910 (SQLSTATE TBB02): no checkpoint kept and the log after it reach position 0 (at character 21)
+turborel: SQLCODE -910 (SQLSTATE TBB02): no checkpoint kept and the log after it reach position 0
 ```
 
 ## STANDARD
