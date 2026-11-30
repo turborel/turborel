@@ -24,6 +24,7 @@ mod joins;
 mod kind;
 mod plugins;
 mod started;
+mod storage;
 mod vector;
 mod words;
 
@@ -70,6 +71,7 @@ pub use plugins::{
 };
 use started::OPENED;
 pub use started::Started;
+pub use storage::{STORAGE_CACHE_BYTES, STORAGE_RETAIN_SECONDS, STORAGE_STORE};
 pub use vector::{
     BUILD_MEMORY_BYTES, VECTOR_APPROX_DEFAULT, VECTOR_APPROX_FALLBACK, VECTOR_BEAM_WIDTH, VECTOR_BUILD_MEMORY_BYTES, VECTOR_SEARCH_LIST,
 };

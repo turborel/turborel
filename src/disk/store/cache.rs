@@ -55,7 +55,7 @@ pub(crate) struct Place {
 
 impl Place {
     /// The place of the object `of` names, a leaf if `leaf`, at `index`.
-    pub(crate) fn of(of: &super::tree::Ref, leaf: bool, index: u64) -> Place {
+    pub(crate) fn of(of: &Ref, leaf: bool, index: u64) -> Place {
         Place { origin: Arc::clone(&of.origin), leaf, index, ver: of.ver }
     }
 }
@@ -141,7 +141,7 @@ impl Cache {
         let bytes = value.bytes();
         let bound = self.limit.saturating_sub(self.dirty.load(Ordering::Acquire)).saturating_sub(bytes);
         slots.shrink_to(bound);
-        let slot = Some(Slot { place, value, used: false });
+        let slot = Some(Slot { place: place.clone(), value, used: false });
         let n = match slots.free.pop() {
             Some(n) => {
                 if let Some(free) = slots.slots.get_mut(n) {
@@ -168,8 +168,10 @@ impl Cache {
 
     /// Counts `bytes` fewer held unsynced.
     pub(crate) fn cleaned(&self, bytes: usize) {
-        // An update that cannot fail, as the closure always gives a value.
-        let _ = self.dirty.fetch_update(Ordering::AcqRel, Ordering::Acquire, |d| Some(d.saturating_sub(bytes)));
+        let mut now = self.dirty.load(Ordering::Acquire);
+        while let Err(seen) = self.dirty.compare_exchange_weak(now, now.saturating_sub(bytes), Ordering::AcqRel, Ordering::Acquire) {
+            now = seen;
+        }
     }
 
     /// The bytes it holds, clean and unsynced.

@@ -250,11 +250,7 @@ impl Versions for StoreFileSystem {
         let first_name = keys::manifest(&name, FIRST_SEQ);
         let first = Manifest::decode(&first_name, &get(&self.shared, &first_name)?)?;
         let reset = Manifest { seq: last.seq.saturating_add(1), epoch: last.epoch, ..first };
-        if put_new(&self.shared, &keys::manifest(&name, reset.seq), &reset.encode())? {
-            Ok(())
-        } else {
-            Err(crate::disk::io::locked(dir))
-        }
+        if put_new(&self.shared, &keys::manifest(&name, reset.seq), &reset.encode())? { Ok(()) } else { Err(crate::disk::io::locked(dir)) }
     }
 
     fn settle(&self, dir: &Path) -> Result<()> {
@@ -312,7 +308,9 @@ fn first_manifest(parent: Manifest) -> Manifest {
 pub(crate) fn retained(kept: &mut Vec<Kept>, pins: &[Pin], checkpointed: &Checkpointed) {
     let since = checkpointed.now.saturating_sub(checkpointed.retain);
     let newest = kept.iter().map(|k| k.through).max();
-    kept.retain(|k| Some(k.through) == newest || (checkpointed.retain > 0 && k.wall >= since) || pins.iter().any(|p| p.through == k.through));
+    kept.retain(|k| {
+        Some(k.through) == newest || (checkpointed.retain > 0 && k.wall >= since) || pins.iter().any(|p| p.through == k.through)
+    });
 }
 
 /// A copy's directory must not lie within its parent's or hold it.

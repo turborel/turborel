@@ -354,7 +354,8 @@ impl Space {
     /// SQLCODE -915 if nothing is at `from`.
     pub(crate) fn rename(&self, from: &Path, to: &Path) -> Result<()> {
         let mut live = self.live()?;
-        let moved = |p: &Path| p.strip_prefix(from).ok().map(|rest| if rest.as_os_str().is_empty() { to.to_path_buf() } else { to.join(rest) });
+        let moved =
+            |p: &Path| p.strip_prefix(from).ok().map(|rest| if rest.as_os_str().is_empty() { to.to_path_buf() } else { to.join(rest) });
         if let Some(file) = live.files.remove(from) {
             live.files.insert(to.to_path_buf(), file);
             return Ok(());
@@ -363,7 +364,8 @@ impl Space {
             return Err(failed("rename", &self.dir.join(from), "it does not exist"));
         }
         live.files.retain(|p, _| !p.starts_with(to));
-        let files: Vec<(PathBuf, Arc<StoredFile>)> = live.files.iter().filter(|(p, _)| p.starts_with(from)).map(|(p, f)| (p.clone(), Arc::clone(f))).collect();
+        let files: Vec<(PathBuf, Arc<StoredFile>)> =
+            live.files.iter().filter(|(p, _)| p.starts_with(from)).map(|(p, f)| (p.clone(), Arc::clone(f))).collect();
         let dirs: Vec<PathBuf> = live.dirs.iter().filter(|p| p.starts_with(from)).cloned().collect();
         for (old, file) in files {
             live.files.remove(&old);

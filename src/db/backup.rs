@@ -16,7 +16,9 @@
 mod archive;
 mod assemble;
 pub mod chain;
+mod copies;
 mod history;
+mod kept;
 mod points;
 mod restore;
 mod round;
@@ -29,6 +31,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub(super) use self::archive::archived;
+pub use self::copies::{CopyEntry, CopyOptions, CopyReport};
 pub(crate) use self::history::history_entries;
 pub use self::points::Rescanned;
 pub use self::restore::{RestoreOptions, RestoreReport, STAGING};

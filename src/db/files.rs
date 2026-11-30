@@ -296,7 +296,8 @@ impl Database {
     /// a file is not of its kind or malformed; -915 if one cannot be read or
     /// written; the errors of recovery.
     pub fn open_files(&self, fs: &Arc<dyn FileSystem>, dir: &Path, options: &OpenOptions) -> Result<Opened> {
-        self.open_files_to(fs, dir, options, Mode::Serve)
+        // A copy on a store is recovered at its first opening (RULES.md D1539).
+        self.open_copy(fs, dir, options)?.map_or_else(|| self.open_files_to(fs, dir, options, Mode::Serve), Ok)
     }
 
     /// `open_files`, to serve or to follow as `mode` says. How it opened is

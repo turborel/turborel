@@ -60,7 +60,8 @@ fn renamed_ref(r: &Ref, (from, to): (&str, &str)) -> Ref {
 
 /// Object `name`'s `bytes`, its origins renamed, as the new space keeps it.
 fn moved_bytes(name: &str, rest: &str, bytes: Vec<u8>, spaces: (&str, &str)) -> Result<Vec<u8>> {
-    let tree = |kind: Framed| -> Result<Vec<u8>> { Ok(frame(kind, &encode_refs(&renamed(&decode_refs(unframe(kind, name, &bytes)?)?, spaces)))) };
+    let tree =
+        |kind: Framed| -> Result<Vec<u8>> { Ok(frame(kind, &encode_refs(&renamed(&decode_refs(unframe(kind, name, &bytes)?)?, spaces)))) };
     if rest.starts_with("/-l/") {
         return tree(Framed::Leaf);
     }

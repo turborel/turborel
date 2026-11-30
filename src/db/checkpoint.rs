@@ -514,13 +514,13 @@ impl State {
     }
 
     /// Steps 5 to 7, with the turn held. Every engine's capture is made
-    /// durable, the image is recorded with the tables' locators, and the
-    /// log is truncated.
+    /// durable, the image is recorded with the tables' locators and kept by
+    /// a store, and the log is truncated.
     fn record_and_truncate(&self, files: &DatabaseFiles, image: Image) -> Result<()> {
         let log = self.file_log()?;
-        let image = self.record_image(files, image)?;
+        let (image, kept) = self.record_kept(files, image)?;
         let logged = self.storage.values().filter(|s| s.capabilities().persistence == Persistence::Logged);
-        let needed = logged.map(|s| s.durable_through()).fold(image.start, Ord::min);
+        let needed = logged.map(|s| s.durable_through()).fold(kept, Ord::min);
         // Nor past what the archive still lacks (RULES.md D163).
         log.truncate_before(files.archived.clamp(needed))
     }
@@ -530,7 +530,7 @@ impl State {
     /// Steps 5 and 6. The plug-ins' sealed batch is committed, every
     /// engine's capture is made durable, and `image` is recorded with the
     /// tables' locators. Returns the image recorded.
-    fn record_image(&self, files: &DatabaseFiles, mut image: Image) -> Result<Image> {
+    pub(super) fn record_image(&self, files: &DatabaseFiles, mut image: Image) -> Result<Image> {
         // The plug-ins' shadowed directories first, so an engine's capture
         // is durable as its `checkpoint_finish` is called (RULES.md D56).
         self.plugins.commit_sealed()?;

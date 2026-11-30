@@ -163,8 +163,9 @@ impl Manifest {
             files.insert(path, FileEntry { id, size, leaves });
         }
         let pins = (0..r.u32()?).map(|_| Ok(Pin { copy: PathBuf::from(r.str()?), through: r.u64()? })).collect::<Result<_>>()?;
-        let kept =
-            (0..r.u32()?).map(|_| Ok(Kept { through: r.u64()?, start: r.u64()?, seq: r.u64()?, wall: r.u64()?.cast_signed() })).collect::<Result<_>>()?;
+        let kept = (0..r.u32()?)
+            .map(|_| Ok(Kept { through: r.u64()?, start: r.u64()?, seq: r.u64()?, wall: r.u64()?.cast_signed() }))
+            .collect::<Result<_>>()?;
         r.finish()?;
         Ok(Manifest { seq, epoch, next_file, dirs, files, pins, kept })
     }

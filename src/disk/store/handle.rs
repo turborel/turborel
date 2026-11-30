@@ -137,7 +137,11 @@ impl FileSystem for StoreFileSystem {
         match (self.route(from)?, self.route(to)?) {
             (Route::Local, Route::Local) => self.shared.local.rename(from, to),
             (Route::Space(a, from_rel), Route::Space(b, to_rel)) => {
-                if Arc::ptr_eq(&a, &b) { a.rename(&from_rel, &to_rel) } else { Err(refused()) }
+                if Arc::ptr_eq(&a, &b) {
+                    a.rename(&from_rel, &to_rel)
+                } else {
+                    Err(refused())
+                }
             }
             (Route::Outside, Route::Outside) => moved::rename_space(&self.shared, from, to),
             (Route::Local | Route::Space(..) | Route::Outside, Route::Local | Route::Space(..) | Route::Outside) => Err(refused()),
