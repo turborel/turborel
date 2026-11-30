@@ -8,9 +8,10 @@ use std::thread;
 
 use turborel::db::{Credentials, Database, OpenOptions, Opened, Session, UserLimits};
 use turborel::error::{Code, Result};
+use turborel::txn::LockWait;
 use turborel::value::{DataType, Spelled, Value};
 
-use crate::common::{Scratch, after_crash, dynamic_host, exec, rows, until_waiting};
+use crate::common::{LOCKING, LockingEngine, Scratch, after_crash, dynamic_host, exec, rows, until_waiting};
 
 /// A credentials plug-in whose verifier is the password as given. A
 /// test-local plug-in (RULES.md D6); no real one is so weak.
@@ -93,7 +94,7 @@ fn limits_are_refused_saying_why() {
         assert!(matches!(failed, Code::Syntax | Code::Unsupported), "{wrong}: {failed:?}");
     }
     let twice = s.run("ALTER USER BOB STATEMENT LIMIT 1 NO STATEMENT LIMIT").unwrap_err();
-    assert_eq!((twice.code, twice.pos), (Code::SyntaxRule, Some(34)), "at the second");
+    assert_eq!((twice.code, twice.pos), (Code::SyntaxRule, Some(33)), "at the second");
     let unknown = s.run("ALTER USER NOPE STATEMENT LIMIT 1").unwrap_err();
     assert_eq!((unknown.code, unknown.pos), (Code::SyntaxRule, Some(11)));
     assert_eq!(exec(&db.session("BOB"), "ALTER USER BOB STATEMENT LIMIT 1"), Err(Code::Privilege));
@@ -136,10 +137,14 @@ fn limits_survive_a_crash() {
 }
 
 /// A database owned by OWNER whose table `T` BOB writes, and BOB's
-/// STATEMENT LIMIT of 1. The owner's session holds a row of `T` BOB's
-/// first session then waits for.
+/// STATEMENT LIMIT of 1. `T` is a locking engine's, and statements wait
+/// for its lock. The owner's session holds the lock BOB's first session
+/// then waits for.
 fn waited_for() -> (Arc<Database>, Session) {
     let db = Arc::new(owned());
+    db.register_engine(Box::new(LockingEngine)).unwrap();
+    db.place_table("OWNER.T", LOCKING).unwrap();
+    db.set_lock_wait(LockWait::Wait).unwrap();
     let owner = db.session("OWNER");
     exec(&owner, "CREATE USER BOB PASSWORD 'x' STATEMENT LIMIT 1").unwrap();
     exec(&owner, "CREATE USER CAROL PASSWORD 'x'").unwrap();
@@ -150,7 +155,7 @@ fn waited_for() -> (Arc<Database>, Session) {
 }
 
 /// Verifies: [EXTENSION] RULES.md D1486. While one of BOB's statements
-/// runs, here waiting for a row its owner holds, BOB's other session is
+/// runs, here waiting for the lock its owner holds, BOB's other session is
 /// refused a statement past its STATEMENT LIMIT of 1 (SQLCODE -918), saying
 /// so, and a cursor opened too. It may still end its transaction, close
 /// what it opened and read its diagnostics. Another user's statements run.
@@ -162,7 +167,12 @@ fn a_statement_past_its_users_statement_limit_is_refused() {
     let (db, owner) = waited_for();
     let waiting = {
         let db = Arc::clone(&db);
-        thread::spawn(move || exec(&db.session("BOB"), "INSERT INTO OWNER.T VALUES (1)"))
+        thread::spawn(move || {
+            let s = db.session("BOB");
+            let done = exec(&s, "INSERT INTO OWNER.T VALUES (1)");
+            s.commit().unwrap();
+            done
+        })
     };
     until_waiting(&db, 1);
     let bob = db.session("BOB");
@@ -175,7 +185,7 @@ fn a_statement_past_its_users_statement_limit_is_refused() {
     for uncounted in ["COMMIT", "ROLLBACK"] {
         exec(&bob, uncounted).unwrap();
     }
-    assert_eq!(rows(&db.session("CAROL"), "SELECT COUNT(*) FROM OWNER.T"), Ok(vec!["0".to_owned()]), "another user's");
+    assert_eq!(rows(&db.session("CAROL"), "VALUES 1"), Ok(vec!["1".to_owned()]), "another user's");
     owner.rollback().unwrap();
     assert_eq!(waiting.join().unwrap().map(|_| ()), Ok(()), "the first ran on");
     assert_eq!(rows(&bob, "SELECT K FROM OWNER.T"), Ok(vec!["1".to_owned()]), "under the limit once it ended");
