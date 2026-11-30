@@ -408,7 +408,7 @@ impl Replicas {
                 // APP runs one statement at a time, so a STATEMENT LIMIT of
                 // 1 or more never refuses it, while each limit still changes.
                 let most = u32::try_from(key % 3).unwrap() + 1;
-                let limits = UserLimits { connections: Some(most), statements: Some(most), workers: (key % 2 == 0).then_some(most) };
+                let limits = UserLimits { connections: Some(most), statements: Some(most), workers: key.is_multiple_of(2).then_some(most) };
                 let _ = db.set_user_limits("APP", limits);
             }
             Action::Insert | Action::Update | Action::Delete | Action::Undone | Action::Table => {
