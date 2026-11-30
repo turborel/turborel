@@ -31022,7 +31022,14 @@ is opened again. A program may also serve a database it opened itself
 it, its keys a keyring of its own over `--keys`, starts its host
 plug-ins, opens it as the replica its settings name if they name one
 (D57), with a node of its own, and gives its clients the mechanisms its
-own clients have, over its own users. Its sink writes to the `--log` the
+own clients have, over its own users. Its settings are those kept with
+it and those of the configuration file `turboreld.toml` of its
+directory, if there is one, read as `--config` is for the default
+(D42). A replica's node settings are kept nowhere, so that file is
+where they are given, each database a member of its own group. A
+replica's database in a directory of none yet is of a new group if the
+program was given `--owner`, which makes that owner once it serves, as
+for the default. Its sink writes to the `--log` the
 default's does, each line naming it in the field `database`, and SIGHUP
 opens that file again for each. Its users are made by `turboreld --dir
 DIRECTORY user add` before it is listed, or by its owner's SQL once it
