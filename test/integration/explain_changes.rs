@@ -106,7 +106,9 @@ fn each_searched_change_shows_its_plan_and_what_it_would_do() {
     assert_eq!(shown(&s, CHANGES[2]), by_key);
     assert!(shown(&s, CHANGES[3]).contains("\n-- maintains: C_W [btree]\n"), "{}", shown(&s, CHANGES[3]));
     let rekeyed = shown(&s, CHANGES[4]);
-    assert!(rekeyed.contains("  Filter P.V > 1  (est. rows=1)\n    SeqScan ANN.P"), "{rekeyed}");
+    // The estimate is the defaults' or, once the maintenance has gathered
+    // the table read, its statistics' (RULES.md D1464).
+    assert!(rekeyed.contains("  Filter P.V > 1  (est. rows=") && rekeyed.contains(")\n    SeqScan ANN.P"), "{rekeyed}");
     assert!(
         rekeyed.contains("\n-- maintains: ANN.P.UNIQUE1 [btree]\n-- cascades: ON UPDATE SET NULL to ANN.C by ANN.C_FOREIGN1\n"),
         "{rekeyed}"

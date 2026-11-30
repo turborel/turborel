@@ -30475,8 +30475,10 @@ written short or padded finds it, as `value::compare` compares strings.
 
 Now a table whose last pass, if any, saw no row is due once a row is
 written to it (`rows/stats.rs`). It is still gathered only once a plan
-reads its statistics, so a table no plan reads costs nothing. Formats
-stay 1.
+reads its statistics, so a table no plan reads costs nothing. A plan of
+a table of a few rows may thus be planned by the defaults first and by
+its statistics once the maintenance has gathered them, so a test of such
+a plan holds of either. Formats stay 1.
 
 An integration test loads 25 rows of a CHAR(25) column, of each store,
 has a plan read their statistics and the maintenance run, and holds that

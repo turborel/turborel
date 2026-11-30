@@ -146,6 +146,8 @@ fn scanned(s: &Session, sql: &str) -> (u64, String) {
 fn rows_split_past_the_grant_are_read_once() {
     let (db, a) = table();
     db.set_setting("MEMORY.WORK_BYTES", &Value::Exact(Decimal::new(SMALL, 0))).unwrap();
+    // A row at a time, so the window's rows are split by morsels too.
+    exec(&a, "SET EXECUTOR.BATCHES = 'OFF'").unwrap();
     for (q, scans) in [(QUERIES[2], 1), (QUERIES[3], 2), (QUERIES[4], 2)] {
         parallel(&a, q);
         let (given, text) = scanned(&a, q);
