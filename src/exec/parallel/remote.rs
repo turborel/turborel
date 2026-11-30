@@ -249,7 +249,8 @@ impl Pipeline {
         let Some((rows, counts)) = remote.take(n)? else { return Ok(None) };
         // A member counts the counted steps of every branch, in order, and
         // only those of the morsel's branch count any row.
-        let counted = self.branches.iter().flat_map(|b| &b.steps).filter_map(|s| if let Step::Count(count) = s { Some(count) } else { None });
+        let counted =
+            self.branches.iter().flat_map(|b| &b.steps).filter_map(|s| if let Step::Count(count) = s { Some(count) } else { None });
         for (count, &rows) in counted.zip(&counts) {
             count.stepped(rows);
         }

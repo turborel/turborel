@@ -14,18 +14,18 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
+use super::super::run::{Morsels, window};
 use super::LOOK;
 use crate::db::State;
 use crate::error::{Code, Result, SqlError};
-use crate::value::Value;
-use crate::value::lob::{Lob, Part};
 use crate::exec::parallel::{CutPart, Recounts};
-use super::super::run::{Morsels, window};
 use crate::parts::PartLink;
 use crate::parts::wire::Message;
 use crate::storage::Row;
 use crate::storage::batch::BATCH_ROWS;
 use crate::txn::{Stop, TxId};
+use crate::value::Value;
+use crate::value::lob::{Lob, Part};
 
 /// What the link's thread and the run share.
 #[derive(Default)]

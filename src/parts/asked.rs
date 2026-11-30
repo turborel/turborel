@@ -16,7 +16,7 @@ use crate::exec::Db;
 use crate::parts::PartLink;
 use crate::parts::wire::{Message, Open};
 use crate::spread::fragment::{self, Fragment};
-use crate::txn::{Stop, Txn, TxId};
+use crate::txn::{Stop, TxId, Txn};
 
 /// \[DESIGN\] How long a member waiting to have applied through a part's
 /// position waits between two looks, as a READ_AFTER wait does.
@@ -41,7 +41,7 @@ pub(crate) fn workers(db: &Db, degree: usize) -> usize {
 /// `tx` in `db`. None if the database keeps no log, which a member
 /// follows, or the session's authorization is not known.
 pub(crate) fn asking(fragment: Vec<u8>, (db, tx): (&Db, TxId)) -> Option<Asking> {
-    let (snapshot, position) = db.snapshot_value_of(tx)?;
+    let (snapshot, position) = db.snapshot_value(tx)?;
     let asker = db.tx.stop_of(tx)?.asker()?;
     let open = Open { snapshot, position: position.0, auth: asker.auth, role: asker.role, workers: 0, morsels: Vec::new(), fragment };
     Some(Asking { open })
@@ -125,5 +125,5 @@ fn allowed(st: &State, open: &Open, part: &Fragment) -> bool {
 /// Whether `txn` could take its read of every table `part` reads, as a
 /// statement's binding takes them.
 fn locked(st: &State, txn: &Txn, part: &Fragment) -> bool {
-    part.tables.iter().all(|t| st.tx.read_lock(txn, &t.name).is_ok())
+    part.tables.iter().all(|t| st.read_lock(txn, &t.name).is_ok())
 }

@@ -539,6 +539,7 @@ impl Txn {
     pub(crate) fn renew_snapshot(&self, fresh: impl FnOnce() -> bool) -> Result<()> {
         if self.reading == Reading::Statement && self.open.load(Ordering::Acquire) && fresh() {
             self.snapshot.store(self.origin.shared.clock.moved(self.id, self.snapshot()), Ordering::SeqCst);
+            self.stop.reads_at(self.id, self.snapshot());
             self.tell_participants()?;
         }
         Ok(())

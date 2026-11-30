@@ -38,7 +38,7 @@ use crate::stats::keyed::{KeyIndex, Keyed};
 use crate::storage::{StorageEngine, TableOption, TableStorage};
 use crate::sync::lock_builtin;
 use crate::system::SystemTables;
-use crate::txn::{Beginning, LockWait, Origin, Policy, Reading, TableLock, Timestamp, Transactions, Txn, UndoSpace};
+use crate::txn::{Beginning, LockWait, Origin, Policy, Reading, TableLock, Timestamp, Transactions, TxId, Txn, UndoSpace};
 use crate::value::collation::Collation;
 use crate::value::types::TypeRegistry;
 
@@ -335,13 +335,13 @@ impl State {
     /// canceled as `beginning` says, but for its one snapshot. It ends as
     /// any other, by `commit` or `rollback`. It is none if a horizon given
     /// was past `snapshot`.
-    #[allow(dead_code, reason = "the spreading of a query's parts over its group calls it (RULES.md D1505, D1506)")]
     pub(crate) fn begin_at(&self, snapshot: Timestamp, beginning: Beginning) -> Option<Txn> {
         self.origin(&mut None).begin_at(snapshot, beginning)
     }
 
-    /// \[DESIGN\] The snapshot of `tx` as a value another member reads at
-    /// (RULES.md D1506). It is the timestamp `tx` reads at, and the log
+    /// \[DESIGN\] The snapshot of `tx`'s statement running as a value
+    /// another member reads at (RULES.md D1506). It is the timestamp `tx`
+    /// reads at, as its session's stop noted it (`Stop::reads_at`), and the log
     /// position through which every commit at or before it has its record.
     /// That is the last record's position of a primary's log, as every
     /// commit its snapshot counts ended with its record appended, and the
@@ -349,12 +349,13 @@ impl State {
     /// a commit its snapshot counts may follow in the log one it does not.
     /// A member whose applied
     /// position reaches it (`Database::applied_position`) reads there what
-    /// `tx` reads. It is none of a database with no log.
-    #[allow(dead_code, reason = "the spreading of a query's parts over its group calls it (RULES.md D1505, D1506)")]
-    pub(crate) fn snapshot_value(&self, tx: &Txn) -> Option<(Timestamp, Lsn)> {
+    /// `tx` reads. It is none of a database with no log, or of a transaction
+    /// its stop does not know.
+    pub(crate) fn snapshot_value(&self, tx: TxId) -> Option<(Timestamp, Lsn)> {
+        let snapshot = self.tx.stop_of(tx)?.snapshot_of(tx)?;
         let log = self.log.as_ref()?;
         let through = if self.tx.follows() { lock_builtin(&self.tx.following).replayed } else { Lsn(log.end().0.saturating_sub(1)) };
-        Some((tx.snapshot(), through))
+        Some((snapshot, through))
     }
 
     /// `kept`, if it is this snapshot's origin of transactions, of its

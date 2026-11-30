@@ -76,6 +76,7 @@ impl Origin {
     fn made(self: &Arc<Self>, id: TxId, snapshot: Timestamp, (lock_wait, reading, stop): Beginning) -> Txn {
         let shared = &self.shared;
         shared.stops.insert(id, Arc::clone(&stop));
+        stop.reads_at(id, snapshot);
         shared.ends.begin(id);
         Txn {
             id,
