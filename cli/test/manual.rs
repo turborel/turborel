@@ -28,6 +28,7 @@ mod partitioning;
 mod privileges;
 mod queries;
 mod replication;
+mod spreading;
 mod users;
 mod uuids;
 mod vector;
