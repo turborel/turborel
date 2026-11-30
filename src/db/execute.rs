@@ -23,8 +23,8 @@ use crate::params::{Load, Params};
 use crate::settings::FUNCTION_CALLS;
 use crate::system::Text;
 
-mod admitted;
 mod command;
+mod targeted;
 
 pub(in crate::db) use command::command_of;
 use command::{diagnostics_statement, prepared_command};
@@ -82,6 +82,9 @@ impl Session {
         self.time_call(&mut call, sql, (prepared.map(|(_, plans)| plans), lexed.as_ref()));
         let keeping = prepared.map(|(_, plans)| self.keeping(call.state(), plans));
         let parsed = Self::parsed(&call, (sql, lexed), params, keeping.as_ref()).and_then(|s| super::embedding::blob_given(s, params));
+        // [EXTENSION] Counted under its user's STATEMENT LIMIT, EXECUTE and
+        // GQL too, the statements they run within it (RULES.md D1486).
+        let (parsed, _running) = self.admit_statement(&call, parsed);
         // [ISO/IEC 9075:1992 §4.19] GET DIAGNOSTICS reads the area as the
         // statement before left it, and leaves it so, refused too.
         if let Ok(SqlStatement::GetDiagnostics(get)) = parsed.as_deref() {
@@ -111,7 +114,7 @@ impl Session {
             return self.create_gql_graph(def, sql);
         }
         self.emptied(prepared.map_or((command, commands::UNRECOGNIZED), |(outer, _)| (outer, function)));
-        let outcome = parsed.and_then(|stmt| self.execute_admitted(&call, &stmt, params, keeping.as_ref()));
+        let outcome = parsed.and_then(|stmt| self.execute_targeted(&call, &stmt, params, keeping.as_ref()));
         // [ISO/IEC 9075:1992 §11.8 GR8] A referential action on a row a
         // cursor changed gives a warning about the cursor [§18.1 GR3e].
         let conflict = self.conflict.borrow_mut().take();
@@ -152,6 +155,7 @@ impl Session {
     pub fn reseal_table(&self, table: &str) -> Result<Completion> {
         let name = super::qualified_name(table)?;
         let call = self.enter()?;
+        let _running = self.admit(&call)?;
         self.emptied((commands::ALTER_TABLE, commands::UNRECOGNIZED));
         let named = TableName { auth: Some(name.auth), ident: name.ident, at: 0 };
         let anew = AlterAction::Storage(TableStorage::default());

@@ -139,7 +139,7 @@ fn limits_survive_a_crash() {
 /// STATEMENT LIMIT of 1. `T` is a locking engine's, and statements wait
 /// for its lock. The owner's session holds the lock BOB's first session
 /// then waits for.
-fn waited_for() -> (Arc<Database>, Session) {
+pub(crate) fn waited_for() -> (Arc<Database>, Session) {
     let db = Arc::new(owned());
     db.register_engine(Box::new(LockingEngine)).unwrap();
     db.place_table("OWNER.T", LOCKING).unwrap();

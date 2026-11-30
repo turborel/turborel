@@ -277,6 +277,8 @@ impl Session {
     /// `prepare`'s work.
     fn prepared(&self, sql: &str) -> Result<Prepared> {
         let call = self.enter()?;
+        // [EXTENSION] Counted under its user's STATEMENT LIMIT (RULES.md D1486).
+        let _running = self.admit(&call)?;
         // [ISO/IEC 9075:1992 §18.1 Table 22] a <prepare statement>.
         self.emptied((commands::PREPARE, commands::UNRECOGNIZED));
         self.prepared_with(call.state(), sql, Preparer::Api)

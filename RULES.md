@@ -30979,9 +30979,18 @@ SQLCODE -918, as a prepared statement past SERVER.MAX_STATEMENTS is. It
 does not wait, since a session waiting would hold a worker of the
 server's that the user's running statements may need to end. A
 statement counts while it runs, of a session of the user's in a server
-or an embedded program, and a cursor while it is opened. COMMIT,
-ROLLBACK, FETCH, CLOSE and GET DIAGNOSTICS count under no limit, so a
-session refused can still end its transaction and read why. The count
+or an embedded program, and a cursor while it is opened. Every way a
+session starts work is admitted. That is a statement run directly or
+prepared, EXECUTE, EXECUTE IMMEDIATE and EXECUTE GQL, a cursor opened,
+and the API's prepare, cursor declared, plan explained, table resealed
+and own schema made. A call made within a statement that holds a place,
+as EXECUTE runs what it names and a GQL request its statements, takes
+none more, so a limit of 1 still runs them. COMMIT, ROLLBACK, FETCH,
+CLOSE, GET DIAGNOSTICS and the wait for a told commit to be durable
+count under no limit, so a session refused can still end its
+transaction and read why. What the database does with no session, its
+host program's definitions and its maintenance, is no user's and is
+counted under none. The count
 is one per user, alone on its cache lines (D782), and a session keeps
 its user's gauge between calls, so while no user has a limit a
 statement reads one flag and nothing more.
@@ -31003,8 +31012,10 @@ Unit tests hold that a share takes no more places than its most and
 that a run with a share of one lets one worker in. Integration tests
 refuse a statement and a cursor past a STATEMENT LIMIT while another of
 the user's waits, let the uncounted statements and another user's run,
-and let a statement run on to its end under a limit lowered to 0. A
-server test refuses a login past a CONNECTION LIMIT with 08004 and shows
+and let a statement run on to its end under a limit lowered to 0.
+Others refuse each other way a session starts work past the limit, and
+run EXECUTE IMMEDIATE and EXECUTE of a prepared statement under a limit
+of 1. A server test refuses a login past a CONNECTION LIMIT with 08004 and shows
 the limits in CONNECTIONS.
 
 ## 2. Project layout

@@ -530,6 +530,7 @@ mod unnest;
 mod unpadded_collations;
 mod user_casts;
 mod user_limits;
+mod user_limits_paths;
 mod users;
 mod uuids;
 mod varying;

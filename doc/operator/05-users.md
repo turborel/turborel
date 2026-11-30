@@ -68,7 +68,10 @@ with none of a resource is bounded only by the server's own settings.
 A connection counts once its login is done, so a client that has not
 proved who it is holds none of its user's. A login that changes a
 connection's user counts it under the new user's limit. A statement
-counts while it runs, and a cursor while it is opened. COMMIT,
+counts while it runs, and a cursor while it is opened. EXECUTE, EXECUTE
+IMMEDIATE and EXECUTE GQL count once, the statements they run within
+them taking no place more, and so does each call of the program
+interface that prepares, declares, explains or defines. COMMIT,
 ROLLBACK, FETCH, CLOSE and GET DIAGNOSTICS count under no STATEMENT
 LIMIT, so a session refused can still end its transaction. A statement
 always runs on its session's own thread, which no WORKER LIMIT counts,

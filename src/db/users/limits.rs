@@ -9,10 +9,14 @@
 //! 08004), as past SERVER.MAX_CONNECTIONS. A statement past its user's
 //! STATEMENT LIMIT is refused at once (SQLCODE -918), as a prepared
 //! statement past SERVER.MAX_STATEMENTS is, so no session waits holding a
-//! worker of the server's. A statement run directly or prepared, and a
-//! cursor opened, counts while its call runs. A FETCH, COMMIT, ROLLBACK,
-//! CLOSE and GET DIAGNOSTICS do not, so a session refused can still end
-//! its transaction. The WORKER LIMIT is a share of the executor's workers
+//! worker of the server's. A statement run directly or prepared, a cursor
+//! opened, and the API's prepare, cursor declared, plan explained, table
+//! resealed and own schema made, counts while its call runs. A call made
+//! within one that holds a place takes none more, so EXECUTE and a GQL
+//! request count once. A FETCH, COMMIT, ROLLBACK, CLOSE and GET
+//! DIAGNOSTICS do not, so a session refused can still end its
+//! transaction. What the database does with no session counts under no
+//! user's limit. The WORKER LIMIT is a share of the executor's workers
 //! (`threads/share.rs`), which slows a statement and never refuses it.
 //!
 //! A limit lowered leaves what is held past it as it is. The connections
@@ -208,22 +212,30 @@ impl Gauges {
 
 /// \[EXTENSION\] A statement of a user's counted running under its
 /// STATEMENT LIMIT, until it is dropped as its call ends (RULES.md D1486).
+/// While it runs, its session holds a place, so a call it makes within it
+/// takes none more.
 #[derive(Debug)]
-pub(crate) struct Running(Arc<Gauge>);
+pub(crate) struct Running<'s> {
+    gauge: Arc<Gauge>,
+    held: &'s Cell<bool>,
+}
 
-impl Drop for Running {
+impl Drop for Running<'_> {
     fn drop(&mut self) {
-        self.0.statements.0.fetch_sub(1, Ordering::AcqRel);
+        self.gauge.statements.0.fetch_sub(1, Ordering::AcqRel);
+        self.held.set(false);
     }
 }
 
 /// \[EXTENSION\] What a session keeps of its user's limits between calls:
-/// the gauge of the user it last met a limit of, and whether its calls run
-/// within a share of the workers (RULES.md D1486).
+/// the gauge of the user it last met a limit of, whether its calls run
+/// within a share of the workers, and whether a statement of it holds a
+/// place now (RULES.md D1486).
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
     gauge: RefCell<Option<(String, Arc<Gauge>)>>,
     shared: Cell<bool>,
+    held: Cell<bool>,
 }
 
 /// The refusal of a statement past its user's STATEMENT LIMIT (SQLCODE
@@ -248,29 +260,37 @@ fn uncounted(stmt: &SqlStatement) -> bool {
 }
 
 impl Session {
-    /// \[EXTENSION\] (RULES.md D1486) Admits `stmt`, run in `call`, under
-    /// its session user's STATEMENT LIMIT unless it runs uncounted, with
-    /// the place it took, which it holds while it runs.
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -918 past the user's STATEMENT LIMIT.
-    pub(in crate::db) fn admit_counted(&self, call: &Call<'_>, stmt: &SqlStatement) -> Result<Option<Running>> {
-        if uncounted(stmt) { Ok(None) } else { self.admit(call) }
+    /// \[EXTENSION\] (RULES.md D1486) `parsed`, admitted in `call` under its
+    /// session user's STATEMENT LIMIT unless it runs uncounted, or else
+    /// refused, with the place it took, which it holds while it runs. A
+    /// statement that does not parse is refused for that, not counted.
+    pub(in crate::db) fn admit_statement<S: std::ops::Deref<Target = SqlStatement>>(
+        &self,
+        call: &Call<'_>,
+        parsed: Result<S>,
+    ) -> (Result<S>, Option<Running<'_>>) {
+        if !matches!(parsed.as_deref().map(uncounted), Ok(false)) {
+            return (parsed, None);
+        }
+        match self.admit(call) {
+            Ok(running) => (parsed, running),
+            Err(e) => (Err(e), None),
+        }
     }
 
     /// \[EXTENSION\] (RULES.md D1486) Admits the call `call` under its
     /// session user's STATEMENT LIMIT, and sets the share of the workers it
     /// runs within. It gives the place it took, which the call holds while
-    /// it runs.
+    /// it runs. A call made within a statement holding a place, as EXECUTE
+    /// IMMEDIATE prepares and runs its statement, takes none more.
     ///
     /// # Errors
     ///
     /// SQLCODE -918 if the user's sessions run as many statements as its
     /// STATEMENT LIMIT allows.
-    pub(in crate::db) fn admit(&self, call: &Call<'_>) -> Result<Option<Running>> {
+    pub(in crate::db) fn admit(&self, call: &Call<'_>) -> Result<Option<Running<'_>>> {
         let st = call.state();
-        if !st.users.limited() && !self.limits.shared.get() {
+        if self.limits.held.get() || (!st.users.limited() && !self.limits.shared.get()) {
             return Ok(None);
         }
         let user = self.user_identifier.borrow().clone();
@@ -285,7 +305,8 @@ impl Session {
         if crate::threads::below(counted, usize::try_from(most).unwrap_or(usize::MAX)).is_none() {
             return Err(too_many(&user, most));
         }
-        Ok(Some(Running(gauge)))
+        self.limits.held.set(true);
+        Ok(Some(Running { gauge, held: &self.limits.held }))
     }
 
     /// The gauge of `user`, kept from the session's last call of that user.
