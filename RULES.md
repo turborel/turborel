@@ -31259,7 +31259,10 @@ past those released here, a morsel released as its rows are taken or
 it is read here. So what waits here to be taken is bounded as a part's
 morsels gathered ahead are (D1155). The part dropped, as its statement
 ends or a cursor closes, ends every member's link, which ends the part
-there.
+there. A member runs a part on a thread of the thread manager's scoped
+to the part and joined as it ends, while the link's thread hears what
+the asking node says (D55). A run whose thread cannot start ends the
+link, and the asking node reads the part's morsels itself.
 
 #### D1515. A part travels over the replication link's mutual TLS as messages of the core's, framed as the link's frames, kept alive by heartbeats
 

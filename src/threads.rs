@@ -31,7 +31,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub(crate) use morsels::morsels;
-pub(crate) use parts::part_thread;
+pub(crate) use parts::{beside, part_thread};
 pub(crate) use pipes::{pipe_reader, plugin_sender};
 pub(crate) use pool::{Pool, Task};
 pub(crate) use scoped::on_threads;

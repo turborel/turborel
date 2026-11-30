@@ -50,11 +50,19 @@ impl Told {
 /// \[EXTENSION\] Runs the morsels `morsels` of `part`, a part `tx` of `db`
 /// reads, on `workers` threads, telling `link` of each, until every one
 /// is done or skipped or the link is lost. `stop` cancels `tx`.
-pub(crate) fn served(db: &State, (part, tx, stop): (CutPart, TxId, &Stop), (morsels, workers): (&[u32], usize), link: &Arc<dyn PartLink>) {
+///
+/// # Errors
+///
+/// SQLCODE -918 if the run's thread cannot be started.
+pub(crate) fn served(
+    db: &State,
+    (part, tx, stop): (CutPart, TxId, &Stop),
+    (morsels, workers): (&[u32], usize),
+    link: &Arc<dyn PartLink>,
+) -> Result<()> {
     let told = Arc::new(Told::default());
     let part = Arc::new(part);
-    std::thread::scope(|scope| {
-        let run = scope.spawn(|| run(db, (&part, tx), (morsels, workers), link, &told));
+    let here = || {
         while !told.ended.load(Ordering::Acquire) {
             match link.recv(LOOK).map(|m| m.map(|bytes| Message::decode(&bytes))) {
                 Ok(None) => {}
@@ -73,8 +81,8 @@ pub(crate) fn served(db: &State, (part, tx, stop): (CutPart, TxId, &Stop), (mors
                 }
             }
         }
-        drop(run.join());
-    });
+    };
+    crate::threads::beside("served", || run(db, (&part, tx), (morsels, workers), link, &told), here)
 }
 
 /// Runs the morsels, as `served` says, and marks `told` ended once done.

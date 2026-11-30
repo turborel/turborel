@@ -63,11 +63,14 @@ pub(crate) fn serve(db: &Database, link: &Arc<dyn PartLink>, catch_up: Duration)
         drop(link.send(Message::Declined("[EXTENSION] it cannot read the part as asked".to_owned()).encode()));
         return Ok(());
     };
-    if link.send(Message::Opened(u32::try_from(workers).unwrap_or(u32::MAX)).encode()).is_ok() {
-        crate::exec::served(&st, (part, txn.id, &stop), (&open.morsels, workers), link);
-    }
-    // It changed nothing, so it ends as it began.
-    st.rollback(&txn)
+    let ran = if link.send(Message::Opened(u32::try_from(workers).unwrap_or(u32::MAX)).encode()).is_ok() {
+        crate::exec::served(&st, (part, txn.id, &stop), (&open.morsels, workers), link)
+    } else {
+        Ok(())
+    };
+    // It changed nothing, so it ends as it began. A run not started leaves
+    // the link to close as this returns, and the asker reads the part.
+    st.rollback(&txn).and(ran)
 }
 
 /// The part's open message, the first `link` carries. None if the link

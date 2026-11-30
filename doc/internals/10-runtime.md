@@ -77,6 +77,12 @@ a pipe a plug-in's child holds open never holds up the database, and a
 worker numbered past a pool made smaller ends on its own. Neither holds
 anything of a database.
 
+A query's part spread over its replica group has a thread on the asking
+node for each member it feeds, which ends as that member's link does and
+is never joined. A member serving a part runs its morsels on a thread
+scoped to the part and joined as the part ends, while the thread of the
+link hears what the asker says (D1514).
+
 ## 10.3 The memory budget
 
 Each database has one memory budget, MEMORY.BUDGET_BYTES (D38). Its

@@ -37,7 +37,8 @@ const CRATE_ROOTS: [&str; 2] = ["/lib", "/main"];
 
 /// The places that may. They are the database's jobs' threads, the
 /// executor's workers, a path search's scoped workers, the readers of
-/// plug-in processes' pipes, the scoped threads of a statement's call,
+/// plug-in processes' pipes, the threads of a query's parts spread over
+/// its replica group (RULES.md D1514), the scoped threads of a statement's call,
 /// which the graph algorithms run on, the server's runtime, the command-line client's thread hearing Ctrl-C, its
 /// scoped jobs of an import over several connections (RULES.md D1148), and
 /// the plug-in SDK's reader of a plug-in's standard input, in the
@@ -47,6 +48,7 @@ const MAKERS: &[&str] = &[
     "src/threads/pool.rs",
     "src/threads/morsels.rs",
     "src/threads/pipes.rs",
+    "src/threads/parts.rs",
     "src/threads/scoped.rs",
     "server/src/runtime.rs",
     "cli/src/interrupt.rs",
