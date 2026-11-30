@@ -241,6 +241,11 @@ path = "bench/prepared.rs"
 harness = false
 
 [[bench]]
+name = "sweeps"
+path = "bench/sweeps.rs"
+harness = false
+
+[[bench]]
 name = "assertions"
 path = "bench/assertions.rs"
 harness = false
