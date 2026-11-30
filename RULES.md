@@ -9124,6 +9124,18 @@ scripts of SQL the new manifest names for the version it had, in the
 transaction, after each extension requiring it is checked to accept the
 new version.
 
+A manifest's TURBOREL item is a range of the database's releases, in
+the same notation. Resolution passes over a version whose range leaves
+out this release, as if it were not installed, and takes the newest
+version that runs on it (`this_release` and the candidates' filter in
+`plugin/package/resolve.rs`). A manifest without the item runs on every
+release. An update's scripts are those of each UPGRADE FROM whose range
+holds the version the database had, run in the order of the lowest
+version each range names, and those of one lowest version as written
+(`upgrade_scripts` in `plugin/package/install.rs`). So a script written
+for an older version runs before one written for a newer, whatever order
+the manifest lists them in.
+
 #### D172. What a plug-in does is shown, and its errors keep their class
 
 INFORMATION_SCHEMA.EXTENSIONS shows each extension, its version, its
@@ -31042,7 +31054,7 @@ matters for Rust's short-circuit `&&` and `||`.
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-PROC-1 | `cargo xtask verify` **shall** pass before every commit. It checks the format, the lints and their baselines, the docs, file length, traceability, citations of TODO.md, the Internals volume's map and seals, merge conflict markers in sources and documents, threads, and the features SQL_FEATURES claims. It builds the server program on jemalloc and on the system's allocator (D765), and runs every test. `--coverage` adds coverage. | pre-commit hook; CI |
+| R-PROC-1 | `cargo xtask verify` **shall** pass before every commit. It checks the format, the lints and their baselines, the docs, file length, traceability, the Internals volume's map and seals, merge conflict markers in sources and documents, threads, and the features SQL_FEATURES claims. It builds the example plug-in and runs every test. `--coverage` adds coverage. | pre-commit hook; CI |
 | R-PROC-2 | Every change **shall** be reviewed against the checklist below. | review |
 | R-PROC-3 | Commits **should** be small and single-purpose, in CONTRIBUTING.md's form (`area: summary`, then why), citing the rules applied or changed. | review |
 | R-PROC-4 | A change of a threshold **shall** change RULES.md, `clippy.toml` and `xtask` together. | review |
