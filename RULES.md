@@ -31431,13 +31431,35 @@ STORAGE.STORE set, its directory the copy's.
 
 `after_crash()` of the test support gives a store's file system when
 TURBOREL_TEST_STORE names a directory or `memory`, each call a process
-of its own over one store, its unsynced files local. So a test that
-crashes and reopens a database through it alone runs over the store
-unchanged, as those of durability, faults, fencing, damage and the log's
-durability all do. A test that reaches the files another way, reading or
-damaging them on the disk, or opening them first through a file system
-that injects faults on the disk, runs on local files alone, as some of
-recovery's and of checkpoints' do. The integration tests of the store use a fault store, which
+of its own over one store, its unsynced files local. `files()` gives one
+too, for the first opening of a database a test opens again after a
+crash, and the operating system's when the variable is not set. The
+file system that injects faults is over the store as well. A test that
+reads, lists, damages or removes a database's files does so through the
+store (`read_file`, `write_file`, `listed`, `files_at`), as a later
+process would, or through the file system the database is open in. Each
+scratch directory has a name never given before in its process, as the
+store outlives it. So the whole integration suite runs over a store,
+and CI runs its store-sensitive modules so on Linux.
+
+A few tests keep the disk's meaning under the variable. A test of a part
+alone, a log, a pager, a block file, the buffer pool or the file manager
+outside any database's directory, keeps its files on the disk
+(`FaultyFs::local`), as a store keeps only databases' directories.
+`log_buffer::a_failure_of_the_process_loses_only_the_commits_still_buffered`
+does not run, as only a disk keeps a failed process's writes no sync
+made durable. Of `durability::a_commit_whose_sync_fails_is_in_doubt_until_recovered`
+only the case whose commit record did not reach the files runs, as no
+write reaches a store but by its sync. For the same cause a commit in
+doubt is lost over a store, in
+`checkpoints::a_failed_log_sync_stops_checkpoints_until_reopened`, and a
+torn write leaves the directory as the failure left it, in
+`log_buffer::a_torn_write_of_the_buffer_leaves_a_prefix`. In
+`backup_online::a_crash_during_a_backup_leaves_no_backup` the crash over
+a store is the later process taking the database (D1534), so the first
+records no failure.
+
+The integration tests of the store use a fault store, which
 counts its changes and reads and, at the change a test names, dies as a
 process does: that change and every call after fail, and nothing more
 is kept. The store is then opened by another, at each change of a
