@@ -29,7 +29,7 @@ fn refused(s: &Session, sql: &str) -> String {
 
 /// The SQLSTATE of `sql` of a name no extension ever served, `UNHEARD`,
 /// as `check` finds it.
-fn unheard(s: &Session, (sql, check): (&dyn Fn(&str) -> String, fn(&Session, &str) -> String)) -> String {
+fn unheard(s: &Session, sql: &dyn Fn(&str) -> String, check: fn(&Session, &str) -> String) -> String {
     let failed = check(s, &sql("UNHEARD"));
     s.rollback().unwrap();
     failed
@@ -53,7 +53,7 @@ fn a_dropped_extensions_ranking_is_none() {
     s.run("CREATE TABLE DOCS (ID INTEGER NOT NULL UNIQUE, BODY VARCHAR(200))").unwrap();
     s.commit().unwrap();
     let ranked = |name: &str| format!("CREATE INDEX DOCS_BODY ON DOCS (BODY) USING fulltext WITH (FULLTEXT.RANKING = {name})");
-    let unknown = unheard(&s, (&ranked, refused));
+    let unknown = unheard(&s, &ranked, refused);
     let _kept = dropped_while_kept(&db, &s, "kinds");
     assert_eq!(refused(&s, &ranked("COUNTED")), unknown, "COUNTED went with its extension");
 }
@@ -71,7 +71,7 @@ fn a_dropped_extensions_quantizer_is_none() {
             "CREATE INDEX V_E ON V (E) USING DISKANN WITH (DISKANN.METRIC = EUCLIDEAN, DISKANN.QUANTIZER = {name}, DISKANN.PQ_BYTES = 2)"
         )
     };
-    let unknown = unheard(&s, (&quantized, refused));
+    let unknown = unheard(&s, &quantized, refused);
     let _kept = dropped_while_kept(&db, &s, "kinds");
     assert_eq!(refused(&s, &quantized("FIRSTS")), unknown, "FIRSTS went with its extension");
 }
@@ -88,7 +88,7 @@ fn a_dropped_extensions_metric_is_none() {
     let distance = |name: &str| format!("SELECT VECTOR_DISTANCE(E, '[4, 6]', {name}) FROM V");
     assert_eq!(rows(&s, &distance("TAXICAB")).unwrap(), ["7E0"]);
     s.commit().unwrap();
-    let unknown = unheard(&s, (&distance, state));
+    let unknown = unheard(&s, &distance, state);
     let _kept = dropped_while_kept(&db, &s, "example");
     assert_eq!(state(&s, &distance("TAXICAB")), unknown, "TAXICAB went with its extension");
 }
@@ -100,7 +100,7 @@ fn a_dropped_extensions_model_is_none() {
     let (_scratch, db) = example("plugin-dropped-model");
     let s = db.session("U");
     let model = |name: &str| format!("CREATE EMBEDDING MODEL W WITH (TYPE = '{name}')");
-    let unknown = unheard(&s, (&model, refused));
+    let unknown = unheard(&s, &model, refused);
     let _kept = dropped_while_kept(&db, &s, "example");
     assert_eq!(refused(&s, &model("VOWELS")), unknown, "VOWELS went with its extension");
 }
