@@ -17,7 +17,7 @@ const UNREAD: &str = "src/engine/rows/zones/unread.rs";
 const GROUPS: &str = "src/engine/rows/frozen/unread.rs";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const OPEN_TIME: [Mutation; 12] = [
+pub const OPEN_TIME: [Mutation; 14] = [
     Mutation {
         name: "vector-opened-at-once",
         package: Package::Core,
@@ -117,6 +117,26 @@ pub const OPEN_TIME: [Mutation; 12] = [
         replacement: "        let doubtful",
         integration: &[],
         unit: &["db::write::bulk::keyed::tests::a_crash_at_each_point_of_a_group_leaves_its_indexes_whole"],
+    },
+    Mutation {
+        name: "hash-heads-read-at-open",
+        package: Package::Core,
+        breaks: "a hash table opened reads every segment of its directory",
+        file: "src/engine/hash.rs",
+        original: "        table.stored = (directory.into_boxed_slice(), shape.buckets());\n",
+        replacement: "        table.stored = (directory.into_boxed_slice(), shape.buckets());\n        (0..table.heads.len()).try_for_each(|k| table.slots(k).map(|_| ()))?;\n",
+        integration: &[],
+        unit: &["engine::hash::heads::tests::a_table_opened_reads_its_directory_a_segment_at_a_time"],
+    },
+    Mutation {
+        name: "hash-heads-set-unread",
+        package: Package::Core,
+        breaks: "a bucket's first page set before its segment is read starts a segment of none, losing the directory's first pages",
+        file: "src/engine/hash/heads.rs",
+        original: "        self.slots(k)?.get(at).ok_or_else(missing)?.store(page.0, Ordering::Release);",
+        replacement: "        let _ = self.heads.get(k).map(|c| c.get_or_init(|| (0..SEGMENT).map(|_| AtomicU64::new(0)).collect()));\n        self.slots(k)?.get(at).ok_or_else(missing)?.store(page.0, Ordering::Release);",
+        integration: &[],
+        unit: &["engine::hash::heads::tests::a_bucket_split_or_merged_before_its_segment_is_read_keeps_its_entries"],
     },
     Mutation {
         name: "diskann-code-page-whole",

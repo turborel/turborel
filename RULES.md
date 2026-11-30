@@ -31025,15 +31025,34 @@ server listens only once the database is open. A cleanly closed database
 (D1164) needs nothing redone, so its open is to read its catalog, the
 end of its log (D1143), each pager's header and free list, and the meta
 page of each table and index. What else was read grew with the data,
-the vector indexes (D1495), and the zones and directories of groups
-(D1496).
+the vector indexes (D1495), the zones and directories of groups
+(D1496), and the directory of each hash index's buckets.
 
 So an open after a clean close reads a bounded amount, whatever the
 database holds. Each structure a statement needs past that is read when
 a statement first asks for it, or by the maintenance job off any
 statement's time, and its first use answers as one read at once would.
 A tree grown a level reads a page more at its root, which is all an
-open reads more of a larger database. Recovery after a crash still reads
+open reads more of a larger database.
+
+A hash index's table keeps the first page of each bucket on directory
+pages its meta page lists, a page number a bucket, so the directory
+grows with the index. A table opened read every directory page. Now it
+reads its meta page alone and checks that it lists as many directory
+pages as its buckets take (`engine/hash/heads.rs`). The first pages are
+read a segment of 1,024 buckets at a time, as a bucket of the segment is
+first used. A segment is read for the buckets the table was opened with
+and still has, and each change of a bucket's first page, a split's or a
+merge's, reads its segment first, so a first page read from the
+directory is never one a change replaced. Two calls that read a segment
+at once read the same pages and keep one's. A directory page that holds
+fewer buckets than it should is refused as they are first used. Formats
+stay 1. Unit tests open a table of more than two segments, and hold that
+the open reads none, a lookup reads its own segment, a scan reads the
+rest, splits and merges before a segment is read keep every entry, and
+racing lookups and inserts find every key.
+
+Recovery after a crash still reads
 the log from the last checkpoint, which bounds it by the checkpoint
 interval rather than by the data.
 

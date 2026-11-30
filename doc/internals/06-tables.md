@@ -334,7 +334,9 @@ the envelopes they cover (D134, D138), and XQuery for its lookups
 The families are these, and `src/index` holds the authoritative list.
 
 - Ordered and hashed. A B-link tree for comparisons, ranges and order,
-  and a linear hash table for equality, after Litwin (1980).
+  and a linear hash table for equality, after Litwin (1980). A hash
+  table opened reads its directory of buckets a segment at a time, as a
+  bucket of the segment is first used (D1497).
 - Spatial. An R-link tree with R* splits, after Beckmann and others
   (1990), its readers following split stamps after Kornacker and Banks
   (1995). It holds coordinates exactly, or envelopes of one geometry
