@@ -220,8 +220,8 @@ fn a_commit_whose_records_pass_the_limit_is_refused() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1482, each record admitted. With the
-/// files and the reserve 64 KiB under the limit, an UPDATE of 3,000 rows,
-/// whose records together are less than a run, is refused with SQLSTATE
+/// files and the reserve 64 KiB under the limit, an UPDATE of 1,000 rows,
+/// whose records together are less than a run of `HELD_BYTES`, is refused with SQLSTATE
 /// 53100 at the record that passes the limit, not at its commit, and the
 /// files stay within the limit.
 #[test]
@@ -233,7 +233,7 @@ fn a_long_update_is_refused_at_the_record_that_passes_the_limit() {
     let limit = space.used + space.reserve + 64 * 1024;
     db.set_setting("STORAGE.MAX_BYTES", &number(i128::from(limit))).unwrap();
     let s = db.session("APP");
-    let e = s.run("UPDATE S SET V = 'w'").unwrap_err();
+    let e = s.run("UPDATE S SET V = 'w' WHERE K < 1000").unwrap_err();
     assert_eq!(e.sqlstate().to_string(), "53100", "{e}");
     let after = walked(&dir);
     assert!(after <= limit, "{after} bytes past the limit {limit}");
