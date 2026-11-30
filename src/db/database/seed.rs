@@ -1,5 +1,7 @@
 //! A database's hashing seed fixed by a test (RULES.md R-TEST-5).
 
+#![cfg(test)]
+
 use super::Database;
 use crate::error::Result;
 

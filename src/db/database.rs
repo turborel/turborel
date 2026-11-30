@@ -12,7 +12,6 @@ pub(super) mod ended;
 mod events;
 mod handles;
 mod published;
-#[cfg(test)]
 mod seed;
 mod service;
 mod turn;
