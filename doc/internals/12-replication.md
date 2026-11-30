@@ -242,7 +242,7 @@ assembles them, and its records and the archive's are written to the
 member's journal as records given its database, with no state. A
 group's records are numbered by the group's log, so a backup of any
 member holds positions the group knows. The member then recovers as one
-whose state was lost, and recovery checks what it holds. The records
+whose journal holds no state, and recovery checks what it holds. The records
 its database holds are committed, so they must be the primary's at the
 same positions. A member holding another group's records is retired,
 and one whose records the primary's log does not reach, or reaches only
