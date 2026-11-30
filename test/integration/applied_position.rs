@@ -2,22 +2,24 @@
 //! D194, D1504). It passes no record its replay has not applied, so a
 //! read that waits for it reads every commit before it.
 
+use std::path::Path;
 use std::sync::Arc;
 
-use turborel::db::{Database, Standby};
+use turborel::db::{Database, OpenOptions, Standby};
 use turborel::log::record::{Change, Record};
-use turborel::log::{Log, Lsn, MemoryLog};
+use turborel::log::{FileLog, FileLogOptions, Log, Lsn, MemoryLog};
 use turborel::params::Load;
 use turborel::value::Value;
 use turborel::value::types::TypeRegistry;
 
-use crate::common::{number, rows};
+use crate::common::{Scratch, number, os, rows};
 
-/// A database logging to `log`, its table G of the column store, a load
-/// of one group into it committed.
-fn loaded(log: &Arc<MemoryLog>) -> Database {
+/// Loads one group into G, a table of the column store, in a database
+/// opened from files in `dir`, closed after. Its log holds the group's
+/// record.
+fn loaded(dir: &Path) {
     let db = Database::new();
-    db.set_log(Arc::clone(log) as Arc<dyn Log>).unwrap();
+    db.open_files(&os(), dir, &OpenOptions::default()).unwrap();
     db.schema(
         "CREATE SCHEMA AUTHORIZATION APP CREATE TABLE G (K INTEGER NOT NULL, V INTEGER) USING columnstore \
          WITH (COLUMNSTORE.GROUP_ROWS = 4096, COLUMNSTORE.LOAD = 'GROUPS')",
@@ -29,7 +31,7 @@ fn loaded(log: &Arc<MemoryLog>) -> Database {
     s.execute_prepared_rows(&p, &given, Load::Going).unwrap();
     s.execute_prepared_rows(&p, &[], Load::Ending).unwrap();
     s.commit().unwrap();
-    db
+    db.close().unwrap();
 }
 
 /// Verifies: [DESIGN] RULES.md D1504. A replay that fails as it applies a
@@ -51,18 +53,22 @@ fn a_replay_that_fails_moves_no_position_applied() {
     let before = Standby::replay(&standby, &mut log.read_from(Lsn(0))).unwrap();
     assert_eq!(standby.applied_position().unwrap(), Some(before.0));
 
-    let loads = Arc::new(MemoryLog::new());
-    drop(loaded(&loads));
+    let scratch = Scratch::new("applied-position");
+    let dir = scratch.path("loaded");
+    loaded(&dir);
+    let (loads, _) = FileLog::open(os(), &dir.join("log"), &turborel::hash::builtin(), &[], FileLogOptions::default()).unwrap();
     let types = TypeRegistry::default();
-    let mut broken = Vec::new();
+    let (mut broken, mut groups) = (Vec::new(), 0);
     for read in loads.read_from(Lsn(0)) {
         let (at, bytes) = read.unwrap();
         let mut record = Record::decode(&bytes, &types).unwrap();
         if let Change::GroupLoaded(group) = &mut record.change {
             group.extent = vec![0; 8];
+            groups += 1;
         }
         broken.push(Ok((Lsn(at.0 + mark.0), record.encode())));
     }
+    assert_eq!(groups, 1, "the load logged its group");
     let failed = Standby::replay(&standby, &mut broken.into_iter());
     assert!(failed.is_err(), "the extent is not whole");
     assert_eq!(standby.applied_position().unwrap(), Some(before.0), "nothing of the failed replay was applied");
