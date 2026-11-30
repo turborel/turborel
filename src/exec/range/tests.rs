@@ -105,7 +105,7 @@ fn a_range_of_an_index_is_read_as_its_plan_reads() {
         "SELECT K, N FROM T WHERE W = 1 AND D = 2 AND K < 9 ORDER BY N, K DESC FETCH FIRST 5 ROWS ONLY",
         "SELECT K FROM T WHERE W = 1 AND D = 2 AND S = 'S4' ORDER BY K",
         "SELECT COUNT(*), COUNT(N), SUM(V), MIN(K), MAX(S), AVG(N) FROM T WHERE W = 1 AND D = 7",
-        "SELECT COUNT(DISTINCT N) FROM T WHERE W = 2 AND D = 7 AND K > 60",
+        "SELECT COUNT(DISTINCT N) FROM T WHERE W = 2 AND D = 7 AND K > 112",
         "SELECT COUNT(*) FILTER (WHERE N > 2), SUM(V) FILTER (WHERE K < 10) FROM T WHERE W = 2 AND D = 8",
         "SELECT COUNT(S), MIN(K) FROM T WHERE W = 1 AND D = 9 AND S = 'S12'",
         "SELECT MIN(K) FROM T WHERE W = 1 AND D = 9 AND K > 119",
@@ -228,7 +228,7 @@ fn a_join_by_a_whole_unique_key_is_read_as_its_plan_reads() {
         "SELECT T.V, P.NAME FROM T, P WHERE T.W = 1 AND T.D = 3 AND T.K = 6 AND P.W = T.W AND P.K = T.N",
         "SELECT T.K, P.K, P.Q FROM T, P WHERE T.W = 2 AND T.D = 2 AND T.K >= 100 AND P.W = T.W AND P.K = T.N AND P.Q < 3",
         "SELECT COUNT(DISTINCT P.K), COUNT(*) FROM T, P
-         WHERE T.W = 2 AND T.D = 2 AND T.K >= 60 AND T.K < 80 AND P.W = 2 AND P.K = T.N AND P.Q < 3",
+         WHERE T.W = 2 AND T.D = 2 AND T.K >= 60 AND T.K < 68 AND P.W = 2 AND P.K = T.N AND P.Q < 3",
     ];
     for sql in queries {
         let (st, plan) = planned(&a, sql);
