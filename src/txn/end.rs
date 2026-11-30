@@ -8,10 +8,12 @@ use std::collections::BTreeSet;
 use std::mem;
 use std::sync::atomic::Ordering;
 
+use super::durable::Committing;
 use super::{Joined, Timestamp, Transactions, Txn, UndoFailure};
 use crate::catalog::QualifiedName;
 use crate::db::State;
 use crate::error::{Code, Result, SqlError, SqlState};
+use crate::log::Lsn;
 use crate::memory::Undoing;
 use crate::sync::lock_builtin;
 
@@ -64,26 +66,7 @@ impl State {
         let gate = self.tx.gate.enter();
         // This is under the gate. So an index published shut is either seen
         // here, or published after this commit, which it then counts.
-        let validated = tx.check_committable().map_err(|e| (e, 0)).and_then(|()| {
-            let mut committing = self.tx.commit_timestamp();
-            let at = committing.at;
-            let appended = self.validate_participants(tx, &joined, at).and_then(|()| {
-                let now = self.clock.now();
-                // Its record's wall time never goes back (`Clock::commit_wall`).
-                tx.append_commit(at, self.tx.clock.commit_wall(now)).map(|lsn| (lsn, now))
-            });
-            match appended {
-                Ok((lsn, now)) => {
-                    if lsn.is_some() {
-                        committing.syncs();
-                    }
-                    Ok((committing, (lsn, now)))
-                }
-                // Its timestamp ends as `committing` goes, before the
-                // rollback's abort record names it (RULES.md D1501).
-                Err(e) => Err((e, at)),
-            }
-        });
+        let validated = tx.check_committable().map_err(|e| (e, 0)).and_then(|()| self.commit_appended(tx, &joined));
         match validated {
             Ok((committing, (lsn, now))) => {
                 // Phase 2 uses storages already found, so it cannot fail part
@@ -157,7 +140,7 @@ impl State {
     /// # Errors
     ///
     /// SQLCODE -922 if its sync, or one before, failed, so it is in doubt.
-    fn durable(&self, tx: &Txn, lsn: Option<crate::log::Lsn>, at: Timestamp) -> Result<()> {
+    fn durable(&self, tx: &Txn, lsn: Option<Lsn>, at: Timestamp) -> Result<()> {
         if let Some(lsn) = lsn {
             // Marked durable by its group's sync (`txn/group.rs`).
             tx.sync_commit(lsn, at)?;
@@ -165,9 +148,38 @@ impl State {
         self.tx.wait_durable(at)
     }
 
+    /// `commit_publishing`'s first phase. It takes the commit timestamp,
+    /// has every participant validate at it, and appends the commit record.
+    /// It answers the commit under way, its record's position if it wrote
+    /// one, and the time it took. A refusal keeps the timestamp taken, which
+    /// ends as the commit under way goes, before the rollback's abort record
+    /// names it (RULES.md D1501).
+    fn commit_appended(
+        &self,
+        tx: &Txn,
+        joined: &[Joined],
+    ) -> std::result::Result<(Committing<'_>, (Option<Lsn>, i64)), (SqlError, Timestamp)> {
+        let mut committing = self.tx.commit_timestamp();
+        let at = committing.at;
+        let appended = Self::validate_participants(tx, joined, at).and_then(|()| {
+            let now = self.clock.now();
+            // Its record's wall time never goes back (`Clock::commit_wall`).
+            tx.append_commit(at, self.tx.clock.commit_wall(now)).map(|lsn| (lsn, now))
+        });
+        match appended {
+            Ok((lsn, now)) => {
+                if lsn.is_some() {
+                    committing.syncs();
+                }
+                Ok((committing, (lsn, now)))
+            }
+            Err(e) => Err((e, at)),
+        }
+    }
+
     /// Phase 1. Asks every participant in `joined` to validate at the
     /// commit timestamp `at`. Nothing has committed if this fails.
-    fn validate_participants(&self, tx: &Txn, joined: &[Joined], at: Timestamp) -> Result<()> {
+    fn validate_participants(tx: &Txn, joined: &[Joined], at: Timestamp) -> Result<()> {
         for Joined { table, storage } in joined {
             if let Err(e) = storage.validate(tx.id, at) {
                 // [DESIGN] RULES.md D441. The refusal rests on commits

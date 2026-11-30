@@ -335,6 +335,7 @@ impl State {
     /// canceled as `beginning` says, but for its one snapshot. It ends as
     /// any other, by `commit` or `rollback`. It is none if a horizon given
     /// was past `snapshot`.
+    #[allow(dead_code, reason = "the spreading of a query's parts over its group calls it (RULES.md D1505, D1506)")]
     pub(crate) fn begin_at(&self, snapshot: Timestamp, beginning: Beginning) -> Option<Txn> {
         self.origin(&mut None).begin_at(snapshot, beginning)
     }
@@ -349,6 +350,7 @@ impl State {
     /// A member whose applied
     /// position reaches it (`Database::applied_position`) reads there what
     /// `tx` reads. It is none of a database with no log.
+    #[allow(dead_code, reason = "the spreading of a query's parts over its group calls it (RULES.md D1505, D1506)")]
     pub(crate) fn snapshot_value(&self, tx: &Txn) -> Option<(Timestamp, Lsn)> {
         let log = self.log.as_ref()?;
         let through = if self.tx.follows() { lock_builtin(&self.tx.following).replayed } else { Lsn(log.end().0.saturating_sub(1)) };
