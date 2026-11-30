@@ -183,7 +183,7 @@ fn index_command(i: &IndexStatement) -> Command {
 fn user_command(u: &UserStatement) -> Command {
     match u {
         UserStatement::Create { .. } => commands::CREATE_USER,
-        UserStatement::Alter { .. } | UserStatement::RoleCreator { .. } => commands::ALTER_USER,
+        UserStatement::Alter { .. } | UserStatement::RoleCreator { .. } | UserStatement::Limits { .. } => commands::ALTER_USER,
         UserStatement::Drop { .. } => commands::DROP_USER,
         UserStatement::Owner { .. } | UserStatement::Members { .. } => commands::ALTER_DATABASE,
         UserStatement::Backup { .. } => commands::BACKUP_DATABASE,

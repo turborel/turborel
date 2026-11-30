@@ -6,9 +6,15 @@
 //! ```text
 //! <user definition> ::=
 //!       CREATE USER <authorization identifier> [ WITH ] PASSWORD <character string literal>
+//!       [ <user limit>... ]
 //! <alter user statement> ::=
 //!       ALTER USER <authorization identifier> [ WITH ] PASSWORD <character string literal>
 //!     | ALTER USER <authorization identifier> [ NO ] CREATE ROLE
+//!     | ALTER USER <authorization identifier> <user limit>...
+//! <user limit> ::=
+//!       <limited resource> LIMIT <unsigned integer>
+//!     | NO <limited resource> LIMIT
+//! <limited resource> ::= CONNECTION | STATEMENT | WORKER
 //! <drop user statement> ::=
 //!       DROP USER <authorization identifier>
 //! <alter database statement> ::=
@@ -17,12 +23,13 @@
 //! ```
 //!
 //! An `<authorization identifier>` is an `<identifier>` [§5.4]. DATABASE,
-//! PASSWORD, OWNER, REPLICATION, MEMBERS and ROLE are `<non-reserved
-//! word>`s of these extensions.
+//! PASSWORD, OWNER, REPLICATION, MEMBERS, ROLE, STATEMENT, WORKER and LIMIT
+//! are `<non-reserved word>`s of these extensions. A `<user limit>` names
+//! each resource at most once (RULES.md D1485).
 
 use super::Parser;
-use crate::ast::{SqlStatement, UserStatement};
-use crate::error::Result;
+use crate::ast::{LimitedResource, SqlStatement, UserLimit, UserStatement};
+use crate::error::{Code, Result, SqlError};
 use crate::lexer::{Tok, kw};
 
 /// The `<non-reserved word>` after ALTER of an `<alter database statement>`.
@@ -40,13 +47,20 @@ const MEMBERS: &str = "MEMBERS";
 /// and of the statements of roles [ISO/IEC 9075-2:2023 §12.4].
 pub(super) const ROLE: &str = "ROLE";
 
+/// The `<non-reserved word>`s of a `<user limit>`, its resources that are
+/// no `<key word>` and the word after them.
+const STATEMENT: &str = "STATEMENT";
+const WORKER: &str = "WORKER";
+const LIMIT: &str = "LIMIT";
+
 impl Parser {
     /// `<user definition>`, after CREATE USER.
     pub(super) fn user_definition(&mut self) -> Result<SqlStatement> {
         let at = self.here();
         let name = (self.identifier()?, at);
         let password = self.password()?;
-        Ok(SqlStatement::User(UserStatement::Create { name, password }))
+        let limits = self.user_limits(false)?;
+        Ok(SqlStatement::User(UserStatement::Create { name, password, limits }))
     }
 
     /// `<alter user statement>` or `<drop user statement>`, after ALTER
@@ -57,6 +71,10 @@ impl Parser {
         if !alter {
             return Ok(SqlStatement::User(UserStatement::Drop { name }));
         }
+        if self.at_user_limit() {
+            let limits = self.user_limits(true)?;
+            return Ok(SqlStatement::User(UserStatement::Limits { name, limits }));
+        }
         let allowed = !self.accept_kw(kw::NO);
         if self.accept_kw(kw::CREATE) {
             if !self.accept_word(ROLE) {
@@ -65,7 +83,7 @@ impl Parser {
             return Ok(SqlStatement::User(UserStatement::RoleCreator { name, allowed }));
         }
         if !allowed {
-            return Err(self.syntax("expected CREATE ROLE"));
+            return Err(self.syntax("expected CREATE ROLE or a <limited resource>"));
         }
         let password = self.password()?;
         Ok(SqlStatement::User(UserStatement::Alter { name, password }))
@@ -91,6 +109,59 @@ impl Parser {
         let at = self.here();
         let name = (self.identifier()?, at);
         Ok(SqlStatement::User(UserStatement::Owner { name }))
+    }
+
+    /// Whether a `<user limit>` is next: a `<limited resource>`, or NO
+    /// before one.
+    fn at_user_limit(&self) -> bool {
+        let resource = |t: &Tok| match t {
+            Tok::KeyWord(k) => *k == kw::CONNECTION,
+            Tok::Identifier(w) => w == STATEMENT || w == WORKER,
+            Tok::ExactNumeric(_)
+            | Tok::ApproximateNumeric(_)
+            | Tok::CharacterString(_)
+            | Tok::BinaryString(_)
+            | Tok::Introducer(_)
+            | Tok::LargeObjectLength(_)
+            | Tok::Delimiter(_)
+            | Tok::End => false,
+        };
+        resource(self.peek()) || (self.is_kw(kw::NO) && resource(self.peek_at(1)))
+    }
+
+    /// `<user limit>`..., at least one if `required`, else none or more,
+    /// up to the end of the statement. A resource named twice is refused
+    /// (SQLCODE -103).
+    fn user_limits(&mut self, required: bool) -> Result<Vec<UserLimit>> {
+        let mut limits: Vec<UserLimit> = Vec::new();
+        while (required && limits.is_empty()) || self.at_user_limit() {
+            let at = self.here();
+            let limit = self.user_limit()?;
+            if limits.iter().any(|(had, _)| *had == limit.0) {
+                return Err(SqlError::at(Code::SyntaxRule, at, "[EXTENSION] RULES.md D1485: a <user limit> names each resource once"));
+            }
+            limits.push(limit);
+        }
+        Ok(limits)
+    }
+
+    /// `<user limit>`.
+    fn user_limit(&mut self) -> Result<UserLimit> {
+        let none = self.accept_kw(kw::NO);
+        let resource = if self.accept_kw(kw::CONNECTION) {
+            LimitedResource::Connection
+        } else if self.accept_word(STATEMENT) {
+            LimitedResource::Statement
+        } else if self.accept_word(WORKER) {
+            LimitedResource::Worker
+        } else {
+            return Err(self.syntax("expected CONNECTION, STATEMENT or WORKER"));
+        };
+        if !self.accept_word(LIMIT) {
+            return Err(self.syntax("expected LIMIT"));
+        }
+        let most = if none { None } else { Some(self.unsigned_integer()?) };
+        Ok((resource, most))
     }
 
     /// `[ WITH ] PASSWORD <character string literal>`. It gives the

@@ -196,6 +196,7 @@ fn scope(record: &Record) -> Scope {
         | Change::User { .. }
         | Change::Owner { .. }
         | Change::RoleCreator { .. }
+        | Change::UserLimits { .. }
         | Change::Reconfiguration { .. }
         | Change::Sequence { .. }
         | Change::Checkpoint

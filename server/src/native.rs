@@ -298,7 +298,8 @@ async fn authenticate(
     let member = db.is_user(&authorization)?.then(|| authorization.clone());
     let key = services.register_cancel(session.canceller())?;
     present.stoppable(session.canceller());
-    present.authenticated(&authorization);
+    // [EXTENSION] Refused past its user's CONNECTION LIMIT (RULES.md D1486).
+    present.authenticated(&authorization, db.user_limits(&authorization)?.connections)?;
     present.attributed(offer.attributes);
     let threshold = settings::count(db, settings::COMPRESSION_MIN_BYTES);
     let offered = if threshold == 0 { Capabilities::all().without(COMPRESSION) } else { Capabilities::all() };

@@ -3,10 +3,12 @@
 //! statement of a transaction, a drop, and where a sequence generator's
 //! counter goes on (RULES.md D62).
 
-use super::{Change, now, options, put_now, put_options, put_strs, put_table, table};
+use super::{Change, now, put_now, put_table, table};
 use crate::bytes::{Put, Reader};
 use crate::catalog::QualifiedName;
 use crate::error::{Code, Result, SqlError};
+use crate::value::Value;
+use crate::value::codec::{put_value, value};
 use crate::value::datetime::Now;
 
 /// The tags of the kinds of object a drop record names.
@@ -348,4 +350,38 @@ pub(super) fn user(r: &mut Reader<'_>) -> Result<Change> {
     let name = r.str()?;
     let kept = r.u8()? != 0;
     Ok(Change::User { name, verifier: if kept { Some(r.bytes()?.to_vec()) } else { None } })
+}
+
+/// Writes strings, after how many there are.
+pub(super) fn put_strs(out: &mut Vec<u8>, strs: &[String]) {
+    out.put_u32(u32::try_from(strs.len()).unwrap_or(u32::MAX));
+    for s in strs {
+        out.put_str(s);
+    }
+}
+
+/// Writes options, each a name and a value, after how many there are.
+pub(super) fn put_options(out: &mut Vec<u8>, options: &[(String, Value)]) {
+    out.put_u32(u32::try_from(options.len()).unwrap_or(u32::MAX));
+    for (name, value) in options {
+        out.put_str(name);
+        put_value(out, value);
+    }
+}
+
+/// The options `put_options` wrote.
+pub(super) fn options(r: &mut Reader<'_>) -> Result<Vec<(String, Value)>> {
+    let count = r.u32()?;
+    let mut out = Vec::new();
+    for _ in 0..count {
+        out.push((r.str()?, value(r)?));
+    }
+    Ok(out)
+}
+
+/// Writes a user's name and then its limits, as `db/users/limits.rs` lays
+/// them out (RULES.md D1485).
+pub(super) fn put_user_limits(out: &mut Vec<u8>, name: &str, limits: &crate::db::UserLimits) {
+    out.put_str(name);
+    crate::db::put_limits(out, limits);
 }

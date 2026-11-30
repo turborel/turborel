@@ -6,7 +6,9 @@
 //!   by its number. It shows its user once authenticated, where it came
 //!   from, whether it is secure, and whether it is logging in, idle or
 //!   running a statement. It shows the application its client named, and
-//!   what its session does now (`shown/activity.rs`, RULES.md D520). The
+//!   what its session does now (`shown/activity.rs`, RULES.md D520), and
+//!   its user's limits (RULES.md D1485). A login past its user's
+//!   CONNECTION LIMIT is refused as it is shown authenticated. The
 //!   database's owner, and a user granted the role MONITOR the owner
 //!   created, see every connection. Any other user sees its own.
 //! * INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES has the attributes each
@@ -14,8 +16,8 @@
 //!   D191).
 //! * INFORMATION_SCHEMA.SERVER has one row of counts, for the owner alone.
 //!   It counts workers running a statement, statements waiting for one,
-//!   connections, and those refused past SERVER.MAX_CONNECTIONS, told or
-//!   closed at once. It counts the database's transactions committed and
+//!   connections, and those refused past SERVER.MAX_CONNECTIONS or their
+//!   user's CONNECTION LIMIT, told or closed at once. It counts the database's transactions committed and
 //!   rolled back since it was opened, of every session, served or not
 //!   (RULES.md D334).
 //!
@@ -37,7 +39,7 @@ use tokio::sync::watch;
 
 use turborel::catalog::ColumnDesc;
 use turborel::db::{EndedCounts, ServedConnections};
-use turborel::error::Result;
+use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::storage::Row;
 use turborel::system::{Seen, SystemTable};
 use turborel::txn::Stop;
@@ -84,7 +86,8 @@ pub(crate) struct Shown {
     pub(crate) busy: AtomicU64,
     /// Statements waiting for a worker.
     pub(crate) waiting: AtomicU64,
-    /// Connections refused past SERVER.MAX_CONNECTIONS, told why.
+    /// Connections refused past SERVER.MAX_CONNECTIONS or their user's
+    /// CONNECTION LIMIT, told why.
     pub(crate) refused: AtomicU64,
     /// Connections closed at once past the refusals in flight.
     pub(crate) closed: AtomicU64,
@@ -203,12 +206,30 @@ impl Present {
         self.shown.locked().remove(&self.id);
     }
 
-    /// Its user, `user`, authenticated, so it is idle from now.
-    pub fn authenticated(&self, user: &str) {
-        if let Some(entry) = self.shown.locked().get_mut(&self.id) {
+    /// Its user, `user`, authenticated, so it is idle from now. It is
+    /// refused if `most`, the user's CONNECTION LIMIT, is given and the
+    /// user's other connections hold as many (RULES.md D1486). The count
+    /// and the user are set under one lock, so two logins of one user never
+    /// both pass a limit of one more.
+    ///
+    /// # Errors
+    ///
+    /// SQLSTATE 08004 past the user's CONNECTION LIMIT, counted refused.
+    pub fn authenticated(&self, user: &str, most: Option<u32>) -> Result<()> {
+        let mut rows = self.shown.locked();
+        if let Some(most) = most {
+            let held = rows.iter().filter(|(id, e)| **id != self.id && e.user.as_deref() == Some(user)).count();
+            if held >= usize::try_from(most).unwrap_or(usize::MAX) {
+                drop(rows);
+                self.shown.refused.fetch_add(1, Ordering::Relaxed);
+                return Err(too_many_of(user, most));
+            }
+        }
+        if let Some(entry) = rows.get_mut(&self.id) {
             entry.user = Some(user.to_owned());
             entry.state.store(IDLE, Ordering::Relaxed);
         }
+        Ok(())
     }
 
     /// \[DESIGN\] The attributes its client gave in Hello, `attributes`
@@ -347,6 +368,14 @@ impl ServedConnections for Operator {
     }
 }
 
+/// \[EXTENSION\] The refusal of a login past its user's CONNECTION LIMIT
+/// (SQLSTATE 08004), as one past SERVER.MAX_CONNECTIONS is refused
+/// (RULES.md D1486).
+fn too_many_of(user: &str, most: u32) -> SqlError {
+    let msg = format!("[EXTENSION] RULES.md D1486: the user {user} holds as many connections as its CONNECTION LIMIT, {most}, allows");
+    SqlError::new(Code::Connection, msg).with_state(SqlState::CONNECTION_REJECTED)
+}
+
 /// A count, as a column holds it.
 pub(crate) fn count(n: u64) -> Value {
     Value::Exact(Decimal::new(i128::from(n), 0))
@@ -395,6 +424,8 @@ impl SystemTable for Connections {
             application,
         ];
         columns.extend(activity::columns());
+        // [EXTENSION] Its user's limits, null where it has none (RULES.md D1485).
+        columns.extend(["CONNECTION_LIMIT", "STATEMENT_LIMIT", "WORKER_LIMIT"].map(counted_or_null));
         columns
     }
 
@@ -412,6 +443,7 @@ impl SystemTable for Connections {
                     running: e.state.load(Ordering::Relaxed) == RUNNING,
                     queued: e.queued.load(Ordering::Relaxed),
                 };
+                let user = e.user.clone();
                 let mut row = vec![
                     count(id),
                     e.user.map_or(Value::Null, |s| Value::Char(s.into())),
@@ -421,6 +453,9 @@ impl SystemTable for Connections {
                     application(&e.attributes),
                 ];
                 row.extend(activity::values(&doing, &holders));
+                let limits = user.as_deref().map(|u| seen.user_limits(u)).unwrap_or_default();
+                let limit = |most: Option<u32>| most.map_or(Value::Null, |n| count(u64::from(n)));
+                row.extend([limit(limits.connections), limit(limits.statements), limit(limits.workers)]);
                 row
             })
             .collect())
@@ -476,7 +511,7 @@ mod tests {
         let (present, kept) = shown.connected(&Peer::local());
         let row = |of: &Shown| of.locked().values().next().map(|e| (e.user.clone(), e.peer.clone(), e.secure, state(&e.state)));
         assert_eq!(row(&shown), Some((None, "local".to_owned(), true, "LOGIN")));
-        present.authenticated("ANN");
+        present.authenticated("ANN", None).unwrap();
         assert_eq!(row(&shown).map(|r| (r.0, r.3)), Some((Some("ANN".to_owned()), "IDLE")));
         present.running(true);
         assert_eq!(row(&shown).map(|r| r.3), Some("RUNNING"));
@@ -497,7 +532,7 @@ mod tests {
         let shown = Arc::new(Shown::default());
         let operator = Operator::of(&shown);
         let (present, row) = shown.connected(&Peer::local());
-        present.authenticated("ANN");
+        present.authenticated("ANN", None).unwrap();
         present.stoppable(Arc::new(Stop::default()));
         let (other, _other_row) = shown.connected(&Peer::local());
         assert_eq!(operator.connections(), [(1, Some("ANN".to_owned())), (2, None)]);

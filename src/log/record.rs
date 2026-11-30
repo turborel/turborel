@@ -47,6 +47,8 @@
 //! restore point (25): name | wall time i128
 //! insert rows (26): as `record/batch.rs` says
 //! group loaded (27): as `record/groups.rs` says
+//! user limits (28): authorization identifier | each of its CONNECTION,
+//!              STATEMENT and WORKER LIMIT: set u8 | limit u32
 //! table:   authorization identifier | identifier
 //! options: count u32, each: name | value
 //! zone:    time zone displacement in minutes, i128
@@ -89,8 +91,8 @@ pub use batch::{
 };
 pub use definitions::DropTarget;
 use definitions::{
-    create_index, defined, dropped, put_altered, put_create_index, put_creator, put_defined, put_dropped, put_schema, put_sequence,
-    put_user, schema, sequence, user,
+    create_index, defined, dropped, options, put_altered, put_create_index, put_creator, put_defined, put_dropped, put_options, put_schema,
+    put_sequence, put_user, schema, sequence, user,
 };
 pub use groups::{GroupLoaded, group_record_head};
 pub use images::put_update_of;
@@ -99,7 +101,7 @@ use lobs::{lob_change, put_lob_change};
 use kinds::{
     ABORT, ALTER_INDEX, ALTER_TABLE, CHECKPOINT, COMMIT, CREATE_INDEX, DEFINED, DELETE, DROP, DROP_INDEX, GROUP_LOADED, INSERT,
     INSERT_ROWS, LOB_PUT, LOB_STALE, OWNER, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA, SEQUENCE, SETTING, SPATIAL, STALE,
-    STATEMENT_UNDONE, UPDATE, USER,
+    STATEMENT_UNDONE, UPDATE, USER, USER_LIMITS,
 };
 pub use kinds::{KINDS, REPLICATED};
 
@@ -386,6 +388,14 @@ pub enum Change {
         /// Whether it may.
         allowed: bool,
     },
+    /// \[EXTENSION\] A user's limits set (`db/users/limits.rs`, RULES.md
+    /// D1485). Made outside any transaction.
+    UserLimits {
+        /// The user's authorization identifier.
+        name: String,
+        /// Its limits, all of them.
+        limits: crate::db::UserLimits,
+    },
     /// \[EXTENSION\] The group of replicas keeping the database
     /// reconfigured to `members`, as ALTER DATABASE REPLICATION MEMBERS
     /// names them (RULES.md D57). It is the last record of its epoch,
@@ -465,6 +475,7 @@ impl Record {
             }
             Change::User { name, verifier } => put_user(out, name, verifier.as_deref()),
             Change::RoleCreator { name, allowed } => put_creator(out, name, *allowed),
+            Change::UserLimits { name, limits } => definitions::put_user_limits(out, name, limits),
             Change::Spatial(change) => crate::catalog::codec::put_spatial_change(out, change),
         }
     }
@@ -516,6 +527,7 @@ impl Record {
             USER => user(&mut r)?,
             OWNER => Change::Owner { name: r.str()? },
             ROLE_CREATOR => Change::RoleCreator { name: r.str()?, allowed: r.u8()? != 0 },
+            USER_LIMITS => Change::UserLimits { name: r.str()?, limits: crate::db::user_limits(&mut r)? },
             RECONFIGURATION => Change::Reconfiguration { members: r.str()? },
             SPATIAL => Change::Spatial(crate::catalog::codec::spatial_change(&mut r)?),
             other => return Err(r.corrupt(&format!("no kind of record has tag {other}"))),
@@ -542,33 +554,6 @@ pub(super) fn now(r: &mut Reader<'_>) -> Result<Now> {
     let zone = zone(r)?;
     let utc = i64::try_from(r.i128()?).map_err(|_| r.corrupt("an instant is out of range"))?;
     Ok(Now { utc, zone })
-}
-
-/// Writes strings, after how many there are.
-fn put_strs(out: &mut Vec<u8>, strs: &[String]) {
-    out.put_u32(u32::try_from(strs.len()).unwrap_or(u32::MAX));
-    for s in strs {
-        out.put_str(s);
-    }
-}
-
-/// Writes options, each a name and a value, after how many there are.
-fn put_options(out: &mut Vec<u8>, options: &[(String, Value)]) {
-    out.put_u32(u32::try_from(options.len()).unwrap_or(u32::MAX));
-    for (name, value) in options {
-        out.put_str(name);
-        put_value(out, value);
-    }
-}
-
-/// The options `put_options` wrote.
-fn options(r: &mut Reader<'_>) -> Result<Vec<(String, Value)>> {
-    let count = r.u32()?;
-    let mut out = Vec::new();
-    for _ in 0..count {
-        out.push((r.str()?, value(r)?));
-    }
-    Ok(out)
 }
 
 /// Writes a row change's table, generation and row id, then its images.

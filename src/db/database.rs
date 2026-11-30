@@ -113,6 +113,9 @@ struct Shared {
     /// What its prepared statements keep, shared by its sessions
     /// (`prepared/shared.rs`, RULES.md D610).
     prepared: super::prepared::Shared,
+    /// \[EXTENSION\] What each user's sessions hold now under its limits
+    /// (`users/limits.rs`, RULES.md D1486).
+    gauges: super::users::Gauges,
 }
 
 impl Default for Database {
@@ -157,9 +160,16 @@ impl Database {
             retired: AtomicBool::new(false),
             ended: Arc::default(),
             prepared: super::prepared::Shared::default(),
+            gauges: super::users::Gauges::default(),
         });
         db.serve_read_ahead();
         db
+    }
+
+    /// \[EXTENSION\] What each user's sessions hold now under its limits
+    /// (RULES.md D1486).
+    pub(super) fn gauges(&self) -> &super::users::Gauges {
+        &self.0.gauges
     }
 
     /// \[DESIGN\] A database over a `Catalog` plug-in. Every table and index the

@@ -38,6 +38,7 @@ impl Session {
             UserStatement::Create { .. }
             | UserStatement::Alter { .. }
             | UserStatement::RoleCreator { .. }
+            | UserStatement::Limits { .. }
             | UserStatement::Drop { .. }
             | UserStatement::Owner { .. }
             | UserStatement::Members { .. } => return Ok(None),

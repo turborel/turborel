@@ -7,12 +7,15 @@
 #[derive(Debug, Clone)]
 pub enum UserStatement {
     /// `<user definition>` ::= CREATE USER `<authorization identifier>`
-    /// \[WITH\] PASSWORD `<character string literal>`
+    /// \[WITH\] PASSWORD `<character string literal>` \[`<user
+    /// limit>`...\]
     Create {
         /// The `<authorization identifier>`, and where it begins.
         name: (String, usize),
         /// The password, the literal's value.
         password: String,
+        /// The `<user limit>`s, in the order written (RULES.md D1485).
+        limits: Vec<UserLimit>,
     },
     /// `<alter user statement>` ::= ALTER USER `<authorization identifier>`
     /// \[WITH\] PASSWORD `<character string literal>`
@@ -30,6 +33,15 @@ pub enum UserStatement {
         name: (String, usize),
         /// Whether it may. It is false of NO.
         allowed: bool,
+    },
+    /// `<alter user statement>` ::= ALTER USER `<authorization identifier>`
+    /// `<user limit>`... The limits named are set, or taken away, and the
+    /// others stay (RULES.md D1485).
+    Limits {
+        /// The `<authorization identifier>`, and where it begins.
+        name: (String, usize),
+        /// The `<user limit>`s, in the order written, each named once.
+        limits: Vec<UserLimit>,
     },
     /// `<drop user statement>` ::= DROP USER `<authorization identifier>`
     Drop {
@@ -74,3 +86,20 @@ pub enum UserStatement {
         location: String,
     },
 }
+
+/// \[EXTENSION\] `<limited resource>` ::= CONNECTION | STATEMENT | WORKER,
+/// what a `<user limit>` bounds of a user's (RULES.md D1485).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LimitedResource {
+    /// CONNECTION, the connections its clients hold at once.
+    Connection,
+    /// STATEMENT, the statements its sessions run at once.
+    Statement,
+    /// WORKER, the executor's workers its statements hold at once.
+    Worker,
+}
+
+/// \[EXTENSION\] `<user limit>` ::= `<limited resource>` LIMIT `<unsigned
+/// integer>` | NO `<limited resource>` LIMIT. It is the resource and its
+/// limit, none of NO (RULES.md D1485).
+pub type UserLimit = (LimitedResource, Option<u32>);

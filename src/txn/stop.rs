@@ -87,6 +87,9 @@ pub struct Stop {
     /// \[EXTENSION\] The debugger attached to the session, if one is
     /// (RULES.md D1005).
     debugged: Debugged,
+    /// \[EXTENSION\] The share of the executor's workers its user's
+    /// statements hold, if its user has a WORKER LIMIT (RULES.md D1486).
+    share: Mutex<Option<crate::threads::Share>>,
 }
 
 /// \[DESIGN\] Looks at a `Stop` as rows are read between two readings of
@@ -113,6 +116,7 @@ impl Default for Stop {
             changed: Changed::default(),
             activity: Activity::default(),
             debugged: Debugged::default(),
+            share: Mutex::default(),
         }
     }
 }
@@ -197,6 +201,19 @@ impl Stop {
     /// notices (RULES.md D187, D191, D194).
     pub fn served(&self) -> &Served {
         &self.served
+    }
+
+    /// \[EXTENSION\] Sets the share of the executor's workers the session's
+    /// calls from now on run within, none for no limit (RULES.md D1486).
+    pub(crate) fn set_share(&self, share: Option<crate::threads::Share>) {
+        *lock_builtin(&self.share) = share;
+    }
+
+    /// \[EXTENSION\] The share of the executor's workers its call runs
+    /// within, if its user has one (RULES.md D1486). A run of morsels reads
+    /// it once, as it starts.
+    pub(crate) fn share(&self) -> Option<crate::threads::Share> {
+        lock_builtin(&self.share).clone()
     }
 
     /// \[DESIGN\] What the session does now, and what its statements did
