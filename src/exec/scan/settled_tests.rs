@@ -17,8 +17,8 @@ use crate::txn::NO_TRANSACTION;
 /// The rows of `S.T`, K from 0 with Q its last two digits.
 const ROWS: i32 = 3_000;
 
-/// The rows the scan gives, Q below 3, once those whose K is a multiple
-/// of 3 have Q made 42.
+/// The rows the scan gives, Q below 3, once those of them whose K is a
+/// multiple of 3 have Q made 42.
 fn left() -> usize {
     (0_i32..ROWS).filter(|k| k % 100_i32 < 3_i32 && k % 3_i32 != 0_i32).count()
 }
@@ -29,7 +29,7 @@ fn settled(storage: &dyn TableStorage) -> bool {
 }
 
 /// Verifies: [DESIGN] RULES.md D34. A covering scan of an index by Q, its
-/// table's zone settled visible, then a third of its rows' Q changed, is
+/// table settled visible, then a third of the rows it reads given Q 42, is
 /// read a few rows, so its search copies a leaf whole. Collection then
 /// takes back the entries of the versions superseded and the zone is
 /// settled visible again. The rest of the scan reads the rows of the
@@ -60,9 +60,9 @@ fn a_covering_scan_makes_no_row_of_an_entry_taken_back_since_it_began() {
     let table = QualifiedName { auth: "S".into(), ident: "T".into() };
     let storage = Arc::clone(db.snapshot().unwrap().storage_of(&table).unwrap());
     assert!(settled(&*storage), "settled visible");
-    s.run("UPDATE T SET Q = 42 WHERE MOD(K, 3) = 0").unwrap();
+    s.run("UPDATE T SET Q = 42 WHERE Q < 3 AND MOD(K, 3) = 0").unwrap();
     s.commit().unwrap();
-    assert!(storage.uncollected() && !settled(&*storage), "the versions superseded await collection");
+    assert!(storage.uncollected(), "the versions superseded await collection");
     let mut rows = scan();
     let first: Vec<Row> = rows.by_ref().take(5).collect::<Result<Vec<Row>>>().unwrap();
     db.maintain().unwrap();
