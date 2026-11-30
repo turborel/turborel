@@ -102,16 +102,13 @@ impl Table {
     pub(crate) fn put_refs(&mut self, out: &mut Vec<u8>, refs: &[Option<Ref>]) {
         out.put_u32(count_of(refs.len()));
         for r in refs {
-            match r {
-                Some(r) => {
-                    let n = self.add(&r.origin);
-                    out.put_u32(n);
-                    out.put_u64(r.ver);
-                }
-                None => {
-                    out.put_u32(NONE);
-                    out.put_u64(0);
-                }
+            if let Some(r) = r {
+                let n = self.add(&r.origin);
+                out.put_u32(n);
+                out.put_u64(r.ver);
+            } else {
+                out.put_u32(NONE);
+                out.put_u64(0);
             }
         }
     }

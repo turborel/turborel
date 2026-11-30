@@ -92,10 +92,8 @@ mod tests {
     fn parsed(sql: &str) -> UserStatement {
         let mut p = Parser::new(sql).unwrap();
         assert!(p.at_copy_statement(), "{sql}");
-        match p.copy_statement().unwrap() {
-            SqlStatement::User(u) => u,
-            other => panic!("{other:?}"),
-        }
+        let SqlStatement::User(u) = p.copy_statement().unwrap() else { panic!("{sql}") };
+        u
     }
 
     /// Whether the statement `sql` begins is one of copies.
@@ -120,9 +118,9 @@ mod tests {
     /// refused.
     #[test]
     fn each_point_is_read() {
-        let point = |sql: &str| match parsed(sql) {
-            UserStatement::CreateCopy { point, .. } => point,
-            other => panic!("{other:?}"),
+        let point = |sql: &str| {
+            let UserStatement::CreateCopy { point, .. } = parsed(sql) else { panic!("{sql}") };
+            point
         };
         assert_eq!(point("CREATE DATABASE COPY 'c'"), CopyPoint::End);
         assert_eq!(point("CREATE DATABASE COPY 'c' AS OF POSITION 42"), CopyPoint::Position(42));

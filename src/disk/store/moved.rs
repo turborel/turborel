@@ -19,16 +19,24 @@ use super::{Shared, get, get_if, list, put_new};
 use crate::error::Result;
 use crate::sync::lock;
 
-/// Removes every object of space `name`.
+/// Removes every object of space `name`, not those of a space within its
+/// directory. A mark is put first and removed last, so a removal cut short
+/// leaves a space no opener takes, which a removal run again finishes.
 ///
 /// # Errors
 ///
-/// SQLCODE -915 if one cannot be listed or removed.
+/// SQLCODE -915 if one cannot be listed, put or removed.
 pub(crate) fn remove_space(shared: &Shared, name: &str) -> Result<()> {
-    for object in list(shared, &format!("{name}/"))? {
-        shared.store.remove(&object)?;
+    let mark = keys::marked(name, keys::DROPPING);
+    put_new(shared, &mark, &[])?;
+    let prefix = format!("{name}/");
+    for object in list(shared, &prefix)? {
+        let own = object.strip_prefix(&prefix).is_some_and(|rest| rest.starts_with('-'));
+        if own && object != mark {
+            shared.store.remove(&object)?;
+        }
     }
-    Ok(())
+    shared.store.remove(&mark)
 }
 
 /// Removes the spaces at or within directory `path`, outside every space

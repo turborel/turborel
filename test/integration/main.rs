@@ -470,6 +470,7 @@ mod statistics_kept;
 mod statistics_small;
 mod statistics_stamped;
 mod storage_defaults;
+mod store;
 mod stored_function_calls;
 mod stores;
 mod streamed_grouping;

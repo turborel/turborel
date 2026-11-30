@@ -24,11 +24,13 @@
 )]
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
+use turborel::backup::{BackupTarget, DirectoryTarget, MemoryTarget};
 use turborel::catalog::TableDesc;
 use turborel::db::{Database, Session};
 use turborel::disk::io::{DiskFile, FileLock, FileSystem, OpenMode, OsFileSystem};
+use turborel::disk::store::{StoreFileSystem, StoreOptions};
 use turborel::error::{Code, Result, SqlError};
 use turborel::hash::HashFunction;
 use turborel::hash::crc::{CRC32_ISCSI, Crc};
@@ -205,8 +207,46 @@ fn takings_beside(lock: &Path) -> PathBuf {
 }
 
 /// `AfterCrash`, for a test that crashes a database and opens it again.
+///
+/// With `TURBOREL_TEST_STORE` set, its files are kept in a store instead
+/// (RULES.md D1544), its unsynced files in `AfterCrash`. The store is a
+/// directory target at the path the variable names, or one in memory if it
+/// names `memory`, shared by every test of the process. Each call is a
+/// process of its own, with a cache of its own, so a database opened again
+/// through a new one reads what the store holds alone. A lock is taken over
+/// from an earlier opener, which is then fenced (RULES.md D1534).
 pub fn after_crash() -> Arc<dyn FileSystem> {
-    Arc::new(AfterCrash)
+    match test_store() {
+        Some(store) => {
+            let options = StoreOptions { cache_bytes: STORE_CACHE, local: Arc::new(AfterCrash), budget: None };
+            Arc::new(StoreFileSystem::new(store, options).unwrap())
+        }
+        None => Arc::new(AfterCrash),
+    }
+}
+
+/// The variable that runs the tests' files on a store (`after_crash`).
+pub const TEST_STORE: &str = "TURBOREL_TEST_STORE";
+
+/// The cache of each file system over the tests' store, the default of
+/// STORAGE.CACHE_BYTES.
+const STORE_CACHE: usize = 128 << 20;
+
+/// The store `TURBOREL_TEST_STORE` names, made once a process.
+pub fn test_store() -> Option<Arc<dyn BackupTarget>> {
+    static STORE: OnceLock<Option<Arc<dyn BackupTarget>>> = OnceLock::new();
+    STORE
+        .get_or_init(|| {
+            let named = std::env::var(TEST_STORE).ok().filter(|v| !v.is_empty())?;
+            let store: Arc<dyn BackupTarget> = if named == "memory" {
+                Arc::new(MemoryTarget::new("memory:tests"))
+            } else {
+                std::fs::create_dir_all(&named).unwrap();
+                Arc::new(DirectoryTarget::new(&format!("dir:{named}"), Path::new(&named)).unwrap())
+            };
+            Some(store)
+        })
+        .clone()
 }
 
 /// A table in memory that leaves undo and isolation to the coordinator

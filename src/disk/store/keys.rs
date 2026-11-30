@@ -13,6 +13,8 @@
 //! <space>/-k/<through>             a checkpoint, its manifest and image
 //! <space>/-p                       what a copy branched from
 //! <space>/-s                       the mark of a copy settled
+//! <space>/-d                       the mark of a space being removed
+//! <space>/-b                       the parent's records a copy holds
 //! ```
 //!
 //! Numbers are hexadecimal, sequences and versions of 16 digits so they
@@ -34,10 +36,20 @@ pub(super) const CHECKPOINTS: &str = "-k";
 pub(super) const DESCRIPTOR: &str = "-p";
 /// The object marking a copy settled.
 pub(super) const SETTLED: &str = "-s";
+/// The object marking a space being removed.
+pub(super) const DROPPING: &str = "-d";
+/// The object of the parent's records a copy is recovered with.
+pub(super) const BRANCH_LOG: &str = "-b";
 /// The part a space at the root of the paths is named by.
 const ROOT_PART: &str = "-z";
 /// What begins a byte written in hexadecimal.
 const ESCAPE: char = '-';
+/// The radix of a byte written so.
+const HEX: u32 = 16;
+/// The bits of one of its digits.
+const NIBBLE: u8 = 4;
+/// The low digit's bits.
+const LOW_NIBBLE: u8 = 0x0f;
 /// The bits of a version that count the objects of one claim. The claim's
 /// epoch is above them (RULES.md D1534).
 pub(super) const COUNTER_BITS: u32 = 32;
@@ -52,14 +64,16 @@ fn escaped(part: &str) -> String {
             out.push(char::from(b));
         } else {
             out.push(ESCAPE);
-            out.push_str(&format!("{b:02X}"));
+            let digit = |d: u8| char::from_digit(u32::from(d), HEX).map_or('0', |c| c.to_ascii_uppercase());
+            out.extend([digit(b >> NIBBLE), digit(b & LOW_NIBBLE)]);
         }
     }
     out
 }
 
-/// \[DESIGN\] The name of the space of directory `dir`.
-pub(crate) fn space_name(dir: &Path) -> String {
+/// \[DESIGN\] The name of the space of directory `dir`, the prefix of
+/// its objects in the store (RULES.md D1532).
+pub fn space_name(dir: &Path) -> String {
     let parts: Vec<String> = dir
         .components()
         .filter_map(|c| match c {
@@ -75,11 +89,6 @@ pub(crate) fn space_name(dir: &Path) -> String {
 /// \[DESIGN\] A version, the claim's epoch and a count within it.
 pub(super) fn version(epoch: u32, count: u32) -> u64 {
     u64::from(epoch).wrapping_shl(COUNTER_BITS) | u64::from(count)
-}
-
-/// The epoch of version `version`.
-pub(super) fn epoch_of(version: u64) -> u32 {
-    u32::try_from(version.wrapping_shr(COUNTER_BITS)).unwrap_or(u32::MAX)
 }
 
 /// The prefix of a space's manifests.
@@ -132,13 +141,6 @@ impl Origin {
 /// The prefixes of a space's objects of a file's trees, for a sweep.
 pub(super) fn tree_prefixes(space: &str) -> [String; 3] {
     [format!("{space}/{CHUNKS}/"), format!("{space}/{LEAVES}/"), format!("{space}/{ROOTS}/")]
-}
-
-/// The version a tree object's name ends in.
-pub(super) fn version_of(name: &str) -> Option<u64> {
-    let last = name.rsplit('/').next()?;
-    let ver = last.rsplit('.').next()?;
-    u64::from_str_radix(ver, 16).ok()
 }
 
 /// The file, place and version a tree object's name `name` of space
@@ -196,12 +198,11 @@ mod tests {
     /// above its count, and names end in numbers that sort as they rise.
     #[test]
     fn versions_and_names_sort_as_they_rise() {
-        assert_eq!(epoch_of(version(3, 7)), 3);
+        assert_eq!(version(3, 7), (3 << 32) | 7);
         assert!(version(2, u32::MAX) < version(3, 0));
         let origin = Origin { space: "s".into(), file: 10 };
         assert_eq!(origin.key(Kind::Chunk, 255, 1), "s/-c/a/ff.0000000000000001");
         assert_eq!(origin.key(Kind::Root, 0, 2), "s/-t/a/0000000000000002");
-        assert_eq!(version_of(&origin.key(Kind::Leaf, 3, 9)), Some(9));
         assert_eq!(seq_of(&manifest("s", 31)), Some(31));
         assert!(manifest("s", 9) < manifest("s", 10));
         assert_eq!(parse_tree("s", &origin.key(Kind::Chunk, 255, 1)), Some((Kind::Chunk, 10, 255, 1)));

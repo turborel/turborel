@@ -109,7 +109,7 @@ impl StoredFile {
             (st.size, st.cut, st.written.clone(), Arc::clone(&st.leaves), st.synced_size)
         };
         let resized = size != synced_size;
-        let rebuilt = self.rebuild(shared, space, (size, cut, resized), &written, &leaves)?;
+        let rebuilt = self.rebuild(shared, space, (size, cut, resized), (&written, &leaves))?;
         {
             let mut st = self.state()?;
             st.leaves = Arc::new(rebuilt.leaves);
@@ -140,8 +140,7 @@ impl StoredFile {
         shared: &Shared,
         space: &Space,
         (size, cut, resized): (u64, Option<u64>, bool),
-        written: &BTreeMap<u64, Ref>,
-        leaves: &Refs,
+        (written, leaves): (&BTreeMap<u64, Ref>, &Refs),
     ) -> Result<Rebuilt> {
         let chunks = chunks_in(size);
         let count = chunks.div_ceil(LEAF_CHUNKS);
@@ -151,13 +150,13 @@ impl StoredFile {
             let end = first.saturating_add(LEAF_CHUNKS).min(chunks);
             let old = usize::try_from(leaf).ok().and_then(|n| leaves.get(n)).cloned().flatten();
             let touched = written.range(first..end).next().is_some() || cut.is_some_and(|c| c < end);
-            if !touched && !(resized && leaf.saturating_add(1) == count) {
+            if !(touched || (resized && leaf.saturating_add(1) == count)) {
                 out.leaves.push(old);
                 continue;
             }
             let base = old.as_ref().map(|r| fetch_leaf(shared, r, leaf)).transpose()?;
             let refs: Refs = (first..end).map(|chunk| named(chunk, first, (written, cut), base.as_deref())).collect();
-            out.leaves.push(self.put_leaf(shared, space, leaf, refs, &mut out.versions)?);
+            out.leaves.push(self.put_leaf(shared, space, (leaf, refs), &mut out.versions)?);
         }
         if out.leaves.len() > INLINE_LEAVES {
             let root = Ref { origin: Arc::clone(&self.origin), ver: space.allocate()? };
@@ -170,7 +169,7 @@ impl StoredFile {
 
     /// Puts leaf `leaf` of `refs`, none if it names nothing, noting its
     /// version in `versions`.
-    fn put_leaf(&self, shared: &Shared, space: &Space, leaf: u64, refs: Refs, versions: &mut Vec<u64>) -> Result<Option<Ref>> {
+    fn put_leaf(&self, shared: &Shared, space: &Space, (leaf, refs): (u64, Refs), versions: &mut Vec<u64>) -> Result<Option<Ref>> {
         if refs.iter().all(Option::is_none) {
             return Ok(None);
         }

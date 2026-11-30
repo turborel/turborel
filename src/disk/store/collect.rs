@@ -82,10 +82,10 @@ pub(crate) fn sweep(shared: &Shared, space: &Space) -> Result<()> {
 fn live_of(shared: &Shared, space: &Space, manifests: &[Manifest]) -> Result<Live> {
     let mut live = Live::default();
     for entry in manifests.iter().flat_map(|m| m.files.values()) {
-        if let Leaves::Rooted(root) = &entry.leaves {
-            if root.origin.space == space.name {
-                live.roots.insert((entry.id, root.ver));
-            }
+        if let Leaves::Rooted(root) = &entry.leaves
+            && root.origin.space == space.name
+        {
+            live.roots.insert((entry.id, root.ver));
         }
         let leaves = super::space::leaves_of(shared, &entry.leaves)?;
         for (place, leaf) in leaves.iter().enumerate() {

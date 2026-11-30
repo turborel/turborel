@@ -13,7 +13,7 @@ use super::file::StoredFile;
 use super::space::{Space, failed};
 use super::tree::CHUNK_BYTES;
 use super::{Shared, StoreFileSystem, keys, list, moved, space_of};
-use crate::disk::io::{DiskFile, Durability, FileLock, FileSystem, OpenMode, locked};
+use crate::disk::io::{DiskFile, Durability, FileLock, FileSystem, OpenMode};
 use crate::error::Result;
 use crate::files::FileKind;
 use crate::sync::lock;
@@ -164,14 +164,12 @@ impl FileSystem for StoreFileSystem {
         }
     }
     /// \[DESIGN\] Claims the space of the lock's directory (RULES.md D1534).
-    /// The lock may be taken by another opener of the store while it is
-    /// held, so it tells whether it still is. A space locked already by
-    /// this file system is refused.
+    /// A store tells no opener whether an earlier one still runs, so the
+    /// newest claimant always takes the space, and the lock tells each
+    /// earlier one, here or in another process, that it is no longer held.
+    /// Its next commit is then refused, so it never writes over the newer.
     fn lock(&self, path: &Path) -> Result<FileLock> {
         let dir = path.parent().unwrap_or(path);
-        if lock(&self.shared.spaces)?.contains_key(dir) {
-            return Err(locked(path));
-        }
         let space = Arc::new(Space::claim(&self.shared, dir)?);
         lock(&self.shared.spaces)?.insert(dir.to_path_buf(), Arc::clone(&space));
         let holding = space.holding();
@@ -193,10 +191,10 @@ impl Drop for SpaceLock {
         let (Some(shared), Some(space)) = (self.shared.upgrade(), self.space.upgrade()) else { return };
         // A poisoned map is a panic elsewhere, which reports itself, and the
         // space then stays listed until the file system goes.
-        if let Ok(mut spaces) = shared.spaces.lock() {
-            if spaces.get(&space.dir).is_some_and(|s| Arc::ptr_eq(s, &space)) {
-                spaces.remove(&space.dir);
-            }
+        if let Ok(mut spaces) = shared.spaces.lock()
+            && spaces.get(&space.dir).is_some_and(|s| Arc::ptr_eq(s, &space))
+        {
+            spaces.remove(&space.dir);
         }
     }
 }

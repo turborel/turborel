@@ -192,6 +192,10 @@ impl Database {
         let log = st.log.clone().ok_or_else(|| api("[EXTENSION] a database kept in files has a log"))?;
         let (writing, reading) = self.backup_formats()?;
         let (store, name) = (versions.store(), versions.branch_log(&options.dir));
+        // The records of a making cut short, of a copy never made, go.
+        if !fs.exists(&options.dir)? && store.list(&name)?.contains(&name) {
+            store.remove(&name)?;
+        }
         let taken = take_records(&*log, (&*store, &name, &writing), Lsn(k.start), &options.target)?;
         if !taken.met {
             return Err(not_reached(&options.target));

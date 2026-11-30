@@ -170,8 +170,11 @@ impl StoreFileSystem {
 
     /// The manifest of kept checkpoint `through` of `space`.
     fn kept_manifest(&self, space: &Space, through: u64) -> Result<Manifest> {
-        let seq = space.live()?.kept.iter().find(|k| k.through == through).map(|k| k.seq);
-        let seq = seq.ok_or_else(|| refused(&format!("checkpoint {through} of {} is not kept", space.dir.display())))?;
+        if !space.live()?.kept.iter().any(|k| k.through == through) {
+            return Err(refused(&format!("checkpoint {through} of {} is not kept", space.dir.display())));
+        }
+        let object = keys::checkpoint(&space.name, through);
+        let seq = CheckpointObject::decode(&object, &get(&self.shared, &object)?)?.seq;
         let name = keys::manifest(&space.name, seq);
         Manifest::decode(&name, &get(&self.shared, &name)?)
     }
@@ -211,7 +214,7 @@ impl Versions for StoreFileSystem {
     }
 
     fn branch_log(&self, to: &Path) -> String {
-        keys::marked(&keys::space_name(to), "-b")
+        keys::marked(&keys::space_name(to), keys::BRANCH_LOG)
     }
 
     fn branch(&self, dir: &Path, branch: &Branch) -> Result<()> {
@@ -225,7 +228,12 @@ impl Versions for StoreFileSystem {
         }
         let parent = self.kept_manifest(&space, branch.descriptor.checkpoint)?;
         space.pin(&self.shared, Pin { copy: branch.to.clone(), through: branch.descriptor.checkpoint })?;
-        put_new(&self.shared, &keys::marked(&to, DESCRIPTOR), &branch.descriptor.encode())?;
+        // A descriptor with no manifest is a branch's cut short, put again.
+        let descriptor = keys::marked(&to, DESCRIPTOR);
+        if get_if(&self.shared, &descriptor)?.is_some() {
+            self.shared.store.remove(&descriptor)?;
+        }
+        put_new(&self.shared, &descriptor, &branch.descriptor.encode())?;
         let first = first_manifest(parent);
         if !put_new(&self.shared, &keys::manifest(&to, first.seq), &first.encode())? {
             return Err(refused(&format!("something is at {} already", branch.to.display())));

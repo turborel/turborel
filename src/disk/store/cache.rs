@@ -71,7 +71,7 @@ struct Slot {
 #[derive(Default)]
 struct Slots {
     at: HashMap<Place, usize>,
-    slots: Vec<Option<Slot>>,
+    entries: Vec<Option<Slot>>,
     free: Vec<usize>,
     hand: usize,
     held: usize,
@@ -80,7 +80,7 @@ struct Slots {
 impl Slots {
     /// Drops the entry in slot `n`, if any.
     fn drop_slot(&mut self, n: usize) {
-        if let Some(slot) = self.slots.get_mut(n).and_then(Option::take) {
+        if let Some(slot) = self.entries.get_mut(n).and_then(Option::take) {
             self.at.remove(&slot.place);
             self.held = self.held.saturating_sub(slot.value.bytes());
             self.free.push(n);
@@ -91,12 +91,12 @@ impl Slots {
     /// entry gets a second chance, so two sweeps drop every one.
     fn shrink_to(&mut self, bound: usize) {
         let mut looked = 0_usize;
-        let sweeps = self.slots.len().saturating_mul(2);
+        let sweeps = self.entries.len().saturating_mul(2);
         while self.held > bound && looked <= sweeps {
-            let n = if self.hand < self.slots.len() { self.hand } else { 0 };
+            let n = if self.hand < self.entries.len() { self.hand } else { 0 };
             self.hand = n.saturating_add(1);
             looked = looked.saturating_add(1);
-            let used = self.slots.get_mut(n).and_then(Option::as_mut).map(|slot| std::mem::replace(&mut slot.used, false));
+            let used = self.entries.get_mut(n).and_then(Option::as_mut).map(|slot| std::mem::replace(&mut slot.used, false));
             if used == Some(false) {
                 self.drop_slot(n);
             }
@@ -123,10 +123,10 @@ impl Cache {
     }
 
     /// What is at `place`, marked used.
-    pub(crate) fn get(&self, place: Place) -> Option<Cached> {
+    pub(crate) fn get(&self, place: &Place) -> Option<Cached> {
         let mut slots = lock_builtin(&self.slots);
-        let n = *slots.at.get(&place)?;
-        let slot = slots.slots.get_mut(n)?.as_mut()?;
+        let n = *slots.at.get(place)?;
+        let slot = slots.entries.get_mut(n)?.as_mut()?;
         slot.used = true;
         Some(slot.value.clone())
     }
@@ -142,17 +142,14 @@ impl Cache {
         let bound = self.limit.saturating_sub(self.dirty.load(Ordering::Acquire)).saturating_sub(bytes);
         slots.shrink_to(bound);
         let slot = Some(Slot { place: place.clone(), value, used: false });
-        let n = match slots.free.pop() {
-            Some(n) => {
-                if let Some(free) = slots.slots.get_mut(n) {
-                    *free = slot;
-                }
-                n
+        let n = if let Some(n) = slots.free.pop() {
+            if let Some(free) = slots.entries.get_mut(n) {
+                *free = slot;
             }
-            None => {
-                slots.slots.push(slot);
-                slots.slots.len().saturating_sub(1)
-            }
+            n
+        } else {
+            slots.entries.push(slot);
+            slots.entries.len().saturating_sub(1)
         };
         slots.at.insert(place, n);
         slots.held = slots.held.saturating_add(bytes);
@@ -203,11 +200,11 @@ mod tests {
         for n in 0..3 {
             cache.put(at(n), chunk(100));
         }
-        assert!(cache.get(at(0)).is_some());
+        assert!(cache.get(&at(0)).is_some());
         cache.put(at(3), chunk(100));
         assert!(cache.held() <= 300);
-        assert!(cache.get(at(0)).is_some(), "the entry used stays");
-        assert!(cache.get(at(1)).is_none(), "the oldest unused goes");
+        assert!(cache.get(&at(0)).is_some(), "the entry used stays");
+        assert!(cache.get(&at(1)).is_none(), "the oldest unused goes");
         assert!(!cache.dirtied(200));
         assert!(cache.held() <= 300);
         assert!(cache.dirtied(200), "past the bound");

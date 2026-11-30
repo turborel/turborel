@@ -24,7 +24,7 @@ use super::frame::{Framed, unframe};
 use super::keys::{self, Kind, Origin, version};
 use super::manifest::{Kept, Leaves, Manifest, Pin};
 use super::tree::decode_refs;
-use super::{Shared, get, list, put_new};
+use super::{Shared, get, get_if, list, put_new};
 use crate::disk::io::{Holding, OpenMode};
 use crate::error::{Code, Result, SqlError};
 use crate::sync::lock;
@@ -104,6 +104,9 @@ impl Space {
     /// opener claimed it at the same moment; -916 if a manifest is damaged.
     pub(crate) fn claim(shared: &Shared, dir: &Path) -> Result<Space> {
         let name = keys::space_name(dir);
+        if get_if(shared, &keys::marked(&name, keys::DROPPING))?.is_some() {
+            return Err(failed("open", dir, "RULES.md D1541: it is being removed, which a removal run again finishes"));
+        }
         let found = newest(shared, &name)?.unwrap_or_default();
         let epoch = found.epoch.checked_add(1).ok_or_else(|| failed("claim", dir, "its epochs are spent"))?;
         let claim = Manifest { seq: found.seq.saturating_add(1), epoch, ..found };
@@ -245,7 +248,11 @@ impl Space {
     ///
     /// As `commit`.
     pub(crate) fn pin(&self, shared: &Shared, pin: Pin) -> Result<()> {
-        self.commit_with(shared, |live, _| live.pins.push(pin)).map(|_| ())
+        self.commit_with(shared, |live, _| {
+            live.pins.retain(|p| p.copy != pin.copy);
+            live.pins.push(pin);
+        })
+        .map(|_| ())
     }
 
     /// Commits, the pin of copy `copy` gone.

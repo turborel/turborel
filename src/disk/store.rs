@@ -51,6 +51,7 @@ mod tree;
 mod versions;
 
 pub use frame::STORE_FORMAT;
+pub use keys::space_name;
 pub use manifest::Descriptor;
 pub use tree::{CHUNK_BYTES, INLINE_LEAVES, LEAF_CHUNKS};
 pub use versions::{Branch, Checkpointed, CopyOf, KeptCheckpoint, Versions};
@@ -146,10 +147,7 @@ pub(crate) fn list(shared: &Shared, prefix: &str) -> Result<Vec<String>> {
 /// SQLCODE -915 if it cannot be read, or is not there, as a store's
 /// object a manifest names must be.
 pub(crate) fn get(shared: &Shared, name: &str) -> Result<Vec<u8>> {
-    shared.store.read(name, 0, u32::MAX).map_err(|e| match e.code {
-        Code::Api => frame::damaged(name, "it is not in the store"),
-        _ => e,
-    })
+    shared.store.read(name, 0, u32::MAX).map_err(|e| if e.code == Code::Api { frame::damaged(name, "it is not in the store") } else { e })
 }
 
 /// The bytes of object `name`, if it is there.
@@ -187,7 +185,7 @@ pub(crate) fn put_new(shared: &Shared, name: &str, bytes: &[u8]) -> Result<bool>
 /// cache.
 pub(crate) fn fetch_chunk(shared: &Shared, r: &Ref, chunk: u64) -> Result<Arc<Vec<u8>>> {
     let place = Place::of(r, false, chunk);
-    if let Some(Cached::Chunk(bytes)) = shared.cache.get(place.clone()) {
+    if let Some(Cached::Chunk(bytes)) = shared.cache.get(&place) {
         return Ok(bytes);
     }
     let name = r.key(Kind::Chunk, chunk);
@@ -202,7 +200,7 @@ pub(crate) fn fetch_chunk(shared: &Shared, r: &Ref, chunk: u64) -> Result<Arc<Ve
 /// The refs of leaf `leaf` that `r` names, through the cache.
 pub(crate) fn fetch_leaf(shared: &Shared, r: &Ref, leaf: u64) -> Result<Arc<Refs>> {
     let place = Place::of(r, true, leaf);
-    if let Some(Cached::Leaf(refs)) = shared.cache.get(place.clone()) {
+    if let Some(Cached::Leaf(refs)) = shared.cache.get(&place) {
         return Ok(refs);
     }
     let name = r.key(Kind::Leaf, leaf);
