@@ -120,8 +120,7 @@ pub(crate) fn padded(text: &str, length: u32) -> Result<Value> {
 
 /// [ISO/IEC 9075:1992 §6.10 GR3b, GR4b] The `<signed numeric literal>` `s`
 /// is, its spaces trimmed, to cast to a number. It is read where it lies,
-/// with nothing allocated, as every cast of a string to a number reads one
-/// (RULES.md D1148).
+/// with nothing allocated, as every cast of a string to a number reads one.
 ///
 /// # Errors
 ///

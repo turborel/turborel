@@ -140,3 +140,20 @@ fn transform_groups_are_set_19_13() {
     assert_eq!(e.sqlstate().as_str(), "0S000", "{e}");
     refused_by(&a, "SET TRANSFORM GROUP FOR TYPE NOWHERE G1", "§19.9 SR2");
 }
+
+/// Verifies: [ISO/IEC 9075-2:2023 §11.63 SR3, §11.60 SR20b] a cast made
+/// twice is refused at its source data type, and a method given a body
+/// twice at its name, not where the statement begins.
+#[test]
+fn a_cast_or_method_twice_is_refused_where_it_is_named() {
+    let (_db, a) = database();
+    ok(&a, "CREATE CAST (PT AS INTEGER) WITH FUNCTION PT_INT (PT)");
+    let e = a.run("CREATE CAST (PT AS INTEGER) WITH FUNCTION PT_INT (PT)").unwrap_err();
+    let _ = a.rollback();
+    assert_eq!(e.pos, Some(13), "{e}");
+    ok(&a, "CREATE TYPE SHAPE AS (W INTEGER) NOT FINAL METHOD AREA () RETURNS INTEGER CONTAINS SQL");
+    ok(&a, "CREATE METHOD AREA () RETURNS INTEGER FOR SHAPE RETURN 1");
+    let e = a.run("CREATE METHOD AREA () RETURNS INTEGER FOR SHAPE RETURN 1").unwrap_err();
+    let _ = a.rollback();
+    assert_eq!(e.pos, Some(14), "{e}");
+}

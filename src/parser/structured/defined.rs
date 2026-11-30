@@ -84,9 +84,9 @@ impl Parser {
     /// CREATE CAST ( `<source data type>` AS `<target data type>` ) WITH
     /// `<cast function>` \[AS ASSIGNMENT\].
     pub(in crate::parser) fn cast_definition(&mut self) -> Result<CastDefinition> {
-        let at = self.here();
         self.expect_kw(kw::CREATE)?;
         self.expect_kw(kw::CAST)?;
+        let at = self.token_at(1).start;
         let (source, target) = self.cast_types()?;
         self.expect_kw(kw::WITH)?;
         let function = self.routine_designator()?;

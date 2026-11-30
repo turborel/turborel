@@ -404,7 +404,7 @@ impl Scanner {
             self.advance(length);
             Ok(Tok::Delimiter(d))
         } else {
-            Err(error(Code::Lexical, self.at, format!("[X3.135-1986 §5.3 F] character {first:?} cannot start a <token>")))
+            Err(error(Code::Lexical, self.at, format!("[X3.135-1986 §5.3 Format] character {first:?} cannot start a <token>")))
         }
     }
 

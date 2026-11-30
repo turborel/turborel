@@ -1,5 +1,5 @@
-//! \[EXTENSION\] The conditions a package is refused with (design
-//! document §13.4), of class 38, subclasses beginning with T this
+//! \[EXTENSION\] The conditions a package is refused with (RULES.md
+//! D172, D173), of class 38, subclasses beginning with T this
 //! implementation's [ISO/IEC 9075-2:2023 §24.1].
 
 use crate::error::{Code, SqlError, SqlState};

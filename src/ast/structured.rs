@@ -180,7 +180,8 @@ pub struct MethodDefinition {
     pub text: String,
     /// The `<SQL routine body>` as written.
     pub body_text: String,
-    /// Where it begins.
+    /// Where the method's name begins, which an error of the method
+    /// specification it designates points at.
     pub at: usize,
 }
 
@@ -197,7 +198,8 @@ pub struct CastDefinition {
     pub function: RoutineDesignator,
     /// AS ASSIGNMENT was written.
     pub assignment: bool,
-    /// Where it begins.
+    /// Where its source data type begins, which an error of its types
+    /// points at.
     pub at: usize,
 }
 

@@ -295,6 +295,6 @@ fn group_name(written: &str) -> Result<String> {
     {
         return Ok(name.clone());
     }
-    let msg = format!("[ISO/IEC 9075-2:2023 §19.13 GR1] '{trimmed}' is no <group name>");
+    let msg = format!("[ISO/IEC 9075-2:2023 §19.9 GR1a] '{trimmed}' is no <group name>");
     Err(SqlError::new(Code::Data, msg).with_state(SqlState::INVALID_TRANSFORM_GROUP_NAME))
 }

@@ -80,12 +80,12 @@ impl Parser {
         let start = self.here();
         self.expect_kw(kw::CREATE)?;
         let signature = self.method_signature()?;
-        let (name, parameters) = match &signature {
-            MethodSignature::Specific(specific) => (specific.ident.clone(), vec![SELF.to_owned()]),
+        let (name, parameters, at) = match &signature {
+            MethodSignature::Specific(specific) => (specific.ident.clone(), vec![SELF.to_owned()], specific.at),
             MethodSignature::Signature { kind, name, parameters, .. } => {
                 let declared = parameters.iter().map(|p| p.name.clone());
                 let own = (*kind != MethodKind::Static).then(|| SELF.to_owned());
-                (name.0.clone(), own.into_iter().chain(declared).collect())
+                (name.0.clone(), own.into_iter().chain(declared).collect(), name.1)
             }
         };
         self.routine_spec(RoutineKind::Function)?;
@@ -93,7 +93,7 @@ impl Parser {
         let scope = RoutineScope { kind: RoutineKind::Function, name, parameters, direct: false };
         let body = RoutineBody::Sql(Box::new(self.routine_body(scope)?));
         let body_text = self.text_from(body_start);
-        Ok(MethodDefinition { signature, body, text: self.text_from(start), body_text, at: start })
+        Ok(MethodDefinition { signature, body, text: self.text_from(start), body_text, at })
     }
 
     /// [ISO/IEC 9075-2:2023 §11.60] `<method specification designator>`
