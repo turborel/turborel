@@ -32,6 +32,7 @@
 
 mod backup;
 mod config_file;
+mod databases;
 mod geometry;
 mod keys;
 mod password_file;

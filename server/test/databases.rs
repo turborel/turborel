@@ -65,10 +65,15 @@ pub(super) fn to(server: &Running, name: Option<&str>, user: &str) -> connection
 
 /// A Hello as OWNER, trusted, naming `database`.
 pub(super) fn hello(database: &str) -> Request {
+    hello_by(database, "trust")
+}
+
+/// A Hello as OWNER, by `mechanism`, naming `database`.
+fn hello_by(database: &str, mechanism: &str) -> Request {
     Request::Hello {
         version: turborel_protocol::VERSION,
         user: "OWNER".into(),
-        mechanism: "trust".into(),
+        mechanism: mechanism.into(),
         initial: vec![],
         capabilities: vec![],
         attributes: Vec::new(),
@@ -155,7 +160,7 @@ fn events_go_to_their_own_database_sink() {
     let opened = home_kept.of("Database");
     assert_eq!(opened, [r#"Database { name: "SALES", change: Opened }"#, r#"Database { name: "HR", change: Opened }"#]);
     let mut raw = server.raw();
-    raw.send(&Request::Hello { mechanism: "nonesuch".into(), ..hello("SALES") });
+    raw.send(&hello_by("SALES", "nonesuch"));
     assert_eq!(raw.refusal().sqlstate, "28000");
     assert_eq!(sales_kept.of("LoginFailed").len(), 1, "{:?}", sales_kept.all());
     assert!(hr_kept.of("LoginFailed").is_empty() && home_kept.of("LoginFailed").is_empty());

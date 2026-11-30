@@ -24,6 +24,7 @@ One reference page for each statement, in alphabetical order.
 - [CANCEL CONNECTION](cancel-connection.md): cancel what a connection of the server runs *(extension)*
 - [CASE (statement)](case-statement.md): run the statements of the first WHEN that holds
 - [CLOSE](close.md): close a cursor *(in a program)*
+- [CLOSE DATABASE](close-database.md): close a database the server serves beside its default *(extension)*
 - [COMMIT](commit.md): end a transaction, keeping its changes
 - [CONNECT](connect.md): connect to a server *(in the client)*
 - [COPY DESCRIPTOR](copy-descriptor.md): copy a descriptor area, or an item's fields, to a PTF descriptor area *(in a component procedure)*
@@ -116,6 +117,7 @@ One reference page for each statement, in alphabetical order.
 - [LOOP](loop.md): run statements again and again until something leaves
 - [MERGE](merge.md): update, delete and insert rows of a table from one source
 - [OPEN](open.md): open a cursor *(in a program)*
+- [OPEN DATABASE](open-database.md): open a database the server's configuration lists *(extension)*
 - [PIPE ROW](pipe-row.md): give a row of a polymorphic table function's result *(in a component procedure)*
 - [PREPARE](prepare.md): prepare a statement, by name *(in a program)*
 - [RELEASE SAVEPOINT](release-savepoint.md): destroy a savepoint, keeping the changes since

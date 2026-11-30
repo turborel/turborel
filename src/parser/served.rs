@@ -91,3 +91,26 @@ impl Parser {
         Ok((id, at))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The statement `sql` is.
+    fn parsed(sql: &str) -> Result<SqlStatement> {
+        Parser::new(sql)?.sql_statement()
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D1552. OPEN DATABASE and CLOSE DATABASE
+    /// read the `<identifier>` after them, a regular one folded to upper
+    /// case and a delimited one kept, and where it begins. OPEN and CLOSE of
+    /// a cursor, one named DATABASE among them, are a cursor's still.
+    #[test]
+    fn open_and_close_database_are_read_beside_cursors() {
+        let shown = |sql: &str| format!("{:?}", parsed(sql).unwrap());
+        assert_eq!(shown("OPEN DATABASE sales"), r#"Served(Open { name: "SALES", at: 14 })"#);
+        assert_eq!(shown("close database \"Hr\""), r#"Served(Close { name: "Hr", at: 15 })"#);
+        assert_eq!(shown("OPEN DATABASE"), r#"Open("DATABASE")"#, "a cursor named DATABASE");
+        assert_eq!(shown("CLOSE C"), r#"Close("C")"#);
+    }
+}

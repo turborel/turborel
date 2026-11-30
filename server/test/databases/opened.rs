@@ -136,7 +136,6 @@ fn listed_databases_open_and_close_on_their_own() {
 /// does not list is refused (SQLSTATE 08003), and so is either statement
 /// in a database served beside the default, which names no other. A
 /// database a program served is closed by CLOSE DATABASE and forgotten.
-/// OPEN and CLOSE DATABASE are no cursor's OPEN and CLOSE.
 #[test]
 fn only_the_default_owner_opens_and_closes() {
     let (_db, _, server) = listing("");
@@ -154,10 +153,6 @@ fn only_the_default_owner_opens_and_closes() {
     assert_eq!(shown(&mut owner, "HR"), Vec::<String>::new(), "forgotten");
     assert_eq!(state(&owner.query("CLOSE DATABASE HR").unwrap_err()).0, "08003");
     assert_eq!(state(&owner.query("OPEN DATABASE HR").unwrap_err()).0, "08003", "given, so of no directory to open by");
-    owner.set_autocommit(false);
-    owner.query("DECLARE C CURSOR FOR VALUES 1").unwrap();
-    owner.query("OPEN C").unwrap();
-    owner.query("CLOSE C").unwrap();
 }
 
 /// Verifies: [EXTENSION] RULES.md D1551, D57. A listed database whose

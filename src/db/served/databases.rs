@@ -93,7 +93,7 @@ impl Session {
     /// SQLCODE -104 if the session's identifier is not the owner's;
     /// SQLSTATE 08003 if this database is no server's default, or its
     /// server lists no database `name`; or why it could not be opened or
-    /// closed.
+    /// closed. Each is placed at the name.
     pub(in crate::db) fn served_database(&self, (name, at): (&str, usize), open: bool) -> Result<Completion> {
         let what = if open { "OPEN DATABASE" } else { "CLOSE DATABASE" };
         self.served_by_owner(what)?;
@@ -101,7 +101,12 @@ impl Session {
             let msg = format!("[EXTENSION] this database is no server's default, so it opens and closes no database {name}");
             return Err(SqlError::at(Code::Connection, at, msg).with_state(SqlState::CONNECTION_DOES_NOT_EXIST));
         };
-        if open { served.open(name) } else { served.close(name) }?;
+        let done = if open { served.open(name) } else { served.close(name) };
+        // A failure of the database named is placed at its name.
+        done.map_err(|mut e| {
+            e.pos.get_or_insert(at);
+            e
+        })?;
         Ok(Completion::Success)
     }
 }
