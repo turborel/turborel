@@ -365,7 +365,7 @@ mod tests {
         let both = Cond::And(Box::new(long.clone()), Box::new(Cond::Is(Box::new(long.clone()), Truth::True, false)));
         let shown = render_cond(&judged_by_sets(both), &names);
         assert_eq!(shown.matches(" IN (").count(), 2, "{shown}");
-        let short = in_list_of(&values[..7]);
+        let short = in_list_of(&values[..IN_SET_LEAST.saturating_sub(1)]);
         assert!(matches!(judged_by_sets(short), Cond::Or(..)));
         let other = Cond::Compare(Expr::Column(1), CompOp::Eq, Expr::Const(int(9)));
         let two = Cond::Or(Box::new(long), Box::new(other));
