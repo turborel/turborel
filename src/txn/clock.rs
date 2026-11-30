@@ -4,7 +4,9 @@
 //! global lock is taken on its way: transactions writing tables of their
 //! own would otherwise wait on that one lock.
 //!
-//! * **Ids** come from one counter, unique; they order nothing.
+//! * **Ids** come from one counter, unique, each later than every one
+//!   given before, so they keep the order transactions begin in, but
+//!   order nothing against commit timestamps (RULES.md D844).
 //! * **Commit timestamps** come from another, so they are dense: 1, 2, 3,
 //!   and so on. A commit that ends marks its timestamp in a ring; the
 //!   *stable* timestamp, below which every commit has ended, is advanced

@@ -2845,9 +2845,10 @@ pluggable log allows replicated or remote ones.
 #### D26. Cryptography only from vetted crates, outside the core
 
 Password hashing, TLS, encryption at rest and cryptographic hashes may
-use vetted crates. They do so only in plug-ins and in the crates beside
-the core that D3 lists, the server, the client, the protocol and the test
-support crate. The core stays free of dependencies (D3). Cryptography
+use vetted crates. They do so only in the crates beside the core, the
+server, the client, the protocol, `turborel-aes` and the test support
+crate, and in a plug-in's own program. The core stays free of
+dependencies (D3). Cryptography
 written here would be unreviewed and likely wrong, and a server needs it.
 
 All cryptography comes from aws-lc-rs. It is maintained by AWS, it is
@@ -2969,8 +2970,8 @@ weak `JobAsker`.
 A database's threads are all joined before its files and lock are
 released. No job drops its database last, so the lock is free when the
 program's last handle drops. A job's turn refuses a thread that already
-holds one (R-ERR-4). INFORMATION_SCHEMA.JOBS shows threads and jobs to
-the database's owner.
+holds one (R-ERR-4). INFORMATION_SCHEMA.JOBS shows the database's owner
+each job, whether a thread of its own runs it, and how often it ran.
 
 #### D56. One file manager a database, with open files limited and shown
 
@@ -3873,9 +3874,10 @@ thread may hold. Each call and each cursor fetch is a window with its own
 generation, so a cancel that arrives as a statement ends never stops the
 next.
 
-A statement checks before and after reading each row, as a spilled
-operator reads back each record or batch, and while it waits for a lock.
-A stream read by batch checks once a batch, and each morsel of a part
+A statement read a row at a time checks before and after reading each
+row, as a spilled operator reads back each record or batch, and while it
+waits for a lock. A stream read by batch checks once a batch, not once a
+row, and each morsel of a part
 run in parallel checks before it starts, so none past a cancel is taken
 (`exec/parallel/run.rs`).
 It fails with SQLCODE -920 (SQLSTATE TB920), and is undone as any failed
@@ -9741,8 +9743,11 @@ no call (`bridge/quantizer.rs`, D95).
 
 A collation's KEYS gives the sort
 keys of many strings at once (`bridge/collation.rs`). The database
-compares the keys as bytes (D60), so a sort, a grouping or an index key
-asks once per batch of values and no comparison crosses the pipe. Its
+compares the keys as bytes (D60), so a sort or a grouping asks once per
+batch of values and no comparison crosses the pipe. An index is never
+keyed by a plug-in collation, as keys are made under the index's locks,
+where no plug-in is called (R-ERR-4). An index of a column of one is
+refused as it is defined, with SQLCODE -103 (`db/collations.rs`). Its
 VERSION is the manifest's, checked as a built-in collation's is. LIKE,
 TRIM, an XQuery collation and a key made character by character need
 the collation's characters, which a sort key does not give, so a
