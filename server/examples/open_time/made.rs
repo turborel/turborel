@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use turborel::db::{Database, OpenOptions};
+use turborel::error::Code;
 use turborel::params::Load;
 use turborel::storage::lanes::Lanes;
 use turborel::value::{Decimal, Value};
@@ -135,16 +136,30 @@ pub fn make(dir: &Path, target: u64, seconds: u64) {
 
 /// Takes rounds on a session of its own until `stop`, past `deadline`, or
 /// until `dir` holds `target` bytes, which thread 0 looks at each round.
+/// A load locks its table, so each table's batch is committed alone, and
+/// a batch refused as another session's load holds the table is tried
+/// again. Each thread begins its round at a table of its own, so the
+/// sessions load different tables at once.
 fn fill(db: &Database, (next, stop): (&AtomicU64, &AtomicBool), (t, deadline): (usize, Instant), (dir, target): (&Path, u64)) {
     let s = db.session(OWNER);
     let inserts: Vec<_> = FILLED.iter().map(|(sql, _, _)| s.prepare(sql).unwrap()).collect();
     while !stop.load(Ordering::Acquire) && Instant::now() < deadline {
         let round = next.fetch_add(1, Ordering::AcqRel);
-        for ((_, rows, make), insert) in FILLED.iter().zip(&inserts) {
-            let first = round * *rows as u64;
-            s.execute_prepared_lanes(insert, Arc::new(make(first, *rows)), Load::Alone).unwrap();
+        for n in 0..FILLED.len() {
+            let at = (n + t) % FILLED.len();
+            let ((_, rows, make), insert) = (&FILLED[at], &inserts[at]);
+            let lanes = Arc::new(make(round * *rows as u64, *rows));
+            loop {
+                match s.execute_prepared_lanes(insert, Arc::clone(&lanes), Load::Alone) {
+                    Ok(_) => break s.commit().unwrap(),
+                    Err(e) => {
+                        assert!(e.code == Code::Conflict, "{e:?}");
+                        s.rollback().unwrap();
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
+                }
+            }
         }
-        s.commit().unwrap();
         if t == 0 && bytes_in(dir) >= target {
             stop.store(true, Ordering::Release);
         }
