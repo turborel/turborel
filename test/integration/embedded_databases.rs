@@ -39,8 +39,8 @@ fn embedded_databases_share_nothing() {
     a.set_setting("LOCKS.WAIT", &Value::Char(if before == "ON" { "OFF" } else { "ON" }.into())).unwrap();
     assert_ne!(wait(&a), before);
     assert_eq!(wait(&b), before, "B's setting as it was");
-    a.set_setting("MEMORY.BUDGET_BYTES", &Value::Exact(Decimal::new(64 * 1024 * 1024, 0))).unwrap();
-    assert_eq!((a.memory().unwrap().0, b.memory().unwrap().0), (64 * MIB, 1024 * MIB));
+    a.set_setting("MEMORY.BUDGET_BYTES", &Value::Exact(Decimal::new(256 * 1024 * 1024, 0))).unwrap();
+    assert_eq!((a.memory().unwrap().0, b.memory().unwrap().0), (256 * MIB, 1024 * MIB));
     let users = |kept: &Kept| kept.taken().iter().filter(|(_, e)| e.starts_with("UserChanged")).count();
     assert_eq!((users(&a_kept), users(&b_kept)), (1, 0), "A's event to A's sink alone");
     drop(x);

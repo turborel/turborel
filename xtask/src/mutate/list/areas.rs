@@ -388,7 +388,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 15] {
+fn grouping() -> [&'static [Mutation]; 16] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -405,6 +405,7 @@ fn grouping() -> [&'static [Mutation]; 15] {
         &logins::LOGINS,
         &similar::SIMILAR,
         &release_fixes::RELEASE_FIXES,
+        &served_databases::SERVED_DATABASES,
     ]
 }
 
@@ -427,7 +428,7 @@ fn plugins() -> [&'static [Mutation]; 10] {
 
 /// The last areas, in order, from graph compatibility's to those of
 /// RULES.md D330 to D336.
-fn last() -> [&'static [Mutation]; 49] {
+fn last() -> [&'static [Mutation]; 48] {
     [
         &super::graph_compat::GRAPH_COMPAT,
         &super::near::NEAR,
@@ -474,7 +475,6 @@ fn last() -> [&'static [Mutation]; 49] {
         &super::VR,
         &super::SERVER,
         &super::server::native::NATIVE,
-        &served_databases::SERVED_DATABASES,
         &super::client::CLIENT,
         &joins::JOINS,
         &super::std_gaps::STD_GAPS,
