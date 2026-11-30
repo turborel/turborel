@@ -115,6 +115,7 @@ impl Change {
             UserStatement::Create { .. } | UserStatement::Alter { .. } | UserStatement::RoleCreator { .. } => Change::Adds,
             UserStatement::Owner { .. }
             | UserStatement::Members { .. }
+            | UserStatement::Primary { .. }
             | UserStatement::Backup { .. }
             | UserStatement::RestorePoint { .. }
             | UserStatement::Rescan { .. } => Change::Operates,

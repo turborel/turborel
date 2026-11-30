@@ -539,7 +539,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	331d5e5eb9c53651	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	5d9a9c207c3b2c6e	
+12-replication	chapter	-	f4aa4d23b4dec6c2	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -573,9 +573,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	item	src/log.rs#Log	c4c0f054503450a3	
 12-replication	item	src/storage/table.rs#TableStorage::kept_elsewhere	a3bcb862847b1d2c	
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-12-replication	tree	replication/src	f99b2613e2b56799	
+12-replication	tree	replication/src	95e108dd021c8ef5	
 12-replication	tree	replication/src/driver	a9395495bc738cc8	
-12-replication	tree	replication/src/vr	1b75eefde9780f7a	
+12-replication	tree	replication/src/vr	3ecd49d7323ebfd3	
 12-replication	tree	src/db/standby	f3738aa9db826c7f	
 13-plugins	chapter	-	3044ba8b2ee0f32e	
 13-plugins	decision	D101	0aebf6c26c89d427	
