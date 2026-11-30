@@ -11,7 +11,10 @@
 //! the undo store and puts its own version in the tree in one
 //! compare-and-set, so only one of two writers succeeds. A write is refused
 //! (SQLCODE -911) if another open transaction has changed the row, or if a
-//! transaction committed a change to it after this one's snapshot.
+//! transaction committed a change to it after this one's snapshot. Under
+//! LOCKS.WAIT ON the coordinator turns the refusal into a wait for the
+//! transaction that holds the row to end, and then tries the write again
+//! (`txn/write.rs`, RULES.md D28, D29).
 //!
 //! Below SERIALIZABLE (`TableStorage::read_mode`), a transaction reads at
 //! the snapshot it is told, which only moves forward, and records its reads

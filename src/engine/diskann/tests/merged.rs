@@ -53,7 +53,7 @@ fn repeated(points: &[Vec<f32>]) -> Vec<Result<(Vec<f32>, u64)>> {
     entries
 }
 
-/// Verifies: [DESIGN] (D29) A load counts a repeated entry on one node, as
+/// Verifies: [DESIGN] (D95) A load counts a repeated entry on one node, as
 /// inserts do. It does so whether its build keeps the vectors in memory or
 /// has spilled them to their pages for a merged build. Two removes take it
 /// out. A load into an index not empty is refused, SQLCODE -910.

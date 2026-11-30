@@ -1,8 +1,11 @@
 //! \[DESIGN\] What transactions write to the database's log (RULES.md D25).
-//! Each row change is written as it is made, with its images. A failed
-//! statement's changes are marked undone. The transaction's end is written
-//! too. A transaction commits when its commit record is durable, as `sync`
-//! of it returns. Definitions changed outside the transactions of sessions
+//! Each row change is encoded as it is made, with its images, and held
+//! until the transaction commits, when its records and its commit record
+//! are written together (`txn/pending.rs`, D470), or until a checkpoint
+//! writes an open transaction's records first. A failed statement's
+//! changes are marked undone. The transaction's end is written too. A
+//! transaction commits when its commit record is durable, as `sync` of it
+//! returns. Definitions changed outside the transactions of sessions
 //! (settings, users, schemas, indexes) are logged and synced before they
 //! are published.
 //!

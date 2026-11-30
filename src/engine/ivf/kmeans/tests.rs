@@ -9,7 +9,7 @@ fn metric() -> Metric {
     Metric::new("EUCLIDEAN_SQUARED", Arc::new(|a: &[f32], b: &[f32]| a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum()))
 }
 
-/// Verifies: [DESIGN] vector design document §10.4. An empty sample
+/// Verifies: [DESIGN] vector_standard §10.4. An empty sample
 /// trains no centre. Of a sample of one point repeated, k-means++ draws
 /// every centre at that point, and the centres Lloyd's iterations leave
 /// without points each take a point of the sample, so every list stays in
@@ -28,7 +28,7 @@ fn centres_left_without_points_take_the_farthest() {
     assert!(spread_centres.iter().all(|x| x.is_finite()));
 }
 
-/// Verifies: [DESIGN] vector design document §10.4. A centre with no
+/// Verifies: [DESIGN] vector_standard §10.4. A centre with no
 /// point assigned takes the point farthest from its own centre, and each
 /// such point is taken once. With every point taken, it gets none.
 #[test]

@@ -191,8 +191,9 @@ impl SearchCondition {
         self.for_each_value(&mut |v| v.for_each_subquery(f));
     }
 
-    /// Calls `f` with each subquery its predicates apply to, and those of
-    /// the pattern of each EXISTS IN PATH in it.
+    /// Calls `f` with each subquery its predicates apply to, those of the
+    /// pattern of each EXISTS IN PATH in it, and those of the aggregates a
+    /// MATCH predicate is given.
     fn for_each_own_subquery<'a>(&'a self, f: &mut dyn FnMut(&'a Subquery)) {
         match self {
             SearchCondition::Or(a, b) | SearchCondition::And(a, b) => {
@@ -206,6 +207,9 @@ impl SearchCondition {
                     && let GraphPredicate::InPath { pattern, .. } = &**g
                 {
                     pattern.for_each_subquery(f);
+                }
+                if let Predicate::GraphMatch(m) = &**p {
+                    m.for_each_subquery(f);
                 }
             }
             SearchCondition::Predicand(..) => {}

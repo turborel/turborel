@@ -317,20 +317,25 @@ impl State {
         Ok(dropped)
     }
 
-    /// The graph types and GQL graphs of schema `auth`, dropped with it.
+    /// The graph types and GQL graphs of schema `auth`, dropped with it
+    /// with `cascade`.
     ///
     /// # Errors
     ///
-    /// As `drop_gql_graph` and `drop_graph_type`.
-    pub(in crate::db) fn drop_schema_gql(&mut self, auth: &str) -> Result<Dropped> {
+    /// Without `cascade`, SQLCODE -103 if the schema holds one. Else as
+    /// `drop_gql_graph` and `drop_graph_type`.
+    pub(in crate::db) fn drop_schema_gql(&mut self, auth: &str, cascade: bool) -> Result<Dropped> {
         let mut dropped = Dropped::default();
         let graphs: Vec<QualifiedName> =
             self.catalog.gql().gql_graphs().into_iter().filter(|g| g.name.auth == auth).map(|g| g.name.clone()).collect();
+        let types: Vec<QualifiedName> =
+            self.catalog.gql().graph_types().into_iter().filter(|t| t.name.auth == auth).map(|t| t.name.clone()).collect();
+        if let (Some(first), false) = (graphs.first().or(types.first()), cascade) {
+            return Err(rule(format!("[ISO/IEC 9075:1992 §11.2 SR3] schema {auth} holds {first}, so it is dropped only with CASCADE")));
+        }
         for g in &graphs {
             dropped.absorb(self.drop_gql_graph(g, true)?);
         }
-        let types: Vec<QualifiedName> =
-            self.catalog.gql().graph_types().into_iter().filter(|t| t.name.auth == auth).map(|t| t.name.clone()).collect();
         for t in &types {
             dropped.absorb(self.drop_graph_type(t, true)?);
         }

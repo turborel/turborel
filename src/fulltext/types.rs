@@ -105,9 +105,9 @@ fn mismatch(v: &Value, name: &str) -> SqlError {
 }
 
 /// The error of a `what` longer than `most` characters [ISO/IEC 9075:1992
-/// §6.10 GR5c ii].
+/// §9.2 GR3e ii].
 fn too_long(what: &str, most: u32) -> SqlError {
-    SqlError::new(Code::Data, format!("[ISO/IEC 9075:1992 §6.10 GR5c ii] a {what} is longer than {most} characters"))
+    SqlError::new(Code::Data, format!("[ISO/IEC 9075:1992 §9.2 GR3e ii] a {what} is longer than {most} characters"))
         .with_state(SqlState::STRING_DATA_RIGHT_TRUNCATION)
 }
 

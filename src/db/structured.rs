@@ -1,5 +1,5 @@
 //! Structured types and what is defined for user-defined types [ISO/IEC
-//! 9075-2:2023 §11.51 to §11.71, §19.13]. This covers CREATE TYPE of a
+//! 9075-2:2023 §11.51 to §11.71, §19.9]. This covers CREATE TYPE of a
 //! structured type, ALTER TYPE, SQL-invoked methods, user-defined casts,
 //! orderings and transforms, their drops, and SET TRANSFORM GROUP, in a
 //! transaction as the other schema statements are (RULES.md D33, D81).

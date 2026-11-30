@@ -1,11 +1,11 @@
-//! \[EXTENSION\] VECTOR's constructors and text forms (design document
+//! \[EXTENSION\] VECTOR's constructors and text forms (vector_standard
 //! §5.2). TO_VECTOR and its alias VECTOR make a vector from a character
 //! string or character large object, or convert a vector. They take an
 //! optional dimension count, format and layout. FROM_VECTOR gives a
 //! vector's text as a character string, and FROM_VECTOR_CLOB as a
 //! character large object.
-//! The design document's `FROM_VECTOR(v RETURNING CLOB FORMAT SPARSE)`
-//! is the binder's to turn into `FROM_VECTOR_CLOB(v, 'SPARSE')`.
+//! The parser reads vector_standard §5.2's `FROM_VECTOR(v RETURNING CLOB
+//! FORMAT SPARSE)` as `FROM_VECTOR_CLOB(v, 'SPARSE')` (`parser/vectors.rs`).
 
 use super::{Arg, CLOB_TYPE, TEXT_TYPE, integer_at, text_at, vector_at};
 use crate::error::{Result, SqlState};

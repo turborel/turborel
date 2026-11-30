@@ -1,4 +1,4 @@
-//! \[EXTENSION\] VECTOR's utility functions (design document §6.4), and
+//! \[EXTENSION\] VECTOR's utility functions (vector_standard §6.4), and
 //! VECTOR_TO_ARRAY and ARRAY_TO_VECTOR, as the engine has arrays (RULES.md
 //! D68). Elements are counted from 1.
 

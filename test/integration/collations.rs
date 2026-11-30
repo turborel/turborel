@@ -97,7 +97,7 @@ fn collations_that_conflict_are_refused_9_15() {
     assert_eq!(code("SELECT 1 FROM P WHERE NAME COLLATE NO_SUCH = 'x'"), Some(Code::SyntaxRule), "§10.7 SR1");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §8.2 GR3d] GROUP BY, DISTINCT,
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §8.2 GR3c] GROUP BY, DISTINCT,
 /// UNION, EXCEPT and INTERSECT take strings equal by a collation as one,
 /// showing one of the strings themselves, not a sort key; MIN and MAX order
 /// by it; COUNT(DISTINCT) counts by it.

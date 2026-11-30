@@ -375,7 +375,7 @@ mod tests {
         assert_eq!(setting_name("columnstore"), "COLUMNSTORE.HEADER_CACHE_BYTES");
         assert_eq!(bound(4096, 1 << 30), 4096);
         assert_eq!(bound(0, 1 << 30), 0);
-        assert_eq!(bound(-1, 1 << 30), HEADER_CACHE_BYTES, "of the default budget, as before");
+        assert_eq!(bound(-1, 1 << 30), HEADER_CACHE_BYTES, "of the default budget");
         assert_eq!(bound(-1, 64_usize << 30_u32), 1_usize << 30_u32);
     }
 

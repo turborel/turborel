@@ -473,8 +473,10 @@ pub trait TableStorage: Send + Sync {
     /// Collects versions. It removes the versions of rows that no transaction reading at or after `horizon` can read. It gives
     /// each removed version's row, with its id and what its successor kept, to `removed` as it goes, so their index entries
     /// are removed too, one each (`Index`). It never holds them all together. `removed` says whether every entry was removed.
-    /// For a row whose entries were not, `visible_to_all` is false until each is (`taken_back`). It is called after a
-    /// transaction that joined the table ends. The default does nothing, for an engine that keeps no versions.
+    /// For a row whose entries were not, `visible_to_all` is false until each is (`taken_back`). It is called as a collection
+    /// takes the table (RULES.md D920, D925). The end of a transaction that joined it collects only once the table's batch is
+    /// long due, and the maintenance job's pass, a served session after its reply, a checkpoint and a close collect too. The
+    /// default does nothing, for an engine that keeps no versions.
     ///
     /// # Errors
     ///

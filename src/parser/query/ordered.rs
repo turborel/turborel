@@ -2,7 +2,7 @@
 //! That is its `<order by clause>`, `<result offset clause>` and `<fetch first
 //! clause>`. OFFSET, PERCENT, ROW and TIES, which SQL-92 does not reserve,
 //! are these words only here. \[EXTENSION\] APPROX and EXACT, a target
-//! accuracy and vector hints are the vector design document's
+//! accuracy and vector hints are vector_standard's
 //! (`ordered/approx.rs`).
 
 mod approx;

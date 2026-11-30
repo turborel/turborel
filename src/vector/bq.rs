@@ -1,8 +1,8 @@
-//! \[EXTENSION\] BQ, binary quantization (design document §7.2). A code
+//! \[EXTENSION\] BQ, binary quantization (vector_standard §7.2). A code
 //! has a bit a dimension, set where the value is above that dimension's
 //! mean in the sample. So a code is a 32nd of FLOAT32. Codes are ranked by
 //! Hamming distance from the query's own code, whatever the metric. That
-//! is the design document's "Hamming pre-ranking", and a re-rank corrects
+//! is vector_standard's "Hamming pre-ranking", and a re-rank corrects
 //! it. A code decodes to each dimension's mean plus or minus its mean
 //! absolute deviation.
 

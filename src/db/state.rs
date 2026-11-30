@@ -49,9 +49,11 @@ use crate::value::types::TypeRegistry;
 /// A snapshot is never changed once published. A statement takes the current
 /// one (`Database::snapshot`) and keeps it to the end, so it sees one set of
 /// definitions throughout; a change of definitions builds a new snapshot and
-/// publishes it (`Database::change`). Snapshots share everything unchanged,
-/// and only point down to definitions and handles, never back, so reference
-/// counting frees each when its last user finishes. The data behind the
+/// publishes it (`Database::change`). The change clones the catalog whole
+/// (`Catalog::duplicate`), every definition in it but the routines, which
+/// snapshots share. Snapshots point only down to definitions and handles,
+/// never back, so reference counting frees each when its last user
+/// finishes. The data behind the
 /// handles, each table's lock, and the transaction counter are shared by
 /// every snapshot and guard themselves.
 ///

@@ -1,4 +1,4 @@
-//! \[EXTENSION\] HYBRID_SEARCH (the vector design document §11.2, §11.3),
+//! \[EXTENSION\] HYBRID_SEARCH (vector_standard §11.2, §11.3),
 //! bound as the derived table it stands for (RULES.md D100). It reads the
 //! hybrid index it names (`index/vector/hybrid.rs`) as two lists. One is
 //! the table's rows nearest QUERY_VECTOR by the index's metric, FETCH

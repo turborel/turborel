@@ -3,7 +3,7 @@
 //! FLOAT32, FLOAT16 and INT8 (RULES.md D571), and by the vector module's
 //! (`kernels.rs`) for FLOAT64 and BINARY. A sparse vector beside a dense or
 //! a sparse one is summed in `f64` by merging their indexes in
-//! `O(stored_a + stored_b)` (design document R4.2, R6.4).
+//! `O(stored_a + stored_b)` (vector_standard R4.2, R6.4).
 
 use std::cmp::Ordering;
 

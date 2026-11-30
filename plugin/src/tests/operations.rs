@@ -175,7 +175,7 @@ impl Scalar for Entries {
 }
 
 /// Verifies: [EXTENSION] RULES.md D279. `Cx::index_statistics` asks
-/// STATISTICS of the index by name, and reads the STATISTICSDONE that
+/// STATISTICS of the index by name, and reads the STATISTICS_DONE that
 /// answers it.
 #[test]
 fn a_call_reads_an_index_statistics() {

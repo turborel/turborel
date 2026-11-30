@@ -258,7 +258,7 @@ fn resolution_picks_the_newest_compatible_set() {
     assert!(cycle.msg.contains("A requires B requires A"), "{}", cycle.msg);
 }
 
-/// Verifies: [EXTENSION] RULES.md D171. Resolution over the packages
+/// Verifies: [EXTENSION] RULES.md D171, D261. Resolution over the packages
 /// installed finds each `<directory>/<name>/<version>/`.
 #[test]
 fn installed_packages_resolve_by_name() {
