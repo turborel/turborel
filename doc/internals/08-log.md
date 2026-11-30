@@ -1,0 +1,363 @@
+# 8. The Log and Recovery
+
+A Turborel database keeps one log. Every change that must survive a
+crash is written there, and every transaction commits there. This
+chapter says what the log holds, how row and column storage share it,
+when a commit is safe, how checkpoints let the log be cut back, and how
+one replay serves recovery, restores and replicas alike.
+
+## 8.1 One log, one commit point
+
+The log belongs to the database, not to any engine. The database decides
+what a record says and how it is encoded. Where the records go is a
+contract, `Log`, and a database kept in a directory makes or opens its
+log through a second one, `LogStorage` (D25). To a log a record is only
+bytes. It appends them, gives each a log position, makes them durable when
+asked, and hands them back in order.
+
+A transaction commits when its commit record is durable. Nothing else
+decides it. Positions only increase in the order records are appended,
+so the order of commit records is the order of commits (D25).
+
+This one rule makes a transaction atomic across engines with no commit
+protocol of their own to agree on. The engines are asked to validate and
+then to commit, but the decision is one record in one log. A transaction
+may change a row table, a column table and a plug-in engine's table, and
+one commit record ends all of it. Each engine declares how its data
+persists (D25).
+
+- A logged engine is recovered by the database, which replays the log
+  from the position the engine is durable through. Both built-in engines
+  are of this kind.
+- A forced engine makes its own writes durable as each transaction ends.
+  Recovery undoes what a crash interrupted and redoes what a commit in
+  doubt may never have told it.
+- An external engine keeps its own durability, and its changes are not
+  logged.
+- An engine of no persistence holds scratch data, never recovered.
+
+The choice rules some things out. An external engine decides its own
+commits, so under the strict policy a transaction may not write its
+table and any other. One commit point cannot cover an engine that commits
+by itself.
+
+## 8.2 What a record says
+
+Every record names its kind and its transaction. The kinds fall into a
+few families.
+
+```text
+row changes       insert, update, delete, rows inserted together,
+                  a load's group (GROUP_LOADED)
+large objects     a chunk or directory of an object, objects gone stale
+definitions       a schema, a statement that defined or dropped,
+                  an altered table, an index made, altered or dropped,
+                  a spatial reference system or geometry column
+outside any txn   a setting, a user, an owner, a user's leave to create
+                  roles, a sequence's resume point
+ends and marks    commit, abort, a statement undone
+checkpoints       a checkpoint, an index entry gone stale
+targets, groups   a restore point, a replica group's new members
+```
+
+A row change names its table, the generation of the table's storage and
+the row's id, with the images redo and undo need (D25). An update keeps
+the row after whole and of the row before only the columns it changed
+(D475). Rows a statement inserts together are one record (D530).
+
+A definition is logged as its statement's text, with what the text alone
+would not tell a replay. That is the engine a table went to, its
+storage's generation, the statement's current timestamp and the epochs
+of any sequence counters it made (D25, D62).
+
+The records are logical. They speak of tables, generations and row ids,
+and none names a page of the data file. An engine may lay out its pages
+as it likes and change that layout, and the log does not notice.
+
+The log holds no index entries. Its index records are definitions only,
+and after a crash the indexes are mended or rebuilt from the rows (8.9).
+The one exception is a checkpoint's list of stale entries (8.8).
+
+A record of a table with encodings, compression or encryption, is
+sealed whole through them, as the table's pages are (D48). Replay
+matches on the kind with no catch-all arm, so a new kind does not
+compile until replay handles it (D57).
+
+## 8.3 Row and column tables in one log
+
+The two built-in engines are one code base over one data file (D31). A
+column table is a row table whose committed rows are frozen into groups
+of compressed columns, its tree serving as the delta (6.5). A row
+written to a column table goes into the tree and is logged as a row
+change, exactly as in a row table.
+
+Freezing writes nothing to the log. The maintenance thread moves rows
+that every snapshot already sees from the tree into a group (D31). That
+changes where the rows are kept, not what they are. The groups reach the
+disk with the rest of the data file at the next checkpoint. If the
+machine stops first, the table reopens as the checkpoint left it, its
+rows still in the tree, and the row changes in the log are enough.
+
+A load is different. A load into a column table that allows it writes
+each batch straight as a group (D533, D1147). Where the table qualifies,
+the group goes to a segment file of its own, not through the buffer
+pool, and is logged as one GROUP_LOADED record (D1146). The record's last field is the group's
+extent, the very bytes its segment holds, and the rows are in no other
+record. So a load costs the log one record per group, not one per row.
+
+Those bytes are written twice, to the segment and to the log, from one
+buffer. The log must carry them, because a replica and a recovery to a
+point in time have only the log to make the group from (D1146). The
+extent numbers its pages within itself, so redo can append it to any
+segment of its table. A group too large for one block of the log goes to
+pages and is logged as rows.
+
+```text
+txn 7  GROUP_LOADED  facts   rows first..last  extent        written at once
+txn 7  UPDATE        items   row 41            before, after held
+txn 7  INSERT        events  row 900           after         held
+txn 7  COMMIT        timestamp, wall time      written with the held two
+```
+
+Here `items` is a row table, and `events` and `facts` are column
+tables. A group's record is the one row record not held to its commit
+(8.4). It is written as soon as its group is, after whatever the
+transaction holds, so order is kept. Until its transaction commits, the
+group is stamped with it, and no other transaction sees it (D533). After
+a crash the table holds apart each group its stored directory still
+marks with a transaction. Recovery keeps those whose transaction
+committed before the position the table is durable through, and drops
+the rest. Redo then
+appends again, from the log, each group whose transaction committed
+later (D533, D1146). A group of a transaction that did not commit is
+simply absent, so a group is never undone.
+
+So row tables, column trees and loaded groups meet at one commit record.
+Other designs are possible, and each gives up something this one keeps.
+A log of its own for the column store would need a commit protocol
+between two logs, and a replica would follow two streams. Logging a
+group as the data file's pages it lands on would tie the log to one
+file's layout, so a replica or a restore could not place it elsewhere.
+Logging a load row by row would cost a record per row, and redo would
+have to freeze the rows again. The price of this design is a log that
+grows by the full size of every load.
+
+## 8.4 Records held until commit
+
+A transaction does not append its records one by one. It encodes each
+row change as it makes it and keeps it in a buffer of its own. At commit
+the held records and the commit record go to the log in one write (D470).
+A transaction that rolls back with all its records still held writes
+nothing.
+
+Three cases write early. A transaction holding more than a bound writes
+a run of its own and goes on holding. A definition a transaction logs
+apart from its rows writes the rows first. A checkpoint, before it takes
+the log's end, writes what every open transaction holds, so the image
+never holds a change whose record comes after it (D470).
+
+A record reaches the log only while its transaction may still commit, or
+with its abort record after it (D1250). Recovery cannot tell a rollback
+from a crash, so the rule is kept where records are written.
+
+## 8.5 Commit and group commit
+
+A commit runs in the order 7.3 gives. The log's part of it is two
+steps. The commit record is written with the records held (8.4), and
+later synced, and the transaction commits at that sync. Locks are
+released before it, so the next writer of a hot row does not wait for
+the disk, and snapshots are taken at the durable timestamp, so no
+snapshot sees a commit a crash could lose (D441, 7.4). A crash loses
+only a suffix of the log, so what any snapshot held is a prefix recovery
+keeps.
+
+Commits that wait for a sync form a group in the transaction layer
+(D740). The first to come while no sync runs leads. It syncs once
+through the last record queued, marks every commit that sync covered
+durable in one pass, and wakes each alone. Those that came during the
+sync form the next group. No lock is held during the sync, so appends
+and commits go on meanwhile.
+
+## 8.6 What a crash may lose
+
+Three settings choose what a crash may cost, each trading commits a
+crash may lose against the cost of a sync.
+
+LOG.COMMIT_SYNC is a session's choice. When it is OFF a commit returns
+once its record is in the log's buffer, and other sessions see it at
+once (D441). A crash before the next sync loses that commit and every
+commit after it, so recovery still finds a prefix of the commits (D25).
+LOG.SYNC_AFTER_MS bounds how long such a commit waits for a sync. Because
+the file log buffers its records in memory, a failure of the process
+alone may lose such a commit too (D921).
+
+LOG.DURABILITY is the database's choice of what a sync does, from
+nothing to the data and all its metadata (D25). Only a sync that
+reaches the disk claims records durable. The strict policy takes a log
+that syncs nothing as not durable. A replicated database's journal
+ignores the setting, because the consensus needs a record durable before
+it is acknowledged (D57).
+
+## 8.7 When a sync fails
+
+A failed sync stops the database taking changes (D25). What it should
+have made durable may be lost, and some systems forget a failed write once
+they report it, so a second sync could succeed without it. The file log
+therefore fails every later sync too.
+
+The database then refuses row changes, commits that wrote, definitions
+and checkpoints. Reads, rollbacks and commits that wrote nothing go on.
+An abort record that cannot be appended after its transaction's records
+stops the database the same way, or recovery could put rows back over
+later commits (D1258).
+
+The transaction whose sync failed is in doubt. Its session is told that
+whether it committed is not known, it never becomes durable, and no
+snapshot counts it (D25, D441). Recovery decides when the database is
+opened again. The transaction commits if its record reached the disk and
+is undone if not.
+
+## 8.8 Checkpoints
+
+The data file is shadowed (D30). Every write to it, an evicted page
+included, goes to a side file, and a batch of those writes reaches the
+data file only when a checkpoint commits it (9.5). After a crash the
+data file is exactly as the last checkpoint left it.
+
+This is how the log reaches the disk before the data it explains. No
+page is compared with the log as it is evicted. A checkpoint syncs its
+record, and every record before it, before it commits its batch. The
+order of the steps keeps the rule. So the storage layer never maps a
+file into memory, where the system would choose that order (D30, 9.2).
+
+```text
+gate shut   write held records, take the log's end L,
+            each engine notes what it holds through L    writers wait
+gate open   log stale index entries and large objects
+            log and sync the checkpoint record
+            each engine writes its pages as they stood at L, commits
+            record the image in the catalog file
+            truncate the log behind the image's start
+```
+
+Writers wait only while the pages changed since the last checkpoint are
+marked owed to this one. The pages are then captured copy on write as
+writers go on (D590). Whoever reaches an owed page first takes it as it
+stood at L. A writer copies it before changing it, an eviction captures
+it, and the checkpoint's walk takes the rest. This is the two-version
+scheme of Ren, Diamond, Abadi and Narasayya, "Low-Overhead Asynchronous
+Checkpointing in Main-Memory Database Systems" (SIGMOD 2016), applied
+page by page. Readers do not
+take the gate at all.
+
+The image may hold changes of transactions still open at L. Older row
+versions live in an undo store that does not outlive the process, so
+the log's before-images are what recovery undoes those changes with. The
+image may also hold index entries of versions waiting to be collected. A
+crash loses the collection, so the checkpoint logs each such entry after
+L, and recovery from that checkpoint takes it back.
+
+The image records the definitions, where each table and index is, L,
+and the first record of the oldest transaction open at L. The log is cut
+back no further than that, than any table still needs, or than the
+archive has copied (D163). A checkpoint falls due after enough row
+changes or bytes written (D25, D1137), and runs as a job no transaction
+waits for.
+
+## 8.9 Recovery, the one replay
+
+Recovery reopens the tables and indexes as the last image left them,
+then reads the log from the image's start, or earlier if a table needs
+it.
+
+```text
+analysis   which transactions committed or rolled back, which
+           statements are undone; definitions replayed in order
+settle     each load's groups kept or dropped
+undo       newest first, each change that does not stand
+redo       oldest first, each change that stands and the table lacks
+indexes    mended where rows are touched, or rebuilt
+```
+
+Undo runs before redo. That is right because a row has one writer at a
+time until that writer ends, so undoing backwards and then redoing
+forwards leaves each row as the last change that stands left it. An
+engine applies a change by making the row hold a value outright,
+whatever it held, so applying a change twice is applying it once (D25).
+A crash during recovery is recovered the same way.
+
+A change is passed over if its table is gone or its storage has a newer
+generation. A change whose commit came after the table's durable
+position is redone even if its pages hold it, so that its version is
+stamped committed. The changes read spill past MEMORY.WORK_BYTES, so
+recovery's memory does not grow with the log (D38).
+
+Indexes come last. An index reopened as the checkpoint left it is mended
+for each row recovery touched. Its entries under the keys of that row's
+images are taken back, and one entry under the row's present key is
+made, a load's group at a time (D1235). An index its method cannot
+reopen, or one defined since the image, is built again from its table.
+
+This replay is the only code that applies records. A replica runs it as
+records arrive, and a restore runs it over a log seeded from a backup
+and the archive (D57). A kind of record recovery handles needs nothing
+more anywhere else.
+
+## 8.10 Torn tails and damage
+
+A crash may cut the last write to the log short, which loses nothing
+committed. Damage is different. It is bytes once whole that have
+changed, and cutting past it would lose commits.
+
+The file log tells the two apart as it opens, by the rule every block
+file keeps (D25, 9.4). The first block that is incomplete or fails its
+checksum ends the valid part. If no valid block follows, the rest is a
+torn tail, cut off, and any later segment is removed, since a sync seals
+earlier segments first. If a valid block does follow, the bad bytes must
+show an interrupted write, which is a sector of zeros, a zero length or
+a block running past the file's end. Otherwise the log is damaged and
+refused, and nothing is cut. A segment missing between two others is
+refused too.
+
+## 8.11 Backups and the archive
+
+A backup reuses a checkpoint and the log (D160). It takes a checkpoint
+and copies its files while readers and writers go on, no later
+checkpoint freeing what it copies. Then it copies the image and the
+log's records from the image's start to the log's end, synced first.
+Restoring a backup is recovery after a crash at the moment the copy
+ended.
+
+The archive is the log's durable records, read through the `Log`
+contract and written out in segments (D163). A recovery to a point in
+time is crash recovery over a seeded log, which serves the backup's
+records and then the archive's up to the target (D164). Recovery cannot
+tell it from any other log. A restore begins a timeline of its own, so
+it never writes over the archive it came from (D165).
+
+## 8.12 Replicas
+
+Replication moves the log, the catalog and the durable files as bytes
+it never decodes (D57). A replicated log is another `Log`, whose sync
+returns once the group has committed the record, so the commit point
+stays the core's. A following database applies records by the same
+replay, and when promoted it aborts every transaction its log left open
+(D57). Chapter 12 covers the rest.
+
+## See also
+
+- Decisions D25, D30, D31, D38, D48, D57, D62, D160, D163, D164, D165,
+  D441, D470, D475, D530, D533, D590, D740, D921, D1137, D1146,
+  D1147, D1235, D1250 and D1258 in RULES.md.
+- The contracts `Log`, `LogStorage`, `TableStorage` and `Standby`.
+- The modules `src/log`, `src/txn`, `src/db/checkpoint`,
+  `src/db/recovery`, `src/db/standby`, `src/db/backup`, `src/backup`,
+  `src/disk`, `src/engine/rows` and `replication/`.
+- Databases, Replication, and Backups and Recovery in the Operator's
+  Guide, for recovery, checkpoints, replicas and backups as an operator
+  sees them.
+- Chapter 2 for the rules of one commit point and one replay, 7.2 to 7.4
+  for versions and the durable timestamp, 9.2 and 9.5 for the shadowed
+  data file, chapter 12 for replication.
+
+Previous, [Transactions and Versions](07-transactions.md). Next, [The Storage Foundation](09-storage.md).

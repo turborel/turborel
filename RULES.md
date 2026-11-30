@@ -41,7 +41,7 @@ as the core of its verification approach (§8).
 | D2 | DO-178C Level A objectives are the target |
 | D3 | No third-party dependencies |
 | D6 | Production code only |
-| D23 | A manual of what is settled, and no design documents |
+| D23 | A manual of what is settled, and a volume of the lasting design |
 | **Tooling and process** | |
 | D4 | Tests in Rust's standard levels |
 | D5 | One integration test binary for each crate tested from outside |
@@ -1007,7 +1007,7 @@ Three crates have an `examples/` directory, and none holds a demonstration.
 `support/src/bin/`, which run the replica simulator and Unicode's
 conformance file.
 
-#### D23. A manual of what is settled, and no design documents
+#### D23. A manual of what is settled, and a volume of the lasting design
 
 The README introduces the project. RULES.md, CONFORMANCE.md and TODO.md
 are the working documents. `doc/` is the manual. It covers settled
@@ -1015,14 +1015,23 @@ behaviour that users and operators can see. A statement's page has the
 sections NAME, SYNOPSIS, DESCRIPTION, RULES, PRIVILEGES, ERRORS, EXAMPLES,
 STANDARD and SEE ALSO.
 
-Internals are documented in doc comments beside their code. A document
-written before a design settles goes stale.
+Volume VI of the manual, Internals, describes the design that has
+settled. It covers the components, the contracts between them and the
+invariants they keep, and it cites the decisions that record them. It
+holds no mechanism a module's doc comment can hold, and no constant,
+layout or measurement. R-DOC-10 keeps it true.
+
+Mechanism is documented in doc comments beside its code, because it
+changes with the code. A design that has not settled gets no document of
+Turborel's own, because a document written before a design settles goes
+stale.
 
 The texts of the standards that Turborel follows are kept beside the
 tree, not in it (§9). Among them are the graph and vector implementation
 standards. These say what is built, as the parts of SQL do. They are not
 documents of Turborel's design, and a decision or comment cites them as
-it cites any standard.
+it cites any standard. The decisions record what Turborel takes from
+them, and Volume VI describes the result once it settles.
 
 ### Tooling and process
 
@@ -30535,8 +30544,9 @@ file under a target's directory is a module of that target.
 | R-DOC-5 | No code is commented out, and no comment says `TODO` or `FIXME`. Open work goes in TODO.md, and code never cites TODO.md. | review; `cargo xtask verify` |
 | R-DOC-6 | Every file **shall** start with a `//!` doc giving its responsibility and the clauses it implements. | review |
 | R-DOC-7 | Each implementation-defined choice **shall** be listed in CONFORMANCE.md with its implementing file. | review |
-| R-DOC-8 | A change visible to a user, operator or program **shall** update the manual, `doc/`, in the same commit. Every page stating what changed is updated in its format. A statement's page has the sections NAME, SYNOPSIS, DESCRIPTION, RULES, PRIVILEGES, ERRORS, EXAMPLES, STANDARD and SEE ALSO, and a chapter has sections. A new statement, setting, program option or event gets a page or an entry. Claims are checked against the code, and examples are run with the changed output pasted. | review |
+| R-DOC-8 | A change visible to a user, operator or program **shall** update the manual, `doc/`, in the same commit. Every page stating what changed is updated in its format. A statement's page has the sections NAME, SYNOPSIS, DESCRIPTION, RULES, PRIVILEGES, ERRORS, EXAMPLES, STANDARD and SEE ALSO, and a chapter has sections. A new statement, setting, program option or event gets a page or an entry. Claims are checked against the code, and examples are run with the changed output pasted. A change to the lasting design follows R-DOC-10. | review |
 | R-DOC-9 | README.md's "What it has" **shall** name each area of capability a user would look for, in one short line that says what can be done and nothing of how it is built, in no more than 24 lines. A major feature of an area already named extends that line by a few words or leaves it alone, and a line is added only for a new area. How a feature works belongs to the manual, and CONFORMANCE.md lists every feature. | review |
+| R-DOC-10 | A change that makes anything Volume VI, Internals (`doc/internals/`), states untrue **shall** update the chapter that states it in the same commit. Each chapter is mapped in `doc/internals/map.tsv` to the decisions, rules, items, module trees and workspace members it rests on, and every decision or rule a chapter cites is mapped. When a mapped target changes, the chapter is brought true and resealed by `cargo xtask internals --seal`, or the change is declared to leave it true, with the reason, by `cargo xtask internals --seal --unaffected CHAPTER "REASON"`. The volume states no constant, layout or measurement that a decision or the code holds. Its running prose has no colon, dash, bold text, number with a unit or word of history. | `cargo xtask verify` (map, seals, citations, style); review (truth) |
 
 ### R-CONST: no magic numbers or strings
 
@@ -30660,7 +30670,7 @@ matters for Rust's short-circuit `&&` and `||`.
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-PROC-1 | `cargo xtask verify` **shall** pass before every commit. It checks the format, the lints and their baselines, the docs, file length, traceability, citations of TODO.md, merge conflict markers in sources and documents, threads, and the features SQL_FEATURES claims. It builds the server program on each allocator an operator may choose (D765), and runs every test. `--coverage` adds coverage. | pre-commit hook; CI |
+| R-PROC-1 | `cargo xtask verify` **shall** pass before every commit. It checks the format, the lints and their baselines, the docs, file length, traceability, citations of TODO.md, the Internals volume's map and seals, merge conflict markers in sources and documents, threads, and the features SQL_FEATURES claims. It builds the server program on each allocator an operator may choose (D765), and runs every test. `--coverage` adds coverage. | pre-commit hook; CI |
 | R-PROC-2 | Every change **shall** be reviewed against the checklist below. | review |
 | R-PROC-3 | Commits **should** be small and single-purpose, in CONTRIBUTING.md's form (`area: summary`, then why), citing the rules applied or changed. | review |
 | R-PROC-4 | A change of a threshold **shall** change RULES.md, `clippy.toml` and `xtask` together. | review |

@@ -41,3 +41,4 @@ before it (R-BENCH-2). Otherwise "none claimed". -->
 - [ ] Normal and robustness tests (R-TEST-2), MC/DC pairs for new decisions (R-TEST-8), a failing-first test for a fix (R-TEST-7)
 - [ ] No `unsafe`, no panics, no new dependency without a decision (R-SAFE-1, R-ERR, R-SAFE-4)
 - [ ] CONFORMANCE.md, RULES.md and TODO.md updated where they change
+- [ ] Internals volume updated, or declared unaffected (R-DOC-10)

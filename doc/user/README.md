@@ -17,3 +17,7 @@ For anyone who writes SQL against Turborel. It gives the concepts, and how to us
 - [Temporary Tables](09-temporary-tables.md)
 - [Errors and Diagnostics](10-errors.md)
 - [Debugging Routines](11-debugging.md)
+- [Indexes and Storage Engines](12-indexes-and-engines.md)
+- [EXPLAIN](13-explain.md)
+- [Routines](14-routines.md)
+- [Roles](15-roles.md)
