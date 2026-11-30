@@ -171,16 +171,17 @@ fn walked_named(dir: &Path, prefix: &str) -> u64 {
     std::fs::read_dir(dir).unwrap().map(Result::unwrap).filter(named).map(|e| e.metadata().unwrap().len()).sum()
 }
 
-/// Verifies: [DESIGN] RULES.md D1482, the reserve and a commit admitted
-/// for its records. With the limit the bytes counted, the reserve derived
-/// of the side files, the pool, the catalog and a segment, and a little
-/// more, a statement begins, but the commit of its records, more than that
-/// little, is refused with SQLSTATE 53100, and its rows are undone.
-#[test]
-fn a_commit_whose_records_pass_the_limit_is_refused() {
-    let scratch = Scratch::new("storage-commit");
-    let dir = scratch.path("db");
-    let (db, _) = open(&dir);
+/// The reserve of the database in `dir`, opened by `open`, as D1482
+/// derives it. Twice the side files and the pool of 32 pages, and the
+/// catalog and a segment of 16 KiB.
+fn reserve(dir: &Path) -> u64 {
+    2 * (walked_named(dir, "data.shadow") + 32 * 8192) + walked_named(dir, "catalog.") + 16 * 1024
+}
+
+/// The database in `dir` with APP.S holding 3,000 rows doubled `twice`
+/// times more, checkpointed.
+fn sourced(dir: &Path, twice: u32) -> Database {
+    let (db, _) = open(dir);
     define(&db);
     let src = db.session("APP");
     src.run("CREATE TABLE S (K INTEGER, V CHAR(200))").unwrap();
@@ -188,16 +189,62 @@ fn a_commit_whose_records_pass_the_limit_is_refused() {
     for k in 0..3_000 {
         src.run(&format!("INSERT INTO S VALUES ({k}, 's')")).unwrap();
     }
+    for _ in 0..twice {
+        src.run("INSERT INTO S SELECT K, V FROM S").unwrap();
+    }
     src.commit().unwrap();
     db.checkpoint().unwrap();
-    let reserve = 2 * (walked_named(&dir, "data.shadow") + 32 * 8192) + walked_named(&dir, "catalog.") + 16 * 1024;
-    let limit = db.bytes_on_disk().unwrap() + reserve + 64 * 1024;
-    db.set_setting("STORAGE.MAX_BYTES", &number(i128::from(limit))).unwrap();
+    db
+}
+
+/// Verifies: [DESIGN] RULES.md D1482, the reserve and a commit admitted
+/// for its records. With the limit the bytes counted, the reserve derived
+/// of the side files, the pool, the catalog and a segment, and room for
+/// a statement's records, the statement runs. With the limit lowered as
+/// it runs to a little more than that reserve, the commit of its records,
+/// more than that little, is refused with SQLSTATE 53100, and its rows
+/// are undone.
+#[test]
+fn a_commit_whose_records_pass_the_limit_is_refused() {
+    let scratch = Scratch::new("storage-commit");
+    let dir = scratch.path("db");
+    let db = sourced(&dir, 0);
+    let under = db.bytes_on_disk().unwrap() + reserve(&dir);
+    db.set_setting("STORAGE.MAX_BYTES", &number(i128::from(under + 4 * 1024 * 1024))).unwrap();
     let s = db.session("APP");
     s.run("INSERT INTO T SELECT K, V FROM S").unwrap();
+    db.set_setting("STORAGE.MAX_BYTES", &number(i128::from(under + 64 * 1024))).unwrap();
     let e = s.commit().unwrap_err();
     assert_eq!((e.code, e.sqlstate().to_string()), (Code::Resources, "53100".to_owned()), "{e}");
     db.set_setting("STORAGE.MAX_BYTES", &number(0)).unwrap();
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM T"), Ok(vec!["0".to_owned()]), "undone");
-    drop((s, src, db));
+    drop((s, db));
+}
+
+/// Verifies: [DESIGN] RULES.md D1482, the bound on what one statement
+/// writes past its admissions. A single INSERT of 48,000 rows begun with
+/// the files and the reserve 3 MiB under the limit writes runs of its
+/// records to the log and pages back from a pool of 32 pages as it goes,
+/// each record admitted for every byte held. It is refused with SQLSTATE
+/// 53100 as its records near the limit, and at no point after do the files
+/// pass the limit and its reserve. They stay within the limit itself, as
+/// the pages of one row fit the pool.
+#[test]
+fn a_large_statement_begun_under_the_limit_stays_within_it() {
+    let scratch = Scratch::new("storage-bound");
+    let dir = scratch.path("db");
+    let db = sourced(&dir, 4);
+    let reserve = reserve(&dir);
+    let limit = db.bytes_on_disk().unwrap() + reserve + 3 * 1024 * 1024;
+    db.set_setting("STORAGE.MAX_BYTES", &number(i128::from(limit))).unwrap();
+    let s = db.session("APP");
+    let e = s.run("INSERT INTO T SELECT K, V FROM S").unwrap_err();
+    assert_eq!(e.sqlstate().to_string(), "53100", "{e}");
+    let after = walked(&dir);
+    assert!(after <= limit + reserve, "{after} bytes past {limit} and its reserve {reserve}");
+    assert!(after <= limit, "{after} bytes past {limit}");
+    assert!(after > limit - reserve - 3 * 1024 * 1024, "it wrote as it ran");
+    s.rollback().unwrap();
+    assert_eq!(rows(&s, "SELECT COUNT(*) FROM T"), Ok(vec!["0".to_owned()]), "undone");
+    drop((s, db));
 }

@@ -319,11 +319,14 @@ impl Txn {
             grown = tx_log.grows.load(Ordering::Acquire).then_some(end);
             end > HELD_BYTES || st.forced
         };
+        // [DESIGN] RULES.md D1482. Each record held by a transaction noted
+        // growing is admitted for every byte held, so a run written before
+        // the commit is admitted before it is written, and what a change
+        // writes back between two records is bounded (`files/room.rs`).
+        if let (Some(bytes), Some(room)) = (grown, self.origin.room()) {
+            room.admit_bytes(u64::try_from(bytes).unwrap_or(u64::MAX))?;
+        }
         if full {
-            // [DESIGN] RULES.md D1482. A run written before its commit is admitted as the commit is.
-            if let (Some(bytes), Some(room)) = (grown, self.origin.room()) {
-                room.admit_bytes(u64::try_from(bytes).unwrap_or(u64::MAX))?;
-            }
             let _gate = self.origin.shared.gate.enter();
             tx_log.write(&self.origin.shared, self.id, None)?;
         }

@@ -27,6 +27,39 @@
 //! The free pages of the data file are taken from what its files hold, as
 //! the pager reuses them before it grows the file (RULES.md D1122). They
 //! are looked at only once the bytes alone would pass the limit.
+//!
+//! The reserve also bounds what a change writes past the limit between
+//! two of its admissions, as a statement that may add is admitted as it
+//! begins and again at each record its transaction holds, for every byte
+//! it holds (`txn/pending.rs`).
+//!
+//! * The log. A run of records written before the commit is admitted for
+//!   its bytes before it is written, and so is the commit, and a
+//!   checkpoint writes only records already admitted. The log so writes
+//!   nothing unadmitted but a new segment begun, of at most
+//!   LOG.SEGMENT_BYTES.
+//! * A large object. Each chunk is admitted before it is written, at most
+//!   `CHUNK_OCTETS`, and its object's page header is within a page.
+//! * The pages written back. Each goes to a side file, which holds a page
+//!   once however often it is written (`disk/shadow.rs`). Those written
+//!   back between two admissions were dirty in the pool at the first,
+//!   at most STORAGE.POOL_BYTES, or made dirty by the one change between,
+//!   the page of its row and of each index the pages its entry and a split
+//!   write, W.
+//!
+//! So the bytes counted pass what the first admission saw by at most
+//! STORAGE.POOL_BYTES, W and a page beside a segment. The admission left
+//! the reserve, twice the side files and the pool, and the catalog and a
+//! segment, below the limit. That covers the pool and the segment once,
+//! and leaves the pool once more for W and the page. A change whose pages
+//! fit in the pool, as a pool of any useful size holds one row's pages,
+//! so never takes the files past the limit, and a change no matter how
+//! large never past the limit and its reserve. Each statement running at
+//! once may write its own such bytes, as each is admitted alone.
+//!
+//! \[DESIGN\] A database that is a member of a group is also bounded by
+//! the room the others report (RULES.md D1483, `Space`). Its driver
+//! gives it the least, which a change must fit as it fits its own.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
@@ -41,6 +74,44 @@ use crate::error::{Code, Result, SqlError, SqlState};
 /// commit copies them into the data file before the side file goes.
 const STAGED_COPIES: u64 = 2;
 
+/// \[DESIGN\] What `Space::allows` gives of a database whose files have
+/// no limit, a change of any size admitted (RULES.md D1483).
+pub const UNBOUNDED: u64 = u64::MAX;
+
+/// \[DESIGN\] The room a database's files leave under STORAGE.MAX_BYTES,
+/// as a member of a group reports it to the others (RULES.md D1483).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Space {
+    /// The bytes its files hold, less the free pages of its data file.
+    pub used: u64,
+    /// The reserve its checkpoints keep (RULES.md D1482).
+    pub reserve: u64,
+    /// STORAGE.MAX_BYTES; 0 for none.
+    pub max: u64,
+}
+
+impl Space {
+    /// One more than the bytes a change may still write, so 0 once the
+    /// files with the reserve are past the limit, and `UNBOUNDED` with no
+    /// limit. A change of `extra` bytes fits while `extra` is less.
+    pub fn allows(&self) -> u64 {
+        if self.max == 0 {
+            return UNBOUNDED;
+        }
+        self.max.checked_sub(self.used.saturating_add(self.reserve)).map_or(0, |left| left.saturating_add(1))
+    }
+}
+
+/// The least room the other members of the group leave, as
+/// `Space::allows` gives it, `UNBOUNDED` until a driver tells one.
+struct Group(AtomicU64);
+
+impl Default for Group {
+    fn default() -> Group {
+        Group(AtomicU64::new(UNBOUNDED))
+    }
+}
+
 /// \[DESIGN\] The limit and what the reserve is derived from, as the
 /// settings now give them (`Database::apply_settings`).
 #[derive(Default)]
@@ -53,6 +124,8 @@ pub(super) struct Room {
     segment: AtomicU64,
     /// The buffer pool of the data file, and the file in it, once opened.
     data: RwLock<Option<(Arc<BufferPool>, FileId)>>,
+    /// The room the group's other members leave (RULES.md D1483).
+    group: Group,
 }
 
 impl Room {
@@ -100,6 +173,10 @@ impl Registry {
     ///
     /// SQLCODE -918, SQLSTATE 53100, if they do not.
     pub(crate) fn admit_bytes(&self, extra: u64) -> Result<()> {
+        let allows = self.room.group.0.load(Ordering::Acquire);
+        if allows != UNBOUNDED && extra >= allows {
+            return Err(group_full());
+        }
         let max = self.room.max.load(Ordering::Acquire);
         if max == 0 || !self.meter.rooted() {
             return Ok(());
@@ -110,6 +187,23 @@ impl Registry {
         }
         Err(full())
     }
+
+    /// \[DESIGN\] The room its files leave, which a member reports to its
+    /// group (RULES.md D1483). None of a database opened from no directory.
+    pub(crate) fn space(&self) -> Option<Space> {
+        if !self.meter.rooted() {
+            return None;
+        }
+        let used = self.meter.total().saturating_sub(self.room.free_bytes());
+        Some(Space { used, reserve: self.reserve(), max: self.room.max.load(Ordering::Acquire) })
+    }
+
+    /// \[DESIGN\] Takes `allows`, of `Space::allows`, as the least room the
+    /// group's other members leave, which its changes must fit too
+    /// (RULES.md D1483).
+    pub(crate) fn hold_group(&self, allows: u64) {
+        self.room.group.0.store(allows, Ordering::Release);
+    }
 }
 
 /// \[DESIGN\] The refusal of a change past STORAGE.MAX_BYTES. Class 53 begins
@@ -119,3 +213,15 @@ fn full() -> SqlError {
     let why = "the change would leave the database's files past STORAGE.MAX_BYTES, with the room its checkpoints keep";
     SqlError::new(Code::Resources, format!("[DESIGN] RULES.md D1482: {why}")).with_state(SqlState::DISK_FULL)
 }
+
+/// \[DESIGN\] The refusal of a change another member of the group has no
+/// room for, of the same condition as `full` (RULES.md D1483).
+fn group_full() -> SqlError {
+    let why = "the change would leave the files of a member of the group past its STORAGE.MAX_BYTES, with the room its checkpoints keep";
+    SqlError::new(Code::Resources, format!("[DESIGN] RULES.md D1483: {why}")).with_state(SqlState::DISK_FULL)
+}
+
+// Unit tests of the free pages taken off and the room of a group
+// (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests;

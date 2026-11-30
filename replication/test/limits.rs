@@ -2,7 +2,9 @@
 //! D1481, D1483). DATABASE.READ_ONLY is logged and replayed, so every
 //! member holds it and a backup promoted still refuses changes. Each
 //! member's STORAGE.MAX_BYTES is its own, as a node's disk is, and a
-//! backup applies what its group commits whatever its own limit.
+//! backup applies what its group commits whatever its own limit. Each
+//! member tells the others its room, so the primary refuses a change a
+//! member it sends its records to has no room for.
 
 use std::sync::Arc;
 
@@ -72,10 +74,12 @@ fn the_read_only_switch_holds_on_every_member_and_after_a_view_change() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1480, D1483, a backup's own limit. With
-/// STORAGE.MAX_BYTES at 1 on both backups, each still applies what the
-/// primary commits, as the group's log must be applied alike. The primary
-/// crashed, the backup promoted refuses a change of its own with SQLSTATE
-/// 53100, and takes it once its limit is given back.
+/// STORAGE.MAX_BYTES at 1 on both backups, set as the primary takes a
+/// change before it has heard of them, each still applies what the primary
+/// commits, as the group's log must be applied alike. The primary crashed,
+/// the backup promoted refuses a change of its own with SQLSTATE 53100,
+/// and takes it once the limits are given back and the members have told
+/// their room again.
 #[test]
 fn a_backup_applies_past_its_own_limit_and_holds_it_once_promoted() {
     let mut group = group();
@@ -97,7 +101,40 @@ fn a_backup_applies_past_its_own_limit_and_holds_it_once_promoted() {
     for index in [1, 2] {
         group.database(index).unwrap().reset_setting("STORAGE.MAX_BYTES").unwrap();
     }
+    group.moments(50).unwrap();
     assert_eq!(insert(&group, primary, 3), None);
     group.moments(300).unwrap();
     assert_eq!(group.compare().unwrap().compared, 2);
+}
+
+/// Sets STORAGE.MAX_BYTES of member `index` to `max` and lets the group
+/// run on, so its room is told.
+fn limit(group: &mut Replicas, index: usize, max: i64) {
+    group.database(index).unwrap().set_setting("STORAGE.MAX_BYTES", &number(max)).unwrap();
+    group.moments(50).unwrap();
+}
+
+/// Verifies: [DESIGN] RULES.md D1482, D1483, the limit held across the
+/// group. A backup whose STORAGE.MAX_BYTES leaves it no room has the
+/// primary refuse a change with SQLSTATE 53100, before the backup's disk
+/// fills, while the primary's reads go on. Its limit raised as it runs,
+/// the primary takes changes again. Lowered once more and the backup
+/// crashed, the primary judges it by the last room it told and still
+/// refuses. The two members up hold alike what the group committed.
+#[test]
+fn a_backup_short_of_room_has_the_primary_refuse_until_its_limit_is_raised() {
+    let mut group = group();
+    limit(&mut group, 2, 1);
+    assert_eq!(insert(&group, 0, 2).as_deref(), Some("53100"), "member 2 has no room");
+    assert_eq!(rows(&group.database(0).unwrap().session("APP"), "SELECT K FROM T").unwrap(), ["1"], "reads go on");
+    limit(&mut group, 2, 1_i64 << 40_i32);
+    assert_eq!(insert(&group, 0, 2), None, "raised at run time");
+    limit(&mut group, 2, 1);
+    group.crash(2).unwrap();
+    group.moments(50).unwrap();
+    assert_eq!(group.primary(), Some(0));
+    assert_eq!(insert(&group, 0, 3).as_deref(), Some("53100"), "judged by the last room told");
+    group.moments(50).unwrap();
+    assert_eq!(group.compare().unwrap().compared, 2);
+    assert_eq!(rows(&group.database(1).unwrap().session("APP"), "SELECT K FROM T ORDER BY K").unwrap(), ["1", "2"]);
 }

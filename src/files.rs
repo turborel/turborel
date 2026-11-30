@@ -583,6 +583,7 @@ mod told;
 
 pub use classes::{FileClass, FileKind, FileOwner, OPENED, TRANSFER};
 pub use noted::Noted;
+pub use room::{Space, UNBOUNDED};
 
 // Unit tests of the limit kept by closing the file used least recently,
 // files opened again as used, and the counts (RULES.md R-TEST-1).
