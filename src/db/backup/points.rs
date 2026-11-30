@@ -39,13 +39,15 @@ impl Database {
     ///
     /// SQLCODE -910 if the database has no log, or a restore point of the
     /// name was made before. SQLCODE -915 if the log cannot take it, or the
-    /// record cannot be synced.
+    /// record cannot be synced. SQLCODE -919 if a session's call makes it
+    /// and its database was or is being opened again since the call began
+    /// (RULES.md D1413).
     pub fn create_restore_point(&self, name: &str) -> Result<Lsn> {
         let made = self.backup_history()?.iter().any(|e| point_named(e, name));
         if made {
             return Err(api(format!("[EXTENSION] RULES.md D164: a restore point {name} was made already")));
         }
-        let st = self.snapshot()?;
+        let st = self.admitted_snapshot()?;
         let log = st
             .log
             .clone()
