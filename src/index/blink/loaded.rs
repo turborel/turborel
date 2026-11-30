@@ -50,7 +50,7 @@ impl Iterator for Counting<'_> {
             Err(e) => return Some(Err(e)),
         };
         let mut count = 1_u32;
-        while self.sorted.next_if(|next| next.as_ref().is_ok_and(|n| key_of(n) == key.as_slice())).is_some() {
+        while self.sorted.next_if(|next| next.as_ref().ok().map(|n| key_of(n)) == Some(key.as_slice())).is_some() {
             count = count.saturating_add(1);
         }
         for _ in 0..count {

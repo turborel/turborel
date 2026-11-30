@@ -135,7 +135,7 @@ fn run(load: &dyn SortedLoad, parts: &Parts, shared: &Shared, (areas, share): (&
             }
             if part.is_none() {
                 let n = shared.next.fetch_add(1, Ordering::AcqRel);
-                if n >= parts.len() || shared.failed.past(n) {
+                if n >= parts.len() {
                     return None;
                 }
                 part = Some((n, Box::new(parts.entries(n))));

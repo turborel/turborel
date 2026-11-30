@@ -1,11 +1,12 @@
 //! Recovery's rebuild in parallel, and a global index of a partitioned
-//! table built by its partitions' parts.
+//! table built by its partitions' parts, or by their scans where the
+//! coordinator isolates one.
 
 use std::path::Path;
 
 use super::cases::{Case, ROWS, cases};
 use super::{WORKERS, answers, builds, create, readied};
-use crate::common::{Kept, Scratch, after_crash, exec, rows};
+use crate::common::{Kept, LOCKING, LockingEngine, Scratch, after_crash, exec, rows};
 use turborel::db::{Database, OpenOptions, Opened};
 use turborel::error::Code;
 
@@ -97,6 +98,14 @@ fn partitioned(degree: i128) -> (Database, Kept) {
 /// committed row and of the row its transaction wrote. It holds the
 /// entries the index filled on one thread holds, finds the rows by its
 /// key, and refuses a second row of a key.
+///
+/// With the test after it, MC/DC of the fill's two decisions, whether a
+/// partition is scanned, every partition keeping versions or none written,
+/// and whether a row scanned is passed over, every partition keeping
+/// versions and the row committed. Here every partition keeps versions, so
+/// the partition written and one not written are the pair of the first's
+/// second condition, and the row written and a row committed beside it are
+/// the pair of the second's.
 #[test]
 fn a_global_index_is_filled_by_its_partitions_parts() {
     let (many, many_kept) = partitioned(WORKERS);
@@ -120,4 +129,37 @@ fn a_global_index_is_filled_by_its_partitions_parts() {
     assert_eq!(rows(&s, "SELECT K FROM T WHERE V = 77"), Ok(vec!["539".to_owned()]));
     assert_eq!(rows(&s, "SELECT K FROM T WHERE V = 99999"), Ok(vec!["3999".to_owned()]));
     assert_eq!(exec(&s, "INSERT INTO T VALUES (5, 77)"), Err(Code::Constraint));
+}
+
+/// Verifies: [EXTENSION] RULES.md D1524, D447. A UNIQUE constraint added
+/// to a partitioned table one of whose partitions the coordinator isolates,
+/// by its table locks, is filled by a scan of every partition as its
+/// transaction sees them. It holds an entry of each committed row and of
+/// each row the transaction wrote, in either partition, and refuses a
+/// second row of a key.
+///
+/// MC/DC, with the test before it, of the fill's two decisions. A
+/// partition not written is scanned here and not there, the pair of the
+/// first decision's first condition. A committed row is entered here and
+/// passed over there, the pair of the second decision's first condition.
+#[test]
+fn a_global_index_over_a_partition_the_coordinator_isolates_is_filled_by_scans() {
+    let db = Database::new();
+    db.register_engine(Box::new(LockingEngine)).unwrap();
+    readied(&db, WORKERS);
+    db.schema("CREATE SCHEMA AUTHORIZATION S").unwrap();
+    let s = db.session("S");
+    exec(&s, "CREATE TABLE T (K INTEGER NOT NULL, V INTEGER NOT NULL) PARTITION BY RANGE (K)").unwrap();
+    exec(&s, "CREATE TABLE T0 PARTITION OF T FOR VALUES FROM (0) TO (100)").unwrap();
+    exec(&s, &format!("CREATE TABLE T1 PARTITION OF T FOR VALUES FROM (100) TO (200) USING {LOCKING}")).unwrap();
+    let values: Vec<String> = (0..200).map(|k| format!("({k}, {k})")).collect();
+    exec(&s, &format!("INSERT INTO T VALUES {}", values.join(", "))).unwrap();
+    exec(&s, "COMMIT").unwrap();
+    exec(&s, "INSERT INTO T VALUES (150, 1000), (50, 1001)").unwrap();
+    exec(&s, "ALTER TABLE T ADD CONSTRAINT ONE_V UNIQUE (V)").unwrap();
+    exec(&s, "COMMIT").unwrap();
+    assert_eq!(db.index_entries(GLOBAL).unwrap(), 202);
+    assert_eq!(rows(&s, "SELECT K FROM T WHERE V = 1000"), Ok(vec!["150".to_owned()]));
+    assert_eq!(rows(&s, "SELECT K FROM T WHERE V = 120"), Ok(vec!["120".to_owned()]));
+    assert_eq!(exec(&s, "INSERT INTO T VALUES (5, 1001)"), Err(Code::Constraint));
 }

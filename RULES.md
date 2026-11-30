@@ -31042,7 +31042,9 @@ as before, with the rows the transaction sees.
 The integration test adds such a constraint to a table of four
 partitions, in a transaction that wrote a row, and finds it filled on
 four threads from the parts of every partition, holding the entries the
-fill on one thread holds.
+fill on one thread holds. A second adds it to a table one of whose
+partitions the coordinator isolates, and finds each row committed and
+each row written in either partition entered by the scans.
 
 #### D1525. A fill's threads are bounded as a statement's, and its work area is shared among them by what each holds at once
 

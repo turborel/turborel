@@ -60,6 +60,11 @@ fn a_fills_parts_and_degree_follow_its_settings() {
 /// Verifies: [DESIGN] RULES.md D1522. Of parts failing on several threads,
 /// the error kept is the first part's, whatever order they fail in. A part
 /// after it is past it, and it and those before are not.
+///
+/// MC/DC of the decision to keep a failure, none kept or the part before
+/// the one kept. Part 5 and part 7 are the pair of the first condition,
+/// none kept against one kept and after it. Part 2 and part 7 are the pair
+/// of the second, both with one kept, one before it and one after.
 #[test]
 fn the_first_part_to_fail_is_the_one_raised() {
     let failed = Failed::default();
