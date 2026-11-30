@@ -50,6 +50,9 @@ const FILLED: [Filled; 5] = [
     ("INSERT INTO ITEMS VALUES (?, ?, ?)", 1_024, rows::items),
     ("INSERT INTO TAGS VALUES (?, ?)", 64, rows::tags),
 ];
+/// Each filled table's key, by which a unit after a crash finds the
+/// rounds recovery kept.
+const KEYS: [(&str, &str); 5] = [("ORDERS", "O_ID"), ("EVENTS", "E_ID"), ("DOCS", "D_ID"), ("ITEMS", "I_ID"), ("TAGS", "T_ID")];
 /// The sessions that fill it at once.
 const THREADS: usize = 4;
 /// The buffer pool and memory budget a load is given, enough for the
@@ -105,6 +108,7 @@ pub fn make(dir: &Path, target: u64, seconds: u64) {
     }
     std::fs::create_dir_all(dir).unwrap();
     let db = opened(dir);
+    let done = if done == 0 { 0 } else { resumed(&db, done) };
     if done == 0 {
         db.schema(&format!("CREATE SCHEMA AUTHORIZATION {OWNER}")).unwrap();
         let s = db.session(OWNER);
@@ -118,10 +122,16 @@ pub fn make(dir: &Path, target: u64, seconds: u64) {
     let started = Instant::now();
     let deadline = started.checked_add(Duration::from_secs(seconds)).unwrap_or(started + Duration::from_secs(1 << 32));
     let (next, stop) = (AtomicU64::new(done), AtomicBool::new(bytes_in(dir) >= target));
-    on_threads(THREADS, |t| fill(&db, (&next, &stop), (t, deadline), (dir, target)));
+    let spent = Spent::default();
+    on_threads(THREADS, |t| fill(&db, (&next, &stop), (t, deadline), (dir, target), &spent));
     let rounds = next.load(Ordering::Acquire);
     std::fs::write(&note_file, rounds.to_string()).unwrap();
     note(&format!("rounds {done}..{rounds} added in {:.1} s", started.elapsed().as_secs_f64()));
+    for ((table, _), [made, loaded]) in KEYS.iter().zip(&spent) {
+        let secs = |n: &AtomicU64| n.load(Ordering::Acquire) as f64 / 1e9;
+        let (made, loaded) = (secs(made), secs(loaded));
+        note(&format!("   {table:<8} rows made in {made:>8.1} s, loaded and committed in {loaded:>8.1} s, of the threads' time"));
+    }
     let maintained = Instant::now();
     db.maintain().unwrap();
     db.set_setting("LOG.DURABILITY", &Value::Char("DATA".into())).unwrap();
@@ -140,7 +150,13 @@ pub fn make(dir: &Path, target: u64, seconds: u64) {
 /// a batch or a prepare refused as another session's load holds the
 /// table is tried again. Each thread begins its round at a table of its
 /// own, so the sessions load different tables at once.
-fn fill(db: &Database, (next, stop): (&AtomicU64, &AtomicBool), (t, deadline): (usize, Instant), (dir, target): (&Path, u64)) {
+fn fill(
+    db: &Database,
+    (next, stop): (&AtomicU64, &AtomicBool),
+    (t, deadline): (usize, Instant),
+    (dir, target): (&Path, u64),
+    spent: &Spent,
+) {
     let s = db.session(OWNER);
     let inserts: Vec<_> = FILLED
         .iter()
@@ -155,9 +171,13 @@ fn fill(db: &Database, (next, stop): (&AtomicU64, &AtomicBool), (t, deadline): (
         for n in 0..FILLED.len() {
             let at = (n + t) % FILLED.len();
             let ((_, rows, make), insert) = (&FILLED[at], &inserts[at]);
+            let begun = Instant::now();
             let lanes = Arc::new(make(round * *rows as u64, *rows));
+            let made = Instant::now();
             retried(&s, || s.execute_prepared_lanes(insert, Arc::clone(&lanes), Load::Alone));
             s.commit().unwrap();
+            spent[at][0].fetch_add(nanos(made - begun), Ordering::AcqRel);
+            spent[at][1].fetch_add(nanos(made.elapsed()), Ordering::AcqRel);
         }
         if t == 0 && bytes_in(dir) >= target {
             stop.store(true, Ordering::Release);
@@ -179,4 +199,32 @@ fn retried<T>(s: &Session, call: impl Fn() -> turborel::error::Result<T>) -> T {
             }
         }
     }
+}
+
+/// Of each filled table, the threads' time making its rows and loading
+/// them, in nanoseconds, so a unit's log says where its time went.
+type Spent = [[AtomicU64; 2]; 5];
+
+fn nanos(d: Duration) -> u64 {
+    u64::try_from(d.as_nanos()).unwrap_or(u64::MAX)
+}
+
+/// The round after the last any table holds, at least `noted`. A unit
+/// stopped by a crash leaves rounds past its note, which recovery keeps,
+/// so the next takes up after them, not over them.
+fn resumed(db: &Database, noted: u64) -> u64 {
+    let s = db.session(OWNER);
+    let mut next = noted;
+    for ((table, key), (_, rows, _)) in KEYS.iter().zip(&FILLED) {
+        let mut c = s.open_cursor(&format!("SELECT MAX({key}) FROM {table}")).unwrap();
+        let most = c.fetch().unwrap().and_then(|r| r.first().and_then(|v| v.to_string().trim().parse::<u64>().ok()));
+        if let Some(most) = most {
+            next = next.max(most / *rows as u64 + 1);
+        }
+    }
+    drop(s);
+    if next != noted {
+        note(&format!("   rounds up to {next} were kept past the note of {noted}, as recovery left them"));
+    }
+    next
 }
