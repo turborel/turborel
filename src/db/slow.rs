@@ -59,7 +59,10 @@ impl Session {
     pub(super) fn timed<T: AsRef<str>>(&self, st: &State, text: impl FnOnce() -> T, statement: &Arc<Text>) -> Option<Timed<T>> {
         let began = self.now.get().utc;
         let activity = self.stop.activity();
+        // [EXTENSION] Its counts are summed with the database's from its first statement on (RULES.md D1487).
+        self.db.list_counts(activity.counted());
         let kept = st.ran.statements.kept();
+
         let user = self.auth.borrow();
         let tallied = (kept > 0).then(|| {
             let (tallies, first) = activity.tallies();

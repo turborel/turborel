@@ -75,7 +75,16 @@ pub trait Consensus: Send {
     fn failed(&self) -> Option<SqlError> {
         None
     }
+    /// \[EXTENSION\] Of a primary in its view's normal status, its last
+    /// position, and each other member's that it knows the member holds,
+    /// as its acknowledgements tell, so REPLICAS shows each one's lag
+    /// (RULES.md D1489). None of a replica that is not such a primary. By
+    /// default it is none, and REPLICAS shows no lag.
+    fn progress(&self) -> Option<(Lsn, Vec<(ReplicaId, Lsn)>)> {
+        None
+    }
 }
+
 
 /// \[EXTENSION\] What a driver tells a consensus.
 #[derive(Debug, Clone, PartialEq, Eq)]

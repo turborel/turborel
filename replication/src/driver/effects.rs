@@ -251,6 +251,10 @@ impl Core {
             self.step(Input::Tick)?;
             self.tick_transfer()?;
         }
+        if ticks > 0 {
+            self.measure_lags();
+        }
         Ok(())
+
     }
 }

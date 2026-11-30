@@ -6,14 +6,18 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError, RwLock, Weak};
 use std::thread::{self, ThreadId};
 
+mod counts;
 pub(super) mod ended;
+
 mod events;
 mod handles;
 mod published;
 mod service;
 mod turn;
 
+pub use counts::{Counting, DatabaseCounts};
 pub use ended::{EndedCounts, TransactionsEnded};
+
 use handles::Program;
 pub(crate) use handles::WeakDatabase;
 pub(super) use published::Own;
@@ -97,6 +101,9 @@ struct Shared {
     /// Its transactions committed and rolled back, as its snapshots share
     /// them (`database/ended.rs`).
     ended: Arc<ended::Ended>,
+    /// What it counts of its work, as SERVER shows it (`database/counts.rs`).
+    counts: counts::Counts,
+
     /// How it was first opened from its files, to open it again in place
     /// (`db/standby/reopen.rs`).
     opening: Mutex<Option<Arc<super::standby::Opening>>>,
@@ -156,6 +163,8 @@ impl Database {
             reopening: AtomicBool::new(false),
             retired: AtomicBool::new(false),
             ended: Arc::default(),
+            counts: counts::Counts::default(),
+
             prepared: super::prepared::Shared::default(),
         });
         db.serve_read_ahead();
@@ -466,11 +475,16 @@ impl Database {
     /// setting it declares is refused (RULES.md D36).
     pub fn set_log(&self, log: Arc<dyn Log>) -> Result<()> {
         let told = Arc::clone(&log);
+        // [EXTENSION] Its bytes are counted from here, the last one's first,
+        // with no lock held as either is asked (RULES.md D1487, R-ERR-4).
+        self.0.counts.log_set(self.snapshot()?.log.as_deref(), &*log);
         self.change(|st| {
             st.declare_plugin(log.name(), log.configurable())?;
             st.log = Some(log);
+
             Ok(())
         })?;
+
         self.tell_plugin(told.configurable())?;
         self.tell_durability()
     }

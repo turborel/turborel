@@ -178,7 +178,7 @@ pub use users::Credentials;
 pub const REKEY_BYTES_PER_SECOND: u64 = 8 << 20;
 pub use checkpoint::OVERDUE;
 pub use completion::{Completion, SQLCODE_NO_DATA};
-pub use database::{Database, EndedCounts, TransactionsEnded};
+pub use database::{Counting, Database, DatabaseCounts, EndedCounts, TransactionsEnded};
 pub use export::{ExportedFile, RECORDS_FILE, StateSource, decode_records};
 pub use files::{CHECKPOINT_AFTER, CHECKPOINT_BYTES, OpenOptions, Opened, POOL_BYTES};
 use integrity::Deferral;
@@ -365,8 +365,19 @@ struct Call<'a> {
     _settings: Option<crate::plugin::settings::Calling>,
 }
 
+/// \[EXTENSION\] A call's end is noted in its session's counts, by the
+/// database's clock, as SERVER's LAST_STATEMENT_ENDED shows it (RULES.md
+/// D1487).
+impl Drop for Call<'_> {
+    fn drop(&mut self) {
+        let utc = crate::value::datetime::utc_of_unix(self.snapshot.clock.now());
+        self.session.stop.activity().ended_at(utc);
+    }
+}
+
 impl Call<'_> {
     fn state(&self) -> &Arc<State> {
+
         &self.snapshot
     }
 

@@ -37,6 +37,7 @@
 
 mod effects;
 mod job;
+mod lags;
 mod log;
 mod reads;
 mod restart;
@@ -54,6 +55,7 @@ use turborel::log::marks::{ByteMarks, place};
 
 use self::effects::Effect;
 pub use self::job::{APPLY_LABEL, DriverJob, JOB_LABEL};
+pub use self::lags::Lag;
 pub use self::log::{GroupLog, GroupLogs, Joined, Make, OpenJournal, Retention};
 use self::reads::{Gate, Reads};
 pub use self::restart::Remake;
@@ -182,6 +184,8 @@ struct Core {
     removal_untold: bool,
     /// \[DESIGN\] What its reads are confirmed by (`driver/reads.rs`).
     gate: Gate,
+    /// \[EXTENSION\] The members' lags measured (`driver/lags.rs`).
+    lags: lags::Lags,
 }
 
 impl Driver {
@@ -216,6 +220,8 @@ impl Driver {
             retired: false,
             removal_untold: false,
             gate: Gate::new(Arc::clone(&reads)),
+            lags: lags::Lags::default(),
+
         };
         let applying = Mutex::new(None);
         Arc::new(Driver {
