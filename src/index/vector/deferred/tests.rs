@@ -120,7 +120,8 @@ fn a_deferred_engine_opens_on_its_first_use_alone() {
 /// Verifies: [DESIGN] RULES.md D1495. The maintenance job's call opens a
 /// deferred engine and counts as work done, so the job goes round again
 /// for what the engine has due. Once it is opened, maintenance is the
-/// engine's own, here none.
+/// engine's own, here none. MC/DC of the work answered (R-TEST-8) pairs
+/// an open with no work of the engine's, work done, with neither, none.
 #[test]
 fn maintenance_opens_a_deferred_engine_as_work_done() {
     let (engine, counts) = deferred();

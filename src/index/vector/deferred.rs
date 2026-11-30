@@ -56,6 +56,7 @@ impl<E: Engine> Deferred<E> {
     /// `engine`, made now or opened at once.
     pub(crate) fn now(engine: E) -> Deferred<E> {
         let (meta, cell) = (engine.meta(), OnceLock::new());
+        // A cell made empty here takes it, so there is no error to keep.
         let _ = cell.set(engine);
         Deferred { meta, engine: cell, opening: Mutex::new(Opening::Done), ended: Condvar::new(), retuned: Mutex::new(None) }
     }
@@ -110,6 +111,8 @@ impl<E: Engine> Deferred<E> {
         let mut opening = lock(&self.opening)?;
         let outcome = match made {
             Ok(engine) => {
+                // Only the call that took the opener sets it, under the lock,
+                // so the cell is empty and there is no error to keep.
                 let _ = self.engine.set(engine);
                 *opening = Opening::Done;
                 self.engine.get().ok_or_else(never_opened)

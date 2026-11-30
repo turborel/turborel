@@ -99,7 +99,9 @@ fn a_zone_written_before_its_segment_is_read_holds_both() {
 /// the maintenance job's sums racing to read the segments of a table
 /// opened each read a segment once, and every row a scan's condition
 /// matches is found, as written, once the writes end and every zone is
-/// summed up.
+/// summed up. MC/DC of the count of zones stale as a segment is read
+/// (R-TEST-8) pairs a stand-in read known, counted down here, with one
+/// read stale, left counted (`zones/asked.rs`, a sum up resumed).
 #[test]
 fn racing_first_asks_read_each_segment_once_and_find_every_row() {
     const WRITERS: usize = 4;
