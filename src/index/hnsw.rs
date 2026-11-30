@@ -17,7 +17,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use self::options::options_of;
-use super::vector::{Ask, Deferred, Engine, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain, serves};
+use super::vector::{
+    Ask, Deferred, Engine, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain, serves,
+};
 use super::{Index, IndexMethod, NearestQuery, NearestSupport};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};

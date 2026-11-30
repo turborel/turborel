@@ -23,8 +23,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use self::options::{Options, options_of};
 use super::vector::{
-    Ask, Column, Deferred, Engine, Held, Measured, Place, VectorIndex, approximate_support, column_of, default_desc, disk_metric, disk_quantizer,
-    located, plain, serves,
+    Ask, Column, Deferred, Engine, Held, Measured, Place, VectorIndex, approximate_support, column_of, default_desc, disk_metric,
+    disk_quantizer, located, plain, serves,
 };
 use super::{Index, IndexMethod, NearestQuery, NearestSupport};
 use crate::catalog::{IndexDesc, TableDesc};
