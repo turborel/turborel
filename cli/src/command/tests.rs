@@ -121,10 +121,11 @@ fn intervals_are_read_in_seconds() {
     assert!(seconds("1.x").is_err());
 }
 
-/// Verifies: [EXTENSION] RULES.md D1036. `\debug` reads a word and its
-/// arguments, each call's. It reads a breakpoint's kind, name and line,
+/// Verifies: [EXTENSION] RULES.md D1036, D1475. `\debug` reads a word and
+/// its arguments, each call's. It reads a breakpoint's kind, name and line,
 /// its condition the rest of the line as typed, quotes and all. It reads a
-/// step into unless over or out is given, and a wait's seconds. It refuses
+/// step into unless over or out is given, a wait's seconds, and the kind
+/// and name of a text. It refuses
 /// no word, a word it does not know, a line not above 0, a kind it does not
 /// know, and arguments where none are taken.
 #[test]
@@ -153,6 +154,8 @@ fn debug_reads_its_words() {
     assert_eq!(debug("debug wait 1.5"), Ok(DebugCommand::Wait(Some(Duration::from_millis(1500)))));
     assert_eq!(debug("debug wait"), Ok(DebugCommand::Wait(None)));
     assert_eq!(debug("debug clear 2"), Ok(DebugCommand::Clear(2)));
+    let text = debug("debug text FUNCTION ann.f").unwrap();
+    assert_eq!(text, DebugCommand::Text { kind: turborel_client::debug::Kind::Function, name: "ann.f".into() });
     for wrong in [
         "debug",
         "debug fly",
@@ -161,6 +164,9 @@ fn debug_reads_its_words() {
         "debug stack now",
         "debug step sideways",
         "debug attach x",
+        "debug text procedure",
+        "debug text view V",
+        "debug text procedure P 1",
     ] {
         assert!(debug(wrong).is_err(), "{wrong}");
     }

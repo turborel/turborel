@@ -320,6 +320,26 @@ impl Database {
         Ok(())
     }
 
+    /// \[EXTENSION\] Hands the primacy of the group of replicas keeping this
+    /// database to `member`, by one view change (RULES.md D1490, ALTER
+    /// DATABASE REPLICATION PRIMARY TO). It returns once this node, the
+    /// primary, has given its view up for the member's. The node is then
+    /// deposed and opened again in place, as any primary leaving its view.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -917 while it takes no change, as a backup; -910 if the
+    /// database is kept by no group or does not serve as its primary;
+    /// -910 (SQLSTATE TBR03) if `member` is no member, the primary already,
+    /// or not caught up.
+    pub fn hand_over(&self, member: u32) -> Result<()> {
+        let st = self.snapshot()?;
+        let log = st.log.clone().ok_or_else(|| api("[DESIGN] RULES.md D57: a database with no log is kept by no group"))?;
+        st.tx.taking_changes()?;
+        drop(st);
+        log.hand_over(member)
+    }
+
     /// \[EXTENSION\] The database's owner, if it has one.
     ///
     /// # Errors
@@ -414,7 +434,7 @@ impl Session {
         if let Some(done) = self.backup_statement(stmt)? {
             return Ok(done);
         }
-        self.as_owner(if matches!(stmt, UserStatement::Owner { .. } | UserStatement::Members { .. }) {
+        self.as_owner(if matches!(stmt, UserStatement::Owner { .. } | UserStatement::Members { .. } | UserStatement::Primary { .. }) {
             "ALTER DATABASE"
         } else {
             "a user statement"
@@ -432,10 +452,23 @@ impl Session {
             UserStatement::Drop { name: (name, at) } => self.db.drop_user(name).or_at(*at)?,
             UserStatement::Owner { name: (name, at) } => self.set_owner(name).or_at(*at)?,
             UserStatement::Members { members: (members, at) } => self.reconfigure(members).or_at(*at)?,
+            UserStatement::Primary { member: (member, at) } => self.hand_over(*member).or_at(*at)?,
             // Run by `backup_statement`.
             UserStatement::Backup { .. } | UserStatement::RestorePoint { .. } | UserStatement::Rescan { .. } => {}
         }
         Ok(Completion::Success)
+    }
+
+    /// ALTER DATABASE REPLICATION PRIMARY TO, which hands the group's
+    /// primacy on outside a transaction (`Database::hand_over`).
+    fn hand_over(&self, member: u32) -> Result<()> {
+        if self.inner.borrow().tx.is_some() {
+            return fail(
+                Code::TransactionState,
+                "[EXTENSION] the group's primacy is handed on outside a transaction: commit or roll back first",
+            );
+        }
+        self.db.hand_over(member)
     }
 
     /// ALTER DATABASE REPLICATION MEMBERS, which reconfigures the group

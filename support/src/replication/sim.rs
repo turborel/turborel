@@ -4,8 +4,8 @@
 //! Replicas crash and are made again from their journals. Disks are slow,
 //! lose writes not yet durable, and fail. Disks fill a while, and their
 //! replicas are started again in place. The group is reconfigured, with
-//! spares joining as members leave. The primary's database appends
-//! records. The [`Checker`] checks every step. Then, with the faults
+//! spares joining as members leave, and its primacy handed over. The
+//! primary's database appends records. The [`Checker`] checks every step. Then, with the faults
 //! stopped, the group must converge. Every member's database must hold the
 //! committed log, and every replica that left must be removed. A failure
 //! names its seed, so its run can be made again exactly.
@@ -25,6 +25,7 @@ mod parts;
 pub mod plans;
 mod plugged;
 mod rng;
+mod seeding;
 mod world;
 
 use std::path::PathBuf;
@@ -71,11 +72,18 @@ pub struct Faults {
     /// Per mille of crashes in which the replica's journal is lost, one
     /// replica at a time. Made again, it recovers from the group.
     pub lose_journal: u32,
+    /// Per mille of the journals lost whose replica is made again seeded
+    /// from a backup of the group and the archive, where its database is
+    /// modelled (`sim/seeding.rs`, RULES.md D1492).
+    pub seed: u32,
     /// The most moments a journal write takes to be durable.
     pub write_moments: u64,
     /// Per mille, at each moment, that the primary's database is asked a
     /// reconfiguration, while spares wait. A spare joins, and a member leaves.
     pub reconfigure: u32,
+    /// Per mille, at each moment, that the primary's database is asked to
+    /// hand its primacy to a member at random (RULES.md D1490).
+    pub hand_over: u32,
     /// Per mille, at each moment, that the disk of a member up fills,
     /// while fewer than half the members' are full. Its journal's writes
     /// and its database's files then fail of I/O, and its replica is
@@ -146,6 +154,10 @@ pub struct Report {
     pub fills: u64,
     /// Replicas started again in place, their disks having filled.
     pub restarts: u64,
+    /// Hand-overs of the primacy begun (RULES.md D1490).
+    pub handed_over: u64,
+    /// Members made again seeded from a backup (RULES.md D1492).
+    pub seeded: u64,
 }
 
 /// A database modelled as the records it holds, in order. It follows by
@@ -180,6 +192,13 @@ impl Model {
         let mut replayed = self.replayed.lock().unwrap();
         *replayed = held.max(*replayed);
         Lsn(u64::try_from(*replayed).unwrap())
+    }
+
+    /// Made anew holding `records`, all replayed, as a seed makes a
+    /// member's database from a backup (RULES.md D1492).
+    fn seed(&self, records: &[Vec<u8>]) {
+        *self.held.lock().unwrap() = records.to_vec();
+        *self.replayed.lock().unwrap() = records.len();
     }
 
     /// Whether its replica was removed from the group.
@@ -309,6 +328,16 @@ impl Host for Models {
         self.0.lock().unwrap()[index].up = false;
     }
 
+    fn seeds(&self) -> bool {
+        true
+    }
+
+    fn seeded(&mut self, index: usize, records: &[Vec<u8>]) {
+        if let Some(kept) = self.0.lock().unwrap().get(index) {
+            kept.model.seed(records);
+        }
+    }
+
     fn transfer(&mut self, _index: usize) -> Arc<dyn StateTransfer> {
         Arc::new(WholeFiles::new(Arc::new(MemoryFileSystem::new()), PathBuf::from("/transfer")))
     }
@@ -352,6 +381,10 @@ pub fn simulate_plugged(seed: u64, plan: &Plan, make: &Make, plugging: Option<Pl
         if !runner.world().calm() && rng.chance(plan.faults.reconfigure) {
             reconfigure(&mut runner, &mut rng)?;
         }
+        if !runner.world().calm() && rng.chance(plan.faults.hand_over) {
+            let to = rng.index(runner.world().replicas());
+            hand_over(&mut runner, to)?;
+        }
     }
     let mut report = converged(&mut runner, (before, calm_from.unwrap_or(0)))?;
     report.plugin_kills = plug.map_or(0, |p| p.kills());
@@ -392,6 +425,23 @@ fn reconfigure(runner: &mut Runner<Models>, rng: &mut Rng) -> std::result::Resul
         // crashes it.
         Err(_) => Ok(()),
     }
+}
+
+/// The primary's database asks its primacy be handed to the replica at
+/// `to`, if one serves. Begun, the primary has stopped serving as the call
+/// returns, before the member can serve (RULES.md D1490). The call waits on
+/// the group, moments passing within it.
+pub(super) fn hand_over<H: Host + Clone + 'static>(runner: &mut Runner<H>, to: usize) -> std::result::Result<(), Violation> {
+    let Some((index, _)) = serving_primary(runner) else { return Ok(()) };
+    let Some(driver) = runner.driver(index) else { return Ok(()) };
+    let member = runner.world().id(to);
+    if driver.log().hand_over(member.0).is_ok() {
+        runner.world().report().handed_over += 1;
+        if driver.serving().is_some() {
+            return Err(runner.world().fail(&format!("replica {} handed its primacy over but serves on", index + 1)));
+        }
+    }
+    runner.world().check()
 }
 
 /// A checkpoint of the database of a replica up, taken at random. Its

@@ -28,6 +28,7 @@ node's own, and kept with no database.
 | REPLICATION.TLS | ON, the default, has the members secure their frames by mutual TLS. OFF is for one machine only |
 | REPLICATION.TICK_MS | the pace of the protocol's clock, which sets the heartbeats and how soon a lost primary is given up. A node has three ticks to connect to another, so the ticks must outlast the time a connection takes between members |
 | REPLICATION.RETAIN_BYTES | how much of the group's log the node keeps before its last checkpoint. A backup replica behind by less catches up from the log |
+| REPLICATION.SEED_BACKUP, REPLICATION.SEED_ARCHIVE | the backup and the archive a new node's directory is made from as it joins ([Seeding a new member](#seeding-a-new-member)) |
 
 [Appendix C](../appendix/c-settings.md) gives the default of each. A
 backup replica that has not heard from its primary for a *view timeout*,
@@ -191,7 +192,7 @@ A replicated database is managed through its primary, in SQL.
   [SET DATABASE](../sql/statements/set-database.md)
   ([Encryption](07-encryption.md)).
 - The group's members are changed by ALTER DATABASE REPLICATION MEMBERS,
-  below.
+  and its primary moved by ALTER DATABASE REPLICATION PRIMARY TO, below.
 
 The commands on a database's directory, `user`, `reseal` and `rekey`,
 refuse one that is replicated.
@@ -255,6 +256,40 @@ Add or remove one member at a time, to a group whose members are all up
 and caught up. A group with a member recovering and another joining at
 once may not go on until one of them has caught up.
 
+## Moving the primary
+
+The primary is moved to a member of the operator's choice, before its
+machine is taken down or to put it near its clients, by the owner, on
+the primary ([ALTER DATABASE](../sql/statements/alter-database.md)),
+outside a transaction. The member is named by its number.
+
+```sql
+ALTER DATABASE REPLICATION PRIMARY TO 2;
+```
+
+```
+OK
+```
+
+The primary takes no change more, and waits until the member holds
+every change it took, all committed. Then it stops serving and starts a
+view change whose primary is the member, which every backup replica
+joins at once. The statement returns as the primary stops serving, so
+the old primary has stopped before the member serves, a few ticks
+later, and no two serve at once. Sessions of the old primary fail with
+SQLSTATE 08006, a lost connection, as at any view change, and a change
+asked while the primary waits fails the same way. A client that
+connects again finds the member serving.
+
+A member is refused, the primary serving on, if it is no member, is the
+primary itself, has not been heard from within the last lease, lacks a
+change committed, or does not come to hold every change within a view
+timeout (SQLCODE -910, SQLSTATE TBR03). The statement may be run again
+once the member has caught up. If the member is lost after the primary
+has stopped, the view change goes on as any whose primary is lost does,
+and after a view timeout the next member by view serves. REPLICAS shows
+which, and the statement may be run again there.
+
 ## The log kept
 
 Each node keeps the group's log only as far back as its own database
@@ -278,6 +313,38 @@ changes meanwhile, and a checkpoint due waits until the transfer is
 done. Nothing stops on either node. The primary serves clients, and the
 node fetching serves reads of what it held until the install. Started
 again with a database far behind, a node fetches the state the same way.
+
+## Seeding a new member
+
+A new member fetches the primary's whole database as it joins, which for
+a large database is long and loads the primary. It may instead be
+seeded from a backup of the group and the archive of its log
+([Backups and Recovery](10-backups.md)). Its server is started, as any
+new member's is, with two settings more. REPLICATION.SEED_BACKUP names
+the target of the backup, whose newest backup is taken, and
+REPLICATION.SEED_ARCHIVE the archive, as ARCHIVE.TARGET names it on the
+members. A backup and the archive taken on any member serve, as every
+member's log is the group's. They are read only if the node's directory
+is not there yet, so a node started again is not seeded again, and are
+refused for a node started with `--owner`.
+
+The newest backup's files are made in a staging directory beside the
+node's, its log's records then the archive's past it are written to the
+node's `log/`, and the directory is renamed into place. A crash
+meanwhile leaves the staging directory, which the next start removes.
+This is told as a `seeded` event, with the backup and the last log
+position the database holds. The archive is read until its first gap.
+The node then joins as a new member does, and its records are checked
+against the primary's log. It takes the changes after them from the
+primary's log. If that no longer reaches back to what the node holds,
+as when the archive left a gap, it fetches the primary's database after
+all, taking only the pages that differ from its own.
+
+A node seeded from another group's backup holds changes the group's log
+holds otherwise, or changes past the end of the group's log. It is
+refused as it recovers, told as a `foreign`
+event, and serves nothing until its server is stopped. Its directory is
+then removed and the node started again with the right backup.
 
 ## See also
 

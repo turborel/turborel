@@ -336,7 +336,8 @@ impl Consensus for Scripted {
             | Input::Installed { .. }
             | Input::Opened(_)
             | Input::Reconfigure { .. }
-            | Input::Retain(_) => {}
+            | Input::Retain(_)
+            | Input::HandOver(_) => {}
         }
     }
 }

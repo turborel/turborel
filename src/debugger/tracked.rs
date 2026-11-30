@@ -92,8 +92,9 @@ impl Tracked {
         self.link.update(self.index, f);
     }
 
-    /// Why its statement beginning at `at` pauses, if it does.
-    pub(crate) fn stops(&self, at: usize) -> Option<Reason> {
+    /// Why its statement beginning at `at` stops, if it does, with the
+    /// condition of a breakpoint there, to be judged (RULES.md D1477).
+    pub(crate) fn stops(&self, at: usize) -> Option<(Reason, Option<String>)> {
         self.link.stops(self.index, self.name.as_ref(), at)
     }
 

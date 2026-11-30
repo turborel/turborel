@@ -1,8 +1,10 @@
 //! \[EXTENSION\] A debugger's requests, run on a worker in its own
-//! session (RULES.md D1030, D1031). Identify tells the connection its ID.
-//! Attach finds the session of another connection by its ID and attaches
-//! to it. The rest are the database's debugger's calls, refused (SQLSTATE
-//! TBD01) while the connection is attached to none.
+//! session (RULES.md D1030, D1031, D1475, D1478, D1479). Identify tells
+//! the connection its ID. Attach finds the session of another connection
+//! by its ID and attaches to it. Detach lets the target go before it is
+//! answered, so an Attach sent after it finds the target free. The rest are
+//! the database's debugger's calls, refused (SQLSTATE TBD01) while the
+//! connection is attached to none.
 
 use turborel::db::{Completion, DebugTarget, Debugger};
 use turborel::debugger::Breakpoint;
@@ -46,15 +48,17 @@ impl Held {
                 return Ok(Reply::Debug(DebugReply::Connection(id)));
             }
             DebugRequest::Attach(id) => return self.attach(id).map(|()| done()),
+            // Dropped, the debugging detaches its debugger at once (RULES.md D1479).
             DebugRequest::Detach => {
                 return self.debugging.take().map(|_| done()).ok_or_else(not_attached);
             }
             DebugRequest::Break { .. }
             | DebugRequest::Clear(_)
             | DebugRequest::Breakpoints
-            | DebugRequest::Resume(_)
+            | DebugRequest::Resume(..)
             | DebugRequest::Interrupt
-            | DebugRequest::Stack => self.debugging.as_ref().map(|d| std::sync::Arc::clone(&d.debugger)).ok_or_else(not_attached)?,
+            | DebugRequest::Stack
+            | DebugRequest::Text { .. } => self.debugging.as_ref().map(|d| std::sync::Arc::clone(&d.debugger)).ok_or_else(not_attached)?,
         };
         self.called(&debugger, request)
     }
@@ -69,9 +73,13 @@ impl Held {
             }
             DebugRequest::Clear(number) => debugger.clear(number).map(|()| done()),
             DebugRequest::Breakpoints => Ok(Reply::Debug(DebugReply::Breakpoints(debugger.breakpoints()?.into_iter().map(told).collect()))),
-            DebugRequest::Resume(how) => debugger.resume(how).map(|()| done()),
+            DebugRequest::Resume(pause, how) => debugger.resume(pause, how).map(|()| done()),
             DebugRequest::Interrupt => debugger.interrupt().map(|()| done()),
             DebugRequest::Stack => Ok(Reply::Debug(DebugReply::Stack(debugger.paused()?))),
+            DebugRequest::Text { kind, routine } => {
+                let (name, text) = debugger.text(&self.session, (kind, &routine))?;
+                Ok(Reply::Debug(DebugReply::Text(name, text)))
+            }
             DebugRequest::Identify | DebugRequest::Attach(_) | DebugRequest::Detach => Ok(done()),
         }
     }
@@ -90,8 +98,7 @@ impl Held {
             return Err(no_connection(id));
         }
         let debugger = self.session.attach(&DebugTarget::of(stop))?;
-        let judge = self.serves.db.session(&self.session.current_authorization());
-        self.debugging = Some(Box::new(Debugging::new(debugger, judge)));
+        self.debugging = Some(Box::new(Debugging::new(debugger)));
         Ok(())
     }
 }
