@@ -27,7 +27,8 @@ use history::{Op, Outcome, Txn};
 const KEYS: u64 = 5;
 /// The schema the primary's database defines first.
 const SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION APP CREATE TABLE L (K INTEGER NOT NULL UNIQUE, V VARCHAR(30000))";
-/// The most reads and appends a transaction makes.
+/// The most reads and appends a transaction makes, each of another key,
+/// so fewer than `KEYS`.
 const MOST_OPS: u64 = 4;
 
 /// What a run of list appends did.
@@ -84,15 +85,17 @@ impl Appends {
         self.replicas.runner.world().check()
     }
 
-    /// One transaction on `db`, as the history keeps it.
+    /// One transaction on `db`, as the history keeps it: each of its reads
+    /// and appends of another key, from one at random on.
     fn run_one(&mut self, db: &Database) -> Txn {
         let id = self.next;
         self.next += 1;
         let s = db.session("APP");
         let mut ops = Vec::new();
         let mut going = s.run("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").is_ok();
-        for _ in 0..self.rng.between(1, MOST_OPS) {
-            let key = self.rng.below(KEYS);
+        let first = self.rng.below(KEYS);
+        for op in 0..self.rng.between(1, MOST_OPS) {
+            let key = (first + op) % KEYS;
             if !going {
                 break;
             }
