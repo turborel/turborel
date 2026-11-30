@@ -78,6 +78,19 @@ fn direct_lines(s: &Session, sql: &str) -> Result<Vec<String>, Code> {
     Ok(lines)
 }
 
+/// `line` with the number after each `est. rows=` and `cost=` left out.
+fn unestimated(line: &str) -> String {
+    let mut kept = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(at) = ["est. rows=", "cost="].iter().filter_map(|m| rest.find(m).map(|i| i + m.len())).min() {
+        let (head, tail) = rest.split_at(at);
+        kept.push_str(head);
+        rest = tail.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
+    }
+    kept.push_str(rest);
+    kept
+}
+
 /// The text `Session::explain` gives of `sql`.
 fn shown(s: &Session, sql: &str) -> String {
     s.explain(sql, &Params::new()).unwrap()
@@ -144,9 +157,12 @@ fn a_merge_an_insert_of_a_query_and_a_view_its_trigger_takes_are_shown() {
     let inserted = shown(&s, CHANGES[1]);
     assert!(inserted.starts_with("-- physical:\nInsert into ANN.Q\n  "), "{inserted}");
     assert!(inserted.contains("ANN.C"), "{inserted}");
+    // The maintenance may gather a table's statistics between the two, so
+    // the estimates are left out of the comparison (RULES.md D1464).
     for sql in CHANGES {
-        let text: Vec<String> = shown(&s, sql).lines().map(str::to_owned).collect();
-        assert_eq!(direct_lines(&s, &format!("EXPLAIN {sql}")), Ok(text), "{sql}");
+        let text: Vec<String> = shown(&s, sql).lines().map(unestimated).collect();
+        let direct = direct_lines(&s, &format!("EXPLAIN {sql}")).map(|lines| lines.iter().map(|l| unestimated(l)).collect::<Vec<_>>());
+        assert_eq!(direct, Ok(text), "{sql}");
     }
 }
 
