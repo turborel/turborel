@@ -129,21 +129,22 @@ fn documents(db: &Database) {
     schema(db, "CREATE TABLE T (N INTEGER, X XML(DOCUMENT))");
 }
 
-/// The document of row `n`.
+/// The document of row `n`, a tenth of them with a gift.
 fn document(n: u64) -> String {
+    let gift = if n % 10 == 9 { format!("<gift>g{n}</gift>") } else { String::new() };
     format!(
-        "({n}, XMLPARSE(DOCUMENT '<order id=\"{n}\"><item price=\"{}\"><name>ink{}</name></item></order>' STRIP WHITESPACE))",
+        "({n}, XMLPARSE(DOCUMENT '<order id=\"{n}\"><item price=\"{}\"><name>ink{}</name>{gift}</item></order>' STRIP WHITESPACE))",
         n % 97,
         n % 5
     )
 }
 
 /// Queries of T's documents, by an item's price, its plan showing `price`,
-/// then by an order's number, showing `number`.
+/// then by the gift of an order's number, showing `number`.
 fn orders((price, number): (&str, &str)) -> Vec<(String, String)> {
     vec![
         ("SELECT N FROM T WHERE XMLEXISTS('//item[@price > 90]' PASSING BY REF X) ORDER BY N".to_owned(), price.to_owned()),
-        ("SELECT N FROM T WHERE XMLEXISTS('/order[@id = \"79\"]/item/name' PASSING BY REF X) ORDER BY N".to_owned(), number.to_owned()),
+        ("SELECT N FROM T WHERE XMLEXISTS('/order[@id = \"79\"]/item/gift' PASSING BY REF X) ORDER BY N".to_owned(), number.to_owned()),
     ]
 }
 
