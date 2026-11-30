@@ -1,5 +1,5 @@
-//! \[EXTENSION\] Choosing the versions of a set of packages (design
-//! document §13.2, RULES.md D171): each requirement, a name and a range,
+//! \[EXTENSION\] Choosing the versions of a set of packages (RULES.md
+//! D171, D261): each requirement, a name and a range,
 //! met by the newest version of the name that keeps every other
 //! requirement met, trying older ones where a newer leads to a conflict;
 //! one version of each name; a version pinned taken alone; a package

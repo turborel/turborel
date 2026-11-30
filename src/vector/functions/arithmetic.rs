@@ -1,4 +1,4 @@
-//! \[EXTENSION\] Vector arithmetic (design document §6.5). It is the
+//! \[EXTENSION\] Vector arithmetic (vector_standard §6.5). It is the
 //! element-wise `v1 + v2`, `v1 - v2` and `v1 * v2`, and `scalar * v` and
 //! `v / scalar`. The result is of the wider format, INT8 made FLOAT32
 //! (R6.9). Two sparse vectors give a sparse one, else a dense one (R6.10).

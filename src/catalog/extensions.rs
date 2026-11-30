@@ -1,7 +1,7 @@
 //! \[EXTENSION\] The extensions a database has created (RULES.md D168,
 //! D171): each with its version, its directory, its manifest as it was
 //! read, and what was checked of its package. Together they are the
-//! database's lock of packages (design document §13.6), so an
+//! database's lock of packages (RULES.md D171, D262), so an
 //! installation elsewhere reproduces the same versions and digests.
 //!
 //! Written in the catalog's image after the spatial catalog, format 1.

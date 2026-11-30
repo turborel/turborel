@@ -1,4 +1,4 @@
-//! \[EXTENSION\] The cryptography of packages (design document §13.4):
+//! \[EXTENSION\] The cryptography of packages (RULES.md D173):
 //! SHA-256 digests and Ed25519 signatures. The core declares it and the
 //! protocol crate gives it (`turborel_protocol::packages`), as the
 //! cryptography library is used by that crate, the server's and the

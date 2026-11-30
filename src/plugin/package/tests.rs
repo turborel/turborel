@@ -93,7 +93,7 @@ fn trust(keys: &[&ToyKey], require: bool) -> Trust {
     Trust { keys: keys.iter().map(|k| k.public_key()).collect(), require_signed: require }
 }
 
-/// Verifies: [EXTENSION] design document §13.1, RULES.md D264:
+/// Verifies: [EXTENSION] RULES.md D173, D264:
 /// hexadecimal round trips; a package packed from a project holds the
 /// manifest first and each file it names, and those under `doc/` and
 /// `data/`, of its kind, and no source file; it writes and reads back
@@ -129,7 +129,7 @@ fn a_package_packs_writes_and_reads_back() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// Verifies: [EXTENSION] design document §13.4: a package installs into
+/// Verifies: [EXTENSION] RULES.md D173: a package installs into
 /// `<first directory>/<name>/<version>/` with its digests and state, and
 /// checks clean; installing it again is kept, and other files of the same
 /// version refused (38T07); a file changed after is refused at load
@@ -166,7 +166,7 @@ fn installing_checks_digests_and_signatures() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-/// Verifies: [EXTENSION] design document §13.2: the upgrade scripts are
+/// Verifies: [EXTENSION] RULES.md D171: the upgrade scripts are
 /// those whose range holds the old version, in the order of the lowest
 /// version each range names.
 #[test]
@@ -208,7 +208,7 @@ fn solve(all: &[Candidate], roots: &[(&str, &str)], pinned: &[(&str, &str)]) -> 
     Ok(resolve(&Fixed(all.to_vec()), &request)?.into_iter().map(|c| format!("{} {}", c.name, c.version)).collect())
 }
 
-/// Verifies: [EXTENSION] design document §13.2: resolution takes the
+/// Verifies: [EXTENSION] RULES.md D171: resolution takes the
 /// newest version in range, dependencies first; backtracks to an older
 /// version when the newest conflicts; meets a diamond with one version;
 /// keeps a version pinned; passes over a version whose TURBOREL range
@@ -257,7 +257,7 @@ fn resolution_picks_the_newest_compatible_set() {
     assert!(cycle.msg.contains("A requires B requires A"), "{}", cycle.msg);
 }
 
-/// Verifies: [EXTENSION] design document §13.2: resolution over the
+/// Verifies: [EXTENSION] RULES.md D261: resolution over the
 /// packages installed finds each `<directory>/<name>/<version>/`.
 #[test]
 fn installed_packages_resolve_by_name() {
@@ -273,7 +273,7 @@ fn installed_packages_resolve_by_name() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-/// Verifies: [EXTENSION] design document §13.6, RULES.md D262, D267: a
+/// Verifies: [EXTENSION] RULES.md D262, D267: a
 /// lock writes and reads back, keeping the range of a package asked for
 /// by name and each license, expression and file, of a package that
 /// declares one; a lock of no license lines reads; one of another format,

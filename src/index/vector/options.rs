@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The options every vector index method declares alike,
-//! each under its own group (RULES.md D41, and the vector design document
+//! each under its own group (RULES.md D41, and vector_standard
 //! §10.2, §10.4, R10.2, R13.1). TARGET_ACCURACY is the share of the true
 //! nearest rows a search aims at. PQ_BYTES is the bytes of a quantizer's
 //! code. NORMALIZED declares every vector of the column of norm 1.

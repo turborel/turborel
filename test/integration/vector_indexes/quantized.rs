@@ -1,5 +1,5 @@
 //! Vector indexes keeping codes of a database quantizer (the vector
-//! design document §7.2, R13.1), and the metrics and quantizers an index
+//! vector_standard §7.2, R13.1), and the metrics and quantizers an index
 //! refuses.
 
 use turborel::db::Session;

@@ -1,5 +1,5 @@
 //! \[EXTENSION\] What the approximate vector index methods "diskann",
-//! "hnsw" and "ivf" share (the vector design document §10). They share
+//! "hnsw" and "ivf" share (vector_standard §10). They share
 //! the column they index and its keys (`column.rs`), the options each
 //! declares alike (`options.rs`), the database's metrics and quantizers
 //! adapted to the engines' own small traits (`adapt.rs`), the request an

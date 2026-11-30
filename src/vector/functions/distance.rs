@@ -1,4 +1,4 @@
-//! \[EXTENSION\] VECTOR_DISTANCE in both argument orders (design document
+//! \[EXTENSION\] VECTOR_DISTANCE in both argument orders (vector_standard
 //! §6.1) and the shorthand distances (§6.3). A character string as the
 //! first argument selects the order that names the metric first (R6.1).
 //! The metric is a name in any case (R6.2), and COSINE when not given

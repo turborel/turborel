@@ -182,7 +182,7 @@ impl Directories {
     }
 
     /// The directories, in the order written: the first is where a
-    /// package is installed (design document §13.3).
+    /// package is installed (RULES.md D173).
     pub fn paths(&self) -> &[PathBuf] {
         &self.0
     }

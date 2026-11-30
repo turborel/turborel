@@ -1,6 +1,6 @@
 //! \[EXTENSION\] The column a vector index holds and its keys. It holds one
-//! dense VECTOR column of a fixed dimension count and format (the vector design
-//! document R3.6, R10.3), its values read as `f32`s for the engines, a
+//! dense VECTOR column of a fixed dimension count and format (vector_standard
+//! R3.6, R10.3), its values read as `f32`s for the engines, a
 //! null not indexed (R10.6).
 //!
 //! Keys are projected (RULES.md D85) to one value, the same of every

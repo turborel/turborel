@@ -437,8 +437,8 @@ impl Database {
     }
 
     /// \[EXTENSION\] As `alter_index`, the index built again whatever
-    /// changes, of `rebuilt` (ALTER INDEX REBUILD, the vector design
-    /// document §10.6).
+    /// changes, of `rebuilt` (ALTER INDEX REBUILD, vector_standard
+    /// §10.6).
     ///
     /// # Errors
     ///

@@ -76,7 +76,7 @@ fn limit_of(cx: Context<'_>, o: &OrderedQuery) -> Result<Option<Limit>> {
 /// approximate search finds a number of nearest rows, so neither their
 /// peers (WITH TIES) nor a share of all (PERCENT), which an index that
 /// may miss rows cannot count; and a target accuracy is of APPROX alone
-/// (the vector design document §9.2).
+/// (vector_standard §9.2).
 fn searched(f: &FetchFirst, percent: bool) -> Result<()> {
     let approximate = matches!(f.search, Search::Approximate(_));
     if approximate && (f.ties || percent) {

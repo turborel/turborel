@@ -154,7 +154,7 @@ impl Parser {
     }
 
     /// REQUIRES, TURBOREL, LICENSE or UPGRADE, the items of a package
-    /// (design document §13.2, RULES.md D265), if one is next.
+    /// (RULES.md D171, D265), if one is next.
     fn package_item(&mut self) -> Option<Result<Item>> {
         let [requires, turborel, upgrade, from, script] = PACKAGE_WORDS;
         if self.accept_manifest_word(requires) {

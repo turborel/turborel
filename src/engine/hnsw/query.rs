@@ -1,6 +1,6 @@
 //! \[DESIGN\] Reading an HNSW index. It finds the k nearest rows, the rows
 //! within a radius, and the rows of one vector. Results are (distance, row)
-//! pairs, nearest first, ties by row (vector design document R9.5). A
+//! pairs, nearest first, ties by row (vector_standard R9.5). A
 //! quantized index measures codes, so it gives RERANK_FACTOR times k
 //! candidates (R7.1), scored again exactly by the caller's `exact` if given.
 
@@ -20,7 +20,7 @@ use crate::sync::read;
 
 /// \[DESIGN\] The candidates a quantized search gives per row asked for,
 /// to be scored again at full precision. It is the default RERANK_FACTOR
-/// of the vector design document's R7.1.
+/// of vector_standard's R7.1.
 pub const RERANK_FACTOR: usize = 4;
 
 /// Whether a row may be a result.

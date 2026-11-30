@@ -1,5 +1,5 @@
-//! \[EXTENSION\] Semantic versions and their ranges (design document
-//! §13.2, RULES.md D171).
+//! \[EXTENSION\] Semantic versions and their ranges (RULES.md
+//! D171).
 //!
 //! A version is `MAJOR.MINOR.PATCH`, a prerelease after `-` and build
 //! metadata after `+`, which is passed over. A range is alternatives

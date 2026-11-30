@@ -1,5 +1,5 @@
-//! \[EXTENSION\] Installing a package, and checking one installed (design
-//! document §13.3, §13.4).
+//! \[EXTENSION\] Installing a package, and checking one installed (RULES.md
+//! D173, D261).
 //!
 //! A package is unpacked into `<directory>/<name>/<version>/`, the
 //! directory the first of PLUGINS.DIRECTORIES, beside a file of its

@@ -1,6 +1,6 @@
 //! \[DESIGN\] The portable bodies of the distance kernels over dense
 //! vectors (RULES.md D354, D571), one compiled for each element format
-//! and term so the compiler vectorizes it (vector design document §6.6).
+//! and term so the compiler vectorizes it (vector_standard §6.6).
 //! Sixteen lanes, each with its own accumulator, run over fixed-size
 //! chunks; the lanes are then summed in order and a scalar tail added.
 //! No `unsafe` and no intrinsics (RULES.md R-SAFE-1), and the loops are

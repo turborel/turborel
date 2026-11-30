@@ -23,7 +23,7 @@ pub enum NearestSupport {
     /// Under the relaxed contract of [`Approximation`]. It may miss rows,
     /// so only a query asking for an approximate search reads it (FETCH
     /// APPROX, VECTOR_SEARCH, or VECTOR.APPROX_DEFAULT ON, the vector
-    /// design document R13.1), and only of a call of its own metric.
+    /// vector_standard R13.1), and only of a call of its own metric.
     Approximate,
 }
 
@@ -76,7 +76,7 @@ impl fmt::Debug for NearestQuery {
 }
 
 /// \[EXTENSION\] What an approximate search asks of an index of
-/// `NearestSupport::Approximate` (the vector design document §9.2, R9.3,
+/// `NearestSupport::Approximate` (vector_standard §9.2, R9.3,
 /// R9.4, R13.2). Each `Option` none leaves the index's own setting.
 ///
 /// The relaxed contract of its stream (`Index::approximate`) follows. It
@@ -149,7 +149,7 @@ pub trait RowFilter {
 
 /// The name a metric is matched under. EUCLIDEAN_SQUARED is matched as
 /// EUCLIDEAN, whose order it keeps, and L2_SQUARED is its other name (the
-/// vector design document §6.2).
+/// vector_standard §6.2).
 fn matched(metric: &str) -> &str {
     let squared = ["EUCLIDEAN_SQUARED", "L2_SQUARED"].iter().any(|m| metric.eq_ignore_ascii_case(m));
     if squared { "EUCLIDEAN" } else { metric }

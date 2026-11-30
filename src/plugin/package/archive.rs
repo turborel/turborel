@@ -1,4 +1,4 @@
-//! \[EXTENSION\] The package file, format 1 (design document §13.1,
+//! \[EXTENSION\] The package file, format 1 (RULES.md D173,
 //! VERSIONING.md), turborel's own archive, little-endian as `bytes.rs`
 //! writes:
 //!

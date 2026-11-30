@@ -6,7 +6,7 @@
 //! database's metrics and quantizers to them.
 //!
 //! The built-in codec is SQ8, the per-dimension scalar quantization of the
-//! vector design document §7.2. It keeps each dimension's minimum and step,
+//! vector_standard §7.2. It keeps each dimension's minimum and step,
 //! and codes a byte a dimension, four times smaller than FLOAT32.
 
 use std::sync::Arc;

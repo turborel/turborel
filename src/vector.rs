@@ -1,6 +1,6 @@
 //! \[EXTENSION\] VECTOR, a type beyond the standard, built through the one
 //! type contract (RULES.md D53). A vector is a list of numbers of one
-//! element format, dense or sparse. Its image is the design document's
+//! element format, dense or sparse. Its image is vector_standard's
 //! dense (§4.1) or sparse (§4.2) layout. This module holds the element
 //! formats, the image, and a reader of it that copies nothing
 //! (`VectorRef`). The type itself is in `kind.rs`, its parameters in
@@ -64,7 +64,7 @@ pub fn types() -> [crate::value::types::Kind; 1] {
 pub const NAME: &str = "VECTOR";
 
 // ---------------------------------------------------------------------------
-// The image (design document §4.1, §4.2)
+// The image (vector_standard §4.1, §4.2)
 // ---------------------------------------------------------------------------
 
 /// The image's version (format versions stay 1 in alpha).
@@ -92,7 +92,7 @@ const AT_DIMS: usize = 4;
 const AT_NORM: usize = 8;
 
 // ---------------------------------------------------------------------------
-// Limits (design document §3.1 R3.4)
+// Limits (vector_standard §3.1 R3.4)
 // ---------------------------------------------------------------------------
 
 /// The most dimensions of a dense vector.
@@ -104,7 +104,7 @@ pub const BITS_PER_BYTE: u32 = 8;
 /// The most dimensions of a sparse vector, its vocabulary size.
 pub const MAX_SPARSE_DIMS: u32 = 2_147_483_647;
 
-/// An element format (design document §3.2). The set is closed, because
+/// An element format (vector_standard §3.2). The set is closed, because
 /// its codes are part of the stored image and kernels are compiled for
 /// each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -122,7 +122,7 @@ pub enum Element {
     Binary,
 }
 
-/// The format names (design document §3.1 `format_spec`).
+/// The format names (vector_standard §3.1 `format_spec`).
 pub const FLOAT32: &str = "FLOAT32";
 /// FLOAT16.
 pub const FLOAT16: &str = "FLOAT16";
@@ -203,7 +203,7 @@ impl Element {
     }
 }
 
-/// A layout (design document §3.1 `layout_spec`).
+/// A layout (vector_standard §3.1 `layout_spec`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Layout {
     /// Every dimension stored.
@@ -331,7 +331,7 @@ impl<'a> VectorRef<'a> {
         Some(0.0)
     }
 
-    /// The count of dimensions not zero (design document §6.4
+    /// The count of dimensions not zero (vector_standard §6.4
     /// VECTOR_NNZ).
     pub fn nonzero(&self) -> u32 {
         let count = (0..self.stored()).filter(|&i| self.value(i).is_some_and(|v| v != 0.0_f64)).count();
@@ -394,7 +394,7 @@ pub fn to_f64(v: VectorRef<'_>, out: &mut Vec<f64>) {
 }
 
 // ---------------------------------------------------------------------------
-// Errors (design document §18's conditions, as SQLCODE and SQLSTATE)
+// Errors (vector_standard §18's conditions, as SQLCODE and SQLSTATE)
 // ---------------------------------------------------------------------------
 
 /// VEC-0003, VEC-0004, VEC-0008 and VEC-0013. Operands or arguments that

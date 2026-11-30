@@ -1,4 +1,4 @@
-//! \[EXTENSION\] Packages of extensions (design document §13): one file
+//! \[EXTENSION\] Packages of extensions (RULES.md D173, D260): one file
 //! holding a plug-in's manifest, its executables, docs and data, each
 //! entry with its SHA-256 digest and the whole optionally signed with
 //! Ed25519; installed into a plug-in directory, checked on install and at

@@ -357,7 +357,7 @@ pub trait Index: Send + Sync {
         self.nearest(query, budget)
     }
     /// \[EXTENSION\] Takes its structure into memory, or lets it go (ALTER
-    /// INDEX LOAD, UNLOAD, vector design document §10.6). It is a hint, and
+    /// INDEX LOAD, UNLOAD, vector_standard §10.6). It is a hint, and
     /// changes nothing it holds. By default, nothing.
     ///
     /// # Errors

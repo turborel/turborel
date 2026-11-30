@@ -365,3 +365,19 @@ fn a_table_privilege_over_a_column_privilege_11_36() {
     let columns = "SELECT COLUMN_NAME, IS_GRANTABLE FROM INFORMATION_SCHEMA.COLUMN_PRIVILEGES WHERE GRANTEE = 'P' ORDER BY 1";
     assert_eq!(rows(&p, columns).map(trimmed), Ok(vec!["A,NO".to_owned(), "B,YES".to_owned(), "C,NO".to_owned()]));
 }
+
+/// Verifies: [ISO/IEC 9075:1992 §11.36 AR1] a GRANT its user may not make
+/// is refused before it locks the table it names. So the owner grants on
+/// the table at once while the refused user's transaction is still open,
+/// where it would be refused as locked, the database not waiting.
+#[test]
+fn a_refused_grant_holds_no_lock_of_its_table() {
+    let db = granted();
+    let b = db.session("B");
+    let e = b.run("GRANT SELECT ON Z.ZT TO B").unwrap_err();
+    assert_eq!(e.code, Code::Privilege, "{e}");
+    let z = db.session("Z");
+    assert_eq!(z.run("GRANT SELECT ON ZT TO B").unwrap(), Completion::Success);
+    z.commit().unwrap();
+    b.rollback().unwrap();
+}

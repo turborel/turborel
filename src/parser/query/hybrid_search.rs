@@ -1,5 +1,5 @@
-//! \[EXTENSION\] The table function HYBRID_SEARCH (the vector design
-//! document §11.2, §11.3), in the standard's notation:
+//! \[EXTENSION\] The table function HYBRID_SEARCH (vector_standard
+//! §11.2, §11.3), in the standard's notation:
 //!
 //! ```text
 //! <hybrid search> ::= HYBRID_SEARCH ( <hybrid argument>

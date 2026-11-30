@@ -1,5 +1,5 @@
-//! \[EXTENSION\] What a database trusts of packages (design document
-//! §13.4): the Ed25519 keys of PLUGINS.TRUSTED_KEYS, and whether
+//! \[EXTENSION\] What a database trusts of packages (RULES.md
+//! D173): the Ed25519 keys of PLUGINS.TRUSTED_KEYS, and whether
 //! PLUGINS.REQUIRE_SIGNED refuses a package no key of them signed.
 
 use std::path::Path;

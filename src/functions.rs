@@ -422,7 +422,7 @@ pub trait ScalarFunction: Send + Sync {
     fn point_compared(&self, _point: ([f64; 2], i32), _other: &Value, _op: CompOp, _value: &Value) -> Option<Result<Option<bool>>> {
         None
     }
-    /// \[EXTENSION\] Of a vector distance (vector design document §6), the
+    /// \[EXTENSION\] Of a vector distance (vector_standard §6), the
     /// metric a call of these constant arguments (none for each other one)
     /// measures by, upper case, and the position of its first vector, the
     /// second after it: a deterministic call, smaller the more similar its

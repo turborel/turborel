@@ -1,4 +1,4 @@
-//! \[DESIGN\] IVF, the inverted file index, is the vector design document's
+//! \[DESIGN\] IVF, the inverted file index, is vector_standard's
 //! NEIGHBOR PARTITIONS (§10.1, §10.4). Seeded k-means centroids divide the
 //! vectors into lists (NLIST, sqrt(N) and at least 16 unless set), each a
 //! chain of pages of (row, vector or code) entries; a search measures the

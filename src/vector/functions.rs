@@ -1,4 +1,4 @@
-//! \[EXTENSION\] VECTOR's scalar functions (design document §5.2, §6, §7.1),
+//! \[EXTENSION\] VECTOR's scalar functions (vector_standard §5.2, §6, §7.1),
 //! called with the function-call syntax. They are the distances
 //! (`functions/distance.rs`), utilities (`functions/utility.rs`),
 //! constructors and text (`functions/convert.rs`), arithmetic

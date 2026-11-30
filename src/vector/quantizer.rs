@@ -1,4 +1,4 @@
-//! \[EXTENSION\] Vector compression for indexes (design document §7.2).
+//! \[EXTENSION\] Vector compression for indexes (vector_standard §7.2).
 //! The `Quantizer` extension point trains a `Codebook` on a sample and
 //! reads one back. A codebook encodes vectors as short codes. For one
 //! query it gives a `CodeDistance` that measures codes without decoding

@@ -10,7 +10,7 @@ fn holds(range: &str, version: &str) -> bool {
     Range::parse(range).unwrap().matches(&v(version))
 }
 
-/// Verifies: [EXTENSION] design document §13.2: a version is
+/// Verifies: [EXTENSION] RULES.md D171: a version is
 /// MAJOR.MINOR.PATCH with a prerelease and build metadata, ordered as
 /// semantic versioning orders: a prerelease before its release, numeric
 /// identifiers before text, build metadata passed over; a leading zero or
@@ -41,7 +41,7 @@ fn versions_parse_and_order_as_semantic_versions() {
     }
 }
 
-/// Verifies: [EXTENSION] design document §13.2: ranges npm-style: caret
+/// Verifies: [EXTENSION] RULES.md D171: ranges npm-style: caret
 /// keeps the leftmost part that is not zero, tilde the minor version, x
 /// and partial versions any of the versions written, comparators joined
 /// by spaces or commas all met, `||` alternatives, and hyphen ranges
@@ -90,7 +90,7 @@ fn ranges_are_npm_style() {
     }
 }
 
-/// Verifies: [EXTENSION] design document §13.2: a prerelease meets a range
+/// Verifies: [EXTENSION] RULES.md D171: a prerelease meets a range
 /// only when the range names a prerelease of its MAJOR.MINOR.PATCH, so
 /// one is taken only when asked for.
 #[test]

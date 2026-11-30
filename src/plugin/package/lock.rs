@@ -1,4 +1,4 @@
-//! \[EXTENSION\] The lock file (design document §13.6, RULES.md D262),
+//! \[EXTENSION\] The lock file (RULES.md D262),
 //! format 1: the exact set of packages resolved, so one installed again,
 //! on this server or another, from the same package files, is the same
 //! to the byte:

@@ -4,7 +4,7 @@
 //! nearest are scanned too, until the filter has taken as many entries as
 //! those lists held, and k. So a selective filter widens the search in
 //! step with its selectivity, rather than giving fewer or worse rows
-//! (vector design document R9.3). A query may set its own probes, the
+//! (vector_standard R9.3). A query may set its own probes, the
 //! document's NEIGHBOR PARTITION PROBES (§9.2). A quantized index measures
 //! codes and gives RERANK_FACTOR times k candidates, re-scored exactly by
 //! the caller's `exact` (R7.1).

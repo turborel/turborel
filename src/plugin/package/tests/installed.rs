@@ -1,6 +1,6 @@
 //! Unit tests: a package installed from its file, into a directory that
 //! cannot take it, and one installed whose digests file was changed
-//! after, each line of it refused (design document §13.3, §13.4).
+//! after, each line of it refused (RULES.md D173).
 
 use super::super::install::install_file;
 use super::*;
@@ -16,7 +16,7 @@ fn project(name: &str) -> (PathBuf, Package) {
     (root, package)
 }
 
-/// Verifies: [EXTENSION] design document §13.3: a package is installed
+/// Verifies: [EXTENSION] RULES.md D173: a package is installed
 /// from its file; a file missing is an I/O error, one that is no package
 /// is refused (38T07), directories naming none refuse it (38T05), and a
 /// first directory that is a file cannot be written, nothing left of
@@ -43,7 +43,7 @@ fn a_package_is_installed_from_its_file() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-/// Verifies: [EXTENSION] design document §13.4: an installed package's
+/// Verifies: [EXTENSION] RULES.md D173: an installed package's
 /// digests file of another header, a line of no field, a signature of
 /// one field or not hexadecimal, a digest not hexadecimal, a path that
 /// leaves the package, a file it names that is gone, or none naming the

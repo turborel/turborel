@@ -1,5 +1,5 @@
 //! The vector index methods "diskann", "hnsw" and "ivf" through SQL
-//! (the vector design document §10, RULES.md D94). Their recall
+//! (vector_standard §10, RULES.md D94). Their recall
 //! against FETCH EXACT, DML and rollback, recovery, options, memory and
 //! what each refuses. The fixture is `vector_indexes/fixture.rs`;
 //! recovery and refusals are `vector_indexes/durable.rs`; the built-in
