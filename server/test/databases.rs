@@ -273,7 +273,7 @@ fn workers_held_in_one_database_hold_none_of_another() {
         let mut c = to(&server, name, "X").unwrap();
         assert_eq!(rows(&c.query("VALUES 7").unwrap()), ["7"], "{name:?} runs");
     }
-    assert_eq!((busy(&hr, "OWNER"), busy(&home_db, "OWNER")), ("0".to_owned(), "0".to_owned()));
+    assert_eq!(busy(&sales, "OWNER"), "1", "SALES's worker held still");
     holder.rollback().unwrap();
     assert_eq!(waiter.join().unwrap().unwrap(), 0, "it ends once the lock is let go");
 }

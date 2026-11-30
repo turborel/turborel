@@ -102,6 +102,8 @@ The server's settings, beside the database's:
   SERVER.PORT            their port (default 7422; 0 for one the system chooses)
   SERVER.SOCKET          a Unix socket, on Windows a named pipe, to take connections at
                          (default none)
+  SERVER.DATABASES       the databases served beside this one, NAME=DIRECTORY by commas,
+                         each with its own turboreld.toml if it has one (default none)
   SERVER.TLS             OFF, ON (TLS offered on the TCP port) or REQUIRED (default OFF)
   SERVER.TLS_CERTIFICATE the PEM file of the server's certificate chain
   SERVER.TLS_KEY         the PEM file of the server's private key
