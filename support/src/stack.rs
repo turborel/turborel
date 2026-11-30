@@ -100,8 +100,9 @@ pub fn run(deep: &Deep) -> std::result::Result<(), String> {
     }
 }
 
-/// The words a query begins with, whose rows a cursor reads.
-const QUERIES: [&str; 3] = ["SELECT", "VALUES", "WITH"];
+/// What a query begins with, whose rows a cursor reads, a parenthesis of
+/// a query expression's among them.
+const QUERIES: [&str; 4] = ["SELECT", "VALUES", "WITH", "("];
 
 /// `sql` run in `s`, and how many rows it gave. A query's rows are read
 /// whole through a cursor, and any other statement is run.
