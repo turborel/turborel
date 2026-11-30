@@ -33,7 +33,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	protocol/src	edd3d2bbef523f35	
 01-system	tree	replication/src	f99b2613e2b56799	
 01-system	tree	server/src	331d5e5eb9c53651	
-01-system	tree	src/db	fa9ab7d8b06cd1e5	
+01-system	tree	src/db	6cc56f4aa852dd1e	The fill module and the index statement ask of src/db are parts it does not name; what it says of the db module stays true
 01-system	tree	turboreld/src	f674d6c3e6fa78bb	
 02-invariants	chapter	-	c1b5a2f98be3d42d	
 02-invariants	decision	D15	523b7f4100a7ad72	
@@ -167,7 +167,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/parser	bb56905196c1b5a7	
 03-statements	tree	src/physical	cfa1e90345837129	
 03-statements	tree	src/stats	f80cd331506849b1	
-04-execution	chapter	-	5176e0a425fd93ec	
+04-execution	chapter	-	47d759c4e1bec0d6	
 04-execution	decision	D104	cae35370174551e9	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D1072	e3627ca14cec9af9	
 04-execution	decision	D1181	136208760eee1346	
@@ -178,6 +178,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D145	8b3e4201184352b3	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D15	523b7f4100a7ad72	
 04-execution	decision	D152	7e02c256688be81a	
+04-execution	decision	D1520	fbe5b3f4c09b9ed6	
 04-execution	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D291	5b4375b9e4b1c335	
 04-execution	decision	D292	3cfdf5e74f010942	
@@ -263,7 +264,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	c3b55d0e8eede0b8	
 05-catalog	tree	src/settings	6f892dba1c2a2d20	
 05-catalog	tree	src/system	c9100b5be275e846	
-06-tables	chapter	-	055abf0f828c44ce	
+06-tables	chapter	-	b080e74f40b2b129	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	26d84d43bc5ac879	D106 names the XML search's methods by their trait, XmlSearch, which the chapter does not name
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -278,6 +279,15 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D149	2a2fedf308b98273	
 06-tables	decision	D15	523b7f4100a7ad72	
 06-tables	decision	D150	79c0248e6d49a430	
+06-tables	decision	D1520	fbe5b3f4c09b9ed6	
+06-tables	decision	D1521	4139af22d91c6b42	
+06-tables	decision	D1522	21c6d93438f81549	
+06-tables	decision	D1523	5777d51ab2bb9725	
+06-tables	decision	D1524	9ffd6f3852ce3f87	
+06-tables	decision	D1525	8fea670a386b704e	
+06-tables	decision	D1526	cca973b856076a7c	
+06-tables	decision	D1527	cd3a31d53b3da613	
+06-tables	decision	D1528	c57563ab3ca1c31d	
 06-tables	decision	D19	e3562c4d5bfc3b70	
 06-tables	decision	D224	1b05ab23ea317894	
 06-tables	decision	D226	3c0b8c5b4538978d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -317,9 +327,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	tree	src/engine	67e13ef37fa54643	
 06-tables	tree	src/engine/columns	e386e3f5d60b46f4	
-06-tables	tree	src/engine/rows	11d6b8b553cabf7a	
+06-tables	tree	src/engine/rows	60cfc3fbf63325fd	
 06-tables	tree	src/engine/tree	9730e3b4f9ade72c	
-06-tables	tree	src/index	7a019dad9a1b969d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+06-tables	tree	src/index	3146def02ca85a31	
 06-tables	tree	src/storage	967a1ff9f5bd2d5c	
 07-transactions	chapter	-	9d16802731efc3d3	
 07-transactions	decision	D1236	7604e29620c090f5	
@@ -630,13 +640,3 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-04-execution	decision	D1520		
-06-tables	decision	D1520		
-06-tables	decision	D1521		
-06-tables	decision	D1522		
-06-tables	decision	D1523		
-06-tables	decision	D1524		
-06-tables	decision	D1525		
-06-tables	decision	D1526		
-06-tables	decision	D1527		
-06-tables	decision	D1528		
