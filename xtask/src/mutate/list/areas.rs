@@ -227,6 +227,7 @@ fn second() -> [&'static [Mutation]; 48] {
         &super::routines::ROUTINES,
         &super::overloading::OVERLOADING,
         &super::roles::ROLES,
+        &super::user_limits::USER_LIMITS,
         &super::array_targets::ARRAY_TARGETS,
         &super::explain::EXPLAIN,
         &super::view_defaults::VIEW_DEFAULTS,
