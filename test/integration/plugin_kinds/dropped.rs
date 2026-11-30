@@ -60,7 +60,9 @@ fn a_dropped_extensions_quantizer_is_none() {
     s.run("CREATE TABLE V (K INTEGER PRIMARY KEY, E VECTOR(4))").unwrap();
     s.commit().unwrap();
     let quantized = |name: &str| {
-        format!("CREATE INDEX V_E ON V (E) USING DISKANN WITH (DISKANN.METRIC = EUCLIDEAN, DISKANN.QUANTIZER = {name}, DISKANN.PQ_BYTES = 2)")
+        format!(
+            "CREATE INDEX V_E ON V (E) USING DISKANN WITH (DISKANN.METRIC = EUCLIDEAN, DISKANN.QUANTIZER = {name}, DISKANN.PQ_BYTES = 2)"
+        )
     };
     let refused = unheard(&s, &quantized);
     let _kept = dropped_while_kept(&db, &s, "kinds");
