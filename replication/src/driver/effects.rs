@@ -22,6 +22,9 @@ pub(super) enum Effect {
     Serve(u64),
     /// Stop serving, deposed and opened again.
     Stop,
+    /// \[DESIGN\] Deposed and opened again as the driver is started again,
+    /// though it fails again meanwhile (RULES.md D1429).
+    Restart,
     /// \[EXTENSION\] Answer a state transfer's request, a frame from a
     /// replica, out of the database's export (RULES.md D57).
     Answer(ReplicaId, Vec<u8>),
@@ -85,7 +88,7 @@ impl Driver {
             match effect {
                 Effect::Deliver(through) => self.deliver(db, through)?,
                 Effect::Serve(view) => self.serve(db, view)?,
-                Effect::Stop => self.stop(db)?,
+                Effect::Stop | Effect::Restart => self.stop(db)?,
                 Effect::Answer(from, frame) => self.answer(db, from, &frame)?,
                 Effect::Install => self.install(db)?,
                 Effect::Retire => self.retire(db)?,
@@ -104,7 +107,7 @@ impl Driver {
     /// itself.
     pub fn settle(&self, why: SqlError) {
         self.halt(why);
-        self.core.lock().unwrap_or_else(PoisonError::into_inner).restarted = false;
+        self.core.lock().unwrap_or_else(PoisonError::into_inner).pending.clear();
         let me = thread::current().id();
         let mut applying = self.applying.lock().unwrap_or_else(PoisonError::into_inner);
         while applying.is_some_and(|by| by != me) {
@@ -208,14 +211,10 @@ impl Driver {
     /// The driver's failure, if it failed and owes no such opening.
     fn next_effect(&self) -> Result<Option<Effect>> {
         let mut core = self.core.lock().unwrap_or_else(PoisonError::into_inner);
-        let opening = matches!(core.pending.front(), Some(Effect::Stop));
         if let Some(failed) = core.failed.clone()
-            && !(opening && core.restarted)
+            && !matches!(core.pending.front(), Some(Effect::Restart))
         {
             return Err(failed);
-        }
-        if opening {
-            core.restarted = false;
         }
         Ok(core.pending.pop_front())
     }

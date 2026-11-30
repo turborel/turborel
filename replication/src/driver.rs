@@ -180,10 +180,6 @@ struct Core {
     /// \[DESIGN\] Whether the consensus told its replica removed before its
     /// database was retired. The removal is told once it is (RULES.md D1431).
     removal_untold: bool,
-    /// \[DESIGN\] Whether it was started again and its database is yet to
-    /// be deposed and opened again. That is carried out though the driver
-    /// fails again meanwhile (RULES.md D1429).
-    restarted: bool,
     /// \[DESIGN\] What its reads are confirmed by (`driver/reads.rs`).
     gate: Gate,
 }
@@ -219,7 +215,6 @@ impl Driver {
             failed: None,
             retired: false,
             removal_untold: false,
-            restarted: false,
             gate: Gate::new(Arc::clone(&reads)),
         };
         let applying = Mutex::new(None);
