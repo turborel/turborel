@@ -33,10 +33,11 @@ fn group() -> Replicas {
 /// The SQLSTATE an INSERT of `k` into T fails with on the database of
 /// member `index`, none if it is committed.
 fn insert(group: &Replicas, index: usize, k: u32) -> Option<String> {
-    let s = group.database(index).unwrap().session("APP");
+    let Some(db) = group.database(index) else { panic!("member {index} has no database") };
+    let s = db.session("APP");
     let done = s.run(&format!("INSERT INTO T VALUES ({k})")).and_then(|_| s.commit());
     let state = done.err().map(|e| e.sqlstate().to_string());
-    s.rollback().unwrap();
+    assert!(s.rollback().is_ok(), "rolled back");
     state
 }
 
@@ -79,7 +80,7 @@ fn the_read_only_switch_holds_on_every_member_and_after_a_view_change() {
 fn a_backup_applies_past_its_own_limit_and_holds_it_once_promoted() {
     let mut group = group();
     for index in [1, 2] {
-        group.database(index).unwrap().set_setting("STORAGE.MAX_BYTES", &number(1)).unwrap();
+        group.database(index).unwrap().set_setting("STORAGE.MAX_BYTES", &number(1_i32)).unwrap();
     }
     assert_eq!(insert(&group, 0, 2), None);
     group.moments(50).unwrap();
@@ -91,7 +92,7 @@ fn a_backup_applies_past_its_own_limit_and_holds_it_once_promoted() {
     let primary = group.primary().unwrap();
     assert_ne!(primary, 0, "a backup serves the next view");
     assert_eq!(insert(&group, primary, 3).as_deref(), Some("53100"));
-    group.database(primary).unwrap().set_setting("STORAGE.MAX_BYTES", &number(0)).unwrap();
+    group.database(primary).unwrap().set_setting("STORAGE.MAX_BYTES", &number(0_i32)).unwrap();
     assert_eq!(insert(&group, primary, 3), None);
     group.moments(300).unwrap();
     assert_eq!(group.compare().unwrap().compared, 2);

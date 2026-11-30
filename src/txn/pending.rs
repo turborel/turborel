@@ -303,7 +303,9 @@ impl Txn {
     /// As `hold`.
     pub(super) fn hold_written(&self, log: &Arc<dyn Log>, write: impl FnOnce(&mut Vec<u8>)) -> Result<()> {
         let tx_log = self.tx_log(log);
-        let (full, grown) = {
+        // The bytes held, of a transaction noted growing.
+        let mut grown = None;
+        let full = {
             let mut st = self.state()?;
             let mut held = lock_builtin(&tx_log.held);
             let n = held.base.saturating_add(held.count());
@@ -314,7 +316,8 @@ impl Txn {
             if st.logged_at(LogPos::Held(n)) {
                 held.wanted.push(n);
             }
-            (end > HELD_BYTES || st.forced, tx_log.grows.load(Ordering::Acquire).then_some(end))
+            grown = tx_log.grows.load(Ordering::Acquire).then_some(end);
+            end > HELD_BYTES || st.forced
         };
         if full {
             // [DESIGN] RULES.md D1482. A run written before its commit is admitted as the commit is.
