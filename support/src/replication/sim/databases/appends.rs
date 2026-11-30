@@ -126,7 +126,7 @@ impl Appends {
         for index in (0..self.replicas.replicas()).filter(|&i| self.replicas.runner.world().joined(i)) {
             let driver = self.replicas.runner.driver(index);
             let failed = driver.as_ref().map(|d| d.failed());
-            let login = self.replicas.database(index).map(|db| db.login_service().map(|_| ()));
+            let login = self.replicas.database(index).map(|db| serves(&db));
             if !matches!((&failed, &login), (Some(None), Some(Ok(())))) {
                 let standing = driver.map_or_else(|| "down".to_owned(), |d| d.describe());
                 let why = format!("replica {} does not serve again: failed {failed:?}, login {login:?}; {standing}", index + 1);
@@ -164,6 +164,15 @@ fn made(db: &Database) -> bool {
     }
     let _ = s.commit();
     false
+}
+
+/// Whether `db` serves: it takes a login, and a session of it reads the
+/// catalog, or why not.
+fn serves(db: &Database) -> Result<(), String> {
+    db.login_service().map_err(|e| e.to_string())?;
+    let s = db.session("APP");
+    let mut cursor = s.open_cursor("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES").map_err(|e| e.to_string())?;
+    cursor.fetch().map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// The list a read found: the numbers its text holds, in order.
