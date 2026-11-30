@@ -1,66 +1,62 @@
-//! \[DESIGN\] Multi-version concurrency control in the row store (RULES.md
-//! D29, D31).
+//! \[DESIGN\] Multi-version concurrency control in the row store (RULES.md D29,
+//! D31).
 //!
 //! The newest version of each row is in the table's tree. Older committed
-//! versions are in the undo store (`undo.rs`), and each version names the
-//! one before it (`version.rs`). A transaction sees the versions committed
-//! at or before its snapshot, and its own. Outside a transaction, a read
-//! sees the newest committed version.
+//! versions are in the undo store (`undo.rs`), and each version names the one
+//! before it (`version.rs`). A transaction sees the versions committed at or
+//! before its snapshot, and its own. Outside a transaction, a read sees the
+//! newest committed version.
 //!
-//! A transaction's first change to a row appends the committed version to
-//! the undo store and puts its own version in the tree in one
-//! compare-and-set, so only one of two writers succeeds. A write is refused
-//! (SQLCODE -911) if another open transaction has changed the row, or if a
-//! transaction committed a change to it after this one's snapshot. Under
-//! LOCKS.WAIT ON the coordinator turns the refusal into a wait for the
-//! transaction that holds the row to end, and then tries the write again
-//! (`txn/write.rs`, RULES.md D28, D29).
+//! A transaction's first change to a row appends the committed version to the
+//! undo store and puts its own version in the tree in one compare-and-set, so
+//! only one of two writers succeeds. A write is refused (SQLCODE -911) if
+//! another open transaction has changed the row, or if a transaction committed
+//! a change to it after this one's snapshot. Under LOCKS.WAIT ON the
+//! coordinator turns the refusal into a wait for the transaction that holds the
+//! row to end, and then tries the write again (`txn/write.rs`, RULES.md D28,
+//! D29).
 //!
-//! Below SERIALIZABLE (`TableStorage::read_mode`), a transaction reads at
-//! the snapshot it is told, which only moves forward, and records its reads
-//! only when told they are checked. Its writes are checked against the
-//! snapshot it reads at, so no update is lost. It validates from the
-//! snapshot of its first recorded read, which may refuse slightly more than
-//! it must.
+//! Below SERIALIZABLE (`TableStorage::read_mode`), a transaction reads at the
+//! snapshot it is told, which only moves forward, and records its reads only
+//! when told they are checked. Its writes are checked against the snapshot it
+//! reads at, so no update is lost. It validates from the snapshot of its first
+//! recorded read, which may refuse slightly more than it must.
 //!
-//! Validation runs both ways under the table's validation lock. A
-//! transaction committing at *c* is refused (SQLCODE -911) if it read
-//! something a transaction validated between its snapshot and *c* wrote. It
-//! is also refused if it wrote something read by a transaction validated
-//! after *c* from a snapshot before *c*. A row read by id is matched by id.
-//! A read by condition, through a filtered scan or an index, is matched
-//! against the rows the writer changed, before and after each change, which
-//! catches phantoms. A read through a spatial index is matched by the
-//! envelopes of those rows' geometries against the region it read (RULES.md
-//! D134). A scan with no condition counts as reading the whole table. A
-//! transaction that wrote nothing commits at its snapshot and is
-//! never checked (`txn.rs`).
+//! Validation runs both ways under the table's validation lock. A transaction
+//! committing at *c* is refused (SQLCODE -911) if it read something a
+//! transaction validated between its snapshot and *c* wrote. It is also refused
+//! if it wrote something read by a transaction validated after *c* from a
+//! snapshot before *c*. A row read by id is matched by id. A read by condition,
+//! through a filtered scan or an index, is matched against the rows the writer
+//! changed, before and after each change, which catches phantoms. A read
+//! through a spatial index is matched by the envelopes of those rows'
+//! geometries against the region it read (RULES.md D134). A scan with no
+//! condition counts as reading the whole table. A transaction that wrote
+//! nothing commits at its snapshot and is never checked (`txn.rs`).
 //!
-//! Commit stores the commit timestamp in the store's status table, which
-//! makes every version the transaction wrote committed at once (RULES.md
-//! D440). Each is stamped after the transaction's locks are released
-//! (`stamps.rs`, `status.rs`).
+//! Commit stores the commit timestamp in the store's status table, which makes
+//! every version the transaction wrote committed at once (RULES.md D440). Each
+//! is stamped after the transaction's locks are released (`stamps.rs`,
+//! `status.rs`).
 //!
-//! Rollback puts back the entries its changes replaced, newest first. A
-//! failed statement does so back to its savepoint. What an undone change
-//! appended to the undo store is kept until every other transaction then
-//! open in the table has ended, because one may have read the undone
-//! version (`gc.rs`).
+//! Rollback puts back the entries its changes replaced, newest first. A failed
+//! statement does so back to its savepoint. What an undone change appended to
+//! the undo store is kept until every other transaction then open in the table
+//! has ended, because one may have read the undone version (`gc.rs`).
 //!
 //! Once a commit is past the horizon, the oldest open snapshot, what it
-//! superseded is garbage. Out-of-line values are freed, rows are returned
-//! so their index entries can go (`TableStorage::gc`), and the undo store
-//! is truncated.
+//! superseded is garbage. Out-of-line values are freed, rows are returned so
+//! their index entries can go (`TableStorage::gc`), and the undo store is
+//! truncated.
 //!
 //! What a transaction keeps stays bounded (RULES.md D38). Past
-//! TRANSACTIONS.TRACKED_ROWS rows or conditions, its reads count as reading
-//! the whole table and its validated writes as writing every row, which may
-//! refuse a commit it need not. Past as many envelopes, its regions merge
-//! into one rectangle of each column. Its changes and a commit's garbage spill
-//! past TRANSACTIONS.HELD_BYTES (`lists.rs`). Changed rows shrink to each
-//! column's least and greatest value past the same limit (`reads.rs`). A
-//! commit whose changes can't be read back counts as committed and is never
-//! stamped.
+//! TRANSACTIONS.TRACKED_ROWS rows or conditions, its reads count as reading the
+//! whole table and its validated writes as writing every row, which may refuse
+//! a commit it need not. Past as many envelopes, its regions merge into one
+//! rectangle of each column. Its changes and a commit's garbage spill past
+//! TRANSACTIONS.HELD_BYTES (`lists.rs`). Changed rows shrink to each column's
+//! least and greatest value past the same limit (`reads.rs`). A commit whose
+//! changes can't be read back counts as committed and is never stamped.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
