@@ -299,7 +299,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D532	c583a67b23e81ea8	
 06-tables	decision	D533	9b0c61c3471082b1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-06-tables	decision	D72	8921ef8806efa48d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+06-tables	decision	D72	e74dd778806962d3	D72 cites the paper by its year and D279 spells a state, which leaves it true
 06-tables	decision	D79	1bea531b1d6db99a	
 06-tables	decision	D85	4f0b5ceded71fe7c	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D86	de9f3cce59bded23	
@@ -568,7 +568,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	tree	replication/src/driver	36e393997b70ef75	
 12-replication	tree	replication/src/vr	1b75eefde9780f7a	
 12-replication	tree	src/db/standby	f3738aa9db826c7f	
-13-plugins	chapter	-	dd22ced6bb1b8412	
+13-plugins	chapter	-	fa8f590282cb12c5	
 13-plugins	decision	D101	0aebf6c26c89d427	
 13-plugins	decision	D15	523b7f4100a7ad72	
 13-plugins	decision	D154	99d293773746800c	
@@ -576,7 +576,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	decision	D168	dda62adfd07c032d	
 13-plugins	decision	D169	138785345f66f3ca	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 13-plugins	decision	D170	120bf221577ad900	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-13-plugins	decision	D171	6428446e8eaeebcf	
+13-plugins	decision	D171	a5911254eb785f5e	
 13-plugins	decision	D172	282d10ac14b690f1	
 13-plugins	decision	D173	3b4fa5ad966348f0	
 13-plugins	decision	D220	79999babea857988	
@@ -606,7 +606,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	decision	D275	57030eff45a3dc5f	
 13-plugins	decision	D277	3d243e89ea02c81e	
 13-plugins	decision	D278	ca497a1fc05570bb	
-13-plugins	decision	D279	60dd41cf8aa75163	
+13-plugins	decision	D279	ad0b0111238f293d	
 13-plugins	decision	D282	169abe13ffa7dee7	
 13-plugins	decision	D283	246d9ef00d4d69dd	
 13-plugins	decision	D29	aba464feceebeae1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
