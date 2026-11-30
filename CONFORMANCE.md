@@ -5399,7 +5399,7 @@ in `memory.rs`, `db/files.rs`, `engine.rs`, `spill.rs` and
 | MEMORY.BUDGET_BYTES | 1 GiB | The database's budget |
 | STORAGE.POOL_BYTES | 128 MiB | A database's buffer pool, of its data file, or for a database in memory shared by its engine and index methods and made with its first table |
 | (none) | 2 MiB | The pool of an engine or index method made in memory on its own |
-| MEMORY.WORK_BYTES | 256 MiB, at least 64 KiB, a session's to set | What a sort, hash join, grouping, DISTINCT, EXCEPT, INTERSECT or window holds before it spills. It is granted half the free budget as it starts, reserved, but 4 MiB unreserved where that is less. The lesser of it and 4 MiB bounds a cursor's rows read ahead or kept to scroll, the rows a change keeps for its checks and referential actions, and a session's temporary tables' pages (RULES.md D49) |
+| MEMORY.WORK_BYTES | 256 MiB, at least 64 KiB, a session's to set | What a sort, hash join, grouping, DISTINCT, EXCEPT, INTERSECT or window holds before it spills. It is granted, as it starts, half of what is free of the grants' share, half of what the buffer pools leave of the budget (RULES.md D683), reserved, but 4 MiB unreserved where that is less. The lesser of it and 4 MiB bounds a cursor's rows read ahead or kept to scroll, the rows a change keeps for its checks and referential actions, and a session's temporary tables' pages (RULES.md D49) |
 | SPILL.BATCH_BYTES | 16 KiB, from 4 KiB to 1 MiB | The bytes a spilled run is written in |
 
 A set function's accumulator holds its group's values in memory, past

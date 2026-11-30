@@ -495,7 +495,7 @@ fn memory() -> [Definition; 3] {
         defined(
             ("MEMORY.WORK_BYTES", at_least(64_i128 << 10_i32), count(crate::spill::DEFAULT_WORK_MEMORY)),
             SESSION,
-            "The most a sort, hash join, grouping, DISTINCT, EXCEPT, INTERSECT or window holds in memory before it spills. It holds, as it starts, half of what is free of the grants' share, which is half of what the buffer pools leave of MEMORY.BUDGET_BYTES, reserved, but 4 MiB unreserved where that is less, and itself below 4 MiB. The lesser of it and 4 MiB bounds a cursor's rows read ahead or kept to scroll, the rows a change chooses and keeps for its checks and referential actions, and a session's temporary tables' pages, the rest spilled.",
+            "The most a sort, hash join, grouping, DISTINCT, EXCEPT, INTERSECT or window holds before it spills. As it starts, it holds half of what is free of the grants' share, half of what the buffer pools leave of MEMORY.BUDGET_BYTES, reserved, but 4 MiB unreserved where that is less, and itself below 4 MiB. The lesser of it and 4 MiB bounds a cursor's rows read ahead or kept to scroll, the rows a change keeps for its checks and referential actions, and a session's temporary tables' pages, the rest spilled.",
         ),
         defined(
             ("SPILL.BATCH_BYTES", Kind::Integer { min: 4_i128 << 10_i32, max: 1_i128 << 20_i32 }, count(crate::spill::DEFAULT_SPILL_BATCH)),

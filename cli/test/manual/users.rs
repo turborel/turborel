@@ -2,26 +2,26 @@
 //! own settings, run as printed, each by the user its page says runs it.
 
 use super::Client;
-use super::pages::{ann_runs, by_turns, given, owned};
+use super::pages::{ann_runs, by_turns, each, given, owned};
 
 /// The table STAFF of one row, Ada, that the pages of roles read.
 const STAFF: [&str; 2] = ["CREATE TABLE STAFF (ID INTEGER, NAME VARCHAR(30))", "INSERT INTO STAFF VALUES (1, 'Ada')"];
 
 /// Verifies: [EXTENSION] RULES.md R-DOC-8. The examples of ALTER USER,
-/// DROP USER, CREATE SCHEMA and the Operator's Guide's of users and of
-/// diagnostics run as printed, by ANN, the database's owner, of the users
+/// DROP USER, CREATE SCHEMA and the Operator's Guide's of databases, of
+/// users and of diagnostics run as printed, by ANN, the database's owner, of the users
 /// BOB and CAROL.
 #[test]
 fn the_owners_pages_run_as_printed() {
-    for page in [
+    let pages = [
         "sql/statements/alter-user.md",
         "sql/statements/drop-user.md",
         "sql/statements/create-schema.md",
+        "operator/03-databases.md",
         "operator/05-users.md",
         "operator/08-diagnostics.md",
-    ] {
-        ann_runs(&owned(&["BOB", "CAROL"]), &[page]);
-    }
+    ];
+    each(&pages, |page| ann_runs(&owned(&["BOB", "CAROL"]), &[page]));
 }
 
 /// Verifies: [EXTENSION] RULES.md R-DOC-8. The examples of CREATE USER
@@ -95,7 +95,7 @@ fn the_set_database_examples_run_as_printed() {
 #[test]
 fn the_drop_schema_examples_run_as_printed() {
     let db = owned(&["BOB"]);
-    given(&db, "ANN", &["CREATE SCHEMA SHOP CREATE TABLE ITEMS (ID INTEGER) CREATE VIEW LISTED AS SELECT ID FROM ITEMS"]);
+    db.schema("CREATE SCHEMA SHOP AUTHORIZATION ANN CREATE TABLE ITEMS (ID INTEGER) CREATE VIEW LISTED AS SELECT ID FROM ITEMS").unwrap();
     let (mut ann, mut bob) = (Client::of(&db, "ANN"), Client::of(&db, "BOB"));
     by_turns("sql/statements/drop-schema.md", &mut [&mut ann, &mut bob], &[0, 1]);
 }

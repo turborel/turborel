@@ -51,7 +51,7 @@ Examples of SQL are set in a fixed-width font. Key words are in upper
 case, and names are in upper case unless delimited, as the standard folds
 them.
 
-```sql
+```text
 SELECT NAME, SALARY FROM STAFF WHERE SALARY > 50000;
 ```
 

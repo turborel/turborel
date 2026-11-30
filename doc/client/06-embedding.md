@@ -792,11 +792,8 @@ fn main() -> Result<(), turborel::error::SqlError> {
 
 A plug-in index can find rows for a WHERE filter written as a function
 call. The example below registers `NEXT_TO(a, b)`, true when `a` is one
-greater than `b`, and an index method that supports this query.
-
-```sql
-SELECT N FROM ITEMS WHERE NEXT_TO(N, ?);
-```
+greater than `b`, and an index method that supports the query
+`SELECT N FROM ITEMS WHERE NEXT_TO(N, ?)`.
 
 With the parameter set to 40, the example index returns rows containing
 40, 41 and 42. These are candidates. The database fetches them and

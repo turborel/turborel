@@ -85,7 +85,7 @@ The schema is its user's.
 
 ## EXAMPLES
 
-Run by ANN, of a schema SHOP of a table ITEMS and a view of it:
+Run by ANN, of a schema SHOP of a table ITEMS and a view of it.
 
 ```sql
 DROP SCHEMA SHOP RESTRICT;

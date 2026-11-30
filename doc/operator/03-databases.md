@@ -243,11 +243,9 @@ and syncs. The class says what a crash leaves of the file.
 The server's own files are there too, of KIND SERVER and no class, though
 not under the limit. They are the `--log` file and the socket while they
 are open, the TLS certificate chain and key, read as the server starts,
-and the `--keys` directory, with a read for each key taken from it.
-
-```sql
-SELECT KIND, CLASS, COUNT(*) FROM INFORMATION_SCHEMA.FILES GROUP BY KIND, CLASS;
-```
+and the `--keys` directory, with a read for each key taken from it. A
+query counts the files of each kind and class as
+`SELECT KIND, CLASS, COUNT(*) FROM INFORMATION_SCHEMA.FILES GROUP BY KIND, CLASS`.
 
 ## Background work
 

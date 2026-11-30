@@ -106,10 +106,11 @@ turborel: SQLCODE -900 (SQLSTATE 0A001): the current connection's transaction is
 ```
 
 The VALUES began a transaction on OWNERDB, so it must end before
-another connection is made current. These connections are refused, with
-none current in a transaction:
+another connection is made current. Once it is committed, these
+connections are refused.
 
 ```sql
+COMMIT;
 CONNECT TO 'localhost:7492' AS 'OWNERDB';
 CONNECT TO 'localhost:7492';
 CONNECT TO 'localhost:1' AS 'NOWHERE';
@@ -119,6 +120,7 @@ CONNECT TO 'localhost:7492' AS OWNERDB;
 ```
 
 ```
+OK
 turborel: SQLCODE -919 (SQLSTATE 08002): the connection OWNERDB is established [ISO/IEC 9075:1992 §15.1 GR7]
 turborel: SQLCODE -919 (SQLSTATE 2E000): 'localhost:7492' is not an <identifier> [ISO/IEC 9075:1992 §15.1 GR6]
 turborel: SQLCODE -919 (SQLSTATE 08001): cannot connect: Connection refused (os error 61) [ISO/IEC 9075:1992 §15.1 GR10, GR11]

@@ -46,6 +46,14 @@ pub(super) fn ann_runs(db: &Database, pages: &[&str]) {
     }
 }
 
+/// Runs `run` of each of `pages`, and fails once all have run if any
+/// failed, naming them, so one run shows every page whose output differs.
+pub(super) fn each(pages: &[&str], run: impl Fn(&str)) {
+    let failed: Vec<&str> =
+        pages.iter().copied().filter(|page| std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(page))).is_err()).collect();
+    assert!(failed.is_empty(), "these pages do not run as printed: {failed:?}");
+}
+
 /// The examples of `page` whose SQL holds `text`.
 pub(super) fn with(page: &str, text: &str) -> Vec<Example> {
     examples(page).into_iter().filter(|e| matches!(e, Example::Sql { sql, .. } if sql.contains(text))).collect()
@@ -62,7 +70,7 @@ const LEDGER: [&str; 2] = [
 /// its own.
 #[test]
 fn the_pages_of_their_own_tables_run_as_printed() {
-    for page in [
+    let pages = [
         "sql/statements/alter-sequence.md",
         "sql/statements/commit.md",
         "sql/statements/create-collation.md",
@@ -84,9 +92,8 @@ fn the_pages_of_their_own_tables_run_as_printed() {
         "user/08-datetimes.md",
         "user/09-temporary-tables.md",
         "appendix/g-table-options.md",
-    ] {
-        ann_runs(&owned(&[]), &[page]);
-    }
+    ];
+    each(&pages, |page| ann_runs(&owned(&[]), &[page]));
 }
 
 /// Verifies: [DESIGN] RULES.md R-DOC-8. SELECT's examples run as
@@ -122,12 +129,13 @@ fn the_ledger_examples_run_as_printed() {
         ("sql/statements/drop-assertion.md", &[]),
         ("sql/statements/drop-domain.md", &[]),
     ];
-    for (page, rows) in pages {
+    let names: Vec<&str> = pages.iter().map(|(page, _)| *page).collect();
+    each(&names, |page| {
         let db = owned(&[]);
         given(&db, "ANN", &LEDGER);
-        given(&db, "ANN", rows);
+        given(&db, "ANN", pages.iter().find(|(p, _)| *p == page).map(|(_, rows)| *rows).unwrap_or_default());
         ann_runs(&db, &[page]);
-    }
+    });
 }
 
 /// Verifies: [EXTENSION] RULES.md R-DOC-8. The examples of ALTER INDEX
