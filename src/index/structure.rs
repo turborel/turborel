@@ -343,21 +343,9 @@ pub trait Index: Send + Sync {
     /// changed, and `on` holds them now (RULES.md D41), as for
     /// `TableStorage::reconfigure`. By default, nothing.
     fn reconfigure(&self, _on: (&TableDesc, &IndexDesc)) {}
-    /// \[EXTENSION\] (RULES.md D106) The rows whose XML value may hold a node `lookup` selects, each once, as they are taken. They are
-    /// a superset, each row's visible value checked again by the caller (`XmlLookup::matches`), as a function lookup's are (D34). It
-    /// holds the index, as `search` does. By default, none, for an index of no XML lookup.
-    fn xml_rows(self: Arc<Self>, _lookup: &xml::XmlLookup) -> Option<RowIds> {
-        None
-    }
-    /// \[EXTENSION\] (RULES.md D106) Of an index that holds a row's nodes, the rows `query` holds of, or may, from its entries alone, each
-    /// once. One that may is checked (`XmlQuery::matches`), and one not given does not hold. It holds the index. By default, none, for
-    /// an index whose rows are each checked.
-    fn xml_answers(self: Arc<Self>, _query: &xml::XmlQuery) -> Option<xml::XmlAnswers> {
-        None
-    }
-    /// \[EXTENSION\] (RULES.md D106, D35) What `xml_rows` of `lookup` costs,
-    /// if it answers XML lookups. It is only a statistic. By default, none.
-    fn xml_cost(self: Arc<Self>, _lookup: &xml::XmlLookup) -> Option<xml::XmlCost> {
+    /// \[EXTENSION\] (RULES.md D106) Itself as it answers XML lookups, if it does, reached as `adjacency` is. It may retain the
+    /// index. By default, none, for an index of no XML lookup.
+    fn xml(self: Arc<Self>) -> Option<Arc<dyn xml::XmlSearch>> {
         None
     }
 }

@@ -48,7 +48,7 @@ pub(super) fn path(steps: &[(Axis, &str)], target: Target) -> PathPattern {
 /// given, in order, each once as given.
 pub(super) fn asked(index: &Arc<XmlIndex>, pattern: &PathPattern, comparisons: &[Comparison], row: Option<RowId>) -> Vec<RowId> {
     let lookup = XmlLookup { pattern: pattern.clone(), comparisons: comparisons.to_vec(), row };
-    let mut rows: Vec<RowId> = Arc::clone(index).xml_rows(&lookup).unwrap().map(Result::unwrap).collect();
+    let mut rows: Vec<RowId> = Arc::clone(index).xml().unwrap().rows(&lookup).map(Result::unwrap).collect();
     let given = rows.len();
     rows.sort_unstable();
     rows.dedup();
@@ -243,10 +243,10 @@ fn values_alike_to_their_cut_are_candidates() {
 fn a_lookup_is_costed() {
     let index = filled(Method::Path);
     let ask = |pattern| XmlLookup { pattern, comparisons: Vec::new(), row: None };
-    let titles = Arc::clone(&index).xml_cost(&ask(path(&[(Axis::Descendant, "title")], Target::Element))).unwrap();
+    let titles = Arc::clone(&index).xml().unwrap().cost(&ask(path(&[(Axis::Descendant, "title")], Target::Element)));
     assert_eq!(titles.entries, Some(6), "two values of each of three titles");
     assert!(titles.pages.is_some_and(|p| p >= 2.0_f64), "the dictionary's seek and a path's");
-    let none = Arc::clone(&index).xml_cost(&ask(path(&[(Axis::Child, "nope")], Target::Element))).unwrap();
+    let none = Arc::clone(&index).xml().unwrap().cost(&ask(path(&[(Axis::Child, "nope")], Target::Element)));
     let height = f64::from(index.tree.height().unwrap());
     assert_eq!((none.entries, none.pages), (Some(0), Some(height)));
 }
@@ -259,7 +259,7 @@ fn a_lookups_steps_are_bounded() {
     let refused = |steps: usize| {
         let pattern = path(&vec![(Axis::Child, "book"); steps], Target::Element);
         let lookup = XmlLookup { pattern, comparisons: Vec::new(), row: None };
-        Arc::clone(&index).xml_rows(&lookup).unwrap().next().and_then(Result::err).map(|e| e.sqlcode())
+        Arc::clone(&index).xml().unwrap().rows(&lookup).next().and_then(Result::err).map(|e| e.sqlcode())
     };
     assert_eq!(refused(0), Some(-910_i32));
     assert_eq!(refused(MAX_STEPS), None);
@@ -281,7 +281,7 @@ fn a_method_takes_one_xml_column_and_reopens() {
     made.insert(key(DOCUMENTS[0]), 1).unwrap();
     let again: Arc<dyn Index> = Arc::from(method.open(std::slice::from_ref(&xml), &made.locator()).unwrap().unwrap());
     let lookup = XmlLookup { pattern: path(&[(Axis::Child, "book")], Target::Element), comparisons: Vec::new(), row: None };
-    assert_eq!(again.xml_rows(&lookup).unwrap().map(Result::unwrap).collect::<Vec<_>>(), [1]);
+    assert_eq!(again.xml().unwrap().rows(&lookup).map(Result::unwrap).collect::<Vec<_>>(), [1]);
     assert_eq!(method.open(&[xml], &[1, 2]).err().map(|e| e.sqlcode()), Some(-916_i32));
     assert!(method.checkpoint().is_ok());
 }

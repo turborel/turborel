@@ -14,7 +14,7 @@ use crate::xml::{Sequence, Syntax, Whitespace, encode, parse};
 
 /// The answers of `index` for `query`, by row.
 fn answers(index: &Arc<XmlIndex>, query: &XmlQuery) -> HashMap<RowId, XmlAnswer> {
-    Arc::clone(index).xml_answers(query).unwrap().map(Result::unwrap).collect()
+    Arc::clone(index).xml().unwrap().answers(query).unwrap().map(Result::unwrap).collect()
 }
 
 /// `lookup` alone.
@@ -84,10 +84,10 @@ fn a_parent_join_answers_the_papers_query() {
     assert_eq!(answers(&index, &query), HashMap::new());
     query.lookup.row = Some(1);
     assert_eq!(answers(&index, &query), HashMap::from([(1, XmlAnswer::Holds)]));
-    let cost = Arc::clone(&index).xml_cost(&query.lookup).unwrap();
+    let cost = Arc::clone(&index).xml().unwrap().cost(&query.lookup);
     assert!(cost.entries.is_some_and(|n| n <= 3), "a seek of the path, and its section: {cost:?}");
     assert!(cost.pages.is_some_and(|p| p >= 1.0_f64));
-    let rows: Vec<RowId> = Arc::clone(&index).xml_rows(&query.lookup).unwrap().map(Result::unwrap).collect();
+    let rows: Vec<RowId> = Arc::clone(&index).xml().unwrap().rows(&query.lookup).map(Result::unwrap).collect();
     assert_eq!(rows, [1], "of the row asked, its rows found");
 }
 
@@ -124,7 +124,7 @@ fn a_cut_value_and_versions_alike_are_checked() {
 #[test]
 fn only_the_primary_answers_and_ancestors_are_prefixes() {
     let lookup = XmlLookup { pattern: path(&[(Axis::Child, "a")], Target::Element), comparisons: Vec::new(), row: None };
-    assert!(index(Method::Path).xml_answers(&alone(lookup)).is_none());
+    assert!(index(Method::Path).xml().unwrap().answers(&alone(lookup)).is_none());
     let label = [ordinal_of(1), ordinal_of(3), ordinal_of(300)].concat();
     assert_eq!(ancestor(&label, 1).unwrap(), &label[..4]);
     assert_eq!(ancestor(&label, 2).unwrap(), &label[..2]);

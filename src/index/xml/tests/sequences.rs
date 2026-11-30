@@ -39,7 +39,7 @@ fn a_value_not_one_document_is_given_by_every_lookup() {
         assert_eq!(asked(&index, &nothing, &[], None), [11, 12, 13, 14], "{method:?}");
         assert_eq!(asked(&index, &nothing, &[], Some(12)), [12], "{method:?}");
         assert_eq!(asked(&index, &nothing, &[], Some(2)), Vec::<RowId>::new(), "{method:?}");
-        let cost = Arc::clone(&index).xml_cost(&XmlLookup { pattern: nothing.clone(), comparisons: Vec::new(), row: None }).unwrap();
+        let cost = Arc::clone(&index).xml().unwrap().cost(&XmlLookup { pattern: nothing.clone(), comparisons: Vec::new(), row: None });
         assert!(cost.entries.is_some_and(|n| n >= 4), "{method:?}: {cost:?}");
         for (row, key) in others() {
             assert_eq!(index.rows(&key).unwrap(), [row], "{method:?}");
