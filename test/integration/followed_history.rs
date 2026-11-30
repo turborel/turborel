@@ -176,8 +176,9 @@ fn a_promoted_database_commits_past_every_timestamp_replayed() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1501. A serializable commit refused at its
-/// check, after it took its commit timestamp, writes an abort record naming
-/// that timestamp, so a following database given it reads past it.
+/// check, after it took its commit timestamp, whose records were written,
+/// writes an abort record naming that timestamp, so a following database
+/// given it reads past it.
 #[test]
 fn a_commit_refused_after_its_timestamp_names_it() {
     let log = Arc::new(MemoryLog::new());
@@ -190,11 +191,18 @@ fn a_commit_refused_after_its_timestamp_names_it() {
     rows(&two, "SELECT V FROM T WHERE K = 1").unwrap();
     exec(&one, "UPDATE T SET V = 'uno' WHERE K = 1").unwrap();
     exec(&two, "UPDATE T SET V = 'dos' WHERE K = 2").unwrap();
+    // Written, as a checkpoint writes an open transaction's records
+    // (RULES.md D470), so its abort record follows them.
+    db.write_held().unwrap();
     one.commit().unwrap();
     assert_eq!(two.commit().err().map(|e| e.code), Some(Code::Conflict));
     let last = records(&*log, Lsn(0)).pop().unwrap().1;
     let Change::Abort { at } = last.change else { panic!("not an abort record: {last:?}") };
-    assert!(at > 0, "it names the timestamp it took");
+    let first = records(&*log, Lsn(0)).iter().rev().find_map(|(_, r)| match r.change {
+        Change::Commit { at, .. } => Some(at),
+        _ => None,
+    });
+    assert_eq!(Some(at - 1), first, "it names the timestamp it took, after the commit before");
     let standby = following();
     replay(&standby, &records(&*log, Lsn(0)));
     assert_eq!(rows(&standby.session("APP"), "SELECT V FROM T ORDER BY K").unwrap(), ["uno   ", "two   "]);
