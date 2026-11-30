@@ -28,6 +28,9 @@ fn primary(log: &Arc<MemoryLog>) -> Database {
     db
 }
 
+/// Records read from a log, each with its position.
+type Logged = Vec<(Lsn, Record)>;
+
 /// A database to follow another's log.
 fn following() -> Database {
     let db = Database::new();
@@ -69,7 +72,7 @@ fn recommit(record: &mut Record, at: u64, floor: u64) {
 
 /// Two commits on `db`, one row each, and the records they logged in
 /// `log`, the first's commit record last of its own.
-fn two_commits(db: &Database, log: &dyn Log) -> (Vec<(Lsn, Record)>, Vec<(Lsn, Record)>) {
+fn two_commits(db: &Database, log: &dyn Log) -> (Logged, Logged) {
     let mark = log.end();
     committed(db, &["INSERT INTO T VALUES (3, 'three')", "INSERT INTO T VALUES (4, 'four')"]);
     let mut all = records(log, mark);
@@ -149,7 +152,7 @@ fn a_snapshot_held_on_a_following_database_reads_its_rows_while_later_commits_re
     assert_eq!((rows(&held, all).unwrap(), rows(&held, by_v).unwrap()), before, "the held snapshot reads its own rows");
     let fresh = standby.session("APP");
     assert_eq!(rows(&fresh, all).unwrap(), ["2,deux  ", "3,three "]);
-    assert!(rows(&fresh, by_v).unwrap().is_empty());
+    assert_eq!(rows(&fresh, by_v).unwrap(), Vec::<String>::new());
     fresh.commit().unwrap();
     held.commit().unwrap();
     standby.maintain().unwrap();

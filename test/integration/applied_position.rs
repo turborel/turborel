@@ -72,5 +72,5 @@ fn a_replay_that_fails_moves_no_position_applied() {
     let failed = Standby::replay(&standby, &mut broken.into_iter());
     assert!(failed.is_err(), "the extent is not whole");
     assert_eq!(standby.applied_position().unwrap(), Some(before.0), "nothing of the failed replay was applied");
-    assert!(rows(&standby.session("B"), "SELECT K FROM S").unwrap().is_empty());
+    assert_eq!(rows(&standby.session("B"), "SELECT K FROM S").unwrap(), Vec::<String>::new());
 }
