@@ -144,6 +144,12 @@ impl Registry {
         &self.seed
     }
 
+    /// Hashes by `seed` from now on, in place of the one drawn at random.
+    #[cfg(test)]
+    pub(crate) fn set_seed(&mut self, seed: crate::exec::Seed) {
+        self.seed = seed;
+    }
+
     /// Runs batches on `kernels` from now on.
     pub(crate) fn set_kernels(&mut self, kernels: Arc<dyn crate::kernels::Kernels>) {
         self.kernels = kernels;

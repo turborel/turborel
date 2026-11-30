@@ -3122,6 +3122,20 @@ directory again it recovers from its last checkpoint. A retired one stays
 retired through a deposition and every try, as the handle keeps its
 retirement, not the service each try ends.
 
+A statement admitted before a reopen makes no change once the reopen has
+begun. A session's call records on its thread the service it was admitted under
+(`db/database/admitted.rs`). A change of the definitions it makes
+outside a transaction is refused as a connection lost unless the
+database is in that service still and is not being opened again (D1413).
+So are a restore point and a reconfiguration of the group it makes, which
+it writes to the log directly. The service is asked under the turn to
+change the definitions, which a reopen holds as it begins its service, so
+no change straddles the reopen. A change made during the reopen would be
+made on the state before the files were opened, which has no log, and
+one made later would go to the log of a service that never admitted it.
+A transaction needs no such check, as its records and its commit go to
+the log of the state it began in.
+
 These choices were approved with this decision:
 
 - a `Log` for commit beside a driver blind to content, and the core's
@@ -29692,6 +29706,26 @@ server asks a session for that (`Session::check_service`) before it
 looks its user up, so no session is told its user was dropped when its
 database was opened again.
 
+A statement is admitted as it begins, and its change outside a
+transaction is made later. A CREATE USER admitted by a primary was made
+once the primary had been deposed and was being opened again, on the
+state the reopen began from. That state has no log and no users, so the
+user was logged nowhere, became its node's owner, and was served by that
+node alone until its next reopen. So the call keeps the service it was
+admitted under, and each change of the definitions it makes, a restore
+point and a reconfiguration of the group included, is refused as its
+statement would be as it begins. That is SQLSTATE 08006 once a reopen
+has begun its service, and 08004 for a session begun while the database
+is being opened again. The check is made under the turn to change the
+definitions (D57). It covers every statement that changes the
+definitions outside a transaction. They are CREATE, ALTER and DROP USER,
+ALTER DATABASE OWNER, the statement allowing a user to create roles, SET
+DATABASE, the index statements, CREATE RESTORE POINT, ALTER DATABASE
+REPLICATION MEMBERS, and the publication of the definitions a
+transaction committed. A transaction's own records and commit go to the
+log of the state it began in, which is deposed, so they are refused
+there already.
+
 The tests open a following database in place and from its files with
 its log knowing records committed past the checkpoint, and find the rows
 through them and not one after. A driver delivers records to a real
@@ -29702,9 +29736,14 @@ journal keeps the highest position written, no further than a
 truncation or the records held, and none once begun again. A session
 begun before a reopen is refused with 08006. The simulator's journal
 keeps the entry as the file journal does, so its real databases are
-opened again through it under every plan. Mutations follow no record at
-open, keep no delivered position, keep none as a primary, and refuse an
-earlier session as a defect.
+opened again through it under every plan. A CREATE USER, a SET DATABASE
+and a CREATE INDEX of a primary are held, admitted, before their
+changes while it is deposed and opened again in place, and tried while
+the reopen opens its log. Each is refused with 08006, and the database
+opened again holds what its group committed. Mutations follow no record
+at open, keep no delivered position, keep none as a primary, refuse an
+earlier session as a defect, and make a change of a call on whatever
+service is current.
 
 #### D1415. A session's end rolls back a transaction an unrecoverable error failed a statement of
 

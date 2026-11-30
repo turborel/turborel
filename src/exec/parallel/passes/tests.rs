@@ -9,7 +9,14 @@ use super::super::{Held, Limit};
 use crate::db::Database;
 use crate::exec::{Db, Runner};
 use crate::physical::{JoinKey, Parallel, Plan};
+use crate::threads::JobPolicy;
 use crate::value::{Decimal, Value};
+
+/// The word the keys are hashed by. Of a seed drawn at random, two of the
+/// eight keys of `the_first_pass_carries_the_whole_operands_filters` fell in
+/// one of the 4,096 cells about once in 150 runs, and the cell of their rows
+/// outgrew a pass, so the join gave way.
+const SEED: u64 = 0x5EED;
 
 /// A scan of `columns` of table `ident` of schema A.
 fn scan(ident: &str, columns: Vec<usize>) -> Plan {
@@ -40,9 +47,14 @@ fn database() -> Database {
     database_of(|k| if k % 97 == 0 { "NULL".to_owned() } else { k.saturating_mul(7).rem_euclid(2_000).to_string() })
 }
 
-/// As `database`, D's G of each row's K as `key` gives it.
+/// As `database`, D's G of each row's K as `key` gives it. Its keys are
+/// hashed by a fixed seed, so each run puts them in the same parts and cells,
+/// and its jobs run only when asked, so none runs between its writes and a
+/// test's reads (RULES.md R-TEST-5).
 fn database_of(key: fn(i64) -> String) -> Database {
     let db = Database::new();
+    db.set_job_policy(JobPolicy::Manual).unwrap();
+    db.fix_seed(SEED).unwrap();
     db.set_setting("EXECUTOR.MORSEL_ROWS", &Value::Exact(Decimal::new(256, 0))).unwrap();
     db.schema(
         "CREATE SCHEMA AUTHORIZATION A
