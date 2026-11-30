@@ -370,6 +370,8 @@ impl Loading for RowTable {
     }
 
     fn recovered_loads(&self, redone: &dyn Fn(TxId) -> bool) -> Result<()> {
+        // Read first, if it is not yet, as reading it finds the doubtful.
+        self.groups()?;
         let doubtful = mem::take(&mut *lock_builtin(&self.frozen.loads.doubtful));
         if doubtful.is_empty() {
             return Ok(());

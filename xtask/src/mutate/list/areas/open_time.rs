@@ -17,7 +17,7 @@ const UNREAD: &str = "src/engine/rows/zones/unread.rs";
 const GROUPS: &str = "src/engine/rows/frozen/unread.rs";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const OPEN_TIME: [Mutation; 11] = [
+pub const OPEN_TIME: [Mutation; 12] = [
     Mutation {
         name: "vector-opened-at-once",
         package: Package::Core,
@@ -107,6 +107,16 @@ pub const OPEN_TIME: [Mutation; 11] = [
         replacement: "self.gather_wanted()",
         integration: &[],
         unit: &["engine::rows::frozen::unread::tests::a_table_opened_reads_its_groups_directory_on_first_use"],
+    },
+    Mutation {
+        name: "groups-doubtful-unread",
+        package: Package::Core,
+        breaks: "recovery settles the groups of loads open at a crash before the directory naming them is read, so it finds none",
+        file: "src/engine/rows/frozen/stamped.rs",
+        original: "        self.groups()?;\n        let doubtful",
+        replacement: "        let doubtful",
+        integration: &[],
+        unit: &["db::write::bulk::keyed::tests::a_crash_at_each_point_of_a_group_leaves_its_indexes_whole"],
     },
     Mutation {
         name: "diskann-code-page-whole",

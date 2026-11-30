@@ -31003,7 +31003,8 @@ database opens, off any statement's time. The look at whether a table is
 due, which the open makes of every table, reads nothing of it. Until
 it is read the table is held to have groups of every row id, so a write
 looks to the directory, which reads it first, and a read by row id pins
-the directory it reads (D1140). A directory that cannot be read refuses
+the directory it reads (D1140). Recovery reads it before it settles the
+groups of loads open at a crash, as the read is what finds them. A directory that cannot be read refuses
 each call that needs it, as it refused the open before. Formats stay 1.
 
 Unit tests open a table of three segments, and hold that the open reads
