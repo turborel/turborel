@@ -117,7 +117,12 @@ pub fn time_server(bench: &Bench, dir: &Path, server: &Path) {
         for (n, phase) in PHASES.iter().enumerate() {
             let mut at: Vec<Duration> = runs.iter().map(|(p, _, _)| p[n]).collect();
             at.sort_unstable();
-            note(&format!("  {phase:<24} median {:>9.1} ms, from {:>9.1} to {:>9.1} ms", ms(at[at.len() / 2]), ms(at[0]), ms(at[at.len() - 1])));
+            note(&format!(
+                "  {phase:<24} median {:>9.1} ms, from {:>9.1} to {:>9.1} ms",
+                ms(at[at.len() / 2]),
+                ms(at[0]),
+                ms(at[at.len() - 1])
+            ));
         }
     }
 }

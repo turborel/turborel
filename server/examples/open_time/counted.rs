@@ -149,7 +149,8 @@ impl FileSystem for Counting {
 fn open_counted(dir: &Path) -> (Duration, [Reads; KINDS.len()], Duration) {
     let db = Database::new();
     let counts = Arc::new(Counts { began: Instant::now(), kinds: Mutex::new([Reads::default(); KINDS.len()]) });
-    let fs: Arc<dyn FileSystem> = Arc::new(Counting { inner: db.file_system().unwrap(), dir: dir.to_path_buf(), counts: Arc::clone(&counts) });
+    let fs: Arc<dyn FileSystem> =
+        Arc::new(Counting { inner: db.file_system().unwrap(), dir: dir.to_path_buf(), counts: Arc::clone(&counts) });
     let began = Instant::now();
     db.open_files(&fs, dir, &OpenOptions::default()).unwrap();
     let opened = began.elapsed();
