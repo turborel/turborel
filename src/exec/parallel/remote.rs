@@ -4,10 +4,13 @@
 //! log through the statement's snapshot (`parts.rs`), in proportion to
 //! their threads (`remote/placed.rs`). One thread for each member feeds it
 //! the morsels placed on it and takes in the rows each gives back
-//! (`remote/feed.rs`). A thread here taking a morsel placed on a member
-//! takes its rows if they came, waits for them if the member began it,
-//! and runs it itself if the member has not, or declined the part, failed
-//! the morsel or was lost. So every morsel is read once, here or on one
+//! (`remote/feed.rs`). The part waits as it starts for every member to
+//! open it, decline it or be lost, so a member that opened it has its
+//! morsels waited for, not read here before it could begin them. A thread
+//! here taking a morsel placed on a member takes its rows once they came
+//! whole, and waits for them while the member has the part open. It runs
+//! the morsel itself if the member declined the part, failed the morsel
+//! or was lost. So every morsel is read once, here or on one
 //! member, and gives the rows it gives here, as each member reads the
 //! same rows of the same tables in the same snapshot. Whoever reads the
 //! pipeline reads them as a morsel's own, in the order of their numbers.
@@ -25,7 +28,7 @@ mod served;
 
 pub(crate) use served::served;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -66,7 +69,15 @@ enum Slot {
 struct Fed {
     member: crate::parts::Member,
     link: Mutex<Option<Arc<dyn PartLink>>>,
+    /// What it answered the part, `ASKING` until it does.
+    answer: AtomicU8,
 }
+
+/// What a member answered a part. It has not yet, it opened the part and
+/// reads its morsels, or it declined it or was lost.
+const ASKING: u8 = 0;
+const OPENED: u8 = 1;
+const GONE: u8 = 2;
 
 /// What a part's threads here and its feeders share.
 struct Shared {
@@ -107,7 +118,7 @@ impl Remote {
         let each = vec![workers; members.len()];
         let places = placed::placed(count, degree, &each);
         let slots = places.iter().map(|p| p.map_or(Slot::Here, Slot::Asked)).collect();
-        let fed = members.iter().map(|&member| Fed { member, link: Mutex::new(None) }).collect();
+        let fed = members.iter().map(|&member| Fed { member, link: Mutex::new(None), answer: AtomicU8::new(ASKING) }).collect();
         let notes = crate::noted::noting();
         let shared = Arc::new(Shared {
             slots: Mutex::new(slots),
@@ -126,7 +137,10 @@ impl Remote {
                 shared.lose(i);
             }
         }
-        Some(Remote { shared })
+        let remote = Remote { shared };
+        // Dropped, it ends the links of the members that opened it.
+        remote.shared.answered()?;
+        Some(remote)
     }
 
     /// The rows morsel `n` gave on a member and what its counted steps
@@ -148,6 +162,12 @@ impl Remote {
                     *slot = Slot::Here;
                     crate::noted::add(shared.notes.as_deref(), Noted::Rerun, 1);
                     return Ok(None);
+                }
+                Slot::Asked(i) if shared.fed.get(*i).is_some_and(|f| f.answer.load(Ordering::Acquire) == OPENED) => {
+                    if let Some(stop) = &shared.stop {
+                        stop.check()?;
+                    }
+                    slots = shared.landed.wait_timeout(slots, LOOK).unwrap_or_else(PoisonError::into_inner).0;
                 }
                 Slot::Asked(i) => {
                     let i = *i;
@@ -200,9 +220,27 @@ impl Shared {
         }
     }
 
+    /// Waits until every member answered the part, opening it, declining
+    /// it or lost, looking at the statement's cancellation as it waits.
+    /// None if no member opened it, or the statement was canceled.
+    fn answered(&self) -> Option<()> {
+        let mut slots = self.slots();
+        while self.fed.iter().any(|f| f.answer.load(Ordering::Acquire) == ASKING) {
+            if self.stop.as_ref().is_some_and(|s| s.check().is_err()) {
+                return None;
+            }
+            slots = self.landed.wait_timeout(slots, LOOK).unwrap_or_else(PoisonError::into_inner).0;
+        }
+        drop(slots);
+        self.fed.iter().any(|f| f.answer.load(Ordering::Acquire) == OPENED).then_some(())
+    }
+
     /// Takes every morsel of the member of place `i` not yet given whole
     /// back to be read here, as the member declined the part or was lost.
     fn lose(&self, i: usize) {
+        if let Some(fed) = self.fed.get(i) {
+            fed.answer.store(GONE, Ordering::Release);
+        }
         let mut slots = self.slots();
         for slot in slots.iter_mut() {
             if matches!(slot, Slot::Asked(at) | Slot::Started(at, _) if *at == i) {

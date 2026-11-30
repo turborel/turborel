@@ -11,7 +11,7 @@
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
 
-use super::{LOOK, Shared, Slot};
+use super::{LOOK, OPENED, Shared, Slot};
 use crate::parts::Spreader;
 use crate::parts::wire::{Message, Open};
 
@@ -66,7 +66,14 @@ impl Shared {
         let at = |m: u32| usize::try_from(m).unwrap_or(usize::MAX);
         let mut slots = self.slots();
         match message {
-            Message::Opened(_) => {}
+            Message::Opened(_) => {
+                if let Some(fed) = self.fed.get(i) {
+                    fed.answer.store(OPENED, Ordering::Release);
+                }
+                drop(slots);
+                self.landed.notify_all();
+                return true;
+            }
             Message::Started(m) => {
                 if let Some(slot) = slots.get_mut(at(m))
                     && matches!(slot, Slot::Asked(p) if *p == i)

@@ -14,7 +14,7 @@ use turborel::error::Code;
 use turborel_test_support::database::rows;
 
 use super::group::Group;
-use super::{reader, spread};
+use super::{analyzed, reader, spread};
 use crate::replication::eventually;
 
 /// The accounts, and the amount each begins with.
@@ -122,7 +122,7 @@ fn a_member_stopped_mid_part_leaves_its_rows_whole() {
     }
     assert!(moved.load(Ordering::SeqCst) > 0, "the writer moved amounts");
     let s = reader(&group.nodes[0].db, "Y", 2);
-    assert!(eventually(|| spread(&s, SUM)), "both members back, the part spreads again");
+    assert!(eventually(|| spread(&s, SUM)), "both members back, the part spreads again:\n{}", analyzed(&s, SUM));
     drop(s);
     group.stop_all();
 }
@@ -168,7 +168,7 @@ fn members_cut_off_and_stopped_never_change_a_read() {
     }
     assert!(moved.load(Ordering::SeqCst) > 0, "the writer moved amounts");
     let s = reader(&group.nodes[0].db, "Y", 2);
-    assert!(eventually(|| spread(&s, SUM)), "the group whole again, the part spreads");
+    assert!(eventually(|| spread(&s, SUM)), "the group whole again, the part spreads:\n{}", analyzed(&s, SUM));
     drop(s);
     group.stop_all();
 }

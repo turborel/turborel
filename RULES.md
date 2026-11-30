@@ -962,7 +962,7 @@ as the core of its verification approach (§8).
 | D1511 | A query's parallel part may run some of its morsels on the other members of its replica group, each reading its own copy at the statement's snapshot |
 | D1512 | A member serves a part once it has applied the log through the part's position, waiting a heartbeat and a tick, else it declines |
 | D1513 | EXPLAIN shows over how many members a part may spread, and EXPLAIN ANALYZE how many of its morsels members gave and how many were read here in their place |
-| D1514 | A spread part's morsels are dealt to members by their threads, fed by a thread a member, and taken by a thread here as they come, waited for once begun, read here if not |
+| D1514 | A spread part's morsels are dealt to members by their threads, fed by a thread a member, and waited for while the member has the part open, read here if not |
 | D1515 | A part travels over the replication link's mutual TLS as messages of the core's, framed as the link's frames, kept alive by heartbeats |
 | D1516 | A part runs on a member as the asking session's authorization identifier and role, each table's SELECT checked there, never as the member's own |
 | D1517 | EXECUTOR.SPREAD_MEMBERS, 0 by default, and EXECUTOR.SPREAD_WORKERS bound how far a part spreads |
@@ -31190,7 +31190,7 @@ and `rerun here=M` for those placed on members and read here, as a
 member declined, failed or was lost (D620). A part read here alone
 notes neither. Unit tests check the line of each and the notes.
 
-#### D1514. A spread part's morsels are dealt to members by their threads, fed by a thread a member, and taken by a thread here as they come, waited for once begun, read here if not
+#### D1514. A spread part's morsels are dealt to members by their threads, fed by a thread a member, and waited for while the member has the part open, read here if not
 
 The morsels are dealt in turns of as many as there are threads here
 and on every member, each turn's first ones here and then each
@@ -31200,13 +31200,16 @@ member's morsels lie after those of its turn here, which gives it time
 to begin before a thread here reaches them.
 
 A thread a member, named `turborel-part-N` (D55), opens its link, sends
-the part and takes in what the member says (`remote/feed.rs`). A
-morsel the member began is marked so, its rows kept as they come, and
+the part and takes in what the member says (`remote/feed.rs`). The
+part waits as it starts until every member has opened it, declined it
+or been lost, so its threads here do not read a member's morsels before
+the member could begin them. A morsel's rows are kept as they come, and
 given whole once its done message arrives. A thread here taking a
-morsel of a member's takes its rows if they came, waits for them if
-the member began it, looking at the statement's cancellation every
-5 ms, and reads it itself if the member has not begun it, telling the
-member to skip it. So every morsel is read once, here or on one member.
+morsel of a member's takes its rows once they came whole, and waits for
+them while the member has the part open, looking at the statement's
+cancellation every 5 ms. It reads the morsel itself if the member
+declined the part or was lost. So every morsel is read once, here or
+on one member.
 The rows taken become the morsel's, row by row or gathered into batches
 of the pipeline's columns, so every reader of a pipeline (D290 to D296)
 reads them unchanged, and a morsel's counted steps count what the

@@ -29,7 +29,7 @@ pub(crate) const PARTS: [&str; 3] = ["SET EXECUTOR.MORSEL_ROWS = 64", "SET EXECU
 
 /// The queries compared, one of each kind of part.
 const QUERIES: [&str; 10] = [
-    "SELECT K, T FROM L WHERE K < 100 ORDER BY K",
+    "SELECT K, T FROM L WHERE MOD(K, 3) = 0 ORDER BY K",
     "SELECT K, G, V FROM R WHERE V < 300 ORDER BY K",
     "SELECT G, COUNT(*), SUM(V) FROM R WHERE V < 900 GROUP BY G ORDER BY G",
     "SELECT G, COUNT(*), MAX(V) FROM C WHERE V < 900 GROUP BY G ORDER BY G",
@@ -88,11 +88,16 @@ fn made(group: &Group) {
     }
 }
 
+/// EXPLAIN ANALYZE of `sql` in `s`, or its error.
+pub(crate) fn analyzed(s: &turborel::db::Session, sql: &str) -> String {
+    let shown = rows(s, &format!("EXPLAIN ANALYZE {sql}")).map_or_else(|e| format!("{e:?}"), |r| r.join("\n"));
+    drop(s.rollback());
+    shown
+}
+
 /// Whether EXPLAIN ANALYZE of `sql` in `s` notes morsels members gave.
 pub(crate) fn spread(s: &turborel::db::Session, sql: &str) -> bool {
-    let shown = rows(s, &format!("EXPLAIN ANALYZE {sql}")).unwrap_or_default().join("\n");
-    drop(s.rollback());
-    shown.contains("morsels on members=")
+    analyzed(s, sql).contains("morsels on members=")
 }
 
 /// The rows EXPLAIN ANALYZE of `sql` in `s` shows each step gave, in order.
@@ -123,7 +128,7 @@ fn a_spread_part_gives_the_rows_read_on_one_node() {
         let (alone, spread_out) = (reader(db, "Y", 0), reader(db, "Y", 2));
         for sql in QUERIES {
             let expected = rows(&alone, sql).unwrap();
-            assert!(eventually(|| spread(&spread_out, sql)), "node {at} spreads {sql}");
+            assert!(eventually(|| spread(&spread_out, sql)), "node {at} spreads {sql}:\n{}", analyzed(&spread_out, sql));
             assert_eq!(rows(&spread_out, sql), Ok(expected), "node {at}: {sql}");
             drop(spread_out.rollback());
         }
@@ -167,13 +172,12 @@ fn a_member_reads_a_part_as_the_session_that_asked_it() {
     assert!(eventually(|| rows(&viewer, through_view).as_ref() == Ok(&expected)));
     let mut shown = String::new();
     let declined = eventually(|| {
-        shown = rows(&viewer, &format!("EXPLAIN ANALYZE {through_view}")).unwrap().join("\n");
-        drop(viewer.rollback());
+        shown = analyzed(&viewer, through_view);
         shown.contains("rerun here=")
     });
     assert!(declined && !shown.contains("morsels on members="), "{shown}");
     let reading = reader(db, "READER", 2);
-    assert!(eventually(|| spread(&reading, through_table)));
+    assert!(eventually(|| spread(&reading, through_table)), "{}", analyzed(&reading, through_table));
     assert_eq!(rows(&reading, through_table), Ok(expected));
     drop((viewer, reading));
     group.stop_all();
