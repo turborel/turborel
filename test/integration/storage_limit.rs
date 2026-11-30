@@ -255,7 +255,7 @@ fn a_large_statement_begun_under_the_limit_stays_within_it() {
     let seen = format!("{before} bytes before, {after} after, the limit {limit}, the reserve {reserve}");
     assert!(after <= limit + reserve, "past the limit and its reserve: {seen}");
     assert!(after <= limit, "past the limit: {seen}");
-    assert!(after > before + 1024 * 1024, "it wrote as it ran: {seen}");
+    assert!(after > before + 32 * 8192, "it wrote more than the pool holds as it ran: {seen}");
     s.rollback().unwrap();
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM M"), Ok(vec!["0".to_owned()]), "undone");
     drop((s, db));
