@@ -1,14 +1,16 @@
 //! The mutations of the operator's bounds of a database (RULES.md D1480 to
 //! D1484) cover the count of its bytes on disk as files grow and as a walk
 //! finds them, a removal taken from it, the reserve and the limit of
-//! STORAGE.MAX_BYTES, a commit admitted for its records, the read-only
+//! STORAGE.MAX_BYTES, its free pages, each record and large object
+//! admitted, the room each member of a group tells and the primary holds,
+//! a commit admitted for its records, the read-only
 //! switch at a statement, at a commit and at a sequence generator, the
 //! switch logged so every member holds it, and SERVER_READ_ONLY told.
 
 use super::super::{Mutation, Package};
 
 /// Each bound broken alone, and the tests that fail.
-pub const OPERATOR_BOUNDS: [Mutation; 11] = [
+pub const OPERATOR_BOUNDS: [Mutation; 18] = [
     Mutation {
         name: "meter-write-uncounted",
         package: Package::Core,
@@ -46,7 +48,7 @@ pub const OPERATOR_BOUNDS: [Mutation; 11] = [
         file: "src/files/room.rs",
         original: "            .saturating_mul(STAGED_COPIES)",
         replacement: "            .saturating_mul(1)",
-        integration: &["storage_limit::a_commit_whose_records_pass_the_limit_is_refused"],
+        integration: &[],
         unit: &["files::meter::tests::a_change_is_admitted_within_the_limit_and_its_reserve"],
     },
     Mutation {
@@ -58,6 +60,76 @@ pub const OPERATOR_BOUNDS: [Mutation; 11] = [
         replacement: "        if true {",
         integration: &["storage_limit::a_change_past_the_limit_is_refused_and_room_comes_back"],
         unit: &["files::meter::tests::a_change_is_admitted_within_the_limit_and_its_reserve"],
+    },
+    Mutation {
+        name: "room-free-pages-ignored",
+        package: Package::Core,
+        breaks: "the free pages of the data file are never taken off, so a database with room in its file is refused once its bytes alone near the limit",
+        file: "src/files/room.rs",
+        original: "        if used.saturating_add(reserve) <= max || used.saturating_sub(self.room.free_bytes()).saturating_add(reserve) <= max {",
+        replacement: "        if used.saturating_add(reserve) <= max {",
+        integration: &[],
+        unit: &["files::room::tests::the_free_pages_are_taken_off_once_the_bytes_alone_pass"],
+    },
+    Mutation {
+        name: "room-group-ignored",
+        package: Package::Core,
+        breaks: "a change is admitted whatever room the group's other members told, so a backup's disk fills",
+        file: "src/files/room.rs",
+        original: "        if allows != UNBOUNDED && extra >= allows {",
+        replacement: "        if false {",
+        integration: &[],
+        unit: &["files::room::tests::a_change_fits_the_room_the_group_leaves"],
+    },
+    Mutation {
+        name: "room-records-unadmitted",
+        package: Package::Core,
+        breaks: "only each run of a transaction's records is admitted, so one statement writes a run's pages back past the limit between two",
+        file: "src/txn/pending.rs",
+        original: "        if let (Some(bytes), Some(room)) = (grown, self.origin.room()) {",
+        replacement: "        if let (Some(bytes), Some(room)) = (grown.filter(|_| full), self.origin.room()) {",
+        integration: &["storage_limit::a_large_statement_begun_under_the_limit_stays_within_it"],
+        unit: &[],
+    },
+    Mutation {
+        name: "room-chunk-unadmitted",
+        package: Package::Core,
+        breaks: "a large object's chunk is written before any look at the limit, so the files grow by a chunk past it",
+        file: "src/txn/lobs.rs",
+        original: "            if let Some(held) = tx.growing_bytes() {",
+        replacement: "            if let Some(held) = None::<u64> {",
+        integration: &["storage_limit::a_large_object_past_the_limit_is_refused_before_it_is_written"],
+        unit: &[],
+    },
+    Mutation {
+        name: "room-own-report-kept",
+        package: Package::Replication,
+        breaks: "a driver keeps its own report sent back to it as a member's, judging its own room twice and by an older count",
+        file: "replication/src/driver/room.rs",
+        original: "        if start != self.start {",
+        replacement: "        if true {",
+        integration: &[],
+        unit: &["driver::room::tests::the_least_room_of_the_members_linked_is_kept"],
+    },
+    Mutation {
+        name: "room-told-once",
+        package: Package::Replication,
+        breaks: "a room unchanged is never told again, nor one changed, so the primary never hears a limit set after the first report",
+        file: "replication/src/driver/room.rs",
+        original: "        if since < REPORT_TICKS {",
+        replacement: "        if true {",
+        integration: &["limits::a_backup_short_of_room_has_the_primary_refuse_until_its_limit_is_raised"],
+        unit: &["driver::room::tests::a_room_is_told_as_it_changes_and_again_unchanged"],
+    },
+    Mutation {
+        name: "room-least-untold",
+        package: Package::Replication,
+        breaks: "the room the members told is never given the database, so the primary takes a change a backup has no room for",
+        file: "replication/src/driver/room.rs",
+        original: "        db.hold_group(least);",
+        replacement: "        drop(least);",
+        integration: &["limits::a_backup_short_of_room_has_the_primary_refuse_until_its_limit_is_raised"],
+        unit: &[],
     },
     Mutation {
         name: "room-commit-unadmitted",

@@ -131,7 +131,12 @@ within the limit. The reserve is what a checkpoint may write before it
 frees anything, twice the side files and the buffer pool, as its capture
 and its copy into the data file both hold them, and the catalog and a
 segment of the log. So the work that frees room still runs as the files
-near the limit.
+near the limit. A transaction that may add is admitted again at each
+record it holds, and a large object's chunk before it is written, so
+only the pages written back between two of those checks go unchecked.
+They are at most the pool and one row's pages, which the reserve's
+second count of the pool covers. A member of a group also fits what the
+others told of their room (D1483).
 
 ## 9.4 Two forms of file
 

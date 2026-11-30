@@ -3,13 +3,15 @@
 //! opens, after a crash too. A change that would pass STORAGE.MAX_BYTES is
 //! refused with SQLSTATE 53100 while reads go on, a DELETE and a DROP are
 //! still taken, and a checkpoint still runs. The limit is raised and
-//! lowered as the database runs.
+//! lowered as the database runs. One large statement stays within it, and
+//! a large object is refused before it is written.
 
 use std::path::Path;
 
 use turborel::db::{Database, OpenOptions, Opened, Session};
 use turborel::error::{Code, SqlError};
 use turborel::params::Params;
+use turborel::value::lob::Lob;
 use turborel::value::{DataType, Value};
 
 use crate::common::{Scratch, after_crash, number, rows, small_pool};
@@ -246,5 +248,31 @@ fn a_large_statement_begun_under_the_limit_stays_within_it() {
     assert!(after > limit - reserve - 3 * 1024 * 1024, "it wrote as it ran");
     s.rollback().unwrap();
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM T"), Ok(vec!["0".to_owned()]), "undone");
+    drop((s, db));
+}
+
+/// Verifies: [DESIGN] RULES.md D1482, a large object admitted before it is
+/// written. With the files and the reserve 64 KiB under the limit, an
+/// INSERT of a BLOB of 1 MiB is refused with SQLSTATE 53100 at its first
+/// chunk of 256 KiB, before the chunk is written, so the files grow by
+/// less than a chunk.
+#[test]
+fn a_large_object_past_the_limit_is_refused_before_it_is_written() {
+    let scratch = Scratch::new("storage-lob");
+    let dir = scratch.path("db");
+    let (db, _) = open(&dir);
+    define(&db);
+    let s = db.session("APP");
+    s.run("CREATE TABLE L (K INTEGER, B BLOB)").unwrap();
+    s.commit().unwrap();
+    db.checkpoint().unwrap();
+    let before = walked(&dir);
+    db.set_setting("STORAGE.MAX_BYTES", &number(i128::from(before + reserve(&dir) + 64 * 1024))).unwrap();
+    let p = s.prepare("INSERT INTO L VALUES (1, ?)").unwrap();
+    let e = s.execute_prepared(&p, &[Value::Lob(Lob::of_octets(&vec![7; 1 << 20]))]).unwrap_err();
+    assert_eq!(e.sqlstate().to_string(), "53100", "{e}");
+    let grown = walked(&dir) - before;
+    assert!(grown < 64 * 1024, "{grown} bytes written, a chunk among them");
+    s.rollback().unwrap();
     drop((s, db));
 }

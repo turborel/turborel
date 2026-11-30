@@ -23,8 +23,9 @@ The SQLCODE says the kind of failure. These are the common ones.
   ([Conflicts](06-transactions.md#conflicts)).
 - -917, a statement the transaction's state refuses, as a change in a
   READ ONLY transaction or in a database made read only (SQLSTATE 25006).
-- -918, a resource spent, the memory budget or the database's storage
-  limit (SQLSTATE 53100), so the change is refused while queries go on
+- -918, a resource spent, the memory budget or the storage limit of the
+  database or of a member of its group (SQLSTATE 53100), so the change
+  is refused while queries go on
   ([A storage limit](../operator/03-databases.md#a-storage-limit)).
 
 The SQLSTATE is the standard's code of the condition.

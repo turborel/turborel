@@ -951,7 +951,7 @@ as the core of its verification approach (§8).
 | D1480 | A database's bytes on disk are counted by one walk as it opens and kept as its file manager changes its files |
 | D1481 | DATABASE.READ_ONLY refuses every change a session asks for with SQLSTATE 25006, and leaves maintenance running |
 | D1482 | STORAGE.MAX_BYTES refuses a change that adds past it with SQLSTATE 53100, keeping a reserve derived from a checkpoint's steps |
-| D1483 | A backup applies what its group commits past its own limit, and the read-only switch is logged so every member holds it |
+| D1483 | Each member tells the group its room, so the primary refuses a change a member has no room for, and the read-only switch is logged so every member holds it |
 | D1484 | SERVER_READ_ONLY reports the switch, and `Database::bytes_on_disk` gives the count to what reads it |
 
 ### The project
@@ -31014,9 +31014,11 @@ write and the reserve stay within the limit. Only when they would pass
 it are the data file's free pages taken off, as the pager fills them
 before it grows the file. A statement that may add is admitted as it
 begins, an INSERT, an UPDATE, a MERGE, a definition and a statement of
-an index or a user, and its transaction is noted growing. Each run of
-its records written before its commit is then admitted for its bytes,
-and so is its commit for the records it still holds. A refusal is
+an index or a user, and its transaction is noted growing. Each record
+it then holds is admitted for every byte it holds, so each run of its
+records written before its commit is admitted before it is written, and
+so is its commit for the records it still holds. A chunk of a large
+object is admitted before it is written. A refusal is
 SQLCODE -918 with SQLSTATE 53100. Class 53 begins with a digit, which
 the standard leaves to the implementation [ISO/IEC 9075-2:2023 §24.1],
 so GET DIAGNOSTICS gives its class origin as Turborel's. A DELETE,
@@ -31026,16 +31028,58 @@ checkpoint has taken them, nor are the operator's statements of D1481.
 The limit is read from the settings as they are published, so a change
 by SET DATABASE holds for the next statement, raised or lowered.
 
-#### D1483. A backup applies what its group commits past its own limit, and the read-only switch is logged so every member holds it
+The reserve also bounds what a statement writes past the limit between
+two of its admissions. The log writes nothing not admitted, as its runs
+and its commit are admitted before they are written and a checkpoint
+writes only records held, which were admitted, but for a new segment of
+at most LOG.SEGMENT_BYTES. A large object's chunk is admitted before it
+is written, and its object's header is within a page. Each page written
+back goes to a side file, which holds a page once however often it is
+written (D30). Those written back between two admissions were dirty in
+the pool at the first, at most STORAGE.POOL_BYTES, or made dirty by the
+one change between, the page of its row and, for each index, the pages
+its entry and a split write. Call those W. So the files pass what the
+first admission saw by at most the pool, W, a page and a segment. That
+admission left the reserve below the limit, and the reserve holds the
+pool twice and a segment. One pool and the segment cover their own
+terms, and the second pool covers W and the page. So one statement
+never takes the files past the limit while one row's pages fit in the
+pool, as a pool of any use holds them, and otherwise past it by no more
+than what those pages pass the pool by. Statements running at once
+are each admitted alone, so each may write its own such bytes.
+
+#### D1483. Each member tells the group its room, so the primary refuses a change a member has no room for, and the read-only switch is logged so every member holds it
 
 A backup applies its group's log through replay, not a session, so
 neither bound of D1481 and D1482 stops it. That is chosen. A backup
 refusing a change its group committed would hold other rows than its
-primary, and the group's members must hold the same. So a backup's own
-STORAGE.MAX_BYTES, a node setting never logged, holds for the changes it
-takes once promoted, and an operator sets the same limit on every
-member. A backup past its limit still fills its disk, which then fails
-it as D57 says, and it serves again once it has room.
+primary, and the group's members must hold the same. So the limit is
+held across the group at the primary instead. Each member's
+STORAGE.MAX_BYTES is a node setting never logged, as each node's disk is
+its own.
+
+Each member's driver looks at its database's room each turn, the bytes
+its files hold less the free pages, its reserve and its limit, and tells
+them to every member in a frame of its own over the group's transport,
+the link its records and acknowledgments go by. The frame begins with
+0xF2, beside a state transfer's 0xF0 and 0xF1, which no consensus frame
+begins with, so the driver takes it before the consensus sees it. A
+room is told once it changes, at most once a tick, and again unchanged
+every VR heartbeat's ticks, so one lost is soon made good. Each driver
+keeps the last room each member told, and gives its database the least
+room among the members its transport links. A change is admitted only
+while it fits that room as well as its own, and is refused otherwise
+with the same SQLSTATE 53100. So the primary refuses a change before a
+member it sends its records to has no room for it. A member that stops
+reporting, crashed or cut off, is judged by the last room it told. A
+member's limit raised or lowered is told at the next tick, so the
+primary takes or refuses changes again as soon as it hears. Every
+member's room is judged, not a quorum's, as each is sent every record.
+A frame is the driver's own and the protocol stays at version 1.
+
+A backup whose limit was lowered before the primary heard of it still
+applies what the group commits, and its disk then fails it as D57 says
+if it fills. It serves again once it has room.
 
 DATABASE.READ_ONLY is the database's setting, logged as a setting is,
 so every member applies it at the same place in the log and a backup

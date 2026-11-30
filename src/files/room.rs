@@ -51,11 +51,11 @@
 //! STORAGE.POOL_BYTES, W and a page beside a segment. The admission left
 //! the reserve, twice the side files and the pool, and the catalog and a
 //! segment, below the limit. That covers the pool and the segment once,
-//! and leaves the pool once more for W and the page. A change whose pages
-//! fit in the pool, as a pool of any useful size holds one row's pages,
-//! so never takes the files past the limit, and a change no matter how
-//! large never past the limit and its reserve. Each statement running at
-//! once may write its own such bytes, as each is admitted alone.
+//! and leaves the pool once more for W and the page. A change whose row's
+//! pages fit in the pool, as a pool of any useful size holds them, so
+//! never takes the files past the limit, and another past it by no more
+//! than what those pages pass the pool by. Each statement running at once
+//! may write its own such bytes, as each is admitted alone.
 //!
 //! \[DESIGN\] A database that is a member of a group is also bounded by
 //! the room the others report (RULES.md D1483, `Space`). Its driver

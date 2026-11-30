@@ -22,7 +22,8 @@ beginning with T is implementation-defined, and class TB is Turborel's
 own. So is every subclass that begins with T, as 01T01, 23T01 or 38T01,
 whatever its class. A class beginning with a digit from 5 to 9 is
 implementation-defined too, and Turborel uses class 53, of insufficient
-resources, alone, for 53100, a change past the database's storage limit.
+resources, alone, for 53100, a change past the database's storage limit
+or a member's of its group.
 These are extensions, and are not marked one by one.
 A SIGNAL statement may raise any SQLSTATE a program chooses.
 
@@ -309,7 +310,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 42000 | Syntax error or access rule violation: a statement breaks a rule of its form, its names, its types or its privileges, run directly or prepared alike; an exact numeric literal of more digits than the maximum precision, 38, or an approximate one beyond the range of DOUBLE PRECISION |
 | 44000 | With check option violation |
 | 45000 | Unhandled user-defined exception: a SIGNAL or RESIGNAL of a condition declared with no SQLSTATE that no handler handled |
-| 53100 | Insufficient resources: disk full, a change that would leave the database's files past STORAGE.MAX_BYTES, with the room its checkpoints keep |
+| 53100 | Insufficient resources: disk full, a change that would leave the database's files, or those of a member of its group of replicas, past STORAGE.MAX_BYTES, with the room its checkpoints keep |
 | 54061 | Program limit exceeded: a GRAPH_TABLE's search passed MAX_PATH_LENGTH, MAX_PATHS_PER_PARTITION or MAX_SEARCH_STATES (GRF-0061) |
 | TB910 | The Rust API was misused, or a defect, or a registered vector distance function that breaks its contract |
 | TB911 | Conflict with another transaction: the statement undone, the transaction going on |

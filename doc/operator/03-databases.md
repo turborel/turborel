@@ -378,8 +378,9 @@ after a crash too, and no statement walks the directory.
 
 A change that would leave the files past the limit is refused with
 SQLSTATE 53100, before the disk fills. An INSERT, an UPDATE, a MERGE, a
-definition and a long transaction's records as they are written are
-refused so, and so is a commit whose records would pass it. Queries go
+definition, each record of a long transaction as it is held and each
+chunk of a large object are refused so, and so is a commit whose records
+would pass it. Queries go
 on. A DELETE, TRUNCATE TABLE and a DROP are taken, and the room they free
 comes back once a checkpoint has taken them, as the data file's free
 pages are filled before it grows and the log behind the checkpoint is
@@ -395,6 +396,18 @@ go, rewrite the catalog, and begin a segment of the log. So the room
 kept is twice the side files and STORAGE.POOL_BYTES, and the catalog's
 files and LOG.SEGMENT_BYTES. A limit below what the files hold with that
 room refuses every change that adds.
+
+That room also bounds how far one statement can write past the limit
+between two of its checks, as its records and large objects are checked
+before they are written and only pages written back from the buffer pool
+are not. Those are at most the pool and the pages of one row, so while
+the pool holds a row's pages, as a pool of any use does, no statement
+takes the files past the limit.
+
+In a group of replicas each member tells the others the room its own
+limit leaves, and the primary refuses with the same SQLSTATE 53100 a
+change any member has no room for
+([Replication](09-replication.md)).
 
 The limit is the node's, and takes effect at once. Here it is set so low
 that the INSERT is refused, then lifted.
