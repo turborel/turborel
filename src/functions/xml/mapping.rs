@@ -237,7 +237,7 @@ fn mapped_into(v: &Value, t: &DataType, m: Mapping, depth: usize, out: &mut Stri
     if depth > MAX_MAPPED_DEPTH {
         return Err(SqlError::new(
             Code::Unsupported,
-            format!("[DESIGN] a value inside more than {MAX_MAPPED_DEPTH} others is beyond turborel's limits for §9.8's mapping"),
+            format!("[DESIGN] a value inside more than {MAX_MAPPED_DEPTH} others is beyond Turborel's limits for §9.8's mapping"),
         ));
     }
     // [GR1a] CAST (DV AS SQLT). A distinct type's value is its source's

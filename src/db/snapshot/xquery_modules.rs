@@ -18,7 +18,7 @@ use super::xml_schemas::corrupt;
 ///
 /// SQLCODE -916 if one's text no longer parses, or it depends on a module
 /// or a registered XML Schema that is not registered, which no catalog
-/// written by turborel holds.
+/// written by Turborel holds.
 pub(super) fn parse_all(catalog: &mut dyn Catalog) -> Result<()> {
     let pending: Vec<_> = catalog.xquery_modules().into_iter().filter(|m| m.module.is_none()).cloned().collect();
     for mut desc in pending {

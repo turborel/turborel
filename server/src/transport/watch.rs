@@ -1,7 +1,7 @@
 //! \[DESIGN\] A watch on a connection's peer (RULES.md D335). It is a copy
 //! of its socket, never read, only looked at. So the connection's task
 //! finds a client gone while a worker runs its statement, with the stream
-//! lent to the worker (`native.rs`), and has it cancelled (RULES.md D44).
+//! lent to the worker (`native.rs`), and has it canceled (RULES.md D44).
 //!
 //! A look peeks at the socket's next byte, taking nothing. No byte, as when
 //! the client closed its end, or an error, as when the connection was

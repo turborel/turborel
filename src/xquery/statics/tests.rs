@@ -61,7 +61,7 @@ fn untyped_content() -> Formal {
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQuery §5.2.3]
 /// [XQueryFS §4.1.1, §4.4, Appendix B.2] literals are of their types, and
 /// arithmetic is of the operator mapping's. A pair it has none of is a type
-/// error as the query is analysed, of no input.
+/// error as the query is analyzed, of no input.
 #[test]
 fn arithmetic_is_typed_as_analysed() {
     assert_eq!(alone("1 + 2.5 * 2"), "ok");
@@ -193,7 +193,7 @@ fn constructors_are_typed() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQuery §4.16] [EXTENSION] the option static-typing of
-/// turborel's namespace puts the Static Typing Feature in effect for its
+/// Turborel's namespace puts the Static Typing Feature in effect for its
 /// query, and none takes it out. A query of no such option is typed as
 /// it is evaluated.
 #[test]
@@ -413,15 +413,15 @@ fn prologs_and_clauses_are_typed() {
 }
 
 /// The variable whose presence makes `deep_queries_are_analysed_within_half_a_stack`
-/// analyse its query in this process. It marks the child process the test started.
+/// analyze its query in this process. It marks the child process the test started.
 const CHILD: &str = "TURBOREL_XQUERY_DEPTH_CHILD";
-/// The query the child analyses.
+/// The query the child analyzes.
 const CHILD_QUERY: &str = "TURBOREL_XQUERY_DEPTH_QUERY";
 /// Whether the child types it statically, `1` if so.
 const CHILD_TYPED: &str = "TURBOREL_XQUERY_DEPTH_TYPED";
 
 /// Verifies: [DESIGN] RULES.md R-CF-6, D106: the deepest query the parser
-/// takes, of each shape, is analysed and, in a second run, statically
+/// takes, of each shape, is analyzed and, in a second run, statically
 /// typed within half of a thread's default stack. It has a context item so
 /// each path is typed. Each runs in a child process this test starts, as a
 /// stack overflow aborts the process it happens in. So an overflow fails

@@ -1,4 +1,4 @@
-//! turborel is a relational database system. Its language is ANSI
+//! Turborel is a relational database system. Its language is ANSI
 //! X3.135-1986, "Database Language SQL" (adopted as FIPS PUB 127), as
 //! extended by ISO/IEC 9075:1992 and ISO/IEC 9075:2023. They are one
 //! language, and the newer wins where they differ (D32).
@@ -83,10 +83,10 @@ pub mod xquery;
 /// The manual's chapter on embedding the database (`doc/client/`), whose
 /// examples run as its doc tests (RULES.md R-DOC-8).
 #[cfg(doctest)]
-#[doc = include_str!("../doc/client/03-embedding.md")]
+#[doc = include_str!("../doc/client/06-embedding.md")]
 pub struct EmbeddedLibraryChapter;
 
-/// The version of turborel, every crate of it at once (VERSIONING.md).
+/// The version of Turborel, every crate of it at once (VERSIONING.md).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// This release's codename (VERSIONING.md). A release that marks a

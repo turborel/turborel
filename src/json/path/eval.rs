@@ -52,7 +52,7 @@ impl Path {
     /// 2202V, 2202W, 2202X, 2202Y, 2202Z, 2203B or 22038 as the General
     /// Rules raise them, or the error of a cast or an arithmetic operation
     /// the path does; SQLCODE -900 of a `datetime()` of a string of more
-    /// digits of a second's fraction than turborel's maximum.
+    /// digits of a second's fraction than Turborel's maximum.
     pub fn evaluate(&self, context: &Item, variables: &[(String, Vec<Item>)]) -> Result<Vec<Item>> {
         self.check_variables(&variables.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>())?;
         self.evaluate_checked(context, variables)

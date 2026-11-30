@@ -35,7 +35,7 @@ it.
 
 ## PRIVILEGES
 
-Only the database's owner, or any user of a database with none.
+The database's owner alone, or any user of a database with no owner.
 
 ## ERRORS
 
@@ -77,9 +77,10 @@ OK
 
 ## STANDARD
 
-An extension. No part of SQL loads programs of other parties.
+An extension: no part of SQL loads programs of other parties.
 
 ## SEE ALSO
 
 [CREATE EXTENSION](create-extension.md),
-[ALTER EXTENSION](alter-extension.md)
+[ALTER EXTENSION](alter-extension.md),
+[Packages](../../client/09-plugins-packages.md)

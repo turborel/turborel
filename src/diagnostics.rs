@@ -248,9 +248,9 @@ pub enum Event {
     },
     /// \[DESIGN\] A server stopping went past SERVER.SHUTDOWN_TIMEOUT_MS, or
     /// was told to stop again. The statements its sessions ran were
-    /// cancelled, its connections closed, and their sessions rolled back.
+    /// canceled, its connections closed, and their sessions rolled back.
     StopHurried {
-        /// The sessions whose statements were cancelled.
+        /// The sessions whose statements were canceled.
         sessions: u64,
     },
     /// \[DESIGN\] A server's listener failed to take a connection, as

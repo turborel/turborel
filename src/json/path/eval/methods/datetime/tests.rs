@@ -60,7 +60,7 @@ fn datetime_of_what_is_no_datetime_string_is_an_error() {
 }
 
 /// Verifies: [DESIGN] RULES.md D18: a string of more digits of the
-/// second's fraction than 6, turborel's maximum, is SQLCODE -900.
+/// second's fraction than 6, Turborel's maximum, is SQLCODE -900.
 #[test]
 fn datetime_of_too_fine_a_fraction_is_beyond_limits() {
     assert_eq!(run("lax $.datetime()", "\"12:00:00.1234567\"").unwrap_err().sqlcode(), -900_i32);

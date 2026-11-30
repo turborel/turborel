@@ -137,7 +137,7 @@ pub(super) fn too_long(n: usize, most: usize) -> SqlError {
     SqlError::new(
         Code::Unsupported,
         format!(
-            "[DESIGN] the XML value is beyond turborel's limits: an XML index's key of it has {n} octets, past the {most} this database's page size holds (RULES.md D18, D106)"
+            "[DESIGN] the XML value is beyond Turborel's limits: an XML index's key of it has {n} octets, past the {most} this database's page size holds (RULES.md D18, D106)"
         ),
     )
 }

@@ -1,5 +1,5 @@
 //! Real databases in the deterministic simulator (RULES.md D57). Each VR
-//! replica has the crate's driver over a turborel database kept in files.
+//! replica has the crate's driver over a Turborel database kept in files.
 //! The database follows its replica's log through the core's `Standby`
 //! seam, and serves SQL while its replica is primary. It is opened again in
 //! place once deposed, and from its last checkpoint once crashed. After

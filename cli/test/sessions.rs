@@ -133,7 +133,7 @@ fn a_file_is_run() {
 
 /// Verifies: [DESIGN] RULES.md D46. Typed statements are prompted for, a
 /// statement's rest by a prompt of its own. A failure does not end what is
-/// typed, nor does a statement cancelled. Standard input not typed is read
+/// typed, nor does a statement canceled. Standard input not typed is read
 /// without prompts.
 #[test]
 fn typed_statements_are_prompted_for() {

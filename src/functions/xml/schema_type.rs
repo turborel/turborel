@@ -7,7 +7,7 @@
 //! are those `functions/xml/cast.rs` states. A type's annotations [§9.5
 //! GR8a vii and the like] are not made, nor written in XMLMAP's XML Schema
 //! documents. Two choices are new. \[GR8a ii\] The mapping of a character
-//! set to Unicode, CSM, is the identity, as turborel's strings are
+//! set to Unicode, CSM, is the identity, as Turborel's strings are
 //! Unicode. So it is homomorphic and MAXCSL is N. CHARACTER(n) has the
 //! length n. Of a length in OCTETS a character string has the maxLength n,
 //! as its characters are fewer than its octets. The pattern of a time zone

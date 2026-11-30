@@ -323,7 +323,7 @@ impl Txn {
 
     /// Marks the current statement's changes undone in the log, if it wrote
     /// any. If that cannot be written, the log would show changes that were
-    /// cancelled as made, so the transaction can then only roll back.
+    /// canceled as made, so the transaction can then only roll back.
     pub(super) fn statement_undone(&self) {
         let from = lock_builtin(&self.state).statement_from.take();
         self.undone_from(from, "a statement's changes were undone but could not be logged as undone");
@@ -332,7 +332,7 @@ impl Txn {
     /// Drops the records held from `from`, a place undone to. It holds the
     /// record that cancels those from it already written, if any. So a
     /// place whose records were all held leaves none (`txn/pending.rs`). If
-    /// that cannot be done, the log would show changes that were cancelled
+    /// that cannot be done, the log would show changes that were canceled
     /// as made. So the transaction can then only roll back, for the reason
     /// `why`.
     pub(super) fn undone_from(&self, from: Option<LogPos>, why: &'static str) {

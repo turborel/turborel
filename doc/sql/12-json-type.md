@@ -8,7 +8,12 @@ a variable and a parameter can be of type JSON. JSON text, a character
 string, is its input and output form. The SQL/JSON functions of
 [Value Expressions](04-expressions.md#sqljson) take a value of JSON
 wherever they take JSON text, and the simplified accessor reads members
-and elements with the period and brackets of the path language.
+and elements with the period and brackets of
+the path language ([The SQL/JSON Path Language](11-json-path.md)). For an introduction with complete
+examples, read the [JSON Guide](../data/03-json.md).
+
+The examples on this page are run in order, by the user ANN, in its
+schema.
 
 ## Syntax
 
@@ -79,7 +84,7 @@ turborel: SQLCODE -301 (SQLSTATE 22037): two members of a JSON object have the k
 ------------------------------------------
  {"buyer":"Bob","items":[],"paid":false}
 (1 row)
-turborel: SQLCODE -103 (SQLSTATE 42000): CAST of NUMERIC(1,0) to JSON is not valid [ISO/IEC 9075-2:2023 §6.13 SR5, SR6, SR7, SR8, SR12] (at character 7)
+turborel: SQLCODE -103 (SQLSTATE 42000): CAST of NUMERIC(1,0) to JSON is not valid [ISO/IEC 9075-2:2023 §6.13 SR7, SR12, SR14, SR15] (at character 7)
 ```
 
 ## Reading values
@@ -129,11 +134,11 @@ NULL ON ERROR, a value of JSON. A last method that gives an SQL type,
 JSON_VALUE RETURNING that type instead.
 
 A name after a column is an identifier, so a regular one is in upper
-case. Write `DOC."buyer"` for the key buyer. A quoted string, `.*`,
+case, and `DOC."buyer"` reads the key buyer. A quoted string, `.*`,
 `[*]`, `last` and `to` are read as the path language writes them, keys
 in the case written. A `.*` that ends an item of a select list, before
-a comma, AS or FROM, is SQL's all fields reference of a row instead.
-Write the chain on after it, or start it with a quoted key, to read a
+a comma, AS or FROM, is SQL's all fields reference of a row instead. A
+chain written on after it, or started with a quoted key, reads a
 document's members there.
 
 ```sql
@@ -185,9 +190,33 @@ SELECT PAID, COUNT(*) FROM (SELECT DOC."paid" AS PAID FROM ORDERS) AS P
 (3 rows)
 ```
 
+## The json index method *(extension)*
+
+```
+CREATE INDEX <index name> ON <table name> ( <column name> ) USING JSON
+    [ WITH ( <index option> [ { , <index option> }... ] ) ]
+```
+
+An index of the method `json` holds the paths and values of one
+column's documents, a column of type JSON or a character string column
+with no collation. A path is the chain of member names from the root,
+array steps dropped. The index finds the rows a JSON_EXISTS, a
+JSON_VALUE compared equal to a constant or a parameter, or a
+JSON_CONTAINS of the column holds of, where the call's other arguments
+are constants or parameters and it gives null or false on an error. It
+may find more rows than the call holds of, and each is checked by the
+whole WHERE clause, so it changes no result. JSON_CONTAINS(document,
+candidate) *(extension)* is true of a document that contains the
+candidate. Each member of an object is contained in the member of the
+same key, each element of an array in some element, and a scalar
+equals the candidate. Its options, JSON.PATHS_ONLY and JSON.MAX_DEPTH,
+are those of [CREATE INDEX](statements/create-index.md), and the
+[JSON Guide](../data/03-json.md#indexing) runs an index through its
+examples.
+
 ## Errors
 
-| SQLSTATE | SQLCODE | Cause |
+| SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 22032 | -301 | JSON ( ), CAST or a stored string of no JSON text; JSON_SERIALIZE or CAST to a string of a datetime scalar, which no JSON text holds |
 | 22037 | -301 | JSON ( ) WITH UNIQUE KEYS of an object with two members of one key |
@@ -201,4 +230,13 @@ JSON ( ) §6.40, JSON_SCALAR §6.41, JSON_SERIALIZE §6.37 and the
 simplified accessor §6.36, Features T860 to T864. FORMAT JSON written
 where it is implicit is T851. Comparison, grouping and ordering are
 §4.8.2 and §8.2, Features T879 to T882. CAST between JSON and character
-strings, and a string stored as JSON, are extensions.
+strings, a string stored as JSON, the `json` index method and
+JSON_CONTAINS are extensions.
+
+## See also
+
+[The SQL/JSON Path Language](11-json-path.md),
+[JSON_TABLE](13-json-table.md),
+[Value Expressions](04-expressions.md#sqljson),
+[CREATE INDEX](statements/create-index.md),
+[JSON Guide](../data/03-json.md)

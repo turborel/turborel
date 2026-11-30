@@ -157,7 +157,7 @@ pub(crate) type DescriptorColumns = Vec<(String, Option<DataType>)>;
 ///
 /// SQLCODE -103 if it raises an exception [SR12i] or leaves the status
 /// variable other than successful completion [SR12j]. SQLCODE -900 if it
-/// runs what turborel does not implement.
+/// runs what Turborel does not implement.
 fn described(
     (procedure, subqueries): (&Procedure, &dyn Subqueries),
     layout: &Layout,
@@ -165,7 +165,7 @@ fn described(
     area: &mut DataArea,
 ) -> Result<()> {
     invoke((procedure, Component::Describe), layout, arguments, (area, subqueries)).map_err(|e| {
-        // What turborel does not implement is refused as such,
+        // What Turborel does not implement is refused as such,
         // SQLCODE -900, not as a rule the invocation breaks.
         if e.code == Code::Unsupported {
             return e;

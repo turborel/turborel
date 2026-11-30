@@ -143,7 +143,7 @@ impl Parser {
     }
 
     /// The `VersionNum` [XML §2.8 \[24\], \[26\]], 1.0 or 1.1, the versions
-    /// turborel reads.
+    /// Turborel reads.
     fn version_number(&mut self) -> Result<Version> {
         let value = self.pseudo_attribute("[XML §2.8 [24]]")?;
         match value.as_str() {

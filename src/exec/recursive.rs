@@ -14,7 +14,7 @@
 //!
 //! A work table is a list of held rows (`exec/held.rs`), spilled past
 //! MEMORY.WORK_BYTES, which every plan that reads it shares. Each is read
-//! only while the statement is not cancelled (RULES.md D44), and past
+//! only while the statement is not canceled (RULES.md D44), and past
 //! EXECUTOR.MAX_ITERATIONS iterations the query is refused (SQLCODE -918),
 //! as one with no finite fixpoint never ends [NOTE 322].
 
@@ -79,7 +79,7 @@ pub(super) fn recursive(plan: Plan, db: &Db, tx: TxId) -> RowIter {
         Fixpoint::Whole(plans) => whole(member, &plans, db, tx),
         Fixpoint::Delta { anchor, step, distinct } => delta((*anchor, &step), distinct, db, tx),
     };
-    // Each row read while the statement is not cancelled, as a work table's
+    // Each row read while the statement is not canceled, as a work table's
     // is, so a query reading the result many times, as a product does, stops.
     match found {
         Ok(rows) => Box::new(checked(rows.into_iter(), db.tx.stop_of(tx))),
@@ -88,7 +88,7 @@ pub(super) fn recursive(plan: Plan, db: &Db, tx: TxId) -> RowIter {
 }
 
 /// The rows of the work table `plan`, each read while the statement of
-/// `tx` is not cancelled.
+/// `tx` is not canceled.
 pub(super) fn work_table(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     let Plan::WorkTable { rows: Some(rows), .. } = plan else { return failed(broken("a work table is read outside its recursive query")) };
     let mut place = 0_usize;

@@ -28,8 +28,8 @@ function of a kind the group lacks, as CREATE TRANSFORM checks one.
 DROP drops the group's function of a kind, and leaves the function
 itself.
 
-ALTER TRANSFORM runs within the session's transaction, as other
-definitions do.
+ALTER TRANSFORM runs within the session's transaction, so ROLLBACK
+undoes it.
 
 ## RULES
 
@@ -37,6 +37,7 @@ definitions do.
    type.
 2. ADD adds a function of a kind the group has none of.
 3. DROP drops a function of a kind the group has.
+4. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
@@ -48,6 +49,7 @@ The owner of the type, who needs EXECUTE on each function added.
 |---|---|---|
 | 42000 | -103 | A rule above is broken, or a function added breaks a rule of CREATE TRANSFORM |
 | 42000 | -104 | Its user does not own the type, or lacks EXECUTE on a function |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 
@@ -89,4 +91,5 @@ ISO/IEC 9075-2:2023 §11.68 to §11.70, Feature S241. See
 
 ## SEE ALSO
 
-[CREATE TRANSFORM](create-transform.md), [DROP TRANSFORM](drop-transform.md)
+[CREATE TRANSFORM](create-transform.md), [DROP TRANSFORM](drop-transform.md),
+[SET TRANSFORM GROUP](set-transform-group.md)

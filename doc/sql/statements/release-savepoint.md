@@ -21,12 +21,11 @@ transaction, and commit or roll back with it.
 
 ## RULES
 
-The savepoint must have been established, by [SAVEPOINT](savepoint.md),
-at the current savepoint level and in the current transaction. With no
-transaction active there is none.
-
-RELEASE SAVEPOINT may be a statement of a compound statement or of the
-body of a procedure or function, but not of a trigger's action.
+1. The savepoint was established, by [SAVEPOINT](savepoint.md), at the
+   current savepoint level and in the current transaction. With no
+   transaction active there is none.
+2. RELEASE SAVEPOINT may be a statement of a compound statement or of
+   the body of a procedure or function, but not of a trigger's action.
 
 ## PRIVILEGES
 

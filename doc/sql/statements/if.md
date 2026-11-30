@@ -18,8 +18,8 @@ IF: run statements if a condition is true
 <statement list> ::= { <SQL procedure statement> ; }...
 ```
 
-THEN, ELSE and END are key words. IF and ELSEIF are read as words, not
-key words.
+THEN, ELSE and END are key words. IF and ELSEIF are
+[non-reserved words](../../appendix/b-key-words.md).
 
 ## DESCRIPTION
 

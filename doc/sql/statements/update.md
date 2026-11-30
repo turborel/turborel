@@ -77,11 +77,12 @@ of the positioned form as well
 
 The positioned form, WHERE CURRENT OF a cursor, of a cursor named by
 an extended name too ([ALLOCATE CURSOR](allocate-cursor.md)), runs only
-in a program that embeds Turborel ([DECLARE CURSOR](declare-cursor.md)).
+in a program, through the [embedded library](../../client/06-embedding.md)
+([DECLARE CURSOR](declare-cursor.md)).
 
 A query reads the rows the statement changed as a table, written OLD
 TABLE, NEW TABLE or FINAL TABLE around the statement
-([Data Change Delta Tables](../24-delta-tables.md)).
+([Data Change Delta Tables](../25-delta-tables.md)).
 
 ## RULES
 
@@ -243,16 +244,16 @@ OK
 
 ISO/IEC 9075:1992 §13.10, the `<update statement: searched>`, and
 X3.135-1986 §8.12. FOR PORTION OF is ISO/IEC 9075-2:2023 §14.14 SR7a
-and §15.14 GR12, Feature T181. NULL and DEFAULT as an `<update source>` are SQL-92's
-[§13.9]. The values identity columns and generated columns take are
+and §15.14 GR12, Feature T181. NULL and DEFAULT as an `<update source>`
+are SQL-92's [ISO/IEC 9075:1992 §13.9]. The values identity columns and generated columns take are
 ISO/IEC 9075-2:2023 §14.15 SR5 and §15.14. An `<update target>` of an
 element is ISO/IEC 9075-2:2023's [§14.15 SR11, GR10b, §15.5 GR3b].
 WITH's XML options are ISO/IEC 9075-14:2006 draft §14.6 and §14.7,
-Features X082 and X132. TB911 is this implementation's own.
+Features X082 and X132. TB911 is Turborel's own.
 
 ## SEE ALSO
 
 [INSERT](insert.md), [DELETE](delete.md), [CREATE TRIGGER](create-trigger.md),
 [DECLARE CURSOR](declare-cursor.md), [SET TRANSACTION](set-transaction.md),
 [Changing Data](../../user/05-changing-data.md),
-[Data Change Delta Tables](../24-delta-tables.md)
+[Data Change Delta Tables](../25-delta-tables.md)

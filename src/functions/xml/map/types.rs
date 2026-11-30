@@ -135,7 +135,7 @@ pub(super) fn named(t: &DataType, catalog: &str, depth: usize) -> Result<Option<
     if depth > MAX_TYPE_NESTING {
         return Err(SqlError::new(
             Code::Unsupported,
-            format!("[DESIGN] a type nested more than {MAX_TYPE_NESTING} deep is beyond turborel's limits for §9.4's mapping"),
+            format!("[DESIGN] a type nested more than {MAX_TYPE_NESTING} deep is beyond Turborel's limits for §9.4's mapping"),
         ));
     }
     Ok(match t {

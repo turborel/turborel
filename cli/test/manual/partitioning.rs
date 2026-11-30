@@ -11,5 +11,5 @@ fn the_partitioning_examples_run_as_printed() {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION ANN").unwrap();
     let mut ann = Client::of(&db, "ANN");
-    assert!(ann.page("sql/23-partitioning.md") > 0, "the chapter shows its examples' output");
+    assert!(ann.page("sql/24-partitioning.md") > 0, "the chapter shows its examples' output");
 }

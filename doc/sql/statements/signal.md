@@ -22,7 +22,7 @@ SIGNAL: raise a condition
 ```
 
 SQLSTATE, VALUE and SET are key words. SIGNAL and the item names are
-read as words, not key words.
+[non-reserved words](../../appendix/b-key-words.md).
 
 ## DESCRIPTION
 

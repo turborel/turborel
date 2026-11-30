@@ -20,13 +20,12 @@ SET CONNECTION makes the connection named, or the default connection,
 current, and the statements that follow run in its session. The
 connection current before stays, dormant, with its session and what it
 holds kept. That is its temporary tables' rows, its settings and its
-prepared statements. The
-client runs it, as it does [CONNECT](connect.md).
+prepared statements. The client runs it, as it does
+[CONNECT](connect.md).
 
 ## RULES
 
-1. The current connection has no transaction active. COMMIT or
-   ROLLBACK first.
+1. The current connection has no transaction active.
 2. The connection is established.
 
 ## PRIVILEGES
@@ -40,7 +39,7 @@ None.
 | 0A001 | -900 | The current connection's transaction is active |
 | 08003 | -919 | There is no such connection |
 | 42000 | -102 | The name is not a character string literal |
-| 0A000 | -900 | Run by a session of an embedded database |
+| 0A000 | -900 | Run through the embedded library |
 
 ## EXAMPLES
 

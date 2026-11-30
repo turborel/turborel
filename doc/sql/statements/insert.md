@@ -53,7 +53,7 @@ among them. The columns of a table's system-time period take the
 transaction timestamp and the highest value of their type, whatever is
 given them.
 
-OVERRIDING and SYSTEM are non-reserved words.
+OVERRIDING and SYSTEM are [non-reserved words](../../appendix/b-key-words.md).
 
 The query is evaluated in full before any row is inserted, so a query
 that reads the table inserted into sees none of the rows it inserts. An
@@ -74,7 +74,7 @@ An updatable view over such a view runs its trigger the same way.
 
 A query reads the rows the statement changed as a table, written OLD
 TABLE, NEW TABLE or FINAL TABLE around the statement
-([Data Change Delta Tables](../24-delta-tables.md)).
+([Data Change Delta Tables](../25-delta-tables.md)).
 
 The query may read another statement's rows the same way, as the one
 table reference of its FROM clause, and that statement runs first.
@@ -85,10 +85,11 @@ transactions wait to write the table until its transaction ends, and
 builds each such index whole from its rows as it ends. A table with a
 trigger, a foreign key or an assertion over it builds no index so.
 Such an INSERT into a table of the column store that holds no row yet
-to be frozen, and sets COLUMNSTORE.LOAD to GROUPS, or leaves it as
-DEFAULT and has no index, no constraint but NOT NULL and no large object
-column, is a load too, and
-writes its rows straight into frozen groups, which other transactions
+to be frozen, whose table option COLUMNSTORE.LOAD
+([Appendix G](../../appendix/g-table-options.md)) is GROUPS, or is
+DEFAULT and the table has no index, no constraint but NOT NULL and no
+large object column, is a load too, and writes its rows straight into
+frozen groups, which other transactions
 see once it commits. If it builds no index, it takes no lock alone, so
 several such loads at once each write their own groups.
 
@@ -235,4 +236,4 @@ Features X082 and X132.
 [UPDATE](update.md), [DELETE](delete.md), [SELECT](select.md),
 [CREATE TABLE](create-table.md), [CREATE TRIGGER](create-trigger.md),
 [Changing Data](../../user/05-changing-data.md),
-[Data Change Delta Tables](../24-delta-tables.md)
+[Data Change Delta Tables](../25-delta-tables.md)

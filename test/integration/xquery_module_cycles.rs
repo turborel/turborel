@@ -83,7 +83,7 @@ fn a_cycle_of_namespaces_is_refused_4_11() {
 
 /// Verifies: [EXTENSION] RULES.md D106. ALTER XQUERY MODULE is refused,
 /// SQLCODE -103, when a module importing the module, or a view keeping it,
-/// would no longer analyse or bind with the new text, as of a function
+/// would no longer analyze or bind with the new text, as of a function
 /// they call taken away or a namespace changed; a text they still bind
 /// with is taken, and they read it; LOCATION, if written, replaces the
 /// module's; ROLLBACK undoes it; a name of no module is -103.

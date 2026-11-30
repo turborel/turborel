@@ -155,8 +155,8 @@ turborel: SQLCODE -921 (SQLSTATE 33000): no SQL descriptor area 'STAFF' is alloc
 ## STANDARD
 
 ISO/IEC 9075:1992 §17.5, of the descriptor areas of §17.1. SQL-92 makes
-it no `<directly executable statement>` [§20.1], and direct SQL takes it as
-a statement of this implementation's. SQL-86 has no dynamic SQL. TYPE
+it no `<directly executable statement>` [ISO/IEC 9075:1992 §20.1], and
+direct SQL takes it as an extension. SQL-86 has no dynamic SQL. TYPE
 set to 60, BINARY, sets LENGTH 1 [ISO/IEC 9075-2:2023 §20.5 GR4c iii 3],
 and set to 26, DECFLOAT, PRECISION 34 [GR4c iii 8]. LEVEL, DEGREE,
 CARDINALITY and the codes 19 and 50 are of §20.1 SR3 to SR6 and §20.5

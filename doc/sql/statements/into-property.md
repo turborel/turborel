@@ -16,7 +16,7 @@ INTO PROPERTY: write a graph algorithm's result to a column of the vertices' tab
 ```
 
 The invocation is that of a function of GRAPH_ALGO, as
-[Graph Algorithms](../21-graph-algorithms.md#syntax) writes it, without
+[Graph Algorithms](../22-graph-algorithms.md#syntax) writes it, without
 an AS clause.
 
 ## DESCRIPTION
@@ -61,7 +61,7 @@ transaction, so ROLLBACK undoes the column added and the values written.
 3. The table has a key column, the one named or a primary key of one
    column, and the key column is a column of it.
 4. The algorithm's arguments follow the rules of
-   [Graph Algorithms](../21-graph-algorithms.md).
+   [Graph Algorithms](../22-graph-algorithms.md).
 5. A column added follows the rules of [ALTER TABLE](alter-table.md),
    and the MERGE those of [MERGE](merge.md).
 
@@ -80,7 +80,7 @@ added.
 | 25006 | -917 | The transaction is READ ONLY |
 
 The other errors of a run, of its arguments, its memory and its
-cancelling, are those of [Graph Algorithms](../21-graph-algorithms.md#errors).
+canceling, are those of [Graph Algorithms](../22-graph-algorithms.md#errors).
 
 ## EXAMPLES
 
@@ -115,11 +115,10 @@ so the row of eve keeps the null value of the column just added.
 
 ## STANDARD
 
-The `<into property statement>` is the graph implementation standard's
-§18, as [Graph Algorithms](../21-graph-algorithms.md#standard) says.
-It is Turborel's *(extension)*, and no part of ISO/IEC 9075.
+An extension, Turborel's own and in no SQL standard, as
+[Graph Algorithms](../22-graph-algorithms.md#standard) says.
 
 ## SEE ALSO
 
-[Graph Algorithms](../21-graph-algorithms.md), [MERGE](merge.md),
+[Graph Algorithms](../22-graph-algorithms.md), [MERGE](merge.md),
 [ALTER TABLE](alter-table.md), [CREATE PROPERTY GRAPH](create-property-graph.md)

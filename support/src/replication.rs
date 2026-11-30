@@ -2,7 +2,7 @@
 //! replica's journal, and a group of replicas whose frames and journal
 //! writes a test carries out step by step, so each step of a protocol can
 //! be shown. There is also a deterministic simulator (`sim`). It runs a
-//! group, its databases modelled or real turborel databases, through
+//! group, its databases modeled or real Turborel databases, through
 //! faults at random from a seed, and checks it throughout.
 //!
 //! Each replica's consensus is driven as the crate's contract says a driver

@@ -82,7 +82,7 @@ impl ScalarFunction for IsNormalized {
                 let Some(octets) = lob.bounded(most)? else {
                     return Err(SqlError::new(
                         Code::Unsupported,
-                        format!("[DESIGN] IS NORMALIZED of a large object of more than {CHUNK_OCTETS} octets is beyond turborel's limits"),
+                        format!("[DESIGN] IS NORMALIZED of a large object of more than {CHUNK_OCTETS} octets is beyond Turborel's limits"),
                     ));
                 };
                 return String::from_utf8(octets)

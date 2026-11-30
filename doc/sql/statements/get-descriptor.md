@@ -45,10 +45,17 @@ of it, the result's row type, or a table argument's partitioning or
 ordering. Of an ordering, SORT_DIRECTION is 1 of ASC and -1 of DESC,
 and NULL_ORDERING is 1 of NULLS FIRST and -1 of NULLS LAST.
 
-GET DESCRIPTOR copies COUNT, TOP_LEVEL_COUNT, KEY_TYPE, or fields of the item descriptor area of
-the number given, from 1, into parameters. An item beyond COUNT is no
-data, SQLSTATE 02000, its targets unchanged. A field never set reads as
-0, or the empty string, and DATA as the null value.
+GET DESCRIPTOR copies COUNT, TOP_LEVEL_COUNT, KEY_TYPE, or fields of
+the item descriptor area of the number given, from 1, into parameters.
+An item beyond COUNT is no data, SQLSTATE 02000, its targets unchanged.
+A field never set reads as 0, or the empty string, and DATA as the null
+value.
+
+A statement that puts a row into an area's items, EXECUTE or FETCH
+INTO SQL DESCRIPTOR, casts each value to its item's type, with
+INDICATOR 0 and DATA the value, or INDICATOR -1 of the null value, and
+sets RETURNED_LENGTH and RETURNED_OCTET_LENGTH of a CHARACTER VARYING
+or BINARY VARYING value.
 
 The fields of an item, of a dynamic parameter or a column, as
 [DESCRIBE](describe.md) sets them:
@@ -112,7 +119,7 @@ The codes of DATETIME_INTERVAL_CODE are these:
 | 12 | | HOUR TO SECOND |
 | 13 | | MINUTE TO SECOND |
 
-GET DESCRIPTOR runs only in a program that embeds Turborel, through
+GET DESCRIPTOR runs only in a program, through the [embedded library](../../client/06-embedding.md)'s
 `Session::execute`. Its targets are parameters, and direct SQL has none.
 
 ## RULES
@@ -163,11 +170,16 @@ s.execute("SET DESCRIPTOR 'ROW' VALUE 1 INDICATOR = -1", &mut p)?;
 Refused, then:
 
 ```
-GET DESCRIPTOR 'ROW' VALUE 1 TEXT = DATA    -301 (22002): INDICATOR is negative, and DATA is got without it [ISO/IEC 9075:1992 §17.4 GR5]
-GET DESCRIPTOR 'ROW' VALUE 1 MY_ID = DATA   -301 (22005): NUMERIC(9,0) does not match the type the item describes [ISO/IEC 9075:1992 §17.4 GR2, §17.1 SR2]
-GET DESCRIPTOR 'ROW' VALUE 4 N = TYPE       -921 (07009): item 4 is not of 1 to 3, the area's occurrences [ISO/IEC 9075:1992 §17.4 GR3]
-GET DESCRIPTOR 'ROW' VALUE 1 WHAT = TYPE    -103 (42000): the target of TYPE is not of its type [ISO/IEC 9075:1992 §17.4 SR3, Table 17]
-GET DESCRIPTOR 'NO_ROW' N = COUNT           -921 (33000): no SQL descriptor area 'NO_ROW' is allocated [ISO/IEC 9075:1992 §17.4 GR1]
+GET DESCRIPTOR 'ROW' VALUE 1 TEXT = DATA
+turborel: SQLCODE -301 (SQLSTATE 22002): INDICATOR is negative, and DATA is got without it [ISO/IEC 9075:1992 §17.4 GR5]
+GET DESCRIPTOR 'ROW' VALUE 1 MY_ID = DATA
+turborel: SQLCODE -301 (SQLSTATE 22005): NUMERIC(9,0) does not match the type the item describes [ISO/IEC 9075:1992 §17.4 GR2, §17.1 SR2]
+GET DESCRIPTOR 'ROW' VALUE 4 N = TYPE
+turborel: SQLCODE -921 (SQLSTATE 07009): item 4 is not of 1 to 3, the area's occurrences [ISO/IEC 9075:1992 §17.4 GR3]
+GET DESCRIPTOR 'ROW' VALUE 1 WHAT = TYPE
+turborel: SQLCODE -103 (SQLSTATE 42000): the target of TYPE is not of its type [ISO/IEC 9075:1992 §17.4 SR3, Table 17]
+GET DESCRIPTOR 'NO_ROW' N = COUNT
+turborel: SQLCODE -921 (SQLSTATE 33000): no SQL descriptor area 'NO_ROW' is allocated [ISO/IEC 9075:1992 §17.4 GR1]
 ```
 
 ## STANDARD

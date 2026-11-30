@@ -12,15 +12,14 @@ RETURN: give the value of an SQL-invoked function
 <return statement> ::= RETURN { <value expression> | NULL }
 ```
 
-RETURN is read as a word, not a key word.
+RETURN is a [non-reserved word](../../appendix/b-key-words.md).
 
 ## DESCRIPTION
 
 RETURN is the body of a function defined by
 [CREATE FUNCTION](create-function.md), or a statement of a body that is
-a program ([BEGIN](begin.md)), where it ends the function's execution
-there. Its value, evaluated with the
-function's parameters as its arguments give them, is stored in the
+a compound statement ([BEGIN](begin.md)), where it ends the function's
+execution there. Its value, evaluated with the function's parameters as its arguments give them, is stored in the
 function's result type and is the value of the invocation. RETURN NULL
 gives a null of the result type.
 
@@ -69,8 +68,8 @@ turborel: SQLCODE -103 (SQLSTATE 42000): a <return statement> shall be contained
 
 ## STANDARD
 
-ISO/IEC 9075-2:2023 §16.2, Feature T321-05, and in a program ISO/IEC
-9075-4:2006 draft §11.2. SQL-86 and SQL-92 have no RETURN.
+ISO/IEC 9075-2:2023 §16.2, Feature T321-05, and in a compound statement
+ISO/IEC 9075-4:2006 draft §11.2. SQL-86 and SQL-92 have no RETURN.
 
 ## SEE ALSO
 

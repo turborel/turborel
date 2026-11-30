@@ -75,7 +75,7 @@ impl Staged {
 
     /// [ISO/IEC 9075-2:2023 §17.8 GR3d] Cancels its changes from the
     /// `kept`th on, and makes the definitions again on `published` with
-    /// those before. Returns what the cancelled ones made, to be discarded.
+    /// those before. Returns what the canceled ones made, to be discarded.
     ///
     /// # Errors
     ///

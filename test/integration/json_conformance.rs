@@ -168,7 +168,7 @@ fn path_exceptions_from_sql_9_46() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.34 GR2d ii 3, GR3c ii 2; §10.11 GR4b
-/// ii 4, GR5g] past turborel's limit of 2^20 elements or members a
+/// ii 4, GR5g] past Turborel's limit of 2^20 elements or members a
 /// constructed array is 2203D and an object 2203E. 1025 rows paired make
 /// 1,050,625.
 #[test]

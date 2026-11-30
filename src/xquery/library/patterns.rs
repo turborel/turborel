@@ -1,5 +1,5 @@
 //! The functions on strings that use pattern matching [XQueryFO §7.6]:
-//! `fn:matches`, `fn:replace` and `fn:tokenize`, by turborel's matcher of
+//! `fn:matches`, `fn:replace` and `fn:tokenize`, by Turborel's matcher of
 //! XQuery regular expressions (`regex.rs`, RULES.md D61) in the dialect of
 //! [XQueryFO §7.6.1] (`Regex::xquery`). In it a newline is a line feed
 //! alone, and the flags are `s`, `m`, `i` and `x` [XQueryFO §7.6.1.1].

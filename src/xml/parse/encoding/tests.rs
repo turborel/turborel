@@ -62,8 +62,8 @@ fn declared_encodings() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.16 GR6a] [XML §4.3.3] a text
 /// in an 8-bit encoding that declares UTF-16 is refused as octets not of
-/// the encoding declared, which turborel reads. That is a regression test,
-/// for it was refused as an encoding turborel does not read.
+/// the encoding declared, which Turborel reads. That is a regression test,
+/// for it was refused as an encoding Turborel does not read.
 #[test]
 fn an_8_bit_text_declaring_utf_16_is_not_in_it() {
     for name in ["UTF-16", "utf-16be", "UTF-16LE"] {

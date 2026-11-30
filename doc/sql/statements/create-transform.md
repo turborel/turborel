@@ -28,8 +28,8 @@ exchange the type's values through them. Turborel has neither, so its
 values cross to a client whole, and the groups are kept, described and
 chosen by SET TRANSFORM GROUP for the programs that read them.
 
-CREATE TRANSFORM runs within the session's transaction, as other
-definitions do. INFORMATION_SCHEMA.TRANSFORMS shows the groups.
+CREATE TRANSFORM runs within the session's transaction, so ROLLBACK
+undoes it. INFORMATION_SCHEMA.TRANSFORMS shows the groups.
 
 ## RULES
 
@@ -43,6 +43,7 @@ definitions do. INFORMATION_SCHEMA.TRANSFORMS shows the groups.
    the type.
 4. The functions are DETERMINISTIC and modify no SQL data, and the two
    of a group trade the type with compatible predefined types.
+5. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
@@ -54,6 +55,7 @@ The owner of the type, who needs EXECUTE on each function.
 |---|---|---|
 | 42000 | -103 | A rule above is broken |
 | 42000 | -104 | Its user does not own the type, or lacks EXECUTE on a function |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 
@@ -93,4 +95,5 @@ ISO/IEC 9075-2:2023 §11.67, Feature S241. See
 ## SEE ALSO
 
 [ALTER TRANSFORM](alter-transform.md), [DROP TRANSFORM](drop-transform.md),
-[SET TRANSFORM GROUP](set-transform-group.md)
+[SET TRANSFORM GROUP](set-transform-group.md),
+[CREATE TYPE](create-type.md)

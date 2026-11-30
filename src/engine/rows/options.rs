@@ -265,12 +265,12 @@ pub(super) fn declared(defaults: TableOptions) -> Vec<TableOption> {
         TableOption::new(
             (OUT_OF_LINE, Kind::Integer { min: 0, max: 1_i128 << 30_i32 }, whole(defaults.out_of_line.unwrap_or(0))),
             Rebuild::Yes,
-            "Values of varying width longer than this, in bytes, are kept out of their row's record; 0 for a quarter of a page.",
+            "Values of varying width longer than this, in bytes, are kept out of their row's record. Zero means a quarter of a page.",
         ),
         TableOption::new(
             (SAMPLE, Kind::Integer { min: 1, max: 1_000_000 }, whole(stats.sampling.values)),
             Rebuild::No,
-            "The most values of each column the statistics sample, a character string by its first 64 characters, a binary string its first 64 octets.",
+            "The most values of each column the statistics sample, a character string by its first 64 characters, a binary string its first 64 octets, a geometry by its envelope.",
         ),
         TableOption::new(
             (BUCKETS, Kind::Integer { min: 1, max: 10_000 }, whole(stats.sampling.buckets)),
@@ -318,7 +318,7 @@ fn columns_declared(cols: Columns) -> Vec<TableOption> {
         columns_option(
             FREEZE_ROWS,
             (0, i128::from(i64::MAX), whole(cols.freeze_rows)),
-            "The rows committed past the last group after which a table of the column store freezes them; 0 for COLUMNSTORE.GROUP_ROWS.",
+            "The rows committed past the last group after which a table of the column store freezes them. Zero means COLUMNSTORE.GROUP_ROWS.",
         ),
         columns_option(
             FREEZE_DELAY,
@@ -328,12 +328,12 @@ fn columns_declared(cols: Columns) -> Vec<TableOption> {
         TableOption::new(
             (REWRITE_FRACTION, Kind::Number { min: 0.0_f64, max: 1.0_f64 }, Value::Approx(cols.rewrite_fraction)),
             Rebuild::No,
-            "The share of a frozen group's rows changed, deleted or added to, past which a table of the column store writes the group again with them; 0 for never.",
+            "The share of a frozen group's rows changed, deleted or added to, past which a table of the column store writes the group again with them. Zero means never.",
         ),
         TableOption::new(
             (COMPRESSION, Kind::Choice(COMPRESSIONS), Value::Char(if cols.compress { AUTO } else { NONE }.into())),
             Rebuild::No,
-            "Whether a table of the column store compresses the chunks of the groups it freezes from then on: AUTO, each in the encoding that takes fewest bytes; NONE, its values as they are.",
+            "Whether a table of the column store compresses the chunks of the groups it freezes from then on, each in the encoding that takes fewest bytes by AUTO, or its values as they are by NONE.",
         ),
         TableOption::new(
             (ORDER, Kind::Columns { most: MOST_ORDER }, Value::Char(String::new().into())),
@@ -348,7 +348,7 @@ fn columns_declared(cols: Columns) -> Vec<TableOption> {
         TableOption::new(
             (LAYOUT, Kind::Choice(LAYOUTS), Value::Char(if cols.pax { PAX } else { COLUMNS }.into())),
             Rebuild::No,
-            "How a table of the column store lays out the groups it freezes: COLUMNS, each column's values on pages of their own, so a scan of a few columns reads only theirs; PAX, each page a range of rows, a chunk of each column on it, so a row read whole reads one page. Groups frozen before are written again so in the background.",
+            "How a table of the column store lays out the groups it freezes. COLUMNS puts each column's values on pages of their own, so a scan of a few columns reads only theirs. PAX makes each page a range of rows, a chunk of each column on it, so a row read whole reads one page. Groups frozen before are written again so in the background.",
         ),
     ]
     .into_iter()
@@ -363,7 +363,7 @@ fn skipping_declared(cols: Columns) -> Vec<TableOption> {
         TableOption::new(
             (IMPRINTS, Kind::Choice(SWITCH), Value::Char(if cols.imprints { ON } else { OFF }.into())),
             Rebuild::No,
-            "Whether a table of the column store keeps, of the groups it freezes from then on, imprints of each column of exact numbers, datetimes or character strings: of each 64 rows, the bins of the group's values they fall in, so a comparison, IN or LIKE prefix skips stretches of rows that cannot match within 1024; ON or OFF.",
+            "Whether a table of the column store keeps, of the groups it freezes from then on, imprints of each column of exact numbers, datetimes or character strings, of each 64 rows the bins of the group's values they fall in, so a comparison, IN or LIKE prefix skips stretches of rows that cannot match within 1024; ON or OFF.",
         ),
         TableOption::new(
             (SKETCH, Kind::Columns { most: MOST_ORDER }, Value::Char(String::new().into())),
@@ -373,7 +373,7 @@ fn skipping_declared(cols: Columns) -> Vec<TableOption> {
         TableOption::new(
             (LOAD, Kind::Choice(LOADS), Value::Char(load_name(cols.load).into())),
             Rebuild::No,
-            "How a load into a table of the column store holding no row past its groups writes its rows: TREE, through the table's tree, frozen into groups in the background as any rows; GROUPS, each batch straight as a frozen group, seen by others once its transaction commits, on the load's own time; DEFAULT, as GROUPS if the table has no index, no constraint but NOT NULL and no large object column, else as TREE.",
+            "How a load into a table of the column store holding no row past its groups writes its rows. TREE writes them through the table's tree, frozen into groups in the background as any rows. GROUPS writes each batch straight as a frozen group, seen by others once its transaction commits, on the load's own time. DEFAULT writes as GROUPS if the table has no index, no constraint but NOT NULL and no large object column, else as TREE.",
         ),
     ]
 }

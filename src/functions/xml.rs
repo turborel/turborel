@@ -52,7 +52,7 @@ pub struct XmlParse {
 fn too_long() -> SqlError {
     SqlError::new(
         Code::Unsupported,
-        format!("[DESIGN] the XML value is beyond turborel's limits: its text is longer than {MAX_INPUT} octets"),
+        format!("[DESIGN] the XML value is beyond Turborel's limits: its text is longer than {MAX_INPUT} octets"),
     )
 }
 

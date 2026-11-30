@@ -44,7 +44,7 @@ EXECUTE GQL: run a GQL request on a graph *(extension)*
 
 ## DESCRIPTION
 
-EXECUTE GQL runs a request of ISO/IEC 39075 (GQL) on the graph it
+EXECUTE GQL runs a request of GQL [ISO/IEC 39075:2024] on the graph it
 names, or on the session's GQL graph, and returns the rows of its
 RETURN. GQL_TABLE is a table of a query, read in a FROM clause as any
 table is. The graph is a property graph over tables, one of node and
@@ -58,8 +58,9 @@ of, LET adds a value, and FOR adds a row for each element of a list.
 CALL joins the rows of an inline procedure, which sees the variables
 its scope names, or of a table function. An inline procedure that
 writes runs once for each row of the binding table, rows of equal
-values each their own. RETURN projects the table,
-grouping by its items that call no aggregate if one does. NEXT feeds a
+values each their own. RETURN projects the table, grouping by its items
+that call no aggregate if one does. GROUP BY names returned items that
+call no aggregate, and a name of any other is SQLCODE -103. NEXT feeds a
 statement's rows to the next. A set operator combines statements by
 their columns' names, and OTHERWISE gives the right's rows only if the
 left has none.
@@ -85,7 +86,8 @@ with edges unless DETACH deletes them too. A procedure that writes
 runs under a savepoint, so it writes all or nothing, and its writes are
 the transaction's, which ROLLBACK undoes.
 
-A session whose setting SESSION.LANGUAGE is GQL reads each statement
+A session whose setting
+[SESSION.LANGUAGE](../../appendix/c-settings.md) is GQL reads each statement
 its client sends as a GQL request, but SET, on the graph SESSION SET
 GRAPH names. SESSION SET SCHEMA, SESSION SET TIME ZONE, SESSION RESET
 and SESSION CLOSE set and reset the session, and START TRANSACTION,
@@ -210,13 +212,13 @@ OK
 
 ## STANDARD
 
-ISO/IEC 39075:2024 (GQL) defines the requests. EXECUTE GQL, GQL_TABLE
-and the setting SESSION.LANGUAGE are Turborel's, of its property graph
-implementation standard (§9). A query is translated to SQL clause by
-clause, as Francis et al. show it can be, and a procedure that writes
-runs its clauses in order (RULES.md D144).
+[ISO/IEC 39075:2024] defines the requests. EXECUTE GQL, GQL_TABLE and
+the setting SESSION.LANGUAGE are extensions. A procedure that writes
+runs its clauses in order.
 
 ## SEE ALSO
 
 [CREATE GRAPH](create-graph.md), [CREATE PROPERTY GRAPH](create-property-graph.md),
-[SET](set-setting.md)
+[SET](set-setting.md), [Property Graphs](../21-property-graphs.md),
+[Graph Compatibility Syntax](../23-graph-compatibility.md),
+[Graph Guide](../../data/06-graphs.md)

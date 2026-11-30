@@ -62,7 +62,7 @@ impl Binder<'_> {
     /// SR7]; SQLCODE -103 if it names a variable no argument has \[SR4\], an
     /// operand's or the returned type is not one the operator takes, or a
     /// DEFAULT is not cast to the returned type; -900 of a binary string's
-    /// JSON text, or a value or a type turborel does not implement here.
+    /// JSON text, or a value or a type Turborel does not implement here.
     pub(super) fn json_operator(&self, j: &JsonOperator, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         // [§9.16 SR1g, SR1h, SR1al] each a potential source of
         // non-determinism, which a constraint does not contain; an index's

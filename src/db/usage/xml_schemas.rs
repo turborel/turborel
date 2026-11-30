@@ -1,6 +1,6 @@
 //! \[EXTENSION\] USAGE on a registered XML Schema, granted and revoked
 //! [ISO/IEC 9075-14:2006 draft §4.7.1]. Part 14 leaves how to the
-//! implementation. turborel grants and revokes it as ISO/IEC 9075-2:2023
+//! implementation. Turborel grants and revokes it as ISO/IEC 9075-2:2023
 //! does USAGE on a sequence generator [§12.2, §12.3, §12.7], by GRANT and
 //! REVOKE USAGE ON XML SCHEMA.
 //!

@@ -64,7 +64,7 @@ fn beyond(what: &str, most: &str) -> SqlError {
     SqlError::new(
         Code::Unsupported,
         format!(
-            "[DESIGN] {what} inside an array, a multiset, a row or a structured value is beyond turborel's limits: its row holds one of at most {most} (RULES.md D79, D106)"
+            "[DESIGN] {what} inside an array, a multiset, a row or a structured value is beyond Turborel's limits: its row holds one of at most {most} (RULES.md D79, D106)"
         ),
     )
 }

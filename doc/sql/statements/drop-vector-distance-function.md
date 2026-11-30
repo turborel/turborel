@@ -28,15 +28,20 @@ the session's transaction, so ROLLBACK undoes it.
 1. The function exists, and its user owns its schema.
 2. With RESTRICT, no view, constraint, trigger or routine calls
    VECTOR_DISTANCE by it. With CASCADE, what does is dropped too.
+3. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
-The user owns the function's schema.
+The function's schema is its user's.
 
 ## ERRORS
 
-As [DROP ROUTINE](drop-routine.md)'s. Under RESTRICT, a definition
-that names the function is SQLSTATE 42000 (SQLCODE -103).
+| SQLSTATE | SQLCODE | When |
+|---|---|---|
+| 42000 | -102 | No `<drop behavior>` is written |
+| 42000 | -103 | There is no such function, or a rule above is broken |
+| 42000 | -104 | Its user does not own the function's schema |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 
@@ -55,9 +60,9 @@ turborel: SQLCODE -301 (SQLSTATE 22000): unknown metric or distance function CHE
 
 ## STANDARD
 
-DROP VECTOR DISTANCE FUNCTION is an extension.
+An extension: no standard defines a distance function of vectors.
 
 ## SEE ALSO
 
 [CREATE VECTOR DISTANCE FUNCTION](create-vector-distance-function.md),
-[DROP ROUTINE](drop-routine.md)
+[DROP ROUTINE](drop-routine.md), [Vectors](../14-vectors.md)

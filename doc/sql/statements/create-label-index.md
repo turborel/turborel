@@ -40,7 +40,7 @@ table's key columns.
 
 ## RULES
 
-1. The session has no transaction open. COMMIT or ROLLBACK first.
+1. The session has no transaction open.
 2. The graph exists, and an alias written is that of one of its element
    tables of the kind written (GRF-0012).
 3. Each table indexed is a base table, and its user owns the table's
@@ -73,7 +73,7 @@ INSERT INTO PERSON VALUES (1, 'Ada'), (2, 'Bo');
 INSERT INTO PLACE VALUES (1, 'Oslo');
 INSERT INTO VISIT VALUES (1, 1, 1);
 CREATE PROPERTY GRAPH TRIPS
-    VERTEX TABLES (PERSON LABEL TRAVELLER PROPERTIES (NAME), PLACE LABEL CITY PROPERTIES (NAME))
+    VERTEX TABLES (PERSON LABEL TRAVELER PROPERTIES (NAME), PLACE LABEL CITY PROPERTIES (NAME))
     EDGE TABLES (VISIT SOURCE KEY (WHO) REFERENCES PERSON (ID)
         DESTINATION KEY (PLACE_ID) REFERENCES PLACE (ID) LABEL VISITED NO PROPERTIES);
 COMMIT;
@@ -108,12 +108,13 @@ OK
 ```
 
 The graph's three tables each have a label index. The vertices not
-labelled CITY are found in the bitmaps of the labels, the travellers.
+labeled CITY are found in the bitmaps of the labels, the travelers.
 
 ## STANDARD
 
-The property graph implementation standard has no such statement, so
-it is an extension (RULES.md D149).
+An extension: SQL/PGQ [ISO/IEC 9075-16:2023] has no index of a
+property graph's labels. See
+[CONFORMANCE.md](../../../CONFORMANCE.md#property-graphs).
 
 ## SEE ALSO
 

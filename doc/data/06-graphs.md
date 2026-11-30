@@ -1,6 +1,6 @@
-# Graphs
+# Graph Guide
 
-[Specialized Data](README.md)
+[Contents](README.md)
 
 A bank keeps its accounts and the transfers between them in two tables,
 and wants to follow money as it moves. It asks who sent to whom, along
@@ -8,7 +8,9 @@ which paths, and by the shortest or cheapest. This guide presents the
 tables as a property graph, matches patterns of accounts and transfers
 with GRAPH_TABLE, finds paths of several transfers, and indexes the
 transfers so the search follows them quickly. The
-[reference](../sql/20-property-graphs.md) gives every rule.
+[reference](../sql/21-property-graphs.md) gives every rule, and
+[CREATE PROPERTY GRAPH](../sql/statements/create-property-graph.md) the
+statement that presents the tables.
 
 ## The accounts and transfers
 
@@ -39,7 +41,7 @@ OK
 
 The accounts are the vertices and the transfers the edges, each from
 the account its SRC names to the one its DST names. The keys are the
-tables' primary keys, and the ends their foreign keys:
+tables' primary keys, and the ends their foreign keys.
 
 ```sql
 CREATE PROPERTY GRAPH BANK
@@ -62,13 +64,15 @@ OK
 ```
 
 The graph is ENFORCED, its keys and ends declared constraints, so as it
-committed TRANSFER was given an adjacency index *(extension)*, and a search follows a
-transfer from either account without a join.
+committed TRANSFER was given an adjacency index *(extension)*, and a
+search follows a transfer from either account without a join
+([CREATE ADJACENCY INDEX](../sql/statements/create-adjacency-index.md)).
 
 ## Patterns
 
 A pattern names accounts in parentheses and transfers in brackets
-between them. Who sent money to a blocked account, and how much:
+between them. This one finds who sent money to a blocked account, and how
+much.
 
 ```sql
 SELECT * FROM GRAPH_TABLE (BANK
@@ -87,7 +91,7 @@ SELECT * FROM GRAPH_TABLE (BANK
 
 A quantifier follows several transfers. ANY SHORTEST keeps a path of
 fewest transfers from each start to each end, and a set function of the
-transfer variable reads the path's transfers in order:
+transfer variable reads the path's transfers in order.
 
 ```sql
 SELECT * FROM GRAPH_TABLE (BANK
@@ -103,7 +107,7 @@ SELECT * FROM GRAPH_TABLE (BANK
 ```
 
 TRAIL keeps every path that repeats no transfer, here each round trip
-from Mike's account back to it, by its transfers' count:
+from Mike's account back to it, by its transfers' count.
 
 ```sql
 SELECT * FROM GRAPH_TABLE (BANK
@@ -121,7 +125,7 @@ SELECT * FROM GRAPH_TABLE (BANK
 ```
 
 ANY CHEAPEST *(extension)* keeps the path of least cost, here of the smallest
-transfers' sum:
+transfers' sum.
 
 ```sql
 SELECT * FROM GRAPH_TABLE (BANK
@@ -139,8 +143,8 @@ SELECT * FROM GRAPH_TABLE (BANK
 ## Each account
 
 A GRAPH_TABLE reads the tables before it, so each account may have its
-own pattern. The accounts each sends to directly, and those that send
-to none, of a LEFT JOIN:
+own pattern. Here a LEFT JOIN gives the accounts each one sends to
+directly, and would keep an account that sends to none.
 
 ```sql
 SELECT A.OWNER, G.TO_OWNER
@@ -161,3 +165,19 @@ SELECT A.OWNER, G.TO_OWNER
  Scott                | Mike
 (6 rows)
 ```
+
+The [reference](../sql/21-property-graphs.md) gives every pattern and
+path rule. [Graph Algorithms](../sql/22-graph-algorithms.md) runs
+algorithms such as ranking and community detection over a table of
+edges, and
+[Graph Compatibility Syntax](../sql/23-graph-compatibility.md) gives
+other forms of the same queries. A graph of its own, apart from tables,
+is made by [CREATE GRAPH](../sql/statements/create-graph.md) and queried
+in GQL by [EXECUTE GQL](../sql/statements/execute-gql.md).
+
+## See also
+
+[Property Graphs](../sql/21-property-graphs.md),
+[Graph Algorithms](../sql/22-graph-algorithms.md),
+[CREATE PROPERTY GRAPH](../sql/statements/create-property-graph.md) and
+[CREATE ADJACENCY INDEX](../sql/statements/create-adjacency-index.md).

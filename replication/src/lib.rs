@@ -1,4 +1,4 @@
-//! \[EXTENSION\] Replication for turborel (RULES.md D57). A database's log,
+//! \[EXTENSION\] Replication for Turborel (RULES.md D57). A database's log,
 //! catalog and durable files are kept on several replicas, as opaque bytes.
 //!
 //! Replication orders, stores and moves bytes it never decodes. What a
@@ -35,7 +35,7 @@
 //!             Systems", PODC 1988, pp. 8-17
 //! ```
 //!
-//! Where turborel departs from \[VRR\], the code says so, with the reason.
+//! Where Turborel departs from \[VRR\], the code says so, with the reason.
 
 mod consensus;
 pub mod driver;

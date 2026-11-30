@@ -321,7 +321,7 @@ impl State {
 
     /// A transaction, as `begin`, that waits for locks as `beginning` says,
     /// its session's own setting, if it has one, reads as it says, and is
-    /// cancelled by its session's stop. It begins from `kept`, its
+    /// canceled by its session's stop. It begins from `kept`, its
     /// session's origin, if that is this snapshot's, else from a new one
     /// kept there in its place (RULES.md D844).
     pub(crate) fn begin_waiting(&self, beginning: Beginning, kept: &mut Option<Arc<Origin>>) -> Txn {

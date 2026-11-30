@@ -1,7 +1,7 @@
 //! \[DESIGN\] A session's statements run, one at a time, in the order
 //! given (RULES.md D46), each a `<direct SQL statement>` [ISO/IEC
 //! 9075:1992 §20.1], its rows shown as they come, its failure told and the
-//! run gone on. A run not typed stops at a cancelled statement, or with
+//! run gone on. A run not typed stops at a canceled statement, or with
 //! STOP_ON_ERROR at the first that fails. Any run stops once the
 //! connection is lost. A file `--import` names has its rows imported, in
 //! its turn among the statements (RULES.md D59). Lines may hold backslash
@@ -250,7 +250,7 @@ fn run_with_clock<'a, S: Statements + ?Sized>(
     shell.end()
 }
 
-/// Whether `failure` is of a statement cancelled (RULES.md D44).
+/// Whether `failure` is of a statement canceled (RULES.md D44).
 fn cancelled(failure: &Failure) -> bool {
     failure.sqlcode == SqlError::new(Code::Cancelled, "").sqlcode()
 }

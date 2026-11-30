@@ -83,7 +83,7 @@ fn a_context_item_that_is_no_json_text_is_an_exception() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.14 SR1] the context item
 /// is a string: of another type, SQLCODE -103; a binary string, whose
-/// encodings turborel does not implement, SQLCODE -900; a character large
+/// encodings Turborel does not implement, SQLCODE -900; a character large
 /// object longer than one chunk, SQLCODE -900; none is an exception
 /// condition.
 #[test]

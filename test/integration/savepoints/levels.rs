@@ -166,5 +166,5 @@ fn a_body_cancels_no_definition_its_caller_runs_on() {
     assert_eq!(refused.code, turborel::error::Code::Unsupported, "{refused:?}");
     a.run("INSERT INTO U VALUES (1)").unwrap();
     a.run("ROLLBACK TO SAVEPOINT S").unwrap();
-    assert_eq!(crate::common::rows(&a, "SELECT K FROM U"), Err(turborel::error::Code::SyntaxRule), "U cancelled");
+    assert_eq!(crate::common::rows(&a, "SELECT K FROM U"), Err(turborel::error::Code::SyntaxRule), "U canceled");
 }

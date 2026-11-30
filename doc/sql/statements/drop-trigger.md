@@ -75,4 +75,5 @@ triggers.
 
 ## SEE ALSO
 
-[CREATE TRIGGER](create-trigger.md)
+[CREATE TRIGGER](create-trigger.md), [DROP TABLE](drop-table.md),
+[DROP VIEW](drop-view.md)

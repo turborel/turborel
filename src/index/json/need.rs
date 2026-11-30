@@ -12,7 +12,7 @@
 //!   ends the chain, so what follows asks nothing more.
 //! * JSON_VALUE(doc, chain) = v asks for the value at the chain, of a
 //!   returned type whose cast keeps its value (`CHARACTER VARYING` of
-//!   turborel's greatest length, BOOLEAN). Of another type it asks for the
+//!   Turborel's greatest length, BOOLEAN). Of another type it asks for the
 //!   node.
 //! * JSON_CONTAINS(doc, candidate) asks for each scalar of the candidate at
 //!   its member chain, and each empty array or object's node.

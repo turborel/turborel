@@ -7,7 +7,7 @@ starts a project with `turborel extension new`, builds and tests it with
 cargo, packs it into a package file with `turborel extension pack`, and
 installs that file into a server's plug-in directory. The plug-in is
 written in Rust on the plug-in SDK, the crate `turborel-plugin`
-([Plug-ins](04-plugins.md)). Turborel has no registry, so the package
+([Plug-ins](07-plugins.md)). Turborel has no registry, so the package
 file is what the author hands to operators, by whatever means they
 share files.
 
@@ -54,13 +54,13 @@ than once, as `--kind aggregate --kind metric`. It takes `scalar`,
 `collation`, `system-table`, `xquery`, `type`, `engine`,
 `index-method`, `credentials`, `diagnostics` and `language`, and the
 project then serves a small object of each ([Kinds of
-Plug-in](04-plugins-kinds.md)). The language cuts text at white space.
+Plug-in](10-plugins-kinds.md)). The language cuts text at white space.
 `--sdk DIR` makes the project depend on a Turborel source tree at DIR
 by path instead of on the release's crates.
 
 A host plug-in's project asks for host kinds alone, as a manifest
 declares host objects or an extension's, never both ([Host
-Plug-ins](04-plugins-host.md)). `--kind` takes `encoding`,
+Plug-ins](12-plugins-host.md)). `--kind` takes `encoding`,
 `hash-function`, `clock`, `log-storage`, `catalog-storage`, `spill`,
 `file-system`, `served-connections`, `listener`, `package-crypto`,
 `keyring`, `background-job`, `replica-transport`, `journal`,
@@ -103,14 +103,14 @@ cargo test
 
 A package file holds the manifest, the program, the files the manifest
 names and those under `doc/` and `data/`, each with its SHA-256 digest.
-The sources and anything else in the project are left out. Choose the
-license before packing. Put its text in `LICENSE` and its SPDX
+The sources and anything else in the project are left out. The license
+is chosen before packing, its text put in `LICENSE` and its SPDX
 expression in the manifest's LICENSE item. Packing warns of a manifest
 that declares no license, and refuses a LICENSE FILE that is not in the
 project.
 
 `--key` signs the package with a key `turborel extension keygen --out
-author.key` wrote. Give operators the public key it printed.
+author.key` wrote, and operators are given the public key it printed.
 
 ```
 $ turborel extension pack hello --key author.key --out hello-0.1.0.tbx
@@ -128,10 +128,12 @@ $ turborel extension install hello-0.1.0.tbx --set PLUGINS.DIRECTORIES=plugins -
 installed HELLO 0.1.0 from hello-0.1.0.tbx, license LicenseRef-Proprietary (text in LICENSE)
 ```
 
-A user then makes the extension in a database and calls its function.
+A user then makes the installed extension in a database with [CREATE
+EXTENSION](../sql/statements/create-extension.md) and calls its
+function.
 
 ```sql
-CREATE EXTENSION hello;
+CREATE EXTENSION HELLO;
 VALUES (TWICE(21));
 ```
 
@@ -156,5 +158,9 @@ SELECT PACKAGE_NAME, LICENSE, LICENSE_FILE FROM INFORMATION_SCHEMA.EXTENSION_PAC
 (1 row)
 ```
 
-[Packages](04-plugins-packages.md) tells how packages require one
-another, how a set is locked, and every command of `turborel extension`.
+## See also
+
+[Packages](09-plugins-packages.md) tells how packages require one
+another, how a set is locked, and every command of `turborel extension`
+([The command](09-plugins-packages.md#the-command)). [Plug-ins](07-plugins.md)
+gives the manifest, the protocol and the SDK's traits.

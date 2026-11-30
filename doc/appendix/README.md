@@ -1,6 +1,9 @@
 # Appendices
 
-Tables to look things up in.
+For anyone looking a thing up. The lettered appendices are tables of
+Turborel's codes, key words, settings, limits, choices, versions and
+table options. The glossary, unlettered, defines the words of the whole
+book.
 
 [Turborel Documentation](../README.md)
 

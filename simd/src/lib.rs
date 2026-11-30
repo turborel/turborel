@@ -1,4 +1,4 @@
-//! \[DESIGN\] Kernels on vector instructions for turborel (RULES.md D354,
+//! \[DESIGN\] Kernels on vector instructions for Turborel (RULES.md D354,
 //! D460, D570). The core forbids `unsafe` (R-SAFE-1), and intrinsics need
 //! it, so the kernels that run on them live in this crate. They are SSE2,
 //! AVX2 and AVX-512 on x86-64 (`x86/`) and NEON on AArch64 (`aarch64/`).

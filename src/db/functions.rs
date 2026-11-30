@@ -72,7 +72,7 @@ impl Database {
 
     /// \[EXTENSION\] Register a function a query of XQuery calls by its
     /// expanded QName and arity, or declares `external` [XQuery §3.1.5,
-    /// §4.15], in the library every query compiled from now on is analysed
+    /// §4.15], in the library every query compiled from now on is analyzed
     /// with (`xquery::XQueryFunction`); its settings declared under its
     /// local name, as `Configurable` declares them (RULES.md D36).
     ///

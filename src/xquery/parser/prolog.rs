@@ -3,7 +3,7 @@
 //! themselves: a setter or default namespace declared twice, a prefix
 //! declared twice or as `xml` [XQuery §4.3 to §4.13], a version or
 //! encoding not supported [XQuery §4.1], a function's parameter named
-//! twice [XQuery §4.15]. Imports are analysed with the static context
+//! twice [XQuery §4.15]. Imports are analyzed with the static context
 //! (`xquery/analyze/import.rs`, `xquery/analyze/modules.rs`).
 
 mod declarations;
@@ -16,7 +16,7 @@ use crate::xquery::error::{ErrorCode, xquery_error};
 use crate::xquery::keywords::{ENCODING, MODULE, NAMESPACE, VERSION, XQUERY};
 use crate::xquery::lexer::Sym;
 
-/// [XQuery §4.1] The version of XQuery turborel reads.
+/// [XQuery §4.1] The version of XQuery Turborel reads.
 const XQUERY_VERSION: &str = "1.0";
 /// [XQuery §4.3 to §4.13] The prefix `xmlns`, which no namespace
 /// declaration declares \[err:XQST0070\].

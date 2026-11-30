@@ -19,7 +19,9 @@ F01 to F98 to class 2F, SQL routine exception, and to class 01 for their
 warnings. Full-Text and Spatial each give 2FF01 to 2FF03 a meaning of its
 own, and the routine that raises one tells which part it is of. A class
 beginning with T is implementation-defined, and class TB is Turborel's
-own. A SIGNAL statement may raise any SQLSTATE a program chooses.
+own. So is every subclass that begins with T, as 01T01, 23T01 or 38T01,
+whatever its class. These are extensions, and are not marked one by one.
+A SIGNAL statement may raise any SQLSTATE a program chooses.
 
 | SQLSTATE | Condition |
 |---|---|
@@ -37,8 +39,8 @@ own. A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 01010 | Warning: column cannot be mapped: XMLMAP left out a column the user may read, whose type does not map to XML |
 | 01F01 | SQL/MM Spatial warning: invalid position: a method of a position given one outside the value, its result null |
 | 01F82 | SQL/MM Spatial warning: changing default measure may invalidate position expressions using this linear element |
-| 01T01 | Warning: the transaction active was rolled back by a Reset or a ChangeUser of the native protocol, told as a notice *(extension)* |
-| 01T02 | Warning: an optimizer rule of an extension was skipped, as it failed or gave a plan not valid; the statement was planned without it *(extension)* |
+| 01T01 | Warning: the transaction active was rolled back by a Reset or a ChangeUser of the native protocol, told as a notice |
+| 01T02 | Warning: an optimizer rule of an extension was skipped, as it failed or gave a plan not valid; the statement was planned without it |
 | 01W61 | Warning: a GRAPH_TABLE's search ended at a limit ON LIMIT TRUNCATE, its rows those of the paths found (GRF-0061) |
 | 02000 | No data |
 | 07000 | Dynamic SQL error |
@@ -166,11 +168,11 @@ own. A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 22W34 | Data exception: a CHEAPEST selector's COST of an edge that is negative or no number (GRF-0034) |
 | 23000 | Integrity constraint violation |
 | 23001 | Integrity constraint violation: restrict violation, a row deleted or re-keyed that a FOREIGN KEY of RESTRICT references |
-| 23T01 | Integrity constraint violation: no partition holds the row, of a partitioned table, or a partition's bound does not hold a row written to it or attached *(extension)* |
+| 23T01 | Integrity constraint violation: no partition holds the row, of a partitioned table, or a partition's bound does not hold a row written to it or attached |
 | 24000 | Invalid cursor state |
 | 25000 | Invalid transaction state |
 | 25001 | Invalid transaction state: active SQL-transaction, of SET ROLE |
-| 25006 | Invalid transaction state: read-only SQL-transaction, of TRUNCATE TABLE |
+| 25006 | Invalid transaction state: read-only SQL-transaction, of TRUNCATE TABLE and MERGE; other changes in a READ ONLY transaction are 25000 |
 | 26000 | Invalid SQL statement name |
 | 27000 | Triggered data change violation: a row changed twice by referential actions |
 | 27001 | Triggered data change violation: modify table modified by data change delta table, a referential action's change of the subject table of a FINAL TABLE |
@@ -312,12 +314,12 @@ own. A SIGNAL statement may raise any SQLSTATE a program chooses.
 | TB915 | A file could not be read, written or synced |
 | TB916 | Stored data failed its checksum or format |
 | TB918 | The memory budget is spent, a buffer pool has no frame free, or a recursive query takes more iterations than EXECUTOR.MAX_ITERATIONS |
-| TB920 | The statement was cancelled |
-| TBB01 | A backup or an archived segment failed its checksum or format, its object named *(extension)* |
-| TBB02 | A restore's recovery target is not among the records the backup and the archive hold *(extension)* |
-| TBD01 | A debugger's request its target's state does not allow: attached already, not paused, or no such breakpoint *(extension)* |
-| TBR01 | A session's REPLICATION.READ_AFTER names a log position the database did not apply within STATEMENT.TIMEOUT_MS *(extension)* |
-| TBR02 | A table of an engine that keeps its state outside the database's directory and log, as a plug-in's engine does, which no state transfer carries. It is refused as it is made in a replicated database, and the database is not exported, started as a replica or promoted while it holds one. SQLCODE -900 *(extension)* |
+| TB920 | The statement was canceled |
+| TBB01 | A backup or an archived segment failed its checksum or format, its object named |
+| TBB02 | A restore's recovery target is not among the records the backup and the archive hold |
+| TBD01 | A debugger's request its target's state does not allow: attached already, not paused, or no such breakpoint |
+| TBR01 | A session's REPLICATION.READ_AFTER names a log position the database did not apply within STATEMENT.TIMEOUT_MS |
+| TBR02 | A table of an engine that keeps its state outside the database's directory and log, as a plug-in's engine does, which no state transfer carries. It is refused as it is made in a replicated database, and the database is not exported, started as a replica or promoted while it holds one. SQLCODE -900 |
 
 An error of the rules of a statement's form, its names or its privileges
 is class 42, whether the statement is run directly or prepared, by
@@ -337,7 +339,7 @@ negative of an exception.
 | -104 | A privilege not held |
 | -201 | A constraint broken |
 | -301 | A data exception |
-| -401 | An exception a SIGNAL or RESIGNAL raised that no handler handled, its SQLSTATE the one signalled |
+| -401 | An exception a SIGNAL or RESIGNAL raised that no handler handled, its SQLSTATE the one signaled |
 | -501 | A cursor's state |
 | -811 | Cardinality |
 | -900 | Valid SQL Turborel does not process |
@@ -351,24 +353,16 @@ negative of an exception.
 | -917 | An invalid transaction state |
 | -918 | The memory budget spent, a buffer pool with every frame held, or a recursive query past its iterations |
 | -919 | A connection exception |
-| -920 | The statement cancelled |
+| -920 | The statement canceled |
 | -921 | A dynamic SQL error |
 | -922 | A commit in doubt: whether it committed is known once the database is opened again |
-
-The classes come from ISO/IEC 9075-2:2023 §24.1, whose Table 40 has one
-class, 42, of syntax error or access rule violation, and from
-ISO/IEC 9075:1992 §22.1, Table 23, of the other classes. The SQL/MM
-Spatial conditions are those of ISO/IEC 13249-3:2016 (DIS) §22,
-Table 16. SQLCODE comes from X3.135-1986 §4.10.1, which leaves the negative
-numbers of exceptions to the implementor.
 
 ## Property graph conditions
 
 A statement of property graphs that breaks one of their rules fails
 with SQLCODE -103, SQLSTATE 42000, as any statement whose Syntax Rule is
-broken. Its message names the condition by a code of its own, as in
-`[EXTENSION] GRF-0003 ...`, after the property graph implementation
-standard's §22. Two conditions found as a search runs have SQLSTATEs of
+broken. Its message begins with a code of Turborel's own that names
+the condition, as in `GRF-0003 ...`. Two conditions found as a search runs have SQLSTATEs of
 their own instead. GRF-0034 is SQLSTATE 22W34, and GRF-0061 is 54061, or
 the warning 01W61 under ON LIMIT TRUNCATE. GRF-0013, GRF-0024 and
 GRF-0070 are Turborel's own.
@@ -397,3 +391,17 @@ GRF-0070 are Turborel's own.
 | GRF-0053 | A GQL write a typed graph's type refuses, as a label or property it has not |
 | GRF-0061 | A search past MAX_PATH_LENGTH, MAX_PATHS_PER_PARTITION or MAX_SEARCH_STATES |
 | GRF-0070 | A hint that names no variable of the pattern, or GRAPH_DIRECTION that names no edge variable |
+
+## Standard
+
+The classes come from ISO/IEC 9075-2:2023 §24.1, whose Table 40 has one
+class, 42, of syntax error or access rule violation, and from
+ISO/IEC 9075:1992 §22.1, Table 23, of the other classes. The SQL/MM
+Spatial conditions are those of ISO/IEC 13249-3:2016 (DIS) §22,
+Table 16. SQLCODE comes from X3.135-1986 §4.10.1, which leaves the negative
+numbers of exceptions to the implementor.
+
+## See also
+
+- [Errors and Diagnostics](../user/10-errors.md)
+- [GET DIAGNOSTICS](../sql/statements/get-diagnostics.md)

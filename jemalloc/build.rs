@@ -17,7 +17,7 @@ use std::process::Command;
 const VENDOR: &str = "vendor";
 /// jemalloc's version as its configure takes it, the release tag's
 /// commit, so configure never asks git: the vendored tree sits inside
-/// turborel's repository, whose tags are not jemalloc's.
+/// Turborel's repository, whose tags are not jemalloc's.
 const VERSION: &str = "5.4.0-0-g7a34f18502e7b222724097cdcd499b437d189acc";
 /// The prefix of jemalloc's public functions, `_tr_je_mallocx` and so on.
 const PREFIX: &str = "_tr_je_";

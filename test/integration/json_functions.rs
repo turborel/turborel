@@ -49,7 +49,7 @@ fn json_value_6_28() {
 /// DEFAULT gives its value, of any value expression, cast to the returned
 /// type, a column's too, the exception of that cast ON EMPTY replaced ON
 /// ERROR in turn [GR4c iii], ON ERROR raised [GR5d i]; ON ERROR catches no
-/// other error than a data exception, not a limit of turborel's.
+/// other error than a data exception, not a limit of Turborel's.
 #[test]
 fn json_value_behaviors_9_48() {
     let db = setup();

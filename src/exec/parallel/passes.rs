@@ -30,7 +30,6 @@ use super::probe::Table;
 use super::probe::spilled::{Keep, Pass, Passed, table_of};
 use crate::error::Result;
 use crate::exec::Db;
-use crate::exec::batch::Keeps;
 use crate::physical::JoinKey;
 use crate::storage::{Batch, Sel};
 use crate::txn::TxId;
@@ -145,14 +144,21 @@ impl Passes {
     }
 }
 
-/// A `Keep` over batches whose probing keys are the vectors at `places`.
-pub(super) struct Placed {
+/// \[DESIGN\] (RULES.md D1240) A `Keep` over batches whose probing keys
+/// are the vectors at `places`: what a pass of a hash join built in parts
+/// keeps of a batch's rows, those whose keys fall in its parts.
+pub(in crate::exec) struct Placed {
     pub(super) keep: Arc<Keep>,
     pub(super) places: Vec<usize>,
 }
 
-impl Keeps for Placed {
-    fn keeps(&self, batch: &Batch, rows: Option<Sel>) -> Result<Sel> {
+impl Placed {
+    /// Of `batch`'s rows `rows`, or all, those it keeps, in order.
+    ///
+    /// # Errors
+    ///
+    /// As judging a row fails.
+    pub(in crate::exec) fn kept(&self, batch: &Batch, rows: Option<Sel>) -> Result<Sel> {
         self.keep.kept(batch, rows, &self.places)
     }
 }

@@ -22,9 +22,9 @@ DROP VECTOR PIPELINE drops a pipeline and its four triggers. Its target
 keeps its rows, kept in step with the source no more.
 
 A pipeline is dropped too, with CASCADE, with its source or target
-table, or with its model. Without CASCADE such a drop is refused. DROP
-VECTOR PIPELINE runs within the session's transaction, so ROLLBACK undoes
-it.
+table, or with its model ([DROP EMBEDDING MODEL](drop-embedding-model.md)).
+Without CASCADE such a drop is refused. DROP VECTOR PIPELINE runs within
+the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 
@@ -73,9 +73,10 @@ OK
 
 ## STANDARD
 
-An extension. No part of SQL has vector pipelines.
+An extension: no part of SQL has vector pipelines.
 
 ## SEE ALSO
 
 [CREATE VECTOR PIPELINE](create-vector-pipeline.md),
-[DROP EMBEDDING MODEL](drop-embedding-model.md)
+[CREATE EMBEDDING MODEL](create-embedding-model.md),
+[DROP EMBEDDING MODEL](drop-embedding-model.md), [Vectors](../14-vectors.md)

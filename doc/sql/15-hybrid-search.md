@@ -15,11 +15,11 @@ of help articles, each with an embedding of four dimensions:
 CREATE SCHEMA AUTHORIZATION ANN;
 CREATE TABLE HELP (ID INTEGER PRIMARY KEY, BODY VARCHAR(200), EMB VECTOR(4));
 INSERT INTO HELP VALUES
-    (1, 'Refund policy for damaged items', TO_VECTOR('[1,0,0,0]', 4, 'FLOAT32')),
-    (2, 'Shipping times and delivery', TO_VECTOR('[0.9,0.1,0,0]', 4, 'FLOAT32')),
-    (3, 'How to return a damaged parcel', TO_VECTOR('[0,1,0,0]', 4, 'FLOAT32')),
-    (4, 'Refund of a gift card', TO_VECTOR('[0.1,0,1,0]', 4, 'FLOAT32')),
-    (5, 'Store opening hours', TO_VECTOR('[0.7,0.7,0,0]', 4, 'FLOAT32'));
+    (1, 'Refund policy for damaged items', TO_VECTOR('[1,0,0,0]', 4, FLOAT32)),
+    (2, 'Shipping times and delivery', TO_VECTOR('[0.9,0.1,0,0]', 4, FLOAT32)),
+    (3, 'How to return a damaged parcel', TO_VECTOR('[0,1,0,0]', 4, FLOAT32)),
+    (4, 'Refund of a gift card', TO_VECTOR('[0.1,0,1,0]', 4, FLOAT32)),
+    (5, 'Store opening hours', TO_VECTOR('[0.7,0.7,0,0]', 4, FLOAT32));
 COMMIT;
 ```
 
@@ -47,8 +47,10 @@ OK
     | MODE { SYNC | ASYNC }
 ```
 
-The index is of the method `hybrid`. Its first column is a character
-string, read as the [full-text index](08-fulltext.md) reads one. Its
+The index is of the method `hybrid`, and
+[CREATE HYBRID VECTOR INDEX](statements/create-hybrid-vector-index.md)
+gives its rules in full. Its first column is a character
+string, read as a full-text index reads one ([Full-Text Search](08-fulltext.md)). Its
 second is a VECTOR column. The index holds a part of each, a full-text
 index of the text and a vector index of the embeddings. A row whose
 text is null is held by the vector part alone, and one whose embedding
@@ -83,14 +85,14 @@ OK
 ```
 
 Either part also serves an ordinary query, as an index of its method
-would. A FETCH APPROX of a distance of the vector column, of the index's
+would. A [FETCH APPROX](06-queries.md#fetch-approx-and-fetch-exact-extension) of a distance of the vector column, of the index's
 metric, reads the vector part, and so does a range search, the distance
 bounded in WHERE. A FETCH FIRST of RANK of the text column, highest
 first, reads the text part, and so does CONTAINS of it:
 
 ```sql
 SELECT ID FROM HELP WHERE CONTAINS(BODY, '"damaged"') = 1
-    ORDER BY VECTOR_DISTANCE(EMB, TO_VECTOR('[1,0,0,0]', 4, 'FLOAT32'), 'COSINE')
+    ORDER BY VECTOR_DISTANCE(EMB, TO_VECTOR('[1,0,0,0]', 4, FLOAT32), 'COSINE')
     FETCH APPROX FIRST 2 ROWS ONLY;
 ```
 
@@ -108,7 +110,8 @@ Of a MODEL, a hybrid index names its text column alone and embeds the
 text itself. Its table's primary key is one column. CHUNKER cuts each
 text into chunks, as [CHUNK_TEXT](statements/create-vector-pipeline.md)
 reads a chunking, `BY WORDS MAX 256 OVERLAP 32` if none is given. The
-model embeds each chunk. MODE SYNC, the default, embeds a chunk as it
+model, one [CREATE EMBEDDING MODEL](statements/create-embedding-model.md)
+made, embeds each chunk. MODE SYNC, the default, embeds a chunk as it
 is written, and MODE ASYNC after commit, by the queue that fills
 pipelines.
 
@@ -242,7 +245,7 @@ gains from each:
 
 ```sql
 SELECT DOC_ID, SCORE, VECTOR_RANK, TEXT_RANK FROM HYBRID_SEARCH(INDEX = HELP_H,
-    QUERY_TEXT = 'refund damaged', QUERY_VECTOR = TO_VECTOR('[1,0,0,0]', 4, 'FLOAT32'), TOP_N = 4) AS H
+    QUERY_TEXT = 'refund damaged', QUERY_VECTOR = TO_VECTOR('[1,0,0,0]', 4, FLOAT32), TOP_N = 4) AS H
     ORDER BY SCORE DESC, DOC_ID;
 ```
 
@@ -264,7 +267,7 @@ nearest row scores highest:
 
 ```sql
 SELECT DOC_ID, SCORE, VECTOR_SCORE, TEXT_SCORE FROM HYBRID_SEARCH(INDEX = HELP_H,
-    QUERY_TEXT = 'refund damaged', QUERY_VECTOR = TO_VECTOR('[1,0,0,0]', 4, 'FLOAT32'), TOP_N = 4,
+    QUERY_TEXT = 'refund damaged', QUERY_VECTOR = TO_VECTOR('[1,0,0,0]', 4, FLOAT32), TOP_N = 4,
     FUSION = 'WEIGHTED', VECTOR_WEIGHT = 0.7, TEXT_WEIGHT = 0.3) AS H
     ORDER BY SCORE DESC, DOC_ID;
 ```
@@ -284,7 +287,7 @@ write ORDER BY there. Its DOC_ID joins it to its table:
 
 ```sql
 SELECT D.ID, D.BODY FROM HYBRID_SEARCH(INDEX = HELP_H, QUERY_TEXT = 'gift',
-    QUERY_VECTOR = TO_VECTOR('[0,0,1,0]', 4, 'FLOAT32'), TOP_N = 2) AS H
+    QUERY_VECTOR = TO_VECTOR('[0,0,1,0]', 4, FLOAT32), TOP_N = 2) AS H
     JOIN HELP D ON D.ID = H.DOC_ID ORDER BY H.SCORE DESC, D.ID;
 ```
 
@@ -296,29 +299,10 @@ SELECT D.ID, D.BODY FROM HYBRID_SEARCH(INDEX = HELP_H, QUERY_TEXT = 'gift',
 (2 rows)
 ```
 
-## The plan
-
-HYBRID_SEARCH is read as a query of the two lists joined by DOC_ID. Its
-EXPLAIN shows two reads of the hybrid index, each a NearestScan, one of
-RANK, of the text part, and one of the distance, of the vector part,
-marked approximate with the index's metric. Under them a FullOuterJoin
-puts the lists together.
-
-## Sparse vectors
-
-An index of ORGANIZATION INVERTED, the method `inverted`, holds sparse
-vectors, a column of SPARSE layout. It serves FETCH APPROX of a DOT
-distance of the column, if the column's type fixes its dimension count
-and its format. The distance is the dot product negated, so the
-greatest dot product comes first. A query vector of other dimensions, or
-of another format, is not searched approximately. The query reads the
-table, and gives the error the distance gives. A filter of the query is
-asked of the candidates as the index finds them under VECTOR_INFILTER,
-and of those it gives under VECTOR_POSTFILTER
-([FETCH APPROX](06-queries.md#fetch-approx-and-fetch-exact-extension)).
-A DOT distance bounded in WHERE, as `VECTOR_DISTANCE(SV, q, 'DOT') <=
--1.5`, is a range search of the index. It finds the rows whose dot
-product with the query is at least 1.5.
+[EXPLAIN](statements/explain.md) shows HYBRID_SEARCH as a query of the
+two lists joined by DOC_ID, two reads of the hybrid index, each a
+NearestScan, one of RANK, of the text part, and one of the distance, of
+the vector part, marked approximate with the index's metric.
 
 ## Errors
 
@@ -347,8 +331,16 @@ turborel: SQLCODE -103 (SQLSTATE 42000): HYBRID_SEARCH names its QUERY_VECTOR, a
 | 42000 | -103 | A table, pipeline or index of the name an index of a MODEL gives its own is there |
 | 0A000 | -900 | A hybrid index of no MODEL names one column |
 
+## Standard
+
+Hybrid search is an extension, of no standard. Its text part is the
+full-text index method of [Full-Text Search](08-fulltext.md), and its
+vector part a method of [Vectors](14-vectors.md).
+
 ## See also
 
 [CREATE HYBRID VECTOR INDEX](statements/create-hybrid-vector-index.md),
+[CREATE EMBEDDING MODEL](statements/create-embedding-model.md),
 [Vectors](14-vectors.md),
-[Full-Text Search](08-fulltext.md)
+[Full-Text Search](08-fulltext.md),
+[Vector Guide](../data/04-vectors.md)

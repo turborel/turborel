@@ -41,8 +41,8 @@ supertype's form, and is by MAP if the supertype's is. A distinct type
 is given an ordering by its definition, its source's, which DROP
 ORDERING may drop and CREATE ORDERING replace by MAP or RELATIVE.
 
-CREATE ORDERING runs within the session's transaction, as other
-definitions do. INFORMATION_SCHEMA.USER_DEFINED_TYPES shows each type's
+CREATE ORDERING runs within the session's transaction, so ROLLBACK
+undoes it. INFORMATION_SCHEMA.USER_DEFINED_TYPES shows each type's
 ordering.
 
 ## RULES
@@ -56,6 +56,7 @@ ordering.
    takes one parameter of the type, and returns a predefined type.
 5. A RELATIVE function is DETERMINISTIC, reads or modifies no SQL data,
    takes two parameters of the type and returns INTEGER.
+6. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
@@ -68,6 +69,7 @@ The owner of the type, who needs EXECUTE on the function.
 | 42000 | -103 | A rule above is broken, or values of a type of no ordering are compared |
 | 42000 | -104 | Its user does not own the type, or lacks EXECUTE on the function |
 | 0A000 | -900 | A sort or grouping by a RELATIVE ordering |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 
@@ -114,4 +116,6 @@ ISO/IEC 9075-2:2023 §11.65, §8.2, §9.12, §9.14, Feature S024. See
 
 ## SEE ALSO
 
-[DROP ORDERING](drop-ordering.md), [CREATE TYPE](create-type.md)
+[DROP ORDERING](drop-ordering.md), [CREATE TYPE](create-type.md),
+[CREATE FUNCTION](create-function.md),
+[Data Types](../02-data-types.md#structured-types)

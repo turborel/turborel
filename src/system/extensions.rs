@@ -12,7 +12,7 @@
 //!   each built-in one it reads, of type READS SETTING (RULES.md D281).
 //! * EXTENSION_PACKAGES shows the database's lock of packages. A row is an
 //!   extension, with its digest, whether CREATE EXTENSION named it, the
-//!   ranges it requires of others and of turborel, and its license
+//!   ranges it requires of others and of Turborel, and its license
 //!   (RULES.md D267).
 
 use std::sync::Arc;

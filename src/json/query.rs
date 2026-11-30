@@ -20,7 +20,7 @@
 //! iii 2\]. Every other error is raised as it is, ON ERROR or not: a
 //! Syntax Rule broken, as of a named variable no argument names (SQLCODE
 //! -103) [§9.46 SR4], which no evaluation could make good, and a limit of
-//! turborel's reached (SQLCODE -900, RULES.md D18), which is no exception
+//! Turborel's reached (SQLCODE -900, RULES.md D18), which is no exception
 //! condition of the standard's.
 
 mod exists;
@@ -42,7 +42,7 @@ use crate::value::{DataType, MAX_CHARACTER_LENGTH, Value, cast};
 /// \[DESIGN\] The implementation-defined string type JSON_VALUE returns
 /// without a `<JSON returning clause>` (ID074) [§6.28 SR1], and JSON_QUERY
 /// without a `<JSON output clause>`, FORMAT JSON (ID101) [§6.35 SR1b]. It
-/// is CHARACTER VARYING of the most characters turborel's has.
+/// is CHARACTER VARYING of the most characters Turborel's has.
 pub const IMPLICIT_RETURNING: DataType = DataType::varying(MAX_CHARACTER_LENGTH);
 
 /// \[DESIGN\] The implementation-defined character string type a
@@ -95,7 +95,7 @@ pub struct Passing<'a> {
 /// checked first, as a Syntax Rule, even of a null context item.
 /// \[§9.46 GR4, GR5\] It is implementation-defined (IA050, IA054) whether
 /// the context item and the FORMAT JSON arguments are parsed before the
-/// path is evaluated. turborel parses them first, each as JSON text
+/// path is evaluated. Turborel parses them first, each as JSON text
 /// WITHOUT UNIQUE KEYS (IV185), so a text that is no JSON text is an
 /// exception whether or not the path reads it.
 ///
@@ -104,7 +104,7 @@ pub struct Passing<'a> {
 /// SQLCODE -103 if a named variable has no argument \[§9.46 SR4\], the
 /// context item is no character string \[§10.14 SR1\], or a FORMAT JSON
 /// argument is none \[§10.12 SR6\]; -900 if either is a binary string,
-/// whose encodings turborel does not implement, or a character large
+/// whose encodings Turborel does not implement, or a character large
 /// object longer than one chunk; else an exception condition: SQLSTATE
 /// 22032 if a text is no JSON text [§9.42 GR3a iii 1], that of a cast of
 /// an argument to a character string \[§9.46 GR11b i 2 B\], or that of
@@ -260,7 +260,7 @@ pub(super) fn json_text(value: &Value, rule: &str) -> Result<Option<String>> {
     }
 }
 
-/// The error of JSON text in a binary string, whose encodings turborel
+/// The error of JSON text in a binary string, whose encodings Turborel
 /// does not implement (RULES.md D18).
 fn binary_text() -> SqlError {
     SqlError::new(

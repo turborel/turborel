@@ -6,7 +6,9 @@ The functions of the schema GRAPH_ALGO run graph algorithms over a table
 of edges. Each is a table reference of the FROM clause, a
 row for each vertex and its value, so its result joins to the table the
 vertices' keys are of. INTO PROPERTY writes a result to a column of that
-table instead. The examples here make the tables of a small graph, the
+table instead. The examples on this page
+are run in order, by the user ANN, in its schema, and make the tables
+([CREATE TABLE](statements/create-table.md)) of a small graph, the
 people P and who follows whom, F:
 
 ```sql
@@ -41,8 +43,9 @@ keys of its vertices. A row of a null key is no edge. The keys of every
 table argument are of types that compare, and the result's vertex
 columns are of the type of the edges' source.
 
-The edges may be a property graph's name instead, of CREATE PROPERTY
-GRAPH or a schema's SYS_GRAPH of its node and edge tables. Its vertex
+The edges may be a property graph's name instead, of
+[CREATE PROPERTY GRAPH](statements/create-property-graph.md)
+([Property Graphs](21-property-graphs.md)) or a schema's SYS_GRAPH of its node and edge tables. Its vertex
 tables' rows are then the vertices, and VERTICES is not written. Each
 edge table's rows are the edges, each joining the vertices whose
 columns its endpoints reference, so an edge of no such vertex is none,
@@ -97,9 +100,9 @@ reached has no row, nor does any if START is no vertex.
 TRIANGLE_COUNT, LOCAL_CLUSTERING, LOUVAIN, LABEL_PROPAGATION, K_CORE and
 JACCARD_SIMILARITY read the edges with no direction, each pair of
 vertices joined once. TRIANGLE_COUNT gives each vertex the triangles it
-is in, and LOCAL_CLUSTERING the share of pairs of its neighbours that
+is in, and LOCAL_CLUSTERING the share of pairs of its neighbors that
 are joined. K_CORE gives each vertex the greatest k of a subgraph it is
-in whose every vertex has k neighbours in it.
+in whose every vertex has k neighbors in it.
 
 BETWEENNESS gives each vertex the share it is on of the shortest paths
 between other vertices. With SAMPLE it starts from that many vertices,
@@ -108,11 +111,11 @@ drawn by SEED, and scales the sums up to estimate it.
 LOUVAIN finds communities that raise the modularity at RESOLUTION,
 over LEVELS levels of communities merged, with COST as the edges'
 weights. LABEL_PROPAGATION finds them by each vertex taking the label
-most of its neighbours have. Each names a community by the least key in
+most of its neighbors have. Each names a community by the least key in
 it, and each is the same on every run of its SEED.
 
-JACCARD_SIMILARITY gives pairs of vertices that share neighbours and
-the share of their neighbours both have, those of at least THRESHOLD.
+JACCARD_SIMILARITY gives pairs of vertices that share neighbors and
+the share of their neighbors both have, those of at least THRESHOLD.
 With TOP_K it gives each vertex's TOP_K pairs, of both orders, and
 without it each pair once, its lesser key first.
 
@@ -322,13 +325,14 @@ OK
 
 A run reads its edges in the statement's snapshot, through the
 privileges the statement has on them. It runs on as many threads as
-EXECUTOR.GRAPH_THREADS says, 1 unless set, and gives the same rows on
+[EXECUTOR.GRAPH_THREADS](../appendix/c-settings.md) says, 1 unless set, and gives the same rows on
 any number. Its arrays are held within the lesser of MEMORY.WORK_BYTES and
 4 MiB, and one that
-needs more is refused with SQLCODE -918. Cancelled, or past the
+needs more is refused with SQLCODE -918. Canceled, or past the
 statement's timeout, it stops with SQLCODE -920.
 
-INFORMATION_SCHEMA.GRAPH_ALGO_RUNS shows the latest 1000 runs, each with
+INFORMATION_SCHEMA.GRAPH_ALGO_RUNS
+([The Information Schema](07-information-schema.md)) shows the latest 1000 runs, each with
 its number, algorithm, arguments, user, start and time taken, its
 graph's vertices and edges, its rows, its threads, and DONE or FAILED
 with the message. The database's owner sees every run, another user
@@ -356,18 +360,27 @@ SELECT RUN_ID, ALGORITHM, ARGUMENTS, VERTICES, EDGES, ROWS_RETURNED, STATUS
 
 ## Errors
 
-| SQLSTATE | SQLCODE | Cause |
+| SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 42000 | -103 | GRAPH_ALGO has no algorithm of the name, an argument names no parameter, two are of one, one without a name follows a named one, START is missing, the edges are a value that names no property graph, VERTICES is written with a graph, or a key is not of a type that compares with the source's |
 | 22000 | -301 | An argument is out of its range, as a DAMPING past 1 |
 | 22W34 | -301 | GRF-0034, of a COST that names no column, is null or not a number, is negative where the algorithm takes no negative cost, or makes a negative cycle SSSP's START reaches |
 | TB918 | -918 | The run needs more memory than the lesser of MEMORY.WORK_BYTES and 4 MiB |
-| TB920 | -920 | The statement was cancelled or ran past its timeout |
+| TB920 | -920 | The statement was canceled or ran past its timeout |
 
 ## Standard
 
-The functions of GRAPH_ALGO and INTO PROPERTY are the graph
-implementation standard's §18, its run log GRAPH_ALGO_RUNS of §20, and
-GRF-0034 of §22. Named arguments, `name => value`, are those of
+The functions of GRAPH_ALGO, INTO PROPERTY and the run log
+GRAPH_ALGO_RUNS are Turborel's own, in no SQL standard. GRF-0034 is a
+condition of Turborel's own
+([Property graph conditions](../appendix/a-sqlstate.md#property-graph-conditions)).
+Named arguments, `name => value`, are those of
 ISO/IEC 9075-2:2023 §10.4, here mixed with positional ones as the graph
 standard writes them.
+
+## See also
+
+[Property Graphs](21-property-graphs.md),
+[Graph Compatibility Syntax](23-graph-compatibility.md),
+[The Information Schema](07-information-schema.md),
+[Graph Guide](../data/06-graphs.md)

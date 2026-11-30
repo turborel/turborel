@@ -1,6 +1,6 @@
-# JSON Data
+# JSON Guide
 
-[Specialized Data](README.md)
+[Contents](README.md)
 
 A shop keeps each order as the JSON document its web store sends, and
 needs its customers, items and totals in SQL. This guide stores the
@@ -8,13 +8,15 @@ documents, checks them as they are inserted, reads values and parts out
 of them with JSON_VALUE and JSON_QUERY, finds orders with JSON_EXISTS,
 turns their items into rows with JSON_TABLE, and builds JSON for a
 reply with JSON_OBJECT and JSON_ARRAYAGG. The
-[reference](../sql/04-expressions.md#sqljson) gives every rule, and
-[The SQL/JSON Path Language](../sql/11-json-path.md) the paths.
+[reference](../sql/04-expressions.md#sqljson) gives every rule,
+[The SQL/JSON Path Language](../sql/11-json-path.md) the paths,
+[The JSON Type](../sql/12-json-type.md) the type that keeps a document
+parsed, and [JSON_TABLE](../sql/13-json-table.md) the rows of one.
 
 ## The orders
 
 A document is a character string. A CHECK constraint of IS JSON keeps
-out text that is no JSON object, or an object of one key twice:
+out text that is no JSON object, or an object of one key twice.
 
 ```sql
 CREATE SCHEMA AUTHORIZATION ANN;
@@ -43,7 +45,7 @@ turborel: SQLCODE -201 (SQLSTATE 23000): CHECK ANN.ORDERS_CHECK1 of ANN.ORDERS i
 JSON_VALUE takes one scalar out of a document, cast to the type
 RETURNING names. JSON_QUERY takes an array or object, as JSON text.
 A path that finds nothing gives the null value, unless ON EMPTY says
-otherwise:
+otherwise.
 
 ```sql
 SELECT ID, JSON_VALUE(DOC, 'lax $.customer' RETURNING VARCHAR(10)) AS CUSTOMER,
@@ -69,7 +71,7 @@ could fail, as a division, fails only where it is used.
 
 JSON_EXISTS is true of a document in which the path finds an item. A
 filter finds the items a condition holds of, and PASSING gives the path
-values from SQL:
+values from SQL.
 
 ```sql
 SELECT ID FROM ORDERS WHERE JSON_EXISTS(DOC, 'lax $.items[*] ? (@.sku == $SKU)' PASSING 'PAD' AS SKU);
@@ -91,7 +93,7 @@ SELECT ID FROM ORDERS WHERE JSON_EXISTS(DOC, 'lax $.items[*] ? (@.qty * @.price 
 ## Items as rows
 
 JSON_TABLE turns the items of each order into rows, which SQL can then
-group and sum:
+group and sum.
 
 ```sql
 SELECT O.ID, I.SKU, I.QTY * I.PRICE AS AMOUNT
@@ -123,7 +125,7 @@ SELECT O.ID, SUM(I.QTY * I.PRICE) AS TOTAL
 JSON has no datetime type, so a document holds a date or time as a
 string. JSON_VALUE RETURNING a datetime type casts the string as CAST
 does, which reads a literal's form, with a space between the date and
-the time:
+the time.
 
 ```sql
 SELECT ID, JSON_VALUE(DOC, 'lax $.placed' RETURNING TIMESTAMP(0)) AS PLACED
@@ -141,8 +143,8 @@ SELECT ID, JSON_VALUE(DOC, 'lax $.placed' RETURNING TIMESTAMP(0)) AS PLACED
 The ISO 8601 form many web stores send has a `T` between the date and
 the time. That is no literal's form, so the cast is SQLSTATE 22018, and
 no datetime template has a field or delimiter for the letter, so the
-path's `datetime()` does not read it either (22031). Take the string,
-put a space in place of the `T` with OVERLAY, and cast that:
+path's `datetime()` does not read it either (22031). OVERLAY puts a
+space in place of the `T`, and the string is then cast.
 
 ```sql
 VALUES JSON_VALUE('"2024-03-02T14:05:00"', 'lax $' RETURNING TIMESTAMP ERROR ON ERROR);
@@ -161,7 +163,7 @@ turborel: SQLCODE -301 (SQLSTATE 22018): '2024-03-02T14:05:00' is no TIMESTAMP(6
 
 JSON_OBJECT and JSON_ARRAY make JSON text of SQL values, and
 JSON_OBJECTAGG and JSON_ARRAYAGG of a group's rows. A constructor
-inside another is JSON, not a string, so they nest:
+inside another is JSON, not a string, so they nest.
 
 ```sql
 SELECT O.ID, JSON_OBJECT('order' VALUE O.ID,
@@ -181,7 +183,7 @@ SELECT O.ID, JSON_OBJECT('order' VALUE O.ID,
 
 Without RETURNING, JSON text is CHARACTER VARYING(32767), and a longer
 text is SQLSTATE 22001. RETURNING CLOB holds a text of any length, as
-of a large export of many rows:
+of a large export of many rows.
 
 ```sql
 VALUES CHAR_LENGTH(JSON_ARRAY(RPAD('x', 40000, 'x') RETURNING CLOB));
@@ -196,19 +198,19 @@ VALUES CHAR_LENGTH(JSON_ARRAY(RPAD('x', 40000, 'x')));
 turborel: SQLCODE -301 (SQLSTATE 22001): the JSON text of 32771 characters or octets is longer than CHARACTER VARYING(32767) [ISO/IEC 9075-2:2023 §9.43 GR2a iii]
 ```
 
-## Indexes
+## Indexing
 
-A json index *(extension)* finds the rows a JSON_EXISTS, a JSON_VALUE
+An index of the method `json` *(extension)* finds the rows a JSON_EXISTS, a JSON_VALUE
 compared equal to a value, or a JSON_CONTAINS *(extension)* holds of,
 without reading every document
 ([CREATE INDEX](../sql/statements/create-index.md)). It holds the
 paths and values of a column's documents, a character string's or the
 JSON type's. A path is the chain of member names from the root, array
-steps dropped, so `$.items[0].sku` and `$.items.sku` are one path:
+steps dropped, so `$.items[0].sku` and `$.items.sku` are one path.
 
 ```sql
 COMMIT;
-CREATE INDEX ORDERS_DOC ON ORDERS (DOC) USING json;
+CREATE INDEX ORDERS_DOC ON ORDERS (DOC) USING JSON;
 SELECT ID FROM ORDERS WHERE JSON_VALUE(DOC, 'lax $.customer') = 'Grace';
 ```
 
@@ -274,7 +276,7 @@ SELECT ID FROM ORDERS WHERE JSON_CONTAINS(DOC, '{"items":[{"sku":"INK"}]}');
 ```
 
 An index statement runs outside a transaction, so COMMIT ends the one
-the queries began. JSON.PATHS_ONLY = 'ON' keeps each document's paths
+the queries began ([CREATE INDEX](../sql/statements/create-index.md#rules)). JSON.PATHS_ONLY = 'ON' keeps each document's paths
 and no values, a smaller index whose lookups of a value find every
 document holding its path. JSON.MAX_DEPTH, 0 to 128, is how many member
 names of a path it keeps, and a deeper path is found by its first names.
@@ -294,3 +296,16 @@ OK
             2
 (1 row)
 ```
+
+The [reference](../sql/04-expressions.md#sqljson) gives each function's
+rules and errors, and [CREATE INDEX](../sql/statements/create-index.md)
+the options of the `json` method.
+
+## See also
+
+[The SQL/JSON Path Language](../sql/11-json-path.md),
+[The JSON Type](../sql/12-json-type.md),
+[JSON_TABLE](../sql/13-json-table.md) and
+[ALTER INDEX](../sql/statements/alter-index.md).
+
+Next, [Vector Guide](04-vectors.md).

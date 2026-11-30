@@ -10,7 +10,7 @@
 //! the trailing zeros of its fraction, are not counted. RFC 8259 §6 lets
 //! an implementation set the range and precision of the numbers it
 //! accepts, and [§5.3 SR29] has the value of a literal held exactly, so a
-//! number no number of turborel's holds exactly is not rounded but is
+//! number no number of Turborel's holds exactly is not rounded but is
 //! SQLSTATE 22003, numeric value out of range, as one past an approximate
 //! number's range is, too great or, not zero, too small.
 
@@ -86,7 +86,7 @@ struct Reader<'a> {
 /// it escapes a surrogate that is not of a pair, no Unicode character;
 /// SQLSTATE 22037 if two members of an object have one key under
 /// `Keys::Unique` \[GR3a iii 2\]; SQLSTATE 22003 if a number is one no
-/// number of turborel's holds exactly (`exact`, `approximate`); SQLCODE
+/// number of Turborel's holds exactly (`exact`, `approximate`); SQLCODE
 /// -900 if arrays and objects nest deeper than `MAX_NESTING`.
 pub fn parse(text: &str, keys: Keys) -> Result<Item> {
     let mut reader = Reader { text, at: 0, read: 0, keys };
@@ -117,7 +117,7 @@ fn non_unique(key: &str) -> SqlError {
 /// # Errors
 ///
 /// SQLSTATE 22003 if it has more significant digits than a decimal
-/// floating-point number holds, since no number of turborel's is the
+/// floating-point number holds, since no number of Turborel's is the
 /// value of its `<signed numeric literal>` [§5.3 SR29], or is out of a
 /// decimal floating-point number's range.
 pub(super) fn exact(negative: bool, whole: &str, fraction: &str) -> Result<Item> {
@@ -168,7 +168,7 @@ pub(super) fn approximate(text: &str) -> Result<Item> {
 }
 
 /// [§9.42 GR3a iii 3 A IV] The exception numeric value out of range, of a
-/// number no number of turborel's is the value of, `why`.
+/// number no number of Turborel's is the value of, `why`.
 fn out_of_range(why: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[ISO/IEC 9075-2:2023 §9.42 GR3a iii 3 A IV] {why}")).with_state(SqlState::NUMERIC_VALUE_OUT_OF_RANGE)
 }

@@ -5,7 +5,7 @@
 //! §4.11, §5.2.5\]. Turborel finds registered ones.
 //!
 //! A registered XQuery module is a library module \[XQuery §4.2\]. It is
-//! analysed as it is registered, in a static context of its own
+//! analyzed as it is registered, in a static context of its own
 //! (`xquery::library_module`). Its module imports find registered XQuery
 //! modules, and its schema imports find registered XML Schemas, among
 //! those the owner of its schema may use. A registered XML Schema reads
@@ -33,7 +33,7 @@ use crate::xquery::{Analysed, Environment, library_module};
 
 impl State {
     /// \[EXTENSION\] CREATE XQUERY MODULE `m`, its name in schema `schema`
-    /// if it names none. Its text is analysed as a library module, its
+    /// if it names none. Its text is analyzed as a library module, its
     /// imports among what its schema's owner may use. It is registered and
     /// depends on what it imported.
     ///
@@ -63,7 +63,7 @@ impl State {
     /// The descriptor of the registered XQuery module `qn` that CREATE or
     /// ALTER `m` makes, of location `location` and USAGE grants `usage`,
     /// with the locks of its schema and of what it imports. Its text is
-    /// analysed as a library module, its imports among what its schema's
+    /// analyzed as a library module, its imports among what its schema's
     /// owner may use, and what it imported is recorded.
     ///
     /// # Errors
@@ -105,7 +105,7 @@ impl State {
         Ok((desc, locks))
     }
 
-    /// The library module `text`, of location `location`, analysed as
+    /// The library module `text`, of location `location`, analyzed as
     /// `qn`, importing among `found` (`xquery::library_module`).
     ///
     /// # Errors

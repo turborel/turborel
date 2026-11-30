@@ -31,7 +31,7 @@ pub const PAD_TEMPLATE: &str = "###########-###########-###########-###########-
 const BEGIN: &str = "SET TRANSACTION ISOLATION LEVEL READ COMMITTED";
 
 /// The statements prepared for each table, `%u` its number, `%s` the padding
-/// column, which turborel's key words take as `"pad"`.
+/// column, which Turborel's key words take as `"pad"`.
 const STATEMENTS: [&str; 9] = [
     "SELECT c FROM sbtest%u WHERE id=?",
     "SELECT c FROM sbtest%u WHERE id BETWEEN ? AND ?",

@@ -66,7 +66,7 @@ fn a_transport_killed_mid_message_stops_the_node() {
     assert_eq!(transport.receive().unwrap(), [(ReplicaId(2), b"hello".to_vec())]);
     assert!(db.host_stopped().unwrap().is_none());
     let half = transport.send(ReplicaId(2), b"HALF").unwrap_err();
-    assert!(half.msg.contains("D270"), "{half}");
+    assert!(half.msg.contains("failed, and the replica stops"), "{half}");
     assert!(db.host_stopped().unwrap().is_some());
     assert!(transport.failed().is_some());
     assert!(transport.receive().is_err());
@@ -170,7 +170,7 @@ fn a_transfer_killed_mid_chunk_stops_the_node_and_the_next_fetch_starts_clean() 
     let (db, plugs) = node(&scratch, &dir);
     let transfer = plugs.transfer.unwrap();
     let killed = fetch_through(&transfer, &mut source).unwrap_err();
-    assert!(killed.msg.contains("D270"), "{killed}");
+    assert!(killed.msg.contains("failed, and the replica stops"), "{killed}");
     assert!(db.host_stopped().unwrap().is_some());
     assert!(transfer.failed().is_some());
     let staging = staging_dir(&scratch.path("node"));

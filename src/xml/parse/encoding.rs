@@ -3,7 +3,7 @@
 //! Appendix F.1] [XML 1.1 Appendix E.1], then by the encoding its
 //! declaration names, matched case-insensitively.
 //!
-//! turborel reads UTF-8 and UTF-16, as every processor does [XML §4.3.3],
+//! Turborel reads UTF-8 and UTF-16, as every processor does [XML §4.3.3],
 //! and UTF-16BE, UTF-16LE, ISO-8859-1 and US-ASCII. Another encoding is
 //! one it is unable to process, a fatal error [XML §4.3.3]. A text in
 //! UTF-16 begins with a byte order mark. One in UTF-16BE or UTF-16LE has
@@ -33,7 +33,7 @@ const UTF_8_MARK: [u8; 3] = [0xEF, 0xBB, 0xBF];
 const BIG_MARK: [u8; 2] = [0xFE, 0xFF];
 /// UTF-16's, little-endian.
 const LITTLE_MARK: [u8; 2] = [0xFF, 0xFE];
-/// UCS-4's marks, in its four orders, which turborel does not read.
+/// UCS-4's marks, in its four orders, which Turborel does not read.
 const UCS_4_MARKS: [[u8; 4]; 4] = [[0, 0, 0xFE, 0xFF], [0xFF, 0xFE, 0, 0], [0, 0, 0xFF, 0xFE], [0xFE, 0xFF, 0, 0]];
 /// `<?` in a big-endian 16-bit encoding.
 const BIG_OPEN: [u8; 4] = [0, 0x3C, 0, 0x3F];
@@ -95,7 +95,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<String, String> {
     }
 }
 
-/// The error of an encoding turborel does not read.
+/// The error of an encoding Turborel does not read.
 fn unread(name: &str) -> String {
     format!("the binary string is in the encoding '{name}', which turborel does not read [XML §4.3.3]")
 }

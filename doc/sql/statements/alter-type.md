@@ -30,12 +30,12 @@ drops one the type itself defines, with its observer and mutator.
 ADD adds a method specification, as CREATE TYPE writes one. An
 OVERRIDING one overrides a method of a supertype. Its body is given by
 [CREATE METHOD](create-method.md). DROP drops a method specification
-whose method has no body, or whose body DROP METHOD dropped first.
+whose method has no body, or whose body DROP METHOD dropped first
+([DROP ROUTINE](drop-routine.md)).
 
 A distinct type takes ADD and DROP of a method alone.
 
-ALTER TYPE runs within the session's transaction, as other definitions
-do.
+ALTER TYPE runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 
@@ -47,10 +47,11 @@ do.
    supertype while an attribute is added or dropped.
 4. An added method is told apart from the type's others, as CREATE TYPE
    tells them apart. A dropped one has no body.
+5. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
-The owner of the type's schema.
+The type's schema is its user's.
 
 ## ERRORS
 
@@ -58,6 +59,7 @@ The owner of the type's schema.
 |---|---|---|
 | 42000 | -103 | The type does not exist, or a rule above is broken |
 | 42000 | -104 | Its user does not own the type's schema |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 
@@ -91,7 +93,7 @@ ALTER TYPE POINT DROP ATTRIBUTE Z RESTRICT;
 ```
 
 ```
-turborel: SQLCODE -103 (SQLSTATE 42000): (RULES.md D81) column ANN.SHAPES.P is of a type of the family of ANN.POINT, whose stored values keep their attributes [ISO/IEC 9075-2:2023 §11.55 SR6] (at character 32)
+turborel: SQLCODE -103 (SQLSTATE 42000): column ANN.SHAPES.P is of a type of the family of ANN.POINT, whose stored values keep their attributes [ISO/IEC 9075-2:2023 §11.55 SR6] (at character 32)
 ```
 
 ```sql

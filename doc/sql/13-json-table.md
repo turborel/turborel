@@ -7,9 +7,14 @@ finds, and a column for each value taken of the item by a path of its
 own. It is a table reference of the FROM clause, read laterally, so its
 text may be a column of a table before it. Nested columns turn arrays
 within each item into rows of their own, joined to their parent's row
-as a plan says. JSON_VALUE, JSON_QUERY and the path language are in
-[Value Expressions](04-expressions.md#sqljson). The examples here read
-their table PURCHASES.
+as a plan says. JSON_VALUE and JSON_QUERY are in
+[Value Expressions](04-expressions.md#sqljson), and the path language
+in [The SQL/JSON Path Language](11-json-path.md). For an introduction
+with complete examples, read the [JSON Guide](../data/03-json.md).
+
+The examples on this page are run in order, by the user ANN, after
+those of [Value Expressions](04-expressions.md#sqljson), and read the
+table PURCHASES made there.
 
 ## Syntax
 
@@ -44,8 +49,8 @@ JSON_TABLE ( <context> [ FORMAT JSON ] , '<path>' [ AS <path name> ]
 <choices> ::= { INNER | OUTER } [ , { UNION | CROSS } ] | { UNION | CROSS } [ , { INNER | OUTER } ]
 ```
 
-The context is a character string of JSON text, or a value of the JSON
-type. Each path is a character string literal, read as the statement is
+The context is a character string of JSON text, or a value of
+[the JSON type](12-json-type.md). Each path is a character string literal, read as the statement is
 prepared.
 
 ## Columns
@@ -213,9 +218,9 @@ SELECT P.ID, JT.SKU
 (1 row)
 ```
 
-## EXPLAIN
+## EXPLAIN *(extension)*
 
-EXPLAIN *(extension)* shows a JSON table by its row pattern, the number of its
+[EXPLAIN](statements/explain.md) shows a JSON table by its row pattern, the number of its
 columns, and its plan, the default one spelled out, a path of no name
 by its text.
 
@@ -246,7 +251,7 @@ EXPLAIN SELECT JT.* FROM PURCHASES P,
 
 ## Errors
 
-| SQLSTATE | SQLCODE | Cause |
+| SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 22032 | -301 | ERROR ON ERROR, of a context item that is no JSON text, or of a parent's item of a NESTED clause that has none, a datetime |
 | 2203A and the path language's other SQLSTATEs | -301 | ERROR ON ERROR, of a row pattern in strict mode that finds no member or element |
@@ -261,3 +266,10 @@ JSON_TABLE is ISO/IEC 9075-2:2023 §7.11, Features T821, T824 (PLAN),
 T825 and T826 (ON EMPTY and ON ERROR), T827 (sibling NESTED COLUMNS) and
 T838 (PLAN DEFAULT), and T823 (PASSING). A path name not written is
 named by its row pattern in EXPLAIN alone.
+
+## See also
+
+[The SQL/JSON Path Language](11-json-path.md),
+[The JSON Type](12-json-type.md),
+[Value Expressions](04-expressions.md#sqljson),
+[JSON Guide](../data/03-json.md)

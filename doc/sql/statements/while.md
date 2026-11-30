@@ -17,7 +17,7 @@ WHILE: run statements while a condition is true
 <statement list> ::= { <SQL procedure statement> ; }...
 ```
 
-END is a key word. WHILE and DO are read as words, not key words. A
+END is a key word. WHILE and DO are [non-reserved words](../../appendix/b-key-words.md). A
 label is an identifier.
 
 ## DESCRIPTION
@@ -32,9 +32,6 @@ again.
 
 WHILE stands in a [compound statement](begin.md), a routine's body or a
 trigger's action, and may be run directly too.
-
-A loop whose condition stays true is cancelled as any statement is,
-with SQLCODE -920, and the session goes on.
 
 ## RULES
 
@@ -53,7 +50,6 @@ Those of its condition and statements.
 |---|---|---|
 | 42000 | -102 | It is not well formed |
 | 42000 | -103 | A rule above is broken |
-| TB920 | -920 | It is cancelled |
 
 ## EXAMPLES
 

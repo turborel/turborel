@@ -64,7 +64,7 @@ pub(super) fn definitions() -> [Definition; 9] {
     [
         node(
             ("PLUGINS.DIRECTORIES", LIST, text("")),
-            "The directories an extension's plug-in may be in, separated by ';', each holding any directory below it; empty, as it is until the host sets it, for none. The host sets it as the database opens; SQL may not.",
+            "The directories an extension's plug-in may be in, separated by ';', each holding any directory below it. Empty, as it is until the host sets it, means none. The host sets it as the database opens; SQL may not.",
         ),
         database(
             ("PLUGINS.PROCESSES", COUNT, count(DEFAULT_PROCESSES)),
@@ -72,7 +72,7 @@ pub(super) fn definitions() -> [Definition; 9] {
         ),
         database(
             ("PLUGINS.CALL_TIMEOUT_MS", COUNT, count(DEFAULT_CALL_TIMEOUT_MS)),
-            "The milliseconds a call of a plug-in may take before its process is stopped and the call fails with SQLSTATE 38T02; 0 for no limit. A program starting has as long to answer HELLO, but never less than two minutes.",
+            "The milliseconds a call of a plug-in may take before its process is stopped and the call fails with SQLSTATE 38T02. Zero means no limit. A program starting has as long to answer HELLO, but never less than two minutes.",
         ),
         database(
             ("PLUGINS.MAX_MESSAGE_BYTES", COUNT, count(DEFAULT_MAX_MESSAGE_BYTES)),
@@ -80,7 +80,7 @@ pub(super) fn definitions() -> [Definition; 9] {
         ),
         database(
             ("PLUGINS.CANCEL_GRACE_MS", COUNT, count(DEFAULT_CANCEL_GRACE_MS)),
-            "The milliseconds a plug-in has to answer a cancelled call before its process is stopped.",
+            "The milliseconds a plug-in has to answer a canceled call before its process is stopped.",
         ),
         database(
             ("PLUGINS.MAX_CALL_BYTES", COUNT, count(DEFAULT_MAX_CALL_BYTES)),

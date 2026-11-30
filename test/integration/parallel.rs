@@ -363,7 +363,7 @@ fn a_sort_of_index_ranges_past_its_work_area() {
 }
 
 /// Verifies: [DESIGN] RULES.md D296, D44 a statement running past its
-/// STATEMENT.TIMEOUT_MS while its part runs in parallel is cancelled
+/// STATEMENT.TIMEOUT_MS while its part runs in parallel is canceled
 /// (SQLCODE -920) as a morsel is taken up; the session's next statement
 /// runs.
 #[test]

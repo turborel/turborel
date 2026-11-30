@@ -135,7 +135,7 @@ fn host_plugins_are_declared_by_the_host_alone() {
     let db = Database::new();
     db.set_setting("PLUGINS.HOST", &Value::Char(format!("MIXED={}", mixed.display()).into())).unwrap();
     let refused = db.start_host_plugins().unwrap_err();
-    assert!(refused.msg.contains("D229"), "{refused:?}");
+    assert!(refused.msg.contains("declares host objects alone"), "{refused:?}");
     let extension = install(&scratch.path("ext"), ("EXT", "1.0.0"), &manifest("EXT", "1.0.0", "", "FUNCTION PID() RETURNS BIGINT;"));
     let db = Database::new();
     db.set_setting("PLUGINS.HOST", &Value::Char(format!("EXT={}", extension.display()).into())).unwrap();

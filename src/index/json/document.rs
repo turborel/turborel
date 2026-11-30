@@ -132,7 +132,7 @@ pub(super) fn hash_key(hash: &DocHash) -> Key {
 }
 
 /// A document read, with its hash and its terms. Its terms are `UNREAD`
-/// alone if it is no JSON text, or is past a limit of turborel's.
+/// alone if it is no JSON text, or is past a limit of Turborel's.
 pub(super) struct Document {
     /// Its hash.
     pub hash: DocHash,

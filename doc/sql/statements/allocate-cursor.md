@@ -44,7 +44,7 @@ whose value is RICH. Written without a table, it is of the table the
 cursor reads.
 
 ALLOCATE CURSOR runs only in a program that embeds Turborel, as PREPARE
-does. It begins a transaction if none is active.
+does ([The Embedded Library](../../client/06-embedding.md)). It begins a transaction if none is active.
 
 ## RULES
 
@@ -88,10 +88,14 @@ Refused, RICH open, the first a name allocated, the second of a
 statement LOCAL BY_PAY, which is not prepared:
 
 ```
-ALLOCATE CUR CURSOR FOR GLOBAL STMT       -921 (34000): cursor 'RICH' is allocated already [ISO/IEC 9075:1992 §17.13 GR5]
-ALLOCATE GLOBAL CUR CURSOR FOR STMT       -921 (26000): no statement BY_PAY is prepared [ISO/IEC 9075:1992 §17.13 GR1]
-OPEN GLOBAL CUR USING FLOOR               -921 (34000): no cursor 'RICH' is allocated [ISO/IEC 9075:1992 §17.14 GR2]
-ALLOCATE 'RICH' CURSOR FOR GLOBAL STMT    -103 (42000): an <extended statement name> or <extended cursor name> is not a <literal> [ISO/IEC 9075:1992 §5.4 SR13]
+ALLOCATE CUR CURSOR FOR GLOBAL STMT
+turborel: SQLCODE -921 (SQLSTATE 34000): cursor 'RICH' is allocated already [ISO/IEC 9075:1992 §17.13 GR5]
+ALLOCATE GLOBAL CUR CURSOR FOR STMT
+turborel: SQLCODE -921 (SQLSTATE 26000): no statement BY_PAY is prepared [ISO/IEC 9075:1992 §17.13 GR1]
+OPEN GLOBAL CUR USING FLOOR
+turborel: SQLCODE -921 (SQLSTATE 34000): no cursor 'RICH' is allocated [ISO/IEC 9075:1992 §17.14 GR2]
+ALLOCATE 'RICH' CURSOR FOR GLOBAL STMT
+turborel: SQLCODE -103 (SQLSTATE 42000): an <extended statement name> or <extended cursor name> is not a <literal> [ISO/IEC 9075:1992 §5.4 SR13]
 ```
 
 ## STANDARD
@@ -105,5 +109,7 @@ dynamic SQL.
 ## SEE ALSO
 
 [PREPARE](prepare.md), [OPEN](open.md), [FETCH](fetch.md),
-[CLOSE](close.md), [DECLARE CURSOR](declare-cursor.md),
+[CLOSE](close.md), [UPDATE](update.md), [DELETE](delete.md),
+[DECLARE CURSOR](declare-cursor.md),
+[ALLOCATE DESCRIPTOR](allocate-descriptor.md),
 [DEALLOCATE PREPARE](deallocate-prepare.md)

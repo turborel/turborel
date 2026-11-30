@@ -1,7 +1,7 @@
 //! A correlated subquery's plan kept across its runs (RULES.md D675). The
 //! rows it gives are those it gives planned at each run with its outer
 //! values as constants (EXECUTOR.KEEP_SUBQUERY_PLANS OFF), whatever its
-//! values, nulls among them, its runs spilling or cancelled.
+//! values, nulls among them, its runs spilling or canceled.
 
 use std::sync::{Arc, Mutex};
 
@@ -146,7 +146,7 @@ fn kept_subquery_plans_spill_as_planned_ones() {
     assert_eq!(kept_or_not(&s, SPILLED, "OFF"), in_memory);
 }
 
-/// Verifies: [DESIGN] RULES.md D44, D675. A statement cancelled as the
+/// Verifies: [DESIGN] RULES.md D44, D675. A statement canceled as the
 /// last run of its correlated subquery, by the plan kept, reads its
 /// spilled rows back fails (SQLCODE -920), and the session's next
 /// statement gives the rows it gives uncancelled.

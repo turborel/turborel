@@ -224,7 +224,7 @@ fn unhexed(field: &str) -> Result<Value, Failure> {
 /// \[DESIGN\] The most characters of a field a failure shows.
 const SHOWN_CHARS: usize = 64;
 
-/// Whether `failure` is of a statement cancelled (RULES.md D44).
+/// Whether `failure` is of a statement canceled (RULES.md D44).
 pub(super) fn cancelled(failure: &Failure) -> bool {
     failure.sqlcode == SqlError::new(Code::Cancelled, "").sqlcode()
 }

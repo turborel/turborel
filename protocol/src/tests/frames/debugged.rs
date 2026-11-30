@@ -77,7 +77,7 @@ fn replies() -> Vec<Sample> {
         ),
         told("event-paused", &Reply::Event(Event::Paused(pause())), "Event paused, sub-kind 0, the pause of debugged-stack"),
         told("event-timed-out", &Reply::Event(Event::TimedOut), "Event timed out, sub-kind 1"),
-        told("event-cancelled", &Reply::Event(Event::Cancelled), "Event cancelled, sub-kind 2"),
+        told("event-canceled", &Reply::Event(Event::Cancelled), "Event canceled, sub-kind 2"),
         told("event-ended", &Reply::Event(Event::Ended), "Event ended, sub-kind 3"),
     ]
 }

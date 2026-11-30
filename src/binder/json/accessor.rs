@@ -16,7 +16,7 @@
 //! it. As printed, SR3a i 7 makes `number()` and `size()` CHARACTER
 //! VARYING, and SR3a i 8 makes `string()` and `type()` BIGINT. Against what
 //! the methods give [§9.46 GR11g ii 6 C], `size()` is swapped with
-//! `string()` and `type()`. So turborel reads `size()` as BIGINT, and
+//! `string()` and `type()`. So Turborel reads `size()` as BIGINT, and
 //! `string()`, `type()` and `number()` as CHARACTER VARYING.
 
 use std::sync::Arc;

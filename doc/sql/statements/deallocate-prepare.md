@@ -45,16 +45,24 @@ None.
 ## EXAMPLES
 
 In a program, of the statement RAISE_ONE [PREPARE](prepare.md) prepares,
-and the cursor RICH of [ALLOCATE CURSOR](allocate-cursor.md), open:
+and the cursor RICH of [ALLOCATE CURSOR](allocate-cursor.md), open. The
+third DEALLOCATE PREPARE takes the cursor RICH with its statement.
 
 ```
-DEALLOCATE PREPARE GLOBAL STMT          -501 (24000): statement BY_PAY is of cursor RICH, which is open [ISO/IEC 9075:1992 §17.7 GR2]
-CLOSE CUR                               Success
-DEALLOCATE PREPARE RAISE_ONE            Success
-DEALLOCATE PREPARE GLOBAL STMT          Success: RICH goes with it
-EXECUTE RAISE_ONE USING RAISE, MY_ID    -921 (26000): no statement RAISE_ONE is prepared [ISO/IEC 9075:1992 §17.10 GR1]
-DEALLOCATE PREPARE RAISE_ONE            -921 (26000): no statement RAISE_ONE is prepared [ISO/IEC 9075:1992 §17.7 GR1]
-OPEN CUR USING FLOOR                    -921 (34000): no cursor 'RICH' is allocated [ISO/IEC 9075:1992 §17.14 GR2]
+DEALLOCATE PREPARE GLOBAL STMT
+turborel: SQLCODE -501 (SQLSTATE 24000): statement BY_PAY is of cursor RICH, which is open [ISO/IEC 9075:1992 §17.7 GR2]
+CLOSE CUR
+OK
+DEALLOCATE PREPARE RAISE_ONE
+OK
+DEALLOCATE PREPARE GLOBAL STMT
+OK
+EXECUTE RAISE_ONE USING RAISE, MY_ID
+turborel: SQLCODE -921 (SQLSTATE 26000): no statement RAISE_ONE is prepared [ISO/IEC 9075:1992 §17.10 GR1]
+DEALLOCATE PREPARE RAISE_ONE
+turborel: SQLCODE -921 (SQLSTATE 26000): no statement RAISE_ONE is prepared [ISO/IEC 9075:1992 §17.7 GR1]
+OPEN CUR USING FLOOR
+turborel: SQLCODE -921 (SQLSTATE 34000): no cursor 'RICH' is allocated [ISO/IEC 9075:1992 §17.14 GR2]
 ```
 
 ## STANDARD

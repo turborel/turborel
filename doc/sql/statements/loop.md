@@ -15,8 +15,8 @@ LOOP: run statements again and again until something leaves
 <statement list> ::= { <SQL procedure statement> ; }...
 ```
 
-END is a key word. LOOP is read as a word, not a key word. A label is
-an identifier.
+END is a key word. LOOP is a [non-reserved word](../../appendix/b-key-words.md).
+A label is an identifier.
 
 ## DESCRIPTION
 
@@ -28,9 +28,6 @@ begins its next iteration at once.
 
 LOOP stands in a [compound statement](begin.md), a routine's body or a
 trigger's action, and may be run directly too.
-
-A loop that never ends is cancelled as any statement is, with SQLCODE
--920, and the session goes on.
 
 ## RULES
 
@@ -49,7 +46,6 @@ Those of its statements.
 |---|---|---|
 | 42000 | -102 | It is not well formed, as a LOOP ended by END WHILE |
 | 42000 | -103 | A rule above is broken |
-| TB920 | -920 | It is cancelled |
 
 ## EXAMPLES
 

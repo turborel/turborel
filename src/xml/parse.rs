@@ -4,7 +4,7 @@
 //! [GR7, GR9] [XQueryDM §6], its white space stripped as OPTION says
 //! \[GR8\].
 //!
-//! turborel supports Feature X211, XML 1.1 support, so a text of either
+//! Turborel supports Feature X211, XML 1.1 support, so a text of either
 //! version is read \[GR6a\]. \[GR5\] A textual XML 1.1 content is read as
 //! a well-formed external parsed entity of [XML 1.1] and [Namespaces 1.1].
 //! The draft names XML 1.0 in GR5 as in GR4, which would make GR5 the
@@ -146,7 +146,7 @@ pub fn parse(text: &str, syntax: Syntax, whitespace: Whitespace) -> Result<Tree>
 /// # Errors
 ///
 /// As `parse`, and SQLSTATE 2200M or 2200N if `bytes` is in an encoding
-/// turborel does not read, or not in the one it declares [XML §4.3.3].
+/// Turborel does not read, or not in the one it declares [XML §4.3.3].
 pub fn parse_bytes(bytes: &[u8], syntax: Syntax, whitespace: Whitespace) -> Result<Tree> {
     let text = encoding::decode(bytes).map_err(|why| invalid(syntax, &why, None))?;
     parse(&text, syntax, whitespace)

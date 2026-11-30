@@ -94,10 +94,10 @@ pub const MAX_INPUT: usize = 64 * 1024 * 1024;
 /// are corrupt. One tree within `MAX_TEXT` and `MAX_NODES` stores in less.
 pub const MAX_STORED: usize = 64 * 1024 * 1024;
 
-/// The error of an XML value beyond turborel's limits, `why` (RULES.md
+/// The error of an XML value beyond Turborel's limits, `why` (RULES.md
 /// D18).
 fn beyond(why: &str) -> SqlError {
-    SqlError::new(Code::Unsupported, format!("[DESIGN] the XML value is beyond turborel's limits: {why}"))
+    SqlError::new(Code::Unsupported, format!("[DESIGN] the XML value is beyond Turborel's limits: {why}"))
 }
 
 #[cfg(test)]

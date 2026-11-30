@@ -35,8 +35,8 @@ is not assignable to its site. That is a column by INSERT, UPDATE or
 MERGE, a function's result, and a variable by SET, SELECT INTO or FETCH.
 An argument of a routine is never cast so.
 
-CREATE CAST runs within the session's transaction, as other definitions
-do.
+CREATE CAST runs within the session's transaction, so ROLLBACK undoes
+it.
 
 ## RULES
 
@@ -46,6 +46,7 @@ do.
 3. The function exists, is DETERMINISTIC, takes one parameter whose type
    is the source type and returns the target type, and reads or modifies
    no SQL data.
+4. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
@@ -58,6 +59,7 @@ CAST invoking it needs EXECUTE on the function too.
 |---|---|---|
 | 42000 | -103 | A rule above is broken |
 | 42000 | -104 | Its user does not own the type, or lacks EXECUTE on the function |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 

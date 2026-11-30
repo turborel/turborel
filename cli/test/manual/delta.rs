@@ -11,5 +11,5 @@ use super::Client;
 fn the_delta_table_examples_run_as_printed() {
     let db = Database::new();
     let mut ann = Client::of(&db, "ANN");
-    assert!(ann.page("sql/24-delta-tables.md") > 0, "it shows its examples' output");
+    assert!(ann.page("sql/25-delta-tables.md") > 0, "it shows its examples' output");
 }

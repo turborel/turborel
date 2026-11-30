@@ -61,7 +61,7 @@ pub struct BackupReport {
 }
 
 /// A backup being copied. It holds where to, in what formats, how it is
-/// cancelled, and what it wrote.
+/// canceled, and what it wrote.
 struct Copying<'a> {
     db: &'a Database,
     target: &'a dyn BackupTarget,
@@ -92,7 +92,7 @@ fn owner(file: &ExportedFile) -> String {
 }
 
 impl Copying<'_> {
-    /// Fails if the backup was cancelled.
+    /// Fails if the backup was canceled.
     fn check(&self) -> Result<()> {
         self.stop.map_or(Ok(()), Stop::check)
     }
@@ -189,7 +189,7 @@ impl Database {
         self.backup_stopping(options, None)
     }
 
-    /// `backup`, cancelled by `stop`, if given, as it looks before each
+    /// `backup`, canceled by `stop`, if given, as it looks before each
     /// chunk and record.
     pub(super) fn backup_stopping(&self, options: &BackupOptions, stop: Option<&Stop>) -> Result<BackupReport> {
         let target = self.open_target(&options.location)?;
@@ -298,7 +298,7 @@ impl Database {
     }
 
     /// Notes a backup ended as `made` says. It is completed, or failed or
-    /// cancelled with what it wrote removed.
+    /// canceled with what it wrote removed.
     fn end_backup(
         &self,
         mut entry: BackupEntry,

@@ -6,8 +6,8 @@
 
 DATE is a day, TIME a time of day, and TIMESTAMP a day and a time. TIME
 and TIMESTAMP may each be WITH TIME ZONE, and then keep a displacement
-from UTC. CURRENT_DATE, CURRENT_TIME and CURRENT_TIMESTAMP give the instant a
-statement began ([Data Types](../sql/02-data-types.md)).
+from UTC. CURRENT_DATE, CURRENT_TIME and CURRENT_TIMESTAMP give the
+instant a statement began ([Data Types](../sql/02-data-types.md)).
 
 ```sql
 CREATE TABLE MEETINGS (TITLE VARCHAR(20), STARTS TIMESTAMP WITH TIME ZONE, LASTS INTERVAL HOUR TO MINUTE);
@@ -21,8 +21,9 @@ OK
 
 ## Time zones
 
-A session has a time zone, +00:00 unless [SET TIME
-ZONE](../sql/statements/set-time-zone.md) sets another. A datetime
+A session has a time zone, the setting SESSION.TIME_ZONE, +00:00 unless
+[SET TIME ZONE](../sql/statements/set-time-zone.md) sets another
+([Appendix C](../appendix/c-settings.md)). A datetime
 written without a time zone is taken in the session's. One WITH TIME
 ZONE keeps its own. AT TIME ZONE shows an instant in another time zone.
 
@@ -85,3 +86,11 @@ SELECT EXTRACT(HOUR FROM STARTS), (DATE '2026-12-25' - DATE '2026-11-02') DAY FR
 
 A month added keeps the day, so January 31 plus a month, which would be
 February 31, is refused, SQLSTATE 22008.
+
+## See also
+
+[Data Types](../sql/02-data-types.md), [Value
+Expressions](../sql/04-expressions.md) and [SET TIME
+ZONE](../sql/statements/set-time-zone.md).
+
+Next, [Temporary Tables](09-temporary-tables.md).

@@ -58,12 +58,12 @@ pub(super) fn definitions() -> [Definition; 6] {
         defined(
             ("EXECUTOR.WORKERS", at_least(0), count(0)),
             DATABASE,
-            "The executor's workers, threads shared by every statement of the database that runs in parallel; 0, the default, for as many as the system says it runs at once.",
+            "The executor's workers, threads shared by every statement of the database that runs in parallel. Zero, the default, means as many as the system says it runs at once.",
         ),
         defined(
             ("EXECUTOR.DEGREE", at_least(0), count(0)),
             SESSION,
-            "The most threads a statement's query runs on at once, its own among them; 0, the default, for as many as the workers, and 1 for its own thread alone. Its rows are the same either way.",
+            "The most threads a statement's query runs on at once, its own among them. Zero, the default, means as many as the workers, and 1 means its own thread alone. Its rows are the same either way.",
         ),
         defined(
             ("EXECUTOR.MORSEL_ROWS", at_least(1), count(DEFAULT_MORSEL_ROWS)),
@@ -78,12 +78,12 @@ pub(super) fn definitions() -> [Definition; 6] {
         defined(
             ("EXECUTOR.KERNELS", Kind::Text { max: KERNELS_NAME_MAX }, text("")),
             SESSION,
-            "The kernels a statement's batches run on in the executor (filters, groupings, sorts): PORTABLE for the built-in ones, as to diagnose others; empty, the default, or the registered set's name, for the set registered, such as SIMD. A column store table decodes and judges its scans on the set registered, which it takes as it opens; the setting does not change it.",
+            "The kernels a statement's batches run on in the executor (filters, groupings, sorts). PORTABLE runs the built-in ones, as to diagnose others, and an empty value, the default, or the registered set's name runs the set registered, such as SIMD. A column store table decodes and judges its scans on the set registered, which it takes as it opens; the setting does not change it.",
         ),
         defined(
             ("EXECUTOR.RUNTIME_FILTERS", Kind::Choice(SWITCHES), text(ON)),
             SESSION,
-            "Whether a hash join, once it has built its right operand, tells the scan of its left operand the least and greatest of its keys and filters the rows read by a Bloom filter of them, and a probe of a table built by many threads past a thread's share of the cache asks that filter first: ON; or not, OFF, as to compare the two. Its rows are the same either way.",
+            "Whether a hash join, once it has built its right operand, tells the scan of its left operand the least and greatest of its keys and filters the rows read by a Bloom filter of them, and a probe of a table built by many threads past a thread's share of the cache asks that filter first, ON, or not, OFF, as to compare the two. Its rows are the same either way.",
         ),
     ]
 }
@@ -94,7 +94,7 @@ pub(super) fn kept_subquery_plans() -> Definition {
     defined(
         ("EXECUTOR.KEEP_SUBQUERY_PLANS", Kind::Choice(SWITCHES), text(ON)),
         SESSION,
-        "Whether a correlated subquery, once its first runs show the values of its outer references choose no other plan, keeps its plan made with them as parameters and fills it at each later run: ON; or plans it at each run with its values, OFF, as to compare the two. Its rows are the same either way.",
+        "Whether a correlated subquery, once its first runs show the values of its outer references choose no other plan, keeps its plan made with them as parameters and fills it at each later run, ON, or plans it at each run with its values, OFF, as to compare the two. Its rows are the same either way.",
     )
 }
 
@@ -103,7 +103,7 @@ pub(super) fn dense_joins() -> Definition {
     defined(
         ("EXECUTOR.DENSE_JOINS", Kind::Choice(SWITCHES), text(ON)),
         SESSION,
-        "Whether a hash join whose one key is of whole numbers dense in their span, at most four times as wide as its built rows, finds a probe's rows at its key's place in the span, no hash made: ON; or hashes every key, OFF, as to compare the two. Its rows are the same either way.",
+        "Whether a hash join whose one key is of whole numbers dense in their span, at most four times as wide as its built rows, finds a probe's rows at its key's place in the span, no hash made, ON, or hashes every key, OFF, as to compare the two. Its rows are the same either way.",
     )
 }
 
@@ -112,7 +112,7 @@ pub(super) fn point_operations() -> Definition {
     defined(
         ("EXECUTOR.POINT_OPERATIONS", Kind::Choice(SWITCHES), text(ON)),
         SESSION,
-        "Whether a kept query, UPDATE or DELETE, or a correlated subquery, whose plan is one probe of a whole unique key reads its row straight from the table, and a kept query whose plan is one range of an index reads its rows where the plan is kept: ON; or through the executor's operators, OFF, as to compare the two. Its rows, errors and diagnostics are the same either way.",
+        "Whether a kept query, UPDATE or DELETE, or a correlated subquery, whose plan is one probe of a whole unique key reads its row straight from the table, and a kept query whose plan is one range of an index reads its rows where the plan is kept, ON, or through the executor's operators, OFF, as to compare the two. Its rows, errors and diagnostics are the same either way.",
     )
 }
 
@@ -121,6 +121,6 @@ pub(super) fn compiled_procedures() -> Definition {
     defined(
         ("EXECUTOR.COMPILED_PROCEDURES", Kind::Choice(SWITCHES), text(ON)),
         SESSION,
-        "Whether the body of an SQL-invoked procedure a CALL invokes runs as the program it is compiled to as it is first called, its point reads and point changes straight on their tables: ON; or statement by statement through the general path, OFF, as to compare the two. Its results, errors, warnings and diagnostics are the same either way.",
+        "Whether the body of an SQL-invoked procedure a CALL invokes runs as the program it is compiled to as it is first called, its point reads and point changes straight on their tables, ON, or statement by statement through the general path, OFF, as to compare the two. Its results, errors, warnings and diagnostics are the same either way.",
     )
 }

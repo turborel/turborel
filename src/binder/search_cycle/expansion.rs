@@ -15,7 +15,7 @@
 //! correlation name of the one table it reads, so no name of the
 //! statement's is mistaken for it. The level of BREADTH FIRST is read as
 //! the first field of the row the sequence column holds, as SR5c ii's
-//! LEVEL names it, because turborel names the fields of `ROW(...)` by
+//! LEVEL names it, because Turborel names the fields of `ROW(...)` by
 //! their places (`binder/composite.rs`). A `*` of TRO, which would take the
 //! columns the expansion adds to the element's, is each table's columns,
 //! the element's those of its `<with column list>`.

@@ -70,7 +70,7 @@ pub(crate) trait Host {
     /// host of no session tells no one.
     fn noted(&self, _e: &SqlError) {}
 
-    /// Whether the program's statement has been cancelled, or has run past
+    /// Whether the program's statement has been canceled, or has run past
     /// its time, checked as each iterated statement repeats (RULES.md D44).
     ///
     /// # Errors

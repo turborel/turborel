@@ -121,7 +121,7 @@ pub(super) fn xquery_error(code: ErrorCode, place: Place, why: &str) -> SqlError
     .with_state(SqlState::XQUERY_ERROR)
 }
 
-/// The XQuery error `code` raised as a query is analysed in its static
+/// The XQuery error `code` raised as a query is analyzed in its static
 /// context or evaluated, `why` saying which rule of \[XQuery\] or
 /// \[XQueryFO\] it breaks. It is SQL/XML's exception condition XQuery error
 /// [ISO/IEC 9075-14:2006 draft §6.18 GR3], its message naming the code.
@@ -140,10 +140,10 @@ pub(super) fn named_error(name: &str, why: &str) -> SqlError {
         .with_state(SqlState::XQUERY_ERROR)
 }
 
-/// The error of a query whose evaluation passes one of turborel's limits,
+/// The error of a query whose evaluation passes one of Turborel's limits,
 /// `why` (RULES.md D18, D106). It is SQLCODE -900.
 pub(super) fn beyond(why: &str) -> SqlError {
-    SqlError::new(Code::Unsupported, format!("[DESIGN] the XQuery evaluation is beyond turborel's limits: {why}"))
+    SqlError::new(Code::Unsupported, format!("[DESIGN] the XQuery evaluation is beyond Turborel's limits: {why}"))
 }
 
 /// The error of a plan naming a `what` it does not have, or reading a

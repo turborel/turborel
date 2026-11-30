@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The plug-in SDK (RULES.md D167, D220). It is what a
-//! program written in Rust needs to serve turborel's external plug-ins
+//! program written in Rust needs to serve Turborel's external plug-ins
 //! over protocol 1. Each object of the program's manifest implements the
 //! trait of its kind. The SDK handles the protocol's frames, handshake,
 //! values, batches, errors, cancellation and limits.
@@ -44,7 +44,7 @@
 //! The SDK changes nothing of the protocol. Its frames are those of
 //! `turborel::plugin::wire` and its payloads those of
 //! `turborel::plugin::payload`, so a program in another language serves
-//! the same (`doc/client/04-plugins.md` shows one written by hand).
+//! the same (`doc/client/07-plugins.md` shows one written by hand).
 
 mod dispatch;
 mod harness;

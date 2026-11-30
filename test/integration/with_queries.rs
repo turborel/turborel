@@ -4,7 +4,7 @@
 //! evaluated to their fixpoint, over every row or over the rows each
 //! iteration adds, alike; its Syntax Rules, each refused; its iterations
 //! bounded by EXECUTOR.MAX_ITERATIONS, its work tables spilled and its
-//! statement cancelled; and in views, CHECK constraints, assertions,
+//! statement canceled; and in views, CHECK constraints, assertions,
 //! INSERT and prepared statements.
 
 use turborel::db::{Database, Session};
@@ -366,7 +366,7 @@ fn a_recursive_query_takes_at_most_its_iterations_7_17() {
 }
 
 /// Verifies: [DESIGN] RULES.md D44 a recursive query of no fixpoint and no
-/// limit of its iterations is cancelled by STATEMENT.TIMEOUT_MS (SQLCODE
+/// limit of its iterations is canceled by STATEMENT.TIMEOUT_MS (SQLCODE
 /// -920), and the session's next statement runs; a recursive query's work
 /// tables spill past MEMORY.WORK_BYTES and give the same rows.
 #[test]

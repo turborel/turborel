@@ -28,10 +28,11 @@ it.
 
 1. The type exists, its user owns it, and it has a group of the name,
    or with ALL, any group.
+2. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
-The owner of the type.
+The type's schema is its user's.
 
 ## ERRORS
 
@@ -39,6 +40,7 @@ The owner of the type.
 |---|---|---|
 | 42000 | -103 | A rule above is broken |
 | 42000 | -104 | Its user does not own the type |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 
@@ -78,9 +80,11 @@ turborel: SQLCODE -103 (SQLSTATE 42000): type ANN.TEMP has no transform group HO
 
 ## STANDARD
 
-ISO/IEC 9075-2:2023 §11.71, Feature S241. See
+ISO/IEC 9075-2:2023 §11.71, Feature S241. SQL-86 and SQL-92 have no
+transforms. See
 [CONFORMANCE.md](../../../CONFORMANCE.md#structured-types).
 
 ## SEE ALSO
 
-[CREATE TRANSFORM](create-transform.md), [ALTER TRANSFORM](alter-transform.md)
+[CREATE TRANSFORM](create-transform.md), [ALTER TRANSFORM](alter-transform.md),
+[DROP TYPE](drop-type.md), [SET TRANSFORM GROUP](set-transform-group.md)

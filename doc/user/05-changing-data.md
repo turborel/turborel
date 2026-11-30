@@ -94,10 +94,21 @@ Edsger's salary is updated, and Frances is inserted
 
 ## Cursors
 
-A program that embeds Turborel may read a query's rows one at a time,
-by a cursor it declares, and change the row the cursor is on
-([DECLARE CURSOR](../sql/statements/declare-cursor.md)). The client
-declares no cursor, so it runs no FETCH, and no UPDATE or DELETE ...
-WHERE CURRENT OF. But a query it runs is read by a cursor of its own all
-the same. Its rows are sent and shown a batch at a time as they are
-fetched, not held whole first.
+A program that embeds Turborel may read a query's rows one at a time, by
+a cursor it declares, and change the row the cursor is on ([DECLARE
+CURSOR](../sql/statements/declare-cursor.md)). The client declares no
+cursor, so it runs no FETCH, and no UPDATE or DELETE ... WHERE CURRENT
+OF. But a query it runs is read by a cursor of its own all the same. Its
+rows are sent and shown a batch at a time as they are fetched, not held
+whole first. A program reads a cursor through the embedded library
+([Cursors](../client/06-embedding.md#cursors)) or the client library
+([Prepared statements](../client/03-library.md#prepared-statements)).
+
+## See also
+
+[INSERT](../sql/statements/insert.md),
+[UPDATE](../sql/statements/update.md),
+[DELETE](../sql/statements/delete.md) and
+[MERGE](../sql/statements/merge.md).
+
+Next, [Transactions](06-transactions.md).

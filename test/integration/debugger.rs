@@ -295,8 +295,8 @@ fn the_target_ending_ends_the_debugger() {
     assert!(debugger.wait(&a, COMES).unwrap().is_none(), "nothing more comes");
 }
 
-/// Verifies: [EXTENSION] RULES.md D1010. A paused statement cancelled
-/// fails as cancelled (SQLCODE -920), and the debugger is told.
+/// Verifies: [EXTENSION] RULES.md D1010. A paused statement canceled
+/// fails as canceled (SQLCODE -920), and the debugger is told.
 #[test]
 fn a_paused_statement_is_cancelled() {
     let db = defined();

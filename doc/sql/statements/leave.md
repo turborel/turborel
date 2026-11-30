@@ -4,7 +4,7 @@
 
 ## NAME
 
-LEAVE: end a labelled statement
+LEAVE: end a labeled statement
 
 ## SYNOPSIS
 
@@ -12,11 +12,12 @@ LEAVE: end a labelled statement
 <leave statement> ::= LEAVE <statement label>
 ```
 
-LEAVE is read as a word, not a key word. A label is an identifier.
+LEAVE is a [non-reserved word](../../appendix/b-key-words.md).
+A label is an identifier.
 
 ## DESCRIPTION
 
-LEAVE ends the labelled statement it names, a compound statement, LOOP,
+LEAVE ends the labeled statement it names, a compound statement, LOOP,
 WHILE, REPEAT or FOR that LEAVE is in. Control goes on after it. Each
 statement between LEAVE and the one it names ends too, and the cursors
 of each compound statement it leaves are destroyed.

@@ -75,7 +75,7 @@ impl Crew<'_> {
 ///
 /// # Errors
 ///
-/// As `SharedTable::of`, or a statement cancelled.
+/// As `SharedTable::of`, or a statement canceled.
 pub(super) fn shared(parts: Vec<Batch>, (columns, width): (Vec<usize>, usize), keys: &[JoinKey], crew: Crew<'_>) -> Result<SharedTable> {
     let rows = parts.iter().fold(0_usize, |n, part| n.saturating_add(part.rows));
     let seed = crew.db.functions.seed().clone();

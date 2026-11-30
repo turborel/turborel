@@ -1,19 +1,17 @@
-//! Functions as plugins.
+//! Functions as plug-ins.
 //!
-//! SQL-86 has exactly five set functions [X3.135-1986 §5.8], and their names are key words.
-//! They are COUNT, SUM, AVG, MAX and MIN. They are implemented here as ordinary `AggregateFunction`
-//! plugins registered under those names, so an implementation can be swapped (say, a more
-//! accurate SUM) without touching the parser, planner or executor. So are SQL-92's string
-//! functions and concatenation (`functions/strings.rs`).
+//! SQL-86 has exactly five set functions [X3.135-1986 §5.8], and their names are key words. They are COUNT, SUM,
+//! AVG, MAX and MIN, each an ordinary `AggregateFunction` plug-in registered under its name, so an implementation
+//! can be swapped without touching the parser, planner or executor. So are SQL-92's string functions and
+//! concatenation (`functions/strings.rs`).
 //!
-//! \[EXTENSION\] A function registered belongs to no schema, so a call of it is no
-//! `<routine invocation>` [ISO/IEC 9075-2:2023 §10.4]. A session whose SQL.FUNCTION_CALLS is
-//! ON, as it is by default, resolves `<identifier>`(`<args>`) that names no function of the
-//! schema to a registered `ScalarFunction` or `AggregateFunction`; OFF, it takes the schema's
-//! own functions alone ([X3.135-1986 §3.4] allows "user options to process nonconforming SQL language").
+//! \[EXTENSION\] A function registered belongs to no schema, so a call of it is no `<routine invocation>` [ISO/IEC
+//! 9075-2:2023 §10.4]. A session whose SQL.FUNCTION_CALLS is ON, as by default, resolves `<identifier>`(`<args>`)
+//! that names no function of the schema to a registered `ScalarFunction` or `AggregateFunction`. OFF, it takes the
+//! schema's own functions alone ([X3.135-1986 §3.4] allows "user options to process nonconforming SQL language").
 //!
-//! The engine, not the plugin, applies [X3.135-1986 §5.8 GR1, GR2]. It removes nulls from
-//! the argument, and duplicates too for DISTINCT, before `update` is called.
+//! The engine, not the plug-in, applies [X3.135-1986 §5.8 GR1, GR2]. It removes nulls from the argument, and
+//! duplicates too for DISTINCT, before `update` is called.
 
 use std::sync::Arc;
 
@@ -126,8 +124,7 @@ pub use trim::{BTRIM, LPAD, LTRIM, RPAD, RTRIM, TRIMS_AND_PADS, Trim, source_of,
 pub use truths::EVERY;
 use truths::Truths;
 pub use width_bucket::{WIDTH_BUCKET, width_bucket};
-/// [ISO/IEC 9075-14:2006 draft §9.4 to §9.7] SQL data types mapped to
-/// XML Schema data types (`functions/xml/map.rs`).
+/// [ISO/IEC 9075-14:2006 draft §9.4 to §9.7] SQL data types mapped to XML Schema data types (`functions/xml/map.rs`).
 pub use xml::map as xml_map;
 pub use xml::{According, Candidate, ValidBy, XmlValid, XmlValidate};
 pub use xml::{
@@ -220,14 +217,14 @@ pub trait ScalarFunction: Send + Sync {
         }
     }
     /// \[DESIGN\] Whether a call of it may run long, so the statement
-    /// running it passes itself, to be cancelled as the call goes
+    /// running it passes itself, to be canceled as the call goes
     /// (`call_in_statement`, RULES.md D44). An XQuery evaluation is one.
     /// No by default.
     fn in_statement(&self) -> bool {
         false
     }
     /// \[DESIGN\] As `call_with`, given the statement that runs it, which
-    /// says whether it was cancelled (`Subqueries::interrupted`) and
+    /// says whether it was canceled (`Subqueries::interrupted`) and
     /// evaluates expressions of the function's own. A statement calls this
     /// of a function that is `in_statement`. By default `call_with`.
     ///
@@ -507,7 +504,7 @@ pub trait ScalarFunction: Send + Sync {
     fn call_many(&self, rows: &[Vec<Value>]) -> Result<Vec<Value>> {
         rows.iter().map(|r| self.call(r)).collect()
     }
-    /// \[DESIGN\] As `call_many`, ending as the statement is, so a plug-in's call is cancelled (RULES.md D44, D170).
+    /// \[DESIGN\] As `call_many`, ending as the statement is, so a plug-in's call is canceled (RULES.md D44, D170).
     ///
     /// # Errors
     ///

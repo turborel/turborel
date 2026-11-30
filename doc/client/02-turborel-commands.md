@@ -29,12 +29,12 @@ Hello, world again
 A typed session reads each statement and command after a prompt. A
 run of a file or of `-c` reads the same lines without a prompt.
 
-The examples of this chapter are of this table:
+The examples of this chapter are of this table.
 
 ```sql
 CREATE TABLE STAFF (ID INTEGER PRIMARY KEY, NAME VARCHAR(20) NOT NULL, SALARY DECIMAL(9,2) DEFAULT 0);
 INSERT INTO STAFF VALUES (1, 'Ada', 52000), (2, 'Grace', 61000), (3, 'Edsger', NULL);
-COMMIT
+COMMIT;
 ```
 
 ```
@@ -65,7 +65,7 @@ By default that is the environment's TURBOREL_HISTORY, else
 are kept, 500 by default.
 
 Tab completes the word before the cursor. What it offers depends on
-the word before:
+the word before.
 
 | After | Tab offers |
 |---|---|
@@ -116,7 +116,7 @@ SELECT :"name" FROM STAFF WHERE SALARY < :low ORDER BY ID;
 1 rows, true false
 ```
 
-These variables are the client's own:
+These variables are the client's own.
 
 | Variable | Means |
 |---|---|
@@ -265,7 +265,7 @@ any session of the user may see.
 | `\dn` | schemas |
 | `\du` | users, and the roles granted |
 | `\dT`, `\dD` | user-defined types, domains |
-| `\dx` | the extension modules the server runs, and with `+` their processes, calls and the license of each package |
+| `\dx` | the installed extensions the server runs, and with `+` their processes, calls and the license of each package |
 | `\dG` | property graphs |
 | `\dp` | privileges on tables |
 | `\l` | the catalog |
@@ -315,10 +315,8 @@ Constraints
 ## Scripts
 
 A run of `-f`, `-c` or piped input runs its statements and commands in
-turn. Its exit status tells how it ended. It is 0 if every statement
-succeeded, 1 if one failed and the run went on or the run could not
-begin, 2 if the connection was lost, and 3 if STOP_ON_ERROR ended it at
-a statement that failed.
+turn. Its exit status tells how it ended ([Exit
+status](01-turborel.md#exit-status)).
 
 ```
 $ cat check.sql
@@ -371,7 +369,7 @@ result as a statement, row by row.
 SELECT 'DELETE FROM STAFF WHERE ID = ' || CAST(ID AS VARCHAR(9)) FROM STAFF WHERE SALARY IS NULL \gexec
 SELECT MAX(SALARY) AS TOP, MIN(SALARY) AS BOTTOM FROM STAFF \gset pay_
 \echo from :pay_BOTTOM to :pay_TOP
-ROLLBACK
+ROLLBACK;
 ```
 
 ```
@@ -460,7 +458,7 @@ OK, 2 rows imported
 
 PROMPT is written before a statement, `turborel> ` by default.
 PROMPT_MORE is written before a line that continues one, `turborel- `
-by default. They may hold these escapes:
+by default. They may hold these escapes.
 
 | Escape | Shows |
 |---|---|
@@ -489,10 +487,10 @@ ANN@TURBOREL.ANN>
 one the command line named. USER defaults to the command line's user.
 The old connection ends once the new one is made.
 
-`\password USER` sets a user's password, typed twice. The client makes
-the SCRAM-SHA-256 verifier and sends that, never the password, to a
-server that takes one. Another server is sent the password only over
-TLS or a local socket, and never over plain TCP.
+`\password USER` sets a user's password, typed twice. The client sends
+the password's SCRAM-SHA-256 verifier, never the password, to a server
+that takes one, and the password to any other only over TLS or a local
+socket ([Passwords](../operator/05-users.md#passwords)).
 
 ```
 turborel> \conninfo
@@ -503,7 +501,7 @@ Connected to turborel 0.0.0 (alpha) as BOB, by the connection TURBOREL_1.
 
 ## Debugging routines
 
-*(extension)* `\debug` and a word drive the routines another
+`\debug` and a word drive the routines another
 connection's session runs, one call of the client's debugger each
 ([Debugging Routines](../user/11-debugging.md)). `\debug id` names this
 connection's ID, and `\debug attach ID` attaches to the session of the
@@ -519,9 +517,8 @@ pause, without limit if no time is given, and shows its call stack.
 ## Statement help
 
 `\h` lists the statements, and `\h NAME` writes one statement's
-syntax. Both read the pages of the
-[SQL Reference Manual](../sql/statements/README.md) the client was
-built with.
+syntax. Both read the reference pages of
+[Statements](../sql/statements/README.md) the client was built with.
 
 ```sql
 \h release savepoint
@@ -548,14 +545,14 @@ Schema, and what it changes goes through the operator's statements.
 | `status` | the server's state, with its workers, the statements waiting and its connections |
 | `processlist` | the connections the server holds |
 | `host-plugins` | the host plug-ins the node started, each object with its license, processes and calls, and why the node stopped |
-| `kill ID` | ends the connection ID, END CONNECTION |
-| `cancel ID` | cancels the statement the connection ID runs, CANCEL CONNECTION |
+| `kill ID` | ends the connection ID, as [END CONNECTION](../sql/statements/end-connection.md) does |
+| `cancel ID` | cancels the statement the connection ID runs, as [CANCEL CONNECTION](../sql/statements/cancel-connection.md) does |
 | `variables PATTERN` | the settings whose names match PATTERN, or every one |
 | `password USER` | sets a user's password, as `\password` does |
 | `create-schema NAME` | creates a schema |
 | `drop-schema NAME` | drops a schema, after asking. `--yes` drops it unasked, and `--cascade` with all it holds |
 | `version` | the server's product and release |
-| `tls CERTIFICATE KEY` | names the server's certificate chain and key, SET DATABASE, taken for the connections after |
+| `tls CERTIFICATE KEY` | names the server's certificate chain and key by [SET DATABASE](../sql/statements/set-database.md), taken for the connections after |
 
 ```
 $ turborel admin -U ann variables server.tls*
@@ -569,6 +566,12 @@ $ turborel admin -U ann variables server.tls*
 ```
 
 The files `tls` names are taken for later connections. Files changed
-in place are taken again when `turboreld` is sent SIGHUP. The program
-exits with 0 if the command succeeded, 1 if it failed, and 2 if the
-connection was lost.
+in place are taken again when `turboreld` is sent SIGHUP
+([Signals](../operator/02-turboreld.md#signals)).
+[The turborel Command](01-turborel.md#exit-status) gives its exit status.
+
+## See also
+
+- [The turborel Command](01-turborel.md), for the command line, importing and the exit status.
+- [The Information Schema](../sql/07-information-schema.md), which the describe commands read.
+- [Debugging Routines](../user/11-debugging.md), for `\debug`.

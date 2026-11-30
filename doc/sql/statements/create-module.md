@@ -4,8 +4,7 @@
 
 ## NAME
 
-CREATE MODULE: define an SQL-server module, a set of routines and
-temporary tables of their own
+CREATE MODULE: define an SQL-server module, a set of routines and temporary tables of their own
 
 ## SYNOPSIS
 
@@ -149,4 +148,5 @@ SQL-92 and ISO/IEC 9075-2 have no SQL-server modules.
 
 [DROP MODULE](drop-module.md), [CREATE PROCEDURE](create-procedure.md),
 [CREATE FUNCTION](create-function.md), [GRANT](grant.md),
-[Information Schema](../07-information-schema.md)
+[The Information Schema](../07-information-schema.md),
+[DECLARE LOCAL TEMPORARY TABLE](declare-local-temporary-table.md)

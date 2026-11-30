@@ -10,12 +10,27 @@ TABLE_STATISTICS, and how each index is used in INDEX_STATISTICS. All
 four are this implementation's own
 ([The Information Schema](../sql/07-information-schema.md#this-implementations-own-views-extension)).
 
+Each view an operator reads is told in a chapter of its own.
+
+| View | What it shows | Where |
+|---|---|---|
+| SETTINGS | each setting's value, where it comes from and when a change takes effect | [Settings](04-settings.md#reading-settings) |
+| CONNECTIONS, SERVER | the connections served and the server's counts | [Connections](06-network.md#ending-a-connection), and below |
+| STATEMENT_STATISTICS | the statements run since the database was opened | [Statement statistics](#statement-statistics) |
+| TABLE_STATISTICS, INDEX_STATISTICS, COLUMN_STATISTICS | what each table, index and column holds and takes | [Table and index statistics](#table-and-index-statistics) |
+| FILES | each file of the database and its reads, writes and syncs | [Open files](03-databases.md#open-files) |
+| USERS, JOBS, MEMORY_RESERVATIONS | the users and the owner, the background work, and what holds the memory budget | [The Information Schema](../sql/07-information-schema.md#this-implementations-own-views-extension) |
+| FILE_FORMATS | the files not yet in the formats their settings name | [The files' formats](07-encryption.md#the-files-formats) |
+| REPLICAS | the members of the group and their roles | [Serving](09-replication.md#serving) |
+| BACKUPS, ARCHIVED_SEGMENTS, RESTORE_POINTS | the backup history | [The backup history](10-backups.md#the-backup-history) |
+| HOST_PLUGINS, EXTENSION_OBJECTS | the host plug-ins running and what each installed extension declares | [Host Plug-ins](../client/12-plugins-host.md), [Plug-ins](../client/07-plugins.md) |
+
 ## Who sees what
 
 Statement texts carry the values written in them, so who sees them is
 narrowed. The database's owner sees everything. So does a user granted
 the role MONITOR, if the owner created that role. The right is given and
-taken back by the standard's own statements:
+taken back by the standard's own statements.
 
 ```sql
 CREATE ROLE MONITOR;
@@ -79,7 +94,7 @@ statement's runs of the same text.
 | TOTAL_MICROS, MEAN_MICROS, MAX_MICROS | the microseconds of their work, all of them, on average, and the most one took |
 | ROW_COUNT | the rows they changed, or a query's fetched |
 | ROWS_READ | the rows their scans read from tables and indexes |
-| BYTES_SPILLED | the bytes their sorts, groupings and joins put in work areas past MEMORY.WORK_BYTES |
+| BYTES_SPILLED | the bytes their sorts, groupings and joins spilled past MEMORY.WORK_BYTES |
 | LAST_RUN | when the last began |
 
 A statement's work is its call. A query's work is its opening and every
@@ -113,10 +128,10 @@ OK
 ```
 
 STATEMENTS.KEPT bounds how many statements are kept, 1000 unless set
-otherwise ([Settings](../appendix/c-settings.md)). Past it, a new
+otherwise ([Appendix C](../appendix/c-settings.md)). Past it, a new
 statement takes the place of the one called least. Setting it to 0 keeps
 none and forgets them all, which is how the statistics are reset. SET
-DATABASE runs outside a transaction, so the one open is ended first:
+DATABASE runs outside a transaction, so the one open is ended first.
 
 ```sql
 COMMIT;
@@ -206,4 +221,14 @@ COLUMN_STATISTICS
 ([Column statistics](../sql/07-information-schema.md#column-statistics)).
 That is its rows, its share of NULL, its distinct values, its least and
 greatest values, its most common values and its histogram.
-A user sees there the columns on which they hold a privilege.
+A user sees there the columns on which they hold a privilege. How the
+statistics are gathered is told in
+[Background work](03-databases.md#background-work).
+
+## See also
+
+- [The Information Schema](../sql/07-information-schema.md)
+- [Connections](06-network.md)
+- [Diagnostics](08-diagnostics.md)
+- [CREATE ROLE](../sql/statements/create-role.md)
+

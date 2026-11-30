@@ -42,7 +42,7 @@ source key's column count.
 
 ## RULES
 
-1. The session has no transaction open. COMMIT or ROLLBACK first.
+1. The session has no transaction open.
 2. The graph exists, and the alias is that of one of its edge tables
    (GRF-0012).
 3. The edge table is a base table, and its user owns the table's schema.
@@ -107,8 +107,9 @@ one leg or more back to itself.
 
 ## STANDARD
 
-The property graph implementation standard has no such statement, so
-it is an extension (RULES.md D150).
+An extension: SQL/PGQ [ISO/IEC 9075-16:2023] has no index of what a
+property graph's edges reach. See
+[CONFORMANCE.md](../../../CONFORMANCE.md#property-graphs).
 
 ## SEE ALSO
 

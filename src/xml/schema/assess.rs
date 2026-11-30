@@ -90,7 +90,7 @@ impl Failure {
     }
 }
 
-/// What ends an assessment, an error of turborel's limits or a failure.
+/// What ends an assessment, an error of Turborel's limits or a failure.
 #[derive(Debug)]
 enum Stop {
     /// An error, as one past `MAX_NODES`.
@@ -123,7 +123,7 @@ type Step<T> = std::result::Result<T, Stop>;
 ///
 /// # Errors
 ///
-/// The outer error is turborel's, SQLCODE -900 if the result would be
+/// The outer error is Turborel's, SQLCODE -900 if the result would be
 /// past a tree's limits. The inner `Failure` says why `node` is not
 /// valid, or cannot be validated.
 pub fn validate(schema: &Schema, node: &Node, mode: Mode) -> Result<std::result::Result<Node, Failure>> {

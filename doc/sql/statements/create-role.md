@@ -31,7 +31,8 @@ revoke it ([REVOKE](revoke.md)) and drop it
 
 CREATE ROLE runs within the session's transaction, so ROLLBACK undoes it.
 A role is an authorization identifier, so DEFINITION_SCHEMA.USERS lists
-it, but no client signs in as a role.
+it, but no client signs in as a role, and INFORMATION_SCHEMA.USERS,
+which lists the users, does not show it.
 
 ## RULES
 
@@ -57,7 +58,7 @@ The database's owner creates roles, and so does each user it allows by
 
 ## EXAMPLES
 
-Run by ANN, the database's owner, of whose users BOB and CAROL are two:
+Run by ANN, the database's owner, of whose users BOB and CAROL are two.
 
 ```sql
 CREATE ROLE CLERK;
@@ -71,7 +72,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): BOB is a user's authorization identifie
 OK
 ```
 
-BOB may not create a role until ANN allows it:
+BOB may not create a role until ANN allows it.
 
 ```sql
 CREATE ROLE AUDITOR;
@@ -82,7 +83,7 @@ turborel: SQLCODE -104 (SQLSTATE 42000): BOB may not create a role, which the da
 ```
 
 Then ANN runs `ALTER USER BOB CREATE ROLE`, and BOB's CREATE ROLE AUDITOR
-succeeds. Who may create a role, as ANN sees it:
+succeeds. Who may create a role, as ANN sees it.
 
 ```sql
 SELECT USER_NAME, CREATE_ROLE FROM INFORMATION_SCHEMA.USERS ORDER BY 1;
@@ -100,7 +101,7 @@ SELECT USER_NAME, CREATE_ROLE FROM INFORMATION_SCHEMA.USERS ORDER BY 1;
 ## STANDARD
 
 ISO/IEC 9075-2:2023 §12.4, Feature T331. Who may create a role is
-implementation-defined (IW141). Here it is the database's owner, and
+implementation-defined [Annex B, IW141]. Here it is the database's owner, and
 the users it allows.
 
 ## SEE ALSO

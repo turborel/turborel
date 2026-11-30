@@ -82,7 +82,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): VEC-0031 ALTER EMBEDDING MODEL keeps th
 
 ## STANDARD
 
-An extension. No part of SQL has embedding models.
+An extension: no part of ISO/IEC 9075 has embedding models.
 
 ## SEE ALSO
 

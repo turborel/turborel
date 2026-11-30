@@ -4,7 +4,7 @@
 
 ## NAME
 
-ALTER DOMAIN: change a domain
+ALTER DOMAIN: change a domain's default or constraints
 
 ## SYNOPSIS
 

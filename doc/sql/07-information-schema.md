@@ -15,7 +15,7 @@ privilege on. Once the session
 sets a role ([SET ROLE](statements/set-role.md)), each view shows too
 what that role, and every role applicable for it, owns or holds a
 privilege on, as the session's statements may use it. Run by BOB, who
-holds no privilege on ANN's tables, this gives no row:
+holds no privilege on ANN's tables, this gives no row.
 
 ```sql
 SELECT TABLE_SCHEMA, TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'ANN';
@@ -32,12 +32,13 @@ Once ANN grants BOB SELECT on DEPT, it gives DEPT.
 Its names are of the types SQL_IDENTIFIER, CHARACTER VARYING(128), and
 its texts of CHARACTER_DATA, CHARACTER VARYING(32767). A text longer than
 that, as a long view's definition, is shown null. The catalog is named
-TURBOREL, unless the setting CATALOG.NAME names it otherwise.
+TURBOREL, unless the setting [CATALOG.NAME](../appendix/c-settings.md)
+names it otherwise.
 
 ## The views
 
 The views of SQL-92, each with the columns SQL-92 gives it and those
-ISO/IEC 9075-11 adds, described below:
+ISO/IEC 9075-11 adds, described below.
 
 | View | One row of each |
 |---|---|
@@ -66,8 +67,8 @@ ISO/IEC 9075-11 adds, described below:
 | TRANSLATIONS | translation: none |
 | SQL_LANGUAGES | standard conformance is claimed to: ISO 9075 of 1987, SQL-86, at Level 2, by direct invocation |
 
-Two views of ISO/IEC 9075-11 describe the parts of array and row types
-*(extension)*, of the tables and domains the views above show:
+Two views of ISO/IEC 9075-11 describe the parts of array and row types,
+of the tables and domains the views above show.
 
 | View | One row of each |
 |---|---|
@@ -77,19 +78,19 @@ Two views of ISO/IEC 9075-11 describe the parts of array and row types
 Six more of ISO/IEC 9075-11 describe user-defined types and the
 functions a distinct type's definition makes ([CREATE TYPE](statements/create-type.md)),
 and the functions and procedures CREATE FUNCTION and CREATE PROCEDURE
-make, those the user, or PUBLIC, holds a privilege on:
+make, those the user, or PUBLIC, holds a privilege on.
 
 | View | One row of each |
 |---|---|
 | USER_DEFINED_TYPES | structured type: USER_DEFINED_TYPE_CATEGORY STRUCTURED, IS_INSTANTIABLE and IS_FINAL as defined, its ordering's form, category and function, NONE if it has none, and its reference type's representation in REFERENCE_TYPE. Distinct type: USER_DEFINED_TYPE_CATEGORY DISTINCT, IS_INSTANTIABLE and IS_FINAL YES, ORDERING_FORM FULL and ORDERING_CATEGORY MAP with the specific name of its function to its source in ORDERING_ROUTINE_CATALOG, _SCHEMA and _NAME, or NONE of an array or multiset source, and the source type, as COLUMNS gives a type, its DTD_IDENTIFIER in SOURCE_DTD_IDENTIFIER |
 | UDT_PRIVILEGES | privilege on a user-defined type, its PRIVILEGE_TYPE TYPE USAGE or UNDER |
 | ROUTINES | routine: its specific name and its name, ROUTINE_TYPE FUNCTION or PROCEDURE, a function's result type, as COLUMNS gives a type, the type's name in TYPE_UDT_CATALOG, _SCHEMA and _NAME, null of a procedure, ROUTINE_BODY SQL, ROUTINE_DEFINITION its body to the owner of its schema and null to others, IS_DETERMINISTIC, SQL_DATA_ACCESS CONTAINS SQL, READS SQL DATA or MODIFIES SQL DATA, a function's IS_NULL_CALL, MODULE_CATALOG, MODULE_SCHEMA and MODULE_NAME the module of a module's routine, null of another, SCHEMA_LEVEL_ROUTINE YES, or NO of a module's routine, and SECURITY_TYPE DEFINER. A distinct type's function is DETERMINISTIC, CONTAINS SQL and not null-call. A polymorphic table function is a FUNCTION of a null result type |
-| PARAMETERS | routine's parameter: its ORDINAL_POSITION, from 1, PARAMETER_MODE IN, OUT or INOUT, its name and its type, and last PARAMETER_DEFAULT, the text of its default value, null of one of none. [EXTENSION] A polymorphic table function's generic table parameter is of DATA_TYPE TABLE, its descriptor parameter DESCRIPTOR, their other type columns null |
+| PARAMETERS | routine's parameter: its ORDINAL_POSITION, from 1, PARAMETER_MODE IN, OUT or INOUT, its name and its type, and last PARAMETER_DEFAULT, the text of its default value, null of one of none. *(extension)* A polymorphic table function's generic table parameter is of DATA_TYPE TABLE, its descriptor parameter DESCRIPTOR, their other type columns null |
 | ROUTINE_PRIVILEGES | privilege on a routine, its PRIVILEGE_TYPE EXECUTE, the owner's of _SYSTEM among them, or DEBUG *(extension)* granted |
 | TRANSFORMS | transform: a distinct type's own, its GROUP_NAME the name of the function from its source, of TRANSFORM_TYPE FROM SQL, its function to its source, and TO SQL, its function from it, and each function of a group CREATE TRANSFORM made |
 
 Eight more describe structured types and typed tables
-([CREATE TYPE](statements/create-type.md), [CREATE TABLE](statements/create-table.md)):
+([CREATE TYPE](statements/create-type.md), [CREATE TABLE](statements/create-table.md)).
 
 | View | One row of each |
 |---|---|
@@ -103,7 +104,7 @@ Eight more describe structured types and typed tables
 | ROLE_TABLE_METHOD_GRANTS | such a privilege granted to or by an enabled role |
 
 Eight more of ISO/IEC 9075-11 describe roles ([CREATE
-ROLE](statements/create-role.md)) and the privileges granted to them:
+ROLE](statements/create-role.md)) and the privileges granted to them.
 
 | View | One row of each |
 |---|---|
@@ -119,7 +120,7 @@ ROLE](statements/create-role.md)) and the privileges granted to them:
 A role's creator holds it WITH ADMIN OPTION by a grant from `_SYSTEM`,
 which APPLICABLE_ROLES shows. ANN, the owner of table STAFF, has granted
 SELECT on it to the role CLERK, CLERK to the role SENIOR, and SENIOR to
-BOB WITH ADMIN OPTION. Run by BOB:
+BOB WITH ADMIN OPTION. Run by BOB.
 
 ```sql
 SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'ANN';
@@ -162,7 +163,7 @@ OK
 ```
 
 Six more of ISO/IEC 9075-11 describe triggers ([CREATE
-TRIGGER](statements/create-trigger.md)):
+TRIGGER](statements/create-trigger.md)).
 
 | View | One row of each |
 |---|---|
@@ -173,7 +174,7 @@ TRIGGER](statements/create-trigger.md)):
 | TRIGGER_ROUTINE_USAGE | function or procedure a trigger's action invokes, by its specific name, of such a trigger |
 | TRIGGER_SEQUENCE_USAGE | sequence generator a trigger's action draws from, of such a trigger |
 
-Run by ANN, the owner of these:
+Run by ANN, the owner of these.
 
 ```sql
 CREATE TABLE ORDERS (ID INTEGER, AMOUNT INTEGER);
@@ -210,7 +211,7 @@ OK
 ```
 
 Five more of ISO/IEC 9075-4 describe SQL-server modules ([CREATE
-MODULE](statements/create-module.md)):
+MODULE](statements/create-module.md)).
 
 | View | One row of each |
 |---|---|
@@ -222,7 +223,7 @@ MODULE](statements/create-module.md)):
 
 A module's declared temporary tables are in no view.
 
-Run by ANN, the owner of these:
+Run by ANN, the owner of these.
 
 ```sql
 CREATE TABLE SALES (ID INTEGER, AMOUNT INTEGER);
@@ -261,7 +262,7 @@ COLUMNS, ELEMENT_TYPES and FIELDS have three more columns, UDT_CATALOG,
 UDT_SCHEMA and UDT_NAME, the name of a distinct type the column or part
 is of, its DATA_TYPE then USER-DEFINED. They are null of another type.
 
-COLUMNS has nine more columns *(extension)*, named as ISO/IEC 9075-11
+COLUMNS has nine more columns, named as ISO/IEC 9075-11
 names them. IS_IDENTITY is YES of an identity column. Of one,
 IDENTITY_GENERATION is ALWAYS or BY DEFAULT, and IDENTITY_START,
 IDENTITY_INCREMENT, IDENTITY_MAXIMUM and IDENTITY_MINIMUM are its
@@ -274,7 +275,7 @@ COLUMNS has IS_HIDDEN last *(extension)*, YES of a pseudo-column of a
 node or edge table, which `*` does not show, and NO of another
 ([CREATE TABLE](statements/create-table.md)).
 
-COLUMNS and DOMAINS have two more *(extension)*, as ISO/IEC 9075-11
+COLUMNS and DOMAINS have two more, as ISO/IEC 9075-11
 names them. DATA_TYPE is ARRAY, MULTISET or ROW of a column or domain
 of such a type, MAXIMUM_CARDINALITY an array's maximum cardinality, and null of
 another type. DTD_IDENTIFIER identifies the type's descriptor. It is a
@@ -347,7 +348,8 @@ distinct type's two functions, are of the CREATE TYPE, or of the ALTER
 TYPE that added their attribute. A method's body is of its CREATE
 METHOD, and its specification of the statement that specified it. They
 are kept with the definitions, so a database opened again, recovered
-after a crash, or followed by a standby shows the same. Run by ANN:
+after a crash, or followed by a backup replica
+([Replication](../operator/09-replication.md)) shows the same. Run by ANN.
 
 ```sql
 CREATE FUNCTION TWICE (X INTEGER) RETURNS INTEGER CONTAINS SQL RETURN X * 2;
@@ -387,7 +389,7 @@ null, as there is no result cast. [XML Values](19-xml.md#the-type) has an exampl
 Three views of SQL/XML describe the registered XML Schemas the user, PUBLIC
 or an enabled role holds USAGE on ([XML Values](19-xml.md#registered-xml-schemas)),
 the permanently registered INFORMATION_SCHEMA.XS, XSI and SQLXML among
-them, which every user does:
+them, which every user does.
 
 | View | One row of each |
 |---|---|
@@ -403,7 +405,7 @@ one of its namespaces is not. XML_SCHEMAS_S, XML_SCH_NSPACES_S and
 XML_SCH_ELEMENTS_S show them too, under short names ([The short name
 views](#the-short-name-views)).
 
-TABLE_CONSTRAINTS has one more column *(extension)*, NULLS_DISTINCT, as
+TABLE_CONSTRAINTS has one more column, NULLS_DISTINCT, as
 ISO/IEC 9075-11 names it. It is YES of a UNIQUE constraint of NULLS DISTINCT,
 written or not, NO of one of NULLS NOT DISTINCT, and null of a PRIMARY
 KEY and of every other kind.
@@ -424,7 +426,7 @@ four octets a character.
 
 Ten views of ISO/IEC 9075-11 show what definitions depend on. Each
 shows a row to the owner of one schema it names, or to an enabled role
-that owns it, as the standard chooses. The schema is this:
+that owns it, as the standard chooses. The schema is this.
 
 - of a table or column a routine names, the table's schema
 - of a routine a routine invokes, the invoked routine's
@@ -451,7 +453,7 @@ that owns it, as the standard chooses. The schema is this:
 What a routine, view or constraint invokes is fixed as it is defined, as
 the routine each invocation stands for is.
 
-Run by ANN, the owner of these:
+Run by ANN, the owner of these.
 
 ```sql
 CREATE TABLE STOCK (ID INTEGER, QTY INTEGER, DOUBLED INTEGER GENERATED ALWAYS AS (QTY * 2));
@@ -490,7 +492,7 @@ OK
 ## What Turborel supports
 
 Six views of ISO/IEC 9075-11 say what of the standard Turborel supports,
-and the limits it keeps:
+and the limits it keeps.
 
 | View | One row of each |
 |---|---|
@@ -503,7 +505,7 @@ and the limits it keeps:
 
 Each feature is named as its part names it. The rows of SQL_FEATURES
 are made from CONFORMANCE.md's table of the features claimed, so the two
-always agree. Run by any user:
+always agree. Run by any user.
 
 ```sql
 SELECT FEATURE_ID, SUB_FEATURE_ID, IS_SUPPORTED, COMMENTS FROM INFORMATION_SCHEMA.SQL_FEATURES
@@ -618,7 +620,7 @@ string type, then XML_RETURN_MECH and XML_PASSING_MECH. MODULES_S calls
 DEFAULT_SCHEMA_NAME DEFAULT_SCHEMA, and the timestamps CREATED and
 ALTERED.
 
-Run by ANN, the owner of these:
+Run by ANN, the owner of these.
 
 ```sql
 CREATE TABLE PARTS (ID INTEGER PRIMARY KEY, NAME CHARACTER VARYING(40), RADIUS DECIMAL(6,2));
@@ -648,6 +650,12 @@ OK
 (1 row)
 ```
 
+One more of ISO/IEC 9075-11 describes sequence generators.
+
+| View | One row of each |
+|---|---|
+| SEQUENCES | sequence generator the user holds USAGE on: its type, and its start, bounds and increment, each as text, and YES if it cycles ([CREATE SEQUENCE](statements/create-sequence.md)). Its columns are SEQUENCE_CATALOG, SEQUENCE_SCHEMA, SEQUENCE_NAME, DATA_TYPE, NUMERIC_PRECISION, NUMERIC_PRECISION_RADIX, NUMERIC_SCALE, START_VALUE, MINIMUM_VALUE, MAXIMUM_VALUE, INCREMENT, CYCLE_OPTION |
+
 ## This implementation's own views *(extension)*
 
 | View | Columns | One row of each |
@@ -655,12 +663,11 @@ OK
 | TABLE_OPTIONS | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, ENGINE_NAME, OPTION_NAME, DECLARED_BY, OPTION_VALUE, VALUE_SOURCE, DEFAULT_VALUE, VALUE_KIND, CHANGED_BY, DESCRIPTION | option of a table's storage engine, its value set or its default |
 | PERIODS | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, PERIOD_NAME, START_COLUMN_NAME, END_COLUMN_NAME, CONSTRAINT_CATALOG, CONSTRAINT_SCHEMA, CONSTRAINT_NAME | period of a table the user holds a privilege on, SYSTEM_TIME or an application-time period: its start and end columns, and the period constraint of an application-time period ([CREATE TABLE](statements/create-table.md)) |
 | INDEXES | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, INDEX_NAME, METHOD_NAME, IS_UNIQUE, COLUMN_NAMES | index, a UNIQUE or PRIMARY KEY constraint's among them |
-| SEQUENCES | SEQUENCE_CATALOG, SEQUENCE_SCHEMA, SEQUENCE_NAME, DATA_TYPE, NUMERIC_PRECISION, NUMERIC_PRECISION_RADIX, NUMERIC_SCALE, START_VALUE, MINIMUM_VALUE, MAXIMUM_VALUE, INCREMENT, CYCLE_OPTION | sequence generator the user holds USAGE on: its type, and its start, bounds and increment, each as text, and YES if it cycles ([CREATE SEQUENCE](statements/create-sequence.md)) |
 | INDEX_OPTIONS | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, INDEX_NAME, METHOD_NAME, OPTION_NAME, DECLARED_BY, OPTION_VALUE, VALUE_SOURCE, DEFAULT_VALUE, VALUE_KIND, CHANGED_BY, DESCRIPTION | option of an index |
 | ADJACENCY_INDEXES | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, INDEX_NAME, COLUMN_NAMES, SOURCE_COLUMNS, INCLUDED_COLUMNS, DIRECTION, CSR_BYTES | `adjacency` index: how many of its columns are the source, how many are included, which ways it keeps the edges, and the most bytes its compacted adjacency holds ([CREATE INDEX](statements/create-index.md)) |
-| PARTITIONED_TABLES | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, STRATEGY, KEY_PARTS, PARTITION_COUNT | partitioned table *(extension)*: its strategy, its key's parts as written, and how many partitions it has one level down ([Partitioning](23-partitioning.md)) |
-| PARTITIONS | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, PARENT_TABLE_CATALOG, PARENT_TABLE_SCHEMA, PARENT_TABLE_NAME, BOUND, PARTITION_LEVEL, IS_PARTITIONED | partition *(extension)*: the table it is a partition of, its bound as written, its level below the root, and YES if it is partitioned again ([Partitioning](23-partitioning.md)) |
-| PARTITION_INDEXES | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, TEMPLATE_NAME, METHOD_NAME, IS_UNIQUE, PARTITION_CATALOG, PARTITION_SCHEMA, PARTITION_NAME, INDEX_NAME | index a partitioned table's index made on one of its partitions *(extension)* ([Partitioning](23-partitioning.md)) |
+| PARTITIONED_TABLES | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, STRATEGY, KEY_PARTS, PARTITION_COUNT | partitioned table: its strategy, its key's parts as written, and how many partitions it has one level down ([Partitioned Tables](24-partitioning.md)) |
+| PARTITIONS | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, PARENT_TABLE_CATALOG, PARENT_TABLE_SCHEMA, PARENT_TABLE_NAME, BOUND, PARTITION_LEVEL, IS_PARTITIONED | partition: the table it is a partition of, its bound as written, its level below the root, and YES if it is partitioned again ([Partitioned Tables](24-partitioning.md)) |
+| PARTITION_INDEXES | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, TEMPLATE_NAME, METHOD_NAME, IS_UNIQUE, PARTITION_CATALOG, PARTITION_SCHEMA, PARTITION_NAME, INDEX_NAME | index a partitioned table's index made on one of its partitions ([Partitioned Tables](24-partitioning.md)) |
 | SETTINGS | SETTING_NAME, SETTING_VALUE, VALUE_SOURCE, DEFAULT_VALUE, VALUE_KIND, IS_SESSION_SETTABLE, TAKES_EFFECT, DESCRIPTION, STARTED_VALUE, IS_PENDING | setting, its value for the session; of one taken at the next start, the value it started with, or null, and whether the value set waits for a restart |
 | USERS | USER_NAME, IS_OWNER, CREATE_ROLE | user: to the owner every one, to another user itself; CREATE_ROLE YES if it may create a role |
 | MEMORY_RESERVATIONS | RESERVED_BY, BYTES | part of the memory budget reserved, as a buffer pool's |
@@ -670,12 +677,12 @@ OK
 | INDEX_STATISTICS | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, INDEX_NAME, METHOD_NAME, SEARCHES, ENTRIES_READ, ENTRY_COUNT, HEIGHT, BYTES, DISTINCT_KEYS | index: its method, the searches made of it and the entries they gave since the database was opened or the index made, its entries, its tree's levels and its bytes, and the distinct keys it counts for the planner, each NULL if its method does not know it; shown as TABLE_STATISTICS shows its table ([Monitoring](../operator/11-monitoring.md)) |
 | COLUMN_STATISTICS | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, ORDINAL_POSITION, ROW_COUNT, GATHERED, NULL_FRACTION, DISTINCT_VALUES, AVERAGE_WIDTH, MIN_VALUE, MAX_VALUE, MOST_COMMON_VALUES, MOST_COMMON_FREQUENCIES, HISTOGRAM_BOUNDS | column of a base table: what the planner's statistics hold of it, each NULL until they are gathered; every column to the owner and a holder of MONITOR, else those the user holds a privilege on ([Column statistics](#column-statistics)) |
 | COLUMN_STORAGE | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, ORDINAL_POSITION, ENCODING, CHUNKS, ROW_COUNT, BYTES, PAGE_BYTES | column of a base table and one way its values are kept: the chunks of one encoding of a column store's frozen rows, its lengths lane, or its rows in the tree, with what they take ([Column storage](#column-storage)) |
-| CONNECTION_ATTRIBUTES | CONNECTION_ID, ATTRIBUTE_NAME, ATTRIBUTE_VALUE | attribute a connection's client gave as it opened, by the connection's ID *(extension)* ([The Native Protocol](../client/05-protocol.md)) |
+| CONNECTION_ATTRIBUTES | CONNECTION_ID, ATTRIBUTE_NAME, ATTRIBUTE_VALUE | attribute a connection's client gave as it opened, by the connection's ID ([The Native Protocol](../client/05-protocol.md)) |
 | SERVER | WORKERS_BUSY, STATEMENTS_WAITING, CONNECTIONS, REFUSED, CLOSED_UNTOLD, COMMITTED, ROLLED_BACK | one row: the workers running a statement, the statements waiting for one, the connections, those refused past SERVER.MAX_CONNECTIONS, told why or closed at once, and the database's transactions committed and rolled back since it was opened, of every session, served or embedded |
 | REPLICAS | MEMBER, ADDRESS, IS_SELF, ROLE, EPOCH, VIEW_NUMBER, IS_CONNECTED, LAST_HEARD_MS | member of the database's replica group ([Replication](../operator/09-replication.md)), in the epoch this node is in, to the owner: its number and address; whether it is this node; PRIMARY, BACKUP or UNKNOWN in the view this node knows, this node UNKNOWN when it is that view's primary but does not serve as one or its majority has not lately confirmed it; the epoch, and that view, or NULL; whether this node's link to it is up; the milliseconds since a frame from it arrived, or NULL |
 | FILES | PATH, KIND, CLASS, IS_OPEN, READS, WRITES, SYNCS | file of the database: DATA, SHADOW (a side file of the data file, or of a plug-in's shadowed file), CATALOG, LOG, UNDO, SPILL, OPENED (the mark of a database reopened clean and running), TRANSFER (a state transfer being fetched by a replica), PLUGIN (a plug-in's own), SERVER (its server's own: the diagnostics log, the socket, the TLS and key files) or OTHER; its class of durability, DURABLE (DATA, CATALOG, LOG, PLUGIN, OPENED), DURABLE AT COMMIT (SHADOW), UNSYNCED (UNDO), SCRATCH (SPILL, TRANSFER), or null for a file not the database's; whether it is open now; its reads, writes and syncs |
 | FILE_FORMATS | KIND, IS_SETTLED, BEHIND | kind of file of a database kept in a directory, DATA, LOG or CATALOG, to its owner: whether every one is in the formats STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name; and what is still in others: the pages of the data file the job `turborel-rekey` has yet to look at, the log's segments, the catalog's file ([The files' formats](../operator/07-encryption.md#the-files-formats)) |
-| GRAPH_ALGO_RUNS | RUN_ID, ALGORITHM, ARGUMENTS, USER_NAME, STARTED, ELAPSED_MICROS, VERTICES, EDGES, ROWS_RETURNED, THREADS, STATUS, MESSAGE | run of a function of GRAPH_ALGO *(extension)*, of the latest 1000, with its number from 1, its algorithm, its value arguments as `NAME => value`, who ran it, when it started and the microseconds it took, its graph's vertices and edges, its result's rows, the threads it ran on, DONE or FAILED, and a failed run's message or NULL; each user's own, every run of the database's owner ([Graph Algorithms](21-graph-algorithms.md)) |
+| GRAPH_ALGO_RUNS | RUN_ID, ALGORITHM, ARGUMENTS, USER_NAME, STARTED, ELAPSED_MICROS, VERTICES, EDGES, ROWS_RETURNED, THREADS, STATUS, MESSAGE | run of a function of GRAPH_ALGO, of the latest 1000, with its number from 1, its algorithm, its value arguments as `NAME => value`, who ran it, when it started and the microseconds it took, its graph's vertices and edges, its result's rows, the threads it ran on, DONE or FAILED, and a failed run's message or NULL; each user's own, every run of the database's owner ([Graph Algorithms](22-graph-algorithms.md)) |
 | JOBS | LABEL, STATE, THREADED, RUNS, RESTARTS, LAST_ERROR | job of the database's background work, `turborel-checkpoint`, `turborel-maintenance`, `turborel-log-sync`, `turborel-read-ahead`, `turborel-assertion-totals`, `turborel-rekey`, `turborel-replica`, `turborel-replica-apply`, `turborel-archive` or a plug-in's `turborel-<kind>`: IDLE, DUE or RUNNING; whether a thread of its own runs it; how often it ran, and failed by a fault; its last error, or NULL |
 | ASSERTION_TOTALS | CONSTRAINT_CATALOG, CONSTRAINT_SCHEMA, CONSTRAINT_NAME, FORM_NUMBER, KIND, VALUE_COUNT, NULL_COUNT, TOTAL, ROWS_KEPT | total an assertion of a schema of the user's keeps, as committed: its form's number, SUM, AVG, COUNT or NULLS (of a set function's argument that may be null); the values counted, or NULL of NULLS; their sum, as text, or NULL of COUNT and NULLS; the nulls; and the rows keeping them, which the job `turborel-assertion-totals` folds into one |
 | PROPERTY_GRAPHS | PROPERTY_GRAPH_CATALOG, PROPERTY_GRAPH_SCHEMA, PROPERTY_GRAPH_NAME, PROPERTY_GRAPH_MODE, IS_INVOKER_RIGHTS, IS_VALID, PROPERTY_GRAPH_DEFINITION | property graph the user, an enabled role or PUBLIC holds SELECT on: ENFORCED or TRUSTED, YES if WITH INVOKER RIGHTS, NO if INVALID until compiled, and its definition as a CREATE PROPERTY GRAPH statement to the owner of its schema, null to others ([CREATE PROPERTY GRAPH](statements/create-property-graph.md)) |
@@ -685,29 +692,29 @@ OK
 | PG_KEY_COLUMNS | PROPERTY_GRAPH_CATALOG, PROPERTY_GRAPH_SCHEMA, PROPERTY_GRAPH_NAME, ELEMENT_TABLE_ALIAS, COLUMN_NAME, ORDINAL_POSITION | column of such an element table's key, in order |
 | PG_EDGE_ENDPOINTS | PROPERTY_GRAPH_CATALOG, PROPERTY_GRAPH_SCHEMA, PROPERTY_GRAPH_NAME, EDGE_TABLE_ALIAS, EDGE_END, VERTEX_TABLE_ALIAS, ORDINAL_POSITION, EDGE_COLUMN_NAME, VERTEX_COLUMN_NAME | column of such an edge table that joins it, at its SOURCE or DESTINATION end, to a vertex table, with the vertex table's column it matches |
 | PROPERTY_GRAPH_PRIVILEGES | GRANTOR, GRANTEE, PROPERTY_GRAPH_CATALOG, PROPERTY_GRAPH_SCHEMA, PROPERTY_GRAPH_NAME, PRIVILEGE_TYPE, IS_GRANTABLE | SELECT on a graph, the owner's of _SYSTEM among them, granted to or by the user, PUBLIC or an enabled role |
-| GRAPH_STATISTICS | PROPERTY_GRAPH_CATALOG, PROPERTY_GRAPH_SCHEMA, PROPERTY_GRAPH_NAME, STATISTIC_KIND, ELEMENT_TABLE_ALIAS, PROPERTY_NAME, SOURCE_LABEL, EDGE_LABEL, DESTINATION_LABEL, ROW_COUNT, DISTINCT_VALUES, NULL_FRACTION, OUT_DEGREE_AVERAGE, OUT_DEGREE_MEDIAN, OUT_DEGREE_P90, OUT_DEGREE_P99, OUT_DEGREE_MAXIMUM, IN_DEGREE_AVERAGE, IN_DEGREE_MEDIAN, IN_DEGREE_P90, IN_DEGREE_P99, IN_DEGREE_MAXIMUM | statistic of such a graph the planner reads *(extension)*: VERTEX or EDGE, of an element table, its rows and an edge table's degrees; PROPERTY, of a property; TRANSITION, of a source, edge and destination label, its edges; NULL while not known ([Graph statistics](#graph-statistics)) |
+| GRAPH_STATISTICS | PROPERTY_GRAPH_CATALOG, PROPERTY_GRAPH_SCHEMA, PROPERTY_GRAPH_NAME, STATISTIC_KIND, ELEMENT_TABLE_ALIAS, PROPERTY_NAME, SOURCE_LABEL, EDGE_LABEL, DESTINATION_LABEL, ROW_COUNT, DISTINCT_VALUES, NULL_FRACTION, OUT_DEGREE_AVERAGE, OUT_DEGREE_MEDIAN, OUT_DEGREE_P90, OUT_DEGREE_P99, OUT_DEGREE_MAXIMUM, IN_DEGREE_AVERAGE, IN_DEGREE_MEDIAN, IN_DEGREE_P90, IN_DEGREE_P99, IN_DEGREE_MAXIMUM | statistic of such a graph the planner reads: VERTEX or EDGE, of an element table, its rows and an edge table's degrees; PROPERTY, of a property; TRANSITION, of a source, edge and destination label, its edges; NULL while not known ([Graph statistics](#graph-statistics)) |
 | GRAPH_TABLES | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, GRAPH_TABLE_TYPE | node or edge table the user holds a privilege on: NODE or EDGE ([CREATE TABLE](statements/create-table.md)) |
 | CONNECTION_CONSTRAINTS | CONSTRAINT_CATALOG, CONSTRAINT_SCHEMA, CONSTRAINT_NAME, TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION, FROM_TABLE_CATALOG, FROM_TABLE_SCHEMA, FROM_TABLE_NAME, TO_TABLE_CATALOG, TO_TABLE_SCHEMA, TO_TABLE_NAME, DELETE_RULE | clause of a CONNECTION constraint of such an edge table, in order: the node tables its edges may join, and CASCADE or NO ACTION |
-| VECTOR_COLUMNS | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, ORDINAL_POSITION, VECTOR_DIMENSIONS, VECTOR_FORMAT, VECTOR_LAYOUT | VECTOR column of a table the user holds a privilege on: the dimension count, format and layout its type fixes, NULL of one it leaves open *(extension)* ([Vectors](14-vectors.md)) |
-| VECTOR_DISTANCE_FUNCTIONS | FUNCTION_CATALOG, FUNCTION_SCHEMA, FUNCTION_NAME, SPECIFIC_NAME, LANGUAGE, IS_DETERMINISTIC, SYMMETRIC, NON_NEGATIVE, TRIANGLE_INEQUALITY, FORMATS, FUNCTION_OWNER, DEFINITION | distance function the user holds EXECUTE on: its language, SQL; YES of each property it declares; the formats it measures, separated by commas; its owner; and its body, or NULL if longer than 4,096 characters *(extension)* ([CREATE VECTOR DISTANCE FUNCTION](statements/create-vector-distance-function.md)) |
-| EMBEDDING_MODELS | MODEL_CATALOG, MODEL_SCHEMA, MODEL_NAME, MODEL_TYPE, DIMENSIONS, ELEMENT_FORMAT, LAYOUT, MODEL_VERSION, MODEL_FILE, IS_REGISTERED, MODEL_OWNER | embedding model the user owns or holds EXECUTE on: its plug-in; the dimension count, format and layout of its vectors; its version and file, or NULL; YES if its plug-in is registered; and its owner. Its options are not shown, as one may hold a secret *(extension)* ([CREATE EMBEDDING MODEL](statements/create-embedding-model.md)) |
-| EMBEDDING_MODEL_PRIVILEGES | GRANTOR, GRANTEE, MODEL_CATALOG, MODEL_SCHEMA, MODEL_NAME, PRIVILEGE_TYPE, IS_GRANTABLE | grant of EXECUTE on an embedding model that the user made or holds, or PUBLIC holds, or of a model of a schema the user owns, as ROUTINE_PRIVILEGES shows a routine's; the owner's own granted by _SYSTEM *(extension)* |
-| VECTOR_PIPELINES | PIPELINE_CATALOG, PIPELINE_SCHEMA, PIPELINE_NAME, SOURCE_SCHEMA, SOURCE_NAME, TEXT_COLUMN, CHUNKING, MODEL_SCHEMA, MODEL_NAME, TARGET_SCHEMA, TARGET_NAME, MODE | vector pipeline of a schema the user owns: its source table and text column, its chunking, its model, its target table, and SYNC or ASYNC *(extension)* ([CREATE VECTOR PIPELINE](statements/create-vector-pipeline.md)) |
-| EMBEDDING_QUEUE | TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, MODEL_VERSION, PENDING, EMBEDDED, FAILURES, LAST_ERROR | column the queue after commit fills, of a table of a schema the user owns, or of any to the database's owner: its model's version; the rows waiting as its last round began; those given a vector and the rounds failed since the database opened; the last round's error, or NULL *(extension)* ([CREATE VECTOR PIPELINE](statements/create-vector-pipeline.md)) |
-| EXTENSIONS | EXTENSION_NAME, VERSION, DIRECTORY, SIGNER, PROCESSES_RUNNING, PROCESSES_STARTED, PROCESSES_FAILED, CALLS, CALLS_FAILED | extension created: its version, its directory, the key that signed its package or NULL, and of its plug-in since the database opened, the processes running and started, those stopped after a failure, the calls made and those that failed *(extension)* ([CREATE EXTENSION](statements/create-extension.md)) |
-| EXTENSION_OBJECTS | EXTENSION_NAME, OBJECT_TYPE, OBJECT_NAME, IS_DETERMINISTIC, BATCH_SIZE, DECLARATION | object an extension's manifest declares: its kind, name, whether it is DETERMINISTIC, its BATCH or NULL, and its declaration as written; a SETTING row for each setting it declares and a READS SETTING row for each built-in one it reads *(extension)* |
-| EXTENSION_PACKAGES | PACKAGE_NAME, PACKAGE_VERSION, DIGEST, IS_EXPLICIT, REQUIRES, TURBOREL, LICENSE, LICENSE_FILE | the database's lock of packages: each extension's version, the SHA-256 digest of its manifest if installed from a package, YES if CREATE EXTENSION named it and NO if only required, the ranges it requires of others, the range of Turborel releases it runs on, the SPDX expression of its license and the file of its text, each NULL if not declared *(extension)* ([Packages](../client/04-plugins-packages.md)) |
-| HOST_PLUGINS | PLUGIN_NAME, VERSION, DIRECTORY, IS_PINNED, OBJECT_TYPE, OBJECT_NAME, LICENSE, LICENSE_FILE, PROCESSES_RUNNING, CALLS, STOPPED | each object of each host plug-in the node started: its plug-in's version and directory, YES if PLUGINS.HOST pins its digest, its kind and name (SETTING for each setting it declares), its license's SPDX expression and file as the manifest declares them, its plug-in's processes running and calls made, and why the node stopped if a host plug-in's failure stopped it; the database's owner sees them, any other none *(extension)* ([Host Plug-ins](../client/04-plugins-host.md)) |
-| BACKUPS | BACKUP_ID, LOCATION, KIND, PARENT_ID, TIMELINE, START_POSITION, STOP_POSITION, BYTES, STATE, LABEL, STARTED, ENDED | backup of the database's history, to its owner: its id and target, FULL or INCREMENTAL, the backup it follows or NULL, its timeline, where in the log it starts and, once completed, stops, the bytes it wrote, RUNNING, COMPLETED, FAILED, CANCELLED, GONE or INTERRUPTED, its label or NULL, and when it started and ended *(extension)* ([Backups and Recovery](../operator/10-backups.md)) |
-| ARCHIVED_SEGMENTS | LOCATION, TIMELINE, FIRST_POSITION, LAST_POSITION, BYTES, ARCHIVED | segment of the log archived and not removed, to the owner: its target, timeline, first and last records' positions, bytes, and when it was archived *(extension)* |
-| RESTORE_POINTS | POINT_NAME, POSITION, CREATED | restore point, to the owner: its name, its record's position, and when it was made *(extension)* ([CREATE RESTORE POINT](statements/create-restore-point.md)) |
+| VECTOR_COLUMNS | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, ORDINAL_POSITION, VECTOR_DIMENSIONS, VECTOR_FORMAT, VECTOR_LAYOUT | VECTOR column of a table the user holds a privilege on: the dimension count, format and layout its type fixes, NULL of one it leaves open ([Vectors](14-vectors.md)) |
+| VECTOR_DISTANCE_FUNCTIONS | FUNCTION_CATALOG, FUNCTION_SCHEMA, FUNCTION_NAME, SPECIFIC_NAME, LANGUAGE, IS_DETERMINISTIC, SYMMETRIC, NON_NEGATIVE, TRIANGLE_INEQUALITY, FORMATS, FUNCTION_OWNER, DEFINITION | distance function the user holds EXECUTE on: its language, SQL; YES of each property it declares; the formats it measures, separated by commas; its owner; and its body, or NULL if longer than 4,096 characters ([CREATE VECTOR DISTANCE FUNCTION](statements/create-vector-distance-function.md)) |
+| EMBEDDING_MODELS | MODEL_CATALOG, MODEL_SCHEMA, MODEL_NAME, MODEL_TYPE, DIMENSIONS, ELEMENT_FORMAT, LAYOUT, MODEL_VERSION, MODEL_FILE, IS_REGISTERED, MODEL_OWNER | embedding model the user owns or holds EXECUTE on: its plug-in; the dimension count, format and layout of its vectors; its version and file, or NULL; YES if its plug-in is registered; and its owner. Its options are not shown, as one may hold a secret ([CREATE EMBEDDING MODEL](statements/create-embedding-model.md)) |
+| EMBEDDING_MODEL_PRIVILEGES | GRANTOR, GRANTEE, MODEL_CATALOG, MODEL_SCHEMA, MODEL_NAME, PRIVILEGE_TYPE, IS_GRANTABLE | grant of EXECUTE on an embedding model that the user made or holds, or PUBLIC holds, or of a model of a schema the user owns, as ROUTINE_PRIVILEGES shows a routine's; the owner's own granted by _SYSTEM |
+| VECTOR_PIPELINES | PIPELINE_CATALOG, PIPELINE_SCHEMA, PIPELINE_NAME, SOURCE_SCHEMA, SOURCE_NAME, TEXT_COLUMN, CHUNKING, MODEL_SCHEMA, MODEL_NAME, TARGET_SCHEMA, TARGET_NAME, MODE | vector pipeline of a schema the user owns: its source table and text column, its chunking, its model, its target table, and SYNC or ASYNC ([CREATE VECTOR PIPELINE](statements/create-vector-pipeline.md)) |
+| EMBEDDING_QUEUE | TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, MODEL_VERSION, PENDING, EMBEDDED, FAILURES, LAST_ERROR | column the queue after commit fills, of a table of a schema the user owns, or of any to the database's owner: its model's version; the rows waiting as its last round began; those given a vector and the rounds failed since the database opened; the last round's error, or NULL ([CREATE VECTOR PIPELINE](statements/create-vector-pipeline.md)) |
+| EXTENSIONS | EXTENSION_NAME, VERSION, DIRECTORY, SIGNER, PROCESSES_RUNNING, PROCESSES_STARTED, PROCESSES_FAILED, CALLS, CALLS_FAILED | installed extension created: its version, its directory, the key that signed its package or NULL, and of its plug-in since the database opened, the processes running and started, those stopped after a failure, the calls made and those that failed ([CREATE EXTENSION](statements/create-extension.md)) |
+| EXTENSION_OBJECTS | EXTENSION_NAME, OBJECT_TYPE, OBJECT_NAME, IS_DETERMINISTIC, BATCH_SIZE, DECLARATION | object an extension's manifest declares: its kind, name, whether it is DETERMINISTIC, its BATCH or NULL, and its declaration as written; a SETTING row for each setting it declares and a READS SETTING row for each built-in one it reads |
+| EXTENSION_PACKAGES | PACKAGE_NAME, PACKAGE_VERSION, DIGEST, IS_EXPLICIT, REQUIRES, TURBOREL, LICENSE, LICENSE_FILE | the database's lock of packages: each extension's version, the SHA-256 digest of its manifest if installed from a package, YES if CREATE EXTENSION named it and NO if only required, the ranges it requires of others, the range of Turborel releases it runs on, the SPDX expression of its license and the file of its text, each NULL if not declared ([Packages](../client/09-plugins-packages.md)) |
+| HOST_PLUGINS | PLUGIN_NAME, VERSION, DIRECTORY, IS_PINNED, OBJECT_TYPE, OBJECT_NAME, LICENSE, LICENSE_FILE, PROCESSES_RUNNING, CALLS, STOPPED | each object of each host plug-in the node started: its plug-in's version and directory, YES if PLUGINS.HOST pins its digest, its kind and name (SETTING for each setting it declares), its license's SPDX expression and file as the manifest declares them, its plug-in's processes running and calls made, and why the node stopped if a host plug-in's failure stopped it; the database's owner sees them, any other none ([Host Plug-ins](../client/12-plugins-host.md)) |
+| BACKUPS | BACKUP_ID, LOCATION, KIND, PARENT_ID, TIMELINE, START_POSITION, STOP_POSITION, BYTES, STATE, LABEL, STARTED, ENDED | backup of the database's history, to its owner: its id and target, FULL or INCREMENTAL, the backup it follows or NULL, its timeline, where in the log it starts and, once completed, stops, the bytes it wrote, RUNNING, COMPLETED, FAILED, CANCELLED, GONE or INTERRUPTED, its label or NULL, and when it started and ended ([Backups and Recovery](../operator/10-backups.md)) |
+| ARCHIVED_SEGMENTS | LOCATION, TIMELINE, FIRST_POSITION, LAST_POSITION, BYTES, ARCHIVED | segment of the log archived and not removed, to the owner: its target, timeline, first and last records' positions, bytes, and when it was archived |
+| RESTORE_POINTS | POINT_NAME, POSITION, CREATED | restore point, to the owner: its name, its record's position, and when it was made ([CREATE RESTORE POINT](statements/create-restore-point.md)) |
 
 VALUE_SOURCE says where a value comes from. It is DEFAULT, or the place
 it was set, which is DATABASE, SESSION, or NODE for a node's setting,
 whose value is this node's alone, kept nowhere
-([Settings](../appendix/c-settings.md)). [SET](statements/set-setting.md)
+([Settings](../operator/04-settings.md)). [SET](statements/set-setting.md)
 and [SET DATABASE](statements/set-database.md) set the settings, and
-[Settings](../appendix/c-settings.md) lists them.
+[Appendix C](../appendix/c-settings.md) lists them.
 
 ```sql
 SELECT SETTING_NAME, SETTING_VALUE, VALUE_SOURCE, IS_SESSION_SETTABLE FROM INFORMATION_SCHEMA.SETTINGS
@@ -738,20 +745,22 @@ MEMORY_RESERVATIONS, FILES, JOBS, CONNECTION_ATTRIBUTES, SERVER,
 BACKUPS, ARCHIVED_SEGMENTS and RESTORE_POINTS show their rows to the
 database's owner alone, and a non-owner sees no rows. CONNECTIONS shows
 the owner, and a user granted the role MONITOR the owner created, every
-connection, and any other user their own.
+connection, and any other user their own
+([Monitoring](../operator/11-monitoring.md)).
 
 CONNECTIONS, CONNECTION_ATTRIBUTES and SERVER are a server's. A
 database a server serves, as `turboreld`'s, has them, and they show no
 connection, and counts of none, while it does not serve. JOBS.POLICY
 says how the jobs JOBS lists are run
-([Settings](../appendix/c-settings.md)).
+([Appendix C](../appendix/c-settings.md)).
 
 ## Column statistics
 
 COLUMN_STATISTICS *(extension)* shows what the planner's statistics
 hold of each column of a base table, the figures it estimates the rows
 of a query by. The database's maintenance gathers a table's statistics
-once a plan reads them, and again as the table changes. Reading the
+once a plan reads them, and again as the table changes
+([Databases](../operator/03-databases.md#background-work)). Reading the
 view reads them as a plan does, so a table's not yet gathered are
 gathered soon after. Until then each figure is NULL.
 
@@ -777,7 +786,7 @@ holds a privilege, as COLUMNS shows them. That is SELECT on the table, or
 INSERT, UPDATE or REFERENCES on the column.
 
 ```sql
-CREATE TABLE PART (ID INTEGER, COLOUR VARCHAR(10), SHIPPED DATE, NOTE VARCHAR(20));
+CREATE TABLE PART (ID INTEGER, COLOR VARCHAR(10), SHIPPED DATE, NOTE VARCHAR(20));
 INSERT INTO PART VALUES (1, 'red', DATE '2026-01-05', NULL), (2, 'red', DATE '2026-02-11', NULL),
     (3, 'red', DATE '2026-03-20', NULL), (4, 'blue', DATE '2026-03-20', NULL), (5, 'green', NULL, NULL);
 COMMIT;
@@ -789,20 +798,21 @@ OK
 OK
 ```
 
-Once the maintenance has gathered PART's statistics:
+The maintenance then gathers PART's statistics. The examples were run
+with a clock that stands at 2026-11-20 12:00 UTC, which GATHERED shows.
 
 ```sql
 SELECT COLUMN_NAME, ROW_COUNT, GATHERED, NULL_FRACTION, DISTINCT_VALUES, MIN_VALUE, MAX_VALUE
   FROM INFORMATION_SCHEMA.COLUMN_STATISTICS WHERE TABLE_NAME = 'PART' ORDER BY ORDINAL_POSITION;
 SELECT MOST_COMMON_VALUES, MOST_COMMON_FREQUENCIES, HISTOGRAM_BOUNDS
-  FROM INFORMATION_SCHEMA.COLUMN_STATISTICS WHERE TABLE_NAME = 'PART' AND COLUMN_NAME = 'COLOUR';
+  FROM INFORMATION_SCHEMA.COLUMN_STATISTICS WHERE TABLE_NAME = 'PART' AND COLUMN_NAME = 'COLOR';
 ```
 
 ```
  COLUMN_NAME                                                  |            ROW_COUNT | GATHERED                         |        NULL_FRACTION |      DISTINCT_VALUES | MIN_VALUE                                                    | MAX_VALUE
 --------------------------------------------------------------+----------------------+----------------------------------+----------------------+----------------------+--------------------------------------------------------------+--------------------------------------------------------------
  ID                                                           |                    5 | 2026-11-20 12:00:00.000000+00:00 |               0.0000 |                    5 | 1                                                            | 5
- COLOUR                                                       |                    5 | 2026-11-20 12:00:00.000000+00:00 |               0.0000 |                    3 | blue                                                         | red
+ COLOR                                                        |                    5 | 2026-11-20 12:00:00.000000+00:00 |               0.0000 |                    3 | blue                                                         | red
  SHIPPED                                                      |                    5 | 2026-11-20 12:00:00.000000+00:00 |               0.2000 |                    3 | 2026-01-05                                                   | 2026-03-20
  NOTE                                                         |                    5 | 2026-11-20 12:00:00.000000+00:00 |               1.0000 |                    0 | NULL                                                         | NULL
 (4 rows)
@@ -813,13 +823,9 @@ SELECT MOST_COMMON_VALUES, MOST_COMMON_FREQUENCIES, HISTOGRAM_BOUNDS
 ```
 
 'red' holds three of the five rows, more than its share of the three
-colours, so it is kept apart with its share. The histogram is of the
+colors, so it is kept apart with its share. The histogram is of the
 rest, 'blue' and 'green'. NOTE is always NULL, so it has no value to
 show.
-
-An implementation may add views to INFORMATION_SCHEMA [ISO/IEC
-9075:1992 §21.1]. One showing the planner's statistics is an
-extension, and so is the column DISTINCT_KEYS of INDEX_STATISTICS.
 
 ## Column storage
 
@@ -850,7 +856,7 @@ The owner and a holder of MONITOR see every column. Any other user sees
 the columns on which it holds a privilege, as COLUMN_STATISTICS shows
 them.
 
-A table of 4,096 rows:
+A table of 4,096 rows.
 
 ```sql
 CREATE TABLE PAGE (ID INTEGER, ADDRESS VARCHAR(40), KIND VARCHAR(10))
@@ -871,7 +877,7 @@ OK
 OK
 ```
 
-Once the maintenance has frozen them:
+Once the maintenance has frozen them.
 
 ```sql
 SELECT COLUMN_NAME, ENCODING, CHUNKS, ROW_COUNT, BYTES, PAGE_BYTES
@@ -900,8 +906,9 @@ SELECT COLUMN_NAME, SUM(ROW_COUNT) AS ROW_COUNT, SUM(PAGE_BYTES) AS PAGE_BYTES
 ```
 
 ADDRESS is kept in two encodings, DICTIONARY in most of its chunks and
-FSST in the rest. Its values take six pages and its lengths two. The second query leaves the lanes out, so each column
-shows the table's 4,096 rows once.
+FSST in the rest. Its values take six pages and its lengths two. The
+second query leaves the lanes out, so each column shows the table's
+4,096 rows once.
 
 ## Graph statistics
 
@@ -929,7 +936,7 @@ CREATE PROPERTY GRAPH ROADS
     EDGE TABLES (ROAD
         SOURCE KEY (FROM_ID) REFERENCES CITY (ID)
         DESTINATION KEY (TO_ID) REFERENCES CITY (ID)
-        LABEL ROAD PROPERTIES (KM, KM * 1000 AS METRES));
+        LABEL ROAD PROPERTIES (KM, KM * 1000 AS METERS));
 COMMIT;
 ```
 
@@ -942,7 +949,7 @@ OK
 OK
 ```
 
-Once the maintenance has gathered the statistics of CITY and ROAD:
+The maintenance then gathers the statistics of CITY and ROAD.
 
 ```sql
 SELECT STATISTIC_KIND, ELEMENT_TABLE_ALIAS, ROW_COUNT,
@@ -967,7 +974,7 @@ SELECT SOURCE_LABEL, EDGE_LABEL, DESTINATION_LABEL, ROW_COUNT
  CITY                                                         | ID                                                           |                 4.00 |                 0.00
  CITY                                                         | NAME                                                         |                 4.00 |                 0.00
  ROAD                                                         | KM                                                           |                 4.00 |                 0.20
- ROAD                                                         | METRES                                                       |                 NULL |                 NULL
+ ROAD                                                         | METERS                                                       |                 NULL |                 NULL
 (4 rows)
  SOURCE_LABEL                                                 | EDGE_LABEL                                                   | DESTINATION_LABEL                                            |            ROW_COUNT
 --------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------+----------------------
@@ -1004,8 +1011,21 @@ SELECT A, B, KM FROM GRAPH_TABLE (ROADS
 (3 rows)
 ```
 
-The standard: ISO/IEC 9075:1992 §21.1 and §21.2. The views of roles and
+## Standard
+
+ISO/IEC 9075:1992 §21.1 and §21.2. The views of roles and
 of triggers, the short name views, and how each view reads the enabled
 roles are the 2006 draft of ISO/IEC 9075-11, Clauses 5 and 6. The short
 name views of modules and of SQL/XML are the 2006 drafts of ISO/IEC
-9075-4, §18.8, and of ISO/IEC 9075-14, §20.15.
+9075-4, §18.8, and of ISO/IEC 9075-14, §20.15. An implementation may
+add views to INFORMATION_SCHEMA [ISO/IEC 9075:1992 §21.1]. The views of this implementation's own are such
+views, and so are the columns marked as extensions above, the column
+DISTINCT_KEYS of INDEX_STATISTICS among them. What is implemented is in
+[CONFORMANCE.md](../../CONFORMANCE.md#transactions-sessions-and-the-information-schema).
+
+## See also
+
+- [Names and Qualification](03-names.md)
+- [GRANT](statements/grant.md)
+- [Monitoring](../operator/11-monitoring.md)
+- [Appendix C: Settings](../appendix/c-settings.md)

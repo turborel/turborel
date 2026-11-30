@@ -35,7 +35,7 @@ fn the_command_guide_runs_as_printed() {
     db.schema("CREATE SCHEMA AUTHORIZATION ANN").unwrap();
     let mut ann = Client::of(&db, "ANN");
     let scratch = Scratch::new("manual-commands");
-    let page = "client/05-turborel-commands.md";
+    let page = "client/02-turborel-commands.md";
     assert!(ann.run(page, &examples(page), Some(&scratch)) > 0, "the chapter shows its examples");
 }
 

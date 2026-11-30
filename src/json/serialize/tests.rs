@@ -154,7 +154,7 @@ fn the_text_as_a_value_of_a_character_string_type() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.43 SR2a] JSON text is
 /// serialized as a character or binary string type: a binary one, whose
-/// encodings turborel does not implement, is refused with SQLCODE -900,
+/// encodings Turborel does not implement, is refused with SQLCODE -900,
 /// another type with SQLCODE -103.
 #[test]
 fn the_target_is_a_string_type() {

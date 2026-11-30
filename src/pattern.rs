@@ -123,9 +123,9 @@ impl Program {
     }
 }
 
-/// The error of a pattern or search beyond turborel's limits, `why`.
+/// The error of a pattern or search beyond Turborel's limits, `why`.
 fn beyond(why: &str) -> SqlError {
-    SqlError::new(Code::Unsupported, format!("[DESIGN] the row pattern is beyond turborel's limits: {why}"))
+    SqlError::new(Code::Unsupported, format!("[DESIGN] the row pattern is beyond Turborel's limits: {why}"))
 }
 
 #[cfg(test)]

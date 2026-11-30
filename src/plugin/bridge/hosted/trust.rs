@@ -6,7 +6,7 @@
 //! which the host's own cryptography checks as each process starts
 //! (`plugin::hosted`). A keyring gives a key by name, which encryption
 //! keeps for as long as it reads with it (`turborel-aes` serves its
-//! `Keyring` so). Served connections are ended and cancelled by id.
+//! `Keyring` so). Served connections are ended and canceled by id.
 
 use crate::bytes::Put;
 use crate::db::ServedConnections;

@@ -1,5 +1,5 @@
 //! How searches run. They run in parallel, from many starts at once, under
-//! limits, cancelled, out of memory, and as EXPLAIN shows them. Match modes
+//! limits, canceled, out of memory, and as EXPLAIN shows them. Match modes
 //! are checked over every restrictor and selector.
 
 use std::sync::Arc;
@@ -175,7 +175,7 @@ fn length_and_partition_limits() {
     }
 }
 
-/// Verifies: [EXTENSION] [GS §20] (RULES.md D44) a cancelled statement's
+/// Verifies: [EXTENSION] [GS §20] (RULES.md D44) a canceled statement's
 /// search ends with SQLCODE -920, sequential, parallel or streaming.
 #[test]
 fn cancel_ends_every_search() {

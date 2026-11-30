@@ -4,7 +4,7 @@
 
 ## SQLCODE and SQLSTATE
 
-Every statement completes with a SQLCODE and an SQLSTATE. The client
+Every statement completes with an SQLCODE and an SQLSTATE. The client
 shows a warning or an error with both, what is wrong, and, in brackets,
 the rule of the standard that says so.
 
@@ -19,9 +19,18 @@ The SQLCODE says the kind of failure. These are the common ones.
 - -201, a constraint broken.
 - -301, a value that does not fit.
 - -900, valid SQL that Turborel does not process.
-- -911, a conflict with another transaction.
- The SQLSTATE is the standard's code of the condition.
-[SQLSTATE and SQLCODE](../appendix/a-sqlstate.md) lists them all.
+- -911, a conflict with another transaction
+  ([Conflicts](06-transactions.md#conflicts)).
+
+The SQLSTATE is the standard's code of the condition.
+[Appendix A](../appendix/a-sqlstate.md) lists them all.
+
+A statement that completes with a warning, SQLSTATE class 01, did its
+work, and its SQLCODE is 0. The client shows the warning after the OK,
+as `OK, with a warning: SQLSTATE 01007`, or after a query's count of
+rows. An UPDATE or DELETE of no row, or a FETCH past the last row,
+completes with no data, SQLCODE 100 and SQLSTATE 02000, and the client
+shows `no data`.
 
 A statement that fails is undone, and the transaction goes on, unless
 the failure rolls it back, as a COMMIT refused does (SQLSTATE class 40).
@@ -38,4 +47,13 @@ character 14)` counts from 0 at the statement's first character, so the
 ## GET DIAGNOSTICS
 
 A program reads a statement's outcome, as its SQLSTATE, the message and
-the constraint broken, by [GET DIAGNOSTICS](../sql/statements/get-diagnostics.md).
+the constraint broken, by [GET
+DIAGNOSTICS](../sql/statements/get-diagnostics.md).
+
+## See also
+
+[Appendix A: SQLSTATE and SQLCODE](../appendix/a-sqlstate.md), [GET
+DIAGNOSTICS](../sql/statements/get-diagnostics.md) and
+[Transactions](06-transactions.md).
+
+Next, [Debugging Routines](11-debugging.md).

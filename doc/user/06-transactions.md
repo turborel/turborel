@@ -58,24 +58,21 @@ OK
 (1 row)
 ```
 
-Going back closes every open cursor
-and makes invalid the large object locators given since. The locks
-taken since stay held until the transaction ends.
-
-A function, a procedure defined NEW SAVEPOINT LEVEL, an ATOMIC compound
-statement and a trigger's action each run at a savepoint level of their
-own. They see none of the savepoints established before they began, and
-theirs are destroyed as they end. A procedure of OLD SAVEPOINT LEVEL, the
-default, shares its caller's. A transaction has at most 1,024
-savepoints.
+Going back also closes the session's open cursors, and the locks taken
+since stay held until the transaction ends
+([ROLLBACK](../sql/statements/rollback.md)). A routine, an ATOMIC
+compound statement or a trigger may keep savepoints of its own, apart
+from its caller's ([SAVEPOINT](../sql/statements/savepoint.md)).
 
 ## Isolation levels
 
 A transaction is READ COMMITTED unless [SET
 TRANSACTION](../sql/statements/set-transaction.md) or the setting
-TRANSACTION.ISOLATION says otherwise. Each of its statements reads a
-snapshot, the database as of when that statement began, so readers never
-wait for writers, nor writers for readers.
+TRANSACTION.ISOLATION says otherwise
+([Appendix C](../appendix/c-settings.md)). Each of its statements reads
+a snapshot, the database as of when that statement began, so readers
+never wait for writers, nor writers for readers. While the session has a
+cursor open, a statement reads the snapshot it has instead.
 
 SERIALIZABLE reads and writes as if no other transaction ran at the same
 time. It reads one snapshot, taken as it began, and checks that snapshot
@@ -91,11 +88,12 @@ a server the second waits for the first to end. If the first rolled back,
 the second changes the row as it found it. If the first committed, at READ
 COMMITTED the second checks its WHERE clause against the row the first
 left, and changes that row, its new values computed from it, or leaves it.
-At REPEATABLE READ and SERIALIZABLE it is refused instead, SQLSTATE TB911,
-and the statement may run again in a new transaction.
+At REPEATABLE READ and SERIALIZABLE it is refused instead, SQLSTATE TB911
+([Appendix A](../appendix/a-sqlstate.md)), and the statement may run
+again in a new transaction.
 
 ```
--- in one session, SALARY being 1000:
+-- in one session, SALARY being 7200:
 UPDATE EMPLOYEES SET SALARY = SALARY + 100 WHERE ID = 1;
 -- in another, before the first commits; it waits:
 UPDATE EMPLOYEES SET SALARY = SALARY + 1 WHERE ID = 1;
@@ -107,14 +105,15 @@ SELECT SALARY FROM EMPLOYEES WHERE ID = 1;
 ```
 
 ```
-       SALARY
---------------
-         1101
+      SALARY
+-------------
+     7301.00
 (1 row)
 ```
 
 `SET LOCKS.WAIT = 'OFF'` refuses the second at once instead
-([SET](../sql/statements/set-setting.md)). A database no server serves
+([SET](../sql/statements/set-setting.md),
+[Appendix C](../appendix/c-settings.md)). A database no server serves
 does so by default, since a program driving its sessions from one thread
 could never let the first end.
 
@@ -124,10 +123,21 @@ turborel: SQLCODE -911 (SQLSTATE TB911): a row it would change was changed by a 
 
 Two transactions each waiting for a row the other changed would wait
 forever. So the second to wait is refused at once, SQLSTATE TB911, and
-only its statement is undone. LOCKS.TIMEOUT_MS bounds any wait. A positioned UPDATE or
-DELETE, and a referential action, waits too, but is refused if the first
-committed. A commit that could not keep the transactions serializable is
-refused, SQLSTATE 40001, the transaction rolled back, to be run again.
+only its statement is undone. LOCKS.TIMEOUT_MS bounds any wait. A
+positioned UPDATE or DELETE, and a referential action, waits too, but is
+refused if the first committed. A commit that could not keep the
+transactions serializable is refused, SQLSTATE 40001, the transaction
+rolled back, to be run again.
+
+A transaction one of whose statements a conflict refused (TB911), or
+failed with a rollback (class 40), is taken for failed. Its session's end
+rolls it back, whatever SESSION.COMMIT_AT_END says. A transaction can
+also be left able only to roll back. That is so when a statement of it
+failed and could not be undone whole, as a DROP COLLATION that had
+changed one table after another before it failed. Its COMMIT then rolls
+it back, SQLCODE -913. One that wrote a table to which an index was
+added since cannot commit either. It is refused, SQLCODE -911, and runs
+again in a new transaction.
 
 A SERIALIZABLE commit is checked against what the transaction read, and
 refused if a transaction that committed meanwhile changed it. A row read
@@ -144,6 +154,14 @@ a transaction's rows and conditions in a table count as the whole table,
 and its windows as one rectangle holding them all. Either may refuse a
 commit that need not be, and neither lets through one that must not be.
 
+## Transactions on replicas
+
+A database kept by a group of replicas commits on its primary. A
+session on a backup replica reads what the backup has applied, which
+may not yet hold a commit just made on the primary.
+REPLICATION.READ_AFTER makes the session wait for it
+([Replication](../operator/09-replication.md#serving)).
+
 ## Read-only transactions
 
 `SET TRANSACTION READ ONLY` makes the next transaction read only. A
@@ -158,3 +176,13 @@ UPDATE EMPLOYEES SET SALARY = 1 WHERE ID = 2;
 OK
 turborel: SQLCODE -917 (SQLSTATE 25000): the transaction is READ ONLY [ISO/IEC 9075:1992 §13.10 GR1]
 ```
+
+## See also
+
+[COMMIT](../sql/statements/commit.md),
+[ROLLBACK](../sql/statements/rollback.md),
+[SAVEPOINT](../sql/statements/savepoint.md), [SET
+TRANSACTION](../sql/statements/set-transaction.md) and
+[Replication](../operator/09-replication.md).
+
+Next, [Constraints](07-constraints.md).

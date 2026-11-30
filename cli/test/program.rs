@@ -148,7 +148,7 @@ fn ctrl_c_cancels_the_statement_running() {
     let mut line = String::new();
     out.read_line(&mut line).unwrap();
     assert_eq!(line, "OK\n");
-    // Ctrl-C until the call is cancelled, as one sent before it begins
+    // Ctrl-C until the call is canceled, as one sent before it begins
     // cancels nothing.
     let deadline = Instant::now() + Duration::from_secs(30);
     let status = loop {
@@ -157,7 +157,7 @@ fn ctrl_c_cancels_the_statement_running() {
         if let Some(status) = child.try_wait().unwrap() {
             break status;
         }
-        assert!(Instant::now() < deadline, "not cancelled");
+        assert!(Instant::now() < deadline, "not canceled");
     };
     assert_eq!(status.code(), Some(1));
     let mut err = String::new();
@@ -215,7 +215,7 @@ fn ctrl_c_cancels_each_job_of_an_import() {
         if let Some(status) = child.try_wait().unwrap() {
             break status;
         }
-        assert!(Instant::now() < deadline, "not cancelled");
+        assert!(Instant::now() < deadline, "not canceled");
     };
     assert_eq!(status.code(), Some(1));
     let mut err = String::new();

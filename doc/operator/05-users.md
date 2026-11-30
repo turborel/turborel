@@ -10,7 +10,7 @@ database keeps of each user not the password but a verifier made of it.
 The verifier is PBKDF2 of SERVER.PASSWORD_ITERATIONS iterations, 600,000
 by default, with a salt of its own, and two keys made of that,
 SCRAM-SHA-256's StoredKey and ServerKey. Nothing in the database tells
-the password, and nothing lets anyone who has read the verifier log in.
+the password, and nothing lets anyone who has read the verifier sign in.
 
 One user is the database's owner. It is the first user made, unless
 another is made the owner. The owner alone manages the users in SQL, by [CREATE
@@ -22,8 +22,12 @@ The owner cannot be dropped until another owns the database.
 The owner hands the database on to another user, on a running server,
 by [ALTER DATABASE](../sql/statements/alter-database.md).
 
+```sql
+ALTER DATABASE OWNER TO BOB;
 ```
-ALTER DATABASE OWNER TO bob;
+
+```
+OK
 ```
 
 No session is ended. The former owner's sessions go on, but not as the
@@ -45,7 +49,7 @@ turborel: SQLCODE -919 (SQLSTATE 28000): the user BOB was dropped: its connectio
 ```
 
 A new password ends no session. The session proved who it is as it
-logged in, and the next login takes the new password. To end a session at once,
+signed in, and the next login takes the new password. To end a session at once,
 its operator ends its connection ([Connections](06-network.md#ending-a-connection)).
 
 ## Passwords
@@ -106,11 +110,11 @@ up to SERVER.LOGIN_DELAY_MS, ten seconds by default
 
 With SERVER.TLS_CLIENT_CA naming the PEM file of the authorities it
 trusts, the server asks each TLS client for a certificate. A client
-presenting one of those authorities' certificates logs in, by the
+presenting one of those authorities' certificates signs in, by the
 mechanism `certificate`, as the user its subject's common name names.
-The name is read as an identifier, as a user's name is, so `CN=ann` logs
+The name is read as an identifier, as a user's name is, so `CN=ann` signs
 in as ANN, if ANN is a user. One name, compared whole, is the mapping.
-Whoever the authorities certify as ANN may log in as ANN, and no one else
+Whoever the authorities certify as ANN may sign in as ANN, and no one else
 may by that certificate.
 
 A server that takes certificates, and a client that presents one, are
@@ -165,7 +169,7 @@ BOB
 ```
 
 A name is an identifier, so `ann` is ANN. Each change of a user, or of
-the owner, is told to the diagnostics, as `user_changed` and
+the owner, is told in the event log, as `user_changed` and
 `owner_changed`. No verifier ever is.
 
 ## The owner as the server starts
@@ -175,7 +179,7 @@ as the server starts, if the database has no owner yet. Its password is
 typed without its echo at a terminal, or else read from standard input,
 as `user add` reads one, or from a file `--password-file` names.
 
-A database kept nowhere, served by `turboreld --memory`, has no
+A database kept in memory, served by `turboreld --memory`, has no
 directory to set up first. Without `--owner` it has no user, and so no
 owner, and no one could manage its users or set its settings in SQL.
 
@@ -188,8 +192,8 @@ turboreld: listening at 127.0.0.1:7422, /run/turborel/socket
 A database kept in a directory is given its owner the same way, as the
 run that creates it starts. So a server in a container, started over an
 empty volume with no shell to run `user add` first, serves a database
-its owner can log in to. A database that has an owner keeps it, and the
-server tells the diagnostics so, `owner_kept`, naming the user asked for
+its owner can sign in to. A database that has an owner keeps it, and the
+server tells the event log so, `owner_kept`, naming the user asked for
 and the owner kept. It is never an error, so a server restarted with the
 same command line starts as before. The owner is changed, and passwords
 too, in SQL or by `turboreld user`, never by `--owner`.
@@ -219,10 +223,17 @@ The file is refused, saying why, if it cannot be read, holds no
 password, or is not UTF-8. On Unix it is refused if others may read it,
 as every account on the machine could then read the password. Its
 owner may read it, and its group may, as a volume mounted for a group gives it. No
-message, and no line of the diagnostics, holds what the file holds.
+message, and no line of the event log, holds what the file holds.
 
 ```
 $ chmod 644 /run/secrets/bob
 $ turboreld --dir /var/lib/turborel/main --password-file /run/secrets/bob user password bob
 turboreld: the password file /run/secrets/bob is one others may read: let its owner alone read it, as chmod 600 does
 ```
+
+## See also
+
+- [CREATE USER](../sql/statements/create-user.md)
+- [ALTER DATABASE](../sql/statements/alter-database.md)
+- [Connections](06-network.md)
+- [The turborel Command](../client/01-turborel.md)

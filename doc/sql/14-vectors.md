@@ -7,12 +7,11 @@ or an image, say. Two vectors are near when the things they stand for
 are alike, so a query finds the rows whose vectors are nearest a
 vector it is given. Turborel has the VECTOR type built in, with its
 distances, operators, arithmetic, aggregates and quantization, and
-distance functions a user defines in SQL. None of it is in the SQL
-standards. For an introduction with complete examples, read the
+distance functions a user defines in SQL. For an introduction with complete examples, read the
 [Vector Guide](../data/04-vectors.md).
 
-The examples on this page are run in order, by the user ANN, on a table
-of three-dimensional embeddings:
+The examples on this page are run in order, by the user ANN, in its
+schema, on a table of three-dimensional embeddings:
 
 ```sql
 CREATE TABLE ITEMS (ID INTEGER PRIMARY KEY, NAME VARCHAR(20), EMBEDDING VECTOR(3));
@@ -252,6 +251,22 @@ without reading them all, and FETCH APPROX lets a query take the rows
 it finds ([FETCH APPROX and FETCH EXACT](06-queries.md#fetch-approx-and-fetch-exact-extension),
 [CREATE VECTOR INDEX](statements/create-vector-index.md)).
 
+## Sparse vectors
+
+An index of ORGANIZATION INVERTED, the method `inverted`, holds sparse
+vectors, a column of SPARSE layout. It serves FETCH APPROX of a DOT
+distance of the column, if the column's type fixes its dimension count
+and its format. The distance is the dot product negated, so the
+greatest dot product comes first. A query vector of other dimensions, or
+of another format, is not searched approximately. The query reads the
+table, and gives the error the distance gives. A filter of the query is
+asked of the candidates as the index finds them under VECTOR_INFILTER,
+and of those it gives under VECTOR_POSTFILTER
+([FETCH APPROX](06-queries.md#fetch-approx-and-fetch-exact-extension)).
+A DOT distance bounded in WHERE, as `VECTOR_DISTANCE(SV, q, 'DOT') <=
+-1.5`, is a range search of the index. It finds the rows whose dot
+product with the query is at least 1.5.
+
 ## Arithmetic
 
 `+`, `-` and `*` of two vectors are of each pair of elements, `*` of a
@@ -324,9 +339,9 @@ SELECT FROM_VECTOR(AVG(EMBEDDING)) AS CENTRE, FROM_VECTOR(VECTOR_MAX(EMBEDDING))
 
 A user defines a metric of its own as a distance function of SQL,
 [CREATE VECTOR DISTANCE FUNCTION](statements/create-vector-distance-function.md),
-and VECTOR_DISTANCE names it as it names a metric. A program embedding
+and VECTOR_DISTANCE names it as it names a metric. A program that embeds
 Turborel registers one written in Rust with `Database::register_metric`
-([The Embedded Library](../client/03-embedding.md)), and a vector index
+([The Embedded Library](../client/06-embedding.md)), and a vector index
 may measure by a metric so registered.
 
 ## The catalog
@@ -351,7 +366,7 @@ SELECT TABLE_NAME, COLUMN_NAME, VECTOR_DIMENSIONS, VECTOR_FORMAT, VECTOR_LAYOUT 
 
 ## Errors
 
-| SQLSTATE | SQLCODE | Raised when |
+| SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 42000 | -103 | a VECTOR type out of its bounds; a vector ordered, compared or keyed; `/` of two vectors |
 | 22000 | -301 | vectors of other dimension counts or formats; a vector of another dimension count than its type's; a metric of none of the vectors' formats, or of no name |
@@ -362,6 +377,12 @@ SELECT TABLE_NAME, COLUMN_NAME, VECTOR_DIMENSIONS, VECTOR_FORMAT, VECTOR_LAYOUT 
 | 2202E | -301 | VECTOR_ELEMENT or VECTOR_SLICE outside the vector; VECTOR_TO_ARRAY of more elements than an array holds |
 | 42000 | -104 | a distance function used by a user without EXECUTE on it |
 | TB910 | -910 | a registered metric that breaks its contract, as a negative distance of one declared NON_NEGATIVE |
+
+## Standard
+
+The VECTOR type, its distances, operators, arithmetic, aggregates and
+quantization, vector indexes and distance functions are extensions. None
+of it is in the SQL standards.
 
 ## See also
 

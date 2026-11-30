@@ -90,7 +90,7 @@ impl Parser {
     /// SQLSTATE 2200M or 2200N if the reference breaks a constraint [XML
     /// §4.1 WFC: Entity Declared, WFC: Parsed Entity] [XML §3.1 WFC: No
     /// External Entity References, WFC: No < in Attribute Values], or
-    /// names an entity, or needs a declaration, turborel does not read,
+    /// names an entity, or needs a declaration, Turborel does not read,
     /// which the data model cannot leave unexpanded [XQueryDM §3.2].
     pub(super) fn general_entity(&self, name: &str, in_attribute: bool) -> Result<Expansion> {
         if let Some(c) = predefined(name) {

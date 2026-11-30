@@ -59,9 +59,8 @@ turborel: SQLCODE -103 (SQLSTATE 42000): SET CATALOG takes a character string [I
 ## STANDARD
 
 ISO/IEC 9075:1992 §16.1. Which identifiers are valid catalog names is
-the implementation's to say [§5.4 SR20], and here it is the one
-catalog's. SQL-86
-has no catalogs.
+the implementation's to say [§5.4 SR20], and in Turborel it is the one
+catalog's. SQL-86 has no catalogs.
 
 ## SEE ALSO
 

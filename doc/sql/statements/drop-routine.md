@@ -32,12 +32,12 @@ is named by its name, with its parameters' types or without, or by its
 specific name. ROUTINE names either kind. FUNCTION and PROCEDURE name
 only their own. METHOD drops the body [CREATE METHOD](create-method.md)
 gave a method of a user-defined type, and leaves its specification,
-which ALTER TYPE DROP drops.
+which [ALTER TYPE](alter-type.md) DROP drops.
 
 With RESTRICT, a routine anything invokes is not dropped. What invokes
 a routine is what invoked it when it was made, so a view that invokes
-one overload of a name does not hold back the drop of another. With CASCADE,
-what invokes it is dropped too. That is views, constraints, assertions,
+one overload of a name does not hold back the drop of another. With
+CASCADE, what invokes it is dropped too. That is views, constraints, assertions,
 generated columns, triggers and other routines, and what invokes those,
 at any remove.
 
@@ -52,8 +52,8 @@ DROP ROUTINE runs within the session's transaction, so ROLLBACK undoes it.
 ## RULES
 
 1. The routine exists, of the routine type named and of no module, and
-   its user owns its schema. A name alone of overloads designates none, so one
-   is named by its parameters' types or its specific name.
+   its user owns its schema. A name alone of overloads designates none,
+   so one is named by its parameters' types or its specific name.
 2. With RESTRICT, no view, constraint, assertion, generated column,
    trigger or routine invokes it, and it is the function of no
    user-defined cast, ordering or transform, which CASCADE drops too.
@@ -100,4 +100,7 @@ no SQL-invoked routines.
 ## SEE ALSO
 
 [CREATE FUNCTION](create-function.md), [CREATE PROCEDURE](create-procedure.md),
-[DROP MODULE](drop-module.md), [REVOKE](revoke.md)
+[CREATE METHOD](create-method.md), [ALTER TYPE](alter-type.md),
+[DROP MODULE](drop-module.md),
+[DROP VECTOR DISTANCE FUNCTION](drop-vector-distance-function.md),
+[REVOKE](revoke.md)

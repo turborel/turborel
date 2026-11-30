@@ -294,7 +294,7 @@ fn select_with_hierarchy_option_reaches_subviews_11_32() {
 fn a_referenceable_view_is_read_only() {
     let (_db, a) = database();
     views(&a);
-    let unsupported = (Code::Unsupported, "0A000", "RULES.md D81");
+    let unsupported = (Code::Unsupported, "0A000", "read-only here");
     refused(&a, "INSERT INTO VP (NAME, AGE) VALUES ('EVE', 1)", unsupported);
     refused(&a, "UPDATE VP SET AGE = 1", unsupported);
     refused(&a, "DELETE FROM VE", unsupported);

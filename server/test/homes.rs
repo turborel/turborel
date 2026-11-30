@@ -92,7 +92,7 @@ fn a_connections_statements_run_on_one_thread() {
 }
 
 /// Verifies: [DESIGN] RULES.md D44, D767. A statement running on a
-/// connection's home is cancelled over another connection, and the session
+/// connection's home is canceled over another connection, and the session
 /// goes on, on the same thread.
 #[test]
 fn a_statement_at_home_is_cancelled() {

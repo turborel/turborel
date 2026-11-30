@@ -7,7 +7,7 @@
 //!
 //! The rows stream. A JSON table's rows are made one at a time as they
 //! are read, a DEFAULT evaluated only when a column takes its value, and
-//! each is taken only while the statement is not cancelled (RULES.md
+//! each is taken only while the statement is not canceled (RULES.md
 //! D44). A cast that cut a string warns the statement, 01004.
 
 use std::sync::Arc;

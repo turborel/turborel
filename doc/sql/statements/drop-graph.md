@@ -20,8 +20,9 @@ DROP GRAPH: drop a GQL graph and its tables
 DROP GRAPH drops a GQL graph made by [CREATE GRAPH](create-graph.md),
 with the property graph over its tables, the tables and its sequence.
 IF EXISTS drops nothing, and raises nothing, if there is no GQL graph of
-the name. DROP PROPERTY GRAPH refuses a GQL graph, whose tables would be
-left behind.
+the name. RESTRICT is the default.
+[DROP PROPERTY GRAPH](drop-property-graph.md) refuses a GQL graph, whose
+tables would be left behind.
 
 DROP GRAPH runs within the session's transaction, and ROLLBACK undoes
 it.
@@ -62,9 +63,12 @@ OK
 
 ## STANDARD
 
-ISO/IEC 39075:2024 (GQL) defines DROP GRAPH. Turborel drops the tables
-CREATE GRAPH made with it (RULES.md D144).
+[ISO/IEC 39075:2024] defines DROP GRAPH. Dropping the tables CREATE
+GRAPH made with it is an extension.
 
 ## SEE ALSO
 
-[CREATE GRAPH](create-graph.md), [DROP GRAPH TYPE](drop-graph-type.md)
+[CREATE GRAPH](create-graph.md), [DROP GRAPH TYPE](drop-graph-type.md),
+[DROP PROPERTY GRAPH](drop-property-graph.md),
+[Property Graphs](../21-property-graphs.md),
+[Graph Guide](../../data/06-graphs.md)

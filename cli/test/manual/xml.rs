@@ -7,13 +7,15 @@ use turborel::db::Database;
 use super::Client;
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.8, §6.16] [DESIGN] RULES.md
-/// R-DOC-8, D106. The examples of XML values run as printed, as ANN.
+/// R-DOC-8, D106. The examples of XML values run as printed, as ANN, and
+/// then those of XQuery, of the tables and schemas they made.
 #[test]
 fn the_xml_examples_run_as_printed() {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION ANN").unwrap();
     let mut ann = Client::of(&db, "ANN");
     assert!(ann.page("sql/19-xml.md") > 0, "it shows its examples' output");
+    assert!(ann.page("sql/20-xquery.md") > 0, "XQuery shows its examples' output");
 }
 
 /// Verifies: [DESIGN] RULES.md R-DOC-8, D106. The guide to XML data runs

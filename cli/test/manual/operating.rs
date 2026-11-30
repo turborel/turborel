@@ -64,7 +64,7 @@ fn eventually(done: impl Fn() -> bool) -> bool {
 /// process has died in its job.
 #[test]
 fn the_host_plugin_examples_run_as_printed() {
-    let page = "client/04-plugins-host.md";
+    let page = "client/12-plugins-host.md";
     let scratch = Scratch::new("manual-host");
     let (db, _dir) = vaulted(&scratch);
     assert!(eventually(|| db.jobs().iter().any(|j| j.label == "turborel-tick" && j.runs > 0)), "the job ran");

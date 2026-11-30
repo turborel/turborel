@@ -30,7 +30,7 @@ It is made at once, apart from any transaction, so no ROLLBACK undoes it.
 
 ## RULES
 
-1. The session has no transaction open. COMMIT or ROLLBACK first.
+1. The session has no transaction open.
 2. Its user is the database's owner.
 3. The user exists.
 4. Of a password, the database has a credentials plug-in to make a
@@ -38,7 +38,7 @@ It is made at once, apart from any transaction, so no ROLLBACK undoes it.
 
 ## PRIVILEGES
 
-The database's owner's alone.
+The database's owner alone.
 
 ## ERRORS
 
@@ -80,9 +80,13 @@ turborel: SQLCODE -102 (SQLSTATE 42000): expected CREATE ROLE, found end of stat
 
 ## STANDARD
 
-An extension.
+An extension: no part of ISO/IEC 9075 has a statement that changes a
+user. Which identifiers are authorization identifiers is
+implementation-defined [ISO/IEC 9075:1992 §5.4].
 
 ## SEE ALSO
 
 [CREATE USER](create-user.md), [DROP USER](drop-user.md),
-[CREATE ROLE](create-role.md)
+[CREATE ROLE](create-role.md),
+[ALTER DATABASE](alter-database.md),
+[Users and Authentication](../../operator/05-users.md)

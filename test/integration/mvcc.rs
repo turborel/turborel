@@ -236,7 +236,7 @@ fn indexes_find_rows_by_the_version_a_reader_sees() {
 }
 
 /// Verifies: [X3.135-1986 §7.3 GR3b i] a failed statement's changes are
-/// cancelled and the transaction goes on, in an engine undoing its own
+/// canceled and the transaction goes on, in an engine undoing its own
 /// changes. An UPDATE of every row that ends with a duplicate key leaves
 /// every row as it was.
 #[test]

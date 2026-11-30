@@ -1,4 +1,4 @@
-# Diagnostics
+# Diagnostics *(extension)*
 
 [Contents](README.md)
 
@@ -25,19 +25,19 @@ Each line has its `time`, in UTC to the millisecond, its `level`,
 | `closed` | info | | the database is closed cleanly |
 | `checkpoint_taken` | info | `taken`, the checkpoints taken since it opened; `micros`, how long it took; `shut_micros`, how long writers waited for it; `sync_micros`, its log record's sync; `finish_micros`, its pages made durable; `pages`, the pages written to the data file meanwhile | a checkpoint is taken |
 | `checkpoint_overdue` | warning | `changes`, `cause`; of `refused`, `sqlcode` and `message`; of `transaction`, `seconds`; of `not_taken`, `policy` | the log keeps `changes` row changes, or the data file's side file its bytes, CHECKPOINT.OVERDUE_FACTOR times what makes a checkpoint due, for want of one; `cause` says why: `refused`, each checkpoint failing (a damaged table, a failed sync of the log, an I/O error); `transaction`, checkpoints taken but an open transaction keeping the log from its first change, made `seconds` ago; or `not_taken`, under the JOBS.POLICY `policy` named, MANUAL or PAUSED, or AUTOMATIC with its thread behind; told at most once a minute ([Checkpoints](03-databases.md#checkpoints)) |
-| `thread` | info; warning if failed; error if restarted | `label`, `change`: `started`, `stopped`, `failed` (with `sqlcode` and `message`) or `restarted` | a thread of background work, `turborel-checkpoint`, `turborel-maintenance`, `turborel-log-sync`, `turborel-read-ahead`, `turborel-assertion-totals`, `turborel-rekey`, `turborel-replica`, `turborel-replica-apply`, `turborel-archive` or a plug-in's `turborel-<kind>`, has changed |
+| `thread` | info; warning if failed; error if restarted | `label`, `change`: `started`, `stopped`, `failed` (with `sqlcode` and `message`) or `restarted` | a thread of background work ([Background work](03-databases.md#background-work)) has changed |
 | `formats_settled` | info | `encodings`, STORAGE.ENCODINGS; `checksum_key`, the key checksums are made with | every file of the database is in the formats STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name, the job `turborel-rekey` done and a checkpoint taken after it: the keys and encodings named before may be retired; told once, until they change again ([The files' formats](07-encryption.md#the-files-formats)) |
 | `setting_changed` | info | `name`, `value`, `null` when set back to its default | the database's value of a setting is changed |
 | `user_changed` | info | `name`, `dropped`, `true` or `false` | a user is made, given a password or dropped |
 | `owner_changed` | info | `name` | the database is given an owner |
-| `owner_kept` | info | `name`, the user `--owner` named, as given; `owner`, the owner kept | the server started with `--owner`, and the database had an owner, so nothing changed ([Users](05-users.md#the-owner-as-the-server-starts)) |
+| `owner_kept` | info | `name`, the user `--owner` named, as given; `owner`, the owner kept | the server started with `--owner`, and the database had an owner, so nothing changed ([Users and Authentication](05-users.md#the-owner-as-the-server-starts)) |
 | `reconfigured` | info | `members` | the members of the group of replicas keeping the database were changed, to `members`, by ALTER DATABASE REPLICATION MEMBERS on this node ([Replication](09-replication.md)) |
 | `failed` | error for SQLCODE -914, -915, -916 and -922; warning for -913 and -918 | `sqlcode`, `sqlstate`, `message` | a failure an operator must know of: a table damaged (-914), an I/O error (-915), as a file not read, a log segment that could not be begun (told once until one is), a log segment that could not be synced (the database then takes no change until it is opened again), files left as the database closed, a file whose sync failed as it was to be closed ([Open files](03-databases.md#open-files)), a file nothing needs, as a spill file done with, that could not be removed; stored data corrupt (-916); a commit rolled back (-913); a commit in doubt, its commit record not synced (-922); memory or another resource refused (-918) |
 | `slow_statement` | warning | `user`, `millis`, `statement` | a statement worked longer than DIAGNOSTICS.SLOW_STATEMENT_MS |
 | `files_reopened` | warning | `reopened`, `limit` | more of the database's files were opened again in a minute, `reopened`, than FILES.MAX_OPEN, `limit`, lets be open; told at most once a minute ([Open files](03-databases.md#open-files)) |
 | `listening` | info | `addresses`, an array of each address and socket | the server takes connections |
 | `stopping` | info | `connections`, those it has | the server is told to stop |
-| `stop_hurried` | warning | `sessions`, those whose statements were cancelled | the server, stopping, went past SERVER.SHUTDOWN_TIMEOUT_MS or was told to stop again ([Signals](02-turboreld.md#signals)) |
+| `stop_hurried` | warning | `sessions`, those whose statements were canceled | the server, stopping, went past SERVER.SHUTDOWN_TIMEOUT_MS or was told to stop again ([Signals](02-turboreld.md#signals)) |
 | `accept_failed` | error | `failures`, since last told, `message` | the server could not take a connection, as when it has no file descriptor left; told at most once a minute |
 | `tls_failed` | warning | `peer`, `message` | a client's TLS handshake failed, or did not end within SERVER.LOGIN_TIMEOUT_MS |
 | `tls_reloaded` | info | `certificate`, the chain's file | the server took its TLS files again, on SIGHUP or a change of their settings ([TLS](06-network.md#tls)) |
@@ -50,12 +50,12 @@ Each line has its `time`, in UTC to the millisecond, its `level`,
 A `peer` is the client's address and port, or `local` for a Unix
 socket.
 
-The log itself tells two events.
+The event log itself tells two events.
 
 | Event | Level | Fields | When |
 |---|---|---|---|
 | `lines_dropped` | warning | `lines` | the lines waiting to be written were so many, the disk or the pipe slow, that `lines` more were dropped rather than hold up the statements that told them; written with the next line |
-| `log_not_reopened` | error | `path`, `message` | the log could not be opened again at `path`, after a rotation; its lines go on to the file it had |
+| `log_not_reopened` | error | `path`, `message` | the event log could not be opened again at `path`, after a rotation; its lines go on to the file it had |
 
 ## Levels
 
@@ -74,7 +74,7 @@ OK
 A change is told as `setting_changed` only if its level, info, is still
 written.
 
-## Rotating the log
+## Rotating the event log
 
 On Unix, SIGHUP opens the `--log` file again at its path, so a log
 rotation moves the file away and then signals the server. The lines
@@ -94,9 +94,9 @@ so.
 }
 ```
 
-Windows has no SIGHUP, so there a log is rotated with the server
-stopped.
-A log to standard error is rotated by whatever reads it.
+Windows has no SIGHUP, so there the event log is rotated with the
+server stopped. An event log written to standard error is rotated by
+whatever reads it.
 
 ## Slow statements
 
@@ -121,4 +121,12 @@ A statement's text is told as its session gave it, values written in it
 included. But while anything of the database is encrypted, whether its
 files, a table or its spill areas ([Encryption](07-encryption.md)), a slow
 statement is told by who ran it and its time alone, `"statement":null`.
-So no value meant for an encrypted table reaches the log in the clear.
+So no value meant for an encrypted table reaches the event log in the
+clear.
+
+## See also
+
+- [Running the Server](02-turboreld.md#signals)
+- [Databases](03-databases.md)
+- [Monitoring](11-monitoring.md)
+- [Appendix C: Settings](../appendix/c-settings.md)

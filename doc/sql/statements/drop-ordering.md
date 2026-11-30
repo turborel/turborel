@@ -18,9 +18,9 @@ DROP ORDERING: drop a user-defined type's ordering
 ## DESCRIPTION
 
 DROP ORDERING drops a user-defined type's ordering, and leaves its
-function, so the type's values compare by nothing again, until CREATE
-ORDERING gives it another. RESTRICT
-refuses the drop while a view, a constraint, an assertion, a generated
+function, so the type's values compare by nothing again, until
+[CREATE ORDERING](create-ordering.md) gives it another. RESTRICT refuses
+the drop while a view, a constraint, an assertion, a generated
 column or a routine compares, sorts or groups values of the type.
 CASCADE drops those first.
 
@@ -31,10 +31,11 @@ it.
 
 1. The type has an ordering, and its user owns the type.
 2. With RESTRICT, nothing depends on the ordering.
+3. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
-The owner of the type.
+The type's schema is its user's.
 
 ## ERRORS
 
@@ -42,6 +43,7 @@ The owner of the type.
 |---|---|---|
 | 42000 | -103 | A rule above is broken |
 | 42000 | -104 | Its user does not own the type |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 
@@ -71,9 +73,11 @@ turborel: SQLCODE -103 (SQLSTATE 42000): the comparison compares values of ANN.D
 
 ## STANDARD
 
-ISO/IEC 9075-2:2023 §11.66, Feature S024. See
+ISO/IEC 9075-2:2023 §11.66, Feature S024. SQL-86 and SQL-92 have no
+user-defined types. See
 [CONFORMANCE.md](../../../CONFORMANCE.md#structured-types).
 
 ## SEE ALSO
 
-[CREATE ORDERING](create-ordering.md)
+[CREATE ORDERING](create-ordering.md), [CREATE TYPE](create-type.md),
+[DROP TYPE](drop-type.md)

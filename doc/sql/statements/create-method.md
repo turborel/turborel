@@ -41,13 +41,13 @@ is invoked by NEW, `NEW t(args)`, and its body changes SELF, a new value
 of the type, and returns it. NEW with no arguments gives a new value of
 the type's defaults.
 
-DROP METHOD drops a body, as DROP FUNCTION drops a function, and leaves
-the specification. The body's text is kept and bound again where the
-method is invoked, as a function's is.
+DROP METHOD ([DROP ROUTINE](drop-routine.md)) drops a body, as DROP
+FUNCTION drops a function, and leaves the specification. The body's text
+is kept and bound again where the method is invoked, as a function's is.
 
-CREATE METHOD runs within the session's transaction, as other
-definitions do. INFORMATION_SCHEMA.METHOD_SPECIFICATIONS shows the
-specifications, and ROUTINES the methods.
+CREATE METHOD runs within the session's transaction, so ROLLBACK undoes
+it. INFORMATION_SCHEMA.METHOD_SPECIFICATIONS shows the specifications,
+and ROUTINES the methods.
 
 ## RULES
 
@@ -56,6 +56,7 @@ specifications, and ROUTINES the methods.
    with the parameters' names and the result type it declares, and has
    no body yet.
 3. The body returns a value assignable to the result type.
+4. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
@@ -68,6 +69,7 @@ grant option. Invoking a method needs EXECUTE on it.
 |---|---|---|
 | 42000 | -103 | A rule above is broken, or no method takes the arguments |
 | 42000 | -104 | Its user does not own the type's schema, or lacks EXECUTE on a method invoked |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 

@@ -22,8 +22,8 @@ CREATE VECTOR PIPELINE: keep a table of embedded chunks in step with a table of 
 <chunk unit> ::= CHARS | WORDS | SENTENCES | PARAGRAPHS | TOKENS | LINES
 ```
 
-VECTOR, PIPELINE, SOURCE, CHUNK, EMBED, USING, TARGET and MODE are read
-as words, not key words.
+VECTOR, PIPELINE, SOURCE, CHUNK, EMBED, USING, TARGET and MODE are
+non-reserved words ([Appendix B](../../appendix/b-key-words.md)).
 
 ## DESCRIPTION
 
@@ -156,10 +156,13 @@ OK
 
 ## STANDARD
 
-An extension. No part of SQL has vector pipelines.
+An extension: no part of ISO/IEC 9075 has vector pipelines.
 
 ## SEE ALSO
 
 [DROP VECTOR PIPELINE](drop-vector-pipeline.md),
 [CREATE EMBEDDING MODEL](create-embedding-model.md),
-[CREATE TRIGGER](create-trigger.md)
+[CREATE TRIGGER](create-trigger.md),
+[ALTER EMBEDDING MODEL](alter-embedding-model.md),
+[CREATE HYBRID VECTOR INDEX](create-hybrid-vector-index.md),
+[Vectors](../14-vectors.md)

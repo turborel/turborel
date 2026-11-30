@@ -56,7 +56,7 @@ fn waiting(db: &Database, address: std::net::SocketAddr) -> std::thread::JoinHan
 
 /// Verifies: [DESIGN] RULES.md D40, D42, D44. A server tells where it
 /// listens as it starts, and that it stops; past SERVER.SHUTDOWN_TIMEOUT_MS
-/// it hurries, and tells so. The statement a session runs is cancelled,
+/// it hurries, and tells so. The statement a session runs is canceled,
 /// and its connection closed, its session rolled back. So the server stops
 /// before a long statement ends.
 ///
@@ -70,7 +70,7 @@ fn a_stop_past_its_deadline_cancels_statements() {
     let running = waiting(&db, server.address);
     server.stop();
     let outcome = running.join().unwrap();
-    assert!(outcome.is_some(), "it failed, cancelled or its connection closed, before it ended: {outcome:?}");
+    assert!(outcome.is_some(), "it failed, canceled or its connection closed, before it ended: {outcome:?}");
     assert_eq!(kept.of("Listening"), [format!("Listening {{ addresses: [{address:?}] }}")]);
     assert_eq!(kept.of("Stopping"), ["Stopping { connections: 1 }"]);
     assert_eq!(kept.of("StopHurried"), ["StopHurried { sessions: 1 }"]);

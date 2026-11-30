@@ -24,7 +24,7 @@
 //! log is known only once it is written. So a place undone to is noted by
 //! the record's number among the transaction's (`LogPos::Held`). Undoing
 //! to a place whose records are all still held drops them, and nothing is
-//! logged. Undoing to one written logs the records from it cancelled
+//! logged. Undoing to one written logs the records from it canceled
 //! (`Change::StatementUndone`). For that a write notes the places of the
 //! records the transaction marked (`wanted`).
 //!
@@ -75,7 +75,7 @@ pub(crate) enum LogPos {
 pub(crate) enum Undone {
     /// Nothing, because they were all held and are dropped.
     Nothing,
-    /// That those from this position are cancelled (`Change::StatementUndone`).
+    /// That those from this position are canceled (`Change::StatementUndone`).
     From(Lsn),
     /// The position of the first is not known, so the transaction can then
     /// only roll back.

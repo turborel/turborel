@@ -1,5 +1,5 @@
 //! \[DESIGN\] The frames and messages of the plug-in protocol, version 1
-//! (RULES.md D167), as `doc/client/04-plugins.md` specifies them for
+//! (RULES.md D167), as `doc/client/07-plugins.md` specifies them for
 //! programs in any language. A program written in Rust may use this
 //! module as it is.
 //!

@@ -39,7 +39,7 @@
 //! written only where granted. The messages added are in `request/added.rs`
 //! and `reply.rs`, and compressed frames are `compress.rs`.
 //!
-//! A statement running is cancelled from another connection, whose first
+//! A statement running is canceled from another connection, whose first
 //! and only message is Cancel with the key. The server closes it, and the
 //! statement fails (SQLCODE -920).
 //!
