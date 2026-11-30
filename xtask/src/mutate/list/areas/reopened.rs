@@ -1,14 +1,15 @@
 //! The mutations of a database opened again and a session's end (RULES.md
 //! R-TEST-9, D1413, D1415). A following database opens through the
 //! records its group knows committed, which a driver records in its
-//! journal; a session of a service ended is refused as a connection lost;
-//! and a session's end rolls back a transaction an unrecoverable error
-//! failed a statement of.
+//! journal; a session of a service ended is refused as a connection lost,
+//! and so is a change its call makes outside a transaction once the
+//! service it was admitted under has ended; and a session's end rolls back
+//! a transaction an unrecoverable error failed a statement of.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const REOPENED: [Mutation; 5] = [
+pub const REOPENED: [Mutation; 6] = [
     Mutation {
         name: "follow-no-committed-at-open",
         package: Package::Core,
@@ -48,6 +49,19 @@ pub const REOPENED: [Mutation; 5] = [
         replacement: "        Err(SqlError::new(Code::Api, msg))",
         integration: &["following::a_deposed_database_is_opened_again_in_place"],
         unit: &[],
+    },
+    Mutation {
+        name: "change-of-an-ended-service-made",
+        package: Package::Core,
+        breaks: "a call's change outside a transaction is made on the service current, not refused once its own has ended",
+        file: "src/db/database.rs",
+        original: "        self.refuse_unadmitted()?;\n",
+        replacement: "",
+        integration: &[
+            "reopen_changes::a_user_created_while_its_database_is_opened_again_is_refused",
+            "reopen_changes::a_definition_made_while_its_database_is_opened_again_is_refused",
+        ],
+        unit: &["db::database::tests::a_change_is_refused_only_for_a_call_of_a_service_ended"],
     },
     Mutation {
         name: "session-end-commits-a-failed-transaction",

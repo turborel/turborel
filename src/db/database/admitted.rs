@@ -1,0 +1,116 @@
+//! \[DESIGN\] The service a session's call was admitted under (RULES.md
+//! D57, D1413). A call is admitted as it begins, refused if its session is
+//! of an earlier service. What it changes outside a transaction is made
+//! later, on the definitions current then, and a database deposed may be
+//! opened again in place meanwhile. Its state is then the one it was
+//! before it was first opened from its files, with no log and holding no
+//! change, until its files are opened again into it. A change made on it
+//! would be logged nowhere, and a change made once a later service serves
+//! would be logged by that service, which never admitted it. So the call
+//! records on its thread the service it was admitted under, and each such
+//! change is refused, as a connection lost, unless the database is in that
+//! service still and is not being opened again. A transaction's changes
+//! need no record, as its records and its commit go to the log of the
+//! state it began in.
+
+use std::cell::Cell;
+use std::sync::Arc;
+
+use super::{Database, State};
+use crate::error::Result;
+
+/// A database, by the address of what its handles share, and the service
+/// a call on this thread was admitted under.
+type Binding = (usize, u64);
+
+std::thread_local! {
+    /// The binding of the session's call this thread runs, if it runs one.
+    static ADMITTED: Cell<Option<Binding>> = const { Cell::new(None) };
+}
+
+/// A call's binding to its service, kept on its thread while it runs.
+/// Dropped, it gives the thread back the binding it had before, of a call
+/// it runs within.
+pub(in crate::db) struct Admitted {
+    before: Option<Binding>,
+}
+
+impl Drop for Admitted {
+    fn drop(&mut self) {
+        ADMITTED.with(|admitted| admitted.set(self.before));
+    }
+}
+
+impl Database {
+    /// The address that tells this database's handles from another's.
+    fn address(&self) -> usize {
+        Arc::as_ptr(&self.0).addr()
+    }
+
+    /// Binds what this thread changes of this database, while the binding
+    /// lasts, to `service`, the service its call was admitted under.
+    pub(in crate::db) fn admit(&self, service: u64) -> Admitted {
+        Admitted { before: ADMITTED.with(|admitted| admitted.replace(Some((self.address(), service)))) }
+    }
+
+    /// \[DESIGN\] Refuses a change of a call admitted under a service the
+    /// database is no longer in, or while it is being opened again (RULES.md
+    /// D57, D1413), as `Session::check_service` refuses a statement as it
+    /// begins. A change made outside any session's call, as the host
+    /// program's or the reopen's own, is not refused. It is asked under the
+    /// turn to change the definitions, which the service changes under too.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -919, with SQLSTATE 08006 if the database was opened again
+    /// since the call began, or 08004 while it is being opened again.
+    pub(in crate::db) fn refuse_unadmitted(&self) -> Result<()> {
+        let Some((address, service)) = ADMITTED.with(Cell::get) else { return Ok(()) };
+        if address != self.address() {
+            return Ok(());
+        }
+        self.refuse_earlier(service)?;
+        self.refuse_while_reopening()
+    }
+
+    /// The current snapshot, for a change a call writes to its log outside
+    /// a transaction and outside a change of the definitions, refused as
+    /// `refuse_unadmitted` refuses one. The service is asked after the
+    /// snapshot is taken. A reopen moves the service before it publishes
+    /// its state, so a snapshot of a later service is never taken for a
+    /// call admitted under an earlier one.
+    ///
+    /// # Errors
+    ///
+    /// As `snapshot` and `refuse_unadmitted`.
+    pub(in crate::db) fn admitted_snapshot(&self) -> Result<Arc<State>> {
+        #[cfg(feature = "test-hooks")]
+        paused();
+        let snapshot = self.snapshot()?;
+        self.refuse_unadmitted()?;
+        Ok(snapshot)
+    }
+
+    /// \[DESIGN\] Runs `pause` on this thread as its next change outside a
+    /// transaction begins, before it waits for its turn (RULES.md D1413).
+    /// So a test holds a statement there, admitted, while its database is
+    /// deposed and opened again in place.
+    #[cfg(feature = "test-hooks")]
+    pub fn pause_next_change(pause: Box<dyn FnOnce()>) {
+        PAUSE.with(|slot| slot.replace(Some(pause)));
+    }
+}
+
+#[cfg(feature = "test-hooks")]
+std::thread_local! {
+    /// What this thread's next change runs first (`pause_next_change`).
+    static PAUSE: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs what this thread's next change was given to run first, if any.
+#[cfg(feature = "test-hooks")]
+pub(super) fn paused() {
+    if let Some(pause) = PAUSE.with(std::cell::RefCell::take) {
+        pause();
+    }
+}

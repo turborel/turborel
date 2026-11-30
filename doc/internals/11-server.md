@@ -221,6 +221,16 @@ asks a session for its service before it looks its user up, so no
 session is told its user is dropped when only its database is opened
 again.
 
+A statement is checked as it begins, and what it changes outside a
+transaction is made later. So its call keeps the service it began in. A
+change of the definitions it makes outside a transaction, a restore
+point and a reconfiguration of the group are refused as a connection
+lost unless the database is in that service still and is not being
+opened again (D1413). The check is made under the turn that orders
+changes of the definitions (5.3), which an opening holds as it begins
+its service. So no such change is made on the state an opening begins
+from, which has no log, nor logged by a later service.
+
 A primary confirms that its group still follows it before each statement
 runs, and a statement it cannot confirm fails as a connection lost too
 (D1417). The server does nothing special for either case. The class of
