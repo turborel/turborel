@@ -10,7 +10,7 @@ use turborel::value::Value;
 use turborel::value::datetime::utc_of_unix;
 
 use crate::backups::dir_target;
-use crate::common::{Scratch, number, os};
+use crate::common::{Scratch, number, os, rows};
 
 /// Verifies: [EXTENSION] RULES.md D1487. A database sums every session's
 /// counts, of sessions running and ended. The rows its scans read and
@@ -33,7 +33,7 @@ fn a_database_counts_the_rows_of_its_sessions() {
     let s = db.session("APP");
     s.run("UPDATE T SET K = K + 10 WHERE K > 1").unwrap();
     clock.set(2_000_000);
-    s.run("SELECT K FROM T").unwrap();
+    rows(&s, "SELECT K FROM T").unwrap();
     let counted = db.counted();
     assert_eq!(counted.sessions.rows_written, 5, "three inserted, two updated");
     assert!(counted.sessions.rows_read >= 6, "the update's scan and the query's read {}", counted.sessions.rows_read);
@@ -66,7 +66,7 @@ fn a_database_counts_its_files_and_its_archive() {
         s.commit().unwrap();
     }
     db.checkpoint().unwrap();
-    s.run("SELECT COUNT(*) FROM T").unwrap();
+    rows(&s, "SELECT COUNT(*) FROM T").unwrap();
     let after = db.counted();
     assert!(after.log_bytes > before.log_bytes, "the log grew");
     assert!(after.pages_written > before.pages_written, "the checkpoint wrote pages");
