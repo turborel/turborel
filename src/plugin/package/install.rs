@@ -212,6 +212,25 @@ fn read_digests(text: &str) -> Result<Digests> {
     Ok(d)
 }
 
+/// The contents of `file`, none if there is no such file.
+///
+/// # Errors
+///
+/// SQLCODE -915 if it is there and cannot be read. A read that fails is
+/// not taken for a file absent, nor for one changed.
+fn read_if_there(file: &Path) -> Result<Option<Vec<u8>>> {
+    match std::fs::read(file) {
+        Ok(content) => Ok(Some(content)),
+        Err(e) => {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                Ok(None)
+            } else {
+                Err(read_error(file, &e))
+            }
+        }
+    }
+}
+
 /// Checks the plug-in installed in `dir`. Each file its digests file
 /// names must be what its digest says, and its signature is checked as
 /// `trust` says. A directory no package installed has no digests file,
@@ -222,19 +241,21 @@ fn read_digests(text: &str) -> Result<Digests> {
 ///
 /// SQLSTATE 38T07 if a file changed or is missing; 38T08 if its
 /// signature does not verify, or none by a key trusted is there and one is
-/// required.
+/// required; SQLCODE -915 if the digests file or a file it names is there
+/// and cannot be read.
 pub fn verify_installed(dir: &Path, crypto: &dyn PackageCrypto, trust: &Trust) -> Result<Option<String>> {
     let file = dir.join(DIGESTS_FILE);
-    let Ok(text) = std::fs::read_to_string(&file) else {
+    let Some(bytes) = read_if_there(&file)? else {
         if trust.require_signed {
             return Err(untrusted(&format!("{} was installed from no signed package, and PLUGINS.REQUIRE_SIGNED is ON", dir.display())));
         }
         return Ok(None);
     };
+    let text = String::from_utf8(bytes).map_err(|_| malformed(&format!("its {DIGESTS_FILE} is not UTF-8")))?;
     let digests = read_digests(&text)?;
     let mut manifest = None;
     for (digest, path) in &digests.entries {
-        let content = std::fs::read(place(dir, path)).map_err(|e| changed(&format!("{path} cannot be read: {e}")))?;
+        let content = read_if_there(&place(dir, path))?.ok_or_else(|| changed(&format!("{path} is missing from {}", dir.display())))?;
         if crypto.sha256(&content) != *digest {
             return Err(changed(&format!("{path} in {} is not what it was when installed", dir.display())));
         }

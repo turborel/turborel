@@ -412,9 +412,16 @@ impl Transactions {
     }
 
     /// Moves the clock past `highest`, a transaction id or timestamp found
-    /// in the log, so no new transaction is given one again.
-    pub(crate) fn advance_past(&self, highest: u64) {
+    /// in the log, so no new transaction is given one again, and its last
+    /// commit's wall time up to `wall`, so no commit is dated before it.
+    pub(crate) fn advance_past(&self, highest: u64, wall: i64) {
         self.clock.advance_past(highest);
+        self.clock.wall_past(wall);
+    }
+
+    /// The wall time of the last commit, kept in each checkpoint.
+    pub(crate) fn last_wall(&self) -> i64 {
+        self.clock.last_wall()
     }
 
     /// The highest transaction id or commit timestamp given, kept in each

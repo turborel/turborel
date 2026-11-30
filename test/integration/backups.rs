@@ -192,6 +192,77 @@ fn a_restore_stops_at_its_target() {
     assert_eq!(e.sqlstate(), SqlState::RECOVERY_TARGET_NOT_REACHED, "{e}");
 }
 
+/// Verifies: [EXTENSION] RULES.md D164. A commit's wall time never goes
+/// back. Of a clock stepped back, a commit after another is dated after
+/// it, so a restore to the first's time stops before the second.
+///
+/// Regression test (R-TEST-7). The commit after the step took the clock's
+/// earlier time, so a restore to the first's time held the second too.
+#[test]
+fn a_commit_is_never_dated_before_the_one_ahead_of_it() {
+    let scratch = Scratch::new("backup-stepped");
+    let clock = Arc::new(FixedClock::at(1_000));
+    let db = open(&scratch.path("db"), &clock);
+    let archive = dir_target(&scratch.path("archive"));
+    db.set_setting("ARCHIVE.TARGET", &turborel::value::Value::Char(archive.clone().into())).unwrap();
+    db.set_setting("ARCHIVE.MODE", &turborel::value::Value::Char("ON".into())).unwrap();
+    base(&db, 5);
+    let location = dir_target(&scratch.path("target"));
+    db.backup(&BackupOptions { location: location.clone(), ..BackupOptions::default() }).unwrap();
+    let s = db.session("APP");
+    clock.set(5_000);
+    s.run("INSERT INTO T VALUES (10, 'at5000')").unwrap();
+    s.run("COMMIT").unwrap();
+    clock.set(2_000);
+    s.run("INSERT INTO T VALUES (11, 'after the step back')").unwrap();
+    s.run("COMMIT").unwrap();
+    db.archive_now().unwrap();
+    let opts = RestoreOptions { archive: Some(archive), target: RecoveryTarget::Time(5_000), ..options(&scratch.path("back"), &location) };
+    let back = restored(&opts, &clock);
+    assert_eq!(contents(&back).len(), 6, "the second commit is dated after 5000");
+    back.close().unwrap();
+}
+
+/// Verifies: [EXTENSION] RULES.md D164. A commit's wall time never goes
+/// back across a restart. Reopened after a close, from its checkpoint, and
+/// after a crash, from its log, each with the clock stepped back, its next
+/// commit is dated a microsecond after the last before, so a restore to
+/// the time of the first after the restarts stops before the second.
+///
+/// Regression test (R-TEST-7). The last commit's time was not kept over a
+/// restart, so the commit after one took the clock's earlier time.
+#[test]
+fn a_commit_after_a_restart_is_never_dated_before_the_last_before_it() {
+    let scratch = Scratch::new("backup-restarted");
+    let (dir, clock) = (scratch.path("db"), Arc::new(FixedClock::at(1_000)));
+    let db = open(&dir, &clock);
+    let archive = dir_target(&scratch.path("archive"));
+    db.set_setting("ARCHIVE.TARGET", &turborel::value::Value::Char(archive.clone().into())).unwrap();
+    db.set_setting("ARCHIVE.MODE", &turborel::value::Value::Char("ON".into())).unwrap();
+    base(&db, 5);
+    let location = dir_target(&scratch.path("target"));
+    db.backup(&BackupOptions { location: location.clone(), ..BackupOptions::default() }).unwrap();
+    clock.set(5_000);
+    db.session("APP").run("INSERT INTO T VALUES (10, 'at5000')").unwrap();
+    db.session("APP").run("COMMIT").unwrap();
+    db.close().unwrap();
+    for (k, at) in [(11, 2_000), (12, 1_500)] {
+        clock.set(at);
+        let db = open(&dir, &clock);
+        db.session("APP").run(&format!("INSERT INTO T VALUES ({k}, 'after the restart')")).unwrap();
+        db.session("APP").run("COMMIT").unwrap();
+        db.archive_now().unwrap();
+        drop(db);
+    }
+    let db = open(&dir, &clock);
+    assert_eq!(contents(&db).len(), 8, "both commits after the restarts");
+    db.close().unwrap();
+    let opts = RestoreOptions { archive: Some(archive), target: RecoveryTarget::Time(5_001), ..options(&scratch.path("back"), &location) };
+    let back = restored(&opts, &clock);
+    assert_eq!(contents(&back).len(), 7, "the commits after the restarts are dated 5001 and 5002");
+    back.close().unwrap();
+}
+
 /// Verifies: [EXTENSION] RULES.md D162, R-TEST-8. A restore is refused by
 /// a database with files open (pair 1, 3) or with log storage of its own
 /// (2, 3), and runs from one of neither.

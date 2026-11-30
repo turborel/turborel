@@ -81,12 +81,15 @@ pub(crate) fn make_owner(db: &Database, owner: &Owner) -> Result<(), String> {
 }
 
 /// Makes `name`, an authorization identifier already read, a user of `db`
-/// of the password `typed`, and the database's owner if `owner`.
+/// of the password `typed`, and the database's owner if `owner`. The first
+/// user of a database with no owner owns it as it is created, which told
+/// its owner_changed event, so it is not made the owner again: that would
+/// log the change and tell the event twice.
 fn add(db: &Database, name: &str, typed: &str, owner: bool) -> Result<(), String> {
     let failed = |e: SqlError| e.to_string();
     let verifier = Pbkdf2::of(db).make(typed).map_err(failed)?;
     db.create_user(name, verifier.as_bytes()).map_err(failed)?;
-    if owner {
+    if owner && db.owner().map_err(failed)?.as_deref() != Some(name) {
         db.set_owner(name).map_err(failed)?;
     }
     Ok(())

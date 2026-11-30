@@ -8311,9 +8311,9 @@ in morsel order. Sums are made in the same order on any width, so floats
 agree to the bit, counts and labels exactly. Randomized algorithms
 (BETWEENNESS's sample, LOUVAIN's visiting order) draw from SplitMix64 of
 their SEED. Label propagation is synchronous and takes the least label
-of a tie. The threads are EXECUTOR.GRAPH_THREADS, 1 by default.
-`graph/algo/parallel.rs` is one of the files the xtask thread check lets
-start a thread (`xtask/src/threads.rs`, `MAKERS`).
+of a tie. The threads are EXECUTOR.GRAPH_THREADS, 1 by default, the
+thread manager's scoped threads (`threads/scoped.rs`, D55), named
+`turborel-graph-algo-<n>`.
 
 Every array is charged to a `Memory` of MEMORY.WORK_BYTES before it is
 made and given back as it drops. Past it the run fails with -918. A run
@@ -8835,8 +8835,15 @@ start of the newest completed backup in the archive's target.
 A restore recovers through `SeededLogs`, the backup's records and then
 the archive's segments along the timeline's ancestry, cut at the
 target (`backup/seed.rs`). A time stops before the first commit after
-it, a position after the record at or before it, a restore point after
-its record, and the end after the last record there is. CREATE RESTORE
+it. A commit's wall time is the greater of the clock's and the last
+commit's plus one microsecond, so the times rise in the order of the
+commits though the system's clock steps back. The last commit's wall
+time is kept in each checkpoint's image. Opening a database takes the
+image's, and recovery and a replica's replay take the latest of the
+commit records they replay, so the times rise across a restart, a
+crash, a replica following and its promotion. A position stops after
+the record at or before it, a restore point after its record, and the
+end after the last record there is. CREATE RESTORE
 POINT writes a record naming the point and syncs it, and recovery after
 a crash passes over it. A restore whose target the records never
 reach is refused with SQLSTATE TBB02, and nothing is left.

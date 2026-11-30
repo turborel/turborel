@@ -66,7 +66,8 @@ impl State {
         // here, or published after this commit, which it then counts.
         let validated = tx.check_committable().and_then(|()| self.validate_participants(tx, &joined)).and_then(|mut committing| {
             let now = self.clock.now();
-            let lsn = tx.append_commit(committing.at, now)?;
+            // Its record's wall time never goes back (`Clock::commit_wall`).
+            let lsn = tx.append_commit(committing.at, self.tx.clock.commit_wall(now))?;
             if lsn.is_some() {
                 committing.syncs();
             }

@@ -9,6 +9,7 @@ use std::cmp::Ordering;
 
 use crate::storage::Floats;
 use crate::value::Value;
+use crate::value::binary64::FRACTION_BITS;
 
 /// The numbers of `floats` of the rows `rows`, or all, not null.
 fn numbers<'f>(floats: &'f Floats, rows: Option<&'f [u32]>) -> Box<dyn Iterator<Item = f64> + 'f> {
@@ -38,12 +39,12 @@ pub(super) fn sum_into(sum: &mut Wide, floats: &Floats, rows: Option<&[u32]>) ->
 }
 
 /// 2^64, by which `Wide` scales back up the values it keeps in `big`.
-const SHIFT: f64 = f64::from_bits(1087_u64 << 52);
+const SHIFT: f64 = f64::from_bits(1087_u64 << FRACTION_BITS);
 /// 2^-64, by which `Wide` scales them down, multiplied exactly.
-const UNSHIFT: f64 = f64::from_bits(959_u64 << 52);
+const UNSHIFT: f64 = f64::from_bits(959_u64 << FRACTION_BITS);
 /// 2^-900, the least magnitude `Wide` scales down, so that none scaled is
 /// subnormal and loses a bit.
-const TINY: f64 = f64::from_bits(123_u64 << 52);
+const TINY: f64 = f64::from_bits(123_u64 << FRACTION_BITS);
 
 /// \[DESIGN\] (RULES.md D15) An approximate sum that leaves the range of
 /// `f64` only if its total does, whatever the order its values came in

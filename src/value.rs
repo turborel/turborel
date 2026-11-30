@@ -5,6 +5,7 @@ use std::{cmp::Ordering, fmt, sync::Arc};
 use crate::error::{Code, Result, SqlState, fail_with};
 
 mod binary;
+pub(crate) mod binary64;
 pub(crate) mod cast;
 pub mod chars;
 pub(crate) mod codec;

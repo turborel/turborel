@@ -7,10 +7,8 @@
 
 use std::cmp::Ordering;
 
-use crate::geometry::{EXPONENT_MASK, FRACTION_BITS};
+use crate::value::binary64::{EXPONENT_MASK, FRACTION_BITS, FRACTION_MASK};
 
-/// The fraction field's mask.
-const FRACTION_MASK: u64 = 0x000f_ffff_ffff_ffff;
 /// The exponent bias plus the fraction width. A normal number is its
 /// significand times `2^(field - UNBIAS)`.
 const UNBIAS: i64 = 1075;

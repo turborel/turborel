@@ -31,7 +31,7 @@
 use std::collections::BTreeMap;
 use std::mem;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::thread::{self, Thread};
 use std::time::Duration;
 
@@ -102,6 +102,9 @@ pub(super) struct Clock {
     waiting: AtomicUsize,
     /// The stripes of the open snapshots.
     stripes: Box<[Stripe]>,
+    /// The wall time of the last commit given one (`commit_wall`), in
+    /// microseconds from 1970; `i64::MIN` before the first.
+    wall: Alone<AtomicI64>,
 }
 
 impl Clock {
@@ -120,7 +123,37 @@ impl Clock {
             stripes: (0..STRIPES)
                 .map(|_| Stripe { snapshots: Mutex::new(BTreeMap::new()), oldest: AtomicU64::new(NONE), active: AtomicUsize::new(0) })
                 .collect(),
+            wall: Alone(AtomicI64::new(i64::MIN)),
         }
+    }
+
+    /// \[DESIGN\] The wall time of a commit as the database's clock reads
+    /// `now`: the greater of `now` and the last commit's plus one
+    /// microsecond, so the wall times of commits rise in the order they
+    /// are taken, though the system's clock steps back. A restore to a
+    /// time stops before the first commit after it (RULES.md D164), which
+    /// a commit dated before the one ahead of it would defeat.
+    pub(super) fn commit_wall(&self, now: i64) -> i64 {
+        let after = |last: i64| now.max(last.saturating_add(1));
+        let mut last = self.wall.0.load(Ordering::Relaxed);
+        loop {
+            match self.wall.0.compare_exchange_weak(last, after(last), Ordering::Relaxed, Ordering::Relaxed) {
+                Ok(_) => return after(last),
+                Err(seen) => last = seen,
+            }
+        }
+    }
+
+    /// Moves the last commit's wall time up to `wall`, one found in the
+    /// log or a checkpoint, so a commit after a restart is dated after it
+    /// though the clock stepped back (RULES.md D164).
+    pub(super) fn wall_past(&self, wall: i64) {
+        self.wall.0.fetch_max(wall, Ordering::Relaxed);
+    }
+
+    /// The wall time of the last commit, `i64::MIN` for none.
+    pub(super) fn last_wall(&self) -> i64 {
+        self.wall.0.load(Ordering::Relaxed)
     }
 
     fn stripe(&self, id: TxId) -> Option<&Stripe> {

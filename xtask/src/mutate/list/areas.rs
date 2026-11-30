@@ -91,6 +91,7 @@ mod probed_subqueries;
 mod range_joins;
 mod range_path;
 mod range_reads;
+mod release_fixes;
 mod reopened;
 mod review_fixes;
 mod rewrites;
@@ -401,6 +402,7 @@ fn grouping() -> [&'static [Mutation]; 14] {
         &liveness::LIVENESS,
         &logins::LOGINS,
         &similar::SIMILAR,
+        &release_fixes::RELEASE_FIXES,
     ]
 }
 

@@ -423,6 +423,29 @@ mod tests {
         assert_eq!((near.rule, near.msg.as_str()), (None, "[XMLTABLE] not a citation"));
     }
 
+    /// Verifies: [DESIGN] RULES.md R-ERR-2. The rule of each standard a
+    /// message cites first is kept apart, not the SQL standards' alone.
+    /// Those are SQL/MM Spatial of either text, SQL/MM Full-Text, Simple
+    /// feature access, XQuery and its functions, and XML.
+    ///
+    /// Regression test (R-TEST-7). A message citing a standard not of SQL
+    /// kept its citation in its text, and had no rule.
+    #[test]
+    fn errors_keep_the_rule_of_every_standard_cited() {
+        for rule in [
+            "ISO/IEC 13249-3:2016 §5.1.6 Description 3c",
+            "ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §20.3",
+            "ISO/IEC 13249-2:2002 §5.1.9",
+            "OGC 06-104r4 §7.2.8",
+            "XQuery §4.11",
+            "XQueryFO §7.6.1.1",
+            "XML 1.1 §2.2",
+        ] {
+            let e = SqlError::new(Code::Data, format!("[EXTENSION] [{rule}] what happened"));
+            assert_eq!((e.rule.as_deref(), e.msg.as_str()), (Some(rule), "what happened"));
+        }
+    }
+
     /// Verifies: [X3.135-1986 §3.3, §7.3 GR3b ii] every error sets a negative
     /// SQLCODE; [DESIGN] its implementor-defined value is the documented one.
     #[test]

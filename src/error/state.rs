@@ -175,9 +175,6 @@ impl SqlState {
     /// period value. It is a period whose start is not before its end
     /// [§8.20 GR2b].
     pub const INVALID_PERIOD_VALUE: SqlState = SqlState(*b"22020");
-    /// [ISO/IEC 9075-2:2023 §24.1, Table 40] Data exception, most specific
-    /// type mismatch.
-    pub const MOST_SPECIFIC_TYPE_MISMATCH: SqlState = SqlState(*b"2200G");
     /// [ISO/IEC 9075-2:2023 §24.1, Table 40] Data exception, null value
     /// substituted for mutator subject parameter.
     pub const NULL_MUTATOR_SUBJECT: SqlState = SqlState(*b"2202D");
@@ -436,17 +433,9 @@ impl SqlState {
     /// table modified by data change delta table [ISO/IEC 9075-2:2023
     /// §15.21 GR6i].
     pub const MODIFY_DELTA_TABLE_IN_TRIGGER: SqlState = SqlState(*b"0W001");
-    /// SQL routine exception [ISO/IEC 9075-2:2023 §24.1, Table 40].
-    pub const SQL_ROUTINE_EXCEPTION: SqlState = SqlState(*b"2F000");
     /// SQL routine exception: modifying SQL-data not permitted [ISO/IEC
     /// 9075-2:2023 §9.18 GR8b i].
     pub const MODIFYING_DATA_NOT_PERMITTED: SqlState = SqlState(*b"2F002");
-    /// SQL routine exception: prohibited SQL-statement attempted [ISO/IEC
-    /// 9075-2:2023 §9.18 GR8b iii to vi].
-    pub const PROHIBITED_ROUTINE_STATEMENT: SqlState = SqlState(*b"2F003");
-    /// SQL routine exception: reading SQL-data not permitted [ISO/IEC
-    /// 9075-2:2023 §9.18 GR8b ii].
-    pub const READING_DATA_NOT_PERMITTED: SqlState = SqlState(*b"2F004");
     /// SQL routine exception: function executed no return statement
     /// [ISO/IEC 9075-2:2023 §9.18 GR8b ix].
     pub const NO_RETURN_STATEMENT: SqlState = SqlState(*b"2F005");
@@ -466,8 +455,6 @@ impl SqlState {
     /// Invalid transaction termination [ISO/IEC 9075-2:2023 §17.7 GR2,
     /// §17.8 GR2].
     pub const INVALID_TRANSACTION_TERMINATION: SqlState = SqlState(*b"2D000");
-    /// Savepoint exception [ISO/IEC 9075-2:2023 §24.1, Table 40].
-    pub const SAVEPOINT_EXCEPTION: SqlState = SqlState(*b"3B000");
     /// Savepoint exception: invalid specification [ISO/IEC 9075-2:2023
     /// §17.6 GR2, §17.8 GR3b, GR3c].
     pub const SAVEPOINT_INVALID_SPECIFICATION: SqlState = SqlState(*b"3B001");

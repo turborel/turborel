@@ -98,3 +98,32 @@ fn an_unreadable_digests_file_is_an_io_error() {
     assert_eq!(again.code, Code::Io, "{}", again.msg);
     std::fs::remove_dir_all(&root).unwrap();
 }
+
+/// Verifies: [EXTENSION] design document §13.4. A file of an installed
+/// package that is there and cannot be read, here a directory in its
+/// place, is refused as an I/O error (SQLCODE -915). The digests file's is
+/// not taken for no package installed, which would pass it, and a file it
+/// names is not taken for one changed. A file it names that is gone is
+/// still 38T07.
+///
+/// Regression test (R-TEST-7). A digests file that could not be read
+/// passed as if none were there, and a file named that could not be read
+/// was reported as changed.
+#[test]
+fn a_file_that_cannot_be_read_is_refused_as_unread() {
+    let (root, package) = project("install-unread");
+    let dirs = Directories::parse(&root.join("plugins").display().to_string());
+    let open = trust(&[], false);
+    let dir = install_package(&package, &dirs, (&Toy, &open), Installed::Explicit).unwrap();
+    let run = dir.join("run");
+    std::fs::remove_file(&run).unwrap();
+    std::fs::create_dir(&run).unwrap();
+    assert_eq!(verify_installed(&dir, &Toy, &open).unwrap_err().code, Code::Io, "a file named, unread");
+    std::fs::remove_dir(&run).unwrap();
+    assert_eq!(verify_installed(&dir, &Toy, &open).unwrap_err().sqlstate(), errors::CHANGED, "a file named, gone");
+    let digests = dir.join(DIGESTS_FILE);
+    std::fs::remove_file(&digests).unwrap();
+    std::fs::create_dir(&digests).unwrap();
+    assert_eq!(verify_installed(&dir, &Toy, &open).unwrap_err().code, Code::Io, "the digests file, unread");
+    std::fs::remove_dir_all(&root).unwrap();
+}
