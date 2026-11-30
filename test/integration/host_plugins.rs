@@ -63,11 +63,12 @@ pub fn crash(dir: &Path, what: &str, on: bool) {
 
 /// How long a test waits for what a plug-in's process is told or does
 /// before it fails, as a hang and not as a slow runner.
-const HANG: Duration = Duration::from_secs(120);
+pub const HANG: Duration = Duration::from_secs(120);
 
-/// Waits up to ten seconds for `done`.
+/// Waits for `done`, a state only a file the plug-in's process writes
+/// shows, so it is looked at again until it holds or `HANG` has passed.
 pub fn eventually(done: impl Fn() -> bool) -> bool {
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + HANG;
     while Instant::now() < until {
         if done() {
             return true;
@@ -165,7 +166,7 @@ fn a_host_plugins_failure_stops_the_node() {
     let why = told.recv_timeout(HANG).expect("the job's process died, and the node was told");
     assert!(why.contains("HOSTED.TICK"), "{why}");
     assert_eq!(db.host_stopped().unwrap(), Some(why));
-    assert_eq!(told.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty), "told once");
+    assert_eq!(told.try_iter().count(), 0, "told once");
     let refused = db.session("U").run("VALUES 1").unwrap_err();
     assert_eq!(refused.sqlstate().as_str(), "38T11", "{refused:?}");
 }
