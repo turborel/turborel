@@ -31178,10 +31178,13 @@ STORAGE.STORE set, its directory the copy's.
 
 `after_crash()` of the test support gives a store's file system when
 TURBOREL_TEST_STORE names a directory or `memory`, each call a process
-of its own over one store, its unsynced files local. So every suite that
-crashes and reopens a database through it, recovery, durability,
-checkpoints, faults, failures and damage among them, runs over the store
-unchanged. The integration tests of the store use a fault store, which
+of its own over one store, its unsynced files local. So a test that
+crashes and reopens a database through it alone runs over the store
+unchanged, as those of durability, faults, fencing, damage and the log's
+durability all do. A test that reaches the files another way, reading or
+damaging them on the disk, or opening them first through a file system
+that injects faults on the disk, runs on local files alone, as some of
+recovery's and of checkpoints' do. The integration tests of the store use a fault store, which
 counts its changes and reads and, at the change a test names, dies as a
 process does: that change and every call after fail, and nothing more
 is kept. The store is then opened by another, at each change of a
