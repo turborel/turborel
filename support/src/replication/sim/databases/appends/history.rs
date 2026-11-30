@@ -166,7 +166,7 @@ mod tests {
         Txn { id, ops, outcome }
     }
 
-    /// Verifies: [TOOL] RULES.md D57. A serial history passes. One whose
+    /// Verifies: [DESIGN] RULES.md D57. A serial history passes. One whose
     /// reads order two transactions both ways, one losing a committed
     /// append, and one showing a rolled back append are refused.
     #[test]
