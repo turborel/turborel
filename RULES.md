@@ -31077,8 +31077,9 @@ the newest kept checkpoint whose position is at or before P, and the
 records of the log from its start to P, as recovery from a crash at P
 would. `Versions::open_as_of` opens a file of a kept checkpoint to read
 alone. A copy (D1539) is made so, as of a position, a restore point, a
-time or the log's end. A point no kept checkpoint and log reach is
-refused with SQLSTATE TBB02, as a restore's is (D164).
+time or the log's end, a restore point at the position the history
+notes for it. A point no kept checkpoint and log reach is refused with
+SQLSTATE TBB02, as a restore's is (D164).
 
 #### D1539. A copy is a space whose first manifest names a kept checkpoint's files, recovered at its first opening
 
