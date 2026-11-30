@@ -481,7 +481,9 @@ impl State {
             }
             lock.owed.each(&mut |index, key, row| {
                 let change = Change::Stale { through, index: index.to_owned(), row, key: key.0.clone() };
-                log.append(&Record { tx: NO_TRANSACTION, change }.encode()).map(|_| ())
+                let record = Record { tx: NO_TRANSACTION, change };
+                record.sized()?;
+                log.append(&record.encode()).map(|_| ())
             })?;
         }
         Ok(())
@@ -566,7 +568,9 @@ fn log_entries(
         }
         let Some(key) = ix.entry_of(values) else { continue };
         let change = Change::Stale { through, index: ix.name.clone(), row, key: key.0 };
-        log.append(&Record { tx: NO_TRANSACTION, change }.encode())?;
+        let record = Record { tx: NO_TRANSACTION, change };
+        record.sized()?;
+        log.append(&record.encode())?;
     }
     Ok(())
 }

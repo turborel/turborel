@@ -454,8 +454,9 @@ impl State {
         if let Some(tx) = tx {
             tx.write_held_now()?;
         }
-        let record = Record { tx: tx.map_or(NO_TRANSACTION, |t| t.id), change }.encode();
-        let lsn = log.append(&record)?;
+        let record = Record { tx: tx.map_or(NO_TRANSACTION, |t| t.id), change };
+        record.sized()?;
+        let lsn = log.append(&record.encode())?;
         self.tx.sync(&**log, lsn)
     }
 }
