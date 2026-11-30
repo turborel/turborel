@@ -13,7 +13,7 @@ use super::super::{State, api};
 use super::global::unpacked;
 use crate::catalog::QualifiedName;
 use crate::error::Result;
-use crate::storage::{Condition, DEFAULT_FETCH_COST, Newest, Row, RowId, Rows, TableStorage};
+use crate::storage::{Condition, Conjunction, DEFAULT_FETCH_COST, Newest, Row, RowId, Rows, TableStorage};
 use crate::txn::{Timestamp, TxId};
 
 /// The partitions holding rows of a partitioned table, by their ids.
@@ -81,6 +81,10 @@ impl TableStorage for Dispatched {
     /// Told to each partition, as any of them may hold the rows read.
     fn read_by_condition(&self, tx: TxId, condition: &Condition) -> Result<()> {
         self.leaves.values().try_for_each(|s| s.read_by_condition(tx, condition))
+    }
+    /// Told to each partition, as of `read_by_condition`.
+    fn read_by_conjunction(&self, tx: TxId, columns: &[usize], conjunction: &Conjunction) -> Result<()> {
+        self.leaves.values().try_for_each(|s| s.read_by_conjunction(tx, columns, conjunction))
     }
     fn newest(&self, tx: TxId, id: RowId) -> Result<Newest> {
         self.leaf(id).map_or_else(|| Ok(Newest::of(None)), |(s, row)| s.newest(tx, row))

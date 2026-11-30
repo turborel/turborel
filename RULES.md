@@ -923,6 +923,7 @@ as the core of its verification approach (§8).
 | D1447 | A subquery is deterministic unless its plan holds a potential source of non-determinism, and what the walk cannot judge is not |
 | D1448 | UPPER and LOWER fold every character that has a case by Unicode's full mappings, cut to the type of their string |
 | D1449 | `turboreld --owner` makes the first user of a database in a directory that has none, and a password may be read from a file |
+| D1460 | A read that needs no rows is told to its table's engine by `read_by_conjunction`, never by a scan begun and dropped |
 
 ### The project
 
@@ -30442,6 +30443,28 @@ which changes nothing and is logged once. They give `user add` and
 `user password` their passwords by files, and refuse a file not there,
 empty, of a line end alone, not UTF-8 and readable by others. The unit
 tests read where `--password-file` is taken and where refused.
+
+#### D1460. A read that needs no rows is told to its table's engine by `read_by_conjunction`, never by a scan begun and dropped
+
+An assertion keeping totals (D51) reads the totals of every form
+of the table, and its result depends only on the rows of one form, or
+of one form moving one way. Under SERIALIZABLE that is the read the
+engine must check at commit, so a writer of another form does not
+conflict. The read was noted by a scan where those rows match, begun
+and dropped before it read a row, as a scan of the row store notes its
+read as it begins. That leaned on when a scan notes its read, which no
+contract states, and an error noting it was lost with the scan.
+
+`TableStorage::read_by_conjunction` now tells the engine that the
+transaction reads the rows a conjunction matches, of the columns
+named, as such a scan would note it, and reads no row. An error noting
+it fails the statement. Its default does nothing, as that of
+`read_by_condition`, for an engine whose isolation is the
+coordinator's. The row store notes the read as its scan does, a
+temporary table's instance tells its rows, and a partitioned table
+tells each partition. The unit tests check that a read so noted makes
+a writer of a matching row conflict at commit, and a writer of another
+row not.
 
 ## 2. Project layout
 

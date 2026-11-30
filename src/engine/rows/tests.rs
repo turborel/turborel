@@ -19,6 +19,7 @@ use crate::settings::Configurable;
 use crate::value::DataType;
 
 mod fill;
+mod read;
 
 /// Verifies: [DESIGN] RULES.md D31, values out of line. A reference
 /// read for another row or another column than its page holds is
