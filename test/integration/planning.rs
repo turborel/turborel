@@ -469,8 +469,10 @@ fn conditions_move_into_outer_joins_7_5() {
         (
             "SELECT T.ID, CODE FROM U RIGHT JOIN T ON T.ID = U.ID WHERE T.ID < 2".into(),
             &["1,A  ", "1,B  "],
-            // U, of two rows, is read for less than an index's descent.
-            "RightOuterJoin",
+            // U, of two rows, is read for less than an index's descent. The
+            // side hashed is as the defaults or, once the maintenance has
+            // gathered the tables read, their statistics say (RULES.md D1464).
+            "OuterJoin T.ID = U.ID",
         ),
         ("SELECT T.ID, CODE FROM T FULL JOIN U ON T.ID = U.ID + 1 WHERE U.CODE = 'A'".into(), &["2,A  "], "RightOuterJoin"),
         // An inner join on a key computed of U's columns (RULES.md D1086).

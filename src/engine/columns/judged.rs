@@ -72,26 +72,30 @@ mod among;
 mod coded;
 mod entries;
 mod lengths;
+mod paired;
 mod proved;
 mod reached;
 mod sketched;
 mod sorted;
+mod texts;
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
 
+use self::paired::Pair;
 use self::reached::{Reach, Reached};
+use self::texts::{Against, text_keeps, text_order};
 use super::group::{Group, Seal};
 use super::scan::{Reading, column_of_run};
 use crate::error::Result;
 use crate::index::Probe;
 use crate::kernels::Kernels;
-use crate::storage::bound::{Bound, holds, rescaled_bound};
+use crate::storage::bound::{Bound, rescaled_bound};
 use crate::storage::listed::Listed;
 use crate::storage::mask::index;
 use crate::storage::sel::rows_of;
 use crate::storage::{Column, Condition, Conjunct, Conjunction, Datetimes, Floats, Ints, Mask, Texts};
-use crate::value::{CompOp, DataType, Decimal, Value, compare_strings};
+use crate::value::{CompOp, DataType, Decimal, Value};
 
 /// \[DESIGN\] The share of a run's rows, one in this many, past which the
 /// run is given whole and the filter selects the rows kept of it
@@ -114,11 +118,18 @@ struct Pred {
 
 /// \[DESIGN\] (RULES.md D360) The conjuncts of a scan's condition it judges
 /// itself, in their order, each of one column of a type it decodes into a
-/// vector of its kind.
+/// vector of its kind, and then its comparisons of two such columns
+/// (RULES.md D1461).
 #[derive(Debug, Clone, Default)]
 pub struct Judgment {
     preds: Vec<Pred>,
+    /// \[DESIGN\] (RULES.md D1461) The comparisons of two columns it
+    /// judges, after the conjuncts of one.
+    pairs: Vec<Pair>,
 }
+
+/// The columns decoded whole to judge a run, each by its number.
+type Decoded = Vec<(usize, Column)>;
 
 /// \[DESIGN\] What judging a run gave.
 pub struct Judged {
@@ -165,7 +176,8 @@ impl Judgment {
         // rows. A join's keys go before it and after the rest (RULES.md
         // D1294).
         preds.sort_by_key(Pred::rank);
-        Judgment { preds }
+        let pairs = condition.iter().flat_map(|c| c.conjuncts().iter().enumerate()).filter_map(|c| Pair::of(c, types)).collect();
+        Judgment { preds, pairs }
     }
 
     /// Puts its conjuncts in the order of `order`, their places in the
@@ -178,7 +190,7 @@ impl Judgment {
 
     /// Whether it judges nothing.
     pub fn is_empty(&self) -> bool {
-        self.preds.is_empty()
+        self.preds.is_empty() && self.pairs.is_empty()
     }
 
     /// \[DESIGN\] (RULES.md D1241) Whether it judges a sort's bound. Its
@@ -249,7 +261,34 @@ impl Judgment {
                 reached.note(bit, Reach::Every);
             }
         }
+        let kept = self.paired(group, (pages, &mut *prepared), (types, (from, to)), (kept, &mut decoded, &mut reached))?;
         Ok(Judged { kept: kept.unwrap_or_else(|| rows_of(0..all)), decoded, exact: reached.exact, partly: reached.partly })
+    }
+}
+
+impl Judgment {
+    /// \[DESIGN\] (RULES.md D1461) The rows of `kept`, or of all, of the
+    /// run `from` to `to` of `group` that each comparison of two columns
+    /// keeps, judged in turn and noted in `reached` as judged exactly.
+    ///
+    /// # Errors
+    ///
+    /// As decoding a chunk.
+    fn paired<S: Seal>(
+        &self,
+        group: &Group,
+        (pages, prepared): Reading<'_, '_, S>,
+        (types, (from, to)): (&[DataType], (u32, u32)),
+        (mut kept, decoded, reached): (Option<Vec<u32>>, &mut Decoded, &mut Reached),
+    ) -> Result<Option<Vec<u32>>> {
+        for pair in &self.pairs {
+            if kept.as_ref().is_some_and(Vec::is_empty) {
+                break;
+            }
+            kept = Some(pair.judge(group, (pages, &mut *prepared), (types, (from, to)), (kept.as_deref(), &mut *decoded))?);
+            reached.note(pair.bit(), Reach::Every);
+        }
+        Ok(kept)
     }
 }
 
@@ -288,8 +327,9 @@ fn judged_conjunct(conjunct: &Conjunct) -> bool {
         // they lie (RULES.md D1251). The keys of a join's filter are asked
         // of integers (RULES.md D1294).
         Conjunct::Dynamic { .. } | Conjunct::Like { .. } | Conjunct::Among { .. } => true,
-        // A join's spans pass over groups and parts alone (RULES.md D600).
-        Conjunct::Spans { .. } => false,
+        // A join's spans pass over groups and parts alone (RULES.md D600),
+        // and a comparison of two columns is judged as a pair (`paired.rs`).
+        Conjunct::Spans { .. } | Conjunct::Paired { .. } => false,
     }
 }
 
@@ -306,6 +346,7 @@ fn judged_leaf(conjunct: &Conjunct) -> bool {
         | Conjunct::Dynamic { .. }
         | Conjunct::Spans { .. }
         | Conjunct::Among { .. }
+        | Conjunct::Paired { .. }
         | Conjunct::Like { .. } => false,
     }
 }
@@ -378,6 +419,7 @@ impl Pred {
             | Conjunct::Spans { .. }
             | Conjunct::Among { .. }
             | Conjunct::Unpadded { .. }
+            | Conjunct::Paired { .. }
             | Conjunct::Like { .. } => None,
         }
     }
@@ -395,7 +437,8 @@ impl Pred {
             | Conjunct::Any(_)
             | Conjunct::Dynamic { .. }
             | Conjunct::Spans { .. }
-            | Conjunct::Unpadded { .. } => 0,
+            | Conjunct::Unpadded { .. }
+            | Conjunct::Paired { .. } => 0,
         }
     }
 
@@ -413,6 +456,7 @@ impl Pred {
             | Conjunct::Spans { .. }
             | Conjunct::Among { .. }
             | Conjunct::Unpadded { .. }
+            | Conjunct::Paired { .. }
             | Conjunct::Like { .. } => None,
         }
     }
@@ -511,66 +555,6 @@ impl Pred {
             return Some(out);
         }
         Some(rows(texts.len(), given).iter().copied().filter(|&r| texts.get(index(r)).map_or(self.of_null, keeps)).collect())
-    }
-}
-
-/// A constant a text is compared with, and how.
-#[derive(Debug, Clone, Copy)]
-enum Against<'c> {
-    /// Each padded with spaces to the other's length [X3.135-1986 §5.11
-    /// GR5].
-    Padded(&'c str),
-    /// [ISO/IEC 9075-2:2023 §4.3.2] Their octets, a prefix the less, as a
-    /// collation of NO PAD that orders strings as their octets do compares
-    /// them (RULES.md D1183).
-    Unpadded(&'c [u8]),
-}
-
-/// The order of `text` against `constant`, as it says they compare.
-fn text_order(text: &str, constant: Against<'_>) -> Ordering {
-    match constant {
-        Against::Padded(c) => compare_strings(text, c),
-        Against::Unpadded(octets) => text.as_bytes().cmp(octets),
-    }
-}
-
-/// \[DESIGN\] Whether `conjunct` is true of a text not null, each
-/// constant's order against it as `order` gives it, as `matches_key`
-/// judges it of the text's value (`value::compare` of two strings is
-/// `compare_strings`). None if a constant is neither a string nor a null.
-fn text_keeps(conjunct: &Conjunct, order: &dyn Fn(Against<'_>) -> Option<Ordering>) -> Option<bool> {
-    match conjunct {
-        // Each operand of one column, never itself an OR (`judged_conjunct`).
-        Conjunct::Any(each) => each.iter().try_fold(false, |any, c| Some(any | leaf_text_keeps(c, order)?)),
-        Conjunct::Condition(_) | Conjunct::Null { .. } | Conjunct::In { .. } | Conjunct::NotIn { .. } | Conjunct::Unpadded { .. } => {
-            leaf_text_keeps(conjunct, order)
-        }
-        Conjunct::Dynamic { .. } | Conjunct::Spans { .. } | Conjunct::Among { .. } | Conjunct::Like { .. } => None,
-    }
-}
-
-/// As `text_keeps`, of a conjunct not an OR.
-fn leaf_text_keeps(conjunct: &Conjunct, order: &dyn Fn(Against<'_>) -> Option<Ordering>) -> Option<bool> {
-    // A string gives its comparison, a null never holds, and another value is not known.
-    let of = |v: &Value, truth: &dyn Fn(Option<Ordering>) -> bool| {
-        if let Value::Char(c) = v { Some(truth(order(Against::Padded(c)))) } else { v.is_null().then_some(false) }
-    };
-    let equal = |v: &Value| of(v, &|o| o == Some(Ordering::Equal));
-    let apart = |v: &Value| of(v, &|o| o.is_some_and(Ordering::is_ne));
-    match conjunct {
-        Conjunct::Null { not, .. } => Some(*not),
-        Conjunct::Condition(Condition { probe: Probe::Compare { op, value: Value::Char(c) }, .. }) => {
-            Some(holds(*op, order(Against::Padded(c))))
-        }
-        Conjunct::Unpadded { op, octets, .. } => Some(holds(*op, order(Against::Unpadded(octets)))),
-        Conjunct::In { values, .. } => values.iter().try_fold(false, |any, v| Some(any | equal(v)?)),
-        Conjunct::NotIn { values, .. } => values.iter().try_fold(true, |all, v| Some(all & apart(v)?)),
-        Conjunct::Condition(_)
-        | Conjunct::Any(_)
-        | Conjunct::Dynamic { .. }
-        | Conjunct::Spans { .. }
-        | Conjunct::Among { .. }
-        | Conjunct::Like { .. } => None,
     }
 }
 

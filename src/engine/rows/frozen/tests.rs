@@ -166,7 +166,8 @@ fn frozen_rows_are_written() {
 
 /// Verifies: [DESIGN] RULES.md D31, freezing waits. Rows committed after
 /// the horizon, or within COLUMNSTORE.FREEZE_DELAY of now, are not frozen. A
-/// freeze that found too few rows is not tried again at once.
+/// freeze that found too few rows is tried again once its horizon moves
+/// (D1460).
 #[test]
 fn a_freeze_waits_for_its_horizon_and_its_delay() {
     let (_, files) = files();
@@ -180,7 +181,7 @@ fn a_freeze_waits_for_its_horizon_and_its_delay() {
     ended(&late, 4);
     assert!(late.frozen.directory().unwrap().groups.is_empty(), "committed after the horizon");
     ended(&late, 5);
-    assert!(late.frozen.directory().unwrap().groups.is_empty(), "not tried again at once");
+    assert_eq!(late.frozen.directory().unwrap().groups.len(), 2, "tried again at once at a later horizon");
     let (delayed, _) = table(&files, 3600, 0);
     delayed.begin(20, 1).unwrap();
     for n in 0..5000 {

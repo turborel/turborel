@@ -166,6 +166,7 @@ fn asked(condition: &Conjunct) -> Option<(usize, &[Value])> {
         | Conjunct::Spans { .. }
         | Conjunct::Among { .. }
         | Conjunct::Unpadded { .. }
+        | Conjunct::Paired { .. }
         | Conjunct::Like { .. } => None,
     }
 }

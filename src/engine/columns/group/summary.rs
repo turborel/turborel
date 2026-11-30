@@ -114,6 +114,7 @@ impl Summary {
             | Conjunct::Spans { .. }
             | Conjunct::Among { .. }
             | Conjunct::Unpadded { .. }
+            | Conjunct::Paired { .. }
             | Conjunct::Like { .. } => {
                 let mut bounds: Vec<Option<(Value, Value)>> = vec![None; column.saturating_add(1)];
                 if let Some(b) = bounds.get_mut(*column) {

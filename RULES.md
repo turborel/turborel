@@ -923,6 +923,11 @@ as the core of its verification approach (§8).
 | D1447 | A subquery is deterministic unless its plan holds a potential source of non-determinism, and what the walk cannot judge is not |
 | D1448 | UPPER and LOWER fold every character that has a case by Unicode's full mappings, cut to the type of their string |
 | D1449 | `turboreld --owner` makes the first user of a database in a directory that has none, and a password may be read from a file |
+| D1460 | A table whose freeze found too few rows stays due, and is tried again once the cutoff moves or a second passes |
+| D1461 | A comparison of two columns of a table is told its scan, which judges it and passes over the parts it cannot hold of |
+| D1462 | A morsel of a built left that outgrows the grant is read on from where its thread stopped, never again |
+| D1463 | A morsel split into partitions that outgrows the grant is read on from where its thread stopped, never again |
+| D1464 | A table whose last pass of statistics saw no row is due for one once a row is written |
 
 ### The project
 
@@ -20282,8 +20287,11 @@ instead (`TableStorage::statistics_passes`, none by default). The row
 store adds one as each pass stores its statistics. The database reads
 the count before and after it has the engine gather, by ANALYZE
 (`Database::analyze`) or by its maintenance. It stores its clock's
-instant in the table's lock if the count moved. The stamp sits beside
-the commit and compaction stamps of D522, which every snapshot shares.
+instant in the table's lock if the count moved. The first pass of a
+table opened, which the plan that first asks makes on its own thread
+(D1092), is counted and stamped so too, as the planner's read of the
+statistics makes it (`State::statistics`). The stamp sits beside the
+commit and compaction stamps of D522, which every snapshot shares.
 TRUNCATE TABLE gives a table a new storage and a new lock, so its
 statistics and their stamp both begin again from none.
 
@@ -30438,6 +30446,136 @@ which changes nothing and is logged once. They give `user add` and
 `user password` their passwords by files, and refuse a file not there,
 empty, of a line end alone, not UTF-8 and readable by others. The unit
 tests read where `--password-file` is taken and where refused.
+
+#### D1460. A table whose freeze found too few rows stays due, and is tried again once the cutoff moves or a second passes
+
+A freeze (D31) reads the rows past a table's last group that were
+committed at or before its cutoff, the horizon or FREEZE_DELAY's bound.
+One that finds too few, as when a reader's snapshot holds the horizon
+before the load's commit, notes when it tried, so the next end of a
+transaction does not read the tree's rows again at once.
+
+That note made the table look not due. The maintenance job notes again
+each table still due once it has worked on it, and looks at those a
+second later (`db/maintenance.rs`). A table that looked not due was
+not noted, and nothing noted it again until a later commit to it. Rows
+loaded as the last write of a busy spell stayed in the tree, the server
+went idle, and they were frozen only as the database opened again,
+which notes every table due.
+
+So a table whose rows are enough for a group is due whether or not a
+freeze just found too few (`freeze_wanted`). The freeze itself waits
+(`freeze_rows`). It reads the rows again once its cutoff has moved past
+the one it found too few by, since only then can more be committed at
+or before it. It reads them again a second after its last try too, as a
+row's stamp (D440) may land with no snapshot moving. A table waiting so
+is looked at each second, and read only then. Formats stay 1.
+
+The frozen store's unit tests hold that a freeze is tried again at once
+at a later horizon. An integration test loads two groups' rows while a
+reader holds the horizon, and has them frozen by the maintenance the
+reader's end asks for, with the job driven by the test.
+
+#### D1461. A comparison of two columns of a table is told its scan, which judges it and passes over the parts it cannot hold of
+
+A scan was told only the conjuncts of one column against constants
+(D31). A conjunct such as `L_RECEIPTDATE > L_COMMITDATE` was judged by
+the filter over the scan, after the scan had decoded every column the
+plan reads of every row, and no part of a group was passed over by it.
+A query of rows delivered late, which keeps about half the rows, read
+the whole table into its filter.
+
+Now a comparison of two columns of the table, either way round, is
+told the scan as `Conjunct::Paired` at its own place (`pushed.rs`). A
+row where either is null, or whose values do not compare, is not one
+the filter keeps, as the comparison is unknown. The row store keeps the
+rows it may match. Rows of a part whose bounds cannot hold, as the
+least of the left above the greatest of the right for `<`, are passed
+over by the zones (`may_match`), in the tree and in the column store.
+
+A column store's scan judges the comparison itself (`judged/paired.rs`)
+once its conjuncts of one column have judged a run, of the rows they
+kept. Both columns are decoded once for the run, which the run then
+gives as decoded. Integers of one scale, and datetimes of the same
+fields and no time zone, are compared by their units, and other numbers
+and truth values by their values. Character strings are left to the
+filter, which compares them under their collation. The comparison is
+judged exactly (D1266), so the filter passes over it. Formats stay 1.
+
+The column store's vetted scan tests compare the rows of comparisons of
+two columns with the row store's, by batches, a row at a time and in
+parallel, and hold that the scan gives the filter only the rows the
+comparison keeps.
+
+#### D1462. A morsel of a built left that outgrows the grant is read on from where its thread stopped, never again
+
+A semi join or an antijoin that builds its left reads a left run in
+parallel by morsels, each gathered by a thread and charged to the
+join's grant (D1115, D1150). Once a morsel outgrew the grant, the join
+gave its batches on to the join that builds its right (D1070), and the
+morsel past the grant was read again from its start by the statement's
+thread. The threads went on gathering the morsels after it meanwhile,
+and as the right was built within the same grant most of those were
+past it too, so each was read twice. Under a small work area a query of
+late lines whose order has no other supplier's line read its left half
+again, and EXPLAIN ANALYZE showed its scan giving more rows than the
+table holds.
+
+A stream's morsels were already read on so (`Gathered::Past`). Now a
+built left's are too (`parallel/held.rs`). A thread that finds its
+morsel past the grant gives what it gathered, charged no more, and the
+rest of the morsel's read. The statement's thread gives those batches
+on and then reads the rest a batch at a time, so every row of the left
+is read once. Formats stay 1.
+
+An integration test runs such an antijoin on 4 threads within the
+smallest work area. Its rows are those within a work area that holds
+its left, and its scans give no more rows than they read of the table.
+
+#### D1463. A morsel split into partitions that outgrows the grant is read on from where its thread stopped, never again
+
+A window split by row, EXCEPT and INTERSECT run in parallel split their
+input's rows into partitions by morsels (D295), each charged to the
+grant as its thread gathers it (D1150). A morsel that outgrew the grant
+was read again from its start by the statement's thread, as a built
+left's was (D1462), so under a small work area its rows were read twice.
+
+Now a thread that finds its morsel past the grant gives the rows it
+gathered, charged no more, and the rest of the morsel's read
+(`parallel/partitioned.rs`). The statement's thread puts each in its
+partition's list, numbered from the morsel's first row as before, so a
+set operation's places are those the morsel read alone gives. Formats
+stay 1.
+
+An integration test runs such a window and set operations in parallel
+within the smallest work area, and holds that their scans give no more
+rows than they read of the table.
+
+#### D1464. A table whose last pass of statistics saw no row is due for one once a row is written
+
+A table's statistics are gathered again once its changes pass a share of
+its rows and the refresh's own count of rows more, and only once a plan
+has read them (D473). A table made and then loaded had seen no row at its
+last pass, or had none, so its changes had to pass that count alone. A
+table of fewer rows than that, as a list of 25 nations, was never
+gathered. Every plan estimated it by the defaults, and EXPLAIN showed an
+equality of a CHAR column with one of its 25 values keeping no row.
+
+The padding was not the cause. Once gathered, the statistics hold the
+column's values padded to its length, and an equality with a value
+written short or padded finds it, as `value::compare` compares strings.
+
+Now a table whose last pass, if any, saw no row is due once a row is
+written to it (`rows/stats.rs`). It is still gathered only once a plan
+reads its statistics, so a table no plan reads costs nothing. A plan of
+a table of a few rows may thus be planned by the defaults first and by
+its statistics once the maintenance has gathered them, so a test of such
+a plan holds of either. Formats stay 1.
+
+An integration test loads 25 rows of a CHAR(25) column, of each store,
+has a plan read their statistics and the maintenance run, and holds that
+EXPLAIN estimates an equality with one of them, short or padded, at one
+row.
 
 ## 2. Project layout
 
