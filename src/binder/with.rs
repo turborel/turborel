@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §7.17] The `<with clause>`, bound: each `<with
+//! [ISO/IEC 9075-2:2023 §7.17] The `<with clause>`, bound. Each `<with
 //! list element>` names the table its query gives [GR1b], which a `<table
 //! reference>` in its scope that names it identifies [GR1c].
 //!
@@ -29,8 +29,8 @@ use crate::logical::{Expr, LogicalPlan, map_plan_exprs};
 pub(crate) struct Queries<'a> {
     /// Each bound so far, in the order written.
     named: RefCell<Vec<Query>>,
-    /// The query the clause is a subquery of, if it is in one: whose
-    /// outer references its elements' plans make.
+    /// The query the clause is a subquery of, if it is in one. Its
+    /// elements' plans make its outer references.
     site: Option<&'a Outer<'a>>,
     /// The query names of the clauses it is in.
     parent: Option<&'a Queries<'a>>,
@@ -61,7 +61,7 @@ impl<'a> Queries<'a> {
     }
 
     /// The query names of a scope within `parent`'s, of the same clause,
-    /// none added yet: of a recursive stratum's work tables.
+    /// none added yet. They are a recursive stratum's work tables.
     pub(super) fn within(parent: &'a Queries<'a>) -> Queries<'a> {
         Queries { named: RefCell::new(Vec::new()), site: parent.site, parent: Some(parent), options: None }
     }
@@ -92,13 +92,13 @@ impl<'a> Queries<'a> {
         self.find(name).map(|(_, q)| q.underlying.map(|u| u.leaves).unwrap_or_default())
     }
 
-    /// The query `name` names, of the innermost clause with one of that
-    /// name in scope, and where that clause is.
     /// \[EXTENSION\] Whether `name` is a query name in scope.
     pub(super) fn names(&self, name: &str) -> bool {
         self.find(name).is_some()
     }
 
+    /// The query `name` names, of the innermost clause with one of that
+    /// name in scope, and where that clause is.
     fn find(&self, name: &str) -> Option<(Option<&'a Outer<'a>>, Query)> {
         let here = self.named.borrow().iter().rev().find(|q| q.name == name).cloned();
         match here {
@@ -109,7 +109,7 @@ impl<'a> Queries<'a> {
 }
 
 /// How the query of an element of a clause written as `nesting` says is
-/// bound: a subquery of the same query, if the clause is in one.
+/// bound. It is a subquery of the same query, if the clause is in one.
 pub(super) fn element_nesting<'n>(site: Option<&'n Outer<'n>>) -> Nesting<'n> {
     match site {
         Some(outer) => Nesting::Subquery { outer, result: None },
@@ -126,8 +126,8 @@ pub(super) fn site_of<'n>(nesting: &Nesting<'n>) -> Option<&'n Outer<'n>> {
 }
 
 /// [ISO/IEC 9075-2:2023 §7.17] A `<query expression>` with a `<with
-/// clause>`, bound as `nesting` says: its elements, then its body, in
-/// whose scope they are. Of an INSERT, it is a `<from subquery>`, not a
+/// clause>`, bound as `nesting` says. Its elements are bound, then its body,
+/// in whose scope they are. Of an INSERT, it is a `<from subquery>`, not a
 /// `<from constructor>` [§14.11], so its rows take no DEFAULT.
 pub(super) fn bind_with(cx: Context<'_>, w: &WithQuery, nesting: &Nesting<'_>) -> Result<Bound> {
     with_scope(cx, w, (site_of(nesting), false), |inner| match nesting {
@@ -219,7 +219,7 @@ pub(super) fn element_columns(columns: &[OutColumn], e: &WithElement) -> Result<
 
 /// [ISO/IEC 9075-2:2023 §7.17 GR1c] The table the query `t` names, if a
 /// `<with clause>` has a query of its name in scope, as the item of a
-/// `<from clause>` bound as `b` says, its first column at `offset`: a
+/// `<from clause>` bound as `b` says, its first column at `offset`. It is a
 /// derived table of the query's plan, its columns renamed by `t`'s
 /// derived column list, if written.
 pub(super) fn query_item(b: Bounds<'_>, t: &NamedTable, offset: usize) -> Result<Option<FromItem>> {
@@ -268,7 +268,7 @@ fn same_site(a: Option<&Outer<'_>>, b: Option<&Outer<'_>>) -> bool {
 }
 
 /// `plan`, bound as a subquery of `site`, made a derived table of a query
-/// that is a subquery of `here`: each outer reference made again through
+/// that is a subquery of `here`. Each outer reference is made again through
 /// each query between, the outermost first, as a reference written there
 /// to the same column would be (`binder/subquery.rs`).
 fn lifted(mut plan: LogicalPlan, site: Option<&Outer<'_>>, here: Option<&Outer<'_>>) -> Result<LogicalPlan> {

@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §9.23 SR5, SR6] NTILE, LEAD, LAG, FIRST_VALUE,
-//! LAST_VALUE and NTH_VALUE, bound: a count of tiles or rows an exact
-//! number of scale 0 over no columns, the extent or argument in the select
-//! list's scope, window functions among it, and LEAD and LAG's default of
-//! the extent's type.
+//! LAST_VALUE and NTH_VALUE, bound. A count of tiles or rows is an exact
+//! number of scale 0 over no columns. The extent or argument is in the
+//! select list's scope, window functions among it. LEAD and LAG's default
+//! is of the extent's type.
 
 use super::super::composite::integer;
 use super::super::statements::assignable;
@@ -18,10 +18,10 @@ use crate::value::{DataType, Value};
 const ONE_ROW: u32 = 1;
 
 /// [ISO/IEC 9075-2:2023 §9.23 SR5j iii] \[EXTENSION\] Whether a default of
-/// type `t` is compatible with an extent of type `extent`: each assignable
-/// to the other. The standard's "compatible" asks the same data type name
-/// too, which would refuse `LAG(I, 1, 0)` of an INTEGER I, as a literal is
-/// NUMERIC; the default is cast to the extent's type instead.
+/// type `t` is compatible with an extent of type `extent`, that is, each
+/// assignable to the other. The standard's "compatible" asks the same data
+/// type name too, which would refuse `LAG(I, 1, 0)` of an INTEGER I, as a
+/// literal is NUMERIC. The default is cast to the extent's type instead.
 fn compatible(extent: &DataType, t: &DataType) -> bool {
     assignable(extent, t) && assignable(t, extent)
 }
@@ -71,8 +71,8 @@ impl Binder<'_> {
     }
 
     /// The `<number of tiles>` or `<nth row>` `v`, over no columns, a `?`
-    /// INTEGER [ISO/IEC 9075-2:2023 §20.7 GR5a xxxii]: exact numeric of
-    /// scale 0, else the rule `rule_of` of §9.23 is broken.
+    /// INTEGER [ISO/IEC 9075-2:2023 §20.7 GR5a xxxii]. It is exact numeric
+    /// of scale 0, else the rule `rule_of` of §9.23 is broken.
     fn number_of_rows(&self, v: &ValueExpression, rule_of: &str) -> Result<Expr> {
         let none = Scope::Rows("[ISO/IEC 9075-2:2023 §6.10] a <number of tiles> or <nth row> is a <simple value specification>");
         let (e, t) = self.typed(v, ParameterType::Of(integer()), none)?;

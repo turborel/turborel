@@ -1,9 +1,9 @@
 //! [ISO/IEC 9075-2:2023 §6.10, §9.23] The window functions of a select
-//! list, bound: each refused where the Syntax Rules refuse it, its window
-//! described (`spec.rs`) and bound in the select list's scope, over the
-//! rows of the table expression or, of a grouped query, over its groups
-//! [§7.16 SR13, §9.20], and its value a placeholder column until the plan
-//! is made. The plan appends the windows' partitioning columns and sort
+//! list, bound. Each is refused where the Syntax Rules refuse it. Its
+//! window is described (`spec.rs`) and bound in the select list's scope,
+//! over the rows of the table expression or, of a grouped query, over its
+//! groups [§7.16 SR13, §9.20]. Its value is a placeholder column until the
+//! plan is made. The plan appends the windows' partitioning columns and sort
 //! keys to those rows, then computes the functions of each partitioning
 //! and ordering in a window of its own, one after another, before the
 //! select list.
@@ -20,6 +20,7 @@ use super::pattern::Matched;
 use std::sync::Arc;
 
 use super::collation::any_of;
+use super::order_by::alike;
 use super::{Binder, Scope, rule};
 use crate::ast::{Composite, SearchCondition, ValueExpression, WindowDefinition, WindowFunction, WindowKind as Kind, WindowOver};
 use crate::error::{Code, Result, SqlError};
@@ -30,8 +31,8 @@ use crate::value::collation::CollationRef;
 use crate::value::{DOUBLE_PRECISION, DataType, Spelled};
 
 /// \[DESIGN\] The first placeholder column, of the first window function
-/// bound: far past the columns of any row, so the plan's placing of them
-/// alone moves them.
+/// bound. It is far past the columns of any row, so the plan's placing of
+/// them alone moves them.
 const PLACEHOLDER: usize = usize::MAX >> 1_u32;
 
 /// [ISO/IEC 9075-2:2023 §6.10 SR2b] Where else a window function is.
@@ -46,11 +47,11 @@ const IN_WINDOW: &str = "[ISO/IEC 9075-2:2023 §7.15 SR7] a window's partitionin
 pub(super) struct Windowing {
     /// The definitions of its `<window clause>`, described [§7.15 GR1b i].
     named: Vec<(String, Described)>,
-    /// Whether a window function may be bound now: while its select list
-    /// is.
+    /// Whether a window function may be bound now. It may while its select
+    /// list is.
     open: bool,
-    /// The rule a window function bound now breaks, if one: of a window
-    /// function's argument or window being bound.
+    /// The rule a window function bound now breaks, if one. It is set while
+    /// a window function's argument or window is being bound.
     within: Option<&'static str>,
     /// Whether the next aggregate bound is a window function's own.
     taking: bool,
@@ -69,7 +70,7 @@ pub(super) struct Windowing {
     calls: usize,
 }
 
-/// The window functions of one partitioning and ordering: of the
+/// The window functions of one partitioning and ordering, given as the
 /// expressions appended, by their places among them.
 struct Partitioned {
     /// Its partitioning and ordering as text, which tells two apart.
@@ -155,16 +156,16 @@ impl Binder<'_> {
         self.windowing.borrow_mut().take().filter(Windowing::computes)
     }
 
-    /// Whether the next aggregate bound is a window function's: taken, so
-    /// those of its argument are not.
+    /// Whether the next aggregate bound is a window function's. It is taken,
+    /// so those of its argument are not.
     pub(super) fn windowed_next(&self) -> bool {
         self.windowing.borrow_mut().as_mut().is_some_and(|w| std::mem::take(&mut w.taking))
     }
 
     /// [ISO/IEC 9075-2:2023 §9.23 SR8] The aggregate function `func` of a
     /// window function, of `arg`, DISTINCT if so, bound in the select
-    /// list's `scope`, as it is over the rows of the window frame: kept for
-    /// the window function. Its value is not a column.
+    /// list's `scope`, as it is over the rows of the window frame. It is kept
+    /// for the window function. Its value is not a column.
     pub(super) fn window_aggregate(
         &self,
         func: AggregateRef,
@@ -177,7 +178,7 @@ impl Binder<'_> {
 
     /// The aggregate function of a window function, `bind` binding it as
     /// it is over the rows of the window frame, with window functions
-    /// refused in it: kept for the window function. Its value is not a
+    /// refused in it. It is kept for the window function. Its value is not a
     /// column.
     pub(super) fn window_taken(&self, bind: impl FnOnce() -> Result<AggCall>) -> Result<(Expr, DataType)> {
         let (call, nested) = self.within(IN_ARGUMENT, || self.nesting(bind))?;
@@ -198,8 +199,8 @@ impl Binder<'_> {
         bound
     }
 
-    /// [ISO/IEC 9075-2:2023 §6.10] The window function `w` in `scope`: a
-    /// placeholder column for its value, and its type.
+    /// [ISO/IEC 9075-2:2023 §6.10] The window function `w` in `scope`. It
+    /// gives a placeholder column for its value, and its type.
     pub(super) fn window_function(&self, w: &WindowFunction, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         self.window_allowed(scope)?;
         let described = self.described_window(&w.over)?;
@@ -228,7 +229,7 @@ impl Binder<'_> {
 
     /// [ISO/IEC 9075-2:2023 §9.23 SR3, §7.15 SR4] That a window function
     /// of the arguments `parts` over `described` contains no query
-    /// expression and no outer reference: its arguments, sort keys and
+    /// expression and no outer reference in its arguments, sort keys and
     /// offsets. Its partitioning columns are its table expression's
     /// (`spec.rs`).
     fn own_references<'a>(&self, mut parts: Vec<&'a ValueExpression>, described: &'a Described) -> Result<()> {
@@ -255,8 +256,8 @@ impl Binder<'_> {
         Ok(())
     }
 
-    /// The window structure descriptor `over` identifies: a definition of
-    /// the `<window clause>` [§7.15 SR16], or an in-line specification
+    /// The window structure descriptor `over` identifies. It is a definition
+    /// of the `<window clause>` [§7.15 SR16], or an in-line specification
     /// described with those definitions in scope.
     pub(in crate::binder) fn described_window(&self, over: &WindowOver) -> Result<Described> {
         let windowing = self.windowing.borrow();
@@ -271,8 +272,8 @@ impl Binder<'_> {
 
     /// [ISO/IEC 9075-2:2023 §9.16 SR1c, §11.9 CR2] Of a constraint, that
     /// the window function `kind` over `described` is no potential source
-    /// of non-determinism: ROW_NUMBER, FIRST_VALUE, LAST_VALUE, NTH_VALUE,
-    /// NTILE, LEAD or LAG, or a window of ROWS.
+    /// of non-determinism. Such a source is ROW_NUMBER, FIRST_VALUE,
+    /// LAST_VALUE, NTH_VALUE, NTILE, LEAD or LAG, or a window of ROWS.
     fn deterministic(&self, kind: &Kind, described: &Described) -> Result<()> {
         if !self.purpose.constrains() {
             return Ok(());
@@ -357,9 +358,9 @@ impl Binder<'_> {
         Ok((WindowKind::Aggregate(call), t))
     }
 
-    /// `call`, over the window of `keys`, kept: its placeholder column. It
-    /// is computed in a window of its partitioning and ordering after those
-    /// computing the window functions its arguments read, if any.
+    /// `call`, over the window of `keys`, kept. It gives its placeholder
+    /// column. It is computed in a window of its partitioning and ordering
+    /// after those computing the window functions its arguments read, if any.
     fn windowed(&self, keys: Keys, call: WindowCall) -> Expr {
         let mut windowing = self.windowing.borrow_mut();
         let Some(w) = windowing.as_mut() else { return Expr::Const(crate::value::Value::Null) };
@@ -382,9 +383,9 @@ impl Binder<'_> {
     }
 }
 
-/// The first of `windows` that `call` may be computed in: the one after
-/// the last computing a window function its arguments read, of their
-/// placeholder columns; the first if they read none.
+/// The first of `windows` that `call` may be computed in. It is the one
+/// after the last computing a window function its arguments read, of their
+/// placeholder columns. It is the first if they read none.
 fn after_read(windows: &[Partitioned], call: &WindowCall) -> usize {
     let mut read = Vec::new();
     call.exprs().for_each(|e| expr_columns(e, &mut read));
@@ -393,7 +394,7 @@ fn after_read(windows: &[Partitioned], call: &WindowCall) -> usize {
 }
 
 /// The value expressions a window function `kind` is of, beside its
-/// window: an aggregate's, or a function's arguments.
+/// window. They are an aggregate's, or a function's arguments.
 fn own_parts(kind: &Kind) -> Vec<&ValueExpression> {
     match kind {
         Kind::RowNumber | Kind::Rank(_) | Kind::Measure(_) => Vec::new(),
@@ -434,8 +435,8 @@ fn kind_rules(kind: &Kind, described: &Described) -> Result<()> {
 
 /// [ISO/IEC 9075-2:2023 §7.15 GR1b, §9.23] `input`, the rows of a query's
 /// table expression or its groups, given the select list `exprs` after the
-/// window functions `windowing` holds, if any: the expressions its windows
-/// append, then each window's functions, then the select list, its
+/// window functions `windowing` holds, if any. It gives the expressions its
+/// windows append, then each window's functions, then the select list, its
 /// placeholders placed.
 pub(super) fn windowed(windowing: Option<Windowing>, input: LogicalPlan, exprs: Vec<Expr>) -> LogicalPlan {
     let Some(windowing) = windowing.filter(Windowing::computes) else { return LogicalPlan::Project { exprs, input: Box::new(input) } };
@@ -477,11 +478,11 @@ pub(super) fn windowed(windowing: Option<Windowing>, input: LogicalPlan, exprs: 
 }
 
 /// `input` with the columns of `extras` its windows read, each the column
-/// of the input it is if it is one, or of an extra alike before it, else
-/// appended; and the column of each.
+/// of the input it is if it is one, or of an extra before it alike it
+/// (`alike`), else appended; and the column of each.
 fn with_extras(input: LogicalPlan, extras: Vec<Expr>) -> (LogicalPlan, Vec<usize>) {
     let width = input.width();
-    let (mut appended, mut texts): (Vec<Expr>, Vec<String>) = (Vec::new(), Vec::new());
+    let mut appended: Vec<Expr> = Vec::new();
     let mut columns = Vec::with_capacity(extras.len());
     for e in extras {
         if let Expr::Column(c) = e
@@ -490,9 +491,7 @@ fn with_extras(input: LogicalPlan, extras: Vec<Expr>) -> (LogicalPlan, Vec<usize
             columns.push(c);
             continue;
         }
-        let text = format!("{e:?}");
-        let at = texts.iter().position(|t| *t == text).unwrap_or_else(|| {
-            texts.push(text);
+        let at = appended.iter().position(|a| alike(a, &e)).unwrap_or_else(|| {
             appended.push(e);
             appended.len().saturating_sub(1)
         });
@@ -515,7 +514,7 @@ pub(super) struct Inner {
     pub(super) compared: Vec<Option<CollationRef>>,
     /// The first of the groups' columns that are set functions' values.
     pub(super) aggs_from: usize,
-    /// [§7.13 SR17n] Of GROUP BY DISTINCT whose rows alike are removed:
+    /// [§7.13 SR17n] Of GROUP BY DISTINCT whose rows alike are removed,
     /// the value of each column grouped by, over the groups, its collation,
     /// and the first GROUPING bit among the groups' columns.
     pub(super) sl2: Option<(Vec<Expr>, Vec<Option<CollationRef>>, usize)>,
@@ -523,10 +522,10 @@ pub(super) struct Inner {
 
 /// [ISO/IEC 9075-2:2023 §9.20, §7.13 SR17n] The select list `exprs` of a
 /// grouped windowed query, of its groups `groups`, after the window
-/// functions `w`: the groups made the rows of §9.20's derived table, its
-/// set functions and the columns its select list and windows read
-/// [SR6 to SR14], their rows alike removed as GROUP BY DISTINCT and
-/// DISTINCT remove them, then its windows over them.
+/// functions `w`. The groups are made the rows of §9.20's derived table,
+/// with its set functions and the columns its select list and windows read
+/// [SR6 to SR14]. Their rows alike are removed as GROUP BY DISTINCT and
+/// DISTINCT remove them. Then its windows are over them.
 pub(super) fn grouped_windowed(mut w: Windowing, groups: LogicalPlan, inner: Inner, exprs: Vec<Expr>) -> LogicalPlan {
     let width = groups.width();
     let mut read = Vec::new();

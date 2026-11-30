@@ -1,4 +1,4 @@
-//! [X3.135-1986 §5.4, ISO/IEC 9075:1992 §5.4] Names: a `<table name>`, a
+//! [X3.135-1986 §5.4, ISO/IEC 9075:1992 §5.4] Names. They are a `<table name>`, a
 //! `<qualifier>` and a `<column reference>`, each qualified, if written
 //! so, by a schema and the one catalog.
 
@@ -7,12 +7,12 @@ use crate::ast::{ColumnSpecification, Composite, TableName, ValueExpression};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::lexer::{Tok, delim, kw};
 
-/// The most `<identifier>`s of a `<column specification>`: its catalog's,
+/// The most `<identifier>`s of a `<column specification>`. They are its catalog's,
 /// its schema's, its table's and its own [ISO/IEC 9075:1992 §6.4].
 const MAX_COLUMN_PARTS: usize = 4;
 
 impl Parser {
-    /// A name of a table's form, and nothing after it: a `<collation name>`
+    /// A name of a table's form, and nothing after it. It is a `<collation name>`
     /// in a value [ISO/IEC 9075-2:2023 §19.10 GR1a].
     ///
     /// # Errors
@@ -30,8 +30,8 @@ impl Parser {
         if self.accept_delim(delim::PERIOD) {
             let ident = self.identifier()?;
             // [ISO/IEC 9075:1992 §5.4] <schema name> ::= [<catalog name> .]
-            // <unqualified schema name>: a name of three parts, its first
-            // the <catalog name>, taken as `catalog_named` says.
+            // <unqualified schema name>. In a name of three parts, its first
+            // is the <catalog name>, taken as `catalog_named` says.
             if self.is_delim(delim::PERIOD) && matches!(self.peek_at(1), Tok::Identifier(_)) {
                 self.advance();
                 self.catalog_named(&first, at)?;
@@ -43,7 +43,7 @@ impl Parser {
         }
     }
 
-    /// A `<table name>`'s, or a `<column reference>`'s, first part: an
+    /// A `<table name>`'s, or a `<column reference>`'s, first part. It is an
     /// `<identifier>`, or MODULE, of a `<qualified local table name>` ::=
     /// MODULE . `<local table name>` [ISO/IEC 9075:1992 §5.4].
     pub(super) fn qualifier(&mut self) -> Result<String> {
@@ -83,7 +83,7 @@ impl Parser {
         Ok(ColumnSpecification { qualifier: Some(TableName { auth: Some(a), ident: b, at }), column: c, catalog: None, at })
     }
 
-    /// [ISO/IEC 9075-2:2023 §6.6] A `<column reference>` as a value: its
+    /// [ISO/IEC 9075-2:2023 §6.6] A `<column reference>` as a value. It is its
     /// `<identifier chain>`. Of three `<identifier>`s at most, or of four
     /// whose first may be the catalog's name, a `<column specification>`
     /// (`column_specification`). The first of four may be the catalog's
@@ -98,14 +98,14 @@ impl Parser {
         {
             n = n.saturating_add(1);
         }
-        // [ISO/IEC 9075-2:2023 §6.18, §6.40] Of two or more, a last
+        // [ISO/IEC 9075-2:2023 §6.18, §6.33] Of two or more, a last
         // <identifier> before "(", a <method name>, or SPECIFICTYPE is no
-        // part of the chain: a method of what it names follows.
+        // part of the chain. It is a method of what the chain names.
         let last = n.saturating_mul(2).saturating_sub(2);
         let method = matches!(self.peek_at(last.saturating_add(1)), Tok::Delimiter(delim::LEFT_PAREN))
             || matches!(self.peek_at(last), Tok::Identifier(w) if w == super::structured::SPECIFICTYPE);
-        // A period after the last <identifier> is no part of the chain: a
-        // method named by a key word may follow, as of a JSON value
+        // A period after the last <identifier> is no part of the chain, so
+        // a method named by a key word may follow, as of a JSON value
         // [ISO/IEC 9075-2:2023 §6.36].
         let mut most = n;
         if n >= 2 && method {

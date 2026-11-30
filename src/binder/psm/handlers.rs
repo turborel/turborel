@@ -1,5 +1,5 @@
-//! [ISO/IEC 9075-4:2006 draft §14.2] The handlers of a compound statement:
-//! each condition value resolved to the condition it represents [SR2,
+//! [ISO/IEC 9075-4:2006 draft §14.2] The handlers of a compound statement.
+//! Each condition value is resolved to the condition it represents [SR2,
 //! SR10, SR11], none twice in a list [SR5] nor in two handlers of the
 //! compound statement [SR4], and a general one alone in its list [SR3].
 
@@ -39,9 +39,9 @@ impl ProgramBinder<'_> {
         Ok(handlers)
     }
 
-    /// [§14.2 SR2, SR10, SR11] The condition `value` represents: of a
-    /// `<condition name>`, the innermost condition of the name in scope,
-    /// its SQLSTATE value if it is declared for one.
+    /// [§14.2 SR2, SR10, SR11] The condition `value` represents. Of a
+    /// `<condition name>`, it is the innermost condition of the name in
+    /// scope, and its SQLSTATE value if it is declared for one.
     fn handled(&self, value: &ConditionValue) -> Result<Handled> {
         Ok(match value {
             ConditionValue::Sqlstate(s) => Handled::State(

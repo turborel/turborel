@@ -1,6 +1,6 @@
 //! Unit tests of GRAPH_TABLE's clauses and of the predicates and
 //! functions of graph elements and paths [P1 §4.7; graph standard §6.9,
-//! §8, §11]: each read to its tree, inside a GRAPH_TABLE only where its
+//! §8, §11]. Each is read to its tree, inside a GRAPH_TABLE only where its
 //! name could be a routine's.
 
 use super::*;

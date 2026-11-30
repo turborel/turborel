@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The grammar of a manifest's settings (RULES.md D280,
-//! D281), `plugin/manifest/settings.rs` giving its BNF: `SETTING`, a
+//! D281), `plugin/manifest/settings.rs` giving its BNF. It reads `SETTING`, a
 //! setting declared, and `READS SETTINGS`, the built-in settings its
 //! program reads.
 
@@ -98,7 +98,7 @@ impl Parser {
         found.map(|(_, s)| s).ok_or_else(|| self.syntax("expected SESSION, DATABASE or NODE"))
     }
 
-    /// `<setting literal>`: a signed number or a character string.
+    /// `<setting literal>`. It is a signed number or a character string.
     fn setting_literal(&mut self) -> Result<Value> {
         match self.literal()? {
             Literal::Character(s) => Ok(Value::Char(s.into())),

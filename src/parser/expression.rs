@@ -1,4 +1,4 @@
-//! The expression grammar of the parser: `<search condition>` and its
+//! The expression grammar of the parser. It is `<search condition>` and its
 //! predicates [X3.135-1986 §5.10-§5.18; ISO/IEC 9075:1992 §8], and `<value
 //! expression>` [X3.135-1986 §5.9; ISO/IEC 9075:1992 §6.11] down to its
 //! primaries (`parser/primary.rs`).
@@ -112,9 +112,9 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.12] A `<when operand>` of a simple CASE
-    /// whose `<case operand>` is `operand`: a predicate's second part
+    /// whose `<case operand>` is `operand`. It is a predicate's second part
     /// [Feature F262], read as the predicate with `operand` its first
-    /// [SR2f ii]; else a `<row value predicand>` [SR2f i].
+    /// [SR2f ii]. Else it is a `<row value predicand>` [SR2f i].
     pub(super) fn when_operand(&mut self, operand: &RowValue) -> Result<WhenOperand> {
         let at = self.here();
         let predicate = |p: Predicate| WhenOperand::Condition(SearchCondition::Predicate(Box::new(p), at));
@@ -127,7 +127,7 @@ impl Parser {
         Ok(WhenOperand::Value(self.row_value()?, at))
     }
 
-    /// [ISO/IEC 9075-2:2023 §6.12] A `<case operand>`: a `<row value
+    /// [ISO/IEC 9075-2:2023 §6.12] A `<case operand>`. It is a `<row value
     /// predicand>`, or an `<overlaps predicate part 1>`, which is one too.
     pub(super) fn case_operand(&mut self) -> Result<RowValue> {
         self.row_value()
@@ -151,17 +151,17 @@ impl Parser {
         self.is_kw(kw::IS) && (word_at(1) || (matches!(self.peek_at(1), Tok::KeyWord(kw::NOT)) && word_at(2)))
     }
 
-    /// The predicate after its first row value, `value`, at IS: a `<null
-    /// predicate>`, a `<set predicate>` [ISO/IEC 9075-2:2023 §8.18], a
+    /// The predicate after its first row value, `value`, at IS. It is a
+    /// `<null predicate>`, a `<set predicate>` [ISO/IEC 9075-2:2023 §8.18], a
     /// `<type predicate>` [§8.19], an `<XML document predicate>`, `<XML
     /// content predicate>` or `<XML valid predicate>` [ISO/IEC 9075-14:2006
     /// draft §8.2, §8.3, §8.5], a `<normalized predicate>` [ISO/IEC
-    /// 9075-2:2023 §8.12], or a
-    /// `<distinct predicate>` [ISO/IEC 9075-2:2023 §8.15].
+    /// 9075-2:2023 §8.12], or a `<distinct predicate>` [ISO/IEC 9075-2:2023
+    /// §8.15].
     fn is_predicate(&mut self, value: RowValue) -> Result<Predicate> {
         self.expect_kw(kw::IS)?;
         let not = self.accept_kw(kw::NOT);
-        // [§8.6] <null predicate> ::= <row value constructor> IS [NOT] NULL
+        // [ISO/IEC 9075:1992 §8.6] <null predicate> ::= <row value constructor> IS [NOT] NULL
         if self.accept_kw(kw::NULL) {
             return Ok(Predicate::Null { value, not });
         }
@@ -202,8 +202,8 @@ impl Parser {
         Ok(Predicate::Distinct { left: value, right: self.row_value()?, not })
     }
 
-    /// Whether what follows a row value makes it a predicate's: MATCH,
-    /// NOT, BETWEEN, IN, LIKE, LIKE_REGEX, OVERLAPS, a `<comp op>`,
+    /// Whether what follows a row value makes it a predicate's. It does if it
+    /// is MATCH, NOT, BETWEEN, IN, LIKE, LIKE_REGEX, OVERLAPS, a `<comp op>`,
     /// SIMILAR before TO, or MEMBER or SUBMULTISET before OF or an operand.
     fn at_predicate_operator(&self) -> bool {
         match self.peek() {
@@ -243,14 +243,14 @@ impl Parser {
     /// a `<null predicate>`.
     fn predicate_rest(&mut self, value: RowValue) -> Result<Predicate> {
         if self.accept_kw(kw::MATCH) {
-            // [§8.10] <match predicate> ::= <row value constructor> MATCH [UNIQUE] [PARTIAL | FULL] <table subquery>
+            // [ISO/IEC 9075:1992 §8.10] <match predicate> ::= <row value constructor> MATCH [UNIQUE] [PARTIAL | FULL] <table subquery>
             let unique = self.accept_kw(kw::UNIQUE);
             let match_type = if self.is_kw(kw::PARTIAL) || self.is_kw(kw::FULL) { self.match_type()? } else { MatchType::Simple };
             return Ok(Predicate::Match { value, unique, match_type, subquery: Box::new(self.subquery()?) });
         }
         let not = self.accept_kw(kw::NOT);
         if self.accept_kw(kw::BETWEEN) {
-            // [§8.3] ... [NOT] BETWEEN <row value constructor> AND <row value constructor>
+            // [ISO/IEC 9075:1992 §8.3] ... [NOT] BETWEEN <row value constructor> AND <row value constructor>
             let low = self.row_value()?;
             self.expect_kw(kw::AND)?;
             return Ok(Predicate::Between { value, low, high: self.row_value()?, not });
@@ -280,24 +280,24 @@ impl Parser {
         if not {
             return Err(self.syntax("expected BETWEEN, IN, LIKE, LIKE_REGEX, SIMILAR, MEMBER or SUBMULTISET after NOT"));
         }
-        // [§8.11] <overlaps predicate>
+        // [ISO/IEC 9075:1992 §8.11] <overlaps predicate>
         if self.accept_kw(kw::OVERLAPS) {
             return Ok(Predicate::Overlaps(value, self.row_value()?));
         }
         let op = self.comp_op()?;
-        // [§8.7] <quantifier> ::= ALL | SOME | ANY
+        // [ISO/IEC 9075:1992 §8.7] <quantifier> ::= ALL | SOME | ANY
         if self.at_quantifier() {
             let all = self.is_kw(kw::ALL);
             self.advance();
             return Ok(Predicate::Quantified { value, op, all, subquery: Box::new(self.subquery()?) });
         }
-        // [§8.2] <comparison predicate> ::= <row value constructor> <comp op> <row value constructor>
+        // [ISO/IEC 9075:1992 §8.2] <comparison predicate> ::= <row value constructor> <comp op> <row value constructor>
         Ok(Predicate::Comparison(value, op, self.row_value()?))
     }
 
-    /// Whether a `<quantifier>` is next: ALL, or SOME or ANY before a
-    /// subquery, either being of SQL:2023 a set function too [ISO/IEC
-    /// 9075-2:2023 §10.9].
+    /// Whether a `<quantifier>` is next. It is if ALL is, or SOME or ANY
+    /// before a subquery. SOME and ANY are set functions of SQL:2023 too
+    /// [ISO/IEC 9075-2:2023 §10.9].
     fn at_quantifier(&mut self) -> bool {
         if self.is_kw(kw::ALL) {
             return true;
@@ -314,8 +314,8 @@ impl Parser {
 
     /// [ISO/IEC 9075:1992 §7.1] `<row value constructor>` ::= `<row value
     /// constructor element>` | (`<row value constructor list>`) | `<row
-    /// subquery>`. A list has two elements at least: one in parentheses is
-    /// a `<value expression>`. A `<row subquery>` is read as a `<scalar
+    /// subquery>`. A list has two elements at least, and one value in
+    /// parentheses is a `<value expression>`. A `<row subquery>` is read as a `<scalar
     /// subquery>`, a row of the subquery's degree (`binder/predicates.rs`).
     /// NULL and DEFAULT are elements only of an INSERT's VALUES [SR1].
     pub(super) fn row_value(&mut self) -> Result<RowValue> {
@@ -327,7 +327,7 @@ impl Parser {
         Ok(vec![self.predicate_element()?])
     }
 
-    /// A `<row value constructor element>` of a predicate's row: a `<value
+    /// A `<row value constructor element>` of a predicate's row, a `<value
     /// expression>`. NULL and DEFAULT are elements only of a query
     /// expression simply contained in an INSERT [ISO/IEC 9075:1992 §7.1
     /// SR1], and refused here (SQLCODE -103).
@@ -339,7 +339,7 @@ impl Parser {
     }
 
     /// (`<row value constructor list>`), if a list of two elements or more
-    /// begins here; else none, the position left anywhere.
+    /// begins here; else none, with the position left anywhere.
     fn row_list(&mut self) -> Result<Option<RowValue>> {
         if !self.accept_delim(delim::LEFT_PAREN) || self.is_kw(kw::SELECT) || self.is_kw(kw::WITH) {
             return Ok(None);
@@ -375,11 +375,11 @@ impl Parser {
         Ok(op)
     }
 
-    /// Whether a `<subquery>` begins here: "(", then a `<query
+    /// Whether a `<subquery>` begins here. It does at "(", then a `<query
     /// expression>`, which begins with SELECT, VALUES or TABLE after any
     /// parentheses of its own. Under more than one parenthesis, it is a
     /// query only if what closes the first of them is followed by a set
-    /// operator or another ")": "((SELECT ...) + 1)" is a `<value
+    /// operator or another ")". So "((SELECT ...) + 1)" is a `<value
     /// expression>`.
     pub(super) fn at_subquery(&self) -> bool {
         if !self.is_delim(delim::LEFT_PAREN) {
@@ -439,9 +439,9 @@ impl Parser {
         read
     }
 
-    /// [ISO/IEC 9075:1992 §8.4] the rest of an `<in predicate>`, after
-    /// \[NOT\] IN: a `<table subquery>`, or (`<in value list>`), two or more
-    /// `<value expression>`s.
+    /// [ISO/IEC 9075:1992 §8.4] The rest of an `<in predicate>`, after
+    /// \[NOT\] IN. It is a `<table subquery>`, or (`<in value list>`), one
+    /// or more `<value expression>`s [ISO/IEC 9075-2:2023 §8.4].
     fn in_predicate(&mut self, value: RowValue, not: bool) -> Result<Predicate> {
         if self.at_subquery() {
             return Ok(Predicate::InSubquery { value, subquery: Box::new(self.subquery()?), not });
@@ -451,16 +451,20 @@ impl Parser {
         while self.accept_delim(delim::COMMA) {
             list.push(self.common_value_expression()?);
         }
-        if list.len() < 2 {
-            return Err(self.syntax("[ISO/IEC 9075:1992 §8.4 F] an <in value list> has two or more <value expression>s"));
+        // [ISO/IEC 9075-2:2023 §8.4] An <in value list> may hold one <row
+        // value expression>, where SQL-92 asks two or more (RULES.md D32),
+        // but no <scalar subquery> alone [SR1].
+        if let [ValueExpression::Subquery(_)] = list.as_slice() {
+            let msg = "[ISO/IEC 9075-2:2023 §8.4 SR1] an <in value list> of one <row value expression> is no <scalar subquery>";
+            return Err(self.rule(msg));
         }
         self.expect_delim(delim::RIGHT_PAREN)?;
         Ok(Predicate::InList { value, list, not })
     }
 
-    /// [ISO/IEC 9075:1992 §8.5] the rest of a `<like predicate>`, after
-    /// \[NOT\] LIKE: `<pattern>` \[ESCAPE `<escape character>`\], each, and
-    /// the `<match value>`, a `<character value expression>`.
+    /// [ISO/IEC 9075:1992 §8.5] The rest of a `<like predicate>`, after
+    /// \[NOT\] LIKE. It is `<pattern>` \[ESCAPE `<escape character>`\], each,
+    /// and the `<match value>`, a `<character value expression>`.
     fn like(&mut self, mut values: RowValue, not: bool) -> Result<Predicate> {
         let (Some(value), None) = (values.pop(), values.pop()) else {
             return Err(self.syntax("[ISO/IEC 9075:1992 §8.5 F] the <match value> of LIKE is one value, not a row"));
@@ -470,9 +474,9 @@ impl Parser {
         Ok(Predicate::Like { value: Box::new(value), pattern, escape, not })
     }
 
-    /// [ISO/IEC 9075-2:2023 §8.7] the rest of a `<regex like predicate>`,
-    /// after \[NOT\] LIKE_REGEX: `<XQuery pattern>` \[FLAG `<XQuery option
-    /// flag>`\], and the value matched, of one value [SR1].
+    /// [ISO/IEC 9075-2:2023 §8.7] The rest of a `<regex like predicate>`,
+    /// after \[NOT\] LIKE_REGEX. It is `<XQuery pattern>` \[FLAG `<XQuery
+    /// option flag>`\], and the value matched, of one value [SR1].
     fn like_regex(&mut self, mut values: RowValue, not: bool) -> Result<Predicate> {
         let (Some(value), None) = (values.pop(), values.pop()) else {
             return Err(self.rule("[ISO/IEC 9075-2:2023 §8.7 SR1] the value LIKE_REGEX matches is one value, not a row"));
@@ -487,8 +491,8 @@ impl Parser {
     // =====================================================================
 
     /// [ISO/IEC 9075-2:2023 §6.29] `<value expression>` ::= `<common value
-    /// expression>` | `<boolean value expression>`: a `<search condition>`
-    /// read as a value [§6.46], one alone that is no predicate being the
+    /// expression>` | `<boolean value expression>`. It is read as a `<search
+    /// condition>` [§6.46], and a lone operand that is no predicate is the
     /// value itself. Each one read is kept by where it begins, so a
     /// parenthesized one read again as the parser backtracks is not parsed
     /// again, which would take time exponential in its nesting.
@@ -526,7 +530,7 @@ impl Parser {
         })
     }
 
-    /// A `<term>` and the + - and || that follow it: a `<common value
+    /// A `<term>` and the + - and || that follow it. It is a `<common value
     /// expression>` of no multiset operator.
     pub(super) fn sum(&mut self) -> Result<ValueExpression> {
         let left = self.term()?;

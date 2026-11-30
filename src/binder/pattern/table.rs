@@ -1,9 +1,9 @@
 //! [ISO/IEC 9075-2:2023 §7.6, §7.7] A `<table primary>` of a `<row pattern
-//! recognition clause and name>` bound: its row pattern input table, as a
+//! recognition clause and name>` bound. Its row pattern input table is a
 //! table primary of its own named by the row pattern input name, which
-//! the row pattern partitioning and ordering alone see [§7.6 SR5]; its
-//! measures and definitions over the row pattern variables' rows; and its
-//! row pattern output table, named by the row pattern output name.
+//! the row pattern partitioning and ordering alone see [§7.6 SR12b i 5].
+//! Its measures and definitions are over the row pattern variables' rows.
+//! Its row pattern output table is named by the row pattern output name.
 
 use std::collections::BTreeSet;
 
@@ -21,8 +21,8 @@ use crate::logical::{Expr, LogicalPlan, Recognize, RowsPerMatch, Slotted, SortKe
 use crate::value::collation::CollationRef;
 use crate::value::{DataType, SortOrder};
 
-/// The row pattern input table bound: the binder of its table primary, its
-/// columns, the position of each in that binder's row, and its plan, of
+/// The row pattern input table bound. It holds the binder of its table
+/// primary, its columns, the position of each in that binder's row, and its plan, of
 /// those columns in order.
 struct Input<'a> {
     binder: Binder<'a>,
@@ -31,18 +31,18 @@ struct Input<'a> {
     plan: LogicalPlan,
 }
 
-/// The row pattern partitioning and ordering bound: of each partitioning
-/// column, its column of the input and, if it compares other than as it
-/// is, what it compares (its sort key under its collation, or of a
-/// structured type ordered by MAP its comparison key); of each sort key,
-/// its column, what it sorts by so and its order.
+/// The row pattern partitioning and ordering bound. Of each partitioning
+/// column it holds its column of the input and, if it compares other than
+/// as it is, what it compares (its sort key under its collation, or of a
+/// structured type ordered by MAP its comparison key). Of each sort key it
+/// holds its column, what it sorts by if other than the column, and its order.
 struct Keys {
     partition: Vec<(usize, Option<Expr>)>,
     order: Vec<(usize, Option<Expr>, SortOrder)>,
 }
 
-/// What the column `k` of type `t` compares in `b`, if other than itself:
-/// its sort key under `collation`, or its comparison key (`keyed_operand`).
+/// What the column `k` of type `t` compares in `b`, if other than itself.
+/// It is its sort key under `collation`, or its comparison key (`keyed_operand`).
 ///
 /// # Errors
 ///
@@ -57,9 +57,9 @@ fn compared(b: &Binder<'_>, (k, t): (usize, &DataType), collation: Option<Collat
     Ok(None)
 }
 
-/// [ISO/IEC 9075-2:2023 §7.6 SR8b i, GR1, §7.7] The table primary `r`,
-/// its first column at `offset`: its row pattern output table, named by
-/// its row pattern output name and derived column list if it has them.
+/// [ISO/IEC 9075-2:2023 §7.6 SR12b i, GR1, §7.7] The table primary `r`,
+/// its first column at `offset`. It is its row pattern output table, named
+/// by its row pattern output name and derived column list if it has them.
 pub(in crate::binder) fn recognized(b: Bounds<'_>, r: &RecognizedTable, offset: usize) -> Result<FromItem> {
     let clause = &r.clause;
     let input = input(b, r)?;
@@ -76,8 +76,9 @@ pub(in crate::binder) fn recognized(b: Bounds<'_>, r: &RecognizedTable, offset: 
         crate::binder::from::renamed(&mut columns, names)?;
     }
     let plan = LogicalPlan::Project { exprs, input: Box::new(LogicalPlan::Recognize(Box::new(recognize))) };
-    // [§7.6 SR8b i 7] an implicit row pattern output name, distinct from
-    // every other (UV081): none a <correlation name> can be.
+    // [§7.6 SR12b i 7] An implicit row pattern output name, distinct from
+    // every other (UV081). It is the empty name, which no <correlation
+    // name> can be.
     let name = QualifiedName { auth: String::new(), ident: String::new() };
     let desc = TableDesc { columns, ..unconstrained(&name) };
     let mut item = FromItem::alone(name, r.at, (desc, Source::Derived(plan)));
@@ -86,7 +87,7 @@ pub(in crate::binder) fn recognized(b: Bounds<'_>, r: &RecognizedTable, offset: 
     Ok(item)
 }
 
-/// [ISO/IEC 9075-2:2023 §7.6 SR8b i 2 to 5] The row pattern input table of
+/// [ISO/IEC 9075-2:2023 §7.6 SR12b i 2 to 5] The row pattern input table of
 /// `r`, bound as its table primary, named by its row pattern input name.
 fn input<'a>(b: Bounds<'a>, r: &RecognizedTable) -> Result<Input<'a>> {
     let mut from = From { items: Vec::new(), trees: Vec::new(), used: BTreeSet::new(), lateral: Vec::new() };
@@ -120,7 +121,7 @@ impl Input<'_> {
 }
 
 /// [ISO/IEC 9075-2:2023 §7.7 SR3, SR4] The row pattern partitioning
-/// columns and ordering of `clause`, over `input`: each a column reference
+/// columns and ordering of `clause`, over `input`. Each is a column reference
 /// to a column of the input, an operand of a grouping or ordering
 /// operation, of its collation [§9.12, §9.14].
 fn keys(input: &Input<'_>, clause: &RowPatternRecognition) -> Result<Keys> {
@@ -203,9 +204,9 @@ fn recognition(
     Ok((recognize, columns))
 }
 
-/// The input of a `Recognize` over `input`: its columns, then the sort key
-/// of each partitioning column and sort key of `keys` of a collation; and
-/// the column of each.
+/// The input of a `Recognize` over `input`. It is its columns, then what
+/// each partitioning column and sort key of `keys` compares, if other than
+/// itself (`compared`), and the column of each.
 fn sorted(input: &Input<'_>, keys: &Keys) -> (LogicalPlan, Vec<usize>, Vec<SortKey>) {
     let width = input.columns.len();
     let mut exprs: Vec<Expr> = (0..width).map(Expr::Column).collect();
@@ -246,9 +247,9 @@ pub(super) fn measures(binder: &Binder<'_>, r: &Recognizing, measures: &[crate::
 
 /// [ISO/IEC 9075-2:2023 §7.7 SR7 to SR10] The columns of the row pattern
 /// output table, over a `Recognize`'s rows of an input of `columns` then
-/// its measures `measured`: the partitioning columns; of ALL ROWS PER
-/// MATCH, the ordering's columns; the measures; and of ALL ROWS PER MATCH,
-/// the input's other columns. Each as an expression and a column.
+/// its measures `measured`. They are the partitioning columns, the
+/// ordering's columns of ALL ROWS PER MATCH, the measures, and the input's
+/// other columns of ALL ROWS PER MATCH. Each is an expression and a column.
 fn output(columns: &[ColumnDesc], keys: &Keys, rows: Written, measured: Vec<ColumnDesc>) -> (Vec<Expr>, Vec<ColumnDesc>) {
     let all = matches!(rows, Written::All(_));
     let mut out: Vec<usize> = keys.partition.iter().map(|(k, _)| *k).collect();

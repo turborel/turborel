@@ -90,11 +90,11 @@ impl Transitions {
     }
 
     /// The transition table named `name`, if it is the old or new
-    /// transition table name, and its columns. It is its own, else one
-    /// beside it.
-    pub(crate) fn table(&self, name: &str) -> Option<(&TransitionRows, &[ColumnDesc])> {
+    /// transition table name, its columns and its subject table's name. It
+    /// is its own, else one beside it.
+    pub(crate) fn table(&self, name: &str) -> Option<(&TransitionRows, &[ColumnDesc], &QualifiedName)> {
         match [&self.old_table, &self.new_table].into_iter().flatten().find(|(n, _)| n == name) {
-            Some((_, rows)) => Some((rows, &self.columns)),
+            Some((_, rows)) => Some((rows, &self.columns, &self.subject)),
             None => self.beside.as_ref()?.table(name),
         }
     }

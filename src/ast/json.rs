@@ -1,8 +1,8 @@
 //! Abstract syntax of the SQL/JSON query operators [ISO/IEC 9075-2:2023
-//! §4.48.4]: JSON_VALUE [§6.28] and JSON_QUERY [§6.35], each a
+//! §4.48.4]. They are JSON_VALUE [§6.28] and JSON_QUERY [§6.35], each a
 //! `JsonExpression::Query` of a `ValueExpression::Json`, and JSON_EXISTS [§8.23], a
-//! `Predicate::JsonExists`; and the `<JSON API common syntax>` they share
-//! [§10.14], with its `<JSON input expression>`s [§10.12].
+//! `Predicate::JsonExists`. The `<JSON API common syntax>` they share
+//! [§10.14] is here too, with its `<JSON input expression>`s [§10.12].
 //!
 //! A clause not written is none here; the binder applies the Syntax Rules
 //! that make one implicit. The constructors and IS JSON are in
@@ -17,7 +17,7 @@ pub use typed::JsonTyped;
 use super::{Subquery, TypeName, ValueExpression};
 use crate::json::{ExistsBehavior, QueryBehavior, Quotes, Wrapper};
 
-/// [§10.12, §10.13] `<JSON representation>`: JSON, of the encoding
+/// [§10.12, §10.13] `<JSON representation>`. It is JSON, of the encoding
 /// written after ENCODING, if one is. \[DESIGN\] No `<implementation-defined
 /// JSON representation option>` is defined, so FORMAT is followed by JSON.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,8 +43,8 @@ pub struct JsonInput {
 pub struct JsonArgument {
     /// The `<JSON input expression>`.
     pub input: JsonInput,
-    /// The `<identifier>`'s value: a `<regular identifier>` in upper case,
-    /// the body of a `<delimited identifier>`.
+    /// The `<identifier>`'s value. It is a `<regular identifier>` in upper
+    /// case, or the body of a `<delimited identifier>`.
     pub name: String,
     /// Where the `<identifier>` is written.
     pub at: usize,
@@ -58,7 +58,7 @@ pub struct JsonCommon {
     /// The `<JSON context item>`, a `<JSON input expression>`.
     pub context: JsonInput,
     /// The value of the `<JSON path specification>`, a `<character
-    /// string literal>`: the path expression's text.
+    /// string literal>`. It is the path expression's text.
     pub path: String,
     /// Where the `<JSON path specification>` is written.
     pub path_at: usize,
@@ -83,7 +83,7 @@ pub enum JsonValueBehavior {
 /// operator, as written.
 #[derive(Debug, Clone)]
 pub enum JsonClauses {
-    /// [§8.23] JSON_EXISTS: its `<JSON exists error behavior>`.
+    /// [§8.23] Of JSON_EXISTS, its `<JSON exists error behavior>`.
     Exists {
         /// The behavior ON ERROR.
         on_error: Option<ExistsBehavior>,
@@ -99,8 +99,8 @@ pub enum JsonClauses {
     },
     /// [§6.35] JSON_QUERY.
     Query {
-        /// The `<JSON output clause>`: its `<data type>` and `<JSON
-        /// representation>`, if FORMAT is written.
+        /// The `<JSON output clause>`. It holds its `<data type>` and
+        /// `<JSON representation>`, if FORMAT is written.
         returning: Option<(TypeName, Option<JsonFormat>)>,
         /// The `<JSON query wrapper behavior>`, WITH without CONDITIONAL
         /// or UNCONDITIONAL read as UNCONDITIONAL \[SR7\].
@@ -114,7 +114,7 @@ pub enum JsonClauses {
     },
 }
 
-/// An SQL/JSON query operator: JSON_EXISTS, JSON_VALUE or JSON_QUERY.
+/// An SQL/JSON query operator. It is JSON_EXISTS, JSON_VALUE or JSON_QUERY.
 #[derive(Debug, Clone)]
 pub struct JsonOperator {
     /// The `<JSON API common syntax>`.
@@ -124,8 +124,9 @@ pub struct JsonOperator {
 }
 
 impl JsonOperator {
-    /// Calls `f` with each value expression of it: the context item's, the
-    /// arguments' in order, and a DEFAULT's of ON EMPTY, then of ON ERROR.
+    /// Calls `f` with each value expression of it. These are the context
+    /// item's, the arguments' in order, and a DEFAULT's of ON EMPTY, then
+    /// of ON ERROR.
     pub fn for_each_child<'a>(&'a self, f: &mut dyn FnMut(&'a ValueExpression)) {
         f(&self.common.context.value);
         self.common.passing.iter().for_each(|argument| f(&argument.input.value));
@@ -139,8 +140,8 @@ impl JsonOperator {
     }
 }
 
-/// An SQL/JSON function that is a value: JSON_VALUE or JSON_QUERY, or a
-/// constructor, JSON_OBJECT or JSON_ARRAY.
+/// An SQL/JSON function that is a value. It is JSON_VALUE or JSON_QUERY, or
+/// a constructor, JSON_OBJECT or JSON_ARRAY.
 #[derive(Debug, Clone)]
 pub enum JsonExpression {
     /// JSON_VALUE or JSON_QUERY.

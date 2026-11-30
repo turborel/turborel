@@ -1,20 +1,20 @@
 //! Unit tests of the Format of the `<get diagnostics statement>`
-//! [ISO/IEC 9075:1992 §18.1; ISO/IEC 9075-2:2023 §23.1]: statement and
-//! condition information, CONDITION in EXCEPTION's place, `<all
-//! information>` with each `<all qualifier>`, and the text refused.
+//! [ISO/IEC 9075:1992 §18.1; ISO/IEC 9075-2:2023 §23.1]. They cover
+//! statement and condition information, CONDITION in EXCEPTION's place,
+//! `<all information>` with each `<all qualifier>`, and the text refused.
 
 use std::collections::HashSet;
 
 use super::*;
 use crate::ast::SqlStatement;
 
-/// The parameters the statements below may name: CONDITION among them.
+/// The parameters the statements below may name, CONDITION among them.
 fn declared() -> HashSet<String> {
     ["T", "U", "N", "CONDITION"].map(str::to_owned).into_iter().collect()
 }
 
 /// `text`, parsed as a whole statement of a procedure declaring
-/// `declared`'s parameters: a `<get diagnostics statement>`, if it parses.
+/// `declared`'s parameters. It is a `<get diagnostics statement>`, if it parses.
 fn parsed(text: &str) -> Result<GetDiagnostics> {
     let statement = Parser::for_procedure(text, false, declared())?.sql_statement()?;
     let SqlStatement::GetDiagnostics(get) = statement else {
@@ -84,23 +84,24 @@ fn condition_information_after_condition_or_exception_23_1() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §23.1] `<all information>`
-/// reads its target and each `<all qualifier>`: none, STATEMENT,
-/// CONDITION alone, and CONDITION with a literal or a parameter as its
-/// number.
+/// reads its target and each `<all qualifier>`. The qualifiers are none,
+/// STATEMENT, CONDITION alone, before the end or a ";", and CONDITION with
+/// a literal or a parameter as its number.
 #[test]
 fn all_information_with_each_qualifier_23_1() {
     assert!(matches!(all("GET DIAGNOSTICS T = ALL"), (t, AllQualifier::Everything) if t == "T"));
     assert!(matches!(all("GET DIAGNOSTICS T = ALL STATEMENT").1, AllQualifier::Statement));
     assert!(matches!(all("GET DIAGNOSTICS T = ALL CONDITION").1, AllQualifier::Condition(None)));
+    assert!(matches!(all("GET DIAGNOSTICS T = ALL CONDITION;").1, AllQualifier::Condition(None)), "the regression of a ; read as a number");
     assert!(matches!(all("GET DIAGNOSTICS T = ALL CONDITION 1").1, AllQualifier::Condition(Some(ValueSpecification::Literal(_)))));
     assert!(matches!(all("GET DIAGNOSTICS U = ALL CONDITION N").1, AllQualifier::Condition(Some(ValueSpecification::Parameter(_)))));
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §23.1] what breaks the
-/// Format is a syntax error, SQLCODE -102: ALL among other items or with
-/// a second target, a qualifier not STATEMENT or CONDITION, STATEMENT with
-/// a number, CONDITION with no number before its items, and an item of no
-/// name; a target not declared is -103 [X3.135-1986 §7.3 SR3].
+/// Format is a syntax error, SQLCODE -102. That is ALL among other items or
+/// with a second target, a qualifier not STATEMENT or CONDITION, STATEMENT
+/// with a number, CONDITION with no number before its items, and an item of
+/// no name. A target not declared is -103 [X3.135-1986 §7.3 SR3].
 #[test]
 fn text_breaking_the_format_refused_23_1() {
     let code = |text: &str| parsed(text).err().map(|e| e.code);

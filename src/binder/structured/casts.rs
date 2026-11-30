@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §6.13 SR12, SR13, AR2, GR3, GR4] CAST of or to a
-//! user-defined type by a user-defined cast: of a value whose type
-//! precedence list holds the cast's source type, the first such, to the
-//! cast's target, its cast function invoked; to a supertype, the value
-//! itself (RULES.md D81).
+//! user-defined type by a user-defined cast. A value whose type precedence
+//! list holds the cast's source type, the first such, is cast to the
+//! cast's target by its cast function invoked. Cast to a supertype, it is
+//! the value itself (RULES.md D81).
 
 use std::sync::Arc;
 
@@ -16,10 +16,10 @@ use crate::value::precedence::position;
 
 impl Binder<'_> {
     /// [ISO/IEC 9075-2:2023 §6.13 SR12, GR3] CAST of `e`, of type `t`, to
-    /// `target`, either a user-defined type: to a supertype, the value; by
-    /// the appropriate user-defined cast, its function's result, cast to a
-    /// target of no user-defined type [GR3b iii 2]; of a reference type,
-    /// by a user-defined cast too [SR13c, GR4b]. `e` given back if there is
+    /// `target`, either a user-defined type. To a supertype, it is the
+    /// value. By the appropriate user-defined cast, it is its function's
+    /// result, cast to a target of no user-defined type [GR3b iii 2]. Of a
+    /// reference type, it is by a user-defined cast too [SR13c, GR4b]. `e` is given back if there is
     /// no such cast of a distinct or a reference type, as its own rules
     /// take it (`cast_function`).
     ///
@@ -89,8 +89,8 @@ impl Binder<'_> {
 
 /// [ISO/IEC 9075-2:2023 §4.13, §9.1 SR3, §9.2 SR3] The appropriate
 /// user-defined cast function to assign a value of `t` to a site of
-/// `target`, if `t` is not assignable to it: of the casts AS ASSIGNMENT,
-/// implicitly invocable, whose result type is `target`, the one whose
+/// `target`, if `t` is not assignable to it. Of the casts AS ASSIGNMENT,
+/// implicitly invocable, whose result type is `target`, it is the one whose
 /// parameter's designator comes first in the type precedence list of `t`.
 pub fn assignment_cast<'c>(catalog: &'c dyn crate::catalog::Catalog, t: &DataType, target: &DataType) -> Option<&'c CastDesc> {
     if super::super::assignable(target, t) {
@@ -102,9 +102,9 @@ pub fn assignment_cast<'c>(catalog: &'c dyn crate::catalog::Catalog, t: &DataTyp
 
 impl Binder<'_> {
     /// [ISO/IEC 9075-2:2023 §9.1 GR2, §9.2 GR2] `e`, of type `t`, as it is
-    /// assigned to a site of `target`: itself if `t` is assignable to it,
-    /// else the invocation of the appropriate user-defined cast function of
-    /// it (`assignment_cast`); none if there is neither.
+    /// assigned to a site of `target`. It is itself if `t` is assignable to
+    /// it, else the invocation of the appropriate user-defined cast function
+    /// of it (`assignment_cast`). It is none if there is neither.
     ///
     /// # Errors
     ///

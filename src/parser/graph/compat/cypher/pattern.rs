@@ -15,9 +15,9 @@
 //! `:A:B` is the label conjunction A & B, `:A|B` the disjunction. A
 //! relationship pointing neither way or both ways, `-[ ]-` or `<-[ ]->`,
 //! is of either direction, GPML's `-[ ]-`. With no detail, `-->`, `<--`,
-//! `--` and `<-->`, a relationship has no variable, type or length; the
-//! lexer reads "--" so only written with no space, between a node's ")"
-//! and the next "(". `*` is `{1,}`, `*n` `{n}`, `*n..` `{n,}`, `*..m`
+//! `--` and `<-->`, a relationship has no variable, type or length. The
+//! lexer reads "--" so only after MATCH, written with no space between a
+//! node's ")" and the next "(". `*` is `{1,}`, `*n` `{n}`, `*n..` `{n,}`, `*..m`
 //! `{1,m}` and `*n..m` `{n,m}`. shortestPath is ANY SHORTEST and
 //! allShortestPaths ALL SHORTEST.
 
@@ -57,14 +57,14 @@ impl Parser {
         if selector.is_some() {
             self.expect_delim(delim::RIGHT_PAREN)?;
         }
-        // [GS §10.3] Cypher matches no relationship twice: TRAIL, which
+        // [GS §10.3] Cypher matches no relationship twice. So it takes TRAIL, which
         // also bounds a variable length relationship [GS R7.3].
         let restrictor = if selector.is_some() { None } else { Some(Restrictor::Trail) };
         let prefix = Some(PathPrefix { selector, restrictor, at });
         Ok(PathPattern { variable, prefix, expression: PathExpression::Term(PathTerm { factors }), at })
     }
 
-    /// `<cypher path>`: its factors.
+    /// `<cypher path>`. The result is its factors.
     fn cypher_path(&mut self) -> Result<Vec<PathFactor>> {
         let mut factors = vec![self.cypher_node()?];
         while self.is_delim(delim::MINUS) || self.is_delim(delim::LESS) {
@@ -86,7 +86,7 @@ impl Parser {
         Ok(PathFactor { primary: PathPrimary::Node(element), quantifier: None })
     }
 
-    /// A variable, labels, length and property map, each if written: the
+    /// A variable, labels, length and property map, each if written. The result is the
     /// element pattern, and the quantifier of its length.
     fn cypher_filler(&mut self, at: usize) -> Result<(ElementPattern, Option<Quantifier>)> {
         let variable = if matches!(self.peek(), Tok::Identifier(_)) { Some(self.graph_variable()?) } else { None };
@@ -99,7 +99,8 @@ impl Parser {
     /// `<cypher labels>`.
     fn cypher_labels(&mut self) -> Result<LabelExpression> {
         self.expect_delim(delim::COLON)?;
-        let mut labels = LabelExpression::Label(self.identifier()?, self.here());
+        let first = self.here();
+        let mut labels = LabelExpression::Label(self.identifier()?, first);
         loop {
             let or = self.accept_delim(delim::VERTICAL_BAR);
             let and = !or && self.accept_delim(delim::COLON);
@@ -109,7 +110,8 @@ impl Parser {
             if or {
                 self.accept_delim(delim::COLON);
             }
-            let next = Box::new(LabelExpression::Label(self.identifier()?, self.here()));
+            let written = self.here();
+            let next = Box::new(LabelExpression::Label(self.identifier()?, written));
             labels = if or {
                 LabelExpression::Disjunction(Box::new(labels), next)
             } else {
@@ -118,7 +120,7 @@ impl Parser {
         }
     }
 
-    /// `<cypher relationship>`: of a detail in brackets, or none, as the
+    /// `<cypher relationship>`. It is of a detail in brackets, or of none, as the
     /// abbreviations `-->`, `<--`, `--` and `<-->` are.
     fn cypher_relationship(&mut self) -> Result<PathFactor> {
         let at = self.here();
@@ -147,7 +149,7 @@ impl Parser {
     }
 
     /// The length of a variable length relationship, `*` and what follows
-    /// it, if written: its quantifier. The text after `*` is read as
+    /// it, if written. The result is its quantifier. The text after `*` is read as
     /// written, since `1..3` is no token of SQL.
     fn cypher_length(&mut self) -> Result<Option<Quantifier>> {
         if !self.is_delim(delim::ASTERISK) {
@@ -155,8 +157,8 @@ impl Parser {
         }
         let at = self.here();
         let from = self.toks.get(self.pos).map_or(at, |t| t.end);
-        let rest: String = self.src.get(from..).unwrap_or_default().iter().collect();
-        let written: String = rest.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+        let rest = self.src.get(from..).unwrap_or_default();
+        let written: String = rest.iter().take_while(|c| c.is_ascii_digit() || **c == '.').collect();
         let end = from.saturating_add(written.chars().count());
         self.advance();
         while self.here() < end {

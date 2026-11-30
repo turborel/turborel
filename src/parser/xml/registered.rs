@@ -1,11 +1,11 @@
 //! \[EXTENSION\] The grammar of registered XML Schemas, which Part 14
 //! leaves to the implementation [ISO/IEC 9075-14:2006 draft §4.2.6,
-//! §4.7.1] (RULES.md D106): the `<XML Schema definition>` and the `<drop
-//! XML Schema statement>` (`parser/ddl.rs`).
+//! §4.7.1] (RULES.md D106). They are the `<XML Schema definition>` and the
+//! `<drop XML Schema statement>` (`parser/ddl.rs`).
 //!
-//! XML is no key word of SQL-92, so a table may be named XML; none is
-//! followed by SCHEMA where these read XML SCHEMA, so the two words are
-//! read together.
+//! XML is no key word of SQL-92, so a table may be named XML. No table's
+//! name is followed by SCHEMA where these statements read XML SCHEMA, so
+//! the two words are read together.
 
 use super::super::Parser;
 use super::valid::LOCATION;
@@ -21,7 +21,7 @@ impl Parser {
         word == XML_NAME && matches!(self.peek_at(k.saturating_add(1)), Tok::KeyWord(kw::SCHEMA))
     }
 
-    /// XML SCHEMA, read if next: whether it was.
+    /// XML SCHEMA, read if next, and whether it was.
     pub(in crate::parser) fn accept_xml_schema(&mut self) -> bool {
         let at = self.at_xml_schema(0);
         if at {
@@ -100,11 +100,11 @@ mod tests {
     }
 
     /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §4.2.6, §5.2,
-    /// §11.6] RULES.md D106: CREATE XML SCHEMA reads a `<schema qualified
+    /// §11.6] RULES.md D106. CREATE XML SCHEMA reads a `<schema qualified
     /// name>`, LOCATION and its `<character string literal>` if written,
-    /// and AS any `<value expression>`; DROP XML SCHEMA its name and a
-    /// `<drop behavior>`, which it must have. A table named XML is still a
-    /// table, as XML is no key word.
+    /// and AS any `<value expression>`. DROP XML SCHEMA reads its name and
+    /// a `<drop behavior>`, which it must have. A table named XML is still
+    /// a table, as XML is no key word.
     #[test]
     fn the_statements_of_registered_schemas_parse() {
         let x = definition("CREATE XML SCHEMA A.S LOCATION 'http://e.org/s.xsd' AS '<xs:schema/>'");

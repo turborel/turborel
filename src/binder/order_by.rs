@@ -8,6 +8,10 @@
 //! alone is computed of the result's rows \[SR26 d ii\]. Of any other
 //! query expression each key is of the result's columns alone.
 
+mod alike;
+
+pub(super) use alike::alike;
+
 use super::cursor::result_column;
 use super::from::{FromItem, column_of};
 use super::limit::ordered_and_limited;
@@ -27,10 +31,11 @@ use crate::logical::{Expr, Fetch, Limit, LogicalPlan, SortKey};
 use crate::value::SortOrder;
 use crate::value::collation::CollationRef;
 
-/// A query expression's rows to be sorted: `plan`, of the columns `all`,
-/// the first `visible` of them the result's and the rest computed for the
-/// sort, the keys that sort them, each by its collation if it has one, and
-/// the rows its OFFSET and FETCH FIRST keep of them, if it has either.
+/// A query expression's rows to be sorted. It holds `plan`, of the columns
+/// `all`, the first `visible` of them the result's and the rest computed for
+/// the sort. It holds the keys that sort them, each by its collation if it
+/// has one, and the rows its OFFSET and FETCH FIRST keep of them, if it has
+/// either.
 pub(super) struct Ordered {
     pub(super) plan: LogicalPlan,
     pub(super) all: Vec<OutColumn>,
@@ -60,8 +65,8 @@ impl Ordered {
         Bound { plan: self.plan, columns: self.all }
     }
 
-    /// Its rows sorted and limited, if it has a limit, of every column
-    /// still: so its keys are still of its columns, by which `ARRAY` orders
+    /// Its rows sorted and limited, if it has a limit, with every column
+    /// kept. So its keys are still of its columns, by which `ARRAY` orders
     /// its elements again (`binder/subquery.rs`).
     pub(super) fn limited(mut self) -> Ordered {
         if self.limit.is_some() {
@@ -242,8 +247,9 @@ impl Keys {
 
     /// The query's rows, `exprs` of the select list and the items added for
     /// the sort, `columns`, the first `visible` of them its own, made of
-    /// `plan`: ordered by the keys, each key alike an item of the select
-    /// list sorting by its column and the items not needed taken away.
+    /// `plan`. They are ordered by the keys. Each key alike an item of the
+    /// select list sorts by its column, and the items not needed are taken
+    /// away.
     ///
     /// # Errors
     ///
@@ -276,44 +282,6 @@ impl Keys {
         columns.extend(hidden_columns);
         let plan = plan(exprs, &columns)?;
         Ok((Ordered { plan, all: columns, visible, keys: Vec::new(), collations: Vec::new(), mapped: Vec::new(), limit: None }, places))
-    }
-}
-
-/// [ISO/IEC 9075-2:2023 §7.17 SR26 d i 6] Whether `a` and `b` are alike:
-/// the same operations on the same columns and values, so of every row the
-/// same value. Any part this cannot tell of, a CASE, a predicate, a
-/// subquery, a parameter or a function that is not the same one, is not.
-fn alike(a: &Expr, b: &Expr) -> bool {
-    match (a, b) {
-        (Expr::Column(left), Expr::Column(right)) | (Expr::Outer(left, _), Expr::Outer(right, _)) => left == right,
-        (Expr::Const(left), Expr::Const(right)) => format!("{left:?}") == format!("{right:?}"),
-        (Expr::Neg(left), Expr::Neg(right)) => alike(left, right),
-        (Expr::Arith(l1, op1, l2), Expr::Arith(r1, op2, r2)) => op1 == op2 && alike(l1, r1) && alike(l2, r2),
-        (Expr::Call(f1, left), Expr::Call(f2, right)) => {
-            std::sync::Arc::ptr_eq(&f1.0, &f2.0) && left.len() == right.len() && left.iter().zip(right).all(|(l, r)| alike(l, r))
-        }
-        (Expr::Cast(left, t1), Expr::Cast(right, t2)) => t1 == t2 && alike(left, right),
-        (Expr::Domain(left, d1), Expr::Domain(right, d2)) => std::sync::Arc::ptr_eq(d1, d2) && alike(left, right),
-        (Expr::SortKey(left, c1), Expr::SortKey(right, c2)) => std::sync::Arc::ptr_eq(&c1.collation, &c2.collation) && alike(left, right),
-        (
-            Expr::Column(_)
-            | Expr::Outer(..)
-            | Expr::Const(_)
-            | Expr::Neg(_)
-            | Expr::Arith(..)
-            | Expr::Call(..)
-            | Expr::Cast(..)
-            | Expr::Domain(..)
-            | Expr::Warned(..)
-            | Expr::SortKey(..)
-            | Expr::Dynamic(_)
-            | Expr::Case(..)
-            | Expr::Subquery(..)
-            | Expr::Truth(_)
-            | Expr::NextValue(_)
-            | Expr::Invoked(_),
-            _,
-        ) => false,
     }
 }
 
@@ -366,10 +334,10 @@ fn result_named(binder: &Binder<'_>, columns: &[OutColumn], cs: &ColumnSpecifica
 }
 
 /// The query expression `q`, bound as `nesting` says, and the keys of
-/// `order_by` that sort it: of a simple table query, one after a `<with
-/// clause>` too, in its scope, keys of its table expression's columns; of
-/// any other, of its result's \[SR26 d i 1\]. Its select list draws values
-/// if `draws` [§6.14 SR1a ii].
+/// `order_by` that sort it. Of a simple table query, one after a `<with
+/// clause>` too, in its scope, they are keys of its table expression's
+/// columns. Of any other, they are of its result's \[SR26 d i 1\]. Its
+/// select list draws values if `draws` [§6.14 SR1a].
 ///
 /// # Errors
 ///
@@ -398,8 +366,8 @@ pub(super) fn ordered_query(
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR26 d ii] The sort keys of `order_by` of a
 /// query expression that is not a simple table query, bound as `cx`, of
-/// the columns of its result alone: `bound` with each key that is no column
-/// of it computed of its rows.
+/// the columns of its result alone. It is `bound` with each key that is no
+/// column of it computed of its rows.
 ///
 /// # Errors
 ///
@@ -478,8 +446,8 @@ impl Ordered {
 }
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR26 d ii] The sort key `v`, of the columns
-/// `columns` of a result alone, bound as `cx` over a row of them: its value
-/// and the column it makes.
+/// `columns` of a result alone, bound as `cx` over a row of them. It gives
+/// its value and the column it makes.
 fn over_result(cx: Context<'_>, columns: &[OutColumn], v: &ValueExpression) -> Result<(Expr, OutColumn)> {
     let name = QualifiedName { auth: String::new(), ident: String::new() };
     let descs = columns.iter().enumerate().map(|(k, c)| column_of(k, c)).collect();
@@ -496,8 +464,8 @@ fn over_result(cx: Context<'_>, columns: &[OutColumn], v: &ValueExpression) -> R
 }
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR26 d i 6] While a select item added for
-/// the sort is bound, the select items the result's columns' names name:
-/// such a name, unqualified, is that item's value.
+/// the sort is bound, an unqualified name of a column of the result
+/// stands for the value of that column's select item.
 #[derive(Default)]
 pub(super) struct SortNames {
     /// Each name of one column of the result, and its select item's value.
@@ -517,8 +485,8 @@ impl Binder<'_> {
     }
 
     /// The scope the select item bound now is bound in, of the select
-    /// list's `scope`: of one added for a sort key of a grouped query, its
-    /// groups', refused as §7.17 SR26 d i 9 B I says.
+    /// list's `scope`. Of one added for a sort key of a grouped query, it
+    /// is its groups', refused as §7.17 SR26 d i 9 B I says.
     pub(super) fn item_scope<'s>(&self, scope: Scope<'s>) -> Scope<'s> {
         let Scope::Groups(g, _) = scope else { return scope };
         if self.sort_names.borrow().on { Scope::Groups(g, KEY_NOT_GROUPED) } else { scope }
@@ -546,7 +514,7 @@ impl Binder<'_> {
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR26 d i 9 B II] A query sorted by a key
 /// that adds a select item is not DISTINCT, and directly contains no set
-/// function of its own: in its select list `selected`, or in the HAVING or
+/// function of its own, in its select list `selected` or in the HAVING or
 /// window clause of its table expression `te`. Of a grouped query, each
 /// such key's columns are grouping columns or functionally dependent on
 /// them \[9 B I\], as `Binder::item_scope` binds it, Feature F868.

@@ -1,4 +1,4 @@
-//! Multisets [ISO/IEC 9075-2:2023 §4.12.3]: the `<multiset value
+//! Multisets [ISO/IEC 9075-2:2023 §4.12.3]. This module reads the `<multiset value
 //! constructor>`s [§6.52], `<multiset element reference>` [§6.26], the
 //! `<multiset set function>` [§6.51], MULTISET UNION, EXCEPT and
 //! INTERSECT [§6.50], and COLLECT, FUSION and INTERSECTION [§10.9]. The
@@ -21,7 +21,7 @@ use crate::value::types::MULTISET_NAME;
 
 impl Parser {
     /// A `<value expression primary>` of multisets that begins with an
-    /// `<identifier>` no key word of SQL-92 names, if one is next: MULTISET
+    /// `<identifier>` no key word of SQL-92 names, if one is next. It begins with MULTISET
     /// `[`, MULTISET (, ELEMENT (, or COLLECT, FUSION or INTERSECTION (.
     pub(super) fn multiset_primary(&mut self) -> Result<Option<ValueExpression>> {
         let Tok::Identifier(name) = self.peek() else { return Ok(None) };
@@ -63,7 +63,7 @@ impl Parser {
         Ok(Some(ValueExpression::Composite(Box::new(c), at)))
     }
 
-    /// After a function's name: ( `<multiset value expression>` ).
+    /// The operand after a function's name, ( `<multiset value expression>` ).
     fn multiset_operand_of(&mut self) -> Result<ValueExpression> {
         self.advance();
         self.expect_delim(delim::LEFT_PAREN)?;
@@ -83,7 +83,7 @@ impl Parser {
         let arg = if self.accept_kw(kw::DISTINCT) {
             SetArg::Distinct(Box::new(self.value_expression()?))
         } else {
-            // [§10.9 SR1] ALL, written or implicit.
+            // [§10.9 SR3] ALL, written or implicit.
             self.accept_kw(kw::ALL);
             let first = self.value_expression()?;
             if name == INTERSECTION && self.is_delim(delim::COMMA) {
@@ -106,7 +106,7 @@ impl Parser {
         Ok(ValueExpression::SetFunction(set))
     }
 
-    /// The rest of INTERSECTION ( `first` , ... ): a function's call, of
+    /// The rest of INTERSECTION ( `first` , ... ). It is a function's call, of
     /// two arguments or more [OGC 06-104r4 §7.2.8].
     fn intersection_call(&mut self, first: ValueExpression, at: usize) -> Result<ValueExpression> {
         let mut args = vec![first];
@@ -118,9 +118,9 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.50] The rest of a `<multiset value
-    /// expression>` whose first operand is `left`: each MULTISET INTERSECT
-    /// and its operand first \[`<multiset term>`\], then each MULTISET UNION
-    /// or EXCEPT and its `<multiset term>`, left to right.
+    /// expression>` whose first operand is `left`. Each MULTISET INTERSECT
+    /// and its operand is read first \[`<multiset term>`\], then each MULTISET
+    /// UNION or EXCEPT and its `<multiset term>`, left to right.
     pub(super) fn multiset_operations(&mut self, left: ValueExpression) -> Result<ValueExpression> {
         let mut left = self.multiset_intersections(left)?;
         while let Some(op) = self.multiset_operator(false) {
@@ -132,7 +132,7 @@ impl Parser {
         Ok(left)
     }
 
-    /// The rest of a `<multiset term>` whose first operand is `left`: each
+    /// The rest of a `<multiset term>` whose first operand is `left`. It is each
     /// MULTISET INTERSECT and its operand.
     fn multiset_intersections(&mut self, mut left: ValueExpression) -> Result<ValueExpression> {
         while self.multiset_operator(true).is_some() {
@@ -143,7 +143,7 @@ impl Parser {
         Ok(left)
     }
 
-    /// An operand of a multiset operator: a `<multiset primary>`, read as a
+    /// An operand of a multiset operator. It is a `<multiset primary>`, read as a
     /// `<common value expression>` of no multiset operator, as the binder
     /// takes a value of a multiset type alone.
     fn multiset_operand(&mut self) -> Result<ValueExpression> {
@@ -151,7 +151,7 @@ impl Parser {
     }
 
     /// MULTISET and then INTERSECT, if `intersect`, else UNION or EXCEPT,
-    /// if next: its operator, read. It is read only after a whole operand,
+    /// if next. The result is its operator, read. It is read only after a whole operand,
     /// where a column named MULTISET never stands, as a select list's
     /// alias is followed by FROM (RULES.md D80).
     fn multiset_operator(&mut self, intersect: bool) -> Option<BagOp> {
@@ -179,7 +179,7 @@ impl Parser {
     }
 
     /// After a multiset operator, its `<set quantifier>`, ALL if none is
-    /// written: where it was, and whether DISTINCT. A level deeper.
+    /// written. The result is where it was, and whether DISTINCT. A level deeper.
     fn multiset_quantifier(&mut self) -> Result<(usize, bool)> {
         let at = self.here();
         let distinct = self.accept_kw(kw::DISTINCT);

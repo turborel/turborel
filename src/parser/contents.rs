@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §11.3] The `<table contents source>` of a `<table
-//! definition>`: a `<table element list>`, which may hold a `<like
+//! definition>`. It is a `<table element list>`, which may hold a `<like
 //! clause>`, or an `<as subquery clause>`. INCLUDING, EXCLUDING, DEFAULTS,
 //! DATA and GENERATED are `<non-reserved word>`s [§5.2], identifiers
-//! elsewhere; LIKE, IDENTITY and NO are reserved.
+//! elsewhere. LIKE, IDENTITY and NO are reserved.
 
 use std::mem;
 
@@ -22,8 +22,8 @@ const GENERATED: &str = "GENERATED";
 /// The `<non-reserved word>` of `<with or without data>`.
 const DATA: &str = "DATA";
 
-/// What a `<table contents source>` holds: its `<table element>`s, or its
-/// `<as subquery clause>`.
+/// What a `<table contents source>` holds. It is its `<table element>`s,
+/// or its `<as subquery clause>`.
 pub(super) type Contents = (Vec<TableElement>, Option<Box<AsSubquery>>);
 
 impl Parser {
@@ -36,9 +36,9 @@ impl Parser {
         Ok((self.table_element_list()?, None))
     }
 
-    /// Whether an `<as subquery clause>` is next: AS, or a `<column name
-    /// list>` and then AS, which no `<table element list>` is, as each of
-    /// its column definitions writes more than a name.
+    /// Whether an `<as subquery clause>` is next. It is if AS is, or a
+    /// `<column name list>` and then AS. No `<table element list>` looks like
+    /// that list, since each of its column definitions writes more than a name.
     fn at_as_subquery(&self) -> bool {
         if self.is_kw(kw::AS) {
             return true;
@@ -83,8 +83,8 @@ impl Parser {
         };
         let at = self.here();
         self.expect_kw(kw::AS)?;
-        // <table subquery> ::= <subquery> ::= ( <query expression> ). [SR4]
-        // no parameter: a name a host parameter's is a column's here.
+        // <table subquery> ::= <subquery> ::= ( <query expression> ). The
+        // query has no parameter [SR4], so a host parameter's name names a column here.
         self.expect_delim(delim::LEFT_PAREN)?;
         let (before, params) = (self.dynamic_parameters(), mem::take(&mut self.params));
         let query = self.query_expression();

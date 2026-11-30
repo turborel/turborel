@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-2:2023 §6.17, §6.19, §6.20, §6.33, §8.19] Expressions of
-//! the types of structured values, bound: TREAT, the `<type predicate>`,
-//! SPECIFICTYPE, a static method invocation and NEW (RULES.md D81).
+//! the types of structured values, bound. They are TREAT, the `<type
+//! predicate>`, SPECIFICTYPE, a static method invocation and NEW (RULES.md D81).
 
 use std::sync::Arc;
 
@@ -37,9 +37,9 @@ impl<'a> Binder<'a> {
         std::iter::once(top.clone()).chain(subtypes).collect()
     }
 
-    /// [ISO/IEC 9075-2:2023 §6.17] TREAT (`subject` AS `target`): of the
-    /// target type, a supertype of the operand's, each value checked to be
-    /// of it as it runs.
+    /// [ISO/IEC 9075-2:2023 §6.17] TREAT (`subject` AS `target`). It is of
+    /// the target type, a supertype of the operand's. Each value is checked
+    /// to be of it as it runs.
     ///
     /// # Errors
     ///
@@ -73,9 +73,9 @@ impl<'a> Binder<'a> {
         Ok((call(Treat { types: self.family_below(dt), result: result.clone() }, vec![e]), result))
     }
 
-    /// [ISO/IEC 9075-2:2023 §8.19] `value` IS \[NOT\] OF (`types`): whether
-    /// a value's most specific type is one written with ONLY, or a subtype
-    /// of one written without.
+    /// [ISO/IEC 9075-2:2023 §8.19] `value` IS \[NOT\] OF (`types`). It says
+    /// whether a value's most specific type is one written with ONLY, or a
+    /// subtype of one written without.
     ///
     /// # Errors
     ///
@@ -150,8 +150,8 @@ impl<'a> Binder<'a> {
         Ok((call(f, vec![e]), result))
     }
 
-    /// [ISO/IEC 9075-2:2023 §6.19, §9.18] `udt` :: `name` (`args`): the
-    /// static method of the name of the type or a supertype that is the
+    /// [ISO/IEC 9075-2:2023 §6.19, §9.18] `udt` :: `name` (`args`). It is
+    /// the static method of the name of the type or a supertype that is the
     /// subject routine of the arguments.
     ///
     /// # Errors
@@ -175,10 +175,10 @@ impl<'a> Binder<'a> {
         self.static_of(host, name, (args, scope))
     }
 
-    /// [ISO/IEC 9075-2:2023 §6.20 SR3] NEW `udt` (`args`): `RN()` of none
-    /// if the type's schema has no constructor method of the type's name
-    /// and no parameters; else `RN().MN(args)`, of the constructor method
-    /// of the arguments.
+    /// [ISO/IEC 9075-2:2023 §6.20 SR3] NEW `udt` (`args`). Of no arguments
+    /// it is `RN()` if the type's schema has no constructor method of the
+    /// type's name and no parameters. Else it is `RN().MN(args)`, of the
+    /// constructor method the arguments choose.
     ///
     /// # Errors
     ///
@@ -191,9 +191,9 @@ impl<'a> Binder<'a> {
         scope: Scope<'_>,
     ) -> Result<(Expr, DataType)> {
         // [EXTENSION] (RULES.md D87) NEW of a registered type, as SQL/MM
-        // Full-Text's NEW FullText(...) [ISO/IEC 13249-2:2002 §5.1.9]: the
+        // Full-Text's NEW FullText(...) [ISO/IEC 13249-2:2002 §5.1.9], is the
         // call of the registered function of its name.
-        // A structured type of the name is the type it names; else the
+        // A structured type of the name is the type it names. Else it is the
         // function of a registered type's own name, so NEW of another name
         // of it, POLYHEDSURFACE say [OGC 06-104r4 §7.2.14.2], calls it.
         let structured = self.db.catalog.structured_type(&super::super::qualify(udt, self.schema)).is_some();

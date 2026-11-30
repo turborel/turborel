@@ -1,6 +1,7 @@
 //! [ISO/IEC 9075:1992 §6.9, §6.10, §7.11, §9.3] CASE, NULLIF and COALESCE,
-//! bound as the searched CASE the standard defines each by; CAST; scalar
-//! subqueries; and the result type of values brought together.
+//! each bound as the searched CASE the standard defines it by. Here too
+//! are CAST, scalar subqueries, and the result type of values brought
+//! together.
 
 use std::sync::Arc;
 
@@ -30,17 +31,20 @@ fn boolean_set_type(types: &[DataType], clause: &str) -> Result<DataType> {
     Ok(DataType::Boolean)
 }
 
-/// [ISO/IEC 9075:1992 §9.3] The result type of values of `types`: CHARACTER
-/// of the greatest length, if all are character strings [SR3a ii]; BINARY
-/// so, if all are binary strings [ISO/IEC 9075-2:2023 §9.5 SR3b]; either
-/// VARYING if one is; exact,
-/// of the greatest scale, if all are exact [SR3c], with as many digits
-/// before the point as any has, up to `MAX_EXACT_PRECISION`, the
-/// implementation-defined precision; else approximate, of
-/// `DOUBLE_PRECISION` [SR3d]; datetimes and intervals as `datetime_set_type`
-/// and `interval_set_type` give [SR3e, SR3f]; BOOLEAN, if all are
-/// [ISO/IEC 9075-2:2023 §9.5 SR3f]; JSON, if all are [§9.5 SR3k]. `clause`
+/// [ISO/IEC 9075:1992 §9.3] The result type of values of `types`. `clause`
 /// is the rule to cite.
+///
+/// - Of character strings it is CHARACTER of the greatest length [SR3a
+///   ii], and of binary strings BINARY so [ISO/IEC 9075-2:2023 §9.5
+///   SR3b], either VARYING if one is.
+/// - Of exact numbers it is exact, of the greatest scale [SR3c], with as
+///   many digits before the point as any has, up to `MAX_EXACT_PRECISION`,
+///   the implementation-defined precision.
+/// - Of other numbers it is approximate, of `DOUBLE_PRECISION` [SR3d].
+/// - Of datetimes and intervals it is what `datetime_set_type` and
+///   `interval_set_type` give [SR3e, SR3f].
+/// - Of truth values it is BOOLEAN [ISO/IEC 9075-2:2023 §9.5 SR3f], and of
+///   JSON values JSON [§9.5 SR3k].
 ///
 /// # Errors
 ///
@@ -71,9 +75,9 @@ pub(super) fn set_type(types: &[DataType], clause: &str) -> Result<DataType> {
     Ok(numeric_set_type(types))
 }
 
-/// [ISO/IEC 9075-2:2023 §9.5 SR3c] The result type of numbers of `types`:
-/// of exact numbers, exact, of the greatest digits on each side of the
-/// point; else approximate.
+/// [ISO/IEC 9075-2:2023 §9.5 SR3c] The result type of numbers of `types`.
+/// Of exact numbers it is exact, of the greatest digits on each side of
+/// the point. Else it is approximate.
 fn numeric_set_type(types: &[DataType]) -> DataType {
     if let Some(first) = types.first().filter(|first| types.iter().all(|t| written_alike(t, first))) {
         return first.clone();
@@ -118,7 +122,7 @@ fn numeric_set_type(types: &[DataType]) -> DataType {
 
 /// [ISO/IEC 9075-2:2023 §9.5 SR3c ii 2, 3] Whether `t` is the number type
 /// `first` is, written with the same name. The precision of the result is
-/// implementation-defined (IV159, IV160): numbers of one type written
+/// implementation-defined (IV159, IV160). Numbers of one type written
 /// alike keep it, so a VALUES of one row's INTEGER is INTEGER, as a
 /// client told declared types shows it, and not NUMERIC(10,0).
 fn written_alike(t: &DataType, first: &DataType) -> bool {
@@ -128,9 +132,9 @@ fn written_alike(t: &DataType, first: &DataType) -> bool {
 
 /// [ISO/IEC 9075:1992 §9.3 SR3a; ISO/IEC 9075-2:2023 §9.5 SR3a iii, SR3b]
 /// The result type of `types`, if they are character strings or binary
-/// strings, all one or the other: of the greatest length, a large object
-/// if any is \[SR3a iii 1, SR3b i\], else varying if any is \[SR3a iii 2,
-/// SR3b ii\], else fixed \[SR3a iii 3, SR3b iii\]. A character string's
+/// strings, all one or the other. It is of the greatest length, a large
+/// object if any is \[SR3a iii 1, SR3b i\], else varying if any is \[SR3a
+/// iii 2, SR3b ii\], else fixed \[SR3a iii 3, SR3b iii\]. A character string's
 /// length is in octets if all are \[§6.1 SR16\], else in characters, which
 /// a length in octets bounds.
 fn string_set_type(types: &[DataType]) -> Option<DataType> {
@@ -138,7 +142,7 @@ fn string_set_type(types: &[DataType]) -> Option<DataType> {
     if !first.is_character() && !first.is_binary() {
         return None;
     }
-    // The place of each length: fixed, varying, large.
+    // The place of each length. The order is fixed, varying, large.
     let (mut length, mut rank, mut octets) = (0_u64, 0_u8, true);
     for t in types {
         let (n, r, units) = match t {
@@ -181,8 +185,9 @@ fn string_set_type(types: &[DataType]) -> Option<DataType> {
 }
 
 /// The result type of `types` if any is of a type that comes together
-/// only with its own kind: beyond the standard, a truth value, a
-/// datetime, an interval.
+/// only with its own kind. Such are a distinct type, a user-defined type,
+/// a row, a collection, XML, a type beyond the standard, a truth value,
+/// JSON, a datetime and an interval.
 fn apart_set_type(types: &[DataType], clause: &str) -> Option<Result<DataType>> {
     // [ISO/IEC 9075-2:2023 §9.5 SR3l] A distinct type is the one member
     // of its subtype family, so values of it come together with its alone.
@@ -236,8 +241,9 @@ fn decfloat_precision(t: &DataType) -> Option<u32> {
     if let DataType::DecFloat { precision } = t { Some(*precision) } else { None }
 }
 
-/// [§9.3 SR3e] The result type of datetimes of `types`, `first` among them:
-/// of its fields, WITH TIME ZONE if one is, of the greatest precision.
+/// [§9.3 SR3e] The result type of datetimes of `types`, `first` among
+/// them. It is of its fields, WITH TIME ZONE if one is, of the greatest
+/// precision.
 ///
 /// # Errors
 ///
@@ -260,7 +266,7 @@ fn datetime_set_type(first: &DataType, types: &[DataType], clause: &str) -> Resu
 }
 
 /// \[EXTENSION\] The result type of values of `types`, `e` among them, of a
-/// type beyond the standard: `e`, if all are of it (RULES.md D53).
+/// type beyond the standard. It is `e` if all are of it (RULES.md D53).
 ///
 /// # Errors
 ///
@@ -269,7 +275,7 @@ fn extension_set_type(e: DataType, types: &[DataType], clause: &str) -> Result<D
     if types.iter().all(|t| *t == e) {
         return Ok(e);
     }
-    // [ISO/IEC 9075-2:2023 §9.3 SR3g] of a family built in, the least
+    // [ISO/IEC 9075-2:2023 §9.5 SR3l] Of a family built in it is the least
     // supertype of them all (RULES.md D120).
     if let Some(common) = crate::value::types::family::common_supertype(types) {
         return Ok(common);
@@ -277,9 +283,9 @@ fn extension_set_type(e: DataType, types: &[DataType], clause: &str) -> Result<D
     Err(rule(format!("[ISO/IEC 9075:1992 {clause}, §9.3 SR2] values of {e} are brought together with values of another type")))
 }
 
-/// [§9.3 SR3f] The result type of intervals of `types`, `first` among them:
-/// of one class, of the most significant start and least significant end
-/// of their fields, and the greatest precisions.
+/// [§9.3 SR3f] The result type of intervals of `types`, `first` among
+/// them, all of one class. It is of the most significant start and least
+/// significant end of their fields, and of the greatest precisions.
 ///
 /// # Errors
 ///
@@ -304,24 +310,24 @@ fn datetime_precision(t: &DataType) -> u32 {
 }
 
 /// `e`, of type `from`, as a value of `to`, the type values of both are
-/// brought together as [§9.3]: cast to it, but for a binary string, kept
-/// as it is, of its own octets, as [ISO/IEC 9075-2:2023 §9.5] gives the
-/// result's type alone and a cast to a fixed length would extend it with
-/// X'00' octets [§6.13 GR13a iii]; and a
-/// datetime too, of its own instant, as one type holds both [SR3e].
+/// brought together as [§9.3]. It is cast to it, but for two cases. A
+/// binary string is kept as it is, of its own octets, as [ISO/IEC
+/// 9075-2:2023 §9.5] gives the result's type alone and a cast to a fixed
+/// length would extend it with X'00' octets [§6.13 GR13a iii]. A datetime
+/// is kept too, of its own instant, as one type holds both [SR3e].
 pub(super) fn brought(e: Expr, from: &DataType, to: DataType) -> Expr {
     let kept = *from == to || (from.is_binary() && to.is_binary()) || (from.is_datetime() && to.is_datetime());
     if kept { e } else { Expr::Cast(Box::new(e), to) }
 }
 
 impl Binder<'_> {
-    /// [ISO/IEC 9075:1992 §6.9] A `<case expression>`: NULLIF (V1, V2) is
-    /// CASE WHEN V1 = V2 THEN NULL ELSE V1 END [SR1]; COALESCE (V1, V2,
+    /// [ISO/IEC 9075:1992 §6.9] A `<case expression>`. NULLIF (V1, V2) is
+    /// CASE WHEN V1 = V2 THEN NULL ELSE V1 END [SR1]. COALESCE (V1, V2,
     /// ...) is CASE WHEN V1 IS NOT NULL THEN V1 ELSE COALESCE (V2, ...) END
-    /// [SR2, SR3]; a simple CASE is a searched one whose conditions are
+    /// [SR2, SR3]. A simple CASE is a searched one whose conditions are
     /// "CO = WO" [SR4b].
     pub(super) fn case(&self, case: &CaseExpression, scope: Scope<'_>) -> Result<(Expr, DataType)> {
-        // [ISO/IEC 9075-2:2023 §6.12 SR1a] a CASE abbreviation's values,
+        // [ISO/IEC 9075-2:2023 §6.12 SR1a] A CASE abbreviation's values,
         // each evaluated more than once, invoke no function that possibly
         // modifies SQL-data.
         if let CaseExpression::NullIf(..) | CaseExpression::Coalesce(_) = case {
@@ -333,22 +339,23 @@ impl Binder<'_> {
     /// `case`'s work.
     fn case_of(&self, case: &CaseExpression, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let mut whens: Vec<(Cond, Option<&ValueExpression>)> = Vec::new();
-        // The type a `?` result takes [ISO/IEC 9075:1992 §17.6 GR5j, l]:
-        // none else, as no rule gives it one.
+        // The type a `?` result takes [ISO/IEC 9075:1992 §17.6 GR5j, l].
+        // Elsewhere it takes none, as no rule gives it one.
         let mut taken = None;
         let otherwise = match case {
             CaseExpression::NullIf(a, b) => {
-                // [§17.6 GR5l] a `?` takes the other operand's type, as
-                // NULLIF's result too.
+                // [§17.6 GR5l] A `?` takes the other operand's type, and so
+                // does NULLIF's result.
                 let (condition, b_type) = self.equal(a, b, None, scope)?;
                 taken = Some(b_type);
                 whens.push((condition, None));
                 Some(a)
             }
             CaseExpression::Coalesce(values) => {
-                let (last, rest) = values.split_last().ok_or_else(|| rule("[ISO/IEC 9075:1992 §6.9 F] COALESCE has two values or more"))?;
-                // [§17.6 GR5j] a `?` takes the first operand's type; the
-                // first none [GR4h].
+                let (last, rest) =
+                    values.split_last().ok_or_else(|| rule("[ISO/IEC 9075:1992 §6.9 Format] COALESCE has two values or more"))?;
+                // [§17.6 GR5j] A `?` takes the first operand's type. The
+                // first is no `?` [GR4h].
                 let first = values.first().map(|v| self.value_expression(v, scope)).transpose()?.map(|(_, t)| t);
                 taken.clone_from(&first);
                 for v in rest {
@@ -358,7 +365,8 @@ impl Binder<'_> {
                 Some(last)
             }
             CaseExpression::Simple { operand, whens: simple, otherwise } => {
-                // [ISO/IEC 9075-2:2023 §6.12 SR2a] nor does its operand.
+                // [ISO/IEC 9075-2:2023 §6.12 SR2a] Its operand invokes no
+                // function that possibly modifies SQL-data either.
                 whens = self.hosting(false, || self.simple_whens(operand, simple, scope))?;
                 otherwise.as_ref()
             }
@@ -374,8 +382,8 @@ impl Binder<'_> {
 
     /// [ISO/IEC 9075-2:2023 §6.12 SR2e-SR2i] A simple CASE's WHENs, each
     /// the condition (CO EWO1) OR ... OR (CO EWOm) of its `<when operand
-    /// list>`, `operand` CO: "CO = WO" of a `<row value predicand>` WO,
-    /// else the predicate WO completes.
+    /// list>`, of `operand` CO. Each is "CO = WO" of a `<row value
+    /// predicand>` WO, else the predicate WO completes.
     fn simple_whens<'c>(
         &self,
         operand: &'c RowValue,
@@ -384,8 +392,8 @@ impl Binder<'_> {
     ) -> Result<Vec<(Cond, Option<&'c ValueExpression>)>> {
         let lone = |row: &'c RowValue| if let [v] = row.as_slice() { Some(v) } else { None };
         let co = lone(operand);
-        // [ISO/IEC 9075:1992 §17.6 GR5k] a `?` <when operand> takes the
-        // first one's type; the first none [GR4h].
+        // [ISO/IEC 9075:1992 §17.6 GR5k] A `?` <when operand> takes the
+        // first one's type. The first is no `?` [GR4h].
         let first = match simple.first().and_then(|(list, _)| list.first()) {
             Some(WhenOperand::Value(row, _)) => {
                 lone(row).zip(co).map(|(v, _)| self.value_expression(v, scope)).transpose()?.map(|(_, t)| t)
@@ -430,9 +438,9 @@ impl Binder<'_> {
         }
     }
 
-    /// [§6.9 SR4a] "a = b", the two comparable, and b's type: a `?` b taking
-    /// the type `b_taken` if given [§17.6 GR5k]; else of the two, a `?`
-    /// taking the other's \[GR5l, m\].
+    /// [§6.9 SR4a] "a = b", the two comparable, and b's type. A `?` b takes
+    /// the type `b_taken` if given [§17.6 GR5k]. Else, of the two, a `?`
+    /// takes the other's \[GR5l, m\].
     fn equal(&self, a: &ValueExpression, b: &ValueExpression, b_taken: Option<DataType>, scope: Scope<'_>) -> Result<(Cond, DataType)> {
         let [(x, xt), (y, yt)] = match (b_taken, dynamic_of(b)) {
             (Some(t), Some(_)) => {
@@ -445,8 +453,8 @@ impl Binder<'_> {
             return Err(rule(format!("[ISO/IEC 9075:1992 §6.9 SR4a, §8.2 SR3] {xt} and {yt} are not comparable")));
         }
         super::multisets::equality_operand(&xt, "the comparison")?;
-        // [ISO/IEC 9075-2:2023 §8.2 GR] of a user-defined type, by its
-        // ordering: by its key, or RF(V1, V2) and 0.
+        // [ISO/IEC 9075-2:2023 §8.2 GR1b iv] Values of a user-defined type
+        // are compared by its ordering, by its key or by RF(V1, V2) and 0.
         let ((x, xt), (y, yt)) = self.compared_pair((x, xt), (y, yt), super::structured::Need::Equality)?;
         let characters = xt.is_character() && yt.is_character();
         let by = if characters { self.collation_of(&[self.derived(a)?, self.derived(b)?])? } else { None };
@@ -459,8 +467,9 @@ impl Binder<'_> {
     }
 
     /// [§6.9 SR5-SR7, GR2] The CASE of conditions `whens`, each with its
-    /// result, NULL if none, and the ELSE result `otherwise`, NULL if none:
-    /// one result at least not NULL, the type theirs [§9.3], each cast to it.
+    /// result, NULL if none, and the ELSE result `otherwise`, NULL if none.
+    /// At least one result is not NULL. The type is theirs [§9.3], and each
+    /// is cast to it.
     fn results(
         &self,
         whens: Vec<(Cond, Option<&ValueExpression>)>,
@@ -485,8 +494,8 @@ impl Binder<'_> {
         Ok((Expr::Case(arms.into(), Box::new(last)), t))
     }
 
-    /// [ISO/IEC 9075:1992 §6.10] CAST (`operand` AS `target`): NULL, or a
-    /// value of any of these types, cast to any [SR4].
+    /// [ISO/IEC 9075:1992 §6.10] CAST (`operand` AS `target`). The operand
+    /// is NULL, or a value of a type that casts to the target [SR4].
     pub(super) fn cast(
         &self,
         operand: Option<&ValueExpression>,
@@ -494,7 +503,7 @@ impl Binder<'_> {
         (format, passing): (Option<&str>, Option<Passing>),
         scope: Scope<'_>,
     ) -> Result<(Expr, DataType)> {
-        // [§6.10 SR1, AR1] a domain's data type, if USAGE on it is held.
+        // [§6.10 SR1, AR1] A domain's data type, if USAGE on it is held.
         let (target, domain) = super::xml::resolved_type(&self.context(), named, self.who())?;
         let (e, t) = match (format, passing) {
             (Some(template), _) => self.formatted(operand, target, template, scope)?,
@@ -502,7 +511,7 @@ impl Binder<'_> {
             (None, None) => self.cast_to(operand, target, scope)?,
         };
         let Some(d) = domain.filter(|d| !d.constraints.is_empty()) else { return Ok((e, t)) };
-        // [GR13] its constraints checked of the value.
+        // [GR13] The domain's constraints are checked of the value.
         let checks = DomainChecks { domain: d.name.clone(), checks: self.db.cast_checks(d)? };
         Ok((Expr::Domain(Box::new(e), Arc::new(checks)), t))
     }
@@ -511,7 +520,7 @@ impl Binder<'_> {
     /// 9075:1992 §6.10].
     fn cast_to(&self, operand: Option<&ValueExpression>, target: DataType, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let Some(v) = operand else { return Ok((Expr::Const(Value::Null), target)) };
-        // [§17.6 GR5i] a `?` takes the target's type.
+        // [§17.6 GR5i] A `?` takes the target's type.
         let bound = self.typed(v, ParameterType::Of(target.clone()), scope)?;
         self.cast_bound(bound, target)
     }
@@ -519,14 +528,15 @@ impl Binder<'_> {
     /// CAST of `e`, bound, of type `t`, to `target` [ISO/IEC 9075:1992
     /// §6.10].
     pub(super) fn cast_bound(&self, (e, t): (Expr, DataType), target: DataType) -> Result<(Expr, DataType)> {
-        // [ISO/IEC 9075-2:2023 §6.13 SR12, SR13, GR3, GR4] of or to a
-        // user-defined or a reference type, by a user-defined cast or to a
-        // supertype.
+        // [ISO/IEC 9075-2:2023 §6.13 SR12, SR13, GR3, GR4] A cast of or to
+        // a user-defined or a reference type is by a user-defined cast or
+        // to a supertype.
         let user_defined = |x: &DataType| matches!(x, DataType::Structured(_) | DataType::Distinct(_) | DataType::Reference(_));
-        // [ISO/IEC 9075-14:2006 draft §6.5 SR2] implementation-defined: BY
-        // REF is implicit, of an XML type to one. Of a distinct type of an
-        // XML type to its source or back, the type's own cast [ISO/IEC
-        // 9075-2:2023 §11.51 GR2b, §6.13 SR12] (Feature X013).
+        // [ISO/IEC 9075-14:2006 draft §6.5 SR2] It is implementation-defined
+        // whether BY REF is implicit of an XML type to one, and here it is.
+        // A distinct type of an XML type is cast to its source or back by
+        // the type's own cast [ISO/IEC 9075-2:2023 §11.51 GR2b, §6.13 SR12]
+        // (Feature X013).
         let xml = |x: &DataType| matches!(x, DataType::Xml(_));
         if (xml(&t) || xml(&target)) && !user_defined(&t) && !user_defined(&target) {
             return self.xml_cast((e, t), target, Passing::ByRef);
@@ -543,7 +553,7 @@ impl Binder<'_> {
             return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.13 SR5, SR6, SR7, SR8, SR12] CAST of {t} to {target} is not valid")));
         }
         self.cast_function(&t, &target)?;
-        // [§11.51 GR2b] a distinct type's value is its source's (UV103).
+        // [§11.51 GR2b] A distinct type's value is its source's (UV103).
         let (from, to) = (t.represented(), target.represented().clone());
         if from.is_datetime() || to.is_datetime() || from.is_interval() || to.is_interval() {
             return Ok((self.datetime_cast(e, from, to)?, target));
@@ -555,8 +565,8 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.13 SR4] CAST of `operand` to `target` FORMAT
-    /// `template` [Feature T839]: of a datetime to a character string or
-    /// back, so not of NULL, nor of a `?`, which takes the target's type.
+    /// `template` [Feature T839]. It is of a datetime to a character string
+    /// or back, so not of NULL. A `?` takes the target's type.
     fn formatted(&self, operand: Option<&ValueExpression>, target: DataType, template: &str, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let Some(v) = operand else {
             return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.13 SR4] CAST of NULL to {target} has no FORMAT, NULL being of no type")));
@@ -566,7 +576,7 @@ impl Binder<'_> {
         Ok((Expr::Call(ScalarRef(f), vec![e]), target))
     }
 
-    /// [ISO/IEC 9075:1992 §7.11] A `<scalar subquery>`: of degree one [SR1].
+    /// [ISO/IEC 9075:1992 §7.11] A `<scalar subquery>`, of degree one [SR1].
     pub(super) fn scalar_subquery(&self, s: &Subquery, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let (bound, types) = self.subquery(s, scope, Use::Rows)?;
         let [t] = types.as_slice() else {

@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-2:2023 §16.1, §9.18] A CALL in the body of a function, or
-//! of a procedure one invokes, bound with the program: its procedure
-//! resolved and its arguments bound as CALL binds them, and the
-//! procedure's body bound as a program of its own, as the owner of its
+//! of a procedure one invokes, bound with the program. Its procedure is
+//! resolved and its arguments bound as CALL binds them. The procedure's
+//! body is bound as a program of its own, as the owner of its
 //! schema binds it, as the body of a function it invokes is bound with
 //! the invocation (RULES.md D73). So the function runs where no
 //! SQL-session may run a statement, and the tables the procedure reads are

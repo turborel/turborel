@@ -5,8 +5,8 @@
 //! table reference before it in its FROM clause [SR5, SR20a]. One that
 //! references none is bound as a derived table is. One that does is bound
 //! as a collection derived table of one collection is, which is lateral
-//! already (`binder/unnest.rs`): the collection is the multiset of its
-//! query's rows, each the ROW of its columns, a subquery whose outer
+//! already (`binder/unnest.rs`). The collection is the multiset of its
+//! query's rows, each the ROW of its columns. It is a subquery whose outer
 //! references are the columns it reads, so it is computed again for
 //! each row before it, as the rows of a lateral query are.
 
@@ -30,12 +30,12 @@ use crate::value::types::Field;
 
 /// [ISO/IEC 9075-2:2023 §6.9 SR7] Why a set function of a lateral
 /// derived table's query over an outer reference to the FROM row is
-/// refused: there are no groups there to aggregate.
+/// refused, as there are no groups there to aggregate.
 const NO_SET_FUNCTION: &str = "[ISO/IEC 9075-2:2023 §6.9 SR7] a set function in a <lateral derived table> is over an outer reference";
 
 /// [ISO/IEC 9075-2:2023 §7.6 SR5, SR10, SR20a] The lateral derived table
-/// `d`, its first column at `offset`: its query bound over every item of
-/// `from` before it, its columns named as its query names them, else by
+/// `d`, its first column at `offset`. Its query is bound over every item of
+/// `from` before it. Its columns are named as its query names them, else by
 /// its derived column list [ISO/IEC 9075:1992 §6.3 SR7].
 pub(in crate::binder) fn lateral_derived(b: Bounds<'_>, d: &DerivedTable, offset: usize, from: &mut From) -> Result<FromItem> {
     let binder = lateral_binder(b, from);

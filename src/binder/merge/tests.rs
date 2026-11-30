@@ -1,5 +1,5 @@
-//! Unit tests of a MERGE's binding: its refusals, the layout of its rows
-//! and the flags of its WHEN NOT MATCHED clauses (RULES.md R-TEST-1).
+//! Unit tests of a MERGE's binding. They test its refusals, the layout of
+//! its rows and the flags of its WHEN NOT MATCHED clauses (RULES.md R-TEST-1).
 
 use std::sync::Arc;
 
@@ -12,7 +12,7 @@ use crate::params::Params;
 use crate::parser::Parser;
 use crate::value::Value;
 
-/// A schema of S: table T, to merge into, tables U and X, sources, an
+/// A schema of S, with table T, to merge into, tables U and Y, sources, an
 /// updatable view of T's rows of V over 0, a read-only view, and R's
 /// privileges, UPDATE of T's V alone and SELECT on U.
 fn database() -> Database {
@@ -32,8 +32,8 @@ fn database() -> Database {
 }
 
 /// The snapshot of `database()`, the MERGE `sql`, and the object columns
-/// of each of its WHEN NOT MATCHED clauses: the columns of S.T its insert
-/// column list names, or every one.
+/// of each of its WHEN NOT MATCHED clauses. They are the columns of S.T its
+/// insert column list names, or every one.
 fn prepared(sql: &str) -> (Arc<State>, Box<MergeStatement>, Vec<Vec<ObjectColumn>>) {
     let st = database().snapshot().unwrap();
     let Ok(SqlStatement::Merge(stmt)) = Parser::new(sql).unwrap().sql_statement() else { panic!("not a MERGE: {sql}") };
@@ -152,8 +152,8 @@ fn a_joined_source_is_refused_14_12() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.12 SR12] the source exposes no name
-/// the target is exposed by: of two table names, two correlation names,
-/// or a correlation name and the other's table name, either way.
+/// the target is exposed by. It tests two table names, two correlation
+/// names, and a correlation name and the other's table name, either way.
 #[test]
 fn the_same_exposed_name_is_refused_14_12() {
     for sql in [
@@ -195,8 +195,8 @@ fn the_target_is_not_in_scope_of_insert_values_14_12() {
 
 /// Verifies: [X3.135-1986 §5.7 SR3a; ISO/IEC 9075-2:2023 §14.12 SR16] a
 /// column neither side has, in the ON condition or as a SET clause's
-/// object, is refused; and a set function in a search condition [X3.135-1986
-/// §5.8 SR1].
+/// object, is refused; so are an object written twice [§14.15 SR8] and a
+/// set function in a search condition [X3.135-1986 §5.8 SR1].
 #[test]
 fn undefined_columns_and_set_functions_are_refused_14_12() {
     let undefined = refused_as("S", "MERGE INTO T USING U ON T.K = U.NOPE WHEN MATCHED THEN DELETE");

@@ -1,7 +1,7 @@
 //! \[EXTENSION\] GQL (ISO/IEC 39075:2024), read from the text EXECUTE GQL,
-//! GQL_TABLE or a GQL session gives (graph standard §9): its session and
-//! transaction statements, and procedures of linear statements chained by
-//! NEXT and combined by set operators.
+//! GQL_TABLE or a GQL session gives (graph standard §9). Read here are its
+//! session and transaction statements, and procedures of linear statements
+//! chained by NEXT and combined by set operators.
 //!
 //! No word of GQL is reserved in SQL text, so each is read as its word
 //! where GQL's grammar has it, whether the lexer gives it as a key word or
@@ -178,7 +178,7 @@ impl Parser {
         Ok(GqlTransaction::Start(Some(false)))
     }
 
-    /// A procedure: composite statements, NEXT between each two.
+    /// A procedure. It is composite statements, NEXT between each two.
     pub(super) fn gql_procedure(&mut self) -> Result<GqlProcedure> {
         let mut statements = vec![self.gql_composite()?];
         while self.accept_gql(NEXT) {
@@ -234,8 +234,7 @@ impl Parser {
         Ok(GqlLinear { graph, clauses, result, at })
     }
 
-    /// A value expression and its tokens.
-    /// \[EXTENSION\] A graph's name, read whole: GQL.GRAPH's value.
+    /// \[EXTENSION\] A graph's name, read whole. It is GQL.GRAPH's value.
     ///
     /// # Errors
     ///
@@ -259,6 +258,7 @@ impl Parser {
         Ok(q)
     }
 
+    /// A value expression and its tokens.
     pub(super) fn gql_expression(&mut self) -> Result<GqlExpression> {
         let start = self.token_number();
         let value = self.value_expression()?;

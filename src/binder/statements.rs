@@ -1,4 +1,4 @@
-//! Binding of the statements that use a single table: the updatability of a
+//! Binding of the statements that use a single table. It covers the updatability of a
 //! cursor [X3.135-1986 §8.3 SR4b, §5.25 SR11], single-row SELECT [X3.135-1986
 //! §8.10], and searched and positioned UPDATE and DELETE [X3.135-1986 §8.4,
 //! §8.5, §8.11, §8.12], with the assignment rules they share.
@@ -34,20 +34,20 @@ pub fn updatable(c: &CursorSpecification) -> Option<&QuerySpecification> {
 }
 
 /// [X3.135-1986 §5.25 SR11; ISO/IEC 9075:1992 §7.9 SR12] Whether a `<query
-/// specification>` is updatable as written: (a) no DISTINCT, (b) a select
-/// list of `<column specification>`s only, (c) exactly one `<table
-/// reference>`, (e) no GROUP BY or HAVING. That its table is updatable (c),
+/// specification>` is updatable as written. It needs (a) no DISTINCT, (b) a
+/// select list of `<column specification>`s only, (c) exactly one `<table
+/// reference>`, and (e) no GROUP BY or HAVING. That its table is updatable (c),
 /// and (d) that no subquery of its WHERE clause reads the table it
 /// changes, need the catalog and the bound query (`binder/views.rs`,
-/// `db/cursor.rs`): SQL-86's rule of no subquery at all [X3.135-1986 §5.25
-/// SR11d] is SQL-92's (d).
+/// `db/cursor.rs`). There SQL-86's rule of no subquery at all [X3.135-1986
+/// §5.25 SR11d] is SQL-92's (d).
 pub(super) fn updatable_query(s: &QuerySpecification) -> bool {
     // [X3.135-1986 §5.25 SR4] "*" is a list of <column specification>s.
     !s.distinct && s.select_list.columns_only() && single_ungrouped_table(&s.table_expression)
 }
 
-/// [X3.135-1986 §8.3 SR4b, §5.25 SR11c] Whether the cursor `c` is updatable:
-/// as `updatable` says, and the table its `<from clause>` names is an
+/// [X3.135-1986 §8.3 SR4b, §5.25 SR11c] Whether the cursor `c` is updatable.
+/// It is if `updatable` says so, and the table its `<from clause>` names is an
 /// updatable table, a base table or an updatable view [X3.135-1986 §6.5
 /// SR3], an unqualified name being of `schema`. Returns that table's name.
 pub fn updatable_in(c: &CursorSpecification, catalog: &dyn Catalog, schema: &str) -> Option<QualifiedName> {
@@ -77,7 +77,7 @@ fn single_ungrouped_table(te: &TableExpression) -> bool {
 /// [X3.135-1986 §8.10] the `<query specification>` of a `<select statement>`.
 /// SQL-86's rule that it have no GROUP BY or HAVING, and identify no
 /// grouped view [X3.135-1986 §8.10 SR2], is Entry SQL's alone [ISO/IEC
-/// 9075:1992 §13.5, Leveling Rules]: that it gives one row at most is
+/// 9075:1992 §13.5, Leveling Rules]. That it gives one row at most is
 /// checked as it runs.
 ///
 /// # Errors
@@ -87,8 +87,8 @@ pub fn bind_select(cx: Context<'_>, query: &QuerySpecification) -> Result<Bound>
     bind_query_specification(cx, query, &[])
 }
 
-/// The rule to cite when a value is assigned to a column: the clause that
-/// applies store assignment [ISO/IEC 9075:1992 §9.2] to it.
+/// The rule to cite when a value is assigned to a column. It is the clause
+/// that applies store assignment [ISO/IEC 9075:1992 §9.2] to it.
 #[derive(Clone, Copy)]
 pub struct AssignRule {
     /// The clause and Syntax Rule, cited in full, e.g. "ISO/IEC 9075:1992
@@ -107,7 +107,7 @@ pub const UPDATE_POSITIONED_RULE: AssignRule = AssignRule { rule: "ISO/IEC 9075:
 /// `col`? As `assignable` says. SQL-86's rules that a string be no longer
 /// than the column and only an exact number go to an exact column
 /// [X3.135-1986 §8.7 SR6, §8.11 SR8, §8.12 SR6] are Entry SQL's [ISO/IEC
-/// 9075:1992 §13.8, §13.9, §13.10, Leveling Rules]: a longer string is
+/// 9075:1992 §13.8, §13.9, §13.10, Leveling Rules]. A longer string is
 /// checked as it is stored [§9.2 GR3b].
 ///
 /// # Errors
@@ -133,14 +133,14 @@ pub fn check_assignment(col: &ColumnDesc, t: &DataType, r: AssignRule) -> Result
 /// 9075-2:2023 §4.6.2], a datetime in a datetime of its fields, an
 /// interval in a comparable interval.
 /// \[EXTENSION\] Where either is a type beyond the standard, which SR2
-/// does not speak of (RULES.md D53): a value comparable with the target,
-/// as its kind says, or a character string, if the target's kind takes
+/// does not speak of (RULES.md D53), it takes a value comparable with the
+/// target, as its kind says, or a character string, if the target's kind takes
 /// one (`SqlType::assigns_text`). [ISO/IEC 9075-2:2023 §9.2 SR6a, SR6b]
 /// An array in an array whose element type its elements are assignable
 /// to, a multiset in a multiset so [§4.12.4], a row in a row of its
 /// degree, field by field. [§4.9.5, §4.13, §9.2
 /// SR3] A distinct type's value in a site of it, or of its source type
-/// alone; in a site of it, a value of it, or one its function from its
+/// alone. In a site of it goes a value of it, or one its function from its
 /// source takes, implicitly invocable (`distinct_assignable`). [ISO/IEC
 /// 9075-14:2006 draft §10.2 SR1b] An XML value in an XML site alone, an
 /// UNTYPED one's of an UNTYPED type.
@@ -197,9 +197,9 @@ pub(crate) fn assignable(target: &DataType, t: &DataType) -> bool {
 }
 
 /// [ISO/IEC 9075-2:2023 §4.9.5, §4.13, §9.2 SR3] Whether a value of `t` is
-/// assigned to a site of `target`, if either is a distinct type: one of
-/// the distinct type alone, as it has no subtype; or by an appropriate
-/// user-defined cast function. Its function from its source is one if the
+/// assigned to a site of `target`, if either is a distinct type. It is if
+/// it is of the distinct type alone, as it has no subtype, or by an
+/// appropriate user-defined cast function. Its function from its source is one if the
 /// source's designator is in `t`'s type precedence list [§9.7] and `t` is
 /// assignable to the source, its parameter [§9.18]; its function to its
 /// source is one if `target` is its source, the function's result type.
@@ -260,7 +260,7 @@ impl WriteKind {
 pub struct BoundWrite {
     /// The table or view the statement names.
     pub named: QualifiedName,
-    /// The object table: it, or the base table of the updatable view
+    /// The object table, it or the base table of the updatable view
     /// [X3.135-1986 §6.5 GR2].
     pub table: QualifiedName,
     /// Its description.
@@ -273,7 +273,7 @@ pub struct BoundWrite {
     /// [ISO/IEC 9075:1992 §11.19 GR11] The views WITH CHECK OPTION it
     /// spans, which every updated row is checked against.
     pub checks: Vec<ViewCheck>,
-    /// The authorization identifier it runs under: CURRENT_USER, which a
+    /// The authorization identifier it runs under. It is CURRENT_USER, which a
     /// default of its referential actions may be [ISO/IEC 9075:1992 §11.5
     /// GR1c].
     pub auth: String,
@@ -281,8 +281,8 @@ pub struct BoundWrite {
     /// table, by its position, its generation expression bound over the row.
     pub generated: Vec<(usize, Expr)>,
     /// [ISO/IEC 9075-2:2023 §15.8 GR9, §15.14 GR12] Of a statement FOR
-    /// PORTION OF a period, over the old row: the end of its part before
-    /// the portion and the start of its part after, each null if none.
+    /// PORTION OF a period, over the old row. They are the end of its part
+    /// before the portion and the start of its part after, each null if none.
     pub portion: Option<super::portion::Pieces>,
 }
 
@@ -294,8 +294,8 @@ impl BoundWrite {
 }
 
 /// The `<set clause>`s of an UPDATE [X3.135-1986 §8.11, §8.12] on the one
-/// table of `binder`: each column's position and new value (`None` is NULL),
-/// in the order written.
+/// table of `binder`. They give each column's position and new value
+/// (`None` is NULL), in the order written.
 fn bind_set_clauses(binder: &Binder<'_>, kind: WriteKind, set: &[SetClause]) -> Result<Vec<(usize, Option<Expr>)>> {
     let rules = match kind {
         WriteKind::UpdatePositioned => SetRules {
@@ -314,8 +314,8 @@ fn bind_set_clauses(binder: &Binder<'_>, kind: WriteKind, set: &[SetClause]) -> 
 }
 
 /// The `<set clause list>` `set` on the one table of `binder`, each clause
-/// bound after those before it: of a `<mutated set clause>` of a column an
-/// earlier one sets, that one deleted [ISO/IEC 9075-2:2023 §14.15 SR7c ii].
+/// bound after those before it. Of a `<mutated set clause>` of a column an
+/// earlier one sets, that one is deleted [ISO/IEC 9075-2:2023 §14.15 SR7c ii].
 pub(super) fn bind_set_list(binder: &Binder<'_>, set: &[SetClause], rules: &SetRules) -> Result<Vec<(usize, Option<Expr>)>> {
     let mut done: Vec<(usize, Option<Expr>)> = Vec::new();
     let mut mutated: Vec<usize> = Vec::new();
@@ -330,8 +330,8 @@ pub(super) fn bind_set_list(binder: &Binder<'_>, set: &[SetClause], rules: &SetR
     Ok(done)
 }
 
-/// The rules a `<set clause>` cites: of a set function in its value, of its
-/// object column, and of the assignment.
+/// The rules a `<set clause>` cites. They are of a set function in its
+/// value, of its object column, and of the assignment.
 pub(super) struct SetRules {
     /// The message of a set function in a value, its rule first.
     pub(super) set_function: &'static str,
@@ -342,8 +342,8 @@ pub(super) struct SetRules {
 }
 
 /// One `<set clause>` `sc`, after the clauses `done`, of which those of
-/// the columns at `mutated` are mutated set clauses: its object column's
-/// position in the row of the table changed, and its new value.
+/// the columns at `mutated` are mutated set clauses. It gives its object
+/// column's position in the row of the table changed, and its new value.
 fn bind_set_clause(
     binder: &Binder<'_>,
     sc: &SetClause,
@@ -379,12 +379,12 @@ fn bind_set_clause(
         return Ok((position, Some(binder.mutated_value((sc, at, &col.data_type), &current, rules.set_function)?)));
     }
     let value = match &sc.value {
-        // NULL: SQL-86 refuses it for a NOT NULL column [X3.135-1986 §8.11
+        // SQL-86 refuses NULL for a NOT NULL column [X3.135-1986 §8.11
         // SR8a, §8.12 SR6a]; SQL-92 has no such rule, NOT NULL being a CHECK
         // constraint [ISO/IEC 9075:1992 §11.4 SR9a], checked as the statement
         // ends [§4.10].
         UpdateSource::Null => None,
-        // [ISO/IEC 9075:1992 §13.9 GR5] DEFAULT: the default of the column,
+        // [ISO/IEC 9075:1992 §13.9 GR5] DEFAULT is the default of the column,
         // of the base table if it is a view's [§11.5 GR2].
         // [ISO/IEC 9075-2:2023 §11.5 GR3a] of an identity column, unassigned,
         // so given its generator's next value [§15.14 GR7a]; of a generated
@@ -409,9 +409,9 @@ fn bind_set_clause(
 }
 
 /// [ISO/IEC 9075-2:2023 §14.15 SR3, SR5] That `sc` may set the column
-/// `base` of `table`: not its self-referencing column, nor a system-time
-/// period column, and of a generated column, or an identity column always
-/// generated, only to DEFAULT.
+/// `base` of `table`. It is not its self-referencing column, nor a
+/// system-time period column. A generated column, or an identity column
+/// always generated, it may set only to DEFAULT.
 fn settable(table: &TableDesc, base: Option<&ColumnDesc>, sc: &SetClause) -> Result<()> {
     // [ISO/IEC 9075-2:2023 §14.15 SR3] no self-referencing column set.
     if let Some(typed) = &table.typed
@@ -452,7 +452,7 @@ fn settable(table: &TableDesc, base: Option<&ColumnDesc>, sc: &SetClause) -> Res
 pub fn bind_write(
     cx: Context<'_>,
     kind: WriteKind,
-    // [ISO/IEC 9075-2:2023 §14.9 SR8, §14.14 SR8] ONLY of a table that is
+    // [ISO/IEC 9075-2:2023 §14.9 GR6a, §14.14 GR5a] ONLY of a table that is
     // not typed is the table's name alone; of a typed table, its own rows,
     // which are all this binds (`bind_member_write` binds a subtable's).
     (table, only): (&TableName, bool),
@@ -462,8 +462,8 @@ pub fn bind_write(
     bind_searched_write(cx, kind, (table, only, None), set, where_clause)
 }
 
-/// The table a searched UPDATE or DELETE changes: its name, whether ONLY
-/// is written, and FOR PORTION OF, if written.
+/// The table a searched UPDATE or DELETE changes. It is its name, whether
+/// ONLY is written, and FOR PORTION OF, if written.
 pub type SearchedTarget<'a> = (&'a TableName, bool, Option<&'a Portion>);
 
 /// `bind_write` of a searched UPDATE or DELETE FOR `portion` of a period
@@ -488,11 +488,11 @@ pub fn bind_searched_write(
     Ok(w)
 }
 
-/// [ISO/IEC 9075-2:2023 §14.9 GR4, §14.14 GR6; §15.7, §15.13] The UPDATE
+/// [ISO/IEC 9075-2:2023 §14.9 GR6b, §14.14 GR5b; §15.8, §15.14] The UPDATE
 /// or DELETE of a typed table `table`, named without ONLY, as it changes
-/// the rows of its proper subtable `member`: their superrows in it, read
-/// and written by its columns and privileges, which are the member's first
-/// columns, the rows the member's own.
+/// the rows of its proper subtable `member`. It changes their superrows in
+/// it, read and written by its columns and privileges, which are the
+/// member's first columns, the rows the member's own.
 ///
 /// # Errors
 ///
@@ -522,7 +522,7 @@ fn bind_write_of(
     let desc = &target.named;
     let portioned = portion.map(|p| Portioned::of((desc, table), (kind, p), set, where_clause)).transpose()?;
     let (set, where_clause) = portioned.as_ref().map_or((set, where_clause), |p| (p.set.as_slice(), Some(&p.cond)));
-    // SR1 of each clause: DELETE, or UPDATE on each object column.
+    // SR1 of each clause needs DELETE, or UPDATE on each object column.
     let needed = match kind {
         WriteKind::DeleteSearched | WriteKind::DeletePositioned => Actions { delete: true, ..Actions::default() },
         WriteKind::UpdateSearched | WriteKind::UpdatePositioned => {

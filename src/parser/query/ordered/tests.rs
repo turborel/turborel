@@ -1,3 +1,7 @@
+//! Unit tests of the clauses after a `<query expression body>` [ISO/IEC
+//! 9075-2:2023 §7.17]. They are ORDER BY, OFFSET and FETCH FIRST, and each
+//! form of their counts.
+
 use super::*;
 use crate::ast::{CursorSpecification, Literal, ValueExpression, ValueSpecification};
 use crate::error::Code;
@@ -19,9 +23,9 @@ fn literal(c: &RowCount) -> i128 {
     d.units
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17] each clause alone and all three:
-/// OFFSET of ROW or ROWS, FETCH FIRST or NEXT, of a count or none, ONLY,
-/// WITH TIES or PERCENT, each where it is written.
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17] each clause alone and
+/// all three. OFFSET is of ROW or ROWS, FETCH FIRST or NEXT, of a count or
+/// none, ONLY, WITH TIES or PERCENT, each where it is written.
 #[test]
 fn each_clause_after_a_query_expression_body_7_17() {
     let o = ordered("SELECT A FROM T ORDER BY A OFFSET 2 ROWS FETCH FIRST 3 ROWS ONLY");
@@ -39,9 +43,9 @@ fn each_clause_after_a_query_expression_body_7_17() {
     assert!(parsed("SELECT A FROM T").unwrap().query.ordered().is_none());
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17, §6.4] a count is a literal,
-/// signed too, a parameter name, or [EXTENSION] a `?`; anything else, a
-/// syntax error; the clauses in their order only.
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17, §6.4] a count is a
+/// literal, signed too, a parameter name, or [EXTENSION] a `?`. Anything
+/// else is a syntax error. The clauses are read in their order only.
 #[test]
 fn a_count_is_a_simple_value_specification_6_4() {
     assert_eq!(ordered("SELECT A FROM T OFFSET -1 ROWS").offset.as_ref().map(literal), Some(-1));
@@ -62,10 +66,10 @@ fn a_count_is_a_simple_value_specification_6_4() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17] the clauses of a query primary in
-/// parentheses, of a subquery and of a WITH clause's body; OFFSET, which
-/// SQL-92 does not reserve, a correlation name or a column's name where no
-/// count and ROW or ROWS follow it.
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17] the clauses of a query
+/// primary in parentheses, of a subquery and of a WITH clause's body.
+/// OFFSET, which SQL-92 does not reserve, is a correlation name or a
+/// column's name where no count and ROW or ROWS follow it.
 #[test]
 fn the_clauses_where_a_query_expression_is_7_17() {
     let o = ordered("(SELECT A FROM T ORDER BY A FETCH FIRST 1 ROW ONLY) UNION (SELECT A FROM T OFFSET 1 ROW) ORDER BY 1");

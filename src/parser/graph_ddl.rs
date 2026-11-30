@@ -5,12 +5,15 @@
 //! ```text
 //! <create property graph statement> ::=
 //!     CREATE [ OR REPLACE ] PROPERTY GRAPH [ IF NOT EXISTS ] <property graph name>
-//!       VERTEX TABLES ( <element table definition> [ { , <element table definition> }... ] )
-//!       [ EDGE TABLES ( <element table definition> [ { , <element table definition> }... ] ) ]
+//!       VERTEX TABLES ( <vertex table definition> [ { , <vertex table definition> }... ] )
+//!       [ EDGE TABLES ( <edge table definition> [ { , <edge table definition> }... ] ) ]
 //!       [ OPTIONS ( { ENFORCED | TRUSTED } MODE ) ] [ WITH INVOKER RIGHTS ]
-//! <element table definition> ::= <table name> [ AS <element table alias> ]
+//! <vertex table definition> ::= <table name> [ AS <element table alias> ]
 //!     [ KEY ( <column name list> ) ]
-//!     [ UNDIRECTED ] [ SOURCE <endpoint> DESTINATION <endpoint> ]   -- of an edge
+//!     [ <label and properties>... | <element table properties> ]
+//! <edge table definition> ::= <table name> [ AS <element table alias> ]
+//!     [ KEY ( <column name list> ) ]
+//!     [ UNDIRECTED ] SOURCE <endpoint> DESTINATION <endpoint>
 //!     [ <label and properties>... | <element table properties> ]
 //! <endpoint> ::= KEY ( <column name list> ) REFERENCES <element table alias> [ ( <column name list> ) ]
 //!     | <element table alias>
@@ -19,7 +22,8 @@
 //!     | PROPERTIES ARE ALL COLUMNS [ EXCEPT ( <column name list> ) ]
 //!     | PROPERTIES ( <value expression> [ AS <property name> ] [ { , ... }... ] )
 //! <alter property graph statement> ::= ALTER PROPERTY GRAPH <property graph name>
-//!     { ADD { VERTEX | EDGE } TABLES ( <element table definition> [ { , ... }... ] )
+//!     { ADD VERTEX TABLES ( <vertex table definition> [ { , ... }... ] )
+//!     | ADD EDGE TABLES ( <edge table definition> [ { , ... }... ] )
 //!     | DROP { VERTEX | EDGE } TABLES ( <element table alias> [ { , ... }... ] ) [ <drop behavior> ]
 //!     | ALTER { VERTEX | EDGE } TABLE <element table alias> <alter element table action>
 //!     | COMPILE }
@@ -110,7 +114,7 @@ impl Parser {
         word(n, PROPERTY) && word(n.saturating_add(1), GRAPH)
     }
 
-    /// Whether a statement of property graphs begins here: CREATE \[OR
+    /// Whether a statement of property graphs begins here. One begins with CREATE \[OR
     /// REPLACE\], ALTER or DROP, then PROPERTY GRAPH.
     pub(super) fn next_is_graph(&self) -> bool {
         let replace = self.next_is_kw(kw::OR) && matches!(self.peek_at(2), Tok::Identifier(s) if s == REPLACE) && self.graph_at(3);
@@ -181,7 +185,7 @@ impl Parser {
     }
 
     /// \[EXTENSION\] [GS §11.3] After AS, VERTICES FROM ( `<query>` ) ...
-    /// \[, ...\] \[EDGES FROM ( `<query>` ) ... \[, ...\]\]: element tables of
+    /// \[, ...\] \[EDGES FROM ( `<query>` ) ... \[, ...\]\]. These are element tables of
     /// queries' rows, each as an element table of VERTEX or EDGE TABLES is
     /// written but for its query in place of a table's name.
     fn derived_elements(&mut self) -> Result<(Vec<ElementDefinition>, Vec<ElementDefinition>)> {
@@ -226,7 +230,8 @@ impl Parser {
         Ok(Some(mode))
     }
 
-    /// ( `<element table definition>` \[{, ...}...\] ), of edges if `edges`.
+    /// ( `<vertex table definition>` \[{, ...}...\] ), or of `<edge table
+    /// definition>`s if `edges`.
     fn element_list(&mut self, edges: bool) -> Result<Vec<ElementDefinition>> {
         self.expect_delim(delim::LEFT_PAREN)?;
         let mut all = vec![self.element_definition(edges)?];
@@ -237,7 +242,7 @@ impl Parser {
         Ok(all)
     }
 
-    /// `<element table definition>`, of an edge if `edge`.
+    /// `<vertex table definition>`, or `<edge table definition>` if `edge`.
     fn element_definition(&mut self, edge: bool) -> Result<ElementDefinition> {
         let at = self.here();
         let query = self.element_query()?;
@@ -262,7 +267,7 @@ impl Parser {
     }
 
     /// \[EXTENSION\] [GS §11.3] ( `<query expression>` ), of an element
-    /// table of its rows, if next: its text.
+    /// table of its rows, if next. The result is its text.
     fn element_query(&mut self) -> Result<Option<String>> {
         if !self.accept_delim(delim::LEFT_PAREN) {
             return Ok(None);
@@ -289,9 +294,9 @@ impl Parser {
         Ok(EndpointDefinition { key, vertex, references })
     }
 
-    /// The `<label and properties>` of an element table: those written, or
-    /// one of the default label of `<element table properties>` alone; none
-    /// if neither is.
+    /// The `<label and properties>` of an element table. These are those
+    /// written; or, if `<element table properties>` alone is written, one
+    /// default label with them; or none.
     fn labels_and_properties(&mut self) -> Result<Vec<LabelDefinition>> {
         let mut labels = Vec::new();
         while let Some(label) = self.label_and_properties()? {
@@ -351,7 +356,7 @@ impl Parser {
         Ok(all)
     }
 
-    /// `<derived property>`: a column alone is named after it.
+    /// `<derived property>`. A column alone is named after it.
     fn derived_property(&mut self) -> Result<DerivedProperty> {
         let at = self.here();
         let ends = matches!(self.peek_at(1), Tok::Delimiter(d) if *d == delim::COMMA || *d == delim::RIGHT_PAREN);
@@ -387,7 +392,7 @@ impl Parser {
         Ok(AlterGraphAction::Element { edge, alias, action: self.element_action()? })
     }
 
-    /// VERTEX or EDGE: whether EDGE.
+    /// VERTEX or EDGE, and whether it is EDGE.
     fn vertex_or_edge(&mut self) -> Result<bool> {
         if self.accept_word(EDGE) {
             return Ok(true);

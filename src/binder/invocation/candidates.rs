@@ -1,12 +1,13 @@
 //! [ISO/IEC 9075-2:2023 §9.18 SR5f, SR6, SR10, §9.6] The functions of a
 //! name in a schema, the possibly candidate routines of a `<routine
-//! invocation>`: the SQL-invoked functions of an SQL routine body (Feature
-//! T321) and the two each distinct type's definition makes [§11.51 GR2];
-//! and of those, overloads of one name (Feature T341), the one a call
+//! invocation>`. They are the SQL-invoked functions of an SQL routine body (Feature
+//! T321), the two each distinct type's definition makes [§11.51 GR2], and
+//! the constructor function of each instantiable structured type [§11.51
+//! GR3c]; and of those, overloads of one name (Feature T341), the one a call
 //! invokes, by the types of its arguments (RULES.md D74).
 //!
 //! A definition's invocations are of the routines it invoked as it was
-//! defined [§4.35.2] (RULES.md D73): bound again, its candidates are those
+//! defined [§4.35.2] (RULES.md D73). Bound again, its candidates are those
 //! of its horizon, held or not, as no other is a subject routine of it.
 
 use super::super::{Binder, rule};
@@ -16,7 +17,7 @@ use crate::error::{Code, Result, SqlError};
 use crate::value::DataType;
 use crate::value::precedence::{subject_routines, takes, told_apart};
 
-/// A function of a name in a schema: an SQL-invoked function of an SQL
+/// A function of a name in a schema. It is an SQL-invoked function of an SQL
 /// routine body, or one of a distinct type's.
 #[derive(Debug, Clone, Copy)]
 pub enum Candidate<'a> {
@@ -24,7 +25,7 @@ pub enum Candidate<'a> {
     Sql(&'a SqlRoutineDesc),
     /// FNUDT or FNSDT of a distinct type.
     Cast(&'a UserTypeDesc, Routine),
-    /// [ISO/IEC 9075-2:2023 §11.51 GR3] The constructor function of an
+    /// [ISO/IEC 9075-2:2023 §11.51 GR3c] The constructor function of an
     /// instantiable structured type, of no parameter.
     Constructor(&'a StructuredDesc),
 }
@@ -62,9 +63,9 @@ impl Candidate<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §9.18 SR6, §12.3] Whether `who` holds EXECUTE
-    /// on it in `db`: a cell enabling the owner of its schema does [§11.60
-    /// GR1]; another if it was granted an identifier the cell enables or
-    /// PUBLIC \[§4.42.4\].
+    /// on it in `db`. A cell enabling the owner of its schema does [§11.60
+    /// GR1]. Another does if it was granted an identifier the cell enables,
+    /// or PUBLIC \[§4.42.4\].
     pub fn executable(&self, db: &State, who: Who<'_>) -> bool {
         match self {
             Candidate::Sql(r) => who.includes(owner_of(&*db.catalog, &r.name.auth)) || held(db, r, who),
@@ -77,9 +78,8 @@ impl Candidate<'_> {
 }
 
 /// [ISO/IEC 9075-2:2023 §12.3; ISO/IEC 9075-4:2006 draft §8.1 SR1] Whether
-/// `who` holds EXECUTE on the routine `r` as granted, not as its owner: on
-/// its module, if it is of one, the routines of a module invoked with the
-/// privilege on the module alone.
+/// `who` holds EXECUTE on the routine `r` as granted, not as its owner. A
+/// routine of a module is invoked with the privilege on its module alone.
 pub fn held(db: &State, r: &SqlRoutineDesc, who: Who<'_>) -> bool {
     match r.module_name() {
         Some(m) => db.catalog.module(&m).is_some_and(|m| m.execute_of(who).0),
@@ -96,11 +96,11 @@ pub fn grantably_held(db: &State, r: &SqlRoutineDesc, who: Who<'_>) -> bool {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §9.18 SR5f] The functions named `name`: its
+/// [ISO/IEC 9075-2:2023 §9.18 SR5f] The functions named `name`. They are its
 /// schema's SQL-invoked functions of the name, then its distinct types'.
 pub fn functions_named<'a>(db: &'a State, name: &QualifiedName) -> Vec<Candidate<'a>> {
-    // [§10.4 SR] An SQL-invoked method is invoked by a method invocation
-    // alone, never by a routine invocation.
+    // [§9.18 SR5f] An SQL-invoked method is invoked by a method invocation
+    // alone, never by a routine invocation of a regular function.
     let mut found: Vec<Candidate<'a>> = db
         .catalog
         .routines_named(name)
@@ -120,7 +120,7 @@ pub fn functions_named<'a>(db: &'a State, name: &QualifiedName) -> Vec<Candidate
 
 /// [ISO/IEC 9075-2:2023 §11.60 SR20b] The function of `name` that a
 /// function of it whose parameters are of the types `parameters` would
-/// not be told apart from, if any: as an invocation of arguments of those
+/// not be told apart from, if any, as an invocation of arguments of those
 /// types would have both as subject routines.
 pub fn alike<'a>(db: &'a State, name: &QualifiedName, parameters: &[DataType]) -> Option<Candidate<'a>> {
     let others = functions_named(db, name);
@@ -138,7 +138,7 @@ pub fn alike<'a>(db: &'a State, name: &QualifiedName, parameters: &[DataType]) -
     other.and_then(|&i| others.get(i).copied())
 }
 
-/// The types of arguments `args`, as messages show them: `?` of each
+/// The types of arguments `args`, as messages show them, with `?` of each
 /// `<dynamic parameter specification>`.
 pub(in crate::binder) fn shown_types(args: &[Option<DataType>]) -> String {
     args.iter().map(|a| a.as_ref().map_or_else(|| "?".to_owned(), ToString::to_string)).collect::<Vec<_>>().join(", ")
@@ -156,16 +156,16 @@ pub(in crate::binder) enum Chosen<'a> {
 }
 
 impl Binder<'_> {
-    /// The subject routines its invocations are of, a definition's fixed
-    /// as it was defined [§4.35.2]; none of a statement's: of a triggered
-    /// action or a procedure's body, its statements' horizon.
+    /// The specific names a definition's invocations are fixed to, as it was
+    /// defined [§4.35.2]. None of a statement's own. Of a triggered action or
+    /// a procedure's body, the horizon its parameters carry.
     pub(in crate::binder) fn subjects(&self) -> Option<&[QualifiedName]> {
         if self.params.horizoned() { self.params.horizon() } else { self.horizon }.subjects()
     }
 
     /// [ISO/IEC 9075-2:2023 §9.18 SR6, SR10d, SR10h iv; §9.6] Of `named`,
     /// the functions of the name `shown`, the one an invocation with
-    /// arguments of the types `args` invokes: of those that take them on
+    /// arguments of the types `args` invokes. It is, of those that take them on
     /// which the statement's authorization identifier holds EXECUTE, the
     /// one subject routine. Of a definition, of those it invoked as it was
     /// defined (`subjects`), held or not.
@@ -222,8 +222,9 @@ impl Binder<'_> {
         }
     }
 
-    /// `c`, the one subject routine: of a definition, one the statement's
-    /// authorization identifier holds EXECUTE on.
+    /// `c`, the one subject routine, if the statement's authorization
+    /// identifier holds EXECUTE on it. Only a definition's may be one it
+    /// does not hold.
     ///
     /// # Errors
     ///
@@ -238,8 +239,8 @@ impl Binder<'_> {
     }
 
     /// That each routine of specific names `fixed`, a definition's subject
-    /// routines, is there: one dropped is dropped with what invokes it, or
-    /// not at all [§11.62 SR4c, GR1], so a definition without it binds no
+    /// routines, is there. One dropped is dropped with what invokes it, or
+    /// not at all [§11.62 SR4c, GR1]. So a definition without it binds no
     /// more, never to another function of its name.
     ///
     /// # Errors
@@ -251,6 +252,12 @@ impl Binder<'_> {
                 || self.db.catalog.user_types().into_iter().any(|t| {
                     t.name.auth == s.auth && [Routine::ToDistinct, Routine::ToSource].iter().any(|w| t.routine(*w).specific == s.ident)
                 })
+                || self
+                    .db
+                    .catalog
+                    .structured_types()
+                    .into_iter()
+                    .any(|t| t.name.auth == s.auth && t.constructor.as_ref().is_some_and(|c| c.specific == s.ident))
         };
         match fixed.iter().find(|s| !there(s)) {
             Some(gone) => Err(rule(format!("[ISO/IEC 9075-2:2023 §11.62 GR1] the routine of specific name {gone} it invokes is dropped"))),

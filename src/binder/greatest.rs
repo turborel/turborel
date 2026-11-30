@@ -1,5 +1,5 @@
-//! GREATEST and LEAST bound [ISO/IEC 9075-2:2023 §6.15]: their arguments
-//! each cast to the type of all, ordered under the collation of all.
+//! GREATEST and LEAST bound [ISO/IEC 9075-2:2023 §6.15]. Each argument is
+//! cast to the type of all, and they are ordered under the collation of all.
 
 use std::sync::Arc;
 
@@ -13,10 +13,11 @@ use crate::value::DataType;
 
 impl Binder<'_> {
     /// [ISO/IEC 9075-2:2023 §6.15] GREATEST, if `greatest`, else LEAST, of
-    /// `args`, two at least: of the type of all [SR6], each argument cast
-    /// to it [SR7], ordered under the collation of all [§9.14 SR1h, §9.15].
-    /// \[EXTENSION\] A `?` takes the first argument's type, as one of
-    /// COALESCE does [ISO/IEC 9075:1992 §17.6 GR5j]; the first none.
+    /// `args`, two at least. The result is of the type of all [SR6], each
+    /// argument cast to it [SR7], and ordered under the collation of all
+    /// [§9.14 SR1h, §9.15]. \[EXTENSION\] A `?` takes the first argument's
+    /// type, as one of COALESCE does [ISO/IEC 9075:1992 §17.6 GR5j]. A `?`
+    /// first takes none.
     ///
     /// # Errors
     ///
@@ -34,7 +35,7 @@ impl Binder<'_> {
                 written.join(", ")
             ))
         })?;
-        // [SR5] each an operand of an ordering operation [§9.14].
+        // [SR5] Each is an operand of an ordering operation [§9.14].
         types.iter().try_for_each(|t| super::composite::ordering_operand(self.db, t, name))?;
         let collation = if result.is_character() {
             let derived = args.iter().map(|v| self.derived(v)).collect::<Result<Vec<_>>>()?;
@@ -42,7 +43,7 @@ impl Binder<'_> {
         } else {
             None
         };
-        // [§9.14] of a structured type, by its ordering's key.
+        // [§9.14] A structured type is ordered by its ordering's key.
         let exprs = bound
             .into_iter()
             .map(|(e, t)| super::structured::keyed_operand(self.context(), (brought(e, &t, result.clone()), &result), name))

@@ -5,10 +5,11 @@
 //! definition makes (ID048).
 
 use turborel::db::{Completion, Session};
+use turborel::error::Code;
 use turborel::params::Params;
 use turborel::value::{DataType, Decimal, Spelled, Value};
 
-use crate::common::{dynamic_host, money, rows, run_with as run, set_text as text};
+use crate::common::{code_with as code, dynamic_host, money, rows, run_with as run, set_text as text};
 
 /// The exact number `n` of scale `scale`.
 fn exact(n: i128, scale: u32) -> Value {
@@ -64,6 +65,8 @@ fn a_prepared_parameter_of_a_distinct_type_20_7() {
 /// 17, USER_DEFINED_TYPE_CODE 1, and its name in USER_DEFINED_TYPE_CATALOG,
 /// _SCHEMA and _NAME. Such an item is not valid, so a FETCH into it fails
 /// (07002) and a USING of it (07001), until it is set to its source type.
+/// [§20.5 SR3a] SET DESCRIPTOR does not set USER_DEFINED_TYPE_CODE
+/// (SQLCODE -103), the regression test of a list that left it out.
 #[test]
 fn an_item_described_as_of_a_distinct_type_20_10() {
     let (_db, a) = filled();
@@ -79,6 +82,7 @@ fn an_item_described_as_of_a_distinct_type_20_10() {
     assert_eq!([field("TYPE", "N"), field("USER_DEFINED_TYPE_CODE", "N")], ["17", "1"]);
     let named = ["USER_DEFINED_TYPE_CATALOG", "USER_DEFINED_TYPE_SCHEMA", "USER_DEFINED_TYPE_NAME"].map(|f| field(f, "TXT"));
     assert_eq!(named, ["TURBOREL", "A", "MONEY"]);
+    assert_eq!(code(&a, "SET DESCRIPTOR 'D' VALUE 2 USER_DEFINED_TYPE_CODE = 0", &mut p), Code::SyntaxRule);
     a.declare_cursor("DECLARE R CURSOR FOR Q").unwrap();
     run(&a, "OPEN R", &mut p).unwrap();
     assert_eq!(run(&a, "FETCH R INTO SQL DESCRIPTOR 'D'", &mut p), Err("07002".to_owned()));

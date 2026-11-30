@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The rows of several queries, UNION ALL, aggregated by
-//! one set function: a subquery of one row and one column, as XMLMAP
+//! one set function. It is a subquery of one row and one column, as XMLMAP
 //! makes its data of the tables of a schema or a catalog (RULES.md D106).
 
 use std::cell::RefCell;
@@ -15,7 +15,7 @@ use crate::logical::{Expr, LogicalPlan, SetOp};
 use crate::value::DataType;
 
 /// What a set function of the rows of a query is, made of the query's
-/// columns: the function, its argument, its label, and its result's type.
+/// columns. It is the function, its argument, its label, and its result's type.
 pub(in crate::binder) type RowsAggregate = (AggregateRef, Expr, String, DataType);
 
 /// Of the `n`th of a union's queries, of its columns, the expressions it
@@ -24,12 +24,12 @@ pub(in crate::binder) type MakeBranch<'m> = dyn FnMut(usize, &[OutColumn]) -> Re
 
 impl Binder<'_> {
     /// \[EXTENSION\] The rows of `queries`, each bound for `purpose` as a
-    /// subquery of this query in `scope`, and kept, projected by the expressions `make`
-    /// gives of its columns, if it gives any; then the rows of all those
-    /// kept, one query's after another's, UNION ALL, aggregated by the set
-    /// function `aggregate` makes: a subquery of one row and one column,
-    /// its outer references made as they are bound (XMLMAP, RULES.md D106);
-    /// none if no query is kept.
+    /// subquery of this query in `scope`, and kept, projected by the
+    /// expressions `make` gives of its columns, if it gives any. Then the
+    /// rows of all those kept, one query's after another's, UNION ALL,
+    /// aggregated by the set function `aggregate` makes. That is a subquery
+    /// of one row and one column, its outer references made as they are
+    /// bound (XMLMAP, RULES.md D106). None if no query is kept.
     pub(in crate::binder) fn aggregated_union(
         &self,
         (queries, purpose): (&[ast::Subquery], Purpose),
@@ -53,7 +53,7 @@ impl Binder<'_> {
 }
 
 /// `plans`, in order, UNION ALL, of their rows one plan's after
-/// another's: paired as a balanced tree, so the plan of many is not deep.
+/// another's. They are paired as a balanced tree, so the plan of many is not deep.
 fn appended(mut plans: Vec<LogicalPlan>) -> Option<LogicalPlan> {
     while plans.len() > 1 {
         let mut pairs = Vec::with_capacity(plans.len().div_ceil(2));

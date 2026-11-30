@@ -1,15 +1,15 @@
 //! \[EXTENSION\] Abstract syntax of GQL (ISO/IEC 39075:2024), the second
-//! host language of the property graph implementation standard (§9): its
-//! session and transaction statements, and the procedures its queries and
-//! data-modifying statements make, linear blocks chained by NEXT and
-//! combined by UNION, EXCEPT, INTERSECT and OTHERWISE.
+//! host language of the property graph implementation standard [GS §9]. It
+//! covers its session and transaction statements, and the procedures its
+//! queries and data-modifying statements make. These are linear blocks
+//! chained by NEXT and combined by UNION, EXCEPT, INTERSECT and OTHERWISE.
 //!
 //! A clause's MATCH pattern is GPML's, `GraphPattern`, as GRAPH_TABLE's
 //! is. Each value expression and condition keeps, beside its tree, the
-//! tokens of the GQL text it was read from (`GqlSpan`): the lowering to
+//! tokens of the GQL text it was read from (`GqlSpan`). The lowering to
 //! SQL (`binder/gql.rs`) writes it again from them, its variables
 //! replaced by the columns of the binding table. The graph type
-//! definitions of Mode C (§4.3) are in `gql/types.rs`.
+//! definitions of Mode C [GS §4.3] are in `gql/types.rs`.
 
 mod types;
 
@@ -17,8 +17,8 @@ pub use types::{EdgeTypeDefinition, GqlGraphDefinition, GraphTypeDefinition, Gra
 
 use super::{GraphPattern, PathPattern, SearchCondition, TableName, ValueExpression};
 
-/// The tokens of a GQL text an expression was read from: from `start`
-/// up to `end`, token numbers of the text as the lexer gives it.
+/// The tokens of a GQL text an expression was read from. They run from
+/// `start` up to `end`, token numbers of the text as the lexer gives it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GqlSpan {
     /// Its first token.
@@ -45,8 +45,8 @@ pub struct GqlCondition {
     pub span: GqlSpan,
 }
 
-/// \[EXTENSION\] A GQL request: a session or transaction statement, or a
-/// procedure of queries and data-modifying statements.
+/// \[EXTENSION\] A GQL request. It is a session or transaction statement,
+/// or a procedure of queries and data-modifying statements.
 #[derive(Debug, Clone)]
 pub enum GqlRequest {
     /// A `<session activity>`.
@@ -66,7 +66,7 @@ pub enum GqlSession {
     SetGraph(TableName),
     /// SESSION SET TIME ZONE `<character string literal>`.
     SetTimeZone(String),
-    /// SESSION RESET \[ALL | SCHEMA | \[PROPERTY\] GRAPH | TIME ZONE\]:
+    /// SESSION RESET \[ALL | SCHEMA | \[PROPERTY\] GRAPH | TIME ZONE\]. It holds
     /// what it resets, all if none.
     Reset(Option<GqlReset>),
     /// SESSION CLOSE.
@@ -87,8 +87,8 @@ pub enum GqlReset {
 /// \[EXTENSION\] GQL's transaction statements.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GqlTransaction {
-    /// START TRANSACTION \[READ ONLY | READ WRITE\]: whether READ ONLY,
-    /// if written.
+    /// START TRANSACTION \[READ ONLY | READ WRITE\]. It holds whether READ
+    /// ONLY, if written.
     Start(Option<bool>),
     /// COMMIT \[WORK\].
     Commit,
@@ -96,15 +96,15 @@ pub enum GqlTransaction {
     Rollback,
 }
 
-/// \[EXTENSION\] A procedure: composite statements chained by NEXT, each
-/// reading the table the one before returned [P2 §5.1].
+/// \[EXTENSION\] A procedure. It is composite statements chained by NEXT,
+/// each reading the table the one before returned [P2 §5.1].
 #[derive(Debug, Clone)]
 pub struct GqlProcedure {
     /// The statements, in order, one at least.
     pub statements: Vec<GqlComposite>,
 }
 
-/// A composite query statement: linear statements combined by set
+/// A composite query statement. It is linear statements combined by set
 /// operators, left to right.
 #[derive(Debug, Clone)]
 pub struct GqlComposite {
@@ -123,12 +123,12 @@ pub enum GqlSetOperator {
     Except(bool),
     /// INTERSECT, ALL if `true`.
     Intersect(bool),
-    /// OTHERWISE: the right's rows if the left has none.
+    /// OTHERWISE. It gives the right's rows if the left has none.
     Otherwise,
 }
 
-/// A linear statement: the graph it uses, its clauses in order, and how
-/// it ends.
+/// A linear statement. It holds the graph it uses, its clauses in order,
+/// and how it ends.
 #[derive(Debug, Clone)]
 pub struct GqlLinear {
     /// USE `<graph name>`, if written.
@@ -183,7 +183,7 @@ pub enum GqlClause {
     Delete {
         /// DETACH was written.
         detach: bool,
-        /// What is deleted: element variables.
+        /// What is deleted. These are element variables.
         items: Vec<(String, usize)>,
     },
 }
@@ -222,7 +222,7 @@ pub struct GqlSort {
 pub enum GqlResult {
     /// RETURN.
     Return(Box<GqlReturn>),
-    /// FINISH: no rows.
+    /// FINISH. It gives no rows.
     Finish,
     /// Nothing written, after a data-modifying statement.
     None,
@@ -291,8 +291,8 @@ pub enum GqlSetItem {
         /// Where it begins.
         at: usize,
     },
-    /// `<variable>` = { `<property>` : `<value>` \[, ...\] }: every
-    /// property replaced.
+    /// `<variable>` = { `<property>` : `<value>` \[, ...\] }. Every
+    /// property is replaced.
     All {
         /// The element's variable.
         variable: String,
@@ -322,7 +322,7 @@ pub enum GqlRemoveItem {
 }
 
 /// \[EXTENSION\] EXECUTE GQL \[ON GRAPH `<graph name>`\] `<character
-/// string literal>`: a GQL request run on the graph (graph standard §9),
+/// string literal>`. It runs a GQL request on the graph [GS §9],
 /// or on the session's GQL graph if none is named.
 #[derive(Debug, Clone)]
 pub struct ExecuteGql {
@@ -336,8 +336,8 @@ pub struct ExecuteGql {
 
 /// \[EXTENSION\] GQL_TABLE ( `<graph name>` , `<character string
 /// literal>` ) \[\[AS\] `<correlation name>` \[( `<derived column list>`
-/// )\]\]: the table a GQL query of the graph returns, a `<table primary>`
-/// (graph standard §9).
+/// )\]\]. It is the table a GQL query of the graph returns, a `<table
+/// primary>` [GS §9].
 #[derive(Debug, Clone)]
 pub struct GqlTable {
     /// The graph.

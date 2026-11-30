@@ -1,6 +1,6 @@
-//! [ISO/IEC 9075-2:2023 §7.9] A `<row pattern common syntax>` bound: its
-//! row pattern variables, its `<row pattern>`, where the next match is
-//! sought after one, and its definitions.
+//! [ISO/IEC 9075-2:2023 §7.9] A `<row pattern common syntax>` bound. It
+//! gives its row pattern variables, its `<row pattern>`, where the next
+//! match is sought after one, and its definitions.
 
 use super::Recognizing;
 use crate::ast::{PatternCommon, RowPattern, SkipTo};
@@ -14,8 +14,8 @@ use crate::pattern::Pattern;
 type Defines = Vec<Option<Slotted<Cond>>>;
 
 /// [ISO/IEC 9075-2:2023 §7.9 SR4, SR7, SR8, SR18] The row pattern
-/// variables of `common`: its primary ones in the order the pattern first
-/// names them, then its union ones in order, then the universal one, the
+/// variables of `common`. They are its primary ones in the order the pattern
+/// first names them, then its union ones in order, then the universal one, the
 /// union of every primary one.
 pub(super) fn variables(common: &PatternCommon) -> Result<Vec<Variable>> {
     let mut primaries: Vec<String> = Vec::new();
@@ -71,8 +71,8 @@ pub(super) fn pattern(p: &RowPattern, variables: &[Variable]) -> Result<Pattern>
 
 /// `pattern`, `depth` deep.
 fn pattern_at(p: &RowPattern, variables: &[Variable], depth: usize) -> Result<Pattern> {
-    // Deactivated: the parser nests a <row pattern> no deeper than this
-    // (RULES.md R-COV-3), so it is bound by no more recursion.
+    // Deactivated code (RULES.md R-COV-3). The parser nests a <row pattern>
+    // no deeper than this, so no recursion here reaches it.
     if depth > MAX_NESTING_DEPTH {
         return Err(SqlError::new(Code::Unsupported, format!("[DESIGN] a <row pattern> nests at most {MAX_NESTING_DEPTH} deep")));
     }
@@ -122,11 +122,19 @@ pub(super) fn skip(s: &SkipTo, variables: &[Variable]) -> Result<Skip> {
 
 /// [ISO/IEC 9075-2:2023 §7.9 SR10, SR12, SR17] Of each primary row pattern
 /// variable of `variables`, its definition of `common`, bound by `binder`
-/// with `r`; none for TRUE.
+/// with `r`; none for TRUE. `r` is told a definition is bound while they
+/// are, and is told so no more after, whether they bind or not.
 pub(super) fn defines(binder: &Binder<'_>, r: &Recognizing, common: &PatternCommon, variables: &[Variable]) -> Result<Defines> {
+    r.defining(true);
+    let defined = definitions(binder, r, common, variables);
+    r.defining(false);
+    defined
+}
+
+/// The definitions `defines` gives, bound while `r` is told a definition is.
+fn definitions(binder: &Binder<'_>, r: &Recognizing, common: &PatternCommon, variables: &[Variable]) -> Result<Defines> {
     let primaries = variables.len().saturating_sub(common.subsets.len()).saturating_sub(1);
     let mut defines: Defines = std::iter::repeat_with(|| None).take(primaries).collect();
-    r.defining(true);
     for d in &common.defines {
         let refused = |text: String| SqlError::at(Code::SyntaxRule, d.at, text);
         let Some(k) = variables.iter().take(primaries).position(|v| v.name == d.name) else {
@@ -140,7 +148,6 @@ pub(super) fn defines(binder: &Binder<'_>, r: &Recognizing, common: &PatternComm
         let values = r.take_slots();
         *slot = Some(Slotted { expr: expr?, values });
     }
-    r.defining(false);
     Ok(defines)
 }
 
@@ -156,8 +163,8 @@ pub(super) fn matching(common: &PatternCommon, variables: Vec<Variable>, defines
     Ok(Matching { pattern, variables, defines, skip, seek })
 }
 
-/// The names of `variables` but the universal one: the primary ones, then
-/// the union ones.
+/// The names of `variables` but the universal one. They are the primary
+/// ones, then the union ones.
 pub(super) fn names(variables: &[Variable]) -> Vec<String> {
     variables.split_last().map_or_else(Vec::new, |(_, named)| named.iter().map(|v| v.name.clone()).collect())
 }

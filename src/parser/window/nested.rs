@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §6.11] `<nested window function>` ::= `<nested row
 //! number function>` | `<value_of expression at row>`. VALUE_OF and the
 //! row markers, which SQL:2023 reserves and SQL-92 does not, are key words
-//! only here: ROW_NUMBER is the nested function only of one marker between
-//! its parentheses, VALUE_OF only where AT and a marker are among its
+//! only here. ROW_NUMBER is the nested function only of one marker between
+//! its parentheses, and VALUE_OF only where AT and a marker are among its
 //! arguments, so a column or a function may have any of those names.
 
 use crate::ast::{NestedWindow, RowMarker, ValueExpression};
@@ -13,8 +13,8 @@ use crate::parser::Parser;
 /// The functions of this module, by name.
 const ROW_NUMBER: &str = "ROW_NUMBER";
 const VALUE_OF: &str = "VALUE_OF";
-/// The tokens of a `<nested row number function>`: ROW_NUMBER, "(", its
-/// marker and ")".
+/// The tokens of a `<nested row number function>`. They are ROW_NUMBER,
+/// "(", its marker and ")".
 const ROW_NUMBER_TOKENS: u32 = 4;
 
 /// The `<row marker>`s, by name.
@@ -37,9 +37,10 @@ pub(in crate::parser) enum Nesting {
 }
 
 impl Parser {
-    /// A nested window function, if one is at hand: ROW_NUMBER "(" and one
-    /// marker ")", or VALUE_OF "(" with AT and a marker at the depth of its
-    /// arguments. Else none, so a function of either name stays callable.
+    /// A nested window function, if one is at hand. It is ROW_NUMBER "(" and
+    /// one marker ")", or VALUE_OF "(" with AT and a marker at the depth of
+    /// its arguments. Else none, so a function of either name stays
+    /// callable.
     pub(in crate::parser) fn at_nested_window(&self) -> Option<Nesting> {
         let Tok::Identifier(name) = self.peek() else { return None };
         if !matches!(self.peek_at(1), Tok::Delimiter(delim::LEFT_PAREN)) {

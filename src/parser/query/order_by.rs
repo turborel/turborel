@@ -1,7 +1,7 @@
 //! [X3.135-1986 §8.3; ISO/IEC 9075-2:2023 §10.10] A `<sort
-//! specification>`: its `<sort key>` a position, a `<column
-//! specification>` or any other `<value expression>`, then its direction
-//! and `<null ordering>`.
+//! specification>`. Its `<sort key>` is a position, a `<column
+//! specification>` or any other `<value expression>`. Then come its
+//! direction and `<null ordering>`.
 
 use crate::ast::{Literal, SortColumn, SortSpecification, ValueExpression, ValueSpecification};
 use crate::error::{Code, Result, SqlError};
@@ -61,9 +61,9 @@ impl Parser {
     }
 }
 
-/// What the `<sort key>` `key` sorts on: a position, written as the digits
-/// of an `<unsigned integer>` alone if `digits`; a `<column
-/// specification>`; or any other `<value expression>`.
+/// What the `<sort key>` `key` sorts on. It is a position, written as the
+/// digits of an `<unsigned integer>` alone if `digits`, a `<column
+/// specification>`, or any other `<value expression>`.
 ///
 /// # Errors
 ///
@@ -146,7 +146,7 @@ fn written_position(key: &ValueExpression, digits: bool) -> Option<i128> {
     }
 }
 
-// Unit tests: each form of a sort key (RULES.md R-TEST-1).
+// Unit tests of each form of a sort key (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -185,8 +185,8 @@ mod tests {
         assert_eq!((first.at, third.at), (25, 48));
     }
 
-    /// Verifies: [DESIGN] a position past `u32::MAX` is SQLCODE -900, one
-    /// at it a position.
+    /// Verifies: [DESIGN] a position past `u32::MAX` is SQLCODE -900. One
+    /// at it is a position.
     #[test]
     fn a_position_past_the_maximum_is_refused() {
         assert_eq!(parsed("SELECT A FROM T ORDER BY 4294967296").err().map(|e| e.code), Some(Code::Unsupported));

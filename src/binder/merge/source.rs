@@ -1,5 +1,5 @@
-//! [ISO/IEC 9075-2:2023 §14.12 SR11, SR12, GR5] The source of a MERGE:
-//! its `<table reference>`, no joined table, exposing a name other than
+//! [ISO/IEC 9075-2:2023 §14.12 SR11, SR12, GR5] The source of a MERGE.
+//! It is its `<table reference>`, no joined table, exposing a name other than
 //! the target's, and the plan of its rows, the table Q.
 
 use std::collections::BTreeSet;
@@ -32,9 +32,9 @@ pub(super) struct Source {
 }
 
 /// [SR11, SR12, GR5] The source `tr` of a MERGE whose target is `target`,
-/// `target_width` columns wide: no `<joined table>` [SR11], exposing no
-/// name equivalent to the target's [SR12], its tables read as SELECT on
-/// them allows.
+/// `target_width` columns wide. It is no `<joined table>` [SR11], it
+/// exposes no name equivalent to the target's [SR12], and its tables are
+/// read as SELECT on them allows.
 pub(super) fn bind_source(cx: Context<'_>, tr: &TableReference, (target, target_width): (&FromItem, usize)) -> Result<Source> {
     if let TableReference::Joined(j) = tr {
         return Err(rule(format!("[{CLAUSE} SR11] the <table reference> of a MERGE is no <joined table>")).or_at(j.at));
@@ -56,9 +56,10 @@ pub(super) fn bind_source(cx: Context<'_>, tr: &TableReference, (target, target_
 }
 
 /// [SR12] Whether `source` exposes a name equivalent to the one `target`
-/// is exposed by: the same table name, the same correlation name, or a
-/// correlation name equal to the other's table identifier, as two table
-/// references of one FROM clause would [X3.135-1986 §5.20 SR2, SR3].
+/// is exposed by. It does if they have the same table name or the same
+/// correlation name, or if one has a correlation name equal to the other's
+/// table identifier, as two table references of one FROM clause would
+/// [X3.135-1986 §5.20 SR2, SR3].
 fn same_exposed(target: &FromItem, source: &FromItem) -> bool {
     match (&target.correlation, &source.correlation) {
         (None, None) => target.table == source.table,

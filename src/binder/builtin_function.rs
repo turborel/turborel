@@ -1,13 +1,13 @@
 //! \[EXTENSION\] A routine written in Rust (`functions/builtin.rs`)
 //! invoked as a function, by its name, unqualified, in a value
-//! expression: a table function that is invoked so too
-//! (`TableFunction::scalar`), its arguments and the queries it reads bound
-//! as `TABLE(f(args))` binds them; or a procedure that is a function too
-//! (`Procedure::returns`), which possibly modifies SQL-data, so it is
-//! invoked only where a function that does may be [ISO/IEC 9075-2:2023
-//! §7.17 SR25], and runs where the SQL-session runs its statements
-//! (RULES.md D125). They are how SQL/MM Spatial's topology
-//! functions are made [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3].
+//! expression. It is either a table function that may be invoked so
+//! (`TableFunction::scalar`), or a procedure that is a function too
+//! (`Procedure::returns`). A table function's arguments and the queries it
+//! reads are bound as `TABLE(f(args))` binds them. A procedure possibly
+//! modifies SQL-data, so it is invoked only where such a function may be
+//! [ISO/IEC 9075-2:2023 §7.17 SR25]. It runs where the SQL-session runs
+//! its statements (RULES.md D125). SQL/MM Spatial's topology functions are
+//! made so [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3].
 
 use std::sync::Arc;
 
@@ -30,8 +30,8 @@ impl Binder<'_> {
     ///
     /// SQLCODE -103 if it takes no such count of arguments, an argument is
     /// not assignable to its parameter, or what contains it may not invoke
-    /// a function that possibly modifies SQL-data; the function's, naming
-    /// what it reads; a query's.
+    /// a function that possibly modifies SQL-data. Also the function's own
+    /// error naming what it reads, and any error of a query it reads.
     pub(super) fn builtin_function(&self, name: &str, args: &[ValueExpression], scope: Scope<'_>) -> Result<Option<(Expr, DataType)>> {
         if let Some(f) = self.db.functions.table(name).filter(|f| f.scalar()) {
             return self.table_value(&f, args, scope).map(Some);

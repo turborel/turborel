@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §14.12] A `<merge statement>`, bound: its target
+//! [ISO/IEC 9075-2:2023 §14.12] A `<merge statement>`, bound. It holds its target
 //! table, the rows of its source each joined to the target rows it
 //! matches, and its WHEN clauses, each bound over those rows.
 
@@ -32,14 +32,14 @@ mod tests;
 /// - the target row's row id (`storage::located`), null of a source row
 ///   no target row matches;
 /// - of a target with proper subtables (`members`), the table the target
-///   row is of: 0 for the table, k for the member k - 1.
+///   row is of, 0 for the table and k for the member k - 1.
 ///
 /// The conditions and expressions read only the first two parts.
 #[derive(Debug, Clone)]
 pub struct BoundMerge {
     /// The table or view the statement names.
     pub named: QualifiedName,
-    /// The base table: it, or the base table of the updatable view
+    /// The base table. It is the target itself, or the base table of the updatable view
     /// [X3.135-1986 §6.5 GR2; ISO/IEC 9075-2:2023 §14.12 SR7].
     pub table: QualifiedName,
     /// Its description.
@@ -48,11 +48,11 @@ pub struct BoundMerge {
     pub source_width: usize,
     /// \[GR5\] Each source row joined to each target row the ON condition
     /// and the views' conditions match, or alone if none does, laid out as
-    /// above: the source LEFT JOIN the target, read before any row is
+    /// above. It is the source LEFT JOIN the target, read before any row is
     /// changed.
     pub rows: LogicalPlan,
     /// The ON condition and the views' conditions, over a row's first two
-    /// parts: a target row changed since it was read is checked again by
+    /// parts. A target row changed since it was read is checked again by
     /// it (RULES.md D29).
     pub on: Cond,
     /// The `<merge when clause>`s, in order.
@@ -61,7 +61,7 @@ pub struct BoundMerge {
     /// views WITH CHECK OPTION it spans, which every row it updates or
     /// inserts is checked against.
     pub checks: Vec<ViewCheck>,
-    /// The authorization identifier it runs under: CURRENT_USER.
+    /// The authorization identifier it runs under. It is CURRENT_USER.
     pub auth: String,
     /// [ISO/IEC 9075-2:2023 §15.14 GR9] Of each clause, in order, each
     /// generated column of the base table an update by it writes, by its
@@ -78,7 +78,7 @@ pub struct BoundMerge {
 /// [ISO/IEC 9075-2:2023 §14.12] A `<merge when clause>`, bound.
 #[derive(Debug, Clone)]
 pub enum BoundWhen {
-    /// WHEN MATCHED: its search condition, if written, and what it does to
+    /// WHEN MATCHED, with its search condition, if written, and what it does to
     /// its subject rows [GR6a i].
     Matched {
         /// The `<search condition>` after AND, if written.
@@ -86,19 +86,19 @@ pub enum BoundWhen {
         /// Its update or delete.
         action: BoundAction,
     },
-    /// WHEN NOT MATCHED [GR6a ii]: the source rows it inserts a row for
+    /// WHEN NOT MATCHED [GR6a ii]. It holds the source rows it inserts a row for
     /// and the values of their object columns.
     NotMatched {
         /// Of a clause of a search condition SC, the position in a row of
-        /// its flag: true of a source row for which no target row makes
-        /// `ON OR NOT SC` true [GR6a ii 1 to 3]. Of a clause of none, none:
-        /// it applies to the source rows no target row matches.
+        /// its flag. It is true of a source row for which no target row makes
+        /// `ON OR NOT SC` true [GR6a ii 1 to 3]. Of a clause of none, it is none,
+        /// as it applies to the source rows no target row matches.
         flag: Option<usize>,
         /// The object columns, as columns of the base table, in the order
         /// of the `<insert column list>`, written or implicit \[SR18a\].
         object: Vec<usize>,
         /// The value of each object column, in that order, over a row's
-        /// source columns [SR9, GR6a ii 4]: NULL a null constant, DEFAULT
+        /// source columns [SR9, GR6a ii 4]. NULL is a null constant, DEFAULT
         /// the column's default or its generator's next value, as an
         /// INSERT's VALUES binds them (`Binder::values_row`).
         values: Vec<Expr>,
@@ -109,7 +109,7 @@ pub enum BoundWhen {
 /// bound.
 #[derive(Debug, Clone)]
 pub enum BoundAction {
-    /// UPDATE: each object column's position in the base table's row and
+    /// UPDATE, with each object column's position in the base table's row and
     /// its new value (`None` is NULL), in the order written [GR6a i 1 B
     /// III].
     Update(Vec<(usize, Option<Expr>)>),
@@ -124,11 +124,11 @@ pub enum BoundAction {
 ///
 /// The target's exposed name is in scope in the ON condition, each WHEN
 /// condition and each SET clause \[SR9\], the source's there and in each
-/// merge insert value list too [§7.6 SR20b]: those are bound over the
+/// merge insert value list too [§7.6 SR20b]. Those are bound over the
 /// source's columns alone.
 ///
 /// Of a view whose INSTEAD OF triggers take every WHEN clause, `held` its
-/// rows, each followed by its ordinal (`storage::located`): T is the view
+/// rows, each followed by its ordinal (`storage::located`). T is the view
 /// itself, its rows those, each ordinal its row id [ISO/IEC 9075-2:2023
 /// §15.10 GR3a, §15.13 GR3a, §15.16 GR3a]; `inserts` are then columns of
 /// the view.
@@ -153,7 +153,9 @@ pub fn bind_merge(
     let items = std::iter::once(item).chain(src.items.iter().cloned()).collect();
     let both = Binder::new(cx, None, (items, names.clone(), visible), BTreeSet::new());
     let alone = Binder::new(cx, None, (src.items.clone(), names.clone(), src.visible.clone()), BTreeSet::new());
-    // [SR19b] SC1, T being no system-versioned table.
+    // [SR19] SC1, the ON condition. A system-versioned table's historical
+    // rows are kept in its history, so every row read is current and the
+    // condition SR19a adds holds of it.
     let sc1 = clauses::condition(&both, &stmt.on)?;
     let scopes = clauses::Scopes { both: &both, source: &alone, base: &write.base, flags: tw.saturating_add(src.width) };
     let (bound, flagged) = clauses::bind_clauses(&scopes, &stmt.clauses, inserts)?;

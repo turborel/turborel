@@ -1,6 +1,6 @@
 //! Identity columns and generated columns [ISO/IEC 9075-2:2023 §11.4,
-//! §11.20 to §11.22, §14.11]: how a `<column definition>` gives a column's
-//! values, how ALTER COLUMN changes what it gives, and an INSERT's
+//! §11.20 to §11.22, §14.11]. It covers how a `<column definition>` gives a
+//! column's values, how ALTER COLUMN changes what it gives, and an INSERT's
 //! `<override clause>`.
 
 use super::{DefaultOption, DropBehavior, SequenceOptions, TableName, TypeName, ValueExpression};
@@ -15,7 +15,7 @@ pub enum ColumnGeneration {
     Identity {
         /// ALWAYS, rather than BY DEFAULT.
         always: bool,
-        /// The `<common sequence generator options>`: no RESTART.
+        /// The `<common sequence generator options>`. They hold no RESTART.
         options: SequenceOptions,
         /// Where GENERATED begins in the statement.
         at: usize,
@@ -61,13 +61,13 @@ pub enum AlterColumnAction {
     SetDefault(DefaultOption),
     /// [§11.14] `<drop column default clause>` ::= DROP DEFAULT
     DropDefault,
-    /// [§11.20] `<alter identity column specification>`: SET GENERATED {
-    /// ALWAYS | BY DEFAULT }, if written, and the options.
+    /// [§11.20] `<alter identity column specification>`. It holds SET
+    /// GENERATED { ALWAYS | BY DEFAULT }, if written, and the options.
     Identity {
-        /// `<set identity column generation clause>`: whether ALWAYS, if
-        /// written.
+        /// `<set identity column generation clause>`, if written. It is
+        /// true for ALWAYS.
         always: Option<bool>,
-        /// The `<alter identity column option>`s: RESTART, and the
+        /// The `<alter identity column option>`s. They are RESTART, and the
         /// `<basic sequence generator option>`s each SET writes.
         options: Box<SequenceOptions>,
     },
@@ -82,7 +82,7 @@ pub enum AlterColumnAction {
     /// behavior>`
     DropScope(DropBehavior),
     /// \[EXTENSION\] RENAME \[COLUMN\] `<column name>` TO `<column
-    /// name>`: the new name (`db/alter/rename.rs`).
+    /// name>`. It holds the new name (`db/alter/rename.rs`).
     Rename(String),
     /// [§11.15] `<set column not null clause>` ::= SET NOT NULL
     /// (`db/alter/nullability.rs`).
@@ -99,10 +99,10 @@ pub enum AlterColumnAction {
 /// VALUE | OVERRIDING SYSTEM VALUE
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Overriding {
-    /// OVERRIDING USER VALUE: an identity column's values given are
+    /// OVERRIDING USER VALUE. An identity column's values given are
     /// ignored, and its generator's taken \[GR7e\].
     User,
-    /// OVERRIDING SYSTEM VALUE: the values given an identity column whose
+    /// OVERRIDING SYSTEM VALUE. The values given an identity column whose
     /// values are always generated are taken \[GR7e iii\].
     System,
 }

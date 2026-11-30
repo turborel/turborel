@@ -1,13 +1,13 @@
 //! \[EXTENSION\] A call of EMBED, VECTOR_EMBEDDING or EMBED_VERSION naming
-//! an embedding model of the catalog (the vector design's §12.1, §16):
-//! its first argument a character string literal naming the model, as
-//! `'M'` or `'U.M'`, or a column reference naming one that is no column.
-//! It is bound to the model, fixed as the statement is bound
-//! (`vector/embed/model.rs`): EMBED of type VECTOR of the model's shape
-//! (R12.1). The current privileges need EXECUTE on it. A call naming no
-//! model of the catalog calls the plug-in its argument names
-//! (`vector/embed/routines.rs`); a literal naming neither is refused, so
-//! what named a model dropped is found by binding it again.
+//! an embedding model of the catalog (the vector design's §12.1, §16).
+//! Its first argument is a character string literal naming the model, as
+//! `'M'` or `'U.M'`, or a column reference that names a model and no
+//! column. The call is bound to the model, fixed as the statement is bound
+//! (`vector/embed/model.rs`). EMBED is of type VECTOR of the model's shape
+//! (R12.1). The current privileges need EXECUTE on the model. A call naming
+//! no model of the catalog calls the plug-in its argument names
+//! (`vector/embed/routines.rs`). A literal naming neither is refused, so a
+//! statement naming a dropped model fails when it is bound again.
 
 use std::sync::Arc;
 
@@ -44,8 +44,8 @@ impl Binder<'_> {
     }
 
     /// EMBED, VECTOR_EMBEDDING or EMBED_VERSION `name` of `args`, bound to
-    /// the model of the catalog its first argument names; none if it is
-    /// not one of them, or names none.
+    /// the model of the catalog its first argument names. None if `name` is
+    /// not one of them, or the argument names no model.
     ///
     /// # Errors
     ///

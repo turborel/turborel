@@ -3,8 +3,8 @@
 //! graph's owner binds them, as a view's query is bound. Each property's
 //! `<value expression>` is bound over the columns of one row of the table,
 //! as a generation expression is [ISO/IEC 9075-2:2023 §11.4 SR10], so it
-//! holds no set function; but it may read other tables in a subquery, and
-//! may be possibly non-deterministic, as a view's column may. A property's
+//! holds no set function. But it may read other tables in a subquery, and
+//! it may be possibly non-deterministic, as a view's column may. A property's
 //! expression is kept as text and bound again from it
 //! (`Parser::for_stored`), as a generated column's is.
 
@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 
 use super::views::Source;
 use super::{Binder, Context, FromItem, Invoked, Purpose, Scope, case::set_type, qualify};
-use crate::ast::{QueryExpression, ValueExpression};
+use crate::ast::QueryExpression;
 use crate::catalog::{Horizon, Principal, QualifiedName, TableDesc};
 use crate::db::State;
 use crate::error::{Result, SqlError};
@@ -23,15 +23,15 @@ use crate::value::DataType;
 /// The rule a set function in a property's expression breaks.
 const ONE_ROW: &str = "[EXTENSION] a property is of one row of its element table, so its expression holds no set function (§4.1 R4.5)";
 
-/// Who binds an element table, and how: the graph's owner, the schema of
-/// the names its expressions write without one, and what they see.
+/// Who binds an element table, and how. It holds the graph's owner, the
+/// schema of the names its expressions write without one, and what they see.
 #[derive(Clone, Copy)]
 pub struct PropertyBinding<'a> {
     /// The owner of the graph's schema.
     pub owner: &'a str,
     /// The schema of names written without one.
     pub names: &'a str,
-    /// What the expressions see; their subject routines among it.
+    /// What the expressions see, their subject routines among it.
     pub horizon: &'a Horizon,
     /// Where to note the routines they invoke, as they are defined.
     pub invoked: Option<&'a Invoked>,
@@ -51,7 +51,7 @@ impl PropertyBinding<'_> {
 }
 
 /// The table or view `table` as an element table reads it, as `owner`
-/// reads it: its columns, and of a base table its constraints.
+/// reads it. That is its columns, and of a base table its constraints.
 ///
 /// # Errors
 ///
@@ -73,7 +73,7 @@ pub fn property_bound(db: &State, binding: PropertyBinding<'_>, desc: &TableDesc
     row_bound(db, binding, desc, text).map_err(about)
 }
 
-/// `property_bound`, its errors not yet said to be of the property.
+/// `property_bound`, before its errors are said to be of the property.
 fn row_bound(db: &State, binding: PropertyBinding<'_>, desc: &TableDesc, text: &str) -> Result<(DataType, Vec<QualifiedName>)> {
     let value = Parser::for_stored(text)?.generation_expression()?;
     let mut reads = Vec::new();
@@ -93,8 +93,8 @@ fn row_bound(db: &State, binding: PropertyBinding<'_>, desc: &TableDesc, text: &
 }
 
 /// \[EXTENSION\] [GS §11.3] The element table `name` of the rows of query
-/// `text`, as `binding` binds it: its columns, with no constraint; and the
-/// tables and views the query names.
+/// `text`, as `binding` binds it, with its columns and no constraint. Also
+/// the tables and views the query names.
 ///
 /// # Errors
 ///
@@ -132,22 +132,12 @@ pub(super) fn query_desc(cx: Context<'_>, name: &QualifiedName, text: &str) -> R
 }
 
 /// [ISO/IEC 9075:1992 §9.3] The type a property of `types`, one of each
-/// element table of a label that has it, is read as: the type of their
-/// union (§5 R5.6).
+/// element table of a label that has it, is read as. It is the type of
+/// their union (§5 R5.6).
 ///
 /// # Errors
 ///
 /// SQLCODE -103 if they are not union-compatible.
 pub fn property_type(types: &[DataType]) -> Result<DataType> {
     set_type(types, "§9.3")
-}
-
-/// The `<value expression>` of a property's expression text, over the
-/// columns of its element table.
-///
-/// # Errors
-///
-/// SQLCODE -102 if it is not one.
-pub fn property_expression(text: &str) -> Result<ValueExpression> {
-    Parser::for_stored(text)?.generation_expression()
 }

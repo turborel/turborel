@@ -130,6 +130,21 @@ fn delta_tables_run_directly_and_prepared_d174() {
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM T").unwrap(), vec!["3"]);
 }
 
+/// Verifies: [ISO/IEC 9075-2:2023 §7.6, §20.7] a `?` of a delta table's
+/// statement is numbered by all those before it in the statement's text,
+/// so one written before the delta table keeps the first value. It is the
+/// regression test of the numbering that began again within the delta
+/// table, which gave both `?`s the first value.
+#[test]
+fn a_delta_table_numbers_its_parameters_after_those_before_it_d174() {
+    let db = Database::new();
+    let s = session(&db);
+    let p = s.prepare("SELECT V + ? AS W, G FROM FINAL TABLE (INSERT INTO T (V) VALUES (?))").unwrap();
+    let mut c = s.open_prepared(&p, &[Value::Exact(Decimal::new(100, 0)), Value::Exact(Decimal::new(7, 0))]).unwrap();
+    let row = c.fetch().unwrap().unwrap();
+    assert_eq!((row[0].to_string(), row[1].to_string()), ("107".to_owned(), "70".to_owned()));
+}
+
 /// Verifies: [ISO/IEC 9075-2:2023 §7.6 GR5a, §15.18 GR15] under FINAL
 /// TABLE a referential action of the statement that changes the subject
 /// table is refused with SQLSTATE 27001; under NEW TABLE it runs.

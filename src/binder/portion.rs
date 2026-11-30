@@ -14,7 +14,7 @@ use crate::ast::{CaseExpression, ColumnSpecification, Portion, Predicate, Search
 use crate::ast::{UpdateSource, ValueExpression};
 use crate::catalog::TableDesc;
 use crate::error::Result;
-use crate::logical::{Expr, expr_columns};
+use crate::logical::{Expr, LogicalPlan, expr_columns, map_plan_exprs};
 use crate::value::{CompOp, DataType};
 
 /// [ISO/IEC 9075-2:2023 §15.8 GR9, §15.14 GR12] What a statement FOR
@@ -28,12 +28,12 @@ pub struct Pieces {
     pub bounds: [Expr; 2],
 }
 
-/// A statement FOR PORTION OF a period: its search condition and SET
-/// clauses with the period's, and its pieces unbound.
+/// A statement FOR PORTION OF a period. It holds its search condition and
+/// SET clauses with the period's, and its pieces unbound.
 pub(super) struct Portioned {
     /// The `<set clause>`s, with SR7a vi's of an UPDATE.
     pub(super) set: Vec<SetClause>,
-    /// SC: the `<search condition>` and the portion's \[SR7a iv, v\].
+    /// SC, the `<search condition>` and the portion's \[SR7a iv, v\].
     pub(super) cond: SearchCondition,
     /// FROMVAL and TOVAL, as written, and where each Syntax Rule of them
     /// is.
@@ -60,10 +60,18 @@ fn case(when: SearchCondition, then: ValueExpression, otherwise: Option<ValueExp
     ValueExpression::Case(Box::new(CaseExpression::Searched { whens: vec![(when, Some(then))], otherwise }))
 }
 
-/// Whether `e` invokes, but in a subquery, an SQL-invoked function that is
-/// possibly non-deterministic or possibly modifies SQL-data: a worklist,
-/// as `Expr::invokes_modifying` walks one.
+/// Whether `e` generally contains an invocation of an SQL-invoked function
+/// that is possibly non-deterministic or possibly modifies SQL-data. It
+/// looks in `e` and in the plan of each subquery `e` has, at any depth.
+/// A plan is nested no deeper than the parser's `MAX_NESTING_DEPTH`, so
+/// the recursion is bounded (RULES.md R-CF-6).
 fn unfit(e: &Expr) -> bool {
+    invokes_unfit(e) || e.all_subqueries().iter().any(|s| plan_unfit(&s.plan))
+}
+
+/// Whether `e` invokes such a function, but in a subquery's plan. It walks
+/// a worklist, as `Expr::invokes_modifying` does.
+fn invokes_unfit(e: &Expr) -> bool {
     let mut work = vec![e];
     while let Some(next) = work.pop() {
         if let Expr::Invoked(i) = next
@@ -74,6 +82,25 @@ fn unfit(e: &Expr) -> bool {
         next.for_each_child(&mut |child| work.push(child));
     }
     false
+}
+
+/// Whether a node of `plan`, or of a subquery's plan in it, invokes such a
+/// function. A copy of the plan is walked by `map_plan_exprs`, which
+/// reaches every node's own expressions, and each node's subqueries are
+/// walked in turn.
+fn plan_unfit(plan: &LogicalPlan) -> bool {
+    let mut found = false;
+    drop(map_plan_exprs(plan.clone(), &mut |e| {
+        found = found || invokes_unfit(&e);
+        e
+    }));
+    found || subqueries_unfit(plan)
+}
+
+/// Whether the plan of a subquery of a node of `plan` invokes such a
+/// function.
+fn subqueries_unfit(plan: &LogicalPlan) -> bool {
+    plan.subqueries().iter().any(|s| plan_unfit(&s.plan)) || plan.inputs().any(subqueries_unfit)
 }
 
 impl Portioned {
@@ -149,14 +176,14 @@ impl Portioned {
     }
 
     /// Its pieces bound by `binder`, where `scope` says, after its points
-    /// in time are judged: the end of the part before the portion and the
-    /// start of the part after it, over the old row.
+    /// in time are judged. They are the end of the part before the portion
+    /// and the start of the part after it, over the old row.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if a point in time is no datetime, references a column
     /// of the table, or invokes a function possibly non-deterministic or
-    /// modifying SQL-data \[SR7a ii, SR7a iii\].
+    /// modifying SQL-data [§14.9 SR7a ii, iii; §14.14 SR7a iii, iv].
     pub(super) fn bind(&self, binder: &Binder<'_>, scope: Scope<'_>) -> Result<Pieces> {
         for (point, item) in &self.points {
             let (e, t) = binder.value_expression(point, scope)?;

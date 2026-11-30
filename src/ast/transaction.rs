@@ -1,4 +1,4 @@
-//! The modes of a transaction [ISO/IEC 9075:1992 §14.1]: its isolation
+//! The modes of a transaction [ISO/IEC 9075:1992 §14.1]. They are its isolation
 //! level, its access mode and its diagnostics size. The statements of its
 //! savepoints [ISO/IEC 9075-2:2023 §17.5, §17.6, §17.8].
 
@@ -12,7 +12,7 @@ pub struct TransactionModes {
     pub isolation: Option<IsolationLevel>,
     /// `<transaction access mode>`, if written.
     pub access: Option<AccessMode>,
-    /// `<diagnostics size>`: its `<number of conditions>`, a `<simple value
+    /// `<diagnostics size>`. It is its `<number of conditions>`, a `<simple value
     /// specification>`, if written.
     pub diagnostics: Option<ValueSpecification>,
 }

@@ -1,20 +1,22 @@
 //! Abstract syntax of row pattern recognition [ISO/IEC 9075-2:2023 §4.19 to
-//! §4.23]: the `<row pattern recognition clause>` of a table reference
-//! [§7.6, §7.7], its `<row pattern measures>` [§7.8], the `<row pattern
-//! common syntax>` it shares with a window [§7.9, §7.15], and the scalar
-//! expressions only row pattern matching reads [§6.27, §6.31, §6.33].
+//! §4.23]. It covers the `<row pattern recognition clause>` of a table
+//! reference [§7.6, §7.7], its `<row pattern measures>` [§7.8], the `<row
+//! pattern common syntax>` it shares with a window [§7.9, §7.15], and the
+//! scalar expressions only row pattern matching reads [§6.27, §6.31,
+//! §6.33].
 
 use super::{GroupingColumn, SearchCondition, Subquery, TableReference, ValueExpression, ValueOrder};
 
 /// [ISO/IEC 9075-2:2023 §7.6] A `<table primary>` of a `<row pattern
-/// recognition clause and name>`: its input named as it is written, then
-/// the clause, then the name and columns of the row pattern output table.
+/// recognition clause and name>`. It holds its input named as it is
+/// written, then the clause, then the name and columns of the row pattern
+/// output table.
 #[derive(Debug, Clone)]
 pub struct RecognizedTable {
-    /// The row pattern input table: a `<table or query name>` or `<derived
-    /// table>`, its `<row pattern input name>` and `<row pattern input
-    /// derived column list>` its correlation name and columns [SR6b i 3,
-    /// 4].
+    /// The row pattern input table. It is a `<table or query name>` or
+    /// `<derived table>`, its `<row pattern input name>` and `<row pattern
+    /// input derived column list>` its correlation name and columns [SR6b i
+    /// 3, 4].
     pub input: TableReference,
     /// The `<row pattern recognition clause>`.
     pub clause: RowPatternRecognition,
@@ -89,7 +91,7 @@ pub struct PatternCommon {
     /// The `<row pattern skip to>`, SKIP PAST LAST ROW if not written
     /// \[SR23a\].
     pub skip: SkipTo,
-    /// The `<row pattern initial or seek>`, if written: whether SEEK.
+    /// The `<row pattern initial or seek>`, if written. It is true for SEEK.
     pub seek: Option<bool>,
     /// The `<row pattern>`.
     pub pattern: RowPattern,
@@ -122,11 +124,11 @@ pub enum SkipTo {
 pub enum RowPattern {
     /// A `<row pattern primary variable name>`, and where.
     Variable(String, usize),
-    /// `^`: the start of a row pattern partition.
+    /// `^`, the start of a row pattern partition.
     Start,
-    /// `$`: the end of a row pattern partition.
+    /// `$`, the end of a row pattern partition.
     End,
-    /// `( )`: the empty pattern.
+    /// `( )`, the empty pattern.
     Empty,
     /// A `<row pattern term>` of two or more factors, in order.
     Concat(Vec<RowPattern>),
@@ -134,8 +136,8 @@ pub enum RowPattern {
     Alternation(Vec<RowPattern>),
     /// A `<row pattern primary>` and its `<row pattern quantifier>`.
     Quantified(Box<Quantified>),
-    /// `{-` `<row pattern>` `-}`: rows matched left out of ALL ROWS PER
-    /// MATCH's output.
+    /// `{-` `<row pattern>` `-}`. Its rows matched are left out of ALL
+    /// ROWS PER MATCH's output.
     Excluded(Box<RowPattern>),
     /// PERMUTE ( `<row pattern>` \[, ...\] ) \[SR21\].
     Permute(Vec<RowPattern>),
@@ -181,9 +183,9 @@ pub struct Definition {
     pub at: usize,
 }
 
-/// [ISO/IEC 9075-2:2023 §7.15] A window's row pattern recognition: the
-/// `<row pattern measures>` before its frame and the `<row pattern common
-/// syntax>` after.
+/// [ISO/IEC 9075-2:2023 §7.15] A window's row pattern recognition. It is
+/// the `<row pattern measures>` before its frame and the `<row pattern
+/// common syntax>` after.
 #[derive(Debug, Clone)]
 pub struct WindowRecognition {
     /// The `<row pattern measure definition>`s, none if not written.
@@ -193,9 +195,9 @@ pub struct WindowRecognition {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.27] A `<row pattern navigation operation>`, read
-/// as its `<row pattern navigation: compound>` \[SR7, SR8\]: a logical
-/// step to a row mapped to a row pattern variable, then a physical step
-/// from it.
+/// as its `<row pattern navigation: compound>` \[SR7, SR8\]. It is a
+/// logical step to a row mapped to a row pattern variable, then a physical
+/// step from it.
 #[derive(Debug, Clone)]
 pub struct Navigation {
     /// The `<value expression>` evaluated in the row navigated to.
@@ -210,8 +212,8 @@ pub struct Navigation {
     pub at: usize,
 }
 
-/// [ISO/IEC 9075-2:2023 §6.27] A logical step: \[`<running or final>`\]
-/// `<first or last>` and its `<logical offset>`.
+/// [ISO/IEC 9075-2:2023 §6.27] A logical step. It is \[`<running or
+/// final>`\] `<first or last>` and its `<logical offset>`.
 #[derive(Debug, Clone)]
 pub struct Logical {
     /// FINAL rather than RUNNING, written or implied \[SR5a\].
@@ -222,8 +224,8 @@ pub struct Logical {
     pub offset: Option<Box<ValueExpression>>,
 }
 
-/// [ISO/IEC 9075-2:2023 §6.27] A physical step: `<prev or next>` and its
-/// `<physical offset>`.
+/// [ISO/IEC 9075-2:2023 §6.27] A physical step. It is `<prev or next>` and
+/// its `<physical offset>`.
 #[derive(Debug, Clone)]
 pub struct Physical {
     /// NEXT rather than PREV.

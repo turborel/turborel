@@ -1,4 +1,4 @@
-//! \[EXTENSION\] [P1 §4.2 to §4.5, §5.1, §7.1] A `<graph pattern>`: its
+//! \[EXTENSION\] [P1 §4.2 to §4.5, §5.1, §7.1] A `<graph pattern>`. It holds its
 //! match mode, path patterns, their path variables, restrictors and
 //! selectors, KEEP, and the unions, alternations and concatenations of
 //! path factors they are made of. Element patterns and quantifiers are in
@@ -65,7 +65,7 @@ const RESTRICTORS: [(&str, Restrictor); 4] =
 impl Parser {
     /// [P1 §4.3] `<graph pattern>` ::= \[`<match mode>`\] `<path pattern>`
     /// \[, ...\] \[KEEP `<path pattern prefix>`\] \[WHERE `<search
-    /// condition>`\], KEEP also after the WHERE.
+    /// condition>`\] \[`<segment filter>`...\], KEEP also after the WHERE.
     pub(in crate::parser) fn graph_pattern(&mut self) -> Result<GraphPattern> {
         let at = self.here();
         let mode = self.match_mode()?;
@@ -212,7 +212,7 @@ impl Parser {
         Ok(Some(PathPrefix { selector, restrictor, at }))
     }
 
-    /// [P1 Fig. 8] `<selector>`, if written: ANY \[k | SHORTEST\], ALL
+    /// [P1 Fig. 8] `<selector>`, if written. It is ANY \[k | SHORTEST\], ALL
     /// SHORTEST, SHORTEST k, or \[EXTENSION\] ANY CHEAPEST, ALL CHEAPEST
     /// or CHEAPEST k, each \[COST `<cost>`\].
     fn selector(&mut self) -> Result<Option<Selector>> {
@@ -247,7 +247,7 @@ impl Parser {
         Ok(None)
     }
 
-    /// The k of a selector: an `<unsigned integer>` greater than 0.
+    /// The k of a selector. It is an `<unsigned integer>` greater than 0.
     fn paths_kept(&mut self) -> Result<u32> {
         let at = self.here();
         let k = self.unsigned_integer()?;
@@ -262,8 +262,9 @@ impl Parser {
     }
 
     /// \[EXTENSION\] A CHEAPEST selector, `which`, and its \[COST
-    /// `<cost>`\]: ( `<value expression>` ), or a property reference, so a
-    /// path pattern after it is not read as a method's arguments.
+    /// `<cost>`\]. The cost is ( `<value expression>` ) or a property
+    /// reference, so a path pattern after it is not read as a method's
+    /// arguments.
     fn cheapest(&mut self, which: Cheapest) -> Result<Selector> {
         if !self.accept_word(COST) {
             return Ok(Selector::Cheapest { which, cost: None });
@@ -278,9 +279,9 @@ impl Parser {
         Ok(Selector::Cheapest { which, cost: Some(Box::new(cost)) })
     }
 
-    /// [P1 §4.5] `<path pattern expression>` ::= `<path term>` | `<path
-    /// term>` | `<path term>` \[...\] | `<path term>` |+| `<path term>`
-    /// \[...\]: unions and alternations are not mixed.
+    /// [P1 §4.5] `<path pattern expression>`. It is a `<path term>`, or terms
+    /// joined by `|`, a union, or by `|+|`, a multiset alternation. The two
+    /// are not mixed unparenthesized.
     pub(super) fn path_pattern_expression(&mut self) -> Result<PathExpression> {
         self.nested(|p| {
             let first = p.path_term()?;
@@ -321,7 +322,7 @@ impl Parser {
         Ok(true)
     }
 
-    /// [P1 §4.2] `<path term>`: one path factor or more, concatenated.
+    /// [P1 §4.2] `<path term>`. It is one path factor or more, concatenated.
     fn path_term(&mut self) -> Result<PathTerm> {
         if !self.at_path_primary() {
             return Err(self.syntax("[EXTENSION] expected a node pattern, an edge pattern or a parenthesized path pattern"));
@@ -333,7 +334,7 @@ impl Parser {
         Ok(PathTerm { factors })
     }
 
-    /// Whether a `<path primary>` begins here: "(", "[", or what begins an
+    /// Whether a `<path primary>` begins here. One begins at "(", "[", or what begins an
     /// edge pattern.
     pub(super) fn at_path_primary(&self) -> bool {
         match self.peek() {
@@ -359,9 +360,9 @@ impl Parser {
         }
     }
 
-    /// [P1 §4.4] `<path factor>` ::= `<path primary>` \[`<quantifier>`\]:
-    /// of an edge pattern or a parenthesized path pattern, not a node
-    /// pattern.
+    /// [P1 §4.4] `<path factor>` ::= `<path primary>` \[`<quantifier>`\].
+    /// The quantifier is of an edge pattern or a parenthesized path
+    /// pattern, never of a node pattern.
     pub(super) fn path_factor(&mut self) -> Result<PathFactor> {
         let primary = if self.is_delim(delim::LEFT_BRACKET) {
             PathPrimary::Parenthesized(Box::new(self.parenthesized_path(true)?))

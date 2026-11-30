@@ -7,7 +7,7 @@ use super::ValueSpecification;
 /// DECLARE `<cursor name>` \[INSENSITIVE\] \[SCROLL\] CURSOR FOR `<cursor
 /// specification>`
 ///
-/// The `<cursor specification>` is kept as text: its `<parameter name>`s are
+/// The `<cursor specification>` is kept as text. Its `<parameter name>`s are
 /// those of the procedure that OPENs it [X3.135-1986 §8.3 SR2], so it is
 /// parsed and bound at OPEN [X3.135-1986 §8.8 GR3a].
 #[derive(Debug, Clone)]

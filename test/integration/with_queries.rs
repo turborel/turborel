@@ -272,8 +272,10 @@ fn a_recursive_list_needs_anchors_and_linear_recursion_7_17() {
 /// clause>` of the body or of a derived table there (B), in a subquery and
 /// two derived tables deep; in a `<query specification>` with a set
 /// function in its select list or HAVING (C), of its own or of a subquery
-/// there; under INTERSECT ALL or EXCEPT ALL (D); as EXCEPT's second operand
-/// (E), not its first; and on a side of an outer join given nulls, LEFT and
+/// there, or with a window function in its select list, its own or a
+/// subquery's (C II, a regression test, since it was once not refused);
+/// under INTERSECT ALL or EXCEPT ALL (D); as EXCEPT's second operand (E),
+/// not its first; and on a side of an outer join given nulls, LEFT and
 /// RIGHT (F, G). MC/DC of F. The preserved side of a LEFT join is valid.
 #[test]
 fn a_recursive_reference_is_restricted_to_its_body_7_17() {
@@ -287,6 +289,13 @@ fn a_recursive_reference_is_restricted_to_its_body_7_17() {
     assert_eq!(code("SELECT COUNT(*) FROM N"), Some(Code::SyntaxRule), "C");
     assert_eq!(code("SELECT I + 1 FROM N WHERE I < 3 GROUP BY I HAVING MAX(I) > 0"), Some(Code::SyntaxRule), "C, HAVING");
     assert_eq!(code("SELECT (SELECT COUNT(*) FROM T) FROM N WHERE I < 3"), Some(Code::SyntaxRule), "C, a subquery");
+    let c_ii = Some((Code::SyntaxRule, "ISO/IEC 9075-2:2023 §7.17 SR3j ix 5 C II".to_owned()));
+    assert_eq!(broken(&a, &step("SELECT CAST(ROW_NUMBER() OVER () AS INTEGER) FROM N WHERE I < 3")), c_ii, "C II");
+    assert_eq!(
+        broken(&a, &step("SELECT (SELECT CAST(ROW_NUMBER() OVER () AS INTEGER) FROM T WHERE K = 1) FROM N")),
+        c_ii,
+        "C II, a subquery"
+    );
     assert_eq!(code("SELECT I FROM N INTERSECT ALL SELECT I FROM N"), Some(Code::SyntaxRule), "D");
     assert_eq!(code("(SELECT I FROM N UNION ALL VALUES (2) EXCEPT ALL VALUES (3))"), Some(Code::SyntaxRule), "D, nested");
     assert_eq!(code("(SELECT K FROM T EXCEPT SELECT I FROM N)"), Some(Code::SyntaxRule), "E");

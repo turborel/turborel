@@ -1,14 +1,14 @@
-//! Binding: AST -> logical plan.
+//! Binding turns the AST into a logical plan.
 //!
-//! The binder enforces the Syntax Rules that need the catalog: names exist [X3.135-1986 §5.4 SR5],
+//! The binder enforces the Syntax Rules that need the catalog. Names exist [X3.135-1986 §5.4 SR5],
 //! column references are unambiguous [X3.135-1986 §5.7 SR3], types are comparable [X3.135-1986 §5.11 SR1],
 //! privileges are held [X3.135-1986 §5.25 SR1], grouped queries reference only grouping columns and columns
 //! functionally dependent on them outside set functions ([X3.135-1986 §5.25 SR7, §5.23 SR1; ISO/IEC 9075-2:2023
 //! §6.7 SR8]), set operations' operands correspond [ISO/IEC 9075:1992 §7.10 SR9], and sort keys are valid [X3.135-1986 §8.3 SR6].
 //!
 //! It then builds the plan exactly as the General Rules describe it, with no
-//! optimization: the FROM product, then WHERE, GROUP BY, HAVING, the select
-//! list, DISTINCT, the set operations, ORDER BY ([X3.135-1986 §5.19 GR1, §5.25, §8.3;
+//! optimization. The plan is the FROM product, then WHERE, GROUP BY, HAVING, the select
+//! list, DISTINCT, the set operations and ORDER BY ([X3.135-1986 §5.19 GR1, §5.25, §8.3;
 //! ISO/IEC 9075:1992 §7.10]). Making it fast is the optimizer's and the physical planner's job.
 
 use std::cell::{Cell, RefCell};
@@ -119,7 +119,7 @@ mod xml;
 
 use from::FromItem;
 pub use generated::{bind_generation, generations, noting_generation, written_generations};
-pub use graph_properties::{PropertyBinding, element_columns, property_bound, property_expression, property_type, query_columns};
+pub use graph_properties::{PropertyBinding, element_columns, property_bound, property_type, query_columns};
 pub(crate) use invocation::takes;
 pub use invocation::{
     Candidate, FunctionBody, alike, bind_function_body, definition_of, functions_named, grantably_held, held, resolve_procedure,
@@ -163,7 +163,7 @@ pub struct OutColumn {
     pub(crate) origin: Option<usize>,
 }
 
-/// A bound query: its plan, as the General Rules describe it, and its columns.
+/// A bound query. It holds its plan, as the General Rules describe it, and its columns.
 pub struct Bound {
     /// The logical plan.
     pub plan: LogicalPlan,
@@ -171,45 +171,46 @@ pub struct Bound {
     pub columns: Vec<OutColumn>,
 }
 
-/// What a statement is bound with: the database, the authorization
+/// What a statement is bound with. It is the database, the authorization
 /// identifier it runs under, the parameters of its procedure, and what it
 /// is bound for.
 #[derive(Clone, Copy)]
 pub struct Context<'a> {
     /// The database state.
     pub db: &'a State,
-    /// The `<module authorization identifier>` [X3.135-1986 §5.4 SR2b]:
-    /// whose privileges the query is bound with; a view's owner, within the
-    /// view.
+    /// The `<module authorization identifier>` [X3.135-1986 §5.4 SR2b].
+    /// The query is bound with its privileges. Within a view it is the
+    /// view's owner.
     pub auth: &'a str,
     /// [ISO/IEC 9075-2:2023 §4.42.1.2] The current role name, of a cell
-    /// whose `auth` is a user identifier: the session's after SET ROLE;
-    /// none within a view, nor of a definition, bound as its owner alone.
+    /// whose `auth` is a user identifier. It is the session's after SET
+    /// ROLE. It is none within a view, and none of a definition, which is
+    /// bound as its owner alone.
     pub role: Option<&'a str>,
-    /// The schema an unqualified name is of [X3.135-1986 §5.4 SR2]: the
-    /// session's default [ISO/IEC 9075:1992 §4.30, §16.2], `auth`'s unless
-    /// SET SCHEMA set another; a view's owner's, within the view.
+    /// The schema of an unqualified name [X3.135-1986 §5.4 SR2]. It is the
+    /// session's default [ISO/IEC 9075:1992 §4.30, §16.2], which is `auth`'s
+    /// unless SET SCHEMA set another. Within a view it is the view owner's.
     pub schema: &'a str,
     /// [ISO/IEC 9075:1992 §4.26, §6.2 GR9; ISO/IEC 9075-2:2023 §6.4 GR6
-    /// to GR9] Whose the statement is, what CURRENT_USER, CURRENT_ROLE,
-    /// SESSION_USER and SYSTEM_USER give: the statement's, within a view it
-    /// reads too.
+    /// to GR9] Whose the statement is, which CURRENT_USER, CURRENT_ROLE,
+    /// SESSION_USER and SYSTEM_USER give. Within a view the statement
+    /// reads, they give the statement's too.
     pub user: Principal<'a>,
     /// The procedure's parameters [X3.135-1986 §7.3].
     pub params: &'a Params,
     /// What the query is bound for.
     pub purpose: Purpose,
     /// [ISO/IEC 9075-2:2023 §9.15 SR4c] The session's collation, of a
-    /// statement it applies to: none of a view, a constraint or a default,
-    /// which keep what they were defined with.
+    /// statement it applies to. It is none of a view, a constraint or a
+    /// default, which keep the collation they were defined with.
     pub collation: Option<&'a CollationRef>,
-    /// The columns it sees of the tables it reads: a view's or a CHECK's,
-    /// as they were defined [ISO/IEC 9075:1992 §11.11 GR2, note].
+    /// The columns it sees of the tables it reads. A view or a CHECK sees
+    /// them as they were when it was defined [ISO/IEC 9075:1992 §11.11 GR2, note].
     pub horizon: &'a Horizon,
     /// Its session's own settings, which the system tables show (`system.rs`).
     pub own: &'a Own,
-    /// Whether it may read the Definition Schema: only a view of the
-    /// Information Schema does [ISO/IEC 9075:1992 §21.1].
+    /// Whether it may read the Definition Schema. Only a view of the
+    /// Information Schema may [ISO/IEC 9075:1992 §21.1].
     pub definitions: bool,
     /// Where to note the columns of named tables and views it references
     /// [ISO/IEC 9075:1992 §21.3.12, §21.3.18], if anywhere.
@@ -218,24 +219,24 @@ pub struct Context<'a> {
     /// and whether what it binds now is where that counts a column.
     pub counting: Option<(Counting, bool)>,
     /// Where to note, with `uses`, the columns each item of its select list
-    /// references, if anywhere: of the query, not of its subqueries.
+    /// references, if anywhere. Only the query's are noted, not its subqueries'.
     pub selected: Option<&'a Selected>,
     /// Of a constraint, where to note what its REFERENCES depend on
-    /// [ISO/IEC 9075:1992 §11.9 AR1], if anywhere: if nowhere, each table
-    /// it reads needs some.
+    /// [ISO/IEC 9075:1992 §11.9 AR1], if anywhere. If nowhere, each table
+    /// it reads needs some REFERENCES privilege as it is read.
     pub referencing: Option<&'a Referencing>,
     /// [ISO/IEC 9075:1992 §6.8 GR3, §4.5.1] The instant its statement runs
     /// at, and its SQL-session's time zone displacement.
     pub now: Clocked<'a>,
     /// [ISO/IEC 9075-2:2023 §6.14 SR1a, SR1c] Whether the select list of
     /// its `<query specification>`, or the rows of its `<table value
-    /// constructor>`, may draw values of sequence generators: of the whole
-    /// query of a cursor, of a SELECT INTO, or of an INSERT. Not of its
-    /// subqueries.
+    /// constructor>`, may draw values of sequence generators. They may in
+    /// the whole query of a cursor, a SELECT INTO or an INSERT, and not in
+    /// its subqueries.
     pub draws: bool,
     /// [ISO/IEC 9075-2:2023 §7.17 SR3i] The query names of the `<with
-    /// clause>`s it is in the scope of, if any: of none at the start of a
-    /// statement, nor in a view, which is bound where it is defined.
+    /// clause>`s it is in the scope of, if any. There are none at the start
+    /// of a statement, and none in a view, which is bound where it is defined.
     pub(crate) queries: Option<&'a Queries<'a>>,
     /// Where to note the specific names of the SQL-invoked routines it
     /// invokes [ISO/IEC 9075-2:2023 §11.60 GR1], if anywhere.
@@ -243,11 +244,11 @@ pub struct Context<'a> {
     /// Where to note the sequence generators it draws from, if anywhere.
     pub drawn: Option<&'a DrawnFrom>,
     /// [ISO/IEC 9075-2:2023 §7.17 SR25] Whether the rows of its `<table value
-    /// constructor>` may invoke a function that possibly modifies SQL-data:
-    /// of an INSERT's, or a program's value (`Binder::hosting`).
+    /// constructor>` may invoke a function that possibly modifies SQL-data.
+    /// They may in an INSERT and in a program's value (`Binder::hosting`).
     pub hosts: bool,
     /// [ISO/IEC 9075-2:2023 §9.24] The database and transaction of the
-    /// statement it is bound in, if one runs: where a PTF describe
+    /// statement it is bound in, if one runs. It is where a PTF describe
     /// component procedure reads SQL-data. None as a definition is bound.
     pub compile: Option<&'a Compile>,
 }
@@ -260,14 +261,14 @@ pub use required::require;
 
 /// [X3.135-1986 §5.4 SR2] a `<table name>` without an `<authorization identifier>` implicitly
 /// has the one of the enclosing `<schema>` or `<module>`. In direct invocation `auth` is the
-/// session's default schema (`Context::schema`): its authorization identifier's, unless SET
-/// SCHEMA set another.
+/// session's default schema (`Context::schema`). That is its authorization identifier's, unless
+/// SET SCHEMA set another.
 pub fn qualify(name: &TableName, auth: &str) -> QualifiedName {
     QualifiedName { auth: name.auth.clone().unwrap_or_else(|| auth.to_string()), ident: name.ident.clone() }
 }
 
 /// [ISO/IEC 9075:1992 §16.5] A `<value expression>` of no table, as SET
-/// TIME ZONE gives one: bound, and its type.
+/// TIME ZONE gives one, bound, and its type.
 ///
 /// # Errors
 ///
@@ -289,9 +290,9 @@ fn nondeterministic(rules: &str, what: &str) -> SqlError {
     ))
 }
 
-/// A Syntax Rule violation `message`: `table` has no column `column`,
-/// which it names, and the table, if it is a named one [ISO/IEC 9075:1992
-/// §18.1 GR3g].
+/// A Syntax Rule violation `message`, because `table` has no column
+/// `column`. The error names the column, and the table if it is a named
+/// one [ISO/IEC 9075:1992 §18.1 GR3g].
 pub(crate) fn no_column(table: &QualifiedName, message: String, column: &str) -> SqlError {
     let e = rule(message);
     if table.auth.is_empty() {
@@ -306,8 +307,8 @@ pub(crate) fn no_column(table: &QualifiedName, message: String, column: &str) ->
 
 /// The grouping columns of a grouped query, and the set functions found so far.
 struct Grouping {
-    /// The columns of the rows grouped that it groups by: of the FROM row,
-    /// or, of grouping sets, of the rows `grouping_sets::Sets` makes.
+    /// The columns of the rows grouped that it groups by. They are of the
+    /// FROM row, or, with grouping sets, of the rows `grouping_sets::Sets` makes.
     columns: Vec<usize>,
     /// What each is grouped by, if any is not the default collation.
     collations: Vec<Option<CollationRef>>,
@@ -358,7 +359,7 @@ struct Binder<'a> {
     items: Vec<FromItem>,
     /// Display names of the FROM row's columns, e.g. "E.SALARY".
     names: Vec<String>,
-    /// Every FROM column the query references: what the storage must deliver.
+    /// Every FROM column the query references, which the storage must deliver.
     used: RefCell<BTreeSet<usize>>,
     /// The query this one is a subquery of, if it is one (`binder/subquery.rs`).
     outer: Option<&'a Outer<'a>>,
@@ -392,7 +393,7 @@ struct Binder<'a> {
     /// Where it notes what its REFERENCES depend on (`Context::referencing`).
     referencing: Option<&'a Referencing>,
     /// Set when a subquery of its select list has a set function over an
-    /// outer reference to it, while it is not aggregated: it is then bound
+    /// outer reference to it, while it is not aggregated. It is then bound
     /// again, aggregated [ISO/IEC 9075:1992 §7.9 SR7].
     aggregated: Cell<bool>,
     /// Its statement's instant and time zone (`Context::now`).
@@ -400,16 +401,16 @@ struct Binder<'a> {
     /// Whether its select list, or its rows, may draw values of sequence
     /// generators (`Context::draws`).
     draws: bool,
-    /// Whether what it binds now may draw them: an item of that select
-    /// list, a row of those, or the source of a SET clause, not in a CASE,
-    /// a search condition or a set function [ISO/IEC 9075-2:2023 §6.14
+    /// Whether what it binds now may draw them. An item of that select
+    /// list, a row of those, or the source of a SET clause may, but not in a
+    /// CASE, a search condition or a set function [ISO/IEC 9075-2:2023 §6.14
     /// SR1, SR2] (`binder/sequences.rs`).
     drawing: Cell<bool>,
     /// [ISO/IEC 9075-2:2023 §4.35.2, §7.17 SR25] Whether what it binds now
-    /// may invoke a function that possibly modifies SQL-data: the source of
+    /// may invoke a function that possibly modifies SQL-data. The source of
     /// a SET clause, a row of an INSERT's or a MERGE's VALUES, an argument
-    /// of CALL, or a program's value; not in a subquery, nor a CASE
-    /// abbreviation or a simple CASE's operand [§6.12 SR1a, SR2a]
+    /// of CALL, or a program's value may. A subquery, a CASE abbreviation
+    /// and a simple CASE's operand may not [§6.12 SR1a, SR2a]
     /// (`binder/invocation.rs`).
     hosting: Cell<bool>,
     /// [ISO/IEC 9075-2:2023 §9.14 SR2f] Whether a row it binds now holds
@@ -443,8 +444,8 @@ struct Binder<'a> {
     xml: xml::Scopes,
 }
 
-/// The FROM row a binder sees: its items, the display names of its
-/// columns, and those seen unqualified (`From::visible_of`).
+/// The FROM row a binder sees. It holds its items, the display names of
+/// its columns, and the columns seen unqualified (`From::visible_of`).
 type Row = (Vec<FromItem>, Vec<String>, Vec<(usize, usize)>);
 
 impl<'a> Binder<'a> {
@@ -494,7 +495,7 @@ impl<'a> Binder<'a> {
         }
     }
 
-    /// What its subqueries are bound with: what it is.
+    /// What its subqueries are bound with, which is what it is bound with.
     fn context(&self) -> Context<'a> {
         let (db, auth, role, schema, user, params) = (self.db, self.auth, self.role, self.schema, self.user, self.params);
         let (purpose, horizon, own, definitions) = (self.purpose, self.horizon, self.own, self.definitions);

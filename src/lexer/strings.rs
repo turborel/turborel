@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075:1992 §5.3] `<character string literal>` and [ISO/IEC
-//! 9075-2:2023 §5.3] `<binary string literal>`: their quoted parts.
+//! 9075-2:2023 §5.3] `<binary string literal>`, and their quoted parts.
 
 use super::{QUOTE, QUOTE_REPRESENTATION_LEN, Scanner, Tok, error};
 use crate::error::{Code, Result};

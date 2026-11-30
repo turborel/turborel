@@ -146,6 +146,18 @@ fn explain_names_the_functions_of_structured_values_6_17() {
     }
 }
 
+/// Verifies: [ISO/IEC 9075-2:2023 §11.51 GR3c, §4.35.2, §9.18 SR10] a
+/// view that invokes a type's constructor function, as a routine
+/// invocation and as NEW, binds again as it is read, its subject routine
+/// the one it invoked as it was defined. It is a regression test, since the
+/// constructor function was not noted as invoked and the view bound no more.
+#[test]
+fn a_view_invoking_a_constructor_function_binds_again_11_51() {
+    let (_db, a) = methods();
+    committed_each(&a, &["CREATE VIEW MADE (K, C, D) AS SELECT K, PT(), NEW PT() FROM T"]);
+    assert_eq!(query(&a, "SELECT K, C.X, D.Y FROM MADE"), ["1,NULL,NULL"]);
+}
+
 /// Schema A holds PT, PT3 under it and PT4 under PT3, and functions to order
 /// them, PK and PK3 to map, PR and PR3 relative, PL mapping to a large
 /// object.

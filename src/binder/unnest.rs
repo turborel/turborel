@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-2:2023 §7.6 SR8] A `<collection derived table>`, bound
 //! and planned.
 //!
-//! It is a lateral derived table [SR8n]: its collections may reference
+//! It is a lateral derived table [SR8n]. Its collections may reference
 //! every table reference before it in its FROM clause [SR20a], as its
 //! item's place in the FROM row has them before it. Its columns are its
 //! elements', a row type's fields each one of its own, then the ordinal
@@ -9,7 +9,7 @@
 //!
 //! A FROM clause whose collection derived tables read nothing before them
 //! is planned as any. One that reads is planned over the rows it reads
-//! (`placed`): the plan of what is before it is the input of its
+//! (`placed`). The plan of what is before it is the input of its
 //! `LogicalPlan::Unnest`, of an inner join too, and of a LEFT join whose
 //! second operand it is, whose condition it is then given. A RIGHT or FULL
 //! join's second operand reads nothing of its first [§7.10 SR4].
@@ -28,8 +28,8 @@ use crate::json::JsonTable;
 use crate::logical::{Cond, Expr, GraphMatch, LogicalPlan, OuterJoin, Truth, Unnest, map_cond_columns, map_expr_columns};
 use crate::value::DataType;
 
-/// A collection derived table, bound: its collections, over the columns
-/// of the FROM row before it.
+/// A collection derived table, bound. It holds its collections, over the
+/// columns of the FROM row before it.
 #[derive(Clone)]
 pub(super) struct Unnested {
     /// The `<collection value expression>`s.
@@ -41,11 +41,11 @@ pub(super) struct Unnested {
     /// The columns of the FROM row its collections reference.
     pub(super) reads: BTreeSet<usize>,
     /// [ISO/IEC 9075-2:2023 §7.11] Of a `<JSON table>`, planned as a
-    /// collection derived table is (`binder/json/table.rs`): the table,
-    /// its operands being `collections`.
+    /// collection derived table is (`binder/json/table.rs`), the table. Its
+    /// operands are `collections`.
     json: Option<Arc<JsonTable>>,
     /// \[EXTENSION\] Of a GRAPH_TABLE, planned as a lateral derived table
-    /// is (`binder/graph.rs`): the bound table, its operands being
+    /// is (`binder/graph.rs`), the bound table. Its operands are
     /// `collections`.
     graph: Option<Arc<GraphMatch>>,
 }
@@ -72,7 +72,7 @@ impl Unnested {
 }
 
 /// [ISO/IEC 9075-2:2023 §7.6 SR8c, SR8e] The collections of `table`, bound
-/// by `binder`, and the element type of each: each an array, or one
+/// by `binder`, and the element type of each. Each is an array, or one
 /// multiset alone, of no WITH ORDINALITY, as the array it is cast to.
 fn collections_of(binder: &Binder<'_>, table: &UnnestTable) -> Result<(Vec<Expr>, Vec<DataType>)> {
     let scope = Scope::Rows("[ISO/IEC 9075-2:2023 §6.9 SR7] a set function in a <collection derived table> is over an outer reference");
@@ -100,9 +100,9 @@ fn collections_of(binder: &Binder<'_>, table: &UnnestTable) -> Result<(Vec<Expr>
 }
 
 /// [ISO/IEC 9075-2:2023 §7.6 SR8] The collection derived table `table`, its
-/// first column at `offset`: its collections bound over every item of
-/// `from` [SR20a], each an array, or one multiset alone [SR8c, SR8e], its
-/// columns named by its derived column list, else as SR8m ii names them.
+/// first column at `offset`. Its collections are bound over every item of
+/// `from` [SR20a], each an array, or one multiset alone [SR8c, SR8e]. Its
+/// columns are named by its derived column list, else as SR8m ii names them.
 pub(super) fn unnest_item(bounds: Bounds<'_>, table: &UnnestTable, offset: usize, from: &mut From) -> Result<FromItem> {
     let binder = lateral_binder(bounds, from);
     let (collections, types) = collections_of(&binder, table)?;
@@ -115,7 +115,7 @@ pub(super) fn unnest_item(bounds: Bounds<'_>, table: &UnnestTable, offset: usize
 }
 
 /// [ISO/IEC 9075-2:2023 §7.6 SR20a] A binder of what a lateral table
-/// reads: every table reference before it in `from`.
+/// reads, which is every table reference before it in `from`.
 pub(super) fn lateral_binder<'a>(bounds: Bounds<'a>, from: &From) -> Binder<'a> {
     let mut ids: Vec<usize> = (0..from.items.len()).collect();
     ids.sort_by_key(|&i| from.items.get(i).map_or(0, |it| it.offset));
@@ -159,11 +159,11 @@ pub(super) fn lateral_item(correlation: &str, at: usize, columns: Vec<ColumnDesc
 }
 
 /// [ISO/IEC 9075-2:2023 §7.6 SR8m] The columns of `u`, of collections of
-/// the element types `types`: one of each element, or one of each field
-/// of a row type, then the ordinal, `NORD`, exact numeric of scale 0
-/// [SR8l]; named by the derived column list [SR8m i], else each field by
-/// its name and the rest by its position [SR8m ii], no name twice
-/// [§7.6 SR4, ISO/IEC 9075:1992 §6.3 SR6].
+/// the element types `types`. There is one of each element, or one of each
+/// field of a row type, then the ordinal, `NORD`, exact numeric of scale 0
+/// [SR8l]. They are named by the derived column list [SR8m i], else each
+/// field by its name and the rest by its position [SR8m ii], no name twice
+/// [§7.6 SR12b ii 1 A, ISO/IEC 9075:1992 §6.3 SR6].
 fn columns_of(types: &[DataType], u: &UnnestTable) -> Result<Vec<ColumnDesc>> {
     let mut named: Vec<(Option<String>, DataType)> = Vec::new();
     for t in types {
@@ -202,7 +202,7 @@ fn columns_of(types: &[DataType], u: &UnnestTable) -> Result<Vec<ColumnDesc>> {
 
 /// [ISO/IEC 9075-2:2023 §7.10 SR4] Of a RIGHT or FULL join whose first
 /// operand is the columns `first` of the FROM row, its second operand
-/// `right`: no collection derived table of it references the first.
+/// `right`. No collection derived table of it references the first.
 pub(super) fn not_lateral(right: &Tree, items: &[FromItem], first: std::ops::Range<usize>, refused: &str) -> Result<()> {
     let mut ids = Vec::new();
     tree_items(right, &mut ids);
@@ -213,7 +213,7 @@ pub(super) fn not_lateral(right: &Tree, items: &[FromItem], first: std::ops::Ran
     Ok(())
 }
 
-/// A plan of columns of the FROM row: those from `base` on.
+/// A plan of columns of the FROM row, those from `base` on.
 pub(super) struct Placed {
     pub(super) plan: LogicalPlan,
     pub(super) base: usize,
@@ -255,8 +255,8 @@ fn beyond(what: &str) -> SqlError {
 
 /// [ISO/IEC 9075:1992 §7.5 GR1, GR5, GR6; ISO/IEC 9075-2:2023 §7.6 SR8n]
 /// The plan of `prefix`, the columns of the FROM row before `tree`, if
-/// any, and of `tree`: their product, or, where a collection derived table
-/// of `tree` reads `prefix`, it over `prefix`'s rows.
+/// any, and of `tree`. It is their product. Where a collection derived
+/// table of `tree` reads `prefix`, it is that table over `prefix`'s rows.
 pub(super) fn placed(binder: &Binder<'_>, tree: &Tree, prefix: Option<Placed>) -> Result<Placed> {
     let items = &binder.items;
     let prefix = match prefix {
@@ -316,8 +316,9 @@ fn joined(binder: &Binder<'_>, j: &Join, begins: usize, prefix: Option<Placed>) 
             };
             return Ok(commons(j, Placed { plan, base }, begins));
         }
-        // [GR1d] the rows of a LEFT join's second operand, a collection
-        // derived table, that its condition makes true, else nulls.
+        // [ISO/IEC 9075:1992 §7.5 GR1c, GR5b] the rows of a LEFT join's second
+        // operand, a collection derived table, that its condition makes true,
+        // else nulls.
         JoinKind::Left => {
             if let Some(found) = unnest_of(&j.right, items).filter(|_| j.partitioned[1].is_none()) {
                 let plan = unnested(binder, found, (left.plan, base), Some(on))?;
@@ -330,7 +331,7 @@ fn joined(binder: &Binder<'_>, j: &Join, begins: usize, prefix: Option<Placed>) 
         }
         JoinKind::Right => (OuterJoin::Right, left),
         JoinKind::Full => (OuterJoin::Full, left),
-        // [GR1a, GR5e] UNION: no pair of rows is a row of it.
+        // [ISO/IEC 9075:1992 §7.5 GR1a, GR5e] Of UNION, no pair of rows is a row of it.
         JoinKind::Union => {
             let right = placed(binder, &j.right, None)?;
             let (l, r) = (Box::new(left.plan), Box::new(right.plan));
@@ -356,8 +357,8 @@ fn commons(j: &Join, placed: Placed, begins: usize) -> Placed {
     Placed { plan: LogicalPlan::Project { exprs, input: Box::new(placed.plan) }, base: placed.base }
 }
 
-/// One row of no column: what a collection derived table that reads
-/// nothing before it is over.
+/// One row of no column. A collection derived table that reads nothing
+/// before it is over it.
 fn one_row() -> LogicalPlan {
     LogicalPlan::Values { rows: vec![Vec::new()], types: Vec::new() }
 }

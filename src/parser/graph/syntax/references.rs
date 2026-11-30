@@ -1,14 +1,14 @@
 //! \[EXTENSION\] [P1 §4.4, §4.7, §5.3] The references of a GRAPH_TABLE's
-//! conditions and columns to its variables: each of the kind its place
-//! needs, a group variable only in an aggregate and a singleton only
-//! outside one (GRF-0022), SAME's and ALL_DIFFERENT's of unconditional
-//! singletons (GRF-0023), and in a prefilter no aggregate of a group
+//! conditions and columns to its variables. Each is of the kind its place
+//! needs. A group variable goes only in an aggregate and a singleton only
+//! outside one (GRF-0022). SAME's and ALL_DIFFERENT's are of unconditional
+//! singletons (GRF-0023). A prefilter has no aggregate of a group
 //! variable that may be unbounded (GRF-0032).
 //!
 //! A reference sees the variables of the places around it, the innermost
-//! first: its element pattern's own variable, a singleton there; each
-//! parenthesized path pattern's, before its quantifier; its path
-//! pattern's; and the graph pattern's. A name none declares is a column
+//! first. These are its element pattern's own variable, a singleton there,
+//! then each parenthesized path pattern's, before its quantifier, then its
+//! path pattern's, and then the graph pattern's. A name none declares is a column
 //! of the query around the GRAPH_TABLE, which the binder resolves. The
 //! walk recurs no deeper than the statement nests, which the parser
 //! bounds (RULES.md R-CF-6).
@@ -36,10 +36,10 @@ pub(super) fn walked(table: &GraphTable, top: &Exposure) -> Result<Vec<Parenthes
     let pattern = &table.pattern;
     for path in &pattern.paths {
         let mut seen = expression_exposure(&path.expression)?;
-        if restricts(path.prefix.as_ref()) || restricts(pattern.keep.as_ref()) {
+        let restricted = restricts(path.prefix.as_ref()) || restricts(pattern.keep.as_ref());
+        if restricted {
             bound(&mut seen);
         }
-        let restricted = restricts(path.prefix.as_ref()) || restricts(pattern.keep.as_ref());
         let mut walk = Walk { scopes: vec![top.clone(), seen], prefilter: true, restricted, found: Rc::clone(&found) };
         walk.expression(&path.expression)?;
     }
@@ -56,15 +56,14 @@ pub(super) fn walked(table: &GraphTable, top: &Exposure) -> Result<Vec<Parenthes
             GraphColumn::All(v) => post.operand(v, VariableKind::Element, false)?,
         }
     }
-    drop(post);
     Ok(found.take())
 }
 
 /// The patterns of EXISTS IN PATH a walk has met.
 type Found = Rc<RefCell<Vec<ParenthesizedPath>>>;
 
-/// \[EXTENSION\] The segment filter `s`: of a path variable, its two
-/// edge variables new names, its condition of them and of `top`.
+/// \[EXTENSION\] The segment filter `s`, checked. Its path is a path variable,
+/// its two edge variables are new names, and its condition reads them and `top`.
 fn segment_filter(s: &SegmentFilter, top: &Exposure, found: &Found) -> Result<()> {
     let post = Walk { scopes: vec![top.clone()], prefilter: false, restricted: false, found: Rc::clone(found) };
     post.declared(&s.path, VariableKind::Path)?;
@@ -233,7 +232,7 @@ impl Walk {
         }
     }
 
-    /// A column reference `c`: of a variable's property, `x`.`p`, or of
+    /// A column reference `c`. It is of a variable's property, `x`.`p`, or of
     /// the element itself, `x`, if `x` is a variable.
     fn column(&self, c: &ColumnSpecification, aggregated: bool) -> Result<()> {
         if c.catalog.is_some() {

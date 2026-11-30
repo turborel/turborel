@@ -34,8 +34,9 @@ fn between_is_a_range_5_12() {
 /// Verifies: [X3.135-1986 §5.13 GR2, §5.16 GR2c-e] "x IN (s1, s2, ...)"
 /// is true if x equals one, false if it equals none, unknown otherwise, and
 /// NOT IN its negation, so a null x, or a null in the list and no match,
-/// leaves the row out either way; the list has two or more values [F]; its
-/// values are comparable with x [SR1].
+/// leaves the row out either way. The list has one or more values
+/// [ISO/IEC 9075-2:2023 §8.4 Format]. This is the regression test of one
+/// refused, as SQL-92 refuses it. Its values are comparable with x [SR1].
 #[test]
 fn in_lists_are_any_equal_5_13() {
     let db = setup();
@@ -53,7 +54,7 @@ fn in_lists_are_any_equal_5_13() {
     assert_eq!(p.value("N").to_string(), "0", "2 = NULL is unknown, so NOT IN is too");
     s.execute("SELECT COUNT(*) INTO N FROM T WHERE ID IN (1, P PI)", &mut p).unwrap();
     assert_eq!(p.value("N").to_string(), "1");
-    assert_eq!(code(&s, "SELECT ID FROM T WHERE ID IN (1)"), Code::Syntax, "two or more values");
+    assert_eq!(rows(&s, "SELECT ID FROM T WHERE ID IN (1)"), Ok(vec!["1".into()]), "one value");
     assert_eq!(code(&s, "SELECT ID FROM T WHERE ID IN (1, 'A')"), Code::SyntaxRule);
     assert_eq!(code(&s, "SELECT ID FROM T WHERE ID IN ()"), Code::Syntax);
 }

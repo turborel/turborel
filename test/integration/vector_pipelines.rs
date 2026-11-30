@@ -197,6 +197,8 @@ fn an_async_generated_column_is_filled_after_commit_r12_6() {
 /// or CHUNK_TEXT's default, its correlation name the function's if none is
 /// written, its columns CHUNK_ID, CHUNK_OFFSET, CHUNK_LENGTH and CHUNK_TEXT
 /// unless a derived column list names them; it may read a table before it.
+/// A comma within SPLIT_ON's string is kept. It is the regression test of
+/// one read as a space.
 #[test]
 fn chunk_text_is_a_table_in_from_r12_3() {
     let (db, _) = database();
@@ -212,6 +214,8 @@ fn chunk_text_is_a_table_in_from_r12_3() {
     assert_eq!(rows(&s, "SELECT * FROM CHUNK_TEXT('x', BY LINES MAX 1) AS C"), Err(Code::Data));
     assert_eq!(rows(&s, "SELECT CHUNK_ID, CHUNK_TEXT FROM CHUNK_TEXT('x y')").unwrap(), ["1,x y"], "BY WORDS MAX 256");
     assert_eq!(rows(&s, "SELECT * FROM CHUNK_TEXT('x', 'BY WORDS MAX 1'"), Err(Code::Syntax));
+    let split = "SELECT CHUNK_OFFSET, CHUNK_LENGTH FROM CHUNK_TEXT('a,b c', BY WORDS, MAX 5, SPLIT_ON ',') AS C ORDER BY 1";
+    assert_eq!(rows(&s, split).unwrap(), ["1,1", "3,3"], "a comma in SPLIT_ON's string kept");
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §5.2 SR11, SR12, Feature T351] A

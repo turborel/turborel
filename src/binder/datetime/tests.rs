@@ -1,5 +1,5 @@
 //! Unit tests of the bodies over vectors of EXTRACT and of CAST to a
-//! datetime type as a statement binds them (RULES.md D363, D1320): each
+//! datetime type as a statement binds them (RULES.md D363, D1320). Each is tested
 //! against its call of each row's value, the values compared whole.
 
 use super::*;
@@ -7,11 +7,11 @@ use crate::storage::{Datetimes, Mask};
 use crate::value::CharUnits;
 use crate::value::datetime::parse;
 
-/// The session casts are bound in: a half hour past five east of UTC.
+/// The session casts are bound in. It is a half hour past five east of UTC.
 const NOW: Now = Now { utc: 0, zone: 330 };
 
 /// A vector of timestamps of six digits as a store reads them, their
-/// microseconds alone and no displacement, the third row null: an
+/// microseconds alone and no displacement, the third row null. The rows are an
 /// afternoon, the first instant, a slot under the null, the last morning.
 fn stamps() -> Column {
     let texts = ["2013-07-15 13:47:59.123456", "0001-01-01 00:00:00", "1999-12-31 23:59:59.999999", "9999-12-31 10:00:00"];
@@ -32,7 +32,7 @@ fn called(f: &dyn ScalarFunction, column: &Column) -> Vec<String> {
 }
 
 /// Verifies: [DESIGN] RULES.md D1320, D363 [ISO/IEC 9075:1992 §6.6 GR3,
-/// §6.1 GR5]: EXTRACT of a vector of timestamps without time zone, shown
+/// §6.1 GR5] EXTRACT of a vector of timestamps without time zone, shown
 /// in the session's displacement by the cast the binder wraps it in, is
 /// computed over vectors at both steps, the cast giving datetimes that
 /// carry the displacement and the field integers of its scale, each row's
@@ -68,8 +68,8 @@ fn extract_of_timestamps_as_shown_is_computed_over_vectors() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1320, D15 [ISO/IEC 9075:1992 §6.10 GR9,
-/// GR11, §6.1 GR6]: CAST of a vector of timestamps to DATE and to a
-/// timestamp WITH TIME ZONE of fewer digits gives over vectors each row's
+/// GR11, §6.1 GR6] CAST of a vector of timestamps to DATE, to a
+/// timestamp WITH TIME ZONE of fewer digits and to TIME gives over vectors each row's
 /// value as its call gives it; to a character string no vector, its rows
 /// called; and where a row's cast raises, the first instant shown west of
 /// UTC in the year before 0001, no vector, the call of that row raising

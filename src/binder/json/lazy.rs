@@ -3,8 +3,8 @@
 //! `<value expression>` VE is evaluated only when its behavior is taken.
 //!
 //! A DEFAULT that draws a value of a sequence generator is left an
-//! argument, with the operator's other DEFAULTs: NEXT VALUE FOR draws once
-//! of each row whatever is taken [§6.14 GR1a], and is in no CASE [SR2].
+//! argument, with the operator's other DEFAULTs. NEXT VALUE FOR draws once
+//! of each row whatever is taken [§6.14 GR1a], and is in no CASE [§6.14 SR2].
 //!
 //! A call evaluates every argument first, so such a VE is no argument.
 //! The operator is bound as a CASE of which behavior it takes
@@ -18,12 +18,12 @@
 //!
 //! where the first WHEN's call is the operator with its DEFAULTs ERROR,
 //! never taken there. \[GR4c iii\] The ON EMPTY branch is `CAST (VE1 AS
-//! DT)`, of which an exception condition is replaced as ON ERROR says: if
+//! DT)`, of which an exception condition is replaced as ON ERROR says. If
 //! ON ERROR is not ERROR, the branch is `CASE WHEN <the cast fails> THEN
 //! <ON ERROR's value> ELSE CAST (VE1 AS DT) END` (`JsonCastFails`).
 //! \[GR5d i\] An exception of `CAST (VE2 AS DT)` is raised. \[DESIGN\] An
 //! exception VE raises as it is evaluated, before the cast, is raised as
-//! it is: a CASE catches nothing, and §9.48 replaces what "this `<cast
+//! it is. A CASE catches nothing, and §9.48 replaces what "this `<cast
 //! specification>`" raises, read as the cast's own.
 //!
 //! The operator's path is evaluated twice of a row that takes no DEFAULT,
@@ -39,7 +39,7 @@ use crate::json::Path;
 use crate::logical::{Cond, Expr};
 use crate::value::{CompOp, DataType, Decimal, Value};
 
-/// A JSON_VALUE as `binder/json.rs` bound it: its path's text and parse,
+/// A JSON_VALUE as `binder/json.rs` bound it. It holds its path's text and parse,
 /// its PASSING arguments' identifiers and FORMAT JSON, and its operation.
 pub(super) struct Bound<'a> {
     /// The `<JSON path specification>` as written.
@@ -92,7 +92,7 @@ impl Binder<'_> {
     }
 }
 
-/// The slot `slot`, ERROR if DEFAULT: the call that gives the value is
+/// The slot `slot`, ERROR if DEFAULT, as the call that gives the value is
 /// evaluated only if no DEFAULT is taken.
 fn unless(slot: ValueSlot) -> ValueSlot {
     match slot {
@@ -107,7 +107,7 @@ fn is(taken: &Expr, code: i128) -> Cond {
 }
 
 /// [§9.48 GR4c iii, GR5] The ON EMPTY branch of VE1 `raw`, cast to the
-/// returned type `to` as `cast`: an exception condition of the cast
+/// returned type `to` as `cast`. An exception condition of the cast is
 /// replaced as `on_error` says, by the null value or ON ERROR's `error`.
 fn on_empty_branch(raw: Expr, cast: Expr, (to, on_error): (&DataType, ValueSlot), error: Option<Expr>) -> Expr {
     let replaced = match on_error {

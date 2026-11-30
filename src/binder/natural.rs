@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075:1992 §7.5 SR6, SR9, GR1d] The corresponding join columns of
-//! a NATURAL or USING join: their equalities and the common columns COALESCE
-//! gives. See `from.rs`.
+//! a NATURAL or USING join. They give their equalities and the common columns
+//! COALESCE gives. See `from.rs`.
 
 use super::case::set_type;
 use super::collation::of_join_columns;
@@ -74,9 +74,9 @@ pub(super) fn natural(
 
 /// [ISO/IEC 9075:1992 §7.5 SR6c, SR6d, SR9] A pair of corresponding join
 /// columns of a join of `kind`, each an item and a column of it, the join
-/// starting at `start`: their equality and COALESCE over the join's
-/// columns, its common column's descriptor, and their places in the FROM
-/// row.
+/// starting at `start`. It gives their equality and COALESCE over the
+/// join's columns, its common column's descriptor, and their places in the
+/// FROM row.
 fn corresponding(
     (kind, db, session): (JoinKind, &State, Option<&CollationRef>),
     (items, (left_item, left_column), (right_item, right_column)): (&[FromItem], (usize, usize), (usize, usize)),
@@ -95,8 +95,8 @@ fn corresponding(
     let cast = |e: Expr, own| super::case::brought(e, own, common.clone());
     // [SR6d] COALESCE (TA.C, TB.C).
     let coalesced = Expr::Case(
-        vec![(Cond::IsNull(Expr::Column(local1), true), cast(Expr::Column(local1), &c1.data_type.clone()))].into(),
-        Box::new(cast(Expr::Column(local2), &c2.data_type.clone())),
+        vec![(Cond::IsNull(Expr::Column(local1), true), cast(Expr::Column(local1), &c1.data_type))].into(),
+        Box::new(cast(Expr::Column(local2), &c2.data_type)),
     );
     // [SR9] possibly nullable only if an outer join may null it on the side it is.
     let (null1, null2) = (!c1.not_null || first.nullable, !c2.not_null || second.nullable);

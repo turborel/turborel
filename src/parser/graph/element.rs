@@ -1,4 +1,4 @@
-//! \[EXTENSION\] [P1 §4.1, §4.4, Fig. 5, Fig. 6] Element patterns: a
+//! \[EXTENSION\] [P1 §4.1, §4.4, Fig. 5, Fig. 6] Element patterns. They are a
 //! node pattern, an edge pattern in any of its seven orientations, full or
 //! abbreviated, and what fills either, a variable, a label expression, a
 //! WHERE and properties; and the quantifiers after a path primary.
@@ -17,8 +17,8 @@ use crate::lexer::{Tok, delim, kw};
 
 impl Parser {
     /// Whether "(" here begins a node pattern rather than a parenthesized
-    /// path pattern: ")" follows it, or IS, ":", WHERE or "{", or a
-    /// variable and then one of those.
+    /// path pattern. It does if ")" follows it, or IS, ":", WHERE or "{",
+    /// or a variable and then one of those.
     pub(super) fn at_node_filler(&self) -> bool {
         let filler = |n: usize| {
             matches!(self.peek_at(n), Tok::KeyWord(kw::IS | kw::WHERE))
@@ -27,7 +27,7 @@ impl Parser {
         filler(1) || (matches!(self.peek_at(1), Tok::Identifier(_)) && filler(2))
     }
 
-    /// [P1 §4.1] A node pattern: ( `<element pattern filler>` ).
+    /// [P1 §4.1] A node pattern. It is ( `<element pattern filler>` ).
     pub(super) fn node_pattern(&mut self) -> Result<ElementPattern> {
         let at = self.here();
         self.expect_delim(delim::LEFT_PAREN)?;
@@ -68,7 +68,7 @@ impl Parser {
         Ok(properties)
     }
 
-    /// [P1 §4.1] `<label expression>`: `<label term>` \[| ...\].
+    /// [P1 §4.1] `<label expression>`. It is `<label term>` \[| ...\].
     pub(super) fn label_expression(&mut self) -> Result<LabelExpression> {
         self.nested(|p| {
             let mut left = p.label_term()?;
@@ -81,7 +81,7 @@ impl Parser {
         })
     }
 
-    /// `<label term>`: `<label factor>` \[& ...\].
+    /// `<label term>`. It is `<label factor>` \[& ...\].
     fn label_term(&mut self) -> Result<LabelExpression> {
         let mut left = self.label_factor()?;
         while self.accept_delim(delim::AMPERSAND) {
@@ -92,7 +92,7 @@ impl Parser {
         Ok(left)
     }
 
-    /// `<label factor>`: ! `<label factor>`, a label, %, or ( `<label
+    /// `<label factor>`. It is ! `<label factor>`, a label, %, or ( `<label
     /// expression>` ).
     fn label_factor(&mut self) -> Result<LabelExpression> {
         let at = self.here();
@@ -113,7 +113,7 @@ impl Parser {
         }
     }
 
-    /// [P1 §4.1, Fig. 5] An edge pattern: its full form, `<-[` ... `]-`
+    /// [P1 §4.1, Fig. 5] An edge pattern. It is its full form, `<-[` ... `]-`
     /// and the others, or its abbreviation.
     pub(super) fn edge_pattern(&mut self) -> Result<EdgePattern> {
         let at = self.here();
@@ -138,7 +138,7 @@ impl Parser {
         Ok(EdgePattern { orientation, abbreviated: false, filler })
     }
 
-    /// What opens an edge pattern, taken: "<-", "<~", "<->", "~", "-" or
+    /// What opens an edge pattern, taken. It is "<-", "<~", "<->", "~", "-" or
     /// "->".
     fn edge_opening(&mut self) -> Result<Opening> {
         let opening = if self.accept_delim(delim::LESS) {
@@ -195,13 +195,13 @@ impl Parser {
         Err(self.syntax("[EXTENSION] expected \"-\" or \"->\" closing the edge pattern"))
     }
 
-    /// After a "~" that ends an edge pattern's form: `pointed` if ">"
-    /// follows, taken, else `plain`.
+    /// After a "~" that ends an edge pattern's form, `pointed` if ">"
+    /// follows, which is taken, else `plain`.
     fn tilde_end(&mut self, plain: Orientation, pointed: Orientation) -> Orientation {
         if self.accept_delim(delim::GREATER) { pointed } else { plain }
     }
 
-    /// [P1 §4.4, Fig. 6] `<quantifier>`, if written: *, +, ?, { n }, {
+    /// [P1 §4.4, Fig. 6] `<quantifier>`, if written. It is *, +, ?, { n }, {
     /// n , }, { , m } or { n , m }, the most at least the least and at
     /// least 1.
     pub(super) fn quantifier(&mut self) -> Result<Option<Quantifier>> {

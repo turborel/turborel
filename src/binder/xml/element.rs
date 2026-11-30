@@ -1,6 +1,6 @@
 //! Binding XMLELEMENT [ISO/IEC 9075-14:2006 draft §6.14] and XMLFOREST
-//! [§6.15], each a call of its function (`functions/xml/element.rs`), and
-//! RETURNING CONTENT a call of XMLDOCUMENT's of that.
+//! [§6.15], each a call of its function (`functions/xml/element.rs`).
+//! RETURNING CONTENT makes it a call of XMLDOCUMENT's function of that.
 
 use std::sync::Arc;
 
@@ -28,13 +28,13 @@ const XMLNS: &str = "xmlns";
 /// [§6.14 SR9] The local name of `xsi:nil`.
 const NIL: &str = "nil";
 
-/// How many types `mapped_inside` looks into: a collection type and as
-/// many as nest in it (`MAX_TYPE_NESTING`).
+/// How many types `mapped_inside` looks into. That is a collection type and
+/// as many as nest in it (`MAX_TYPE_NESTING`).
 pub(super) const MAPPED_LEVELS: usize = MAX_TYPE_NESTING.saturating_add(1);
 
-/// The name `named` gives its value, written: AS's `<identifier>`, else,
-/// of a column reference, its column's name mapped to an XML Name fully
-/// escaped [§9.1]; `clause` the rule that asks for one.
+/// The name `named` gives its value, written. It is AS's `<identifier>`.
+/// Else, of a column reference, it is its column's name mapped to an XML
+/// Name fully escaped [§9.1]. `clause` is the rule that asks for one.
 fn given_name(named: &Named, clause: &str) -> Result<String> {
     if let Some(name) = &named.name {
         return Ok(name.clone());
@@ -46,12 +46,12 @@ fn given_name(named: &Named, clause: &str) -> Result<String> {
 }
 
 /// [§4.10.8, §9.8 GR9] Whether values of `t`, inside a collection, are
-/// mapped to XML: of a type §9.5 maps, an XML type but XML(SEQUENCE), or
-/// a collection or a row of such types, a distinct type's as its
-/// source's \[GR1a\]; not of a structured or a reference type, the XML
-/// unmappable types, nor of a type based on one. Types nest at most
-/// `MAX_TYPE_NESTING` deep, so `levels` of them are looked into, and one
-/// past them is not mapped (R-CF-6).
+/// mapped to XML. They are if of a type §9.5 maps, an XML type but
+/// XML(SEQUENCE), or a collection or a row of such types, a distinct type's
+/// as its source's \[GR1a\]. They are not if of a structured or a reference
+/// type, the XML unmappable types, nor of a type based on one. Types nest at
+/// most `MAX_TYPE_NESTING` deep, so `levels` of them are looked into, and
+/// one past them is not mapped (R-CF-6).
 pub(super) fn mapped_inside(t: &DataType, levels: usize) -> bool {
     let Some(inner) = levels.checked_sub(1) else { return false };
     match t {
@@ -78,8 +78,8 @@ pub(super) fn mapped_inside(t: &DataType, levels: usize) -> bool {
 }
 
 impl Binder<'_> {
-    /// The XML QName `text`, the `what`, names: an XML 1.1 QName, else the
-    /// error citing `clause`, its namespace URI by §10.12.
+    /// The XML QName `text`, the `what`, names. It is an XML 1.1 QName, else
+    /// the error citing `clause`. Its namespace URI is by §10.12.
     fn xml_qname(&self, text: &str, what: &str, clause: &str) -> Result<QName> {
         let Some((prefix, local)) = qname_parts(Version::V11, text) else {
             return Err(rule(format!("[ISO/IEC 9075-14:2006 draft {clause}] the {what} {text} is no XML 1.1 QName")));
@@ -89,18 +89,18 @@ impl Binder<'_> {
     }
 
     /// How XMLELEMENT and XMLFOREST map values [§6.14 GR1, GR2, §10.13 GR4c
-    /// i 1 B]: binary strings by the `<XML binary encoding>` in scope,
-    /// characters mapped, a datetime in the SQL-session's displacement
-    /// [§9.8 GR7].
+    /// i 1 B]. Binary strings are by the `<XML binary encoding>` in scope,
+    /// characters are mapped, and a datetime is in the SQL-session's
+    /// displacement [§9.8 GR7].
     fn mapping(&self) -> Mapping {
         Mapping { encoding: self.binary_encoding(), charmapping: true, zone: self.now.zone(), nil: false }
     }
 
     /// `operand`, bound as a value §9.8 maps [§6.14 SR3c, SR7, §6.15
-    /// SR2b], and its declared type if it is mapped by it: of content
-    /// (`content`), an XML value; a value of a collection type, or a
-    /// distinct type of one, not based on an XML unmappable type, mapped by
-    /// its type; else of a type §9.5 maps, a distinct type's as its
+    /// SR2b], and its declared type if it is mapped by it. Of content
+    /// (`content`), it is an XML value. A value of a collection type, or a
+    /// distinct type of one, not based on an XML unmappable type, is mapped
+    /// by its type. Else it is of a type §9.5 maps, a distinct type's as its
     /// source's, a datetime as the SQL-session shows it [§9.8 GR7]. A row
     /// type is none of SR7's types, so is refused.
     fn xml_mapped(&self, operand: &ValueExpression, scope: Scope<'_>, content: bool, clause: &str) -> Result<(Expr, Option<DataType>)> {
@@ -123,8 +123,8 @@ impl Binder<'_> {
         Ok((super::super::datetime::shown(e, represented, self.now), None))
     }
 
-    /// [§6.14 SR3] The name of attribute `a`: a QName, not `xmlns` nor of
-    /// its prefix \[SR3d to SR3f\], in the namespace §10.12 gives \[SR3g\].
+    /// [§6.14 SR3] The name of attribute `a`. It is a QName, not `xmlns` nor
+    /// of its prefix \[SR3d to SR3f\], in the namespace §10.12 gives \[SR3g\].
     fn attribute_name(&self, a: &Named) -> Result<QName> {
         let text = given_name(a, "§6.14 SR3d ii")?;
         if text == XMLNS || text.split_once(':').is_some_and(|(p, _)| p == XMLNS) {

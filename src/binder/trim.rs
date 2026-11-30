@@ -1,4 +1,4 @@
-//! The trims bound [ISO/IEC 9075-2:2023 §6.33]: each compares the
+//! The trims bound [ISO/IEC 9075-2:2023 §6.33]. Each compares the
 //! characters of its source under the source's collation [SR14d, SR15c].
 
 use std::sync::Arc;
@@ -11,7 +11,7 @@ use crate::logical::Expr;
 use crate::value::DataType;
 
 impl Binder<'_> {
-    /// The trim `name` of `args`: the one registered, unless its source
+    /// The trim `name` of `args`. It is the one registered, unless its source
     /// is of a collation other than the default, which it then compares
     /// characters under.
     ///

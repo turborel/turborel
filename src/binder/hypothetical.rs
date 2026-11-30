@@ -1,7 +1,7 @@
-//! [ISO/IEC 9075-2:2023 §10.9] A `<hypothetical set function>` bound: the
-//! aggregate of the row of its hypothetical values and its sort keys, each
-//! pair brought to the type they have in common and, of character
-//! strings, made sort keys of the collation they have [SR10c], so the
+//! [ISO/IEC 9075-2:2023 §10.9] A `<hypothetical set function>` bound. It is
+//! the aggregate of the row of its hypothetical values and its sort keys.
+//! Each pair is brought to the type they have in common. Character strings
+//! are made sort keys of the collation they have [SR10c]. So the
 //! accumulator (`functions/hypothetical.rs`) compares them as GR9's window
 //! ordering of their UNION ALL does. DENSE_RANK is DISTINCT, so it is fed
 //! each distinct row once.
@@ -20,18 +20,18 @@ use crate::params::ParameterType;
 use crate::value::types::Field;
 use crate::value::{DataType, SortOrder};
 
-/// What the parts of a hypothetical set function's row are bound to: the
-/// expressions, and their types, the values' then the keys'.
+/// What the parts of a hypothetical set function's row are bound to. They
+/// are the expressions and their types, the values' then the keys'.
 type Parts = (Vec<Expr>, Vec<DataType>);
 
 impl Binder<'_> {
     /// [ISO/IEC 9075-2:2023 §10.9 SR10, SR14, GR9] The hypothetical set
-    /// function `sf` of `values`, in `scope`: a set function of the groups,
-    /// whose values are not aggregated but of the groups, as a select
-    /// list's \[SR14\], and whose sort keys are of its rows.
+    /// function `sf` of `values`, in `scope`. It is a set function of the
+    /// groups. Its values are not aggregated but of the groups, as a select
+    /// list's are \[SR14\], and its sort keys are of their rows.
     ///
-    /// Its sort keys' columns all outer references, it is the enclosing
-    /// query's [§6.9 SR6b], and is bound there.
+    /// If its sort keys' columns are all outer references, it is the
+    /// enclosing query's [§6.9 SR6b], and it is bound there.
     ///
     /// # Errors
     ///
@@ -66,8 +66,8 @@ impl Binder<'_> {
         let fields = types.into_iter().enumerate().map(|(i, t)| Field { name: anonymous(i), data_type: t, unnamed: true });
         let row = bounded(DataType::row(fields.collect()))?;
         let arg = Expr::Call(ScalarRef(Arc::new(RowOf(row))), exprs);
-        // [SR10d i] RANK and DENSE_RANK of COUNT's type (IV174); [SR10d ii]
-        // PERCENT_RANK and CUME_DIST DOUBLE PRECISION (IA043).
+        // [SR10d i] RANK and DENSE_RANK are of COUNT's type (IV174).
+        // [SR10d ii] PERCENT_RANK and CUME_DIST are DOUBLE PRECISION (IA043).
         let result = match hypothesis {
             Hypothesis::Rank | Hypothesis::DenseRank => self.count_type()?,
             Hypothesis::PercentRank | Hypothesis::CumeDist => double(),
@@ -81,10 +81,10 @@ impl Binder<'_> {
     }
 
     /// The value `v` and sort key `k` of the hypothetical set function
-    /// `name`, added to `parts`: the key bound over the rows; the value
-    /// over the groups of `scope`, which it is of \[SR14\], and over the
-    /// rows, where it is computed; each brought to the type they have in
-    /// common and, of character strings, made a sort key of their
+    /// `name`, added to `parts`. The key is bound over the rows. The value
+    /// is bound over the groups of `scope`, which it is of \[SR14\], and
+    /// over the rows, where it is computed. Each is brought to the type
+    /// they have in common. Character strings are made sort keys of their
     /// collation \[SR10c\].
     fn hypothetical_pair(
         &self,
@@ -95,7 +95,7 @@ impl Binder<'_> {
     ) -> Result<()> {
         let (key, key_type) = self.value_expression(&k.key, rows)?;
         ordering_operand(self.db, &key_type, name)?;
-        // [EXTENSION] a `?` takes its sort key's type, where [ISO/IEC
+        // [EXTENSION] A `?` takes its sort key's type, where [ISO/IEC
         // 9075-2:2023 §20.7 GR5a] gives it none.
         let taken = || ParameterType::Of(key_type.clone());
         self.typed(v, taken(), scope)?;
@@ -118,8 +118,8 @@ impl Binder<'_> {
     }
 
     /// The label of the hypothetical set function `sf` of the values
-    /// `values` and sort keys `keys`, as they are compared: so two calls
-    /// alike in all are computed once, and no others.
+    /// `values` and sort keys `keys`, as they are compared. Two calls alike
+    /// in all are computed once, and no others are.
     fn hypothetical_label(&self, sf: &SetFunctionSpecification, (values, keys): (&[Expr], &[Expr])) -> String {
         let shown = |e: &Expr| render_expr(e, &self.names);
         let values: Vec<String> = values.iter().map(shown).collect();
@@ -138,8 +138,8 @@ impl Binder<'_> {
 /// [ISO/IEC 9075-2:2023 §10.9 SR10a, SR10b, §6.11 SR1] That the
 /// hypothetical set function `sf` of `values` contains no window function,
 /// set function or query expression, nor a nested window function, which
-/// is only in an aggregated argument of a window function's set function;
-/// and has as many values as sort keys.
+/// is only in an aggregated argument of a window function's set function.
+/// Also that it has as many values as sort keys.
 fn syntax_rules(sf: &SetFunctionSpecification, values: &[ValueExpression]) -> Result<()> {
     let parts = || values.iter().chain(sf.order_by.iter().map(|k| &k.key));
     let nested = |e: &ValueExpression| matches!(e, ValueExpression::Window(_) | ValueExpression::SetFunction(_));

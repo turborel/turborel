@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-2:2023 §7.6, §10.4, §20.16] A `<PTF derived table>` and
-//! the `<SQL argument list>` of its `<routine invocation>`: `<table
-//! argument>`s, `<descriptor argument>`s, `<value expression>`s and its
-//! `<co-partition clause>`.
+//! the `<SQL argument list>` of its `<routine invocation>`. The list holds
+//! `<table argument>`s, `<descriptor argument>`s, `<value expression>`s and
+//! its `<co-partition clause>`.
 
 use super::{KEEP, PRUNE};
 use crate::ast::{
@@ -18,17 +18,17 @@ use crate::parser::routines::COPARTITION;
 /// Of `<table argument pruning>`.
 const EMPTY: &str = "EMPTY";
 
-/// The tokens of CAST ( NULL AS DESCRIPTOR ) after CAST: (, NULL, AS and
-/// DESCRIPTOR.
+/// The tokens of CAST ( NULL AS DESCRIPTOR ) after CAST. They are (, NULL,
+/// AS and DESCRIPTOR.
 const NULL_DESCRIPTOR_TOKENS: usize = 4;
 
-/// The tokens of a schema-qualified `<routine name>`: the schema, a period
-/// and the name.
+/// The tokens of a schema-qualified `<routine name>`. They are the schema,
+/// a period and the name.
 const QUALIFIED_TOKENS: usize = 3;
 
 /// Whether `tok` begins nothing but a `<table argument>` or a `<descriptor
-/// argument>`, or is COPARTITION: what shows a `<routine invocation>` is
-/// a `<table function invocation>`.
+/// argument>`, or is COPARTITION. Such a token shows that a `<routine
+/// invocation>` is a `<table function invocation>`.
 fn polymorphic_token(tok: &Tok) -> bool {
     matches!(tok, Tok::KeyWord(kw::TABLE | kw::DESCRIPTOR)) || matches!(tok, Tok::Identifier(w) if w == COPARTITION)
 }
@@ -86,8 +86,8 @@ impl Parser {
         Ok(PtfInvocation { schema, name, arguments, names, copartition, at, extension: self.extensions })
     }
 
-    /// Whether a `<table function invocation>` is next: a `<routine name>`
-    /// and an argument list holding, at any depth, what only a
+    /// Whether a `<table function invocation>` is next. It is a `<routine
+    /// name>` and an argument list holding, at any depth, what only a
     /// polymorphic table function's may (`polymorphic_token`).
     fn at_table_function_invocation(&self) -> bool {
         let Tok::Identifier(_) = self.peek() else { return false };
@@ -116,9 +116,9 @@ impl Parser {
         false
     }
 
-    /// [§10.4] An `<SQL argument>` of a polymorphic table function: a
+    /// [§10.4] An `<SQL argument>` of a polymorphic table function. It is a
     /// `<table argument>`, a `<descriptor argument>`, NULL or DEFAULT, or a
-    /// `<value expression>`; a named one needs Feature T524.
+    /// `<value expression>`. A named one needs Feature T524.
     fn ptf_argument(&mut self) -> Result<PtfArgument> {
         let at = self.here();
         if self.is_kw(kw::DESCRIPTOR) || self.at_null_descriptor() {
@@ -162,8 +162,8 @@ impl Parser {
 
     /// [§10.4] The `<SQL parameter name>` and `<named argument assignment
     /// token>` of a `<named argument specification>` (Features T521,
-    /// T524), if one begins here: its name, the arguments before it named
-    /// `before`.
+    /// T524), if one begins here. It gives its name. The arguments before
+    /// it are named `before`.
     ///
     /// # Errors
     ///
@@ -187,9 +187,9 @@ impl Parser {
         Ok(Some(name))
     }
 
-    /// Whether what follows a `<table argument proper>` is next: AS, a
-    /// correlation name, PARTITION BY, PRUNE or KEEP WHEN EMPTY, or ORDER
-    /// BY.
+    /// Whether what follows a `<table argument proper>` is next. That is
+    /// AS, a correlation name, PARTITION BY, PRUNE or KEEP WHEN EMPTY, or
+    /// ORDER BY.
     fn at_table_argument_tail(&self) -> bool {
         match self.peek() {
             Tok::KeyWord(k) => *k == kw::AS || *k == kw::ORDER,
@@ -231,8 +231,9 @@ impl Parser {
     }
 
     /// [§20.16] `<descriptor value constructor>` ::= DESCRIPTOR (
-    /// `<descriptor column list>` ): its columns, each a `<column name>`
-    /// and perhaps a `<data type>`, no two of equivalent names \[SR1\].
+    /// `<descriptor column list>` ). It gives its columns, each a `<column
+    /// name>` and perhaps a `<data type>`, no two of equivalent names
+    /// \[SR1\].
     ///
     /// # Errors
     ///
@@ -282,8 +283,8 @@ impl Parser {
         Ok(PtfArgument::Table(Box::new(TableArgument { proper, correlation, columns, partition, prune, order, at })))
     }
 
-    /// \[\[AS\] `<table argument correlation name>`\], if written: no word
-    /// that begins what may follow it.
+    /// \[\[AS\] `<table argument correlation name>`\], if written. It is no
+    /// word that begins what may follow it.
     fn table_argument_correlation(&mut self) -> Result<Option<String>> {
         if self.accept_kw(kw::AS) {
             return self.identifier().map(Some);
@@ -298,7 +299,7 @@ impl Parser {
     }
 
     /// `<table argument pruning>` ::= PRUNE WHEN EMPTY | KEEP WHEN EMPTY, if
-    /// written: whether PRUNE.
+    /// written. Whether PRUNE.
     fn table_argument_pruning(&mut self) -> Result<Option<bool>> {
         let prune = self.is_word(PRUNE);
         if !(prune || self.is_word(KEEP)) || !self.next_is_kw(kw::WHEN) {

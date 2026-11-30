@@ -1,5 +1,5 @@
 //! \[EXTENSION\] A GQL procedure's result lowered to SQL (RULES.md
-//! D144): RETURN projects the binding table, grouping by its items that
+//! D144). RETURN projects the binding table, grouping by its items that
 //! are no aggregate when one is; the set operators combine statements'
 //! tables by column name, OTHERWISE the right's rows if the left has
 //! none; NEXT feeds a statement's table to the next [P2 §5.1].
@@ -23,7 +23,7 @@ impl Lowering<'_> {
     }
 
     /// `procedure`, its statements reading the graph `graph` unless they
-    /// USE another, each returning `carry` too: an inline CALL's imported
+    /// USE another, each returning `carry` too. These are an inline CALL's imported
     /// variables, which it is joined on.
     pub(crate) fn procedure_in(&self, p: &GqlProcedure, start: Option<Table>, graph: Option<&TableName>, carry: &[Var]) -> Result<Lowered> {
         let mut table = start;
@@ -39,7 +39,7 @@ impl Lowering<'_> {
         last.ok_or_else(|| SqlError::new(Code::Syntax, "[EXTENSION] expected a GQL statement"))
     }
 
-    /// A composite statement: its linear statements combined.
+    /// A composite statement. It is its linear statements combined.
     fn composite(&self, c: &GqlComposite, start: &Table, (graph, carry): (Option<&TableName>, &[Var])) -> Result<Lowered> {
         let mut left = self.linear(&c.first, start.clone(), (graph, carry))?;
         for (op, right) in &c.rest {
@@ -86,8 +86,8 @@ impl Lowering<'_> {
         self.result(&table, &s.result, carry)
     }
 
-    /// The result of `table`: RETURN's projection, carrying `carry`'s
-    /// columns too; FINISH's and nothing's, no row.
+    /// The result of `table`. It is RETURN's projection, carrying `carry`'s
+    /// columns too. Of FINISH and of nothing, it is no row.
     ///
     /// # Errors
     ///
@@ -122,6 +122,7 @@ impl Lowering<'_> {
             fresh_name(&probe, &v.name)?;
             probe.vars.push(v.clone());
         }
+        grouping_names(&items, &r.group_by)?;
         let grouped = items.iter().any(|i| matches!(i, Item::Value(_, _, true))) || !r.group_by.is_empty();
         let (select, keys) = select_list(&items, &a);
         let mut sql = format!("SELECT {}{} FROM ({}) AS {a}", if r.distinct { "DISTINCT " } else { "" }, select.join(", "), table.sql);
@@ -155,7 +156,7 @@ impl Lowering<'_> {
         Ok(Item::Value(value, Var::value(&name), aggregate))
     }
 
-    /// The name of an item written without AS: its tokens as written,
+    /// The name of an item written without AS. It is its tokens as written,
     /// each identifier in its normal form.
     fn written_name(&self, start: usize, end: usize) -> String {
         (start..end)
@@ -179,7 +180,7 @@ impl Lowering<'_> {
 enum Item {
     /// A variable of the binding table, and it as returned, renamed.
     Carried(Var, Var),
-    /// A value: its SQL, its variable, and whether it calls an aggregate.
+    /// A value. It holds its SQL, its variable, and whether it calls an aggregate.
     Value(String, Var, bool),
 }
 
@@ -192,8 +193,28 @@ impl Item {
     }
 }
 
+/// Checks that each name of GROUP BY names a returned item that calls no
+/// aggregate. The items calling none are the grouping keys, so a name
+/// of no such item would be ignored.
+fn grouping_names(items: &[Item], names: &[(String, usize)]) -> Result<()> {
+    for (name, at) in names {
+        let key = items.iter().any(|i| match i {
+            Item::Carried(_, v) | Item::Value(_, v, false) => v.name == *name,
+            Item::Value(_, _, true) => false,
+        });
+        if !key {
+            return Err(SqlError::at(
+                Code::SyntaxRule,
+                *at,
+                format!("[EXTENSION] GROUP BY names {name}, which is no returned item that calls no aggregate"),
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The select list of `items` over the table correlated as `a`, and the
-/// grouping keys: each item that calls no aggregate, a variable's every
+/// grouping keys. They are each item that calls no aggregate, a variable's every
 /// column.
 fn select_list(items: &[Item], a: &str) -> (Vec<String>, Vec<String>) {
     let (mut select, mut keys) = (Vec::new(), Vec::new());

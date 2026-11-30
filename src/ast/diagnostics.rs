@@ -1,7 +1,7 @@
 //! Abstract syntax of `<get diagnostics statement>` [ISO/IEC 9075:1992
-//! §18.1], with what ISO/IEC 9075-2:2023 §23.1 adds: the `<all
-//! information>` of Feature F123 and the items of Feature T511 among
-//! others.
+//! §18.1], with what ISO/IEC 9075-2:2023 §23.1 adds. The `<all
+//! information>` of Feature F123 and the items of Feature T511 are among
+//! the additions.
 
 use super::{ParameterSpecification, ValueSpecification};
 
@@ -10,9 +10,9 @@ use super::{ParameterSpecification, ValueSpecification};
 /// [ISO/IEC 9075-4:2006 draft §17.1]
 #[derive(Debug, Clone)]
 pub struct GetDiagnostics {
-    /// STACKED was written: the second diagnostics area, of the condition
-    /// a handler handles (Feature P007); CURRENT, written or implicit, the
-    /// first \[SR1\].
+    /// STACKED was written. It names the second diagnostics area, of the
+    /// condition a handler handles (Feature P007). CURRENT, written or
+    /// implicit, names the first \[SR1\].
     pub stacked: bool,
     /// Its `<sql diagnostics information>`.
     pub information: DiagnosticsInformation,
@@ -21,8 +21,8 @@ pub struct GetDiagnostics {
 /// [ISO/IEC 9075:1992 §18.1] `<sql diagnostics information>`.
 #[derive(Debug, Clone)]
 pub enum DiagnosticsInformation {
-    /// `<statement information>`: each `<simple target specification>` =
-    /// `<statement information item name>`.
+    /// `<statement information>`. Each item is `<simple target
+    /// specification>` = `<statement information item name>`.
     Statement(Vec<(ParameterSpecification, StatementItem)>),
     /// `<condition information>` ::= EXCEPTION `<condition number>`
     /// `<condition information item>` \[{, ...}\]; [ISO/IEC 9075-2:2023
@@ -47,13 +47,13 @@ pub enum DiagnosticsInformation {
 /// [ISO/IEC 9075-2:2023 §23.1] `<all qualifier>`, or its absence.
 #[derive(Debug, Clone)]
 pub enum AllQualifier {
-    /// None written: the statement information and every condition's
-    /// [GR6a i, GR6a ii].
+    /// None written. It gives the statement information and every
+    /// condition's [GR6a i, GR6a ii].
     Everything,
     /// STATEMENT.
     Statement,
-    /// CONDITION \[`<condition number>`\]: every condition's, or the one
-    /// its number names [GR6a ii, GR6a iii].
+    /// CONDITION \[`<condition number>`\]. It gives every condition's, or
+    /// the one its number names [GR6a ii, GR6a iii].
     Condition(Option<ValueSpecification>),
 }
 
@@ -94,7 +94,7 @@ pub enum ConditionItem {
     ClassOrigin,
     /// COLUMN_NAME.
     ColumnName,
-    /// [ISO/IEC 9075-4:2006 draft §17.1] CONDITION_IDENTIFIER: the
+    /// [ISO/IEC 9075-4:2006 draft §17.1] CONDITION_IDENTIFIER, the
     /// `<condition name>` of a user-defined condition signalled.
     ConditionIdentifier,
     /// CONDITION_NUMBER.
@@ -203,8 +203,8 @@ impl StatementItem {
 
 impl ConditionItem {
     /// [ISO/IEC 9075-2:2023 §23.1] Every item, in the order its Format
-    /// lists them, which is the order `<all information>` gives them
-    /// (US050).
+    /// lists them, then CONDITION_IDENTIFIER [ISO/IEC 9075-4:2006 draft
+    /// §17.1]. This is the order `<all information>` gives them (US050).
     pub const EVERY: [ConditionItem; 28] = [
         ConditionItem::CatalogName,
         ConditionItem::ClassOrigin,

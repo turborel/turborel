@@ -14,7 +14,7 @@ pub(super) const FILTER: &str = "FILTER";
 impl Parser {
     /// `primary` with the `<filter clause>` ::= FILTER ( WHERE `<search
     /// condition>` ) that may follow it, if it is an `<aggregate
-    /// function>`: a set function but GROUPING, which is none.
+    /// function>`. Every set function but GROUPING is one.
     pub(super) fn filtered(&mut self, primary: ValueExpression) -> Result<ValueExpression> {
         let ValueExpression::SetFunction(mut sf) = primary else { return Ok(primary) };
         let follows = self.is_word(FILTER)

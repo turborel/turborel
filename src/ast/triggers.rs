@@ -28,14 +28,14 @@ pub struct TriggerDefinition {
     /// shows [ISO/IEC 9075-11:2006 draft §6.58 Description 10].
     pub when_text: Option<String>,
     /// The `<SQL procedure statement>`s of the `<triggered SQL
-    /// statement>`, in order: one, or those of a `<compound triggered SQL
+    /// statement>`, in order. It is one, or those of a `<compound triggered SQL
     /// statement>`, each with where it begins (RULES.md D1014).
     pub action: StatementList,
     /// The `<triggered SQL statement>` as written, whose length the
     /// Information Schema may not show whole \[GR4\].
     pub action_text: String,
     /// \[DESIGN\] The `<trigger definition>` as written, alone even in a
-    /// `<schema definition>`: what the trigger descriptor keeps, to read
+    /// `<schema definition>`. It is what the trigger descriptor keeps, to read
     /// it again.
     pub text: String,
 }
@@ -68,14 +68,14 @@ pub enum TriggerEvent {
 /// [ISO/IEC 9075-2:2023 §11.49] FOR EACH { ROW | STATEMENT }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TriggerLevel {
-    /// FOR EACH ROW: a row-level trigger.
+    /// FOR EACH ROW, a row-level trigger.
     Row,
-    /// FOR EACH STATEMENT: a statement-level trigger.
+    /// FOR EACH STATEMENT, a statement-level trigger.
     Statement,
 }
 
 /// [ISO/IEC 9075-2:2023 §11.49] The names a `<transition table or variable
-/// list>` gives, each with where it is written: OLD \[ROW\] \[AS\] `<old
+/// list>` gives, each with where it is written. They are OLD \[ROW\] \[AS\] `<old
 /// transition variable name>`, NEW \[ROW\] \[AS\] `<new transition variable
 /// name>`, OLD TABLE \[AS\] `<old transition table name>` and NEW TABLE
 /// \[AS\] `<new transition table name>`.

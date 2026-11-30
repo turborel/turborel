@@ -1,6 +1,6 @@
-// Unit tests: the closure, each rule over plans of each node, and the
-// conditions they take, pairs of which show MC/DC (RULES.md R-TEST-1,
-// R-TEST-8).
+//! Unit tests of the closure, of each rule over plans of each node, and of
+//! the conditions they take, pairs of which show MC/DC (RULES.md R-TEST-1,
+//! R-TEST-8).
 
 use std::sync::Arc;
 
@@ -307,7 +307,7 @@ fn groups_set_operations_and_collections() {
     assert!(!unnest(true, dice(Expr::Column(1))).determines(&[0, 1, 2, 4], 3));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.27] the left-most rule: of
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.27] the left-most rule. Of
 /// two sets of columns, in order of their numbers, the shorter extended
 /// with zeros, the first that differ the smaller; alike, neither.
 #[test]

@@ -25,7 +25,7 @@ use crate::ast::{AlterAction, BoundDatum, BoundSpec, PartitionBy, PartitionKeyPa
 use crate::error::Result;
 use crate::lexer::{delim, kw};
 
-/// The words of partitioning's syntax.
+/// PARTITION, of PARTITION BY, PARTITION OF, and ATTACH and DETACH PARTITION.
 pub(super) const PARTITION: &str = "PARTITION";
 /// ATTACH PARTITION.
 const ATTACH: &str = "ATTACH";
@@ -37,7 +37,7 @@ const MINVALUE: &str = "MINVALUE";
 const MAXVALUE: &str = "MAXVALUE";
 
 impl Parser {
-    /// A table's partitioning: `of`, and `by`, else a `<partition by
+    /// A table's partitioning. It is `of`, and `by`, else a `<partition by
     /// clause>` if it is next, written after the table's other clauses.
     pub(super) fn table_partitioning(
         &mut self,
@@ -69,7 +69,7 @@ impl Parser {
                 parts.push(PartitionKeyPart::Expression(self.text_from(start), part_at));
                 self.expect_delim(delim::RIGHT_PAREN)?;
             } else {
-                parts.push(PartitionKeyPart::Column(self.identifier()?, at));
+                parts.push(PartitionKeyPart::Column(self.identifier()?, part_at));
             }
             if !self.accept_delim(delim::COMMA) {
                 break;
@@ -150,7 +150,7 @@ impl Parser {
         Ok(datums)
     }
 
-    /// `<list datum>`: a key of one part, or of several in parentheses.
+    /// `<list datum>`. It is a key of one part, or of several in parentheses.
     fn list_datum(&mut self) -> Result<Vec<BoundDatum>> {
         if self.is_delim(delim::LEFT_PAREN) {
             return self.datums();

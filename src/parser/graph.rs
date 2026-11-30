@@ -66,7 +66,7 @@ const TRUNCATE: &str = "TRUNCATE";
 const DETERMINISTIC_PATHS: &str = "DETERMINISTIC_PATHS";
 
 impl Parser {
-    /// Whether a GRAPH_TABLE begins here: GRAPH_TABLE before "(".
+    /// Whether a GRAPH_TABLE begins here. One does at GRAPH_TABLE before "(".
     pub(in crate::parser) fn at_graph_table(&self) -> bool {
         self.at_json(GRAPH_TABLE)
     }
@@ -116,10 +116,10 @@ impl Parser {
     }
 
     /// \[EXTENSION\] [GS §20] \[OPTIONS ( `<graph option>` \[, ...\] )\],
-    /// each option at most once: MAX_PATH_LENGTH `n`,
+    /// each option at most once. The options are MAX_PATH_LENGTH `n`,
     /// MAX_PATHS_PER_PARTITION `n`, MAX_SEARCH_STATES `n`, ON LIMIT
-    /// {ERROR | TRUNCATE}, DETERMINISTIC_PATHS; and the hints among them
-    /// (`graph/hints.rs`).
+    /// {ERROR | TRUNCATE} and DETERMINISTIC_PATHS. The result is the limits,
+    /// and the hints among them (`graph/hints.rs`).
     fn graph_limits(&mut self) -> Result<(GraphLimits, GraphHints)> {
         let (mut limits, mut hints) = (GraphLimits::default(), GraphHints::default());
         if !self.accept_word(OPTIONS) {
@@ -236,7 +236,7 @@ impl Parser {
     }
 
     /// \[EXTENSION\] AS OF TIMESTAMP `<value expression>` or AS OF SCN
-    /// `<value expression>`, if written: the rows current then, as FOR
+    /// `<value expression>`, if written. It reads the rows current then, as FOR
     /// SYSTEM_TIME AS OF reads them, an SCN read as the instant
     /// SCN_TO_TIMESTAMP gives (`functions/scn.rs`).
     ///
@@ -261,7 +261,7 @@ impl Parser {
         Ok(Some(Box::new(SystemTimeRead { kind: SystemTimeKind::AsOf(point), at })))
     }
 
-    /// A graph variable as written: an `<identifier>`.
+    /// A graph variable as written. It is an `<identifier>`.
     pub(in crate::parser) fn graph_variable(&mut self) -> Result<GraphVariable> {
         let at = self.here();
         Ok(GraphVariable { name: self.identifier()?, at, anonymous: false })

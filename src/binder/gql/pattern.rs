@@ -1,6 +1,6 @@
 //! \[EXTENSION\] A GQL MATCH's graph pattern written again as a
 //! GRAPH_TABLE's (RULES.md D144), for the shared binder and path search
-//! to match: its tokens copied as written, but for what reads the binding
+//! to match. Its tokens are copied as written, but for what reads the binding
 //! table, which becomes its columns, read laterally.
 //!
 //! The pattern's own variables are read by their own names. In a graph
@@ -33,7 +33,7 @@ struct Occurrence<'p> {
     name: String,
     /// Vertex or edge.
     kind: ElementKind,
-    /// Whether under a quantifier: a group variable's.
+    /// Whether under a quantifier. If so, it is a group variable's.
     group: bool,
     /// Its label expression.
     label: Option<&'p LabelExpression>,
@@ -59,7 +59,7 @@ fn named<'p>(p: &'p ElementPattern, (kind, group): (ElementKind, bool), out: &mu
     }
 }
 
-/// The element patterns of `e` that have a filler: every vertex pattern,
+/// The element patterns of `e` that have a filler. They are every vertex pattern and
 /// each edge pattern not abbreviated.
 fn elements<'p>(e: &'p PathExpression, out: &mut Vec<&'p ElementPattern>) {
     for f in e.terms().iter().flat_map(|t| &t.factors) {
@@ -75,17 +75,17 @@ fn elements<'p>(e: &'p PathExpression, out: &mut Vec<&'p ElementPattern>) {
     }
 }
 
-/// Whether `t` opens a nesting: "(", "[" or "{".
+/// Whether `t` opens a nesting, as "(", "[" and "{" do.
 pub(super) fn opens(t: &Tok) -> bool {
     matches!(t, Tok::Delimiter(delim::LEFT_PAREN | delim::LEFT_BRACKET | delim::LEFT_BRACE))
 }
 
-/// Whether `t` closes a nesting: ")", "]" or "}".
+/// Whether `t` closes a nesting, as ")", "]" and "}" do.
 pub(super) fn closes(t: &Tok) -> bool {
     matches!(t, Tok::Delimiter(delim::RIGHT_PAREN | delim::RIGHT_BRACKET | delim::RIGHT_BRACE))
 }
 
-/// The variables `pattern` declares, of `graph`: each element
+/// The variables `pattern` declares, of `graph`. They are each element
 /// variable, of the element tables every occurrence's labels allow, a
 /// group variable's if one is under a quantifier; then each path
 /// variable.
@@ -130,9 +130,9 @@ pub(super) fn pattern_vars(graph: &Graph, pattern: &GraphPattern) -> Result<Vec<
 }
 
 impl Lowering<'_> {
-    /// The text of `pattern`, written at tokens `span`, as a GRAPH_TABLE's:
-    /// what reads a variable of the binding table `outer` sees, but not
-    /// one of the pattern's own `vars`, read from its columns.
+    /// The text of `pattern`, written at tokens `span`, as a GRAPH_TABLE's.
+    /// In it, what reads a variable of the binding table `outer` sees, but not
+    /// one of the pattern's own `vars`, is read from its columns.
     ///
     /// # Errors
     ///
@@ -179,7 +179,7 @@ impl Lowering<'_> {
         Ok(out)
     }
 
-    /// Of an open graph, each element pattern's filler written again: the
+    /// Of an open graph, each element pattern's filler written again. It gives the
     /// token after its opening "(" or "[", its closing one, and its text.
     fn fillers(&self, pattern: &GraphPattern, scope: &Scope<'_>) -> Result<Vec<(usize, usize, String)>> {
         let mut all = Vec::new();
@@ -194,7 +194,7 @@ impl Lowering<'_> {
         Ok(out)
     }
 
-    /// The filler of element pattern `p` of an open graph: its variable,
+    /// The filler of element pattern `p` of an open graph. It is its variable,
     /// one of its own if anonymous, and as its WHERE its labels' test of
     /// LABELS, its property map's of PROPS, and its own WHERE.
     fn open_filler(&self, p: &ElementPattern, scope: &Scope<'_>) -> Result<String> {
@@ -251,7 +251,7 @@ impl Lowering<'_> {
     }
 
     /// The tokens of the WHERE condition of the element pattern or
-    /// parenthesized path written at `at`: after its WHERE, at its own
+    /// parenthesized path written at `at`. They are after its WHERE, at its own
     /// depth, up to its closing delimiter.
     pub(super) fn where_range(&self, at: usize) -> Option<(usize, usize)> {
         let (open, close) = self.bracketed(at)?;

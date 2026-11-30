@@ -1,6 +1,6 @@
-//! [X3.135-1986 §5.9; ISO/IEC 9075-2:2023 §6.30] Dyadic arithmetic: its
-//! operands bound, a `?` among them typed by the other [ISO/IEC 9075:1992
-//! §17.6 GR5f-h], and the type of its result.
+//! [X3.135-1986 §5.9; ISO/IEC 9075-2:2023 §6.30] Dyadic arithmetic. Its
+//! operands are bound, a `?` among them typed by the other [ISO/IEC
+//! 9075:1992 §17.6 GR5f-h], and the type of its result is found.
 
 use super::expression::dynamic_of;
 use super::interval::assumed;
@@ -15,18 +15,15 @@ use crate::value::{ArithOp, DOUBLE_PRECISION, DataType, MAX_DECFLOAT_PRECISION, 
 /// operation on two exact numbers, of types `(p1, s1)` and `(p2, s2)`.
 /// Its scale is max(s1, s2) for + and - \[SR4b\], s1 + s2 for * \[SR4c\].
 /// Its precision, and a quotient's scale, are implementation-defined
-/// (IV136, \[SR4d\]): \[DESIGN\] (RULES.md D696) the digits every value of
-/// the operands' types gives (`value::bound_of`), up to
-/// `MAX_EXACT_PRECISION`, so a sum of two columns of 18 digits is of 19,
-/// stored as such, and a value past the precision raises [GR6a]; of a
-/// quotient (D697) the integer digits a divisor of at least 10^-s2 gives
-/// and max(6, s1 + p2 + 1) fractional ones, as many fewer as they leave
-/// (`value::quotient_bound`, `Decimal::checked_div`).
+/// (IV136, \[SR4d\]). \[DESIGN\] The precision is the digits every value
+/// of the operands' types gives (`value::bound_of`), up to
+/// `MAX_EXACT_PRECISION`, and a value past it raises [GR6a] (RULES.md
+/// D696). A quotient's digits are set by `value::quotient_bound` (D697).
 ///
-/// A scale above the precision is not a type [X3.135-1986 §5.5 SR4], so a
-/// product whose scale would exceed `MAX_EXACT_PRECISION` is valid SQL-86 that
-/// this implementation does not process: SQLCODE -900. Capping the scale
-/// instead made every row fail at run time.
+/// A scale above the precision is not a type [X3.135-1986 §5.5 SR4]. So a
+/// product whose scale would exceed `MAX_EXACT_PRECISION` is valid SQL-86
+/// that this implementation does not process, and is refused with SQLCODE
+/// -900 as it is bound rather than at each row.
 fn exact_result_type(op: ArithOp, (p1, s1): (u32, u32), (p2, s2): (u32, u32)) -> Result<DataType> {
     let (precision, scale) = bound_of(op, (p1, s1), (p2, s2)).unwrap_or_else(|| quotient_bound((p1, s1), (p2, s2)));
     if scale > MAX_EXACT_PRECISION {
@@ -49,9 +46,9 @@ impl Binder<'_> {
         right: &ValueExpression,
         scope: Scope<'_>,
     ) -> Result<(Expr, DataType)> {
-        // [ISO/IEC 9075:1992 §17.6 GR5f-h] a `?` takes the type its other
-        // operand gives it. Without one, each is bound as it is, so a chain
-        // of operators nests no deeper in the stack than it did.
+        // [ISO/IEC 9075:1992 §17.6 GR5f-h] A `?` takes the type its other
+        // operand gives it. Without one, each operand is bound as it is, so
+        // a chain of operators takes little stack (RULES.md R-CF-6).
         let dynamic = dynamic_of(left).is_some() || dynamic_of(right).is_some();
         let operands = if dynamic {
             self.operands((left, right), op, scope)?
@@ -61,12 +58,11 @@ impl Binder<'_> {
         self.arithmetic(operands, op, dynamic)
     }
 
-    /// The operation `op` of its operands, bound, typed: of `dynamic`
-    /// operands, `?`s among them. Apart from `dyadic`, so none of its
-    /// locals is in the frame a chain of operators recurs through
-    /// (RULES.md R-CF-6).
+    /// The operation `op` of its operands, bound and typed, `dynamic` if a
+    /// `?` is among them. It is apart from `dyadic`, so none of its locals
+    /// is in the frame a chain of operators recurs through (RULES.md R-CF-6).
     fn arithmetic(&self, [left, right]: [(Expr, DataType); 2], op: ArithOp, dynamic: bool) -> Result<(Expr, DataType)> {
-        // [EXTENSION] of vectors, a function of VECTOR (RULES.md D93).
+        // [EXTENSION] Arithmetic of vectors is a function of VECTOR (RULES.md D93).
         if let Some(vectors) = self.vector_arithmetic(&left, op, &right) {
             return vectors;
         }
@@ -79,7 +75,7 @@ impl Binder<'_> {
         }
         distinct_operand(&left_type)?;
         distinct_operand(&right_type)?;
-        // [§6.14, §6.15] datetimes and intervals.
+        // [ISO/IEC 9075:1992 §6.14, §6.15] Datetimes and intervals.
         if left_type.is_datetime() || right_type.is_datetime() || left_type.is_interval() || right_type.is_interval() {
             return self.temporal((a, left_type), op, (b, right_type), dynamic);
         }
@@ -95,9 +91,9 @@ impl Binder<'_> {
         Ok((Expr::Arith(Box::new(a), op, Box::new(b)), t))
     }
 
-    /// [ISO/IEC 9075:1992 §17.6 GR5f-h] The two operands of `op` bound: a
-    /// `<dynamic parameter specification>` among them taking the type
-    /// `interval::assumed` gives. Both of them one takes none \[GR4c\].
+    /// [ISO/IEC 9075:1992 §17.6 GR5f-h] The two operands of `op` bound. A
+    /// `<dynamic parameter specification>` among them takes the type
+    /// `interval::assumed` gives. If both are, neither takes one \[GR4c\].
     fn operands(&self, (a, b): (&ValueExpression, &ValueExpression), op: ArithOp, scope: Scope<'_>) -> Result<[(Expr, DataType); 2]> {
         match (dynamic_of(a), dynamic_of(b)) {
             (Some(_), None) => {
@@ -115,9 +111,9 @@ impl Binder<'_> {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.30 SR3, §4.9.5] That `t`, an arithmetic
-/// operand's type, is no distinct type: its values are of no numeric type,
-/// whatever its source, and are operands of comparison alone, or of the
-/// functions its definition makes (`binder/routines.rs`).
+/// operand's type, is no distinct type. A distinct type's values are of no
+/// numeric type, whatever its source. They are operands of comparison
+/// alone, or of the functions its definition makes (`binder/routines.rs`).
 pub(super) fn distinct_operand(t: &DataType) -> Result<()> {
     if let DataType::Distinct(_) = t {
         return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.30 SR3] a <numeric primary> is numeric, not of the distinct type {t}")));
@@ -125,7 +121,7 @@ pub(super) fn distinct_operand(t: &DataType) -> Result<()> {
     Ok(())
 }
 
-// Unit tests: the exact result types of [X3.135-1986 §5.9 SR4] (RULES.md R-TEST-1).
+// Unit tests of the exact result types of [X3.135-1986 §5.9 SR4] (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -155,7 +151,7 @@ mod tests {
 
     /// Verifies: [ISO/IEC 9075-2:2023 §6.30 SR1c ii, iii] (IV136) the
     /// precision of a sum, difference or product is the digits its
-    /// operands' types give, up to 38: two DECIMAL(15,2) sum to 16 digits
+    /// operands' types give, up to 38. Two DECIMAL(15,2) sum to 16 digits
     /// and multiply to 30, two INTEGERs to 11 and 20, and two of 30 digits
     /// to 38 either way.
     #[test]
