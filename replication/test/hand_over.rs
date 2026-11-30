@@ -13,7 +13,7 @@ use turborel_replication::{HandOver, Input, Output, ReplicaId, Role};
 use turborel_test_support::replication::sim::{AppendsReport, Report, plans, simulate, simulate_appends};
 use turborel_test_support::replication::{Group, Make};
 
-use crate::common::{make_vr, options, record, run, served, serving};
+use crate::common::{committed, make_vr, options, record, run, served, serving};
 
 const ONE: ReplicaId = ReplicaId(1);
 const TWO: ReplicaId = ReplicaId(2);
@@ -59,10 +59,11 @@ fn a_primary_hands_its_view_to_a_member_caught_up() {
     group.settle();
     run(&mut group, &ALL, 4, &[]);
     assert_eq!(served(&group.node(THREE).outputs), vec![2], "the member serves its view");
+    assert_eq!(group.node(THREE).applied, vec![record("a")], "the member holds the record committed before");
     assert!(assigned(&group.step(THREE, Input::Append(record("b")))));
     group.settle();
-    run(&mut group, &ALL, 12, &[]);
-    assert_eq!(group.node(THREE).applied, vec![record("a"), record("b")]);
+    run(&mut group, &ALL, 4, &[]);
+    assert!(committed(&group.node(THREE).outputs).contains(&2), "the member commits its own record");
     assert_eq!(group.node(ONE).applied, vec![record("a"), record("b")], "the new primary's record reaches the old");
 }
 

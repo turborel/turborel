@@ -3,6 +3,7 @@
 //! its failure. A completion told before the end waits for what it rests
 //! on (RULES.md D850).
 
+use turborel::error::SqlState;
 use turborel_protocol::{Failure, Reply};
 
 use super::Held;
@@ -16,6 +17,7 @@ impl Held {
     /// query's cursor left open, its rows not all sent, keeps the
     /// transaction.
     pub(super) fn ended(&mut self, last: Reply) -> Reply {
+        let open = self.session.transaction().is_some();
         let outcome = match &last {
             Reply::Complete(_) => self.session.commit(),
             Reply::Error(_) => self.session.rollback(),
@@ -36,6 +38,11 @@ impl Held {
         };
         match outcome {
             Ok(()) => last,
+            // [DESIGN] A statement run outside a transaction completed, and
+            // the database's service ended after, as a hand-over ends it
+            // (RULES.md D1413, D1491). Its completion is told, and the
+            // session's next request is refused as a connection lost.
+            Err(e) if !open && matches!(last, Reply::Complete(_)) && e.sqlstate() == SqlState::CONNECTION_FAILURE => last,
             Err(e) => Reply::Error(Failure::from(&e)),
         }
     }

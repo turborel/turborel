@@ -146,7 +146,10 @@ more and waits until the member holds every record it appended, all
 committed, so no commit is in doubt and the member's log is one the view
 change may choose. It stops confirming reads and is deposed in the step
 that sends its first message of the view change, so it serves nothing
-once a later view can (D1491). A hand-over whose member is lost midway
+once a later view can (D1491). A record asked of it meanwhile is refused
+as a connection lost, as are the sessions of its service as it ends,
+and the statement that asked for the hand-over is told complete
+(D1491). A hand-over whose member is lost midway
 ends as any view change whose primary is lost does. It adds no message
 or role to the protocol.
 

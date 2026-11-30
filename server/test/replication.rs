@@ -170,8 +170,8 @@ pub(crate) fn primary<'a>(nodes: &'a [Node], name: &str) -> &'a Node {
 }
 
 /// Does `work` on the node of `nodes` serving as primary, again on the
-/// one serving if a view change deposed it meanwhile (SQLCODE -917),
-/// until it is done. It returns the node it was done on.
+/// one serving if a view change deposed it meanwhile (SQLCODE -917) or
+/// its service ended under the work (SQLCODE -919), until it is done. It returns the node it was done on.
 pub(crate) fn on_primary(nodes: &[Node], work: impl Fn(&Database) -> Result<(), Code>) -> &Node {
     let mut done = None;
     assert!(
@@ -182,7 +182,7 @@ pub(crate) fn on_primary(nodes: &[Node], work: impl Fn(&Database) -> Result<(), 
                     done = Some(node);
                     true
                 }
-                Err(Code::TransactionState) => false,
+                Err(Code::TransactionState | Code::Connection) => false,
                 Err(e) => panic!("{e:?}"),
             }
         }),

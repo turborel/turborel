@@ -30949,6 +30949,14 @@ SQLSTATE 08006, `driver/log.rs`), as a session of a service ended is
 A record refused while a hand-over is pending is told no
 `append_refused` event, as the operator asked for it.
 
+The statement that hands the view on runs outside a transaction, and the
+service of its database ends just after it completes. A request that
+ends its transaction with its statement commits after it, and that
+commit is refused as the service ended. A completion of a statement that
+held no transaction is so told as it is, not that refusal
+(`native/requests/ended.rs`), and the session's next request is refused
+as a connection lost.
+
 The driver gated its reads at the end of each step of its consensus.
 A primary that gives its view up is deposed and sends its
 STARTVIEWCHANGE in one step, so its reads stayed confirmed until that
