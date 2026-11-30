@@ -75,7 +75,8 @@ pub fn orders(first: u64, count: usize) -> Lanes {
         c[2].bytes.extend_from_slice(date(id / 50_000 % 3000).as_bytes());
         c[3].bytes.push(b"OPFX"[(draws.next() % 4) as usize]);
         c[4].bytes.extend_from_slice(format!("{}.{:02}", draws.next() % 100_000, draws.next() % 100).as_bytes());
-        words(&mut c[5].bytes, &mut draws, 4 + (draws.next() % 8) as usize);
+        let n = 4 + (draws.next() % 8) as usize;
+        words(&mut c[5].bytes, &mut draws, n);
         c[5].bytes.extend_from_slice(format!(" {id}").as_bytes());
         c.iter_mut().for_each(end);
     }
@@ -112,7 +113,8 @@ pub fn docs(first: u64, count: usize) -> Lanes {
         let c = &mut l.columns;
         c[0].bytes.extend_from_slice(id.to_string().as_bytes());
         words(&mut c[1].bytes, &mut draws, 5);
-        words(&mut c[2].bytes, &mut draws, 80 + (draws.next() % 120) as usize);
+        let n = 80 + (draws.next() % 120) as usize;
+        words(&mut c[2].bytes, &mut draws, n);
         c.iter_mut().for_each(end);
     }
     l
