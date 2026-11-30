@@ -47,6 +47,8 @@ pub const IMAGE_FORMAT: u8 = 1;
 const THROUGH: std::ops::Range<usize> = 2..10;
 /// Where its `highest` lies, after `through` and `start`.
 const HIGHEST: std::ops::Range<usize> = 18..26;
+/// Where the covered timestamp is in an image's bytes, after the wall time.
+const COVERED: std::ops::Range<usize> = 34..42;
 
 /// \[DESIGN\] A database as of a checkpoint.
 #[derive(Debug, Clone, Default)]
@@ -130,15 +132,24 @@ impl Image {
     }
 
     /// Whether `last`, the image recorded last, is this one but for the
-    /// highest id given, no higher than its own (RULES.md D1164). Recording
-    /// it again would change nothing. An image of the same log position
-    /// follows no record logged, so nothing kept holds an id given since.
+    /// highest id given and the covered timestamp, each no higher than its
+    /// own (RULES.md D1164, D1503). Recording it again would change
+    /// nothing. An image of the same log position follows no record logged,
+    /// so nothing kept holds an id given since, nor a version of a commit
+    /// since.
     pub(super) fn recorded_in(&self, last: &[u8]) -> bool {
-        let Some(highest) = last.get(HIGHEST).and_then(|b| <[u8; 8]>::try_from(b).ok()).map(u64::from_le_bytes) else { return false };
         let Ok(mut mine) = self.encode() else { return false };
-        let Some(at) = mine.get_mut(HIGHEST) else { return false };
-        at.copy_from_slice(&highest.to_le_bytes());
-        highest <= self.highest && mine == last
+        let as_last = |mine: &mut Vec<u8>, at: std::ops::Range<usize>, own: u64| {
+            let word = last.get(at.clone()).and_then(|b| <[u8; 8]>::try_from(b).ok());
+            let Some(was) = word.map(u64::from_le_bytes) else { return false };
+            mine.get_mut(at).is_some_and(|to| {
+                to.copy_from_slice(&was.to_le_bytes());
+                was <= own
+            })
+        };
+        let highest = as_last(&mut mine, HIGHEST, self.highest);
+        let covered = as_last(&mut mine, COVERED, self.covered.through());
+        highest && covered && mine == last
     }
 
     /// The log position `last`, the image recorded last, holds every change
@@ -237,5 +248,20 @@ mod tests {
         for bad in [format, flag, [whole.clone(), vec![0]].concat(), whole[..whole.len() - 1].to_vec()] {
             assert_eq!(Image::decode(&bad, &TypeRegistry::default()).err().map(|e| e.code), Some(Code::Corrupt));
         }
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1164, D1503. An image is the one
+    /// recorded last if it differs only by a higher id given or a higher
+    /// covered timestamp, as a start that changes nothing moves both. One
+    /// whose covered timestamp is lower, or whose abort records past it
+    /// differ, is not. MC/DC pairs, the covered timestamp higher against
+    /// lower, and the abort records the same against not.
+    #[test]
+    fn an_image_is_the_last_but_for_a_later_id_or_covered_timestamp() {
+        let last = image(true).encode().unwrap();
+        let later = Image { highest: 12, covered: Covered::of(8, &[9, 11]), ..image(true) };
+        assert!(later.recorded_in(&last));
+        assert!(!Image { covered: Covered::of(6, &[9, 11]), ..image(true) }.recorded_in(&last), "lower");
+        assert!(!Image { covered: Covered::of(7, &[9]), ..image(true) }.recorded_in(&last), "other abort records");
     }
 }
