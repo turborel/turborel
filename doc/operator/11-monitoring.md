@@ -178,6 +178,7 @@ two rows, and the clock stands at noon.
 SELECT ROWS_WRITTEN, LAST_STATEMENT_ENDED,
        CASE WHEN ROWS_READ > 0 AND BYTES_RECEIVED > 0 AND BYTES_SENT > 0 THEN 'YES' ELSE 'NO' END AS COUNTED
     FROM INFORMATION_SCHEMA.SERVER;
+COMMIT;
 ```
 
 ```
@@ -185,6 +186,7 @@ SELECT ROWS_WRITTEN, LAST_STATEMENT_ENDED,
 ----------------------+----------------------------------+---------
                     2 | 2026-11-20 12:00:00.000000+00:00 | YES
 (1 row)
+OK
 ```
 
 CONNECTIONS shows each connection's own BYTES_RECEIVED and BYTES_SENT,
