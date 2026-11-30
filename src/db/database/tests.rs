@@ -47,3 +47,30 @@ fn a_session_takes_its_own_snapshot_until_one_is_published() {
     let after = s.current_state().unwrap();
     assert!(after.generation > published.generation, "taken again once one is published");
 }
+
+/// Verifies: [DESIGN] RULES.md D57, D1413. A change of the definitions is
+/// refused only for a call admitted under a service of this database that
+/// has ended (SQLSTATE 08006), or while the database is being opened again
+/// (08004). A call's binding ended, the thread's earlier one holds again.
+/// MC/DC of the refusal, against no call, a call of another database, and
+/// a call of this one in its service, not being opened again.
+#[test]
+fn a_change_is_refused_only_for_a_call_of_a_service_ended() {
+    let (db, other) = (Database::new(), Database::new());
+    let state = |refused: Result<()>| refused.err().map(|e| e.sqlstate());
+    assert_eq!(state(db.refuse_unadmitted()), None, "no call");
+    let current = db.admit(db.service());
+    {
+        let _another = other.admit(db.service());
+        assert_eq!(state(db.refuse_unadmitted()), None, "a call of another database");
+    }
+    assert_eq!(state(db.refuse_unadmitted()), None, "a call in its service");
+    db.0.reopening.store(true, Ordering::Release);
+    assert_eq!(state(db.refuse_unadmitted()), Some(crate::error::SqlState::CONNECTION_REJECTED), "being opened again");
+    db.0.reopening.store(false, Ordering::Release);
+    db.0.service.fetch_add(1, Ordering::AcqRel);
+    let set = db.set_setting("DIAGNOSTICS.LEVEL", &Value::Char("WARNING".into()));
+    assert_eq!(state(set), Some(crate::error::SqlState::CONNECTION_FAILURE), "a service ended");
+    drop(current);
+    assert_eq!(state(db.refuse_unadmitted()), None, "the call ended");
+}

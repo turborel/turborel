@@ -83,6 +83,12 @@ back into the database and tries to change the definitions on the same
 thread is refused with an error (R-ERR-4). The alternative, letting the
 call wait for the turn its own thread holds, would hang.
 
+The turn also binds a statement's change to the service of the database
+it began in. A database opened again in place begins another service
+while it holds the turn, so a change made under the turn for a statement
+of an earlier service is refused as a connection lost, and none is made
+on the state an opening begins from (11.6, 12.4).
+
 Each session keeps its own copy of the last snapshot it took, and takes
 the current one again only after a change has been published (D780). A
 statement of a session then writes nothing that another session's

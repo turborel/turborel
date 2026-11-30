@@ -111,7 +111,10 @@ impl Database {
     /// Begins another service over `state`, the database as it was before
     /// it was first opened from its files. Its files are given up, and its
     /// transactions in doubt let go, as recovery from its files decides
-    /// them. The sessions of earlier services are refused from now on.
+    /// them. The sessions of earlier services are refused from now on. It
+    /// holds the turn to change the definitions as the service changes, so
+    /// a change of a call admitted before is refused from then on, and none
+    /// is made on `state` (`refuse_unadmitted`, RULES.md D1413).
     pub(in crate::db) fn restart_service(&self, mut state: State) -> Result<()> {
         state.published()?;
         let _turn = self.take_turn()?;
