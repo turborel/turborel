@@ -298,6 +298,13 @@ images are taken back, and one entry under the row's present key is
 made, a load's group at a time (D1235). An index its method cannot
 reopen, or one defined since the image, is built again from its table.
 
+A database closed cleanly has nothing to replay (D1164). Its open reads
+the catalog, the log from its last known end (D1143), each pager's header
+and free list, and each table's and index's meta page. What a statement
+needs past that, a vector index's structure and a table's zones, is read
+on first use or by the maintenance job, so such an open reads as much
+however much the database holds (D1497).
+
 This replay is the only code that applies records. A replica runs it as
 records arrive, and a restore runs it over a log seeded from a backup
 and the archive (D57). A kind of record recovery handles needs nothing

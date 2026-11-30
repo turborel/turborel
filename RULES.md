@@ -948,6 +948,11 @@ as the core of its verification approach (§8).
 | D1463 | A morsel split into partitions that outgrows the grant is read on from where its thread stopped, never again |
 | D1464 | A table whose last pass of statistics saw no row is due for one once a row is written |
 | D1465 | A read that needs no rows is told to its table's engine by `read_by_conjunction`, never by a scan begun and dropped |
+| D1495 | A vector index reopened is read on first use, or by the maintenance job soon after the database opens |
+| D1496 | A table opened reads its saved zones a segment at a time, as a zone of each is first asked for |
+| D1497 | A database closed cleanly opens reading as much however much it holds |
+| D1498 | A DiskANN index reopens with its last code page holding the codes of its nodes alone |
+| D1499 | The time a cleanly closed database takes to open is measured by a benchmark of its own, its reads counted by kind of file |
 
 ### The project
 
@@ -30922,6 +30927,129 @@ temporary table's instance tells its rows, and a partitioned table
 tells each partition. The unit tests check that a read so noted makes
 a writer of a matching row conflict at commit, and a writer of another
 row not.
+
+#### D1495. A vector index reopened is read on first use, or by the maintenance job soon after the database opens
+
+Each vector method keeps in memory what a search needs at once. DiskANN
+keeps its compressed codes and its cache of hot nodes, HNSW its whole
+graph, and IVF the map of each row to its list. Each read them as its
+index was opened, and every index of a database is opened as the
+database opens (`State::install`). So a database took longer to open
+the more vectors it held, though no statement had asked for them.
+
+Now an index of `diskann`, `hnsw` or `ivf` opened by its locator is
+`Deferred` (`index/vector/deferred.rs`). It holds its meta page and what
+opens its engine, and the engine is opened by the first call that needs
+it, a search, a write, a count or its maintenance. A deferred index is
+due for maintenance, so the maintenance job the database notes as it
+opens (D1212) opens it soon after, off any statement's time, and the
+job then goes round again for what the engine itself has due. Whichever
+comes first opens it. A call that comes during the open waits for it,
+then uses the engine it made. The open runs with no lock held, as it
+may call a quantizer, which may be a plug-in (R-ERR-4). An open that
+fails leaves the index deferred and the error given, and the next call
+tries again, as a budget that refused its memory may have room later. A
+count the planner asks meanwhile is unknown, and a retune is kept and
+given the engine once it is opened. A checkpoint of an index not yet
+opened writes nothing, as nothing changed it. An index made in the
+session is opened at once, as before. Formats stay 1.
+
+Unit tests count the opens of an engine deferred over a search, a
+write, the maintenance job racing, a failed open and a retune. An
+integration test reopens a database of one index of each method, and
+holds that the first query answers as before the close, that a write
+before any query reaches the index, and that the maintenance job's open
+races queries, writes and a close with every row kept.
+
+#### D1496. A table opened reads its saved zones a segment at a time, as a zone of each is first asked for
+
+A table's zones are saved by segments of 64 (D31), and a table opened
+read every segment. That is a page for each 65,536 row ids of each row
+store table, read whether or not a statement asked for a zone, so a
+database took longer to open the more rows it held.
+
+Now a table opened reads the directory of its segments alone
+(`rows/zones/unread.rs`). Each zone of its rows' ids is a stand-in until
+its segment is read, a zone not known, counted stale and unsettled. A
+stand-in passes every test of a scan and is never visible to every
+reader, so a reader that came to one would be right, only slower. None
+does, as each call that comes to a zone reads its segment first. A
+write, a read asking whether a row is visible to every reader, and the
+maintenance job's look at a zone read that zone's segment. A scan told a
+condition and a count read every segment, and the planner's sample
+those of the zones it looks at. Nothing asks for a zone before its
+first ask but a write (D1212), so a start reads no segment.
+
+A segment is read under the lock of its zones' place, which a call that
+comes to it meanwhile waits for, and each zone is put in place under its
+own lock. Each change of a zone reads its segment first, so a zone read
+is a stand-in no call has changed, and the save of a checkpoint never
+writes a stand-in over a segment not read. A segment that cannot be
+read, its page failing or malformed, keeps its stand-ins, which the
+maintenance job sums up from the rows as it does a segment saved empty.
+A malformed segment no longer stops the table from opening, as it is not
+read then, and the zones stay right. Formats stay 1.
+
+Unit tests open a table of three segments, and hold that the open reads
+none, a write and a read of visibility each read their own segment, a
+scan reads the rest and prunes as saved, a zone written before its
+segment is read holds both, and writes, scans and sums racing read each
+segment once and find every row.
+
+#### D1497. A database closed cleanly opens reading as much however much it holds
+
+The time a database takes to open is a cost every start pays, and the
+server listens only once the database is open. A cleanly closed database
+(D1164) needs nothing redone, so its open is to read its catalog, the
+end of its log (D1143), each pager's header and free list, and the meta
+page of each table and index. What else was read grew with the data,
+the vector indexes (D1495) and the zones (D1496).
+
+So an open after a clean close reads a bounded amount, whatever the
+database holds. Each structure a statement needs past that is read when
+a statement first asks for it, or by the maintenance job off any
+statement's time, and its first use answers as one read at once would.
+A tree grown a level reads a page more at its root, which is all an
+open reads more of a larger database. Recovery after a crash still reads
+the log from the last checkpoint, which bounds it by the checkpoint
+interval rather than by the data.
+
+An integration test makes two databases of a row table keyed, indexed,
+indexed by text and by each vector method, one of four times the rows of
+the other, closes each cleanly and opens it over a file system that
+counts its reads. It holds that the larger's open makes no more than a
+few reads more than the smaller's.
+
+#### D1498. A DiskANN index reopens with its last code page holding the codes of its nodes alone
+
+A DiskANN index trained by a load writes each code page as long as its
+codes, the last shorter than a page's worth. An insert fills a page out
+to a page's worth before it writes a code there. The open required every
+code page to hold a page's worth, so an index loaded and never written
+after could not be reopened (SQLCODE -916).
+
+Now the open takes from each page the codes of its nodes alone, those
+of the nodes still to be read up to a page's worth, and refuses a page
+shorter than that. An index written either way reopens, and formats stay
+1.
+
+A unit test loads an index whose codes fill a page and part of the next,
+reopens it with no write between, and holds that it finds what the
+first did.
+
+#### D1499. The time a cleanly closed database takes to open is measured by a benchmark of its own, its reads counted by kind of file
+
+The time a start takes depends on what a database holds, so it is
+measured over databases made for it. `server/examples/open_time` makes,
+or grows, a database of a realistic mix, a row table keyed and indexed
+three ways, a column store table loaded in groups, a table indexed by
+text and two tables of vectors indexed by each method, to a size it is
+told. It closes it cleanly and times its open embedded, cold from the
+disk and warm, and the server's start to its first accepted login, by
+its phases, the first diagnostic, the open, the listen and the login.
+It counts the open's reads by kind of file, catalog, data, shadow, log,
+groups, undo and plug-ins, so a step that reads more as a database
+grows shows in the count. It measures and asserts no time (R-BENCH-2).
 
 ## 2. Project layout
 

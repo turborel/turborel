@@ -209,7 +209,9 @@ chunks by their summaries, their bounds and their filters. Each engine
 also tells the planner what share of the rows it expects to read under
 the conditions, and the planner prices the scan by it. A zone is never
 narrower than what a snapshot may read, so a skip never hides a row a
-reader should see.
+reader should see. A table opened reads its saved zones a segment at a
+time, as a zone of each is first asked for, and each zone not yet read
+stands as one not known, which every scan reads (D1496).
 
 ## 6.8 Maintenance
 
@@ -357,6 +359,9 @@ Several kinds keep a structure in memory, a compacted adjacency, a dense
 numbering, landmark labels, a graph of neighbors or a set of
 centroids. Such a structure draws on the memory budget (D38) and is
 always made again from the durable pages, never the other way round.
+A vector index of a database reopened reads its structure on first use,
+or as the maintenance job opens it soon after the database opens, so a
+start reads no more as the vectors grow (D1495, D1497).
 Every built-in index is changed as its table is, with no separate store
 of changes merged later (D94).
 
