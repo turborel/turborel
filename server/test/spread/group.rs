@@ -1,0 +1,256 @@
+//! A replica group whose links all pass through relays the test controls,
+//! so a member can be cut off from the others and joined again, stopped
+//! and started again from its files. Each member reaches each other
+//! through a relay of its own, a TCP forwarder between the two ports,
+//! which TLS passes through untouched. A member is cut off by closing
+//! every relay to and from it, each connection through it ended and each
+//! new one closed as it is taken, until it is joined again.
+
+use std::io::{Read, Write};
+use std::net::{Shutdown, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use turborel::db::{Database, OpenOptions};
+use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::error::Code;
+use turborel::value::{Decimal, Value};
+use turborel_server::replication::{self, Replication};
+use turborel_server::settings::{self, MEMBERS, REPLICA, REPLICATION_CA, TICK_MS};
+
+use crate::common::{Kept, Pki, Scratch, secured};
+use crate::replication::{eventually, ports};
+
+/// How often a relay's threads look whether it was closed.
+const LOOK: Duration = Duration::from_millis(20);
+
+/// A relay from a port to another, which may be closed and opened again.
+struct Relay {
+    closed: Arc<AtomicBool>,
+    /// The connections through it, each its two ends.
+    open: Arc<Mutex<Vec<TcpStream>>>,
+}
+
+impl Relay {
+    /// A relay listening at `from`, held by `listener`, forwarding to `to`.
+    fn start(listener: TcpListener, to: u16) -> Relay {
+        let (closed, open) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Vec::new())));
+        let (closed_for, open_for) = (Arc::clone(&closed), Arc::clone(&open));
+        std::thread::spawn(move || {
+            for taken in listener.incoming() {
+                let Ok(near) = taken else { continue };
+                if closed_for.load(Ordering::SeqCst) {
+                    drop(near.shutdown(Shutdown::Both));
+                    continue;
+                }
+                let Ok(far) = TcpStream::connect(("localhost", to)) else { continue };
+                let ends = [near.try_clone(), far.try_clone()];
+                if let [Ok(a), Ok(b)] = ends {
+                    open_for.lock().unwrap().extend([a, b]);
+                }
+                for (from, into) in [(near.try_clone(), far.try_clone()), (far.try_clone(), near.try_clone())] {
+                    if let (Ok(from), Ok(into)) = (from, into) {
+                        let closed = Arc::clone(&closed_for);
+                        std::thread::spawn(move || pump(from, into, &closed));
+                    }
+                }
+            }
+        });
+        Relay { closed, open }
+    }
+
+    /// Ends every connection through it, and closes each new one, or
+    /// takes them again.
+    fn cut(&self, cut: bool) {
+        self.closed.store(cut, Ordering::SeqCst);
+        if cut {
+            for stream in self.open.lock().unwrap().drain(..) {
+                drop(stream.shutdown(Shutdown::Both));
+            }
+        }
+    }
+}
+
+/// Copies what `from` gives to `into` until either ends or the relay is
+/// closed.
+fn pump(mut from: TcpStream, mut into: TcpStream, closed: &AtomicBool) {
+    drop(from.set_read_timeout(Some(LOOK)));
+    let mut buffer = [0_u8; 16 * 1024];
+    while !closed.load(Ordering::SeqCst) {
+        match from.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(n) => {
+                if into.write_all(&buffer[..n]).is_err() {
+                    break;
+                }
+            }
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+            Err(_) => break,
+        }
+    }
+    drop(from.shutdown(Shutdown::Both));
+    drop(into.shutdown(Shutdown::Both));
+}
+
+/// A member, started, or stopped with its files kept.
+pub(crate) struct Node {
+    pub(crate) db: Database,
+    replica: Option<Replication>,
+    pub(crate) kept: Kept,
+}
+
+impl Node {
+    /// Whether it serves as primary now.
+    pub(crate) fn serves(&self) -> bool {
+        self.replica.as_ref().is_some_and(|r| r.driver().serving().is_some())
+    }
+
+    /// Whether it runs.
+    pub(crate) fn runs(&self) -> bool {
+        self.replica.is_some()
+    }
+}
+
+/// A group of members linked through relays, its databases in a scratch
+/// directory, secured by mutual TLS.
+pub(crate) struct Group {
+    scratch: Scratch,
+    pki: Pki,
+    pub(crate) runtime: tokio::runtime::Runtime,
+    /// Each member's own port.
+    own: Vec<u16>,
+    /// The relays, by the member reaching through it and the one reached.
+    relays: Vec<(usize, usize, Relay)>,
+    /// The member list each member is given, its own at its port and each
+    /// other at the relay it reaches it through.
+    lists: Vec<String>,
+    pub(crate) nodes: Vec<Node>,
+}
+
+impl Group {
+    /// A new group of `count` members named for `name`, each started.
+    pub(crate) fn new(name: &str, count: usize) -> Group {
+        let scratch = Scratch::new(name);
+        let pki = crate::common::pki(&format!("{name}-pki"));
+        let runtime = turborel_server::runtime::runtime(Some(2)).unwrap();
+        let own = ports(count);
+        let mut relays = Vec::new();
+        let mut lists = Vec::new();
+        for me in 0..count {
+            let mut list = Vec::new();
+            for other in 0..count {
+                if other == me {
+                    list.push(format!("{}=localhost:{}", me + 1, own[me]));
+                    continue;
+                }
+                let relay = ports(1)[0];
+                let listener = taken(relay);
+                list.push(format!("{}=localhost:{relay}", other + 1));
+                relays.push((me, other, Relay::start(listener, own[other])));
+            }
+            lists.push(list.join(","));
+        }
+        let mut group = Group { scratch, pki, runtime, own, relays, lists, nodes: Vec::new() };
+        for me in 0..count {
+            let node = group.started(me, true);
+            group.nodes.push(node);
+        }
+        group
+    }
+
+    /// Member `me`, started, told the group is new if `new_group`.
+    fn started(&self, me: usize, new_group: bool) -> Node {
+        let db = Database::new();
+        let kept = Kept::default();
+        db.set_diagnostics(Box::new(kept.clone())).unwrap();
+        settings::declare_replication(&db).unwrap();
+        secured(&db, &self.pki, "OFF");
+        let text = |s: &str| Value::Char(s.into());
+        let number = |n: usize| Value::Exact(Decimal::new(i128::try_from(n).unwrap(), 0));
+        db.set_setting(REPLICATION_CA, &text(&self.pki.authority.display().to_string())).unwrap();
+        db.set_setting(REPLICA, &number(me + 1)).unwrap();
+        db.set_setting(MEMBERS, &text(&self.lists[me])).unwrap();
+        db.set_setting(TICK_MS, &number(50)).unwrap();
+        let dir = self.scratch.path(&format!("node{}", me + 1));
+        let prepared = replication::prepare(&db, &dir, new_group).unwrap().unwrap();
+        let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
+        let holds = db.open_following(&fs, &dir, &OpenOptions::default()).unwrap();
+        crate::replication::release(self.own[me]);
+        let replica = prepared.start(&db, self.runtime.handle(), holds).unwrap();
+        Node { db, replica: Some(replica), kept }
+    }
+
+    /// Cuts member `me` off from every other, or joins it again.
+    pub(crate) fn cut(&self, me: usize, cut: bool) {
+        for (from, to, relay) in &self.relays {
+            if *from == me || *to == me {
+                relay.cut(cut);
+            }
+        }
+    }
+
+    /// Stops member `me`, its files kept.
+    pub(crate) fn stop(&mut self, me: usize) {
+        let node = &mut self.nodes[me];
+        if let Some(replica) = node.replica.take() {
+            replica.stop(&node.db).unwrap();
+            node.db.close().unwrap();
+        }
+    }
+
+    /// Starts member `me` again from its files.
+    pub(crate) fn restart(&mut self, me: usize) {
+        if self.nodes[me].runs() {
+            return;
+        }
+        self.nodes[me] = self.started(me, false);
+    }
+
+    /// The place of the member serving as primary, once one serves and
+    /// commits.
+    pub(crate) fn primary(&self) -> usize {
+        let mut found = None;
+        assert!(
+            eventually(|| {
+                found = self.nodes.iter().position(|n| n.serves() && n.db.session("Y").run("VALUES 1").is_ok());
+                found.is_some()
+            }),
+            "no member serves: {:?}",
+            self.nodes.iter().map(|n| n.kept.all()).collect::<Vec<_>>()
+        );
+        found.unwrap()
+    }
+
+    /// Does `work` on the member serving as primary until it is done, on
+    /// the one serving next if a view change deposed it meanwhile.
+    pub(crate) fn on_primary(&self, work: impl Fn(&Database) -> Result<(), Code>) {
+        assert!(eventually(|| {
+            let Some(node) = self.nodes.iter().find(|n| n.serves()) else { return false };
+            match work(&node.db) {
+                Ok(()) => true,
+                Err(Code::TransactionState | Code::Conflict | Code::Connection) => false,
+                Err(e) => panic!("{e:?}"),
+            }
+        }));
+    }
+
+    /// Stops every member.
+    pub(crate) fn stop_all(mut self) {
+        for me in 0..self.nodes.len() {
+            self.stop(me);
+        }
+    }
+}
+
+/// The listener at `port`, which `ports` gave and holds, let go of and
+/// taken again by the test.
+fn taken(port: u16) -> TcpListener {
+    crate::replication::release(port);
+    let mut listener = None;
+    assert!(eventually(|| {
+        listener = TcpListener::bind(("127.0.0.1", port)).ok();
+        listener.is_some()
+    }));
+    listener.unwrap()
+}

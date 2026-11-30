@@ -72,7 +72,7 @@ pub(crate) fn ports(count: usize) -> Vec<u16> {
 }
 
 /// Lets go of `port`, held since `ports` gave it, for its node to listen.
-fn release(port: u16) {
+pub(crate) fn release(port: u16) {
     HELD.lock().unwrap().retain(|l| l.local_addr().is_ok_and(|a| a.port() != port));
 }
 

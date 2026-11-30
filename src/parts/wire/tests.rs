@@ -1,0 +1,69 @@
+use super::*;
+use crate::value::{Decimal, Value};
+
+fn int(n: i128) -> Value {
+    Value::Exact(Decimal::new(n, 0))
+}
+
+/// Verifies: [EXTENSION] RULES.md D1515. Every message of a part reads back
+/// as it was written, an open with and without a role, rows of several
+/// values, and a done with counts and with an error, whose code, SQLSTATE,
+/// rule and message survive.
+#[test]
+fn every_message_of_a_part_reads_back_as_written() {
+    let open = Open {
+        snapshot: 77,
+        position: 4096,
+        auth: "ALICE".into(),
+        role: Some("CLERK".into()),
+        workers: 3,
+        morsels: vec![0, 4, 9],
+        fragment: vec![1, 2, 3],
+    };
+    let Message::Open(back) = Message::decode(&Message::Open(open.clone()).encode()).unwrap() else { panic!("not an open") };
+    assert_eq!(back, open);
+    let plain = Open { role: None, ..open };
+    let Message::Open(back) = Message::decode(&Message::Open(plain.clone()).encode()).unwrap() else { panic!("not an open") };
+    assert_eq!(back, plain);
+    let rows = vec![vec![int(1), Value::Null], vec![int(2), Value::Bool(true)]];
+    let Message::Rows(m, back) = Message::decode(&Message::Rows(5, rows.clone()).encode()).unwrap() else { panic!("not rows") };
+    assert_eq!((m, back.len()), (5, 2));
+    assert_eq!(format!("{:?}", back), format!("{rows:?}"));
+    let failed = SqlError::new(Code::Data, "[ISO/IEC 9075-2:2023 §6.29 GR4] division by zero").with_state(SqlState::DIVISION_BY_ZERO);
+    let Message::Done(m, counts, Some(e)) = Message::decode(&Message::Done(2, vec![10, 3], Some(failed.clone())).encode()).unwrap() else {
+        panic!("not a failed done")
+    };
+    assert_eq!((m, counts), (2, vec![10, 3]));
+    assert_eq!((e.code, e.msg, e.rule, e.state), (failed.code, failed.msg, failed.rule, failed.state));
+    for m in
+        [Message::Release(3), Message::Opened(4), Message::Started(8), Message::Declined("behind".into()), Message::Done(1, vec![], None)]
+    {
+        assert_eq!(format!("{:?}", Message::decode(&m.encode()).unwrap()), format!("{m:?}"));
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1515. A message of no kind, cut short, with
+/// bytes left over, or naming no error's SQLCODE is refused as a malformed
+/// message received, SQLCODE -919, never read as another.
+#[test]
+fn a_malformed_message_of_a_part_is_refused() {
+    let whole = Message::Rows(1, vec![vec![int(7)]]).encode();
+    let mut longer = whole.clone();
+    longer.push(0);
+    let mut unknown = Message::Done(1, vec![], Some(SqlError::new(Code::Api, "x"))).encode();
+    let at = unknown.len() - 4 * 3 - 1 - 4;
+    unknown[at..at + 4].copy_from_slice(&7u32.to_le_bytes());
+    for bad in [vec![99], whole[..whole.len() - 1].to_vec(), longer, unknown, vec![]] {
+        assert_eq!(Message::decode(&bad).unwrap_err().code, Code::Connection, "{bad:?}");
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1515. Every code is listed once, in its
+/// place, so a member's error reads back with the code it was raised with.
+#[test]
+fn every_code_is_listed_once() {
+    for (i, c) in CODES.into_iter().enumerate() {
+        assert_eq!(listed(c), i);
+        assert_eq!(code_of(c.sqlcode()), Some(c));
+    }
+}

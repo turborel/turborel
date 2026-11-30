@@ -30,6 +30,8 @@ pub struct Notes {
     fetched: AtomicU64,
     rechecked: AtomicU64,
     side: AtomicU64,
+    members: AtomicU64,
+    rerun: AtomicU64,
 }
 
 /// \[EXTENSION\] What an operator's notes count.
@@ -57,6 +59,12 @@ pub enum Noted {
     /// over it, of the first grouping of a pair that keeps its plain set
     /// functions by those columns (RULES.md D1324).
     Side,
+    /// The morsels of its part whose rows members of its replica group
+    /// gave (RULES.md D1514).
+    Members,
+    /// The morsels of its part placed on members that were read here, as
+    /// a member declined, failed or was lost (RULES.md D1519).
+    Rerun,
 }
 
 /// \[EXTENSION\] What an operator's notes held once it ran. It is each
@@ -82,6 +90,10 @@ pub struct NotesRead {
     /// The groups of its first morsel's side, of a pair's first grouping
     /// that keeps one.
     pub side: u64,
+    /// The morsels of its part members gave.
+    pub members: u64,
+    /// The morsels of its part placed on members and read here.
+    pub rerun: u64,
 }
 
 impl Notes {
@@ -97,6 +109,8 @@ impl Notes {
             Noted::Fetched => &self.fetched,
             Noted::Rechecked => &self.rechecked,
             Noted::Side => &self.side,
+            Noted::Members => &self.members,
+            Noted::Rerun => &self.rerun,
         };
         count.fetch_add(n, Ordering::Relaxed);
     }
@@ -114,6 +128,8 @@ impl Notes {
             fetched: at(&self.fetched),
             rechecked: at(&self.rechecked),
             side: at(&self.side),
+            members: at(&self.members),
+            rerun: at(&self.rerun),
         }
     }
 }

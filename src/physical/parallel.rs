@@ -41,6 +41,7 @@
 mod exchange;
 mod inputs;
 pub(super) mod sides;
+mod spread;
 
 use std::sync::{Arc, OnceLock};
 
@@ -65,6 +66,10 @@ pub struct Parallel {
     pub degree: usize,
     /// The part.
     pub input: Plan,
+    /// \[EXTENSION\] The most other members of its replica group its
+    /// pipeline spreads to, 0 for none (`parallel/spread.rs`, RULES.md
+    /// D1518).
+    pub spread: usize,
 }
 
 /// What the settings ask of a statement's parallel parts, and the
@@ -252,7 +257,8 @@ fn walk(asked: Asked<'_>, plan: &mut Plan, depth: usize) {
     }
     outside(asked.rest(), plan, deeper);
     let input = std::mem::replace(plan, Plan::Values { rows: Vec::new(), detail: String::new() });
-    *plan = Plan::Parallel(Box::new(Parallel { degree, input }));
+    let spread = rooted.map_or(0, |rows| spread::members(asked.db, &input, (rows, degree)));
+    *plan = Plan::Parallel(Box::new(Parallel { degree, input, spread }));
 }
 
 /// Marks the parts of the inputs of `plan`, a part, but not its pipelines.
@@ -287,13 +293,15 @@ fn outside(asked: Asked<'_>, plan: &mut Plan, depth: usize) {
 /// scan by batch of such a table stays serial (RULES.md D291) does not hold
 /// of it.
 fn built(asked: Asked<'_>, plan: &mut Plan, depth: usize) {
-    let degree = stream_in(plan, Some(asked.db)).filter(|_| depth < MAX_DEPTH).map_or(1, |rows| asked.by_rows(rows));
+    let rows = stream_in(plan, Some(asked.db)).filter(|_| depth < MAX_DEPTH);
+    let degree = rows.map_or(1, |rows| asked.by_rows(rows));
     if degree < 2 {
         return walk(asked, plan, depth);
     }
     outside(asked, plan, depth.saturating_add(1));
     let input = std::mem::replace(plan, Plan::Values { rows: Vec::new(), detail: String::new() });
-    *plan = Plan::Parallel(Box::new(Parallel { degree, input }));
+    let spread = rows.map_or(0, |rows| spread::members(asked.db, &input, (rows, degree)));
+    *plan = Plan::Parallel(Box::new(Parallel { degree, input, spread }));
 }
 
 /// Whether the stream `plan` has a filter.

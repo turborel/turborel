@@ -335,6 +335,7 @@ impl Session {
         self.user_identifier.replace(name.clone());
         self.auth.replace(name);
         self.role.replace(None);
+        self.stop.ask_as(self.authorization());
         Ok(())
     }
 

@@ -1,0 +1,97 @@
+//! \[EXTENSION\] (RULES.md D1518) Over how many members of its replica
+//! group a part's pipeline spreads, as a derivation from its estimates.
+//!
+//! A morsel a member runs costs the member what it costs here, its rows
+//! read and taken through the steps, and costs this node the decoding of
+//! the rows it gives back, where a morsel run here costs this node the
+//! first. Decoding a row of the value codec is the work of decoding a
+//! stored record of the row store, so a row given back costs about what a
+//! row read costs (`ROW_RETURNED`). With `d` threads here, `w` on each
+//! member, a morsel costing `c` here and its rows `r` to decode, this node
+//! takes what `k` members give it while `k·w/c ≤ d/r`, so the most members
+//! worth spreading to are `⌊d·c / (w·r)⌋`. A part whose rows given back
+//! cost no less than reading them gains nothing and is not spread. Nor is
+//! one with no more morsels than its own threads, which leave a member no
+//! morsel to take. And no more members are asked than leave each of their
+//! threads a morsel.
+//!
+//! Every member holds every table and partition (RULES.md D57), so a
+//! partitioned table's part reads there the partitions its plan admitted
+//! here (RULES.md D156) and its rows are those estimated of them. The
+//! members a server has linked are counted as the part runs, not as it is
+//! planned, so a plan kept while a member is down spreads once it is back.
+
+use super::super::Plan;
+use crate::db::State;
+use crate::settings::{EXECUTOR_MORSEL_ROWS, EXECUTOR_SPREAD_MEMBERS, EXECUTOR_SPREAD_WORKERS};
+use crate::storage::cost_of;
+
+/// \[DESIGN\] What a row a member gives back costs to decode, in rows read
+/// of a scan, the cost model's unit. The value codec's decoding of a row
+/// does the work the row store's decoding of a record does, so it is one.
+const ROW_RETURNED: f64 = 1.0;
+
+/// The most members of its group a part whose pipeline is `stream`,
+/// reading `rows` rows of its tables on `degree` threads here, spreads to.
+/// It is none unless EXECUTOR.SPREAD_MEMBERS asks some.
+pub(super) fn members(db: &State, stream: &Plan, (rows, degree): (usize, usize)) -> usize {
+    let asked = db.settings.count(EXECUTOR_SPREAD_MEMBERS);
+    if asked == 0 {
+        return 0;
+    }
+    let morsels = rows.div_ceil(db.settings.count(EXECUTOR_MORSEL_ROWS).max(1));
+    let workers = match db.settings.count(EXECUTOR_SPREAD_WORKERS) {
+        0 => degree,
+        n => n,
+    }
+    .max(1);
+    let returned = piped(stream).unwrap_or_else(|| cost_of(rows)).max(1.0_f64) * ROW_RETURNED;
+    asked.min(worth((cost_of(rows), returned), (degree, workers))).min(morsels.saturating_sub(degree).div_euclid(workers))
+}
+
+/// The members worth `⌊d·c / (w·r)⌋` of a part whose morsels cost `read`
+/// in all here and `returned` to decode, on `d` threads here and `w` on
+/// each member.
+fn worth((read, returned): (f64, f64), (here, each): (usize, usize)) -> usize {
+    if read <= returned {
+        return 0;
+    }
+    crate::physical::parallel::rows_of((cost_of(here) * read / (cost_of(each) * returned)).floor())
+}
+
+/// The rows the pipeline of the part `plan` gives, as estimated. They are
+/// those of the stream below the operator ending it, if it has one, or
+/// its own.
+fn piped(plan: &Plan) -> Option<f64> {
+    match plan {
+        Plan::Aggregate { input, .. } | Plan::Distinct { input, .. } | Plan::Sort { input, .. } | Plan::Window { input, .. } => input.est(),
+        Plan::Filter { input, .. } | Plan::Project { input, .. } if ends(input) => piped(input),
+        Plan::SetOp { left, right, .. } => Some(left.est()? + right.est()?),
+        Plan::Counted(c) => piped(&c.input),
+        _ => plan.est(),
+    }
+}
+
+/// Whether `plan` is an operator that ends a pipeline.
+fn ends(plan: &Plan) -> bool {
+    matches!(plan, Plan::Aggregate { .. } | Plan::Distinct { .. } | Plan::Sort { .. } | Plan::Window { .. } | Plan::SetOp { .. })
+}
+
+// Unit tests of the members a part is worth (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests {
+    use super::worth;
+
+    /// Verifies: [EXTENSION] RULES.md D1518. A part whose rows given back
+    /// cost what reading them costs is worth no member; one keeping a
+    /// tenth of what it reads is worth ten members of as many threads, and
+    /// five of twice as many; and the floor is taken.
+    #[test]
+    fn a_part_is_worth_the_members_its_rows_given_back_leave_room_for() {
+        assert_eq!(worth((1_000.0, 1_000.0), (4, 4)), 0, "no gain");
+        assert_eq!(worth((1_000.0, 2_000.0), (4, 4)), 0, "more given back than read");
+        assert_eq!(worth((1_000.0, 100.0), (4, 4)), 10);
+        assert_eq!(worth((1_000.0, 100.0), (4, 8)), 5);
+        assert_eq!(worth((1_000.0, 300.0), (4, 4)), 3, "the floor of 3.3");
+    }
+}

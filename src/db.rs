@@ -118,6 +118,7 @@ mod modules;
 mod nested;
 mod observed;
 pub(crate) mod partitions;
+mod parts;
 mod position;
 pub(crate) mod prepared;
 pub(crate) mod ptf;
@@ -452,6 +453,7 @@ impl Session {
                 let millis = |key| u64::try_from(snapshot.settings.integer(key)).unwrap_or(0);
                 self.stop.set_timeout(millis(STATEMENT_TIMEOUT_MS));
                 self.stop.set_lock_timeout(millis(LOCKS_TIMEOUT_MS));
+                self.stop.ask_as(self.authorization());
                 let settings = (!snapshot.extensions.is_empty()).then(|| extensions::calling(&snapshot));
                 Ok(Call { session: self, snapshot, _window: self.stop.window(), timed: None, _settings: settings })
             }

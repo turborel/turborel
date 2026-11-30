@@ -41,6 +41,7 @@ mod partitioned;
 mod passes;
 mod pipeline;
 mod probe;
+mod remote;
 mod rows;
 mod run;
 mod sorted;
@@ -157,11 +158,14 @@ type Runs = fn(&Plan, (&Db, TxId), usize) -> Result<Held<RowIter>>;
 #[inline(never)]
 pub(super) fn parallel(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     let Plan::Parallel(p) = plan else { return failed(broken("a part run in parallel is not one")) };
-    let Parallel { degree, input } = *p;
+    let Parallel { degree, input, spread } = *p;
     // [EXTENSION] the operator at its top counted as the part's rows (RULES.md D378).
     if let Plan::Counted(c) = input {
-        return super::counted::through(*c, db, |top| parallel(Plan::Parallel(Box::new(Parallel { degree, input: top })), db, tx));
+        let part = |top| parallel(Plan::Parallel(Box::new(Parallel { degree, input: top, spread })), db, tx);
+        return super::counted::through(*c, db, part);
     }
+    // [EXTENSION] its pipeline spread to members of its group (RULES.md D1518).
+    let db = &db.spread_as(spread);
     let run: Runs = if grouped::is_one(&input) {
         grouped::grouped
     } else if matches!(input, Plan::Sort { .. }) {
@@ -210,6 +214,7 @@ pub(super) fn top_groups(
 fn streamed(plan: &Plan, (db, tx): (&Db, TxId), degree: usize) -> Result<Held<RowIter>> {
     let (limit, ahead) = (Limit::of(db), Ahead::of(degree, db.settings.count(EXECUTOR_MORSEL_ROWS)));
     let Held::Kept(pipeline) = Pipeline::of(plan, (db, tx), &limit)? else { return Ok(Held::GaveWay) };
+    let pipeline = pipeline.spread(plan, (db, tx), degree);
     let (pipeline, db_for, within) = (Arc::new(pipeline), db.clone(), (limit.clone(), ahead.clone()));
     let count = pipeline.count();
     let work =

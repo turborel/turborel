@@ -62,6 +62,7 @@ pub mod optimizer;
 pub mod params;
 pub mod parser;
 pub mod partition;
+pub mod parts;
 pub mod pattern;
 pub mod physical;
 pub mod plugin;

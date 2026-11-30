@@ -1,0 +1,250 @@
+//! \[EXTENSION\] (RULES.md D1514) A pipeline's morsels run on members of
+//! its replica group. A part the planner spread (`physical/parallel/
+//! spread.rs`) places some of its morsels on members that have applied the
+//! log through the statement's snapshot (`parts.rs`), in proportion to
+//! their threads (`remote/placed.rs`). One thread for each member feeds it
+//! the morsels placed on it and takes in the rows each gives back
+//! (`remote/feed.rs`). A thread here taking a morsel placed on a member
+//! takes its rows if they came, waits for them if the member began it,
+//! and runs it itself if the member has not, or declined the part, failed
+//! the morsel or was lost. So every morsel is read once, here or on one
+//! member, and gives the rows it gives here, as each member reads the
+//! same rows of the same tables in the same snapshot. Whoever reads the
+//! pipeline reads them as a morsel's own, in the order of their numbers.
+//!
+//! A member runs its morsels in their order, at most twice its threads
+//! ahead of those taken here, each taken one told it, so what waits here
+//! to be taken is bounded as a part's morsels gathered ahead are
+//! (RULES.md D1155). A morsel's counted steps are counted as its rows are
+//! taken (RULES.md D378), and an analyzed plan notes how many morsels
+//! members gave and how many ran here in their place (RULES.md D620).
+
+mod feed;
+mod placed;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use super::pipeline::{Pipeline, Step};
+use crate::error::Result;
+use crate::exec::Db;
+use crate::noted::{Noted, Notes};
+use crate::parts::wire::{Message, Open};
+use crate::parts::{PartLink, asked};
+use crate::physical::Plan;
+use crate::storage::Row;
+use crate::txn::{Stop, TxId};
+
+/// \[DESIGN\] How long a thread waiting for a member's morsel waits before
+/// it looks at its statement's cancellation again. It is the wait between
+/// two looks of a READ_AFTER wait (`server/src/native/position.rs`).
+const LOOK: Duration = Duration::from_millis(5);
+
+/// Where a morsel is, as the threads here see it.
+enum Slot {
+    /// Read here.
+    Here,
+    /// Placed on the member of this place, which has not begun it.
+    Asked(usize),
+    /// Begun by the member, with the rows it gave so far.
+    Started(usize, Vec<Row>),
+    /// Given whole by the member of this place, with what its counted
+    /// steps counted.
+    Landed(usize, Vec<Row>, Vec<u64>),
+    /// Placed on a member that declined it, failed it or was lost, so read
+    /// here.
+    Lost,
+    /// Taken.
+    Taken,
+}
+
+/// A member a part's morsels are placed on, and its link while it is fed.
+struct Fed {
+    member: crate::parts::Member,
+    link: Mutex<Option<Arc<dyn PartLink>>>,
+}
+
+/// What a part's threads here and its feeders share.
+struct Shared {
+    slots: Mutex<Vec<Slot>>,
+    landed: Condvar,
+    fed: Vec<Fed>,
+    stop: Option<Arc<Stop>>,
+    notes: Option<Arc<Notes>>,
+    /// Set as the part is dropped, after which no member is fed.
+    ended: AtomicBool,
+}
+
+/// \[EXTENSION\] A pipeline's morsels placed on members, as the module
+/// says. Dropped, it closes every member's link, which ends the part on
+/// it.
+pub(super) struct Remote {
+    shared: Arc<Shared>,
+}
+
+impl Remote {
+    /// The morsels of `pipeline`, the stream `plan` of the statement of
+    /// `tx`, run on `degree` threads here, placed on up to `db.spread()`
+    /// members, if any is linked and the part can be sent (`parts/asked.rs`).
+    /// None if no morsel is placed.
+    pub(super) fn start(plan: &Plan, pipeline: &Pipeline, (db, tx): (&Db, TxId), degree: usize) -> Option<Remote> {
+        let count = pipeline.count();
+        if count <= degree {
+            return None;
+        }
+        let spreader = db.spreading.get()?;
+        let members: Vec<_> = spreader.members().into_iter().take(db.spread()).collect();
+        if members.is_empty() {
+            return None;
+        }
+        let asking = asked::asking(plan, (db, tx))?;
+        let workers = asking.workers(db, degree);
+        let each = vec![workers; members.len()];
+        let places = placed::placed(count, degree, &each);
+        let slots = places.iter().map(|p| p.map_or(Slot::Here, Slot::Asked)).collect();
+        let fed = members.iter().map(|&member| Fed { member, link: Mutex::new(None) }).collect();
+        let notes = crate::noted::noting();
+        let shared = Arc::new(Shared {
+            slots: Mutex::new(slots),
+            landed: Condvar::new(),
+            fed,
+            stop: db.tx.stop_of(tx),
+            notes,
+            ended: AtomicBool::new(false),
+        });
+        for (i, member) in members.into_iter().enumerate() {
+            let morsels = places.iter().enumerate().filter(|(_, p)| **p == Some(i)).filter_map(|(m, _)| u32::try_from(m).ok()).collect();
+            let open = Open { workers: u32::try_from(workers).unwrap_or(u32::MAX), morsels, ..asking.open.clone() };
+            let (shared_for, spreader_for) = (Arc::clone(&shared), Arc::clone(&spreader));
+            let started = crate::threads::part_thread(&member.id.to_string(), move || feed::feed(&shared_for, i, &*spreader_for, open));
+            if started.is_err() {
+                shared.lose(i);
+            }
+        }
+        Some(Remote { shared })
+    }
+
+    /// The rows morsel `n` gave on a member and what its counted steps
+    /// counted, waiting for them if the member began it. None if it is to
+    /// be read here, as it was placed here, the member has not begun it,
+    /// or it was lost.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -920 if the statement is canceled while it waits.
+    fn take(&self, n: usize) -> Result<Option<(Vec<Row>, Vec<u64>)>> {
+        let shared = &*self.shared;
+        let mut slots = shared.slots();
+        loop {
+            let Some(slot) = slots.get_mut(n) else { return Ok(None) };
+            match slot {
+                Slot::Here | Slot::Taken => return Ok(None),
+                Slot::Lost => {
+                    *slot = Slot::Here;
+                    crate::noted::add(shared.notes.as_deref(), Noted::Rerun, 1);
+                    return Ok(None);
+                }
+                Slot::Asked(i) => {
+                    let i = *i;
+                    *slot = Slot::Here;
+                    drop(slots);
+                    shared.release(i, n);
+                    return Ok(None);
+                }
+                Slot::Landed(..) => {
+                    let Slot::Landed(i, rows, counts) = std::mem::replace(slot, Slot::Taken) else { return Ok(None) };
+                    drop(slots);
+                    shared.release(i, n);
+                    crate::noted::add(shared.notes.as_deref(), Noted::Members, 1);
+                    return Ok(Some((rows, counts)));
+                }
+                Slot::Started(..) => {
+                    if let Some(stop) = &shared.stop {
+                        stop.check()?;
+                    }
+                    slots = shared.landed.wait_timeout(slots, LOOK).unwrap_or_else(PoisonError::into_inner).0;
+                }
+            }
+        }
+    }
+}
+
+impl Drop for Remote {
+    fn drop(&mut self) {
+        self.shared.ended.store(true, Ordering::Release);
+        for fed in &self.shared.fed {
+            drop(fed.link.lock().unwrap_or_else(PoisonError::into_inner).take());
+        }
+    }
+}
+
+impl Shared {
+    /// The morsels' places, a panic in a feeder having poisoned none.
+    fn slots(&self) -> MutexGuard<'_, Vec<Slot>> {
+        self.slots.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Tells the member of place `i` that morsel `n` is not wanted of it
+    /// any more, taken or to be read here. A link lost is the feeder's to
+    /// find.
+    fn release(&self, i: usize, n: usize) {
+        let Some(fed) = self.fed.get(i) else { return };
+        let link = fed.link.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        if let (Some(link), Ok(n)) = (link, u32::try_from(n)) {
+            let _ = link.send(Message::Release(n).encode());
+        }
+    }
+
+    /// Takes every morsel of the member of place `i` not yet given whole
+    /// back to be read here, as the member declined the part or was lost.
+    fn lose(&self, i: usize) {
+        let mut slots = self.slots();
+        for slot in slots.iter_mut() {
+            if matches!(slot, Slot::Asked(at) | Slot::Started(at, _) if *at == i) {
+                *slot = Slot::Lost;
+            }
+        }
+        drop(slots);
+        self.landed.notify_all();
+    }
+}
+
+impl Pipeline {
+    /// \[EXTENSION\] (RULES.md D1514) It, the stream `plan` of the
+    /// statement of `tx` run on `degree` threads, with some of its morsels
+    /// placed on members of its group if the part spreads (`Db::spread`).
+    /// A pipeline over a hash join built in passes is not spread, as its
+    /// passes' morsels are its own (RULES.md D1240).
+    pub(super) fn spread(mut self, plan: &Plan, (db, tx): (&Db, TxId), degree: usize) -> Pipeline {
+        if db.spread() > 0 && self.passes.is_none() && self.remote.is_none() {
+            self.remote = Remote::start(plan, &self, (db, tx), degree).map(Arc::new);
+        }
+        self
+    }
+
+    /// \[EXTENSION\] The rows of morsel `n` a member gave, if it was read
+    /// on one, its counted steps counted of it as they are taken.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -920 if the statement is canceled while it waits for them.
+    pub(super) fn landed(&self, n: usize) -> Result<Option<Vec<Row>>> {
+        let Some(remote) = &self.remote else { return Ok(None) };
+        let Some((rows, counts)) = remote.take(n)? else { return Ok(None) };
+        let mut at = n;
+        for branch in &self.branches {
+            let morsels = branch.split.morsels();
+            if at < morsels {
+                for (step, &counted) in branch.steps.iter().zip(&counts) {
+                    if let Step::Count(count) = step {
+                        count.stepped(counted);
+                    }
+                }
+                break;
+            }
+            at = at.saturating_sub(morsels);
+        }
+        Ok(Some(rows))
+    }
+}

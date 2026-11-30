@@ -23,6 +23,7 @@ mod hosted;
 mod joins;
 mod kind;
 mod plugins;
+mod spread;
 mod started;
 mod vector;
 mod words;
@@ -68,6 +69,7 @@ pub use plugins::{
     HOST_ONLY, PLUGINS_CALL_TIMEOUT_MS, PLUGINS_CANCEL_GRACE_MS, PLUGINS_DIRECTORIES, PLUGINS_MAX_CALL_BYTES, PLUGINS_MAX_MESSAGE_BYTES,
     PLUGINS_MEMORY_BYTES, PLUGINS_PROCESSES, PLUGINS_REQUIRE_SIGNED, PLUGINS_TRUSTED_KEYS,
 };
+pub use spread::{EXECUTOR_SPREAD_MEMBERS, EXECUTOR_SPREAD_WORKERS};
 use started::OPENED;
 pub use started::Started;
 pub use vector::{

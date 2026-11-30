@@ -160,6 +160,7 @@ fn split(
     (limit, bytes): (&Limit, usize),
 ) -> Result<Held<(Parts, Option<usize>)>> {
     let Held::Kept(pipeline) = Pipeline::of(input, (db, tx), limit)? else { return Ok(Held::GaveWay) };
+    let pipeline = pipeline.spread(input, (db, tx), degree);
     let (pipeline, db_for, within) = (Arc::new(pipeline), db.clone(), limit.clone());
     let count = pipeline.count();
     let how: Arc<Splitting> = Arc::new(Splitting { key: Box::new(key), seed: db.functions.seed().clone(), numbered });

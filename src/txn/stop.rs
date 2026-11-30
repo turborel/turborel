@@ -87,6 +87,9 @@ pub struct Stop {
     /// \[EXTENSION\] The debugger attached to the session, if one is
     /// (RULES.md D1005).
     debugged: Debugged,
+    /// \[EXTENSION\] The authorization its session's statements run with
+    /// now, as a member running a part of one checks it (RULES.md D1516).
+    asker: Mutex<Option<crate::catalog::Authorization>>,
 }
 
 /// \[DESIGN\] Looks at a `Stop` as rows are read between two readings of
@@ -113,6 +116,7 @@ impl Default for Stop {
             changed: Changed::default(),
             activity: Activity::default(),
             debugged: Debugged::default(),
+            asker: Mutex::default(),
         }
     }
 }
@@ -128,6 +132,19 @@ fn expired(timeout: u64) -> SqlError {
 }
 
 impl Stop {
+    /// \[EXTENSION\] (RULES.md D1516) Notes that its session's statements
+    /// run with `who` from now on, as its session enters a call, a
+    /// routine of another owner or leaves one.
+    pub(crate) fn ask_as(&self, who: crate::catalog::Authorization) {
+        *self.asker.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(who);
+    }
+
+    /// \[EXTENSION\] The authorization its session's statements run with
+    /// now, if its session told it one.
+    pub(crate) fn asker(&self) -> Option<crate::catalog::Authorization> {
+        self.asker.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    }
+
     /// \[EXTENSION\] The debugger attached to its session, if one is
     /// (RULES.md D1005).
     pub(crate) fn debugged(&self) -> &Debugged {

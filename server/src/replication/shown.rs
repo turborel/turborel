@@ -69,6 +69,15 @@ impl Links {
         self.known.lock().unwrap_or_else(PoisonError::into_inner).entry(member).or_default().up = up;
     }
 
+    /// \[EXTENSION\] The members of the epoch whose link from this node is
+    /// up now, in the order of their numbers (RULES.md D1515).
+    pub(super) fn up_members(&self) -> Vec<ReplicaId> {
+        let known = self.known.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let mut up: Vec<ReplicaId> = self.members().into_iter().map(|(m, _)| m).filter(|m| known.get(m).is_some_and(|l| l.up)).collect();
+        up.sort_unstable();
+        up
+    }
+
     /// A frame from `member` arrived.
     pub(super) fn heard(&self, member: ReplicaId) {
         self.known.lock().unwrap_or_else(PoisonError::into_inner).entry(member).or_default().heard = Some(Instant::now());

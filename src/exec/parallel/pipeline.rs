@@ -124,6 +124,9 @@ pub(super) struct Pipeline {
     /// Of a pipeline over a hash join built in parts, its passes past the
     /// first, whose morsels are numbered on after its own (RULES.md D1240).
     pub(super) passes: Option<Arc<Passes>>,
+    /// \[EXTENSION\] Its morsels placed on members of its replica group,
+    /// if it spreads (`parallel/remote.rs`, RULES.md D1514).
+    pub(super) remote: Option<Arc<super::remote::Remote>>,
 }
 
 impl Pipeline {
@@ -158,7 +161,7 @@ impl Pipeline {
             return Ok(Held::GaveWay);
         }
         let batched = super::batched::by_batch(&branches, db);
-        let mut pipeline = Pipeline { branches, batched, passes: None };
+        let mut pipeline = Pipeline { branches, batched, passes: None, remote: None };
         if let Some(passed) = passed {
             pipeline.passes = Some(Arc::new(Passes::of(*passed, (db, tx), pipeline.count())));
         }
