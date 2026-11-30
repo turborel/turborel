@@ -134,7 +134,7 @@ impl Reading<'_> {
     pub(super) fn function(&self, r: &mut Reader<'_>) -> Result<ScalarRef> {
         let name = r.str()?;
         let at = super::plan::position(r)?;
-        let typed = if flag(r)? {
+        let asked = if flag(r)? {
             let mut types = Vec::new();
             for _ in 0..r.u32()? {
                 types.push(data_type(r)?);
@@ -146,7 +146,7 @@ impl Reading<'_> {
         let functions = &self.db.functions;
         let found = functions.scalars(&name).get(at).cloned().filter(|_| !functions.is_plugin(&name));
         let Some(f) = found else { return Err(missing(&format!("function {name}"))) };
-        let Some(types) = typed else { return Ok(f) };
+        let Some(types) = asked else { return Ok(f) };
         f.0.typed(&types).ok_or_else(|| missing(&format!("function {name} of its arguments' types")))
     }
 

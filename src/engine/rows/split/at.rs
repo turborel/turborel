@@ -49,7 +49,7 @@ fn ascending(cuts: &[RowId]) -> bool {
 
 /// Whether `id` is of `range`, a morsel's ids from its first up to, not
 /// including, its end, if it has one.
-pub(super) fn inside(id: RowId, (first, end): (RowId, Option<RowId>)) -> bool {
+pub(in crate::engine::rows) fn inside(id: RowId, (first, end): (RowId, Option<RowId>)) -> bool {
     id >= first && end.is_none_or(|end| id < end)
 }
 

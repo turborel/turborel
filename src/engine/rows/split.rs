@@ -15,7 +15,7 @@
 
 mod at;
 
-pub(super) use at::inside;
+pub(in crate::engine::rows) use at::inside;
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;

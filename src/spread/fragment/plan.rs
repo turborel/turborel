@@ -408,8 +408,8 @@ impl<'a> Reading<'a> {
     /// A table's scan, as `Writer::scan` wrote it.
     fn scan(&self, r: &mut Reader<'_>) -> Result<Plan> {
         let (table, columns) = (self.table(r)?, positions(r)?);
-        let (rows, cost, order, backward) = (rows(r)?, float(r)?, positions(r)?, flag(r)?);
-        let most = if flag(r)? { Some(rows(r)?) } else { None };
+        let (rows, cost, order, backward) = (row_count(r)?, float(r)?, positions(r)?, flag(r)?);
+        let most = if flag(r)? { Some(row_count(r)?) } else { None };
         Ok(Plan::SeqScan { table, columns, rows, cost, order, backward, most, located: flag(r)? })
     }
 
@@ -505,7 +505,7 @@ pub(super) fn position(r: &mut Reader<'_>) -> Result<usize> {
 }
 
 /// A count of rows written as u64.
-fn rows(r: &mut Reader<'_>) -> Result<usize> {
+fn row_count(r: &mut Reader<'_>) -> Result<usize> {
     let n = r.u64()?;
     usize::try_from(n).map_err(|_| r.corrupt("a count of rows is too large"))
 }
