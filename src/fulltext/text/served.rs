@@ -7,9 +7,10 @@
 //!
 //! \[DESIGN\] A served language is named in the whole process, as the
 //! tokenizer reads text with no database at hand. A name is the first
-//! extension's that registers it, while one of its registrations lives,
-//! and another database's registration of that extension shares it; a
-//! built-in name is never served, as the built-in languages win. At most
+//! extension's that registers it, while one of its registrations lives and
+//! is not retired by its extension's drop (`retire`), and another
+//! database's registration of that extension shares it; a built-in name
+//! is never served, as the built-in languages win. At most
 //! `MAX_SERVED` names are known in a process, each kept as long as it
 //! runs, as a set of languages holds each in a bit.
 
@@ -119,6 +120,16 @@ pub fn register(name: &str, owner: &str, served: &Arc<dyn ServedLanguage>) -> Re
     owner.clone_into(&mut slot.owner);
     slot.served.push(Arc::downgrade(served));
     Ok(at)
+}
+
+/// Retires `served`, a registration of a language whose extension's drop
+/// is published. It no longer serves its name, though a state that holds
+/// it lives on.
+pub fn retire(served: &Arc<dyn ServedLanguage>) {
+    let mut slots = lock_builtin(&SLOTS);
+    for slot in slots.iter_mut() {
+        slot.served.retain(|w| !std::ptr::addr_eq(w.as_ptr(), Arc::as_ptr(served)));
+    }
 }
 
 /// The slot of the served language named `name`, if one serves it now.
