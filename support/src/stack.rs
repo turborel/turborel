@@ -100,8 +100,16 @@ pub fn run(deep: &Deep) -> std::result::Result<(), String> {
     }
 }
 
-/// `sql` run in `s`, its rows read whole, and how many there were.
+/// The words a query begins with, whose rows a cursor reads.
+const QUERIES: [&str; 3] = ["SELECT", "VALUES", "WITH"];
+
+/// `sql` run in `s`, and how many rows it gave. A query's rows are read
+/// whole through a cursor, and any other statement is run.
 fn drained(s: &Session, sql: &str) -> Result<usize> {
+    let query = QUERIES.iter().any(|q| sql.starts_with(q));
+    if !query {
+        return s.run(sql).map(|_| 0);
+    }
     let mut cursor = s.open_cursor(sql)?;
     let mut n = 0_usize;
     while cursor.fetch()?.is_some() {
