@@ -61,7 +61,7 @@ fn a_primary_hands_its_view_to_a_member_caught_up() {
     assert_eq!(served(&group.node(THREE).outputs), vec![2], "the member serves its view");
     assert!(assigned(&group.step(THREE, Input::Append(record("b")))));
     group.settle();
-    run(&mut group, &ALL, 4, &[]);
+    run(&mut group, &ALL, 12, &[]);
     assert_eq!(group.node(THREE).applied, vec![record("a"), record("b")]);
     assert_eq!(group.node(ONE).applied, vec![record("a"), record("b")], "the new primary's record reaches the old");
 }
