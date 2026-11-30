@@ -7,6 +7,7 @@ use crate::catalog::TableDesc;
 use crate::geometry::{SpatialOperation, fixed_srid};
 use crate::logical::{Cond, Expr};
 use crate::physical::estimate::{self, Known};
+use crate::stats::EnvelopeStats;
 use crate::value::{CompOp, Value};
 use crate::vector::{Element, Layout, fixed_shape, is_built_in, shape_of};
 
@@ -120,7 +121,7 @@ fn emptiness(call: &Expr, value: &Expr, known: Known<'_>) -> Option<f64> {
     }
     // The share of empty values the envelope statistics count, else the
     // range guess (RULES.md D137).
-    let empty = known.stats.and_then(|s| s.envelopes(*column)).map_or(known.cost.range_selectivity, |e| e.empty());
+    let empty = known.stats.and_then(|s| s.envelopes(*column)).map_or(known.cost.range_selectivity, EnvelopeStats::empty);
     let fraction = match value.units {
         0 => 1.0_f64 - empty,
         1 => empty,

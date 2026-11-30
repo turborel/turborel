@@ -120,7 +120,7 @@ impl PhysicalPlanner<'_> {
     /// those not null. Else it is the range estimate in two dimensions.
     fn probe_share(&self, (outer, read): (&LogicalPlan, &Read<'_>), binding: &Binding) -> f64 {
         let range = self.weights().range_selectivity;
-        let column = |read: &Read<'_>, at: usize| read.through.as_ref().map_or(Some(at), |(columns, _)| columns.get(at).copied());
+        let column = |of: &Read<'_>, at: usize| of.through.as_ref().map_or(Some(at), |(columns, _)| columns.get(at).copied());
         let joined = || {
             let meets = matches!(binding.function.0.spatial_operation(), Some(SpatialOperation::Intersects | SpatialOperation::Meets));
             if !meets || !matches!(binding.beside, Besides::Nothing) {
