@@ -107,10 +107,12 @@ pub fn make(dir: &Path, target: u64, seconds: u64) {
     if done == 0 {
         db.schema(&format!("CREATE SCHEMA AUTHORIZATION {OWNER}")).unwrap();
         let s = db.session(OWNER);
+        // Each definition in a transaction of its own, as an index
+        // statement runs outside one.
         for d in DEFINITIONS {
             s.run(d).unwrap();
+            s.commit().unwrap();
         }
-        s.commit().unwrap();
     }
     let started = Instant::now();
     let deadline = started.checked_add(Duration::from_secs(seconds)).unwrap_or(started + Duration::from_secs(1 << 32));
