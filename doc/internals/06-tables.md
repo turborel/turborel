@@ -140,7 +140,8 @@ once no reader still holds the directory from before the group, so no
 reader misses a row. The directory holds a summary of each group, and a
 table opened reads it only as a statement first needs it, or as the
 maintenance job reads it soon after the open, so a start does not read
-more the more groups there are (D1496).
+more the more groups there are. Recovery reads it before it settles the
+groups of loads a crash left open (D1496).
 
 A frozen row has no versions, because every reader sees the same value.
 A change to it is made in the tree, over a version that holds its
