@@ -4,7 +4,7 @@
 
 ## NAME
 
-ALTER DATABASE: hand the database on to another owner, or change the replica group's members *(extension)*
+ALTER DATABASE: hand the database on to another owner, change the replica group's members, or hand its primacy to a member *(extension)*
 
 ## SYNOPSIS
 
@@ -12,6 +12,7 @@ ALTER DATABASE: hand the database on to another owner, or change the replica gro
 <alter database statement> ::=
     ALTER DATABASE OWNER TO <authorization identifier>
   | ALTER DATABASE REPLICATION MEMBERS <character string literal>
+  | ALTER DATABASE REPLICATION PRIMARY TO <unsigned integer>
 ```
 
 ## DESCRIPTION
@@ -53,6 +54,21 @@ the primary before go on only if it is the next epoch's primary too.
 Otherwise they are ended as the service ends, as a view change ends
 them.
 
+ALTER DATABASE REPLICATION PRIMARY TO hands the group's primacy to the
+member the `<unsigned integer>` numbers, by one view change, so the
+member serves as primary in place of this node. It is run on the
+primary. The primary takes no change more and waits until the member
+holds every change it took, all committed, a view timeout at most. Then
+it stops serving, before the member can serve, and starts the view
+change. The statement returns then, and the member serves once the view
+change completes, a few ticks later. Sessions of the primary are ended
+as its service ends, and fail with SQLSTATE 08006, a lost connection,
+as a view change ends them, so their clients connect again. A change
+asked meanwhile fails the same way. A member that stops answering
+before the view change completes is passed over, as in any view change,
+and the next member by view serves. INFORMATION_SCHEMA.REPLICAS shows
+which serves, and the statement may be run again there.
+
 ## RULES
 
 1. The session has no transaction open.
@@ -64,6 +80,13 @@ them.
    and this node is its primary.
 6. Of REPLICATION MEMBERS, a member added is numbered above every number
    the group has given.
+7. Of REPLICATION PRIMARY TO, the database is kept by a group of
+   replicas, this node is its primary, and no change of the members or
+   other hand-over is pending.
+8. Of REPLICATION PRIMARY TO, the member is a member of the group other
+   than this node, heard from within the last lease and holding every
+   change committed, and it comes to hold every change within a view
+   timeout.
 
 ## PRIVILEGES
 
@@ -73,11 +96,13 @@ The database's owner alone.
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
-| 25000 | -917 | The session has a transaction open, or, of REPLICATION MEMBERS, this node is a backup replica or was removed from the group |
-| 42000 | -102 | OWNER, TO or the identifier is not written, or REPLICATION, MEMBERS or the literal is not written |
+| 25000 | -917 | The session has a transaction open, or, of REPLICATION MEMBERS or PRIMARY TO, this node is a backup replica or was removed from the group |
+| 08006 | -919 | Of REPLICATION PRIMARY TO, this node stopped serving as primary before it handed its primacy on |
+| 42000 | -102 | OWNER, TO or the identifier is not written, or REPLICATION, MEMBERS, PRIMARY, TO, the literal or the integer is not written |
 | 42000 | -103 | There is no such user, or a member is named by no number, by 0, twice, or at no host and port |
 | 42000 | -104 | Its user is not the database's owner |
-| TB910 | -910 | REPLICATION MEMBERS of a database kept by no group of replicas, or adding a member numbered no higher than every number the group has given |
+| TB910 | -910 | REPLICATION MEMBERS or PRIMARY TO of a database kept by no group of replicas, adding a member numbered no higher than every number the group has given, or PRIMARY TO while a change of the members or a hand-over is pending |
+| TBR03 | -910 | Of REPLICATION PRIMARY TO, the member is no member, is this node, or is not caught up |
 
 ## EXAMPLES
 
@@ -110,6 +135,27 @@ ALTER DATABASE REPLICATION MEMBERS '1=db1.example.com,2=db2.example.com:7423';
 
 ```
 turborel: SQLCODE -103 (SQLSTATE 42000): in REPLICATION MEMBERS, '1=db1.example.com' has no host:port (at character 35)
+```
+
+On the primary of a group of three, member 2 caught up, the first would
+print OK as the primary stopped serving, and member 2 would serve a few
+ticks later. This database is kept by no group, so it is refused for
+that. A member is named by its number alone.
+
+```sql
+ALTER DATABASE REPLICATION PRIMARY TO 2;
+```
+
+```
+turborel: SQLCODE -910 (SQLSTATE TB910): a database with no log is kept by no group (at character 38)
+```
+
+```sql
+ALTER DATABASE REPLICATION PRIMARY TO 'db2';
+```
+
+```
+turborel: SQLCODE -102 (SQLSTATE 42000): expected an <unsigned integer>, found 'db2' (at character 38)
 ```
 
 Handed on to BOB, ANN owns it no more:

@@ -23,6 +23,7 @@ fn each_input_crosses_and_comes_back() {
         Input::Retain(Lsn(8)),
         Input::Reconfigure { record: vec![9], configuration: members() },
         Input::Opened(Lsn(10)),
+        Input::HandOver(ReplicaId(2)),
     ];
     for i in inputs {
         assert_eq!(input_from(input_to(i.clone())), i);
@@ -43,6 +44,7 @@ fn each_output_crosses_and_comes_back() {
         ReplicaEvent::Recovered { view: 4, from: ReplicaId(2) },
         ReplicaEvent::Reconfigured { epoch: 5, configuration: members() },
         ReplicaEvent::Removed,
+        ReplicaEvent::Foreign { at: Lsn(6) },
     ];
     let mut outputs = vec![
         Output::Assigned(Lsn(1)),
@@ -63,6 +65,11 @@ fn each_output_crosses_and_comes_back() {
         Output::Epoch { epoch: 14, configuration: members() },
         Output::Retire,
         Output::Lease { ticks: 5 },
+        Output::HandOver(HandOver::Begun { view: 4 }),
+        Output::HandOver(HandOver::NotServing),
+        Output::HandOver(HandOver::NoMember),
+        Output::HandOver(HandOver::Primary),
+        Output::HandOver(HandOver::Behind),
     ];
     outputs.extend(events.into_iter().map(Output::Event));
     for o in outputs {
@@ -80,4 +87,12 @@ fn what_a_journal_recovered_crosses_and_comes_back() {
     assert!(held.durable);
     assert_eq!(recovered_from(held), recovered);
     assert_eq!(configuration_from(configuration_to(&members())), members());
+}
+
+/// Verifies: [EXTENSION] RULES.md D1494. A hand-over's answer of a byte
+/// that names no answer is read as a refusal, so a program's mistake
+/// begins no view change.
+#[test]
+fn an_unknown_hand_over_answer_is_a_refusal() {
+    assert_eq!(output_from(WireOutput::Handed(9, 4)), Output::HandOver(HandOver::NotServing));
 }

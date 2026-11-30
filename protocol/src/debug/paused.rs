@@ -5,7 +5,8 @@
 //! ```text
 //! event:      what u8: 0 paused, then a pause; 1 timed out; 2 canceled;
 //!             3 ended
-//! pause:      reason u8: 0 a breakpoint, its number u32; 1 a step; then
+//! pause:      number u64; reason u8: 0 a breakpoint, its number u32; 1 a
+//!             step; failed u8, the error judging its condition if 1; then
 //!             its frames, their count u32, then each
 //! frame:      has origin u8, the origin if 1; visible u8; has place u8,
 //!             the character u64 if 1; has line u8, line u32 and column
@@ -102,6 +103,7 @@ pub(crate) fn event(r: &mut Reader<'_>) -> Result<Event> {
 
 /// A pause, why and then its frames.
 pub(super) fn put_pause(b: &mut Vec<u8>, p: &Paused) {
+    b.put_u64(p.number);
     match p.reason {
         Reason::Breakpoint(number) => {
             b.put_u8(AT_BREAKPOINT);
@@ -109,6 +111,7 @@ pub(super) fn put_pause(b: &mut Vec<u8>, p: &Paused) {
         }
         Reason::Step => b.put_u8(STEPPED),
     }
+    put_given(b, p.failed.as_deref());
     put_count(b, p.frames.len());
     for f in &p.frames {
         put_frame(b, f);
@@ -117,12 +120,13 @@ pub(super) fn put_pause(b: &mut Vec<u8>, p: &Paused) {
 
 /// A pause, as `put_pause` wrote it.
 pub(super) fn pause(r: &mut Reader<'_>) -> Result<Paused> {
+    let number = r.u64()?;
     let reason = match r.u8()? {
         AT_BREAKPOINT => Reason::Breakpoint(r.u32()?),
         STEPPED => Reason::Step,
         _ => return Err(r.corrupt("no pause is for this reason")),
     };
-    Ok(Paused { reason, frames: counted(r, frame)? })
+    Ok(Paused { number, reason, failed: given(r)?, frames: counted(r, frame)? })
 }
 
 /// A frame of the call stack.

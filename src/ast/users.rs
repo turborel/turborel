@@ -49,6 +49,13 @@ pub enum UserStatement {
         /// The literal's value, and where it begins.
         members: (String, usize),
     },
+    /// `<alter database statement>` ::= ALTER DATABASE REPLICATION PRIMARY
+    /// TO `<unsigned integer>`. The group's primacy is handed to the member
+    /// of that number (RULES.md D1490).
+    Primary {
+        /// The member's number, and where it begins.
+        member: (u32, usize),
+    },
     /// \[EXTENSION\] `<backup statement>` ::= BACKUP DATABASE TO
     /// `<character string literal>` \[INCREMENTAL \[FROM `<character string
     /// literal>`\]\] \[LABEL `<character string literal>`\] (RULES.md D160).

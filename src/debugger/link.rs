@@ -1,8 +1,10 @@
 //! \[DESIGN\] What a debugger and its target share (RULES.md D1005 to
-//! D1007, D1010, D1011). It holds the breakpoints, how the target is to go
-//! on, the frames of the programs it runs, its pause, and the events the
-//! debugger has not read yet. They are behind one lock, with a condition
-//! variable each side waits on.
+//! D1007, D1010, D1011, D1476 to D1479). It holds the breakpoints, how the
+//! target is to go on, the frames of the programs it runs, its pause, and
+//! the events the debugger has not read yet. They are behind one lock, with
+//! a condition variable a blocking wait on either side waits on, and the
+//! waker of the one task that waits for the next event without blocking
+//! (`poll_event`), woken as each event is told.
 //!
 //! The target's thread alone pushes and pops frames and pauses. The
 //! debugger's sets and clears breakpoints, gives its word to a pause,
@@ -13,6 +15,7 @@
 
 use std::collections::VecDeque;
 use std::sync::{Condvar, Mutex, MutexGuard};
+use std::task::{Context, Poll, Waker};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
@@ -52,9 +55,27 @@ struct Shared {
     /// The thread whose frames they are, while there are any.
     owner: Option<ThreadId>,
     paused: Option<Paused>,
+    /// How many pauses there have been, the last one's number.
+    pauses: u64,
     /// The debugger's word to the pause.
     word: Option<Action>,
     events: VecDeque<Event>,
+    /// Whether the target judges a breakpoint's condition, so a routine
+    /// the condition invokes pushes no frame and never pauses (RULES.md
+    /// D1477).
+    judging: bool,
+    /// The waker of the task waiting for the next event, if one waits.
+    waker: Option<Waker>,
+}
+
+/// \[DESIGN\] Where the target stopped. It is its frame's index, why it
+/// stopped, and, at a breakpoint whose condition could not be judged, the
+/// error judging it raised (RULES.md D1477).
+#[derive(Debug, Clone)]
+pub(crate) struct Hit {
+    pub(crate) index: usize,
+    pub(crate) reason: Reason,
+    pub(crate) failed: Option<String>,
 }
 
 /// \[DESIGN\] What a debugger and its target share.
@@ -83,8 +104,11 @@ impl Link {
             frames: Vec::new(),
             owner: None,
             paused: None,
+            pauses: 0,
             word: None,
             events: VecDeque::new(),
+            judging: false,
+            waker: None,
         };
         Link { shared: Mutex::new(shared), changed: Condvar::new() }
     }
@@ -98,16 +122,33 @@ impl Link {
         Ok(self.shared()?.debugger.clone())
     }
 
+    /// `event` told to the debugger, waking whatever waits for it.
+    fn tell(&self, shared: &mut Shared, event: Event) {
+        shared.events.push_back(event);
+        self.woken(shared);
+    }
+
+    /// Whatever waits on `shared` woken, a blocking wait and the task
+    /// waiting for an event alike. The task's waker only schedules it, and
+    /// takes no lock of the link's.
+    fn woken(&self, shared: &mut Shared) {
+        self.changed.notify_all();
+        if let Some(waker) = shared.waker.take() {
+            waker.wake();
+        }
+    }
+
     // ---------------------------------------------------------------------
     // The target's side
     // ---------------------------------------------------------------------
 
     /// Pushes `frame` and gives its depth's index. It gives none if the
-    /// stack holds another thread's frames, or the debugger has gone.
+    /// stack holds another thread's frames, the debugger has gone, or the
+    /// target judges a condition.
     pub(crate) fn push(&self, frame: Frame) -> Option<usize> {
         let mut shared = lock_builtin(&self.shared);
         let me = std::thread::current().id();
-        if shared.detached || shared.owner.is_some_and(|owner| owner != me) {
+        if shared.detached || shared.judging || shared.owner.is_some_and(|owner| owner != me) {
             return None;
         }
         shared.owner = Some(me);
@@ -132,9 +173,11 @@ impl Link {
     }
 
     /// Why the statement of the frame `index`, of the routine or trigger
-    /// `name`, beginning at `at`, pauses, if it does. It pauses by the step
-    /// under way, else by a breakpoint there (RULES.md D1007).
-    pub(crate) fn stops(&self, index: usize, name: Option<&QualifiedName>, at: usize) -> Option<Reason> {
+    /// `name`, beginning at `at`, stops, if it does. It stops by the step
+    /// under way, else by a breakpoint there (RULES.md D1007). A breakpoint
+    /// gives its condition too, which the target judges before it pauses
+    /// (RULES.md D1477).
+    pub(crate) fn stops(&self, index: usize, name: Option<&QualifiedName>, at: usize) -> Option<(Reason, Option<String>)> {
         let shared = lock_builtin(&self.shared);
         let depth = index.saturating_add(1);
         let stepped = match shared.mode {
@@ -144,32 +187,43 @@ impl Link {
             Mode::Out(d) => depth < d,
         };
         if stepped {
-            return Some(Reason::Step);
+            return Some((Reason::Step, None));
         }
         let name = name?;
         let found = shared.breakpoints.iter().find(|b| b.routine == *name && b.span.0 <= at && at < b.span.1);
-        found.map(|b| Reason::Breakpoint(b.number))
+        found.map(|b| (Reason::Breakpoint(b.number), b.condition.clone()))
     }
 
-    /// The target paused for `reason` in the frame `index`. The debugger is
+    /// The value of `judge`, run as the target judges a breakpoint's
+    /// condition, so no frame is pushed meanwhile (RULES.md D1477). The
+    /// lock is not held while it runs.
+    pub(crate) fn judging<T>(&self, judge: impl FnOnce() -> T) -> T {
+        lock_builtin(&self.shared).judging = true;
+        let judged = judge();
+        lock_builtin(&self.shared).judging = false;
+        judged
+    }
+
+    /// The target paused at `hit`. The pause is numbered, the debugger is
     /// told, and its word waited for, at most `most`, or until
     /// `interrupted` says the statement is canceled. Then it goes on as
-    /// told, else to a breakpoint (RULES.md D1010, D1011).
+    /// told, else to a breakpoint (RULES.md D1010, D1011, D1478).
     ///
     /// # Errors
     ///
     /// The cancellation's, and SQLCODE -910 if the link's lock is poisoned.
-    pub(crate) fn pause(&self, (index, reason): (usize, Reason), most: Duration, interrupted: &dyn Fn() -> Result<()>) -> Result<()> {
+    pub(crate) fn pause(&self, hit: Hit, most: Duration, interrupted: &dyn Fn() -> Result<()>) -> Result<()> {
         let began = Instant::now();
+        let Hit { index, reason, failed } = hit;
         let mut shared = self.shared()?;
         if shared.detached {
             return Ok(());
         }
-        let paused = Paused { reason, frames: shared.frames.clone() };
+        shared.pauses = shared.pauses.saturating_add(1);
+        let paused = Paused { number: shared.pauses, reason, failed, frames: shared.frames.clone() };
         shared.paused = Some(paused.clone());
         shared.word = None;
-        shared.events.push_back(Event::Paused(paused));
-        self.changed.notify_all();
+        self.tell(&mut shared, Event::Paused(paused));
         loop {
             if shared.detached {
                 resumed(&mut shared, Mode::Run);
@@ -188,16 +242,14 @@ impl Link {
             }
             if began.elapsed() >= most {
                 resumed(&mut shared, Mode::Run);
-                shared.events.push_back(Event::TimedOut);
-                self.changed.notify_all();
+                self.tell(&mut shared, Event::TimedOut);
                 return Ok(());
             }
             drop(shared);
             if let Err(e) = interrupted() {
                 let mut again = self.shared()?;
                 resumed(&mut again, Mode::Run);
-                again.events.push_back(Event::Cancelled);
-                self.changed.notify_all();
+                self.tell(&mut again, Event::Cancelled);
                 return Err(e);
             }
             shared = self.shared()?;
@@ -209,8 +261,7 @@ impl Link {
     pub(crate) fn end(&self) {
         let mut shared = lock_builtin(&self.shared);
         shared.ended = true;
-        shared.events.push_back(Event::Ended);
-        self.changed.notify_all();
+        self.tell(&mut shared, Event::Ended);
     }
 
     // ---------------------------------------------------------------------
@@ -255,18 +306,21 @@ impl Link {
         Ok(self.shared()?.breakpoints.clone())
     }
 
-    /// The paused target told to go on as `word` says.
+    /// The target, paused in the pause numbered `pause`, told to go on as
+    /// `word` says (RULES.md D1478).
     ///
     /// # Errors
     ///
-    /// SQLSTATE TBD01 if it is not paused, or has been told already.
-    pub(crate) fn resume(&self, word: Action) -> Result<()> {
+    /// SQLSTATE TBD01 if it is not paused in that pause, or has been told
+    /// already.
+    pub(crate) fn resume(&self, pause: u64, word: Action) -> Result<()> {
         let mut shared = self.shared()?;
-        if shared.paused.is_none() || shared.word.is_some() {
-            return Err(refused("the debugged session is not paused"));
+        let now = shared.paused.as_ref().map(|p| p.number);
+        if now != Some(pause) || shared.word.is_some() {
+            return Err(refused(&format!("the debugged session is not paused in pause {pause}")));
         }
         shared.word = Some(word);
-        self.changed.notify_all();
+        self.woken(&mut shared);
         Ok(())
     }
 
@@ -293,7 +347,8 @@ impl Link {
     }
 
     /// The next event the debugger has not read, waited for at most
-    /// `most`, and none if none came.
+    /// `most`, and none if none came. It waits no more once the target has
+    /// ended or the debugger has detached.
     ///
     /// # Errors
     ///
@@ -306,11 +361,35 @@ impl Link {
                 return Ok(Some(event));
             }
             let left = most.saturating_sub(began.elapsed());
-            if left.is_zero() || shared.ended {
+            if left.is_zero() || shared.ended || shared.detached {
                 return Ok(None);
             }
             shared = self.changed.wait_timeout(shared, left).map_err(|_| poisoned())?.0;
         }
+    }
+
+    /// \[DESIGN\] The next event the debugger has not read, for a task that
+    /// waits for it without blocking (RULES.md D1476). It is ready with the
+    /// event if one is kept, and with none once the target has ended or the
+    /// debugger has detached. Otherwise `cx`'s waker is kept, in place of
+    /// any kept before, and woken as the next event is told.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the link's lock is poisoned.
+    pub(crate) fn poll_event(&self, cx: &Context<'_>) -> Poll<Result<Option<Event>>> {
+        let mut shared = match self.shared() {
+            Ok(shared) => shared,
+            Err(e) => return Poll::Ready(Err(e)),
+        };
+        if let Some(event) = shared.events.pop_front() {
+            return Poll::Ready(Ok(Some(event)));
+        }
+        if shared.ended || shared.detached {
+            return Poll::Ready(Ok(None));
+        }
+        shared.waker = Some(cx.waker().clone());
+        Poll::Pending
     }
 
     /// Whether the target session has ended.
@@ -323,13 +402,14 @@ impl Link {
     }
 
     /// The debugger detached. Its breakpoints are gone, the target, if
-    /// paused, goes on, and no frame is pushed from now on.
+    /// paused, goes on, no frame is pushed from now on, and a wait for an
+    /// event ends.
     pub(crate) fn detach(&self) {
         let mut shared = lock_builtin(&self.shared);
         shared.detached = true;
         shared.breakpoints.clear();
         shared.mode = Mode::Run;
-        self.changed.notify_all();
+        self.woken(&mut shared);
     }
 }
 

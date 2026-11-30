@@ -22,6 +22,7 @@ use crate::backup::seed::{RecoveryTarget, Seed, SeedPart};
 use crate::backup::seeded::SeededLogs;
 use crate::backup::timeline::{self, Ancestry};
 use crate::backup::{BackupTarget, IMAGE, LOG, backup_prefix};
+use crate::db::formats::FileFormats;
 use crate::db::image::Image;
 use crate::db::{Database, OpenOptions, StorePlace, api};
 use crate::disk::io::FileSystem;
@@ -63,20 +64,20 @@ pub struct RestoreReport {
 }
 
 /// The staging directory of `dir`.
-fn staging(dir: &Path) -> PathBuf {
+pub(super) fn staging(dir: &Path) -> PathBuf {
     let mut name = dir.as_os_str().to_owned();
     name.push(STAGING);
     PathBuf::from(name)
 }
 
 /// Where a file named `within` goes under `dir`.
-fn place_of(dir: &Path, within: &str) -> PathBuf {
+pub(super) fn place_of(dir: &Path, within: &str) -> PathBuf {
     within.split('/').fold(dir.to_path_buf(), |path, part| path.join(part))
 }
 
 /// The objects of records on the path from backup `newest` to timeline
 /// `timeline`'s end in `archive`, and the highest position any holds.
-fn seed_parts(
+pub(super) fn seed_parts(
     target: &Arc<dyn BackupTarget>,
     newest: &Manifest,
     archive: Option<&Arc<dyn BackupTarget>>,
@@ -190,15 +191,16 @@ impl Database {
     }
 
     /// Records `image` as the catalog of the database in `dir` of `fs`, in
-    /// the formats its settings name.
-    fn record_restored_image(&self, fs: &Arc<dyn FileSystem>, dir: &Path, image: &[u8]) -> Result<()> {
+    /// the formats its settings name, and returns those.
+    pub(super) fn record_restored_image(&self, fs: &Arc<dyn FileSystem>, dir: &Path, image: &[u8]) -> Result<FileFormats> {
         let st = self.snapshot()?;
         let decoded = Image::decode(image, &st.types)?;
         let recorded = |name: &str| decoded.snapshot.setting(name).cloned();
         let values = st.recorded(&recorded)?;
         let formats = st.layout(&values)?.formats;
         let catalog = self.catalog_storage()?.create(&StorePlace::new(fs, dir, &formats))?;
-        catalog.record(image, st.compact_after())
+        catalog.record(image, st.compact_after())?;
+        Ok(formats)
     }
 
     /// The timeline a restore begins. With an archive it is past every one

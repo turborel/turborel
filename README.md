@@ -53,7 +53,8 @@ command-line client.
   [graph algorithms](doc/sql/22-graph-algorithms.md).
 - Stored procedures and functions in SQL/PSM, triggers, and
   [a routine debugger](doc/user/11-debugging.md).
-- Replication over mutual TLS, online
+- [Replication](doc/operator/09-replication.md) over mutual TLS, its
+  primary moved on demand and new members seeded from backups, online
   [backups](doc/operator/10-backups.md) and recovery to a point in time.
 - Files kept in an [object store](doc/operator/12-stores.md), with
   copies of a database as of any point that share its files.

@@ -5,6 +5,9 @@
 //! * TRIGGERS shows each trigger on a table on which the current user,
 //!   PUBLIC or an enabled role holds a privilege other than SELECT. Its
 //!   condition and statement are shown to the owner of its schema alone.
+//!   \[EXTENSION\] Its last column, TRIGGER_TEXT, is the whole text of its
+//!   definition, shown as its Definition Schema row shows it, to a user
+//!   who may debug the trigger (RULES.md D1475).
 //! * TRIGGERED_UPDATE_COLUMNS shows each column of a trigger column list,
 //!   where such a privilege is held on the column.
 //! * TRIGGER_TABLE_USAGE, TRIGGER_COLUMN_USAGE, TRIGGER_ROUTINE_USAGE and
@@ -55,7 +58,7 @@ pub(super) const VIEWS: &[SystemView] = &[
             ACTION_ORIENTATION, ACTION_TIMING,
             ACTION_REFERENCE_OLD_TABLE, ACTION_REFERENCE_NEW_TABLE,
             ACTION_REFERENCE_OLD_ROW, ACTION_REFERENCE_NEW_ROW,
-            CREATED
+            CREATED, TRIGGER_TEXT
      FROM DEFINITION_SCHEMA.TRIGGERS
      WHERE ( EVENT_OBJECT_CATALOG, EVENT_OBJECT_SCHEMA, EVENT_OBJECT_TABLE ) IN
              ( SELECT TP.TABLE_CATALOG, TP.TABLE_SCHEMA, TP.TABLE_NAME

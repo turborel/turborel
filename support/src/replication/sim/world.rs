@@ -109,6 +109,10 @@ pub struct World {
     pub(super) report: Report,
     /// The first violation found, once one was.
     failed: Option<Violation>,
+    /// Whether the host models databases a seed may make anew.
+    pub(super) seeds: bool,
+    /// The seeds of replicas crashed, not yet given their databases.
+    pub(super) seeded: Vec<(usize, Vec<Vec<u8>>)>,
     /// The last things the replicas told, and the crashes and starts, each
     /// at its moment. A violation found names them.
     trail: VecDeque<String>,
@@ -157,7 +161,22 @@ impl World {
         let (network, checker, report) = (Network::default(), Checker::default(), Report::default());
         let mut epochs = Epochs::default();
         let _ = epochs.entered(ReplicaId(0), 0, &super::super::group::configuration(&members));
-        World { seed, plan, weather, rng, now: 0, epochs, nodes, network, checker, report, failed: None, trail: VecDeque::new() }
+        World {
+            seed,
+            plan,
+            weather,
+            rng,
+            now: 0,
+            epochs,
+            nodes,
+            network,
+            checker,
+            report,
+            failed: None,
+            seeds: false,
+            seeded: Vec::new(),
+            trail: VecDeque::new(),
+        }
     }
 
     /// The run's seed.
@@ -478,13 +497,17 @@ impl World {
     /// side lets go. A member's journal may be lost, while no other replica
     /// is recovering and no reconfiguration is pending, as either would
     /// make two recovering at once. One that left the group keeps its
-    /// journal, as nothing would answer its recovery.
+    /// journal, as nothing would answer its recovery. Where the host
+    /// `seeds`, a journal lost may be seeded with the group's first records
+    /// committed instead (`sim/seeding.rs`), kept for its database.
     pub fn crash(&mut self, index: usize) {
         let down = self.rng.between(1, self.plan.faults.down_moments);
         let calm = self.calm();
         let member = self.epochs.members().contains(&self.nodes[index].id);
         let whole = !self.recovering_any() && !self.epochs.pending_any();
         let lose = self.rng.chance(self.plan.faults.lose_journal) && member && whole;
+        let seeding = lose && self.seeds && self.plan.faults.seed > 0 && self.rng.chance(self.plan.faults.seed);
+        let seed = seeding.then(|| super::seeding::chosen(&mut self.rng, self.checker.committed()));
         let node = &mut self.nodes[index];
         {
             let mut disk = node.disk.lock().unwrap();
@@ -492,9 +515,10 @@ impl World {
             disk.journal.crash(usize::try_from(reached).unwrap());
             disk.due.clear();
             if lose {
-                disk.journal = Journal::default();
+                disk.journal = seed.as_deref().map_or_else(Journal::default, super::seeding::journal);
                 node.journal_lost = true;
                 self.report.journals_lost += 1;
+                self.report.seeded += u64::from(seed.is_some());
             }
         }
         node.inbox.clear();
@@ -504,7 +528,10 @@ impl World {
         node.up_at = if calm { self.now + 1 } else { self.now + down };
         self.report.crashes += 1;
         let id = node.id;
-        self.note(id, if lose { "crashed, its journal lost" } else { "crashed" });
+        self.note(id, &super::seeding::told(seed.as_deref(), lose));
+        if let Some(records) = seed {
+            self.seeded.push((index, records));
+        }
     }
 
     /// Makes replica `index` again. It gives what its journal holds and the

@@ -4410,6 +4410,7 @@ is no key word.
 | Facility | Behavior |
 |---|---|
 | DEBUG | A privilege of a routine beside EXECUTE (RULES.md D1000), granted and revoked by the rules of ISO/IEC 9075-2:2023 §12.2 and §12.7 that EXECUTE is, kept in the routine's descriptor and a checkpoint's snapshot, shown in ROUTINE_PRIVILEGES. The owner holds it by owning the routine (D1001). ALL PRIVILEGES stays EXECUTE alone (D1002). DEBUG is no key word. |
+| ROUTINE_TEXT, TRIGGER_TEXT | ROUTINES and TRIGGERS end with a column the 2006 draft's views [ISO/IEC 9075-11:2006 draft §5.49, §5.69] do not have, after all of theirs, a CHARACTER LARGE OBJECT of the whole text of the definition as written, shown to who may debug it and null to others (RULES.md D1475). ROUTINE_DEFINITION and ACTION_STATEMENT stay as the draft gives them. |
 
 ### Replication
 
@@ -4418,10 +4419,12 @@ transaction, by the database's owner.
 
 ```
 ALTER DATABASE REPLICATION MEMBERS 'members'
+ALTER DATABASE REPLICATION PRIMARY TO member
 ```
 
 A member added is numbered above every number the group has given
-(D1421). The view is INFORMATION_SCHEMA.REPLICAS, a server's.
+(D1421). The primary is handed to a member caught up by one view change
+(D1490). The view is INFORMATION_SCHEMA.REPLICAS, a server's.
 
 ### Backups and recovery to a point in time
 

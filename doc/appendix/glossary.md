@@ -32,6 +32,7 @@
 | event log | The file of events a server writes, a line of JSON each, apart from the log. [Diagnostics](../operator/08-diagnostics.md#the-event-log). |
 | extension | What Turborel has that the standards do not, marked *(extension)* in this manual. |
 | foreign key | A constraint that a row's values match those of a row of another table, or its own. |
+| hand-over *(extension)* | The move of a group's primacy to a member the operator names, by one view change, once the member holds every change committed. [Moving the primary](../operator/09-replication.md#moving-the-primary). |
 | hint *(extension)* | A request to the planner written in a statement, as the comment `/*+ ... */`, HINT ( ... ) of a vector search, or OPTIONS ( ... ) of GRAPH_TABLE. A hint never changes the rows a statement gives. |
 | index *(extension)* | A structure that finds rows from column values, of an index method. The built-in methods use B-link trees and hash tables for comparisons, R-trees for coordinates and geometries, and indexes of their own for full text, JSON, vectors and graphs. A plug-in may also find rows for a function used in a WHERE filter. |
 | index method *(extension)* | The kind of an index, named by CREATE INDEX ... USING and written in prose as its name, as `btree`, `hash`, `rtree`, `fulltext`, `json`, `hnsw` or `diskann`. A plug-in may register more. [CREATE INDEX](../sql/statements/create-index.md), and [Tables and Indexes](../internals/06-tables.md) for how. |
@@ -55,6 +56,7 @@
 | replica *(extension)* | A member of a group of nodes that keep one database. The primary commits transactions, and the backup replicas follow its log. [Replication](../operator/09-replication.md), and [Replication](../internals/12-replication.md) of Volume VI for how. |
 | row store *(extension)* | The built-in storage engine `rowstore`, the default, which keeps each row whole. [Tables and Indexes](../internals/06-tables.md). |
 | schema | A named set of tables, views, domains, assertions, routines, types and other objects, of one owner. [CREATE SCHEMA](../sql/statements/create-schema.md). |
+| seed *(extension)* | A new member's database made from a backup and the archive of a group's log before it joins, so it takes no copy of the primary's files. [Seeding a new member](../operator/09-replication.md#seeding-a-new-member). |
 | session | A connection's, or a program's, run of statements, of an authorization identifier, a default schema, a time zone and settings of its own. |
 | setting *(extension)* | A named value that changes how the database or a session works. [Settings](c-settings.md). |
 | signs in | Of a user, proves its name to a server and begins a session. |

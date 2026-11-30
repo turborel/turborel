@@ -73,6 +73,8 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  REPLICATION.MEMBERS                                          | START
  REPLICATION.REPLICA                                          | START
  REPLICATION.RETAIN_BYTES                                     | START
+ REPLICATION.SEED_ARCHIVE                                     | START
+ REPLICATION.SEED_BACKUP                                      | START
  REPLICATION.TICK_MS                                          | START
  REPLICATION.TLS                                              | START
  SERVER.HOST                                                  | START

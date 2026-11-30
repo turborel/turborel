@@ -79,7 +79,8 @@ impl Session {
             | UserStatement::RoleCreator { .. }
             | UserStatement::Drop { .. }
             | UserStatement::Owner { .. }
-            | UserStatement::Members { .. } => return Ok(None),
+            | UserStatement::Members { .. }
+            | UserStatement::Primary { .. } => return Ok(None),
         }
         Ok(Some(Completion::Success))
     }
