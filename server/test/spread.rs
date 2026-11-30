@@ -163,7 +163,7 @@ fn a_spread_part_gives_the_rows_read_on_one_node() {
         let failing = "SELECT K / (V - 17) FROM R WHERE V < 900 ORDER BY K";
         assert_eq!(rows(&spread_out, failing).err(), rows(&alone, failing).err(), "node {at} fails as alone");
         drop((alone.rollback(), spread_out.rollback()));
-        let plan = shown(&spread_out, &format!("EXPLAIN {}", QUERIES[0])).unwrap();
+        let plan = shown(&spread_out, &format!("EXPLAIN {}", QUERIES[1])).unwrap();
         assert!(plan.contains("spread over up to 2 members"), "{plan}");
         let point = shown(&spread_out, "EXPLAIN SELECT V FROM R WHERE K = 7").unwrap();
         assert!(!point.contains("spread"), "{point}");

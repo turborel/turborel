@@ -80,21 +80,42 @@ fn writer(dbs: Vec<Database>, done: Arc<AtomicBool>, moved: Arc<AtomicUsize>) ->
     })
 }
 
+/// The reads of the sum counted, and the last refused, which a test that
+/// waits for reads in vain shows.
+#[derive(Default)]
+struct Reads {
+    count: AtomicUsize,
+    refused: std::sync::Mutex<Option<Code>>,
+}
+
+impl Reads {
+    /// The reads counted.
+    fn counted(&self) -> usize {
+        self.count.load(Ordering::SeqCst)
+    }
+
+    /// The last read refused, if any was.
+    fn refused(&self) -> Option<Code> {
+        *self.refused.lock().unwrap()
+    }
+}
+
 /// Reads the sum spread from `db` until `done`, failing the test on any
 /// sum but the one kept, and counts the reads in `read`. A read refused
 /// as a view changes is not counted.
-fn summer(db: Database, done: Arc<AtomicBool>, read: Arc<AtomicUsize>) -> std::thread::JoinHandle<()> {
+fn summer(db: Database, done: Arc<AtomicBool>, read: Arc<Reads>) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let s = reader(&db, "Y", 2);
         while !done.load(Ordering::SeqCst) {
             let got = rows(&s, SUM);
             drop(s.rollback());
             // A view changing may refuse a read, never give another sum.
-            if matches!(got, Err(Code::TransactionState | Code::Connection)) {
+            if let Err(code @ (Code::TransactionState | Code::Connection)) = got {
+                *read.refused.lock().unwrap() = Some(code);
                 continue;
             }
             assert_eq!(got, Ok(vec![kept()]), "a spread read keeps the sum");
-            read.fetch_add(1, Ordering::SeqCst);
+            read.count.fetch_add(1, Ordering::SeqCst);
         }
     })
 }
@@ -108,7 +129,7 @@ fn summer(db: Database, done: Arc<AtomicBool>, read: Arc<AtomicUsize>) -> std::t
 fn a_member_stopped_mid_part_leaves_its_rows_whole() {
     let mut group = Group::new("spread-stopped", 3);
     accounts(&group);
-    let (done, moved, read) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    let (done, moved, read) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)), Arc::new(Reads::default()));
     let dbs = group.nodes.iter().map(|n| n.db.clone()).collect();
     let threads = [
         writer(dbs, Arc::clone(&done), Arc::clone(&moved)),
@@ -116,11 +137,11 @@ fn a_member_stopped_mid_part_leaves_its_rows_whole() {
         summer(group.nodes[0].db.clone(), Arc::clone(&done), Arc::clone(&read)),
     ];
     for me in [1, 2] {
-        let before = read.load(Ordering::SeqCst);
-        assert!(eventually(|| read.load(Ordering::SeqCst) > before + 3));
+        let before = read.counted();
+        assert!(eventually(|| read.counted() > before + 3));
         group.stop(me);
-        let after = read.load(Ordering::SeqCst);
-        assert!(eventually(|| read.load(Ordering::SeqCst) > after + 3), "reads go on without member {me}");
+        let after = read.counted();
+        assert!(eventually(|| read.counted() > after + 3), "reads go on without member {me}, refused {:?}", read.refused());
         group.restart(me);
     }
     done.store(true, Ordering::SeqCst);
@@ -145,29 +166,29 @@ fn a_member_stopped_mid_part_leaves_its_rows_whole() {
 fn members_cut_off_and_stopped_never_change_a_read() {
     let mut group = Group::new("spread-cut", 3);
     accounts(&group);
-    let (done, moved, read) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    let (done, moved, read) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)), Arc::new(Reads::default()));
     let dbs = group.nodes.iter().map(|n| n.db.clone()).collect();
     let threads = [
         writer(dbs, Arc::clone(&done), Arc::clone(&moved)),
         summer(group.nodes[0].db.clone(), Arc::clone(&done), Arc::clone(&read)),
         summer(group.nodes[0].db.clone(), Arc::clone(&done), Arc::clone(&read)),
     ];
-    let reads = |group: &Group| {
-        let before = read.load(Ordering::SeqCst);
-        assert!(eventually(|| read.load(Ordering::SeqCst) > before + 3), "{:?}", group.nodes[0].kept.all());
+    let reads = |group: &Group, at: &str| {
+        let before = read.counted();
+        assert!(eventually(|| read.counted() > before + 3), "{at}, refused {:?}: {:?}", read.refused(), group.nodes[0].kept.all());
     };
     for step in 0..4 {
         let me = 1 + step % 2;
         group.cut(me, true);
-        reads(&group);
+        reads(&group, &format!("step {step}, member {me} cut"));
         if step >= 2 {
             group.stop(me);
-            reads(&group);
+            reads(&group, &format!("step {step}, member {me} stopped"));
             group.restart(me);
         }
         group.cut(me, false);
         std::thread::sleep(Duration::from_millis(100));
-        reads(&group);
+        reads(&group, &format!("step {step}, member {me} joined again"));
     }
     done.store(true, Ordering::SeqCst);
     for thread in threads {
