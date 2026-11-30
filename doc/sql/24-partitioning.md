@@ -325,5 +325,5 @@ reads and writes are those the standard gives of the table it names.
 
 [CREATE TABLE](statements/create-table.md),
 [ALTER TABLE](statements/alter-table.md),
-[Data Change Delta Tables](24-delta-tables.md),
+[Data Change Delta Tables](25-delta-tables.md),
 [The Information Schema](07-information-schema.md)

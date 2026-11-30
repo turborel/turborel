@@ -147,4 +147,4 @@ COMPILE, are extensions. See [CONFORMANCE.md](../../../CONFORMANCE.md#property-g
 
 [CREATE PROPERTY GRAPH](create-property-graph.md),
 [DROP PROPERTY GRAPH](drop-property-graph.md), [ALTER TABLE](alter-table.md),
-[Property Graphs](../20-property-graphs.md)
+[Property Graphs](../21-property-graphs.md)

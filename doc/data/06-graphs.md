@@ -8,7 +8,7 @@ which paths, and by the shortest or cheapest. This guide presents the
 tables as a property graph, matches patterns of accounts and transfers
 with GRAPH_TABLE, finds paths of several transfers, and indexes the
 transfers so the search follows them quickly. The
-[reference](../sql/20-property-graphs.md) gives every rule, and
+[reference](../sql/21-property-graphs.md) gives every rule, and
 [CREATE PROPERTY GRAPH](../sql/statements/create-property-graph.md) the
 statement that presents the tables.
 
@@ -166,18 +166,18 @@ SELECT A.OWNER, G.TO_OWNER
 (6 rows)
 ```
 
-The [reference](../sql/20-property-graphs.md) gives every pattern and
-path rule. [Graph Algorithms](../sql/21-graph-algorithms.md) runs
+The [reference](../sql/21-property-graphs.md) gives every pattern and
+path rule. [Graph Algorithms](../sql/22-graph-algorithms.md) runs
 algorithms such as ranking and community detection over a table of
 edges, and
-[Graph Compatibility Syntax](../sql/22-graph-compatibility.md) gives
+[Graph Compatibility Syntax](../sql/23-graph-compatibility.md) gives
 other forms of the same queries. A graph of its own, apart from tables,
 is made by [CREATE GRAPH](../sql/statements/create-graph.md) and queried
 in GQL by [EXECUTE GQL](../sql/statements/execute-gql.md).
 
 ## See also
 
-[Property Graphs](../sql/20-property-graphs.md),
-[Graph Algorithms](../sql/21-graph-algorithms.md),
+[Property Graphs](../sql/21-property-graphs.md),
+[Graph Algorithms](../sql/22-graph-algorithms.md),
 [CREATE PROPERTY GRAPH](../sql/statements/create-property-graph.md) and
 [CREATE ADJACENCY INDEX](../sql/statements/create-adjacency-index.md).

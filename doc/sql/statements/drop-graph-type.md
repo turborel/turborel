@@ -69,4 +69,4 @@ OK
 ## SEE ALSO
 
 [CREATE GRAPH TYPE](create-graph-type.md), [CREATE GRAPH](create-graph.md),
-[DROP GRAPH](drop-graph.md), [Property Graphs](../20-property-graphs.md)
+[DROP GRAPH](drop-graph.md), [Property Graphs](../21-property-graphs.md)

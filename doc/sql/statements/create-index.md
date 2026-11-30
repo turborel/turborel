@@ -127,7 +127,7 @@ one XML column. It keys each element and attribute of its values by its
 path, its value as a string and as a number, and its place in document
 order, each method in its own order
 ([XML indexes](../19-xml.md#xml-indexes),
-[Partitioned Tables](../23-partitioning.md)). `xml_primary` keeps each
+[Partitioned Tables](../24-partitioning.md)). `xml_primary` keeps each
 node's value whole up to 512 octets, so it answers of a row from the
 index alone. No comparison of SQL reads it, as XML values are not
 comparable. The planner reads it for the paths of XMLEXISTS, XMLQUERY
@@ -237,7 +237,7 @@ named by the template, the partition's schema and its name, apart by a
 NUL character. DROP INDEX and ALTER INDEX of the template drop or alter
 each of them. A hybrid index of a MODEL keeps one table of chunks of the
 rows of every partition
-([Partitioned Tables](../23-partitioning.md#indexes)).
+([Partitioned Tables](../24-partitioning.md#indexes)).
 
 ## RULES
 

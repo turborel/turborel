@@ -45,7 +45,7 @@ columns are of the type of the edges' source.
 
 The edges may be a property graph's name instead, of
 [CREATE PROPERTY GRAPH](statements/create-property-graph.md)
-([Property Graphs](20-property-graphs.md)) or a schema's SYS_GRAPH of its node and edge tables. Its vertex
+([Property Graphs](21-property-graphs.md)) or a schema's SYS_GRAPH of its node and edge tables. Its vertex
 tables' rows are then the vertices, and VERTICES is not written. Each
 edge table's rows are the edges, each joining the vertices whose
 columns its endpoints reference, so an edge of no such vertex is none,
@@ -380,7 +380,7 @@ standard writes them.
 
 ## See also
 
-[Property Graphs](20-property-graphs.md),
-[Graph Compatibility Syntax](22-graph-compatibility.md),
+[Property Graphs](21-property-graphs.md),
+[Graph Compatibility Syntax](23-graph-compatibility.md),
 [The Information Schema](07-information-schema.md),
 [Graph Guide](../data/06-graphs.md)

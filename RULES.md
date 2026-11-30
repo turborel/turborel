@@ -938,6 +938,10 @@ as the core of its verification approach (§8).
 | D1449 | `turboreld --owner` makes the first user of a database in a directory that has none, and a password may be read from a file |
 | D1450 | FROM_VECTOR's RETURNING chooses a character string or a character large object, and its FORMAT the layout written |
 | D1451 | ALTER DATABASE REPLICATION MEMBERS names the whole group in one literal, run by the owner on the primary outside a transaction |
+| D1452 | A connection past SERVER.MAX_CONNECTIONS is refused, told why, while SERVER.MAX_REFUSALS refusals are in flight, and closed untold past them |
+| D1453 | The server has one I/O thread for every two processors, and a blocking pool for its workers, the waits of connections and its logins |
+| D1454 | CONNECTIONS has a row for each connection served, and SERVER one row of the server's counts |
+| D1455 | `turborel extension` manages the packages of a plug-in directory on the server's machine, and connects to no server |
 
 ### The project
 
@@ -30460,6 +30464,89 @@ record of it replays alone (`db/users.rs`).
   the statement returns once the group has committed it. It is made at
   once, apart from any transaction, and told to the event log as
   `reconfigured`.
+
+#### D1452. A connection past SERVER.MAX_CONNECTIONS is refused, told why, while SERVER.MAX_REFUSALS refusals are in flight, and closed untold past them
+
+A server takes at most SERVER.MAX_CONNECTIONS connections at once (D42).
+A client past them is owed a reason, so it can tell a full server from a
+broken one, but telling it costs a task, a handshake if the endpoint has
+TLS, and a frame. A flood of clients would so hold the server's memory
+and time however full it was.
+
+So a connection taken past the limit gets a place among the refusals in
+flight, of which there are at most SERVER.MAX_REFUSALS, 16 by default
+(`place`, `server/src/server.rs`). One with a place is secured as any
+connection is, then told SQLSTATE 08004, "the server has as many
+connections as it takes", and held at most 500 ms for its client to
+close it (`REFUSED_WITHIN`, `server/src/native.rs`). One past them all
+is closed at once and told nothing. 0 tells none. Each place is given
+back as its stream shuts down. INFORMATION_SCHEMA.SERVER counts those
+told as REFUSED and those closed untold as CLOSED_UNTOLD, and the event
+log is told of both, at most once a minute (`told.rs`).
+
+#### D1453. The server has one I/O thread for every two processors, and a blocking pool for its workers, the waits of connections and its logins
+
+The server's tasks only move requests and replies, and statements run
+on blocking threads (D42). So the runtime has one I/O thread for every
+two processors, rounded up, and leaves the processors to the workers
+(`server/src/runtime.rs`). A program that makes the runtime may name
+another count, as the tests do. Its blocking pool may grow to twice
+MAX_WORKERS, 1,024, with MOST_LOGINS, 64, for the checks of logins, and
+4 spare threads for the steps of a session that are neither, such as its
+end. Half of the twice is for connections that wait on a slow client or
+on a connection's home (`native/lent.rs`, `native/home.rs`), and half
+runs statements. The bound is the pool's shape, fixed as the runtime is
+made, so it is no setting (D36). Threads are made as they are needed,
+and no more than SERVER.WORKERS statements and SERVER.MAX_LOGINS checks
+run at once (`limit.rs`, `logins.rs`). Each thread is named
+`turborel-server-<n>` and the diagnostics' writer `turborel-server-log`
+(D55).
+
+#### D1454. CONNECTIONS has a row for each connection served, and SERVER one row of the server's counts
+
+An operator watching a server needs to see who is connected and how the
+server copes, through SQL and with no tool of its own. So the server
+registers its own system tables with the database it serves
+(`server/src/shown.rs`).
+
+- INFORMATION_SCHEMA.CONNECTIONS has a row for each connection the
+  server serves, by its number, ID. USER_NAME is null until the
+  connection is authenticated. PEER says where it came from, SECURE
+  whether it is under TLS or local, and STATE whether it is logging in,
+  idle or running a statement, as LOGIN, IDLE or RUNNING. APPLICATION is
+  the name its client gave. The columns of what its session does follow
+  (D520). A connection refused (D1452) has no row.
+- INFORMATION_SCHEMA.SERVER has one row. WORKERS_BUSY counts the workers
+  running a statement, STATEMENTS_WAITING the statements waiting for
+  one, and CONNECTIONS the rows of CONNECTIONS. REFUSED and
+  CLOSED_UNTOLD count the connections refused (D1452), and COMMITTED and
+  ROLLED_BACK the database's transactions ended (D334).
+
+Who sees which rows is D520's. A server not serving shows no connection
+and counts of none. An operator ends a connection by its ID
+(`Operator::end`), which cancels what it runs as a client's cancel does
+(D44), and closes it once that has stopped, its session rolled back.
+
+#### D1455. `turborel extension` manages the packages of a plug-in directory on the server's machine, and connects to no server
+
+Packages are files (D260), resolved together and locked (D171, D261,
+D262), and checked by digest and signature (D173). Something must put
+them in the plug-in directory, on the machine the server runs on. A
+statement could not, as installing writes files the server's process
+then runs, and the operator alone chooses what runs (D173).
+
+So `turborel extension` is a mode of the command-line client that
+connects to no server (`cli/src/extension.rs`). Its command, the first
+word after `extension`, is install, remove, autoremove, list, info,
+license, verify, why or lock export, of the packages installed, or new,
+pack or keygen, of a plug-in's author (D263, D264). It reads
+PLUGINS.DIRECTORIES, PLUGINS.TRUSTED_KEYS and PLUGINS.REQUIRE_SIGNED
+from `--set NAME=VALUE`, else from the environment, as
+TURBOREL_PLUGINS_DIRECTORIES, and installs into the first directory.
+What a command reports goes to standard output. A failure is written
+to standard error after `turborel extension: `, and the program exits
+with status 1. CREATE EXTENSION then makes the objects of a package
+installed the database's (D171).
 
 ## 2. Project layout
 

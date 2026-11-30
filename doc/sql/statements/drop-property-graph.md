@@ -81,5 +81,5 @@ extension. RESTRICT is taken where no `<drop behavior>` is written.
 
 [CREATE PROPERTY GRAPH](create-property-graph.md),
 [ALTER PROPERTY GRAPH](alter-property-graph.md), [DROP TABLE](drop-table.md),
-[DROP GRAPH](drop-graph.md), [Property Graphs](../20-property-graphs.md),
+[DROP GRAPH](drop-graph.md), [Property Graphs](../21-property-graphs.md),
 [Graph Guide](../../data/06-graphs.md)

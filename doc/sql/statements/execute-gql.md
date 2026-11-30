@@ -218,6 +218,6 @@ runs its clauses in order.
 ## SEE ALSO
 
 [CREATE GRAPH](create-graph.md), [CREATE PROPERTY GRAPH](create-property-graph.md),
-[SET](set-setting.md), [Property Graphs](../20-property-graphs.md),
-[Graph Compatibility Syntax](../22-graph-compatibility.md),
+[SET](set-setting.md), [Property Graphs](../21-property-graphs.md),
+[Graph Compatibility Syntax](../23-graph-compatibility.md),
 [Graph Guide](../../data/06-graphs.md)

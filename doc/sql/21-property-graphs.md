@@ -9,8 +9,8 @@ element has labels, and properties its labels give it. GRAPH_TABLE
 matches a pattern of vertices and edges in a graph and gives a row of
 its COLUMNS for each match, to the query around it. For an introduction
 with complete examples, read the [Graph Guide](../data/06-graphs.md).
-[Graph Algorithms](21-graph-algorithms.md) runs whole-graph algorithms
-over a graph, and [Graph Compatibility Syntax](22-graph-compatibility.md)
+[Graph Algorithms](22-graph-algorithms.md) runs whole-graph algorithms
+over a graph, and [Graph Compatibility Syntax](23-graph-compatibility.md)
 reads node tables and other query languages' forms. A graph of GQL is
 made by [CREATE GRAPH](statements/create-graph.md) and queried by
 [EXECUTE GQL](statements/execute-gql.md).
@@ -160,7 +160,7 @@ VERTICES *(extension)* only those binding no vertex twice.
 | Function | Value |
 |---|---|
 | `ELEMENT_ID(v)` | the element's identity, the JSON text of its table and key |
-| `VERTEX_ID(v)`, `EDGE_ID(e)` *(extension)* | the same as a JSON value, as [Graph Compatibility Syntax](22-graph-compatibility.md) has them |
+| `VERTEX_ID(v)`, `EDGE_ID(e)` *(extension)* | the same as a JSON value, as [Graph Compatibility Syntax](23-graph-compatibility.md) has them |
 | `LABELS(v)` | an array of its labels |
 | `PROPERTY_EXISTS(v, name)` | whether one of its labels gives it the property |
 | `PATH_LENGTH(p)` | the edges of path variable p |
@@ -702,7 +702,7 @@ bounds are extensions. The choices made are listed in
 
 [CREATE PROPERTY GRAPH](statements/create-property-graph.md),
 [CREATE ADJACENCY INDEX](statements/create-adjacency-index.md),
-[Graph Algorithms](21-graph-algorithms.md),
-[Graph Compatibility Syntax](22-graph-compatibility.md),
+[Graph Algorithms](22-graph-algorithms.md),
+[Graph Compatibility Syntax](23-graph-compatibility.md),
 [EXPLAIN](statements/explain.md),
 [Graph Guide](../data/06-graphs.md)

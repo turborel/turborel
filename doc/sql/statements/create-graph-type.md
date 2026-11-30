@@ -91,4 +91,4 @@ definition's text is this implementation's own. See
 
 [CREATE GRAPH](create-graph.md), [DROP GRAPH TYPE](drop-graph-type.md),
 [EXECUTE GQL](execute-gql.md),
-[Property Graphs](../20-property-graphs.md), [Graph Guide](../../data/06-graphs.md)
+[Property Graphs](../21-property-graphs.md), [Graph Guide](../../data/06-graphs.md)

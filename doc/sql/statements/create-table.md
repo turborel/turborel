@@ -135,7 +135,7 @@ rows are kept in its partitions, each in the one whose bound holds its
 key, by the strategy PARTITION BY names. PARTITION OF makes a partition of a
 partitioned table, of its columns, defaults, CHECK constraints and
 periods, and may partition it again. Both are described in
-[Partitioned Tables](../23-partitioning.md) *(extension)*.
+[Partitioned Tables](../24-partitioning.md) *(extension)*.
 
 CREATE TABLE defines a base table. It defines the table's columns, each
 of a data type or a domain, and its constraints. It defines the storage
@@ -871,7 +871,7 @@ These are this implementation's own:
 [CREATE DOMAIN](create-domain.md), [CREATE INDEX](create-index.md),
 [CREATE SEQUENCE](create-sequence.md), [INSERT](insert.md),
 [CREATE PROPERTY GRAPH](create-property-graph.md),
-[Partitioned Tables](../23-partitioning.md),
+[Partitioned Tables](../24-partitioning.md),
 [Constraints](../../user/07-constraints.md),
 [CREATE VIEW](create-view.md),
 [DECLARE LOCAL TEMPORARY TABLE](declare-local-temporary-table.md),

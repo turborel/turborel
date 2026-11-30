@@ -4193,7 +4193,7 @@ the schema of node and edge tables has SYS_GRAPH, which the database
 keeps ([CREATE PROPERTY GRAPH](doc/sql/statements/create-property-graph.md)).
 GRAPH_TABLE (RULES.md D142) matches its pattern of the property graph
 standard's GPML [GS §6] and gives rows to the query around it, which it
-may read laterally ([Property graphs](doc/sql/20-property-graphs.md)).
+may read laterally ([Property graphs](doc/sql/21-property-graphs.md)).
 Its patterns take these:
 
 - the selectors ANY, ANY k, ANY SHORTEST, ALL SHORTEST, SHORTEST k
@@ -4286,7 +4286,7 @@ SELECT ... FROM MATCH (a)-[e]->(b) [ON g] [WHERE ...] ...    -- PGQL
 
 The compatibility syntax of the property graph standard [GS §10]
 [EXTENSION] compiles to GRAPH_TABLE (RULES.md D146,
-[Graph Compatibility Syntax](doc/sql/22-graph-compatibility.md)).
+[Graph Compatibility Syntax](doc/sql/23-graph-compatibility.md)).
 
 | Item | Behavior |
 |---|---|
@@ -4340,7 +4340,7 @@ GRAPH_ALGO.name(...) INTO PROPERTY column [OF table [(key)]]
 The functions of schema GRAPH_ALGO [GS §18] (RULES.md D145) run
 over a property graph or a table of edges, in parallel, the same rows
 on any number of threads
-([Graph Algorithms](doc/sql/21-graph-algorithms.md)).
+([Graph Algorithms](doc/sql/22-graph-algorithms.md)).
 
 | Clause | Behavior |
 |---|---|
@@ -4494,7 +4494,7 @@ partitioned, node or edge table.
 PARTITION BY and PARTITION OF of CREATE TABLE, ATTACH PARTITION and
 DETACH PARTITION of ALTER TABLE, and the views PARTITIONED_TABLES,
 PARTITIONS and PARTITION_INDEXES are extensions
-([Partitioned Tables](doc/sql/23-partitioning.md), RULES.md D153 to D159).
+([Partitioned Tables](doc/sql/24-partitioning.md), RULES.md D153 to D159).
 
 | Use | Behavior |
 |---|---|

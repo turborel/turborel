@@ -46,7 +46,7 @@ fn the_graph_algorithm_examples_run_as_printed() {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION ANN").unwrap();
     let mut ann = Client::of(&db, "ANN");
-    assert!(ann.page("sql/21-graph-algorithms.md") > 0, "the chapter shows its examples' output");
+    assert!(ann.page("sql/22-graph-algorithms.md") > 0, "the chapter shows its examples' output");
 }
 
 /// Verifies: [DESIGN] RULES.md R-DOC-8, D141, D142, D149, D150. The SQL
@@ -57,7 +57,7 @@ fn the_graph_algorithm_examples_run_as_printed() {
 #[test]
 fn the_graph_table_examples_run_as_printed() {
     let pages = [
-        "sql/20-property-graphs.md",
+        "sql/21-property-graphs.md",
         "sql/statements/create-adjacency-index.md",
         "sql/statements/create-label-index.md",
         "sql/statements/create-reachability-index.md",
@@ -100,5 +100,5 @@ fn the_graph_compatibility_examples_run_as_printed() {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION ANN").unwrap();
     let mut ann = Client::of(&db, "ANN");
-    assert!(ann.page("sql/22-graph-compatibility.md") > 0, "the chapter shows its examples' output");
+    assert!(ann.page("sql/23-graph-compatibility.md") > 0, "the chapter shows its examples' output");
 }

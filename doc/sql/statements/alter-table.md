@@ -65,7 +65,7 @@ its rows checked against the bound. DETACH PARTITION makes a partition a
 table of its own *(extension)*. No action alters the columns or periods
 of a table of a partitioning tree. A partitioned table is given storage
 options and truncated through its partitions
-([Partitioned Tables](../23-partitioning.md)).
+([Partitioned Tables](../24-partitioning.md)).
 
 ## DESCRIPTION
 
@@ -561,4 +561,4 @@ table.
 [ALTER DOMAIN](alter-domain.md), [ALTER SEQUENCE](alter-sequence.md), [CREATE VIEW](create-view.md),
 [Temporary Tables](../../user/09-temporary-tables.md),
 [Appendix G](../../appendix/g-table-options.md),
-[Partitioned Tables](../23-partitioning.md)
+[Partitioned Tables](../24-partitioning.md)

@@ -89,4 +89,4 @@ modules to the implementation, and this statement is Turborel's. See
 
 [CREATE XQUERY MODULE](create-xquery-module.md),
 [ALTER XQUERY MODULE](alter-xquery-module.md),
-[XML Values](../19-xml.md#xquery-modules), [DROP SCHEMA](drop-schema.md)
+[XML Values](../20-xquery.md#xquery-modules), [DROP SCHEMA](drop-schema.md)

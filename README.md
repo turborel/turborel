@@ -25,7 +25,7 @@ command-line client.
   multi-version concurrency control, savepoints, a write-ahead log and
   crash recovery.
 - Row and column storage chosen per table,
-  [partitioned tables](doc/sql/23-partitioning.md) and large objects.
+  [partitioned tables](doc/sql/24-partitioning.md) and large objects.
 - A cost-based optimizer and
   [parallel](doc/operator/04-settings.md#parallel-queries), vectorized
   execution within one memory budget, spilling to disk past it, with
@@ -49,9 +49,9 @@ command-line client.
   collations from binary order to the Unicode Collation Algorithm.
 - [Vectors](doc/data/04-vectors.md) with nearest-neighbor and
   [hybrid search](doc/sql/15-hybrid-search.md), and embedding models.
-- [Property graphs](doc/sql/20-property-graphs.md) queried by GRAPH_TABLE
+- [Property graphs](doc/sql/21-property-graphs.md) queried by GRAPH_TABLE
   and [GQL](doc/sql/statements/execute-gql.md), with
-  [graph algorithms](doc/sql/21-graph-algorithms.md).
+  [graph algorithms](doc/sql/22-graph-algorithms.md).
 - Stored procedures and functions in SQL/PSM, triggers, and
   [a routine debugger](doc/user/11-debugging.md).
 - Replication over mutual TLS, online

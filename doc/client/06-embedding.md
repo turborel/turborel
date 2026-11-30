@@ -1099,7 +1099,7 @@ fn main() -> Result<(), turborel::error::SqlError> {
 
 A partitioned table divides its rows among its partitions by the
 strategy PARTITION BY names ([Partitioned
-Tables](../sql/23-partitioning.md)). RANGE, LIST and HASH are built in.
+Tables](../sql/24-partitioning.md)). RANGE, LIST and HASH are built in.
 A program adds a strategy with `register_partition_strategy`, an
 implementation of `turborel::partition::PartitionStrategy`. Its name is a
 regular identifier in upper case, not one built in or registered

@@ -188,4 +188,4 @@ RIGHTS are extensions. See [CONFORMANCE.md](../../../CONFORMANCE.md#property-gra
 [CREATE ADJACENCY INDEX](create-adjacency-index.md),
 [CREATE LABEL INDEX](create-label-index.md),
 [CREATE REACHABILITY INDEX](create-reachability-index.md),
-[Property Graphs](../20-property-graphs.md), [Graph Guide](../../data/06-graphs.md)
+[Property Graphs](../21-property-graphs.md), [Graph Guide](../../data/06-graphs.md)

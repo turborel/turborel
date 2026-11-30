@@ -93,7 +93,7 @@ seen, so an insert of the same key fails its unique constraint.
 
 A query reads the rows the statement changed as a table, written OLD
 TABLE, NEW TABLE or FINAL TABLE around the statement
-([Data Change Delta Tables](../24-delta-tables.md)).
+([Data Change Delta Tables](../25-delta-tables.md)).
 
 Its source may be such a delta table, whose statement runs first.
 
@@ -202,4 +202,4 @@ TRANSACTION](set-transaction.md)). See
 
 [INSERT](insert.md), [UPDATE](update.md), [DELETE](delete.md),
 [CREATE VIEW](create-view.md), [CREATE TRIGGER](create-trigger.md),
-[Data Change Delta Tables](../24-delta-tables.md)
+[Data Change Delta Tables](../25-delta-tables.md)

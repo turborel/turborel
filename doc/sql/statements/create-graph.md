@@ -90,4 +90,4 @@ held in tables Turborel generates is this implementation's own. See
 
 [CREATE GRAPH TYPE](create-graph-type.md), [DROP GRAPH](drop-graph.md),
 [EXECUTE GQL](execute-gql.md), [CREATE PROPERTY GRAPH](create-property-graph.md),
-[Property Graphs](../20-property-graphs.md), [Graph Guide](../../data/06-graphs.md)
+[Property Graphs](../21-property-graphs.md), [Graph Guide](../../data/06-graphs.md)

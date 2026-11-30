@@ -201,7 +201,7 @@ not known is a comment alone. Hints are also written in clauses of their
 own, HINT ( ... ) after FETCH APPROX
 ([Query Expressions](06-queries.md#fetch-approx-and-fetch-exact-extension))
 and OPTIONS ( ... ) of GRAPH_TABLE
-([Property Graphs](20-property-graphs.md)). The comment hint
+([Property Graphs](21-property-graphs.md)). The comment hint
 `/*+ VECTOR_WAIT_FRESH */` waits for the embeddings the vector pipelines
 still owe for changes already committed, so the statement reads them
 ([CREATE VECTOR PIPELINE](statements/create-vector-pipeline.md)).

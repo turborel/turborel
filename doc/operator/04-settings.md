@@ -160,7 +160,7 @@ A session may set for itself, over the database's value, any setting
   functions.
 - XQUERY.STATIC_TYPING says whether the XQuery expressions of the
   statements it prepares are statically typed
-  ([Static typing](../sql/19-xml.md#static-typing)).
+  ([Static typing](../sql/20-xquery.md#static-typing)).
 - OPTIMIZER and a rule's name turn each of the optimizer's rules on or
   off, as to see a plan made without it. A rule a program adds to the
   optimizer has its setting too.

@@ -201,4 +201,4 @@ standard makes a cursor's statements `<directly executable statement>`s
 [OPEN](open.md), [FETCH](fetch.md), [CLOSE](close.md),
 [SELECT](select.md), [UPDATE](update.md), [DELETE](delete.md),
 [PREPARE](prepare.md), [ALLOCATE CURSOR](allocate-cursor.md), [BEGIN](begin.md),
-[Data Change Delta Tables](../24-delta-tables.md)
+[Data Change Delta Tables](../25-delta-tables.md)

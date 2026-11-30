@@ -14,7 +14,7 @@ Beside the types of the SQL standard, those of SQL/MM and Turborel's own
 are built in, in every database, each written by its name in any case.
 The table below names each with the chapter that describes it. A
 [topology](16-topology.md), a [spatial network](18-spatial-networks.md)
-and a [property graph](20-property-graphs.md) are no types. The first
+and a [property graph](21-property-graphs.md) are no types. The first
 two are schemas of tables and views, and the third a schema object over
 tables. [Concepts](../user/03-concepts.md) introduces types for a new
 reader.

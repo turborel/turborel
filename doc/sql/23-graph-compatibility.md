@@ -5,7 +5,7 @@
 Queries of property graphs may also be written with MATCH in a WHERE
 clause, with identity functions and hints in GRAPH_TABLE, and as PGQL
 and openCypher queries. Each is read as a query of GRAPH_TABLE
-([Property Graphs](20-property-graphs.md)), one for each MATCH clause of
+([Property Graphs](21-property-graphs.md)), one for each MATCH clause of
 Cypher and one otherwise, so it matches as GRAPH_TABLE does and gives
 the same rows. The examples on this page are run in order, by the user
 ANN, in its schema. They read the node table PERSON and edge table
@@ -148,7 +148,7 @@ pseudo-column of a node or edge table's element.
 
 A comment that begins `/*+` just after GRAPH_TABLE's parenthesis holds
 hints, the ones its OPTIONS may write too
-([Property Graphs](20-property-graphs.md#syntax)). GRAPH_START (x) names the
+([Property Graphs](21-property-graphs.md#syntax)). GRAPH_START (x) names the
 variable a search begins at, and GRAPH_DIRECTION (e, REVERSE) an edge
 variable walked from its destination. NO_WCOJ asks for no worst-case
 optimal join, USE_ADJACENCY (t) names an edge table's adjacency index,
@@ -346,7 +346,7 @@ USE chain MATCH (a)
 | 42000 | -102 | A hint the comment names is malformed |
 
 A query read as GRAPH_TABLE fails as GRAPH_TABLE does, by the table of
-[Property Graphs](20-property-graphs.md#errors).
+[Property Graphs](21-property-graphs.md#errors).
 
 ## Standard
 
@@ -356,8 +356,8 @@ choices made are listed in [CONFORMANCE.md](../../CONFORMANCE.md).
 
 ## See also
 
-[Property Graphs](20-property-graphs.md),
-[Graph Algorithms](21-graph-algorithms.md),
+[Property Graphs](21-property-graphs.md),
+[Graph Algorithms](22-graph-algorithms.md),
 [CREATE TABLE](statements/create-table.md),
 [EXECUTE GQL](statements/execute-gql.md),
 [Graph Guide](../data/06-graphs.md)

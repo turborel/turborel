@@ -56,7 +56,7 @@ cursor named by an extended name, [ALLOCATE CURSOR](allocate-cursor.md)).
 
 A query reads the rows the statement changed as a table, written OLD
 TABLE, NEW TABLE or FINAL TABLE around the statement
-([Data Change Delta Tables](../24-delta-tables.md)).
+([Data Change Delta Tables](../25-delta-tables.md)).
 
 ## RULES
 
@@ -152,6 +152,6 @@ implementation's own.
 
 [INSERT](insert.md), [UPDATE](update.md), [DROP TABLE](drop-table.md),
 [CREATE TRIGGER](create-trigger.md), [Constraints](../../user/07-constraints.md),
-[Data Change Delta Tables](../24-delta-tables.md),
+[Data Change Delta Tables](../25-delta-tables.md),
 [MERGE](merge.md), [TRUNCATE TABLE](truncate-table.md),
 [DECLARE CURSOR](declare-cursor.md)

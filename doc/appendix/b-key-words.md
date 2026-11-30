@@ -57,136 +57,177 @@ Every word that is not among SQL-92's reserved words is an identifier.
 It is a key word only where a statement or a function reads it. This
 holds for the words SQL:2023 reserves, for those of the other parts of
 the standard and of SQL/MM, and for Turborel's own extensions. A column
-of a database made under SQL-92 may be named any of them. The sections
-below say where the words of each area are read, and how a name that is
-one of them is written where it would be read as a key word. The words
-of property graphs, XML, full-text search and spatial data are read only
-in their own statements and functions, as their chapters of the
-[SQL Reference Manual](../sql/README.md) give them, and are not listed
-here.
+of a database made under SQL-92 may be named any of them.
+
+The tables below give each such word that Turborel reads, the standard
+that reserves it, SQL:2023 or none, and where it is read as a key word.
+They cover Turborel's statements, the data types, functions, windows,
+row patterns and statements SQL:2023 adds, routines, arrays, multisets
+and types, JSON, and vectors. They leave out the words of property
+graphs, XML, full-text search and spatial data, which are read only in
+their own statements and functions, as their chapters of the
+[SQL Reference Manual](../sql/README.md) give them. A word may be in
+more than one table, read in each place its row gives.
 
 ### Turborel's statements
 
 These words of Turborel's extensions are key words only in their
 statements.
 
-- INDEX, of CREATE, ALTER and DROP INDEX
-- PASSWORD, of CREATE and ALTER USER
-- DATABASE, of SET DATABASE and ALTER DATABASE
-- OWNER, of ALTER DATABASE
-- CANCEL, of CANCEL CONNECTION, only where CONNECTION follows it at the
-  start of a statement
-- RESEAL, of ALTER TABLE
+| Word | Reserved by | Read only |
+|---|---|---|
+| INDEX | none | in CREATE, ALTER and DROP INDEX |
+| PASSWORD | none | in CREATE and ALTER USER |
+| DATABASE | none | in ALTER DATABASE, and in SET DATABASE where a setting's name follows it |
+| OWNER | none | in ALTER DATABASE |
+| CANCEL | none | at the start of a statement, where CONNECTION follows it |
+| RESEAL | none | in ALTER TABLE |
+| ATTACH | none | in ALTER TABLE, before PARTITION |
+| DETACH | none | in ALTER TABLE, before PARTITION |
+| BACKUP | none | at the start of BACKUP DATABASE, and after RESCAN |
+| RESCAN | none | at the start of RESCAN BACKUP |
+| RESTORE | none | after CREATE, in CREATE RESTORE POINT |
+| POINT | none | after CREATE, in CREATE RESTORE POINT |
+| INCREMENTAL | none | in BACKUP DATABASE and the statements of backups |
+| LABEL | none | in BACKUP DATABASE and the statements of backups |
+| TARGET | none | in BACKUP DATABASE and the statements of backups |
+| EXPLAIN | none | at the start of a statement |
+| DEBUG | none | as an action of GRANT and REVOKE |
 
-DATABASE begins SET DATABASE only when a setting's name follows it. In
-`SET DATABASE = 1` it is the name of the setting SET sets.
-
-The words of backups are BACKUP, INCREMENTAL, LABEL, RESTORE, POINT,
-RESCAN and TARGET. They are key words only where those statements read
-them. BACKUP DATABASE and RESCAN BACKUP begin a statement, and RESTORE
-POINT follows CREATE ([BACKUP DATABASE](../sql/statements/backup-database.md)).
+In `SET DATABASE = 1`, DATABASE is the name of the setting SET sets.
 
 ### Data types and functions of SQL:2023
 
-SQL:2023 reserves these words, which SQL-92 does not.
+SQL:2023 reserves these words, which SQL-92 does not. They stay
+identifiers here, and key words only where they are read.
 
 ABSENT · ANY_VALUE · BEGIN_FRAME · BEGIN_PARTITION · BIGINT · BINARY · BOOLEAN · BTRIM · CONDITION · CUBE · CUME_DIST · CURRENT_ROW · CYCLE · DECFLOAT · DENSE_RANK · END_FRAME · END_PARTITION · EVERY · FILTER · FIRST_VALUE · FRAME_ROW · GREATEST · GROUPING · GROUPS · JSON_ARRAY · JSON_ARRAYAGG · JSON_EXISTS · JSON_OBJECT · JSON_OBJECTAGG · JSON_QUERY · JSON_VALUE · LAG · LAST_VALUE · LEAD · LEAST · LIKE_REGEX · LISTAGG · LPAD · LTRIM · NTH_VALUE · NTILE · OCCURRENCES_REGEX · OVER · PARTITION · PERCENTILE_CONT · PERCENTILE_DISC · PERCENT_RANK · POSITION_REGEX · RANGE · RANK · ROLLUP · ROW_NUMBER · RPAD · RTRIM · START · SUBSTRING_REGEX · TRANSLATE_REGEX · VALUE_OF · VARBINARY · WIDTH_BUCKET · WINDOW · WITHIN
 
-They stay identifiers here, and key words only where they are read.
+Those of data types and functions are read as this table gives.
 
-BIGINT, BINARY, BOOLEAN, DECFLOAT and VARBINARY are data types where a
-data type is written. So a domain cannot be named BINARY, BOOLEAN or
-VARBINARY, and one named BIGINT or DECFLOAT is never the type a column
-of that type is.
+| Word | Reserved by | Read only |
+|---|---|---|
+| BIGINT | SQL:2023 | where a data type is written |
+| BINARY | SQL:2023 | where a data type is written |
+| BOOLEAN | SQL:2023 | where a data type is written |
+| DECFLOAT | SQL:2023 | where a data type is written |
+| VARBINARY | SQL:2023 | where a data type is written |
+| BTRIM | SQL:2023 | before a parenthesis, as a function |
+| EVERY | SQL:2023 | before a parenthesis, as a function |
+| GREATEST | SQL:2023 | before a parenthesis, as a function |
+| LEAST | SQL:2023 | before a parenthesis, as a function |
+| LPAD | SQL:2023 | before a parenthesis, as a function |
+| LTRIM | SQL:2023 | before a parenthesis, as a function |
+| PERCENTILE_CONT | SQL:2023 | before a parenthesis, as a function |
+| PERCENTILE_DISC | SQL:2023 | before a parenthesis, as a function |
+| RPAD | SQL:2023 | before a parenthesis, as a function |
+| RTRIM | SQL:2023 | before a parenthesis, as a function |
+| WIDTH_BUCKET | SQL:2023 | before a parenthesis, as a function |
+| LIKE_REGEX | SQL:2023 | after a value, as a predicate |
+| FLAG | none | after the pattern of LIKE_REGEX or POSITION_REGEX |
+| OCCURRENCES_REGEX | SQL:2023 | before a parenthesis, as a function |
+| POSITION_REGEX | SQL:2023 | before a parenthesis, as a function |
+| SUBSTRING_REGEX | SQL:2023 | before a parenthesis, as a function |
+| TRANSLATE_REGEX | SQL:2023 | before a parenthesis, as a function |
+| START | SQL:2023 | within POSITION_REGEX, unless IN or FLAG follows |
+| AFTER | none | within POSITION_REGEX, unless IN or FLAG follows |
+| PARTITION | SQL:2023 | before BY after an operand of a join, in CREATE TABLE before BY or OF, and in ALTER TABLE after ATTACH or DETACH |
+| ROLLUP | SQL:2023 | in a GROUP BY, before a parenthesis |
+| CUBE | SQL:2023 | in a GROUP BY, before a parenthesis |
+| GROUPING | SQL:2023 | in a GROUP BY before SETS, and in a value before a parenthesis |
+| SETS | none | after GROUPING |
+| ANY_VALUE | SQL:2023 | before a parenthesis, as a set function |
+| LISTAGG | SQL:2023 | before a parenthesis, as a set function |
+| WITHIN | SQL:2023 | before GROUP, after the arguments of LISTAGG or of a hypothetical set function |
+| OVERFLOW | none | after ON, in LISTAGG |
+| CONDITION | SQL:2023 | in GET DIAGNOSTICS, where no = follows it, and in a compound statement's declarations |
 
-BTRIM, EVERY, GREATEST, LEAST, LPAD, LTRIM, PERCENTILE_CONT,
-PERCENTILE_DISC, RPAD, RTRIM and WIDTH_BUCKET are functions before a
-parenthesis. A table's column of one of those names is written in double
-quotes, as `"LPAD"`, only where a parenthesis follows it.
-
-LIKE_REGEX is a predicate after a value. FLAG, which SQL:2023 does not
-reserve, is read only after its pattern, so
+A domain cannot be named BINARY, BOOLEAN or VARBINARY, and one named
+BIGINT or DECFLOAT is never the type a column of that type is. A
+table's column named as a function is written in double quotes, as
+`"LPAD"`, only where a parenthesis follows it. So
 `LIKE_REGEX LIKE_REGEX 'a' FLAG FLAG` compares two columns of those
-names. OCCURRENCES_REGEX, POSITION_REGEX, SUBSTRING_REGEX and
-TRANSLATE_REGEX are functions before a parenthesis, as the trims are.
-Within POSITION_REGEX, START and AFTER are words unless IN or FLAG
-follows, so `POSITION_REGEX(START IN S)` searches S for the value of a
-column START.
-
-PARTITION is read only where BY follows it after an operand of a join,
-so `FROM T PARTITION` still names T PARTITION. In CREATE TABLE it is
-read before BY or OF, and in ALTER TABLE after ATTACH or DETACH, words
-read only there *(extension)*.
-
-In a GROUP BY, ROLLUP and CUBE are read only before a parenthesis, and
-GROUPING only before SETS, which SQL:2023 does not reserve. GROUPING is
-the grouping operation before a parenthesis in a value, so
-`GROUP BY ROLLUP, CUBE` groups by two columns of those names.
-
-ANY_VALUE and LISTAGG are set functions only before a parenthesis.
-WITHIN is read only before GROUP after LISTAGG's arguments, and OVERFLOW,
-which SQL:2023 does not reserve, only after ON there. So
-`SELECT LISTAGG, WITHIN FROM T` names two columns.
-
-CONDITION is read only in GET DIAGNOSTICS, where no = follows it, so a
-parameter named CONDITION is still a target there.
+names, `POSITION_REGEX(START IN S)` searches S for the value of a column
+START, `FROM T PARTITION` still names T PARTITION, `GROUP BY ROLLUP,
+CUBE` groups by two columns of those names, and
+`SELECT LISTAGG, WITHIN FROM T` names two columns. A parameter named
+CONDITION is still a target in GET DIAGNOSTICS.
 
 ### Windows
 
-OVER is read only after a function's closing parenthesis, where a
-parenthesis or a window's name follows it. So `SELECT COUNT(*) OVER FROM T`
-names the count OVER. FILTER is read only after a set function's closing
-parenthesis, where a parenthesis and WHERE follow it, so
-`SELECT COUNT(*) FILTER FROM T` names the count FILTER.
+| Word | Reserved by | Read only |
+|---|---|---|
+| OVER | SQL:2023 | after a function's closing parenthesis, before a parenthesis or a window's name |
+| FILTER | SQL:2023 | after a set function's closing parenthesis, before a parenthesis and WHERE |
+| ROW_NUMBER | SQL:2023 | before `( ) OVER`, and as a nested window function where one row marker alone is between its parentheses |
+| RANK | SQL:2023 | before `( ) OVER`, and as hypothetical set functions where values between parentheses are followed by WITHIN GROUP |
+| DENSE_RANK | SQL:2023 | before `( ) OVER`, and as hypothetical set functions where values between parentheses are followed by WITHIN GROUP |
+| PERCENT_RANK | SQL:2023 | before `( ) OVER`, and as hypothetical set functions where values between parentheses are followed by WITHIN GROUP |
+| CUME_DIST | SQL:2023 | before `( ) OVER`, and as hypothetical set functions where values between parentheses are followed by WITHIN GROUP |
+| NTILE | SQL:2023 | where OVER follows the closing parenthesis of their arguments, perhaps after FROM FIRST or FROM LAST and RESPECT NULLS or IGNORE NULLS |
+| LEAD | SQL:2023 | where OVER follows the closing parenthesis of their arguments, perhaps after FROM FIRST or FROM LAST and RESPECT NULLS or IGNORE NULLS |
+| LAG | SQL:2023 | where OVER follows the closing parenthesis of their arguments, perhaps after FROM FIRST or FROM LAST and RESPECT NULLS or IGNORE NULLS |
+| FIRST_VALUE | SQL:2023 | where OVER follows the closing parenthesis of their arguments, perhaps after FROM FIRST or FROM LAST and RESPECT NULLS or IGNORE NULLS |
+| LAST_VALUE | SQL:2023 | where OVER follows the closing parenthesis of their arguments, perhaps after FROM FIRST or FROM LAST and RESPECT NULLS or IGNORE NULLS |
+| NTH_VALUE | SQL:2023 | where OVER follows the closing parenthesis of their arguments, perhaps after FROM FIRST or FROM LAST and RESPECT NULLS or IGNORE NULLS |
+| RESPECT | none | before NULLS, after the arguments of those functions |
+| IGNORE | none | before NULLS, after the arguments of those functions |
+| PARTITION | SQL:2023 | in a window, before BY |
+| WINDOW | SQL:2023 | after the table expression's other clauses, where a name and AS follow it |
+| RANGE | SQL:2023 | where ROWS may begin a frame |
+| GROUPS | SQL:2023 | where ROWS may begin a frame |
+| PRECEDING | none | in a frame |
+| FOLLOWING | none | in a frame |
+| UNBOUNDED | none | in a frame |
+| EXCLUDE | none | in a frame |
+| TIES | none | in a frame |
+| OTHERS | none | in a frame |
+| VALUE_OF | SQL:2023 | where AT and a row marker are among its arguments, outside any parentheses within them |
+| BEGIN_PARTITION | SQL:2023 | as row markers, in ROW_NUMBER and VALUE_OF |
+| BEGIN_FRAME | SQL:2023 | as row markers, in ROW_NUMBER and VALUE_OF |
+| CURRENT_ROW | SQL:2023 | as row markers, in ROW_NUMBER and VALUE_OF |
+| FRAME_ROW | SQL:2023 | as row markers, in ROW_NUMBER and VALUE_OF |
+| END_FRAME | SQL:2023 | as row markers, in ROW_NUMBER and VALUE_OF |
+| END_PARTITION | SQL:2023 | as row markers, in ROW_NUMBER and VALUE_OF |
 
-ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK and CUME_DIST are window
-functions only where `( ) OVER` follows. The four other than ROW_NUMBER
-are hypothetical set functions only where values between parentheses are
-followed by WITHIN GROUP, so a function registered as RANK stays
-callable.
-
-NTILE, LEAD, LAG, FIRST_VALUE, LAST_VALUE and NTH_VALUE are window
-functions only where OVER follows the closing parenthesis of their
-arguments, perhaps after FROM FIRST or FROM LAST and RESPECT NULLS or
-IGNORE NULLS. RESPECT and IGNORE, which neither SQL-92 nor SQL:2023
-reserves, are read only there.
-
-In a window, PARTITION is read only before BY too. WINDOW begins the
-WINDOW clause only where a name and AS follow it, after the table
-expression's other clauses.
-
-RANGE and GROUPS begin a frame only where ROWS, which SQL-92 reserves,
-may. PRECEDING, FOLLOWING, UNBOUNDED, EXCLUDE, TIES and OTHERS, which
-SQL:2023 does not reserve, are read only in a frame. A column may be
-named any of them but ROWS.
-
-ROW_NUMBER is a nested window function only where one row marker alone
-is between its parentheses. VALUE_OF is one only where AT and a row
-marker are among its arguments, outside any parentheses within them. The
-six row markers are read only there, so each names a column elsewhere,
-and a function registered as VALUE_OF stays callable. Within VALUE_OF's
-value, AT is a time zone's only before LOCAL or TIME.
+So `SELECT COUNT(*) OVER FROM T` names the count OVER, and
+`SELECT COUNT(*) FILTER FROM T` names the count FILTER. A function
+registered as RANK or VALUE_OF stays callable. A column may be named any
+of the words of a frame, but ROWS, which SQL-92 reserves. Within
+VALUE_OF's value, AT is a time zone's only before LOCAL or TIME.
 
 ### Row patterns
 
-MATCH_RECOGNIZE, MEASURES, PATTERN, DEFINE, SUBSET, PERMUTE, PREV,
-CLASSIFIER, MATCH_NUMBER, RUNNING, FINAL, INITIAL, SEEK, ONE, PER, SHOW,
-OMIT, EMPTY, MATCHES, UNMATCHED, AFTER, SKIP and PAST are identifiers,
-read only in a row pattern. SQL:2023 reserves some of them, and SQL-92
-none.
+| Word | Reserved by | Read only |
+|---|---|---|
+| MATCH_RECOGNIZE | SQL:2023 | after a table, so it is never taken for a correlation name |
+| MEASURES | none | in a row pattern, and in a window unless `)`, ORDER, PARTITION, ROWS, RANGE or GROUPS follows it, where it names a window |
+| PREV | none | in a row pattern, before a parenthesis |
+| CLASSIFIER | SQL:2023 | in a row pattern, before a parenthesis |
+| MATCH_NUMBER | SQL:2023 | in a row pattern, before a parenthesis |
+| RUNNING | SQL:2023 | before FIRST, LAST or a set function and a parenthesis |
+| FINAL | none | before FIRST, LAST or a set function and a parenthesis |
+| PATTERN | SQL:2023 | in a row pattern |
+| DEFINE | SQL:2023 | in a row pattern |
+| SUBSET | SQL:2023 | in a row pattern |
+| PERMUTE | none | in a row pattern |
+| INITIAL | SQL:2023 | in a row pattern |
+| SEEK | SQL:2023 | in a row pattern |
+| ONE | SQL:2023 | in a row pattern |
+| PER | SQL:2023 | in a row pattern |
+| SHOW | SQL:2023 | in a row pattern |
+| OMIT | SQL:2023 | in a row pattern |
+| EMPTY | SQL:2023 | in a row pattern |
+| MATCHES | SQL:2023 | in a row pattern |
+| UNMATCHED | none | in a row pattern |
+| AFTER | none | in a row pattern |
+| SKIP | SQL:2023 | in a row pattern |
+| PAST | none | in a row pattern |
 
-- MATCH_RECOGNIZE is read only after a table, so it is never taken for
-  a correlation name.
-- MEASURES begins a window's measures unless `)`, ORDER, PARTITION,
-  ROWS, RANGE or GROUPS follows it, where it names a window.
-- PREV, CLASSIFIER and MATCH_NUMBER are read only before a parenthesis,
-  so a column of one of those names stays a column.
-- NEXT is navigation only before a parenthesis, and begins NEXT VALUE
-  FOR elsewhere.
-- FIRST and LAST are navigation only before a parenthesis at the start
-  of a value, so NULLS FIRST and FETCH FIRST keep their meaning.
-- RUNNING and FINAL are read only before FIRST, LAST or a set function
-  and a parenthesis.
+NEXT, which SQL-92 reserves, is navigation only before a parenthesis,
+and begins NEXT VALUE FOR elsewhere. FIRST and LAST are navigation only
+before a parenthesis at the start of a value, so NULLS FIRST and FETCH
+FIRST keep their meaning.
 
 In a pattern, `?` and `*` are quantifiers, never a parameter or a
 product. `??)` is the right bracket trigraph, so a reluctant `?` before a
@@ -195,160 +236,252 @@ or a window's name is a window row pattern measure.
 
 ### Triggers, roles and sequences
 
-TRIGGER, BEFORE, AFTER, INSTEAD, REFERENCING, OLD, NEW, ROW, EACH,
-STATEMENT and ATOMIC, which SQL-92 does not reserve, are identifiers.
-They are key words only where CREATE TRIGGER, DROP TRIGGER, and GRANT
-and REVOKE of TRIGGER write them, and where another statement above
-does. A table or column may be named any of them.
+| Word | Reserved by | Read only |
+|---|---|---|
+| TRIGGER | SQL:2023 | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
+| BEFORE | none | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
+| AFTER | none | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
+| INSTEAD | none | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
+| REFERENCING | SQL:2023 | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
+| OLD | SQL:2023 | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
+| NEW | SQL:2023 | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
+| ROW | SQL:2023 | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
+| EACH | SQL:2023 | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
+| STATEMENT | none | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
+| ATOMIC | SQL:2023 | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
+| ROLE | none | in CREATE ROLE, DROP ROLE, SET ROLE, GRANT and REVOKE of roles, and GRANTED BY |
+| ADMIN | none | in CREATE ROLE, DROP ROLE, SET ROLE, GRANT and REVOKE of roles, and GRANTED BY |
+| GRANTED | none | in CREATE ROLE, DROP ROLE, SET ROLE, GRANT and REVOKE of roles, and GRANTED BY |
+| NONE | SQL:2023 | in CREATE ROLE, DROP ROLE, SET ROLE, GRANT and REVOKE of roles, and GRANTED BY |
+| CURRENT_ROLE | SQL:2023 | standing alone, as the value function |
+| SEQUENCE | none | in CREATE, ALTER and DROP SEQUENCE, and in GRANT and REVOKE ON SEQUENCE |
+| INCREMENT | none | in CREATE, ALTER and DROP SEQUENCE, and in GRANT and REVOKE ON SEQUENCE |
+| MAXVALUE | none | in CREATE, ALTER and DROP SEQUENCE, and in GRANT and REVOKE ON SEQUENCE |
+| MINVALUE | none | in CREATE, ALTER and DROP SEQUENCE, and in GRANT and REVOKE ON SEQUENCE |
+| RESTART | none | in CREATE, ALTER and DROP SEQUENCE, and in GRANT and REVOKE ON SEQUENCE |
+| CYCLE | SQL:2023 | in CREATE, ALTER and DROP SEQUENCE, and in GRANT and REVOKE ON SEQUENCE |
+| START | SQL:2023 | in CREATE, ALTER and DROP SEQUENCE, and in GRANT and REVOKE ON SEQUENCE |
+| OCCURRENCE | none | after USING in CHAR_LENGTH, POSITION and SUBSTRING, and after a character string type's length |
+| CHARACTERS | none | after USING in CHAR_LENGTH, POSITION and SUBSTRING, and after a character string type's length |
+| OCTETS | none | after USING in CHAR_LENGTH, POSITION and SUBSTRING, and after a character string type's length |
+| FORMAT | none | after a CAST's target |
 
-ROLE, ADMIN, GRANTED and NONE, which SQL-92 does not reserve, are
-identifiers. They are key words only where CREATE ROLE, DROP ROLE, SET
-ROLE, and GRANT and REVOKE of roles and GRANTED BY write them.
-CURRENT_ROLE is an identifier too, read as the value function where it
-stands alone. A column named CURRENT_ROLE is read qualified, as
-T.CURRENT_ROLE.
-
-SEQUENCE, INCREMENT, MAXVALUE, MINVALUE and RESTART, which SQL:2023 does
-not reserve, and CYCLE and START, are key words only in CREATE, ALTER and
-DROP SEQUENCE and in GRANT and REVOKE ON SEQUENCE. So a table may have
-columns of those names. NEXT, which SQL-92 reserves, begins NEXT VALUE
-FOR.
-
-OCCURRENCE, CHARACTERS and OCTETS are read only where those functions
-take them, after USING in CHAR_LENGTH, POSITION and SUBSTRING, and after
-a character string type's length. FORMAT, which SQL:2023 does not
-reserve either, is read only after a CAST's target.
+A column named CURRENT_ROLE is read qualified, as T.CURRENT_ROLE. NEXT,
+which SQL-92 reserves, begins NEXT VALUE FOR.
 
 ### Columns and statements of data
 
-GENERATED, ALWAYS, EXPRESSION and OVERRIDING, which SQL:2023 does not
-reserve, and SYSTEM, which it does, are key words only in a column's
-identity or generation, in ALTER COLUMN and in an INSERT's override
-clause. GENERATED begins a column's identity or generation only where
-ALWAYS or BY follows it, so a column may be of a domain named GENERATED.
+| Word | Reserved by | Read only |
+|---|---|---|
+| GENERATED | none | before ALWAYS or BY, in a column's identity or generation and in ALTER COLUMN, and after INCLUDING or EXCLUDING in a LIKE clause |
+| ALWAYS | none | in a column's identity or generation, and in ALTER COLUMN |
+| EXPRESSION | none | in a column's identity or generation, and in ALTER COLUMN |
+| OVERRIDING | none | in the override clause of an INSERT, or of a MERGE's insert |
+| SYSTEM | SQL:2023 | in the override clause of an INSERT, or of a MERGE's insert |
+| TRUNCATE | SQL:2023 | at the start of a statement, where TABLE follows it |
+| RESTART | none | after the table of TRUNCATE TABLE, before IDENTITY |
+| MERGE | SQL:2023 | at the start of a statement, where INTO follows it |
+| MATCHED | none | after WHEN or WHEN NOT, in a MERGE |
+| SAVEPOINT | SQL:2023 | at the start of a statement before a savepoint's name, after RELEASE and ROLLBACK TO, and in NEW SAVEPOINT LEVEL and OLD SAVEPOINT LEVEL |
+| RELEASE | SQL:2023 | at the start of a statement, where SAVEPOINT follows it |
+| CHAIN | none | after AND, in COMMIT and ROLLBACK |
+| INCLUDING | none | in a LIKE clause of CREATE TABLE, and in its WITH DATA and WITH NO DATA |
+| EXCLUDING | none | in a LIKE clause of CREATE TABLE, and in its WITH DATA and WITH NO DATA |
+| DEFAULTS | none | in a LIKE clause of CREATE TABLE, and in its WITH DATA and WITH NO DATA |
+| DATA | none | in a LIKE clause of CREATE TABLE, and in its WITH DATA and WITH NO DATA |
+| NULLS | none | after UNIQUE before DISTINCT or NOT DISTINCT, in a table constraint and the UNIQUE predicate, and after a sort key before FIRST or LAST |
+| RECURSIVE | SQL:2023 | after WITH, unless AS or a column list follows it |
+| SEARCH | SQL:2023 | in a WITH, after a query of the list |
+| CYCLE | SQL:2023 | in a WITH, after a query of the list |
+| DEPTH | none | after SEARCH |
+| BREADTH | none | after SEARCH |
 
-TRUNCATE, which SQL:2023 reserves and SQL-92 does not, begins TRUNCATE
-TABLE only where TABLE follows it at the start of a statement. So a
-table or a column may be named TRUNCATE. RESTART is read after its
-table's name too, before IDENTITY.
-
-MERGE, which SQL:2023 reserves and SQL-92 does not, begins MERGE only
-where INTO follows it at the start of a statement. So a table or a column
-may be named MERGE. MATCHED, which SQL:2023 does not reserve, is read
-only after WHEN or WHEN NOT in a MERGE, and OVERRIDING in its insert as
-in an INSERT's.
-
-SAVEPOINT and RELEASE, which SQL:2023 reserves and SQL-92 does not,
-begin a savepoint statement only at the start of a statement, where a
-savepoint's name follows SAVEPOINT or SAVEPOINT follows RELEASE. So a
-table or a column may be named either. SAVEPOINT is read after ROLLBACK
-TO too, and in NEW SAVEPOINT LEVEL and OLD SAVEPOINT LEVEL. CHAIN, which
-SQL:2023 does not reserve, is read only after AND in COMMIT and
-ROLLBACK.
-
-INCLUDING, EXCLUDING, DEFAULTS and DATA, which SQL:2023 does not reserve,
-are key words only in a LIKE clause of CREATE TABLE and in its WITH DATA
-and WITH NO DATA. GENERATED is read there too, after INCLUDING or
-EXCLUDING.
-
-NULLS, which SQL:2023 does not reserve either, is a key word only in two
-places. One is after UNIQUE, in a table constraint and in the UNIQUE
-predicate, where NULLS DISTINCT or NULLS NOT DISTINCT follows. The other
-is after a sort key, where NULLS FIRST or NULLS LAST follows. A column
-may be named NULLS.
-
-RECURSIVE, SEARCH and CYCLE, which SQL:2023 reserves and SQL-92 does not,
-are key words only in a WITH. RECURSIVE is one after WITH unless AS or a
-column list follows it, so `WITH RECURSIVE AS (...)` names a query
-RECURSIVE. SEARCH and CYCLE are read after a query of the list, and
-DEPTH and BREADTH after SEARCH. A column may be named any of them.
+So a column may be of a domain named GENERATED, a table or a column may
+be named TRUNCATE, MERGE, SAVEPOINT or RELEASE, and
+`WITH RECURSIVE AS (...)` names a query RECURSIVE.
 
 ### Arrays, multisets and types
 
-ARRAY, ROW, UNNEST, CARDINALITY, ARRAY_MAX_CARDINALITY, TRIM_ARRAY and
-ARRAY_AGG, which SQL:2023 reserves and SQL-92 does not, are identifiers
-too, key words only where they are read.
-
-- ARRAY is one after a data type, and before `[` or a parenthesis where
-  a value is.
-- ROW is one before a parenthesis where a data type or a value is.
-- UNNEST is one before a parenthesis where a table is.
-- The four functions are ones before a parenthesis, so a column of one
-  of those names is written in double quotes only there.
-
-ORDINALITY, which SQL:2023 does not reserve, is read only after WITH,
-after UNNEST's arrays. Of the descriptor items, DEGREE, CARDINALITY,
-RETURNED_CARDINALITY, KEY_MEMBER, PARAMETER_ORDINAL_POSITION and the
-three PARAMETER_SPECIFIC fields are read only as items. TOP_LEVEL_COUNT
-and KEY_TYPE are read only as header items, and NESTING and WITHOUT only
-after DESCRIBE's descriptor.
-
-MULTISET, MEMBER, SUBMULTISET, ELEMENT, COLLECT, FUSION and
-INTERSECTION, which SQL:2023 reserves and SQL-92 does not, are
-identifiers too.
-
-- MULTISET is a key word after a data type, before `[` or a parenthesis
-  where a value is, and before UNION, EXCEPT or INTERSECT after a value.
-- MEMBER and SUBMULTISET are key words after a value where a predicate
-  is.
-- The four functions are key words before a parenthesis.
+| Word | Reserved by | Read only |
+|---|---|---|
+| ARRAY | SQL:2023 | after a data type, and before `[` or a parenthesis where a value is |
+| ROW | SQL:2023 | before a parenthesis where a data type or a value is |
+| UNNEST | SQL:2023 | before a parenthesis where a table is |
+| CARDINALITY | SQL:2023 | before a parenthesis, as a function |
+| ARRAY_MAX_CARDINALITY | SQL:2023 | before a parenthesis, as a function |
+| TRIM_ARRAY | SQL:2023 | before a parenthesis, as a function |
+| ARRAY_AGG | SQL:2023 | before a parenthesis, as a function |
+| ORDINALITY | none | after WITH, after the arrays of UNNEST |
+| DEGREE | none | as items of a descriptor, as CARDINALITY is too |
+| RETURNED_CARDINALITY | none | as items of a descriptor, as CARDINALITY is too |
+| KEY_MEMBER | none | as items of a descriptor, as CARDINALITY is too |
+| PARAMETER_ORDINAL_POSITION | none | as items of a descriptor, as CARDINALITY is too |
+| PARAMETER_SPECIFIC_CATALOG | none | as items of a descriptor, as CARDINALITY is too |
+| PARAMETER_SPECIFIC_SCHEMA | none | as items of a descriptor, as CARDINALITY is too |
+| PARAMETER_SPECIFIC_NAME | none | as items of a descriptor, as CARDINALITY is too |
+| TOP_LEVEL_COUNT | none | as header items of a descriptor |
+| KEY_TYPE | none | as header items of a descriptor |
+| NESTING | none | after the descriptor of DESCRIBE |
+| WITHOUT | SQL:2023 | after the descriptor of DESCRIBE |
+| MULTISET | SQL:2023 | after a data type, before `[` or a parenthesis where a value is, and before UNION, EXCEPT or INTERSECT after a value |
+| MEMBER | SQL:2023 | after a value, where a predicate is |
+| SUBMULTISET | SQL:2023 | after a value, where a predicate is |
+| ELEMENT | SQL:2023 | before a parenthesis, as a function |
+| COLLECT | SQL:2023 | before a parenthesis, as a function |
+| FUSION | SQL:2023 | before a parenthesis, as a function |
+| INTERSECTION | SQL:2023 | before a parenthesis, as a function |
+| A | none | in IS A SET |
+| TYPE | none | in CREATE TYPE, DROP TYPE, GRANT and REVOKE |
+| FINAL | none | in CREATE TYPE, DROP TYPE, GRANT and REVOKE |
+| INSTANTIABLE | none | in CREATE TYPE, DROP TYPE, GRANT and REVOKE |
+| UNDER | none | in CREATE TYPE, DROP TYPE, GRANT and REVOKE |
+| SOURCE | none | in CREATE TYPE, DROP TYPE, GRANT and REVOKE |
+| REF | SQL:2023 | in CREATE TYPE, DROP TYPE, GRANT and REVOKE |
+| SPECIFIC | SQL:2023 | in CREATE TYPE, DROP TYPE, GRANT and REVOKE |
+| FUNCTION | SQL:2023 | in CREATE TYPE, DROP TYPE, GRANT and REVOKE |
+| ROUTINE | none | in CREATE TYPE, DROP TYPE, GRANT and REVOKE |
+| USER_DEFINED_TYPE_CATALOG | none | as items of a descriptor |
+| USER_DEFINED_TYPE_SCHEMA | none | as items of a descriptor |
+| USER_DEFINED_TYPE_NAME | none | as items of a descriptor |
+| USER_DEFINED_TYPE_CODE | none | as items of a descriptor |
 
 SET and TABLE, key words of SQL-92, make a multiset before a parenthesis
-where a value is, and A is read only in IS A SET.
+where a value is. A column of one of the functions' names is written in
+double quotes only before a parenthesis. A function a distinct type's
+definition makes may be named by a key word, as one of a NUMERIC source
+is, and is then invoked delimited, as `"NUMERIC"(p)`.
 
-TYPE, FINAL, INSTANTIABLE, UNDER, SOURCE, REF, SPECIFIC, FUNCTION and
-ROUTINE, which SQL-92 does not reserve, are key words only in CREATE
-TYPE, DROP TYPE, GRANT and REVOKE, so a column may be named TYPE. A
-function a distinct type's definition makes may be named by a key word,
-as one of a NUMERIC source is, and is then invoked delimited, as
-`"NUMERIC"(p)`. Of the descriptor items, USER_DEFINED_TYPE_CATALOG,
-USER_DEFINED_TYPE_SCHEMA, USER_DEFINED_TYPE_NAME and
-USER_DEFINED_TYPE_CODE are read only as items.
+### Routines and their statements
 
-### Routines
+| Word | Reserved by | Read only |
+|---|---|---|
+| FUNCTION | SQL:2023 | where a routine is defined, called, dropped, granted or revoked |
+| RETURNS | SQL:2023 | where a routine is defined, called, dropped, granted or revoked |
+| RETURN | SQL:2023 | where a routine is defined, called, dropped, granted or revoked |
+| SPECIFIC | SQL:2023 | where a routine is defined, called, dropped, granted or revoked |
+| ROUTINE | none | where a routine is defined, called, dropped, granted or revoked |
+| DETERMINISTIC | SQL:2023 | where a routine is defined, called, dropped, granted or revoked |
+| READS | SQL:2023 | where a routine is defined, called, dropped, granted or revoked |
+| MODIFIES | SQL:2023 | where a routine is defined, called, dropped, granted or revoked |
+| CONTAINS | SQL:2023 | where a routine is defined, called, dropped, granted or revoked |
+| OUT | SQL:2023 | where a routine is defined, called, dropped, granted or revoked |
+| INOUT | SQL:2023 | where a routine is defined, called, dropped, granted or revoked |
+| CALL | SQL:2023 | at the start of a statement |
+| PASS | none | in CREATE FUNCTION, of a polymorphic table function |
+| THROUGH | none | in CREATE FUNCTION, of a polymorphic table function |
+| SEMANTICS | none | in CREATE FUNCTION, of a polymorphic table function |
+| PRUNE | none | in CREATE FUNCTION, of a polymorphic table function |
+| KEEP | none | in CREATE FUNCTION, of a polymorphic table function |
+| EMPTY | SQL:2023 | in CREATE FUNCTION, of a polymorphic table function |
+| PRIVATE | none | in CREATE FUNCTION, of a polymorphic table function |
+| START | SQL:2023 | in CREATE FUNCTION, of a polymorphic table function |
+| FULFILL | none | in CREATE FUNCTION, of a polymorphic table function |
+| FINISH | none | in CREATE FUNCTION, of a polymorphic table function |
+| COPY | SQL:2023 | in COPY DESCRIPTOR |
+| PTF | SQL:2023 | in COPY DESCRIPTOR |
+| ATOMIC | SQL:2023 | in a compound statement, its declarations and FOR |
+| CONDITION | SQL:2023 | in a compound statement, its declarations and FOR |
+| SENSITIVE | SQL:2023 | in a compound statement, its declarations and FOR |
+| ASENSITIVE | SQL:2023 | in a compound statement, its declarations and FOR |
+| EXIT | none | in DECLARE HANDLER |
+| UNDO | none | in DECLARE HANDLER |
+| HANDLER | none | in DECLARE HANDLER |
+| SQLEXCEPTION | SQL:2023 | in DECLARE HANDLER |
+| SQLWARNING | SQL:2023 | in DECLARE HANDLER |
+| IF | none | in IF, in a routine's body or a compound statement |
+| ELSEIF | none | in IF, in a routine's body or a compound statement |
+| LOOP | none | in LOOP, WHILE, REPEAT and FOR, in a routine's body or a compound statement |
+| WHILE | none | in LOOP, WHILE, REPEAT and FOR, in a routine's body or a compound statement |
+| DO | none | in LOOP, WHILE, REPEAT and FOR, in a routine's body or a compound statement |
+| REPEAT | none | in LOOP, WHILE, REPEAT and FOR, in a routine's body or a compound statement |
+| UNTIL | none | in LOOP, WHILE, REPEAT and FOR, in a routine's body or a compound statement |
+| LEAVE | none | at the start of a statement, in a routine's body or a compound statement |
+| ITERATE | none | at the start of a statement, in a routine's body or a compound statement |
+| SIGNAL | none | at the start of a statement, with the names of their items after SET |
+| RESIGNAL | none | at the start of a statement, with the names of their items after SET |
+| STACKED | none | after GET, in GET DIAGNOSTICS |
+| PIPE | none | at the start of PIPE ROW |
 
-FUNCTION, RETURNS, RETURN, CALL, SPECIFIC, ROUTINE, DETERMINISTIC, READS,
-MODIFIES, CONTAINS, OUT and INOUT, which SQL-92 does not reserve, are
-read as words where a routine is defined, called, dropped, granted or
-revoked. So a table or column may still be named by one. PROCEDURE and
-IN are SQL-92 key words.
+PROCEDURE, IN, BEGIN, END, DECLARE, CURSOR, CONTINUE and FOUND are key
+words of SQL-92 wherever they stand.
 
 ### JSON
 
-JSON_EXISTS, JSON_VALUE and JSON_QUERY are the SQL/JSON query operators
-only before a parenthesis, so `SELECT JSON_VALUE FROM T` names a column.
-Within them PASSING, RETURNING, FORMAT, JSON, ENCODING, ERROR, EMPTY,
-ARRAY, OBJECT, WITHOUT, CONDITIONAL, UNCONDITIONAL, WRAPPER, KEEP, OMIT,
-QUOTES, SCALAR and STRING are read only where the operators take them.
-So `JSON_VALUE(J, 'lax $.a' DEFAULT ERROR ON EMPTY)` gives a column
-ERROR's value of no item. The words of an SQL/JSON path, within its
-literal, are the path language's. None is reserved, and they are
-case-sensitive.
+| Word | Reserved by | Read only |
+|---|---|---|
+| JSON_EXISTS | SQL:2023 | before a parenthesis, as the SQL/JSON query operators |
+| JSON_VALUE | SQL:2023 | before a parenthesis, as the SQL/JSON query operators |
+| JSON_QUERY | SQL:2023 | before a parenthesis, as the SQL/JSON query operators |
+| PASSING | none | within the query operators |
+| ENCODING | none | within the query operators |
+| ERROR | none | within the query operators |
+| CONDITIONAL | none | within the query operators |
+| UNCONDITIONAL | none | within the query operators |
+| WRAPPER | none | within the query operators |
+| KEEP | none | within the query operators |
+| OMIT | SQL:2023 | within the query operators |
+| QUOTES | none | within the query operators |
+| STRING | none | within the query operators |
+| JSON_OBJECT | SQL:2023 | before a parenthesis, as the constructors |
+| JSON_ARRAY | SQL:2023 | before a parenthesis, as the constructors |
+| JSON_OBJECTAGG | SQL:2023 | before a parenthesis, as the constructors |
+| JSON_ARRAYAGG | SQL:2023 | before a parenthesis, as the constructors |
+| ABSENT | SQL:2023 | within the constructors |
+| KEYS | none | within the constructors |
+| RETURNING | none | within the query operators, and within the constructors unless VALUE, a colon or a comma follows it |
+| FORMAT | none | within the query operators and the constructors, and in IS JSON and FORMAT JSON before IS |
+| JSON | SQL:2023 | within the query operators and the constructors, and in IS JSON and FORMAT JSON before IS |
+| ARRAY | SQL:2023 | within the query operators and the constructors, and after IS JSON as its type |
+| OBJECT | none | within the query operators and the constructors, and after IS JSON as its type |
+| EMPTY | SQL:2023 | within the query operators |
+| SCALAR | none | within the query operators, and after IS JSON as its type |
 
-JSON_OBJECT, JSON_ARRAY, JSON_OBJECTAGG and JSON_ARRAYAGG are functions
-only before a parenthesis too. Within them ABSENT, which SQL:2023
-reserves, and KEYS, ARRAY, OBJECT, FORMAT, JSON and RETURNING are read
-only where the constructors take them. RETURNING is the output clause's
-unless VALUE, a colon or a comma follows it, so a column RETURNING may
-be a member's name. In a predicate, IS [NOT] JSON and FORMAT JSON before
-IS are IS JSON, and VALUE, ARRAY, OBJECT and SCALAR after it are its
-type. So `SELECT ID JSON FROM T` still names a column JSON.
+So `SELECT JSON_VALUE FROM T` names a column, and
+`JSON_VALUE(J, 'lax $.a' DEFAULT ERROR ON EMPTY)` gives a column ERROR's
+value of no item. `SELECT ID JSON FROM T` still names a column JSON.
+The words of an SQL/JSON path, within its literal, are the path
+language's. None is reserved, and they are case-sensitive.
 
 ### Vectors and hints
 
-The words of vectors, none reserved, are identifiers too. They are key
-words only where they are read, as this table shows.
-
-| Words | Read only |
-|---|---|
-| VECTOR | where a data type is written, and after CREATE or DROP in the statements below |
-| VECTOR INDEX, HYBRID VECTOR INDEX | after CREATE |
-| VECTOR PIPELINE, VECTOR DISTANCE FUNCTION | after CREATE or DROP |
-| EMBEDDING MODEL | after CREATE, ALTER or DROP |
-| APPROX, APPROXIMATE, EXACT | after FETCH |
-| TARGET, ACCURACY, PARAMETERS, EFSEARCH, NEIGHBOR, PARTITION, PROBES, SEARCH_LIST, BEAM_WIDTH | after WITH, at the end of a fetch first clause |
-| HINT and the vector hints | after a fetch first clause |
-| FROM_VECTOR, VECTOR_SEARCH, HYBRID_SEARCH, CHUNK_TEXT, VECTOR_CHUNKS, AI_GENERATE_CHUNKS | before a parenthesis |
+| Word | Reserved by | Read only |
+|---|---|---|
+| VECTOR | none | where a data type is written, and after CREATE or DROP in the statements of vectors |
+| INDEX | none | after CREATE, in CREATE VECTOR INDEX and CREATE HYBRID VECTOR INDEX |
+| HYBRID | none | after CREATE, in CREATE VECTOR INDEX and CREATE HYBRID VECTOR INDEX |
+| PIPELINE | none | after VECTOR, in CREATE and DROP VECTOR PIPELINE and VECTOR DISTANCE FUNCTION |
+| DISTANCE | none | after VECTOR, in CREATE and DROP VECTOR PIPELINE and VECTOR DISTANCE FUNCTION |
+| EMBEDDING | none | after CREATE, ALTER or DROP, in the statements of embedding models |
+| MODEL | none | after CREATE, ALTER or DROP, in the statements of embedding models |
+| APPROX | none | after FETCH |
+| APPROXIMATE | none | after FETCH |
+| EXACT | none | after FETCH |
+| TARGET | none | after WITH, at the end of a fetch first clause |
+| ACCURACY | none | after WITH, at the end of a fetch first clause |
+| PARAMETERS | none | after WITH, at the end of a fetch first clause |
+| EFSEARCH | none | after WITH, at the end of a fetch first clause |
+| NEIGHBOR | none | after WITH, at the end of a fetch first clause |
+| PARTITION | SQL:2023 | after WITH, at the end of a fetch first clause |
+| PROBES | none | after WITH, at the end of a fetch first clause |
+| SEARCH_LIST | none | after WITH, at the end of a fetch first clause |
+| BEAM_WIDTH | none | after WITH, at the end of a fetch first clause |
+| HINT | none | after a fetch first clause, with the vector hints |
+| FROM_VECTOR | none | before a parenthesis, as a function |
+| VECTOR_SEARCH | none | before a parenthesis, as a function |
+| HYBRID_SEARCH | none | before a parenthesis, as a function |
+| CHUNK_TEXT | none | before a parenthesis, as a function |
+| VECTOR_CHUNKS | none | before a parenthesis, as a function |
+| AI_GENERATE_CHUNKS | none | before a parenthesis, as a function |
+| FLOAT64 | none | in CREATE VECTOR DISTANCE FUNCTION |
+| PROPERTIES | none | in CREATE VECTOR DISTANCE FUNCTION |
+| VALID | none | in CREATE VECTOR DISTANCE FUNCTION |
+| FORMATS | none | in CREATE VECTOR DISTANCE FUNCTION |
+| SOURCE | none | in CREATE VECTOR PIPELINE |
+| CHUNK | none | in CREATE VECTOR PIPELINE |
+| EMBED | none | in CREATE VECTOR PIPELINE |
+| MODE | none | in CREATE VECTOR PIPELINE |
+| FILE | none | in CREATE EMBEDDING MODEL |
+| BLOB | SQL:2023 | in CREATE EMBEDDING MODEL |
 
 The words within those statements and functions, as METRIC, QUANTIZER,
 FUSION or RETURNING, are read only there, so a column may be named any

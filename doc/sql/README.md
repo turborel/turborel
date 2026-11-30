@@ -35,9 +35,10 @@ Terms are defined in the [Glossary](../appendix/glossary.md).
 - [Linear Referencing](17-linear-referencing.md)
 - [Spatial Networks](18-spatial-networks.md)
 - [XML Values](19-xml.md)
-- [Property Graphs](20-property-graphs.md)
-- [Graph Algorithms](21-graph-algorithms.md) *(extension)*
-- [Graph Compatibility Syntax](22-graph-compatibility.md) *(extension)*
-- [Partitioned Tables](23-partitioning.md) *(extension)*
-- [Data Change Delta Tables](24-delta-tables.md)
+- [XQuery](20-xquery.md)
+- [Property Graphs](21-property-graphs.md)
+- [Graph Algorithms](22-graph-algorithms.md) *(extension)*
+- [Graph Compatibility Syntax](23-graph-compatibility.md) *(extension)*
+- [Partitioned Tables](24-partitioning.md) *(extension)*
+- [Data Change Delta Tables](25-delta-tables.md)
 - [Statements](statements/README.md)

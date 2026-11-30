@@ -70,5 +70,5 @@ GRAPH made with it is an extension.
 
 [CREATE GRAPH](create-graph.md), [DROP GRAPH TYPE](drop-graph-type.md),
 [DROP PROPERTY GRAPH](drop-property-graph.md),
-[Property Graphs](../20-property-graphs.md),
+[Property Graphs](../21-property-graphs.md),
 [Graph Guide](../../data/06-graphs.md)

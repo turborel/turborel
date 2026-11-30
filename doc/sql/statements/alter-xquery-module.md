@@ -114,4 +114,4 @@ modules of one namespace. This statement is Turborel's. See
 ## SEE ALSO
 
 [CREATE XQUERY MODULE](create-xquery-module.md), [DROP XQUERY MODULE](drop-xquery-module.md),
-[XML Values](../19-xml.md#xquery-modules)
+[XML Values](../20-xquery.md#xquery-modules)
