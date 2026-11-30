@@ -166,7 +166,7 @@ fn a_host_plugins_failure_stops_the_node() {
     let why = told.recv_timeout(HANG).expect("the job's process died, and the node was told");
     assert!(why.contains("HOSTED.TICK"), "{why}");
     assert_eq!(db.host_stopped().unwrap(), Some(why));
-    assert_eq!(told.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty), "told once");
+    assert_eq!(told.try_iter().count(), 0, "told once");
     let refused = db.session("U").run("VALUES 1").unwrap_err();
     assert_eq!(refused.sqlstate().as_str(), "38T11", "{refused:?}");
 }
