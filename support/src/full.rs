@@ -76,6 +76,15 @@ impl FileSystem for FullDisk {
         self.inner.remove(path)
     }
 
+    /// A rename takes no space, so a full disk does it.
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        self.inner.rename(from, to)
+    }
+
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        self.inner.remove_tree(path)
+    }
+
     fn exists(&self, path: &Path) -> Result<bool> {
         self.inner.exists(path)
     }

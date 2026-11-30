@@ -291,7 +291,7 @@ fn planner() -> [&'static [Mutation]; 18] {
 /// the graphs' come first, then XML's, the plug-ins', and the lists of
 /// `last`, `closing` and `grouping`.
 pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
-    let json: [&'static [Mutation]; 17] = [
+    let json: [&'static [Mutation]; 18] = [
         &super::projection::PROJECTION,
         &super::json::JSON,
         &super::json_path::JSON_PATH,
@@ -387,7 +387,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 14] {
+fn grouping() -> [&'static [Mutation]; 15] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
