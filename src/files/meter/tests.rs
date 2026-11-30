@@ -98,15 +98,15 @@ fn a_change_is_admitted_within_the_limit_and_its_reserve() {
     catalog.write_all_at(&[2; 7], 0).unwrap();
     registry.set_room(0, 100, 50);
     assert_eq!(registry.reserve(), 2 * (10 + 100) + 7 + 50);
-    registry.admit(u64::MAX).unwrap();
+    registry.admit_bytes(u64::MAX).unwrap();
     let max = 17 + registry.reserve();
     registry.set_room(max, 100, 50);
-    registry.admit(0).unwrap();
-    let e = registry.admit(1).unwrap_err();
+    registry.admit_bytes(0).unwrap();
+    let e = registry.admit_bytes(1).unwrap_err();
     assert_eq!((e.code, e.state), (Code::Resources, Some(SqlState::DISK_FULL)));
     assert!(e.msg.starts_with("[DESIGN] RULES.md D1482"), "{}", e.msg);
     let alone = Registry::default();
     alone.set_room(1, 0, 0);
-    alone.admit(u64::MAX).unwrap();
+    alone.admit_bytes(u64::MAX).unwrap();
     drop((side, catalog));
 }

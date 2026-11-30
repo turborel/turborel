@@ -1,0 +1,151 @@
+//! The storage limit of a database (RULES.md D1480, D1482). Its bytes on
+//! disk are counted as its files change and found again by one walk as it
+//! opens, after a crash too. A change that would pass STORAGE.MAX_BYTES is
+//! refused with SQLSTATE 53100 while reads go on, a DELETE and a DROP are
+//! still taken, and a checkpoint still runs. The limit is raised and
+//! lowered as the database runs.
+
+use std::path::Path;
+
+use turborel::db::{Database, OpenOptions, Opened};
+use turborel::error::{Code, SqlError};
+use turborel::value::Value;
+
+use crate::common::{Scratch, after_crash, number, rows, small_pool};
+
+/// The bytes of every file under `dir`, walked by the operating system.
+fn walked(dir: &Path) -> u64 {
+    let mut total = 0;
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let entry = entry.unwrap();
+        let meta = entry.metadata().unwrap();
+        total += if meta.is_dir() { walked(&entry.path()) } else { meta.len() };
+    }
+    total
+}
+
+/// The database in `dir`, opened as after a crash, with a small pool and
+/// short log segments, its background work run only when asked, and APP
+/// owning it.
+fn open(dir: &Path) -> (Database, Opened) {
+    let db = Database::new();
+    small_pool(&db, 32);
+    db.set_setting("LOG.SEGMENT_BYTES", &number(16 * 1024)).unwrap();
+    db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into())).unwrap();
+    let opened = db.open_files(&after_crash(), dir, &OpenOptions::default()).unwrap();
+    (db, opened)
+}
+
+/// Defines APP.T and makes APP the owner.
+fn define(db: &Database) {
+    db.create_user("APP", b"").unwrap();
+    db.set_owner("APP").unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER, V CHAR(200))").unwrap();
+}
+
+/// Inserts rows `from` up to `to` into APP.T and commits them.
+fn fill(db: &Database, from: i64, to: i64) -> Result<(), SqlError> {
+    let s = db.session("APP");
+    for k in from..to {
+        s.run(&format!("INSERT INTO T VALUES ({k}, 'v{k}')"))?;
+    }
+    s.commit()
+}
+
+/// Verifies: [DESIGN] RULES.md D1480, the count of a database's bytes on
+/// disk. It is what the operating system finds in its directory as it
+/// runs, after a checkpoint, after a crash and recovery, and after a
+/// clean close, with no walk per statement.
+#[test]
+fn the_bytes_on_disk_are_the_files_after_a_crash_and_recovery() {
+    let scratch = Scratch::new("storage-count");
+    let dir = scratch.path("db");
+    let (crashed, _) = open(&dir);
+    define(&crashed);
+    fill(&crashed, 0, 2_000).unwrap();
+    assert_eq!(crashed.bytes_on_disk().unwrap(), walked(&dir), "as it runs");
+    crashed.checkpoint().unwrap();
+    assert_eq!(crashed.bytes_on_disk().unwrap(), walked(&dir), "after a checkpoint");
+    fill(&crashed, 2_000, 2_500).unwrap();
+    let held = crashed.session("APP");
+    held.run("INSERT INTO T VALUES (-1, 'open at the crash')").unwrap();
+    let (db, opened) = open(&dir);
+    assert!(matches!(opened, Opened::Recovered(_)), "{opened:?}");
+    assert_eq!(db.bytes_on_disk().unwrap(), walked(&dir), "after recovery");
+    assert_eq!(rows(&db.session("APP"), "SELECT COUNT(*) FROM T"), Ok(vec!["2500".to_owned()]));
+    db.close().unwrap();
+    let (again, _) = open(&dir);
+    assert_eq!(again.bytes_on_disk().unwrap(), walked(&dir), "after a clean close");
+    assert!(again.bytes_on_disk().unwrap() > 2_500 * 200, "the rows are counted");
+    drop((held, crashed, db, again));
+    assert_eq!(Database::new().bytes_on_disk().unwrap(), 0, "a database of no directory");
+}
+
+/// Verifies: [DESIGN] RULES.md D1482, a change past STORAGE.MAX_BYTES. It
+/// is refused with SQLCODE -918 and SQLSTATE 53100, its transaction's
+/// earlier work kept, while queries, a DELETE and a checkpoint still run.
+/// Raised to no limit at run time by SET DATABASE, the change is taken,
+/// and lowered again it is refused again. A DROP of what filled the files
+/// is taken, and once a checkpoint has freed its pages and the log behind
+/// it, the room comes back under the same limit.
+#[test]
+fn a_change_past_the_limit_is_refused_and_room_comes_back() {
+    let scratch = Scratch::new("storage-limit");
+    let dir = scratch.path("db");
+    let (db, _) = open(&dir);
+    define(&db);
+    db.schema("CREATE SCHEMA AUTHORIZATION BIG CREATE TABLE B (K INTEGER, V CHAR(200))").unwrap();
+    let big = db.session("BIG");
+    for k in 0..20_000 {
+        big.run(&format!("INSERT INTO B VALUES ({k}, 'b')")).unwrap();
+    }
+    big.commit().unwrap();
+    fill(&db, 0, 10).unwrap();
+    db.checkpoint().unwrap();
+    let full = db.bytes_on_disk().unwrap();
+    let own = db.session("APP");
+    own.run(&format!("SET DATABASE STORAGE.MAX_BYTES = {full}")).unwrap();
+    let refused = fill(&db, 10, 11).unwrap_err();
+    assert_eq!((refused.code, refused.sqlstate().to_string()), (Code::Resources, "53100".to_owned()), "{refused}");
+    assert_eq!(rows(&own, "SELECT COUNT(*) FROM T"), Ok(vec!["10".to_owned()]), "reads go on");
+    own.run("DELETE FROM T WHERE K = 0").unwrap();
+    own.commit().unwrap();
+    db.checkpoint().unwrap();
+    own.run("SET DATABASE STORAGE.MAX_BYTES = 0").unwrap();
+    fill(&db, 10, 11).unwrap();
+    own.run(&format!("SET DATABASE STORAGE.MAX_BYTES = {full}")).unwrap();
+    assert_eq!(fill(&db, 11, 12).map_err(|e| e.code), Err(Code::Resources), "lowered again");
+    db.session("BIG").run("DROP TABLE B CASCADE").unwrap();
+    db.session("BIG").commit().unwrap();
+    db.checkpoint().unwrap();
+    db.checkpoint().unwrap();
+    fill(&db, 11, 12).unwrap();
+    assert_eq!(rows(&own, "SELECT COUNT(*) FROM T"), Ok(vec!["11".to_owned()]));
+    drop((own, big, db));
+}
+
+/// Verifies: [DESIGN] RULES.md D1482, a transaction that grows past the
+/// limit as it runs. The run of records it writes before its commit is
+/// admitted as its commit is, so a long transaction is refused before its
+/// records pass the limit, and rolled back the database takes changes
+/// again once the limit is raised.
+#[test]
+fn a_long_transaction_is_refused_as_its_records_pass_the_limit() {
+    let scratch = Scratch::new("storage-long");
+    let dir = scratch.path("db");
+    let (db, _) = open(&dir);
+    define(&db);
+    fill(&db, 0, 10).unwrap();
+    db.checkpoint().unwrap();
+    let limit = db.bytes_on_disk().unwrap() * 4 + 4 * 1024 * 1024;
+    db.set_setting("STORAGE.MAX_BYTES", &number(i128::from(limit))).unwrap();
+    let s = db.session("APP");
+    let stopped = (10..200_000).find_map(|k| s.run(&format!("INSERT INTO T VALUES ({k}, 'long')")).err());
+    let e = stopped.expect("the transaction is stopped by the limit");
+    assert_eq!(e.sqlstate().to_string(), "53100", "{e}");
+    assert!(db.bytes_on_disk().unwrap() <= limit, "the limit held");
+    s.rollback().unwrap();
+    db.set_setting("STORAGE.MAX_BYTES", &number(0)).unwrap();
+    fill(&db, 10, 11).unwrap();
+    drop((s, db));
+}

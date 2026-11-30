@@ -91,7 +91,7 @@ impl Registry {
     /// # Errors
     ///
     /// SQLCODE -918, SQLSTATE 53100, if they do not.
-    pub(crate) fn admit(&self, extra: u64) -> Result<()> {
+    pub(crate) fn admit_bytes(&self, extra: u64) -> Result<()> {
         let max = self.room.max.load(Ordering::Acquire);
         if max == 0 || !self.meter.rooted() {
             return Ok(());

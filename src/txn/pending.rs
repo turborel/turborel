@@ -315,7 +315,7 @@ impl Txn {
         if full {
             // [DESIGN] RULES.md D1482. A run written before its commit is admitted as the commit is.
             if let (Some(bytes), Some(room)) = (grown, self.origin.room()) {
-                room.admit(u64::try_from(bytes).unwrap_or(u64::MAX))?;
+                room.admit_bytes(u64::try_from(bytes).unwrap_or(u64::MAX))?;
             }
             let _gate = self.origin.shared.gate.enter();
             tx_log.write(&self.origin.shared, self.id, None)?;

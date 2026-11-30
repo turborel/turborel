@@ -161,7 +161,7 @@ impl State {
         match change {
             Change::Operates => Ok(()),
             Change::Frees => self.not_read_only(),
-            Change::Adds => self.not_read_only().and_then(|()| self.files.admit(0)),
+            Change::Adds => self.not_read_only().and_then(|()| self.files.admit_bytes(0)),
         }
     }
 
@@ -177,7 +177,7 @@ impl State {
         if self.is_read_only() && tx.logged() {
             return Err(read_only());
         }
-        tx.growing_bytes().map_or(Ok(()), |bytes| self.files.admit(bytes))
+        tx.growing_bytes().map_or(Ok(()), |bytes| self.files.admit_bytes(bytes))
     }
 }
 
