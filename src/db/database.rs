@@ -218,6 +218,15 @@ impl Database {
     /// changing the definitions (a call back from a plug-in or closure), or
     /// if a lock is poisoned.
     pub(super) fn change<T>(&self, change: impl FnOnce(&mut State) -> Result<T>) -> Result<T> {
+        let out = self.changed(change);
+        // [DESIGN] The indexes it filled are told once its turn is given
+        // back, and those of a change not made never (RULES.md D1526).
+        self.tell_built(out.is_ok());
+        out
+    }
+
+    /// `change`'s work, with the turn taken.
+    fn changed<T>(&self, change: impl FnOnce(&mut State) -> Result<T>) -> Result<T> {
         let _turn = self.take_turn()?;
         let mut next = State::clone(&*self.snapshot()?);
         next.generation = next.generation.saturating_add(1);

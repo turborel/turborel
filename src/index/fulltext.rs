@@ -50,7 +50,8 @@ pub(crate) use rank::score;
 
 use super::counted::Files;
 use super::{
-    Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, NearestQuery, NearestSupport, NeighbourEntries, Predicate, Probe, RowIds,
+    Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, LoadKind, NearestQuery, NearestSupport, NeighbourEntries, Predicate, Probe,
+    RowIds, SortedLoad, load_by_one,
 };
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
@@ -448,8 +449,16 @@ impl Index for FullTextIndex {
         self.add(&key, row)?;
         Ok(false)
     }
+    /// Built whole, of its first records sorted in a spill area of `work`
+    /// (`fulltext/load.rs`).
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, work: (&WorkAreas, Area)) -> Result<()> {
-        self.load_whole(entries, work)
+        load_by_one(self, entries, (LoadKind::Whole, work))
+    }
+    /// Of a whole load only, as its tree is loaded in order only while it
+    /// is empty (`BLinkTree::load`). Beside writers each document is added
+    /// as a writer adds one (`fulltext/write.rs`).
+    fn sorted_load(&self, kind: LoadKind) -> Option<&dyn SortedLoad> {
+        (kind == LoadKind::Whole).then_some(self as &dyn SortedLoad)
     }
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         self.take_back(key, row)

@@ -32,12 +32,9 @@
 //!   table of the column store freezes its rows into groups of their
 //!   columns' values (`rows/frozen.rs`).
 //!
-//! Durability is the log's (D25). The table is `Logged`, durable through
-//! the store's last checkpoint (`StorageEngine::checkpoint`). A checkpoint
-//! is taken when asked, when one comes due, and when the database is closed
-//! (`db/checkpoint.rs`). The table's locator holds the meta page and that
-//! position, and finds the table again in its file
-//! (`StorageEngine::open_table`).
+//! Durability is the log's (D25). The table is `Logged`, durable through the store's last checkpoint (`StorageEngine::checkpoint`).
+//! A checkpoint is taken when asked, when one comes due, and when the database is closed (`db/checkpoint.rs`). The table's
+//! locator holds the meta page and that position, and finds the table again in its file (`StorageEngine::open_table`).
 
 mod count;
 mod counted;
@@ -590,11 +587,14 @@ impl TableStorage for RowTable {
     fn versions(self: Arc<Self>, horizon: Timestamp, as_of: Timestamp, columns: &[usize]) -> Rows {
         self.versions_as_of(horizon, as_of, columns)
     }
+    /// Split at row ids as its scan is, its versions awaiting collection a morsel first (`rows/split/versions.rs`).
+    fn split_versions(self: Arc<Self>, horizon: Timestamp, as_of: Timestamp, columns: &[usize], rows: usize) -> Option<Arc<dyn Split>> {
+        self.versions_split(horizon, as_of, columns, rows)
+    }
 }
 
-// Unit tests. A long value's page is checked against its row and column,
-// a meta page against its format, an undone change keeps its older
-// version for open readers, deleted rows are not written, versions and
-// garbage are read as of a time, and a dropped table frees its pages (RULES.md R-TEST-1, R-TEST-2, R-TEST-7).
+// Unit tests. A long value's page is checked against its row and column, a meta page against its format, an undone change
+// keeps its older version for open readers, deleted rows are not written, versions and garbage are read as of a time, and a
+// dropped table frees its pages (RULES.md R-TEST-1, R-TEST-2, R-TEST-7).
 #[cfg(test)]
 mod tests;

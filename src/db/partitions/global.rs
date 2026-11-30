@@ -6,7 +6,8 @@
 //! the partitioned table, whose storage holds no row. So its structure is
 //! kept, checkpointed and reopened as any index. Its entries are written
 //! with each partition's rows (`txn/write.rs`), recovered with them
-//! (`db/recovery.rs`) and read back through `Dispatched`.
+//! (`db/recovery.rs`) and read back through `Dispatched`. A fill of it
+//! reads each partition's versions as parts of its own (`db/fill/parts.rs`).
 
 use std::sync::Arc;
 
@@ -15,7 +16,7 @@ use super::super::{State, api};
 use crate::catalog::{Catalog, IndexDesc, IndexTemplate, QualifiedName, global_index_name, is_global_index};
 use crate::error::{Code, Result, SqlError};
 use crate::index::Index;
-use crate::storage::{RowId, Rows};
+use crate::storage::RowId;
 use crate::txn::{Timestamp, Txn};
 
 /// \[DESIGN\] The bits of a packed row id that are the row's id in its
@@ -149,7 +150,7 @@ impl State {
             if !reopened {
                 match tx {
                     Some(tx) => self.fill_seen(&*structure, &ix, tx)?,
-                    None => self.load_index(&*structure, &ix, Timestamp::MAX)?,
+                    None => self.load_index(&structure, &ix, Timestamp::MAX)?,
                 }
             }
             structure
@@ -184,24 +185,6 @@ impl State {
             }
         }
         Ok(())
-    }
-
-    /// The versions readers may still see of the rows of each partition
-    /// under the global index `ix`'s table, as of `as_of`, each named by
-    /// its packed row id. They fill the index.
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -910 if a partition has no storage.
-    pub(in crate::db) fn global_versions(&self, ix: &IndexDesc, as_of: Timestamp) -> Result<Rows> {
-        let p = self.catalog.partitioning();
-        let mut each: Vec<Rows> = Vec::new();
-        for leaf in p.leaves(&ix.table) {
-            let Some(id) = p.of(&leaf).filter(|_| !p.is_partitioned(&leaf)).map(|o| o.id) else { continue };
-            let versions = Arc::clone(self.storage_of(&leaf)?).versions(self.tx.horizon(), as_of, &ix.reads());
-            each.push(Box::new(versions.map(move |read| read.and_then(|(row, values)| Ok((packed(id, row)?, values))))));
-        }
-        Ok(Box::new(each.into_iter().flatten()))
     }
 
     /// Adds the entries of the rows of `table`'s partitions, or its own if

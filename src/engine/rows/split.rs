@@ -8,6 +8,8 @@
 //! a condition may match. Each morsel so reads what the whole scan would
 //! (`rows/scan.rs`), on any thread.
 
+mod versions;
+
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 

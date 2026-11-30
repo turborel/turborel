@@ -48,12 +48,12 @@ const AHEAD_PER_THREAD: usize = 2;
 
 /// The morsels a run of `degree` threads takes at most past the one its
 /// reader waits for, that one among them.
-pub(super) fn window(degree: usize) -> usize {
+pub(crate) fn window(degree: usize) -> usize {
     degree.max(1).saturating_mul(AHEAD_PER_THREAD)
 }
 
 /// The work of each morsel, by its number.
-pub(in crate::exec) type Work<T> = Box<dyn Fn(usize) -> Result<T> + Send + Sync>;
+pub(crate) type Work<T> = Box<dyn Fn(usize) -> Result<T> + Send + Sync>;
 
 /// \[DESIGN\] (RULES.md D1262) How far a run may lead its reader past the
 /// window every run has. It takes `wide` morsels a thread in place of
@@ -62,7 +62,7 @@ pub(in crate::exec) type Work<T> = Box<dyn Fn(usize) -> Result<T> + Send + Sync>
 /// them now. A reader that holds all its input, whose threads would
 /// else wait on the order of the results behind one slow morsel, asks
 /// it. The bytes pace the threads and decide nothing else.
-pub(in crate::exec) struct Lead<T> {
+pub(crate) struct Lead<T> {
     /// The morsels a thread, past the reader's.
     pub(in crate::exec) wide: usize,
     /// The bytes a result holds.
@@ -118,7 +118,7 @@ struct Run<T> {
 
 /// What a run's reader holds, the run's results, in order. Dropped, the
 /// run takes no more morsels.
-pub(in crate::exec) struct Morsels<T: Send + 'static> {
+pub(crate) struct Morsels<T: Send + 'static> {
     run: Arc<Run<T>>,
 }
 
@@ -263,7 +263,20 @@ impl<T: Send + 'static> Morsels<T> {
 
     /// \[DESIGN\] (RULES.md D1262) As `start`, the run leading its reader
     /// as `lead` says, if given.
-    pub(in crate::exec) fn led(db: &State, tx: TxId, (count, degree): (usize, usize), work: Work<T>, lead: Option<Lead<T>>) -> Morsels<T> {
+    pub(in crate::exec) fn led(db: &State, tx: TxId, run: (usize, usize), work: Work<T>, lead: Option<Lead<T>>) -> Morsels<T> {
+        Morsels::stopped(db, db.tx.stop_of(tx), run, work, lead)
+    }
+
+    /// \[DESIGN\] (RULES.md D1523) As `led`, each morsel looking first at
+    /// `stop`, if given, as a run outside any statement's transaction is
+    /// stopped, a parallel fill of an index's (`db/fill.rs`).
+    pub(crate) fn stopped(
+        db: &State,
+        stop: Option<Arc<Stop>>,
+        (count, degree): (usize, usize),
+        work: Work<T>,
+        lead: Option<Lead<T>>,
+    ) -> Morsels<T> {
         let degree = degree.max(1);
         // [EXTENSION] the notes of the operator that starts it, each
         // worker's work noted of it (RULES.md D620).
@@ -276,7 +289,7 @@ impl<T: Send + 'static> Morsels<T> {
             count,
             degree,
             window: window(degree),
-            stop: db.tx.stop_of(tx),
+            stop,
             taken: AtomicUsize::new(0),
             running: AtomicUsize::new(0),
             given: AtomicUsize::new(0),

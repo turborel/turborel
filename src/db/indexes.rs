@@ -152,7 +152,7 @@ impl State {
         let structure: Arc<dyn Index> = Arc::from(method.create_on(&next.key_types(&table).unwrap_or_default(), (&table, &next))?);
         // A database opening from its files fills it once the tables are filled (`Database::reopen`).
         if !self.leave_unbuilt(name) {
-            self.fill_index(&*structure, &next, Timestamp::MAX)?;
+            self.fill_index(&structure, &next, Timestamp::MAX)?;
         }
         let mut catalog = self.catalog.duplicate();
         catalog.remove_index(name);
@@ -347,7 +347,7 @@ impl Database {
         drop(shut);
         let (index, ix, building) = defined?;
         // Step 2 fills it.
-        let filled = self.snapshot().and_then(|st| st.fill_index(&*index, &ix, tx.snapshot()));
+        let filled = self.snapshot().and_then(|st| st.fill_index(&index, &ix, tx.snapshot()));
         // Step 3 makes it ready, or takes it out.
         let done = match filled.and_then(|()| {
             self.change(|st| {

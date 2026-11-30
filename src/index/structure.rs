@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use super::{
-    Encoded, Entries, Envelopes, IndexSizes, Key, KeyOrder, KeyProbe, KeyProjection, NearestQuery, NeighbourEntries, Probe, RowFilter,
-    RowIds, xml,
+    Encoded, Entries, Envelopes, IndexSizes, Key, KeyOrder, KeyProbe, KeyProjection, LoadKind, NearestQuery, NeighbourEntries, Probe,
+    RowFilter, RowIds, SortedLoad, xml,
 };
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::error::Result;
@@ -240,6 +240,15 @@ pub trait Index: Send + Sync {
             self.insert(key, row)?;
         }
         Ok(())
+    }
+    /// \[DESIGN\] (RULES.md D1521) Its load of `kind` cut at its sort, if
+    /// it is loaded so, which a parallel fill makes and sorts the records
+    /// of on many threads (`db/fill.rs`). By default, none, and the fill
+    /// hands `load` or `load_beside_writers` the entries in the order one
+    /// thread reads them.
+    fn sorted_load(&self, kind: LoadKind) -> Option<&dyn SortedLoad> {
+        let _ = kind;
+        None
     }
     /// Takes back one entry of `row` under `key`, if there is one.
     ///

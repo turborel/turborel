@@ -5,10 +5,10 @@
 //! a test gives one that keeps them.
 //!
 //! Events are what an operator must know of the database's life and
-//! failures. They tell of opening and closing, of checkpoints taken, and of
-//! checkpoints overdue while the log grows (RULES.md D25). They tell of
-//! changes of settings, plug-ins registered, and users and the owner
-//! changed. They tell of the threads of background work started, stopped
+//! failures. They tell of opening and closing, of checkpoints taken, of
+//! checkpoints overdue while the log grows (RULES.md D25), and of indexes
+//! built (RULES.md D1526). They tell of changes of settings, plug-ins
+//! registered, and users and the owner changed. They tell of the threads of background work started, stopped
 //! or failing (RULES.md D55). They tell of failures beyond a statement's
 //! own making, such as a damaged table, corrupt data, an I/O error, a
 //! commit that failed, or memory refused. And they tell of statements
@@ -227,6 +227,20 @@ pub enum Event {
         /// STORAGE.CHECKSUM_KEY, or the key the function was registered
         /// with, and empty for a function not keyed.
         checksum_key: String,
+    },
+    /// \[DESIGN\] An index was filled from its table's versions, as CREATE
+    /// INDEX builds one, an index is built again, or recovery rebuilds one
+    /// as the database is opened, its parts read on up to `workers` threads
+    /// (RULES.md D1526, `db/fill.rs`).
+    IndexBuilt {
+        /// The index.
+        index: String,
+        /// The threads it took at most, its own among them.
+        workers: u64,
+        /// The parts its table's versions were cut into.
+        parts: u64,
+        /// The entries it made.
+        entries: u64,
     },
     /// \[EXTENSION\] The database's replica, of a group keeping its log
     /// (RULES.md D57), changed. It tells what its consensus reports, and
@@ -463,6 +477,7 @@ impl Event {
             | Event::Closed
             | Event::CheckpointTaken { .. }
             | Event::FormatsSettled { .. }
+            | Event::IndexBuilt { .. }
             | Event::SettingChanged { .. }
             | Event::UserChanged { .. }
             | Event::OwnerChanged { .. }

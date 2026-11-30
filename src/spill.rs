@@ -51,7 +51,7 @@ pub use keys::{bucket_key, norm_key, norm_row, put_norm, put_norm_approx, put_no
 pub use list::{ListItem, ListSpace, Located, SpillList};
 pub use named::SpilledLobs;
 pub use paged::PagedSpill;
-pub use sort::sorted_records;
+pub use sort::{merged_records, sorted_records};
 
 use crate::bytes::Reader;
 use crate::disk::encoding::{LivePipeline, Pipeline};

@@ -89,6 +89,10 @@ fn fields(json: &mut Json, event: &Event) {
         Event::FormatsSettled { encodings, checksum_key } => {
             json.texts(&[("event", "formats_settled"), ("encodings", encodings), ("checksum_key", checksum_key)]);
         }
+        Event::IndexBuilt { index, workers, parts, entries } => {
+            counts(json, "index_built", &[("workers", *workers), ("parts", *parts), ("entries", *entries)]);
+            json.text("index", index);
+        }
         Event::Replica { change } => replica(json, change),
         Event::Listening { addresses } => listening(json, addresses),
         Event::Stopping { connections } => counts(json, "stopping", &[("connections", *connections)]),

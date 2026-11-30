@@ -34,7 +34,7 @@ pub use options::{
 
 use super::counted::Files;
 use super::stats::KeyCounts;
-use super::{Entries, Index, IndexMethod, IndexSizes, Key, KeyOrder, Probe, RowIds};
+use super::{Entries, Index, IndexMethod, IndexSizes, Key, KeyOrder, LoadKind, Probe, RowIds, SortedLoad, load_by_one};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::io::Durability;
@@ -252,8 +252,15 @@ impl Index for AdjacencyIndex {
         self.add(&key, row)?;
         Ok(false)
     }
+    /// Built whole, of its records sorted in a spill area of `work`
+    /// (`adjacency/load.rs`).
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, work: (&WorkAreas, Area)) -> Result<()> {
-        self.load_whole(entries, work)
+        load_by_one(self, entries, (LoadKind::Whole, work))
+    }
+    /// Of a whole load only, as its tree is loaded in order only while it
+    /// is empty (`BLinkTree::load`).
+    fn sorted_load(&self, kind: LoadKind) -> Option<&dyn SortedLoad> {
+        (kind == LoadKind::Whole).then_some(self as &dyn SortedLoad)
     }
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         self.take_back(key, row)

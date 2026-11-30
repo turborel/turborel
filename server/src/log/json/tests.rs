@@ -158,6 +158,18 @@ fn the_files_settled_are_a_line_of_json() {
     );
 }
 
+/// Verifies: [DESIGN] RULES.md D40, D1526. An index built is a line of
+/// JSON at the info level, with the threads it took, its parts, its
+/// entries and its name.
+#[test]
+fn an_index_built_is_a_line_of_json() {
+    let built = Event::IndexBuilt { index: "T_X".into(), workers: 4, parts: 9, entries: 120_000 };
+    assert_eq!(
+        line(at(0, 0), &built),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"index_built","workers":4,"parts":9,"entries":120000,"index":"T_X"}"#
+    );
+}
+
 /// Verifies: [DESIGN] RULES.md D25, D40. Checkpoints overdue are a
 /// warning, with the row changes the log keeps and the cause. The cause
 /// is a refusal with an error, an open transaction and its age in

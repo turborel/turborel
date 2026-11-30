@@ -39,7 +39,7 @@ use super::keys::{
 use super::postings::{Event, read};
 use crate::engine::tree::Update;
 use crate::error::Result;
-use crate::index::Key;
+use crate::index::{Key, LoadKind, SortedLoad};
 use crate::spill::{Area, Records, WorkAreas, sorted_records};
 use crate::storage::RowId;
 
@@ -108,9 +108,9 @@ impl FullTextIndex {
     /// The first records of `entry`, as its document's runs are read. The
     /// document's comes first, then its runs'. A null document has none.
     /// Its places are sorted in an area of `work`.
-    fn records<'a>(&'a self, entry: Result<(Key, RowId)>, work: (&WorkAreas, Area)) -> impl Iterator<Item = Result<Vec<u8>>> + 'a {
-        let made = entry.and_then(|(key, row)| {
-            let value = single(&key)?;
+    fn first_records<'a>(&'a self, entry: (&Key, RowId), work: (&WorkAreas, Area)) -> impl Iterator<Item = Result<Vec<u8>>> + 'a {
+        let (key, row) = entry;
+        let made = single(key).and_then(|value| {
             self.note_language_in_memory(value)?;
             Ok(read(value, &self.reading, self.most_term, work)?.map(|r| (row, r)))
         });
@@ -127,22 +127,23 @@ impl FullTextIndex {
         let runs = runs.into_iter().flat_map(|(doc, runs)| runs.map(move |event| Self::event_record(doc, event)));
         head.into_iter().chain(runs)
     }
+}
 
-    /// `load`. Every entry's records are sorted by document, numbered, and
-    /// sorted again by key. The tree is then loaded from them, and the
-    /// totals are written.
-    ///
-    /// # Errors
-    ///
-    /// As reading the entries and their documents; the spill area's; the
-    /// tree's.
-    pub(super) fn load_whole(
-        &self,
-        entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>,
-        (areas, area): (&WorkAreas, Area),
-    ) -> Result<()> {
-        let mut records = entries.flat_map(|entry| self.records(entry, (areas, area)));
-        let by_document = sorted_records(areas, area, &mut records)?;
+/// \[DESIGN\] (RULES.md D1521) Its whole load cut at the first sort. Each
+/// entry's first records are made by any thread, its places sorted in an
+/// area of its own, and the numbering, the second sort and the tree's load
+/// follow from them in order.
+impl SortedLoad for FullTextIndex {
+    fn records(&self, (key, row): (&Key, RowId), work: (&WorkAreas, Area), out: &mut Vec<Vec<u8>>) -> Result<()> {
+        for record in self.first_records((key, row), work) {
+            out.push(record?);
+        }
+        Ok(())
+    }
+
+    /// The first records are numbered and sorted again by key. The tree is
+    /// then loaded from them, and the totals are written.
+    fn load_sorted(&self, by_document: Records, _kind: LoadKind, (areas, area): (&WorkAreas, Area)) -> Result<()> {
         let mut numbered =
             Numbered { index: self, records: by_document.peekable(), last: Vec::new(), doc: None, counts: Counts::default() };
         let mut keyed = std::iter::from_fn(|| numbered.next_records()).flatten();
