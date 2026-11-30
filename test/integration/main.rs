@@ -215,6 +215,7 @@ mod hypothetical;
 mod identity;
 mod implied_edges;
 mod imprints;
+mod index_capabilities;
 mod index_contracts;
 mod index_only;
 mod index_replay;

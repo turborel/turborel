@@ -38,6 +38,9 @@ pub const RANGE: &str = "RANGE";
 /// See `EQUALITY`. This one finds the keys nearest a vector, by the
 /// index's metric.
 pub const NEAREST: &str = "NEAREST";
+/// What else an index method SUPPORTS beside its searches: key parts that
+/// are expressions of its table's columns (RULES.md D92).
+pub const EXPRESSIONS: &str = "EXPRESSIONS";
 /// The set functions a plug-in's aggregate may not be named, as one of
 /// their name would replace the standard's [ISO/IEC 9075:1992 §6.5].
 pub(super) const STANDARD_AGGREGATES: [&str; 5] = ["COUNT", "SUM", "AVG", "MAX", "MIN"];

@@ -277,7 +277,16 @@ impl Index for SparseIndex {
             Probe::All => {
                 let found = self.tree.entries();
                 let key = super::vector::entry_key();
-                Box::new(found.map(move |entry| {
+                // A row's entries of two vectors, as two of its versions
+                // hold, are one pair of the projected key, given once
+                // (D85, D443); the tree gives them by hash, not by row, so
+                // the rows given are kept.
+                let mut given = std::collections::HashSet::new();
+                let once = found.filter(move |entry| match entry {
+                    Ok((_, row)) => given.insert(*row),
+                    Err(_) => true,
+                });
+                Box::new(once.map(move |entry| {
                     let _held = &self;
                     entry.map(|(_, row)| (key.clone(), row))
                 }))

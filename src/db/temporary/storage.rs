@@ -18,12 +18,7 @@ use crate::db::api;
 use crate::engine::rows::{RowStore, TableFiles, TableOptions, UndoStore};
 use crate::error::{Code, Result, SqlError};
 use crate::graph::adjacency::{Adjacency, Direction, Step};
-use crate::index::{
-    self, ADJACENCY_METHOD, AdjacencyMethod, BTreeMethod, FULLTEXT_METHOD, FullTextMethod, HASH_METHOD, HashMethod, Index, IndexMethod,
-    JSON_METHOD, JsonMethod, Key, KeyOrder, KeyProjection, LABELS_METHOD, LabelsMethod, Probe, REACHABILITY_METHOD, RTREE_METHOD,
-    RTreeMethod, ReachabilityMethod,
-};
-use crate::index::{DISKANN_METHOD, DiskAnnMethod, HNSW_METHOD, HnswMethod, IVF_METHOD, IvfMethod};
+use crate::index::{self, BTreeMethod, Index, IndexMethod, InstancePages, Key, KeyOrder, KeyProjection, Probe};
 use crate::log::Lsn;
 use crate::spill::{Area, WorkAreas};
 use crate::stats::Statistics;
@@ -149,12 +144,12 @@ impl Rows_ {
 
     /// Its entries of each index of `indexes`, by name. Its entries of any
     /// other index are forgotten. It gives the entries it has of the same
-    /// columns and method. Else it makes them now, if they can be made
-    /// complete. They are empty if it has no rows, or of every version of
-    /// its rows if no transaction has them open. Else it gives entries that
-    /// refuse every use, so no statement reads or writes through entries
-    /// that miss a row (RULES.md D49).
-    pub(super) fn entries(&self, indexes: &[IndexDesc]) -> Vec<(String, Arc<Entries>)> {
+    /// columns and method. Else it makes them now by their methods among
+    /// `methods`, if they can be made complete. They are empty if it has no
+    /// rows, or of every version of its rows if no transaction has them
+    /// open. Else it gives entries that refuse every use, so no statement
+    /// reads or writes through entries that miss a row (RULES.md D49).
+    pub(super) fn entries(&self, indexes: &[IndexDesc], methods: &Methods) -> Vec<(String, Arc<Entries>)> {
         let mut kept = lock_builtin(&self.indexes);
         kept.retain(|name, entries| {
             let still = indexes.iter().any(|ix| ix.name == *name);
@@ -172,7 +167,7 @@ impl Rows_ {
             let entries = if let Some(entries) = same {
                 entries
             } else {
-                let made = Arc::new(Entries::new(&self.desc, ix, &self.pages));
+                let made = Arc::new(Entries::new(&self.desc, ix, &self.pages, methods));
                 if self.complete(&made).is_ok() {
                     kept.insert(ix.name.clone(), Arc::clone(&made));
                     made
@@ -187,10 +182,10 @@ impl Rows_ {
 
     /// Adds empty entries of each of `indexes` it has none of. It is a
     /// successor with no row yet (`db/temporary/reshape.rs`).
-    pub(super) fn add_empty(&self, indexes: &[IndexDesc]) {
+    pub(super) fn add_empty(&self, indexes: &[IndexDesc], methods: &Methods) {
         let mut kept = lock_builtin(&self.indexes);
         for ix in indexes {
-            kept.entry(ix.name.clone()).or_insert_with(|| Arc::new(Entries::new(&self.desc, ix, &self.pages)));
+            kept.entry(ix.name.clone()).or_insert_with(|| Arc::new(Entries::new(&self.desc, ix, &self.pages, methods)));
         }
     }
 
@@ -228,7 +223,12 @@ impl Rows_ {
     ///
     /// Any error of the rows or the index as entries of an index added are
     /// made.
-    pub(super) fn entries_for(&self, indexes: &[IndexDesc], (added, tx): (&[String], TxId)) -> Result<Vec<(String, Arc<Entries>)>> {
+    pub(super) fn entries_for(
+        &self,
+        indexes: &[IndexDesc],
+        (added, tx): (&[String], TxId),
+        methods: &Methods,
+    ) -> Result<Vec<(String, Arc<Entries>)>> {
         let mut kept = lock_builtin(&self.indexes);
         let mut out = Vec::new();
         for ix in indexes {
@@ -237,7 +237,7 @@ impl Rows_ {
                 out.push((ix.name.clone(), Arc::clone(entries)));
                 continue;
             }
-            let made = Arc::new(Entries::new(&self.desc, ix, &self.pages));
+            let made = Arc::new(Entries::new(&self.desc, ix, &self.pages, methods));
             let complete = if added.contains(&ix.name) { self.fill(&made, tx)? } else { self.complete(&made).is_ok() };
             if !complete {
                 out.push((ix.name.clone(), Arc::new(Entries::refusing(&self.desc, ix))));
@@ -388,26 +388,34 @@ impl TableStorage for Rows_ {
     }
 }
 
+/// The index methods registered, by name, of which an instance's entries
+/// are made.
+pub(super) type Methods = HashMap<String, Arc<dyn IndexMethod>>;
+
 /// \[DESIGN\] An instance's entries of one of its table's indexes. There
-/// are none until first written. Then they are a built-in index of its
-/// method in its instance's pages. Entries made by `refusing` could not be
-/// made complete, and they refuse every use.
+/// are none until first written. Then they are an index its method makes
+/// in its instance's pages (`IndexMethod::temporary_indexes`), the method
+/// its descriptor names if registered. Entries made by `refusing` could
+/// not be made complete, and they refuse every use.
 pub(super) struct Entries {
     desc: TableDesc,
     pub(super) index: IndexDesc,
     pages: Option<Arc<Pages>>,
+    method: Option<Arc<dyn IndexMethod>>,
     made: Mutex<Option<Arc<dyn Index>>>,
 }
 
 impl Entries {
-    /// None yet, of index `index` of `desc`, to be made in `pages`.
-    pub(super) fn new(desc: &TableDesc, index: &IndexDesc, pages: &Arc<Pages>) -> Entries {
-        Entries { desc: desc.clone(), index: index.clone(), pages: Some(Arc::clone(pages)), made: Mutex::default() }
+    /// None yet of `index` of `desc`, made in `pages` by its method among
+    /// `methods`.
+    pub(super) fn new(desc: &TableDesc, index: &IndexDesc, pages: &Arc<Pages>, methods: &Methods) -> Entries {
+        let method = methods.get(&index.method).cloned();
+        Entries { desc: desc.clone(), index: index.clone(), pages: Some(Arc::clone(pages)), method, made: Mutex::default() }
     }
 
     /// Entries that refuse every use.
     pub(super) fn refusing(desc: &TableDesc, index: &IndexDesc) -> Entries {
-        Entries { desc: desc.clone(), index: index.clone(), pages: None, made: Mutex::default() }
+        Entries { desc: desc.clone(), index: index.clone(), pages: None, method: None, made: Mutex::default() }
     }
 
     /// The entries, if they are made.
@@ -443,8 +451,10 @@ impl Entries {
         )
     }
 
-    /// The entries, made in the instance's pages if they are not. They are
-    /// of the index's method if it is a built-in one, else of a B-link tree.
+    /// The entries, made in the instance's pages if they are not, by the
+    /// index's method if it serves a temporary table. Else they are a B-link
+    /// tree's, as of a UNIQUE constraint's index of a method that does not,
+    /// the one such index of a temporary table (`db/indexes.rs`).
     ///
     /// # Errors
     ///
@@ -452,36 +462,27 @@ impl Entries {
     /// the method as they are made.
     fn make(&self) -> Result<Arc<dyn Index>> {
         let Some(pages) = &self.pages else { return Err(self.refused()) };
-        let mut made = lock_builtin(&self.made);
-        if let Some(entries) = made.as_ref() {
-            return Ok(Arc::clone(entries));
+        if let Some(entries) = self.made() {
+            return Ok(entries);
         }
         let types = self.index.key_types(&self.desc).ok_or_else(|| api(format!("[DESIGN] index {} names no column", self.index.name)))?;
-        let on = (&self.desc, &self.index);
         let (pool, file) = pages.file()?;
-        let entries: Arc<dyn Index> = match self.index.method.as_str() {
-            HASH_METHOD => Arc::from(HashMethod::new(pool, file).create_on(&types, on)?),
-            RTREE_METHOD => Arc::from(RTreeMethod::new(pool, file).create_on(&types, on)?),
-            DISKANN_METHOD => Arc::from(DiskAnnMethod::new(pool, file).create_on(&types, on)?),
-            HNSW_METHOD => Arc::from(HnswMethod::new(pool, file).create_on(&types, on)?),
-            IVF_METHOD => Arc::from(IvfMethod::new(pool, file).create_on(&types, on)?),
-            FULLTEXT_METHOD => {
-                // Its documents' places are sorted in the database's work areas
-                // (RULES.md D38, D86).
-                let method =
-                    FullTextMethod::with_work(pool, file, Arc::clone(&pages.place.work)).with_rankings(Arc::clone(&pages.place.rankings));
-                Arc::from(method.create_on(&types, on)?)
-            }
-            JSON_METHOD => Arc::from(JsonMethod::new(pool, file).create_on(&types, on)?),
-            // It is given no budget, so it is read of its tree alone, in the
-            // instance's pages (RULES.md D49).
-            ADJACENCY_METHOD => Arc::from(AdjacencyMethod::new(pool, file).create_on(&types, on)?),
-            LABELS_METHOD => Arc::from(LabelsMethod::new(pool, file).create_on(&types, on)?),
-            REACHABILITY_METHOD => Arc::from(ReachabilityMethod::new(pool, file).create_on(&types, on)?),
-            _ => Arc::from(BTreeMethod::new(pool, file).create_on(&types, on)?),
+        let at = InstancePages { pool, file, work: Arc::clone(&pages.place.work), rankings: Arc::clone(&pages.place.rankings) };
+        let on = (&self.desc, &self.index);
+        // Made with no lock held, as a program's method may make them
+        // (RULES.md R-ERR-4). Of two made at once, the first is kept.
+        let entries: Arc<dyn Index> = match self.method.as_deref().and_then(IndexMethod::temporary_indexes) {
+            Some(method) => Arc::from(method.create_in(&at, &types, on)?),
+            None => Arc::from(BTreeMethod::new(Arc::clone(&at.pool), at.file).create_on(&types, on)?),
         };
-        *made = Some(Arc::clone(&entries));
-        Ok(entries)
+        let kept = {
+            let mut made = lock_builtin(&self.made);
+            Arc::clone(made.get_or_insert_with(|| Arc::clone(&entries)))
+        };
+        if !Arc::ptr_eq(&kept, &entries) {
+            entries.discard();
+        }
+        Ok(kept)
     }
 
     /// The entries, if made. Refusing entries give their refusal.
@@ -523,8 +524,14 @@ impl Adjacency for Entries {
 }
 
 impl Index for Entries {
+    /// Itself, of entries whose index gives an adjacency, made as one is
+    /// asked for; of entries that cannot be made, itself too, each step
+    /// refused if they refuse every use, as only an adjacency index's
+    /// entries are asked for one (`binder/graph/elements.rs`).
     fn adjacency(self: Arc<Self>) -> Option<Arc<dyn Adjacency>> {
-        (self.index.method == ADJACENCY_METHOD).then_some(self)
+        let Ok(made) = self.make() else { return Some(self) };
+        made.adjacency()?;
+        Some(self)
     }
     /// Those of the entries made, if they are. Else there are none, and the
     /// table is read.
@@ -551,22 +558,16 @@ impl Index for Entries {
     ) -> Result<Option<index::NeighbourEntries>> {
         self.read()?.map_or(Ok(None), |entries| entries.approximate(query, budget, filter))
     }
+    /// The projection of the index made, or, before it is, the one its
+    /// method declares it would make, so a prepared reader sees one
+    /// contract either way (D49, D85). A B-link tree's, as an index of a
+    /// method that serves no temporary table is, has none.
     fn key_projection(&self) -> Option<Arc<dyn KeyProjection>> {
-        if index::vector::is_vector_method(&self.index.method) {
-            return Some(index::vector::projection());
+        if let Some(made) = self.made() {
+            return made.key_projection();
         }
-        if self.index.method == FULLTEXT_METHOD {
-            // The projection of the index made of this descriptor (RULES.md
-            // D86). A descriptor it refuses makes no index either.
-            return FullTextMethod::projection(&self.index).ok();
-        }
-        if self.index.method == JSON_METHOD {
-            return Some(JsonMethod::projection());
-        }
-        if self.index.method != RTREE_METHOD {
-            return None;
-        }
-        RTreeMethod::projection(&self.index.key_types(&self.desc)?)
+        let method = self.method.as_deref().and_then(IndexMethod::temporary_indexes)?;
+        method.key_projection_of(&self.index.key_types(&self.desc)?, (&self.desc, &self.index))
     }
     fn insert(&self, key: Key, row: RowId) -> Result<()> {
         self.make()?.insert(key, row)

@@ -821,7 +821,23 @@ The function and index opt in separately:
 | `Index::search` with `Probe::Predicate` | Return matching inserted `(Key, RowId)` pairs, each once. Extra candidates are allowed. Keys retain inserted values unless `Index::key_projection` declares a projection. The executor rechecks the visible row version. |
 
 Both opt-ins default to false, and their promises hold for the lifetime
-of the registered implementations. The planner recognizes calls with two
+of the registered implementations.
+
+A method declares the rest of what it can do the same way, each by a
+provided method of `IndexMethod` whose default is no. The database asks
+these and never a method's name, so a registered method is given what a
+built-in one of the same capabilities is.
+
+| API | What the method declares |
+|---|---|
+| `IndexMethod::keys_expressions` | True means CREATE INDEX may give it a key part that is an expression of the table's columns, each key holding the expression's value (RULES.md D92). |
+| `IndexMethod::holds_nulls` | True means an index of it on that many columns that is not a constraint's is given the key of every row, a null in it or not, and serves a probe of its first columns whatever the others hold (RULES.md D403). |
+| `IndexMethod::temporary_indexes` | `Some` means it makes each session's entries of a temporary table's index in that instance's pages, by `TemporaryIndexes::create_in` and `InstancePages` (RULES.md D49). Otherwise CREATE INDEX of a temporary table is refused. |
+
+A capability holds for the method's whole life. Every built-in method is
+run through the shared contract tests in the parts its capabilities
+name (`test/integration/index_contracts.rs`), which a registered method
+can copy. The planner recognizes calls with two
 arguments, one an indexed column and the other a constant or parameter,
 in either order. `Predicate::column` is the column's position in the
 index key, and `Predicate::argument` is its position in the call, 0 or

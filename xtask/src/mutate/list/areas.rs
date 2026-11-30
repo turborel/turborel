@@ -299,6 +299,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
         &super::json_index::JSON_INDEX,
         &super::expression_index::EXPRESSION_INDEX,
         &super::case_folding::CASE_FOLDING,
+        &super::index_capabilities::INDEX_CAPABILITIES,
         &super::json_table::JSON_TABLE,
         &super::fulltext::FULLTEXT,
         &super::fulltext_languages::FULLTEXT_LANGUAGES,

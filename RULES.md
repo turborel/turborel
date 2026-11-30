@@ -2529,7 +2529,12 @@ without changing how a table is found, bound or checked.
 
 Instances are never logged or recovered. Their pages live in a spill
 file, through a pool of MEMORY.WORK_BYTES (`db/temporary/pages.rs`), so
-an instance may outgrow the budget. A session is one module, so its
+an instance may outgrow the budget. An instance's entries of an index are
+made in those pages by its method, which declares it can
+(`IndexMethod::temporary_indexes`, D34): every built-in method but the XML
+methods, `inverted` and `hybrid`. CREATE INDEX of a temporary table by
+another is refused, and a UNIQUE constraint's index of one, as
+TABLES.UNIQUE_INDEX_METHOD may name, is a `btree` index. A session is one module, so its
 declared local temporary tables [§13.11] live in a schema MODULE that
 only it can see (`db/declared.rs`, D77).
 
@@ -3339,6 +3344,17 @@ through the buffer pool:
 No comparison probes the XML methods. A method can support independent
 comparisons on several key columns without a prefix of equalities
 (`IndexMethod::supports_columns`).
+
+What a method can do it declares on its contract, and the database asks
+it, never its name. Besides the probes it answers, a method declares
+whether it keys expressions (`IndexMethod::keys_expressions`, D92),
+whether an index of it that is not a constraint's holds keys with a null
+(`IndexMethod::holds_nulls`, D403), and whether it makes the entries of a
+temporary table's instance (`IndexMethod::temporary_indexes`, D49). Each
+default is the honest no, so a method a program registers, or a plug-in's
+(D226), is given only what it declares. Every built-in method is run
+through the shared contract tests with the parts its capabilities say it
+serves (`test/integration/index_contracts.rs`).
 
 Streams of a search, of nearest neighbours and of key rows keep their
 index until they close. Dropping an index removes it from new snapshots
@@ -5096,8 +5112,9 @@ redone, as it does every method's (D25).
 #### D92. An index's key part may be an expression that cannot raise, matched by its canonical form
 
 A key part of CREATE INDEX may be `( <value expression> )` \[EXTENSION\],
-written among column names in any order. Only `btree` and `hash` take
-one. The expression is bound over its table's row as a generation
+written among column names in any order. Only a method that declares it
+keys expressions (`IndexMethod::keys_expressions`, D34) takes one, as
+`btree` and `hash` do. The expression is bound over its table's row as a generation
 expression is [ISO/IEC 9075-2:2023 §11.4 SR10] (`binder/key_expression.rs`,
 `Purpose::Key`). So it reads only the table's columns, and has no
 subquery, set function, host or user value, or possibly non-deterministic
@@ -9822,7 +9839,10 @@ plug-in engine (D57).
 
 An index USING an extension's method (`bridge/index.rs`) SUPPORTS
 EQUALITY, RANGE (comparisons, prefixes, ranges and order) or NEAREST,
-as its manifest declares. Inserts and deletes, the coordinator's undo
+as its manifest declares, and EXPRESSIONS if it keys expressions of its
+table's columns (D92), each key's value given it as a column's is. Its
+indexes are not a temporary table's, as their entries are in the
+program's care, which an instance cannot drop with its pages (D49). Inserts and deletes, the coordinator's undo
 included, are kept in order and given the program BATCH at a time
 (WRITE), before any read and at a checkpoint.
 
@@ -13364,7 +13384,9 @@ search would read the whole table.
 So a B-tree index that is not unique holds every key, a null in it or
 not, and a probe of its first columns is taken whatever the others may
 hold (`db/collations.rs`, `physical/access/predicate.rs`,
-`physical/indexed.rs`). A probe still selects no null in the columns it
+`physical/indexed.rs`). The method declares it (`IndexMethod::holds_nulls`,
+D34), as `hybrid` does of its text and vector, whose parts each hold their
+own column's value, and any method may. A probe still selects no null in the columns it
 compares, as a null sorts before every value and the `Index` contract
 asks.
 
