@@ -202,7 +202,12 @@ impl Group {
         let node = &mut self.nodes[me];
         if let Some(replica) = node.replica.take() {
             replica.stop(&node.db).unwrap();
-            assert!(eventually(|| node.db.close().is_ok()), "member {me} closes");
+            let mut refused = None;
+            let closed = eventually(|| {
+                refused = node.db.close().err();
+                refused.is_none()
+            });
+            assert!(closed, "member {me} closes: {refused:?}");
         }
     }
 
