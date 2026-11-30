@@ -40,14 +40,17 @@ const DEFINITIONS: [&str; 12] = [
 /// A table filled, its INSERT of a parameter a column, the rows a round
 /// adds to it, and what makes them.
 type Filled = (&'static str, usize, fn(u64, usize) -> Lanes);
-/// The tables filled, a round at a time. The rows of a round are such that
-/// the orders take about half the bytes, the events a quarter, and the
-/// documents, items and tags the rest.
+/// The tables filled, a round at a time. The orders and events take most
+/// of a round's bytes. The documents, items and tags are fewer, as each of
+/// their rows costs far more to index, a document's words and a vector's
+/// place in its graph, than its bytes, so a round is not held up by them
+/// and the database still holds an index of each kind of a size of its
+/// own.
 const FILLED: [Filled; 5] = [
     ("INSERT INTO ORDERS VALUES (?, ?, ?, ?, ?, ?)", 32_768, rows::orders),
     ("INSERT INTO EVENTS VALUES (?, ?, ?, ?, ?, ?)", 65_536, rows::events),
-    ("INSERT INTO DOCS VALUES (?, ?, ?)", 2_048, rows::docs),
-    ("INSERT INTO ITEMS VALUES (?, ?, ?)", 1_024, rows::items),
+    ("INSERT INTO DOCS VALUES (?, ?, ?)", 256, rows::docs),
+    ("INSERT INTO ITEMS VALUES (?, ?, ?)", 128, rows::items),
     ("INSERT INTO TAGS VALUES (?, ?)", 64, rows::tags),
 ];
 /// Each filled table's key, by which a unit after a crash finds the
