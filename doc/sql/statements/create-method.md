@@ -107,7 +107,7 @@ CREATE METHOD AREA () RETURNS INTEGER FOR SHAPE RETURN 1;
 ```
 
 ```
-turborel: SQLCODE -103 (SQLSTATE 42000): method AREA of type ANN.SHAPE has a body already, routine ANN.SHAPE_AREA_1 [ISO/IEC 9075-2:2023 §11.60 SR20b] (at character 0)
+turborel: SQLCODE -103 (SQLSTATE 42000): method AREA of type ANN.SHAPE has a body already, routine ANN.SHAPE_AREA_1 [ISO/IEC 9075-2:2023 §11.60 SR20b] (at character 14)
 ```
 
 ## STANDARD

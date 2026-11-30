@@ -125,7 +125,7 @@ as the core of its verification approach (§8).
 | D44 | A running statement is canceled from another thread |
 | D45 | Protocol version 1, and prepared statements |
 | D46 | The command-line client |
-| D765 | The server program allocates through jemalloc wherever it builds, by a binding of its own over jemalloc's vendored source, and an operator may build it on mimalloc, snmalloc, rpmalloc or the system's allocator |
+| D765 | The server program allocates through jemalloc wherever it builds, by a binding of its own over jemalloc's vendored source, or else through the system's allocator |
 | D59 | Import is rows from a pluggable source, over a connection |
 | D72 | Spatial pages use R-link split stamps and R* partitioning |
 | D85 | Geometry is a type through SqlType, indexed by keys projected to its envelopes and rechecked, its calls specialized for constant operands |
@@ -977,7 +977,6 @@ crates below are the only exceptions, each listed as its crate's
 | `turborel-cli` | rpassword | a password read without its echo (D46) |
 | `turboreld` | tokio | the program's runtime and its signals (D42) |
 | `turboreld` | rpassword | a password read without its echo (D46) |
-| `turboreld` | mimalloc, snmalloc-rs, rpmalloc, each optional | an allocator an operator picks (D765) |
 | `turborel-test-support` | tokio, with the features `client` or `server` | a server for tests to connect to |
 | `turborel-test-support` | rcgen, with the feature `tls` | certificates made for each test run |
 
@@ -1019,6 +1018,9 @@ Three crates have an `examples/` directory, and none holds a demonstration.
 - `server/examples/network` measures the server's transport and protocol.
   It is a benchmark, kept apart from `bench/` because the core crate that
   holds `bench/` cannot depend on the server.
+- `server/examples/oltp` runs the transactional workloads of `bench/`
+  through the protocol, a connection for each terminal. It is kept
+  apart for the same reason.
 - `simd/examples` measures the vector kernels and the queries they run in
   (D570).
 
@@ -2929,9 +2931,11 @@ no readiness for production. It was taken on its wide use and its
 fuzzing. `turborel-aes` uses the aws-lc-rs of D26.
 
 Keys come from a `Keyring` that the host supplies, never from database
-files, or encrypting would hide nothing. The place of storage and the
-name of the key are authenticated. So data that was changed, moved or
-sealed under another key is refused (SQLCODE -916).
+files, or encrypting would hide nothing. The name of the key is
+authenticated, and of a page so is its place in its file. So a page that
+was changed, moved or sealed under another key is refused (SQLCODE
+-916), and other data that was changed or sealed under another key is
+refused the same way. Only a page's place is authenticated.
 
 Tables share one data file whose pages keep their slots whatever their
 encoded length, so the engine seals table data, not the pager. Sealed
@@ -2976,8 +2980,13 @@ restarted as the policy says. Plug-ins add jobs through
 `Database::add_job`, and a layer that knows no database asks through a
 weak `JobAsker`.
 
-A database's threads are all joined before its files and lock are
-released. No job drops its database last, so the lock is free when the
+A database's threads are joined before its files and lock are
+released, but for two kinds that hold nothing of it. A thread reading a
+plug-in process's pipe, or handing its events on, is never joined, so
+one blocked by a pipe a process's own child holds open never holds up
+the database (`threads/pipes.rs`). An executor worker numbered past
+EXECUTOR.WORKERS, once the setting is lowered, drops its own handle and
+ends detached, holding the pool's board alone (`threads/pool.rs`). No job drops its database last, so the lock is free when the
 program's last handle drops. A job's turn refuses a thread that already
 holds one (R-ERR-4). INFORMATION_SCHEMA.JOBS shows the database's owner
 each job, whether a thread of its own runs it, and how often it ran.
@@ -3132,8 +3141,14 @@ a change copies, edits and publishes the snapshot. So schema changes and
 queries never wait for each other, and no lock cycle can form through the
 definitions.
 
-A writer whose snapshot predates a change to its table is refused
-(SQLCODE -911). A plug-in that calls into its own session is refused
+A change that gives a table new storage, ALTER TABLE or TRUNCATE
+TABLE, refuses a statement that reads or writes the table after it
+(SQLCODE -911). A statement begun under the older storage is refused
+and undone. A transaction whose snapshot predates the change is refused
+too, reader or writer, since its snapshot does not see the rows copied
+there. A transaction that wrote a table to which an index is then
+added can neither go on nor commit, and is refused at its next
+statement or its commit. A plug-in that calls into its own session is refused
 (SQLCODE -910). `Database::create_index` on a versioned table waits for
 no transaction.
 
@@ -3159,7 +3174,9 @@ and writers never block each other, and writers meet only on the same
 row. A row's second writer waits for the first to end (D28), and goes on
 if the first rolled back. If the first committed, a transaction that
 reads at one snapshot is refused (SQLCODE -911), and its commit checks
-that nothing it read has changed.
+that nothing it read has changed. That check is the validation phase of
+Kung and Robinson, "On Optimistic Methods for Concurrency Control", ACM
+TODS 6(2), 1981, made at the commit timestamp.
 
 Commit is atomic across engines. Each engine validates at the commit
 timestamp and then commits at it. The built-in engines commit with one
@@ -3168,8 +3185,9 @@ released (D440). The locks go before the commit record's sync, and
 snapshots read only commits made durable (D441). A commit returns only
 once every commit up to it is durable, so its session's next snapshot
 counts it. A transaction that wrote nothing commits at its snapshot,
-unchecked. Its end collects only the tables whose versions await
-collection, since it leaves no garbage of its own.
+unchecked. Its end collects nothing and notes no table for
+maintenance, since it leaves no garbage of its own. A read that makes
+maintenance wanted is told of by the table's engine (D1212).
 
 Below SERIALIZABLE [ISO/IEC 9075:1992 §4.28, §14.1 GR5], a transaction
 reads at one snapshot (REPEATABLE READ), or at a new one for each
@@ -3214,7 +3232,13 @@ Below every engine, log and index sit these:
 - a buffer pool with pluggable eviction;
 - an encoding pipeline;
 - pluggable hash functions, XXH3 for checksums and hash tables and the
-  CRCs for checksums (D460).
+  CRCs for checksums (D460);
+- shadow files, whose writes reach the file only a batch at a time, at
+  a commit, so after a crash a file holds what the last commit left
+  (`disk/shadow.rs`). Each write goes to a side file of checksummed
+  blocks beside it, a page written back whole held as one block (D471),
+  and the row store's file is shadowed so the log can be truncated
+  behind a checkpoint (D25).
 
 None knows what is above it, so each layer can be tested, fault-injected
 and benchmarked alone. Turborel never maps a file into memory, since that
@@ -3827,7 +3851,8 @@ since the end can land between the wait for it and the read
 
 The core reaches the server through the extension point
 `ServedConnections`. The other extension points are
-`auth::Authenticator`, `transport::Listener` and `server::Protocol`.
+`auth::Authenticator`, `transport::Listener`, the `transport::Transport`
+each connection a listener accepts is, and `server::Protocol`.
 
 TLS (D26) runs on one port with cleartext, and the first byte tells them
 apart (RFC 8446 §5.1). SERVER.TLS is OFF, ON or REQUIRED. Certificates
@@ -4064,7 +4089,7 @@ server's, here with the features rt and signal alone. rpassword 7.5.4
 (Apache-2.0) reads terminal input without its echo on Unix and Windows.
 It is small enough to review, and has been maintained since 2015.
 
-#### D765. The server program allocates through jemalloc wherever it builds, by a binding of its own over jemalloc's vendored source, and an operator may build it on mimalloc, snmalloc, rpmalloc or the system's allocator
+#### D765. The server program allocates through jemalloc wherever it builds, by a binding of its own over jemalloc's vendored source, or else through the system's allocator
 
 `turboreld` allocates through jemalloc by default, by its feature
 `jemalloc`, on every target where jemalloc builds. An analytical server
@@ -4143,39 +4168,27 @@ It has that crate's lints, which are the workspace's but for allowing
 unsafe code, and for denying an unsafe operation outside a block or a
 block without its comment.
 
-An operator may build the program on another allocator, with one of the
-features `mimalloc`, `snmalloc` or `rpmalloc`, which takes jemalloc's
-place. Or the operator may build it on the system's allocator with
-`--no-default-features`. The three exclude each other, and `main.rs`
-refuses to compile with two.
+An operator may build the program on the system's allocator instead,
+with `--no-default-features`. No other allocator is offered, as each
+would be one more C or C++ build to keep working on every platform.
 
 Only the program's binary sets an allocator. The library crates,
 `turborel` and `turborel-server` among them, leave the choice to whoever
 links them. The test binaries run on the system's allocator, though the
 program they start runs as it was built. `cargo xtask verify` builds the
-program once for each feature an operator may pick. So CI shows each one
-building on Linux, macOS and Windows, and none is found broken only when
-an operator picks it.
+program on jemalloc and on the system's allocator. So CI shows each
+building on Linux, macOS and Windows, and neither is found broken only
+when an operator picks it.
 
 An allocator only makes allocation cheaper. The core cuts its own
 allocations in the paths that make them, and every build gains from that
 work.
 
-R-SAFE-4 records four dependencies, each in `turboreld` alone and none in
-a library crate.
-
-- jemalloc 5.4.0 (BSD-2-Clause) is the default. It is vendored and
-  reviewed as the source in the tree, and bound by Turborel's own code.
-- mimalloc 0.1.52 (MIT), with libmimalloc-sys 0.1.49, builds mimalloc's C
-  sources with cc.
-- snmalloc-rs 0.7.6 (MIT), with snmalloc-sys 0.7.6, builds snmalloc's C++
-  with cc, without CMake (its feature `build_cc`).
-- rpmalloc 0.2.2 (MIT or Apache-2.0), with rpmalloc-sys 0.2.3, builds
-  rpmalloc's C with cc.
-
-The last three are optional, and each declares its `GlobalAlloc` once in
-its own crate. So does `turborel-jemalloc`, and the program's
-`#[global_allocator]` static is safe code whichever is chosen.
+R-SAFE-4 records one dependency, in `turboreld` alone and in no library
+crate. jemalloc 5.4.0 (BSD-2-Clause) is vendored and reviewed as the
+source in the tree, and bound by Turborel's own code. Its `GlobalAlloc`
+is declared once in `turborel-jemalloc`, so the program's
+`#[global_allocator]` static is safe code.
 
 #### D59. Import is rows from a pluggable source, over a connection
 
@@ -7411,6 +7424,14 @@ named [§5.1.41 Description 4] (`geometry/routines/geodetic.rs`). A
 segment is the shortest geodesic between its points. A form without a
 unit measures in the coordinates, as the indexes bound them.
 
+Two tolerances are [DESIGN]. ST_DistanceToPoint takes a point within 1
+mm of a curve on the ellipsoid to lie on it (`ON_CURVE_METRES`), far
+below any survey's precision and far above the rounding of the geodesic
+problems. A latitude up to 1e-9 degrees past a pole is read as the pole
+(`POLE_SLACK`, `spatial/srs/geodetic.rs`), since an angular unit's factor
+is rounded and 90 stored degrees can read a few units in the last place
+past 90.
+
 #### D123. SQL/MM Spatial's types beside the geometry types are built-in kinds, ordered as their clauses declare
 
 This extends D53, D120 and D122.
@@ -10081,11 +10102,7 @@ on nothing (D3). A benchmark that needs the server and the client cannot
 be among them without a dependency the core must not have. So the
 network benchmark is an example of the server's crate,
 `server/examples/network/`, on `bench/harness.rs` like every other
-(R-BENCH-1). `cargo xtask bench network` runs it optimized, and keeps and
-compares its results as it does the others' (`xtask/src/bench.rs`,
-`SERVED`). It runs over loopback TCP, a Unix socket and TLS, against
-servers in its own process on runtimes of their own, over in-memory
-databases.
+(R-BENCH-1).
 
 #### D240. A completion carries the server's time for its statement, and the waits it can measure for free
 
@@ -11839,8 +11856,8 @@ branch-free.
 
 The encoder sets bit 0x80 of the chunk's first byte (`alp::FACTORED`),
 which is above every exponent, and writes f after it. The chunk's format
-is version 1. A chunk without the bit is read by division by 10^e, so
-every chunk of format 1 reads as it was written.
+is version 1. Every chunk is written with the bit, so a chunk without
+it is malformed and refused (SQLCODE -916, `engine/columns/alp.rs`).
 
 #### D354. A batch keeps nulls as bitmaps, rows as selections, datetimes and truth values as vectors, its primitives in kernels
 
@@ -12049,11 +12066,11 @@ splits by another hash. Two runs of a statement alike in one database
 draw the same seeds, so a spilled operator gives its rows in the same
 order each time.
 
-A hash join's partition mixes its keys' hash, SipHash
-keyed by the database's seed, with the drawn word by MurmurHash3's
-finalizer (`crate::hash::murmur::fmix64`). The seed is the database's,
-drawn at random as it opens, so no client knows which keys share a
-partition.
+A hash join's partition is of bits of its keys' hash, XXH3-64 by the
+database's seed as the join's table hashes them (D389), hashed again by
+XXH3's path for one word, seeded by the word drawn
+(`exec/join/partitioned.rs`). The seed is the database's, drawn at
+random as it opens, so no client knows which keys share a partition.
 
 #### D358. A grouping or DISTINCT of the column store runs in parallel by morsels of its frozen groups
 
@@ -12809,7 +12826,12 @@ instructions write them too (D354). The contract tests hold it to the
 portable loop. Any other column is written a value at a time (D364).
 
 A sort held in memory looks for a cancel (D44) before it sorts, and
-every `SORT_RUN_ROWS` rows or each batch as it gives them. It looks too
+every `SORT_RUN_ROWS` rows or each batch as it gives them. That count,
+1,024, is derived from the two costs it weighs. A look is a few atomic
+reads, about as dear as giving one held row, so looks once in 1,024 rows
+add under a thousandth to the rows' cost. A cancel then waits at most
+for 1,024 rows given, a few microseconds. Neither cost depends on the
+workload, so it is no setting. It looks too
 at the first row each window of its statement asks for, so a cursor
 fetching a row at a time is looked at in every fetch. A cancel counts
 within the fetch it lands in alone, and one landing in a fetch that did
@@ -13883,7 +13905,10 @@ The semantics hold for these reasons.
 - The stamping ends before the gate opens. So a checkpoint's image
   holds stamps, or the versions of open transactions, which recovery
   resolves by the log. A version that cannot be stamped is stamped by a
-  later collection, and its slot is kept until then.
+  later collection, and its slot is kept until then. A commit whose
+  changes could not be read back, its list of rows lost, is never
+  stamped, and its slot is kept for good, so its versions read as
+  committed through it (`engine/rows/mvcc/stamps.rs`).
 - Constraints, triggers, history tables, replication, DDL and recovery
   read versions only through who made them, so the slots do not touch
   them.
@@ -13896,7 +13921,9 @@ row would take one commit per sync.
 
 So a commit writes its commit record, makes its changes committed in
 every engine, releases its locks and stamps its versions, and only then
-syncs the record (`txn/end.rs`). The clock keeps a second watermark
+syncs the record (`txn/end.rs`), as DeWitt and others release locks
+early in "Implementation Techniques for Main Memory Database Systems"
+(SIGMOD 1984). The clock keeps a second watermark
 beside the stable timestamp, the durable timestamp, below which every
 commit has ended and has its record synced or needs no sync
 (`txn/clock.rs`). Snapshots are taken at it, and the horizon is bounded
@@ -14522,6 +14549,9 @@ transaction adding to that row wait the whole of it.
 
 So such an UPDATE reserves its increment instead (`db/escrow.rs`,
 `txn/escrow.rs`), where TRANSACTION.ESCROW is ON, as it is by default.
+This is the escrow method of O'Neil, "The Escrow Transactional Method",
+ACM TODS 11(4), 1986, whose reservation keeps a sum within its bounds
+whatever order the transactions holding it end in.
 Its transaction applies its reservations as it commits, before its
 commit record, each row's as one ordinary write of the row over its
 newest version. A crash before then loses only what was never
@@ -14533,7 +14563,8 @@ It applies only where nothing could see a sum before it is applied:
 - Every SET item adds to or subtracts from an exact numeric column a
   value that reads no row, table, routine or sequence.
 - The condition reads no table and none of those columns.
-- The table's engine keeps versions. It is not typed or partitioned and
+- The table's engine controls its own concurrency, as multi-versioning
+  does, not the coordinator's table locks. It is not typed or partitioned and
   has no trigger, delta table, view check, portion, generated column,
   CHECK or assertion.
 - No key, index or domain names the column.
@@ -14980,8 +15011,10 @@ once committed before every snapshot (D31). A load through the tree
 writes each row twice, and reads it back between. So a load (D532) into
 a column store table that holds no row past its last group as it begins
 may write each batch straight as a group, sorted, with its filters and
-sketches, as a freeze writes one (`engine/rows/frozen/stamped.rs`). Its
-rows are logged as any others (D530). A batch is of
+sketches, as a freeze writes one (`engine/rows/frozen/stamped.rs`). A
+group written to a segment is logged as one record, GROUP_LOADED, in
+place of its rows (D1146). One too large for a block of the log goes to
+pages, and its rows are logged as any others (D530). A batch is of
 COLUMNSTORE.GROUP_ROWS rows, of an INSERT, or a copy's execution. A copy
 takes its executions a group's rows at a time once its load writes
 groups, so each group is whole (`Session::load_rows`).
@@ -21580,7 +21613,10 @@ at a 64th of MEMORY.BUDGET_BYTES (`BUDGET_SHARE`). That is 16 MiB of the
 default budget of 1 GiB (`HEADER_CACHE_BYTES`), and a database given
 more memory holds the headers of as much more data. A value of 0 or
 more is the bound in bytes. What the cache holds is reserved of the
-budget (D38).
+budget (D38). A header is counted by the bytes it takes in memory, its
+structures, its zones' bounds, its columns' lengths lanes, its imprint
+edges' values, its sketches and its tables of symbols, each table once
+(`Group::bytes`).
 
 #### D1091. A frozen row read by its id reads the one chunk of each column asked for
 
@@ -21646,12 +21682,6 @@ truncated is a new table with no such page.
 Statistics are advice, so no failure of them fails a table. A page that
 is empty, that cannot be opened, or that is not what was saved is read
 as no statistics, and the table gathers them again.
-
-The statistics page is one word of the meta page. A meta page that ends
-at the large objects' tree is read as naming none, and has its
-statistics saved at its next checkpoint. A build that knows only that
-shorter meta page refuses the longer one as not a table's of its format
-(SQLCODE -916), and does not misread it. Formats stay 1.
 
 #### D1094. A chunk whose page passed through no encoding is read in the pool by each run, and is not copied out of it
 
@@ -28850,10 +28880,10 @@ column's chunks (`Zone::table`), one table shared by them. Whatever
 opens a chunk holds its zone and parses the chunk by it
 (`Chunk::parse_of`). A chunk that says its group holds its table, in a
 group that holds none, is refused with SQLCODE -916 and never decoded
-by another table. No writer makes a chunk with a table of its own, but a
-reader reads one by its own table though its group holds one, so a group
-may mix the two. A table that no
-chunk is coded by is read and never used.
+by another table. Every chunk coded by symbols is coded by its group's
+table and says so, and one whose first byte does not is refused with
+SQLCODE -916 too (`engine/columns/fsst.rs`). A table that no chunk is
+coded by is read and never used.
 
 A group holds a column's table only if one of the column's chunks ended
 coded by it. The writer asks that of the column's fields after their
@@ -28899,11 +28929,8 @@ hybrid, and the table counted once in memory and once in a column's
 bytes. A header cut anywhere in its tables, or with a bit of no
 section, a table of a column it has not or a table not the bytes it
 says, is refused. A LIKE, comparisons and whole reads give the same rows
-of a group coded by its table, of a group whose chunks each hold their
-own table, and of a group with no table in its header. Formats change
-in place while their numbers stay 1, so chunks and headers with tables
-of their own are made by a writer that tests alone compile
-(`engine/columns/group/before.rs`). Integration tests freeze a table,
+of a group coded by its table and of a group with no table in its
+header. Integration tests freeze a table,
 back it up and restore it, and end a database without a checkpoint and
 recover it. After each they judge a LIKE and a comparison on codes and
 compare the rows with a row store's.
@@ -30760,7 +30787,7 @@ file under a target's directory is a module of that target.
 | R-ERR-1 | Production code **shall not** panic. It uses no `unwrap`, `expect`, `panic!`, `unreachable!`, `todo!`, `unimplemented!`, indexing, slicing or `process::exit`. | clippy restriction lints |
 | R-ERR-2 | Every failure **shall** be a `SqlError` with a SQLCODE and a message in plain words. In source a message begins with the rule it breaks, as `"[X3.135-1986 §8.3 SR6] ..."`, and the error keeps that rule apart as its `rule`. Where no standard governs, the message begins with `[DESIGN]` or `[EXTENSION]`, which the error drops. A decision the source cites, as `RULES.md D57: ` before the text or ` (RULES.md D18)` within it, is for the source's reader, and the error drops it too, so no message shows one (`error::without_decisions`). Format errors name tokens instead (D24). | review; `error.rs` tests |
 | R-ERR-3 | No `Result` **shall** be silently discarded. A `let _ = fallible()` needs a comment on why the error cannot matter. | `unused_must_use`; review |
-| R-ERR-4 | A `RefCell` borrow or a lock guard **shall** be scoped to the block that needs it, and never held across a plug-in call or any call that could take it again. A poisoned lock is reported as SQLCODE -910, never unwrapped. | review |
+| R-ERR-4 | A `RefCell` borrow or a lock guard **shall** be scoped to the block that needs it, and never held across a plug-in call or any call that could take it again. A poisoned lock is reported as SQLCODE -910, never unwrapped. There are two exceptions. The replication driver calls a replication or archive host plug-in's parts under its core lock, as it calls its built-in parts, the call's timeout bounding the time the lock is held and the plug-in's death stopping the node (D270). `sync::lock_builtin` takes a mutex no plug-in code runs under, so no plug-in's panic can poison it, and uses the data of one poisoned anyway, for methods whose signature cannot report an error. | review |
 | R-ERR-5 | A failed statement **shall** leave no effect [X3.135-1986 §3.3]. Its writes go through the transaction coordinator's undo. | tests |
 
 ### R-NUM: arithmetic and conversions
@@ -30807,7 +30834,7 @@ file under a target's directory is a module of that target.
 | R-TEST-2 | Tests **shall** derive from requirements, not from code. They cover the normal range, boundaries included, and robustness, with invalid inputs and the exact SQLCODE expected. | review |
 | R-TEST-3 | A test's name **shall** say the behavior checked. An integration test's name may end in its clause, as `fetch_targets_8_6`. | review |
 | R-TEST-4 | Tests may `unwrap`, index and panic, since a panic is a failure. Every other rule applies. | lints |
-| R-TEST-5 | Tests **shall** be deterministic and independent. No test reads a clock, uses randomness, reaches a network beyond loopback (the server's tests, D42) or depends on the order tests run in, and each builds its own `Database`. A case generator uses a fixed seed, so every run makes the same cases (`test/integration/random_queries.rs`). | review |
+| R-TEST-5 | Tests **shall** be deterministic and independent. No test reads a clock, uses randomness, reaches a network beyond loopback (the server's tests, D42) or depends on the order tests run in, and each builds its own `Database`. A case generator uses a fixed seed, so every run makes the same cases (`test/integration/random_queries.rs`). A test that shows a call does not block may run it on a thread of its own and wait a bounded time for its answer, as by `recv_timeout`. The bound only turns a hang into a failure, so whether the test passes never depends on the clock. | review |
 | R-TEST-7 | Every fixed defect **shall** get a regression test that fails without the fix, and its doc comment says so. | review |
 | R-TEST-8 | New decisions of two or more conditions **shall** have tests showing MC/DC, naming the condition pairs in doc comments. | review |
 | R-TEST-9 | Tests **should** be mutation-checked periodically. `cargo xtask mutate [NAME]` applies in turn each mutation in `xtask/src/mutate/list.rs` and its submodules, which names its package, its file, a snippet occurring once there, the replacement and the tests that must fail. It runs those tests, restores the file, and reports each mutation not caught and each named test that passed. Run it when changing a mechanism the list breaks, and add a mutation for a new mechanism. | `cargo xtask mutate`, periodically; `verify` checks that each mutation still applies |
@@ -30859,6 +30886,7 @@ matters for Rust's short-circuit `&&` and `||`.
 | R-DEV-3 | These deviations are permanent, each with its reason in code: printing in the command-line programs (`xtask`, `turboreld`, `turborel` and the test support crate's tools in `support/src/bin/`); the allowances of test code (R-TEST-4) and of benchmark code (`bench/` and the benchmarks in `server/examples/` and `simd/examples/`); `as` in the two float roundings std lacks (`value::round_to_single`, `value::decimal::nearest_f64`); and `Code::sqlcode`, an enum whose discriminant is its SQLCODE. | lints |
 | R-DEV-4 | Production code **should** use `#[expect]`, not `#[allow]`, so that an unneeded deviation fails the build. | review |
 | R-DEV-5 | A condition may consume input if it is one call, alone or under `!`, whose only effect is to consume the input decided on. The calls are the parser's `accept_*`, `pop_front`, `pop` and `Option::take` (D16). Such a call never stands inside `&&`, `\|\|` or a match guard. | review |
+| R-DEV-6 | The core crate's feature `test-hooks` **shall** add only what a test waits on in place of a background thread, as `Database::flush_events` and the condition a plug-in's sink of events tells as it ends a batch (`plugin/bridge/process.rs`). Only `turborel-test-support` turns it on, and no program's build does, so it changes nothing the database does. A counter the database keeps among others of its kind stays public with them, though tests are what read it, as `PoolCounts::held_waits` does among the buffer pool's counts, since a feature over one field of a public struct would split its type between builds. | review |
 
 ---
 
@@ -30866,7 +30894,7 @@ matters for Rust's short-circuit `&&` and `||`.
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-PROC-1 | `cargo xtask verify` **shall** pass before every commit. It checks the format, the lints and their baselines, the docs, file length, traceability, citations of TODO.md, merge conflict markers in sources and documents, threads, and the features SQL_FEATURES claims. It builds the server program on each allocator an operator may choose (D765), and runs every test. `--coverage` adds coverage. | pre-commit hook; CI |
+| R-PROC-1 | `cargo xtask verify` **shall** pass before every commit. It checks the format, the lints and their baselines, the docs, file length, traceability, citations of TODO.md, merge conflict markers in sources and documents, threads, and the features SQL_FEATURES claims. It builds the server program on jemalloc and on the system's allocator (D765), and runs every test. `--coverage` adds coverage. | pre-commit hook; CI |
 | R-PROC-2 | Every change **shall** be reviewed against the checklist below. | review |
 | R-PROC-3 | Commits **should** be small and single-purpose, in CONTRIBUTING.md's form (`area: summary`, then why), citing the rules applied or changed. | review |
 | R-PROC-4 | A change of a threshold **shall** change RULES.md, `clippy.toml` and `xtask` together. | review |

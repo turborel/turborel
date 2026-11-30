@@ -265,7 +265,7 @@ pub(super) fn declared(defaults: TableOptions) -> Vec<TableOption> {
         TableOption::new(
             (OUT_OF_LINE, Kind::Integer { min: 0, max: 1_i128 << 30_i32 }, whole(defaults.out_of_line.unwrap_or(0))),
             Rebuild::Yes,
-            "Values of varying width longer than this, in bytes, are kept out of their row's record; 0 for a quarter of a page.",
+            "Values of varying width longer than this, in bytes, are kept out of their row's record. Zero means a quarter of a page.",
         ),
         TableOption::new(
             (SAMPLE, Kind::Integer { min: 1, max: 1_000_000 }, whole(stats.sampling.values)),
@@ -318,7 +318,7 @@ fn columns_declared(cols: Columns) -> Vec<TableOption> {
         columns_option(
             FREEZE_ROWS,
             (0, i128::from(i64::MAX), whole(cols.freeze_rows)),
-            "The rows committed past the last group after which a table of the column store freezes them; 0 for COLUMNSTORE.GROUP_ROWS.",
+            "The rows committed past the last group after which a table of the column store freezes them. Zero means COLUMNSTORE.GROUP_ROWS.",
         ),
         columns_option(
             FREEZE_DELAY,
@@ -328,7 +328,7 @@ fn columns_declared(cols: Columns) -> Vec<TableOption> {
         TableOption::new(
             (REWRITE_FRACTION, Kind::Number { min: 0.0_f64, max: 1.0_f64 }, Value::Approx(cols.rewrite_fraction)),
             Rebuild::No,
-            "The share of a frozen group's rows changed, deleted or added to, past which a table of the column store writes the group again with them; 0 for never.",
+            "The share of a frozen group's rows changed, deleted or added to, past which a table of the column store writes the group again with them. Zero means never.",
         ),
         TableOption::new(
             (COMPRESSION, Kind::Choice(COMPRESSIONS), Value::Char(if cols.compress { AUTO } else { NONE }.into())),

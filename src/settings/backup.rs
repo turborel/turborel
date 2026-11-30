@@ -59,7 +59,7 @@ pub(super) fn definitions() -> [Definition; 7] {
         ),
         defined(
             ("ARCHIVE.RETENTION_SECONDS", Kind::Integer { min: 0, max: MOST }, whole(0)),
-            "The seconds an archived segment is kept, 0 for ever. An older one is removed once the newest backup no longer needs its records.",
+            "The seconds an archived segment is kept. Zero means for ever. An older one is removed once the newest backup no longer needs its records.",
         ),
         defined(
             ("ARCHIVE.SEGMENT_BYTES", Kind::Integer { min: 1, max: MOST }, whole(DEFAULT_SEGMENT_BYTES)),
@@ -67,7 +67,7 @@ pub(super) fn definitions() -> [Definition; 7] {
         ),
         defined(
             ("ARCHIVE.TIMEOUT_MS", Kind::Integer { min: 0, max: MOST }, whole(DEFAULT_TIMEOUT_MS)),
-            "The most milliseconds a durable record waits to be archived, whatever ARCHIVE.SEGMENT_BYTES says; 0 archives every record as soon as the archiver runs.",
+            "The most milliseconds a durable record waits to be archived, whatever ARCHIVE.SEGMENT_BYTES says. Zero archives every record as soon as the archiver runs.",
         ),
         defined(
             ("ARCHIVE.TIMELINE", Kind::Integer { min: 1, max: i128::from(u32::MAX) }, whole(1)),

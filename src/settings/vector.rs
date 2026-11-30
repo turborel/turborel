@@ -46,12 +46,12 @@ pub(super) fn vector() -> [Definition; 5] {
         defined(
             ("VECTOR.SEARCH_LIST", Kind::Integer { min: 0, max: MOST_SEARCH_LIST }, whole(0)),
             SESSION,
-            "The candidates an approximate search keeps, HNSW's ef and DiskANN's L, unless the query names its own; 0 for each index's own.",
+            "The candidates an approximate search keeps, HNSW's ef and DiskANN's L, unless the query names its own. Zero means each index's own.",
         ),
         defined(
             ("VECTOR.BEAM_WIDTH", Kind::Integer { min: 0, max: MOST_BEAM_WIDTH }, whole(0)),
             SESSION,
-            "The nodes whose neighbors a DiskANN search reads together each hop, unless the query names its own; 0 for each index's own.",
+            "The nodes whose neighbors a DiskANN search reads together each hop, unless the query names its own. Zero means each index's own.",
         ),
         defined(
             (BUILD_MEMORY_BYTES, Kind::Integer { min: LEAST_BUILD_MEMORY, max: i128::from(i64::MAX) }, whole(BUILD_MEMORY)),

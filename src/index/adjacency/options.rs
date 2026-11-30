@@ -182,7 +182,7 @@ pub fn options() -> Vec<TableOption> {
                 bytes_value(DEFAULT_CSR_BYTES),
             ),
             Rebuild::No,
-            "The most bytes of the memory budget its compacted adjacency holds; 0 for none, the edges then read from the index alone.",
+            "The most bytes of the memory budget its compacted adjacency holds. Zero means none, the edges then read from the index alone.",
         ),
     ]
 }

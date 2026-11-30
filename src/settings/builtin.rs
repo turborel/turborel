@@ -208,7 +208,7 @@ pub(super) fn builtin() -> Vec<Definition> {
     all.push(defined(
         ("FILES.MAX_OPEN", Kind::Integer { min: 0, max: i128::from(u32::MAX) }, whole(i128::try_from(crate::files::DEFAULT_MAX_OPEN).unwrap_or(512))),
         DATABASE,
-        "The most files of the database open at once, 0 for no limit. Past it the one used least recently is closed (one with writes not yet synced last, and synced first), and opened again as it is next used.",
+        "The most files of the database open at once. Zero means no limit. Past it the one used least recently is closed (one with writes not yet synced last, and synced first), and opened again as it is next used.",
     ));
     all.push(defined(
         ("DIAGNOSTICS.LEVEL", Kind::Choice(&crate::diagnostics::Level::WORDS), text("INFO")),
@@ -334,7 +334,7 @@ fn read_ahead() -> Definition {
     defined(
         ("STORAGE.READ_AHEAD_PAGES", Kind::Integer { min: 0, max: i128::from(u32::MAX) }, count(crate::disk::buffer::READ_AHEAD_PAGES)),
         DATABASE,
-        "The pages a scan of a table of the built-in stores, or of a B-tree index, has read ahead of it at once, at most an eighth of the buffer pool's pages. They are read by the database's job turborel-read-ahead while the scan goes on, each run of them in one read of the file; 0 for none. A change holds at once, a scan under way included.",
+        "The pages a scan of a table of the built-in stores, or of a B-tree index, has read ahead of it at once, at most an eighth of the buffer pool's pages. They are read by the database's job turborel-read-ahead while the scan goes on, each run of them in one read of the file. Zero means none. A change holds at once, a scan under way included.",
     )
 }
 
@@ -345,7 +345,7 @@ fn system_cache() -> Definition {
     defined(
         ("STORAGE.SYSTEM_CACHE_BYTES", at_least(0), count(crate::engine::rows::SYSTEM_CACHE_BYTES)),
         DATABASE,
-        "The bytes of the data file the planner takes the operating system's cache to hold beyond the buffer pool. A fetch of a page the pool misses is priced as read from that cache by the share of the file past the pool it holds, the rest as read from the disk; 0 prices every such page as read from the disk. Only the planner's costs read it, and not of a database kept in memory; a change holds for statements planned after it.",
+        "The bytes of the data file the planner takes the operating system's cache to hold beyond the buffer pool. A fetch of a page the pool misses is priced as read from that cache by the share of the file past the pool it holds, the rest as read from the disk. Zero prices every such page as read from the disk. Only the planner's costs read it, and not of a database kept in memory; a change holds for statements planned after it.",
     )
 }
 
@@ -366,7 +366,7 @@ fn max_iterations() -> Definition {
     defined(
         ("EXECUTOR.MAX_ITERATIONS", at_least(0), count(crate::exec::DEFAULT_MAX_ITERATIONS)),
         SESSION,
-        "The most iterations a recursive query of WITH RECURSIVE takes, each evaluating its recursive elements once more, before it is refused (SQLCODE -918) as never reaching its fixpoint; 0 for no limit.",
+        "The most iterations a recursive query of WITH RECURSIVE takes, each evaluating its recursive elements once more, before it is refused (SQLCODE -918) as never reaching its fixpoint. Zero means no limit.",
     )
 }
 
@@ -398,7 +398,7 @@ fn rekey_rate() -> Definition {
     defined(
         ("STORAGE.REKEY_BYTES_PER_SECOND", at_least(0), count(crate::db::REKEY_BYTES_PER_SECOND)),
         DATABASE,
-        "The bytes of the data file the job turborel-rekey reads a second, writing again the pages still in other formats than STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name, until every file is in them; 0 pauses it. A change holds at once.",
+        "The bytes of the data file the job turborel-rekey reads a second, writing again the pages still in other formats than STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name, until every file is in them. Zero pauses it. A change holds at once.",
     )
 }
 
@@ -410,17 +410,17 @@ fn limits() -> [Definition; 4] {
         defined(
             ("STATEMENT.TIMEOUT_MS", at_least(0), whole(0)),
             SESSION,
-            "The milliseconds a statement may run, each call and each fetch of a cursor alone, before it is canceled (SQLCODE -920); 0 for no limit.",
+            "The milliseconds a statement may run, each call and each fetch of a cursor alone, before it is canceled (SQLCODE -920). Zero means no limit.",
         ),
         defined(
             ("LOCKS.TIMEOUT_MS", at_least(0), whole(0)),
             SESSION,
-            "The milliseconds a statement waits for a lock or a row, under LOCKS.WAIT ON, before it is refused (SQLCODE -911); 0 for no limit.",
+            "The milliseconds a statement waits for a lock or a row, under LOCKS.WAIT ON, before it is refused (SQLCODE -911). Zero means no limit.",
         ),
         defined(
             ("DIAGNOSTICS.SLOW_STATEMENT_MS", at_least(0), whole(0)),
             DATABASE,
-            "The milliseconds of work after which a statement is told to the diagnostics as slow; 0 for none.",
+            "The milliseconds of work after which a statement is told to the diagnostics as slow. Zero means none.",
         ),
         defined(
             ("SESSION.TIME_ZONE", Kind::Displacement, text("+00:00")),
@@ -560,7 +560,7 @@ fn log_sync() -> Definition {
     defined(
         ("LOG.SYNC_AFTER_MS", at_least(0), count(crate::db::SYNC_AFTER_MS)),
         DATABASE,
-        "The milliseconds after a commit of LOG.COMMIT_SYNC OFF within which the log is synced, by a job of its own if nothing else syncs it first; 0 for none, the commit then synced only by the log's next sync for another reason.",
+        "The milliseconds after a commit of LOG.COMMIT_SYNC OFF within which the log is synced, by a job of its own if nothing else syncs it first. Zero means none, the commit then synced only by the log's next sync for another reason.",
     )
 }
 

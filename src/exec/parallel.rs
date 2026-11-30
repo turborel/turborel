@@ -54,6 +54,7 @@ pub(super) use self::each::each_morsel;
 pub(super) use self::grouped::grouped_batches;
 pub(super) use self::held::{Left, held_left};
 pub(super) use self::looped::{loop_degree, looped};
+pub(super) use self::passes::Placed as KeptParts;
 use self::pipeline::Pipeline;
 pub(super) use self::probe::pipelined;
 pub(super) use self::run::Morsels;

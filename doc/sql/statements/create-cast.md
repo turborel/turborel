@@ -89,7 +89,7 @@ CREATE CAST (TEMP AS INTEGER) WITH FUNCTION TEMP_TO_INT (TEMP);
 ```
 
 ```
-turborel: SQLCODE -103 (SQLSTATE 42000): there is a cast from ANN.TEMP to INTEGER already [ISO/IEC 9075-2:2023 §11.63 SR3] (at character 0)
+turborel: SQLCODE -103 (SQLSTATE 42000): there is a cast from ANN.TEMP to INTEGER already [ISO/IEC 9075-2:2023 §11.63 SR3] (at character 13)
 ```
 
 ## STANDARD

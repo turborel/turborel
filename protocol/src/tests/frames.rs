@@ -18,7 +18,7 @@ use crate::{HEADER, MAX_BODY, Reply, Request, header};
 const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../doc/client/05-protocol-frames.tsv");
 /// What the file says of itself, its lines before the frames.
 const PREAMBLE: &str = "\
-# Sample frames of the turborel native protocol, version 1 (doc/client/05-protocol.md).
+# Sample frames of the Turborel native protocol, version 1 (doc/client/05-protocol.md).
 # Made by the protocol crate's tests from its own encoders; do not edit by hand.
 # One frame a line, five fields apart by one tab each:
 #   direction  client or server, who sends it

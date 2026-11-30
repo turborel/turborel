@@ -59,7 +59,7 @@ pub(crate) fn shared(group: &str) -> Vec<TableOption> {
         TableOption::new(
             (&named(group, PQ_BYTES), Kind::Integer { min: 0, max: MOST_CODE }, whole(0_u8)),
             Rebuild::Yes,
-            "Bytes of a quantizer's code of a vector; 0 for the quantizer's default.",
+            "Bytes of a quantizer's code of a vector. Zero means the quantizer's default.",
         ),
         TableOption::new(
             (&named(group, NORMALIZED), Kind::Choice(SWITCH), Value::Char(OFF.into())),

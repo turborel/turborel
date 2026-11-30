@@ -294,7 +294,8 @@ fn added(row: &Row, deltas: &[(RowId, Reservation)], desc: &TableDesc) -> Result
 /// guard, a bit a column, if it may reserve its increments rather than
 /// write its rows (RULES.md D452). `effects` is what its statement does.
 /// It must run at READ COMMITTED, waiting for locks, with
-/// TRANSACTION.ESCROW on, on a table whose engine keeps versions. Each SET
+/// TRANSACTION.ESCROW on, on a table whose engine controls its own
+/// concurrency (`Concurrency::Engine`), not the coordinator. Each SET
 /// item is `c = c + e` or `c = c - e` of an exact numeric `c`, and `e`
 /// reads neither the row nor a table. Its condition reads no table and
 /// none of those columns. Nothing may see a sum before it is applied. So

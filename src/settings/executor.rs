@@ -58,12 +58,12 @@ pub(super) fn definitions() -> [Definition; 6] {
         defined(
             ("EXECUTOR.WORKERS", at_least(0), count(0)),
             DATABASE,
-            "The executor's workers, threads shared by every statement of the database that runs in parallel; 0, the default, for as many as the system says it runs at once.",
+            "The executor's workers, threads shared by every statement of the database that runs in parallel. Zero, the default, means as many as the system says it runs at once.",
         ),
         defined(
             ("EXECUTOR.DEGREE", at_least(0), count(0)),
             SESSION,
-            "The most threads a statement's query runs on at once, its own among them; 0, the default, for as many as the workers, and 1 for its own thread alone. Its rows are the same either way.",
+            "The most threads a statement's query runs on at once, its own among them. Zero, the default, means as many as the workers, and 1 means its own thread alone. Its rows are the same either way.",
         ),
         defined(
             ("EXECUTOR.MORSEL_ROWS", at_least(1), count(DEFAULT_MORSEL_ROWS)),

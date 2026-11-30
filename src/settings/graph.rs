@@ -56,15 +56,15 @@ pub(super) fn definitions() -> [Definition; 5] {
     [
         defined(
             ("GRAPH.MAX_PATH_LENGTH", COUNT, whole(0)),
-            "The most edges of a path a GRAPH_TABLE's search follows; 0 for no limit. Reaching it does as GRAPH.ON_LIMIT says.",
+            "The most edges of a path a GRAPH_TABLE's search follows. Zero means no limit. Reaching it does as GRAPH.ON_LIMIT says.",
         ),
         defined(
             ("GRAPH.MAX_PATHS_PER_PARTITION", COUNT, whole(0)),
-            "The most paths a GRAPH_TABLE's search finds between one start and one end; 0 for no limit. Reaching it does as GRAPH.ON_LIMIT says.",
+            "The most paths a GRAPH_TABLE's search finds between one start and one end. Zero means no limit. Reaching it does as GRAPH.ON_LIMIT says.",
         ),
         defined(
             ("GRAPH.MAX_SEARCH_STATES", COUNT, whole(DEFAULT_MAX_SEARCH_STATES)),
-            "The most states a GRAPH_TABLE's search makes, each a vertex reached at a place of its pattern; 0 for no limit. Reaching it does as GRAPH.ON_LIMIT says.",
+            "The most states a GRAPH_TABLE's search makes, each a vertex reached at a place of its pattern. Zero means no limit. Reaching it does as GRAPH.ON_LIMIT says.",
         ),
         defined(
             ("GRAPH.ON_LIMIT", Kind::Choice(ON_LIMIT_WORDS), text(ERROR)),
@@ -82,7 +82,7 @@ pub(super) fn definitions() -> [Definition; 5] {
 pub(super) fn later() -> [Definition; 1] {
     [defined(
         ("GRAPH.PARALLEL_MIN_STATES", COUNT, whole(DEFAULT_PARALLEL_MIN_STATES)),
-        "The least states, estimated from the graph's size, a GRAPH_TABLE's search makes for it to run on the workers EXECUTOR.GRAPH_THREADS allows; a smaller one runs on the statement's thread alone; 0 for any search. Its results are the same either way.",
+        "The least states, estimated from the graph's size, a GRAPH_TABLE's search makes for it to run on the workers EXECUTOR.GRAPH_THREADS allows; a smaller one runs on the statement's thread alone. Zero means any search. Its results are the same either way.",
     )]
 }
 

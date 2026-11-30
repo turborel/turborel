@@ -65,9 +65,9 @@ pub fn options() -> Vec<TableOption> {
             LISTS,
             (0, most),
             0,
-            "NLIST, the lists vectors are partitioned into by their nearest centroid; 0 for the square root of the rows, at least 16. A change takes effect at the next training.",
+            "NLIST, the lists vectors are partitioned into by their nearest centroid. Zero means the square root of the rows, at least 16. A change takes effect at the next training.",
         ),
-        integer(PROBES, (0, most), 0, "NPROBE, the nearest lists a search scans, unless the query sets its own; 0 for an eighth of them."),
+        integer(PROBES, (0, most), 0, "NPROBE, the nearest lists a search scans, unless the query sets its own. Zero means an eighth of them."),
         integer(
             SAMPLE_PER_LIST,
             (1, MOST_SAMPLE),

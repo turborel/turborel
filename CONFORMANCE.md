@@ -505,7 +505,7 @@ collations). Citations here are of that edition unless marked.
 | Which collation applies | §9.15 | Explicit, then the session's, then implicit. Two explicit, or two implicit that differ, are refused (SQLCODE -103). |
 | A literal, parameter, CAST or USER | \[EXTENSION\] 92 §4.2.3 | Yields to a column's collation, as SQL-92's Coercible did. §9.15 SR4e alone would refuse `C = 'x'` of a collated column. A subquery's column of no collation of its own yields too. |
 | Comparisons | §9.15 | =, <>, <, >, BETWEEN, IN, CASE, NULLIF, quantified comparisons, MATCH, UNIQUE and join conditions. |
-| ORDER BY, GROUP BY, DISTINCT, set operations | §9.15, 92 §8.2 GR3d | By the collation. A group shows its first row's value. |
+| ORDER BY, GROUP BY, DISTINCT, set operations | §9.15, 92 §8.2 GR3c | By the collation. A group shows its first row's value. |
 | MIN, MAX, COUNT(DISTINCT) | §9.15 | By the argument's collation. |
 | Foreign keys | §9.15 SR4a | A column and the one it references have one collation. MATCH PARTIAL of a collated column is refused (SQLCODE -900). |
 | CREATE COLLATION | §11.43 | FROM an existing collation, with NO PAD or PAD SPACE, or its pad. In a schema definition too. EXTERNAL, DESC, DEFAULT and TRANSLATION, SQL-92's sources, are refused (SQLCODE -900). |
@@ -1272,7 +1272,7 @@ partition does not match is given that partition's values [GR4].
 
 | Feature | Rules | What Turborel does |
 |---|---|---|
-| Where it is written | §7.10 F, SR9a, SR9c, SR9d | An operand of a qualified or natural join that is LEFT, RIGHT or FULL. It is the second of LEFT, the first of RIGHT, and either or both of FULL. Else SQLCODE -103, or -102 of a CROSS or UNION join or of no join. The operand is a table, a derived table, a collection derived table that reads nothing of the first operand, or a joined table in parentheses. |
+| Where it is written | §7.10 Format, SR9a, SR9c, SR9d | An operand of a qualified or natural join that is LEFT, RIGHT or FULL. It is the second of LEFT, the first of RIGHT, and either or both of FULL. Else SQLCODE -103, or -102 of a CROSS or UNION join or of no join. The operand is a table, a derived table, a collection derived table that reads nothing of the first operand, or a joined table in parentheses. |
 | Its columns | SR9b, SR10d | Each names one column of the partitioned operand, else SQLCODE -103, an outer reference included. A corresponding join column of NATURAL or USING is none of them. |
 | Its partitions | GR4b, GR4c | Of values not distinct [§8.15], so the null value is a partition, and strings are partitioned by their collation. An array column partitions too, as arrays compare for equality. An empty operand has no partitions, so the join gives no row of the other [NOTE 239, NOTE 240]. |
 | Its rows | GR4d to GR4k, GR5 | The rows of the join, then each row unmatched in a partition, of the other operand's partitioned columns the partition's values and nulls in the rest. A matched row keeps its own values. |
@@ -1299,7 +1299,7 @@ for each row before it (RULES.md D778).
 
 | Feature | Rules | What Turborel does |
 |---|---|---|
-| Its syntax | §7.6 F | LATERAL then a `<table subquery>`, else SQLCODE -102. Its correlation name is not optional (SQLCODE -102). |
+| Its syntax | §7.6 Format | LATERAL then a `<table subquery>`, else SQLCODE -102. Its correlation name is not optional (SQLCODE -102). |
 | Its table | §7.6 SR10 | The table of its query, its columns named as the query names them, else by their place, renamed by a derived column list. An ORDER BY of the query says which rows OFFSET and FETCH keep. |
 | What it reads | §7.6 SR20a, §7.10 SR4 | Every table reference before it, a lateral one's columns too, after a comma or as the second operand of CROSS, INNER and LEFT joins. As the second operand of a RIGHT or FULL join it reads none of the first, and it reads no table reference after it (SQLCODE -103). A set function of its query over an outer reference to them is SQLCODE -103 [§6.9 SR7]. |
 | Its rows | §7.6 SR10, §7.10 GR1d | Its query's rows for each row before it, none of a row its query has none of. Of a LEFT join, a row its rows do not match is kept, its columns null. One that reads nothing before it is a derived table. |
@@ -2159,7 +2159,7 @@ has at most 1,048,576 members (IL051) and an array as many elements
 | JSON text | §9.42 GR3a; RFC 8259 §2 to §7 | A string that is no JSON text is SQLSTATE 22032, and so is one whose string escapes a surrogate that is not of a pair. Members of one key are all kept (UA057), in the order written (US039). Under WITH UNIQUE KEYS they are 22037. Arrays and objects nested more than 128 deep are SQLCODE -900. |
 | Numbers | §9.42 GR3a iii 3 A IV, §9.45 GR1a; §5.3 SR29 | A number without an exponent is exact, of its fraction's scale, and one with an exponent is approximate. An exact one of more than 18 digits, or a fraction of more than 18, is exact still if its significant digits fit, leading zeros and a fraction's trailing zeros not being significant, else DECFLOAT of at most 34 significant digits. A number of more significant digits, or out of its kind's range, an approximate one too small to be other than zero among them, is 22003, IS JSON raising it too. |
 | Lexical elements | §9.45 SR1 to SR4, GR1; ECMAScript 5.1 §7 | Identifiers of Unicode 13.0's letters, with `\u` escapes. String literals in single or double quotation marks, with ECMAScript's escapes and line continuations. Decimal numeric literals, and hex integer literals (T840), `0x` or `0X` and hexadecimal digits, each the exact number of its value, of more than 18 digits a DECFLOAT of at most 34. A literal past those limits breaks a Syntax Rule as the `<signed numeric literal>` of its characters would [GR1a, §5.3 SR29, SR30], SQLCODE -103 (RULES.md D970). The language is case-sensitive and reserves no word, so `$.type` is a member `$.type()` the method [NOTE 483]. A character that begins no token is SQLCODE -101. |
-| Format | §9.46 F, SR3, SR5 to SR7, SR10 | A path begins with `strict` or `lax`. Text that does not conform is SQLCODE -102, and `@` outside a predicate and `last` outside a subscript are -103. A like_regex pattern and its flags are read when the path is parsed, 2201S and 2201T. The precision and scale of decimal() and the precisions of time(), time_tz(), timestamp() and timestamp_tz() are unsigned integers, a precision of 0 or a scale above the precision -103 [§6.1 SR23, SR25], a precision above 18, or above 6 for a time or timestamp, -900. A `<JSON datetime template>` is read as the path is parsed [SR10]. One that is no datetime template, or is neither dated nor timed, or zoned and not timed, is SQLCODE -103, and one of FF7 to FF9 SQLCODE -900. A path nested more than 64 deep, or of more than 63 accessors or operators in a row, is SQLCODE -900. No analysis for certain exceptions is made (IA223) [SR9]. |
+| Format | §9.46 Format, SR3, SR5 to SR7, SR10 | A path begins with `strict` or `lax`. Text that does not conform is SQLCODE -102, and `@` outside a predicate and `last` outside a subscript are -103. A like_regex pattern and its flags are read when the path is parsed, 2201S and 2201T. The precision and scale of decimal() and the precisions of time(), time_tz(), timestamp() and timestamp_tz() are unsigned integers, a precision of 0 or a scale above the precision -103 [§6.1 SR23, SR25], a precision above 18, or above 6 for a time or timestamp, -900. A `<JSON datetime template>` is read as the path is parsed [SR10]. One that is no datetime template, or is neither dated nor timed, or zoned and not timed, is SQLCODE -103, and one of FF7 to FF9 SQLCODE -900. A path nested more than 64 deep, or of more than 63 accessors or operators in a row, is SQLCODE -900. No analysis for certain exceptions is made (IA223) [SR9]. |
 | Modes | §9.46 GR7, GR8; §4.48.5 | Lax mode wraps and unwraps one level, and takes what it still cannot access for nothing. Strict mode raises each structural error. |
 | Member accessors | §9.46 GR11g ii 1, 2 | In strict mode an item that is no object with the member is 2203A, and for `.*` one that is no object 2203C. Members of one key raise no exception (IA071). `.key` takes the first (UA075), and `.*` gives the bound values of all (UA058) in the order written (US040). |
 | Array accessors | §9.46 GR11g ii 3, 4 | An item that is no array is 22039. A subscript that is not one number is 22033, and a fraction is truncated toward zero (IA073). In strict mode a subscript outside the array, or a range whose first is past its last, is 22033. In lax mode the elements that are there are taken. `last` is the current array's last subscript. |
@@ -2921,7 +2921,7 @@ The reference systems are those of ST_SPATIAL_REFERENCE_SYSTEMS
 | Well-known text of a system | §14.1.9 | PROJCS, GEOGCS and GEOCCS are read and written. |
 | ST_Transform | §5.1.6 | Moves points and the points that define curves between any two systems the statement's catalog holds (`routines/transform.rs`). Elliptical curves, clothoids, spirals and rational NURBS curves fail with 2FF15, as Description 3c allows. |
 | Geodetic measures | §5.1.41 | Distance, length and area of a geographic system by the geodesics of Karney, "Algorithms for geodesics" (J. Geodesy 87, 2013) (`src/spatial/srs/geodesic.rs`). |
-| Units | §19.4, §20.4 | 12 seeded units. A unit form converts through them. SRID 0 measures in meters. A geographic system has no linear unit and gives 2FF14. |
+| Units | §19.4, §20.4 | 12 seeded units. A unit form converts through them. SRID 0 measures in meters. A length, distance or area of a geographic system in a linear unit is measured on the system's ellipsoid, in meters converted to the unit, and one without a unit is in the coordinates' angles. A measure in space of a geographic system, as a solid's volume, has no linear unit and gives 2FF14. |
 | Registered columns | §4.11, §20.2 | A column registered with a system holds only values of that system, checked as each row is written and when it is registered, SQLSTATE 23000. |
 | The ST_SpatialRefSys type | §14.1 | Built in (`src/geometry/support/systems.rs`), as the row ST_SpatialRefSys of [Formats, angles, directions and support types](#formats-angles-directions-and-support-types-1618) says. |
 
@@ -3322,6 +3322,11 @@ of ST_DEFINITION_SCHEMA (RULES.md D121).
 | Definition Schema | §20.2 to §20.5 | System tables, read only through the views. A statement naming one gets -103. |
 | Geometry columns | §20.2 | ST_REGISTERGEOMETRYCOLUMN and ST_UNREGISTERGEOMETRYCOLUMN [EXTENSION] keep §20.2's constraints. A registration goes with its column. |
 | ST_SIZINGS | §19.5, §20.5, Annex A.1 | A row for each A.1 meta-variable with an integer value, from the constants the code enforces. |
+| ST_MaxUnitNameLength | §5.1.30 DR 1, §15.1.1 DR 4 | 64 characters, the length of a unit's name in ST_UNITS_OF_MEASURE and of the unit a unit form or a linear referencing routine takes. |
+| ST_SpiralType | §7.9.7 | Takes and returns a spiral type's name as CHARACTER VARYING(64). |
+| Arrays of a mutator or constructor | §5.1, §7, §8 | A null array is 2FF03, a null element 2FF09 and an empty array 2FF06, of every routine that takes an array of points, curves, surfaces or geometries. |
+| ST_CircularString by center | §7.3.1 D14 | The SQL constructor takes a 2D center only. The points made have the center's z and m. A GML arc by center point may have z. |
+| An INTEGER argument of linear referencing | §15, ISO/IEC 9075:1992 §9.2 GR3k | Assigned as a CALL assigns it [ISO/IEC 9075-2:2023 §9.18 GR4c i]. An exact number's fraction is truncated and an approximate number rounded. Lost leading digits, past 32 bits too, are 22003. |
 
 #### Readings of the standard
 
@@ -5241,6 +5246,7 @@ The SQLSTATE classes are §22.1, in `error/state.rs` and `db/completion.rs`.
 | §17.6 GR5 a dynamic parameter as a CASE result, which GR5 gives no type | Refused, as one GR4 refuses (SQLSTATE 42000) | `binder/case.rs` |
 | §17.6 GR10 a prepared statement in a later transaction | Valid. Its plan is kept between executions, and bound again against the definitions then whenever they changed (RULES.md D45). | `db/prepared.rs`, `db/prepared/plans.rs` |
 | §17.2 SR2, GR3 the `<occurrences>` of an SQL descriptor area allocated without WITH MAX, the greatest, and how many areas a session holds at once | 100; 1,000, with more or fewer than 1 raising 07009 [GR3]; 64, one more refused (SQLCODE -900) | `db/dynamic/areas.rs` |
+| §17.1 the precision of a descriptor area's exact numeric fields | 64-bit binary integers. A value past their range is 22003. | `db/dynamic.rs` |
 | §17.1 Table 18 the code of an implementation-defined data type | -1, of every plug-in's type (RULES.md D53). An item of it described keeps its type, which no other field gives. | `db/dynamic/descriptor.rs` |
 | §17.2 GR2, §17.4 GR7c, §17.5 GR5, §17.9 GR3e, GR4e (implementation-dependent) a field not set, NAME of an unnamed column and of a dynamic parameter, the fields TYPE leaves | 0, or the empty string, DATA the null value; the empty string, UNNAMED 1; undefined | `db/dynamic/descriptor.rs`, `db/dynamic/areas.rs` |
 | §17.5 GR7 restrictions on changing what DESCRIBE set | None. The fields set are those EXECUTE, OPEN and FETCH use. | `db/dynamic/areas.rs` |
@@ -5358,12 +5364,15 @@ names defaults that Turborel tunes (RULES.md D93 to D104).
 |---|---|---|
 | vector R6.3 the metric of VECTOR_DISTANCE written without one | The metric of an index of the first vector's column, else COSINE | `binder/vectors.rs` |
 | vector R5.6 a vector's text | Shortest round-trip numbers, `[a,b,c]` with no spaces | `vector/text.rs` |
+| vector R3.4 a sparse vector written dense by FROM_VECTOR or FROM_VECTOR_CLOB | Refused past 65,535 dimensions, the most a dense vector has, with SQLCODE -301 and SQLSTATE 22003, before a value is written | `vector/text.rs` |
+| vector R4.1 a sparse vector's JSON object naming a member twice | Refused as malformed, SQLCODE -301 and SQLSTATE 22018, as a repeated index is | `vector/text.rs` |
+| vector a CLOB argument whose octets are not UTF-8 | SQLCODE -910, as every reader of a large object's text gives, to EMBED and TO_VECTOR alike | `vector/kind.rs` |
 | vector R9.3 widening | The search asked again twice as wide, at most 4 times (`MOST_WIDENINGS`), then the table read exactly | `exec/nearest/approx.rs` |
 | vector R13.2 filter strategy thresholds | Pre-filter below 1% estimated selectivity, post-filter above 50%, in-filter between | `physical/nearest/approx.rs` |
 | vector R9.4, R10.2 TARGET ACCURACY | 90 by default. Accuracy a asks a list of k × 100 / (101 − a) and probes of lists × 100 / ((101 − a) × 80), capped | `index/vector/ask.rs`, `index/vector/options.rs` |
 | vector §10.4 HNSW | M 16, EF_CONSTRUCTION 200, EF_SEARCH 64, codes trained at 10,000 nodes | `index/hnsw/options.rs` |
 | vector §10.4 IVF | LISTS the square root of the rows, at least 16, PROBES an eighth of the lists, and 256 vectors sampled per list | `index/ivf/options.rs` |
-| vector §10.4 DiskANN | MAX_DEGREE 64, BUILD_LIST 100, ALPHA 1.2, 2 passes, SEARCH_LIST 100, BEAM_WIDTH 4, the nodes within 3 hops of the medoid cached, at most 1% of them, past BUILD_MEMORY (256 MiB) a build of 40 clusters, each point in its nearest 2, consolidation at 20% dead, codes trained at 4,096 nodes, PQ codes of half the dimensions | `engine/diskann.rs`, `index/diskann.rs` |
+| vector §10.4 DiskANN | MAX_DEGREE 64, BUILD_LIST 100, ALPHA 1.2, 2 passes, SEARCH_LIST 100, BEAM_WIDTH 4, the nodes within 3 hops of the medoid cached, at most 1% of them, past BUILD_MEMORY (256 MiB) a build of 40 clusters, each point in its nearest 2, consolidation past 20% dead, codes trained at 4,096 nodes, PQ codes of half the dimensions | `engine/diskann.rs`, `index/diskann.rs` |
 | vector §10.4 INVERTED | Blocks of 128 postings, weights FLOAT32 | `index/sparse/options.rs` |
 | vector R7.1 RERANK_FACTOR | 4 of HNSW and IVF, and DiskANN's whole search list | `engine/hnsw/query.rs`, `index/ivf/options.rs`, `index/diskann.rs` |
 | vector R11.1, §11.3 hybrid candidates and K | TOP_N × 4, and RRF's K 60 | `binder/hybrid_search.rs`, `parser/query/hybrid_search.rs` |
@@ -5379,6 +5388,7 @@ D140 to D145, D147 to D152).
 | Rule | Choice | Where |
 |---|---|---|
 | GS §5 R5.1 an element's identity | ELEMENT_ID is the canonical JSON text `{"table":alias,"key":[...]}` of its element table's alias and key, VERTEX_ID and EDGE_ID its JSON value | `logical/graph/identity.rs` |
+| GRAPH_ALGO a count argument held in 32 bits, as ITERATIONS and LEVELS | Past 4,294,967,295 is SQLCODE -301, SQLSTATE 22003. A negative or fractional count is -301. | `graph/algo/library.rs` |
 | GS §7.3 the default match mode | REPEATABLE ELEMENTS | `binder/graph/pattern.rs` |
 | GS §20 limits | MAX_PATH_LENGTH and MAX_PATHS_PER_PARTITION none, MAX_SEARCH_STATES 10,000,000, ON LIMIT ERROR, of GRAPH.* | `settings/graph.rs` |
 | GS §17 parallel search | EXECUTOR.GRAPH_THREADS workers, 1 by default | `exec/graph_table/limits.rs` |
@@ -5544,7 +5554,7 @@ Where the standards are unclear, Turborel reads them as follows.
 | A string input of IS JSON [2023 §8.22 CR2] | CR2 forbids a `<string value expression>` as the input without Feature T801, the JSON type, which a string is not. T803, String-based JSON, is meant, as of every string input. |
 | JVNi of JSON_OBJECT [2023 §6.34 GR2d ii 1 G] | The rule makes JVNi a member's key. VJNi, the value of its name, is meant. |
 | VBVi, CJOA and NJVE of the aggregates [2023 §10.11 GR4b ii 2 D II, GR4c, GR5g] | GR4b ii 2 D II lets VBVi be the value, where the other cases let JBVi be. GR4c lets JACF be CJOA, where GR4b made CJO. GR5g counts NJVE, which only §6.34 defines. JBVi, CJO and NTXA are meant. |
-| FORMAT after a query of JSON_ARRAY [2023 §6.34 F, §7.6] | In JSON_ARRAY of a query whose FROM clause ends in a table of no correlation name, FORMAT is read as that table's correlation name, as the grammar lets it be, FORMAT being no reserved word. AS before a name, or the query in parentheses, keeps it the `<JSON input clause>`. |
+| FORMAT after a query of JSON_ARRAY [2023 §6.34 Format, §7.6] | In JSON_ARRAY of a query whose FROM clause ends in a table of no correlation name, FORMAT is read as that table's correlation name, as the grammar lets it be, FORMAT being no reserved word. AS before a name, or the query in parentheses, keeps it the `<JSON input clause>`. |
 | MOD of a DECFLOAT that is no whole number [2023 §6.31 SR12, GR9c] | SR12 lets an operand of MOD be any DECFLOAT, and GR9c defines the remainder only of a whole quotient of scale 0. The remainder is then found as of whole numbers, of the operands' digits at the lesser exponent, so MOD(7.5, 2) is 1.5, of the dividend's sign (RULES.md D332). |
 
 ### The property graph standard
