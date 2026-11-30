@@ -3,7 +3,7 @@
 //! its failure. A completion told before the end waits for what it rests
 //! on (RULES.md D850).
 
-use turborel::error::SqlState;
+use turborel::error::{SqlError, SqlState};
 use turborel_protocol::{Failure, Reply};
 
 use super::Held;
@@ -36,15 +36,11 @@ impl Held {
                 return last;
             }
         };
-        match outcome {
-            Ok(()) => last,
-            // [DESIGN] A statement run outside a transaction completed, and
-            // the database's service ended after, as a hand-over ends it
-            // (RULES.md D1413, D1491). Its completion is told, and the
-            // session's next request is refused as a connection lost.
-            Err(e) if !open && matches!(last, Reply::Complete(_)) && e.sqlstate() == SqlState::CONNECTION_FAILURE => last,
-            Err(e) => Reply::Error(Failure::from(&e)),
+        let Err(e) = outcome else { return last };
+        if ended_after(open, &last, &e) {
+            return last;
         }
+        Reply::Error(Failure::from(&e))
     }
 
     /// \[DESIGN\] `last`, told before its transaction ends though its
@@ -56,5 +52,40 @@ impl Held {
             Ok(()) => last,
             Err(e) => Reply::Error(Failure::from(&e)),
         }
+    }
+}
+
+/// \[DESIGN\] Whether `last` is told though the commit after it failed
+/// with `failed`. A statement run outside a transaction, `open` false,
+/// completed, and the database's service ended after it, as a hand-over
+/// ends it (RULES.md D1413, D1491). Its completion is told, and the
+/// session's next request is refused as a connection lost.
+fn ended_after(open: bool, last: &Reply, failed: &SqlError) -> bool {
+    !open && matches!(last, Reply::Complete(_)) && failed.sqlstate() == SqlState::CONNECTION_FAILURE
+}
+
+#[cfg(test)]
+mod tests {
+    use turborel::error::{Code, SqlError, SqlState};
+    use turborel_protocol::{Completed, Failure, Reply};
+
+    use super::ended_after;
+
+    /// Verifies: [DESIGN] RULES.md D1491. A completion is told in place of
+    /// the commit's failure only of a statement that held no transaction,
+    /// whose service ended after it. MC/DC of its three conditions, each
+    /// shown alone to decide against the first case. The transaction open,
+    /// the reply a failure, and the commit failing otherwise than as a
+    /// connection lost, each tell the failure.
+    #[test]
+    fn a_completion_is_told_as_its_service_ends_after_it() {
+        let lost = SqlError::new(Code::Connection, "ended").with_state(SqlState::CONNECTION_FAILURE);
+        let other = SqlError::new(Code::Api, "refused");
+        let complete = Reply::Complete(Completed::default());
+        let failure = Reply::Error(Failure::from(&other));
+        assert!(ended_after(false, &complete, &lost));
+        assert!(!ended_after(true, &complete, &lost), "a transaction open");
+        assert!(!ended_after(false, &failure, &lost), "a failure");
+        assert!(!ended_after(false, &complete, &other), "another failure");
     }
 }

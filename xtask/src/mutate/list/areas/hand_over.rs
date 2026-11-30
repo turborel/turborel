@@ -4,12 +4,13 @@
 //! hands over only to one heard within a lease, takes no record meanwhile,
 //! and a record refused is a connection lost. A seed stops at a gap, and a
 //! replica recovering refuses another group's log and fetches the state
-//! where it cannot check its own. A plug-in's unknown answer is a refusal.
+//! where it cannot check its own. A plug-in's unknown answer is a refusal,
+//! and a hand-over's completion is told as its service ends after it.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const HAND_OVER: [Mutation; 8] = [
+pub const HAND_OVER: [Mutation; 9] = [
     Mutation {
         name: "hand-over-not-drained",
         package: Package::Replication,
@@ -89,5 +90,15 @@ pub const HAND_OVER: [Mutation; 8] = [
         replacement: "        _ => HandOver::Begun { view },",
         integration: &[],
         unit: &["plugin::convert::tests::an_unknown_hand_over_answer_is_a_refusal"],
+    },
+    Mutation {
+        name: "hand-over-completion-told-of-any",
+        package: Package::Server,
+        breaks: "a completion told in place of a commit's failure in a transaction open (RULES.md D1491)",
+        file: "server/src/native/requests/ended.rs",
+        original: "    !open && matches!(last, Reply::Complete(_))",
+        replacement: "    matches!(last, Reply::Complete(_))",
+        integration: &[],
+        unit: &["native::requests::ended::tests::a_completion_is_told_as_its_service_ends_after_it"],
     },
 ];

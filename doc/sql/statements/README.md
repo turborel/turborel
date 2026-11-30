@@ -6,7 +6,7 @@ One reference page for each statement, in alphabetical order.
 
 - [ALLOCATE CURSOR](allocate-cursor.md): allocate a cursor for a query prepared *(in a program)*
 - [ALLOCATE DESCRIPTOR](allocate-descriptor.md): allocate an SQL descriptor area
-- [ALTER DATABASE](alter-database.md): hand the database on to another owner, or change the replica group's members *(extension)*
+- [ALTER DATABASE](alter-database.md): hand the database on to another owner, change the replica group's members, or move its primary *(extension)*
 - [ALTER DOMAIN](alter-domain.md): change a domain's default or constraints
 - [ALTER EMBEDDING MODEL](alter-embedding-model.md): change an embedding model's options *(extension)*
 - [ALTER EXTENSION](alter-extension.md): update an extension to another version *(extension)*
