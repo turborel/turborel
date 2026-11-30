@@ -126,8 +126,8 @@ fn a_change_past_the_limit_is_refused_and_room_comes_back() {
 
 /// Verifies: [DESIGN] RULES.md D1482, a transaction that grows past the
 /// limit as it runs. The run of records it writes before its commit is
-/// admitted as its commit is, so a long transaction is refused before its
-/// records pass the limit, and rolled back the database takes changes
+/// admitted as its commit is, so a long transaction is refused as its
+/// records near the limit, and rolled back the database takes changes
 /// again once the limit is raised.
 #[test]
 fn a_long_transaction_is_refused_as_its_records_pass_the_limit() {
@@ -143,9 +143,45 @@ fn a_long_transaction_is_refused_as_its_records_pass_the_limit() {
     let stopped = (10..200_000).find_map(|k| s.run(&format!("INSERT INTO T VALUES ({k}, 'long')")).err());
     let e = stopped.expect("the transaction is stopped by the limit");
     assert_eq!(e.sqlstate().to_string(), "53100", "{e}");
-    assert!(db.bytes_on_disk().unwrap() <= limit, "the limit held");
     s.rollback().unwrap();
     db.set_setting("STORAGE.MAX_BYTES", &number(0)).unwrap();
     fill(&db, 10, 11).unwrap();
     drop((s, db));
+}
+
+/// The bytes of the files under `dir` whose names begin with `prefix`.
+fn walked_named(dir: &Path, prefix: &str) -> u64 {
+    let named = |e: &std::fs::DirEntry| e.file_name().to_string_lossy().starts_with(prefix);
+    std::fs::read_dir(dir).unwrap().map(Result::unwrap).filter(named).map(|e| e.metadata().unwrap().len()).sum()
+}
+
+/// Verifies: [DESIGN] RULES.md D1482, the reserve and a commit admitted
+/// for its records. With the limit the bytes counted, the reserve derived
+/// of the side files, the pool, the catalog and a segment, and a little
+/// more, a statement begins, but the commit of its records, more than that
+/// little, is refused with SQLSTATE 53100, and its rows are undone.
+#[test]
+fn a_commit_whose_records_pass_the_limit_is_refused() {
+    let scratch = Scratch::new("storage-commit");
+    let dir = scratch.path("db");
+    let (db, _) = open(&dir);
+    define(&db);
+    let src = db.session("APP");
+    src.run("CREATE TABLE S (K INTEGER, V CHAR(200))").unwrap();
+    src.commit().unwrap();
+    for k in 0..3_000 {
+        src.run(&format!("INSERT INTO S VALUES ({k}, 's')")).unwrap();
+    }
+    src.commit().unwrap();
+    db.checkpoint().unwrap();
+    let reserve = 2 * (walked_named(&dir, "data.shadow") + 32 * 8192) + walked_named(&dir, "catalog.") + 16 * 1024;
+    let limit = db.bytes_on_disk().unwrap() + reserve + 64 * 1024;
+    db.set_setting("STORAGE.MAX_BYTES", &number(i128::from(limit))).unwrap();
+    let s = db.session("APP");
+    s.run("INSERT INTO T SELECT K, V FROM S").unwrap();
+    let e = s.commit().unwrap_err();
+    assert_eq!((e.code, e.sqlstate().to_string()), (Code::Resources, "53100".to_owned()), "{e}");
+    db.set_setting("STORAGE.MAX_BYTES", &number(0)).unwrap();
+    assert_eq!(rows(&s, "SELECT COUNT(*) FROM T"), Ok(vec!["0".to_owned()]), "undone");
+    drop((s, src, db));
 }

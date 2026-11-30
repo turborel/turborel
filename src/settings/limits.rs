@@ -25,10 +25,14 @@ pub(super) fn definitions() -> [Definition; 2] {
                 "The most bytes the database's files may hold on disk, its data, log, catalog, side, spill and staged files, past which a change is refused with SQLSTATE 53100 while reads go on. The room its checkpoints need is kept within it. Zero means no limit. A change holds at once.",
             )
         },
-        defined(
-            ("DATABASE.READ_ONLY", Kind::Choice(SWITCHES), text(OFF)),
-            DATABASE,
-            "Whether the database refuses every change of its data, its definitions, its users and its sequences, with SQLSTATE 25006, ON, while it serves reads, its settings are set and its checkpoints and maintenance go on; or takes them, OFF. It is logged and kept, so it holds across a restart and on every member of a group of replicas, and each session sees SERVER_READ_ONLY YES while it is ON.",
-        ),
+        // The database's, so logged and held by every member (RULES.md D1483).
+        Definition {
+            node: false,
+            ..defined(
+                ("DATABASE.READ_ONLY", Kind::Choice(SWITCHES), text(OFF)),
+                DATABASE,
+                "Whether the database refuses every change of its data, its definitions, its users and its sequences, with SQLSTATE 25006, ON, while it serves reads, its settings are set and its checkpoints and maintenance go on; or takes them, OFF. It is logged and kept, so it holds across a restart and on every member of a group of replicas, and each session sees SERVER_READ_ONLY YES while it is ON.",
+            )
+        },
     ]
 }

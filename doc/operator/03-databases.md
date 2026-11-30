@@ -3,8 +3,9 @@
 [Contents](README.md)
 
 This chapter covers what a database keeps on disk, how it opens,
-recovers and checkpoints, the files it holds open, and the work it does
-in the background.
+recovers and checkpoints, the files it holds open, the work it does in
+the background, the limit of its bytes on disk, and how it is made read
+only.
 
 ## A database's directory
 
@@ -362,6 +363,114 @@ is each failure of its work. The threads are named for their work.
 
 The server's own threads, which serve connections, are told in
 [Running the Server](02-turboreld.md#signals).
+
+## A storage limit
+
+STORAGE.MAX_BYTES caps the bytes a database's files hold on its node's
+disk, 0 by default for no limit. Every file in the database's directory
+counts. That is the data file and its side files, the catalog, the log,
+the log of older row versions, the column store's groups, spill files, a
+state transfer a replica is fetching, the plug-ins' files and the lock.
+A backup's target and the archive of the log lie elsewhere and do not.
+The count is kept as the files are written, cut and removed, and found
+again by one walk of the directory as the database opens, so it is right
+after a crash too, and no statement walks the directory.
+
+A change that would leave the files past the limit is refused with
+SQLSTATE 53100, before the disk fills. An INSERT, an UPDATE, a MERGE, a
+definition and a long transaction's records as they are written are
+refused so, and so is a commit whose records would pass it. Queries go
+on. A DELETE, TRUNCATE TABLE and a DROP are taken, and the room they free
+comes back once a checkpoint has taken them, as the data file's free
+pages are filled before it grows and the log behind the checkpoint is
+removed. The database's own statements are taken too, SET DATABASE,
+ALTER DATABASE, BACKUP DATABASE, CREATE RESTORE POINT and RESCAN BACKUP
+TARGET.
+
+Within the limit the database keeps room for its checkpoints, its
+collection of old row versions and the truncation of its log, so they
+run as the files near it. A checkpoint may copy every page of the buffer
+pool into a side file and then into the data file before the side files
+go, rewrite the catalog, and begin a segment of the log. So the room
+kept is twice the side files and STORAGE.POOL_BYTES, and the catalog's
+files and LOG.SEGMENT_BYTES. A limit below what the files hold with that
+room refuses every change that adds.
+
+The limit is the node's, and takes effect at once. Here it is set so low
+that the INSERT is refused, then lifted.
+
+```sql
+CREATE TABLE NOTES (K INTEGER);
+COMMIT;
+SET DATABASE STORAGE.MAX_BYTES = 1;
+INSERT INTO NOTES VALUES (1);
+SELECT COUNT(*) FROM NOTES;
+ROLLBACK;
+SET DATABASE STORAGE.MAX_BYTES = 0;
+INSERT INTO NOTES VALUES (1);
+COMMIT;
+```
+
+```
+OK
+OK
+OK
+turborel: SQLCODE -918 (SQLSTATE 53100): the change would leave the database's files past STORAGE.MAX_BYTES, with the room its checkpoints keep
+
+----------------------
+                    0
+(1 row)
+OK
+OK
+OK
+OK
+```
+
+Each member of a group of replicas has its own limit, as each has its
+own disk. A backup applies every change its group commits, whatever its
+own limit, as the members must hold the same rows. So set the same limit
+on every member. A backup promoted refuses changes past its own
+([Replication](09-replication.md)).
+
+## A read-only database
+
+DATABASE.READ_ONLY ON makes the database refuse every change its
+sessions ask for, with SQLSTATE 25006, until it is turned OFF. Its owner
+turns it on and off with SET DATABASE as the database runs. It is the
+database's setting, so it is logged and kept. It holds across a restart,
+and on every member of a group of replicas, a backup promoted among
+them. Each session is told SERVER_READ_ONLY YES while it is ON
+([The Protocol](../client/05-protocol.md)).
+
+A change is a row of a persistent table inserted, updated, merged,
+deleted or truncated, any definition, a grant and a revocation among
+them, a statement of an index or of a user, and a value drawn from a
+sequence generator. The commit of a transaction that wrote a change
+before the switch was turned on is refused too, and the transaction is
+rolled back. Queries run, and so do a session's own settings, the rows
+of its temporary tables and the database's own statements. The database
+still takes its checkpoints, collects old row versions, gathers
+statistics, freezes groups, syncs and archives its log and removes the
+log behind a checkpoint, as none of that changes what it holds.
+
+```sql
+SET DATABASE DATABASE.READ_ONLY = 'ON';
+INSERT INTO NOTES VALUES (2);
+SELECT COUNT(*) FROM NOTES;
+ROLLBACK;
+SET DATABASE DATABASE.READ_ONLY = 'OFF';
+```
+
+```
+OK
+turborel: SQLCODE -917 (SQLSTATE 25006): the database is read only, as DATABASE.READ_ONLY is ON, so it takes no change
+
+----------------------
+                    1
+(1 row)
+OK
+OK
+```
 
 ## See also
 

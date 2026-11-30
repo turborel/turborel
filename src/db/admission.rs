@@ -214,7 +214,7 @@ impl Session {
 }
 
 impl Database {
-    /// \[DESIGN\] The bytes its files hold on disk now (RULES.md D1480),
+    /// \[DESIGN\] The bytes its files hold on disk now (RULES.md D1480, D1484),
     /// counted as they change and by one walk of its directory as it
     /// opens. STORAGE.MAX_BYTES is judged against it. It is none of a
     /// database opened from no directory.

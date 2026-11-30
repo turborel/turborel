@@ -76,6 +76,7 @@ mod morsel_memory;
 mod narrow_totals;
 mod narrowed_windows;
 mod oltp;
+mod operator_bounds;
 mod order_entry;
 mod order_entry_allocs;
 mod orders;
@@ -127,7 +128,7 @@ mod xxhash;
 use super::Mutation;
 
 /// The core's mutations, then those of the mechanisms beside it.
-pub fn core() -> [&'static [Mutation]; 37] {
+pub fn core() -> [&'static [Mutation]; 38] {
     [
         &super::MUTATIONS,
         &super::assertions::ASSERTIONS,
@@ -166,6 +167,7 @@ pub fn core() -> [&'static [Mutation]; 37] {
         &checkpoint_cost::CHECKPOINT_COST,
         &load_limits::LOAD_LIMITS,
         &lane_parse::LANE_PARSE,
+        &operator_bounds::OPERATOR_BOUNDS,
     ]
 }
 

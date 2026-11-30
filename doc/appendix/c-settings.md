@@ -59,6 +59,7 @@ server's settings, those of REPLICATION marked *node* are the node's.
 | CHECKPOINT.AFTER_CHANGES | 4000000 | INTEGER FROM 1 TO 9223372036854775807 | at once |  |
 | CHECKPOINT.OVERDUE_FACTOR | 4 | INTEGER FROM 1 TO 1000000 | at once |  |
 | COLUMNSTORE.HEADER_CACHE_BYTES | -1 | INTEGER FROM -1 TO 9223372036854775807 | at once |  |
+| DATABASE.READ_ONLY | OFF | ONE OF ON, OFF | at once |  |
 | DEBUGGER.PAUSE_TIMEOUT_MS | 300000 | INTEGER FROM 0 TO 9223372036854775807 | at once |  |
 | DIAGNOSTICS.LEVEL | INFO | ONE OF ERROR, WARNING, INFO | at once |  |
 | DIAGNOSTICS.SLOW_STATEMENT_MS | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once |  |
@@ -161,6 +162,7 @@ server's settings, those of REPLICATION marked *node* are the node's.
 | STORAGE.CHECKSUM | XXH3_64 | A HASH FUNCTION | when the database is made |  |
 | STORAGE.CHECKSUM_KEY | (empty) | TEXT OF AT MOST 64 CHARACTERS | at once |  |
 | STORAGE.ENCODINGS | (empty) | ENCODINGS, BY COMMAS | at once |  |
+| STORAGE.MAX_BYTES | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once | *node* |
 | STORAGE.PAGE_BYTES | 8192 | INTEGER FROM 4096 TO 65536 | when the database is made |  |
 | STORAGE.POOL_BYTES | 134217728 | INTEGER FROM 65536 TO 9223372036854775807 | at the next start |  |
 | STORAGE.READ_AHEAD_PAGES | 32 | INTEGER FROM 0 TO 4294967295 | at once |  |
@@ -193,6 +195,7 @@ Each is described in a sentence.
 - CHECKPOINT.AFTER_CHANGES. The row changes logged after which the end of a transaction asks for a checkpoint, which the checkpoint job then takes on its own thread.
 - CHECKPOINT.OVERDUE_FACTOR. How many times CHECKPOINT.AFTER_CHANGES or CHECKPOINT.AFTER_BYTES the log, or the data file's side file, grows to with no checkpoint giving it up before the diagnostics are told that checkpoints are overdue.
 - COLUMNSTORE.HEADER_CACHE_BYTES. The bytes of the headers of frozen row groups the column store holds in memory at most, of its tables together, reserved of MEMORY.BUDGET_BYTES as they are held. Zero means none, each read as it is needed, and -1 means a 64th of MEMORY.BUDGET_BYTES.
+- DATABASE.READ_ONLY. Whether the database refuses every change of its data, its definitions, its users and its sequences, with SQLSTATE 25006, ON, while it serves reads, its settings are set and its checkpoints and maintenance go on; or takes them, OFF. It is logged and kept, so it holds across a restart and on every member of a group of replicas, and each session sees SERVER_READ_ONLY YES while it is ON.
 - DEBUGGER.PAUSE_TIMEOUT_MS. The milliseconds a session paused by a debugger waits for the debugger to tell it to go on, after which it goes on by itself to its next breakpoint and the debugger is told it timed out, so no lock it holds is held for ever. Zero means it goes on at once.
 - DIAGNOSTICS.LEVEL. The least level of the events told to the diagnostics. ERROR tells those alone, WARNING warnings too, and INFO every event.
 - DIAGNOSTICS.SLOW_STATEMENT_MS. The milliseconds of work after which a statement is told to the diagnostics as slow. Zero means none.
@@ -264,6 +267,7 @@ Each is described in a sentence.
 - STORAGE.CHECKSUM. The hash function every file is checksummed with.
 - STORAGE.CHECKSUM_KEY. The name of the key, of the keyring, a keyed checksum (STORAGE.CHECKSUM, as HMAC-SHA-256) makes its digests with from now on; empty, the key the function was registered with. What was checksummed with a key before is verified with it while the keyring holds it.
 - STORAGE.ENCODINGS. The encodings, as compression or encryption, every file passes through from now on, by commas, in order; none if empty. What was written through others before is read through them while they are registered, and written again through these by the job turborel-rekey.
+- STORAGE.MAX_BYTES. The most bytes the database's files may hold on disk, its data, log, catalog, side, spill and staged files, past which a change is refused with SQLSTATE 53100 while reads go on. The room its checkpoints need is kept within it. Zero means no limit. A change holds at once.
 - STORAGE.PAGE_BYTES. The bytes of a page of the data file, a power of two.
 - STORAGE.POOL_BYTES. The bytes of the buffer pool of the data file, reserved of MEMORY.BUDGET_BYTES as the database is opened; of a database kept in memory, the pool its engine and index methods share, made with its first table.
 - STORAGE.READ_AHEAD_PAGES. The pages a scan of a table of the built-in stores, or of a B-tree index, has read ahead of it at once, at most an eighth of the buffer pool's pages. They are read by the database's job turborel-read-ahead while the scan goes on, each run of them in one read of the file. Zero means none. A change holds at once, a scan under way included.

@@ -1,0 +1,122 @@
+//! The mutations of the operator's bounds of a database (RULES.md D1480 to
+//! D1484) cover the count of its bytes on disk as files grow and as a walk
+//! finds them, a removal taken from it, the reserve and the limit of
+//! STORAGE.MAX_BYTES, a commit admitted for its records, the read-only
+//! switch at a statement, at a commit and at a sequence generator, the
+//! switch logged so every member holds it, and SERVER_READ_ONLY told.
+
+use super::super::{Mutation, Package};
+
+/// Each bound broken alone, and the tests that fail.
+pub const OPERATOR_BOUNDS: [Mutation; 11] = [
+    Mutation {
+        name: "meter-write-uncounted",
+        package: Package::Core,
+        breaks: "a write past a file's end moves its length but not the count, so the bytes on disk stay as they were",
+        file: "src/files/meter.rs",
+        original: "                    meter.moved(cell, was, was.max(*end));",
+        replacement: "                    meter.moved(cell, was, was);",
+        integration: &["storage_limit::the_bytes_on_disk_are_the_files_after_a_crash_and_recovery"],
+        unit: &["files::meter::tests::the_count_follows_writes_sizes_removals_and_renames"],
+    },
+    Mutation {
+        name: "meter-walk-flat",
+        package: Package::Core,
+        breaks: "the walk as the database opens counts its directory's own files, not those of the log, undo or groups beneath it",
+        file: "src/files/meter.rs",
+        original: "                dirs.push(entry);",
+        replacement: "                drop(entry);",
+        integration: &["storage_limit::the_bytes_on_disk_are_the_files_after_a_crash_and_recovery"],
+        unit: &["files::meter::tests::a_walk_finds_the_files_as_they_are_and_keeps_open_ones_counted"],
+    },
+    Mutation {
+        name: "meter-removal-kept",
+        package: Package::Core,
+        breaks: "a file removed is still counted, so a DROP and the log truncated never give room back",
+        file: "src/files/meter.rs",
+        original: "        let gone: Vec<PathBuf> = cells.keys().filter(|p| p.starts_with(path)).cloned().collect();",
+        replacement: "        let gone: Vec<PathBuf> = Vec::new();",
+        integration: &["storage_limit::the_bytes_on_disk_are_the_files_after_a_crash_and_recovery"],
+        unit: &["files::meter::tests::the_count_follows_writes_sizes_removals_and_renames"],
+    },
+    Mutation {
+        name: "room-reserve-once",
+        package: Package::Core,
+        breaks: "the reserve counts the side files and the pool once, though a checkpoint's capture and its copy into the data file both hold them",
+        file: "src/files/room.rs",
+        original: "staged.saturating_mul(2)",
+        replacement: "staged",
+        integration: &["storage_limit::a_commit_whose_records_pass_the_limit_is_refused"],
+        unit: &["files::meter::tests::a_change_is_admitted_within_the_limit_and_its_reserve"],
+    },
+    Mutation {
+        name: "room-limit-ignored",
+        package: Package::Core,
+        breaks: "STORAGE.MAX_BYTES admits every change, so the files grow until the disk fills",
+        file: "src/files/room.rs",
+        original: "        if max == 0 || !self.meter.rooted() {",
+        replacement: "        if true {",
+        integration: &["storage_limit::a_change_past_the_limit_is_refused_and_room_comes_back"],
+        unit: &["files::meter::tests::a_change_is_admitted_within_the_limit_and_its_reserve"],
+    },
+    Mutation {
+        name: "room-commit-unadmitted",
+        package: Package::Core,
+        breaks: "a commit writes the records its transaction holds with no look at the limit, so one statement passes it",
+        file: "src/db/admission.rs",
+        original: "        tx.growing_bytes().map_or(Ok(()), |bytes| self.files.admit_bytes(bytes))",
+        replacement: "        tx.growing_bytes().map_or(Ok(()), |_| Ok(()))",
+        integration: &["storage_limit::a_commit_whose_records_pass_the_limit_is_refused"],
+        unit: &[],
+    },
+    Mutation {
+        name: "read-only-ignored",
+        package: Package::Core,
+        breaks: "DATABASE.READ_ONLY ON refuses nothing, so the operator's switch stops no change",
+        file: "src/db/admission.rs",
+        original: "        self.settings.is_on(DATABASE_READ_ONLY)",
+        replacement: "        false",
+        integration: &["read_only_database::a_read_only_database_refuses_changes_and_runs_its_maintenance"],
+        unit: &[],
+    },
+    Mutation {
+        name: "read-only-commit-taken",
+        package: Package::Core,
+        breaks: "a transaction that logged a change before the switch was turned on commits it while the database is read only",
+        file: "src/db/admission.rs",
+        original: "        if self.is_read_only() && tx.logged() {",
+        replacement: "        if false {",
+        integration: &["read_only_database::a_read_only_database_refuses_changes_and_runs_its_maintenance"],
+        unit: &[],
+    },
+    Mutation {
+        name: "read-only-sequence-drawn",
+        package: Package::Core,
+        breaks: "a sequence generator gives its next value while the database is read only, logging the move of its generator",
+        file: "src/db/sequences.rs",
+        original: "        self.not_read_only()?;",
+        replacement: "",
+        integration: &["read_only_database::a_read_only_database_refuses_changes_and_runs_its_maintenance"],
+        unit: &[],
+    },
+    Mutation {
+        name: "read-only-not-logged",
+        package: Package::Replication,
+        breaks: "DATABASE.READ_ONLY is a node's own, never logged, so a backup promoted takes changes the primary refused",
+        file: "src/settings/limits.rs",
+        original: "            node: false,",
+        replacement: "            node: true,",
+        integration: &["limits::the_read_only_switch_holds_on_every_member_and_after_a_view_change"],
+        unit: &[],
+    },
+    Mutation {
+        name: "read-only-status-untold",
+        package: Package::Core,
+        breaks: "a session of a read-only database is told SERVER_READ_ONLY NO, so a client takes it for one that takes changes",
+        file: "src/db/observed.rs",
+        original: "        self.own_snapshot().is_ok_and(|st| st.tx.held().is_none() && !st.is_read_only())",
+        replacement: "        self.own_snapshot().is_ok_and(|st| st.tx.held().is_none())",
+        integration: &["read_only_database::a_read_only_database_refuses_changes_and_runs_its_maintenance"],
+        unit: &[],
+    },
+];

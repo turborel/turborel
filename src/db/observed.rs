@@ -46,7 +46,7 @@ impl Session {
     }
 
     /// \[DESIGN\] Whether its database takes changes now (RULES.md D57,
-    /// D190, D1481). It does when serving, as a database alone does and a
+    /// D190, D1484). It does when serving, as a database alone does and a
     /// group's primary. It does not when following a log another replica
     /// writes, deposed or retired, nor while DATABASE.READ_ONLY is ON. A
     /// database closed takes none.

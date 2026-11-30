@@ -5219,6 +5219,7 @@ The SQLSTATE classes are §22.1, in `error/state.rs` and `db/completion.rs`.
 | An exact numeric literal of more digits than 38, an approximate one beyond DOUBLE PRECISION's range | 42000, SQLCODE -103 [ISO/IEC 9075-2:2023 §5.3 SR29, SR30] (RULES.md D970) |
 | Text of such a number cast, or given as a parameter | 22003 [ISO/IEC 9075-2:2023 §6.13 GR8b ii, GR9b ii] |
 | This implementation's own conditions | Class TB, the subclass the SQLCODE's digits |
+| A change past the database's storage limit | 53100, of class 53, insufficient resources, which begins with a digit the standard leaves to the implementation [ISO/IEC 9075-2:2023 §24.1], so CLASS_ORIGIN is not ISO 9075. A change while DATABASE.READ_ONLY is ON is 25006, of a read-only SQL-transaction [§14.10 GR1] (RULES.md D1481, D1482) |
 | A server's conditions | Class 08, with 08004 for a connection refused and 08006 for one failed. 28000 for credentials refused. |
 | A commit whose commit record could not be synced | 08007, transaction resolution unknown [§4.29], in doubt until the database is opened again |
 | A conflict that undoes a statement | TB911 |
