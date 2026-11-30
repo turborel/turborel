@@ -62,7 +62,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 08001 | Connection exception: the client cannot connect |
 | 08002 | Connection exception: connection name in use |
 | 08003 | Connection exception: connection does not exist |
-| 08004 | Connection exception: the server refused the connection |
+| 08004 | Connection exception: the server refused the connection, as past SERVER.MAX_CONNECTIONS or its user's CONNECTION LIMIT |
 | 08006 | Connection exception: connection failure |
 | 08007 | Connection exception: transaction resolution unknown: a commit in doubt, its commit record not synced; decided when the database is opened again |
 | 09000 | Triggered action exception: a trigger's action failed; the message gives the trigger and the SQLSTATE and message of its failure |
@@ -313,7 +313,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | TB914 | A table damaged by a change that could not be undone |
 | TB915 | A file could not be read, written or synced |
 | TB916 | Stored data failed its checksum or format |
-| TB918 | The memory budget is spent, a buffer pool has no frame free, or a recursive query takes more iterations than EXECUTOR.MAX_ITERATIONS |
+| TB918 | The memory budget is spent, a buffer pool has no frame free, a recursive query takes more iterations than EXECUTOR.MAX_ITERATIONS, or a user runs as many statements as its STATEMENT LIMIT allows *(extension)* |
 | TB920 | The statement was canceled |
 | TBB01 | A backup or an archived segment failed its checksum or format, its object named |
 | TBB02 | A restore's recovery target is not among the records the backup and the archive hold |
@@ -351,7 +351,7 @@ negative of an exception.
 | -915 | An I/O error |
 | -916 | Corrupt stored data |
 | -917 | An invalid transaction state |
-| -918 | The memory budget spent, a buffer pool with every frame held, or a recursive query past its iterations |
+| -918 | The memory budget spent, a buffer pool with every frame held, a recursive query past its iterations, or a statement past its user's STATEMENT LIMIT |
 | -919 | A connection exception |
 | -920 | The statement canceled |
 | -921 | A dynamic SQL error |

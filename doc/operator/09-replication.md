@@ -178,7 +178,9 @@ A replicated database is managed through its primary, in SQL.
   [ALTER USER](../sql/statements/alter-user.md),
   [DROP USER](../sql/statements/drop-user.md) and
   [ALTER DATABASE](../sql/statements/alter-database.md) OWNER TO
-  ([Users and Authentication](05-users.md)).
+  ([Users and Authentication](05-users.md)). A user's limits are logged
+  with it, so every member holds them, and the member that serves
+  enforces them ([Limits of a user](05-users.md#limits-of-a-user)).
 - Its files' formats are set by
   [SET DATABASE](../sql/statements/set-database.md)
   ([Encryption](07-encryption.md)).
