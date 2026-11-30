@@ -927,6 +927,7 @@ as the core of its verification approach (§8).
 | D1461 | A comparison of two columns of a table is told its scan, which judges it and passes over the parts it cannot hold of |
 | D1462 | A morsel of a built left that outgrows the grant is read on from where its thread stopped, never again |
 | D1463 | A morsel split into partitions that outgrows the grant is read on from where its thread stopped, never again |
+| D1464 | A table whose last pass of statistics saw no row is due for one once a row is written |
 
 ### The project
 
@@ -30457,6 +30458,30 @@ stay 1.
 An integration test runs such a window and set operations in parallel
 within the smallest work area, and holds that their scans give no more
 rows than they read of the table.
+
+#### D1464. A table whose last pass of statistics saw no row is due for one once a row is written
+
+A table's statistics are gathered again once its changes pass a share of
+its rows and the refresh's own count of rows more, and only once a plan
+has read them (D473). A table made and then loaded had seen no row at its
+last pass, or had none, so its changes had to pass that count alone. A
+table of fewer rows than that, as a list of 25 nations, was never
+gathered. Every plan estimated it by the defaults, and EXPLAIN showed an
+equality of a CHAR column with one of its 25 values keeping no row.
+
+The padding was not the cause. Once gathered, the statistics hold the
+column's values padded to its length, and an equality with a value
+written short or padded finds it, as `value::compare` compares strings.
+
+Now a table whose last pass, if any, saw no row is due once a row is
+written to it (`rows/stats.rs`). It is still gathered only once a plan
+reads its statistics, so a table no plan reads costs nothing. Formats
+stay 1.
+
+An integration test loads 25 rows of a CHAR(25) column, of each store,
+has a plan read their statistics and the maintenance run, and holds that
+EXPLAIN estimates an equality with one of them, short or padded, at one
+row.
 
 ## 2. Project layout
 

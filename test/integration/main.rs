@@ -464,6 +464,7 @@ mod statistics;
 mod statistics_background;
 mod statistics_estimates;
 mod statistics_kept;
+mod statistics_small;
 mod statistics_stamped;
 mod storage_defaults;
 mod stored_function_calls;

@@ -8,7 +8,7 @@
 use super::{Mutation, Package};
 
 /// The mutations of zone maintenance, in the order they run.
-pub const ZONES: [Mutation; 30] = [
+pub const ZONES: [Mutation; 31] = [
     Mutation {
         name: "zone-stale-inside",
         package: Package::Core,
@@ -310,6 +310,16 @@ pub const ZONES: [Mutation; 30] = [
         original: "gathered.into_iter().map(Ok).chain(rest)",
         replacement: "rest",
         integration: &["spilled_windows::partitions_past_the_grant_give_their_results_in_order"],
+        unit: &[],
+    },
+    Mutation {
+        name: "statistics-small-never-due",
+        package: Package::Core,
+        breaks: "a table of fewer rows than a refresh waits for is never gathered",
+        file: "src/engine/rows/stats.rs",
+        original: "let first = seen == 0 && changes > 0;",
+        replacement: "let first = false;",
+        integration: &["statistics_small::a_small_table_is_gathered_once_a_plan_reads_it"],
         unit: &[],
     },
 ];
