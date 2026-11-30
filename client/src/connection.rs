@@ -83,8 +83,7 @@ pub(crate) fn in_the_clear(mechanism: &dyn Mechanism) -> Result<()> {
 
 /// A connection over `S`.
 pub struct Connection<S: Read + Write> {
-    /// Its stream, each wait a signal interrupts made again with the time
-    /// left of its limit (`timeouts::Patient`, RULES.md D1471).
+    /// Its stream, a wait a signal interrupts made again (RULES.md D1471).
     pub(crate) stream: BufReader<Patient<S>>,
     /// The session's authorization identifier.
     pub(crate) authorization: String,
@@ -156,8 +155,7 @@ pub fn connect_local(
     user: &str,
     mechanism: &mut dyn Mechanism,
 ) -> Result<Connection<std::os::unix::net::UnixStream>> {
-    let made = crate::timeouts::uninterrupted(|| std::os::unix::net::UnixStream::connect(path));
-    let stream = made.map_err(|e| io_failed("connect", &e))?;
+    let stream = crate::timeouts::uninterrupted(|| std::os::unix::net::UnixStream::connect(path)).map_err(|e| io_failed("connect", &e))?;
     let opened = Connection::open_within(stream, (user, mechanism), Timeouts::default())?;
     Ok(opened.reached_by(Target::Local(path.to_path_buf())))
 }
@@ -222,9 +220,8 @@ impl<S: Read + Write> Connection<S> {
         connection.logged_in(mechanism, offer.compress_from)
     }
 
-    /// A connection over `stream` that takes nothing, lost as it is made.
-    /// It stands in a `Pooled` for the connection it gives back
-    /// (`pool.rs`).
+    /// A connection over `stream` that takes nothing, lost as it is made,
+    /// standing in a `Pooled` for the connection it gives back (`pool.rs`).
     pub(crate) fn stand_in(stream: S) -> Connection<S> {
         let mut connection = Connection::unopened(BufReader::with_capacity(0, Patient::new(stream)));
         connection.lost = Some(failed("[DESIGN] the connection went back to its pool"));
@@ -559,9 +556,8 @@ impl<S: Read + Write> Connection<S> {
     /// (SQLSTATE 40002 for a deferred constraint not satisfied).
     pub fn terminate(mut self) -> Result<()> {
         self.send(&Request::Terminate)?;
-        let patient = self.stream.get_mut();
-        if let Some(bounded) = patient.limit() {
-            patient.bound(bounded, Some(self.timeouts.read.unwrap_or(TERMINATE_WITHIN)))?;
+        if let Some(bounded) = self.stream.get_ref().limit() {
+            self.stream.get_mut().bound(bounded, Some(self.timeouts.read.unwrap_or(TERMINATE_WITHIN)))?;
         }
         while !self.stream.fill_buf().map(<[u8]>::is_empty).map_err(|e| io_failed("receive", &e))? {
             match self.next_reply(Answer::One)? {
