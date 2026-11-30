@@ -7,19 +7,21 @@ use turborel::db::{Database, ServedDatabases};
 use turborel::error::{Code, SqlError, SqlState};
 use turborel::value::{Decimal, Value};
 
-use crate::common::{Kept, rows};
+use crate::common::{Kept, Scratch, rows};
 
 /// One mebibyte.
 const MIB: usize = 1 << 20;
 
 /// Verifies: [EXTENSION] RULES.md D1551, D38, D40. Two databases embedded
-/// in one process share nothing. A table, a user and an owner made in A
-/// are not in B. A setting and a memory budget set in A leave B's as they
-/// were. A's events go to A's sink alone. A closed, B runs on.
+/// in one process, each kept in a directory of its own, share nothing. A
+/// table, a user and an owner made in A are not in B. A setting and a
+/// memory budget set in A leave B's as they were. A's events go to A's
+/// sink alone. A closed, B runs on, and A opened again holds its row.
 #[test]
 fn embedded_databases_share_nothing() {
     let (a_kept, b_kept) = (Kept::default(), Kept::default());
-    let (a, b) = (Database::new(), Database::new());
+    let scratch = Scratch::new("embedded-databases");
+    let (a, b) = (Database::open(&scratch.path("a")).unwrap(), Database::open(&scratch.path("b")).unwrap());
     a.set_diagnostics(Box::new(a_kept.clone())).unwrap();
     b.set_diagnostics(Box::new(b_kept.clone())).unwrap();
     a.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER)").unwrap();
@@ -47,6 +49,9 @@ fn embedded_databases_share_nothing() {
     let y = b.session("Y");
     y.run("INSERT INTO U VALUES (2)").unwrap();
     assert_eq!(rows(&y, "SELECT K FROM U").unwrap(), ["2"], "B runs on");
+    drop(a);
+    let again = Database::open(&scratch.path("a")).unwrap();
+    assert_eq!(rows(&again.session("X"), "SELECT K FROM T").unwrap(), ["1"], "A's row kept");
 }
 
 /// A test-local `ServedDatabases` (RULES.md D6) that lists SALES alone,

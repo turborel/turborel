@@ -26,6 +26,19 @@ fn hello(capabilities: &[&str], attributes: Vec<(String, String)>) -> Request {
     }
 }
 
+/// A Hello as ANN by `trust`, asking nothing, naming the database SALES.
+fn of_sales() -> Request {
+    Request::Hello {
+        version: VERSION,
+        user: "ANN".into(),
+        mechanism: "trust".into(),
+        initial: Vec::new(),
+        capabilities: Vec::new(),
+        attributes: Vec::new(),
+        database: Some("SALES".into()),
+    }
+}
+
 /// A Query of `sql`, its transaction ended with it if `ends`.
 fn query(sql: &str, ends: bool) -> Request {
     Request::Query { sql: sql.into(), ends, attributes: Vec::new(), multi: false }
@@ -74,15 +87,7 @@ fn opening() -> Vec<Sample> {
         client(
             "hello-database",
             &[DATABASE],
-            &Request::Hello {
-                version: VERSION,
-                user: "ANN".into(),
-                mechanism: "trust".into(),
-                initial: Vec::new(),
-                capabilities: Vec::new(),
-                attributes: Vec::new(),
-                database: Some("SALES".into()),
-            },
+            &of_sales(),
             "Hello, version 1, user ANN, mechanism trust, asking no capability, tail 21 the database SALES",
         ),
         client("answer", &[], &Request::Answer(b"c=biws,r=abc,p=xyz".to_vec()), "Answer, the bytes c=biws,r=abc,p=xyz"),
