@@ -264,7 +264,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	c3b55d0e8eede0b8	
 05-catalog	tree	src/settings	6f892dba1c2a2d20	
 05-catalog	tree	src/system	c9100b5be275e846	
-06-tables	chapter	-	b080e74f40b2b129	
+06-tables	chapter	-	86585d66ece4b75b	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	26d84d43bc5ac879	D106 names the XML search's methods by their trait, XmlSearch, which the chapter does not name
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -288,6 +288,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1526	cca973b856076a7c	
 06-tables	decision	D1527	cd3a31d53b3da613	
 06-tables	decision	D1528	c57563ab3ca1c31d	
+06-tables	decision	D1529	2f0ec15fdd90aae4	
 06-tables	decision	D19	e3562c4d5bfc3b70	
 06-tables	decision	D224	1b05ab23ea317894	
 06-tables	decision	D226	3c0b8c5b4538978d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -329,7 +330,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine/columns	e386e3f5d60b46f4	
 06-tables	tree	src/engine/rows	60cfc3fbf63325fd	
 06-tables	tree	src/engine/tree	9730e3b4f9ade72c	
-06-tables	tree	src/index	3146def02ca85a31	
+06-tables	tree	src/index	7b91bc3c4c22c3d0	
 06-tables	tree	src/storage	967a1ff9f5bd2d5c	
 07-transactions	chapter	-	9d16802731efc3d3	
 07-transactions	decision	D1236	7604e29620c090f5	
@@ -640,4 +641,3 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-06-tables	decision	D1529		

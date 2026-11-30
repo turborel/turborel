@@ -34,7 +34,7 @@ impl Ivf {
         Ok((held, once(&listed)))
     }
 
-    /// Adds each live entry of list `list`, its first page `head`, to
+    /// Adds each live entry of list `list`, its first page `first`, to
     /// `held` and `listed`.
     ///
     /// # Errors
@@ -43,10 +43,10 @@ impl Ivf {
     fn read_list(
         &self,
         shape: &Shape,
-        (list, head): (usize, PageId),
+        (list, first): (usize, PageId),
         (held, listed): &mut (Vec<(u64, Vec<f32>)>, Vec<Listed>),
     ) -> Result<()> {
-        let (mut next, mut page) = (Some(head), Vec::new());
+        let (mut next, mut page) = (Some(first), Vec::new());
         while let Some(at) = next {
             next = lists::read_page(&self.inner.pool, self.inner.file, at, &mut page)?;
             let live = page.chunks_exact(shape.layout.width).filter_map(|entry| Some((lists::fields(entry)?, entry)));
