@@ -112,7 +112,7 @@ fn racing_first_asks_read_each_segment_once_and_find_every_row() {
         }
         let reader = &table;
         s.spawn(move || assert!(reads(reader, &equal(0, 3), ids[0])));
-        s.spawn(move || drop(reader.maintain(u64::MAX, true).unwrap()));
+        s.spawn(move || assert!(reader.maintain(u64::MAX, true).is_ok()));
     });
     assert_eq!(unread(&table), 0);
     summed(&table, u64::MAX);

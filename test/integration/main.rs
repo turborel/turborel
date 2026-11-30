@@ -296,6 +296,7 @@ mod normal_sorts;
 mod null_ordering;
 mod numeric_functions;
 mod octets_sorts;
+mod open_bounded;
 mod open_groups;
 mod order_by;
 mod order_entry_plans;

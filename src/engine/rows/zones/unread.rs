@@ -34,8 +34,13 @@ impl Zones {
     /// The slot of zone `at`, its segment read first if it is saved and
     /// not yet read.
     pub(super) fn slot(&self, at: usize) -> Option<&Slot> {
-        self.read_segment(at.checked_div(SEGMENT_ZONES).unwrap_or(0));
+        self.read_zone(at);
         self.slots.get(at)
+    }
+
+    /// Reads the segment of zone `at` if it is saved and not yet read.
+    pub(super) fn read_zone(&self, at: usize) {
+        self.read_segment(at.checked_div(SEGMENT_ZONES).unwrap_or(0));
     }
 
     /// Reads every segment not yet read, before a pass over every zone.

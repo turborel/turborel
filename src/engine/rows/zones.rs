@@ -357,7 +357,7 @@ impl Zones {
     /// Adds zones until there is a zone `at`, each of no row yet.
     fn grow_to(&self, at: usize) {
         // The segment its first zone joins, read before a zone of it changes.
-        drop(self.slot(self.slots.len()));
+        self.read_zone(self.slots.len());
         let _growing = lock_builtin(&self.growing);
         let mut added = true;
         while added && self.slots.len() <= at {

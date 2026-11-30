@@ -164,7 +164,7 @@ fn racing_first_uses_open_a_deferred_engine_once() {
                 match n % 3 {
                     0 => assert_eq!(engine.search(&[0.0], &ask(), None).unwrap().len(), 1),
                     1 => engine.insert(&[0.0], 2).unwrap(),
-                    _ => drop(engine.maintain().unwrap()),
+                    _ => assert!(engine.maintain().is_ok()),
                 }
             });
         }
