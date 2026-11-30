@@ -272,8 +272,14 @@ fn files_under(fs: &dyn FileSystem, dir: PathBuf) -> Vec<(PathBuf, u64)> {
 
 /// Takes `n` from `count`, never below none.
 fn lessen(count: &AtomicU64, n: u64) {
-    // The update always gives a value, so it never fails.
-    let _ = count.fetch_update(Ordering::AcqRel, Ordering::Acquire, |now| Some(now.saturating_sub(n)));
+    let mut now = count.load(Ordering::Acquire);
+    loop {
+        let swapped = count.compare_exchange_weak(now, now.saturating_sub(n), Ordering::AcqRel, Ordering::Acquire);
+        match swapped {
+            Ok(_) => return,
+            Err(seen) => now = seen,
+        }
+    }
 }
 
 /// How a write or a change of size moved a file's end.
