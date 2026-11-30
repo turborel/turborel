@@ -10,12 +10,15 @@
 //!           3 describe  (nothing)                            -> str
 //! input:  1 append record | 2 received from u32, frame | 3 tick | 4 persisted u64 | 5 applied u64
 //!         | 6 installed holds u64, records | 7 retain u64 | 8 reconfigure record, configuration | 9 opened u64
+//!         | 10 hand over to u32
 //! output: 1 assigned u64 | 2 persist at u64, record | 3 truncate u64 | 4 retain u64 | 5 state bytes
 //!         | 6 send to u32, frame | 7 committed u64 | 8 deliver u64 | 9 outcome at u64, kept u8 (0 no, 1 yes, 2 unknown)
 //!         | 10 role u8 (0 backup, 1 primary) and a primary's view u64 | 11 fetch from u32 | 12 mark at u64, mark
 //!         | 13 reach configuration | 14 epoch u64, configuration | 15 retire | 16 event | 17 lease u64
+//!         | 18 handed u8 (0 begun, 1 not serving, 2 no member, 3 primary, 4 behind) and a begun's view u64
 //! event:  1 view changed view u64, primary u32 | 2 frame refused from u32, why str | 3 append refused
 //!         | 4 recovering | 5 recovered view u64, from u32 | 6 reconfigured epoch u64, configuration | 7 removed
+//!         | 8 foreign at u64
 //! ```
 //!
 //! STEP answers every output of its input in one RESULT, so a program
@@ -57,6 +60,8 @@ pub enum Input {
     Reconfigure(Vec<u8>, Vec<Member>),
     /// The database, opened, holds the log through a position.
     Opened(u64),
+    /// Primacy asked for a member (RULES.md D1490).
+    HandOver(u32),
 }
 
 /// An event for the operator, as the replication crate's `ReplicaEvent`.
@@ -76,6 +81,8 @@ pub enum Event {
     Reconfigured(u64, Vec<Member>),
     /// Removed from the group.
     Removed,
+    /// Refused, its log another group's from a position (RULES.md D1493).
+    Foreign(u64),
 }
 
 /// An output, as the replication crate's `Output`.
@@ -114,6 +121,9 @@ pub enum Output {
     Retire,
     /// Reads as primary confirmed for so many ticks more (RULES.md D1417).
     Lease(u64),
+    /// What became of a hand-over, by its byte, and a begun's view
+    /// (RULES.md D1490).
+    Handed(u8, u64),
     /// An event for the operator.
     Event(Event),
 }
@@ -167,6 +177,10 @@ pub fn put_input(out: &mut Vec<u8>, input: &Input) {
             put_configuration(out, members);
         }
         Input::Opened(at) => tagged_u64(out, 9, *at),
+        Input::HandOver(to) => {
+            out.put_u8(10);
+            out.put_u32(*to);
+        }
     }
 }
 
@@ -186,6 +200,7 @@ pub fn input(r: &mut Reader<'_>) -> Result<Input> {
         7 => Input::Retain(r.u64()?),
         8 => Input::Reconfigure(r.bytes()?.to_vec(), configuration(r)?),
         9 => Input::Opened(r.u64()?),
+        10 => Input::HandOver(r.u32()?),
         other => return Err(r.corrupt(&format!("no input has the tag {other}"))),
     })
 }
@@ -248,6 +263,11 @@ fn put_output(out: &mut Vec<u8>, output: &Output) {
         Output::Epoch(epoch, members) => put_mark_tagged(out, 14, *epoch, members),
         Output::Retire => out.put_u8(15),
         Output::Lease(ticks) => tagged_u64(out, 17, *ticks),
+        Output::Handed(answer, view) => {
+            out.put_u8(18);
+            out.put_u8(*answer);
+            out.put_u64(*view);
+        }
         Output::Event(event) => {
             out.put_u8(16);
             put_event(out, event);
@@ -279,6 +299,7 @@ fn output(r: &mut Reader<'_>) -> Result<Output> {
         15 => Output::Retire,
         16 => Output::Event(event(r)?),
         17 => Output::Lease(r.u64()?),
+        18 => Output::Handed(r.u8()?, r.u64()?),
         other => return Err(r.corrupt(&format!("no output has the tag {other}"))),
     })
 }
@@ -329,6 +350,7 @@ fn put_event(out: &mut Vec<u8>, event: &Event) {
         }
         Event::Reconfigured(epoch, members) => put_mark_tagged(out, 6, *epoch, members),
         Event::Removed => out.put_u8(7),
+        Event::Foreign(at) => tagged_u64(out, 8, *at),
     }
 }
 
@@ -342,6 +364,7 @@ fn event(r: &mut Reader<'_>) -> Result<Event> {
         5 => Event::Recovered(r.u64()?, r.u32()?),
         6 => Event::Reconfigured(r.u64()?, configuration(r)?),
         7 => Event::Removed,
+        8 => Event::Foreign(r.u64()?),
         other => return Err(r.corrupt(&format!("no event has the tag {other}"))),
     })
 }

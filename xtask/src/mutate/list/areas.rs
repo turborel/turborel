@@ -55,6 +55,7 @@ mod fragments;
 mod group_table;
 mod group_tables;
 mod grouped_parts;
+mod hand_over;
 mod handed_runs;
 mod hot_rows;
 mod implied_edges;
@@ -390,7 +391,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 17] {
+fn grouping() -> [&'static [Mutation]; 18] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -404,6 +405,7 @@ fn grouping() -> [&'static [Mutation]; 17] {
         &found_tail::FOUND_TAIL,
         &reopened::REOPENED,
         &liveness::LIVENESS,
+        &hand_over::HAND_OVER,
         &logins::LOGINS,
         &similar::SIMILAR,
         &release_fixes::RELEASE_FIXES,

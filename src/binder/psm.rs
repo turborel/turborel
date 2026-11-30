@@ -17,6 +17,9 @@
 mod handlers;
 mod inline;
 mod steps;
+mod watched;
+
+pub(crate) use watched::bind_watched;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;

@@ -79,8 +79,8 @@ pub(crate) fn release(port: u16) {
 /// A node of a group, started.
 pub(crate) struct Node {
     pub(crate) db: Database,
-    replica: Replication,
-    kept: Kept,
+    pub(crate) replica: Replication,
+    pub(crate) kept: Kept,
 }
 
 /// Member `me` of the group whose members are at `ports`, its database in
@@ -93,6 +93,16 @@ pub(crate) fn start(
     pki: Option<&Pki>,
     runtime: &tokio::runtime::Runtime,
     new_group: bool,
+) -> Node {
+    start_with(scratch, (me, ports), (pki, runtime), (new_group, &[]))
+}
+
+/// A node as `start` starts one, its node settings `set` set besides.
+pub(crate) fn start_with(
+    scratch: &Scratch,
+    (me, ports): (u32, &[u16]),
+    (pki, runtime): (Option<&Pki>, &tokio::runtime::Runtime),
+    (new_group, set): (bool, &[(&str, &str)]),
 ) -> Node {
     let db = Database::new();
     let kept = Kept::default();
@@ -113,6 +123,9 @@ pub(crate) fn start(
     // Ticks slow enough that a backup under the test suite's load does not
     // give its primary up for want of a heartbeat.
     db.set_setting(TICK_MS, &number(50)).unwrap();
+    for (name, value) in set {
+        db.set_setting(name, &text(value)).unwrap();
+    }
     let dir = scratch.path(&format!("node{me}"));
     let prepared = replication::prepare(&db, &dir, new_group).unwrap().unwrap();
     let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
@@ -142,7 +155,7 @@ impl Node {
 
 /// The node of `nodes` serving as primary, once one does and its writes
 /// commit, a schema of `name` and a number made there.
-fn primary<'a>(nodes: &'a [Node], name: &str) -> &'a Node {
+pub(crate) fn primary<'a>(nodes: &'a [Node], name: &str) -> &'a Node {
     let (mut found, mut tried) = (None, 0_u32);
     assert!(
         eventually(|| {
@@ -157,8 +170,8 @@ fn primary<'a>(nodes: &'a [Node], name: &str) -> &'a Node {
 }
 
 /// Does `work` on the node of `nodes` serving as primary, again on the
-/// one serving if a view change deposed it meanwhile (SQLCODE -917),
-/// until it is done. It returns the node it was done on.
+/// one serving if a view change deposed it meanwhile (SQLCODE -917) or
+/// its service ended under the work (SQLCODE -919), until it is done. It returns the node it was done on.
 pub(crate) fn on_primary(nodes: &[Node], work: impl Fn(&Database) -> Result<(), Code>) -> &Node {
     let mut done = None;
     assert!(
@@ -169,7 +182,7 @@ pub(crate) fn on_primary(nodes: &[Node], work: impl Fn(&Database) -> Result<(), 
                     done = Some(node);
                     true
                 }
-                Err(Code::TransactionState) => false,
+                Err(Code::TransactionState | Code::Connection) => false,
                 Err(e) => panic!("{e:?}"),
             }
         }),

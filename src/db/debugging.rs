@@ -1,15 +1,19 @@
 //! \[EXTENSION\] A session's side of the routine debugger (RULES.md D1005
-//! to D1012, `debugger.rs`). A session attaches to another by its
-//! `DebugTarget`. It sets and clears breakpoints in the routines and
-//! triggers it may debug, tells the paused target how to go on, and waits
-//! for what it hears of it.
+//! to D1012, D1475 to D1479, `debugger.rs`). A session attaches to another
+//! by its `DebugTarget`. It sets and clears breakpoints in the routines and
+//! triggers it may debug, reads their text, tells the paused target how to
+//! go on from the pause it names, and waits for what it hears of it,
+//! blocking or as a future.
 
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::task::{Context, Poll};
+use std::time::Duration;
 
 use super::Session;
 use crate::catalog::{Catalog, QualifiedName, owner_of, sole};
-use crate::debugger::{Action, Breakpoint, Event, Frame, Kind, Link, Paused, Reason, refused};
+use crate::debugger::{Action, Breakpoint, Event, Kind, Link, Paused, condition_of, refused};
 use crate::error::{Code, Result, SqlError};
 use crate::txn::Stop;
 
@@ -41,6 +45,22 @@ pub struct Debugger {
     target: Arc<Stop>,
 }
 
+/// \[EXTENSION\] The next event of a debugger's target not yet read, as a
+/// future (`Debugger::event`). It is woken as the event is told, so a task
+/// waits for it as for any other, and no thread blocks (RULES.md D1476).
+#[derive(Debug)]
+pub struct NextEvent<'a> {
+    link: &'a Link,
+}
+
+impl Future for NextEvent<'_> {
+    type Output = Result<Option<Event>>;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        self.link.poll_event(cx)
+    }
+}
+
 impl Session {
     /// \[EXTENSION\] What a debugger attaches to this session by.
     pub fn debug_target(&self) -> DebugTarget {
@@ -68,7 +88,9 @@ impl Session {
 
     /// The specific name and text of the routine of `kind`, or of the
     /// trigger, `name`, if `user` may debug it. Its schema is this
-    /// session's default if not given.
+    /// session's default if not given. The rule is `may_debug`'s, which
+    /// ROUTINE_TEXT and TRIGGER_TEXT show the text by (RULES.md D1008,
+    /// D1475).
     fn debugged_text(&self, kind: Kind, name: &QualifiedName, user: &str) -> Result<(QualifiedName, String)> {
         let st = self.current_state()?;
         let catalog: &dyn Catalog = &*st.catalog;
@@ -93,14 +115,15 @@ impl Session {
     }
 }
 
-/// The refusal of a breakpoint in no routine or trigger (SQLCODE -103).
+/// The refusal of a breakpoint in, or the text of, no routine or trigger
+/// (SQLCODE -103).
 fn no_such(kind: Kind, name: &QualifiedName) -> SqlError {
     let what = match kind {
         Kind::Procedure => "procedure",
         Kind::Function => "function",
         Kind::Trigger => "trigger",
     };
-    SqlError::new(Code::SyntaxRule, format!("[EXTENSION] there is no single {what} {name} to set a breakpoint in"))
+    SqlError::new(Code::SyntaxRule, format!("[EXTENSION] there is no single {what} {name} to debug"))
 }
 
 /// The characters of line `line` of `text`, counted from 1. They run from
@@ -121,12 +144,14 @@ impl Debugger {
     /// `<search condition>` over the frame's parameters and variables
     /// (RULES.md D1009). The name's schema, if empty, is `session`'s
     /// default. The user the debugger was attached as must be one that may
-    /// debug the routine (RULES.md D1008).
+    /// debug the routine (RULES.md D1008). The condition is read now, and
+    /// judged as each statement on the line begins (RULES.md D1477).
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if there is no single routine of that name, or no
-    /// such line. SQLCODE -104 if the user holds no DEBUG on it.
+    /// such line. SQLCODE -104 if the user holds no DEBUG on it. The
+    /// parser's if the condition is no `<search condition>`.
     pub fn break_at(
         &self,
         session: &Session,
@@ -134,6 +159,9 @@ impl Debugger {
         line: u32,
         condition: Option<&str>,
     ) -> Result<Breakpoint> {
+        if let Some(c) = condition {
+            condition_of(c)?;
+        }
         let (specific, text) = session.debugged_text(kind, name, &self.link.debugger()?)?;
         let span =
             line_span(&text, line).ok_or_else(|| SqlError::new(Code::SyntaxRule, format!("[EXTENSION] {specific} has no line {line}")))?;
@@ -159,15 +187,29 @@ impl Debugger {
         self.link.breakpoints()
     }
 
-    /// \[EXTENSION\] Tells the paused target to go on as `action` says. It
-    /// pauses at its next statement, into a routine it invokes or not, or
-    /// at the next of the frame it returns to, or it runs to a breakpoint.
+    /// \[EXTENSION\] The specific name and text of the routine of `kind`,
+    /// or of the trigger, `name`, as its definition holds it, which a
+    /// breakpoint's line and a frame's place count in (RULES.md D1475). A
+    /// routine is named as `break_at` names it.
     ///
     /// # Errors
     ///
-    /// SQLSTATE TBD01 if the target is not paused.
-    pub fn resume(&self, action: Action) -> Result<()> {
-        self.link.resume(action)
+    /// As `break_at`'s for its routine.
+    pub fn text(&self, session: &Session, (kind, name): (Kind, &QualifiedName)) -> Result<(QualifiedName, String)> {
+        session.debugged_text(kind, name, &self.link.debugger()?)
+    }
+
+    /// \[EXTENSION\] Tells the target, paused in the pause numbered `pause`,
+    /// to go on as `action` says. It pauses at its next statement, into a
+    /// routine it invokes or not, or at the next of the frame it returns
+    /// to, or it runs to a breakpoint. A word to a pause that has ended is
+    /// refused, so it never lets a later one go (RULES.md D1478).
+    ///
+    /// # Errors
+    ///
+    /// SQLSTATE TBD01 if the target is not paused in that pause.
+    pub fn resume(&self, pause: u64, action: Action) -> Result<()> {
+        self.link.resume(pause, action)
     }
 
     /// \[EXTENSION\] Tells the running target to pause at the next
@@ -191,27 +233,23 @@ impl Debugger {
     }
 
     /// \[EXTENSION\] The next event the debugger has not read of its
-    /// target, waited for at most `most`. It is `None` if none came. A
-    /// pause at a breakpoint whose condition is not true of the paused
-    /// frame is no event. The condition is evaluated in `session` (RULES.md
-    /// D1009). The target is then told to go on, and the wait goes on.
+    /// target, waited for at most `most`, blocking. It is `None` if none
+    /// came, or the target has ended or the debugger detached. A
+    /// breakpoint whose condition is not true pauses nothing, so is no
+    /// event (RULES.md D1477).
     ///
     /// # Errors
     ///
-    /// A condition's evaluation's. SQLCODE -910 if a lock is poisoned.
-    pub fn wait(&self, session: &Session, most: Duration) -> Result<Option<Event>> {
-        let began = Instant::now();
-        loop {
-            let Some(event) = self.link.next_event(most.saturating_sub(began.elapsed()))? else { return Ok(None) };
-            let Event::Paused(Paused { reason: Reason::Breakpoint(number), frames }) = &event else { return Ok(Some(event)) };
-            let breakpoints = self.link.breakpoints()?;
-            let condition = breakpoints.iter().find(|b| b.number == *number).and_then(|b| b.condition.as_deref());
-            let (Some(condition), Some(frame)) = (condition, frames.last()) else { return Ok(Some(event)) };
-            if holds(session, frame, condition)? {
-                return Ok(Some(event));
-            }
-            self.link.resume(Action::Continue)?;
-        }
+    /// SQLCODE -910 if a lock is poisoned.
+    pub fn wait(&self, most: Duration) -> Result<Option<Event>> {
+        self.link.next_event(most)
+    }
+
+    /// \[EXTENSION\] The next event the debugger has not read of its
+    /// target, as a future woken as it is told. It gives `None` once the
+    /// target has ended or the debugger detached (RULES.md D1476).
+    pub fn event(&self) -> NextEvent<'_> {
+        NextEvent { link: &self.link }
     }
 
     /// \[EXTENSION\] Whether the target session has ended.
@@ -223,33 +261,18 @@ impl Debugger {
         self.link.ended()
     }
 
-    /// \[EXTENSION\] Detaches the debugger. Its breakpoints go, and the
-    /// target, if paused, goes on as if never debugged.
-    pub fn detach(self) {
-        drop(self);
+    /// \[EXTENSION\] Detaches the debugger, at once, though another holds
+    /// it still. Its breakpoints go, the target, if paused, goes on as if
+    /// never debugged, and the target's next debugger may attach. A wait
+    /// for its next event ends. Dropping it detaches it too (RULES.md
+    /// D1479).
+    pub fn detach(&self) {
+        self.target.debugged().detach(&self.link);
     }
-}
-
-/// \[EXTENSION\] Whether `condition` is true of the parameters and
-/// variables of `frame`. It is evaluated in `session` as the search
-/// condition of a query of one row, the frame's values, its columns named
-/// as they are (RULES.md D1009).
-fn holds(session: &Session, frame: &Frame, condition: &str) -> Result<bool> {
-    let named: Vec<_> = frame.parameters.iter().chain(&frame.variables).collect();
-    let (casts, columns): (Vec<_>, Vec<_>) = if named.is_empty() {
-        (vec!["0".to_owned()], vec!["\"(NONE)\"".to_owned()])
-    } else {
-        named.iter().map(|n| (format!("CAST(? AS {})", n.data_type), format!("\"{}\"", n.name.replace('"', "\"\"")))).unzip()
-    };
-    let query = format!("SELECT 1 FROM (VALUES ({})) AS FRAME ({}) WHERE {condition}", casts.join(", "), columns.join(", "));
-    let prepared = session.prepare(&query)?;
-    let values: Vec<_> = named.iter().map(|n| n.value.clone()).collect();
-    let mut rows = session.open_prepared(&prepared, &values)?;
-    Ok(rows.fetch()?.is_some())
 }
 
 impl Drop for Debugger {
     fn drop(&mut self) {
-        self.target.debugged().detach(&self.link);
+        self.detach();
     }
 }

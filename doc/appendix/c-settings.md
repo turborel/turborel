@@ -195,7 +195,7 @@ Each is described in a sentence.
 - CHECKPOINT.AFTER_CHANGES. The row changes logged after which the end of a transaction asks for a checkpoint, which the checkpoint job then takes on its own thread.
 - CHECKPOINT.OVERDUE_FACTOR. How many times CHECKPOINT.AFTER_CHANGES or CHECKPOINT.AFTER_BYTES the log, or the data file's side file, grows to with no checkpoint giving it up before the diagnostics are told that checkpoints are overdue.
 - COLUMNSTORE.HEADER_CACHE_BYTES. The bytes of the headers of frozen row groups the column store holds in memory at most, of its tables together, reserved of MEMORY.BUDGET_BYTES as they are held. Zero means none, each read as it is needed, and -1 means a 64th of MEMORY.BUDGET_BYTES.
-- DEBUGGER.PAUSE_TIMEOUT_MS. The milliseconds a session paused by a debugger waits for the debugger to tell it to go on, after which it goes on by itself to its next breakpoint and the debugger is told it timed out, so no lock it holds is held for ever. Zero means it goes on at once.
+- DEBUGGER.PAUSE_TIMEOUT_MS. The milliseconds a session paused by a debugger waits for the debugger to tell it to go on, after which it goes on by itself to its next breakpoint and the debugger is told it timed out, so no lock it holds is held for ever. Zero means it goes on at once. It counts only a pause, so a breakpoint whose condition is not true, which pauses nothing, is never timed.
 - DIAGNOSTICS.LEVEL. The least level of the events told to the diagnostics. ERROR tells those alone, WARNING warnings too, and INFO every event.
 - DIAGNOSTICS.SLOW_STATEMENT_MS. The milliseconds of work after which a statement is told to the diagnostics as slow. Zero means none.
 - EXECUTOR.BATCHES. Whether a query reads its tables a batch of rows at a time where it can, ON, or a row at a time throughout, OFF, as to compare the two.
@@ -297,6 +297,8 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 | REPLICATION.READ_AFTER | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once | *session* |
 | REPLICATION.REPLICA | 0 | INTEGER FROM 0 TO 4294967295 | at the next start | *node* |
 | REPLICATION.RETAIN_BYTES | 268435456 | INTEGER FROM 0 TO 9223372036854775807 | at the next start | *node* |
+| REPLICATION.SEED_ARCHIVE | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
+| REPLICATION.SEED_BACKUP | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | REPLICATION.TICK_MS | 100 | INTEGER FROM 10 TO 60000 | at the next start | *node* |
 | REPLICATION.TLS | ON | ONE OF ON, OFF | at the next start | *node* |
 | SERVER.BATCH_BYTES | 65536 | INTEGER FROM 1 TO 4294967295 | at once |  |
@@ -335,6 +337,8 @@ Each is described in a sentence.
 - REPLICATION.READ_AFTER. The log position, as a commit's Complete gave it, that a session's statements wait for the database to have applied before they run, within STATEMENT.TIMEOUT_MS. Zero means none.
 - REPLICATION.REPLICA. This node's number among the members of its database's replica group. Zero means the database is not replicated.
 - REPLICATION.RETAIN_BYTES. The bytes of the group's log the replica keeps before its database's last checkpoint at least. A backup behind by less catches up from the log, one behind by more from a state transfer of the primary's files.
+- REPLICATION.SEED_ARCHIVE. The location of the archive whose records past the seeding backup this node takes, so it catches up from the group's log; empty, none.
+- REPLICATION.SEED_BACKUP. The location of the backup target whose newest backup this node's directory is made from as it joins its group, if the directory is not there yet; empty, it takes a copy of the primary's files.
 - REPLICATION.TICK_MS. The milliseconds between the ticks of the replica's consensus, in which its heartbeats and the timeouts of its view changes count.
 - REPLICATION.TLS. Whether the members secure their frames to each other by mutual TLS, ON; OFF only for a group on one machine, as in tests.
 - SERVER.BATCH_BYTES. About how many bytes of rows the server sends in one batch.

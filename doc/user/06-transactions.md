@@ -162,6 +162,13 @@ may not yet hold a commit just made on the primary.
 REPLICATION.READ_AFTER makes the session wait for it
 ([Replication](../operator/09-replication.md#serving)).
 
+The primary may change, after a failure or because the operator moved
+it ([Moving the primary](../operator/09-replication.md#moving-the-primary)).
+A transaction open on the old primary is then lost, and its session
+fails with SQLSTATE 08006, a lost connection. One whose COMMIT had not
+returned may have committed or not, and is looked for once connected
+again. The client connects again and finds the new primary.
+
 A query may read parts of its tables on the other members of the group
 as well ([Spreading Queries](../operator/12-spreading.md)). Each member
 reads them at the query's own snapshot, so the query sees what it would

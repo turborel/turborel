@@ -15,7 +15,7 @@ fn named(schema: &str, name: &str) -> QualifiedName {
     QualifiedName { auth: schema.into(), ident: name.into() }
 }
 
-/// A pause at breakpoint 2 in a procedure that a function it called runs
+/// Pause 7, at breakpoint 2 in a procedure that a function it called runs
 /// in, the outer frame's values shown, the inner's not.
 fn pause() -> Paused {
     let outer = Frame {
@@ -29,7 +29,7 @@ fn pause() -> Paused {
     };
     let inner =
         Frame { origin: Some(Origin { kind: Kind::Trigger, name: named("BOB", "T"), shown: named("BOB", "T") }), ..Frame::default() };
-    Paused { reason: Reason::Breakpoint(2), frames: vec![outer, inner, Frame::default()] }
+    Paused { number: 7, reason: Reason::Breakpoint(2), failed: None, frames: vec![outer, inner, Frame::default()] }
 }
 
 /// The breakpoint 1 at line 4 of ANN.RAISE_1, conditioned if `condition`.
@@ -37,8 +37,10 @@ fn breakpoint(condition: Option<&str>) -> DebugBreakpoint {
     DebugBreakpoint { number: 1, routine: named("ANN", "RAISE_1"), line: 4, condition: condition.map(str::to_owned) }
 }
 
-/// Verifies: [EXTENSION] RULES.md D1030. Every Debug request, of each
-/// kind, each action and a condition given or not, reads back as written.
+/// Verifies: [EXTENSION] RULES.md D1030, D1475, D1478. Every Debug
+/// request, of each kind, each action with the pause it answers, a
+/// condition given or not and a text asked of each kind of routine, reads
+/// back as written.
 #[test]
 fn debug_requests_read_back_as_written() {
     let mut requests = vec![
@@ -53,10 +55,11 @@ fn debug_requests_read_back_as_written() {
     for kind in [Kind::Procedure, Kind::Function, Kind::Trigger] {
         let routine = named("", "P");
         requests.push(DebugRequest::Break { kind, routine: routine.clone(), line: 1, condition: None });
-        requests.push(DebugRequest::Break { kind, routine, line: u32::MAX, condition: Some("N > 1".into()) });
+        requests.push(DebugRequest::Break { kind, routine: routine.clone(), line: u32::MAX, condition: Some("N > 1".into()) });
+        requests.push(DebugRequest::Text { kind, routine });
     }
     for how in [Action::Into, Action::Over, Action::Out, Action::Continue] {
-        requests.push(DebugRequest::Resume(how));
+        requests.push(DebugRequest::Resume(u64::MAX, how));
     }
     for each in requests {
         request_round_trip(&Request::Debug(each));
@@ -66,9 +69,10 @@ fn debug_requests_read_back_as_written() {
     assert_eq!(bytes, [b'V', 9, 0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D1030, D1032. Every Debug reply and
-/// every Event reads back as written, a pause with its frames, their
-/// values, cursors and places among them.
+/// Verifies: [EXTENSION] RULES.md D1030, D1032, D1475, D1477, D1478.
+/// Every Debug reply and every Event reads back as written, a pause with
+/// its number, its condition's error, its frames, their values, cursors
+/// and places among them, and a routine's text.
 #[test]
 fn debug_replies_and_events_read_back_as_written() {
     let replies = [
@@ -79,7 +83,9 @@ fn debug_replies_and_events_read_back_as_written() {
         Reply::Debug(DebugReply::Stack(None)),
         Reply::Debug(DebugReply::Stack(Some(pause()))),
         Reply::Event(Event::Paused(pause())),
-        Reply::Event(Event::Paused(Paused { reason: Reason::Step, frames: Vec::new() })),
+        Reply::Event(Event::Paused(Paused { number: 1, reason: Reason::Step, failed: None, frames: Vec::new() })),
+        Reply::Event(Event::Paused(Paused { failed: Some("SQLCODE -206 (SQLSTATE 42000): no Z".into()), ..pause() })),
+        Reply::Debug(DebugReply::Text(named("ANN", "RAISE_1"), "CREATE PROCEDURE RAISE ()\nBEGIN\nEND".into())),
         Reply::Event(Event::TimedOut),
         Reply::Event(Event::Cancelled),
         Reply::Event(Event::Ended),
@@ -103,31 +109,33 @@ fn an_event_ends_no_request() {
     assert!(Reply::ends_request(b'V', &body(&debugged)));
 }
 
-/// Verifies: [EXTENSION] RULES.md D1030. A Debug request or reply, or an
-/// Event, of no kind, of a kind of routine, an action, a pause's reason or
-/// a flag out of range, or cut short or run long, is a connection failure
-/// (SQLSTATE 08006).
+/// Verifies: [EXTENSION] RULES.md D1030, D1475, D1478. A Debug request
+/// or reply, or an Event, of no kind, of a kind of routine, an action, a
+/// pause's reason or a flag out of range, or cut short or run long, is a
+/// connection failure (SQLSTATE 08006).
 #[test]
 fn malformed_debug_messages_are_connection_failures() {
-    let requests: [&[u8]; 7] = [
-        &[9],
+    let requests: [&[u8]; 8] = [
+        &[10],
         &[],
         &[1, 2, 0],
         &[3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0],
         &[3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2],
-        &[6, 4],
+        &[6, 1, 0, 0, 0, 0, 0, 0, 0, 4],
+        &[9, 3, 0, 0, 0, 0, 0, 0, 0, 0],
         &[0, 0],
     ];
     for body in requests {
         let e = Request::decode(b'V', body).unwrap_err();
         assert_eq!(kind_of(&e), FAILED, "{body:?}: {e:?}");
     }
-    let replies: [(u8, &[u8]); 7] = [
-        (b'V', &[4]),
+    let replies: [(u8, &[u8]); 8] = [
+        (b'V', &[5]),
         (b'V', &[3, 2]),
-        (b'V', &[3, 1, 2, 0, 0, 0, 0]),
+        (b'V', &[3, 1, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0]),
+        (b'V', &[4, 0, 0, 0, 0]),
         (b'W', &[4]),
-        (b'W', &[0, 1, 1, 0, 0, 0, 1, 3]),
+        (b'W', &[0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 3]),
         (b'W', &[1, 0]),
         (b'W', &[]),
     ];

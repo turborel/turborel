@@ -62,7 +62,7 @@ impl<S: Read + Write> Connection<S> {
     pub fn debug_id(&mut self) -> Result<u64> {
         match self.debugged(DebugRequest::Identify)? {
             DebugReply::Connection(id) => Ok(id),
-            DebugReply::Breakpoint(_) | DebugReply::Breakpoints(_) | DebugReply::Stack(_) => {
+            DebugReply::Breakpoint(_) | DebugReply::Breakpoints(_) | DebugReply::Stack(_) | DebugReply::Text(..) => {
                 Err(self.lose("[DESIGN] the server sent no connection's ID"))
             }
         }
@@ -108,7 +108,7 @@ impl<S: Read + Write> Connection<S> {
         let request = DebugRequest::Break { kind, routine: routine.clone(), line, condition: condition.map(str::to_owned) };
         match self.debugged(request)? {
             DebugReply::Breakpoint(set) => Ok(set),
-            DebugReply::Connection(_) | DebugReply::Breakpoints(_) | DebugReply::Stack(_) => {
+            DebugReply::Connection(_) | DebugReply::Breakpoints(_) | DebugReply::Stack(_) | DebugReply::Text(..) => {
                 Err(self.lose("[DESIGN] the server sent no breakpoint"))
             }
         }
@@ -132,23 +132,43 @@ impl<S: Read + Write> Connection<S> {
     pub fn debug_breakpoints(&mut self) -> Result<Vec<DebugBreakpoint>> {
         match self.debugged(DebugRequest::Breakpoints)? {
             DebugReply::Breakpoints(all) => Ok(all),
-            DebugReply::Connection(_) | DebugReply::Breakpoint(_) | DebugReply::Stack(_) => {
+            DebugReply::Connection(_) | DebugReply::Breakpoint(_) | DebugReply::Stack(_) | DebugReply::Text(..) => {
                 Err(self.lose("[DESIGN] the server sent no breakpoints"))
             }
         }
     }
 
-    /// \[EXTENSION\] The paused target told to go on as `how` says. It goes to the
-    /// next statement, into a routine it invokes (`Into`) or not (`Over`),
-    /// to the next of the frame it returns to (`Out`), or to a breakpoint
-    /// (`Continue`).
+    /// \[EXTENSION\] The target, paused in the pause numbered `pause`
+    /// (`Paused::number`), told to go on as `how` says. It goes to the next
+    /// statement, into a routine it invokes (`Into`) or not (`Over`), to the
+    /// next of the frame it returns to (`Out`), or to a breakpoint
+    /// (`Continue`). A word to a pause that has ended, as one timed out, is
+    /// refused, so it never lets a later pause go (RULES.md D1478).
     ///
     /// # Errors
     ///
-    /// SQLSTATE TBD01 if the target is not paused, or this connection is
-    /// attached to none.
-    pub fn debug_resume(&mut self, how: Action) -> Result<()> {
-        self.debug_done(DebugRequest::Resume(how))
+    /// SQLSTATE TBD01 if the target is not paused in that pause, or this
+    /// connection is attached to none.
+    pub fn debug_resume(&mut self, pause: u64, how: Action) -> Result<()> {
+        self.debug_done(DebugRequest::Resume(pause, how))
+    }
+
+    /// \[EXTENSION\] The text of the definition of the routine of `kind`
+    /// named `routine`, named as `debug_break` names it, or of the trigger
+    /// `routine`, with its specific name. A breakpoint's line and a frame's
+    /// place (`Frame::at`, `Frame::line`) count in it (RULES.md D1475).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -103 if there is no such routine, -104 if the user holds no
+    /// DEBUG on it; TBD01 if this connection is attached to none.
+    pub fn debug_text(&mut self, (kind, routine): (Kind, &QualifiedName)) -> Result<(QualifiedName, String)> {
+        match self.debugged(DebugRequest::Text { kind, routine: routine.clone() })? {
+            DebugReply::Text(name, text) => Ok((name, text)),
+            DebugReply::Connection(_) | DebugReply::Breakpoint(_) | DebugReply::Breakpoints(_) | DebugReply::Stack(_) => {
+                Err(self.lose("[DESIGN] the server sent no text"))
+            }
+        }
     }
 
     /// \[EXTENSION\] The running target told to pause at the next statement
@@ -170,7 +190,7 @@ impl<S: Read + Write> Connection<S> {
     pub fn debug_stack(&mut self) -> Result<Option<Paused>> {
         match self.debugged(DebugRequest::Stack)? {
             DebugReply::Stack(paused) => Ok(paused),
-            DebugReply::Connection(_) | DebugReply::Breakpoint(_) | DebugReply::Breakpoints(_) => {
+            DebugReply::Connection(_) | DebugReply::Breakpoint(_) | DebugReply::Breakpoints(_) | DebugReply::Text(..) => {
                 Err(self.lose("[DESIGN] the server sent no stack"))
             }
         }

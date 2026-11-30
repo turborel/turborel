@@ -1,22 +1,27 @@
 //! \[EXTENSION\] A program run with a debugger attached to its host's
-//! session (RULES.md D1005, D1007). As each statement but a compound
+//! session (RULES.md D1005, D1007, D1477). As each statement but a compound
 //! statement begins, its frame is shown as it is, and the statement pauses
-//! if a step or a breakpoint stops there.
+//! if a step or a breakpoint stops there. A breakpoint's condition is
+//! judged first, here, in the frame, through the host as the program's own
+//! conditions are, and one not true pauses nothing.
 //!
 //! With no debugger in the process, the run makes one relaxed load of a
 //! static and does not call `Run::debugged` (RULES.md D1015). With none
 //! attached to its session, `Run::debugged` looks once at the host's flag
 //! and returns. Either way no frame is made, and nothing else is done.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use super::Host;
+use super::leaves::truth;
 use super::run::{Run, Stop};
 use crate::catalog::Catalog;
 use crate::db::State;
-use crate::debugger::{CursorShown, Frame, Kind, Named, Origin, Tracked, line_of, may_debug};
+use crate::debugger::{CursorShown, Frame, Kind, Link, Named, Origin, Tracked, judged, line_of, may_debug};
+use crate::error::Result;
 use crate::logical::Step;
-use crate::params::Params;
+use crate::params::{Params, RoutineScope, ScopedVariable};
 use crate::settings::DEBUGGER_PAUSE_TIMEOUT_MS;
 use crate::value::Value;
 
@@ -29,7 +34,7 @@ impl<H: Host> Run<'_, '_, H> {
     /// The cancellation of the statement while it is paused.
     #[cold]
     #[inline(never)]
-    pub(super) fn debugged(&mut self, step: &Step) -> Result<(), Stop> {
+    pub(super) fn debugged(&mut self, step: &Step) -> std::result::Result<(), Stop> {
         let Some((link, st)) = self.host.debugged() else { return Ok(()) };
         if matches!(step, Step::Block(_)) {
             return Ok(());
@@ -47,11 +52,34 @@ impl<H: Host> Run<'_, '_, H> {
         let (parameters, variables, cursors) = self.shown();
         let written = self.program.origin.as_ref().and_then(|o| text_of(&*st.catalog, o)).map(|text| line_of(text, at));
         tracked.update(|f| *f = Frame { at: Some(at), line: written, parameters, variables, cursors, ..f.clone() });
-        let Some(reason) = tracked.stops(at) else { return Ok(()) };
-        let most = pause_most(&st);
+        let Some((reason, condition)) = tracked.stops(at) else { return Ok(()) };
         let (index, shared) = tracked.link();
+        let Some(hit) = judged(index, reason, condition.map(|c| self.holds(&st, shared, &c))) else { return Ok(()) };
         let host = &*self.host;
-        shared.pause((index, reason), most, &|| host.interrupted()).map_err(Stop::Unhandled)
+        shared.pause(hit, pause_most(&st), &|| host.interrupted()).map_err(Stop::Unhandled)
+    }
+
+    /// \[EXTENSION\] Whether the breakpoint's condition `condition` is true
+    /// here, in the frame, bound in `st` as of the user the debugger of
+    /// `link` runs as (RULES.md D1477). Its names are the frame's
+    /// parameters, or a trigger's transition variables, and the variables
+    /// in scope. No frame is pushed while it is judged.
+    ///
+    /// # Errors
+    ///
+    /// The condition's, as it is read, bound or evaluated.
+    fn holds(&self, st: &State, link: &Link, condition: &str) -> Result<bool> {
+        let variables = self.scopes.iter().flat_map(|s| &s.block.variables);
+        let variables =
+            variables.map(|v| ScopedVariable { label: None, name: v.name.clone(), data_type: v.data_type.clone(), slot: v.slot });
+        let scope = RoutineScope { variables: variables.collect(), ..(*self.program.scope).clone() };
+        let width = self.frame.dynamic_values().len();
+        let mut params = Params::of_routine(vec![Value::Null; width], Arc::new(scope));
+        if let Some(t) = self.frame.transitions_shared() {
+            params = params.with_transitions(t);
+        }
+        let leaf = crate::debugger::leaf(st, &link.debugger()?, &params.keeping().of_now(), condition)?;
+        link.judging(|| truth(&*self.host, &leaf, &*self.frame))
     }
 
     /// The frame's parameters, or a trigger's transition variables, its

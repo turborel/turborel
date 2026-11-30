@@ -13,7 +13,7 @@ use std::time::Duration;
 use turborel::db::{Database, LogStorage, OpenOptions, Standby, StorePlace};
 use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
-use turborel::error::{Code, Result, SqlError};
+use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::threads::JobPolicy;
 use turborel_replication::driver::{Blocking, Inbox, JOB_LABEL, Ticker, Ticks, Unwatched, Wait, Watch};
@@ -274,14 +274,17 @@ fn scripted(outputs: Vec<Output>, told: &Arc<Told>) -> Arc<Driver> {
 /// again. Events are told. An outcome of a record it did not append, or a
 /// primary whose database lacks the log, fails it (SQLCODE -910), and it
 /// takes nothing after. A frame to a replica its transport does not link
-/// is dropped. An append while it serves no primary is refused.
+/// is dropped. An append while it serves no primary is refused as a
+/// connection lost (SQLSTATE 08006, RULES.md D1491), so its client
+/// connects again.
 #[test]
 fn a_driver_carries_out_its_consensus() {
     let told = Arc::new(Told::default());
     let standby = Counted::default();
     let event = Output::Event(ReplicaEvent::ViewChanged { view: 1_u64, primary: ReplicaId(1_u32) });
     let driver = scripted(vec![Output::Role(Role::Primary { view: 1_u64 }), Output::Role(Role::Backup), event], &told);
-    assert_eq!(driver.log().append(b"r").err().map(|e| e.code), Some(Code::Api), "not serving");
+    let refused = driver.log().append(b"r").err().map(|e| (e.code, e.state));
+    assert_eq!(refused, Some((Code::Connection, Some(SqlState::CONNECTION_FAILURE))), "not serving: a connection lost");
     for _ in 0_u32..3_u32 {
         driver.turn(&standby).unwrap();
     }
