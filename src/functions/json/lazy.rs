@@ -5,17 +5,22 @@
 //! VE only if the sequence is empty, of ON EMPTY, or an exception
 //! condition was raised, of ON ERROR. A call's arguments are all
 //! evaluated before it is called. So a DEFAULT that may raise an exception
-//! is not an argument. The binder makes the operator a CASE
-//! (`binder/json/lazy.rs`) of which behavior is taken (`JsonValueTaken`),
-//! whose branches evaluate VE. A DEFAULT that cannot raise is still an
+//! is not an argument. The binder makes the operator one call given its
+//! statement, which evaluates VE only when its behavior is taken
+//! (`JsonValueOnce`), or, of a VE with a subquery or a routine's
+//! invocation, a CASE (`binder/json/lazy.rs`) of which behavior is taken
+//! (`JsonValueTaken`), whose branches evaluate VE. A DEFAULT that cannot raise is still an
 //! argument, evaluated every row, since no row could tell. So is one that
 //! draws a sequence's value, which §6.14 draws of every row.
 
 use super::{JsonCall, ValueSlot, arity};
 use crate::error::Result;
+use crate::exec::{NoSubqueries, Subqueries, eval, warn};
 use crate::functions::ScalarFunction;
 use crate::json::{CommonSyntax, Taken, ValueBehavior, is_exception, json_value_taken};
+use crate::logical::Expr;
 use crate::params::ParameterType;
+use crate::storage::Row;
 use crate::value::{DataType, Decimal, SMALLINT_PRECISION, Spelled, Value, cast_warned};
 
 // [DESIGN] What `JsonValueTaken` gives of each behavior taken.
@@ -79,11 +84,122 @@ impl ScalarFunction for JsonValueTaken {
         let super::JsonOperation::Value { returning, on_empty, on_error } = &self.call.operation else { return Err(arity()) };
         let taken = json_value_taken(&common, returning, &unvalued(*on_empty), &unvalued(*on_error))?;
         let code = match taken {
-            Taken::Value => TAKEN_VALUE,
+            Taken::Value(_) => TAKEN_VALUE,
             Taken::EmptyDefault => TAKEN_EMPTY,
             Taken::ErrorDefault => TAKEN_ERROR,
         };
         Ok(Value::Exact(Decimal::new(code, 0)))
+    }
+}
+
+/// [§9.48 GR4c iii, GR5d] A DEFAULT's `<value expression>` VE, over the
+/// values its call reads past the operator's operands, `Expr::Column(k)`
+/// the k-th of them, and `CAST (VE AS DT)` over VE's value, `Expr::Column(0)`.
+pub struct Defaulted {
+    /// VE.
+    pub value: Expr,
+    /// Its cast to the returned type.
+    pub cast: Expr,
+}
+
+/// [§6.28 GR, §9.48 GR4c iii, GR5d] JSON_VALUE of a DEFAULT that can raise,
+/// its path evaluated once of each row. Its arguments are the operator's
+/// context item and PASSING arguments, then the columns, outer references
+/// and dynamic parameters its DEFAULTs read. A DEFAULT is evaluated only
+/// when its behavior is taken, as it is given the statement.
+pub struct JsonValueOnce {
+    /// What it shows as its name. It is the operator's, with its DEFAULTs.
+    label: String,
+    /// The operator, ON EMPTY and ON ERROR each `ValueSlot::Default` if
+    /// written so.
+    call: JsonCall,
+    /// The DEFAULT ON EMPTY, if one.
+    empty: Option<Defaulted>,
+    /// The DEFAULT ON ERROR, if one.
+    error: Option<Defaulted>,
+    /// Whether its DEFAULTs are deterministic, as the operator is.
+    deterministic: bool,
+}
+
+impl JsonValueOnce {
+    /// `call`, a JSON_VALUE, of the DEFAULTs `empty` and `error`, shown as
+    /// `shown` says, and `deterministic` if they are.
+    pub fn new(call: JsonCall, (empty, error): (Option<Defaulted>, Option<Defaulted>), shown: &str, deterministic: bool) -> JsonValueOnce {
+        JsonValueOnce { label: format!("{} TAKEN ONCE {shown}", call.label), call, empty, error, deterministic }
+    }
+
+    /// The returned type and ON ERROR's behavior.
+    fn clauses(&self) -> Result<(&DataType, ValueSlot)> {
+        let super::JsonOperation::Value { returning, on_error, .. } = &self.call.operation else { return Err(arity()) };
+        Ok((returning, *on_error))
+    }
+
+    /// [GR4c iii] The DEFAULT ON EMPTY's value cast. An exception condition
+    /// of the cast is replaced as ON ERROR says. \[DESIGN\] One VE raises
+    /// as it is evaluated is raised, as of the CASE (`binder/json/lazy.rs`).
+    fn on_empty(&self, read: &Row, statement: &dyn Subqueries) -> Result<Value> {
+        let (Some(empty), (returning, on_error)) = (&self.empty, self.clauses()?) else { return Err(arity()) };
+        let raw = eval(&empty.value, read, statement)?;
+        if on_error != ValueSlot::Error
+            && let Err(error) = cast_warned(raw.clone(), returning)
+        {
+            if !is_exception(&error) {
+                return Err(error);
+            }
+            return self.error.as_ref().map_or(Ok(Value::Null), |default| defaulted(default, read, statement));
+        }
+        eval(&empty.cast, &vec![raw], statement)
+    }
+}
+
+/// [GR5d] `default`'s value cast, of which an exception is raised.
+fn defaulted(default: &Defaulted, read: &Row, statement: &dyn Subqueries) -> Result<Value> {
+    let raw = eval(&default.value, read, statement)?;
+    eval(&default.cast, &vec![raw], statement)
+}
+
+impl ScalarFunction for JsonValueOnce {
+    fn name(&self) -> &str {
+        &self.label
+    }
+    fn return_type(&self, _args: &[DataType]) -> Result<DataType> {
+        self.clauses().map(|(returning, _)| returning.clone())
+    }
+    /// As the operator types them. What a DEFAULT reads is typed already.
+    fn parameter_type(&self, position: usize, args: &[Option<DataType>]) -> Option<ParameterType> {
+        if position > self.call.passing.len() {
+            return None;
+        }
+        self.call.parameter_type(position, args)
+    }
+    fn deterministic(&self) -> bool {
+        self.deterministic
+    }
+    /// Of no statement, whose warnings are then lost.
+    fn call(&self, args: &[Value]) -> Result<Value> {
+        self.call_in_statement(args, &NoSubqueries)
+    }
+    fn in_statement(&self) -> bool {
+        true
+    }
+    fn call_in_statement(&self, args: &[Value], statement: &dyn Subqueries) -> Result<Value> {
+        let (operands, read) = args.split_at_checked(self.call.passing.len().saturating_add(1)).ok_or_else(arity)?;
+        let (context, values) = operands.split_first().ok_or_else(arity)?;
+        let passing = self.call.passing_of(values)?;
+        let common = CommonSyntax { context, path: &self.call.path, passing: &passing };
+        let super::JsonOperation::Value { returning, on_empty, on_error } = &self.call.operation else { return Err(arity()) };
+        match json_value_taken(&common, returning, &unvalued(*on_empty), &unvalued(*on_error))? {
+            Taken::Value((value, warning)) => {
+                if let Some(state) = warning {
+                    warn(statement, state);
+                }
+                Ok(value)
+            }
+            Taken::EmptyDefault => self.on_empty(&read.to_vec(), statement),
+            Taken::ErrorDefault => {
+                self.error.as_ref().map_or_else(|| Err(arity()), |default| defaulted(default, &read.to_vec(), statement))
+            }
+        }
     }
 }
 

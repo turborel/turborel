@@ -89,8 +89,8 @@ pub use json::{
     Construction, IsJsonCall, JSON_ARRAY, JSON_ARRAYAGG, JSON_EXISTS, JSON_OBJECT, JSON_OBJECTAGG, JSON_QUERY, JSON_VALUE,
     JsonArrayAggregate, JsonCall, JsonConstruct, JsonObjectAggregate, JsonOperation, ValueSlot,
 };
+pub(crate) use json::{Defaulted, JsonCastFails, JsonValueOnce, JsonValueTaken, OPERANDS_PER_MEMBER, TAKEN_EMPTY, TAKEN_VALUE};
 pub use json::{JSON_CONTAINS, JsonContains, JsonOperator, JsonProbe, OnError};
-pub(crate) use json::{JsonCastFails, JsonValueTaken, OPERANDS_PER_MEMBER, TAKEN_EMPTY, TAKEN_VALUE};
 pub(crate) use json::{input_type, json_text, name_type, output_type};
 mod regex;
 mod registry;

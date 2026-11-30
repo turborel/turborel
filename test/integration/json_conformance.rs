@@ -7,10 +7,13 @@
 //! definitions using IS JSON kept across a restart.
 
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use turborel::db::{Database, OpenOptions, Session};
+use turborel::functions::ScalarFunction;
 use turborel::params::Params;
-use turborel::value::Value;
+use turborel::value::{DataType, Decimal, Value};
 
 use crate::common::{Scratch, after_crash, exec, expected, failed, rows, setup};
 
@@ -205,11 +208,58 @@ fn a_default_is_evaluated_when_taken_9_48() {
     assert_eq!(rows(&s, replaced), expected(&["2,NULL"]));
     let raised = "VALUES JSON_VALUE('{}', 'lax $.a' RETURNING INTEGER DEFAULT 'x' || '' ON EMPTY ERROR ON ERROR)";
     assert_eq!(state(&s, raised), "22018");
+    // A DEFAULT of a subquery is bound as the CASE.
+    let queried = "VALUES JSON_VALUE('{}', 'lax $.a' RETURNING INTEGER DEFAULT (SELECT 'x' FROM T WHERE ID = 1) ON EMPTY NULL ON ERROR)";
+    assert_eq!(rows(&s, queried), expected(&["NULL"]));
     exec(&s, "CREATE SEQUENCE SQ").unwrap();
     let drawn = "SELECT JSON_VALUE(CASE ID WHEN 2 THEN '[]' ELSE '1' END, 'lax $' RETURNING INTEGER \
                  DEFAULT NEXT VALUE FOR SQ ON ERROR) FROM T";
     assert_eq!(rows(&s, drawn).unwrap().iter().filter(|r| *r == "1").count(), 2);
     assert_eq!(rows(&s, "SELECT NEXT VALUE FOR SQ FROM T WHERE ID = 1"), expected(&["4"]), "a value was drawn of each row");
+}
+
+/// The registered COUNTED(x), which is x, counting its calls.
+struct Counted(Arc<AtomicUsize>);
+
+impl ScalarFunction for Counted {
+    fn name(&self) -> &'static str {
+        "COUNTED"
+    }
+    fn return_type(&self, args: &[DataType]) -> turborel::error::Result<DataType> {
+        Ok(args.first().cloned().unwrap_or(DataType::Boolean))
+    }
+    fn call(&self, args: &[Value]) -> turborel::error::Result<Value> {
+        self.0.fetch_add(1, Ordering::Relaxed);
+        Ok(args.first().cloned().unwrap_or(Value::Null))
+    }
+}
+
+/// Verifies: [ISO/IEC 9075-2:2023 §6.28 GR, §9.48 GR4c iii, GR5d] a
+/// JSON_VALUE of a DEFAULT that can raise evaluates its context item and
+/// path once of each row, whichever behavior it takes, and a DEFAULT only
+/// when taken, of the row's columns, an outer reference and a dynamic
+/// parameter alike. Regression test (R-TEST-7). The operator was a CASE
+/// whose path ran twice of a row that took no DEFAULT.
+#[test]
+fn a_lazy_default_evaluates_the_path_once_9_48() {
+    let db = setup();
+    let calls = Arc::new(AtomicUsize::new(0));
+    db.register_scalar_function(Box::new(Counted(Arc::clone(&calls)))).unwrap();
+    let s = db.session("APP");
+    let q = "SELECT ID, JSON_VALUE(COUNTED(CASE ID WHEN 2 THEN '[]' ELSE '{\"a\":' || CAST(ID AS VARCHAR(2)) || '}' END), \
+             'lax $.a' RETURNING INTEGER DEFAULT 10 / ID ON EMPTY DEFAULT 1 / (ID - ID) ON ERROR) FROM T ORDER BY ID";
+    assert_eq!(rows(&s, q), expected(&["1,1", "2,5", "3,3"]));
+    assert_eq!(calls.load(Ordering::Relaxed), 3, "once of each row");
+    let outer = "SELECT O.ID, (SELECT JSON_VALUE('{}', 'lax $.a' RETURNING INTEGER DEFAULT 10 / O.ID ON EMPTY) FROM T AS I \
+                 WHERE I.ID = 1) FROM T AS O ORDER BY O.ID";
+    assert_eq!(rows(&s, outer), expected(&["1,10", "2,5", "3,3"]));
+    let slot = s.prepare("SELECT JSON_VALUE('{}', 'lax $.a' RETURNING INTEGER DEFAULT 12 / (ID + ?) ON EMPTY) FROM T ORDER BY ID");
+    let mut opened = s.open_prepared(&slot.unwrap(), &[Value::Exact(Decimal::new(1, 0))]).unwrap();
+    let mut found = Vec::new();
+    while let Some(row) = opened.fetch().unwrap() {
+        found.push(row[0].to_string());
+    }
+    assert_eq!(found, ["6", "4", "3"]);
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.43 GR2a iii; §9.49] the string
