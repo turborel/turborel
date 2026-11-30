@@ -27,7 +27,8 @@ fn database() -> (Database, Session) {
            CREATE TABLE T (K INTEGER NOT NULL, N INTEGER, W VARCHAR(20))
            CREATE TABLE U (K INTEGER, V VARCHAR(10))
            CREATE DOMAIN D AS INTEGER CHECK (VALUE > 0)
-           CREATE SEQUENCE S",
+           CREATE SEQUENCE S
+           CREATE GLOBAL TEMPORARY TABLE G (K INTEGER) ON COMMIT PRESERVE ROWS",
     )
     .unwrap();
     let a = db.session("A");
@@ -360,15 +361,15 @@ struct Plain {
 }
 
 impl ScalarFunction for Plain {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "PLAIN"
     }
 
-    fn return_type(&self, _args: &[DataType]) -> crate::error::Result<DataType> {
+    fn return_type(&self, _args: &[DataType]) -> Result<DataType> {
         Ok(DataType::varying(1))
     }
 
-    fn call(&self, _args: &[Value]) -> crate::error::Result<Value> {
+    fn call(&self, _args: &[Value]) -> Result<Value> {
         Ok(Value::Null)
     }
 
@@ -382,8 +383,9 @@ impl ScalarFunction for Plain {
 /// scalar subquery, NEXT VALUE FOR, a function not deterministic, a
 /// plug-in's function, a function no registry holds, a plug-in's type, a
 /// large object held elsewhere, a collation not built in, a domain not in
-/// the catalog, and an index scan that decides a conjunct of its own;
-/// and each node no pipeline holds, a sort among them.
+/// the catalog, a temporary table, and an index scan that decides a
+/// conjunct of its own; and each node no pipeline holds, a sort among
+/// them.
 #[test]
 fn what_a_member_cannot_run_alone_keeps_the_part_home() {
     let (db, a) = database();
@@ -412,6 +414,7 @@ fn what_a_member_cannot_run_alone_keeps_the_part_home() {
     home(Plan::Sort { keys: Vec::new(), detail: String::new(), input: Box::new(scan("T", 3)), most: None });
     home(filtered_over(Plan::Distinct { input: Box::new(scan("T", 3)), est: 1.0_f64, streamed: false }));
     home(scan("NONE", 1));
+    home(scan("G", 1));
     drop(a);
 }
 
@@ -447,8 +450,8 @@ fn malformed_bytes_are_refused() {
     let st = state_of(&db);
     let plan = filtered(Cond::Compare(Expr::Call(st.functions.scalar("UPPER").unwrap(), vec![Expr::Column(2)]), CompOp::Eq, exact(1)));
     let bytes = encode(&plan, &st, &cuts()).unwrap();
-    let refused = |bytes: &[u8]| {
-        let e = decode(bytes, &st).err().expect("refused");
+    let refused = |given: &[u8]| {
+        let e = decode(given, &st).err().expect("refused");
         assert_eq!((e.code, e.sqlstate()), (Code::Connection, SqlState::CONNECTION_FAILURE), "{e:?}");
     };
     for end in 0..bytes.len() {
@@ -491,7 +494,7 @@ fn a_table_changed_refuses_the_part() {
     let (db, a) = database();
     let st = state_of(&db);
     let bytes = encode(&scan("T", 3), &st, &[]).unwrap();
-    let refused = |bytes: &[u8], st: &State| assert_eq!(decode(bytes, st).err().map(|e| e.code), Some(Code::Api));
+    let refused = |given: &[u8], at: &State| assert_eq!(decode(given, at).err().map(|e| e.code), Some(Code::Api));
     let read = Read { name: name("T"), generation: st.catalog.table(&name("T")).unwrap().generation, degree: 3 };
     assert!(checked(&read, &st).is_ok());
     assert!(checked(&Read { generation: read.generation.wrapping_add(1), ..read.clone() }, &st).is_err(), "another generation");
@@ -542,8 +545,8 @@ fn built_operands_are_broadcast_in_order() {
     let rows = |n: i128| vec![vec![Value::Exact(Decimal::new(n, 0))]];
     let sent = broadcast(&plan, vec![rows(3), rows(1), rows(2)]).expect("as many rows as operands");
     for (operand, n) in built(&sent).into_iter().zip([3, 1, 2]) {
-        let Plan::Values { rows, .. } = operand else { panic!("a VALUES: {operand:?}") };
-        assert_eq!(format!("{rows:?}"), format!("{:?}", vec![vec![Expr::Const(Value::Exact(Decimal::new(n, 0)))]]));
+        let Plan::Values { rows: sent_rows, .. } = operand else { panic!("a VALUES: {operand:?}") };
+        assert_eq!(format!("{sent_rows:?}"), format!("{:?}", vec![vec![Expr::Const(Value::Exact(Decimal::new(n, 0)))]]));
     }
     assert!(broadcast(&plan, vec![rows(3), rows(1)]).is_none(), "fewer");
     assert!(broadcast(&plan, vec![rows(3), rows(1), rows(2), rows(4)]).is_none(), "more");

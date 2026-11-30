@@ -43,10 +43,13 @@ fn ranges(cuts: &[RowId]) -> Vec<(RowId, Option<RowId>)> {
     starts.zip(cuts.iter().copied().map(Some).chain(std::iter::once(None))).collect()
 }
 
+/// Which of a scan's keys a test keeps.
+type Keep<'k> = &'k dyn Fn(&str) -> bool;
+
 /// Asserts that `table` split at `cuts`, under `condition` if given, gives
 /// in each morsel, by rows, batches and vetted batches alike, the rows of
 /// its ids the scan gives, of those whose key `keep` keeps.
-fn honours(table: &Arc<RowTable>, cuts: &[RowId], (condition, keep): (Option<&Conjunction>, &dyn Fn(&str) -> bool)) {
+fn honours(table: &Arc<RowTable>, cuts: &[RowId], (condition, keep): (Option<&Conjunction>, Keep<'_>)) {
     let split = Arc::clone(table).split_at(NO_TRANSACTION, &[0, 1], condition, cuts).unwrap();
     assert_eq!(split.cuts(), Some(Cuts::Rows(cuts.to_vec())), "its cuts as given");
     let given = morsel_keys(&split, keep);

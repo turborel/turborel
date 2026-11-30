@@ -32,11 +32,11 @@ fn member(kept: &str) -> Database {
     let a = db.session("A");
     a.run("CREATE INDEX UK ON U (K)").unwrap();
     for first in (0..ROWS).step_by(500) {
-        let rows: Vec<String> = (first..first.saturating_add(500)).map(|k| format!("({k}, {}, 'w{}')", k % 7, k % 13)).collect();
-        a.run(&format!("INSERT INTO T VALUES {}", rows.join(", "))).unwrap();
-        let rows: Vec<String> =
+        let ts: Vec<String> = (first..first.saturating_add(500)).map(|k| format!("({k}, {}, 'w{}')", k % 7, k % 13)).collect();
+        a.run(&format!("INSERT INTO T VALUES {}", ts.join(", "))).unwrap();
+        let us: Vec<String> =
             (first..first.saturating_add(500)).filter(|k| k.is_multiple_of(3)).map(|k| format!("({k}, 'v{k}')")).collect();
-        a.run(&format!("INSERT INTO U VALUES {}", rows.join(", "))).unwrap();
+        a.run(&format!("INSERT INTO U VALUES {}", us.join(", "))).unwrap();
     }
     a.commit().unwrap();
     db.maintain().unwrap();
@@ -255,7 +255,7 @@ fn a_pipeline_gives_way_where_a_cut_cannot_be_honoured() {
     let plan = hash_join();
     let (here, _) = CutPart::sent(&plan, (&state, NO_TRANSACTION)).unwrap().unwrap();
     let cuts = here.pipeline.cuts().unwrap();
-    let kept = |cuts: &[Cuts]| CutPart::of(&plan, (&state, NO_TRANSACTION), cuts).unwrap().is_some();
+    let kept = |given: &[Cuts]| CutPart::of(&plan, (&state, NO_TRANSACTION), given).unwrap().is_some();
     assert!(kept(&cuts));
     assert!(!kept(&[]), "fewer");
     assert!(!kept(&[cuts[0].clone(), cuts[0].clone()]), "more");
