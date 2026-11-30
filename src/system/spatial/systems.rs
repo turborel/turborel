@@ -1,16 +1,16 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §20.3] The spatial reference
 //! systems this implementation supplies, each with its well-known text
 //! representation [§14.1.9 `<spatial reference system>`], by the
-//! identifiers the EPSG registry gives them: WGS 84 geographic and
-//! geocentric, NAD83, ETRS89, WGS 84 / Pseudo-Mercator, and the 120 WGS 84
-//! UTM zones (RULES.md D121).
+//! identifiers the EPSG registry gives them (RULES.md D121). They are WGS
+//! 84 geographic and geocentric, NAD83, ETRS89, WGS 84 / Pseudo-Mercator,
+//! and the 120 WGS 84 UTM zones.
 
 use std::sync::LazyLock;
 
 /// The organization that defined each system supplied.
 const EPSG: &str = "EPSG";
 
-/// A spatial reference system supplied: a row of
+/// A spatial reference system supplied, a row of
 /// ST_SPATIAL_REFERENCE_SYSTEMS.
 #[derive(Debug, Clone)]
 pub struct SpatialRefSys {
@@ -37,7 +37,7 @@ impl SpatialRefSys {
 /// The geographic system of WGS 84.
 const WGS84: &str = r#"GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]]"#;
 
-/// The fixed systems supplied, by identifier: name, definition and
+/// The fixed systems supplied, each its identifier, name, definition and
 /// description.
 fn fixed() -> [(i32, String, String, &'static str); 5] {
     let grs80 = |name: &str, datum: &str| {
@@ -65,7 +65,7 @@ fn fixed() -> [(i32, String, String, &'static str); 5] {
 }
 
 /// The WGS 84 UTM zone `zone`, 1 to 60, of the northern hemisphere if
-/// `north`: its identifier, name and definition.
+/// `north`, and of the southern if not.
 fn utm(zone: i32, north: bool) -> SpatialRefSys {
     let (hemisphere, base, false_northing) = if north { ('N', 32_600_i32, 0_i32) } else { ('S', 32_700_i32, 10_000_000_i32) };
     let name = format!("WGS 84 / UTM zone {zone}{hemisphere}");
@@ -101,10 +101,10 @@ mod tests {
     use super::{SRS_SEED, SpatialRefSys};
     use crate::system::spatial::{DEFINITION_LENGTH, DESCRIPTION_LENGTH, SRS_NAME_LENGTH};
 
-    /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §20.3] the systems
-    /// supplied keep the base table's constraints: names and identifiers
-    /// unique, the organization's pair given, the text no longer than its
-    /// columns, each found by its identifier.
+    /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §20.3] The systems
+    /// supplied keep the base table's constraints. Names are unique, the
+    /// texts are no longer than their columns, and each system is found by
+    /// its identifier.
     #[test]
     fn seed_systems_keep_the_table_constraints() {
         let mut names: Vec<&str> = SRS_SEED.iter().map(|s| s.name.as_str()).collect();

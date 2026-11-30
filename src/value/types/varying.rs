@@ -1,20 +1,22 @@
 //! [ISO/IEC 9075:1992 §6.1] CHARACTER VARYING(length), CHAR VARYING and
-//! VARCHAR: a character string of variable length, at most `length`
+//! VARCHAR, a character string of variable length, at most `length`
 //! characters, kept as assigned, trailing spaces and all. It compares as
 //! CHARACTER does, the shorter string padded with spaces [§8.2 GR3a], so
 //! its values are `Value::Char`, as CHARACTER's are.
 //!
 //! Its record bytes are its UTF-8, as it is. Its key is not padded to the
-//! length, which may be long: the UTF-8 without its trailing spaces, in
-//! chunks of `CHUNK` bytes, the last padded with spaces, each followed by
-//! a marker of what follows it: `END`, or the rest beginning, once its
-//! spaces are passed over, below a space (`LESS`) or above one
-//! (`GREATER`). So the keys order as the strings compare padded with
-//! spaces (a chunk orders by its bytes; equal chunks by what follows
-//! them, against more spaces), strings equal so have one key, and no key
-//! begins another, ending at its first `END`. A key reads back as the
-//! string without its trailing spaces, equal to it: a value is read from
-//! its row, never from its key.
+//! length, which may be long. The key is the UTF-8 without its trailing
+//! spaces, in chunks of `CHUNK` bytes, the last padded with spaces. Each
+//! chunk is followed by a marker of what follows it. The marker is `END`,
+//! or else says whether the rest, once its spaces are passed over, begins
+//! below a space (`LESS`) or above one (`GREATER`).
+//!
+//! So the keys order as the strings compare padded with spaces. A chunk
+//! orders by its bytes, and equal chunks by what follows them, against
+//! more spaces. Strings equal so have one key. No key begins another,
+//! since each ends at its first `END`. A key reads back as the string
+//! without its trailing spaces, which is equal to it, so a value is read
+//! from its row, never from its key.
 //!
 //! ```text
 //! key: { chunk of CHUNK bytes | LESS (1) | GREATER (3) }... chunk | END (2)
@@ -39,13 +41,13 @@ pub static VARYING: Varying = Varying;
 
 /// Bytes of the string in each chunk of a key.
 const CHUNK: usize = 8;
-/// A key's marker: the rest begins below a space.
+/// A key's marker, that the rest begins below a space.
 const LESS: u8 = 1;
-/// A key's marker: the key ends.
+/// A key's marker, that the key ends.
 const END: u8 = 2;
-/// A key's marker: the rest begins above a space.
+/// A key's marker, that the rest begins above a space.
 const GREATER: u8 = 3;
-/// The byte of a space, U+0020, in UTF-8: no other character's UTF-8
+/// The byte of a space, U+0020, in UTF-8. No other character's UTF-8
 /// holds it.
 const SPACE: u8 = b' ';
 
@@ -80,8 +82,9 @@ fn within(text: String, t: &DataType) -> Result<Value> {
 /// Appends the key of the string `bytes` are, without its trailing spaces,
 /// to `out`, as the module's documentation says.
 fn encode(bytes: &[u8], out: &mut Vec<u8>) {
-    // Where the first byte not a space at or after a chunk's end is: found
-    // once for each run of spaces, so the key is made in linear time.
+    // `next` is where the first byte not a space at or after a chunk's end
+    // is. It is found once for each run of spaces, so the key is made in
+    // linear time.
     let (mut at, mut next) = (0_usize, 0_usize);
     loop {
         let end = at.saturating_add(CHUNK).min(bytes.len());
@@ -92,7 +95,7 @@ fn encode(bytes: &[u8], out: &mut Vec<u8>) {
             next = end.saturating_add(after.iter().position(|&b| b != SPACE).unwrap_or(after.len()));
         }
         match bytes.get(next) {
-            // The string trimmed, the rest is none.
+            // Once the string is trimmed, nothing is left.
             None => {
                 out.push(END);
                 return;
@@ -135,7 +138,7 @@ impl SqlType for Varying {
         other.is_character()
     }
 
-    /// [ISO/IEC 9075:1992 §8.2 GR3a] after padding the shorter with spaces.
+    /// [ISO/IEC 9075:1992 §8.2 GR3a] After padding the shorter with spaces.
     fn compare(&self, a: &Value, b: &Value) -> Option<Ordering> {
         Some(compare_octets(chars(a)?.as_bytes(), chars(b)?.as_bytes()))
     }
@@ -145,9 +148,9 @@ impl SqlType for Varying {
         Some(Bucket::Char(string(v)?.trim_end_matches(' ').to_owned()))
     }
 
-    /// [ISO/IEC 9075:1992 §9.2 GR3d, GR3e] kept as it is, if no longer
-    /// than the maximum length; else without trailing spaces beyond it; in
-    /// octets, of a length in octets [ISO/IEC 9075-2:2023 §6.1 SR16b].
+    /// [ISO/IEC 9075:1992 §9.2 GR3d, GR3e] Kept as it is, if no longer
+    /// than the maximum length, else without trailing spaces beyond it. A
+    /// length in octets counts octets [ISO/IEC 9075-2:2023 §6.1 SR16b].
     fn assign(&self, v: Value, t: &DataType, rule: &str) -> Result<Value> {
         let Value::Char(s) = v else { return unassignable(&v, t, rule) };
         let (length, units) = length_of(t);
@@ -167,17 +170,18 @@ impl SqlType for Varying {
         )
     }
 
-    /// [ISO/IEC 9075:1992 §6.10 GR6] As `cast_warned`, its warning not
+    /// [ISO/IEC 9075:1992 §6.10 GR6] As `cast_warned`, with its warning not
     /// raised.
     fn cast(&self, v: Value, t: &DataType) -> Result<Value> {
         self.cast_warned(v, t).map(|(cast, _)| cast)
     }
 
-    /// [ISO/IEC 9075:1992 §6.10 GR6] A number's shortest literal, if no
-    /// longer than the maximum length \[GR6a, GR6b\]; a string cut to it,
-    /// with the warning string data, right truncation if a character cut is
-    /// not a space \[GR6c\]; no binary string [ISO/IEC 9075-2:2023 §6.13
-    /// SR7]; a value beyond the standard, its text, as a string.
+    /// [ISO/IEC 9075:1992 §6.10 GR6] A number gives its shortest literal, if
+    /// no longer than the maximum length \[GR6a, GR6b\]. A string is cut to
+    /// it, with the warning string data, right truncation if a character
+    /// cut is not a space \[GR6c\]. No binary string is cast [ISO/IEC
+    /// 9075-2:2023 §6.13 SR7]. A value beyond the standard gives its text,
+    /// as a string.
     fn cast_warned(&self, v: Value, t: &DataType) -> Result<(Value, Option<SqlState>)> {
         let (length, units) = length_of(t);
         let cut_to = |s: &str| {
@@ -191,9 +195,11 @@ impl SqlType for Varying {
             // [ISO/IEC 9075-2:2023 §6.13 GR12c] its literal (IV110).
             Value::DecFloat(d) => within(d.to_string(), t).map(unwarned),
             Value::Char(s) => Ok(cut_to(&s)),
-            // [ISO/IEC 9075-2:2023 §6.13 SR8] Neither a binary string, an
-            // array nor a row; [ISO/IEC 9075-14:2006 draft §6.5 SR3] nor an
-            // XML value, whose text XMLSERIALIZE makes.
+            // [ISO/IEC 9075-2:2023 §6.13 SR7] No binary string, collection,
+            // row, structured value, reference or JSON value is cast. A large
+            // object is read as a string before it gets here (`value::cast::cast_warned`).
+            // [ISO/IEC 9075-14:2006 draft §6.5 SR3] Nor is an XML value,
+            // whose text XMLSERIALIZE makes.
             Value::Binary(_)
             | Value::Lob(_)
             | Value::Array(_)
@@ -204,7 +210,7 @@ impl SqlType for Varying {
             | Value::Row(_)
             | Value::Xml(_) => uncastable(&v, t).map(unwarned),
             Value::Bool(b) => super::boolean_text(b, t).map(unwarned),
-            // [GR6e] its literal's string, as it shows.
+            // [GR6e] Its literal's string, as it shows.
             Value::Datetime(d) => super::datetime::as_string(&d, length, false).map(unwarned),
             Value::Interval(i) => super::datetime::fitted(i.to_string(), length, false).map(unwarned),
             Value::Extension(ref e) => Ok(cut_to(&e.kind.text(&v))),
@@ -223,7 +229,7 @@ impl SqlType for Varying {
         None
     }
 
-    /// Its collation SQL_TEXT's; four octets to a character, the most
+    /// Its collation is SQL_TEXT's. A character takes four octets, the most
     /// UTF-8 takes.
     fn descriptor(&self, t: &DataType) -> Descriptor {
         let (length, units) = length_of(t);
@@ -260,7 +266,9 @@ impl SqlType for Varying {
 
     /// As it is, trailing spaces and all.
     fn encode_record(&self, v: &Value, t: &DataType) -> Result<Vec<u8>> {
-        Ok(chars(v).ok_or_else(|| mismatch(v, t))?.as_bytes().to_vec())
+        let mut out = Vec::new();
+        self.encode_record_into(v, t, &mut out)?;
+        Ok(out)
     }
 
     fn encode_record_into(&self, v: &Value, t: &DataType, out: &mut Vec<u8>) -> Result<()> {
@@ -281,7 +289,7 @@ impl SqlType for Varying {
         decode(rest).map(Value::Char)
     }
 
-    /// Itself: a string of any length has a key.
+    /// Itself, since a string of any length has a key.
     fn anchor(&self, v: &Value, _: &DataType) -> Option<(Value, bool)> {
         string(v).map(|_| (v.clone(), true))
     }

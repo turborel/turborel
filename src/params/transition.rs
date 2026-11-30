@@ -43,7 +43,7 @@ pub(crate) struct Transitions {
     /// row trigger.
     pub(crate) assigns: bool,
     /// The columns its action sees of each base table it reads, as they
-    /// were when its trigger was defined [ISO/IEC 9075-2:2023 §11.21 GR2,
+    /// were when its trigger was defined [ISO/IEC 9075-2:2023 §11.11 GR2,
     /// Note 561].
     pub(crate) horizon: Horizon,
     /// Of the rows of a view read as a table by a statement of a triggered

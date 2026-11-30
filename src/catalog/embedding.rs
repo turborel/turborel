@@ -22,13 +22,13 @@ use crate::vector::{Element, Layout};
 /// The suffixes of a pipeline's triggers' names, in the order made.
 pub const TRIGGER_SUFFIXES: [&str; 4] = ["_INSERT", "_DELETE", "_UPDATE_OLD", "_UPDATE_NEW"];
 
-/// \[EXTENSION\] An option of a model, as written: its name in upper
-/// case, its value's text, and whether that was a string literal.
+/// \[EXTENSION\] An option of a model, as written. It holds its name in
+/// upper case, its value's text, and whether that was a string literal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelOption {
     /// Its name.
     pub name: String,
-    /// Its value: a string's characters, a number's digits, or a word in
+    /// Its value, a string's characters, a number's digits, or a word in
     /// upper case.
     pub value: String,
     /// Whether the value was a string literal.
@@ -40,11 +40,11 @@ pub struct ModelOption {
 pub struct ModelDesc {
     /// Its name.
     pub name: QualifiedName,
-    /// The name of the plug-in that embeds for it: its TYPE.
+    /// The name of the plug-in that embeds for it, its TYPE.
     pub plugin: String,
     /// FROM FILE's path, if written.
     pub file: Option<String>,
-    /// FROM BLOB's octets, if given: the model's own file.
+    /// FROM BLOB's octets, if given, the model's own file.
     pub blob: Option<Vec<u8>>,
     /// The options given to the plug-in, as written, by name.
     pub options: Vec<ModelOption>,
@@ -56,7 +56,7 @@ pub struct ModelDesc {
     pub element: Element,
     /// Their layout.
     pub layout: Layout,
-    /// EXECUTE on it: each grant.
+    /// Each grant of EXECUTE on it.
     pub execute: Vec<UsageDesc>,
 }
 
@@ -90,11 +90,11 @@ pub struct PipelineDesc {
     pub model: QualifiedName,
     /// The table of chunks.
     pub target: QualifiedName,
-    /// The target's columns: one for each key, then the chunk's number,
-    /// its text and its embedding, and the model's version if a fifth is
-    /// named.
+    /// The target's columns. There is one for each key, then the chunk's
+    /// number, its text and its embedding, and the model's version if a
+    /// fifth is named.
     pub columns: Vec<String>,
-    /// MODE ASYNC: the embeddings filled after commit.
+    /// MODE ASYNC, the embeddings filled after commit.
     pub asynchronous: bool,
 }
 
@@ -156,14 +156,14 @@ impl Embeddings {
     pub fn put_model(&mut self, model: ModelDesc) {
         self.models.retain(|m| m.name != model.name);
         self.models.push(model);
-        self.models.sort_by_key(|m| m.name.to_string());
+        self.models.sort_by_cached_key(|m| m.name.to_string());
     }
 
     /// `pipeline` recorded, in place of one of its name.
     pub fn put_pipeline(&mut self, pipeline: PipelineDesc) {
         self.pipelines.retain(|p| p.name != pipeline.name);
         self.pipelines.push(pipeline);
-        self.pipelines.sort_by_key(|p| p.name.to_string());
+        self.pipelines.sort_by_cached_key(|p| p.name.to_string());
     }
 
     /// The model `name` forgotten.

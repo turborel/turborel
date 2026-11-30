@@ -450,7 +450,7 @@ impl State {
             tx.log(UndoEntry::Updated { table: table.clone(), storage: Arc::clone(writing.storage), id, old: old.clone() })?;
         }
         if Self::logs_changes(caps.persistence) {
-            Self::log_row(tx, (writing, id), |out, generation| match (image, set) {
+            Self::log_row(tx, (writing, id, &[old, row]), |out, generation| match (image, set) {
                 (Some(image), _) => put_update_record_image(out, tx.id, (table, generation), id, (old, image)),
                 (None, Some(set)) => put_update_record_of(out, tx.id, (table, generation), id, (old, row, set)),
                 (None, None) => put_update_record(out, tx.id, (table, generation), id, (old, row)),
@@ -506,7 +506,7 @@ impl State {
             tx.log(UndoEntry::Deleted { table: table.clone(), storage: Arc::clone(writing.storage), id, row: old.clone() })?;
         }
         if Self::logs_changes(caps.persistence) {
-            Self::log_row(tx, (writing, id), |out, generation| put_delete_record(out, tx.id, (table, generation), id, old))?;
+            Self::log_row(tx, (writing, id, &[old]), |out, generation| put_delete_record(out, tx.id, (table, generation), id, old))?;
         }
         Ok(())
     }

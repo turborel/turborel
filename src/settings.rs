@@ -533,7 +533,7 @@ impl Settings {
 }
 
 /// A session's own values of the settings it may set for itself, and its
-/// transform group names [ISO/IEC 9075-2:2023 §4.48.1], which SET
+/// transform group names [ISO/IEC 9075-2:2023 §4.45.3], which SET
 /// TRANSFORM GROUP sets [§19.12, §19.13].
 #[derive(Debug, Clone, Default)]
 pub struct Own(Vec<(Key, Value)>, TransformNames);

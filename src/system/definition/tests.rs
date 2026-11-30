@@ -1,7 +1,7 @@
-//! Unit tests of the Definition Schema: every table's rows keep the
+//! Unit tests of the Definition Schema. Every table's rows keep the
 //! contract of a system table, and those of the tables no view of the
-//! Information Schema reads are as §21.3 describes them (RULES.md
-//! R-TEST-1).
+//! Information Schema reads are as ISO/IEC 9075:1992 §21.3 describes them
+//! (RULES.md R-TEST-1).
 
 use super::*;
 use crate::db::Database;
@@ -35,7 +35,7 @@ fn rows_of(db: &Database, name: &str) -> Vec<String> {
     read.rows(&st).unwrap().into_iter().map(shown).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D37, `SystemTable`: each table of the
+/// Verifies: [DESIGN] RULES.md D37, `SystemTable`. Each table of the
 /// Definition Schema gives rows of its columns' degree and types, none null
 /// in a NOT NULL column (`SystemRead::rows` checks).
 #[test]
@@ -47,11 +47,11 @@ fn every_table_keeps_the_contract() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.3.3, §21.3.17]: USERS has
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.3.3, §21.3.17] USERS has
 /// each `<authorization identifier>` known, of schemas, grantors and
-/// grantees, "_SYSTEM" and PUBLIC among them; CHECK_TABLE_USAGE each table
-/// a CHECK references, its own and those its subqueries read, and the
-/// table of a NOT NULL constraint.
+/// grantees, "_SYSTEM" and PUBLIC among them. CHECK_TABLE_USAGE has each
+/// table a CHECK references, its own and those its subqueries read, and
+/// the table of a NOT NULL constraint.
 #[test]
 fn users_and_check_tables_are_described() {
     let db = database();
@@ -70,13 +70,13 @@ fn users_and_check_tables_are_described() {
             "_SYSTEM"
         ]
     );
-    // In the order the CHECK's references are bound: its IN's subquery's
-    // first [ISO/IEC 9075:1992 §17.6 GR5q].
+    // The rows are in the order the CHECK's references are bound. Its IN's
+    // subquery's come first [ISO/IEC 9075:1992 §17.6 GR5q].
     assert_eq!(rows_of(&db, "CHECK_TABLE_USAGE"), ["TURBOREL|S|IN_P|TURBOREL|S|P", "TURBOREL|S|IN_P|TURBOREL|S|C"]);
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.3.3; ISO/IEC 9075-2:2023
-/// §4.42.3]: USERS has each role, and each grantor and grantee of a role
+/// §4.42.3] USERS has each role, and each grantor and grantee of a role
 /// authorization, as authorization identifiers known.
 #[test]
 fn users_has_roles_and_their_grantees() {
@@ -91,10 +91,10 @@ fn users_has_roles_and_their_grantees() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-11:2006 draft §6.34 Description 1
-/// to 4; ISO/IEC 9075-2:2023 §12.4 GR2]: ROLE_AUTHORIZATION_DESCRIPTORS has
-/// a row of each role authorization: the one a role's creator holds of
-/// "_SYSTEM", grantable, and each grant, PUBLIC the grantee of one granted
-/// to all, grantable WITH ADMIN OPTION alone.
+/// to 4; ISO/IEC 9075-2:2023 §12.4 GR2] ROLE_AUTHORIZATION_DESCRIPTORS has
+/// a row of each role authorization. There is the one a role's creator
+/// holds of "_SYSTEM", grantable, and each grant. PUBLIC is the grantee of
+/// one granted to all, which is grantable WITH ADMIN OPTION alone.
 #[test]
 fn role_authorizations_are_described() {
     let db = database();
@@ -107,4 +107,24 @@ fn role_authorizations_are_described() {
     let mut described = rows_of(&db, "ROLE_AUTHORIZATION_DESCRIPTORS");
     described.sort();
     assert_eq!(described, ["RR|O|_SYSTEM|YES", "RR|PUBLIC|O|NO", "RR|Q|O|YES"]);
+}
+
+/// Verifies: [EXTENSION] [ISO/IEC 9075-11:2006 draft §6.57] TRIGGER_TABLE_USAGE
+/// has one row of each table a triggered action reads, however often the
+/// action names it, as ROUTINE_TABLE_USAGE has of a routine's body.
+/// Regression test (R-TEST-7). The rows were those of the trigger's reads
+/// as kept, never made distinct, so the table relied on the trigger's
+/// definition keeping each read once.
+#[test]
+fn a_table_a_trigger_reads_twice_is_used_once() {
+    let db = database();
+    let s = db.session("S");
+    s.run(
+        "CREATE TRIGGER TWICE AFTER INSERT ON C FOR EACH STATEMENT \
+         DELETE FROM P WHERE K IN (SELECT K FROM P) AND K IN (SELECT K FROM P)",
+    )
+    .unwrap();
+    s.commit().unwrap();
+    let used: Vec<String> = rows_of(&db, "TRIGGER_TABLE_USAGE").into_iter().filter(|r| r.contains("|TWICE|")).collect();
+    assert_eq!(used, ["TURBOREL|S|TWICE|TURBOREL|S|P"]);
 }

@@ -1,10 +1,10 @@
 //! [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §9] The SQL/MM Full-Text
-//! Information Schema, FT_INFORMATION_SCHEMA: FT_FEATURES, the features
-//! supported and the implementation-defined constants, and FT_SCHEMATA,
-//! the schemata in which its types and routines are found (RULES.md D87).
+//! Information Schema, FT_INFORMATION_SCHEMA (RULES.md D87). FT_FEATURES
+//! shows the features supported and the implementation-defined constants.
+//! FT_SCHEMATA shows the schemata in which its types and routines are found.
 //!
-//! Clause 10's base tables are "only a model" [§10.1], so each view is a
-//! system table of the view's own columns, as SELECT on it is PUBLIC's and
+//! Clause 10's base tables are "only a model" [§10.1]. So each view is a
+//! system table of the view's own columns. SELECT on it is PUBLIC's and
 //! nothing else is granted, "so they cannot be updated" [§9.1].
 
 use super::definition::{information, schemas};
@@ -26,13 +26,13 @@ const FEATURE_LENGTH: u32 = 256;
 /// [§9.3 Description 2].
 const SQL_TEXT: &str = "SQL_TEXT";
 
-/// FT_MinRankValue: a BM25 score is a sum of term weights none of
-/// which is negative, its inverse document frequency being the logarithm
-/// of more than one (RULES.md D87).
+/// FT_MinRankValue. A BM25 score is a sum of term weights, and none of
+/// them is negative, because its inverse document frequency is the
+/// logarithm of more than one (RULES.md D87).
 const MIN_RANK: f64 = 0.0;
 
-/// FT_MaxRankValue: the greatest DOUBLE PRECISION, as a score's bound is
-/// the corpus's.
+/// FT_MaxRankValue, the greatest DOUBLE PRECISION. A score's bound depends
+/// on the corpus, so no smaller bound holds.
 const MAX_RANK: f64 = f64::MAX;
 
 /// A YES of FT_FEATURES.
@@ -49,8 +49,8 @@ pub(super) fn tables() -> [std::sync::Arc<dyn SystemTable>; 2] {
     [std::sync::Arc::new(Features), std::sync::Arc::new(Schemata)]
 }
 
-/// Each feature of §10.2 and its value here: the limits of the types,
-/// languages and thesauri, the ranks Rank gives, and every unit of
+/// Each feature of §10.2 and its value here. They are the limits of the
+/// types, languages and thesauri, the ranks Rank gives, and every unit of
 /// proximity and of context supported.
 pub(crate) fn features() -> Vec<(&'static str, String)> {
     vec![
@@ -104,8 +104,8 @@ impl SystemTable for Schemata {
     }
 
     /// Each schema of the catalog, as INFORMATION_SCHEMA.SCHEMATA shows it
-    /// [§9.3]: the full-text types and routines are built in, in no schema,
-    /// so each schema holds the descriptors of a complete set of them
+    /// [§9.3]. The full-text types and routines are built in, in no schema.
+    /// So each schema holds the descriptors of a complete set of them
     /// [§9.3 Description 3], of the character set SQL_TEXT.
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
         let catalog = catalog_name(seen);

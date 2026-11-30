@@ -1,13 +1,15 @@
 //! The mappings of SQL to XML and XML Schema [ISO/IEC 9075-14:2006 draft
-//! §9.4 to §9.17]: SQL data types and domains, each to its XML Name and
-//! to the XML Schema data type an XML Schema document defines of it
-//! (`map/types.rs`); and \[EXTENSION\] XMLMAP's
-//! functions (RULES.md D106), a table, a schema or the catalog mapped to an
-//! XML Schema document and to XML [§9.11, §9.14, §9.17]: each row written
-//! by a function of its values, the data of all the rows by a set
-//! function (`map/rows.rs`, `map/data.rs`), and the XML Schema document by
-//! the function of the data (`map/documents.rs`), each parsed as the
-//! draft's XMLPARSE parses them.
+//! §9.4 to §9.17]. SQL data types and domains each map to an XML Name and
+//! to the XML Schema data type an XML Schema document defines of them
+//! (`map/types.rs`).
+//!
+//! \[EXTENSION\] XMLMAP's functions (RULES.md D106) map a table, a schema
+//! or the catalog to an XML Schema document and to XML [§9.11, §9.14,
+//! §9.17]. A function of its values writes each row, and a set function
+//! writes the data of all the rows (`map/rows.rs`, `map/data.rs`). The
+//! function of the data writes the XML Schema document
+//! (`map/documents.rs`). Each is parsed as the draft's XMLPARSE parses
+//! it.
 
 mod composites;
 mod data;
@@ -30,20 +32,20 @@ use crate::xml::{Item, MAX_INPUT, Node, Sequence, Syntax, Whitespace, parse};
 /// of its tables' rows.
 pub const XMLMAP: &str = "XMLMAP";
 
-/// [§9.11 GR9] XMLDECL of a document of XML 1.1, of no encoding, UTF-8
-/// being the encoding \[GR8\]: implementation-defined.
+/// [§9.11 GR9] XMLDECL of a document of XML 1.1, of no encoding, as UTF-8
+/// is the encoding \[GR8\]. This is implementation-defined.
 const DECLARATION_11: &str = "<?xml version='1.1'?>";
 /// The text declaration of content of XML 1.1, which names its encoding
 /// [XML 1.1 §4.3.1 \[77\]], so a parse of CONTENT reads it as XML 1.1.
 const TEXT_DECLARATION_11: &str = "<?xml version='1.1' encoding='UTF-8'?>";
 
-/// [§9.10 GR1] NULLS: whether a null value is mapped to an absent element
+/// [§9.10 GR1] NULLS, whether a null value is mapped to an absent element
 /// or to one nilled, `xsi:nil="true"`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Nulls {
-    /// absent.
+    /// ABSENT.
     Absent,
-    /// nil.
+    /// NIL.
     Nil,
 }
 
@@ -52,14 +54,14 @@ pub enum Nulls {
 pub struct Choices {
     /// NULLS.
     pub nulls: Nulls,
-    /// TABLEFOREST: a table mapped to a sequence of elements (true), or to
-    /// one element (false).
+    /// TABLEFOREST, whether a table is mapped to a sequence of elements
+    /// (true) or to one element (false).
     pub forest: bool,
     /// TARGETNS, the zero-length string for no namespace.
     pub target: String,
-    /// DATA: whether the mapping gives the data.
+    /// DATA, whether the mapping gives the data.
     pub data: bool,
-    /// METADATA: whether it gives the XML Schema document.
+    /// METADATA, whether it gives the XML Schema document.
     pub metadata: bool,
     /// ENCODING.
     pub encoding: BinaryEncoding,
@@ -106,9 +108,10 @@ pub enum Source {
     Catalog(Vec<(String, Vec<Table>)>),
 }
 
-/// \[EXTENSION\] XMLMAP's function (RULES.md D106): of the data the set
+/// \[EXTENSION\] XMLMAP's function (RULES.md D106). It gives the mapping's
+/// XML Schema document, its data, or both. The data is what the set
 /// function of its tables' rows wrote, if DATA and a table is read, else
-/// of nothing, the mapping's XML Schema document, its data, or both.
+/// that of no row.
 #[derive(Debug)]
 pub struct XmlMap {
     /// The `<catalog name>` of the catalog [§9.11 GR1].
@@ -129,15 +132,15 @@ impl XmlMap {
         }
     }
 
-    /// Whether its data is content, not a document: of a table mapped as a
-    /// forest [§9.11 GR12d i].
+    /// Whether its data is content, not a document. It is so of a table
+    /// mapped as a forest [§9.11 GR12d i].
     fn content(&self) -> bool {
         self.choices.forest && matches!(self.source, Source::Table(_))
     }
 
-    /// The type of its value: of METADATA the document's; of DATA the
-    /// data's, a table's as a forest content, else a document; of both
-    /// a sequence of two document nodes.
+    /// The type of its value. Of METADATA it is the document's. Of DATA it
+    /// is the data's, content of a table's as a forest, else a document. Of
+    /// both it is a sequence of two document nodes.
     #[must_use]
     pub fn result_type(&self) -> DataType {
         let t = if self.choices.data && self.choices.metadata {
@@ -166,13 +169,14 @@ impl ScalarFunction for XmlMap {
         Ok(self.result_type())
     }
 
-    /// [§9.11 GR10 to GR13, §9.14 GR11 to GR14, §9.17 GR11 to GR14] XS
-    /// parsed as a document, if METADATA; then XD, the text the set
-    /// function of its rows wrote `args`, or, of no table read, that of no
-    /// row, parsed as a document, or as content of a table mapped as a
-    /// forest, if DATA: each declared of XML 1.1 if a name XS writes is
-    /// \[GR7a\], else \[GR7b\] implementation-defined, of XML 1.0. Past
-    /// `MAX_INPUT` octets, SQLCODE -900.
+    /// [§9.11 GR10 to GR13, §9.14 GR11 to GR14, §9.17 GR11 to GR14] If
+    /// METADATA, XS parsed as a document. Then, if DATA, XD parsed as a
+    /// document, or as content of a table mapped as a forest. XD is the
+    /// text the set function of its rows wrote in `args`, or that of no row
+    /// if no table is read. Each is declared of XML 1.1 if a name XS writes
+    /// is \[GR7a\]. Else \[GR7b\] it is of XML 1.0, which is
+    /// implementation-defined. An XS past `MAX_INPUT` octets is SQLCODE
+    /// -900.
     fn call(&self, args: &[Value]) -> Result<Value> {
         let schema = self.schema_document()?;
         if schema.out.len() > MAX_INPUT {

@@ -1,15 +1,16 @@
-//! \[EXTENSION\] UUID, a universally unique identifier of RFC 9562: 16
+//! \[EXTENSION\] UUID, a universally unique identifier of RFC 9562 of 16
 //! octets, built in (RULES.md D180). A value of it is an extension value
 //! (RULES.md D53) whose bytes are its 16 octets in the order RFC 9562 §4
-//! writes them, so its values order as their octets do, unsigned, from
+//! writes them. So its values order as their octets do, unsigned, from
 //! the first, and its text orders the same way.
 //!
 //! Its text is 32 hexadecimal digits in five groups, 8-4-4-4-12, joined
 //! by hyphens, lower case (RULES.md D181). CAST from a character string
 //! reads that form in either case, with or without the hyphens, braced or
-//! not; from a binary string, 16 octets. CAST to a character string gives
-//! the text, to a binary string the octets. A character string is stored
-//! in it as CAST makes one, so a UUID column takes text in INSERT.
+//! not. CAST from a binary string takes 16 octets. CAST to a character
+//! string gives the text, and to a binary string the octets. A character
+//! string is stored in it as CAST makes one, so a UUID column takes text
+//! in INSERT.
 //!
 //! Its record is its 16 octets, fixed, and so is its index key, whose
 //! order is its values', so a btree and a hash index both index it. Its
@@ -34,10 +35,10 @@ const GROUPS: [usize; 5] = [4, 2, 2, 2, 6];
 const HEXITS_PER_OCTET: usize = 2;
 /// The hexadecimal digits of a UUID.
 const HEXITS_PER_UUID: usize = UUID_OCTETS * HEXITS_PER_OCTET;
-/// [RFC 9562 §4] The characters of a UUID's text: its digits, and a
-/// hyphen between each two groups.
+/// [RFC 9562 §4] The characters of a UUID's text, its digits and a hyphen
+/// between each two groups.
 pub const UUID_TEXT_LENGTH: usize = HEXITS_PER_UUID + GROUPS.len() - 1;
-/// The hexadecimal digits after which its text may have a hyphen: each
+/// The hexadecimal digits after which its text may have a hyphen, so each
 /// group of four.
 const HEXITS_PER_HYPHEN: usize = 4;
 /// The hexadecimal digits, lower case, by value.
@@ -73,7 +74,7 @@ impl UuidType {
 
 /// Whether `t` is the UUID type.
 pub fn is_uuid(t: &DataType) -> bool {
-    matches!(t, DataType::Extension(e) if e.kind.name() == UUID_NAME)
+    if let DataType::Extension(e) = t { e.kind.name() == UUID_NAME } else { false }
 }
 
 /// The UUID value of `octets`.
@@ -90,13 +91,13 @@ pub fn octets_of(v: &Value) -> Option<[u8; UUID_OCTETS]> {
     <[u8; UUID_OCTETS]>::try_from(e.bytes.as_ref()).ok()
 }
 
-/// [RFC 9562 §4.2] The version of `octets`: the high half of octet 6.
+/// [RFC 9562 §4.2] The version of `octets`, the high half of octet 6.
 pub fn version(octets: &[u8; UUID_OCTETS]) -> u8 {
     octets.get(VERSION_OCTET).map_or(0, |o| o.checked_shr(NIBBLE).unwrap_or(0))
 }
 
-/// [RFC 9562 §4] The text of `octets`: five groups of lower-case
-/// hexadecimal digits, joined by hyphens.
+/// [RFC 9562 §4] The text of `octets`, five groups of lower-case
+/// hexadecimal digits joined by hyphens.
 pub fn text(octets: &[u8; UUID_OCTETS]) -> String {
     let mut out = String::with_capacity(UUID_TEXT_LENGTH);
     let mut rest = octets.as_slice();
@@ -115,9 +116,10 @@ pub fn text(octets: &[u8; UUID_OCTETS]) -> String {
     out
 }
 
-/// The octets `text` writes, as CAST reads it: 32 hexadecimal digits in
-/// either case, its spaces trimmed, braced or not, a hyphen allowed after
-/// each group of four digits but the last; none if it writes none.
+/// The octets `text` writes, as CAST reads it, or none if it writes none.
+/// It is 32 hexadecimal digits in either case, its spaces trimmed, braced
+/// or not. A hyphen is allowed after each group of four digits but the
+/// last.
 pub fn parse(text: &str) -> Option<[u8; UUID_OCTETS]> {
     let t = text.trim();
     let t = t.strip_prefix('{').and_then(|b| b.strip_suffix('}')).unwrap_or(t);
@@ -146,8 +148,8 @@ fn from_text(text: &str) -> Result<Value> {
     })
 }
 
-/// `v` as a UUID: itself, or of a character string its text, or of a
-/// binary string of 16 octets those octets; none of another value.
+/// `v` as a UUID. It is itself, or of a character string its text, or of a
+/// binary string of 16 octets those octets. It is none of another value.
 fn of_value(v: Value) -> Option<Result<Value>> {
     match &v {
         Value::Null => Some(Ok(v)),
@@ -184,8 +186,8 @@ fn octets(v: &Value) -> Result<[u8; UUID_OCTETS]> {
     octets_of(v).ok_or_else(|| mismatch(v))
 }
 
-/// `octets`, its first eight as a number, high octet first: where a value
-/// sits on a line, for a histogram.
+/// `octets`, its first eight as a number, high octet first. It is where a
+/// value sits on a line, for a histogram.
 fn line_position(octets: &[u8; UUID_OCTETS]) -> f64 {
     let half = |range: std::ops::Range<usize>| {
         octets.get(range).map_or(0.0_f64, |b| f64::from(b.iter().fold(0_u32, |n, o| n.checked_shl(8).unwrap_or(0) | u32::from(*o))))
@@ -286,8 +288,8 @@ impl SqlType for UuidType {
         <[u8; UUID_OCTETS]>::try_from(field).ok().map(uuid_value)
     }
 
-    /// Its 16 octets: of one width, so no key begins another, and ordered
-    /// as the values are.
+    /// Its 16 octets. They are of one width, so no key begins another, and
+    /// they order as the values do.
     fn encode_key(&self, v: &Value, _: &DataType, out: &mut Vec<u8>) -> Result<()> {
         out.extend_from_slice(&octets(v)?);
         Ok(())
@@ -305,6 +307,6 @@ impl SqlType for UuidType {
 
 pub mod generate;
 
-// Unit tests: text, casts, order and bytes of UUID (RULES.md R-TEST-1).
+// Unit tests of UUID's text, casts, order and bytes (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

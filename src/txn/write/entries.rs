@@ -80,11 +80,23 @@ impl State {
     /// Logs the record `record` makes, given the generation of the storage
     /// of the table of `writing`, of a change of its row `id`, sealed if
     /// its rows are; none made without a log. Made from the images as the
-    /// statement holds them, none copied for it (RULES.md D750).
-    pub(super) fn log_row(tx: &Txn, (writing, id): (&Writing<'_>, RowId), record: impl FnOnce(&mut Vec<u8>, u32)) -> Result<()> {
+    /// statement holds them, none copied for it (RULES.md D750). The
+    /// sizes of `images`, the rows it writes, are checked first, as
+    /// `Record::sized` checks them, so the record cuts no count.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -900 if a count or length of `images` is past what a stored
+    /// `u32` holds; else as the log's.
+    pub(super) fn log_row(
+        tx: &Txn,
+        (writing, id, images): (&Writing<'_>, RowId, &[&Row]),
+        record: impl FnOnce(&mut Vec<u8>, u32),
+    ) -> Result<()> {
         if tx.origin.log.is_none() {
             return Ok(());
         }
+        images.iter().try_for_each(|row| crate::value::codec::sized(row))?;
         let generation = writing.generation;
         match &writing.seal {
             Some(pipeline) => {
@@ -134,7 +146,7 @@ impl State {
         }
         if Self::logs_changes(writing.caps.persistence) {
             // Made from the row as it is held (RULES.md D531).
-            Self::log_row(tx, (writing, id), |out, generation| put_insert_record(out, tx.id, (table, generation), id, kept))?;
+            Self::log_row(tx, (writing, id, &[kept]), |out, generation| put_insert_record(out, tx.id, (table, generation), id, kept))?;
         }
         for entries in &writing.indexes {
             Self::index_add_in(tx, entries, kept, Self::entry_id(entries.partition, id)?)?;

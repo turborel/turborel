@@ -18,7 +18,7 @@ use super::SystemView;
 
 /// The views, after those of user-defined types.
 pub(super) const VIEWS: &[SystemView] = &[
-    // [§5.11] ATTRIBUTES; with an XML type's modifiers and XML Schema, as
+    // [§5.11] ATTRIBUTES, with an XML type's modifiers and XML Schema, as
     // [ISO/IEC 9075-14:2006 draft §20.3] adds them.
     SystemView {
         name: "ATTRIBUTES",
@@ -92,14 +92,14 @@ pub(super) const VIEWS: &[SystemView] = &[
        AND USER_DEFINED_TYPE_CATALOG
          = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [§5.34] METHOD_SPECIFICATIONS; corrected: the method's type read from
-    // the columns UDT_CATALOG, UDT_SCHEMA and UDT_NAME, its result type's
-    // name being those of its descriptor, and AS_LOCATOR shown, as §6.30
+    // [§5.34] METHOD_SPECIFICATIONS, corrected. The method's type is read
+    // from the columns UDT_CATALOG, UDT_SCHEMA and UDT_NAME, because those
+    // of its descriptor name its result type. AS_LOCATOR is shown, as §6.30
     // Description 12 has it. The `<result cast>`'s descriptor is joined
     // from DATA_TYPE_DESCRIPTOR by RESULT_CAST_FROM_DTD_IDENTIFIER, as the
-    // draft joins it, and so is null, as no SQL method has one. With the
-    // XML modifiers and XML Schema of its result type and of its `<result
-    // cast>`'s, as [ISO/IEC 9075-14:2006 draft §20.9] adds them.
+    // draft joins it. So it is null, as no SQL method has one. The view
+    // adds the XML modifiers and XML Schema of its result type and of its
+    // `<result cast>`'s, as [ISO/IEC 9075-14:2006 draft §20.9] adds them.
     SystemView {
         name: "METHOD_SPECIFICATIONS",
         query: r"SELECT M.SPECIFIC_CATALOG, M.SPECIFIC_SCHEMA, M.SPECIFIC_NAME,
@@ -176,10 +176,11 @@ pub(super) const VIEWS: &[SystemView] = &[
        AND M.UDT_CATALOG
          = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [§5.33] METHOD_SPECIFICATION_PARAMETERS; corrected: the method's type
-    // read from METHOD_SPECIFICATIONS as above, joined ON its specific
-    // name, as the draft's USING would. With an XML type's modifiers and
-    // XML Schema, as [ISO/IEC 9075-14:2006 draft §20.8] adds them.
+    // [§5.33] METHOD_SPECIFICATION_PARAMETERS, corrected. The method's type
+    // is read from METHOD_SPECIFICATIONS as above, joined ON its specific
+    // name, as the draft's USING would. The view adds an XML type's
+    // modifiers and XML Schema, as [ISO/IEC 9075-14:2006 draft §20.8] adds
+    // them.
     SystemView {
         name: "METHOD_SPECIFICATION_PARAMETERS",
         query: r"SELECT P.SPECIFIC_CATALOG, P.SPECIFIC_SCHEMA, P.SPECIFIC_NAME,
@@ -218,10 +219,11 @@ pub(super) const VIEWS: &[SystemView] = &[
        AND M.UDT_CATALOG
          = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [§5.36] REFERENCED_TYPES; corrected: of the objects the current user
-    // is shown, as ELEMENT_TYPES chooses them (`information/composites.rs`),
-    // as a reference type's descriptor here holds no ROOT_DTD_IDENTIFIER
-    // to find in DATA_TYPE_PRIVILEGES, which the draft reads.
+    // [§5.36] REFERENCED_TYPES, corrected. It shows the objects the current
+    // user is shown, as ELEMENT_TYPES chooses them
+    // (`information/composites.rs`). The draft reads DATA_TYPE_PRIVILEGES
+    // instead, but a reference type's descriptor here holds no
+    // ROOT_DTD_IDENTIFIER to find there.
     SystemView {
         name: "REFERENCED_TYPES",
         query: r"SELECT DISTINCT

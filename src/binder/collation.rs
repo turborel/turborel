@@ -417,8 +417,9 @@ impl Binder<'_> {
         y: &BoundRow,
     ) -> Result<(BoundRow, BoundRow)> {
         // Only strings have a collation, and most comparisons are of none; a
-        // large object is compared by its proxies (`binder/lobs.rs`).
-        let lobs = |t: &DataType| crate::value::types::composite::lob_ordered(t);
+        // large object, held in a value or a STATE attribute, is compared
+        // by its proxies (`binder/lobs.rs`).
+        let lobs = |t: &DataType| super::lobs::lob_held(self.db, t);
         if !x.iter().zip(y).any(|((_, t), (_, u))| (t.is_character() && u.is_character()) || lobs(t) || lobs(u)) {
             return Ok((x.clone(), y.clone()));
         }
@@ -431,7 +432,7 @@ impl Binder<'_> {
             }
             let operands: Vec<Derived> = [of_left.get(i), of_right.get(i)].into_iter().flatten().cloned().collect();
             let c = if characters { self.collation_of(&operands)? } else { None };
-            if let Some((p, q)) = super::lobs::proxied(a, b, (t, u), c.as_ref()) {
+            if let Some((p, q)) = super::lobs::proxied(self.db, (a, b), (t, u), c.as_ref()) {
                 (*a, *b) = (p, q);
             } else if let Some(c) = c {
                 *a = Expr::sort_key(a.clone(), &c);

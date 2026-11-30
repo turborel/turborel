@@ -1,22 +1,24 @@
 //! [ISO/IEC 9075-11:2006 draft §6.13, §6.18, §6.35, §6.37 to §6.39,
 //! §6.63] The Definition Schema's base tables of what SQL routines, views,
-//! constraints and generated columns depend on: ROUTINE_TABLE_USAGE,
-//! ROUTINE_COLUMN_USAGE, ROUTINE_ROUTINE_USAGE and ROUTINE_SEQUENCE_USAGE,
-//! of what each SQL-invoked routine's body names; VIEW_ROUTINE_USAGE, of
-//! the routines each view's query invokes; CHECK_CONSTRAINT_ROUTINE_USAGE,
-//! of those each assertion's and domain's or table's check constraint's
-//! condition invokes; and COLUMN_COLUMN_USAGE, of the columns each
-//! generated column's generation expression references.
+//! constraints and generated columns depend on.
+//!
+//! * ROUTINE_TABLE_USAGE, ROUTINE_COLUMN_USAGE, ROUTINE_ROUTINE_USAGE and
+//!   ROUTINE_SEQUENCE_USAGE show what each SQL-invoked routine's body names.
+//! * VIEW_ROUTINE_USAGE shows the routines each view's query invokes.
+//! * CHECK_CONSTRAINT_ROUTINE_USAGE shows those each assertion's and
+//!   domain's or table's check constraint's condition invokes.
+//! * COLUMN_COLUMN_USAGE shows the columns each generated column's
+//!   generation expression references.
 //!
 //! Each is read from what the database keeps of each definition to refuse
-//! a drop that would leave it naming nothing, RESTRICT's dependencies: the
-//! tables and views a routine's body names, its subject routines and the
-//! sequence generators it draws from, as the routine was defined
-//! (`SqlRoutineDesc::reads`, `horizon`, `sequences`); the subject routines
-//! of a view and of a check constraint, fixed as each was defined
-//! (`Horizon::subjects`, RULES.md D73). The columns a generation
-//! expression references are found by binding it now, as
-//! VIEW_COLUMN_USAGE's are, and so are a routine's body's, counted as
+//! a drop that would leave it naming nothing, as RESTRICT's dependencies.
+//! For a routine these are the tables and views its body names, its
+//! subject routines and the sequence generators it draws from, as the
+//! routine was defined (`SqlRoutineDesc::reads`, `horizon`, `sequences`).
+//! For a view and a check constraint they are the subject routines, fixed
+//! as each was defined (`Horizon::subjects`, RULES.md D73). The columns a
+//! generation expression references are found by binding it now, as
+//! VIEW_COLUMN_USAGE's are. So are a routine's body's, counted as §6.35
 //! Description 1 counts them (`binder::Counting`).
 
 use std::sync::Arc;
@@ -43,9 +45,10 @@ pub(super) fn tables() -> Vec<Arc<dyn SystemTable>> {
     ]
 }
 
-/// A row of each of `objects`, each named by `of`: the name of what
-/// depends, then each name it gives of what it depends on, once.
-fn named_once<T>(seen: &Seen<'_>, objects: &[T], of: impl Fn(&T) -> (QualifiedName, Vec<QualifiedName>)) -> Vec<Row> {
+/// The rows of `objects`, each named by `of`. A row holds the name of what
+/// depends, then a name `of` gives of what it depends on. Each such name
+/// makes one row, once.
+pub(super) fn named_once<T>(seen: &Seen<'_>, objects: &[T], of: impl Fn(&T) -> (QualifiedName, Vec<QualifiedName>)) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let mut rows = Vec::new();
     for o in objects {
@@ -173,9 +176,9 @@ fn column_columns_columns() -> Vec<ColumnDesc> {
     Columns::of().ids("TABLE", true).id("COLUMN_NAME", true).id("DEPENDENT_COLUMN", true).done()
 }
 
-/// [§6.18 Description 1, 2] Each column of each base table each generated
-/// column of it depends on: the columns its generation expression
-/// references, as it binds now.
+/// [§6.18 Description 1, 2] Each column of each base table that a
+/// generated column of it depends on. Those are the columns its generation
+/// expression references, as it binds now.
 ///
 /// # Errors
 ///

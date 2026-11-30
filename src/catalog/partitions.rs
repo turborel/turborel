@@ -1,42 +1,43 @@
-//! \[EXTENSION\] Partitioning's descriptors (RULES.md D153): of each table
-//! that is partitioned, how its rows are divided; of each partition, its
-//! parent and the rows it holds. A partitioned table and its partitions
-//! are base tables of the catalog; these descriptors are kept beside them,
-//! so a `TableDesc` says nothing of partitioning.
+//! \[EXTENSION\] Partitioning's descriptors (RULES.md D153). Of each table
+//! that is partitioned they hold how its rows are divided. Of each
+//! partition they hold its parent and the rows it holds. A partitioned
+//! table and its partitions are base tables of the catalog. These
+//! descriptors are kept beside them, so a `TableDesc` says nothing of
+//! partitioning.
 
 use std::collections::BTreeMap;
 
 use super::QualifiedName;
 use crate::value::Value;
 
-/// \[DESIGN\] The most levels a partitioning tree has below its root: what
+/// \[DESIGN\] The most levels a partitioning tree has below its root. It
 /// bounds every walk up or down it (RULES.md R-CF-6).
 pub const MAX_PARTITION_DEPTH: usize = 16;
 
 /// \[DESIGN\] What separates a template's name from a partition's id in the
-/// name of the partition's index made of it: a NUL, which no `<identifier>`
-/// holds (CREATE INDEX refuses one), so the name meets no name a user
-/// writes (RULES.md D158).
+/// name of the partition's index made of it. It is a NUL, which no
+/// `<identifier>` holds (CREATE INDEX refuses one), so the name meets no
+/// name a user writes (RULES.md D158).
 pub const DERIVED_SEPARATOR: char = '\u{0}';
 
-/// A value of a range bound: a value of the key part's type, or below or
-/// above every value.
+/// A value of a range bound. It is a value of the key part's type, or
+/// below or above every value.
 #[derive(Debug, Clone)]
 pub enum RangeDatum {
     /// A value.
     Value(Value),
-    /// MINVALUE: below every value.
+    /// MINVALUE, below every value.
     MinValue,
-    /// MAXVALUE: above every value.
+    /// MAXVALUE, above every value.
     MaxValue,
 }
 
 /// The rows a partition holds, as its FOR VALUES clause gives them.
 #[derive(Debug, Clone)]
 pub enum PartitionBound {
-    /// DEFAULT: the rows no sibling holds.
+    /// DEFAULT, the rows no sibling holds.
     Default,
-    /// FROM (...) TO (...): the keys from the first, included, to the
+    /// FROM (...) TO (...), the keys from the first, included, to the
     /// second, excluded, compared part by part.
     Range {
         /// The lower bound, one datum per key part.
@@ -44,9 +45,9 @@ pub enum PartitionBound {
         /// The upper bound, one datum per key part.
         to: Vec<RangeDatum>,
     },
-    /// IN (...): the keys listed, each one value per key part.
+    /// IN (...), the keys listed, each one value per key part.
     List(Vec<Vec<Value>>),
-    /// WITH (...): options a strategy reads, as HASH's MODULUS and
+    /// WITH (...), options a strategy reads, as HASH's MODULUS and
     /// REMAINDER, each a name and a value, in the order written.
     With(Vec<(String, Value)>),
 }
@@ -80,7 +81,7 @@ impl PartitionBound {
 /// present and future (RULES.md D158).
 #[derive(Debug, Clone)]
 pub struct IndexTemplate {
-    /// Its name: the name each partition's index is derived from.
+    /// Its name, which each partition's index's name is derived from.
     pub name: String,
     /// The positions of its key columns, `EXPRESSION_PART` of an
     /// expression.
@@ -91,10 +92,10 @@ pub struct IndexTemplate {
     pub unique: bool,
     /// The method's options it sets.
     pub options: Vec<(String, Value)>,
-    /// Its key parts that are expressions: each its place and its text.
+    /// Its key parts that are expressions, each its place and its text.
     pub expressions: Vec<(usize, String)>,
-    /// Whether it holds keys with a null (`IndexDesc::nulls`): of a
-    /// UNIQUE NULLS NOT DISTINCT constraint.
+    /// Whether it holds keys with a null (`IndexDesc::nulls`), as one of a
+    /// UNIQUE NULLS NOT DISTINCT constraint does.
     pub nulls: bool,
 }
 
@@ -106,7 +107,7 @@ pub struct PartitionKey {
     /// The positions of its key's columns, `EXPRESSION_PART` of an
     /// expression.
     pub columns: Vec<usize>,
-    /// Its key parts that are expressions: each its place and its text.
+    /// Its key parts that are expressions, each its place and its text.
     pub expressions: Vec<(usize, String)>,
     /// Its local indexes, made on each partition.
     pub templates: Vec<IndexTemplate>,
@@ -228,7 +229,7 @@ impl Partitioning {
         out
     }
 
-    /// The root of the tree `table` is in: the last of its ancestors, or
+    /// The root of the tree `table` is in, the last of its ancestors or
     /// itself.
     pub fn root(&self, table: &QualifiedName) -> QualifiedName {
         self.ancestors(table).pop().unwrap_or_else(|| table.clone())
@@ -248,8 +249,9 @@ impl Partitioning {
         out
     }
 
-    /// The tables that hold `table`'s rows: its partitions that are not
-    /// partitioned, at every level; of a table not partitioned, itself.
+    /// The tables that hold `table`'s rows. These are its partitions that
+    /// are not partitioned, at every level. A table not partitioned holds
+    /// its own.
     pub fn leaves(&self, table: &QualifiedName) -> Vec<QualifiedName> {
         if !self.is_partitioned(table) {
             return vec![table.clone()];
@@ -263,9 +265,9 @@ impl Partitioning {
     }
 }
 
-/// The tables whose rows `table`'s rows are too: its proper supertables,
-/// the nearest first, then the tables it is a partition of, its parent
-/// first (RULES.md D81, D153).
+/// The tables whose rows `table`'s rows are too. These are its proper
+/// supertables, the nearest first, then the tables it is a partition of,
+/// its parent first (RULES.md D81, D153).
 pub fn tables_above(catalog: &dyn super::Catalog, table: &QualifiedName) -> Vec<QualifiedName> {
     let mut all = super::proper_supertables(catalog, table);
     all.extend(catalog.partitioning().ancestors(table));
@@ -273,16 +275,16 @@ pub fn tables_above(catalog: &dyn super::Catalog, table: &QualifiedName) -> Vec<
 }
 
 /// The name of the index of the partition `table` made of the template
-/// `template` (RULES.md D158): unique, as the template's name and the
-/// table's are.
+/// `template` (RULES.md D158). It is unique, as the template's name and
+/// the table's are.
 pub fn derived_index_name(template: &str, table: &QualifiedName) -> String {
     format!("{template}{DERIVED_SEPARATOR}{}{DERIVED_SEPARATOR}{}", table.auth, table.ident)
 }
 
 /// \[EXTENSION\] The name of the global index of the template `template`,
-/// over every partition of its table (RULES.md D157): the template's,
-/// then two NULs and GLOBAL, so no derived index's, whose second part is
-/// a schema's name and never empty.
+/// over every partition of its table (RULES.md D157). It is the
+/// template's, then two NULs and GLOBAL. So it is no derived index's,
+/// whose second part is a schema's name and never empty.
 pub fn global_index_name(template: &str) -> String {
     format!("{template}{DERIVED_SEPARATOR}{DERIVED_SEPARATOR}GLOBAL")
 }

@@ -1,5 +1,5 @@
-//! [ISO/IEC 9075-2:2023 §4.6] BOOLEAN: the truth values True and False,
-//! and Unknown as its null value [§4.6.1]. Its values are `Value::Bool`,
+//! [ISO/IEC 9075-2:2023 §4.6] BOOLEAN. It has the truth values True and
+//! False, and Unknown as its null value [§4.6.1]. Its values are `Value::Bool`,
 //! True greater than False [§4.6.2].
 //!
 //! A value is one byte in a record and in a key, 0 for False and 1 for
@@ -21,8 +21,8 @@ pub struct Boolean;
 /// The one value of it.
 pub static BOOLEAN: Boolean = Boolean;
 
-/// [ISO/IEC 9075-2:2023 §6.1] `<boolean type>` ::= BOOLEAN, its name. Not
-/// a key word here, so a column of SQL-92 named BOOLEAN keeps its name.
+/// [ISO/IEC 9075-2:2023 §6.1] `<boolean type>` ::= BOOLEAN, its name. It is
+/// no key word here, so a column of SQL-92 named BOOLEAN keeps its name.
 pub const BOOLEAN_NAME: &str = "BOOLEAN";
 
 /// Bytes of a value in a record or a key.
@@ -56,8 +56,8 @@ fn of_byte(byte: u8) -> Option<bool> {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.13 GR21a] The value of `s`, its spaces trimmed,
-/// if it is a `<boolean literal>` [§5.3], whose key words are in any case:
-/// UNKNOWN being the null value [§4.6.1].
+/// if it is a `<boolean literal>` [§5.3], whose key words are in any case.
+/// UNKNOWN is the null value [§4.6.1].
 ///
 /// # Errors
 ///
@@ -77,8 +77,8 @@ pub(crate) fn boolean_literal(s: &str) -> Result<Value> {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.13 GR11f, GR12f] `b` cast to `t`, a character
-/// string type: 'TRUE' or 'FALSE', extended on the right with spaces if
-/// `t` is of fixed length.
+/// string type. It is 'TRUE' or 'FALSE', extended on the right with spaces
+/// if `t` is of fixed length.
 ///
 /// # Errors
 ///
@@ -166,7 +166,7 @@ impl SqlType for Boolean {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.13 GR21] A character string's `<boolean
-    /// literal>`, its spaces trimmed \[GR21a\]; a truth value itself
+    /// literal>`, its spaces trimmed \[GR21a\], and a truth value itself
     /// \[GR21b\].
     fn cast(&self, v: Value, t: &DataType) -> Result<Value> {
         match v {
@@ -248,12 +248,12 @@ impl SqlType for Boolean {
         of_byte(*b).map(Value::Bool).ok_or_else(super::malformed)
     }
 
-    /// Itself: every truth value is one of the column's.
+    /// Itself, since every truth value is one of the column's.
     fn anchor(&self, v: &Value, _: &DataType) -> Option<(Value, bool)> {
         truth(v).map(|_| (v.clone(), true))
     }
 }
 
-// Unit tests: literals, casts to text, bytes and keys (RULES.md R-TEST-2).
+// Unit tests of literals, casts to text, bytes and keys (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

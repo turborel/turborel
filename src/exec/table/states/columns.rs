@@ -29,6 +29,20 @@ impl States {
         Ok(Column::Values(values))
     }
 
+    /// As `results`, of states finished once and dropped. Boxed
+    /// accumulators give their results moved out, not cloned
+    /// (`Accumulator::into_value`).
+    ///
+    /// # Errors
+    ///
+    /// As `Accumulator::finish`, of the first group that fails.
+    pub(in crate::exec::table) fn into_results(self, len: usize) -> Result<Column> {
+        match self {
+            States::Boxed(boxed) => Ok(Column::Values(boxed.into_values(len)?)),
+            States::Typed(_) | States::Part(_) | States::Carried(_) => self.results(len),
+        }
+    }
+
     /// \[DESIGN\] (RULES.md D1256) Finishes each of the first `len`
     /// groups' results and keeps none, so a group whose result raises
     /// raises it where no column of the results is wanted. A count and a

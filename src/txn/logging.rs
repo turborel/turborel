@@ -234,6 +234,8 @@ impl Txn {
     ///
     /// SQLCODE -915 once a sync of the log failed; the log's, if it cannot
     /// append the records held; the statement then fails, and is undone.
+    /// SQLCODE -900 if a row the change carries is past what a record holds
+    /// (`Record::sized`).
     pub(crate) fn log_change(&self, change: Change) -> Result<()> {
         self.log_sealed(change, None)
     }
@@ -245,6 +247,7 @@ impl Txn {
         let Some(log) = &self.origin.log else { return Ok(()) };
         self.origin.shared.taking_changes()?;
         let record = Record { tx: self.id, change };
+        record.sized()?;
         match seal {
             Some((pipeline, row)) => self.hold(log, &sealed::seal(&record, row, pipeline)?),
             None => self.hold_written(log, |out| record.encode_into(out)),

@@ -1,14 +1,15 @@
-//! \[DESIGN\] A statement's text, and its normalized form (RULES.md D521):
-//! its tokens [X3.135-1986 §5.3] one space apart, each literal a `?`, so
-//! that runs differing in their literals alone are tallied as one, with
-//! the dynamic parameters a prepared statement writes. Key words are as
-//! the lexer folds them, a regular identifier upper case, a delimited one
-//! quoted as written. Its key is the normalized text's XXH3-64
-//! (`hash/xxhash.rs`). A text the lexer refuses is its words one space
-//! apart. It is made once for a prepared statement, and once for each
-//! text a session runs directly while it keeps it (`Activity::text_of`),
-//! never at each run; of a text run directly, from the tokens its parser
-//! reads, so the text is lexed once (`lexer::Lexed`).
+//! \[DESIGN\] A statement's text, and its normalized form (RULES.md D521).
+//! The normalized form is its tokens [X3.135-1986 §5.3] one space apart,
+//! each literal a `?`. So runs that differ in their literals alone are
+//! tallied as one, together with the dynamic parameters a prepared
+//! statement writes. Key words are as the lexer folds them. A regular
+//! identifier is upper case, and a delimited one is quoted as written. The
+//! key is the normalized text's XXH3-64 (`hash/xxhash.rs`). A text the
+//! lexer refuses is its words one space apart. The form is made once for a
+//! prepared statement, and once for each text a session runs directly
+//! while it keeps it (`Activity::text_of`), never at each run. A text run
+//! directly is normalized from the tokens its parser reads, so it is lexed
+//! once (`lexer::Lexed`).
 
 use crate::hash::xxhash::xxh3_64;
 use crate::lexer::{Lexed, Tok, delim, lexed};
@@ -31,7 +32,7 @@ impl Text {
     }
 
     /// The text `sql`, normalized from its tokens, `lexed`, if the lexer
-    /// takes it: a statement run directly is lexed once, for this and its
+    /// takes it. A statement run directly is lexed once, for this and its
     /// parser alike.
     pub fn of_lexed(sql: &str, lexed: Option<&Lexed>) -> Text {
         let normalized = lexed.map_or_else(|| sql.split_whitespace().collect::<Vec<_>>().join(" "), |l| normalized(sql, l));
@@ -55,8 +56,8 @@ impl Text {
     }
 }
 
-/// `sql`'s tokens, `lexed`, one space apart, each literal a `?`: each
-/// piece written straight into the text, none copied apart first.
+/// `sql`'s tokens, `lexed`, one space apart, each literal a `?`. Each
+/// piece is written straight into the text, and none is copied apart first.
 fn normalized(sql: &str, Lexed { toks, chars }: &Lexed) -> String {
     let mut out = String::with_capacity(sql.len());
     let mut joined = true;
@@ -114,11 +115,11 @@ fn glued_right(d: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D521: texts differing in their literals,
-    /// their spacing or the case of their key words and regular
-    /// identifiers alone are one normalized text, of one key; a delimited
-    /// identifier stays as written; a dynamic parameter is a `?` as a
-    /// literal is; a text the lexer refuses is its words.
+    /// Verifies: [DESIGN] RULES.md D521. Texts that differ only in their
+    /// literals, their spacing or the case of their key words and regular
+    /// identifiers are one normalized text, of one key. A delimited
+    /// identifier stays as written. A dynamic parameter is a `?`, as a
+    /// literal is. A text the lexer refuses is its words.
     #[test]
     fn literals_become_placeholders() {
         let one = Text::of("select a, b from t where a = 1 and b = 'x'");
@@ -131,10 +132,10 @@ mod tests {
         assert_eq!(Text::of("SELECT 'open  ").normalized(), "SELECT 'open");
     }
 
-    /// Verifies: [DESIGN] RULES.md D521: a text normalized from the tokens
+    /// Verifies: [DESIGN] RULES.md D521. A text normalized from the tokens
     /// its parser reads keeps its introducers, large object lengths and
-    /// delimited identifiers as written, its literals `?`; of no tokens, as
-    /// of a text the lexer refuses, it is its words.
+    /// delimited identifiers as written, and its literals are `?`. With no
+    /// tokens, as for a text the lexer refuses, it is its words.
     #[test]
     fn a_text_lexed_once_is_normalized_from_its_tokens() {
         let normalized = |sql: &str| Text::of_lexed(sql, Some(&lexed(sql).unwrap())).normalized().to_owned();

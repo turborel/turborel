@@ -1,21 +1,21 @@
 //! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.STATEMENT_STATISTICS
-//! (RULES.md D521): the statements run since the database was opened, by
-//! normalized text (`statements/text.rs`) and user, each with its calls,
-//! their time, the most one took, its rows, the rows it read and the bytes
-//! it spilled, and its last run.
+//! (RULES.md D521) shows the statements run since the database was opened,
+//! by normalized text (`statements/text.rs`) and user. A row gives the
+//! calls, their time, the most one took, the rows, the rows read, the bytes
+//! spilled, and the last run.
 //!
 //! Each session tallies its own (`txn/stop/activity/tallies.rs`), so a
 //! statement's end takes no lock another session takes. The database
-//! lists each session's tallies once it first tallies, and keeps those of
+//! lists each session's tallies once it first tallies. It keeps those of
 //! sessions ended, merged, until the table is read. STATEMENTS.KEPT bounds
-//! each session's and the merged: a new one past them takes the place of
-//! the one called least. 0 keeps none, and setting it to 0 forgets every
-//! tally, which is how they are reset.
+//! each session's tallies and the merged ones. Past the bound a new
+//! statement takes the place of the one called least. 0 keeps none, and
+//! setting it to 0 forgets every tally, which is how they are reset.
 //!
 //! The database's owner, and a user granted the role MONITOR the owner
-//! created (`Seen::may_monitor`, RULES.md D520), see every text; any other
-//! user sees each row, the texts of others' as the null value, as VIEWS
-//! hides the definitions of others' views.
+//! created (`Seen::may_monitor`, RULES.md D520), see every text. Any other
+//! user sees each row, but the texts of others' statements as the null
+//! value, as VIEWS hides the definitions of others' views.
 
 mod text;
 
@@ -24,7 +24,8 @@ pub use text::Text;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use super::{Seen, SystemTable, identifier, text, text_column};
+use super::sizes::maybe;
+use super::{Seen, SystemTable, counted, cut_at, identifier, text, text_column};
 use crate::catalog::ColumnDesc;
 use crate::error::Result;
 use crate::settings::{Configurable, Definition, Effect, Kind, Settings};
@@ -32,7 +33,7 @@ use crate::storage::Row;
 use crate::sync::lock_builtin;
 use crate::txn::{Tallies, Tally};
 use crate::value::datetime::Moment;
-use crate::value::{BIGINT_PRECISION, DataType, Datetime, Decimal, Spelled, Value};
+use crate::value::{DataType, Datetime, Decimal, Value};
 
 /// \[DESIGN\] The setting that bounds the tallies, and its group, under
 /// which it is declared.
@@ -64,7 +65,7 @@ impl Default for Statements {
 }
 
 impl Statements {
-    /// How many tallies each session and the merged keep; 0 for none.
+    /// How many tallies each session and the merged keep, 0 for none.
     pub fn kept(&self) -> usize {
         self.kept.load(Ordering::Relaxed)
     }
@@ -128,8 +129,8 @@ impl Configurable for Statements {
     fn configure(&self, settings: &Settings) {
         let Some(key) = settings.key(KEPT) else { return };
         let kept = settings.count(key);
-        // Told after every change of any setting: only a change of this
-        // one to 0 forgets them.
+        // This is told after every change of any setting. Only a change of
+        // this one to 0 forgets the tallies.
         let before = self.kept.swap(kept, Ordering::Relaxed);
         if kept == 0 && before != 0 {
             self.clear();
@@ -139,21 +140,6 @@ impl Configurable for Statements {
 
 /// \[EXTENSION\] INFORMATION_SCHEMA.STATEMENT_STATISTICS.
 pub(super) struct StatementStatistics;
-
-/// A column of counts, named `name`.
-pub(super) fn counted(name: &str) -> ColumnDesc {
-    ColumnDesc { data_type: DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric }, ..identifier(name, true) }
-}
-
-/// A count's value.
-pub(super) fn count(n: u64) -> Value {
-    Value::Exact(Decimal::new(i128::from(n), 0))
-}
-
-/// The text `s`, cut at `TEXT_LENGTH` characters.
-pub(crate) fn cut(s: &str) -> Value {
-    text(&s.chars().take(usize::try_from(TEXT_LENGTH).unwrap_or(usize::MAX)).collect::<String>())
-}
 
 /// The value of a time, a timestamp's instant `utc`.
 pub(crate) fn time(utc: i64) -> Value {
@@ -165,22 +151,18 @@ pub(crate) fn time_column(name: &str) -> ColumnDesc {
     ColumnDesc { data_type: DataType::Timestamp { precision: u32::from(PRECISION), zoned: true }, ..identifier(name, false) }
 }
 
-/// The row of `t`, its text shown if `shown`.
+/// The row of `t`, its text shown if `shown`. A tally past what a column
+/// of counts holds is the null value (`maybe`, RULES.md D1165).
 fn row(t: &Tally, shown: bool) -> Row {
     let mean = t.micros.checked_div(t.calls).unwrap_or(0);
-    vec![
+    let mut row = vec![
         text(&t.user),
         text(&format!("{:016x}", t.text.key())),
-        if shown { cut(t.text.normalized()) } else { Value::Null },
-        count(t.calls),
-        count(t.micros),
-        count(mean),
-        count(t.most),
-        count(t.rows),
-        count(t.read),
-        count(t.spilled),
-        time(t.last),
-    ]
+        if shown { cut_at(t.text.normalized(), TEXT_LENGTH) } else { Value::Null },
+    ];
+    row.extend([t.calls, t.micros, mean, t.most, t.rows, t.read, t.spilled].map(|n| maybe(Some(n))));
+    row.push(time(t.last));
+    row
 }
 
 impl SystemTable for StatementStatistics {
@@ -195,7 +177,7 @@ impl SystemTable for StatementStatistics {
             text_column(("STATEMENT_TEXT", TEXT_LENGTH), false),
         ];
         let counts = ["CALLS", "TOTAL_MICROS", "MEAN_MICROS", "MAX_MICROS", "ROW_COUNT", "ROWS_READ", "BYTES_SPILLED"];
-        columns.extend(counts.into_iter().map(counted));
+        columns.extend(counts.into_iter().map(|n| counted(n, false)));
         columns.push(time_column("LAST_RUN"));
         columns
     }
@@ -209,3 +191,6 @@ impl SystemTable for StatementStatistics {
         Ok(rows.into_iter().map(|(_, _, r)| r).collect())
     }
 }
+
+#[cfg(test)]
+mod tests;

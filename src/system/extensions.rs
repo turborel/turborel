@@ -1,21 +1,23 @@
-//! \[EXTENSION\] The views of extensions (RULES.md D172), in
-//! INFORMATION_SCHEMA, each as SELECT on it is PUBLIC's, as any user may
-//! call an extension's objects:
+//! \[EXTENSION\] The views of extensions (RULES.md D172). They are in
+//! INFORMATION_SCHEMA, and SELECT on each is PUBLIC's, as any user may call
+//! an extension's objects.
 //!
-//! * EXTENSIONS: each extension created, its version, directory, signer,
-//!   and its processes running and started, calls made and processes
-//!   stopped after a failure since the database opened.
-//! * EXTENSION_OBJECTS: each object an extension declares, its kind,
-//!   name, determinism and batch, and its declaration as written; and
-//!   each setting it declares, of type SETTING, and each built-in one it
-//!   reads, of type READS SETTING (RULES.md D281).
-//! * EXTENSION_PACKAGES: the database's lock of packages, each extension
-//!   with its digest, whether CREATE EXTENSION named it, the ranges it
-//!   requires of others, and its license (RULES.md D267).
+//! * EXTENSIONS shows each extension created. A row gives its version,
+//!   directory and signer. It also gives, since the database opened, its
+//!   processes running and started, the processes stopped after a failure,
+//!   and the calls made and failed.
+//! * EXTENSION_OBJECTS shows each object an extension declares, with its
+//!   kind, name, determinism and batch, and its declaration as written. It
+//!   also shows each setting the extension declares, of type SETTING, and
+//!   each built-in one it reads, of type READS SETTING (RULES.md D281).
+//! * EXTENSION_PACKAGES shows the database's lock of packages. A row is an
+//!   extension, with its digest, whether CREATE EXTENSION named it, the
+//!   ranges it requires of others and of turborel, and its license
+//!   (RULES.md D267).
 
 use std::sync::Arc;
 
-use super::{INFORMATION_SCHEMA, Seen, SystemTable, cardinal, identifier, number, text, text_column, yes};
+use super::{Seen, SystemTable, cardinal, identifier, number, text, text_column, yes};
 use crate::catalog::ColumnDesc;
 use crate::error::Result;
 use crate::storage::Row;
@@ -55,10 +57,6 @@ fn optional(t: Option<&str>) -> Value {
 }
 
 impl SystemTable for Extensions {
-    fn schema(&self) -> &'static str {
-        INFORMATION_SCHEMA
-    }
-
     fn name(&self) -> &'static str {
         "EXTENSIONS"
     }
@@ -84,10 +82,6 @@ impl SystemTable for Extensions {
 }
 
 impl SystemTable for Objects {
-    fn schema(&self) -> &'static str {
-        INFORMATION_SCHEMA
-    }
-
     fn name(&self) -> &'static str {
         "EXTENSION_OBJECTS"
     }
@@ -119,10 +113,6 @@ impl SystemTable for Objects {
 }
 
 impl SystemTable for Packages {
-    fn schema(&self) -> &'static str {
-        INFORMATION_SCHEMA
-    }
-
     fn name(&self) -> &'static str {
         "EXTENSION_PACKAGES"
     }

@@ -1,6 +1,6 @@
 //! The views of the Information Schema of arrays and row types, as
-//! ISO/IEC 9075-11 names them: ELEMENT_TYPES, each array type's element
-//! type, and FIELDS, each row type's fields. Each reads its table of the
+//! ISO/IEC 9075-11 names them. ELEMENT_TYPES shows each array type's
+//! element type, and FIELDS each row type's fields. Each reads its table of the
 //! Definition Schema (`definition/descriptors.rs`). Their text is this
 //! implementation's, as ISO/IEC 9075:1992 has neither. Each shows the
 //! descriptors subordinate to those of the tables the current user has a

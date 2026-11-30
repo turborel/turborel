@@ -1,6 +1,7 @@
 //! The functions of XMLELEMENT [ISO/IEC 9075-14:2006 draft §6.14] and
-//! XMLFOREST [§6.15], as the binder calls them (`binder/xml/element.rs`),
-//! each RETURNING SEQUENCE: an element constructed as §10.13 says.
+//! XMLFOREST [§6.15], as the binder calls them (`binder/xml/element.rs`).
+//! Each is RETURNING SEQUENCE, and makes an element constructed as §10.13
+//! says.
 
 use std::sync::Arc;
 
@@ -15,8 +16,8 @@ use crate::xml::{Item, Kind, QName, Sequence, Specified, Syntax, Whitespace, XSI
 const NIL: (&str, &str) = ("nil", "true");
 
 /// [§10.13 GR4c ii 2] Whether `contents` hold an element or a text node,
-/// or an atomic value, which is made one [XQuery §3.7.1.3]; a document
-/// node's children counting as its own.
+/// or an atomic value, which is made one [XQuery §3.7.1.3]. A document
+/// node's children count as its own.
 fn has_content(contents: &[Arc<Sequence>]) -> bool {
     let is_content = |k: Option<Kind>| matches!(k, Some(Kind::Element | Kind::Text));
     contents.iter().flat_map(|s| s.items()).any(|item| match item {
@@ -32,11 +33,11 @@ fn has_content(contents: &[Arc<Sequence>]) -> bool {
 /// a collection type, or a distinct type of one [§9.8 GR1a, GR9j].
 type Content<'v> = (&'v Value, Option<&'v DataType>);
 
-/// [§10.13 GR4c i] Value `v`, not null, as the element's content: an XML
-/// value as it is \[1 A\]; another mapped to XML [§9.8] as `m` says, a
-/// collection by its declared type `t`, `&`, `<`, `>` and a carriage
-/// return as references, and parsed as CONTENT, whitespace preserved
-/// \[1 B\].
+/// [§10.13 GR4c i] Value `v`, not null, as the element's content. An XML
+/// value is taken as it is \[1 A\]. Another is mapped to XML [§9.8] as `m`
+/// says, a collection by its declared type `t`, with `&`, `<`, `>` and a
+/// carriage return as references. It is then parsed as CONTENT,
+/// whitespace preserved \[1 B\].
 fn content_of((v, t): Content<'_>, m: Mapping) -> Result<Arc<Sequence>> {
     if let Value::Xml(x) = v {
         return x.sequence();
@@ -49,12 +50,12 @@ fn content_of((v, t): Content<'_>, m: Mapping) -> Result<Arc<Sequence>> {
 }
 
 /// [§10.13] The element of `name` and `attributes` and the content
-/// `values`, by `option`, mapped as `m` says: none, the null value, if
-/// every value is null and the option NULL ON NULL; the empty sequence of
-/// ABSENT ON NULL \[GR4a, GR4b\]; else the element, its content the
-/// values not null, `xsi:nil="true"` after its attributes if every value
-/// is null and the option NIL ON NULL, or none is an element or text and
-/// the option NIL ON NO CONTENT \[GR4c\].
+/// `values`, by `option`, mapped as `m` says. If every value is null, it is
+/// none, the null value, under NULL ON NULL, and the empty sequence under
+/// ABSENT ON NULL \[GR4a, GR4b\]. Else it is the element, its content the
+/// values not null \[GR4c\]. `xsi:nil="true"` follows its attributes if
+/// every value is null under NIL ON NULL, or if none is an element or
+/// text under NIL ON NO CONTENT.
 fn construct(
     name: &QName,
     mut attributes: Vec<Specified>,
@@ -83,8 +84,8 @@ fn construct(
     element(name.clone(), attributes, &refs).map(Some)
 }
 
-/// [§6.14] XMLELEMENT, RETURNING SEQUENCE: of its attributes' values,
-/// then its content's.
+/// [§6.14] XMLELEMENT, RETURNING SEQUENCE. Its arguments are its
+/// attributes' values, then its content's.
 #[derive(Debug)]
 pub struct XmlElement {
     /// The element's name, its namespace URI found [SR5, SR6].
@@ -94,12 +95,12 @@ pub struct XmlElement {
     /// The `<XML content option>`, of content alone \[SR8\].
     pub option: Option<ContentOption>,
     /// The declared type of each value of content that is a collection,
-    /// or a distinct type of one, mapped by it [§9.8 GR9j]; none of
-    /// another \[SR7\].
+    /// or a distinct type of one, mapped by it [§9.8 GR9j]. None of another
+    /// \[SR7\].
     pub content: Vec<Option<DataType>>,
-    /// How binary strings are written [GR1, GR2], and the SQL-session's
-    /// displacement, a datetime inside a collection written in it [§9.8
-    /// GR7]; characters mapped [§10.13 GR4c i 1 B].
+    /// How binary strings are written [GR1, GR2], and how characters are
+    /// mapped [§10.13 GR4c i 1 B]. It holds the SQL-session's displacement
+    /// too, in which a datetime inside a collection is written [§9.8 GR7].
     pub mapping: Mapping,
 }
 
@@ -112,9 +113,9 @@ impl ScalarFunction for XmlElement {
         Ok(DataType::Xml(XmlType::Sequence))
     }
 
-    /// [§6.14 GR3 to GR6] Each attribute whose value is not null, that
-    /// value mapped to XML [§9.8], characters as they are; the element
-    /// §10.13 makes of them and the content.
+    /// [§6.14 GR3 to GR6] Each attribute whose value is not null takes that
+    /// value mapped to XML [§9.8], its characters as they are. The result
+    /// is the element §10.13 makes of them and the content.
     fn call(&self, args: &[Value]) -> Result<Value> {
         let (given, content) = args.split_at(self.attributes.len().min(args.len()));
         let mut attributes = Vec::with_capacity(given.len());
@@ -130,7 +131,8 @@ impl ScalarFunction for XmlElement {
     }
 }
 
-/// [§6.15] XMLFOREST, RETURNING SEQUENCE: of its elements' values.
+/// [§6.15] XMLFOREST, RETURNING SEQUENCE. Its arguments are its elements'
+/// values.
 #[derive(Debug)]
 pub struct XmlForest {
     /// The elements' names, their namespace URIs found \[SR2\].
@@ -138,7 +140,7 @@ pub struct XmlForest {
     /// The `<XML content option>` \[SR3\].
     pub option: ContentOption,
     /// The declared type of each value that is a collection, or a
-    /// distinct type of one, mapped by it [§9.8 GR9j]; none of another
+    /// distinct type of one, mapped by it [§9.8 GR9j]. None of another
     /// \[SR2b\].
     pub types: Vec<Option<DataType>>,
     /// How values are mapped, as XMLELEMENT's [GR1, GR2].

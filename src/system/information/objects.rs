@@ -7,7 +7,7 @@ use super::SystemView;
 
 /// The views, in the standard's order.
 pub(super) const VIEWS: &[SystemView] = &[
-    // [ISO/IEC 9075:1992 §21.2.4] SCHEMATA; with SQL_PATH, as ISO/IEC
+    // [ISO/IEC 9075:1992 §21.2.4] SCHEMATA, with SQL_PATH, as ISO/IEC
     // 9075-11:2006 draft §5.50 adds it.
     SystemView {
         name: "SCHEMATA",
@@ -20,10 +20,11 @@ pub(super) const VIEWS: &[SystemView] = &[
          AND CATALOG_NAME
            = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [ISO/IEC 9075:1992 §21.2.5] DOMAINS; with each domain's interval
+    // [ISO/IEC 9075:1992 §21.2.5] DOMAINS. It adds each domain's interval
     // fields and precision, maximum cardinality and the identifier of its
-    // data type descriptor, as ISO/IEC 9075-11:2006 draft §5.28 adds them, and its XML modifiers and XML Schema, as
-    // [ISO/IEC 9075-14:2006 draft §20.5] does.
+    // data type descriptor, as ISO/IEC 9075-11:2006 draft §5.28 adds them.
+    // It adds its XML modifiers and XML Schema, as [ISO/IEC 9075-14:2006
+    // draft §20.5] does.
     SystemView {
         name: "DOMAINS",
         query: r"SELECT DISTINCT
@@ -59,7 +60,8 @@ pub(super) const VIEWS: &[SystemView] = &[
          AND DOMAIN_CATALOG
            = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [ISO/IEC 9075:1992 §21.2.6] DOMAIN_CONSTRAINTS; corrected: the source's "SCHEMA_NAME S)" read as "S.SCHEMA_NAME )".
+    // [ISO/IEC 9075:1992 §21.2.6] DOMAIN_CONSTRAINTS, corrected. The
+    // source's `SCHEMA_NAME S)` is read as `S.SCHEMA_NAME )`.
     SystemView {
         name: "DOMAIN_CONSTRAINTS",
         query: r"SELECT DISTINCT
@@ -77,7 +79,7 @@ pub(super) const VIEWS: &[SystemView] = &[
          AND CONSTRAINT_CATALOG
            = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [ISO/IEC 9075:1992 §21.2.7] TABLES; with what makes a table typed,
+    // [ISO/IEC 9075:1992 §21.2.7] TABLES, with what makes a table typed,
     // whether it is insertable-into and its commit action, as ISO/IEC
     // 9075-11:2006 draft §5.61 adds them.
     SystemView {
@@ -102,7 +104,7 @@ pub(super) const VIEWS: &[SystemView] = &[
          AND TABLE_CATALOG
            = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [ISO/IEC 9075:1992 §21.2.8] VIEWS; with INSERTABLE_INTO, as ISO/IEC
+    // [ISO/IEC 9075:1992 §21.2.8] VIEWS, with INSERTABLE_INTO, as ISO/IEC
     // 9075-11:2006 draft §5.76 adds it.
     SystemView {
         name: "VIEWS",
@@ -129,11 +131,12 @@ pub(super) const VIEWS: &[SystemView] = &[
          AND TABLE_CATALOG
            = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [ISO/IEC 9075:1992 §21.2.9] COLUMNS; with each column's interval fields and precision, scope,
-    // self-referencing, identity, generation and updatability, maximum cardinality and, of a column of
-    // no domain, the identifier of its data type descriptor, as ISO/IEC 9075-11:2006 draft §5.21 adds
-    // them; its XML
-    // modifiers and XML Schema [ISO/IEC 9075-14:2006 draft §20.4].
+    // [ISO/IEC 9075:1992 §21.2.9] COLUMNS. It adds each column's interval
+    // fields and precision, scope, self-referencing, identity, generation
+    // and updatability, and maximum cardinality, as ISO/IEC 9075-11:2006
+    // draft §5.21 adds them. A column of no domain also has the identifier
+    // of its data type descriptor. It adds the column's XML modifiers and
+    // XML Schema [ISO/IEC 9075-14:2006 draft §20.4].
     SystemView {
         name: "COLUMNS",
         query: r"SELECT DISTINCT

@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The rules of a tailoring, as CLDR writes them \[UTS #35
-//! Part 5 §3\]: `&D<<đ<<<Đ` resets to `D`, then puts `đ` after it at the
+//! Part 5 §3\]. So `&D<<đ<<<Đ` resets to `D`, then puts `đ` after it at the
 //! second level and `Đ` after `đ` at the third.
 //!
 //! Everything the collations of `cldr38.rules` use is read. That is resets
@@ -7,8 +7,9 @@
 //! `[before n]`, the relations `<` to `<<<<` and `=`, their lists `<*` and
 //! `=*` with ranges, a prefix before `|`, an extension after `/`, quotes,
 //! `\u` escapes, and the options `[caseFirst]`, `[backwards 2]`,
-//! `[strength n]`, `[alternate shifted]`, `[reorder]`,
-//! `[suppressContractions]` and `[optimize]`, the last of which changes no
+//! `[strength n]`, `[alternate shifted]`, `[normalization on]`,
+//! `[reorder]`, `[suppressContractions]` and `[optimize]`. Of these,
+//! `[alternate shifted]`, `[normalization on]` and `[optimize]` change no
 //! order. Anything else is refused, so a rule is never half read.
 
 mod tokens;
@@ -23,7 +24,7 @@ pub(super) const QUATERNARY: usize = 4;
 /// What a list's range is written with \[UTS #35 Part 5 §3.6\].
 const RANGE: char = '-';
 /// The options read \[UTS #35 Part 5 §3.4, §3.12, §3.13\], by name and
-/// value; those whose value is read alone take any.
+/// value. `[optimize]` takes any value.
 const CASE_FIRST: &str = "caseFirst";
 const UPPER: &str = "upper";
 const OFF: &str = "off";
@@ -62,26 +63,30 @@ pub(super) enum Last {
 /// What a reset names.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Reset {
+    /// A string, by its elements.
     Text(String),
+    /// A position `[last …]`.
     Last(Last),
 }
 
-/// One relation: what it puts after the last, at which level, `0` for
-/// equal; the text it is weighed after, if any; and the extension its
-/// elements are followed by.
+/// One relation.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Relation {
+    /// The level it puts its text after the last at, `0` for equal.
     pub(super) level: usize,
+    /// The text its text is weighed after, empty if none.
     pub(super) prefix: String,
+    /// What it puts after the last.
     pub(super) text: String,
+    /// What its elements are followed by, empty if nothing.
     pub(super) extension: String,
 }
 
 /// A reset and the relations after it.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Rule {
-    /// The level a `[before n]` names: the first relation goes before the
-    /// reset, not after it.
+    /// The level a `[before n]` names. The first relation then goes before
+    /// the reset, not after it.
     pub(super) before: Option<usize>,
     pub(super) reset: Reset,
     pub(super) relations: Vec<Relation>,
@@ -90,17 +95,18 @@ pub(super) struct Rule {
 /// A tailoring's rules and options.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Rules {
-    /// `[caseFirst upper]`: at the third level, upper case first.
+    /// Whether `[caseFirst upper]` puts upper case first at the third level.
     pub(super) upper_first: bool,
-    /// `[backwards 2]`: second-level weights compared from the end.
+    /// Whether `[backwards 2]` compares second-level weights from the end.
     pub(super) backwards: bool,
-    /// `[strength n]`: the levels a key holds.
+    /// The levels a key holds, as `[strength n]` says.
     pub(super) strength: usize,
-    /// `[reorder]`: the script groups put first, in order.
+    /// The script groups `[reorder]` puts first, in order.
     pub(super) reorder: Vec<String>,
-    /// `[suppressContractions]`: the characters UNICODE's contractions
-    /// beginning with which are not made.
+    /// The characters `[suppressContractions]` names. UNICODE's
+    /// contractions that begin with one are not made.
     pub(super) suppressed: Vec<char>,
+    /// The rules, in order.
     pub(super) list: Vec<Rule>,
 }
 
@@ -110,6 +116,7 @@ impl Default for Rules {
     }
 }
 
+/// The error of rules that cannot be read or made, saying `why`.
 pub(super) fn damaged(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] a tailoring's rules are damaged: {why}"))
 }
@@ -127,7 +134,7 @@ pub(super) fn parse(text: &str) -> Result<Rules> {
             Token::Option(o) => option(&o, &mut out)?,
             Token::Reset => {
                 let mut before = None;
-                if let Some(Token::Option(o)) = tokens.next_if(|t| matches!(t, Token::Option(o) if o.starts_with(BEFORE))) {
+                if let Some(Token::Option(o)) = tokens.next_if(is_before) {
                     before = Some(before_level(&o)?);
                 }
                 let reset = match tokens.next() {
@@ -193,6 +200,11 @@ fn option(option: &str, out: &mut Rules) -> Result<()> {
         _ => return Err(damaged(&format!("the option [{option}]"))),
     }
     Ok(())
+}
+
+/// Whether `token` is a `[before n]` option.
+fn is_before(token: &Token) -> bool {
+    if let Token::Option(o) = token { o.starts_with(BEFORE) } else { false }
 }
 
 /// The level of `[before n]`.

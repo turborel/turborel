@@ -1,7 +1,10 @@
+//! Unit tests of the period predicates (`periods.rs`), each shown to
+//! MC/DC over periods of whole numbers.
+
 use super::*;
 use crate::value::Decimal;
 
-/// The truth value `v` is: none of the null value.
+/// The truth value `v` is, none of the null value.
 fn t(v: &Value) -> Option<bool> {
     match v {
         Value::Bool(b) => Some(*b),
@@ -25,7 +28,7 @@ fn t(v: &Value) -> Option<bool> {
     }
 }
 
-/// The instant `n`: a whole number stands for one, as the predicates
+/// The instant `n`. A whole number stands for one, as the predicates
 /// only order their bounds.
 fn n(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
@@ -38,10 +41,10 @@ fn of(op: PeriodOperator, (a, b): (i128, i128), (c, d): (i128, i128)) -> Value {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.20 GR4b iv]
-/// OVERLAPS, MC/DC of SV1 < EV2 and EV1 > SV2: both true, true (a shared
-/// instant); the first false alone, false (the first after the second);
-/// the second false alone, false (the first ending where the second
-/// starts).
+/// OVERLAPS, MC/DC of SV1 < EV2 and EV1 > SV2. Both true give true, as
+/// of a shared instant. The first false alone gives false, as of the
+/// first after the second. The second false alone gives false, as of the
+/// first ending where the second starts.
 #[test]
 fn overlaps_shows_mc_dc() {
     assert_eq!(t(&of(PeriodOperator::Overlaps, (1, 5), (4, 9))), Some(true));
@@ -50,8 +53,8 @@ fn overlaps_shows_mc_dc() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.20 GR4b v]
-/// EQUALS, MC/DC of SV1 = SV2 and EV1 = EV2: both, true; the starts
-/// apart alone, false; the ends apart alone, false.
+/// EQUALS, MC/DC of SV1 = SV2 and EV1 = EV2. Both give true. The starts
+/// apart alone give false, and so do the ends apart alone.
 #[test]
 fn equals_shows_mc_dc() {
     assert_eq!(t(&of(PeriodOperator::Equals, (1, 5), (1, 5))), Some(true));
@@ -60,9 +63,9 @@ fn equals_shows_mc_dc() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.20 GR4a v 3]
-/// CONTAINS of a period, MC/DC of SV1 ≤ SV2 and EV1 ≥ EV2: both, true,
-/// at equal bounds too; the start after alone, false; the end before
-/// alone, false.
+/// CONTAINS of a period, MC/DC of SV1 ≤ SV2 and EV1 ≥ EV2. Both give
+/// true, at equal bounds too. The start after alone gives false, and so
+/// does the end before alone.
 #[test]
 fn contains_a_period_shows_mc_dc() {
     assert_eq!(t(&of(PeriodOperator::Contains, (1, 9), (1, 9))), Some(true));
@@ -72,9 +75,9 @@ fn contains_a_period_shows_mc_dc() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.20 GR4a v 1, v 2]
-/// CONTAINS of a point in time, MC/DC of SV1 ≤ VE and EV1 > VE: the
-/// start itself, true; before the start, false; the end, excluded,
-/// false; a null point, Unknown.
+/// CONTAINS of a point in time, MC/DC of SV1 ≤ VE and EV1 > VE. The
+/// start itself gives true. A point before the start gives false, and so
+/// does the end, which is excluded. A null point gives Unknown.
 #[test]
 fn contains_a_point_shows_mc_dc() {
     let contains =
@@ -86,8 +89,8 @@ fn contains_a_point_shows_mc_dc() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.20 GR4b vi to ix]
-/// PRECEDES and SUCCEEDS hold of periods that meet or are apart;
-/// IMMEDIATELY PRECEDES and SUCCEEDS of periods that meet alone.
+/// PRECEDES and SUCCEEDS hold of periods that meet or are apart.
+/// IMMEDIATELY PRECEDES and SUCCEEDS hold only of periods that meet.
 #[test]
 fn precedes_and_succeeds_meet_or_part() {
     use PeriodOperator::{ImmediatelyPrecedes, ImmediatelySucceeds, Precedes, Succeeds};
@@ -110,7 +113,7 @@ fn precedes_and_succeeds_meet_or_part() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.20 GR2a]
 /// A written period of a null bound makes the predicate Unknown, MC/DC of
-/// its two conditions: the first period's, the second's, and neither. A
+/// its two conditions, the first period's and the second's, and neither. A
 /// period not written, as of an outer join's nulls, makes it False.
 #[test]
 fn a_written_null_bound_is_unknown() {
@@ -123,9 +126,10 @@ fn a_written_null_bound_is_unknown() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.20 GR2b]
 /// A written period that does not start before it ends fails (22020),
-/// MC/DC of written and start ≥ end: both, the error, also of a start at
-/// its end; not written, no error; written in order, none. A null in
-/// the other written period comes first [GR2a].
+/// MC/DC of written and start ≥ end. Both give the error, also of a start
+/// at its end. A period not written gives no error, and nor does one
+/// written in order. A null in the other written period comes first
+/// [GR2a].
 #[test]
 fn a_written_period_out_of_order_fails() {
     let test = |written: [bool; 2], args: &[Value]| PeriodTest { op: PeriodOperator::Equals, written }.call(args);

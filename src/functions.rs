@@ -1,7 +1,7 @@
 //! Functions as plugins.
 //!
-//! SQL-86 has exactly five set functions [X3.135-1986 §5.8], and their names are key words:
-//! COUNT, SUM, AVG, MAX, MIN. They are implemented here as ordinary `AggregateFunction`
+//! SQL-86 has exactly five set functions [X3.135-1986 §5.8], and their names are key words.
+//! They are COUNT, SUM, AVG, MAX and MIN. They are implemented here as ordinary `AggregateFunction`
 //! plugins registered under those names, so an implementation can be swapped (say, a more
 //! accurate SUM) without touching the parser, planner or executor. So are SQL-92's string
 //! functions and concatenation (`functions/strings.rs`).
@@ -12,7 +12,7 @@
 //! schema to a registered `ScalarFunction` or `AggregateFunction`; OFF, it takes the schema's
 //! own functions alone ([X3.135-1986 §3.4] allows "user options to process nonconforming SQL language").
 //!
-//! The engine, not the plugin, applies [X3.135-1986 §5.8 GR1, GR2]: nulls are removed from
+//! The engine, not the plugin, applies [X3.135-1986 §5.8 GR1, GR2]. It removes nulls from
 //! the argument, and duplicates too for DISTINCT, before `update` is called.
 
 use std::sync::Arc;
@@ -140,16 +140,16 @@ pub use xml::{IDENTIFIER_TO_XMLNAME, IDENTIFIER_TO_XMLNAME_FULLY, XMLNAME_TO_IDE
 
 /// \[EXTENSION\] A function callable with the opt-in call syntax.
 ///
-/// Contract (RULES.md R-SAFE-3):
+/// Its contract (RULES.md R-SAFE-3) follows.
 /// * `name` is an upper-case `<identifier>`, not an aggregate's.
-/// * `return_type` is given the type of each argument: the type
+/// * `return_type` is given the type of each argument. That is the type
 ///   `argument_type` declares for it, if it declares one, else the
 ///   argument's own.
-/// * `call` is given each argument as `return_type` was told its type: an
+/// * `call` is given each argument as `return_type` was told its type. An
 ///   argument of a type `argument_type` declares is assigned to it first.
-/// * `call` returns null or a value of the type `return_type` gave: a
-///   CHARACTER no longer than its length, a number within its precision and
-///   scale. A longer string is a data exception when stored.
+/// * `call` returns null or a value of the type `return_type` gave. So a
+///   CHARACTER is no longer than its length, and a number is within its
+///   precision and scale. A longer string is a data exception when stored.
 /// * `deterministic` is true only if equal arguments always give equal results.
 /// * `eval_batch`, if it gives a vector, gives each row the value `call`
 ///   gives of that row's arguments, of the kind any vector may be; it
@@ -158,15 +158,15 @@ pub use xml::{IDENTIFIER_TO_XMLNAME, IDENTIFIER_TO_XMLNAME_FULLY, XMLNAME_TO_IDE
 /// * Of a name, several functions are registered only if each declares the
 ///   types of its parameters (`parameter_types`) and no call could have
 ///   two of them as its subject (RULES.md D74).
-/// * Methods may be called from several threads at once (`Send + Sync`): an
-///   implementation guards its own state.
+/// * Methods may be called from several threads at once (`Send + Sync`), so
+///   an implementation guards its own state.
 /// * No method may call back into the `Database` or its sessions (RULES.md
-///   R-ERR-4); the `Database` docs say what happens if one does.
+///   R-ERR-4). The `Database` docs say what happens if one does.
 pub trait ScalarFunction: Send + Sync {
     /// The name a call uses.
     fn name(&self) -> &str;
     /// \[DESIGN\] Itself as it declares settings and is told them
-    /// (`Configurable`, RULES.md D36), if it has any. Default: none.
+    /// (`Configurable`, RULES.md D36), if it has any. None by default.
     fn configurable(&self) -> Option<&dyn crate::settings::Configurable> {
         None
     }
@@ -174,7 +174,7 @@ pub trait ScalarFunction: Send + Sync {
     ///
     /// # Errors
     ///
-    /// The arguments are not ones the function accepts: the statement is refused.
+    /// The arguments are not ones the function accepts, and the statement is refused.
     fn return_type(&self, args: &[DataType]) -> Result<DataType>;
     /// \[DESIGN\] (RULES.md D1448) The function a call of arguments of the
     /// accepted types `args` runs instead, bound to its result's declared
@@ -186,12 +186,12 @@ pub trait ScalarFunction: Send + Sync {
     ///
     /// # Errors
     ///
-    /// The value cannot be computed: the statement fails with this error.
+    /// The value cannot be computed, and the statement fails with this error.
     fn call(&self, args: &[Value]) -> Result<Value>;
     /// \[DESIGN\] As `call`, given where the database keeps temporary
     /// large objects (RULES.md D79), for a function making a large object
-    /// longer than a chunk; none where no database runs it. Default:
-    /// `call`.
+    /// longer than a chunk. The store is none where no database runs it.
+    /// By default `call`.
     ///
     /// # Errors
     ///
@@ -218,15 +218,15 @@ pub trait ScalarFunction: Send + Sync {
     }
     /// \[DESIGN\] Whether a call of it may run long, so the statement
     /// running it passes itself, to be cancelled as the call goes
-    /// (`call_in_statement`, RULES.md D44): of an XQuery evaluation.
-    /// Default: no.
+    /// (`call_in_statement`, RULES.md D44). An XQuery evaluation is one.
+    /// No by default.
     fn in_statement(&self) -> bool {
         false
     }
     /// \[DESIGN\] As `call_with`, given the statement that runs it, which
     /// says whether it was cancelled (`Subqueries::interrupted`) and
-    /// evaluates expressions of the function's own: a statement calls this
-    /// of a function that is `in_statement`. Default: `call_with`.
+    /// evaluates expressions of the function's own. A statement calls this
+    /// of a function that is `in_statement`. By default `call_with`.
     ///
     /// # Errors
     ///
@@ -236,9 +236,9 @@ pub trait ScalarFunction: Send + Sync {
     }
 
     /// \[DESIGN\] As `call_with`, and the completion condition the call
-    /// raised, a warning [ISO/IEC 9075:1992 §3.3.4.1], if one: as a cast
-    /// within it raises one, which the statement completes with, as of
-    /// `Expr::Cast`. Default: `call_with`, raising none.
+    /// raised, a warning [ISO/IEC 9075:1992 §3.3.4.1], if one. A cast
+    /// within it raises one, and the statement completes with it, as of
+    /// `Expr::Cast`. By default `call_with`, raising none.
     ///
     /// # Errors
     ///
@@ -248,7 +248,7 @@ pub trait ScalarFunction: Send + Sync {
     }
     /// \[DESIGN\] Whether a call may raise a warning, so that it is made
     /// by `call_warned` and not by the calls that borrow their arguments
-    /// (`exec/eval.rs`). Default: no.
+    /// (`exec/eval.rs`). No by default.
     fn warns(&self) -> bool {
         false
     }
@@ -258,30 +258,30 @@ pub trait ScalarFunction: Send + Sync {
     /// checks returns Boolean or null without an error or side effect.
     /// Equal inputs give equal answers; a null argument gives null.
     /// `deterministic` must also return true. These promises hold for the
-    /// function's life. Argument expressions are checked separately:
+    /// function's life. Argument expressions are checked separately, and
     /// an expression that can raise still requires full evaluation (D15).
-    /// Defaults to false, so existing functions do not opt in.
+    /// False by default, so a function opts in only by saying so.
     fn index_predicate(&self) -> bool {
         false
     }
-    /// \[EXTENSION\] RULES.md D106: what this function's value says of
+    /// \[EXTENSION\] (RULES.md D106) What this function's value says of
     /// whether a query's value is empty, if it does, so an XML index may
-    /// find the rows it keeps (`xml::XmlFilter`): XMLEXISTS, XMLQUERY NULL
-    /// ON EMPTY, XMLTABLE's row pattern, or a function null exactly when
-    /// its argument is. Default: none.
+    /// find the rows it keeps (`xml::XmlFilter`). XMLEXISTS, XMLQUERY NULL
+    /// ON EMPTY, XMLTABLE's row pattern and a function null exactly when
+    /// its argument is say so. None by default.
     fn xml_filter(&self) -> Option<XmlFilter> {
         None
     }
     /// \[DESIGN\] Whether no call of it raises an error, of any arguments
     /// its type checks accept, but the statement's cancellation, so a
-    /// conjunct of it need not see every row (RULES.md D15): of XMLEXISTS
-    /// of a query that raises none (`xquery::Reduction::raise_free`).
-    /// Default: no.
+    /// conjunct of it need not see every row (RULES.md D15). XMLEXISTS
+    /// of a query that raises none is one (`xquery::Reduction::raise_free`).
+    /// No by default.
     fn raise_free(&self) -> bool {
         false
     }
     /// \[EXTENSION\] Whether a call of `args` may be part of an index's key
-    /// (`index/expression.rs`, RULES.md D92): true promises that
+    /// (`index/expression.rs`, RULES.md D92). True promises that
     /// it raises no exception condition for any values of their types,
     /// those constant being these, and gives one value of equal ones,
     /// whatever its session. False by default.
@@ -318,8 +318,8 @@ pub trait ScalarFunction: Send + Sync {
         None
     }
     /// \[EXTENSION\] Of a call of an SQL/JSON query operator, or of
-    /// JSON_CONTAINS, what an index reads of it: its operator, parsed path,
-    /// PASSING names and behaviours (`JsonProbe`), so the planner finds
+    /// JSON_CONTAINS, what an index reads of it. That is its operator, parsed
+    /// path, PASSING names and behaviours (`JsonProbe`), so the planner finds
     /// rows of `JSON_EXISTS(doc, 'lax $.a')`, a call of one argument whose
     /// path the function holds (RULES.md D34). None by default.
     fn json_probe(&self) -> Option<JsonProbe<'_>> {
@@ -327,9 +327,9 @@ pub trait ScalarFunction: Send + Sync {
     }
     /// \[EXTENSION\] A query whose ARRAY the binder gives a call as its
     /// last argument, read in the statement's snapshot as any subquery is,
-    /// and with the privileges of its user: of SQL/MM Full-Text's Contains
-    /// and Rank, the relations of the thesauri its pattern expands by
-    /// (RULES.md D87). `constants` are the call's arguments that are
+    /// and with the privileges of its user. Of SQL/MM Full-Text's Contains
+    /// and Rank, it reads the relations of the thesauri its pattern expands
+    /// by (RULES.md D87). `constants` are the call's arguments that are
     /// constants, None of the others. None, nothing appended, by default;
     /// and nothing is if a table the query reads is not there.
     fn appended_query(&self, _constants: &[Option<&Value>]) -> Option<AppendedQuery> {
@@ -350,8 +350,8 @@ pub trait ScalarFunction: Send + Sync {
     }
     /// \[EXTENSION\] Whether the binder gives a call, before any appended
     /// query (`appended_query`), the name of the index that ranks the column
-    /// its first argument reads, if it reads a base table's column one does:
-    /// as SQL/MM Full-Text's Rank scores by that index's statistics
+    /// its first argument reads, if it reads a base table's column one does.
+    /// SQL/MM Full-Text's Rank scores by that index's statistics so
     /// (RULES.md D87). False by default.
     fn ranked_by_index(&self) -> bool {
         false
@@ -383,7 +383,7 @@ pub trait ScalarFunction: Send + Sync {
     /// A spatial operation whose complete behavior this function implements,
     /// including result types, NULLs and SRID errors (D85). Deterministic,
     /// side-effect-free, and fixed for its lifetime. Unlike `index_predicate`,
-    /// this does not promise error-free calls: pruning requires a separate
+    /// this does not promise error-free calls. So pruning requires a separate
     /// proof and a runtime fallback for changed prepared arguments.
     fn spatial_operation(&self) -> Option<crate::geometry::SpatialOperation> {
         None
@@ -405,8 +405,8 @@ pub trait ScalarFunction: Send + Sync {
     /// \[EXTENSION\] Whether "`f(args) op value`" holds, of a call of two
     /// arguments, decided without the call's value where the function
     /// decides it faster, as a prepared geometry operand decides a point's
-    /// distance within a constant by its cells (RULES.md D85): the truth
-    /// the comparison would have [X3.135-1986 §5.11 GR2, GR3], none of a
+    /// distance within a constant by its cells (RULES.md D85). It gives the
+    /// truth the comparison would have [X3.135-1986 §5.11 GR2, GR3], none of a
     /// null value, or the error the call would raise. None, by default,
     /// and the call is made and its value compared.
     fn call_compared(&self, _args: &[&Value], _op: CompOp, _value: &Value) -> Option<Result<Option<bool>>> {
@@ -414,7 +414,7 @@ pub trait ScalarFunction: Send + Sync {
     }
     /// \[EXTENSION\] "`f(point, other) op value`", or with the point second,
     /// of a point geometry of `srid` at `point` and the constant operand
-    /// `other` this function holds prepared (RULES.md D85): as
+    /// `other` this function holds prepared (RULES.md D85). It decides as
     /// `call_compared` would decide the call of the point's value, decided
     /// from the point's coordinates, as an index's entry holds them,
     /// without making its value. None unless the function holds `other`
@@ -425,23 +425,23 @@ pub trait ScalarFunction: Send + Sync {
     /// \[EXTENSION\] Of a vector distance (vector design document §6), the
     /// metric a call of these constant arguments (none for each other one)
     /// measures by, upper case, and the position of its first vector, the
-    /// second after it: a deterministic call, smaller the more similar its
-    /// vectors. None of a call ordered otherwise (INNER_PRODUCT), of one
+    /// second after it. Such a call is deterministic, and smaller the more
+    /// similar its vectors. None of a call ordered otherwise (INNER_PRODUCT), of one
     /// whose metric is no constant, and by default (R13.1, D94).
     fn vector_metric(&self, _constants: &[Option<&Value>]) -> Option<(String, usize)> {
         None
     }
-    /// Same arguments always give the same result? If so, the optimizer may
-    /// evaluate calls with constant arguments once, at planning time.
+    /// Whether the same arguments always give the same result. If so, the
+    /// optimizer may evaluate calls with constant arguments once, at planning time.
     fn deterministic(&self) -> bool {
         true
     }
     /// \[EXTENSION\] Whether an identifier `word`, written alone as
     /// argument `position` (from 0), is a key word the function takes
-    /// there, given as a character string of it, not read as a column:
+    /// there, given as a character string of it, not read as a column.
     /// `first` says whether the first argument was one. So
     /// `VECTOR_DISTANCE(a, b, COSINE)` names its metric (RULES.md D93).
-    /// Qualified, `s.w`, the word is written so. Default: none.
+    /// Qualified, `s.w`, the word is written so. False by default.
     fn word_argument(&self, _position: usize, _word: &str, _first: bool) -> bool {
         false
     }
@@ -449,12 +449,12 @@ pub trait ScalarFunction: Send + Sync {
     /// arguments; `None` marks an argument that varies. Called by constant
     /// folding, without evaluating varying arguments. Retained prepared
     /// state draws on `budget`; decline if it cannot be reserved.
-    /// Default: no change.
+    /// None by default, which is no change.
     ///
     /// The returned function must preserve the name, type contracts,
     /// determinism, index capabilities, results and runtime errors of this
-    /// function. Preparation must have no side effects or raise errors:
-    /// leave a failing preparation for `call`, which may never be reached.
+    /// function. Preparation must have no side effects and raise no errors.
+    /// It leaves a failing preparation for `call`, which may never be reached.
     /// It must remain correct for different arguments too, since plans
     /// may be reused. Return `None` from an already prepared implementation
     /// to let optimization reach a fixed point.
@@ -469,17 +469,17 @@ pub trait ScalarFunction: Send + Sync {
     /// beyond the standard that takes one (`SqlType::assigns_text`, RULES.md
     /// D53); one that cannot be \[SR2\] is refused as the statement is
     /// bound (SQLCODE -103). By default the type of its parameter there, if
-    /// it declares them (`parameter_types`); else none: each argument is
+    /// it declares them (`parameter_types`). Else none, and each argument is
     /// given as it is, its type checked by `return_type` alone.
     fn argument_type(&self, position: usize, _args: &[Option<DataType>]) -> Option<DataType> {
         self.parameter_types().and_then(|types| types.into_iter().nth(position))
     }
     /// \[EXTENSION\] [ISO/IEC 9075-2:2023 §9.18 SR10] The types of its
-    /// parameters, if it declares them: it takes as many arguments, each
+    /// parameters, if it declares them. It then takes as many arguments, each
     /// of a type whose precedence list holds its parameter's designator
     /// [§9.7], stored in it as by `argument_type`; and of the functions of
     /// its name registered, a call invokes the one its arguments' types
-    /// choose [§9.6] (RULES.md D74). By default none: it is alone of its
+    /// choose [§9.6] (RULES.md D74). None by default, so it is alone of its
     /// name, its arguments' types checked by `return_type`.
     fn parameter_types(&self) -> Option<Vec<DataType>> {
         None
@@ -496,7 +496,7 @@ pub trait ScalarFunction: Send + Sync {
     fn batches(&self) -> bool {
         false
     }
-    /// The values of calls of each of `rows`, in order: by default `call` of each.
+    /// The values of calls of each of `rows`, in order. By default `call` of each.
     ///
     /// # Errors
     ///
@@ -514,35 +514,35 @@ pub trait ScalarFunction: Send + Sync {
     }
     /// \[DESIGN\] (RULES.md D363) The values of a call of each of `rows`
     /// rows, its arguments `args`, each a vector of `rows` values or a
-    /// constant, if the function has a body over vectors: a vector of
-    /// `rows` values, each the one `call` gives of that row's arguments,
-    /// or an error if a row's call would raise one, so the rows are then
-    /// called one by one, in order. None, and each row is called, by
-    /// default. Of a function that `warns`, a vector only if no row's call
-    /// would raise a warning.
+    /// constant, if the function has a body over vectors. It gives a vector
+    /// of `rows` values, each the one `call` gives of that row's arguments.
+    /// It gives an error if a row's call would raise one, and the rows are
+    /// then called one by one, in order. None, and each row is called, by
+    /// default. Of a function that `warns`, it gives a vector only if no
+    /// row's call would raise a warning.
     fn eval_batch(&self, _args: &[Arg<'_>], _rows: usize) -> Option<Result<Column>> {
         None
     }
 }
 
-/// \[EXTENSION\] A set function: one of COUNT, SUM, AVG, MAX, MIN
+/// \[EXTENSION\] A set function. It is one of COUNT, SUM, AVG, MAX and MIN
 /// [X3.135-1986 §5.8], replaced, or another callable with the call syntax.
 ///
-/// Contract (RULES.md R-SAFE-3):
+/// Its contract (RULES.md R-SAFE-3) follows.
 /// * `name` is an upper-case `<identifier>`, not a scalar function's.
 /// * `accumulator` returns a fresh accumulator for one group.
 /// * The caller removes nulls, and for DISTINCT duplicates, before `update`
-///   [X3.135-1986 §5.8 GR1, GR2]; with no values, `finish` gives the result for
-///   an empty set [X3.135-1986 §5.8 GR4].
-/// * Methods may be called from several threads at once (`Send + Sync`): an
-///   implementation guards its own state.
+///   [X3.135-1986 §5.8 GR1, GR2]. With no values, `finish` gives the result
+///   for an empty set [X3.135-1986 §5.8 GR4].
+/// * Methods may be called from several threads at once (`Send + Sync`), so
+///   an implementation guards its own state.
 /// * No method may call back into the `Database` or its sessions (RULES.md
-///   R-ERR-4); the `Database` docs say what happens if one does.
+///   R-ERR-4). The `Database` docs say what happens if one does.
 pub trait AggregateFunction: Send + Sync {
     /// The name a call uses.
     fn name(&self) -> &str;
     /// \[DESIGN\] Itself as it declares settings and is told them
-    /// (`Configurable`, RULES.md D36), if it has any. Default: none.
+    /// (`Configurable`, RULES.md D36), if it has any. None by default.
     fn configurable(&self) -> Option<&dyn crate::settings::Configurable> {
         None
     }
@@ -550,13 +550,13 @@ pub trait AggregateFunction: Send + Sync {
     ///
     /// # Errors
     ///
-    /// The argument is not one the function accepts: the statement is refused.
+    /// The argument is not one the function accepts, and the statement is refused.
     fn result_type(&self, arg: Option<DataType>) -> Result<DataType>;
     /// A fresh accumulator for one group, whose result has type `result`.
     fn accumulator(&self, result: DataType) -> Box<dyn Accumulator>;
     /// \[DESIGN\] What the label of its call shows after its argument, so
     /// two calls of it of one argument that differ otherwise, as by the
-    /// directions of their sort keys, are computed apart. Default: nothing.
+    /// directions of their sort keys, are computed apart. Nothing by default.
     fn label_suffix(&self) -> String {
         String::new()
     }
@@ -572,27 +572,27 @@ pub trait AggregateFunction: Send + Sync {
     /// \[DESIGN\] (RULES.md D356) Which built-in set function it is, if it
     /// is one a grouping keeps in columns of states, a slot a group, in
     /// place of an accumulator a group. Only the core's COUNT, SUM, AVG,
-    /// MAX and MIN tell one, as only the core makes a `Columnar`. Default:
-    /// none.
+    /// MAX and MIN tell one, as only the core makes a `Columnar`. None by
+    /// default.
     fn columnar(&self) -> Option<Columnar> {
         None
     }
     /// \[DESIGN\] (RULES.md D1186) Of a part of a set function (D341), the
     /// built-in function it is a part of, if a grouping keeps that one in
-    /// columns of states, and its result type. Default: none.
+    /// columns of states, and its result type. None by default.
     fn part_of(&self) -> Option<(Columnar, DataType)> {
         None
     }
     /// \[DESIGN\] (RULES.md D779) Whether its result is the collection of
     /// its values, an element of each row, as COLLECT's is, so of one row
     /// at most it has one element at most and raises nothing its argument
-    /// and filter do not. Default: no.
+    /// and filter do not. No by default.
     fn gathers(&self) -> bool {
         false
     }
 }
 
-// Unit tests: what the set functions refuse and how they total (RULES.md
+// Unit tests of what the set functions refuse and how they total (RULES.md
 // R-TEST-2 robustness).
 #[cfg(test)]
 mod borrowed;

@@ -1,5 +1,5 @@
-//! Unit tests of the numeric value functions (`functions/numeric.rs`):
-//! each General Rule of §6.31 GR12 to GR16, of each type of operand.
+//! Unit tests of the numeric value functions (`functions/numeric.rs`). They
+//! check each General Rule of §6.31 GR12 to GR16, of each type of operand.
 
 use super::super::ScalarFunction;
 use super::{DECFLOAT, DOUBLE, Numeric, square_root};
@@ -26,11 +26,11 @@ fn state(f: Numeric, args: &[Value]) -> Option<SqlState> {
     f.call(args).unwrap_err().state
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR14] MC/DC of POWER's cases:
-/// base 0 and exponent below 0 (2201F), 0 (1) or above (0); a negative
-/// base and an exponent not whole (2201F), whole and even (positive),
-/// whole and odd (negative), of exact, double and DECFLOAT exponents; a
-/// positive base.
+/// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR14] MC/DC of POWER's cases.
+/// They are base 0 and exponent below 0 (2201F), 0 (1) or above (0). Then
+/// a negative base and an exponent not whole (2201F), whole and even
+/// (positive), or whole and odd (negative), of exact, double and DECFLOAT
+/// exponents. Last is a positive base.
 #[test]
 fn power_cases_6_31() {
     let invalid = Some(SqlState::INVALID_ARGUMENT_FOR_POWER_FUNCTION);
@@ -50,8 +50,9 @@ fn power_cases_6_31() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR12, GR13] LN of 0 or below
-/// 2201E, of e^2 2; of a DECFLOAT past a double's range, through its
-/// exponent; EXP of 0 1, past the range 22003, far below it 0.
+/// is 2201E, and of 1 is 0. LN of a DECFLOAT past a double's range goes
+/// through its exponent. EXP of 0 is 1, past the range 22003, and far
+/// below it 0.
 #[test]
 fn logarithm_and_exponential_6_31() {
     let invalid = Some(SqlState::INVALID_ARGUMENT_FOR_NATURAL_LOGARITHM);
@@ -67,8 +68,8 @@ fn logarithm_and_exponential_6_31() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.31 SR19] SQRT of a DECFLOAT to its
-/// 34 digits: of 2, of 1E-401, of 4 exactly 2; of 0, 0; none of a
-/// negative.
+/// 34 digits, of 2, of 1E-400, and of 4 exactly 2. Of 0 it is 0, and of
+/// a negative none.
 #[test]
 fn square_roots_6_31() {
     let root = |c: i128, e: i64| square_root(DecFloat::new(c, e, 34).unwrap()).map(|d| d.to_string());
@@ -82,8 +83,8 @@ fn square_roots_6_31() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR15, GR16] FLOOR and CEILING of
-/// exact numbers, negative and positive, whole and not; of doubles; of
-/// DECFLOATs, whole, of digits below the point, and all below it.
+/// exact numbers, negative and positive, whole and not. Of doubles too, and
+/// of DECFLOATs, whole, of digits below the point, and all below it.
 #[test]
 fn floor_and_ceiling_6_31() {
     let both = |v: Value| (shown(Numeric::Floor, std::slice::from_ref(&v)), shown(Numeric::Ceiling, &[v]));
@@ -99,11 +100,11 @@ fn floor_and_ceiling_6_31() {
     assert_eq!(both(decimal(-1, -50)), pair("-1", "0"));
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.31 SR16 to SR20] the result types:
-/// of FLOOR of NUMERIC(5, 2) NUMERIC(4, 0), of INTEGER INTEGER, of a
-/// double or DECFLOAT its type; of LN a double, of a DECFLOAT DECFLOAT;
-/// of POWER DECFLOAT if either operand is; an operand not a number -103;
-/// a null operand null.
+/// Verifies: [ISO/IEC 9075-2:2023 §6.31 SR16 to SR20] the result types.
+/// FLOOR of NUMERIC(5, 2) is NUMERIC(4, 0), of INTEGER INTEGER, and of a
+/// double or DECFLOAT its type. LN gives a double, and of a DECFLOAT a
+/// DECFLOAT. POWER gives DECFLOAT if either operand is. An operand not a
+/// number is -103. A null operand gives null.
 #[test]
 fn result_types_6_31() {
     let numeric = DataType::Exact { precision: 5, scale: 2, spelled: Spelled::Decimal };

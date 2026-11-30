@@ -1,7 +1,7 @@
-//! [ISO/IEC 9075:1992 §4.5.2, §10.1] An interval's value: of a year-month
-//! interval its months, of a day-time interval its microseconds, signed,
-//! in 128 bits, with the `<interval qualifier>` of its type, which says
-//! which fields it shows. Two intervals of one class compare by these
+//! [ISO/IEC 9075:1992 §4.5.2, §10.1] An interval's value. It is the months
+//! of a year-month interval or the microseconds of a day-time interval,
+//! signed, in 128 bits. It has the `<interval qualifier>` of its type,
+//! which says which fields it shows. Two intervals of one class compare by these
 //! units [§8.2 GR6], whatever their qualifiers.
 
 use std::fmt;
@@ -12,14 +12,15 @@ use super::datetime::{Field, MAX_TIME_PRECISION, MICROS_PER_MINUTE, MICROS_PER_S
 /// precision>`, implementation-defined, at least 2.
 pub const MAX_LEADING_PRECISION: u32 = 9;
 /// [ISO/IEC 9075:1992 §10.1 SR5] The `<interval leading field precision>`
-/// implied: 2.
+/// implied, which is 2.
 pub const DEFAULT_LEADING_PRECISION: u32 = 2;
 /// [ISO/IEC 9075:1992 §10.1 SR6] The `<interval fractional seconds
-/// precision>` implied: 6.
+/// precision>` implied, which is 6.
 pub const DEFAULT_FRACTION_PRECISION: u32 = 6;
 
-/// An `<interval qualifier>` [ISO/IEC 9075:1992 §10.1]: its fields, from
-/// `start` to `end`, the leading field's digits, and the second's.
+/// An `<interval qualifier>` [ISO/IEC 9075:1992 §10.1]. It holds its
+/// fields from `start` to `end`, the leading field's digits and the
+/// second's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Qualifier {
     /// The most significant field.
@@ -83,13 +84,15 @@ fn pow10(n: u32) -> i128 {
 }
 
 /// What a field holds below the next more significant, of a field not
-/// the leading one [§4.5.2 Table 7]: 12 months, 24 hours, 60 minutes or
-/// seconds.
-fn within(field: Field) -> i128 {
+/// the leading one [§4.5.2 Table 7]. It is 12 months, 24 hours, or 60
+/// minutes or seconds. None of YEAR and DAY, which have no more
+/// significant field in their class, so lead wherever they are.
+fn within(field: Field) -> Option<i128> {
     match field {
-        Field::Month => 12,
-        Field::Hour => 24,
-        Field::Year | Field::Day | Field::Minute | Field::Second => 60,
+        Field::Month => Some(12),
+        Field::Hour => Some(24),
+        Field::Minute | Field::Second => Some(60),
+        Field::Year | Field::Day => None,
     }
 }
 
@@ -121,8 +124,8 @@ impl Qualifier {
         (rank(self.start)..=rank(self.end)).contains(&rank(field))
     }
 
-    /// The units of its least significant field, as it keeps them: of
-    /// SECOND, its fraction's.
+    /// The units of its least significant field, as it keeps them. Of
+    /// SECOND they are its fraction's.
     pub fn granule(&self) -> i128 {
         if self.end == Field::Second { pow10(MAX_TIME_PRECISION.saturating_sub(u32::from(self.fraction))) } else { unit(self.end) }
     }
@@ -147,8 +150,9 @@ impl Qualifier {
         Qualifier::new(start, end, leading, u32::from(fraction))
     }
 
-    /// [§10.1 GR5] Its length in positions: the leading field's digits,
-    /// three for each other field, and the fraction's, with its period.
+    /// [§10.1 GR5] Its length in positions. It counts the leading field's
+    /// digits, three for each other field, and the fraction's with its
+    /// period.
     pub fn positions(&self) -> u32 {
         let others = u32::from(rank(self.end).saturating_sub(rank(self.start)));
         let fraction = u32::from(self.fraction);
@@ -168,7 +172,7 @@ pub fn field_name(field: Field) -> &'static str {
     }
 }
 
-/// [ISO/IEC 9075:1992 §10.1] As written: `start(leading)`, then TO and
+/// [ISO/IEC 9075:1992 §10.1] As written, `start(leading)`, then TO and
 /// `end`, SECOND with its fraction's digits.
 impl fmt::Display for Qualifier {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -188,8 +192,8 @@ impl fmt::Display for Qualifier {
 }
 
 /// The separator written before `field`, not the leading one, in an
-/// interval's string [§5.3]: `-` before MONTH, a space before HOUR, `:`
-/// before MINUTE and SECOND.
+/// interval's string [§5.3]. It is `-` before MONTH, a space before HOUR,
+/// and `:` before MINUTE and SECOND.
 fn separator(field: Field) -> u8 {
     match field {
         Field::Month => b'-',
@@ -198,12 +202,12 @@ fn separator(field: Field) -> u8 {
     }
 }
 
-/// [ISO/IEC 9075:1992 §5.3] The value `text`, an `<interval string>`'s
-/// body, writes in the fields of `q`, a sign before it taken: its units;
-/// none if it writes no value of `q` [SR20, SR23], a field not the leading
-/// one out of its range [§4.5.2 Table 7], or the leading one of more
-/// digits than `q` gives [§10.1 SR5]. Digits of the second past `q`'s are
-/// dropped.
+/// [ISO/IEC 9075:1992 §5.3] The units of the value `text`, an `<interval
+/// string>`'s body, writes in the fields of `q`, a sign before it taken.
+/// None if it writes no value of `q` [SR20, SR23], has a field not the
+/// leading one out of its range [§4.5.2 Table 7], or has a leading field
+/// of more digits than `q` gives [§10.1 SR5]. Digits of the second past
+/// `q`'s are dropped.
 pub fn parse(q: &Qualifier, text: &str) -> Option<i128> {
     let (negative, body) = match text.as_bytes().first() {
         Some(b'-') => (true, text.get(1..)?),
@@ -227,7 +231,7 @@ pub fn parse(q: &Qualifier, text: &str) -> Option<i128> {
             return None;
         }
         let n = whole.iter().fold(0_i128, |n, &b| n.saturating_mul(10).saturating_add(i128::from(b.saturating_sub(b'0'))));
-        if !leading && n >= within(field) {
+        if !leading && within(field).is_some_and(|most| n >= most) {
             return None;
         }
         units = units.checked_add(n.checked_mul(unit(field))?)?;
@@ -254,17 +258,17 @@ pub fn parse(q: &Qualifier, text: &str) -> Option<i128> {
 }
 
 impl Interval {
-    /// [§9.2 GR3m, §6.10 GR12d] `self` in the fields of `q`: truncated to
-    /// its least significant field; none if its leading field cannot hold
+    /// [§9.2 GR3m, §6.10 GR12d] `self` in the fields of `q`, truncated to
+    /// its least significant field. None if its leading field cannot hold
     /// it (interval field overflow).
     pub fn to(&self, q: Qualifier) -> Option<Interval> {
         let units = self.units.saturating_sub(self.units.checked_rem(q.granule()).unwrap_or(0));
         (units.unsigned_abs() < q.limit().unsigned_abs()).then_some(Interval { units, qualifier: q })
     }
 
-    /// The value of `field` in it, as shown, of its sign [§6.6 GR3a i]:
-    /// the leading field all it holds of it; SECOND in microseconds; none
-    /// if it has no such field.
+    /// The value of `field` in it, as shown, of its sign [§6.6 GR3a i]. The
+    /// leading field is all it holds of it, and SECOND is in microseconds.
+    /// None if it has no such field.
     pub fn field(&self, field: Field) -> Option<i128> {
         if !self.qualifier.has(field) {
             return None;
@@ -281,9 +285,10 @@ impl Interval {
     }
 }
 
-/// [ISO/IEC 9075:1992 §6.10 GR5e] Its literal's string, as shown: its
-/// sign, if negative; its leading field's digits; each other field two,
-/// after its separator; the second's fraction to its precision.
+/// [ISO/IEC 9075:1992 §6.10 GR5e] Its literal's string, as shown. It is
+/// its sign if negative, its leading field's digits, two digits of each
+/// other field after its separator, and the second's fraction to its
+/// precision.
 impl fmt::Display for Interval {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.units < 0 {

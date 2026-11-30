@@ -1,22 +1,24 @@
 //! \[EXTENSION\] The views of embedding models, vector pipelines and the
-//! queue of embeddings after commit (the vector design's §16), in
-//! INFORMATION_SCHEMA, each as SELECT on it is PUBLIC's:
+//! queue of embeddings after commit (the vector design's §16). They are in
+//! INFORMATION_SCHEMA, and SELECT on each is PUBLIC's.
 //!
-//! * EMBEDDING_MODELS: each model the current user owns or holds EXECUTE
-//!   on: its plug-in, shape, version, file, and whether its plug-in is
-//!   registered. Its options are not shown, as one may hold a secret.
-//! * EMBEDDING_MODEL_PRIVILEGES: each grant of EXECUTE on a model that the
-//!   current user made or holds, or PUBLIC holds, or of a model of a schema
-//!   the user owns, as ROUTINE_PRIVILEGES shows a routine's.
-//! * VECTOR_PIPELINES: each pipeline of a schema the current user owns.
-//! * EMBEDDING_QUEUE: of each column the queue fills, of a table of a
-//!   schema the current user owns, the rows that waited as its last round
-//!   began, those given a vector and the rounds failed since the database
-//!   opened, and the last round's error, if it failed (R12.6).
+//! * EMBEDDING_MODELS shows each model the current user owns or holds
+//!   EXECUTE on. A row gives its plug-in, shape, version, file, and whether
+//!   its plug-in is registered. Its options are not shown, as one may hold
+//!   a secret.
+//! * EMBEDDING_MODEL_PRIVILEGES shows each grant of EXECUTE on a model that
+//!   the current user made or holds, or PUBLIC holds, or on a model of a
+//!   schema the user owns, as ROUTINE_PRIVILEGES shows a routine's.
+//! * VECTOR_PIPELINES shows each pipeline of a schema the current user owns.
+//! * EMBEDDING_QUEUE shows each column the queue fills, of a table of a
+//!   schema the current user owns, or of any table to the database's owner.
+//!   A row gives the rows that waited as its last round began, those given
+//!   a vector and the rounds failed since the database opened, and the last
+//!   round's error, if it failed (R12.6).
 
 use std::sync::Arc;
 
-use super::{INFORMATION_SCHEMA, Seen, SystemTable, cardinal, catalog_name, identifier, number, text, text_column, yes};
+use super::{PUBLIC, Seen, SystemTable, cardinal, catalog_name, cut_at, holders, identifier, number, text, text_column, yes};
 use crate::catalog::{ColumnDesc, ModelDesc, QualifiedName, owner_of, sole};
 use crate::error::Result;
 use crate::storage::Row;
@@ -24,8 +26,6 @@ use crate::value::Value;
 
 /// The longest text of a chunking, a version tag or an error shown.
 const TEXT_LENGTH: u32 = 1000;
-/// The grantor of the privilege a model's owner holds.
-const SYSTEM: &str = "_SYSTEM";
 
 /// EMBEDDING_MODELS.
 struct Models;
@@ -62,10 +62,6 @@ fn executes(seen: &Seen<'_>, m: &ModelDesc) -> bool {
 }
 
 impl SystemTable for Models {
-    fn schema(&self) -> &'static str {
-        INFORMATION_SCHEMA
-    }
-
     fn name(&self) -> &'static str {
         "EMBEDDING_MODELS"
     }
@@ -98,10 +94,6 @@ impl SystemTable for Models {
 }
 
 impl SystemTable for Privileges {
-    fn schema(&self) -> &'static str {
-        INFORMATION_SCHEMA
-    }
-
     fn name(&self) -> &'static str {
         "EMBEDDING_MODEL_PRIVILEGES"
     }
@@ -118,10 +110,8 @@ impl SystemTable for Privileges {
         let mut rows = Vec::new();
         for m in &seen.state.catalog.embeddings().models {
             let owner = owner_of(&*seen.state.catalog, &m.name.auth);
-            let first = std::iter::once((SYSTEM, owner, true));
-            let granted = m.execute.iter().map(|u| (u.grantor.as_str(), u.grantee.as_deref().unwrap_or("PUBLIC"), u.grantable));
-            for (grantor, grantee, grantable) in first.chain(granted) {
-                if !(who.includes(owner) || who.includes(grantor) || who.includes(grantee) || grantee == "PUBLIC") {
+            for (grantor, grantee, grantable) in holders(Some((owner, true)), &m.execute) {
+                if !(who.includes(owner) || who.includes(grantor) || who.includes(grantee) || grantee == PUBLIC) {
                     continue;
                 }
                 let mut row = vec![text(grantor), text(grantee)];
@@ -135,10 +125,6 @@ impl SystemTable for Privileges {
 }
 
 impl SystemTable for Pipelines {
-    fn schema(&self) -> &'static str {
-        INFORMATION_SCHEMA
-    }
-
     fn name(&self) -> &'static str {
         "VECTOR_PIPELINES"
     }
@@ -165,10 +151,6 @@ impl SystemTable for Pipelines {
 }
 
 impl SystemTable for Queue {
-    fn schema(&self) -> &'static str {
-        INFORMATION_SCHEMA
-    }
-
     fn name(&self) -> &'static str {
         "EMBEDDING_QUEUE"
     }
@@ -182,11 +164,15 @@ impl SystemTable for Queue {
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
         let count = |n: u64| number(usize::try_from(n).unwrap_or(usize::MAX));
-        let error = |e: &str| text(&e.chars().take(usize::try_from(TEXT_LENGTH).unwrap_or(0)).collect::<String>());
         let mut rows = Vec::new();
         for s in seen.state.embedders.queue()?.into_iter().filter(|s| owns(seen, &s.schema) || seen.is_owner()) {
             let mut row = vec![text(&s.schema), text(&s.table), text(&s.column), text(&s.model)];
-            row.extend([count(s.pending), count(s.embedded), count(s.failed), s.error.as_deref().map_or(Value::Null, error)]);
+            row.extend([
+                count(s.pending),
+                count(s.embedded),
+                count(s.failed),
+                s.error.as_deref().map_or(Value::Null, |e| cut_at(e, TEXT_LENGTH)),
+            ]);
             rows.push(row);
         }
         Ok(rows)

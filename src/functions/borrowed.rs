@@ -1,10 +1,13 @@
-//! Compatibility of the optional borrowed scalar entry point.
+//! Unit tests of the optional borrowed scalar entry point
+//! (`ScalarFunction::call_borrowed`), which a plug-in need not write.
 
 use std::sync::Mutex;
 
 use super::*;
 use crate::error::{Code, fail};
 
+/// A function that keeps the text of each call's arguments, and refuses
+/// a null.
 struct Recorded(Mutex<Vec<Vec<String>>>);
 
 impl ScalarFunction for Recorded {

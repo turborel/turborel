@@ -1,17 +1,17 @@
 //! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.BACKUPS,
-//! ARCHIVED_SEGMENTS and RESTORE_POINTS (RULES.md D166): objects
-//! "associated with INFORMATION_SCHEMA" this implementation adds, made
-//! from the database's durable backup history (`db/backup/history.rs`)
-//! and the backups under way. BACKUPS shows each backup's latest state,
-//! a backup the history records as running and no longer under way as
-//! INTERRUPTED, as after a crash; ARCHIVED_SEGMENTS each segment archived
-//! and not removed since; RESTORE_POINTS each restore point. The
-//! database's owner sees them; a non-owner sees no rows.
+//! ARCHIVED_SEGMENTS and RESTORE_POINTS (RULES.md D166). They are objects
+//! "associated with INFORMATION_SCHEMA" this implementation adds. They are
+//! made from the database's durable backup history (`db/backup/history.rs`)
+//! and the backups under way. BACKUPS shows each backup's latest state. A
+//! backup the history records as running that is not under way shows as
+//! INTERRUPTED, as after a crash. ARCHIVED_SEGMENTS shows each segment
+//! archived and not removed since. RESTORE_POINTS shows each restore
+//! point. Only the database's owner sees their rows.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use super::{Seen, SystemTable, text, text_column};
+use super::{Seen, SystemTable, count, counted, cut_at, text, text_column};
 use crate::backup::history::{BackupEntry, BackupState, Entry, SegmentEntry};
 use crate::catalog::ColumnDesc;
 use crate::db::backup::{Backups as Kept, history_entries};
@@ -19,7 +19,7 @@ use crate::error::Result;
 use crate::storage::Row;
 use crate::sync::lock_builtin;
 use crate::value::datetime::{Moment, utc_of_unix};
-use crate::value::{BIGINT_PRECISION, DataType, Datetime, Decimal, Spelled, Value};
+use crate::value::{DataType, Datetime, Value};
 
 /// \[DESIGN\] The longest location, id, label or name shown, cut there.
 const TEXT_LENGTH: u32 = 1024;
@@ -29,27 +29,9 @@ const PRECISION: u8 = 6;
 /// under way.
 const INTERRUPTED: &str = "INTERRUPTED";
 
-/// A column of a count, not null unless `nullable`.
-fn count_column(name: &str, nullable: bool) -> ColumnDesc {
-    ColumnDesc {
-        name: name.to_owned(),
-        data_type: DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric },
-        not_null: !nullable,
-        default: None,
-        domain: None,
-        collation: None,
-        generated: None,
-    }
-}
-
 /// A column of a time, not null unless `nullable`.
 fn time_column(name: &str, nullable: bool) -> ColumnDesc {
-    ColumnDesc { data_type: DataType::Timestamp { precision: u32::from(PRECISION), zoned: true }, ..count_column(name, nullable) }
-}
-
-/// A count's value.
-fn count(n: impl Into<i128>) -> Value {
-    Value::Exact(Decimal::new(n.into(), 0))
+    ColumnDesc { data_type: DataType::Timestamp { precision: u32::from(PRECISION), zoned: true }, ..counted(name, !nullable) }
 }
 
 /// A time's value, `micros` from the epoch.
@@ -57,13 +39,8 @@ fn time(micros: i64) -> Value {
     Value::Datetime(Datetime { moment: Moment::Timestamp, utc: utc_of_unix(micros), zone: 0, zoned: true, precision: PRECISION })
 }
 
-/// The text `s`, cut at `TEXT_LENGTH` characters.
-fn cut(s: &str) -> Value {
-    text(&s.chars().take(usize::try_from(TEXT_LENGTH).unwrap_or(usize::MAX)).collect::<String>())
-}
-
-/// The entries of the history `kept` holds, if `seen` is the owner's;
-/// none else.
+/// The entries of the history `kept` holds, if `seen` is the owner's, and
+/// none otherwise.
 fn seen_entries(seen: &Seen<'_>, kept: &Kept) -> Result<Vec<Entry>> {
     if seen.is_owner() { history_entries(seen.state, kept) } else { Ok(Vec::new()) }
 }
@@ -87,10 +64,10 @@ impl SystemTable for Backups {
             text_column(("LOCATION", TEXT_LENGTH), true),
             text_column(("KIND", 11), true),
             text_column(("PARENT_ID", TEXT_LENGTH), false),
-            count_column("TIMELINE", false),
-            count_column("START_POSITION", false),
-            count_column("STOP_POSITION", true),
-            count_column("BYTES", false),
+            counted("TIMELINE", true),
+            counted("START_POSITION", true),
+            counted("STOP_POSITION", false),
+            counted("BYTES", true),
             text_column(("STATE", 11), true),
             text_column(("LABEL", TEXT_LENGTH), false),
             time_column("STARTED", false),
@@ -116,16 +93,16 @@ impl SystemTable for Backups {
                 };
                 let ended = b.state != BackupState::Running;
                 vec![
-                    cut(&b.id),
-                    cut(&b.location),
+                    cut_at(&b.id, TEXT_LENGTH),
+                    cut_at(&b.location, TEXT_LENGTH),
                     text(b.kind.name()),
-                    if b.parent.is_empty() { Value::Null } else { cut(&b.parent) },
+                    if b.parent.is_empty() { Value::Null } else { cut_at(&b.parent, TEXT_LENGTH) },
                     count(b.timeline),
                     count(b.from.0),
                     if b.state == BackupState::Completed { count(b.stop.0) } else { Value::Null },
                     count(progress.map_or(b.bytes, |p| p.done)),
                     text(state),
-                    if b.label.is_empty() { Value::Null } else { cut(&b.label) },
+                    if b.label.is_empty() { Value::Null } else { cut_at(&b.label, TEXT_LENGTH) },
                     time(b.started),
                     if ended { time(b.ended) } else { Value::Null },
                 ]
@@ -153,10 +130,10 @@ impl SystemTable for ArchivedSegments {
     fn columns(&self) -> Vec<ColumnDesc> {
         vec![
             text_column(("LOCATION", TEXT_LENGTH), true),
-            count_column("TIMELINE", false),
-            count_column("FIRST_POSITION", false),
-            count_column("LAST_POSITION", false),
-            count_column("BYTES", false),
+            counted("TIMELINE", true),
+            counted("FIRST_POSITION", true),
+            counted("LAST_POSITION", true),
+            counted("BYTES", true),
             time_column("ARCHIVED", false),
         ]
     }
@@ -176,7 +153,9 @@ impl SystemTable for ArchivedSegments {
         }
         Ok(kept
             .into_values()
-            .map(|s| vec![cut(&s.location), count(s.timeline), count(s.first.0), count(s.last.0), count(s.bytes), time(s.wall)])
+            .map(|s| {
+                vec![cut_at(&s.location, TEXT_LENGTH), count(s.timeline), count(s.first.0), count(s.last.0), count(s.bytes), time(s.wall)]
+            })
             .collect())
     }
 }
@@ -190,14 +169,14 @@ impl SystemTable for RestorePoints {
     }
 
     fn columns(&self) -> Vec<ColumnDesc> {
-        vec![text_column(("POINT_NAME", TEXT_LENGTH), true), count_column("POSITION", false), time_column("CREATED", false)]
+        vec![text_column(("POINT_NAME", TEXT_LENGTH), true), counted("POSITION", true), time_column("CREATED", false)]
     }
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
         Ok(seen_entries(seen, &self.0)?
             .into_iter()
             .filter_map(|e| match e {
-                Entry::Point { name, position, wall } => Some(vec![cut(&name), count(position.0), time(wall)]),
+                Entry::Point { name, position, wall } => Some(vec![cut_at(&name, TEXT_LENGTH), count(position.0), time(wall)]),
                 Entry::Backup(_) | Entry::Archived(_) | Entry::Removed(_) | Entry::Restored { .. } => None,
             })
             .collect())

@@ -1,4 +1,4 @@
-//! \[EXTENSION\] The Unicode data the collations read (RULES.md D60):
+//! \[EXTENSION\] The Unicode data the collations read (RULES.md D60). It is
 //! `unicode13.bin`, which `cargo xtask unicode` makes from Unicode 13.0's
 //! `allkeys.txt`, `UnicodeData.txt` and `CaseFolding.txt`. UTS #10 maps UCA
 //! 13.0.0 to ISO/IEC 14651:2020.
@@ -18,9 +18,9 @@ pub(super) const VERSION: &str = "UCA 13.0.0";
 const BYTES: &[u8] = include_bytes!("unicode13.bin");
 /// What the table begins with.
 const MAGIC: &[u8; 8] = b"TBUCA130";
-/// The bytes before the first section: the magic and eight counts.
+/// The bytes before the first section, the magic and eight counts.
 const HEADER: usize = 40;
-/// The digest of the table as generated (`cargo xtask unicode`): its
+/// The digest of the table as generated (`cargo xtask unicode`), its
 /// XXH3-64 (RULES.md D460).
 #[cfg(test)]
 pub(super) const DIGEST: u64 = 0x5bae_4fdb_baa2_fd52;
@@ -41,7 +41,7 @@ const PART_BYTES: usize = 4;
 const PAIR_BYTES: usize = 8;
 const RANGE_BYTES: usize = 16;
 
-/// One section: where it starts, and its records.
+/// One section, where it starts, its records and their size.
 #[derive(Clone, Copy, Default)]
 struct Section {
     start: usize,
@@ -91,7 +91,7 @@ pub(super) struct Element {
     pub(super) variable: bool,
 }
 
-/// A run of elements: its count and where it starts.
+/// A run of elements, its count and where it starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Run {
     count: usize,

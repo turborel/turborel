@@ -1,4 +1,4 @@
-//! \[EXTENSION\] Table constraints [ISO/IEC 9075:1992 §11.6]: their
+//! \[EXTENSION\] Table constraints [ISO/IEC 9075:1992 §11.6] and their
 //! descriptors in the catalog, each named [§10.6]. SQL-86's NOT NULL and
 //! UNIQUE [X3.135-1986 §6.3, §6.4] are among them. A domain's constraints
 //! [§11.21] and an assertion [§11.34], each a CHECK, are described the
@@ -22,7 +22,7 @@ pub struct ConstraintDesc {
     /// [§10.6 GR1, GR2].
     pub attributes: ConstraintAttributes,
     /// [§11.21 GR5, GR6] Of a CHECK that is a domain constraint on one of
-    /// the table's columns, that constraint's name: it is the domain's,
+    /// the table's columns, that constraint's name. It is the domain's,
     /// kept as the domain changes (`db/domains.rs`).
     pub domain: Option<QualifiedName>,
 }
@@ -33,53 +33,53 @@ pub enum ConstraintKind {
     /// [§11.4] NOT NULL, on the column at this position.
     NotNull(usize),
     /// [§11.7] UNIQUE, or PRIMARY KEY if `primary`, on the columns at
-    /// these positions: no two rows have equal values in all of them, nulls
-    /// not counting [§8.9]; a PRIMARY KEY's are not null \[SR3a\].
+    /// these positions. No two rows have equal values in all of them, nulls
+    /// not counting [§8.9]. A PRIMARY KEY's columns are not null \[SR3a\].
     Unique {
         /// The columns' positions, in the order written.
         columns: Vec<usize>,
         /// PRIMARY KEY.
         primary: bool,
         /// [ISO/IEC 9075-2:2023 §4.25.3.2, §11.7 SR5] NULLS DISTINCT, as
-        /// a PRIMARY KEY's is: two rows of a null among their values are
+        /// a PRIMARY KEY's is. Two rows with a null among their values are
         /// unique. Else NULLS NOT DISTINCT, a null in one equal to a null
         /// in the other.
         nulls_distinct: bool,
         /// [ISO/IEC 9075-2:2023 §4.25.3.2, §11.7 SR6d i] The application-
-        /// time period it is WITHOUT OVERLAPS of, if any: then two rows
-        /// are of equal values only if their periods overlap, and its
+        /// time period it is WITHOUT OVERLAPS of, if any. Two rows are then
+        /// of equal values only if their periods overlap, and its
         /// index's key is its columns, then the period's start and end
         /// columns (`TableDesc::key_columns`).
         period: Option<String>,
     },
     /// [§11.8] A referential constraint.
     ForeignKey(ForeignKey),
-    /// [§11.9] CHECK: its `<search condition>` as written, over the
-    /// table's columns; it holds unless false for a row [§11.6 GR3].
+    /// [§11.9] CHECK, its `<search condition>` as written, over the
+    /// table's columns. It holds unless false for a row [§11.6 GR3].
     Check {
         /// The `<search condition>`.
         text: String,
         /// The schema of the names in `text` written without one [§5.4
-        /// SR8]: its table's, domain's or assertion's, in a `<schema
-        /// definition>`; else the session's default schema as it was
+        /// SR8]. In a `<schema definition>` it is its table's, domain's or
+        /// assertion's, else the session's default schema as it was
         /// defined.
         names: String,
-        /// The tables its subqueries read, none if it has none, its own
-        /// table if they read none: a change to one, or to the table, may
+        /// The tables its subqueries read, none if it has none, and its own
+        /// table if they read none. A change to one, or to the table, may
         /// falsify it for any row.
         reads: Vec<QualifiedName>,
         /// The columns of its table and of the tables it reads it sees,
-        /// once it is bound: none before.
+        /// once it is bound. Before, it is none.
         horizon: super::Horizon,
     },
-    /// \[EXTENSION\] (§4.2) CONNECTION, of an edge table: the node tables
-    /// its edges may join.
+    /// \[EXTENSION\] CONNECTION, of an edge table (RULES.md D143). It names
+    /// the node tables its edges may join.
     Connection(super::Connection),
 }
 
-/// [ISO/IEC 9075:1992 §11.8] A referential constraint: the referencing
-/// columns, and the referenced table and columns, the i-th of each
-/// corresponding \[SR7\].
+/// [ISO/IEC 9075:1992 §11.8] A referential constraint. It holds the
+/// referencing columns, and the referenced table and columns, the i-th of
+/// each corresponding \[SR7\].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ForeignKey {
     /// The positions of the referencing columns.
@@ -96,15 +96,15 @@ pub struct ForeignKey {
     pub on_delete: ReferentialAction,
     /// [ISO/IEC 9075-2:2023 §4.25.3.3, §11.8 GR2d, GR2e] Of a temporal
     /// one, the names of its referencing period, of its table, and of the
-    /// referenced period: a row's period is then covered by the periods of
+    /// referenced period. A row's period is then covered by the periods of
     /// the referenced rows its values match.
     pub period: Option<(String, String)>,
 }
 
 impl ForeignKey {
-    /// The columns of `child`, its table, whose values it judges: its
-    /// referencing columns, and of a temporal one its period's start and
-    /// end [ISO/IEC 9075-2:2023 §11.8 SR18a i].
+    /// The columns of `child`, its table, whose values it judges. These
+    /// are its referencing columns, and of a temporal one its period's
+    /// start and end [ISO/IEC 9075-2:2023 §11.8 SR18a i].
     pub fn referencing_key(&self, child: &TableDesc) -> Vec<usize> {
         let mut key = self.columns.clone();
         key.extend(self.period.as_ref().and_then(|(own, _)| child.period_columns(own)).into_iter().flatten());
@@ -112,7 +112,8 @@ impl ForeignKey {
     }
 
     /// The columns of `parent`, the table it references, whose values it
-    /// judges: the referenced columns, and of a temporal one its period's.
+    /// judges. These are the referenced columns, and of a temporal one its
+    /// period's.
     pub fn referenced_key(&self, parent: &TableDesc) -> Vec<usize> {
         let mut key = self.referenced.clone();
         key.extend(self.period.as_ref().and_then(|(_, theirs)| parent.period_columns(theirs)).into_iter().flatten());
@@ -145,9 +146,9 @@ impl TableDesc {
         Some([self.column(&period.start)?, self.column(&period.end)?])
     }
 
-    /// The key of the index of a unique constraint on `columns`: them, and
-    /// of one WITHOUT OVERLAPS of `period`, its start and end columns
-    /// after, a key no two rows have once none overlap [ISO/IEC
+    /// The key of the index of a unique constraint on `columns`. It is those
+    /// columns, and of one WITHOUT OVERLAPS of `period` its start and end
+    /// columns after them, a key no two rows share once none overlap [ISO/IEC
     /// 9075-2:2023 §11.7 SR6d i].
     pub fn key_columns(&self, columns: &[usize], period: Option<&str>) -> Vec<usize> {
         let mut key = columns.to_vec();
@@ -230,11 +231,11 @@ impl TableDesc {
 }
 
 /// \[DESIGN\] What a statement's end looks for over every table of a
-/// catalog, found once for its tables (RULES.md D415): whether one has a
-/// foreign key, whose referenced rows a change may break, whether one
-/// has a CHECK constraint that reads tables, which a change of them may
-/// break, and whether one is a node table, whose rows deleted may have
-/// edges to act on.
+/// catalog, found once for its tables (RULES.md D415). It notes whether one
+/// has a foreign key, whose referenced rows a change may break. It notes
+/// whether one has a CHECK constraint that reads tables, which a change of
+/// them may break. It notes whether one is a node table, whose rows
+/// deleted may have edges to act on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Constrained {
     /// A table has a foreign key.

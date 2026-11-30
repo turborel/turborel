@@ -17,3 +17,17 @@ fn a_field_too_long_for_its_count_is_refused() {
         assert_eq!(counted(past).err().map(|e| e.code), Some(Code::Unsupported));
     }
 }
+
+/// Verifies: [DESIGN] RULES.md D30. A field longer than a length holds is
+/// refused (SQLCODE -900), with nothing written. A regression test. Its
+/// length was clamped to `u32::MAX`, so its last bytes read as the fields
+/// after it.
+#[test]
+#[cfg(all(unix, target_pointer_width = "64"))]
+fn a_field_too_long_writes_nothing() {
+    let mut out = vec![7_u8];
+    // Zeroed memory is mapped untouched, so the field costs none.
+    let long = vec![0_u8; usize::try_from(u64::from(u32::MAX).checked_add(1).unwrap()).unwrap()];
+    assert_eq!(out.put_counted(&long).unwrap_err().code, Code::Unsupported);
+    assert_eq!(out, [7], "nothing written");
+}

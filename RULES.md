@@ -2208,7 +2208,11 @@ An ordering [§11.65] is applied as the binder binds.
   GREATEST, an aggregate's ORDER BY, UNIQUE, row patterns, the partitions
   of polymorphic table functions, and the elements of a multiset.
 - By STATE, a value compares by its most specific type and each
-  attribute, as the value itself does.
+  attribute, as the value itself does. An attribute that may hold a
+  large object, of the type or of a subtype, is found in the catalog as
+  the comparison is bound (`binder/lobs.rs`), and the operands are then
+  compared by their proxies, so a large object is read as it is
+  elsewhere (D79).
 - By RELATIVE, `x op y` is `RF(x, y) op 0`. A sort or a grouping of
   values ordered by RELATIVE has no key to sort or group by, so it is
   valid SQL that is refused (SQLCODE -900).
@@ -3178,6 +3182,12 @@ None knows what is above it, so each layer can be tested, fault-injected
 and benchmarked alone. Turborel never maps a file into memory, since that
 leaves the order of writes to the operating system and breaks write-ahead
 logging. File formats are the same on every platform.
+
+A count or a length in a stored format is a `u32`. Each image and record
+is checked once before it is encoded (`bytes::fits`, `codec::sized`,
+`Record::sized`, `Snapshot::sized`), and one past `u32::MAX` is SQLCODE
+-900 (D18). So the encoders stay infallible, and none cuts a count short
+of what follows it.
 
 A file's header names the codecs it was written with. Pool hits take no
 lock apart from the frame's latch. Eviction waits a bounded while for busy

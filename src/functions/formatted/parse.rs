@@ -1,6 +1,7 @@
-//! [ISO/IEC 9075-2:2023 §9.51] A character string as a template reads it:
-//! the template's regular expression matched against it, and each field's
-//! digits taken from the group of its regular expression position.
+//! [ISO/IEC 9075-2:2023 §9.51] A character string as a template reads it.
+//! The template's regular expression is matched against it, and each
+//! field's digits are taken from the group of its regular expression
+//! position.
 
 use super::template::{Field, Part, Template, ZONE_HOUR_DIGITS};
 use crate::error::{Code, Result, SqlError, SqlState};
@@ -18,7 +19,7 @@ const DAY_HOURS: i64 = 24;
 const HALF_DAY_HOURS: i64 = 12;
 /// The digits of a year written whole [GR6a iv].
 const YEAR_DIGITS: usize = 4;
-/// The greatest year of a datetime [ISO/IEC 9075-2:2023 §6.1 Table 10].
+/// The greatest year of a datetime [ISO/IEC 9075-2:2023 §6.1 Table 13].
 const LAST_YEAR: i64 = 9999;
 /// The months of a year.
 const MONTHS: i64 = 12;
@@ -35,36 +36,41 @@ pub(super) struct Pattern {
     positions: Vec<(Field, usize)>,
 }
 
-/// What a datetime type is: which fields, its fractional precision, and
-/// whether WITH TIME ZONE.
+/// What a datetime type is. It holds which fields, the fractional
+/// precision, and whether it is WITH TIME ZONE.
 pub(super) type Target = (Moment, u32, bool);
 
 impl Template {
     /// \[SR4\]-\[SR6\] Its regular expression, `'^' || RE1 || ... || REN ||
     /// '$'`, and of each field the number of left parens before its REi,
-    /// plus one.
+    /// plus one. Those are the groups opened before it, an escaped paren of
+    /// a delimiter opening none.
     ///
     /// # Errors
     ///
-    /// None but of a design fault: the expression is always one.
+    /// None but of a design fault, because the expression is always one.
     pub(super) fn pattern(&self) -> Result<Pattern> {
         let mut rx = String::from("^");
         let mut positions = Vec::new();
+        let mut opened = 0_usize;
         for (i, part) in self.parts().iter().enumerate() {
-            match part {
-                Part::Delimiter(c) => rx.push_str(delimiter(*c)),
+            let expression = match part {
+                Part::Delimiter(c) => delimiter(*c).to_owned(),
                 Part::Field(f) => {
-                    positions.push((*f, rx.matches('(').count().saturating_add(1)));
-                    rx.push_str(&field_expression(*f, &self.quantifier(i)));
+                    positions.push((*f, opened.saturating_add(1)));
+                    field_expression(*f, &self.quantifier(i))
                 }
-            }
+            };
+            opened = opened.saturating_add(groups(&expression));
+            rx.push_str(&expression);
         }
         rx.push('$');
         Ok(Pattern { regex: Regex::new(&rx, "")?, positions })
     }
 
-    /// \[SR4b, SR4c\] The quantifier of part `i`: `{1,Li}` if delimited,
-    /// else `{Li}`; Li 2 of TZH, else its maximum field length.
+    /// \[SR4b, SR4c\] The quantifier of part `i`. It is `{1,Li}` if the
+    /// part is delimited, else `{Li}`. Li is 2 of TZH, else the part's
+    /// maximum field length.
     fn quantifier(&self, i: usize) -> String {
         let Some(part) = self.parts().get(i) else { return String::new() };
         let most = if *part == Part::Field(Field::ZoneHour) { ZONE_HOUR_DIGITS } else { Template::max_length(*part) };
@@ -72,8 +78,9 @@ impl Template {
     }
 
     /// Whether reading a string as a value of `moment` takes the current
-    /// year or month [GR5]: of a date, without a year of four digits not
-    /// delimited, or without a month or a day of the year.
+    /// year or month [GR5]. A value with a date does when the template has
+    /// no year of four digits not delimited, or has no month and no day of
+    /// the year.
     pub(super) fn needs_now(&self, moment: Moment) -> bool {
         if moment == Moment::Time {
             return false;
@@ -85,6 +92,23 @@ impl Template {
             .any(|(i, p)| matches!(p, Part::Field(Field::Year(YEAR_DIGITS) | Field::RoundedYear(YEAR_DIGITS))) && !self.delimited(i));
         !whole_year || !self.has(|f| matches!(f, Field::Month | Field::DayOfYear))
     }
+}
+
+/// The groups `expression` opens. Each is a left paren not escaped by a
+/// backslash before it.
+fn groups(expression: &str) -> usize {
+    let mut chars = expression.chars();
+    let mut n = 0_usize;
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                chars.next();
+            }
+            '(' => n = n.saturating_add(1),
+            _ => {}
+        }
+    }
+    n
 }
 
 /// \[SR4d i\] The expression of a delimiter `c`.
@@ -144,8 +168,8 @@ impl Matched {
 ///
 /// # Errors
 ///
-/// SQLSTATE 22007 of a decimal digit not a `<digit>`, of no `<unsigned
-/// integer>`.
+/// SQLSTATE 22007 if a decimal digit is not a `<digit>`, or if `s` is no
+/// `<unsigned integer>`.
 fn unsigned(s: &str) -> Result<i64> {
     if !s.chars().all(|c| c.is_ascii_digit()) {
         return Err(invalid("GR6-GR11", &format!("'{s}' has a decimal digit that is not 0 to 9")));
@@ -155,8 +179,8 @@ fn unsigned(s: &str) -> Result<i64> {
 
 impl Pattern {
     /// [§9.51 GR2-GR12] `fcs` as a value of `target`, read by `template`,
-    /// in the SQL-session `now` gives: its instant's year and month those
-    /// not written.
+    /// in the SQL-session `now` gives. The year and month of its instant are
+    /// taken where they are not written.
     ///
     /// # Errors
     ///
@@ -180,7 +204,7 @@ impl Pattern {
         Ok(d)
     }
 
-    /// Each field's text: its group's in `found` [§9.28 GR10].
+    /// Each field's text, as its group in `found` [§9.28 GR10].
     fn matched(&self, chars: &[char], found: &Captures) -> Matched {
         let texts = self
             .positions
@@ -194,14 +218,15 @@ impl Pattern {
     }
 }
 
-/// \[GR5\]-\[GR7\], \[GR12a\] The date `m` writes, as days from 0001-01-01:
-/// its year, else the current; its day of the year, else its month, else
-/// the current, and day of the month, else 1.
+/// \[GR5\]-\[GR7\], \[GR12a\] The date `m` writes, as days from 0001-01-01.
+/// The year is its own, else the current. Then the day of the year is
+/// taken if written. Else the month is its own or the current, and the day
+/// of the month its own or 1.
 fn date(m: &Matched, now: Now) -> Result<i64> {
     let current = Datetime { moment: Moment::Timestamp, utc: now.utc, zone: now.zone, zoned: true, precision: 0 };
     let cy = current.field(Of::Year).unwrap_or(1);
     let year = match m.text(|f| matches!(f, Field::Year(_) | Field::RoundedYear(_))) {
-        // [GR6a, GR6b] prefixed by the current year's first digits; RY is
+        // [GR6a, GR6b] Prefixed by the current year's first digits. RY is
         // CY (IV096).
         Some(s) => {
             let cylit = format!("{cy:04}");
@@ -214,7 +239,7 @@ fn date(m: &Matched, now: Now) -> Result<i64> {
         return Err(invalid("GR12", &format!("the year {year} is not 0001 to 9999")));
     }
     let first = days_from_civil(year, 1, 1);
-    // [GR7a] of the year read, as the day of year is shown of it.
+    // [GR7a] The day of the year is counted in the year read.
     if let Some(n) = m.number(|f| f == Field::DayOfYear)? {
         let last = days_from_civil(year.saturating_add(1), 1, 1).saturating_sub(first);
         if !(1..=last).contains(&n) {
@@ -231,9 +256,10 @@ fn date(m: &Matched, now: Now) -> Result<i64> {
     Ok(days_from_civil(year, month, day))
 }
 
-/// \[GR8\], \[GR9\], \[GR12b\] The time of day `m` writes, in microseconds:
-/// its second of the day, else its hour, minute and second, each 0 if not
-/// written; and its fraction, the digits past the sixth dropped (IA074).
+/// \[GR8\], \[GR9\], \[GR12b\] The time of day `m` writes, in microseconds.
+/// It is the second of the day, else the hour, minute and second, each 0
+/// if not written. The fraction is added, its digits past the sixth
+/// dropped (IA074).
 fn time(m: &Matched) -> Result<i64> {
     let seconds = match m.number(|f| f == Field::SecondOfDay)? {
         Some(n) => n,
@@ -267,8 +293,8 @@ fn micros(s: &str) -> Result<i64> {
     Ok(unsigned(&six)?.saturating_mul(unit))
 }
 
-/// \[GR8b i\] The hour `m` writes: of HH24, or of HH12, 12 as 0, and 12
-/// more after P.M.; else 0.
+/// \[GR8b i\] The hour `m` writes. It is that of HH24, or that of HH12 with
+/// 12 read as 0 and 12 more after P.M. Else it is 0.
 fn hour(m: &Matched) -> Result<i64> {
     if let Some(h) = m.number(|f| f == Field::Hour24)? {
         return Ok(h);
@@ -279,9 +305,9 @@ fn hour(m: &Matched) -> Result<i64> {
     Ok(if pm { temp.saturating_add(HALF_DAY_HOURS) } else { temp })
 }
 
-/// \[GR10\], \[GR11\] The time zone displacement `m` writes, in minutes:
-/// its hour signed, a space as a plus sign, and its minute of the hour's
-/// sign; 0 if it writes none.
+/// \[GR10\], \[GR11\] The time zone displacement `m` writes, in minutes.
+/// The hour is signed, a space read as a plus sign, and the minute takes
+/// the hour's sign. It is 0 if `m` writes none.
 fn displacement(m: &Matched) -> Result<i16> {
     let Some(tzh) = m.text(|f| f == Field::ZoneHour) else { return Ok(0) };
     let negative = tzh.starts_with('-');
@@ -319,9 +345,20 @@ mod tests {
     const DATE: Target = (Moment::Date, 0, false);
     const TIME: Target = (Moment::Time, 0, false);
 
+    /// Verifies: [ISO/IEC 9075-2:2023 §9.51 SR6] a left paren escaped by a
+    /// backslash opens no group, so it moves no field's group, and an
+    /// escaped backslash escapes nothing after it. No delimiter of SR4d i
+    /// holds a paren, so this is checked of the count alone.
+    #[test]
+    fn escaped_parens_open_no_group() {
+        assert_eq!(groups("\\(a)([0-9])"), 1);
+        assert_eq!(groups("\\\\(a)"), 1);
+        assert_eq!(groups("\\-"), 0);
+    }
+
     /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.51 SR4-SR6] the
-    /// template's regular expression: each delimiter itself, escaped as the
-    /// rule writes it; each field's digits quantified, 1 to its length if
+    /// template's regular expression. Each delimiter is itself, escaped as the
+    /// rule writes it. Each field's digits are quantified, 1 to its length if
     /// delimited, else exactly; and each field's group after the left
     /// parens before it, A.M. or P.M. and TZH two each.
     #[test]
@@ -329,6 +366,7 @@ mod tests {
         let p = Template::read("HH12A.M.MI TZH:TZM", Moment::Time, true).unwrap().pattern().unwrap();
         let groups: Vec<usize> = p.positions.iter().map(|(_, g)| *g).collect();
         assert_eq!(groups, [1, 2, 4, 5, 7]);
+        assert_eq!(super::groups(&field_expression(Field::ZoneHour, "{1,2}")), 2);
         assert_eq!(Template::read("YYYYMMDD", Moment::Date, false).unwrap().quantifier(0), "{4}");
         assert_eq!(Template::read("YYYY-MM", Moment::Date, false).unwrap().quantifier(2), "{1,2}");
         assert_eq!(Template::read("HH24 TZH", Moment::Time, true).unwrap().quantifier(2), "{1,2}");
@@ -339,7 +377,7 @@ mod tests {
     }
 
     /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.51 GR5-GR12] each
-    /// field read as its General Rule says: a short year after the current
+    /// field read as its General Rule says. That covers a short year after the current
     /// year's first digits, the month current and the day 1 unwritten, a
     /// day of the year, a 12-hour clock with 12 as 0, the second of the day,
     /// a fraction of more digits than kept truncated, and a time zone hour
@@ -364,7 +402,7 @@ mod tests {
 
     /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.51 GR4, GR12] a string
     /// the expression does not match, or whose fields are no datetime, is
-    /// refused with SQLSTATE 22007: too many digits, a missing delimiter, a
+    /// refused with SQLSTATE 22007. The cases are too many digits, a missing delimiter, a
     /// digit not 0 to 9, a 13th month, February 30, the 25th hour, the 367th
     /// day, SSSSS of a day's seconds, and a displacement past 14:00.
     #[test]

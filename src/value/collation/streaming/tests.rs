@@ -1,6 +1,6 @@
-// Unit tests: each level's weights and the places a collation may be cut
-// at, against sort keys, and equality of large objects a piece at a time
-// (RULES.md D60, D79).
+// The unit tests hold each level's weights and the places a collation may
+// be cut at to sort keys, and test equality of large objects a piece at a
+// time (RULES.md D60, D79).
 
 use std::sync::Arc;
 
@@ -274,16 +274,14 @@ fn many_safe_cuts_keep_each_levels_weights() {
             while !text.is_char_boundary(end) {
                 end += 1;
             }
-            match c.safe_cut(part(&text, at, end)).filter(|&p| p > 0 && end < text.len()) {
-                Some(p) => {
-                    pieces.push(part(&text, at, at + p));
-                    (at, grow) = (at + p, 0);
-                }
-                None if end == text.len() => {
-                    pieces.push(part(&text, at, text.len()));
-                    at = end;
-                }
-                None => grow += 8,
+            if let Some(p) = c.safe_cut(part(&text, at, end)).filter(|&p| p > 0 && end < text.len()) {
+                pieces.push(part(&text, at, at + p));
+                (at, grow) = (at + p, 0);
+            } else if end == text.len() {
+                pieces.push(part(&text, at, text.len()));
+                at = end;
+            } else {
+                grow += 8;
             }
         }
         assert!(pieces.len() > 50, "{name}: {} pieces", pieces.len());

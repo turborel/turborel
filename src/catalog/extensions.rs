@@ -1,11 +1,12 @@
 //! \[EXTENSION\] The extensions a database has created (RULES.md D168,
-//! D171): each with its version, its directory, its manifest as it was
+//! D171). Each has its version, its directory, its manifest as it was
 //! read, and what was checked of its package. Together they are the
 //! database's lock of packages (design document §13.6), so an
 //! installation elsewhere reproduces the same versions and digests.
 //!
 //! Written in the catalog's image after the spatial catalog, format 1.
 
+use super::codec::{flag, optional, put_flag, put_optional};
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
 
@@ -30,22 +31,10 @@ pub struct ExtensionDesc {
     pub explicit: bool,
 }
 
-/// `text`, if any, written.
-fn put_optional(out: &mut Vec<u8>, text: Option<&str>) {
-    out.put_u8(u8::from(text.is_some()));
-    if let Some(t) = text {
-        out.put_str(t);
-    }
-}
-
-/// What `put_optional` wrote.
-fn optional(r: &mut Reader<'_>) -> Result<Option<String>> {
-    if r.u8()? == 0 { Ok(None) } else { r.str().map(Some) }
-}
-
 /// `all`, written.
 pub(crate) fn put_extensions(out: &mut Vec<u8>, all: &[ExtensionDesc]) {
-    out.put_u32(u32::try_from(all.len()).unwrap_or(u32::MAX));
+    // Counted before an image is encoded (`Snapshot::sized`), so not cut.
+    out.put_u32(crate::bytes::count_of(all.len()));
     for d in all {
         out.put_str(&d.name);
         out.put_str(&d.version);
@@ -53,7 +42,7 @@ pub(crate) fn put_extensions(out: &mut Vec<u8>, all: &[ExtensionDesc]) {
         out.put_str(&d.manifest);
         put_optional(out, d.signer.as_deref());
         put_optional(out, d.digest.as_deref());
-        out.put_u8(u8::from(d.explicit));
+        put_flag(out, d.explicit);
     }
 }
 
@@ -72,7 +61,7 @@ pub(crate) fn extensions(r: &mut Reader<'_>) -> Result<Vec<ExtensionDesc>> {
                 manifest: r.str()?,
                 signer: optional(r)?,
                 digest: optional(r)?,
-                explicit: r.u8()? != 0,
+                explicit: flag(r)?,
             })
         })
         .collect()
@@ -102,5 +91,28 @@ mod tests {
         let mut r = Reader::new(&out, "extensions");
         assert_eq!(extensions(&mut r).unwrap(), vec![one, two]);
         r.finish().unwrap();
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D171, D25: whether an extension was
+    /// named by CREATE EXTENSION is a flag, so a byte 2 there is SQLCODE
+    /// -916. Regression test (R-TEST-7): it was read as any nonzero byte.
+    #[test]
+    fn a_flag_of_two_is_corrupt() {
+        let one = ExtensionDesc {
+            name: "GEO".into(),
+            version: "1".into(),
+            directory: "/p/geo".into(),
+            manifest: String::new(),
+            signer: None,
+            digest: None,
+            explicit: true,
+        };
+        let mut out = Vec::new();
+        put_extensions(&mut out, &[one]);
+        if let Some(last) = out.last_mut() {
+            *last = 2;
+        }
+        let err = extensions(&mut Reader::new(&out, "extensions")).unwrap_err();
+        assert_eq!(err.code, crate::error::Code::Corrupt);
     }
 }

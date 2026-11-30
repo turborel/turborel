@@ -1,6 +1,6 @@
-//! The hypothetical set functions [ISO/IEC 9075-2:2023 §10.9]: RANK,
-//! DENSE_RANK, PERCENT_RANK and CUME_DIST of a hypothetical row, the value
-//! the window function of that name would give it, were it added to its
+//! The hypothetical set functions [ISO/IEC 9075-2:2023 §10.9], RANK,
+//! DENSE_RANK, PERCENT_RANK and CUME_DIST of a hypothetical row. Each is
+//! the value the window function of that name would give it, were it added to its
 //! group's rows and ordered among them by the `<within group
 //! specification>` \[GR9\].
 //!
@@ -64,8 +64,8 @@ impl Hypothesis {
 }
 
 /// [ISO/IEC 9075-2:2023 §10.9 SR10, GR9] A call of a hypothetical set
-/// function: which, of what result type \[SR10d\], ordered by keys of
-/// what directions and null orderings.
+/// function. It says which, of what result type \[SR10d\], ordered by keys
+/// of what directions and null orderings.
 pub struct Hypothetical {
     /// The function.
     pub hypothesis: Hypothesis,
@@ -91,9 +91,9 @@ impl AggregateFunction for Hypothetical {
 struct Ranked {
     hypothesis: Hypothesis,
     orders: Arc<[SortOrder]>,
-    /// The hypothetical row's values, of the first row fed: alike of every
-    /// row of the group, as of its grouping columns \[SR14\], and as its
-    /// sort keys where a collation would tell them apart.
+    /// The hypothetical row's values, of the first row fed. They are alike
+    /// of every row of the group, as of its grouping columns \[SR14\], and
+    /// as its sort keys where a collation would tell them apart.
     row: Option<Vec<Value>>,
     /// The rows before it.
     before: u64,
@@ -120,10 +120,11 @@ impl Accumulator for Ranked {
 
     /// [ISO/IEC 9075-2:2023 §10.9 GR9, §9.23 SR5e to SR5h] The window
     /// function's value for the hypothetical row, of a partition of the
-    /// group's rows and it: RANK and DENSE_RANK one more than the rows (or
-    /// the distinct rows) before it; PERCENT_RANK those over the partition's
-    /// other rows, 0 of none; CUME_DIST the rows not after it, itself among
-    /// them, over the partition's. Of no rows, 1, 1, 0 and 1.
+    /// group's rows and it. RANK and DENSE_RANK are one more than the rows
+    /// (or the distinct rows) before it. PERCENT_RANK is those over the
+    /// partition's other rows, 0 of none. CUME_DIST is the rows not after
+    /// it, itself among them, over the partition's. Of no rows they are 1,
+    /// 1, 0 and 1.
     fn finish(&self) -> Result<Value> {
         let rank = self.before.saturating_add(1);
         Ok(match self.hypothesis {
@@ -135,8 +136,8 @@ impl Accumulator for Ranked {
 }
 
 /// Where `keys`, a row's sort keys, are against `row`, the hypothetical
-/// row's values: by the first key they differ in, as its direction and
-/// null ordering in `orders` place them [ISO/IEC 9075-2:2023 §10.10 GR2].
+/// row's values. They are placed by the first key they differ in, as its
+/// direction and null ordering in `orders` place them [ISO/IEC 9075-2:2023 §10.10 GR2].
 fn placed(orders: &[SortOrder], keys: &[Value], row: &[Value]) -> Ordering {
     let each = orders.iter().zip(keys.iter().zip(row));
     each.map(|(order, (key, value))| order.cmp(key, value)).find(|o| o.is_ne()).unwrap_or(Ordering::Equal)

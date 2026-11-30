@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-11:2006 draft §5.77] The short name views of the views of
-//! structured types and reference types: ATTRIBUTES_S, METHOD_SPECS and
-//! METHOD_SPEC_PARAMS, each with the columns of an XML type ISO/IEC
-//! 9075-14:2006 draft §20.15 appends; REFERENCED_TYPES_S; and
-//! TABLE_METHOD_PRIVS. METHOD_SPECS shows CREATED and LAST_ALTERED, the
+//! structured types and reference types. They are ATTRIBUTES_S,
+//! METHOD_SPECS and METHOD_SPEC_PARAMS, each with the columns of an XML
+//! type ISO/IEC 9075-14:2006 draft §20.15 appends, and REFERENCED_TYPES_S
+//! and TABLE_METHOD_PRIVS. METHOD_SPECS shows CREATED and LAST_ALTERED, the
 //! timestamps of Feature T011, as METHOD_SPECIFICATIONS does. The XML
 //! draft names the methods' views METHOD_SPECS_S and METHOD_SPEC_PARAMS_S,
 //! read as the views of those names here.
@@ -11,11 +11,11 @@ use super::SystemView;
 
 /// The views, in the order of the views they read.
 pub(super) const VIEWS: &[SystemView] = &[
-    // [ISO/IEC 9075-11:2006 draft §5.77] ATTRIBUTES_S; with the XML columns
-    // [ISO/IEC 9075-14:2006 draft §20.15]. Corrected: the draft's select
+    // [ISO/IEC 9075-11:2006 draft §5.77] ATTRIBUTES_S, with the XML columns
+    // [ISO/IEC 9075-14:2006 draft §20.15], corrected. The draft's select
     // list begins UDT_NAME, ORDINAL_POSITION, ATTRIBUTE_DEFAULT,
-    // IS_NULLABLE, a column ATTRIBUTES has not, where its `<view column
-    // list>` has ATTRIBUTE_NAME before ORDINAL_POSITION; read as the list.
+    // IS_NULLABLE, a column ATTRIBUTES has not. Its `<view column list>`
+    // has ATTRIBUTE_NAME before ORDINAL_POSITION, and it is read as the list.
     SystemView {
         name: "ATTRIBUTES_S",
         query: r"SELECT UDT_CATALOG, UDT_SCHEMA, UDT_NAME,
@@ -38,12 +38,12 @@ pub(super) const VIEWS: &[SystemView] = &[
            XML_SCHEMA_NAMESPACE AS XML_SCHEMA_NSPACE, XML_SCHEMA_ELEMENT
     FROM INFORMATION_SCHEMA.ATTRIBUTES",
     },
-    // [ISO/IEC 9075-11:2006 draft §5.77] METHOD_SPECS; with the XML columns
+    // [ISO/IEC 9075-11:2006 draft §5.77] METHOD_SPECS, with the XML columns
     // of the result's type and of the `<result cast>`'s [ISO/IEC
-    // 9075-14:2006 draft §20.15]. Corrected:
-    // the draft selects USER_DEFINED_TYPE_CATALOG, _SCHEMA and _NAME, which
+    // 9075-14:2006 draft §20.15]. Two slips are corrected. The draft selects
+    // USER_DEFINED_TYPE_CATALOG, _SCHEMA and _NAME, which
     // METHOD_SPECIFICATIONS shows as UDT_CATALOG, UDT_SCHEMA and UDT_NAME
-    // [§5.34], and grants SELECT on METHOS_SPECS.
+    // [§5.34]. It grants SELECT on METHOS_SPECS.
     SystemView {
         name: "METHOD_SPECS",
         query: r"SELECT SPECIFIC_CATALOG, SPECIFIC_SCHEMA, SPECIFIC_NAME,
@@ -101,7 +101,7 @@ pub(super) const VIEWS: &[SystemView] = &[
            RESULT_CAST_XML_SCHEMA_ELEMENT AS RC_XML_SCH_ELEMENT
     FROM INFORMATION_SCHEMA.METHOD_SPECIFICATIONS",
     },
-    // [ISO/IEC 9075-11:2006 draft §5.77] METHOD_SPEC_PARAMS; with the XML
+    // [ISO/IEC 9075-11:2006 draft §5.77] METHOD_SPEC_PARAMS, with the XML
     // columns [ISO/IEC 9075-14:2006 draft §20.15].
     SystemView {
         name: "METHOD_SPEC_PARAMS",

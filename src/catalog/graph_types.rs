@@ -1,8 +1,8 @@
 //! \[EXTENSION\] The descriptors of Mode C of the property graph
-//! implementation standard (§4.3, RULES.md D144): a graph type, kept as
+//! implementation standard (§4.3, RULES.md D144). A graph type is kept as
 //! its definition's text and read again where it is used, as a property
-//! graph's is; and a GQL graph, the property graph of its name whose
-//! tables CREATE GRAPH generated, typed by a graph type or open.
+//! graph's is. A GQL graph is the property graph of its name whose tables
+//! CREATE GRAPH generated, typed by a graph type or open.
 
 use std::collections::HashMap;
 
@@ -17,7 +17,7 @@ pub struct GraphTypeDesc {
     pub definition: String,
 }
 
-/// \[EXTENSION\] A GQL graph's descriptor: the property graph of its name
+/// \[EXTENSION\] A GQL graph's descriptor. The property graph of its name
 /// holds its element tables.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GqlGraphDesc {
@@ -55,7 +55,7 @@ impl GqlCatalog {
         all
     }
 
-    /// Forget the graph type of this name: one dropped.
+    /// Forget the graph type of this name, as one dropped.
     pub fn remove_graph_type(&mut self, name: &QualifiedName) {
         self.types.remove(name);
     }
@@ -77,7 +77,7 @@ impl GqlCatalog {
         all
     }
 
-    /// Forget the GQL graph of this name: one dropped.
+    /// Forget the GQL graph of this name, as one dropped.
     pub fn remove_gql_graph(&mut self, name: &QualifiedName) {
         self.graphs.remove(name);
     }

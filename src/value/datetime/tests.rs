@@ -1,6 +1,6 @@
-//! Unit tests of datetime values (RULES.md R-TEST-1, R-TEST-2): the
-//! calendar, literals read and written, displacements, fields and
-//! precision.
+//! Unit tests of datetime values, of the calendar, literals read and
+//! written, displacements, fields and precision (RULES.md R-TEST-1,
+//! R-TEST-2).
 
 use super::*;
 
@@ -83,10 +83,10 @@ fn literals_are_read_and_written() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.5.1, §8.2 GR5, §6.6 GR3a i]
-/// a time or timestamp is kept in UTC: values of one instant in different
-/// displacements compare equal, each shown and its fields read in its
-/// own; a time wraps about midnight; a timestamp's year in UTC or as shown
-/// must be from 0001 to 9999.
+/// a time or timestamp is kept in UTC, so values of one instant in
+/// different displacements compare equal, each shown and its fields read
+/// in its own; a time wraps about midnight; a timestamp's year in UTC or
+/// as shown must be from 0001 to 9999.
 #[test]
 fn instants_fields_and_ranges() {
     let east = of(Moment::Timestamp, "2024-01-01 05:30:00+05:30");

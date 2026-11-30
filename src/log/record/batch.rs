@@ -28,7 +28,10 @@ pub(super) fn put_rows<'r>(
 ) {
     put_table(out, table);
     out.put_u32(generation);
-    out.put_u32(u32::try_from(rows.len()).unwrap_or(u32::MAX));
+    // Checked before the record is encoded (`Record::sized`, and of rows
+    // as they are held by the bulk write that logs them), so the count is
+    // not cut.
+    out.put_u32(crate::bytes::count_of(rows.len()));
     for (id, after) in rows {
         out.put_u64(id);
         put_row(out, after);

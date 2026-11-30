@@ -27,21 +27,11 @@
 //! and bytes after their length.
 
 use super::snapshot::Snapshot;
-use crate::bytes::{Put, Reader};
+use crate::bytes::{Put, Reader, count_of, fits};
 use crate::catalog::QualifiedName;
-use crate::error::{Code, Result, SqlError};
+use crate::error::Result;
 use crate::log::Lsn;
 use crate::value::types::TypeRegistry;
-
-/// The count `n` of the list `what`, as a count is written, in 32 bits.
-///
-/// # Errors
-///
-/// SQLCODE -910 past `u32::MAX`, which a count cannot hold, so no list is
-/// written with a count short of its entries.
-pub(super) fn written_count(n: usize, what: &str) -> Result<u32> {
-    u32::try_from(n).map_err(|_| SqlError::new(Code::Api, format!("[DESIGN] {what} has {n} entries, more than a count holds")))
-}
 
 /// The format of an image.
 pub const IMAGE_FORMAT: u8 = 1;
@@ -77,15 +67,17 @@ impl Image {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if it lists more tables or indexes than a count holds.
+    /// SQLCODE -900 if it lists more tables or indexes, or its snapshot
+    /// more of anything, than a stored count holds (`sized`).
     pub(super) fn encode(&self) -> Result<Vec<u8>> {
+        self.sized()?;
         let mut out = vec![IMAGE_FORMAT];
         out.put_u8(u8::from(self.clean));
         out.put_u64(self.through.0);
         out.put_u64(self.start.0);
         out.put_u64(self.highest);
-        self.snapshot.put(&mut out)?;
-        out.put_u32(written_count(self.tables.len(), "an image's list of tables")?);
+        self.snapshot.put(&mut out);
+        out.put_u32(count_of(self.tables.len()));
         let mut tables: Vec<_> = self.tables.iter().collect();
         tables.sort_by(|a, b| (&a.0.auth, &a.0.ident).cmp(&(&b.0.auth, &b.0.ident)));
         for (name, generation, locator) in tables {
@@ -94,7 +86,7 @@ impl Image {
             out.put_u32(*generation);
             out.put_bytes(locator);
         }
-        out.put_u32(written_count(self.indexes.len(), "an image's list of indexes")?);
+        out.put_u32(count_of(self.indexes.len()));
         let mut indexes: Vec<_> = self.indexes.iter().collect();
         indexes.sort_by(|a, b| a.0.cmp(&b.0));
         for (name, generation, locator) in indexes {
@@ -103,6 +95,19 @@ impl Image {
             out.put_bytes(locator);
         }
         Ok(out)
+    }
+
+    /// Checks its sizes once before it is encoded, so its encoder cuts no
+    /// count (RULES.md D30): its lists of tables and indexes, and its
+    /// snapshot's (`Snapshot::sized`).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -900 if a list is past what a stored count holds.
+    fn sized(&self) -> Result<()> {
+        fits(self.tables.len(), "an image's list of tables")?;
+        fits(self.indexes.len(), "an image's list of indexes")?;
+        self.snapshot.sized()
     }
 
     /// Whether `last`, the image recorded last, is this one but for the
@@ -155,6 +160,7 @@ impl Image {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::Code;
 
     fn image(clean: bool) -> Image {
         Image {
@@ -178,15 +184,17 @@ mod tests {
         assert_eq!((read.tables, read.indexes), (image(true).tables, image(true).indexes));
     }
 
-    /// Verifies: [DESIGN] RULES.md D25. A regression test. A count past
-    /// `u32::MAX` is refused with SQLCODE -910. It was cut to `u32::MAX`
-    /// before, so an image or an export could be written with a count short
-    /// of its entries.
+    /// Verifies: [DESIGN] RULES.md D25, D30. A regression test. A count
+    /// past `u32::MAX` is refused with SQLCODE -900, a limit, before an
+    /// image is encoded. It was cut to `u32::MAX` before, so an image or an
+    /// export could be written with a count short of its entries, and then
+    /// refused with -910, as if the API were misused.
     #[test]
     fn a_count_past_32_bits_is_refused() {
         let past = usize::try_from(u64::from(u32::MAX).checked_add(1).unwrap()).unwrap();
-        assert_eq!(written_count(past, "a list").err().map(|e| e.code), Some(Code::Api));
-        assert_eq!(written_count(3, "a list").unwrap(), 3);
+        assert_eq!(fits(past, "a list").err().map(|e| e.code), Some(Code::Unsupported));
+        assert_eq!(fits(usize::try_from(u32::MAX).unwrap(), "a list").map_err(|e| e.code), Ok(()));
+        assert_eq!(count_of(3), 3);
     }
 
     /// Verifies: [DESIGN] RULES.md D25. An image of an unknown format, a

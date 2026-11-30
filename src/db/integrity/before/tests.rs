@@ -65,7 +65,7 @@ fn lookups_find_what_comparing_each_finds() {
     assert_eq!((on_a.len(), on_a.last()), (ROWS.checked_add(1).unwrap(), Some(&1000_u64)), "a lookup of A alone");
     assert_eq!(reads, ALL);
     assert_eq!(matched(&mut q, &[Value::Null, int(7)]), (vec![7_u64, 1001_u64], ALL));
-    assert_eq!(matched(&mut q, &[int(1), Value::Approx(5.0_f64)]), (vec![5_u64], ALL), "compared");
+    assert_eq!(matched(&mut q, &[int(1), Value::Approx(5.0_f64)]), (vec![5_u64], 0_usize), "an equal integer's key");
     assert_eq!(matched(&mut q, &[int(1), Value::Approx(5.5_f64)]), (vec![], ALL));
     assert_eq!(matched(&mut q, &[Value::Null, Value::Null]), (vec![], 0_usize), "none");
 }
@@ -78,9 +78,9 @@ fn lookups_find_what_comparing_each_finds() {
 #[test]
 fn a_value_not_of_its_type_makes_no_lookup() {
     let mut q = before();
-    q.rows.push((2000_u64, vec![int(1), Value::Approx(3.0_f64)])).unwrap();
+    q.rows.push((2000_u64, vec![int(1), Value::Approx(3.5_f64)])).unwrap();
     let all = ALL.checked_add(1).unwrap();
-    assert_eq!(matched(&mut q, &[int(1), int(3)]), (vec![3_u64, 2000_u64], all.checked_mul(2).unwrap()), "a pass, then compared");
+    assert_eq!(matched(&mut q, &[int(1), int(3)]), (vec![3_u64], all.checked_mul(2).unwrap()), "a pass, then compared");
     assert_eq!(matched(&mut q, &[int(1), int(4)]), (vec![4_u64], all), "compared again");
 }
 

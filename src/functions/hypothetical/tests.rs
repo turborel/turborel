@@ -1,8 +1,9 @@
 //! Unit tests of the hypothetical set functions' accumulator (RULES.md
-//! R-TEST-1, R-TEST-8): each function against its window function's value
-//! for the hypothetical row, found by sorting the group with it and
-//! reading the row's peer group, over groups of ties and nulls in every
-//! direction and null ordering; the group of no rows.
+//! R-TEST-1, R-TEST-8). Each function is checked against its window
+//! function's value for the hypothetical row, found by sorting the group
+//! with it and reading the row's peer group. That is done over groups of
+//! ties and nulls in every direction and null ordering, and of the group
+//! of no rows.
 
 use super::*;
 
@@ -33,9 +34,9 @@ fn fed(hypothesis: Hypothesis, order: SortOrder, (h, rows): (Option<i128>, &[Opt
 }
 
 /// The text of the window function `hypothesis` for the hypothetical row
-/// `h` of a partition of `rows` and it, ordered so \[GR9\]: the row's peer
-/// group found in the sorted partition, its first and last places, and
-/// the peer groups before it.
+/// `h` of a partition of `rows` and it, ordered so \[GR9\]. It finds the
+/// row's peer group in the sorted partition, its first and last places,
+/// and the peer groups before it.
 fn windowed(hypothesis: Hypothesis, order: SortOrder, (h, rows): (Option<i128>, &[Option<i128>])) -> String {
     let mut partition: Vec<(Value, bool)> = rows.iter().map(|r| (key(*r), false)).collect();
     partition.push((key(h), true));
@@ -59,15 +60,15 @@ fn windowed(hypothesis: Hypothesis, order: SortOrder, (h, rows): (Option<i128>, 
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR9, §9.23 SR5e to
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR9, §9.23 SR5e to
 /// SR5h] each hypothetical set function is its window function's value
-/// for the hypothetical row among its group's rows: of a value among them
-/// or between, before or after all, null or not, among ties and nulls,
-/// ascending and descending, nulls first and last.
+/// for the hypothetical row among its group's rows. That holds of a value
+/// among them or between, before or after all, null or not, among ties and
+/// nulls, ascending and descending, nulls first and last.
 ///
-/// Decision: of each row, before the hypothetical row, its peer, or
-/// after. Each group holds rows of each, and each changes the outcome
-/// alone, as the brute force shows.
+/// The decision is whether each row is before the hypothetical row, its
+/// peer, or after. Each group holds rows of each, and each changes the
+/// outcome alone, as the brute force shows.
 #[test]
 fn each_function_is_its_window_functions_value_10_9() {
     let groups: [&[Option<i128>]; 6] = [
@@ -92,9 +93,9 @@ fn each_function_is_its_window_functions_value_10_9() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR9] of a group of no
-/// rows the hypothetical row is alone in its partition: RANK and
-/// DENSE_RANK 1, PERCENT_RANK 0 and CUME_DIST 1; and a row not of the
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR9] of a group of no
+/// rows the hypothetical row is alone in its partition. So RANK and
+/// DENSE_RANK are 1, PERCENT_RANK 0 and CUME_DIST 1. A row not of the
 /// values and keys it was bound with is a failure, not a panic.
 #[test]
 fn no_rows_rank_first_10_9() {
@@ -109,10 +110,11 @@ fn no_rows_rank_first_10_9() {
     assert_eq!(acc.update(&Value::Row(Arc::from([key(Some(1))]))).err().map(|e| e.code), Some(Code::Api));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR9, §10.10 GR2] of
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR9, §10.10 GR2] of
 /// several keys a row is placed by the first it differs in, each in its
-/// own direction: (1, 9) before (2, 0) ascending, (2, 5) before (2, 3)
-/// descending in the second, peers only if alike in both.
+/// own direction. So (1, 9) is before (2, 0) ascending, (2, 5) before
+/// (2, 3) descending in the second, and rows are peers only if alike in
+/// both.
 #[test]
 fn several_keys_place_by_the_first_unlike_10_9() {
     let orders: Arc<[SortOrder]> = Arc::from([SortOrder::of(false, None), SortOrder::of(true, None)]);
@@ -122,6 +124,7 @@ fn several_keys_place_by_the_first_unlike_10_9() {
     for (a, b) in [(1, 9), (2, 5), (2, 4), (2, 3), (3, 0)] {
         acc.update(&row(a, b)).unwrap();
     }
-    // Before: (1, 9) and (2, 5); a peer: (2, 4); so 4 of 6 not after it.
+    // (1, 9) and (2, 5) are before it and (2, 4) a peer, so 4 of 6 are not
+    // after it.
     assert_eq!(acc.finish().unwrap().to_string(), Value::Approx(4.0 / 6.0).to_string());
 }

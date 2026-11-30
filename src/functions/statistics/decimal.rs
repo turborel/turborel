@@ -1,15 +1,15 @@
 //! The statistical set functions of a DECFLOAT operand, in DECFLOAT
-//! arithmetic [ISO/IEC 9075-2:2023 §10.9 GR7d ix, GR8]: the sums N, SX,
-//! SY, SXS, SYS and SXY, and the General Rules' formulas of them, each
-//! operation rounded to 34 digits [§6.30 GR7].
+//! arithmetic [ISO/IEC 9075-2:2023 §10.9 GR7d ix, GR8]. They keep the sums
+//! N, SX, SY, SXS, SYS and SXY, and take the General Rules' formulas of
+//! them, each operation rounded to 34 digits [§6.30 GR7].
 //!
-//! \[DESIGN\] RULES.md D15: each sum on the way is of any exponent, and
-//! judged once finished, so whether it is out of range, 22003 [GR3], does
-//! not depend on the order of the values; a square out of range is, of a
-//! value alone. Rounding may leave N × SXS − SX × SX below 0 where the
-//! values are alike: it is then taken as 0, the variance's least. It
-//! writes no state, as SUM of DECFLOAT writes none: a sum on the way may
-//! be out of range.
+//! \[DESIGN\] (RULES.md D15) Each sum on the way is of any exponent, and
+//! is judged once finished. So whether it is out of range, 22003 [GR3],
+//! does not depend on the order of the values. A square out of range is
+//! judged at once, because it is of one value alone. Rounding may leave
+//! SXS − SX × SX / N below 0 where the values are alike, and it is then
+//! taken as 0, the variance's least. It writes no state, as SUM of
+//! DECFLOAT writes none, because a sum on the way may be out of range.
 
 use super::{Statistic, operands};
 use crate::error::{Code, Result, SqlState, fail, fail_with};
@@ -37,8 +37,8 @@ fn out_of_range<T>() -> Result<T> {
     )
 }
 
-/// The number `v` as DECFLOAT: an exact one rounded to 34 digits, an
-/// approximate one from its binary value.
+/// The number `v` as DECFLOAT. An exact one is rounded to 34 digits, and
+/// an approximate one is taken from its binary value.
 fn decimal(v: &Value) -> Result<DecFloat> {
     let d = if let Value::DecFloat(d) = v {
         Some(*d)
@@ -73,17 +73,17 @@ impl Sums {
         Sums { kind, count: 0, sx: zero, sy: zero, sxs: zero, sys: zero, sxy: zero }
     }
 
-    /// N, SX, SY, SXS, SYS and SXY, judged; none if one is out of range.
+    /// N, SX, SY, SXS, SYS and SXY, judged. None if one is out of range.
     fn judged(&self) -> Option<[DecFloat; 6]> {
         let n = DecFloat::new(self.count, 0, MAX_DECFLOAT_PRECISION)?;
         Some([n, self.sx.within()?, self.sy.within()?, self.sxs.within()?, self.sys.within()?, self.sxy.within()?])
     }
 
-    /// The result, none if null: CORR, REGR_R2, REGR_SLOPE and
-    /// REGR_INTERCEPT, of which one out of range is null too.
+    /// The result of CORR, REGR_R2, REGR_SLOPE or REGR_INTERCEPT, none if
+    /// null. One out of range is null too.
     fn fitted(&self, [n, sx, sy, sxs, sys, sxy]: [DecFloat; 6]) -> Option<DecFloat> {
         let nxx = n.times(sxs)?.minus(sx.times(sx)?)?;
-        // [GR8c x 1, xi 1, xii 1, xiii 1] N × SXS = SX × SX: null.
+        // [GR8c x 1, xi 1, xii 1, xiii 1] Null where N × SXS = SX × SX.
         if !positive(nxx) {
             return None;
         }
@@ -116,11 +116,11 @@ impl Sums {
         }
     }
 
-    /// The result of the others: 22003 if out of range.
+    /// The result of the others, 22003 if out of range.
     fn plain(&self, [n, sx, sy, sxs, sys, sxy]: [DecFloat; 6]) -> Result<Value> {
         let one = DecFloat::new(1, 0, MAX_DECFLOAT_PRECISION);
         let sample = || one.and_then(|one| n.minus(one));
-        // [GR7d ix 2 A, GR8c ix 1] of one value, a sample's is null.
+        // [GR7d ix 2 A, GR8c ix 1] Of one value, a sample's is null.
         if self.count == 1 && matches!(self.kind, Statistic::VarSamp | Statistic::StddevSamp | Statistic::CovarSamp) {
             return Ok(Value::Null);
         }
@@ -131,7 +131,7 @@ impl Sums {
             // than one value.
             Statistic::VarPop => variance(Some(n)),
             Statistic::VarSamp => variance(sample()),
-            // [SR7i, SR7j] the square root of the variance.
+            // [SR7i, SR7j] The square root of the variance.
             Statistic::StddevPop => variance(Some(n)).and_then(square_root),
             Statistic::StddevSamp => variance(sample()).and_then(square_root),
             Statistic::Sxx => deviations(sxs, sx, sx),
@@ -163,9 +163,10 @@ impl Accumulator for Sums {
         Ok(())
     }
 
-    /// [§10.9 GR7d, GR8c] REGR_COUNT N; null of no values; 22003 if a sum
-    /// is out of range [GR3]; of CORR, REGR_R2, REGR_SLOPE and
-    /// REGR_INTERCEPT null if out of range, of the others 22003.
+    /// [§10.9 GR7d, GR8c] REGR_COUNT is N. Each other is null of no values,
+    /// and 22003 if a sum is out of range [GR3]. A result out of range is
+    /// null of CORR, REGR_R2, REGR_SLOPE and REGR_INTERCEPT, and 22003 of
+    /// the others.
     fn finish(&self) -> Result<Value> {
         if self.kind == Statistic::Count {
             return Ok(Value::Exact(Decimal::new(self.count, 0)));

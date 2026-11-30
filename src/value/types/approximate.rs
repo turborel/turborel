@@ -1,9 +1,11 @@
-//! [X3.135-1986 §5.5] FLOAT(precision), REAL and DOUBLE PRECISION: IEEE
-//! binary floating point, single for a precision up to REAL's, else double.
+//! [X3.135-1986 §5.5] FLOAT(precision), REAL and DOUBLE PRECISION. They are
+//! IEEE binary floating point, single for a precision up to REAL's, else
+//! double.
 //!
-//! Its record bytes are its IEEE-754 bits, little-endian; its key the bits,
-//! all inverted if negative, else the sign bit set, big-endian, so the bytes
-//! order as the numbers do, -0.0 as 0.0, which SQL compares equal.
+//! Its record bytes are its IEEE-754 bits, little-endian. Its key is the
+//! bits, all inverted if negative, else with the sign bit set, big-endian.
+//! So the bytes order as the numbers do, and -0.0 is keyed as 0.0, which
+//! SQL compares equal.
 
 use std::cmp::Ordering;
 
@@ -22,7 +24,8 @@ pub struct Approximate;
 /// The one value of it.
 pub static APPROXIMATE: Approximate = Approximate;
 
-/// [§21.3.5 Description 3] The radix of its precision: binary digits.
+/// [ISO/IEC 9075:1992 §21.3.5 Description 3] The radix of its precision,
+/// binary digits.
 const BINARY_RADIX: u32 = 2;
 
 /// The precision of `t`, an approximate numeric type.
@@ -54,7 +57,7 @@ impl SqlType for Approximate {
         "FLOAT"
     }
 
-    /// As written: REAL, DOUBLE PRECISION, else FLOAT(p).
+    /// As written, REAL, DOUBLE PRECISION, else FLOAT(p).
     fn written(&self, t: &DataType) -> String {
         match spelling(t) {
             Spelled::Real => "REAL".to_owned(),
@@ -65,9 +68,10 @@ impl SqlType for Approximate {
         }
     }
 
-    /// [X3.135-1986 §4.2] Numbers are comparable, exact and approximate.
+    /// [X3.135-1986 §4.2, ISO/IEC 9075-2:2023 §4.5.1] Any two numbers are
+    /// comparable, exact, approximate or decimal floating-point.
     fn comparable(&self, other: &DataType) -> bool {
-        matches!(other, DataType::Exact { .. } | DataType::Approximate { .. })
+        other.is_numeric()
     }
 
     fn compare(&self, a: &Value, b: &Value) -> Option<Ordering> {
@@ -78,9 +82,9 @@ impl SqlType for Approximate {
         number_bucket(v)
     }
 
-    /// [ISO/IEC 9075:1992 §9.2 GR3k] A number approximated in the type: a
-    /// REAL's rounded to single precision [X3.135-1986 §8.7 GR7d]; one past
-    /// its range none [ISO/IEC 9075-2:2023 §9.2 GR3b xv 3].
+    /// [ISO/IEC 9075:1992 §9.2 GR3k] A number approximated in the type. A
+    /// REAL's is rounded to single precision [X3.135-1986 §8.7 GR7d]. One
+    /// past its range has none [ISO/IEC 9075-2:2023 §9.2 GR3b xv 3].
     fn assign(&self, v: Value, t: &DataType, rule: &str) -> Result<Value> {
         match v.as_f64() {
             Some(x) => approximated(&v, x, t, &assignment_rule(rule, "ISO/IEC 9075-2:2023 §9.2 GR3b xv 3")),
@@ -89,7 +93,7 @@ impl SqlType for Approximate {
     }
 
     /// [ISO/IEC 9075:1992 §6.10 GR4] A string's `<signed numeric literal>`,
-    /// its spaces trimmed, cast \[GR4b\]; a number approximated \[GR4a\].
+    /// its spaces trimmed, cast \[GR4b\], and a number approximated \[GR4a\].
     fn cast(&self, v: Value, t: &DataType) -> Result<Value> {
         match v {
             Value::Null => Ok(Value::Null),
@@ -184,8 +188,36 @@ impl SqlType for Approximate {
         Ok(Value::Approx(f64::from_bits(if ordered & SIGN == 0 { !ordered } else { ordered ^ SIGN })))
     }
 
-    /// Itself: every approximate value is one of the column's.
+    /// Itself, since every approximate value is one of the column's. Of
+    /// an exact or DECFLOAT number, the greatest `f64` not above it, which
+    /// is its nearest or the one before that.
     fn anchor(&self, v: &Value, _: &DataType) -> Option<(Value, bool)> {
-        if let Value::Approx(_) = v { Some((v.clone(), true)) } else { None }
+        let nearest = match v {
+            Value::Approx(_) => return Some((v.clone(), true)),
+            Value::Exact(d) => d.nearest(),
+            Value::DecFloat(d) => d.to_f64(),
+            Value::Null
+            | Value::Char(_)
+            | Value::Binary(_)
+            | Value::Lob(_)
+            | Value::Bool(_)
+            | Value::Datetime(_)
+            | Value::Interval(_)
+            | Value::Array(_)
+            | Value::Multiset(_)
+            | Value::Structured(_)
+            | Value::Reference(_)
+            | Value::Row(_)
+            | Value::Json(_)
+            | Value::Extension(_)
+            | Value::Xml(_) => return None,
+        };
+        // Past the range of f64 the nearest is infinite, and the value is
+        // below positive infinity, above negative.
+        Some(match compare_numbers(v, &Value::Approx(nearest))? {
+            Ordering::Equal => (Value::Approx(nearest), true),
+            Ordering::Less => (Value::Approx(nearest.next_down()), false),
+            Ordering::Greater => (Value::Approx(nearest), false),
+        })
     }
 }

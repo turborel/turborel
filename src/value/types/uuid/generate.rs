@@ -1,13 +1,14 @@
-//! \[EXTENSION\] The functions that make UUIDs: UUID_V4(), a random UUID
-//! of RFC 9562 version 4 (RULES.md D182), and UUID_V7(), a time-ordered
-//! UUID of version 7 from the database's clock (RULES.md D183).
+//! \[EXTENSION\] The functions that make UUIDs. UUID_V4() makes a random
+//! UUID of RFC 9562 version 4 (RULES.md D182). UUID_V7() makes a
+//! time-ordered UUID of version 7 from the database's clock (RULES.md
+//! D183).
 //!
-//! Random bits come from the keys of the standard library's `RandomState`,
-//! which it draws from the system once a thread and then steps by one for
-//! each state made. A fresh state's SipHash of a word index is a random
+//! Random bits come from the keys of the standard library's `RandomState`.
+//! It draws them from the system once a thread and then steps them by one
+//! for each state made. A fresh state's SipHash of a word index is a random
 //! word, so the core needs no dependency, no unsafe code and no code of
 //! one operating system's. The words are unpredictable to one who does not
-//! know the keys, though no cryptographic generator's.
+//! know the keys, though they are not a cryptographic generator's.
 //!
 //! Each call makes its own value, so each row gets one, and none is folded
 //! into a constant. A version 7 UUID never sorts before the last one its
@@ -46,8 +47,8 @@ const RAND_B_BITS: u32 = 62;
 /// [RFC 9562 §5.7] The bits of `rand_a`, between the version and the
 /// variant.
 const RAND_A_BITS: u32 = 12;
-/// [RFC 9562 §5.7] Where `rand_a` sits, from the low bit: above `rand_b`
-/// and the two bits of the variant.
+/// [RFC 9562 §5.7] Where `rand_a` sits, from the low bit. It is above
+/// `rand_b` and the two bits of the variant.
 const RAND_A_SHIFT: u32 = 64;
 /// The random bits of a version 7 UUID, `rand_a` and `rand_b`.
 const RANDOM_BITS: u32 = RAND_A_BITS + RAND_B_BITS;
@@ -78,7 +79,7 @@ fn low(bits: u128, n: u32) -> u128 {
     bits & 1_u128.checked_shl(n).map_or(u128::MAX, |b| b.wrapping_sub(1))
 }
 
-/// `bits` moved `by` places up, what passes the top dropped.
+/// `bits` moved `by` places up, with what passes the top dropped.
 fn shifted(bits: u128, by: u32) -> u128 {
     bits.checked_shl(by).unwrap_or(0)
 }
@@ -101,13 +102,13 @@ fn random_bits() -> u128 {
     u128::from_be_bytes(octets)
 }
 
-/// [RFC 9562 §5.4] The version 4 UUID of the random `bits`: its version
-/// and variant set, its other 122 bits those of `bits`.
+/// [RFC 9562 §5.4] The version 4 UUID of the random `bits`. Its version
+/// and variant are set, and its other 122 bits are those of `bits`.
 pub fn random_uuid(bits: u128) -> [u8; UUID_OCTETS] {
     marked(bits, VERSION_RANDOM).to_be_bytes()
 }
 
-/// [RFC 9562 §5.7] The version 7 UUID of `payload`: its 48 bits of time,
+/// [RFC 9562 §5.7] The version 7 UUID of `payload`, its 48 bits of time
 /// then its 74 random bits, laid out with the version and variant
 /// between them.
 pub fn ordered_uuid(payload: u128) -> [u8; UUID_OCTETS] {
@@ -118,9 +119,10 @@ pub fn ordered_uuid(payload: u128) -> [u8; UUID_OCTETS] {
 }
 
 /// [RFC 9562 §6.2] The payload after `last` at `unix_micros`, of the random
-/// `bits`: the milliseconds of that instant, then the low 74 of `bits`;
-/// but if that does not exceed `last`, `last` plus one, its random bits
-/// then a counter (§6.2 method 2), so each exceeds the one before.
+/// `bits`. It is the milliseconds of that instant, then the low 74 of
+/// `bits`. If that does not exceed `last`, it is `last` plus one, its
+/// random bits used as a counter (§6.2 method 2). So each exceeds the one
+/// before.
 pub fn next_payload(last: u128, unix_micros: i64, bits: u128) -> u128 {
     let millis = u128::try_from(unix_micros.checked_div(MICROS_PER_MILLI).unwrap_or(0)).unwrap_or(0);
     let fresh = shifted(low(millis, TIME_BITS), RANDOM_BITS) | low(bits, RANDOM_BITS);
@@ -177,8 +179,8 @@ impl ScalarFunction for UuidV7 {
     fn return_type(&self, args: &[DataType]) -> Result<DataType> {
         if args.is_empty() { Ok(UuidType::data_type()) } else { Err(no_arguments(UUID_V7)) }
     }
-    /// Where no database runs the call: the system's clock, and an order
-    /// of its own.
+    /// Where no database runs the call, it takes the system's clock and an
+    /// order of its own.
     fn call(&self, _: &[Value]) -> Result<Value> {
         use crate::clock::Clock;
         Ordered::default().next(crate::clock::SystemClock.now()).map(uuid_value)
@@ -198,6 +200,6 @@ impl ScalarFunction for UuidV7 {
     }
 }
 
-// Unit tests: the UUIDs made, their bits and order (RULES.md R-TEST-1).
+// Unit tests of the UUIDs made, their bits and order (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

@@ -1,7 +1,7 @@
-//! Unit tests of WIDTH_BUCKET's General Rules (RULES.md R-TEST-1, R-TEST-8):
-//! every bucket against a brute force of GR17, of exact, approximate and
-//! decimal floating-point operands, rising and falling; the product found
-//! without forming it; the failures.
+//! Unit tests of WIDTH_BUCKET's General Rules (RULES.md R-TEST-1, R-TEST-8).
+//! They check every bucket against a brute force of GR17, of exact,
+//! approximate and decimal floating-point operands, rising and falling.
+//! They check too the product found without forming it, and the failures.
 
 use super::*;
 use crate::value::DOUBLE_PRECISION;
@@ -29,8 +29,8 @@ fn shown(r: Result<Value>) -> String {
     r.map_or_else(|e| format!("{:?}", e.state), |v| v.to_string())
 }
 
-/// GR17 by brute force, of tenths: the operand `o`, the bounds `b1` and
-/// `b2`, `wbc` buckets; each bucket's lower edge found by stepping.
+/// GR17 by brute force, of tenths, of the operand `o`, the bounds `b1` and
+/// `b2`, and `wbc` buckets. Each bucket's lower edge is found by stepping.
 fn brute(o: i128, (b1, b2): (i128, i128), wbc: i128) -> i128 {
     let rising = b1 < b2;
     let (before, past) = if rising { (o < b1, o >= b2) } else { (o > b1, o <= b2) };
@@ -50,15 +50,16 @@ fn brute(o: i128, (b1, b2): (i128, i128), wbc: i128) -> i128 {
     k.checked_add(1).unwrap()
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.31 GR17d, GR17e] each operand from
-/// below bound 1 to past bound 2, by tenths, of bounds rising and falling
-/// and counts 1 to 7, gives the bucket a brute force of GR17 gives, exact,
-/// approximate and decimal floating-point alike: 0 before bound 1, WBC+1
-/// at or past bound 2, and floor(WBC × distance / width) + 1 inside.
+/// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR17d, GR17e] each
+/// operand from below bound 1 to past bound 2, by tenths, of bounds rising
+/// and falling and counts 1 to 7, gives the bucket a brute force of GR17
+/// gives. That holds of exact, approximate and decimal floating-point
+/// operands alike. The bucket is 0 before bound 1, WBC+1 at or past bound
+/// 2, and floor(WBC × distance / width) + 1 inside.
 ///
-/// Decision (GR17d i, ii; GR17e i, ii): before bound 1, at or past bound 2,
-/// or neither, each reached in each direction, the edges themselves
-/// included.
+/// Decision (GR17d i and ii, GR17e i and ii). Before bound 1, at or past
+/// bound 2, and neither are each reached in each direction, the edges
+/// themselves included.
 #[test]
 fn buckets_are_general_rule_17_6_31() {
     let f = bound(INTEGER);
@@ -78,10 +79,11 @@ fn buckets_are_general_rule_17_6_31() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.31 GR17d iii] of exact operands the
-/// bucket is found exactly though WBC × distance is past 128 bits: the
-/// greatest count, the widest range, operands a unit and a least unit below
-/// bound 2 in the last bucket, one a unit past bound 1 in the first.
+/// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR17d iii]; [DESIGN] of exact
+/// operands the bucket is found exactly though WBC × distance is past 128
+/// bits. The test takes the greatest count and the widest range. Operands
+/// a unit and a least unit below bound 2 are in the last bucket, and one a
+/// unit past bound 1 is in the first.
 #[test]
 fn exact_buckets_need_no_wide_product_6_31() {
     let f = bound(INTEGER);
@@ -101,14 +103,13 @@ fn exact_buckets_need_no_wide_product_6_31() {
     assert_eq!(product_over(3, 5, 4), None, "a part less than the whole");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.31 GR17a, GR17b, GR17c, GR17d ii]
-/// a null operand gives null whatever the others; a count of 0 or below,
-/// or equal bounds, raise 2201G; WBC+1 past the count's type, INTEGER of
-/// 10 digits, raises 22003,
-/// though WBC itself fits.
+/// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR17a, GR17b, GR17c,
+/// GR17d ii] a null operand gives null whatever the others. A count of 0
+/// or below, or equal bounds, raise 2201G. WBC+1 past the count's type,
+/// INTEGER of 10 digits, raises 22003, though WBC itself fits.
 ///
-/// Decision (GR17b, GR17c): the count above 0 or not, the bounds equal or
-/// not, each changing the outcome alone.
+/// Decision (GR17b, GR17c). The count above 0 or not, and the bounds equal
+/// or not, each change the outcome alone.
 #[test]
 fn failures_and_nulls_6_31() {
     let f = bound(INTEGER);
@@ -130,10 +131,11 @@ fn failures_and_nulls_6_31() {
     assert_eq!(shown(bound(COUNTED).call(&[exact(5, 0), exact(0, 0), exact(2, 0), top])), "10000000000");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.31 SR21] the count is exact of scale
-/// 0, each operand a number, SQLCODE -103 if not; the result is of the
-/// count's type; a `?` count NUMERIC(18, 0), a `?` operand or bound of the
-/// first other operand or bound not one, none if each is.
+/// Verifies: [ISO/IEC 9075-2:2023 §6.31 SR21] the count is exact of scale
+/// 0, and each operand a number, SQLCODE -103 if not. The result is of the
+/// count's type. \[EXTENSION\] A `?` count is NUMERIC(18, 0), and a `?`
+/// operand or bound of the first other operand or bound not one. None is
+/// given if each is one.
 #[test]
 fn types_are_syntax_rule_21_6_31() {
     let f = WidthBucket::default();
@@ -148,4 +150,17 @@ fn types_are_syntax_rule_21_6_31() {
     assert_eq!(f.parameter_type(0, &known), Some(ParameterType::Of(money)));
     assert_eq!(f.parameter_type(1, &known), Some(ParameterType::Of(INTEGER)));
     assert_eq!(f.parameter_type(0, &[None, None, None, Some(INTEGER)]), None);
+}
+
+/// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR17d iii] exact operands whose
+/// digits at one scale are past 128 bits give no bucket, 22003, and the
+/// message says the operands need more digits, not that WBC+1 is past the
+/// count's type. Regression test (R-TEST-7) of that failure given the
+/// reason of GR17d ii.
+#[test]
+fn operands_too_wide_to_compute_say_so_6_31() {
+    let f = bound(INTEGER);
+    let e = f.call(&[exact(1, 37), exact(0, 0), exact(100_000_000_000_000_000_000, 0), exact(4, 0)]).unwrap_err();
+    assert_eq!(e.state, Some(SqlState::NUMERIC_VALUE_OUT_OF_RANGE));
+    assert!(e.to_string().contains("need more digits") && !e.to_string().contains("count plus 1"), "{e}");
 }

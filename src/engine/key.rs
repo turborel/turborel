@@ -189,9 +189,10 @@ pub struct Anchor {
 
 /// \[DESIGN\] The anchor of `value` among the keys of a column of
 /// `data_type`, as the module's documentation describes. It is the key of
-/// `value` if it is of the column's type. An exact number is rounded down
-/// at the column's scale, within the bits its column's keys hold. A string
-/// is cut to the column's length. None for NULL or a value of another kind,
+/// `value` if it is of the column's type. A number is rounded down at the
+/// column's scale, within the bits its column's keys hold, or to the
+/// greatest approximate or DECFLOAT value not above it. A string is cut to
+/// the column's length. None for NULL or a value of another kind,
 /// which every key must be compared with.
 pub fn anchor(value: &Value, data_type: &DataType) -> Option<Anchor> {
     let mut key = Vec::with_capacity(ANCHOR_BYTES);
@@ -233,7 +234,7 @@ mod tests {
     use crate::value::Spelled;
     use crate::value::datetime::{Field, Moment};
     use crate::value::interval::{Interval, Qualifier};
-    use crate::value::{Binary, Datetime, Decimal, compare};
+    use crate::value::{Binary, Datetime, DecFloat, Decimal, MAX_DECFLOAT_PRECISION, compare};
 
     fn key(values: &[Value], types: &[DataType]) -> Vec<u8> {
         let mut out = Vec::new();
@@ -393,19 +394,9 @@ mod tests {
     /// NULL and values of another kind have none.
     #[test]
     fn anchors_order_keys_as_their_values() {
-        let check = |data_type: &DataType, keys: &[Value], probes: &[Value]| {
-            for (k, probe) in probes.iter().flat_map(|p| keys.iter().map(move |k| (k, p))) {
-                let at = anchor(probe, data_type).unwrap();
-                let bytes = key(std::slice::from_ref(k), std::slice::from_ref(data_type));
-                // Only an inexact anchor's own key may compare otherwise.
-                if bytes != at.key || at.exact {
-                    assert_eq!(bytes.cmp(&at.key), compare(k, probe).unwrap(), "{k:?} against {probe:?}");
-                }
-            }
-        };
         let money = DataType::Exact { precision: 9, scale: 2, spelled: Spelled::Numeric };
         let keys: Vec<Value> = [-1_001, -1_000, -999, -1, 0, 1, 155, 156, 1_000].map(|u| exact(u, 2)).to_vec();
-        check(
+        check_anchors(
             &money,
             &keys,
             &[
@@ -425,17 +416,92 @@ mod tests {
         assert_eq!((exactness(&exact(15_500, 4), &money), exactness(&exact(15_501, 4), &money)), (Some(true), Some(false)));
         let short = DataType::character(3);
         let words: Vec<Value> = ["ab", "abc", "abd", "b"].map(|s| Value::Char(s.into())).to_vec();
-        check(&short, &words, &["abcd", "abc   ", "aaaa", "zzzz", "ab", "abc"].map(|s| Value::Char(s.into())));
+        check_anchors(&short, &words, &["abcd", "abc   ", "aaaa", "zzzz", "ab", "abc"].map(|s| Value::Char(s.into())));
         let real = DataType::Approximate { precision: 53, spelled: Spelled::Float };
         assert_eq!(
             anchor(&Value::Approx(1.5), &real),
             Some(Anchor { key: key(&[Value::Approx(1.5)], std::slice::from_ref(&real)), exact: true })
         );
         for (value, data_type) in
-            [(Value::Null, &money), (Value::Approx(1.0), &money), (exact(1, 0), &short), (Value::Char("a".into()), &money)]
+            [(Value::Null, &money), (Value::Approx(f64::NAN), &money), (exact(1, 0), &short), (Value::Char("a".into()), &money)]
         {
             assert_eq!(anchor(&value, data_type), None, "{value:?}");
         }
+    }
+
+    /// 10^34 - 1, the greatest coefficient of DECFLOAT(34), and the one
+    /// before it.
+    const NINES: i128 = 9_999_999_999_999_999_999_999_999_999_999_999;
+    const NINES_LESS_ONE: i128 = 9_999_999_999_999_999_999_999_999_999_999_998;
+    /// 10^38 - 1, the greatest exact number of 38 digits.
+    const MOST: i128 = 99_999_999_999_999_999_999_999_999_999_999_999_999;
+
+    /// Checks that every key of `keys`, of a column of `data_type`, other
+    /// than an inexact anchor's own compares with each of `probes` as with
+    /// the probe's anchor.
+    fn check_anchors(data_type: &DataType, keys: &[Value], probes: &[Value]) {
+        for (k, probe) in probes.iter().flat_map(|p| keys.iter().map(move |k| (k, p))) {
+            let at = anchor(probe, data_type).unwrap();
+            let bytes = key(std::slice::from_ref(k), std::slice::from_ref(data_type));
+            // Only an inexact anchor's own key may compare otherwise.
+            if bytes != at.key || at.exact {
+                assert_eq!(bytes.cmp(&at.key), compare(k, probe).unwrap(), "{k:?} against {probe:?}");
+            }
+        }
+    }
+
+    /// Verifies: [X3.135-1986 §5.11 GR4]; [DESIGN] RULES.md D31, anchors
+    /// across kinds of number. An approximate number among exact keys is
+    /// anchored at its exact value rounded down, an exact or DECFLOAT one
+    /// among approximate keys at the greatest `f64` not above it, and an
+    /// exact number of more digits than DECFLOAT holds among DECFLOAT keys
+    /// at its floor, each inexact unless the value is the anchor's. A
+    /// regression test: these had no anchor, or of DECFLOAT one rounded to
+    /// nearest and called exact, which compared a 38-digit number equal to
+    /// the DECFLOAT value it rounds to.
+    #[test]
+    fn anchors_cross_kinds_of_number() {
+        let money = DataType::Exact { precision: 9, scale: 2, spelled: Spelled::Numeric };
+        let keys: Vec<Value> = [-1_001, -156, -155, -1, 0, 1, 150, 154, 155, 156, 1_000].map(|u| exact(u, 2)).to_vec();
+        let approximate = [
+            1.555_f64,
+            -1.555_f64,
+            1.55_f64,
+            -1.55_f64,
+            1.5_f64,
+            0.0_f64,
+            -0.0_f64,
+            1e300_f64,
+            -1e300_f64,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        check_anchors(&money, &keys, &approximate.map(Value::Approx));
+        let exactness = |value: &Value, data_type: &DataType| anchor(value, data_type).map(|a| a.exact);
+        assert_eq!((exactness(&Value::Approx(1.5), &money), exactness(&Value::Approx(1.55), &money)), (Some(true), Some(false)));
+        let double = DataType::Approximate { precision: 53, spelled: Spelled::Float };
+        let floats = [-1e300_f64, -1.0_f64, 0.0_f64, 0.1_f64, 0.3_f64, 1.0_f64, 1e300_f64, f64::MAX, f64::INFINITY].map(Value::Approx);
+        let huge = |sign: i128| Value::DecFloat(DecFloat::new(sign, 400, MAX_DECFLOAT_PRECISION).unwrap());
+        let numbers = [
+            exact(1, 1),
+            exact(3, 1),
+            exact(-1, 0),
+            exact(1, 0),
+            exact(i128::MAX, 0),
+            exact(i128::MIN, 0),
+            exact(1, 38),
+            huge(1),
+            huge(-1),
+        ];
+        check_anchors(&double, &floats, &numbers);
+        assert_eq!((exactness(&exact(1, 0), &double), exactness(&exact(1, 1), &double)), (Some(true), Some(false)));
+        let decfloat = DataType::DecFloat { precision: MAX_DECFLOAT_PRECISION };
+        let d = |c: i128, e: i64| Value::DecFloat(DecFloat::new(c, e, MAX_DECFLOAT_PRECISION).unwrap());
+        let wide = [d(-1, 38), d(-NINES, 4), d(NINES_LESS_ONE, 4), d(NINES, 4), d(1, 38), d(1, 0)];
+        check_anchors(&decfloat, &wide, &[exact(MOST, 0), exact(-MOST, 0), exact(MOST, 4)]);
+        assert_eq!(compare(&d(1, 38), &exact(MOST, 0)), Some(Ordering::Greater), "38 digits are not rounded to 34");
+        assert_eq!(compare(&exact(MOST, 0), &d(NINES, 4)), Some(Ordering::Greater));
+        assert_eq!(exactness(&exact(MOST, 0), &decfloat), Some(false));
     }
 
     /// Verifies: [DESIGN] RULES.md D956. An integer of an integer column

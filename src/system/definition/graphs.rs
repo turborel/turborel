@@ -1,22 +1,25 @@
 //! \[EXTENSION\] The Definition Schema's base tables of property graphs
-//! (RULES.md D140, §20 of the property graph implementation
-//! standard): PROPERTY_GRAPHS, of each graph descriptor, its definition
-//! text as `GraphDesc::definition` writes it; PG_ELEMENT_TABLES, of each
-//! element table; PG_LABELS, of each label of one; PG_PROPERTIES, of each
-//! property of a label; PG_KEY_COLUMNS, of each column of an element
-//! table's key; PG_EDGE_ENDPOINTS, of each pair of columns that joins an
-//! edge to its source or destination; and PROPERTY_GRAPH_PRIVILEGES, of
-//! each SELECT on a graph, its owner's of the grantor "_SYSTEM" found from
-//! what it reads. The views of graphs read them
-//! (`system/information/graphs.rs`).
+//! (RULES.md D140, §20 of the property graph implementation standard). The
+//! views of graphs read them (`system/information/graphs.rs`).
+//!
+//! * PROPERTY_GRAPHS has a row of each graph descriptor, with its
+//!   definition text as `GraphDesc::definition` writes it.
+//! * PG_ELEMENT_TABLES has a row of each element table.
+//! * PG_LABELS has a row of each label of one.
+//! * PG_PROPERTIES has a row of each property of a label.
+//! * PG_KEY_COLUMNS has a row of each column of an element table's key.
+//! * PG_EDGE_ENDPOINTS has a row of each pair of columns that joins an edge
+//!   to its source or destination.
+//! * PROPERTY_GRAPH_PRIVILEGES has a row of each SELECT on a graph. The
+//!   owner's, of the grantor "_SYSTEM", is found from what the graph reads.
 
 use std::sync::Arc;
 
-use super::privileges::PUBLIC;
+use super::privileges::privilege_rows;
 use super::{Columns, defined, ids, long};
 use crate::catalog::{ColumnDesc, ElementKind, ElementTableDesc, EndpointDesc, GraphDesc, GraphMode, owner_of, sole};
 use crate::storage::Row;
-use crate::system::{Rows, SYSTEM_GRANTOR, Seen, SystemTable, catalog_name, number, text, yes};
+use crate::system::{Rows, Seen, SystemTable, catalog_name, holders, number, text, yes};
 use crate::value::Value;
 
 /// The tables.
@@ -32,8 +35,9 @@ pub(super) fn tables() -> Vec<Arc<dyn SystemTable>> {
     ]
 }
 
-/// Each element table of each graph, with its graph's catalog, schema and
-/// name before the rest of its row, `of` gives.
+/// The rows of each element table of each graph. Each begins with its
+/// graph's catalog, schema and name and its alias. The rest of it is what
+/// `of` gives.
 fn each_element(seen: &Seen<'_>, of: &dyn Fn(&GraphDesc, &ElementTableDesc) -> Vec<Vec<Value>>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let mut rows = Vec::new();
@@ -59,8 +63,9 @@ fn graphs_columns() -> Vec<ColumnDesc> {
         .done()
 }
 
-/// Each graph: its mode, whether WITH INVOKER RIGHTS, whether valid, and
-/// its definition, null if longer than CHARACTER_DATA holds.
+/// Each graph, with its mode, whether it is WITH INVOKER RIGHTS, whether it
+/// is valid, and its definition. The definition is null if longer than
+/// CHARACTER_DATA holds.
 fn graphs(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let row = |g: &GraphDesc| {
@@ -90,9 +95,9 @@ fn elements_columns() -> Vec<ColumnDesc> {
         .done()
 }
 
-/// Each element table: VERTEX or EDGE, its table, its place among its
-/// graph's of its kind, whether its edges are undirected, and of one of a
-/// query's rows, the query in place of a table [GS §11.3].
+/// Each element table, as VERTEX or EDGE, with its table, its place among
+/// its graph's of its kind, and whether its edges are undirected. One of a
+/// query's rows has the query in place of a table [GS §11.3].
 fn elements(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     each_element(seen, &|g, e| {
@@ -131,8 +136,9 @@ fn properties_columns() -> Vec<ColumnDesc> {
         .done()
 }
 
-/// Each property of each label, in order: its expression, null if longer
-/// than CHARACTER_DATA holds, and its declared type.
+/// Each property of each label, in order, with its expression and its
+/// declared type. The expression is null if longer than CHARACTER_DATA
+/// holds.
 fn properties(seen: &Seen<'_>) -> Vec<Row> {
     each_element(seen, &|_, e| {
         let mut rows = Vec::new();
@@ -203,18 +209,15 @@ fn privileges_columns() -> Vec<ColumnDesc> {
         .done()
 }
 
-/// Each SELECT on each graph: its owner's first, then those granted.
+/// Each SELECT on each graph. Its owner's comes first, then those granted.
 fn privileges(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let all = &*seen.state.catalog;
     let mut rows = Vec::new();
     for g in all.graphs() {
         let owner = owner_of(all, &g.name.auth);
-        let row = |grantor: &str, grantee: &str, grantable: bool| {
-            [vec![text(grantor), text(grantee)], ids(&catalog, &g.name).to_vec(), vec![text("SELECT"), yes(grantable)]].concat()
-        };
-        rows.push(row(SYSTEM_GRANTOR, owner, g.select_of(all, sole(all, owner)).1));
-        rows.extend(g.select.iter().map(|u| row(&u.grantor, u.grantee.as_deref().unwrap_or(PUBLIC), u.grantable)));
+        let held = holders(Some((owner, g.select_of(all, sole(all, owner)).1)), &g.select);
+        rows.extend(privilege_rows(&catalog, (&g.name, "SELECT"), held));
     }
     rows
 }

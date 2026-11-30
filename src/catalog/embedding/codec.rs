@@ -17,27 +17,16 @@
 
 use super::{Embeddings, ModelDesc, ModelOption, PipelineDesc};
 use crate::bytes::{Put, Reader};
-use crate::catalog::UsageDesc;
-use crate::catalog::codec::{put_name, qualified};
+use crate::catalog::codec::{flag, optional, put_flag, put_name, put_optional, put_usage, qualified, usage};
 use crate::error::{Code, Result, SqlError};
 use crate::vector::{Element, Layout};
 
-/// The count of `n` things, as a u32.
+/// The count of `n` things, as a u32 (`bytes::count_of`). The models and
+/// pipelines are counted before an image is encoded (`Snapshot::sized`),
+/// and a descriptor's own lists are bound as the catalog codec's are, so
+/// none is cut.
 fn count(n: usize) -> u32 {
-    u32::try_from(n).unwrap_or(u32::MAX)
-}
-
-/// A string, or none.
-fn put_optional(out: &mut Vec<u8>, text: Option<&str>) {
-    out.put_u8(u8::from(text.is_some()));
-    if let Some(text) = text {
-        out.put_str(text);
-    }
-}
-
-/// What `put_optional` wrote.
-fn optional(r: &mut Reader<'_>) -> Result<Option<String>> {
-    if r.u8()? == 0 { Ok(None) } else { r.str().map(Some) }
+    crate::bytes::count_of(n)
 }
 
 /// Strings, counted.
@@ -76,7 +65,7 @@ fn put_model(out: &mut Vec<u8>, m: &ModelDesc) {
     put_name(out, &m.name);
     out.put_str(&m.plugin);
     put_optional(out, m.file.as_deref());
-    out.put_u8(u8::from(m.blob.is_some()));
+    put_flag(out, m.blob.is_some());
     if let Some(blob) = &m.blob {
         out.put_bytes(blob);
     }
@@ -84,21 +73,16 @@ fn put_model(out: &mut Vec<u8>, m: &ModelDesc) {
     for o in &m.options {
         out.put_str(&o.name);
         out.put_str(&o.value);
-        out.put_u8(u8::from(o.quoted));
+        put_flag(out, o.quoted);
     }
-    out.put_u8(u8::from(m.version.is_some()));
+    put_flag(out, m.version.is_some());
     if let Some(version) = m.version {
         out.put_u32(version);
     }
     out.put_u32(m.dims);
     out.put_u8(m.element.code());
-    out.put_u8(u8::from(m.layout == Layout::Sparse));
-    out.put_u32(count(m.execute.len()));
-    for u in &m.execute {
-        out.put_str(&u.grantor);
-        put_optional(out, u.grantee.as_deref());
-        out.put_u8(u8::from(u.grantable));
-    }
+    put_flag(out, m.layout == Layout::Sparse);
+    put_usage(out, &m.execute);
 }
 
 fn damaged(what: &str) -> SqlError {
@@ -107,16 +91,13 @@ fn damaged(what: &str) -> SqlError {
 
 fn model(r: &mut Reader<'_>) -> Result<ModelDesc> {
     let (name, plugin, file) = (qualified(r)?, r.str()?, optional(r)?);
-    let blob = if r.u8()? == 0 { None } else { Some(r.bytes()?.to_vec()) };
-    let options =
-        (0..r.u32()?).map(|_| Ok(ModelOption { name: r.str()?, value: r.str()?, quoted: r.u8()? != 0 })).collect::<Result<_>>()?;
-    let version = if r.u8()? == 0 { None } else { Some(r.u32()?) };
+    let blob = if flag(r)? { Some(r.bytes()?.to_vec()) } else { None };
+    let options = (0..r.u32()?).map(|_| Ok(ModelOption { name: r.str()?, value: r.str()?, quoted: flag(r)? })).collect::<Result<_>>()?;
+    let version = if flag(r)? { Some(r.u32()?) } else { None };
     let dims = r.u32()?;
     let element = Element::of_code(r.u8()?).ok_or_else(|| damaged("element format"))?;
-    let layout = if r.u8()? == 0 { Layout::Dense } else { Layout::Sparse };
-    let execute = (0..r.u32()?)
-        .map(|_| Ok(UsageDesc { grantor: r.str()?, grantee: optional(r)?, grantable: r.u8()? != 0 }))
-        .collect::<Result<_>>()?;
+    let layout = if flag(r)? { Layout::Sparse } else { Layout::Dense };
+    let execute = usage(r)?;
     Ok(ModelDesc { name, plugin, file, blob, options, version, dims, element, layout, execute })
 }
 
@@ -129,19 +110,19 @@ fn put_pipeline(out: &mut Vec<u8>, p: &PipelineDesc) {
     put_name(out, &p.model);
     put_name(out, &p.target);
     put_strings(out, &p.columns);
-    out.put_u8(u8::from(p.asynchronous));
+    put_flag(out, p.asynchronous);
 }
 
 fn pipeline(r: &mut Reader<'_>) -> Result<PipelineDesc> {
     let (name, source, keys, text, chunk) = (qualified(r)?, qualified(r)?, strings(r)?, r.str()?, r.str()?);
-    let (model, target, columns, asynchronous) = (qualified(r)?, qualified(r)?, strings(r)?, r.u8()? != 0);
+    let (model, target, columns, asynchronous) = (qualified(r)?, qualified(r)?, strings(r)?, flag(r)?);
     Ok(PipelineDesc { name, source, keys, text, chunk, model, target, columns, asynchronous })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog::QualifiedName;
+    use crate::catalog::{QualifiedName, UsageDesc};
 
     /// Verifies: [EXTENSION] (vector design §12.1, §12.5) Models and
     /// pipelines read back from their bytes exactly as written, every
@@ -192,5 +173,33 @@ mod tests {
         let mut r = Reader::new(&out, "embeddings");
         assert_eq!(embeddings(&mut r).unwrap(), all);
         r.finish().unwrap();
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D25: a model's and a pipeline's flags
+    /// are 0 or 1, so a byte 2 is SQLCODE -916, not read as true.
+    /// Regression test (R-TEST-7): each was read as any nonzero byte.
+    #[test]
+    fn a_flag_of_two_is_corrupt() {
+        let name = QualifiedName { auth: "U".into(), ident: "M".into() };
+        let mut model_bytes = Vec::new();
+        put_name(&mut model_bytes, &name);
+        model_bytes.put_str("HASH_DENSE");
+        model_bytes.put_u8(2);
+        let err = model(&mut Reader::new(&model_bytes, "model")).unwrap_err();
+        assert_eq!(err.code, Code::Corrupt, "a file");
+        let mut pipeline_bytes = Vec::new();
+        for n in [&name, &name] {
+            put_name(&mut pipeline_bytes, n);
+        }
+        put_strings(&mut pipeline_bytes, &[]);
+        pipeline_bytes.put_str("BODY");
+        pipeline_bytes.put_str("BY WORDS MAX 3 OVERLAP 0");
+        for n in [&name, &name] {
+            put_name(&mut pipeline_bytes, n);
+        }
+        put_strings(&mut pipeline_bytes, &[]);
+        pipeline_bytes.put_u8(2);
+        let refused = pipeline(&mut Reader::new(&pipeline_bytes, "pipeline")).unwrap_err();
+        assert_eq!(refused.code, Code::Corrupt, "asynchronous");
     }
 }

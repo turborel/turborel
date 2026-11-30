@@ -1,5 +1,5 @@
-//! \[EXTENSION\] The collations `UNICODE_<LOCALE>`: UNICODE tailored for a
-//! language by CLDR 38's rules for it \[UTS #35 Part 5\], so `UNICODE_SV`
+//! \[EXTENSION\] The collations `UNICODE_<LOCALE>`. Each is UNICODE tailored
+//! for a language by CLDR 38's rules for it \[UTS #35 Part 5\], so `UNICODE_SV`
 //! sorts `å`, `ä` and `ö` after `z`, `UNICODE_ES` puts `ñ` after `n`, and
 //! `UNICODE_EL` puts Greek before Latin.
 //!
@@ -14,10 +14,10 @@
 //! (`reorder.rs`).
 //!
 //! The elements are 64 bits a level, so a key holds three bytes for each
-//! of UNICODE's weights and seven for a tailored one: the upper 32 bits'
-//! lower 16, then a byte that is zero if the lower 32 are, or one and the
-//! lower 32. That orders as the weights do, and no weight begins as the
-//! zero bytes between levels do.
+//! of UNICODE's weights and seven for a tailored one. They are the lower 16
+//! of the upper 32 bits, then a byte that is zero if the lower 32 are, or
+//! one and the lower 32. That orders as the weights do, and no weight
+//! begins as the zero bytes between levels do.
 
 mod build;
 
@@ -50,17 +50,17 @@ const KEYS: &str = "keys 2";
 /// \[UTS #10 §7.3\] The third-level weights of upper case.
 const UPPER: [u16; 6] = [0x0008, 0x0009, 0x000A, 0x000B, 0x000C, 0x001D];
 /// Under `[caseFirst upper]`, the flag that puts a third-level weight not of
-/// upper case after all that are: the top bit of what the key holds of the
-/// upper 32 bits.
+/// upper case after all that are. It is the top bit of what the key holds
+/// of the upper 32 bits.
 const NOT_UPPER: u64 = 1 << 47;
-/// The fourth-level weight of what is not variable \[UTS #10 §4.4\]:
-/// above every variable weight, tailored ones among them, which are below
-/// the digits, and held in three bytes.
+/// The fourth-level weight of what is not variable \[UTS #10 §4.4\]. It
+/// is above every variable weight, tailored ones among them, which are
+/// below the digits, and it is held in three bytes.
 const MAXIMUM: u64 = 0xFFFF << WIDE_SHIFT;
 /// The bits of a weight the key holds first, and the lower 32.
 const HIGH: u64 = 0xFFFF;
 const LOW: u64 = 0xFFFF_FFFF;
-/// What follows a weight's upper bits: none, or the lower.
+/// What follows a weight's upper bits, which is nothing or the lower.
 const NARROW: u8 = 0;
 const WIDE: u8 = 1;
 /// What separates two levels of a key.
@@ -68,8 +68,8 @@ const SEPARATOR: [u8; 2] = [0, 0];
 
 /// Each string a tailoring names and its elements.
 pub(super) type Strings = HashMap<Vec<char>, Vec<Wide>>;
-/// Each string weighed otherwise after a prefix: the prefixes, and the
-/// elements after each.
+/// Each string weighed otherwise after a prefix, with the prefixes and
+/// the elements after each.
 pub(super) type Prefixes<V> = HashMap<Vec<char>, Vec<(Vec<char>, Vec<V>)>>;
 
 /// A collation element of 64-bit weights.
@@ -81,9 +81,10 @@ pub(super) struct Wide {
     upper: bool,
 }
 
-/// What a tailoring weighs a string it does not name by: UNICODE, no
-/// contraction beginning with a character `[suppressContractions]` names
-/// made, its primaries moved as `[reorder]` says.
+/// What a tailoring weighs a string it does not name by. It is UNICODE,
+/// with no contraction made that begins with a character
+/// `[suppressContractions]` names, and its primaries moved as `[reorder]`
+/// says.
 pub(super) struct Base {
     unicode: Unicode,
     suppressed: HashSet<char>,
@@ -103,12 +104,12 @@ impl Base {
     /// \[UTS #10 S2\] The elements of the longest match at `at`, added to
     /// `out`, and where the next starts.
     fn step(&self, chars: &mut Vec<char>, at: usize, out: &mut Vec<Element>) -> usize {
-        match chars.get(at) {
-            Some(c) if self.suppressed.contains(c) => {
+        match chars.get(at).filter(|c| self.suppressed.contains(*c)) {
+            Some(c) => {
                 self.unicode.alone(*c, out);
                 at.saturating_add(1)
             }
-            _ => self.unicode.step(chars, at, out),
+            None => self.unicode.step(chars, at, out),
         }
     }
 
@@ -117,9 +118,9 @@ impl Base {
         self.reorder.as_ref().map_or(p, |r| r.primary(p))
     }
 
-    /// UNICODE's element `e`, its primary moved: not that of the second of
-    /// an implicit weight's two elements, which is ignorable at the second
-    /// level and is read only after the first.
+    /// UNICODE's element `e`, its primary moved. The second of an implicit
+    /// weight's two elements keeps its primary, because it is ignorable at
+    /// the second level and is read only after the first.
     fn moved(&self, e: Element) -> Element {
         let [p, s, t] = e.weights;
         let p = if s == 0 { p } else { self.primary(p) };
@@ -152,9 +153,9 @@ impl Built {
         self.map.keys().chain(self.prefixed.keys()).filter_map(|k| k.first().copied()).collect()
     }
 
-    /// The characters a match made before them may take in or weigh by: of
-    /// the strings the rules name, each after the first, and each of a
-    /// string weighed after a prefix and of its prefixes.
+    /// The characters a match made before them may take in or weigh by.
+    /// They are each character after the first of a string the rules name,
+    /// and each of a string weighed after a prefix and of its prefixes.
     fn continuing(&self) -> HashSet<char> {
         let after_first = self.map.keys().flat_map(|k| k.iter().skip(1));
         let prefixed = self.prefixed.iter().flat_map(|(k, list)| k.iter().chain(list.iter().flat_map(|(p, _)| p.iter())));
@@ -252,11 +253,12 @@ impl Tailored {
         })
     }
 
-    /// Whether a string may be cut before `c`: UNICODE's `Unicode::cut_before`
-    /// allows it, no string the rules name begins with or holds the
-    /// starter `c` begins with, nor weighs by it, and that starter's first
-    /// element, its own whatever follows, has a first-level weight, which
-    /// sets Shifted's state (`levels`) whatever it was before.
+    /// Whether a string may be cut before `c`. UNICODE's
+    /// `Unicode::cut_before` must allow it. No string the rules name may
+    /// begin with the starter `c` begins with, hold it or weigh by it. And
+    /// that starter's first element, its own whatever follows, must have a
+    /// first-level weight, which sets Shifted's state (`levels`) whatever
+    /// it was before.
     fn cuts_before(&self, c: char) -> bool {
         let Made { built, starts, continuing } = self.made();
         let Some(first) = built.base.unicode.cut_before(c) else { return false };
@@ -367,11 +369,10 @@ fn element_weights(elements: &[Wide], upper_first: bool) -> impl Iterator<Item =
             l3 |= NOT_UPPER;
         }
         let ignored = l1 == 0 && *after_variable;
-        let fourth = match (e.variable, l1 == 0, l2 == 0 && l3 == 0) {
+        let fourth = match (e.variable, ignored, l2 == 0 && l3 == 0) {
             (true, _, _) => l1,
-            (false, _, true) => 0,
-            (false, true, false) if ignored => 0,
-            (false, _, false) => MAXIMUM,
+            (false, _, true) | (false, true, false) => 0,
+            (false, false, false) => MAXIMUM,
         };
         let [first, second, third] = if e.variable || ignored { [0; 3] } else { [l1, l2, l3] };
         if e.variable {
@@ -461,13 +462,13 @@ impl Collation for Tailored {
     }
 
     /// \[UTS #10 S3\] The weights `sort_key` holds of `level` under PAD
-    /// NONE, as it holds them, each weight's bytes saying how many follow
-    /// and none beginning as the separator does, so two keys are equal
-    /// exactly when each level's weights are. Under `[backwards 2]` the
-    /// second level is given forward: the key holds the reverse of the
-    /// whole string's, and two sequences' reverses are equal exactly when
-    /// they are, so equality is the same, and forward weights of pieces
-    /// join as those of the whole do.
+    /// NONE, as it holds them. Each weight's bytes say how many follow and
+    /// none begins as the separator does, so two keys are equal exactly
+    /// when each level's weights are. Under `[backwards 2]` the second
+    /// level is given forward. The key holds the reverse of the whole
+    /// string's, and two sequences' reverses are equal exactly when they
+    /// are, so equality is the same. And forward weights of pieces join as
+    /// those of the whole do.
     fn level_weights(&self, text: &str, level: usize, out: &mut Vec<u8>) {
         let built = &self.made().built;
         if level > built.strength {
@@ -479,10 +480,10 @@ impl Collation for Tailored {
         }
     }
 
-    /// The last character of `text` that `cuts_before` allows a cut before:
-    /// the elements of the whole are those of the pieces, joined, and each
-    /// level of them the levels of the pieces, joined, `[caseFirst upper]`
-    /// flagging each element alone.
+    /// The last character of `text` that `cuts_before` allows a cut before.
+    /// There the elements of the whole are those of the pieces, joined, and
+    /// so is each level of them, because `[caseFirst upper]` flags each
+    /// element alone.
     fn safe_cut(&self, text: &str) -> Option<usize> {
         text.char_indices().rev().find(|&(_, c)| self.cuts_before(c)).map(|(at, _)| at)
     }

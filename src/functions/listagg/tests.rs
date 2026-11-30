@@ -1,6 +1,6 @@
-//! Unit tests of LISTAGG's accumulator: what it holds against a whole sort,
-//! each case of GR11g iii, and DISTINCT's copy kept (RULES.md R-TEST-1,
-//! R-TEST-8).
+//! Unit tests of LISTAGG's accumulator. They check what it holds against a
+//! whole sort, each case of GR11g iii, and DISTINCT's copy kept (RULES.md
+//! R-TEST-1, R-TEST-8).
 
 use super::*;
 use crate::value::Decimal;
@@ -41,11 +41,11 @@ fn text(v: Result<Value>) -> String {
     s.to_string()
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR11a, GR11g iii];
-/// [DESIGN] the values let go past MLRT change nothing: of values of
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR11a, GR11g iii];
+/// [DESIGN] the values let go past MLRT change nothing. Of values of
 /// lengths about MLRT's thirds, given in an order apart from their keys,
 /// LR is that of all of them sorted whole, by either direction, WITH and
-/// WITHOUT COUNT; under MLRT, LIR.
+/// WITHOUT COUNT. Under MLRT it is LIR.
 #[test]
 fn what_it_lets_go_changes_nothing() {
     let lengths = [9_000_usize, 12_000, 300, 15_000, 7, 11_000, 0, 20_000];
@@ -75,8 +75,8 @@ fn what_it_lets_go_changes_nothing() {
     );
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR11g i, ii] of ON
-/// OVERFLOW ERROR, values joined of exactly MLRT characters are LIR; one
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR11g i, ii] of ON
+/// OVERFLOW ERROR, values joined of exactly MLRT characters are LIR. One
 /// character more is SQLSTATE 22001, raised as the value that passes it is
 /// given, of no order but its length. Of TRUNCATE, values joined of
 /// exactly MLRT characters are LIR too, none let go.
@@ -95,18 +95,19 @@ fn error_is_raised_once_past_mlrt() {
     assert_eq!(raised.sqlstate().as_str(), "22001");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR11g iii 2)] each
-/// case of LR: WITH COUNT some LIRPi (A II), none (A I) with LIR2 or, past
-/// MLRT, periods; WITHOUT COUNT some (B II), none (B I) with LTFP1 or, past
-/// MLRT, periods. The count's digits narrow the room WITH COUNT leaves: a
-/// value that fits WITHOUT COUNT may not WITH it.
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR11g iii 2)] each
+/// case of LR. WITH COUNT there is some LIRPi (A II), or none (A I) with
+/// LIR2 or, past MLRT, periods. WITHOUT COUNT there is some (B II), or none
+/// (B I) with LTFP1 or, past MLRT, periods. The count's digits narrow the
+/// room WITH COUNT leaves, so a value that fits WITHOUT COUNT may not WITH
+/// it.
 #[test]
 fn each_case_of_truncation() {
     let big = "b".repeat(MOST - 4);
     let values = [big.as_str(), "c", "d"];
-    // LIRP1 is MOST - 4 long: room WITHOUT COUNT of ",..." is MOST - 4.
+    // LIRP1 is MOST - 4 long, and the room WITHOUT COUNT of ",..." is MOST - 4.
     assert_eq!(truncated(&values, 3, ",", &Truncation { filler: "...".into(), count: false }), format!("{big},..."));
-    // WITH COUNT the room is MOST - 4 - 1 - 2: LIRP1 does not fit.
+    // WITH COUNT the room is MOST - 4 - 1 - 2, so LIRP1 does not fit.
     assert_eq!(truncated(&values, 3, ",", &Truncation { filler: "...".into(), count: true }), ",...(3)");
     let small = ["x", "y", "z"];
     assert_eq!(truncated(&small, 3, ",", &Truncation { filler: "...".into(), count: true }), "x,y,...(1)");
@@ -119,13 +120,13 @@ fn each_case_of_truncation() {
     // LIR2 of MOST characters exactly is kept.
     let lir2 = "f".repeat(MOST - 4);
     assert_eq!(truncated(&values, 3, ",", &Truncation { filler: lir2.clone(), count: true }), format!(",{lir2}(3)"));
-    // i < N: of one value, none is taken, however short.
+    // i < N, so of one value none is taken, however short.
     assert_eq!(truncated(&["x"], 1, ",", &Truncation { filler: "...".into(), count: false }), ",...");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR11c] under DISTINCT
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR11c] under DISTINCT
 /// a value given again is counted once, and its copy first in order is
-/// kept, a later one taking an earlier one's place if before it; without
+/// kept, a later one taking an earlier one's place if before it. Without
 /// DISTINCT each is kept.
 #[test]
 fn distinct_keeps_the_first_copy() {

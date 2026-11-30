@@ -1,17 +1,18 @@
 //! [ISO/IEC 9075:1992 §6.1] DATE, TIME(p) and TIMESTAMP(p), each of the
-//! last two WITH TIME ZONE or not: the datetime types, whose values are
-//! `Value::Datetime`, compared by their instants in UTC [§8.2 GR5].
+//! last two WITH TIME ZONE or not. These are the datetime types. Their
+//! values are `Value::Datetime`, compared by their instants in UTC [§8.2
+//! GR5].
 //!
 //! A value's record bytes are its microseconds in UTC, a 64-bit word,
-//! little-endian; of a type WITH TIME ZONE, then its displacement in
-//! minutes, 16 bits. Its key is the microseconds big-endian, the sign bit
-//! flipped, so keys order as instants do; values of one instant in two
-//! displacements share it, as they compare equal.
+//! little-endian. Of a type WITH TIME ZONE, its displacement in minutes
+//! follows, in 16 bits. Its key is the microseconds big-endian with the
+//! sign bit flipped, so keys order as instants do. Values of one instant
+//! in two displacements share a key, as they compare equal.
 //!
-//! CAST to or from one needs what the SQL-session gives: its time zone
-//! displacement, implied by a value of a type without time zone [§6.1
+//! CAST to or from one needs what the SQL-session gives. That is its time
+//! zone displacement, implied by a value of a type without time zone [§6.1
 //! GR5], and the current date [§6.10 GR11c]. The binder gives them
-//! (`cast_at`); `SqlType::cast`, given none, takes UTC and 0001-01-01.
+//! (`cast_at`). `SqlType::cast`, given none, takes UTC and 0001-01-01.
 
 use std::cmp::Ordering;
 
@@ -103,8 +104,8 @@ fn in_range(d: Datetime) -> Result<Value> {
     fail_with(Code::Data, SqlState::INVALID_DATETIME_FORMAT, format!("[ISO/IEC 9075:1992 §6.1 GR6] {d} is not of a year from 0001 to 9999"))
 }
 
-/// `d` shown as the SQL-session shows it: of a type without time zone, in
-/// the session's displacement, `now`'s [§6.1 GR5].
+/// `d` shown as the SQL-session shows it. A value of a type without time
+/// zone is shown in the session's displacement, `now`'s [§6.1 GR5].
 pub fn shown(d: &Datetime, now: Now) -> Datetime {
     if d.zoned || d.moment == Moment::Date { *d } else { Datetime { zone: now.zone, ..*d } }
 }
@@ -113,8 +114,8 @@ pub fn shown(d: &Datetime, now: Now) -> Datetime {
 /// zoned)`, in the SQL-session `now` gives.
 fn convert(d: &Datetime, (moment, precision, zoned): (Moment, u32, bool), now: Now) -> Result<Value> {
     let d = shown(d, now);
-    // [GR10b, c; GR11c, d] its own displacement, of a type WITH TIME
-    // ZONE; else the session's.
+    // [GR10b, c; GR11c, d] Its own displacement, of a type WITH TIME
+    // ZONE, else the session's.
     let zone = if zoned { d.zone } else { now.zone };
     let at = |local: i64| Datetime::of_local(moment, local, zone, zoned, precision);
     let today = Datetime { moment: Moment::Timestamp, utc: now.utc, zone: now.zone, zoned: true, precision: 0 }.days();
@@ -124,12 +125,12 @@ fn convert(d: &Datetime, (moment, precision, zoned): (Moment, u32, bool), now: N
         (Moment::Date, Moment::Date) | (Moment::Timestamp, Moment::Date) => {
             Datetime::of_local(Moment::Date, d.days().saturating_mul(MICROS_PER_DAY), 0, false, 0)
         }
-        // [GR11b] at its midnight, in the session's displacement.
+        // [GR11b] At its midnight, in the session's displacement.
         (Moment::Date, Moment::Timestamp) => {
             Datetime::of_local(moment, d.days().saturating_mul(MICROS_PER_DAY), now.zone, zoned, precision)
         }
         (Moment::Time | Moment::Timestamp, Moment::Time) | (Moment::Timestamp, Moment::Timestamp) => same(),
-        // [GR11c] on CURRENT_DATE.
+        // [GR11c] On CURRENT_DATE.
         (Moment::Time, Moment::Timestamp) => at(today.saturating_mul(MICROS_PER_DAY).saturating_add(d.time_of_day())),
         (Moment::Date, Moment::Time) | (Moment::Time, Moment::Date) => {
             return uncastable(&Value::Datetime(d), &type_of(moment, precision, zoned));
@@ -149,7 +150,8 @@ fn type_of(moment: Moment, precision: u32, zoned: bool) -> DataType {
 
 /// [ISO/IEC 9075:1992 §6.10 GR9a, GR10a, GR11a] The datetime the
 /// character string `s` writes, its spaces trimmed, as a value of `(moment,
-/// precision, zoned)`: of the displacement it writes, else the session's.
+/// precision, zoned)`. It is of the displacement it writes, else the
+/// session's.
 fn of_text(s: &str, (moment, precision, zoned): (Moment, u32, bool), now: Now) -> Result<Value> {
     let Some(w) = parse(moment, s.trim_matches(' ')) else {
         let msg = format!(
@@ -169,11 +171,11 @@ fn of_text(s: &str, (moment, precision, zoned): (Moment, u32, bool), now: Now) -
 ///
 /// SQLSTATE 22018 if a string writes no datetime of the type, 22007 if
 /// the year leaves 0001 to 9999, 22001 if a datetime's literal does not fit
-/// a string type [GR5e iv, GR6e iii]; 22005 if `v` is no value CAST takes
-/// to `t` [SR4].
+/// a string type [GR5e iv, GR6e iii], and 22005 if `v` is no value CAST
+/// takes to `t` [SR4].
 pub fn cast_at(v: Value, t: &DataType, now: Now) -> Result<Value> {
-    if let (Value::Datetime(d), Some(length), Some(fixed)) = (&v, string_length(t), Some(matches!(t, DataType::Character { .. }))) {
-        return as_string(&shown(d, now), length, fixed);
+    if let (Value::Datetime(d), Some(length)) = (&v, string_length(t)) {
+        return as_string(&shown(d, now), length, matches!(t, DataType::Character { .. }));
     }
     let Some(shape) = shape(t) else { return t.kind().cast(v, t) };
     match &v {
@@ -235,8 +237,7 @@ fn word(utc: i64) -> u64 {
     u64::from_be_bytes(utc.to_be_bytes())
 }
 
-/// The nearest `f64` to `n`, as an `i64` holds it: its high and low
-/// halves.
+/// The nearest `f64` to `n`, made of its high and low halves.
 fn approximately(n: i64) -> f64 {
     let (high, low) =
         (i32::try_from(n.checked_shr(32).unwrap_or(0_i64)).unwrap_or(0_i32), u32::try_from(n & 0xFFFF_FFFF_i64).unwrap_or(0_u32));
@@ -282,8 +283,8 @@ impl SqlType for Chronon {
     }
 
     /// [ISO/IEC 9075:1992 §9.2 SR2, GR3l] A datetime of the same fields,
-    /// as the type represents it: its fraction cut to the precision; of a
-    /// type WITH TIME ZONE, of its displacement, implied or its own.
+    /// as the type represents it. Its fraction is cut to the precision. Of
+    /// a type WITH TIME ZONE, it keeps its displacement, implied or its own.
     fn assign(&self, v: Value, t: &DataType, rule: &str) -> Result<Value> {
         let (Some(d), Some((moment, precision, zoned))) = (datetime(&v), shape(t)) else { return unassignable(&v, t, rule) };
         if d.moment != moment {
@@ -292,12 +293,12 @@ impl SqlType for Chronon {
         in_range(Datetime { zoned, ..*d }.truncated(precision))
     }
 
-    /// As `cast_at`, in UTC on 0001-01-01: the binder gives the session's.
+    /// As `cast_at`, in UTC on 0001-01-01. The binder gives the session's.
     fn cast(&self, v: Value, t: &DataType) -> Result<Value> {
         cast_at(v, t, Now::default())
     }
 
-    /// [ISO/IEC 9075:1992 §5.3] `<datetime literal>`: DATE, TIME or
+    /// [ISO/IEC 9075:1992 §5.3] `<datetime literal>`, as DATE, TIME or
     /// TIMESTAMP, then its string.
     fn literal(&self, v: &Value) -> String {
         datetime(v).map_or_else(|| v.to_string(), |d| format!("{} '{d}'", d.key_word()))
@@ -312,13 +313,13 @@ impl SqlType for Chronon {
         datetime(v).map(|d| approximately(d.utc))
     }
 
-    /// [ISO/IEC 9075:1992 §21.3.5] Its fraction's digits; 0 of a DATE.
+    /// [ISO/IEC 9075:1992 §21.3.5] Its fraction's digits, 0 of a DATE.
     fn descriptor(&self, t: &DataType) -> Descriptor {
         Descriptor { datetime_precision: Some(shape(t).map_or(0, |s| s.1)), ..Descriptor::of(self.name()) }
     }
 
     /// Whether it is WITH TIME ZONE, its precision and its displacement,
-    /// then its instant: its fields are its tag's (`value::codec`).
+    /// then its instant. Its fields are its tag's (`value::codec`).
     fn put_value(&self, v: &Value, out: &mut Vec<u8>) {
         let d = datetime(v).copied().unwrap_or_else(|| Datetime::of_local(self.moment, 0, 0, self.zoned, 0));
         out.put_u8(u8::from(d.zoned));
@@ -328,7 +329,12 @@ impl SqlType for Chronon {
     }
 
     fn value(&self, r: &mut Reader<'_>) -> Result<Value> {
-        let (zoned, precision) = (r.u8()? == 1, r.u8()?);
+        let zoned = match r.u8()? {
+            0 => false,
+            1 => true,
+            other => return Err(r.corrupt(&format!("a datetime's time zone flag is {other}, not 0 or 1"))),
+        };
+        let precision = r.u8()?;
         let zone = u16::try_from(r.u32()?).map_err(|_| r.corrupt("a time zone displacement is out of range"))?.cast_signed();
         let utc = i64::from_be_bytes(r.u64()?.to_be_bytes());
         Ok(Value::Datetime(Datetime { moment: self.moment, utc, zone, zoned, precision }))
@@ -349,11 +355,8 @@ impl SqlType for Chronon {
     }
 
     fn encode_record(&self, v: &Value, t: &DataType) -> Result<Vec<u8>> {
-        let d = datetime(v).filter(|d| d.moment == self.moment).ok_or_else(|| mismatch(v, t))?;
-        let mut out = d.utc.to_le_bytes().to_vec();
-        if self.zoned {
-            out.extend_from_slice(&d.zone.to_le_bytes());
-        }
+        let mut out = Vec::new();
+        self.encode_record_into(v, t, &mut out)?;
         Ok(out)
     }
 
@@ -387,15 +390,15 @@ impl SqlType for Chronon {
         Ok(Value::Datetime(Datetime { moment: self.moment, utc, zone: 0, zoned: self.zoned, precision }))
     }
 
-    /// Itself: every instant has a key.
+    /// Itself, since every instant has a key.
     fn anchor(&self, v: &Value, _: &DataType) -> Option<(Value, bool)> {
         datetime(v).filter(|d| d.moment == self.moment).map(|_| (v.clone(), true))
     }
 }
 
 /// [ISO/IEC 9075:1992 §6.8 GR1] `now`'s instant as a value of `moment`, of
-/// `precision`: CURRENT_DATE, CURRENT_TIME or CURRENT_TIMESTAMP, of the
-/// session's displacement.
+/// `precision`. It is CURRENT_DATE, CURRENT_TIME or CURRENT_TIMESTAMP, of
+/// the session's displacement.
 pub fn current(moment: Moment, precision: u32, now: Now) -> Value {
     let instant = Datetime { moment: Moment::Timestamp, utc: now.utc, zone: now.zone, zoned: true, precision: 6 };
     let local = instant.local();
@@ -408,9 +411,9 @@ pub fn current(moment: Moment, precision: u32, now: Now) -> Value {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.43 SR2, SR3] `now`'s instant as a value of
-/// `moment`, a time or a timestamp, WITHOUT TIME ZONE, of `precision`:
-/// LOCALTIME or LOCALTIMESTAMP, CURRENT_TIME or CURRENT_TIMESTAMP CAST
-/// so, its fields those shown in the session's displacement, which it
+/// `moment`, a time or a timestamp, WITHOUT TIME ZONE, of `precision`. It
+/// is LOCALTIME or LOCALTIMESTAMP, CURRENT_TIME or CURRENT_TIMESTAMP CAST
+/// so. Its fields are those shown in the session's displacement, which it
 /// keeps as a datetime without time zone does [§4.7.2].
 pub fn current_local(moment: Moment, precision: u32, now: Now) -> Value {
     let instant = Datetime { moment: Moment::Timestamp, utc: now.utc, zone: now.zone, zoned: true, precision: 6 };
@@ -419,8 +422,9 @@ pub fn current_local(moment: Moment, precision: u32, now: Now) -> Value {
 
 /// [ISO/IEC 9075-2:2023 §4.17.2.3] The highest value of `t`, DATE or a
 /// timestamp type, a system-time period end column's of a current system
-/// row: 9999-12-31, and of a timestamp its last instant of its precision,
-/// at the displacement +00:00 if WITH TIME ZONE; none of another type.
+/// row. It is 9999-12-31, and of a timestamp its last instant of its
+/// precision, at the displacement +00:00 if WITH TIME ZONE. None of
+/// another type.
 pub fn highest(t: &DataType) -> Option<Value> {
     let d = match shape(t)? {
         (Moment::Date, ..) => Datetime::of_local(Moment::Date, LAST_DATE, 0, false, 0),
@@ -432,7 +436,7 @@ pub fn highest(t: &DataType) -> Option<Value> {
     Some(Value::Datetime(d))
 }
 
-// Unit tests: CAST between the datetime types in a session, and the
+// Unit tests of CAST between the datetime types in a session, and of the
 // kinds' bytes (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

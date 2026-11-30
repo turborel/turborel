@@ -16,14 +16,14 @@ use std::hash::{Hash, Hasher};
 use std::ops::Deref;
 use std::sync::Arc;
 
-/// The octets of UTF-8 a string held in the value takes at most: the
-/// octets of a `Value` past its tag, less this form's tag and length, cut
-/// to the two blocks of sixteen that a check of an aligned array reads
+/// The octets of UTF-8 a string held in the value takes at most. They are
+/// the octets of a `Value` past its tag, less this form's tag and length,
+/// cut to the two blocks of sixteen that a check of an aligned array reads
 /// (RULES.md D960).
 pub const INLINE: usize = 32;
 
 /// The octets a string padded is built in on the stack before its one
-/// buffer is made: a CHARACTER of more than `INLINE` and no more than
+/// buffer is made. So a CHARACTER of more than `INLINE` and no more than
 /// this many octets padded takes one allocation.
 const STACKED: usize = 256;
 
@@ -40,7 +40,7 @@ struct Held([u8; INLINE]);
 /// How a string is held.
 #[derive(Clone)]
 enum Form {
-    /// In the value: `len` octets of valid UTF-8, then zeros.
+    /// In the value, as `len` octets of valid UTF-8 and then zeros.
     Inline {
         /// The octets of the string.
         len: u8,
@@ -51,7 +51,7 @@ enum Form {
     Shared(Arc<str>),
 }
 
-/// A character string's value: valid UTF-8, never changed in place.
+/// A character string's value. It is valid UTF-8, never changed in place.
 #[derive(Clone)]
 pub struct CharString(Form);
 
@@ -84,8 +84,8 @@ impl CharString {
     }
 
     /// Its text. Of a string held in the value, the whole array is shown
-    /// to be UTF-8 first: its zeros are, so it is exactly when the string
-    /// is, and the string ends a character, as it is one.
+    /// to be UTF-8 first. Its zeros are UTF-8, so the array is exactly when
+    /// the string is, and the string then ends a character.
     pub fn as_str(&self) -> &str {
         match &self.0 {
             Form::Inline { len, bytes } => std::str::from_utf8(&bytes.0).ok().and_then(|s| s.get(..usize::from(*len))).unwrap_or_default(),
@@ -118,15 +118,15 @@ impl CharString {
         bytes.get(..kept).unwrap_or_default()
     }
 
-    /// Its characters, counted over its octets: those that begin one.
+    /// Its characters, counted as the octets that begin one.
     pub fn char_count(&self) -> usize {
         self.as_bytes().iter().filter(|&&b| !continues(b)).count()
     }
 
-    /// `text` followed by `pad` spaces [X3.135-1986 §8.7 GR7b]: in the
-    /// value with no allocation if it fits, else built on the stack and
-    /// copied to its buffer, the one allocation, or past `STACKED` octets
-    /// built in a string first.
+    /// `text` followed by `pad` spaces [X3.135-1986 §8.7 GR7b]. It is held
+    /// in the value with no allocation if it fits. Else it is built on the
+    /// stack and copied to its buffer, the one allocation. Past `STACKED`
+    /// octets it is built in a string first.
     pub fn padded(text: &str, pad: usize) -> CharString {
         if pad == 0 {
             return CharString::from(text);
@@ -168,8 +168,20 @@ impl CharString {
 
 /// Whether `octet` continues a character of UTF-8 rather than beginning
 /// one.
-const fn continues(octet: u8) -> bool {
+pub(crate) const fn continues(octet: u8) -> bool {
     octet & CONTINUATION_MASK == CONTINUATION
+}
+
+/// The octets of the UTF-8 character `lead` begins, as its leading ones
+/// say. An octet that begins none, a continuation or no octet of UTF-8,
+/// counts as one.
+pub(crate) const fn utf8_width(lead: u8) -> usize {
+    match lead.leading_ones() {
+        2 => 2,
+        3 => 3,
+        4 => 4,
+        _ => 1,
+    }
 }
 
 /// The two high bits of an octet of UTF-8, which say whether it continues
@@ -178,8 +190,8 @@ const CONTINUATION_MASK: u8 = 0xC0;
 /// Those bits of an octet that continues one.
 const CONTINUATION: u8 = 0x80;
 
-/// `text` followed by `pad` spaces, in a string: one allocation, nothing
-/// formatted.
+/// `text` followed by `pad` spaces, in a string made with one allocation
+/// and nothing formatted.
 fn spaced(text: &str, pad: usize) -> String {
     let mut out = String::with_capacity(text.len().saturating_add(pad));
     out.push_str(text);
@@ -226,7 +238,7 @@ impl fmt::Display for CharString {
     }
 }
 
-/// Equal text is equal whatever the form: by its octets.
+/// Equal text is equal whatever the form, as its octets are.
 impl PartialEq for CharString {
     fn eq(&self, other: &CharString) -> bool {
         self.as_bytes() == other.as_bytes()
