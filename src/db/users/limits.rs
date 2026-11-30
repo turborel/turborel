@@ -27,7 +27,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::{Users, refused};
 use crate::ast::{LimitedResource, SqlStatement, UserLimit};
@@ -190,11 +190,11 @@ impl Database {
 /// run, and the places of the user's share of the workers (RULES.md D1486).
 #[derive(Debug, Default)]
 pub(crate) struct Gauge {
-    statements: Alone<AtomicU32>,
+    statements: Alone<AtomicUsize>,
     workers: Arc<SharedWorkers>,
 }
 
-/// \[EXTENSION\] The gauge of each user a session of has met a limit, by
+/// \[EXTENSION\] The gauge of each user whose limits a session has met, by
 /// name (RULES.md D1486).
 #[derive(Debug, Default)]
 pub(crate) struct Gauges(std::sync::Mutex<BTreeMap<String, Arc<Gauge>>>);
@@ -281,7 +281,7 @@ impl Session {
         self.stop.set_share(share);
         let (Some(gauge), Some(most)) = (gauge, limits.statements) else { return Ok(None) };
         let counted = &gauge.statements.0;
-        if counted.try_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < most).then_some(n.saturating_add(1))).is_err() {
+        if crate::threads::below(counted, usize::try_from(most).unwrap_or(usize::MAX)).is_none() {
             return Err(too_many(&user, most));
         }
         Ok(Some(Running(gauge)))

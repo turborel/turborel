@@ -38,7 +38,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock};
 use crate::db::State;
 use crate::error::{Code, Result, SqlError};
 use crate::noted;
-use crate::threads::{Pool, Share, Task};
+use crate::threads::{Pool, Share, Task, below};
 use crate::txn::{Stop, TxId};
 
 /// \[DESIGN\] The morsels a run takes past the one its reader waits for, by
@@ -130,20 +130,6 @@ pub(in crate::exec) struct Morsels<T: Send + 'static> {
 /// morsel's work runs outside the lock.
 fn done_of<T>(run: &Run<T>) -> MutexGuard<'_, BTreeMap<usize, Result<T>>> {
     run.done.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// Adds one to `count` if it is below `limit`, and returns what it was.
-fn below(count: &AtomicUsize, limit: usize) -> Option<usize> {
-    let mut seen = count.load(Ordering::Acquire);
-    loop {
-        if seen >= limit {
-            return None;
-        }
-        match count.compare_exchange_weak(seen, seen.saturating_add(1), Ordering::AcqRel, Ordering::Acquire) {
-            Ok(was) => return Some(was),
-            Err(now) => seen = now,
-        }
-    }
 }
 
 impl<T: Send + 'static> Run<T> {

@@ -43,13 +43,26 @@ impl Share {
     /// Takes a place for a worker's morsel, if one is free. A place taken is
     /// given back by `give`.
     pub(crate) fn take(&self) -> bool {
-        let count = &self.held.0;
-        count.try_update(Ordering::AcqRel, Ordering::Acquire, |held| (held < self.most).then_some(held.saturating_add(1))).is_ok()
+        below(&self.held.0, self.most).is_some()
     }
 
     /// Gives back a place `take` took.
     pub(crate) fn give(&self) {
         self.held.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// Adds one to `count` if it is below `limit`, and returns what it was.
+pub(crate) fn below(count: &AtomicUsize, limit: usize) -> Option<usize> {
+    let mut seen = count.load(Ordering::Acquire);
+    loop {
+        if seen >= limit {
+            return None;
+        }
+        match count.compare_exchange_weak(seen, seen.saturating_add(1), Ordering::AcqRel, Ordering::Acquire) {
+            Ok(was) => return Some(was),
+            Err(now) => seen = now,
+        }
     }
 }
 
