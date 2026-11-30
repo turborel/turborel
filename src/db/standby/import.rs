@@ -80,7 +80,7 @@ impl Database {
     /// Installs `source`, as the module's documentation tells.
     pub(in crate::db) fn import_state(&self, mut source: Box<dyn StateSource>) -> Result<Lsn> {
         let opening = self.first_opening("takes an export")?;
-        let retired = self.end_service(&opening, "it takes an export")?;
+        self.end_service(&opening, "it takes an export")?;
         let (fs, dir) = (&opening.fs, opening.dir.as_path());
         clear_state_files(&**fs, dir)?;
         write_files(&**fs, dir, &mut *source)?;
@@ -90,7 +90,7 @@ impl Database {
         drop(catalog);
         fs.sync_dir(dir)?;
         self.open_managed(fs, dir, &opening.options, Mode::Follow)?;
-        self.stay_retired(retired)?;
+        self.stay_retired()?;
         self.service_opened();
         self.holds_through()
     }

@@ -3043,7 +3043,9 @@ its directory or found there (`Database::first_opening`,
 one, has given its files up already. The next try begins from that same
 first opening, so it is the one path again and not a refusal (D1429).
 A database left so closes with nothing to close, and opened from its
-directory again it recovers from its last checkpoint.
+directory again it recovers from its last checkpoint. A retired one stays
+retired through a deposition and every try, as the handle keeps its
+retirement, not the service each try ends.
 
 These choices were approved with this decision:
 
@@ -29750,7 +29752,17 @@ databases were created in their directories, its journal and its
 database failing, while the others commit. Each try fails and logins are
 refused. Once the disk has room the backup takes logins, catches up and
 follows. A database created to follow is opened again in place after
-tries that failed on a full disk, and one left so closes.
+tries that failed on a full disk, and one left so closes. A retired one
+opened again so stays retired.
+
+The simulator fills the disk of a member a while, fewer than half the
+members' at once, its journal and its database's files failing, and
+starts its replica again in place as the job does, not crashed. Groups
+of five real databases so take list appends at SERIALIZABLE. After the
+calm every member serves again and holds what the primary holds, and
+the history is serializable, with no committed append lost, none rolled
+back shown, every read a prefix of its list and no cycle in the order
+the lists and reads give.
 
 #### D1430. A comparison with the empty string of a whole run judges its lane's runs with no length written for a row
 

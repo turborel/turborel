@@ -173,10 +173,10 @@ impl Database {
     /// `open_following`.
     pub(in crate::db) fn reopen_in_place(&self) -> Result<Lsn> {
         let opening = self.first_opening("is opened again")?;
-        let retired = self.end_service(&opening, "it is opened again")?;
+        self.end_service(&opening, "it is opened again")?;
         self.open_managed(&opening.fs, &opening.dir, &opening.options, Mode::Follow)?;
         let holds = self.follow_committed()?;
-        self.stay_retired(retired)?;
+        self.stay_retired()?;
         self.service_opened();
         Ok(holds)
     }
@@ -200,17 +200,16 @@ impl Database {
     /// anew sets. The system tables registered since it was first opened (a
     /// replica's REPLICAS) are the handle's, and are kept. Its files are
     /// given up, unless a try to open it again that failed part way gave
-    /// them up already (RULES.md D57). Returns whether it was retired.
-    /// `deed` says what ends the service, for the refusal.
+    /// them up already (RULES.md D57). `deed` says what ends the service,
+    /// for the refusal.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if it serves, or a checkpoint's or maintenance's turn
     /// cannot be taken.
-    pub(in crate::db) fn end_service(&self, opening: &Opening, deed: &str) -> Result<bool> {
+    pub(in crate::db) fn end_service(&self, opening: &Opening, deed: &str) -> Result<()> {
         let current = self.snapshot()?;
-        let held = current.tx.held();
-        if held.is_none() {
+        if current.tx.held().is_none() {
             return Err(api(format!("[DESIGN] RULES.md D57: a database serving is deposed before {deed}")));
         }
         let files = self.files()?;
@@ -228,8 +227,7 @@ impl Database {
             ..(*opening.state).clone()
         };
         drop(current);
-        self.restart_service(fresh)?;
-        Ok(held == Some(Held::Retired))
+        self.restart_service(fresh)
     }
 
     /// \[DESIGN\] Closes it holding no files, as a try to open it again in
@@ -249,9 +247,11 @@ impl Database {
 
     /// Retired before, the database is retired still. Its replica was
     /// removed from its group, and it serves nothing until the server is
-    /// stopped, opened again or not (RULES.md D57).
-    pub(in crate::db) fn stay_retired(&self, retired: bool) -> Result<()> {
-        if retired {
+    /// stopped, opened again or not (RULES.md D57). The handle keeps the
+    /// retirement (`mark_retired`), so neither a deposition nor a try to
+    /// open it again that failed part way loses it.
+    pub(in crate::db) fn stay_retired(&self) -> Result<()> {
+        if self.marked_retired() {
             self.snapshot()?.tx.hold(Some(Held::Retired));
         }
         Ok(())
