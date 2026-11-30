@@ -158,6 +158,7 @@ impl Group {
                 | Output::Reach(_)
                 | Output::Retire
                 | Output::Lease { .. }
+                | Output::HandOver(_)
                 | Output::Event(_) => {}
             }
         }
@@ -231,6 +232,25 @@ impl Group {
         let consensus = (self.make)(&configuration(&self.members), id, Some(Recovered::default()));
         self.nodes.push(Node { id, consensus, journal: Journal::default(), applied: Vec::new(), outputs: Vec::new() });
         self.step(id, Input::Opened(Lsn(0)));
+    }
+
+    /// Replica `id` made again from a journal seeded with `recovered`, as a
+    /// new member seeded from a backup and the archive is (RULES.md D1492),
+    /// and opened over a database holding the records it delivered.
+    pub fn seed(&mut self, id: ReplicaId, recovered: Recovered) {
+        let members = self.members.clone();
+        let holds = recovered.delivered;
+        let given = usize::try_from(holds.0.saturating_sub(recovered.first.0)).unwrap_or(usize::MAX).min(recovered.records.len());
+        let node = self.nodes.iter_mut().find(|n| n.id == id).unwrap();
+        node.journal = Journal::default();
+        for (at, record) in (recovered.first.0 + 1..).zip(&recovered.records) {
+            node.journal.persist(Lsn(at), record.clone()).unwrap();
+        }
+        while node.journal.make_durable() {}
+        node.journal.take_owed();
+        node.applied = recovered.records[..given].to_vec();
+        node.consensus = (self.make)(&configuration(&members), id, Some(recovered));
+        self.step(id, Input::Opened(holds));
     }
 
     /// Replica `id` crashes and loses its journal, and is made again over

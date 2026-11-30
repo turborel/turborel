@@ -92,6 +92,20 @@ fn consensus_inputs_and_outputs_read_back() {
     assert_eq!(outputs(&mut reader(&out)).unwrap(), all);
 }
 
+/// Verifies: [EXTENSION] RULES.md D1494. A hand-over asked, its answer,
+/// begun or refused, and a refusal of another group's log read back as
+/// written.
+#[test]
+fn hand_overs_and_foreign_logs_read_back() {
+    let mut asked = Vec::new();
+    put_input(&mut asked, &Input::HandOver(11));
+    assert_eq!(input(&mut reader(&asked)).unwrap(), Input::HandOver(11));
+    let all = vec![Output::Handed(0, 20), Output::Handed(4, 0), Output::Event(Event::Foreign(19))];
+    let mut out = Vec::new();
+    put_outputs(&mut out, &all);
+    assert_eq!(outputs(&mut reader(&out)).unwrap(), all);
+}
+
 /// Verifies: [EXTENSION] RULES.md D273. OPEN reads back as written, and an
 /// unknown tag of an input, output or outcome is refused as malformed.
 #[test]

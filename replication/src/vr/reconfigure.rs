@@ -40,7 +40,9 @@ impl Vr {
     /// names one member for the life of the group (RULES.md D1421).
     pub(super) fn reconfigure(&mut self, record: Vec<u8>, configuration: Configuration, out: &mut Vec<Output>) {
         let given_again = configuration.iter().any(|m| !self.members.contains(&m.id) && m.id.0 <= self.highest);
-        if !self.lead.serving || self.reconfiguring() || configuration.is_empty() || given_again {
+        // Nor while a hand-over is asked (RULES.md D1490).
+        let busy = self.reconfiguring() || self.lead.handing.is_some();
+        if !self.lead.serving || busy || configuration.is_empty() || given_again {
             out.push(Output::Event(ReplicaEvent::AppendRefused));
             return;
         }

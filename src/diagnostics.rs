@@ -388,6 +388,22 @@ pub enum ReplicaChange {
         /// The position.
         position: u64,
     },
+    /// \[EXTENSION\] The node's directory was seeded from `backup` and the
+    /// archive before its replica joined, its database holding the log
+    /// through `position` (RULES.md D1492).
+    Seeded {
+        /// The backup's id.
+        backup: String,
+        /// The position.
+        position: u64,
+    },
+    /// \[EXTENSION\] The replica was refused, as its database holds a
+    /// record committed at `position` that the group's log holds otherwise.
+    /// Its database serves nothing (RULES.md D1493).
+    Foreign {
+        /// The position.
+        position: u64,
+    },
 }
 
 /// \[DESIGN\] What a checkpoint took (`Event::CheckpointTaken`, RULES.md
@@ -445,13 +461,15 @@ impl Event {
                 | ReplicaChange::Connected { .. }
                 | ReplicaChange::EpochEntered { .. }
                 | ReplicaChange::Recovered { .. }
-                | ReplicaChange::StateInstalled { .. } => Level::Info,
+                | ReplicaChange::StateInstalled { .. }
+                | ReplicaChange::Seeded { .. } => Level::Info,
                 ReplicaChange::FrameRefused { .. }
                 | ReplicaChange::Recovering
                 | ReplicaChange::Removed
                 | ReplicaChange::AppendRefused
                 | ReplicaChange::Disconnected { .. }
                 | ReplicaChange::ConnectionRefused { .. } => Level::Warning,
+                ReplicaChange::Foreign { .. } => Level::Error,
             },
             Event::Failed(e) => worth(e.code).unwrap_or(Level::Warning),
             Event::Thread { change, .. } => match change {
