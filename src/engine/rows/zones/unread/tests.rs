@@ -114,7 +114,7 @@ fn racing_first_asks_read_each_segment_once_and_find_every_row() {
             s.spawn(move || {
                 let span = (w.checked_mul(per).unwrap(), w.checked_add(1).unwrap().checked_mul(per).unwrap());
                 for n in (span.0..span.1).step_by(997) {
-                    table.update(NO_TRANSACTION, ids[n], rownegated(n)).unwrap();
+                    table.update(NO_TRANSACTION, ids[n], row(negated(n))).unwrap();
                 }
             });
         }
