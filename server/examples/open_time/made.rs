@@ -1,0 +1,148 @@
+//! A database of the open-time benchmark made, or grown, to a size, then
+//! closed cleanly. It is filled in rounds. Each round adds a batch to each
+//! table, from rows drawn of the round's number, and commits. Several
+//! sessions take rounds at once. A note beside the directory keeps the
+//! rounds done, so a later run takes on from there.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+use turborel::db::{Database, OpenOptions};
+use turborel::params::Load;
+use turborel::storage::lanes::Lanes;
+use turborel::value::{Decimal, Value};
+
+use super::benches::harness::{note, on_threads};
+use super::rows;
+
+/// The schema, and the user who owns it.
+const OWNER: &str = "OT";
+/// The definitions, made once, as the database is created.
+const DEFINITIONS: [&str; 12] = [
+    "CREATE TABLE ORDERS (O_ID BIGINT PRIMARY KEY, O_CUSTOMER INTEGER NOT NULL, O_PLACED DATE NOT NULL, \
+     O_STATUS CHAR(1) NOT NULL, O_TOTAL DECIMAL(12, 2) NOT NULL, O_NOTE VARCHAR(160))",
+    "CREATE INDEX ORDERS_CUSTOMER ON ORDERS (O_CUSTOMER)",
+    "CREATE INDEX ORDERS_PLACED ON ORDERS (O_PLACED, O_STATUS)",
+    "CREATE INDEX ORDERS_NOTE ON ORDERS (O_NOTE) USING HASH",
+    "CREATE TABLE EVENTS (E_ID BIGINT NOT NULL, E_AT TIMESTAMP NOT NULL, E_USER INTEGER NOT NULL, E_KIND SMALLINT NOT NULL, \
+     E_VALUE DOUBLE PRECISION, E_PAGE VARCHAR(200)) USING columnstore WITH (COLUMNSTORE.ORDER = 'E_AT', COLUMNSTORE.LOAD = 'GROUPS')",
+    "CREATE TABLE DOCS (D_ID BIGINT PRIMARY KEY, D_TITLE VARCHAR(100), D_BODY VARCHAR(4000))",
+    "CREATE INDEX DOCS_BODY ON DOCS (D_BODY) USING FULLTEXT",
+    "CREATE TABLE ITEMS (I_ID BIGINT PRIMARY KEY, I_NAME VARCHAR(60), I_EMBED VECTOR(64))",
+    "CREATE VECTOR INDEX ITEMS_DISK ON ITEMS (I_EMBED) WITH (TYPE = 'DISKANN', METRIC = 'EUCLIDEAN')",
+    "CREATE TABLE TAGS (T_ID BIGINT PRIMARY KEY, T_EMBED VECTOR(16))",
+    "CREATE VECTOR INDEX TAGS_HNSW ON TAGS (T_EMBED) USING HNSW",
+    "CREATE VECTOR INDEX TAGS_IVF ON TAGS (T_EMBED) WITH (TYPE = 'IVF', METRIC = 'EUCLIDEAN')",
+];
+/// A table filled, its INSERT of a parameter a column, the rows a round
+/// adds to it, and what makes them.
+type Filled = (&'static str, usize, fn(u64, usize) -> Lanes);
+/// The tables filled, a round at a time. The rows of a round are such that
+/// the orders take about half the bytes, the events a quarter, and the
+/// documents, items and tags the rest.
+const FILLED: [Filled; 5] = [
+    ("INSERT INTO ORDERS VALUES (?, ?, ?, ?, ?, ?)", 32_768, rows::orders),
+    ("INSERT INTO EVENTS VALUES (?, ?, ?, ?, ?, ?)", 65_536, rows::events),
+    ("INSERT INTO DOCS VALUES (?, ?, ?)", 2_048, rows::docs),
+    ("INSERT INTO ITEMS VALUES (?, ?, ?)", 1_024, rows::items),
+    ("INSERT INTO TAGS VALUES (?, ?)", 64, rows::tags),
+];
+/// The sessions that fill it at once.
+const THREADS: usize = 4;
+/// The buffer pool and memory budget a load is given, enough for the
+/// indexes' upper levels and the vector indexes' builds.
+const POOL_BYTES: i128 = 2 << 30;
+const BUDGET_BYTES: i128 = 8 << 30;
+
+fn number(n: i128) -> Value {
+    Value::Exact(Decimal::new(n, 0))
+}
+
+/// The note beside `dir` of the rounds it holds.
+fn note_of(dir: &Path) -> PathBuf {
+    let mut name = dir.file_name().unwrap().to_os_string();
+    name.push(".rounds");
+    dir.with_file_name(name)
+}
+
+/// The bytes of the files under `dir`.
+pub fn bytes_in(dir: &Path) -> u64 {
+    std::fs::read_dir(dir).map_or(0, |entries| {
+        entries
+            .filter_map(Result::ok)
+            .map(|e| match e.metadata() {
+                Ok(m) if m.is_dir() => bytes_in(&e.path()),
+                Ok(m) => m.len(),
+                Err(_) => 0,
+            })
+            .sum()
+    })
+}
+
+/// The database in `dir`, opened as a load is, with no sync of its log.
+fn opened(dir: &Path) -> Database {
+    let db = Database::new();
+    db.set_setting("MEMORY.BUDGET_BYTES", &number(BUDGET_BYTES)).unwrap();
+    db.set_setting("STORAGE.POOL_BYTES", &number(POOL_BYTES)).unwrap();
+    db.set_setting("LOG.DURABILITY", &Value::Char("NONE".into())).unwrap();
+    db.set_setting("SERVER.TRUST_LOCAL", &Value::Char("ON".into())).ok();
+    let fs = db.file_system().unwrap();
+    db.open_files(&fs, dir, &OpenOptions::default()).unwrap();
+    db.set_setting("LOG.COMMIT_SYNC", &Value::Char("OFF".into())).unwrap();
+    db
+}
+
+/// Makes the database in `dir` or grows it, until it holds `target` bytes
+/// or `seconds` pass, then closes it cleanly.
+pub fn make(dir: &Path, target: u64, seconds: u64) {
+    let note_file = note_of(dir);
+    let done: u64 = std::fs::read_to_string(&note_file).ok().and_then(|n| n.trim().parse().ok()).unwrap_or(0);
+    if done == 0 {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    std::fs::create_dir_all(dir).unwrap();
+    let db = opened(dir);
+    if done == 0 {
+        db.schema(&format!("CREATE SCHEMA AUTHORIZATION {OWNER}")).unwrap();
+        let s = db.session(OWNER);
+        DEFINITIONS.iter().for_each(|d| drop(s.run(d).unwrap()));
+        s.commit().unwrap();
+    }
+    let started = Instant::now();
+    let deadline = started.checked_add(Duration::from_secs(seconds)).unwrap_or(started + Duration::from_secs(1 << 32));
+    let (next, stop) = (AtomicU64::new(done), AtomicBool::new(bytes_in(dir) >= target));
+    on_threads(THREADS, |t| fill(&db, (&next, &stop), (t, deadline), (dir, target)));
+    let rounds = next.load(Ordering::Acquire);
+    std::fs::write(&note_file, rounds.to_string()).unwrap();
+    note(&format!("rounds {done}..{rounds} added in {:.1} s", started.elapsed().as_secs_f64()));
+    let maintained = Instant::now();
+    db.maintain().unwrap();
+    db.set_setting("LOG.DURABILITY", &Value::Char("DATA".into())).unwrap();
+    db.close().unwrap();
+    note(&format!(
+        "maintained and closed in {:.1} s; {} holds {:.2} GiB",
+        maintained.elapsed().as_secs_f64(),
+        dir.display(),
+        bytes_in(dir) as f64 / f64::from(1u32 << 30)
+    ));
+}
+
+/// Takes rounds on a session of its own until `stop`, past `deadline`, or
+/// until `dir` holds `target` bytes, which thread 0 looks at each round.
+fn fill(db: &Database, (next, stop): (&AtomicU64, &AtomicBool), (t, deadline): (usize, Instant), (dir, target): (&Path, u64)) {
+    let s = db.session(OWNER);
+    let inserts: Vec<_> = FILLED.iter().map(|(sql, _, _)| s.prepare(sql).unwrap()).collect();
+    while !stop.load(Ordering::Acquire) && Instant::now() < deadline {
+        let round = next.fetch_add(1, Ordering::AcqRel);
+        for ((_, rows, make), insert) in FILLED.iter().zip(&inserts) {
+            let first = round * *rows as u64;
+            s.execute_prepared_lanes(insert, Arc::new(make(first, *rows)), Load::Alone).unwrap();
+        }
+        s.commit().unwrap();
+        if t == 0 && bytes_in(dir) >= target {
+            stop.store(true, Ordering::Release);
+        }
+    }
+}
