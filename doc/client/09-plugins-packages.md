@@ -91,7 +91,7 @@ EXECUTABLE FOR 'linux' 'bin/geo-tools';
 EXECUTABLE FOR 'windows' 'bin/geo-tools.exe';
 EXECUTABLE FOR 'macos' 'bin/geo-tools-macos';
 REQUIRES UNITS '^2.0.0';
-TURBOREL '>=0.0.0';
+TURBOREL '>=0.1.0';
 UPGRADE FROM '>=1.0.0 <1.4.0' SCRIPT 'upgrade/1.4.sql';
 LICENSE 'MIT';
 LICENSE FILE 'LICENSE';

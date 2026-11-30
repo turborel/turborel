@@ -18,8 +18,8 @@ Code, tests, reviews and commit messages cite both by ID, as in
 
 Before changing code, read §3 (code rules), §4 (test rules) and the
 decisions covering your area. [CONFORMANCE.md](CONFORMANCE.md) says what
-Turborel implements of the standards, and [TODO.md](TODO.md) holds the
-open work.
+Turborel implements of the standards, and the
+[issues](https://github.com/turborel/turborel/issues) hold the open work.
 
 The rules serve as the *Software Code Standards* that DO-178C expects, and
 as the core of its verification approach (§8).
@@ -1036,11 +1036,11 @@ conformance file.
 
 #### D23. A manual of what is settled, and a volume of the lasting design
 
-The README introduces the project. RULES.md, CONFORMANCE.md and TODO.md
-are the working documents. `doc/` is the manual. It covers settled
-behaviour that users and operators can see. A statement's page has the
-sections NAME, SYNOPSIS, DESCRIPTION, RULES, PRIVILEGES, ERRORS, EXAMPLES,
-STANDARD and SEE ALSO.
+The README introduces the project. RULES.md and CONFORMANCE.md are the
+working documents, and open work is kept in the issues. `doc/` is the
+manual. It covers settled behaviour that users and operators can see. A
+statement's page has the sections NAME, SYNOPSIS, DESCRIPTION, RULES,
+PRIVILEGES, ERRORS, EXAMPLES, STANDARD and SEE ALSO.
 
 Volume VI of the manual, Internals, describes the design that has
 settled. It covers the components, the contracts between them and the
@@ -1149,8 +1149,10 @@ The image holds `turboreld` and `turborel` on a distroless base, run as a
 non-root user, for Linux x86-64 and arm64. CI (`image.yml`) builds it once
 a push to main has passed `verify`, each platform on a runner of its own
 architecture. It publishes the image to ghcr.io as `nightly` and by
-commit, as the archives are. A pull request that touches the Dockerfile
-builds the image and publishes nothing.
+commit, as the archives are. A pushed tag `vX.Y.Z` publishes it as
+`X.Y.Z` and `latest`, and `nightly.yml` publishes that release's archives.
+A pull request that touches the Dockerfile builds the image and publishes
+nothing.
 
 The build stage is the official Rust image at the version
 `rust-toolchain.toml` pins, and the build fails if the two differ. So the
@@ -30937,7 +30939,6 @@ README.md               what Turborel is, and how to build and test it
 RULES.md                this file
 CONFORMANCE.md          what is implemented of the standards, and the
                         choices they leave to an implementation
-TODO.md                 open work
 VERSIONING.md           how releases are numbered (R-PROC-5)
 CONTRIBUTING.md         changes, commit messages, pull requests, issues
 CLA.md                  the contributor license agreement
@@ -31023,7 +31024,7 @@ file under a target's directory is a module of that target.
 | R-DOC-2 | Comments **shall** say *why*. They name the rule implemented, the choice made or the invariant relied on. | review |
 | R-DOC-3 | Documentation **shall** build without warnings. | `cargo doc` with `-D warnings` |
 | R-DOC-4 | Behavior the standard governs **shall** cite it as printed, as in `[X3.135-1986 §8.6 GR2]`, `[ISO/IEC 9075:1992 §11.19 SR13]` or `[ISO/IEC 9075-2:2023 §9.15 SR4e]`. An implementation-defined choice says so and states the choice. Behavior beyond the standards is tagged `[EXTENSION]`, and internals no standard governs are tagged `[DESIGN]`. BNF in doc comments goes in backticks. | review |
-| R-DOC-5 | No code is commented out, and no comment says `TODO` or `FIXME`. Open work goes in TODO.md, and code never cites TODO.md. | review; `cargo xtask verify` |
+| R-DOC-5 | No code is commented out, and no comment says `TODO` or `FIXME`. Open work goes in an issue. | review |
 | R-DOC-6 | Every file **shall** start with a `//!` doc giving its responsibility and the clauses it implements. | review |
 | R-DOC-7 | Each implementation-defined choice **shall** be listed in CONFORMANCE.md with its implementing file. | review |
 | R-DOC-8 | A change visible to a user, operator or program **shall** update the manual, `doc/`, in the same commit. Every page stating what changed is updated in its format. A statement's page has the sections NAME, SYNOPSIS, DESCRIPTION, RULES, PRIVILEGES, ERRORS, EXAMPLES, STANDARD and SEE ALSO, and a chapter has sections. A new statement, setting, program option or event gets a page or an entry. Claims are checked against the code, and examples are run with the changed output pasted. A change to the lasting design follows R-DOC-10. | review |
@@ -31174,8 +31175,7 @@ The review checklist:
 - conditions have no side effects (R-CF-4), and borrows and locks are
   scoped (R-ERR-4);
 - the manual is updated (R-DOC-8);
-- CONFORMANCE.md is updated (R-TRACE-3), and TODO.md where open work
-  changed.
+- CONFORMANCE.md is updated (R-TRACE-3).
 
 ---
 

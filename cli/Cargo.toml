@@ -1,6 +1,6 @@
 [package]
 name = "turborel-cli"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
 description = "turborel, the command-line client. It runs SQL typed or read from files and shows the results as tables."
@@ -13,8 +13,8 @@ categories = ["command-line-utilities", "database"]
 autotests = false
 
 [dependencies]
-turborel = { version = "0.0.0", path = ".." }
-turborel-client = { version = "0.0.0", path = "../client", features = ["tls", "scram", "system-roots"] }
+turborel = { version = "0.1.0", path = ".." }
+turborel-client = { version = "0.1.0", path = "../client", features = ["tls", "scram", "system-roots"] }
 # Ctrl-C, to cancel the statement running (RULES.md D46): tokio's signals,
 # on a runtime of one thread.
 tokio = { version = "=1.54.1", default-features = false, features = ["rt", "signal"] }
@@ -23,11 +23,11 @@ rpassword = "=7.5.4"
 
 [dev-dependencies]
 turborel-test-support = { path = "../support", features = ["tls"] }
-turborel-server = { version = "0.0.0", path = "../server" }
+turborel-server = { version = "0.1.0", path = "../server" }
 # The encodings and checksums the Operator's Guide's chapter of encryption
 # runs (RULES.md D26, D48).
-turborel-aes = { version = "0.0.0", path = "../aes" }
-turborel-lz4 = { version = "0.0.0", path = "../lz4" }
+turborel-aes = { version = "0.1.0", path = "../aes" }
+turborel-lz4 = { version = "0.1.0", path = "../lz4" }
 
 [lints]
 workspace = true

@@ -363,7 +363,7 @@ impl<S: Read + Write> Connection<S> {
         &self.authorization
     }
 
-    /// The server's product, version and codename, as Ready gave them.
+    /// The server's product and version, as Ready gave them.
     pub fn server(&self) -> &str {
         &self.server
     }

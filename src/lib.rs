@@ -89,25 +89,20 @@ pub struct EmbeddedLibraryChapter;
 /// The version of Turborel, every crate of it at once (VERSIONING.md).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// This release's codename (VERSIONING.md). A release that marks a
-/// milestone has its own. Any other carries the last named release's of
-/// its major version. Every 0.y.z release is "alpha".
-pub const CODENAME: &str = "alpha";
-
-/// The product, its version and its codename, as "turborel 0.0.0
-/// (alpha)". A server tells it to its clients, and its programs print it.
+/// The product and its version, as "turborel 0.1.0". A server tells it to
+/// its clients, and its programs print it. A release of 0.y.z has no
+/// codename (VERSIONING.md).
 pub fn product() -> String {
-    format!("turborel {VERSION} ({CODENAME})")
+    format!("turborel {VERSION}")
 }
 
 #[cfg(test)]
 mod version_tests {
-    /// Verifies: [DESIGN] VERSIONING.md. Before 1.0.0, every version is
-    /// alpha's. The product names its version and codename.
+    /// Verifies: [DESIGN] VERSIONING.md. The product names its version, with
+    /// no codename before 1.0.0.
     #[test]
-    fn a_version_has_its_codename() {
-        let major = super::VERSION.split('.').next();
-        assert_eq!((major, super::CODENAME), (Some("0"), "alpha"));
-        assert_eq!(super::product(), format!("turborel {} (alpha)", super::VERSION));
+    fn the_product_names_its_version() {
+        assert_eq!(super::VERSION.split('.').next(), Some("0"));
+        assert_eq!(super::product(), format!("turborel {}", super::VERSION));
     }
 }

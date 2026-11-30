@@ -1,6 +1,6 @@
 [package]
 name = "turborel"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
 description = "A relational database in Rust, to embed in a program or serve with turboreld. It speaks standard SQL, with XML, JSON, full-text search, spatial data, property graphs and vectors."

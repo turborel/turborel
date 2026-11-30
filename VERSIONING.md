@@ -4,7 +4,7 @@ How Turborel's releases are numbered and named, and what each kind of
 release may change. The files a database is kept in and the wire protocol
 have version numbers of their own, and this file lists them.
 
-[Release numbers](#release-numbers) · [Alpha](#alpha) ·
+[Release numbers](#release-numbers) · [Before 1.0.0](#before-100) ·
 [Compatibility](#compatibility) · [Codenames](#codenames) ·
 [Format and protocol versions](#format-and-protocol-versions) ·
 [Where the version is](#where-the-version-is) · [Publishing](#publishing)
@@ -20,14 +20,14 @@ library, the protocol, the client, the server, `turboreld`, the
 command-line client and the crates they rest on. They are released together, and a client and a
 server of the same release always work together.
 
-## Alpha
+## Before 1.0.0
 
-Turborel is in alpha, version 0.0.0, until its first release. While
-its version is 0.y.z nothing is promised. SQL's behaviour, settings, the
-Rust API, the protocol and the files a database is kept in may change in
-any release. A renamed setting is renamed in place, with no alias. A
-database made by one release may not open with another, and is made again
-from its SQL.
+The first release is 0.1.0. While the version is 0.y.z, a MINOR release
+(0.1.0 to 0.2.0) may change anything. SQL's behaviour, settings, the Rust
+API, the protocol and the files a database is kept in may all change. A
+renamed setting is renamed in place, with no alias. A database made by
+one minor release may not open with another, and is made again from its
+SQL. A PATCH release (0.1.0 to 0.1.1) only fixes what is wrong.
 
 The first stable release is 1.0.0.
 
@@ -50,14 +50,15 @@ From 1.0.0, what a release may change follows from its number:
 
 ## Codenames
 
-Every major version has a codename. A minor or patch release that marks a
-large milestone may have a codename of its own. Any other release carries
-the codename of the last named release before it in its major version, so
-every release has one.
+Every major version from 1 has a codename. A minor or patch release that
+marks a large milestone may have a codename of its own. Any other release
+carries the codename of the last named release before it in its major
+version, so every release from 1.0.0 has one. A release of 0.y.z has
+none.
 
 | Release | Codename |
 |---|---|
-| 0.y.z | alpha |
+| 0.y.z | none |
 | 1.0.0 | Sprout |
 
 Each later codename is chosen when its release is planned, and added here.
@@ -69,9 +70,9 @@ what the command-line client prints as a typed session begins.
 
 Each format is written with its version where it is kept, and checked when
 read. A version a release doesn't know is refused, never guessed at.
-During alpha every version is 1, and a format may change without its
-version changing, so a database made by one build may not open with
-another. From 1.0.0 a change that a reader of the version before cannot read takes a new
+Before 1.0.0 every version is 1, and a format may change in a minor
+release without its version changing, so a database made by one minor
+release may not open with another. From 1.0.0 a change that a reader of the version before cannot read takes a new
 version, and comes with a major release (see
 [Compatibility](#compatibility)).
 
@@ -133,8 +134,9 @@ which it does (SQLSTATE 08004).
 ## Where the version is
 
 - Each crate's `Cargo.toml` gives the release's number, the same in all.
-- `turborel::VERSION` is the number, `turborel::CODENAME` the codename,
-  and `turborel::product()` both, as `turborel 0.0.0 (alpha)`.
+- `turborel::VERSION` is the number, and `turborel::product()` the
+  product with it, as `turborel 0.1.0`. From 1.0.0 the product names the
+  codename too, as `turborel 1.0.0 (Sprout)`.
 
 ## Publishing
 
@@ -147,12 +149,13 @@ all at its number:
 | `turborel-jemalloc` | |
 | `turborel-lz4`, `turborel-aes`, `turborel-simd`, `turborel-protocol`, `turborel-plugin` | `turborel` |
 | `turborel-client` | `turborel`, `turborel-protocol` |
+| `turborel-replication` | `turborel` |
 | `turborel-server` | `turborel`, `turborel-protocol`, `turborel-replication` |
 | `turboreld` | `turborel`, `turborel-server`, `turborel-lz4`, `turborel-simd`, `turborel-aes`, and `turborel-jemalloc` by its feature `jemalloc`, on by default |
 | `turborel-cli` | `turborel`, `turborel-client` |
 
-`turborel-replication`, `turborel-test-support` and `xtask` are not
-published (`publish = false`).
+`turborel-test-support`, the tests' shared fixtures, and `xtask`, the
+checks a change must pass, are not published (`publish = false`).
 
 Every crate carries the license's text. The library's is the repository's
 `LICENSE`, and each other crate's folder links to it, which `cargo package`
