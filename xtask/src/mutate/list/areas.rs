@@ -53,6 +53,7 @@ mod found_tail;
 mod group_table;
 mod group_tables;
 mod grouped_parts;
+mod hand_over;
 mod handed_runs;
 mod hot_rows;
 mod implied_edges;
@@ -401,6 +402,7 @@ fn grouping() -> [&'static [Mutation]; 15] {
         &found_tail::FOUND_TAIL,
         &reopened::REOPENED,
         &liveness::LIVENESS,
+        &hand_over::HAND_OVER,
         &logins::LOGINS,
         &similar::SIMILAR,
         &release_fixes::RELEASE_FIXES,

@@ -88,3 +88,11 @@ fn what_a_journal_recovered_crosses_and_comes_back() {
     assert_eq!(recovered_from(held), recovered);
     assert_eq!(configuration_from(configuration_to(&members())), members());
 }
+
+/// Verifies: [EXTENSION] RULES.md D1494. A hand-over's answer of a byte
+/// that names no answer is read as a refusal, so a program's mistake
+/// begins no view change.
+#[test]
+fn an_unknown_hand_over_answer_is_a_refusal() {
+    assert_eq!(output_from(WireOutput::Handed(9, 4)), Output::HandOver(HandOver::NotServing));
+}

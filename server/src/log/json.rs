@@ -198,19 +198,19 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
             json.text("why", why);
         }
         ReplicaChange::ConnectionRefused { peer, why } => json.texts(&[("change", "connection_refused"), ("peer", peer), ("why", why)]),
-        ReplicaChange::StateInstalled { position } => {
-            json.text("change", "state_installed");
-            json.number("position", *position);
-        }
+        ReplicaChange::StateInstalled { position } => positioned(json, "state_installed", *position),
         ReplicaChange::Seeded { backup, position } => {
             json.texts(&[("change", "seeded"), ("backup", backup)]);
             json.number("position", *position);
         }
-        ReplicaChange::Foreign { position } => {
-            json.text("change", "foreign");
-            json.number("position", *position);
-        }
+        ReplicaChange::Foreign { position } => positioned(json, "foreign", *position),
     }
+}
+
+/// The fields of a replica's change `change` that names a log position.
+fn positioned(json: &mut Json, change: &str, position: u64) {
+    json.text("change", change);
+    json.number("position", position);
 }
 
 /// The fields of checkpoints overdue, the log keeping `changes` row

@@ -76,7 +76,8 @@ fn eventually(done: impl Fn() -> bool) -> bool {
 /// chapter of replication run as printed, by OWNER, the database's owner,
 /// on member 1 as it serves view 0, its links to the others up. The
 /// members the pages name `dbN.example.com:7423` are reached at their own
-/// ports on this machine, member 4 never started.
+/// ports on this machine, member 4 never started. The primary is handed
+/// last to member 2, once the epoch the members' change began serves.
 #[test]
 fn the_replication_examples_run_as_printed() {
     let scratch = Scratch::new("manual-replication");
@@ -97,10 +98,16 @@ fn the_replication_examples_run_as_printed() {
         for (k, port) in ports.iter().enumerate() {
             run = run.replace(&format!("db{}.example.com:7423", k + 1), &format!("localhost:{port}"));
         }
+        if run.contains("PRIMARY TO") {
+            // The epoch the example before began serves first, and its
+            // members' heartbeats are answered, so member 2 is caught up.
+            assert!(eventually(|| first.replica.driver().serving().is_some()), "member 1 serves the epoch");
+            std::thread::sleep(Duration::from_secs(1));
+        }
         let shown = owner.shown(&run);
         assert_eq!(Some(shown.as_str()), printed.as_deref(), "{page}, example {n}:\n{sql}");
     }
-    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 2, "it shows its examples' output");
+    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 3, "it shows its examples' output");
     drop(owner);
     for m in group {
         m.replica.stop(&m.db).unwrap();

@@ -948,6 +948,11 @@ as the core of its verification approach (§8).
 | D1463 | A morsel split into partitions that outgrows the grant is read on from where its thread stopped, never again |
 | D1464 | A table whose last pass of statistics saw no row is due for one once a row is written |
 | D1465 | A read that needs no rows is told to its table's engine by `read_by_conjunction`, never by a scan begun and dropped |
+| D1490 | ALTER DATABASE REPLICATION PRIMARY TO hands the primary's view to a member caught up, by one view change the primary starts itself |
+| D1491 | A record a replica takes none for now is refused as a connection lost, and a primary giving its view up confirms no read after |
+| D1492 | A new member is seeded from a backup and the archive, by node settings read only where its directory is not there yet |
+| D1493 | A replica recovering checks the records its database holds against the primary's log, and one holding another group's is retired |
+| D1494 | The consensus plug-ins carry a hand-over and a refusal of another group's log, in protocol 1 as it stands |
 
 ### The project
 
@@ -30883,6 +30888,157 @@ temporary table's instance tells its rows, and a partitioned table
 tells each partition. The unit tests check that a read so noted makes
 a writer of a matching row conflict at commit, and a writer of another
 row not.
+
+#### D1490. ALTER DATABASE REPLICATION PRIMARY TO hands the primary's view to a member caught up, by one view change the primary starts itself
+
+An operator moves the primary to a chosen member before taking the
+primary's machine down, or to put it near its clients. VR moves the
+primary only by a view change, and the primary of a view is chosen
+round-robin by its number [VRR §4, §4.2]. So the statement has the
+primary give its view up for the first later view whose primary is the
+member asked, by a view change it starts itself (`vr/hand_over.rs`).
+Its backups join that view change at once, as they join any their
+primary starts (D1417), and the member completes it as any new primary
+does. No new frame, message or role is needed.
+
+- `ALTER DATABASE REPLICATION PRIMARY TO <unsigned integer>` is run by
+  the owner, on the primary, outside a transaction, as ALTER DATABASE
+  REPLICATION MEMBERS is (D1451). A backup refuses it (SQLCODE -917),
+  and a database kept by no group (SQLCODE -910, `Log::hand_over` by
+  default).
+- It is refused at once, the primary serving on, if the member is no
+  member of the epoch, is the primary, or was not heard within a lease
+  holding every record committed (SQLCODE -910, SQLSTATE TBR03). It is
+  refused too while a reconfiguration or another hand-over is pending.
+- Otherwise the primary takes no record more, and no reconfiguration,
+  until the member holds durably every record it appended and every one
+  is committed. So no commit is in doubt, and the member's log, of the
+  latest view normal and the longest, is one the view change may
+  choose. It waits a view timeout at most, and is then refused (TBR03),
+  the primary taking records again, never having left its view.
+- Once drained, in one step, the primary tells its lease none, is
+  deposed (`Role(Backup)`) and then sends its STARTVIEWCHANGE. So it
+  confirms no read and takes no record before any frame of the view
+  change leaves it, and no two primaries serve at once (D1417). The
+  statement returns then. The member serves once the view change
+  completes, as any new primary does.
+- A view change that fails midway, as the member is cut off or crashes
+  after the primary gave its view up, ends as any whose primary is
+  lost. The members' timers run out and the next view by number is
+  tried, whose primary may be another member. Nothing committed is
+  lost, and the operator reads INFORMATION_SCHEMA.REPLICAS and runs the
+  statement again. The statement does not wait for the member to
+  serve, since a primary deposed can learn that only from the group.
+- Clients see what a view change shows them. A session of the old
+  primary fails with SQLSTATE 08006 as its service ends (D1413), and a
+  login while the database opens again is refused with 08004.
+
+The simulator's plan `handing` asks a primary hand-overs at random to a
+member at random, through partitions, crashes and lost journals, both
+of modelled databases and of real ones taking list appends whose
+history is checked serializable.
+
+#### D1491. A record a replica takes none for now is refused as a connection lost, and a primary giving its view up confirms no read after
+
+A replica serving as primary takes no record while a hand-over is
+pending, and none once deposed in the same step. The writer's statement
+then fails. It was refused as a misuse (SQLCODE -910), which a client
+does not retry. It is now refused as a connection lost (SQLCODE -919,
+SQLSTATE 08006, `driver/log.rs`), as a session of a service ended is
+(D1413), so the client connects again, to the primary of the view then.
+A record refused while a hand-over is pending is told no
+`append_refused` event, as the operator asked for it.
+
+The driver gated its reads at the end of each step of its consensus.
+A primary that gives its view up is deposed and sends its
+STARTVIEWCHANGE in one step, so its reads stayed confirmed until that
+step's end, after the frames that let a later view serve were given to
+the transport. Its reads are now gated as a lease of none or a
+`Role(Backup)` is carried out (`driver/reads.rs`), before any later
+output of the step.
+
+#### D1492. A new member is seeded from a backup and the archive, by node settings read only where its directory is not there yet
+
+A member added to a group (D1421) takes the primary's files by a state
+transfer, which for a large database is long and loads the primary. A
+backup and the archive of the group's log (D160 to D166) hold most of
+that state already, away from the primary. So a node may be seeded from
+them before its replica first starts.
+
+- The node settings REPLICATION.SEED_BACKUP and REPLICATION.SEED_ARCHIVE
+  name the target of the backup, its newest taken, and the archive
+  (`settings/seeding.rs`). They are settings, not options of a
+  statement, since a member joins by starting its server, not by SQL
+  on it, and the statement that adds it runs on the primary, which
+  reaches neither. They are read as the node starts, and only if its
+  directory is not there yet, so a node started again is not seeded
+  again. A node making a new group, or whose journal a host plug-in
+  serves, refuses them (SQLCODE -910).
+- The seed (`db/backup/seed.rs`) assembles the backup's chain in a
+  staging directory beside the member's, as a restore does (D162),
+  and records its image as the catalog. It begins no timeline and
+  replays nothing, as the member's history is the group's. The
+  backup's records, then the archive's along its timeline, are handed
+  to the replica's journal (`SeedJournal`, the replication crate's
+  `JournalSeed`) unbroken from the backup's first record, each given
+  the database. The staging directory is then renamed to the member's.
+  A crash meanwhile leaves the staging directory, which the next seed
+  removes.
+- Records of a group are numbered by the group's log, so a backup and
+  the archive of any member hold positions the group's log holds.
+- The archive stops at its first gap. The records after come from the
+  group then. A gap before the backup's own stop is damage (SQLCODE
+  -916, SQLSTATE TBB01), as the backup's files are whole only with its
+  own records.
+- It is told to the event log as `seeded`, with the backup and the last
+  position the database holds.
+
+The member's journal holds no state, so its replica recovers from the
+group (D57), and its database holds the log through the last record
+handed. It catches up from the primary's log, or, if that no longer
+reaches back to what it holds, fetches the state (D1493).
+
+#### D1493. A replica recovering checks the records its database holds against the primary's log, and one holding another group's is retired
+
+A replica recovering took the primary's log from where its database
+held it, trusting that the records it held were the group's. That held
+for a member that lost its state, whose records the group gave it. It
+does not hold for a member seeded from a backup the operator named
+(D1492), which may be another group's.
+
+The records a database holds are committed, and a committed record is
+the same in every log of the group [VRR §4.2]. So the recovering
+replica compares the records its log holds, through where its database
+holds the log, with those the primary's log holds at the same
+positions (`vr/recovery.rs`, `disagreeing`).
+
+- If they differ at a position, the replica is refused. It takes the
+  status of one removed, writes its state so it stays so, retires its
+  database, which serves nothing from then on, and tells
+  `ReplicaEvent::Foreign`, the event `foreign` at level error. Its
+  directory is of no use to the group.
+- If the primary's log begins after what the database holds, as when a
+  gap lies between the archive and the live log, the replica fetches
+  the state, as one behind does (D57).
+- If the primary's log begins just at the last record the database
+  holds, the two share no record to compare, and the replica fetches
+  the state too. A state transfer installs the primary's files whatever
+  the replica held.
+- A replica whose log shares no position with the primary's waits, as
+  before, for the operator.
+
+#### D1494. The consensus plug-ins carry a hand-over and a refusal of another group's log, in protocol 1 as it stands
+
+A consensus served by a host plug-in (D273) is stepped by the frames of
+`plugin/payload/replication/consensus.rs`. The hand-over and the
+refusal of D1490 and D1493 extend them in place, at protocol 1, as
+every protocol stays at 1 before the first release. The input of tag
+10 is a hand-over to a member, its number. The output of tag 18 is its
+answer, a byte (0 begun, 1 not serving, 2 no member, 3 the primary, 4
+behind) and a begun's view. The event of tag 8 is a refusal of another
+group's log, its position. An answer of an unknown byte is read as a
+refusal, so a program's mistake begins no view change
+(`replication/src/plugin/convert.rs`).
 
 ## 2. Project layout
 
