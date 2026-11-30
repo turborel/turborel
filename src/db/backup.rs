@@ -74,6 +74,27 @@ pub(crate) struct Backups {
     rounds: round::Rounds,
     /// Ids given, so two backups begun in one microsecond differ.
     taken: AtomicU64,
+    /// The files the database was opened from, while it is open, whose
+    /// copies INFORMATION_SCHEMA.DATABASE_COPIES shows (RULES.md D1543).
+    files: Mutex<std::sync::Weak<super::files::DatabaseFiles>>,
+}
+
+impl Backups {
+    /// Keeps `files` as those whose copies are shown.
+    pub(in crate::db) fn attached(&self, files: &Arc<super::files::DatabaseFiles>) {
+        *lock_builtin(&self.files) = Arc::downgrade(files);
+    }
+
+    /// The copy relations of the database open, none if it is closed or
+    /// not on a store.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be read.
+    pub(crate) fn copy_entries(&self) -> Result<Vec<CopyEntry>> {
+        let files = lock_builtin(&self.files).upgrade();
+        files.map_or(Ok(Vec::new()), |files| copies::entries(&files))
+    }
 }
 
 /// \[EXTENSION\] The first position of the log a checkpoint keeps, as the

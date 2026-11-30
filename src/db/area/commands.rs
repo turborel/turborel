@@ -363,3 +363,8 @@ pub(in crate::db) const CREATE_EXTENSION: Command = command("CREATE EXTENSION", 
 pub(in crate::db) const ALTER_EXTENSION: Command = command("ALTER EXTENSION", -39);
 /// \[EXTENSION\] DROP EXTENSION (RULES.md D168).
 pub(in crate::db) const DROP_EXTENSION: Command = command("DROP EXTENSION", -40);
+/// \[EXTENSION\] CREATE DATABASE COPY (RULES.md D1543). The statements of
+/// copies take -43 and -44, past those of the databases a server serves.
+pub(in crate::db) const CREATE_DATABASE_COPY: Command = command("CREATE DATABASE COPY", -43);
+/// \[EXTENSION\] DROP DATABASE COPY (RULES.md D1543).
+pub(in crate::db) const DROP_DATABASE_COPY: Command = command("DROP DATABASE COPY", -44);

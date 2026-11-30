@@ -518,7 +518,7 @@ impl State {
     /// a store, and the log is truncated.
     fn record_and_truncate(&self, files: &DatabaseFiles, image: Image) -> Result<()> {
         let log = self.file_log()?;
-        let (image, kept) = self.record_kept(files, image)?;
+        let kept = self.record_kept(files, image)?;
         let logged = self.storage.values().filter(|s| s.capabilities().persistence == Persistence::Logged);
         let needed = logged.map(|s| s.durable_through()).fold(kept, Ord::min);
         // Nor past what the archive still lacks (RULES.md D163).

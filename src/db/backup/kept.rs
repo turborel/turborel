@@ -10,9 +10,9 @@
 
 use std::sync::Arc;
 
-use crate::db::{Database, State};
 use crate::db::files::DatabaseFiles;
 use crate::db::image::Image;
+use crate::db::{Database, State};
 use crate::disk::io::FileSystem;
 use crate::disk::store::{Checkpointed, StoreFileSystem, StoreOptions};
 use crate::error::Result;
@@ -24,16 +24,16 @@ const MICROS: i64 = 1_000_000;
 
 impl State {
     /// Records `image` (`record_image`) and has the store keep it, if the
-    /// database is on one. The image, and the first record of the log the
-    /// checkpoints kept still need.
+    /// database is on one. The first record of the log the checkpoints kept
+    /// still need.
     ///
     /// # Errors
     ///
     /// As `record_image`; SQLCODE -915 if the store cannot be written.
-    pub(in crate::db) fn record_kept(&self, files: &DatabaseFiles, image: Image) -> Result<(Image, Lsn)> {
+    pub(in crate::db) fn record_kept(&self, files: &DatabaseFiles, image: Image) -> Result<Lsn> {
         let image = self.record_image(files, image)?;
         let (fs, dir) = (&files.dir.0, &files.dir.1);
-        let Some(versions) = fs.versions() else { return Ok((image, image.start)) };
+        let Some(versions) = fs.versions() else { return Ok(image.start) };
         let seconds = i64::try_from(self.settings.integer(STORAGE_RETAIN_SECONDS)).unwrap_or(i64::MAX);
         let checkpointed = Checkpointed {
             through: image.through.0,
@@ -44,8 +44,7 @@ impl State {
             retain: seconds.saturating_mul(MICROS),
             now: self.clock.now(),
         };
-        let floor = versions.checkpointed(dir, &checkpointed)?.map_or(image.start, |kept| image.start.min(Lsn(kept)));
-        Ok((image, floor))
+        Ok(versions.checkpointed(dir, &checkpointed)?.map_or(image.start, |kept| image.start.min(Lsn(kept))))
     }
 }
 

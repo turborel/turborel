@@ -239,19 +239,7 @@ impl Database {
     ///
     /// SQLCODE -915 if the store cannot be read.
     pub fn copies(&self) -> Result<Vec<CopyEntry>> {
-        let Some(files) = self.files()? else { return Ok(Vec::new()) };
-        let (fs, dir) = (&files.dir.0, &files.dir.1);
-        let Some(versions) = fs.versions() else { return Ok(Vec::new()) };
-        let mut entries = Vec::new();
-        if let Some(of) = versions.copy_of(dir)? {
-            entries.push(entry_of(dir, &of.descriptor, of.settled));
-        }
-        for (copy, _) in versions.copies(dir)? {
-            if let Some(of) = versions.copy_of(&copy)? {
-                entries.push(entry_of(&copy, &of.descriptor, of.settled));
-            }
-        }
-        Ok(entries)
+        self.files()?.map_or(Ok(Vec::new()), |files| entries(&files))
     }
 
     /// \[EXTENSION\] Opens copy `dir` of `fs` the first time, recovering it
@@ -284,6 +272,26 @@ impl Database {
         versions.settle(dir)?;
         Ok(Some(opened))
     }
+}
+
+/// The copy relations the database of `files` is in, as `copies` says.
+///
+/// # Errors
+///
+/// SQLCODE -915 if the store cannot be read.
+pub(in crate::db) fn entries(files: &DatabaseFiles) -> Result<Vec<CopyEntry>> {
+    let (fs, dir) = (&files.dir.0, &files.dir.1);
+    let Some(versions) = fs.versions() else { return Ok(Vec::new()) };
+    let mut entries = Vec::new();
+    if let Some(of) = versions.copy_of(dir)? {
+        entries.push(entry_of(dir, &of.descriptor, of.settled));
+    }
+    for (copy, _) in versions.copies(dir)? {
+        if let Some(of) = versions.copy_of(&copy)? {
+            entries.push(entry_of(&copy, &of.descriptor, of.settled));
+        }
+    }
+    Ok(entries)
 }
 
 /// The entry of copy `copy` that `descriptor` describes.

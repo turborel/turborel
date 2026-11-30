@@ -1,15 +1,44 @@
-//! \[EXTENSION\] The statements of backups (RULES.md D160, D164, D166).
-//! They are BACKUP DATABASE, CREATE RESTORE POINT and RESCAN BACKUP TARGET,
-//! each run by the database's owner alone, outside a transaction. A backup
+//! \[EXTENSION\] The statements of backups (RULES.md D160, D164, D166) and
+//! of copies (RULES.md D1543). They are BACKUP DATABASE, CREATE RESTORE
+//! POINT, RESCAN BACKUP TARGET, CREATE DATABASE COPY and DROP DATABASE
+//! COPY, each run by the database's owner alone, outside a transaction. A backup
 //! run so is canceled as any statement is (`Session::canceller`), between
 //! two chunks or records. What it wrote is then removed, and the history
 //! records it canceled. A backup's id, once it is done, is in
 //! INFORMATION_SCHEMA.BACKUPS.
 
-use super::BackupOptions;
-use crate::ast::UserStatement;
+use std::path::PathBuf;
+
+use super::{BackupOptions, CopyOptions};
+use crate::ast::{CopyPoint, UserStatement};
+use crate::backup::seed::RecoveryTarget;
 use crate::db::{Completion, Session};
-use crate::error::{At, Result};
+use crate::error::{At, Code, Result, SqlError, SqlState};
+use crate::value::datetime::{MICROS_PER_MINUTE, Moment, parse, utc_of_unix};
+
+/// \[EXTENSION\] The point `point` names, as recovery stops at it. A
+/// timestamp string is read as a TIMESTAMP literal's, in UTC unless it
+/// writes its `<time zone interval>`, as the log's commit times are.
+///
+/// # Errors
+///
+/// SQLCODE -301, SQLSTATE 22007, if the timestamp string writes no
+/// timestamp.
+fn target_of(point: &CopyPoint) -> Result<RecoveryTarget> {
+    Ok(match point {
+        CopyPoint::End => RecoveryTarget::End,
+        CopyPoint::Position(p) => RecoveryTarget::Position(crate::log::Lsn(*p)),
+        CopyPoint::Point(name) => RecoveryTarget::Point(name.clone()),
+        CopyPoint::Timestamp(text, at) => {
+            let written = parse(Moment::Timestamp, text).ok_or_else(|| {
+                SqlError::at(Code::Data, *at, format!("[ISO/IEC 9075:1992 §5.3 SR22] '{text}' is no timestamp string"))
+                    .with_state(SqlState::INVALID_DATETIME_FORMAT)
+            })?;
+            let zone = i64::from(written.zone.unwrap_or(0)).saturating_mul(MICROS_PER_MINUTE);
+            RecoveryTarget::Time(written.local.saturating_sub(zone).saturating_sub(utc_of_unix(0)))
+        }
+    })
+}
 
 impl Session {
     /// Runs `stmt` if it is a statement of backups. Returns its completion,
@@ -19,7 +48,8 @@ impl Session {
     ///
     /// SQLCODE -917 in a transaction, -104 if the session's identifier is
     /// not the owner's, and -920 if canceled. Else as `Database::backup`,
-    /// `create_restore_point` or `rescan_target` fails.
+    /// `create_restore_point`, `rescan_target`, `create_copy` or
+    /// `drop_copy` fails.
     pub(in crate::db) fn backup_statement(&self, stmt: &UserStatement) -> Result<Option<Completion>> {
         match stmt {
             UserStatement::Backup { location, incremental, label } => {
@@ -34,6 +64,15 @@ impl Session {
             UserStatement::Rescan { location } => {
                 self.as_owner("RESCAN BACKUP TARGET")?;
                 self.db.rescan_target(location)?;
+            }
+            UserStatement::CreateCopy { location: (location, at), point } => {
+                self.as_owner("CREATE DATABASE COPY")?;
+                let options = CopyOptions { dir: PathBuf::from(location), target: target_of(point)? };
+                self.db.create_copy(&options).or_at(*at)?;
+            }
+            UserStatement::DropCopy { location: (location, at) } => {
+                self.as_owner("DROP DATABASE COPY")?;
+                self.db.drop_copy(&PathBuf::from(location)).or_at(*at)?;
             }
             UserStatement::Create { .. }
             | UserStatement::Alter { .. }

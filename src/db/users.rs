@@ -433,7 +433,11 @@ impl Session {
             UserStatement::Owner { name: (name, at) } => self.set_owner(name).or_at(*at)?,
             UserStatement::Members { members: (members, at) } => self.reconfigure(members).or_at(*at)?,
             // Run by `backup_statement`.
-            UserStatement::Backup { .. } | UserStatement::RestorePoint { .. } | UserStatement::Rescan { .. } => {}
+            UserStatement::Backup { .. }
+            | UserStatement::RestorePoint { .. }
+            | UserStatement::Rescan { .. }
+            | UserStatement::CreateCopy { .. }
+            | UserStatement::DropCopy { .. } => {}
         }
         Ok(Completion::Success)
     }
