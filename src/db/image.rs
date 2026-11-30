@@ -139,10 +139,10 @@ impl Image {
     /// since.
     pub(super) fn recorded_in(&self, last: &[u8]) -> bool {
         let Ok(mut mine) = self.encode() else { return false };
-        let as_last = |mine: &mut Vec<u8>, at: std::ops::Range<usize>, own: u64| {
+        let as_last = |bytes: &mut Vec<u8>, at: std::ops::Range<usize>, own: u64| {
             let word = last.get(at.clone()).and_then(|b| <[u8; 8]>::try_from(b).ok());
             let Some(was) = word.map(u64::from_le_bytes) else { return false };
-            mine.get_mut(at).is_some_and(|to| {
+            bytes.get_mut(at).is_some_and(|to| {
                 to.copy_from_slice(&was.to_le_bytes());
                 was <= own
             })
