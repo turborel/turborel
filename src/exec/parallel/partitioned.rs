@@ -64,14 +64,17 @@ enum Split {
 /// of a stream by its partitioning, each partition's window functions run
 /// on a thread of up to `degree`. Where the window runs over batches
 /// (RULES.md D560), its whole partitions are computed on the threads by
-/// it instead, its rows never split one by one.
+/// it instead, its rows never split one by one. That reads its stream
+/// whole on one thread, so a part spread to members of its group is split
+/// by morsels instead, some read there (RULES.md D1514).
 ///
 /// # Errors
 ///
 /// As reading the stream fails.
 pub(super) fn windowed(plan: &Plan, (db, tx): (&Db, TxId), degree: usize) -> Result<Held<RowIter>> {
     let Plan::Window { window, detail, ordered, .. } = plan else { return Err(broken("not a window run in parallel")) };
-    if crate::exec::batched(db) && crate::exec::window::admits_batches(window) && crate::exec::batch::reads_by_batch(&window.input, db) {
+    let by_batch = crate::exec::window::admits_batches(window) && crate::exec::batch::reads_by_batch(&window.input, db);
+    if crate::exec::batched(db) && db.spread() == 0 && by_batch {
         let batches = crate::exec::window::window_batches_on(plan.clone(), (db, tx), degree)?;
         return Ok(Held::Kept(Box::new(batches.flat_map(|kept| match kept {
             Ok((batch, _)) => crate::exec::sort::rows_of_batches(&[batch]).into_iter().map(Ok).collect::<Vec<_>>(),

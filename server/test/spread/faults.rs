@@ -20,9 +20,13 @@ use crate::replication::eventually;
 /// The accounts, and the amount each begins with.
 const ACCOUNTS: usize = 3_000;
 const AMOUNT: usize = 100;
+/// One account in this many is summed, and amounts move only among them.
+const EVERY: usize = 10;
 
-/// The sum a reader reads, as one spread part over the accounts.
-const SUM: &str = "SELECT SUM(BAL), COUNT(*) FROM A WHERE ID < 100000";
+/// The sum a reader reads, as one spread part over the accounts. It keeps
+/// one row in `EVERY`, so its rows given back leave members room to gain
+/// (RULES.md D1518).
+const SUM: &str = "SELECT SUM(BAL), COUNT(*) FROM A WHERE MOD(ID, 10) = 0";
 
 /// Makes the accounts on the primary of `group` and waits for every member
 /// to hold them.
@@ -48,10 +52,10 @@ fn accounts(group: &Group) {
 
 /// The sum and count every snapshot holds.
 fn kept() -> String {
-    format!("{},{ACCOUNTS}", ACCOUNTS * AMOUNT)
+    format!("{},{}", ACCOUNTS / EVERY * AMOUNT, ACCOUNTS / EVERY)
 }
 
-/// Moves amounts between accounts on whichever of `dbs` takes changes,
+/// Moves amounts between the accounts summed on whichever of `dbs` takes changes,
 /// until `done`, counting the moves committed in `moved`. A member that
 /// does not serve, or is stopped, refuses them, and the next is tried.
 fn writer(dbs: Vec<Database>, done: Arc<AtomicBool>, moved: Arc<AtomicUsize>) -> std::thread::JoinHandle<()> {
@@ -59,7 +63,8 @@ fn writer(dbs: Vec<Database>, done: Arc<AtomicBool>, moved: Arc<AtomicUsize>) ->
         let mut n = 0_usize;
         while !done.load(Ordering::SeqCst) {
             n += 1;
-            let (from, to) = (n * 7 % ACCOUNTS, n * 13 % ACCOUNTS);
+            let summed = ACCOUNTS / EVERY;
+            let (from, to) = (n * 7 % summed * EVERY, n * 13 % summed * EVERY);
             for db in &dbs {
                 let s = db.session("Y");
                 let committed = s.run(&format!("UPDATE A SET BAL = BAL - 3 WHERE ID = {from}")).is_ok()

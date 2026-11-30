@@ -31264,6 +31264,11 @@ to the part and joined as it ends, while the link's thread hears what
 the asking node says (D55). A run whose thread cannot start ends the
 link, and the asking node reads the part's morsels itself.
 
+A window computed over batches (D560) reads its stream whole on one
+thread, which leaves no morsel to deal. A window part that spreads is
+split by morsels instead, as a window by rows is, so members read some
+of them (`parallel/partitioned.rs`).
+
 #### D1515. A part travels over the replication link's mutual TLS as messages of the core's, framed as the link's frames, kept alive by heartbeats
 
 A node opens a connection to a member's REPLICATION.LISTEN for each

@@ -2,7 +2,8 @@
 //! (RULES.md R-TEST-9, D1511 to D1519). A part spreads only with a
 //! spreader, and only past what its rows given back cost. Morsels are
 //! dealt here first, a lost morsel is read here, and a failed one is never
-//! taken. A member reads as the session that asked, and sends its large
+//! taken. A window part that spreads is split by morsels. A member reads
+//! as the session that asked, and sends its large
 //! objects whole. A member's counts are counted, and its messages keep
 //! their kinds.
 
@@ -14,7 +15,7 @@ const SAME_ROWS: &str = "spread::a_spread_part_gives_the_rows_read_on_one_node";
 const RIGHTS: &str = "spread::a_member_reads_a_part_as_the_session_that_asked_it";
 
 /// Each mechanism of spreading taken away, which its test must then fail.
-pub const SPREAD_PARTS: [Mutation; 9] = [
+pub const SPREAD_PARTS: [Mutation; 10] = [
     Mutation {
         name: "spread-without-spreader",
         package: Package::Server,
@@ -22,6 +23,16 @@ pub const SPREAD_PARTS: [Mutation; 9] = [
         file: "src/physical/parallel/spread.rs",
         original: "    if asked == 0 || db.jobs.spreading().get().is_none() {",
         replacement: "    if asked == 0 || db.jobs.spreading().get().is_some() {",
+        integration: &[SAME_ROWS],
+        unit: &[],
+    },
+    Mutation {
+        name: "window-spread-read-whole",
+        package: Package::Server,
+        breaks: "a window part that spreads reads its stream whole here by batch, so no member reads its morsels",
+        file: "src/exec/parallel/partitioned.rs",
+        original: "    if crate::exec::batched(db) && db.spread() == 0 && by_batch {",
+        replacement: "    if crate::exec::batched(db) && by_batch {",
         integration: &[SAME_ROWS],
         unit: &[],
     },
