@@ -36,7 +36,7 @@ fn mixed(x: u64) -> u64 {
 
 /// The vector of row `id`, of `DIMS` coordinates in [0, 100).
 fn vector_of(id: u64) -> String {
-    let coordinates: Vec<String> = (0..DIMS).map(|d| format!("{}", mixed(id * DIMS + d) % 10_000 / 100)).collect();
+    let coordinates: Vec<String> = (0..DIMS).map(|d| format!("{}", mixed(id * DIMS + d) % 100)).collect();
     format!("TO_VECTOR('[{}]', {DIMS}, 'FLOAT32')", coordinates.join(","))
 }
 

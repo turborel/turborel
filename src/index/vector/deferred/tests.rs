@@ -161,7 +161,7 @@ fn racing_first_uses_open_a_deferred_engine_once() {
             let (engine, start) = (&engine, &start);
             s.spawn(move || {
                 start.wait();
-                match n % 3 {
+                match n.checked_rem(3).unwrap() {
                     0 => assert_eq!(engine.search(&[0.0], &ask(), None).unwrap().len(), 1),
                     1 => engine.insert(&[0.0], 2).unwrap(),
                     _ => assert!(engine.maintain().is_ok()),

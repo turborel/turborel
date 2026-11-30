@@ -39,6 +39,11 @@ fn value(n: usize) -> i128 {
     i128::try_from(n).unwrap()
 }
 
+/// The value row `n` is updated to by the race, its own negated.
+fn negated(n: usize) -> i128 {
+    value(n).checked_neg().unwrap()
+}
+
 /// Verifies: [DESIGN] RULES.md D1496. A table opened reads none of its
 /// zones' segments. A write reads the segment of its row's zone alone, as
 /// a read asking whether a row is visible to every reader does. The zones
@@ -53,10 +58,10 @@ fn a_table_opened_reads_a_zones_segment_as_it_is_first_asked() {
     assert_eq!(unread(&table), SEGMENTS, "none read as it opens");
     let per = SEGMENT_ZONES.checked_mul(usize::try_from(ZONE_ROWS).unwrap()).unwrap();
     table.update(NO_TRANSACTION, ids[per], row(-5)).unwrap();
-    assert_eq!(unread(&table), SEGMENTS - 1, "the write's segment alone");
+    assert_eq!(unread(&table), SEGMENTS.checked_sub(1).unwrap(), "the write's segment alone");
     assert!(table.visible_to_all(ids[0], table.visible_mark()), "settled as saved");
-    assert_eq!(unread(&table), SEGMENTS - 2);
-    let last = ids.len() - 1;
+    assert_eq!(unread(&table), SEGMENTS.checked_sub(2).unwrap());
+    let last = ids.len().checked_sub(1).unwrap();
     assert!(!reads(&table, &equal(0, 10), ids[last]) && reads(&table, &equal(0, value(last)), ids[last]), "known as saved");
     assert_eq!(unread(&table), 0, "a scan told a condition reads every segment left");
     assert!(reads(&table, &equal(0, -5), ids[per]) && reads(&table, &equal(0, value(per)), ids[per]), "the write held");
@@ -81,7 +86,8 @@ fn a_zone_written_before_its_segment_is_read_holds_both() {
     files.save_zones().unwrap();
     drop(table);
     let again = opened();
-    for (id, held) in [(ids[1], 8_000_000), (ids[2], 2), (late, 9_000_000), (ids[ids.len() - 2], value(ids.len() - 2))] {
+    let last_but_one = ids.len().checked_sub(2).unwrap();
+    for (id, held) in [(ids[1], 8_000_000), (ids[2], 2), (late, 9_000_000), (ids[last_but_one], value(last_but_one))] {
         assert!(reads(&again, &equal(0, held), id), "{held} held");
     }
     assert!(!reads(&again, &equal(0, 9_000_000), ids[3]), "a zone not written as saved, known");
@@ -100,13 +106,15 @@ fn racing_first_asks_read_each_segment_once_and_find_every_row() {
     let files = files();
     let (meta, ids) = saved(&files);
     let table = Arc::new(RowTable::open(&files, meta, &TYPES, TableOptions::default()).unwrap());
-    let per = ids.len() / WRITERS;
+    let per = ids.len().checked_div(WRITERS).unwrap();
+    let ids = &ids;
     std::thread::scope(|s| {
         for w in 0..WRITERS {
-            let (table, ids) = (&table, &ids);
+            let table = &table;
             s.spawn(move || {
-                for n in (w * per..(w + 1) * per).step_by(997) {
-                    table.update(NO_TRANSACTION, ids[n], row(-value(n))).unwrap();
+                let span = (w.checked_mul(per).unwrap(), w.checked_add(1).unwrap().checked_mul(per).unwrap());
+                for n in (span.0..span.1).step_by(997) {
+                    table.update(NO_TRANSACTION, ids[n], rownegated(n)).unwrap();
                 }
             });
         }
@@ -116,8 +124,8 @@ fn racing_first_asks_read_each_segment_once_and_find_every_row() {
     });
     assert_eq!(unread(&table), 0);
     summed(&table, u64::MAX);
-    for n in (0..WRITERS * per).step_by(997) {
-        assert_eq!(found(&table, NO_TRANSACTION, &equal(0, -value(n))), [(-value(n)).to_string()]);
+    for n in (0..WRITERS.checked_mul(per).unwrap()).step_by(997) {
+        assert_eq!(found(&table, NO_TRANSACTION, &equal(0, negated(n))), [negated(n).to_string()]);
         assert!(found(&table, NO_TRANSACTION, &equal(0, value(n))).is_empty() || n == 0, "{n} as written");
     }
     assert_eq!(table.zones.stale.load(Ordering::Acquire), 0, "every zone summed up, its count right");
