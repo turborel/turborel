@@ -951,7 +951,7 @@ as the core of its verification approach (§8).
 | D1470 | Text cast to an exact type is read exactly, and one of more whole digits than 38 is out of range, never read through the nearest double |
 | D1471 | A wait a signal interrupts is made again with the time left of its limit, measured from a monotonic clock as it began |
 | D1472 | Every thread Turborel makes has one stack, STACK_BYTES, set where threads are made, of twice the most the deepest statements were measured to need |
-| D1473 | Views and routine bodies nest at most 64 deep, counted together, and WKT's parentheses are bounded as they are read |
+| D1473 | Views and routine bodies nest at most 16 deep, counted together, and WKT's parentheses are bounded as they are read |
 
 ### The project
 
@@ -31000,7 +31000,7 @@ The size is no setting. It is fixed by the limits, which are fixed too,
 and a smaller one would let a valid statement overflow. A stack is
 reserved address space, of which a thread touches only what it uses.
 
-#### D1473. Views and routine bodies nest at most 64 deep, counted together, and WKT's parentheses are bounded as they are read
+#### D1473. Views and routine bodies nest at most 16 deep, counted together, and WKT's parentheses are bounded as they are read
 
 The parser bounds the nesting of a statement's text (R-CF-6). But a view
 named in a query is expanded where it is named, its own text bound by a
@@ -31014,11 +31014,14 @@ stack.
 
 Now a binder's context counts the views and routine bodies it is bound
 within (`Context::expanded`). Each view expanded and each routine body
-bound adds one, and past `binder::MAX_EXPANDED`, 64, the statement is
+bound adds one, and past `binder::MAX_EXPANDED`, 16, the statement is
 refused with SQLCODE -900, SQLSTATE 0A000. The count is a byte, which
-keeps a context as small as it was. The limit is the parser's, one level
-of definitions for each level of text, so the deepest statement is
-bounded by the product, and D1472 measures it. CREATE VIEW binds its
+keeps a context as small as it was. Each level may hold the deepest text
+the parser takes, so the deepest statement is bounded by the product,
+and D1472 measures it. A limit of the parser's 64 was tried first, and
+64 views each of the deepest subqueries overflowed the stack of D1472 in
+a test build. The limit is 16, as deep as triggers and procedures nest
+as they run, and its deepest statement fits that stack twice. CREATE VIEW binds its
 query within the view itself, as it is read, so a view that could not be
 read is not defined, and CREATE FUNCTION and CREATE PROCEDURE bind a body
 within its routine already.
@@ -31026,9 +31029,10 @@ within its routine already.
 A chain of views was costly in another way. The privileges a view's
 owner holds on it are derived from those on what it reads, and SELECT
 and REFERENCES each asked for those, so each view of a chain found them
-twice and a chain of 64 views took 2^64 steps to define or read. Now
-`privileges::derived` finds those on each table or view the view reads
-once (`Underlying`), and the cost grows with the chain's length.
+twice and a chain of n views took 2^n steps to define or read. A chain
+of 64 did not end, which the test of the limit showed while it was 64.
+Now `privileges::derived` finds those on each table or view the view
+reads once (`Underlying`), and the cost grows with the chain's length.
 
 The WKT reader recursed over the parentheses of its text before the
 geometry's nesting limit of 16 was checked, so text nested 200,000 deep

@@ -46,9 +46,9 @@ A statement is at most 64 levels deep as it is read. That is about 30 nested
 parentheses, 60 `AND`, `OR`, `+` or `UNION` in a row, or 60 tables in a
 FROM clause. A deeper one is refused rather than run out of stack.
 
-Views and the bodies of SQL-invoked routines nest at most 64 deep,
+Views and the bodies of SQL-invoked routines nest at most 16 deep,
 counted together, each within the view or routine that names or invokes
-it. A view is counted as it is defined, so the 65th view on views is
+it. A view is counted as it is defined, so the 17th view on views is
 refused by CREATE VIEW, and a routine whose body passes the limit by
 CREATE FUNCTION or CREATE PROCEDURE.
 

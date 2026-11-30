@@ -41,10 +41,8 @@ fn refused_past(a: &Session, sql: &str) -> (i32, String, bool) {
 /// where it is read.
 ///
 /// Regression test (R-TEST-7). It fails without the fix, where views
-/// nested without limit, each bound within the one that names it, and
-/// where a view's owner's privileges were found twice over at each view of
-/// the chain, once for SELECT and once for REFERENCES, so defining the
-/// 64th view did not end.
+/// nested without limit, each bound within the one that names it, so the
+/// view one deeper was defined.
 #[test]
 fn views_nest_no_deeper_than_the_limit() {
     on_a_thread(views_nest);
@@ -66,8 +64,8 @@ fn views_nest() {
 /// Verifies: [DESIGN] RULES.md D1473, R-CF-6. Views and functions count
 /// together, though each function's chain of bodies starts afresh within
 /// a view. Of views V1 and on, each reading a function whose body reads
-/// the view before, V31 is bound within 63 definitions, itself the first.
-/// F32 is bound within 64 and defined, and V32, within 65, is refused.
+/// the view before, V7 is bound within 15 definitions, itself the first.
+/// F8 is bound within 16 and defined, and V8, within 17, is refused.
 #[test]
 fn views_and_functions_count_together() {
     on_a_thread(views_and_functions);

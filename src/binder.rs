@@ -263,10 +263,13 @@ pub struct Context<'a> {
 /// parser nests at most `MAX_NESTING_DEPTH` deep, bound by recursion inside
 /// the one that names it, so their depth together is bounded by this times
 /// that. A view or a routine body's own text is bound afresh, so no other
-/// limit counts them across each other. It is the parser's limit, one
-/// level of definitions for each level of text, and the deepest statement
-/// it allows runs within the stack every thread is given (D1472).
-pub const MAX_EXPANDED: usize = crate::parser::MAX_NESTING_DEPTH;
+/// limit counts them across each other. It is 16, as many as triggers and
+/// procedures nest as they run. Each level may hold the deepest text the
+/// parser takes, whose binding was measured to need about a quarter of a
+/// MiB of a test build's stack, so the deepest statement it allows needs
+/// about 4 MiB, half the stack every thread is given (D1472). A level for
+/// each level of text, 64, would need four times that.
+pub const MAX_EXPANDED: usize = 16;
 
 pub use noted::{Counting, DrawnFrom, Invoked, Selected, Uses};
 pub use ptf::Compile;

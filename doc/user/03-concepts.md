@@ -44,7 +44,7 @@ through. An UPDATE of ENGINEERS changes EMPLOYEES
 
 A view may read other views, and call functions whose bodies read views
 in turn. Each is read where it is named, within the one that names it,
-and views and routine bodies nest so at most 64 deep
+and views and routine bodies nest so at most 16 deep
 ([Limits](../appendix/d-limits.md#nesting)).
 
 ## Domains
