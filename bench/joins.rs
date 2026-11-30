@@ -14,7 +14,8 @@
 //! the harness (RULES.md R-BENCH-1). Given `estimates` or
 //! `true-cardinalities` as an argument, it reports the workload's q-errors
 //! instead (`bench/joins/qerror.rs`). Given `probed`, it runs the probe and
-//! build sweep alone.
+//! build sweep alone, and given `listed` the IN list sweep
+//! (`bench/joins/listed.rs`).
 
 #![allow(
     clippy::unwrap_used,
@@ -28,6 +29,8 @@
 )]
 
 mod harness;
+#[path = "joins/listed.rs"]
+mod listed;
 #[path = "joins/movies.rs"]
 mod movies;
 #[path = "joins/probed.rs"]
@@ -52,6 +55,11 @@ fn main() {
     // Given `probed`, the sweep behind PROBE_ROWS alone (RULES.md D791).
     if std::env::args().any(|a| a == "probed") {
         probed::sweep(&Bench::new("joins-probed"));
+        return;
+    }
+    // Given `listed`, the sweep behind IN_SET_LEAST alone (RULES.md D1067).
+    if std::env::args().any(|a| a == "listed") {
+        listed::sweep(&Bench::new("joins-listed"));
         return;
     }
     let bench = Bench::new("joins");
