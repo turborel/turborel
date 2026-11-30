@@ -48,9 +48,9 @@ impl HashTable {
             let (words, _) = read.as_chunks::<WORD>();
             let last = end.min(d.saturating_add(1).saturating_mul(per_page));
             for at in b..last {
-                let word = words.get(at.saturating_sub(d.saturating_mul(per_page))).ok_or_else(|| {
-                    corrupt(&format!("its directory page {} holds no first page of bucket {at}", page.0))
-                })?;
+                let word = words
+                    .get(at.saturating_sub(d.saturating_mul(per_page)))
+                    .ok_or_else(|| corrupt(&format!("its directory page {} holds no first page of bucket {at}", page.0)))?;
                 if let Some(slot) = slots.get(at.saturating_sub(first)) {
                     slot.store(u64::from_le_bytes(*word), Ordering::Release);
                 }

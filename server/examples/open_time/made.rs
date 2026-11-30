@@ -176,11 +176,11 @@ fn fill(
             let ((_, rows, make), insert) = (&FILLED[at], &inserts[at]);
             let begun = Instant::now();
             let lanes = Arc::new(make(round * *rows as u64, *rows));
-            let made = Instant::now();
+            let generated = Instant::now();
             retried(&s, || s.execute_prepared_lanes(insert, Arc::clone(&lanes), Load::Alone));
             s.commit().unwrap();
-            spent[at][0].fetch_add(nanos(made - begun), Ordering::AcqRel);
-            spent[at][1].fetch_add(nanos(made.elapsed()), Ordering::AcqRel);
+            spent[at][0].fetch_add(nanos(generated - begun), Ordering::AcqRel);
+            spent[at][1].fetch_add(nanos(generated.elapsed()), Ordering::AcqRel);
         }
         if t == 0 && bytes_in(dir) >= target {
             stop.store(true, Ordering::Release);

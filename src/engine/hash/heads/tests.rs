@@ -99,3 +99,15 @@ fn racing_first_uses_read_each_segment_to_the_same_heads() {
         assert_eq!(again.get(&key(n)).unwrap().len(), 1);
     }
 }
+
+/// Verifies: [DESIGN] RULES.md D1497. A bucket's first page set before its
+/// segment is read reads the segment first, so the other buckets of the
+/// segment keep their first pages as the directory holds them.
+#[test]
+fn a_first_page_set_before_its_segment_is_read_keeps_the_segments_others() {
+    let (table, again) = reopened();
+    let last = again.buckets().checked_sub(1).unwrap();
+    let before = last.checked_sub(1).unwrap();
+    again.set_head(last, table.head(last).unwrap()).unwrap();
+    assert_eq!(again.head(before).unwrap(), table.head(before).unwrap(), "read from the directory, not taken as none");
+}

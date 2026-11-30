@@ -136,7 +136,7 @@ pub const OPEN_TIME: [Mutation; 14] = [
         original: "        self.slots(k)?.get(at).ok_or_else(missing)?.store(page.0, Ordering::Release);",
         replacement: "        let _ = self.heads.get(k).map(|c| c.get_or_init(|| (0..SEGMENT).map(|_| AtomicU64::new(0)).collect()));\n        self.slots(k)?.get(at).ok_or_else(missing)?.store(page.0, Ordering::Release);",
         integration: &[],
-        unit: &["engine::hash::heads::tests::a_bucket_split_or_merged_before_its_segment_is_read_keeps_its_entries"],
+        unit: &["engine::hash::heads::tests::a_first_page_set_before_its_segment_is_read_keeps_the_segments_others"],
     },
     Mutation {
         name: "diskann-code-page-whole",
