@@ -27,6 +27,8 @@ cargo test --workspace           # the tests alone
 cargo xtask coverage             # coverage report and floor check alone
 cargo xtask trace '§8.6'         # which tests verify a clause
 cargo xtask file-length          # the R-SIZE-2 check alone
+cargo xtask internals [--seal [--unaffected CHAPTER "REASON"] | --show TARGET]
+                                 # Volume VI against what it rests on (R-DOC-10)
 cargo xtask lint-audit [--write] # lint baseline counts (R-DEV-2)
 cargo xtask mutate [NAME]        # break each listed mechanism, expect its tests to fail (R-TEST-9)
 cargo xtask features [--from DIR]
@@ -145,6 +147,9 @@ the full list.
   `Result` (R-DOC-1). Files start with a `//!` doc (R-DOC-6).
 - Comments say why (R-DOC-2). No `TODO` comments or commented-out code
   (R-DOC-5).
+- A change to what Volume VI, Internals, rests on brings its chapter true
+  and reseals it, or declares the chapter unaffected with a reason
+  (R-DOC-10).
 - Use `#[expect(lint, reason = "...")]` citing the rule, not `#[allow]`
   (R-DEV-1, R-DEV-4).
 - No new dependency without a decision in RULES.md (R-SAFE-4).
@@ -186,6 +191,8 @@ A finished feature updates these in the same change:
 - CONFORMANCE.md, for a clause implemented or changed (R-TRACE-3)
 - TODO.md, which only holds open work
 - [doc/](doc/README.md), for anything users or operators see (R-DOC-8)
+- [doc/internals/](doc/internals/README.md), Volume VI, when a change moves
+  what a chapter rests on (R-DOC-10)
 - README.md, where a new area of capability gets one short line in "What
   it has", and a feature of an area already named gets at most a few words
   in its line (R-DOC-9)

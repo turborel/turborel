@@ -1,0 +1,330 @@
+# 9. The Storage Foundation
+
+Below every engine, index and log of Turborel sits a small set of
+components that keep bytes in files. This chapter names them from the
+bottom up and says what each promises the one above it. It explains why
+every built-in table and index shares one file, how that file changes
+only at a checkpoint, and how pages and blocks check themselves as they
+are read.
+
+## 9.1 The layers
+
+Each component knows nothing of the components built on it (D30). A
+file system knows nothing of pages, a pager nothing of rows, a buffer
+pool nothing of transactions. Each can then be tested alone, broken on
+purpose by a test's file system, and replaced, and no engine reaches
+past its layer to the disk.
+
+```text
+engines and index methods   row and column store, B-link, hash, vectors ...
+buffer pool                 frames, latches, pins, Eviction
+pager                       fixed pages, updated in place
+shadowed files              the data file, shadowed plug-in directories
+encodings, checksums        Encoding and HashFunction, under both file forms
+file manager                every file of a database, bounded and fenced
+file system                 FileSystem, the system's, memory or a host plug-in's
+```
+
+The log, the catalog, the undo store of older row versions and the
+segments that loads write sit on the file manager directly, as block
+files. Only the data file and the shadowed directories of plug-ins go
+through the shadowed layer. A database kept in a directory therefore
+holds few kinds of file.
+
+| File | Form | Class |
+|---|---|---|
+| the catalog | block file, appended and synced | durable |
+| the data file | pager file, shadowed | durable |
+| its side files | block files | durable at commit |
+| the log | block files in segments | durable |
+| the undo store | block files, never synced | unsynced |
+| loads' groups | block files in segments | durable |
+| spill areas | pager files | scratch |
+| plug-ins' directories | as each declares | as each declares |
+
+A database kept in memory runs the same stack on a file system in memory
+whose files are reserved of its memory budget (D56). Nothing above the
+file system can tell the difference.
+
+## 9.2 The file system
+
+The file system is a contract, `FileSystem`, with `DiskFile` for an open
+file (D30). A file made or removed survives a crash only once its
+directory is synced. A lock on a file is exclusive across processes
+until it is dropped. Every failure is an SQL error, never a panic, and
+any method may be called from several threads at once. The contract
+also renames and removes whole trees, as a restore moves what it staged
+into place. By default that is the operating system's own, and a host
+plug-in's file system does it itself (D162, D251).
+
+Every read and write names its offset in the file. Threads then share a
+file with no cursor between them, and reads and writes of ranges that do
+not overlap never affect each other. The built-in file system runs on
+each platform whose standard library offers positional I/O.
+
+How durable a write must be is chosen by the caller at each sync, from
+nothing to the data and all its metadata (D30). Only the layer above
+knows what must reach the disk and when. The log syncs a commit, the
+shadowed layer syncs a checkpoint, and a spill area never syncs.
+
+Files are never mapped into memory (D30). A mapped file is written back
+when the operating system chooses, and Turborel must choose. A
+checkpoint must sync its log record before any page of its batch reaches
+the data file (8.8), and the data file must change only when a
+checkpoint commits (9.5). A mapping would break both promises, and it
+would put the page cache outside the memory budget. The price is a cache
+of the database's own, the buffer pool, and read-ahead of its own.
+
+A database may be given another file system. A program may keep its
+files in memory, and a host plug-in may keep them wherever it likes
+(D251). A host plug-in's write or sync that fails stops the node, since
+the database cannot then say what is durable. The tests use file
+systems that fail, tear or slow writes on cue, and one that loses what
+is not synced when it crashes.
+
+## 9.3 The file manager
+
+Every file a database opens, makes, removes or locks goes through one
+file manager, which wraps the file system the database is given (D56).
+It gives each file a kind, an owner and a class of durability, shown in
+INFORMATION_SCHEMA.FILES. A durable file is synced as its owner says. A
+file durable at commit holds a batch a crash throws away unless it
+committed. An unsynced file is begun anew at each open, and a scratch
+file is cleared at each open.
+
+The manager bounds the descriptors a database holds open, by
+FILES.MAX_OPEN. Past the bound, the idle file whose last use is the
+oldest is closed and opened again on its next use. If the system itself runs out of
+descriptors, the manager answers the same way, closing one of its own and
+trying again (D1136). Work may slow, but no statement fails for it.
+
+A file closed with writes not yet synced could lose an error, since a
+system may report a failed write in the background only through the
+descriptor that made it. So such a file is closed after the clean ones,
+and synced first. If that sync fails, the failure is kept for the file's
+next sync, so no later sync can stand for writes that are lost.
+
+The manager also fences the database (D56). A file system may give the
+directory's lock to a second opener while the first still runs, as when
+it believes the holder crashed. Before each write, change of size, sync,
+creation or removal, the manager asks whether the lock is still held.
+From the first time it is not, every such call is refused, and the old
+database's sessions roll back in memory only. Without the fence a stale
+session could write its commit at the old end of a log the new owner had
+written past.
+
+Plug-in engines and index methods keep files in a directory each, given
+to them through the database (D56). Each declares its directory kept as
+written, the plug-in syncing what it must, or shadowed like the data
+file, so it reaches the disk at the database's checkpoints.
+
+## 9.4 Two forms of file
+
+Turborel writes files in two forms only. What is appended and read in
+order is a block file. What changes in place is a pager file.
+
+A block file is a header and a run of blocks, each appended after the
+last and addressed by its offset (D30). A block carries its length, a
+digest of its length and payload, the payload, and its length again, so
+a reader can walk either way. Offsets grow in the order blocks are
+appended, so they can serve as positions in a log. Appends from many
+threads write at once, each into a range of its own, and a block is
+readable only once every block before it is written, so a reader never
+meets a gap. A write that fails leaves a gap no reader can cross, and the
+file takes no more appends until it is reopened.
+
+Opening a block file tells a torn tail from damage, by the rule 8.10
+gives for the log (D25, D30). A tail a crash cut short is cut off, and
+bad bytes with a valid block after them refuse the file unchanged unless
+they show an interrupted write. The log, the catalog, the side files,
+the loads' segments and a backup's objects all follow this one framing
+and this one rule (D161).
+
+A pager file is a header and pages of one size, read and written in
+place by number (D30). Above the pager a page's content may be of any
+length, and what does not fit goes to overflow pages, listed as runs of
+consecutive pages so they are read in few reads. The pager allocates and
+frees pages, reuses free ones before it grows the file, and shrinks it
+when its last pages are free (D1122). The free list on disk is the one
+of the last sync, which two meta slots in the header record in turn,
+each checked by a digest of its own, so a sync torn in one leaves the
+other to read.
+
+Every page ends with its own number and a digest of its body and number.
+A torn or corrupted page fails the digest, and a page written in the
+wrong place names the wrong number. The pager knows nothing of what pages
+hold, of caching or of logging. Two writers of one page are kept apart
+above it, and so are torn writes, by shadowing. The page size and the
+checksum function are fixed when a database is made (D30, D48).
+
+## 9.5 Shadowed files
+
+The data file is shadowed (D25, D30). Its writes never reach it between
+checkpoints. They go to one of two side files beside it, block files of
+their own, and a read finds the newest. Nothing in a side file needs
+syncing as it is written, because a crash throws away what has not
+committed. So the buffer pool may evict a dirty page at any moment.
+
+```text
+writes    into side file A                   reads find the newest
+seal      A becomes the batch, writes go into B
+capture   owed pages, as they stood, appended to A
+commit    A synced, then its commit block synced
+copy      A's granules copied into the data file, synced, A forgotten
+```
+
+A checkpoint seals the side file being written, which writes nothing,
+and new writes go to the other. The pages it owes are captured into the
+sealed batch as writers go on (D590, D1139). Then it commits the batch,
+and the commit block is the data file's commit point. A crash before
+that block is durable leaves the file as the last checkpoint left it. A
+crash after it finds the block when the file is opened, and the copy is
+made again. At most one side file can hold a commit block, because a
+batch commits before the next is sealed.
+
+A write of whole granules is one block in its side file, written over in
+place while it stays one run, so the side file holds a page once however
+often it is written back (D471). Blocks are checked when a side file is
+opened after a crash. While the database runs they are read back with no
+second check, since the page they hold checks itself where it is read.
+
+So the log reaches the disk before the data it explains with no log
+position on any page. Eviction writes only to a side file, and 8.8 gives
+the order of a checkpoint's steps that keeps the rule.
+
+A shadowed file commits alone, never together with another. That is why
+the built-in engines and index methods share one data file. The row
+store's and column store's tables, the B-link and hash indexes, and the
+spatial, text, document, graph and vector indexes are all its pages,
+read through one buffer pool (D31). One commit then holds every table and
+index as they stood at one log position, and recovery starts from a
+state where they agree. The column store's frozen groups are pages of
+the same file. A group a load writes straight to disk goes instead to a
+segment of its own outside the shadowed file, and the data file's pool
+reads it from there (D1146).
+
+The design rules several things out. The log carries no page images and
+stays logical. Recovery never repairs a torn page, because the data file
+never holds one. There is no file per table, so a dropped table's pages
+go back to the free list. The cost is that each page changed since the
+last checkpoint is written twice, to its side file and into the data
+file.
+
+## 9.6 Encodings and checksums
+
+Data may pass through encodings on its way to a file, compression and
+encryption among them, each an `Encoding` (D30, D48). A pipeline applies
+them in order as data is written and in reverse as it is read. The block
+manager encodes each block's payload and the pager each page's content.
+Decoding gives back exactly what encoding takes in. An authenticated
+encryption refuses bytes it did not make, and in a pager file a page
+made for another page number. An encoding may lengthen what it encodes,
+so the pager keeps room in every page for the most it may add.
+
+The core holds no encoding. Compression and encryption come as plug-ins
+on vetted crates, because the core has no dependencies and cryptography
+written here would be unreviewed (D3, D26, D48). Keys come from a keyring
+the node gives the plug-in, never from the database's files, or
+encrypting would hide nothing.
+
+A file's header names the encodings that wrote it, by ids never changed
+or reused, and each data page names its own. A change of
+STORAGE.ENCODINGS therefore applies at once to new writes, and pages
+written before are read through the encodings they name. A background
+job writes old pages again in the new form (D48). Once every page is in
+it the header says so, and the sweep resumes after a crash with nothing
+else recorded.
+
+A table's ENCODINGS option seals its rows. That is the engine's work,
+not the pager's, because tables share one data file whose pages keep
+their slots whatever their encoded length (D48). Sealed data names its
+encodings, so the option changes in place.
+
+Every block and page is checked by a `HashFunction` whose id the
+header names (D30, D460). A digest is bytes in a fixed order, never a
+native integer, so a file checked on one machine verifies on any other.
+Fast checksums are built in, and cryptographic and keyed ones come as
+plug-ins (D26). A keyed function names its key beside each digest, so a
+file stays readable while the key changes. A keyed digest shows who
+wrote a page, but not that it is the latest one written there (D26).
+
+Checksums are checked where bytes come back from a file, as a page or a
+block is read, and not again in memory. Checking in the database rather
+than trusting the file system means damage is found on any file system
+and device. A host plug-in may serve encodings and checksums from its
+own process, one call per page, never inside a critical section (D246).
+
+## 9.7 The buffer pool
+
+The buffer pool keeps a fixed number of frames, each holding a page of a
+pager file or a block of a block file (D30). A written page is dirty
+until the pool writes it back, on a flush, a sync, or when its frame is
+wanted. Blocks are cached for reading only, since a block never changes.
+
+A page is used through a guard. Reading takes the frame's latch shared,
+writing takes it exclusively, and either keeps the frame from eviction.
+A thread must not latch a page it already holds. The latch is the
+standard library's. One of the database's own design would need a
+reviewed exception to the rule against unsafe code (D30, R-SAFE-1). No
+lock is held during I/O, nor during a call into the eviction policy
+(R-ERR-4).
+
+Which frame gives up its page is a contract, `Eviction` (D30). The pool
+tells the policy which frames are used and asks it for a victim, and
+checks each proposal again, since it may be stale. CLOCK, after Corbató
+(1968), is built in, and a program may give the data file's pool another
+policy before the database opens.
+
+A host plug-in may shape eviction, but is never asked on a miss (D283).
+A victim is chosen on every miss, under the frame's latch, and a call to
+another process there would cost every read that misses. Instead the
+plug-in programs the pool's own evictor. A job sends it a sampled report
+from time to time, and the policy it answers goes into a table the
+evictor reads with no lock (D284). If the plug-in dies, the node stops,
+and until then the pool goes on by the last policy.
+
+A pool reserves its frames' memory of the database's budget as it is
+made (D38, D683). A page wanted while every frame is held is refused,
+after a bounded wait for frames busy only for a moment. It cannot wait
+longer, because the latch it waits for may be its own thread's (D30). An
+undo waits longer, but also only for a bounded while (D19).
+
+A scan may name the pages it will want next. The read-ahead job reads
+them while the scan goes on, at most a share of the frames, so one scan
+never takes the pool from everyone else (D30, D55). Read-ahead is only
+an optimization and never fails a read. A page it cannot read is left to
+the scan.
+
+The pool is also where a checkpoint meets the pages. At its shut each
+dirty page is marked owed, and whoever reaches an owed page first hands
+it to the shadowed file as it stood then (D590, 8.8). The pool's faster
+paths are tuned mechanism, documented in its module.
+
+## 9.8 Formats that last
+
+Every file format is the same on every platform, each field little-endian
+at a fixed place (D30). A header names its format's version, its hash
+function and its encodings, and its digest covers the header. While
+Turborel's version is 0.y.z every format's version stays 1 and a format
+changes in place, so a database made by one release may not open with
+the next (2.13). The ids of hash functions and encodings are never
+reused, so a file is always checked and decoded as its writer wrote it.
+The byte layouts are in the documentation of the modules that write
+them.
+
+## See also
+
+- Decisions D3, D19, D25, D26, D30, D31, D38, D48, D55, D56, D161, D162,
+  D246, D251, D283, D284, D460, D471, D590, D683, D1122, D1136, D1139 and
+  D1146, and rules R-ERR-4 and R-SAFE-1, in RULES.md.
+- The contracts `FileSystem`, `DiskFile`, `Encoding`, `HashFunction` and
+  `Eviction`.
+- The modules `src/disk`, `src/files`, `src/hash` and `src/db`.
+- Databases and Settings in the Operator's Guide, for the storage
+  settings and recovery as an operator sees them.
+- Chapter 2 for the rules of the data file and of formats, chapter 6 for
+  the engines and index methods on these layers, 8.8 and 8.10 for
+  checkpoints and torn tails, 10.1 and 10.3 for jobs and the memory
+  budget.
+
+Previous, [The Log and Recovery](08-log.md). Next, [Threads, Memory and Time](10-runtime.md).

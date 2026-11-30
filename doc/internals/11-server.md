@@ -1,0 +1,294 @@
+# 11. The Server
+
+A Turborel database can be served to clients over a network, embedded in
+a program, or both at once. This chapter says how the server is built
+around the database without the database knowing it, how its threads
+divide network work from statement work, what a connection holds and
+how its session lives and ends, and how the protocol grows while its
+version stays 1. The frames themselves are in The Native Protocol, in the
+Client Reference.
+
+## 11.1 Three modes over one core
+
+The core library runs a database for any program that links it. The
+server crate serves that same database to clients, and the program
+`turboreld` runs one server. A program that embeds Turborel may serve
+its database too, beside its own sessions. There is one core, so the
+embedded database and the served database are the same database (D42).
+
+Each crate depends only on those below it, as 1.2 draws them. The
+server crate depends on the core, the protocol crate and the
+replication crate. The protocol crate holds the native messages and
+their encoding with no I/O, so the server and the client share one codec
+and tests check it byte by byte. The server never depends on the client,
+nor the client on the server. The core depends on nothing (D3).
+Cryptography comes from vetted crates in the server, in the client and
+the protocol crate under their features, and in plug-ins, and never in
+the core (D26).
+
+The core knows nothing of a server. It has one contract a server fills,
+`ServedConnections`, which lets an owner end or cancel a connection by
+its id in SQL. With none registered, no connection is served (D42). The
+server adds what it shows, the tables of connections, their attributes
+and its counts, and the function that reads a request's attributes,
+through the same extension points a plug-in uses. Its settings are
+declared on the database, as a plug-in's are (D36). So the server is a
+guest of the database, and a program that wants a different server can
+build one on the same points.
+
+The server has extension points of its own (D39). An `Authenticator` is
+how a client proves who it is. A `Listener` is where connections come
+from, and TCP, local sockets and named pipes are built in. A `Protocol`
+is how a connection is spoken to, and the native protocol is the one
+built in. A program that wants another protocol serves it through a
+host plug-in's listener, which takes connections however it likes and
+relays their bytes to the native protocol (D254, D255).
+
+## 11.2 Statements never run on network threads
+
+Network I/O runs on asynchronous tasks, and those tasks never run a
+statement. A statement may wait for a lock, a page or a sync, and a
+thread doing I/O that waited so would stall every connection it serves.
+Statements run on blocking workers instead, and a setting bounds how
+many run at once. The checks of a sign-in, slow on purpose because a
+password is hashed slowly, run on threads of their own under a bound of
+their own. Clients that never finish signing in cannot keep the
+statements of those who did waiting (D42).
+
+The core never sees the asynchronous runtime. It is standard library
+only and blocking, so it can be embedded anywhere. This rules out
+statements written as asynchronous code, and it rules out a statement
+holding a thread that other connections need. Every thread the server
+makes is made in one place and named as the server's, so an operator's
+tools tell them from the database's own (D55).
+
+## 11.3 A connection's session and its home
+
+Each connection has one session, and each statement it runs is a direct
+SQL statement in the standard's sense. A session ended by its client
+ends as SESSION.COMMIT_AT_END says. A session lost, by a dropped
+connection, a timeout or the server stopping, rolls back, as the
+standard has a session that ends unexpectedly do (D42). A transaction
+with a statement that failed by a conflict, or by a state of the
+transaction rollback class, is rolled back at the end whatever the
+setting says, since its client may take it for failed (D1415).
+
+A connection runs one request at a time, in order. A client may send
+requests before the last is answered, and each is answered in turn. The
+replies of requests that came together leave together, never held for a
+request not yet sent (D231). Requests never run side by side on one
+connection, because a statement's replies must not interleave with
+another's.
+
+A request runs on a worker that is lent the session, its prepared
+statements and their cursors, and the connection's stream. The worker
+writes the replies itself, a batch at a time, each batch bounded in time
+(D42). So a client reading slowly holds a worker and one batch of
+memory, and a client gone fails a write, so the worker stops fetching.
+The core allows this because a session is used by one thread at a time
+and may move between threads between calls (D27).
+
+A connection that keeps sending requests gets a home, one thread that
+runs each of its requests while they keep coming (D767). Memory a
+statement takes is then freed on the thread that took it, and what the
+session keeps between statements stays warm in that processor's caches.
+The deeper reason is locks. A statement may wait for a row lock another
+connection holds. If many connections shared a few threads, the holder's
+commit could queue behind its own waiter on the same thread. With a
+thread for each busy connection, no session waits behind another's
+statement. An idle home gives its thread back, and the homes never hold
+the threads the bounded workers need (D768).
+
+The worker also reads its client's next request itself when it comes
+soon. The stream is handed to the thread, the runtime letting it go, so
+an answered request wakes only the thread that runs it (D42). Over TLS
+the worker drives the encrypted session over the socket itself, and the
+runtime takes the same session back when no worker has it (D230). A
+request that comes later is read by the connection's task through the
+runtime and handed to the home again.
+
+```text
+client -> connection task (runtime)    first request, or a slow client's
+            |  hands the request, the session and the stream
+            v
+          home thread    runs it, writes the replies in batches
+            |  next request comes soon  -> read here, run here
+            |  none comes soon          -> stream back to the task
+```
+
+This design rules out a fixed pool multiplexing sessions, and with it
+the stealing of work that would move a session between threads. Its
+cost is a parked thread for each busy connection, which the bound on
+places keeps in check. A stream that cannot be handed to a thread, such
+as a named pipe, keeps the runtime's slower path.
+
+The core offers one more choice the server takes. A served session's
+transactions leave their garbage collection until the reply is sent, so
+a client waits for its commit and not for the cleanup after it (D450).
+
+## 11.4 The services a server shares
+
+Every connection of one server shares the same services. These are the
+database, the authenticators, the bound on workers, the places of
+waiting threads, how far the server has come to stopping, the keys that
+cancel statements, the rows it shows of each connection, and the checks
+of sign-ins. A `Protocol` is given a connection with its stream, its peer
+and these services. Its contract is to authenticate within the sign-in
+time limit, to run each statement on a worker through the services, and
+to end its session on a worker.
+
+The server's limits are the database's settings, read as they are
+needed, so a change takes effect without a restart (D36). The program's
+command line says where the database, the log and the keys are, never
+how the database behaves. A configuration file is only another source of
+settings, with no meanings of its own (D42). This rules out a server
+configuration that disagrees with what SQL shows.
+
+Authentication is an extension point of the server. The database keeps
+users with an opaque verifier, so the mechanisms that make and check it
+can change without the core knowing (D43). The server has mechanisms
+that send a password over a secure channel, prove one without sending
+it, bind that proof to the TLS connection so a relay in the middle is
+refused, accept a verified certificate, or trust a local client when the
+operator allows it. An extension may bring another mechanism, which
+clients may ask for by name (D169). An unknown user is refused exactly
+as a wrong password is. Failed sign-ins slow the address they came from
+and never the user, because locking a user out would let anyone lock out
+anyone (D43).
+
+TLS and cleartext share one port, and the first byte tells them apart,
+since a TLS handshake begins with a byte no native message begins with
+(D42). Certificates are taken again without a restart.
+
+## 11.5 Every connection is bounded
+
+A server must survive slow clients, hostile ones and clients that
+pipeline faster than they read. Every client is bounded in time, by
+limits on signing in, on idling and on idling inside a transaction.
+Every client is bounded in memory too (D233). What a client sends is
+taken as its bytes arrive, never reserved whole as a header declares, so
+a client that declares a long message and sends little holds little. A
+connection whose replies are still queued is read no further. This
+rules out a server that a client can make allocate by lying.
+
+A client may vanish while its statement runs, its locks still held. A
+watch looks at a copy of the connection's socket while a worker has the
+stream, and a client gone has its statement canceled and its session
+rolled back (D335). TCP keepalive finds a machine that is gone without
+closing anything (D42). A client that closes its side after its requests
+still hears every reply (D234).
+
+An operator ends or cancels a connection by its id (D42). A cancel from
+the client comes on a second connection that carries only the key Ready
+gave its session (D45). A TLS stream cannot have a second writer, so a
+cancel cannot share the stream, and a key per session means a cancel
+never stops another session's statement. Each statement also runs in a
+window of its own, so a cancel that arrives as a statement ends never
+stops the next one (D44, 10.7).
+
+A server told to stop takes no new connection, lets each finish the
+statement it runs, sends the replies in flight whole, and closes. Past
+its time limit, or told again, it hurries and cancels what runs (D42,
+D235).
+
+## 11.6 Sessions, services and replicas
+
+The server tells a client its session's settings as the session begins,
+and each one a statement changes, so the client reads a setting with no
+round trip (D190). One of them says whether the database takes changes,
+so a client of a replica group tells a primary from a replica without a
+query.
+
+A commit's completion carries the log position of its commit record.
+A session on a replica may name that position and have each statement
+wait until the replica has applied the log that far, so it reads what
+the commit made (D194). The position is the same one that orders commits
+in the log (8.1).
+
+A replica's database may be opened again in place, the same database
+handle recovered from its files, when its group changes view. Each such
+opening begins another service of the database. A session of an earlier
+service is refused as a connection lost, which clients and pools take as
+a reason to connect again (D1413). A sign-in is refused while the
+database is being opened again, and a sign-in whose check began before
+an opening and ended after it is rejected as a connection, never refused
+as a wrong password. The users it read may have been the empty set an
+opening begins from, so its refusal would say nothing of the password,
+and it is not counted against the client's address (D1427). The server
+asks a session for its service before it looks its user up, so no
+session is told its user is dropped when only its database is opened
+again.
+
+A primary confirms that its group still follows it before each statement
+runs, and a statement it cannot confirm fails as a connection lost too
+(D1417). The server does nothing special for either case. The class of
+the error tells the client to reconnect, and the settings it is told
+lead it to the primary. Sections 12.4 and 12.6 say why these states
+arise.
+
+## 11.7 A protocol that grows by capabilities
+
+The native protocol is version 1, and it stays 1 while Turborel's
+version is 0.y.z (D45, 2.13). It grows by
+capabilities instead. A client names what it asks for in Hello, and
+Ready grants the part of that the server serves (D185). A name the
+server does not know is ignored, so a client and a server of different
+releases agree on what both know. Each behavior added after the first
+form has a capability, and a peer never sends what it is not granted. So
+a client that asks for nothing speaks the first form byte for byte. A
+request of a capability not granted is a failure of the connection.
+
+A message gains fields as its tail, each field a tag of its own, the
+tags in increasing order and never reused. A field is written only where
+its capability is granted and it has something to say, so a message
+whose tail is empty is its first form (D185). Compression is such a
+capability (D196).
+
+The protocol separates two kinds of fault. A frame that is itself
+malformed loses the connection, because the stream cannot be
+trusted to be in step. A value inside a well formed reply that the client
+cannot take fails that request alone, and the client reads past the
+rest of its replies, because the stream is still in step (D393). This
+rules out losing a whole session for one bad value, and it rules out
+going on after a frame that does not parse.
+
+The rule that versions do not change rules out negotiating versions at
+all. What would have been version 2 is a set of capabilities a peer may
+or may not ask for.
+
+## 11.8 Loads by column
+
+A bulk copy is all or nothing, under a savepoint of its own while its
+transaction goes on (D195). It may send its rows as rows of values, or by
+column. By column, each column's cells travel as text end to end, with
+their nulls and their ends alongside, and the server parses each column
+straight into its type (D1148). A load into a column table that
+qualifies then writes its frozen groups from those columns, and no row
+of values is ever made (D533, D1147). A keyed and indexed table takes
+its groups' entries as they are written (D1235).
+
+This is the one place the wire knows about column storage. The client
+does not need to know which tables are columnar. It asks for the
+capability, sends columns, and the server takes the column path where
+the table allows it and the row path where it does not. A design that
+always sent rows would make and free a value for every cell only to take
+the rows apart again by column.
+
+## See also
+
+- Decisions D3, D26, D27, D36, D39, D42, D43, D44, D45, D55, D169, D185,
+  D190, D194, D195, D196, D230, D231, D233, D234, D235, D254, D255,
+  D335, D393, D450, D533, D767, D768, D1147, D1148, D1235, D1413,
+  D1415, D1417 and D1427 in RULES.md.
+- The contracts `ServedConnections`, `Protocol`, `Listener` and
+  `Authenticator`.
+- The modules `server/`, `protocol/`, `turboreld/`, `client/` as the
+  other end, and `src/db`.
+- Running the Server, Users and Authentication, and Connections in the
+  Operator's Guide, for the server as an operator sees it.
+- The Native Protocol in the Client Reference, for the frames.
+- Chapter 2 for the rules of bounded memory and versions, 1.2 for the
+  crates, chapter 7 for transactions, 8.1 for the log position, chapter
+  12 for replicas, chapter 13 for plug-ins.
+
+Previous, [Threads, Memory and Time](10-runtime.md). Next, [Replication](12-replication.md).
