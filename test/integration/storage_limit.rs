@@ -123,7 +123,7 @@ fn a_change_past_the_limit_is_refused_and_room_comes_back() {
     db.checkpoint().unwrap();
     let freed = db.bytes_on_disk().unwrap();
     fill(&db, 11, 12).unwrap_or_else(|e| panic!("{e}: {freed} bytes after the DROP and a checkpoint, of {now}"));
-    assert_eq!(rows(&own, "SELECT COUNT(*) FROM T"), Ok(vec!["10".to_owned()]));
+    assert_eq!(rows(&own, "SELECT COUNT(*) FROM T"), Ok(vec!["11".to_owned()]), "ten, one deleted, two added");
     drop((own, db));
 }
 
