@@ -4,7 +4,8 @@
 //! the transactions left open, and writes nothing once deposed; an export
 //! of a database, its last checkpoint's image and durable files, is
 //! installed by a database following in place of its own state; a load's
-//! groups are made again from their records (D1146).
+//! groups are made again from their records (D1146); a reconfiguration
+//! the group committed is done though its database was deposed first.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -465,4 +466,63 @@ fn a_standby_makes_a_loads_groups_from_the_log() {
         Standby::replay(&standby, &mut log.read_from(Lsn(0))).unwrap();
         assert_eq!(rows(&standby.session("APP"), "SELECT COUNT(*), SUM(K), SUM(V) FROM G").unwrap(), held);
     }
+}
+
+/// A memory log of a group that commits a reconfiguration at once. Its
+/// database, the group's primary, is deposed as the epoch ends, before
+/// the statement that asked for it syncs the record, as a busy machine
+/// may order the two.
+struct EndingEpoch {
+    /// The records.
+    inner: MemoryLog,
+    /// The database deposed as the epoch ends.
+    deposed: std::sync::Mutex<Option<Database>>,
+}
+
+impl Log for EndingEpoch {
+    fn capabilities(&self) -> turborel::log::LogCapabilities {
+        self.inner.capabilities()
+    }
+    fn append(&self, record: &[u8]) -> turborel::error::Result<Lsn> {
+        self.inner.append(record)
+    }
+    fn sync(&self, through: Lsn) -> turborel::error::Result<()> {
+        self.inner.sync(through)
+    }
+    fn read_from(&self, from: Lsn) -> turborel::log::Records<'_> {
+        self.inner.read_from(from)
+    }
+    fn truncate_before(&self, before: Lsn) -> turborel::error::Result<()> {
+        self.inner.truncate_before(before)
+    }
+    fn reconfigure(&self, record: &[u8], _members: &[(u32, String)]) -> turborel::error::Result<Lsn> {
+        let at = self.inner.append(record)?;
+        if let Some(db) = self.deposed.lock().unwrap().take() {
+            Standby::depose(&db)?;
+        }
+        Ok(at)
+    }
+    fn end(&self) -> Lsn {
+        self.inner.end()
+    }
+    fn bytes_between(&self, from: Lsn, to: Lsn) -> u64 {
+        self.inner.bytes_between(from, to)
+    }
+}
+
+/// Verifies: [EXTENSION] RULES.md D57. A reconfiguration the group
+/// committed returns as done, though the database was deposed as the
+/// epoch ended before the statement synced its record. The database then
+/// takes no change until it is opened again.
+#[test]
+fn a_reconfiguration_committed_is_done_though_the_epoch_ended_first() {
+    let log = Arc::new(EndingEpoch { inner: MemoryLog::new(), deposed: std::sync::Mutex::default() });
+    let db = Database::new();
+    db.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").unwrap();
+    *log.deposed.lock().unwrap() = Some(db.clone());
+    db.reconfigure("1=db1.example.com:7423,2=db2.example.com:7423").unwrap();
+    let refused = db.session("APP").run("INSERT INTO T VALUES (1)").unwrap_err();
+    assert_eq!((refused.code, refused.sqlstate().as_str()), (Code::TransactionState, "25000"));
+    assert!(refused.msg.contains("deposed"), "{refused}");
 }
