@@ -2,6 +2,7 @@
 //! as they were taken when made (RULES.md D74).
 
 use turborel::db::{Database, OpenOptions, Session};
+use turborel::disk::io::FileSystem;
 use turborel::error::{Code, Result, fail};
 use turborel::functions::ScalarFunction;
 use turborel::value::{DataType, MAX_EXACT_PRECISION, Spelled, Value};
@@ -109,7 +110,7 @@ fn stored_calls_survive_reopen_and_crash_recovery() {
     db.close().unwrap();
     drop(db);
     // Made again, but crashed before a checkpoint, so replayed from the log.
-    std::fs::remove_dir_all(&dir).unwrap();
+    after_crash().remove_tree(&dir).unwrap();
     let db = open();
     define(&db);
     drop(db);
