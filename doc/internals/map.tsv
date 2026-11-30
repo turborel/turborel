@@ -535,7 +535,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	331d5e5eb9c53651	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	d22d7d9d98879baa	
+12-replication	chapter	-	5d1f27d0e6fd3e9e	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	c615ceee46e1b177	
@@ -543,7 +543,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1421	1886db26d69c0a6d	
 12-replication	decision	D1423	b9e2131cbf46acaa	
 12-replication	decision	D1425	ed320be850940ed7	
-12-replication	decision	D1429	e9ce0422ed4d6185	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+12-replication	decision	D1429	03da62feaa00ca5c	
 12-replication	decision	D1431	e2c22ee17317f1ad	
 12-replication	decision	D168	dda62adfd07c032d	
 12-replication	decision	D194	bb6f1f0e90c1facb	
