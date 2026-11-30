@@ -96,7 +96,9 @@ fn shown(owner: &mut Connection<TcpStream>, name: &str) -> Vec<String> {
 /// The directories of a test's databases: the default, SALES and HR.
 fn directories(scratch: &Scratch) -> [PathBuf; 3] {
     let dirs = [scratch.path("home"), scratch.path("sales"), scratch.path("hr")];
-    dirs.iter().for_each(|dir| made(dir));
+    for dir in &dirs {
+        made(dir);
+    }
     dirs
 }
 

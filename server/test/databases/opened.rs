@@ -230,7 +230,9 @@ fn opening_and_closing_under_load_leaves_the_others_running() {
         thread::yield_now();
     }
     stop.store(true, Ordering::Relaxed);
-    loads.into_iter().for_each(|load| load.join().unwrap());
+    for load in loads {
+        load.join().unwrap();
+    }
     let mut s = to(&server, Some("SALES"), "X").unwrap();
     assert_eq!(rows(&s.query("SELECT COUNT(*) FROM T").unwrap()), [ROUNDS.to_string()]);
 }

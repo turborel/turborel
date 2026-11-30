@@ -243,7 +243,7 @@ fn a_budget_exhausted_in_one_database_leaves_the_others_running() {
 
 /// Verifies: [EXTENSION] RULES.md D1551, D290. Each database has its own
 /// workers, SERVER.WORKERS its own. SALES's one worker held by a statement
-/// waiting for a lock, HR and the default, of one worker each too, run
+/// waiting for a lock an embedded session of SALES holds, HR and the default, of one worker each too, run
 /// their statements at once. Once the lock is let go SALES's statement
 /// ends.
 #[test]
@@ -255,17 +255,18 @@ fn workers_held_in_one_database_hold_none_of_another() {
     for db in [&home_db, &sales, &hr] {
         set(db, WORKERS, 1);
     }
-    sales.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER UNIQUE)").unwrap();
-    let mut holder = to(&server, Some("SALES"), "X").unwrap();
-    holder.set_autocommit(false);
-    assert_eq!(done(&holder.query("INSERT INTO T VALUES (1)").unwrap()), 0);
+    sales.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER, S CHARACTER(1))").unwrap();
+    let holder = sales.session("X");
+    holder.run("INSERT INTO T VALUES (1, 'a')").unwrap();
+    holder.commit().unwrap();
+    holder.run("UPDATE T SET S = 'b' WHERE K = 1").unwrap();
     let waiter = {
         let mut waiter = to(&server, Some("SALES"), "X").unwrap();
-        thread::spawn(move || waiter.query("INSERT INTO T VALUES (1)").map(|o| done(&o)))
+        thread::spawn(move || waiter.query("UPDATE T SET S = 'c' WHERE K = 1").map(|o| done(&o)))
     };
     let since = Instant::now();
     while busy(&sales, "OWNER") != "1" {
-        assert!(since.elapsed() < COMES, "SALES's worker taken");
+        assert!(since.elapsed() < COMES, "SALES's worker taken, its statement done: {}", waiter.is_finished());
         thread::sleep(Duration::from_millis(10));
     }
     for name in [Some("HR"), None] {
@@ -273,7 +274,7 @@ fn workers_held_in_one_database_hold_none_of_another() {
         assert_eq!(rows(&c.query("VALUES 7").unwrap()), ["7"], "{name:?} runs");
     }
     assert_eq!((busy(&hr, "OWNER"), busy(&home_db, "OWNER")), ("0".to_owned(), "0".to_owned()));
-    assert_eq!(done(&holder.query("ROLLBACK").unwrap()), 0);
+    holder.rollback().unwrap();
     assert_eq!(waiter.join().unwrap().unwrap(), 0, "it ends once the lock is let go");
 }
 
