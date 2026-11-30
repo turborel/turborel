@@ -7705,11 +7705,15 @@ subclasses 2FF01 to 2FF03 with different meanings. A routine of a part
 raises only that part's conditions. The text of the message says which
 part the error comes from.
 
-`error/spatial.rs` lists all 98 conditions of [ISO/IEC 13249-3:2016
-(DIS, SC32 N2593) §22 Table 16] in `SPATIAL_STATES`, each a
-`SqlState::SPATIAL_*`. They are 95 exceptions of class 2F and the
-warnings 01F01, 01F26 and 01F82. The routines of D85 raise SQLSTATE
-22000, as D85 says.
+`error/spatial.rs` lists 97 of the 98 conditions of [ISO/IEC
+13249-3:2016 (DIS, SC32 N2593) §22 Table 16] in `SPATIAL_STATES`, each
+a `SqlState::SPATIAL_*`. They are 95 exceptions of class 2F and the
+warnings 01F01 and 01F82. The one left out is 01F26, disconnected points
+not included in result. §5.1.15 and §5.1.16 Description 2e iii raise it
+only where ST_GeomCollection is not instantiable, and here it is, so
+ST_LocateBetween returns runs and points apart in one collection (2e ii
+3) and never raises it. The routines of D85 raise SQLSTATE 22000, as D85
+says.
 
 #### D133. A registered function's own word decides whether it is deterministic, and constraints call only deterministic ones
 

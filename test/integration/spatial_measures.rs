@@ -4,6 +4,7 @@
 //! line strings, and results that mix runs and points.
 
 use turborel::db::Session;
+use turborel::error::SPATIAL_STATES;
 
 use crate::common::made::calling_one as session;
 
@@ -60,13 +61,17 @@ fn collections_are_located_member_by_member() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.15 Description
-/// 2e ii 3] Runs and points apart make a geometry collection. One line
-/// reaches the range only at its end, the other runs through it.
+/// 2e ii 3, 2e iii] Runs and points apart make a geometry collection. One
+/// line reaches the range only at its end, the other runs through it.
+/// ST_GeomCollection is instantiable, so no point is left out and the
+/// warning 01F26 of 2e iii is never raised, nor listed (RULES.md D132).
 #[test]
 fn runs_and_points_apart_make_a_collection() {
     let (_db, a) = session();
     let text = "MULTILINESTRING M ((0 0 0, 2 0 2), (0 1 2, 0 2 3))";
     assert_eq!(between(&a, text, ("2E0", "3E0")), "GEOMETRYCOLLECTION M (LINESTRING M (0 1 2, 0 2 3), POINT M (2 0 2))");
+    assert_eq!(a.warning(), None);
+    assert!(SPATIAL_STATES.iter().all(|(state, _)| state.as_str() != "01F26"));
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.15 Description
