@@ -31023,6 +31023,13 @@ query within the view itself, as it is read, so a view that could not be
 read is not defined, and CREATE FUNCTION and CREATE PROCEDURE bind a body
 within its routine already.
 
+A chain of views was costly in another way. The privileges a view's
+owner holds on it are derived from those on what it reads, and SELECT
+and REFERENCES each asked for those, so each view of a chain found them
+twice and a chain of 64 views took 2^64 steps to define or read. Now
+`privileges::derived` finds those on each table or view the view reads
+once (`Underlying`), and the cost grows with the chain's length.
+
 The WKT reader recursed over the parentheses of its text before the
 geometry's nesting limit of 16 was checked, so text nested 200,000 deep
 overflowed the stack. Its lexer now counts the open parentheses and

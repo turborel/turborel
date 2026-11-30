@@ -39,7 +39,10 @@ fn refused_past(a: &Session, sql: &str) -> (i32, String, bool) {
 /// where it is read.
 ///
 /// Regression test (R-TEST-7). It fails without the fix, where views
-/// nested without limit, each bound within the one that names it.
+/// nested without limit, each bound within the one that names it, and
+/// where a view's owner's privileges were found twice over at each view of
+/// the chain, once for SELECT and once for REFERENCES, so defining the
+/// 64th view did not end.
 #[test]
 fn views_nest_no_deeper_than_the_limit() {
     on_a_thread(views_nest);
