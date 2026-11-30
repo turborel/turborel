@@ -13,7 +13,7 @@
 //! statement's cancellation (D44) and at its deadline. Past either, it
 //! sends CANCEL and gives the program PLUGINS.CANCEL_GRACE_MS to answer.
 //! A program that does not answer is stopped. A call of a procedure or a table
-//! function may ask the host to run SQL as it runs (SQL, SQLDONE).
+//! function may ask the host to run SQL as it runs (SQL, SQL_DONE).
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};

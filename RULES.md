@@ -4174,7 +4174,7 @@ relationship.
 The choice of subtree minimizes the enlargement of overlap above the
 leaves, and the enlargement of area higher up. Splits choose the axis by
 summed margins, then the distribution by overlap and area, after
-[Beckmann et al., sections 4.1–4.2](https://sigmodrecord.org/publications/sigmodRecord/9006/pdfs/93605.98741.pdf).
+[Beckmann et al., SIGMOD 1990](https://sigmodrecord.org/publications/sigmodRecord/9006/pdfs/93605.98741.pdf).
 Costs share a scale of coordinates, so finite coordinates cannot make a
 NaN from an area that overflows. Stored bounds are never scaled.
 
@@ -5474,7 +5474,8 @@ the medoid, are held in memory reserved from the budget (D38).
 - A bulk build is Vamana's two passes (Subramanya et al., "DiskANN",
   NeurIPS 2019, §2.3), merged from overlapping clusters past BUILD_MEMORY
   [§3.1].
-- An index filled by inserts grows by FreshDiskANN.
+- An index filled by inserts grows by FreshDiskANN (vector_standard
+  R14.5).
 - Maintenance trains its codes at TRAIN_AT nodes, and consolidates once
   CONSOLIDATE_PERCENT of its nodes are dead. A search's list grows by the
   dead share first.
@@ -10509,7 +10510,7 @@ takes its defaults, and no failure of statistics fails a statement. No lock is h
 #### D279. A plug-in asks the database's statistics by its call's privileges
 
 While a call runs, its program may send STATISTICS of a table, a
-column or an index, and the database answers STATISTICSDONE or ERROR
+column or an index, and the database answers STATISTICS_DONE or ERROR
 (`plugin/wire.rs`), in the same blocks D278 defines. The answer is what
 the newest state keeps, the statistics the planner reads, served by
 what the database registers with its host as it opens

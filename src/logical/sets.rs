@@ -18,9 +18,13 @@ use super::{Cond, Expr, Truth, in_list};
 use crate::error::Result;
 use crate::value::{Bucket, CompOp, Value, any_lob, bucket, compare, compare_checked};
 
-/// \[DESIGN\] The fewest constants of an IN list judged by a set. Of a
-/// shorter one, comparing the value with each costs no more than finding
-/// its bucket (`bench/joins.rs` runs lists of 4 to 64). The planner and
+/// \[DESIGN\] The fewest constants of an IN list judged by a set (RULES.md
+/// D1067). A lookup makes the value's bucket, a copy of a character
+/// string's, hashes it with the map's SipHash and then still compares it
+/// with the constants of its bucket. The OR makes nothing and compares the
+/// value with every constant, as it evaluates each operand (D15). So the
+/// set adds a bucket and a hash and saves the comparisons but one, and of
+/// fewer than eight constants those saved cost less than what it adds. The planner and
 /// EXPLAIN keep the OR the binder wrote.
 pub const IN_SET_LEAST: usize = 8;
 

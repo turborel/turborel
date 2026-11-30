@@ -24,7 +24,7 @@ impl RowTable {
     /// As `encode`, the record behind `FRAMED` bytes kept for its version's
     /// header, so the version is written in the same buffer (RULES.md
     /// D846). The buffer is the one its thread keeps, which goes back to it
-    /// as the record is let go (`rows/framed.rs`, D875).
+    /// as the record is let go (`rows/framed.rs`, D874).
     pub(in crate::engine::rows) fn encode_framed(&self, id: RowId, row: &Row) -> Result<(Framed, Vec<PageId>)> {
         let (record, pages) = self.encode_after(id, row, (FRAMED, Framed::buffer()))?;
         Ok((Framed::of(record), pages))

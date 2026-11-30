@@ -56,7 +56,7 @@ impl Parser {
     ///
     /// # Errors
     ///
-    /// SQLCODE -104 if NULLS is followed by neither FIRST nor LAST.
+    /// SQLCODE -102 if NULLS is followed by neither FIRST nor LAST.
     pub(super) fn null_ordering(&mut self) -> Result<Option<bool>> {
         if !self.accept_word(NULLS) {
             return Ok(None);

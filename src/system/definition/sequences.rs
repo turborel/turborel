@@ -1,10 +1,11 @@
-//! \[EXTENSION\] The table of sequence generators [ISO/IEC 9075-2:2023
-//! §4.29.1], DEFINITION_SCHEMA.SEQUENCES, which the view
-//! INFORMATION_SCHEMA.SEQUENCES reads. ISO/IEC 9075:1992 has no sequence
-//! generators, so §21.3 defines no table of them. Each row is a
-//! generator's name, its data type, and its start, minimum, maximum and
-//! increment, each as text, as a value of NUMERIC(38) may not be held by
-//! CARDINAL_NUMBER; and YES if it cycles. The columns of
+//! [ISO/IEC 9075-11:2006 draft §6.42] DEFINITION_SCHEMA.SEQUENCES, the
+//! table of sequence generators [ISO/IEC 9075-2:2023 §4.29.1], which the
+//! view INFORMATION_SCHEMA.SEQUENCES reads. Each row is a generator's
+//! name, its minimum, maximum and increment as text [Description 3], as a
+//! value of NUMERIC(38) may not be held by CARDINAL_NUMBER, and YES if it
+//! cycles [Description 4]. \[EXTENSION\] A row names its data type, its
+//! precision and its scale itself, where §6.42 points to a row of
+//! DATA_TYPE_DESCRIPTOR, and holds its start as text too. The columns of
 //! DEFINITION_SCHEMA.COLUMNS that describe an identity column's generator
 //! so, and a generated column's expression, are here too.
 

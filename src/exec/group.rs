@@ -1,8 +1,12 @@
 //! [X3.135-1986 §5.22, §5.8] Grouping and set functions. Rows are
 //! partitioned into groups, and each set function is fed its group's rows.
 //!
-//! \[DESIGN\] A plug-in's accumulator is opaque, so it is never written out
-//! (RULES.md D38). A pass holds groups until they fill the work area. The
+//! \[DESIGN\] A grouping past its work area writes out rows, never an
+//! accumulator, so every set function spills alike, one that writes no
+//! state too (RULES.md D38). A state written (`Accumulator::write_state`),
+//! a plug-in's too, is merged only by groupings made apart
+//! (`physical/parallel.rs`, `functions/partial.rs`, RULES.md D53, D341).
+//! A pass holds groups until they fill the work area. The
 //! rows of groups it has no room for are partitioned by grouping key and
 //! numbered by where they came (`partition.rs`), so each partition's groups
 //! are made alone. A partition that outgrows the work area too is

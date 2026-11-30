@@ -390,7 +390,7 @@ fn ivf_entries_gives_each_live_entry() {
     assert_eq!(after, rows);
 }
 
-/// Verifies: [DESIGN] (D29) an entry removed is a tombstone that a new
+/// Verifies: [DESIGN] (D95) an entry removed is a tombstone that a new
 /// insert of it brings back to life, counted live again; a remove or a
 /// lookup of a vector of other dimensions finds nothing and changes
 /// nothing.
