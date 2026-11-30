@@ -148,9 +148,8 @@ pub use xml::{IDENTIFIER_TO_XMLNAME, IDENTIFIER_TO_XMLNAME_FULLY, XMLNAME_TO_IDE
 ///   declares one, else the argument's own.
 /// * `call` is given each argument as `return_type` was told its type. An argument of a type `argument_type`
 ///   declares is assigned to it first.
-/// * `call` returns null or a value of the type `return_type` gave. So a
-///   CHARACTER is no longer than its length, and a number is within its
-///   precision and scale. A longer string is a data exception when stored.
+/// * `call` returns null or a value of the type `return_type` gave. So a CHARACTER is no longer than its length,
+///   and a number is within its precision and scale. A longer string is a data exception when stored.
 /// * `deterministic` is true only if equal arguments always give equal results.
 /// * `eval_batch`, if it gives a vector, gives each row the value `call`
 ///   gives of that row's arguments, of the kind any vector may be; it
