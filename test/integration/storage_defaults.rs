@@ -31,7 +31,7 @@ fn a_tables_defaults_do_nothing_of_their_own() {
     t.analyze().unwrap();
     t.preserving(1).unwrap();
     t.rollback_to(1, 0).unwrap();
-    assert!(!t.visible_to_all(id));
+    assert!(!t.visible_to_all(id, u64::MAX) && t.visible_mark() == 0);
     t.taken_back(id);
     t.rollback(1).unwrap();
 }
