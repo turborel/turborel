@@ -45,16 +45,7 @@ impl Relay {
                     continue;
                 }
                 let Ok(far) = TcpStream::connect(("localhost", to)) else { continue };
-                let ends = [near.try_clone(), far.try_clone()];
-                if let [Ok(a), Ok(b)] = ends {
-                    open_for.lock().unwrap().extend([a, b]);
-                }
-                for (from, into) in [(near.try_clone(), far.try_clone()), (far.try_clone(), near.try_clone())] {
-                    if let (Ok(from), Ok(into)) = (from, into) {
-                        let closed = Arc::clone(&closed_for);
-                        std::thread::spawn(move || pump(from, into, &closed));
-                    }
-                }
+                relayed(&near, &far, (&open_for, &closed_for));
             }
         });
         Relay { closed, open }
@@ -68,6 +59,20 @@ impl Relay {
             for stream in self.open.lock().unwrap().drain(..) {
                 drop(stream.shutdown(Shutdown::Both));
             }
+        }
+    }
+}
+
+/// Pumps `near` and `far` into each other, the two kept in `open` so a
+/// cut ends them, each pump ending as `closed` is set.
+fn relayed(near: &TcpStream, far: &TcpStream, (open, closed): (&Mutex<Vec<TcpStream>>, &Arc<AtomicBool>)) {
+    if let [Ok(a), Ok(b)] = [near.try_clone(), far.try_clone()] {
+        open.lock().unwrap().extend([a, b]);
+    }
+    for (from, into) in [(near.try_clone(), far.try_clone()), (far.try_clone(), near.try_clone())] {
+        if let (Ok(from), Ok(into)) = (from, into) {
+            let closed = Arc::clone(closed);
+            std::thread::spawn(move || pump(from, into, &closed));
         }
     }
 }

@@ -380,6 +380,12 @@ it, on disk in a database kept in a directory (D31). A locator keeps
 its snapshot until its transaction ends (D79), and an index build holds
 its table's collection back.
 
+A transaction may also begin at a snapshot another member gave, to read
+a part of that member's query (D1505). It counts its snapshot open, then
+begins only if no horizon the clock gave was past it, since a collection
+using such a horizon may have freed what it would read. The clock notes
+each horizon it gives, so the check takes no lock a writer waits on.
+
 ## See also
 
 - Decisions D19, D25, D28, D29, D31, D33, D38, D44, D49, D79, D88,

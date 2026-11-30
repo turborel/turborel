@@ -60,10 +60,10 @@ fn writer(dbs: Vec<Database>, done: Arc<AtomicBool>, moved: Arc<AtomicUsize>) ->
             let (from, to) = (n * 7 % ACCOUNTS, n * 13 % ACCOUNTS);
             for db in &dbs {
                 let s = db.session("Y");
-                let moves = s.run(&format!("UPDATE A SET BAL = BAL - 3 WHERE ID = {from}")).is_ok()
+                let committed = s.run(&format!("UPDATE A SET BAL = BAL - 3 WHERE ID = {from}")).is_ok()
                     && s.run(&format!("UPDATE A SET BAL = BAL + 3 WHERE ID = {to}")).is_ok()
                     && s.commit().is_ok();
-                if moves {
+                if committed {
                     moved.fetch_add(1, Ordering::SeqCst);
                     break;
                 }

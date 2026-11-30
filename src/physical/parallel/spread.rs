@@ -100,10 +100,10 @@ mod tests {
     /// five of twice as many; and the floor is taken.
     #[test]
     fn a_part_is_worth_the_members_its_rows_given_back_leave_room_for() {
-        assert_eq!(worth((1_000.0, 1_000.0), (4, 4)), 0, "no gain");
-        assert_eq!(worth((1_000.0, 2_000.0), (4, 4)), 0, "more given back than read");
-        assert_eq!(worth((1_000.0, 100.0), (4, 4)), 10);
-        assert_eq!(worth((1_000.0, 100.0), (4, 8)), 5);
-        assert_eq!(worth((1_000.0, 300.0), (4, 4)), 3, "the floor of 3.3");
+        assert_eq!(worth((1_000.0_f64, 1_000.0_f64), (4_usize, 4_usize)), 0, "no gain");
+        assert_eq!(worth((1_000.0_f64, 2_000.0_f64), (4_usize, 4_usize)), 0, "more given back than read");
+        assert_eq!(worth((1_000.0_f64, 100.0_f64), (4_usize, 4_usize)), 10);
+        assert_eq!(worth((1_000.0_f64, 100.0_f64), (4_usize, 8_usize)), 5);
+        assert_eq!(worth((1_000.0_f64, 300.0_f64), (4_usize, 4_usize)), 3, "the floor of 3.3");
     }
 }

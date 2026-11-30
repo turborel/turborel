@@ -116,7 +116,8 @@ pages and is logged as rows.
 txn 7  GROUP_LOADED  facts   rows first..last  extent        written at once
 txn 7  UPDATE        items   row 41            before, after held
 txn 7  INSERT        events  row 900           after         held
-txn 7  COMMIT        timestamp, wall time      written with the held two
+txn 7  COMMIT        timestamp, wall time,     written with the held two
+                     floor
 ```
 
 Here `items` is a row table, and `events` and `facts` are column
@@ -258,7 +259,8 @@ crash loses the collection, so the checkpoint logs each such entry after
 L, and recovery from that checkpoint takes it back.
 
 The image records the definitions, where each table and index is, L,
-and the first record of the oldest transaction open at L. The log is cut
+the first record of the oldest transaction open at L, and the covered
+timestamp with the abort records' timestamps past it (D1503). The log is cut
 back no further than that, than any table still needs, or than the
 archive has copied (D163). A checkpoint falls due after enough row
 changes or bytes written (D25, D1137), and runs as a job no transaction
@@ -342,7 +344,10 @@ it never decodes (D57). A replicated log is another `Log`, whose sync
 returns once the group has committed the record, so the commit point
 stays the core's. A following database applies records by the same
 replay, and when promoted it aborts every transaction its log left open
-(D57). Chapter 12 covers the rest.
+(D57). A commit record carries the floor its reader on a replica moves
+its covered timestamp by, and an abort record the timestamp its
+transaction took, so every timestamp is named by a record (D1500,
+D1501). Chapter 12 covers the rest.
 
 ## See also
 

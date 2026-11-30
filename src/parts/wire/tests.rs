@@ -23,22 +23,23 @@ fn every_message_of_a_part_reads_back_as_written() {
     let Message::Open(back) = Message::decode(&Message::Open(open.clone()).encode()).unwrap() else { panic!("not an open") };
     assert_eq!(back, open);
     let plain = Open { role: None, ..open };
-    let Message::Open(back) = Message::decode(&Message::Open(plain.clone()).encode()).unwrap() else { panic!("not an open") };
-    assert_eq!(back, plain);
+    let Message::Open(read) = Message::decode(&Message::Open(plain.clone()).encode()).unwrap() else { panic!("not an open") };
+    assert_eq!(read, plain);
     let rows = vec![vec![int(1), Value::Null], vec![int(2), Value::Bool(true)]];
-    let Message::Rows(m, back) = Message::decode(&Message::Rows(5, rows.clone()).encode()).unwrap() else { panic!("not rows") };
-    assert_eq!((m, back.len()), (5, 2));
-    assert_eq!(format!("{:?}", back), format!("{rows:?}"));
+    let Message::Rows(at, given) = Message::decode(&Message::Rows(5, rows.clone()).encode()).unwrap() else { panic!("not rows") };
+    assert_eq!((at, given.len()), (5, 2));
+    assert_eq!(format!("{given:?}"), format!("{rows:?}"));
     let failed = SqlError::new(Code::Data, "[ISO/IEC 9075-2:2023 §6.29 GR4] division by zero").with_state(SqlState::DIVISION_BY_ZERO);
-    let Message::Done(m, counts, Some(e)) = Message::decode(&Message::Done(2, vec![10, 3], Some(failed.clone())).encode()).unwrap() else {
+    let Message::Done(done, counts, Some(e)) = Message::decode(&Message::Done(2, vec![10, 3], Some(failed.clone())).encode()).unwrap()
+    else {
         panic!("not a failed done")
     };
-    assert_eq!((m, counts), (2, vec![10, 3]));
+    assert_eq!((done, counts), (2, vec![10, 3]));
     assert_eq!((e.code, e.msg, e.rule, e.state), (failed.code, failed.msg, failed.rule, failed.state));
-    for m in
+    for each in
         [Message::Release(3), Message::Opened(4), Message::Started(8), Message::Declined("behind".into()), Message::Done(1, vec![], None)]
     {
-        assert_eq!(format!("{:?}", Message::decode(&m.encode()).unwrap()), format!("{m:?}"));
+        assert_eq!(format!("{:?}", Message::decode(&each.encode()).unwrap()), format!("{each:?}"));
     }
 }
 
