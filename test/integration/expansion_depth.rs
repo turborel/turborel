@@ -30,7 +30,9 @@ fn session() -> Session {
 /// what running `sql` raises.
 fn refused_past(a: &Session, sql: &str) -> (i32, String, bool) {
     let e = a.run(sql).expect_err(sql);
-    (e.sqlcode(), e.sqlstate().as_str().to_owned(), e.to_string().contains("D1473"))
+    let named = e.msg.contains("views and routine bodies");
+    assert!(named, "{}", e.msg);
+    (e.sqlcode(), e.sqlstate().as_str().to_owned(), named)
 }
 
 /// Verifies: [DESIGN] RULES.md D1473, R-CF-6. Views each on the one
