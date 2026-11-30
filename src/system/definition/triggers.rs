@@ -124,7 +124,8 @@ fn triggers(seen: &Seen<'_>) -> Result<Vec<Row>> {
                 vec![number(action_order(&all, t)), condition.as_deref().map_or(Value::Null, long), long(&statement)],
                 vec![text(orientation(t.level)), text(timing(t.time))],
                 referenced.iter().map(|n| n.as_deref().map_or(Value::Null, text)).collect(),
-                vec![stamped(t.created_at), debugged_text(seen, &origin, &t.text)],
+                vec![stamped(t.created_at)],
+                vec![debugged_text(seen, &origin, &t.text)],
             ]
             .concat(),
         );
