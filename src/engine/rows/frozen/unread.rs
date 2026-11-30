@@ -9,9 +9,12 @@
 //! directory, a scan, a read of a row, a write, a freeze, a count or the
 //! planner's cost, reads it whole, under a lock, as the table opened read
 //! it before. A call that comes meanwhile waits for that read, then uses
-//! the directory it made. Until then the table is taken to hold groups of
-//! every row id, so a write marks its row's shadow bit through the
-//! directory, which reads it first. A directory that cannot be read
+//! the directory it made. A table whose directory is not read is due for
+//! maintenance, so the database's maintenance job reads it soon after the
+//! database opens, off any statement's time, and the look at whether it
+//! is due reads nothing. Until it is read the table is taken to hold
+//! groups of every row id, so a write marks its row's shadow bit through
+//! the directory, which reads it first. A directory that cannot be read
 //! refuses each call that needs it, as it refused the open before, and is
 //! read again by the next.
 
@@ -55,6 +58,12 @@ impl RowTable {
             }
         }
         self.frozen.current()
+    }
+
+    /// Whether its directory is stored and not yet read, which makes the
+    /// table due for maintenance.
+    pub(in crate::engine::rows) fn groups_unread(&self) -> bool {
+        self.frozen.unread.load(Ordering::Acquire) != 0
     }
 
     /// \[DESIGN\] The directory, held by a read by row id from before it

@@ -17,7 +17,7 @@ const UNREAD: &str = "src/engine/rows/zones/unread.rs";
 const GROUPS: &str = "src/engine/rows/frozen/unread.rs";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const OPEN_TIME: [Mutation; 10] = [
+pub const OPEN_TIME: [Mutation; 11] = [
     Mutation {
         name: "vector-opened-at-once",
         package: Package::Core,
@@ -95,6 +95,16 @@ pub const OPEN_TIME: [Mutation; 10] = [
         file: GROUPS,
         original: "self.frozen.unread.store(first, Ordering::Release);",
         replacement: "self.frozen.unread.store(first, Ordering::Release);\n        let _ = self.groups();",
+        integration: &["open_bounded::a_clean_open_reads_as_much_however_many_rows"],
+        unit: &["engine::rows::frozen::unread::tests::a_table_opened_reads_its_groups_directory_on_first_use"],
+    },
+    Mutation {
+        name: "groups-unread-not-due",
+        package: Package::Core,
+        breaks: "a table whose directory of groups is not read is not due, so the look at maintenance as the database opens reads it",
+        file: "src/engine/rows.rs",
+        original: "self.groups_unread() || self.gather_wanted()",
+        replacement: "self.gather_wanted()",
         integration: &["open_bounded::a_clean_open_reads_as_much_however_many_rows"],
         unit: &["engine::rows::frozen::unread::tests::a_table_opened_reads_its_groups_directory_on_first_use"],
     },

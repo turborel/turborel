@@ -30997,8 +30997,10 @@ notes where the directory is and reads nothing of it
 (`rows/frozen/unread.rs`). The first call that needs it, a scan, a read
 of a row, a write, a commit, a freeze or the planner's cost, reads it
 whole under a lock, as the open did, and a call that comes meanwhile
-waits for that read. The maintenance job's pass over the table needs it
-too, so it is read off any statement's time once that pass comes. Until
+waits for that read. A table whose directory is not read is due for
+maintenance, so the database's maintenance job reads it soon after the
+database opens, off any statement's time. The look at whether a table is
+due, which the open makes of every table, reads nothing of it. Until
 it is read the table is held to have groups of every row id, so a write
 looks to the directory, which reads it first, and a read by row id pins
 the directory it reads (D1140). A directory that cannot be read refuses
@@ -31009,7 +31011,8 @@ none, a write and a read of visibility each read their own segment, a
 scan reads the rest and prunes as saved, a zone written before its
 segment is read holds both, and writes, scans and sums racing read each
 segment once and find every row. Others open a table of two frozen
-groups, and hold that the open and a count read no directory, the first
+groups, and hold that the open, a count and a look at maintenance read
+no directory, the table is due, the first
 scan reads it and finds every row, a change of frozen rows before the
 read is seen once, and scans, reads and changes racing read it once
 and find every row as changed.

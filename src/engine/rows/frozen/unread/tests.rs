@@ -75,14 +75,16 @@ fn scanned(table: &Arc<RowTable>) -> Vec<String> {
 /// Verifies: [DESIGN] RULES.md D1496. A table opened reads nothing of its
 /// directory of groups, though it notes where it is stored. Its first scan
 /// reads it, and finds every row, as the table did before it was opened
-/// again. Its count needs no read.
+/// again. Its count needs no read, and it is due for maintenance, which
+/// a look at reads none of.
 #[test]
 fn a_table_opened_reads_its_groups_directory_on_first_use() {
     let (table, _, opened) = reopened();
     assert_eq!(opened.frozen.unread.load(Ordering::Acquire), table.frozen.stored(), "noted, not read");
     assert_eq!(opened.frozen.stored(), table.frozen.stored());
     assert_eq!(opened.row_count(), table.row_count());
-    assert_eq!(opened.frozen.unread.load(Ordering::Acquire), table.frozen.stored(), "a count reads none");
+    assert!(opened.maintenance_due(), "due, so the maintenance job reads it");
+    assert_eq!(opened.frozen.unread.load(Ordering::Acquire), table.frozen.stored(), "a count and a look at maintenance read none");
     assert_eq!(scanned(&opened), scanned(&table));
     assert_eq!(opened.frozen.unread.load(Ordering::Acquire), 0, "read by the scan");
     assert_eq!(opened.groups().unwrap().groups.len(), 2);
