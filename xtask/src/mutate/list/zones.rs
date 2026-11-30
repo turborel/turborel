@@ -8,7 +8,7 @@
 use super::{Mutation, Package};
 
 /// The mutations of zone maintenance, in the order they run.
-pub const ZONES: [Mutation; 29] = [
+pub const ZONES: [Mutation; 30] = [
     Mutation {
         name: "zone-stale-inside",
         package: Package::Core,
@@ -300,6 +300,16 @@ pub const ZONES: [Mutation; 29] = [
         original: "Ok(Read::Past(gathered, more)) => read_on((gathered, more)),",
         replacement: "Ok(Read::Past(_, more)) => more,",
         integration: &["left_read_once::a_left_past_the_work_area_is_read_once"],
+        unit: &[],
+    },
+    Mutation {
+        name: "split-past-drops-gathered",
+        package: Package::Core,
+        breaks: "a morsel split past the grant loses the rows its thread gathered",
+        file: "src/exec/parallel/partitioned.rs",
+        original: "gathered.into_iter().map(Ok).chain(rest)",
+        replacement: "rest",
+        integration: &["spilled_windows::partitions_past_the_grant_give_their_results_in_order"],
         unit: &[],
     },
 ];

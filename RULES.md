@@ -921,6 +921,7 @@ as the core of its verification approach (§8).
 | D1460 | A table whose freeze found too few rows stays due, and is tried again once the cutoff moves or a second passes |
 | D1461 | A comparison of two columns of a table is told its scan, which judges it and passes over the parts it cannot hold of |
 | D1462 | A morsel of a built left that outgrows the grant is read on from where its thread stopped, never again |
+| D1463 | A morsel split into partitions that outgrows the grant is read on from where its thread stopped, never again |
 
 ### The project
 
@@ -30129,6 +30130,25 @@ is read once. Formats stay 1.
 An integration test runs such an antijoin on 4 threads within the
 smallest work area. Its rows are those within a work area that holds
 its left, and its scans give no more rows than they read of the table.
+
+#### D1463. A morsel split into partitions that outgrows the grant is read on from where its thread stopped, never again
+
+A window split by row, EXCEPT and INTERSECT run in parallel split their
+input's rows into partitions by morsels (D295), each charged to the
+grant as its thread gathers it (D1150). A morsel that outgrew the grant
+was read again from its start by the statement's thread, as a built
+left's was (D1462), so under a small work area its rows were read twice.
+
+Now a thread that finds its morsel past the grant gives the rows it
+gathered, charged no more, and the rest of the morsel's read
+(`parallel/partitioned.rs`). The statement's thread puts each in its
+partition's list, numbered from the morsel's first row as before, so a
+set operation's places are those the morsel read alone gives. Formats
+stay 1.
+
+An integration test runs such a window and set operations in parallel
+within the smallest work area, and holds that their scans give no more
+rows than they read of the table.
 
 ## 2. Project layout
 
