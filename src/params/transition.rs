@@ -137,7 +137,7 @@ impl Params {
     /// was defined. A debugger's condition is written now and invokes what
     /// is there now, as a statement run directly would (RULES.md D1477).
     #[must_use]
-    pub(crate) fn as_of_now(mut self) -> Params {
+    pub(crate) fn of_now(mut self) -> Params {
         if let Some(t) = self.transitions.take() {
             self.transitions = Some(Arc::new(Transitions { horizon: Horizon::default(), ..(*t).clone() }));
         }

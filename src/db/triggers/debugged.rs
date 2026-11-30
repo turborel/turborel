@@ -54,7 +54,7 @@ impl Session {
 ///
 /// The condition's, as it is read, bound or evaluated.
 fn holds(cx: StatementContext<'_>, link: &Link, params: &Params, condition: &str) -> Result<bool> {
-    let leaf = crate::debugger::leaf(cx.st, &link.debugger()?, &params.keeping().as_of_now(), condition)?;
+    let leaf = crate::debugger::leaf(cx.st, &link.debugger()?, &params.keeping().of_now(), condition)?;
     let found = link.judging(|| rows(&Runner::new(cx.st, cx.tx.id), &leaf, params, Some(1)))?;
     Ok(matches!(found.first().and_then(|row| row.first()), Some(Value::Bool(true))))
 }

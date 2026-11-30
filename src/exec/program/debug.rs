@@ -78,7 +78,7 @@ impl<H: Host> Run<'_, '_, H> {
         if let Some(t) = self.frame.transitions_shared() {
             params = params.with_transitions(t);
         }
-        let leaf = crate::debugger::leaf(st, &link.debugger()?, &params.keeping().as_of_now(), condition)?;
+        let leaf = crate::debugger::leaf(st, &link.debugger()?, &params.keeping().of_now(), condition)?;
         link.judging(|| truth(&*self.host, &leaf, &*self.frame))
     }
 
