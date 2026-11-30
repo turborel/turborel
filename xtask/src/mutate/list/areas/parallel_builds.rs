@@ -70,7 +70,10 @@ pub const PARALLEL_BUILDS: [Mutation; 11] = [
         file: "src/db/fill/parts.rs",
         original: "Ok((packed(id, row)?, values))",
         replacement: "Ok((row, values))",
-        integration: &["parallel_builds::recovered::a_global_index_is_filled_by_its_partitions_parts", "partitioning::global::a_global_index_is_recovered"],
+        integration: &[
+            "parallel_builds::recovered::a_global_index_is_filled_by_its_partitions_parts",
+            "partitioning::global::a_global_index_is_recovered",
+        ],
         unit: &[],
     },
     Mutation {
