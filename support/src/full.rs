@@ -154,7 +154,7 @@ impl DiskFile for FullFile {
 mod tests {
     use super::*;
 
-    /// Verifies: [TOOL] RULES.md D25. Full, the disk refuses a file made, a
+    /// Verifies: [DESIGN] RULES.md D1429. Full, the disk refuses a file made, a
     /// write and a file grown, of I/O, and takes a file cut. Freed, it
     /// takes them again.
     #[test]
