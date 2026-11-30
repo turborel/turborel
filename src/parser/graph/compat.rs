@@ -46,7 +46,7 @@ type Rows = (Option<RowCount>, Option<RowCount>);
 /// OFFSET.
 type Ordering = (Vec<SortSpecification>, Rows);
 
-/// SYS_GRAPH, the graph a PGQL or Cypher query of no graph reads: of the
+/// SYS_GRAPH, the graph a PGQL or Cypher query of no graph reads. It is of the
 /// default schema [GS §4.2].
 const SYS_GRAPH: &str = "SYS_GRAPH";
 
@@ -68,8 +68,8 @@ pub(in crate::parser) struct Frame {
 }
 
 /// [GS §10.3] How the expressions of a PGQL or Cypher query read the
-/// variables of its patterns: each property, function of a variable and
-/// aggregate of a group variable a column of a GRAPH_TABLE, read by
+/// variables of its patterns. Each property, function of a variable and
+/// aggregate of a group variable is a column of a GRAPH_TABLE, read by
 /// name. A Cypher query of several MATCH clauses has a GRAPH_TABLE each,
 /// and a variable is read through the first that binds it.
 #[derive(Debug, Default)]
@@ -131,7 +131,7 @@ impl Parser {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 outside one: `what` is of a query specification's MATCH.
+    /// SQLCODE -103 outside one. `what` is of a query specification's MATCH.
     fn compat_frame(&mut self, what: &str, at: usize) -> Result<&mut Frame> {
         let msg = format!("[GS §10.1] {what} is of a query specification with a MATCH");
         self.compat.last_mut().ok_or_else(|| SqlError::at(Code::SyntaxRule, at, msg))
@@ -160,12 +160,7 @@ fn attach(frame: Frame, spec: &mut QuerySpecification) -> Result<()> {
 /// The first MATCH of `c` that is a conjunct of it.
 fn conjunct_match(c: &mut SearchCondition) -> Option<&mut MatchClause> {
     match c {
-        SearchCondition::And(a, b) => {
-            if conjunct_match(a).is_some() {
-                return conjunct_match(a);
-            }
-            conjunct_match(b)
-        }
+        SearchCondition::And(a, b) => conjunct_match(a).or_else(|| conjunct_match(b)),
         SearchCondition::Predicate(p, _) => match &mut **p {
             Predicate::GraphMatch(m) => Some(m),
             Predicate::Comparison(..)
@@ -203,7 +198,7 @@ fn default_graph(at: usize) -> TableName {
     TableName { auth: None, ident: SYS_GRAPH.to_owned(), at }
 }
 
-/// [GS §10.3] The GRAPH_TABLE of a PGQL or Cypher query: `pattern` in
+/// [GS §10.3] The GRAPH_TABLE of a PGQL or Cypher query. It is `pattern` in
 /// `graph`, one row per match of `columns`, named `table`, its Syntax
 /// Rules checked.
 ///
@@ -219,8 +214,8 @@ fn graph_table(
 ) -> Result<GraphTable> {
     let mut columns: Vec<GraphColumn> = columns.into_iter().map(|(_, c)| c).collect();
     if columns.is_empty() {
-        // COLUMNS has one at least: of a query that reads no variable, a
-        // constant.
+        // COLUMNS needs one column at least, so a query that reads no
+        // variable gets a constant.
         let one = ValueExpression::Value(ValueSpecification::Literal(Literal::Exact(Decimal::new(1, 0))));
         columns.push(GraphColumn::Value { value: one, name: Some("$1".to_owned()), at });
     }
@@ -257,8 +252,8 @@ fn ordered_query(spec: QuerySpecification, (order_by, (fetch, offset)): Ordering
 }
 
 /// \[EXTENSION\] [GS §10.1] Key column `index` of the element that
-/// variable `var` binds, of type `t`, as a GRAPH_TABLE's column reads it:
-/// JSON_VALUE of its ELEMENT_ID, whose `key` holds the key's values in
+/// variable `var` binds, of type `t`, as a GRAPH_TABLE's column reads it.
+/// It is JSON_VALUE of its ELEMENT_ID, whose `key` holds the key's values in
 /// order [GS R5.1]; of a node or edge table's element, if `native`, its
 /// ELEMENT_ID, which is its key.
 ///

@@ -170,7 +170,7 @@ impl Database {
         let seed = Arc::new(Seed::new(parts, reading.clone(), options.target.clone()));
         self.set_log_storage(Box::new(SeededLogs::new(Arc::clone(&seed), highest, FileLogOptions::default())))?;
         self.open_files(fs, staged, &OpenOptions::default())?;
-        let reached = seed.reached();
+        let reached = seed.reached()?;
         if !reached.met {
             return Err(not_reached(&options.target));
         }

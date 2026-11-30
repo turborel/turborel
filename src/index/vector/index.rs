@@ -351,7 +351,16 @@ impl<E: Engine> Index for VectorIndex<E> {
             Probe::All => {
                 let rows = self.engine().entries();
                 let key = entry_key();
-                Box::new(rows.map(move |row| {
+                // A row's entries of two vectors, as two of its versions
+                // hold, are one pair of the projected key, given once
+                // (D85, D443); the engine gives them in no order of row,
+                // so the rows given are kept.
+                let mut given = std::collections::HashSet::new();
+                let once = rows.filter(move |row| match row {
+                    Ok(row) => given.insert(*row),
+                    Err(_) => true,
+                });
+                Box::new(once.map(move |row| {
                     let _held = &self;
                     row.map(|row| (key.clone(), row))
                 }))

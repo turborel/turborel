@@ -33,8 +33,9 @@ pub(crate) struct Document<'v> {
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if it is no text, -900 if it is a value of another
-/// extension type, -916 if a FullText payload is malformed.
+/// SQLCODE -910 if it is not a character string, -900 if it is a value
+/// of an extension type other than FullText, -916 if a FullText payload
+/// is malformed.
 pub(crate) fn document(value: &Value) -> Result<Option<Document<'_>>> {
     let Value::Extension(e) = value else {
         return Ok(chars_of(value)?.map(|chars| Document { language: None, chars }));

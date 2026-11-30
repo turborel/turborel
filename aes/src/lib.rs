@@ -1,15 +1,15 @@
 //! \[EXTENSION\] Cryptography for Turborel from aws-lc-rs (RULES.md D26,
-//! D30, D48), as its plug-ins:
+//! D30, D48), as its plug-ins.
 //!
-//! - encryptions, as encodings (`Database::register_encoding`):
-//!   AES-256-GCM (`AesGcm`) and ChaCha20-Poly1305 (`ChaCha20Poly1305`),
-//!   each named with its key, `AES-256-GCM:NAME`, by STORAGE.ENCODINGS for
-//!   every file, or by a table's option ENCODINGS for its rows and their
-//!   log records (`sealer.rs`, `ciphers.rs`);
-//! - cryptographic hash functions, as `HashFunction`s
-//!   (`Database::register_hash_function`): SHA-256 (`Sha256`), SHA-512
-//!   (`Sha512`) and HMAC-SHA-256 keyed by a key (`HmacSha256`), selected by
-//!   STORAGE.CHECKSUM (`checksums.rs`).
+//! - Encryptions, as encodings (`Database::register_encoding`). They are
+//!   AES-256-GCM (`AesGcm`) and ChaCha20-Poly1305 (`ChaCha20Poly1305`).
+//!   Each is named with its key, `AES-256-GCM:NAME`, by STORAGE.ENCODINGS
+//!   for every file, or by a table's option ENCODINGS for its rows and
+//!   their log records (`sealer.rs`, `ciphers.rs`).
+//! - Cryptographic hash functions, as `HashFunction`s
+//!   (`Database::register_hash_function`). They are SHA-256 (`Sha256`),
+//!   SHA-512 (`Sha512`) and HMAC-SHA-256 keyed by a key (`HmacSha256`),
+//!   selected by STORAGE.CHECKSUM (`checksums.rs`).
 //!
 //! Keys come from a `Keyring` its host gives it, never from the database's
 //! files (`keyring.rs`).

@@ -1,6 +1,7 @@
-//! Domains [ISO/IEC 9075:1992 §11.21–§11.27]: `<domain definition>`,
-//! `<alter domain statement>`, and a `<data type>` or `<domain name>`
-//! where either may be written; and `<assertion definition>` [§11.34].
+//! Domains [ISO/IEC 9075:1992 §11.21-§11.27]. They are `<domain
+//! definition>`, `<alter domain statement>`, and a `<data type>` or
+//! `<domain name>` where either may be written. Here also is `<assertion
+//! definition>` [§11.34].
 
 use super::Parser;
 use super::composite::within_nesting;
@@ -16,21 +17,22 @@ use crate::value::types::Field;
 use crate::value::types::composite::nesting;
 
 /// The column VALUE stands for in a domain constraint, as it is bound
-/// [ISO/IEC 9075:1992 §6.2 SR5]: no regular identifier is VALUE, a
-/// reserved word.
+/// [ISO/IEC 9075:1992 §6.2 SR5]. No regular identifier is VALUE, since
+/// VALUE is a reserved word.
 pub const VALUE_COLUMN: &str = "VALUE";
 
 /// \[EXTENSION\] The most parameters a type beyond the standard is
-/// written with: more than it keeps (`MAX_PARAMS`), as its kind may fold
-/// some into others (`SqlType::pack_params`), as VECTOR's layout is.
+/// written with. This is more than it keeps (`MAX_PARAMS`), since its kind
+/// may fold some into others (`SqlType::pack_params`), as VECTOR does with
+/// its layout.
 const MOST_TYPE_PARAMS: usize = 4;
 
 impl Parser {
     /// [ISO/IEC 9075:1992 §11.21] `<domain definition>` ::= CREATE DOMAIN
     /// `<domain name>` \[AS\] `<data type>` \[`<default clause>`\]
-    /// \[`<domain constraint>`...\] \[`<collate clause>`\]; \[EXTENSION\]
-    /// or of a type beyond the standard (RULES.md D53), a name alone the
-    /// type, never a domain, as the binder takes it:
+    /// \[`<domain constraint>`...\] \[`<collate clause>`\]. \[EXTENSION\]
+    /// It may be of a type beyond the standard (RULES.md D53), and there a
+    /// name alone is the type, never a domain, as the binder takes it.
     ///
     /// ```text
     /// <domain definition> ::=
@@ -43,7 +45,7 @@ impl Parser {
         let name = self.table_name()?;
         self.accept_kw(kw::AS);
         let data_type = self.type_name()?;
-        // [ISO/IEC 9075-2:2023 §6.1] of its <predefined type>.
+        // [ISO/IEC 9075-2:2023 §6.1] The <collate clause> of its <predefined type>.
         let of_type = self.collate_clause()?;
         let default = if self.accept_kw(kw::DEFAULT) { Some(self.default_option()?) } else { None };
         let mut constraints = Vec::new();
@@ -57,7 +59,7 @@ impl Parser {
 
     /// [ISO/IEC 9075:1992 §11.21] `<domain constraint>` ::= \[`<constraint
     /// name definition>`\] `<check constraint definition>` \[`<constraint
-    /// attributes>`\]: VALUE in it the column VALUE.
+    /// attributes>`\]. VALUE in it is the column VALUE.
     fn domain_constraint(&mut self) -> Result<TableConstraint> {
         let outer = std::mem::replace(&mut self.in_domain, true);
         let constraint = self.table_constraint();
@@ -182,7 +184,7 @@ impl Parser {
         Ok(TypeName::Extension { name, params })
     }
 
-    /// \[EXTENSION\] A parameter of a type beyond the standard: an
+    /// \[EXTENSION\] A parameter of a type beyond the standard. It is an
     /// unsigned integer, `*`, or an identifier or key word, which its kind
     /// gives a number as the type is resolved (RULES.md D53).
     fn type_param(&mut self) -> Result<TypeParam> {
@@ -203,8 +205,8 @@ impl Parser {
         Ok(TypeParam::Word(word))
     }
 
-    /// [ISO/IEC 9075:1992 §6.2 SR5] VALUE, in a domain constraint alone:
-    /// the column VALUE.
+    /// [ISO/IEC 9075:1992 §6.2 SR5] VALUE, written in a domain constraint
+    /// alone, as the column VALUE.
     pub(super) fn value_reference(&mut self) -> Result<ValueExpression> {
         let at = self.here();
         if !self.in_domain {
@@ -215,8 +217,8 @@ impl Parser {
     }
 }
 
-/// How deep collections and rows nest in `t`, as written: a type it names
-/// counts as none, its own nesting checked as it is resolved.
+/// How deep collections and rows nest in `t`, as written. A type it names
+/// counts as none, and its own nesting is checked as it is resolved.
 fn type_nesting(t: &TypeName) -> usize {
     match t {
         TypeName::Data(d) => nesting(d),

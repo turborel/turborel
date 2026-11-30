@@ -1,21 +1,23 @@
 //! XMLCAST [ISO/IEC 9075-14:2006 draft §6.6] of an SQL value to an XML
-//! type and of an XML value to an SQL type: the functions the binder
-//! calls (`binder/xml/cast.rs`), through the mapping of SQL types to XML
-//! Schema types [§9.5] and of SQL values to their lexical forms [§9.8].
+//! type and of an XML value to an SQL type. These are the functions the
+//! binder calls (`binder/xml/cast.rs`). They go through the mapping of SQL
+//! types to XML Schema types [§9.5] and of SQL values to their lexical
+//! forms [§9.8].
 //!
-//! \[DESIGN\] RULES.md D106: \[§6.6 SR1b\] implementation-defined, in the
-//! scope of no `<XML binary encoding>` [§11.3] the encoding is HEX
-//! (`IMPLICIT_BINARY_ENCODING`), so a binary string is an `xs:hexBinary`;
-//! in the scope of XMLBINARY USING BASE64 it is an `xs:base64Binary`
-//! \[SR1a, SR2\] [§9.5 GR8b ii]. \[§9.5 GR8d iv\]
-//! implementation-defined, INTEGER, SMALLINT and BIGINT are restrictions
-//! of `xs:integer`; \[§9.5 GR8e viii, GR8f\] REAL and FLOAT of 24 bits or
-//! fewer are `xs:float`, DOUBLE PRECISION and other FLOATs `xs:double`,
-//! BOOLEAN `xs:boolean`. An XML value is cast to an SQL type through the
-//! XML Schema type its type maps to, restricted by the facets §9.5 gives
-//! it (`functions/xml/schema_type.rs`), so a value they refuse is an
-//! XQuery error \[GR4j\]; SQL's CAST to the type then applies its own
-//! rules \[GR4l\].
+//! \[DESIGN\] RULES.md D106 makes these implementation-defined choices.
+//! \[§6.6 SR1b\] In the scope of no `<XML binary encoding>` [§11.3] the
+//! encoding is HEX (`IMPLICIT_BINARY_ENCODING`), so a binary string is an
+//! `xs:hexBinary`. In the scope of XMLBINARY USING BASE64 it is an
+//! `xs:base64Binary` \[SR1a, SR2\] [§9.5 GR8b ii]. \[§9.5 GR8d iv\]
+//! INTEGER, SMALLINT and BIGINT are restrictions of `xs:integer`. \[§9.5
+//! GR8e viii, GR8f\] REAL and FLOAT of 24 bits or fewer are `xs:float`,
+//! DOUBLE PRECISION and other FLOATs `xs:double`, and BOOLEAN `xs:boolean`.
+//!
+//! An XML value is cast to an SQL type through the XML Schema type its
+//! type maps to, restricted by the facets §9.5 gives it
+//! (`functions/xml/schema_type.rs`). So a value they refuse is an XQuery
+//! error \[GR4j\]. SQL's CAST to the type then applies its own rules
+//! \[GR4l\].
 
 use std::sync::Arc;
 
@@ -33,22 +35,23 @@ use crate::xml::{
 };
 
 /// [§6.6 SR1b, SR2, §6.14 GR1b, §6.15 GR1b, §6.19 GR3b]
-/// implementation-defined: the `<XML binary encoding>` of XMLCAST,
-/// XMLELEMENT, XMLFOREST and XMLTEXT outside the scope of one: HEX.
+/// implementation-defined. The `<XML binary encoding>` of XMLCAST,
+/// XMLELEMENT, XMLFOREST and XMLTEXT outside the scope of one is HEX.
 pub const IMPLICIT_BINARY_ENCODING: BinaryEncoding = BinaryEncoding::Hex;
 
 /// The decimal digits an exact number's units hold at most.
 const MAX_DIGITS: usize = 38;
 
 /// [§9.5 GR8] The XML Schema built-in type the SQL type `t` maps to, in
-/// binary strings' `encoding`, the type its value is cast to and from: of
-/// a character string `xs:string`, of a binary string `xs:hexBinary`, or
-/// `xs:base64Binary` of BASE64 [§9.5 GR8b ii], of NUMERIC and DECIMAL
-/// `xs:decimal`, of INTEGER, SMALLINT and BIGINT `xs:integer`, of an
-/// approximate number `xs:float` or `xs:double`, of BOOLEAN `xs:boolean`,
-/// of DATE, TIME and TIMESTAMP `xs:date`, `xs:time` and `xs:dateTime`,
-/// and of a year-month or day-time interval `xdt:yearMonthDuration` or
-/// `xdt:dayTimeDuration` [§6.6 GR3d ii]; none of another type.
+/// binary strings' `encoding`. A value of `t` is cast to and from it. A
+/// character string maps to `xs:string`. A binary string maps to
+/// `xs:hexBinary`, or to `xs:base64Binary` of BASE64 [§9.5 GR8b ii].
+/// NUMERIC and DECIMAL map to `xs:decimal`, and INTEGER, SMALLINT and
+/// BIGINT to `xs:integer`. An approximate number maps to `xs:float` or
+/// `xs:double`, and BOOLEAN to `xs:boolean`. DATE, TIME and TIMESTAMP map
+/// to `xs:date`, `xs:time` and `xs:dateTime`. A year-month or day-time
+/// interval maps to `xdt:yearMonthDuration` or `xdt:dayTimeDuration` [§6.6
+/// GR3d ii]. None of another type.
 #[must_use]
 pub fn xml_schema_type(t: &DataType, encoding: BinaryEncoding) -> Option<AtomicType> {
     let binary = binary_type(encoding);
@@ -89,7 +92,8 @@ pub fn xml_schema_type(t: &DataType, encoding: BinaryEncoding) -> Option<AtomicT
 }
 
 /// [§9.5 GR8b ii] The XML Schema type a binary string maps to in
-/// `encoding`: `xs:hexBinary` of HEX, `xs:base64Binary` of BASE64.
+/// `encoding`. It is `xs:hexBinary` of HEX and `xs:base64Binary` of
+/// BASE64.
 pub(super) fn binary_type(encoding: BinaryEncoding) -> AtomicType {
     match encoding {
         BinaryEncoding::Hex => AtomicType::HexBinary,
@@ -97,20 +101,20 @@ pub(super) fn binary_type(encoding: BinaryEncoding) -> AtomicType {
     }
 }
 
-/// [§6.6 GR3] XMLCAST of an SQL value to an XML type: its lexical form
-/// [§9.8], binary strings in `encoding` \[SR1, SR2\], parsed as CONTENT
-/// \[GR3a, GR3b\], and of XML(SEQUENCE) cast as the XML Schema type of its
-/// SQL type \[GR3d\].
+/// [§6.6 GR3] XMLCAST of an SQL value to an XML type. Its lexical form
+/// [§9.8], binary strings in `encoding` \[SR1, SR2\], is parsed as CONTENT
+/// \[GR3a, GR3b\]. Of XML(SEQUENCE) it is cast as the XML Schema type of
+/// its SQL type \[GR3d\].
 #[derive(Debug)]
 pub struct XmlCastIn {
-    /// The XML type cast to: CONTENT or SEQUENCE.
+    /// The XML type cast to, CONTENT or SEQUENCE.
     pub target: XmlType,
     /// The XML Schema type the value's SQL type maps to, of XML(SEQUENCE)
     /// \[GR3d\].
     pub base: AtomicType,
     /// Of a value of a distinct type whose source is a collection type,
     /// cast to XML(CONTENT) alone, that type and how its value is mapped
-    /// [§9.8 GR1a, GR9j]; none of a value of a predefined type.
+    /// [§9.8 GR1a, GR9j]. None of a value of a predefined type.
     pub collection: Option<(DataType, Mapping)>,
     /// How binary strings are encoded, ENC of \[SR2\].
     pub encoding: BinaryEncoding,
@@ -125,7 +129,7 @@ impl ScalarFunction for XmlCastIn {
         Ok(DataType::Xml(self.target.clone()))
     }
 
-    /// [§6.6 GR2] The null value of the null value; else \[GR3b\] XMLPARSE
+    /// [§6.6 GR2] The null value of the null value. Else \[GR3b\] XMLPARSE
     /// (CONTENT XMLV PRESERVE WHITESPACE) of its lexical form, characters
     /// mapped \[GR3a\], the value \[GR3c\], or of XML(SEQUENCE) the value
     /// of its string value cast as the XML Schema type \[GR3d vi\].
@@ -147,11 +151,12 @@ impl ScalarFunction for XmlCastIn {
     }
 }
 
-/// [§6.6 GR4] XMLCAST of an XML value to an SQL type: its one atomic
-/// value, after its document nodes are replaced by their children and it
-/// is atomized \[GR4b, GR4c\], cast as XT, the XML Schema type the SQL
-/// type maps to with its facets \[GR4e, GR4j\], as the SQL value that is
-/// \[GR4k\], which the binder casts to the SQL type \[GR4l\].
+/// [§6.6 GR4] XMLCAST of an XML value to an SQL type. It takes the value's
+/// one atomic value, after its document nodes are replaced by their
+/// children and it is atomized \[GR4b, GR4c\]. That is cast as XT, the XML
+/// Schema type the SQL type maps to with its facets \[GR4e, GR4j\]. The
+/// result is the SQL value that is \[GR4k\], which the binder casts to the
+/// SQL type \[GR4l\].
 #[derive(Debug)]
 pub struct XmlCastOut {
     /// XT, the type §9.5 maps the SQL type to \[GR4e\].
@@ -160,9 +165,8 @@ pub struct XmlCastOut {
     /// or `xs:dateTime`, which the value is cast as and adjusted to UTC
     /// first, before it is cast as XT \[GR4j i to iii\].
     pub adjust: Option<AtomicType>,
-    /// Of TIME(p) and TIMESTAMP(p), with or without time zone, p: the
-    /// value is checked against XT written with p digits of fraction
-    /// (`written`).
+    /// Of TIME(p) and TIMESTAMP(p), with or without time zone, p. The value
+    /// is checked against XT written with p digits of fraction (`written`).
     pub fraction: Option<u32>,
     /// The type of the value it gives, A of \[GR4k\].
     pub given: DataType,
@@ -178,7 +182,7 @@ impl ScalarFunction for XmlCastOut {
     }
 
     /// [§6.6 GR2] The null value of the null value, and \[GR4d\] of an
-    /// empty sequence once atomized; else the value cast.
+    /// empty sequence once atomized. Else the value cast.
     fn call(&self, args: &[Value]) -> Result<Value> {
         let Some(Value::Xml(x)) = args.first() else { return Ok(Value::Null) };
         let Some(av) = atomized(&*x.sequence()?)? else { return Ok(Value::Null) };
@@ -194,21 +198,20 @@ impl ScalarFunction for XmlCastOut {
 impl XmlCastOut {
     /// `av` cast as XT, the type of TIME(`digits`) or TIMESTAMP(`digits`),
     /// adjusted to UTC first as `adjust` says \[GR4j i to iii\].
-    /// \[DESIGN\] RULES.md D106: implementation-defined, as the patterns
-    /// of §9.5 GR8h to GR8k ask for exactly `digits` digits of fraction,
-    /// which no canonical form of a value has [XQueryFO §17.4], the
-    /// pattern and the other facets are checked against the value written
-    /// as §9.8 GR9f and GR9g write an SQL value of the type, its fraction
-    /// padded with zeros to `digits` and its time zone ±hh:mm
-    /// (`Moment::written`), so each value of the SQL type is taken. A
-    /// value of more significant digits of fraction is not, nor text of
-    /// more, zeros ending its fraction not counted, as they are no digits
-    /// of its value.
+    /// \[DESIGN\] RULES.md D106 makes an implementation-defined choice here.
+    /// The patterns of §9.5 GR8h to GR8k ask for exactly `digits` digits of
+    /// fraction, which no canonical form of a value has [XQueryFO §17.4].
+    /// So the pattern and the other facets are checked against the value
+    /// written as §9.8 GR9f and GR9g write an SQL value of the type. Its
+    /// fraction is padded with zeros to `digits` and its time zone is
+    /// ±hh:mm (`Moment::written`), so each value of the SQL type is taken.
+    /// A value of more significant digits of fraction is not. Zeros ending
+    /// a fraction are not counted, as they are no digits of its value.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 10000, err:FORG0001, of more digits of fraction, or a
-    /// value XT does not take; as `cast` and `in_utc` do.
+    /// SQLSTATE 10000, err:FORG0001, of more digits of fraction, or of a
+    /// value XT does not take. Otherwise as `cast` and `in_utc` do.
     fn written(&self, av: &Atomic, digits: u32, adjust: Option<AtomicType>) -> Result<Atomic> {
         let kind = self.xmlt.atomic().unwrap_or(AtomicType::DateTime);
         let places = usize::try_from(digits).unwrap_or(usize::MAX);
@@ -242,7 +245,7 @@ fn significant_fraction(text: &str) -> usize {
 ///
 /// # Errors
 ///
-/// As `cast`; SQLSTATE 22007 if its year in UTC is before 0001 \[GR4k vi
+/// As `cast`. SQLSTATE 22007 if its year in UTC is before 0001 \[GR4k vi
 /// 1, GR4k vii 1\].
 fn in_utc(value: &Atomic, kind: AtomicType) -> Result<Atomic> {
     let typed = cast(value, kind)?;
@@ -259,10 +262,10 @@ fn in_utc(value: &Atomic, kind: AtomicType) -> Result<Atomic> {
 
 /// [§6.6 GR4b, GR4c] The one atomic value of `value` with its document
 /// nodes replaced by their children [§10.17], by `fn:data` [XQueryFO
-/// §2.4]: of an element, attribute or text node its string value, untyped
-/// [XQueryDM §6.2.3, §6.3.3, §6.7.3]; of a comment or processing
-/// instruction its content, a string [XQueryDM §6.5.2, §6.6.2]; none if
-/// it has none.
+/// §2.4]. Of an element, attribute or text node it is its string value,
+/// untyped [XQueryDM §6.2.3, §6.3.3, §6.7.3]. Of a comment or processing
+/// instruction it is its content, a string [XQueryDM §6.5.2, §6.6.2].
+/// None if it has none.
 ///
 /// # Errors
 ///
@@ -296,16 +299,16 @@ fn refused(why: &str, rule: &str, state: SqlState) -> SqlError {
     SqlError::new(Code::Data, format!("[ISO/IEC 9075-14:2006 draft §6.6 {rule}] {why}")).with_state(state)
 }
 
-/// [§6.6 GR4k] The SQL value of `bv`, an atomic value of the XML Schema
-/// type an SQL type maps to, XT, for that type: a
-/// string \[GR4k i\], the octets of hex \[GR4k ii\], an exact number
-/// \[GR4k iv\], an approximate one \[GR4k v\], a truth value \[GR4k
-/// xi\], an interval \[GR4k ix, GR4k x\], or a datetime's literal's
-/// string, CAST to the datetime type by the binder \[GR4k vi to viii\].
+/// [§6.6 GR4k] The SQL value of `bv`, an atomic value of XT, the XML Schema
+/// type an SQL type maps to, for that type. It is a string \[GR4k i\], the
+/// octets of hex \[GR4k ii\], an exact number \[GR4k iv\], an approximate
+/// one \[GR4k v\], a truth value \[GR4k xi\], or an interval \[GR4k ix,
+/// GR4k x\]. Of a datetime it is its literal's string, which the binder
+/// CASTs to the datetime type \[GR4k vi to viii\].
 fn sql_value(bv: &Atomic) -> Result<Value> {
     let text = &*bv.lexical;
     Ok(match bv.kind.primitive() {
-        // [GR4k i] a string; XT is none of the other types here, as §9.5
+        // [GR4k i] A string. XT is none of the other types here, as §9.5
         // maps no SQL type to them.
         Primitive::String
         | Primitive::Untyped
@@ -363,8 +366,8 @@ fn approximate(text: &str) -> Result<f64> {
     })
 }
 
-/// [§6.6 GR4k ix, GR4k x] The interval of the canonical duration `text`:
-/// months of YEAR(9) TO MONTH if `year_month`, else microseconds of
+/// [§6.6 GR4k ix, GR4k x] The interval of the canonical duration `text`.
+/// It is months of YEAR(9) TO MONTH if `year_month`, else microseconds of
 /// DAY(9) TO SECOND(6).
 fn interval(text: &str, year_month: bool) -> Result<Value> {
     let units = duration_units(text, year_month)?;
@@ -377,10 +380,10 @@ fn interval(text: &str, year_month: bool) -> Result<Value> {
 }
 
 /// [§6.6 GR4j, GR4k vi to viii] The literal's string of the date, time or
-/// date and time `text`, of `shape`, a value of XT: of a type WITH TIME
-/// ZONE with its time zone, which XT's pattern requires [§9.5 GR8i,
-/// GR8k], so \[GR4k vii 3A, GR4k viii 2A\] find none missing; of one
-/// without, adjusted to UTC already \[GR4j i to iii\].
+/// date and time `text`, of `shape`, a value of XT. Of a type WITH TIME
+/// ZONE it has its time zone, which XT's pattern requires [§9.5 GR8i,
+/// GR8k], so \[GR4k vii 3A, GR4k viii 2A\] find none missing. Of one
+/// without, it is adjusted to UTC already \[GR4j i to iii\].
 ///
 /// # Errors
 ///

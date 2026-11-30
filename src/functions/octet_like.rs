@@ -1,9 +1,9 @@
 //! [ISO/IEC 9075-2:2023 §8.5 GR4] `<octet like predicate>` (Features T022,
-//! T042): bound as this function of the match value, the pattern and the
-//! escape octet, compared to 1, as LIKE under a collation of contractions
-//! is (`binder/collation.rs`). A binary large object match value is read
-//! a chunk at a time; a pattern or escape octet of one is held whole up
-//! to a chunk (RULES.md D79).
+//! T042). It is bound as this function of the match value, the pattern and
+//! the escape octet, compared to 1, as LIKE under a collation of
+//! contractions is (`binder/collation.rs`). A binary large object match
+//! value is read a chunk at a time. A pattern or escape octet of one is
+//! held whole up to a chunk (RULES.md D79).
 
 use crate::error::{Code, Result, fail};
 use crate::functions::ScalarFunction;
@@ -17,13 +17,13 @@ const OCTET_LIKE: &str = "OCTET LIKE";
 /// given, its arguments, match, zero if not, null if one is null \[GR4a\].
 pub struct OctetLike;
 
-/// A binary string's octets: of a large object, held whole up to a chunk,
-/// `what` of LIKE.
+/// The octets of a binary string, `what` of LIKE. Those of a large object
+/// are held whole up to a chunk.
 ///
 /// # Errors
 ///
-/// SQLCODE -900 if it is a large object longer than a chunk; -910 if it
-/// is no binary string.
+/// SQLCODE -900 if it is a large object longer than a chunk, and -910 if
+/// it is no binary string.
 fn held(v: &Value, what: &str) -> Result<Vec<u8>> {
     if let Value::Binary(b) = v {
         return Ok(b.bytes().to_vec());
@@ -74,6 +74,6 @@ impl ScalarFunction for OctetLike {
     }
 }
 
-// Unit tests: operands of large objects, and refusals.
+// Unit tests of operands of large objects, and of refusals.
 #[cfg(test)]
 mod tests;

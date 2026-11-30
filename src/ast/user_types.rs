@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §11.51] `<user-defined type definition>`, as
-//! written: the options a distinct type takes, and those it refuses read
+//! written. It holds the options a distinct type takes, and those it refuses read
 //! so a Syntax Rule refuses them (RULES.md D69).
 
 use super::{AttributeDefinition, MethodSpecification, RefRepresentation, TableName, TypeName};
@@ -14,10 +14,10 @@ pub struct TypeDefinition {
     pub name: TableName,
     /// UNDER `<supertype name>`, if written.
     pub under: Option<TableName>,
-    /// AS `<representation>`: a `<predefined type>` or a `<collection
+    /// AS `<representation>`. It is a `<predefined type>` or a `<collection
     /// type>`, if written.
     pub representation: Option<TypeName>,
-    /// AS `<member list>`: a structured type's attributes, if written.
+    /// AS `<member list>`. It holds a structured type's attributes, if written.
     pub members: Option<Vec<AttributeDefinition>>,
     /// The `<method specification>`s, in order.
     pub methods: Vec<MethodSpecification>,
@@ -28,21 +28,21 @@ pub struct TypeDefinition {
 /// [ISO/IEC 9075-2:2023 §11.51] `<user-defined type option>`.
 #[derive(Debug, Clone)]
 pub enum TypeOption {
-    /// `<instantiable clause>`: INSTANTIABLE, or NOT INSTANTIABLE (false).
+    /// `<instantiable clause>`. It is INSTANTIABLE, or NOT INSTANTIABLE (false).
     Instantiable(bool),
-    /// `<finality>`: FINAL, or NOT FINAL (false).
+    /// `<finality>`. It is FINAL, or NOT FINAL (false).
     Final(bool),
-    /// `<reference type specification>`: REF USING, REF FROM or REF IS
+    /// `<reference type specification>`. It is REF USING, REF FROM or REF IS
     /// SYSTEM GENERATED.
     Reference(RefRepresentation),
-    /// `<cast to ref>`: CAST (SOURCE AS REF) WITH its `<identifier>`.
+    /// `<cast to ref>`. It is CAST (SOURCE AS REF) WITH its `<identifier>`.
     CastToRef(String),
-    /// `<cast to type>`: CAST (REF AS SOURCE) WITH its `<identifier>`.
+    /// `<cast to type>`. It is CAST (REF AS SOURCE) WITH its `<identifier>`.
     CastToType(String),
-    /// `<cast to distinct>`: CAST (SOURCE AS DISTINCT) WITH its
+    /// `<cast to distinct>`. It is CAST (SOURCE AS DISTINCT) WITH its
     /// `<identifier>`.
     CastToDistinct(String),
-    /// `<cast to source>`: CAST (DISTINCT AS SOURCE) WITH its
+    /// `<cast to source>`. It is CAST (DISTINCT AS SOURCE) WITH its
     /// `<identifier>`.
     CastToSource(String),
 }

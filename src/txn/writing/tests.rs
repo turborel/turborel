@@ -1,7 +1,7 @@
 //! Unit tests of what a statement's writes resolve once (RULES.md D872,
-//! R-TEST-1): what a write finds done in its transaction, which no API
-//! shows, and that one `Writing` held across statements writes as a table's
-//! name does.
+//! R-TEST-1). They test what a write finds done in its transaction, which
+//! no API shows, and that one `Writing` held across statements writes as a
+//! table's name does.
 
 use std::mem;
 use std::sync::Arc;
@@ -77,12 +77,12 @@ fn numbers(values: &[i64]) -> Row {
     values.iter().map(|&v| Value::Exact(Decimal::new(v.into(), 0))).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D872: a write finds its first work done
+/// Verifies: [DESIGN] RULES.md D872. A write finds its first work done
 /// only once the transaction wrote the table, joined its engine and took
 /// its statement's savepoint there, and while no table it wrote has had
-/// its definitions changed. MC/DC of `Txn::prepared`: all four hold
-/// against each taken away alone, not written, not joined, no savepoint of
-/// the statement, definitions changed.
+/// its definitions changed. MC/DC of `Txn::prepared` sets all four
+/// holding against each taken away alone. That is not written, not joined,
+/// no savepoint of the statement, and definitions changed.
 #[test]
 fn a_write_finds_its_first_work_done_only_while_it_holds() {
     let (st, tx, name) = database();
@@ -105,11 +105,11 @@ fn a_write_finds_its_first_work_done_only_while_it_holds() {
     assert_eq!(st.insert_row_in(&tx, &writing, &row(2)).err().map(|e| e.code), Some(Code::Conflict), "refused as by name");
 }
 
-/// Verifies: [DESIGN] RULES.md D872, [X3.135-1986 §7.3 GR3b i]: one
+/// Verifies: [DESIGN] RULES.md D872, [X3.135-1986 §7.3 GR3b i]. One
 /// `Writing` held across statements writes as the table's name does. A
 /// statement that fails after writing through it is undone alone, its
-/// savepoint taken anew though the transaction wrote the table before;
-/// rows updated and deleted through it are undone with it.
+/// savepoint taken anew though the transaction wrote the table before.
+/// Rows updated and deleted through it are undone with it.
 #[test]
 fn a_writing_held_across_statements_writes_as_the_name_does() {
     let (st, tx, name) = database();
@@ -139,11 +139,11 @@ fn a_writing_held_across_statements_writes_as_the_name_does() {
     assert_eq!(Arc::clone(&storage).scan(crate::txn::NO_TRANSACTION, &[0]).count(), 2);
 }
 
-/// Verifies: [DESIGN] RULES.md D875: of a statement that said which
+/// Verifies: [DESIGN] RULES.md D875. Of a statement that said which
 /// columns it sets, the key columns it does not set are taken as kept with
-/// no value compared, and those it sets are compared; of one that said
-/// nothing, every key column is compared. MC/DC of a key column kept: set
-/// and alike, set and changed, not set.
+/// no value compared, and those it sets are compared. Of one that said
+/// nothing, every key column is compared. MC/DC of a key column kept sets
+/// set and alike, set and changed, and not set.
 #[test]
 fn key_columns_a_statement_does_not_set_are_kept_unread() {
     let (st, _tx, name) = database();
@@ -160,12 +160,12 @@ fn key_columns_a_statement_does_not_set_are_kept_unread() {
     assert_eq!(both.kept_columns(&old, &old), 0b011, "set and alike");
 }
 
-/// Verifies: [DESIGN] RULES.md D875: an update reads of the row it
+/// Verifies: [DESIGN] RULES.md D875. An update reads of the row it
 /// replaces the columns its statement sets, and every column of each
-/// index key that reads one of them; a key that reads none set adds
-/// nothing. MC/DC of a key's columns read: its key meets the set, against
-/// one that misses it. The columns of a mask come in ascending order, the
-/// last bit's among them.
+/// index key that reads one of them. A key that reads none set adds
+/// nothing. MC/DC of a key's columns read sets a key that meets the set
+/// against one that misses it. The columns of a mask come in ascending
+/// order, the last bit's among them.
 #[test]
 fn an_update_reads_the_columns_set_and_the_keys_they_meet() {
     assert_eq!(read_columns(0b0001, [0b0011, 0b1100].into_iter()), 0b0011, "the first key meets the set, the second misses it");
@@ -186,12 +186,12 @@ fn an_update_reads_the_columns_set_and_the_keys_they_meet() {
     assert_eq!(set.sparse().map(|s| (s.columns().to_vec(), s.read().to_vec())), Some((vec![1, 2], vec![0, 1, 2])));
 }
 
-/// Verifies: [DESIGN] RULES.md D875: the row replaced is read by columns
+/// Verifies: [DESIGN] RULES.md D875. The row replaced is read by columns
 /// only of a table whose engine keeps versions and undoes its own
 /// changes, and only once its statement said what it sets. MC/DC of
-/// `Writing::sparse`: said, own undo and versions, against nothing said,
-/// an engine undone by the coordinator's log, and one whose isolation the
-/// coordinator keeps, each alone refusing.
+/// `Writing::sparse` sets said, own undo and versions against three that
+/// each alone refuse. They are nothing said, an engine undone by the
+/// coordinator's log, and one whose isolation the coordinator keeps.
 #[test]
 fn a_row_is_read_by_columns_only_where_its_engine_needs_no_more() {
     let (st, _tx, name) = database_of(&["K", "A"]);
@@ -207,10 +207,10 @@ fn a_row_is_read_by_columns_only_where_its_engine_needs_no_more() {
     assert!(coordinated.sparse().is_none(), "each index's old key is made of the row");
 }
 
-/// Verifies: [DESIGN] RULES.md D875: an update by a statement that said
+/// Verifies: [DESIGN] RULES.md D875. An update by a statement that said
 /// the columns it sets is given the row it replaced with the columns it
 /// reads alone, every other null, and leaves the row as an update that
-/// read the row whole leaves it; an update through the same `Writing` that
+/// read the row whole leaves it. An update through the same `Writing` that
 /// asks for the row whole is given it whole.
 #[test]
 fn an_update_of_the_columns_set_is_given_those_of_the_row_replaced() {
@@ -231,14 +231,14 @@ fn an_update_of_the_columns_set_is_given_those_of_the_row_replaced() {
     assert_eq!(shown(storage.get(crate::txn::NO_TRANSACTION, id).unwrap()).as_deref(), Some("1,2,10"));
 }
 
-/// Verifies: [DESIGN] RULES.md D917: an update is written by the columns
+/// Verifies: [DESIGN] RULES.md D917. An update is written by the columns
 /// set, its row holding those and its index keys' columns, only where
-/// nothing reads another column of it. MC/DC of `Writing::patched`: a
+/// nothing reads another column of it. MC/DC of `Writing::patched` sets a
 /// statement that said what it sets, of a table read by columns, with
 /// nothing checked beside it, no period and every index's key columns
-/// known, against each taken away alone: nothing said, an engine undone
-/// by the coordinator's log, a check beside the table, a system-time
-/// period, and an index whose key columns are not known.
+/// known, against each taken away alone. That is nothing said, an engine
+/// undone by the coordinator's log, a check beside the table, a
+/// system-time period, and an index whose key columns are not known.
 #[test]
 fn a_row_is_written_by_the_columns_set_only_where_nothing_reads_another() {
     let (st, _tx, name) = database_of(&["K", "A", "B"]);
@@ -265,11 +265,11 @@ fn a_row_is_written_by_the_columns_set_only_where_nothing_reads_another() {
     assert!(unknown.patched().is_none(), "an index's key is made of columns not known");
 }
 
-/// Verifies: [DESIGN] RULES.md D917, D916: an update whose row holds the
+/// Verifies: [DESIGN] RULES.md D917, D916. An update whose row holds the
 /// values of the columns it sets alone leaves every other column as the
 /// table holds it, and is given the row it replaced by the columns it
-/// reads; through a `Writing` that may not be written so, here one told
-/// no columns, it is refused (SQLCODE -910) and nothing is written.
+/// reads. Through a `Writing` that may not be written so, here one told no
+/// columns, it is refused (SQLCODE -910) and nothing is written.
 #[test]
 fn an_update_holding_the_columns_set_alone_keeps_every_other() {
     let (st, tx, name) = database_of(&["K", "A", "B"]);

@@ -1,17 +1,18 @@
-//! \[DESIGN\] The thread manager (RULES.md D55): every thread a database
-//! runs, and its background work, started, run and stopped in one place,
-//! each labelled, with a state an operator sees (`Database::jobs`).
+//! \[DESIGN\] The thread manager (RULES.md D55). Every thread a database
+//! runs, and its background work, is started, run and stopped here. Each
+//! is labelled, with a state an operator sees (`Database::jobs`).
 //!
-//! Background work is a job: a function of the database, its checkpoints,
-//! its maintenance, its log's syncs or its scans' read-ahead, that a session asks for as it comes
-//! due, at once or after a time. As the
-//! database's JOBS.POLICY says, a job asked for is done on a thread of
-//! its own, started the first time and told as an event (AUTOMATIC); only
-//! when the program asks (`Database::run_due`, MANUAL); or not until the
-//! policy changes (PAUSED). A job's error is noted and told; a panic in it
-//! is caught and told, and its thread goes on. Once its database is
-//! closing, no job's thread starts, and each is stopped and joined; a
-//! close that fails lets them start again.
+//! Background work is a job. It is a function of the database, such as
+//! its checkpoints, its maintenance, its log's syncs or its scans'
+//! read-ahead, that a session asks for as it comes due, at once or after a
+//! time. The database's JOBS.POLICY says how a job asked for is done.
+//! Under AUTOMATIC it is done on a thread of its own, started the first
+//! time and told as an event. Under MANUAL it is done only when the
+//! program asks (`Database::run_due`). Under PAUSED it is not done until
+//! the policy changes. A job's error is noted and told. A panic in it is
+//! caught and told, and its thread goes on. Once its database is closing,
+//! no job's thread starts, and each is stopped and joined. A close that
+//! fails lets them start again.
 //!
 //! The turns jobs take (`Turn`) refuse the thread already holding them, so
 //! a plug-in that calls back is refused rather than left waiting for
@@ -20,6 +21,7 @@
 mod morsels;
 mod pipes;
 mod pool;
+mod scoped;
 mod turn;
 mod worker;
 
@@ -30,6 +32,7 @@ use std::time::Duration;
 pub(crate) use morsels::morsels;
 pub(crate) use pipes::{pipe_reader, plugin_sender};
 pub(crate) use pool::{Pool, Task};
+pub(crate) use scoped::on_threads;
 pub(crate) use turn::{Hold, Turn, Turned};
 use worker::Worker;
 
@@ -38,27 +41,34 @@ use crate::diagnostics::Event;
 use crate::error::{Code, Result, SqlError};
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] How a database's background work runs: the setting
-/// JOBS.POLICY.
+/// \[DESIGN\] How a database's background work runs, as the setting
+/// JOBS.POLICY says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JobPolicy {
     /// On threads of its own, as it comes due.
     Automatic,
     /// Only when the program asks (`Database::run_due`).
     Manual,
-    /// Not at all, what comes due kept until the policy changes.
+    /// Not at all, and what comes due is kept until the policy changes.
     Paused,
 }
 
+/// The words JOBS.POLICY takes.
+const AUTOMATIC: &str = "AUTOMATIC";
+/// See `AUTOMATIC`.
+const MANUAL: &str = "MANUAL";
+/// See `AUTOMATIC`.
+const PAUSED: &str = "PAUSED";
+
 impl JobPolicy {
     /// The words JOBS.POLICY takes, in the order of the policies.
-    pub const WORDS: [&'static str; 3] = ["AUTOMATIC", "MANUAL", "PAUSED"];
+    pub const WORDS: [&'static str; 3] = [AUTOMATIC, MANUAL, PAUSED];
 
     /// The policy `word` names, AUTOMATIC for any other.
     pub(crate) fn of(word: &str) -> JobPolicy {
-        if word.eq_ignore_ascii_case("MANUAL") {
+        if word.eq_ignore_ascii_case(MANUAL) {
             JobPolicy::Manual
-        } else if word.eq_ignore_ascii_case("PAUSED") {
+        } else if word.eq_ignore_ascii_case(PAUSED) {
             JobPolicy::Paused
         } else {
             JobPolicy::Automatic
@@ -68,9 +78,9 @@ impl JobPolicy {
     /// The word JOBS.POLICY takes for it.
     pub fn word(self) -> &'static str {
         match self {
-            JobPolicy::Automatic => "AUTOMATIC",
-            JobPolicy::Manual => "MANUAL",
-            JobPolicy::Paused => "PAUSED",
+            JobPolicy::Automatic => AUTOMATIC,
+            JobPolicy::Manual => MANUAL,
+            JobPolicy::Paused => PAUSED,
         }
     }
 }
@@ -104,17 +114,17 @@ pub enum ThreadChange {
     Started,
     /// Its thread was stopped and joined.
     Stopped,
-    /// Its work failed, with this error: it is asked for again as it comes
+    /// Its work failed, with this error. It is asked for again as it comes
     /// due.
     Failed(SqlError),
-    /// Its work panicked; its thread goes on.
+    /// Its work panicked, and its thread goes on.
     Restarted,
 }
 
 /// \[DESIGN\] A job, as the manager shows it.
 #[derive(Debug, Clone)]
 pub struct JobInfo {
-    /// Its label: `turborel-<kind>`.
+    /// Its label, `turborel-<kind>`.
     pub label: &'static str,
     /// What it is doing.
     pub state: JobState,
@@ -129,11 +139,11 @@ pub struct JobInfo {
 }
 
 /// \[DESIGN\] How a part of a database below it, which knows no database,
-/// asks for one of its jobs, as the buffer pool asks for the read-ahead
-/// job (`disk/buffer/ahead.rs`), and as a plug-in's threads ask for its
-/// job (`Database::job_asker`, RULES.md D57: a transport, as frames
-/// arrive): it holds the database weakly, so never keeps it open, and
-/// asks for nothing once it is gone.
+/// asks for one of its jobs. The buffer pool asks so for the read-ahead
+/// job (`disk/buffer/ahead.rs`), and a plug-in's threads for its job
+/// (`Database::job_asker`), as a transport does as frames arrive (RULES.md
+/// D57). It holds the database weakly, so it never keeps it open, and it
+/// asks for nothing once the database is gone.
 ///
 /// \[DESIGN\] It holds the database inside a closure, seen as a trait
 /// object. The database holds the buffer pool, which holds an asker, and
@@ -162,12 +172,13 @@ impl JobAsker {
     }
 }
 
-/// The work of a job: done for the database, what it says of when to do it
-/// again unasked: at once for none left undone, after a time, or not. The
-/// database's own, or a plug-in's (`BackgroundJob`).
+/// The work of a job. Done for the database, it says when to do it again
+/// unasked, which is at once for none left undone, after a time, or not.
+/// It is the database's own, or a plug-in's (`BackgroundJob`).
 #[derive(Clone)]
 pub(crate) enum Work {
-    /// The database's own: a checkpoint, maintenance, a sync of its log.
+    /// The database's own, such as a checkpoint, maintenance, or a sync of
+    /// its log.
     Own(fn(&Database) -> Result<Option<Duration>>),
     /// A plug-in's.
     Plugin(Arc<dyn BackgroundJob>),
@@ -183,25 +194,26 @@ impl Work {
     }
 }
 
-/// \[DESIGN\] Background work a plug-in gives a database (RULES.md D55):
-/// a job of the thread manager, run as JOBS.POLICY says, on a thread
+/// \[DESIGN\] Background work a plug-in gives a database (RULES.md D55).
+/// It is a job of the thread manager, run as JOBS.POLICY says, on a thread
 /// labelled as it is, and shown among the database's jobs
 /// (`Database::jobs`, INFORMATION_SCHEMA.JOBS), as a checkpoint is. Its
 /// errors and panics are told as events, as the database's own jobs' are.
 ///
-/// Contract: `run` does its work for the database it is given, the one it
-/// was added to, and says when to do it again unasked: at once (zero),
-/// after a time, or not until asked (`Database::request_job`). It holds no
-/// strong handle of the database between runs, so the program's last
-/// handle dropped still stops and joins it.
+/// Its contract follows. `run` does its work for the database it is given,
+/// the one it was added to, and says when to do it again unasked. That is
+/// at once (zero), after a time, or not until asked
+/// (`Database::request_job`). It holds no strong handle of the database
+/// between runs, so the program's last handle dropped still stops and
+/// joins it.
 pub trait BackgroundJob: Send + Sync {
-    /// Its label: `turborel-<kind>`, as its thread is named.
+    /// Its label, `turborel-<kind>`, as its thread is named.
     fn label(&self) -> &'static str;
     /// Does its work once.
     ///
     /// # Errors
     ///
-    /// Its work's: noted, and told as an event.
+    /// Its work's, which is noted and told as an event.
     fn run(&self, db: &Database) -> Result<Option<Duration>>;
 }
 
@@ -214,8 +226,8 @@ pub(crate) struct JobId(usize);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JobHandle(pub(crate) JobId);
 
-/// A job: its label, its work, how long after a failure its thread tries
-/// again unasked, if at all, its thread, and what it did.
+/// A job. It holds its label, its work, how long after a failure its
+/// thread tries again unasked, if at all, its thread, and what it did.
 struct Job {
     label: &'static str,
     work: Work,
@@ -234,8 +246,8 @@ struct Record {
     last_error: Option<SqlError>,
 }
 
-/// \[DESIGN\] A database's jobs: those of its own, whether it is closing,
-/// and the executor's workers (`threads/pool.rs`, RULES.md D290).
+/// \[DESIGN\] A database's jobs. It holds those of its own, whether it is
+/// closing, and the executor's workers (`threads/pool.rs`, RULES.md D290).
 #[derive(Default)]
 pub(crate) struct Jobs {
     listed: Mutex<Vec<Arc<Job>>>,
@@ -250,7 +262,8 @@ impl Jobs {
     }
 
     /// The job labelled `label`, doing `work`, tried again `retry` after a
-    /// failure if given: added, or the one of that label already added.
+    /// failure if given. It is added, or it is the one of that label already
+    /// added.
     pub(crate) fn add(&self, label: &'static str, work: Work, retry: Option<Duration>) -> JobId {
         let mut jobs = lock_builtin(&self.listed);
         if let Some(at) = jobs.iter().position(|j| j.label == label) {
@@ -279,9 +292,9 @@ impl Jobs {
         self.request_after(id, db, policy, Duration::ZERO);
     }
 
-    /// Asks for job `id` of `db`, which runs it as `policy` says: its
-    /// thread, under AUTOMATIC, `after` from now, or sooner if asked
-    /// again; the program, under MANUAL, when it runs what is due.
+    /// Asks for job `id` of `db`, which runs it as `policy` says. Under
+    /// AUTOMATIC its thread runs it `after` from now, or sooner if asked
+    /// again. Under MANUAL the program runs it when it runs what is due.
     pub(crate) fn request_after(&self, id: JobId, db: &Database, policy: JobPolicy, after: Duration) {
         let Some(job) = self.job(id) else { return };
         lock_builtin(&job.record).due = true;
@@ -308,7 +321,7 @@ impl Jobs {
     ///
     /// # Errors
     ///
-    /// The first error of a job's work; the others are noted and told.
+    /// The first error of a job's work. The others are noted and told.
     pub(crate) fn run_due(&self, db: &Database) -> Result<()> {
         let mut failed = None;
         for job in self.all() {
@@ -322,8 +335,8 @@ impl Jobs {
         failed.map_or(Ok(()), Err)
     }
 
-    /// Takes `policy` for `db`: a thread for each job due if AUTOMATIC;
-    /// else every thread stopped and joined.
+    /// Takes `policy` for `db`. If AUTOMATIC, each job due gets a thread.
+    /// Else every thread is stopped and joined.
     pub(crate) fn apply(&self, db: &Database, policy: JobPolicy) {
         for job in self.all() {
             match policy {
@@ -337,14 +350,14 @@ impl Jobs {
         }
     }
 
-    /// Stops and joins every thread of `db`, which is closing: none starts
+    /// Stops and joins every thread of `db`, which is closing. None starts
     /// again until `reopened`.
     pub(crate) fn closing(&self, db: &Database) {
         self.closing.store(true, Ordering::Release);
         self.all().iter().for_each(|job| job.stop(db));
     }
 
-    /// Lets `db`'s jobs start again, as `policy` says: its close failed.
+    /// Lets `db`'s jobs start again, as `policy` says, as its close failed.
     pub(crate) fn reopened(&self, db: &Database, policy: JobPolicy) {
         self.closing.store(false, Ordering::Release);
         self.apply(db, policy);
@@ -357,12 +370,12 @@ impl Jobs {
 }
 
 impl Job {
-    /// Does the work once, for `db`, if it is due: when to do it again
+    /// Does the work once, for `db`, and returns when to do it again
     /// unasked. Its error, or a panic in it, is kept and told.
     ///
     /// # Errors
     ///
-    /// The work's error; SQLCODE -910 if it panicked.
+    /// The work's error, and SQLCODE -910 if it panicked.
     fn run(&self, db: &Database) -> Result<Option<Duration>> {
         {
             let mut record = lock_builtin(&self.record);
@@ -382,7 +395,8 @@ impl Job {
             record.last_error = done.as_ref().err().cloned();
             record.due |= done.as_ref().is_ok_and(|again| again.is_some_and(|a| a.is_zero()));
         }
-        // Told with no lock held: the sink is a plug-in (RULES.md R-ERR-4).
+        // Told with no lock held, as the sink is a plug-in (RULES.md
+        // R-ERR-4).
         if panicked {
             db.emit(&Event::Thread { label: self.label, change: ThreadChange::Restarted });
         }
@@ -392,8 +406,8 @@ impl Job {
         done
     }
 
-    /// When its thread does its work again unasked after `done`: at once
-    /// while it is due, else as the work said, or its retry after a
+    /// When its thread does its work again unasked after `done`. It is at
+    /// once while it is due, else as the work said, or its retry after a
     /// failure.
     fn next(&self, done: &Result<Option<Duration>>) -> Option<Duration> {
         if lock_builtin(&self.record).due {
@@ -432,12 +446,12 @@ impl Job {
     }
 }
 
-// Unit tests: the policy's words (RULES.md R-TEST-1).
+// Unit tests of the policy's words (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D55: each policy has its word, read back
+    /// Verifies: [DESIGN] RULES.md D55. Each policy has its word, read back
     /// whatever its case; a word of none is AUTOMATIC.
     #[test]
     fn policies_have_their_words() {
@@ -449,7 +463,7 @@ mod tests {
         assert_eq!(JobPolicy::of("SOMETIMES"), JobPolicy::Automatic);
     }
 
-    /// Verifies: [DESIGN] RULES.md D55: a part of a database below it asks
+    /// Verifies: [DESIGN] RULES.md D55. A part of a database below it asks
     /// for a job through its asker, the job due then as the policy says;
     /// once the database is gone, it asks for nothing.
     #[test]

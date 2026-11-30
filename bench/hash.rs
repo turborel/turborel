@@ -2,8 +2,9 @@
 //! CRC runs by slicing-by-16 against the byte-at-a-time reference, on
 //! inputs the size of a small record, a page and a large block. XXH3, XXH64
 //! and MurmurHash3 run from a word to a large block, and the hashers of the
-//! engine's maps run on the keys they hold. Run with `cargo xtask bench`,
-//! on the harness (RULES.md R-BENCH-1).
+//! engine's maps run on the keys they hold. MurmurHash3 is the comparison,
+//! in `hash/murmur.rs`. Run with `cargo xtask bench`, on the harness
+//! (RULES.md R-BENCH-1).
 
 #![allow(
     clippy::unwrap_used,
@@ -17,14 +18,16 @@
 )]
 
 mod harness;
+#[path = "hash/murmur.rs"]
+mod murmur;
 
 use std::hint::black_box;
 
 use std::hash::BuildHasher;
 
 use harness::{Bench, Case};
+use murmur::{MurmurBuildHasher, fmix64, murmur3_x64_128};
 use turborel::hash::crc::{CATALOGUE, Crc};
-use turborel::hash::murmur::{MurmurBuildHasher, murmur3_x64_128};
 use turborel::hash::xxhash::{Words, Xxh3BuildHasher, xxh3_64, xxh3_64_with_seed, xxh3_128, xxh64};
 
 /// Input sizes of the non-cryptographic functions. They are a word, a
@@ -91,7 +94,7 @@ fn maps(bench: &Bench) {
     bench.measure(keys("map key (name, u64), Xxh3Hasher"), || each(|n| xxh3.hash_one((name, n))));
     bench.measure(keys("map key 64 bytes, MurmurHasher"), || each(|n| murmur.hash_one(wide(n))));
     bench.measure(keys("map key 64 bytes, Xxh3Hasher"), || each(|n| xxh3.hash_one(wide(n))));
-    bench.measure(keys("word, fmix64"), || each(|n| turborel::hash::murmur::fmix64(0x5EED ^ n)));
+    bench.measure(keys("word, fmix64"), || each(|n| fmix64(0x5EED ^ n)));
     bench.measure(keys("word, XXH3 Words"), || each(|n| words.hash(n)));
 }
 

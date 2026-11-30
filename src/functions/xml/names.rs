@@ -1,15 +1,15 @@
 //! \[EXTENSION\] The functions by which an application invokes the mappings
 //! of names [ISO/IEC 9075-14:2006 draft §9.1, §9.3], Feature X400 (RULES.md
-//! D106): XMLNAME_TO_IDENTIFIER, an XML Name mapped to the delimited
-//! identifier it stands for [§9.3], and IDENTIFIER_TO_XMLNAME, an SQL
-//! identifier mapped to an XML Name, partially escaped or fully [§9.1].
-//! The draft gives the mappings no syntax [§4.10.3 NOTE 10, §4.10.4
-//! NOTE 11]; Turborel's is written in RULES.md D106.
+//! D106). XMLNAME_TO_IDENTIFIER maps an XML Name to the delimited
+//! identifier it stands for [§9.3]. IDENTIFIER_TO_XMLNAME maps an SQL
+//! identifier to an XML Name, partially escaped or fully [§9.1]. The draft
+//! gives the mappings no syntax [§4.10.3 NOTE 10, §4.10.4 NOTE 11], so
+//! Turborel's is written in RULES.md D106.
 //!
-//! Each takes a character string and gives a character varying string
-//! as long as the mapping of its longest value can be, at most
-//! `MAX_CHARACTER_LENGTH`; a value whose mapping is longer is SQLSTATE
-//! 22001. The null value gives the null value. No other error arises: the
+//! Each takes a character string. It gives a character varying string as
+//! long as the mapping of its longest value can be, at most
+//! `MAX_CHARACTER_LENGTH`. A value whose mapping is longer is SQLSTATE
+//! 22001. The null value gives the null value. No other error arises. The
 //! draft's one, an XML Name no character of SQL_TEXT holds [§9.3 GR4], is
 //! never raised, as SQL_TEXT is Unicode.
 
@@ -26,12 +26,12 @@ use crate::xml::{Escape, delimited, identifier_of, name_of};
 pub const XMLNAME_TO_IDENTIFIER: &str = "XMLNAME_TO_IDENTIFIER";
 /// The name IDENTIFIER_TO_XMLNAME, partially escaped, is registered under.
 pub const IDENTIFIER_TO_XMLNAME: &str = "IDENTIFIER_TO_XMLNAME";
-/// The name IDENTIFIER_TO_XMLNAME, fully escaped, is registered under:
-/// what FULLY ESCAPED reads, no identifier one writes.
+/// The name IDENTIFIER_TO_XMLNAME, fully escaped, is registered under. It
+/// is what FULLY ESCAPED reads, and no identifier one writes.
 pub const IDENTIFIER_TO_XMLNAME_FULLY: &str = "IDENTIFIER_TO_XMLNAME FULLY ESCAPED";
 
 /// [§9.1 GR4e ii] The most characters one character of an identifier maps
-/// to: `_x`, six hexits and `_`.
+/// to. They are `_x`, six hexits and `_`.
 const MOST_ESCAPED: u32 = 9;
 /// [§9.3 GR5] The double quotes around a delimited identifier.
 const QUOTES: u32 = 2;
@@ -39,7 +39,8 @@ const QUOTES: u32 = 2;
 /// written twice.
 const DOUBLED: u32 = 2;
 
-/// The two functions, to register.
+/// The functions to register, IDENTIFIER_TO_XMLNAME once per escape
+/// variant.
 pub fn functions() -> Vec<Arc<dyn ScalarFunction>> {
     vec![Arc::new(NameToIdentifier), Arc::new(IdentifierToName(Escape::Partial)), Arc::new(IdentifierToName(Escape::Full))]
 }
@@ -51,7 +52,7 @@ fn mapped(name: &str, t: &DataType, per: u32, added: u32) -> Result<DataType> {
     Ok(DataType::Varying { length: length.min(MAX_CHARACTER_LENGTH), units: CharUnits::Characters })
 }
 
-/// `mapped`, a character string the function `name` gave, as a value: at
+/// `mapped`, a character string the function `name` gave, as a value of at
 /// most `MAX_CHARACTER_LENGTH` characters.
 ///
 /// # Errors
@@ -74,8 +75,8 @@ fn one<'a>(name: &str, args: &'a [Value]) -> Result<&'a Value> {
     }
 }
 
-/// XMLNAME_TO_IDENTIFIER: [§9.3] the delimited identifier an XML Name
-/// maps to [GR5], each escape of an assigned character read as it.
+/// XMLNAME_TO_IDENTIFIER [§9.3]. It gives the delimited identifier an XML
+/// Name maps to [GR5], each escape of an assigned character read as it.
 #[derive(Debug)]
 pub struct NameToIdentifier;
 
@@ -98,8 +99,8 @@ impl ScalarFunction for NameToIdentifier {
     }
 }
 
-/// IDENTIFIER_TO_XMLNAME: [§9.1] the XML Name an SQL identifier, its
-/// characters, maps to by the escape variant it holds.
+/// IDENTIFIER_TO_XMLNAME [§9.1]. It gives the XML Name an SQL identifier,
+/// its characters, maps to by the escape variant it holds.
 #[derive(Debug)]
 pub struct IdentifierToName(pub Escape);
 
@@ -112,15 +113,15 @@ impl ScalarFunction for IdentifierToName {
     }
     /// Each character maps to at most `MOST_ESCAPED`.
     fn return_type(&self, args: &[DataType]) -> Result<DataType> {
-        let [t] = args else { return fail(Code::Api, "[DESIGN] IDENTIFIER_TO_XMLNAME takes one string") };
-        mapped(IDENTIFIER_TO_XMLNAME, t, MOST_ESCAPED, 0)
+        let [t] = args else { return fail(Code::Api, format!("[DESIGN] {} takes one string", self.name())) };
+        mapped(self.name(), t, MOST_ESCAPED, 0)
     }
     fn parameter_type(&self, _position: usize, _args: &[Option<DataType>]) -> Option<ParameterType> {
         Some(ParameterType::Of(DataType::Varying { length: MAX_CHARACTER_LENGTH, units: CharUnits::Characters }))
     }
     fn call(&self, args: &[Value]) -> Result<Value> {
-        let Some(identifier) = text(one(IDENTIFIER_TO_XMLNAME, args)?)? else { return Ok(Value::Null) };
-        within(IDENTIFIER_TO_XMLNAME, name_of(identifier, self.0))
+        let Some(identifier) = text(one(self.name(), args)?)? else { return Ok(Value::Null) };
+        within(self.name(), name_of(identifier, self.0))
     }
 }
 

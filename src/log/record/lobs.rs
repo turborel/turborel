@@ -1,5 +1,5 @@
 //! \[DESIGN\] The records of large objects (RULES.md D79), `LobPut` and
-//! `LobStale`, written and read: see the parent module's format.
+//! `LobStale`, written and read. The parent module gives their format.
 
 use super::kinds::LOB_PUT;
 use super::{Change, put_table, table};
@@ -7,7 +7,7 @@ use crate::bytes::{Put, Reader};
 use crate::error::Result;
 use crate::log::Lsn;
 
-/// Writes `change`, a large object's record: LobPut or LobStale.
+/// Writes `change`, a large object's record, which is LobPut or LobStale.
 pub(super) fn put_lob_change(out: &mut Vec<u8>, change: &Change) {
     if let Change::LobPut { table, generation, id, body } = change {
         put_table(out, table);

@@ -247,6 +247,16 @@ and the `--keys` directory, with a read for each key taken from it. A
 query counts the files of each kind and class as
 `SELECT KIND, CLASS, COUNT(*) FROM INFORMATION_SCHEMA.FILES GROUP BY KIND, CLASS`.
 
+```
+ KIND    | CLASS             |
+---------+-------------------+----------------------
+ CATALOG | DURABLE           |                    1
+ DATA    | DURABLE           |                    1
+ LOG     | DURABLE           |                    1
+ UNDO    | UNSYNCED          |                    1
+(4 rows)
+```
+
 ## Background work
 
 The database does some of its work in the background.
@@ -280,13 +290,16 @@ JOBS.POLICY says how this work is done.
 - MANUAL does it only when the program embedding the database asks
   ([The Embedded Library](../client/06-embedding.md)).
 
-A change takes effect at once.
+A change takes effect at once. SET DATABASE runs outside a transaction,
+so COMMIT first ends the one the query of FILES began.
 
 ```sql
+COMMIT;
 SET DATABASE JOBS.POLICY = 'PAUSED';
 ```
 
 ```
+OK
 OK
 ```
 

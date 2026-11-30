@@ -1,5 +1,5 @@
 //! The `<case expression>` [ISO/IEC 9075:1992 §6.9; ISO/IEC 9075-2:2023
-//! §6.12]: NULLIF, COALESCE, and CASE, simple or searched.
+//! §6.12]. It covers NULLIF, COALESCE, and CASE, simple or searched.
 
 use super::Parser;
 use crate::ast::{CaseExpression, Predicate, SearchCondition, ValueExpression, WhenOperand};
@@ -7,7 +7,7 @@ use crate::error::Result;
 use crate::lexer::{delim, kw};
 
 impl Parser {
-    /// [ISO/IEC 9075:1992 §6.9] `<case expression>`: NULLIF, COALESCE, or
+    /// [ISO/IEC 9075:1992 §6.9] `<case expression>`. It is NULLIF, COALESCE, or
     /// CASE ... END, simple or searched.
     pub(super) fn case_expression(&mut self) -> Result<CaseExpression> {
         if self.accept_kw(kw::NULLIF) {
@@ -19,7 +19,7 @@ impl Parser {
             return Ok(CaseExpression::NullIf(first, second));
         }
         if self.accept_kw(kw::COALESCE) {
-            // COALESCE (<value expression> { , <value expression> }...): two at least.
+            // COALESCE (<value expression> { , <value expression> }...) takes two at least.
             self.expect_delim(delim::LEFT_PAREN)?;
             let mut values = vec![self.value_expression()?];
             self.expect_delim(delim::COMMA)?;
@@ -44,7 +44,7 @@ impl Parser {
             let mut whens = Vec::new();
             self.expect_kw(kw::WHEN)?;
             loop {
-                // [ISO/IEC 9075-2:2023 §6.12] `<when operand list>`: one
+                // [ISO/IEC 9075-2:2023 §6.12] `<when operand list>` is one
                 // `<when operand>` or more, separated by commas.
                 let mut list = vec![self.when_operand(&operand)?];
                 while self.accept_delim(delim::COMMA) {
@@ -74,9 +74,9 @@ impl Parser {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §6.12 SR2c] Of a simple CASE's `whens`, each
-/// `<when operand>` an `<overlaps predicate part 2>` or none is: an
-/// `<overlaps predicate part 1>` is compared by OVERLAPS alone, and a
+/// [ISO/IEC 9075-2:2023 §6.12 SR2c] Of a simple CASE's `whens`, either
+/// each `<when operand>` is an `<overlaps predicate part 2>` or none is.
+/// An `<overlaps predicate part 1>` is compared by OVERLAPS alone, and a
 /// `<row value predicand>` never by it.
 fn overlapping_alike(whens: &[(Vec<WhenOperand>, Option<ValueExpression>)]) -> std::result::Result<(), &'static str> {
     let overlaps = |w: &WhenOperand| match w {

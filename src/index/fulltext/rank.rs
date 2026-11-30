@@ -213,7 +213,8 @@ impl FullTextIndex {
     ///
     /// # Errors
     ///
-    /// As `score`; SQLCODE -900 if `document` is no text.
+    /// As `score`; SQLCODE -910 if `document` is not a character string,
+    /// and -900 if it is a value of an extension type other than FullText.
     pub fn rank(&self, pattern: &Pattern, document: &Value, statistics: &dyn Statistics) -> Result<Option<f64>> {
         let Some(document) = value::document(document)? else { return Ok(None) };
         let ranking = self.ranking_of(statistics)?;

@@ -6,7 +6,7 @@ use crate::error::Code;
 use crate::storage::{Floats, Ints, Mask};
 use crate::value::{DOUBLE_PRECISION, Decimal, MAX_EXACT_PRECISION, Spelled};
 
-/// Verifies: [X3.135-1986 §5.8 F] MAX and MIN take an argument; asked for
+/// Verifies: [X3.135-1986 §5.8 F] MAX and MIN take an argument. Asked for
 /// the type of an argumentless call, they refuse rather than panic.
 #[test]
 fn max_and_min_need_an_argument() {
@@ -15,14 +15,16 @@ fn max_and_min_need_an_argument() {
     }
 }
 
-/// Verifies: [X3.135-1986 §5.8 GR4f] AVG of approximate values is approximate.
+/// Verifies: [X3.135-1986 §5.8 SR9d, GR4f] AVG of approximate values is
+/// approximate, their average.
 #[test]
 fn approximate_average() {
     let mut avg = Avg.accumulator(DataType::Approximate { precision: DOUBLE_PRECISION, spelled: Spelled::Float });
     for x in [1.0_f64, 2.0_f64] {
         avg.update(&Value::Approx(x)).unwrap();
     }
-    assert!(matches!(avg.finish(), Ok(Value::Approx(a)) if (a - 1.5_f64).abs() < f64::EPSILON));
+    let Ok(Value::Approx(a)) = avg.finish() else { panic!("AVG of doubles is a double") };
+    assert!((a - 1.5_f64).abs() < f64::EPSILON, "{a}");
 }
 
 /// The results of `function`'s accumulator of `result` fed `values`, at
@@ -39,11 +41,12 @@ fn both_ways(function: &dyn AggregateFunction, result: DataType, (values, rows):
     (format!("{first:?}"), format!("{second:?}"))
 }
 
-/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.8 GR1, GR4]: COUNT,
+/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.8 GR1, GR4]. COUNT,
 /// SUM, AVG, MAX and MIN fed a vector at a time give what they give a
-/// value at a time: nulls left out, of the rows asked or all, exact
-/// values of other scales, approximate ones among them, a sum out of
-/// range refused alike; COUNT(*) counts rows given at once.
+/// value at a time. That holds with nulls left out, of the rows asked or
+/// all, of exact values of other scales with approximate ones among them,
+/// and of a sum out of range refused alike. COUNT(*) counts rows given at
+/// once.
 #[test]
 fn set_functions_fed_vectors_total_as_values() {
     let exact = |u: i128, s: u32| Value::Exact(Decimal::new(u, s));
@@ -89,7 +92,7 @@ impl Accumulator for Listed {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D31, extensibility: an accumulator that
+/// Verifies: [DESIGN] RULES.md D31, extensibility. An accumulator that
 /// gives only `update` is fed a vector, or rows counted, a value at a
 /// time, nulls left out, of the rows asked.
 #[test]
@@ -102,11 +105,11 @@ fn an_accumulator_of_update_alone_is_fed_vectors() {
     assert_eq!(listed.finish().unwrap().to_string(), "1,b,c,NULL,NULL");
 }
 
-/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.8 GR1, GR4, §5.9 SR5]:
+/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.8 GR1, GR4, §5.9 SR5].
 /// COUNT, SUM, AVG, MAX and MIN fed approximate numbers as a vector
-/// (`Floats`) give what they give a value at a time: nulls left out, of
-/// the rows asked or all, -0 and 0 alike, after a sum begun; a sum out of
-/// range refused alike, as it is finished.
+/// (`Floats`) give what they give a value at a time. That holds with nulls
+/// left out, of the rows asked or all, of -0 and 0 alike, and after a sum
+/// begun. A sum out of range is refused alike, as it is finished.
 #[test]
 fn set_functions_fed_floats_total_as_values() {
     let numbers = vec![1.5_f64, 0.0_f64, -2.25_f64, 0.1_f64, -0.0_f64, 7.0_f64, 0.0_f64];
@@ -150,14 +153,14 @@ fn merged(function: &dyn AggregateFunction, result: DataType, values: &[Value], 
     (format!("{:?}", all.finish()), format!("{:?}", before.finish()))
 }
 
-/// Verifies: [DESIGN] RULES.md D53, D15 [ISO/IEC 9075:1992 §6.5 GR2b]:
+/// Verifies: [DESIGN] RULES.md D53, D15 [ISO/IEC 9075:1992 §6.5 GR2b].
 /// COUNT, SUM, AVG, MAX and MIN of exact numbers, and SUM and AVG of
 /// intervals, write their states, and one that merges another's gives
-/// what one given every value gives, wherever the values are split: a sum
+/// what one given every value gives, wherever the values are split. A sum
 /// on the way past 18 digits is not judged, nor a total past them until
-/// it is finished; MAX and MIN of ties keep the value given first, 'a'
+/// it is finished. MAX and MIN of ties keep the value given first, 'a'
 /// before 'a  '. SUM and AVG of approximate numbers, MAX and MIN of a
-/// plug-in's type, and a plug-in's accumulator by default write none; a
+/// plug-in's type, and a plug-in's accumulator by default write none. A
 /// state not the function's own is refused, SQLCODE -916.
 #[test]
 fn set_functions_merge_their_states_as_their_values() {
@@ -202,11 +205,11 @@ fn set_functions_merge_their_states_as_their_values() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.8 GR1, GR4]: SUM, AVG,
+/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.8 GR1, GR4]. SUM, AVG,
 /// MAX and MIN fed integers known as runs, a run's value taken once times
 /// its rows not null, give what they give of the same integers one by
-/// one, of all rows and of some, nulls among the runs or not; a sum of
-/// runs at the extremes of 64 bits alike.
+/// one. That holds of all rows and of some, with nulls among the runs or
+/// not, and of a sum of runs at the extremes of 64 bits.
 #[test]
 fn set_functions_fed_runs_total_as_each() {
     let numbers = DataType::Exact { precision: MAX_EXACT_PRECISION, scale: 2, spelled: Spelled::Numeric };
@@ -243,15 +246,16 @@ fn fed_from(function: &dyn AggregateFunction, start: Option<&Value>, ints: &Ints
     format!("{:?}", fed.and_then(|()| acc.finish()).map_err(|e| e.code))
 }
 
-/// Verifies: [DESIGN] RULES.md D570 [X3.135-1986 §5.8 GR1]: SUM, AVG, MAX
+/// Verifies: [DESIGN] RULES.md D570 [X3.135-1986 §5.8 GR1]. SUM, AVG, MAX
 /// and MIN fed integers summed and compared by the kernels give what they
-/// give fed the same values one by one: nulls left out though their units
-/// are not 0, a total started near the 128-bit bound added in turn, and
-/// its overflow raised alike.
+/// give fed the same values one by one. Nulls are left out though their
+/// units are not 0, a total started near the 128-bit bound is added in
+/// turn, and its overflow is raised alike.
 #[test]
 fn set_functions_fed_by_kernels_total_as_each() {
     let functions: [&dyn AggregateFunction; 5] = [&Count, &Sum, &Avg, &Extreme { max: true }, &Extreme { max: false }];
-    // Within 18 digits summed, so a total wrong by a null's unit is not out of range alike.
+    // The values sum within 18 digits, so a total wrong by a null's unit
+    // would not be out of range alike.
     let big = 92_233_720_368_547_758_i64;
     let units: Vec<i64> = vec![7, -big, 3, big, -12, 40, big, 5];
     let some_null: Mask = vec![false, true, false, true, false, false, false, true].into();
@@ -265,7 +269,7 @@ fn set_functions_fed_by_kernels_total_as_each() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D570 [ISO/IEC 9075:1992 §6.5 GR2b iv]: a
+/// Verifies: [DESIGN] RULES.md D570 [ISO/IEC 9075:1992 §6.5 GR2b iv]. A
 /// SUM begun near the 128-bit bound adds integers whose total is small
 /// one by one, as the values are, so a partial sum past the bound raises
 /// as theirs does, not passed over by the kernels' total.

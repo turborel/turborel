@@ -1,7 +1,7 @@
-//! [ISO/IEC 9075-2:2023 §7.10] Partitioned join tables (Feature F403): an
-//! operand of an outer join PARTITION BY some of its columns, joined with
-//! the other operand partition by partition, a row of the other that
-//! matches none of a partition's rows given that partition's values.
+//! [ISO/IEC 9075-2:2023 §7.10] Partitioned join tables (Feature F403). An
+//! operand of an outer join PARTITION BY some of its columns is joined with
+//! the other operand partition by partition. A row of the other that
+//! matches none of a partition's rows is given that partition's values.
 //!
 //! \[DESIGN\] It is planned as an outer join of what the operands are
 //! made, so it spills, reads by batches and is costed as any. The
@@ -146,10 +146,10 @@ pub(super) fn not_common(partitioned: &[Option<Partitioned>; 2], items: &[FromIt
 }
 
 /// Where the columns of a partitioned outer join's operands are in the
-/// row of the outer join it is planned as: the first operand, its mark if
-/// partitioned, the second's partitions if it is partitioned; then the
-/// first's partitions if it is partitioned, the second operand, its mark
-/// if partitioned.
+/// row of the outer join it is planned as. First come the first operand,
+/// its mark if partitioned, and the second's partitions if it is
+/// partitioned. Then come the first's partitions if it is partitioned, the
+/// second operand, and its mark if partitioned.
 struct Layout {
     /// The first operand's width.
     left: usize,
@@ -196,7 +196,7 @@ impl Layout {
 
 /// [ISO/IEC 9075-2:2023 §7.10 GR4, GR5] The plan of the outer join `kind`
 /// on `on` of `left`, its own columns from `own`, and `right`, partitioned
-/// as `partitioned` says: of the joined table's columns, the first
+/// as `partitioned` says. It is of the joined table's columns, the first
 /// operand's then the second's.
 pub(super) fn plan(
     binder: &Binder<'_>,
@@ -220,7 +220,7 @@ pub(super) fn plan(
     let second_operand = with_parts(marked(right, second.is_some()), left_parts, true);
     // The join's condition, its second operand's columns moved after the
     // first's partitions; then each partitioning column not distinct from
-    // its partition's [GR4b ii 2), GR4c i 2)].
+    // its partition's [GR4b i 2), GR4c i 2)].
     let moved = map_cond_columns(on, &|c| if c < layout.left { c } else { layout.right_column(c.saturating_sub(layout.left)) });
     let mut conds = vec![moved];
     for (i, (&at, col)) in left_at.iter().zip(first.iter().flat_map(|p| &p.columns)).enumerate() {
@@ -246,17 +246,18 @@ pub(super) fn plan(
     LogicalPlan::Project { exprs: lefts.chain(rights).collect(), input: Box::new(joined) }
 }
 
-/// [ISO/IEC 9075-2:2023 §7.10 GR4b ii 2), GR4c i 2)] The partitions of
-/// `operand` by its columns `at`, of `columns`: their values DISTINCT, so
-/// no two values of one partition are distinct, by each column's
-/// collation.
+/// [ISO/IEC 9075-2:2023 §7.10 GR4b i 2), GR4c i 2)] The partitions of
+/// `operand` by its columns `at`, of `columns`. They are their values
+/// DISTINCT, so no two values of one partition are distinct, by each
+/// column's collation.
 fn partitions(binder: &Binder<'_>, operand: &LogicalPlan, at: &[usize], columns: &[OutColumn]) -> LogicalPlan {
     let projected = LogicalPlan::Project { exprs: at.iter().map(|&c| Expr::Column(c)).collect(), input: Box::new(operand.clone()) };
     distinct(projected, (binder.db, binder.session_collation), columns)
 }
 
-/// `operand`, with a column after its own that is never null if `mark`:
-/// whether a row of the outer join is of a row of it.
+/// `operand`, with a column after its own if `mark`, never null in its
+/// rows. In a row of the outer join that column tells whether the row is
+/// of a row of `operand`.
 fn marked(operand: LogicalPlan, mark: bool) -> LogicalPlan {
     if !mark {
         return operand;
@@ -265,8 +266,8 @@ fn marked(operand: LogicalPlan, mark: bool) -> LogicalPlan {
     LogicalPlan::Project { exprs, input: Box::new(operand) }
 }
 
-/// `operand` joined with every row of `parts`, if given: after it, or
-/// before it if `before`.
+/// `operand` joined with every row of `parts`, if given. The rows of
+/// `parts` come after it, or before it if `before`.
 fn with_parts(operand: LogicalPlan, parts: Option<LogicalPlan>, before: bool) -> LogicalPlan {
     let Some(p) = parts else { return operand };
     let (left, right) = if before { (p, operand) } else { (operand, p) };
@@ -274,8 +275,8 @@ fn with_parts(operand: LogicalPlan, parts: Option<LogicalPlan>, before: bool) ->
 }
 
 /// [ISO/IEC 9075-2:2023 §8.15] Column `own`, of the partitioning column
-/// `col`, NOT DISTINCT FROM `part`, its partition's: by its collation's
-/// sort keys if it is a character string of one.
+/// `col`, NOT DISTINCT FROM `part`, its partition's. It compares by its
+/// collation's sort keys if it is a character string of one.
 fn not_distinct(binder: &Binder<'_>, col: &OutColumn, own: usize, part: usize) -> Cond {
     let keyed = |c: usize| match of_column(binder.db, binder.session_collation, col) {
         Some(collation) => Expr::sort_key(Expr::Column(c), &collation),

@@ -194,6 +194,13 @@ ALTER TABLE T DROP CONSTRAINT U_K RESTRICT;  -- refused, V depends on U_K
 ALTER TABLE T DROP CONSTRAINT U_K CASCADE;   -- drops V too
 ```
 
+```
+OK
+OK
+turborel: SQLCODE -103 (SQLSTATE 42000): view ANN.V depends on the constraint, so it is dropped only with CASCADE [ISO/IEC 9075-2:2023 §11.26 SR13c] (at character 30)
+OK
+```
+
 SET and USING *(extension)* change how the table is stored. SET changes
 the options of its engine, and DEFAULT sets an option to its default.
 USING moves its rows to another engine, or to the same one made again,

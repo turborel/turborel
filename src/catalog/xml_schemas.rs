@@ -1,10 +1,10 @@
 //! Registered XML Schemas, as the catalog describes them [ISO/IEC
-//! 9075-14:2006 draft §4.2.6]: the registered XML Schema descriptor, its
-//! name, target namespace and schema location, the schema document it was
-//! registered with, the registered XML Schemas whose documents it
+//! 9075-14:2006 draft §4.2.6]. The registered XML Schema descriptor holds
+//! its name, target namespace and schema location, the schema document it
+//! was registered with, the registered XML Schemas whose documents it
 //! includes, redefines or imports, and the USAGE granted on it [§4.7.1].
 //!
-//! \[DESIGN\] RULES.md D106: the document is kept as its text, and the
+//! \[DESIGN\] (RULES.md D106) The document is kept as its text, and the
 //! schema it is read into (`xml::schema::Schema`) is made again from it
 //! when the catalog is read, with the documents of those it uses, so the
 //! catalog stores nothing derived. Whether the schema, a namespace or a
@@ -29,9 +29,9 @@ pub use permanent::{PERMANENT, Permanent, PermanentNamespace, permanent};
 pub use privileges::may_use;
 
 /// [ISO/IEC 9075-14:2006 draft §4.2.2, §6.1 GR1d] The registered XML
-/// Schemas the types of XMLSCHEMA `t` is or holds indicate: itself, an
-/// element, a field or a distinct type's source, no deeper than types
-/// nest; each once, in the order met.
+/// Schemas the types of XMLSCHEMA `t` is or holds indicate, each once, in
+/// the order met. Such a type is `t` itself, an element, a field or a
+/// distinct type's source, no deeper than types nest.
 #[must_use]
 pub fn xml_schemas_of(t: &DataType) -> Vec<QualifiedName> {
     let mut found = Vec::new();
@@ -77,8 +77,8 @@ pub fn xml_schemas_of(t: &DataType) -> Vec<QualifiedName> {
 pub struct XmlSchemaDesc {
     /// The `<registered XML Schema name>` [§5.2].
     pub name: QualifiedName,
-    /// The target namespace URI: the zero-length string of a schema of no
-    /// target namespace, as NO NAMESPACE indicates [§11.6 SR2a i].
+    /// The target namespace URI. It is the zero-length string of a schema of
+    /// no target namespace, as NO NAMESPACE indicates [§11.6 SR2a i].
     pub target_namespace: String,
     /// The schema location URI.
     pub location: String,
@@ -87,7 +87,7 @@ pub struct XmlSchemaDesc {
     /// The registered XML Schemas whose documents it includes, redefines
     /// or imports [Schema1 §4.2], which it depends on.
     pub uses: Vec<QualifiedName>,
-    /// USAGE on it [§4.7.1]: each grant.
+    /// Each grant of USAGE on it [§4.7.1].
     pub usage: Vec<UsageDesc>,
     /// The schema it is, read from its document; none until read, as of a
     /// descriptor the catalog has just decoded.
@@ -95,7 +95,7 @@ pub struct XmlSchemaDesc {
 }
 
 impl std::fmt::Debug for XmlSchemaDesc {
-    /// Its stored fields: its schema, derived from them, is not shown.
+    /// Its stored fields. Its schema, derived from them, is not shown.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("XmlSchemaDesc")
             .field("name", &self.name)

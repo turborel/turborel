@@ -1,12 +1,12 @@
 //! [X3.135-1986 §6.5] Viewed tables, where a query or a data-changing
 //! statement names one. Whether a view is materialized is
-//! implementor-defined [GR1]: here it is not. Its `<query expression>`
-//! [ISO/IEC 9075:1992 §11.19] is bound where it is named, with the view's `<authorization
-//! identifier>` [X3.135-1986 §5.4 SR2, §6.6 SR3a i], into the plan of the
-//! query naming it, so the optimizer sees through it.
+//! implementor-defined [GR1]. Here it is not. Its `<query expression>`
+//! [ISO/IEC 9075:1992 §11.19] is bound where it is named, with the view's
+//! `<authorization identifier>` [X3.135-1986 §5.4 SR2, §6.6 SR3a i], into
+//! the plan of the query naming it, so the optimizer sees through it.
 //!
 //! An updatable view [SR3] is read as the base table its rows are derived
-//! from [GR2]: its columns are columns of that table's rows, and the
+//! from [GR2]. Its columns are columns of that table's rows, and the
 //! conditions of the views between are a filter on them. So a cursor over
 //! it, an index on the base table, and INSERT, UPDATE and DELETE through it
 //! work as on the table itself. Any other view is its bound plan.
@@ -41,7 +41,7 @@ pub(super) struct ViewBase {
     pub(super) own: Option<Cond>,
     /// Its own and those of the views between, over the base table's rows.
     pub(super) cond: Option<Cond>,
-    /// Those of the views between alone: of the table its query reads.
+    /// Those of the views between alone, of the table its query reads.
     pub(super) below: Option<Cond>,
 }
 
@@ -52,7 +52,7 @@ pub(super) enum Source {
     Table,
     /// An updatable view, read as its base table.
     Base(Box<ViewBase>),
-    /// Another view, or a derived table: its bound plan.
+    /// Another view, or a derived table, as its bound plan.
     Derived(LogicalPlan),
     /// The common columns of a NATURAL or USING join (`binder/from.rs`).
     Common,
@@ -68,20 +68,20 @@ pub(super) enum Source {
     Argument,
 }
 
-/// A table or view by name: its description (a view's columns, with no
-/// UNIQUE constraint or engine), and where its rows come from.
+/// A table or view by name. It holds its description (a view's columns,
+/// with no UNIQUE constraint or engine), and where its rows come from.
 pub(super) struct Named {
     pub(super) desc: TableDesc,
     pub(super) source: Source,
 }
 
-/// An internal error: a bound view that is not the shape binding gives.
+/// An internal error. A bound view is not the shape binding gives.
 fn broken(what: &str) -> SqlError {
     SqlError::new(Code::Api, format!("[DESIGN] {what}"))
 }
 
-/// Who reads a table or view: what for, with the settings of its session,
-/// as which current user, which a view's CURRENT_USER is [ISO/IEC
+/// Who reads a table or view. It says what for, with the settings of its
+/// session, as which current user, which a view's CURRENT_USER is [ISO/IEC
 /// 9075:1992 §4.26, §6.2 GR9], and whether it may read the Definition
 /// Schema (`Context::definitions`).
 #[derive(Clone, Copy)]
@@ -148,8 +148,8 @@ pub(super) fn named(db: &State, name: &QualifiedName, reader: Reader<'_>) -> Res
 
 /// [ISO/IEC 9075-2:2023 §11.3 SR9b iii] The descriptor of the table or
 /// view `name`, system table, or view of the Information Schema, whose
-/// columns a `<like clause>` copies, as `user` reads it: of a view, its
-/// columns alone.
+/// columns a `<like clause>` copies, as `user` reads it. Of a view, it has
+/// its columns alone.
 ///
 /// # Errors
 ///
@@ -165,8 +165,8 @@ pub fn table_columns(db: &State, name: &QualifiedName, user: Principal<'_>) -> R
     Ok(named(db, name, reader)?.desc)
 }
 
-/// The description of a view `name`, its columns yet to be given: with no
-/// constraint or engine.
+/// The description of a view `name`, its columns yet to be given. It has
+/// no constraint or engine.
 pub(super) fn unconstrained(name: &QualifiedName) -> TableDesc {
     TableDesc {
         periods: Vec::new(),
@@ -210,7 +210,7 @@ fn bind_system_view(db: &State, view: &SystemView, Reader { purpose, own, user, 
 ///
 /// # Errors
 ///
-/// Its query does not bind: a defect.
+/// Its query does not bind. That is a defect.
 pub(crate) fn system_view_columns(db: &State, view: &SystemView) -> Result<Vec<ColumnDesc>> {
     let reader = Reader {
         purpose: Purpose::Query,
@@ -264,10 +264,11 @@ pub(super) fn column_name(db: &State, name: &QualifiedName, i: usize) -> Option<
     columns.into_iter().nth(i).map(|c| c.name)
 }
 
-/// The degree of `view`'s query bound now, as its owner's: for a change of
-/// a table it reads, which a view that refers to what changed no longer
-/// binds to, or not to as many columns (`db/alter.rs`); of a referenceable
-/// view, with the self-referencing column it adds, if it adds one.
+/// The degree of `view`'s query bound now, as its owner's. It is for a
+/// change of a table it reads, which a view that refers to what changed no
+/// longer binds to, or not to as many columns (`db/alter.rs`). Of a
+/// referenceable view, it counts the self-referencing column it adds, if it
+/// adds one.
 ///
 /// # Errors
 ///
@@ -280,9 +281,10 @@ pub fn view_degree(db: &State, view: &ViewDesc) -> Result<usize> {
     Ok(degree.saturating_add(super::referenceable::beyond_query(view)))
 }
 
-/// [X3.135-1986 §6.5 GR1] The rows of `view`: its query, bound as its
-/// owner's for `purpose`, and for an updatable view read as its base table;
-/// of a referenceable view, its own rows (`binder/referenceable.rs`).
+/// [X3.135-1986 §6.5 GR1] The rows of `view`. They are its query, bound as
+/// its owner's for `purpose`, and for an updatable view read as its base
+/// table. Of a referenceable view, they are its own rows
+/// (`binder/referenceable.rs`).
 fn expand(db: &State, view: &ViewDesc, reader: Reader<'_>) -> Result<Source> {
     if view.typed.is_some() {
         return Ok(Source::Derived(super::referenceable::own_rows(db, view, reader)?));
@@ -299,7 +301,7 @@ fn expand(db: &State, view: &ViewDesc, reader: Reader<'_>) -> Result<Source> {
         schema: &view.names,
         ..Context::new(db, owner_of(&*db.catalog, &view.name.auth), &params)
     };
-    // An updatable view's rows are its query specification's: its ORDER
+    // An updatable view's rows are its query specification's. Its ORDER
     // BY orders none of a query that names it [ISO/IEC 9075-2:2023 §7.17
     // GR5].
     let rows = if view.updates.is_some() { query.updatable_body().unwrap_or(&query) } else { &query };
@@ -315,7 +317,7 @@ fn expand(db: &State, view: &ViewDesc, reader: Reader<'_>) -> Result<Source> {
 /// The bound plan of an updatable view, which is its select list of
 /// columns [X3.135-1986 §5.25 SR11b] over its own WHERE condition, if
 /// `has_where`, over those of the views between, over a scan of the base
-/// table: as a `ViewBase`.
+/// table. It is given as a `ViewBase`.
 fn collapse(db: &State, plan: LogicalPlan, has_where: bool) -> Result<ViewBase> {
     let LogicalPlan::Project { exprs, input } = plan else { return Err(broken("an updatable view is not a projection")) };
     let map = exprs
@@ -376,14 +378,14 @@ pub struct WriteTarget {
     pub(super) source: Source,
 }
 
-/// The table a statement that changes the table or view `name` changes:
-/// the table, or the base table of an updatable view.
+/// The table a statement that changes the table or view `name` changes.
+/// It is the table, or the base table of an updatable view.
 ///
 /// # Errors
 ///
 /// `name` is not defined [X3.135-1986 §5.4 SR5], or is a read-only table,
-/// which the rule `read_only` (e.g. "X3.135-1986 §8.7 SR2") forbids. A view's instant read is
-/// noted in `noted`, if given (`Clocked`).
+/// which the rule `read_only` (e.g. "X3.135-1986 §8.7 SR2") forbids. A
+/// view's instant read is noted in `noted`, if given (`Clocked`).
 pub fn write_target(
     db: &State,
     name: &QualifiedName,
@@ -434,8 +436,8 @@ pub fn write_target(
 
 /// [ISO/IEC 9075-2:2023 §14.12 SR2 to SR4] The view `name` as the target
 /// of a MERGE whose every WHEN clause its INSTEAD OF triggers take, read
-/// as `user` reads it: its own columns, no table under it written and no
-/// view checked. A view's instant read is noted in `noted`, if given.
+/// as `user` reads it. It has its own columns, no table under it written
+/// and no view checked. A view's instant read is noted in `noted`, if given.
 ///
 /// # Errors
 ///
@@ -467,14 +469,14 @@ pub struct ViewCheck {
     pub levels: CheckLevels,
     /// Its own `<where clause>`, over the base table's rows.
     pub own: Option<Cond>,
-    /// Those of the views under it: whether a row appears in the table its
-    /// query reads.
+    /// Those of the views under it. They say whether a row appears in the
+    /// table its query reads.
     pub below: Option<Cond>,
 }
 
 /// [ISO/IEC 9075:1992 §11.19 GR9, GR11] The views WITH CHECK OPTION the
-/// updatable view `name`, read as `vb`, spans: itself, and each view under
-/// it, down to the base table, read as `user` reads it.
+/// updatable view `name`, read as `vb`, spans. They are itself, and each
+/// view under it, down to the base table, read as `user` reads it.
 fn spanned(db: &State, name: &QualifiedName, (vb, user): (&ViewBase, Principal<'_>), noted: Option<&Cell<bool>>) -> Result<Vec<ViewCheck>> {
     let now = Clocked::new(db.now(&settings::NONE), noted);
     let reader = Reader { purpose: Purpose::Query, own: &settings::NONE, user, definitions: false, now };
@@ -499,7 +501,7 @@ pub struct BoundView {
     /// Whether it makes a grouped view [X3.135-1986 §6.5 SR8; ISO/IEC
     /// 9075:1992 §11.19 SR7].
     pub grouped: bool,
-    /// For an updatable view [X3.135-1986 §6.5 SR3]: the table its `<from
+    /// For an updatable view [X3.135-1986 §6.5 SR3], the table its `<from
     /// clause>` names, and the column of that table each of its columns is
     /// [X3.135-1986 §6.5 GR2].
     pub updates: Option<(QualifiedName, Vec<usize>)>,
@@ -532,8 +534,8 @@ pub fn bind_view(cx: Context<'_>, query: &QueryExpression) -> Result<BoundView> 
 /// [X3.135-1986 §6.5 SR3, §5.25 SR11; ISO/IEC 9075:1992 §7.9 SR12] For an
 /// updatable query specification, whose one table is updatable, and whose
 /// leaf generally underlying table its subqueries, which read `reads`, do
-/// not read \[SR12d\]: that table, and the column of it each select list
-/// item is.
+/// not read \[SR12d\]. It gives that table, and the column of it each select
+/// list item is.
 fn updates(cx: Context<'_>, spec: &QuerySpecification, reads: &[QualifiedName]) -> Result<Option<(QualifiedName, Vec<usize>)>> {
     let Some(r) = spec.table_expression.from.first().filter(|_| updatable_query(spec)).and_then(TableReference::named) else {
         return Ok(None);
@@ -548,7 +550,8 @@ fn updates(cx: Context<'_>, spec: &QuerySpecification, reads: &[QualifiedName]) 
     if reads.contains(leaf) {
         return Ok(None);
     }
-    // [EXTENSION] (§4.2) of which a node or edge table's pseudo-columns are none.
+    // [EXTENSION] (§4.2) Of `*`, every column but a node or edge table's
+    // hidden pseudo-columns.
     let all = || desc.columns.iter().enumerate().filter(|(_, c)| !c.hidden()).map(|(k, _)| k).collect::<Vec<_>>();
     let map = match &spec.select_list {
         SelectList::Star => Some(all()),
@@ -556,8 +559,9 @@ fn updates(cx: Context<'_>, spec: &QuerySpecification, reads: &[QualifiedName]) 
             .iter()
             .map(|v| match v {
                 SelectSublist::Derived(SelectItem { value: ValueExpression::Column(cs), .. }) => desc.column(&cs.column).map(|c| vec![c]),
-                // [ISO/IEC 9075-2:2023 §11.32 SR] no column of the leaf is
-                // a field of a row, so neither is updatable through it.
+                // [ISO/IEC 9075-2:2023 §7.16 SR23, SR25c] a value that is
+                // not a column, a field of a row among them, has no
+                // counterpart in the leaf, so the view is not updatable.
                 SelectSublist::Derived(_) | SelectSublist::Fields { .. } => None,
                 SelectSublist::All(_) => Some(all()),
             })

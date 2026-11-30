@@ -1,10 +1,10 @@
-//! \[DESIGN\] XXH3 of inputs of up to 240 bytes (`xxhash.h`'s
-//! `XXH3_len_0to16_64b` to `XXH3_len_129to240_128b`; the specification's
-//! "small inputs" and "medium inputs"): a few multiplications of the
-//! input's words, read from both ends, with words of the secret's first
-//! `SECRET_SIZE_MIN` bytes.
+//! \[DESIGN\] XXH3 of inputs of up to 16 bytes (`xxhash.h`'s
+//! `XXH3_len_0to16_64b` and `XXH3_len_0to16_128b`, the specification's
+//! "small inputs"). Each is a few multiplications of the input's words,
+//! read from both ends, with words of the secret's first `SECRET_SIZE_MIN`
+//! bytes. Inputs of 17 to 240 bytes are `mid.rs`'s.
 //!
-//! Ported from xxHash, whose notice it keeps, as its license asks:
+//! Ported from xxHash, whose notice it keeps, as its license asks.
 //!
 //! ```text
 //! xxHash - Extremely Fast Hash algorithm
@@ -54,7 +54,7 @@ fn byte(input: &[u8], at: usize) -> u32 {
     input.get(at).copied().map_or(0, u32::from)
 }
 
-/// `XXH3_len_1to3`'s `combined`: the last byte, the length, the first
+/// `XXH3_len_1to3`'s `combined`. It is the last byte, the length, the first
 /// byte and the middle one, from the low byte up.
 #[inline]
 fn combined_1to3(input: &[u8]) -> u32 {
@@ -65,7 +65,7 @@ fn combined_1to3(input: &[u8]) -> u32 {
     (first << 16_u32) | (middle << 24_u32) | last | (u32::try_from(len).unwrap_or(0) << 8_u32)
 }
 
-/// The 4 to 8 bytes' seed: its low half's bytes swapped into its high.
+/// The 4 to 8 bytes' seed, its low half's bytes swapped into its high.
 #[inline]
 fn seed_4to8(seed: u64) -> u64 {
     let low = u32::try_from(seed & u64::from(u32::MAX)).unwrap_or(0);
@@ -93,13 +93,13 @@ pub(super) fn hash64_9to16_words((first, last): (u64, u64), (flip1, flip2): (u64
     avalanche(len.wrapping_add(low.swap_bytes()).wrapping_add(high).wrapping_add(mul128_fold64(low, high)))
 }
 
-/// The 4 to 8 bytes' words: the first four bytes and the last four.
+/// The 4 to 8 bytes' words, the first four bytes and the last four.
 #[inline]
 fn ends32(input: &[u8]) -> (u64, u64) {
     (u64::from(le32(input, 0)), u64::from(le32(input, input.len().wrapping_sub(4))))
 }
 
-/// The 9 to 16 bytes' words: the first eight bytes and the last eight.
+/// The 9 to 16 bytes' words, the first eight bytes and the last eight.
 #[inline]
 fn ends64(input: &[u8]) -> (u64, u64) {
     (le64(input, 0), le64(input, input.len().wrapping_sub(8)))
@@ -158,8 +158,8 @@ fn hash128_4to8(input: &[u8], secret: &Head, seed: u64) -> u128 {
     joined(low, avalanche(high))
 }
 
-/// `XXH3_len_9to16_128b`, on a machine of 64-bit words: every machine's
-/// result is the same.
+/// `XXH3_len_9to16_128b`, as on a machine of 64-bit words. Every
+/// machine's result is the same.
 #[inline]
 fn hash128_9to16(input: &[u8], secret: &Head, seed: u64) -> u128 {
     let flip_low = (le64(secret, 32) ^ le64(secret, 40)).wrapping_sub(seed);

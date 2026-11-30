@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// Verifies: [DESIGN] RULES.md D1359: a set of byte values holds each
+/// Verifies: [DESIGN] RULES.md D1359. A set of byte values holds each
 /// value it was made of and no other, of none, of all, of each value
 /// alone and of every third, both tables and every bit of them used.
 #[test]
@@ -17,7 +17,7 @@ fn a_set_holds_the_values_it_was_made_of() {
     assert!((0..=u8::MAX).all(|v| thirds.holds(v) == (v % 3 == 0)));
 }
 
-/// Verifies: [DESIGN] RULES.md D1359: a skip stops at the first code its
+/// Verifies: [DESIGN] RULES.md D1359. A skip stops at the first code its
 /// set holds, or the first quoted octet the other holds, and tells which;
 /// an escape not quoted never stops it, though the codes' set holds it,
 /// and a quoted escape is an octet like any other; the codes from the

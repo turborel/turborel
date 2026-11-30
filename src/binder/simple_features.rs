@@ -6,9 +6,9 @@
 //! bound in turn as:
 //!
 //! * a constructor (`sfa::CONSTRUCTORS`), unless a function of its name
-//!   is registered: the call of SQL/MM's function of the name with ST_;
+//!   is registered, as the call of SQL/MM's function of the name with ST_;
 //! * a routine of a geometry value (`sfa::SUBJECT_ROUTINES`), its first
-//!   argument of a geometry type: the method of the name with ST_ that
+//!   argument of a geometry type, as the method of the name with ST_ that
 //!   the argument's declared type finds [ISO/IEC 9075-2:2023 §9.18
 //!   SR10b], before any function registered of the name, CONTAINS of
 //!   full-text say; else SQL/MM's function of the name with ST_, if one
@@ -29,8 +29,8 @@ use crate::value::DataType;
 
 impl Binder<'_> {
     /// [OGC 06-104r4 §7.2] The call of `name` with `args`, at `at`, of no
-    /// function of the schema: a routine of Simple feature access, if it
-    /// is one; else the function registered (`Binder::call`).
+    /// function of the schema. It is a routine of Simple feature access, if
+    /// it is one, else the function registered (`Binder::call`).
     ///
     /// # Errors
     ///

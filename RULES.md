@@ -2227,7 +2227,11 @@ An ordering [§11.65] is applied as the binder binds.
   GREATEST, an aggregate's ORDER BY, UNIQUE, row patterns, the partitions
   of polymorphic table functions, and the elements of a multiset.
 - By STATE, a value compares by its most specific type and each
-  attribute, as the value itself does.
+  attribute, as the value itself does. An attribute that may hold a
+  large object, of the type or of a subtype, is found in the catalog as
+  the comparison is bound (`binder/lobs.rs`), and the operands are then
+  compared by their proxies, so a large object is read as it is
+  elsewhere (D79).
 - By RELATIVE, `x op y` is `RF(x, y) op 0`. A sort or a grouping of
   values ordered by RELATIVE has no key to sort or group by, so it is
   valid SQL that is refused (SQLCODE -900).
@@ -2544,7 +2548,12 @@ without changing how a table is found, bound or checked.
 
 Instances are never logged or recovered. Their pages live in a spill
 file, through a pool of MEMORY.WORK_BYTES (`db/temporary/pages.rs`), so
-an instance may outgrow the budget. A session is one module, so its
+an instance may outgrow the budget. An instance's entries of an index are
+made in those pages by its method, which declares it can
+(`IndexMethod::temporary_indexes`, D34): every built-in method but the XML
+methods, `inverted` and `hybrid`. CREATE INDEX of a temporary table by
+another is refused, and a UNIQUE constraint's index of one, as
+TABLES.UNIQUE_INDEX_METHOD may name, is a `btree` index. A session is one module, so its
 declared local temporary tables [§13.11] live in a schema MODULE that
 only it can see (`db/declared.rs`, D77).
 
@@ -3056,6 +3065,17 @@ use, since the transactions open at the checkpoint cannot be undone
 without those records. The database is then made again from nothing and
 takes the group's state.
 
+A deposed database is opened again in place from how it was first opened
+from its files, which it keeps from then on, whether it was created in
+its directory or found there (`Database::first_opening`,
+`db/standby/reopen.rs`). A try that fails part way, as a full disk fails
+one, has given its files up already. The next try begins from that same
+first opening, so it is the one path again and not a refusal (D1429).
+A database left so closes with nothing to close, and opened from its
+directory again it recovers from its last checkpoint. A retired one stays
+retired through a deposition and every try, as the handle keeps its
+retirement, not the service each try ends.
+
 These choices were approved with this decision:
 
 - a `Log` for commit beside a driver blind to content, and the core's
@@ -3201,6 +3221,19 @@ and benchmarked alone. Turborel never maps a file into memory, since that
 leaves the order of writes to the operating system and breaks write-ahead
 logging. File formats are the same on every platform.
 
+A count or a length in a stored format is a `u32`. Each image and record
+is checked once before it is encoded (`bytes::fits`, `codec::sized`,
+`Record::sized`, `Snapshot::sized`), and one past `u32::MAX` is SQLCODE
+-900 (D18). So the encoders stay infallible, and none cuts a count short
+of what follows it.
+
+A pager file's header takes three 4 KiB sectors, its fields in the first
+and a meta slot in each of the others. A sync writes the slot not current,
+and opening uses the whole slot synced last. A drive writes a sector whole
+or not at all, and 4 KiB is the largest sector in common use, so a torn
+write damages one slot at most. Page 0 starts at the first whole page past
+the header.
+
 A file's header names the codecs it was written with. Pool hits take no
 lock apart from the frame's latch. Eviction waits a bounded while for busy
 frames, and is then refused as if all were pinned (D38), since the latch
@@ -3344,6 +3377,17 @@ through the buffer pool:
 No comparison probes the XML methods. A method can support independent
 comparisons on several key columns without a prefix of equalities
 (`IndexMethod::supports_columns`).
+
+What a method can do it declares on its contract, and the database asks
+it, never its name. Besides the probes it answers, a method declares
+whether it keys expressions (`IndexMethod::keys_expressions`, D92),
+whether an index of it that is not a constraint's holds keys with a null
+(`IndexMethod::holds_nulls`, D403), and whether it makes the entries of a
+temporary table's instance (`IndexMethod::temporary_indexes`, D49). Each
+default is the honest no, so a method a program registers, or a plug-in's
+(D226), is given only what it declares. Every built-in method is run
+through the shared contract tests with the parts its capabilities say it
+serves (`test/integration/index_contracts.rs`).
 
 Streams of a search, of nearest neighbors and of key rows keep their
 index until they close. Dropping an index removes it from new snapshots
@@ -5123,8 +5167,9 @@ redone, as it does every method's (D25).
 #### D92. An index's key part may be an expression that cannot raise, matched by its canonical form
 
 A key part of CREATE INDEX may be `( <value expression> )` \[EXTENSION\],
-written among column names in any order. Only `btree` and `hash` take
-one. The expression is bound over its table's row as a generation
+written among column names in any order. Only a method that declares it
+keys expressions (`IndexMethod::keys_expressions`, D34) takes one, as
+`btree` and `hash` do. The expression is bound over its table's row as a generation
 expression is [ISO/IEC 9075-2:2023 §11.4 SR10] (`binder/key_expression.rs`,
 `Purpose::Key`). So it reads only the table's columns, and has no
 subquery, set function, host or user value, or possibly non-deterministic
@@ -8340,9 +8385,9 @@ in morsel order. Sums are made in the same order on any width, so floats
 agree to the bit, counts and labels exactly. Randomized algorithms
 (BETWEENNESS's sample, LOUVAIN's visiting order) draw from SplitMix64 of
 their SEED. Label propagation is synchronous and takes the least label
-of a tie. The threads are EXECUTOR.GRAPH_THREADS, 1 by default.
-`graph/algo/parallel.rs` is one of the files the xtask thread check lets
-start a thread (`xtask/src/threads.rs`, `MAKERS`).
+of a tie. The threads are EXECUTOR.GRAPH_THREADS, 1 by default, the
+thread manager's scoped threads (`threads/scoped.rs`, D55), named
+`turborel-graph-algo-<n>`.
 
 Every array is charged to a `Memory` of MEMORY.WORK_BYTES before it is
 made and given back as it drops. Past it the run fails with -918. A run
@@ -8864,8 +8909,15 @@ start of the newest completed backup in the archive's target.
 A restore recovers through `SeededLogs`, the backup's records and then
 the archive's segments along the timeline's ancestry, cut at the
 target (`backup/seed.rs`). A time stops before the first commit after
-it, a position after the record at or before it, a restore point after
-its record, and the end after the last record there is. CREATE RESTORE
+it. A commit's wall time is the greater of the clock's and the last
+commit's plus one microsecond, so the times rise in the order of the
+commits though the system's clock steps back. The last commit's wall
+time is kept in each checkpoint's image. Opening a database takes the
+image's, and recovery and a replica's replay take the latest of the
+commit records they replay, so the times rise across a restart, a
+crash, a replica following and its promotion. A position stops after
+the record at or before it, a restore point after its record, and the
+end after the last record there is. CREATE RESTORE
 POINT writes a record naming the point and syncs it, and recovery after
 a crash passes over it. A restore whose target the records never
 reach is refused with SQLSTATE TBB02, and nothing is left.
@@ -9847,7 +9899,10 @@ plug-in engine (D57).
 
 An index USING an extension's method (`bridge/index.rs`) SUPPORTS
 EQUALITY, RANGE (comparisons, prefixes, ranges and order) or NEAREST,
-as its manifest declares. Inserts and deletes, the coordinator's undo
+as its manifest declares, and EXPRESSIONS if it keys expressions of its
+table's columns (D92), each key's value given it as a column's is. Its
+indexes are not a temporary table's, as their entries are in the
+program's care, which an instance cannot drop with its pages (D49). Inserts and deletes, the coordinator's undo
 included, are kept in order and given the program BATCH at a time
 (WRITE), before any read and at a checkpoint.
 
@@ -13414,7 +13469,9 @@ search would read the whole table.
 So a B-tree index that is not unique holds every key, a null in it or
 not, and a probe of its first columns is taken whatever the others may
 hold (`db/collations.rs`, `physical/access/predicate.rs`,
-`physical/indexed.rs`). A probe still selects no null in the columns it
+`physical/indexed.rs`). The method declares it (`IndexMethod::holds_nulls`,
+D34), as `hybrid` does of its text and vector, whose parts each hold their
+own column's value, and any method may. A probe still selects no null in the columns it
 compares, as a null sorts before every value and the `Index` contract
 asks.
 
@@ -29803,11 +29860,37 @@ full costs a reopen of the journal every few seconds, not every tick.
 The wait goes back to a tick once the driver has run unfailed for 64
 ticks past the last try (`MOST_WAITS` in `driver/job.rs`).
 
+On a full disk the database's opening again fails too, of I/O, so it is
+tried again with the journal (D57). Meanwhile logins are refused with
+SQLSTATE 08004, as the database is being opened again.
+
+A journal that fails among the ticks a turn took leaves the rest not
+stepped. The ticks a primary's reads count (D1417) are brought to those
+taken as the consensus is made again, or every lease it told after
+would count from fewer ticks than the ticker gave and lapse before it
+began, and the replica, primary again, would confirm no read.
+
 The test makes a replica alone whose journal's appends fail, has a
 commit fail, and finds its job starts it again once they succeed. It
 serves again, holds the commit before and not the one that failed, and
 takes commits again. A mutation never starts a driver failed of I/O
-again.
+again. Another fills the disk of a backup in a group of three whose
+databases were created in their directories, its journal and its
+database failing, while the others commit. Each try fails and logins are
+refused. Once the disk has room the backup takes logins, catches up and
+follows. A database created to follow is opened again in place after
+tries that failed on a full disk, and one left so closes. A retired one
+opened again so stays retired.
+
+The simulator fills the disk of a member a while, fewer than half the
+members' at once, its journal and its database's files failing, and
+starts its replica again in place as the job does, not crashed. Groups
+of five real databases so take list appends at SERIALIZABLE. After the
+calm every member serves again and holds what the primary holds, and
+the history is serializable, with no committed append lost, none rolled
+back shown, every read a prefix of its list and no cycle in the order
+the lists and reads give. A unit test catches up ticks taken and not all
+stepped, a lease then counting from the ticks taken.
 
 #### D1430. A comparison with the empty string of a whole run judges its lane's runs with no length written for a row
 

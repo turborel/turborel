@@ -1,10 +1,10 @@
 //! The functions of the SQL/XML operators that evaluate XQuery [ISO/IEC
-//! 9075-14:2006 draft §6.18, §7.1, §8.4]: XMLQUERY and XMLEXISTS, each a
-//! query compiled as the statement is bound, evaluated of each row's
-//! context item and variables; and XMLTABLE, the rows its row pattern
+//! 9075-14:2006 draft §6.18, §7.1, §8.4]. XMLQUERY and XMLEXISTS each hold
+//! a query compiled as the statement is bound, evaluated of each row's
+//! context item and variables. XMLTABLE gives the rows its row pattern
 //! gives, each column of its own query, as an array of rows.
 //!
-//! \[DESIGN\] RULES.md D44, D106: each is `in_statement`, so an evaluation
+//! \[DESIGN\] RULES.md D44, D106. Each is `in_statement`, so an evaluation
 //! looks whether its statement was canceled as it goes.
 
 use std::sync::Arc;
@@ -26,9 +26,9 @@ pub struct Evaluation {
     /// Whether the first argument is the context item.
     pub context: bool,
     /// Whether the context item is a value of one node, of XML(DOCUMENT)
-    /// or XML(CONTENT) [§4.2.2]: of which alone a query reduced to an XML
-    /// index's lookup (`XmlFilter`) may raise no error, or be the index's
-    /// own test.
+    /// or XML(CONTENT) [§4.2.2]. Only of such a value may a query reduced
+    /// to an XML index's lookup (`XmlFilter`) raise no error, or be the
+    /// index's own test.
     pub one_node: bool,
     /// The statement's current dateTime [XQuery Appendix C.2].
     pub now: Moment,
@@ -37,14 +37,14 @@ pub struct Evaluation {
 }
 
 /// The error of a context item of more than one item [§6.18 GR1a ii 2 B
-/// III]: SQLSTATE 2200V.
+/// III], SQLSTATE 2200V.
 fn invalid_context_item() -> SqlError {
     SqlError::new(Code::Data, "[ISO/IEC 9075-14:2006 draft §6.18 GR1a ii 2 B III] the context item passed is more than one XQuery item")
         .with_state(SqlState::INVALID_XQUERY_CONTEXT_ITEM)
 }
 
-/// The sequence of the XML value `v`, the empty sequence of the null value
-/// [§6.18 GR1b i 1].
+/// The sequence of the XML value `v`. It is the empty sequence of the null
+/// value [§6.18 GR1b i 1].
 fn sequence_of(v: &Value) -> Result<Sequence> {
     if let Value::Xml(x) = v {
         return Ok((*x.sequence()?).clone());
@@ -56,16 +56,16 @@ fn sequence_of(v: &Value) -> Result<Sequence> {
 }
 
 impl Evaluation {
-    /// The value of the query of `args` [§6.18 GR1, GR2]: none, the null
-    /// value, if the context item passed is null [GR1a ii 1]; no context
-    /// item of an empty one, of more than one item SQLSTATE 2200V [GR1a ii 2
-    /// B]; each variable's value, the empty sequence of the null value
-    /// \[GR1b\].
+    /// The value of the query of `args` [§6.18 GR1, GR2]. It is none, the
+    /// null value, if the context item passed is null \[GR1a ii 1\]. An
+    /// empty context item passes none, and one of more than one item is
+    /// SQLSTATE 2200V \[GR1a ii 2 B\]. A null variable's value is the empty
+    /// sequence \[GR1b\].
     ///
     /// # Errors
     ///
-    /// SQLSTATE 2200V of a context item of more than one item; the
-    /// query's, as SQLSTATE 10000 \[GR3\]; SQLCODE -920 if the statement is
+    /// SQLSTATE 2200V of a context item of more than one item. The query's
+    /// errors, as SQLSTATE 10000 \[GR3\]. SQLCODE -920 if the statement is
     /// canceled.
     pub fn evaluate(&self, args: &[Value], statement: &dyn Subqueries) -> Result<Option<Sequence>> {
         let (context_item, variables) = match (self.context, args.split_first()) {
@@ -92,15 +92,15 @@ impl Evaluation {
     }
 }
 
-/// `sequence` as an XML value: of BY VALUE, a copy of it [§10.18].
+/// `sequence` as an XML value. Of BY VALUE it is a copy [§10.18].
 fn passed(sequence: Sequence, by_value: bool) -> Result<Value> {
     let value = if by_value { decode(&encode(&sequence))? } else { sequence };
     Ok(Value::Xml(XmlValue::of(value)))
 }
 
-/// [§6.18] XMLQUERY RETURNING SEQUENCE: its query's value, the null value
-/// of the empty sequence if NULL ON EMPTY \[GR4a\], a copy of it if its
-/// returning mechanism is BY VALUE [GR4b ii].
+/// [§6.18] XMLQUERY RETURNING SEQUENCE. It gives its query's value, or the
+/// null value of the empty sequence if NULL ON EMPTY \[GR4a\]. It gives a
+/// copy if its returning mechanism is BY VALUE \[GR4b ii\].
 #[derive(Debug)]
 pub struct XmlQueryOf {
     /// What evaluates the query.
@@ -141,37 +141,37 @@ impl ScalarFunction for XmlQueryOf {
     }
 }
 
-/// \[EXTENSION\] RULES.md D106: what a function's value says of whether a
+/// \[EXTENSION\] RULES.md D106. What a function's value says of whether a
 /// query's value is empty, its context item the function's first
-/// argument, the query reduced to an XML index's lookup
+/// argument. The query is reduced to an XML index's lookup
 /// (`ScalarFunction::xml_filter`).
 #[derive(Debug, Clone)]
 pub enum XmlFilter {
     /// False or null exactly when the query's value is empty, or its
-    /// context item null: XMLEXISTS [§8.4 GR2].
+    /// context item null, as XMLEXISTS is [§8.4 GR2].
     Exists(Reduction),
-    /// As `Exists`, a filter the planner adds where it is implied, which
-    /// no row is checked by: XMLTABLE's row pattern (`XmlRowsOf`).
+    /// As `Exists`, a filter the planner adds where it is implied, which no
+    /// row is checked by. It is XMLTABLE's row pattern (`XmlRowsOf`).
     Implied(Reduction),
     /// Null exactly when the query's value is empty, or its context item
-    /// null: XMLQUERY NULL ON EMPTY [§6.18 GR4a].
+    /// null, as XMLQUERY NULL ON EMPTY is [§6.18 GR4a].
     NullOfEmpty(Reduction),
     /// No row exactly when the query's value is empty, or its context item
-    /// null: XMLTABLE [§7.1 SR4h], and its row pattern as an implied filter
-    /// of the rows it is of.
+    /// null, as of XMLTABLE [§7.1 SR4h]. It holds the row pattern as an
+    /// implied filter of the rows it is of.
     NoRows(Reduction, ScalarRef),
-    /// Null exactly when its one argument is: XMLDOCUMENT.
+    /// Null exactly when its one argument is, as XMLDOCUMENT is.
     KeepsNull,
-    /// A copy of its one argument, null of null: an XML value passed BY
-    /// VALUE [§10.18].
+    /// A copy of its one argument, null of null, as an XML value passed BY
+    /// VALUE is [§10.18].
     Copy,
 }
 
 /// The reduction of `evaluation`'s query, of a context item passed. Of
 /// one of XML(SEQUENCE), whose value may be no one document node, the
 /// query may raise an error of it as its context item [§6.18 GR1a ii 2
-/// B III], or start from no document, so the reduction neither raises none
-/// nor is exact: an index gives each row of such a value, which the query
+/// B III], or start from no document. So the reduction may raise, and is
+/// not exact. An index gives each row of such a value, which the query
 /// checks (RULES.md D106).
 fn reduction_of(evaluation: &Evaluation) -> Option<Reduction> {
     let reduction = evaluation.context.then(|| evaluation.query.reduced()).flatten()?;
@@ -186,8 +186,8 @@ fn exists(evaluation: &Evaluation, args: &[Value], statement: &dyn Subqueries) -
     })
 }
 
-/// [§8.4] XMLEXISTS: Unknown if the context item passed is null, False if
-/// its query's value is the empty sequence, else True \[GR2\].
+/// [§8.4] XMLEXISTS. It is Unknown if the context item passed is null,
+/// False if its query's value is the empty sequence, else True \[GR2\].
 #[derive(Debug)]
 pub struct XmlExistsOf(pub Evaluation);
 
@@ -221,10 +221,10 @@ impl ScalarFunction for XmlExistsOf {
     }
 }
 
-/// \[EXTENSION\] RULES.md D106: XMLTABLE's row pattern as a filter of the
-/// rows it is of, which keeps those it gives a row of: XMLEXISTS of it.
-/// The planner adds it where an XML index may find them, and checks no
-/// row by it, as XMLTABLE gives no row of the others.
+/// \[EXTENSION\] RULES.md D106. XMLTABLE's row pattern as a filter of the
+/// rows it is of, which keeps those it gives a row of. It is XMLEXISTS of
+/// the pattern. The planner adds it where an XML index may find them, and
+/// checks no row by it, as XMLTABLE gives no row of the others.
 #[derive(Debug)]
 pub struct XmlRowsOf(pub Evaluation);
 
@@ -257,7 +257,7 @@ impl ScalarFunction for XmlRowsOf {
 /// A column of an XMLTABLE [§7.1 SR4e].
 #[derive(Debug, Clone)]
 pub enum TableColumn {
-    /// FOR ORDINALITY: the row's item's place, from 1.
+    /// FOR ORDINALITY, the row's item's place, from 1.
     Ordinality,
     /// A regular column.
     Regular(RegularColumn),
@@ -268,8 +268,8 @@ pub enum TableColumn {
 pub struct RegularColumn {
     /// Its column pattern's query, of the row's item as the context item.
     pub query: Arc<Query>,
-    /// Whether its value is RETURNING CONTENT, a document node made of
-    /// the query's value [§6.18 SR10a]: of a type not XML(SEQUENCE).
+    /// Whether its value is RETURNING CONTENT, a document node made of the
+    /// query's value [§6.18 SR10a]. It is so of a type not XML(SEQUENCE).
     pub content: bool,
     /// The XMLCAST of that value, `Expr::Column(0)`, to the column's type.
     pub cast: Expr,
@@ -277,10 +277,11 @@ pub struct RegularColumn {
     pub default: usize,
 }
 
-/// [§7.1] XMLTABLE: of each item of its row pattern's value, a row of each
-/// column: the ordinal, or the XMLCAST of its column pattern's value of
-/// the item if it is not empty, else its default [SR4e ii 8]; the rows an
-/// array, as the collection of a collection derived table.
+/// [§7.1] XMLTABLE. Of each item of its row pattern's value it gives a row.
+/// Each column of the row is the ordinal, or the XMLCAST of its column
+/// pattern's value of the item if that is not empty, else its default
+/// \[SR4e ii 8\]. The rows are an array, as the collection of a collection
+/// derived table.
 #[derive(Debug)]
 pub struct XmlTableOf {
     /// What evaluates the row pattern.
@@ -334,8 +335,8 @@ impl ScalarFunction for XmlTableOf {
 
 impl XmlTableOf {
     /// The value of `column` of the `n`th item, `item`, of the rows [§7.1
-    /// SR4e ii 8]: CASE WHEN XMLEXISTS of its pattern THEN the XMLCAST of
-    /// XMLQUERY of it ELSE its default END.
+    /// SR4e ii 8]. It is CASE WHEN XMLEXISTS of its pattern THEN the XMLCAST
+    /// of XMLQUERY of it ELSE its default END.
     fn column_value(&self, column: &TableColumn, (item, n): (&Item, usize), args: &[Value], statement: &dyn Subqueries) -> Result<Value> {
         let column = match column {
             TableColumn::Ordinality => {

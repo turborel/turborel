@@ -215,8 +215,8 @@ These are taken:
 
 A quotient, a CAST, a subquery, CURRENT_DATE, a sum that can overflow,
 or ERROR ON ERROR is refused. So a lookup by the expression skips no row
-whose error a scan would raise. Only `btree` and `hash` take an
-expression. A column the expression reads cannot be renamed, and if it
+whose error a scan would raise. Only a method that declares it keys
+expressions takes one, as `btree` and `hash` do and a plug-in's may. A column the expression reads cannot be renamed, and if it
 is dropped, it drops the index with it.
 
 An index takes no UNIQUE. A UNIQUE or PRIMARY KEY constraint makes an
@@ -248,9 +248,11 @@ rows of every partition
    columns alone, can raise no error and is deterministic.
 4. No index has the name.
 5. The method is registered, and its name is matched in any case. On a
-   temporary table, it is `btree`, `hash`, `rtree`, `fulltext`, `json`,
-   `adjacency`, `labels` or `reachability`.
-   Of a key part that is an expression, it is `btree` or `hash`.
+   temporary table, it is one that declares it serves one. Of the
+   built-in methods every one does but `xml_path`, `xml_value`,
+   `xml_property`, `xml_primary`, `inverted` and `hybrid`.
+   Of a key part that is an expression, it is one that declares it keys
+   expressions, as `btree` and `hash` do.
 6. The columns are of types the method keys. Of `xml_path`,
    `xml_value`, `xml_property` and `xml_primary`, that is one column of
    an XML type. Of the others, it is types whose values compare, so not
@@ -596,7 +598,7 @@ CREATE INDEX PARCELS_X ON PARCELS ((UPPER(CODE))) USING RTREE;
 ```
 turborel: SQLCODE -103 (SQLSTATE 42000): the key part (WEIGHT / PACKING) of index PARCELS_X: (WEIGHT / PACKING) can raise an error or is not deterministic, so it is no key part of an index (at character 35)
 turborel: SQLCODE -103 (SQLSTATE 42000): the key part (JSON_VALUE(LABEL, 'lax $.city' ERROR ON ERROR)) of index PARCELS_X: JSON_VALUE 'lax $.city' RETURNING CHARACTER VARYING(32767) NULL ON EMPTY ERROR ON ERROR(LABEL) can raise an error or is not deterministic, so it is no key part of an index (at character 35)
-turborel: SQLCODE -103 (SQLSTATE 42000): a rtree index has no key part that is an expression, only btree and hash do (at character 35)
+turborel: SQLCODE -103 (SQLSTATE 42000): a rtree index has no key part that is an expression, as its method keys columns alone (at character 35)
 ```
 
 An adjacency index of the transfers between accounts, each transfer's

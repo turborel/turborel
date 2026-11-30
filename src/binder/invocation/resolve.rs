@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §9.18 SR5a, SR6, SR9] The subject routine of a
-//! `<call statement>`'s `<routine invocation>`: of the procedures of its
+//! `<call statement>`'s `<routine invocation>`. It is, of the procedures of its
 //! name that take its arguments, each parameter past those written, or
 //! named by none, of a default value (Features T522 and T523), those of
 //! the schema first in the path, and of them the one of fewest
@@ -9,8 +9,9 @@
 //! [§4.35.2] (RULES.md D73). A function's is chosen by the types of its
 //! arguments (`candidates.rs`).
 //!
-//! A name not qualified is of the schema the statement's names are of,
-//! the SQL-path [SR9c] (ID047).
+//! A name not qualified is sought in each schema of the SQL-path, in
+//! order [SR9c i]. With no path set it is of the schema the statement's
+//! names are of (ID047).
 
 use std::sync::Arc;
 
@@ -31,7 +32,7 @@ pub(in crate::binder) fn note(invoked: Option<&Invoked>, specific: &QualifiedNam
 
 /// [ISO/IEC 9075-2:2023 §9.18 SR5, SR6, SR9] The subject routine of a
 /// CALL of `name` with arguments named by `labels`, one each, under the
-/// authorization identifier of `cx`: of the procedures of the name, of a
+/// authorization identifier of `cx`. It is, of the procedures of the name, of a
 /// definition those it invoked as it was defined, those that take the
 /// arguments (`placed`), of them those of the schema first in the path
 /// [§9.18 SR9e], and of them the one of fewest parameters [§9.18 SR9f, SR9g]. Its
@@ -55,7 +56,7 @@ pub fn resolve_procedure(cx: Context<'_>, name: &TableName, labels: &[Option<Str
     if named.is_empty() {
         return Err(rule(format!("[ISO/IEC 9075-2:2023 §9.18 SR9e] there is no procedure {qn}")));
     }
-    // [ISO/IEC 9075-4:2006 draft §8.1 SR2] of the schema first in the path.
+    // [§9.18 SR9e, SR9f] Of the schema first in the path, then of fewest parameters.
     let rank = |r: &&SqlRoutineDesc| schemas.iter().position(|s| *s == r.name.auth);
     let fewest = |r: &&SqlRoutineDesc| (rank(r), r.parameters.len());
     let Some(r) = named.iter().copied().filter(|r| takes(r, labels)).min_by_key(fewest) else {
@@ -66,13 +67,13 @@ pub fn resolve_procedure(cx: Context<'_>, name: &TableName, labels: &[Option<Str
         return Err(SqlError::new(Code::Privilege, msg));
     }
     note(cx.invoked, &r.specific);
-    // Shared with the catalog, not copied: a procedure's text and body
+    // Shared with the catalog, not copied. A procedure's text and body
     // may be long, and a CALL binds it each time it runs.
     Ok(cx.db.catalog.routine_shared(&r.specific).unwrap_or_else(|| Arc::new(r.clone())))
 }
 
 /// [ISO/IEC 9075-2:2023 §9.18 SR9b, SR9d] Whether the procedure `r` takes
-/// the arguments `names` names, one each: whether it is a candidate
+/// the arguments `names` names, one each. That is, whether it is a candidate
 /// routine of them.
 pub(crate) fn takes(r: &SqlRoutineDesc, names: &[Option<String>]) -> bool {
     let shape: Vec<(&str, bool)> = r.parameters.iter().map(|p| (p.name.as_str(), p.default.is_some())).collect();

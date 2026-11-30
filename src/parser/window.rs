@@ -24,7 +24,7 @@ use crate::lexer::{Tok, delim, kw};
 pub(super) const OVER: &str = "OVER";
 /// WINDOW, a key word only before a name and AS.
 pub(super) const WINDOW: &str = "WINDOW";
-/// The words of a `<window frame clause>` that SQL-92 does not reserve.
+// The words of a `<window frame clause>` that SQL-92 does not reserve.
 const RANGE: &str = "RANGE";
 pub(super) const GROUPS: &str = "GROUPS";
 const PRECEDING: &str = "PRECEDING";
@@ -97,7 +97,8 @@ impl Parser {
         Ok(WindowOver::Name(self.identifier()?, at))
     }
 
-    /// Whether a `<window clause>` begins here: WINDOW, a name and AS.
+    /// Whether a `<window clause>` begins here. It does at WINDOW, a name
+    /// and AS.
     pub(super) fn at_window_clause(&self) -> bool {
         self.is_word(WINDOW) && matches!(self.peek_at(1), Tok::Identifier(_)) && matches!(self.peek_at(2), Tok::KeyWord(kw::AS))
     }
@@ -155,8 +156,8 @@ impl Parser {
         Ok(WindowSpecification { existing, partition, order, frame, recognition, at })
     }
 
-    /// Whether the name at hand is an `<existing window name>`: any name
-    /// but PARTITION before BY, and RANGE or GROUPS only where a frame's
+    /// Whether the name at hand is an `<existing window name>`. Any name
+    /// is but PARTITION before BY. RANGE or GROUPS is only where a frame's
     /// extent does not follow.
     fn at_existing_window_name(&self) -> bool {
         if !matches!(self.peek(), Tok::Identifier(_)) || self.at_partitioning() || self.at_window_measures() {
@@ -195,9 +196,9 @@ impl Parser {
 
     /// `<window frame clause>` ::= \[`<row pattern measures>`\] `<window
     /// frame units>` `<window frame extent>` \[`<window frame
-    /// exclusion>`\] \[`<row pattern common syntax>`\], if written: the
-    /// frame, and its row pattern recognition if either part of it is
-    /// written. Measures need the common syntax [§7.15 SR13]; the binder
+    /// exclusion>`\] \[`<row pattern common syntax>`\], if written. It gives
+    /// the frame, and its row pattern recognition if either part of it is
+    /// written. Measures need the common syntax [§7.15 SR13]. The binder
     /// checks the frame of a window that recognizes \[SR14\].
     fn window_frame_clause(&mut self) -> Result<(Option<Frame>, Option<Box<WindowRecognition>>)> {
         let measures_at = self.here();
@@ -218,9 +219,9 @@ impl Parser {
     }
 
     /// `<window frame units>` `<window frame extent>` \[`<window frame
-    /// exclusion>`\], where `<window frame
-    /// extent>` ::= `<window frame start>` | BETWEEN `<window frame bound
-    /// 1>` AND `<window frame bound 2>`.
+    /// exclusion>`\], where `<window frame extent>` ::= `<window frame
+    /// start>` | BETWEEN `<window frame bound 1>` AND `<window frame bound
+    /// 2>`.
     fn frame(&mut self) -> Result<Frame> {
         let at = self.here();
         let units = self.at_frame_units().ok_or_else(|| self.syntax("expected ROWS, RANGE or GROUPS"))?;

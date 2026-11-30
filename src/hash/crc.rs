@@ -1,4 +1,4 @@
-//! \[DESIGN\] Cyclic redundancy checks: one engine for every CRC of the
+//! \[DESIGN\] Cyclic redundancy checks. One engine serves every CRC of the
 //! parameterised model of Williams, "A Painless Guide to CRC Error
 //! Detection Algorithms" (1993), with the parameters and check values of the
 //! CRC RevEng catalogue (reveng.sourceforge.io/crc-catalogue). A CRC
@@ -6,7 +6,7 @@
 //! storage uses it to detect torn and corrupted writes.
 //!
 //! Speed comes from slicing (Kounavis and Berry, "A Systematic Approach to
-//! Building High Performance Software-based CRC Generators", 2005): with
+//! Building High Performance Software-based CRC Generators", 2005). With
 //! sixteen tables, one step consumes sixteen bytes. The byte-at-a-time
 //! method (Sarwate, 1988) is kept as the reference the tests and the
 //! benchmark compare against.
@@ -25,7 +25,7 @@ pub struct CrcParams {
     pub id: HashId,
     /// Its catalogue name.
     pub name: &'static str,
-    /// Bits in the CRC: a multiple of 8, from 8 to 64.
+    /// Bits in the CRC, a multiple of 8 from 8 to 64.
     pub width: u32,
     /// The generator polynomial, without its top term, unreflected.
     pub poly: u64,
@@ -42,9 +42,9 @@ pub struct CrcParams {
 }
 
 // ---------------------------------------------------------------------------
-// The built-in CRCs: the CRC RevEng catalogue entries of the same names, each
-// checked against an independent bit-at-a-time implementation of the model.
-// Their ids are fixed forever (`HashId`).
+// The built-in CRCs, the CRC RevEng catalogue entries of the same names. Each
+// is checked against an independent bit-at-a-time implementation of the
+// model. Their ids are fixed forever (`HashId`).
 // ---------------------------------------------------------------------------
 
 /// CRC-16/ARC.
@@ -95,7 +95,7 @@ pub const CRC16_XMODEM: CrcParams = CrcParams {
     check: 0x31c3,
     residue: 0,
 };
-/// CRC-32/ISO-HDLC: the CRC-32 of zlib, Ethernet and PNG.
+/// CRC-32/ISO-HDLC, the CRC-32 of zlib, Ethernet and PNG.
 pub const CRC32_ISO_HDLC: CrcParams = CrcParams {
     id: HashId(5),
     name: "CRC-32/ISO-HDLC",
@@ -107,7 +107,7 @@ pub const CRC32_ISO_HDLC: CrcParams = CrcParams {
     check: 0xcbf4_3926,
     residue: 0xdebb_20e3,
 };
-/// CRC-32/ISCSI: CRC-32C, with Castagnoli's polynomial.
+/// CRC-32/ISCSI, CRC-32C, with Castagnoli's polynomial.
 pub const CRC32_ISCSI: CrcParams = CrcParams {
     id: HashId(6),
     name: "CRC-32/ISCSI",
@@ -131,7 +131,7 @@ pub const CRC64_ECMA_182: CrcParams = CrcParams {
     check: 0x6c40_df5f_0b49_7347,
     residue: 0,
 };
-/// CRC-64/XZ: ECMA-182's polynomial, reflected, as the xz format uses it.
+/// CRC-64/XZ, ECMA-182's polynomial reflected, as the xz format uses it.
 pub const CRC64_XZ: CrcParams = CrcParams {
     id: HashId(8),
     name: "CRC-64/XZ",
@@ -162,31 +162,31 @@ pub const CATALOGUE: [CrcParams; 9] =
 
 /// Bits in a byte, the unit a CRC consumes.
 const BYTE_BITS: u32 = u8::BITS;
-/// Entries in a table: one per byte value.
+/// Entries in a table, one per byte value.
 const TABLE_LEN: usize = 256;
-/// Tables, and so bytes consumed per step: slicing-by-16, chosen over
-/// slicing-by-8 by `bench/hash.rs`.
+/// Tables, and so bytes consumed per step, of slicing-by-16.
 const SLICES: usize = 16;
 
-/// One table: the register change each byte value causes.
+/// One table, of the register change each byte value causes.
 type Table = [u64; TABLE_LEN];
 
-/// \[DESIGN\] A CRC with its tables, ready to use: a `HashFunction`.
+/// \[DESIGN\] A CRC with its tables, ready to use as a `HashFunction`.
 ///
 /// The register is kept in the orientation that needs no reflecting while
-/// bytes are processed: a reflected CRC in its low `width` bits, least
-/// significant bit first; an unreflected one in its high `width` bits.
+/// bytes are processed. A reflected CRC is in its low `width` bits, least
+/// significant bit first. An unreflected one is in its high `width` bits.
 pub struct Crc {
     params: CrcParams,
     /// Bits below an unreflected register (64 - `width`); 0 when reflected.
     shift: u32,
-    /// `tables[k][b]`: the change byte `b` makes when `k` bytes follow it.
+    /// `tables[k][b]` is the change byte `b` makes when `k` bytes follow it.
     tables: Box<[Table; SLICES]>,
 }
 
-/// \[DESIGN\] The CRCs a database checksums its files with, built in: of
-/// 32 bits or more, CRC-32/ISCSI first. STORAGE.CHECKSUM defaults to XXH3-64 (RULES.md D460).
-/// Their tables are made once, and shared.
+/// \[DESIGN\] The built-in CRCs a database may checksum its files with.
+/// They are those of 32 bits or more, CRC-32/ISCSI first. STORAGE.CHECKSUM
+/// defaults to XXH3-64 (RULES.md D460). Their tables are made once, and
+/// shared.
 pub fn builtin() -> Vec<Arc<dyn HashFunction>> {
     static BUILT: OnceLock<Vec<Arc<dyn HashFunction>>> = OnceLock::new();
     BUILT
@@ -233,14 +233,14 @@ impl Crc {
         if self.params.reflected { reflect(self.params.init, self.params.width) } else { self.params.init << self.shift }
     }
 
-    /// The register after `data`, from `register`: sixteen bytes per step,
-    /// then the rest one at a time.
+    /// The register after `data`, from `register`. It takes sixteen bytes
+    /// per step, then the rest one at a time.
     pub fn update(&self, register: u64, data: &[u8]) -> u64 {
         let [t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15] = &*self.tables;
         let (blocks, rest) = data.as_chunks::<SLICES>();
         let mut r = register;
         for &bytes in blocks {
-            // The register meets the first eight bytes; the second eight
+            // The register meets the first eight bytes. The second eight
             // enter the tables as they are, in the order they arrived.
             let ([b0, b1, b2, b3, b4, b5, b6, b7], [c0, c1, c2, c3, c4, c5, c6, c7]) = if self.params.reflected {
                 let x = u128::from_le_bytes(bytes);
@@ -255,8 +255,9 @@ impl Crc {
         self.update_bytewise(r, rest)
     }
 
-    /// The register after `data`, from `register`, one byte at a time: the
-    /// reference method, slower than `update` but with the same result.
+    /// The register after `data`, from `register`, one byte at a time. This
+    /// is the reference method, slower than `update` but with the same
+    /// result.
     pub fn update_bytewise(&self, register: u64, data: &[u8]) -> u64 {
         let [t0, ..] = &*self.tables;
         data.iter().fold(register, |r, &b| {
@@ -312,8 +313,8 @@ fn check_params(params: &CrcParams) -> Result<u32> {
     Ok(shift)
 }
 
-/// The table of a reflected CRC: each byte value run through the register,
-/// least significant bit first.
+/// The table of a reflected CRC. Each byte value is run through the
+/// register, least significant bit first.
 fn reflected_table(params: &CrcParams) -> Table {
     let poly = reflect(params.poly, params.width);
     std::array::from_fn(|b| {
@@ -322,8 +323,8 @@ fn reflected_table(params: &CrcParams) -> Table {
     })
 }
 
-/// The table of an unreflected CRC held in the top `width` bits: each byte
-/// value run through the register, most significant bit first.
+/// The table of an unreflected CRC held in the top `width` bits. Each byte
+/// value is run through the register, most significant bit first.
 fn unreflected_table(params: &CrcParams, shift: u32) -> Table {
     let poly = params.poly << shift;
     let top_bit = 1_u64 << (u64::BITS - 1);
@@ -339,7 +340,8 @@ fn reflect(value: u64, width: u32) -> u64 {
     value.reverse_bits().checked_shr(u64::BITS.saturating_sub(width)).unwrap_or_default()
 }
 
-/// Entry `b` of `table`; every byte value has one, so the lookup cannot fail.
+/// Entry `b` of `table`. Every byte value has one, so the lookup cannot
+/// fail.
 #[inline]
 fn at(table: &Table, b: u8) -> u64 {
     table.get(usize::from(b)).copied().unwrap_or_default()
@@ -367,7 +369,7 @@ fn high_byte(v: u64) -> u8 {
     high
 }
 
-// Unit tests: every built-in CRC against the catalogue and an independent
+// Unit tests of every built-in CRC against the catalogue and an independent
 // implementation, the fast method against the reference one, and the errors
 // a CRC must detect (RULES.md R-TEST-2).
 #[cfg(test)]
@@ -376,19 +378,19 @@ mod tests {
 
     /// The catalogue's check message.
     const CHECK: &[u8] = b"123456789";
-    /// A message of 43 bytes: two steps of sixteen and eleven bytes over.
+    /// A message of 43 bytes, two steps of sixteen and eleven bytes over.
     const FOX: &[u8] = b"The quick brown fox jumps over the lazy dog";
 
     fn crcs() -> Vec<Crc> {
         CATALOGUE.iter().map(|p| Crc::new(*p).unwrap()).collect()
     }
 
-    /// 1,280 bytes: 0 to 255, five times.
+    /// 1,280 bytes, 0 to 255, five times.
     fn ramp() -> Vec<u8> {
         (0..1280_u32).map(|i| u8::try_from(i % 256).unwrap()).collect()
     }
 
-    /// Verifies: [DESIGN] RULES.md D30: each built-in CRC gives the RevEng
+    /// Verifies: [DESIGN] RULES.md D30. Each built-in CRC gives the RevEng
     /// catalogue's check value, and its digest is the CRC in `width / 8`
     /// bytes, least significant first.
     #[test]
@@ -402,13 +404,13 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D30: each built-in CRC agrees with an
+    /// Verifies: [DESIGN] RULES.md D30. Each built-in CRC agrees with an
     /// independent bit-at-a-time implementation of the model (and, for
     /// CRC-32/ISO-HDLC, with zlib) on an empty message, a message that is
     /// not a whole number of words, and one of many words.
     #[test]
     fn crcs_agree_with_an_independent_implementation() {
-        // (name, empty, FOX, ramp): computed outside this crate.
+        // Each is (name, empty, FOX, ramp), computed outside this crate.
         let expected: [(&str, u64, u64, u64); 9] = [
             ("CRC-16/ARC", 0x0, 0xfcdf, 0x477e),
             ("CRC-16/IBM-3740", 0xffff, 0x8fdd, 0x4613),
@@ -443,8 +445,8 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D30, the `HashFunction` contract: hashing a
-    /// message in two parts, split anywhere, equals hashing it whole.
+    /// Verifies: [DESIGN] RULES.md D30, the `HashFunction` contract. Hashing
+    /// a message in two parts, split anywhere, equals hashing it whole.
     #[test]
     fn hashing_in_parts_equals_hashing_whole() {
         for crc in crcs() {
@@ -484,7 +486,7 @@ mod tests {
         bad
     }
 
-    /// Verifies: [DESIGN] RULES.md D30: a CRC detects every error confined to
+    /// Verifies: [DESIGN] RULES.md D30. A CRC detects every error confined to
     /// one burst no longer than its width. Shown for every single-bit error
     /// and every run of 2 to `width` flipped bits, at every position of a
     /// 64-byte message.
@@ -505,7 +507,7 @@ mod tests {
 
     /// Verifies: [DESIGN] `Crc::new` refuses, with SQLCODE -910, a width that
     /// is not whole bytes from 8 to 64, and a polynomial, initial value or
-    /// final XOR wider than the CRC; every built-in id is distinct.
+    /// final XOR wider than the CRC. Every built-in id is distinct.
     #[test]
     fn invalid_parameters_are_refused() {
         let refused = |p: CrcParams| Crc::new(p).err().map(|e| e.code);

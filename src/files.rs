@@ -1,18 +1,18 @@
-//! \[DESIGN\] The file manager (RULES.md D56): every file a database opens,
-//! through the `FileSystem` it was given, registered and limited.
+//! \[DESIGN\] The file manager (RULES.md D56). Every file a database opens
+//! through the `FileSystem` it was given is registered and limited here.
 //!
-//! `FileManager` is a `FileSystem` over the one the database was given:
-//! each file it opens is a handle that keeps where it is and how it is
+//! `FileManager` is a `FileSystem` over the one the database was given.
+//! Each file it opens is a handle that keeps where it is and how it is
 //! opened again, and counts its reads, writes and syncs. At most
 //! FILES.MAX_OPEN of a database's files are open at once (0 for no
-//! limit): to open one past it, the one used least recently and not being
+//! limit). To open one past it, the one used least recently and not being
 //! read or written is closed, and opened again as it is next used. While
 //! every open file is being read or written, the next waits for one to be
 //! done. Reads and writes of one file take its handle shared, so they go
-//! on at once as they did; only closing it takes it whole.
+//! on at once, and only closing it takes it whole.
 //!
 //! A file closed with writes not yet synced would lose the error of their
-//! writeback: on Linux, a sync through a descriptor opened after the error
+//! writeback, because on Linux a sync through a descriptor opened after the error
 //! need not report it, so a later sync could succeed though data was lost.
 //! So a file with writes not yet synced is closed only after the files
 //! without, and synced (`Durability::Data`) before it is closed. If that
@@ -37,16 +37,16 @@ use crate::disk::io::{DiskFile, Durability, FileLock, FileSystem, Holding, OpenM
 use crate::error::{Code, Result, SqlError};
 use crate::sync::Signal;
 
-/// \[DESIGN\] The default of FILES.MAX_OPEN: half the 1024 most systems
-/// allow a process by default, the other half left for the connections
-/// and the rest a server holds besides (RULES.md D1136).
+/// \[DESIGN\] The default of FILES.MAX_OPEN. It is half the 1024 most
+/// systems allow a process by default. The other half is left for the
+/// connections and the rest a server holds besides (RULES.md D1136).
 pub const DEFAULT_MAX_OPEN: usize = 512;
 
 /// \[DESIGN\] How long a file waiting for a descriptor sleeps before it
 /// looks again, if no file done with one wakes it first.
 const LOOK_AGAIN: Duration = Duration::from_millis(10);
 
-/// \[DESIGN\] A database's files: those it holds now, and the most it may
+/// \[DESIGN\] A database's files, those it holds now, and the most it may
 /// hold open.
 #[derive(Default)]
 pub struct Registry {
@@ -59,12 +59,12 @@ pub struct Registry {
     /// Woken as a file is done being read or written, for one waiting.
     done: Signal,
     waiting: Mutex<()>,
-    /// Set as the database closes: no file is opened after.
+    /// Set as the database closes. No file is opened after.
     shut: AtomicBool,
     /// Whether its directory's lock is still held, of a lock another
     /// opener may take (`fence.rs`).
     holding: RwLock<Option<Holding>>,
-    /// Set as it is closed or its lock is found taken: no file is changed
+    /// Set as it is closed or its lock is found taken. No file is changed
     /// after (`fence.rs`).
     fenced: AtomicBool,
     /// The files noted, not the database's (`noted.rs`).
@@ -86,8 +86,8 @@ pub struct FileInfo {
     pub writes: u64,
     /// See `reads`.
     pub syncs: u64,
-    /// Whether it is not the database's, but noted as another's: a
-    /// server's (`Registry::note`).
+    /// Whether it is not the database's, but noted as a server's
+    /// (`Registry::note`).
     pub noted: bool,
     /// Its kind, by its name and its directory's (`classes.rs`).
     pub kind: FileKind,
@@ -99,8 +99,8 @@ pub struct FileInfo {
 
 impl FileInfo {
     /// The file at `path`, of `kind`, open if `open`, of `counts` (reads,
-    /// writes and syncs): noted as another's if it is a server's; its
-    /// class and owner known by its kind and path.
+    /// writes and syncs). It is noted as another's if it is a server's.
+    /// Its class and owner are known by its kind and path.
     fn at(path: &Path, kind: FileKind, open: bool, counts: [u64; 3]) -> FileInfo {
         let [reads, writes, syncs] = counts;
         let noted = kind == FileKind::Server;
@@ -108,8 +108,8 @@ impl FileInfo {
     }
 }
 
-/// A file of the manager's: where it is, how it is opened again, and its
-/// descriptor while open.
+/// A file of the manager's, with where it is, how it is opened again, and
+/// its descriptor while open.
 struct Handle {
     fs: Arc<dyn FileSystem>,
     path: PathBuf,
@@ -118,11 +118,11 @@ struct Handle {
     used: AtomicU64,
     counts: [AtomicU64; 3],
     registry: Arc<Registry>,
-    /// Whether it has writes not yet synced: set by a write or a change of
-    /// size, cleared by a sync of some durability that succeeds.
+    /// Whether it has writes not yet synced. A write or a change of size
+    /// sets it, and a sync of some durability that succeeds clears it.
     dirty: AtomicBool,
     /// The failure of a sync as it was to be closed, which no caller has
-    /// seen: its next sync returns it.
+    /// seen. Its next sync returns it.
     lost: Mutex<Option<SqlError>>,
 }
 
@@ -130,8 +130,8 @@ struct Handle {
 struct Closing {
     /// Whether it was closed.
     closed: bool,
-    /// The failure of its sync before, if that failure is new to it: kept
-    /// for its next sync, and to be told.
+    /// The failure of its sync before, if that failure is new to it. It is
+    /// kept for its next sync, and to be told.
     failed: Option<SqlError>,
 }
 
@@ -172,11 +172,12 @@ impl Registry {
     }
 
     /// Closes every file's descriptor, as the database closes, and lets
-    /// none be opened after: the paths of those still being read or
-    /// written, left open. A file with writes not yet synced, which a
-    /// clean checkpoint leaves only of the classes never synced, is synced
-    /// first; if that fails, the failure is told, and it is closed all the
-    /// same, as nothing would sync it later.
+    /// none be opened after. It returns the paths of those still being
+    /// read or written, which are left open. A file with writes not yet
+    /// synced is synced first. A clean checkpoint leaves such a file only
+    /// of the classes never synced. If that sync fails, the failure is
+    /// told and the file closed all the same, as nothing would sync it
+    /// later.
     pub fn close_all(&self) -> Vec<PathBuf> {
         self.shut.store(true, Ordering::Release);
         let handles: Vec<Arc<Handle>> = self.locked().values().filter_map(Weak::upgrade).collect();
@@ -211,10 +212,11 @@ impl Registry {
         self.files.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// A descriptor's place, for `asking`, which holds none: once fewer than
-    /// the limit are open, closing a file not in use if none is free (see
-    /// `evict`), else waiting for one to be done. The failures of syncs of
-    /// files to be closed, for the caller to tell once it holds no lock.
+    /// Takes a descriptor's place for `asking`, which holds none. It takes
+    /// one once fewer than the limit are open. If none is free it closes a
+    /// file not in use (see `evict`), or else waits for one to be done. It
+    /// returns the failures of syncs of files it closed, for the caller to
+    /// tell once it holds no lock.
     fn admit(&self, asking: u64) -> Vec<SqlError> {
         let mut failed = Vec::new();
         loop {
@@ -233,11 +235,11 @@ impl Registry {
         }
     }
 
-    /// Closes an open file, but `asking`, that no one reads or writes now:
-    /// of those without writes not yet synced, the one used least
-    /// recently; else, of those with, the one used least recently whose
-    /// sync succeeds. Whether it closed one; a sync's failure new to its
-    /// file added to `failed`.
+    /// Closes an open file other than `asking` that no one reads or writes
+    /// now. Of those without writes not yet synced, it closes the one used
+    /// least recently. Else, of those with, it closes the one used least
+    /// recently whose sync succeeds. It returns whether it closed one, and
+    /// adds to `failed` each sync's failure new to its file.
     fn evict(&self, asking: u64, failed: &mut Vec<SqlError>) -> bool {
         let mut handles: Vec<(u64, Arc<Handle>)> =
             self.locked().iter().filter(|(id, _)| **id != asking).filter_map(|(id, h)| Some((*id, h.upgrade()?))).collect();
@@ -281,7 +283,8 @@ impl Handle {
     }
 
     /// Opens its descriptor again, if it is closed, its lock held whole
-    /// meanwhile: the failures of syncs of files closed for it, to tell.
+    /// meanwhile. It returns the failures of syncs of files closed for it,
+    /// to tell.
     fn open_again(&self, id: u64) -> (Result<()>, Vec<SqlError>) {
         let mut write = self.file.write().unwrap_or_else(PoisonError::into_inner);
         if write.is_some() {
@@ -322,9 +325,9 @@ impl Handle {
         done
     }
 
-    /// Does `op`, a write or a change of size, with its descriptor: its
-    /// writes not yet synced from then, though it fails, as part of it may
-    /// have been written.
+    /// Does `op`, a write or a change of size, with its descriptor. Its
+    /// writes count as not yet synced from then, though `op` fails, as
+    /// part of it may have been written.
     fn write<T>(&self, id: u64, op: impl FnOnce(&dyn DiskFile) -> Result<T>) -> Result<T> {
         self.with(id, Use::Write, |f| {
             let done = op(f);
@@ -346,7 +349,7 @@ impl Handle {
                 return Err(e);
             }
             // Cleared before, so a write done meanwhile is not taken as
-            // synced: it marks the file again.
+            // synced, because it marks the file again.
             self.dirty.store(false, Ordering::Release);
             f.sync(durability).inspect_err(|_| self.dirty.store(true, Ordering::Release))
         })
@@ -384,8 +387,8 @@ impl Handle {
         Closing { closed: true, failed }
     }
 
-    /// Keeps `e` for its next sync, unless one is kept already: `e`, if it
-    /// was kept, to be told.
+    /// Keeps `e` for its next sync, unless one is kept already. It returns
+    /// `e` if it was kept, to be told.
     fn kept(&self, e: SqlError) -> Option<SqlError> {
         let mut lost = self.lost();
         if lost.is_some() {
@@ -403,11 +406,12 @@ impl Handle {
 }
 
 /// \[DESIGN\] When a file is used, as its place in the order of uses
-/// (RULES.md D591): nanoseconds of the monotonic clock since the first
-/// stamp, later than the thread's last, so one thread's uses never tie.
+/// (RULES.md D591). It is the nanoseconds of the monotonic clock since the
+/// first stamp, later than the thread's last, so one thread's uses never
+/// tie.
 /// Each read or write is stamped so with no write any other file shares,
-/// where a count of uses shared by every file was a cache line each I/O
-/// of every thread wrote.
+/// as a count of uses shared by every file would be a cache line each I/O
+/// of every thread writes.
 fn stamp() -> u64 {
     static FIRST: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
     thread_local! {
@@ -427,7 +431,7 @@ fn closed() -> SqlError {
     SqlError::new(Code::Io, "[DESIGN] a file's descriptor was closed under it".to_owned())
 }
 
-/// \[DESIGN\] A file the manager opened: its handle, while it lives.
+/// \[DESIGN\] A file the manager opened, holding its handle while it lives.
 struct Managed {
     id: u64,
     handle: Arc<Handle>,
@@ -527,6 +531,17 @@ impl FileSystem for FileManager {
     fn exists(&self, path: &Path) -> Result<bool> {
         self.inner.exists(path)
     }
+    /// Fenced as a removal is, at both paths.
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        self.registry.fenced(from)?;
+        self.registry.fenced(to)?;
+        self.inner.rename(from, to)
+    }
+    /// Fenced as a removal is.
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        self.registry.fenced(path)?;
+        self.inner.remove_tree(path)
+    }
     fn create_dir_all(&self, path: &Path) -> Result<()> {
         self.inner.create_dir_all(path)
     }
@@ -556,7 +571,7 @@ mod told;
 pub use classes::{FileClass, FileKind, FileOwner, OPENED, TRANSFER};
 pub use noted::Noted;
 
-// Unit tests: the limit kept by closing the file used least recently,
+// Unit tests of the limit kept by closing the file used least recently,
 // files opened again as used, and the counts (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

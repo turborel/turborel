@@ -24,6 +24,8 @@ rpassword = "=7.5.4"
 [dev-dependencies]
 turborel-test-support = { path = "../support", features = ["tls"] }
 turborel-server = { version = "0.0.0", path = "../server" }
+# The encodings and checksums the Operator's Guide's chapter of encryption
+# runs (RULES.md D26, D48).
 turborel-aes = { version = "0.0.0", path = "../aes" }
 turborel-lz4 = { version = "0.0.0", path = "../lz4" }
 

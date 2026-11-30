@@ -25,7 +25,7 @@ use crate::ast::{
     Quantifier, QuantifierSugar,
 };
 
-/// The first character of the name of an anonymous variable: no letter,
+/// The first character of the name of an anonymous variable. It is no letter,
 /// so no `<regular identifier>` begins with it.
 const ANONYMOUS: &str = "$";
 
@@ -71,7 +71,7 @@ fn shaped(expression: &PathExpression) -> PathExpression {
     }
 }
 
-/// The concatenation `t` in normal form: its factors', and a node
+/// The concatenation `t` in normal form. It is its factors' normal forms, and a node
 /// pattern on each side of every edge pattern.
 fn term(t: &PathTerm) -> PathTerm {
     let mut factors: Vec<PathFactor> = Vec::new();
@@ -91,9 +91,9 @@ fn term(t: &PathTerm) -> PathTerm {
     PathTerm { factors }
 }
 
-/// The factor `f` in normal form: an edge pattern in full, a quantified
+/// The factor `f` in normal form. An edge pattern is in full, a quantified
 /// one in brackets with its end nodes, a parenthesized path pattern's
-/// contents normal, a quantifier in braces but `?`.
+/// contents normal, and a quantifier in braces but `?`.
 fn factor(f: &PathFactor) -> PathFactor {
     let quantifier = f.quantifier.map(braced);
     let primary = match &f.primary {
@@ -117,7 +117,7 @@ fn factor(f: &PathFactor) -> PathFactor {
     PathFactor { primary, quantifier }
 }
 
-/// `q` in braces: `*` and `+` as their bounds, `?` kept.
+/// `q` in braces. `*` and `+` become their bounds, and `?` is kept.
 fn braced(q: Quantifier) -> Quantifier {
     let sugar = q.sugar.filter(|s| *s == QuantifierSugar::Question);
     Quantifier { sugar, ..q }

@@ -1,31 +1,31 @@
 //! \[EXTENSION\] GQL lowered to SQL (graph standard §9 R9.1, R9.2;
-//! RULES.md D144): each GQL query becomes a `<query expression>` the SQL
+//! RULES.md D144). Each GQL query becomes a `<query expression>` the SQL
 //! binder binds, so GQL shares SQL's optimizer and executor.
 //!
 //! The lowering is [P2]'s linear composition (Theorem 5.1). A binding
 //! table starts as the one-row table I∅, and each clause maps it to the
-//! next: MATCH joins it with the pattern's matches (`gql/matching.rs`),
+//! next. MATCH joins it with the pattern's matches (`gql/matching.rs`),
 //! FILTER restricts it, LET and FOR widen it, CALL joins it with a
 //! procedure's table, and RETURN projects it (`gql/linear.rs`,
 //! `gql/results.rs`). NEXT feeds one statement's table to the next, and
 //! the set operators combine tables by column name.
 //!
-//! MATCH is GRAPH_TABLE's: its pattern is written again as a
-//! GRAPH_TABLE's, which the shared binder binds and path search runs, and
-//! its COLUMNS give each variable's columns (`gql/matching.rs`,
-//! `gql/pattern.rs`).
+//! MATCH is GRAPH_TABLE's. Its pattern is written again as a GRAPH_TABLE's,
+//! which the shared binder binds and path search runs, and its COLUMNS
+//! give each variable's columns (`gql/matching.rs`, `gql/pattern.rs`).
 //!
-//! Each variable is held in named columns of the binding table (`Var`):
-//! an element's identity, ELEMENT_ID's text, its label set and its
-//! properties; a path's elements as JSON, its length, vertices and edges
-//! and what it is; a group variable's identities, number and each
-//! property's values as arrays; a value. Expressions are written again
-//! from their GQL tokens over these columns (`gql/rewrite.rs`).
+//! Each variable is held in named columns of the binding table (`Var`).
+//! An element has its identity, ELEMENT_ID's text, its label set and its
+//! properties. A path has its elements as JSON, its length, its vertices
+//! and edges, and whether it is acyclic, a trail or simple. A group
+//! variable has its identities, their number and each property's values,
+//! as arrays. A value has one column. Expressions are written again from
+//! their GQL tokens over these columns (`gql/rewrite.rs`).
 //!
-//! The SQL text is built here, then read and bound as any query is: its
+//! The SQL text is built here, then read and bound as any query is. Its
 //! names are all delimited, and its literals are written from the
-//! catalog's names and the request's own tokens, so no value of a row
-//! is ever spliced into it.
+//! catalog's names and the request's own tokens, so no value of a row is
+//! ever spliced into it.
 
 mod linear;
 mod matching;
@@ -52,9 +52,10 @@ pub(crate) const LABEL_BAR: &str = "|";
 pub(crate) const ID_TYPE: &str = "VARCHAR(8192)";
 /// The type an element's label set is held as.
 pub(crate) const LABELS_TYPE: &str = "VARCHAR(1000)";
-/// What a path variable's columns hold past its elements: its length,
-/// its vertices and edges, and whether it is acyclic, a trail, simple;
-/// each the path function's of GRAPH_TABLE that gives it [GS §6.9].
+/// What a path variable's columns hold past its elements. They are its
+/// length, its vertices and edges, and whether it is acyclic, a trail or
+/// simple, each paired with the GRAPH_TABLE path function that gives it
+/// [GS §6.9].
 pub(crate) const PATH_PARTS: [(&str, &str); 6] = [
     ("$LENGTH", "PATH_LENGTH"),
     ("$VERTICES", "VERTICES"),
@@ -72,8 +73,8 @@ pub(crate) fn array_of(t: &str) -> String {
 /// What a variable of a binding table is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Kind {
-    /// An element, a vertex or an edge: its properties and their SQL
-    /// types, each its column; none in an open graph, whose properties
+    /// An element, a vertex or an edge. Each of its properties, with its
+    /// SQL type, is a column. An open graph names none, and its properties
     /// are read from the element's JSON map.
     Element {
         /// Whether an edge.
@@ -81,13 +82,14 @@ pub(crate) enum Kind {
         /// Its properties, or none of an open graph.
         properties: Option<Vec<(String, String)>>,
     },
-    /// A path: its elements, its length, vertices and edges.
+    /// A path, held as its elements and the parts of `PATH_PARTS`.
     Path,
-    /// A value: of LET, FOR, RETURN or CALL.
+    /// A value of LET, FOR, RETURN or CALL.
     Value,
-    /// A group variable of a quantified pattern: its elements, their
-    /// number, and the values of each property, as arrays; none of an
-    /// open graph, whose elements' JSON maps are held as an array.
+    /// A group variable of a quantified pattern. It holds its elements,
+    /// their number, and the values of each property as arrays. An open
+    /// graph names no properties, and its elements' JSON maps are held as
+    /// an array.
     Group {
         /// Its properties, or none of an open graph.
         properties: Option<Vec<(String, String)>>,
@@ -180,21 +182,21 @@ pub(crate) fn string(s: &str) -> String {
     format!("'{}'", s.replace('\'', "''"))
 }
 
-/// A graph a GQL query reads: its property graph, and whether it is an
-/// open GQL graph, whose elements' labels and properties its two tables
-/// hold as text and JSON.
+/// A graph a GQL query reads. It is a property graph, and may be an open
+/// GQL graph, whose two tables hold its elements' labels and properties
+/// as text and JSON.
 #[derive(Debug, Clone)]
 pub(crate) struct Graph {
     /// Its descriptor.
     pub(crate) desc: GraphDesc,
-    /// Whether open.
+    /// Whether it is an open GQL graph, of no graph type.
     pub(crate) open: bool,
-    /// Whether a GQL graph of a graph type: closed.
+    /// Whether it is a closed GQL graph, of a graph type.
     pub(crate) closed: bool,
 }
 
-/// How the lowering finds a graph: by its name, or the request's own if
-/// none is named.
+/// How the lowering finds a graph. It is found by its name, or is the
+/// request's own if none is named.
 pub(crate) type Graphs<'a> = &'a dyn Fn(Option<&TableName>) -> Result<Graph>;
 
 /// A GQL request's text and tokens, and the state of its lowering.
@@ -208,7 +210,8 @@ pub(crate) struct Lowering<'a> {
 }
 
 impl<'a> Lowering<'a> {
-    /// The lowering of the request `text`, its tokens `toks`.
+    /// The lowering of the request of characters `chars` and tokens
+    /// `toks`.
     pub(crate) fn new(chars: &'a [char], toks: &'a [Token], graphs: Graphs<'a>) -> Lowering<'a> {
         Lowering { text: Text { chars, toks }, graphs, next: Cell::new(0) }
     }
@@ -226,16 +229,9 @@ impl<'a> Lowering<'a> {
         self.next.set(n.saturating_add(1));
         format!("{prefix}{n}")
     }
-
-    /// A name of its own for an anonymous variable.
-    pub(crate) fn anonymous(&self) -> String {
-        let n = self.next.get();
-        self.next.set(n.saturating_add(1));
-        format!("$A{n}")
-    }
 }
 
-/// A lowered query: its SQL text, and the variables its columns hold.
+/// A lowered query, its SQL text and the variables its columns hold.
 #[derive(Debug, Clone)]
 pub(crate) struct Lowered {
     /// A `<query expression>`.
@@ -252,9 +248,10 @@ impl Lowered {
 }
 
 /// \[EXTENSION\] The GQL text `text` with each list literal `[...]`
-/// written as SQL's array, `ARRAY[...]` (ISO/IEC 39075:2024 §21.2): a
-/// "[" where an operand begins, after IN, "=", "(", ",", "||", a
-/// comparison or RETURN. An edge's "[" follows "-", "<-" or "~".
+/// written as SQL's array, `ARRAY[...]` (ISO/IEC 39075:2024 §21.2). A list
+/// literal is a "[" where an operand begins. That is after a key word or
+/// word an operand follows, a comparison or arithmetic operator, "(",
+/// ",", ":" or "||". An edge's "[" follows "-", "<-" or "~".
 pub(crate) fn gql_source(text: &str) -> Result<String> {
     let toks = lex(text)?;
     let chars: Vec<char> = text.chars().collect();
@@ -273,13 +270,33 @@ pub(crate) fn gql_source(text: &str) -> Result<String> {
     Ok(out)
 }
 
-/// Whether an operand may begin after the token `t`.
+/// The words of GQL that are no SQL key word and that an operand follows.
+const OPERAND_WORDS: [&str; 2] = ["RETURN", "XOR"];
+
+/// Whether an operand may begin after the token `t`. A "-" is not such a
+/// token, for an edge's "[" follows it.
 fn opens_operand(t: &crate::lexer::Tok) -> bool {
     use crate::lexer::{Tok, delim, kw};
+    const KEY_WORDS: [&str; 9] = [kw::IN, kw::THEN, kw::ELSE, kw::WHEN, kw::AND, kw::OR, kw::NOT, kw::WHERE, kw::CASE];
+    const DELIMITERS: [&str; 13] = [
+        delim::EQUALS,
+        delim::NOT_EQUALS,
+        delim::LESS,
+        delim::GREATER,
+        delim::LESS_OR_EQUAL,
+        delim::GREATER_OR_EQUAL,
+        delim::PLUS,
+        delim::ASTERISK,
+        delim::SOLIDUS,
+        delim::LEFT_PAREN,
+        delim::COMMA,
+        delim::COLON,
+        delim::CONCATENATION,
+    ];
     match t {
-        Tok::KeyWord(k) => *k == kw::IN,
-        Tok::Identifier(w) => w == "RETURN",
-        Tok::Delimiter(d) => [delim::EQUALS, delim::LEFT_PAREN, delim::COMMA, delim::CONCATENATION, delim::NOT_EQUALS].contains(d),
+        Tok::KeyWord(k) => KEY_WORDS.contains(k),
+        Tok::Identifier(w) => OPERAND_WORDS.contains(&w.as_str()),
+        Tok::Delimiter(d) => DELIMITERS.contains(d),
         Tok::ExactNumeric(_)
         | Tok::ApproximateNumeric(_)
         | Tok::CharacterString(_)
@@ -290,7 +307,7 @@ fn opens_operand(t: &crate::lexer::Tok) -> bool {
     }
 }
 
-/// \[EXTENSION\] The query of a GQL procedure, lowered to SQL: the text
+/// \[EXTENSION\] The query of a GQL procedure, lowered to SQL as the text
 /// of a `<query expression>` and the variables of its columns.
 ///
 /// # Errors

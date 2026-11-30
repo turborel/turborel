@@ -1,3 +1,5 @@
+//! Unit tests of the large object kinds (`value/types/lob.rs`).
+
 use super::*;
 use crate::value::Decimal;
 use crate::value::lob::fixtures::{chunked_by, octets_by, text};
@@ -29,10 +31,10 @@ fn state<T: std::fmt::Debug>(r: Result<T>) -> String {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.1, §4.3.2, §4.4.2] the
-/// names, designators and descriptors of the large object types: a
-/// character one of characters or octets, four octets to a character, and
-/// collated; a binary one of octets; each comparable with strings of its
-/// family alone.
+/// names, designators and descriptors of the large object types. A
+/// character one is of characters or octets, four octets to a character,
+/// and collated. A binary one is of octets. Each is comparable with
+/// strings of its family alone.
 #[test]
 fn names_designators_and_descriptors() {
     assert_eq!(CLOB.written(&clob(10, CharUnits::Characters)), "CHARACTER LARGE OBJECT(10)");
@@ -55,7 +57,7 @@ fn names_designators_and_descriptors() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.3.4, §4.4.2] values held
 /// inline compare as strings of their family do, a character string with a
-/// character large object padded with spaces; a large object kept in
+/// character large object padded with spaces. A large object kept in
 /// chunks, a value of another family or octets not UTF-8 compare with
 /// nothing here, as the executor reads them.
 #[test]
@@ -74,10 +76,10 @@ fn compared_when_held_inline() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.2 GR3e, GR3b xii] store
-/// assignment to a large object: one within its length as it is; spaces or
-/// X'00' past it cut; any other past it refused, 22001, of a character one
-/// counted in characters or in octets, kept inline or in chunks; a value of
-/// another family refused, 22005.
+/// assignment to a large object. One within its length is as it is. Spaces
+/// or X'00' past it are cut. Any other past it is refused, 22001, of a
+/// character one counted in characters or in octets, kept inline or in
+/// chunks. A value of another family is refused, 22005.
 #[test]
 fn assigned_within_the_length() {
     let t = clob(4, CharUnits::Characters);
@@ -98,11 +100,11 @@ fn assigned_within_the_length() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.13 GR12, GR13b, SR7, SR8]
-/// CAST to a large object: null to null; a string of its family cut, with
-/// 01004 if other than spaces of a character one, or any octet of a binary
-/// one, was cut; a number, truth value, datetime or interval to a character
-/// one as its literal; to a binary one, or another value to either,
-/// refused, 22005.
+/// CAST to a large object. Null goes to null. A string of its family is
+/// cut, with 01004 if other than spaces of a character one, or any octet of
+/// a binary one, was cut. A number, truth value, datetime or interval goes
+/// to a character one as its literal. To a binary one, or another value to
+/// either, is refused, 22005.
 #[test]
 fn cast_to_a_large_object() {
     let t = clob(3, CharUnits::Characters);
@@ -125,7 +127,7 @@ fn cast_to_a_large_object() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §5.3] the literal of a large
 /// object held inline, a character one's quotes doubled, a binary one in
-/// hex; of one kept in chunks, its text alone.
+/// hex. Of one kept in chunks, its text alone.
 #[test]
 fn literals_of_values_held_inline() {
     assert_eq!(CLOB.literal(&Value::Lob(Lob::of_text("it's"))), "'it''s'");
@@ -136,12 +138,11 @@ fn literals_of_values_held_inline() {
     assert_eq!(BLOB.literal(&n(1)), "1", "not a large object");
 }
 
-/// Verifies: [DESIGN] RULES.md D79: a large object's value, record and
-/// parameter bytes read back: held inline, by the id its table keeps it by,
-/// as a whole slice of a kept source, and as no octets if neither; a
-/// record of a value not a large object of the type refused; bytes of an
-/// unknown form, or octets not UTF-8 of a character one, malformed; no
-/// key of any large object, and no anchor.
+/// Verifies: [DESIGN] RULES.md D79. A large object's value, record and
+/// parameter bytes read back. They do so held inline, by the id its table
+/// keeps it by, and as a whole slice of a kept source. A record of a value
+/// not a large object of the type is refused. No large object has a key or
+/// an anchor.
 #[test]
 fn value_and_record_bytes_read_back() {
     let t = clob(9, CharUnits::Octets);
@@ -158,28 +159,40 @@ fn value_and_record_bytes_read_back() {
     assert!(matches!(read.parts(), [Part::Reference(7)]) && read.octets() == 300);
     assert!(BLOB.encode_record(&inline, &blob(4)).is_err(), "a character large object");
     assert!(BLOB.encode_record(&n(1), &blob(4)).is_err(), "a number");
-    let mut none = Vec::new();
-    put_lob(&n(1), &mut none);
-    put_lob(&Value::Lob(chunked_by("abcd", 2)), &mut none);
-    let mut r = Reader::new(&none, "none");
-    assert_eq!(octets_of(&read_lob(&mut r, LobKind::Character).unwrap()), b"");
-    assert_eq!(octets_of(&read_lob(&mut r, LobKind::Character).unwrap()), b"", "a source no table keeps");
-    assert!(read_lob(&mut Reader::new(&[9], "tag"), LobKind::Binary).is_err(), "no such form");
-    let mut bad = Vec::new();
-    put_lob(&Value::Lob(Lob::of_octets(&[0xFF])), &mut bad);
-    assert!(read_lob(&mut Reader::new(&bad, "utf-8"), LobKind::Character).is_err(), "not UTF-8");
-    assert!(CLOB.decode_record(&bad, &t).is_none());
     assert!(CLOB.encode_key(&inline, &t, &mut Vec::new()).is_err());
     assert!(CLOB.decode_key(&mut &b""[..], &t).is_err());
     assert!(CLOB.anchor(&inline, &t).is_none());
 }
 
+/// Verifies: [DESIGN] RULES.md D79. A large object of neither form, or a
+/// value not a large object, is refused as a record, and its value is
+/// written as no octets. It is a regression test, because such a record
+/// was once written as no octets, silently. Bytes of an unknown form, or
+/// octets not UTF-8 of a character one, are malformed.
+#[test]
+fn bytes_of_no_form_are_refused() {
+    let t = clob(9, CharUnits::Octets);
+    let mut none = Vec::new();
+    let chunked = Value::Lob(chunked_by("abcd", 2));
+    assert_eq!(put_lob(&n(1), &mut none).unwrap_err().code, Code::Api, "not a large object");
+    assert_eq!(put_lob(&chunked, &mut none).unwrap_err().code, Code::Api, "a source no table keeps");
+    assert!(none.is_empty() && CLOB.encode_record(&chunked, &t).is_err(), "nothing written, no record");
+    CLOB.put_value(&chunked, &mut none);
+    let mut r = Reader::new(&none, "none");
+    assert_eq!(octets_of(&read_lob(&mut r, LobKind::Character).unwrap()), b"", "a value of it written as no octets");
+    assert!(read_lob(&mut Reader::new(&[9], "tag"), LobKind::Binary).is_err(), "no such form");
+    let mut bad = Vec::new();
+    put_lob(&Value::Lob(Lob::of_octets(&[0xFF])), &mut bad).unwrap();
+    assert!(read_lob(&mut Reader::new(&bad, "utf-8"), LobKind::Character).is_err(), "not UTF-8");
+    assert!(CLOB.decode_record(&bad, &t).is_none());
+}
+
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.13 GR11d, GR12d; §9.2
 /// GR3b ix 2, GR3b xii 2, GR3e ii] a large object lowered to a string of
-/// its family: cut by CAST with 01004, or refused by assignment, 22001, to
-/// a fixed or varying string of each family; a character one counted in
-/// octets keeps whole characters; to a type of another kind, CAST takes
-/// its text past spaces and assignment refuses it; to an array, none.
+/// its family is cut by CAST with 01004, or refused by assignment, 22001,
+/// to a fixed or varying string of each family. A character one counted in
+/// octets keeps whole characters. To a type of another kind, CAST takes its
+/// text past spaces and assignment refuses it. To an array, there is none.
 #[test]
 fn lowered_to_strings() {
     let cast = |l: Lob, t: &DataType| {
@@ -206,8 +219,8 @@ fn lowered_to_strings() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.13 GR6b, GR8b, §5.3] a
 /// character large object cast to a type of another kind is trimmed of its
 /// spaces, read from each end a chunk at a time, across chunks of spaces
-/// alone; all spaces, it is empty; longer than the longest character
-/// string past its spaces, it is no literal, 22018.
+/// alone. All spaces, it is empty. Longer than the longest character string
+/// past its spaces, it is no literal, 22018.
 #[test]
 fn trimmed_for_cast_to_another_kind() {
     let spaced = chunked_by(&format!("{}x y{}", " ".repeat(10), " ".repeat(10)), 4);
@@ -223,9 +236,9 @@ fn trimmed_for_cast_to_another_kind() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3, §4.4] a value of each
-/// type is a large object of its family alone: a character string of a
-/// character one, a binary string of a binary one, a large object of its
-/// kind; of any other value, none.
+/// type is a large object of its family alone. A character string is one of
+/// a character one, a binary string of a binary one, and a large object of
+/// its kind. Of any other value, there is none.
 #[test]
 fn values_of_each_family() {
     assert!(as_lob(&Value::Char("a".into()), LobKind::Character).is_some());

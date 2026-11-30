@@ -1,8 +1,9 @@
 //! Unit tests of the Format and the catalog-free Syntax Rules of the
 //! `<SQL-invoked routine>` [ISO/IEC 9075-2:2023 §11.60], the `<specific
 //! routine designator>` [§10.6], the `<call statement>` [§16.1] and the
-//! `<return statement>` [§16.2]: each form read, SQL parameter references
-//! as targets [§6.6 SR16], and each refusal with its code.
+//! `<return statement>` [§16.2]. Each form is read, SQL parameter
+//! references are read as targets [§6.6 SR16], and each refusal has its
+//! code.
 
 use super::*;
 use crate::ast::{
@@ -10,8 +11,8 @@ use crate::ast::{
     RoutineType, SchemaStatement, SqlArgument,
 };
 
-/// `text`, parsed by `parser` as one statement: its routine definition and
-/// the statement's text, if it is one.
+/// `text`, parsed by `parser` as one statement. It gives its routine
+/// definition and the statement's text, if it is one.
 fn parsed_by(parser: Result<Parser>, text: &str) -> Result<(RoutineDefinition, String)> {
     let statement = parser?.sql_statement()?;
     let SqlStatement::Schema { statement: SchemaStatement::Routine(definition), text: written } = statement else {
@@ -76,8 +77,8 @@ fn body(text: &str) -> SqlStatement {
     routine(text).body.statement().cloned().expect("an SQL routine body")
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60] a `<schema procedure>` is read:
-/// its name, each `<parameter mode>` written or not, no `<returns
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60] a `<schema procedure>` is read.
+/// So are its name, each `<parameter mode>` written or not, no `<returns
 /// clause>`, its `<SQL-data access indication>`, the implicit NOT
 /// DETERMINISTIC [SR9e] and its body, with the definition's and the
 /// body's text.
@@ -100,8 +101,8 @@ fn procedure_is_read_11_60() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60, §16.2] a `<schema function>` is
-/// read: its `<returns data type>`, each characteristic in any order, and
-/// a RETURN body, of a value or NULL [§16.2 SR2].
+/// read. So are its `<returns data type>`, each characteristic in any
+/// order, and a RETURN body, of a value or NULL [§16.2 SR2].
 #[test]
 fn function_is_read_11_60() {
     let text = "CREATE FUNCTION F (X INT) RETURNS INT DETERMINISTIC CONTAINS SQL RETURNS NULL ON NULL INPUT SPECIFIC S.F1 LANGUAGE SQL \
@@ -191,9 +192,8 @@ fn sql_routine_characteristics_11_60() {
 /// function has no `<returned result sets characteristic>` and no
 /// `<savepoint level indication>`, a procedure no `<null-call clause>`,
 /// and NEW SAVEPOINT LEVEL needs MODIFIES SQL DATA. MC/DC of `new &&
-/// !modifies`: NEW with READS refused, NEW with MODIFIES taken and kept
-/// (Feature T272, no longer refused by CR31), OLD with READS taken, OLD
-/// implicit.
+/// !modifies`. NEW with READS is refused, NEW with MODIFIES taken and kept
+/// (Feature T272), OLD with READS taken, and OLD implicit.
 #[test]
 fn characteristics_fit_the_routine_11_60() {
     refused_by("CREATE FUNCTION F () RETURNS INT CONTAINS SQL DYNAMIC RESULT SETS 0 RETURN 1", "ISO/IEC 9075-2:2023 §11.60 SR9c");
@@ -207,9 +207,9 @@ fn characteristics_fit_the_routine_11_60() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60 SR13, SR14, SR15, SR16a] a
 /// function's parameters have no mode, an SQL routine's are named, no two
-/// alike, and none of a ROW type. MC/DC of `named && duplicate`: two
-/// unnamed parameters are SR14's, two named alike SR15's, two named apart
-/// taken.
+/// alike, and none of a ROW type. MC/DC of `named && duplicate`. Two
+/// unnamed parameters are SR14's, two named alike SR15's, and two named
+/// apart are taken.
 #[test]
 fn parameters_follow_the_rules_11_60() {
     for mode in ["IN", "OUT", "INOUT"] {
@@ -253,8 +253,8 @@ fn external_routine_is_not_supported_11_60() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60 CR1, CR5, CR24, CR25,
 /// CR34, SR4b, SR9r] the features of routines Turborel does not support
-/// are valid SQL refused with SQLCODE -900: a monomorphic table function
-/// among them, which needs Feature T326.
+/// are valid SQL refused with SQLCODE -900. A monomorphic table function
+/// is among them, which needs Feature T326.
 #[test]
 fn routine_features_are_not_supported_11_60() {
     let rule = |r: &str| format!("ISO/IEC 9075-2:2023 §11.60 {r}");
@@ -271,8 +271,8 @@ fn routine_features_are_not_supported_11_60() {
 /// generic table or descriptor parameter belongs to a polymorphic table
 /// function alone, a `<polymorphic table function body>` too, which such a
 /// function has and no `<dispatch clause>` before it, each SQLCODE -103.
-/// MC/DC of the disjunctions that find them: TABLE and DESCRIPTOR as a
-/// parameter type, and each word that begins a body, alone true.
+/// MC/DC of the disjunctions that find them. TABLE and DESCRIPTOR as a
+/// parameter type, and each word that begins a body, are each alone true.
 #[test]
 fn polymorphic_table_function_rules_11_60() {
     let rule = |r: &str| format!("ISO/IEC 9075-2:2023 §11.60 {r}");
@@ -287,9 +287,9 @@ fn polymorphic_table_function_rules_11_60() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60] text that breaks the Format is a
-/// syntax error, SQLCODE -102: a function with no `<returns clause>`, a
-/// procedure with one, no parameter list, no body, and a body followed by
-/// more.
+/// syntax error, SQLCODE -102. Such text is a function with no `<returns
+/// clause>`, a procedure with one, no parameter list, no body, and a body
+/// followed by more.
 #[test]
 fn format_errors_are_syntax_errors_11_60() {
     syntax_error("CREATE FUNCTION F () CONTAINS SQL RETURN 1");
@@ -300,7 +300,7 @@ fn format_errors_are_syntax_errors_11_60() {
     syntax_error("CREATE PROCEDURE P () READS SQL DELETE FROM T");
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §11.60 SR14] (Features T522 and T523)
+/// Verifies: [ISO/IEC 9075-2:2023 §11.60 SR16e] (Features T522 and T523)
 /// a `<parameter default>` of an IN or INOUT parameter of a procedure, a
 /// value expression or NULL, is read with its text as written; none of
 /// a parameter that has none. Of a parameter of no mode written it is an
@@ -359,8 +359,9 @@ fn body_holds_no_schema_or_cursor_11_60() {
     refused_by(&procedure("UPDATE T SET A = 1 WHERE CURRENT OF C"), "ISO/IEC 9075-2:2023 §14.13 SR1");
 }
 
-/// The position of the element target `t` assigns, as written: a literal
-/// integer's digits, or an SQL parameter's name; empty if none.
+/// The position of the element target `t` assigns, as written. It is a
+/// literal integer's digits, or an SQL parameter's name. It is empty if
+/// none.
 fn element_of(t: &ParameterSpecification) -> String {
     match t.element.as_deref() {
         Some(ElementPosition::Literal(Literal::Exact(d))) => d.units.to_string(),
@@ -389,8 +390,8 @@ fn an_element_is_a_target_6_4() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.6 SR9a ii 1 C, SR16] a target in a
 /// body is an SQL parameter reference, `P` or `R`.`P`, in SELECT INTO
 /// and GET DIAGNOSTICS, marked as such. MC/DC of `qualified || !period`
-/// in `parameter_reference`: `P` (false, true) and `R.P` (true, false)
-/// taken, `Q.P` (false, false) refused.
+/// in `parameter_reference`. `P` (false, true) and `R.P` (true, false) are
+/// taken, and `Q.P` (false, false) is refused.
 #[test]
 fn parameter_is_a_target_6_6() {
     let text = "CREATE PROCEDURE P (OUT A INT, OUT B INT) READS SQL DATA SELECT X, Y INTO A, P.B FROM T";
@@ -411,8 +412,8 @@ fn parameter_is_a_target_6_6() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §16.1, §10.4] CALL reads its routine's
-/// name and each `<SQL argument>`: a value expression, DEFAULT or NULL,
-/// each where it is written, or none.
+/// name and each `<SQL argument>`. An argument is a value expression,
+/// DEFAULT or NULL, each where it is written, or there is none.
 #[test]
 fn call_is_read_16_1() {
     let text = "CALL S.P (1, DEFAULT, NULL, A + 1)";
@@ -453,7 +454,8 @@ fn call_features_are_not_supported_10_4() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §16.2 SR1] RETURN is in the body of a
-/// function alone: not a statement on its own, nor a procedure's body.
+/// function alone. It is not a statement on its own, nor in a procedure's
+/// body.
 #[test]
 fn return_is_in_a_function_alone_16_2() {
     let rule = "ISO/IEC 9075-2:2023 §16.2 SR1";
@@ -463,7 +465,7 @@ fn return_is_in_a_function_alone_16_2() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.6, §11.62] DROP takes a `<specific
-/// routine designator>`: of each `<routine type>`, by SPECIFIC and a
+/// routine designator>`. It is of each `<routine type>`, by SPECIFIC and a
 /// `<specific name>`, or by a name and a `<data type list>` if written,
 /// empty too.
 #[test]
@@ -509,4 +511,22 @@ fn designator_refusals_10_6() {
     assert_eq!((e.code, e.rule.as_deref()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §10.6 SR3a")));
     assert_eq!(statement("DROP SPECIFIC FUNCTION F (INT) CASCADE").unwrap_err().code, Code::Syntax);
     assert_eq!(statement("DROP SPECIFIC F CASCADE").unwrap_err().code, Code::Syntax);
+}
+
+/// Verifies: [ISO/IEC 9075-2:2023 §14.5, §20.20] A FETCH is of a PTF
+/// cursor if PTF begins its cursor's name, whatever number of tokens the
+/// value of its `<fetch orientation>` takes. A regression test, as a name
+/// more than four tokens after FETCH, after ABSOLUTE -1 FROM or RELATIVE :N
+/// FROM, was once not seen.
+#[test]
+fn a_ptf_fetch_is_seen_after_any_orientation_20_20() {
+    let seen = |text: &str| Parser::new(text).unwrap_or_else(|e| panic!("{text}: {e:?}")).at_ptf_fetch();
+    for text in
+        ["FETCH PTF CU INTO K", "FETCH FROM PTF CU INTO K", "FETCH ABSOLUTE -1 FROM PTF CU INTO K", "FETCH RELATIVE :N FROM PTF CU INTO K"]
+    {
+        assert!(seen(text), "{text}");
+    }
+    for text in ["FETCH CU INTO K", "FETCH NEXT FROM CU INTO K", "FETCH ABSOLUTE -1 FROM CU INTO PTF", "OPEN PTF CU"] {
+        assert!(!seen(text), "{text}");
+    }
 }

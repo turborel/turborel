@@ -1,3 +1,5 @@
+//! Unit tests of the exact numeric kind (`value/types/exact.rs`).
+
 use super::*;
 
 /// DECIMAL(`precision`, `scale`).
@@ -13,7 +15,7 @@ fn units(v: &Value) -> Option<(i128, u32)> {
 /// 10^38 - 1, the greatest units of 38 digits.
 const MOST: i128 = 99_999_999_999_999_999_999_999_999_999_999_999_999;
 
-/// Verifies: [DESIGN] RULES.md D698: a type of up to 18 digits is kept in
+/// Verifies: [DESIGN] RULES.md D698. A type of up to 18 digits is kept in
 /// 8 bytes, a wider one in 16, and either reads back what it wrote, a
 /// value of a smaller scale at the type's; a narrow type refuses a value
 /// past 64 bits.
@@ -35,7 +37,7 @@ fn wide_types_keep_16_bytes() {
     assert!(EXACT.encode_record(&past, &wide).is_ok());
 }
 
-/// Verifies: [DESIGN] RULES.md D698: the keys of a wide type order as
+/// Verifies: [DESIGN] RULES.md D698. The keys of a wide type order as
 /// its values do, negative ones first, and read back their values.
 #[test]
 fn wide_keys_order_as_values() {
@@ -57,7 +59,7 @@ fn wide_keys_order_as_values() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D698: a wide column's anchor is the value
+/// Verifies: [DESIGN] RULES.md D698. A wide column's anchor is the value
 /// rounded down at its scale in 128 bits, exact only of a value of the
 /// scale; a narrow one's is clamped to 64 bits.
 #[test]

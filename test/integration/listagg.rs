@@ -214,8 +214,9 @@ fn refused(a: &Session, sql: &str, rule: &str) -> (Code, bool) {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 F, SR11a, SR11e,
-/// SR11g, §9.14 SR3] LISTAGG of a value not a character string, with a set
-/// function or a subquery in its value or a key, with a key of an array,
+/// SR11g, §9.14 SR3, §9.12 SR3] LISTAGG of a value not a character string,
+/// with a set function or a subquery in its value or a key, with a key of
+/// an array, DISTINCT of a large object (a regression test, once taken),
 /// with a separator or filler longer than its result, is SQLCODE -103;
 /// without WITHIN GROUP, or with a separator not a literal, -102.
 #[test]
@@ -228,6 +229,7 @@ fn listagg_misused_is_refused_10_9() {
         ("SELECT LISTAGG(NAME, ',') WITHIN GROUP (ORDER BY COUNT(*)) FROM W".to_owned(), Code::SyntaxRule, "§10.9 SR11a"),
         (format!("SELECT LISTAGG(NAME || (SELECT MAX(NAME) FROM E), ',') {within} FROM W"), Code::SyntaxRule, "§10.9 SR11a"),
         ("SELECT LISTAGG(NAME, ',') WITHIN GROUP (ORDER BY ARRAY[K]) FROM W".to_owned(), Code::SyntaxRule, "§9.14 SR3"),
+        (format!("SELECT LISTAGG(DISTINCT CAST(NAME AS CLOB(10)), ',') {within} FROM W"), Code::SyntaxRule, "§9.12 SR3"),
         (format!("SELECT LISTAGG(NAME, '{}') {within} FROM W", ",".repeat(32768)), Code::SyntaxRule, "§10.9 SR11e"),
         (
             format!("SELECT LISTAGG(NAME, ',' ON OVERFLOW TRUNCATE '{}' WITH COUNT) {within} FROM W", ".".repeat(32768)),

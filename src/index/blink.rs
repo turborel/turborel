@@ -101,6 +101,20 @@ impl BTreeMethod {
 }
 
 impl IndexMethod for BTreeMethod {
+    /// Of expressions too, each key part's value encoded as a column's is
+    /// (RULES.md D92).
+    fn keys_expressions(&self) -> bool {
+        true
+    }
+    /// Of a null too, not a constraint's, so a probe of its first columns
+    /// finds the rows of a null in the others (RULES.md D403).
+    fn holds_nulls(&self, _columns: usize) -> bool {
+        true
+    }
+    /// Of a temporary table's instance too, in its pages (`index/temporary.rs`).
+    fn temporary_indexes(&self) -> Option<&dyn crate::index::TemporaryIndexes> {
+        Some(self)
+    }
     fn name(&self) -> &'static str {
         BTREE_METHOD
     }

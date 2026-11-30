@@ -1,6 +1,6 @@
-//! \[EXTENSION\] [ISO/IEC 9075-2:2023 §4.3.6] Collations (RULES.md D60): how
-//! character strings compare, each collation a way of turning a string into
-//! a sort key, bytes that compare as the strings do.
+//! \[EXTENSION\] [ISO/IEC 9075-2:2023 §4.3.6] Collations (RULES.md D60). A
+//! collation says how character strings compare. Each turns a string into a
+//! sort key, bytes that compare as the strings do.
 //!
 //! A collation of the default behaviour (`CollationRef::is_default`) makes
 //! no sort key: its comparisons stay bare, and `value/comparison.rs` judges
@@ -62,8 +62,7 @@ pub enum Pad {
 }
 
 /// \[EXTENSION\] A collation's behaviour, the extension point of RULES.md
-/// D60. Its contract, checked for each built-in by the tests of this
-/// module:
+/// D60. The tests of this module check its contract for each built-in.
 ///
 /// * `sort_key` is a pure function of its arguments, and `version` changes
 ///   whenever it would give any string another key;
@@ -96,14 +95,14 @@ pub trait Collation: Send + Sync {
     fn fold(&self, c: char) -> Option<char>;
     /// Whether `c` alone has a first-level weight its keys hold.
     fn weighs(&self, c: char) -> bool;
-    /// The levels its comparisons have: one of a collation whose strings
-    /// compare one character at a time.
+    /// The levels its comparisons have. A collation whose strings compare
+    /// one character at a time has one.
     fn levels(&self) -> usize {
         1
     }
     /// The weights of `text` at `level`, from 1, under PAD NONE, added to
-    /// `out`, as bytes compared for equality alone: of a collation whose
-    /// strings compare one character at a time, each character folded.
+    /// `out`, as bytes compared for equality alone. A collation whose
+    /// strings compare one character at a time gives each character folded.
     fn level_weights(&self, text: &str, level: usize, out: &mut Vec<u8>) {
         if level == 1 {
             let mut buffer = [0; 4];
@@ -113,23 +112,24 @@ pub trait Collation: Send + Sync {
         }
     }
     /// The last octet of `text` it may be cut at, so the weights of the
-    /// pieces are those of the whole however it goes on: anywhere, of a
-    /// collation whose strings compare one character at a time; none if
-    /// nowhere, as of one that does not say.
+    /// pieces are those of the whole however it goes on. A collation whose
+    /// strings compare one character at a time may be cut anywhere. None
+    /// means nowhere, as for one that does not say.
     fn safe_cut(&self, text: &str) -> Option<usize> {
         self.fold('a').map(|_| text.len())
     }
     /// The collation units of `text` [XQueryFO §7.5], in order, each its
     /// weights at each of its `levels`, which, joined, are the
-    /// `level_weights` of `text`: of a collation whose strings compare one
-    /// character at a time, each character, its fold its weight; none if
-    /// it splits no string into units, as of one that does not say.
+    /// `level_weights` of `text`. A collation whose strings compare one
+    /// character at a time makes each character a unit, its fold its
+    /// weight. None means it splits no string into units, as for one that
+    /// does not say.
     fn units(&self, text: &str) -> Option<Vec<Unit>> {
         text.chars().enumerate().map(|(start, c)| Some(Unit { start, weights: vec![self.fold(c)?.to_string().into_bytes()] })).collect()
     }
     /// \[DESIGN\] The sort keys of `texts` under `pad`, together: one
     /// round trip of a plug-in's collation for a batch of strings (RULES.md
-    /// D221). Default: `sort_key` of each.
+    /// D221). By default, the `sort_key` of each.
     ///
     /// # Errors
     ///
@@ -145,15 +145,16 @@ pub trait Collation: Send + Sync {
             .collect())
     }
     /// \[DESIGN\] Whether `sort_keys` is worth calling with many strings
-    /// at once, as a plug-in's is. Default: no.
+    /// at once, as a plug-in's is. By default, no.
     fn batches(&self) -> bool {
         false
     }
 }
 
 /// \[EXTENSION\] That `c` compares strings as LIKE, TRIM, XQuery and an
-/// index ask, a character or a key at a time, perhaps under a lock: not a
-/// plug-in's, whose keys are calls made a batch at a time (RULES.md D221).
+/// index ask, a character or a key at a time, perhaps under a lock. A
+/// plug-in's collation cannot, because its keys are calls made a batch at
+/// a time (RULES.md D221).
 ///
 /// # Errors
 ///
@@ -169,8 +170,8 @@ pub fn character_wise(c: &CollationRef, what: &str) -> crate::error::Result<()> 
     Err(crate::error::SqlError::new(crate::error::Code::SyntaxRule, message))
 }
 
-/// \[EXTENSION\] The most characters one element of a key is made of: the
-/// longest string a tailoring names, an emoji sequence of eight.
+/// \[EXTENSION\] The most characters one element of a key is made of. It
+/// is the longest string a tailoring names, an emoji sequence of eight.
 pub const MOST_CONTRACTED: usize = 8;
 
 /// A collation and its pad characteristic [ISO/IEC 9075-2:2023 §11.43 GR5].
@@ -190,25 +191,26 @@ impl CollationRef {
     }
 
     /// [ISO/IEC 9075-2:2023 §4.3.2] Whether it orders strings as their
-    /// octets order, a prefix the less: `UCS_BASIC` or `SQL_TEXT` with NO
-    /// PAD, whose sort key is the text itself. Its comparisons are made of
+    /// octets order, a prefix the less. It is `UCS_BASIC` or `SQL_TEXT`
+    /// with NO PAD, whose sort key is the text itself. Its comparisons are made of
     /// the strings in place, no key built (RULES.md D1183).
     pub fn is_octets(&self) -> bool {
         self.pad == Pad::None && self.is_scalar()
     }
 
     /// Whether it compares each character as itself, by its Unicode scalar
-    /// value: `UCS_BASIC` or `SQL_TEXT`, of either pad characteristic. LIKE
+    /// value, as `UCS_BASIC` and `SQL_TEXT` do under either pad
+    /// characteristic. LIKE
     /// under it, which never pads [ISO/IEC 9075-2:2023 §8.5 SR3d], is LIKE
     /// of the strings as they are.
     pub fn is_scalar(&self) -> bool {
         matches!(self.collation.name(), UCS_BASIC | SQL_TEXT)
     }
 
-    /// Whether it behaves as `other`: an index of the one serves the other.
+    /// Whether it behaves as `other`, so an index of the one serves the
+    /// other.
     pub fn behaves_as(&self, other: &CollationRef) -> bool {
-        let scalar = |c: &CollationRef| matches!(c.collation.name(), UCS_BASIC | SQL_TEXT);
-        self.pad == other.pad && (self.collation.name() == other.collation.name() || (scalar(self) && scalar(other)))
+        self.pad == other.pad && (self.collation.name() == other.collation.name() || (self.is_scalar() && other.is_scalar()))
     }
 
     /// `v`'s sort key, as a binary string; a null stays null, and anything

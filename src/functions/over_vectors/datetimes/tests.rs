@@ -1,6 +1,6 @@
 //! Unit tests of the bodies over vectors of the functions of datetimes
-//! (`datetimes.rs`, RULES.md D1320): each field and each cast of a vector
-//! against `Datetime::field` and `cast_at` of each of its values, over
+//! (`datetimes.rs`, RULES.md D1320). They check each field and each cast
+//! of a vector against `Datetime::field` and `cast_at` of each of its values, over
 //! the edges of the types and a spread of a fixed seed. No datetime holds
 //! a leap second (`value/datetime.rs`), so none is among them.
 
@@ -13,13 +13,13 @@ use crate::value::{DataType, Value};
 const DAY: i64 = MICROS_PER_DAY;
 const HOUR: i64 = MICROS_PER_HOUR;
 
-/// The displacements vectors carry: none, a minute either side, hours,
-/// half hours, the least and the greatest a session takes, and the least
-/// and the greatest 16 bits hold.
+/// The displacements vectors carry. They are none, a minute either side,
+/// hours, half hours, the least and the greatest a session takes, and the
+/// least and the greatest 16 bits hold.
 const ZONES: [i16; 11] = [0, 1, -1, 60, -61, 330, -210, MIN_DISPLACEMENT, MAX_DISPLACEMENT, i16::MIN, i16::MAX];
 
-/// The datetime types vectors are of and are cast to: fields, precision,
-/// and whether WITH TIME ZONE.
+/// The datetime types vectors are of and are cast to, each its fields, its
+/// precision and whether it is WITH TIME ZONE.
 const SHAPES: [(Moment, u32, bool); 7] = [
     (Moment::Date, 0, false),
     (Moment::Time, 0, false),
@@ -40,8 +40,8 @@ fn moved(micros: i64, by: i64) -> i64 {
     micros.checked_add(by).unwrap()
 }
 
-/// Microseconds at the edges of the words and of the types: the first
-/// instant and the one before it, the ends of a minute, an hour and a day
+/// Microseconds at the edges of the words and of the types. They are the
+/// first instant and the one before it, the ends of a minute, an hour and a day
 /// either side of 0, the last date and instant of 9999 and the ones past
 /// them, the least and the greatest 64 bits hold.
 const EDGES: [i64; 26] = [
@@ -76,10 +76,10 @@ const EDGES: [i64; 26] = [
 /// An afternoon's time of day, a microsecond before its minute ends.
 const AFTERNOON: i64 = 13 * HOUR + 47 * MICROS_PER_MINUTE + 59_999_999;
 
-/// The edges; then the microsecond before, the midnight, the microsecond
+/// The edges, and then the microsecond before, the midnight, the microsecond
 /// after and an afternoon of the epoch of 1970, the leap day of 2000 and
 /// the day after it, the day 1900 has no leap day before, a century's
-/// first day, and the first days of the years 0002 and 9999; then a
+/// first day, and the first days of the years 0002 and 9999. Last is a
 /// spread from two days before the first instant to two days past the
 /// last.
 fn instants() -> Vec<i64> {
@@ -99,9 +99,9 @@ fn instants() -> Vec<i64> {
     all
 }
 
-/// Vectors of `shape` of the instants, `rows` of them each: with no
-/// displacements, and with each of them in turn; without nulls, and with
-/// every third row null.
+/// Vectors of `shape` of the instants, `rows` of them each. Some have no
+/// displacements, and some each of them in turn. Some have no nulls, and
+/// some every third row null.
 fn vectors((moment, precision, in_zone): (Moment, u32, bool), rows: usize) -> Vec<Datetimes> {
     let mut made = Vec::new();
     for (at, chunk) in instants().chunks(rows).enumerate() {
@@ -127,8 +127,8 @@ fn field_of(d: &Datetime, field: ExtractField, unit: i64) -> Option<i64> {
 }
 
 /// How many rows of `vector` hold `field`, SECOND in units of `unit`, each
-/// asserted the field `Datetime::field` gives of its value: none if the
-/// body gives no vector, asserted of a field no value of it has.
+/// asserted the field `Datetime::field` gives of its value. None if the
+/// body gives no vector, which is asserted of a field no value of it has.
 fn compared(vector: &Datetimes, field: ExtractField, unit: i64) -> Option<usize> {
     let Some(made) = fields(vector, field, unit) else {
         assert!((0..vector.len()).all(|n| vector.get(n).is_none_or(|d| field_of(&d, field, unit).is_none())));
@@ -144,12 +144,12 @@ fn compared(vector: &Datetimes, field: ExtractField, unit: i64) -> Option<usize>
     Some(held)
 }
 
-/// Verifies: [DESIGN] RULES.md D1320 [ISO/IEC 9075:1992 §6.6 GR3a]: every
+/// Verifies: [DESIGN] RULES.md D1320 [ISO/IEC 9075:1992 §6.6 GR3a], every
 /// field of a vector of dates, times or timestamps, with displacements or
 /// none and with nulls, is of each row not null the field
-/// `Datetime::field` gives of its value, SECOND at each precision, the
-/// fields of the displacement its hours and minutes of its sign; at the
-/// first instant, the instants before it, the ends of a minute, an hour
+/// `Datetime::field` gives of its value. That holds of SECOND at each
+/// precision, and of the fields of the displacement, its hours and minutes
+/// of its sign. It is checked at the first instant, the instants before it, the ends of a minute, an hour
 /// and a day, leap days, the last instant of 9999 and the ones past it,
 /// and the least and greatest words. A field the type has not gives no
 /// vector, as does a vector with fewer displacements than rows.
@@ -185,9 +185,9 @@ fn type_of((moment, precision, zoned): (Moment, u32, bool)) -> DataType {
     }
 }
 
-/// The sessions casts are made in: UTC at the first instant; a day of
-/// 2026 east of UTC by a half hour; the last instant at the least
-/// displacement; the first day at the greatest.
+/// The sessions casts are made in. They are UTC at the first instant, a
+/// day of 2026 east of UTC by five and a half hours, the last instant at
+/// the least displacement, and the first day at the greatest.
 fn sessions() -> [Now; 4] {
     [
         Now::default(),
@@ -198,13 +198,13 @@ fn sessions() -> [Now; 4] {
 }
 
 /// Verifies: [DESIGN] RULES.md D1320 [ISO/IEC 9075:1992 §6.10 GR9, GR10,
-/// GR11, §6.1 GR5, GR6]: a vector of dates, times or timestamps, with a
+/// GR11, §6.1 GR5, GR6], a vector of dates, times or timestamps, with a
 /// time zone or without, cast to each datetime type in sessions of four
 /// displacements and dates, is of each row the datetime `cast_at` gives
-/// of its value, its instant, its displacement, its precision and whether
-/// it is WITH TIME ZONE, a null of a null; a vector with a row not null
-/// whose cast raises, its year before 0001 or past 9999 in UTC or as
-/// shown, gives none, so the rows raise it; a date to a time and a time
+/// of its value. That is its instant, its displacement, its precision and
+/// whether it is WITH TIME ZONE, and a null of a null. A vector with a row
+/// not null whose cast raises, its year before 0001 or past 9999 in UTC or
+/// as shown, gives none, so the rows raise it. A date to a time and a time
 /// to a date give none. Vectors of one row say so of every edge alone.
 #[test]
 fn a_cast_of_a_vector_is_the_cast_of_each_value() {
@@ -237,7 +237,7 @@ fn a_cast_of_a_vector_is_the_cast_of_each_value() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1320, D1289 [ISO/IEC 9075:1992 §6.1
-/// GR6]: a null's slot holds what the store left there, so a slot past
+/// GR6], a null's slot holds what the store left there, so a slot past
 /// the year 9999 under a null sends no vector to the rows, and the cast
 /// gives the null; the same slot not null gives none.
 #[test]
@@ -256,11 +256,11 @@ fn a_slot_past_the_years_under_a_null_is_not_judged() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1341 [ISO/IEC 9075:1992 §6.10 GR9, GR10,
-/// GR11]: the loop of each rule over a vector gives of every row, a
+/// GR11], the loop of each rule over a vector gives of every row, a
 /// null's slot too, the microseconds and the displacement the cast of
-/// that row alone gives, and says every year is within exactly when
-/// every row's is; of every pair of datetime types a cast takes, to each
-/// precision from none to six digits, in four sessions, over the first
+/// that row alone gives. It says every year is within exactly when every
+/// row's is. That holds of every pair of datetime types a cast takes, to
+/// each precision from none to six digits, in four sessions, over the first
 /// and last instants, the ends of a day and the least and greatest
 /// words. The fraction a precision drops is what is left after the unit
 /// of its last digit.
@@ -288,4 +288,22 @@ fn every_rule_s_loop_casts_a_row_as_the_row_s_cast_does() {
         assert!(instants().into_iter().all(|at| cast.fraction(at) == at.rem_euclid(unit)), "{digits} digits");
     }
     assert!(casts > 500 && rows > 100_000, "{casts} casts, {rows} rows");
+}
+
+/// Verifies: [DESIGN] RULES.md D1341 [ISO/IEC 9075:1992 §6.10 GR10c], a
+/// cast's instant is a row's microseconds in UTC, but where showing them
+/// in the displacement taken saturates the word. There a slot of the
+/// greatest word cast from a timestamp to a time gives the time of day
+/// the cast of its value gives, not that of the word itself.
+#[test]
+fn an_instant_saturates_as_the_cast_of_a_value_does() {
+    assert_eq!([instant(LAST_INSTANT, MAX_DISPLACEMENT), instant(0, MIN_DISPLACEMENT)], [LAST_INSTANT, 0]);
+    assert_eq!(instant(i64::MAX, 330), i64::MAX - shift(330));
+    let now = Now { utc: 0, zone: 330 };
+    let vector = Datetimes::new(vec![i64::MAX], None, (Moment::Timestamp, false, 6), None);
+    let made = cast(&vector, (Moment::Time, 6, false), now).unwrap();
+    let want = cast_at(Value::Datetime(vector.get(0).unwrap()), &DataType::Time { precision: 6, zoned: false }, now).unwrap();
+    let Value::Datetime(want) = want else { panic!("{want:?}") };
+    assert_eq!(made.get(0).unwrap(), want);
+    assert_ne!(want.utc, floor_rem(i64::MAX, MICROS_PER_DAY));
 }

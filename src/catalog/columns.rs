@@ -1,7 +1,8 @@
-//! A column's description: its name, data type, nullability, default,
-//! domain and collation; and of an identity column [ISO/IEC 9075-2:2023
-//! §4.17.12], a generated column [§4.17.13] or a system-generated or
-//! derived self-referencing column [§4.17.9], how its values are given.
+//! A column's description holds its name, data type, nullability,
+//! default, domain and collation. Of an identity column [ISO/IEC
+//! 9075-2:2023 §4.17.12], a generated column [§4.17.13] or a
+//! system-generated or derived self-referencing column [§4.17.9], it also
+//! holds how its values are given.
 
 use super::{Horizon, Principal, QualifiedName, SequenceDesc};
 use crate::ast::UserFunction;
@@ -47,35 +48,36 @@ pub enum Generated {
     /// [§4.17.13] A generated column's.
     Expression(Generation),
     /// [§4.17.9, §11.3 GR4f iii] A system-generated self-referencing
-    /// column's: the sequence generator of its maximal supertable, which
-    /// each table of the subtable family shares, so no two rows of it get
-    /// one REF value. \[DESIGN\] Named as that table is, as an identity
+    /// column's. It holds the sequence generator of its maximal supertable,
+    /// which each table of the subtable family shares, so no two rows of it
+    /// get one REF value. \[DESIGN\] Named as that table is, as an identity
     /// column's is (RULES.md D63), and never restarted.
     SystemReference(SequenceDesc),
     /// [§11.4 GR5g, GR5h, GR5i] A system-time period start column's, or
-    /// end column's if `end`: transaction timestamps always generated.
+    /// end column's if `end`. Its values are transaction timestamps, always
+    /// generated.
     SystemTime {
         /// The end column, rather than the start.
         end: bool,
     },
-    /// [§4.17.9, §11.3 GR4f iv] A derived self-referencing column's: the
-    /// names of the derivational attributes its values are derived from
-    /// [§14.11 GR7d ii].
+    /// [§4.17.9, §11.3 GR4f iv] A derived self-referencing column's. It
+    /// holds the names of the derivational attributes its values are
+    /// derived from [§14.11 GR7d ii].
     DerivedReference(Vec<String>),
-    /// \[EXTENSION\] (§4.2) A pseudo-column of a node or edge table, hidden
-    /// from `*`.
+    /// \[EXTENSION\] A pseudo-column of a node or edge table, hidden from
+    /// `*` (RULES.md D143).
     Graph(super::GraphColumn),
 }
 
 /// [ISO/IEC 9075-2:2023 §4.17.12] What the descriptor of an identity
-/// column holds: whether its values are always generated, or by default,
-/// and its sequence generator \[§11.4 GR4, GR5f\].
+/// column holds. This is whether its values are always generated or by
+/// default, and its sequence generator \[§11.4 GR4, GR5f\].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Identity {
     /// GENERATED ALWAYS, rather than BY DEFAULT.
     pub always: bool,
     /// \[DESIGN\] Its sequence generator, the table's own and in no schema
-    /// (RULES.md D62, D63): its name is the table's, and its counter is
+    /// (RULES.md D62, D63). Its name is the table's, and its counter is
     /// keyed by that name and its epoch, as any generator's is.
     pub sequence: SequenceDesc,
 }
@@ -95,8 +97,8 @@ pub struct Generation {
     /// invocations, fixed as its column was defined (RULES.md D73); of no
     /// table's columns, as it sees its own row alone.
     pub horizon: Horizon,
-    /// \[EXTENSION\] (vector design §12.4 R12.6) ASYNC: a row written is
-    /// given the null value, and the queue after commit its value
+    /// \[EXTENSION\] (vector design §12.4 R12.6) ASYNC. A row written is
+    /// given the null value, and the queue gives its value after commit
     /// (`db/embedding/queue.rs`).
     pub asynchronous: bool,
 }
@@ -122,19 +124,19 @@ pub enum ColumnDefault {
     /// \[GR1c\], of the statement that takes it.
     User(UserFunction),
     /// [ISO/IEC 9075:1992 §6.8] CURRENT_DATE, CURRENT_TIME or
-    /// CURRENT_TIMESTAMP, of `precision`: the instant of the statement that
-    /// takes the default \[GR1d\]; or, local, [ISO/IEC 9075-2:2023 §6.43,
-    /// §11.5 GR2c] LOCALTIME or LOCALTIMESTAMP.
+    /// CURRENT_TIMESTAMP, of `precision`, is the instant of the statement
+    /// that takes the default \[GR1d\]. If local, it is LOCALTIME or
+    /// LOCALTIMESTAMP [ISO/IEC 9075-2:2023 §6.43, §11.5 GR2c].
     Datetime(Moment, u32, bool),
 }
 
 impl ColumnDesc {
-    /// [ISO/IEC 9075:1992 §11.5 GR2] Its default value, for a statement
-    /// `user`'s at `now`, whose instant
-    /// only a datetime default reads: before store assignment pads a
-    /// fixed-length string \[GR1b iii, GR1c ii\]. [ISO/IEC 9075-2:2023
-    /// §11.5 GR3a] Of an identity column or a generated column, the null
-    /// value, its site unassigned until its value is given it.
+    /// [ISO/IEC 9075:1992 §11.5 GR2] Its default value, for a statement of
+    /// `user` at `now`. Only a datetime default reads the instant. The
+    /// value is as it is before store assignment pads a fixed-length
+    /// string \[GR1b iii, GR1c ii\]. [ISO/IEC 9075-2:2023 §11.5 GR3a] Of an
+    /// identity column or a generated column, it is the null value, its
+    /// site unassigned until its value is given it.
     pub fn default_value(&self, user: Principal<'_>, now: Clocked<'_>) -> Value {
         if self.generated.is_some() {
             return Value::Null;
@@ -150,8 +152,9 @@ impl ColumnDesc {
         }
     }
 
-    /// Whether its default, its own or its domain's, is the statement's
-    /// instant: CURRENT_DATE, CURRENT_TIME or CURRENT_TIMESTAMP.
+    /// Whether its default, its own or its domain's, reads the statement's
+    /// instant. CURRENT_DATE, CURRENT_TIME, CURRENT_TIMESTAMP, LOCALTIME
+    /// and LOCALTIMESTAMP do.
     pub fn default_reads_instant(&self) -> bool {
         let of_domain = self.domain.as_ref().and_then(|d| d.default.as_ref());
         self.generated.is_none() && matches!(self.default.as_ref().or(of_domain), Some(ColumnDefault::Datetime(..)))
@@ -163,15 +166,15 @@ impl ColumnDesc {
     }
 
     /// Whether it is a system-generated or a derived self-referencing
-    /// column [ISO/IEC 9075-2:2023 §4.17.9]: one whose values an INSERT
+    /// column [ISO/IEC 9075-2:2023 §4.17.9], whose values an INSERT
     /// generates.
     pub fn generated_reference(&self) -> bool {
         matches!(self.generated, Some(Generated::SystemReference(_) | Generated::DerivedReference(_)))
     }
 
     /// The sequence generator its values are drawn from, of an identity
-    /// column or a system-generated self-referencing column: one whose
-    /// counter is kept (RULES.md D62).
+    /// column or a system-generated self-referencing column. Its counter is
+    /// kept (RULES.md D62).
     pub fn sequence(&self) -> Option<&SequenceDesc> {
         match &self.generated {
             Some(Generated::Identity(identity)) => Some(&identity.sequence),
@@ -181,15 +184,15 @@ impl ColumnDesc {
         }
     }
 
-    /// \[EXTENSION\] Of a pseudo-column of a node or edge table (§4.2),
-    /// which it is.
+    /// \[EXTENSION\] Of a pseudo-column of a node or edge table, which it
+    /// is (RULES.md D143).
     pub fn graph_column(&self) -> Option<&super::GraphColumn> {
         if let Some(Generated::Graph(g)) = &self.generated { Some(g) } else { None }
     }
 
-    /// \[EXTENSION\] Whether it is hidden: a pseudo-column of a node or
-    /// edge table (§4.2), which no `*` gives and no `<insert column list>`
-    /// left out names.
+    /// \[EXTENSION\] Whether it is hidden, as a pseudo-column of a node or
+    /// edge table is (RULES.md D143). No `*` gives it, and leaving out an
+    /// `<insert column list>` does not name it.
     pub fn hidden(&self) -> bool {
         self.graph_column().is_some()
     }
@@ -207,7 +210,7 @@ impl ColumnDesc {
 
     /// [ISO/IEC 9075-2:2023 §14.11 SR13b, §14.15 SR5] Whether it is a
     /// generated column, or an identity column whose values are always
-    /// generated: one no statement gives a value of its own, without
+    /// generated. No statement gives it a value of its own without
     /// OVERRIDING SYSTEM VALUE.
     pub fn always_generated(&self) -> bool {
         match &self.generated {

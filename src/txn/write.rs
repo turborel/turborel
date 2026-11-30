@@ -1,6 +1,7 @@
 //! The row writes of the data-changing statements [X3.135-1986 §8.4, §8.5,
-//! §8.7, §8.11, §8.12]: each changes a row and its index entries together, and
-//! logs what undoes it for the coordinator [X3.135-1986 §4.16, §7.3 GR3b i].
+//! §8.7, §8.11, §8.12]. Each changes a row and its index entries together,
+//! and logs what undoes it for the coordinator [X3.135-1986 §4.16, §7.3
+//! GR3b i].
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -27,7 +28,8 @@ enum Next {
     Wait(TxId),
     /// Tries its write again.
     Again,
-    /// Is refused: the row changed since its snapshot, and it rechecks nothing.
+    /// Is refused. The row changed since its snapshot, and it rechecks
+    /// nothing.
     Refused,
     /// Rechecks its search condition over the row's newest committed
     /// version, of this stamp, none if deleted.
@@ -58,20 +60,21 @@ impl How {
         }
     }
 
-    /// As a write of `writing` is made: a fold told the columns its
-    /// increments add to as a statement that said them (RULES.md D923).
+    /// As a write of `writing` is made. A fold told the columns its
+    /// increments add to is made as a statement that said them (RULES.md
+    /// D923).
     fn told(self, writing: &Writing<'_>) -> How {
         if self == How::Fold && writing.set_columns().is_some() { How::Set } else { self }
     }
 }
 
 impl State {
-    /// [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.11] That a row `write`
-    /// gives `table` holds in each registered geometry column a value of
-    /// the column's system (`geometry::registered`), and \[EXTENSION\] of a
-    /// partition, is one its bounds hold.
+    /// [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.11] Checks that a row
+    /// `write` gives `table` holds in each registered geometry column a
+    /// value of the column's system (`geometry::registered`). \[EXTENSION\]
+    /// Of a partition, it checks the row is one its bounds hold.
     fn check_written(&self, writing: &Writing<'_>, write: &Write<'_>) -> Result<()> {
-        // Nothing is registered beside any table: no row is looked at.
+        // Nothing is registered beside any table, so no row is looked at.
         if !writing.checked {
             return Ok(());
         }
@@ -108,11 +111,11 @@ impl State {
         self.change_row(tx, (writing, id), (Write::Delete, How::Whole), None).map(|_| ())
     }
 
-    /// As `update_row` with `row`, or `delete_row` with none; of a row
+    /// As `update_row` with `row`, or `delete_row` with none. Of a row
     /// another transaction changed after a READ COMMITTED statement's
-    /// snapshot, its version committed then written over instead, as
-    /// `recheck` says (RULES.md D29): the row it replaced, none if it was
-    /// left alone.
+    /// snapshot, the version committed then is written over instead, as
+    /// `recheck` says (RULES.md D29). It returns the row it replaced, or
+    /// none if it was left alone.
     pub(crate) fn rewrite_row(
         &self,
         tx: &Txn,
@@ -153,9 +156,9 @@ impl State {
 
     /// \[DESIGN\] As `rewrite_row_set`, of a statement whose `row` holds
     /// the values of the columns it sets and of those `writing` names
-    /// (`Writing::patched`), every other null (RULES.md D917): the write
-    /// is told the columns set, and keeps every other column of the row
-    /// as its table holds it. A version rechecked is written whole, from
+    /// (`Writing::patched`), every other null (RULES.md D917). The write is
+    /// told the columns set, and keeps every other column of the row as its
+    /// table holds it. A version rechecked is written whole, from
     /// the row its recheck gives.
     pub(crate) fn rewrite_row_patch(
         &self,
@@ -171,21 +174,22 @@ impl State {
     }
 
     /// \[DESIGN\] As `rewrite_row` with `row`, the increments reserved on
-    /// row `id` applied as its transaction commits (RULES.md D452): not
-    /// kept waiting by the reservations of others, whose increments add to
-    /// the same columns as its own and are applied over it.
+    /// row `id` applied as its transaction commits (RULES.md D452). It is
+    /// not kept waiting by the reservations of others, whose increments add
+    /// to the same columns as its own and are applied over it.
     ///
-    /// \[DESIGN\] RULES.md D923: of a `writing` told the columns the
+    /// \[DESIGN\] RULES.md D923. Of a `writing` told the columns the
     /// increments add to, the write is made as `rewrite_row_set`'s is.
     pub(crate) fn fold_row(&self, tx: &Txn, (writing, id): (&Writing<'_>, RowId), row: &Row, recheck: Recheck<'_>) -> Result<Option<Row>> {
         self.change_row(tx, (writing, id), (Write::Update(Cow::Borrowed(row)), How::Fold), Some(recheck))
     }
 
-    /// `write` of row `id`, tried again as long as another transaction's
-    /// change refuses it and LOCKS.WAIT lets it wait: once that
-    /// transaction ends, over the version it committed, if `recheck`
-    /// is given and the transaction reads at a snapshot for each statement
-    /// [ISO/IEC 9075:1992 §4.28]. The row replaced, none if left alone.
+    /// Makes `write` of row `id`, tried again as long as another
+    /// transaction's change refuses it and LOCKS.WAIT lets it wait. Once
+    /// that transaction ends it is tried over the version it committed, if
+    /// `recheck` is given and the transaction reads at a snapshot for each
+    /// statement [ISO/IEC 9075:1992 §4.28]. It returns the row replaced, or
+    /// none if the row was left alone.
     fn change_row(
         &self,
         tx: &Txn,
@@ -196,8 +200,8 @@ impl State {
         let table = writing.table();
         self.check_written(writing, &write)?;
         self.prepare_in(tx, writing)?;
-        // [ISO/IEC 9075-2:2023 §15.14 GR10a] a row of a system-time period
-        // stamped, and of a system-versioned table, kept as it was.
+        // [ISO/IEC 9075-2:2023 §15.14 GR10a] A row of a system-time period
+        // is stamped, and of a system-versioned table is kept as it was.
         let stamp = if writing.stamped { self.stamp_of(tx, table)? } else { None };
         if let (Some(stamp), Write::Update(row)) = (&stamp, &mut write) {
             stamp.put(row.to_mut());
@@ -208,22 +212,23 @@ impl State {
         loop {
             self.keep_written(tx, (table, id), &mut write)?;
             let write_once = || {
-                // After any wait for a lock: a checkpoint never waits on a waiter.
+                // After any wait for a lock, so a checkpoint never waits on a
+                // waiter.
                 let _gate = self.tx.gate.enter();
                 Self::write_once(tx, (writing, id), (&write, stamp.as_ref(), how.told(writing)), seen.as_ref())
             };
-            // [DESIGN] RULES.md D452: not over the columns another
+            // [DESIGN] RULES.md D452. Not over the columns another
             // transaction's increments reserved guard, until it ends.
             let attempt = match Self::unreserved(tx, (writing, id), (&write, how == How::Fold), (&mut turn, write_once))? {
                 Guarded::Written(attempt) => attempt,
                 Guarded::Waited => continue,
             };
-            // The turn is kept until the write is made or given up: a
+            // The turn is kept until the write is made or given up. A
             // write refused once as the waiter's snapshot is past is tried
             // again over the version committed, before the next waiter's.
             let e = match attempt {
                 Ok((old, history)) => {
-                    // [DESIGN] RULES.md D743: the row's line behind it moves here.
+                    // [DESIGN] RULES.md D743. The row's line behind it moves here.
                     super::row_waits::Turn::hand_over(turn.as_ref(), tx, (table, id));
                     return self.written(tx, (old, history), stamp.as_ref()).map(Some);
                 }
@@ -271,7 +276,7 @@ impl State {
         self.keep_lobs(tx, table, Some(id), row.to_mut())
     }
 
-    /// \[DESIGN\] RULES.md D454: what a writer refused at row `id` of
+    /// \[DESIGN\] RULES.md D454. What a writer refused at row `id` of
     /// `table` does next once no transaction is writing the row, waited
     /// for in `turn` (`next_after`). The row is looked at again after each
     /// wait, so a waiter goes from its wait straight to the version
@@ -286,7 +291,7 @@ impl State {
         loop {
             match self.next_after(tx, (table, id), rechecks)? {
                 Next::Wait(writer) => {
-                    // [DESIGN] RULES.md D851: in its turn, overtaken by
+                    // [DESIGN] RULES.md D851. In its turn, overtaken by
                     // a writer that came while it was being woken.
                     *turn = match turn.take() {
                         Some(mine) => tx.overtaken(mine, (table, id), writer)?,
@@ -318,22 +323,22 @@ impl State {
         if committed <= tx.snapshot() {
             return Ok(Next::Again);
         }
-        // [§4.28] Committed since its one snapshot: what it read changed.
-        // [DESIGN] RULES.md D441: whether rechecked or refused, what it
+        // [§4.28] Committed since its one snapshot, so what it read changed.
+        // [DESIGN] RULES.md D441. Whether rechecked or refused, what it
         // tells rests on that commit.
         tx.depend(committed);
         if !rechecks {
             return Ok(Next::Refused);
         }
         let newest = storage.newest(tx.id, id)?;
-        // Changed again as this one looked: the write is tried again.
+        // Changed again as this one looked, so the write is tried again.
         if newest.writer.is_some() || newest.stamp != committed {
             return Ok(Next::Again);
         }
         Ok(Next::Over(committed, newest.row))
     }
 
-    /// `e`, the refusal of a write of row `id` of `table`: a conflict is
+    /// `e`, the refusal of a write of row `id` of `table`. A conflict is
     /// told once the commit it met, if one did, is durable (RULES.md D441).
     fn refused(&self, tx: &Txn, table: &QualifiedName, id: RowId, e: SqlError) -> SqlError {
         if e.code == Code::Conflict
@@ -344,16 +349,17 @@ impl State {
         e
     }
 
-    /// `write` of row `id` once, over the version `seen` if given, with
-    /// its index entries and what undoes it: the row it replaced, and the
-    /// history it is kept in, if `stamp`, of the table's system-time
-    /// period, says it is [ISO/IEC 9075-2:2023 §15.14 GR10a iii].
+    /// Makes `write` of row `id` once, over the version `seen` if given,
+    /// with its index entries and what undoes it. It returns the row it
+    /// replaced, and the history it is kept in if `system`, of the table's
+    /// system-time period, says it is [ISO/IEC 9075-2:2023 §15.14 GR10a
+    /// iii].
     ///
-    /// \[DESIGN\] RULES.md D875: of a statement that said the columns it
+    /// \[DESIGN\] RULES.md D875. Of a statement that said the columns it
     /// sets (`How::set`), the row replaced is read by those `writing`
     /// reads alone where its engine allows (`Writing::sparse`), and its
     /// log record is made of the columns set, never of the row replaced
-    /// whole. D917: one whose row holds those columns alone tells its
+    /// whole. D917. One whose row holds those columns alone tells its
     /// engine so, which keeps every other column as it holds it.
     fn write_once(
         tx: &Txn,
@@ -363,18 +369,18 @@ impl State {
     ) -> Result<(Row, Option<QualifiedName>)> {
         let (table, storage) = (writing.table(), writing.storage);
         let sparse = if how.set() { writing.sparse() } else { None };
-        // RULES.md D917: a row of the columns set alone is written as one,
+        // RULES.md D917. A row of the columns set alone is written as one,
         // and its table gives the row after for its log record, in the
         // image this thread keeps from one update to the next.
-        let mut image = sparse.filter(|_| how == How::Patch).map(|_| IMAGE.take());
-        // Borrowed: the engine encodes it, and the caller keeps it for its
+        let mut image = KeptImage(sparse.filter(|_| how == How::Patch).map(|_| IMAGE.take()));
+        // Borrowed. The engine encodes it, and the caller keeps it for its
         // index entries and its log record, with no copy made (RULES.md D417).
         let new = match write {
             Write::Update(row) => Some(&**row),
             Write::Delete => None,
         };
         // The row replaced, as the write found it, not read before it
-        // (RULES.md D417); of a system-time period, read first, so the
+        // (RULES.md D417). Of a system-time period it is read first, so the
         // period refuses the write before it is made.
         let (old, history) = match (seen, system) {
             (Some((stamp, row)), _) => {
@@ -390,9 +396,9 @@ impl State {
             (None, None) => match sparse {
                 Some(sparse) => {
                     let (set, read) = (sparse.columns(), sparse.read());
-                    let patch = image.as_mut().map(|image| Patch { set: &set, image });
+                    let patch = image.0.as_mut().map(|image| Patch { set: &set, image });
                     let old = storage.replace_set(tx.id, id, new, (patch, &read))?;
-                    Self::imaged(writing, image.as_ref(), new)?;
+                    Self::imaged(writing, image.0.as_ref(), new)?;
                     (old, None)
                 }
                 None => (storage.replace(tx.id, id, new)?, None),
@@ -400,18 +406,15 @@ impl State {
         };
         let set = if how.set() { writing.set_columns() } else { None };
         let logged = match write {
-            Write::Update(row) => Self::updated(tx, (writing, id), (&old, row), (set.as_deref(), image.as_ref())),
+            Write::Update(row) => Self::updated(tx, (writing, id), (&old, row), (set.as_deref(), image.0.as_ref())),
             Write::Delete => Self::deleted(tx, writing, id, &old),
         };
-        if let Some(image) = image {
-            IMAGE.set(image);
-        }
         logged.map(|()| (old, history))
     }
 
-    /// That the table of `writing` gave `image`, if one was asked of it,
-    /// as the image of a row of the width of `new`, the row it patched:
-    /// an engine that took the patch and left its image is refused, not
+    /// Checks that the table of `writing` gave `image`, if one was asked of
+    /// it, as the image of a row of the width of `new`, the row it patched.
+    /// An engine that took the patch and left its image is refused, not
     /// logged as a row of nothing.
     fn imaged(writing: &Writing<'_>, image: Option<&AfterImage>, new: Option<&Row>) -> Result<()> {
         match image.zip(new).filter(|(image, new)| image.parts().1 != new.len()) {
@@ -430,12 +433,12 @@ impl State {
         })
     }
 
-    /// Of row `id` of the table of `writing` made `row` from `old`: what
-    /// undoes it, its log record and its index entries. Of a statement
+    /// Of row `id` of the table of `writing` made `row` from `old`, records
+    /// what undoes it, its log record and its index entries. Of a statement
     /// that said the columns it sets, `set`, `old` may hold the columns
-    /// `writing` reads alone (RULES.md D875): its record is then made of
-    /// the columns set, the bytes a record of the rows whole would be, and
-    /// its index entries are found by `Writing::kept_columns`, which reads
+    /// `writing` reads alone (RULES.md D875). Its record is then made of the
+    /// columns set, the bytes a record of the rows whole would be, and its
+    /// index entries are found by `Writing::kept_columns`, which reads
     /// no column the statement does not set. Where `row` too holds the
     /// columns set and its keys' alone, its record is made of `image`, the
     /// row after as its table gave it (D917).
@@ -450,7 +453,7 @@ impl State {
             tx.log(UndoEntry::Updated { table: table.clone(), storage: Arc::clone(writing.storage), id, old: old.clone() })?;
         }
         if Self::logs_changes(caps.persistence) {
-            Self::log_row(tx, (writing, id), |out, generation| match (image, set) {
+            Self::log_row(tx, (writing, id, &[old, row]), |out, generation| match (image, set) {
                 (Some(image), _) => put_update_record_image(out, tx.id, (table, generation), id, (old, image)),
                 (None, Some(set)) => put_update_record_of(out, tx.id, (table, generation), id, (old, row, set)),
                 (None, None) => put_update_record(out, tx.id, (table, generation), id, (old, row)),
@@ -458,13 +461,13 @@ impl State {
         }
         // An engine keeping versions keeps the old version's entries for
         // the readers that still see it, until the version is removed
-        // (`TableStorage::gc`); the new version gets entries of its own, but
-        // of an index whose key reads only columns it kept, where the two
-        // share one (RULES.md D443).
+        // (`TableStorage::gc`). The new version gets entries of its own,
+        // but not of an index whose key reads only columns it kept, where
+        // the two share one (RULES.md D443).
         let versions = caps.concurrency != Concurrency::Coordinator;
         let kept = if versions { Self::keep_entries(tx, (writing, id), (old, row)) } else { 0 };
         for entries in &writing.indexes {
-            // RULES.md D92: an entry of one row's one version keeps
+            // RULES.md D92. An entry of one row's one version keeps
             // its key while the columns its expressions read are unchanged.
             if !versions && entries.ix.has_expressions() && entries.ix.unchanged(old, row) {
                 continue;
@@ -481,9 +484,9 @@ impl State {
         Ok(())
     }
 
-    /// RULES.md D443: of row `id` of the table of `writing` made `row`
+    /// RULES.md D443. Of row `id` of the table of `writing` made `row`
     /// from `old` by `tx`, the columns both hold alike of those its indexes
-    /// read, noted by its storage on the change; those it noted.
+    /// read, noted by its storage on the change. It returns those it noted.
     fn keep_entries(tx: &Txn, (writing, id): (&Writing<'_>, RowId), (old, row): (&Row, &Row)) -> u64 {
         match writing.kept_columns(old, row) {
             0 => 0,
@@ -506,7 +509,7 @@ impl State {
             tx.log(UndoEntry::Deleted { table: table.clone(), storage: Arc::clone(writing.storage), id, row: old.clone() })?;
         }
         if Self::logs_changes(caps.persistence) {
-            Self::log_row(tx, (writing, id), |out, generation| put_delete_record(out, tx.id, (table, generation), id, old))?;
+            Self::log_row(tx, (writing, id, &[old]), |out, generation| put_delete_record(out, tx.id, (table, generation), id, old))?;
         }
         Ok(())
     }
@@ -518,11 +521,25 @@ thread_local! {
     static IMAGE: std::cell::Cell<AfterImage> = const { std::cell::Cell::new(AfterImage::new()) };
 }
 
-/// A row's change as a statement writes it: its row borrowed from the
+/// The image `IMAGE` kept, if a write took it. It goes back to `IMAGE` as
+/// the write ends, whether it failed or not, so its room is kept.
+struct KeptImage(Option<AfterImage>);
+
+impl Drop for KeptImage {
+    fn drop(&mut self) {
+        if let Some(image) = self.0.take() {
+            IMAGE.set(image);
+        }
+    }
+}
+
+/// A row's change as a statement writes it. Its row is borrowed from the
 /// statement, and copied only if the write changes it, for a system-time
 /// period's stamp, a value the table keeps apart, or a recheck's row.
 enum Write<'a> {
+    /// The row is replaced by this one.
     Update(Cow<'a, Row>),
+    /// The row is deleted.
     Delete,
 }
 
@@ -533,7 +550,7 @@ pub(crate) enum Again {
     Update(Row),
     /// Deletes it.
     Delete,
-    /// Leaves it: its search condition no longer holds of it.
+    /// Leaves it, as its search condition no longer holds of it.
     Skip,
 }
 
@@ -543,7 +560,7 @@ pub(crate) type Recheck<'a> = &'a mut dyn FnMut(&Row) -> Result<Again>;
 
 /// \[DESIGN\] How many times in a row a row's write is refused by another
 /// transaction's change with no recheck of a newer version between,
-/// before the statement is: a bound only for
-/// an engine whose answers disagree, never for a row in demand, so READ
-/// COMMITTED waits until its lock timeout or a deadlock (RULES.md D454).
+/// before the statement is. It bounds only an engine whose answers
+/// disagree, never a row in demand, so READ COMMITTED waits until its lock
+/// timeout or a deadlock (RULES.md D454).
 const MOST_CONFLICTS: usize = 64;

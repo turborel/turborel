@@ -1,12 +1,11 @@
-//! \[DESIGN\] The settings of join enumeration (RULES.md D305): which
-//! search plans a chain of joins, and the limits of the adaptive one's
-//! stages (`physical/enumerate.rs`); whether a join comparing a value
-//! of each operand by order may be a range join (`physical/range.rs`,
-//! RULES.md D582); whether a grouping may be streamed (D550,
-//! `physical/streamed.rs`); and how far an estimate is distrusted as a
-//! join's method is chosen (`physical/robust.rs`); and whether a chain's
-//! leaves may be read first, each filtered by Bloom filters of the keys
-//! of the others, before its joins (`physical/transfer.rs`, D665).
+//! \[DESIGN\] The planner's settings of joins. Join enumeration (RULES.md
+//! D305, `physical/enumerate.rs`) has its search and the limits of the
+//! adaptive one's stages. The others say whether a join by order may be a
+//! range join (D582, `physical/range.rs`) and whether a grouping may be
+//! streamed (D550, `physical/streamed.rs`). They say how far an estimate
+//! is distrusted as a join's method is chosen (D386, `physical/robust.rs`).
+//! The last says whether a chain's leaves may be read first, filtered by
+//! the others' keys (D665, `physical/transfer.rs`).
 
 use super::builtin::{SESSION, count, defined, text};
 use super::{Definition, Key, Kind, ON, SWITCHES};
@@ -29,11 +28,11 @@ pub const ESTIMATE_MARGIN: Key = Key(91);
 /// PLANNER.PREDICATE_TRANSFER.
 pub const PREDICATE_TRANSFER: Key = Key(95);
 
-/// The most connected subgraphs the budget may be: a million, past which
-/// exact DP's table outgrows a planner's memory for one statement.
+/// The most connected subgraphs the budget may be, a million. Past it exact
+/// DP's table outgrows a planner's memory for one statement.
 const MOST_BUDGET: i128 = 1_000_000;
-/// The most relations linearized DP may plan whole: the most relations a
-/// chain is enumerated of (`enumerate/bits.rs`).
+/// The most relations linearized DP may plan whole. It is the most
+/// relations a chain is enumerated of (`physical/enumerate/bits.rs`).
 const MOST_LINEARIZED: i128 = 128;
 
 /// The settings of join enumeration, in the order of their keys.

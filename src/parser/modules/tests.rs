@@ -1,5 +1,5 @@
 //! Unit tests of the syntax of `<SQL-server module definition>` and DROP
-//! MODULE [ISO/IEC 9075-4:2006 draft §9.21, §9.22, §9.24, §12.8]: each part
+//! MODULE [ISO/IEC 9075-4:2006 draft §9.21, §9.22, §9.24, §12.8]. They cover each part
 //! read, MODULE.T named in the module's own schema, the texts kept, and
 //! each refusal the parser makes with its code (RULES.md R-TEST-1,
 //! R-TEST-2).
@@ -33,7 +33,7 @@ fn refusal(text: &str) -> SqlError {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §9.21 Format, §9.24, §12.8 GR3b]
+/// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §9.21 Format, §9.24, §12.8 GR2b]
 /// A module definition reads its name, NAMES ARE, SCHEMA and PATH, its
 /// declared tables named in the module's own schema, then its routines,
 /// each ended by a semicolon, each text the `<schema routine>` it would

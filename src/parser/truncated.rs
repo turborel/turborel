@@ -1,4 +1,4 @@
-//! Unit tests of statements cut short: each statement below is read
+//! Unit tests of statements cut short. Each statement below is read
 //! whole, and each text that is a proper prefix of it, ending before one
 //! of its tokens, is refused with SQLCODE -102 unless it is a statement
 //! itself. The prefixes that are statements are listed, so a Format
@@ -37,8 +37,8 @@ fn prefixes_read_by(text: &str, read: &dyn Fn(&str) -> Result<()>) -> Vec<String
 
 /// Verifies: [EXTENSION] RULES.md D140 a `<create property graph
 /// statement>` of every part of its Format cut short is refused (SQLCODE
-/// -102) but where what is read is a statement: its vertex tables alone,
-/// and before its options and its rights.
+/// -102) but where what is read is a statement. That is its vertex tables
+/// alone, and before its options and its rights.
 #[test]
 fn create_property_graph_cut_short() {
     let text = "CREATE OR REPLACE PROPERTY GRAPH S.G VERTEX TABLES (A.ACCOUNT AS ACC KEY (ID) LABEL ACCOUNT \
@@ -82,7 +82,7 @@ fn alter_and_drop_property_graph_cut_short() {
     assert_eq!(got, texts);
 }
 
-/// Verifies: [EXTENSION] RULES.md D144 [graph standard §4.3, §9] CREATE
+/// Verifies: [EXTENSION] RULES.md D144 [GS §4.3, §9] CREATE
 /// GRAPH TYPE, CREATE GRAPH, DROP GRAPH and EXECUTE GQL cut short are
 /// refused (SQLCODE -102) but where what is read is a statement.
 #[test]
@@ -118,7 +118,7 @@ fn ptf_arguments_cut_short() {
     assert_eq!(complete.len(), 2, "{complete:#?}");
 }
 
-/// Verifies: [EXTENSION] RULES.md D149, D150 [GS §13.2] CREATE ADJACENCY,
+/// Verifies: [EXTENSION] RULES.md D141, D149, D150 [GS §13.2] CREATE ADJACENCY,
 /// LABEL and REACHABILITY INDEX cut short are refused (SQLCODE -102) but
 /// where what is read is a statement.
 #[test]

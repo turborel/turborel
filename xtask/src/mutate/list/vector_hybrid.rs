@@ -10,7 +10,7 @@ use super::{Mutation, Package};
 
 /// Independent mechanisms whose removal must fail hybrid search's
 /// requirements.
-pub const VECTOR_HYBRID: [Mutation; 30] = [
+pub const VECTOR_HYBRID: [Mutation; 28] = [
     Mutation {
         name: "sparse-approx-negated",
         package: Package::Core,
@@ -80,26 +80,6 @@ pub const VECTOR_HYBRID: [Mutation; 30] = [
         replacement: ".filter(|(name, _)| !name.starts_with(&group))",
         integration: &[],
         unit: &["index::vector::hybrid::tests::each_part_has_its_options_and_locator"],
-    },
-    Mutation {
-        name: "hybrid-holds-nulls",
-        package: Package::Core,
-        breaks: "a hybrid index is given no key with a null, so a document of no embedding is not found by its words",
-        file: "src/db/index_statements.rs",
-        original: "let nulls = method == crate::index::vector::hybrid::HYBRID_METHOD && columns.len() == 2;",
-        replacement: "let nulls = false;",
-        integration: &["vector_hybrid::ddl::the_hybrid_index_follows_the_rows"],
-        unit: &[],
-    },
-    Mutation {
-        name: "hybrid-reopened-holds-nulls",
-        package: Package::Core,
-        breaks: "a hybrid index reopened is given no key with a null, so a document of no embedding added then is not found",
-        file: "src/db/collations.rs",
-        original: "let nulls = nulls || (ix.method == crate::index::vector::hybrid::HYBRID_METHOD && ix.columns.len() == 2);",
-        replacement: "let nulls = nulls;",
-        integration: &["vector_hybrid::ddl::a_hybrid_index_on_files_reopens"],
-        unit: &["db::collations::tests::the_index_of_a_nulls_not_distinct_key_holds_nulls"],
     },
     Mutation {
         name: "nearest-key-position",

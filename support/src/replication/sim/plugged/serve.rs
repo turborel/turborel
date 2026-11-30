@@ -1,6 +1,6 @@
-//! The stand-in programs' answers: each call of a host kind of
-//! replication read as protocol 1 carries it, carried out by the
-//! simulator's own part, and answered as a program would answer it.
+//! The stand-in programs' answers. Each call of a host kind of replication
+//! is read as protocol 1 carries it, carried out by the simulator's own
+//! part, and answered as a program would answer it.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -24,7 +24,7 @@ use turborel_replication::{Consensus, Fetching, Journal, Lsn, Mark, Recovered, R
 
 use super::super::super::group::Make;
 
-/// A stand-in program's part: each call answered.
+/// A stand-in program's part, which answers each call.
 pub trait Serve: Send {
     /// The RESULT of operation `op` of `payload`.
     fn answer(&mut self, op: u8, payload: &[u8]) -> Result<Vec<u8>>;
@@ -37,6 +37,12 @@ pub trait Serve: Send {
 /// The refusal of an operation a kind has not.
 fn no_op(op: u8) -> SqlError {
     SqlError::new(Code::Api, format!("[TOOL] the stand-in has no operation {op}"))
+}
+
+/// What a call naming a fetch or an export the stand-in does not hold
+/// fails with. `what` says which, and `number` is the one named.
+fn not_held(what: &str, number: u64) -> SqlError {
+    SqlError::new(Code::Api, format!("[TOOL] the stand-in holds no {what} numbered {number}"))
 }
 
 /// A journal's program, over the simulator's journal.
@@ -106,10 +112,15 @@ impl Serve for TransportServe {
             }
             TRANSPORT_SEND => {
                 let (to, frame) = (ReplicaId(r.u32()?), r.bytes()?);
+                // A send to no member (SQLCODE -910) is answered as not sent.
                 let sent = match self.link.send(to, frame) {
                     Ok(()) => 1,
-                    Err(e) if e.sqlcode() == -910_i32 => 0,
-                    Err(e) => return Err(e),
+                    Err(e) => {
+                        if e.sqlcode() != -910_i32 {
+                            return Err(e);
+                        }
+                        0
+                    }
                 };
                 out.put_u8(sent);
             }
@@ -164,13 +175,13 @@ impl Serve for ConsensusServe {
 
     /// While it changes views.
     fn hot(&self) -> bool {
-        self.consensus.as_ref().is_some_and(|c| c.describe().contains("ViewChange"))
+        self.consensus.as_ref().is_some_and(|c| c.changing_view())
     }
 }
 
-/// A state transfer's program, over the simulator's transfer: the
-/// fetches it began, the exports fetched, and the exports it serves, each
-/// read through the pieces the host gives.
+/// A state transfer's program, over the simulator's transfer. It keeps the
+/// fetches it began, the exports fetched, and the exports it serves. Each
+/// export served is read through the pieces the host gives.
 pub struct TransferServe {
     transfer: Arc<dyn StateTransfer>,
     fetches: BTreeMap<u64, Box<dyn Fetching>>,
@@ -200,7 +211,7 @@ impl Serve for TransferServe {
             }
             TRANSFER_TAKE => {
                 let (fetch, frame) = (r.u64()?, r.bytes()?);
-                let f = self.fetches.get_mut(&fetch).ok_or_else(|| no_op(op))?;
+                let f = self.fetches.get_mut(&fetch).ok_or_else(|| not_held("fetch", fetch))?;
                 let done = f.take(frame)?;
                 out.put_u8(u8::from(done));
                 put_optional(&mut out, if done { None } else { f.request() }.as_deref());
@@ -208,7 +219,7 @@ impl Serve for TransferServe {
             TRANSFER_FETCHED => fetched(self, &mut r, &mut out)?,
             TRANSFER_CHUNK => {
                 let (fetch, file, at, max) = (r.u64()?, r.u32()?, r.u64()?, r.u32()?);
-                let source = self.fetched.get_mut(&fetch).ok_or_else(|| no_op(op))?;
+                let source = self.fetched.get_mut(&fetch).ok_or_else(|| not_held("fetched export", fetch))?;
                 let mut chunk = vec![0; usize::try_from(max).unwrap()];
                 let read = source.read(usize::try_from(file).unwrap(), at, &mut chunk)?;
                 chunk.truncate(read);
@@ -226,10 +237,10 @@ impl Serve for TransferServe {
     }
 }
 
-/// FETCHED: the fetch's export taken, its manifest answered.
+/// FETCHED takes the fetch's export and answers its manifest.
 fn fetched(t: &mut TransferServe, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<()> {
     let fetch = r.u64()?;
-    let f = t.fetches.remove(&fetch).ok_or_else(|| no_op(TRANSFER_FETCHED))?;
+    let f = t.fetches.remove(&fetch).ok_or_else(|| not_held("fetch", fetch))?;
     let source = f.fetched()?;
     let files = source
         .files()
@@ -247,12 +258,12 @@ fn fetched(t: &mut TransferServe, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Resu
     Ok(())
 }
 
-/// SERVE: the request answered out of the export, or a piece of it asked
-/// for first.
+/// SERVE answers the request out of the export, or first asks for a piece
+/// of it.
 fn serve(t: &mut TransferServe, r: &mut Reader<'_>) -> Result<Served> {
     let (to, export, frame) = (ReplicaId(r.u32()?), r.u64()?, r.bytes()?.to_vec());
     let piece = given(r)?;
-    let source = t.exports.get_mut(&export).ok_or_else(|| no_op(TRANSFER_SERVE))?;
+    let source = t.exports.get_mut(&export).ok_or_else(|| not_held("export", export))?;
     if let Some((file, at, bytes)) = piece {
         source.pieces.insert((file, at), bytes);
     }
@@ -267,7 +278,7 @@ fn serve(t: &mut TransferServe, r: &mut Reader<'_>) -> Result<Served> {
 }
 
 /// An export as the host told it, its files read through the pieces the
-/// host gives: a piece not given yet is asked for, the read failing.
+/// host gives. A piece not given yet is asked for, and the read fails.
 struct Given {
     image: Vec<u8>,
     files: Vec<ExportedFile>,
@@ -310,5 +321,42 @@ impl StateSource for Given {
         }
         self.need = Some((key.0, at, u32::try_from(into.len()).unwrap_or(u32::MAX)));
         Err(SqlError::new(Code::Io, "[TOOL] a piece the host has not given yet"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A transfer the stand-in is never asked to use in this test.
+    struct Unused;
+
+    impl StateTransfer for Unused {
+        fn name(&self) -> &'static str {
+            "unused"
+        }
+        fn begin(&self, _from: ReplicaId) -> Result<Box<dyn Fetching>> {
+            Err(SqlError::new(Code::Api, "[TOOL] unused"))
+        }
+        fn serve(&self, _source: &mut dyn StateSource, _to_export: (ReplicaId, u64), _request: &[u8]) -> Result<Option<Vec<u8>>> {
+            Err(SqlError::new(Code::Api, "[TOOL] unused"))
+        }
+    }
+
+    /// Verifies: [TOOL] R-TEST-10, a transfer's stand-in refuses a fetch or
+    /// an export it does not hold by naming it. This is a regression test.
+    /// It once answered that it had no such operation.
+    #[test]
+    fn a_fetch_not_held_is_named() {
+        let mut t = TransferServe::new(Arc::new(Unused));
+        let mut take = Vec::new();
+        take.put_u64(9);
+        take.put_bytes(b"");
+        let taken = t.answer(TRANSFER_TAKE, &take).unwrap_err();
+        assert!(taken.msg.contains("holds no fetch numbered 9"), "{}", taken.msg);
+        let mut fetched = Vec::new();
+        fetched.put_u64(9);
+        let told = t.answer(TRANSFER_FETCHED, &fetched).unwrap_err();
+        assert!(told.msg.contains("holds no fetch numbered 9"), "{}", told.msg);
     }
 }

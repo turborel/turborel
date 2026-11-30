@@ -1,5 +1,5 @@
 //! \[DESIGN\] The label of a window function, its column's display name
-//! and how EXPLAIN shows it: its function and arguments as they are
+//! and how EXPLAIN shows it. It is its function and arguments as they are
 //! written, over the columns of the window's input.
 
 use crate::logical::{Nested, Pick, WindowCall, WindowKind, render_cond, render_expr};
@@ -49,8 +49,8 @@ pub(super) fn labelled(call: WindowCall, names: &[String]) -> WindowCall {
     WindowCall { label, ..call }
 }
 
-/// The `<window function null treatment>` shown: IGNORE NULLS, or nothing
-/// of RESPECT NULLS, written or implied.
+/// The `<window function null treatment>` shown. It is IGNORE NULLS, or
+/// nothing of RESPECT NULLS, written or implied.
 fn treated(ignore_nulls: bool) -> &'static str {
     if ignore_nulls { " IGNORE NULLS" } else { "" }
 }

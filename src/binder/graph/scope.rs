@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The scope a GRAPH_TABLE's conditions and COLUMNS are
-//! bound in [GS §6.6, §6.8, §8]: each element variable a FROM item of its
+//! bound in [GS §6.6, §6.8, §8]. In it each element variable is a FROM item of its
 //! properties and hidden columns (`logical/graph.rs`), whose columns a
 //! reference reads; a set function's argument of a group variable's
 //! columns, its value a slot of the match row computed of the group's
@@ -14,7 +14,9 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 
 use super::super::{Binder, Grouping, Scope, rule};
+use super::joins::ANONYMOUS;
 use crate::ast::{ColumnSpecification, GraphFunction, GraphFunctionName, GraphPredicate, PathEnd, SetFunctionSpecification};
+use crate::binder::gql::sources::label_holds;
 use crate::error::{Code, Result, SqlError};
 use crate::graph::program::VarId;
 use crate::lexer::kw;
@@ -44,7 +46,7 @@ pub(super) struct ScopeVar {
     pub(super) columns: Vec<(String, DataType)>,
     /// Whether it binds edges.
     pub(super) edge: bool,
-    /// Each element table it may bind: its number, labels and properties.
+    /// Each element table it may bind, with its number, labels and properties.
     pub(super) tables: Vec<(usize, Vec<String>, Vec<String>)>,
 }
 
@@ -137,7 +139,7 @@ impl Graphing {
         Expr::Column(pos)
     }
 
-    /// A new slot of `value`: its column.
+    /// A new slot of `value`. It gives its column.
     pub(super) fn slot(&self, value: GraphValue) -> Expr {
         let mut slots = self.slots.borrow_mut();
         slots.push(value);
@@ -166,7 +168,7 @@ pub(super) fn table_number(t: usize) -> u32 {
 }
 
 impl Binder<'_> {
-    /// \[GS §6.6\] Of a GRAPH_TABLE's binder, the column at `pos`: a
+    /// \[GS §6.6\] Of a GRAPH_TABLE's binder, the column at `pos`. It is a
     /// variable's, read; in a set function's argument, of the group
     /// variable it aggregates; or one of a table before it. None of
     /// another binder.
@@ -181,18 +183,18 @@ impl Binder<'_> {
     }
 
     /// \[GS §6.6\] Of a GRAPH_TABLE's binder, a bare element variable
-    /// name `cs`, as COUNT(e) writes it [P1 §4.4]: its identity.
+    /// name `cs`, as COUNT(e) writes it [P1 §4.4]. It is its identity.
     pub(in crate::binder) fn graph_variable(&self, cs: &ColumnSpecification, scope: Scope<'_>) -> Option<(Expr, DataType)> {
         let g = self.graphing.as_deref()?;
         if cs.qualifier.is_some() {
             return None;
         }
-        let v = g.vars.iter().position(|v| v.name == cs.column && !v.name.starts_with('$'))?;
+        let v = g.vars.iter().position(|v| v.name == cs.column && !v.name.starts_with(ANONYMOUS))?;
         let pos = g.vars.get(v)?.hidden(ID);
         Some((self.graph_column(pos, scope)?, crate::logical::identity_type()))
     }
 
-    /// Of a GRAPH_TABLE's groups `g`, the set function `call`: a slot of
+    /// Of a GRAPH_TABLE's groups `g`, the set function `call`. It is a slot of
     /// it over the group variable its argument read [P1 §4.4]. None of
     /// other groups.
     pub(in crate::binder) fn graph_registered(&self, g: &Grouping, call: &AggCall) -> Option<Result<(Expr, DataType)>> {
@@ -208,7 +210,7 @@ impl Binder<'_> {
         Some(Ok((graphing.slot(GraphValue::Aggregate { call: Box::new(call.clone()), var }), result)))
     }
 
-    /// \[P1 §4.4\] Of a GRAPH_TABLE's binder, COUNT (`name`.*): the
+    /// \[P1 §4.4\] Of a GRAPH_TABLE's binder, COUNT (`name`.*). It is the
     /// number of elements bound to group variable `name`.
     pub(in crate::binder) fn graph_count(
         &self,
@@ -268,8 +270,7 @@ impl Binder<'_> {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 outside a GRAPH_TABLE or of an operand of no variable;
-    /// -900 of EXISTS IN PATH.
+    /// SQLCODE -103 outside a GRAPH_TABLE or of an operand of no variable.
     pub(in crate::binder) fn graph_predicate(&self, p: &GraphPredicate) -> Result<Cond> {
         let Some(g) = self.graphing.as_deref() else { return Err(super::seam::outside_graph_table()) };
         let id = |name: &str| -> Result<Expr> {
@@ -295,7 +296,7 @@ impl Binder<'_> {
                 g.of_tables(g.var_named(&element.name)?, &|_, props| props.iter().any(|name| name == property))
             }
             GraphPredicate::Labeled { element, label, not } => {
-                let held = g.of_tables(g.var_named(&element.name)?, &|labels, _| super::functions::label_holds(label, labels));
+                let held = g.of_tables(g.var_named(&element.name)?, &|labels, _| label_holds(label, labels));
                 negated(held, *not)
             }
             GraphPredicate::Endpoint { node, edge, end, not } => {

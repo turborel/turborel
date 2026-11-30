@@ -6,6 +6,7 @@ mod encodings;
 mod fixtures;
 pub mod held_log;
 pub mod made;
+pub mod measured;
 pub mod refusing;
 mod settings;
 mod shared;

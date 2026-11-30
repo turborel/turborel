@@ -1,8 +1,8 @@
-//! \[DESIGN\] Pages read ahead (RULES.md D30): several pages of a pager
-//! file read in one read of the file, for the buffer pool's read-ahead
+//! \[DESIGN\] Pages read ahead (RULES.md D30). Several pages of a pager
+//! file are read in one read of the file, for the buffer pool's read-ahead
 //! (`disk/buffer/pool/ahead.rs`). A read ahead guesses at the pages that
-//! will be wanted, so a page it cannot take whole, as `read` would give
-//! it, from the bytes read, is left to `read`.
+//! will be wanted. So a page it cannot take whole from the bytes read, as
+//! `read` would give it, is left to `read`.
 
 use std::sync::atomic::Ordering;
 
@@ -12,9 +12,9 @@ use crate::error::Result;
 
 impl Pager {
     /// The contents of pages `ids`, in ascending order, read in one read of
-    /// the file from the first to the last: each as `read` gives it, or
-    /// `None` for a page `read` would refuse, one it would read more of the
-    /// file for (its overflow pages), or one never written.
+    /// the file from the first to the last. Each is as `read` gives it. It
+    /// is `None` for a page `read` would refuse, for one it would read more
+    /// of the file for (its overflow pages), and for one never written.
     ///
     /// # Errors
     ///

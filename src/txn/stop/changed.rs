@@ -1,10 +1,10 @@
 //! \[EXTENSION\] The plan of the rows a data change statement changes,
 //! counted, when EXPLAIN ANALYZE runs the statement (RULES.md D622). The
 //! session's `Stop` holds it, as the statement reaches the `Stop` through
-//! its transaction wherever it plans: the first plan the statement makes
-//! of the rows it reads takes the want and is counted
-//! (`db/explain/changed.rs`), so a plan a trigger it fires makes after is
-//! not.
+//! its transaction wherever it plans. The first plan the statement makes of
+//! the rows it reads takes the want and is counted
+//! (`db/explain/changed.rs`). So a plan that a trigger it fires makes after
+//! is not.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -30,7 +30,8 @@ impl Changed {
         self.wanted.store(wanted, Ordering::Relaxed);
     }
 
-    /// Whether the plan made now is the one to count: true once a want.
+    /// Whether the plan made now is the one to count. It is true once for
+    /// each want.
     pub(crate) fn taken(&self) -> bool {
         self.wanted.load(Ordering::Relaxed) && self.wanted.swap(false, Ordering::Relaxed)
     }
@@ -46,12 +47,12 @@ impl Changed {
     }
 }
 
-// Unit tests: a want taken once (RULES.md R-TEST-1).
+// Unit tests that a want is taken once (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [EXTENSION] RULES.md D622: no plan is taken unless one is
+    /// Verifies: [EXTENSION] RULES.md D622. No plan is taken unless one is
     /// wanted, a want is taken once, and a plan kept is taken once.
     #[test]
     fn a_want_is_taken_once() {

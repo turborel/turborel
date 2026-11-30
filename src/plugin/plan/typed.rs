@@ -1,10 +1,10 @@
 //! \[DESIGN\] The types of a logical plan's output columns, as far as the
-//! plan tells them (RULES.md D275): a base table's columns', a literal's,
-//! a CAST's, a set function's, a function's result, and arithmetic's by
-//! the rules the binder types it by [X3.135-1986 §5.9 SR4, SR5]. What the
-//! plan does not tell is not known (none). The form of a plan and the plan
-//! of a form are typed by these alone, so a rewrite keeps its output's
-//! types where they are known.
+//! plan tells them (RULES.md D275). The plan tells the types of a base
+//! table's columns, a literal, a CAST, a set function and a function's
+//! result. Arithmetic is typed by the binder's rules [X3.135-1986 §5.9
+//! SR4, SR5]. What the plan does not tell is not known (none). The form
+//! of a plan and the plan of a form are typed by these alone, so a
+//! rewrite keeps its output's types where they are known.
 
 use crate::db::State;
 use crate::error::Result;
@@ -17,7 +17,7 @@ use crate::value::{
 /// A column's type, or none if not known.
 pub type Typed = Option<DataType>;
 
-/// `t` as the plan form writes it: empty if not known.
+/// `t` as the plan form writes it, empty if not known.
 pub fn text(t: &Typed) -> String {
     t.as_ref().map(ToString::to_string).unwrap_or_default()
 }
@@ -53,8 +53,8 @@ fn digits(units: i128) -> u32 {
     d
 }
 
-/// The type of the literal `v`, as the binder types one; none of a value
-/// of another kind, which the form shows opaque.
+/// The type of the literal `v`, as the binder types one. It is none of a
+/// value of another kind, which the form shows opaque.
 pub fn of_value(v: &Value) -> Typed {
     match v {
         Value::Bool(_) => Some(DataType::Boolean),
@@ -78,9 +78,9 @@ pub fn of_value(v: &Value) -> Typed {
     }
 }
 
-/// [X3.135-1986 §5.9 SR4, SR5; ISO/IEC 9075-2:2023 §6.30 SR1a] The type of
-/// `op` of numbers of types `a` and `b`; none if either is not known or
-/// not a number, as datetime arithmetic is not typed here.
+/// [X3.135-1986 §5.9 SR4, SR5; ISO/IEC 9075-2:2023 §6.30 SR1] The type of
+/// `op` of numbers of types `a` and `b`. It is none if either is not known
+/// or not a number, as datetime arithmetic is not typed here.
 pub fn of_arithmetic(op: ArithOp, a: &Typed, b: &Typed) -> Typed {
     let (a, b) = (a.as_ref()?, b.as_ref()?);
     if !a.is_numeric() || !b.is_numeric() {

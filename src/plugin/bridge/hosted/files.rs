@@ -1,5 +1,5 @@
-//! \[EXTENSION\] A host plug-in's file system (RULES.md D251): the files
-//! a database is opened from, kept wherever the program keeps them.
+//! \[EXTENSION\] A host plug-in's file system (RULES.md D251). It holds
+//! the files a database is opened from, wherever the program keeps them.
 //!
 //! Each operation names its file by path, so any process of the program
 //! answers it, and a read or write of a page is one call. A lock is the
@@ -15,8 +15,8 @@ use crate::error::{Code, Result, SqlError};
 use crate::plugin::bridge::{answer, byte, number};
 use crate::plugin::hosted::HostLink;
 use crate::plugin::payload::hosted::{
-    FILES_CREATE_DIRS, FILES_EXISTS, FILES_LOCK, FILES_OPEN, FILES_READ, FILES_READ_DIR, FILES_REMOVE, FILES_REMOVE_TREE, FILES_RENAME,
-    FILES_SET_SIZE, FILES_SIZE, FILES_SYNC, FILES_SYNC_DIR, FILES_UNLOCK, FILES_WRITE,
+    FILES_CREATE_DIRS, FILES_EXISTS, FILES_LOCK, FILES_MODE_NEW, FILES_MODE_READ, FILES_MODE_WRITE, FILES_OPEN, FILES_READ, FILES_READ_DIR,
+    FILES_REMOVE, FILES_REMOVE_TREE, FILES_RENAME, FILES_SET_SIZE, FILES_SIZE, FILES_SYNC, FILES_SYNC_DIR, FILES_UNLOCK, FILES_WRITE,
 };
 
 /// A payload of `path`.
@@ -43,9 +43,9 @@ impl FileSystem for PluginFiles {
     fn open(&self, path: &Path, mode: OpenMode) -> Result<Box<dyn DiskFile>> {
         let mut payload = of_path(path);
         payload.put_u8(match mode {
-            OpenMode::CreateNew => 0,
-            OpenMode::ReadWrite => 1,
-            OpenMode::ReadOnly => 2,
+            OpenMode::CreateNew => FILES_MODE_NEW,
+            OpenMode::ReadWrite => FILES_MODE_WRITE,
+            OpenMode::ReadOnly => FILES_MODE_READ,
         });
         // That a file is not there, or is there already, is an answer.
         self.link.ask(FILES_OPEN, payload).map_err(io)?;
@@ -94,7 +94,7 @@ impl Drop for Held {
     fn drop(&mut self) {
         let mut payload = Vec::new();
         payload.put_u64(self.token);
-        // Given up or not, the lock is the database's no more; a program
+        // Given up or not, the lock is the database's no more. A program
         // that cannot answer has stopped the node.
         drop(self.link.call(FILES_UNLOCK, payload));
     }

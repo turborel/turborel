@@ -1,5 +1,6 @@
 //! Tests of the functions that let a DEFAULT of JSON_VALUE be evaluated
-//! only when taken: which behavior is taken, and whether a cast fails.
+//! only when taken. They cover which behavior is taken, and whether a cast
+//! fails.
 
 use super::*;
 use crate::error::Code;
@@ -27,11 +28,11 @@ fn code(n: i128) -> String {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.48 GR4b, GR4c iii, GR5d] the
-/// behavior taken: the value of a sequence of one item cast, of the null
-/// context item, and of a NULL behavior; DEFAULT ON EMPTY of an empty
-/// sequence; DEFAULT ON ERROR of an exception condition, the path's, the
-/// context item's parse or the cast's; ERROR ON ERROR raises it. MC/DC of
-/// each slot DEFAULT or not.
+/// behavior taken. The value is taken of a sequence of one item cast, of
+/// the null context item, and of a NULL behavior. DEFAULT ON EMPTY is taken
+/// of an empty sequence. DEFAULT ON ERROR is taken of an exception
+/// condition, the path's, the context item's parse or the cast's. ERROR ON
+/// ERROR raises it. MC/DC of each slot DEFAULT or not.
 #[test]
 fn the_behavior_taken() {
     use ValueSlot::{Default, Error, Null};
@@ -54,9 +55,9 @@ fn the_behavior_taken() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.48 GR4c iii] whether a DEFAULT ON
-/// EMPTY's cast raises an exception condition: True of a string no
-/// literal of the type, or a number out of its range; False of one cast;
-/// of no argument, SQLCODE -910.
+/// EMPTY's cast raises an exception condition. It is True of a string no
+/// literal of the type, or of a number out of its range, and False of one
+/// cast. Of no argument it is SQLCODE -910.
 #[test]
 fn whether_a_cast_fails() {
     let fails = JsonCastFails::new(integer());

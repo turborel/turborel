@@ -4,8 +4,8 @@
 //! by its contract, so a weight or bound asked again makes no call.
 //!
 //! `Ranking` gives no error, so a call that fails gives a weight or bound
-//! that is not a number, which the index refuses as a broken contract
-//! (SQLCODE -910): the statement fails, and no rank is ever wrong.
+//! that is not a number. The index refuses it as a broken contract
+//! (SQLCODE -910), so the statement fails and no rank is ever wrong.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -17,12 +17,14 @@ use crate::sync::lock_builtin;
 
 use super::{Link, answer, counted};
 
-/// \[DESIGN\] The answers kept at most, of weights and of bounds each:
-/// enough for the terms and document lengths of many statements, little
-/// memory (about 40 bytes each); past it they are forgotten together.
+/// \[DESIGN\] The answers kept at most, of weights and of bounds each. It
+/// is enough for the terms and document lengths of many statements, in
+/// little memory, as a key and its weight take at most 64 bytes. Past it
+/// they are forgotten together.
 pub const KEPT: usize = 65_536;
 
-/// What a weight is asked by: the corpus's bits, the term, the document.
+/// What a weight is asked by, the corpus's bits, the term and the
+/// document.
 type WeightKey = ([u64; 4], (u64, u32), (u32, u32));
 /// What a bound is asked by.
 type BoundKey = ([u64; 4], (u64, u32));
@@ -55,7 +57,7 @@ impl PluginRanking {
         PluginRanking { link, weights: Mutex::new(HashMap::new()), bounds: Mutex::new(HashMap::new()) }
     }
 
-    /// The weights of `asked` the program gives, one CALL; none if it
+    /// The weights of `asked` the program gives, one CALL, none if it
     /// fails.
     fn asked(&self, corpus: &Corpus, asked: &[(TermStats, InDocument)]) -> Option<Vec<f64>> {
         let mut payload = Vec::new();

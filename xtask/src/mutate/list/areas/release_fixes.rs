@@ -1,0 +1,95 @@
+//! The mutations of the defects the release review found (R-TEST-9). The
+//! owner `--owner` makes is told once, and Mercator variant B without its
+//! standard parallel is refused. An error keeps the rule of SQL/MM and
+//! the other standards it cites apart. The graph algorithms' threads are
+//! named `turborel-graph-algo-<n>`, and a commit's wall time never goes
+//! back. An installed package's file that cannot be read is refused.
+
+use super::super::{Mutation, Package};
+
+/// Each mechanism taken away, which its test must then fail.
+pub const RELEASE_FIXES: [Mutation; 8] = [
+    Mutation {
+        name: "owner-made-twice",
+        package: Package::Turboreld,
+        breaks: "the first user `--owner` makes is set the owner again after it owns the database, and its event told twice",
+        file: "turboreld/src/users.rs",
+        original: "    if owner && db.owner().map_err(failed)?.as_deref() != Some(name) {",
+        replacement: "    if owner {",
+        integration: &[],
+        unit: &["tests::the_owner_made_is_told_once"],
+    },
+    Mutation {
+        name: "mercator-b-parallel-at-equator",
+        package: Package::Core,
+        breaks: "Mercator variant B without its standard parallel reads it as 0, the equator, not F15",
+        file: "src/spatial/srs/projection/cylindrical.rs",
+        original: "e.m(params.parallel1.ok_or_else(missing)?)",
+        replacement: "e.m(params.parallel1.unwrap_or_default())",
+        integration: &[],
+        unit: &["spatial::srs::tests::projections::mercator_variant_b_needs_its_standard_parallel"],
+    },
+    Mutation {
+        name: "spatial-rule-in-message",
+        package: Package::Core,
+        breaks: "an error citing SQL/MM Spatial keeps its citation in its message, and has no rule",
+        file: "src/error.rs",
+        original: "    \"ISO/IEC 13249-3:2016\",\n",
+        replacement: "    \"ISO/IEC 9075:1992\",\n",
+        integration: &[],
+        unit: &[
+            "error::tests::errors_keep_the_rule_of_every_standard_cited",
+            "spatial::curves::fault::tests::faults_carry_their_table_16_states",
+        ],
+    },
+    Mutation {
+        name: "scoped-threads-unprefixed",
+        package: Package::Core,
+        breaks: "a statement's scoped threads are named `<kind>-<n>`, without the `turborel-` every thread's name begins with",
+        file: "src/threads/scoped.rs",
+        original: "Builder::new().name(format!(\"{PREFIX}{kind}-{k}\"))",
+        replacement: "Builder::new().name(format!(\"{kind}-{k}\"))",
+        integration: &[],
+        unit: &["graph::algo::tests::runs::a_runs_threads_are_named_as_the_thread_manager_names_them"],
+    },
+    Mutation {
+        name: "commit-wall-goes-back",
+        package: Package::Core,
+        breaks: "a commit takes the clock's time though the last commit's is later, so a clock stepped back dates it before",
+        file: "src/txn/clock.rs",
+        original: "        let after = |last: i64| now.max(last.saturating_add(1));",
+        replacement: "        let after = |last: i64| now.max(last.saturating_add(1)).min(now);",
+        integration: &["backups::a_commit_is_never_dated_before_the_one_ahead_of_it"],
+        unit: &[],
+    },
+    Mutation {
+        name: "commit-wall-forgotten-in-recovery",
+        package: Package::Core,
+        breaks: "recovery reads the commit records' wall times but keeps none, so a commit after a crash with the clock stepped back is dated before the last one",
+        file: "src/db/recovery/analysis.rs",
+        original: "                self.wall = self.wall.max(*wall);",
+        replacement: "                self.wall = self.wall.min(*wall);",
+        integration: &["backups::a_commit_after_a_restart_is_never_dated_before_the_last_before_it"],
+        unit: &[],
+    },
+    Mutation {
+        name: "commit-wall-forgotten-in-checkpoint",
+        package: Package::Core,
+        breaks: "a checkpoint keeps no wall time of the last commit, so a commit after a clean reopen with the clock stepped back is dated before it",
+        file: "src/db/files.rs",
+        original: "st.tx.advance_past(image.highest, image.wall);",
+        replacement: "st.tx.advance_past(image.highest, i64::MIN);",
+        integration: &["backups::a_commit_after_a_restart_is_never_dated_before_the_last_before_it"],
+        unit: &[],
+    },
+    Mutation {
+        name: "unread-package-file-absent",
+        package: Package::Core,
+        breaks: "an installed package's file that cannot be read is taken for one absent, so its digests file passes and a file it names is called changed",
+        file: "src/plugin/package/install.rs",
+        original: "            if e.kind() == std::io::ErrorKind::NotFound {",
+        replacement: "            if e.kind() != std::io::ErrorKind::Interrupted {",
+        integration: &[],
+        unit: &["plugin::package::tests::installed::a_file_that_cannot_be_read_is_refused_as_unread"],
+    },
+];

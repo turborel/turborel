@@ -25,7 +25,7 @@ pub struct InsertStatement {
 pub struct ColumnName {
     /// The name.
     pub name: String,
-    /// Where it begins in the statement: a character offset, for the
+    /// Where it begins in the statement. It is a character offset, for the
     /// positions of errors (`SqlError::or_at`).
     pub at: usize,
 }
@@ -33,11 +33,11 @@ pub struct ColumnName {
 /// [X3.135-1986 §8.7] What an `<insert statement>` inserts.
 #[derive(Debug, Clone)]
 pub enum InsertSource {
-    /// [ISO/IEC 9075:1992 §13.8] A `<query expression>`: its rows. SQL-86's
+    /// [ISO/IEC 9075:1992 §13.8] A `<query expression>`, of its rows. SQL-86's
     /// VALUES (`<insert value list>`) is a `<table value constructor>` of
     /// one row.
     Query(Box<QueryExpression>),
-    /// [ISO/IEC 9075:1992 §13.8 SR2] DEFAULT VALUES: one row, each column's
+    /// [ISO/IEC 9075:1992 §13.8 SR2] DEFAULT VALUES. It gives one row, each column's
     /// default.
     DefaultValues,
 }

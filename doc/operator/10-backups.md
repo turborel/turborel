@@ -163,6 +163,9 @@ archive's records, to their end, or to the point one of these options
 names. A log position, or LSN, is the place of a record in the log, as
 the backup history shows the positions where each backup starts and
 stops.
+A commit's time is never before the one ahead of it. If the
+system's clock steps back, a commit is dated a microsecond after the
+last. This holds across a restart, a crash and a promotion too.
 
 | Option | Stops |
 |---|---|

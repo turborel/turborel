@@ -1,9 +1,9 @@
 //! Abstract syntax of the SQL/JSON functions of the JSON type [ISO/IEC
-//! 9075-2:2023 §6.37 to §6.41]: JSON ( ), `<JSON parse>`, and
-//! JSON_SCALAR, `<JSON scalar>`, which make a value of it; JSON_SERIALIZE,
-//! `<JSON serialize>`, which makes its JSON text; and the `<JSON
-//! simplified accessor>` [§6.36], a value expression primary followed by
-//! ops of the path language. Each is a `JsonExpression::Typed`.
+//! 9075-2:2023 §6.37 to §6.41]. JSON ( ), `<JSON parse>`, and
+//! JSON_SCALAR, `<JSON scalar>`, make a value of it. JSON_SERIALIZE,
+//! `<JSON serialize>`, makes its JSON text. The `<JSON simplified
+//! accessor>` [§6.36] is a value expression primary followed by ops of the
+//! path language. Each is a `JsonExpression::Typed`.
 
 use super::{JsonInput, JsonOutput, ValueExpression};
 use crate::json::Keys;
@@ -29,9 +29,9 @@ pub enum JsonTyped {
         /// The `<JSON output clause>`, if written.
         returning: Option<JsonOutput>,
     },
-    /// [§6.36] `<JSON simplified accessor>`: its `<value expression
-    /// primary>`, and its op chain written as a path's accessors after
-    /// `$`, its keys' case kept \[NOTE 198\]. Of a chain also read as an
+    /// [§6.36] `<JSON simplified accessor>`. It holds its `<value
+    /// expression primary>`, and its op chain written as a path's accessors
+    /// after `$`, its keys' case kept \[NOTE 198\]. Of a chain also read as an
     /// SQL one, `sql` is that reading, which the binder takes unless
     /// `primary` is of the JSON type.
     Accessor {

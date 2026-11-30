@@ -2,20 +2,20 @@
 //! describes it (`Descriptor`), with what an XML type of XMLSCHEMA names.
 
 /// [ISO/IEC 9075:1992 §21.3.5] A data type as the Information Schema
-/// describes it: DATA_TYPE and the columns that apply to it.
+/// describes it, by DATA_TYPE and the columns that apply to it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Descriptor {
-    /// DATA_TYPE: its name.
+    /// DATA_TYPE, its name.
     pub name: String,
     /// CHARACTER_MAXIMUM_LENGTH, of a character string.
     pub length: Option<u64>,
     /// CHARACTER_OCTET_LENGTH, of a character string.
     pub octets: Option<u64>,
-    /// Whether it has a collation, SQL_TEXT's: a character string.
+    /// Whether it has a collation, SQL_TEXT's, as a character string has.
     pub collated: bool,
     /// NUMERIC_PRECISION, of a number.
     pub precision: Option<u32>,
-    /// NUMERIC_PRECISION_RADIX: 10 for decimal precision, 2 for binary.
+    /// NUMERIC_PRECISION_RADIX, 10 for decimal precision and 2 for binary.
     pub radix: Option<u32>,
     /// NUMERIC_SCALE, of an exact number.
     pub scale: Option<u32>,

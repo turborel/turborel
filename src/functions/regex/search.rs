@@ -1,15 +1,15 @@
 //! [ISO/IEC 9075-2:2023 §6.31, §6.33] The functions that search a string
-//! for an XQuery regular expression's matches: OCCURRENCES_REGEX counts
-//! them, POSITION_REGEX gives where one or one of its groups is, and
-//! SUBSTRING_REGEX gives it.
+//! for an XQuery regular expression's matches. OCCURRENCES_REGEX counts
+//! them. POSITION_REGEX gives where one, or one of its groups, is.
+//! SUBSTRING_REGEX gives what it matched.
 //!
-//! Each is called with its units, CHARACTERS or OCTETS [Feature F846];
-//! POSITION_REGEX then with START or AFTER; then the pattern, the flag,
-//! the subject and the start position; and the occurrence and group, but
-//! by OCCURRENCES_REGEX. The parser writes those not written as their
-//! implicit values [§6.31 SR3, SR4; §6.33 SR8]. A subject that is a
-//! character large object is searched a chunk at a time, its matches
-//! counted, not kept, and SUBSTRING_REGEX of it is a slice of it, which
+//! Each is called with its units, CHARACTERS or OCTETS [Feature F846].
+//! POSITION_REGEX is then given START or AFTER. Then come the pattern, the
+//! flag, the subject and the start position. Last come the occurrence and
+//! group, except for OCCURRENCES_REGEX. The parser writes those not written
+//! as their implicit values [§6.31 SR3, SR4; §6.33 SR8]. A subject that is
+//! a character large object is searched a chunk at a time, and its matches
+//! are counted, not kept. SUBSTRING_REGEX of it is a slice of it, which
 //! copies none of its octets.
 
 use std::borrow::Cow;
@@ -39,9 +39,9 @@ struct Search<'a> {
     start: i128,
 }
 
-/// The search `[units, pattern, flag, subject, from]` asks for; none if
-/// an operand is null, which makes the result null [§6.31 GR18b i, GR19b
-/// i; §6.33 GR4b i]. A null start position does too, which the rules leave
+/// The search `[units, pattern, flag, subject, from]` asks for. None if an
+/// operand is null, which makes the result null [§6.31 GR18b i, GR19b i;
+/// §6.33 GR4b i]. A null start position does too, which the rules leave
 /// unsaid.
 fn search([units, pattern, flag, subject, from]: [&Value; 5]) -> Result<Option<Search<'_>>> {
     let (Some(pattern), Some(flag), Some(start)) = (short(pattern)?, short(flag)?, whole(Some(from))?) else {
@@ -51,10 +51,11 @@ fn search([units, pattern, flag, subject, from]: [&Value; 5]) -> Result<Option<S
     Ok(Some(Search { pattern, flag, subject, start }))
 }
 
-/// [§6.31 GR19b, §6.33 GR4b] The `occurrence`-th match's group `group` of
-/// `found` in `cache`: none if the occurrence is less than 1, the group is
-/// none of the pattern's, the start position is past the string, or there
-/// are fewer matches; else the match vector and that group's span.
+/// [§6.31 GR19b, §6.33 GR4b] The span of group `group` of the
+/// `occurrence`-th match of `found`, its pattern compiled in `cache`. None
+/// if the occurrence is less than 1, the group is none of the pattern's,
+/// the start position is not of the string, there are fewer matches, or
+/// the group matched nothing.
 fn nth(cache: &Cache, found: &Search<'_>, occurrence: i128, group: i128) -> Result<Option<(usize, usize)>> {
     // [GR19b ii]
     let Some(occurrence) = usize::try_from(occurrence).ok().filter(|o| *o >= 1) else { return Ok(None) };
@@ -88,8 +89,8 @@ impl ScalarFunction for Occurrences {
     fn parameter_type(&self, position: usize, args: &[Option<DataType>]) -> Option<ParameterType> {
         parameter(position, args, &[1, 2, 3], &[4])
     }
-    /// \[GR18\] Null if an operand is; -1 if the start position is not of
-    /// the string; else how many matches there are from it.
+    /// \[GR18\] Null if an operand is. -1 if the start position is not of
+    /// the string. Else how many matches there are from it.
     fn call(&self, args: &[Value]) -> Result<Value> {
         let [units, pattern, flag, subject, from] = args else { return fail(Code::Api, "[DESIGN] OCCURRENCES_REGEX takes five operands") };
         let Some(found) = search([units, pattern, flag, subject, from])? else { return Ok(Value::Null) };
@@ -124,8 +125,9 @@ impl ScalarFunction for Position {
     fn parameter_type(&self, position: usize, args: &[Option<DataType>]) -> Option<ParameterType> {
         parameter(position, args, &[2, 3, 4], &[5, 6, 7])
     }
-    /// \[GR19\] Null if an operand is; where the match or group begins,
-    /// or under AFTER the position after it ends; 0 if there is none.
+    /// \[GR19\] Null if an operand is. Else where the match or group
+    /// begins, or under AFTER the position after it ends. 0 if there is
+    /// none.
     fn call(&self, args: &[Value]) -> Result<Value> {
         let [units, side, pattern, flag, subject, from, occurrence, group] = args else {
             return fail(Code::Api, "[DESIGN] POSITION_REGEX takes eight operands");
@@ -165,7 +167,7 @@ impl ScalarFunction for Substring {
         parameter(position, args, &[1, 2, 3], &[4, 5, 6])
     }
     /// \[GR4\] Null if an operand is, or if there is no such match or the
-    /// group matched nothing; else what it matched.
+    /// group matched nothing. Else what it matched.
     fn call(&self, args: &[Value]) -> Result<Value> {
         let [units, pattern, flag, subject, from, occurrence, group] = args else {
             return fail(Code::Api, "[DESIGN] SUBSTRING_REGEX takes seven operands");

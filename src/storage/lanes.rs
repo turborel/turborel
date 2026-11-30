@@ -1,8 +1,8 @@
-//! \[DESIGN\] A load's rows by column, as text (RULES.md D1148): of each
-//! column, its cells' text end to end, where each ends, and which are
-//! null. A bulk copy of the `columns` capability sends them so; the
-//! server parses each column into its type, so no row of values is made
-//! for a load that goes straight to groups.
+//! \[DESIGN\] A load's rows by column, as text (RULES.md D1148). Each column
+//! holds its cells' text end to end, where each ends, and which are null. A
+//! bulk copy of the `columns` capability sends them so. The server parses
+//! each column into its type, so no row of values is made for a load that
+//! goes straight to groups.
 
 use crate::error::{Code, Result, SqlError};
 use crate::storage::Row;
@@ -11,13 +11,22 @@ use crate::value::{CharString, Value};
 mod parse;
 pub use parse::parse;
 
+// The null bitmap of a lane, a bit for each cell, eight to a byte.
+
+/// The cells a byte of a null bitmap holds the bits of.
+pub(crate) const CELLS_PER_BYTE: usize = 8;
+/// The shift that takes a cell's place to its byte, log2 of `CELLS_PER_BYTE`.
+const BYTE_SHIFT: u32 = 3;
+/// The mask that takes a cell's place to its bit within its byte.
+const BIT_WITHIN: usize = CELLS_PER_BYTE.wrapping_sub(1);
+
 /// The cells of one column, as text.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Lane {
     /// A bit set for each null cell, the first cell's the low bit of the
     /// first byte.
     pub nulls: Vec<u8>,
-    /// Where each cell's text ends in `bytes`, a null's where the one
+    /// Where each cell's text ends in `bytes`. A null's ends where the one
     /// before it does.
     pub ends: Vec<u32>,
     /// The cells' text, end to end, UTF-8.
@@ -34,14 +43,14 @@ pub struct Lanes {
 }
 
 /// \[DESIGN\] The values of one column of a table, each as its type
-/// writes it in a record (`SqlType::encode_record`), end to end: a lane
-/// parsed into its type (RULES.md D1148).
+/// writes it in a record (`SqlType::encode_record`), end to end. It is a
+/// lane parsed into its type (RULES.md D1148).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Records {
-    /// Each value's record, end to end; a null has none.
+    /// Each value's record, end to end. A null has none.
     pub bytes: Vec<u8>,
-    /// Where each value's record ends in `bytes`, a null's where the one
-    /// before it does.
+    /// Where each value's record ends in `bytes`. A null's ends where the
+    /// one before it does.
     pub ends: Vec<u32>,
     /// A bit set for each null, as `Lane::nulls`.
     pub nulls: Vec<u8>,
@@ -63,7 +72,7 @@ impl Records {
         is_null_in(&self.nulls, n)
     }
 
-    /// The record of value `n`, none if it is null or out of range.
+    /// The record of value `n`. None if it is null or out of range.
     pub fn record(&self, n: usize) -> Option<&[u8]> {
         if self.is_null(n) {
             return None;
@@ -76,16 +85,17 @@ impl Records {
 
 /// Whether the bit of value `n` is set in the null bitmap `nulls`.
 pub fn is_null_in(nulls: &[u8], n: usize) -> bool {
-    nulls.get(n >> 3_u32).is_some_and(|b| b & (1_u8 << (n & 7)) != 0)
+    nulls.get(n >> BYTE_SHIFT).is_some_and(|b| b & (1_u8 << (n & BIT_WITHIN)) != 0)
 }
 
 /// Sets the bit of value `n` in the null bitmap `nulls`, if it has one.
 pub fn set_null(nulls: &mut [u8], n: usize) {
-    if let Some(b) = nulls.get_mut(n >> 3_u32) {
-        *b |= 1_u8 << (n & 7);
+    if let Some(b) = nulls.get_mut(n >> BYTE_SHIFT) {
+        *b |= 1_u8 << (n & BIT_WITHIN);
     }
 }
 
+/// A copy's columns refused as malformed, for the reason `why` (SQLCODE -921).
 fn malformed(why: &str) -> SqlError {
     SqlError::new(Code::Dynamic, format!("[DESIGN] a copy's columns are malformed: {why}"))
 }
@@ -96,11 +106,11 @@ impl Lane {
         is_null_in(&self.nulls, n)
     }
 
-    /// The text of cell `n`, none if it is null.
+    /// The text of cell `n`. None if it is null.
     ///
     /// # Errors
     ///
-    /// SQLCODE -804 if its bounds are out of order or out of range, or it
+    /// SQLCODE -921 if its bounds are out of order or out of range, or it
     /// is not UTF-8.
     pub fn cell(&self, n: usize) -> Result<Option<&str>> {
         if self.is_null(n) {
@@ -117,9 +127,9 @@ impl Lane {
     ///
     /// # Errors
     ///
-    /// SQLCODE -804 if it holds another number of ends or of null bits.
+    /// SQLCODE -921 if it holds another number of ends or of null bits.
     pub fn check(&self, rows: usize) -> Result<()> {
-        if self.ends.len() != rows || self.nulls.len() != rows.div_ceil(8) {
+        if self.ends.len() != rows || self.nulls.len() != rows.div_ceil(CELLS_PER_BYTE) {
             return Err(malformed("a column has another number of cells than the copy has rows"));
         }
         Ok(())
@@ -130,7 +140,7 @@ impl Lane {
     /// Its cells from `from`, `count` of them, as a lane of their own.
     fn part(&self, from: usize, count: usize) -> Lane {
         let start = from.checked_sub(1).and_then(|p| self.ends.get(p)).copied().unwrap_or(0);
-        let mut part = Lane { nulls: vec![0; count.div_ceil(8)], ..Lane::default() };
+        let mut part = Lane { nulls: vec![0; count.div_ceil(CELLS_PER_BYTE)], ..Lane::default() };
         for n in 0..count {
             let end = self.ends.get(from.saturating_add(n)).copied().unwrap_or(start);
             part.ends.push(end.saturating_sub(start));
@@ -148,7 +158,7 @@ impl Lane {
     fn append(&mut self, held: usize, other: &Lane, rows: usize) -> Result<()> {
         let base = u32::try_from(self.bytes.len()).map_err(|_| malformed("a column is too long"))?;
         self.bytes.extend_from_slice(&other.bytes);
-        self.nulls.resize(held.saturating_add(rows).div_ceil(8), 0);
+        self.nulls.resize(held.saturating_add(rows).div_ceil(CELLS_PER_BYTE), 0);
         for n in 0..rows {
             let end = other.ends.get(n).copied().unwrap_or(0).checked_add(base).ok_or_else(|| malformed("a column is too long"))?;
             self.ends.push(end);
@@ -166,7 +176,7 @@ impl Lanes {
     ///
     /// # Errors
     ///
-    /// SQLCODE -804 if `other` has another number of columns, or is
+    /// SQLCODE -921 if `other` has another number of columns, or is
     /// malformed, or a column grows too long.
     pub fn append(&mut self, other: &Lanes) -> Result<()> {
         if self.rows == 0 && self.columns.is_empty() {
@@ -194,8 +204,8 @@ impl Lanes {
         front
     }
 
-    /// Its rows, each a row of values: a null, or the cell's text as a
-    /// character string, as a copy's rows of text are sent.
+    /// Its rows, each a row of values. Each value is a null, or the cell's
+    /// text as a character string, as a copy's rows of text are sent.
     ///
     /// # Errors
     ///
@@ -215,5 +225,6 @@ impl Lanes {
     }
 }
 
+// Unit tests of lanes split and appended (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

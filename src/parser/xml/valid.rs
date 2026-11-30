@@ -1,8 +1,8 @@
 //! The grammar of what validates an XML value against a registered XML
-//! Schema [ISO/IEC 9075-14:2006 draft §6.20, §8.5, §11.6]: XMLVALIDATE,
-//! the second part of IS VALID, and the `<XML valid according to clause>`
-//! each takes, whose `<XML valid according to what>` an XML type of
-//! XMLSCHEMA writes too [§6.1].
+//! Schema [ISO/IEC 9075-14:2006 draft §6.20, §8.5, §11.6]. That is
+//! XMLVALIDATE, the second part of IS VALID, and the `<XML valid according
+//! to clause>` each takes. An XML type of XMLSCHEMA writes its `<XML valid
+//! according to what>` too [§6.1].
 
 use super::super::Parser;
 use super::{CONTENT, DOCUMENT, SEQUENCE, XMLSCHEMA};
@@ -78,11 +78,11 @@ impl Parser {
     }
 
     /// [§11.6] `<XML valid according to what>` \[`<XML valid element
-    /// clause>`\]: URI `<XML URI>` \[LOCATION `<XML URI>`\], NO NAMESPACE
-    /// \[LOCATION `<XML URI>`\], or ID `<registered XML Schema name>`; then
-    /// ELEMENT `<identifier>`, or NO NAMESPACE or NAMESPACE `<XML URI>`,
-    /// each \[ELEMENT `<identifier>`\]. NO NAMESPACE is the zero-length
-    /// URI [SR2a i, SR4a i 1].
+    /// clause>`\]. The first is URI `<XML URI>` \[LOCATION `<XML URI>`\], NO
+    /// NAMESPACE \[LOCATION `<XML URI>`\], or ID `<registered XML Schema
+    /// name>`. The clause is then ELEMENT `<identifier>`, or NO NAMESPACE or
+    /// NAMESPACE `<XML URI>`, each \[ELEMENT `<identifier>`\]. NO NAMESPACE
+    /// is the zero-length URI [SR2a i, SR4a i 1].
     pub(super) fn xml_schema_reference(&mut self) -> Result<XmlValidAccording> {
         let at = self.here();
         let what = if self.accept_word(ID) {

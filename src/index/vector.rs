@@ -30,17 +30,10 @@ pub(crate) use index::{CANDIDATE_BYTES, Engine, Held, VectorIndex, located};
 pub(crate) use options::{Shared, serves, shared, shared_of};
 pub(crate) use place::{Measured, Named, Place};
 
-use super::{DISKANN_METHOD, HNSW_METHOD, IVF_METHOD};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::fulltext::rank::Rankings;
 use crate::vector::metric::Metrics;
 use crate::vector::quantizer::Quantizers;
-
-/// Whether `method` names a vector index method: "diskann", "hnsw" or
-/// "ivf".
-pub(crate) fn is_vector_method(method: &str) -> bool {
-    [DISKANN_METHOD, HNSW_METHOD, IVF_METHOD].contains(&method)
-}
 
 /// The vector index methods, in the registered file `file` of `pool`, of
 /// the metrics and quantizers `plugins` gives, the inverted index of

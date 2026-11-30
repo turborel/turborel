@@ -1,9 +1,9 @@
-//! The example's host objects a call or two serves (RULES.md D229): the
-//! encoding XOR, the checksum XXH64, the clock SYSTEM, the keyring DERIVED,
-//! the package cryptography DIGESTS, the served connections NOTED and the
-//! job TICK. A file `crash.<what>` in the plug-in's directory makes the
-//! process exit as it does `what`, for the tests that kill it at bad
-//! moments: `crash.encode` as a page is written.
+//! The example's host objects a call or two serves (RULES.md D229). They
+//! are the encoding XOR, the checksum XXH64, the clock SYSTEM, the keyring
+//! DERIVED, the package cryptography DIGESTS, the served connections NOTED
+//! and the job TICK. A file `crash.<what>` in the plug-in's directory
+//! makes the process exit as it does `what`, for the tests that kill it at
+//! bad moments. `crash.encode`, for one, kills it as a page is written.
 
 use std::io::Write;
 use std::path::Path;
@@ -40,8 +40,9 @@ pub fn xxh64_of(parts: &[&[u8]]) -> u64 {
     state.digest()
 }
 
-/// Each byte XORed with its argument's first byte, 0x5A if it has none:
-/// an encoding that shows the pages pass through it, and keeps nothing.
+/// Each byte XORed with its argument's first byte, 0x5A if it has none.
+/// It is an encoding that shows the pages pass through it, and keeps
+/// nothing.
 struct Xor;
 
 /// The byte XOR takes of `argument`.
@@ -83,7 +84,7 @@ impl TimeSource for System {
     }
 }
 
-/// A key derived of its name: for showing the keyring's calls, never for
+/// A key derived of its name, for showing the keyring's calls, never for
 /// keeping anything secret.
 struct Derived;
 
@@ -98,7 +99,7 @@ impl Keys for Derived {
     }
 }
 
-/// Package cryptography that digests and trusts no signature: packages
+/// Package cryptography that digests and trusts no signature. Packages
 /// install by the digests their operator pins, never by a key.
 struct Digests;
 

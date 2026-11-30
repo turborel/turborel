@@ -1,12 +1,13 @@
-//! jemalloc as a Rust global allocator (RULES.md D765): `Jemalloc`
-//! hands each request to the jemalloc that `build.rs` builds from the
-//! vendored release in `vendor/`. Turborel's server program sets it as its
-//! global allocator by default. The crate is empty on Windows' MSVC
-//! target, whose build jemalloc refuses.
+//! jemalloc as a Rust global allocator (RULES.md D765). `Jemalloc` hands
+//! each request to the jemalloc that `build.rs` builds from the vendored
+//! release in `vendor/`. Turborel's server program sets it as its global
+//! allocator by default. The crate is empty on Windows' MSVC target,
+//! whose build jemalloc refuses.
 //!
-//! jemalloc's non-standard API is used, as it takes an alignment and a
-//! size on every call: `mallocx` allocates, `rallocx` resizes and
-//! `sdallocx` frees knowing the size, which spares jemalloc a lookup of it.
+//! The crate calls jemalloc's non-standard API, because it takes an
+//! alignment and a size on every call. `mallocx` allocates and `rallocx`
+//! resizes. `sdallocx` frees knowing the size, which spares jemalloc a
+//! lookup of it.
 
 #![cfg(not(target_env = "msvc"))]
 
@@ -14,13 +15,13 @@ use std::alloc::{GlobalAlloc, Layout};
 use std::ffi::{c_int, c_void};
 
 /// The alignment jemalloc gives every allocation of at least that size,
-/// its quantum: 16 bytes on every 64-bit target it supports. On 32-bit
-/// targets it is 8 or 16, so 8 is taken, which at worst asks for an
-/// alignment jemalloc would have given anyway.
+/// its quantum. It is 16 bytes on every 64-bit target jemalloc supports.
+/// On 32-bit targets it is 8 or 16, so 8 is taken. At worst that asks for
+/// an alignment jemalloc would have given anyway.
 const MIN_ALIGN: usize = if cfg!(target_pointer_width = "64") { 16 } else { 8 };
 
-/// `MALLOCX_ZERO` of jemalloc's `jemalloc_macros.h`: the memory is
-/// returned zeroed.
+/// `MALLOCX_ZERO` of jemalloc's `jemalloc_macros.h`, which asks for the
+/// memory zeroed.
 const MALLOCX_ZERO: c_int = 0x40;
 
 // The functions of the vendored jemalloc, by the names its prefix gives
@@ -35,10 +36,10 @@ unsafe extern "C" {
 }
 
 /// The flags that ask jemalloc for an alignment of `align` bytes for an
-/// allocation of `size`: none when its own alignment of that size already
-/// suffices, that is when `align` is at most its quantum and no larger
-/// than `size`; else `MALLOCX_ALIGN(align)`, the alignment's base-2
-/// logarithm, as `align` is a power of two.
+/// allocation of `size`. They are none when jemalloc's own alignment of
+/// that size suffices, that is when `align` is at most its quantum and no
+/// larger than `size`. Else they are `MALLOCX_ALIGN(align)`, the base-2
+/// logarithm of `align`, which is a power of two.
 fn flags(align: usize, size: usize) -> c_int {
     if align <= MIN_ALIGN && align <= size {
         0
@@ -53,21 +54,25 @@ fn flags(align: usize, size: usize) -> c_int {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Jemalloc;
 
-// SAFETY: every method passes jemalloc the layout's size and alignment,
-// non-zero sizes by `GlobalAlloc`'s contract, and frees or resizes only
-// pointers it returned, with the layout they were allocated with, as
-// `GlobalAlloc`'s callers promise.
+// SAFETY: jemalloc returns null or memory of at least the size asked, at
+// the alignment the flags ask. Where the flags ask none, its own alignment
+// of the size is at least the layout's, by `flags`. Every size passed is
+// non-zero, by `GlobalAlloc`'s contract. Only pointers jemalloc returned
+// are freed or resized, each with the layout it was allocated with, as
+// `GlobalAlloc`'s callers promise. So the layout's flags at a free are
+// those it was allocated or last resized with.
 unsafe impl GlobalAlloc for Jemalloc {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let flags = flags(layout.align(), layout.size());
-        // SAFETY: the size is non-zero by the caller's promise, and the
-        // flags name a power-of-two alignment.
+        // SAFETY: the size is non-zero by the caller's promise. The flags
+        // are none or the layout's power-of-two alignment, and `Layout`
+        // keeps the size rounded up to it within `isize::MAX`.
         unsafe { mallocx(layout.size(), flags) }.cast()
     }
 
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         let flags = flags(layout.align(), layout.size()) | MALLOCX_ZERO;
-        // SAFETY: as in `alloc`; `MALLOCX_ZERO` asks only for zeroes.
+        // SAFETY: as in `alloc`. `MALLOCX_ZERO` asks only for zeroes.
         unsafe { mallocx(layout.size(), flags) }.cast()
     }
 

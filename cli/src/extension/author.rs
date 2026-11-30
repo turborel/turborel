@@ -49,7 +49,7 @@ pub(super) fn pack(inv: &Invocation, dir: Option<&str>, out: &mut dyn Write) -> 
     }
     let manifest = package.manifest().map_err(|e| e.to_string())?;
     let version = Version::parse(&manifest.version).map_err(|e| e.to_string())?;
-    let bytes = package.write();
+    let bytes = package.write().map_err(|e| e.to_string())?;
     let file = format!("{}-{version}.{PACKAGE_EXTENSION}", manifest.name.to_ascii_lowercase());
     let to = inv.out.clone().unwrap_or_else(|| typed.join(file));
     write(inv, &to, &bytes)?;

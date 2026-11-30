@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The host kinds a call or two serves (RULES.md D246,
-//! D247, D252 to D254): encodings, checksums, the clock, package
+//! D247, D252 to D254). They are encodings, checksums, the clock, package
 //! cryptography, keyrings, served connections and jobs, each a trait
 //! whose methods are its operations.
 
@@ -12,7 +12,7 @@ use super::super::serve::Cx;
 use super::super::{Answer, PluginError};
 use super::HostObject;
 
-/// Kind 20, an encoding: each page and record the database writes passes
+/// Kind 20, an encoding. Each page and record the database writes passes
 /// through `encode`, and back through `decode` as it is read. `context`
 /// is unique to the page or record, for a cipher's nonce.
 pub trait PageEncoding: Send {
@@ -27,9 +27,9 @@ pub trait PageEncoding: Send {
     ///
     /// # Errors
     ///
-    /// The page does not decode: the read fails, and the node goes on.
+    /// The page does not decode. The read fails, and the node goes on.
     fn decode(&mut self, context: u64, page: &[u8]) -> Answer<Vec<u8>>;
-    /// Whether `argument` is one it takes. Default: any.
+    /// Whether `argument` is one it takes. By default it takes any.
     ///
     /// # Errors
     ///
@@ -39,20 +39,20 @@ pub trait PageEncoding: Send {
     }
 }
 
-/// Kind 21, a checksum: the digest of the parts it is given, of the
+/// Kind 21, a checksum, the digest of the parts it is given, of the
 /// LENGTH its declaration gives.
 pub trait Checksum: Send {
     /// The digest of `parts`, as if joined.
     fn hash(&mut self, parts: &[Vec<u8>]) -> Vec<u8>;
 }
 
-/// Kind 22, a clock: the time, in microseconds since 1970 UTC.
+/// Kind 22, a clock, which gives the time in microseconds since 1970 UTC.
 pub trait TimeSource: Send {
     /// The time now.
     fn now(&mut self) -> i64;
 }
 
-/// Kind 29, package cryptography: SHA-256 and Ed25519.
+/// Kind 29, package cryptography, SHA-256 and Ed25519.
 pub trait Crypto: Send {
     /// The SHA-256 digest of `bytes`.
     fn sha256(&mut self, bytes: &[u8]) -> [u8; 32];
@@ -60,18 +60,18 @@ pub trait Crypto: Send {
     fn verify(&mut self, key: &[u8; 32], message: &[u8], signature: &[u8; 64]) -> bool;
 }
 
-/// Kind 30, a keyring: 256-bit keys by name.
+/// Kind 30, a keyring of 256-bit keys by name.
 pub trait Keys: Send {
     /// The key of `name`, if it has one.
     ///
     /// # Errors
     ///
-    /// The keyring's: the read that wanted the key fails.
+    /// The keyring's, and the read that wanted the key fails.
     fn key(&mut self, name: &str) -> Answer<Option<[u8; 32]>>;
 }
 
-/// Kind 27, served connections: those the database asks ended or
-/// canceled, by id.
+/// Kind 27, served connections, which the database asks by id to end or
+/// cancel.
 pub trait Connections: Send {
     /// Whether the connection `id` was ended.
     fn end(&mut self, id: u64) -> bool;
@@ -81,8 +81,8 @@ pub trait Connections: Send {
 
 /// Kind 31, a background job.
 pub trait Job: Send {
-    /// Does its work once: how many milliseconds after to run again, none
-    /// to wait to be asked.
+    /// Does its work once. It answers how many milliseconds after to run
+    /// again, or none to wait to be asked.
     ///
     /// # Errors
     ///

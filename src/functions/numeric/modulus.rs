@@ -1,6 +1,6 @@
 //! The `<modulus expression>` MOD of Feature T441 [ISO/IEC 9075-2:2023
-//! §6.31 SR12, GR9]: the remainder R of N divided by M, of N's sign and
-//! less than M in magnitude, N = M × K + R for a whole K.
+//! §6.31 SR12, GR9]. It is the remainder R of N divided by M, of N's sign
+//! and less than M in magnitude, so that N = M × K + R for a whole K.
 //!
 //! Of exact operands, of scale 0 \[SR12\], R is found exactly. Of a
 //! DECFLOAT operand it is found exactly too, of the operands' digits at
@@ -27,8 +27,8 @@ fn by_zero<T>() -> Result<T> {
     fail_with(Code::Data, SqlState::DIVISION_BY_ZERO, "[ISO/IEC 9075-2:2023 §6.31 GR9b] the divisor of MOD shall not be 0")
 }
 
-/// [§6.31 GR9] MOD ( `n`, `m` ), neither null: 22012 if `m` is 0
-/// \[GR9b\]; else the remainder \[GR9c\], DECFLOAT if either is.
+/// [§6.31 GR9] MOD ( `n`, `m` ), neither null. It is 22012 if `m` is 0
+/// \[GR9b\], else the remainder \[GR9c\], DECFLOAT if either is.
 pub(super) fn remainder(n: &Value, m: &Value) -> Result<Value> {
     if sign(m)? == Ordering::Equal {
         return by_zero();
@@ -42,7 +42,7 @@ pub(super) fn remainder(n: &Value, m: &Value) -> Result<Value> {
     decimal(a, b).map(Value::DecFloat).map_or_else(|| out_of_range("§6.31 GR9c"), Ok)
 }
 
-/// The number `v` as DECFLOAT: an exact number or a DECFLOAT.
+/// The number `v`, an exact number or a DECFLOAT, as DECFLOAT.
 fn decfloat(v: &Value) -> Option<DecFloat> {
     if let Value::DecFloat(d) = v {
         return Some(*d);
@@ -50,8 +50,8 @@ fn decfloat(v: &Value) -> Option<DecFloat> {
     if let Value::Exact(d) = v { DecFloat::of_decimal(d) } else { None }
 }
 
-/// [§6.31 GR9c] The remainder of exact numbers of scale 0 \[SR12\]: of
-/// the dividend's sign, as a truncated quotient leaves it. Of a divisor
+/// [§6.31 GR9c] The remainder of exact numbers of scale 0 \[SR12\]. It is
+/// of the dividend's sign, as a truncated quotient leaves it. Of a divisor
 /// of magnitude 1 it is 0, though the quotient of the least `i128` by −1
 /// would not fit.
 fn exact(n: Decimal, m: Decimal) -> Result<Value> {
@@ -84,8 +84,8 @@ fn decimal(n: DecFloat, m: DecFloat) -> Option<DecFloat> {
 }
 
 /// `a` × `b` mod `m`, each of `a` and `b` less than `m`, which is below
-/// 2^127, without forming the product, doubled and added a bit of `b` at
-/// a time, each sum less than 2`m`.
+/// 2^127. The product is never formed. It is doubled and added a bit of
+/// `b` at a time, so each sum is less than 2`m`.
 fn times_mod(a: u128, b: u128, m: u128) -> u128 {
     let mut product = 0_u128;
     for bit in (0..u128::BITS).rev() {

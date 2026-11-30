@@ -46,6 +46,7 @@ mod guarded;
 mod hash;
 mod homes;
 mod hypothetical;
+mod index_capabilities;
 mod information;
 mod json;
 mod json_index;

@@ -1,8 +1,8 @@
-//! \[EXTENSION\] The cryptography of packages (design document §13.4):
-//! SHA-256 digests and Ed25519 signatures. The core declares it and the
-//! protocol crate gives it (`turborel_protocol::packages`), as the
-//! cryptography library is used by that crate, the server's and the
-//! encryption crate alone (RULES.md D26).
+//! \[EXTENSION\] The cryptography of packages (RULES.md D173), SHA-256
+//! digests and Ed25519 signatures. The core declares it and the protocol
+//! crate gives it (`turborel_protocol::packages`). Only that crate, the
+//! server's and the encryption crate use the cryptography library
+//! (RULES.md D26).
 
 /// The bytes of a SHA-256 digest.
 pub const DIGEST_LEN: usize = 32;
@@ -26,8 +26,8 @@ pub trait PackageCrypto: Send + Sync {
     fn verify(&self, key: &PublicKey, message: &[u8], signature: &Signature) -> bool;
 }
 
-/// What signs a package: an Ed25519 private key, held where
-/// the cryptography is (`turborel_protocol::packages::SigningKey`).
+/// What signs a package. It is an Ed25519 private key, held where the
+/// cryptography is (`turborel_protocol::packages::SigningKey`).
 pub trait Signer {
     /// Its public key.
     fn public_key(&self) -> PublicKey;

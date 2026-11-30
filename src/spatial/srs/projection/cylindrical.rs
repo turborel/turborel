@@ -10,6 +10,12 @@ use super::super::fault::{Fault, Outcome};
 use super::tmerc::Krueger;
 use super::{Method, Params, wrap};
 
+/// Variant B defines its scale by its standard parallel alone, so without
+/// one it is refused, as a conic projection is, never taken at the equator.
+fn missing() -> Fault {
+    Fault::transform("[ISO/IEC 13249-3:2016 §14.1.9 Description 1i] a Mercator (variant B) projection lacks its standard parallel")
+}
+
 /// Mercator, its northing a scaled isometric latitude.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mercator {
@@ -29,12 +35,13 @@ impl Mercator {
     /// # Errors
     ///
     /// F15 failed to transform geometry if the latitude of origin is not
-    /// zero, which no Mercator variant defines.
+    /// zero, which no Mercator variant defines, or variant B lacks its
+    /// standard parallel, as a conic projection is refused without its.
     pub fn new(e: &Ellipsoid, method: Method, params: &Params) -> Outcome<Mercator> {
         if params.lat0.abs() > 0.0_f64 {
             return Err(Fault::transform("[ISO/IEC 13249-3:2016 §14.1.9 Description 1i] a Mercator latitude of origin is not zero"));
         }
-        let k0 = if method == Method::MercatorB { e.m(params.parallel1.unwrap_or_default()) } else { params.k0 };
+        let k0 = if method == Method::MercatorB { e.m(params.parallel1.ok_or_else(missing)?) } else { params.k0 };
         Ok(Mercator { ellipsoid: *e, params: *params, scale: e.a * k0, spherical: method == Method::PseudoMercator })
     }
 

@@ -1,7 +1,7 @@
 //! \[DESIGN\] The payload of a quantizer's one call, TRAIN (RULES.md
-//! D221): a sample in, a product codebook out, which the database encodes,
-//! decodes and measures by itself, so a vector index's search makes no
-//! call.
+//! D221). A sample goes in and a product codebook comes out. The database
+//! encodes, decodes and measures by the codebook itself, so a vector
+//! index's search makes no call.
 //!
 //! ```text
 //! TRAIN  dims u32 | code_bytes u32 | seed u64 | count u32 | (f32s)...
@@ -15,14 +15,14 @@ use crate::error::Result;
 
 use super::{count, f32s, put_f32s};
 
-/// What TRAIN asks: the dimensions, the code's bytes (0 for the
+/// What TRAIN asks. It gives the dimensions, the code's bytes (0 for the
 /// program's default), the seed of its pseudo-random sequence, and the
 /// sample.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Training {
     /// The dimensions of each vector.
     pub dims: u32,
-    /// The bytes of a code: its subspaces; 0 for the program's choice.
+    /// The bytes of a code, one a subspace, or 0 for the program's choice.
     pub code_bytes: u32,
     /// The seed training is deterministic by.
     pub seed: u64,
@@ -30,14 +30,15 @@ pub struct Training {
     pub sample: Vec<Vec<f32>>,
 }
 
-/// What TRAIN answers: `k` centroids in each subspace of `widths`.
+/// What TRAIN answers, `k` centroids in each subspace of `widths`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Trained {
     /// The centroids of each subspace, at most 256.
     pub k: u32,
     /// The width of each subspace, in order, adding to the dimensions.
     pub widths: Vec<u32>,
-    /// Each subspace's `k` centroids of its width, one after another.
+    /// One list of floats a subspace, its `k` centroids of its width one
+    /// after another.
     pub centroids: Vec<Vec<f32>>,
 }
 

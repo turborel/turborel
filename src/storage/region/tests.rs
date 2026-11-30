@@ -1,3 +1,5 @@
+//! Unit tests of the rows a region matches, and of merging (`region.rs`, RULES.md D134).
+
 use super::*;
 use crate::value::Decimal;
 
@@ -9,11 +11,11 @@ fn window(low: [f64; 2], high: [f64; 2]) -> Bounds {
     Bounds::new(low, high).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D134: a region matches a row whose
-/// geometry's envelope meets one of its envelopes, edges included; never
-/// a null; an empty geometry as the origin an index keys it at; and a
-/// value it cannot read as a geometry, or a row without the column, as
-/// any row, so it is never narrower than the read.
+/// Verifies: [DESIGN] RULES.md D134. A region matches a row whose
+/// geometry's envelope meets one of its envelopes, edges included. It never
+/// matches a null. It matches an empty geometry as the origin an index keys
+/// it at. It matches a value it cannot read as a geometry, or a row without
+/// the column, as any row, so it is never narrower than the read.
 #[test]
 fn regions_match_rows_by_their_keyed_envelopes() {
     let region = Region::new(1, vec![window([0.0_f64, 0.0_f64], [10.0_f64, 10.0_f64]), window([20.0_f64, 20.0_f64], [30.0_f64, 30.0_f64])]);
@@ -32,8 +34,8 @@ fn regions_match_rows_by_their_keyed_envelopes() {
     assert_eq!((region.column(), region.envelopes().len()), (1, 2));
 }
 
-/// Verifies: [DESIGN] RULES.md D134: merging keeps one region a column,
-/// of the hull of its envelopes, drops regions of no envelope, and keeps
+/// Verifies: [DESIGN] RULES.md D134. Merging keeps one region a column,
+/// of the hull of its envelopes. It drops regions of no envelope and keeps
 /// columns apart.
 #[test]
 fn merged_regions_are_a_hull_of_each_column() {

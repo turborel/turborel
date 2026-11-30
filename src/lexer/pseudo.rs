@@ -1,13 +1,13 @@
 //! \[EXTENSION\] The names of the pseudo-columns of node and edge tables
-//! (§4.2), each `$` then a name, read as one `<regular identifier>`.
+//! [GS §4.2], each `$` then a name, read as one `<regular identifier>`.
 
 use super::{Scanner, Tok, is_identifier_part};
 use crate::catalog::PSEUDO_COLUMNS;
 
 impl Scanner {
-    /// \[EXTENSION\] (§4.2) The name of a pseudo-column of a node or
+    /// \[EXTENSION\] [GS §4.2] The name of a pseudo-column of a node or
     /// edge table, `$` then its name in any case, as one identifier, in
-    /// upper case: here, if it is one.
+    /// upper case. It is read here, if it is one.
     pub(super) fn pseudo_column(&mut self) -> Option<Tok> {
         if self.peek(0) != Some('$') {
             return None;

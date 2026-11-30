@@ -1,5 +1,5 @@
-//! [ISO/IEC 9075-2:2023 §8.5 GR4] `<octet like predicate>`: whether a
-//! binary string matches a pattern of octets. `_` and `%` are the octets
+//! [ISO/IEC 9075-2:2023 §8.5 GR4] The `<octet like predicate>`, which
+//! tells whether a binary string matches a pattern of octets. `_` and `%` are the octets
 //! of those characters in SQL_TEXT [GR4b, GR4c], and an escape octet
 //! makes either, or itself, stand for itself [GR4d]. The pattern is split
 //! at its arbitrary string specifiers into runs of a fixed number of
@@ -21,9 +21,9 @@ const PERCENT: u8 = b'%';
 /// A substring specifier of an octet pattern, one octet long.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Spec {
-    /// `_`: any single octet.
+    /// `_`, any single octet.
     AnyOctet,
-    /// `%`: any sequence of zero or more octets.
+    /// `%`, any sequence of zero or more octets.
     AnyString,
     /// An octet that represents itself.
     Octet(u8),
@@ -35,7 +35,7 @@ pub struct OctetPattern {
     specs: Vec<Spec>,
 }
 
-/// What `matched` reads a binary string by: its octets in memory, or a
+/// What `matched` reads a binary string by, its octets in memory or a
 /// binary large object's reader.
 trait Octets {
     /// Its length in octets.
@@ -102,13 +102,13 @@ impl OctetPattern {
         let mut octets = pattern.iter().copied();
         while let Some(b) = octets.next() {
             specs.push(match (Some(b) == escape, b) {
-                (true, _) => match octets.next() {
-                    Some(next) if Some(next) == escape || next == UNDERSCORE || next == PERCENT => Spec::Octet(next),
-                    Some(_) | None => {
+                (true, _) => {
+                    let Some(next) = octets.next().filter(|&next| Some(next) == escape || next == UNDERSCORE || next == PERCENT) else {
                         let msg = "[ISO/IEC 9075-2:2023 §8.5 GR4d i 2] the escape octet is followed by none but itself, '_' or '%'";
                         return fail_with(Code::Data, SqlState::INVALID_ESCAPE_SEQUENCE, msg);
-                    }
-                },
+                    };
+                    Spec::Octet(next)
+                }
                 (false, UNDERSCORE) => Spec::AnyOctet,
                 (false, PERCENT) => Spec::AnyString,
                 (false, other) => Spec::Octet(other),
@@ -152,8 +152,9 @@ fn length(run: &[Spec]) -> u64 {
     u64::try_from(run.len()).unwrap_or(u64::MAX)
 }
 
-/// Whether `value` matches `specs` [GR4f]: the first run at its start, the
-/// last at its end, those between in order where each first can.
+/// Whether `value` matches `specs` [GR4f]. The first run must be at its
+/// start, the last at its end, and those between in order where each
+/// first can.
 fn matched(specs: &[Spec], value: &mut dyn Octets) -> Result<bool> {
     let n = value.length();
     let runs: Vec<&[Spec]> = specs.split(|s| *s == Spec::AnyString).collect();

@@ -1,9 +1,9 @@
 //! \[EXTENSION\] [GS §16 R16.2, R16.4] The shape of a rigid pattern as a
-//! join takes it (RULES.md D147, D148): its element patterns from a node
+//! join takes it (RULES.md D147, D148). It is its element patterns from a node
 //! to a node, each an instance of its variable, one operand of the join.
 //!
 //! A quantifier of at most `MOST_UNROLLED` iterations, of a body that is
-//! rigid itself, is unrolled: each count of iterations is one rigid
+//! rigid itself, is unrolled. Each count of iterations is one rigid
 //! pattern, each iteration's variables new instances, and the GRAPH_TABLE
 //! the union of their joins. Node patterns made adjacent by it, or by a
 //! quantifier's zero iterations, are one vertex, an anonymous one taking
@@ -18,7 +18,7 @@ const MOST_UNROLLED: u32 = 3;
 
 /// The first character of an anonymous variable's name, which
 /// normalization gives it (`parser/graph/normalize.rs`).
-const ANONYMOUS: char = '$';
+pub(in crate::binder::graph) const ANONYMOUS: char = '$';
 
 /// The most rigid patterns a GRAPH_TABLE unrolls to.
 const MOST_UNROLLINGS: usize = 16;
@@ -33,7 +33,7 @@ pub(super) enum Step<'a> {
     Edge(&'a TestShape, Orientation, usize),
 }
 
-/// An edge pattern between two node patterns: the instances of the node
+/// An edge pattern between two node patterns. It holds the instances of the node
 /// before, the edge and the node after, and how it points.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Hop {
@@ -43,7 +43,7 @@ pub(super) struct Hop {
     pub(super) orientation: Orientation,
 }
 
-/// What a rigid GRAPH_TABLE joins: the variable of each instance, each
+/// What a rigid GRAPH_TABLE joins. It holds the variable of each instance, each
 /// element pattern's test of its instance, and its edge patterns.
 #[derive(Clone)]
 pub(super) struct Rigid<'a> {
@@ -158,7 +158,7 @@ impl<'a> Rigid<'a> {
         i
     }
 
-    /// The instance the match row's columns of `var` are read of: its
+    /// The instance the match row's columns of `var` are read of. It is its
     /// first.
     pub(super) fn of_var(&self, var: usize) -> Option<usize> {
         self.keys.iter().find(|(k, _)| k.0 == var).map(|&(_, i)| i)
@@ -172,7 +172,7 @@ impl<'a> Rigid<'a> {
         out
     }
 
-    /// Adds the element patterns `steps` of a path: its instances in
+    /// Adds the element patterns `steps` of a path. It adds its instances in
     /// order, if its node and edge patterns alternate from a node to a
     /// node once adjacent node patterns are one.
     fn path_hops(&mut self, g: &GraphMatch, steps: &[Step<'a>]) -> Option<Vec<usize>> {
@@ -212,8 +212,8 @@ impl<'a> Rigid<'a> {
     }
 
     /// Makes node pattern `t` of iteration `copy`, after node pattern
-    /// `prev`, one vertex with it: the anonymous one of them takes the
-    /// other's variable; none if both are named, unless they are one.
+    /// `prev`, one vertex with it. The anonymous one of them takes the
+    /// other's variable. It gives none if both are named, unless they are one.
     fn merge(&mut self, g: &GraphMatch, prev: usize, (t, copy): (&'a TestShape, usize)) -> Option<()> {
         let key = (t.shape, copy);
         if let Some(&(_, i)) = self.keys.iter().find(|(k, _)| *k == key) {
@@ -231,7 +231,7 @@ impl<'a> Rigid<'a> {
         Some(())
     }
 
-    /// \[GS §7.3\] Whether its match mode is kept by its join: no
+    /// \[GS §7.3\] Whether its match mode is kept by its join. It is if no
     /// instance its mode keeps apart is written twice.
     fn distinct(&self, g: &GraphMatch) -> bool {
         let written = |edge: bool| -> Vec<usize> {

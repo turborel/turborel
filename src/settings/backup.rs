@@ -1,8 +1,8 @@
 //! \[EXTENSION\] The settings of backups and the archive (RULES.md D161,
-//! D163, D165): whether the log is archived, where, how long it is kept,
-//! how much is gathered before a segment is archived and how long a record
-//! waits at most, the timeline the database writes, and whether backups
-//! are compressed.
+//! D163, D165). They say whether the log is archived, where, and how long
+//! it is kept. They say how much is gathered before a segment is archived
+//! and how long a record waits at most. They name the timeline the
+//! database writes, and say whether backups are compressed.
 
 use super::builtin::{text, whole};
 use super::{Definition, Effect, Key, Kind, OFF, SWITCHES};
@@ -22,13 +22,13 @@ pub const ARCHIVE_TIMELINE: Key = Key(76);
 /// BACKUP.COMPRESSION.
 pub const BACKUP_COMPRESSION: Key = Key(77);
 
-/// \[EXTENSION\] The default of ARCHIVE.SEGMENT_BYTES: 16 MiB of records an
-/// object, few objects for a busy log and little lost to a target's per
-/// object cost.
+/// \[EXTENSION\] The default of ARCHIVE.SEGMENT_BYTES, 16 MiB of records an
+/// object. A busy log makes few objects, and little is lost to a target's
+/// cost per object.
 pub const DEFAULT_SEGMENT_BYTES: i128 = 16 << 20;
 
-/// \[EXTENSION\] The default of ARCHIVE.TIMEOUT_MS: a minute, the most the
-/// archive lags the log.
+/// \[EXTENSION\] The default of ARCHIVE.TIMEOUT_MS, a minute. It is the
+/// most the archive lags the log.
 pub const DEFAULT_TIMEOUT_MS: i128 = 60_000;
 
 /// \[EXTENSION\] The longest location of a target ARCHIVE.TARGET holds.

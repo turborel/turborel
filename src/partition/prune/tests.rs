@@ -1,6 +1,6 @@
 //! Unit tests of what a read's conjuncts say of a partition key's parts
-//! (RULES.md D156): comparisons either way round, IN lists, null tests,
-//! ORs of them, and conjuncts narrowing one another.
+//! (RULES.md D156). They cover comparisons either way round, IN lists, null
+//! tests, ORs of them, and conjuncts narrowing one another.
 
 use std::sync::Arc;
 
@@ -39,7 +39,7 @@ fn equal(ns: &[i128]) -> String {
     format!("{:?}", Some(Restriction::Equal(ns.iter().map(|n| int(*n)).collect())))
 }
 
-/// Verifies: [EXTENSION] RULES.md D156: each comparison of the part with a
+/// Verifies: [EXTENSION] RULES.md D156. Each comparison of the part with a
 /// constant, either way round, is its range or list; `<>`, a comparison
 /// with another column or of two constants restricts nothing; a
 /// comparison with the null value admits nothing.
@@ -58,7 +58,7 @@ fn comparisons_restrict_a_part() {
     assert_eq!(of(&[Cond::Compare(Expr::Column(0), CompOp::Eq, Expr::Const(Value::Approx(1.5)))]), equal(&[]), "no integer");
 }
 
-/// Verifies: [EXTENSION] RULES.md D156: IN lists its values, of another
+/// Verifies: [EXTENSION] RULES.md D156. IN lists its values, of another
 /// column nothing; IS NULL is the null restriction, IS NOT NULL none; an
 /// OR of lists is both lists, an OR with anything else nothing.
 #[test]
@@ -73,7 +73,7 @@ fn lists_nulls_and_ors() {
     assert_eq!(of(&[mixed]), "None");
 }
 
-/// Verifies: [EXTENSION] RULES.md D156: conjuncts narrow one another: two
+/// Verifies: [EXTENSION] RULES.md D156. Conjuncts narrow one another, two
 /// ranges to the tighter of each end, an end met by both included only if
 /// both include it; a list to its values within the other restriction;
 /// null with null is null, null with anything else admits nothing.
@@ -92,7 +92,7 @@ fn conjuncts_narrow_each_other() {
     assert_eq!(of(&[among(0, &[1]), Cond::IsNull(Expr::Column(0), true)]), equal(&[1]), "a conjunct restricting nothing");
 }
 
-/// Verifies: [EXTENSION] RULES.md D156: an expression part, given as no
+/// Verifies: [EXTENSION] RULES.md D156. An expression part, given as no
 /// column, is restricted by nothing; each column part by its own
 /// conjuncts.
 #[test]

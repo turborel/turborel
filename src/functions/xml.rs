@@ -1,9 +1,10 @@
 //! The functions of the SQL/XML operators [ISO/IEC 9075-14:2006 draft
-//! §6]: XMLDOCUMENT [§6.13], XMLPARSE [§6.16], XMLSERIALIZE [§6.8] and
-//! the publishing operators (`publish`, `element`), and of the document
-//! and content predicates [§8.2, §8.3], as the binder calls them
-//! (`binder/xml.rs`); XMLCAST's [§6.6] are in `xml/cast.rs`, the types
-//! it casts as [§9.5] in `xml/schema_type.rs`.
+//! §6], as the binder calls them (`binder/xml.rs`). Here are XMLDOCUMENT
+//! [§6.13], XMLPARSE [§6.16], XMLSERIALIZE [§6.8], and the content and
+//! document predicates [§8.2, §8.3]. The publishing operators are in
+//! `publish` and `element`. XMLCAST's functions [§6.6] are in
+//! `xml/cast.rs`, and the types it casts as [§9.5] in
+//! `xml/schema_type.rs`.
 
 mod aggregate;
 mod cast;
@@ -55,14 +56,15 @@ fn too_long() -> SqlError {
     )
 }
 
-/// The text of `v`, a character string, a large object too, as XMLPARSE
-/// reads it: at most `MAX_INPUT` octets; none of the null value or of a
-/// binary string.
+/// The text of `v`, a character string or a character large object, as
+/// XMLPARSE reads it. It is at most `MAX_INPUT` octets. None of the null
+/// value or of a binary string.
 ///
 /// # Errors
 ///
-/// SQLCODE -900 if it is longer; as a large object is read; SQLCODE -910
-/// if `v` is no string.
+/// SQLCODE -900 if it is longer. Otherwise as a large object is read.
+/// SQLCODE -910 if `v` is no string, or a character large object whose
+/// octets are not UTF-8.
 pub fn xml_text(v: &Value) -> Result<Option<String>> {
     Ok(match input(v)? {
         Some(Input::Text(text)) => Some(text),
@@ -71,13 +73,13 @@ pub fn xml_text(v: &Value) -> Result<Option<String>> {
 }
 
 /// The octets of `v`, a binary string, or the text of `v`, a character
-/// string, each at most `MAX_INPUT` octets long; none of the null value.
+/// string, each at most `MAX_INPUT` octets long.
 enum Input {
     Text(String),
     Octets(Vec<u8>),
 }
 
-/// `v`, a string, as a parse reads it.
+/// `v`, a string, as a parse reads it. None of the null value.
 fn input(v: &Value) -> Result<Option<Input>> {
     let most = u64::try_from(MAX_INPUT).unwrap_or(u64::MAX);
     let read = if v.is_null() {
@@ -90,7 +92,7 @@ fn input(v: &Value) -> Result<Option<Input>> {
         let bytes = l.bounded(most)?.ok_or_else(too_long)?;
         if l.kind() == crate::value::lob::LobKind::Character {
             let text =
-                String::from_utf8(bytes).map_err(|_| SqlError::new(Code::Corrupt, "[DESIGN] a character large object is not UTF-8"))?;
+                String::from_utf8(bytes).map_err(|_| crate::value::lob::broken("a character large object's octets are not UTF-8"))?;
             Input::Text(text)
         } else {
             Input::Octets(bytes)
@@ -121,8 +123,8 @@ impl ScalarFunction for XmlParse {
         Ok(DataType::Xml(t))
     }
 
-    /// [§6.16 GR4] The null value of the null value; else the string
-    /// parsed [§10.16].
+    /// [§6.16 GR4] The null value of the null value. Else the string parsed
+    /// [§10.16].
     fn call(&self, args: &[Value]) -> Result<Value> {
         let Some(read) = input(args.first().unwrap_or(&Value::Null))? else { return Ok(Value::Null) };
         let tree = match read {
@@ -133,9 +135,9 @@ impl ScalarFunction for XmlParse {
     }
 }
 
-/// [§8.2, §8.3] IS CONTENT, or IS DOCUMENT: whether an XML value is one
-/// document node, or one whose children are one element and comments and
-/// processing instructions.
+/// [§8.2, §8.3] IS CONTENT, or IS DOCUMENT. It is whether an XML value is
+/// one document node, or for DOCUMENT one whose children are one element
+/// and comments and processing instructions.
 #[derive(Debug)]
 pub struct XmlIs(pub Syntax);
 
@@ -151,9 +153,9 @@ impl ScalarFunction for XmlIs {
         Ok(DataType::Boolean)
     }
 
-    /// [§8.2 GR2, §8.3 GR2] Unknown of the null value \[GR2a\]; True of a
-    /// sequence of one document node, of one element and comments and
-    /// processing instructions for DOCUMENT \[GR2b\]; else False \[GR2c\].
+    /// [§8.2 GR2, §8.3 GR2] Unknown of the null value \[GR2a\]. True of a
+    /// sequence of one document node, and for DOCUMENT of one element and
+    /// comments and processing instructions \[GR2b\]. Else False \[GR2c\].
     fn call(&self, args: &[Value]) -> Result<Value> {
         let Some(Value::Xml(x)) = args.first() else { return Ok(Value::Null) };
         let sequence = x.sequence()?;
@@ -164,8 +166,8 @@ impl ScalarFunction for XmlIs {
     }
 }
 
-/// [§6.13] XMLDOCUMENT: a document node of an XML value's items, made by
-/// XQuery's computed document constructor (`xml::document`).
+/// [§6.13] XMLDOCUMENT. It makes a document node of an XML value's items,
+/// by XQuery's computed document constructor (`xml::document`).
 #[derive(Debug)]
 pub struct XmlDocument(pub DataType);
 
@@ -178,10 +180,10 @@ impl ScalarFunction for XmlDocument {
         Ok(self.0.clone())
     }
 
-    /// [§6.13 GR2] The null value of the null value; else `document {
-    /// $EXPR }` of the value \[GR8\], construction mode preserve \[GR5\];
-    /// of an UNTYPED declared type, unvalidated, its nodes' types dropped
-    /// as §10.19 drops them \[GR9a\].
+    /// [§6.13 GR2] The null value of the null value. Else `document {
+    /// $EXPR }` of the value \[GR8\], construction mode preserve \[GR5\].
+    /// Of an UNTYPED declared type it is unvalidated, its nodes' types
+    /// dropped as §10.19 drops them \[GR9a\].
     fn call(&self, args: &[Value]) -> Result<Value> {
         let Some(Value::Xml(x)) = args.first() else { return Ok(Value::Null) };
         let untyped = if let DataType::Xml(t) = &self.0 { t.is_untyped() } else { false };
@@ -194,8 +196,8 @@ impl ScalarFunction for XmlDocument {
     }
 }
 
-/// [§10.18] A copy of an XML value: each node of it a node of a tree of its
-/// own, with no parent, as its stored form makes it read back
+/// [§10.18] A copy of an XML value. Each node of it is a node of a tree of
+/// its own, with no parent, as its stored form makes it read back
 /// (`xml::encode`).
 #[derive(Debug)]
 pub struct XmlCopy;
@@ -209,7 +211,7 @@ impl ScalarFunction for XmlCopy {
         Ok(args.first().cloned().unwrap_or(DataType::Xml(crate::value::xml::IMPLICIT)))
     }
 
-    /// The null value of the null value; else a copy of the value.
+    /// The null value of the null value. Else a copy of the value.
     fn call(&self, args: &[Value]) -> Result<Value> {
         match args.first() {
             Some(Value::Xml(x)) => {
@@ -251,30 +253,31 @@ pub struct XmlSerialize(pub Serialization);
 const BYTE_ORDER_MARK: char = '\u{FEFF}';
 
 /// [§10.15 GR9] Whether a prefix the tree undeclares is written
-/// undeclared: never, undeclare-prefixes' default [XQuery Appendix C.3],
-/// as XQuery's Serialization Feature asks [XQuery §5.2.6] and GR9b leaves
-/// XML 1.1 to the implementation. A child copied with copy-namespaces
-/// no-inherit is so written with its parent's prefixes in scope, as
-/// [Serialization §5] lets the reconstructed tree hold them.
+/// undeclared. It never is, undeclare-prefixes' default [XQuery Appendix
+/// C.3], as XQuery's Serialization Feature asks [XQuery §5.2.6]. GR9b
+/// leaves XML 1.1 to the implementation. A child copied with
+/// copy-namespaces no-inherit is so written with its parent's prefixes in
+/// scope, as [Serialization §5] lets the reconstructed tree hold them.
 pub const UNDECLARE_PREFIXES: bool = false;
 
 impl XmlSerialize {
-    /// [§10.15 GR8] Whether an XML declaration is written: if asked for;
-    /// if neither asked for nor refused, of a DOCUMENT of XML 1.1 \[GR8c
-    /// i\], and \[GR8c ii\] implementation-defined: not of one of XML 1.0 in
-    /// UTF-8 or UTF-16 with no standalone declaration, the only other a
-    /// DOCUMENT makes; never of CONTENT \[GR8c iii\].
+    /// [§10.15 GR8] Whether an XML declaration is written. It is if asked
+    /// for. If neither asked for nor refused, it is of a DOCUMENT of XML 1.1
+    /// \[GR8c i\]. \[GR8c ii\] is implementation-defined, and it is not of a
+    /// DOCUMENT of XML 1.0 in UTF-8 or UTF-16 with no standalone
+    /// declaration, the only other a DOCUMENT makes. It never is of CONTENT
+    /// \[GR8c iii\].
     fn declares(&self) -> bool {
         let s = &self.0;
         s.declaration.unwrap_or(s.syntax == Syntax::Document && s.version == Version::V11)
     }
 
     /// The parameters of [Serialization] it serializes by [§10.15 GR4 to
-    /// GR10]: \[GR7\] implementation-defined, no standalone declaration;
-    /// \[GR9b\] implementation-defined, no prefix undeclared of XML 1.1
-    /// either, as undeclare-prefixes is no by default for XQuery's
-    /// Serialization Feature, and SQL/XML gives no way to set it [XQuery
-    /// §5.2.6, Appendix C.3].
+    /// GR10]. \[GR7\] is implementation-defined, and no standalone
+    /// declaration is written. \[GR9b\] is implementation-defined, and no
+    /// prefix is undeclared of XML 1.1 either. Undeclare-prefixes is no by
+    /// default for XQuery's Serialization Feature, and SQL/XML gives no way
+    /// to set it [XQuery §5.2.6, Appendix C.3].
     fn parameters(&self) -> Parameters {
         let s = &self.0;
         Parameters {
@@ -295,11 +298,12 @@ impl ScalarFunction for XmlSerialize {
         Ok(self.0.target.clone())
     }
 
-    /// [§10.15] The null value of the null value \[GR2\]; else the value
+    /// [§10.15] The null value of the null value \[GR2\]. Else the value
     /// serialized \[GR11\], a document if DOCUMENT \[GR3\], and assigned to
-    /// the target type \[GR11a ii, GR11b ii\]: of a binary string, its
-    /// octets in UTF-8, or in UTF-16, big-endian, after its byte order
-    /// mark \[GR4a i\]; \[GR4a ii\] implementation-defined: UTF-8 has none.
+    /// the target type \[GR11a ii, GR11b ii\]. A binary string holds its
+    /// octets in UTF-8, or in UTF-16, big-endian, after its byte order mark
+    /// \[GR4a i\]. \[GR4a ii\] is implementation-defined, and UTF-8 has no
+    /// byte order mark.
     fn call(&self, args: &[Value]) -> Result<Value> {
         let x = match args.first() {
             None | Some(Value::Null) => return Ok(Value::Null),

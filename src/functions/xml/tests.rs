@@ -1,6 +1,6 @@
-//! Tests of the scalar functions of SQL/XML as functions: the name each
-//! is called by, the type it declares, and what it refuses of arguments
-//! no statement the binder accepts gives it.
+//! Tests of the scalar functions of SQL/XML as functions. They cover the
+//! name each is called by, the type it declares, and what it refuses of
+//! arguments no statement the binder accepts gives it.
 
 use std::sync::Arc;
 
@@ -20,11 +20,12 @@ fn declared(f: &dyn ScalarFunction, args: &[DataType]) -> (String, DataType) {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.6, §6.11, §6.15, §6.16,
-/// §6.17, §6.18, §8.2] [DESIGN] RULES.md R-SAFE-3: each scalar function
-/// of SQL/XML is called by its key words and declares the type of its
-/// result: XMLPARSE an untyped document or content, IS DOCUMENT and IS
-/// CONTENT a boolean, XMLDOCUMENT and XMLCAST their target, XMLCOPY its
-/// argument's, the publishing functions XML(SEQUENCE).
+/// §6.17, §6.18, §8.2] [DESIGN] RULES.md R-SAFE-3, the contract of
+/// `ScalarFunction` each built-in one passes, of `name` and `return_type`.
+/// Each scalar function of SQL/XML is called by its key words and declares
+/// the type of its result. XMLPARSE declares an untyped document or content, IS DOCUMENT and IS
+/// CONTENT a boolean, and XMLDOCUMENT and XMLCAST their target. XMLCOPY
+/// declares its argument's, and the publishing functions XML(SEQUENCE).
 #[test]
 fn xml_functions_name_themselves_and_their_types() {
     assert_eq!(declared(&parser(Syntax::Document), &[]), ("XMLPARSE".to_owned(), DataType::Xml(XmlType::Document(Typing::Untyped))));
@@ -47,10 +48,10 @@ fn xml_functions_name_themselves_and_their_types() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md R-ERR-2: XMLPARSE given a boolean, and
+/// Verifies: [DESIGN] RULES.md R-ERR-2 XMLPARSE given a boolean, and
 /// XMLSERIALIZE given a value not XML, which the binder never gives them,
-/// refuse it as a misuse of the interface, SQLCODE -910, never a panic;
-/// a null argument is the null value.
+/// refuse it as a misuse of the interface, SQLCODE -910, never a panic. A
+/// null argument is the null value.
 #[test]
 fn xml_functions_refuse_arguments_of_other_types() {
     let parse = XmlParse { syntax: Syntax::Content, whitespace: Whitespace::Preserve, binary: false };
@@ -68,7 +69,7 @@ fn xml_functions_refuse_arguments_of_other_types() {
     assert_eq!(XmlSerialize(serialization).call(&[number]).unwrap_err().sqlcode(), -910_i32);
 }
 
-/// Verifies: [DESIGN] RULES.md D15, XMLPARSE takes text of at most
+/// Verifies: [DESIGN] RULES.md D18, D106 XMLPARSE takes text of at most
 /// Turborel's limit of 64 MiB, and longer text is refused with SQLCODE
 /// -900 before it is parsed. The text of an octet string is none, as it
 /// is parsed by its encoding.
@@ -79,4 +80,35 @@ fn text_past_the_limit_is_refused() {
     assert!(e.code == Code::Unsupported && e.to_string().contains("beyond Turborel's limits"), "{e}");
     assert_eq!(xml_text(&Value::Binary(Binary::of(b"<a/>"))).unwrap(), None);
     assert_eq!(xml_text(&Value::Char("<a/>".into())).unwrap().as_deref(), Some("<a/>"));
+}
+
+/// Verifies: [DESIGN] RULES.md R-ERR-2 a character large object whose
+/// octets are not UTF-8 is refused as a broken large object, SQLCODE
+/// -910, as every other reader of one refuses it. Regression (R-TEST-7)
+/// for XMLPARSE reporting it as corrupt, SQLCODE -916, unlike the rest.
+#[test]
+fn a_character_large_object_not_utf8_is_broken() {
+    use crate::value::lob::{Lob, LobKind, Part};
+    let lob = Lob::of_parts(LobKind::Character, vec![Part::Inline(Arc::from(&[0xFF_u8][..]), 1)]);
+    let e = parser(Syntax::Content).call(&[Value::Lob(lob.clone())]).unwrap_err();
+    assert_eq!(e.sqlcode(), -910_i32, "{e}");
+    assert!(e.to_string().contains("a large object is broken"), "{e}");
+    assert_eq!(xml_text(&Value::Lob(lob)).unwrap_err().sqlcode(), -910_i32);
+}
+
+/// Verifies: [DESIGN] RULES.md R-ERR-2 XMLVALIDATE and IS VALID given a
+/// value not XML, which the binder never gives them, refuse it as a misuse
+/// of the interface, SQLCODE -910, as XMLSERIALIZE does. A null argument is
+/// the null value. Regression (R-TEST-7) for both giving the null value of
+/// any argument not XML.
+#[test]
+fn validations_refuse_arguments_not_xml() {
+    use crate::ast::Dcs;
+    let validate = XmlValidate { dcs: Dcs::Content, by: ValidBy::Namespaces(Vec::new()), declared: DataType::Xml(XmlType::Sequence) };
+    let valid = XmlValid { dcs: Dcs::Content, by: ValidBy::Namespaces(Vec::new()) };
+    let number = Value::Bool(true);
+    assert_eq!(validate.call(std::slice::from_ref(&number)).unwrap_err().sqlcode(), -910_i32);
+    assert_eq!(valid.call(std::slice::from_ref(&number)).unwrap_err().sqlcode(), -910_i32);
+    assert!(matches!(validate.call(&[Value::Null]).unwrap(), Value::Null));
+    assert!(matches!(valid.call(&[Value::Null]).unwrap(), Value::Null));
 }

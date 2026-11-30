@@ -1,7 +1,7 @@
 //! \[EXTENSION\] The Definition Schema's base tables of Mode C of the
-//! property graph implementation standard (§4.3, RULES.md D144):
-//! GRAPH_TYPES, of each graph type, its definition text; and GQL_GRAPHS,
-//! of each GQL graph, the graph type it is of, null if it is open. The
+//! property graph implementation standard (§4.3, RULES.md D144).
+//! GRAPH_TYPES gives each graph type's definition text. GQL_GRAPHS gives
+//! the graph type each GQL graph is of, or null if the graph is open. The
 //! views read them (`system/information/graph_types.rs`).
 
 use std::sync::Arc;

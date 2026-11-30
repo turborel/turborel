@@ -1,8 +1,9 @@
-//! \[EXTENSION\] The settings of graph pattern matching [GS §20]: the
-//! limits of a GRAPH_TABLE's path search, what reaching one does, whether
-//! its paths are found in an order repeated run to run, and the work a
-//! search needs before it uses workers. A GRAPH_TABLE's OPTIONS overrides
-//! each limit for itself (`exec/graph_table/limits.rs`).
+//! \[EXTENSION\] The settings of graph pattern matching [GS §20]. They are
+//! the limits of a GRAPH_TABLE's path search and what reaching one does.
+//! They say whether its paths are found in an order repeated run to run,
+//! and how much work a search needs before it uses workers. A
+//! GRAPH_TABLE's OPTIONS overrides each limit for itself
+//! (`exec/graph_table/limits.rs`).
 
 use super::builtin::{self, text, whole};
 use super::{Definition, Effect, Key, Kind, OFF, SWITCHES};
@@ -20,11 +21,11 @@ pub const GRAPH_DETERMINISTIC_PATHS: Key = Key(58);
 /// GRAPH.PARALLEL_MIN_STATES.
 pub const GRAPH_PARALLEL_MIN_STATES: Key = Key(61);
 
-/// \[DESIGN\] The default of GRAPH.PARALLEL_MIN_STATES: below it, starting
+/// \[DESIGN\] The default of GRAPH.PARALLEL_MIN_STATES. Below it, starting
 /// and joining workers costs more than the states they would share.
 pub const DEFAULT_PARALLEL_MIN_STATES: i128 = 16_384;
 
-/// \[DESIGN\] The default of GRAPH.MAX_SEARCH_STATES: enough for any
+/// \[DESIGN\] The default of GRAPH.MAX_SEARCH_STATES. It is enough for any
 /// search of a graph held in memory, and a bound on one that never ends.
 pub const DEFAULT_MAX_SEARCH_STATES: i128 = 10_000_000;
 
@@ -85,10 +86,10 @@ pub(super) fn later() -> [Definition; 1] {
     )]
 }
 
-/// \[EXTENSION\] The threads a graph algorithm runs on (RULES.md
-/// D145), at its key's place, after the others, though of the
-/// executor's settings: 1, the statement's own thread alone, so many
-/// sessions do not each take every core unasked.
+/// \[EXTENSION\] The threads a graph algorithm runs on (RULES.md D145).
+/// Its key comes after the others, though it is an executor setting. It
+/// is 1 by default, the statement's own thread alone, so many sessions do
+/// not each take every core unasked.
 pub(super) fn threads() -> Definition {
     builtin::defined(
         ("EXECUTOR.GRAPH_THREADS", builtin::at_least(1), builtin::count(1)),
@@ -97,9 +98,9 @@ pub(super) fn threads() -> Definition {
     )
 }
 
-/// \[EXTENSION\] A GQL session (graph standard §9, RULES.md D144): the
-/// language a session's direct statements are read in, and the graph a
-/// GQL statement that names none reads.
+/// \[EXTENSION\] A GQL session (graph standard §9, RULES.md D144). It is
+/// the language a session's direct statements are read in, and the graph
+/// a GQL statement that names none reads.
 pub(super) fn gql_session() -> [Definition; 2] {
     [
         builtin::defined(

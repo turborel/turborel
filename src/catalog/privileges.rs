@@ -1,33 +1,33 @@
-//! [X3.135-1986 §4.15, §6.6] Privileges: what a `<privilege definition>`
-//! grants, as the catalog keeps it, and the applicable privileges of an
-//! `<authorization identifier>` on a table [X3.135-1986 §6.6 SR3], and
-//! the current privileges of an authorization stack's top cell [ISO/IEC
-//! 9075-2:2023 §4.42.4].
+//! [X3.135-1986 §4.15, §6.6] Privileges. Here is what a `<privilege
+//! definition>` grants, as the catalog keeps it. Here too are the
+//! applicable privileges of an `<authorization identifier>` on a table
+//! [X3.135-1986 §6.6 SR3], and the current privileges of an authorization
+//! stack's top cell [ISO/IEC 9075-2:2023 §4.42.4].
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Catalog, QualifiedName, ViewDesc, Who};
 
-/// [X3.135-1986 §6.6] A set of privileges on one table: the `<action>`s,
-/// UPDATE per column [X3.135-1986 §6.6 SR2], and INSERT and REFERENCES
+/// [X3.135-1986 §6.6] A set of privileges on one table. It holds the
+/// `<action>`s, UPDATE per column [X3.135-1986 §6.6 SR2], and INSERT and REFERENCES
 /// too [ISO/IEC 9075:1992 §10.3].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Actions {
     /// SELECT.
     pub select: bool,
     /// The positions of the columns INSERT is held on [ISO/IEC 9075:1992
-    /// §10.3 GR4]: an INSERT names them alone [§13.8 AR1].
+    /// §10.3 GR4]. An INSERT names them alone [§13.8 AR1].
     pub insert: BTreeSet<usize>,
     /// DELETE.
     pub delete: bool,
     /// The positions of the columns UPDATE is held on.
     pub update: BTreeSet<usize>,
     /// \[EXTENSION\] [ISO/IEC 9075:1992 §10.3] The positions of the
-    /// columns REFERENCES is held on: a referential constraint may name
+    /// columns REFERENCES is held on. A referential constraint may name
     /// them [§11.8 AR1].
     pub references: BTreeSet<usize>,
-    /// [ISO/IEC 9075-2:2023 §12.3] TRIGGER (Feature T217): its schema's
-    /// owner may define a trigger on the table [§11.49 AR2].
+    /// [ISO/IEC 9075-2:2023 §12.3] TRIGGER (Feature T217). The owner of a
+    /// trigger's schema must hold it on the subject table [§11.49 AR2].
     pub trigger: bool,
     /// Those of a typed table alone.
     pub typed: TypedActions,
@@ -38,12 +38,12 @@ pub struct Actions {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TypedActions {
     /// [ISO/IEC 9075-2:2023 §12.2] SELECT WITH HIERARCHY OPTION (Feature
-    /// S081): SELECT on each of its subtables too \[GR8\], and its rows read
-    /// alone under ONLY [§7.6 AR1b ii 2].
+    /// S081). It gives SELECT on each of its subtables too \[GR8\], and its
+    /// rows read alone under ONLY [§7.6 AR1b ii 2].
     pub hierarchy: bool,
     /// [ISO/IEC 9075-2:2023 §4.42.2, §12.3] The specific names of the
     /// methods of the table's structured type on whose table/method pair
-    /// SELECT is held (Feature S024): a method reference of a scope of the
+    /// SELECT is held (Feature S024). A method reference of a scope of the
     /// table invokes them [§6.23 AR1].
     pub methods: BTreeSet<QualifiedName>,
 }
@@ -97,8 +97,8 @@ impl Actions {
         }
     }
 
-    /// Each privilege, one by one: as SQL-92's privilege descriptors are,
-    /// one for each action on the table, or on one of its columns
+    /// Each privilege, one by one, as SQL-92's privilege descriptors are.
+    /// There is one for each action on the table or on one of its columns
     /// [ISO/IEC 9075:1992 §10.3 GR3, §11.36 GR3].
     pub fn each(&self) -> Vec<Privilege> {
         let tabled = [
@@ -142,8 +142,8 @@ impl Actions {
     }
 
     /// The first privilege of `other` these lack, named with the column
-    /// names `columns` (or positions, where it has none): "SELECT",
-    /// "UPDATE(AMT)"; none if they lack none.
+    /// names `columns`, or positions where it has none. Examples are
+    /// "SELECT" and "UPDATE(AMT)". It is none if they lack none.
     pub fn missing(&self, other: &Actions, columns: &[String]) -> Option<String> {
         let actions = [
             ("SELECT", self.select, other.select),
@@ -168,8 +168,8 @@ impl Actions {
         Some(format!("SELECT(SPECIFIC METHOD {method})"))
     }
 
-    /// The column of the privilege `missing` names, if it names one: the
-    /// inaccessible column [ISO/IEC 9075:1992 §18.1 GR3g ii].
+    /// The column of the privilege `missing` names, if it names one. It is
+    /// the inaccessible column [ISO/IEC 9075:1992 §18.1 GR3g ii].
     pub fn missing_column(&self, other: &Actions) -> Option<usize> {
         if (other.select && !self.select)
             || (other.delete && !self.delete)
@@ -184,7 +184,7 @@ impl Actions {
     }
 }
 
-/// One privilege on a table: an action on it, or on one of its columns
+/// One privilege on a table, an action on it or on one of its columns
 /// [ISO/IEC 9075:1992 §10.3].
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Privilege {
@@ -215,10 +215,11 @@ pub const SYSTEM_GRANTOR: &str = "_SYSTEM";
 /// statement>` [ISO/IEC 9075:1992 §11.36], grants one `<grantee>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrivilegeDesc {
-    /// The `<authorization identifier>` that granted it: of the `<schema>`
-    /// it is granted in, or the current one of the `<grant statement>`.
+    /// The `<authorization identifier>` that granted it. It is that of the
+    /// `<schema>` it is granted in, or the current one of the `<grant
+    /// statement>`.
     pub grantor: String,
-    /// The `<grantee>`: an `<authorization identifier>`, or none for PUBLIC.
+    /// The `<grantee>`, an `<authorization identifier>`, or none for PUBLIC.
     pub grantee: Option<String>,
     /// The table.
     pub table: QualifiedName,
@@ -229,10 +230,10 @@ pub struct PrivilegeDesc {
 }
 
 /// [ISO/IEC 9075:1992 §11.36 GR12, GR13] The privileges `descs` on one
-/// table, each once: a privilege granted by one grantor to one grantee
-/// both grantable and not is grantable, and those alike are one
-/// descriptor, of every privilege a grantor gave a grantee alike, in the
-/// order each pair first appears.
+/// table, each once. A privilege granted by one grantor to one grantee
+/// both grantable and not is grantable. Those alike are one descriptor,
+/// of every privilege a grantor gave a grantee alike, in the order each
+/// pair first appears.
 pub fn merged(descs: Vec<PrivilegeDesc>) -> Vec<PrivilegeDesc> {
     type Pair = (String, Option<String>);
     let mut pairs: Vec<(Pair, QualifiedName)> = Vec::new();
@@ -261,27 +262,31 @@ pub fn merged(descs: Vec<PrivilegeDesc>) -> Vec<PrivilegeDesc> {
 }
 
 /// [X3.135-1986 §6.6 SR3] The applicable privileges of `who` on the
-/// table or view `name`, and those of them that are grantable: of a cell
-/// of more than one enabled authorization identifier, the current
-/// privileges, those applicable for any of them [ISO/IEC 9075-2:2023
-/// §4.42.4].
+/// table or view `name`, and those of them that are grantable. Of a cell
+/// of more than one enabled authorization identifier, they are the
+/// current privileges, those applicable for any of them [ISO/IEC
+/// 9075-2:2023 §4.42.4].
 ///
-/// The owner, the `<authorization identifier>` that owns its schema
-/// (`owner_of`), has every
-/// privilege on a base table, all grantable \[SR3b i 1\]; on a read-only
-/// view, SELECT, grantable if its SELECT on every table the view names is
-/// \[SR3b i 2\]; on an updatable view, those it has on the table the view's
-/// `<from clause>` names, column for column \[SR3b i 3\]. Anyone else has
-/// those of every `<privilege definition>` on it whose grantees are
-/// enabled or PUBLIC \[SR3b ii\], grantable if one of them says WITH GRANT OPTION:
-/// SQL-92's applicable privileges are those of PUBLIC too [ISO/IEC
-/// 9075:1992 §10.3 GR2], and a grant to PUBLIC permits one by anyone
-/// [§11.37 SR7a ii], where SQL-86 took only one naming its grantee itself. On a table of INFORMATION_SCHEMA, everyone has
-/// SELECT, grantable, "so that SELECT privilege can be further granted on
-/// views that reference" it, and no other privilege [ISO/IEC 9075:1992
-/// §21.1]; on one of SQL/MM Spatial's ST_INFORMTN_SCHEMA, the same
-/// [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §19.1], and on one of Simple
-/// feature access's SF_INFORMTN_SCHEMA (RULES.md D136).
+/// The owner is the `<authorization identifier>` that owns its schema
+/// (`owner_of`). It has every privilege on a base table, all grantable
+/// \[SR3b i 1\]. On a read-only view it has SELECT, grantable if its SELECT
+/// on every table the view names is \[SR3b i 2\]. On an updatable view it
+/// has those it has on the table the view's `<from clause>` names, column
+/// for column \[SR3b i 3\].
+///
+/// Anyone else has those of every `<privilege definition>` on it whose
+/// grantees are enabled or PUBLIC \[SR3b ii\]. They are grantable if one
+/// of them says WITH GRANT OPTION. SQL-92's applicable privileges are
+/// those of PUBLIC too [ISO/IEC 9075:1992 §10.3 GR2], and a grant to
+/// PUBLIC permits one by anyone [§11.37 SR7a ii]. SQL-86 took only one
+/// naming its grantee itself.
+///
+/// On a table of INFORMATION_SCHEMA, everyone has SELECT, grantable, "so
+/// that SELECT privilege can be further granted on views that reference"
+/// it, and no other privilege [ISO/IEC 9075:1992 §21.1]. The same holds of
+/// SQL/MM Spatial's ST_INFORMTN_SCHEMA [ISO/IEC 13249-3:2016 (DIS, SC32
+/// N2593) §19.1] and of Simple feature access's SF_INFORMTN_SCHEMA
+/// (RULES.md D136).
 pub fn applicable(catalog: &dyn Catalog, who: Who<'_>, name: &QualifiedName) -> (Actions, Actions) {
     let information = [crate::system::INFORMATION_SCHEMA, crate::system::ST_INFORMTN_SCHEMA, crate::system::SF_INFORMTN_SCHEMA];
     if information.contains(&name.auth.as_str()) {
@@ -361,10 +366,11 @@ fn derived(catalog: &dyn Catalog, owner: Who<'_>, view: &ViewDesc) -> (Actions, 
 }
 
 /// [ISO/IEC 9075:1992 §11.19 GR6b] The columns of `view` its owner `auth`
-/// holds REFERENCES on, and those of them grantable: each of whose
-/// underlying columns of its leaf underlying tables, base tables or views,
-/// it holds REFERENCES on, grantable if all are, when it holds REFERENCES
-/// on some column of every leaf underlying table. None if what the view
+/// holds REFERENCES on, and those of them grantable. It holds it on each
+/// column all of whose underlying columns of its leaf underlying tables,
+/// base tables or views, it holds REFERENCES on, grantable if all are. It
+/// does so only when it holds REFERENCES on some column of every leaf
+/// underlying table. None if what the view
 /// is drawn from is not recorded.
 fn view_references(catalog: &dyn Catalog, owner: Who<'_>, view: &ViewDesc) -> (BTreeSet<usize>, BTreeSet<usize>) {
     let Some(u) = &view.underlying else { return (BTreeSet::new(), BTreeSet::new()) };
@@ -433,10 +439,11 @@ fn typed_as<'a>(catalog: &'a dyn Catalog, name: &QualifiedName) -> Option<&'a Qu
 
 /// [ISO/IEC 9075-2:2023 §12.2 GR6] Of SELECT on a table of the type
 /// `typed` granted by `grantor`, the methods on whose table/method pair
-/// SELECT is granted with it: each method of the type `grantor` holds
-/// EXECUTE on WITH GRANT OPTION, every one of "_SYSTEM"'s. \[DESIGN\] Found
-/// as it is read, not kept apart when granted, so a method added to the
-/// type is one at once [§11.56 GR3] (RULES.md D81).
+/// SELECT is granted with it. These are each method of the type `grantor`
+/// holds EXECUTE on WITH GRANT OPTION, and every one of "_SYSTEM"'s.
+/// \[DESIGN\] They are found as it is read, not kept apart when granted,
+/// so a method added to the type is one at once [§11.56 GR3] (RULES.md
+/// D81).
 fn executable_methods(catalog: &dyn Catalog, typed: Option<&QualifiedName>, grantor: &str) -> BTreeSet<QualifiedName> {
     let Some(udt) = typed else { return BTreeSet::new() };
     let mut all = super::type_methods(catalog, udt);

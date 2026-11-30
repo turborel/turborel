@@ -1,12 +1,15 @@
 //! A mapping's rows written as XML text [ISO/IEC 9075-14:2006 draft §9.10
-//! GR6]: a function of each row's XML visible columns' values, the row's
-//! element of an element of each value (`XmlMapRow`); and the set function
-//! of the rows of all the tables a mapping maps, one table's after
-//! another's, each the index of its table and its text, which writes the
-//! mapping's data as they come (`XmlMapRows`, `map/data.rs`). A row's text
-//! and the data are each at most `MAX_INPUT` octets, so a mapping of any
-//! number of rows and tables is read as its rows stream, and one longer is
-//! refused, SQLCODE -900, before memory is (RULES.md D18, D106).
+//! GR6]. `XmlMapRow` is a function of each row's XML visible columns'
+//! values. It gives the row's element, holding an element of each value.
+//! `XmlMapRows` is the set function of the rows of all the tables a mapping
+//! maps, one table's after another's. Each row is the index of its table
+//! and its text. It writes the mapping's data as they come
+//! (`map/data.rs`).
+//!
+//! A row's text and the data are each at most `MAX_INPUT` octets. So a
+//! mapping of any number of rows and tables is read as its rows stream,
+//! and one longer is refused, SQLCODE -900, before memory runs out
+//! (RULES.md D18, D106).
 
 use std::fmt::Write;
 use std::sync::Arc;
@@ -21,9 +24,10 @@ use crate::value::lob::{Lob, LobKind};
 use crate::value::{CharUnits, DataType, Value};
 use crate::xml::{MAX_INPUT, XSI_NAMESPACE};
 
-/// [§9.10 GR6c] How each row of a table is written: its element, the
-/// attributes of that element, and the element's name and the data type
-/// of each of its columns; how its values are mapped [§9.8].
+/// [§9.10 GR6c] How each row of a table is written. It holds the row's
+/// element, the attributes of that element, and the element's name and the
+/// data type of each of its columns. It holds how the values are mapped
+/// [§9.8].
 #[derive(Debug)]
 pub struct RowShape {
     /// `row`, or XMLTN mapped as a forest.
@@ -38,15 +42,15 @@ pub struct RowShape {
 }
 
 impl RowShape {
-    /// [§9.10 GR6c] How each row of `table` is written by `choices`, as
-    /// the mapping of a table itself if `alone`, else as one of a schema,
-    /// TARGETNS then the zero-length string [§9.13 GR5b].
+    /// [§9.10 GR6c] How each row of `table` is written by `choices`. It is
+    /// as the mapping of a table itself if `alone`. Else it is as one of a
+    /// schema, with TARGETNS the zero-length string [§9.13 GR5b].
     #[must_use]
     pub fn of(table: &Table, choices: &Choices, alone: bool) -> RowShape {
         let element = if choices.forest { xml_name(&table.name) } else { ROW.to_owned() };
         let mut attributes = String::new();
-        // Writing to a String cannot fail.
         if choices.forest && choices.nulls == Nulls::Nil {
+            // Writing to a String cannot fail.
             let _ = write!(attributes, r#" xmlns:xsi="{XSI_NAMESPACE}""#);
         }
         if choices.forest && alone && !choices.target.is_empty() {
@@ -58,15 +62,16 @@ impl RowShape {
     }
 
     /// [§9.10 GR6b v] XMLCj, of the value `v` of the column named `name`
-    /// of the data type `t`: of the null value nothing, NULLS absent, or an
-    /// element nilled, NULLS nil; else the element of the value mapped by
-    /// §9.8 \[GR6b v 3 A\]: of a distinct type its source's \[GR1a\], of a
-    /// row, an array or a multiset an element of each field or element
-    /// \[GR9i, GR9j\], an XML value serialized as CONTENT \[GR9k\].
+    /// of the data type `t`. Of the null value it is nothing if NULLS is
+    /// absent, or an element nilled if NULLS is nil. Else it is the element
+    /// of the value mapped by §9.8 \[GR6b v 3 A\]. That is the source's of a
+    /// distinct type \[GR1a\], and an element of each field or element of a
+    /// row, an array or a multiset \[GR9i, GR9j\]. An XML value is serialized
+    /// as CONTENT \[GR9k\].
     fn column(&self, out: &mut String, (name, t): (&str, &DataType), v: &Value) -> Result<()> {
-        // Writing to a String cannot fail.
         if v.is_null() {
             if self.mapping.nil {
+                // Writing to a String cannot fail.
                 let _ = write!(out, r#"<{name} xsi:nil="true"/>"#);
             }
             return Ok(());
@@ -76,16 +81,16 @@ impl RowShape {
     }
 }
 
-/// The type of a row's text and of a mapping's data: a CHARACTER LARGE
-/// OBJECT of the longest text XMLPARSE reads.
+/// The type of a row's text and of a mapping's data. It is a CHARACTER
+/// LARGE OBJECT of the longest text XMLPARSE reads.
 #[must_use]
 pub fn rows_type() -> DataType {
     DataType::Lob { kind: LobKind::Character, length: u64::try_from(MAX_INPUT).unwrap_or(u64::MAX), units: CharUnits::Characters }
 }
 
-/// \[EXTENSION\] The function of a row of a table a mapping maps, of
-/// its XML visible columns' values: the row's text [§9.10 GR6c], written
-/// as `.0` says (RULES.md D106).
+/// \[EXTENSION\] The function of a row of a table a mapping maps, of its
+/// XML visible columns' values. It gives the row's text [§9.10 GR6c],
+/// written as `.0` says (RULES.md D106).
 #[derive(Debug)]
 pub struct XmlMapRow(pub Arc<RowShape>);
 
@@ -98,8 +103,8 @@ impl ScalarFunction for XmlMapRow {
         Ok(rows_type())
     }
 
-    /// [§9.10 GR6] XMLRi of the row of the values `args`; past
-    /// `MAX_INPUT` octets, SQLCODE -900.
+    /// [§9.10 GR6] XMLRi of the row of the values `args`. Past `MAX_INPUT`
+    /// octets it is SQLCODE -900.
     fn call(&self, args: &[Value]) -> Result<Value> {
         let shape = &*self.0;
         let mut text = String::new();
@@ -116,9 +121,9 @@ impl ScalarFunction for XmlMapRow {
     }
 }
 
-/// \[EXTENSION\] The set function of the rows of a mapping's tables, each
-/// the ROW of its table's index and its text, which writes the mapping's
-/// data as `.0` says (RULES.md D106).
+/// \[EXTENSION\] The set function of the rows of a mapping's tables. Each
+/// row is the ROW of its table's index and its text. It writes the
+/// mapping's data as `.0` says (RULES.md D106).
 #[derive(Debug)]
 pub struct XmlMapRows(pub Arc<DataShape>);
 
@@ -162,9 +167,15 @@ impl Accumulator for Rows {
         writer.row(&self.shape, index, &row)
     }
 
-    /// The data's text, each table not given a row of an element of none.
+    /// The data's text. Each table given no row has an empty element.
     fn finish(&self) -> Result<Value> {
         let writer = self.writer.as_ref().map_err(Clone::clone)?.clone();
         Ok(Value::Lob(Lob::of_text(&writer.finish(&self.shape)?)))
+    }
+
+    /// As `finish`, the writer moved out, not cloned.
+    fn into_value(self: Box<Self>) -> Result<Value> {
+        let Rows { shape, writer } = *self;
+        Ok(Value::Lob(Lob::of_text(&writer?.finish(&shape)?)))
     }
 }

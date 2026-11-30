@@ -14,7 +14,9 @@ use turborel::value::Value;
 use turborel_test_support::database::rows;
 use turborel_test_support::replication::Make;
 use turborel_test_support::replication::sim::plans;
-use turborel_test_support::replication::sim::{DatabaseReport, Faults, Plan, Replicas, Weather, simulate_databases};
+use turborel_test_support::replication::sim::{
+    AppendsReport, DatabaseReport, Faults, Plan, Replicas, Weather, simulate_appends, simulate_databases,
+};
 
 use crate::common::make_vr;
 
@@ -34,6 +36,8 @@ fn calm_plan() -> Plan {
         lose_journal: 0,
         write_moments: 2,
         reconfigure: 0,
+        disk_full: 0,
+        full_moments: 1,
     };
     Plan { replicas: 3, spares: 0, faulty: 0, calm: 1_u64 << 40, append: 0, tick_moments: 5, retain_bytes: u64::MAX, faults }
 }
@@ -160,4 +164,38 @@ fn a_promoted_backup_checks_a_geometry_check() {
     group.moments(300).unwrap();
     assert_eq!(group.compare().unwrap().compared, 2);
     assert_eq!(rows(&group.database(0).unwrap().session("APP"), "SELECT K FROM G ORDER BY K").unwrap(), ["1", "3"]);
+}
+
+/// The seeds of list appends run, each a group of five real databases.
+const APPEND_SEEDS: Range<u64> = 0..6;
+
+/// Verifies: [DESIGN] RULES.md D25, D57, D1429. Groups of five real
+/// databases take list appends at SERIALIZABLE on their primary while the
+/// disks of a minority of the members fill a while, their journals and
+/// their databases' files failing. Each such replica is started again in
+/// place, not crashed, and tried again while its disk is full. After the
+/// calm every member serves again, takes logins and holds what the
+/// primary holds, and the history of the appends is serializable: no
+/// committed append lost, none rolled back shown, every read a prefix of
+/// its list, and no cycle in the order the lists and reads give.
+/// Regression test (R-TEST-7). A member created with its group, whose
+/// disk filled, was refused each try to open its database again in place
+/// after the first, and never served again.
+#[test]
+fn appends_stay_serializable_as_a_minoritys_disks_fill() {
+    let make: Make = Arc::new(make_vr);
+    let mut reports: Vec<AppendsReport> = Vec::new();
+    let mut failures = Vec::new();
+    for seed in APPEND_SEEDS {
+        match simulate_appends(seed, &plans::filling(), &make) {
+            Ok(report) => reports.push(report),
+            Err(why) => failures.push(why),
+        }
+    }
+    assert!(failures.is_empty(), "{} seeds failed:\n{}", failures.len(), failures.join("\n"));
+    let replication = |r: &AppendsReport| r.databases.replication;
+    assert!(reports.iter().all(|r| r.committed > 0 && r.databases.compared == 4), "{reports:?}");
+    let (filled, restarted) =
+        (reports.iter().filter(|r| replication(r).fills > 0).count(), reports.iter().filter(|r| replication(r).restarts > 0).count());
+    assert!(filled == reports.len() && restarted > 0, "disks hardly filled: {filled} {restarted}");
 }

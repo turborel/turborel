@@ -64,7 +64,7 @@ OK
  ST_NET_NODE                                                  | BASE TABLE
  ST_NODE                                                      | VIEW
 (4 rows)
-turborel: SQLCODE -301 (SQLSTATE 2FF56): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.7 Description 2b] schema "Roads" exists
+turborel: SQLCODE -301 (SQLSTATE 2FF56): schema "Roads" exists [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.7 Description 2b]
 ```
 
 ## Nodes and links
@@ -127,8 +127,8 @@ SELECT ST_ASTEXT(GEOMETRY) AS GEOMETRY FROM "Roads".ST_LINK WHERE LINK_ID = 1;
 ```
 
 ```
-turborel: SQLCODE -301 (SQLSTATE 2FF50): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.2 Description 2e i] a link ends at node 2
-turborel: SQLCODE -301 (SQLSTATE 2FF33): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.5 Description 2e i 2B] the curve's end point is not its end node's point
+turborel: SQLCODE -301 (SQLSTATE 2FF50): a link ends at node 2 [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.2 Description 2e i]
+turborel: SQLCODE -301 (SQLSTATE 2FF33): the curve's end point is not its end node's point [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.5 Description 2e i 2B]
 OK
  GEOMETRY
 --------------------------------------------------------------
@@ -182,7 +182,7 @@ OK
             1 |            1 |            2 | LINESTRING (0 0, 5 -2, 10 0)
             3 |            2 |            3 | LINESTRING (10 0, 10 4, 10 10)
 (2 rows)
-turborel: SQLCODE -301 (SQLSTATE 2FF55): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.10 Description 2f iii] the point is not within link 1
+turborel: SQLCODE -301 (SQLSTATE 2FF55): the point is not within link 1 [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.10 Description 2f iii]
 ```
 
 ## Networks from other data
@@ -227,7 +227,7 @@ OK
             2 |            2 |            3
             3 |            1 |            3
 (3 rows)
-turborel: SQLCODE -301 (SQLSTATE 2FF42): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.16 Description 2h i] the network's ST_NODE has rows
+turborel: SQLCODE -301 (SQLSTATE 2FF42): the network's ST_NODE has rows [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.16 Description 2h i]
 ```
 
 ## Checking a network
@@ -263,7 +263,7 @@ SELECT * FROM TABLE(ST_VALIDSPATIALNET('Empty')) AS P;
  node has geometry              |            4 |         NULL
 (7 rows)
 OK
-turborel: SQLCODE -301 (SQLSTATE 2FF31): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.18 Description 2d i] the network has neither node nor link
+turborel: SQLCODE -301 (SQLSTATE 2FF31): the network has neither node nor link [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.18 Description 2d i]
 ```
 
 ## Shortest paths
@@ -323,7 +323,7 @@ OK
  SHORTEST_PATH                                                |             TOTAL_WEIGHT
 --------------------------------------------------------------+--------------------------
 (0 rows)
-turborel: SQLCODE -301 (SQLSTATE 2FF02): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §13.1.1 Description 2e] the point is no end of a path's curve
+turborel: SQLCODE -301 (SQLSTATE 2FF02): the point is no end of a path's curve [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §13.1.1 Description 2e]
 ```
 
 The table and its columns are named when the query is prepared, so

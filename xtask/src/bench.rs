@@ -1,7 +1,9 @@
 //! `cargo xtask bench` runs the benchmarks in `bench/` (RULES.md R-BENCH-1),
 //! built optimized, keeps their results, and compares two runs. Those that
-//! need the server and the client are examples of the server's crate on
-//! the same harness (`SERVED`), as `network` is.
+//! need a crate the core cannot depend on are examples of that crate on
+//! the same harness (`EXAMPLES`). The server's `network` needs the server
+//! and the client, and the SIMD crate's `kernels` and `queries` need its
+//! kernels.
 //!
 //! Each benchmark appends its results to the file named by `OUT_VAR`
 //! (`bench/harness.rs`), one line each. A line holds the benchmark, the
@@ -54,22 +56,27 @@ const RESULT: &str = "@result\t";
 /// the spread within one run shows.
 const NOISE_FLOOR: f64 = 0.05;
 
-/// \[DESIGN\] The benchmarks that need the server and the client, which
-/// the core crate's targets cannot depend on (RULES.md D3). They are
-/// examples of the server's crate on the same harness, run optimized as a
+/// The server's package.
+const SERVER_PACKAGE: &str = "turborel-server";
+/// The SIMD kernels' package.
+const SIMD_PACKAGE: &str = "turborel-simd";
+/// \[DESIGN\] The benchmarks that need a crate the core crate's targets
+/// cannot depend on (RULES.md D3), each with its package. They are
+/// examples of that package on the same harness, run optimized as a
 /// benchmark is.
-const SERVED: [&str; 1] = ["network"];
-/// The package they are examples of.
-const SERVED_PACKAGE: &str = "turborel-server";
+const EXAMPLES: [(&str, &str); 3] = [("network", SERVER_PACKAGE), ("kernels", SIMD_PACKAGE), ("queries", SIMD_PACKAGE)];
 
-/// The arguments to cargo that run the served benchmark `name`.
-fn served_args(name: &str) -> [&str; 7] {
-    ["run", "--quiet", "--release", "-p", SERVED_PACKAGE, "--example", name]
+/// The arguments to cargo that run the example `name` of `package`.
+fn example_args<'a>(name: &'a str, package: &'a str) -> [&'a str; 7] {
+    ["run", "--quiet", "--release", "-p", package, "--example", name]
 }
 
 /// The arguments to cargo that run the benchmark `name`.
 fn bench_args(name: &str) -> Vec<&str> {
-    if SERVED.contains(&name) { served_args(name).to_vec() } else { vec!["bench", "--quiet", "--bench", name] }
+    EXAMPLES
+        .iter()
+        .find(|(example, _)| *example == name)
+        .map_or_else(|| vec!["bench", "--quiet", "--bench", name], |(example, package)| example_args(example, package).to_vec())
 }
 
 /// What to run, and what to do with the results.
@@ -105,9 +112,9 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     envs.extend(pinned.iter().map(|(variable, runner)| (variable.as_str(), OsStr::new(runner))));
     let runs: Vec<Vec<&str>> = match suite.map(|s| s.bench).or(options.bench) {
         Some(name) => vec![bench_args(name)],
-        None => {
-            std::iter::once(vec!["bench", "--quiet", "--benches"]).chain(SERVED.iter().map(|name| served_args(name).to_vec())).collect()
-        }
+        None => std::iter::once(vec!["bench", "--quiet", "--benches"])
+            .chain(EXAMPLES.iter().map(|(name, package)| example_args(name, package).to_vec()))
+            .collect(),
     };
     for cargo_args in runs {
         command::cargo(root, &cargo_args, &envs)?;
@@ -335,12 +342,13 @@ mod tests {
     }
 
     /// Verifies: [TOOL] R-BENCH-1 a benchmark of the core crate runs as
-    /// its bench target; one that needs the server, as the server's example,
-    /// optimized (RULES.md D236).
+    /// its bench target. One that needs the server or the SIMD kernels runs
+    /// as that crate's example, optimized (RULES.md D236).
     #[test]
     fn served_benchmarks_run_as_the_servers_examples() {
         assert_eq!(bench_args("pages"), ["bench", "--quiet", "--bench", "pages"]);
         assert_eq!(bench_args("network"), ["run", "--quiet", "--release", "-p", "turborel-server", "--example", "network"]);
+        assert_eq!(bench_args("kernels"), ["run", "--quiet", "--release", "-p", "turborel-simd", "--example", "kernels"]);
     }
 
     /// Verifies: [TOOL] R-BENCH-1 a results file is read line by line,

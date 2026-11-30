@@ -1,7 +1,7 @@
-//! Abstract syntax of queries: `<cursor specification>` [ISO/IEC 9075-2:2023
-//! §14.3], `<query expression>` [ISO/IEC 9075:1992 §7.10] and `<query
-//! specification>` [X3.135-1986 §5.25] and their parts; ORDER BY, OFFSET
-//! and FETCH FIRST in `ordered.rs`.
+//! Abstract syntax of queries. It covers `<cursor specification>` [ISO/IEC
+//! 9075-2:2023 §14.3], `<query expression>` [ISO/IEC 9075:1992 §7.10] and
+//! `<query specification>` [X3.135-1986 §5.25] and their parts. ORDER BY,
+//! OFFSET and FETCH FIRST are in `ordered.rs`.
 
 use super::ordered::OrderedQuery;
 use super::{
@@ -14,8 +14,8 @@ use super::{
 
 /// [ISO/IEC 9075-2:2023 §14.3] `<cursor specification>` ::= `<query
 /// expression>` \[`<updatability clause>`\], its `<order by clause>` the
-/// query expression's [§7.17], as it was SQL-92's own [ISO/IEC 9075:1992
-/// §13.1].
+/// query expression's [§7.17], where ISO/IEC 9075:1992 §13.1 makes it the
+/// cursor specification's.
 #[derive(Debug, Clone)]
 pub struct CursorSpecification {
     /// The `<query expression>`.
@@ -45,7 +45,7 @@ pub struct SortSpecification {
     pub collate: Option<TableName>,
     /// DESC was written.
     pub descending: bool,
-    /// [ISO/IEC 9075-2:2023 §10.10] Its `<null ordering>`, if written:
+    /// [ISO/IEC 9075-2:2023 §10.10] Its `<null ordering>`, if written, which tells
     /// whether NULLS FIRST.
     pub nulls_first: Option<bool>,
     /// Where it begins in the statement.
@@ -76,14 +76,14 @@ pub struct GroupBy {
 /// set>`, of the same forms.
 #[derive(Debug, Clone)]
 pub enum GroupingElement {
-    /// An `<ordinary grouping set>`: a `<grouping column reference>`, or a
-    /// `<grouping column reference list>` in parentheses.
+    /// An `<ordinary grouping set>`. It is a `<grouping column reference>`,
+    /// or a `<grouping column reference list>` in parentheses.
     Ordinary(Vec<GroupingColumn>),
-    /// A `<rollup list>`: ROLLUP of `<ordinary grouping set>`s.
+    /// A `<rollup list>`, ROLLUP of `<ordinary grouping set>`s.
     Rollup(Vec<Vec<GroupingColumn>>),
-    /// A `<cube list>`: CUBE of `<ordinary grouping set>`s.
+    /// A `<cube list>`, CUBE of `<ordinary grouping set>`s.
     Cube(Vec<Vec<GroupingColumn>>),
-    /// A `<grouping sets specification>`: GROUPING SETS of `<grouping set>`s.
+    /// A `<grouping sets specification>`, GROUPING SETS of `<grouping set>`s.
     Sets(Vec<GroupingElement>),
     /// The `<empty grouping set>`, ().
     Empty,
@@ -92,7 +92,7 @@ pub enum GroupingElement {
 /// What a `<sort specification>` sorts on.
 #[derive(Debug, Clone)]
 pub enum SortColumn {
-    /// An `<unsigned integer>`: the column's position, from 1.
+    /// An `<unsigned integer>`, the column's position, from 1.
     Position(u32),
     /// A `<column specification>`.
     Column(ColumnSpecification),
@@ -101,11 +101,12 @@ pub enum SortColumn {
     Value(ValueExpression),
 }
 
-/// [X3.135-1986 §8.3; ISO/IEC 9075:1992 §7.10] `<query expression>`: a
-/// `<simple table>`, or a set operation on two. Parentheses only group:
-/// the operations are nested as they were written. TABLE `<table name>` is
-/// (SELECT * FROM `<table name>`) \[SR2\], and a `<joined table>` SELECT *
-/// FROM it \[SR13b\], so each is held as that `<query specification>`.
+/// [X3.135-1986 §8.3; ISO/IEC 9075:1992 §7.10] `<query expression>`. It is
+/// a `<simple table>`, or a set operation on two. Parentheses only group.
+/// The operations are nested as they were written. TABLE `<table name>` is
+/// (SELECT * FROM `<table name>`) \[SR2\]. A `<joined table>` is SELECT *
+/// FROM it, its columns \[SR13b\] and rows \[GR1a\] those of the joined
+/// table. So each is held as that `<query specification>`.
 #[derive(Debug, Clone)]
 pub enum QueryExpression {
     /// A `<query specification>`.
@@ -129,14 +130,14 @@ pub enum QueryExpression {
 #[derive(Debug, Clone)]
 pub struct WithQuery {
     /// [ISO/IEC 9075-14:2006 draft §7.2] The `<XML lexically scoped
-    /// options>`, if written: their scope is the `<query expression>`
+    /// options>`, if written. Their scope is the `<query expression>`
     /// \[SR2, SR3\].
     pub options: Option<super::LexicallyScopedOptions>,
-    /// RECURSIVE was written: the `<with list>` is potentially recursive
+    /// RECURSIVE was written. The `<with list>` is potentially recursive
     /// \[SR3e\].
     pub recursive: bool,
-    /// The `<with list element>`s, in order: none of a clause of options
-    /// alone.
+    /// The `<with list element>`s, in order. A clause of options alone has
+    /// none.
     pub elements: Vec<WithElement>,
     /// The `<query expression body>`.
     pub body: QueryExpression,
@@ -171,8 +172,8 @@ impl QueryExpression {
         if let QueryExpression::Spec(s) = self { Some(s) } else { None }
     }
 
-    /// Its `<query expression body>`: itself, or that after its `<with
-    /// clause>`s and before its `<order by clause>`, `<result offset
+    /// Its `<query expression body>`. It is itself, or that after its
+    /// `<with clause>`s and before its `<order by clause>`, `<result offset
     /// clause>` and `<fetch first clause>` [ISO/IEC 9075-2:2023 §7.17].
     pub fn body(&self) -> &QueryExpression {
         let mut q = self;
@@ -186,8 +187,8 @@ impl QueryExpression {
     }
 
     /// Adds to `out` the `<table name>`s the `<from clause>`s of it and of
-    /// its subqueries name, as written: not a `<query name>` in scope
-    /// there, which names no table [ISO/IEC 9075-2:2023 §7.17 SR3i].
+    /// its subqueries name, as written. A `<query name>` in scope there is
+    /// not added, as it names no table [ISO/IEC 9075-2:2023 §7.17 SR3i].
     pub fn table_names<'a>(&'a self, out: &mut Vec<&'a TableName>) {
         self.for_each_named(&mut |t, query| {
             if !query {
@@ -199,8 +200,8 @@ impl QueryExpression {
     /// Calls `each` with every `<table reference>` that names a table or a
     /// query, in the `<from clause>`s of it and of its subqueries, and
     /// whether a `<with clause>` within it has a query of that name in
-    /// scope there [ISO/IEC 9075-2:2023 §7.17 SR3i]: one named with no
-    /// schema.
+    /// scope there [ISO/IEC 9075-2:2023 §7.17 SR3i]. Such a query is one
+    /// named with no schema.
     pub fn for_each_named<'a>(&'a self, each: &mut dyn FnMut(&'a NamedTable, bool)) {
         self.named_in(&mut Vec::new(), each);
     }
@@ -279,9 +280,9 @@ fn named_in_from<'a>(
                     c.for_each_subquery(&mut |s| subqueries.push(s));
                 }
             }
-            // Its arguments are read again when it is bound; a GQL_TABLE's
-            // text is read when it is bound.
-            // A delta table's statement is run before its query is bound.
+            // A HYBRID_SEARCH's arguments and a GQL_TABLE's text are read
+            // when it is bound. A delta table's statement runs before its
+            // query is bound.
             TableReference::Hybrid(_) | TableReference::Gql(_) | TableReference::Delta(_) => {}
             // [§7.6, §10.4] Its table arguments name tables and queries.
             TableReference::Polymorphic(p) => {
@@ -305,8 +306,8 @@ pub fn from_table_names<'a>(from: &'a [TableReference], out: &mut Vec<&'a TableN
 impl WithQuery {
     /// `QueryExpression::named_in` of its elements and body, each with the
     /// query names in scope there besides `scope`'s [ISO/IEC 9075-2:2023
-    /// §7.17 SR3i]: of a non-recursive list, an element's the earlier
-    /// elements', of a potentially recursive one, every element's.
+    /// §7.17 SR3i]. In a non-recursive list, an element's are the earlier
+    /// elements'. In a potentially recursive one, they are every element's.
     fn named_in<'a>(&'a self, scope: &mut Vec<&'a str>, each: &mut dyn FnMut(&'a NamedTable, bool)) {
         let base = scope.len();
         if self.recursive {
@@ -324,7 +325,7 @@ impl WithQuery {
 }
 
 /// [ISO/IEC 9075:1992 §7.1] A `<row value constructor>` of a `<table value
-/// constructor>`: its elements, and where it begins.
+/// constructor>`. It holds its elements, and where it begins.
 #[derive(Debug, Clone)]
 pub struct ValuesRow {
     /// The `<row value constructor element>`s.
@@ -345,7 +346,7 @@ pub enum RowElement {
     Default(usize),
 }
 
-/// [ISO/IEC 9075:1992 §7.10] A set operation: `left` UNION, EXCEPT or
+/// [ISO/IEC 9075:1992 §7.10] A set operation. It is `left` UNION, EXCEPT or
 /// INTERSECT \[ALL\] \[`<corresponding spec>`\] `right`.
 #[derive(Debug, Clone)]
 pub struct SetOperation {
@@ -378,9 +379,9 @@ pub enum SetOperator {
 /// correspond.
 #[derive(Debug, Clone)]
 pub enum Correspondence {
-    /// By position: no `<corresponding spec>` \[SR9b\].
+    /// By position, with no `<corresponding spec>` \[SR9b\].
     Position,
-    /// CORRESPONDING: the columns both name \[SR9a iii 1\].
+    /// CORRESPONDING, the columns both name \[SR9a iii 1\].
     Names,
     /// CORRESPONDING BY (`<corresponding column list>`) \[SR9a iii 2\].
     By(Vec<String>),
@@ -409,9 +410,9 @@ pub enum SelectList {
 }
 
 impl SelectList {
-    /// Whether every item is a column: * or `<qualifier>`.*, or a `<column
-    /// specification>` [X3.135-1986 §5.25 SR11b; ISO/IEC 9075:1992 §7.9
-    /// SR12b].
+    /// Whether every item is a column. Such an item is * or `<qualifier>`.*,
+    /// or a `<column specification>` [X3.135-1986 §5.25 SR11b; ISO/IEC
+    /// 9075:1992 §7.9 SR12b].
     pub fn columns_only(&self) -> bool {
         match self {
             SelectList::Star => true,
@@ -430,7 +431,7 @@ impl SelectList {
 pub enum SelectSublist {
     /// A `<derived column>`.
     Derived(SelectItem),
-    /// `<qualifier>`.*: the columns of the table it designates \[SR4\];
+    /// `<qualifier>`.*, the columns of the table it designates \[SR4\];
     /// or [ISO/IEC 9075-2:2023 §7.16] the fields of the column of row type
     /// it names, an `<all fields reference>`.
     All(TableName),
@@ -447,15 +448,15 @@ pub enum SelectSublist {
 }
 
 /// [ISO/IEC 9075:1992 §7.9] `<derived column>` ::= `<value expression>`
-/// \[\[AS\] `<column name>`\], and where it begins: the position of an error
-/// in it that has none finer.
+/// \[\[AS\] `<column name>`\], and where it begins. That is the position of
+/// an error in it that has none finer.
 #[derive(Debug, Clone)]
 pub struct SelectItem {
     /// The `<value expression>`.
     pub value: ValueExpression,
     /// The `<column name>` of its `<as clause>`, if written \[SR9a\].
     pub alias: Option<String>,
-    /// Where it begins in the statement: a character offset, for the
+    /// Where it begins in the statement. It is a character offset, for the
     /// positions of errors (`SqlError::or_at`).
     pub at: usize,
 }
@@ -507,7 +508,7 @@ pub enum TableReference {
     /// \[EXTENSION\] HYBRID_SEARCH (the vector design document §11.2).
     Hybrid(Box<super::HybridSearch>),
     /// \[EXTENSION\] A GQL_TABLE and its correlation name, if written
-    /// (graph standard §9).
+    /// [GS §9].
     Gql(Box<super::GqlTable>),
     /// [ISO/IEC 9075-2:2023 §7.6] A `<data change delta table>` and its
     /// correlation name, if written (RULES.md D174).
@@ -526,8 +527,8 @@ impl TableReference {
 pub struct NamedTable {
     /// The `<table name>`.
     pub table: TableName,
-    /// [ISO/IEC 9075-2:2023 §7.6] ONLY ( `<table name>` ) was written: its
-    /// rows that have no subrow \[GR3\].
+    /// [ISO/IEC 9075-2:2023 §7.6] ONLY ( `<table name>` ) was written. It
+    /// names its rows that have no subrow \[GR2c i\].
     pub only: bool,
     /// The `<correlation name>`, if written.
     pub correlation: Option<String>,
@@ -550,7 +551,7 @@ pub struct DerivedTable {
     /// The `<derived column list>`, if written \[SR7\].
     pub columns: Option<Vec<String>>,
     /// [ISO/IEC 9075-2:2023 §7.6] Written LATERAL, a `<lateral derived
-    /// table>`: its query may reference the table references before it in
+    /// table>`. Its query may reference the table references before it in
     /// its FROM clause \[SR5, SR20a\].
     pub lateral: bool,
 }

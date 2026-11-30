@@ -1,9 +1,10 @@
 //! \[EXTENSION\] A plug-in's quantizer (RULES.md D221), a `Quantizer`
-//! whose training is one CALL of the whole sample, answered by a product
-//! codebook: centroids in subspaces, which the database encodes, decodes
-//! and measures codes by itself, as PQ's (`vector/pq.rs`). So a vector
-//! index's build and search make no call, a codebook kept is read without
-//! the program, and a failing program fails only the training.
+//! whose training is one CALL of the whole sample. It is answered by a
+//! product codebook of centroids in subspaces, by which the database
+//! encodes, decodes and measures codes itself, as by its own
+//! (`vector/pq.rs`). So a vector index's build and search make no call, a
+//! codebook kept is read without the program, and a failing program fails
+//! only the training.
 
 use crate::error::Result;
 use crate::plugin::payload::QUANTIZER_TRAIN;

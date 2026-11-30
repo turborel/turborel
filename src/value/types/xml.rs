@@ -1,18 +1,18 @@
 //! [ISO/IEC 9075-14:2006 draft §4.2, §6.1] The XML types, whose values
 //! are `Value::Xml` (RULES.md D106).
 //!
-//! XML values are not comparable [§4.2.4]: no equality, grouping or
+//! XML values are not comparable [§4.2.4]. No equality, grouping or
 //! ordering operation takes one [§10.8 to §10.11], so none compares,
 //! hashes or is in a key. Types of XML are comparable with each other
 //! alone, as a union or a CASE combines them [§10.3]. In a record and the
-//! log a value is its stored form as a binary large object is: its
-//! octets, kept in the row, or the id of the large object its table keeps
-//! them in (`lob.rs`, `engine/rows/lobs.rs`).
+//! log a value is its stored form, as a binary large object's is. That is
+//! its octets, kept in the row, or the id of the large object its table
+//! keeps them in (`lob.rs`, `engine/rows/lobs.rs`).
 
 use std::cmp::Ordering;
 use std::sync::Arc;
 
-use super::lob::{put_lob, read_lob};
+use super::lob::{put_lob, put_lob_value, read_lob};
 use super::{Descriptor, SqlType, XmlSchemaNamed};
 use crate::bytes::{Put, Reader};
 use crate::error::{Code, Result, SqlError, SqlState};
@@ -54,13 +54,13 @@ fn xml_type(t: &DataType) -> XmlType {
     if let DataType::Xml(x) = t { x.clone() } else { XmlType::Sequence }
 }
 
-/// `v`, a value assigned or cast to a site of `t`, checked to be of its
-/// primary type: one XQuery document node, of one element and comments
-/// and processing instructions if a DOCUMENT type [ISO/IEC 9075-14:2006
-/// draft §10.2 GR1a, §6.5 GR1a], by the rule `rule`. \[DESIGN\] Of a type
-/// of XMLSCHEMA, a value is checked too to be one a validation made
-/// (`XmlValue::annotated`), so a value sent as text, untyped, is not
-/// taken for one [§4.2.3].
+/// `v`, a value assigned or cast to a site of `t`, checked by the rule
+/// `rule` to be of its primary type [ISO/IEC 9075-14:2006 draft §10.2
+/// GR1a, §6.5 GR1a]. That is one XQuery document node, of one element and
+/// comments and processing instructions if a DOCUMENT type. \[DESIGN\] Of
+/// a type of XMLSCHEMA, a value is checked too to be one a validation made
+/// (`XmlValue::annotated`), so a value sent as text, untyped, is not taken
+/// for one [§4.2.3].
 fn of_primary(v: XmlValue, t: &XmlType, rule: &str) -> Result<Value> {
     let fits = match t {
         XmlType::Document(_) => v.sequence()?.is_document(),
@@ -101,12 +101,13 @@ impl SqlType for XmlKind {
         matches!(other, DataType::Xml(_))
     }
 
-    /// None: XML values are not comparable [§4.2.4].
+    /// None, since XML values are not comparable [§4.2.4].
     fn compare(&self, _: &Value, _: &Value) -> Option<Ordering> {
         None
     }
 
-    /// None: no XML value is grouped [§10.9 SR1], so none is in a bucket.
+    /// None, since no XML value is grouped [§10.9 SR1] and so none is in a
+    /// bucket.
     fn bucket(&self, _: &Value) -> Option<Bucket> {
         None
     }
@@ -119,9 +120,9 @@ impl SqlType for XmlKind {
         if v.is_null() { Ok(Value::Null) } else { unassignable(&v, t, rule) }
     }
 
-    /// [§6.5 SR3, GR1a] An XML value, of `t`'s primary type; a value of
-    /// no other type. \[SR2\] implementation-defined: BY REF is implicit,
-    /// so the value is its nodes, not a copy of them.
+    /// [§6.5 SR3, GR1a] An XML value, of `t`'s primary type, and a value of
+    /// no other type. \[SR2\] It is implementation-defined that BY REF is
+    /// implicit, so the value is its nodes, not a copy of them.
     fn cast(&self, v: Value, t: &DataType) -> Result<Value> {
         if let Value::Xml(x) = v {
             return of_primary(x, &xml_type(t), "ISO/IEC 9075-14:2006 draft §6.5 GR1a");
@@ -129,8 +130,8 @@ impl SqlType for XmlKind {
         if v.is_null() { Ok(Value::Null) } else { crate::value::cast::uncastable(&v, t) }
     }
 
-    /// \[EXTENSION\] What XMLPARSE of its serialization as CONTENT makes:
-    /// SQL has no XML literal.
+    /// \[EXTENSION\] What XMLPARSE of its serialization as CONTENT makes,
+    /// since SQL has no XML literal.
     fn literal(&self, v: &Value) -> String {
         let Value::Xml(x) = v else { return v.to_string() };
         let text = x.text().unwrap_or_default();
@@ -138,7 +139,7 @@ impl SqlType for XmlKind {
     }
 
     /// \[EXTENSION\] Its serialization as CONTENT, as it is shown (RULES.md
-    /// D106); if it has none, a word saying so.
+    /// D106). If it has none, it is a word saying so.
     fn text(&self, v: &Value) -> String {
         let Value::Xml(x) = v else { return v.to_string() };
         x.text().unwrap_or_else(|_| "(an XML value with no serialization)".to_owned())
@@ -158,11 +159,11 @@ impl SqlType for XmlKind {
         Descriptor { xml: Some((x.primary(), x.secondary())), xml_schema, ..Descriptor::of(XML_NAME) }
     }
 
-    /// Its stored form as a binary large object's (`lob::put_lob`): its
-    /// octets, or the id its table keeps them by.
+    /// Its stored form as a binary large object's (`lob::put_lob`). That is
+    /// its octets, or the id its table keeps them by.
     fn put_value(&self, v: &Value, out: &mut Vec<u8>) {
         let lob = if let Value::Xml(x) = v { x.lob().ok() } else { None };
-        put_lob(&lob.map_or(Value::Null, Value::Lob), out);
+        put_lob_value(&lob.map_or(Value::Null, Value::Lob), out);
     }
 
     fn value(&self, r: &mut Reader<'_>) -> Result<Value> {
@@ -172,9 +173,9 @@ impl SqlType for XmlKind {
         Err(r.corrupt("an XML value is no binary large object"))
     }
 
-    /// Its primary modifier, then its secondary one; of XMLSCHEMA, what
-    /// it indicates (`put_schema`), as a column's type in the catalog and
-    /// on the wire carries it.
+    /// Its primary modifier, then its secondary one, then of XMLSCHEMA what
+    /// it indicates (`put_schema`). A column's type in the catalog and on
+    /// the wire carries it so.
     fn put_params(&self, t: &DataType, out: &mut Vec<u8>) {
         let x = xml_type(t);
         let secondary = |s: &Typing| match s {
@@ -215,14 +216,14 @@ impl SqlType for XmlKind {
         None
     }
 
-    /// As `put_value`: a table has made it held inline, or a reference to
+    /// As `put_value`. A table has made it held inline, or a reference to
     /// the large object it keeps.
     fn encode_record(&self, v: &Value, t: &DataType) -> Result<Vec<u8>> {
         let Value::Xml(x) = v else {
             return Err(SqlError::new(Code::Api, format!("[DESIGN] {v} is not a value of a column of type {t}")));
         };
         let mut out = Vec::new();
-        put_lob(&Value::Lob(x.lob()?), &mut out);
+        put_lob(&Value::Lob(x.lob()?), &mut out)?;
         Ok(out)
     }
 
@@ -233,7 +234,7 @@ impl SqlType for XmlKind {
         None
     }
 
-    /// None: no XML value is in a key [§10.9 SR1, §10.11 SR1].
+    /// None, since no XML value is in a key [§10.9 SR1, §10.11 SR1].
     fn encode_key(&self, v: &Value, t: &DataType, _: &mut Vec<u8>) -> Result<()> {
         Err(SqlError::new(Code::Api, format!("[ISO/IEC 9075-14:2006 draft §10.11 SR1] {v} of {t} is in no key, as no XML value is")))
     }
@@ -247,7 +248,7 @@ impl SqlType for XmlKind {
     }
 }
 
-/// What a type of XMLSCHEMA indicates, as `put_params` writes it: its
+/// What a type of XMLSCHEMA indicates, as `put_params` writes it. It is its
 /// registered XML Schema's schema and name, then its namespace and its
 /// element, each `ABSENT`, or `PRESENT` and the string.
 fn put_schema(named: &XmlSchemaNamed, out: &mut Vec<u8>) {
@@ -278,5 +279,6 @@ fn schema(r: &mut Reader<'_>) -> Result<XmlSchemaNamed> {
     Ok(XmlSchemaNamed { schema, name, namespace, element: part()? })
 }
 
+// Unit tests of the XML kind (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

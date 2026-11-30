@@ -14,14 +14,14 @@ const DOUBLE: DataType = DataType::Approximate { precision: DOUBLE_PRECISION, sp
 /// The orders of three values.
 const ORDERS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
 
-/// The bits of the approximate number `acc` finishes with; none else.
+/// The bits of the approximate number `acc` finishes with. None else.
 fn bits(acc: &dyn Accumulator) -> Option<u64> {
     if let Ok(Value::Approx(f)) = acc.finish() { Some(f.to_bits()) } else { None }
 }
 
 /// What `function`'s accumulator of `result` finishes with, fed `values`
-/// in `order`: a value at a time, a vector at a time, and as integers
-/// where all are exact of scale 0.
+/// in `order`. It is fed a value at a time, a vector at a time, and as
+/// integers where all are exact of scale 0.
 fn finished(function: &dyn AggregateFunction, result: DataType, values: &[Value], order: [usize; 3]) -> Vec<String> {
     let ordered: Vec<Value> = order.iter().filter_map(|&n| values.get(n).cloned()).collect();
     let mut one = function.accumulator(result.clone());
@@ -63,11 +63,12 @@ fn finished(function: &dyn AggregateFunction, result: DataType, values: &[Value]
     ways.iter().map(|r| r.as_ref().map(ToString::to_string).map_err(|e| e.sqlstate().to_string())).map(|r| format!("{r:?}")).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D15 [ISO/IEC 9075:1992 §6.5 GR2b iv]: SUM
+/// Verifies: [DESIGN] RULES.md D15 [ISO/IEC 9075:1992 §6.5 GR2b iv]. SUM
 /// of 10^38 - 1, 1 and -1, whose total fits 38 digits, gives it in every
-/// order, a value or a vector at a time, as does AVG its mean, integers
-/// at a time too; a total past 38 digits is 22003 in every order. Regression test
-/// (R-TEST-7): a running sum was judged, so 10^18 - 1 then 1 raised.
+/// order, a value, a vector or integers at a time. AVG of 10, 1 and -1
+/// gives its mean so too. A total past 38 digits is 22003 in every order.
+/// Regression test (R-TEST-7) of a running sum judged, so the greatest
+/// value then 1 raised.
 #[test]
 fn an_exact_sum_is_judged_as_a_total() {
     let most = pow10(MAX_EXACT_PRECISION).unwrap() - 1_i128;
@@ -88,9 +89,9 @@ fn an_exact_sum_is_judged_as_a_total() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D32 [ISO/IEC 9075:1992 §6.5 GR2b ii]: AVG judges
-/// its mean, not its sum, which SQL-92 sets no range for: the mean of
-/// 6 × 10^37 twice, whose sum is of 39 digits, is 6 × 10^37, AVG of a
+/// Verifies: [DESIGN] RULES.md D32 [ISO/IEC 9075:1992 §6.5 GR2b ii]. AVG
+/// judges its mean, not its sum, which SQL-92 sets no range for. The mean
+/// of 6 × 10^37 twice, whose sum is of 39 digits, is 6 × 10^37, AVG of a
 /// scale that holds it.
 #[test]
 fn an_average_is_judged_alone() {
@@ -100,7 +101,7 @@ fn an_average_is_judged_alone() {
     assert_eq!(avg.finish().unwrap().to_string(), format!("6{}", "0".repeat(37)));
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §10.9 SR7g ii] RULES.md D696, D699: SUM
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 SR7g ii] RULES.md D696, D699. SUM
 /// of integers of 64 bits adds them in 128, so a total past 64 bits and
 /// past 18 digits is given exactly, of the 38 digits of its type.
 #[test]
@@ -110,9 +111,9 @@ fn a_sum_of_integers_passes_64_bits() {
     assert_eq!(sum.finish().unwrap().to_string(), "18446744073709551616");
 }
 
-/// Verifies: [DESIGN] RULES.md D18 (robustness, R-TEST-2): a sum 128 bits
+/// Verifies: [DESIGN] RULES.md D18 (robustness, R-TEST-2). A sum 128 bits
 /// cannot hold, a limit, is refused as it is taken in, SQLCODE -900, a
-/// value or integers at a time: two values of 38 digits reach it.
+/// value or integers at a time. Two values of 38 digits reach it.
 #[test]
 fn a_sum_past_128_bits_is_refused() {
     let half = Value::Exact(Decimal::new((i128::MAX >> 1_u32) + 1_i128, 0));
@@ -125,10 +126,10 @@ fn a_sum_past_128_bits_is_refused() {
     assert_eq!(err.sqlcode(), -900_i32);
 }
 
-/// Verifies: [DESIGN] RULES.md D15 [ISO/IEC 9075:1992 §6.5 GR2b iv]: SUM
+/// Verifies: [DESIGN] RULES.md D15 [ISO/IEC 9075:1992 §6.5 GR2b iv]. SUM
 /// of approximate numbers whose total is in range gives it in every
-/// order, though two of them overflow an `f64`; AVG of such is their mean;
-/// a total out of range is 22003; values below 2^-900 are summed too, and
+/// order, though two of them overflow an `f64`. AVG of such is their mean.
+/// A total out of range is 22003. Values below 2^-900 are summed too, and
 /// -0s give -0.
 #[test]
 fn an_approximate_sum_is_judged_as_a_total() {
@@ -154,9 +155,9 @@ fn an_approximate_sum_is_judged_as_a_total() {
 }
 
 /// Verifies: [X3.135-1986 §5.9 SR5] a sum of exact and approximate values
-/// is approximate, either first; of exact values first and approximate
-/// ones as a vector after; AVG of exact values of an approximate result
-/// is their quotient.
+/// is approximate, either first, and of exact values first and
+/// approximate ones as a vector after. AVG of exact values of an
+/// approximate result is their quotient.
 #[test]
 fn exact_and_approximate_values_sum_approximately() {
     let (two, half) = (Value::Exact(Decimal::new(2_i128, 0)), Value::Approx(0.5_f64));
@@ -175,10 +176,10 @@ fn exact_and_approximate_values_sum_approximately() {
 }
 
 /// Verifies: [DESIGN] RULES.md D15 [ISO/IEC 9075:1992 §6.5 GR2b iv,
-/// SR9e]: SUM of intervals whose sum on the way leaves 9 digits of days,
-/// but whose total does not, gives it in every order; AVG their mean; a
-/// total its fields cannot hold is 22003, numeric value out of range, as
-/// GR2b iv names for any SUM, not 22015; one 128 bits cannot, -900.
+/// SR9e]. SUM of intervals whose sum on the way leaves 9 digits of days,
+/// but whose total does not, gives it in every order, and AVG their mean.
+/// A total its fields cannot hold is 22003, numeric value out of range, as
+/// GR2b iv names for any SUM, not 22015. One 128 bits cannot hold is -900.
 #[test]
 fn an_interval_sum_is_judged_as_a_total() {
     let q = Qualifier::new(Field::Day, Field::Day, 9, 0);
@@ -203,8 +204,9 @@ fn an_interval_sum_is_judged_as_a_total() {
 }
 
 /// Verifies: [DESIGN] (robustness, R-TEST-2) values of no number or
-/// interval, which a plug-in may give, are summed as `arith` adds them:
-/// the first kept, the next refused, as is a number after an interval.
+/// interval, which a plug-in may give, are summed as `arith` adds them.
+/// The first is kept and the next refused, as is a number after an
+/// interval.
 #[test]
 fn other_values_are_summed_by_arith() {
     let mut sum = Sum.accumulator(WHOLE);
@@ -225,10 +227,10 @@ fn other_values_are_summed_by_arith() {
 }
 
 /// Verifies: [DESIGN] RULES.md D15 [ISO/IEC 9075:1992 §6.5 GR2b iv,
-/// ISO/IEC 9075-2:2023 §10.9 SR7g v]: SUM of DECFLOAT values 9E6144,
+/// ISO/IEC 9075-2:2023 §10.9 SR7g v]. SUM of DECFLOAT values 9E6144,
 /// 9E6144 and -9E6144, whose total is in range, gives it in every order,
-/// as AVG its mean 3E6144; of 9E6144 twice and 0 it is 22003 in every
-/// order; AVG of 9E6144 twice, its sum past the range, is its mean. A
+/// as AVG its mean 3E6144. Of 9E6144 twice and 0 it is 22003 in every
+/// order. AVG of 9E6144 twice, its sum past the range, is its mean. A
 /// DECFLOAT sum keeps no state to merge, as its total depends on order.
 #[test]
 fn a_decfloat_sum_is_judged_as_a_total() {

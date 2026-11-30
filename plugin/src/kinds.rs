@@ -11,7 +11,7 @@ use turborel::value::Value;
 
 use super::{Answer, Cx, Made, Told, Trained, Training};
 
-/// Kind 1, a scalar function: a row's arguments, its value.
+/// Kind 1, a scalar function, a value of a row's arguments.
 pub trait Scalar {
     /// The value of `args`, one row's.
     ///
@@ -21,7 +21,7 @@ pub trait Scalar {
     fn call(&mut self, cx: &mut Cx<'_>, args: &[Value]) -> Answer<Value>;
 }
 
-/// Kind 2, an aggregate function: its state its own bytes, which the
+/// Kind 2, an aggregate function. Its state is bytes of its own, which the
 /// database keeps, empty at first.
 pub trait Aggregate {
     /// `value` taken into `state`.
@@ -44,11 +44,11 @@ pub trait Aggregate {
     fn finish(&mut self, state: &[u8]) -> Answer<Value>;
 }
 
-/// Kind 3, a table function: its rows of its arguments, and the queries it
-/// asks the database to read first, whose rows it is then given.
+/// Kind 3, a table function. It gives rows of its arguments, and the
+/// queries it asks the database to read first, whose rows it is then given.
 pub trait TableFunction {
     /// The queries it reads, of `args`, a null where the argument is not
-    /// known yet. Default: none.
+    /// known yet. By default none.
     ///
     /// # Errors
     ///
@@ -64,7 +64,7 @@ pub trait TableFunction {
     fn rows(&mut self, cx: &mut Cx<'_>, args: &[Value], read: &[Vec<Vec<Value>>]) -> Answer<Vec<Vec<Value>>>;
 }
 
-/// Kind 4, a procedure: run with its arguments, its SQL through `cx`.
+/// Kind 4, a procedure, run with its arguments, its SQL through `cx`.
 pub trait Procedure {
     /// Runs it.
     ///
@@ -74,7 +74,7 @@ pub trait Procedure {
     fn call(&mut self, cx: &mut Cx<'_>, args: &[Value]) -> Answer<()>;
 }
 
-/// Kind 5, a vector metric: the distance of two vectors' coordinates.
+/// Kind 5, a vector metric, the distance of two vectors' coordinates.
 pub trait Metric {
     /// The distance from `query` to `candidate`, none for null.
     ///
@@ -84,7 +84,7 @@ pub trait Metric {
     fn distance(&mut self, query: &[f64], candidate: &[f64]) -> Answer<Option<f64>>;
 }
 
-/// Kind 6, an embedding model: a text's vector.
+/// Kind 6, an embedding model, which gives a text's vector.
 pub trait Embedder {
     /// The coordinates of `text`'s vector.
     ///
@@ -120,7 +120,8 @@ pub enum Step {
 
 /// One exchange of an authenticator.
 pub trait Exchange {
-    /// The step answering the client's `bytes`: empty at the first.
+    /// The step answering the client's `bytes`, which are empty at the
+    /// first.
     ///
     /// # Errors
     ///
@@ -198,7 +199,7 @@ pub trait PartitionStrategy {
     ///
     /// # Errors
     ///
-    /// The strategy's, SQLSTATE 42P16 by custom.
+    /// The strategy's. A key it cannot divide is SQLSTATE 42P16 by custom.
     fn check_key(&mut self, types: &[String]) -> Answer<()>;
     /// `bound`, of a key of `types`, checked and normalized.
     ///
@@ -218,7 +219,8 @@ pub trait PartitionStrategy {
     ///
     /// The strategy's.
     fn contains(&mut self, bound: &PartitionBound, key: &[Value]) -> Answer<bool>;
-    /// The bound of `bounds` holding `key`. Default: the first that does.
+    /// The bound of `bounds` holding `key`. By default it is the first that
+    /// does.
     ///
     /// # Errors
     ///
@@ -232,7 +234,7 @@ pub trait PartitionStrategy {
         Ok(None)
     }
     /// Whether `bound` may hold a row meeting `restrictions`, one a key's
-    /// column. Default: yes.
+    /// column. By default it may.
     ///
     /// # Errors
     ///
@@ -242,8 +244,8 @@ pub trait PartitionStrategy {
     }
 }
 
-/// Kind 10, a ranking of full-text search: as `turborel::fulltext::rank::
-/// Ranking`, deterministic.
+/// Kind 10, a ranking of full-text search. It is deterministic, as the
+/// `Ranking` of `turborel::fulltext::rank` is.
 pub trait Ranking {
     /// The weight of `term` in a document, `in_doc`, of `corpus`.
     fn weight(&mut self, corpus: &Corpus, term: &TermStats, in_doc: &InDocument) -> f64;
@@ -251,17 +253,19 @@ pub trait Ranking {
     fn bound(&mut self, corpus: &Corpus, term: &TermStats) -> f64;
 }
 
-/// Kind 11, a vector quantizer: a product codebook trained of a sample.
+/// Kind 11, a vector quantizer, which trains a product codebook of a
+/// sample.
 pub trait Quantizer {
     /// The codebook of `training`.
     ///
     /// # Errors
     ///
-    /// The quantizer's: SQLSTATE 22023 of a code length it cannot make.
+    /// The quantizer's, SQLSTATE 22023 of a code length it cannot make.
     fn train(&mut self, training: &Training) -> Answer<Trained>;
 }
 
-/// Kind 12, a collation: a string's sort key, bytes the database compares.
+/// Kind 12, a collation, which gives a string's sort key, bytes the
+/// database compares.
 pub trait Collation {
     /// The sort key of `text`, its trailing spaces weighed if not `pad`.
     ///
@@ -271,11 +275,12 @@ pub trait Collation {
     fn sort_key(&mut self, text: &str, pad: bool) -> Answer<Vec<u8>>;
 }
 
-/// Kind 39, a language of full-text search (RULES.md D328): what its
-/// manifest SERVES of cutting text into words, stemming words and its stop
-/// words, each called once a document or a word of the batch a CALL
-/// carries. A part it does not serve is the built-in language's it is
-/// LIKE, so it implements only what it serves; deterministic.
+/// Kind 39, a language of full-text search (RULES.md D328). It serves what
+/// its manifest SERVES of cutting text into words, stemming words and its
+/// stop words. Each is called once a document or a word of the batch a
+/// CALL carries. A part it does not serve is that of the built-in language
+/// it is LIKE, so it implements only what it serves. Each part is
+/// deterministic.
 pub trait Language {
     /// The words of `text`, each the offset of its first character and its
     /// characters, in the order of their offsets. By default no word.
@@ -326,10 +331,10 @@ pub trait XQueryFunction {
     fn call(&mut self, args: &[Value]) -> Answer<Value>;
 }
 
-/// Kind 15, a type: its values made of their text and binary forms. Each
-/// value made is three byte strings, a key the database compares, orders
-/// and indexes by as bytes, the binary form and the text form, so the
-/// program is asked only as a value is made (RULES.md D223).
+/// Kind 15, a type, whose values are made of their text and binary forms.
+/// Each value made is three byte strings. They are a key the database
+/// compares, orders and indexes by as bytes, the binary form and the text
+/// form. So the program is asked only as a value is made (RULES.md D223).
 ///
 /// ```
 /// use turborel_plugin::{Answer, Harness, Made, Plugin, PluginError, Type};
@@ -367,7 +372,7 @@ pub trait Type {
     fn receive(&mut self, bytes: &[u8]) -> Answer<Made>;
 }
 
-/// Kind 18, what makes users' verifiers.
+/// Kind 18, credentials, which make users' verifiers.
 pub trait Credentials {
     /// The verifier of `user`'s `password`, kept by the database.
     ///
@@ -383,6 +388,6 @@ pub trait Diagnostics {
     ///
     /// # Errors
     ///
-    /// The sink's: the events are counted dropped.
+    /// The sink's, and the events are counted dropped.
     fn events(&mut self, events: &[Told], dropped: u64) -> Answer<()>;
 }

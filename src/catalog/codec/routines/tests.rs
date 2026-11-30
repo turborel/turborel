@@ -1,4 +1,4 @@
-//! Unit tests: a routine descriptor reads back as `put_routine` wrote it.
+//! The unit tests read a routine descriptor back as `put_routine` wrote it.
 
 use super::*;
 use crate::catalog::{Horizon, QualifiedName, UsageDesc};

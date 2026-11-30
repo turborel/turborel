@@ -1,6 +1,6 @@
-//! Unit tests: the payloads of the kinds' calls, each written and read
-//! back as written, and each cut short at any byte refused as a malformed
-//! message received, never read as a shorter payload (RULES.md D167,
+//! Unit tests of the payloads of the kinds' calls. Each is written and read
+//! back as written. Each cut short at any byte is refused as a malformed
+//! message received, and never read as a shorter payload (RULES.md D167,
 //! R-TEST-1, R-TEST-2).
 
 use crate::bytes::Reader;
@@ -32,7 +32,7 @@ fn whole<T>(bytes: &[u8], read: impl Fn(&mut Reader<'_>) -> Result<T>) -> T {
     got
 }
 
-/// That `got` is `want`, as their values are shown: a value has no
+/// That `got` is `want`, as their values are shown. A value has no
 /// equality of its own but SQL's.
 fn shown<T: std::fmt::Debug>(got: &T, want: &T) {
     assert_eq!(format!("{got:?}"), format!("{want:?}"));
@@ -50,9 +50,9 @@ fn key(n: i128) -> Vec<Value> {
     vec![Value::Exact(Decimal::new(n, 0)), Value::Char(format!("k{n}").into())]
 }
 
-/// Verifies: [DESIGN] RULES.md D226, D227: each operator, each probe of
+/// Verifies: [DESIGN] RULES.md D226, D227. Each operator, each probe of
 /// SEARCH, WRITE's writes, entries, NEAREST's question and its answer are
-/// read back as written, and cut short refused; an operator or a probe of
+/// read back as written, and refused cut short. An operator or a probe of
 /// no byte is refused as malformed.
 #[test]
 fn index_payloads_are_read_as_written() {
@@ -86,9 +86,9 @@ fn index_payloads_are_read_as_written() {
     shown(&whole(&written(|out| put_neighbours(out, &nearest).unwrap()), neighbours), &nearest);
 }
 
-/// Verifies: [DESIGN] RULES.md D224, D225: OPEN's answer, rows maybe found,
-/// identified rows, SCAN's and FETCH's questions, rows of a fetch, and
-/// the changes of a write are read back as written, and cut short refused.
+/// Verifies: [DESIGN] RULES.md D224, D225. OPEN's answer, rows maybe
+/// found, identified rows, SCAN's and GET's questions, GET's answer, and
+/// APPLY's changes are read back as written, and refused cut short.
 #[test]
 fn engine_payloads_are_read_as_written() {
     let o = engine::Opened { found: true, next: 9, rows: 8, durable: 7 };
@@ -106,11 +106,10 @@ fn engine_payloads_are_read_as_written() {
     shown(&whole(&written(|out| engine::put_changes(out, b"t", &changes).unwrap()), engine::changes), &(b"t".to_vec(), changes));
 }
 
-/// Verifies: [DESIGN] RULES.md D283, D284: a buffer pool's report and a
-/// policy pushed, or none, are read back as written, and cut short
-/// refused; a policy of a HISTORY not 1 or 2, of more than `RANGES`
-/// ranges, or of a range ending before it begins is refused, SQLSTATE
-/// 38T03.
+/// Verifies: [DESIGN] RULES.md D283, D284. A buffer pool's report and a
+/// policy pushed, or none, are read back as written, and refused cut
+/// short. A policy of a HISTORY not 1 or 2, of more than `RANGES` ranges,
+/// or of a range ending before it begins is refused with SQLSTATE 38T03.
 #[test]
 fn eviction_payloads_are_read_as_written() {
     let sampled = vec![Sampled { file: 1, page: 2, uses: 3, age: 4, weight: 5 }];
@@ -132,9 +131,9 @@ fn eviction_payloads_are_read_as_written() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D221: a ranking's corpus, a term's
-/// statistics, WEIGHTS' and BOUNDS' questions are read back as written,
-/// and cut short refused.
+/// Verifies: [DESIGN] RULES.md D221. A ranking's corpus, a term's
+/// statistics, and WEIGHTS' and BOUNDS' questions are read back as
+/// written, and refused cut short.
 #[test]
 fn ranking_payloads_are_read_as_written() {
     let corpus = Corpus { documents: 100, average_length: 12.5, k1: 1.2, b: 0.75 };
@@ -146,10 +145,11 @@ fn ranking_payloads_are_read_as_written() {
     assert_eq!(whole(&written(|out| ranking::put_bounds(out, &corpus, &[term])), ranking::bounds), (corpus, vec![term]));
 }
 
-/// Verifies: [DESIGN] RULES.md D167, D221, D222, D223: a quantizer's training and what it
-/// trained, a type's values made, texts and binaries, a collation's keys
-/// asked and answered, a verifier asked and the events a process tells
-/// are each read back as written, and cut short refused.
+/// Verifies: [DESIGN] RULES.md D167, D221, D222, D223. A quantizer's
+/// training and what it trained, a type's values made, texts and
+/// binaries, a collation's keys asked and answered, a verifier asked and
+/// the events a process tells are each read back as written, and refused
+/// cut short.
 #[test]
 fn other_payloads_are_read_as_written() {
     let training = quantizer::Training { dims: 2, code_bytes: 1, seed: 42, sample: vec![vec![1.0, 2.0], vec![3.0, 4.0]] };
@@ -172,11 +172,10 @@ fn other_payloads_are_read_as_written() {
     assert_eq!(whole(&written(|out| process::put_events(out, &told, 3)), process::events), (told, 3));
 }
 
-/// Verifies: [EXTENSION] RULES.md D270, D271, D272: a journal's held
+/// Verifies: [EXTENSION] RULES.md D270, D271, D272. A journal's held
 /// state, an export's manifest, members, positions, frames arrived, bytes
-/// maybe given, a mark and SERVE's outcomes, each cut short at any byte,
-/// are refused as a malformed message received, and whole are read back
-/// as written.
+/// maybe given, a mark and SERVE's outcomes are read back as written. Each
+/// cut short at any byte is refused as a malformed message received.
 #[test]
 fn replication_payloads_cut_short_are_refused() {
     let members_of = vec![(1, "a:1".to_owned()), (2, "b:2".to_owned())];
@@ -196,9 +195,9 @@ fn replication_payloads_cut_short_are_refused() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D273: a consensus's OPEN, each of its
-/// inputs and each of its outputs, cut short at any byte, are refused as
-/// a malformed message received, and whole are read back as written.
+/// Verifies: [EXTENSION] RULES.md D273. A consensus's OPEN, each of its
+/// inputs and each of its outputs are read back as written. Each cut
+/// short at any byte is refused as a malformed message received.
 #[test]
 fn consensus_payloads_cut_short_are_refused() {
     let members_of = vec![(1, "a:1".to_owned()), (2, "b:2".to_owned())];
@@ -238,4 +237,15 @@ fn consensus_payloads_cut_short_are_refused() {
     for o in all {
         assert_eq!(whole(&written(|out| put_outputs(out, std::slice::from_ref(&o))), outputs), [o]);
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D167, R-TEST-7, `checked_count`. A count
+/// up to `u32::MAX` is written as it is. One past it is refused, SQLSTATE
+/// 38T03, where it was once cut to `u32::MAX` and written wrong.
+#[test]
+fn a_count_past_four_bytes_is_refused() {
+    assert_eq!(super::checked_count(7).unwrap(), 7);
+    assert_eq!(super::checked_count(usize::try_from(u32::MAX).unwrap()).unwrap(), u32::MAX);
+    let past = usize::try_from(u64::from(u32::MAX).checked_add(1).unwrap()).unwrap();
+    assert_eq!(super::checked_count(past).unwrap_err().state, Some(VIOLATION));
 }

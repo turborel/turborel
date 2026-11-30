@@ -1,7 +1,7 @@
-//! Unit tests: every body and expression of the plan form written and
-//! read back, and the forms a program could send that are refused, cut
-//! short, of a code no operator has, or nested too deep (RULES.md
-//! R-TEST-1, R-TEST-2).
+//! Unit tests of every body and expression of the plan form written and
+//! read back. They also cover the forms a program could send that are
+//! refused, those cut short, of a code no operator has, or nested too deep
+//! (RULES.md R-TEST-1, R-TEST-2).
 
 use super::*;
 use crate::error::SqlState;
@@ -31,8 +31,8 @@ fn every_expression() -> Expression {
     Expression::Call { name: "COALESCE".into(), args }
 }
 
-/// A form of every body: a kept node, scans with and without bounds,
-/// filter, project, joins of each kind, sort, distinct, each set
+/// A form of every body. It holds a kept node, scans with and without
+/// bounds, filter, project, joins of each kind, sort, distinct, each set
 /// operator, and values.
 fn every_body() -> Form {
     let bounded = ColumnStatistics { distinct: 20.0, nulls: 0.25, bounds: Some((Value::Exact(Decimal::new(1, 0)), int_value(20))) };
@@ -69,8 +69,8 @@ fn refused(bytes: &[u8]) -> SqlState {
     read(bytes).unwrap_err().sqlstate()
 }
 
-/// A form's bytes up to its root's body: a node of operator `op`, made,
-/// no columns, no estimates.
+/// A form's bytes up to its root's body, a node of operator `op`, made,
+/// with no columns and no estimates.
 fn head(op: u8) -> Vec<u8> {
     let mut out = Vec::new();
     out.put_u32(FORMAT);
@@ -83,7 +83,7 @@ fn head(op: u8) -> Vec<u8> {
     out
 }
 
-/// Verifies: [DESIGN] RULES.md D275: a plan form of every body, join
+/// Verifies: [DESIGN] RULES.md D275. A plan form of every body, join
 /// kind, set operator, sort key, statistics with and without bounds,
 /// expression code and operator is read back as written, byte for byte.
 #[test]
@@ -98,7 +98,7 @@ fn every_body_and_expression_is_read_as_written() {
     assert!(matches!(back.root.inputs[0].body, Body::Set { op: SetKind::Intersect, all: true }));
 }
 
-/// Verifies: [DESIGN] RULES.md D275, D172: a plan form cut short at any
+/// Verifies: [DESIGN] RULES.md D275, D172. A plan form cut short at any
 /// byte is refused as a malformed message received, SQLSTATE 08006, and
 /// never read as a shorter form.
 #[test]
@@ -109,10 +109,10 @@ fn a_form_cut_short_is_refused_at_every_byte() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D275, D172: a form of another format, a
-/// node of no operator, a node only kept but made, a join of no kind, a
-/// set operator, expression or operator of no code is refused, SQLSTATE
-/// 38T03.
+/// Verifies: [DESIGN] RULES.md D275, D172. A form of another format, a
+/// node of no operator, a node only kept but made, a join of no kind, and
+/// a set operator, expression or operator of no code are refused with
+/// SQLSTATE 38T03.
 #[test]
 fn a_code_no_operator_has_is_refused() {
     let mut other = head(Op::Distinct.code());
@@ -139,7 +139,7 @@ fn a_code_no_operator_has_is_refused() {
     assert_eq!(refused(&operator), VIOLATION, "operator 17");
 }
 
-/// The stack of the thread a test of the deepest forms runs on: a test
+/// The stack of the thread a test of the deepest forms runs on. A test
 /// build's frames of a form read are larger than a release's.
 const DEEP_STACK: usize = 16 * 1024 * 1024;
 
@@ -161,7 +161,7 @@ fn exprs(n: usize) -> Vec<u8> {
     encode(&Form { root: made(Op::Filter, Body::Filter(e), Vec::new()) }).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D275, R-CF-6: a form whose nodes, or
+/// Verifies: [DESIGN] RULES.md D275, R-CF-6. A form whose nodes, or
 /// whose expressions, nest to `MAX_DEPTH` is read, and one nesting past
 /// it is refused, SQLSTATE 38T03.
 #[test]
@@ -175,9 +175,9 @@ fn a_form_nested_past_the_limit_is_refused() {
     std::thread::Builder::new().name("form-depth".to_owned()).stack_size(DEEP_STACK).spawn(run).unwrap().join().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D275, D172: a value protocol 1 does not
-/// carry, a reference, is refused as the form is written, in a literal
-/// and in a column's bounds alike, SQLSTATE 38T03.
+/// Verifies: [DESIGN] RULES.md D275, D172. A value protocol 1 does not
+/// carry, a reference, is refused with SQLSTATE 38T03 as the form is
+/// written, in a literal and in a column's bounds alike.
 #[test]
 fn a_value_no_protocol_carries_is_not_written() {
     let reference = Value::Reference(Binary::new(vec![1, 2]));

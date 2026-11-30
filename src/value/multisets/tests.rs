@@ -1,3 +1,6 @@
+//! Unit tests of multisets, their equality, SUBMULTISET, distinctness,
+//! operations and buckets (RULES.md R-TEST-1, R-TEST-8, D80).
+
 use super::*;
 use crate::value::Decimal;
 
@@ -29,7 +32,7 @@ fn hash_of(k: &BagKey) -> u64 {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.2 GR1b iii] equality of
-/// multisets, MC/DC of its cases: other cardinalities false; of no null,
+/// multisets, MC/DC of its cases. Other cardinalities are false; of no null,
 /// a pairing of equal pairs true, in any order, and none false; of nulls,
 /// a pairing of equal or unknown pairs unknown, and none false. The
 /// unknown case is at its bound when the nulls of one side exactly cover
@@ -46,10 +49,10 @@ fn equality_8_2() {
     assert_eq!(equal(&[], &[]), Some(true));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.2 GR1b iii, GR7] a row
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.2 GR1b i, iii] a row
 /// holding a null pairs with a row only where its fields' equality is not
-/// false: (1, null) with (1, 2), not with (2, 2), even though its first
-/// field compares first.
+/// false. So (1, null) pairs with (1, 2), not with (2, 2), even though its
+/// first field compares first.
 #[test]
 fn rows_holding_nulls_8_2() {
     assert_eq!(equal(&[row(vec![n(1), null()])], &[row(vec![n(1), n(2)])]), None);
@@ -57,7 +60,7 @@ fn rows_holding_nulls_8_2() {
     assert_eq!(equal(&[row(vec![null(), n(1)])], &[row(vec![n(2), n(3)])]), Some(false), "a later field false");
 }
 
-/// Verifies: [DESIGN] RULES.md D80: the matching finds a pairing a greedy
+/// Verifies: [DESIGN] (RULES.md D80) the matching finds a pairing a greedy
 /// one misses. Of [x, y] against [a, b], x matching a and b, y matching a
 /// alone, x taking a first must give it up to y by an augmenting path.
 #[test]
@@ -71,7 +74,7 @@ fn matching_augments() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.17 GR3c] SUBMULTISET of no
-/// fewer, MC/DC of its cases: more elements false \[i\]; each paired with
+/// fewer, MC/DC of its cases. More elements are false \[i\]; each paired with
 /// an equal one true \[ii\], by "no null" and "each class within the
 /// other's count" each; each with an equal or unknown one unknown
 /// \[iii\]; else false \[iv\].
@@ -118,7 +121,7 @@ fn operations_6_50() {
     assert!(!is_set(&[null(), null()]).unwrap());
 }
 
-/// Verifies: [DESIGN] RULES.md D80: multisets equal in any order share a
+/// Verifies: [DESIGN] (RULES.md D80) multisets equal in any order share a
 /// bucket and a normalized form, which hashes alike; a null element gives
 /// no bucket, but one on which a null matches a null.
 #[test]

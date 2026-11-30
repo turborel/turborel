@@ -165,8 +165,15 @@ turborel: SQLCODE -101 (SQLSTATE 42000): "1" must be followed by a <delimiter to
 A comment begins with two minus signs and runs to the end of the line.
 
 ```sql
-SELECT NAME   -- the name alone
-  FROM (VALUES ('Ada')) AS T (NAME);
+SELECT SCHEMA_NAME   -- the name alone
+  FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = 'ANN';
+```
+
+```
+ SCHEMA_NAME
+--------------------------------------------------------------
+ ANN
+(1 row)
 ```
 
 ```

@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §6.18, §6.19, §9.18, §9.19] Method invocations,
-//! bound: an attribute's observer or mutator, or the SQL-invoked method
+//! bound. Each is an attribute's observer or mutator, or the SQL-invoked method
 //! the arguments' types choose among those of the subject's type and its
 //! supertypes [§9.6], with the methods that override it in each subtype,
 //! the one of a value's most specific type run [§9.18 GR3b] (RULES.md D81).
@@ -46,8 +46,8 @@ impl<'a> Binder<'a> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.6 SR11, §6.18] `bound` . `name` of no
-    /// argument list, `bound` of the structured type `t`: its attribute's
-    /// observer, or the method of the name of no argument.
+    /// argument list, `bound` of the structured type `t`. It is its
+    /// attribute's observer, or the method of the name of no argument.
     ///
     /// # Errors
     ///
@@ -62,9 +62,9 @@ impl<'a> Binder<'a> {
 
     /// [ISO/IEC 9075-2:2023 §6.18, §9.19] The method invocation of `name`
     /// with `args` of the subject `bound`, as a value of the type `of`, a
-    /// generalized invocation's if `generalized`: an observer of no
-    /// argument; a mutator of one assignable to its attribute; else an
-    /// SQL-invoked instance method, the subject routine of SELF and the
+    /// generalized invocation's if `generalized`. It is an observer of no
+    /// argument, or a mutator of one assignable to its attribute. Else it is
+    /// an SQL-invoked instance method, the subject routine of SELF and the
     /// arguments [§9.18 SR10], and, of one not generalized, those that
     /// override it in each subtype [GR3b v].
     ///
@@ -125,8 +125,8 @@ impl<'a> Binder<'a> {
 
     /// [ISO/IEC 9075-2:2023 §6.20 SR3, §9.19 SR5a] `constructed`, the
     /// invocation of `desc`'s constructor function, then the constructor
-    /// method of the type's name of the type's schema that is the subject
-    /// routine of it and `args`: of the type [§11.52 SR].
+    /// method of the type's name that the type itself declares, so of its
+    /// schema alone, that is the subject routine of it and `args`.
     ///
     /// # Errors
     ///
@@ -155,8 +155,8 @@ impl<'a> Binder<'a> {
     }
 
     /// [ISO/IEC 9075-2:2023 §4.9.3.3, §9.18 SR10l iii] The mutator of
-    /// attribute `a` of `bound`, given `value`, assignable to it: of the
-    /// declared type of `bound`.
+    /// attribute `a` of `bound`, given `value`, assignable to it. It is of
+    /// the declared type of `bound`.
     fn mutated(
         &self,
         (bound, value): ((Expr, DataType), &ValueExpression),
@@ -205,7 +205,7 @@ impl<'a> Binder<'a> {
 
     /// That EXECUTE on the observer, if `observer`, else the mutator, of
     /// attribute `attribute` of `desc` is held [ISO/IEC 9075-2:2023 §9.18
-    /// SR6]: granted on the routine of the type that defines it, of which a
+    /// SR6]. It is granted on the routine of the type that defines it, of which a
     /// subtype's inherited attribute is a copy as it was created.
     fn executes(&self, observer: bool, desc: &StructuredDesc, attribute: &str) -> Result<()> {
         let own = desc.attribute(attribute).map(|(_, a)| a);
@@ -297,7 +297,7 @@ impl<'a> Binder<'a> {
 
     /// [ISO/IEC 9075-2:2023 §9.18 GR3b v] For each proper subtype of `of`
     /// whose nearest method of the original of `spec` is another, that
-    /// method's invocation, of no arguments: those of the invocation of
+    /// method's invocation, of no arguments. Those of the invocation of
     /// `spec` are its.
     fn overriding(&self, (_, spec): Spec<'a>, of: &UdtName) -> Result<Vec<(UdtName, Arc<Invocation>)>> {
         let original = spec.overrides.as_ref().unwrap_or(&spec.specific);
@@ -327,11 +327,11 @@ impl<'a> Binder<'a> {
 }
 
 /// The rule a set function in an argument of a method of no argument list
-/// would break: it has none.
+/// would break. It has none.
 const NO_SET_FUNCTION: &str = "[ISO/IEC 9075-2:2023 §6.18] a method of no argument list has no set function";
 
-/// The parameter list of the method `m` of the type `t`: SELF, of `t`,
-/// then its own, augmented if `with_self`, as a static method's is not.
+/// The parameter list of the method `m` of the type `t`. It is SELF, of
+/// `t`, then its own, augmented if `with_self`, as a static method's is not.
 fn augmented(t: MethodHost<'_>, m: &MethodSpecDesc, with_self: bool) -> Vec<DataType> {
     let mut list = if with_self { vec![t.data_type()] } else { Vec::new() };
     list.extend(m.parameters.iter().map(|p| p.data_type.clone()));

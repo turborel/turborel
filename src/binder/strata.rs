@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §7.17 SR3h, SR3j] The rules of a potentially
-//! recursive `<with list>` that its syntax decides: the query name
+//! recursive `<with list>` that its syntax decides. They are the query name
 //! dependency graph of its elements and its strata [SR3j ii, v], each
 //! stratum's anchors [vii, viii], and what the query of each recursive
 //! element may be [ix, x].
@@ -32,7 +32,7 @@ pub(super) use queries::has_recursive_list;
 use queries::{any_query, conditions, recognizes, row_values, selected};
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR3j v] A stratum of a potentially recursive
-/// list: its elements, by their places.
+/// list, its elements by their places.
 pub(super) struct Stratum {
     /// Its members' places, in the order written.
     pub(super) members: Vec<usize>,
@@ -41,7 +41,7 @@ pub(super) struct Stratum {
 }
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR3j ii] The query name dependency graph of
-/// `w`: of each element, by place, the elements its query references.
+/// `w`. Of each element, by place, it gives the elements its query references.
 pub(super) fn graph(w: &WithQuery) -> Vec<Vec<usize>> {
     let place = |name: &str| w.elements.iter().position(|e| e.name == name);
     w.elements
@@ -113,18 +113,18 @@ pub(super) enum Side {
 /// SR3j ix 5 B].
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Place {
-    /// Of its `<query expression body>`: a reference to the stratum may be
+    /// Of its `<query expression body>`. A reference to the stratum may be
     /// in its `<from clause>`s, a derived table's too.
     Body,
-    /// Of a derived table of a `<from clause>` of the body: a reference may
+    /// Of a derived table of a `<from clause>` of the body. A reference may
     /// be in its own.
     Derived,
-    /// Anywhere else: none may be.
+    /// Anywhere else. None may be there.
     Elsewhere,
 }
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR3j] The rules of the queries of a
-/// recursive stratum: its members' names, and the database, whose
+/// recursive stratum. They hold its members' names, and the database, whose
 /// extension aggregates are set functions too.
 pub(super) struct Rules<'w> {
     names: Vec<&'w str>,
@@ -265,8 +265,8 @@ impl<'w> Rules<'w> {
         }
     }
 
-    /// `query` of a `<with clause>` within the element's query: its
-    /// elements' queries anywhere else, its body where it is.
+    /// `query` of a `<with clause>` within the element's query. Its
+    /// elements' queries are anywhere else, and its body is where it is.
     fn with(&self, w: &'w WithQuery, (place, scope): (Place, &mut Vec<&'w str>)) -> Checked {
         let base = scope.len();
         if w.recursive {
@@ -303,6 +303,9 @@ impl<'w> Rules<'w> {
         self.elsewhere(subqueries, scope)?;
         if refs > 0 && self.aggregated(spec) {
             return Err(("SR3j ix 5 C", "in a <query specification> with a set function in its select list or HAVING clause"));
+        }
+        if refs > 0 && selected(spec).into_iter().any(has_window_function) {
+            return Err(("SR3j ix 5 C II", "in a <query specification> with a window function in its select list"));
         }
         Ok(())
     }
@@ -412,8 +415,8 @@ impl<'w> Rules<'w> {
 
     /// [ISO/IEC 9075-2:2023 §7.17 SR3j vii 1] Which operand of the UNION
     /// of `e`'s query is its non-recursive operand, if `e`'s query is an
-    /// anchor expression. One whose UNION of CORRESPONDING without BY is
-    /// not supported, nor one whose anchor's UNION is within its body.
+    /// anchor expression. An anchor whose UNION is CORRESPONDING without BY
+    /// is not supported. Nor is one whose UNION lies deeper in its body.
     pub(super) fn anchor(&self, e: &'w WithElement) -> Result<Option<Side>> {
         let (mut q, mut scope) = (&e.query, Vec::new());
         // [SR3j vii 1 A] Its body, after its <with clause> and before its
@@ -498,6 +501,28 @@ fn simply_all(q: &QueryExpression) -> bool {
         QueryExpression::Ordered(o) => simply_all(&o.body),
         QueryExpression::Spec(_) | QueryExpression::Values(_) => false,
     }
+}
+
+/// [ISO/IEC 9075-2:2023 §7.17 SR3j ix 5 C II] Whether `v` contains a
+/// window function, in the select list of a subquery too.
+fn has_window_function(v: &ValueExpression) -> bool {
+    let mut found = v.any(&is_window);
+    v.for_each_subquery(&mut |s| found = found || any_query(&s.query, &own_window_function));
+    found
+}
+
+/// Whether the select list of `q` itself, not of a query nested in it, has
+/// a window function.
+fn own_window_function(q: &QueryExpression) -> bool {
+    match q {
+        QueryExpression::Spec(spec) => selected(spec).into_iter().any(|v| v.any(&is_window)),
+        QueryExpression::Values(_) | QueryExpression::SetOp(_) | QueryExpression::With(_) | QueryExpression::Ordered(_) => false,
+    }
+}
+
+/// Whether `e` is a window function.
+fn is_window(e: &ValueExpression) -> bool {
+    matches!(e, ValueExpression::Window(_))
 }
 
 /// The subqueries of the GRAPH_TABLE `g`'s conditions and values.

@@ -1,8 +1,8 @@
 //! \[DESIGN\] A value of a type beyond the standard, received where its
-//! plug-in is not registered (RULES.md D53): a client's, from the wire. It
-//! keeps the type's name, the value as text, and its kind's bytes, so it is
-//! shown as its text and sent back as it came; nothing else is done with
-//! it.
+//! plug-in is not registered (RULES.md D53), such as a client's, from the
+//! wire. It keeps the type's name, the value as text, and its kind's bytes,
+//! so it is shown as its text and sent back as it came. Nothing else is
+//! done with it.
 //!
 //! ```text
 //! bytes: the type's name | the value as text | its kind's bytes, each a
@@ -28,8 +28,8 @@ pub static UNREGISTERED: Unregistered = Unregistered;
 /// It, as a type of it holds it (`types::Kind`).
 pub static UNREGISTERED_KIND: &dyn SqlType = &UNREGISTERED;
 
-/// A value of `name`'s type, not registered here: shown as `text`, its
-/// kind's bytes `bytes`.
+/// A value of `name`'s type, not registered here. It is shown as `text`,
+/// and its kind's bytes are `bytes`.
 pub fn unregistered(name: &str, text: &str, bytes: &[u8]) -> Value {
     let mut held = Vec::new();
     held.put_str(name);
@@ -39,7 +39,7 @@ pub fn unregistered(name: &str, text: &str, bytes: &[u8]) -> Value {
 }
 
 /// The type's name, the text and the bytes of `v`, a value of a type not
-/// registered here; none if it is not one.
+/// registered here, or none if it is not one.
 pub fn parts(v: &Value) -> Option<(String, String, Vec<u8>)> {
     let Value::Extension(e) = v else { return None };
     let mut r = Reader::new(&e.bytes, "an unregistered value");
@@ -96,6 +96,9 @@ impl SqlType for Unregistered {
         Descriptor::of(self.name())
     }
 
+    /// Its bytes, after their length. They were read after a stored
+    /// length, and `codec::sized` checks them before a record is encoded,
+    /// so the length is not cut.
     fn put_value(&self, v: &Value, out: &mut Vec<u8>) {
         if let Value::Extension(e) = v {
             out.put_bytes(&e.bytes);
@@ -110,7 +113,7 @@ impl SqlType for Unregistered {
     fn put_params(&self, _: &DataType, _: &mut Vec<u8>) {}
 
     fn params(&self, _: &mut Reader<'_>) -> Result<DataType> {
-        Err(not_registered("a type's parameters"))
+        Err(SqlError::new(Code::Api, "[DESIGN] a type not registered here has no parameters to read"))
     }
 
     fn record_width(&self, _: &DataType) -> Option<usize> {

@@ -1,17 +1,17 @@
 //! [ISO/IEC 9075-2:2023 §7.18] The `<search or cycle clause>` of a `<with
-//! list element>`: its Syntax Rules, and the element replaced by the
-//! expanded element SR8 defines it as (`search_cycle/expansion.rs`),
+//! list element>`. It checks its Syntax Rules, and replaces the element by
+//! the expanded element SR8 defines it as (`search_cycle/expansion.rs`),
 //! which is then bound as any recursive element is.
 //!
-//! An element with one must be expandable [§7.17 SR3k]: recursive and
-//! referencing no other query of its list, its query a UNION whose first
+//! An element with one must be expandable [§7.17 SR3k]. It is recursive and
+//! references no other query of its list, its query a UNION whose first
 //! operand does not reference it and whose second is a `<query
 //! specification>` [SR3j xi]. That `<query specification>` references the
 //! element in a `<table reference>` of its FROM clause [§7.18 SR4].
 //!
 //! The expansion's sequence column of DEPTH FIRST and its path column are
 //! arrays that grow by a row each iteration. Of the anchor's ARRAY of one
-//! row [§6.49 SR2], and taking that type [§7.17 SR17c], they could not
+//! row [§6.49 SR2], and taking that type [§7.17 SR19b ii 2 C], they could not
 //! grow, so they are of the greatest maximum cardinality (IL008) instead,
 //! and BREADTH FIRST's level is INTEGER, not the type of the literal 0
 //! (RULES.md D70).
@@ -66,8 +66,8 @@ pub(super) fn expanded(w: &WithQuery, arcs: &[Vec<usize>]) -> Result<Option<Expa
 }
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR3k] Refuses the element `e`, of a list
-/// bound without recursion, if it has a `<search or cycle clause>`: it is
-/// not recursive, so not expandable.
+/// bound without recursion, if it has a `<search or cycle clause>`. Such
+/// an element is not recursive, so it is not expandable.
 ///
 /// # Errors
 ///
@@ -95,8 +95,8 @@ fn has_clause(e: &WithElement) -> bool {
     e.search.is_some() || e.cycle.is_some()
 }
 
-/// What SR8 is applied to: the element, its parts SR3 and SR4 name, and
-/// its mark values.
+/// What SR8 is applied to. It is the element, its parts SR3 and SR4 name,
+/// and its mark values.
 pub(super) struct Parts<'e> {
     /// The element, WLEC.
     pub(super) element: &'e WithElement,
@@ -115,7 +115,7 @@ pub(super) struct Parts<'e> {
 }
 
 impl Parts<'_> {
-    /// WQNCRN: the `<correlation name>` of WQNTR, or the query name
+    /// WQNCRN is the `<correlation name>` of WQNTR, or the query name
     /// \[SR4\].
     pub(super) fn correlation(&self) -> &str {
         self.reference.correlation.as_deref().unwrap_or(&self.element.name)
@@ -163,7 +163,10 @@ fn expandable<'e>(e: &'e WithElement, on: &[usize], place: usize) -> Result<(&'e
         return Err(not_expandable(e, "the second operand of its UNION is not a <query specification> [SR3j xi 2]"));
     };
     if !matches!(union.corresponding, Correspondence::Position) {
-        let msg = format!("a <search or cycle clause> of a UNION CORRESPONDING, as query {}'s is, is not supported", e.name);
+        let msg = format!(
+            "[DESIGN] a <search or cycle clause> of a UNION CORRESPONDING, as query {}'s is, is not supported (RULES.md D70)",
+            e.name
+        );
         return Err(SqlError::new(Code::Unsupported, msg).or_at(e.at));
     }
     Ok((union, step))
@@ -185,8 +188,8 @@ fn references(q: &QueryExpression, name: &str) -> bool {
 }
 
 /// [ISO/IEC 9075-2:2023 §7.18 SR4] The `<table reference>` simply
-/// contained in `from` that is the query name `name`, if one is: in the
-/// FROM clause or a joined table there, not in a derived table.
+/// contained in `from` that is the query name `name`, if one is. It is in
+/// the FROM clause or a joined table there, not in a derived table.
 pub(super) fn referenced<'f>(from: &'f [TableReference], name: &str) -> Option<&'f NamedTable> {
     let mut todo: Vec<&TableReference> = from.iter().rev().collect();
     while let Some(r) = todo.pop() {
@@ -284,9 +287,9 @@ fn listed(names: &[String], columns: &[String], clause: &str) -> Result<()> {
 }
 
 /// [ISO/IEC 9075-2:2023 §7.18 SR1, SR6c] The `<cycle mark value>` and
-/// `<non-cycle mark value>` of `c`: TRUE and FALSE if it writes none; else
-/// two literals of one type, each a character string of length 1 or a
-/// Boolean, that are not equal.
+/// `<non-cycle mark value>` of `c`. They are TRUE and FALSE if it writes
+/// none. Else they are two literals of one type, each a character string
+/// of length 1 or a Boolean, that are not equal.
 fn marks(c: &CycleClause) -> Result<(ValueExpression, ValueExpression)> {
     let Some((to, otherwise)) = &c.marks else {
         return Ok((boolean(true), boolean(false)));
@@ -309,8 +312,9 @@ fn literal(mut v: &ValueExpression) -> Option<&Literal> {
 }
 
 /// [ISO/IEC 9075-2:2023 §7.18 SR6c] Whether `a` and `b` are mark values of
-/// one type that are not equal: TRUE and FALSE, or two different character
-/// strings of length 1. UNKNOWN is neither equal to the other nor not.
+/// one type that are not equal. They are if they are TRUE and FALSE, or two
+/// different character strings of length 1. UNKNOWN is neither equal to the
+/// other nor not.
 fn distinct_marks(a: &Literal, b: &Literal) -> bool {
     if let (Literal::Boolean(Some(x)), Literal::Boolean(Some(y))) = (a, b) {
         return x != y;

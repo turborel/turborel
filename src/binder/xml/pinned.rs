@@ -1,10 +1,10 @@
 //! The registered XML Schema an `<XML valid according to what>` of a
 //! definition indicates, fixed as the definition is created [ISO/IEC
-//! 9075-14:2006 draft §4.2.6]: noted then (`Invoked::indicated`), so the
-//! definition's horizon keeps it (`catalog::Horizon::xml_schemas`), and,
-//! of a URI, taken again of those whenever the definition is bound again
-//! (`Horizon::pins`), so a registered XML Schema of a lesser name, or one
-//! its owner may use later, never takes its place.
+//! 9075-14:2006 draft §4.2.6]. It is noted then (`Invoked::indicated`),
+//! so the definition's horizon keeps it (`catalog::Horizon::xml_schemas`).
+//! Whenever the definition is bound again, a URI is taken of those
+//! schemas alone (`Horizon::pins`). So a registered XML Schema of a lesser
+//! name, or one its owner may use later, never takes its place.
 
 use std::borrow::Cow;
 
@@ -17,11 +17,10 @@ use crate::value::DataType;
 use crate::value::types::MAX_TYPE_NESTING;
 
 /// [§6.1 SR4] The data type `named` writes, of the cell `who`, as
-/// `State::resolve_type` resolves it in `cx`: each URI of a type of
-/// XMLSCHEMA taken of the registered XML Schemas `cx`'s definition
-/// indicated as it was created, if it is a definition's; and each
-/// registered XML Schema the type indicates noted, for a definition to
-/// keep.
+/// `State::resolve_type` resolves it in `cx`. Each URI of a type of
+/// XMLSCHEMA is taken of the registered XML Schemas `cx`'s definition
+/// indicated as it was created, if it is a definition's. Each registered
+/// XML Schema the type indicates is noted, for a definition to keep.
 ///
 /// # Errors
 ///

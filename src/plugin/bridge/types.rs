@@ -2,22 +2,22 @@
 //! values the program makes and the database keeps and works with alone.
 //! A value is made of its text form (INPUT), as a character string is
 //! cast or assigned to the type, or of its binary form (RECEIVE), as a
-//! binary string is cast to it; the program answers its three forms
-//! (`payload/types.rs`), and nothing after that is a call: comparing,
+//! binary string is cast to it. The program answers its three forms
+//! (`payload/types.rs`), and nothing after that is a call. Comparing,
 //! hashing, keying, storing, showing and logging a value read its key,
 //! binary and text bytes.
 //!
-//! So a value outlives its program: one kept is read, compared and shown
+//! So a value outlives its program. One kept is read, compared and shown
 //! with the extension's processes stopped, or the extension gone. A type
-//! is the same kind (`Kind`) in every state of the database that has its
-//! extension, kept once per database (`type_of`), as a column's type holds
-//! its kind by a `'static` reference; it makes its values through the
-//! newest of that database's pools of its extension still running
+//! is one kind (`Kind`) in every state of a database that has its
+//! extension, kept once per database (`type_of`), because a column's type
+//! holds its kind by a `'static` reference. It makes its values through
+//! the newest of that database's pools of its extension still running
 //! (`attach`), never another database's in the same process.
 //!
-//! What a plug-in type cannot do: take parameters, be cast to or from
-//! any type but a character or binary string and itself, or order its
-//! values but by its keys as bytes. If its manifest says not ORDERED, its
+//! A plug-in type takes no parameters. It is cast only to and from a
+//! character or binary string and itself, and its values are ordered only
+//! by their keys as bytes. If its manifest does not say ORDERED, its
 //! values are neither ordered, grouped nor keyed.
 
 use std::collections::BTreeMap;
@@ -58,7 +58,7 @@ impl std::fmt::Debug for PluginType {
 type Kinds = BTreeMap<(u64, String, String, bool), (&'static PluginType, Kind)>;
 
 /// The type `name` of `extension`, ORDERED or not, of the database
-/// `owner` (`Host::owner`), and its kind: the same each time that
+/// `owner` (`Host::owner`), and its kind. It is the same each time that
 /// database asks, and another for each other database in the process, so
 /// its values are made by that database's own processes.
 pub fn type_of(owner: u64, extension: &str, name: &str, ordered: bool) -> (&'static PluginType, Kind) {
@@ -78,7 +78,7 @@ pub fn type_of(owner: u64, extension: &str, name: &str, ordered: bool) -> (&'sta
 
 /// \[EXTENSION\] The types the extension `manifest` declares added to
 /// `types`, as a catalog is read before its extensions are made (RULES.md
-/// D223): a type's values are read with no process.
+/// D223). A type's values are read with no process.
 ///
 /// # Errors
 ///

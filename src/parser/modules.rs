@@ -1,9 +1,9 @@
 //! [ISO/IEC 9075-4:2006 draft §9.21, §9.24, §12.8] `<SQL-server module
 //! definition>` (Feature P001).
 //!
-//! Its routines and temporary table declarations are read in the module:
-//! MODULE.T names one of its declared local temporary tables, in the
-//! module's own schema [§12.8 GR3b] (`catalog::module_schema`). A
+//! Its routines and temporary table declarations are read in the module.
+//! There MODULE.T names one of its declared local temporary tables, in the
+//! module's own schema [§12.8 GR2b] (`catalog::module_schema`). A
 //! routine's text is kept as the `<schema routine>` it would be, CREATE
 //! then the routine, so its body is read again as any routine's is.
 
@@ -24,21 +24,21 @@ type ModulePath = (Option<Vec<(Option<String>, String)>>, Option<String>);
 impl Parser {
     /// This parser, of the text of a routine of the module `module`, where
     /// MODULE.T names a declared table in the schema `module` [§12.8
-    /// GR3b].
+    /// GR2b].
     #[must_use]
     pub fn in_module(mut self, module: Option<String>) -> Parser {
         self.module = module;
         self
     }
 
-    /// The schema MODULE . names here: the module's own, in an
-    /// `<SQL-server module definition>`; else MODULE, of the session's
+    /// The schema MODULE . names here. It is the module's own, in an
+    /// `<SQL-server module definition>`, else MODULE, of the session's
     /// declared tables.
     pub(super) fn module_qualifier(&self) -> String {
         self.module.clone().unwrap_or_else(|| kw::MODULE.to_owned())
     }
 
-    /// Whether an `<SQL-server module definition>` begins here: CREATE
+    /// Whether an `<SQL-server module definition>` begins here. One does at CREATE
     /// MODULE, a name next.
     pub(super) fn next_is_module(&self) -> bool {
         self.is_kw(kw::CREATE) && self.next_is_kw(kw::MODULE) && !matches!(self.peek_at(2), Tok::Delimiter(delim::PERIOD))
@@ -83,8 +83,8 @@ impl Parser {
     }
 
     /// [§9.21 SR4, SR5] `<SQL-server module path specification>` ::= PATH
-    /// `<schema name>` \[{, `<schema name>`}...\], if written: each
-    /// schema's catalog, if written, and name; and the text.
+    /// `<schema name>` \[{, `<schema name>`}...\], if written. The result is each
+    /// schema's catalog, if written, and name, and the text.
     fn module_path(&mut self) -> Result<ModulePath> {
         if !self.is_word(PATH) {
             return Ok((None, None));
@@ -103,7 +103,7 @@ impl Parser {
     }
 
     /// `<temporary table declaration>`... `<SQL-server module contents>`...
-    /// END MODULE: the declarations and the routines, at least one.
+    /// END MODULE. It reads the declarations and the routines, at least one.
     fn module_contents(&mut self) -> Result<(Vec<TableDefinition>, Vec<RoutineDefinition>)> {
         let mut temporaries = Vec::new();
         while self.is_kw(kw::DECLARE) && self.next_is_kw(kw::LOCAL) {
@@ -121,8 +121,8 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-4:2006 draft §9.24] `<module routine>` ::= \[DECLARE\]
-    /// `<SQL-invoked procedure>` | \[DECLARE\] `<SQL-invoked function>`: its
-    /// text kept as CREATE then the routine.
+    /// `<SQL-invoked procedure>` | \[DECLARE\] `<SQL-invoked function>`. Its
+    /// text is kept as CREATE then the routine.
     fn module_routine(&mut self) -> Result<RoutineDefinition> {
         self.accept_kw(kw::DECLARE);
         let start = self.here();
@@ -132,6 +132,6 @@ impl Parser {
     }
 }
 
-// Unit tests: the syntax of a module definition (RULES.md R-TEST-1).
+// Unit tests of the syntax of a module definition (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

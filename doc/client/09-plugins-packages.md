@@ -200,7 +200,9 @@ A newer version moves on in the same way, its file given. A dependency
 cycle among the files is refused with 38T09 too. A package installed is
 never changed after. Its files are checked against their digests as it
 is installed and each time its program starts, so a changed file is
-refused with SQLSTATE 38T07.
+refused with SQLSTATE 38T07. A file that is there and cannot be read is
+refused as an I/O error, SQLCODE -915, and never passed or taken for a
+changed one.
 
 ### The lock
 

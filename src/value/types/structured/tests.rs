@@ -1,5 +1,6 @@
-//! Tests of the structured types' kind: names and supertypes, comparison
-//! with and without keys, CAST and assignment, and the stored form.
+//! Unit tests of the structured types' kind. They test names and
+//! supertypes, comparison with and without keys, CAST and assignment, and
+//! the stored form.
 
 use super::*;
 use crate::error::SqlState;
@@ -23,8 +24,8 @@ fn code<T>(r: Result<T>) -> Option<Code> {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.9.3.1, §4.9.1] the maximal supertype
 /// of a family is its last proper supertype, or the type itself if it has
-/// none; the kind's name is USER-DEFINED and a value's text names its
-/// type and attributes; it has no position.
+/// none. The kind's name is USER-DEFINED, and a value's text names its
+/// type and attributes. It has no position.
 #[test]
 fn structured_names_and_text() {
     let shape = UdtName::new("S", "SHAPE");
@@ -38,8 +39,8 @@ fn structured_names_and_text() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.9.5, §9.10 GR2e] values with keys
-/// compare, hash and normalize by their keys; values without, by their
-/// types and attributes; a value of another type has no comparison.
+/// compare, hash and normalize by their keys, and values without by their
+/// types and attributes. A value of another type has no comparison.
 #[test]
 fn structured_compares_by_keys() {
     let (low, high) = (point(9, Some(number(1))), point(1, Some(number(2))));
@@ -55,8 +56,8 @@ fn structured_compares_by_keys() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.2 GR3b xxiv, §6.13 GR2, GR3a] the
-/// null value is assigned and cast to a structured type; a value of
-/// another type is neither (SQLSTATE 22005); a value assigned drops its
+/// null value is assigned and cast to a structured type. A value of
+/// another type is neither (SQLSTATE 22005). A value assigned drops its
 /// key and keeps its most specific type.
 #[test]
 fn structured_cast_and_assignment() {
@@ -70,10 +71,10 @@ fn structured_cast_and_assignment() {
     assert_eq!(STRUCTURED.text(&assigned), "S.POINT(4)");
 }
 
-/// Verifies: [DESIGN] RULES.md D81: a value written with its key reads
-/// back with it; a value of another type is not stored, written as an
-/// empty one, and a key flag other than 0 or 1 is SQLCODE -916; no value
-/// is in a key, and one is its own anchor.
+/// Verifies: [DESIGN] RULES.md D81. A value written with its key reads
+/// back with it. A value of another type is not stored, and is written as
+/// an empty one. A key flag other than 0 or 1 is SQLCODE -916. No value is
+/// in a key, and one is its own anchor.
 #[test]
 fn structured_stored_form() {
     let (t, v) = (point_type(), point(2, Some(number(5))));

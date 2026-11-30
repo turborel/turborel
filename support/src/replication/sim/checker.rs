@@ -1,9 +1,10 @@
-//! What the simulator checks of a run, as it runs: [VRR §8.1]'s safety,
-//! "every committed operation survives into all subsequent views in the
-//! same position in the serial order"; at most one replica serving as
-//! primary in each view of each epoch, the one the view names; commits told only to a serving primary,
-//! never going back; outcomes of records in doubt as the log decided them; no read confirmed on a
-//! primary once a later view has served (RULES.md D1417).
+//! What the simulator checks of a run, as it runs. It checks [VRR §8.1]'s
+//! safety, "every committed operation survives into all subsequent views
+//! in the same position in the serial order". At most one replica serves as
+//! primary in each view of each epoch, the one the view names. Commits are
+//! told only to a serving primary and never go back. Outcomes of records in
+//! doubt are as the log decided them. No read is confirmed on a primary
+//! once a later view has served (RULES.md D1417).
 
 use std::collections::BTreeMap;
 
@@ -13,7 +14,7 @@ use turborel_replication::ReplicaId;
 pub type Violation = String;
 
 /// The record a replica appended at a position, and the outcome it was
-/// told: kept or not, or unknown to it.
+/// told, kept or not, or unknown to it.
 #[derive(Debug, Clone)]
 struct Outcome {
     replica: ReplicaId,
@@ -31,7 +32,7 @@ pub struct Checker {
     primaries: BTreeMap<(u64, u64), ReplicaId>,
     /// The outcomes told.
     outcomes: Vec<Outcome>,
-    /// Records acknowledged to a serving primary's database: committed.
+    /// Records acknowledged to a serving primary's database as committed.
     pub acknowledged: u64,
 }
 
@@ -41,40 +42,35 @@ impl Checker {
         &self.committed
     }
 
-    /// `log`, the records after `first`, is shown committed by `replica`:
-    /// it must agree with what was shown before, position by position; a
+    /// `log`, the records after `first`, is shown committed by `replica`. It
+    /// must agree with what was shown before, position by position. A
     /// position no replica showed before, past those shown, is taken as
-    /// shown now; one let go everywhere stays as it was shown.
+    /// shown now. One let go everywhere stays as it was shown.
     pub fn commit(&mut self, replica: ReplicaId, first: u64, log: &[Vec<u8>]) -> Result<(), Violation> {
         for (offset, record) in log.iter().enumerate() {
             let index = usize::try_from(first).unwrap() + offset;
-            match self.committed.get(index) {
-                Some(known) if known != record => {
+            let Some(known) = self.committed.get(index) else {
+                if index != self.committed.len() {
                     return Err(format!(
-                        "replica {} shows {record:?} committed at {}, where {known:?} was committed",
+                        "replica {} shows a log after position {}, past the {} shown",
                         replica.0,
-                        index + 1
+                        first,
+                        self.committed.len()
                     ));
                 }
-                Some(_) => {}
-                None => {
-                    if index != self.committed.len() {
-                        return Err(format!(
-                            "replica {} shows a log after position {}, past the {} shown",
-                            replica.0,
-                            first,
-                            self.committed.len()
-                        ));
-                    }
-                    self.committed.push(record.clone());
-                }
+                self.committed.push(record.clone());
+                continue;
+            };
+            if known != record {
+                return Err(format!("replica {} shows {record:?} committed at {}, where {known:?} was committed", replica.0, index + 1));
             }
         }
         Ok(())
     }
 
     /// `replica` serves as primary of `view` of `epoch`, whose members are
-    /// `members`: the one the view names, and none served it before.
+    /// `members`. It must be the one the view names, and none served it
+    /// before.
     pub fn serves(&mut self, replica: ReplicaId, (epoch, view): (u64, u64), members: &[ReplicaId]) -> Result<(), Violation> {
         if members.is_empty() {
             return Err(format!("replica {} serves view {view} of epoch {epoch}, which no replica entered", replica.0));
@@ -90,8 +86,8 @@ impl Checker {
     }
 
     /// `replica`, serving as primary of `view` of `epoch`, confirms reads
-    /// now: no later view of any epoch has served, whose primary may have
-    /// changed what they read (RULES.md D1417).
+    /// now. No later view of any epoch may have served, whose primary may
+    /// have changed what they read (RULES.md D1417).
     pub fn reads(&self, replica: ReplicaId, (epoch, view): (u64, u64)) -> Result<(), Violation> {
         match self.primaries.range((epoch, view.saturating_add(1))..).next() {
             Some((&(e, v), later)) => Err(format!(
@@ -108,8 +104,8 @@ impl Checker {
         self.outcomes.push(Outcome { replica, at, record, kept });
     }
 
-    /// At the end of a run, every outcome as the committed log has it,
-    /// but one unknown, which says nothing.
+    /// At the end of a run, every outcome must be as the committed log has
+    /// it, but one unknown, which says nothing.
     pub fn check_outcomes(&self) -> Result<(), Violation> {
         for o in &self.outcomes {
             let Some(committed) = self.committed.get(usize::try_from(o.at - 1).unwrap()) else {

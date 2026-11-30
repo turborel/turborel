@@ -4,7 +4,7 @@
 //! `<embedding model definition>` ::= CREATE { EMBEDDING | EXTERNAL } MODEL
 //! `<model name>` \[FROM { FILE `<character string literal>` | BLOB
 //! `<value specification>` }\] WITH ( `<model option>` \[{, `<model
-//! option>`}...\] ), EXTERNAL MODEL the alias of §12.1 (`external`)
+//! option>`}...\] ). EXTERNAL MODEL is the alias of §12.1 (`external`).
 //!
 //! `<alter embedding model statement>` ::= ALTER EMBEDDING MODEL `<model
 //! name>` WITH ( `<model option>` \[{, `<model option>`}...\] )
@@ -51,7 +51,7 @@ const BLOB: &str = "BLOB";
 const EXTERNAL: &str = "EXTERNAL";
 /// An external model's option of its endpoint, ENDPOINT natively.
 const LOCATION: &str = "LOCATION";
-/// The native option LOCATION is.
+/// The native option that LOCATION becomes.
 const ENDPOINT: &str = "ENDPOINT";
 /// An external model's option of its kind, which is EMBEDDINGS.
 const MODEL_TYPE: &str = "MODEL_TYPE";
@@ -59,7 +59,7 @@ const MODEL_TYPE: &str = "MODEL_TYPE";
 const EMBEDDINGS: &str = "EMBEDDINGS";
 /// The plug-in an external model is of, unless TYPE names another.
 const REMOTE: &str = "REMOTE";
-/// The pipeline's clauses.
+// The words of the pipeline's clauses.
 const SOURCE: &str = "SOURCE";
 const CHUNK: &str = "CHUNK";
 const EMBED: &str = "EMBED";
@@ -85,7 +85,7 @@ impl Parser {
         }
     }
 
-    /// A statement that begins CREATE, ALTER or DROP: of an embedding
+    /// A statement that begins CREATE, ALTER or DROP. It is of an embedding
     /// model or a vector pipeline, else as `schema_manipulation` reads it.
     ///
     /// # Errors
@@ -102,8 +102,8 @@ impl Parser {
     }
 
     /// Whether a statement of an embedding model or a vector pipeline
-    /// begins here: CREATE, ALTER or DROP EMBEDDING MODEL, or EXTERNAL
-    /// MODEL, or CREATE or DROP VECTOR PIPELINE.
+    /// begins here. It does at CREATE, ALTER or DROP EMBEDDING MODEL, or
+    /// EXTERNAL MODEL, or CREATE or DROP VECTOR PIPELINE.
     pub(super) fn at_vector_object(&self) -> bool {
         let model = (self.word_at(1, EMBEDDING) || self.word_at(1, EXTERNAL)) && self.word_at(2, MODEL);
         let pipeline = self.word_at(1, VECTOR) && self.word_at(2, PIPELINE);
@@ -179,13 +179,14 @@ impl Parser {
         Ok(ModelDefinition { name, file: path, blob, options })
     }
 
-    /// \[EXTENSION\] Of `<external model definition>` ::= CREATE EXTERNAL
+    /// \[EXTENSION\] `<external model definition>` ::= CREATE EXTERNAL
     /// MODEL `<model name>` WITH ( LOCATION = ..., API_FORMAT = ...,
-    /// MODEL_TYPE = EMBEDDINGS, MODEL = ..., CREDENTIAL = ... ), the
-    /// compatibility alias of the vector design's §12.1, and its ALTER:
-    /// `d` as an embedding model of the plug-in REMOTE, if
-    /// `made` and no TYPE is written, its LOCATION the option ENDPOINT,
-    /// MODEL_TYPE, which is EMBEDDINGS, taken away.
+    /// MODEL_TYPE = EMBEDDINGS, MODEL = ..., CREDENTIAL = ... ), the alias
+    /// of the vector design's §12.1, and its ALTER.
+    ///
+    /// It makes `d` an embedding model. LOCATION becomes the option
+    /// ENDPOINT, and MODEL_TYPE, which is EMBEDDINGS, is taken away. If
+    /// `made` and no TYPE is written, the model is of the plug-in REMOTE.
     ///
     /// # Errors
     ///
@@ -204,7 +205,7 @@ impl Parser {
         Ok(d)
     }
 
-    /// A word: an identifier or a key word, as written in upper case.
+    /// A word, an identifier or a key word, as written in upper case.
     fn any_word(&mut self) -> Option<String> {
         let word = match self.peek() {
             Tok::Identifier(w) => w.clone(),
@@ -226,7 +227,9 @@ impl Parser {
     fn model_option(&mut self) -> Result<ModelOption> {
         let name = self.any_word().ok_or_else(|| self.syntax("expected a model option's name"))?;
         self.expect_delim(delim::EQUALS)?;
+        // A number may be signed, as a `<signed numeric literal>` is.
         let negative = self.accept_delim(delim::MINUS);
+        let signed = negative || self.accept_delim(delim::PLUS);
         let literal = match self.peek().clone() {
             Tok::CharacterString(s) => Some((s, true)),
             Tok::ExactNumeric(n) | Tok::ApproximateNumeric(n) => Some((n, false)),
@@ -238,9 +241,9 @@ impl Parser {
             | Tok::Delimiter(_)
             | Tok::End => None,
         };
-        let value = match (literal, negative) {
+        let value = match (literal, signed) {
             (Some((_, true)), true) | (None, true) => return Err(self.syntax("expected a number after the sign")),
-            (Some((text, quoted)), negative) => {
+            (Some((text, quoted)), _) => {
                 self.advance();
                 (if negative { format!("-{text}") } else { text }, quoted)
             }

@@ -1,16 +1,16 @@
-//! \[EXTENSION\] SQLSTATE values beside SQLCODE values: a class of two
-//! characters and a subclass of three [ISO/IEC 9075:1992 §22.1, Table 23].
-//! X3.135-1986 has only SQLCODE; SQLSTATE is its successor's preferred
-//! status parameter.
+//! \[EXTENSION\] SQLSTATE values beside SQLCODE values. Each is a class of
+//! two characters and a subclass of three [ISO/IEC 9075:1992 §22.1, Table
+//! 23]. X3.135-1986 has only SQLCODE, and SQLSTATE is its successor's
+//! preferred status parameter.
 //!
 //! A statement that breaks a Format, Syntax Rule or Access Rule raises
 //! syntax error or access rule violation, 42000, whether it is invoked
-//! directly [ISO/IEC 9075-2:2023 §22.1 GR6a] or prepared [§20.7 GR6c]:
-//! SQL:2023's classes [§24.1, Table 39] have neither SQL-92's class 2A of
+//! directly [ISO/IEC 9075-2:2023 §22.1 GR6a] or prepared [§20.7 GR6c].
+//! SQL:2023's classes [§24.1, Table 40] have neither SQL-92's class 2A of
 //! direct invocation nor its 37 of dynamic SQL, and the newer standard
-//! prevails (RULES.md D971). Conditions this
-//! implementation defines are in class TB, as a class beginning with T is
-//! implementation-defined [§22.1]: the subclass is the SQLCODE's digits.
+//! prevails (RULES.md D971). Conditions this implementation defines are in
+//! class TB, as a class beginning with T is implementation-defined
+//! [§24.1]. The subclass is the SQLCODE's digits.
 
 use std::fmt;
 
@@ -22,7 +22,8 @@ pub struct SqlState([u8; 5]);
 
 impl SqlState {
     /// The value of five characters `bytes`, each a digit or a simple Latin
-    /// upper case letter, for the tables of other modules (`error/spatial.rs`).
+    /// upper case letter, for the tables of other modules
+    /// (`error/spatial.rs`).
     pub(crate) const fn of_bytes(bytes: [u8; 5]) -> SqlState {
         SqlState(bytes)
     }
@@ -139,20 +140,20 @@ impl SqlState {
     /// [ISO/IEC 9075-4:2006 draft §14.6 GR2b, §20.1] Case not found for
     /// case statement.
     pub const CASE_NOT_FOUND: SqlState = SqlState(*b"20000");
-    /// [ISO/IEC 9075-4:2006 draft §17.1 GR, §20.1] Diagnostics exception:
+    /// [ISO/IEC 9075-4:2006 draft §17.1 GR2, §20.1] Diagnostics exception:
     /// stacked diagnostics accessed without active handler.
     pub const STACKED_WITHOUT_HANDLER: SqlState = SqlState(*b"0Z002");
-    /// [ISO/IEC 9075-4:2006 draft §17.3 GR, §20.1] Resignal when handler
+    /// [ISO/IEC 9075-4:2006 draft §17.3 GR1, §20.1] Resignal when handler
     /// not active.
     pub const RESIGNAL_NOT_ACTIVE: SqlState = SqlState(*b"0K000");
-    /// [ISO/IEC 9075-4:2006 draft §17.2 GR, §20.1] Unhandled user-defined
-    /// exception.
+    /// [ISO/IEC 9075-4:2006 draft §17.2 GR6, §17.3 GR6b iii, §20.1]
+    /// Unhandled user-defined exception.
     pub const UNHANDLED_USER_EXCEPTION: SqlState = SqlState(*b"45000");
     /// Data exception.
     pub const DATA_EXCEPTION: SqlState = SqlState(*b"22000");
     /// Data exception: invalid row version [ISO/IEC 9075-2:2023 §9.17
-    /// GR16a iii 1, §15.14 GR10a iii 1 A]: a row changed whose system-time
-    /// start is later than the transaction timestamp.
+    /// GR16a iii 1, §15.14 GR10a iii 1 A]. It is a row changed whose
+    /// system-time start is later than the transaction timestamp.
     pub const INVALID_ROW_VERSION: SqlState = SqlState(*b"2201H");
     /// Data exception: string data, right truncation.
     pub const STRING_DATA_RIGHT_TRUNCATION: SqlState = SqlState(*b"22001");
@@ -170,20 +171,17 @@ impl SqlState {
     pub const ERROR_IN_ASSIGNMENT: SqlState = SqlState(*b"22005");
     /// Data exception: division by zero.
     pub const DIVISION_BY_ZERO: SqlState = SqlState(*b"22012");
-    /// [ISO/IEC 9075-2:2023 §24.1, Table 38] Data exception, invalid
-    /// period value: a period whose start is not before its end [§8.20
-    /// GR2b].
+    /// [ISO/IEC 9075-2:2023 §24.1, Table 40] Data exception, invalid
+    /// period value. It is a period whose start is not before its end
+    /// [§8.20 GR2b].
     pub const INVALID_PERIOD_VALUE: SqlState = SqlState(*b"22020");
-    /// [ISO/IEC 9075-2:2023 §24.1, Table 38] Data exception, most specific
-    /// type mismatch.
-    pub const MOST_SPECIFIC_TYPE_MISMATCH: SqlState = SqlState(*b"2200G");
-    /// [ISO/IEC 9075-2:2023 §24.1, Table 38] Data exception, null value
+    /// [ISO/IEC 9075-2:2023 §24.1, Table 40] Data exception, null value
     /// substituted for mutator subject parameter.
     pub const NULL_MUTATOR_SUBJECT: SqlState = SqlState(*b"2202D");
-    /// [ISO/IEC 9075-2:2023 §24.1, Table 38] Invalid target type
+    /// [ISO/IEC 9075-2:2023 §24.1, Table 40] Invalid target type
     /// specification.
     pub const INVALID_TARGET_TYPE: SqlState = SqlState(*b"0D000");
-    /// [ISO/IEC 9075-2:2023 §24.1, Table 38] Invalid transform group name
+    /// [ISO/IEC 9075-2:2023 §24.1, Table 40] Invalid transform group name
     /// specification.
     pub const INVALID_TRANSFORM_GROUP_NAME: SqlState = SqlState(*b"0S000");
     /// Data exception: invalid preceding or following size in window
@@ -298,8 +296,8 @@ impl SqlState {
     /// 9075-2:2023 §9.48 GR4b iii 1].
     pub const SQL_JSON_ITEM_CANNOT_BE_CAST_TO_TARGET_TYPE: SqlState = SqlState(*b"2203G");
     /// Data exception: null value not allowed [ISO/IEC 9075-2:2023 §6.34
-    /// GR2d ii 1 D, §10.11 GR4b ii 2 B]: the null value as the name of a
-    /// member of a JSON object constructed.
+    /// GR2d ii 1 D, §10.11 GR4b ii 2 B]. It is the null value as the name
+    /// of a member of a JSON object constructed.
     pub const NULL_VALUE_NOT_ALLOWED: SqlState = SqlState(*b"22004");
     /// Data exception: duplicate JSON object key value [ISO/IEC 9075-2:2023
     /// §6.34 GR2d ii 2, §10.11 GR4b ii 3].
@@ -362,8 +360,8 @@ impl SqlState {
     /// Data exception: global element not declared [ISO/IEC 9075-14:2006
     /// draft §11.6 GR1b, §23.1].
     pub const GLOBAL_ELEMENT_NOT_DECLARED: SqlState = SqlState(*b"2201N");
-    /// XQuery error: a static error, type error or dynamic error XQuery
-    /// raises [ISO/IEC 9075-14:2006 draft §3.1.3.56, §6.6 GR3d vi, GR4j,
+    /// XQuery error, which is a static error, type error or dynamic error
+    /// XQuery raises [ISO/IEC 9075-14:2006 draft §3.1.3.56, §6.6 GR3d vi, GR4j,
     /// §6.13 GR8, §6.18 GR3, §23.1].
     pub const XQUERY_ERROR: SqlState = SqlState(*b"10000");
     /// SQL/XML mapping error: invalid XML character [ISO/IEC 9075-14:2006
@@ -435,17 +433,9 @@ impl SqlState {
     /// table modified by data change delta table [ISO/IEC 9075-2:2023
     /// §15.21 GR6i].
     pub const MODIFY_DELTA_TABLE_IN_TRIGGER: SqlState = SqlState(*b"0W001");
-    /// SQL routine exception [ISO/IEC 9075-2:2023 §24.1, Table 41].
-    pub const SQL_ROUTINE_EXCEPTION: SqlState = SqlState(*b"2F000");
     /// SQL routine exception: modifying SQL-data not permitted [ISO/IEC
     /// 9075-2:2023 §9.18 GR8b i].
     pub const MODIFYING_DATA_NOT_PERMITTED: SqlState = SqlState(*b"2F002");
-    /// SQL routine exception: prohibited SQL-statement attempted [ISO/IEC
-    /// 9075-2:2023 §9.18 GR8b iii to vi].
-    pub const PROHIBITED_ROUTINE_STATEMENT: SqlState = SqlState(*b"2F003");
-    /// SQL routine exception: reading SQL-data not permitted [ISO/IEC
-    /// 9075-2:2023 §9.18 GR8b ii].
-    pub const READING_DATA_NOT_PERMITTED: SqlState = SqlState(*b"2F004");
     /// SQL routine exception: function executed no return statement
     /// [ISO/IEC 9075-2:2023 §9.18 GR8b ix].
     pub const NO_RETURN_STATEMENT: SqlState = SqlState(*b"2F005");
@@ -465,8 +455,6 @@ impl SqlState {
     /// Invalid transaction termination [ISO/IEC 9075-2:2023 §17.7 GR2,
     /// §17.8 GR2].
     pub const INVALID_TRANSACTION_TERMINATION: SqlState = SqlState(*b"2D000");
-    /// Savepoint exception [ISO/IEC 9075-2:2023 §24.1, Table 41].
-    pub const SAVEPOINT_EXCEPTION: SqlState = SqlState(*b"3B000");
     /// Savepoint exception: invalid specification [ISO/IEC 9075-2:2023
     /// §17.6 GR2, §17.8 GR3b, GR3c].
     pub const SAVEPOINT_INVALID_SPECIFICATION: SqlState = SqlState(*b"3B001");
@@ -487,13 +475,14 @@ impl SqlState {
     pub const INVALID_CATALOG_NAME: SqlState = SqlState(*b"3D000");
     /// Invalid schema name.
     pub const INVALID_SCHEMA_NAME: SqlState = SqlState(*b"3F000");
-    /// [ISO/IEC 9075-2:2023 §24.1, Table 39] Syntax error or access rule
+    /// [ISO/IEC 9075-2:2023 §24.1, Table 40] Syntax error or access rule
     /// violation, of a statement prepared [§20.7 GR6c] and one run directly
     /// [§22.1 GR6a] alike (RULES.md D971).
     pub const SYNTAX_ERROR_OR_ACCESS_RULE_VIOLATION: SqlState = SqlState(*b"42000");
     /// Connection exception: transaction resolution unknown [ISO/IEC
-    /// 9075:1992 §4.29]: whether the transaction committed cannot be
-    /// verified. \[DESIGN\] Of a commit in doubt (RULES.md D25).
+    /// 9075:1992 §4.29]. Whether the transaction committed cannot be
+    /// verified. \[DESIGN\] It is raised for a commit in doubt (RULES.md
+    /// D25).
     pub const TRANSACTION_RESOLUTION_UNKNOWN: SqlState = SqlState(*b"08007");
     /// Transaction rollback.
     pub const TRANSACTION_ROLLBACK: SqlState = SqlState(*b"40000");
@@ -533,14 +522,14 @@ impl SqlState {
     /// (SQLCODE -900, RULES.md D57).
     pub const KEPT_ELSEWHERE: SqlState = SqlState(*b"TBR02");
     /// \[EXTENSION\] A debugger's request its target's state does not
-    /// allow: attached already, not paused, no such breakpoint (SQLCODE
-    /// -910, RULES.md D1013).
+    /// allow, such as attached already, not paused, or no such breakpoint
+    /// (SQLCODE -910, RULES.md D1013).
     pub const DEBUGGER: SqlState = SqlState(*b"TBD01");
 
     /// [ISO/IEC 9075-4:2006 draft §8.2 SR1, SR2] The SQLSTATE value of the
-    /// `<sqlstate value>` `s`: five characters, each a digit or a simple
-    /// Latin upper case letter, its class not 00, successful completion.
-    /// None if it is not one.
+    /// `<sqlstate value>` `s`. It is five characters, each a digit or a
+    /// simple Latin upper case letter, and its class is not 00, successful
+    /// completion. None if it is not one.
     pub fn parse(s: &str) -> Option<SqlState> {
         let bytes: [u8; 5] = s.as_bytes().try_into().ok()?;
         let valid = bytes.iter().all(|b| b.is_ascii_digit() || b.is_ascii_uppercase());
@@ -554,7 +543,7 @@ impl SqlState {
         std::str::from_utf8(&self.0).unwrap_or_default()
     }
 
-    /// The class: the first two characters.
+    /// The class, the first two characters.
     pub fn class(&self) -> &str {
         self.as_str().get(..2).unwrap_or_default()
     }
@@ -565,8 +554,8 @@ impl SqlState {
         self.class() == SqlState::SYNTAX_ERROR_OR_ACCESS_RULE_VIOLATION.class()
     }
 
-    /// The state an error of `code` has, unless raised with a closer one:
-    /// the class of its condition, without a subclass.
+    /// The state an error of `code` has, unless raised with a closer one.
+    /// It is the class of its condition, without a subclass.
     pub fn of(code: Code) -> SqlState {
         match code {
             Code::Lexical | Code::Syntax | Code::SyntaxRule | Code::Privilege => SqlState::SYNTAX_ERROR_OR_ACCESS_RULE_VIOLATION,

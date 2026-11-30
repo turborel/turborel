@@ -111,8 +111,8 @@ TABLE and MERGE SQLSTATE 25006.
 
 ## EXAMPLES
 
-Of a table ACCOUNTS (ID INTEGER, BALANCE DECIMAL(9,2)) of one row, a
-transaction that reads, at one snapshot, and may not write:
+Of a table ACCOUNTS of one row, a transaction that reads, at one
+snapshot, and may not write:
 
 ```sql
 SET TRANSACTION READ ONLY, ISOLATION LEVEL REPEATABLE READ;

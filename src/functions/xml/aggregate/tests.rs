@@ -20,7 +20,7 @@ fn lexicals(v: &Value) -> Vec<String> {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §11.2 GR2c to GR2e] the values
-/// not null, in the order of their keys, descending as asked, stably; the
+/// not null, in the order of their keys, descending as asked, stably. The
 /// null value of none.
 #[test]
 fn values_in_key_order_11_2() {
@@ -33,7 +33,7 @@ fn values_in_key_order_11_2() {
     assert_eq!(lexicals(&acc.finish().unwrap()), ["b", "c", "a"]);
 }
 
-/// Verifies: [ISO/IEC 9075-14:2006 draft §11.2 GR1] [DESIGN] RULES.md D106:
+/// Verifies: [ISO/IEC 9075-14:2006 draft §11.2 GR1] [DESIGN] RULES.md D106
 /// values holding more than `MAX_STORED` octets together are a data
 /// exception, XML value overflow, 2200R.
 #[test]

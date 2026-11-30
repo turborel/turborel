@@ -1,8 +1,10 @@
 //! \[EXTENSION\] A plug-in run in a test's own process (RULES.md
-//! R-TEST-1): each call made as the database makes it, its payload
+//! R-TEST-1). Each call is made as the database makes it. Its payload is
 //! written and its answer read as protocol 1 carries them, with no
 //! database and no process. SQL a call runs is answered by the test.
 
+use turborel::plugin::limits::{DEFAULT_MAX_CALL_BYTES, DEFAULT_MAX_MESSAGE_BYTES, DEFAULT_MEMORY_BYTES};
+use turborel::plugin::manifest::ObjectKind;
 use turborel::plugin::payload::{self as p, collation, types};
 use turborel::plugin::values::values;
 use turborel::plugin::wire::{Call, Hello, Message, put_rows};
@@ -13,8 +15,8 @@ use super::registry::Plugin;
 use super::serve::{Limits, Link, called, welcome};
 use super::{Answer, Made, PluginError};
 
-/// What answers a call's SQL in a test: the statement, its values, and
-/// whether rows are wanted.
+/// What answers a call's SQL in a test, given the statement, its values,
+/// and whether rows are wanted.
 type Sql = Box<dyn FnMut(&str, &[Value], bool) -> Answer<Vec<Vec<Value>>>>;
 
 /// A plug-in under test.
@@ -42,8 +44,8 @@ pub struct Harness {
     limits: Limits,
 }
 
-/// The link of a test: its SQL answered by the test, a call canceled if
-/// asked.
+/// The link of a test. Its SQL is answered by the test, and a call is
+/// canceled if the test asked.
 struct TestLink<'a> {
     sql: &'a mut Sql,
     cancel: bool,
@@ -64,7 +66,11 @@ impl Link for TestLink<'_> {
 impl Harness {
     /// `plugin` under test, its SQL refused.
     pub fn new(plugin: Plugin) -> Harness {
-        let limits = Limits { max_message_bytes: 1 << 24, max_call_bytes: 1 << 26, memory_bytes: 1 << 28 };
+        let limits = Limits {
+            max_message_bytes: DEFAULT_MAX_MESSAGE_BYTES,
+            max_call_bytes: DEFAULT_MAX_CALL_BYTES,
+            memory_bytes: DEFAULT_MEMORY_BYTES,
+        };
         Harness { plugin, sql: Box::new(|_, _, _| Err(PluginError::external("no SQL in this test"))), cancel: false, next: 0, limits }
     }
 
@@ -153,7 +159,7 @@ impl Harness {
     pub fn scalar(&mut self, object: &str, rows: &[Vec<Value>]) -> Answer<Vec<Value>> {
         let mut payload = Vec::new();
         put_rows(&mut payload, rows)?;
-        let got = self.call(1, p::SCALAR_CALL, object, payload)?;
+        let got = self.call(ObjectKind::Scalar.code(), p::SCALAR_CALL, object, payload)?;
         Ok(values(&mut p::reader(&got))?)
     }
 
@@ -165,7 +171,7 @@ impl Harness {
     pub fn sort_keys(&mut self, object: &str, texts: &[&str], pad: bool) -> Answer<Vec<Vec<u8>>> {
         let mut payload = Vec::new();
         collation::put_keys(&mut payload, if pad { Pad::Space } else { Pad::None }, texts);
-        let got = self.call(12, p::COLLATION_KEYS, object, payload)?;
+        let got = self.call(ObjectKind::Collation.code(), p::COLLATION_KEYS, object, payload)?;
         Ok(collation::answered(&mut p::reader(&got))?)
     }
 
@@ -177,7 +183,7 @@ impl Harness {
     pub fn input(&mut self, object: &str, text: &str) -> Answer<Made> {
         let mut payload = Vec::new();
         types::put_texts(&mut payload, &[text]);
-        let got = self.call(15, p::TYPE_INPUT, object, payload)?;
+        let got = self.call(ObjectKind::Type.code(), p::TYPE_INPUT, object, payload)?;
         types::answered(&mut p::reader(&got))?.pop().ok_or_else(|| PluginError::external("no value made"))
     }
 }

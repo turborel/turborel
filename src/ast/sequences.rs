@@ -1,5 +1,6 @@
 //! Abstract syntax of sequence generators [ISO/IEC 9075-2:2023 §11.72,
-//! §11.73]: their definition and alteration, and the options of each.
+//! §11.73]. It covers their definition and alteration, and the options of
+//! each.
 
 use super::TableName;
 use crate::value::{DataType, Decimal};
@@ -25,7 +26,7 @@ pub struct SequenceDefinition {
 pub struct AlterSequence {
     /// The `<sequence generator name>`.
     pub name: TableName,
-    /// Its `<alter sequence generator options>`: no START WITH.
+    /// Its `<alter sequence generator options>`. They hold no START WITH.
     pub options: SequenceOptions,
 }
 
@@ -33,8 +34,8 @@ pub struct AlterSequence {
 /// generator, each written at most once [§9.36 SR3, §9.37 SR4].
 #[derive(Debug, Clone, Default)]
 pub struct SequenceOptions {
-    /// START WITH `<sequence generator start value>`, if written: never of
-    /// an alteration.
+    /// START WITH `<sequence generator start value>`, if written. It is
+    /// never of an alteration.
     pub start: Option<SignedNumber>,
     /// INCREMENT BY `<sequence generator increment>`, if written.
     pub increment: Option<SignedNumber>,
@@ -46,13 +47,13 @@ pub struct SequenceOptions {
     pub minimum: Option<Option<SignedNumber>>,
     /// CYCLE, or NO CYCLE, if either is written.
     pub cycle: Option<bool>,
-    /// RESTART \[WITH `<sequence generator restart value>`\], if written:
+    /// RESTART \[WITH `<sequence generator restart value>`\], if written,
     /// only of an alteration.
     pub restart: Option<Option<SignedNumber>>,
 }
 
-/// [ISO/IEC 9075-2:2023 §5.3] A `<signed numeric literal>`: its value,
-/// its sign applied, and where it begins.
+/// [ISO/IEC 9075-2:2023 §5.3] A `<signed numeric literal>`. It holds its
+/// value, its sign applied, and where it begins.
 #[derive(Debug, Clone, Copy)]
 pub struct SignedNumber {
     /// Its value, of an `<exact numeric literal>`; of an `<approximate

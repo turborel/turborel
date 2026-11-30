@@ -4,12 +4,12 @@
 //! bound or a registered XQuery module is analyzed; and of each registered
 //! XQuery module, what it was registered with (`xquery::LibraryModule`).
 //!
-//! \[DESIGN\] Implementation-defined, RULES.md D106: of the registered XML
-//! Schemas, in the order of their names, then the permanently registered
-//! ones; of the registered XQuery modules, in the order of their names,
-//! and those they import at any remove, each as it was registered, found
-//! by a walk of their imports, each once, so it ends with the catalog's
-//! modules.
+//! \[DESIGN\] Implementation-defined (RULES.md D106). The registered XML
+//! Schemas come in the order of their names, then the permanently
+//! registered ones. The registered XQuery modules come in the order of
+//! their names, then those they import at any remove, each as it was
+//! registered. A walk of their imports finds those, each once, so it ends
+//! with the catalog's modules.
 
 use crate::catalog::xml_schemas::{PERMANENT, may_use};
 use crate::catalog::{Catalog, QualifiedName, Who, XQueryModuleDesc, xquery_modules};
@@ -31,9 +31,9 @@ pub(crate) struct Registered {
 }
 
 /// What `catalog` gives a query's static context bound as the cell `who`
-/// [ISO/IEC 9075-14:2006 draft §10.20 SR2e] [XQuery §4.10, §4.11]: the
-/// registered XML Schemas and XQuery modules `who` may use, of `pins`, the
-/// schemas and modules a definition kept, alone if given.
+/// [ISO/IEC 9075-14:2006 draft §10.20 SR2e] [XQuery §4.10, §4.11]. It is
+/// the registered XML Schemas and XQuery modules `who` may use, of `pins`,
+/// the schemas and modules a definition kept, alone if given.
 pub(crate) fn registered(catalog: &dyn Catalog, who: Who<'_>, pins: Option<(&[QualifiedName], &[QualifiedName])>) -> Registered {
     let schemas = |name: &QualifiedName| pins.is_none_or(|(kept, _)| kept.contains(name)) && may_use(catalog, name, who).is_ok();
     let importable = importable_schemas(catalog, &schemas);
@@ -50,8 +50,8 @@ pub(crate) fn registered(catalog: &dyn Catalog, who: Who<'_>, pins: Option<(&[Qu
 }
 
 /// What a query importing the registered XQuery module `name` of `catalog`
-/// alone takes: it, and those it imports at any remove, whoever may use
-/// them, as a module imported finds those it kept; none if it is not
+/// alone takes. It is it, and those it imports at any remove, whoever may
+/// use them, as a module imported finds those it kept. None if it is not
 /// registered.
 pub(crate) fn registered_module(catalog: &dyn Catalog, name: &QualifiedName) -> Option<Registered> {
     let module = library_module(catalog, catalog.xquery_module(name)?)?;
@@ -60,7 +60,7 @@ pub(crate) fn registered_module(catalog: &dyn Catalog, name: &QualifiedName) -> 
 }
 
 /// The registered XML Schemas of `catalog` `kept` takes, each with its
-/// name: of the catalog's, in the order of their names, then the
+/// name. They are the catalog's, in the order of their names, then the
 /// permanently registered ones.
 pub(crate) fn importable_schemas(catalog: &dyn Catalog, kept: &dyn Fn(&QualifiedName) -> bool) -> Vec<(QualifiedName, InScopeSchema)> {
     let mut usable: Vec<_> = catalog.xml_schemas().into_iter().filter(|d| kept(&d.name)).collect();
@@ -83,10 +83,10 @@ pub(crate) fn importable_schemas(catalog: &dyn Catalog, kept: &dyn Fn(&Qualified
 }
 
 /// [§10.20 SR2e] The in-scope schema definitions, implementation-defined
-/// (RULES.md D106): of each target namespace, the first of `importable`,
-/// so the registered XML Schema of the least name the current user may
-/// use, as XMLVALIDATE's data-driven validation chooses, or the
-/// permanently registered one of a namespace none of those has.
+/// (RULES.md D106). Of each target namespace, it is the first of
+/// `importable`. So it is the registered XML Schema of the least name the
+/// current user may use, as XMLVALIDATE's data-driven validation chooses,
+/// or the permanently registered one of a namespace none of those has.
 pub(crate) fn in_scope(importable: &[(QualifiedName, InScopeSchema)]) -> Vec<(QualifiedName, InScopeSchema)> {
     let mut out: Vec<(QualifiedName, InScopeSchema)> = Vec::new();
     for (name, schema) in importable {
@@ -98,8 +98,8 @@ pub(crate) fn in_scope(importable: &[(QualifiedName, InScopeSchema)]) -> Vec<(Qu
 }
 
 /// The registered XQuery module `desc` of `catalog`, as a module import
-/// finds it: its parse, and the modules and schemas it kept as it was
-/// registered; none of one not parsed, which no catalog read holds.
+/// finds it. It is its parse, and the modules and schemas it kept as it was
+/// registered. None of one not parsed, which no catalog read holds.
 fn library_module(catalog: &dyn Catalog, desc: &XQueryModuleDesc) -> Option<LibraryModule> {
     let importable = importable_schemas(catalog, &|name| desc.xml_schemas.contains(name));
     let schemas = in_scope(&importable).into_iter().map(|(_, s)| s).collect();

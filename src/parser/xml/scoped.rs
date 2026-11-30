@@ -1,15 +1,16 @@
 //! The `<XML lexically scoped options>` [ISO/IEC 9075-14:2006 draft
-//! §11.3]: XMLNAMESPACES and XMLBINARY, of a `<with clause>` [§7.2], of
-//! WITH after the first word of DELETE, INSERT, MERGE and UPDATE [§14.3
-//! to §14.7], after the parenthesis of a generation expression, a CHECK
-//! and an assertion [§12.1, §12.2, §12.4], and of DECLARE in a compound
-//! statement [§15.1].
+//! §11.3]. They are XMLNAMESPACES and XMLBINARY. They are read in a `<with
+//! clause>` [§7.2], in WITH after the first word of DELETE, INSERT, MERGE
+//! and UPDATE [§14.3 to §14.7], after the parenthesis of a generation
+//! expression, a CHECK and an assertion [§12.1, §12.2, §12.4], and in
+//! DECLARE in a compound statement [§15.1].
 //!
-//! XMLNAMESPACES and XMLBINARY are reserved words of SQL/XML [§5.1], no
-//! key words of SQL-92, so each is read as one where an option may begin
-//! and what follows it is what only an option has: of XMLNAMESPACES, (
-//! then a `<character string literal>`, DEFAULT or NO; of XMLBINARY,
-//! USING, BASE64 or HEX. So a `<query name>` XMLBINARY stays one.
+//! XMLNAMESPACES and XMLBINARY are reserved words of SQL/XML [§5.1] and
+//! no key words of SQL-92. So each is read as an option's word only where
+//! an option may begin and what follows is what only an option has. After
+//! XMLNAMESPACES that is ( and then a `<character string literal>`,
+//! DEFAULT or NO. After XMLBINARY it is USING, BASE64 or HEX. So a `<query
+//! name>` XMLBINARY stays a query name.
 
 use super::super::Parser;
 use super::publish::XMLNAMESPACES;
@@ -52,7 +53,7 @@ impl Parser {
     ///
     /// # Errors
     ///
-    /// SQLCODE -104 if none is here; -103 if two of one kind are \[SR1\],
+    /// SQLCODE -102 if none is here; -103 if two of one kind are \[SR1\],
     /// or the declaration breaks SR2 to SR7.
     pub(in crate::parser) fn xml_lexically_scoped_options(&mut self) -> Result<LexicallyScopedOptions> {
         let mut options = LexicallyScopedOptions::default();
@@ -91,10 +92,10 @@ impl Parser {
         Ok(BinaryEncoding::Hex)
     }
 
-    /// WITH `<XML lexically scoped options>`, if WITH is next: of a DELETE,
-    /// INSERT, MERGE or UPDATE after its first word [§14.3 to §14.7], or
-    /// of a generation expression, a CHECK or an assertion after its
-    /// parenthesis [§12.1, §12.2, §12.4].
+    /// WITH `<XML lexically scoped options>`, if WITH is next. It is of a
+    /// DELETE, INSERT, MERGE or UPDATE after its first word [§14.3 to
+    /// §14.7], or of a generation expression, a CHECK or an assertion after
+    /// its parenthesis [§12.1, §12.2, §12.4].
     ///
     /// # Errors
     ///
@@ -106,9 +107,9 @@ impl Parser {
         self.xml_lexically_scoped_options().map(Some)
     }
 
-    /// [§7.2] What a `<with clause>` holds after WITH: its `<XML lexically
-    /// scoped options>`, if written, and whether a `<with list>` follows,
-    /// the comma between read.
+    /// [§7.2] What a `<with clause>` holds after WITH. It is its `<XML
+    /// lexically scoped options>`, if written, and whether a `<with list>`
+    /// follows, the comma between read.
     ///
     /// # Errors
     ///
@@ -137,7 +138,7 @@ impl Parser {
     ///
     /// # Errors
     ///
-    /// As `xml_lexically_scoped_options`; SQLCODE -104 if no semicolon
+    /// As `xml_lexically_scoped_options`; SQLCODE -102 if no semicolon
     /// follows.
     pub(in crate::parser) fn declared_scoped_options(&mut self) -> Result<Option<LexicallyScopedOptions>> {
         if !(self.is_kw(kw::DECLARE) && self.scoped_option_at(1)) {

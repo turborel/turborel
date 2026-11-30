@@ -1,6 +1,6 @@
-//! Fixtures shared by the tests of Turborel's crates (RULES.md R-TEST-10):
-//! a fixture used by the tests of more than one crate is written here,
-//! once. Not part of the product: only tests depend on it.
+//! Fixtures shared by the tests of Turborel's crates (RULES.md R-TEST-10).
+//! A fixture used by the tests of more than one crate is written here,
+//! once. It is not part of the product, and only tests depend on it.
 //!
 //! A panic is how a test reports failure, so this code may unwrap and
 //! panic (RULES.md R-TEST-4).
@@ -38,9 +38,9 @@ impl Scratch {
     }
 
     /// Where a server of the test takes local connections, as
-    /// SERVER.SOCKET names it (RULES.md D42): the Unix socket `name` in the
-    /// directory; on Windows, the named pipe of the directory's name and
-    /// `name`, so of this test and process alone.
+    /// SERVER.SOCKET names it (RULES.md D42). It is the Unix socket `name`
+    /// in the directory. On Windows it is the named pipe of the directory's
+    /// name and `name`, so of this test and process alone.
     pub fn socket(&self, name: &str) -> PathBuf {
         #[cfg(windows)]
         {
@@ -54,7 +54,7 @@ impl Scratch {
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        // Cleanup only: a directory left behind is replaced by the next run.
+        // This is cleanup only, as the next run replaces a directory left behind.
         let _ = fs::remove_dir_all(&self.dir);
     }
 }
@@ -63,6 +63,8 @@ impl Drop for Scratch {
 pub mod database;
 #[cfg(feature = "database")]
 pub mod differential;
+#[cfg(feature = "database")]
+pub mod full;
 #[cfg(feature = "database")]
 pub mod kernels;
 #[cfg(feature = "database")]

@@ -18,7 +18,7 @@ use crate::bytes::Reader;
 use crate::error::Result;
 use crate::log::Lsn;
 use crate::log::record::marks::{commit_wall, point_name};
-use crate::sync::lock_builtin;
+use crate::sync::lock;
 
 /// \[EXTENSION\] Where recovery from a backup stops (RULES.md D164).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,14 +34,14 @@ pub enum RecoveryTarget {
     Point(String),
 }
 
-/// \[EXTENSION\] One object of records on the path to the target: its
-/// target, its name, and the last position of its on the path, for a
-/// timeline's ancestor (RULES.md D165).
+/// \[EXTENSION\] One object of records on the path to the target. It names
+/// its target and its object, and for a timeline's ancestor its last
+/// position on the path (RULES.md D165).
 #[derive(Clone)]
 pub struct SeedPart {
     /// Where it is.
     pub target: Arc<dyn BackupTarget>,
-    /// Its object: a backup's log, or an archived segment.
+    /// Its object, a backup's log or an archived segment.
     pub object: String,
     /// The last position of it on the path, if not every one.
     pub upto: Option<Lsn>,
@@ -52,15 +52,15 @@ pub struct SeedPart {
 pub struct Reached {
     /// The last record's position served.
     pub last: Lsn,
-    /// Whether the target was met: a record past it, at it, or for `End`
-    /// and `Time` the records' end.
+    /// Whether the target was met. A record past it or at it meets it, and
+    /// so does the records' end for `End` and `Time`.
     pub met: bool,
     /// The records served.
     pub records: u64,
 }
 
-/// \[EXTENSION\] The records a restored database is recovered with: see
-/// the module's documentation.
+/// \[EXTENSION\] The records a restored database is recovered with, as the
+/// module's documentation says.
 pub struct Seed {
     parts: Vec<SeedPart>,
     reading: Reading,
@@ -76,13 +76,17 @@ impl Seed {
     }
 
     /// How far its records went the last time they were read.
-    pub fn reached(&self) -> Reached {
-        *lock_builtin(&self.reached)
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if a thread panicked while recording it.
+    pub fn reached(&self) -> Result<Reached> {
+        Ok(*lock(&self.reached)?)
     }
 }
 
-/// A record of a backup's log or an archived segment: its position, then
-/// its bytes.
+/// A record of a backup's log or an archived segment, its position and
+/// then its bytes.
 fn record(payload: &[u8], object: &str) -> Result<(Lsn, Vec<u8>)> {
     let mut r = Reader::new(payload, "an archived record");
     let at = r.u64().map_err(|e| super::damaged(object, &e.msg))?;
@@ -145,11 +149,15 @@ impl SeedRecords {
     fn end(&mut self, met: bool) {
         self.done = true;
         self.reached.met = met;
-        *lock_builtin(&self.seed.reached) = self.reached;
+        // A poisoned lock stays so, and `Seed::reached` reports it
+        // (RULES.md R-ERR-4). So nothing is lost by not recording here.
+        if let Ok(mut reached) = lock(&self.seed.reached) {
+            *reached = self.reached;
+        }
     }
 
     /// The next record of the parts in order, after the last served, on
-    /// the path: none at their end.
+    /// the path. It is none at their end.
     fn next_record(&mut self) -> Result<Option<(Lsn, Vec<u8>)>> {
         loop {
             let Some(part) = self.seed.parts.get(self.part).cloned() else { return Ok(None) };

@@ -48,9 +48,8 @@ pub(crate) fn begins_property_statement<'t>(tokens: impl IntoIterator<Item = &'t
     false
 }
 
-/// The name the edges of `invocation` are written as, its first argument
-/// unnamed or named EDGES, if it is a name of no catalog: a property
-/// graph's, if any.
+/// The name of the edges of `invocation`, if its first argument, unnamed
+/// or named EDGES, is a name with no catalog. It may name a property graph.
 fn named_edges(invocation: &PtfInvocation) -> Option<TableName> {
     let edges = invocation.arguments.first().zip(invocation.names.first()).filter(|(_, n)| n.as_deref().is_none_or(|n| n == EDGES))?;
     let PtfArgument::Value(ValueExpression::Column(spec)) = edges.0 else { return None };
@@ -63,7 +62,7 @@ fn named_edges(invocation: &PtfInvocation) -> Option<TableName> {
 }
 
 impl Parser {
-    /// Whether a function of GRAPH_ALGO is invoked here: GRAPH_ALGO, a
+    /// Whether a function of GRAPH_ALGO is invoked here. One is at GRAPH_ALGO, a
     /// period, a name and a left parenthesis.
     pub(in crate::parser) fn at_graph_algorithm(&self) -> bool {
         let Tok::Identifier(schema) = self.peek() else { return false };

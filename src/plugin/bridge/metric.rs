@@ -8,7 +8,7 @@
 use crate::bytes::Put;
 use crate::error::Result;
 use crate::plugin::manifest::{Declared, NON_NEGATIVE, SYMMETRIC, TRIANGLE};
-use crate::plugin::payload::METRIC_DISTANCES;
+use crate::plugin::payload::{METRIC_DISTANCES, checked_count};
 use crate::plugin::values::{DENSE_VECTOR, SPARSE_VECTOR, values};
 use crate::value::Value;
 use crate::vector::metric::{MetricProperties, VectorMetric};
@@ -46,7 +46,7 @@ impl PluginMetric {
     }
 }
 
-/// `v`, as protocol 1 carries a vector: dense or sparse, its values as
+/// `v`, as protocol 1 carries a vector, dense or sparse, its values as
 /// DOUBLE.
 fn put_vector(out: &mut Vec<u8>, v: VectorRef<'_>) {
     match v.layout() {
@@ -86,7 +86,7 @@ impl VectorMetric for PluginMetric {
         for chunk in candidates.chunks(self.batch) {
             let mut payload = Vec::new();
             put_vector(&mut payload, query);
-            payload.put_u32(u32::try_from(chunk.len()).unwrap_or(u32::MAX));
+            payload.put_u32(checked_count(chunk.len())?);
             for c in chunk {
                 put_vector(&mut payload, *c);
             }
@@ -102,7 +102,7 @@ impl VectorMetric for PluginMetric {
     }
 }
 
-/// A distance answered: a DOUBLE, or null.
+/// A distance answered, a DOUBLE or null.
 fn distance_of(v: &Value) -> Result<Option<f64>> {
     if let Value::Approx(d) = v {
         return Ok(Some(*d));

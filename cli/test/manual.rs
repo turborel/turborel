@@ -6,8 +6,9 @@
 
 mod altered;
 mod backup;
+mod chapters;
 mod commands;
-mod connections;
+mod connecting;
 mod debugging;
 mod delta;
 mod embedding;
@@ -15,14 +16,16 @@ mod encryption;
 mod explain;
 mod extensions;
 mod graph;
-mod hosted;
 mod hybrid;
+mod indexes;
 mod information;
 mod literals;
 mod monitoring;
-mod pages;
+mod objects;
+mod operating;
 mod partitioning;
 mod privileges;
+mod queries;
 mod replication;
 mod users;
 mod uuids;
@@ -187,6 +190,13 @@ impl Client {
         shown_over(&mut self.agent, given, sql)
     }
 
+    /// Runs `sql`, set up as the page's prose tells, which shows no
+    /// failure.
+    fn set_up(&mut self, sql: &str) {
+        let shown = self.shown(sql);
+        assert!(!shown.contains("turborel: "), "{sql}:\n{shown}");
+    }
+
     /// Runs each example of SQL of `page`, in order. Each shows the output
     /// printed after it. It returns how many there were.
     fn page(&mut self, page: &str) -> usize {
@@ -346,21 +356,6 @@ fn the_savepoint_examples_run_as_printed() {
     }
     let scratch = Scratch::new("manual-savepoints");
     assert!(ann.section("user/06-transactions.md", "## Savepoints", &scratch) > 0, "the section shows its examples");
-}
-
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D92. The examples of
-/// CREATE INDEX of key parts that are expressions run as printed, as ANN.
-/// They are those of table PARCELS, made, read through its indexes and
-/// refused.
-#[test]
-fn the_expression_index_examples_run_as_printed() {
-    let db = Database::new();
-    db.schema("CREATE SCHEMA AUTHORIZATION ANN").unwrap();
-    let mut ann = Client::of(&db, "ANN");
-    let page = "sql/statements/create-index.md";
-    let parcels: Vec<Example> =
-        examples(page).into_iter().filter(|e| matches!(e, Example::Sql { sql, .. } if sql.contains("PARCELS"))).collect();
-    assert_eq!(ann.run(page, &parcels, None), 2, "it shows its examples' output");
 }
 
 /// Verifies: [DESIGN] RULES.md R-DOC-8, D65, D66. The examples of CREATE

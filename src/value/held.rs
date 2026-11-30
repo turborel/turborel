@@ -1,6 +1,6 @@
-//! \[DESIGN\] Whether a value is already one of a type (RULES.md D910):
-//! a value CAST to the type [ISO/IEC 9075-2:2023 §6.13] and store
-//! assignment to it [§9.2] both give back as it is, raising nothing. A
+//! \[DESIGN\] Whether a value is already one of a type (RULES.md D910).
+//! CAST of such a value to the type [ISO/IEC 9075-2:2023 §6.13] and store
+//! assignment of it [§9.2] both give it back as it is, raising nothing. A
 //! site that holds such values, an SQL variable or parameter, is read
 //! with no cast made and no copy of a collection's elements.
 //!
@@ -44,7 +44,7 @@ fn scalar(v: &Value, t: &DataType) -> bool {
     // [§6.13 GR8a, §9.2 GR3k] of the type's scale, its digits within the
     // precision.
     if let (Value::Exact(d), DataType::Exact { precision, scale, .. }) = (v, t) {
-        return d.scale == *scale && d.fits(*precision, *scale);
+        return d.scale == *scale && d.digits_within(*precision);
     }
     // [§6.13 GR11, §9.2 GR3b] of the type's length exactly, so neither
     // padded nor cut.

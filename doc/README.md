@@ -51,8 +51,15 @@ Examples of SQL are set in a fixed-width font. Key words are in upper
 case, and names are in upper case unless delimited, as the standard folds
 them.
 
-```text
-SELECT NAME, SALARY FROM STAFF WHERE SALARY > 50000;
+```sql
+SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = 'ANN';
+```
+
+```
+ SCHEMA_NAME
+--------------------------------------------------------------
+ ANN
+(1 row)
 ```
 
 The results of an example follow it, as the command-line client,

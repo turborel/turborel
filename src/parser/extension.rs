@@ -13,8 +13,9 @@
 //! ```
 //!
 //! `<extension as read>` is what the database writes into the text it
-//! logs, its manifest as the hexadecimal of its UTF-8 so its lines are
-//! kept; a session that writes it is refused (`db/extensions/session.rs`).
+//! logs. The manifest is written as the hexadecimal of its UTF-8, so its
+//! lines are kept. A session that writes `<extension as read>` is refused
+//! (`db/extensions/session.rs`).
 
 use super::Parser;
 use crate::ast::{
@@ -47,7 +48,7 @@ impl Parser {
         }
     }
 
-    /// `word`, a key word or not, if it is next: whether it was.
+    /// Takes `word`, a key word or not, if it is next, and tells whether it was.
     fn accept_extension_word(&mut self, word: &str) -> bool {
         let next = self.extension_word_at(0, word);
         if next {
@@ -120,7 +121,7 @@ impl Parser {
         Ok(Some(ExtensionRead { manifest, directory, signer, digest, dependency }))
     }
 
-    /// The manifest of `<extension as read>`: a `<binary string literal>`
+    /// The manifest of `<extension as read>`. It is a `<binary string literal>`
     /// of its UTF-8, as the database writes it, so its lines are kept, or
     /// a `<character string literal>`.
     fn manifest_text(&mut self) -> Result<String> {

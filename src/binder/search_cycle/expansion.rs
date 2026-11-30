@@ -15,8 +15,8 @@
 //! correlation name of the one table it reads, so no name of the
 //! statement's is mistaken for it. The level of BREADTH FIRST is read as
 //! the first field of the row the sequence column holds, as SR5c ii's
-//! LEVEL names it: Turborel names the fields of `ROW(...)` by their
-//! places (`binder/composite.rs`). A `*` of TRO, which would take the
+//! LEVEL names it, because Turborel names the fields of `ROW(...)` by
+//! their places (`binder/composite.rs`). A `*` of TRO, which would take the
 //! columns the expansion adds to the element's, is each table's columns,
 //! the element's those of its `<with column list>`.
 
@@ -44,8 +44,8 @@ const PATH_ROWS: &str = "P";
 ///
 /// # Errors
 ///
-/// SQLCODE -900 if TRO's select list is `*` of a table that a NATURAL join
-/// or a join USING columns reads.
+/// SQLCODE -900 if TRO's select list is `*` of a FROM clause that
+/// `every_table` cannot spell as a `<qualifier>`.* of each table.
 pub(super) fn expanded(p: &Parts<'_>) -> Result<(WithElement, Vec<usize>)> {
     let e = p.element;
     let mut columns = p.columns.to_vec();
@@ -71,8 +71,8 @@ pub(super) fn expanded(p: &Parts<'_>) -> Result<(WithElement, Vec<usize>)> {
     Ok((element, widened(p)))
 }
 
-/// The columns the expansion adds to the `<with column list>` of `p`: the
-/// sequence column, then the cycle mark column and the path column \[SR7\].
+/// The columns the expansion adds to the `<with column list>` of `p`. They
+/// are the sequence column, then the cycle mark column and the path column \[SR7\].
 fn added(p: &Parts<'_>) -> Vec<String> {
     let e = p.element;
     let search = e.search.iter().map(|s| s.sequence.clone());
@@ -153,7 +153,7 @@ impl Expansion<'_, '_> {
         ValueExpression::Function { name: CONCATENATION, args: vec![left, right], at: self.at }
     }
 
-    /// ETLOSL: WCL, SCIN, CCIN, of TLOCRN.
+    /// ETLOSL is WCL, SCIN, CCIN, of TLOCRN.
     fn anchor_list(&self) -> Vec<SelectSublist> {
         let p = self.p;
         let mut list: Vec<SelectSublist> = p.columns.iter().map(|c| self.item(self.column(ANCHOR, c), c)).collect();
@@ -175,7 +175,7 @@ impl Expansion<'_, '_> {
         list
     }
 
-    /// ETROSL: WCL, SCEX2, CCEX2, of TROCRN.
+    /// ETROSL is WCL, SCEX2, CCEX2, of TROCRN.
     fn step_list(&self) -> Vec<SelectSublist> {
         let p = self.p;
         let mut list: Vec<SelectSublist> = p.columns.iter().map(|c| self.item(self.column(STEP, c), c)).collect();
@@ -214,14 +214,14 @@ impl Expansion<'_, '_> {
         Predicate::InSubquery { value: self.columns(STEP, columns), subquery, not: false }
     }
 
-    /// NCCON: TROCRN.CMC <> CMV of a `<cycle clause>`, or none.
+    /// NCCON is TROCRN.CMC <> CMV of a `<cycle clause>`, or none.
     fn not_cycled(&self) -> Option<SearchCondition> {
         let (c, (marked, _)) = (self.p.element.cycle.as_ref()?, self.p.marks.as_ref()?);
         let compared = Predicate::Comparison(vec![self.column(STEP, &c.mark)], CompOp::Ne, vec![marked.clone()]);
         Some(SearchCondition::Predicate(Box::new(compared), self.at))
     }
 
-    /// SELECT ETROSL1 TROTE: TRO with SCEX1 and CCEX1, of WQNCRN, after its
+    /// SELECT ETROSL1 TROTE, which is TRO with SCEX1 and CCEX1, of WQNCRN, after its
     /// select list, and the columns the expansion adds after the `<derived
     /// column list>` of WQNTR, if it has one.
     fn inner(&self) -> Result<QueryExpression> {
@@ -267,8 +267,8 @@ fn integer_zero(at: usize) -> ValueExpression {
     ValueExpression::Cast { operand: Some(Box::new(zero)), target: TypeName::Data(integer), format: None, passing: None, at }
 }
 
-/// [ISO/IEC 9075:1992 §7.9 SR3] What `*` of a FROM clause `from` is: each
-/// table's columns in turn, `<qualifier>`.* of each.
+/// [ISO/IEC 9075:1992 §7.9 SR3] What `*` of a FROM clause `from` is. It is
+/// each table's columns in turn, `<qualifier>`.* of each.
 ///
 /// # Errors
 ///
@@ -285,7 +285,8 @@ fn every_table(from: &[TableReference], at: usize) -> Result<Vec<SelectSublist>>
             TableReference::Json(j) => TableName { auth: None, ident: j.correlation.clone(), at },
             TableReference::Recognized(r) => {
                 let Some(name) = &r.correlation else {
-                    let msg = "a <search or cycle clause> of a recursive query whose second operand selects * of a <row pattern recognition clause> of no <row pattern output name> is not supported";
+                    let msg = "[DESIGN] a <search or cycle clause> of a recursive query whose second operand selects * of \
+                        a <row pattern recognition clause> of no <row pattern output name> is not supported";
                     return Err(SqlError::new(Code::Unsupported, msg));
                 };
                 TableName { auth: None, ident: name.clone(), at }
@@ -294,18 +295,21 @@ fn every_table(from: &[TableReference], at: usize) -> Result<Vec<SelectSublist>>
             TableReference::Delta(d) => TableName { auth: None, ident: d.correlation.clone().unwrap_or_default(), at },
             TableReference::Graph(g) => {
                 let Some(name) = &g.correlation else {
-                    let msg = "a <search or cycle clause> of a recursive query whose second operand selects * of a GRAPH_TABLE of no correlation name is not supported";
+                    let msg = "[DESIGN] a <search or cycle clause> of a recursive query whose second operand selects * of \
+                        a GRAPH_TABLE of no correlation name is not supported";
                     return Err(SqlError::new(Code::Unsupported, msg));
                 };
                 TableName { auth: None, ident: name.clone(), at }
             }
             TableReference::Polymorphic(_) | TableReference::Hybrid(_) => {
-                let msg = "a <search or cycle clause> of a recursive query whose second operand selects * of a <PTF derived table> or HYBRID_SEARCH is not supported";
+                let msg = "[DESIGN] a <search or cycle clause> of a recursive query whose second operand selects * of \
+                    a <PTF derived table> or HYBRID_SEARCH is not supported";
                 return Err(SqlError::new(Code::Unsupported, msg));
             }
             TableReference::Joined(j) => {
                 if coalesces(j) {
-                    let msg = "a <search or cycle clause> of a recursive query whose second operand selects * of a NATURAL join or a join USING columns is not supported";
+                    let msg = "[DESIGN] a <search or cycle clause> of a recursive query whose second operand selects * of \
+                        a NATURAL join or a join USING columns is not supported";
                     return Err(SqlError::new(Code::Unsupported, msg));
                 }
                 todo.extend([&j.right, &j.left]);
@@ -317,14 +321,14 @@ fn every_table(from: &[TableReference], at: usize) -> Result<Vec<SelectSublist>>
     Ok(list)
 }
 
-/// Whether the join `j` gives common columns once: NATURAL, or USING.
+/// Whether the join `j` gives common columns once, as NATURAL and USING do.
 fn coalesces(j: &JoinedTable) -> bool {
     j.natural || matches!(j.on, Some(crate::ast::JoinSpecification::Using(_)))
 }
 
 /// The `<derived column list>` of the `<table reference>` of `from` that is
-/// the query name `name`, if it has one, with `added` after it: the
-/// columns the expansion adds to its element's.
+/// the query name `name`, if it has one, with `added` after it. They are
+/// the columns the expansion adds to its element's.
 fn extend_reference(from: &mut [TableReference], name: &str, added: &[String]) {
     let mut todo: Vec<&mut TableReference> = from.iter_mut().collect();
     while let Some(r) = todo.pop() {

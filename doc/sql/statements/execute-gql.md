@@ -59,7 +59,8 @@ CALL joins the rows of an inline procedure, which sees the variables
 its scope names, or of a table function. An inline procedure that
 writes runs once for each row of the binding table, rows of equal
 values each their own. RETURN projects the table, grouping by its items
-that call no aggregate if one does. NEXT feeds a
+that call no aggregate if one does. GROUP BY names returned items that
+call no aggregate, and a name of any other is SQLCODE -103. NEXT feeds a
 statement's rows to the next. A set operator combines statements by
 their columns' names, and OTHERWISE gives the right's rows only if the
 left has none.

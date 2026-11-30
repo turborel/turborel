@@ -1,14 +1,14 @@
 //! \[EXTENSION\] Registered XQuery modules, as the catalog describes them
-//! (RULES.md D106): library modules [XQuery §4.2] a query's module import
-//! imports [XQuery §4.11], which \[XQuery\] lets the implementation find as
-//! it chooses [XQuery §5.2.5]. A descriptor holds the module's name, target
+//! (RULES.md D106). They are library modules [XQuery §4.2] a query's
+//! module import imports [XQuery §4.11], which \[XQuery\] lets the
+//! implementation find as it chooses [XQuery §5.2.5]. A descriptor holds the module's name, target
 //! namespace and location, its text, the registered XQuery modules its
 //! module imports imported and the registered XML Schemas it imported or
 //! validates by as it was registered, which it depends on, the USAGE
 //! granted on it, and its creation and last-altered timestamps, as an
 //! SQL-server module's descriptor keeps them (Feature T011).
 //!
-//! \[DESIGN\] RULES.md D106: the text is kept, and its parse
+//! \[DESIGN\] (RULES.md D106) The text is kept, and its parse
 //! (`xquery::Module`) is made again from it when the catalog is read, so
 //! the catalog stores nothing derived. USAGE is held and checked as on a
 //! registered XML Schema (`catalog::xml_schemas::may_use`).
@@ -39,9 +39,9 @@ pub struct XQueryModuleDesc {
     /// definitions [ISO/IEC 9075-14:2006 draft §10.20 SR2e], as it was
     /// registered; it depends on them.
     pub xml_schemas: Vec<QualifiedName>,
-    /// USAGE on it: each grant.
+    /// Each grant of USAGE on it.
     pub usage: Vec<UsageDesc>,
-    /// Its creation and last-altered timestamps: of CREATE XQUERY MODULE,
+    /// Its creation and last-altered timestamps, of CREATE XQUERY MODULE
     /// and of the last ALTER XQUERY MODULE, as a routine's are [ISO/IEC
     /// 9075-2:2023 §11.60 GR5, §11.61 GR4].
     pub stamps: super::Stamps,
@@ -51,7 +51,7 @@ pub struct XQueryModuleDesc {
 }
 
 impl std::fmt::Debug for XQueryModuleDesc {
-    /// Its stored fields: its parse, derived from them, is not shown.
+    /// Its stored fields. Its parse, derived from them, is not shown.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("XQueryModuleDesc")
             .field("name", &self.name)
@@ -75,13 +75,13 @@ impl XQueryModuleDesc {
     }
 }
 
-/// \[EXTENSION\] That `who` may use the registered XQuery module `name`:
-/// it holds USAGE on it, as granted or as its schema's owner, as of a
+/// \[EXTENSION\] That `who` may use the registered XQuery module `name`.
+/// It holds USAGE on it as granted or as its schema's owner, as of a
 /// registered XML Schema [ISO/IEC 9075-14:2006 draft §11.6 AR1].
 ///
-/// `who` is the cell whose privileges are read: of a module a definition
-/// or a module registered imports, its schema's owner alone; otherwise the
-/// current privileges' cell.
+/// `who` is the cell whose privileges are read. Of a module a definition
+/// or a module registered imports, it is its schema's owner alone.
+/// Otherwise it is the current privileges' cell.
 ///
 /// # Errors
 ///

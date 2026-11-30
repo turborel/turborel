@@ -1,14 +1,14 @@
-//! The grammar of SQL/XML [ISO/IEC 9075-14:2006 draft §6]: the XML type
-//! [§6.1], XMLCAST [§6.6], XMLDOCUMENT [§6.13], XMLPARSE [§6.16],
+//! The grammar of SQL/XML [ISO/IEC 9075-14:2006 draft §6]. It is the XML
+//! type [§6.1], XMLCAST [§6.6], XMLDOCUMENT [§6.13], XMLPARSE [§6.16],
 //! XMLSERIALIZE [§6.8], CAST's `<XML passing mechanism>` [§6.5], the
 //! publishing operators (`publish`), XMLVALIDATE [§6.20] and the `<XML
-//! valid according to clause>` [§11.6] (`valid`); and \[EXTENSION\] the
-//! statements of registered XML Schemas (`registered`) and the mappings
-//! of names (`names`).
+//! valid according to clause>` [§11.6] (`valid`). It is also, as an
+//! \[EXTENSION\], the statements of registered XML Schemas (`registered`)
+//! and the mappings of names (`names`).
 //!
 //! [§5.1] XML and the names of the operators are reserved words of
-//! SQL/XML, and its other words non-reserved; as SQL-92's are the key
-//! words this lexer reads (CONFORMANCE.md), each is read as an identifier
+//! SQL/XML, and its other words non-reserved. The key words this lexer
+//! reads are SQL-92's (CONFORMANCE.md), so each is read as an identifier
 //! where the grammar takes it, as BOOLEAN and CLOB are.
 
 mod map;
@@ -84,11 +84,11 @@ impl Parser {
         self.is_word(XML_NAME)
     }
 
-    /// [§6.1] `<XML type>` ::= XML \[( `<XML type modifier>` )\]: XML alone
-    /// \[SR2\], and DOCUMENT or CONTENT alone \[SR3b\], the implicit types
-    /// (`value::xml::IMPLICIT`); of XMLSCHEMA, the registered XML Schema
-    /// it indicates named, to be resolved as the statement is processed
-    /// \[SR4\].
+    /// [§6.1] `<XML type>` ::= XML \[( `<XML type modifier>` )\]. XML alone
+    /// \[SR2\], and DOCUMENT or CONTENT alone \[SR3b\], are the implicit
+    /// types (`value::xml::IMPLICIT`). Of XMLSCHEMA, it is the registered
+    /// XML Schema it indicates named, to be resolved as the statement is
+    /// processed \[SR4\].
     pub(super) fn xml_type_name(&mut self) -> Result<TypeName> {
         self.expect_word(XML_NAME)?;
         if !self.accept_delim(delim::LEFT_PAREN) {
@@ -114,7 +114,7 @@ impl Parser {
     }
 
     /// [§6.1] An `<XML type>` where a `<data type>` naming no type is
-    /// read: not of XMLSCHEMA, which names a registered XML Schema.
+    /// read. It is not of XMLSCHEMA, which names a registered XML Schema.
     pub(super) fn xml_type(&mut self) -> Result<DataType> {
         let at = self.here();
         match self.xml_type_name()? {
@@ -134,8 +134,8 @@ impl Parser {
     }
 
     /// [§6.1] \[( `<secondary XML type modifier>` )\], after DOCUMENT or
-    /// CONTENT: ANY, UNTYPED, or XMLSCHEMA `<XML valid according to what>`
-    /// \[`<XML valid element clause>`\].
+    /// CONTENT. It is ANY, UNTYPED, or XMLSCHEMA `<XML valid according to
+    /// what>` \[`<XML valid element clause>`\].
     fn secondary_modifier(&mut self) -> Result<Secondary> {
         if !self.accept_delim(delim::LEFT_PAREN) {
             return Ok(Secondary::Typing(IMPLICIT_TYPING));
@@ -153,13 +153,14 @@ impl Parser {
         Ok(secondary)
     }
 
-    /// Whether the SQL/XML operator `name` is next: its word, then "(".
+    /// Whether the SQL/XML operator `name` is next. It is its word, then
+    /// "(".
     pub(super) fn at_xml(&self, name: &str) -> bool {
         self.is_word(name) && matches!(self.peek_at(1), Tok::Delimiter(delim::LEFT_PAREN))
     }
 
     /// [§6.10] An `<XML value function>`, or [§6.8] XMLSERIALIZE, if one
-    /// is next: its word, no key word of SQL-92, then "(".
+    /// is next. It is its word, no key word of SQL-92, then "(".
     pub(super) fn xml_primary(&mut self) -> Result<Option<ValueExpression>> {
         if self.at_xml(XMLCAST) {
             return self.xml_cast().map(Some);
@@ -258,7 +259,7 @@ impl Parser {
 
     /// [§6.8] `<document or content>`, if next. DOCUMENT and CONTENT are
     /// no reserved words, so one is a column of that name if what follows
-    /// it ends a value expression: AS, ",", ")" or ".".
+    /// it ends a value expression. These are AS, ",", ")" and ".".
     fn document_or_content(&mut self) -> Option<Syntax> {
         let syntax = if self.is_word(DOCUMENT) {
             Syntax::Document
@@ -279,8 +280,8 @@ impl Parser {
     /// string serialization>` ::= XMLSERIALIZE ( \[`<document or
     /// content>`\] `<XML value expression>` AS `<data type>` \[ENCODING
     /// `<XML encoding name>`\] \[VERSION `<character string literal>`\]
-    /// \[{INCLUDING | EXCLUDING} XMLDECLARATION\] ): CONTENT if neither is
-    /// written \[SR2a, SR4a\].
+    /// \[{INCLUDING | EXCLUDING} XMLDECLARATION\] ). It is CONTENT if
+    /// neither is written \[SR2a, SR4a\].
     pub(super) fn xml_serialize(&mut self) -> Result<ValueExpression> {
         let at = self.here();
         self.expect_word(XMLSERIALIZE)?;

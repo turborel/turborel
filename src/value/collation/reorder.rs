@@ -8,10 +8,9 @@
 //! the last of the unified ideographs without a gap. A reordering moves
 //! whole groups. The special groups not named stay first, then come those
 //! named in the order named, the others where `others` is named or else
-//! after them. A
-//! primary is moved by the place its range now starts at, so the order
-//! within a group stays. Primaries past the ideographs' stay where they
-//! are.
+//! after them. A primary is moved by the place its range now starts at, so
+//! the order within a group stays. Primaries past the ideographs' stay
+//! where they are.
 
 use crate::error::Result;
 
@@ -23,11 +22,12 @@ const GROUPS: &str = include_str!("cldr38.groups");
 const SPECIAL: [&str; 5] = ["space", "punct", "symbol", "currency", "digit"];
 /// The codes standing for every group not named.
 const OTHERS: [&str; 2] = ["others", "Zzzz"];
+/// The radix the groups' primaries are written in.
 const HEX: u32 = 16;
-/// The fields of a line: first, last, and the codes.
+/// The fields of a line, which are first, last and the codes.
 const FIELDS: usize = 3;
 
-/// A group: its codes, and its ranges of primaries in order.
+/// A group, its codes and its ranges of primaries in order.
 struct Group {
     codes: &'static str,
     ranges: Vec<(u16, u16)>,
@@ -116,16 +116,16 @@ impl Reorder {
     /// Where primary `p` now is.
     pub(super) fn primary(&self, p: u16) -> u16 {
         let at = self.moved.partition_point(|m| m.last < p);
-        match self.moved.get(at) {
-            Some(m) if m.first <= p => p.wrapping_sub(m.first).wrapping_add(m.to),
-            _ => p,
+        match self.moved.get(at).filter(|m| m.first <= p) {
+            Some(m) => p.wrapping_sub(m.first).wrapping_add(m.to),
+            None => p,
         }
     }
 }
 
-/// The ranges of `groups` in their new order: those of the special groups
-/// not named in the order they had, then each group `named` names, `None`
-/// the groups not named.
+/// The ranges of `groups` in their new order. Those of the special groups
+/// not named come first, in the order they had. Then come the groups
+/// `named` names, `None` standing for the groups not named.
 fn order(groups: &[Group], named: &[Option<usize>]) -> Vec<(u16, u16)> {
     let unnamed = |special: bool| {
         let not_named = move |g: &usize| !named.contains(&Some(*g));

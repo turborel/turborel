@@ -1,14 +1,15 @@
-//! \[DESIGN\] Normal keys (RULES.md D364, D380): a vector of integers
-//! written into the fixed-width keys of a sort, each as its distance above a
-//! base, big-endian, so the keys' order as bytes is the integers' order.
+//! \[DESIGN\] Normal keys (RULES.md D364, D380). A vector of integers is
+//! written into the fixed-width keys of a sort, each as its distance above
+//! a base, big-endian, so the keys' order as bytes is the integers' order.
 
 use crate::storage::mask::index;
 
 /// Writes into `keys`, one key of `width` bytes after another, at byte
-/// `at` of each, the value of `values` at each of `rows` in turn: its
-/// distance above `base` as `bytes` big-endian bytes, every one inverted
-/// if `invert`. None if a value is below `base` or past `bytes`, a row past
-/// the end, or a field past a key; `keys` are then partly written.
+/// `at` of each, the value of `values` at each of `rows` in turn. A value
+/// is written as its distance above `base` in `bytes` big-endian bytes,
+/// every one inverted if `invert`. None if a value is below `base` or past
+/// `bytes`, a row is past the end, or a field is past a key, and `keys`
+/// are then partly written.
 #[inline]
 pub fn normalize_i64(
     (values, rows): (&[i64], &[u32]),

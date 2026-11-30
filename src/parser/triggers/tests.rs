@@ -1,14 +1,15 @@
 //! Unit tests of the Format and the catalog-free Syntax Rules of the
 //! `<trigger definition>` [ISO/IEC 9075-2:2023 §11.49] and the `<drop
-//! trigger statement>` [§11.50]: every action time, event, transition
-//! name, level and action form, new transition variable column references
-//! as targets [§6.4 SR7, §6.6 SR13], and each refusal with its code.
+//! trigger statement>` [§11.50]. They cover every action time, event,
+//! transition name, level and action form, new transition variable column
+//! references as targets [§6.4 SR7, §6.6 SR13], and each refusal with its
+//! code.
 
 use super::*;
 use crate::ast::{DiagnosticsInformation, ElementPosition, GetDiagnostics, Literal, SchemaStatement, TargetKind};
 
-/// `text`, parsed as one statement: its trigger definition and the
-/// statement's text, if it is one.
+/// `text`, parsed as one statement. It gives its trigger definition and
+/// the statement's text, if it is one.
 fn parsed(text: &str) -> Result<(TriggerDefinition, String)> {
     let statement = Parser::new(text)?.sql_statement()?;
     let SqlStatement::Schema { statement: SchemaStatement::Trigger(definition), text: written } = statement else {
@@ -134,8 +135,8 @@ fn single_and_compound_actions_are_read_11_49() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.4 SR7, §6.6 SR13] in a
 /// BEFORE row trigger, N.C, N its new transition variable name, is a
-/// target of SELECT ... INTO and of GET DIAGNOSTICS: the column C of the
-/// new row.
+/// target of SELECT ... INTO and of GET DIAGNOSTICS. It is the column C of
+/// the new row.
 #[test]
 fn new_transition_column_is_a_target_6_6() {
     let text = "CREATE TRIGGER TR BEFORE INSERT ON T REFERENCING NEW AS N FOR EACH ROW \
@@ -218,8 +219,8 @@ fn transition_names_differ_11_49() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.49 SR9] OLD ROW or NEW
 /// ROW needs FOR EACH ROW, so not FOR EACH STATEMENT nor the implicit
-/// STATEMENT. MC/DC of `(level, row)`: Statement with a row name refused,
-/// Row with one taken, Statement with only a table name taken.
+/// STATEMENT. MC/DC of `(level, row)`. Statement with a row name is
+/// refused, Row with one taken, and Statement with only a table name taken.
 #[test]
 fn old_row_needs_for_each_row_11_49() {
     let rule = "ISO/IEC 9075-2:2023 §11.49 SR9";
@@ -232,9 +233,9 @@ fn old_row_needs_for_each_row_11_49() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.49 SR10] a `<triggered
 /// action>` holds no `<dynamic parameter specification>`, `<embedded
 /// variable name>` or `<host parameter name>`, even in a statement being
-/// prepared. MC/DC of `identifier && period` in `transition_target`: an
-/// identifier alone (true, false) and ? (false) are SR10's, both true
-/// §6.4 SR7's.
+/// prepared. MC/DC of `identifier && period` in `transition_target`. An
+/// identifier alone (true, false) and ? (false) are SR10's, and both true
+/// is §6.4 SR7's.
 #[test]
 fn action_holds_no_parameter_11_49() {
     let rule = "ISO/IEC 9075-2:2023 §11.49 SR10";
@@ -248,7 +249,8 @@ fn action_holds_no_parameter_11_49() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.4 SR7, §6.6 SR13] a
 /// target that is a column reference is a new transition variable column
-/// reference: not of an AFTER trigger, nor qualified by another name.
+/// reference. It is not of an AFTER trigger, nor qualified by another
+/// name.
 #[test]
 fn column_target_is_new_transition_column_6_4() {
     let rule = "ISO/IEC 9075-2:2023 §6.4 SR7";
@@ -331,8 +333,8 @@ fn instead_of_trigger_has_no_when_or_columns_11_49() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.49] text that breaks the
-/// Format is a syntax error, SQLCODE -102: no action time or event, a
-/// statement no `<SQL procedure statement>`, REFERENCING with no name, and
+/// Format is a syntax error, SQLCODE -102. Such text has no action time or
+/// event, a statement no `<SQL procedure statement>`, REFERENCING with no name, or
 /// FOR EACH of neither ROW nor STATEMENT. A compound statement not ATOMIC
 /// is a `<triggered SQL statement>` of the Format, refused by a Syntax
 /// Rule, SQLCODE -103 [ISO/IEC 9075-4:2006 draft §9.19 SR1]; one of no
@@ -373,9 +375,9 @@ fn action_may_call_a_procedure_11_49() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.4] in a BEFORE row
-/// trigger, N.C[i] is a target: an element of the new row's column C, at
-/// a literal position; a position that is a name is refused, the action
-/// holding no SQL parameter.
+/// trigger, N.C[i] is a target. It is an element of the new row's column
+/// C, at a literal position. A position that is a name is refused, the
+/// action holding no SQL parameter.
 #[test]
 fn an_element_of_the_new_row_is_a_target_6_4() {
     let text = "CREATE TRIGGER TR BEFORE INSERT ON T REFERENCING NEW AS N FOR EACH ROW SELECT A INTO N.B[2] FROM U";
@@ -388,7 +390,7 @@ fn an_element_of_the_new_row_is_a_target_6_4() {
     refused_by(named, "ISO/IEC 9075-2:2023 §6.4");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-11:2006 draft §6.58 Description 10]:
+/// Verifies: [EXTENSION] [ISO/IEC 9075-11:2006 draft §6.58 Description 10]
 /// the `<search condition>` of a `<triggered when clause>` is kept as
 /// written, inside its parentheses, a subquery's own among it; a trigger
 /// without one keeps none.

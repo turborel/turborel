@@ -1,20 +1,19 @@
 //! \[EXTENSION\] An authenticated encryption as an encoding (RULES.md D26,
-//! D48), whichever its cipher (`ciphers.rs`): named with its key,
+//! D48), whichever its cipher (`ciphers.rs`). It is named with its key,
 //! `AES-256-GCM:NAME` or `ChaCha20-Poly1305:NAME`, by STORAGE.ENCODINGS
 //! for every file, or by a table's option ENCODINGS for its rows and their
 //! log records. Keys come from a `Keyring` its host gives it, never from
 //! the database's files.
 //!
-//! **Keys used.** A cipher's nonces must never repeat under one key, and
-//! they are drawn at random (by aws-lc-rs, as its FIPS rules require for
-//! AES-GCM; here, for ChaCha20-Poly1305), which is safe for 2^32
-//! encryptions a key at most; a database rewrites its pages more often
-//! than that over its life. So no key is used so often: a page is
-//! encrypted with a subkey, HKDF-SHA256 [RFC 5869] of the named key, a
-//! random salt and the cipher's own info, the salt drawn anew after
-//! `SUBKEY_USES` encryptions, and kept in what is encrypted, so a reader
-//! derives the same subkey. The info differs by cipher, so one key named
-//! by both gives each subkeys of its own.
+//! A cipher's nonces must never repeat under one key. They are drawn at
+//! random, by aws-lc-rs for AES-GCM as its FIPS rules require, and here
+//! for ChaCha20-Poly1305. That is safe for at most 2^32 encryptions a key,
+//! and a database rewrites its pages more often than that over its life.
+//! So a page is encrypted with a subkey, HKDF-SHA256 [RFC 5869] of the
+//! named key, a random salt and the cipher's own info. The salt is drawn
+//! anew after `SUBKEY_USES` encryptions. It is kept in what is encrypted,
+//! so a reader derives the same subkey. The info differs by cipher, so one
+//! key named by both gives each subkeys of its own.
 //!
 //! ```text
 //! encrypted:  VERSION u8 | name length u8 | the key's name | salt, 16 bytes
@@ -24,16 +23,17 @@
 //! The authenticated data is the context (where the data is stored, as the
 //! encoding contract says) and the key's name. Data moved to another
 //! context, or naming another key the keyring holds, fails to decrypt
-//! (SQLCODE -916), as does any byte changed; a key the keyring lacks is
+//! (SQLCODE -916), as does any byte changed. A key the keyring lacks is
 //! refused first (SQLCODE -910). Data moved within one context is not
 //! refused here. A block file's context is always 0, and a row's is its
 //! row id, with no table in it.
 //!
-//! **No key named** (`Encoding::encode`, as a spill area's files are
-//! written): the process's ephemeral key, drawn as it is first used and
-//! kept only in memory, its name empty; what it encrypts no later process
-//! reads. A table, or a database's files, always name a key: `accepts`
-//! refuses none.
+//! Data encoded with no key named (`Encoding::encode`, as a spill area's
+//! files are written) takes the sealer's ephemeral key. Each `Sealer`
+//! draws its own as it is first used, keeps it only in memory, and names it
+//! by the empty name. No other sealer, and no later process, reads what it
+//! encrypts. A table, or a database's
+//! files, always name a key, because `accepts` refuses the empty name.
 
 use std::collections::HashMap;
 use std::marker::PhantomData;
@@ -51,12 +51,12 @@ use crate::keyring::{KEY_BYTES, Keyring, MAX_KEY_NAME, valid_key_name};
 const VERSION: u8 = 1;
 /// Bytes of a salt.
 pub(crate) const SALT: usize = 16;
-/// Bytes of a tag: AES-256-GCM's and ChaCha20-Poly1305's.
+/// Bytes of a tag, AES-256-GCM's and ChaCha20-Poly1305's.
 const TAG: usize = 16;
-/// \[DESIGN\] Encryptions with one subkey before a new salt is drawn: far
+/// \[DESIGN\] Encryptions with one subkey before a new salt is drawn, far
 /// fewer than the 2^32 random nonces a key bears.
 pub const SUBKEY_USES: u64 = 1 << 30;
-/// The name of the process's ephemeral key: no key's name.
+/// The name of a sealer's ephemeral key, which no key of a keyring has.
 const EPHEMERAL: &str = "";
 
 /// A subkey's length, as HKDF takes it.
@@ -68,7 +68,7 @@ impl KeyType for Length {
     }
 }
 
-/// A subkey: its key's name, and its salt.
+/// A subkey, by its key's name and its salt.
 type Subkey = (String, [u8; SALT]);
 
 /// The subkey a key's writes use now.
@@ -79,14 +79,15 @@ pub(crate) struct Current<K> {
 }
 
 /// \[EXTENSION\] An authenticated encryption by the cipher `C`, named as
-/// it is, its keys from a keyring: `AesGcm` or `ChaCha20Poly1305`.
+/// it is, its keys from a keyring. `AesGcm` and `ChaCha20Poly1305` are
+/// its two.
 pub struct Sealer<C: Cipher> {
     keyring: Arc<dyn Keyring>,
     /// The subkeys derived, by key and salt.
     derived: RwLock<HashMap<Subkey, Arc<C::Key>>>,
     /// The subkey each key's writes use now.
     pub(crate) current: Mutex<HashMap<String, Current<C::Key>>>,
-    /// The process's ephemeral key, once drawn.
+    /// This sealer's ephemeral key, once drawn.
     ephemeral: Mutex<Option<[u8; KEY_BYTES]>>,
     cipher: PhantomData<C>,
 }
@@ -112,8 +113,8 @@ impl<C: Cipher> Sealer<C> {
         Sealer { keyring, derived: RwLock::default(), current: Mutex::default(), ephemeral: Mutex::default(), cipher: PhantomData }
     }
 
-    /// The key named `name`, from the keyring; the process's ephemeral
-    /// key, drawn as it is first used, if `name` is empty.
+    /// The key named `name`, from the keyring. If `name` is empty, it is
+    /// this sealer's ephemeral key, drawn as it is first used.
     fn master(&self, name: &str) -> Result<[u8; KEY_BYTES]> {
         if name.is_empty() {
             return self.ephemeral();
@@ -123,7 +124,7 @@ impl<C: Cipher> Sealer<C> {
             .ok_or_else(|| SqlError::new(Code::Api, format!("[EXTENSION] the keyring ({}) has no key {name}", self.keyring.name())))
     }
 
-    /// The process's ephemeral key: drawn once, kept in memory only.
+    /// This sealer's ephemeral key, drawn once and kept in memory only.
     fn ephemeral(&self) -> Result<[u8; KEY_BYTES]> {
         let mut held = self.ephemeral.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(key) = *held {
@@ -151,8 +152,8 @@ impl<C: Cipher> Sealer<C> {
         Ok(key)
     }
 
-    /// The salt and subkey a write with `name` uses: a new salt once the
-    /// last was used `SUBKEY_USES` times.
+    /// The salt and subkey a write with `name` uses. A new salt is drawn
+    /// once the last was used `SUBKEY_USES` times.
     fn for_writing(&self, name: &str) -> Result<([u8; SALT], Arc<C::Key>)> {
         let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(now) = current.get_mut(name).filter(|now| now.uses < SUBKEY_USES) {
@@ -215,8 +216,8 @@ impl<C: Cipher> Encoding for Sealer<C> {
         self.master(argument).map(|_| ())
     }
 
-    /// With no key named: the process's ephemeral key, for data no later
-    /// process reads (a spill area's files).
+    /// With no key named it uses this sealer's ephemeral key, for data no
+    /// other sealer reads (a spill area's files).
     fn encode(&self, context: u64, input: &[u8], out: &mut Vec<u8>) -> Result<()> {
         self.encrypt(context, EPHEMERAL, input, out)
     }

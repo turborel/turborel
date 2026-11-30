@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §14.17, §14.18] The locator statements, FREE
-//! LOCATOR and HOLD LOCATOR (Feature T561), read as words: SQL:2023
+//! LOCATOR and HOLD LOCATOR (Feature T561), read as words. SQL:2023
 //! reserves neither FREE nor HOLD, SQL-92 does not, so each stays a
 //! `<regular identifier>` elsewhere.
 
@@ -15,7 +15,7 @@ pub(crate) const HOLD: &str = "HOLD";
 /// The word after either.
 const LOCATOR: &str = "LOCATOR";
 
-/// Whether the tokens `first` and `second` begin a locator statement:
+/// Whether the tokens `first` and `second` begin a locator statement,
 /// FREE or HOLD, then LOCATOR.
 pub(crate) fn begins_locator_statement(first: Option<&Tok>, second: Option<&Tok>) -> bool {
     matches!((first, second), (Some(Tok::Identifier(w)), Some(Tok::Identifier(l))) if (w == FREE || w == HOLD) && l == LOCATOR)
@@ -28,7 +28,7 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §14.17, §14.18] FREE LOCATOR or HOLD LOCATOR
-    /// `<locator reference>` \[{ , `<locator reference>` }...\]: each a
+    /// `<locator reference>` \[{ , `<locator reference>` }...\]. Each is a
     /// `<dynamic parameter specification>`, a locator's four-octet integer
     /// [§4.37.5]. No host parameter nor embedded variable is declared a
     /// locator here \[SR1, SR2\].

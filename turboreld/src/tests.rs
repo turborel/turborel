@@ -168,3 +168,36 @@ fn backup_options_are_read_or_refused() {
     assert!(wrong("--dir /db --restore /b --archive /a --until-time noon").starts_with("--until-time takes a timestamp"));
     assert_eq!(wrong("--dir /db --restore /b --backup"), "--backup needs a value");
 }
+
+/// The owner_changed events a database told.
+#[derive(Clone, Default)]
+struct Owners(Arc<Mutex<Vec<String>>>);
+
+impl turborel::diagnostics::Diagnostics for Owners {
+    fn event(&self, event: &turborel::diagnostics::Event) {
+        if let turborel::diagnostics::Event::OwnerChanged { name } = event {
+            self.0.lock().unwrap().push(name.clone());
+        }
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D40, D43. `--owner NAME` makes NAME the
+/// first user and owner of a database with none, and the owner_changed
+/// event is told once, as the user is created. A second user added as
+/// the owner is told once more.
+/// Regression test (R-TEST-7): the owner was made twice, by creating the
+/// first user and then setting it the owner, and the event told twice.
+#[test]
+fn the_owner_made_is_told_once() {
+    let db = Database::new();
+    settings::declare(&db).unwrap();
+    db.set_setting(settings::PASSWORD_ITERATIONS, &Value::Exact(Decimal::new(10_000, 0))).unwrap();
+    let owners = Owners::default();
+    db.set_diagnostics(Box::new(owners.clone())).unwrap();
+    users::make_owner(&db, &Owner { name: "ann".into(), password: Some("ann's".into()) }).unwrap();
+    assert_eq!(db.owner().unwrap().as_deref(), Some("ANN"));
+    assert_eq!(*owners.0.lock().unwrap(), ["ANN"], "told once");
+    users::make_owner(&db, &Owner { name: "bob".into(), password: Some("bob's".into()) }).unwrap();
+    assert_eq!(db.owner().unwrap().as_deref(), Some("BOB"));
+    assert_eq!(*owners.0.lock().unwrap(), ["ANN", "BOB"], "each told once");
+}

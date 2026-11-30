@@ -1,9 +1,10 @@
 //! The Syntax Rules of the operands of the SQL/JSON functions, on their
-//! declared types [ISO/IEC 9075-2:2023 §10.12, §10.13]: a `<JSON input
-//! expression>` of JSON text, FORMAT JSON, or of a value made an item, and
-//! a `<JSON output clause>`'s type. The binder checks them as a statement
-//! is bound, so a statement that breaks one is refused as it is prepared;
-//! the library checks the values again as its own guard (`json.rs`).
+//! declared types [ISO/IEC 9075-2:2023 §10.12, §10.13]. They cover a
+//! `<JSON input expression>` of JSON text, FORMAT JSON, or of a value made
+//! an item, and a `<JSON output clause>`'s type. The binder checks them as
+//! a statement is bound, so a statement that breaks one is refused as it
+//! is prepared. The library checks the values again as its own guard
+//! (`json.rs`).
 
 use crate::ast::{JsonFormat, JsonOutput, TypeName};
 use crate::error::{Code, Result, SqlError};
@@ -17,16 +18,16 @@ fn rule(cited: String) -> SqlError {
 }
 
 /// [§6.34 SR2b, §6.35 SR1b, §10.11 SR1b, §10.13 SR2] The type `function`
-/// returns: that of its `<JSON output clause>`, `written`, a character
-/// string type, FORMAT JSON explicit or implicit \[§10.13 SR1\]; without
-/// one, the implementation-defined `IMPLICIT_RETURNING` (ID098, ID101,
-/// ID134).
+/// returns. It is that of its `<JSON output clause>`, `written`, a
+/// character string type or JSON, FORMAT JSON explicit or implicit
+/// \[§10.13 SR1\]. Without one it is the implementation-defined
+/// `IMPLICIT_RETURNING` (ID098, ID101, ID134).
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if `written` is of no string type \[§10.13 SR2\] or a
-/// character string type of ENCODING \[§10.13 SR2a\]; -900 of a binary
-/// string type, whose encodings Turborel does not implement.
+/// SQLCODE -103 if `written` is of no string type \[§10.13 SR2\], or is a
+/// character string type with ENCODING \[§10.13 SR2a\]. SQLCODE -900 of a
+/// binary string type, whose encodings Turborel does not implement.
 pub(crate) fn output_type(written: Option<&JsonOutput>, function: &str) -> Result<DataType> {
     let Some((written, format)) = written else { return Ok(IMPLICIT_RETURNING) };
     let TypeName::Data(t) = written else {
@@ -50,14 +51,14 @@ pub(crate) fn output_type(written: Option<&JsonOutput>, function: &str) -> Resul
 }
 
 /// [§10.12 SR6, SR8] That JSON text of the type `t`, with the `<JSON input
-/// clause>` `format`, is a character string's, of no ENCODING; `cited` is
+/// clause>` `format`, is a character string's, of no ENCODING. `cited` is
 /// the rule that makes it a string.
 ///
 /// # Errors
 ///
 /// SQLCODE -900 if `t` is a binary string type, whose encodings Turborel
-/// does not implement; -103 if it is of no string type, or ENCODING is
-/// written \[SR8\].
+/// does not implement. SQLCODE -103 if it is of no string type, or if
+/// ENCODING is written \[SR8\].
 pub(crate) fn json_text(t: &DataType, format: Option<JsonFormat>, cited: &str) -> Result<()> {
     // [§10.12 SR5, SR6] A value of the JSON type, FORMAT JSON implicit.
     if let DataType::Json = t {
@@ -77,17 +78,18 @@ pub(crate) fn json_text(t: &DataType, format: Option<JsonFormat>, cited: &str) -
 
 /// [§10.12 SR3, SR6 to SR8] That `what`, a `<JSON input expression>` of
 /// type `t` and the `<JSON input clause>` `format`, is of a type it may
-/// be: FORMAT JSON, a character string's JSON text; else a character
-/// string, a number, a datetime, a truth value or an interval, which is
-/// kept or cast to a character string [§6.34 GR2d ii 1 F IV, §9.46 GR11b i
-/// 2].
+/// be. FORMAT JSON asks for a character string's JSON text. Else it is a
+/// character string, a number, a datetime, a truth value, an interval or
+/// JSON, which is kept or cast to a character string [§6.34 GR2d ii 1 F
+/// IV, §9.46 GR11b i 2].
 ///
 /// # Errors
 ///
-/// As `json_text` of FORMAT JSON; else SQLCODE -103 of a binary string
-/// \[SR7\], an array, a multiset or a row, which CAST takes to no
-/// character string \[SR3\]; -900 of a user-defined type, a reference or a
-/// type beyond the standard, whose casts Turborel does not apply here.
+/// As `json_text` of FORMAT JSON. Else SQLCODE -103 of a binary string
+/// \[SR7\], or of an array, a multiset, a row or XML, which CAST takes to
+/// no character string \[SR3\]. SQLCODE -900 of a user-defined type, a
+/// reference or a type beyond the standard, whose casts Turborel does not
+/// apply here.
 pub(crate) fn input_type(t: &DataType, format: Option<JsonFormat>, what: &str) -> Result<()> {
     if format.is_some() {
         return json_text(t, format, &format!("[ISO/IEC 9075-2:2023 §10.12 SR6] {what} FORMAT JSON is of a string type"));
@@ -103,7 +105,7 @@ pub(crate) fn input_type(t: &DataType, format: Option<JsonFormat>, what: &str) -
         | DataType::Time { .. }
         | DataType::Timestamp { .. }
         | DataType::Interval(_)
-        // [§10.12 SR5] of the JSON type, FORMAT JSON implicit.
+        // [§10.12 SR5] Of the JSON type, FORMAT JSON implicit.
         | DataType::Json
         | DataType::Lob { kind: LobKind::Character, .. } => Ok(()),
         DataType::Binary { .. } | DataType::VarBinary { .. } | DataType::Lob { kind: LobKind::Binary, .. } => {

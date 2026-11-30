@@ -1,11 +1,11 @@
 //! [ISO/IEC 9075-2:2023 §9.18, §10.4] A `<routine invocation>` of a
-//! function of a schema, bound: its subject routine among the functions of
-//! its name (`invocation/candidates.rs`, Feature T341), then, of an
-//! SQL-invoked function of an SQL routine body (Feature T321), its
-//! arguments, each assigned to its parameter's declared type, and its body
-//! (`invocation/body.rs`); of a distinct type's, its cast
-//! (`binder/routines.rs`). Of none, the call is of a function registered
-//! (RULES.md D53, D74).
+//! function of a schema, bound. Its subject routine is chosen among the
+//! functions of its name (`invocation/candidates.rs`, Feature T341). Of an
+//! SQL-invoked function of an SQL routine body (Feature T321), each
+//! argument is assigned to its parameter's declared type and the body is
+//! bound (`invocation/body.rs`). Of a distinct type's function, its cast
+//! is bound (`binder/routines.rs`). Of none, the call is of a function
+//! registered (RULES.md D53, D74).
 //!
 //! What contains the invocation decides which functions it may invoke.
 //! One that possibly modifies SQL-data is in no query expression [§7.17
@@ -47,16 +47,17 @@ pub(super) use candidates::shown_types;
 /// of each parameter.
 type Arguments = (Vec<Expr>, Vec<(String, DataType)>);
 
-/// An argument bound, and its type: none of a `<dynamic parameter
-/// specification>` until its function is chosen [§20.7 SR xxx].
+/// Each argument bound, with its type. A `<dynamic parameter
+/// specification>` has none until its function is chosen [§20.7 GR5a
+/// xxx].
 pub(super) type Prebound = Vec<Option<(Expr, DataType)>>;
 
-/// What an invocation of a name is, of the functions of its schema.
+/// What an invocation of a name is among the functions of its schema.
 pub(super) enum Called {
     /// One of them, bound, and its result type.
     Done((Expr, DataType)),
-    /// None: a function registered may be, of the arguments bound if they
-    /// were (`Passed`).
+    /// None of them. A function registered may be, of the arguments bound
+    /// if they were (`Passed`).
     Pass(Passed),
 }
 
@@ -67,18 +68,19 @@ pub(super) struct Passed {
     /// The arguments, bound if they were.
     pub(super) bound: Option<Prebound>,
     /// Why no function of the schema of the name is invoked, if one is of
-    /// it: the error if no function registered is either.
+    /// it. It is the error if no function registered is invoked either.
     pub(super) refusal: Option<SqlError>,
 }
 
 impl Binder<'_> {
-    /// [ISO/IEC 9075-2:2023 §10.4, §9.18 SR10] The invocation of `name`, of
-    /// schema `schema` if written, with `args`, in `scope`, of a function of
-    /// the schema, else of the statement's default schema, the SQL-path
-    /// [SR10b] (ID047): an SQL-invoked function of an SQL routine body, or
-    /// one of a distinct type's, the subject routine among those of the
-    /// name (`candidates.rs`), bound with its result type. If none is,
-    /// what a function registered of the name is given.
+    /// [ISO/IEC 9075-2:2023 §10.4, §9.18 SR10] The invocation of `name`,
+    /// with `args`, in `scope`. Its functions are those of the schema
+    /// `schema` if written, else of the SQL-path [SR10b] (ID047)
+    /// (`routine_schemas`). The subject routine among them
+    /// (`candidates.rs`) is an SQL-invoked function of an SQL routine body
+    /// or a distinct type's function, and is bound with its result type.
+    /// If none is, the result holds what a function registered of the name
+    /// is given.
     ///
     /// # Errors
     ///
@@ -86,7 +88,7 @@ impl Binder<'_> {
     /// an argument cannot be stored in its parameter [SR10l iii], or what
     /// contains the invocation may not invoke the function; -104 if the
     /// statement's authorization identifier holds no EXECUTE on the
-    /// subject routine of a definition \[SR6\]; an argument's.
+    /// subject routine of a definition \[SR6\]; an argument's error.
     pub(super) fn invocation(&self, (schema, name): (Option<&str>, &str), args: &[ValueExpression], scope: Scope<'_>) -> Result<Called> {
         let path = self.routine_schemas(schema);
         // [§9.18 SR5e] A polymorphic table function of a generic table or
@@ -113,9 +115,10 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §9.18 SR10b; ISO/IEC 9075-4:2006 draft §8.1
-    /// SR4] The schemas a function named here is of: `schema`, if written;
-    /// else those of the SQL-path of the module of the routine whose body
-    /// this is, if of one; else the statement's default schema's alone.
+    /// SR4] The schemas a function named here is of. They are `schema`, if
+    /// written, else those of the SQL-path of the module of the routine
+    /// whose body this is, if of one, else the statement's default schema
+    /// alone.
     fn routine_schemas(&self, schema: Option<&str>) -> Vec<String> {
         match schema {
             Some(s) => vec![s.to_owned()],
@@ -125,9 +128,9 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §9.18, §10.4] The invocation of `desc`, an
-    /// SQL-invoked function of an SQL routine body, with `args`, those
-    /// but a `?` bound as `bound`: its arguments, its body and its result
-    /// type (Feature T321).
+    /// SQL-invoked function of an SQL routine body, with `args`, each but
+    /// a `?` bound as `bound`. It is bound to its arguments, its body and
+    /// its result type (Feature T321).
     fn sql_invocation(
         &self,
         desc: &SqlRoutineDesc,
@@ -144,7 +147,7 @@ impl Binder<'_> {
 
     /// [ISO/IEC 9075-2:2023 §9.18] The invocation of `desc`, an SQL-invoked
     /// function or method of an SQL routine body, of the arguments `args`,
-    /// bound and stored in its parameters: its body bound, as the subject
+    /// bound and stored in its parameters. Its body is bound as the subject
     /// routine of what invokes it [§4.35.2].
     ///
     /// # Errors
@@ -152,7 +155,7 @@ impl Binder<'_> {
     /// SQLCODE -103 if it is no function; its body's.
     pub(super) fn bound_invocation(&self, desc: &SqlRoutineDesc, args: Vec<Expr>) -> Result<Invocation> {
         let qn = &desc.name;
-        let result = desc.returns.clone().ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §9.18 SR10e] {qn} is no function")))?;
+        let result = desc.returns.clone().ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §9.18 SR5f] {qn} is no function")))?;
         let definition = definition_of(desc)?;
         let cx = super::Context { uses: None, selected: None, referencing: None, draws: false, invoked: self.invoked, ..self.context() };
         let (bound_body, _) = body::bind_body(cx, (desc, &definition), body::chain_of(self.invoked))?;
@@ -173,10 +176,10 @@ impl Binder<'_> {
         })
     }
 
-    /// [ISO/IEC 9075-2:2023 §9.18 SR10l iii, §20.7 SR xxx] The arguments
-    /// `args` of an invocation of `desc`, bound as `bound`, each but a `?`,
-    /// which takes its parameter's declared type; and the name and type of
-    /// each parameter.
+    /// [ISO/IEC 9075-2:2023 §9.18 SR10l iii, §20.7 GR5a xxx] The arguments
+    /// `args` of an invocation of `desc`, each bound as `bound`, and the
+    /// name and type of each parameter. A `?` takes its parameter's
+    /// declared type.
     ///
     /// # Errors
     ///
@@ -200,11 +203,11 @@ impl Binder<'_> {
         Ok((out, params))
     }
 
-    /// That what the invocation is bound for may invoke `desc`: one that
-    /// possibly modifies SQL-data only where the binder is hosting, at the
-    /// top level of a value Part 2 lets invoke one; in a
-    /// constraint, none that possibly reads SQL-data or is possibly
-    /// non-deterministic; in a generation expression, neither.
+    /// That what the invocation is bound for may invoke `desc`. A function
+    /// that possibly modifies SQL-data is invoked only where the binder is
+    /// hosting, at the top level of a value Part 2 lets invoke one. A
+    /// constraint invokes none that possibly reads SQL-data or is possibly
+    /// non-deterministic, and a generation expression neither.
     ///
     /// # Errors
     ///
@@ -234,7 +237,7 @@ impl Binder<'_> {
     /// function `name`, which `ScalarFunction::deterministic` says is
     /// `deterministic` or not (RULES.md D133). A CHECK, an assertion, a
     /// generation expression and a key part of an index call none that is
-    /// not, as they invoke no such SQL-invoked function
+    /// not deterministic, as they invoke no such SQL-invoked function
     /// (`constraint_permits`, `generation_permits`) [ISO/IEC 9075-2:2023
     /// §11.9 SR5, CR2, §11.4 SR10d, §9.16 SR1am].
     ///
@@ -256,7 +259,8 @@ impl Binder<'_> {
     }
 
     /// `bind` run with `hosting` saying whether what it binds may invoke a
-    /// function that possibly modifies SQL-data; as it was after.
+    /// function that possibly modifies SQL-data. Then `hosting` is as it
+    /// was.
     pub(super) fn hosting<T>(&self, hosting: bool, bind: impl FnOnce() -> T) -> T {
         let before = self.hosting.replace(hosting);
         let bound = bind();
@@ -266,10 +270,11 @@ impl Binder<'_> {
 }
 
 /// [ISO/IEC 9075-2:2023 §11.9 CR2, CR3] That a CHECK or an assertion may
-/// invoke `desc`: not possibly non-deterministic [§9.16 SR1am], as
+/// invoke `desc`. It is not possibly non-deterministic [§9.16 SR1am], as
 /// Feature F672 is not claimed, nor possibly reading SQL-data, as Feature
-/// F673 is not. \[DESIGN\] An assertion refuses such a function too: the
-/// tables it reads are none whose changes evaluate the constraint.
+/// F673 is not. \[DESIGN\] An assertion refuses such a function too,
+/// because the tables it reads are none whose changes evaluate the
+/// constraint.
 ///
 /// # Errors
 ///
@@ -288,8 +293,8 @@ pub(super) fn constraint_permits(desc: &SqlRoutineDesc) -> Result<()> {
 }
 
 /// [ISO/IEC 9075-2:2023 §11.4 SR10d, SR10e] That a generation expression
-/// may invoke `desc`: not possibly non-deterministic [§9.16 SR1am], nor
-/// possibly reading SQL-data.
+/// may invoke `desc`, which is neither possibly non-deterministic [§9.16
+/// SR1am] nor possibly reading SQL-data.
 ///
 /// # Errors
 ///

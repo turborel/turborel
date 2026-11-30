@@ -18,12 +18,13 @@
 //! ```
 //!
 //! VECTOR_IDX's string is a list of `<vector index parameter>`s by commas,
-//! as CREATE VECTOR INDEX's PARAMETERS takes (`vector_index.rs`): TYPE
-//! names the vector part's method, HYBRID.VECTOR_METHOD; DISTANCE its
-//! METRIC; WITH TARGET ACCURACY, TARGET ACCURACY and QUANTIZATION their
-//! options; each other its own, of the method's group. TEXT_IDX's is a
-//! list of words and values, each an option of the group FULLTEXT, as
-//! `LANGUAGE english` sets FULLTEXT.LANGUAGE.
+//! as CREATE VECTOR INDEX's PARAMETERS takes (`vector_index.rs`). TYPE
+//! names the vector part's method, HYBRID.VECTOR_METHOD. DISTANCE sets its
+//! METRIC, and WITH TARGET ACCURACY, TARGET ACCURACY and QUANTIZATION set
+//! their options. Each other parameter sets its own option of the method's
+//! group. TEXT_IDX's string is a list of words and values. Each sets an
+//! option of the group FULLTEXT, as `LANGUAGE english` sets
+//! FULLTEXT.LANGUAGE.
 //!
 //! MODEL names the embedding model of an index that embeds its one text
 //! column itself, HYBRID.MODEL (`db/index_statements/hybrid_embedded.rs`).
@@ -64,7 +65,7 @@ mod words {
     pub const ACCURACIES: [&str; 2] = ["WITH TARGET ACCURACY", "TARGET ACCURACY"];
 }
 
-/// What VECTOR_IDX gave: the vector part's method, and its parameters.
+/// What VECTOR_IDX gave, the vector part's method and its parameters.
 #[derive(Default)]
 struct Vectors {
     method: Option<&'static str>,
@@ -135,7 +136,7 @@ impl Parser {
         Ok(SqlStatement::Index(IndexStatement::Create { name, table, columns, expressions: Vec::new(), storage }))
     }
 
-    /// ( `<hybrid parameter>` ... ), after PARAMETERS: the options they set.
+    /// ( `<hybrid parameter>` ... ), after PARAMETERS, and the options they set.
     fn hybrid_parameters(&mut self) -> Result<Vec<TableOptionValue>> {
         self.expect_delim(delim::LEFT_PAREN)?;
         let mut options = Vec::new();
@@ -175,12 +176,11 @@ impl Parser {
         while !matches!(self.peek(), Tok::End | Tok::Delimiter(delim::COMMA | delim::RIGHT_PAREN)) {
             self.advance();
         }
-        let at = start;
-        Spec::parse(&self.text_from(start)).map(|spec| spec.written()).map_err(|e| SqlError { pos: Some(at), ..e })
+        Spec::parse(&self.text_from(start)).map(|spec| spec.written()).map_err(|e| SqlError { pos: Some(start), ..e })
     }
 
-    /// The parameters of a VECTOR_IDX or TEXT_IDX string, read whole: each
-    /// its words and value.
+    /// The parameters of a VECTOR_IDX or TEXT_IDX string, read whole, each
+    /// as its words and value.
     fn parameter_list(&mut self) -> Result<Vec<(String, OptionValue)>> {
         let mut given = Vec::new();
         while !matches!(self.peek(), Tok::End) {
@@ -229,8 +229,8 @@ fn vector_parameters(text: &str, at: usize) -> Result<Vec<TableOptionValue>> {
     Ok(std::iter::once(chosen).chain(given).collect())
 }
 
-/// The options TEXT_IDX's string `text`, given at `at`, sets: each of the
-/// group FULLTEXT.
+/// The options TEXT_IDX's string `text`, given at `at`, sets. Each is of
+/// the group FULLTEXT.
 fn text_parameters(text: &str, at: usize) -> Result<Vec<TableOptionValue>> {
     let named = |word: &str| format!("{}.{}", FULLTEXT_METHOD.to_ascii_uppercase(), word.to_ascii_uppercase().replace(' ', "_"));
     Ok(parameters_of(text, at)?.into_iter().map(|(word, value)| TableOptionValue { name: named(&word), at, value: Some(value) }).collect())

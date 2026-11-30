@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-2:2023 §10.6] The `<specific routine designator>` DROP,
 //! GRANT, REVOKE and the definitions of casts, orderings and transforms
-//! name a routine by: SPECIFIC and its `<specific name>`, or its name,
+//! name a routine by. It is SPECIFIC and its `<specific name>`, or its name,
 //! perhaps its `<data type list>`, and of a method its kind and FOR its
 //! type. ROUTINE, FUNCTION, METHOD and the kinds of a method are no key
 //! words of SQL-92, so each is read as an identifier.
@@ -37,8 +37,8 @@ fn begins_routine_type(tok: &Tok) -> bool {
 
 impl Parser {
     /// Whether a `<specific routine designator>` begins here (`object` of
-    /// a GRANT, REVOKE or DROP): a `<routine type>`, perhaps after
-    /// SPECIFIC; a kind of a method only before METHOD.
+    /// a GRANT, REVOKE or DROP). It does at a `<routine type>`, perhaps
+    /// after SPECIFIC, and at a kind of a method only before METHOD.
     pub(in crate::parser) fn next_is_routine_designator(&self) -> bool {
         let first = usize::from(self.is_word(SPECIFIC));
         let kind = matches!(self.peek_at(first), Tok::Identifier(w) if w == INSTANCE || w == STATIC || w == CONSTRUCTOR);
@@ -100,8 +100,8 @@ impl Parser {
         Err(self.syntax("expected ROUTINE, FUNCTION, PROCEDURE or METHOD"))
     }
 
-    /// \[INSTANCE | STATIC | CONSTRUCTOR\], read if written: INSTANCE if
-    /// none is [ISO/IEC 9075-2:2023 §10.6 SR2, §11.51 SR9b i].
+    /// \[INSTANCE | STATIC | CONSTRUCTOR\], read if written. It is INSTANCE
+    /// if none is [ISO/IEC 9075-2:2023 §10.6 SR2, §11.51 SR9b i].
     pub(in crate::parser) fn method_kind(&mut self) -> MethodKind {
         if self.accept_word(STATIC) {
             MethodKind::Static

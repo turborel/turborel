@@ -60,7 +60,7 @@ fn tags_turn_away_a_probe_of_no_bit() {
 /// two at least, a power of two, every row found by its hash.
 #[test]
 fn a_table_has_two_slots_a_row() {
-    let hashes: Vec<u64> = (0..1_000_u64).map(crate::hash::murmur::fmix64).collect();
+    let hashes: Vec<u64> = (0..1_000_u64).map(|k| crate::hash::xxhash::Words::new(0).hash(k)).collect();
     let table = JoinTable::of(&hashes, &vec![false; hashes.len()]);
     let slots = table.parts[0].directory.len() - 1;
     assert!(slots.is_power_of_two() && slots >= 2_000);

@@ -1,10 +1,10 @@
-//! \[DESIGN\] A family of types built in, each a kind of type beyond the
-//! standard (RULES.md D53), ordered by a type hierarchy as a structured
-//! type's subtypes are [ISO/IEC 9075-2:2023 §4.9.5] (RULES.md
-//! D120): SQL/MM Spatial's 27 geometry types [ISO/IEC
-//! 13249-3:2016 (DIS, SC32 N2593) §4.2]. Its values are of one payload,
-//! which says their most specific type; a value of a type is a value of
-//! each of its supertypes.
+//! \[DESIGN\] A built-in family of types, each a kind of type beyond the
+//! standard (RULES.md D53). The family is ordered by a type hierarchy, as a
+//! structured type's subtypes are [ISO/IEC 9075-2:2023 §4.9.5] (RULES.md
+//! D120). SQL/MM Spatial's 27 geometry types are one [ISO/IEC 13249-3:2016
+//! (DIS, SC32 N2593) §4.2]. Its values are of one payload, which says their
+//! most specific type. A value of a type is a value of each of its
+//! supertypes.
 
 use std::fmt;
 
@@ -22,15 +22,15 @@ pub trait Family: Send + Sync + fmt::Debug {
     /// The most specific type of `v`, a value of the family.
     fn most_specific(&self, v: &Value) -> Option<Kind>;
 
-    /// The direct supertype of `kind`, none of the family's root.
+    /// The direct supertype of `kind`, or none of the family's root.
     fn supertype(&self, kind: &dyn SqlType) -> Option<Kind>;
 
     /// Whether `kind` is instantiable [ISO/IEC 9075-2:2023 §11.51 SR8].
     fn instantiable(&self, kind: &dyn SqlType) -> bool;
 
     /// [ISO/IEC 9075-2:2023 §11.65] The name of the function the family
-    /// is ordered by: EQUALS ONLY BY RELATIVE, `f(x, y)` 0 of values
-    /// equal.
+    /// is ordered by, as EQUALS ONLY BY RELATIVE. `f(x, y)` is 0 of values
+    /// that are equal.
     fn relative_ordering(&self) -> &'static str;
 
     /// The kinds of the family, the root first.
@@ -45,8 +45,8 @@ pub fn family_of(t: &DataType) -> Option<(&'static dyn Family, &'static dyn SqlT
 }
 
 /// [ISO/IEC 9075-2:2023 §9.3 SR3g] The least common supertype of
-/// `types`, all of one family: of the parameters they share, none if they
-/// differ. None if one is of no family or of another.
+/// `types`, all of one family. It has the parameters they share, or none
+/// if they differ. None if one is of no family or of another.
 pub fn common_supertype(types: &[DataType]) -> Option<DataType> {
     let (family, first) = family_of(types.first()?)?;
     let kinds: Vec<&'static dyn SqlType> =
@@ -63,8 +63,9 @@ pub fn common_supertype(types: &[DataType]) -> Option<DataType> {
 }
 
 /// Whether a value of type `source` may be assigned to a site of type
-/// `target`, both of one family: `source` is `target` or a subtype of it
-/// [ISO/IEC 9075-2:2023 §9.2 SR3]. None if either is of no family.
+/// `target`, both of one family. It may if `source` is `target` or a
+/// subtype of it [ISO/IEC 9075-2:2023 §9.2 SR3]. None if either is of no
+/// family.
 pub fn assignable(target: &DataType, source: &DataType) -> Option<bool> {
     let ((f, to), (g, from)) = (family_of(target)?, family_of(source)?);
     Some(std::ptr::addr_eq(f, g) && f.is_subtype(from, to))

@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §11.60, §7.6, §10.4, §20.16] The syntax of
-//! polymorphic table functions (Feature B200): a `<generic table parameter
-//! type>` or `<descriptor parameter type>`, a `<returns table type>` and a
-//! `<polymorphic table function body>` of their definitions; and their
-//! invocation in a `<PTF derived table>`, its `<table argument>`s,
+//! polymorphic table functions (Feature B200). Their definitions have a
+//! `<generic table parameter type>` or `<descriptor parameter type>`, a
+//! `<returns table type>` and a `<polymorphic table function body>`. Their
+//! invocation is in a `<PTF derived table>`, with its `<table argument>`s,
 //! `<descriptor argument>`s and `<co-partition clause>`.
 //!
 //! PASS, THROUGH, SEMANTICS, PRUNE, KEEP, EMPTY, FINISH, PRIVATE, START,
@@ -48,8 +48,8 @@ const DATA: &str = "DATA";
 /// Of `<generic table pruning>`.
 const EMPTY: &str = "EMPTY";
 
-/// A `<returns table type>`: its `<table function column list>`, if
-/// written, and whether ONLY PASS THROUGH.
+/// A `<returns table type>`. It holds its `<table function column list>`,
+/// if written, and whether ONLY PASS THROUGH.
 pub(super) type ReturnsTable = (Option<Vec<(String, TypeName, usize)>>, bool);
 
 /// Whether one of `parameters` is a generic table parameter.
@@ -65,10 +65,10 @@ fn private_refused(at: usize, what: &str) -> SqlError {
 
 impl Parser {
     /// [ISO/IEC 9075-2:2023 §11.60 SR4, SR7a] The `<returns table type>`
-    /// `table`, if written, of a routine of `parameters`: that of a
-    /// polymorphic table function, none of a monomorphic table function
-    /// [SR4b], which Feature T326 makes; and no routine but a polymorphic
-    /// table function has a generic table or descriptor parameter.
+    /// `table`, if written, of a routine of `parameters`. It is that of a
+    /// polymorphic table function, and none of a monomorphic table function
+    /// [SR4b], which Feature T326 makes. No routine but a polymorphic table
+    /// function has a generic table or descriptor parameter.
     pub(super) fn polymorphic(&self, parameters: &[ParameterDeclaration], table: Option<ReturnsTable>) -> Result<Option<ReturnsTable>> {
         let generic = parameters.iter().find(|p| !matches!(p.data_type, ParameterType::Data(_)));
         match (table, generic) {
@@ -90,7 +90,8 @@ impl Parser {
 
     /// [ISO/IEC 9075-2:2023 §11.60 SR10a, SR10d] The `<polymorphic table
     /// function body>` next, of a function of the `<returns table type>`
-    /// `table`: no `<dispatch clause>` before it, and not omitted.
+    /// `table`. It has no `<dispatch clause>` before it, and is not
+    /// omitted.
     pub(super) fn polymorphic_body(&mut self, table: ReturnsTable) -> Result<PtfDefinition> {
         if self.is_word(STATIC) {
             return Err(self.rule("[ISO/IEC 9075-2:2023 §11.60 SR10a] a polymorphic table function has no <dispatch clause>"));
@@ -160,8 +161,9 @@ impl Parser {
     }
 
     /// [§11.60] `<returns table type>` ::= TABLE \[`<table function column
-    /// list>`\] | ONLY PASS THROUGH: the columns of the list, if written,
-    /// and whether ONLY PASS THROUGH, no two columns of one name [SR6a].
+    /// list>`\] | ONLY PASS THROUGH. It gives the columns of the list, if
+    /// written, and whether ONLY PASS THROUGH, no two columns of one name
+    /// [SR6a].
     ///
     /// # Errors
     ///
@@ -193,8 +195,8 @@ impl Parser {
         Ok((Some(columns), false))
     }
 
-    /// Whether a `<polymorphic table function body>` begins here: PRIVATE,
-    /// or DESCRIBE, START or FULFILL before WITH.
+    /// Whether a `<polymorphic table function body>` begins here. It does
+    /// at PRIVATE, or at DESCRIBE, START or FULFILL before WITH.
     pub(super) fn at_ptf_body(&self) -> bool {
         let component = self.is_kw(kw::DESCRIBE) || self.is_word(START) || self.is_word(FULFILL);
         self.is_word(PRIVATE) || (component && self.next_is_kw(kw::WITH))
@@ -252,8 +254,8 @@ impl Parser {
         Ok(list)
     }
 
-    /// One private `<SQL parameter declaration>`: no `<parameter mode>`,
-    /// `<locator indication>`, RESULT, ROW type, generic table or
+    /// One private `<SQL parameter declaration>`. It has no `<parameter
+    /// mode>`, `<locator indication>`, RESULT, ROW type, generic table or
     /// descriptor type [SR10e i].
     fn private_parameter(&mut self) -> Result<PrivateParameter> {
         let at = self.here();

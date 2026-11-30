@@ -61,7 +61,7 @@ None.
 
 ## EXAMPLES
 
-A constraint is checked at commit. Each statement here completes.
+A constraint checked at commit. Each statement completes.
 
 ```sql
 CREATE TABLE ACCOUNTS (

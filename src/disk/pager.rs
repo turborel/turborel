@@ -1,22 +1,22 @@
-//! \[DESIGN\] The pager (RULES.md D30): one file of fixed-size pages, read
-//! and written in place by number, whose content may be of any length. What
-//! does not fit in its page the pager keeps in overflow pages, listed by
-//! extents (runs of consecutive pages) so it is read with few, large reads;
-//! the layer above only ever reads and writes whole contents. The pager
-//! allocates and frees pages (`free.rs`), using free pages before it grows
-//! the file and shrinking it when its last pages are free.
+//! \[DESIGN\] The pager (RULES.md D30). It keeps one file of fixed-size
+//! pages, read and written in place by number, whose content may be of any
+//! length. What does not fit in its page goes to overflow pages, listed by
+//! extents (runs of consecutive pages), so it is read with few, large
+//! reads. The layer above only ever reads and writes whole contents. The
+//! pager allocates and frees pages (`free.rs`). It uses free pages before
+//! it grows the file, and shrinks the file when its last pages are free.
 //!
 //! It knows nothing of what the pages hold, of caching (the buffer pool,
-//! above it), or of logging: two writers of one page are coordinated above
-//! it, and torn pages are kept out above it: the database's data file is
-//! opened on a shadow file system (`shadow.rs`), which changes the file
-//! only by a commit, made again whole after a crash. The free list on disk
-//! is the one of the last `sync`; pages allocated or freed since are, after
-//! a crash, as they were then, and the layers above keep the pages that
-//! refer to them consistent with that.
+//! above it), or of logging. Two writers of one page are kept apart above
+//! it. Torn pages are kept out above it too, because the database's data
+//! file is opened on a shadow file system (`shadow.rs`). That changes the
+//! file only by a commit, made again whole after a crash. The free list on
+//! disk is the one of the last `sync`. After a crash, pages allocated or
+//! freed since are as they were then, and the layers above keep the pages
+//! that refer to them consistent with that.
 //!
-//! Every page ends with its number and a digest of its body and number:
-//! this catches torn and corrupted pages and writes that landed in the
+//! Every page ends with its number and a digest of its body and number.
+//! This catches torn and corrupted pages and writes that landed in the
 //! wrong place. The format is in `format.rs`.
 
 mod ahead;
@@ -47,22 +47,25 @@ use named::{Keyed, Named};
 use super::encoding::{Encoding, LivePipeline, Pipeline};
 use super::io::{DiskFile, Durability, FileSystem, OpenMode, begin_file};
 use crate::error::{Code, Result, SqlError};
-use crate::hash::{HashFunction, HashId};
+use crate::hash::HashFunction;
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] The smallest page size: a modern disk sector, and room in the
-/// header page for the two meta slots in sectors of their own.
+/// \[DESIGN\] The smallest page size, a modern disk sector. The header's
+/// fields and its two meta slots take a sector each, so before page 0
+/// there are three pages of this size, two of 8 KiB, and one of a larger
+/// page (`format.rs`).
 pub const MIN_PAGE_SIZE: u32 = 4096;
 /// \[DESIGN\] The largest page size, past which a page is more than any
 /// structure reads at once.
 pub const MAX_PAGE_SIZE: u32 = 64 * 1024;
 /// \[DESIGN\] The default page size.
 pub const DEFAULT_PAGE_SIZE: u32 = 8 * 1024;
-/// \[DESIGN\] Pages zeroed per write when pages are freed: large writes,
-/// with a bounded buffer.
+/// \[DESIGN\] Pages zeroed per write when pages are freed, so the writes
+/// are large and the buffer bounded.
 const ZERO_CHUNK_PAGES: u64 = 128;
 
-/// A page's number: page `n` is the `n + 1`-th page-sized slot of the file.
+/// A page's number. Page `n` is the `n + 1`-th page-sized slot past the
+/// file's header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PageId(pub u64);
 
@@ -82,8 +85,8 @@ pub struct PagerRecovery {
     pub pages: u64,
     /// Of those, free.
     pub free: u64,
-    /// Bytes of a partial page at the end, cut off: an extension a crash
-    /// interrupted.
+    /// Bytes of a partial page at the end, cut off. They are an extension
+    /// a crash interrupted.
     pub cut: u64,
 }
 
@@ -92,7 +95,8 @@ pub struct PagerRecovery {
 pub struct PagerCounts {
     /// Pages read with `read`.
     pub reads: u64,
-    /// Of those, never written: new, with no content.
+    /// Of those, the pages never written, which are new and hold no
+    /// content.
     pub new_reads: u64,
     /// Of those, whose content overflowed.
     pub overflow_reads: u64,
@@ -102,7 +106,7 @@ pub struct PagerCounts {
     pub overflow_pages_written: u64,
     /// Content bytes written with `write`.
     pub content_bytes: u64,
-    /// Bytes they took once encoded: with compression, fewer.
+    /// Bytes they took once encoded, fewer with compression.
     pub stored_bytes: u64,
     /// Syncs.
     pub syncs: u64,
@@ -139,9 +143,9 @@ struct SyncState {
     trunk: Vec<Extent>,
 }
 
-/// \[DESIGN\] An open pager file. It may be shared between threads: reads
-/// and writes of different pages run at once; those of one page are for the
-/// caller to keep apart.
+/// \[DESIGN\] An open pager file. It may be shared between threads. Reads
+/// and writes of different pages run at once, and the caller keeps those of
+/// one page apart.
 pub struct Pager {
     file: Box<dyn DiskFile>,
     path: PathBuf,
@@ -150,8 +154,8 @@ pub struct Pager {
     hash: Keyed,
     /// The encodings each page's content passes through (`live.rs`).
     pipeline: Encoded,
-    /// The formats its header names: those every page is in, or was
-    /// written before (`formats.rs`).
+    /// The formats its header names. Every page is in them, or was written
+    /// before they changed (`formats.rs`).
     settled: Mutex<Formats>,
     /// Whether the header was settled since the meta slot was last
     /// written, so the next sync writes the slot again, keyed anew.
@@ -161,7 +165,7 @@ pub struct Pager {
     /// The pages in use, as the free list says, read with no lock
     /// (`in_use.rs`).
     in_use: in_use::InUse,
-    /// Pages written to the file: past them a page reads as new.
+    /// Pages written to the file. A page past them reads as new.
     on_file: AtomicU64,
     sync_state: Mutex<SyncState>,
     /// Signalled when a sync ends.
@@ -185,12 +189,12 @@ impl Pager {
         Pager::made(fs, path, hash, (pipeline, page_size), true)
     }
 
-    /// \[DESIGN\] As `create`, its creation not made durable: a scratch
-    /// file, as a spill area's is, that nothing reads once its maker is
-    /// gone, and that a crash leaves among the temporary files cleared as
+    /// \[DESIGN\] As `create`, but its creation is not made durable. It is
+    /// a scratch file, as a spill area's is. Nothing reads it once its maker
+    /// is gone, and a crash leaves it among the temporary files cleared as
     /// the database opens. Its pages pass through the pipeline `pipeline`
-    /// holds as each is written (RULES.md D48); its header names the one
-    /// it holds now.
+    /// holds as each is written (RULES.md D48). Its header names the one it
+    /// holds now.
     ///
     /// # Errors
     ///
@@ -231,16 +235,15 @@ impl Pager {
     }
 
     /// Opens the pager file at `path`, whose hash function must be among
-    /// `hashes` and whose encodings among `encodings`. The free list is that of the last `sync`; pages past the
-    /// pages it knew are free; a partial page at the end is cut off,
-    /// durably.
+    /// `hashes` and whose encodings among `encodings`. The free list is that
+    /// of the last `sync`. Pages past the pages it knew are free. A partial
+    /// page at the end is cut off, durably.
     ///
     /// # Errors
     ///
     /// SQLCODE -916 if it is not a pager file of this format, or its free
-    /// list is damaged; SQLCODE -910 if its hash function or one of its
-    /// encodings is not given;
-    /// SQLCODE -915 if it cannot be read or cut.
+    /// list is damaged. SQLCODE -910 if its hash function or one of its
+    /// encodings is not given. SQLCODE -915 if it cannot be read or cut.
     pub fn open(
         fs: &dyn FileSystem,
         path: &Path,
@@ -249,7 +252,7 @@ impl Pager {
     ) -> Result<(Pager, PagerRecovery)> {
         let file = fs.open(path, OpenMode::ReadWrite)?;
         let corrupt = |why: &str| SqlError::new(Code::Corrupt, format!("[DESIGN] {} is not a pager file: {why}", path.display()));
-        let mut header = vec![0; usize::try_from(MIN_PAGE_SIZE).unwrap_or_default()];
+        let mut header = vec![0; format::HEADER_BYTES];
         file.read_exact_at(&mut header, 0).map_err(|_| corrupt("it is too short"))?;
         let format::Header { hash, page_size, encodings: ids, key } = format::read_header(&header, hashes, path)?;
         let pipeline = Pipeline::resolve(&ids, encodings, path)?;
@@ -261,9 +264,10 @@ impl Pager {
             .max_by_key(|m| m.sequence)
             .ok_or_else(|| corrupt("neither meta slot is whole"))?;
         let page = u64::try_from(size).unwrap_or(u64::MAX);
+        let first = u64::try_from(format::header_len(size)).unwrap_or(u64::MAX);
         let bytes = file.size()?;
-        let on_file = bytes.checked_div(page).unwrap_or_default().saturating_sub(1);
-        let whole = on_file.saturating_add(1).saturating_mul(page);
+        let on_file = bytes.saturating_sub(first).checked_div(page).unwrap_or_default();
+        let whole = on_file.saturating_mul(page).saturating_add(first);
         let cut = bytes.saturating_sub(whole);
         if cut > 0 {
             file.set_size(whole)?;
@@ -338,9 +342,10 @@ impl Pager {
         self.page_size
     }
 
-    /// The most content a page holds without overflow pages: its body,
-    /// less the room its pipeline's encodings may add (`Encoding::overhead`),
-    /// so content of this length, encoded, still fits.
+    /// The most content a page holds without overflow pages. It is the
+    /// page's body less the room its pipeline's encodings may add
+    /// (`Encoding::overhead`), so content of this length, encoded, still
+    /// fits.
     pub fn inline_capacity(&self) -> usize {
         self.body_size().saturating_sub(format::DATA_HEADER).saturating_sub(self.pipeline.overhead())
     }
@@ -355,14 +360,9 @@ impl Pager {
         lock_builtin(&self.free).free_pages()
     }
 
-    /// The id of the hash function that checksums the pages.
-    pub fn hash_id(&self) -> HashId {
-        self.hash.current().id()
-    }
-
     /// \[DESIGN\] Pages are written through `pipeline` from now on
-    /// (RULES.md D48): each names the one it was written through, and is
-    /// read by it. A scratch file's is its source's, not set here.
+    /// (RULES.md D48). Each page names the one it was written through, and
+    /// is read by it. A scratch file's is its source's, not set here.
     ///
     /// # Errors
     ///
@@ -372,9 +372,9 @@ impl Pager {
     }
 
     /// \[DESIGN\] Pages are checksummed with `hash` from now on (RULES.md
-    /// D48): the file's function keyed by another key, which each page's
-    /// trailer names; a page written before is verified with the key it
-    /// names (`HashFunction::keyed_by`).
+    /// D48). It is the file's function keyed by another key, which each
+    /// page's trailer names. A page written before is verified with the key
+    /// it names (`HashFunction::keyed_by`).
     ///
     /// # Errors
     ///
@@ -402,10 +402,11 @@ impl Pager {
 }
 
 impl Pager {
-    /// Allocates `count` pages for the layer above: free pages where there
-    /// are, consecutive where it can, new ones at the end otherwise. They
-    /// read as new, with no content, until written; so they are known to
-    /// have no overflow pages, a free page's freed and the page zeroed.
+    /// Allocates `count` pages for the layer above. It takes free pages
+    /// where there are some, consecutive where it can, and new ones at the
+    /// end otherwise. They read as new, with no content, until written. So
+    /// they are known to have no overflow pages, because a page freed had
+    /// its overflow freed with it and was zeroed.
     pub fn allocate(&self, count: u64) -> Vec<Extent> {
         let extents = self.allocated(count);
         for e in &extents {
@@ -416,13 +417,13 @@ impl Pager {
 
     /// Frees the pages of `extents`, and any overflow pages of their
     /// content. A page that can no longer be read keeps its overflow pages
-    /// in use, which is safe: they are only lost space.
+    /// in use. That is safe, because they are only lost space.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if a page is past the end of the file, already free, or
-    /// one of the pager's own (overflow, directory or free-list pages);
-    /// nothing is freed then. SQLCODE -915 if a freed page cannot be zeroed.
+    /// one of the pager's own (overflow, directory or free-list pages).
+    /// Nothing is freed then. SQLCODE -915 if a freed page cannot be zeroed.
     pub fn free(&self, extents: &[Extent]) -> Result<()> {
         lock_builtin(&self.free).check(extents).map_err(|why| SqlError::new(Code::Api, format!("[DESIGN] cannot free: {why}")))?;
         let mut all = extents.to_vec();
@@ -433,7 +434,7 @@ impl Pager {
                     continue;
                 }
                 // A page that can no longer be read is freed without its
-                // overflow pages, if any: lost space, not damage.
+                // overflow pages, if any. They are lost space, not damage.
                 let Ok(Some(body)) = self.read_body(id) else { continue };
                 self.check_data(PageId(id), &body)?;
                 all.extend(self.overflow_pages(&body).unwrap_or_default());
@@ -446,7 +447,7 @@ impl Pager {
     }
 
     /// Zeroes the pages of `extents`, one write per extent, and returns them
-    /// to the free list. Zeroed, a page reused later reads as new: nothing
+    /// to the free list. Zeroed, a page reused later reads as new. Nothing
     /// it held before, such as references to overflow pages since given to
     /// other pages, can be followed, and freed content does not linger.
     fn release(&self, extents: &[Extent]) -> Result<()> {
@@ -462,8 +463,9 @@ impl Pager {
         Ok(())
     }
 
-    /// Zeroes the pages of `e` that are on file, `ZERO_CHUNK_PAGES` per write,
-    /// no more zeros made than they need: a spilled run frees one at a time.
+    /// Zeroes the pages of `e` that are on file, `ZERO_CHUNK_PAGES` per
+    /// write. It makes no more zeros than they need, because a spilled run
+    /// frees one page at a time.
     fn zero(&self, e: Extent) -> Result<()> {
         let end = e.start.0.saturating_add(e.count).min(self.on_file.load(Ordering::Acquire));
         let mut at = e.start.0;
@@ -477,15 +479,15 @@ impl Pager {
     }
 
     /// Reads the content of page `id` into `content`, replacing what it
-    /// held: from the page, and from its overflow pages if it has any,
-    /// decoded by the file's pipeline. A
-    /// page never written has no content.
+    /// held. The content comes from the page, and from its overflow pages if
+    /// it has any, decoded by the file's pipeline. A page never written has
+    /// no content.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if the page is not allocated, or is one of the pager's
-    /// own; SQLCODE -916 if a page fails its checksum, holds another page's
-    /// number, or is malformed; SQLCODE -915 if the file cannot be read.
+    /// own. SQLCODE -916 if a page fails its checksum, holds another page's
+    /// number, or is malformed. SQLCODE -915 if the file cannot be read.
     pub fn read(&self, id: PageId, content: &mut Vec<u8>) -> Result<()> {
         self.check_in_use(id)?;
         add(&self.counters.reads, 1);
@@ -497,8 +499,8 @@ impl Pager {
         };
         self.check_data(id, &body)?;
         let header = format::data_header(&body).ok_or_else(|| self.damaged("a data page is malformed"))?;
-        // Known without reading anything else: no overflow, or only what it
-        // lists itself.
+        // With no directory its overflow is known without reading anything
+        // else. It is none, or only what the page lists itself.
         if header.directory == NONE {
             self.known.set(id.0, &header.extents);
         }
@@ -512,19 +514,20 @@ impl Pager {
     }
 
     /// Writes `content`, of any length, as the content of page `id`, in
-    /// place, encoded by the file's pipeline: what does not fit goes to
-    /// overflow pages, allocated here, and
-    /// the page's old overflow pages are freed. Durable after `sync`.
+    /// place, encoded by the file's pipeline. What does not fit goes to
+    /// overflow pages allocated here, and the page's old overflow pages are
+    /// freed. It is durable after `sync`.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if the page is not allocated, or is one of the pager's
-    /// own; SQLCODE -915 if a write fails; the page is then as it was, or
+    /// own. SQLCODE -915 if a write fails. The page is then as it was, or
     /// torn, and no new page stays allocated.
     pub fn write(&self, id: PageId, content: &[u8]) -> Result<()> {
         self.check_in_use(id)?;
-        // The old overflow pages, if the old page can be read: a torn page
-        // is being repaired, and its overflow pages, if any, stay in use.
+        // The old overflow pages, if the old page can be read. A page that
+        // cannot be read is torn and being repaired, so its overflow pages,
+        // if any, stay in use.
         let old = match self.known.of(id.0) {
             Some(known) => known,
             None => match self.read_body(id.0) {
@@ -540,10 +543,10 @@ impl Pager {
         let mut sealed = Vec::with_capacity(self.page_size);
         self.seal(id.0, &body, &mut sealed);
         if let Err(e) = self.write_run(id.0, &sealed) {
-            // Torn, perhaps: read before it is written again.
+            // It may be torn, so it is read before it is written again.
             self.known.forget(id.0);
             // Nothing refers to the new overflow pages. If they cannot be
-            // released they stay in use: lost space, not damage.
+            // released they stay in use, as lost space, not damage.
             let _ = self.release(&allocated);
             return Err(e);
         }

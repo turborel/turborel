@@ -1,4 +1,4 @@
-//! The simulator's one source of chance: SplitMix64 (G. Steele, D. Lea,
+//! The simulator's one source of chance, SplitMix64 (G. Steele, D. Lea,
 //! F. Flood, "Fast Splittable Pseudorandom Number Generators", OOPSLA
 //! 2014), from a seed, so a run is the same each time its seed is given.
 
@@ -6,11 +6,12 @@
 #[derive(Debug, Clone)]
 pub struct Rng(u64);
 
-/// SplitMix64's increment and multipliers.
-const GAMMA: u64 = 0x9E37_79B9_7F4A_7C15;
+/// SplitMix64's increment and multipliers. The increment also salts a
+/// seed that a second generator takes from the first's seed.
+pub(super) const GAMMA: u64 = 0x9E37_79B9_7F4A_7C15;
 const MIX1: u64 = 0xBF58_476D_1CE4_E5B9;
 const MIX2: u64 = 0x94D0_49BB_1331_11EB;
-/// Per mille: chances are counted in thousandths.
+/// Per mille, as chances are counted in thousandths.
 pub const PER_MILLE: u32 = 1000;
 
 impl Rng {

@@ -1,6 +1,6 @@
 //! \[DESIGN\] Reading a file log's records in order, segment after segment
-//! (`log/file.rs`): each record read into one buffer, which the iterator
-//! copies out for each record it yields, and `FileLog::read_at` takes, as it
+//! (`log/file.rs`). Each record is read into one buffer. The iterator copies
+//! it out for each record it yields. `FileLog::read_at` takes it, because it
 //! wants one record alone.
 
 use std::sync::Arc;
@@ -13,8 +13,11 @@ use crate::sync::lock_builtin;
 
 /// Reads a file log's records in order, segment after segment.
 pub(super) struct Reader<'a> {
+    /// The log read.
     log: &'a FileLog,
+    /// The position read next, or past it.
     at: Lsn,
+    /// The record last read.
     payload: Vec<u8>,
 }
 
@@ -24,8 +27,8 @@ impl<'a> Reader<'a> {
         Reader { log, at, payload: Vec::new() }
     }
 
-    /// Reads the next record into its buffer: where it is, if the log
-    /// holds one more.
+    /// Reads the next record into its buffer, and returns where it is, if
+    /// the log holds one more.
     pub(super) fn step(&mut self) -> Option<Result<Lsn>> {
         loop {
             let (number, id) = split(self.at);

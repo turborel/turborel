@@ -1,29 +1,31 @@
-//! \[DESIGN\] Diagnostics (RULES.md D40): what the database tells whoever runs
-//! it, as typed events rather than printed text, to a sink that is a
-//! plug-in (`Diagnostics`). By default events are dropped; a server gives
-//! a sink that writes them where its operators read them, and a test one
-//! that keeps them.
+//! \[DESIGN\] Diagnostics (RULES.md D40). They are what the database tells
+//! whoever runs it, as typed events rather than printed text, to a sink
+//! that is a plug-in (`Diagnostics`). By default events are dropped. A
+//! server gives a sink that writes them where its operators read them, and
+//! a test gives one that keeps them.
 //!
 //! Events are what an operator must know of the database's life and
-//! failures: opening and closing, checkpoints taken, and overdue while the
-//! log grows (RULES.md D25), changes of settings,
-//! plug-ins registered, users and the owner changed, the threads of
-//! background work started, stopped or failing (RULES.md D55), failures
-//! beyond a statement's own
-//! making (a damaged table, corrupt data, an I/O error, a commit that
-//! failed, memory refused), and statements slower than
-//! DIAGNOSTICS.SLOW_STATEMENT_MS. A failure of a statement's own SQL (a syntax
-//! error, a violated constraint, a conflict) is the client's, returned to
-//! it, and is no event. Events carry no row data, but for a slow
-//! statement's text, and no wall-clock time: the sink stamps them as it
-//! takes them. What is counted (I/O, pool hits) stays in
-//! counters, read when wanted.
+//! failures. They tell of opening and closing, of checkpoints taken, and of
+//! checkpoints overdue while the log grows (RULES.md D25). They tell of
+//! changes of settings, plug-ins registered, and users and the owner
+//! changed. They tell of the threads of background work started, stopped
+//! or failing (RULES.md D55). They tell of failures beyond a statement's
+//! own making, such as a damaged table, corrupt data, an I/O error, a
+//! commit that failed, or memory refused. And they tell of statements
+//! slower than DIAGNOSTICS.SLOW_STATEMENT_MS.
+//!
+//! A failure of a statement's own SQL, such as a syntax error, a violated
+//! constraint or a conflict, is the client's. It is returned to the client
+//! and is no event. Events carry no row data, but for a slow statement's
+//! text. They carry no wall-clock time, since the sink stamps them as it
+//! takes them. What is counted, such as I/O and pool hits, stays in
+//! counters that are read when wanted.
 //!
 //! A server tells what it does itself through the database it serves
-//! (`Database::tell`): where it listens, that it stops, connections it
-//! could not take, TLS and logins that failed. DIAGNOSTICS.LEVEL, the
-//! database's, says the least level told: events below it are dropped
-//! before any sink sees them.
+//! (`Database::tell`). It tells where it listens, that it stops, the
+//! connections it could not take, and the TLS handshakes and logins that
+//! failed. The database's DIAGNOSTICS.LEVEL is the least level told, and
+//! events below it are dropped before any sink sees them.
 
 use std::time::Duration;
 
@@ -39,7 +41,7 @@ pub enum Level {
     Error,
     /// Something went wrong, and was handled.
     Warning,
-    /// The database's life: opened, checkpointed, configured.
+    /// The database's life, as it is opened, checkpointed and configured.
     Info,
 }
 
@@ -109,29 +111,29 @@ pub enum Extension {
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub enum Event {
-    /// A database kept in a directory was opened: created, reopened, or
-    /// recovered after a crash, with what recovery did.
+    /// A database kept in a directory was opened. It was created, reopened,
+    /// or recovered after a crash, with what recovery did.
     Opened(Opened),
     /// A database kept in a directory was closed cleanly.
     Closed,
-    /// A checkpoint was taken: the number taken since the database opened,
-    /// and what it took (RULES.md D810).
+    /// A checkpoint was taken. It tells the number taken since the database
+    /// opened, and what it took (RULES.md D810).
     CheckpointTaken {
         /// The checkpoints taken since the database opened.
         taken: u64,
         /// How long its steps took, and the pages it wrote.
         took: CheckpointTook,
     },
-    /// The database's value of a setting was changed: set, or, for none,
-    /// back to its default.
+    /// The database's value of a setting was changed. It was set, or with
+    /// no value put back to its default.
     SettingChanged {
         /// The setting.
         name: String,
         /// Its new value, if it was set.
         value: Option<Value>,
     },
-    /// \[EXTENSION\] A user was created, given a new verifier, or dropped:
-    /// for an audit of who may connect.
+    /// \[EXTENSION\] A user was created, given a new verifier, or dropped.
+    /// It is for an audit of who may connect (RULES.md D43).
     UserChanged {
         /// The user's authorization identifier.
         name: String,
@@ -176,12 +178,13 @@ pub enum Event {
         /// What happened.
         change: ThreadChange,
     },
-    /// A statement whose work took DIAGNOSTICS.SLOW_STATEMENT_MS or longer: a
-    /// call, or a cursor's opening and fetches (`db/slow.rs`). Its text is
-    /// as its session gave it, values written in it included; none while
-    /// anything of the database is encrypted (RULES.md D56).
+    /// A statement whose work took DIAGNOSTICS.SLOW_STATEMENT_MS or longer.
+    /// The work is a call, or a cursor's opening and fetches (`db/slow.rs`).
+    /// Its text is as its session gave it, values written in it included.
+    /// There is no text while anything of the database is encrypted
+    /// (RULES.md D56, D1043).
     SlowStatement {
-        /// Who ran it: its session's authorization identifier.
+        /// Who ran it, as its session's authorization identifier.
         user: String,
         /// Its work, in milliseconds.
         millis: u64,
@@ -192,9 +195,9 @@ pub enum Event {
         trace: Option<String>,
     },
     /// \[DESIGN\] More of the database's files were opened again, in a
-    /// minute, than FILES.MAX_OPEN lets be open: the limit is too low for
-    /// its work, each file closed only to be opened again (RULES.md D56).
-    /// Told at most once a minute.
+    /// minute, than FILES.MAX_OPEN lets be open. So the limit is too low for
+    /// its work, and each file is closed only to be opened again (RULES.md
+    /// D56). Told at most once a minute.
     FilesReopened {
         /// The files opened again in the minute.
         reopened: u64,
@@ -215,37 +218,37 @@ pub enum Event {
     /// \[DESIGN\] Every file of the database is in the formats
     /// STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name, the sweep
     /// `turborel-rekey` done and a checkpoint taken after it (RULES.md
-    /// D48, `db/rekey.rs`): the keys and encodings named before may be
+    /// D48, `db/rekey.rs`). So the keys and encodings named before may be
     /// retired. Told once, until they change again.
     FormatsSettled {
         /// STORAGE.ENCODINGS.
         encodings: String,
-        /// The name of the key checksums are made with: STORAGE.CHECKSUM_KEY,
-        /// or the key the function was registered with; empty of a
-        /// function not keyed.
+        /// The name of the key checksums are made with. It is
+        /// STORAGE.CHECKSUM_KEY, or the key the function was registered
+        /// with, and empty for a function not keyed.
         checksum_key: String,
     },
     /// \[EXTENSION\] The database's replica, of a group keeping its log
-    /// (RULES.md D57), changed: what its consensus reports, and what its
-    /// transport does.
+    /// (RULES.md D57), changed. It tells what its consensus reports, and
+    /// what its transport does.
     Replica {
         /// What changed.
         change: ReplicaChange,
     },
     /// \[DESIGN\] A server began to take connections (RULES.md D42).
     Listening {
-        /// Where: each address, Unix socket's path or named pipe's name.
+        /// Each address, Unix socket's path or named pipe's name.
         addresses: Vec<String>,
     },
-    /// \[DESIGN\] A server was told to stop: it takes no connection, and
+    /// \[DESIGN\] A server was told to stop. It takes no connection, and
     /// lets each finish its statement until SERVER.SHUTDOWN_TIMEOUT_MS.
     Stopping {
         /// The connections it had.
         connections: u64,
     },
     /// \[DESIGN\] A server stopping went past SERVER.SHUTDOWN_TIMEOUT_MS, or
-    /// was told to stop again: the statements its sessions ran were
-    /// canceled, and its connections closed, their sessions rolled back.
+    /// was told to stop again. The statements its sessions ran were
+    /// canceled, its connections closed, and their sessions rolled back.
     StopHurried {
         /// The sessions whose statements were canceled.
         sessions: u64,
@@ -262,31 +265,31 @@ pub enum Event {
     /// \[DESIGN\] A client's TLS handshake failed, or did not end within
     /// SERVER.LOGIN_TIMEOUT_MS.
     TlsFailed {
-        /// Who: an address, or `local`.
+        /// Who, as an address or `local`.
         peer: String,
         /// Why.
         message: String,
     },
     /// \[DESIGN\] A server took its TLS certificate chain, key and client
-    /// authorities again, on SIGHUP or a change of their settings: the
+    /// authorities again, on SIGHUP or a change of their settings. The
     /// connections after are secured by them.
     TlsReloaded {
         /// The certificate chain's file.
         certificate: String,
     },
-    /// \[DESIGN\] A server could not take its TLS files again: it keeps
+    /// \[DESIGN\] A server could not take its TLS files again. It keeps
     /// those it had.
     TlsReloadFailed {
         /// Why.
         message: String,
     },
-    /// \[EXTENSION\] A client was refused as the user it named: for an
-    /// audit of who tried to connect (RULES.md D43). Never with what it
-    /// proved by.
+    /// \[EXTENSION\] A client was refused as the user it named. It is for an
+    /// audit of who tried to connect (RULES.md D43), and never carries what
+    /// the client proved by.
     LoginFailed {
         /// The authorization identifier it named.
         user: String,
-        /// Who: an address, or `local`.
+        /// Who, as an address or `local`.
         peer: String,
         /// The mechanism of authentication it asked for.
         mechanism: String,
@@ -304,8 +307,9 @@ pub enum Event {
 }
 
 /// \[EXTENSION\] What a replica of a group reports (`Event::Replica`,
-/// RULES.md D57): its consensus's view changes and refusals, its database
-/// serving or stopped, and its transport's links to the other members.
+/// RULES.md D57). It reports its consensus's view changes and refusals,
+/// its database serving or stopped, and its transport's links to the other
+/// members.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReplicaChange {
     /// The replica entered `view`, in which `primary` orders records.
@@ -320,9 +324,10 @@ pub enum ReplicaChange {
         /// The view.
         view: u64,
     },
-    /// The database stopped serving: deposed, and opened again in place.
+    /// The database stopped serving. It was deposed, and opened again in
+    /// place.
     Stopped,
-    /// A frame was refused, unread: malformed, or from no member.
+    /// A frame was refused unread, as malformed or from no member.
     FrameRefused {
         /// The member the transport says sent it.
         from: u32,
@@ -331,20 +336,20 @@ pub enum ReplicaChange {
     },
     /// A record was appended while the replica serves as no primary.
     AppendRefused,
-    /// The replica's journal held no state, lost or never written: it
-    /// recovers from the group before it takes part, and tells the view
-    /// it then enters.
+    /// The replica's journal held no state, lost or never written. It
+    /// recovers from the group before it takes part, and tells the view it
+    /// then enters.
     Recovering,
-    /// The replica recovered: normal in `view`, holding the log of its
-    /// primary `from`, or of its own database as the group's one member.
+    /// The replica recovered. It is normal in `view`, and holds the log of
+    /// its primary `from`, or of its own database as the group's one member.
     Recovered {
         /// The view.
         view: u64,
         /// The member whose log it holds.
         from: u32,
     },
-    /// The replica entered `epoch`, whose members are `members`: as it
-    /// opens, and at each reconfiguration committed.
+    /// The replica entered `epoch`, whose members are `members`. It enters
+    /// one as it opens, and at each reconfiguration committed.
     EpochEntered {
         /// The epoch.
         epoch: u64,
@@ -352,24 +357,24 @@ pub enum ReplicaChange {
         members: String,
     },
     /// The replica is no member of the epoch entered, and the new members
-    /// hold the state: it takes no further part, its database serving
+    /// hold the state. It takes no further part, and its database serves
     /// nothing until the server is stopped.
     Removed,
-    /// The transport's link to a member is up: frames reach it.
+    /// The transport's link to a member is up, so frames reach it.
     Connected {
         /// The member.
         member: u32,
     },
-    /// The transport's link to a member went down, or could not be made;
-    /// tried again.
+    /// The transport's link to a member went down, or could not be made.
+    /// It is tried again.
     Disconnected {
         /// The member.
         member: u32,
         /// Why.
         why: String,
     },
-    /// A connection to the transport's listener was not taken: its TLS
-    /// failed, it began with no hello, or named no other member.
+    /// A connection to the transport's listener was not taken. Its TLS
+    /// failed, it began with no hello, or it named no other member.
     ConnectionRefused {
         /// Where it came from.
         peer: String,
@@ -386,20 +391,20 @@ pub enum ReplicaChange {
 }
 
 /// \[DESIGN\] What a checkpoint took (`Event::CheckpointTaken`, RULES.md
-/// D810), in microseconds: whole, and the steps writers feel.
+/// D810), in microseconds. It tells the whole, and the steps writers feel.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct CheckpointTook {
     /// From asked to taken.
     pub micros: u64,
-    /// Writers held: from the gate asked shut to opened again, the
-    /// engines' capture inside it (steps 1 and 2).
+    /// Writers held, from the gate asked shut to opened again. The engines'
+    /// capture is inside it (steps 1 and 2).
     pub shut_micros: u64,
     /// The checkpoint record logged and synced (step 4).
     pub sync_micros: u64,
     /// The captures made durable, the image recorded, the log truncated
     /// (steps 5 to 7).
     pub finish_micros: u64,
-    /// Pages written to the tables file while it was taken: written back,
+    /// Pages written to the tables file while it was taken, written back
     /// or captured.
     pub pages: u64,
 }
@@ -407,14 +412,15 @@ pub struct CheckpointTook {
 /// \[DESIGN\] Why checkpoints let the log grow (`Event::CheckpointOverdue`).
 #[derive(Debug, Clone)]
 pub enum Overdue {
-    /// Each is refused, with this error: a damaged table (RULES.md D19), a
-    /// failed sync of the log (D25), or a failure of its own.
+    /// Each is refused with this error. It is a damaged table (RULES.md
+    /// D19), a failed sync of the log (D25), or a failure of its own.
     Refused(SqlError),
     /// They are taken, but an open transaction keeps the log from its
     /// first record, logged this long ago.
     Transaction(Duration),
-    /// None is taken: JOBS.POLICY, as it is, leaves them to the program
-    /// (MANUAL) or to none (PAUSED), or, AUTOMATIC, its thread is behind.
+    /// None is taken. JOBS.POLICY, as it is, leaves them to the program
+    /// (MANUAL) or to none (PAUSED). Or it is AUTOMATIC and its thread is
+    /// behind.
     NotTaken(JobPolicy),
 }
 
@@ -469,8 +475,8 @@ impl Event {
         }
     }
 
-    /// The event of failure `e`, if an operator must know of it: one of the
-    /// database's making, not of the statement's.
+    /// The event of failure `e`, if an operator must know of it. That is a
+    /// failure of the database's making, not of the statement's.
     pub fn of(e: &SqlError) -> Option<Event> {
         worth(e.code).map(|_| Event::Failed(e.clone()))
     }
@@ -502,28 +508,30 @@ fn worth(code: Code) -> Option<Level> {
 }
 
 /// \[DESIGN\] The name of a sink that gives none of its own
-/// (`Diagnostics::name`): the group of no built-in setting, so what it
-/// declares is never taken for the database's own (RULES.md D36).
+/// (`Diagnostics::name`). No built-in setting is in this group, so what
+/// the sink declares is never taken for the database's own (RULES.md D36).
 pub const DIAGNOSTICS_PLUGIN: &str = "diagnostics_plugin";
 
-/// \[DESIGN\] Where the database's events go: an extension point (RULES.md
-/// D40).
+/// \[DESIGN\] Where the database's events go. It is an extension point
+/// (RULES.md D40).
 ///
-/// Contract (RULES.md R-SAFE-3):
+/// Its contract (RULES.md R-SAFE-3) is this.
 /// * `event` may be called from several threads at once, by sessions and
-///   by the checkpoint thread; it returns soon, keeping or writing the event
-///   elsewhere, as a statement waits for it.
+///   by the checkpoint thread. It returns soon, keeping or writing the
+///   event elsewhere, as a statement waits for it.
 /// * It never calls back into the `Database` or its sessions (RULES.md
 ///   R-ERR-4), and never panics.
 pub trait Diagnostics: Send + Sync {
-    /// Its name, for its settings: by default `DIAGNOSTICS_PLUGIN`, which
-    /// no built-in setting is under (RULES.md D36).
+    /// Its name, which groups its settings. By default it is
+    /// `DIAGNOSTICS_PLUGIN`, which no built-in setting is under (RULES.md
+    /// D36).
     fn name(&self) -> &'static str {
         DIAGNOSTICS_PLUGIN
     }
     /// \[DESIGN\] Itself as it declares settings and is told them
-    /// (`Configurable`, RULES.md D36), if it has any: declared as the
-    /// database is given it (`Database::set_diagnostics`). Default: none.
+    /// (`Configurable`, RULES.md D36), if it has any. They are declared
+    /// when the database is given it (`Database::set_diagnostics`). By
+    /// default it has none.
     fn configurable(&self) -> Option<&dyn crate::settings::Configurable> {
         None
     }
@@ -531,7 +539,7 @@ pub trait Diagnostics: Send + Sync {
     fn event(&self, event: &Event);
 }
 
-/// The sink of a database given none: events are dropped.
+/// The sink of a database given none. Its events are dropped.
 pub struct NoDiagnostics;
 
 impl Diagnostics for NoDiagnostics {

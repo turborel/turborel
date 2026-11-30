@@ -1,13 +1,14 @@
-//! \[TOOL\] `cargo xtask simulate`: sweeps of the replication simulator
-//! longer than `verify` runs (RULES.md D57, R-TEST-5): each plan named,
-//! or every plan, from a first seed, as many seeds as asked, the group's
-//! databases modelled or real ones kept in files. A violation names its
-//! seed and the moment, which makes the run again under a test. Run as
-//! `cargo run -p turborel-test-support --features replication --bin
-//! simulate -- [--seeds N] [--from S] [--plan NAME] [--databases]
-//! [--plugged PER_MILLE]`, the last serving every part of each replica by
-//! a stand-in plug-in that dies on that per mille of calls (RULES.md
-//! D270).
+//! \[TOOL\] `cargo xtask simulate` runs sweeps of the replication
+//! simulator longer than `verify` runs (RULES.md D57, R-TEST-5). It runs
+//! each plan named, or every plan, from a first seed, as many seeds as
+//! asked. The group's databases are modelled, or real ones kept in files.
+//! A violation names its seed and the moment, which makes the run again
+//! under a test.
+//!
+//! Run it as `cargo run -p turborel-test-support --features replication
+//! --bin simulate -- [--seeds N] [--from S] [--plan NAME] [--databases]
+//! [--plugged PER_MILLE]`. The last serves every part of each replica by a
+//! stand-in plug-in that dies on that per mille of calls (RULES.md D270).
 #![expect(clippy::print_stdout, clippy::print_stderr, reason = "a command-line tool reports by printing (RULES.md R-DEV-3)")]
 
 use std::process::ExitCode;
@@ -59,8 +60,8 @@ fn number(value: Option<&String>) -> Result<u64, String> {
     value.ok_or_else(|| USAGE.to_owned())?.parse().map_err(|e| format!("{e}\n{USAGE}"))
 }
 
-/// Runs `plan` from `asked.from`, `asked.seeds` seeds: the failures, by
-/// seed.
+/// Runs `plan` from `asked.from`, `asked.seeds` seeds, and gives the
+/// failures, by seed.
 fn sweep(name: &str, plan: &Plan, asked: &Asked) -> Vec<String> {
     let make = vr_make();
     let (mut failures, mut committed, mut transfers, mut lost, mut epochs) = (Vec::new(), 0_u64, 0_u64, 0_u64, 0_u64);

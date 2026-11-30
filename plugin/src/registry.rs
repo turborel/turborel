@@ -1,7 +1,9 @@
-//! \[EXTENSION\] A plug-in's objects, by kind and name (RULES.md D220):
-//! what a program builds and hands to `serve`.
+//! \[EXTENSION\] A plug-in's objects, by kind and name (RULES.md D220),
+//! which a program builds and hands to `serve`.
 
 use std::collections::HashMap;
+
+use turborel::plugin::manifest::{LANGUAGE_CODE, RULE_CODE};
 
 use super::kinds::{
     Aggregate, Authenticator, Collation, Credentials, Diagnostics, Embedder, Language, Metric, PartitionStrategy, Procedure, Quantizer,
@@ -12,17 +14,13 @@ use super::rule::Rule;
 use super::storage::{Engine, IndexMethod};
 use super::{Answer, PluginError};
 
-/// The code of an optimizer rule's kind, as WELCOME gives it.
-const RULE_CODE: u8 = 37;
-/// The code of a language's kind (RULES.md D328).
-pub(super) const LANGUAGE_CODE: u8 = 39;
-
 /// The objects of one kind, by name.
 pub(super) type Of<T> = HashMap<String, Box<T>>;
 
-/// A plug-in: its version and its objects, each by the name its manifest
-/// declares, as the database writes it in a CALL (an identifier in upper
-/// case unless delimited; an XQuery function's expanded name as written).
+/// A plug-in, its version and its objects. Each object is kept by the name
+/// its manifest declares, as the database writes it in a CALL. That is an
+/// identifier in upper case unless delimited, or an XQuery function's
+/// expanded name as written.
 #[derive(Default)]
 pub struct Plugin {
     pub(super) version: String,

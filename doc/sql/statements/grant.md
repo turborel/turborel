@@ -211,6 +211,7 @@ UPDATE ANN.STAFF SET NAME = 'x';
 UPDATE ANN.STAFF SET SALARY = 7300;
 GRANT SELECT ON ANN.STAFF TO CAROL;
 GRANT DELETE ON ANN.STAFF TO CAROL;
+COMMIT;
 ```
 
 ```
@@ -218,10 +219,11 @@ GRANT DELETE ON ANN.STAFF TO CAROL;
 --------------------------------
  Ada
 (1 row)
-turborel: SQLCODE -104 (SQLSTATE 42000): BOB has no UPDATE(NAME) privilege on ANN.STAFF [X3.135-1986 §8.12 SR1, §6.6 SR3] (at character 7)
+turborel: SQLCODE -104 (SQLSTATE 42000): BOB has no UPDATE(NAME) privilege on ANN.STAFF [X3.135-1986 §8.12 SR1; X3.135-1986 §6.6 SR3] (at character 7)
 OK
 OK
 OK, with a warning: SQLSTATE 01007
+OK
 ```
 
 BOB holds no DELETE to grant, so CAROL is given none. The privileges,
@@ -252,7 +254,7 @@ GRANT SELECT (NAME) ON STAFF TO BOB;
 ```
 turborel: SQLCODE -103 (SQLSTATE 42000): table ANN.NOPE is not defined [X3.135-1986 §5.4 SR5] (at character 16)
 turborel: SQLCODE -103 (SQLSTATE 42000): USAGE is granted on a domain, not on table ANN.STAFF [ISO/IEC 9075:1992 §11.36 SR1] (at character 15)
-turborel: SQLCODE -102 (SQLSTATE 42000): expected ON, found "(" (at character 13)
+turborel: SQLCODE -102 (SQLSTATE 42000): expected a <privilege method list>, found NAME (at character 14)
 ```
 
 EXECUTE on the observer and the mutator of an attribute of a type

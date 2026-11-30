@@ -1,6 +1,6 @@
-//! Unit tests of read-ahead (`pool/ahead.rs`): an undo reads nothing
-//! ahead; a scan's requests bounded by the window, and passed over once it
-//! ends; a page in the pool found by its hint.
+//! Unit tests of read-ahead (`pool/ahead.rs`, RULES.md R-TEST-1). An undo
+//! reads nothing ahead. A scan's requests are bounded by the window and
+//! passed over once it ends. A page in the pool is found by its hint.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -13,8 +13,8 @@ use crate::disk::pager::Pager;
 use crate::hash::HashFunction;
 use crate::hash::crc::{CRC32_ISCSI, Crc};
 
-/// A pager file in memory of `pages` pages written, flushed; and a pool of
-/// `frames` reading it, none of them in it.
+/// A pager file in memory of `count` pages written and flushed, a pool of
+/// `frames` reading it with none of them in it, and the pages' numbers.
 fn cold(count: u8, frames: usize) -> (BufferPool, FileId, Vec<u64>) {
     let hash: Arc<dyn HashFunction> = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
     let pager = Arc::new(Pager::create(&MemoryFileSystem::new(), Path::new("/p"), hash, Pipeline::none(), 4096).unwrap());
@@ -33,8 +33,8 @@ fn cold(count: u8, frames: usize) -> (BufferPool, FileId, Vec<u64>) {
     (pool, file, ids)
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D38: while its thread undoes work, a
-/// pool reads nothing ahead, nor asks for anything to be; then it does.
+/// Verifies: [DESIGN] RULES.md D30, D38. While its thread undoes work, a
+/// pool reads nothing ahead, nor asks for anything to be. Then it does.
 #[test]
 fn an_undo_reads_nothing_ahead() {
     let (pool, file, ids) = cold(1, 8);
@@ -47,12 +47,12 @@ fn an_undo_reads_nothing_ahead() {
     assert_eq!(pool.read_ahead(file, id), 1);
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D55: in a pool a reader serves, pages
-/// asked for are queued, not read, at most its window (here 4 pages, of 32
-/// frames) queued at once, pages in the pool passed over; the reader's job
-/// reads them, each run of pages one after another in one read, and they
-/// are hits then; a scan that asked, ended, has what it asked passed over
-/// and leaves room for others.
+/// Verifies: [DESIGN] RULES.md D30, D55. In a pool a reader serves, pages
+/// asked for are queued, not read. At most its window (here 4 pages, of 32
+/// frames) is queued at once, and pages in the pool are passed over. The
+/// reader's job reads them, each run of pages one after another in one
+/// read, and they are hits then. A scan that asked and ended has what it
+/// asked passed over, and leaves room for others.
 #[test]
 fn pages_asked_for_are_queued_for_the_reader() {
     let (pool, file, ids) = cold(12, 32);
@@ -81,10 +81,11 @@ fn pages_asked_for_are_queued_for_the_reader() {
     assert_eq!(pool.counts().read_ahead, 4);
 }
 
-/// Verifies: [DESIGN] RULES.md D30: a scan reading pages in order asks for
+/// Verifies: [DESIGN] RULES.md D30. A scan reading pages in order asks for
 /// the window after the page it reads, then again only once fewer than
-/// half a window are left ahead of it; a pool no reader serves reads them
-/// at once, in the scan's thread; and none once read-ahead is set to 0.
+/// half a window are left ahead of it. A pool no reader serves reads them
+/// at once, in the scan's thread. None are read once read-ahead is set to
+/// 0.
 #[test]
 fn a_scan_in_order_asks_a_window_ahead() {
     let (pool, file, ids) = cold(16, 64);
@@ -100,12 +101,12 @@ fn a_scan_in_order_asks_a_window_ahead() {
     assert_eq!(pool.counts().read_ahead, 13);
 }
 
-/// Verifies: [DESIGN] RULES.md D1329: read-ahead finds a page in the pool
-/// by its hint, its shard's map not asked: a page read, and a page read
-/// ahead. A page whose hint names a frame that holds another page is
-/// found by the map; a page not in the pool is found in neither way,
-/// before it is read and once its frame is taken for another, though its
-/// hint still names the frame.
+/// Verifies: [DESIGN] RULES.md D1329. Read-ahead finds a page read, and a
+/// page read ahead, in the pool by its hint, and does not ask its shard's
+/// map. A page whose hint names a frame that holds another page is found
+/// by the map. A page not in the pool is found in neither way, before it is
+/// read and once its frame is taken for another, though its hint still
+/// names the frame.
 #[test]
 fn a_page_in_the_pool_is_found_by_its_hint() {
     let (pool, file, ids) = cold(2, 8);

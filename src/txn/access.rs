@@ -1,4 +1,4 @@
-//! Transactional operations on the database state: every change to stored
+//! Transactional operations on the database state. Every change to stored
 //! rows goes through here, so locking, undo and index maintenance happen in
 //! one place (`txn/write.rs` for the writes).
 
@@ -7,15 +7,22 @@ use std::sync::Arc;
 use super::locks::acquire_lock;
 use super::writing::Writing;
 use super::{Concurrency, Joined, LockMode, Policy, Reading, TableLock, TxCapabilities, Txn, Undo};
-use crate::catalog::QualifiedName;
+use crate::catalog::{MAX_PARTITION_DEPTH, QualifiedName};
 use crate::db::State;
 use crate::error::{Code, Result, SqlError};
 
 impl State {
+    /// What the engine of `table` does for transactions.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the table has no storage.
     pub(crate) fn capabilities(&self, table: &QualifiedName) -> Result<TxCapabilities> {
         Ok(self.storage_of(table)?.capabilities())
     }
 
+    /// Refuses, under the `Strict` policy, an engine of `table` whose
+    /// isolation is not serializable.
     fn check_isolation(&self, table: &QualifiedName, caps: TxCapabilities) -> Result<()> {
         if caps.concurrency == (Concurrency::Engine { serializable: false }) && self.policy() == Policy::Strict {
             return Err(SqlError::new(
@@ -31,7 +38,7 @@ impl State {
 
     /// The damaged tables, sorted by name.
     pub fn damaged_tables(&self) -> Vec<QualifiedName> {
-        // A table dropped is no longer damaged: its lock may stay.
+        // A table dropped is no longer damaged, though its lock may stay.
         let mut tables: Vec<QualifiedName> =
             self.locks.iter().filter(|(t, lk)| lk.is_damaged() && self.catalog.table(t).is_some()).map(|(t, _)| t.clone()).collect();
         tables.sort_by_key(ToString::to_string);
@@ -46,30 +53,31 @@ impl State {
         Ok(())
     }
 
-    /// Before reading a table: a shared lock, so that the execution is
+    /// Takes a shared lock before reading a table, so the execution is
     /// serializable [X3.135-1986 §4.16].
     pub(crate) fn read_lock(&self, tx: &Txn, table: &QualifiedName) -> Result<()> {
         self.read_lock_of(tx, (table, u64::MAX))
     }
 
-    /// As `read_lock`, of a reader of the columns of `needed` alone, a bit a
-    /// column (`LogicalPlan::columns_read`): the increments it reserved on
-    /// them applied first, as of any reader of the table (RULES.md D452).
+    /// As `read_lock`, for a reader of the columns of `needed` alone, a bit a
+    /// column (`LogicalPlan::columns_read`). The increments it reserved on
+    /// them are applied first, as for any reader of the table (RULES.md
+    /// D452).
     pub(crate) fn read_lock_of(&self, tx: &Txn, (table, needed): (&QualifiedName, u64)) -> Result<()> {
         self.reserved_read(tx, table, needed)?;
         self.lock_to_read(tx, table, LockMode::Shared)
     }
 
-    /// Before reading a table to write the rows read: an update lock
-    /// (`LockMode::Update`).
+    /// Takes an update lock (`LockMode::Update`) before reading a table to
+    /// write the rows read.
     pub(crate) fn update_lock(&self, tx: &Txn, table: &QualifiedName) -> Result<()> {
         self.reserved_read(tx, table, u64::MAX)?;
         self.lock_to_read(tx, table, LockMode::Update)
     }
 
-    /// \[DESIGN\] Before `tx` reads the columns of `needed` of `table`: the
-    /// increments it reserved on any of them applied, so it reads its own
-    /// sums (RULES.md D452).
+    /// \[DESIGN\] Applies the increments `tx` reserved on any column of
+    /// `needed` of `table`, before it reads them. So it reads its own sums
+    /// (RULES.md D452).
     fn reserved_read(&self, tx: &Txn, table: &QualifiedName, needed: u64) -> Result<()> {
         let Ok(lock) = self.lock_of(table) else { return Ok(()) };
         if lock.escrow.any() && lock.escrow.unfolded(tx.id, needed) {
@@ -78,13 +86,28 @@ impl State {
         Ok(())
     }
 
-    /// Before reading a table, a lock in `mode` if its engine leaves
-    /// concurrency to the coordinator; of a partitioned table, of each
-    /// partition too.
+    /// Takes a lock in `mode` before reading a table, if its engine leaves
+    /// concurrency to the coordinator. Otherwise the table joins the
+    /// transaction. A partitioned table's partitions are each locked too.
     fn lock_to_read(&self, tx: &Txn, table: &QualifiedName, mode: LockMode) -> Result<()> {
-        // [EXTENSION] a partitioned table's rows are read in its partitions (RULES.md D156).
+        self.lock_tree_to_read(tx, table, (mode, 0))
+    }
+
+    /// `lock_to_read` of `table`, `depth` levels below the table read. Its
+    /// partitions are locked first, each before its own.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the tree goes deeper than `MAX_PARTITION_DEPTH`
+    /// (RULES.md R-CF-6). Partitioning refuses such a tree, so this guards
+    /// only a catalog that broke its rule.
+    fn lock_tree_to_read(&self, tx: &Txn, table: &QualifiedName, (mode, depth): (LockMode, usize)) -> Result<()> {
+        if depth > MAX_PARTITION_DEPTH {
+            return Err(SqlError::new(Code::Api, format!("[DESIGN] the tree of {table} is deeper than {MAX_PARTITION_DEPTH}")));
+        }
+        // [EXTENSION] A partitioned table's rows are read in its partitions (RULES.md D156).
         for child in self.catalog.partitioning().children(table) {
-            self.lock_to_read(tx, &child.table, mode)?;
+            self.lock_tree_to_read(tx, &child.table, (mode, depth.saturating_add(1)))?;
         }
         let lock = self.lock_of(table)?;
         Self::check_damaged(table, lock)?;
@@ -100,8 +123,8 @@ impl State {
     /// Makes `table` a participant of `tx`, beginning the transaction in its
     /// engine, unless it is one already. A table joins only once its engine
     /// has begun the transaction, so commit and rollback never reach an
-    /// engine whose begin failed. The transaction's bookkeeping
-    /// is not locked across the engine's `begin` (RULES.md R-ERR-4).
+    /// engine whose begin failed. The transaction's bookkeeping is not
+    /// locked across the engine's `begin` (RULES.md R-ERR-4).
     fn join(&self, tx: &Txn, table: &QualifiedName) -> Result<()> {
         let (name, storage) = self.storage_named(table)?;
         if tx.state()?.joined.iter().any(|j| j.is(&storage)) {
@@ -111,9 +134,9 @@ impl State {
         Self::begin_in(tx, &Joined { table: name, storage }, native)
     }
 
-    /// Begins `tx` in the engine of `joined`, which then joins it; of an
-    /// engine that undoes its own changes, `native`, with a savepoint for
-    /// each the transaction has.
+    /// Begins `tx` in the engine of `joined`, which then joins it. An engine
+    /// that undoes its own changes, `native`, takes a savepoint for each one
+    /// the transaction has.
     fn begin_in(tx: &Txn, joined: &Joined, native: bool) -> Result<()> {
         joined.storage.begin(tx.id, tx.snapshot())?;
         if tx.reading != Reading::Serializable {
@@ -126,7 +149,8 @@ impl State {
         Ok(())
     }
 
-    /// Before changing a table: policy, lock, participant and savepoint bookkeeping.
+    /// Checks the policy and takes the lock, the participant and the
+    /// savepoint a change to a table needs, before it is made.
     pub(crate) fn prepare_write(&self, tx: &Txn, table: &QualifiedName) -> Result<()> {
         self.prepare_in(tx, &self.writing(table)?)
     }
@@ -157,8 +181,8 @@ impl State {
     }
 
     /// What a write of the table of `writing` does in `tx` the first time,
-    /// and the first time in a statement: the policy's check of its
-    /// persistence, its lock, its joining of the engine, and the
+    /// and the first time in a statement. It checks the policy for the
+    /// table's persistence, takes its lock, joins its engine, and takes the
     /// statement's savepoint there.
     fn prepare_first(&self, tx: &Txn, writing: &Writing<'_>) -> Result<()> {
         let (table, lock, caps, storage) = (writing.table(), writing.lock, writing.caps, writing.storage);

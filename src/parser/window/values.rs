@@ -1,5 +1,5 @@
-//! [ISO/IEC 9075-2:2023 §6.10] The `<window function type>`s of arguments:
-//! `<ntile function>`, `<lead or lag function>`, `<first or last value
+//! [ISO/IEC 9075-2:2023 §6.10] The `<window function type>`s of arguments.
+//! They are `<ntile function>`, `<lead or lag function>`, `<first or last value
 //! function>` and `<nth value function>`. Their names, which SQL:2023
 //! reserves and SQL-92 does not, and RESPECT and IGNORE, which neither
 //! reserves, are key words only where OVER follows the function, so a
@@ -46,8 +46,8 @@ const NAMED: [(&str, Named); 6] = [
 ];
 
 impl Parser {
-    /// One of this module's functions, if one is at hand: its name and "(",
-    /// and after the matching ")", OVER before "(" or a window name,
+    /// One of this module's functions, if one is at hand. That is its name
+    /// and "(", and after the matching ")", OVER before "(" or a window name,
     /// perhaps after FROM FIRST or FROM LAST and a null treatment. Else
     /// none, so a function of that name stays callable.
     pub(in crate::parser) fn at_value_function(&self) -> Option<Named> {
@@ -134,9 +134,9 @@ impl Parser {
         Ok(ValueExpression::Value(spec))
     }
 
-    /// The rest of a `<lead or lag function>`, its name and "(" taken: the
-    /// extent, the `<offset>` and `<default expression>` if written, ")",
-    /// and the null treatment if written.
+    /// The rest of a `<lead or lag function>`, its name and "(" taken. It
+    /// is the extent, the `<offset>` and `<default expression>` if written,
+    /// ")", and the null treatment if written.
     fn offset_function(&mut self, lead: bool) -> Result<OffsetFunction> {
         let extent = self.value_expression()?;
         let (mut offset, mut default) = (None, None);
@@ -180,7 +180,7 @@ impl Parser {
     }
 
     /// `<window function null treatment>` ::= RESPECT NULLS | IGNORE
-    /// NULLS, if written: whether IGNORE NULLS.
+    /// NULLS, if written, and whether it is IGNORE NULLS.
     fn null_treatment(&mut self) -> Result<bool> {
         let ignore = if self.accept_word(IGNORE) {
             true

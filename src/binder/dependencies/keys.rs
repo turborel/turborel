@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §4.27] The candidate keys of a query's result: the
+//! [ISO/IEC 9075-2:2023 §4.27] The candidate keys of a query's result, and the
 //! primary key, or else the preferred candidate key, that DESCRIBE OUTPUT
 //! gives as KEY_TYPE and KEY_MEMBER [§20.10 GR6d, GR7c i 3].
 //!
@@ -23,11 +23,11 @@ const SEARCH_LIMIT: usize = 4096;
 /// positions of its columns, from 0.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum DescribedKey {
-    /// KEY_TYPE 1: its primary key.
+    /// KEY_TYPE 1, its primary key.
     Primary(Vec<usize>),
-    /// KEY_TYPE 2: its preferred candidate key.
+    /// KEY_TYPE 2, its preferred candidate key.
     Preferred(Vec<usize>),
-    /// KEY_TYPE 0: none found, the search having stopped.
+    /// KEY_TYPE 0, none found, the search having stopped.
     Unknown,
 }
 
@@ -52,7 +52,7 @@ pub(crate) fn described_key(db: &State, plan: &LogicalPlan) -> DescribedKey {
 }
 
 impl Known {
-    /// [§4.27] Its primary key, else its preferred candidate key: the
+    /// [§4.27] Its primary key, else its preferred candidate key. It is the
     /// left-most within a BPK-set, else within a BUC-set or the grouping
     /// columns, else of all its columns.
     pub(super) fn described(&self) -> DescribedKey {
@@ -75,8 +75,8 @@ impl Known {
 }
 
 /// Whether the columns at positions `a` are left of those at `b` by the
-/// left-most rule [§4.27]: of their column numbers in order, the shorter
-/// extended with zeros, the first that differ the smaller.
+/// left-most rule [§4.27]. Their column numbers are compared in order, the
+/// shorter extended with zeros, and the first that differ is the smaller.
 pub(super) fn left_of(a: &[usize], b: &[usize]) -> bool {
     let number = |s: &[usize], i: usize| s.get(i).map_or(0, |p| p.saturating_add(1));
     let differs = (0..a.len().max(b.len())).find(|&i| number(a, i) != number(b, i));
@@ -104,9 +104,9 @@ impl Known {
     }
 
     /// The left-most candidate key of the columns at positions `within`,
-    /// in order: their sets tested as the left-most rule orders them, each
-    /// before those it begins, a set that cannot be made a key, with all
-    /// those after it, passed over with them.
+    /// in order. Their sets are tested as the left-most rule orders them, each
+    /// before those it begins. A set that cannot be made a key with all
+    /// those after it is passed over with the sets it begins.
     pub(super) fn leftmost(&self, within: &[usize], budget: &mut usize) -> Found {
         let mut chosen: Vec<usize> = Vec::new();
         let mut next = 0;
@@ -141,7 +141,7 @@ impl Known {
     }
 
     /// Whether no proper subset of the columns at `positions`, a superkey,
-    /// determines every column: none of them left out does.
+    /// determines every column. That is, none of them left out does.
     fn minimal(&self, positions: &[usize]) -> bool {
         (0..positions.len()).all(|i| {
             let less: Vec<usize> = positions.iter().enumerate().filter(|&(j, _)| j != i).map(|(_, &p)| p).collect();

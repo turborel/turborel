@@ -1,5 +1,5 @@
 //! \[DESIGN\] The `<key word>`s by their spelling [ISO/IEC 9075:1992 §5.2
-//! SR11, SR15]: every `<regular identifier>` a statement writes is looked
+//! SR11, SR15]. Every `<regular identifier>` a statement writes is looked
 //! up among them, so the lookup is one probe, not a walk of them all.
 
 use std::sync::OnceLock;
@@ -22,7 +22,7 @@ mod tests {
     #[test]
     fn every_key_word_is_found() {
         assert!(KEY_WORDS.iter().all(|k| key_word(k) == Some(*k)));
-        assert_eq!(key_word("SBTEST1"), None);
+        assert_eq!(key_word("ITEMS1"), None);
         assert_eq!(key_word("select"), None, "upper case only");
     }
 }

@@ -1,11 +1,11 @@
-//! \[EXTENSION\] [GS §8] A GRAPH_TABLE, bound: its graph's element tables
-//! (`graph/elements.rs`), its element variables, each a FROM item of its
-//! properties in the scope its expressions are bound in
-//! (`graph/variables.rs`, `graph/scope.rs`), its path patterns and their
-//! prefilters (`graph/pattern.rs`), its postfilter [GS §6.8 R6.4], its
-//! rows clause and COLUMNS (`graph/columns.rs`). It is planned as a
-//! lateral derived table is, of what it reads of the tables before it and
-//! of enclosing queries (`graph/remap.rs`), and run by path search
+//! \[EXTENSION\] [GS §8] A GRAPH_TABLE, bound. The binder finds its graph's
+//! element tables (`graph/elements.rs`). Each element variable is a FROM
+//! item of its properties in the scope the expressions are bound in
+//! (`graph/variables.rs`, `graph/scope.rs`). Then come its path patterns
+//! and their prefilters (`graph/pattern.rs`), its postfilter [GS §6.8
+//! R6.4], its rows clause and COLUMNS (`graph/columns.rs`). It is planned
+//! as a lateral derived table is, of what it reads of the tables before it
+//! and of enclosing queries (`graph/remap.rs`). Path search runs it
 //! (`exec/graph_table.rs`).
 
 mod columns;
@@ -33,7 +33,7 @@ use super::from::{Bounds, From, FromItem};
 use super::unnest::{Unnested, lateral_binder, lateral_item};
 use super::{Binder, Context, qualify};
 use crate::ast::{GraphReference, GraphTable};
-use crate::catalog::GraphDesc;
+use crate::catalog::{ColumnDesc, GraphDesc};
 use crate::error::{Code, Result, SqlError};
 use crate::graph::program::MatchMode;
 use crate::logical::{GraphMatch, VarShape};
@@ -45,8 +45,8 @@ use remap::Operands;
 /// aggregate breaks.
 const MEASURE: &str = "[GS §6.6] a GRAPH_TABLE's column or WHERE reads a group variable's properties in a set function alone";
 
-/// The Syntax Rule error of graph pattern matching, the condition of
-/// §22 it is.
+/// The Syntax Rule error of graph pattern matching whose condition of
+/// [GS §22] is `condition`.
 pub(super) fn grf(condition: &str, msg: impl Into<String>) -> SqlError {
     SqlError::new(Code::SyntaxRule, format!("[EXTENSION] {condition} {}", msg.into()))
 }
@@ -72,14 +72,6 @@ fn graph_desc(cx: Context<'_>, reference: &GraphReference) -> Result<GraphDesc> 
     Ok(desc.clone())
 }
 
-/// The FROM item of GRAPH_TABLE `g`, its first column at `offset` of the
-/// FROM row `from` has so far.
-///
-/// # Errors
-///
-/// SQLCODE -103 if a Syntax Rule is broken, each condition of §22 it is;
-/// -104 if a privilege is not held; -900 of what this release does not
-/// bind.
 /// The variables, their FROM items and shapes, and the column past them.
 type DeclaredVars = (Vec<scope::ScopeVar>, Vec<FromItem>, Vec<VarShape>, usize);
 
@@ -99,6 +91,14 @@ fn declared_vars(declared: &[variables::Declared], infos: &[elements::TableInfo]
     Ok((vars, items, shapes, start))
 }
 
+/// The FROM item of GRAPH_TABLE `g`, its first column at `offset` of the
+/// FROM row `from` has so far.
+///
+/// # Errors
+///
+/// SQLCODE -103 if a Syntax Rule is broken, each condition of [GS §22] it
+/// is; -104 if a privilege is not held; -900 of what this release does not
+/// bind.
 pub(in crate::binder) fn graph_table_item(b: Bounds<'_>, g: &GraphTable, offset: usize, from: &mut From) -> Result<FromItem> {
     let lateral = lateral_binder(b, from);
     let desc = graph_desc(b.cx, &g.graph)?;
@@ -141,16 +141,27 @@ pub(in crate::binder) fn graph_table_item(b: Bounds<'_>, g: &GraphTable, offset:
     graph.within = within_shapes;
     graph.sizing = sizing::of(b.cx, &graph);
     segments::acyclic(&graph)?;
+    Ok(graph_item((b.cx, g, out), (graph, operands), (offset, from)))
+}
+
+/// The FROM item of GRAPH_TABLE `g`, of columns `out`, bound as `graph`
+/// over `operands`, its first column at `offset` of the FROM row `from`.
+fn graph_item(
+    (cx, g, out): (Context<'_>, &GraphTable, Vec<ColumnDesc>),
+    (mut graph, operands): (GraphMatch, Operands),
+    (offset, from): (usize, &mut From),
+) -> FromItem {
     let reads: BTreeSet<usize> = operands.reads.clone();
     from.used.extend(reads.iter().copied());
     let correlation = g.correlation.clone().unwrap_or_else(|| format!("$GRAPH_TABLE{offset}"));
-    // [GS §16 R16.2] A rigid pattern reading no table before it is joined.
-    let joined = if reads.is_empty() { joins::planned(b.cx, &mut graph, &operands.exprs) } else { None };
+    // [GS §16 R16.2] A rigid pattern that reads no table before it is
+    // planned as joins.
+    let joined = if reads.is_empty() { joins::planned(cx, &mut graph, &operands.exprs) } else { None };
     let mut item = lateral_item(&correlation, g.at, out, offset, Unnested::graph(graph, operands.exprs, reads));
     if let Some(plan) = joined {
         item.source = super::views::Source::Derived(plan);
     }
-    Ok(item)
+    item
 }
 
 /// The scope a GRAPH_TABLE's expressions are bound in.
@@ -163,9 +174,9 @@ struct Built<'b> {
 }
 
 impl Built<'_> {
-    /// A binder of the FROM row before it and the variables, which sees
-    /// unqualified what the FROM row does, and the properties of element
-    /// variable `own` instead if given [GS §6.8 R6.2].
+    /// A binder of the FROM row before it and the variables. It sees
+    /// unqualified what the FROM row does [GS R8.4], or the properties of
+    /// element variable `own` instead if given [GS §6.8].
     fn binder(&self, own: Option<usize>) -> Binder<'_> {
         let mut items = self.lateral.items.clone();
         let first = items.len();
@@ -181,8 +192,8 @@ impl Built<'_> {
         binder
     }
 
-    /// Prefilter `f` bound: its condition, the variables it reads and the
-    /// slots of its set functions.
+    /// Prefilter `f`, bound to its condition, the variables it reads and
+    /// the slots of its set functions.
     fn filter(&self, f: &Filtered<'_>, exposed: &crate::parser::Exposure) -> Result<pattern::BoundFilter> {
         self.graphing.take_reads();
         let made = self.graphing.slots.borrow().len();

@@ -50,11 +50,11 @@ const OFFSET: &str = "[ISO/IEC 9075-2:2023 §6.27] a <logical offset> or <physic
 /// variable's and each named variable's, and the values a measure or a
 /// definition reads of a match.
 pub(super) struct Recognizing {
-    /// The row pattern variables' names: the primary ones, then the union
-    /// ones. The universal one is numbered after them.
+    /// The row pattern variables' names. They are the primary ones, then
+    /// the union ones. The universal one is numbered after them.
     names: Vec<String>,
-    /// The degree of the row pattern input table: how many columns each
-    /// variable has in the row the binder binds over.
+    /// The degree of the row pattern input table. It is how many columns
+    /// each variable has in the row the binder binds over.
     width: usize,
     /// Of a row of the input as a value reads it, the column of its
     /// classifier; the match number's is the next.
@@ -85,8 +85,8 @@ pub(super) struct Recognizing {
     semantics: Cell<Option<Semantics>>,
 }
 
-/// The shape of a `Recognizing`: its variables, the input's degree and its
-/// width as a value reads a row of it, whether it is a table's, and the
+/// The shape of a `Recognizing`. It is its variables, the input's degree and
+/// its width as a value reads a row of it, whether it is a table's, and the
 /// partitioning columns and dependencies of the input.
 pub(super) struct Shape {
     pub(super) names: Vec<String>,
@@ -176,7 +176,7 @@ impl Recognizing {
         Scope::Groups(&self.measure, "[ISO/IEC 9075-2:2023 §7.8] a <row pattern measure expression> is bound over the rows of a match")
     }
 
-    /// `value` read, a column of the row of the values: its number.
+    /// The number of `value` read, a column of the row of the values.
     fn slot(&self, value: PatternValue) -> usize {
         let mut slots = self.slots.borrow_mut();
         slots.push(value);
@@ -219,8 +219,8 @@ impl Recognizing {
         ))
     }
 
-    /// `expr` of `variable`'s current row: RUNNING LAST (`expr`) [§6.27
-    /// SR8].
+    /// `expr` of `variable`'s current row, which is RUNNING LAST (`expr`)
+    /// [§6.7 SR7b i 4, §6.27 SR8].
     fn running_last(&self, expr: Expr, variable: usize) -> usize {
         let zero = Expr::Const(Value::Exact(Decimal::new(0, 0)));
         let navigated = Navigated { expr, variable, final_: false, last: true, logical: zero.clone(), next: false, physical: zero };
@@ -243,7 +243,7 @@ impl Grouping {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §6.33 SR24b] The type of CLASSIFIER: of an
+/// [ISO/IEC 9075-2:2023 §6.33 SR24b] The type of CLASSIFIER, that of an
 /// SQL_IDENTIFIER, CHARACTER VARYING of the longest identifier (IL048).
 fn classifier_type() -> DataType {
     crate::system::identifier("", false).data_type
@@ -308,13 +308,13 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.27 SR5c, SR6a] The offset `written` of a
-    /// navigation, `implied` if none is: of a `<simple value
-    /// specification>` or a `?` INTEGER, exact numeric of scale 0, no
+    /// navigation, `implied` if none is. It is of a `<simple value
+    /// specification>` or a `?` INTEGER, exact numeric of scale 0, and no
     /// negative literal.
     fn offset(&self, written: Option<&ValueExpression>, implied: i128) -> Result<Expr> {
         let Some(v) = written else { return Ok(Expr::Const(Value::Exact(Decimal::new(implied, 0)))) };
         let ValueExpression::Value(spec) = v else {
-            // Deactivated: the parser reads an offset as a `<simple value
+            // Unreachable. The parser reads an offset as a `<simple value
             // specification>` or a `?` alone (`number_of_rows`).
             return Err(rule(OFFSET));
         };
@@ -336,8 +336,8 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.33] `<classifier function>` of `variable`,
-    /// the universal row pattern variable if none [SR24c]: RUNNING LAST
-    /// (CLASSIFIER (`variable`)) outside a navigation and an aggregated
+    /// the universal row pattern variable if none [SR24c]. It is RUNNING
+    /// LAST (CLASSIFIER (`variable`)) outside a navigation and an aggregated
     /// argument [SR24d].
     pub(super) fn classifier(&self, variable: Option<&str>, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let Some(r) = self.recognizing.as_deref() else {
@@ -375,7 +375,7 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §10.9 SR6] `<row pattern count function>`
-    /// COUNT (`name`.*): COUNT of the rows mapped to the row pattern
+    /// COUNT (`name`.*). It is COUNT of the rows mapped to the row pattern
     /// variable `name`.
     pub(super) fn pattern_count(&self, sf: &SetFunctionSpecification, name: &str, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let Some(r) = self.recognizing.as_deref() else {
@@ -395,9 +395,9 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.9 SR11, SR12] Of the set function `sf` in
-    /// `scope`: RUNNING or FINAL in row pattern matching alone, no FINAL
-    /// in a definition, no grouping operation there; and the scope of an
-    /// ordered set function's arguments not aggregated.
+    /// `scope`, RUNNING or FINAL is in row pattern matching alone, no FINAL
+    /// is in a definition, and no grouping operation is there. It gives the
+    /// scope of an ordered set function's arguments not aggregated.
     pub(super) fn pattern_set_function<'s>(&'s self, sf: &SetFunctionSpecification, scope: Scope<'s>) -> Result<Scope<'s>> {
         let Some(r) = self.recognizing.as_deref() else {
             if sf.semantics.is_some() && !self.in_pattern() {
@@ -425,8 +425,8 @@ impl Binder<'_> {
         }
     }
 
-    /// Whether it binds in row pattern matching: it, or a query it is a
-    /// subquery of.
+    /// Whether it, or a query it is a subquery of, binds in row pattern
+    /// matching.
     fn in_pattern(&self) -> bool {
         let mut binder = self;
         loop {
@@ -440,8 +440,8 @@ impl Binder<'_> {
         }
     }
 
-    /// The set function `call` of the groups `g`: of row pattern matching,
-    /// an aggregate over the rows mapped to the one row pattern variable
+    /// The set function `call` of the groups `g`. Of row pattern matching,
+    /// it is an aggregate over the rows mapped to the one row pattern variable
     /// its aggregated argument reads, the universal one if none [§10.9
     /// GR1a to c, SR5].
     pub(super) fn registered_in(
@@ -451,7 +451,7 @@ impl Binder<'_> {
         collation: Option<crate::value::collation::CollationRef>,
     ) -> (Expr, DataType) {
         // An ordered set function of a measure is bound in the invariant
-        // groups, which no other set function is in [§10.9 SR12d, SR14].
+        // groups, which no other set function is in [§10.9 SR14].
         let ours = |r: &&Recognizing| std::ptr::eq(g, std::ptr::from_ref(&r.measure)) || std::ptr::eq(g, std::ptr::from_ref(&r.invariant));
         let Some(r) = self.recognizing.as_deref().filter(ours) else {
             return super::set_functions::registered(g, call, collation);
@@ -463,7 +463,7 @@ impl Binder<'_> {
         (Expr::Column(slot), result)
     }
 
-    /// The scope of an ordered set function's argument not aggregated:
+    /// The scope of an ordered set function's argument not aggregated. It is
     /// `scope`, of row pattern matching, which `pattern_set_function` made
     /// the invariant groups' where it may be, else `otherwise`.
     pub(super) fn non_aggregated<'s>(&self, scope: Scope<'s>, otherwise: Scope<'s>) -> Scope<'s> {
@@ -472,7 +472,7 @@ impl Binder<'_> {
 }
 
 /// \[DESIGN\] `what` in an ordered set function's argument not aggregated,
-/// of row pattern matching: not supported.
+/// of row pattern matching, is not supported.
 fn not_invariant(what: &str) -> SqlError {
     SqlError::new(Code::Unsupported, format!("[DESIGN] {what} in an argument of an ordered set function not aggregated is not supported"))
 }

@@ -42,12 +42,13 @@ pub enum AlterAction {
     AddConstraint(TableConstraint),
     /// [ISO/IEC 9075-2:2023 §11.27] `<add table period definition>` ::= ADD
     /// `<table period definition>` \[`<add system time period column
-    /// list>`\], the column definitions of that list: ADD \[COLUMN\]
-    /// `<column definition 1>` ADD \[COLUMN\] `<column definition 2>`.
+    /// list>`\]. It holds the column definitions of that list, ADD
+    /// \[COLUMN\] `<column definition 1>` ADD \[COLUMN\] `<column definition
+    /// 2>`.
     AddPeriod(PeriodDefinition, Vec<ColumnDefinition>),
     /// [ISO/IEC 9075-2:2023 §11.28] DROP `<system or application time period
-    /// specification>` `<drop behavior>`: the period's name, where PERIOD
-    /// begins, and the behavior.
+    /// specification>` `<drop behavior>`. It holds the period's name, where
+    /// PERIOD begins, and the behavior.
     DropPeriod {
         /// The period's name.
         name: PeriodName,
@@ -57,7 +58,7 @@ pub enum AlterAction {
         behavior: DropBehavior,
     },
     /// [ISO/IEC 9075-2:2023 §11.29] `<add system versioning clause>` ::=
-    /// ADD SYSTEM VERSIONING: where ADD begins.
+    /// ADD SYSTEM VERSIONING. It holds where ADD begins.
     AddVersioning(usize),
     /// [ISO/IEC 9075-2:2023 §11.30] `<drop system versioning clause>` ::=
     /// DROP SYSTEM VERSIONING `<drop behavior>`.
@@ -68,12 +69,13 @@ pub enum AlterAction {
         behavior: DropBehavior,
     },
     /// \[DESIGN\] [ISO/IEC 9075-2:2023 §11.44 GR2] Columns of a collation
-    /// dropped made of the character set's: read only from the log, as
-    /// DROP COLLATION writes it.
+    /// dropped made of the character set's. It is read only from the log,
+    /// as DROP COLLATION writes it.
     RevertCollation(QualifiedName),
     /// \[DESIGN\] [ISO/IEC 9075-2:2023 §14.10 GR5, GR8] Every row of the
     /// table gone, at once, and its identity column's generator restarted
-    /// if `restart`: read only from the log, as TRUNCATE TABLE writes it.
+    /// if `restart`. It is read only from the log, as TRUNCATE TABLE writes
+    /// it.
     Truncate {
         /// Whether RESTART IDENTITY was written.
         restart: bool,

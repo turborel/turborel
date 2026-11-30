@@ -1,12 +1,12 @@
-//! \[EXTENSION\] The plug-in SDK (RULES.md D167, D220): what a program
-//! written in Rust needs to serve Turborel's external plug-ins over
-//! protocol 1, each object of its manifest an implementation of the trait
-//! of its kind, the protocol's frames, handshake, values, batches,
-//! errors, cancellation and limits the SDK's.
+//! \[EXTENSION\] The plug-in SDK (RULES.md D167, D220). It is what a
+//! program written in Rust needs to serve Turborel's external plug-ins
+//! over protocol 1. Each object of the program's manifest implements the
+//! trait of its kind. The SDK handles the protocol's frames, handshake,
+//! values, batches, errors, cancellation and limits.
 //!
 //! A program builds a `Plugin` of its objects, by the names its manifest
-//! declares, and hands it to `serve`, which reads its standard input and
-//! writes its standard output until the database shuts it down:
+//! declares, and hands it to `serve`. `serve` reads its standard input and
+//! writes its standard output until the database shuts it down.
 //!
 //! ```no_run
 //! use turborel::value::Value;
@@ -32,16 +32,17 @@
 //! ```
 //!
 //! A batch the database sends, as the rows of a scalar function's CALL,
-//! is answered a call of the trait for each, so an author writes one
-//! row's answer. Each call is given a `Cx`: whether the database asked to
-//! cancel the call, the SQL a procedure or table function runs in the
-//! call's transaction, and the limits HELLO gave. An error is a
-//! `PluginError`, its SQLSTATE kept by the database if of a class a
-//! routine may raise (RULES.md D172). `Harness` runs a `Plugin` in the
-//! test's own process, so its objects are tested with no database.
+//! is answered by a call of the trait for each, so an author writes one
+//! row's answer. Each call is given a `Cx`. It tells whether the database
+//! asked to cancel the call, runs the SQL of a procedure or table function
+//! in the call's transaction, and gives the limits HELLO gave and the
+//! settings the call runs with. An error is a `PluginError`. The database
+//! keeps its SQLSTATE if it is of a class a routine may raise (RULES.md
+//! D172). `Harness` runs a `Plugin` in the test's own process, so its
+//! objects are tested with no database.
 //!
-//! The SDK changes nothing of the protocol: its frames are those of
-//! `turborel::plugin::wire`, its payloads those of
+//! The SDK changes nothing of the protocol. Its frames are those of
+//! `turborel::plugin::wire` and its payloads those of
 //! `turborel::plugin::payload`, so a program in another language serves
 //! the same (`doc/client/07-plugins.md` shows one written by hand).
 
@@ -80,7 +81,7 @@ pub use turborel::plugin::payload::types::Made;
 pub use turborel::plugin::plan;
 pub use turborel::plugin::values::{coordinates, dense_vector};
 
-/// \[EXTENSION\] Why a call failed: a SQLSTATE and a message, sent as its
+/// \[EXTENSION\] Why a call failed, a SQLSTATE and a message, sent as its
 /// ERROR. The database keeps the state if it is of a class a routine may
 /// raise (22, 23, 38, 39, 42, 2F), else raises 38000 (RULES.md D172).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,8 +103,8 @@ impl PluginError {
         PluginError::new("22000", message)
     }
 
-    /// An external routine exception, SQLSTATE 38000, of `message`: what
-    /// the program cannot do.
+    /// An external routine exception, SQLSTATE 38000, of `message`, for
+    /// what the program cannot do.
     pub fn external(message: &str) -> PluginError {
         PluginError::new("38000", message)
     }

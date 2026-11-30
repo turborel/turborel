@@ -1,20 +1,17 @@
-//! \[DESIGN\] Statistics of file I/O, for the heuristics of the components
-//! above (RULES.md D30): how much is read, written and synced, and how long
-//! syncs take, so that a buffer pool, a log's group commit or a cost model
-//! can decide from measurements rather than assumptions.
+//! A file system that counts its I/O, for tests that check how much a
+//! component reads, writes and syncs (RULES.md R-TEST-10).
 //!
-//! `MeasuredFileSystem` wraps any `FileSystem`, so plug-ins are measured the
-//! same way as the built-in one. Counting is lock-free: one atomic addition
-//! per counter, with no ordering between counters, since a statistic need
-//! only be close to the truth, never consistent with another.
+//! `MeasuredFileSystem` wraps any `FileSystem`. Counting is lock-free. Each
+//! counter takes one atomic addition, with no ordering between counters,
+//! since a count read after the work it counts is exact.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use super::io::{DiskFile, Durability, FileLock, FileSystem, OpenMode};
-use crate::error::Result;
+use turborel::disk::io::{DiskFile, Durability, FileLock, FileSystem, OpenMode};
+use turborel::error::Result;
 
 /// The counters of a measured file system, shared by every file it opened.
 #[derive(Debug, Default)]
@@ -40,7 +37,8 @@ pub struct IoCounts {
     pub writes: u64,
     /// Bytes those calls wrote.
     pub bytes_written: u64,
-    /// Syncs that reached the device: `Durability::Data` or `Full`.
+    /// Syncs that reached the device. These are a file's syncs with
+    /// `Durability::Data` or `Full`, and every `FileSystem::sync_dir`.
     pub syncs: u64,
     /// Time spent in those syncs.
     pub sync_time: Duration,
@@ -63,8 +61,8 @@ impl IoStats {
         }
     }
 
-    /// Records the outcome of an operation: a failure, or what `count`
-    /// adds for a success.
+    /// Records the outcome of an operation. A failure is counted as one,
+    /// and a success as `count` says.
     fn record<T>(&self, outcome: Result<T>, count: impl FnOnce(&Self, &T)) -> Result<T> {
         match &outcome {
             Ok(value) => count(self, value),
@@ -143,6 +141,15 @@ impl FileSystem for MeasuredFileSystem {
         let started = Instant::now();
         self.stats.record(self.inner.sync_dir(path), |s, ()| s.synced(started))
     }
+    fn discard(&self, path: &Path) {
+        self.inner.discard(path);
+    }
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        self.stats.record(self.inner.rename(from, to), |_, ()| ())
+    }
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        self.stats.record(self.inner.remove_tree(path), |_, ()| ())
+    }
 }
 
 impl IoStats {
@@ -190,5 +197,75 @@ impl DiskFile for MeasuredFile {
             Durability::None => {}
             Durability::Data | Durability::Full => s.synced(started),
         })
+    }
+}
+
+mod tests {
+    use std::sync::Mutex;
+
+    use turborel::error::{Code, SqlError};
+
+    use super::*;
+
+    /// A file system that answers a rename, a removal of a tree and a
+    /// discard itself, noting each in `asked`, and refuses the rest.
+    struct Own {
+        asked: Arc<Mutex<Vec<&'static str>>>,
+    }
+
+    fn refused() -> SqlError {
+        SqlError::new(Code::Io, "[DESIGN] not used")
+    }
+
+    impl FileSystem for Own {
+        fn open(&self, _: &Path, _: OpenMode) -> Result<Box<dyn DiskFile>> {
+            Err(refused())
+        }
+        fn remove(&self, _: &Path) -> Result<()> {
+            Err(refused())
+        }
+        fn exists(&self, _: &Path) -> Result<bool> {
+            Err(refused())
+        }
+        fn create_dir_all(&self, _: &Path) -> Result<()> {
+            Err(refused())
+        }
+        fn read_dir(&self, _: &Path) -> Result<Vec<PathBuf>> {
+            Err(refused())
+        }
+        fn sync_dir(&self, _: &Path) -> Result<()> {
+            Err(refused())
+        }
+        fn lock(&self, _: &Path) -> Result<FileLock> {
+            Err(refused())
+        }
+        fn rename(&self, _: &Path, _: &Path) -> Result<()> {
+            self.asked.lock().unwrap().push("rename");
+            Ok(())
+        }
+        fn remove_tree(&self, _: &Path) -> Result<()> {
+            self.asked.lock().unwrap().push("remove_tree");
+            Ok(())
+        }
+        fn discard(&self, _: &Path) {
+            self.asked.lock().unwrap().push("discard");
+        }
+    }
+
+    /// Verifies: [DESIGN] RULES.md D30, `MeasuredFileSystem`. A rename, a
+    /// removal of a tree and a discard go to the file system it wraps, not
+    /// to the operating system's. A regression test, because the trait's
+    /// defaults it took went to `std::fs`, and failed on paths only the
+    /// wrapped one holds.
+    #[test]
+    fn renames_and_removals_go_to_the_file_system_wrapped() {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let measured = MeasuredFileSystem::new(Box::new(Own { asked: Arc::clone(&asked) }));
+        let missing = Path::new("/no/such/directory/of/the/process");
+        measured.rename(missing, Path::new("/no/such/other")).unwrap();
+        measured.remove_tree(missing).unwrap();
+        measured.discard(missing);
+        assert_eq!(*asked.lock().unwrap(), ["rename", "remove_tree", "discard"]);
+        assert_eq!(measured.stats().snapshot().failures, 0);
     }
 }

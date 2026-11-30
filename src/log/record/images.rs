@@ -1,10 +1,10 @@
-//! \[DESIGN\] An update's two images in its log record (RULES.md D475):
-//! the row after whole, and of the row before only the columns the update
-//! changed, each its position and its value as it was, so an update of a
-//! few columns of a wide row logs the row once, not twice. Read back, the
-//! row before is the row after with those columns put back, every value
-//! as it was written. A row before of another width than the row after,
-//! as a table altered since leaves it, is written whole:
+//! \[DESIGN\] An update's two images in its log record (RULES.md D475).
+//! The row after is written whole. Of the row before only the columns the
+//! update changed are written, each its position and its value as it was.
+//! So an update of a few columns of a wide row logs the row once, not
+//! twice. Read back, the row before is the row after with those columns put
+//! back, every value as it was written. A row before of another width than
+//! the row after, as a table altered since leaves it, is written whole.
 //!
 //! ```text
 //! update body:  table | generation u32 | row id u64 | after (row)
@@ -30,27 +30,26 @@ const WHOLE: u8 = 0;
 /// Only the columns of the row before that changed follow.
 const CHANGED: u8 = 1;
 
-/// Writes an update's body: its row, the row after whole, and of the row
-/// before the columns changed, or all of it if its width differs.
+/// Writes an update's body. That is its row, the row after whole, and of
+/// the row before the columns changed, or all of it if its width differs.
 pub(super) fn put_update(out: &mut Vec<u8>, head: (&QualifiedName, u32, RowId), before: &Row, after: &Row) {
     put_images(out, head, (before, after), None);
 }
 
 /// \[DESIGN\] (RULES.md D875) As `put_update`, of a change that may differ
-/// only in the columns `set`, in ascending order, each once: of the row
-/// before, only those are read, so one of which only they hold their
-/// values gives the bytes `put_update` gives of the rows whole. A row
-/// before of another width than the row after is written whole, as it
-/// is given.
+/// only in the columns `set`, in ascending order, each once. Of the row
+/// before only those are read. So a row before that holds only their values
+/// gives the bytes `put_update` gives of the rows whole. A row before of
+/// another width than the row after is written whole, as it is given.
 pub fn put_update_of(out: &mut Vec<u8>, head: (&QualifiedName, u32, RowId), before: &Row, after: &Row, set: &[usize]) {
     put_images(out, head, (before, after), Some(set));
 }
 
 /// \[DESIGN\] (RULES.md D916) As `put_update_of`, the row after given as
-/// `image`, its values as they are written here and where those of the
-/// columns set lie: of an update that holds the values it set alone, whose
-/// table gave the image. The bytes are those `put_update_of` writes of the
-/// row the image is of.
+/// `image`. The image holds its values as they are written here, and where
+/// those of the columns set lie. It serves an update that holds the values
+/// it set alone, whose table gave the image. The bytes are those
+/// `put_update_of` writes of the row the image is of.
 pub fn put_update_image(out: &mut Vec<u8>, (name, generation, id): (&QualifiedName, u32, RowId), before: &Row, image: &AfterImage) {
     let (values, columns, set) = image.parts();
     put_table(out, name);
@@ -71,8 +70,8 @@ pub fn put_update_image(out: &mut Vec<u8>, (name, generation, id): (&QualifiedNa
     SPANS.set(spans);
 }
 
-/// `put_update`'s body, of the columns `set` of the row before alone if
-/// given, else of them all.
+/// Writes `put_update`'s body, of the columns `set` of the row before alone
+/// if given, else of them all.
 fn put_images(
     out: &mut Vec<u8>,
     (name, generation, id): (&QualifiedName, u32, RowId),
@@ -108,7 +107,7 @@ fn put_images(
 
 thread_local! {
     /// The places of the values of the last row after an update's record
-    /// wrote on this thread, each with its column: kept for the next,
+    /// wrote on this thread, each with its column. It is kept for the next,
     /// which clears it.
     static SPANS: RefCell<Vec<(usize, Range<usize>)>> = const { RefCell::new(Vec::new()) };
 }
@@ -123,8 +122,8 @@ fn put_row_values(out: &mut Vec<u8>, row: &Row) {
 /// Writes of `before` the columns of `spans` whose bytes are not those at
 /// their place there, of the row after as `out` holds it.
 fn put_changed(out: &mut Vec<u8>, before: &Row, spans: &[(usize, Range<usize>)]) {
-    // [DESIGN] RULES.md D822: each column of the row before written in
-    // place after the count, and taken back if its bytes are those it
+    // [DESIGN] RULES.md D822. Each column of the row before is written in
+    // place after the count. It is taken back if its bytes are those it
     // has after.
     out.put_u8(CHANGED);
     let count_at = out.len();
@@ -143,7 +142,7 @@ fn put_changed(out: &mut Vec<u8>, before: &Row, spans: &[(usize, Range<usize>)])
             count = count.saturating_add(1);
         }
     }
-    if let Some(place) = out.get_mut(count_at..count_at.saturating_add(4)) {
+    if let Some(place) = out.get_mut(count_at..count_at.saturating_add(size_of::<u32>())) {
         place.copy_from_slice(&count.to_le_bytes());
     }
 }
@@ -160,7 +159,7 @@ pub(super) fn update(r: &mut Reader<'_>) -> Result<Change> {
     Ok(Change::Update { table: name, generation, row: id, before, after })
 }
 
-/// The row before: `after` with the columns read put back.
+/// The row before, which is `after` with the columns read put back.
 fn changed(r: &mut Reader<'_>, after: &Row) -> Result<Row> {
     let mut before = after.clone();
     for _ in 0..r.u32()? {
@@ -171,13 +170,13 @@ fn changed(r: &mut Reader<'_>, after: &Row) -> Result<Row> {
     Ok(before)
 }
 
-/// SQLCODE -916: an update's record is malformed, `why`.
+/// SQLCODE -916, because an update's record is malformed for `why`.
 fn malformed(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] a log record of an update is malformed: its row before {why}"))
 }
 
-// Unit tests: an update's images read back as written, of the columns
-// changed alone, and malformed ones refused (RULES.md R-TEST-1, R-TEST-2).
+// Unit tests of an update's images read back as written, of the columns
+// changed alone, and of malformed ones refused (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests {
     use super::super::{Change, Record};
@@ -200,14 +199,14 @@ mod tests {
         row
     }
 
-    /// Verifies: [DESIGN] RULES.md D475, D822, an update logs of its row before
-    /// only the columns changed: read back, both images are as written,
-    /// value for value, the bytes of each; values that compare equal but
-    /// are written apart (a decimal of another scale, zero and negative
-    /// zero) count as changed, a NaN written alike as not; a row before
-    /// of another width is written whole; an update of one column of ten
-    /// takes little more than an insert of the row. MC/DC of a column
-    /// kept: bytes differ (kept) against alike (not).
+    /// Verifies: [DESIGN] RULES.md D475, D822. An update logs of its row
+    /// before only the columns changed. Read back, both images are as
+    /// written, value for value, the bytes of each. Values that compare
+    /// equal but are written apart count as changed. These are a decimal of
+    /// another scale, and zero and negative zero. A NaN written alike does
+    /// not. A row before of another width is written whole. An update of
+    /// one column of ten takes little more than an insert of the row. The
+    /// MC/DC of a column kept is bytes that differ (kept) against alike (not).
     #[test]
     fn an_update_logs_the_columns_it_changed() {
         let types = TypeRegistry::default();
@@ -225,11 +224,11 @@ mod tests {
         assert!(one < insert + 40, "{one} bytes against an insert's {insert}");
     }
 
-    /// Verifies: [DESIGN] RULES.md D875, `put_update_of`: given the
+    /// Verifies: [DESIGN] RULES.md D875, `put_update_of`. It is given the
     /// columns set, in order, and a row before holding only their values,
-    /// nulls elsewhere, it writes the bytes `put_update` writes of the
-    /// rows whole: of one column set and changed, of two set with one
-    /// left as it was, of none set, and of a row before of another width.
+    /// with nulls elsewhere. It writes the bytes `put_update` writes of the
+    /// rows whole. That holds of one column set and changed, of two set with
+    /// one left as it was, of none set, and of a row before of another width.
     #[test]
     fn an_update_of_the_columns_set_writes_the_same_bytes() {
         let table = QualifiedName { auth: "A".into(), ident: "T".into() };
@@ -255,7 +254,7 @@ mod tests {
         assert!(same(&vec![Value::Null], &vec![Value::Null], &after, &[0]), "another width");
     }
 
-    /// Verifies: [DESIGN] RULES.md D475, an update's record whose changed
+    /// Verifies: [DESIGN] RULES.md D475. An update's record whose changed
     /// column lies past its row, or of an unknown form, is refused
     /// (SQLCODE -916).
     #[test]
@@ -263,7 +262,7 @@ mod tests {
         let types = TypeRegistry::default();
         let mut bytes = update(vec![Value::Null], vec![Value::Char("x".into())]).encode();
         // A byte of the changed column's position, before its null value
-        // of one byte: the column then past the row of one.
+        // of one byte. The column then lies past the row of one.
         let position = bytes.len() - 2;
         bytes[position] = 9;
         assert_eq!(Record::decode(&bytes, &types).err().map(|e| e.code), Some(Code::Corrupt));

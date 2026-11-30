@@ -1,8 +1,8 @@
 //! \[EXTENSION\] A plug-in's scalar function (RULES.md D169), a
-//! `ScalarFunction` whose call is a CALL of kind 1: rows of arguments,
-//! answered by one value a row. A statement's batch of rows is one CALL of
-//! up to BATCH rows (`call_many_in`), and each call ends as the statement
-//! is canceled (D44).
+//! `ScalarFunction` whose call is a CALL of kind 1. It carries rows of
+//! arguments and is answered by one value a row. A statement's batch of
+//! rows is one CALL of up to BATCH rows (`call_many_in`), and each call
+//! ends as the statement is canceled (RULES.md D44).
 
 use crate::error::Result;
 use crate::exec::Subqueries;
@@ -59,11 +59,6 @@ impl PluginScalar {
             }
         }
         Ok(all)
-    }
-
-    /// Its call's name, in EXPLAIN.
-    pub fn named(&self) -> String {
-        self.link.named()
     }
 }
 

@@ -50,8 +50,8 @@ impl Parser {
     }
 
     /// `<XML map source>` ::= TABLE `<table name>` | SCHEMA `<schema
-    /// name>` | CATALOG: a table as `SELECT * FROM` it, so its name is
-    /// found as a `<table reference>`'s is; a schema's catalog the one
+    /// name>` | CATALOG. A table is read as `SELECT * FROM` it, so its name
+    /// is found as a `<table reference>`'s is. A schema's catalog is the one
     /// there is [ISO/IEC 9075:1992 §5.4 SR20].
     fn map_source(&mut self) -> Result<MapSource> {
         if self.accept_kw(kw::TABLE) {
@@ -83,8 +83,8 @@ impl Parser {
         Err(self.syntax("expected ABSENT or NIL of XMLMAP (RULES.md D106)"))
     }
 
-    /// `<XML map form>` ::= AS { FOREST | ELEMENT }, if next: whether
-    /// FOREST.
+    /// `<XML map form>` ::= AS { FOREST | ELEMENT }, if next, as whether it
+    /// is FOREST.
     fn map_form(&mut self) -> Result<Option<bool>> {
         if !self.accept_kw(kw::AS) {
             return Ok(None);
@@ -140,8 +140,8 @@ pub enum MappedSource {
 }
 
 /// \[EXTENSION\] What each XMLMAP of a schema or the catalog in the SQL
-/// text `text` maps, as the lexer reads it. Nothing of a text that is no
-/// tokens, as no definition kept is one.
+/// text `text` maps, as the lexer reads it. A text that does not lex maps
+/// nothing, and no definition kept is such a text.
 #[must_use]
 pub fn mapped_sources(text: &str) -> Vec<MappedSource> {
     let Ok(tokens) = lex(text) else { return Vec::new() };
@@ -149,8 +149,8 @@ pub fn mapped_sources(text: &str) -> Vec<MappedSource> {
 }
 
 /// What the XMLMAP of a schema or the catalog `tokens` begin with maps, if
-/// they begin with one: `XMLMAP ( SCHEMA` and a `<schema name>`, or
-/// `XMLMAP ( CATALOG`.
+/// they begin with one. That is `XMLMAP ( SCHEMA` and a `<schema name>`,
+/// or `XMLMAP ( CATALOG`.
 fn source_at(tokens: &[Token]) -> Option<MappedSource> {
     let mut each = tokens.iter().map(|t| &t.tok);
     let (Some(Tok::Identifier(word)), Some(Tok::Delimiter(delim::LEFT_PAREN)), Some(Tok::KeyWord(what))) =
@@ -177,7 +177,8 @@ mod tests {
 
     /// Verifies: [EXTENSION] RULES.md D106 what a text's XMLMAPs of a schema
     /// or the catalog map, a name as the identifier it is, qualified by its
-    /// catalog's or not; none of a table, of no XMLMAP, of no tokens.
+    /// catalog's or not. There is none of a table, of no XMLMAP, of no
+    /// tokens.
     #[test]
     fn sources_mapped_in_a_text() {
         assert_eq!(

@@ -19,12 +19,30 @@ use crate::error::{Code, Result, SqlError, SqlState};
 use crate::geometry::Systems;
 use crate::spatial::srs::system::SpatialRefSys;
 use crate::spatial::srs::units::{self, Kind};
-use crate::spatial::srs::{Fault, system};
+use crate::spatial::srs::{Condition, Fault, system};
 
 /// The SQL exception condition of an engine fault, its §22 subclass.
 pub(in crate::geometry) fn fault(f: &Fault) -> SqlError {
-    let state = SqlState::parse(&format!("2F{}", f.condition.subclass())).unwrap_or(SqlState::SPATIAL_INVALID_ARGUMENT);
-    SqlError::new(Code::Data, f.message.clone()).with_state(state)
+    SqlError::new(Code::Data, f.message.clone()).with_state(state(f.condition))
+}
+
+/// The SQLSTATE of `condition`, class 2F and its §22 Table 16 subclass:
+/// the engine names its conditions, and the SQL layer gives each its state.
+fn state(condition: Condition) -> SqlState {
+    match condition {
+        Condition::InvalidArgument => SqlState::SPATIAL_INVALID_ARGUMENT,
+        Condition::DivisionByZero => SqlState::SPATIAL_ATTEMPTED_DIVISION_BY_ZERO,
+        Condition::UnsupportedUnit => SqlState::SPATIAL_UNSUPPORTED_UNIT_SPECIFIED,
+        Condition::FailedToTransform => SqlState::SPATIAL_FAILED_TO_TRANSFORM_GEOMETRY,
+        Condition::EmptyPoint => SqlState::SPATIAL_EMPTY_POINT_VALUE,
+        Condition::PointNotWellFormed => SqlState::SPATIAL_POINT_VALUE_NOT_WELL_FORMED,
+        Condition::PointsEqual => SqlState::SPATIAL_POINTS_ARE_EQUAL,
+        Condition::NotALine => SqlState::SPATIAL_LINESTRING_IS_NOT_A_LINE,
+        Condition::DegenerateLine => SqlState::SPATIAL_DEGENERATE_LINE_HAS_NO_DIRECTION,
+        Condition::InvalidText => SqlState::SPATIAL_INVALID_WKT,
+        Condition::InvalidGml => SqlState::SPATIAL_INVALID_GML,
+        Condition::UnknownSystem => SqlState::SPATIAL_UNKNOWN_SPATIAL_REFERENCE_SYSTEM,
+    }
 }
 
 /// Metres per unit of the numbers of a value of SRID `srid`.

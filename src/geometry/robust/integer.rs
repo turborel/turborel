@@ -4,12 +4,10 @@
 //! most 4198 bits, so the vectors are bounded by the input format, not by
 //! geometry size.
 
-use crate::geometry::{EXPONENT_MASK, FRACTION_BITS};
 use std::cmp::Ordering;
 
-/// The fraction field of an IEEE 754 binary64 number.
-const FRACTION_MASK: u64 = 0x000f_ffff_ffff_ffff;
-const SIGN_SHIFT: u32 = 63;
+use crate::value::binary64::{EXPONENT_MASK, FRACTION_BITS, FRACTION_MASK, SIGN_SHIFT};
+
 const LIMB_BITS: usize = 64;
 const LOW_LIMB: u128 = 0xffff_ffff_ffff_ffff;
 const HALF_BITS: u32 = 32;

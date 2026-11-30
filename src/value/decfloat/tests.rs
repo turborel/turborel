@@ -1,4 +1,4 @@
-//! Unit tests: DECFLOAT values, their rounding, arithmetic, conversions,
+//! Unit tests of DECFLOAT values, their rounding, arithmetic, conversions,
 //! keys and literals (RULES.md R-TEST-1, R-TEST-2, R-TEST-8).
 
 use super::*;
@@ -18,9 +18,9 @@ fn d(s: &str) -> DecFloat {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.5.2, §6.30 GR7] a value
-/// is rounded to its precision half to even (IA192): below half down,
-/// above up, a tie to the even digit unless a digit below is not 0, a
-/// carry shortening it.
+/// is rounded to its precision half to even (IA192). Below half it goes
+/// down and above half up. A tie goes to the even digit unless a digit
+/// below is not 0, and a carry shortens it.
 #[test]
 fn values_round_half_to_even() {
     let r = |s: &str| at(s, 3).unwrap().to_string();
@@ -51,9 +51,9 @@ fn values_have_one_form_and_a_range() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.30 GR4, GR7] a sum and
-/// a difference are the values of 34 digits nearest them: exact where 34
-/// hold them; of operands far apart the larger, rounded as the smaller's
-/// sign says.
+/// a difference are the values of 34 digits nearest them. They are exact
+/// where 34 hold them. Of operands far apart they are the larger, rounded
+/// as the smaller's sign says.
 #[test]
 fn sums_round_to_34_digits() {
     assert_eq!(d("0.1").plus(d("0.2")), Some(d("0.3")));
@@ -135,7 +135,7 @@ fn some_values() -> Vec<DecFloat> {
     out
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.2 GR3] values compare
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.2 GR2] values compare
 /// by value, against their exact `f64`s where those are finite; their
 /// keys, compared as bytes, order as they do; no key begins another; each
 /// reads back the same. A malformed key reads as none.

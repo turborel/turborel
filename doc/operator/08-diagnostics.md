@@ -111,7 +111,7 @@ SET DATABASE DIAGNOSTICS.SLOW_STATEMENT_MS = 50;
 OK
 ```
 
-A statement that then works 2,771 milliseconds is told so.
+A statement that takes 50 ms or longer is then told so in the log.
 
 ```
 {"time":"2026-10-28T19:26:31.014Z","level":"warning","event":"slow_statement","user":"ANN","millis":2771,"statement":"SELECT COUNT(*) FROM N A, N B, N C"}

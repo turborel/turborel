@@ -1,5 +1,5 @@
-//! Exact numeric values [X3.135-1986 §4.2.2]: integer significant digits times
-//! 10^-scale, and their arithmetic [X3.135-1986 §5.9].
+//! Exact numeric values [X3.135-1986 §4.2.2], integer significant digits
+//! times 10^-scale, and their arithmetic [X3.135-1986 §5.9].
 
 use std::cmp::Ordering;
 use std::fmt;
@@ -11,7 +11,7 @@ mod quotient;
 
 pub use quotient::{MIN_QUOTIENT_SCALE, quotient_bound};
 
-/// An exact number: `units` × 10^-`scale`.
+/// An exact number, `units` × 10^-`scale`.
 #[derive(Debug, Clone, Copy)]
 pub struct Decimal {
     /// The significant digits, as an integer.
@@ -20,7 +20,7 @@ pub struct Decimal {
     pub scale: u32,
 }
 
-/// [X3.135-1986 §4.2.2] Exact numbers are decimal: digits times a power of ten.
+/// [X3.135-1986 §4.2.2] Exact numbers are decimal, digits times a power of ten.
 pub const RADIX: u32 = 10;
 /// `RADIX` as the type of `Decimal::units`.
 const RADIX_I128: i128 = 10;
@@ -32,9 +32,9 @@ pub fn pow10(n: u32) -> Option<i128> {
 
 /// [X3.135-1986 §5.9 SR4b, SR4c] The precision and scale every value of
 /// `op` of exact values within `(p1, s1)` and `(p2, s2)` is within, its
-/// precision not capped: of a sum or difference, a digit before the point
-/// more than the wider operand has, at the larger scale; of a product, the
-/// digits of both, at the sum of the scales. None of a quotient, whose
+/// precision not capped. A sum or difference has a digit before the point
+/// more than the wider operand has, at the larger scale. A product has
+/// the digits of both, at the sum of the scales. None of a quotient, whose
 /// scale is each value's own (`Decimal::checked_div`).
 pub fn bound_of(op: ArithOp, (p1, s1): (u32, u32), (p2, s2): (u32, u32)) -> Option<(u32, u32)> {
     let (w1, w2) = (p1.saturating_sub(s1), p2.saturating_sub(s2));
@@ -65,8 +65,16 @@ impl Decimal {
         self.units.unsigned_abs().checked_ilog10().map_or(1, |l| l.saturating_add(1))
     }
 
+    /// Whether it is a value of NUMERIC(`precision`, `scale`), its scale
+    /// no larger and its digits no more.
     pub(super) fn fits(&self, precision: u32, scale: u32) -> bool {
-        self.scale <= scale && self.units.unsigned_abs() < u128::from(RADIX).pow(precision)
+        self.scale <= scale && self.digits_within(precision)
+    }
+
+    /// Whether its units have at most `precision` digits. A precision whose
+    /// bound 128 bits cannot hold admits every value `units` holds.
+    pub(super) fn digits_within(&self, precision: u32) -> bool {
+        u128::from(RADIX).checked_pow(precision).is_none_or(|bound| self.units.unsigned_abs() < bound)
     }
 
     /// [X3.135-1986 §5.9 GR6a] a result "shall be exactly representable" in our precision.
@@ -97,10 +105,10 @@ impl Decimal {
     }
 
     /// \[DESIGN\] The sum at the scale of `checked_add`, not judged
-    /// against `MAX_EXACT_PRECISION` but held in the 128 bits of `units`:
-    /// a set function's total so far, of which [ISO/IEC 9075:1992 §6.5
-    /// GR2b iv] judges only the last (`checked`). None if 128 bits cannot
-    /// hold it.
+    /// against `MAX_EXACT_PRECISION` but held in the 128 bits of `units`.
+    /// It is a set function's total so far, of which [ISO/IEC 9075:1992
+    /// §6.5 GR2b iv] judges only the last (`checked`). None if 128 bits
+    /// cannot hold it.
     pub fn wide_add(self, o: Decimal) -> Option<Decimal> {
         let s = self.scale.max(o.scale);
         Some(Decimal::new(self.at_scale(s)?.checked_add(o.at_scale(s)?)?, s))
@@ -161,8 +169,8 @@ impl Decimal {
         format!("{}e-{}", self.units, self.scale).parse().unwrap_or(f64::NAN)
     }
 
-    /// Strip trailing fractional zeros so that 1.50 and 1.5 look the same: equal
-    /// numbers compare by algebraic value [X3.135-1986 §5.11 GR4].
+    /// Strip trailing fractional zeros so that 1.50 and 1.5 look the same,
+    /// as equal numbers compare by algebraic value [X3.135-1986 §5.11 GR4].
     pub(crate) fn normalized(&self) -> (i128, u32) {
         let (mut u, mut s) = (self.units, self.scale);
         while s > 0 && u % RADIX_I128 == 0 {
@@ -212,32 +220,41 @@ impl fmt::Display for Decimal {
     }
 }
 
-// Unit tests: scale, digits and overflow of exact arithmetic, with the MC/DC
-// cases written out (RULES.md R-TEST-1, R-COV-3).
+// Unit tests of scale, digits and overflow of exact arithmetic, with the
+// MC/DC cases written out (RULES.md R-TEST-1, R-COV-3).
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// Verifies: [X3.135-1986 §5.9 GR6a] `fits` admits a value only if both its scale and its digits fit.
     ///
-    /// Decision `scale_ok && digits_ok`. MC/DC pairs: (TT→T, FT→F) shows `scale_ok`;
-    /// (TT→T, TF→F) shows `digits_ok`.
+    /// Decision `scale_ok && digits_ok`. The MC/DC pair (TT→T, FT→F) shows
+    /// `scale_ok`, and (TT→T, TF→F) shows `digits_ok`.
     #[test]
     fn fits_needs_scale_and_digits() {
-        let d = Decimal::new(999, 2); // 9.99: three digits, scale 2
+        let d = Decimal::new(999, 2); // 9.99, of three digits and scale 2
         assert!(d.fits(3, 2)); // T T
-        assert!(!d.fits(3, 1)); // F T: scale 2 > 1
-        assert!(!d.fits(2, 2)); // T F: 999 needs 3 digits
+        assert!(!d.fits(3, 1)); // F T, as scale 2 > 1
+        assert!(!d.fits(2, 2)); // T F, as 999 needs 3 digits
+    }
+
+    /// Verifies: [DESIGN] `fits` of a precision past what 128 bits bound
+    /// admits every value, the largest too, and does not overflow.
+    #[test]
+    fn fits_past_128_bits() {
+        let most = Decimal::new(i128::MAX, 0);
+        assert!(most.fits(39, 0) && most.fits(u32::MAX, 0));
+        assert!(!most.fits(38, 0), "i128::MAX has 39 digits");
     }
 
     /// Verifies: [DESIGN] `normalized` strips fractional trailing zeros and nothing else.
     ///
-    /// Loop decision `s > 0 && u % 10 == 0`. MC/DC pairs: (TT, FT) shows `s > 0`;
-    /// (TT, TF) shows `u % 10 == 0`.
+    /// Loop decision `s > 0 && u % 10 == 0`. The MC/DC pair (TT, FT) shows
+    /// `s > 0`, and (TT, TF) shows `u % 10 == 0`.
     #[test]
     fn normalized_strips_only_fractional_zeros() {
         assert_eq!(Decimal::new(150, 2).normalized(), (15, 1)); // T T, then T F
-        assert_eq!(Decimal::new(10, 0).normalized(), (10, 0)); // F T: integer zeros stay
+        assert_eq!(Decimal::new(10, 0).normalized(), (10, 0)); // F T, so integer zeros stay
         assert_eq!(Decimal::new(15, 1).normalized(), (15, 1)); // T F
     }
 

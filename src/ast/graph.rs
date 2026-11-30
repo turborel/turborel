@@ -1,12 +1,12 @@
 //! \[EXTENSION\] Abstract syntax of the graph pattern matching language
-//! that SQL/PGQ and GQL share, GPML [P1 §4, §5]: a `<graph pattern>`, its
-//! path patterns, their element patterns, label expressions, quantifiers,
-//! unions, restrictors, selectors and match modes.
+//! that SQL/PGQ and GQL share, GPML [P1 §4, §5]. It covers a `<graph
+//! pattern>`, its path patterns, their element patterns, label expressions,
+//! quantifiers, unions, restrictors, selectors and match modes.
 //!
 //! One tree serves every front end, as written and, once
-//! `parser::graph::normalize` has run, in normal form [P1 §6.2]: every
-//! element named, edges in full form, a node pattern on each side of every
-//! edge, and `*` and `+` read as their bounds. The GRAPH_TABLE around it is
+//! `parser::graph::normalize` has run, in normal form [P1 §6.2]. In normal
+//! form every element is named, edges are in full form, a node pattern is
+//! on each side of every edge, and `*` and `+` are read as their bounds. The GRAPH_TABLE around it is
 //! in `graph/table.rs`, the expressions it adds in `graph/expression.rs`,
 //! and the edge orientations' table in `graph/orientation.rs`.
 
@@ -24,24 +24,25 @@ pub use table::{GraphColumn, GraphLimits, GraphReference, GraphRows, GraphTable}
 
 use super::{SearchCondition, ValueExpression};
 
-/// A variable of a graph pattern, an element's or a path's: as written,
-/// or one normalization gave an element written with none [P1 §6.2].
+/// A variable of a graph pattern, an element's or a path's. It is as
+/// written, or one normalization gave an element written with none [P1
+/// §6.2].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GraphVariable {
-    /// Its name: an `<identifier>` as the lexer gives it, or for one
+    /// Its name. It is an `<identifier>` as the lexer gives it, or for one
     /// normalization gave, a name no other variable of the pattern has.
     pub name: String,
     /// Where it is written, or where its element begins if normalization
     /// named it.
     pub at: usize,
-    /// Whether normalization gave it: the element was written with none.
+    /// Whether normalization gave it, as the element was written with none.
     pub anonymous: bool,
 }
 
 /// [P1 §4.3] `<graph pattern>` ::= \[`<match mode>`\] `<path pattern
 /// list>` \[KEEP `<path pattern prefix>`\] \[WHERE `<search
-/// condition>`\] \[`<segment filter>`...\]: the path patterns, joined on the singleton variables
-/// they share; KEEP's prefix applies to each [P1 §7.2]; the WHERE is the
+/// condition>`\] \[`<segment filter>`...\]. The path patterns are joined on the singleton variables
+/// they share. KEEP's prefix applies to each [P1 §7.2]. The WHERE is the
 /// postfilter, applied after any selector [P1 §5.2].
 #[derive(Debug, Clone)]
 pub struct GraphPattern {
@@ -60,8 +61,8 @@ pub struct GraphPattern {
 }
 
 /// \[EXTENSION\] FOR EACH SEGMENT ( `<variable>` , `<variable>` ) IN
-/// `<path variable>` WHERE `<search condition>`: a postfilter true of each
-/// two consecutive edges of the path, bound to the two variables.
+/// `<path variable>` WHERE `<search condition>`. It is a postfilter true of
+/// each two consecutive edges of the path, bound to the two variables.
 #[derive(Debug, Clone)]
 pub struct SegmentFilter {
     /// The earlier edge's variable.
@@ -74,15 +75,15 @@ pub struct SegmentFilter {
     pub condition: SearchCondition,
 }
 
-/// [P1 §7.1] `<match mode>`: whether an element may be bound twice
+/// [P1 §7.1] `<match mode>`. It says whether an element may be bound twice
 /// across the path patterns of a graph pattern.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MatchMode {
-    /// REPEATABLE ELEMENTS, the default: homomorphism.
+    /// REPEATABLE ELEMENTS, the default. It is homomorphism.
     RepeatableElements,
-    /// DIFFERENT EDGES: no edge bound twice.
+    /// DIFFERENT EDGES. No edge is bound twice.
     DifferentEdges,
-    /// \[EXTENSION\] DIFFERENT VERTICES: no vertex bound twice.
+    /// \[EXTENSION\] DIFFERENT VERTICES. No vertex is bound twice.
     DifferentVertices,
 }
 
@@ -101,8 +102,8 @@ pub struct PathPattern {
     pub at: usize,
 }
 
-/// [P1 §5.1] A `<path pattern prefix>`: a selector, a restrictor, or a
-/// selector then a restrictor. Inside parentheses only a restrictor may
+/// [P1 §5.1] A `<path pattern prefix>`. It is a selector, a restrictor, or
+/// a selector then a restrictor. Inside parentheses only a restrictor may
 /// be written (GRF-0033).
 #[derive(Debug, Clone)]
 pub struct PathPrefix {
@@ -114,23 +115,23 @@ pub struct PathPrefix {
     pub at: usize,
 }
 
-/// [P1 §5.1, Fig. 7] A restrictor: a path predicate under which a
+/// [P1 §5.1, Fig. 7] A restrictor. It is a path predicate under which a
 /// pattern has finitely many matches, but WALK's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Restrictor {
-    /// WALK: no restriction.
+    /// WALK. There is no restriction.
     Walk,
-    /// TRAIL: no edge repeated.
+    /// TRAIL. No edge is repeated.
     Trail,
-    /// ACYCLIC: no node repeated.
+    /// ACYCLIC. No node is repeated.
     Acyclic,
-    /// SIMPLE: no node repeated, but the first may be the last.
+    /// SIMPLE. No node is repeated, but the first may be the last.
     Simple,
 }
 
 impl Restrictor {
     /// Whether it bounds the matches of an unbounded quantifier in its
-    /// scope [P1 §5]: all but WALK do.
+    /// scope [P1 §5]. All but WALK do.
     #[must_use]
     pub fn restricts(self) -> bool {
         match self {
@@ -140,21 +141,21 @@ impl Restrictor {
     }
 }
 
-/// [P1 §5.1, Fig. 8] A selector: picks finitely many matches of each
+/// [P1 §5.1, Fig. 8] A selector. It picks finitely many matches of each
 /// partition by endpoints.
 #[derive(Debug, Clone)]
 pub enum Selector {
-    /// ANY: one path.
+    /// ANY, one path.
     Any,
-    /// ANY k: k paths.
+    /// ANY k, k paths.
     AnyK(u32),
-    /// ANY SHORTEST: one shortest path.
+    /// ANY SHORTEST, one shortest path.
     AnyShortest,
-    /// ALL SHORTEST: every shortest path.
+    /// ALL SHORTEST, every shortest path.
     AllShortest,
-    /// SHORTEST k: the k shortest paths.
+    /// SHORTEST k, the k shortest paths.
     ShortestK(u32),
-    /// SHORTEST k GROUP or GROUPS: every path of the k shortest lengths.
+    /// SHORTEST k GROUP or GROUPS, every path of the k shortest lengths.
     ShortestGroups(u32),
     /// \[EXTENSION\] ANY CHEAPEST, ALL CHEAPEST or CHEAPEST k, by the
     /// cost of each edge.
@@ -169,29 +170,31 @@ pub enum Selector {
 /// \[EXTENSION\] Which paths a CHEAPEST selector keeps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cheapest {
-    /// ANY CHEAPEST: one path of the least cost.
+    /// ANY CHEAPEST, one path of the least cost.
     Any,
-    /// ALL CHEAPEST: every path of the least cost.
+    /// ALL CHEAPEST, every path of the least cost.
     All,
-    /// CHEAPEST k: the k cheapest paths.
+    /// CHEAPEST k, the k cheapest paths.
     K(u32),
 }
 
-/// [P1 §4.5] `<path pattern expression>`: a concatenation, or a union or
-/// multiset alternation of them, which are not mixed unparenthesized.
+/// [P1 §4.5] `<path pattern expression>`. It is a concatenation, or a union
+/// or multiset alternation of them, which are not mixed unparenthesized.
 #[derive(Debug, Clone)]
 pub enum PathExpression {
-    /// A `<path term>`: one concatenation.
+    /// A `<path term>`, one concatenation.
     Term(PathTerm),
-    /// `|`, path pattern union: its terms' matches, set semantics.
+    /// `|`, path pattern union. It gives its terms' matches, with set
+    /// semantics.
     Union(Vec<PathTerm>),
-    /// `|+|`, multiset alternation: its terms' matches, duplicates kept.
+    /// `|+|`, multiset alternation. It gives its terms' matches, with
+    /// duplicates kept.
     Alternation(Vec<PathTerm>),
 }
 
 impl PathExpression {
-    /// Its terms: one of a concatenation, each operand of a union or
-    /// alternation.
+    /// Its terms. A concatenation has one, and a union or alternation each
+    /// of its operands.
     #[must_use]
     pub fn terms(&self) -> &[PathTerm] {
         match self {
@@ -201,7 +204,7 @@ impl PathExpression {
     }
 }
 
-/// [P1 §4.2] `<path term>`: path factors concatenated, one at least.
+/// [P1 §4.2] `<path term>`. It is path factors concatenated, one at least.
 #[derive(Debug, Clone)]
 pub struct PathTerm {
     /// The factors, in order.
@@ -218,7 +221,7 @@ pub struct PathFactor {
     pub quantifier: Option<Quantifier>,
 }
 
-/// [P1 §4.1, §4.4] `<path primary>`: an element pattern, or a
+/// [P1 §4.1, §4.4] `<path primary>`. It is an element pattern, or a
 /// parenthesized path pattern.
 #[derive(Debug, Clone)]
 pub enum PathPrimary {
@@ -230,7 +233,7 @@ pub enum PathPrimary {
     Parenthesized(Box<ParenthesizedPath>),
 }
 
-/// [P1 §4.1] The filler of an element pattern: ( \[`<variable>`\] \[IS
+/// [P1 §4.1] The filler of an element pattern is ( \[`<variable>`\] \[IS
 /// `<label expression>` | : `<label expression>`\] \[WHERE `<search
 /// condition>`\] \[{ `<property name>` : `<value expression>` \[, ...\]
 /// }\] ), of a node in parentheses, of an edge in brackets.
@@ -261,8 +264,8 @@ pub struct PropertySpec {
     pub at: usize,
 }
 
-/// [P1 §4.1, Fig. 5] An edge pattern: its orientation, and its filler
-/// written in brackets, or none in an abbreviation.
+/// [P1 §4.1, Fig. 5] An edge pattern. It holds its orientation, and its
+/// filler written in brackets, or none in an abbreviation.
 #[derive(Debug, Clone)]
 pub struct EdgePattern {
     /// Which edges it matches, and in which direction.
@@ -274,15 +277,15 @@ pub struct EdgePattern {
     pub filler: ElementPattern,
 }
 
-/// [P1 §4.4] A parenthesized path pattern: ( \[`<path variable>` =\]
+/// [P1 §4.4] A parenthesized path pattern. It is ( \[`<path variable>` =\]
 /// \[`<restrictor>`\] `<path pattern expression>` \[WHERE `<search
 /// condition>`\] ), or the same in brackets.
 #[derive(Debug, Clone)]
 pub struct ParenthesizedPath {
     /// The subpath variable, if written.
     pub variable: Option<GraphVariable>,
-    /// The prefix, if written: a restrictor, a selector being refused
-    /// (GRF-0033).
+    /// The prefix, if written. It is a restrictor. A selector here is
+    /// refused (GRF-0033).
     pub prefix: Option<PathPrefix>,
     /// The pattern.
     pub expression: PathExpression,
@@ -294,8 +297,8 @@ pub struct ParenthesizedPath {
     pub at: usize,
 }
 
-/// [P1 §4.4, Fig. 6] A quantifier: the least and most repetitions, none
-/// the most of an unbounded one.
+/// [P1 §4.4, Fig. 6] A quantifier. It holds the least and most
+/// repetitions, with none the most of an unbounded one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Quantifier {
     /// The least repetitions.
@@ -335,18 +338,18 @@ pub enum QuantifierSugar {
     Question,
 }
 
-/// [P1 §4.1] A label expression: a label, `%`, or `!`, `&` and `|` of
-/// them, `!` binding tightest, then `&`, then `|`.
+/// [P1 §4.1] A label expression. It is a label, `%`, or `!`, `&` and `|`
+/// of them, `!` binding tightest, then `&`, then `|`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LabelExpression {
     /// A label, and where it is written.
     Label(String, usize),
-    /// `%`: any label; written where.
+    /// `%`, any label, and where it is written.
     Wildcard(usize),
-    /// `!`: not the label expression.
+    /// `!`, not the label expression.
     Negation(Box<LabelExpression>),
-    /// `&`: both.
+    /// `&`, both.
     Conjunction(Box<LabelExpression>, Box<LabelExpression>),
-    /// `|`: either.
+    /// `|`, either.
     Disjunction(Box<LabelExpression>, Box<LabelExpression>),
 }

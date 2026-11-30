@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-2:2023 §9.18, §9.19; ISO/IEC 13249-3:2016 (DIS, SC32
 //! N2593) §14, §16, §17] A method invocation of a value of one of SQL/MM
-//! Spatial's types beside the geometry types (`geometry/support.rs`):
-//! of the methods of its name and arity the type declares, the one its
+//! Spatial's types beside the geometry types (`geometry/support.rs`).
+//! Of the methods of its name and arity the type declares, it is the one its
 //! arguments' types choose [§9.6] (RULES.md D123). None of
 //! these types has a proper supertype, so the method runs as bound.
 
@@ -22,7 +22,7 @@ impl Binder<'_> {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if `as_type` is written [§6.18 SR], or no method of the
+    /// SQLCODE -103 if `as_type` is written [§9.18 SR10e], or no method of the
     /// name, arity and arguments' types is the type's [§9.18 SR10b]; an
     /// argument's.
     pub(super) fn support_method(
@@ -35,7 +35,7 @@ impl Binder<'_> {
         let (e, t) = self.value_expression(subject, scope)?;
         let Some(of) = support::of_data_type(&t) else { return Ok(None) };
         if as_type.is_some() {
-            return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10a] {} has no proper supertype", of.sql_name())));
+            return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10e] {} has no proper supertype", of.sql_name())));
         }
         let upper = name.to_ascii_uppercase();
         let none = || {

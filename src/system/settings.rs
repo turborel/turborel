@@ -1,27 +1,27 @@
-//! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.SETTINGS:
-//! the settings (RULES.md D36), an object "associated with
+//! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.SETTINGS
+//! shows the settings (RULES.md D36). It is an object "associated with
 //! INFORMATION_SCHEMA" this implementation adds.
 
-use super::{Seen, SystemTable, identifier, text, text_column, yes};
+use super::{Seen, SystemTable, cut_at, identifier, text, text_column, yes};
 use crate::catalog::ColumnDesc;
 use crate::error::Result;
 use crate::settings::{Effect, Source};
 use crate::storage::Row;
 use crate::value::Value;
 
-/// How long a value or default of the SETTINGS table may be: as long as
-/// the longest a built-in or the server's setting takes, a path's
-/// (`Kind::Text`); a plug-in's longer is cut to it.
+/// How long a value or default of the SETTINGS table may be. It is as long
+/// as the longest value a built-in or the server's setting takes, which is
+/// a path (`Kind::Text`). A plug-in's longer value is cut to it.
 const VALUE_LENGTH: u32 = 1024;
 /// How long a setting's description may be (`Settings::declare` refuses one longer).
 pub const DESCRIPTION_LENGTH: usize = 512;
 
-/// \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.SETTINGS:
-/// every setting (RULES.md D36), with the value the session sees, where it
-/// comes from, its default, the values it takes, whether a session may set
-/// it, when a change takes effect, and what it does; of one taken as what
-/// reads it starts, the value it started with, and whether the value set
-/// waits for a restart.
+/// \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.SETTINGS.
+/// A row is a setting (RULES.md D36). It gives the value the session sees,
+/// where it comes from, its default, the values it takes, whether a session
+/// may set it, when a change takes effect, and what it does. A setting read
+/// once as its reader starts also gives the value it started with, and
+/// whether the value set waits for a restart.
 pub(super) struct Settings;
 
 impl SystemTable for Settings {
@@ -46,7 +46,7 @@ impl SystemTable for Settings {
     }
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
-        let shown = |v: &Value| Value::Char(v.to_string().chars().take(usize::try_from(VALUE_LENGTH).unwrap_or(usize::MAX)).collect());
+        let shown = |v: &Value| cut_at(&v.to_string(), VALUE_LENGTH);
         Ok(seen
             .state
             .settings

@@ -1,11 +1,12 @@
-//! \[DESIGN\] A cursor over a block file (RULES.md D30): a position between
-//! blocks that moves forwards or backwards one block at a time. Each step
-//! reads into a buffer the caller keeps, so a scan allocates once.
+//! \[DESIGN\] A cursor over a block file (RULES.md D30). It is a position
+//! between blocks that moves forwards or backwards one block at a time.
+//! Each step reads into a buffer the caller keeps, so a scan allocates
+//! once.
 
 use super::{BlockFile, BlockId};
 use crate::error::Result;
 
-/// A position in a block file: before the block at `position`, or at the
+/// A position in a block file, before the block at `position` or at the
 /// end. Blocks appended after the cursor was made are reached too.
 pub struct Cursor<'a> {
     file: &'a BlockFile,
@@ -17,7 +18,8 @@ impl<'a> Cursor<'a> {
         Cursor { file, at }
     }
 
-    /// Where the cursor is: the id of the next block forwards, or the end.
+    /// Where the cursor is. It is the id of the next block forwards, or the
+    /// end.
     pub fn position(&self) -> BlockId {
         self.at
     }

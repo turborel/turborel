@@ -41,7 +41,7 @@ fn keeps_the_contract(target: &dyn BackupTarget) {
     target.remove("a/b").unwrap();
     target.remove("a/b").unwrap();
     assert_eq!(target.list("a/").unwrap(), ["a/a", "a/d/e"]);
-    for bad in ["", "a//b", "../x", "a/./b", "a b", "/a"] {
+    for bad in ["", "a//b", "../x", "a/./b", "a b", "/a", "a.upload-1", "a/b.upload-c/d"] {
         assert_eq!(target.begin(bad).unwrap_err().code, Code::Api, "{bad:?}");
     }
     assert_eq!(target.write(9_999, b"x").unwrap_err().code, Code::Api);
@@ -50,7 +50,8 @@ fn keeps_the_contract(target: &dyn BackupTarget) {
 
 /// Verifies: [EXTENSION] RULES.md D166. The built-in directory target keeps
 /// the contract, and holds no upload's file once it is finished or
-/// abandoned.
+/// abandoned. A name holding `.upload-` is refused. It was once taken, and
+/// its object then hidden from the listing, which leaves upload files out.
 #[test]
 fn a_directory_target_keeps_the_contract() {
     let scratch = Scratch::new("target-dir");
@@ -58,6 +59,26 @@ fn a_directory_target_keeps_the_contract() {
     keeps_the_contract(&target);
     let left: Vec<String> = walk(&scratch.path("t")).into_iter().filter(|n| n.contains("upload")).collect();
     assert_eq!(left, Vec::<String>::new());
+}
+
+/// Verifies: [EXTENSION] RULES.md D166, an object of a directory target is
+/// never replaced. Two uploads of one name are both begun before either
+/// finishes. The first to finish makes the object. The second is refused
+/// (SQLCODE -910) and leaves the first's bytes and no file of its own. The
+/// target links an upload into place, which fails if the object exists,
+/// where it once checked and then renamed, which a second upload finishing
+/// between the two steps could replace.
+#[test]
+fn a_directory_object_is_never_replaced_by_a_second_upload() {
+    let scratch = Scratch::new("target-dir-twice");
+    let target = DirectoryTarget::new("dir:t", &scratch.path("t")).unwrap();
+    let (first, second) = (target.begin("a/b").unwrap(), target.begin("a/b").unwrap());
+    target.write(first, b"first").unwrap();
+    target.write(second, b"second").unwrap();
+    target.finish(first).unwrap();
+    assert_eq!(target.finish(second).unwrap_err().code, Code::Api);
+    assert_eq!(target.read("a/b", 0, 100).unwrap(), b"first");
+    assert_eq!(walk(&scratch.path("t")), ["b"]);
 }
 
 /// The files under `dir`, by their names.

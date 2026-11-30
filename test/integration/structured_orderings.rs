@@ -179,3 +179,43 @@ fn state_and_equals_only_orderings_11_65() {
     refused(&a, "SELECT K FROM T ORDER BY E", (Code::SyntaxRule, "42000", "§9.14 SR3"));
     refused(&a, "SELECT K FROM T WHERE N = N", (Code::SyntaxRule, "42000", "§9.10 SR3"));
 }
+
+/// Verifies: [ISO/IEC 9075-2:2023 §4.13, §8.2 GR3, §9.10 GR2e, §11.65] A
+/// type ordered by STATE whose attribute is a CLOB compares its values by
+/// that attribute's content, however each is held. The CLOB of a table's
+/// column, kept apart as it is longer than a record holds, equals the same
+/// text cast to a CLOB in the statement, and differs from other text. So
+/// does a value of a subtype adding a CLOB, held whole in a row, against
+/// one built of the column, compared as of the supertype, whose own
+/// attributes hold no CLOB. A regression test. The declared type of a
+/// structured type names no attribute (RULES.md D81), so no CLOB was read
+/// to be compared, and each comparison was unknown.
+#[test]
+fn state_attributes_of_large_objects_compare_by_content_11_65() {
+    let db = Database::new();
+    db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
+    let a = db.session("A");
+    let text = "ab".repeat(2500);
+    for s in [
+        "CREATE TYPE D AS (N INTEGER, C CLOB) NOT FINAL".to_owned(),
+        "CREATE ORDERING FOR D EQUALS ONLY BY STATE".to_owned(),
+        "CREATE TYPE B AS (N INTEGER) NOT FINAL".to_owned(),
+        "CREATE ORDERING FOR B EQUALS ONLY BY STATE".to_owned(),
+        "CREATE TYPE U UNDER B AS (C CLOB) NOT FINAL".to_owned(),
+        "CREATE TABLE S (K INTEGER, C CLOB)".to_owned(),
+        "CREATE TABLE T (K INTEGER, V B)".to_owned(),
+        format!("INSERT INTO S VALUES (1, CAST('{text}' AS CLOB))"),
+        format!("INSERT INTO T VALUES (1, NEW U().N(1).C(CAST('{text}' AS CLOB)))"),
+    ] {
+        a.run(&s).unwrap_or_else(|e| panic!("{s}: {e}"));
+    }
+    a.commit().unwrap();
+    let same = format!("NEW D().N(1).C(CAST('{text}' AS CLOB))");
+    let other = format!("NEW D().N(1).C(CAST('{text}x' AS CLOB))");
+    assert_eq!(query(&a, &format!("SELECT K FROM S WHERE NEW D().N(1).C(C) = {same}")), ["1"]);
+    assert_eq!(query(&a, &format!("SELECT K FROM S WHERE NEW D().N(1).C(C) <> {same}")), Vec::<String>::new());
+    assert_eq!(query(&a, &format!("SELECT K FROM S WHERE NEW D().N(1).C(C) <> {other}")), ["1"]);
+    assert_eq!(query(&a, &format!("SELECT K FROM S WHERE NEW D().N(1).C(C) IS DISTINCT FROM {same}")), Vec::<String>::new());
+    assert_eq!(query(&a, "SELECT T.K FROM T, S WHERE T.V = NEW U().N(1).C(S.C)"), ["1"]);
+    assert_eq!(query(&a, "SELECT T.K FROM T, S WHERE T.V <> NEW U().N(2).C(S.C)"), ["1"]);
+}

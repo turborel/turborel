@@ -1,5 +1,5 @@
-//! [ISO/IEC 9075-2:2023 §4.48.4] The SQL/JSON query operators bound:
-//! JSON_EXISTS [§8.23], a BOOLEAN that `Cond::Value` judges, and
+//! [ISO/IEC 9075-2:2023 §4.48.4] The SQL/JSON query operators bound.
+//! They are JSON_EXISTS [§8.23], a BOOLEAN that `Cond::Value` judges, and
 //! JSON_VALUE [§6.28] and JSON_QUERY [§6.35], each a call of a function of
 //! its own (`JsonCall`, RULES.md D84).
 //!
@@ -9,9 +9,9 @@
 //! checked of the parsed path. A PASSING argument's `<identifier>` is
 //! equivalent to a named variable's `<JSON path identifier>` \[SR4\] if its
 //! value, a `<regular identifier>` in upper case or a `<delimited
-//! identifier>`'s body [ISO/IEC 9075:1992 §5.2 SR10, SR11], is the
-//! variable's name, which the path language writes case-sensitively: so
-//! `PASSING 1 AS x` is `$X`, and `PASSING 1 AS "x"` is `$x`. Each is a
+//! identifier>`'s body [ISO/IEC 9075:1992 §5.2 SR10, SR13], is the
+//! variable's name. The path language writes that name case-sensitively,
+//! so `PASSING 1 AS x` is `$X`, and `PASSING 1 AS "x"` is `$x`. Each is a
 //! potential source of non-determinism [§9.16 SR1g, SR1h, SR1al], so a
 //! constraint or a generation expression does not contain one.
 //!
@@ -43,7 +43,7 @@ use crate::logical::Expr;
 use crate::value::DataType;
 
 impl Binder<'_> {
-    /// [§6.28, §6.34, §6.35] The SQL/JSON function `j` that is a value: a
+    /// [§6.28, §6.34, §6.35] The SQL/JSON function `j` that is a value. It is a
     /// query operator, or a constructor (`binder/json/construct.rs`).
     pub(super) fn json_expression(&self, j: &JsonExpression, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         match j {
@@ -53,7 +53,7 @@ impl Binder<'_> {
         }
     }
 
-    /// [§8.23, §6.28, §6.35] The SQL/JSON query operator `j`: a call of
+    /// [§8.23, §6.28, §6.35] The SQL/JSON query operator `j`. It is a call of
     /// its function, and its declared type.
     ///
     /// # Errors
@@ -91,7 +91,8 @@ impl Binder<'_> {
         let (exprs, types) = self.arguments(&*f.0, &operands, scope)?;
         self.json_operands(j, &path, &exprs, &types)?;
         let inputs = types.get(..=common.passing.len()).unwrap_or_default();
-        let (f, operation) = match json_returned(&operation, inputs)? {
+        let written = matches!(&j.clauses, JsonClauses::Query { returning: Some(_), .. });
+        let (f, operation) = match json_returned(&operation, written, inputs)? {
             Some(json) => (ScalarRef(Arc::new(JsonCall::new(&common.path, path.clone(), passing.clone(), json.clone()))), json),
             None => (f, operation),
         };
@@ -105,7 +106,7 @@ impl Binder<'_> {
     }
 
     /// The operands of `j`, bound to `exprs` of `types`, checked by the
-    /// Syntax Rules, its path parsed to `path`: the context item's
+    /// Syntax Rules, its path parsed to `path`. They are the context item's
     /// [§10.14 SR1], each argument's [§10.12 SR3, SR6 to SR8, §9.46 SR8],
     /// and each DEFAULT's, which is cast to the returned type [§9.48 GR4c
     /// iii, GR5d].
@@ -164,15 +165,16 @@ fn operation(clauses: &JsonClauses) -> Result<(JsonOperation, Vec<&ValueExpressi
 
 /// [§6.35 SR1a] JSON_QUERY's `operation` returning JSON, if it returns
 /// the implicit type and the context item or an argument, of `inputs`,
-/// is of the JSON type; none if it is unchanged. Its returned type is
-/// `IMPLICIT_RETURNING` only if no `<JSON output clause>` is written.
+/// is of the JSON type; none if it is unchanged. It returns the implicit
+/// type only if no `<JSON output clause>` is `written`. A written type equal
+/// to `IMPLICIT_RETURNING` is kept as written.
 ///
 /// # Errors
 ///
 /// SQLCODE -103 if it returns JSON and OMIT QUOTES is written \[SR3\].
-fn json_returned(operation: &JsonOperation, inputs: &[DataType]) -> Result<Option<JsonOperation>> {
+fn json_returned(operation: &JsonOperation, written: bool, inputs: &[DataType]) -> Result<Option<JsonOperation>> {
     let JsonOperation::Query { returning, wrapper, quotes, on_empty, on_error } = operation else { return Ok(None) };
-    let implicit = *returning == IMPLICIT_RETURNING && inputs.iter().any(|t| matches!(t, DataType::Json));
+    let implicit = !written && inputs.iter().any(|t| matches!(t, DataType::Json));
     if (implicit || *returning == DataType::Json) && *quotes == Quotes::Omit {
         return Err(rule("[ISO/IEC 9075-2:2023 §6.35 SR3] JSON_QUERY RETURNING JSON keeps its quotes, KEEP QUOTES"));
     }
@@ -198,7 +200,7 @@ fn default_of(behavior: &JsonValueBehavior) -> Option<&ValueExpression> {
     }
 }
 
-/// [§6.28 SR1, SR2] The type JSON_VALUE returns: that of its `<JSON
+/// [§6.28 SR1, SR2] The type JSON_VALUE returns. It is that of its `<JSON
 /// returning clause>`, `written`, a `<predefined type>` of a character
 /// string, a number, a truth value or a datetime; without one, the
 /// implementation-defined `IMPLICIT_RETURNING` (ID074).
@@ -241,7 +243,7 @@ const PASSED: &str = "a PASSING argument";
 
 /// [§9.46 SR8] That each named variable of `path` that is a `<JSON starts
 /// with initial>` is equivalent to an argument of `j` that is a character
-/// string, of `types` after the context item's, without FORMAT JSON: the
+/// string, of `types` after the context item's, without FORMAT JSON, and is the
 /// first of its name, as the path takes it \[GR11b\].
 ///
 /// # Errors

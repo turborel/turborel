@@ -1,4 +1,4 @@
-//! \[EXTENSION\] The routine debugger (RULES.md D1003 to D1012): one
+//! \[EXTENSION\] The routine debugger (RULES.md D1003 to D1014). One
 //! session, the debugger, attached to another, its target, stops the
 //! target's SQL-invoked procedures, functions and triggered actions at
 //! breakpoints, steps through their statements and reads their call stack,
@@ -7,16 +7,16 @@
 //! What the two share is a `Link` (`link.rs`), hung on the target's `Stop`
 //! (`txn/stop/debugged.rs`), the one handle another thread may hold of a
 //! session. A program the target runs looks at the link's flag as each of
-//! its statements begins (`exec/program/debug.rs`): with no debugger
+//! its statements begins (`exec/program/debug.rs`). With no debugger
 //! attached that is one load and one branch. Attached, each run of a
 //! program is a frame on the link's stack (`tracked.rs`), and a statement
-//! that a breakpoint or a step stops at pauses its session: the frames are
-//! taken as they are, the debugger told, and the session waits for the
+//! that a breakpoint or a step stops at pauses its session. The frames are
+//! taken as they are, and the debugger is told. The session waits for the
 //! debugger's word, its cancellation, or DEBUGGER.PAUSE_TIMEOUT_MS, after
 //! which it goes on by itself, so no lock it holds is held for ever.
 //!
-//! The session's side, attaching, breakpoints, steps and waiting for an
-//! event, is `db/debugging.rs`.
+//! The session's side, which attaches, sets breakpoints, steps and waits
+//! for an event, is `db/debugging.rs`.
 
 mod link;
 mod tracked;
@@ -50,8 +50,8 @@ pub enum Kind {
 pub struct Origin {
     /// Its kind.
     pub kind: Kind,
-    /// Of a routine its specific name, of a trigger its name: what a
-    /// breakpoint names it by.
+    /// Of a routine its specific name, of a trigger its name, as a
+    /// breakpoint names it.
     pub name: QualifiedName,
     /// Of a routine its name, of a trigger its name again.
     pub shown: QualifiedName,
@@ -92,14 +92,16 @@ pub struct CursorShown {
     pub query: String,
 }
 
-/// A frame of the call stack: a run of a routine's or a trigger's body.
+/// A frame of the call stack, which is a run of a routine's or a trigger's
+/// body.
 #[derive(Debug, Clone, Default)]
 pub struct Frame {
-    /// What it is the body of; none of a control statement run directly.
+    /// What it is the body of, and none of a control statement run
+    /// directly.
     pub origin: Option<Origin>,
-    /// Whether the debugger may see into it: owns the routine or holds
-    /// DEBUG on it. A frame it may not shows its origin alone, and never
-    /// pauses (RULES.md D1008).
+    /// Whether the debugger may see into it, as it owns the routine or
+    /// holds DEBUG on it. A frame it may not see into shows its origin
+    /// alone, and never pauses (RULES.md D1008).
     pub visible: bool,
     /// Where the statement it runs now begins, in characters from the
     /// beginning of its routine's or trigger's text.
@@ -124,7 +126,7 @@ pub enum Reason {
     Step,
 }
 
-/// A session paused: why, and its frames, the outermost first.
+/// A session paused, with why, and its frames, the outermost first.
 #[derive(Debug, Clone)]
 pub struct Paused {
     /// Why it paused.
@@ -144,11 +146,11 @@ pub enum Event {
     TimedOut,
     /// The target, paused, went on as its statement was canceled.
     Cancelled,
-    /// The target session ended: the debugger is detached.
+    /// The target session ended, so the debugger is detached.
     Ended,
 }
 
-/// Where the character `at` of `text` is: its line, from 1, and its
+/// Where the character `at` of `text` is, as its line, from 1, and its
 /// column, from 1.
 pub(crate) fn line_of(text: &str, at: usize) -> (u32, u32) {
     let (mut line, mut column) = (1_u32, 1_u32);
@@ -158,8 +160,9 @@ pub(crate) fn line_of(text: &str, at: usize) -> (u32, u32) {
     (line, column)
 }
 
-/// A breakpoint: in a routine's or a trigger's body, at the statements
-/// that begin on a line of its text, if its condition, given, is true.
+/// A breakpoint. It is in a routine's or a trigger's body, at the
+/// statements that begin on a line of its text, if its condition, given,
+/// is true.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Breakpoint {
     /// Its number, from 1, which the debugger clears it by.
@@ -172,6 +175,6 @@ pub struct Breakpoint {
     /// begins.
     pub(crate) span: (usize, usize),
     /// A `<search condition>` over the frame's parameters and variables,
-    /// if given: it pauses only where that is true (RULES.md D1009).
+    /// if given. It pauses only where that is true (RULES.md D1009).
     pub condition: Option<String>,
 }

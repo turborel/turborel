@@ -1,9 +1,9 @@
-//! [ISO/IEC 9075-2:2023 §7.11] A `<JSON table>` bound: transformed by its
+//! [ISO/IEC 9075-2:2023 §7.11] A `<JSON table>` bound. It is transformed by its
 //! Syntax Rules into a `json::JsonTable`, its `<JSON table primitive>`s,
 //! one of each `<JSON table columns clause>`, and its plan tree
 //! (`table/plan.rs`), and planned as a collection derived table is
 //! (`binder/unnest.rs`), laterally over the table references before it
-//! [§7.6 SR5]: its operands, the context item, the PASSING arguments and
+//! [§7.6 SR5]. Its operands, the context item, the PASSING arguments and
 //! each DEFAULT, may reference them, and a `?` among them is typed as
 //! JSON_VALUE's is.
 //!
@@ -68,7 +68,7 @@ struct Shape<'t> {
 }
 
 /// [ISO/IEC 9075-2:2023 §7.11] The JSON table `table`, its first column at
-/// `offset` of the FROM row: its operands bound over every item of `from`
+/// `offset` of the FROM row. Its operands are bound over every item of `from`
 /// before it [§7.6 SR5], its columns named as they are written, else by
 /// its derived column list.
 ///
@@ -102,10 +102,10 @@ pub(in crate::binder) fn json_table_item(bounds: Bounds<'_>, table: &JsonTable, 
 }
 
 /// [§7.11 SR1a, SR1e, SR1f] The operands of `table` bound, and their
-/// types: the context item, a character string, of which a `?` is
+/// types. They are the context item, a character string, of which a `?` is
 /// CHARACTER VARYING; each PASSING argument, FORMAT JSON a character
 /// string, else of a type a `<JSON argument>` has [§10.12]; each DEFAULT,
-/// which is cast to its column's type, of `defaults`, and a `?` is of.
+/// cast to its column's type in `defaults`, which a `?` among them takes.
 fn operands(binder: &Binder<'_>, table: &JsonTable, defaults: &[DataType]) -> Result<(Vec<Expr>, Vec<DataType>)> {
     let scope = Scope::Rows(SET_FUNCTION_RULE);
     let passing = &table.common.passing;
@@ -172,7 +172,7 @@ impl<'t> Shape<'t> {
     fn column(&mut self, binder: &Binder<'_>, named: &JsonTableNamed) -> Result<(usize, TableColumn)> {
         let place = self.columns.len();
         let (column, data_type) = match &named.kind {
-            // [SR2b i] IV158: INTEGER.
+            // [SR2b i] IV158 is INTEGER.
             JsonTableColumnKind::Ordinality => (TableColumn::Ordinality, integer()),
             JsonTableColumnKind::Regular { data_type: data_type @ TypeName::Data(DataType::Json), path, on_empty, on_error } => {
                 let f = json_typed(data_type, path.as_ref(), [on_empty.as_ref(), on_error.as_ref()])?;
@@ -271,8 +271,8 @@ impl<'t> Shape<'t> {
         Ok(())
     }
 
-    /// [§7.11 SR1k iii 6, §10.14 SR5] The primitives of the clauses: each
-    /// row pattern parsed, its named variables the PASSING arguments of
+    /// [§7.11 SR1k iii 6, §10.14 SR5] The primitives of the clauses, each
+    /// path parsed, its named variables the PASSING arguments of
     /// `table`, of `types` after the context item's [§9.46 SR4, SR8].
     fn primitives(&mut self, binder: &Binder<'_>, table: &JsonTable, types: &[DataType]) -> Result<Vec<Primitive>> {
         let names: Vec<&str> = table.common.passing.iter().map(|argument| argument.name.as_str()).collect();
@@ -289,7 +289,7 @@ impl<'t> Shape<'t> {
     }
 }
 
-/// [§7.11 SR1f ii to iv, ix] The type of the formatted column `f`: the
+/// [§7.11 SR1f ii to iv, ix] The type of the formatted column `f`. It is the
 /// JSON type, FORMAT JSON implicit, and KEEP QUOTES; else a character
 /// string type, FORMAT JSON written.
 ///
@@ -330,7 +330,7 @@ fn formatted_type(f: &JsonTableFormatted) -> Result<DataType> {
 }
 
 /// [§7.11] A column of the JSON type that reads as a regular column, of
-/// no formatted column's clause, which is formatted: a regular column is
+/// no formatted column's clause, which is formatted. A regular column is
 /// of no JSON type [SR1e ii].
 ///
 /// # Errors
@@ -361,7 +361,7 @@ fn json_typed(
     })
 }
 
-/// [§7.11 SR1e ii] The type of a regular column, `written`: a predefined
+/// [§7.11 SR1e ii] The type of a regular column, `written`. It is a predefined
 /// character string, numeric, Boolean or datetime type.
 fn regular_type(written: &TypeName) -> Result<DataType> {
     const CITED: &str =
@@ -387,7 +387,7 @@ fn regular_type(written: &TypeName) -> Result<DataType> {
 const IMPLICIT_MODE: &str = "lax";
 
 /// [§7.11 SR1e v, vi, SR1f xii, xiii] The path of a column named `name`,
-/// written at `at`: `written`, else `$.` and the JSON string of its name;
+/// written at `at`. It is `written`, else `$.` and the JSON string of its name;
 /// parsed, and naming no variable. \[DESIGN\] SR1e v 2 and SR1f xii 2
 /// write no `<JSON path mode>`, which §9.46 asks of every path; Turborel
 /// reads the implicit path in lax mode, `lax $."NAME"`.

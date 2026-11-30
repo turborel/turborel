@@ -3,11 +3,12 @@
 //! descriptions.
 //!
 //! ```text
-//! collation:  name, base (str), pad u8 (0 PAD SPACE, 1 NO PAD), usage
+//! collation:  name, base (str), NO PAD u8, usage
 //! sequence:   name, type, start i128, minimum i128, maximum i128,
 //!             increment i128, cycle u8, epoch u64, origin i128, usage
 //! user type:  name, source type, the routine to it, the routine to its
-//!             source, usage
+//!             source, usage, methods (count u32, each a method
+//!             specification as catalog/codec/structured.rs writes it)
 //! routine:    name (str), specific name (str), EXECUTE grants as usage,
 //!             stamps (as a routine descriptor's)
 //! XML Schema: name, target namespace (str), schema location (str),
@@ -26,7 +27,7 @@ use crate::bytes::{Put, Reader};
 use crate::error::Result;
 use crate::value::collation::Pad;
 
-/// [ISO/IEC 9075-2:2023 §11.43] `collation` in bytes: its name, base, pad
+/// [ISO/IEC 9075-2:2023 §11.43] `collation` in bytes, its name, base, pad
 /// and USAGE grants.
 pub(crate) fn put_collation(out: &mut Vec<u8>, collation: &CollationDesc) {
     put_name(out, &collation.name);
@@ -42,10 +43,10 @@ pub(crate) fn collation(r: &mut Reader<'_>) -> Result<CollationDesc> {
     Ok(CollationDesc { name, base, pad, usage: usage(r)? })
 }
 
-/// [ISO/IEC 9075-14:2006 draft §4.2.6] `xml_schema` in bytes: its name,
-/// target namespace, schema location and document, the registered XML
-/// Schemas it uses, and its USAGE grants; not the schema read from it,
-/// which is read again (RULES.md D106).
+/// [ISO/IEC 9075-14:2006 draft §4.2.6] `xml_schema` in bytes. That is its
+/// name, target namespace, schema location and document, the registered
+/// XML Schemas it uses, and its USAGE grants. The schema read from it is
+/// not written, because it is read again (RULES.md D106).
 pub(crate) fn put_xml_schema(out: &mut Vec<u8>, xml_schema: &XmlSchemaDesc) {
     put_name(out, &xml_schema.name);
     out.put_str(&xml_schema.target_namespace);
@@ -64,10 +65,11 @@ pub(crate) fn xml_schema(r: &mut Reader<'_>) -> Result<XmlSchemaDesc> {
     Ok(XmlSchemaDesc { name, target_namespace, location, document, uses, usage: usage(r)?, schema: None })
 }
 
-/// \[EXTENSION\] `module`, a registered XQuery module, in bytes: its
-/// name, target namespace, location and text, the registered XQuery
+/// \[EXTENSION\] `module`, a registered XQuery module, in bytes. That is
+/// its name, target namespace, location and text, the registered XQuery
 /// modules and XML Schemas it depends on, its USAGE grants and its
-/// timestamps; not its parse, which is made again (RULES.md D106).
+/// timestamps. Its parse is not written, because it is made again (RULES.md
+/// D106).
 pub(crate) fn put_xquery_module(out: &mut Vec<u8>, module: &XQueryModuleDesc) {
     put_name(out, &module.name);
     out.put_str(&module.target_namespace);
@@ -93,12 +95,12 @@ pub(crate) fn xquery_module(r: &mut Reader<'_>) -> Result<XQueryModuleDesc> {
     Ok(XQueryModuleDesc { name, target_namespace, location, text, modules, xml_schemas, usage, stamps, module: None })
 }
 
-/// [ISO/IEC 9075-2:2023 §4.29.1] `sequence` in bytes: its name, type,
-/// values and cycle option, its counter's epoch and origin, and its USAGE
-/// grants.
+/// [ISO/IEC 9075-2:2023 §4.29.1] `sequence` in bytes. That is its name,
+/// type, values and cycle option, its counter's epoch and origin, and its
+/// USAGE grants.
 pub(crate) fn put_sequence(out: &mut Vec<u8>, sequence: &SequenceDesc) {
     put_name(out, &sequence.name);
-    put_type(out, &sequence.data_type.clone());
+    put_type(out, &sequence.data_type);
     for v in [sequence.start, sequence.minimum, sequence.maximum, sequence.increment] {
         out.put_i128(v);
     }
@@ -116,8 +118,8 @@ pub(crate) fn sequence(r: &mut Reader<'_>) -> Result<SequenceDesc> {
     Ok(SequenceDesc { name, data_type, start, minimum, maximum, increment, cycle, epoch, origin, usage: usage(r)? })
 }
 
-/// [ISO/IEC 9075-2:2023 §4.9.2] `user_type` in bytes: its name, its source
-/// type, its two routines, its USAGE grants, and its method
+/// [ISO/IEC 9075-2:2023 §4.9.2] `user_type` in bytes. That is its name, its
+/// source type, its two routines, its USAGE grants, and its method
 /// specifications.
 pub(crate) fn put_user_type(out: &mut Vec<u8>, user_type: &UserTypeDesc) {
     put_name(out, &user_type.name);

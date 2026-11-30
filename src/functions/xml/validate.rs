@@ -1,13 +1,13 @@
-//! XMLVALIDATE [ISO/IEC 9075-14:2006 draft §6.20] and IS VALID [§8.5]:
-//! each element of an XML value validated against a registered XML
-//! Schema, the one an `<XML valid according to clause>` indicates or, of
-//! none, the one its namespace chooses, by §10.22, which is XQuery's
-//! `validate strict { $SEQ }` (`xml::schema::validate`).
+//! XMLVALIDATE [ISO/IEC 9075-14:2006 draft §6.20] and IS VALID [§8.5].
+//! Each element of an XML value is validated against a registered XML
+//! Schema. It is the one an `<XML valid according to clause>` indicates,
+//! or of none the one its namespace chooses. Validation is by §10.22,
+//! which is XQuery's `validate strict { $SEQ }` (`xml::schema::validate`).
 //!
-//! As §6.20 GR6 and §8.5 GR7 say: of DOCUMENT, the document node is what
-//! is validated, so its identity constraints and IDs are checked
-//! [XQuery §3.13]; of CONTENT and SEQUENCE, each element child of a
-//! document node is validated alone, as an element node, so they are not.
+//! §6.20 GR6 and §8.5 GR7 say what is validated. Of DOCUMENT it is the
+//! document node, so its identity constraints and IDs are checked [XQuery
+//! §3.13]. Of CONTENT and SEQUENCE each element child of a document node
+//! is validated alone, as an element node, so they are not.
 
 use std::sync::Arc;
 
@@ -19,7 +19,7 @@ use crate::value::{DataType, Value};
 use crate::xml::schema::{Failure, Mode, Schema, validate};
 use crate::xml::{Builder, Item, Kind, Node, Sequence};
 
-/// [§11.6] What an `<XML valid according to clause>` indicates: the
+/// [§11.6] What an `<XML valid according to clause>` indicates. It is the
 /// registered XML Schema RXS, read, and ENSURI and EN, if any.
 #[derive(Debug)]
 pub struct According {
@@ -42,7 +42,7 @@ pub struct Candidate {
     pub namespace: String,
     /// Its `<registered XML Schema name>`, for messages.
     pub name: String,
-    /// Its schema; none of a permanently registered one, whose components
+    /// Its schema. None of a permanently registered one, whose components
     /// Turborel does not hold.
     pub schema: Option<Arc<Schema>>,
 }
@@ -53,7 +53,7 @@ pub struct Candidate {
 pub enum ValidBy {
     /// The one an `<XML valid according to clause>` indicates.
     According(According),
-    /// Data-driven: of each namespace, the one chosen, if any.
+    /// Data-driven, of each namespace the one chosen, if any.
     Namespaces(Vec<Candidate>),
 }
 
@@ -86,14 +86,14 @@ fn namespace_of(e: &Node) -> &str {
 }
 
 impl ValidBy {
-    /// [§6.20 GR6a iii 2 A, B; GR6b i, ii] [§8.5 GR7] Element `element`,
-    /// validated by §10.22 as `item`: itself, or of DOCUMENT the document
-    /// node it is the child of.
+    /// [§6.20 GR6a iii 2 A, B, GR6b i, ii] [§8.5 GR7] Element `element`,
+    /// validated by §10.22 as `item`. That is itself, or of DOCUMENT the
+    /// document node it is the child of.
     ///
     /// # Errors
     ///
     /// SQLCODE -900 if the registered XML Schema chosen is permanently
-    /// registered; the errors of validating.
+    /// registered. Otherwise the errors of validating.
     fn check(&self, element: &Node, item: &Node) -> Result<Checked> {
         let schema = match self {
             ValidBy::According(a) => {
@@ -135,8 +135,8 @@ impl According {
     }
 }
 
-/// [§6.20] XMLVALIDATE: the value, each element of it validated, of the
-/// declared type SR3 gives.
+/// [§6.20] XMLVALIDATE. It gives the value, each element of it validated,
+/// of the declared type SR3 gives.
 #[derive(Debug)]
 pub struct XmlValidate {
     /// DOCUMENT, CONTENT or SEQUENCE, DCS.
@@ -156,10 +156,10 @@ impl ScalarFunction for XmlValidate {
         Ok(self.declared.clone())
     }
 
-    /// [§6.20 GR2] The null value of the null value; else, of the shape
-    /// DCS asks \[GR3\], each item validated or copied \[GR4 to GR8\].
+    /// [§6.20 GR2] The null value of the null value. Else, of the shape DCS
+    /// asks \[GR3\], each item validated or copied \[GR4 to GR8\].
     fn call(&self, args: &[Value]) -> Result<Value> {
-        let Some(Value::Xml(x)) = args.first() else { return Ok(Value::Null) };
+        let Some(x) = xml_argument(self.name(), args)? else { return Ok(Value::Null) };
         let v = x.sequence()?;
         shaped(self.dcs, &v)?;
         let items = v.items().iter().map(|item| self.validated(item)).collect::<Result<Vec<_>>>()?;
@@ -168,7 +168,7 @@ impl ScalarFunction for XmlValidate {
 }
 
 impl XmlValidate {
-    /// [§6.20 GR6] Item `item` validated: Rj.
+    /// [§6.20 GR6] Rj, item `item` validated.
     fn validated(&self, item: &Item) -> Result<Item> {
         let Item::Node(node) = item else { return Err(sequence_not_validated()) };
         match node.kind() {
@@ -179,10 +179,11 @@ impl XmlValidate {
         }
     }
 
-    /// [§6.20 GR6a] Document node `d` validated: of DOCUMENT, `d` itself by
-    /// its element \[GR6a iii 2 C I, E I\]; else a new document node of each
-    /// element child validated alone and of copies of its comments and
-    /// processing instructions \[GR6a iii 2 C II, E II, 3, iv\].
+    /// [§6.20 GR6a] Document node `d` validated. Of DOCUMENT it is `d`
+    /// itself, by its element \[GR6a iii 2 C I, E I\]. Else it is a new
+    /// document node of each element child validated alone, and of copies
+    /// of its comments and processing instructions \[GR6a iii 2 C II, E II,
+    /// 3, iv\].
     fn document(&self, d: &Node) -> Result<Node> {
         let tree = d.tree();
         if self.dcs == Dcs::Document {
@@ -205,9 +206,9 @@ impl XmlValidate {
     }
 }
 
-/// [§6.20 GR3] That `v` is of the shape `dcs` asks: of DOCUMENT, a
-/// document \[GR3a\]; of CONTENT, one document node \[GR3b\]; of SEQUENCE,
-/// no atomic value, attribute or text node \[GR3c\].
+/// [§6.20 GR3] That `v` is of the shape `dcs` asks. Of DOCUMENT it is a
+/// document \[GR3a\]. Of CONTENT it is one document node \[GR3b\]. Of
+/// SEQUENCE it holds no atomic value, attribute or text node \[GR3c\].
 fn shaped(dcs: Dcs, v: &Sequence) -> Result<()> {
     match dcs {
         Dcs::Document => {
@@ -237,8 +238,8 @@ fn shaped(dcs: Dcs, v: &Sequence) -> Result<()> {
 }
 
 /// [§6.20 GR3c, §8.5 GR5b] Whether `item` is a document, element, comment
-/// or processing instruction node: no atomic value, attribute or text
-/// node.
+/// or processing instruction node, and so no atomic value, attribute or
+/// text node.
 fn validatable(item: &Item) -> bool {
     let Item::Node(node) = item else { return false };
     matches!(node.kind(), Some(Kind::Document | Kind::Element | Kind::Comment | Kind::ProcessingInstruction))
@@ -265,10 +266,10 @@ fn document_not_validated() -> SqlError {
     .with_state(SqlState::XQUERY_DOCUMENT_NODE_CANNOT_BE_VALIDATED)
 }
 
-/// [§6.20 GR6a iii 2, GR6b] The node an element's validation made, or
-/// the exception it raises: no XML schema found \[A II 2, i 2\], no XML
-/// element with the specified QName or namespace \[B, ii\], validation
-/// failure \[D, iv\].
+/// [§6.20 GR6a iii 2, GR6b] The node an element's validation made, or the
+/// exception it raises. That is no XML schema found \[A II 2, i 2\], no
+/// XML element with the specified QName or namespace \[B, ii\], or
+/// validation failure \[D, iv\].
 fn required(checked: Checked) -> Result<Node> {
     match checked {
         Checked::Valid(node) => Ok(node),
@@ -299,8 +300,9 @@ fn standing_alone(node: &Node) -> Result<Node> {
     Ok(Node::root(builder.finish()?))
 }
 
-/// [§8.5] IS VALID: whether an XML value is valid according to a
-/// registered XML Schema, Unknown if an element's namespace has none.
+/// [§8.5] IS VALID, whether an XML value is valid according to a
+/// registered XML Schema. It is Unknown if an element's namespace has
+/// none.
 #[derive(Debug)]
 pub struct XmlValid {
     /// DOCUMENT, CONTENT or SEQUENCE, DCS.
@@ -318,11 +320,11 @@ impl ScalarFunction for XmlValid {
         Ok(DataType::Boolean)
     }
 
-    /// [§8.5 GR2] Unknown of the null value; False of a value not of the
-    /// shape DCS asks \[GR3 to GR5\]; else True AND the truth of each item
-    /// \[GR6 to GR8\]: False as soon as one is.
+    /// [§8.5 GR2] Unknown of the null value. False of a value not of the
+    /// shape DCS asks \[GR3 to GR5\]. Else True AND the truth of each item
+    /// \[GR6 to GR8\], so False as soon as one is.
     fn call(&self, args: &[Value]) -> Result<Value> {
-        let Some(Value::Xml(x)) = args.first() else { return Ok(Value::Null) };
+        let Some(x) = xml_argument(self.name(), args)? else { return Ok(Value::Null) };
         let v = x.sequence()?;
         let fits = match self.dcs {
             Dcs::Document => v.is_document(),
@@ -332,23 +334,43 @@ impl ScalarFunction for XmlValid {
         if !fits {
             return Ok(Value::Bool(false));
         }
-        let mut unknown = false;
-        for item in v.items() {
-            match self.truth(item)? {
-                Some(false) => return Ok(Value::Bool(false)),
-                Some(true) => {}
-                None => unknown = true,
-            }
-        }
-        Ok(if unknown { Value::Null } else { Value::Bool(true) })
+        Ok(conjunction(v.items().iter().map(|item| self.truth(item)))?.map_or(Value::Null, Value::Bool))
     }
 }
 
+/// The XML value the function `name` validates, its first argument. None
+/// of the null value.
+///
+/// # Errors
+///
+/// SQLCODE -910 if it is neither, which the binder never gives.
+fn xml_argument<'a>(name: &str, args: &'a [Value]) -> Result<Option<&'a XmlValue>> {
+    match args.first() {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Xml(x)) => Ok(Some(x)),
+        Some(other) => Err(SqlError::new(Code::Api, format!("[DESIGN] {name} was given {other}, not an XML value"))),
+    }
+}
+
+/// True AND each of `truths` in turn, None being Unknown. It is False as
+/// soon as one is, and the truths after that one are not found.
+fn conjunction(truths: impl Iterator<Item = Result<Option<bool>>>) -> Result<Option<bool>> {
+    let mut unknown = false;
+    for truth in truths {
+        match truth? {
+            Some(false) => return Ok(Some(false)),
+            Some(true) => {}
+            None => unknown = true,
+        }
+    }
+    Ok(if unknown { None } else { Some(true) })
+}
+
 impl XmlValid {
-    /// [§8.5 GR7] The truth of item `item`: of a document node, of each
-    /// element child, validated as a whole of DOCUMENT, alone otherwise
-    /// \[GR7a\]; of an element, its own \[GR7b\]; of a comment or processing
-    /// instruction, True \[GR7c\]. None is Unknown.
+    /// [§8.5 GR7] The truth of item `item`. Of a document node it is that of
+    /// each element child, validated as a whole of DOCUMENT and alone
+    /// otherwise \[GR7a\]. Of an element it is its own \[GR7b\]. Of a comment
+    /// or processing instruction it is True \[GR7c\]. None is Unknown.
     fn truth(&self, item: &Item) -> Result<Option<bool>> {
         let Item::Node(node) = item else { return Ok(Some(false)) };
         match node.kind() {
@@ -359,34 +381,25 @@ impl XmlValid {
         }
     }
 
-    /// [§8.5 GR7a] The truth of document node `d`, ITVM: False of a child
-    /// no element, comment or processing instruction \[iii 1\]; else True
-    /// AND that of each element child \[iii 3\].
+    /// [§8.5 GR7a] ITVM, the truth of document node `d`. It is False of a
+    /// child no element, comment or processing instruction \[iii 1\]. Else
+    /// it is True AND that of each element child \[iii 3\].
     fn of_document(&self, d: &Node) -> Result<Option<bool>> {
         let tree = d.tree();
-        let mut unknown = false;
-        for child in tree.children(d.id()) {
-            let truth = match tree.kind(child) {
-                Some(Kind::Element) => {
-                    let item = if self.dcs == Dcs::Document { d.clone() } else { d.at(child) };
-                    self.of_element(&d.at(child), &item)?
-                }
-                Some(Kind::Comment | Kind::ProcessingInstruction) => Some(true),
-                Some(Kind::Document | Kind::Attribute | Kind::Text) | None => Some(false),
-            };
-            match truth {
-                Some(false) => return Ok(Some(false)),
-                Some(true) => {}
-                None => unknown = true,
+        conjunction(tree.children(d.id()).map(|child| match tree.kind(child) {
+            Some(Kind::Element) => {
+                let item = if self.dcs == Dcs::Document { d.clone() } else { d.at(child) };
+                self.of_element(&d.at(child), &item)
             }
-        }
-        Ok(if unknown { None } else { Some(true) })
+            Some(Kind::Comment | Kind::ProcessingInstruction) => Ok(Some(true)),
+            Some(Kind::Document | Kind::Attribute | Kind::Text) | None => Ok(Some(false)),
+        }))
     }
 
     /// [§8.5 GR7a iii 3, GR7b] The truth of element `element`, validated as
-    /// `item`: Unknown if no registered XML Schema is found \[B I, ii 1\];
-    /// False if it is not of the element clause's name or namespace, or
-    /// is not valid; else True.
+    /// `item`. It is Unknown if no registered XML Schema is found \[B I, ii
+    /// 1\]. It is False if it is not of the element clause's name or
+    /// namespace, or is not valid. Else it is True.
     fn of_element(&self, element: &Node, item: &Node) -> Result<Option<bool>> {
         Ok(match self.by.check(element, item)? {
             Checked::Valid(_) => Some(true),

@@ -1,5 +1,5 @@
-//! \[EXTENSION\] What a GRAPH_TABLE gives of each match [GS §8]: its rows
-//! clause, its COLUMNS, each named [R8.4], `v.*` every property of `v`;
+//! \[EXTENSION\] What a GRAPH_TABLE gives of each match [GS §8]. This covers its rows
+//! clause, its COLUMNS, each named [R8.2], `v.*` every property of `v`;
 //! its element patterns' conditions, the WHERE and the property
 //! specifications; COST of a CHEAPEST selector [GS §7.2]; and how each
 //! element variable's columns are made of a row of each element table it
@@ -27,7 +27,7 @@ use crate::value::{CompOp, DataType, Decimal, Value};
 /// The rule a set function in COST breaks.
 const ONE_EDGE: &str = "[GS §7.2] COST is of one edge, so it holds no set function";
 
-/// The variables the rows clause `rows` declares: name, whether an edge's,
+/// The variables the rows clause `rows` declares, each with its name, whether an edge's,
 /// and where.
 pub(super) fn row_variables(rows: &GraphRows) -> Vec<(String, bool, usize)> {
     match rows {
@@ -49,8 +49,8 @@ pub(super) fn rows(rows: &GraphRows, names: &[String]) -> Result<RowsShape> {
     })
 }
 
-/// \[GS §6.8 R6.2\] The condition of element pattern `p` of variable
-/// `own`: its WHERE, and each property specification an equality.
+/// \[GS §6.1, §6.8\] The condition of element pattern `p` of variable
+/// `own`. It is its WHERE, and each property specification an equality.
 pub(super) fn element_condition(binder: &Binder<'_>, p: &ElementPattern, (own, g): (usize, &Graphing), scope: Scope<'_>) -> Result<Cond> {
     let mut conds = Vec::new();
     if let Some(w) = &p.where_clause {
@@ -73,8 +73,8 @@ type Made = (Vec<(usize, usize)>, Vec<usize>);
 
 /// \[GS §7.4 R7.4\] The slots a prefilter made past `made`, each with its
 /// element variable, and the variables its set functions aggregate, each
-/// over the elements bound to it within its parenthesized path pattern:
-/// one of a variable unbounded where it reads it, seen first as `local`
+/// over the elements bound to it within its parenthesized path pattern.
+/// One of a variable unbounded where it reads it, seen first as `local`
 /// exposes it, is GRF-0032.
 pub(super) fn slots_in_prefilter(g: &Graphing, made: usize, (local, exposed): (Option<&Exposure>, &Exposure)) -> Result<Made> {
     let slots = g.slots.borrow();
@@ -108,7 +108,7 @@ fn column_name(v: &ValueExpression, name: Option<&String>) -> Result<String> {
     if let ValueExpression::Column(cs) = v {
         return Ok(cs.column.clone());
     }
-    Err(rule("[GS §8 R8.4] a COLUMNS item that is no property reference is named by AS"))
+    Err(rule("[GS §8 R8.2] a COLUMNS item that is no property reference is named by AS"))
 }
 
 /// A column of a GRAPH_TABLE's result.
@@ -116,8 +116,8 @@ fn result_column(name: String, data_type: DataType) -> ColumnDesc {
     ColumnDesc { name, data_type, not_null: false, default: None, domain: None, collation: None, generated: None }
 }
 
-/// \[GS §8 R8.4\] COLUMNS of `g`, bound in `scope`, and the result's
-/// columns: one of each item, of each property of `v` of `v.*`.
+/// \[GS §8 R8.2\] COLUMNS of `g`, bound in `scope`, and the result's
+/// columns. There is one of each item, of each property of `v` of `v.*`.
 ///
 /// # Errors
 ///
@@ -148,13 +148,13 @@ pub(super) fn columns(binder: &Binder<'_>, g: &GraphTable, scope: Scope<'_>) -> 
     }
     for (k, c) in out.iter().enumerate() {
         if out.iter().skip(k.saturating_add(1)).any(|d| d.name == c.name) {
-            return Err(rule(format!("[GS §8 R8.4] two columns of a GRAPH_TABLE are named {}", c.name)).or_at(g.at));
+            return Err(rule(format!("[GS §8 R8.2] two columns of a GRAPH_TABLE are named {}", c.name)).or_at(g.at));
         }
     }
     Ok((exprs, out))
 }
 
-/// \[GS §7.2\] COST of each path pattern's CHEAPEST selector, if written:
+/// \[GS §7.2\] COST of each path pattern's CHEAPEST selector, if written,
 /// over one edge variable's columns.
 pub(super) fn costs(binder: &Binder<'_>, pattern: &GraphPattern, g: &Graphing) -> Result<Vec<Option<CostShape>>> {
     let mut out = Vec::new();

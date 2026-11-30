@@ -1,4 +1,4 @@
-//! \[DESIGN\] The strict dependencies (RULES.md D1201): those of
+//! \[DESIGN\] The strict dependencies (RULES.md D1201). They are those of
 //! [ISO/IEC 9075-2:2023 §4.26] that hold of rows as §4.26.1 defines a
 //! dependency, two rows not distinct in the determinant not distinct in
 //! what it determines, whatever tells two values that are not distinct
@@ -13,7 +13,7 @@
 //! [§4.26.3], is kept only of exact numbers, truth values and datetimes
 //! of no zone, which are not distinct only as one value. An equality of
 //! two columns [§4.26.12] makes each determine the other only where it
-//! compares both by their own values and by one relation: two exact
+//! compares both by their own values and by one relation. That holds of two exact
 //! numbers, two character strings of no collation or each by its own, or
 //! two values of one such type. An outer join's condition [§4.26.7] adds
 //! what it adds only if each AND-component of it that reads a column of
@@ -58,7 +58,7 @@ impl Known {
     }
 
     /// Whether two values of its column `c` not distinct are one value
-    /// to every expression: a base table's column of such a type, so an
+    /// to every expression. That is so of a base table's column of such a type, so an
     /// expression of it is one value of every row of a group it is
     /// grouped by (RULES.md D1305).
     pub(crate) fn one_value(&self, c: usize) -> bool {
@@ -71,15 +71,15 @@ impl Known {
     }
 
     /// Whether what an expression makes of the attributes `read` is one
-    /// value of rows not distinct in them: always but strictly, and then
-    /// of plain types alone.
+    /// value of rows not distinct in them. It is always, except strictly,
+    /// where it is of plain types alone.
     pub(super) fn told_alike(&self, read: &Attrs) -> bool {
         !self.strict || read.iter().all(|&a| self.type_of(a).is_some_and(plain))
     }
 
     /// Whether an equality of `left` and `right`, each a column compared
-    /// by its own values, makes each determine the other: always but
-    /// strictly, and then as the module says.
+    /// by its own values, makes each determine the other. It does always, except
+    /// strictly, where it does as the module says.
     pub(super) fn compared_alike(&self, left: &Expr, right: &Expr) -> bool {
         if !self.strict {
             return true;
@@ -94,8 +94,8 @@ impl Known {
 
     /// Whether the AND-component `c` of an outer join's condition matches
     /// alike two rows of the preserved operand, whose columns `preserved`
-    /// tells, that are not distinct in the columns the condition reads:
-    /// always but strictly, and then as the module says.
+    /// tells, that are not distinct in the columns the condition reads.
+    /// It does so always but strictly, and then as the module says.
     pub(super) fn matches_alike(&self, c: &Cond, preserved: &dyn Fn(usize) -> bool) -> bool {
         let mut read = Vec::new();
         cond_columns(c, &mut read);

@@ -1,6 +1,6 @@
 //! \[DESIGN\] The payloads of an index method's calls (RULES.md D226,
-//! D227). An index is named by the locator CREATE gave; an entry is a key,
-//! its values, and a row id; entries are counted, so an insert of a pair
+//! D227). An index is named by the locator CREATE gave. An entry is a key,
+//! its values, and a row id. Entries are counted, so an insert of a pair
 //! held already holds it twice, and a remove takes back one insert.
 //!
 //! ```text
@@ -23,13 +23,14 @@
 //! op:         0 =, 1 <>, 2 <, 3 >, 4 <=, 5 >=
 //! ```
 //!
-//! WRITE marks the index not clean before it changes it, CHECKPOINT makes
-//! it durable and clean: OPEN of an index not clean has it rebuilt from
-//! its table. SEARCH gives at most `max` entries a call, then a cursor to
-//! go on from, empty after the last; of a method that SUPPORTS RANGE, in
-//! ascending order of key, or descending if asked. ROWS gives the ids of
-//! the entries whose key equals the key given, a null equal to a null.
-//! NEAREST gives at most `first` entries, nearest first by `metric`.
+//! WRITE marks the index not clean before it changes it, and CHECKPOINT
+//! makes it durable and clean. So OPEN of an index not clean has it
+//! rebuilt from its table. SEARCH gives at most `max` entries a call, and
+//! then a cursor to go on from, empty after the last. A method that
+//! SUPPORTS RANGE gives them in ascending order of key, or descending if
+//! asked. ROWS gives the ids of the entries whose key equals the key
+//! given, a null equal to a null. NEAREST gives at most `first` entries,
+//! nearest first by `metric`.
 
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
@@ -55,7 +56,8 @@ pub fn op_byte(op: CompOp) -> u8 {
 ///
 /// # Errors
 ///
-/// SQLCODE -916 if it is none.
+/// The reader's malformed error if it is none, SQLCODE -919 of a payload
+/// received and -916 of one stored.
 pub fn op_of(r: &mut Reader<'_>) -> Result<CompOp> {
     Ok(match r.u8()? {
         0 => CompOp::Eq,
@@ -87,27 +89,27 @@ pub enum Probed {
 ///
 /// As `put_value`.
 pub fn put_probe(out: &mut Vec<u8>, p: &Probed) -> Result<()> {
-    let compared = |to: &mut Vec<u8>, (op, v): &(CompOp, Value)| {
-        to.put_u8(op_byte(*op));
+    let compared = |to: &mut Vec<u8>, op: CompOp, v: &Value| {
+        to.put_u8(op_byte(op));
         put_value(to, v)
     };
     match p {
         Probed::All => out.put_u8(0),
         Probed::Compare(op, v) => {
             out.put_u8(1);
-            compared(out, &(*op, v.clone()))?;
+            compared(out, *op, v)?;
         }
         Probed::Prefix(equal, then) => {
             out.put_u8(2);
             put_values(out, equal)?;
             out.put_u8(u8::from(then.is_some()));
-            then.iter().try_for_each(|t| compared(out, t))?;
+            then.iter().try_for_each(|(op, v)| compared(out, *op, v))?;
         }
         Probed::Range(equal, low, high) => {
             out.put_u8(3);
             put_values(out, equal)?;
-            compared(out, low)?;
-            compared(out, high)?;
+            compared(out, low.0, &low.1)?;
+            compared(out, high.0, &high.1)?;
         }
     }
     Ok(())
@@ -136,7 +138,7 @@ pub fn probe(r: &mut Reader<'_>) -> Result<Probed> {
     })
 }
 
-/// A write of WRITE: an insert or a remove of an entry.
+/// A write of WRITE, an insert or a remove of an entry.
 #[derive(Debug, Clone)]
 pub struct Write {
     /// An insert, else a remove.

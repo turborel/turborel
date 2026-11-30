@@ -113,6 +113,10 @@ fn validate(columns: &[DataType]) -> Result<()> {
 }
 
 impl IndexMethod for JsonMethod {
+    /// Of a temporary table's instance too, in its pages (`index/temporary.rs`).
+    fn temporary_indexes(&self) -> Option<&dyn crate::index::TemporaryIndexes> {
+        Some(self)
+    }
     fn name(&self) -> &'static str {
         JSON_METHOD
     }

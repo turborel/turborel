@@ -1,9 +1,8 @@
-//! The statements of privileges: [X3.135-1986 §6.6] the `<privilege
+//! The statements of privileges. They are [X3.135-1986 §6.6] the `<privilege
 //! definition>`, [ISO/IEC 9075:1992 §11.36, §11.37; ISO/IEC 9075-2:2023
 //! §12.2, §12.3, §12.7] the `<grant privilege statement>` and the
 //! `<revoke statement>` of privileges, with WITH HIERARCHY OPTION and
 //! SELECT of a `<privilege method list>` of a table of a structured type.
-//! Split from `parser/schema.rs` (RULES.md R-SIZE-2).
 
 use super::Parser;
 use crate::ast::{Action, PrivilegeDefinition, PrivilegeObject, RevokeStatement, RoutineDesignator, TableName, TypeName};
@@ -18,16 +17,16 @@ const HIERARCHY: &str = "HIERARCHY";
 const UNDER: &str = "UNDER";
 /// TRIGGER, an `<action>` [ISO/IEC 9075-2:2023 §12.3].
 const TRIGGER: &str = "TRIGGER";
-/// \[EXTENSION\] DEBUG, an `<action>` of a routine (RULES.md D1000): a
-/// word, not a reserved one, so no name written before it is lost.
+/// \[EXTENSION\] DEBUG, an `<action>` of a routine (RULES.md D1000). It is
+/// a word, not a reserved one, so no name written before it is lost.
 const DEBUG: &str = "DEBUG";
 
-/// What ON `<object name>` names: the name, what it names, a routine's
-/// `<data type list>` if written, and a method's type.
+/// What ON `<object name>` names. It holds the name, what it names, a
+/// routine's `<data type list>` if written, and a method's type.
 type ObjectName = (TableName, PrivilegeObject, Option<Vec<TypeName>>, Option<TableName>);
 
-/// The `<privileges>` read: the `<action>`s, none for ALL PRIVILEGES, and
-/// the `<privilege method list>` of SELECT, if written.
+/// The `<privileges>` read. They are the `<action>`s, none for ALL
+/// PRIVILEGES, and the `<privilege method list>` of SELECT, if written.
 type Privileges = (Option<Vec<Action>>, Vec<RoutineDesignator>);
 
 impl Parser {
@@ -163,7 +162,7 @@ impl Parser {
         Ok((Some(actions), methods))
     }
 
-    /// ON `<object name>`: [ISO/IEC 9075:1992 §11.36] `<object name>` ::=
+    /// ON `<object name>`. [ISO/IEC 9075:1992 §11.36] `<object name>` ::=
     /// \[TABLE\] `<table name>` | DOMAIN `<domain name>` | COLLATION
     /// `<collation name>` | SEQUENCE `<sequence generator name>` | TYPE
     /// `<schema-resolved user-defined type name>` | `<specific routine
@@ -175,7 +174,8 @@ impl Parser {
     /// name left empty.
     fn object_name(&mut self) -> Result<ObjectName> {
         self.expect_kw(kw::ON)?;
-        // A character set, or a translation, refused as the statement ends.
+        // A character set or a translation. Any but SQL_TEXT is refused as
+        // the statement ends.
         if let Some(name) = self.character_set_object()? {
             return Ok((name, PrivilegeObject::CharacterSet, None, None));
         }

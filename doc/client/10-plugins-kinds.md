@@ -334,13 +334,19 @@ OK
 ## Index methods
 
 ```
-INDEX METHOD <identifier> SUPPORTS ( EQUALITY | RANGE | NEAREST, ... ) [ BATCH <unsigned integer> ]
+INDEX METHOD <identifier> SUPPORTS ( EQUALITY | RANGE | NEAREST | EXPRESSIONS, ... ) [ BATCH <unsigned integer> ]
 ```
 
 An index method keeps each index made USING it, and serves the searches
 its SUPPORTS names. EQUALITY serves keys equal to one given. RANGE
 serves comparisons, prefixes, ranges and order. NEAREST serves the
-nearest entries by a vector query's metric, an approximate search. Kind
+nearest entries by a vector query's metric, an approximate search.
+SUPPORTS names at least one of the three. EXPRESSIONS beside them lets
+CREATE INDEX give the method a key part that is an expression of the
+table's columns, each key holding the expression's value as it would a
+column's. An extension's method serves no temporary table, as its
+entries are in the program's care and an instance's are dropped with
+it. Kind
 17 has eight operations here, and a ninth, STATISTICS, in [Optimizer
 Rules and Statistics](11-plugins-planner.md).
 

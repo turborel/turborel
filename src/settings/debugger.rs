@@ -8,9 +8,9 @@ use super::{Definition, Key};
 /// procedures'.
 pub const DEBUGGER_PAUSE_TIMEOUT_MS: Key = Key(97);
 
-/// \[DESIGN\] Five minutes: long enough to read a paused routine's frames
-/// and think, short enough that the locks it holds are not held for long
-/// by a debugger gone quiet.
+/// \[DESIGN\] Five minutes. That is long enough to read a paused routine's
+/// frames and think, and short enough that the locks it holds are not held
+/// for long by a debugger gone quiet.
 const FIVE_MINUTES_MS: i128 = 300_000;
 
 /// DEBUGGER.PAUSE_TIMEOUT_MS's definition.

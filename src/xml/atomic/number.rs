@@ -11,6 +11,7 @@ use std::num::FpCategory;
 use super::types::Primitive;
 use super::{Atomic, Exact, xquery_error};
 use crate::error::Result;
+use crate::value::binary64::{EXPONENT_MASK, FRACTION_BITS, FRACTION_MASK, LEAST_EXPONENT};
 
 /// [XQueryFO §17.1.2] The least magnitude a float or double is written
 /// as a decimal of, one millionth.
@@ -248,14 +249,6 @@ fn real(n: &Number, single_precision: bool) -> f64 {
     if single_precision { single(&written) } else { double(&written) }.unwrap_or_default()
 }
 
-/// [XQueryFO §17.1.3.1] The bits of a double's fraction.
-const FRACTION_BITS: u32 = 52;
-/// The bits of a double's biased exponent, after its fraction.
-const EXPONENT_MASK: u64 = 0x7FF;
-/// The exponent of a double's least subnormal, 2^-1074. Added to a normal
-/// double's biased exponent less one, it gives the exponent of its
-/// integer mantissa.
-const DOUBLE_LEAST_EXPONENT: i64 = -1074;
 /// [XQueryFO §17.1.3.1] A float's mantissa is below 2^24.
 const FLOAT_MANTISSA_BITS: u32 = 24;
 /// [XQueryFO §17.1.3.1] The greatest exponent of a float's value space.
@@ -276,12 +269,15 @@ fn truncated_single(x: f64) -> f64 {
         return x;
     }
     let bits = x.to_bits();
+    // The exponent of a double's least subnormal is what its biased
+    // exponent less one is to the exponent of an integer mantissa.
+    let least = i64::from(LEAST_EXPONENT);
     let biased = i64::try_from(bits.checked_shr(FRACTION_BITS).unwrap_or(0) & EXPONENT_MASK).unwrap_or(0);
-    let fraction = bits & 1_u64.checked_shl(FRACTION_BITS).unwrap_or(0).saturating_sub(1);
+    let fraction = bits & FRACTION_MASK;
     let (mut mantissa, mut exponent) = if biased == 0 {
-        (fraction, DOUBLE_LEAST_EXPONENT)
+        (fraction, least)
     } else {
-        (fraction | 1_u64.checked_shl(FRACTION_BITS).unwrap_or(0), biased.saturating_sub(1).saturating_add(DOUBLE_LEAST_EXPONENT))
+        (fraction | 1_u64.checked_shl(FRACTION_BITS).unwrap_or(0), biased.saturating_sub(1).saturating_add(least))
     };
     while mantissa >= 1_u64.checked_shl(FLOAT_MANTISSA_BITS).unwrap_or(u64::MAX) {
         mantissa = mantissa.checked_shr(1).unwrap_or(0);

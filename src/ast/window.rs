@@ -11,7 +11,7 @@ pub struct WindowFunction {
     pub kind: WindowKind,
     /// The window it is computed over.
     pub over: WindowOver,
-    /// Where it begins in the statement: a character offset, for the
+    /// Where it begins in the statement. It is a character offset, for the
     /// positions of errors (`SqlError::or_at`).
     pub at: usize,
 }
@@ -23,7 +23,7 @@ pub enum WindowKind {
     RowNumber,
     /// A `<rank function type>` ( ).
     Rank(RankKind),
-    /// An `<aggregate function>`: a `<set function specification>`, or a
+    /// An `<aggregate function>`. It is a `<set function specification>`, or a
     /// call of a set function by name.
     Aggregate(Box<ValueExpression>),
     /// `<ntile function>` ::= NTILE ( `<number of tiles>` ).
@@ -162,11 +162,11 @@ pub struct Frame {
 /// [ISO/IEC 9075-2:2023 §7.15] `<window frame units>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FrameUnits {
-    /// ROWS: rows counted.
+    /// ROWS, rows counted.
     Rows,
-    /// RANGE: rows by their sort key's value.
+    /// RANGE, rows by their sort key's value.
     Range,
-    /// GROUPS: peer groups counted.
+    /// GROUPS, peer groups counted.
     Groups,
 }
 
@@ -192,14 +192,14 @@ pub enum Exclusion {
     NoOthers,
     /// EXCLUDE CURRENT ROW.
     CurrentRow,
-    /// EXCLUDE GROUP: the current row and its peers.
+    /// EXCLUDE GROUP, the current row and its peers.
     Group,
-    /// EXCLUDE TIES: the current row's peers, not itself.
+    /// EXCLUDE TIES, the current row's peers, not itself.
     Ties,
 }
 
 impl WindowFunction {
-    /// Calls `f` with each value expression it is made of: its aggregate's
+    /// Calls `f` with each value expression it is made of. They are its aggregate's
     /// own parts, or its function's arguments, and those of its in-line
     /// window specification.
     pub(super) fn for_each_child<'a>(&'a self, f: &mut dyn FnMut(&'a ValueExpression)) {
@@ -226,9 +226,9 @@ impl WindowFunction {
 }
 
 impl WindowSpecification {
-    /// Calls `f` with each value expression it is made of: its sort keys and
+    /// Calls `f` with each value expression it is made of. They are its sort keys and
     /// its frame's offsets. Its partition columns are column references
-    /// alone. Its row pattern measures and definitions are not: they are
+    /// alone. Its row pattern measures and definitions are not. They are
     /// read in the scope of its row pattern variables, as a subquery's are
     /// in its own [ISO/IEC 9075-2:2023 §7.9 SR5].
     pub fn for_each_child<'a>(&'a self, f: &mut dyn FnMut(&'a ValueExpression)) {
@@ -250,7 +250,7 @@ impl WindowSpecification {
 pub struct NestedWindow {
     /// The `<row marker>` it reads at.
     pub marker: RowMarker,
-    /// The `<row marker delta>`, if written: whether `<minus sign>`, and
+    /// The `<row marker delta>`, if written. It holds whether `<minus sign>` is written, and
     /// the `<row marker offset>`.
     pub delta: Option<(bool, Box<ValueExpression>)>,
     /// Of VALUE_OF, the `<value expression>` and the `<value_of default
@@ -264,22 +264,22 @@ pub struct NestedWindow {
 /// nested window function reads [§4.17.15].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowMarker {
-    /// BEGIN_PARTITION: its partition's first row.
+    /// BEGIN_PARTITION, its partition's first row.
     BeginPartition,
-    /// BEGIN_FRAME: its frame's first row.
+    /// BEGIN_FRAME, its frame's first row.
     BeginFrame,
-    /// CURRENT_ROW: the row its window function is computed for.
+    /// CURRENT_ROW, the row its window function is computed for.
     CurrentRow,
-    /// FRAME_ROW: the row of the frame its set function takes.
+    /// FRAME_ROW, the row of the frame its set function takes.
     FrameRow,
-    /// END_FRAME: its frame's last row.
+    /// END_FRAME, its frame's last row.
     EndFrame,
-    /// END_PARTITION: its partition's last row.
+    /// END_PARTITION, its partition's last row.
     EndPartition,
 }
 
 impl NestedWindow {
-    /// Calls `f` with each value expression it is made of: its offset, and
+    /// Calls `f` with each value expression it is made of. They are its offset, and
     /// VALUE_OF's value expression and default.
     pub(super) fn for_each_child<'a>(&'a self, f: &mut dyn FnMut(&'a ValueExpression)) {
         if let Some((_, offset)) = &self.delta {

@@ -4,9 +4,9 @@
 use super::DataType;
 
 /// [ISO/IEC 9075:1992 §6.1, §21.3.5] The name a number's type was
-/// written with, which its data type descriptor keeps: INTEGER is
+/// written with, which its data type descriptor keeps. INTEGER is
 /// NUMERIC(10, 0), and REAL FLOAT(24), but each is shown as written. It is
-/// no part of what the type is: two types of one precision and scale are
+/// no part of what the type is. Two types of one precision and scale are
 /// equal, however written, so a name changes no comparison, assignment or
 /// result. A type computed, as of a sum, is NUMERIC, or FLOAT.
 #[derive(Debug, Clone, Copy, Default)]
@@ -58,7 +58,7 @@ pub fn spelling(t: &DataType) -> Spelled {
 }
 
 impl PartialEq for Spelled {
-    /// Always: the name is not the type.
+    /// Always, as the name is not the type.
     fn eq(&self, _: &Spelled) -> bool {
         true
     }

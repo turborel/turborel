@@ -12,9 +12,10 @@ use crate::logical::Expr;
 use crate::value::DataType;
 
 impl Binder<'_> {
-    /// [§11.2] XMLAGG ( XVE \[ORDER BY K1, ...\] \[RETURNING ...\] ): the
-    /// aggregate of the row ( XVE, K1, ... ), RETURNING CONTENT by default
-    /// \[SR1\], implementation-dependent, as the publishing operators are.
+    /// [§11.2] XMLAGG ( XVE \[ORDER BY K1, ...\] \[RETURNING ...\] ). It is
+    /// the aggregate of the row ( XVE, K1, ... ). Of no RETURNING it returns
+    /// CONTENT, as the publishing operators do, where \[SR1\] leaves it
+    /// implementation-dependent.
     pub(in crate::binder) fn xml_aggregate(&self, sf: &SetFunctionSpecification, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let content = sf.returning.unwrap_or(IMPLICIT_PUBLISHING) == Returning::Content;
         self.ordered_aggregate(sf, scope, |orders, collations| AggregateRef(Arc::new(XmlAggregate { orders, collations, content })))

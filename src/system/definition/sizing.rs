@@ -1,11 +1,14 @@
-//! [ISO/IEC 9075-11:2006 draft §6.45] SQL_SIZING's rows: a row of each
-//! sizing item, the implementation-defined limits ISO/IEC 9075-2:2023
-//! Annex B lists (IL001 to IL208), as ISO/IEC 9075-11 names no sizing item
-//! itself and the items ISO/IEC 9075-3 adds are not defined here. An
-//! item's SIZING_ID is its number in Annex B, its SIZING_NAME Annex B's
-//! words, a word broken at a line's end joined; SUPPORTED_VALUE is the
-//! limit the code keeps, read from the constant that keeps it, 0 if there
-//! is none, and null of an item no feature here needs [Description 3].
+//! [ISO/IEC 9075-11:2006 draft §6.45] SQL_SIZING's rows. There is a row of
+//! each sizing item, that is each implementation-defined limit ISO/IEC
+//! 9075-2:2023 Annex B lists (IL001 to IL208). ISO/IEC 9075-11 names no
+//! sizing item itself, and the items ISO/IEC 9075-3 adds are not defined
+//! here.
+//!
+//! An item's SIZING_ID is its number in Annex B. Its SIZING_NAME is Annex
+//! B's words, with a word broken at a line's end joined. SUPPORTED_VALUE is
+//! the limit the code keeps, read from the constant that keeps it. It is 0
+//! if there is no limit, and null for an item no feature here needs
+//! [Description 3].
 
 use super::text;
 use crate::storage::Row;
@@ -13,8 +16,8 @@ use crate::system::{Seen, number};
 use crate::value::Decimal;
 use crate::value::Value;
 
-/// A sizing item: its number, its name, the value supported, and a
-/// comment naming it in Annex B and saying what the value is of.
+/// A sizing item. It holds its number, its name, the value supported, and
+/// a comment naming it in Annex B and saying what the value is of.
 struct Item {
     id: usize,
     name: &'static str,

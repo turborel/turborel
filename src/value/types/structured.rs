@@ -1,29 +1,29 @@
-//! [ISO/IEC 9075-2:2023 §4.9.3] A structured type: a user-defined type
+//! [ISO/IEC 9075-2:2023 §4.9.3] A structured type, a user-defined type
 //! whose representation is a list of attributes, each of its own type,
 //! inherited from its supertype or its own [§11.51 GR1f]. Its values are
-//! `Value::Structured`: each its most specific type [§4.9.3.3], which
+//! `Value::Structured`. Each holds its most specific type [§4.9.3.3], which
 //! method invocation dispatches on [§9.18 GR3b v] and TREAT and the type
-//! predicate test [§6.17 GR2, §8.19 GR3], and its attributes' values in
-//! their ordinal positions, a supertype's first.
+//! predicate test [§6.17 GR2, §8.19 GR3]. Each holds its attributes' values
+//! in their ordinal positions, a supertype's first.
 //!
-//! \[DESIGN\] A structured type is known by its name alone: what else it
-//! is, its attributes, its methods and its ordering, the catalog holds, so
-//! the binder alone reads them, and a type declared of it is never stale as
-//! ALTER TYPE changes them (RULES.md D81). A value names its most specific
-//! type, so it is read without the catalog, as a log record is.
+//! \[DESIGN\] A structured type is known by its name alone (RULES.md D81).
+//! The catalog holds its attributes, its methods and its ordering, so the
+//! binder alone reads them, and a type declared of it is never stale as
+//! ALTER TYPE changes them. A value names its most specific type, so it is
+//! read without the catalog, as a log record is.
 //!
-//! Its values compare as its ordering says [§4.9.5], which the binder makes
-//! each operand of a comparison, grouping or ordering operation carry: its
-//! key, the value of the map function of MAP, the rank among the operation's
-//! values of RELATIVE, or of STATE its specific type and each attribute's
-//! key [§11.65 GR1]. A value with a key compares, hashes and is a key's
-//! part by it; one without, as its specific type and attributes do, in
-//! the identity of §9.10 GR2e.
+//! Its values compare as its ordering says [§4.9.5]. The binder makes each
+//! operand of a comparison, grouping or ordering operation carry a key
+//! [§11.65 GR1]. The key is the value of the map function of MAP, the rank
+//! among the operation's values of RELATIVE, or of STATE its specific type
+//! and each attribute's key. A value with a key compares, hashes and is a
+//! key's part by it. One without does so by its specific type and
+//! attributes, in the identity of §9.10 GR2e.
 //!
 //! ```text
 //! value:  its type's schema and name, then its attributes as a row's parts
 //!         (`composite`), then 0, or 1 and its key, of a spilled operand
-//! record: the same, of no key: an attribute's type is of the catalog
+//! record: the same, with no key, since an attribute's type is the catalog's
 //! ```
 
 use std::cmp::Ordering;
@@ -37,7 +37,7 @@ use crate::error::{Code, Result, SqlError};
 use crate::value::cast::uncastable;
 use crate::value::{Bucket, DataType, NormKey, Value, unassignable};
 
-/// [ISO/IEC 9075-2:2023 §4.9.1] The name of a user-defined type: its
+/// [ISO/IEC 9075-2:2023 §4.9.1] The name of a user-defined type, its
 /// schema's `<authorization identifier>` and its own `<identifier>`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct UdtName {
@@ -61,9 +61,9 @@ impl fmt::Display for UdtName {
 }
 
 /// [ISO/IEC 9075-2:2023 §4.9.3] A structured type, as a type declared of
-/// it holds it: its name, and its proper supertypes' names, its direct
-/// supertype first [§9.7 SR4], which no statement changes once the type is
-/// defined [§11.51 SR8j] (RULES.md D81).
+/// it holds it (RULES.md D81). It holds its name and its proper
+/// supertypes' names, its direct supertype first [§9.7 SR4]. No statement
+/// changes them once the type is defined [§11.51 SR8j].
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct StructuredType {
     /// Its name.
@@ -73,14 +73,14 @@ pub struct StructuredType {
 }
 
 impl StructuredType {
-    /// [ISO/IEC 9075-2:2023 §9.7 SR4] Its type precedence list: itself,
+    /// [ISO/IEC 9075-2:2023 §9.7 SR4] Its type precedence list, itself
     /// then each proper supertype, the nearest first.
     pub fn precedence(&self) -> impl Iterator<Item = &UdtName> {
         std::iter::once(&self.name).chain(&self.supertypes)
     }
 
     /// [ISO/IEC 9075-2:2023 §4.9.3.1] Whether it is a subtype of the type
-    /// `of`: itself or one of its proper subtypes.
+    /// `of`, that is `of` itself or one of `of`'s proper subtypes.
     pub fn is_subtype_of(&self, of: &UdtName) -> bool {
         self.precedence().any(|n| n == of)
     }
@@ -174,9 +174,9 @@ fn structured_type(t: &DataType) -> Option<&UdtName> {
     t.structured_type().map(|s| &s.name)
 }
 
-/// [ISO/IEC 9075-2:2023 §9.10 GR2e] How two structured values compare
-/// without keys: by their most specific types, then their attributes, as
-/// a row's fields; by their keys if both have one.
+/// [ISO/IEC 9075-2:2023 §9.10 GR2e] How two structured values compare. If
+/// both have a key, they compare by their keys. Else they compare by their
+/// most specific types, then their attributes, as a row's fields.
 pub(crate) fn compare_structured(a: &Structured, b: &Structured) -> Option<Ordering> {
     if let (Some(x), Some(y)) = (&a.key, &b.key) {
         return crate::value::compare(x, y);
@@ -185,7 +185,7 @@ pub(crate) fn compare_structured(a: &Structured, b: &Structured) -> Option<Order
     if of.is_eq() { composite::compare_parts(&a.attributes, &b.attributes) } else { Some(of) }
 }
 
-/// The parts of `s` as compared without a key: its type's name, then its
+/// The parts of `s` as compared without a key, its type's name then its
 /// attributes.
 fn identity_parts(s: &Structured) -> Vec<Value> {
     let mut parts = Vec::with_capacity(s.attributes.len().saturating_add(1));
@@ -194,7 +194,7 @@ fn identity_parts(s: &Structured) -> Vec<Value> {
     parts
 }
 
-/// The bucket of `s`: its key's, else its identity's.
+/// The bucket of `s`, its key's, else its identity's.
 pub(crate) fn bucket_structured(s: &Structured) -> Option<Bucket> {
     match &s.key {
         Some(k) => crate::value::bucket(k),
@@ -202,7 +202,7 @@ pub(crate) fn bucket_structured(s: &Structured) -> Option<Bucket> {
     }
 }
 
-/// The form `Value::norm` gives `s`: its key's, else its identity's.
+/// The form `Value::norm` gives `s`, its key's, else its identity's.
 pub(crate) fn norm_structured(s: &Structured) -> NormKey {
     match &s.key {
         Some(k) => k.norm(),
@@ -210,7 +210,8 @@ pub(crate) fn norm_structured(s: &Structured) -> NormKey {
     }
 }
 
-/// Appends a value's bytes: its type's name, then its attributes.
+/// Appends a value's bytes, its type's name then its attributes, then its
+/// key if it has one.
 fn put_structured(v: &Value, out: &mut Vec<u8>) {
     let Some(s) = v.structured() else {
         out.put_str("");
@@ -257,7 +258,8 @@ pub(crate) fn put_names(name: &UdtName, supertypes: &[UdtName], out: &mut Vec<u8
 pub(crate) fn read_names(r: &mut Reader<'_>) -> Result<(UdtName, Vec<UdtName>)> {
     let name = UdtName { schema: r.str()?, name: r.str()? };
     let count = r.u32()?;
-    // Pushed one by one, so a corrupt count fails at the first missing.
+    // The names are pushed one by one, so a corrupt count fails at the
+    // first name missing.
     let mut supertypes = Vec::new();
     for _ in 0..count {
         supertypes.push(UdtName { schema: r.str()?, name: r.str()? });
@@ -276,9 +278,9 @@ impl SqlType for StructuredKind {
         structured_type(t).map_or_else(|| USER_DEFINED_NAME.to_owned(), ToString::to_string)
     }
 
-    /// [ISO/IEC 9075-2:2023 §4.9.5] With a structured type: whether of one
-    /// subtype family, with comparison types, the binder alone knows, of
-    /// the catalog, as it binds each comparison.
+    /// [ISO/IEC 9075-2:2023 §4.9.5] With a structured type. Whether both
+    /// are of one subtype family with comparison types, the binder alone
+    /// knows, of the catalog, as it binds each comparison.
     fn comparable(&self, other: &DataType) -> bool {
         matches!(other, DataType::Structured(_))
     }
@@ -292,8 +294,8 @@ impl SqlType for StructuredKind {
     }
 
     /// [ISO/IEC 9075-2:2023 §9.2 GR3b xxiv] The value itself, its most
-    /// specific type kept: that it is of a subtype of the target, the
-    /// binder checked \[SR3\].
+    /// specific type kept and its key dropped. The binder checked that it
+    /// is of a subtype of the target \[SR3\].
     fn assign(&self, v: Value, t: &DataType, rule: &str) -> Result<Value> {
         match (&v, structured_type(t)) {
             (Value::Structured(s), Some(_)) => {
@@ -309,15 +311,15 @@ impl SqlType for StructuredKind {
     fn cast(&self, v: Value, t: &DataType) -> Result<Value> {
         match (&v, structured_type(t)) {
             (Value::Structured(_), Some(_)) => self.assign(v, t, "ISO/IEC 9075-2:2023 §6.13 GR3a"),
-            // [ISO/IEC 9075-2:2023 §6.13 GR2] the null value, of any type.
+            // [ISO/IEC 9075-2:2023 §6.13 GR2] The null value, of any type.
             (Value::Null, _) => Ok(v),
             _ => uncastable(&v, t),
         }
     }
 
-    /// \[DESIGN\] No `<literal>` is of a structured type: its type's name,
-    /// then its attributes' literals in parentheses, as NEW and its
-    /// mutators would make it.
+    /// \[DESIGN\] No `<literal>` is of a structured type. It is written as
+    /// its type's name, then its attributes' literals in parentheses, as
+    /// NEW and its mutators would make it.
     fn literal(&self, v: &Value) -> String {
         v.structured().map_or_else(|| "NULL".to_owned(), |s| format!("{}({})", s.of, composite::literals(&s.attributes)))
     }
@@ -377,8 +379,8 @@ impl SqlType for StructuredKind {
         Some(v)
     }
 
-    /// None: a constraint's or an index's key holds the comparison key
-    /// of a structured value, a column of its own, not the value
+    /// None, since a constraint's or an index's key holds the comparison
+    /// key of a structured value, a column of its own, not the value
     /// (RULES.md D81).
     fn encode_key(&self, v: &Value, t: &DataType, _: &mut Vec<u8>) -> Result<()> {
         Err(SqlError::new(Code::Api, format!("[DESIGN] {v} of {t} is in no key: its comparison key is (RULES.md D81)")))
@@ -393,7 +395,7 @@ impl SqlType for StructuredKind {
     }
 }
 
-// Unit tests: the kind's text, comparison by keys, CAST and assignment,
-// and its stored form.
+// Unit tests of the kind's text, comparison by keys, CAST and
+// assignment, and its stored form (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

@@ -30,8 +30,8 @@ use std::io::{ErrorKind, Read, Write};
 
 use super::errors::violation;
 use super::payload::statistics::{Asked, asked, put_asked};
-use super::payload::{put_strings, strings};
-use super::values::{put_values, values};
+use super::payload::{count, put_strings, strings};
+use super::values::{put_value, put_values, values};
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
 use crate::value::Value;
@@ -82,7 +82,7 @@ pub const HOST_CAPABILITIES: [&str; 4] = [BATCH, SQL_CAPABILITY, CANCEL_CAPABILI
 /// What the host tells a program first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hello {
-    /// The protocol's version: 1.
+    /// The protocol's version, 1.
     pub protocol: u32,
     /// The extension's name.
     pub extension: String,
@@ -99,7 +99,7 @@ pub struct Hello {
 /// What a program answers HELLO with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Welcome {
-    /// The protocol's version: 1.
+    /// The protocol's version, 1.
     pub protocol: u32,
     /// The extension's name, as its manifest gives it.
     pub name: String,
@@ -169,10 +169,10 @@ pub enum Message {
         /// The values of its `?`s.
         args: Vec<Value>,
     },
-    /// SETTINGS: the values of the settings the next call runs with, each
+    /// SETTINGS, the values of the settings the next call runs with, each
     /// with its name.
     Settings(Vec<(String, Value)>),
-    /// SQLDONE: the rows of the SQL asked for.
+    /// SQLDONE, the rows of the SQL asked for.
     SqlDone {
         /// The call.
         call: u64,
@@ -186,7 +186,7 @@ pub enum Message {
         /// What it asks the statistics of.
         asked: Asked,
     },
-    /// STATISTICSDONE: the statistics asked for, a table's or an index's
+    /// STATISTICSDONE, the statistics asked for, a table's or an index's
     /// as `payload/statistics.rs` writes them.
     StatisticsDone {
         /// The call.
@@ -202,7 +202,7 @@ pub enum Message {
 ///
 /// As `put_values`.
 pub fn put_rows(out: &mut Vec<u8>, rows: &[Vec<Value>]) -> Result<()> {
-    out.put_u32(u32::try_from(rows.len()).unwrap_or(u32::MAX));
+    out.put_u32(count(rows.len()));
     rows.iter().try_for_each(|row| put_values(out, row))
 }
 
@@ -234,7 +234,7 @@ impl Message {
         }
     }
 
-    /// Its whole frame: its length, its type and its body.
+    /// Its whole frame, its length, its type and its body.
     ///
     /// # Errors
     ///
@@ -289,10 +289,7 @@ impl Message {
                 out.put_u64(*call);
                 put_rows(out, rows)?;
             }
-            Message::Settings(told) => {
-                put_strings(out, &told.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>());
-                put_values(out, &told.iter().map(|(_, v)| v.clone()).collect::<Vec<_>>())?;
-            }
+            Message::Settings(told) => put_settings(out, told)?,
             Message::Statistics { call, asked } => {
                 out.put_u64(*call);
                 put_asked(out, asked);
@@ -362,7 +359,7 @@ impl Message {
     }
 }
 
-/// ERROR's body: a state of five characters, padded or cut.
+/// ERROR's body, with a state of five characters, padded with `0` or cut.
 fn put_error(out: &mut Vec<u8>, (call, state, message): (u64, &str, &str)) {
     out.put_u64(call);
     let mut bytes = [b'0'; SQLSTATE_BYTES];
@@ -373,28 +370,63 @@ fn put_error(out: &mut Vec<u8>, (call, state, message): (u64, &str, &str)) {
     out.put_str(message);
 }
 
+/// SETTINGS's body. It holds the names, then the values, each list after its count.
+fn put_settings(out: &mut Vec<u8>, told: &[(String, Value)]) -> Result<()> {
+    out.put_u32(count(told.len()));
+    for (name, _) in told {
+        out.put_str(name);
+    }
+    out.put_u32(count(told.len()));
+    told.iter().try_for_each(|(_, v)| put_value(out, v))
+}
+
 /// Writes `message` to `to`, and flushes it.
 ///
 /// # Errors
 ///
 /// SQLSTATE 38T01 if the pipe is closed, as the program ended.
 pub fn write_message(to: &mut impl Write, message: &Message) -> Result<()> {
-    let frame = message.frame()?;
-    to.write_all(&frame).and_then(|()| to.flush()).map_err(|e| super::errors::ended(&format!("its input closed: {e}")))
+    write_frame(to, &message.frame()?)
 }
 
-/// The body of the next frame `from` holds, if any: none at its end.
+/// Writes `message` to `to`, and flushes it, if its frame's body is at
+/// most `most` bytes. The program was told `most` in HELLO, and reads no
+/// longer frame.
 ///
 /// # Errors
 ///
-/// SQLSTATE 38T04 of a frame longer than `max` bytes, which is not read;
-/// 38T01 if the pipe fails or ends within a frame.
+/// SQLSTATE 38T04 if the body is longer, and nothing is written. 38T01 if
+/// the pipe is closed, as the program ended.
+pub fn write_message_within(to: &mut impl Write, message: &Message, most: u64) -> Result<()> {
+    let frame = message.frame()?;
+    let body = u64::try_from(frame.len().saturating_sub(LENGTH_BYTES)).unwrap_or(u64::MAX);
+    if body > most {
+        return Err(super::errors::too_long_to_send(body, most));
+    }
+    write_frame(to, &frame)
+}
+
+/// Writes `frame` to `to`, and flushes it.
+///
+/// # Errors
+///
+/// SQLSTATE 38T01 if the pipe is closed, as the program ended.
+fn write_frame(to: &mut impl Write, frame: &[u8]) -> Result<()> {
+    to.write_all(frame).and_then(|()| to.flush()).map_err(|e| super::errors::ended(&format!("its input closed: {e}")))
+}
+
+/// The body of the next frame `from` holds, or none at its end.
+///
+/// # Errors
+///
+/// SQLSTATE 38T04 of a frame longer than `max` bytes, which is not read,
+/// and 38T01 if the pipe fails or ends within a frame.
 pub fn read_frame(from: &mut impl Read, max: u64) -> Result<Option<Vec<u8>>> {
     let Some(length) = read_length(from, max)? else { return Ok(None) };
     read_body(from, length).map(Some)
 }
 
-/// The length of the next frame `from` holds, if any: none at its end.
+/// The length of the next frame `from` holds, or none at its end.
 ///
 /// # Errors
 ///

@@ -8,22 +8,21 @@ use std::sync::Arc;
 
 use super::super::rule;
 use super::scope::{Graphing, ID, TABLE, table_number};
-use crate::ast::{GraphFunction, GraphFunctionName, LabelExpression};
+use crate::ast::{GraphFunction, GraphFunctionName};
 use crate::error::Result;
 use crate::functions::ScalarRef;
+use crate::lexer::MAX_IDENTIFIER_LENGTH;
 use crate::logical::{Cond, Expr, GraphValue, IdentityJson, PathFunction, identity_type};
 use crate::value::{CharUnits, CompOp, DataType, Decimal, Value};
 
 /// \[DESIGN\] The most elements of a path, or labels of an element, an
-/// array of them holds: the most an array may hold.
+/// array of them holds. It is the most an array may hold.
 const ARRAY_MOST: u32 = crate::value::types::MAX_ARRAY_CARDINALITY;
 
-/// \[DESIGN\] The longest label name, in characters: an identifier's.
-const LABEL_LENGTH: u32 = 128;
-
-/// The type of a label's name.
+/// The type of a label's name. It is as long as an identifier may be.
 fn label_type() -> DataType {
-    DataType::Varying { length: LABEL_LENGTH, units: CharUnits::Characters }
+    let length = u32::try_from(MAX_IDENTIFIER_LENGTH).unwrap_or(u32::MAX);
+    DataType::Varying { length, units: CharUnits::Characters }
 }
 
 /// \[GS §6.9\] The type of path function `f`'s value.
@@ -36,8 +35,8 @@ pub(super) fn path_type(f: PathFunction) -> DataType {
     }
 }
 
-/// \[GS §11.1\] PREV or FIRST, as `f` writes it, a slot of a prefilter:
-/// the identity of the element of its variable, or the property named.
+/// \[GS §11.1\] PREV or FIRST, as `f` writes it, a slot of a prefilter.
+/// It is the identity of the element of its variable, or the property named.
 ///
 /// # Errors
 ///
@@ -61,17 +60,6 @@ pub(super) fn iteration(g: &Graphing, f: &GraphFunction) -> Result<(Expr, DataTy
     };
     let first = f.name == GraphFunctionName::First;
     Ok((g.slot(GraphValue::Iteration { var, first, property }), t))
-}
-
-/// \[GS §6.2\] Whether an element of labels `labels` satisfies `e`.
-pub(super) fn label_holds(e: &LabelExpression, labels: &[String]) -> bool {
-    match e {
-        LabelExpression::Label(name, _) => labels.iter().any(|l| l == name),
-        LabelExpression::Wildcard(_) => !labels.is_empty(),
-        LabelExpression::Negation(inner) => !label_holds(inner, labels),
-        LabelExpression::Conjunction(a, b) => label_holds(a, labels) && label_holds(b, labels),
-        LabelExpression::Disjunction(a, b) => label_holds(a, labels) || label_holds(b, labels),
-    }
 }
 
 /// The comparison of an element table's number, of a hidden column, with

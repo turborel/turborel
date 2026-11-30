@@ -1,8 +1,8 @@
-//! Abstract syntax: the parsed form of `<schema>` [X3.135-1986 §6], of the
+//! Abstract syntax is the parsed form of `<schema>` [X3.135-1986 §6], of the
 //! `<SQL statement>`s and `<declare cursor>` [X3.135-1986 §7.3, §8], and of the
 //! common elements they are built from [X3.135-1986 §5]. Each type is named
 //! after the production it represents.
-//! Comments give the BNF exactly as implemented, and alternatives not implemented under "Not implemented".
+//! Comments give the BNF exactly as implemented, and name the alternatives not implemented.
 
 use crate::catalog::QualifiedName;
 use crate::value::datetime::Written;
@@ -19,7 +19,7 @@ pub struct TableName {
     pub auth: Option<String>,
     /// The `<table identifier>`, or a `<correlation name>` when this is a `<qualifier>`.
     pub ident: String,
-    /// Where it begins in the statement: a character offset, for the
+    /// Where it begins in the statement. It is a character offset, for the
     /// positions of errors (`SqlError::or_at`).
     pub at: usize,
 }
@@ -185,7 +185,7 @@ pub use xml::{
 /// [X3.135-1986 §5.6] `<value specification>` ::= `<parameter specification>` | `<literal>` | USER
 /// | CURRENT_USER | SESSION_USER | SYSTEM_USER | `<dynamic parameter specification>` [ISO/IEC 9075:1992 §6.2]
 ///
-/// Not implemented: `<variable specification>` (embedded SQL).
+/// `<variable specification>` (embedded SQL) is not implemented.
 #[derive(Debug, Clone)]
 pub enum ValueSpecification {
     /// A `<parameter specification>`.
@@ -195,8 +195,8 @@ pub enum ValueSpecification {
     /// USER, or another `<authorization identifier>`.
     User(UserFunction),
     /// \[EXTENSION\] [ISO/IEC 9075:1992 §6.2] A `<dynamic parameter
-    /// specification>`, `?`, of a prepared statement \[SR2\]: the `index`-th
-    /// of its statement, from 0, written at `at`.
+    /// specification>`, `?`, of a prepared statement \[SR2\]. It is the
+    /// `index`-th of its statement, from 0, written at `at`.
     Dynamic {
         /// Its place among the statement's, in the order written.
         index: usize,
@@ -209,20 +209,20 @@ pub enum ValueSpecification {
 /// value specification>` names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UserFunction {
-    /// CURRENT_USER, or USER, which is it \[SR3\]: the current one \[GR9\].
+    /// CURRENT_USER, or USER, which is it \[SR3\]. It names the current one \[GR9\].
     Current,
-    /// SESSION_USER: the SQL-session's \[GR10\].
+    /// SESSION_USER, the SQL-session's \[GR10\].
     Session,
-    /// SYSTEM_USER: the operating system user's \[GR11\].
+    /// SYSTEM_USER, the operating system user's \[GR11\].
     System,
-    /// [ISO/IEC 9075-2:2023 §6.4 GR8] CURRENT_ROLE: the current role name,
+    /// [ISO/IEC 9075-2:2023 §6.4 GR8] CURRENT_ROLE, the current role name,
     /// or the null value (Feature T332).
     Role,
 }
 
 /// [X3.135-1986 §5.2; ISO/IEC 9075:1992 §5.3; ISO/IEC 9075-2:2023 §5.3]
-/// `<literal>`: character string, numeric, binary string, Boolean, datetime
-/// or interval
+/// `<literal>`. It is character string, numeric, binary string, Boolean,
+/// datetime or interval.
 #[derive(Debug, Clone)]
 pub enum Literal {
     /// A `<character string literal>`'s value.
@@ -234,14 +234,14 @@ pub enum Literal {
     /// A `<binary string literal>`'s value [ISO/IEC 9075-2:2023 §5.3].
     Binary(Binary),
     /// A `<datetime literal>`'s fields, as written [ISO/IEC 9075:1992
-    /// §5.3]: of a displacement the SQL-session gives, if it writes none
-    /// \[SR18\].
+    /// §5.3]. They are of a displacement the SQL-session gives, if it
+    /// writes none \[SR18\].
     Datetime(Written),
     /// An `<interval literal>`'s value, its sign applied [ISO/IEC
     /// 9075:1992 §5.3 GR5].
     Interval(Interval),
-    /// [ISO/IEC 9075-2:2023 §5.3] A `<boolean literal>`: TRUE, FALSE, or
-    /// none for UNKNOWN, the null value [§4.6.1].
+    /// [ISO/IEC 9075-2:2023 §5.3] A `<boolean literal>`. It is TRUE, FALSE,
+    /// or none for UNKNOWN, the null value [§4.6.1].
     Boolean(Option<bool>),
 }
 
@@ -259,10 +259,10 @@ pub enum Literal {
 pub enum SqlStatement {
     /// [X3.135-1986 §8.1] `<close statement>` ::= CLOSE `<cursor name>`
     Close(String),
-    /// [ISO/IEC 9075-2:2023 §19.10] `<set session collation statement>`: the
-    /// `<collation specification>`, or none for SET NO COLLATION.
+    /// [ISO/IEC 9075-2:2023 §19.10] `<set session collation statement>`. It
+    /// holds the `<collation specification>`, or none for SET NO COLLATION.
     SetCollation(Option<ValueSpecification>),
-    /// [ISO/IEC 9075-2:2023 §19.13] `<set transform group statement>` ::=
+    /// [ISO/IEC 9075-2:2023 §19.9] `<set transform group statement>` ::=
     /// SET `<transform group characteristic>`.
     SetTransformGroup(TransformGroupSetting),
     /// [X3.135-1986 §8.2; ISO/IEC 9075:1992 §14.3] `<commit statement>` ::= COMMIT \[WORK\]. Also what the parser
@@ -283,8 +283,8 @@ pub enum SqlStatement {
     DeleteSearched {
         /// The `<table name>`.
         table: TableName,
-        /// [ISO/IEC 9075-2:2023 §14.9] ONLY ( `<table name>` ) was written:
-        /// the rows of no proper subtable \[GR3\].
+        /// [ISO/IEC 9075-2:2023 §14.9] ONLY ( `<table name>` ) was written.
+        /// It means the rows of no proper subtable \[GR6a\].
         only: bool,
         /// [ISO/IEC 9075-2:2023 §14.9 SR7a] FOR PORTION OF, if written.
         portion: Option<Box<Portion>>,
@@ -301,8 +301,8 @@ pub enum SqlStatement {
     Truncate {
         /// The `<table name>` of the `<target table>`.
         table: TableName,
-        /// ONLY ( `<table name>` ) was written: the rows of no proper
-        /// subtable \[GR5a\].
+        /// ONLY ( `<table name>` ) was written. It names the rows of no
+        /// proper subtable \[GR5a\].
         only: bool,
         /// Whether RESTART IDENTITY is written \[SR5\].
         restart: bool,
@@ -318,8 +318,8 @@ pub enum SqlStatement {
         text: String,
     },
     /// \[EXTENSION\] [ISO/IEC 9075:1992 §11.2, §11.18, §11.20, §11.27, §11.35] `<drop schema statement>`, `<drop
-    /// table statement>`, `<drop view statement>`, `<drop domain statement>` or `<drop assertion statement>`: DROP
-    /// {SCHEMA `<schema name>` | TABLE `<table name>` | VIEW `<table name>` | DOMAIN `<domain name>`} `<drop
+    /// table statement>`, `<drop view statement>`, `<drop domain statement>` or `<drop assertion statement>`. It is
+    /// DROP {SCHEMA `<schema name>` | TABLE `<table name>` | VIEW `<table name>` | DOMAIN `<domain name>`} `<drop
     /// behavior>`, or DROP ASSERTION `<constraint name>`, held as RESTRICT
     Drop {
         /// What it names.
@@ -341,7 +341,7 @@ pub enum SqlStatement {
     Fetch {
         /// The `<cursor name>`.
         cursor: String,
-        /// The `<fetch orientation>`: NEXT if none is written \[SR1\].
+        /// The `<fetch orientation>`. It is NEXT if none is written \[SR1\].
         orientation: FetchOrientation,
         /// The `<fetch target list>`.
         targets: Vec<ParameterSpecification>,
@@ -363,10 +363,10 @@ pub enum SqlStatement {
     /// \[EXTENSION\] [ISO/IEC 9075:1992 §17.10, §17.11] EXECUTE or EXECUTE
     /// IMMEDIATE.
     Execute(Box<ExecuteStatement>),
-    /// \[EXTENSION\] EXECUTE GQL (graph standard §9).
+    /// \[EXTENSION\] EXECUTE GQL [GS §9].
     ExecuteGql(ExecuteGql),
     /// \[EXTENSION\] [ISO/IEC 9075:1992 §13.11, §20.1] `<temporary table
-    /// declaration>`: a declared local temporary table, of kind
+    /// declaration>`. It declares a local temporary table, of kind
     /// `TemporaryKind::Declared`.
     DeclareTable(TableDefinition),
     /// [X3.135-1986 §8.7]
@@ -395,8 +395,8 @@ pub enum SqlStatement {
     /// \[EXTENSION\] [ISO/IEC 9075:1992 §16.2] `<set schema statement>` ::=
     /// SET SCHEMA `<value specification>`
     SetSchema(ValueSpecification),
-    /// [ISO/IEC 9075:1992 §16.5] `<set local time zone statement>`: SET TIME
-    /// ZONE, of an `<interval value expression>`, or LOCAL, none.
+    /// [ISO/IEC 9075:1992 §16.5] `<set local time zone statement>`. It is
+    /// SET TIME ZONE, of an `<interval value expression>`, or LOCAL, none.
     SetTimeZone(Option<ValueExpression>),
     /// [ISO/IEC 9075-2:2023 §14.17, §14.18] FREE or HOLD LOCATOR.
     Locator {
@@ -410,28 +410,28 @@ pub enum SqlStatement {
     SetSessionAuthorization(ValueSpecification),
     /// [ISO/IEC 9075-2:2023 §19.3] `<set role statement>`.
     SetRole(SetRole),
-    /// [ISO/IEC 9075:1992 §15] A statement of connections, the SQL-agent's:
-    /// a client runs it, never a session.
+    /// [ISO/IEC 9075:1992 §15] A statement of connections, the SQL-agent's.
+    /// A client runs it, never a session.
     Connection(ConnectionStatement),
     /// \[EXTENSION\] SET `<setting name>` {= | TO} {`<value
-    /// specification>` | DEFAULT}: the session's own value of a setting
+    /// specification>` | DEFAULT}. It sets the session's own value of a setting
     /// (RULES.md D36), where `<setting name>` ::= `<identifier>` \[{.
     /// `<identifier>`}...\].
     SetSetting {
         /// The setting's name, its parts joined by periods.
         name: String,
-        /// Its value, or none for DEFAULT: the database's again.
+        /// Its value, or none for DEFAULT, which makes it the database's again.
         value: Option<ValueSpecification>,
     },
     /// \[EXTENSION\] `<set database setting statement>` ::= SET DATABASE
     /// `<setting name>` {`<equals operator>` | TO} {`<value specification>`
     /// | DEFAULT}: the database's value of a setting (RULES.md D36), set by
-    /// its owner (D43). ISO/IEC 9075:1992 has no such statement: its SET
-    /// statements of a session [§16.1–§16.5] set no database's value.
+    /// its owner (D43). ISO/IEC 9075:1992 has no such statement. Its SET
+    /// statements of a session [§16.1 to §16.5] set no database's value.
     SetDatabase {
         /// The setting's name, its parts joined by periods.
         name: String,
-        /// Its value, or none for DEFAULT: its default again.
+        /// Its value, or none for DEFAULT, which makes it its default again.
         value: Option<ValueSpecification>,
     },
     /// \[EXTENSION\] CREATE INDEX, DROP INDEX or ALTER INDEX (RULES.md D34,
@@ -471,8 +471,8 @@ pub enum SqlStatement {
     UpdateSearched {
         /// The `<table name>`.
         table: TableName,
-        /// [ISO/IEC 9075-2:2023 §14.14] ONLY ( `<table name>` ) was written:
-        /// the rows of no proper subtable \[GR6\].
+        /// [ISO/IEC 9075-2:2023 §14.14] ONLY ( `<table name>` ) was written.
+        /// It means the rows of no proper subtable \[GR5a\].
         only: bool,
         /// [ISO/IEC 9075-2:2023 §14.14 SR7a] FOR PORTION OF, if written.
         portion: Option<Box<Portion>>,
@@ -539,14 +539,15 @@ pub enum IndexStatement {
 /// §10.6).
 #[derive(Debug, Clone)]
 pub enum IndexMaintenance {
-    /// REBUILD \[ONLINE\] \[PARAMETERS (...)\]: built again, of these
-    /// parameters, each named as a parameter of CREATE VECTOR INDEX.
+    /// REBUILD \[ONLINE\] \[PARAMETERS (...)\]. The index is built again,
+    /// of these parameters, each named as a parameter of CREATE VECTOR
+    /// INDEX.
     Rebuild(Vec<TableOptionValue>),
-    /// MERGE DELTA: its maintenance run now (`Index::maintain`).
+    /// MERGE DELTA. Its maintenance is run now (`Index::maintain`).
     MergeDelta,
-    /// LOAD: its structure taken into memory (`Index::reside`).
+    /// LOAD. Its structure is taken into memory (`Index::reside`).
     Load,
-    /// UNLOAD: its structure let go of memory.
+    /// UNLOAD. Its structure is let go of memory.
     Unload,
 }
 
@@ -556,15 +557,16 @@ pub struct SetClause {
     /// The `<object column>`.
     pub column: String,
     /// [ISO/IEC 9075-2:2023 §14.15] The `<attribute name>`s of a `<mutated
-    /// set clause>` `<object column>` . `<method name>`..., in order: the
-    /// attributes the update source is put in, by their mutators \[SR7\].
+    /// set clause>` `<object column>` . `<method name>`..., in order. They
+    /// are the attributes the update source is put in, by their mutators
+    /// \[SR7\].
     pub attributes: Vec<String>,
     /// [ISO/IEC 9075-2:2023 §14.15] The `<simple value specification>` of
     /// an `<update target>` that is an array's element, if written.
     pub element: Option<ValueExpression>,
     /// The `<update source>`.
     pub value: UpdateSource,
-    /// Where it begins in the statement: a character offset, for the
+    /// Where it begins in the statement. It is a character offset, for the
     /// positions of errors (`SqlError::or_at`).
     pub at: usize,
 }
@@ -577,6 +579,6 @@ pub enum UpdateSource {
     Value(ValueExpression),
     /// NULL.
     Null,
-    /// DEFAULT: the column's default.
+    /// DEFAULT, the column's default.
     Default,
 }

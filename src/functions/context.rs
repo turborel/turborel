@@ -1,7 +1,7 @@
-//! \[EXTENSION\] What a call is given beside its arguments: the statement's
-//! context (`ScalarFunction::call_in`) and a query's ARRAY appended to them
-//! (`ScalarFunction::appended_query`), as full-text search uses them
-//! (RULES.md D87).
+//! \[EXTENSION\] What a call is given beside its arguments. That is the
+//! statement's context (`ScalarFunction::call_in`) and a query's ARRAY
+//! appended to them (`ScalarFunction::appended_query`), as full-text search
+//! uses them (RULES.md D87).
 
 use std::sync::Arc;
 
@@ -25,9 +25,9 @@ pub trait CallContext {
     fn ranking(&self, name: &str) -> Option<Arc<dyn crate::fulltext::rank::Ranking>>;
     /// [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §20.3] The spatial
     /// reference systems the statement's catalog defines, beside those
-    /// supplied; none where no database runs the call, as a constant is
-    /// folded, where a call reading a system defined must wait for its
-    /// statement.
+    /// supplied. They are none where no database runs the call, as when a
+    /// constant is folded, and a call reading a system defined there must
+    /// wait for its statement.
     fn spatial(&self) -> Option<&crate::catalog::SpatialCatalog>;
     /// \[EXTENSION\] The clock of the statement's database, and the last
     /// version 7 UUID it made (RULES.md D183); none where no database
@@ -44,10 +44,10 @@ pub struct AppendedQuery {
     /// Its text, a `<query expression>` of one column, as the binder reads
     /// it.
     pub query: String,
-    /// The tables it reads, each its schema's name and its own: it is
+    /// The tables it reads, each its schema's name and its own. It is
     /// appended only if they all are there.
     pub tables: Vec<(String, String)>,
-    /// The columns the first of its tables must have: it is appended only
+    /// The columns the first of its tables must have. It is appended only
     /// if that table has them all.
     pub columns: Vec<String>,
 }

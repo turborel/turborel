@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075:1992 §7.10] `<query expression>`, bound: a `<query
+//! [ISO/IEC 9075:1992 §7.10] `<query expression>`, bound. It is a `<query
 //! specification>` (`binder/query.rs`), a `<table value constructor>`
 //! [§7.2], or a set operation on two, whose operands' columns correspond by
 //! position or by name and are brought to the result's types [§9.3].
@@ -21,8 +21,8 @@ use crate::params::ParameterType;
 use crate::value::collation::CollationRef;
 use crate::value::{DataType, Value};
 
-/// An object column of an INSERT [X3.135-1986 §8.7 SR4]: what NULL and
-/// DEFAULT in its `<table value constructor>` are for [ISO/IEC 9075:1992
+/// An object column of an INSERT [X3.135-1986 §8.7 SR4]. It is what NULL
+/// and DEFAULT in its `<table value constructor>` are for [ISO/IEC 9075:1992
 /// §7.1 SR1, GR2].
 #[derive(Debug, Clone)]
 pub struct ObjectColumn {
@@ -51,8 +51,8 @@ pub(super) fn bind_query_expression(cx: Context<'_>, q: &QueryExpression, nestin
 /// [X3.135-1986 §8.7; ISO/IEC 9075:1992 §13.8] The `<query expression>` of
 /// an INSERT into `columns`, the object columns. SQL-86's rule that it not
 /// read the table inserted into [X3.135-1986 §8.7 SR2] is Intermediate
-/// SQL's [ISO/IEC 9075:1992 §13.8, Leveling Rules]: it is evaluated before
-/// any row is inserted \[GR3\].
+/// SQL's [ISO/IEC 9075:1992 §13.8, Leveling Rules]. The query is evaluated
+/// before any row is inserted \[GR3\].
 ///
 /// # Errors
 ///
@@ -64,14 +64,15 @@ pub fn bind_insert_query(cx: Context<'_>, query: &QueryExpression, columns: &[Ob
     // So do those of one with its ORDER BY, OFFSET or FETCH FIRST, which
     // it still constitutes [§7.17].
     let draws = matches!(query.unordered(), QueryExpression::Values(_) | QueryExpression::Spec(_));
-    // [§15.11 SR1, §7.17 SR25] its VALUES, a <contextually typed table
+    // [§14.11 Format, §7.17 SR25] its VALUES, a <contextually typed table
     // value constructor>, and no <query expression>, may invoke a function
     // that possibly modifies SQL-data.
     let hosts = matches!(query, QueryExpression::Values(_));
     let bound = bind_query_expression(Context { draws, hosts, ..cx }, query, &Nesting::Source { columns })?;
-    // A time or timestamp without time zone, of the session's displacement
-    // as a column WITH TIME ZONE takes it [§6.1 GR5].
-    // [ISO/IEC 9075-2:2023 §9.2 GR2] or by an appropriate cast.
+    // A time or timestamp without time zone takes the session's
+    // displacement in a column WITH TIME ZONE [ISO/IEC 9075:1992 §6.1 GR5].
+    // Another value is stored by an appropriate cast [ISO/IEC 9075-2:2023
+    // §9.2 GR2].
     let catalog = &*cx.db.catalog;
     let cast = |c: &OutColumn, o: &ObjectColumn| crate::binder::assignment_cast(catalog, &c.data_type, &o.desc.data_type);
     let wanted = columns.len() == bound.columns.len()
@@ -98,8 +99,8 @@ pub fn bind_insert_query(cx: Context<'_>, query: &QueryExpression, columns: &[Ob
 /// none for NULL or DEFAULT, which take the type of their object column.
 pub(super) type BoundRow = Vec<(Expr, Option<DataType>)>;
 
-/// [ISO/IEC 9075:1992 §7.2] A `<table value constructor>`: its rows, of one
-/// degree \[SR1\], each column of the type §9.3 gives its values, as the
+/// [ISO/IEC 9075:1992 §7.2] A `<table value constructor>`. Its rows are of
+/// one degree \[SR1\], each column of the type §9.3 gives its values, as the
 /// UNION ALL of its rows \[GR2\]. Its columns are unnamed [§7.10 SR5c].
 fn values(cx: Context<'_>, rows: &[ValuesRow], nesting: &Nesting<'_>) -> Result<Bound> {
     let (outer, objects) = match nesting {
@@ -128,11 +129,11 @@ fn values(cx: Context<'_>, rows: &[ValuesRow], nesting: &Nesting<'_>) -> Result<
     for k in 0..degree {
         let mut types: Vec<DataType> = bound.iter().filter_map(|r| r.get(k).and_then(|e| e.1.clone())).collect();
         let object = objects.and_then(|o| o.get(k)).map(|o| o.desc.data_type.clone());
-        // [EXTENSION] Into a column of a type beyond the standard, its
-        // type, each value having been found assignable to it, a character
-        // string too (RULES.md D53), which §9.3 would not bring together
-        // with it. So too into a column of the JSON type, a character
-        // string's JSON text being assignable to it [ISO/IEC 9075-2:2023
+        // [EXTENSION] A column of a type beyond the standard keeps its
+        // type. Each value was found assignable to it, a character string
+        // too (RULES.md D53), though §9.3 would not bring the two together.
+        // A column of the JSON type keeps its type too, because a character
+        // string's JSON text is assignable to it [ISO/IEC 9075-2:2023
         // §4.8.2] (RULES.md D89).
         let kept = object.as_ref().filter(|t| matches!(t, DataType::Extension(_) | DataType::Json));
         let data_type = if let Some(kept) = kept {
@@ -140,7 +141,7 @@ fn values(cx: Context<'_>, rows: &[ValuesRow], nesting: &Nesting<'_>) -> Result<
         } else if let Some(distinct @ DataType::Distinct(_)) = object {
             // [ISO/IEC 9075-2:2023 §9.5 SR3l, §9.2 SR3] Into a column of a
             // distinct type, the type of its values alone, each then
-            // assigned to the column: no other is brought together with it.
+            // assigned to the column. No other type is brought together with it.
             if types.is_empty() { distinct } else { set_type(&types, "§7.2 GR2, §7.10 SR12b ii")? }
         } else {
             types.extend(object);
@@ -168,8 +169,8 @@ pub(super) fn result_collation(a: &OutColumn, b: &OutColumn) -> Option<Qualified
     a.collation.clone().filter(|_| a.collation == b.collation)
 }
 
-/// `plan` keyed for a set operation by `collations`: the sort keys, then its
-/// own columns.
+/// `plan` keyed for a set operation by `collations`. It gives the sort
+/// keys, then its own columns.
 fn keyed_operand(plan: LogicalPlan, collations: &[Option<CollationRef>]) -> LogicalPlan {
     let width = collations.len();
     let key = |(i, c): (usize, &Option<CollationRef>)| c.as_ref().map_or(Expr::Column(i), |c| Expr::sort_key(Expr::Column(i), c));
@@ -177,9 +178,9 @@ fn keyed_operand(plan: LogicalPlan, collations: &[Option<CollationRef>]) -> Logi
     LogicalPlan::Project { exprs, input: Box::new(plan) }
 }
 
-/// [ISO/IEC 9075:1992 §7.10 GR1b, §8.2 GR3d] The set operation `op` of `l`
-/// and `r`, of `columns`: rows the same by each column's collation, which
-/// gives the first of each.
+/// [ISO/IEC 9075:1992 §7.10 GR1b, §8.2 GR3c] The set operation `op` of `l`
+/// and `r`, of `columns`. Rows are the same by each column's collation,
+/// which gives the first of each.
 fn collated_set_operation(
     cx: &Context<'_>,
     (op, all): (SetOp, bool),
@@ -209,7 +210,7 @@ fn collated_set_operation(
 }
 
 /// The first value of column `k` of `rows` that is not a `<dynamic
-/// parameter specification>`, if one is: NULL and DEFAULT, of no type, are
+/// parameter specification>`, if one is. NULL and DEFAULT, of no type, are
 /// passed over.
 fn deciding(rows: &[ValuesRow], k: usize) -> Option<&ValueExpression> {
     for row in rows {
@@ -224,9 +225,9 @@ fn deciding(rows: &[ValuesRow], k: usize) -> Option<&ValueExpression> {
 
 impl Binder<'_> {
     /// [ISO/IEC 9075-2:2023 §9.2] The value `e`, of type `t`, of a row of
-    /// VALUES stored in the column `object`, if it is of one: by the
-    /// appropriate user-defined cast to its type where `t` is not
-    /// assignable to it [GR2], which it must be else [SR2]; and its type.
+    /// VALUES stored in the column `object`, if it is of one, and its type.
+    /// It is stored by the appropriate user-defined cast to its type where
+    /// `t` is not assignable to it [GR2], which it must be else [SR3].
     fn stored_value(
         &self,
         (e, t): (Expr, DataType),
@@ -272,8 +273,8 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075:1992 §7.1] A `<row value constructor>` of a `<table
-    /// value constructor>`: its elements, a `<row subquery>` giving one for
-    /// each of its columns. NULL and DEFAULT are only of the rows inserted
+    /// value constructor>`. It gives its elements, a `<row subquery>` giving
+    /// one for each of its columns. NULL and DEFAULT are only of the rows inserted
     /// into `objects` \[SR1\], each its column's default \[GR2\], and a value
     /// for an object column must be one it can take [X3.135-1986 §8.7 SR6].
     pub(super) fn values_row(
@@ -323,11 +324,11 @@ impl Binder<'_> {
     }
 }
 
-/// [ISO/IEC 9075:1992 §7.10] A set operation: its operands, each bound as
-/// a query of its own, their columns corresponding \[SR9\], the result's
-/// named as both operands name them, or unnamed, and of the types §9.3
-/// gives them, known not null if both are \[SR10b, SR12b\]; in a
-/// constraint, not possibly non-deterministic [SR15; §11.9 SR6]. SQL-86's rules
+/// [ISO/IEC 9075:1992 §7.10] A set operation. Its operands are each bound
+/// as a query of its own, their columns corresponding \[SR9\]. The result's
+/// are named as both operands name them, or unnamed, and of the types §9.3
+/// gives them, known not null if both are \[SR10b, SR12b\]. In a
+/// constraint, it is not possibly non-deterministic [SR15; §11.9 SR6]. SQL-86's rules
 /// that each operand select only columns, of identical descriptions
 /// [X3.135-1986 §8.3 SR5b], are Entry SQL's [ISO/IEC 9075:1992 §7.10,
 /// Leveling Rules].
@@ -338,9 +339,9 @@ fn set_operation(cx: Context<'_>, s: &SetOperation, nesting: &Nesting<'_>) -> Re
     combined(cx, s, left, right)
 }
 
-/// `set_operation`'s work once its operands are bound. Never inlined into
-/// it, whose frame each operand that is a set operation adds to the stack
-/// again (RULES.md R-CF-6).
+/// `set_operation`'s work once its operands are bound. It is never inlined
+/// into `set_operation`, whose frame each nested set operation adds to the
+/// stack again, so that frame stays small (RULES.md R-CF-6).
 #[inline(never)]
 fn combined(cx: Context<'_>, s: &SetOperation, left: Bound, right: Bound) -> Result<Bound> {
     let (left, right) = aligned(&cx, s, (left, right))?;
@@ -356,8 +357,9 @@ fn combined(cx: Context<'_>, s: &SetOperation, left: Bound, right: Bound) -> Res
 }
 
 /// [ISO/IEC 9075:1992 §7.10 SR9, SR15] The operands `left` and `right` of
-/// the set operation `s`, their columns corresponding: by position, of one
-/// degree, or by name; in a constraint, not possibly non-deterministic.
+/// the set operation `s`, their columns corresponding. They correspond by
+/// position, of one degree, or by name. In a constraint, they are not
+/// possibly non-deterministic.
 pub(super) fn aligned(cx: &Context<'_>, s: &SetOperation, (left, right): (Bound, Bound)) -> Result<(Bound, Bound)> {
     let character = left.columns.iter().chain(&right.columns).any(|c| c.data_type.is_character());
     if cx.purpose.constrains() && character && !(s.op == SetOperator::Union && s.all) {
@@ -390,12 +392,12 @@ pub(super) fn aligned(cx: &Context<'_>, s: &SetOperation, (left, right): (Bound,
 }
 
 /// [ISO/IEC 9075:1992 §7.10 GR1b] The set operation `s` of its operands
-/// `left` and `right`, aligned, its result's columns `columns`: each
-/// operand's brought to their types.
+/// `left` and `right`, aligned, its result's columns `columns`. Each
+/// operand's are brought to their types.
 ///
 /// # Errors
 ///
-/// As `structured::keyed_columns`', of a column of a structured type.
+/// As `structured::keyed_columns` fails, of a column of a structured type.
 pub(super) fn assembled(cx: &Context<'_>, s: &SetOperation, (left, right): (Bound, Bound), columns: Vec<OutColumn>) -> Result<Bound> {
     let op = match s.op {
         SetOperator::Union => SetOp::Union,
@@ -431,7 +433,7 @@ pub(super) fn conform(bound: Bound, columns: &[OutColumn]) -> LogicalPlan {
 
 /// [ISO/IEC 9075:1992 §7.10 SR9a] The operands of CORRESPONDING, each its
 /// columns named `by`, in that order, or else those both name, in the
-/// first's order: no operand names a column twice \[i\], and they have one
+/// first's order. No operand names a column twice \[i\], and they have one
 /// in common \[ii\].
 fn corresponding(left: Bound, right: Bound, by: Option<&[String]>) -> Result<(Bound, Bound)> {
     for side in [&left, &right] {

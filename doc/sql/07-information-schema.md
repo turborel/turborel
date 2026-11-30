@@ -14,10 +14,8 @@ object it owns, or holds a privilege on, or that PUBLIC holds a
 privilege on. Once the session
 sets a role ([SET ROLE](statements/set-role.md)), each view shows too
 what that role, and every role applicable for it, owns or holds a
-privilege on, as the session's statements may use it.
-
-Run by BOB, who holds no privilege on ANN's tables, this query gives no
-row. Once ANN grants BOB SELECT on DEPT, it gives DEPT.
+privilege on, as the session's statements may use it. Run by BOB, who
+holds no privilege on ANN's tables, this gives no row:
 
 ```sql
 SELECT TABLE_SCHEMA, TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'ANN';
@@ -28,6 +26,8 @@ SELECT TABLE_SCHEMA, TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEM
 --------------------------------------------------------------+--------------------------------------------------------------
 (0 rows)
 ```
+
+Once ANN grants BOB SELECT on DEPT, it gives DEPT.
 
 Its names are of the types SQL_IDENTIFIER, CHARACTER VARYING(128), and
 its texts of CHARACTER_DATA, CHARACTER VARYING(32767). A text longer than
@@ -555,7 +555,7 @@ SELECT SIZING_ID, SUPPORTED_VALUE, COMMENTS FROM INFORMATION_SCHEMA.SQL_SIZING
 --------------+----------------------+--------------------------------------------------------------
             1 |                32767 | IL001, in characters
             2 |           4294967296 | IL002, in characters
-            9 |                   18 | IL009, in decimal digits
+            9 |                   38 | IL009, in decimal digits
            39 |                    0 | IL039: none of an item parsed; an object or array constructed holds IL051's and IL052's
            66 |                 NULL | IL066: no externally-invoked procedure
           208 |                 1024 | IL208
@@ -739,24 +739,27 @@ and [SET DATABASE](statements/set-database.md) set the settings, and
 ```sql
 SELECT SETTING_NAME, SETTING_VALUE, VALUE_SOURCE, IS_SESSION_SETTABLE FROM INFORMATION_SCHEMA.SETTINGS
     WHERE SETTING_NAME IN ('LOCKS.WAIT', 'MEMORY.BUDGET_BYTES', 'SESSION.TIME_ZONE');
-SELECT * FROM INFORMATION_SCHEMA.MEMORY_RESERVATIONS;
+SELECT RESERVED_BY, BYTES > 0 AS HELD FROM INFORMATION_SCHEMA.MEMORY_RESERVATIONS ORDER BY RESERVED_BY;
 ```
 
 ```
  SETTING_NAME                                                 | SETTING_VALUE                                                | VALUE_SOURCE | IS_SESSION_SETTABLE
 --------------------------------------------------------------+--------------------------------------------------------------+--------------+---------------------
- LOCKS.WAIT                                                   | OFF                                                          | DEFAULT      | YES
+ LOCKS.WAIT                                                   | ON                                                           | DEFAULT      | YES
  MEMORY.BUDGET_BYTES                                          | 1073741824                                                   | DEFAULT      | NO
  SESSION.TIME_ZONE                                            | +00:00                                                       | DEFAULT      | YES
 (3 rows)
- RESERVED_BY                                                  |                BYTES
---------------------------------------------------------------+----------------------
- the buffer pool of the data file                             |            134217728
-(1 row)
+ RESERVED_BY                                                  | HELD
+--------------------------------------------------------------+-------
+ the pages of the pool in memory of the built-in engine and index methods /pages | TRUE
+ the pool in memory of the built-in engine and index methods  | TRUE
+(2 rows)
 ```
 
-The second is of a database kept in a directory, as one kept in memory
-has no buffer pool ([Databases](../operator/03-databases.md)).
+The database here is kept in memory. It reserves the pool of its engine
+and index methods, and the pages its files hold of that pool, which grow
+as its tables do. One kept in a directory reserves the buffer pool of
+its data file.
 
 MEMORY_RESERVATIONS, FILES, JOBS, CONNECTION_ATTRIBUTES, SERVER,
 BACKUPS, ARCHIVED_SEGMENTS and RESTORE_POINTS show their rows to the
@@ -855,7 +858,7 @@ groups, so it is a view for looking, not for a monitor's every tick.
 |---|---|
 | ENCODING | of a column store's frozen rows, the encoding of the chunks the row counts: FIXED, VARYING, CONSTANT, FRAME, DICTIONARY, RUNS, ALP or FSST; LENGTHS for the column's lengths lane; ROW for rows still in the table's tree, and for every row of a row store |
 | CHUNKS | the chunks of that encoding, NULL of ROW |
-| ROW_COUNT | the rows those chunks hold |
+| ROW_COUNT | the rows those chunks hold, NULL past the 18 digits a column of counts holds |
 | BYTES | their bytes as encoded; of ROW, the rows times the column's mean width as the table's statistics last measured it, NULL if they never did |
 | PAGE_BYTES | the bytes of the pages the chunks take, NULL of ROW |
 
@@ -873,17 +876,28 @@ The owner and a holder of MONITOR see every column. Any other user sees
 the columns on which it holds a privilege, as COLUMN_STATISTICS shows
 them.
 
+A table of 4,096 rows:
+
 ```sql
 CREATE TABLE PAGE (ID INTEGER, ADDRESS VARCHAR(40), KIND VARCHAR(10))
-    USING COLUMNSTORE WITH (COLUMNSTORE.GROUP_ROWS = 2048);
+    USING columnstore WITH (COLUMNSTORE.GROUP_ROWS = 2048);
+INSERT INTO PAGE
+  SELECT A.D * 256 + B.D * 16 + C.D + 1,
+         'https://site' || CAST(B.D AS VARCHAR(2)) || '.example/' || CAST(C.D AS VARCHAR(2)),
+         CASE MOD(C.D, 3) WHEN 0 THEN 'article' WHEN 1 THEN 'index' ELSE 'image' END
+    FROM (VALUES 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15) AS A (D),
+         (VALUES 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15) AS B (D),
+         (VALUES 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15) AS C (D);
+COMMIT;
 ```
 
 ```
 OK
+OK
+OK
 ```
 
-Then 4,096 rows are inserted and committed, and the maintenance freezes
-them.
+Once the maintenance has frozen them:
 
 ```sql
 SELECT COLUMN_NAME, ENCODING, CHUNKS, ROW_COUNT, BYTES, PAGE_BYTES
@@ -897,11 +911,12 @@ SELECT COLUMN_NAME, SUM(ROW_COUNT) AS ROW_COUNT, SUM(PAGE_BYTES) AS PAGE_BYTES
  COLUMN_NAME                                                  | ENCODING                                                     |               CHUNKS |            ROW_COUNT |                BYTES |           PAGE_BYTES
 --------------------------------------------------------------+--------------------------------------------------------------+----------------------+----------------------+----------------------+----------------------
  ID                                                           | FRAME                                                        |                    2 |                 4096 |                 6172 |                16384
- ADDRESS                                                      | FSST                                                         |                    6 |                 4096 |                34159 |                49152
- ADDRESS                                                      | LENGTHS                                                      |                    2 |                 4096 |                  583 |                16384
- KIND                                                         | DICTIONARY                                                   |                    2 |                 4096 |                 1076 |                16384
- KIND                                                         | LENGTHS                                                      |                    2 |                 4096 |                 1100 |                16384
-(5 rows)
+ ADDRESS                                                      | DICTIONARY                                                   |                    4 |                 3576 |                32496 |                32768
+ ADDRESS                                                      | FSST                                                         |                    2 |                  520 |                 8946 |                16384
+ ADDRESS                                                      | LENGTHS                                                      |                    2 |                 4096 |                 1416 |                16384
+ KIND                                                         | DICTIONARY                                                   |                    2 |                 4096 |                 1630 |                16384
+ KIND                                                         | LENGTHS                                                      |                    2 |                 4096 |                  546 |                16384
+(6 rows)
  COLUMN_NAME                                                  |                                ROW_COUNT |                               PAGE_BYTES
 --------------------------------------------------------------+------------------------------------------+------------------------------------------
  ADDRESS                                                      |                                     4096 |                                    49152
@@ -910,9 +925,10 @@ SELECT COLUMN_NAME, SUM(ROW_COUNT) AS ROW_COUNT, SUM(PAGE_BYTES) AS PAGE_BYTES
 (3 rows)
 ```
 
-ADDRESS is long and varied, so its values take six pages and its
-lengths two. The second query leaves the lanes out, so each column
-shows the table's 4,096 rows once.
+ADDRESS is kept in two encodings, DICTIONARY in most of its chunks and
+FSST in the rest. Its values take six pages and its lengths two. The
+second query leaves the lanes out, so each column shows the table's
+4,096 rows once.
 
 ## Graph statistics
 

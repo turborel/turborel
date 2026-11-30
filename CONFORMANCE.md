@@ -102,7 +102,7 @@ notation, so it has none.
 | §5.10 `<predicate>` | Done | |
 | §5.11 `<comparison predicate>` | Done | A subquery gives at most one value. More is SQLCODE -811. |
 | §5.12 `<between predicate>` | Done | |
-| §5.13 `<in predicate>` | Done | Value lists and subqueries. |
+| §5.13 `<in predicate>` | Done | Value lists and subqueries. A list may hold one value, as ISO/IEC 9075-2:2023 §8.4 allows where this standard asks two or more. A list of one scalar subquery alone is SQLCODE -103 [ISO/IEC 9075-2:2023 §8.4 SR1]. |
 | §5.14 `<like predicate>` | Done | With ESCAPE. A null escape character gives unknown, as ISO/IEC 9075:1992 §8.5 says. |
 | §5.15 `<null predicate>` | Done | |
 | §5.16 `<quantified predicate>` | Done | |
@@ -1805,7 +1805,7 @@ value names its most specific type (RULES.md D81).
 | Methods | §6.18, §6.19, §9.18, §11.60 | Instance, static and constructor methods, CREATE METHOD by its signature or SPECIFIC METHOD [S027], OVERRIDING methods dispatched by the value's most specific type, `(v AS t).m()` invoking a supertype's, and SELF AS RESULT. |
 | ALTER TYPE | §11.53 to §11.58 | ADD and DROP ATTRIBUTE, ADD and DROP METHOD, ADD OVERRIDING. A change of an attribute while a base table's column is of a type of the family is SQLCODE -103. |
 | Predicates and treatment | §8.19, §6.17, §6.33 | `v IS [NOT] OF (t, ONLY u)`, `TREAT(v AS t)`, which raises 0D000 on a value of no subtype of t, and `v.SPECIFICTYPE` [S261]. |
-| Orderings | §11.65, §11.66, §8.2, §9.12, §9.14 | CREATE ORDERING EQUALS ONLY or FULL, BY MAP, STATE or RELATIVE, and DROP ORDERING. By MAP a value compares, groups and sorts by its map function's value, by STATE by its attributes, by RELATIVE by its function's sign. A grouping or sort by RELATIVE, a key, a unique or referential constraint and an index of a structured type are SQLCODE -900. A type of no ordering is compared by none (SQLCODE -103). |
+| Orderings | §11.65, §11.66, §8.2, §9.12, §9.14 | CREATE ORDERING EQUALS ONLY or FULL, BY MAP, STATE or RELATIVE, and DROP ORDERING. By MAP a value compares, groups and sorts by its map function's value, by STATE by its attributes, a large object among them read as it is compared, by RELATIVE by its function's sign. A grouping or sort by RELATIVE, a key, a unique or referential constraint and an index of a structured type are SQLCODE -900. A type of no ordering is compared by none (SQLCODE -103). |
 | Casts | §6.13 SR12, GR3, §9.2 GR2, §11.63, §11.64 | CREATE CAST and DROP CAST. CAST to a supertype is the value, any other by the cast whose source comes first in the type precedence list [§9.7], else SQLCODE -103. A cast AS ASSIGNMENT stores a value whose type is not assignable to its site. EXECUTE on the function is needed, else SQLCODE -104. |
 | Transforms | §11.67 to §11.71, §19.9, §6.4 | CREATE, ALTER and DROP TRANSFORM, SET DEFAULT TRANSFORM GROUP and SET TRANSFORM GROUP FOR TYPE, CURRENT_DEFAULT_TRANSFORM_GROUP and CURRENT_TRANSFORM_GROUP_FOR_TYPE, which falls back on a supertype's group and then the default. No host language or external routine uses them, so a value crosses to a client whole. |
 | Schema elements | §11.1 | A method, a cast, an ordering and a transform are elements of CREATE SCHEMA, each made after the routines written before it. A method of a type of another schema is SQLCODE -103 [§11.60 SR9q]. |
@@ -3733,6 +3733,15 @@ These are RULES.md D34, of the methods `btree`, `hash`, `rtree`,
 `fulltext`, `json`, the vector methods [below](#vector-indexes), or a
 plug-in's. The statements run outside a transaction.
 
+What a method can do it declares on its contract, and the database asks
+it, never its name. It declares the probes it answers, whether it keys
+expressions (D92), whether an index of it that is not a constraint's
+holds keys with a null (D403), as `btree` and `hybrid` do, and whether
+it serves a temporary table (D49), as every built-in method does but the
+XML methods, `inverted` and `hybrid`. Every built-in method keeps the
+shared contract tests in the parts its capabilities name
+(`test/integration/index_contracts.rs`).
+
 The `rtree` method indexes two approximate-numeric point coordinates or
 four rectangle coordinates and answers independent SQL comparisons
 (`index/rtree.rs`, `physical/access/columns.rs`, RULES.md D72). Inner
@@ -3911,13 +3920,16 @@ its key is its sort key.
 
 ### Indexes of expressions
 
-A key part of CREATE INDEX may be `( <value expression> )`, by `btree`
-or `hash` (RULES.md D92).
+A key part of CREATE INDEX may be `( <value expression> )`, by a method
+that declares it keys expressions (`IndexMethod::keys_expressions`,
+RULES.md D34, D92). Of the built-in methods `btree` and `hash` do. A
+method a program registers declares it on its contract, and a plug-in's
+by SUPPORTS EXPRESSIONS in its manifest.
 
 | Use | Behavior |
 |---|---|
 | Admitted | A column, a constant, a negation, a sum, difference or product of exact numbers fitting 38 digits, a CASE of such, UPPER, LOWER, and JSON_VALUE, JSON_QUERY and JSON_EXISTS that cannot raise and read no time zone. |
-| Refused | A quotient, a sum or product that can overflow, a CAST, a subquery, CURRENT_DATE and other possibly non-deterministic functions, JSON ERROR ON ERROR, a path with datetime(), time_tz() or timestamp_tz(), a method other than btree or hash, each SQLCODE -103. |
+| Refused | A quotient, a sum or product that can overflow, a CAST, a subquery, CURRENT_DATE and other possibly non-deterministic functions, JSON ERROR ON ERROR, a path with datetime(), time_tz() or timestamp_tz(), a method that does not declare it keys expressions, each SQLCODE -103. |
 | Planner | `=`, ranges, BETWEEN and IN of an expression of the same canonical form probe it; ORDER BY of a never-null one reads a btree index in order. |
 | Maintenance | INSERT, UPDATE of an input column, DELETE, rollback, recovery, ALTER TABLE and temporary tables. Renaming an input column is refused, and dropping one drops the index. |
 | Shown | INDEXES.COLUMN_NAMES gives the key part as written, in parentheses; EXPLAIN shows the probe. |
@@ -4319,7 +4331,7 @@ A MATCH is a GRAPH_TABLE, so its privileges are GRAPH_TABLE's.
 | Facility | Behavior |
 |---|---|
 | Requests [GS §9] | By EXECUTE GQL, GQL_TABLE and a session whose SESSION.LANGUAGE is GQL, on the graph GQL.GRAPH names. GQL_TABLE of a writing or session request is -900. |
-| Linear statements | MATCH, OPTIONAL MATCH, FILTER, WHERE, LET, FOR, ORDER BY, OFFSET or SKIP, LIMIT, RETURN, GROUP BY and NEXT. |
+| Linear statements | MATCH, OPTIONAL MATCH, FILTER, WHERE, LET, FOR, ORDER BY, OFFSET or SKIP, LIMIT, RETURN, GROUP BY and NEXT. GROUP BY names only returned items that call no aggregate, else SQLCODE -103. |
 | MATCH | Through GRAPH_TABLE, with CHEAPEST, every path function, restrictors that hold of the whole path, and aggregates of a group variable's properties. |
 | Set operators | UNION, EXCEPT, INTERSECT and OTHERWISE. |
 | CALL | Inline and named, an inline one that writes run once per row of the binding table. |
@@ -5447,6 +5459,7 @@ SQLCODE -900 (RULES.md D18).
 | SQL/JSON item method precisions | 38 digits of decimal(), and 6 digits of a second's fraction of time(), time_tz(), timestamp() and timestamp_tz(), of a string datetime() reads, and of a template's FFn | §9.46 sets none. The methods cast to DECIMAL and to the datetime types [GR11g ii 6 C XII, XVI to XIX], and datetime() makes a datetime [VII], which hold no more digits here (Exact precision above). | `json/path/parse/method.rs`, `json/path/eval/methods/datetime.rs` |
 | A large object read as SQL/JSON | 262,144 octets, a chunk, of a character large object read whole as JSON text, as a PASSING argument or as a constructor's input or name | The text is held in memory whole to be parsed, as a LIKE pattern of a large object is, and to the same bound. | `json/query.rs`, `json/construct.rs`, `json/predicate.rs`, `functions/lobs/like.rs` |
 | A stored JSON document | 256 MiB, 268,435,456 octets of its binary form, past which it is SQLCODE -900 | The SQL/JSON clauses set no limit. A document's offsets are four octets, so its form is bounded. | `json/binary.rs` |
+| A stored count or length | 4,294,967,295, of a row's values, a composite value's parts, a string's or a plug-in's value's octets, and a list of the catalog, past which a record or image is SQLCODE -900 before it is written | No standard sets one. Each count of a log record, an image and an export is four octets, so a longer one would be cut (RULES.md D30). | `bytes.rs`, `value/codec/sized.rs`, `log/record/sized.rs`, `db/snapshot/sized.rs` |
 | JSON object members and array elements | 1,048,576 of an object or an array constructed, one more SQLSTATE 2203E or 2203D | §6.34 GR2d ii 3, GR3c ii 2, GR4b ii 2 and §10.11 GR4b ii 4, GR5g leave the number to the implementation (IL051, IL052) and name these exceptions past it. The limit bounds what an aggregate holds. | `json/construct.rs` |
 
 An index entry is an encoded key plus an 8-byte row id, and has its own limit.

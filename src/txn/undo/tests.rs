@@ -1,6 +1,6 @@
-//! Unit tests of the undo log (`txn/undo.rs`): entries spilled and read
-//! back, a refused area, a run that cannot be read, a record not of an
-//! entry (RULES.md R-TEST-1, R-TEST-2 robustness).
+//! Unit tests of the undo log (`txn/undo.rs`) (RULES.md R-TEST-1, R-TEST-2
+//! robustness). They test entries spilled and read back, a refused area, a
+//! run that cannot be read, and a record not of an entry.
 
 use std::sync::Mutex;
 
@@ -94,8 +94,8 @@ fn entries(table: &Arc<Recorder>, index: &Arc<Recorder>) -> Vec<UndoEntry> {
 }
 
 /// The entries of `entries`, with a log holding the bytes of the largest
-/// alone, so each two go to one run: runs of the first two and the next
-/// two, and the last held.
+/// alone, so each two go to one run. There are runs of the first two and
+/// the next two, and the last is held.
 fn pushed(spill: Arc<dyn Spill>, entries: Vec<UndoEntry>) -> UndoLog {
     let limit = entries.iter().map(ListItem::bytes).max().unwrap_or_default();
     let mut log = log(Some(spill), (limit, usize::MAX));
@@ -105,11 +105,11 @@ fn pushed(spill: Arc<dyn Spill>, entries: Vec<UndoEntry>) -> UndoLog {
     log
 }
 
-/// Verifies: [X3.135-1986 §7.3 GR3b i, §8.9 GR1]; [DESIGN] RULES.md D38:
-/// entries of every kind, past the bytes held, are written to runs and
-/// read back to undo them, newest first: those from a place inside a run
-/// on, the run read back and the entries before it held; then the rest,
-/// as were they never written.
+/// Verifies: [X3.135-1986 §7.3 GR3b i, §8.9 GR1]; [DESIGN] RULES.md D38.
+/// Entries of every kind, past the bytes held, are written to runs and
+/// read back to undo them, newest first. First come those from a place
+/// inside a run on, the run read back and the entries before it held. Then
+/// come the rest, as were they never written.
 #[test]
 fn entries_spilled_are_undone_as_held_ones() {
     let calls = Calls::default();
@@ -132,11 +132,11 @@ fn entries_spilled_are_undone_as_held_ones() {
     assert_eq!(*lock_builtin(&calls), expected);
 }
 
-/// Verifies: [DESIGN] RULES.md D38, R-ERR-1: an area the budget refuses is
-/// SQLCODE -918, the entry held all the same and undone; a run that cannot
-/// be read back, to part the entries from a place inside it, is an error
-/// that takes none of them; undone, it fails every table the log names,
-/// the entries held undone all the same.
+/// Verifies: [DESIGN] RULES.md D38, R-ERR-1. An area the budget refuses is
+/// SQLCODE -918, and the entry is held all the same and undone. A run that
+/// cannot be read back, to part the entries from a place inside it, is an
+/// error that takes none of them. Undone, it fails every table the log
+/// names, and the entries held are undone all the same.
 #[test]
 fn a_refused_area_or_a_lost_run_is_reported() {
     let calls = Calls::default();
@@ -154,7 +154,7 @@ fn a_refused_area_or_a_lost_run_is_reported() {
     assert_eq!(lock_builtin(&calls).last().map(String::as_str), Some("index insert 5 [Char(\"x\"), Null]"), "the entry held undone");
 }
 
-/// Verifies: [DESIGN] R-ERR-1: a record not of an entry of its target, or
+/// Verifies: [DESIGN] R-ERR-1. A record not of an entry of its target, or
 /// naming none, is SQLCODE -916.
 #[test]
 fn records_not_of_entries_are_corrupt() {
@@ -171,7 +171,7 @@ fn records_not_of_entries_are_corrupt() {
     assert_eq!(entry_of((&targets, &TypeRegistry::default()), &record(0, 1)).err().map(|e| e.code), Some(Code::Corrupt), "no such target");
 }
 
-/// Verifies: [X3.135-1986 §8.9 GR1]; [DESIGN] RULES.md D38, D531: the
+/// Verifies: [X3.135-1986 §8.9 GR1]; [DESIGN] RULES.md D38, D531. The
 /// index entries of rows inserted together, one undo entry, are written to
 /// a run and read back like any other, and undone newest first.
 #[test]
@@ -188,4 +188,35 @@ fn entries_of_rows_inserted_together_spill_and_are_undone_newest_first() {
     assert!(log.take_from(0).unwrap().apply(9).is_empty());
     let expected = ["index remove 3 [Null]", "index remove 2 [Char(\"b\"), Null]", "index remove 1 [Char(\"a\")]"];
     assert_eq!(*lock_builtin(&calls), expected.map(str::to_owned));
+}
+
+/// Verifies: [EXTENSION] RULES.md D532, R-TEST-7. A load whose entries
+/// cannot be read back, its mark inside a run, fails to end with the spill
+/// area's error (SQLCODE -915). It is still under way, with its entries
+/// all kept, so its indexes are not left missing its rows. Before the fix
+/// the load was forgotten as the read began, and this test failed.
+#[test]
+fn a_load_whose_entries_cannot_be_read_back_is_still_under_way() {
+    let calls = Calls::default();
+    let (table, index) = (Arc::new(Recorder(Arc::clone(&calls))), Arc::new(Recorder(Arc::clone(&calls))));
+    let [before, during, ..] = <[UndoEntry; 5]>::try_from(entries(&table, &index)).ok().unwrap();
+    let limit = before.bytes().max(during.bytes());
+    let broken: Arc<dyn Spill> = Arc::new(Held { broken: true });
+    let space = UndoSpace { limit, batch: 4096, areas: Some(areas(Some(broken), usize::MAX)), types: TypeRegistry::default() };
+    let shared = Arc::new(crate::txn::Transactions::default());
+    let tx = shared.begin(None, (crate::txn::LockWait::NoWait, crate::txn::Reading::Serializable, Arc::default()), space);
+    tx.state().unwrap().undo.push(before).unwrap();
+    let name = QualifiedName { auth: "A".into(), ident: "T".into() };
+    let held: Arc<dyn Index> = Arc::<Recorder>::clone(&index);
+    assert!(tx.begin_load(&name, vec![held], None).unwrap());
+    tx.state().unwrap().undo.push(during).unwrap();
+    let mut ended = 0_u32;
+    let failed = tx.end_load(&mut |_, _| {
+        ended = ended.saturating_add(1);
+        Ok(())
+    });
+    assert_eq!(failed.err().map(|e| e.code), Some(Code::Io), "the run is read back, and fails");
+    assert_eq!(ended, 0, "no index ended");
+    assert!(tx.loads().unwrap(), "the load is still under way");
+    assert_eq!(tx.state().unwrap().undo.list.len(), 2, "every entry kept");
 }

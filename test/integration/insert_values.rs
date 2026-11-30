@@ -148,3 +148,21 @@ fn a_parameter_cut_by_its_cast_is_warned_of_20_11() {
         ["0,klm,NULL", "1,abc,NULL", "1,uvw,NULL", "2,NULL,1", "3,NULL,3", "4,ab,NULL"]
     );
 }
+
+/// Verifies: [ISO/IEC 9075-2:2023 §14.11, §7.17] the `<query expression>`
+/// of an INSERT may be in parentheses, as (VALUES ...), (SELECT ...) and
+/// (TABLE ...), with or without an `<insert column list>` before it. It is
+/// the regression test of each read as a column list, a syntax error.
+#[test]
+fn a_query_in_parentheses_is_no_column_list_14_11() {
+    let db = Database::new();
+    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER) CREATE TABLE U (K INTEGER)").unwrap();
+    let s = db.session("A");
+    s.run("INSERT INTO U VALUES (1)").unwrap();
+    let written =
+        ["INSERT INTO T (VALUES (2))", "INSERT INTO T (SELECT K FROM U)", "INSERT INTO T (TABLE U)", "INSERT INTO T (K) (TABLE U)"];
+    for sql in written {
+        s.run(sql).unwrap_or_else(|e| panic!("{sql}: {e}"));
+    }
+    assert_eq!(rows(&s, "SELECT K FROM T ORDER BY K").unwrap(), ["1", "1", "1", "2"]);
+}

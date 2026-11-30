@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075:1992 §6.14, §6.15, §8.11] Intervals as a statement binds
-//! them: arithmetic of datetimes and intervals and its types, the
-//! difference of two datetimes, `<time zone>`, and OVERLAPS.
+//! them. This is the arithmetic of datetimes and intervals and its types,
+//! the difference of two datetimes, `<time zone>`, and OVERLAPS.
 
 use std::sync::Arc;
 
@@ -21,7 +21,8 @@ fn qualifier(t: &DataType) -> Option<Qualifier> {
 }
 
 /// [ISO/IEC 9075:1992 §6.14 SR3] Whether an interval of `q` may be added
-/// to a datetime of `t`: its fields all the datetime's.
+/// to a datetime of `t`, that is, whether its fields are all the
+/// datetime's.
 fn fits(t: &DataType, q: Qualifier) -> bool {
     let has = |f: Field| match t {
         DataType::Date => matches!(f, Field::Year | Field::Month | Field::Day),
@@ -50,7 +51,8 @@ fn fits(t: &DataType, q: Qualifier) -> bool {
     q.fields().all(has)
 }
 
-/// A datetime operand not of an interval its fields hold.
+/// The error of a datetime of `t` added to an interval of `q` whose fields
+/// it does not hold.
 fn not_added(t: &DataType, q: Qualifier) -> SqlError {
     rule(format!("[ISO/IEC 9075:1992 §6.14 SR3] INTERVAL {q} is not added to or subtracted from {t}"))
 }
@@ -73,8 +75,8 @@ impl ScalarFunction for Difference {
     }
 }
 
-/// [ISO/IEC 9075:1992 §6.14 GR4] A datetime AT a time zone: its instant,
-/// of the displacement given, or of the session's, `local`.
+/// [ISO/IEC 9075:1992 §6.14 GR4] A datetime AT a time zone. It is the same
+/// instant, of the displacement given, or of the session's, `local`.
 struct AtZone {
     local: i16,
 }
@@ -86,9 +88,9 @@ impl ScalarFunction for AtZone {
     fn return_type(&self, args: &[DataType]) -> Result<DataType> {
         Ok(args.first().cloned().unwrap_or(DataType::Date))
     }
-    /// [GR2] null of a null displacement; 22009 of one out of
-    /// `MIN_DISPLACEMENT` to `MAX_DISPLACEMENT` [ISO/IEC 9075-2:2023 §6.42
-    /// GR5b ii 2 A].
+    /// [GR2] It is null of a null displacement. A displacement out of
+    /// `MIN_DISPLACEMENT` to `MAX_DISPLACEMENT` raises 22009 [ISO/IEC
+    /// 9075-2:2023 §6.42 GR5b ii 2 A].
     fn call(&self, args: &[Value]) -> Result<Value> {
         let zone = match args.get(1) {
             None => Some(self.local),
@@ -143,13 +145,13 @@ pub fn is_displacement(t: &DataType) -> bool {
 
 /// The value of the time zone displacement `v`, an interval HOUR TO
 /// MINUTE, in minutes, if it is one from `MIN_DISPLACEMENT` to
-/// `MAX_DISPLACEMENT` [ISO/IEC 9075-2:2023 §19.4 GR1b].
+/// `MAX_DISPLACEMENT` [ISO/IEC 9075-2:2023 §19.4 GR1b i].
 pub fn displacement_of(v: &Value) -> Option<i16> {
     let Value::Interval(i) = v else { return None };
     minutes(i).filter(|z| (MIN_DISPLACEMENT..=MAX_DISPLACEMENT).contains(z))
 }
 
-/// An operand of datetime arithmetic that is no interval.
+/// The error of an operand of datetime arithmetic that is no interval.
 fn not_interval(t: &DataType) -> SqlError {
     rule(format!("[ISO/IEC 9075:1992 §6.14, §6.15] a datetime is added to or subtracted from an interval, not {t}"))
 }
@@ -157,7 +159,7 @@ fn not_interval(t: &DataType) -> SqlError {
 /// [ISO/IEC 9075:1992 §6.15 GR4f, GR5e] `q` of the most leading digits,
 /// so the result of an operation loses none.
 fn widest(q: Qualifier) -> Qualifier {
-    Qualifier { leading: u8::try_from(MAX_LEADING_PRECISION).unwrap_or(9), ..q }
+    Qualifier::new(q.start, q.end, MAX_LEADING_PRECISION, u32::from(q.fraction))
 }
 
 /// `CASE WHEN when THEN then ELSE otherwise END`.
@@ -181,8 +183,8 @@ fn or(a: Cond, b: Cond) -> Cond {
 }
 
 /// [ISO/IEC 9075:1992 §8.11 GR3, GR5] The start and the end of the period
-/// from `d` to `e`: S = E and T = D if D is null or E < D; else S = D
-/// and T = E.
+/// from `d` to `e`. S = E and T = D if D is null or E < D. Else S = D and
+/// T = E.
 fn ordered(d: &Expr, e: &Expr) -> (Expr, Expr) {
     let reversed = || or(Cond::IsNull(d.clone(), false), compare(e, CompOp::Lt, d));
     (case(reversed(), e.clone(), d.clone()), case(reversed(), d.clone(), e.clone()))
@@ -200,9 +202,9 @@ fn overlap((s1, t1): (&Expr, &Expr), (s2, t2): (&Expr, &Expr)) -> Cond {
 
 /// [ISO/IEC 9075:1992 §17.6 GR5f-h] The type of a `?` operand of `op` beside
 /// one of type `other`, `first` if it stands first. Beside a datetime it
-/// adds to, an interval of the longest fields \[GR5f\]; after an interval it
-/// multiplies or divides, the longest whole number \[GR5g\]; else `other`'s
-/// \[GR5h\].
+/// adds to, it is an interval of the longest fields \[GR5f\]. After an
+/// interval it multiplies or divides, it is the longest whole number
+/// \[GR5g\]. Else it is `other` \[GR5h\].
 pub(super) fn assumed(op: ArithOp, other: DataType, first: bool) -> DataType {
     let added = op == ArithOp::Add || (op == ArithOp::Sub && !first);
     if other.is_datetime() && added {
@@ -218,13 +220,14 @@ pub(super) fn assumed(op: ArithOp, other: DataType, first: bool) -> DataType {
 
 impl Binder<'_> {
     /// [ISO/IEC 9075:1992 §6.14, §6.15] `a` `op` `b`, of types `ta` and
-    /// `tb`, one a datetime or an interval: a datetime plus or minus an
-    /// interval of its fields, or an interval plus a datetime, a datetime
-    /// \[§6.14 SR3\]; two intervals of one class added or subtracted, of the
-    /// fields of both \[§6.15 SR3c, SR4\]; an interval times or divided by a
-    /// number, or a number times one, an interval. A `?` beside a TIME, if
-    /// `dynamic`, is the interval §17.6 GR5f gives it, of DAY though a time
-    /// has none: days do not move a time of day.
+    /// `tb`, one a datetime or an interval. A datetime plus or minus an
+    /// interval of its fields, or an interval plus a datetime, is a
+    /// datetime \[§6.14 SR3\]. Two intervals of one class added or
+    /// subtracted are an interval of the fields of both \[§6.15 SR3c,
+    /// SR4\]. An interval times or divided by a number, or a number times
+    /// an interval, is an interval. A `?` beside a TIME, if `dynamic`, is
+    /// the interval §17.6 GR5f gives it, of DAY though a time has none,
+    /// because days do not move a time of day.
     ///
     /// # Errors
     ///
@@ -273,9 +276,10 @@ impl Binder<'_> {
         Ok((arith(a, b), DataType::Interval(t)))
     }
 
-    /// [ISO/IEC 9075:1992 §6.15] (`minuend` - `subtrahend`) `q`: datetimes
-    /// of the same fields \[SR5\], their difference an interval of `q`
-    /// \[GR6\]; of years and months, of datetimes that have them.
+    /// [ISO/IEC 9075:1992 §6.15] (`minuend` - `subtrahend`) `q`. The two are
+    /// datetimes of the same fields \[SR5\], and their difference is an
+    /// interval of `q` \[GR6\]. An interval of years and months is only of
+    /// datetimes that have them.
     pub(super) fn difference(
         &self,
         (minuend, subtrahend): (&ValueExpression, &ValueExpression),
@@ -295,8 +299,9 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075:1992 §6.14] `source` AT TIME ZONE `zone`, or AT LOCAL
-    /// for none: a time or timestamp \[SR5a\], the zone INTERVAL HOUR TO
-    /// MINUTE \[SR4\]; its instant, WITH TIME ZONE, of that displacement.
+    /// for none. The source is a time or timestamp \[SR5a\], and the zone
+    /// is INTERVAL HOUR TO MINUTE \[SR4\]. The result is its instant, WITH
+    /// TIME ZONE, of that displacement.
     pub(super) fn at_zone(&self, source: &ValueExpression, zone: Option<&ValueExpression>, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let (e, t) = self.value_expression(source, scope)?;
         if !matches!(t, DataType::Time { .. } | DataType::Timestamp { .. }) {
@@ -313,12 +318,14 @@ impl Binder<'_> {
         Ok((Expr::Call(ScalarRef(Arc::new(AtZone { local: self.now.zone() })), args), zoned(t)))
     }
 
-    /// [ISO/IEC 9075:1992 §8.11] `left` OVERLAPS `right`: rows of two
-    /// \[SR1\], each a datetime, the two comparable \[SR2\], then a datetime
-    /// comparable with it or an interval of its fields \[SR3\].
+    /// [ISO/IEC 9075:1992 §8.11] `left` OVERLAPS `right`. Each is a row of
+    /// two \[SR1\]. Its first value is a datetime, the two first values
+    /// comparable \[SR2\], and its second a datetime comparable with the
+    /// first or an interval of its fields \[SR3\].
     pub(super) fn overlaps(&self, left: &RowValue, right: &RowValue, scope: Scope<'_>) -> Result<Cond> {
-        // [ISO/IEC 9075:1992 §17.6 GR5n] a `?` beginning a period takes the
-        // other's type, or if both do, TIMESTAMP WITH TIME ZONE.
+        // [ISO/IEC 9075:1992 §17.6 GR5n] A `?` beginning a period takes the
+        // other period's type, or if both begin so, TIMESTAMP WITH TIME
+        // ZONE.
         let dynamic = |row: &RowValue| row.first().is_some_and(|e| dynamic_of(e).is_some());
         let ((d1, e1, type1), (d2, e2, type2)) = match (dynamic(left), dynamic(right)) {
             (true, false) => {
@@ -342,9 +349,9 @@ impl Binder<'_> {
         Ok(overlap((&s1, &t1), (&s2, &t2)))
     }
 
-    /// [ISO/IEC 9075:1992 §8.11 SR1-SR3, GR2, GR4] A period of OVERLAPS:
-    /// its start, a `?` taking the type `taken`, if any; its end, the start
-    /// plus an interval if one is given; and its type.
+    /// [ISO/IEC 9075:1992 §8.11 SR1-SR3, GR2, GR4] A period of OVERLAPS, as
+    /// its start, its end and its type. A `?` start takes the type `taken`,
+    /// if any. The end is the start plus an interval if one is given.
     fn period(&self, row: &RowValue, taken: Option<DataType>, scope: Scope<'_>) -> Result<(Expr, Expr, DataType)> {
         let [first, second] = row.as_slice() else {
             return Err(rule(format!("[ISO/IEC 9075:1992 §8.11 SR1] a period of OVERLAPS has two values, not {}", row.len())));

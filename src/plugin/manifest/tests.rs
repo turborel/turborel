@@ -1,5 +1,6 @@
-//! Unit tests of manifests, format 1: what they declare, read back, and
-//! the rules of the format refused (RULES.md R-TEST-1, R-TEST-2).
+//! Unit tests of manifests, format 1. What they declare is read back, and
+//! what breaks the rules of the format is refused (RULES.md R-TEST-1,
+//! R-TEST-2).
 
 use super::*;
 use crate::error::Code;
@@ -14,9 +15,10 @@ fn state_of(made: Result<Manifest>) -> String {
     made.err().and_then(|e| e.state).map(|s| s.as_str().to_owned()).unwrap_or_default()
 }
 
-/// Verifies: [EXTENSION] RULES.md D168: a manifest's items read back:
-/// its name folded as an identifier, its version, executables, packages'
-/// items, and each object with its clauses; its kinds sorted once each.
+/// Verifies: [EXTENSION] RULES.md D168. A manifest's items read back.
+/// These are its name folded as an identifier, its version, executables,
+/// packages' items, and each object with its clauses. Its kinds are
+/// sorted, once each.
 #[test]
 fn a_manifest_reads_back_its_declarations() {
     let m = of("EXECUTABLE FOR 'windows' 'bin\\m.exe'; REQUIRES base '^1.0'; TURBOREL '>=0.1'; UPGRADE FROM '<1.2.0' SCRIPT 'up.sql';
@@ -42,12 +44,13 @@ fn a_manifest_reads_back_its_declarations() {
     assert_eq!((m.objects[5].name.as_str(), m.objects[6].name.as_str()), ("TOKEN", "store"));
 }
 
-/// Verifies: [EXTENSION] RULES.md D168: a manifest breaking format 1 is
-/// refused with SQLSTATE 38T06: an item written twice, PROTOCOL not 1 or
-/// not written, no NAME or EXECUTABLE, a path outside the directory, an
-/// object declared twice, a BATCH of 0, an aggregate of two arguments or
-/// named as a standard set function, an unknown property or element
-/// format, and no dimensions; a broken grammar is a syntax error.
+/// Verifies: [EXTENSION] RULES.md D168. A manifest breaking format 1 is
+/// refused with SQLSTATE 38T06. It may write an item twice, PROTOCOL not
+/// 1 or not at all, no NAME or EXECUTABLE, or a path outside the
+/// directory. It may declare an object twice, a BATCH of 0, an aggregate
+/// of two arguments or named as a standard set function, an unknown
+/// property or element format, or no dimensions. A broken grammar is a
+/// syntax error.
 #[test]
 fn a_manifest_breaking_format_1_is_refused() {
     for bad in [
@@ -80,7 +83,7 @@ fn a_manifest_breaking_format_1_is_refused() {
     assert_eq!(of("WIDGET W;").err().map(|e| e.code), Some(Code::Syntax));
 }
 
-/// Verifies: [EXTENSION] RULES.md D168: a path inside the directory is
+/// Verifies: [EXTENSION] RULES.md D168. A path inside the directory is
 /// relative and never climbs out of it.
 #[test]
 fn paths_stay_inside_the_directory() {
@@ -92,10 +95,10 @@ fn paths_stay_inside_the_directory() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D280, D281: a manifest's settings read
+/// Verifies: [EXTENSION] RULES.md D280, D281. A manifest's settings read
 /// back, each a setting of the database's under its extension's name, of
-/// its type, range, default and scope, DATABASE if it writes none, NODE of
-/// a host plug-in's; and READS SETTINGS names built-in settings.
+/// its type, range, default and scope. The scope is DATABASE if it writes
+/// none, NODE of a host plug-in's. READS SETTINGS names built-in settings.
 #[test]
 fn a_manifests_settings_read_back() {
     use crate::settings::Kind;
@@ -121,10 +124,10 @@ fn a_manifests_settings_read_back() {
     assert!(host.settings[0].definition(&host.name, true).unwrap().node);
 }
 
-/// Verifies: [EXTENSION] RULES.md D280, D281: a setting whose clauses do
+/// Verifies: [EXTENSION] RULES.md D280, D281. A setting whose clauses do
 /// not fit its type, whose default is not one of its values, declared
 /// twice, a host plug-in's not the node's, or a read setting no built-in
-/// one, is refused (SQLSTATE 38T06); a type or scope not of the grammar
+/// one, is refused (SQLSTATE 38T06). A type or scope not of the grammar
 /// is a syntax error.
 #[test]
 fn wrong_settings_are_refused() {
@@ -152,9 +155,9 @@ fn wrong_settings_are_refused() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D275, D276: an optimizer rule is kind
+/// Verifies: [EXTENSION] RULES.md D275, D276. An optimizer rule is kind
 /// 37, its PHASE BOUND or REWRITTEN and its PASSES a count above 0, each
-/// unless written none; a phase of another name, or no passes, is
+/// none unless written. A phase of another name, or no passes, is
 /// refused.
 #[test]
 fn an_optimizer_rule_names_its_phase_and_passes() {
@@ -168,10 +171,10 @@ fn an_optimizer_rule_names_its_phase_and_passes() {
     assert_eq!(of("OPTIMIZER RULE R(INTEGER);").err().map(|e| e.code), Some(Code::Syntax));
 }
 
-/// Verifies: [EXTENSION] RULES.md D328: a language is kind 39, what it
-/// SERVES of SEGMENT, STEM and STOP, LIKE a built-in language if written;
-/// one serving nothing or a part there is not, named as a built-in
-/// language, or LIKE a language not built in is refused.
+/// Verifies: [EXTENSION] RULES.md D328. A language is kind 39, serving
+/// what it SERVES of SEGMENT, STEM and STOP, LIKE a built-in language if
+/// written. One serving nothing or a part there is not, named as a
+/// built-in language, or LIKE a language not built in is refused.
 #[test]
 fn a_language_names_what_it_serves() {
     let m = of("LANGUAGE ZH SERVES (SEGMENT, STOP) LIKE CHINESE BATCH 8; LANGUAGE S SERVES (STEM);").unwrap();
@@ -186,4 +189,20 @@ fn a_language_names_what_it_serves() {
         assert_eq!(state_of(of(wrong)), "38T06", "{wrong}");
     }
     assert_eq!(of("LANGUAGE ZH;").err().map(|e| e.code), Some(Code::Syntax));
+}
+
+/// Verifies: [EXTENSION] RULES.md D92, D226: an index method SUPPORTS
+/// EXPRESSIONS beside a search, which it reads back; EXPRESSIONS alone,
+/// as no search, and a word there is not are refused, SQLSTATE 38T06; and
+/// TEMPORARY, a reserved word and so no `<identifier>`, is a syntax
+/// error, SQLCODE -102, its SQLSTATE 42000 of its code.
+#[test]
+fn an_index_method_supports_expressions_beside_a_search() {
+    let m = of("INDEX METHOD K SUPPORTS (EQUALITY, EXPRESSIONS);").unwrap();
+    assert_eq!(m.objects[0].supports, [EQUALITY.to_owned(), EXPRESSIONS.to_owned()]);
+    for wrong in ["INDEX METHOD K SUPPORTS (EXPRESSIONS);", "INDEX METHOD K SUPPORTS (EQUALITY, TRANSIENT);"] {
+        assert_eq!(state_of(of(wrong)), "38T06", "{wrong}");
+    }
+    let reserved = of("INDEX METHOD K SUPPORTS (EQUALITY, TEMPORARY);").err().map(|e| (e.code, e.sqlstate().as_str().to_owned()));
+    assert_eq!(reserved, Some((Code::Syntax, "42000".to_owned())));
 }

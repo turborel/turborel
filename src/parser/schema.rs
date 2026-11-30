@@ -1,7 +1,8 @@
-//! The schema grammar: `<schema>` [X3.135-1986 §6.1], its `<table
+//! The schema grammar. It is `<schema>` [X3.135-1986 §6.1], its `<table
 //! definition>`s [X3.135-1986 §6.2-§6.4], `<view definition>`s [X3.135-1986
-//! §6.5] and `<privilege definition>`s [X3.135-1986 §6.6]; temporary tables
-//! [ISO/IEC 9075:1992 §11.3, §13.11] and the `<revoke statement>` [§11.37].
+//! §6.5] and `<privilege definition>`s [X3.135-1986 §6.6]. It is also
+//! temporary tables [ISO/IEC 9075:1992 §11.3, §13.11] and the `<revoke
+//! statement>` [§11.37].
 //! Domains and assertions are in `parser/domains.rs`, triggers in
 //! `parser/triggers.rs`.
 
@@ -51,7 +52,7 @@ impl Parser {
         Ok(schema)
     }
 
-    /// A `<schema element>` of `s`, taken into it, if one is next: whether
+    /// A `<schema element>` of `s`, taken into it, if one is next. Whether
     /// it was.
     ///
     /// `<schema element>` ::= `<domain definition>` | `<table definition>`
@@ -99,7 +100,7 @@ impl Parser {
         Ok(true)
     }
 
-    /// The `<schema element>` of CREATE left: a property graph
+    /// The `<schema element>` of CREATE left. It is a property graph
     /// (`parser/graph_ddl.rs`), a module, or a table.
     fn created_element(&mut self, s: &mut Schema) -> Result<()> {
         if self.next_is_graph() {
@@ -115,9 +116,10 @@ impl Parser {
 
     /// [§11.1] `<schema name clause>` ::= `<schema name>` | AUTHORIZATION
     /// `<schema authorization identifier>` | `<schema name>` AUTHORIZATION
-    /// `<schema authorization identifier>`: the catalog's name, if written,
-    /// the schema's, the `<schema authorization identifier>` if written
-    /// and, without a `<schema name>`, the schema's name too \[SR1\].
+    /// `<schema authorization identifier>`. It gives the catalog's name, if
+    /// written, the schema's, the `<schema authorization identifier>` if
+    /// written and, without a `<schema name>`, the schema's name too
+    /// \[SR1\].
     ///
     /// # Errors
     ///
@@ -146,8 +148,8 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075:1992 §5.4] `<schema name>` ::= \[`<catalog name>` .\]
-    /// `<unqualified schema name>`: the catalog's name, if written, the
-    /// schema's, and where it begins.
+    /// `<unqualified schema name>`. It gives the catalog's name, if
+    /// written, the schema's, and where it begins.
     pub(super) fn schema_name(&mut self) -> Result<(Option<String>, String, usize)> {
         let at = self.here();
         let first = self.identifier()?;
@@ -158,8 +160,8 @@ impl Parser {
     }
 
     /// [§11.1] A character set, translation or collation definition, if
-    /// next, at CREATE: a character set's or translation's read, then
-    /// refused; a collation's added to `collations`. Whether one was.
+    /// next, at CREATE. A character set's or translation's is read, then
+    /// refused. A collation's is added to `collations`. Whether one was.
     fn character_set_element(&mut self, collations: &mut Vec<CollationDefinition>) -> Result<bool> {
         if matches!(self.peek_at(1), Tok::KeyWord(kw::CHARACTER | kw::TRANSLATION)) {
             self.advance();
@@ -179,7 +181,7 @@ impl Parser {
     /// `<view definition>`, a `<domain definition>`, an `<alter domain
     /// statement>`, an `<assertion definition>`, a `<grant statement>`, a
     /// `<revoke statement>` or [ISO/IEC 9075-2:2023 §11.49] a `<trigger
-    /// definition>`, or a property graph statement but DROP, on its own:
+    /// definition>`, or a property graph statement but DROP, on its own,
     /// with its text.
     pub(super) fn schema_statement(&mut self) -> Result<SqlStatement> {
         let start = self.here();
@@ -215,8 +217,8 @@ impl Parser {
         Ok(SqlStatement::Schema { statement, text: self.text_from(start) })
     }
 
-    /// The schema statement of CREATE left: a trigger, a routine, a module
-    /// or a table.
+    /// The schema statement of CREATE left. It is a trigger, a routine, a
+    /// module or a table.
     fn created_statement(&mut self) -> Result<SchemaStatement> {
         Ok(if self.next_is_trigger() {
             SchemaStatement::Trigger(self.trigger_definition()?)
@@ -291,7 +293,8 @@ impl Parser {
         }
         self.expect_kw(kw::TABLE)?;
         let name = self.table_name()?;
-        // [EXTENSION] a <partition of clause>: the parent's columns (RULES.md D153).
+        // [EXTENSION] a <partition of clause>. Its table has the parent's
+        // columns (RULES.md D153).
         let of = self.partition_of()?;
         // [ISO/IEC 9075-2:2023 §11.3] a <typed table clause>.
         let (elements, subquery, typed) = if of.is_some() {
@@ -300,7 +303,7 @@ impl Parser {
             let (typed, elements) = self.typed_table_clause(kind.is_some())?;
             (elements, None, Some(typed))
         } else if self.at_native_kind() {
-            // [EXTENSION] (§4.2) an edge table of no column of its own.
+            // [EXTENSION] A node or edge table of no column of its own (RULES.md D143).
             (Vec::new(), None, None)
         } else {
             let (elements, subquery) = self.table_contents()?;
@@ -317,8 +320,8 @@ impl Parser {
         }
         let on_commit = self.on_commit()?;
         let partitioning = self.table_partitioning(of, by)?;
-        // [§11.3 SR3] ON COMMIT only of a temporary table; [SR4] DELETE
-        // ROWS if not written.
+        // [ISO/IEC 9075:1992 §11.3 SR3] ON COMMIT only of a temporary
+        // table, and [SR4] DELETE ROWS if not written.
         let temporary = match (kind, on_commit) {
             (Some(kind), delete_rows) => Some(Temporary { kind, delete_rows: delete_rows.unwrap_or(true) }),
             (None, Some(_)) => return Err(self.rule("[ISO/IEC 9075:1992 §11.3 SR3] ON COMMIT is of a TEMPORARY table")),
@@ -367,7 +370,7 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075:1992 §11.3, §13.11] ON COMMIT {DELETE | PRESERVE}
-    /// ROWS, if written: whether DELETE.
+    /// ROWS, if written. Whether DELETE.
     pub(super) fn on_commit(&mut self) -> Result<Option<bool>> {
         if !self.accept_kw(kw::ON) {
             return Ok(None);
@@ -484,7 +487,8 @@ impl Parser {
         Ok(grantees)
     }
 
-    /// `<grantee>`: an `<authorization identifier>`, or none for PUBLIC.
+    /// `<grantee>`. It is an `<authorization identifier>`, or none for
+    /// PUBLIC.
     fn grantee(&mut self) -> Result<Option<String>> {
         if self.accept_kw(kw::PUBLIC) { Ok(None) } else { self.identifier().map(Some) }
     }

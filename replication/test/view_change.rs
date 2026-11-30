@@ -201,7 +201,9 @@ fn a_group_of_one_serves_again_after_a_crash() {
 
 /// Verifies: [DESIGN] RULES.md D57. Robustness. A state that is malformed,
 /// of another format, or names a normal view after its view, is corruption
-/// (SQLCODE -916). A state well formed restarts in its view.
+/// (SQLCODE -916). A state well formed restarts in its view. One restarted
+/// in a view change says so by `Consensus::changing_view`, which the
+/// simulator's stand-in asks.
 #[test]
 fn a_damaged_state_is_refused() {
     // The state holds its format, the epoch, the position it began at, the
@@ -236,6 +238,7 @@ fn a_damaged_state_is_refused() {
     };
     let vr = Vr::restart(&config(3), TWO, options(), normal, 1).unwrap();
     assert_eq!((vr.standing().view, vr.standing().status, vr.standing().durable), (3, Status::Normal, Lsn(1)));
+    assert!(!vr.changing_view(), "a replica normal in its view changes none");
     let changing = Recovered {
         state: Some(state(1, 5, 4)),
         first: Lsn(0),
@@ -243,7 +246,9 @@ fn a_damaged_state_is_refused() {
         marks: std::collections::BTreeMap::new(),
         delivered: Lsn(0),
     };
-    assert_eq!(Vr::restart(&config(3), TWO, options(), changing, 1).unwrap().standing().status, Status::ViewChange);
+    let restarted = Vr::restart(&config(3), TWO, options(), changing, 1).unwrap();
+    assert_eq!(restarted.standing().status, Status::ViewChange);
+    assert!(restarted.changing_view(), "`Consensus::changing_view` says so, as a simulator asks it");
 }
 
 /// Verifies: [DESIGN] RULES.md D57 [VRR §4.1] "If the sender is behind, the

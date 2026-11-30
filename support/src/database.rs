@@ -1,7 +1,7 @@
 //! Fixtures over a database, through Turborel's public API alone (RULES.md
-//! R-TEST-10): a schema with rows, a query's rows as strings, an engine
-//! whose tables keep nothing, the file systems and checksum of files made
-//! by tests. The log suites use them (`logs.rs`), and so do the core's
+//! R-TEST-10). They are a schema with rows, a query's rows as strings, an
+//! engine whose tables keep nothing on disk, and the file systems and
+//! checksum of files made by tests. The log suites use them (`logs.rs`), and so do the core's
 //! integration tests, which include this file (`#[path]`) as they include
 //! `types.rs`, so it is written once.
 #![allow(
@@ -36,7 +36,7 @@ use turborel::storage::{Row, RowId, Rows, StorageEngine, TableStorage};
 use turborel::txn::TxId;
 use turborel::value::{Decimal, Value};
 
-/// Schema `APP` with tables `T` (hash index on NAME, btree on AMT) and `U`;
+/// Schema `APP` with tables `T` (hash index on NAME, btree on AMT) and `U`.
 /// `T` holds rows 1-3 and `U` two rows.
 pub fn setup() -> Database {
     fill(Database::new())
@@ -91,9 +91,9 @@ pub fn count(s: &Session, sql: &str) -> usize {
 pub const RUNNING: [&str; 7] =
     ["COLUMN_STATISTICS", "FILES", "INDEX_STATISTICS", "JOBS", "MEMORY_RESERVATIONS", "STATEMENT_STATISTICS", "TABLE_STATISTICS"];
 
-/// What `db` holds, as its users see it: each Information Schema table's
-/// rows but those of `RUNNING`, each base table's rows, and each index's
-/// entries, through a session of each of `readers`, sorted. Two databases
+/// What `db` holds, as its users see it. These are each Information Schema
+/// table's rows but those of `RUNNING`, each base table's rows, and each
+/// index's entries, through a session of each of `readers`, sorted. Two databases
 /// that hold the same rows and the same catalog give the same. The
 /// maintenance pass runs first, so the versions a commit leaves for a later
 /// batch (RULES.md D920) are collected and each index counts only the
@@ -142,15 +142,16 @@ pub fn os() -> Arc<dyn FileSystem> {
 }
 
 /// The operating system's file system as a process sees it whose earlier
-/// openers of a database have all crashed: tests crash a database by
-/// leaving it, then open it again, and the system gives a crashed process's
+/// openers of a database have all crashed. Tests crash a database by
+/// leaving it and then open it again. The system gives a crashed process's
 /// locks up (`FileSystem::lock`), so here no lock stands against another.
-/// A lock taken is taken from its holder, which may still run in the test:
-/// a file beside the database's directory keeps the number of its takings,
-/// and each holds it while its own stands there (`FileLock::taken_over`).
-/// Not the lock file itself, which an earlier opener of the operating
-/// system's file system may still hold, and which a system that locks a
-/// file's bytes then refuses to let another handle read.
+///
+/// A lock taken is taken from its holder, which may still run in the test.
+/// A file beside the database's directory keeps the number of its takings,
+/// and each taker holds the lock while its own number stands there
+/// (`FileLock::taken_over`). The count is not kept in the lock file itself.
+/// An earlier opener may still hold that file, and a system that locks a
+/// file's bytes then refuses to let another handle read it.
 pub struct AfterCrash;
 
 /// The number of takings lock file `file` keeps, 0 if none.
@@ -169,6 +170,12 @@ impl FileSystem for AfterCrash {
     }
     fn exists(&self, path: &Path) -> Result<bool> {
         OsFileSystem.exists(path)
+    }
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        OsFileSystem.rename(from, to)
+    }
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        OsFileSystem.remove_tree(path)
     }
     fn create_dir_all(&self, path: &Path) -> Result<()> {
         OsFileSystem.create_dir_all(path)
@@ -189,8 +196,8 @@ impl FileSystem for AfterCrash {
     }
 }
 
-/// The file of lock file `lock`'s takings: beside its database's directory,
-/// named after it, so it is no file of the database.
+/// The file of lock file `lock`'s takings. It lies beside its database's
+/// directory and is named after it, so it is no file of the database.
 fn takings_beside(lock: &Path) -> PathBuf {
     let dir = lock.parent().unwrap_or(lock);
     let name = dir.file_name().map_or_else(|| "database".into(), |n| n.to_string_lossy().into_owned());
@@ -203,18 +210,18 @@ pub fn after_crash() -> Arc<dyn FileSystem> {
 }
 
 /// A table in memory that leaves undo and isolation to the coordinator
-/// (`TxCapabilities::default()`): the base of the test engines that check
-/// what the coordinator does for such an engine, and of `LockingEngine`.
-/// Rows are kept by id; a deleted row leaves a hole, so ids are never given
-/// again.
+/// (`TxCapabilities::default()`). It is the base of the test engines that
+/// check what the coordinator does for such an engine, and of
+/// `LockingEngine`. Rows are kept by id. A deleted row leaves a hole, so ids
+/// are never given again.
 #[derive(Default)]
 pub struct MemoryTable {
     rows: Mutex<Vec<Option<Row>>>,
 }
 
 impl MemoryTable {
-    /// Every live row, with its id, copied as of now: what a scan of it
-    /// gives, and of the test engines that wrap it.
+    /// Every live row, with its id, copied as of now. A scan of it gives
+    /// these, and so does a scan of the test engines that wrap it.
     pub fn live_rows(&self) -> Rows {
         let rows: Vec<_> = self.rows.lock().unwrap().iter().enumerate().filter_map(|(i, r)| Some((i as u64, r.clone()?))).collect();
         Box::new(rows.into_iter().map(Ok))
@@ -273,7 +280,7 @@ impl TableStorage for MemoryTable {
     }
 }
 
-/// An engine of `MemoryTable`s, named "locking": its tables are isolated by
+/// An engine of `MemoryTable`s, named "locking". Its tables are isolated by
 /// the coordinator's table locks and undone by its undo log.
 pub struct LockingEngine;
 

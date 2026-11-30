@@ -291,6 +291,11 @@ pub enum LogicalPlan {
         rows: TransitionRows,
         /// Its columns' display names.
         names: Vec<String>,
+        /// [ISO/IEC 9075-2:2023 §4.26.5, §4.26.8] The table whose rows
+        /// they are, of a transition table or a `<data change delta
+        /// table>`. Its known functional dependencies are theirs. None of
+        /// rows held of a view.
+        subject: Option<QualifiedName>,
     },
     /// [ISO/IEC 9075-2:2023 §7.6 SR8] A `<collection derived table>`
     /// laterally over `input`. Each row of `input` is given with the

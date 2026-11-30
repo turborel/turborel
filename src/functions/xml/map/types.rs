@@ -7,27 +7,30 @@
 //! The facets of §9.5's restrictions are those of the types XMLCAST casts
 //! as (`functions/xml/schema_type.rs`), derived once for both.
 //!
-//! \[§9.5 GR8\] implementation-defined: no annotation is written, so ANN,
-//! ANNT, ANNL, ANNCS, ANNCO, ANNP, ANNS, ANNUP, ANNMIN and ANNMAX are each
-//! the zero-length string, and no type uses the namespace of `sqlxml`.
-//! \[§9.5 GR8d iv\] implementation-defined: INTEGER, SMALLINT and BIGINT
-//! are restrictions of `xs:integer` by their greatest and least values, as
+//! These choices are implementation-defined. \[§9.5 GR8\] No annotation is
+//! written, so ANN, ANNT, ANNL, ANNCS, ANNCO, ANNP, ANNS, ANNUP, ANNMIN and
+//! ANNMAX are each the zero-length string. No type uses the namespace of
+//! `sqlxml`. \[§9.5 GR8d iv\] INTEGER, SMALLINT and BIGINT are
+//! restrictions of `xs:integer` by their greatest and least values, as
 //! XMLCAST casts them (`functions/xml/cast.rs`). \[§9.5 GR8e viii, GR8f\]
-//! implementation-defined: an approximate type is `xs:float` or
-//! `xs:double` itself, and BOOLEAN `xs:boolean`, each named by a
-//! restriction of no facet [§9.6 GR6b iv]. SQL_TEXT is Unicode, so the
-//! mapping of a character set to Unicode (CSM) is the identity [§9.1
-//! GR3]: homomorphic of a length in characters, a string of N characters
-//! of N; of a length in octets not, as N octets hold at most N characters.
+//! An approximate type is `xs:float` or `xs:double` itself, and BOOLEAN is
+//! `xs:boolean`. Each is named by a restriction of no facet [§9.6 GR6b
+//! iv].
+//!
+//! SQL_TEXT is Unicode, so the mapping of a character set to Unicode (CSM)
+//! is the identity [§9.1 GR3]. It is homomorphic of a length in
+//! characters, so a string of N characters maps to N. It is not of a
+//! length in octets, as N octets hold at most N characters.
 //!
 //! Rows, arrays and multisets are mapped too (`map/composites.rs`).
 //!
 //! \[EXTENSION\] Part 14's 2006 draft names no BINARY, BINARY VARYING or
-//! interval type [§9.4], which §9.5 maps \[GR8b, GR8l\]: they are named
-//! as §9.4 names BLOB \[GR3\], `BINARY_n` and `VARBINARY_n`, and
+//! interval type [§9.4], which §9.5 maps \[GR8b, GR8l\]. They are named as
+//! §9.4 names BLOB \[GR3\]. So they are `BINARY_n` and `VARBINARY_n`, and
 //! `INTERVAL_` with their fields, leading precision and, of SECOND, their
-//! fractional seconds precision, as `INTERVAL_DAY_TO_SECOND_2_6`.
+//! fractional seconds precision, as in `INTERVAL_DAY_TO_SECOND_2_6`.
 
+use std::borrow::Cow;
 use std::fmt::Write;
 
 use super::super::super::BinaryEncoding;
@@ -44,7 +47,7 @@ use crate::value::xml::XmlType;
 use crate::value::{CharUnits, DataType, Spelled};
 use crate::xml::{Facet, WhiteSpace, name_of_parts};
 
-/// [§4.9 Table 2] The prefix and namespace of XQuery's data types,
+/// [§4.9 Table 2] The prefix of the namespace of XQuery's data types,
 /// `xdt:yearMonthDuration` and `xdt:dayTimeDuration` among them.
 pub const XDT_PREFIX: &str = "xdt";
 /// [§4.9 Table 2] The namespace of `xdt`.
@@ -62,12 +65,12 @@ const CHAR: &str = "CHAR";
 const VARCHAR: &str = "VARCHAR";
 /// [§9.4 GR2f] CHARACTER LARGE OBJECT's.
 const CLOB: &str = "CLOB";
-/// What a column is declared of [§9.7 GR3]: a data type, or a domain.
+/// What a column is declared of [§9.7 GR3], a data type or a domain.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Declared {
     /// A data type.
     Type(DataType),
-    /// A domain: its schema, its name, and its data type.
+    /// A domain, of its schema, its name, and its data type.
     Domain {
         /// The `<authorization identifier>` of its schema.
         schema: String,
@@ -91,7 +94,7 @@ impl Declared {
         Declared::Domain { schema: schema.to_owned(), name: name.to_owned(), data_type: data_type.clone() }
     }
 
-    /// Its data type: a domain's, or itself.
+    /// Its data type, a domain's or itself.
     #[must_use]
     pub fn data_type(&self) -> &DataType {
         match self {
@@ -100,10 +103,11 @@ impl Declared {
     }
 }
 
-/// Whether a column of `t` is mapped: \[§4.10.8\] its type is no XML
+/// Whether a column of `t` is mapped. \[§4.10.8\] Its type must be no XML
 /// unmappable data type, a structured type, a reference type or
-/// XML(SEQUENCE), nor based on one; \[EXTENSION\] nor DECFLOAT or a type
-/// of a plug-in, which §9.5 maps to no XML Schema type, nor based on one.
+/// XML(SEQUENCE), nor based on one. \[EXTENSION\] Nor may it be DECFLOAT,
+/// JSON or a type of a plug-in, which §9.5 maps to no XML Schema type, nor
+/// based on one.
 ///
 /// # Errors
 ///
@@ -113,7 +117,7 @@ pub fn mappable(t: &DataType) -> Result<bool> {
 }
 
 /// [§9.4] The XML Name of `t`, of the catalog `catalog`, if it is
-/// mappable; a distinct type's \[GR20\] that of the multi-part name
+/// mappable. \[GR20\] A distinct type's is that of the multi-part name
 /// "UDT", its catalog, schema and name [§9.2], if its source type is
 /// mappable.
 ///
@@ -124,9 +128,9 @@ pub fn type_name(t: &DataType, catalog: &str) -> Result<Option<String>> {
     named(t, catalog, 0)
 }
 
-/// `type_name` of `t`, inside `depth` types: \[DESIGN\] R-CF-6, past
-/// `MAX_TYPE_NESTING` deep, SQLCODE -900, as types made in SQL nest no
-/// deeper (RULES.md D68) and a descriptor built otherwise might.
+/// `type_name` of `t`, inside `depth` types. \[DESIGN\] R-CF-6. Past
+/// `MAX_TYPE_NESTING` deep it is SQLCODE -900. Types made in SQL nest no
+/// deeper (RULES.md D68), but a descriptor built otherwise might.
 pub(super) fn named(t: &DataType, catalog: &str, depth: usize) -> Result<Option<String>> {
     if depth > MAX_TYPE_NESTING {
         return Err(SqlError::new(
@@ -163,8 +167,8 @@ pub(super) fn named(t: &DataType, catalog: &str, depth: usize) -> Result<Option<
     })
 }
 
-/// [§9.4] The XML Name of what a column is declared of: a domain's
-/// \[GR18\] that of "Domain", its catalog, schema and name [§9.2].
+/// [§9.4] The XML Name of what a column is declared of. \[GR18\] A
+/// domain's is that of "Domain", its catalog, schema and name [§9.2].
 ///
 /// # Errors
 ///
@@ -185,7 +189,7 @@ fn predefined_name(t: &DataType) -> Option<String> {
         DataType::Character { length, units } => character_name(CHAR, u64::from(*length), *units),
         DataType::Varying { length, units } => character_name(VARCHAR, u64::from(*length), *units),
         DataType::Lob { kind: LobKind::Character, length, units } => character_name(CLOB, *length, *units),
-        // [GR3] BLOB_XN; [EXTENSION] BINARY_XN and VARBINARY_XN.
+        // [GR3] BLOB_XN. [EXTENSION] BINARY_XN and VARBINARY_XN.
         DataType::Lob { kind: LobKind::Binary, length, .. } => format!("BLOB_{length}"),
         DataType::Binary { length } => format!("BINARY_{length}"),
         DataType::VarBinary { length } => format!("VARBINARY_{length}"),
@@ -212,9 +216,10 @@ fn predefined_name(t: &DataType) -> Option<String> {
 }
 
 /// [§9.4 GR2f] The XML Name of a character string type designated
-/// `designator` of `length` in `units`: of a length in characters, CSM
-/// homomorphic and MAXCSL N, `designator_MLIT` \[i\]; of one in octets,
-/// \[iii\] VARCHAR_NLIT_MLIT, or CLOB_NLIT_MLIT of a CLOB, MAXCSL N.
+/// `designator` of `length` in `units`. Of a length in characters, CSM is
+/// homomorphic and MAXCSL is N, so it is `designator_MLIT` \[i\]. Of one in
+/// octets it is \[iii\] VARCHAR_NLIT_MLIT, or CLOB_NLIT_MLIT of a CLOB,
+/// with MAXCSL N.
 fn character_name(designator: &str, length: u64, units: CharUnits) -> String {
     match units {
         CharUnits::Characters => format!("{designator}_{length}"),
@@ -226,7 +231,7 @@ fn character_name(designator: &str, length: u64, units: CharUnits) -> String {
 }
 
 /// [§9.4 GR4 to GR8] NUMERIC_XP_XS, DECIMAL_XP_XS, INTEGER, SMALLINT or
-/// BIGINT, as the type was written; a type computed is NUMERIC.
+/// BIGINT, as the type was written. A type computed is NUMERIC.
 fn exact_name(precision: u32, scale: u32, spelled: Spelled) -> String {
     match spelled {
         Spelled::Decimal => format!("DECIMAL_{precision}_{scale}"),
@@ -237,8 +242,8 @@ fn exact_name(precision: u32, scale: u32, spelled: Spelled) -> String {
     }
 }
 
-/// [§9.4 GR9 to GR11] FLOAT_XP, REAL or DOUBLE, as the type was written;
-/// a type computed is FLOAT.
+/// [§9.4 GR9 to GR11] FLOAT_XP, REAL or DOUBLE, as the type was written.
+/// A type computed is FLOAT.
 fn approximate_name(precision: u32, spelled: Spelled) -> String {
     match spelled {
         Spelled::Real => "REAL".to_owned(),
@@ -261,8 +266,8 @@ fn field_word(field: Field) -> &'static str {
     }
 }
 
-/// \[EXTENSION\] The XML Name of an interval type of the qualifier `q`:
-/// INTERVAL, its start field, TO and its end field if it has two, its
+/// \[EXTENSION\] The XML Name of an interval type of the qualifier `q`. It
+/// is INTERVAL, its start field, TO and its end field if it has two, its
 /// leading precision and, of SECOND, its fractional seconds precision,
 /// joined by underscores.
 fn interval_name(q: Qualifier) -> String {
@@ -280,8 +285,9 @@ fn interval_name(q: Qualifier) -> String {
 }
 
 /// [§9.6] The XML Schema data type `d` maps to, named by its XML Name
-/// \[GR2\], binary strings encoded as `encoding` says \[GR4\], a row's
-/// null fields as `nulls` says \[GR3\]; none if `d` is not mappable.
+/// \[GR2\]. Binary strings are encoded as `encoding` says \[GR4\], and a
+/// row's null fields are as `nulls` says \[GR3\]. None if `d` is not
+/// mappable.
 ///
 /// # Errors
 ///
@@ -320,12 +326,12 @@ pub fn named_type(d: &Declared, catalog: &str, encoding: BinaryEncoding, nulls: 
 }
 
 /// [§9.5 GR8m, GR8o] The type named `name` of a domain or a distinct type
-/// of `base`: a restriction of it, by its XML Name. Of a complex type
-/// \[GR8m vi, GR8o vi\] write a simple type restricting a complex one,
-/// which no XML Schema has [Schema1 §3.14.6, Derivation Valid
-/// (Restriction, Simple)], so it is read as a complex
-/// type that extends it by nothing; of an XML type, one of its content,
-/// mixed, as a mixed type's extension would need to be.
+/// of `base`. It is a restriction of `base`, by its XML Name. Of a complex
+/// type \[GR8m vi, GR8o vi\] write a simple type restricting a complex
+/// one, which no XML Schema has [Schema1 §3.14.6, Derivation Valid
+/// (Restriction, Simple)]. So it is read as a complex type that extends it
+/// by nothing. Of an XML type it is a type of its content, mixed, as a
+/// mixed type's extension would need to be.
 fn derived(name: &str, base: &DataType, catalog: &str) -> Result<Option<String>> {
     let Some(of) = type_name(base, catalog)? else { return Ok(None) };
     if matches!(base.represented(), DataType::Xml(_)) {
@@ -339,16 +345,16 @@ fn derived(name: &str, base: &DataType, catalog: &str) -> Result<Option<String>>
     Ok(Some(format!(r#"<xs:simpleType name="{name}"><xs:restriction base="{of}"/></xs:simpleType>"#)))
 }
 
-/// [§9.5 GR8r ii] The content of an XML type's complex type: a sequence
-/// of any elements, none validated. \[DESIGN\] The draft writes
-/// `name="element"` on `xs:any`, which takes no name [Schema1 §3.10.2],
-/// so a schema document that kept it would not be one: it is left out.
+/// [§9.5 GR8r ii] The content of an XML type's complex type, a sequence of
+/// any elements, none validated. \[DESIGN\] The draft writes
+/// `name="element"` on `xs:any`, which takes no name [Schema1 §3.10.2]. A
+/// schema document that kept it would not be one, so it is left out.
 const XML_CONTENT: &str = r#"<xs:sequence><xs:any minOccurs="0" maxOccurs="unbounded" processContents="skip"/></xs:sequence>"#;
 
 /// [§9.5 GR8a to GR8l] The `xs:restriction` of `t`, a predefined type
-/// other than XML, of no annotation: its base and facets, as XMLCAST's
-/// type has them (`functions/xml/schema_type.rs`); none if §9.5 maps no
-/// such type.
+/// other than XML, of no annotation. It holds its base and facets, as
+/// XMLCAST's type has them (`functions/xml/schema_type.rs`). None if §9.5
+/// maps no such type.
 fn restriction(t: &DataType, encoding: BinaryEncoding) -> Option<String> {
     let (base, facets) = xml_schema_facets(t, encoding)?;
     let mut out = format!(r#"<xs:restriction base="{}""#, base.name());
@@ -382,48 +388,54 @@ fn facet_value(f: &Facet) -> String {
 }
 
 /// [§9.7] The XML Schema data types of `declared`, the collection of a
-/// mapping's columns' data types and domains: it augmented by each
+/// mapping's columns' data types and domains. It is augmented by each
 /// domain's data type, each row type's field types, each distinct type's
-/// source type and each collection type's element type \[GR3\], mapped
-/// by §9.6 \[GR6c\], each written once, by its XML Name \[GR6d, GR6e\],
-/// in order. Whether a type is of `xdt`'s namespace, an interval type,
-/// which the schema document then declares and imports.
+/// source type and each collection type's element type \[GR3\]. Each is
+/// mapped by §9.6 \[GR6c\] and written once, by its XML Name \[GR6d,
+/// GR6e\], in order. With the text comes whether a type is of `xdt`'s
+/// namespace, an interval type, which the schema document then declares
+/// and imports.
 ///
 /// # Errors
 ///
 /// As `type_name`.
-pub fn definitions(declared: &[Declared], catalog: &str, (encoding, nulls): (BinaryEncoding, Nulls)) -> Result<(String, bool)> {
+pub fn definitions<'a>(
+    declared: impl IntoIterator<Item = &'a Declared>,
+    catalog: &str,
+    (encoding, nulls): (BinaryEncoding, Nulls),
+) -> Result<(String, bool)> {
     let mut written: Vec<String> = Vec::new();
     let (mut text, mut xdt) = (String::new(), false);
     for d in augmented(declared) {
-        let (Some(name), Some(definition)) = (declared_name(&d, catalog)?, named_type(&d, catalog, encoding, nulls)?) else { continue };
+        let Some(name) = declared_name(&d, catalog)? else { continue };
         if written.contains(&name) {
             continue;
         }
-        xdt |= matches!(d, Declared::Type(DataType::Interval(_)));
+        let Some(definition) = named_type(&d, catalog, encoding, nulls)? else { continue };
+        xdt |= matches!(*d, Declared::Type(DataType::Interval(_)));
         text.push_str(&definition);
         written.push(name);
     }
     Ok((text, xdt))
 }
 
-/// [§9.7 GR3] `declared`, each followed by the types it is made of: a
-/// domain's data type \[GR3a\], a row type's field types \[GR3b\], a
+/// [§9.7 GR3] `declared`, each followed by the types it is made of. These
+/// are a domain's data type \[GR3a\], a row type's field types \[GR3b\], a
 /// distinct type's source type \[GR3c\] and a collection type's element
-/// type \[GR3d\], and theirs, in turn, depth first. Each type is a tree
-/// of the types it is made of, no deeper than `MAX_TYPE_NESTING`, so the
-/// stack of those to come ends.
-fn augmented(declared: &[Declared]) -> Vec<Declared> {
-    let mut all = Vec::with_capacity(declared.len());
+/// type \[GR3d\], and theirs in turn, depth first. Each type is a finite
+/// tree of the types it is made of, so the stack of those to come ends.
+/// Those given are borrowed, and only the types they are made of are made.
+fn augmented<'a>(declared: impl IntoIterator<Item = &'a Declared>) -> Vec<Cow<'a, Declared>> {
+    let mut all = Vec::new();
     for d in declared {
-        all.push(d.clone());
+        all.push(Cow::Borrowed(d));
         let mut next: Vec<DataType> = match d {
             Declared::Domain { data_type, .. } => vec![data_type.clone()],
             Declared::Type(t) => parts_of(t).into_iter().rev().collect(),
         };
         while let Some(t) = next.pop() {
             next.extend(parts_of(&t).into_iter().rev());
-            all.push(Declared::Type(t));
+            all.push(Cow::Owned(Declared::Type(t)));
         }
     }
     all

@@ -1,11 +1,11 @@
 //! \[DESIGN\] A waiter overtaken at its turn (RULES.md D851). Once a row's
 //! writer ends, the row is not kept for its first waiter while that waiter
-//! is still to be woken and run: a transaction that is running and comes
-//! to the row writes it at once. The first waiter, waking to find that
-//! writer, queues first in the new writer's line, the waiters behind it
-//! for the row moved there with it in their order and unwoken, and claims
-//! the row firmly. A firm claim holds back every newcomer as D456's claim
-//! did, so a waiter is overtaken at most once.
+//! is still to be woken and run. A transaction that is running and comes to
+//! the row writes it at once. The first waiter wakes to find that writer.
+//! It queues first in the new writer's line, and the waiters behind it for
+//! the row move there with it, in their order and unwoken. It claims the
+//! row firmly. A firm claim holds back every newcomer as a claim of D456
+//! does, so a waiter is overtaken at most once.
 
 use std::sync::Arc;
 
@@ -17,11 +17,11 @@ use crate::sync::{lock, lock_builtin};
 use crate::txn::{TxId, Txn};
 
 impl Txn {
-    /// \[DESIGN\] RULES.md D851: in its `turn` for row `id` of `table`,
-    /// this transaction found `writer` writing the row ahead of it: it
-    /// queues first in `writer`'s line, the waiters behind it for the row
-    /// with it, its claim of the row firm, and waits for its turn there.
-    /// None if `writer` has ended meanwhile, to look at the row again.
+    /// \[DESIGN\] RULES.md D851. In its `turn` for row `id` of `table`, this
+    /// transaction found `writer` writing the row ahead of it. It queues
+    /// first in `writer`'s line, with the waiters behind it for the row. Its
+    /// claim of the row is firm, and it waits for its turn there. It returns
+    /// none if `writer` has ended meanwhile, so the row is looked at again.
     ///
     /// # Errors
     ///
@@ -34,6 +34,8 @@ impl Txn {
             if super::super::locks::would_deadlock(&waits_for, self.id, &[writer]) {
                 return Err(deadlock(table));
             }
+            // Held under `waits_for`, as in `Turn::hand_over`, so the two
+            // queues are never locked in the other order at once.
             let mut from = lock_builtin(&turn.ending.queue);
             let mut to = lock_builtin(&next.queue);
             if to.ended {
@@ -53,7 +55,7 @@ impl Txn {
             let claim = Claim { owner: writer, line: Arc::clone(&next), first: self.id, firm: true };
             self.origin.shared.ends.claims.set((table, id), Some(claim));
         }
-        // The turn in the old line passes on, the seat no longer there.
+        // The turn in the old line passes on, since the seat is no longer there.
         drop(turn);
         self.shown_waiting((table, writer), |began| self.sleep_on(lock_builtin(&seat.place), &seat, began)).map(Some)
     }

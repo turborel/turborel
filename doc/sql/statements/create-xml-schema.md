@@ -119,9 +119,9 @@ CREATE XML SCHEMA BROKEN AS '<order/>';
 ```
 OK
 OK
-turborel: SQLCODE -301 (SQLSTATE 22000): [Schema1 §3.15.3 src-resolve] the schema is not valid: {urn:prices}money names no type definition
+turborel: SQLCODE -301 (SQLSTATE 22000): the schema is not valid: {urn:prices}money names no type definition [Schema1 §3.15.3 src-resolve]
 turborel: SQLCODE -103 (SQLSTATE 42000): registered XML Schema ANN.ORDERS exists: one name identifies one [ISO/IEC 9075-14:2006 draft §4.2.6] (at character 18)
-turborel: SQLCODE -301 (SQLSTATE 22000): [Schema1 §3.15.2] the schema is not valid: a schema document's element is a <schema> of the XML Schema namespace
+turborel: SQLCODE -301 (SQLSTATE 22000): the schema is not valid: a schema document's element is a <schema> of the XML Schema namespace [Schema1 §3.15.2]
 ```
 
 LINES imports the namespace of ORDERS and finds its type `item` there. No

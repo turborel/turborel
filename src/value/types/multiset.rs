@@ -1,12 +1,13 @@
-//! [ISO/IEC 9075-2:2023 §4.12.3] MULTISET: an unordered collection whose
+//! [ISO/IEC 9075-2:2023 §4.12.3] MULTISET, an unordered collection whose
 //! elements are each a value of its element type, no element at a place.
-//! Its values are `Value::Multiset`, at most `MAX_MULTISET_CARDINALITY`
-//! elements, kept in the order they were made, which means nothing.
+//! Its values are `Value::Multiset`, of at most `MAX_MULTISET_CARDINALITY`
+//! elements. They are kept in the order they were made, which means
+//! nothing.
 //!
 //! Multisets take part in equality operations alone [§9.11, §9.12 SR3,
-//! §9.14 SR3], so no multiset is in a key; two are equal as `multisets`
-//! pairs their elements, and a multiset's bytes in a record are its
-//! elements', as `composite` writes them (RULES.md D80).
+//! §9.14 SR3], so no multiset is in a key. Two are equal as `multisets`
+//! pairs their elements. A multiset's bytes in a record are its elements',
+//! as `composite` writes them (RULES.md D80).
 
 use std::cmp::Ordering;
 use std::sync::Arc;
@@ -18,7 +19,7 @@ use crate::error::{Code, Result, SqlError, SqlState, fail_with};
 use crate::value::cast::{cast, uncastable};
 use crate::value::{Bucket, DataType, Value, assign, unassignable};
 
-/// \[DESIGN\] The most elements a multiset holds: an array's maximum
+/// \[DESIGN\] The most elements a multiset holds. It is an array's maximum
 /// cardinality (IL008), so each multiset is unnested as an array of it
 /// [ISO/IEC 9075-2:2023 §7.6 SR8e i] and cast to one.
 pub const MAX_MULTISET_CARDINALITY: u32 = super::MAX_ARRAY_CARDINALITY;
@@ -27,7 +28,7 @@ pub const MAX_MULTISET_CARDINALITY: u32 = super::MAX_ARRAY_CARDINALITY;
 /// MULTISET, its name.
 pub const MULTISET_NAME: &str = "MULTISET";
 
-/// [ISO/IEC 9075-2:2023 §4.12.1] A multiset type's descriptor: its
+/// [ISO/IEC 9075-2:2023 §4.12.1] A multiset type's descriptor, its
 /// element type.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MultisetType {
@@ -75,7 +76,7 @@ pub(crate) fn most() -> usize {
 ///
 /// # Errors
 ///
-/// Always: SQLSTATE 2200Q.
+/// Always, with SQLSTATE 2200Q.
 pub(crate) fn overflow<T>(rule: &str, cardinality: usize) -> Result<T> {
     fail_with(
         Code::Data,
@@ -110,14 +111,14 @@ impl SqlType for MultisetKind {
         multiset_type(t).map_or_else(|| MULTISET_NAME.to_owned(), |m| format!("{} {MULTISET_NAME}", m.element))
     }
 
-    /// [ISO/IEC 9075-2:2023 §4.12.4] Multisets with multisets alone; whose
-    /// element types are comparable, `DataType::comparable` says.
+    /// [ISO/IEC 9075-2:2023 §4.12.4] Multisets with multisets alone. Whether
+    /// their element types are comparable, `DataType::comparable` says.
     fn comparable(&self, other: &DataType) -> bool {
         matches!(other, DataType::Multiset(_))
     }
 
-    /// [ISO/IEC 9075-2:2023 §8.2 GR1b iii] As `value::compare` says: equal
-    /// or not, none if unknown.
+    /// [ISO/IEC 9075-2:2023 §8.2 GR1b iii] As `value::compare` says, equal
+    /// or not, or none if unknown.
     fn compare(&self, a: &Value, b: &Value) -> Option<Ordering> {
         crate::value::compare(a, b)
     }
@@ -135,7 +136,7 @@ impl SqlType for MultisetKind {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.13 GR5d, GR6c] Element by element, of a
-    /// multiset or an array.
+    /// multiset or an array of no more elements than a multiset holds.
     fn cast(&self, v: Value, t: &DataType) -> Result<Value> {
         let given = match &v {
             Value::Multiset(e) | Value::Array(e) => e,
@@ -157,13 +158,18 @@ impl SqlType for MultisetKind {
             | Value::Xml(_) => return uncastable(&v, t),
         };
         let Some(m) = multiset_type(t) else { return uncastable(&v, t) };
+        // [§10.9 GR3b] A value read back, or of a plug-in, is not made by
+        // `made`, so its cardinality is checked here.
+        if given.len() > most() {
+            return overflow("§6.13 GR5d, GR6c", given.len());
+        }
         let cast = given.iter().map(|e| cast(e.clone(), &m.element)).collect::<Result<Vec<_>>>()?;
         Ok(Value::Multiset(cast.into()))
     }
 
     /// [ISO/IEC 9075-2:2023 §6.52] `<multiset value constructor by
-    /// enumeration>` of its elements' literals; an `<empty specification>`
-    /// [§6.5] of none.
+    /// enumeration>` of its elements' literals, or an `<empty
+    /// specification>` [§6.5] of none.
     fn literal(&self, v: &Value) -> String {
         format!("{MULTISET_NAME}[{}]", elements(v).map(composite::literals).unwrap_or_default())
     }
@@ -213,7 +219,7 @@ impl SqlType for MultisetKind {
         composite::decode_parts(field, |_| Some(&m.element)).filter(|e| e.len() <= most()).map(Value::Multiset)
     }
 
-    /// None: no multiset is in a key [ISO/IEC 9075-2:2023 §9.12 SR3].
+    /// None, since no multiset is in a key [ISO/IEC 9075-2:2023 §9.12 SR3].
     fn encode_key(&self, v: &Value, t: &DataType, _: &mut Vec<u8>) -> Result<()> {
         Err(SqlError::new(Code::Api, format!("[ISO/IEC 9075-2:2023 §9.12 SR3] {v} of {t} is in no key, as no multiset is")))
     }
@@ -222,7 +228,7 @@ impl SqlType for MultisetKind {
         Err(super::malformed())
     }
 
-    /// Itself, of a multiset: no multiset is in a key to anchor among.
+    /// Itself, of a multiset, since no multiset is in a key to anchor among.
     fn anchor(&self, v: &Value, _: &DataType) -> Option<(Value, bool)> {
         elements(v).map(|_| (v.clone(), true))
     }

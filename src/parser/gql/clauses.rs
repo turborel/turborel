@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The clauses of a GQL linear statement that read the
-//! graph or the binding table (graph standard §9): MATCH and OPTIONAL
+//! graph or the binding table (graph standard §9). They are MATCH and OPTIONAL
 //! MATCH, FILTER, LET, FOR, ORDER BY with OFFSET and LIMIT, CALL, and
 //! RETURN or FINISH.
 
@@ -110,7 +110,7 @@ impl Parser {
         }
     }
 
-    /// FOR `<variable>` IN `<list>` \[WITH ORDINALITY | WITH OFFSET
+    /// FOR `<variable>` IN `<list>` \[WITH {ORDINALITY | OFFSET}
     /// `<variable>`\].
     fn gql_for(&mut self) -> Result<GqlClause> {
         self.advance();
@@ -179,8 +179,7 @@ impl Parser {
             self.advance();
         }
         self.advance();
-        let by_name = matches!(self.peek(), Tok::Identifier(_)) && !self.is_delim(delim::LEFT_PAREN);
-        if by_name {
+        if matches!(self.peek(), Tok::Identifier(_)) {
             return self.gql_named_call(optional);
         }
         let scope = if self.accept_delim(delim::LEFT_PAREN) {

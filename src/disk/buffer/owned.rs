@@ -1,20 +1,21 @@
 //! \[DESIGN\] A page owned by one writer at a time (RULES.md D503). A
 //! structure whose readers lock nothing keeps its writers apart by node,
 //! and the frame holding the node is the place for that lock. It is one
-//! word beside the latch, taken by one atomic exchange when no one else holds
-//! it, no table of held locks shared by every writer of the file. The
-//! frame stays pinned while owned, so it holds the same page all along.
+//! word beside the latch, taken by one atomic exchange when no one else
+//! holds it. No table of held locks is shared by every writer of the file.
+//! The frame stays pinned while owned, so it holds the same page all
+//! along.
 //!
 //! Ownership is not the latch. A writer owns a node across its reads and
-//! its write, and readers read it meanwhile under the latch as before.
-//! One that finds the page owned waits on the frame's signal; the owner
-//! wakes it only if someone waits, counted before the wait is checked,
+//! its write, and readers read it meanwhile under the latch. A writer that
+//! finds the page owned waits on the frame's signal. The owner wakes it
+//! only if someone waits. Waiters are counted before the wait is checked,
 //! so a release never misses a writer and costs nothing when none waits.
 //!
 //! The owner reads and writes its page through the frame it owns
-//! (RULES.md D840): the frame is pinned to the page for as long as it is
-//! owned, so no page table is looked in, no shard locked and no hint
-//! hashed for the reads and the write a change to the node makes.
+//! (RULES.md D840). The frame is pinned to the page for as long as it is
+//! owned, so the reads and the write of a change to the node look in no
+//! page table, lock no shard and hash no hint.
 
 use std::sync::PoisonError;
 use std::sync::atomic::Ordering;
@@ -41,8 +42,8 @@ impl Owned<'_> {
         self.waited
     }
 
-    /// The waits for the page counted since it was last `settle`d, the
-    /// frame's count, which stays with the frame.
+    /// The waits for the page counted since it was last `settle`d. The
+    /// count is the frame's and stays with the frame.
     pub fn contended(&self) -> u32 {
         self.frame.contended.load(Ordering::Relaxed)
     }
@@ -69,7 +70,7 @@ impl BufferPool {
     }
 
     /// The page `owned` owns, held for writing as `write` holds it, through
-    /// the frame it owns; through the page table only if `owned` is of
+    /// the frame it owns. The page table is used only if `owned` is of
     /// another pool.
     ///
     /// # Errors
@@ -96,7 +97,7 @@ impl<'a> Owned<'a> {
 }
 
 impl Frame {
-    /// Takes the frame's ownership; whether it waited for it.
+    /// Takes the frame's ownership, and says whether it waited for it.
     fn own(&self) -> bool {
         if self.owned.compare_exchange(false, true, Ordering::SeqCst, Ordering::Relaxed).is_ok() {
             return false;
@@ -145,8 +146,8 @@ mod tests {
     use crate::hash::HashFunction;
     use crate::hash::crc::{CRC32_ISCSI, Crc};
 
-    /// Verifies: [DESIGN] RULES.md D503, writers owning one page take turns:
-    /// each change they make under ownership, read then written, is kept,
+    /// Verifies: [DESIGN] RULES.md D503. Writers owning one page take turns.
+    /// Each change they make under ownership, read then written, is kept,
     /// and the waits are counted.
     #[test]
     fn owners_of_a_page_take_turns() {

@@ -1,6 +1,6 @@
 //! Unit tests of the SQL control statements' syntax [ISO/IEC 9075-4:2006
-//! draft §14.1 to §14.13, §17.2, §17.3]: each form read, and each refusal
-//! the parser makes with its code (RULES.md R-TEST-1, R-TEST-2).
+//! draft §14.1 to §14.13, §17.2, §17.3]. Each form is read, and each
+//! refusal the parser makes has its code (RULES.md R-TEST-1, R-TEST-2).
 
 use crate::ast::{
     AssignmentSource, CaseWhen, ConditionValue, ControlStatement, HandlerType, Iteration, LocalDeclaration, SignalValue, SqlStatement,
@@ -103,7 +103,7 @@ fn assignments_read_their_targets_and_sources_14_5() {
     let body = |s: &str| format!("BEGIN DECLARE X, Y INTEGER; {s}; END");
     let first = |text: &str| {
         let ControlStatement::Compound(c) = control(text) else { panic!("{text}") };
-        match c.statements.into_statements().into_iter().next() {
+        match c.statements.first().cloned() {
             Some(SqlStatement::Control(a)) => {
                 let ControlStatement::Assignment(assignment) = *a else { panic!("{text}: no assignment") };
                 assignment
@@ -249,5 +249,22 @@ fn commit_and_rollback_in_a_program_14_1() {
     assert!(body.code == Code::SyntaxRule && body.msg.contains("IA078"), "{body:?}");
     for text in ["BEGIN COMMIT; END", "BEGIN NOT ATOMIC IF 1 = 1 THEN ROLLBACK WORK; END IF; END", "L: LOOP COMMIT; LEAVE L; END LOOP"] {
         control(text);
+    }
+}
+
+/// Verifies: [ISO/IEC 9075-2:2023 §14.6 SR1, §14.8 SR1, §14.13 SR1] in a
+/// routine's compound statement, a statement naming a cursor no
+/// declaration in scope names is refused under its own statement's rule.
+/// It is the regression test of each refused under §14.4 SR1, OPEN's.
+#[test]
+fn an_undeclared_cursor_is_refused_by_its_statements_rule_14_6() {
+    for (statement, rule) in [
+        ("CLOSE D", "ISO/IEC 9075-2:2023 §14.6 SR1"),
+        ("DELETE FROM T WHERE CURRENT OF D", "ISO/IEC 9075-2:2023 §14.8 SR1"),
+        ("UPDATE T SET A = 1 WHERE CURRENT OF D", "ISO/IEC 9075-2:2023 §14.13 SR1"),
+    ] {
+        let text = format!("CREATE PROCEDURE P () MODIFIES SQL DATA BEGIN DECLARE C CURSOR FOR SELECT 1 FROM T; {statement}; END");
+        let e = refusal(&text);
+        assert_eq!((e.code, e.rule.as_deref()), (Code::SyntaxRule, Some(rule)), "{statement}: {e:?}");
     }
 }

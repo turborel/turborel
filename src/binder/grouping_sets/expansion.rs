@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §7.13 SR10, SR12 to SR16] A `<group by clause>`
-//! taken to the grouping sets it stands for: a simple one, its parentheses
+//! taken to the grouping sets it stands for. A simple one is taken, its parentheses
 //! erased, to a primitive one; any other, its ROLLUPs and CUBEs to GROUPING
 //! SETS, nested GROUPING SETS promoted, and its elements concatenated, to
 //! one list of grouping sets, in the order the Syntax Rules give them.
@@ -8,17 +8,17 @@ use crate::ast::{GroupBy, GroupingColumn, GroupingElement};
 use crate::error::{Code, Result, SqlError};
 use crate::parser::MAX_NESTING_DEPTH;
 
-/// \[DESIGN\] The most grouping sets a `<group by clause>` may stand for: a
+/// \[DESIGN\] The most grouping sets a `<group by clause>` may stand for. A
 /// CUBE of n sets stands for 2 to the n, and a concatenation for the
 /// product of its elements' (RULES.md R-CONST).
 pub const MAX_GROUPING_SETS: usize = 4096;
 
-/// One grouping set: its `<grouping column reference>`s, in order.
+/// One grouping set. It holds its `<grouping column reference>`s, in order.
 pub(super) type Set<'g> = Vec<&'g GroupingColumn>;
 
 /// What a `<group by clause>` stands for.
 pub(super) enum Expansion<'g> {
-    /// [SR10] A primitive `<group by clause>`: its grouping column
+    /// [SR10] A primitive `<group by clause>`. It holds its grouping column
     /// references, none of GROUP BY ().
     Primitive(Set<'g>),
     /// [SR16, SR17] The grouping sets of one `<grouping sets
@@ -29,7 +29,7 @@ pub(super) enum Expansion<'g> {
 
 /// The grouping sets `g` stands for.
 pub(super) fn expand(g: &GroupBy) -> Result<Expansion<'_>> {
-    // [SR9] simple: no <rollup list>, <cube list> or <grouping sets
+    // [SR9] It is simple if it has no <rollup list>, <cube list> or <grouping sets
     // specification>.
     let simple = g.elements.iter().all(|e| matches!(e, GroupingElement::Ordinary(_) | GroupingElement::Empty));
     if simple {
@@ -55,7 +55,7 @@ fn ordinary(e: &GroupingElement) -> &[GroupingColumn] {
 }
 
 /// The grouping sets of the `<grouping set>` `e`, nested `depth` deep in
-/// GROUPING SETS: an `<ordinary grouping set>`'s or the `<empty grouping
+/// GROUPING SETS. They are an `<ordinary grouping set>`'s or the `<empty grouping
 /// set>`'s itself; a ROLLUP's [SR13] or a CUBE's [SR14]; a GROUPING SETS'
 /// each of its own, promoted [SR15].
 fn sets_of(e: &GroupingElement, depth: usize) -> Result<Vec<Set<'_>>> {
@@ -81,15 +81,15 @@ fn sets_of(e: &GroupingElement, depth: usize) -> Result<Vec<Set<'_>>> {
     }
 }
 
-/// [SR13] ROLLUP of `sets`: the concatenation of each initial sublist of
+/// [SR13] ROLLUP of `sets`. It is the concatenation of each initial sublist of
 /// them, the longest first, down to the `<empty grouping set>`.
 fn rollup(sets: &[Vec<GroupingColumn>]) -> Result<Vec<Set<'_>>> {
     limited(sets.len().saturating_add(1))?;
     Ok((0..=sets.len()).rev().map(|i| sets.iter().take(i).flatten().collect()).collect())
 }
 
-/// [SR14] CUBE of `sets`: of each binary number BSL of as many bits, from
-/// 2 to the n, less 1, down to 0, the concatenation of the sets whose bit,
+/// [SR14] CUBE of `sets`. Of each binary number BSL of as many bits, from
+/// 2 to the n, less 1, down to 0, it is the concatenation of the sets whose bit,
 /// counted from the left, is 1.
 fn cube(sets: &[Vec<GroupingColumn>]) -> Result<Vec<Set<'_>>> {
     let n = u32::try_from(sets.len()).unwrap_or(u32::MAX);
@@ -98,7 +98,7 @@ fn cube(sets: &[Vec<GroupingColumn>]) -> Result<Vec<Set<'_>>> {
     Ok((0..count).rev().map(|i| sets.iter().enumerate().filter(|(j, _)| bit(i, *j)).flat_map(|(_, s)| s).collect()).collect())
 }
 
-/// [SR16c v, vi] Each set of `xs` followed by each of `ys`: of each of
+/// [SR16c v, vi] Each set of `xs` followed by each of `ys`. It is, of each of
 /// `xs`, in order, its concatenation with each of `ys`, in order.
 fn concatenated<'g>(xs: &[Set<'g>], ys: &[Set<'g>]) -> Result<Vec<Set<'g>>> {
     limited(xs.len().saturating_mul(ys.len()))?;
@@ -120,7 +120,5 @@ fn too_many() -> SqlError {
     )
 }
 
-// Unit tests: the transformations of the Syntax Rules (RULES.md R-TEST-1,
-// R-TEST-8).
 #[cfg(test)]
 mod tests;

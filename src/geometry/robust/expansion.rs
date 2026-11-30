@@ -14,8 +14,8 @@
 
 use std::cmp::Ordering;
 
-use crate::geometry::FRACTION_BITS;
 use crate::geometry::shape::Point;
+use crate::value::binary64::FRACTION_BITS;
 
 /// The biased exponent of 2^-969. A product at least this large has two
 /// factors whose exponents sum to at least -970, so its rounding error is

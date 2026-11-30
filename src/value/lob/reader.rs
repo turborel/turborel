@@ -1,13 +1,15 @@
-//! \[DESIGN\] Reading a large object (RULES.md D79): a range of its octets
-//! a piece at a time, each piece a part held inline or a chunk of a source,
-//! the last chunk read kept for the next read; its characters one by one
-//! from any character; and a part cut by characters, whose ends in octets
-//! are found by reading only the chunks they fall in.
+//! \[DESIGN\] Reading a large object (RULES.md D79). A range of its octets
+//! is read a piece at a time, each piece a part held inline or a chunk of
+//! a source, and the last chunk read is kept for the next read. Its
+//! characters are read one by one from any character. A part is cut by
+//! characters, and the ends in octets are found by reading only the chunks
+//! they fall in.
 
 use std::sync::Arc;
 
 use super::{Lob, LobKind, LobSource, Part, Slice, broken, count_chars, cut_bytes, len};
 use crate::error::Result;
+use crate::value::chars::{continues, utf8_width};
 
 /// A reader of a large object.
 #[derive(Debug)]
@@ -16,7 +18,7 @@ pub struct LobReader<'a> {
     cached: Option<Cached>,
 }
 
-/// The chunk a reader read last: its source, its number and its octets.
+/// The chunk a reader read last, as its source, its number and its octets.
 type Cached = (Arc<dyn LobSource>, usize, Arc<[u8]>);
 
 impl<'a> LobReader<'a> {
@@ -91,7 +93,7 @@ impl<'a> LobReader<'a> {
     }
 
     /// The value's octets from octet `from`, `count` of them or those there
-    /// are, in memory: for a range known to be short.
+    /// are, in memory. It is for a range known to be short.
     ///
     /// # Errors
     ///
@@ -106,8 +108,8 @@ impl<'a> LobReader<'a> {
     }
 
     /// The value's text from character `from`, `count` characters or those
-    /// there are, in memory: of a character large object, for a range
-    /// known to be short.
+    /// there are, in memory. It is for a character large object, and a
+    /// range known to be short.
     ///
     /// # Errors
     ///
@@ -172,7 +174,7 @@ fn octet_in_part(p: &Part, at: u64) -> Result<u64> {
 fn octet_in(bytes: &[u8], at: u64) -> u64 {
     let mut seen = 0_u64;
     for (i, b) in bytes.iter().enumerate() {
-        if b & 0xC0 != 0x80 {
+        if !continues(*b) {
             if seen == at {
                 return u64::try_from(i).unwrap_or(u64::MAX);
             }
@@ -280,15 +282,5 @@ impl LobChars {
         let c = text.chars().next().ok_or_else(|| broken("a character large object's octets are not UTF-8"))?;
         self.used = self.used.saturating_add(width);
         Ok(Some(c))
-    }
-}
-
-/// The octets of the UTF-8 character `lead` begins.
-fn utf8_width(lead: u8) -> usize {
-    match lead.leading_ones() {
-        2 => 2,
-        3 => 3,
-        4 => 4,
-        _ => 1,
     }
 }

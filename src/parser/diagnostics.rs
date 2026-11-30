@@ -70,7 +70,9 @@ impl Parser {
         if !self.accept_word(CONDITION) {
             return Ok(AllQualifier::Everything);
         }
-        if *self.peek() == Tok::End {
+        // The statement may end at the end of the text or at the ";" that
+        // ends a statement of a compound statement.
+        if matches!(self.peek(), Tok::End | Tok::Delimiter(delim::SEMICOLON)) {
             return Ok(AllQualifier::Condition(None));
         }
         Ok(AllQualifier::Condition(Some(self.condition_number()?)))
@@ -112,8 +114,8 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075:1992 §6.2] `<simple target specification>` ::=
-    /// `<parameter name>`, of a parameter declared: with no indicator; or
-    /// an SQL variable [ISO/IEC 9075-4:2006 draft §6.2].
+    /// `<parameter name>`, a declared parameter's with no indicator, or an
+    /// SQL variable [ISO/IEC 9075-4:2006 draft §6.2].
     fn simple_target_specification(&mut self) -> Result<ParameterSpecification> {
         // [ISO/IEC 9075-4:2006 draft §6.2] an SQL variable in scope.
         if let Some(variable) = self.variable_target() {
@@ -136,7 +138,7 @@ impl Parser {
     }
 }
 
-// Unit tests: each form of the statement parsed, and the forms refused
-// (RULES.md R-TEST-1, R-TEST-2).
+// Unit tests of each form of the statement parsed, and of the forms
+// refused (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

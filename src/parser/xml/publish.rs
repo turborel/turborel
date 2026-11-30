@@ -1,7 +1,7 @@
 //! The grammar of SQL/XML's publishing operators [ISO/IEC 9075-14:2006
-//! draft §6]: XMLCOMMENT [§6.11], XMLCONCAT [§6.12], XMLELEMENT [§6.14],
-//! XMLFOREST [§6.15], XMLPI [§6.17] and XMLTEXT [§6.19], XMLAGG [§11.2],
-//! and the `<XML namespace declaration>` [§11.3].
+//! draft §6]. They are XMLCOMMENT [§6.11], XMLCONCAT [§6.12], XMLELEMENT
+//! [§6.14], XMLFOREST [§6.15], XMLPI [§6.17] and XMLTEXT [§6.19], XMLAGG
+//! [§11.2], and the `<XML namespace declaration>` [§11.3].
 
 use super::super::Parser;
 use super::CONTENT;
@@ -76,7 +76,7 @@ impl Parser {
 
     /// [§6.12] `<XML concatenation>` ::= XMLCONCAT ( `<XML value
     /// expression>` { , `<XML value expression>` }... \[`<XML returning
-    /// clause>`\] ): two values or more.
+    /// clause>`\] ). It takes two values or more.
     fn xml_concatenation(&mut self) -> Result<XmlOperator> {
         self.expect_word(XMLCONCAT)?;
         self.expect_delim(delim::LEFT_PAREN)?;
@@ -154,7 +154,7 @@ impl Parser {
     }
 
     /// [§6.14] `<XML attribute>` { , `<XML attribute>` }..., or [§6.15]
-    /// `<forest element list>`: each a `<value expression>` \[ AS
+    /// `<forest element list>`. Each is a `<value expression>` \[ AS
     /// `<identifier>` \].
     fn named_list(&mut self) -> Result<Vec<Named>> {
         let mut list = Vec::new();
@@ -188,8 +188,9 @@ impl Parser {
         Ok(XmlOperator::Forest(ForestConstructor { namespaces, elements, option, returning }))
     }
 
-    /// [§6.14] OPTION `<XML content option>`, if next: NULL ON NULL, EMPTY
-    /// ON NULL, ABSENT ON NULL, NIL ON NULL or NIL ON NO CONTENT.
+    /// [§6.14] OPTION `<XML content option>`, if next. The option is NULL
+    /// ON NULL, EMPTY ON NULL, ABSENT ON NULL, NIL ON NULL or NIL ON NO
+    /// CONTENT.
     fn content_option(&mut self) -> Result<Option<ContentOption>> {
         if !self.accept_kw(kw::OPTION) {
             return Ok(None);

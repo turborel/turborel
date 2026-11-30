@@ -4,18 +4,18 @@
 //! the compound statements a statement is in.
 //!
 //! The values of the procedure's parameters are its dynamic values, in
-//! order: an `<SQL parameter reference>` of the body is bound as a slot
+//! order. An `<SQL parameter reference>` of the body is bound as a slot
 //! (`Expr::Dynamic`), as a transition variable is (`transition.rs`), and
 //! a `<target specification>` that is one stores its value there by store
 //! assignment [§9.2], so the procedure's caller reads each OUT and INOUT
 //! parameter's value from there once the body has run [§9.18 GR10b].
 //!
 //! An SQL variable is a dynamic value too, after the parameters, or after
-//! a triggered action's transition variables: the frame of the routine or
-//! action (`logical/program.rs`). A reference `V`, or `L.V` of a variable
-//! of the compound statement of the label `L`, is of the innermost
-//! variable of the name in scope, which hides a parameter of it [Part 4
-//! §6.2 SR3 to SR7].
+//! a triggered action's transition variables. Together they are the frame
+//! of the routine or action (`logical/program.rs`). A reference `V`, or
+//! `L.V` of a variable of the compound statement of the label `L`, is of
+//! the innermost variable of the name in scope, which hides a parameter of
+//! it [ISO/IEC 9075-4:2006 draft §6.2 SR3 to SR7].
 
 use std::sync::Arc;
 
@@ -31,8 +31,8 @@ use crate::value::{DataType, Value, assign};
 pub(crate) struct RoutineScope {
     /// The procedure's `<schema qualified routine name>`, whose
     /// `<qualified identifier>` qualifies a reference to a parameter
-    /// [§6.6 SR8a ii]; of a triggered action or a statement executed
-    /// directly, no name.
+    /// [§6.6 SR8a ii]. A triggered action or a statement executed directly
+    /// has no name.
     pub(crate) name: QualifiedName,
     /// Each parameter's name, declared type and mode, in order.
     pub(crate) parameters: Vec<(String, DataType, ParameterMode)>,
@@ -43,8 +43,8 @@ pub(crate) struct RoutineScope {
     /// the innermost last.
     pub(crate) variables: Vec<ScopedVariable>,
     /// [ISO/IEC 9075-4:2006 draft §14.1 SR15] The cursors in scope, the
-    /// innermost last: each `<cursor name>` and the session's key of the
-    /// cursor it names in this execution of the routine.
+    /// innermost last. Each is a `<cursor name>` and the session's key of
+    /// the cursor it names in this execution of the routine.
     pub(crate) cursors: Vec<(String, String)>,
     /// [ISO/IEC 9075-4:2006 draft §9.21 SR6] Of a routine of an SQL-server
     /// module, the module's SQL-path, the schemas a name of a routine its
@@ -88,7 +88,8 @@ impl RoutineScope {
     }
 
     /// The scope of the body of the routine `desc`, of the module SQL-path
-    /// `path` if of a module: its parameters, and none of its variables yet.
+    /// `path` if of a module. It holds its parameters, and none of its
+    /// variables yet.
     pub(crate) fn of(desc: &SqlRoutineDesc, path: Vec<String>) -> RoutineScope {
         RoutineScope {
             name: desc.name.clone(),
@@ -103,10 +104,10 @@ impl RoutineScope {
 
     /// [ISO/IEC 9075-2:2023 §6.6 SR8; ISO/IEC 9075-4:2006 draft §6.2] The
     /// place among the dynamic values of the variable or parameter `name`
-    /// qualified by `qualifier`, if one is written, and its type: of the
-    /// innermost variable of the name, of the compound statement labelled
-    /// `qualifier`; else of the parameter, if `qualifier` is the routine's
-    /// name.
+    /// qualified by `qualifier`, if one is written, and its type. It is of
+    /// the innermost variable of the name, of the compound statement
+    /// labelled `qualifier`. Else it is of the parameter, if `qualifier` is
+    /// the routine's name.
     pub(crate) fn parameter(&self, qualifier: Option<&str>, name: &str) -> Option<(usize, DataType)> {
         let labelled = |v: &&ScopedVariable| qualifier.is_none_or(|q| v.label.as_deref() == Some(q));
         if let Some(v) = self.variables.iter().rev().filter(labelled).find(|v| v.name == name) {
@@ -126,10 +127,11 @@ impl RoutineScope {
 }
 
 /// [ISO/IEC 9075-4:2006 draft §14.1 SR15] The name of the local cursor of
-/// the program's key `key` in its execution `execution`: no `<cursor
-/// name>`, as none holds a NUL (`binder/psm.rs`, `cursor_key`), and none
-/// of another execution's cursors, so a program running within itself, a
-/// function a trigger it activates invokes, declares cursors of its own.
+/// the program's key `key` in its execution `execution`. It is no `<cursor
+/// name>`, as none holds a NUL (`binder/psm.rs`, `cursor_key`), and none of
+/// another execution's cursors. So a program running within itself, such
+/// as a function a trigger it activates invokes, declares cursors of its
+/// own.
 pub(crate) fn local_key(key: &str, execution: usize) -> String {
     format!("{key}.{execution}")
 }
@@ -167,7 +169,7 @@ impl Params {
     }
 
     /// Makes `scope` the variables and cursors of the statement these are
-    /// the parameters of: of the statement of a program about to run.
+    /// the parameters of, which is the statement of a program about to run.
     pub(crate) fn set_routine(&mut self, scope: Arc<RoutineScope>) {
         self.routine = Some(scope);
     }
@@ -183,10 +185,10 @@ impl Params {
         self.set_dynamic(slot, value)
     }
 
-    /// \[DESIGN\] RULES.md D914: the value of the slot `slot` of a
-    /// program's frame taken out of it, the null value left there until
-    /// `set_slot` puts one back: a collection held there alone is then
-    /// held by no other, and is changed where it is.
+    /// \[DESIGN\] RULES.md D914. The value of the slot `slot` of a program's
+    /// frame, taken out of it, with the null value left there until
+    /// `set_slot` puts one back. A collection held there alone is then held
+    /// by no other, and is changed where it is.
     ///
     /// # Errors
     ///
@@ -204,8 +206,9 @@ impl Params {
     }
 
     /// [ISO/IEC 9075-4:2006 draft §9.21 SR6] The schemas a routine named
-    /// without one is of here: the module SQL-path of the routine whose
-    /// body these are the parameters of, if it is of a module; else none.
+    /// without one is of here. It is the module SQL-path of the routine
+    /// whose body these are the parameters of, if it is of a module, else
+    /// none.
     pub(crate) fn routine_path(&self) -> &[String] {
         self.routine.as_ref().map_or(self.path.as_slice(), |r| r.path.as_slice())
     }
@@ -237,7 +240,7 @@ impl Params {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if there is no such parameter or variable; store
+    /// SQLCODE -103 if there is no such parameter or variable, and store
     /// assignment's, of a value its type takes not.
     pub(crate) fn assign_routine(&mut self, (qualifier, name): (Option<&str>, &str), value: Value, rule: &str) -> Result<()> {
         let (at, t) = self.routine.as_ref().and_then(|r| r.parameter(qualifier, name)).ok_or_else(|| no_parameter(name))?;

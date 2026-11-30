@@ -1,28 +1,31 @@
 //! \[EXTENSION\] A plug-in's index method (RULES.md D226, D227), an
 //! `IndexMethod` whose indexes keep their entries in the program's care.
 //!
-//! Writes: inserts and removes, of transactions' statements and of the
-//! coordinator's undo alike, are kept here in order and given the program
-//! a batch at a time (WRITE): when BATCH of them wait, before any read,
-//! and at a checkpoint. A WRITE that fails damages the index (SQLSTATE
-//! 38T10): its every call fails from then, until the database is opened
-//! again and rebuilds it.
+//! Inserts and removes, of statements and of the coordinator's undo
+//! alike, are kept here in order. They are given the program a batch at a
+//! time (WRITE) when BATCH of them wait, before any read, and at a
+//! checkpoint. A WRITE that fails damages the index (SQLSTATE 38T10).
+//! Every later call of it fails until the database is opened again and
+//! rebuilds it.
 //!
-//! Reads: a search is SEARCH, a page of BATCH entries a call; ROWS gives
-//! a key's rows; NEAREST the nearest entries by the query's metric, an
+//! A search is SEARCH, a page of BATCH entries a call. ROWS gives a key's
+//! rows. NEAREST gives the nearest entries by the query's metric, an
 //! approximate search (`NearestSupport::Approximate`). Each entry's key is
 //! checked against the probe, so an entry the program gives wrongly is
-//! never read, and the reader rechecks each row against the version it
-//! sees, as of every index (RULES.md D34).
+//! never read. The reader rechecks each row against the version it sees
+//! (RULES.md D226).
 //!
-//! Recovery: WRITE marks an index not clean in the program's care, and
-//! CHECKPOINT, as the database makes its indexes durable, marks it clean;
-//! an index not clean when the database opens is rebuilt from its table
-//! (`IndexMethod::open` gives none).
+//! WRITE marks an index not clean in the program's care. CHECKPOINT, as
+//! the database makes its indexes durable, marks it clean. An index not
+//! clean when the database opens is rebuilt from its table, as
+//! `IndexMethod::open` gives none.
 //!
-//! The manifest's SUPPORTS names what it answers: EQUALITY, `=` and keys'
-//! rows; RANGE, every comparison but `<>`, prefixes and ranges, its
-//! entries in order of key; NEAREST, approximate nearest searches.
+//! The manifest's SUPPORTS names what it answers. EQUALITY answers `=` and
+//! keys' rows. RANGE answers every comparison but `<>`, prefixes and
+//! ranges, its entries in order of key. NEAREST answers approximate
+//! nearest searches. EXPRESSIONS takes key parts that are expressions of
+//! the table's columns (RULES.md D92), each key's value given it as a
+//! column's is.
 
 mod search;
 
@@ -31,12 +34,12 @@ use std::sync::{Arc, Condvar, Mutex, Weak};
 
 use crate::error::Result;
 use crate::index::{Index, IndexMethod, NearestQuery, NearestSupport};
-use crate::plugin::errors::broken;
-use crate::plugin::manifest::{EQUALITY, NEAREST, RANGE};
+use crate::plugin::errors::{broken, poisoned};
+use crate::plugin::manifest::{EQUALITY, EXPRESSIONS, NEAREST, RANGE};
 use crate::plugin::payload::index::{Write, put_writes};
 use crate::plugin::payload::statistics::{self, IndexAnswer};
 use crate::plugin::payload::{INDEX_CHECKPOINT, INDEX_CREATE, INDEX_OPEN, INDEX_STATISTICS, INDEX_WRITE, put_strings};
-use crate::sync::lock_builtin;
+use crate::sync::{lock, lock_builtin};
 use crate::value::{CompOp, DataType};
 
 use super::{Link, answer, leaked};
@@ -135,6 +138,9 @@ impl IndexMethod for PluginIndexMethod {
     fn ordered(&self) -> bool {
         self.has(RANGE)
     }
+    fn keys_expressions(&self) -> bool {
+        self.has(EXPRESSIONS)
+    }
     fn create(&self, columns: &[DataType]) -> Result<Box<dyn Index>> {
         let mut payload = Vec::new();
         put_strings(&mut payload, &columns.iter().map(ToString::to_string).collect::<Vec<_>>());
@@ -176,7 +182,7 @@ impl Shared {
         self.whole()?;
         self.known.written(1);
         let full = {
-            let mut pending = lock_builtin(&self.pending);
+            let mut pending = lock(&self.pending)?;
             pending.writes.push(w);
             pending.writes.len() >= self.batch && !pending.giving
         };
@@ -186,10 +192,10 @@ impl Shared {
     /// Every write waiting given the program, in order, one thread giving
     /// at a time and no lock held across a call (R-ERR-4).
     fn give(&self) -> Result<()> {
-        let mut pending = lock_builtin(&self.pending);
+        let mut pending = lock(&self.pending)?;
         loop {
             while pending.giving {
-                pending = self.given.wait(pending).unwrap_or_else(std::sync::PoisonError::into_inner);
+                pending = self.given.wait(pending).map_err(poisoned)?;
             }
             self.whole()?;
             if pending.writes.is_empty() {
@@ -199,7 +205,7 @@ impl Shared {
             pending.giving = true;
             drop(pending);
             let done = self.send(&writes);
-            pending = lock_builtin(&self.pending);
+            pending = lock(&self.pending)?;
             pending.giving = false;
             self.given.notify_all();
             if let Err(e) = done {
@@ -210,8 +216,8 @@ impl Shared {
     }
 
     /// What the program knows of the index's entries, and after how many
-    /// written it is stale; none if it knows nothing (STATISTICS): the
-    /// writes waiting given first, as before any read.
+    /// written it is stale, none if it knows nothing (STATISTICS). The
+    /// writes waiting are given first, as before any read.
     ///
     /// # Errors
     ///

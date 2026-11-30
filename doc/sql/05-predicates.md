@@ -63,7 +63,8 @@ SELECT ID FROM STAFF WHERE SALARY BETWEEN 5000 AND 7500 ORDER BY ID;
 
 `x IN (a, b, ...)` is true if x equals one of the values, and `x IN
 (subquery)` if it equals one of the subquery's. NOT IN is its
-negation, and is unknown if x equals none and one of them is null.
+negation, and is unknown if x equals none and one of them is null. A
+list may hold one value, as `x IN (a)` does.
 
 ```sql
 SELECT ID FROM STAFF WHERE DEPT IN ('OPS', 'HR') ORDER BY ID;

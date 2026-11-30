@@ -1,9 +1,10 @@
 //! \[EXTENSION\] The arguments a registered function declares a call of
-//! it is given after its own (RULES.md D87): the name of the index that
-//! ranks the column its first argument reads, as SQL/MM Full-Text's Rank
-//! is given it (`ScalarFunction::ranked_by_index`), then the ARRAY of a
-//! query read in the statement's snapshot, as Contains and Rank are given
-//! their thesauri's relations (`ScalarFunction::appended_query`).
+//! it is given after its own (RULES.md D87). The first is the name of the
+//! index that ranks the column its first argument reads, as SQL/MM
+//! Full-Text's Rank is given it (`ScalarFunction::ranked_by_index`). Then
+//! comes the ARRAY of a query read in the statement's snapshot, as
+//! Contains and Rank are given their thesauri's relations
+//! (`ScalarFunction::appended_query`).
 
 use super::views::Source;
 use super::{Binder, Scope};
@@ -43,7 +44,7 @@ impl Binder<'_> {
 
     /// The full-text index of the base table's column `first` is, if it is
     /// a column reference of a table of this query that has one, or a
-    /// hybrid index of it: of several, the first by name.
+    /// hybrid index of it. Of several, it is the first by name.
     fn ranking_index(&self, first: Option<&ValueExpression>) -> Option<String> {
         let Some(ValueExpression::Column(cs)) = first else { return None };
         if cs.catalog.is_some() {
@@ -59,7 +60,7 @@ impl Binder<'_> {
         let ranking = |ix: &&IndexDesc| ix.method == FULLTEXT_METHOD && ix.columns.as_slice() == [column] || hybrid(ix);
         let indexes = self.db.catalog.indexes(&item.table);
         let own = indexes.into_iter().filter(ranking).map(|ix| ix.name.clone()).min();
-        // [EXTENSION] a partitioned table's index ranks with its partitions' together (RULES.md D158).
+        // [EXTENSION] A partitioned table's index ranks with its partitions' together (RULES.md D158).
         own.or_else(|| {
             let templates = &self.db.catalog.partitioning().key(&item.table)?.templates;
             templates.iter().filter(|t| t.method == FULLTEXT_METHOD && t.columns.as_slice() == [column]).map(|t| t.name.clone()).min()
@@ -67,9 +68,9 @@ impl Binder<'_> {
     }
 
     /// The argument `f` declares a call of `exprs` is given last
-    /// (`ScalarFunction::appended_query`), bound: ARRAY of its query, if the
-    /// tables it reads are all there and the first has the columns it names
-    /// (RULES.md D87).
+    /// (`ScalarFunction::appended_query`), bound. It is the ARRAY of its
+    /// query, if the tables it reads are all there and the first has the
+    /// columns it names (RULES.md D87).
     ///
     /// # Errors
     ///

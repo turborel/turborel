@@ -1,6 +1,6 @@
 //! Checks on the syntax tree for the rules about set functions [X3.135-1986
-//! §5.8, §5.25; ISO/IEC 9075:1992 §6.5, §7.9]: which columns an expression
-//! names outside its set functions, and whether it calls one.
+//! §5.8, §5.25; ISO/IEC 9075:1992 §6.5, §7.9]. They find which columns an
+//! expression names outside its set functions, and whether it calls one.
 
 use super::composite::{grouping_operand, ordering_operand};
 use super::{Binder, Grouping, rule};
@@ -13,7 +13,7 @@ use crate::value::collation::CollationRef;
 use crate::value::types::composite::row_ordered;
 
 /// `call`, a set function of the groups `g`, its argument compared by
-/// `collation` if one: its column of them, and its result type. The same
+/// `collation` if one. It gives its column of them, and its result type. The same
 /// set function written twice (say in SELECT and HAVING) is computed once,
 /// as its label names the function, argument, DISTINCT and filter.
 pub(super) fn registered(g: &Grouping, call: AggCall, collation: Option<CollationRef>) -> (Expr, DataType) {
@@ -84,8 +84,8 @@ pub(super) fn is_aggregate_call(v: &ValueExpression, (db, path): (&State, &str))
 
 impl Binder<'_> {
     /// Whether `v` has a set function or extension aggregate anywhere in it,
-    /// not in a subquery, whose argument source is this query's: not one
-    /// over an outer reference [ISO/IEC 9075:1992 §7.9 GR1a i], which
+    /// not in a subquery, whose argument source is this query's. One over
+    /// an outer reference does not count [ISO/IEC 9075:1992 §7.9 GR1a i], which
     /// SQL-86 counts too [X3.135-1986 §5.24 GR1, §5.25 SR7, GR1]. It makes
     /// an ungrouped query aggregated. One whose argument cannot be resolved
     /// counts, its error found as it is bound.
@@ -150,9 +150,9 @@ fn aggregate_argument(v: &ValueExpression) -> Option<&ValueExpression> {
 }
 
 /// [ISO/IEC 9075-2:2023 §10.9 SR7c, SR7d] The argument of set function
-/// `name`, of type `t`: an operand of a grouping operation under DISTINCT
-/// [§9.12]; of MAX or MIN, if `extreme`, of an ordering operation [§9.14],
-/// and not row-ordered \[SR7d ii\].
+/// `name`, of type `t`. It is an operand of a grouping operation under
+/// DISTINCT [§9.12]. Of MAX or MIN, if `extreme`, it is an operand of an
+/// ordering operation [§9.14], and not row-ordered \[SR7d ii\].
 pub(super) fn operand_rules(db: &State, t: &DataType, name: &str, (extreme, distinct): (bool, bool)) -> Result<()> {
     if distinct {
         grouping_operand(db, t, &format!("{name}(DISTINCT ...)"))?;

@@ -8,7 +8,8 @@ use crate::lexer::kw;
 use crate::storage::{Floats, Ints, Texts};
 use crate::value::{BIGINT_PRECISION, DataType, Decimal, Spelled, Value};
 
-/// COUNT(*) and COUNT(DISTINCT c). [X3.135-1986 §5.8 GR4a, GR4b] the cardinality.
+/// COUNT(*), COUNT(c) and COUNT(DISTINCT c), each the cardinality of its
+/// values [X3.135-1986 §5.8 GR4a, GR4b].
 pub(super) struct Count;
 
 impl AggregateFunction for Count {
@@ -27,7 +28,7 @@ impl AggregateFunction for Count {
     }
 }
 
-/// COUNT's accumulator: how many so far.
+/// COUNT's accumulator, which holds how many so far.
 pub(super) struct CountAcc(pub(super) i128);
 
 impl Accumulator for CountAcc {

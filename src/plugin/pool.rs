@@ -1,17 +1,18 @@
 //! \[DESIGN\] The processes of one extension, and a call's round trip
 //! (RULES.md D170, D172).
 //!
-//! A call leases a process: an idle one, else one started if fewer than
-//! PLUGINS.PROCESSES run, else it waits for one. One found ended is let
-//! go and replaced. A process that failed a call, by ending, breaking the
-//! protocol, sending too much or not answering in time, is stopped and
-//! never leased again, so the next call starts a fresh one; the call that
-//! failed is not tried again, as its input may be what failed.
+//! A call leases a process. It takes an idle one, or else starts one if
+//! fewer than PLUGINS.PROCESSES run, or else waits for one. A process
+//! found ended is let go and replaced. A process that failed a call, by
+//! ending, breaking the protocol, sending too much or not answering in
+//! time, is stopped and never leased again. So the next call starts a
+//! fresh one. The call that failed is not tried again, as its input may
+//! be what failed.
 //!
 //! While it waits for its answer, a call looks every `POLL_MS` at its
 //! statement's cancellation (D44) and at its deadline. Past either, it
-//! sends CANCEL and gives the program PLUGINS.CANCEL_GRACE_MS to answer;
-//! a program that does not is stopped. A call of a procedure or a table
+//! sends CANCEL and gives the program PLUGINS.CANCEL_GRACE_MS to answer.
+//! A program that does not answer is stopped. A call of a procedure or a table
 //! function may ask the host to run SQL as it runs (SQL, SQLDONE).
 
 use std::path::PathBuf;
@@ -21,38 +22,36 @@ use std::time::{Duration, Instant};
 
 use crate::error::{Result, SqlError};
 use crate::memory::MemoryBudget;
-use crate::sync::lock_builtin;
+use crate::sync::{lock, lock_builtin};
 use crate::value::Value;
 
-use super::errors::{raised, timed_out, too_long, unavailable, violation};
+use super::errors::{poisoned, raised, timed_out, too_long, unavailable, violation};
 use super::limits::Limits;
 use super::payload::statistics::Asked;
 use super::process::{Next, Process, Spawn};
 use super::wire::{Call, Message};
 
 /// \[DESIGN\] How often, in milliseconds, a waiting call looks at its
-/// statement's cancellation and its deadline: soon enough that a cancel
-/// is felt at once, seldom enough to cost nothing.
+/// statement's cancellation and its deadline. It is soon enough that a
+/// cancel is felt at once, and seldom enough to cost nothing.
 pub const POLL_MS: u64 = 10;
-/// The SQLSTATE an ERROR answering SQL a program asked for gives, if its
-/// error has none: external routine exception.
-const SQL_FAILED: &str = "38000";
 
-/// SQL a program asks the host to run as a call runs: whether its rows
-/// are wanted, its text and its arguments; its rows, none of a statement.
+/// What runs SQL a program asks for as a call runs. It takes whether the
+/// rows are wanted, the text and the arguments, and gives the rows, none
+/// of a statement.
 pub type SqlRunner<'a> = &'a mut dyn FnMut(bool, &str, &[Value]) -> Result<Vec<Vec<Value>>>;
 
 /// What a call is told as it runs.
 #[derive(Default)]
 pub struct CallContext<'a> {
-    /// Its statement's cancellation, if a statement runs it: an error once
-    /// it is canceled.
+    /// Its statement's cancellation, if a statement runs it. It gives an
+    /// error once the statement is canceled.
     pub interrupt: Option<&'a dyn Fn() -> Result<()>>,
     /// What runs SQL the program asks for, if it may.
     pub sql: Option<SqlRunner<'a>>,
 }
 
-/// A call: the kind and operation, the object, and its payload.
+/// A call, with the kind and operation, the object, and its payload.
 #[derive(Debug, Clone)]
 pub struct Request<'a> {
     /// The object's kind's code.
@@ -76,7 +75,7 @@ pub struct PoolInfo {
     pub stopped: u64,
     /// Calls made.
     pub calls: u64,
-    /// Calls that failed but by the program's own ERROR.
+    /// Calls that failed other than by the program's own ERROR.
     pub failed: u64,
 }
 
@@ -120,7 +119,7 @@ impl std::fmt::Debug for Pool {
 
 impl Pool {
     /// The pool of the extension `extension`, in `directory`, its program
-    /// `executable` there, serving the kinds `kinds`: no process started.
+    /// `executable` there, serving the kinds `kinds`. It starts no process.
     pub fn new(
         extension: &str,
         (directory, executable): (PathBuf, PathBuf),
@@ -163,11 +162,11 @@ impl Pool {
         self
     }
 
-    /// The statistics `asked` of a program as a call runs: a call that
-    /// runs SQL, a procedure's or a table function's, by its user's
-    /// privileges, checked by a query of what they are of that reads no
-    /// row; another, of a kind that runs as the server, by the server's
-    /// (RULES.md D173).
+    /// The statistics `asked` of a program as a call runs (RULES.md D279).
+    /// A call that runs SQL, a procedure's or a table function's, gets
+    /// them by its user's privileges. These are checked by a query of what
+    /// the statistics are of, which reads no row. Another call, of a kind
+    /// that runs as the server, gets them by the server's.
     fn statistics(&self, asked: &Asked, cx: &mut CallContext<'_>) -> Result<Vec<u8>> {
         let answer = self.statistician.as_ref().ok_or_else(|| violation("statistics are asked of a host that gives none"))?;
         let told = answer(asked)?;
@@ -223,28 +222,30 @@ impl Pool {
     ///
     /// # Errors
     ///
-    /// The program's own error; or SQLSTATE 38T01-38T05, or the
+    /// The program's own error, SQLSTATE 38T01 to 38T05, or the
     /// statement's cancellation (`Lease::call`).
     pub fn call(self: &Arc<Self>, request: &Request<'_>, cx: &mut CallContext<'_>) -> Result<Vec<u8>> {
         self.lease()?.call(request, cx)
     }
 
-    /// A process of its own, kept until the lease is dropped: for an
+    /// A process of its own, kept until the lease is dropped. It serves an
     /// exchange or a handle a program keeps between calls.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 38T05 if none can be started; 38T02 if none is free within
-    /// PLUGINS.CALL_TIMEOUT_MS.
+    /// SQLSTATE 38T05 if none can be started, and 38T02 if none is free
+    /// within PLUGINS.CALL_TIMEOUT_MS. SQLCODE -910 if a thread panicked
+    /// while it held the pool's processes.
     pub fn lease(self: &Arc<Self>) -> Result<Lease> {
         let deadline = self.limits.timeout().and_then(|t| Instant::now().checked_add(t));
-        let mut idle = lock_builtin(&self.idle);
+        let mut idle = lock(&self.idle)?;
         loop {
             if let Some(mut process) = idle.processes.pop() {
                 if !process.exited() {
                     return Ok(Lease { pool: Arc::clone(self), process: Some(process) });
                 }
-                // Ended as it waited: let go, stopped as it drops.
+                // It ended as it waited, so it is let go and stopped as it
+                // drops.
                 idle.running = idle.running.saturating_sub(1);
                 self.stopped.fetch_add(1, Ordering::Relaxed);
                 continue;
@@ -258,7 +259,7 @@ impl Pool {
             if wait.is_zero() {
                 return Err(timed_out(self.limits.timeout_ms()));
             }
-            idle = self.freed.wait_timeout(idle, wait).map_or_else(|e| e.into_inner().0, |(guard, _)| guard);
+            idle = self.freed.wait_timeout(idle, wait).map_err(poisoned)?.0;
         }
     }
 
@@ -277,7 +278,7 @@ impl Pool {
         }
     }
 
-    /// How to start its program now: its directory allowed by
+    /// How to start its program now. Its directory must be allowed by
     /// PLUGINS.DIRECTORIES as it is now (RULES.md D173), unless the host
     /// named it.
     fn spawned(&self) -> Result<Spawn> {
@@ -292,7 +293,7 @@ impl Pool {
         Ok(Spawn { program, directory, ..self.spawn.clone() })
     }
 
-    /// `process` given back, if it may serve again; else its place freed.
+    /// `process` given back if it may serve again, or else its place freed.
     fn release(&self, process: Option<Process>) {
         let mut idle = lock_builtin(&self.idle);
         match process {
@@ -315,8 +316,8 @@ impl Drop for Pool {
     }
 }
 
-/// A process leased from a pool: given back as it is dropped, unless a
-/// call failed it.
+/// A process leased from a pool. It is given back as the lease is
+/// dropped, unless a call failed it.
 pub struct Lease {
     pool: Arc<Pool>,
     process: Option<Process>,
@@ -333,10 +334,10 @@ impl Lease {
     ///
     /// # Errors
     ///
-    /// The program's ERROR, its SQLSTATE kept as `errors::raised` says;
+    /// The program's ERROR, its SQLSTATE kept as `errors::raised` says.
     /// SQLSTATE 38T01 if the process ended or was stopped, 38T02 past
-    /// PLUGINS.CALL_TIMEOUT_MS, 38T03 of a message out of place, 38T04
-    /// past PLUGINS.MAX_CALL_BYTES; the statement's cancellation.
+    /// PLUGINS.CALL_TIMEOUT_MS, 38T03 of a message out of place, and 38T04
+    /// past PLUGINS.MAX_CALL_BYTES. The statement's cancellation.
     pub fn call(&mut self, request: &Request<'_>, cx: &mut CallContext<'_>) -> Result<Vec<u8>> {
         let pool = Arc::clone(&self.pool);
         pool.calls.fetch_add(1, Ordering::Relaxed);
@@ -401,8 +402,8 @@ impl Lease {
         }
     }
 
-    /// What `message`, received as call `call` of `object` runs, gives:
-    /// its answer, if it is one.
+    /// The answer `message` gives, if it is one. It was received as call
+    /// `call` of `object` runs.
     fn answered(
         &mut self,
         call: u64,
@@ -449,8 +450,8 @@ impl Lease {
         }
     }
 
-    /// Call `call` given up for `e`: CANCEL sent, and the program given
-    /// PLUGINS.CANCEL_GRACE_MS to answer it, else stopped.
+    /// Call `call` given up for `e`. CANCEL is sent, and the program is
+    /// given PLUGINS.CANCEL_GRACE_MS to answer it, or else stopped.
     fn cancelled(&mut self, call: u64, e: SqlError) -> Failure {
         let grace = self.pool.limits.grace();
         let until = Instant::now().checked_add(grace);
@@ -492,12 +493,11 @@ fn message_call(message: &Message) -> Option<u64> {
 
 /// The SQLSTATE of `e`, as ERROR carries it.
 fn sql_state(e: &SqlError) -> String {
-    let state = e.sqlstate();
-    if state.as_str().len() == SQL_FAILED.len() { state.as_str().to_owned() } else { SQL_FAILED.to_owned() }
+    e.sqlstate().as_str().to_owned()
 }
 
-/// How a call failed: by the program's own ERROR, its process kept; or
-/// otherwise.
+/// How a call failed. It failed by the program's own ERROR, its process
+/// kept, or otherwise.
 enum Failure {
     Own(SqlError),
     Runtime(SqlError),
