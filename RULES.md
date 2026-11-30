@@ -31290,8 +31290,13 @@ rule and message.
 
 A side with nothing to send sends an empty frame each heartbeat, and a
 side that hears nothing for a view timeout gives the link up as lost,
-as a backup gives up a primary. So a member partitioned away is found
-lost within the time the group takes to find it. Unit tests check that
+as a backup gives up a primary. A connection the member does not answer
+within a view timeout, as one cut off may take it and say nothing, is
+lost too. So a member partitioned away is found lost within the time the
+group takes to find it. A node stopping ends its parts' links and waits,
+up to a view timeout, for the parts it serves to end and their reads to
+roll back, as its database closes only with no transaction open
+(`replication/parts.rs`). Unit tests check that
 every message reads back as written and that a malformed one is
 refused (SQLCODE -919).
 
