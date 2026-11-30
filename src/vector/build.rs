@@ -1,5 +1,5 @@
 //! \[EXTENSION\] A vector held as `f64`s while it is made or converted,
-//! and its encoding into the canonical image (design document §4.1,
+//! and its encoding into the canonical image (vector_standard §4.1,
 //! §4.2). Each element is checked against its format (R3.9, §3.2). Sparse
 //! dimensions ascend and zeros are dropped (R4.1). The norm is computed.
 

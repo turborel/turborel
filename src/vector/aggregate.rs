@@ -1,8 +1,8 @@
-//! \[EXTENSION\] VECTOR's set functions (design document §6.5, §7.1).
+//! \[EXTENSION\] VECTOR's set functions (vector_standard §6.5, §7.1).
 //! They are the element-wise VECTOR_SUM and VECTOR_AVG, for centroids,
 //! VECTOR_MIN and VECTOR_MAX, and VECTOR_QUANTIZE_PARAMS. That last gives
 //! an array of the scale and zero point that map the values' range onto
-//! INT8's. The design document's
+//! INT8's. vector_standard's
 //! `SUM(v)` and `AVG(v)` are the binder's to turn into VECTOR_SUM and
 //! VECTOR_AVG for a vector argument.
 //!

@@ -1,4 +1,4 @@
-//! \[EXTENSION\] INDEX_ACCURACY_REPORT, of the vector design document
+//! \[EXTENSION\] INDEX_ACCURACY_REPORT, of vector_standard
 //! §10.6, measures an approximate index's recall against exact search.
 //! Each sample query vector is searched both ways for its `k` nearest rows
 //! by the index's metric, as FETCH APPROX and FETCH EXACT search, and the
@@ -94,7 +94,7 @@ fn keys(mut cursor: Cursor) -> Result<Vec<String>> {
 mod tests {
     use super::AccuracyReport;
 
-    /// Verifies: [EXTENSION] vector design document §10.6. A regression
+    /// Verifies: [EXTENSION] vector_standard §10.6. A regression
     /// test. A recall of counts past `u32::MAX` is their share. It was 0
     /// before.
     #[test]

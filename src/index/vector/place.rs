@@ -110,7 +110,7 @@ impl<E: Engine> Place<E> {
     /// column's format. Of a column declared `normalized` it is the metric
     /// it orders as there (`MetricProperties::normalized_as`, `options.rs`).
     /// Of a graph index (`graph`) it is SYMMETRIC and NON_NEGATIVE (the
-    /// vector design document R8.2).
+    /// vector_standard R8.2).
     ///
     /// # Errors
     ///

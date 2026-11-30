@@ -1,4 +1,4 @@
-//! \[EXTENSION\] SQ8, scalar quantization (design document §7.2). Each
+//! \[EXTENSION\] SQ8, scalar quantization (vector_standard §7.2). Each
 //! dimension's range in the sample, from its least to its greatest value,
 //! is cut into 255 even steps. So a code is a byte a dimension, a quarter
 //! of FLOAT32. A value outside the range is clamped to it.

@@ -152,6 +152,18 @@ pub enum Conjunct {
         /// The constant's octets.
         octets: Vec<u8>,
     },
+    /// [X3.135-1986 §5.11] (RULES.md D1461) `left <op> right`, a
+    /// comparison of two columns of the table, as the filter compares
+    /// them. It is true of no row where either is null, and true of a row
+    /// whose values do not compare, which the filter judges.
+    Paired {
+        /// The column before the operator.
+        left: usize,
+        /// The comparison operator.
+        op: CompOp,
+        /// The column after it.
+        right: usize,
+    },
     /// [X3.135-1986 §5.14] (RULES.md D1251) `column LIKE pattern` or
     /// `column NOT LIKE pattern`, of a constant pattern of no `_`. A
     /// column store's scan judges it of a VARCHAR column's texts in place,
@@ -179,6 +191,7 @@ impl Conjunct {
             | Conjunct::Among { column, .. }
             | Conjunct::Unpadded { column, .. }
             | Conjunct::Like { column, .. } => vec![*column],
+            Conjunct::Paired { left, right, .. } => vec![*left, *right],
             Conjunct::Any(each) => {
                 let mut columns: Vec<usize> = each.iter().flat_map(Conjunct::columns).collect();
                 columns.sort_unstable();
@@ -207,6 +220,7 @@ impl Conjunct {
             // Each conjunct reads the same one column, so each takes the same key.
             Conjunct::Any(each) => each.iter().any(|c| c.matches_key(key)),
             Conjunct::Dynamic { .. } | Conjunct::Spans { .. } | Conjunct::Among { .. } => true,
+            Conjunct::Paired { op, .. } => paired_keeps(*op, key),
             Conjunct::Unpadded { op, octets, .. } => key
                 .first()
                 .and_then(|v| if let Value::Char(s) = v { Some(s.as_bytes().cmp(octets)) } else { None })
@@ -238,6 +252,10 @@ impl Conjunct {
             Conjunct::Dynamic { column, threshold } => threshold.may_match(bounds.get(*column).and_then(Option::as_ref)),
             Conjunct::Spans { column, spans } => meets(spans, bounds.get(*column).and_then(Option::as_ref)),
             Conjunct::Unpadded { column, op, octets } => unpadded_within(*op, bounds.get(*column).and_then(Option::as_ref), octets),
+            Conjunct::Paired { left, op, right } => {
+                let range = |c: &usize| bounds.get(*c).and_then(Option::as_ref);
+                range(left).zip(range(right)).is_some_and(|(l, r)| paired_within(*op, l, r))
+            }
         }
     }
 }
@@ -255,7 +273,8 @@ impl Conjunct {
             Conjunct::Dynamic { threshold, .. } => threshold.may_match(range),
             Conjunct::Spans { spans, .. } => meets(spans, range),
             Conjunct::Unpadded { op, octets, .. } => unpadded_within(*op, range, octets),
-            Conjunct::Like { .. } | Conjunct::Among { .. } => true,
+            // A comparison of two columns is told one column's range alone.
+            Conjunct::Like { .. } | Conjunct::Among { .. } | Conjunct::Paired { .. } => true,
             Conjunct::Condition(c) => {
                 let Some(&column) = c.columns.first() else { return true };
                 let mut bounds = vec![None; column.saturating_add(1)];
@@ -334,6 +353,27 @@ fn meets(spans: &[(Value, Value)], range: Option<&(Value, Value)>) -> bool {
     let Some((least, greatest)) = range else { return false };
     let first = spans.partition_point(|(_, end)| compare(end, least) == Some(Ordering::Less));
     spans.get(first).is_some_and(|(start, _)| compare(start, greatest) != Some(Ordering::Greater))
+}
+
+/// Whether `key`, the values of a comparison of two columns, holds to `op`
+/// (`Conjunct::Paired`). It never does of a null, as the comparison is
+/// unknown [X3.135-1986 §5.11 GR1], and of values that do not compare it may.
+fn paired_keeps(op: CompOp, key: &[&Value]) -> bool {
+    let [a, b] = key else { return true };
+    !a.is_null() && !b.is_null() && compare(a, b).is_none_or(|o| op.holds(o))
+}
+
+/// Whether a value within `left` may compare by `op` with one within
+/// `right`, as some value of `left` may hold to the end of `right` the
+/// comparison is likeliest to hold of.
+fn paired_within(op: CompOp, left: &(Value, Value), right: &(Value, Value)) -> bool {
+    let (least, greatest) = right;
+    match op {
+        CompOp::Eq => within(CompOp::Le, left, greatest) && within(CompOp::Ge, left, least),
+        CompOp::Ne => within(CompOp::Ne, left, least) || within(CompOp::Ne, left, greatest),
+        CompOp::Lt | CompOp::Le => within(op, left, greatest),
+        CompOp::Gt | CompOp::Ge => within(op, left, least),
+    }
 }
 
 /// Whether a value from `least` to `greatest` may compare with `v` by `op`.
@@ -488,5 +528,27 @@ mod tests {
         }
         assert!(!told(CompOp::Eq, "b").may_match(std::slice::from_ref(&all_a)) && !told(CompOp::Eq, "b").may_match_range(all_a.as_ref()));
         assert!(!Conjunct::Unpadded { column: 0, op: CompOp::Eq, octets: vec![0xFF] }.may_match(std::slice::from_ref(&all_a)));
+    }
+
+    /// Verifies: [X3.135-1986 §5.11 GR1] (RULES.md D1461) a comparison of
+    /// two columns matches a row as the comparison holds, never one where
+    /// either is null; and rows within bounds may match it only if some
+    /// value of the one's range holds to some value of the other's.
+    #[test]
+    fn a_comparison_of_two_columns_matches_and_passes_over_by_both_ranges() {
+        let paired = |op: CompOp| Conjunct::Paired { left: 0, op, right: 1 };
+        assert!(paired(CompOp::Gt).matches_key(&[&n(2), &n(1)]) && !paired(CompOp::Gt).matches_key(&[&n(1), &n(1)]));
+        assert!(paired(CompOp::Le).matches_key(&[&n(1), &n(1)]) && !paired(CompOp::Ne).matches_key(&[&n(1), &Value::Null]));
+        assert_eq!(paired(CompOp::Eq).columns(), [0, 1]);
+        let range = |a: i128, b: i128| Some((n(a), n(b)));
+        let low_high = [range(1, 5), range(5, 9)];
+        for op in [CompOp::Lt, CompOp::Le, CompOp::Eq, CompOp::Ne, CompOp::Ge] {
+            assert!(paired(op).may_match(&low_high), "{op:?}");
+        }
+        assert!(!paired(CompOp::Gt).may_match(&low_high), "below or at the other's least");
+        let apart = [range(1, 4), range(5, 9)];
+        assert!(!paired(CompOp::Eq).may_match(&apart) && !paired(CompOp::Ge).may_match(&apart) && paired(CompOp::Lt).may_match(&apart));
+        assert!(!paired(CompOp::Ne).may_match(&[range(3, 3), range(3, 3)]) && !paired(CompOp::Lt).may_match(&[None, range(1, 2)]));
+        assert!(paired(CompOp::Lt).may_match_range(None), "one column's range alone says nothing");
     }
 }

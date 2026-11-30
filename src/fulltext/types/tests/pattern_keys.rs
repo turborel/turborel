@@ -4,7 +4,7 @@
 use super::*;
 use crate::value::types::Descriptor;
 
-/// Verifies: [DESIGN] RULES.md D15, an FT_Pattern value as an index key.
+/// Verifies: [DESIGN] RULES.md D53, D87, an FT_Pattern value as an index key.
 /// Its key reads back to an equal value, keys order as the values do, a
 /// value is its own anchor, and a value of another type is refused, as a
 /// key and as a record (SQLCODE -910). A key of no FT_Pattern payload is

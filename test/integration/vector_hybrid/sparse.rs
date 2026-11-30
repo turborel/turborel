@@ -1,4 +1,4 @@
-//! The inverted index of a SPARSE column (the vector design document
+//! The inverted index of a SPARSE column (vector_standard
 //! §10.3) as an approximate index (R13.1). FETCH APPROX of a DOT distance
 //! reads it, its candidates re-ranked by the exact distance; a filter and
 //! another metric.

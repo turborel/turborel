@@ -65,9 +65,9 @@ impl AggregateFunction for Extreme {
         if self.max { kw::MAX } else { kw::MIN }
     }
     fn result_type(&self, arg: Option<DataType>) -> Result<DataType> {
-        // [X3.135-1986 §5.8 F] Only COUNT has the form (*). The extension
+        // [X3.135-1986 §5.8 Format] Only COUNT has the form (*). The extension
         // call syntax always passes an argument too.
-        arg.ok_or_else(|| SqlError::new(Code::SyntaxRule, format!("[X3.135-1986 §5.8 F] {} takes an argument", self.name())))
+        arg.ok_or_else(|| SqlError::new(Code::SyntaxRule, format!("[X3.135-1986 §5.8 Format] {} takes an argument", self.name())))
     }
     fn accumulator(&self, result: DataType) -> Box<dyn Accumulator> {
         ExtremeAcc::of(self.max, Value::Null, &result)
@@ -192,7 +192,7 @@ impl AggregateFunction for CollatedExtreme {
         if self.max { kw::MAX } else { kw::MIN }
     }
     fn result_type(&self, arg: Option<DataType>) -> Result<DataType> {
-        arg.ok_or_else(|| SqlError::new(Code::SyntaxRule, format!("[X3.135-1986 §5.8 F] {} takes an argument", self.name())))
+        arg.ok_or_else(|| SqlError::new(Code::SyntaxRule, format!("[X3.135-1986 §5.8 Format] {} takes an argument", self.name())))
     }
     fn accumulator(&self, _: DataType) -> Box<dyn Accumulator> {
         Box::new(CollatedAcc { best: None, max: self.max, octets: self.collation.is_octets(), collation: self.collation.clone() })

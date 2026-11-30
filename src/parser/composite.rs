@@ -386,7 +386,7 @@ impl Parser {
         }
         let correlation = self
             .correlation()?
-            .ok_or_else(|| self.syntax("[ISO/IEC 9075-2:2023 §7.6 F] a <collection derived table> has a correlation name"))?;
+            .ok_or_else(|| self.syntax("[ISO/IEC 9075-2:2023 §7.6 Format] a <collection derived table> has a correlation name"))?;
         let columns = self.derived_columns()?;
         Ok(TableReference::Unnest(UnnestTable { collections, ordinality, correlation, columns, at }))
     }

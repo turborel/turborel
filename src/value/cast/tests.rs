@@ -1,6 +1,6 @@
 //! Unit tests of the literals a cast reads and writes. They are read
 //! where they lie and checked against a reading that makes text of their
-//! digits (RULES.md R-TEST-1, D1148).
+//! digits [ISO/IEC 9075:1992 §6.10 GR3b, GR4b] (RULES.md R-TEST-1).
 
 use super::*;
 
@@ -187,7 +187,7 @@ fn generated() -> Vec<String> {
     texts
 }
 
-/// Verifies: [DESIGN] (RULES.md D1148) a `<signed numeric literal>`
+/// Verifies: [ISO/IEC 9075:1992 §6.10 GR3b, GR4b] [DESIGN] a `<signed numeric literal>`
 /// read where it lies, with no text made of its digits, reads as the
 /// reading that made text of them did. It gives the same parts, digits
 /// gathered for DECFLOAT, and the same value, exact or approximate, to

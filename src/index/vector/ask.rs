@@ -1,5 +1,5 @@
 //! \[EXTENSION\] What an approximate search asks of an engine, from the
-//! query's `Approximation` (the vector design document §9.2, R9.3, R9.4,
+//! query's `Approximation` (vector_standard §9.2, R9.3, R9.4,
 //! R13.2). It asks the rows wanted, the candidate list of a graph
 //! (DiskANN's L, HNSW's ef), DiskANN's beam width, IVF's probes, and a
 //! radius.

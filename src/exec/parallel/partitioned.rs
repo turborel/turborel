@@ -22,7 +22,7 @@ mod merged;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use super::charged::{Taken, Tally, charged_rows};
+use super::charged::{Taken, Tally, gather_rows};
 use super::pipeline::Pipeline;
 use super::probe::{PARTS, part_of};
 use super::rows::morsel_rows;
@@ -50,6 +50,15 @@ type Keying = Box<dyn Fn(&Row) -> Option<Row> + Send + Sync>;
 /// A morsel's rows by partition, and the width of its rows before a
 /// place, if it has one.
 type MorselParts = (Vec<Vec<Row>>, Option<usize>);
+
+/// \[DESIGN\] (RULES.md D1463) What a thread made of a morsel: its rows
+/// by partition, with the bytes they hold of the grant, or, past the
+/// grant, the rows it gathered, charged no more, and the rest of the
+/// morsel's read, for the statement's thread to read on.
+enum Split {
+    Whole(MorselParts, usize),
+    Past(Vec<Row>, RowIter),
+}
 
 /// [ISO/IEC 9075-2:2023 §7.15] The rows of the window `plan`, over a sort
 /// of a stream by its partitioning, each partition's window functions run
@@ -139,10 +148,11 @@ fn space(db: &State, share: usize) -> ListSpace {
 /// first, each followed by its place among the stream's rows if
 /// `numbered`, and the width of its rows before it, if it has one. They are held
 /// in `bytes` of `limit`'s grant, operands it builds within it, each
-/// morsel's rows charged to it as they are split, and a morsel that
-/// outgrows it read again by the statement's thread, each row put in its
-/// partition's list as it is read (RULES.md D1150). It gives way if a
-/// table cannot be split.
+/// morsel's rows charged to it as they are split. Of a morsel that
+/// outgrows it, the rows its thread gathered and then the rest of its
+/// read are read on by the statement's thread, each row put in its
+/// partition's list as it is read, so no morsel is read twice (RULES.md
+/// D1150, D1463). It gives way if a table cannot be split.
 fn split(
     input: &Plan,
     (db, tx, degree): (&Db, TxId, usize),
@@ -151,7 +161,7 @@ fn split(
 ) -> Result<Held<(Parts, Option<usize>)>> {
     let Held::Kept(pipeline) = Pipeline::of(input, (db, tx), limit)? else { return Ok(Held::GaveWay) };
     let (pipeline, db_for, within) = (Arc::new(pipeline), db.clone(), limit.clone());
-    let (count, read) = (pipeline.count(), Arc::clone(&pipeline));
+    let count = pipeline.count();
     let how: Arc<Splitting> = Arc::new(Splitting { key: Box::new(key), seed: db.functions.seed().clone(), numbered });
     let making = Arc::clone(&how);
     let work = Box::new(move |m: usize| morsel_parts(&pipeline, m, (&db_for, tx), &making, &within));
@@ -159,14 +169,12 @@ fn split(
     let mut held: Parts = (0..PARTS).map(|_| HeldRows::new(space(db, share))).collect();
     let mut width = None;
     for (m, made) in Morsels::start(db, tx, (count, degree), work).enumerate() {
-        let Taken::Whole((parts, w), charged) = made? else {
-            for (place, row) in (0_i128..).zip(morsel_rows(&read, m, Runner::new(db, tx))?) {
-                let row = row?;
-                width = width.or(Some(row.len()));
-                let (p, row) = how.placed(row, (m, place));
-                held.get_mut(p).ok_or_else(|| broken("a partition of a parallel query is missing"))?.push(row)?;
+        let ((parts, w), charged) = match made? {
+            Split::Whole(parts, charged) => (parts, charged),
+            Split::Past(gathered, rest) => {
+                read_on(&mut held, gathered.into_iter().map(Ok).chain(rest), (&how, m), &mut width)?;
+                continue;
             }
-            continue;
         };
         width = width.or(w);
         for (list, rows) in held.iter_mut().zip(parts) {
@@ -200,24 +208,51 @@ impl Splitting {
     }
 }
 
+/// Puts each row of `rows`, morsel `m`'s from its first, in its
+/// partition's list of `held` as `how` says, noting its width in `width`.
+///
+/// # Errors
+///
+/// As reading a row or a list spilling fails.
+fn read_on(
+    held: &mut Parts,
+    rows: impl Iterator<Item = Result<Row>>,
+    (how, m): (&Splitting, usize),
+    width: &mut Option<usize>,
+) -> Result<()> {
+    for (place, row) in (0_i128..).zip(rows) {
+        let row = row?;
+        *width = width.or(Some(row.len()));
+        let (p, row) = how.placed(row, (m, place));
+        held.get_mut(p).ok_or_else(|| broken("a partition of a parallel query is missing"))?.push(row)?;
+    }
+    Ok(())
+}
+
 /// The rows of morsel `m` of `pipeline`, split into partitions as `how`
-/// says, charged to `limit` as they are, and the width of its rows before
-/// a place, if it has one. It is nothing if they outgrow the grant.
+/// says, charged to `limit` as they are gathered, and the width of its
+/// rows before a place, if it has one; or, once they outgrow the grant,
+/// the rows gathered and the rest of the morsel's read.
 ///
 /// # Errors
 ///
 /// As reading the morsel fails.
-fn morsel_parts(pipeline: &Arc<Pipeline>, m: usize, (db, tx): (&Db, TxId), how: &Splitting, limit: &Limit) -> Result<Taken<MorselParts>> {
+fn morsel_parts(pipeline: &Arc<Pipeline>, m: usize, (db, tx): (&Db, TxId), how: &Splitting, limit: &Limit) -> Result<Split> {
     let tally = Tally::of(limit);
+    let (rows, rest) = gather_rows(morsel_rows(pipeline, m, Runner::new(db, tx))?, &tally)?;
+    // Past the grant, what it was charged is given back.
+    let charged = match tally.taken(()) {
+        Taken::Whole((), charged) => charged,
+        Taken::Past => return Ok(Split::Past(rows, rest)),
+    };
     let mut parts: Vec<Vec<Row>> = (0..PARTS).map(|_| Vec::new()).collect();
     let mut width = None;
-    for (place, row) in (0_i128..).zip(charged_rows(morsel_rows(pipeline, m, Runner::new(db, tx))?, &tally)) {
-        let row = row?;
+    for (place, row) in (0_i128..).zip(rows) {
         width = width.or(Some(row.len()));
         let (p, row) = how.placed(row, (m, place));
         parts.get_mut(p).ok_or_else(|| broken("a partition of a parallel query is missing"))?.push(row);
     }
-    Ok(tally.taken((parts, width)))
+    Ok(Split::Whole((parts, width), charged))
 }
 
 /// Runs the plan `each` makes of each partition's rows on a thread of up to

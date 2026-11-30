@@ -167,7 +167,7 @@ fn a_view_reading_the_instant_is_resolved_at_each_insert() {
     assert_eq!(rows(&x, "SELECT K FROM E ORDER BY K").unwrap(), ["1", "3"]);
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §11.21 GR2, Note 561, §11.60]; [DESIGN]
+/// Verifies: [ISO/IEC 9075-2:2023 §11.11 GR2, Note 561, §11.60]; [DESIGN]
 /// RULES.md D45. MC/DC of whether an INSERT's table is kept, by `keeping`
 /// none and `Params::sees_whole`. An INSERT run directly, both true, sees
 /// the column added. One of a procedure's body or of a triggered action,

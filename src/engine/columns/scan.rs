@@ -187,6 +187,7 @@ fn kept_of(group: &Group, condition: &Conjunct, (column, mut bounds): (usize, Ve
         | Conjunct::Spans { .. }
         | Conjunct::Among { .. }
         | Conjunct::Unpadded { .. }
+        | Conjunct::Paired { .. }
         | Conjunct::Like { .. } => {
             if alone {
                 return condition.may_match_range(part.bounds.as_ref());

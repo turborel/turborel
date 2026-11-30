@@ -58,7 +58,7 @@ impl Driver {
             while let Some(effect) = core.pending.pop_front() {
                 match effect {
                     Effect::Answer(from, frame) => answers.push((from, frame)),
-                    other @ (Effect::Deliver(_) | Effect::Serve(_) | Effect::Stop | Effect::Install | Effect::Retire) => {
+                    other @ (Effect::Deliver(_) | Effect::Serve(_) | Effect::Stop | Effect::Restart | Effect::Install | Effect::Retire) => {
                         kept.push_back(other);
                     }
                 }

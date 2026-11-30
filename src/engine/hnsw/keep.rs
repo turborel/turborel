@@ -1,6 +1,6 @@
 //! \[DESIGN\] Keeping an HNSW index. This writes its image (`save`), loads
 //! it in bulk, maintains it, and frees its pages when it is dropped.
-//! Maintenance follows the vector design document's §10.6 and R10.10.
+//! Maintenance follows vector_standard's §10.6 and R10.10.
 //! Tombstones are repaired and dropped once they exceed a fifth of the
 //! nodes. A quantizer is trained once enough rows are in. A long change
 //! log is folded into a new image.
@@ -33,7 +33,7 @@ const LOG_LEAST: u64 = 4_096;
 /// image, as replaying it would cost more than reading them.
 const LOG_SHARE: u64 = 4;
 /// \[DESIGN\] The most vectors a codec is trained on, the default sample of
-/// the vector design document's R7.2.
+/// vector_standard's R7.2.
 pub const SAMPLE_MOST: usize = 100_000;
 
 impl Hnsw {

@@ -8,9 +8,10 @@
 //!
 //! \[DESIGN\] Each plan node becomes an iterator over rows (the
 //! iterator model). Rows are pulled one at a time from the top. An
-//! aggregation, projection, sort, EXCEPT or INTERSECT of tables' scans
-//! reads them a batch at a time where it can (`exec/batch.rs`,
-//! EXECUTOR.BATCHES). Operators that must hold rows (sorts, grouping,
+//! aggregation, DISTINCT, projection, sort, top-N sort (`sort/top.rs`),
+//! EXCEPT or INTERSECT of tables' scans reads them a batch at a time where
+//! it can, and so does a phase of predicate transfer (`batch/transfer.rs`)
+//! (`exec/batch.rs`, EXECUTOR.BATCHES). Operators that must hold rows (sorts, grouping,
 //! DISTINCT, joins and products, EXCEPT and INTERSECT, subqueries' rows)
 //! hold up to their work grants of them in memory and spill the rest
 //! (`exec/work.rs`, RULES.md D38). So do the rows a statement holds past

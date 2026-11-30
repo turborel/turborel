@@ -1,8 +1,11 @@
 //! \[DESIGN\] What transactions write to the database's log (RULES.md D25).
-//! Each row change is written as it is made, with its images. A failed
-//! statement's changes are marked undone. The transaction's end is written
-//! too. A transaction commits when its commit record is durable, as `sync`
-//! of it returns. Definitions changed outside the transactions of sessions
+//! Each row change is encoded as it is made, with its images, and held
+//! until the transaction commits, when its records and its commit record
+//! are written together (`txn/pending.rs`, D470), or until a checkpoint
+//! writes an open transaction's records first. A failed statement's
+//! changes are marked undone. The transaction's end is written too. A
+//! transaction commits when its commit record is durable, as `sync` of it
+//! returns. Definitions changed outside the transactions of sessions
 //! (settings, users, schemas, indexes) are logged and synced before they
 //! are published.
 //!
@@ -142,6 +145,19 @@ impl Transactions {
     /// As `sync`.
     pub(super) fn sync_reaching(&self, log: &dyn Log, lsn: Lsn) -> Result<Lsn> {
         self.taking_changes()?;
+        self.sync_appended(log, lsn)
+    }
+
+    /// \[EXTENSION\] As `sync_reaching`, of the record at `lsn` appended
+    /// while the database took changes, whatever holds them since. A
+    /// reconfiguration's record is the last of its group's epoch, and the
+    /// database is deposed once the group commits it, which may be before
+    /// this sync begins (RULES.md D57).
+    ///
+    /// # Errors
+    ///
+    /// The log's.
+    pub(crate) fn sync_appended(&self, log: &dyn Log, lsn: Lsn) -> Result<Lsn> {
         let reached = log.sync_reached(lsn).inspect_err(|e| self.stop_changes(&sync_failed(e)))?;
         // Every record before `reached` is durable, the unsynced commits
         // among them too (RULES.md D410).

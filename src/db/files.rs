@@ -5,7 +5,7 @@
 //! ```text
 //! catalog.0, .1      the catalog file (`db/catalog_file.rs`)
 //! data               the pager file of the row and column stores' tables
-//!                    and the B-link and hash indexes, shadowed
+//!                    and of every index method's pages, shadowed
 //!                    (`disk/shadow.rs`)
 //! data.shadow0, 1    what was written to it since the last checkpoint
 //! log/               the log (`log/file.rs`)

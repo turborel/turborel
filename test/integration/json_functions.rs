@@ -244,7 +244,7 @@ fn refusals_10_14() {
         ("VALUES JSON_VALUE('1', 'lax $A' PASSING '1' FORMAT JSON ENCODING UTF32 AS A)", broke(-103, "42000", "§10.12 SR8")),
         ("VALUES JSON_VALUE('1', 'lax $' RETURNING INTEGER DEFAULT DATE '2024-01-01' ON EMPTY)", cast_rule.clone()),
         ("VALUES JSON_VALUE('1', 'lax $' RETURNING DATE DEFAULT 1 ON ERROR)", cast_rule),
-        ("VALUES JSON_VALUE('1', '$')", broke(-102, "42000", "§9.46 F")),
+        ("VALUES JSON_VALUE('1', '$')", broke(-102, "42000", "§9.46 Format")),
         ("VALUES JSON_VALUE('1', 'lax @')", broke(-103, "42000", "§9.46 SR5")),
     ];
     for (sql, refusal) in cases {

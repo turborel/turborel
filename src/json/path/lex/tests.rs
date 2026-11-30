@@ -71,7 +71,7 @@ fn white_space_and_line_terminators_separate_tokens() {
     assert_eq!(tokens(" lax  $ "), ["id:lax", "id:$"]);
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §9.45 F, SR2c, SR2e] each
+/// Verifies: [ISO/IEC 9075-2:2023 §9.45 Format, SR2c, SR2e] each
 /// `<SQL/JSON special symbol>` is a token, `@` among them, `<>` and `!=`
 /// one token, and the longest is taken; a character no token begins with,
 /// `=`, `&` or `|` alone among them, and a comment's start, is SQLCODE

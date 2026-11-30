@@ -123,7 +123,7 @@ fn hnsw_recall_at_10_of_clustered_data() {
 }
 
 /// Verifies: [EXTENSION] results come nearest first with their distances,
-/// ties by row (vector design document R9.5), a vector's own row first.
+/// ties by row (vector_standard R9.5), a vector's own row first.
 #[test]
 fn hnsw_results_are_ordered_and_measured() {
     let dims = 8;

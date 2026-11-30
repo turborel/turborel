@@ -1,6 +1,6 @@
 //! The SQL-86 set functions SUM and AVG [X3.135-1986 §5.8], their
 //! accumulators in `sum.rs`; and \[EXTENSION\] of a VECTOR argument, the
-//! element-wise VECTOR_SUM and VECTOR_AVG (the vector design document
+//! element-wise VECTOR_SUM and VECTOR_AVG (vector_standard
 //! §6.5, RULES.md D93), so `AVG(v)` gives a centroid.
 
 use super::columnar::{Columnar, Kind};

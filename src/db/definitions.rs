@@ -83,6 +83,9 @@ impl Session {
         let shaped = Self::shaped_model(st, statement, &schema)?;
         let text = shaped.as_deref().unwrap_or(text);
         self.refuse_declared(st, statement, (&object, &schema))?;
+        if let SchemaStatement::Grant(_) = statement {
+            self.grant_allowed(st, statement, &schema)?;
+        }
         st.acquire_name(tx, &object, LockMode::Exclusive)?;
         // The generated columns a REVOKE with CASCADE loses are dropped
         // first (`db/generated/named.rs`).
@@ -102,6 +105,23 @@ impl Session {
             self.revert_role_impacted(tx, statement)?;
             self.staged_statement(tx, statement, (text, object))
         })
+    }
+
+    /// [ISO/IEC 9075:1992 §11.36 AR1] That the GRANT `statement`, its
+    /// names in schema `schema`, is one the session may make of the
+    /// definitions `st`. It is checked before the grant locks what it names,
+    /// so a grant refused holds no lock of it. Under the lock it is made
+    /// again on the definitions then.
+    ///
+    /// # Errors
+    ///
+    /// As the grant's own on `st`.
+    fn grant_allowed(&self, st: &State, statement: &SchemaStatement, schema: &str) -> Result<()> {
+        let (auth, role) = (self.auth(), self.role.borrow().clone());
+        let mut probe = State::clone(st);
+        let defined = probe.define(((&auth, role.as_deref()), schema, self.now.get()), statement, (None, None, &mut Epochs::fresh()))?;
+        defined.made.iter().for_each(Made::discard);
+        Ok(())
     }
 
     /// `statement`, written `text`, staged with transaction `tx`'s changes

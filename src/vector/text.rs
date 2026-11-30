@@ -1,4 +1,4 @@
-//! \[EXTENSION\] A vector's text forms (design document §5.1). A dense
+//! \[EXTENSION\] A vector's text forms (vector_standard §5.1). A dense
 //! vector is a JSON array, `'[0.12, -0.5, 3.0E-2]'`, and a BINARY one has
 //! a byte (0 to 255) for each 8 dimensions. A sparse vector is
 //! `'[dims, [indexes], [values]]'` or the JSON object
@@ -11,7 +11,7 @@ use super::params::Shape;
 use super::{BITS_PER_BYTE, Element, Layout, VectorRef, bad_literal, float, half_bits, mismatch, out_of_range};
 use crate::error::Result;
 
-/// The JSON object's member names (design document §5.1).
+/// The JSON object's member names (vector_standard §5.1).
 const DIMS_KEY: &str = "dims";
 /// The member holding the indexes.
 const INDICES_KEY: &str = "indices";

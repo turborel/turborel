@@ -15,12 +15,12 @@
 //! CANCEL   6  call u64
 //! SHUTDOWN 7  (nothing)
 //! SQL      8  call u64 | mode u8 (0 run, 1 rows) | text str | values
-//! SQLDONE  9  call u64 | rows
+//! SQL_DONE 9  call u64 | rows
 //! SETTINGS 10 names (count u32, str each) | values: the settings' values
 //!             the next CALL runs with, sent before it when they changed
 //!             since the last the process was sent (RULES.md D282)
 //! STATISTICS      11  call u64 | asked (`payload/statistics.rs`)
-//! STATISTICSDONE  12  call u64 | table or index statistics, as asked
+//! STATISTICS_DONE 12  call u64 | table or index statistics, as asked
 //! ```
 //!
 //! Every integer is little-endian, as `bytes.rs` writes every other
@@ -52,13 +52,13 @@ pub const CANCEL: u8 = 6;
 pub const SHUTDOWN: u8 = 7;
 /// The type byte of SQL.
 pub const SQL: u8 = 8;
-/// The type byte of SQLDONE.
+/// The type byte of SQL_DONE.
 pub const SQL_DONE: u8 = 9;
 /// The type byte of SETTINGS.
 pub const SETTINGS: u8 = 10;
 /// The type byte of STATISTICS (RULES.md D279).
 pub const STATISTICS: u8 = 11;
-/// The type byte of STATISTICSDONE.
+/// The type byte of STATISTICS_DONE.
 pub const STATISTICS_DONE: u8 = 12;
 
 /// The bytes of a frame's length.
@@ -69,7 +69,7 @@ const SQLSTATE_BYTES: usize = 5;
 /// The capability of rows batched in one CALL.
 pub const BATCH: &str = "batch";
 /// The capability of SQL a procedure or table function runs through the
-/// host (SQL and SQLDONE).
+/// host (SQL and SQL_DONE).
 pub const SQL_CAPABILITY: &str = "sql";
 /// The capability of CANCEL read while a call runs.
 pub const CANCEL_CAPABILITY: &str = "cancel";
@@ -172,7 +172,7 @@ pub enum Message {
     /// SETTINGS, the values of the settings the next call runs with, each
     /// with its name.
     Settings(Vec<(String, Value)>),
-    /// SQLDONE, the rows of the SQL asked for.
+    /// SQL_DONE, the rows of the SQL asked for.
     SqlDone {
         /// The call.
         call: u64,
@@ -186,7 +186,7 @@ pub enum Message {
         /// What it asks the statistics of.
         asked: Asked,
     },
-    /// STATISTICSDONE, the statistics asked for, a table's or an index's
+    /// STATISTICS_DONE, the statistics asked for, a table's or an index's
     /// as `payload/statistics.rs` writes them.
     StatisticsDone {
         /// The call.

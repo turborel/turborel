@@ -85,6 +85,8 @@ pub const USAGE: &str = "usage: turborel [options]
       --batch ROWS       commit each ROWS rows imported (default 1000; 0 for all
                          at once)
       --skip-bad-rows    tell a row that fails, and import the rest
+      --jobs N           import each FILE over N connections at once, each a
+                         range of it (default 1)
       --connect-timeout SECONDS
                          wait at most SECONDS to connect and log in (default 30;
                          0 for no limit)

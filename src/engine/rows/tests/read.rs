@@ -1,5 +1,5 @@
 //! Unit tests of a read told to the row store without its rows
-//! (`TableStorage::read_by_conjunction`, RULES.md D1460).
+//! (`TableStorage::read_by_conjunction`, RULES.md D1465).
 
 use super::small_pool;
 use crate::engine::rows::{NO_TRANSACTION, RowTable, TableOptions};
@@ -16,7 +16,7 @@ fn row(n: i128) -> Vec<Value> {
     vec![Value::Exact(Decimal::new(n, 0))]
 }
 
-/// Verifies: [DESIGN] RULES.md D1460. A transaction told it reads the
+/// Verifies: [DESIGN] RULES.md D1465. A transaction told it reads the
 /// rows where the column is 5 reads no row, yet a row of 5 another
 /// transaction commits meanwhile makes it conflict at commit (SQLCODE
 /// -911), as a scan of those rows would. A row of 7 does not.

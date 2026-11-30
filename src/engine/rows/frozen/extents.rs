@@ -36,13 +36,14 @@ use crate::memory::Reservation;
 use crate::spill::WorkAreas;
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] The bytes past which a segment takes no more extents, 1 GiB.
-/// It is bounded below by the groups it should hold. A group of 65,536 rows
-/// of a wide table takes some 20 MB, so it holds about fifty. It is bounded
-/// above by the space a segment holds once most of its groups are gone,
-/// because a segment is given back only whole, when no group names it. At
-/// this size a table of a billion rows of 300 bytes is a few hundred files.
-/// A checkpoint syncs one segment a stream that wrote since, whatever the
+/// \[DESIGN\] The bytes past which a segment takes no more extents, 1 GiB
+/// (RULES.md D1146). It trades the files a large table takes against the
+/// space its dropped groups hold. A group holds at most
+/// COLUMNSTORE.GROUP_ROWS rows, 65,536 by default, so a segment of this
+/// size holds many groups even of a wide table, and a large table takes
+/// few files. A segment is given back only whole, once no group names it,
+/// so its size bounds the space a table's dropped groups can hold. A
+/// checkpoint syncs one segment a stream that wrote since, whatever the
 /// size.
 pub const SEGMENT_BYTES: u64 = 1 << 30;
 

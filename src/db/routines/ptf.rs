@@ -90,7 +90,7 @@ impl State {
     ///
     /// SQLCODE -103 if a column's type or a private parameter's type is
     /// a domain [SR16], its result columns' names are alike [SR10f], a private
-    /// parameter's default is not assignable to it [SR10e iii], a
+    /// parameter's default is not assignable to it [SR10e ii], a
     /// component procedure designator designates no one procedure [SR10h],
     /// or no PTF describe component procedure is written where it is
     /// needed [SR10m].
@@ -132,7 +132,7 @@ impl State {
         })
     }
 
-    /// [ISO/IEC 9075-2:2023 §11.60 SR10e iii] That the default `v` of a
+    /// [ISO/IEC 9075-2:2023 §11.60 SR10e ii] That the default `v` of a
     /// PTF private parameter of type `t` is store-assignable to it. It is
     /// bound with no table and no parameter.
     fn private_default(&self, v: &ValueExpression, t: &DataType, (schema, owner): (&str, &str)) -> Result<()> {
@@ -141,7 +141,7 @@ impl State {
         let (_, found) = bind_value(cx, v)?;
         if !assignable(t, &found) {
             return Err(broken(
-                "SR10e iii",
+                "SR10e ii",
                 &format!("a PTF private parameter's default of type {found} is not assignable to its type {t}"),
             ));
         }

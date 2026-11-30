@@ -4,7 +4,7 @@
 //! Its entries are counted (RULES.md D29). The engines count each
 //! (vector, row) pair, so a row's versions of one vector are one entry
 //! counted twice, and of two vectors, two. A null is not indexed (the
-//! vector design document R10.6), so inserting or removing one changes
+//! vector_standard R10.6), so inserting or removing one changes
 //! nothing. Writes go through the engines, each of which orders its
 //! changes so a failure leaves none (D19).
 //!

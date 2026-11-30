@@ -1,5 +1,5 @@
-//! \[DESIGN\] Seeded k-means for IVF's centroids. The vector design
-//! document's §10.4 asks for "centroids from k-means++ on a sample".
+//! \[DESIGN\] Seeded k-means for IVF's centroids.
+//! vector_standard §10.4 asks for "centroids from k-means++ on a sample".
 //! Seeding is k-means++ (Arthur and Vassilvitskii, "k-means++: The
 //! Advantages of Careful Seeding", SODA 2007). Lloyd's iterations follow.
 //! Each moves every point to its nearest centre by the index's metric, and

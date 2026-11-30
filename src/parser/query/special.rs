@@ -49,12 +49,12 @@ impl Parser {
     fn lateral_derived_table(&mut self) -> Result<TableReference> {
         self.advance();
         if !self.at_subquery() {
-            return Err(self.syntax("[ISO/IEC 9075-2:2023 §7.6 F] LATERAL is followed by a <table subquery>"));
+            return Err(self.syntax("[ISO/IEC 9075-2:2023 §7.6 Format] LATERAL is followed by a <table subquery>"));
         }
         let query = Box::new(self.subquery()?);
         let correlation = self
             .correlation()?
-            .ok_or_else(|| self.syntax("[ISO/IEC 9075-2:2023 §7.6 F] a <lateral derived table> has a correlation name"))?;
+            .ok_or_else(|| self.syntax("[ISO/IEC 9075-2:2023 §7.6 Format] a <lateral derived table> has a correlation name"))?;
         let columns = self.derived_columns()?;
         Ok(TableReference::Derived(DerivedTable { query, correlation, columns, lateral: true }))
     }

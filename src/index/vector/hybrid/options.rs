@@ -1,6 +1,6 @@
 //! \[EXTENSION\] A hybrid index's options (RULES.md D41) and locator, and
 //! the descriptors of its two parts. HYBRID.VECTOR_METHOD names the
-//! method of its vector part, HNSW by default (the vector design document
+//! method of its vector part, HNSW by default (vector_standard
 //! R10.2), or IVF, DISKANN or INVERTED. Each other option is a full-text
 //! or vector method's own, read by its part as that method reads it.
 

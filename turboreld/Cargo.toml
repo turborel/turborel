@@ -29,17 +29,10 @@ turborel-aes = { version = "0.0.0", path = "../aes" }
 rpassword = "=7.5.4"
 # The program's runtime and its signals (RULES.md D42).
 tokio = { version = "=1.54.1", default-features = false, features = ["rt-multi-thread", "macros", "signal"] }
-# Allocators an operator may build the program on, one feature each;
-# by default it allocates through jemalloc wherever jemalloc builds, and
-# through the system's elsewhere (RULES.md D765). The library crates never
-# set one.
-mimalloc = { version = "=0.1.52", optional = true }
-snmalloc-rs = { version = "=0.7.6", optional = true, default-features = false, features = ["build_cc"] }
-rpmalloc = { version = "=0.2.2", optional = true }
 
-# jemalloc, the program's allocator by default, built from the source
-# vendored in `jemalloc/` (RULES.md D765). Its build refuses Windows' MSVC
-# target, where the program keeps the system's.
+# jemalloc, the program's allocator, built from the source vendored in
+# `jemalloc/` (RULES.md D765). Its build refuses Windows' MSVC target,
+# where the program keeps the system's. The library crates never set one.
 [target.'cfg(not(target_env = "msvc"))'.dependencies]
 turborel-jemalloc = { version = "0.0.0", path = "../jemalloc", optional = true }
 
@@ -48,11 +41,6 @@ turborel-jemalloc = { version = "0.0.0", path = "../jemalloc", optional = true }
 # on the system's allocator.
 default = ["jemalloc"]
 jemalloc = ["dep:turborel-jemalloc"]
-# At most one of these, the program's global allocator in place of
-# jemalloc (RULES.md D765).
-mimalloc = ["dep:mimalloc"]
-snmalloc = ["dep:snmalloc-rs"]
-rpmalloc = ["dep:rpmalloc"]
 
 [dev-dependencies]
 turborel-client = { version = "0.0.0", path = "../client", features = ["tls", "scram"] }

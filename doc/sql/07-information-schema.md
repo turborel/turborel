@@ -758,7 +758,7 @@ gathered soon after. Until then each figure is NULL.
 | Column | |
 |---|---|
 | ROW_COUNT | the rows the last pass over the table found |
-| GATHERED | when that pass was made, or NULL if the database has not stamped one |
+| GATHERED | when that pass was made, by the maintenance, by ANALYZE or by the plan that first read a table opened, or NULL if the database has not stamped one |
 | NULL_FRACTION | the share of the rows whose value of the column is NULL |
 | DISTINCT_VALUES | the distinct values of the column but NULL, counted by an index whose key is the column alone where there is one |
 | AVERAGE_WIDTH | the bytes of a row read for the column; a row store reads whole rows, so of a row store table it is a row's |

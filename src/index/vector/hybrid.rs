@@ -1,5 +1,5 @@
-//! \[EXTENSION\] The hybrid index method, "hybrid", of the vector design
-//! document's §10.1 ("HYBRID: full-text index + vector index over the
+//! \[EXTENSION\] The hybrid index method, "hybrid", of
+//! vector_standard §10.1 ("HYBRID: full-text index + vector index over the
 //! same documents") and §11.1 (CREATE HYBRID VECTOR INDEX). It is an index
 //! of two columns, a document's text and its embedding, holding a full-text
 //! index of the text (RULES.md D86) and a vector index of the embedding,
@@ -51,8 +51,8 @@ use crate::vector::quantizer::Quantizers;
 
 /// The name of `HybridMethod`.
 pub const HYBRID_METHOD: &str = "hybrid";
-/// The key columns of an index of a text and its embedding, the vector
-/// design document's §11.1; one of a text alone has its first.
+/// The key columns of an index of a text and its embedding,
+/// vector_standard §11.1; one of a text alone has its first.
 const BOTH_PARTS: usize = 2;
 
 fn unsupported(detail: &str) -> SqlError {

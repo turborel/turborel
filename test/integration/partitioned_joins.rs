@@ -196,7 +196,7 @@ fn partitioned_joins_are_refused_7_10() {
     assert_eq!(rows(&a, named).unwrap(), ["9"]);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.10 F, §7.6] a
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.10 Format, §7.6] a
 /// partitioned operand may be a parenthesized joined table, partitioned by
 /// a column of any table in it, or a collection derived table that reads
 /// nothing before it. A view of a partitioned join gives its rows, and a

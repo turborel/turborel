@@ -1,7 +1,7 @@
 //! \[DESIGN\] Nodes taken out of an R-link tree, and their pages freed
 //! once no operation can reach them (RULES.md D139). A remove that leaves
 //! a leaf empty, or under the R*-tree's minimum fill of two fifths
-//! (Beckmann et al., section 4.1), takes it out of its parent. An empty
+//! (Beckmann et al., SIGMOD 1990), takes it out of its parent. An empty
 //! node just goes; one with entries is merged with the sibling whose
 //! envelope grows least, if both fit a loaded node's fill. A parent left
 //! sparse is taken out or merged a level up the same way, and a root left

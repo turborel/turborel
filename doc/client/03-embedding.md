@@ -795,7 +795,7 @@ A plug-in index can find rows for a WHERE filter written as a function
 call. The example below registers `NEXT_TO(a, b)`, true when `a` is one
 greater than `b`, and an index method that supports this query:
 
-```
+```sql
 SELECT N FROM ITEMS WHERE NEXT_TO(N, ?);
 ```
 

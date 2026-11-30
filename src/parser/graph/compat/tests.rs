@@ -98,6 +98,18 @@ fn shortest_path_is_any_shortest_with_its_last_node() {
     assert!(matches!(&route.value, ValueExpression::Column(c) if c.column == "$PATH1"), "{route:?}");
 }
 
+/// Verifies: [EXTENSION] [GS §10.1] A subquery of a WITHIN GROUP (GRAPH
+/// PATH) aggregate, which the MATCH is given, is one of the WHERE clause's.
+#[test]
+fn a_graph_path_aggregate_subquery_is_the_where_clause_s() {
+    let text = "SELECT COUNT((SELECT 1 FROM t)) WITHIN GROUP (GRAPH PATH) FROM a, e FOR PATH f WHERE MATCH(a(-(f)->b)+) AND a.x = 1";
+    let s = spec(text);
+    let c = s.table_expression.where_clause.unwrap_or_else(|| panic!("{text}: no WHERE"));
+    let mut n = 0_usize;
+    c.for_each_subquery(&mut |_| n = n.saturating_add(1));
+    assert_eq!(n, 1, "{text}");
+}
+
 /// Verifies: [EXTENSION] [GS §10.1] A group is quantified by {n,m} or
 /// {n}, and one written backward marks the node it ends at as its last.
 #[test]

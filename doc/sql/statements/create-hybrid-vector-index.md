@@ -124,7 +124,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): a hybrid index of a MODEL indexes its t
 ## STANDARD
 
 An extension. Neither SQL-86 nor SQL-92 has indexes. The statement is
-the form of §11.1 of Turborel's vector design document, with MODE added.
+the form of §11.1 of the vector implementation standard, with MODE added.
 
 ## SEE ALSO
 

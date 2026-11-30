@@ -1,4 +1,4 @@
-//! \[EXTENSION\] What the vector design document adds to a `<fetch first
+//! \[EXTENSION\] What vector_standard adds to a `<fetch first
 //! clause>` (§9.1, §9.2, R13.4), in the standard's notation:
 //!
 //! `<fetch first clause>` ::= FETCH \[`<search mode>`\] {FIRST | NEXT}
@@ -31,7 +31,7 @@ use crate::logical::{Hints, Search, SearchTarget, Strategy};
 use crate::parser::Parser;
 
 // ---------------------------------------------------------------------------
-// The words, from the vector design document §9.2 and R13.4
+// The words, from vector_standard §9.2 and R13.4
 // ---------------------------------------------------------------------------
 
 /// The `<search mode>` of an approximate search.

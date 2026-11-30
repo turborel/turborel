@@ -1,4 +1,4 @@
-//! A range search (the vector design document §9.4, R9.1). A WHERE
+//! A range search (vector_standard §9.4, R9.1). A WHERE
 //! condition bounding the distance ORDER BY measures, by `<` or `<=`,
 //! planned onto the approximate index, of a dense column and of a sparse
 //! one, giving the exact search's rows.

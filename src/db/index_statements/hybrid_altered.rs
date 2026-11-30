@@ -1,5 +1,5 @@
 //! \[EXTENSION\] ALTER INDEX of a hybrid index that embeds its text, of the
-//! vector design document §10.6 and §11.1. Its MODEL, CHUNKER and MODE,
+//! vector_standard §10.6 and §11.1. Its MODEL, CHUNKER and MODE,
 //! and its vector part's method, say how its chunks are made. So a change
 //! of one is a rebuild, as REBUILD PARAMETERS is. The index is set
 //! BUILDING with them. What it keeps beside it is dropped and made again

@@ -49,9 +49,11 @@ use crate::value::types::TypeRegistry;
 /// A snapshot is never changed once published. A statement takes the current
 /// one (`Database::snapshot`) and keeps it to the end, so it sees one set of
 /// definitions throughout; a change of definitions builds a new snapshot and
-/// publishes it (`Database::change`). Snapshots share everything unchanged,
-/// and only point down to definitions and handles, never back, so reference
-/// counting frees each when its last user finishes. The data behind the
+/// publishes it (`Database::change`). The change clones the catalog whole
+/// (`Catalog::duplicate`), every definition in it but the routines, which
+/// snapshots share. Snapshots point only down to definitions and handles,
+/// never back, so reference counting frees each when its last user
+/// finishes. The data behind the
 /// handles, each table's lock, and the transaction counter are shared by
 /// every snapshot and guard themselves.
 ///
@@ -433,10 +435,17 @@ impl State {
     /// a pass over a table (RULES.md D35, D473), but an engine may make a
     /// bounded first pass of a table opened as it is asked (D1092). A table
     /// no write commits to after the read is gathered so too.
+    /// A pass the asking made is stamped in the table's lock, as one of
+    /// the maintenance (RULES.md D991, D1092).
     pub fn statistics(&self, table: &QualifiedName) -> Option<Arc<dyn Statistics>> {
         let storage = self.storage.get(table)?;
-        let wanted = storage.statistics_wanted();
+        let (wanted, passes) = (storage.statistics_wanted(), storage.statistics_passes());
         let stats = storage.statistics();
+        if storage.statistics_passes() != passes
+            && let Ok(lock) = self.lock_of(table)
+        {
+            lock.gathered(Some(self.clock.now()));
+        }
         if (stats.is_none() && storage.maintenance_due()) || (!wanted && storage.statistics_wanted()) {
             self.tx.note_maintenance(table);
         }

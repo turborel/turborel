@@ -1,4 +1,4 @@
-//! \[DESIGN\] Training an IVF index (vector design document §10.4, §10.6,
+//! \[DESIGN\] Training an IVF index (vector_standard §10.4, §10.6,
 //! R7.2, R10.10). A sample of its live vectors is drawn, and seeded
 //! k-means runs on it. Its lists are written anew from every live entry,
 //! and its tombstones are left behind. All this runs with no lock held, as

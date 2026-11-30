@@ -1,6 +1,6 @@
 //! \[EXTENSION\] How a `<fetch first clause>`'s rows are found. They are
 //! found exactly, as the standard's sort finds them, or by an approximate
-//! index (the vector design document §9.2, R9.2 to R9.5, §13 R13.1, R13.2
+//! index (vector_standard §9.2, R9.2 to R9.5, §13 R13.1, R13.2
 //! and R13.4). APPROX is a request, never a guarantee. A query of no usable
 //! index runs exact, and an approximate read that finds too few rows widens
 //! its search and then reads the whole table (RULES.md D94).

@@ -200,7 +200,7 @@ impl State {
     /// assertion, collation, sequence generator, user-defined type \[SR3\],
     /// trigger or SQL-invoked routine [ISO/IEC 9075-2:2023 §11.2 SR4j,
     /// SR4l], or \[EXTENSION\] a module, a registered XML Schema or XQuery
-    /// module, or an embedding.
+    /// module, an embedding, a property graph or a graph type.
     fn drop_schema(&mut self, auth: &str, cascade: bool) -> Result<Dropped> {
         if !self.catalog.schema_exists(auth) {
             let msg = format!("[ISO/IEC 9075:1992 §11.2 SR2] there is no schema {auth}");
@@ -270,8 +270,8 @@ impl State {
     ///
     /// # Errors
     ///
-    /// Without `cascade`, SQLCODE -103 if there is such a constraint or a
-    /// graph.
+    /// Without `cascade`, SQLCODE -103 if there is such a constraint, a
+    /// graph or a graph type.
     fn drop_named_in(&mut self, auth: &str, cascade: bool) -> Result<Dropped> {
         let graphs = self.schema_graphs(auth);
         if let (Some(graph), false) = (graphs.first(), cascade) {
@@ -279,7 +279,7 @@ impl State {
         }
         // [EXTENSION] Its GQL graphs and graph types go first, with their
         // tables. What graphs are left is then asked again.
-        let mut dropped = self.drop_schema_gql(auth)?;
+        let mut dropped = self.drop_schema_gql(auth, cascade)?;
         let left = self.schema_graphs(auth);
         dropped.absorb(self.drop_graphs(&left)?);
         let named = |c: &&ConstraintDesc| c.name.auth == auth && c.domain.is_none();
