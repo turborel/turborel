@@ -63,11 +63,12 @@ pub fn crash(dir: &Path, what: &str, on: bool) {
 
 /// How long a test waits for what a plug-in's process is told or does
 /// before it fails, as a hang and not as a slow runner.
-const HANG: Duration = Duration::from_secs(120);
+pub const HANG: Duration = Duration::from_secs(120);
 
-/// Waits up to ten seconds for `done`.
+/// Waits for `done`, a state only a file the plug-in's process writes
+/// shows, so it is looked at again until it holds or `HANG` has passed.
 pub fn eventually(done: impl Fn() -> bool) -> bool {
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + HANG;
     while Instant::now() < until {
         if done() {
             return true;
