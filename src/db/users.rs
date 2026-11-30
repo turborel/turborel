@@ -303,10 +303,12 @@ impl Database {
     ///
     /// SQLCODE -103 if `members` is malformed, with a number 0 or twice or
     /// an address not `host:port`; -910 if the database is kept by no group
-    /// or does not serve as its primary; -917 while it takes no change.
+    /// or does not serve as its primary; -917 while it takes no change;
+    /// -919 if a session's call makes it and its database was or is being
+    /// opened again since the call began (RULES.md D1413).
     pub fn reconfigure(&self, members: &str) -> Result<()> {
         let parsed = parse_members(members)?;
-        let st = self.snapshot()?;
+        let st = self.admitted_snapshot()?;
         let log = st.log.clone().ok_or_else(|| api("[DESIGN] RULES.md D57: a database with no log is kept by no group"))?;
         st.tx.taking_changes()?;
         let record = Record { tx: crate::txn::NO_TRANSACTION, change: Change::Reconfiguration { members: members.to_owned() } }.encode();
