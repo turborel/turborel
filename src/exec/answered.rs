@@ -50,7 +50,7 @@ pub(super) fn answered_entries(
     let shape = db.catalog.index(index).map(IndexDesc::key_shape);
     let column = shape.as_ref().and_then(|s| s.columns.first().copied());
     let [query] = asked.queries.as_slice() else { return Err(broken("an XML index answers one query")) };
-    let (Some(ix), Some(column), Some(answers)) = (shape, column, Arc::clone(found).xml().and_then(|x| x.answers(query))) else {
+    let (Some(ix), Some(column), Some(answers)) = (shape, column, Arc::clone(found).xml().and_then(|x| x.xml_answers(query))) else {
         return Err(broken("an XML index of one column answers its query"));
     };
     // Storage cannot tell which rows the query selects (D34, D106).

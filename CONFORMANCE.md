@@ -3793,7 +3793,7 @@ the PATH_VALUE, VALUE, PROPERTY and primary indexes of Pal et al.
 - The primary keys the rows of the Infoset by row and ORDPATH, and by
   row, path and value. It answers a query of a row from its entries
   alone, a path, comparisons and filters of its steps
-  (`XmlSearch::answers`, `index::xml::XmlQuery`). It checks a row only
+  (`XmlSearch::xml_answers`, `index::xml::XmlQuery`). It checks a row only
   where a value is cut, a comparison raises or the row's versions
   differ.
 
@@ -3801,7 +3801,7 @@ CREATE INDEX refuses them on another column, or on more than one
 (SQLCODE -103). No SQL comparison probes them, as XML values are not
 comparable. The Rust API asks them for the rows that may hold a node of
 a path of child and descendant steps with a value a general comparison
-selects (`XmlSearch::rows`, `XmlSearch::cost`, `index::xml::XmlLookup`). The
+selects (`XmlSearch::xml_rows`, `XmlSearch::xml_cost`, `index::xml::XmlLookup`). The
 caller checks those rows (`XmlLookup::matches`, one pass over the
 stored form), and `Database::xml_candidates` reads them.
 
@@ -3830,7 +3830,7 @@ A probe gives the rows every lookup of the query gives, its path's and
 each predicate's [Pal et al. §3.3]. Of a predicate compared with a
 number or by a value comparison, the rows its lookup gives count too.
 `xml_primary` answers such a query exactly from its entries when every
-predicate's node is fixed (`XmlSearch::answers`), and a row it may hold
+predicate's node is fixed (`XmlSearch::xml_answers`), and a row it may hold
 is checked by the query's own test. Of the other methods each row given
 is fetched and checked.
 

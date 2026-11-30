@@ -6854,7 +6854,7 @@ ORDPATH), as the PROPERTY index keys the primary's rows (§3.2.2), so a
 row's nodes of a path and a value are found by a seek.
 
 The primary answers a query of a row from its entries alone
-(`XmlSearch::answers`). The query holds, or it may hold and is checked,
+(`XmlSearch::xml_answers`). The query holds, or it may hold and is checked,
 or it does not hold, and then the row is not given. The nodes of the path
 are found by path and value, then taken in ORDPATH order, which is
 document order.
@@ -6895,7 +6895,7 @@ The primary exists since reading a large value's nodes from the stored
 form, even in one pass, reads all of the value, so a query of a few of
 its nodes would cost the whole value. The primary reads the nodes asked
 for and their anchors' subtrees. Small values are cheaper checked, and
-the planner weighs `XmlSearch::cost` against `XmlCost::of_check` of the value's
+the planner weighs `XmlSearch::xml_cost` against `XmlCost::of_check` of the value's
 octets.
 
 An index is given a row's value whole, but may not be able to read it as
@@ -6915,7 +6915,7 @@ the value's identity.
   with it as its context item may raise an error, or start from no
   document, where its entries alone would not show it [§6.18 GR1a ii 2].
 
-A lookup (`XmlSearch::rows`, `XmlSearch::cost`) is given a path and comparisons.
+A lookup (`XmlSearch::xml_rows`, `XmlSearch::xml_cost`) is given a path and comparisons.
 The path is of child and descendant steps over expanded names or any
 name, ending at an element or an attribute. The comparisons are with
 string, `xdt:untypedAtomic` or number literals. The lookup gives the rows
@@ -7023,7 +7023,7 @@ conjunct and checks each row fetched, so an index changes no result.
 
 With `xml_primary`, a query that is exactly XMLEXISTS's test, with every
 comparison kept and none raising, and each filter's anchor fixed, is
-answered (`XmlSearch::answers`). The conjunct is no filter's. A row that
+answered (`XmlSearch::xml_answers`). The conjunct is no filter's. A row that
 the index holds of is kept as its visible version is fetched, and one it
 may hold of is checked by `XmlQuery::matches` (`exec/answered.rs`). That
 holds for a SELECT's rows and for an UPDATE's or DELETE's alike.
@@ -7039,7 +7039,7 @@ comparison is. One that may raise is moved onto its operand over a guard,
 below which the index is read (D15).
 
 A probe is priced by the entries that its index counts for each lookup
-(`XmlSearch::cost`).
+(`XmlSearch::xml_cost`).
 
 - Its rows are those of the cheapest of every lookup, each a share of the
   table's as if apart, or the entries of every lookup of any.

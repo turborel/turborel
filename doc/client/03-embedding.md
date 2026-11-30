@@ -730,8 +730,8 @@ built-in index methods.
 - `fulltext`, of words.
 - `json`, of JSON documents.
 - `xml_path`, `xml_value`, `xml_property` and `xml_primary`, whose
-  lookups `XmlSearch::rows` gives, and the primary's answers
-  `XmlSearch::answers`.
+  lookups `XmlSearch::xml_rows` gives, and the primary's answers
+  `XmlSearch::xml_answers`.
 - `diskann`, `hnsw`, `ivf`, `inverted` and `hybrid`, of vectors.
 - `adjacency`, `labels` and `reachability`, of graphs.
 

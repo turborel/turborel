@@ -273,7 +273,7 @@ impl Database {
     pub fn xml_candidates(&self, name: &str, lookup: &XmlLookup) -> Result<Vec<Row>> {
         let st = self.snapshot()?;
         let table = st.catalog.index(name).map(|ix| ix.table.clone()).ok_or_else(|| api(format!("[EXTENSION] no index {name}")))?;
-        let found = Arc::clone(st.index_of(name)?).xml().map(|x| x.rows(lookup));
+        let found = Arc::clone(st.index_of(name)?).xml().map(|x| x.xml_rows(lookup));
         let rows = found.ok_or_else(|| api(format!("[EXTENSION] the index {name} answers no XML lookup (RULES.md D106)")))?;
         let storage = st.storage_of(&table)?;
         rows.filter_map(|row| row.and_then(|id| storage.get(NO_TRANSACTION, id)).transpose()).collect()

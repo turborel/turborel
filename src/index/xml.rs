@@ -345,27 +345,27 @@ pub trait XmlSearch: Send + Sync {
     /// The rows whose XML value may hold a node `lookup` selects, each once, as they are taken. They are a superset, each
     /// row's visible value checked again by the caller (`XmlLookup::matches`), as a function lookup's are (D34). It holds the
     /// index, as `Index::search` does.
-    fn rows(self: Arc<Self>, lookup: &XmlLookup) -> RowIds;
+    fn xml_rows(self: Arc<Self>, lookup: &XmlLookup) -> RowIds;
     /// Of an index that holds a row's nodes, the rows `query` holds of, or may, from its entries alone, each once. One that
     /// may is checked (`XmlQuery::matches`), and one not given does not hold. It holds the index. None of an index whose rows
     /// are each checked.
-    fn answers(self: Arc<Self>, query: &XmlQuery) -> Option<XmlAnswers>;
-    /// (D35) What `rows` of `lookup` costs. It is only a statistic.
-    fn cost(self: Arc<Self>, lookup: &XmlLookup) -> XmlCost;
+    fn xml_answers(self: Arc<Self>, query: &XmlQuery) -> Option<XmlAnswers>;
+    /// (D35) What `xml_rows` of `lookup` costs. It is only a statistic.
+    fn xml_cost(self: Arc<Self>, lookup: &XmlLookup) -> XmlCost;
 }
 
 impl XmlSearch for XmlIndex {
-    fn rows(self: Arc<Self>, lookup: &XmlLookup) -> RowIds {
+    fn xml_rows(self: Arc<Self>, lookup: &XmlLookup) -> RowIds {
         self.lookup_rows(lookup)
     }
 
     /// Of the primary, the rows it answers of from its entries alone. A
     /// secondary method has none, and its rows are each checked.
-    fn answers(self: Arc<Self>, query: &XmlQuery) -> Option<XmlAnswers> {
+    fn xml_answers(self: Arc<Self>, query: &XmlQuery) -> Option<XmlAnswers> {
         (self.method == Method::Primary).then(|| self.primary_answers(query))
     }
 
-    fn cost(self: Arc<Self>, lookup: &XmlLookup) -> XmlCost {
+    fn xml_cost(self: Arc<Self>, lookup: &XmlLookup) -> XmlCost {
         self.lookup_cost(lookup)
     }
 }

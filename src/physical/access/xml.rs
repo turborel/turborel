@@ -150,7 +150,7 @@ fn candidate(of: &[(Option<usize>, Reduced)], ix: &IndexDesc, found: &Arc<dyn In
     let mut costed = Vec::with_capacity(asked.len());
     for lookup in asked {
         // An index that is no XML index answers no lookup (`Index::xml`).
-        let entries = Arc::clone(found).xml()?.cost(&lookup).entries;
+        let entries = Arc::clone(found).xml()?.xml_cost(&lookup).entries;
         costed.push((lookup, entries));
     }
     let (lookups, guess) = if any { union_of(costed, all)? } else { intersection_of(costed, all) };
@@ -176,7 +176,7 @@ fn candidate(of: &[(Option<usize>, Reduced)], ix: &IndexDesc, found: &Arc<dyn In
 fn own_lookups(of: &[(Option<usize>, Reduced)], found: &Arc<dyn Index>, all: f64) -> Option<f64> {
     let mut most = 0.0_f64;
     for (_, r) in of {
-        let entries = Arc::clone(found).xml()?.cost(&r.reduction.query.lookup).entries;
+        let entries = Arc::clone(found).xml()?.xml_cost(&r.reduction.query.lookup).entries;
         most = most.max(entries.map_or(all, |e| cost_of(e).min(all)));
     }
     Some(most)
