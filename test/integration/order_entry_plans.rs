@@ -18,7 +18,7 @@ use crate::common::number as int;
 use crate::common::rows;
 
 /// The procedures, one after another.
-const PROCEDURES: &str = include_str!("tpcc_plans/procedures.sql");
+const PROCEDURES: &str = include_str!("order_entry_plans/procedures.sql");
 
 /// The tables and indexes, as the driver makes them.
 const TABLES: [&str; 11] = [
@@ -104,12 +104,12 @@ fn generated(s: &Session) {
 }
 
 /// The tables and procedures of one warehouse defined in a database whose
-/// statistics are gathered only when a test asks, in schema TPCC.
+/// statistics are gathered only when a test asks, in schema ORDER_ENTRY.
 fn defined() -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
-    db.schema("CREATE SCHEMA AUTHORIZATION TPCC").unwrap();
-    let s = db.session("TPCC");
+    db.schema("CREATE SCHEMA AUTHORIZATION ORDER_ENTRY").unwrap();
+    let s = db.session("ORDER_ENTRY");
     for t in TABLES {
         s.run(t).unwrap();
         s.commit().unwrap();
@@ -143,7 +143,7 @@ fn filled(s: &Session) {
 }
 
 /// One warehouse loaded, its statistics gathered, its procedures defined,
-/// in schema TPCC.
+/// in schema ORDER_ENTRY.
 fn loaded() -> (Database, Session) {
     let (db, s) = defined();
     db.set_job_policy(JobPolicy::Automatic).unwrap();
@@ -232,7 +232,7 @@ fn planned(s: &Session, p: &Prepared, values: &[Value]) -> u64 {
 /// query nor the change's object rows, those found by elements of the
 /// order's arrays too, nor an INSERT.
 #[test]
-fn tpcc_procedures_plan_nothing_in_steady_state() {
+fn order_entry_procedures_plan_nothing_in_steady_state() {
     let (_db, s) = loaded();
     let calls = Calls::of(&s);
     let mut r = Sequence(7);
@@ -356,7 +356,7 @@ const ROUND_READS: [u64; 5] = [600, 60, 300, 60, 450];
 /// run, as the key's range was estimated at several times its rows, and
 /// the plan made with slots, a range of the key, never kept its shape.
 #[test]
-fn tpcc_procedures_read_by_index_under_any_statistics() {
+fn order_entry_procedures_read_by_index_under_any_statistics() {
     let (db, s) = defined();
     let calls = Calls::of(&s);
     s.execute_prepared(&calls.delivery, &[int(1), int(1)]).unwrap();
@@ -368,7 +368,7 @@ fn tpcc_procedures_read_by_index_under_any_statistics() {
     for round in 0..30 {
         if round == 10 {
             for table in ["WAREHOUSE", "DISTRICT", "CUSTOMER", "NEW_ORDER", "ORDERS", "ORDER_LINE", "STOCK", "ITEM"] {
-                db.analyze(&format!("TPCC.{table}")).unwrap();
+                db.analyze(&format!("ORDER_ENTRY.{table}")).unwrap();
             }
         }
         calls.round(&s, &mut r);
@@ -410,13 +410,13 @@ fn stock_level_probes_stock_as_orders_grow_past_the_statistics() {
     let calls = Calls::of(&s);
     let mut r = Sequence(11);
     for _ in 0..2 {
-        db.analyze("TPCC.ORDER_LINE").unwrap();
-        db.analyze("TPCC.STOCK").unwrap();
+        db.analyze("ORDER_ENTRY.ORDER_LINE").unwrap();
+        db.analyze("ORDER_ENTRY.STOCK").unwrap();
         for _ in 0..5 {
             calls.round(&s, &mut r);
         }
     }
-    db.analyze("TPCC.ORDER_LINE").unwrap();
+    db.analyze("ORDER_ENTRY.ORDER_LINE").unwrap();
     let mut before = rows_read(&s);
     for round in 0..40 {
         calls.round(&s, &mut r);
@@ -426,7 +426,7 @@ fn stock_level_probes_stock_as_orders_grow_past_the_statistics() {
         before = now;
     }
     let plan = stock_level_plan(&s);
-    assert!(plan.contains("IndexNestedLoop TPCC.STOCK"), "{plan}");
+    assert!(plan.contains("IndexNestedLoop ORDER_ENTRY.STOCK"), "{plan}");
     assert!(!plan.contains("HashJoin"), "{plan}");
 }
 
@@ -468,5 +468,5 @@ fn stock_level_joined_learns_one_plan_whatever_its_threshold() {
         AND S_W_ID = OL_W_ID AND S_I_ID = OL_I_ID AND S_QUANTITY < 15";
     let plan = s.explain(sql, &Params::new()).unwrap();
     let physical = plan.split("-- physical:").nth(1).unwrap_or_default();
-    assert!(physical.contains("IndexNestedLoop TPCC.STOCK") && !physical.contains("HashJoin"), "{physical}");
+    assert!(physical.contains("IndexNestedLoop ORDER_ENTRY.STOCK") && !physical.contains("HashJoin"), "{physical}");
 }

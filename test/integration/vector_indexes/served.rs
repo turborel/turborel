@@ -352,7 +352,7 @@ fn a_registered_distance_function_is_an_index_metric_10_2() {
 /// VECTOR(n, FLOAT32) column and VECTOR_DISTANCE with nothing registered,
 /// and a second VECTOR type is refused (SQLCODE -910).
 #[test]
-fn vector_is_built_in_d88() {
+fn vector_is_built_in_d93() {
     let db = Database::new();
     assert_eq!(db.register_type(Box::new(VectorType)).unwrap_err().code, Code::Api);
     db.schema("CREATE SCHEMA AUTHORIZATION S CREATE TABLE W (V VECTOR(3, float32), B VECTOR(8, BINARY, DENSE), F VECTOR(*, *))").unwrap();

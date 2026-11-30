@@ -105,7 +105,7 @@ fn rows_grouped_by_their_codes_make_the_groups_of_their_texts() {
 /// nothing is put in the table. MC/DC of `ready`: every column coded and few
 /// places (taken) against each alone false.
 #[test]
-fn keys_not_all_coded_or_of_too_many_places_are_grouped_as_before() {
+fn keys_not_all_coded_or_of_too_many_places_are_not_grouped_by_codes() {
     let seed = Seed::fixed(1);
     let mut table = GroupTable::new(2, &[], &seed, usize::MAX);
     let (mut memo, mut hashes) = (Memo::default(), Vec::new());

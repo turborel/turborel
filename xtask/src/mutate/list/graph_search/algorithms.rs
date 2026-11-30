@@ -64,7 +64,7 @@ pub const GRAPH_ALGO: [Mutation; 20] = [
     Mutation {
         name: "graph-algo-scc-one-round",
         package: Package::Core,
-        breaks: "SCC's colouring stops after one round, so a graph of components not found in one is refused",
+        breaks: "SCC's coloring stops after one round, so a graph of components not found in one is refused",
         file: "src/graph/algo/strong.rs",
         original: "    for _ in 0..=n {",
         replacement: "    for _ in 0..1 {",

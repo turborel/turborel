@@ -217,8 +217,8 @@ fn options_are_set_by_name() {
     }
     assert!(l.set("border", "3").is_err());
     assert!(l.set("style", "fancy").is_err());
-    assert!(l.set("colour", "red").is_err());
-    assert_eq!(l.get("colour"), None);
+    assert!(l.set("color", "red").is_err());
+    assert_eq!(l.get("color"), None);
     l.set("pager", "off").unwrap();
     assert_eq!(l.paging, Paging::Off);
     l.set("expanded", "on").unwrap();

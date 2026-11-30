@@ -25,8 +25,8 @@ fn tables() -> Database {
         s.run(&format!("INSERT INTO A VALUES ({}, {})", k % 50, k % 7)).unwrap();
     }
     for k in 0..50_i32 {
-        let colour = if k % 5 == 0 { "green" } else { "blue" };
-        s.run(&format!("INSERT INTO B VALUES ({k}, 'part {k} {colour}', 'N{}')", k % 3)).unwrap();
+        let color = if k % 5 == 0 { "green" } else { "blue" };
+        s.run(&format!("INSERT INTO B VALUES ({k}, 'part {k} {color}', 'N{}')", k % 3)).unwrap();
     }
     s.run("INSERT INTO C VALUES ('N0', 10), ('N1', 20), ('N2', 30)").unwrap();
     s.commit().unwrap();

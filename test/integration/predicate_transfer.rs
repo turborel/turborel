@@ -164,7 +164,7 @@ fn a_chain_that_can_raise_raises() {
 #[test]
 fn the_join_order_workload_agrees_with_transfer() {
     let db = films::load(300);
-    let s = db.session("IMDB");
+    let s = db.session("MOVIES");
     for (name, sql) in films::queries() {
         let on = rows(&s, sql);
         exec(&s, "SET PLANNER.PREDICATE_TRANSFER = 'OFF'").unwrap();

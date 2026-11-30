@@ -777,7 +777,7 @@ holds a privilege, as COLUMNS shows them. That is SELECT on the table, or
 INSERT, UPDATE or REFERENCES on the column.
 
 ```sql
-CREATE TABLE PART (ID INTEGER, COLOUR VARCHAR(10), SHIPPED DATE, NOTE VARCHAR(20));
+CREATE TABLE PART (ID INTEGER, COLOR VARCHAR(10), SHIPPED DATE, NOTE VARCHAR(20));
 INSERT INTO PART VALUES (1, 'red', DATE '2026-01-05', NULL), (2, 'red', DATE '2026-02-11', NULL),
     (3, 'red', DATE '2026-03-20', NULL), (4, 'blue', DATE '2026-03-20', NULL), (5, 'green', NULL, NULL);
 COMMIT;
@@ -795,14 +795,14 @@ Once the maintenance has gathered PART's statistics:
 SELECT COLUMN_NAME, ROW_COUNT, GATHERED, NULL_FRACTION, DISTINCT_VALUES, MIN_VALUE, MAX_VALUE
   FROM INFORMATION_SCHEMA.COLUMN_STATISTICS WHERE TABLE_NAME = 'PART' ORDER BY ORDINAL_POSITION;
 SELECT MOST_COMMON_VALUES, MOST_COMMON_FREQUENCIES, HISTOGRAM_BOUNDS
-  FROM INFORMATION_SCHEMA.COLUMN_STATISTICS WHERE TABLE_NAME = 'PART' AND COLUMN_NAME = 'COLOUR';
+  FROM INFORMATION_SCHEMA.COLUMN_STATISTICS WHERE TABLE_NAME = 'PART' AND COLUMN_NAME = 'COLOR';
 ```
 
 ```
  COLUMN_NAME                                                  |            ROW_COUNT | GATHERED                         |        NULL_FRACTION |      DISTINCT_VALUES | MIN_VALUE                                                    | MAX_VALUE
 --------------------------------------------------------------+----------------------+----------------------------------+----------------------+----------------------+--------------------------------------------------------------+--------------------------------------------------------------
  ID                                                           |                    5 | 2026-11-20 12:00:00.000000+00:00 |               0.0000 |                    5 | 1                                                            | 5
- COLOUR                                                       |                    5 | 2026-11-20 12:00:00.000000+00:00 |               0.0000 |                    3 | blue                                                         | red
+ COLOR                                                        |                    5 | 2026-11-20 12:00:00.000000+00:00 |               0.0000 |                    3 | blue                                                         | red
  SHIPPED                                                      |                    5 | 2026-11-20 12:00:00.000000+00:00 |               0.2000 |                    3 | 2026-01-05                                                   | 2026-03-20
  NOTE                                                         |                    5 | 2026-11-20 12:00:00.000000+00:00 |               1.0000 |                    0 | NULL                                                         | NULL
 (4 rows)
@@ -813,7 +813,7 @@ SELECT MOST_COMMON_VALUES, MOST_COMMON_FREQUENCIES, HISTOGRAM_BOUNDS
 ```
 
 'red' holds three of the five rows, more than its share of the three
-colours, so it is kept apart with its share. The histogram is of the
+colors, so it is kept apart with its share. The histogram is of the
 rest, 'blue' and 'green'. NOTE is always NULL, so it has no value to
 show.
 

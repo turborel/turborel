@@ -24,7 +24,7 @@ use turborel::params::Params;
 use turborel::physical::Injected;
 
 use crate::harness::{Bench, Case, note};
-use crate::imdb;
+use crate::movies;
 
 /// The mode that reports the estimates' q-errors.
 pub const ESTIMATES: &str = "estimates";
@@ -41,9 +41,9 @@ pub fn run(titles: u64) -> bool {
     let args: Vec<String> = std::env::args().collect();
     let wants = |mode: &str| args.iter().any(|a| a == mode);
     if wants(ESTIMATES) {
-        estimates(&imdb::load(titles));
+        estimates(&movies::load(titles));
     } else if wants(TRUE_CARDINALITIES) {
-        true_cardinalities(&imdb::load(titles));
+        true_cardinalities(&movies::load(titles));
     } else {
         return false;
     }
@@ -53,9 +53,9 @@ pub fn run(titles: u64) -> bool {
 /// The q-error of each join operator of each query, by the tables below
 /// it, each with whether its estimate was below the true rows.
 fn estimates(db: &Database) {
-    let s = db.session("IMDB");
+    let s = db.session("MOVIES");
     let mut found: BTreeMap<usize, Vec<(f64, bool)>> = BTreeMap::new();
-    for (_, sql) in imdb::queries() {
+    for (_, sql) in movies::queries() {
         let analyzed = s.analyzed(sql, &Params::new()).unwrap();
         s.commit().unwrap();
         for op in analyzed.operators.iter().filter(|o| o.join && o.loops > 0) {
@@ -83,8 +83,8 @@ fn rows(n: u64) -> f64 {
 /// The workload run on estimates and on the true rows of every connected
 /// set of each query's relations.
 fn true_cardinalities(db: &Database) {
-    let s = db.session("IMDB");
-    let queries = imdb::queries();
+    let s = db.session("MOVIES");
+    let queries = movies::queries();
     let given: Vec<Injected> = queries.iter().map(|(_, sql)| counted(&s, sql)).collect();
     let bench = Bench::new("joins");
     let run = |injected: bool| {
@@ -105,11 +105,11 @@ fn true_cardinalities(db: &Database) {
 /// The true rows of each connected set of `sql`'s relations, by the
 /// correlation names EXPLAIN shows.
 fn counted(s: &Session, sql: &str) -> Injected {
-    let relations = imdb::relations(sql);
-    let conjuncts: Vec<(String, BTreeSet<usize>)> = imdb::conjuncts(sql)
+    let relations = movies::relations(sql);
+    let conjuncts: Vec<(String, BTreeSet<usize>)> = movies::conjuncts(sql)
         .into_iter()
         .map(|c| {
-            let reads = (0..relations.len()).filter(|&r| imdb::reads(&c, relations[r].1)).collect();
+            let reads = (0..relations.len()).filter(|&r| movies::reads(&c, relations[r].1)).collect();
             (c, reads)
         })
         .collect();

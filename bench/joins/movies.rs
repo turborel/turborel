@@ -25,13 +25,13 @@ pub const QUERIES: &str = include_str!("workload.sql");
 
 /// The tables, as the benchmark's `schema.sql` declares them, `text` as a
 /// varying string.
-const SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION IMDB
-  CREATE TABLE aka_name (id INTEGER NOT NULL PRIMARY KEY, person_id INTEGER NOT NULL, name VARCHAR(200) NOT NULL, imdb_index VARCHAR(12), name_pcode_cf VARCHAR(5), name_pcode_nf VARCHAR(5), surname_pcode VARCHAR(5), md5sum VARCHAR(32))
-  CREATE TABLE aka_title (id INTEGER NOT NULL PRIMARY KEY, movie_id INTEGER NOT NULL, title VARCHAR(200) NOT NULL, imdb_index VARCHAR(12), kind_id INTEGER NOT NULL, production_year INTEGER, phonetic_code VARCHAR(5), episode_of_id INTEGER, season_nr INTEGER, episode_nr INTEGER, note VARCHAR(200), md5sum VARCHAR(32))
+const SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION MOVIES
+  CREATE TABLE aka_name (id INTEGER NOT NULL PRIMARY KEY, person_id INTEGER NOT NULL, name VARCHAR(200) NOT NULL, listing_index VARCHAR(12), name_pcode_cf VARCHAR(5), name_pcode_nf VARCHAR(5), surname_pcode VARCHAR(5), md5sum VARCHAR(32))
+  CREATE TABLE aka_title (id INTEGER NOT NULL PRIMARY KEY, movie_id INTEGER NOT NULL, title VARCHAR(200) NOT NULL, listing_index VARCHAR(12), kind_id INTEGER NOT NULL, production_year INTEGER, phonetic_code VARCHAR(5), episode_of_id INTEGER, season_nr INTEGER, episode_nr INTEGER, note VARCHAR(200), md5sum VARCHAR(32))
   CREATE TABLE cast_info (id INTEGER NOT NULL PRIMARY KEY, person_id INTEGER NOT NULL, movie_id INTEGER NOT NULL, person_role_id INTEGER, note VARCHAR(200), nr_order INTEGER, role_id INTEGER NOT NULL)
-  CREATE TABLE char_name (id INTEGER NOT NULL PRIMARY KEY, name VARCHAR(200) NOT NULL, imdb_index VARCHAR(12), imdb_id INTEGER, name_pcode_nf VARCHAR(5), surname_pcode VARCHAR(5), md5sum VARCHAR(32))
+  CREATE TABLE char_name (id INTEGER NOT NULL PRIMARY KEY, name VARCHAR(200) NOT NULL, listing_index VARCHAR(12), listing_id INTEGER, name_pcode_nf VARCHAR(5), surname_pcode VARCHAR(5), md5sum VARCHAR(32))
   CREATE TABLE comp_cast_type (id INTEGER NOT NULL PRIMARY KEY, kind VARCHAR(32) NOT NULL)
-  CREATE TABLE company_name (id INTEGER NOT NULL PRIMARY KEY, name VARCHAR(200) NOT NULL, country_code VARCHAR(255), imdb_id INTEGER, name_pcode_nf VARCHAR(5), name_pcode_sf VARCHAR(5), md5sum VARCHAR(32))
+  CREATE TABLE company_name (id INTEGER NOT NULL PRIMARY KEY, name VARCHAR(200) NOT NULL, country_code VARCHAR(255), listing_id INTEGER, name_pcode_nf VARCHAR(5), name_pcode_sf VARCHAR(5), md5sum VARCHAR(32))
   CREATE TABLE company_type (id INTEGER NOT NULL PRIMARY KEY, kind VARCHAR(32) NOT NULL)
   CREATE TABLE complete_cast (id INTEGER NOT NULL PRIMARY KEY, movie_id INTEGER, subject_id INTEGER NOT NULL, status_id INTEGER NOT NULL)
   CREATE TABLE info_type (id INTEGER NOT NULL PRIMARY KEY, info VARCHAR(32) NOT NULL)
@@ -43,10 +43,10 @@ const SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION IMDB
   CREATE TABLE movie_info_idx (id INTEGER NOT NULL PRIMARY KEY, movie_id INTEGER NOT NULL, info_type_id INTEGER NOT NULL, info VARCHAR(200) NOT NULL, note VARCHAR(200))
   CREATE TABLE movie_keyword (id INTEGER NOT NULL PRIMARY KEY, movie_id INTEGER NOT NULL, keyword_id INTEGER NOT NULL)
   CREATE TABLE movie_link (id INTEGER NOT NULL PRIMARY KEY, movie_id INTEGER NOT NULL, linked_movie_id INTEGER NOT NULL, link_type_id INTEGER NOT NULL)
-  CREATE TABLE name (id INTEGER NOT NULL PRIMARY KEY, name VARCHAR(200) NOT NULL, imdb_index VARCHAR(12), imdb_id INTEGER, gender VARCHAR(1), name_pcode_cf VARCHAR(5), name_pcode_nf VARCHAR(5), surname_pcode VARCHAR(5), md5sum VARCHAR(32))
+  CREATE TABLE name (id INTEGER NOT NULL PRIMARY KEY, name VARCHAR(200) NOT NULL, listing_index VARCHAR(12), listing_id INTEGER, gender VARCHAR(1), name_pcode_cf VARCHAR(5), name_pcode_nf VARCHAR(5), surname_pcode VARCHAR(5), md5sum VARCHAR(32))
   CREATE TABLE person_info (id INTEGER NOT NULL PRIMARY KEY, person_id INTEGER NOT NULL, info_type_id INTEGER NOT NULL, info VARCHAR(200) NOT NULL, note VARCHAR(200))
   CREATE TABLE role_type (id INTEGER NOT NULL PRIMARY KEY, role VARCHAR(32) NOT NULL)
-  CREATE TABLE title (id INTEGER NOT NULL PRIMARY KEY, title VARCHAR(200) NOT NULL, imdb_index VARCHAR(12), kind_id INTEGER NOT NULL, production_year INTEGER, imdb_id INTEGER, phonetic_code VARCHAR(5), episode_of_id INTEGER, season_nr INTEGER, episode_nr INTEGER, series_years VARCHAR(49), md5sum VARCHAR(32))";
+  CREATE TABLE title (id INTEGER NOT NULL PRIMARY KEY, title VARCHAR(200) NOT NULL, listing_index VARCHAR(12), kind_id INTEGER NOT NULL, production_year INTEGER, listing_id INTEGER, phonetic_code VARCHAR(5), episode_of_id INTEGER, season_nr INTEGER, episode_nr INTEGER, series_years VARCHAR(49), md5sum VARCHAR(32))";
 
 /// The benchmark's indexes of foreign keys (its `fkindexes.sql`).
 const INDEXES: [(&str, &str); 23] = [
@@ -115,10 +115,10 @@ const TABLES: [Table; 21] = [
         columns: &[
             ("id", Col::Id, 0),
             ("title", Col::Str(200), 0),
-            ("imdb_index", Col::Str(12), 90),
+            ("listing_index", Col::Str(12), 90),
             ("kind_id", Col::Ref("kind_type"), 0),
             ("production_year", Col::Year, 5),
-            ("imdb_id", Col::Int(1_000_000), 50),
+            ("listing_id", Col::Int(1_000_000), 50),
             ("phonetic_code", Col::Str(5), 10),
             ("episode_of_id", Col::Ref("title"), 70),
             ("season_nr", Col::Int(30), 70),
@@ -141,7 +141,7 @@ const TABLES: [Table; 21] = [
             ("id", Col::Id, 0),
             ("name", Col::Str(200), 0),
             ("country_code", Col::Str(255), 30),
-            ("imdb_id", Col::Int(1_000_000), 90),
+            ("listing_id", Col::Int(1_000_000), 90),
             ("name_pcode_nf", Col::Str(5), 10),
             ("name_pcode_sf", Col::Str(5), 40),
             ("md5sum", Col::Str(32), 0),
@@ -154,8 +154,8 @@ const TABLES: [Table; 21] = [
         columns: &[
             ("id", Col::Id, 0),
             ("name", Col::Str(200), 0),
-            ("imdb_index", Col::Str(12), 90),
-            ("imdb_id", Col::Int(1_000_000), 90),
+            ("listing_index", Col::Str(12), 90),
+            ("listing_id", Col::Int(1_000_000), 90),
             ("gender", Col::Str(1), 40),
             ("name_pcode_cf", Col::Str(5), 5),
             ("name_pcode_nf", Col::Str(5), 5),
@@ -170,8 +170,8 @@ const TABLES: [Table; 21] = [
         columns: &[
             ("id", Col::Id, 0),
             ("name", Col::Str(200), 0),
-            ("imdb_index", Col::Str(12), 95),
-            ("imdb_id", Col::Int(1_000_000), 95),
+            ("listing_index", Col::Str(12), 95),
+            ("listing_id", Col::Int(1_000_000), 95),
             ("name_pcode_nf", Col::Str(5), 5),
             ("surname_pcode", Col::Str(5), 30),
             ("md5sum", Col::Str(32), 0),
@@ -185,7 +185,7 @@ const TABLES: [Table; 21] = [
             ("id", Col::Id, 0),
             ("person_id", Col::Ref("name"), 0),
             ("name", Col::Str(200), 0),
-            ("imdb_index", Col::Str(12), 90),
+            ("listing_index", Col::Str(12), 90),
             ("name_pcode_cf", Col::Str(5), 5),
             ("name_pcode_nf", Col::Str(5), 5),
             ("surname_pcode", Col::Str(5), 20),
@@ -200,7 +200,7 @@ const TABLES: [Table; 21] = [
             ("id", Col::Id, 0),
             ("movie_id", Col::Ref("title"), 0),
             ("title", Col::Str(200), 0),
-            ("imdb_index", Col::Str(12), 90),
+            ("listing_index", Col::Str(12), 90),
             ("kind_id", Col::Ref("kind_type"), 0),
             ("production_year", Col::Year, 5),
             ("phonetic_code", Col::Str(5), 10),
@@ -451,7 +451,7 @@ fn tokens(sql: &str) -> Vec<String> {
 pub fn load(titles: u64) -> Database {
     let db = Database::new();
     db.schema(SCHEMA).unwrap();
-    let s = db.session("IMDB");
+    let s = db.session("MOVIES");
     let vocabulary = vocabulary();
     let mut rng = Rng(SEED);
     let mut counts: HashMap<&str, u64> = HashMap::new();
@@ -479,7 +479,7 @@ pub fn load(titles: u64) -> Database {
     }
     for (table, column) in INDEXES {
         let (table, column) = (table.to_uppercase(), column.to_uppercase());
-        db.create_index(&format!("{column}_{table}"), &format!("IMDB.{table}"), &[&column], "btree").unwrap();
+        db.create_index(&format!("{column}_{table}"), &format!("MOVIES.{table}"), &[&column], "btree").unwrap();
     }
     db.maintain().unwrap();
     db

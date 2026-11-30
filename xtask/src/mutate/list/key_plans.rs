@@ -32,7 +32,7 @@ pub const KEY_PLANS: [Mutation; 9] = [
         file: "src/physical/access/bounded.rs",
         original: "        cost.min(scan + rows * on.evaluation.per_row)\n",
         replacement: "        let _ = (scan, rows);\n        cost\n",
-        integration: &["tpcc_plans::tpcc_procedures_read_by_index_under_any_statistics"],
+        integration: &["order_entry_plans::order_entry_procedures_read_by_index_under_any_statistics"],
         unit: &[],
     },
     Mutation {
@@ -42,7 +42,7 @@ pub const KEY_PLANS: [Mutation; 9] = [
         file: "src/physical/access/bounded.rs",
         original: "    path.bounded && path.total <= best.total && path.est < best.est && path.est * margin < all\n",
         replacement: "    path.bounded && path.total < best.total && path.est < best.est && path.est * margin < all\n",
-        integration: &["tpcc_plans::tpcc_procedures_read_by_index_under_any_statistics"],
+        integration: &["order_entry_plans::order_entry_procedures_read_by_index_under_any_statistics"],
         unit: &["physical::access::bounded::tests::a_bounded_range_is_taken_at_a_tie_where_it_reads_fewer_rows"],
     },
     Mutation {
@@ -55,7 +55,7 @@ pub const KEY_PLANS: [Mutation; 9] = [
         integration: &[
             "key_plans::a_scan_learned_before_statistics_is_learned_again_once_they_are",
             "key_plans::a_procedures_scan_learned_before_statistics_is_learned_again",
-            "tpcc_plans::a_probes_plan_learned_before_statistics_is_learned_again_once_they_are",
+            "order_entry_plans::a_probes_plan_learned_before_statistics_is_learned_again_once_they_are",
         ],
         unit: &[],
     },

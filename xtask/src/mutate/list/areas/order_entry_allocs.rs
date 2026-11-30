@@ -71,7 +71,7 @@ pub const ORDER_ENTRY_ALLOCS: [Mutation; 7] = [
         file: "src/db/routines/kept.rs",
         original: "binary_search_by_key(&address, |&(a, _)| a)",
         replacement: "binary_search_by_key(&address.wrapping_add(1), |&(a, _)| a)",
-        integration: &["tpcc_plans::tpcc_procedures_plan_nothing_in_steady_state"],
+        integration: &["order_entry_plans::order_entry_procedures_plan_nothing_in_steady_state"],
         unit: &[],
     },
     Mutation {

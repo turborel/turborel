@@ -1,5 +1,5 @@
 //! Plans of queries shaped as a decision-support and an order-entry
-//! benchmark's. An equality each operand of an OR repeats joins by it
+//! workload's. An equality each operand of an OR repeats joins by it
 //! (RULES.md D35). Tables listed apart are joined through the one between
 //! them (D300). An index whose longer prefix a query holds equal is read
 //! over a shorter one (D302). These are `[DESIGN]` requirements on the

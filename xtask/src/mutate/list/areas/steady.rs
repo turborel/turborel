@@ -14,13 +14,13 @@ use super::super::{Mutation, Package};
 const SHIFTED: &str = "physical::probe::tests::a_slot_shifted_by_a_constant_is_compared_with_its_value";
 
 /// The test of the order entry procedures in steady state.
-const STEADY: &str = "tpcc_plans::tpcc_procedures_plan_nothing_in_steady_state";
+const STEADY: &str = "order_entry_plans::order_entry_procedures_plan_nothing_in_steady_state";
 
 /// The test of a probe's plan outgrown.
-const OUTGROWN: &str = "tpcc_plans::a_probes_plan_is_learned_again_only_once_its_rows_per_probe_outgrow_it";
+const OUTGROWN: &str = "order_entry_plans::a_probes_plan_is_learned_again_only_once_its_rows_per_probe_outgrow_it";
 
 /// The test of a probe's plan learned before its table's statistics.
-const UNKNOWN: &str = "tpcc_plans::a_probes_plan_learned_before_statistics_is_learned_again_once_they_are";
+const UNKNOWN: &str = "order_entry_plans::a_probes_plan_learned_before_statistics_is_learned_again_once_they_are";
 
 /// Mechanisms of plans kept in a steady state whose removal must fail their tests.
 pub const STEADY_PLANS: [Mutation; 11] = [

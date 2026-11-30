@@ -195,7 +195,7 @@ pub const ORDER_ENTRY: [Mutation; 24] = [
         file: "src/db/cursor.rs",
         original: "        let rows = if let Some(k) = keeping.and_then(Keeping::query) {\n",
         replacement: "        let rows = if let Some(k) = keeping.and_then(Keeping::query).filter(|_| false) {\n",
-        integration: &["tpcc_plans::tpcc_procedures_plan_nothing_in_steady_state"],
+        integration: &["order_entry_plans::order_entry_procedures_plan_nothing_in_steady_state"],
         unit: &[],
     },
     Mutation {
@@ -205,7 +205,7 @@ pub const ORDER_ENTRY: [Mutation; 24] = [
         file: "src/physical/probe.rs",
         original: "    if !only_values || function.0.name() != crate::functions::ARRAY_ELEMENT {\n",
         replacement: "    if only_values || function.0.name() != crate::functions::ARRAY_ELEMENT {\n",
-        integration: &["tpcc_plans::tpcc_procedures_plan_nothing_in_steady_state"],
+        integration: &["order_entry_plans::order_entry_procedures_plan_nothing_in_steady_state"],
         unit: &["physical::probe::tests::an_element_of_a_slots_array_is_compared_with_its_value"],
     },
     Mutation {
@@ -215,7 +215,7 @@ pub const ORDER_ENTRY: [Mutation; 24] = [
         file: "src/db/write/inserted.rs",
         original: "    let Some((_, run, reads, slots)) = k.physical(params)? else { return Ok(None) };\n",
         replacement: "    let Some((_, run, reads, slots)) = k.physical(params)?.filter(|_| false) else { return Ok(None) };\n",
-        integration: &["tpcc_plans::tpcc_procedures_plan_nothing_in_steady_state"],
+        integration: &["order_entry_plans::order_entry_procedures_plan_nothing_in_steady_state"],
         unit: &[],
     },
     Mutation {
@@ -225,7 +225,7 @@ pub const ORDER_ENTRY: [Mutation; 24] = [
         file: "src/physical/kept/shape.rs",
         original: "    rows.same(rows2)\n",
         replacement: "    !rows.same(rows2)\n",
-        integration: &["tpcc_plans::tpcc_procedures_plan_nothing_in_steady_state"],
+        integration: &["order_entry_plans::order_entry_procedures_plan_nothing_in_steady_state"],
         unit: &[],
     },
     Mutation {
@@ -235,7 +235,7 @@ pub const ORDER_ENTRY: [Mutation; 24] = [
         file: "src/physical/access/predicate.rs",
         original: "&& !(raising && super::super::probe::element_compared(c));\n",
         replacement: "&& !(raising && super::super::probe::element_compared(c) && false);\n",
-        integration: &["tpcc_plans::tpcc_procedures_plan_nothing_in_steady_state"],
+        integration: &["order_entry_plans::order_entry_procedures_plan_nothing_in_steady_state"],
         unit: &[],
     },
     Mutation {
@@ -245,7 +245,7 @@ pub const ORDER_ENTRY: [Mutation; 24] = [
         file: "src/db/routines/call.rs",
         original: "        let found = keeping.map(Keeping::plan).transpose()?.flatten();\n",
         replacement: "        let found = keeping.map(Keeping::plan).transpose()?.flatten().filter(|_| false);\n",
-        integration: &["tpcc_plans::tpcc_procedures_plan_nothing_in_steady_state"],
+        integration: &["order_entry_plans::order_entry_procedures_plan_nothing_in_steady_state"],
         unit: &[],
     },
     Mutation {
@@ -255,7 +255,7 @@ pub const ORDER_ENTRY: [Mutation; 24] = [
         file: "src/exec/subquery/planned.rs",
         original: "        if let (true, Some(k)) = (fresh, kept) {\n",
         replacement: "        if let (true, Some(k)) = (fresh && false, kept) {\n",
-        integration: &["tpcc_plans::tpcc_procedures_plan_nothing_in_steady_state"],
+        integration: &["order_entry_plans::order_entry_procedures_plan_nothing_in_steady_state"],
         unit: &[],
     },
 ];

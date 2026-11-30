@@ -21,7 +21,7 @@ const ROWS: u32 = 1500;
 const LAYOUT: usize = 1 + 8 + 8 + 4 + 4;
 
 /// Row `n`. It holds its number, a web address of its number with every
-/// eleventh null, and one of three colours.
+/// eleventh null, and one of three colors.
 fn line(n: u32) -> Row {
     let address =
         if n % 11 == 3 { Value::Null } else { Value::Char(format!("https://www.example{}.org/catalog/item-{n}.html", n % 40).into()) };
