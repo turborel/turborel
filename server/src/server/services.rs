@@ -57,9 +57,9 @@ pub(super) struct Shared {
 }
 
 impl Services {
-    /// The services of `served` on `server`'s.
-    pub(super) fn of(server: Arc<Shared>, served: Arc<Served>) -> Services {
-        Services { server, served }
+    /// The services of `served` on `shared`, the server's.
+    pub(super) fn of(shared: Arc<Shared>, served: Arc<Served>) -> Services {
+        Services { server: shared, served }
     }
 
     /// The database served.

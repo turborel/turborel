@@ -13,7 +13,7 @@ use turborel::storage::Row;
 use turborel::system::{Seen, SystemTable};
 use turborel::value::Value;
 
-use super::{CLOSED, CLOSING, Databases, FAILED, OPEN, OPENING, Registry, State};
+use super::{CLOSED, Databases, FAILED, OPEN, Registry, State};
 use crate::shown::{count, counted, text};
 
 /// [ISO/IEC 9075:1992 §5.2 SR8] The length of NAME, an identifier's
@@ -79,6 +79,7 @@ fn truncated(message: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{CLOSING, OPENING};
     use super::*;
 
     /// Verifies: [EXTENSION] RULES.md D1551. A failure's message shown is

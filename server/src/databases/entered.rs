@@ -16,10 +16,10 @@ pub(crate) struct Entered {
     pub(crate) services: Services,
     /// Its row of the database's CONNECTIONS.
     pub(crate) present: Present,
-    /// What takes that row out, once dropped, if it was moved from the
-    /// default's. A row of the default's goes as the stream's hold drops
-    /// (`holding.rs`).
-    pub(crate) listed: Option<Listed>,
+    /// What takes that row out, once dropped as the connection ends, if
+    /// it was moved from the default's. A row of the default's goes as the
+    /// stream's hold drops (`holding.rs`). It is held, never read.
+    _listed: Option<Listed>,
 }
 
 /// The refusal of a Hello naming `name`, a database not served (SQLSTATE
@@ -41,7 +41,7 @@ fn not_served(name: &str) -> SqlError {
 /// server serves, or one being closed.
 pub(crate) fn entered(home: &Services, present: &Present, database: Option<&str>) -> Result<Entered> {
     let Some(written) = database else {
-        return Ok(Entered { services: home.clone(), present: present.clone(), listed: None });
+        return Ok(Entered { services: home.clone(), present: present.clone(), _listed: None });
     };
     let name = folded(written)
         .map_err(|e| SqlError::new(Code::Connection, format!("[EXTENSION] {}", e.msg)).with_state(SqlState::CONNECTION_REJECTED))?;
@@ -51,5 +51,5 @@ pub(crate) fn entered(home: &Services, present: &Present, database: Option<&str>
         drop((moved, listed));
         return Err(not_served(&name));
     }
-    Ok(Entered { services, present: moved, listed: Some(listed) })
+    Ok(Entered { services, present: moved, _listed: Some(listed) })
 }

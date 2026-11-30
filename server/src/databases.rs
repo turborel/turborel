@@ -241,9 +241,9 @@ impl Databases {
         let opener = self.opener().ok_or_else(|| {
             SqlError::new(Code::Connection, format!("[EXTENSION] this server opens no database by its directory, as {name} is listed"))
         })?;
-        let opened = opener.open(name, directory)?;
-        let db = opened.database.clone();
-        Served::named(name, opened).inspect_err(|_| {
+        let given = opener.open(name, directory)?;
+        let db = given.database.clone();
+        Served::named(name, given).inspect_err(|_| {
             // Its failure to be served is what is reported, not its close.
             let _ = opener.close(name, &db);
         })
