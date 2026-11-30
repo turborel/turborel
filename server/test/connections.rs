@@ -38,6 +38,7 @@ fn a_connection_breaking_the_protocol_is_closed() {
             initial: vec![],
             capabilities: vec![],
             attributes: Vec::new(),
+            database: None,
         },
         Request::Answer(vec![]),
     ] {

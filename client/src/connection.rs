@@ -212,6 +212,7 @@ impl<S: Read + Write> Connection<S> {
             initial: mechanism.initial(),
             capabilities: offer.capabilities,
             attributes: offer.attributes,
+            database: offer.database,
         };
         connection.send(&hello)?;
         connection.logged_in(mechanism, offer.compress_from)

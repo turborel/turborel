@@ -22,6 +22,7 @@ fn hello(capabilities: &[&str], attributes: Vec<(String, String)>) -> Request {
         initial: Vec::new(),
         capabilities: capabilities.iter().map(|c| (*c).to_owned()).collect(),
         attributes,
+        database: None,
     }
 }
 
@@ -41,6 +42,7 @@ fn opening() -> Vec<Sample> {
         initial: b"n,,n=,r=abc".to_vec(),
         capabilities: Vec::new(),
         attributes: Vec::new(),
+        database: None,
     };
     vec![
         client(

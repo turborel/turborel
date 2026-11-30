@@ -13,6 +13,7 @@ use turborel::value::{Decimal, Value};
 use turborel_client::connection::{self, Connection, Trust};
 use turborel_protocol::{Failure, HEADER, Reply, Request, header};
 use turborel_server::auth::{Authenticator, Trust as Trusted};
+use turborel_server::databases::Databases;
 use turborel_server::listening;
 use turborel_server::logins::Logins;
 use turborel_server::native::Native;
@@ -37,6 +38,8 @@ pub struct Running {
     pub operator: Operator,
     /// What checks its logins, to read the failures it counts.
     pub logins: Arc<Logins>,
+    /// The databases it serves beside its default (RULES.md D1551).
+    pub databases: Databases,
     stop: Option<oneshot::Sender<()>>,
     thread: Option<JoinHandle<()>>,
 }
@@ -57,7 +60,7 @@ pub fn start_with(db: &Database, settings: &[(&str, i128)], more: Vec<Arc<dyn Au
     for (name, n) in settings {
         set(db, name, *n);
     }
-    let (operator, logins) = (server.operator(), server.logins());
+    let (operator, logins, databases) = (server.operator(), server.logins(), server.databases());
     server.add_authenticator(Arc::new(Trusted)).unwrap();
     for authenticator in more {
         server.add_authenticator(authenticator).unwrap();
@@ -73,7 +76,7 @@ pub fn start_with(db: &Database, settings: &[(&str, i128)], more: Vec<Arc<dyn Au
         });
     });
     let names = told.recv().unwrap();
-    Running { address: names.first().unwrap().parse().unwrap(), names, operator, logins, stop: Some(stop), thread: Some(thread) }
+    Running { address: names.first().unwrap().parse().unwrap(), names, operator, logins, databases, stop: Some(stop), thread: Some(thread) }
 }
 
 /// A server of `db`, its settings `set` as named, trusting clients of this
@@ -170,6 +173,7 @@ impl Raw {
             initial: vec![],
             capabilities: vec![],
             attributes: vec![],
+            database: None,
         });
     }
 }
