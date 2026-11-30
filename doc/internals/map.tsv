@@ -261,7 +261,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	item	src/system.rs#SystemTable	19cf8399b4d4807d	
 05-catalog	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	tree	src/catalog	a772dc8d99101004	
-05-catalog	tree	src/db/database	b697852dee05d4ed	Operator counters are kept where their work is, and the chapter tells nothing they change
+05-catalog	tree	src/db/database	d27dae49dbfc1063	Operator counters are kept where their work is, a test's seed is fixed in a file of its own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	6f892dba1c2a2d20	
 05-catalog	tree	src/system	c9100b5be275e846	
 06-tables	chapter	-	055abf0f828c44ce	
