@@ -20,6 +20,7 @@
 //! <alter database statement> ::=
 //!       ALTER DATABASE OWNER TO <authorization identifier>
 //!     | ALTER DATABASE REPLICATION MEMBERS <character string literal>
+//!     | ALTER DATABASE REPLICATION PRIMARY TO <unsigned integer>
 //! ```
 //!
 //! An `<authorization identifier>` is an `<identifier>` [§5.4]. DATABASE,
@@ -92,8 +93,14 @@ impl Parser {
     /// `<alter database statement>`, after ALTER DATABASE.
     pub(super) fn alter_database(&mut self) -> Result<SqlStatement> {
         if self.accept_word(REPLICATION) {
+            if self.accept_kw(kw::PRIMARY) {
+                self.expect_kw(kw::TO)?;
+                let at = self.here();
+                let member = (self.unsigned_integer()?, at);
+                return Ok(SqlStatement::User(UserStatement::Primary { member }));
+            }
             if !self.accept_word(MEMBERS) {
-                return Err(self.syntax("expected MEMBERS"));
+                return Err(self.syntax("expected MEMBERS or PRIMARY"));
             }
             let at = self.here();
             let Tok::CharacterString(members) = self.peek().clone() else {

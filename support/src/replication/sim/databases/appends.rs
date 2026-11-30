@@ -6,7 +6,8 @@
 //! kept, with its outcome: committed, rolled back before its commit was
 //! asked, or unknown, its commit having failed. The plan's faults fill the
 //! disks of a minority of the members a while, as the faults of the issue
-//! that brought it did, each such replica started again in place. At the
+//! that brought it did, each such replica started again in place. Others
+//! partition and crash the group, and hand its primacy over. At the
 //! end every member must serve again, holding what the primary holds, and
 //! the lists the history leaves must be serializable (`history.rs`).
 
@@ -67,6 +68,9 @@ pub fn simulate_appends(seed: u64, plan: &Plan, make: &Make) -> Result<AppendsRe
         let now = run.replicas.runner.world().now();
         if run.replicas.runner.plan.appending(now) && run.rng.chance(run.replicas.runner.plan.append) {
             run.transact()?;
+        }
+        if !run.replicas.runner.world().calm() && run.rng.chance(run.replicas.runner.plan.faults.hand_over) {
+            run.replicas.hand_over()?;
         }
     }
     run.checked()

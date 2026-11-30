@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The routine debugger's messages, with the capability
-//! `debugger` (RULES.md D1030 to D1034). They are what a debugger's
+//! `debugger` (RULES.md D1030 to D1034, D1475, D1478). They are what a debugger's
 //! connection asks of the session it debugs, another connection's, and what
 //! the server answers and tells it unasked as that session pauses. The debugger
 //! itself, the pausing and stepping of routines, is the database's
@@ -15,14 +15,16 @@
 //!                          conditioned u8, the condition if 1
 //!                        4 clear: number u32
 //!                        5 breakpoints
-//!                        6 resume: action u8
+//!                        6 resume: pause u64, action u8
 //!                        7 interrupt
 //!                        8 stack
+//!                        9 text: kind u8, schema, name
 //! server 'V' debugged:   what u8, then
 //!                        0 connection: its ID u64
 //!                        1 breakpoint: a breakpoint
 //!                        2 breakpoints: their count u32, then each
 //!                        3 stack: paused u8, the pause if 1
+//!                        4 text: specific schema, name, the text
 //!        'W' event:      what u8, then
 //!                        0 paused: the pause
 //!                        1 timed out, 2 canceled, 3 ended
@@ -85,12 +87,21 @@ pub enum DebugRequest {
     Clear(u32),
     /// The breakpoints set, in the order they were set.
     Breakpoints,
-    /// The paused target told how to go on.
-    Resume(Action),
+    /// The target, paused in the pause of this number, told how to go on
+    /// (RULES.md D1478).
+    Resume(u64, Action),
     /// The running target told to pause at its next statement.
     Interrupt,
     /// The target's pause, with its call stack, if it is paused.
     Stack,
+    /// The text of the definition of a routine or a trigger the debugger
+    /// may debug, which its lines and places count in (RULES.md D1475).
+    Text {
+        /// What `routine` names.
+        kind: Kind,
+        /// As Break names it.
+        routine: QualifiedName,
+    },
 }
 
 /// \[EXTENSION\] What the server answers a debug request with, but a
@@ -105,6 +116,9 @@ pub enum DebugReply {
     Breakpoints(Vec<DebugBreakpoint>),
     /// Stack's reply, the target's pause, none if it runs.
     Stack(Option<Paused>),
+    /// Text's reply, the specific name of the routine, or the name of the
+    /// trigger, and the text of its definition.
+    Text(QualifiedName, String),
 }
 
 const IDENTIFY: u8 = 0;
@@ -116,10 +130,12 @@ const BREAKPOINTS: u8 = 5;
 const RESUME: u8 = 6;
 const INTERRUPT: u8 = 7;
 const STACK: u8 = 8;
+const TEXT: u8 = 9;
 const CONNECTION: u8 = 0;
 const BREAKPOINT: u8 = 1;
 const LISTED: u8 = 2;
 const STACKED: u8 = 3;
+const WRITTEN: u8 = 4;
 
 /// An action, as one octet.
 fn put_action(b: &mut Vec<u8>, action: Action) {
@@ -177,12 +193,18 @@ impl DebugRequest {
                 b.put_u32(*number);
             }
             DebugRequest::Breakpoints => b.put_u8(BREAKPOINTS),
-            DebugRequest::Resume(how) => {
+            DebugRequest::Resume(pause, how) => {
                 b.put_u8(RESUME);
+                b.put_u64(*pause);
                 put_action(b, *how);
             }
             DebugRequest::Interrupt => b.put_u8(INTERRUPT),
             DebugRequest::Stack => b.put_u8(STACK),
+            DebugRequest::Text { kind, routine } => {
+                b.put_u8(TEXT);
+                put_kind(b, *kind);
+                put_name(b, routine);
+            }
         }
     }
 
@@ -195,9 +217,10 @@ impl DebugRequest {
             BREAK => DebugRequest::Break { kind: kind(r)?, routine: name(r)?, line: r.u32()?, condition: given(r)? },
             CLEAR => DebugRequest::Clear(r.u32()?),
             BREAKPOINTS => DebugRequest::Breakpoints,
-            RESUME => DebugRequest::Resume(action(r)?),
+            RESUME => DebugRequest::Resume(r.u64()?, action(r)?),
             INTERRUPT => DebugRequest::Interrupt,
             STACK => DebugRequest::Stack,
+            TEXT => DebugRequest::Text { kind: kind(r)?, routine: name(r)? },
             _ => return Err(r.corrupt("no Debug request is of this kind")),
         })
     }
@@ -229,6 +252,11 @@ impl DebugReply {
                     put_pause(b, p);
                 }
             }
+            DebugReply::Text(routine, text) => {
+                b.put_u8(WRITTEN);
+                put_name(b, routine);
+                b.put_str(text);
+            }
         }
     }
 
@@ -239,6 +267,7 @@ impl DebugReply {
             BREAKPOINT => DebugReply::Breakpoint(breakpoint(r)?),
             LISTED => DebugReply::Breakpoints(counted(r, breakpoint)?),
             STACKED => DebugReply::Stack(if flag(r)? { Some(pause(r)?) } else { None }),
+            WRITTEN => DebugReply::Text(name(r)?, r.str()?),
             _ => return Err(r.corrupt("no Debug reply is of this kind")),
         })
     }

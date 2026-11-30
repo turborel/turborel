@@ -1,8 +1,11 @@
 //! \[EXTENSION\] `\debug` run (RULES.md D1036). Each word is one call of
 //! the client's debugger (`turborel_client::debug`) on the current
-//! connection, and what it gave is written as lines. A pause is written as its call
-//! stack, the innermost frame first, each with its routine, its line and
-//! column, and its parameters, variables and cursors.
+//! connection, and what it gave is written as lines. A pause is written as
+//! its call stack, the innermost frame first, each with its routine, its
+//! line and column, and its parameters, variables and cursors. A text is
+//! written a line each, numbered as breakpoints number them. Stepping or going on
+//! resumes the pause the session is in as the word is run (RULES.md
+//! D1478).
 
 use std::io::{Read, Write};
 use std::time::Duration;
@@ -71,11 +74,28 @@ pub(crate) fn debugged<S: Read + Write>(connection: &mut Connection<S>, asked: &
             let all = connection.debug_breakpoints()?;
             if all.is_empty() { "No breakpoints.".to_owned() } else { all.iter().map(breakpoint).collect::<Vec<_>>().join("\n") }
         }
-        DebugCommand::Resume(how) => connection.debug_resume(*how).map(|()| "Going on.".to_owned())?,
+        DebugCommand::Resume(how) => {
+            // [EXTENSION] RULES.md D1478. The pause resumed is the one the
+            // session is in now. Pauses count from 1, so a session paused in
+            // none is refused as not paused (TBD01).
+            let pause = connection.debug_stack()?.map_or(0, |p| p.number);
+            connection.debug_resume(pause, *how).map(|()| "Going on.".to_owned())?
+        }
         DebugCommand::Interrupt => connection.debug_interrupt().map(|()| "Pausing at the next statement.".to_owned())?,
         DebugCommand::Stack => connection.debug_stack()?.map_or_else(|| "Running.".to_owned(), |p| stack(&p, null)),
+        DebugCommand::Text { kind, name } => {
+            let (specific, text) = connection.debug_text((*kind, &qualified(name)))?;
+            written(&specific, &text)
+        }
         DebugCommand::Wait(within) => connection.debug_wait(*within)?.map_or_else(|| nothing_within(*within), |e| event(&e, null)),
     })
+}
+
+/// The text of the routine or trigger `specific`, a line each, its
+/// number first, as breakpoints count lines (RULES.md D1475).
+fn written(specific: &QualifiedName, text: &str) -> String {
+    let lines = text.lines().enumerate().map(|(n, line)| format!("{:>3}  {line}", n.saturating_add(1)).trim_end().to_owned());
+    std::iter::once(format!("{}.{}:", specific.auth, specific.ident)).chain(lines).collect::<Vec<_>>().join("\n")
 }
 
 /// That no event came within `within`.
@@ -108,6 +128,9 @@ fn stack(p: &Paused, null: &str) -> String {
         Reason::Breakpoint(number) => format!("Paused at breakpoint {number}."),
         Reason::Step => "Paused.".to_owned(),
     }];
+    // [EXTENSION] RULES.md D1477. A condition that could not be judged
+    // paused, and says why.
+    lines.extend(p.failed.iter().map(|e| format!("Its condition could not be judged: {e}")));
     for (depth, f) in p.frames.iter().rev().enumerate() {
         lines.push(format!("#{} {}", depth.saturating_add(1), frame_head(f)));
         lines.extend(f.parameters.iter().chain(&f.variables).map(|n| format!("    {}", named(n, null))));

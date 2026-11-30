@@ -35,8 +35,10 @@ pub(crate) fn calm_plan() -> Plan {
         down_moments: 20,
         disk_error: 0,
         lose_journal: 0,
+        seed: 0,
         write_moments: 2,
         reconfigure: 0,
+        hand_over: 0,
         disk_full: 0,
         full_moments: 1,
     };

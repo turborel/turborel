@@ -35,6 +35,10 @@
 //! own row (`definition/routines.rs`). One slip is corrected. The draft's
 //! ROUTINES has XML_CHAR_TYPE twice, after XML_SCHEMA_ELEMENT too, which
 //! its ROUTINES_S does not [§20.15]. It is shown once.
+//!
+//! \[EXTENSION\] ROUTINES ends with ROUTINE_TEXT, the whole text of the
+//! routine's definition, which its Definition Schema row shows only to a
+//! user who may debug the routine (RULES.md D1475).
 
 use super::SystemView;
 
@@ -152,7 +156,7 @@ pub(super) const VIEWS: &[SystemView] = &[
        S2.CHARACTER_SET_NAME AS XML_CHAR_SET_NAME,
        R.XML_CHAR_COLL_CAT, R.XML_CHAR_COLL_SCH, R.XML_CHAR_COLL_NAME,
        R.XML_STRING_DTD_IDENTIFIER AS XML_CHAR_DTD_ID,
-       R.XML_OPTION, R.XML_RETURN_MECHANISM
+       R.XML_OPTION, R.XML_RETURN_MECHANISM, R.ROUTINE_TEXT
      FROM DEFINITION_SCHEMA.ROUTINES AS R
          LEFT JOIN
            DEFINITION_SCHEMA.COLLATIONS AS S

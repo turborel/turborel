@@ -66,7 +66,7 @@ use self::room::Rooms;
 pub use self::seams::{Arrived, Blocking, Inbox, Ticker, Ticks, Unwatched, Wait, Watch};
 use self::transfer::Served;
 use crate::transfer::{ANSWER, Fetching, REQUEST, StateTransfer};
-use crate::{Consensus, Input, Journal, Lsn, Output, ReplicaId, Role, Transport, misuse};
+use crate::{Consensus, HandOver, Input, Journal, Lsn, Output, ReplicaId, Role, Transport, misuse};
 
 /// \[EXTENSION\] What a driver is made of.
 pub struct Parts {
@@ -192,6 +192,8 @@ struct Core {
     lags: lags::Lags,
     /// \[DESIGN\] The room its members told (`driver/room.rs`).
     rooms: Rooms,
+    /// \[EXTENSION\] What became of the hand-over last asked, until taken.
+    handed: Option<HandOver>,
 }
 
 impl Driver {
@@ -228,6 +230,7 @@ impl Driver {
             gate: Gate::new(Arc::clone(&reads)),
             lags: lags::Lags::default(),
             rooms: Rooms::new(crate::nonce()),
+            handed: None,
         };
         let applying = Mutex::new(None);
         Arc::new(Driver {
@@ -481,6 +484,7 @@ impl Core {
             }
             Output::Role(role) => self.role(role),
             Output::FetchState { from } => self.fetch_from(from)?,
+            Output::HandOver(answer) => self.handed = Some(answer),
             Output::Event(event) => self.tell(&event),
         }
         Ok(())
@@ -516,6 +520,9 @@ impl Core {
                 self.serving = None;
                 self.doubted.append(&mut self.own);
                 self.pending.push_back(Effect::Stop);
+                // \[DESIGN\] Its reads refused at once, before a frame the
+                // step sends next can let a later view serve (RULES.md D1490).
+                self.gate_reads();
             }
         }
     }

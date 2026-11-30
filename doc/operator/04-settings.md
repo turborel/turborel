@@ -73,6 +73,8 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  REPLICATION.MEMBERS                                          | START
  REPLICATION.REPLICA                                          | START
  REPLICATION.RETAIN_BYTES                                     | START
+ REPLICATION.SEED_ARCHIVE                                     | START
+ REPLICATION.SEED_BACKUP                                      | START
  REPLICATION.TICK_MS                                          | START
  REPLICATION.TLS                                              | START
  SERVER.HOST                                                  | START
@@ -85,7 +87,7 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  LOCKS.WAIT                                                   | TRANSACTION
  TRANSACTION.ISOLATION                                        | TRANSACTION
  TRANSACTION.STRICT                                           | TRANSACTION
-(30 rows)
+(32 rows)
 ```
 
 A setting fixed when the database is made is refused after.

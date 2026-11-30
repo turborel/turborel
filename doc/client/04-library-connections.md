@@ -191,6 +191,10 @@ with no query. A database whose DATABASE.READ_ONLY is ON takes no change
 either, so it is kept for `read-only` and passed for `read-write` until
 it is turned off
 ([A read-only database](../operator/03-databases.md#a-read-only-database)).
+When the primary changes, after a failure or as ALTER
+DATABASE REPLICATION PRIMARY TO moves it, the old primary's sessions fail
+with SQLSTATE 08006, and a connection made again with `read-write` passes
+the old primary for the new.
 
 For a server that does not tell it, the role is read from
 INFORMATION_SCHEMA.REPLICAS. That view shows it to the database's owner

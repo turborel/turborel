@@ -449,10 +449,19 @@ session. `debug_break` sets a breakpoint at a line of a procedure's, a
 function's or a trigger's text, `debug_clear` clears one and
 `debug_breakpoints` lists them. `debug_wait` gives the next event of
 the target, a pause with its call stack, a timeout, a cancel or its
-end, waiting at most the time it is given. `debug_stack` gives the
-pause again, `debug_resume` lets the paused session go on, a step into,
-over or out, or to a breakpoint, and `debug_interrupt` pauses it at its
-next statement. `debug_detach` ends the debugging.
+end, waiting at most the time it is given. An event is sent as soon as
+it is told, so a debugger idle between its calls hears it at once.
+`debug_stack` gives the pause again. Each pause has a number, from 1,
+and `debug_resume` lets the paused session go on from the pause it
+names, a step into, over or out, or to a breakpoint. A resume of a
+pause that has ended, as one that timed out, is refused with TBD01, so
+it never lets the next pause go. `debug_interrupt` pauses the session
+at its next statement. A breakpoint's condition is judged where it is
+hit, and pauses nothing where it is not true. One that cannot be judged
+pauses with its error in `Paused::failed`. `debug_text` gives the text
+of a routine or a trigger the debugger may debug, which lines and
+places count in. `debug_detach` ends the debugging and lets the session
+go before it returns, so another connection may attach at once.
 
 ```rust
 use turborel_client::debug::{Action, Event, Kind};
@@ -463,8 +472,9 @@ let routine = QualifiedName { auth: String::new(), ident: "RAISE_PAY".into() };
 debugger.debug_break((Kind::Procedure, &routine), 4, None)?;
 // The target's CALL RAISE_PAY(10) runs on another thread.
 if let Some(Event::Paused(paused)) = debugger.debug_wait(Some(Duration::from_secs(10)))? {
-    let top = paused.frames.last();
-    debugger.debug_resume(Action::Continue)?;
+    let (_, text) = debugger.debug_text((Kind::Procedure, &routine))?;
+    let place = paused.frames.last().and_then(|f| f.at);
+    debugger.debug_resume(paused.number, Action::Continue)?;
 }
 ```
 

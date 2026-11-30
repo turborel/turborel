@@ -40,7 +40,7 @@ impl Served {
 
     /// The log position of the last commit's record, if one was made since
     /// one was last taken (`take_committed`), left as it is.
-    pub(crate) fn last_committed(&self) -> Option<crate::log::Lsn> {
+    pub fn last_committed(&self) -> Option<crate::log::Lsn> {
         Some(self.committed.load(Ordering::Acquire)).filter(|&p| p > 0).map(crate::log::Lsn)
     }
 

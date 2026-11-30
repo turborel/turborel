@@ -10,8 +10,9 @@
 //! moments. So a backup is given records that end inside transactions, a
 //! view change leaves some open, and a commit waits on the group. The
 //! databases take checkpoints at random, and a user's limits are set at
-//! random. The primary's database is asked
-//! reconfigurations (`Database::reconfigure`). At the end every backup must
+//! random. The primary's database is asked reconfigurations
+//! (`Database::reconfigure`), and hand-overs of the primacy
+//! (`databases/handing.rs`). At the end every backup must
 //! hold the primary's rows and catalog, and every database whose replica
 //! left the group must be retired.
 
@@ -27,6 +28,7 @@ use turborel_replication::{Driver, GroupLogs, PageDifferences, StateTransfer};
 
 mod actions;
 mod appends;
+mod handing;
 mod report;
 mod settled;
 
@@ -229,6 +231,9 @@ impl Replicas {
             }
             if !self.runner.world().calm() && self.rng.chance(self.runner.plan.faults.reconfigure) {
                 self.reconfigure()?;
+            }
+            if !self.runner.world().calm() && self.rng.chance(self.runner.plan.faults.hand_over) {
+                self.hand_over()?;
             }
         }
         Ok(())

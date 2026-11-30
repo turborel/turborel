@@ -14,7 +14,12 @@ impl Vr {
     /// log … Then it sends a ⟨PREPARE v, m, n, k⟩ message to the other
     /// replicas" [VRR §4.1 step 3]. The record is also written to the
     /// primary's journal, and it counts toward a quorum once durable.
+    /// \[DESIGN\] None is taken while a hand-over is asked, as the operator
+    /// asked, so none is told refused (RULES.md D1490).
     pub(super) fn append(&mut self, record: Vec<u8>, out: &mut Vec<Output>) {
+        if self.lead.handing.is_some() {
+            return;
+        }
         if !self.lead.serving || self.reconfiguring() {
             out.push(Output::Event(ReplicaEvent::AppendRefused));
             return;

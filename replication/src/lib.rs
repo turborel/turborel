@@ -21,7 +21,8 @@
 //! replica of a group. It holds its consensus, journal and transport and
 //! the core's `Standby` seam of its database, which writes to the driver's
 //! log ([`GroupLog`]). A job of the thread manager (D55, [`DriverJob`])
-//! runs its turns.
+//! runs its turns. [`seed_member`] seeds a new member's journal from a
+//! backup and the archive before it first starts (D1492).
 //!
 //! # Sources
 //!
@@ -42,6 +43,7 @@ pub mod driver;
 mod journal;
 mod log;
 pub mod plugin;
+mod seed;
 mod storage;
 mod transfer;
 mod transport;
@@ -51,6 +53,7 @@ pub use consensus::{Consensus, Input, Output, Recovered};
 pub use driver::{Driver, DriverJob, GroupLog, GroupLogs, Joined, Lag, Make, Parts};
 pub use journal::{Journal, LogJournal};
 pub use log::{MakeAlone, ReplicatedLog, TICKS_ALONE};
+pub use seed::{JournalSeed, seed_member};
 pub use storage::{ALONE, ReplicatedLogs, STORAGE_NAME, vr_alone};
 pub use transfer::{ANSWER, BLOCK, Fetching, PIECE, PageDifferences, REQUEST, StateTransfer, WholeFiles, staging_dir};
 pub use transport::Transport;
@@ -152,6 +155,37 @@ pub enum ReplicaEvent {
     /// new members hold the state. It takes no further part, and its
     /// database is retired [VRR §7].
     Removed,
+    /// \[EXTENSION\] The replica, recovering, holds a record its database
+    /// holds committed at `at` that the primary's log holds otherwise, as
+    /// a member seeded from another group's backup does (RULES.md D1493).
+    /// It takes no further part, and its database is retired.
+    Foreign {
+        /// The first position the two disagree at.
+        at: Lsn,
+    },
+}
+
+/// \[EXTENSION\] What became of a primary asked to hand its primacy to a
+/// member (`Input::HandOver`, RULES.md D1490).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandOver {
+    /// Begun. The replica stopped serving and started the view change to
+    /// `view`, whose primary is the member asked.
+    Begun {
+        /// The view.
+        view: u64,
+    },
+    /// Refused, as the replica serves as no primary, reconfigures or hands
+    /// over already.
+    NotServing,
+    /// Refused, as the member asked is no member of the epoch.
+    NoMember,
+    /// Refused, as the member asked is this replica, the primary already.
+    Primary,
+    /// Refused, as the member asked was not heard within a lease, did not
+    /// hold every record committed, or did not come to hold every record,
+    /// all committed, within a view timeout.
+    Behind,
 }
 
 /// \[EXTENSION\] A number no earlier start of a replica had, from the

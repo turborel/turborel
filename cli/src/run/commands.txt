@@ -72,4 +72,6 @@ Debugging routines (another connection's session, by its ID)
                          let the paused session go on, to pause again
   \debug interrupt       pause the session at its next statement
   \debug stack           the paused session's frames and their variables
+  \debug text {procedure | function | trigger} NAME
+                         a routine's text, its lines numbered
   \debug wait [SECONDS]  wait for the session to pause, or end

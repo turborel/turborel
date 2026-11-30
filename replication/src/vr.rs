@@ -46,9 +46,11 @@
 //!
 //! Normal operation is in `vr/normal.rs`, the view change in
 //! `vr/view_change.rs`, state transfer in `vr/transfer.rs`, recovery in
-//! `vr/recovery.rs`, reconfiguration in `vr/reconfigure.rs`, the frames in `vr/frame.rs`.
+//! `vr/recovery.rs`, reconfiguration in `vr/reconfigure.rs`, a planned
+//! hand-over in `vr/hand_over.rs`, the frames in `vr/frame.rs`.
 
 mod frame;
+mod hand_over;
 mod lease;
 mod normal;
 mod reconfigure;
@@ -169,6 +171,8 @@ struct Lead {
     serving: bool,
     /// Each backup's highest beat echoed, in this view (`vr/lease.rs`).
     beats: BTreeMap<ReplicaId, u64>,
+    /// A hand-over asked, not yet begun (`vr/hand_over.rs`).
+    handing: Option<hand_over::Handing>,
 }
 
 /// A DOVIEWCHANGE's log, a window after `after`, its marks, and numbers.
@@ -587,9 +591,9 @@ impl Consensus for Vr {
             Input::Retain(through) => self.retain(through.0, out),
             Input::Installed { holds, records } => self.installed(holds.0, records, out),
             Input::Reconfigure { record, configuration } => self.reconfigure(record, configuration, out),
+            Input::HandOver(to) => self.hand_over(to, out),
         }
-        self.serve(out);
-        self.tell_lease(out);
+        self.after_step(out);
     }
 }
 
