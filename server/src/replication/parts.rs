@@ -148,8 +148,12 @@ impl Spreader for Parts {
     }
 
     fn open(&self, member: Member) -> Result<Box<dyn PartLink>> {
-        let transport = Arc::clone(&self.transport);
-        let stream = self.runtime.block_on(async move { transport.connect_part(ReplicaId(member.id)).await }).map_err(|why| lost(&why))?;
+        let (transport, wait) = (Arc::clone(&self.transport), self.timing.lost);
+        // A member cut off may take the connection and never answer it, so
+        // it is given up as a silent link is.
+        let connected =
+            self.runtime.block_on(async move { tokio::time::timeout(wait, transport.connect_part(ReplicaId(member.id))).await });
+        let stream = connected.map_err(|_| lost(&format!("nothing heard for {wait:?}")))?.map_err(|why| lost(&why))?;
         Ok(Box::new(Wire::over(stream, (&self.runtime, self.timing), Arc::clone(self.transport.parts()))))
     }
 }
