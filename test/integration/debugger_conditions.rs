@@ -161,3 +161,33 @@ fn a_condition_runs_what_it_invokes_undebugged() {
     assert_eq!(thread.join().unwrap(), None);
     assert!(matches!(debugger.wait(Duration::ZERO).unwrap(), Some(Event::Ended)));
 }
+
+/// Verifies: [EXTENSION] RULES.md D1477, D1014. A conditional breakpoint
+/// in a plain triggered action, judged in its frame of transition
+/// variables alone, may invoke a function. The function runs undebugged,
+/// its own breakpoint passed by, and reads the transition value given it.
+/// Where the condition is false, for the first row, nothing pauses. Where
+/// it is true, for the second, the action pauses with that row's value.
+#[test]
+fn a_plain_triggered_actions_condition_invokes_a_function() {
+    let db = defined();
+    let a = db.session("A");
+    a.run("CREATE TABLE S (K INTEGER)").unwrap();
+    a.run("CREATE TRIGGER TP AFTER INSERT ON S REFERENCING NEW ROW AS N FOR EACH ROW\nBEGIN ATOMIC\n  INSERT INTO T VALUES (N.K);\nEND")
+        .unwrap();
+    a.commit().unwrap();
+    let (t, go, thread) = target(&db, "A", "INSERT INTO S VALUES (1), (2)");
+    let debugger = a.attach(&t).unwrap();
+    debugger.break_at(&a, (Kind::Function, &named("F")), 5, None).unwrap();
+    debugger.break_at(&a, (Kind::Trigger, &named("TP")), 3, Some("F (N.K) > 101")).unwrap();
+    go.send(()).unwrap();
+    let p = paused(&debugger);
+    let f = top(&p);
+    let o = f.origin.as_ref().map(|o| (o.kind, o.shown.ident.clone()));
+    assert_eq!((p.number, p.failed.as_deref(), o), (1, None, Some((Kind::Trigger, "TP".to_owned()))), "not F, and not the first row");
+    assert_eq!((f.line.map(|l| l.0), value(f, "N.K")), (Some(3), "2".to_owned()));
+    resumed(&debugger, Action::Continue);
+    assert_eq!(thread.join().unwrap(), None);
+    assert!(matches!(debugger.wait(Duration::ZERO).unwrap(), Some(Event::Ended)), "nothing more paused");
+    assert_eq!(keys(&a), ["1", "2"]);
+}
