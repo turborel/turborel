@@ -435,8 +435,7 @@ fn groups_are_sorted_again_when_their_order_changes() {
     let table = Arc::new(RowTable::create(&files, &TYPES, options(0)).unwrap());
     let ids: Vec<RowId> = (0..7000).map(|n| table.insert(NO_TRANSACTION, row(n)).unwrap()).collect();
     ended(&table, 1);
-    let orders =
-        |t: &RowTable| -> Vec<Vec<usize>> { t.groups().unwrap().groups.iter().map(|e| e.summary.order.clone()).collect() };
+    let orders = |t: &RowTable| -> Vec<Vec<usize>> { t.groups().unwrap().groups.iter().map(|e| e.summary.order.clone()).collect() };
     assert_eq!(orders(&table), vec![Vec::<usize>::new(); 3], "frozen in row id order");
     let mut sorted = options(0).columns.unwrap();
     sorted.order = Places::of(&[1]);

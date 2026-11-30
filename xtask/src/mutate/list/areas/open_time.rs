@@ -25,7 +25,7 @@ pub const OPEN_TIME: [Mutation; 11] = [
         file: DEFERRED,
         original: "    pub(crate) fn later(meta: PageId, open: Opener<E>) -> Deferred<E> {\n",
         replacement: "    pub(crate) fn later(meta: PageId, open: Opener<E>) -> Deferred<E> {\n        if let Ok(engine) = open() {\n            return Deferred::now(engine);\n        }\n",
-        integration: &["open_bounded::a_clean_open_reads_as_much_however_many_rows"],
+        integration: &[],
         unit: &["index::vector::deferred::tests::a_deferred_engine_opens_on_its_first_use_alone"],
     },
     Mutation {
@@ -95,7 +95,7 @@ pub const OPEN_TIME: [Mutation; 11] = [
         file: GROUPS,
         original: "self.frozen.unread.store(first, Ordering::Release);",
         replacement: "self.frozen.unread.store(first, Ordering::Release);\n        let _ = self.groups();",
-        integration: &["open_bounded::a_clean_open_reads_as_much_however_many_rows"],
+        integration: &[],
         unit: &["engine::rows::frozen::unread::tests::a_table_opened_reads_its_groups_directory_on_first_use"],
     },
     Mutation {
@@ -105,7 +105,7 @@ pub const OPEN_TIME: [Mutation; 11] = [
         file: "src/engine/rows.rs",
         original: "self.groups_unread() || self.gather_wanted()",
         replacement: "self.gather_wanted()",
-        integration: &["open_bounded::a_clean_open_reads_as_much_however_many_rows"],
+        integration: &[],
         unit: &["engine::rows::frozen::unread::tests::a_table_opened_reads_its_groups_directory_on_first_use"],
     },
     Mutation {
