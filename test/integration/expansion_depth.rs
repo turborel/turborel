@@ -3,12 +3,19 @@
 //! R-CF-6). A view's text and a routine body's are each bound afresh, so
 //! the parser's limit of nesting bounds each alone, and this bounds how
 //! many nest. Past it a statement is refused, SQLCODE -900, SQLSTATE
-//! 0A000, never bound by a recursion as deep as its definitions go.
+//! 0A000, never bound by a recursion as deep as its definitions go. Each
+//! test runs on a thread of the stack every thread of Turborel's has, as
+//! a statement does (RULES.md D1472).
 
 use turborel::binder::MAX_EXPANDED;
 use turborel::db::{Database, Session};
 
 use crate::common::{failed, rows};
+
+/// `test` run on a thread of `turborel::threads::builder`.
+fn on_a_thread(test: fn()) {
+    turborel::threads::builder("expansion-depth".to_owned()).spawn(test).unwrap().join().unwrap();
+}
 
 /// A session of schema A, with T of one row.
 fn session() -> Session {
@@ -35,6 +42,11 @@ fn refused_past(a: &Session, sql: &str) -> (i32, String, bool) {
 /// nested without limit, each bound within the one that names it.
 #[test]
 fn views_nest_no_deeper_than_the_limit() {
+    on_a_thread(views_nest);
+}
+
+/// The views of `views_nest_no_deeper_than_the_limit`.
+fn views_nest() {
     let a = session();
     a.run("CREATE VIEW V0 AS SELECT ID FROM T").unwrap();
     for k in 1..MAX_EXPANDED {
@@ -53,6 +65,11 @@ fn views_nest_no_deeper_than_the_limit() {
 /// F32 is bound within 64 and defined, and V32, within 65, is refused.
 #[test]
 fn views_and_functions_count_together() {
+    on_a_thread(views_and_functions);
+}
+
+/// The views and functions of `views_and_functions_count_together`.
+fn views_and_functions() {
     let a = session();
     a.run("CREATE VIEW V0 AS SELECT ID FROM T").unwrap();
     let function = |k: usize| format!("CREATE FUNCTION F{k} () RETURNS INTEGER READS SQL DATA RETURN (SELECT MAX(ID) FROM V{})", k - 1);
