@@ -119,10 +119,14 @@ impl BackgroundJob for DriverJob {
         {
             return Ok(Some(wait));
         }
-        self.driver.move_on()?;
-        if self.driver.owes() {
+        let moved = self.driver.move_on();
+        // Asked though the inputs failed, if it starts the driver again,
+        // which has its database opened again whatever fails after
+        // (RULES.md D1429).
+        if self.driver.owes() && (moved.is_ok() || self.remake.is_some()) {
             db.request_job(self.apply, Duration::ZERO);
         }
+        moved?;
         Ok(Some(self.every))
     }
 }

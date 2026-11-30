@@ -24,8 +24,10 @@ use turborel_test_support::replication::configuration;
 
 use crate::common::{ids, nonce, options};
 
-/// The interval of a tick.
-const TICK: Duration = Duration::from_millis(5_u64);
+/// The interval of a tick, long enough that a backup of a group on a
+/// loaded machine still hears its primary, so a view change is rare. The
+/// test holds through one all the same.
+const TICK: Duration = Duration::from_millis(20_u64);
 
 /// The longest a test waits for the group to come to what it looks for.
 const PATIENCE: Duration = Duration::from_secs(60_u64);
@@ -149,13 +151,17 @@ fn until(what: &str, done: &dyn Fn() -> bool) {
     }
 }
 
-/// Commits `sql` on the primary of `group`, trying again while a view
-/// change refuses it.
-fn committed(group: &[Member], sql: &str) {
-    until(&format!("committed {sql}"), &|| {
+/// Commits the row `k` to T on the primary of `group`, trying again while
+/// a view change refuses it, unless the primary holds it, as a commit in
+/// doubt may have committed.
+fn committed(group: &[Member], k: u32) {
+    until(&format!("committed {k}"), &|| {
         let Some(primary) = group.iter().find(|m| m.driver.serving().is_some()) else { return false };
+        if primary.shown().is_some_and(|keys| keys.contains(&k.to_string())) {
+            return true;
+        }
         let s = primary.db.session("APP");
-        s.run(sql).and_then(|_| s.commit()).is_ok()
+        s.run(&format!("INSERT INTO T VALUES ({k})")).and_then(|_| s.commit()).is_ok()
     });
 }
 
@@ -173,27 +179,29 @@ fn committed(group: &[Member], sql: &str) {
 #[test]
 fn a_member_whose_disk_filled_serves_again_once_it_has_room() {
     let group = group();
-    until("served", &|| group.iter().any(|m| m.driver.serving().is_some()));
-    let primary = group.iter().find(|m| m.driver.serving().is_some()).unwrap();
-    primary.db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").unwrap();
-    committed(&group, "INSERT INTO T VALUES (1)");
+    // Made on the primary serving, again if a view change refused it.
+    until("made T", &|| {
+        let Some(primary) = group.iter().find(|m| m.driver.serving().is_some()) else { return false };
+        primary.db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").is_ok() || primary.shown().is_some()
+    });
+    committed(&group, 1);
     let full = group.iter().find(|m| m.driver.serving().is_none()).unwrap();
     until("caught up before", &|| full.shown().is_some_and(|k| k == ["1"]));
 
     full.fill(true);
-    committed(&group, "INSERT INTO T VALUES (2)");
+    committed(&group, 2);
     until("its journal failed", &|| !full.takes_logins());
     let refused = full.db.login_service().unwrap_err();
     assert_eq!(refused.sqlstate(), SqlState::CONNECTION_REJECTED, "being opened again: {refused}");
     // Tried again a while, its disk still full.
     thread::sleep(TICK * 100_u32);
-    committed(&group, "INSERT INTO T VALUES (3)");
+    committed(&group, 3);
     assert!(!full.takes_logins(), "not opened again while its disk is full");
 
     full.fill(false);
     until("serving again", &|| full.driver.failed().is_none() && full.takes_logins());
     until("caught up", &|| full.shown().is_some_and(|k| k == ["1", "2", "3"]));
-    committed(&group, "INSERT INTO T VALUES (4)");
+    committed(&group, 4);
     until("following", &|| full.shown().is_some_and(|k| k == ["1", "2", "3", "4"]));
     for m in &group {
         m.driver.settle(SqlError::new(Code::Api, "[TOOL] the test ends"));

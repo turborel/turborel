@@ -29805,7 +29805,13 @@ ticks past the last try (`MOST_WAITS` in `driver/job.rs`).
 
 On a full disk the database's opening again fails too, of I/O, so it is
 tried again with the journal (D57). Meanwhile logins are refused with
-SQLSTATE 08004, as the database is being opened again.
+SQLSTATE 08004, as the database is being opened again. The database is
+deposed and opened again on each try, though the replica fails again
+before it moves on, as one started again in a view change does writing
+its view as it starts. Its job asks for that whatever the turn met, and
+the driver, failed, carries out nothing else (`next_effect` in
+`driver/effects.rs`). Else the database would take logins and serve
+reads of the replica halted until its journal wrote again.
 
 A journal that fails among the ticks a turn took leaves the rest not
 stepped. The ticks a primary's reads count (D1417) are brought to those
@@ -29817,7 +29823,10 @@ The test makes a replica alone whose journal's appends fail, has a
 commit fail, and finds its job starts it again once they succeed. It
 serves again, holds the commit before and not the one that failed, and
 takes commits again. A mutation never starts a driver failed of I/O
-again. Another fills the disk of a backup in a group of three whose
+again. Another starts again a replica whose consensus writes its journal
+as it starts, which fails, and finds its database opened again, the
+session before refused, and the replica serving once the journal
+writes. Another fills the disk of a backup in a group of three whose
 databases were created in their directories, its journal and its
 database failing, while the others commit. Each try fails and logins are
 refused. Once the disk has room the backup takes logins, catches up and
