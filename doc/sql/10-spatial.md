@@ -19,7 +19,7 @@ introduction with complete examples, read the
 [Spatial Guide](../data/02-spatial.md).
 
 The examples on this page are run in order, by the user ANN, on a table
-of places on a field, in a local grid whose unit is the metre:
+of places on a field, in a local grid whose unit is the meter:
 
 ```sql
 CREATE SCHEMA AUTHORIZATION ANN;
@@ -657,7 +657,7 @@ OK
 A unit form takes the name of a linear unit of ST_UNITS_OF_MEASURE
 last, as the measures of [Validity and measures](#validity-and-measures)
 do. Its length, or the distance it is given, is in that unit, converted
-from the unit of the value's SRID, the metre for SRID 0:
+from the unit of the value's SRID, the meter for SRID 0:
 
 ```sql
 VALUES ST_LINEFROMTEXT('LINESTRING (0 0, 1000 0)').ST_DISTANCETOPOINT(ST_POINT(250, 0), 'KILOMETRE');
@@ -954,7 +954,7 @@ apart. A negative distance leaves no point. ST_CONVEXHULL gives the
 least convex value holding the value, and ST_BOUNDARY its boundary.
 Each gives NULL of an empty value. A unit names a row of
 ST_UNITS_OF_MEASURE, and the distance is converted from it to the linear
-unit of the SRID's system, the metre for SRID 0. The system is one
+unit of the SRID's system, the meter for SRID 0. The system is one
 supplied or one the catalog defines, as the statement sees it:
 
 ```sql
@@ -1046,7 +1046,7 @@ turborel: SQLCODE -301 (SQLSTATE 2FF02): [ISO/IEC 13249-3:2016 §8.3.9 Descripti
 
 ST_DISTANCE gives the least distance between the points of two values,
 in their coordinates' unit, 0 if they intersect. Of longitude and
-latitude it gives degrees, not metres along the Earth. Its result is
+latitude it gives degrees, not meters along the Earth. Its result is
 approximate, and a positive distance too small for DOUBLE PRECISION may
 round to 0, so ST_INTERSECTS is the test of contact. Both values must
 have the same SRID. A unit gives the distance in that unit, as for
@@ -1311,7 +1311,7 @@ transactions write while the build runs go into the index as usual and
 are moved into the packed tree before it takes the index's place.
 Recovery rebuilds an index the same way. A delete or update that leaves
 a node of the index empty, or under two fifths full, takes it out or
-merges it with a neighbour, and a node above left sparse by that goes
+merges it with a neighbor, and a node above left sparse by that goes
 the same way. The nodes above it shrink to what is left under them, so
 searches of an emptied region stop reading them, and when the top node
 keeps a single node under it, that one takes its place and the index
@@ -1383,7 +1383,7 @@ which these few rows may not, in these forms.
   rows first until enough pass the filter. `DESC NULLS LAST` reads the
   farthest first. A unit, as `ST_DISTANCE(column, value, 'KILOMETRE')`,
   does the same where it converts, unless it is so small that a distance
-  in it could overflow, as FOOT of a metre column. A subquery ordered by
+  in it could overflow, as FOOT of a meter column. A subquery ordered by
   the distance to its outer row's geometry reads the index for each
   row. FETCH FIRST PERCENT, which needs the count of every row, and
   NULLS FIRST read the table.
@@ -1721,7 +1721,7 @@ on each is everyone's.
 |---|---|
 | ST_GEOMETRY_COLUMNS | Each column of a geometry type the user may see, with the name and identifier of the system its type names, as `ST_POINT(4326)` names WGS 84. Both are NULL of a type that names no system, or one not supplied |
 | ST_SPATIAL_REFERENCE_SYSTEMS | The spatial reference systems supplied, each with its name, identifier, organization and well-known text |
-| ST_UNITS_OF_MEASURE | The units of length and angle, each with its factor to the metre or the radian |
+| ST_UNITS_OF_MEASURE | The units of length and angle, each with its factor to the meter or the radian |
 | ST_SIZINGS | Each implementation-defined limit, 0 if there is none and NULL if what it limits is not supported |
 | GEOMETRY_COLUMNS, SPATIAL_REF_SYS, ST_UNITS | The first three under short names |
 

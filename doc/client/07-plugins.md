@@ -6,7 +6,7 @@ An external plug-in is a program of another party that the database runs
 as processes of its own and speaks to over their standard input and
 output, in plug-in protocol 1. Its manifest declares the objects it
 brings, and `CREATE EXTENSION` makes them the database's ([Kinds of
-Plug-in](04-plugins-kinds.md)). They are of twenty-one kinds.
+Plug-in](10-plugins-kinds.md)). They are of twenty-one kinds.
 
 - Functions, aggregates, table functions and procedures.
 - Vector metrics, vector quantizers and embedding models.
@@ -22,9 +22,9 @@ misbehaves fails its call and nothing else, as it shares no memory with
 the database.
 
 A program that embeds the database may instead register plug-ins of
-Rust in its own process ([The Embedded Library](03-embedding.md)).
-[Writing a Plug-in](04-plugins-sdk.md) walks through a plug-in's project
-from start to call, and [Packages](04-plugins-packages.md) tells how a
+Rust in its own process ([The Embedded Library](06-embedding.md)).
+[Writing a Plug-in](08-plugins-sdk.md) walks through a plug-in's project
+from start to call, and [Packages](09-plugins-packages.md) tells how a
 plug-in is packed, signed, licensed and installed.
 
 ## Loading an extension
@@ -106,7 +106,7 @@ NAME, VERSION, PROTOCOL and an EXECUTABLE are required. EXECUTABLE names
 the program, a path inside the directory. One written FOR a platform
 (`linux`, `macos`, `windows`) is taken there before one written for any.
 VERSION is a semantic version. REQUIRES, TURBOREL, UPGRADE and LICENSE
-are a package's ([Packages](04-plugins-packages.md)).
+are a package's ([Packages](09-plugins-packages.md)).
 
 BATCH is how many rows, candidates or texts one call carries. If it is
 not written, it is 1,024 for a function or aggregate, 4,096 for a metric
@@ -118,8 +118,8 @@ procedure that MODIFIES SQL DATA may run statements in its caller's
 transaction, and one that does not may only query. An XQuery function is
 named by one literal, its namespace's URI in braces before its local
 name, as `'{http://example.com/fn}twice'`. [Kinds of
-Plug-in](04-plugins-kinds.md) tells what each of the later kinds
-declares, and [Optimizer Rules and Statistics](04-plugins-planner.md)
+Plug-in](10-plugins-kinds.md) tells what each of the later kinds
+declares, and [Optimizer Rules and Statistics](11-plugins-planner.md)
 what an optimizer rule declares. SETTING and READS SETTINGS are the program's settings, which
 the next section describes.
 
@@ -199,7 +199,7 @@ declares the new manifest's settings, keeping the value of each it
 keeps while that is still of its type, and DROP EXTENSION retires them
 all. INFORMATION_SCHEMA.EXTENSION_OBJECTS lists each, of type SETTING,
 and each built-in setting read, of type READS SETTING. A host plug-in's
-settings are the node's ([Host Plug-ins](04-plugins-host.md)).
+settings are the node's ([Host Plug-ins](12-plugins-host.md)).
 
 ## Protocol 1
 
@@ -220,7 +220,7 @@ then them.
 | 8 | SQL | plug-in | call u64, rows u8, text str, values |
 | 9 | SQL_DONE | database | call u64, rows (count u32, each values) |
 | 10 | SETTINGS | database | names (count u32, strs), values |
-| 11 | STATISTICS | plug-in | call u64, what is asked ([Optimizer Rules and Statistics](04-plugins-planner.md)) |
+| 11 | STATISTICS | plug-in | call u64, what is asked ([Optimizer Rules and Statistics](11-plugins-planner.md)) |
 | 12 | STATISTICS_DONE | database | call u64, the statistics asked |
 
 The database begins with HELLO, and the program answers WELCOME, naming
@@ -281,9 +281,9 @@ An aggregate's state is the program's own bytes, which the database
 keeps, so a program holds nothing between calls. The state starts empty.
 An exchange, a target and an upload are the program's, so the database
 keeps one process for each until it ends. The payloads of kinds 10 to 19
-and 39 are in [Kinds of Plug-in](04-plugins-kinds.md), a section each,
+and 39 are in [Kinds of Plug-in](10-plugins-kinds.md), a section each,
 and statistics and kind 37 are in [Optimizer Rules and
-Statistics](04-plugins-planner.md).
+Statistics](11-plugins-planner.md).
 
 ## The plug-in SDK
 
@@ -456,7 +456,7 @@ change (`Plugin::rule`). `Engine::statistics` and
 `IndexMethod::statistics` tell the planner what they know, and
 `Cx::table_statistics`, `Cx::column_statistics` and
 `Cx::index_statistics` ask the database ([Optimizer Rules and
-Statistics](04-plugins-planner.md)).
+Statistics](11-plugins-planner.md)).
 
 ### Languages
 
@@ -591,10 +591,10 @@ database goes on.
 | 38T05 | It cannot be started, as its directory is under none of PLUGINS.DIRECTORIES, or its program is missing |
 | 38T06 | Its manifest breaks a rule of format 1 |
 | 38T10 | A table or index of it could not be told a change made or undone. It is damaged until the database opens again |
-| 38T11 | A host plug-in failed, so the node stopped until it starts again ([Host Plug-ins](04-plugins-host.md)) |
+| 38T11 | A host plug-in failed, so the node stopped until it starts again ([Host Plug-ins](12-plugins-host.md)) |
 | 40001 | A process of it stopped while the transaction wrote a table of its engine. The transaction is rolled back, to run again |
 
-A statement cancelled cancels its plug-in's call. The database sends
+A statement canceled cancels its plug-in's call. The database sends
 CANCEL and waits PLUGINS.CANCEL_GRACE_MS for an answer before it stops
 the process. At most PLUGINS.PROCESSES processes of an extension run at
 once. HELLO tells a program PLUGINS.MEMORY_BYTES, the memory it may use,
@@ -648,4 +648,4 @@ database, as one that restores a backup before any extension is created
 in it. A partitioning strategy is found by name by the program hosting
 the database (`Database::extension_strategy`), as the partitioning that
 takes it is built on the same interface. The later kinds, and the points
-no plug-in may serve, are in [Kinds of Plug-in](04-plugins-kinds.md).
+no plug-in may serve, are in [Kinds of Plug-in](10-plugins-kinds.md).

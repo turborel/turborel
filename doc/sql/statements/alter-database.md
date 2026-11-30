@@ -102,7 +102,7 @@ ALTER DATABASE REPLICATION MEMBERS '1=db1.example.com:7423,2=db2.example.com:742
 ```
 
 ```
-turborel: SQLCODE -910 (SQLSTATE TB910): RULES.md D57: a database with no log is kept by no group (at character 35)
+turborel: SQLCODE -910 (SQLSTATE TB910): a database with no log is kept by no group (at character 35)
 ```
 
 ```sql
@@ -110,7 +110,7 @@ ALTER DATABASE REPLICATION MEMBERS '1=db1.example.com,2=db2.example.com:7423';
 ```
 
 ```
-turborel: SQLCODE -103 (SQLSTATE 42000): RULES.md D57: in REPLICATION MEMBERS, '1=db1.example.com' has no host:port (at character 35)
+turborel: SQLCODE -103 (SQLSTATE 42000): in REPLICATION MEMBERS, '1=db1.example.com' has no host:port (at character 35)
 ```
 
 Handed on to BOB, ANN owns it no more:

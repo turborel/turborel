@@ -1,6 +1,6 @@
-# Full-Text Search
+# Full-Text Search Guide
 
-[Specialized Data](README.md)
+[Contents](README.md)
 
 A support desk keeps its tickets' text and needs the tickets that
 mention a problem, whatever their wording's case or accents. This guide
@@ -206,6 +206,6 @@ SELECT ID, SUBJECT, RANK(BODY, '"invoice" | "charge%"') AS SCORE FROM TICKETS
 
 The [pattern reference](../sql/09-fulltext-patterns.md) has every form
 of a pattern, phrases and wild cards, sentences and paragraphs,
-sound-alike and misspelt words, and thesauri. The
+sound-alike and misspelled words, and thesauri. The
 [reference](../sql/08-fulltext.md) has the FULLTEXT type, which keeps a
 document's language with its text, and how ranking can be tuned.

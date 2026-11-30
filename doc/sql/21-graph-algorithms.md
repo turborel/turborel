@@ -97,9 +97,9 @@ reached has no row, nor does any if START is no vertex.
 TRIANGLE_COUNT, LOCAL_CLUSTERING, LOUVAIN, LABEL_PROPAGATION, K_CORE and
 JACCARD_SIMILARITY read the edges with no direction, each pair of
 vertices joined once. TRIANGLE_COUNT gives each vertex the triangles it
-is in, and LOCAL_CLUSTERING the share of pairs of its neighbours that
+is in, and LOCAL_CLUSTERING the share of pairs of its neighbors that
 are joined. K_CORE gives each vertex the greatest k of a subgraph it is
-in whose every vertex has k neighbours in it.
+in whose every vertex has k neighbors in it.
 
 BETWEENNESS gives each vertex the share it is on of the shortest paths
 between other vertices. With SAMPLE it starts from that many vertices,
@@ -108,11 +108,11 @@ drawn by SEED, and scales the sums up to estimate it.
 LOUVAIN finds communities that raise the modularity at RESOLUTION,
 over LEVELS levels of communities merged, with COST as the edges'
 weights. LABEL_PROPAGATION finds them by each vertex taking the label
-most of its neighbours have. Each names a community by the least key in
+most of its neighbors have. Each names a community by the least key in
 it, and each is the same on every run of its SEED.
 
-JACCARD_SIMILARITY gives pairs of vertices that share neighbours and
-the share of their neighbours both have, those of at least THRESHOLD.
+JACCARD_SIMILARITY gives pairs of vertices that share neighbors and
+the share of their neighbors both have, those of at least THRESHOLD.
 With TOP_K it gives each vertex's TOP_K pairs, of both orders, and
 without it each pair once, its lesser key first.
 
@@ -325,7 +325,7 @@ privileges the statement has on them. It runs on as many threads as
 EXECUTOR.GRAPH_THREADS says, 1 unless set, and gives the same rows on
 any number. Its arrays are held within the lesser of MEMORY.WORK_BYTES and
 4 MiB, and one that
-needs more is refused with SQLCODE -918. Cancelled, or past the
+needs more is refused with SQLCODE -918. Canceled, or past the
 statement's timeout, it stops with SQLCODE -920.
 
 INFORMATION_SCHEMA.GRAPH_ALGO_RUNS shows the latest 1000 runs, each with
@@ -362,7 +362,7 @@ SELECT RUN_ID, ALGORITHM, ARGUMENTS, VERTICES, EDGES, ROWS_RETURNED, STATUS
 | 22000 | -301 | An argument is out of its range, as a DAMPING past 1 |
 | 22W34 | -301 | GRF-0034, of a COST that names no column, is null or not a number, is negative where the algorithm takes no negative cost, or makes a negative cycle SSSP's START reaches |
 | TB918 | -918 | The run needs more memory than the lesser of MEMORY.WORK_BYTES and 4 MiB |
-| TB920 | -920 | The statement was cancelled or ran past its timeout |
+| TB920 | -920 | The statement was canceled or ran past its timeout |
 
 ## Standard
 

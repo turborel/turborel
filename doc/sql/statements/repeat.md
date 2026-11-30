@@ -34,7 +34,7 @@ read as at the end of an iteration.
 REPEAT stands in a [compound statement](begin.md), a routine's body or
 a trigger's action, and may be run directly too.
 
-A loop whose condition never becomes true is cancelled as any statement
+A loop whose condition never becomes true is canceled as any statement
 is, with SQLCODE -920, and the session goes on.
 
 ## RULES
@@ -54,7 +54,7 @@ Those of its statements and condition.
 |---|---|---|
 | 42000 | -102 | It is not well formed, as a REPEAT with no UNTIL |
 | 42000 | -103 | A rule above is broken |
-| TB920 | -920 | It is cancelled |
+| TB920 | -920 | It is canceled |
 
 ## EXAMPLES
 

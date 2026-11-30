@@ -3,7 +3,7 @@
 [Contents](README.md)
 
 Linear referencing places things by a distance along a line, such as a
-post 25 metres along a road, rather than by coordinates. SQL/MM Spatial
+post 25 meters along a road, rather than by coordinates. SQL/MM Spatial
 §15 gives the types that do it. A linear referencing method, an ST_LRM,
 says how distances are measured. A linear element, such as an
 ST_LRCurve, is the line they are measured along. A position expression,
@@ -51,9 +51,9 @@ OK
 
 ## Locating a point
 
-A road is an ST_LRCurve of a geometry. Here road 1 runs 100 metres east,
+A road is an ST_LRCurve of a geometry. Here road 1 runs 100 meters east,
 measured by LRM 1 from 0. A position expression of the road, the method
-and a distance locates the point 25 metres along, and ST_LRPosition finds
+and a distance locates the point 25 meters along, and ST_LRPosition finds
 the distance of a point back:
 
 ```sql

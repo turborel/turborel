@@ -398,7 +398,7 @@ OK
 ## Settings of plug-ins
 
 An extension's manifest may declare settings of its own, and so may a
-host plug-in's ([Plug-ins](../client/04-plugins.md#settings)). Each is
+host plug-in's ([Plug-ins](../client/07-plugins.md#settings)). Each is
 named after its plug-in, as EXAMPLE.DEPTH. From the time it is declared
 it is set and shown as a built-in setting is, with the same scopes,
 privileges, checks, keeping and reload. An extension's settings
@@ -410,7 +410,7 @@ A configuration file may name a plug-in's setting before the plug-in is
 loaded. A name in a group no built-in setting has is taken this way. Its
 value waits for the setting, and is refused when the setting is declared
 if it does not fit. A name in a built-in group must still be a setting of
-it, so a misspelt built-in setting is refused as the file is read.
+it, so a misspelled built-in setting is refused as the file is read.
 
 ```toml
 [VAULT]

@@ -30,7 +30,7 @@ pub const MAX_CLOSURE: usize = 4096;
 ///
 /// # Errors
 ///
-/// err:XPTY0020 if `focus` may be no node; SQLCODE -900 past turborel's
+/// err:XPTY0020 if `focus` may be no node; SQLCODE -900 past Turborel's
 /// limits.
 pub fn step(focus: &Type, axis: Axis, test: &StepTest) -> Result<Type> {
     for item in prime(focus)? {

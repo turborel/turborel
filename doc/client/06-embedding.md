@@ -1209,7 +1209,7 @@ Output:
 The geometry types and their functions are built in, so every
 `Database` has them and nothing is registered. This example shows a
 host application checking a courier route against a roadworks area,
-using the same local metre grid as the
+using the same local meter grid as the
 [Spatial Guide](../data/02-spatial.md):
 
 ```rust
@@ -1344,7 +1344,7 @@ checkpointed.
 
 `RTree::nearest` streams entries by Euclidean rectangle distance, breaking
 ties by row identifier. Take the first k entries to stop as soon as those
-neighbours are known. Its priority queue reserves memory from the supplied
+neighbors are known. Its priority queue reserves memory from the supplied
 `MemoryBudget` and returns SQLCODE -918 if it cannot grow. Dropping the
 iterator releases that memory. Distances use the coordinates' units.
 
@@ -1462,6 +1462,6 @@ fn main() -> Result<(), turborel::error::SqlError> {
 
 ## See also
 
-[The Client Library](02-library.md) tells how to connect to a server
+[The Client Library](03-library.md) tells how to connect to a server
 instead. See also [Statements](../sql/statements/README.md), and the
 crate's documentation, `cargo doc -p turborel`.

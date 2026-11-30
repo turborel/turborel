@@ -216,7 +216,7 @@ turborel: SQLCODE -919 (SQLSTATE 08006): the server is stopping
 A statement that runs on is given SERVER.SHUTDOWN_TIMEOUT_MS, 30,000
 milliseconds by default, or 0 for no limit. Past it, or at a second
 Ctrl-C or SIGTERM, the server hurries, which the diagnostics tell as
-`stop_hurried`. The statement each session runs is cancelled, as a
+`stop_hurried`. The statement each session runs is canceled, as a
 client's cancel does. Every connection is closed, its transaction rolled
 back, and the database is then closed cleanly. Here the server is
 started with a timeout of five seconds.

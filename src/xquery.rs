@@ -30,7 +30,7 @@
 //! and then evaluated (`xquery/eval.rs`) [XQuery §2.2.3.2]. Its types are
 //! `xquery/types.rs`'s and its collations `xquery/collation.rs`'s. The
 //! functions it calls are a library of `XQueryFunction`s
-//! (`xquery/functions.rs`). A compiled query is a `Query`. turborel
+//! (`xquery/functions.rs`). A compiled query is a `Query`. Turborel
 //! supports the Module Feature [XQuery §5.2.5]. A library module is a
 //! registered XQuery module, analysed as it is registered
 //! (`library_module`) and with each query that imports it.
@@ -91,7 +91,7 @@ pub const MAX_NESTING: usize = 64;
 /// [XQuery Appendix A.2]. Its names are `NCName`s of that version's
 /// Namespaces in XML, its characters that version's `Char`s, and its line
 /// ends normalized as that version normalizes them. XMLQUERY reads by
-/// XML 1.1's rules, as turborel supports Feature X211 [ISO/IEC
+/// XML 1.1's rules, as Turborel supports Feature X211 [ISO/IEC
 /// 9075-14:2006 draft §6.18 GR2a].
 ///
 /// # Errors
@@ -120,7 +120,7 @@ impl Query {
     ///
     /// SQLSTATE 10000, XQuery error, of a static error \[XQuery\] raises
     /// [§6.18 GR3]; SQLCODE -900 of a query nested deeper than
-    /// `MAX_NESTING`, or of one past turborel's other limits.
+    /// `MAX_NESTING`, or of one past Turborel's other limits.
     pub fn compile(text: &str, env: &Environment<'_>) -> Result<Query> {
         let module = parse(text, Version::V11)?;
         analyze::compile(&module, env).map(Query)
@@ -162,7 +162,7 @@ impl Query {
     /// # Errors
     ///
     /// SQLSTATE 10000, XQuery error, of a dynamic or type error \[XQuery\]
-    /// raises [§6.18 GR3]; SQLCODE -900 of an evaluation past turborel's
+    /// raises [§6.18 GR3]; SQLCODE -900 of an evaluation past Turborel's
     /// limits; SQLCODE -920 if the statement is cancelled.
     pub fn evaluate(&self, input: Input<'_>) -> Result<crate::xml::Sequence> {
         eval::evaluate(&self.0, input)

@@ -4,7 +4,7 @@
 //! identifier it stands for [§9.3], and IDENTIFIER_TO_XMLNAME, an SQL
 //! identifier mapped to an XML Name, partially escaped or fully [§9.1].
 //! The draft gives the mappings no syntax [§4.10.3 NOTE 10, §4.10.4
-//! NOTE 11]; turborel's is written in RULES.md D106.
+//! NOTE 11]; Turborel's is written in RULES.md D106.
 //!
 //! Each takes a character string and gives a character varying string
 //! as long as the mapping of its longest value can be, at most

@@ -300,7 +300,7 @@ fn invalid(rule: &str, why: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[EXTENSION] {rule} the schema is not valid: {why}"))
 }
 
-/// The error of a schema beyond turborel's limits, `why` (RULES.md D18).
+/// The error of a schema beyond Turborel's limits, `why` (RULES.md D18).
 fn beyond(why: &str) -> SqlError {
     SqlError::new(Code::Unsupported, format!("[DESIGN] the XML Schema is beyond turborel's limits: {why}"))
 }

@@ -1,4 +1,4 @@
-//! Fixtures shared by the tests of turborel's crates (RULES.md R-TEST-10):
+//! Fixtures shared by the tests of Turborel's crates (RULES.md R-TEST-10):
 //! a fixture used by the tests of more than one crate is written here,
 //! once. Not part of the product: only tests depend on it.
 //!

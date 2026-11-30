@@ -38,7 +38,7 @@ const VALUE_SEED: u64 = 0x4A53_5631;
 /// it, because a collision only finds more.
 const NODE: u64 = 0;
 /// \[DESIGN\] The term of a document the index cannot read, because it is
-/// not JSON text or is past a limit of turborel's. Every probe finds it, so the WHERE check
+/// not JSON text or is past a limit of Turborel's. Every probe finds it, so the WHERE check
 /// raises of it as a scan would (RULES.md D15).
 pub(super) const UNREAD: Term = [0xFF; TERM_BYTES];
 

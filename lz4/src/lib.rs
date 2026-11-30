@@ -1,4 +1,4 @@
-//! \[EXTENSION\] LZ4 compression for turborel, as an encoding (RULES.md
+//! \[EXTENSION\] LZ4 compression for Turborel, as an encoding (RULES.md
 //! D30, D48), on lz4_flex's safe block format: registered with a database
 //! (`Database::register_encoding`), it is named by STORAGE.ENCODINGS for
 //! the database's files, or by a table's option ENCODINGS for its rows.

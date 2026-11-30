@@ -28,7 +28,7 @@ scheme. The scheme `dir` names a directory, `memory` a store in memory
 kept as long as the database runs, and any other a plug-in's target
 ([Backups and Recovery](../../operator/10-backups.md#adding-a-target)).
 A backup is in the target once its manifest is, written last, so a
-backup that fails, is cancelled, or is cut short by a crash leaves no
+backup that fails, is canceled, or is cut short by a crash leaves no
 backup behind.
 
 A full backup copies every file. INCREMENTAL copies only the chunks of
@@ -44,7 +44,7 @@ encrypted database is encrypted as its files are, through the same
 encodings and keys, and compressed first if BACKUP.COMPRESSION is ON.
 
 BACKUP DATABASE is run at once, apart from any transaction. It may be
-cancelled as any statement is. What it wrote is then removed, and it is
+canceled as any statement is. What it wrote is then removed, and it is
 recorded CANCELLED. Two backups may run at once.
 
 ## RULES
@@ -68,7 +68,7 @@ The database's owner's alone.
 | TB910 | -910 | The database is in memory, no provider has the scheme, or the backup it follows is not in the target |
 | TBB01 | -916 | The backup it follows is damaged |
 | TB915 | -915 | The target cannot be written |
-| TB920 | -920 | It was cancelled |
+| TB920 | -920 | It was canceled |
 
 ## EXAMPLES
 
@@ -103,7 +103,7 @@ OK
 (2 rows)
 turborel: SQLCODE -917 (SQLSTATE 25000): BACKUP DATABASE runs outside a transaction: commit or roll back first
 OK
-turborel: SQLCODE -910 (SQLSTATE TB910): RULES.md D161: memory:empty holds no backup
+turborel: SQLCODE -910 (SQLSTATE TB910): memory:empty holds no backup
 ```
 
 ## STANDARD

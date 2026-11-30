@@ -389,7 +389,7 @@ const IMPLICIT_MODE: &str = "lax";
 /// [§7.11 SR1e v, vi, SR1f xii, xiii] The path of a column named `name`,
 /// written at `at`: `written`, else `$.` and the JSON string of its name;
 /// parsed, and naming no variable. \[DESIGN\] SR1e v 2 and SR1f xii 2
-/// write no `<JSON path mode>`, which §9.46 asks of every path; turborel
+/// write no `<JSON path mode>`, which §9.46 asks of every path; Turborel
 /// reads the implicit path in lax mode, `lax $."NAME"`.
 fn column_path(binder: &Binder<'_>, written: Option<&JsonTablePath>, name: &str, at: usize) -> Result<Path> {
     let (text, at) = match written {

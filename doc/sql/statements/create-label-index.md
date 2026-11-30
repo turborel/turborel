@@ -108,7 +108,7 @@ OK
 ```
 
 The graph's three tables each have a label index. The vertices not
-labelled CITY are found in the bitmaps of the labels, the travellers.
+labeled CITY are found in the bitmaps of the labels, the travelers.
 
 ## STANDARD
 

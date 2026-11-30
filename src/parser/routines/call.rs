@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §16.1, §10.4, §16.2] The `<call statement>`,
-//! with the `<SQL argument>`s turborel takes, and the `<return
+//! with the `<SQL argument>`s Turborel takes, and the `<return
 //! statement>`, which is in a function's body alone.
 
 use super::{CALL, COPARTITION, RETURN, RoutineScope, not_supported};

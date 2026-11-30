@@ -97,7 +97,7 @@ fn parameter_refused(at: usize) -> SqlError {
     )
 }
 
-/// The refusal at `at` of valid SQL turborel does not support, `msg`
+/// The refusal at `at` of valid SQL Turborel does not support, `msg`
 /// citing the rule that names it.
 pub(super) fn not_supported(at: usize, msg: &str) -> SqlError {
     SqlError::at(Code::Unsupported, at, msg)
@@ -378,7 +378,7 @@ impl Parser {
     }
 
     /// `<parameter default>` ::= `<value expression>` | `<contextually
-    /// typed value specification>`, of which turborel reads NULL, as the
+    /// typed value specification>`, of which Turborel reads NULL, as the
     /// others are value expressions or no value of a parameter [§6.5].
     fn default_value(&mut self) -> Result<SqlArgument> {
         let at = self.here();

@@ -372,5 +372,5 @@ makes is numbered past them.
 
 [Value Expressions](04-expressions.md#sqljson),
 [Predicates](05-predicates.md#json_exists),
-[JSON data](../data/03-json.md),
+[JSON Guide](../data/03-json.md),
 [SQLSTATEs](../appendix/a-sqlstate.md)

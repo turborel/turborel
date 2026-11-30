@@ -13,7 +13,7 @@ moment. A backup is taken in three ways, all alike.
 - By SQL, [BACKUP DATABASE](../sql/statements/backup-database.md), run
   by the database's owner.
 - By a program that embeds the database, with `Database::backup`
-  ([Embedding](../client/03-embedding.md#backups)).
+  ([Embedding](../client/06-embedding.md#backups-extension)).
 - By a client of the server, which runs the statement.
 
 A backup goes to a target, named by its location. A location of no
@@ -31,7 +31,7 @@ it is restored, it takes the other chunks from the backups before it,
 back to a full one.
 
 A backup is in its target once its manifest is, and the manifest is
-written last. So a backup that fails, is cancelled or is cut short by a
+written last. So a backup that fails, is canceled or is cut short by a
 crash leaves nothing a restore would take for a backup. What it wrote is
 removed as it fails, and after a crash its objects stay until removed by
 hand.
@@ -67,7 +67,7 @@ OK
 ```
 
 Two backups may run at once, to one target or two. A backup is
-cancelled as any statement is, by the client or by CANCEL CONNECTION,
+canceled as any statement is, by the client or by CANCEL CONNECTION,
 and recorded CANCELLED.
 
 A backup of an encrypted database is encrypted as its files are,
@@ -219,11 +219,11 @@ A target is a store of named objects, and a target provider opens the
 targets of one scheme from their locations. A program that embeds the
 database registers a provider with `Database::register_target_provider`
 before it takes a backup, and the scheme then names its targets in SQL
-and settings alike ([Embedding](../client/03-embedding.md#backups)). A
+and settings alike ([Embedding](../client/06-embedding.md#backups-extension)). A
 provider of object storage, a tape library or a remote service is
 written in this way. An extension whose manifest declares a TARGET serves the
 scheme it names the same way, from its own process, when no registered
-provider has that scheme ([Plug-ins](../client/04-plugins.md)).
+provider has that scheme ([Plug-ins](../client/07-plugins.md)).
 
 The target's methods are few, each of strings, integers and chunks of
 bytes, so a plug-in may serve them from another process. An object is

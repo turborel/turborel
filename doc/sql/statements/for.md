@@ -61,7 +61,7 @@ SELECT on what the query reads, and those of the statements.
 |---|---|---|
 | 42000 | -102 | It is not well formed |
 | 42000 | -103 | A rule above is broken |
-| TB920 | -920 | It is cancelled |
+| TB920 | -920 | It is canceled |
 
 ## EXAMPLES
 
@@ -93,7 +93,7 @@ OK
 (2 rows)
 ```
 
-A labelled FOR left part way, its cursor named:
+A labeled FOR left part way, its cursor named:
 
 ```sql
 BEGIN

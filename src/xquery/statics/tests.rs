@@ -193,7 +193,7 @@ fn constructors_are_typed() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQuery §4.16] [EXTENSION] the option static-typing of
-/// turborel's namespace puts the Static Typing Feature in effect for its
+/// Turborel's namespace puts the Static Typing Feature in effect for its
 /// query, and none takes it out. A query of no such option is typed as
 /// it is evaluated.
 #[test]

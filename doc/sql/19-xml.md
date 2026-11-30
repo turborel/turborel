@@ -578,9 +578,9 @@ XMLTABLE ( [ XMLNAMESPACES ( ... ) , ] <row pattern>
 ```
 
 The XQuery expression, the row pattern and each column pattern are
-character string literals. The expression is parsed and analysed as the
+character string literals. The expression is parsed and analyzed as the
 statement is prepared, so a syntax error or a name it does not know
-fails then. Every error the query raises, as it is analysed or
+fails then. Every error the query raises, as it is analyzed or
 evaluated, is SQLSTATE 10000, XQuery error, its message naming the
 error's code, such as `err:XPST0008`.
 
@@ -996,7 +996,7 @@ OK
 OK
 OK
 OK
-turborel: SQLCODE -103 (SQLSTATE 42000): index ORDER_IDS of method xml_property keys one column, of an XML type (RULES.md D106)
+turborel: SQLCODE -103 (SQLSTATE 42000): index ORDER_IDS of method xml_property keys one column, of an XML type
 OK
  INDEX_NAME                                                   | METHOD_NAME                                                  | COLUMN_NAMES
 --------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------
@@ -1848,7 +1848,7 @@ after `at`, else the one of the least name. The prefix is bound to the
 namespace.
 
 A query imports a module's own functions and variables, not those of the
-modules it imports. Each module is analysed in its own static context. A
+modules it imports. Each module is analyzed in its own static context. A
 module sees none of the namespaces the statement declares, and its
 functions keep its own setters, such as its construction mode. A library
 module imports the modules it imported as it was registered, whoever

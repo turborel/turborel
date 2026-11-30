@@ -227,7 +227,7 @@ fn item_method_arguments_are_parsed() {
 /// Verifies: [ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C XII, XVI
 /// to XIX] [§6.1 SR23, SR25] a precision of 0, or a scale above the
 /// precision, is SQLCODE -103; \[DESIGN\] RULES.md D18: a precision past
-/// turborel's maximum, 38 digits of DECIMAL or 6 of a second's fraction,
+/// Turborel's maximum, 38 digits of DECIMAL or 6 of a second's fraction,
 /// of however many digits, is SQLCODE -900.
 #[test]
 fn item_method_arguments_are_held_to_the_types_rules() {

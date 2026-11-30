@@ -347,7 +347,7 @@ impl Binder<'_> {
 
     /// [§10.21 SR3c] Whether the value of `v` cannot be null: a column
     /// reference that references a known not null column [X3.135-1986
-    /// §5.25 SR10]; or, by turborel's implementation-defined rule, a
+    /// §5.25 SR10]; or, by Turborel's implementation-defined rule, a
     /// literal but UNKNOWN.
     fn known_not_null(&self, v: &ValueExpression, scope: Scope<'_>) -> Result<bool> {
         if let ValueExpression::Value(ValueSpecification::Literal(l)) = v {

@@ -67,7 +67,7 @@ OK
  BEFORE_MIGRATION                                             | 2026-11-19 03:00:00.000000+00:00
 (1 row)
 OK
-turborel: SQLCODE -910 (SQLSTATE TB910): RULES.md D164: a restore point BEFORE_MIGRATION was made already (at character 21)
+turborel: SQLCODE -910 (SQLSTATE TB910): a restore point BEFORE_MIGRATION was made already (at character 21)
 ```
 
 ## STANDARD

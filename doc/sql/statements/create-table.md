@@ -373,9 +373,9 @@ Each edge table has an adjacency index of its endpoints, named
 named `S.T.$NODE_ID` or `S.T.$EDGE_ID`. INDEXES shows them. The node and
 edge tables of a schema make up its property graph SYS_GRAPH, which the
 database keeps. Each node table is a vertex table of it, keyed by
-`$NODE_ID` and labelled by its name, with its own columns as
+`$NODE_ID` and labeled by its name, with its own columns as
 properties. Each edge table is an edge table of it once for each pair of
-node tables it may join, keyed by `$EDGE_ID` and labelled by its name.
+node tables it may join, keyed by `$EDGE_ID` and labeled by its name.
 When it joins one pair, its alias is its name. Otherwise it is the edge
 table's name and the pair's, as in `KNOWS PERSON TO CITY`. SYS_GRAPH
 changes as the tables are created, altered and dropped, and goes with

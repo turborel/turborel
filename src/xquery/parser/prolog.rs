@@ -16,7 +16,7 @@ use crate::xquery::error::{ErrorCode, xquery_error};
 use crate::xquery::keywords::{ENCODING, MODULE, NAMESPACE, VERSION, XQUERY};
 use crate::xquery::lexer::Sym;
 
-/// [XQuery §4.1] The version of XQuery turborel reads.
+/// [XQuery §4.1] The version of XQuery Turborel reads.
 const XQUERY_VERSION: &str = "1.0";
 /// [XQuery §4.3 to §4.13] The prefix `xmlns`, which no namespace
 /// declaration declares \[err:XQST0070\].

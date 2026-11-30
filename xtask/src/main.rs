@@ -1,4 +1,4 @@
-//! Project automation for turborel, run as `cargo xtask <command>`.
+//! Project automation for Turborel, run as `cargo xtask <command>`.
 //!
 //! Every check a change must pass lives here, in Rust, so it runs wherever
 //! cargo runs and is reviewed, linted and tested like the rest of the code

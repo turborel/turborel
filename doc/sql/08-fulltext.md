@@ -7,14 +7,14 @@ Turborel has the full-text search of SQL/MM Full-Text, ISO/IEC
 document's text and its language. Its Contains method tells whether the
 document matches a search pattern, and its Rank method scores how well.
 The pattern language has words, phrases, wild cards, stems, sound-alike
-and misspelt words, proximity, sentences and paragraphs, and thesauri,
+and misspelled words, proximity, sentences and paragraphs, and thesauri,
 each on [Full-Text Patterns](09-fulltext-patterns.md). An index of the
 method `fulltext` *(extension)* finds the rows a search matches, and the best ranked
 of them, without reading the table.
 
 TEXT_MATCHES *(extension)* finds the rows whose text holds every word
 of a search. For an introduction with complete
-examples, read the [Full-Text Guide](../data/01-fulltext.md).
+examples, read the [Full-Text Search Guide](../data/01-fulltext.md).
 
 The examples on this page are run in order, by the user ANN, on a table
 of articles:
@@ -527,7 +527,7 @@ OK
 
 A program embedding Turborel adds a ranking with
 `Database::register_ranking`, an implementation of the `Ranking` trait
-([The Embedded Library](../client/03-embedding.md#full-text-rankings-extension)).
+([The Embedded Library](../client/06-embedding.md#full-text-rankings-extension)).
 A ranking whose weights break its contract, by passing its own bound,
 fails the statement with SQLCODE -910 rather than give a wrong top-k.
 An index naming a ranking that is not registered when the database is
@@ -770,7 +770,7 @@ in each of them.
 
 An extension may serve a language of its own under a name no built-in
 language has, by a LANGUAGE object ([Kinds of
-Plug-in](../client/04-plugins-kinds.md)). It is named where a built-in
+Plug-in](../client/10-plugins-kinds.md)). It is named where a built-in
 language is, in FULLTEXT.LANGUAGE, `FULLTEXT(text, language)` and a
 pattern's language specification. The program may cut text into words,
 stem words and give stop words, and leave any of them to a built-in
@@ -902,5 +902,5 @@ methods and AS names no supertype of them.
 [Full-Text Patterns](09-fulltext-patterns.md),
 [CREATE INDEX](statements/create-index.md),
 [ALTER INDEX](statements/alter-index.md),
-[Full-Text Guide](../data/01-fulltext.md),
-[The Embedded Library](../client/03-embedding.md#full-text-rankings-extension)
+[Full-Text Search Guide](../data/01-fulltext.md),
+[The Embedded Library](../client/06-embedding.md#full-text-rankings-extension)

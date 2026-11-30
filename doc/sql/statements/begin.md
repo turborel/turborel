@@ -65,7 +65,7 @@ A variable is named in any value, condition or query within, and
 assigned by [SET](set-variable.md), SELECT INTO, FETCH INTO and GET
 DIAGNOSTICS. A variable of an inner compound statement hides one of
 its name outside it. `L.V` names the variable V of the compound
-statement labelled L, hidden or not. In a query, a column of a table
+statement labeled L, hidden or not. In a query, a column of a table
 the query reads hides a variable of its name.
 
 A condition gives a name to an SQLSTATE value, which a handler or
@@ -111,7 +111,7 @@ and its END, nor at one within an IF, CASE, LOOP, REPEAT, WHILE or FOR
 statement run directly.
 
 A statement that runs without end, such as a WHILE whose condition stays
-true, is cancelled as any statement is, with SQLCODE -920.
+true, is canceled as any statement is, with SQLCODE -920.
 
 ## RULES
 
@@ -139,7 +139,7 @@ Those of each statement within, as above.
 | 42000 | -103 | A rule above is broken |
 | 2D000 | -917 | COMMIT or ROLLBACK runs while an ATOMIC compound statement does |
 | 24000 | -501 | A cursor COMMIT or ROLLBACK closed is fetched from |
-| TB920 | -920 | It is cancelled |
+| TB920 | -920 | It is canceled |
 
 An exception a statement within raises, which no handler handles, ends
 the compound statement with that exception.

@@ -252,7 +252,7 @@ fn external_routine_is_not_supported_11_60() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60 CR1, CR5, CR24, CR25,
-/// CR34, SR4b, SR9r] the features of routines turborel does not support
+/// CR34, SR4b, SR9r] the features of routines Turborel does not support
 /// are valid SQL refused with SQLCODE -900: a monomorphic table function
 /// among them, which needs Feature T326.
 #[test]

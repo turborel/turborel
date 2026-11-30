@@ -237,8 +237,9 @@ const STANDARDS: [&str; 5] =
     ["X3.135-1986", "ISO/IEC 9075:1992", "ISO/IEC 9075-2:2023", "ISO/IEC 9075-4:2006 draft", "ISO/IEC 9075-14:2006 draft"];
 
 /// The rule a message as the source writes it cites first, and its text:
-/// its leading tags dropped, and a leading citation of a standard taken
-/// out. A message that begins otherwise is its own text.
+/// its leading tags dropped, a leading citation of a standard taken out,
+/// and the decisions of RULES.md it cites taken out too. A message that
+/// cites nothing is its own text.
 fn cited(message: &str) -> (Option<String>, String) {
     let mut text = message.trim_start();
     while let Some(rest) = TAGS.iter().find_map(|t| text.strip_prefix(t)) {
@@ -247,9 +248,54 @@ fn cited(message: &str) -> (Option<String>, String) {
     let citation =
         text.strip_prefix('[').and_then(|rest| rest.split_once(']')).filter(|(rule, _)| STANDARDS.iter().any(|s| rule.starts_with(s)));
     match citation {
-        Some((rule, rest)) => (Some(rule.to_owned()), rest.trim_start().to_owned()),
-        None => (None, text.to_owned()),
+        Some((rule, rest)) => (Some(rule.to_owned()), without_decisions(rest.trim_start())),
+        None => (None, without_decisions(text)),
     }
+}
+
+/// How a message's source cites a decision of RULES.md.
+const DECISION: &str = "RULES.md D";
+/// What joins the decisions of one citation, as in `RULES.md D18, D106`.
+const DECISION_JOINS: [&str; 3] = [", D", " and D", " to D"];
+
+/// `text` without the decisions of RULES.md its source cites, as
+/// `RULES.md D57: ` before it or ` (RULES.md D18, D106)` within it. The
+/// source cites them for its reader. The manual cites no decision, so a
+/// message shows none either, and any other mention is kept.
+fn without_decisions(text: &str) -> String {
+    let mut shown = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once(DECISION) {
+        let past = past_decisions(after);
+        if let Some(next) = past.and_then(|p| p.strip_prefix(')')).filter(|_| before.ends_with('(')) {
+            shown.push_str(before.trim_end_matches('(').trim_end());
+            rest = if shown.is_empty() { next.trim_start() } else { next };
+        } else if let Some(next) = past.and_then(|p| p.strip_prefix(": ")).filter(|_| shown.is_empty() && before.is_empty()) {
+            rest = next;
+        } else {
+            shown.push_str(before);
+            shown.push_str(DECISION);
+            rest = after;
+        }
+    }
+    shown.push_str(rest);
+    shown
+}
+
+/// What follows the numbers of a citation of decisions, `text` being what
+/// follows its first `RULES.md D`; none if no number follows.
+fn past_decisions(text: &str) -> Option<&str> {
+    let mut rest = past_digits(text)?;
+    while let Some(next) = DECISION_JOINS.iter().find_map(|join| rest.strip_prefix(join)).and_then(past_digits) {
+        rest = next;
+    }
+    Some(rest)
+}
+
+/// `text` past the digits it begins with, if it begins with any.
+fn past_digits(text: &str) -> Option<&str> {
+    let rest = text.trim_start_matches(|c: char| c.is_ascii_digit());
+    (rest.len() < text.len()).then_some(rest)
 }
 
 /// The result of anything that can fail with an `SqlError`.
@@ -341,6 +387,26 @@ mod tests {
         let plain = SqlError::new(Code::Io, "[see below] the disk is full");
         assert_eq!((plain.rule, plain.msg.as_str()), (None, "[see below] the disk is full"));
         assert_eq!(e.described(), "column ID is ambiguous; qualify it [X3.135-1986 §5.7 SR3b]");
+    }
+
+    /// Verifies: [DESIGN] RULES.md R-ERR-2: a message shows no decision of
+    /// RULES.md its source cites, before its text, after it or within it,
+    /// one decision or several, and keeps any other mention as written.
+    #[test]
+    fn messages_show_no_decision_their_source_cites() {
+        let cases = [
+            ("[DESIGN] RULES.md D57: a deposed database is opened again", "a deposed database is opened again"),
+            ("[DESIGN] RULES.md D57, D1413: connect again", "connect again"),
+            ("[DESIGN] no key is of T (RULES.md D81, D120)", "no key is of T"),
+            ("[EXTENSION] it serves kinds alone (RULES.md D229); ask for one", "it serves kinds alone; ask for one"),
+            ("[ISO/IEC 9075-2:2023 §11.10] (RULES.md D81) column C is kept", "column C is kept"),
+            ("[DESIGN] see RULES.md D12 and (RULES.md Dx)", "see RULES.md D12 and (RULES.md Dx)"),
+        ];
+        for (source, shown) in cases {
+            assert_eq!(SqlError::new(Code::Api, source).msg, shown, "{source}");
+        }
+        let cited = SqlError::new(Code::Api, "[ISO/IEC 9075-2:2023 §11.10] (RULES.md D81) column C is kept");
+        assert_eq!(cited.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §11.10"));
     }
 
     /// Verifies: [X3.135-1986 §3.3, §7.3 GR3b ii] every error sets a negative

@@ -221,7 +221,7 @@ SELECT ID FROM NOTES WHERE BODY.Contains('IS ABOUT "cat food"') = 1 ORDER BY ID;
 (1 row)
 ```
 
-## Sound-alike and misspelt words
+## Sound-alike and misspelled words
 
 `SOUNDS LIKE "word"` matches the words of the same American Soundex
 code, taken of the ASCII letters of the normalized word. `smith` and
@@ -229,7 +229,7 @@ code, taken of the ASCII letters of the normalized word. `smith` and
 itself.
 
 `FUZZY FORM OF "word"` matches the words at most one edit away, an
-insertion, deletion, substitution or swap of two neighbours, or two
+insertion, deletion, substitution or swap of two neighbors, or two
 edits for a word of eight characters or more.
 
 Neither matches a stop word, and each takes one word, with no wild card
@@ -555,5 +555,5 @@ listed in [CONFORMANCE.md](../../CONFORMANCE.md).
 ## See also
 
 [Full-Text Search](08-fulltext.md),
-[Full-Text Guide](../data/01-fulltext.md),
+[Full-Text Search Guide](../data/01-fulltext.md),
 [The turborel Command](../client/01-turborel.md)

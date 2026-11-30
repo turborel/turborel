@@ -80,7 +80,7 @@ added.
 | 25006 | -917 | The transaction is READ ONLY |
 
 The other errors of a run, of its arguments, its memory and its
-cancelling, are those of [Graph Algorithms](../21-graph-algorithms.md#errors).
+canceling, are those of [Graph Algorithms](../21-graph-algorithms.md#errors).
 
 ## EXAMPLES
 

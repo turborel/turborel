@@ -4,7 +4,7 @@
 
 Besides functions, aggregates, table functions, procedures, metrics,
 embedding models, authenticators, backup targets and partitioning
-strategies ([Plug-ins](04-plugins.md)), an extension may bring a
+strategies ([Plug-ins](07-plugins.md)), an extension may bring a
 full-text ranking, a vector quantizer, a collation, a system table, an
 XQuery function, a data type, a storage engine, an index method, the
 database's credentials, a sink of its events and a language of
@@ -255,7 +255,7 @@ STORAGE ENGINE <identifier> [ BATCH <unsigned integer> ]
 A storage engine keeps the rows of each table made USING it. Kind 16 has
 seven operations, each of a table's locator, which CREATE gives. Its
 eighth, STATISTICS, is in [Optimizer Rules and
-Statistics](04-plugins-planner.md).
+Statistics](11-plugins-planner.md).
 
 ```text
 CREATE      table str | columns: count u32 | name str...      -> locator bytes
@@ -319,7 +319,7 @@ its SUPPORTS names. EQUALITY serves keys equal to one given. RANGE
 serves comparisons, prefixes, ranges and order. NEAREST serves the
 nearest entries by a vector query's metric, an approximate search. Kind
 17 has eight operations here, and a ninth, STATISTICS, in [Optimizer
-Rules and Statistics](04-plugins-planner.md).
+Rules and Statistics](11-plugins-planner.md).
 
 ```text
 CREATE      columns: count u32 | type str...                  -> locator bytes

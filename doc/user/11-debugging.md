@@ -155,5 +155,5 @@ The client library's connection has a call for each command. These are
 `debug_id`, `debug_attach`, `debug_break`, `debug_clear`,
 `debug_breakpoints`, `debug_resume`, `debug_interrupt`, `debug_stack`,
 `debug_wait` and `debug_detach`
-([The Client Library](../client/02-library.md)). The messages they send
+([The Client Library](../client/03-library.md)). The messages they send
 are in [The Native Protocol](../client/05-protocol.md).

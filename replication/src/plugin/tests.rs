@@ -113,7 +113,7 @@ fn a_plugin_consensus_that_dies_answers_nothing() {
     c.step(Input::Tick, &mut out);
     assert_eq!(out, Vec::new());
     assert!(c.failed().is_some());
-    assert!(c.describe().contains("D270"));
+    assert!(c.describe().contains("failed, and the replica stops"));
 }
 
 /// Verifies: [EXTENSION] RULES.md D272. A plug-in's state transfer stages

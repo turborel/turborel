@@ -1,4 +1,4 @@
-//! \[DESIGN\] `turborel`, the command-line client of the turborel server
+//! \[DESIGN\] `turborel`, the command-line client of the Turborel server
 //! (RULES.md D46). It runs SQL given on its command line, read from files
 //! or typed, over a connection (`turborel_client`). It runs one statement
 //! at a time, each a `<direct SQL statement>` [ISO/IEC 9075:1992 §20.1].

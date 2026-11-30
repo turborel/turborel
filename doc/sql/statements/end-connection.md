@@ -18,7 +18,7 @@ END CONNECTION: end a connection of the server *(extension)*
 
 END CONNECTION ends the connection of the `<connection identifier>`,
 its ID in INFORMATION_SCHEMA.CONNECTIONS. The statement it runs, if any,
-is cancelled. Then the connection is closed and its session rolled
+is canceled. Then the connection is closed and its session rolled
 back, as one lost is. Its client is told:
 
 ```

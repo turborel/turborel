@@ -80,10 +80,10 @@ pub mod xquery;
 /// The manual's chapter on embedding the database (`doc/client/`), whose
 /// examples run as its doc tests (RULES.md R-DOC-8).
 #[cfg(doctest)]
-#[doc = include_str!("../doc/client/03-embedding.md")]
+#[doc = include_str!("../doc/client/06-embedding.md")]
 pub struct EmbeddedLibraryChapter;
 
-/// The version of turborel, every crate of it at once (VERSIONING.md).
+/// The version of Turborel, every crate of it at once (VERSIONING.md).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// This release's codename (VERSIONING.md): its own, if it marks a

@@ -23,7 +23,7 @@ use crate::value::{CharUnits, DataType};
 /// `<datetime template>` [§9.52 SR2], is zoned and not timed \[SR10d\],
 /// is neither dated nor timed \[SR10e\], or breaks a Syntax Rule of §9.52
 /// for its implicit datetime data type \[SR10h\]; SQLCODE -900 if its
-/// fractional seconds precision is more than turborel's maximum, 6
+/// fractional seconds precision is more than Turborel's maximum, 6
 /// (RULES.md D18).
 pub(crate) fn json_datetime_cast(template: &str, now: Clocked<'_>) -> Result<Arc<dyn ScalarFunction>> {
     // [SR10] The lexical grammar of a <datetime template>.
@@ -39,7 +39,7 @@ pub(crate) fn json_datetime_cast(template: &str, now: Clocked<'_>) -> Result<Arc
     }
     let idt = implicit_type(&parts, dated, (timed, zoned))?;
     // [SR10g] A variable-length character string of the maximum template
-    // length [§9.52 SR17]; turborel's strings are all of Unicode.
+    // length [§9.52 SR17]; Turborel's strings are all of Unicode.
     let most = parts.iter().map(|part| Template::max_length(*part)).fold(0_usize, usize::saturating_add);
     let cst = DataType::Varying { length: u32::try_from(most).unwrap_or(u32::MAX), units: CharUnits::Characters };
     // [SR10h]

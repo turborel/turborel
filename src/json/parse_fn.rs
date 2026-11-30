@@ -59,7 +59,7 @@ impl ScalarFunction for JsonParse {
     /// SQLSTATE 22032 if the text is no JSON text, 22037 if two members
     /// of an object have one key WITH UNIQUE KEYS [§9.42 GR3a iii];
     /// SQLCODE -103 of an operand of no string type; -900 of a binary
-    /// string, or a text beyond turborel's limits.
+    /// string, or a text beyond Turborel's limits.
     fn call(&self, args: &[Value]) -> Result<Value> {
         let [input] = args else {
             return Err(SqlError::new(Code::Api, "[DESIGN] JSON ( ) is called with other arguments than one"));

@@ -1,6 +1,6 @@
-# Vectors *(extension)*
+# Vector Guide *(extension)*
 
-[Specialized Data](README.md)
+[Contents](README.md)
 
 A recipe site keeps an embedding of each recipe, a vector a model made
 of its text, so recipes alike in kind have vectors near each other. It
@@ -146,8 +146,8 @@ turborel: SQLCODE -103 (SQLSTATE 42000): ORDER BY orders, groups, compares or ke
 
 ## Working with vectors
 
-The centre of a group of vectors is their average. The site's "soups"
-are the recipes near the centre of the two soups' vectors:
+The center of a group of vectors is their average. The site's "soups"
+are the recipes near the center of the two soups' vectors:
 
 ```sql
 SELECT FROM_VECTOR(AVG(EMBEDDING)) AS SOUPS FROM RECIPES WHERE ID IN (1, 2);
@@ -202,7 +202,7 @@ SELECT FROM_VECTOR(VECTOR_NORMALIZE(EMBEDDING)) AS UNIT,
 
 ## A distance of one's own
 
-The site weighs the first dimension, savoury, twice the others. A
+The site weighs the first dimension, savory, twice the others. A
 distance function of SQL measures that way, and VECTOR_DISTANCE names
 it as it names a metric:
 

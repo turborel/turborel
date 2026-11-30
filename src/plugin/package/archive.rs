@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The package file, format 1 (design document §13.1,
-//! VERSIONING.md), turborel's own archive, little-endian as `bytes.rs`
+//! VERSIONING.md), Turborel's own archive, little-endian as `bytes.rs`
 //! writes:
 //!
 //! ```text

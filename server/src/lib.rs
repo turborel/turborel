@@ -1,4 +1,4 @@
-//! The turborel server (RULES.md D42). It serves a database's sessions to
+//! The Turborel server (RULES.md D42). It serves a database's sessions to
 //! clients over a network, many at once. `turboreld` runs one. A program
 //! that embeds the database may serve it too, beside its own sessions.
 //!

@@ -11,7 +11,7 @@
 //!
 //! The Static Typing Feature [XQuery §5.2.3] is in effect if the statement
 //! asks for it (`Environment::static_typing`) or the prolog declares the
-//! option `static-typing` of turborel's namespace of options
+//! option `static-typing` of Turborel's namespace of options
 //! (`OPTION_NAMESPACE`) [XQuery §4.16]. The plan is then typed statically
 //! (`xquery/statics.rs`) and every type error raised as it is analysed.
 //! Else the static types assigned are implementation-dependent, `item()*`
@@ -52,7 +52,7 @@ pub use modules::{Analysed, LibraryModule, library_module};
 use scope::{Namespaces, PREDECLARED, Scope};
 
 /// \[EXTENSION\] Implementation-defined [XQuery §4.16]: the namespace of
-/// turborel's options, the one an option declaration of turborel names.
+/// Turborel's options, the one an option declaration of Turborel names.
 pub const OPTION_NAMESPACE: &str = "urn:turborel:option";
 
 /// \[EXTENSION\] The option of `OPTION_NAMESPACE` that puts the Static

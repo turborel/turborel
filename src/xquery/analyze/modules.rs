@@ -103,7 +103,7 @@ pub struct Analysed {
 /// SQLSTATE 10000, XQuery error, of the static error \[XQuery\] raises of
 /// the module or of a module it imports; err:XPST0003 of a main module,
 /// as a registered XQuery module is a library module [XQuery §4];
-/// SQLCODE -900 past turborel's limits.
+/// SQLCODE -900 past Turborel's limits.
 pub fn library_module(text: &str, (name, ident): (&str, &str), location: &str, env: &Environment<'_>) -> Result<Analysed> {
     let module = Arc::new(crate::xquery::parse(text, Version::V11)?);
     let ModuleBody::Library(decl, _) = &module.body else {

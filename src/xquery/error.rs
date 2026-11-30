@@ -140,7 +140,7 @@ pub(super) fn named_error(name: &str, why: &str) -> SqlError {
         .with_state(SqlState::XQUERY_ERROR)
 }
 
-/// The error of a query whose evaluation passes one of turborel's limits,
+/// The error of a query whose evaluation passes one of Turborel's limits,
 /// `why` (RULES.md D18, D106). It is SQLCODE -900.
 pub(super) fn beyond(why: &str) -> SqlError {
     SqlError::new(Code::Unsupported, format!("[DESIGN] the XQuery evaluation is beyond turborel's limits: {why}"))

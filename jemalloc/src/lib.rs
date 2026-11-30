@@ -1,6 +1,6 @@
 //! jemalloc as a Rust global allocator (RULES.md D765): `Jemalloc`
 //! hands each request to the jemalloc that `build.rs` builds from the
-//! vendored release in `vendor/`. turborel's server program sets it as its
+//! vendored release in `vendor/`. Turborel's server program sets it as its
 //! global allocator by default. The crate is empty on Windows' MSVC
 //! target, whose build jemalloc refuses.
 //!

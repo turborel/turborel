@@ -1,4 +1,4 @@
-//! `turborel`, the command-line client of the turborel server, as
+//! `turborel`, the command-line client of the Turborel server, as
 //! `turborel --help` tells. All it does is in its library, where tests
 //! reach it.
 

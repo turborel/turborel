@@ -37,7 +37,7 @@ Each line has its `time`, in UTC to the millisecond, its `level`,
 | `files_reopened` | warning | `reopened`, `limit` | more of the database's files were opened again in a minute, `reopened`, than FILES.MAX_OPEN, `limit`, lets be open; told at most once a minute ([Open files](03-databases.md#open-files)) |
 | `listening` | info | `addresses`, an array of each address and socket | the server takes connections |
 | `stopping` | info | `connections`, those it has | the server is told to stop |
-| `stop_hurried` | warning | `sessions`, those whose statements were cancelled | the server, stopping, went past SERVER.SHUTDOWN_TIMEOUT_MS or was told to stop again ([Signals](02-turboreld.md#signals)) |
+| `stop_hurried` | warning | `sessions`, those whose statements were canceled | the server, stopping, went past SERVER.SHUTDOWN_TIMEOUT_MS or was told to stop again ([Signals](02-turboreld.md#signals)) |
 | `accept_failed` | error | `failures`, since last told, `message` | the server could not take a connection, as when it has no file descriptor left; told at most once a minute |
 | `tls_failed` | warning | `peer`, `message` | a client's TLS handshake failed, or did not end within SERVER.LOGIN_TIMEOUT_MS |
 | `tls_reloaded` | info | `certificate`, the chain's file | the server took its TLS files again, on SIGHUP or a change of their settings ([TLS](06-network.md#tls)) |

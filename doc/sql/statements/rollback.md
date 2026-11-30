@@ -145,7 +145,7 @@ at the savepoint levels of Feature T272. AND CHAIN with it is a syntax
 error [SR1], and AND CHAIN alone needs Feature T261, which is not
 supported. A savepoint not of the current level raises 3B001 [GR3b], as
 does one established before the most recent atomic execution context
-began [GR3c]. Changes are cancelled [GR3d], later savepoints destroyed
+began [GR3c]. Changes are canceled [GR3d], later savepoints destroyed
 [GR3e], later locators made invalid [GR3f] and cursors closed [GR3g].
 Every cursor opened before the savepoint is closed too (IA168). No
 prepared statement is deallocated (IA167). The diagnostics area and the

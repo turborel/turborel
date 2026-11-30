@@ -161,7 +161,7 @@ fn bind(bindings: &mut Vec<Binding>, name: &mut QName, attribute: bool) {
 ///
 /// SQLSTATE 10000, XQuery error, if an attribute follows another node
 /// \[err:XQTY0024\] or two attributes have one name \[err:XQDY0025\];
-/// SQLCODE -900 if the tree would be beyond turborel's limits.
+/// SQLCODE -900 if the tree would be beyond Turborel's limits.
 pub fn element(mut name: QName, mut attributes: Vec<Specified>, content: &[&Sequence]) -> Result<Sequence> {
     let mut children = Vec::new();
     for piece in pieces(content)? {

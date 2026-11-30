@@ -7,7 +7,7 @@
 //!
 //! A model is a plug-in, as a ranking of full text is. A local ONNX
 //! model or a remote one over HTTP is an `Embedder` its host registers,
-//! the runtime or client its own (R12.2), and turborel holds none. The
+//! the runtime or client its own (R12.2), and Turborel holds none. The
 //! built-in models hash features (`hashed.rs`), deterministic and needing
 //! no file, for tests, for lexical sparse retrieval, and as a fallback.
 //!

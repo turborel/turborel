@@ -53,7 +53,7 @@ an array, `A[i]`, as a target of SELECT INTO may be (see
 [CREATE PROCEDURE](create-procedure.md)).
 
 A target written `L.V` is the variable V of the compound statement
-labelled L, though an inner one of the name hides it. The values may
+labeled L, though an inner one of the name hides it. The values may
 read variables and parameters, and a scalar subquery may read tables.
 
 ## RULES

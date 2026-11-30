@@ -1,4 +1,4 @@
-//! A client of the turborel server (RULES.md D42). It is a blocking
+//! A client of the Turborel server (RULES.md D42). It is a blocking
 //! connection over the native wire protocol (`turborel_protocol`), on the
 //! standard library alone, for programs that connect to a server rather
 //! than embed the database. With the feature `tls` it runs over TLS, and

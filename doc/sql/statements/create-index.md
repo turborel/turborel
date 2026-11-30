@@ -73,7 +73,7 @@ effects, no errors for accepted arguments and null for a null argument
 can use this lookup. A filter that can raise keeps a full table read, so
 an index cannot hide its error (RULES.md D15). This Boolean function contract is
 separate from the built-in geometry lookup described below. See
-[Indexes for function calls](../../client/03-embedding.md#indexes-for-function-calls-extension)
+[Indexes for function calls](../../client/06-embedding.md#indexes-for-function-calls-extension)
 for a runnable example and the Rust API.
 
 An `rtree` index takes two REAL, FLOAT or DOUBLE PRECISION columns in
@@ -127,7 +127,7 @@ parameter, and the best ranked rows of a Contains filter ordered by
 row it finds. Its options are FULLTEXT.LANGUAGE, FULLTEXT.STOP_WORDS,
 FULLTEXT.K1, FULLTEXT.B and FULLTEXT.RANKING, which names BM25 or a
 ranking the program registered. See [Full-Text Search](../08-fulltext.md) for its rules and the
-[full-text guide](../../data/01-fulltext.md) for runnable examples.
+[Full-Text Search Guide](../../data/01-fulltext.md) for runnable examples.
 
 A `json` index takes one column of JSON documents, a character string
 with no collation or of type JSON. It answers JSON_EXISTS, JSON_VALUE
@@ -143,7 +143,7 @@ Its options are JSON.PATHS_ONLY and JSON.MAX_DEPTH. JSON.PATHS_ONLY is
 ON or OFF, the default, and ON keeps paths and no values.
 JSON.MAX_DEPTH, 0 to 128, the default, is the most member names of a
 path it keeps. Changing either makes the index anew. See the
-[JSON guide](../../data/03-json.md#indexes) for runnable examples.
+[JSON Guide](../../data/03-json.md#indexes) for runnable examples.
 
 An `xml_path`, `xml_value`, `xml_property` or `xml_primary` index keys
 one XML column. It keys each element and attribute of its values by its
@@ -199,7 +199,7 @@ REACHABILITY.SOURCE_COLUMNS, half of the columns by default, says how
 many are the source. CREATE REACHABILITY INDEX makes one
 ([CREATE REACHABILITY INDEX](create-reachability-index.md)). It keeps
 its edges in a B-link tree. In memory, of the memory budget, it keeps
-labels of each vertex by pruned landmark labelling, so whether one
+labels of each vertex by pruned landmark labeling, so whether one
 vertex reaches another is one merge of two lists. The labels are made
 as the index is first read and kept exact as edges are added. They are
 dropped when an edge is taken back, as when a deleted row is collected,
@@ -368,7 +368,7 @@ OK
 ```
 
 Use the same coordinates to find each courier's dispatch area. These
-areas are rectangles in the same local metre grid. A courier on their
+areas are rectangles in the same local meter grid. A courier on their
 shared edge would match both:
 
 ```sql
@@ -530,7 +530,7 @@ OK
 OK
 OK
 OK
-turborel: SQLCODE -103 (SQLSTATE 42000): index CATALOGUE_IDS of method xml_path keys one column, of an XML type (RULES.md D106)
+turborel: SQLCODE -103 (SQLSTATE 42000): index CATALOGUE_IDS of method xml_path keys one column, of an XML type
  INDEX_NAME                                                   | METHOD_NAME
 --------------------------------------------------------------+--------------------------------------------------------------
  CATALOGUE_PATHS                                              | xml_path
@@ -627,9 +627,9 @@ CREATE INDEX PARCELS_X ON PARCELS ((UPPER(CODE))) USING RTREE;
 ```
 
 ```
-turborel: SQLCODE -103 (SQLSTATE 42000): the key part (WEIGHT / PACKING) of index PARCELS_X: (WEIGHT / PACKING) can raise an error or is not deterministic, so it is no key part of an index (RULES.md D92) (at character 35)
-turborel: SQLCODE -103 (SQLSTATE 42000): the key part (JSON_VALUE(LABEL, 'lax $.city' ERROR ON ERROR)) of index PARCELS_X: JSON_VALUE 'lax $.city' RETURNING CHARACTER VARYING(32767) NULL ON EMPTY ERROR ON ERROR(LABEL) can raise an error or is not deterministic, so it is no key part of an index (RULES.md D92) (at character 35)
-turborel: SQLCODE -103 (SQLSTATE 42000): a rtree index has no key part that is an expression, only btree and hash do (RULES.md D92) (at character 35)
+turborel: SQLCODE -103 (SQLSTATE 42000): the key part (WEIGHT / PACKING) of index PARCELS_X: (WEIGHT / PACKING) can raise an error or is not deterministic, so it is no key part of an index (at character 35)
+turborel: SQLCODE -103 (SQLSTATE 42000): the key part (JSON_VALUE(LABEL, 'lax $.city' ERROR ON ERROR)) of index PARCELS_X: JSON_VALUE 'lax $.city' RETURNING CHARACTER VARYING(32767) NULL ON EMPTY ERROR ON ERROR(LABEL) can raise an error or is not deterministic, so it is no key part of an index (at character 35)
+turborel: SQLCODE -103 (SQLSTATE 42000): a rtree index has no key part that is an expression, only btree and hash do (at character 35)
 ```
 
 An adjacency index of the transfers between accounts, each transfer's

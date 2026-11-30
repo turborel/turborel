@@ -1,6 +1,6 @@
-# Graphs
+# Graph Guide
 
-[Specialized Data](README.md)
+[Contents](README.md)
 
 A bank keeps its accounts and the transfers between them in two tables,
 and wants to follow money as it moves. It asks who sent to whom, along

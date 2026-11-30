@@ -196,7 +196,7 @@ view changes, and the group stays safe and converges.
 ## Archives
 
 An archive serves the backup targets of one scheme, with the calls a
-target of an extension has ([Plug-ins](04-plugins.md)), its kind's code
+target of an extension has ([Plug-ins](07-plugins.md)), its kind's code
 36 in place of 8. An archive is an object of its own, apart from a
 kind 8 target of the same name that the same program serves, and each
 keeps its own stores and uploads. A restore starts the host plug-ins before it does

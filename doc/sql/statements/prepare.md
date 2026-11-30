@@ -35,7 +35,7 @@ The statement prepared is one of those a program may prepare. That is
 a query, INSERT, a searched or positioned UPDATE or DELETE, or a
 statement of schemas, of transactions or of the session. Each `?` in it
 is a dynamic parameter, whose type is that of where it stands, as the
-[client library](../../client/02-library.md) prepares a statement. It
+[client library](../../client/03-library.md) prepares a statement. It
 takes its value as the statement is executed. Unlike the client
 library's prepare, PREPARE refuses a statement with a comment, and a
 positioned UPDATE or DELETE whose cursor is not there.
@@ -45,7 +45,7 @@ again as it runs, as they may have changed meanwhile. It is kept across
 transactions. A query, an INSERT, and a searched or positioned UPDATE or
 DELETE keep their plan between executions, and a query keeps it between
 the OPENs of a cursor that reads it. The plan is made again as
-[The Embedded Library](../../client/03-embedding.md#prepared-statements)
+[The Embedded Library](../../client/06-embedding.md#prepared-statements)
 tells. A positioned UPDATE or DELETE finds its cursor as it is
 prepared, the cursor of the name declared or allocated. One that names
 no table, `DELETE WHERE CURRENT OF C`, changes the table the cursor
@@ -136,4 +136,4 @@ ISO/IEC 9075:1992 §17.6, of the names of §5.4. SQL-92 makes it no
 [EXECUTE](execute.md), [EXECUTE IMMEDIATE](execute-immediate.md),
 [DEALLOCATE PREPARE](deallocate-prepare.md), [DESCRIBE](describe.md),
 [ALLOCATE CURSOR](allocate-cursor.md),
-[The Client Library](../../client/02-library.md)
+[The Client Library](../../client/03-library.md)

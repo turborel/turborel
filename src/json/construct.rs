@@ -102,7 +102,7 @@ const NAME_TEXT: &str = "a JSON name";
 ///
 /// SQLCODE -103 if `input` is FORMAT JSON and no string \[§10.12 SR6\];
 /// -900 if it is a binary string FORMAT JSON, a character large object
-/// longer than one chunk, or a text beyond turborel's limits; SQLSTATE
+/// longer than one chunk, or a text beyond Turborel's limits; SQLSTATE
 /// 22032 if its text is no JSON text, 22037 if two members of an object of
 /// it have one key under `Keys::Unique` [§9.42 GR3a iii]; that of the cast
 /// \[IV 2\].

@@ -56,7 +56,7 @@ use super::{Item, MAX_NESTING, beyond};
 use crate::error::{Code, Result, SqlError};
 
 /// The version of the format, the first octet of every document. It stays
-/// 1 while turborel is alpha, as every format does, and a change to it
+/// 1 while Turborel is alpha, as every format does, and a change to it
 /// needs no migration (RULES.md D89).
 pub const FORMAT_VERSION: u8 = 1;
 

@@ -35,7 +35,7 @@ string literal holds no line end, so a module written in one goes on in
 quoted parts, one to a line, which are joined as one string. LOCATION is
 its location, the empty string if not written.
 
-The module is analysed as it is registered, in a static context of its
+The module is analyzed as it is registered, in a static context of its
 own. It holds none of the namespaces a statement declares, only its own
 setters, namespaces and imports. Its schema imports import among the registered
 XML Schemas, and its module imports among the registered XQuery modules,

@@ -11,7 +11,7 @@
 //! approximate one a type of a binary precision, so SMALLINT, INTEGER,
 //! BIGINT, NUMERIC and DECIMAL hold the same values alike and take each
 //! other's [§9.7 SR9b vi, vii]. Without Feature F054, DATE's list is DATE
-//! alone [§9.7 CR1]. No type has JSON, which turborel does not have, in its
+//! alone [§9.7 CR1]. No type has JSON, which Turborel does not have, in its
 //! list.
 
 use super::DataType;

@@ -10,7 +10,7 @@
 //! Syntax Rules of the SQL type it is written for [§6.1 SR23, SR25, SR27,
 //! SR40], as `decimal(p, s)` casts to DECIMAL(p, s) \[GR11g ii 6 C XII\].
 //! A precision of 0, or a scale above the precision, is SQLCODE -103. One
-//! past turborel's maximum, `MAX_EXACT_PRECISION` digits of an exact
+//! past Turborel's maximum, `MAX_EXACT_PRECISION` digits of an exact
 //! number or `MAX_TIME_PRECISION` of a second's fraction, is SQLCODE -900
 //! (RULES.md D18).
 

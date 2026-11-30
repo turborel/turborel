@@ -532,7 +532,7 @@ fn nesting_beyond_the_limit_is_rejected_not_a_crash() {
     }
 }
 
-/// Verifies: [DESIGN] valid SQL-86 that turborel does not run is SQLCODE
+/// Verifies: [DESIGN] valid SQL-86 that Turborel does not run is SQLCODE
 /// -900, as embedded SQL's `<variable specification>` is [X3.135-1986
 /// §5.6 SR5].
 #[test]

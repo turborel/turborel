@@ -2,7 +2,7 @@
 //! `<SQL-invoked routine>`: read in any order, each at most once \[SR9a\],
 //! then checked against the Syntax Rules that need no catalog. A routine
 //! of a language other than SQL is an external routine \[SR9i\], which
-//! turborel does not support.
+//! Turborel does not support.
 
 use super::{RESULT, RETURNS, SPECIFIC, not_supported};
 use crate::ast::{DataAccess, RoutineKind, TableName};

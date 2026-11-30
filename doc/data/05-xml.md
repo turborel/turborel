@@ -1,6 +1,6 @@
-# XML Data
+# XML Guide
 
-[Specialized Data](README.md)
+[Contents](README.md)
 
 A shop buys from suppliers who send their product catalogs as XML
 documents, and it sends its orders back as XML. This guide stores the

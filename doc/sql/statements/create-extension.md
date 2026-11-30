@@ -21,7 +21,7 @@ processes of its own, whose manifest declares the objects it brings.
 Each object is then the database's, a function called as a built-in
 one is, a procedure, a metric, an embedding model, an authentication
 mechanism, a backup target or a partitioning strategy
-([Plug-ins](../../client/04-plugins.md)).
+([Plug-ins](../../client/07-plugins.md)).
 
 Without FROM the extension is found by its name among the packages
 installed under PLUGINS.DIRECTORIES, at the newest version the range of
@@ -77,7 +77,7 @@ user may call its objects.
 
 ## EXAMPLES
 
-The example plug-in of [Plug-ins](../../client/04-plugins.md) is
+The example plug-in of [Plug-ins](../../client/07-plugins.md) is
 installed under PLUGINS.DIRECTORIES:
 
 ```sql
@@ -116,4 +116,4 @@ An extension. No part of SQL loads programs of other parties.
 
 [ALTER EXTENSION](alter-extension.md),
 [DROP EXTENSION](drop-extension.md),
-[Packages](../../client/04-plugins-packages.md)
+[Packages](../../client/09-plugins-packages.md)

@@ -271,8 +271,8 @@ unless what is past the site is spaces, which are cut. One cast shorter
 is cut with the warning 01004. A client reads a long value by its
 locator, a chunk at a time, and may write one the same way. FREE
 LOCATOR and HOLD LOCATOR end a locator early or keep it past a commit.
-The [client library](../client/02-library.md#large-objects) and the
-[embedded library](../client/03-embedding.md#large-objects) say how.
+The [client library](../client/03-library.md#large-objects) and the
+[embedded library](../client/06-embedding.md#large-objects) say how.
 
 ## Booleans
 

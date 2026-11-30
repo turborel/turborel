@@ -14,7 +14,7 @@ installed, and removes packages. `CREATE EXTENSION` then loads an
 installed package by its name.
 
 This chapter is for two readers. An author packs, signs and licenses a
-plug-in ([Writing a Plug-in](04-plugins-sdk.md) starts one). An operator
+plug-in ([Writing a Plug-in](08-plugins-sdk.md) starts one). An operator
 chooses the keys a server trusts, and installs and checks packages.
 
 ## Versions and ranges
@@ -48,7 +48,7 @@ comparator of that range names a prerelease of the same
 ### The manifest of a package
 
 A package's manifest is the plug-in's manifest
-([Plug-ins](04-plugins.md)) with five more items, each ended by a
+([Plug-ins](07-plugins.md)) with five more items, each ended by a
 semicolon.
 
 | Item | Says |

@@ -25,7 +25,7 @@ ALTER XQUERY MODULE: replace a registered XQuery module's text *(extension)*
 
 ALTER XQUERY MODULE replaces the text of an XQuery module CREATE XQUERY
 MODULE registered, and its location if LOCATION is written. The new text
-is analysed as CREATE XQUERY MODULE analyses one, and the modules and XML
+is analyzed as CREATE XQUERY MODULE analyses one, and the modules and XML
 Schemas its imports import are found again and kept, its USAGE grants
 kept too.
 
@@ -36,7 +36,7 @@ XQuery allows such a cycle of imports. A cycle of modules not all of one
 namespace is refused.
 
 What depends on the module must still work with the new text. Each
-module that imports it, at any remove, must still analyse. Each view,
+module that imports it, at any remove, must still analyze. Each view,
 constraint, assertion, generated column, trigger and routine whose
 queries import it, or one of those modules, must still bind. Otherwise
 the statement is refused. So a function or variable they use is not taken
@@ -64,7 +64,7 @@ is found if that owner owns its schema too, or holds USAGE on it.
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
-| 42000 | -103 | There is none of its name, its target namespace is the empty string, or something depending on it would no longer analyse or bind |
+| 42000 | -103 | There is none of its name, its target namespace is the empty string, or something depending on it would no longer analyze or bind |
 | 42000 | -104 | Its user does not own its schema |
 | 10000 | -301 | The text is no library module, raises a static error of XQuery, or closes a cycle of modules of more than one namespace (`err:XQST0073`) |
 | 0A000 | -900 | Its modules import modules more deeply than Turborel allows |

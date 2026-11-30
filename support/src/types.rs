@@ -2,7 +2,7 @@
 //! D53): IDENT, a 16-byte identifier written as 32 hexadecimal digits, as
 //! a UUID is without its dashes. The core's integration tests include this
 //! file too (`#[path]`), so it is written once (RULES.md R-TEST-10), and
-//! uses nothing but turborel's public API.
+//! uses nothing but Turborel's public API.
 
 use std::cmp::Ordering;
 use std::sync::Arc;

@@ -6,7 +6,7 @@ A host plug-in serves a point beneath the database. The pages it
 writes, the log it commits to, its clock, its files, its keys and the
 connections a server takes can all come from a program of another
 party. It speaks protocol 1, as an extension does, and is written with
-the same SDK ([Plug-ins](04-plugins.md)). The node declares it, never
+the same SDK ([Plug-ins](07-plugins.md)). The node declares it, never
 SQL, and starts it before the database is opened from its files. Each
 object it serves is used as the host's own.
 
@@ -71,7 +71,7 @@ $ turborel admin -U ann host-plugins
 ## Settings of a host plug-in
 
 A host plug-in's manifest may declare settings as an extension's does
-([Plug-ins](04-plugins.md)), named after the plug-in. They are NODE
+([Plug-ins](07-plugins.md)), named after the plug-in. They are NODE
 settings, which no other scope is allowed for, declared as the plug-in
 starts. Like PLUGINS.HOST they are the host's to give, in the
 configuration file, with `--set` or by `Database::set_setting`, and SQL
@@ -207,7 +207,7 @@ turboreld --dir /srv/db --set "PLUGINS.HOST=SIGNER=/opt/signer@3f8a...c41e"
 HOST BACKGROUND JOB <name>
 ```
 
-A job runs as the database's own, labelled `turborel-<name>` and shown
+A job runs as the database's own, labeled `turborel-<name>` and shown
 in INFORMATION_SCHEMA.JOBS. Each run is one call, whose answer says when
 to run again. The SDK's trait is `Job`.
 
@@ -280,7 +280,7 @@ connections by id, one call each. The SDK's traits are `Accept` and
 ## What is no kind
 
 The optimizer's rules are an extension's kind, over a plan form of
-their own ([Optimizer Rules and Statistics](04-plugins-planner.md)). A
+their own ([Optimizer Rules and Statistics](11-plugins-planner.md)). A
 wire protocol is a listener's to translate. Settings give the policies
 and the cost model, and the buffer pool's eviction is programmed by a
 BUFFER EVICTION object, not called. [RULES.md D255](../../RULES.md)

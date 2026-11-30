@@ -3,7 +3,7 @@
 [Contents](README.md)
 
 The native protocol is how a client talks to `turboreld`. The client
-library speaks it ([The Client Library](02-library.md)), and so may any
+library speaks it ([The Client Library]C-library.md)), and so may any
 program that follows this page. A server listens on TCP port 7422 unless
 told another, and on a Unix socket or a named pipe where the operator
 asks. A client may begin TLS on the same port. A TLS handshake begins
@@ -12,7 +12,7 @@ tells the two apart by the first byte.
 
 This page describes version 1, the only version. The protocol grows by
 capabilities, never by a new version. A client names the capabilities it
-wants as it connects, and the server grants those it has. Each behaviour
+wants as it connects, and the server grants those it has. Each behavior
 added since the first form of version 1 has a capability of its own, so
 a client that asks for none sees the first form alone, byte for byte.
 
@@ -87,7 +87,7 @@ cannot take, as a truth value of 2 or a JSON document damaged, leaves
 the frame read whole by its length and the stream in step. The client
 library fails the request with the value's error, not of class 08, and
 reads past the rest of its replies up to the last
-([The Client Library](02-library.md)).
+([The Client Library]C-library.md)).
 
 ### Data types
 
@@ -362,7 +362,7 @@ The messages are those of RFC 5802 and RFC 7677. The user is the one
 Hello names, and the `n=` of client-first is left aside. Over TLS the
 `-plus` mechanism binds the channel by `tls-exporter` or
 `tls-server-end-point`, as its GS2 header names. A plug-in may add a
-mechanism of its own ([Plug-ins](04-plugins.md)).
+mechanism of its own ([Plug-ins]G-plugins.md)).
 
 ### Capabilities
 
@@ -1096,7 +1096,7 @@ variables.
 
 Timed out says the target, paused longer than
 DEBUGGER.PAUSE_TIMEOUT_MS, went on by itself. Cancelled says its
-statement was cancelled while it was paused. Ended says the target's
+statement was canceled while it was paused. Ended says the target's
 session ended, and the debugger is detached.
 
 ## Conversations

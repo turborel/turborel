@@ -1,5 +1,5 @@
 //! Real databases in the simulator (RULES.md D57): each replica keeps a
-//! turborel `Database` in a directory of a file system in memory, kept
+//! Turborel `Database` in a directory of a file system in memory, kept
 //! across its crashes, whose log is its driver's (`GroupLogs`). Opened to
 //! follow (`Database::open_following`), it recovers from its last
 //! checkpoint alone, and its driver delivers it the committed records

@@ -107,7 +107,7 @@ struct Parser<'a> {
 /// regular expression or its flags no XQuery option flag \[SR7\]; SQLCODE
 /// -103 if a `<JSON datetime template>` breaks SR10 or a Syntax Rule of
 /// §9.52; SQLCODE -900 for a template of more digits of a second's
-/// fraction than 6, an item method's precision past turborel's maximum, a
+/// fraction than 6, an item method's precision past Turborel's maximum, a
 /// number out of every number's range, or a path nested deeper than
 /// `MAX_PATH_NESTING`.
 pub fn parse_path(text: &str, now: Clocked<'_>) -> Result<Path> {

@@ -571,7 +571,7 @@ EXPLAIN SELECT * FROM GRAPH_TABLE (BANK
 
 A pattern whose edges close a cycle is matched by a worst-case optimal
 join. Each next vertex is one of those every bound vertex tied to it
-reaches, the intersection of their neighbour lists. The hint NO_WCOJ
+reaches, the intersection of their neighbor lists. The hint NO_WCOJ
 *(extension)* joins it pairwise instead:
 
 ```sql

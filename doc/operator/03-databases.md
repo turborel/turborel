@@ -282,7 +282,7 @@ A table's statistics are gathered from every row of a table of up to
 60,000 rows. A larger table is sampled, with about 30,000 of its rows
 read, so a pass costs the same however large the table grows. Its
 distinct values are estimated from the sample, a value's repeats in
-neighbouring rows counted once. Each column keeps its most common values with the
+neighboring rows counted once. Each column keeps its most common values with the
 share of rows each holds, and a histogram of the others, so a value held
 by many rows is not estimated as rare as the rest. The table keeps a
 sample of up to 1,024 of its rows, on which the planner evaluates a

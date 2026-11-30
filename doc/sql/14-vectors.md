@@ -326,7 +326,7 @@ A user defines a metric of its own as a distance function of SQL,
 [CREATE VECTOR DISTANCE FUNCTION](statements/create-vector-distance-function.md),
 and VECTOR_DISTANCE names it as it names a metric. A program embedding
 Turborel registers one written in Rust with `Database::register_metric`
-([The Embedded Library](../client/03-embedding.md)), and a vector index
+([The Embedded Library](../client/06-embedding.md)), and a vector index
 may measure by a metric so registered.
 
 ## The catalog

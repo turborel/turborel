@@ -63,7 +63,7 @@ fn mismatch(v: &Value, t: &DataType) -> SqlError {
 ///
 /// SQLSTATE 22032 if the text is no JSON text [§9.42 GR3a iii 1]; SQLCODE
 /// -900 if it is a character large object longer than a chunk, or beyond
-/// turborel's limits.
+/// Turborel's limits.
 fn of_text(v: &Value) -> Result<Option<Json>> {
     match v {
         Value::Json(j) => Ok(Some(j.clone())),

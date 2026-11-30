@@ -313,7 +313,7 @@ own. A SIGNAL statement may raise any SQLSTATE a program chooses.
 | TB915 | A file could not be read, written or synced |
 | TB916 | Stored data failed its checksum or format |
 | TB918 | The memory budget is spent, a buffer pool has no frame free, or a recursive query takes more iterations than EXECUTOR.MAX_ITERATIONS |
-| TB920 | The statement was cancelled |
+| TB920 | The statement was canceled |
 | TBB01 | A backup or an archived segment failed its checksum or format, its object named *(extension)* |
 | TBB02 | A restore's recovery target is not among the records the backup and the archive hold *(extension)* |
 | TBD01 | A debugger's request its target's state does not allow: attached already, not paused, or no such breakpoint *(extension)* |
@@ -338,7 +338,7 @@ negative of an exception.
 | -104 | A privilege not held |
 | -201 | A constraint broken |
 | -301 | A data exception |
-| -401 | An exception a SIGNAL or RESIGNAL raised that no handler handled, its SQLSTATE the one signalled |
+| -401 | An exception a SIGNAL or RESIGNAL raised that no handler handled, its SQLSTATE the one signaled |
 | -501 | A cursor's state |
 | -811 | Cardinality |
 | -900 | Valid SQL Turborel does not process |
@@ -352,7 +352,7 @@ negative of an exception.
 | -917 | An invalid transaction state |
 | -918 | The memory budget spent, a buffer pool with every frame held, or a recursive query past its iterations |
 | -919 | A connection exception |
-| -920 | The statement cancelled |
+| -920 | The statement canceled |
 | -921 | A dynamic SQL error |
 | -922 | A commit in doubt: whether it committed is known once the database is opened again |
 

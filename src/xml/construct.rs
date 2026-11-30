@@ -34,7 +34,7 @@ fn attribute_in_content() -> SqlError {
 /// # Errors
 ///
 /// SQLSTATE 10000, XQuery error, if `value` holds an attribute
-/// \[err:XPTY0004\]; SQLCODE -900 if the tree would be beyond turborel's
+/// \[err:XPTY0004\]; SQLCODE -900 if the tree would be beyond Turborel's
 /// limits.
 pub fn document(value: &Sequence) -> Result<Sequence> {
     document_as(value, Copying::PRESERVE)

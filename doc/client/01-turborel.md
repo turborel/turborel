@@ -40,12 +40,12 @@ as a table as they come, and each statement's outcome.
 | `--jobs N` | import each file over N connections at once, each a contiguous range of it, 1 by default ([Importing](#importing)) |
 | `--connect-timeout SECONDS` | wait at most SECONDS to connect, begin TLS and for each step of the login, 30 by default, or 0 for no limit |
 | `--read-timeout SECONDS` | wait at most SECONDS for each reply of the server, by default 0 for no limit, as a statement may run long |
-| `-v`, `--set NAME=VALUE` | set a variable before the first statement ([Variables](05-turborel-commands.md#variables)) |
+| `-v`, `--set NAME=VALUE` | set a variable before the first statement ([Variables]B-turborel-commands.md#variables)) |
 | `-1`, `--single-transaction` | run every statement in one transaction, committed if all succeed, rolled back if any fails |
 | `-e`, `--echo` | write each statement before it runs |
 | `-q`, `--quiet` | write no `OK` after a statement that is not a query |
 | `--safe-updates` | refuse an UPDATE or DELETE without WHERE |
-| `-A`, `--unaligned` | write rows unaligned, their values between the separator ([Output formats](05-turborel-commands.md#output-formats)) |
+| `-A`, `--unaligned` | write rows unaligned, their values between the separator ([Output formats]B-turborel-commands.md#output-formats)) |
 | `-B`, `--tab-separated` | write rows tab-separated, after a line of the columns' names, without a count |
 | `--csv`, `--html`, `--json` | write rows as CSV, an HTML table, or a JSON array |
 | `--style STYLE` | `aligned`, `wrapped`, `unaligned`, `csv`, `html`, `json` or `tabs` |
@@ -137,7 +137,7 @@ warning: SQLSTATE 01003)`.
 
 Lines are typed with the client's own line editor, kept in a history
 and completed by Tab, and may hold backslash commands, done by the
-client itself ([Working in the turborel Command](05-turborel-commands.md)).
+client itself ([Working in the turborel Command]B-turborel-commands.md)).
 
 A statement left without its semicolon at the end of the input runs as
 the input ends. Semicolons in strings, delimited identifiers and
@@ -175,7 +175,7 @@ with 1.
 
 A session typed at a terminal, its output on a screen, writes
 `Time: N ns` to standard error after each SQL statement, including one
-that fails or is cancelled. Each statement gets its own time, and the
+that fails or is canceled. Each statement gets its own time, and the
 results on standard output keep their usual format. Nothing else is
 timed. Commands given with `-c`, files given with `-f` or included with
 `\i`, piped input and output sent to a file or a pipe never show a
@@ -370,9 +370,9 @@ turborel: SQLCODE -920 (SQLSTATE TB920): the statement was cancelled
 server's plug-in directory, on the server's machine, and needs no
 connection. Turborel has no registry. A package is a `.tbx` file the
 operator copies to the machine. The command also starts and packs a
-plug-in's project for its author. [Packages](04-plugins-packages.md)
+plug-in's project for its author. [Packages]9-plugins-packages.md)
 describes packages and every command, and [Writing a
-Plug-in](04-plugins-sdk.md) walks through a project.
+Plug-in]8-plugins-sdk.md) walks through a project.
 
 ```
 turborel extension install FILE|DIR... [--lock FILE]

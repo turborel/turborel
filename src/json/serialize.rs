@@ -4,7 +4,7 @@
 //!
 //! [§9.43 GR2a ii] The text is implementation-dependent (UV097), so long
 //! as it is a JSON text that parses [§9.42], WITHOUT UNIQUE KEYS, to an
-//! item equivalent to the one serialized. \[DESIGN\] turborel writes
+//! item equivalent to the one serialized. \[DESIGN\] Turborel writes
 //!
 //! - no insignificant white space [RFC 8259 §2];
 //! - an object's members in the order the item keeps them, those of one
@@ -70,7 +70,7 @@ pub fn serialize(item: &Item) -> Result<String> {
 /// # Errors
 ///
 /// SQLCODE -103 if `target` is no string type or JSON \[SR2a\]; -900 if it is a
-/// binary string type, whose encodings turborel does not implement
+/// binary string type, whose encodings Turborel does not implement
 /// (RULES.md D18); SQLSTATE 22001 if the text is longer than `target`'s
 /// length or maximum length \[GR2a iii\]; else as `serialize`.
 pub fn serialize_as(item: &Item, target: &DataType) -> Result<Value> {

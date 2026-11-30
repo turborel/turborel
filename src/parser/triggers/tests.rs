@@ -257,7 +257,7 @@ fn column_target_is_new_transition_column_6_4() {
     refused_by("CREATE TRIGGER TR BEFORE UPDATE ON T REFERENCING OLD AS O FOR EACH ROW GET DIAGNOSTICS O.B = ROW_COUNT", rule);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.49 SR13] turborel
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.49 SR13] Turborel
 /// refuses at parse, as implementation-defined (IA046) lets it, SQL
 /// schema, transaction, connection, session and dynamic statements in a
 /// `<triggered SQL statement>`.
@@ -296,7 +296,7 @@ fn action_names_no_cursor_14_4() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.49 SR14a] a BEFORE
 /// trigger's action holds no statement that possibly modifies SQL-data,
-/// as turborel chooses (IA047); an AFTER trigger's may.
+/// as Turborel chooses (IA047); an AFTER trigger's may.
 #[test]
 fn before_trigger_modifies_no_data_11_49() {
     let rule = "ISO/IEC 9075-2:2023 §11.49 SR14a";

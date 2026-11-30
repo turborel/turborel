@@ -326,7 +326,7 @@ CHARACTER VARYING [§6.1], with CHAR VARYING and VARCHAR, takes a length.
 Written without one, as SQL:2023 allows (Feature T081), it is of the
 longest string, 32,767 characters.
 
-| Use | Behaviour | Rules |
+| Use | Behavior | Rules |
 |---|---|---|
 | A value | Kept as assigned, unpadded | §9.2 GR3d, GR3e; §9.1 GR3d, GR3e |
 | Comparing, indexing, uniqueness | Padded with spaces | §8.2 GR3a |
@@ -344,7 +344,7 @@ national character set [§6.1 SR2].
 Datetimes [§4.5.1, §6.1] are DATE, TIME(p) and TIMESTAMP(p), WITH TIME
 ZONE or not (RULES.md D54).
 
-| Use | Behaviour | Rules |
+| Use | Behavior | Rules |
 |---|---|---|
 | Literals | `DATE '...'`, `TIME '...'`, `TIMESTAMP '...'` | §5.3 |
 | Storing, comparing, indexing, uniqueness | Kept in UTC, by their instants | §8.2 GR5 |
@@ -372,7 +372,7 @@ number of minutes of 16 bits or more, so no format bounds it.
 Intervals [§4.5.2, §6.1, §10.1] are INTERVAL of a qualifier, year-month or
 day-time (RULES.md D54).
 
-| Use | Behaviour | Rules |
+| Use | Behavior | Rules |
 |---|---|---|
 | Literals | `INTERVAL '...'` | §5.3 |
 | Comparing, indexing, uniqueness | By their months or microseconds | §8.2 GR6 |
@@ -752,7 +752,7 @@ the unconditional mappings of `SpecialCasing.txt` give it, so `é` is `É`,
 `ß` is `SS` and `İ` is `i` and a combining dot above. The mappings of a
 context or a language are not taken.
 
-| Use | Behaviour | Rules |
+| Use | Behavior | Rules |
 |---|---|---|
 | The fold | Every lower or title case character with an upper case, or every upper or title case one with a lower case, replaced by it | §6.33 GR7d |
 | Its type | Its string's, a CHARACTER, CHARACTER VARYING or CLOB | §6.33 SR9 |
@@ -2181,11 +2181,11 @@ SAVEPOINT [§17.5], RELEASE SAVEPOINT [§17.6] and ROLLBACK TO SAVEPOINT
 |---|---|---|
 | SAVEPOINT | §17.5 GR1 to GR4, §4.41.2.4, IL208 | A savepoint of the name at the current level is destroyed, then one is established here. Past 1,024 in the transaction, 3B002, the statement failing alone. With no transaction active, it initiates one. |
 | RELEASE SAVEPOINT | §17.6 GR2, GR3 | The savepoint of the name at the current level and every one established after it at that level are destroyed, the changes kept. A name of none, with no transaction active too, is 3B001. |
-| ROLLBACK TO SAVEPOINT | §17.8 SR1, SR2, GR3a to GR3j, IA167, IA168, IA211 | AND CHAIN with it is a syntax error (42000), AND NO CHAIN its default. A name of no savepoint of the current level is 3B001, as is one established before the most recent atomic execution context began. Every change to SQL-data since is undone, in tables, temporary tables, every index and large objects, through the same undo a failed statement uses, and every change of definitions staged since is cancelled. Later savepoints are destroyed, it stays. Locators given since are invalid, those before stay valid. Every open cursor is closed. The transaction goes on, holding every lock it took. |
+| ROLLBACK TO SAVEPOINT | §17.8 SR1, SR2, GR3a to GR3j, IA167, IA168, IA211 | AND CHAIN with it is a syntax error (42000), AND NO CHAIN its default. A name of no savepoint of the current level is 3B001, as is one established before the most recent atomic execution context began. Every change to SQL-data since is undone, in tables, temporary tables, every index and large objects, through the same undo a failed statement uses, and every change of definitions staged since is canceled. Later savepoints are destroyed, it stays. Locators given since are invalid, those before stay valid. Every open cursor is closed. The transaction goes on, holding every lock it took. |
 | Savepoint levels | §4.43.2, §9.18 GR7, GR15, §11.60 SR9j to SR9l, GR3k, §15.21 GR6c, GR6j; ISO/IEC 9075-4:2006 draft §14.1 GR1, GR6 | A function, a procedure of NEW SAVEPOINT LEVEL, a triggered action and an ATOMIC compound statement each establish a level as they begin and destroy it with its savepoints as they end. A procedure of OLD SAVEPOINT LEVEL, written or implicit, runs at its caller's. A statement names only the savepoints of the current level. COMMIT and ROLLBACK destroy every savepoint [§17.7 GR7, §17.8 GR2c]. |
 | In routines and triggers | §9.18 GR8b iv 2, §15.21 GR6e iii, IA046; ISO/IEC 9075-4:2006 draft §14.13 SR9 | A routine's body may hold the savepoint statements, so 2F003 is never raised. A FOR holds no ROLLBACK TO SAVEPOINT (42000). A trigger's action that is one is refused as the trigger is defined (42000). One run while a triggered action executes, in a procedure it calls, raises 0W000, which fails the action with 09000. |
 | Atomic execution contexts | §4.41.5, §17.8 GR3c | A function, a triggered action and an ATOMIC compound statement are atomic execution contexts, a procedure's CALL is not. A savepoint statement of a program is not atomic itself, so ROLLBACK TO goes back past the start of the statement running. |
-| Recovery | §17.8 GR3d | Going back logs no record of its own. The changes since the savepoint are marked undone as a failed statement's are, so recovery and a standby replaying the log leave out the rows and the changes of definitions cancelled. |
+| Recovery | §17.8 GR3d | Going back logs no record of its own. The changes since the savepoint are marked undone as a failed statement's are, so recovery and a standby replaying the log leave out the rows and the changes of definitions canceled. |
 | ROUTINES | 11:2006 draft §5.49, §6.40 Description 21 | NEW_SAVEPOINT_LEVEL is YES of a function and of a procedure of NEW SAVEPOINT LEVEL, NO of another procedure. |
 
 SAVEPOINT and RELEASE are no key words of SQL-92, so each stays an
@@ -2390,7 +2390,7 @@ supported:
 | XMLQUERY | §6.18, §11.5 | A query of a `<character string literal>`, parsed by XML 1.1's lexical rules [GR2a] and analysed as the statement is bound in the static context §10.20 makes [SR5, SR6]. PASSING and its default mechanism, then each argument a `<value expression>`, the context item at most once [SR5b i], a variable AS an XML 1.1 NCName, none twice [SR5a i, ii]; an XML value BY REF its nodes, BY VALUE a copy [§10.18]; another value XMLCAST to XML(SEQUENCE), of no mechanism [SR5a iv, v, SR5b iii, iv]; else SQLCODE -103. A null context item makes the null value [GR1a ii 1], a null variable the empty sequence [GR1b i 1], a context item of more than one item SQLSTATE 2200V [GR1a ii 2 B III]. RETURNING CONTENT, of no returning mechanism [SR4a], is XMLDOCUMENT of the value RETURNING SEQUENCE BY VALUE [SR10a]; RETURNING SEQUENCE of its mechanism or the default passing mechanism, else SQLCODE -103 [SR4b, SR4c], of XML(SEQUENCE). NULL ON EMPTY gives the null value of the empty sequence [GR4a]; a returning mechanism BY VALUE a copy [GR4b]. Every XQuery error, static, type or dynamic, is SQLSTATE 10000, its message naming the error's QName [GR3]. |
 | XMLEXISTS | §8.4 | A boolean value of the arguments XMLQUERY takes. True if the query's value is not empty, False if it is, Unknown of a null context item [GR2]; read where a `<boolean predicand>` is, so a search condition and a select list both take it. Of no argument list, its value is only tested, so no returning mechanism is needed [SR3, §6.18 SR4c]. |
 | XMLTABLE | §7.1 | A `<table primary>` with its correlation name, a derived column list optional, its arguments those of XMLQUERY, BY REF of none [SR4c ii]; lateral, as XMLITERATE of its row pattern's value RETURNING SEQUENCE BY REF EMPTY ON EMPTY [SR4h], a row for each item, none of the null value or the empty sequence [GR1]. Its XMLNAMESPACES are in scope of its patterns [SR4a]. One FOR ORDINALITY column at most, of the item's place from 1, exact numeric of scale 0 [SR4d]. Each regular column's pattern is its PATH, else its name [SR4e ii 4], evaluated with the item as context item. Of an empty value its default, else null [SR4e ii 3, 8]; of XML(SEQUENCE) the value, by the column's mechanism, else the argument list's, else SQLCODE -103 [SR4e ii 2 A]; of another type the value made a document node, which an attribute of the value fails with SQLSTATE 10000 [§6.18 SR10a, §6.13 GR8], then XMLCAST to the type, BY VALUE of an XML type [SR4e ii 7]; a mechanism of such a column SQLCODE -103 [SR4e ii 2 B]. Two columns of one name SQLCODE -103. |
-| XQuery: static context | XQuery §2.1.1, Appendix C.1, §4; §10.20 SR2 | The predeclared namespaces `xml`, `xs`, `xsi`, `fn`, `xdt`, `local`, and `sqlxml` [SR2b], those the `<XML namespace declaration>`s in scope declare overriding them and their default the default element namespace [SR2d], then the prolog's. Every QName resolved. An unbound prefix err:XPST0081, of a name test err:XPST0008 [XQuery §3.2.1.2]; a variable not in scope err:XPST0008; a function of no signature of its name and arity err:XPST0017; an atomic type not in scope err:XPST0051, a cast to none err:XPST0080. A prolog's setters, namespace and default namespace declarations, variables (a variable declared twice err:XQST0049, depending on itself through functions err:XQST0054), functions (in no namespace err:XQST0060, a reserved one err:XQST0045, twice err:XQST0034, recursive), options (`static-typing` of `urn:turborel:option`, others ignored, their names resolved). A pragma is recognized of none, so an extension expression of no expression in braces is err:XQST0079. A module import imports a library module of its target namespace, its functions and variables, each module of a query analysed in a static context of its own [XQuery §4.11]. A namespace imported twice err:XQST0047, one of no module err:XQST0059, an imported function or variable declared again err:XQST0034 or err:XQST0049, a library module's declaration outside its target namespace err:XQST0048, one of a schema type the importing module does not import err:XQST0036; a library module given as a query err:XPST0003. The in-scope schema definitions are registered XML Schemas the current user may use [SR2e], which validate expressions validate by, and those a schema import imports [XQuery §4.10], whose type definitions, element declarations and attribute declarations name sequence types [XQuery §2.5.4.3 to §2.5.4.6]; a definition's, those in scope or imported as it was created [§4.2.6]. |
+| XQuery: static context | XQuery §2.1.1, Appendix C.1, §4; §10.20 SR2 | The predeclared namespaces `xml`, `xs`, `xsi`, `fn`, `xdt`, `local`, and `sqlxml` [SR2b], those the `<XML namespace declaration>`s in scope declare overriding them and their default the default element namespace [SR2d], then the prolog's. Every QName resolved. An unbound prefix err:XPST0081, of a name test err:XPST0008 [XQuery §3.2.1.2]; a variable not in scope err:XPST0008; a function of no signature of its name and arity err:XPST0017; an atomic type not in scope err:XPST0051, a cast to none err:XPST0080. A prolog's setters, namespace and default namespace declarations, variables (a variable declared twice err:XQST0049, depending on itself through functions err:XQST0054), functions (in no namespace err:XQST0060, a reserved one err:XQST0045, twice err:XQST0034, recursive), options (`static-typing` of `urn:turborel:option`, others ignored, their names resolved). A pragma is recognized of none, so an extension expression of no expression in braces is err:XQST0079. A module import imports a library module of its target namespace, its functions and variables, each module of a query analyzed in a static context of its own [XQuery §4.11]. A namespace imported twice err:XQST0047, one of no module err:XQST0059, an imported function or variable declared again err:XQST0034 or err:XQST0049, a library module's declaration outside its target namespace err:XQST0048, one of a schema type the importing module does not import err:XQST0036; a library module given as a query err:XPST0003. The in-scope schema definitions are registered XML Schemas the current user may use [SR2e], which validate expressions validate by, and those a schema import imports [XQuery §4.10], whose type definitions, element declarations and attribute declarations name sequence types [XQuery §2.5.4.3 to §2.5.4.6]; a definition's, those in scope or imported as it was created [§4.2.6]. |
 | XQuery: static typing | XQuery §5.2.3, §2.2.3.1, §2.3.1; XQueryFS §3.5.4, §4, §5.14, §5.15, §7, §8, Appendix B.2; §6.18 SR6, §10.21 | In effect for a query if XQUERY.STATIC_TYPING is ON for the statement preparing it, or its prolog declares the option `static-typing` "on" of `urn:turborel:option` [XQuery §4.16] (`xquery/statics.rs`). Each expression is given the static type of XQuery 1.0 and XPath 2.0 Formal Semantics, the Candidate Recommendation of 3 November 2005, by its normalization's typing rules, literals, variables, paths by the axes and node tests over the types the in-scope schema definitions expand to [XQueryFS §8.1.9, §8.2], arithmetic and comparisons after atomization and `fs:convert-operand` by the operator mapping, logic and conditions by the effective boolean value, FLWOR, quantified, typeswitch, instance of, treat, cast and castable, constructors, validate, and function calls by their signatures and [XQueryFS §7.2]'s rules, a declared function's body against its result type. An operand of a type not fit for it is err:XPTY0004, or the type error XQuery names (err:XPTY0018, XPTY0019, XPTY0020, XQTY0024, XQTY0030); an expression of the empty type but `()` and `fn:data(())` err:XPST0005; the context item where none is passed, or in a function body, err:XPST0001; each raised as the statement is prepared, SQLSTATE 10000 [SR6, GR3]. A value passed is of its formal type [§10.21]. The library modules a query imports are typed with it, each function body and variable in its own module's static context, a library module's variable of no focus, and a call of an imported function by its declaration [XQuery §4.11]; a library module is not typed as it is registered. A definition is typed as it is made, as XQUERY.STATIC_TYPING of the session making it or its option asks, and keeps that typing whenever it is bound again. |
 | XQuery: evaluation | XQuery §2.4, §3, Appendix B | Paths on all twelve axes, each step's nodes in document order with duplicates removed, a reverse axis's positions from the context node; numeric and boolean predicates; sequences, ranges, union, intersect and except; arithmetic and comparisons by Appendix B.2's operator mapping, its operands atomized, a node to its typed value, of an element or attribute a validation typed the value its type annotation reads [XQueryDM §3.3.1.2], and promoted [B.1]. Numbers, strings by collation, booleans, dates, times and the two durations ordered, Gregorian values, `xs:duration`, binaries and QNames equal or not; general comparisons converting untyped values [§3.5.2]; node comparisons; logic by effective boolean value; FLWOR with positional variables, where and order by (stable, empty least or greatest, by collation); quantified, conditional and typeswitch expressions; instance of, treat, cast, castable and the constructor functions by [XQueryFO §17]; validate, strict and lax, by the in-scope schema definitions [§10.20 SR2e], err:XQTY0030, err:XQDY0061, err:XQDY0084 and err:XQDY0027 [§3.13]; direct and computed constructors, boundary whitespace stripped by default [§3.7.1.4], each node copied by the construction and copy-namespaces modes, each name's namespace declared, a prefix taken renamed [§3.7.4]; ordered and unordered expressions; prolog variables evaluated once, as first read; functions with their arguments and results converted by the function conversion rules [§3.1.5]. |
 | XQuery: built-in functions | XQueryFO §2 to §16 | Every function of [XQueryFO], of each number of arguments its signatures take (`xquery/library.rs`, one file of each section), the accessors, fn:error and fn:trace, fn:dateTime, the functions on numbers, strings, URIs, booleans, durations, dates and times, QNames, nodes and sequences, and the context functions; each converts its arguments by its signature's function conversion rules [XQuery §3.1.5]. A constructor function of each atomic type is its cast [XQuery §3.12.5]. The operators' functions [XQueryFO §1.2] back up XQuery's arithmetic, comparisons, ranges, node comparisons, union, intersect and except [XQuery Appendix B.2]. \[EXTENSION\] A plug-in registers more (`Database::register_xquery_function`), called by name and arity or declared `external` [XQuery §4.15]. |
@@ -2399,7 +2399,7 @@ supported:
 | Registered XML Schemas | §4.2.6, §5.2, §11.6 AR1a | Registered by CREATE XML SCHEMA, of a `<registered XML Schema name>` in a schema its creator owns [§5.2], from one document, a character string, binary string or XML value; dropped by DROP XML SCHEMA, RESTRICT refused while a registered XML Schema includes, redefines or imports it, or a routine has a parameter or result of a type of XMLSCHEMA of it, or a view, constraint, assertion, trigger or routine names it, CASCADE dropping those, and refused even so while a column, a domain or a user-defined type is of such a type (RULES.md D106). Two of one name are refused, SQLCODE -103 [§4.2.6]. The owner of its schema may use it, and anyone a permanently registered one [§11.6 AR1a] (`catalog/xml_schemas/privileges.rs`); a permanently registered one is never registered again nor dropped. Its descriptor holds its target namespace, schema location, name, whether permanent, whether non-deterministic, and its namespaces with their global element declarations, the last three read from its schema [§4.2.6]. |
 | The views of registered XML Schemas | §20.12 to §20.14, §21.4 to §21.7, §4.2.6 | XML_SCHEMAS, XML_SCHEMA_NAMESPACES and XML_SCHEMA_ELEMENTS, the draft's definitions over Definition Schema tables of the same names, show the registered XML Schemas the user, PUBLIC or an enabled role holds USAGE on, the permanently registered ones among them; USAGE_PRIVILEGES shows USAGE on each, of OBJECT_TYPE XML SCHEMA [§21.4]. A schema's namespaces are its target namespace and each of its top-level components', those it imports among them; an element declaration is non-deterministic if its type, or that of an element in its content at any depth, has a wildcard of `##any` or `##other` processed strictly or laxly, a namespace if one of its element declarations is, a schema if one of its namespaces is [§4.2.6]. |
 | Short name views | §20.15 | XML_SCH_ELEMENTS_S, XML_SCH_NSPACES_S and XML_SCHEMAS_S, the draft's definitions over XML_SCHEMA_ELEMENTS, XML_SCHEMA_NAMESPACES and XML_SCHEMAS, each column named by an `<as clause>` as the draft's `<view column list>` names it [ISO/IEC 9075:1992 §7.9 SR9a, §11.19 GR1]. ATTRIBUTES_S, COLUMNS_S, DOMAINS_S, ELEMENT_TYPES_S, FIELDS_S, METHOD_SPECS, METHOD_SPEC_PARAMS and PARAMETERS_S end with the seven columns of an XML type, and ROUTINES_S has them after DTD_IDENTIFIER, the names the draft gives them there; PARAMETERS_S and ROUTINES_S end with the associated string type's columns and XML_PASSING_MECH or XML_RETURN_MECH. The draft's COLUMN_S, DOMAIN_S, METHOD_SPECS_S and METHOD_SPEC_PARAMS_S are read as COLUMNS_S, DOMAINS_S, METHOD_SPECS and METHOD_SPEC_PARAMS, the views ISO/IEC 9075-11 defines. ROUTINES_S and METHOD_SPECS have the RC_XML_ columns too. |
-| Registered XQuery modules | XQuery §4.2, §4.11, §5.2.5 | \[EXTENSION\] Registered by CREATE XQUERY MODULE, of a `<schema qualified name>` in a schema its creator owns, from one library module, a `<character string literal>`, of a target namespace of nonzero length, else SQLCODE -103; one not a library module err:XPST0003, any static error of it or of what it imports SQLSTATE 10000. Analysed as it is registered in a static context of its own, its schema imports and module imports importing among the registered XML Schemas and XQuery modules its schema's owner may use; those imported kept, depended on and imported again whenever it is imported. A duplicate name SQLCODE -103. ALTER XQUERY MODULE replaces its text and location, analysed and its imports recorded again, refused, SQLCODE -103, if a module importing it or a definition keeping it would no longer analyse or bind. DROP XQUERY MODULE RESTRICT is refused while a module imports it, CASCADE drops those, a cycle whole; DROP XML SCHEMA CASCADE drops the modules importing it, DROP SCHEMA CASCADE the schema's. Logged as its statement's text, its drop as a drop record, checkpointed with the catalog, replayed by recovery and a standby. |
+| Registered XQuery modules | XQuery §4.2, §4.11, §5.2.5 | \[EXTENSION\] Registered by CREATE XQUERY MODULE, of a `<schema qualified name>` in a schema its creator owns, from one library module, a `<character string literal>`, of a target namespace of nonzero length, else SQLCODE -103; one not a library module err:XPST0003, any static error of it or of what it imports SQLSTATE 10000. Analyzed as it is registered in a static context of its own, its schema imports and module imports importing among the registered XML Schemas and XQuery modules its schema's owner may use; those imported kept, depended on and imported again whenever it is imported. A duplicate name SQLCODE -103. ALTER XQUERY MODULE replaces its text and location, analysed and its imports recorded again, refused, SQLCODE -103, if a module importing it or a definition keeping it would no longer analyse or bind. DROP XQUERY MODULE RESTRICT is refused while a module imports it, CASCADE drops those, a cycle whole; DROP XML SCHEMA CASCADE drops the modules importing it, DROP SCHEMA CASCADE the schema's. Logged as its statement's text, its drop as a drop record, checkpointed with the catalog, replayed by recovery and a standby. |
 | USAGE on registered XQuery modules | XQuery §5.2.5 | \[EXTENSION\] Granted and revoked by GRANT and REVOKE USAGE ON XQUERY MODULE as on a registered XML Schema. USAGE or ALL PRIVILEGES alone, else SQLCODE -103; its schema's owner holds it with grant option; a grant needs it held grantably, else warning 01007, and none held is -104; REVOKE takes the grants named or their grant option, with the grants they abandon and, of each schema whose owner it leaves without USAGE, the registered XQuery modules that imported it, dropped as DROP XQUERY MODULE CASCADE drops them, RESTRICT refusing that with SQLSTATE 2B000; a grant not made warns 01006. A query imports, and a module registered imports, among the modules its user, or its schema's owner, holds USAGE on (`catalog::xquery_modules::may_use`). USAGE_PRIVILEGES shows each, of OBJECT_TYPE XQUERY MODULE. |
 
 | Choice | Rules | Turborel |
@@ -2463,7 +2463,7 @@ supported:
 | Simple type definitions | Schema1 §3.14, Schema2 §4.1.2 | The built-in datatypes of XML Schema Part 2, the lists `xs:NMTOKENS`, `xs:IDREFS` and `xs:ENTITIES` among them, and each `<simpleType>` of the schema documents, by restriction with facets, by list or by union, read whole when first named (`xml/schema/read/simple.rs`); a restriction of simple content with facets or a `<simpleType>` makes its own. A simple type's {final} is read by [Schema1 §3.14.2], so `#all` of final or finalDefault is extension, restriction, list and union. finalDefault may list extension, restriction, list and union. The Schema for Schemas [Schema1 Appendix A] lets it list the first two alone, but [Schema2 §4.1.2] reads list and union from it into a simple type's {final}, so Turborel takes all four, a complex type's and an element declaration's {final} keeping extension and restriction of them [Schema1 §3.4.2, §3.3.2]. blockDefault gives an element declaration's {disallowed substitutions} substitution, extension and restriction, and a complex type's {prohibited substitutions} extension and restriction [Schema1 §3.3.2, §3.4.2]. `xs:NOTATION` named as a type is refused, and a type restricting it must give an enumeration, as Part 2 asks [Schema2 §3.2.19]. |
 | Typed values of unions | XQueryDM §3.3.1.2 | A node of a union type, or of a list of one, is annotated with the union, its typed value read as the kind of the atomic values validating it gave. One of an atomic type, more of a list of that type. A list whose items are of several kinds is annotated with each item's kind in order, the member type that validated it, so its typed value is each item of its own type [XQueryDM §3.3.1.3]. |
 | Typed values of qualified names | XQueryDM §3.3.1.3, §3.3.3 | A node of `xs:QName` or `xs:NOTATION`, of a type derived from one, or of a list of them, has a typed value whose namespace URI is the one its prefix, or the default namespace of none, is bound to among the namespaces in scope of its element [Schema2 §3.2.18 NOTE]; a parentless attribute's has none. |
-| Unique Particle Attribution | Schema1 §3.8.6, Appendix H | Checked on the automaton of each content model (`xml/schema/automaton.rs`), its transitions labelled by particle. One particle reached by two paths, as a group referred to twice, is one particle. Occurrence ranges unfold to at most 4,096 particles and the automaton to 16,384 states, SQLCODE -900 past either. |
+| Unique Particle Attribution | Schema1 §3.8.6, Appendix H | Checked on the automaton of each content model (`xml/schema/automaton.rs`), its transitions labeled by particle. One particle reached by two paths, as a group referred to twice, is one particle. Occurrence ranges unfold to at most 4,096 particles and the automaton to 16,384 states, SQLCODE -900 past either. |
 | Type Derivation OK from the ur-type | Schema1 §3.4.6, §3.14.6 | Every type is validly derived from `xs:anyType` [§2.2.1.1]. Clause 1.5 of Derivation Valid (Extension) is not checked. |
 | The validation of an element node | XQuery §3.13, §10.22 | Its identity constraints and ID/IDREF table are not checked, as XQuery's validate does not check them of an element node; of a document node they are. |
 | What is not assessed | XQuery §3.13, XQueryDM §3.3.1.1 | An element skipped by a wildcard, or laxly assessed with no declaration, is annotated `xs:anyType`; an attribute not assessed is untyped, `xdt:untypedAtomic`. The first failure ends validation. |
@@ -2801,7 +2801,7 @@ when declared, with SQLCODE -103.
   Description 4), in SELF's SRID, coplanar faces merged, the most
   specific type. An empty result is an empty ST_GeomCollection.
 - ST_3DDistance with a unit. SRID 0 and SRIDs the catalog does not hold
-  measure in metres. A geographic system has no linear unit, so a named
+  measure in meters. A geographic system has no linear unit, so a named
   unit raises 2FF14. Supported units are ST_UNITS_OF_MEASURE's LINEAR
   rows. Area units are squared, volume cubed.
 - ST_3DIsSimple. Polygons and curve polygons are simple, as validity
@@ -2914,7 +2914,7 @@ The reference systems are those of ST_SPATIAL_REFERENCE_SYSTEMS
 | Well-known text of a system | §14.1.9 | PROJCS, GEOGCS and GEOCCS are read and written. |
 | ST_Transform | §5.1.6 | Moves points and the points that define curves between any two systems the statement's catalog holds (`routines/transform.rs`). Elliptical curves, clothoids, spirals and rational NURBS curves fail with 2FF15, as Description 3c allows. |
 | Geodetic measures | §5.1.41 | Distance, length and area of a geographic system by the geodesics of Karney, "Algorithms for geodesics" (J. Geodesy 87, 2013) (`src/spatial/srs/geodesic.rs`). |
-| Units | §19.4, §20.4 | 12 seeded units. A unit form converts through them. SRID 0 measures in metres. A geographic system has no linear unit and gives 2FF14. |
+| Units | §19.4, §20.4 | 12 seeded units. A unit form converts through them. SRID 0 measures in meters. A geographic system has no linear unit and gives 2FF14. |
 | Registered columns | §4.11, §20.2 | A column registered with a system holds only values of that system, checked as each row is written and when it is registered, SQLSTATE 23000. |
 | The ST_SpatialRefSys type | §14.1 | Built in (`src/geometry/support/systems.rs`), as the row ST_SpatialRefSys of [Formats, angles, directions and support types](#formats-angles-directions-and-support-types-1618) says. |
 
@@ -2930,7 +2930,7 @@ The reference systems are those of ST_SPATIAL_REFERENCE_SYSTEMS
 - §14.1.6 ST_Equals holds when two systems place every coordinate at the
   same point. The kind, the datum (normalized name, ellipsoid, TOWGS84),
   the prime meridian, the unit factors, the axis directions, and the
-  projection method and parameters in metres and radians are compared.
+  projection method and parameters in meters and radians are compared.
   Names and authorities are ignored.
 - §5.1.6 Description 3d, the transform pipeline, goes through the axes,
   unprojection, geocentric Helmert shifts through WGS 84 when the datums
@@ -2957,7 +2957,7 @@ The reference systems are those of ST_SPATIAL_REFERENCE_SYSTEMS
   call naming another is left for its statement. A seeded system cannot
   be dropped and a defined one cannot reuse a seeded SRID, so the two
   never disagree.
-- The units are those of ST_UNITS_OF_MEASURE, and a metre is the base
+- The units are those of ST_UNITS_OF_MEASURE, and a meter is the base
   of the LINEAR ones.
 
 The accuracy of each projection against its published worked examples,
@@ -3299,7 +3299,7 @@ and the §21 catalog tables and views ST_LRMS and ST_LR_COLUMNS
   run time. A null value matches any parameter, so an overload choice
   can be ambiguous when every argument is null. The first routine in
   table order wins.
-- The units are those of ST_UNITS_OF_MEASURE of type LINEAR, and a metre
+- The units are those of ST_UNITS_OF_MEASURE of type LINEAR, and a meter
   is the base, so metres_per_unit is 1.
 - GML srsName resolves against the supplied reference systems only, not
   ones defined by ST_DEFINESRS.
@@ -3469,7 +3469,7 @@ These facilities go beyond the standards, and the code marks them
 
 Plug-ins register these with `Database::register_type` (RULES.md D53).
 
-| Use | Behaviour |
+| Use | Behavior |
 |---|---|
 | Naming one | `name` or `name(a [, b])` in a column definition and in CAST. A domain of the name in the default schema is taken first. |
 | CREATE DOMAIN | As its data type, in place of §11.21's `<data type>`. A name alone is the type, never a domain. |
@@ -3691,7 +3691,7 @@ Indexed geometry plans can learn across different prepared function
 objects, as probe shapes compare the declared spatial semantics. Other
 predicates keep the ordinary checks of function identity.
 
-#### Nearest neighbours
+#### Nearest neighbors
 
 The index extension API can return candidates of geometry distance in
 order of a monotone envelope bound (`Index::nearest`,
@@ -3912,7 +3912,7 @@ its key is its sort key.
 A key part of CREATE INDEX may be `( <value expression> )`, by `btree`
 or `hash` (RULES.md D92).
 
-| Use | Behaviour |
+| Use | Behavior |
 |---|---|
 | Admitted | A column, a constant, a negation, a sum, difference or product of exact numbers fitting 38 digits, a CASE of such, UPPER, LOWER, and JSON_VALUE, JSON_QUERY and JSON_EXISTS that cannot raise and read no time zone. |
 | Refused | A quotient, a sum or product that can overflow, a CAST, a subquery, CURRENT_DATE and other possibly non-deterministic functions, JSON ERROR ON ERROR, a path with datetime(), time_tz() or timestamp_tz(), a method other than btree or hash, each SQLCODE -103. |
@@ -3931,7 +3931,7 @@ The SQL Reference Manual's [Vectors](doc/sql/14-vectors.md) and
 [Hybrid Search](doc/sql/15-hybrid-search.md) and the
 [Vector Guide](doc/data/04-vectors.md) describe them.
 
-| Facility | Behaviour |
+| Facility | Behavior |
 |---|---|
 | VECTOR [vector §3] | `VECTOR [(dims, format, layout)]`, each `*` or left out for open. FLOAT32, FLOAT16, FLOAT64, INT8 and BINARY, DENSE or SPARSE. No order and no `=` (D93) |
 | Text forms [vector §5] | TO_VECTOR, VECTOR(text), CAST of text, FROM_VECTOR RETURNING ... FORMAT, and a character string assigned to a VECTOR site |
@@ -3976,7 +3976,7 @@ recall against the exact answer (`db/indexes/accuracy.rs`), as
 INDEX_ACCURACY_REPORT asks [vector §10.6], since a statement would give
 no rows.
 
-### Approximate nearest-neighbour search
+### Approximate nearest-neighbor search
 
 FETCH {APPROX | APPROXIMATE | EXACT} {FIRST | NEXT} n {ROW | ROWS} ONLY
 [vector §9.1, §9.2] asks for an approximate or an exact search
@@ -4049,7 +4049,7 @@ DROP VECTOR PIPELINE name [CASCADE | RESTRICT]
 GRANT EXECUTE ON EMBEDDING MODEL name TO ...
 ```
 
-| Facility | Behaviour |
+| Facility | Behavior |
 |---|---|
 | Models [vector §12.1] | Schema objects of a registered `Embedder` plug-in, its TYPE (RULES.md D101). The database reads TYPE, VERSION, BATCH_SIZE, ON_ERROR, MAX_RETRIES, DIMENSIONS, FORMAT and LAYOUT, and gives the others to the plug-in. HASH_DENSE and HASH_SPARSE are built in |
 | Calls [vector §12.2] | EMBED(model, text [, 'query' \| 'document']), VECTOR_EMBEDDING and EMBED_VERSION, of a model of the catalog with EXECUTE checked, or of a plug-in by name |
@@ -4149,7 +4149,7 @@ has no row.
 | §16 governance | The memory budget and VECTOR.BUILD_MEMORY_BYTES |
 | §17 | Yes, each restriction, -103 or -900 |
 | §18 | Each condition by SQLSTATE, as [below](#vector-errors) |
-| §19 | Each item that names a behaviour above has a test |
+| §19 | Each item that names a behavior above has a test |
 
 #### Vector errors
 
@@ -4259,7 +4259,7 @@ their pseudo-columns, CONNECTION constraints, the implicit graph
 SYS_GRAPH, and DML on them [GS §12.2]
 ([CREATE TABLE](doc/sql/statements/create-table.md)).
 
-| Rule | Behaviour |
+| Rule | Behavior |
 |---|---|
 | §4.2 AS NODE, AS EDGE | Make a node or edge table, with or without columns of its own. Not temporary, typed, from a query or system-versioned (-103). |
 | §4.2 Pseudo-columns | `$NODE_ID` of a node table, and `$EDGE_ID`, `$FROM_ID` and `$TO_ID` of an edge table. Hidden from `*`, an INSERT of no column list and LIKE. Named in any case. Shown by COLUMNS with IS_HIDDEN YES. Never dropped or altered. |
@@ -4267,7 +4267,7 @@ SYS_GRAPH, and DML on them [GS §12.2]
 | §4.2 CONNECTION | `CONSTRAINT c CONNECTION (A TO B [, ...]) [ON DELETE {CASCADE \| NO ACTION}]`, of an edge table, naming node tables of its schema (else GRF-0004). Added and dropped by ALTER TABLE. DROP TABLE of a node table it names needs CASCADE, which drops it. |
 | R12.2 Edge inserts | An endpoint is the identity of a node of a node table of the schema, else GRF-0053 when written. A CONNECTION constraint checks, on INSERT and UPDATE of an endpoint, that the pair of tables is one of its clauses and each node a row, else GRF-0053. Several constraints each hold. |
 | R12.1 Node delete | A node with edges in an edge table fails with GRF-0052, unless a CONNECTION constraint ON DELETE CASCADE of that table names the node's table. Then those edges are deleted in the same statement. TRUNCATE of a node table is refused while the schema has an edge table. |
-| §4.2 SYS_GRAPH | One per schema with a node table, described from its node and edge tables, TRUSTED, each table labelled by its name with its own columns as properties. Kept as tables change, shown in the property graph views, never defined, altered or dropped by a statement (-103). |
+| §4.2 SYS_GRAPH | One per schema with a node table, described from its node and edge tables, TRUSTED, each table labeled by its name with its own columns as properties. Kept as tables change, shown in the property graph views, never defined, altered or dropped by a statement (-103). |
 | §4.2, §13 Adjacency | Each edge table has an `adjacency` index of ($FROM_ID, $TO_ID), `S.T.ADJACENCY`, and B-trees of its identities. |
 | §12.2 DML | INSERT, UPDATE, DELETE, MERGE and SELECT as on any table, endpoints written by value or by subquery. |
 | §16 Views | INFORMATION_SCHEMA.GRAPH_TABLES and CONNECTION_CONSTRAINTS. TABLE_CONSTRAINTS shows a CONNECTION constraint's type as CONNECTION. |
@@ -4285,7 +4285,7 @@ The compatibility syntax of the property graph standard [GS §10]
 [EXTENSION] compiles to GRAPH_TABLE (RULES.md D146,
 [Graph Compatibility Syntax](doc/sql/22-graph-compatibility.md)).
 
-| Item | Behaviour |
+| Item | Behavior |
 |---|---|
 | GS §10.1 MATCH in WHERE, SHORTEST_PATH, FOR PATH, WITHIN GROUP (GRAPH PATH), LAST_NODE | Implemented. MATCH is a predicate of a WHERE clause alone, elsewhere -103. Its graph is SYS_GRAPH of the tables' schema when they are all its element tables, else the one graph of them all, else -103. |
 | GS §10.1 OR and NOT around MATCH, repeated edge aliases, quantifiers outside SHORTEST_PATH | Implemented. A MATCH not a conjunct of WHERE may have no FOR PATH tables or GRAPH PATH aggregates (-103). |
@@ -4313,7 +4313,7 @@ a property graph of Mode A, a schema's SYS_GRAPH of Mode B, and the
 typed and open graphs of Mode C. No word of GQL is reserved in SQL.
 A MATCH is a GRAPH_TABLE, so its privileges are GRAPH_TABLE's.
 
-| Facility | Behaviour |
+| Facility | Behavior |
 |---|---|
 | Requests [GS §9] | By EXECUTE GQL, GQL_TABLE and a session whose SESSION.LANGUAGE is GQL, on the graph GQL.GRAPH names. GQL_TABLE of a writing or session request is -900. |
 | Linear statements | MATCH, OPTIONAL MATCH, FILTER, WHERE, LET, FOR, ORDER BY, OFFSET or SKIP, LIMIT, RETURN, GROUP BY and NEXT. |
@@ -4339,7 +4339,7 @@ over a property graph or a table of edges, in parallel, the same rows
 on any number of threads
 ([Graph Algorithms](doc/sql/21-graph-algorithms.md)).
 
-| Clause | Behaviour |
+| Clause | Behavior |
 |---|---|
 | Graph algorithm library [GS §18] | PAGERANK, WCC, SCC, BFS_LEVELS, SSSP, TRIANGLE_COUNT, LOCAL_CLUSTERING, BETWEENNESS, LOUVAIN, LABEL_PROPAGATION, K_CORE and JACCARD_SIMILARITY, each `GRAPH_ALGO.<name>(...)` a table reference giving (vertex key, value) rows, or JACCARD's (key, key, similarity). BFS_LEVELS' column is DEPTH, as LEVEL is a reserved word. |
 | The graph [GS §18] | A table argument of edges, its first two columns the endpoints' keys, and VERTICES adds vertices. Or the edges are a property graph's name, of CREATE PROPERTY GRAPH or SYS_GRAPH. Then its vertex tables' rows are the vertices, each its identity as ELEMENT_ID gives it (of SYS_GRAPH its `$NODE_ID`), and its edge tables' rows the edges, joined to the vertices their endpoints reference, undirected ones both ways. VERTICES with a graph is -103. |
@@ -4387,7 +4387,7 @@ is no key word.
 
 ### Debugging routines
 
-| Facility | Behaviour |
+| Facility | Behavior |
 |---|---|
 | DEBUG | A privilege of a routine beside EXECUTE (RULES.md D1000), granted and revoked by the rules of ISO/IEC 9075-2:2023 §12.2 and §12.7 that EXECUTE is, kept in the routine's descriptor and a checkpoint's snapshot, shown in ROUTINE_PRIVILEGES. The owner holds it by owning the routine (D1001). ALL PRIVILEGES stays EXECUTE alone (D1002). DEBUG is no key word. |
 
@@ -4414,7 +4414,7 @@ CREATE RESTORE POINT name
 RESCAN BACKUP TARGET 'target'
 ```
 
-| What | Behaviour |
+| What | Behavior |
 |---|---|
 | Online backup (D160) | A checkpoint, then the files in 64 KiB chunks and the log's records written meanwhile, while readers and writers go on. The manifest is written last, so a backup cut short is none. Also `Database::backup`. |
 | Incremental backup (D160) | The chunks whose digest differs from the parent's manifest. A restore follows the chain back to a full backup. |
@@ -4428,7 +4428,7 @@ RESCAN BACKUP TARGET 'target'
 | History (D166) | Durable, in the database's directory. INFORMATION_SCHEMA.BACKUPS, ARCHIVED_SEGMENTS and RESTORE_POINTS show it to the owner, and a non-owner sees no rows. RESCAN BACKUP TARGET rebuilds it from a target. |
 
 BACKUP, INCREMENTAL, LABEL, RESTORE, POINT, RESCAN and TARGET are no key
-words. A backup is cancelled as a statement is.
+words. A backup is canceled as a statement is.
 
 ### Settings
 
@@ -4493,7 +4493,7 @@ DETACH PARTITION of ALTER TABLE, and the views PARTITIONED_TABLES,
 PARTITIONS and PARTITION_INDEXES are extensions
 ([Partitioned Tables](doc/sql/23-partitioning.md), RULES.md D153 to D159).
 
-| Use | Behaviour |
+| Use | Behavior |
 |---|---|
 | Strategies | RANGE, LIST and HASH built in, others registered by `Database::register_partition_strategy`. A HASH table's moduli divide each other, and it has no DEFAULT partition. |
 | Rows | INSERT, UPDATE and MERGE route each row down the tree. A row no partition holds is SQLSTATE 23T01. A row whose key changes is moved, its row triggers fired as an update of the tables over both partitions. |
@@ -4572,17 +4572,17 @@ Encodings and hash functions are in `src/db/formats.rs`, and file systems in
 
 A plug-in may be a program of another party, run as processes of its own
 and spoken to in plug-in protocol 1 over their pipes (RULES.md D167 to
-D173 and D220 to D229, `src/plugin.rs`, [Plug-ins](doc/client/04-plugins.md),
-[Kinds of Plug-in](doc/client/04-plugins-kinds.md)).
+D173 and D220 to D229, `src/plugin.rs`, [Plug-ins](doc/client/07-plugins.md),
+[Kinds of Plug-in](doc/client/10-plugins-kinds.md)).
 
-| Mechanism | Behaviour |
+| Mechanism | Behavior |
 |---|---|
 | CREATE EXTENSION | `CREATE EXTENSION n [VERSION r] [FROM 'f']` loads the newest version installed under PLUGINS.DIRECTORIES that meets r, or the package file or directory f, creating the extensions it REQUIRES first. Its objects are the database's: scalar functions, aggregates, table functions, procedures, vector metrics, embedding models, authentication mechanisms, backup targets, partitioning strategies, full-text rankings, vector quantizers, collations, system tables, XQuery functions, data types, storage engines, index methods, credentials and sinks of events. The statement is logged with the manifest read and the extension kept in the catalog, so it is recovered, replicated and made again as the database opens. |
 | ALTER EXTENSION | `ALTER EXTENSION n UPDATE [TO r] [FROM 'f']` replaces it by another version, running the scripts of SQL its manifest names for the version it had, once each extension requiring it accepts the new version. |
 | DROP EXTENSION | RESTRICT, the default, is refused while an extension requiring it, or a view, generated column, constraint or routine calling one of its objects remains. CASCADE drops them first. Both are refused while a table uses its storage engine, a column its type or collation, a collation is made from its collation, or an index uses its method or names its ranking or quantizer, as what is stored by them goes first. |
 | Transactions | The three statements run in the session's transaction, and ROLLBACK undoes them, the processes of what is undone stopped. |
 | Privileges | Only the database's owner, or any user of a database with none, creates, updates or drops one. Any user calls its objects. PLUGINS.DIRECTORIES, PLUGINS.TRUSTED_KEYS and PLUGINS.REQUIRE_SIGNED are a node's settings the host gives, which SQL may not set. |
-| Processes | At most PLUGINS.PROCESSES of an extension run at once. One that ends, breaks the protocol, runs past PLUGINS.CALL_TIMEOUT_MS or sends more than PLUGINS.MAX_MESSAGE_BYTES or PLUGINS.MAX_CALL_BYTES is stopped and its call fails, and the next call starts another. A statement cancelled sends CANCEL (D44). |
+| Processes | At most PLUGINS.PROCESSES of an extension run at once. One that ends, breaks the protocol, runs past PLUGINS.CALL_TIMEOUT_MS or sends more than PLUGINS.MAX_MESSAGE_BYTES or PLUGINS.MAX_CALL_BYTES is stopped and its call fails, and the next call starts another. A statement canceled sends CANCEL (D44). |
 | Calls | A function's rows, a metric's candidates and a model's texts are sent BATCH at a time, so a vector index search over a plug-in's metric is one call for many candidates. A function is DETERMINISTIC only as its manifest says. |
 | Errors | A program's SQLSTATE is kept if of class 22, 23, 38, 39, 42 or 2F, and is 38000 else. The database's own conditions of a plug-in are 38T01 to 38T11 ([SQLSTATE values](doc/appendix/a-sqlstate.md)). |
 | Plans | EXPLAIN ends with the plug-in calls a plan makes. |
@@ -4598,8 +4598,8 @@ D173 and D220 to D229, `src/plugin.rs`, [Plug-ins](doc/client/04-plugins.md),
 | No registry | Turborel has no registry and fetches nothing. A package is a file the operator distributes (RULES.md D260). |
 | Lock | A lock file holds each package's digest and license, and `install --lock` reproduces a set exactly from the files given, refusing a file whose digest differs (38T07). |
 | Licenses | A manifest's LICENSE is an SPDX license expression, checked against the grammar alone, and LICENSE FILE a file of the package its digests and signature cover. A license is told by install, `license`, `info`, `\dx+`, the lock and INFORMATION_SCHEMA.EXTENSION_PACKAGES, and never enforced. `turborel::plugin::package::package_license` reads one for a host's plug-in. |
-| Starter and pack | `turborel extension new` writes a project on the plug-in SDK serving an object of each kind asked for, tested on its harness. `pack` builds a package of the manifest, the program cargo built, the files the manifest names and those under `doc/` and `data/` ([Writing a Plug-in](doc/client/04-plugins-sdk.md)). |
-| Command line | `turborel extension` has install, remove, autoremove, list, info, license, verify, why, lock export, new, pack and keygen ([Packages](doc/client/04-plugins-packages.md)). |
+| Starter and pack | `turborel extension new` writes a project on the plug-in SDK serving an object of each kind asked for, tested on its harness. `pack` builds a package of the manifest, the program cargo built, the files the manifest names and those under `doc/` and `data/` ([Writing a Plug-in](doc/client/08-plugins-sdk.md)). |
+| Command line | `turborel extension` has install, remove, autoremove, list, info, license, verify, why, lock export, new, pack and keygen ([Packages](doc/client/09-plugins-packages.md)). |
 
 ### Function call syntax
 
@@ -5185,7 +5185,7 @@ The rule is 86 §3.3, 86 §7.3 GR3b ii, and the choice is in `error.rs`.
 | -917 | Invalid transaction state |
 | -918 | Memory budget spent or buffer pool full |
 | -919 | Connection exception (a server's) |
-| -920 | Statement cancelled |
+| -920 | Statement canceled |
 | -921 | Dynamic SQL error |
 | -922 | Commit in doubt |
 

@@ -4,7 +4,7 @@
 
 ## NAME
 
-ITERATE: begin the next iteration of a loop *(in a labelled statement)*
+ITERATE: begin the next iteration of a loop *(in a labeled statement)*
 
 ## SYNOPSIS
 

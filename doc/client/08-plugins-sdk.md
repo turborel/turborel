@@ -7,7 +7,7 @@ starts a project with `turborel extension new`, builds and tests it with
 cargo, packs it into a package file with `turborel extension pack`, and
 installs that file into a server's plug-in directory. The plug-in is
 written in Rust on the plug-in SDK, the crate `turborel-plugin`
-([Plug-ins](04-plugins.md)). Turborel has no registry, so the package
+([Plug-ins](07-plugins.md)). Turborel has no registry, so the package
 file is what the author hands to operators, by whatever means they
 share files.
 
@@ -54,13 +54,13 @@ than once, as `--kind aggregate --kind metric`. It takes `scalar`,
 `collation`, `system-table`, `xquery`, `type`, `engine`,
 `index-method`, `credentials`, `diagnostics` and `language`, and the
 project then serves a small object of each ([Kinds of
-Plug-in](04-plugins-kinds.md)). The language cuts text at white space.
+Plug-in](10-plugins-kinds.md)). The language cuts text at white space.
 `--sdk DIR` makes the project depend on a Turborel source tree at DIR
 by path instead of on the release's crates.
 
 A host plug-in's project asks for host kinds alone, as a manifest
 declares host objects or an extension's, never both ([Host
-Plug-ins](04-plugins-host.md)). `--kind` takes `encoding`,
+Plug-ins](12-plugins-host.md)). `--kind` takes `encoding`,
 `hash-function`, `clock`, `log-storage`, `catalog-storage`, `spill`,
 `file-system`, `served-connections`, `listener`, `package-crypto`,
 `keyring`, `background-job`, `replica-transport`, `journal`,
@@ -156,5 +156,5 @@ SELECT PACKAGE_NAME, LICENSE, LICENSE_FILE FROM INFORMATION_SCHEMA.EXTENSION_PAC
 (1 row)
 ```
 
-[Packages](04-plugins-packages.md) tells how packages require one
+[Packages](09-plugins-packages.md) tells how packages require one
 another, how a set is locked, and every command of `turborel extension`.

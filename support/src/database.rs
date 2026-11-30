@@ -1,4 +1,4 @@
-//! Fixtures over a database, through turborel's public API alone (RULES.md
+//! Fixtures over a database, through Turborel's public API alone (RULES.md
 //! R-TEST-10): a schema with rows, a query's rows as strings, an engine
 //! whose tables keep nothing, the file systems and checksum of files made
 //! by tests. The log suites use them (`logs.rs`), and so do the core's

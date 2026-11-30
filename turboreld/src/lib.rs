@@ -1,4 +1,4 @@
-//! \[DESIGN\] `turboreld`, the turborel server's program (RULES.md D42). It
+//! \[DESIGN\] `turboreld`, the Turborel server's program (RULES.md D42). It
 //! is its command line, and a server run from it until it is told to stop,
 //! then the database closed. It is a library, `main.rs` its one caller, so
 //! tests reach all of it. The server itself is `turborel_server`'s, for

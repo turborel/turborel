@@ -56,7 +56,7 @@ One reference page for each statement, in alphabetical order.
 - [CREATE TYPE](create-type.md): define a distinct or structured type
 - [CREATE USER](create-user.md): define a user
 - [CREATE VECTOR DISTANCE FUNCTION](create-vector-distance-function.md): define a metric of vectors in SQL
-- [CREATE VECTOR INDEX](create-vector-index.md): define an approximate nearest-neighbour index
+- [CREATE VECTOR INDEX](create-vector-index.md): define an approximate nearest-neighbor index
 - [CREATE VECTOR PIPELINE](create-vector-pipeline.md): keep a table of embedded chunks in step with a table of texts
 - [CREATE VIEW](create-view.md): define a viewed table
 - [CREATE XML SCHEMA](create-xml-schema.md): register an XML Schema
@@ -111,8 +111,8 @@ One reference page for each statement, in alphabetical order.
 - [IF](if.md): run statements if a condition is true
 - [INSERT](insert.md): insert rows
 - [INTO PROPERTY](into-property.md): write a graph algorithm's result to a column of the vertices' table *(extension)*
-- [ITERATE](iterate.md): begin the next iteration of a loop *(in a labelled statement)*
-- [LEAVE](leave.md): end a labelled statement
+- [ITERATE](iterate.md): begin the next iteration of a loop *(in a labeled statement)*
+- [LEAVE](leave.md): end a labeled statement
 - [LOOP](loop.md): run statements again and again until something leaves
 - [MERGE](merge.md): update, delete and insert rows of a table from one source
 - [OPEN](open.md): open a cursor

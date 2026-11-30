@@ -4,7 +4,7 @@
 
 ## NAME
 
-CREATE VECTOR INDEX: make an approximate nearest-neighbour index on a
+CREATE VECTOR INDEX: make an approximate nearest-neighbor index on a
 column *(extension)*
 
 ## SYNOPSIS
@@ -167,7 +167,7 @@ OK
 (6 rows)
 ```
 
-Build the graph again with more neighbours, and take it into memory:
+Build the graph again with more neighbors, and take it into memory:
 
 ```sql
 COMMIT;

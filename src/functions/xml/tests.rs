@@ -69,7 +69,7 @@ fn xml_functions_refuse_arguments_of_other_types() {
 }
 
 /// Verifies: [DESIGN] RULES.md D15, XMLPARSE takes text of at most
-/// turborel's limit of 64 MiB, and longer text is refused with SQLCODE
+/// Turborel's limit of 64 MiB, and longer text is refused with SQLCODE
 /// -900 before it is parsed. The text of an octet string is none, as it
 /// is parsed by its encoding.
 #[test]

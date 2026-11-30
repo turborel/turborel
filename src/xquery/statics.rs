@@ -174,7 +174,7 @@ pub(super) struct Frame {
 ///
 /// SQLSTATE 10000, XQuery error, of the first type error or static error
 /// the typing finds [ISO/IEC 9075-14:2006 draft §6.18 SR6, GR3]; SQLCODE
-/// -900 past turborel's limits.
+/// -900 past Turborel's limits.
 pub fn check(plan: &Plan, passed: &Passed, schemas: &[InScopeSchema]) -> Result<Type> {
     let functions = plan.functions.iter().map(|f| (f.parameters.iter().map(normalized).collect(), normalized(&f.result))).collect();
     let context = match &passed.item {

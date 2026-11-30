@@ -8,10 +8,10 @@ library alone. Its feature `tls` connects over TLS, and `system-roots`
 trusts the platform's certificate authorities too. Its feature `scram`
 proves a password by SCRAM-SHA-256, or by SCRAM-SHA-256-PLUS over TLS. A
 program that embeds the database uses the crate `turborel` instead, and
-its `Database` and `Session` ([The Embedded Library](03-embedding.md)).
+its `Database` and `Session` ([The Embedded Library](06-embedding.md)).
 Settings read from outside the program, several servers, TLS by mode,
 pipelines, pools and the SCRAM key cache are in [Settings, Pipelines and
-Pools](02-library-connections.md).
+Pools](04-library-connections.md).
 
 ## Connecting
 
@@ -226,7 +226,7 @@ between executions, each execution putting its values in it. The plan is
 made again when the definitions, a setting, or the session's schema,
 user or time zone changed since. It is made at each execution if it
 holds the statement's instant, as [The Embedded
-Library](03-embedding.md#prepared-statements) tells.
+Library](06-embedding.md#prepared-statements) tells.
 
 ## Large objects
 

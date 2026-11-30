@@ -47,7 +47,7 @@ command-line client.
   [linear referencing](doc/sql/17-linear-referencing.md).
 - [Full-text search](doc/data/01-fulltext.md) in 43 languages, and
   collations from binary order to the Unicode Collation Algorithm.
-- [Vectors](doc/data/04-vectors.md) with nearest-neighbour and
+- [Vectors](doc/data/04-vectors.md) with nearest-neighbor and
   [hybrid search](doc/sql/15-hybrid-search.md), and embedding models.
 - [Property graphs](doc/sql/20-property-graphs.md) queried by GRAPH_TABLE
   and [GQL](doc/sql/statements/execute-gql.md), with
@@ -57,12 +57,12 @@ command-line client.
 - Replication over mutual TLS, online
   [backups](doc/operator/10-backups.md) and recovery to a point in time.
 - Compression and encryption at rest, and roles with privileges.
-- External [plug-ins](doc/client/04-plugins.md) of many kinds, storage
+- External [plug-ins](doc/client/07-plugins.md) of many kinds, storage
   engines, index methods, data types and functions among them, run as
   processes of their own and installed from signed packages.
 - A [native protocol](doc/client/05-protocol.md) over TCP with TLS, Unix
   sockets or Windows named pipes, and a
-  [client library](doc/client/02-library-connections.md) that pools
+  [client library](doc/client/04-library-connections.md) that pools
   connections and chooses among several servers.
 - [Monitoring](doc/operator/11-monitoring.md) of connections, statements,
   tables and indexes.

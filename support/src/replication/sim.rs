@@ -11,7 +11,7 @@
 //!
 //! The group is the [`World`]; each replica up has the crate's real driver
 //! (`sim/ground.rs`), over its database, which is either modelled, as the
-//! records it holds ([`simulate`]), or a real turborel database following
+//! records it holds ([`simulate`]), or a real Turborel database following
 //! its replica's log through the core's `Standby` seam and serving SQL when
 //! its replica is primary ([`simulate_databases`]).
 

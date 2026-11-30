@@ -150,7 +150,7 @@ fn relative_orderings_compare_by_the_function_11_65() {
     assert_eq!(query(&a, "SELECT K FROM T WHERE P < NEW PT().X(2).Y(2) ORDER BY K"), ["3"]);
     assert_eq!(query(&a, "SELECT K FROM T WHERE P IN (SELECT P FROM T WHERE K = 1) ORDER BY K"), ["1", "2"]);
     for sql in ["SELECT K FROM T ORDER BY P", "SELECT COUNT(*) FROM T GROUP BY P", "SELECT COUNT(DISTINCT P) FROM T"] {
-        refused(&a, sql, (Code::Unsupported, "0A000", "RULES.md D81"));
+        refused(&a, sql, (Code::Unsupported, "0A000", "this implementation does not take"));
     }
 }
 

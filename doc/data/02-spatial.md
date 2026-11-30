@@ -1,6 +1,6 @@
-# Spatial Data
+# Spatial Guide
 
-[Specialized Data](README.md)
+[Contents](README.md)
 
 A bicycle delivery service keeps its orders' addresses as points, its
 couriers' routes as lines and its service areas as polygons. Its
@@ -16,8 +16,8 @@ in a program embedding the library alike, so every database has them.
 ## The deliveries
 
 The places are fictional, in a local grid whose X runs east and Y north,
-one unit a metre. The grid has no assigned reference identifier, so its
-values have SRID 0. The metre is the service's own convention, as SRID 0
+one unit a meter. The grid has no assigned reference identifier, so its
+values have SRID 0. The meter is the service's own convention, as SRID 0
 names no unit. Each column is of `GEOMETRY(0)`, which holds only values
 of SRID 0, so it can have an R-tree index. An index is made outside a
 transaction, so the rows are committed first:
@@ -114,8 +114,8 @@ order is delivered. North has no orders.
 ## Coordinates and reference systems
 
 A pair of coordinates has no unit of its own. `(4.9, 52.37)` may be a
-longitude and latitude in degrees, and `(100, 200)` metres on a map or
-millimetres on a machine's bed. Values compared with each other must be
+longitude and latitude in degrees, and `(100, 200)` meters on a map or
+millimeters on a machine's bed. Values compared with each other must be
 of one coordinate system, and an SRID labels which.
 
 Turborel stores the SRID as given. Storing a value does not look its
@@ -514,8 +514,8 @@ polygons of valid topology, which an import does not check.
 ## Nearby depots
 
 A courier waits at `(400, 300)`. ST_DISTANCE gives the straight-line
-distance in the grid's metres, not the way by road. The depots within
-600 metres, the edge included, are found by a WHERE that compares the
+distance in the grid's meters, not the way by road. The depots within
+600 meters, the edge included, are found by a WHERE that compares the
 distance with `<=`. The index on LOCATION finds the candidates within
 that radius of the point's rectangle, and each is measured exactly.
 The CAST rounds the report and not the test:
@@ -536,7 +536,7 @@ SELECT NAME, CAST(ST_DISTANCE(LOCATION, ST_POINT(400, 300)) AS DECIMAL(8, 1)) AS
 ```
 
 The two nearest depots are found by ordering by the distance and
-fetching the first rows, the ID choosing between the two at 600 metres.
+fetching the first rows, the ID choosing between the two at 600 meters.
 This form can use the index, which reads the nearest rows first and
 measures each exactly, so a polygon's hole or a long route is ranked by
 its shape and not its rectangle:
@@ -562,7 +562,7 @@ descending order reads the farthest rows first. NULLS FIRST, PERCENT, an
 empty or NULL point, a point of another SRID, or a filter that may raise
 an error, reads the table and sorts it, with the same rows.
 
-The ready orders within 100 metres of the Canal route are measured from
+The ready orders within 100 meters of the Canal route are measured from
 the whole line, not its start. Of the new customer, with no address, the
 distance is NULL:
 

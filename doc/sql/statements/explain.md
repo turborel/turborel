@@ -75,7 +75,7 @@ every row and has neither line.
 
 EXPLAIN is direct SQL, as a query is. The `turborel` client shows its
 rows as it shows a query's. A program reaches the same text by the
-library's `Session::explain` ([The Embedded Library](../../client/03-embedding.md#reading-rows)),
+library's `Session::explain` ([The Embedded Library](../../client/06-embedding.md#reading-rows)),
 which also takes values for a query's parameters, as direct SQL has
 none.
 
@@ -176,7 +176,7 @@ raises an exception makes EXPLAIN ANALYZE raise it. A program reaches
 the same text by `Session::explain_analyze`, and each operator's line,
 estimate, rows, loops and time by `Session::analyzed`. A program may
 also give the planner its own row counts in place of the estimates, with
-`Session::with_cardinalities`, to test its plans ([The Embedded Library](../../client/03-embedding.md#reading-rows)).
+`Session::with_cardinalities`, to test its plans ([The Embedded Library](../../client/06-embedding.md#reading-rows)).
 
 ### EXPLAIN ANALYZE of a data change
 

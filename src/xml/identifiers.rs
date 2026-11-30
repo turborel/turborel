@@ -5,7 +5,7 @@
 //!
 //! SQL_TEXT is Unicode here, so the implementation-defined mappings of
 //! SQL_TEXT to Unicode and back [§9.1 GR3, §9.3 GR4] are the identity,
-//! and no character is unmappable [§9.1 GR4a, §9.3 GR4]. turborel
+//! and no character is unmappable [§9.1 GR4a, §9.3 GR4]. Turborel
 //! supports Feature X211, so a character is escaped if it is no XML 1.1
 //! name character [§9.1 GR4e].
 

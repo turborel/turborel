@@ -7,7 +7,7 @@
 //!   the datatypes it includes as [Schema2 Appendix A] prints it
 //!   (`datatypes.xsd`). It imports the schema of the XML namespace
 //!   (`xml.xsd`), which none of those texts prints, so that one is
-//!   turborel's own, of `xml:lang` and `xml:space` as XML 1.0 defines them
+//!   Turborel's own, of `xml:lang` and `xml:space` as XML 1.0 defines them
 //!   [XML 1.0 §2.10, §2.12]. Their type definitions of the built-in names are the
 //!   built-in ones they represent [Schema1 §3.4.7, §3.14.7]. \[DESIGN\]
 //!   Three of its restrictions, `xs:all`, `xs:complexRestrictionType` and
@@ -25,7 +25,7 @@
 //!
 //! The notice of the two documents copied from W3C's Recommendations,
 //! `XMLSchema.xsd` and `datatypes.xsd`, is `LICENSE-W3C`, beside them;
-//! `xml.xsd` is turborel's own.
+//! `xml.xsd` is Turborel's own.
 
 use std::sync::{Arc, OnceLock};
 

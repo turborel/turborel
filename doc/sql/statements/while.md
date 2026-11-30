@@ -33,7 +33,7 @@ again.
 WHILE stands in a [compound statement](begin.md), a routine's body or a
 trigger's action, and may be run directly too.
 
-A loop whose condition stays true is cancelled as any statement is,
+A loop whose condition stays true is canceled as any statement is,
 with SQLCODE -920, and the session goes on.
 
 ## RULES
@@ -53,7 +53,7 @@ Those of its condition and statements.
 |---|---|---|
 | 42000 | -102 | It is not well formed |
 | 42000 | -103 | A rule above is broken |
-| TB920 | -920 | It is cancelled |
+| TB920 | -920 | It is canceled |
 
 ## EXAMPLES
 

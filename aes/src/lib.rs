@@ -1,4 +1,4 @@
-//! \[EXTENSION\] Cryptography for turborel from aws-lc-rs (RULES.md D26,
+//! \[EXTENSION\] Cryptography for Turborel from aws-lc-rs (RULES.md D26,
 //! D30, D48), as its plug-ins:
 //!
 //! - encryptions, as encodings (`Database::register_encoding`):

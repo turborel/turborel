@@ -39,7 +39,7 @@ impl Parser {
     ///
     /// SQLSTATE 2200M or 2200N if it is not well-formed, or an entity
     /// reference cannot be expanded; SQLCODE -900 if it is beyond
-    /// turborel's limits.
+    /// Turborel's limits.
     pub(super) fn content(&mut self) -> Result<()> {
         loop {
             if self.at_end() {

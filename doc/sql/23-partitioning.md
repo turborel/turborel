@@ -60,7 +60,7 @@ collated character string type.
 
 A strategy is how a partitioned table's rows are divided, and its name
 is what PARTITION BY gives. Three are built in, and an embedding program
-may register more ([Embedding](../client/03-embedding.md)).
+may register more ([Embedding](../client/06-embedding.md)).
 
 | Strategy | Bound | A row belongs to the partition |
 |---|---|---|
@@ -97,7 +97,7 @@ OK
             1
             3
 (2 rows)
-turborel: SQLCODE -201 (SQLSTATE 23T01): the partition ANN.S2026 does not hold the row, by its bound (RULES.md D155)
+turborel: SQLCODE -201 (SQLSTATE 23T01): the partition ANN.S2026 does not hold the row, by its bound
 ```
 
 A cursor over a partitioned table is updatable. A positioned UPDATE or

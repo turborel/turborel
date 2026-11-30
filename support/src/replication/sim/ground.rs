@@ -2,7 +2,7 @@
 //! has the crate's real driver (`turborel_replication::Driver`) over its
 //! consensus, its journal on the world's disk, its link and inbox, and its
 //! database, whatever the [`Host`] makes it: a model (`sim.rs`) or a real
-//! turborel database (`sim/databases.rs`). Each whole moment the world
+//! Turborel database (`sim/databases.rs`). Each whole moment the world
 //! moves on, replicas crash and are made again, then each driver takes a
 //! turn, as its job would.
 //!

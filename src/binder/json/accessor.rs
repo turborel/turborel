@@ -15,7 +15,7 @@
 //! \[SR3a\] A last item method of an SQL type gives JSON_VALUE RETURNING
 //! it. As printed, SR3a i 7 makes `size()` CHARACTER VARYING and 8 makes
 //! `string()` and `type()` BIGINT, the two swapped against what the
-//! methods give [§9.46 GR11g ii 6 C]: turborel reads `size()` as BIGINT
+//! methods give [§9.46 GR11g ii 6 C]: Turborel reads `size()` as BIGINT
 //! and `string()`, `type()` and `number()` as CHARACTER VARYING.
 
 use std::sync::Arc;

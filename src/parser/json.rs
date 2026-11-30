@@ -342,7 +342,7 @@ impl Parser {
 
 /// [§4.48.4] Whether `value` is a JSON-returning function: an SQL/JSON
 /// constructor function, a JSON_OBJECTAGG or JSON_ARRAYAGG among them, or
-/// JSON_QUERY. \[DESIGN\] turborel has no JSON type, so no other value
+/// JSON_QUERY. \[DESIGN\] Turborel has no JSON type, so no other value
 /// expression is one.
 fn json_returning(value: &ValueExpression) -> bool {
     match value {

@@ -146,7 +146,7 @@ fn missing(name: &QualifiedName) -> SqlError {
 /// \[§11.6 SR4\] The namespace ENSURI and NCName EN that `according`'s
 /// element clause indicates of the registered XML Schema `name`, of target
 /// namespace NSURI `target_namespace`, read as `read`. ENSURI is the
-/// clause's, or else NSURI \[SR4a\]. Each must be one RXS has, as turborel
+/// clause's, or else NSURI \[SR4a\]. Each must be one RXS has, as Turborel
 /// requires \[SR4b, SR4d iii\], or else the exception of GR1 is raised.
 fn element_clause(
     according: &XmlValidAccording,

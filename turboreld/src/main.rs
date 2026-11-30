@@ -1,4 +1,4 @@
-//! `turboreld`, the turborel server's program (`turboreld --help`). All it
+//! `turboreld`, the Turborel server's program (`turboreld --help`). All it
 //! does is in its library, where tests reach it.
 
 #![expect(clippy::print_stdout, clippy::print_stderr, reason = "a program tells its operator by printing (RULES.md R-DEV-3)")]

@@ -3,7 +3,7 @@
 [Contents](README.md)
 
 The client library connects a program as [The Client
-Library](02-library.md) describes, one server and one request at a time.
+Library](03-library.md) describes, one server and one request at a time.
 This chapter describes what it adds for programs that run in more than
 one place or under load.
 
@@ -224,7 +224,7 @@ only `disable` and `prefer` connect, and `prefer` always over plain TCP.
 
 `channel_binding` says whether SCRAM binds its exchange to the TLS
 connection carrying it, so a server in the middle cannot relay it ([The
-Client Library](02-library.md)). `prefer` binds where the connection has
+Client Library](03-library.md)). `prefer` binds where the connection has
 a binding, and `disable` binds nothing. `require` refuses, before any
 connection, settings whose mechanism binds nothing, a connection not
 over TLS, or a password not proved by SCRAM (SQLSTATE 28000).

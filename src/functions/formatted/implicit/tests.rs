@@ -41,7 +41,7 @@ fn implicit_types_of_templates_9_46() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.46 SR10b i, ii] the fractional
 /// seconds precision of a timed template is FFn's n, else 0;
-/// \[DESIGN\] RULES.md D18: of FF7 to FF9, past turborel's 6 digits of a
+/// \[DESIGN\] RULES.md D18: of FF7 to FF9, past Turborel's 6 digits of a
 /// second's fraction, SQLCODE -900.
 #[test]
 fn fractional_precision_of_templates_9_46() {

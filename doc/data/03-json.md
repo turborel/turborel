@@ -1,6 +1,6 @@
-# JSON Data
+# JSON Guide
 
-[Specialized Data](README.md)
+[Contents](README.md)
 
 A shop keeps each order as the JSON document its web store sends, and
 needs its customers, items and totals in SQL. This guide stores the

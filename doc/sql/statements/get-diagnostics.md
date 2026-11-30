@@ -248,5 +248,5 @@ variables as targets.
 ## SEE ALSO
 
 [Errors](../../user/10-errors.md), [SQLSTATE](../../appendix/a-sqlstate.md),
-[The Rust Library](../../client/02-library.md),
+[The Rust Library](../../client/03-library.md),
 [DECLARE HANDLER](declare-handler.md), [SIGNAL](signal.md)

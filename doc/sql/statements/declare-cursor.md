@@ -43,8 +43,8 @@ the client, declares no cursor. DECLARE CURSOR given there is refused
 DELETE find no cursor of the name (SQLCODE -103). A query given there
 is read by a cursor of its own all the same, unnamed. Its rows are sent
 a batch at a time as they are fetched, never held whole first
-([The Embedded Library](../../client/03-embedding.md),
-[The Client Library](../../client/02-library.md)).
+([The Embedded Library](../../client/06-embedding.md),
+[The Client Library](../../client/03-library.md)).
 
 The cursor specification is kept as written, and bound when the cursor
 is opened. A name in it that is a parameter's is the parameter, as of
