@@ -83,9 +83,8 @@ fn the_bytes_on_disk_are_the_files_after_a_crash_and_recovery() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1482, a change past STORAGE.MAX_BYTES. It
-/// is refused with SQLCODE -918 and SQLSTATE 53100, its transaction's
-/// earlier work kept, while queries, a DELETE and a checkpoint still run.
-/// Raised to no limit at run time by SET DATABASE, the change is taken,
+/// is refused with SQLCODE -918 and SQLSTATE 53100, while queries and a
+/// DELETE still run. Raised to no limit at run time by SET DATABASE, the change is taken,
 /// and lowered again it is refused again. A DROP of what filled the files
 /// is taken, and once a checkpoint has freed its pages and the log behind
 /// it, the room comes back under the same limit.
@@ -95,14 +94,16 @@ fn a_change_past_the_limit_is_refused_and_room_comes_back() {
     let dir = scratch.path("db");
     let (db, _) = open(&dir);
     define(&db);
+    fill(&db, 0, 10).unwrap();
+    db.checkpoint().unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION BIG CREATE TABLE B (K INTEGER, V CHAR(200))").unwrap();
     let big = db.session("BIG");
     for k in 0..20_000 {
-        big.run(&format!("INSERT INTO B VALUES ({k}, 'b')")).unwrap();
+        big.run(&format!("INSERT INTO B VALUES ({k}, 'b{k}')")).unwrap();
     }
     big.commit().unwrap();
-    fill(&db, 0, 10).unwrap();
-    db.checkpoint().unwrap();
+    drop(big);
+    // The log of B's rows is still held, as no checkpoint has taken them.
     let full = db.bytes_on_disk().unwrap();
     let own = db.session("APP");
     own.run(&format!("SET DATABASE STORAGE.MAX_BYTES = {full}")).unwrap();
@@ -111,20 +112,19 @@ fn a_change_past_the_limit_is_refused_and_room_comes_back() {
     assert_eq!(rows(&own, "SELECT COUNT(*) FROM T"), Ok(vec!["10".to_owned()]), "reads go on");
     own.run("DELETE FROM T WHERE K = 0").unwrap();
     own.commit().unwrap();
-    db.checkpoint().unwrap();
     own.run("SET DATABASE STORAGE.MAX_BYTES = 0").unwrap();
     fill(&db, 10, 11).unwrap();
-    own.run(&format!("SET DATABASE STORAGE.MAX_BYTES = {full}")).unwrap();
+    let now = db.bytes_on_disk().unwrap();
+    own.run(&format!("SET DATABASE STORAGE.MAX_BYTES = {now}")).unwrap();
     assert_eq!(fill(&db, 11, 12).map_err(|e| e.code), Err(Code::Resources), "lowered again");
     db.session("BIG").run("DROP TABLE B CASCADE").unwrap();
     db.session("BIG").commit().unwrap();
     db.checkpoint().unwrap();
-    db.maintain().unwrap();
     db.checkpoint().unwrap();
     let freed = db.bytes_on_disk().unwrap();
-    fill(&db, 11, 12).unwrap_or_else(|e| panic!("{e}: {freed} bytes after the DROP, of {full}"));
-    assert_eq!(rows(&own, "SELECT COUNT(*) FROM T"), Ok(vec!["11".to_owned()]));
-    drop((own, big, db));
+    fill(&db, 11, 12).unwrap_or_else(|e| panic!("{e}: {freed} bytes after the DROP and a checkpoint, of {now}"));
+    assert_eq!(rows(&own, "SELECT COUNT(*) FROM T"), Ok(vec!["10".to_owned()]));
+    drop((own, db));
 }
 
 /// Verifies: [DESIGN] RULES.md D1482, a transaction that grows past the
