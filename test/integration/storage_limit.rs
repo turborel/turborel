@@ -180,9 +180,8 @@ fn reserve(dir: &Path) -> u64 {
     2 * (walked_named(dir, "data.shadow") + 32 * 8192) + walked_named(dir, "catalog.") + 16 * 1024
 }
 
-/// The database in `dir` with APP.S holding 3,000 rows doubled `twice`
-/// times more, checkpointed.
-fn sourced(dir: &Path, twice: u32) -> Database {
+/// The database in `dir` with APP.S holding 3,000 rows, checkpointed.
+fn sourced(dir: &Path) -> Database {
     let (db, _) = open(dir);
     define(&db);
     let src = db.session("APP");
@@ -190,9 +189,6 @@ fn sourced(dir: &Path, twice: u32) -> Database {
     src.commit().unwrap();
     for k in 0..3_000 {
         src.run(&format!("INSERT INTO S VALUES ({k}, 's')")).unwrap();
-    }
-    for _ in 0..twice {
-        src.run("INSERT INTO S SELECT K, V FROM S").unwrap();
     }
     src.commit().unwrap();
     db.checkpoint().unwrap();
@@ -210,7 +206,7 @@ fn sourced(dir: &Path, twice: u32) -> Database {
 fn a_commit_whose_records_pass_the_limit_is_refused() {
     let scratch = Scratch::new("storage-commit");
     let dir = scratch.path("db");
-    let db = sourced(&dir, 0);
+    let db = sourced(&dir);
     let under = db.bytes_on_disk().unwrap() + reserve(&dir);
     db.set_setting("STORAGE.MAX_BYTES", &number(i128::from(under + 4 * 1024 * 1024))).unwrap();
     let s = db.session("APP");
@@ -224,24 +220,36 @@ fn a_commit_whose_records_pass_the_limit_is_refused() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1482, the bound on what one statement
-/// writes past its admissions. A single INSERT of 48,000 rows begun with
-/// the files and the reserve 3 MiB under the limit writes runs of its
-/// records to the log and pages back from a pool of 32 pages as it goes,
-/// each record admitted for every byte held. It is refused with SQLSTATE
-/// 53100 as its records near the limit, and at no point after do the files
-/// pass the limit and its reserve. They stay within the limit itself, as
-/// the pages of one row fit the pool.
+/// writes past its admissions. A single INSERT copying 1,000 rows of a
+/// BLOB of 5,000 octets each, begun with the files and the reserve 3 MiB
+/// under the limit, goes a row at a time, as rows holding large objects
+/// do. It writes each object, runs of its records to the log and pages
+/// back from a pool of 32 pages as it goes, each chunk and record admitted
+/// for every byte held. It is refused with SQLSTATE 53100 as its records
+/// near the limit, and the files are then within the limit and its
+/// reserve, and within the limit itself, as one row's pages fit the pool.
 #[test]
 fn a_large_statement_begun_under_the_limit_stays_within_it() {
     let scratch = Scratch::new("storage-bound");
     let dir = scratch.path("db");
-    let db = sourced(&dir, 4);
+    let (db, _) = open(&dir);
+    define(&db);
+    let s = db.session("APP");
+    s.run("CREATE TABLE L (K INTEGER, B BLOB)").unwrap();
+    s.run("CREATE TABLE M (K INTEGER, B BLOB)").unwrap();
+    s.commit().unwrap();
+    let p = s.prepare("INSERT INTO L VALUES (?, ?)").unwrap();
+    for k in 0..1_000_u32 {
+        let octets = vec![u8::try_from(k % 251).unwrap(); 5_000];
+        s.execute_prepared(&p, &[number(k), Value::Lob(Lob::of_octets(&octets))]).unwrap();
+    }
+    s.commit().unwrap();
+    db.checkpoint().unwrap();
     let space = db.space().unwrap();
     let (before, reserve) = (walked(&dir), space.reserve);
     let limit = space.used + reserve + 3 * 1024 * 1024;
     db.set_setting("STORAGE.MAX_BYTES", &number(i128::from(limit))).unwrap();
-    let s = db.session("APP");
-    let e = s.run("INSERT INTO T SELECT K, V FROM S").unwrap_err();
+    let e = s.run("INSERT INTO M SELECT K, B FROM L").unwrap_err();
     assert_eq!(e.sqlstate().to_string(), "53100", "{e}");
     let after = walked(&dir);
     let seen = format!("{before} bytes before, {after} after, the limit {limit}, the reserve {reserve}");
@@ -249,7 +257,7 @@ fn a_large_statement_begun_under_the_limit_stays_within_it() {
     assert!(after <= limit, "past the limit: {seen}");
     assert!(after > before + 1024 * 1024, "it wrote as it ran: {seen}");
     s.rollback().unwrap();
-    assert_eq!(rows(&s, "SELECT COUNT(*) FROM T"), Ok(vec!["0".to_owned()]), "undone");
+    assert_eq!(rows(&s, "SELECT COUNT(*) FROM M"), Ok(vec!["0".to_owned()]), "undone");
     drop((s, db));
 }
 

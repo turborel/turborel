@@ -20,10 +20,10 @@ use crate::hash::crc::{CRC32_ISCSI, Crc};
 const PAGE: u64 = 4096;
 
 /// A registry counting the files under /db, with a file of `bytes` there,
-/// and the pool of a pager outside it with `pages` pages, `freed` of them
+/// and the pool of a pager outside it with `made` pages, `freed` of them
 /// free. The pager is the registry's data file. The manager and the file
 /// are kept open.
-fn with_free_pages(bytes: usize, pages: u64, freed: u64) -> (Arc<Registry>, FileManager, Box<dyn DiskFile>) {
+fn with_free_pages(bytes: usize, made: u64, freed: u64) -> (Arc<Registry>, FileManager, Box<dyn DiskFile>) {
     let inner: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     inner.create_dir_all(Path::new("/db")).unwrap();
     let registry = Arc::new(Registry::default());
@@ -37,8 +37,8 @@ fn with_free_pages(bytes: usize, pages: u64, freed: u64) -> (Arc<Registry>, File
     let pager = Pager::create(&MemoryFileSystem::new(), Path::new("/pages"), hash, Pipeline::none(), page_size).unwrap();
     let pool = Arc::new(BufferPool::new(64, Box::new(Clock::new(64))).unwrap());
     let id = pool.add_pager(Arc::new(pager));
-    let made: Vec<_> = (0..pages).map(|_| pool.new_page(id).unwrap().0).collect();
-    for &page in made.iter().take(usize::try_from(freed).unwrap()) {
+    let ids: Vec<_> = (0..made).map(|_| pool.new_page(id).unwrap().0).collect();
+    for &page in ids.iter().take(usize::try_from(freed).unwrap()) {
         pool.free(id, page).unwrap();
     }
     registry.hold_data(Some((Arc::clone(&pool), id)));

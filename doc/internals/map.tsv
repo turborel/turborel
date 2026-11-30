@@ -421,6 +421,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D1146	84d1268ade12aa87	
 09-storage	decision	D1480	25e5a14fbbf8b6b3	
 09-storage	decision	D1482	ecfeadd598d6e7f8	
+09-storage	decision	D1483	0000000000000000	
 09-storage	decision	D161	f9d56370643b0ad3	
 09-storage	decision	D162	d9ac1a78194c82ed	
 09-storage	decision	D19	e3562c4d5bfc3b70	
@@ -547,6 +548,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1425	ed320be850940ed7	
 12-replication	decision	D1429	03da62feaa00ca5c	
 12-replication	decision	D1431	e2c22ee17317f1ad	
+12-replication	decision	D1483	0000000000000000	
 12-replication	decision	D168	dda62adfd07c032d	
 12-replication	decision	D194	bb6f1f0e90c1facb	
 12-replication	decision	D225	52bc421a48105cc3	
