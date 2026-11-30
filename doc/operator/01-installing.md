@@ -87,14 +87,10 @@ repository, on every platform but Windows' MSVC target, where it uses the
 system's allocator. Building jemalloc needs a C compiler, `sh` and make
 (GNU make on the BSDs) besides Rust.
 
-An operator may build the server on another allocator instead, with at
-most one of the features `mimalloc`, `snmalloc` or `rpmalloc`. These need
-a C compiler, and `snmalloc` needs C++. The server may also be built on
-the system's allocator with `--no-default-features`. None of these
-changes anything else the server does.
+The server may also be built on the system's allocator with
+`--no-default-features`, which changes nothing else the server does.
 
 ```
-cargo build --release -p turboreld --features mimalloc
 cargo build --release -p turboreld --no-default-features
 ```
 

@@ -80,7 +80,7 @@ SET DEFAULT TRANSFORM GROUP 'TWO WORDS';
 ```
 
 ```
-turborel: SQLCODE -301 (SQLSTATE 0S000): 'TWO WORDS' is no <group name> [ISO/IEC 9075-2:2023 §19.13 GR1]
+turborel: SQLCODE -301 (SQLSTATE 0S000): 'TWO WORDS' is no <group name> [ISO/IEC 9075-2:2023 §19.9 GR1a]
 ```
 
 ## STANDARD
