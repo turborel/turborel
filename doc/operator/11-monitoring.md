@@ -61,6 +61,7 @@ session is doing.
 | WAITING_ON | LOCK while it waits for a table's lock or a row another transaction changed, IO while it waits for the log's sync of a commit, WORKER for a request waiting for one of SERVER.WORKERS, or else NULL |
 | LOCK_NAME | the table or row waited for |
 | LOCK_HOLDER | the ID of the connection whose transaction holds it, or NULL if no connection's does |
+| CONNECTION_LIMIT, STATEMENT_LIMIT, WORKER_LIMIT | its user's limits, each NULL if it has none or before the connection's login ([Limits of a user](05-users.md#limits-of-a-user)) |
 
 ```sql
 SELECT ID, STATE, STATEMENT_TEXT FROM INFORMATION_SCHEMA.CONNECTIONS;

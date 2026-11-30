@@ -948,6 +948,8 @@ as the core of its verification approach (§8).
 | D1463 | A morsel split into partitions that outgrows the grant is read on from where its thread stopped, never again |
 | D1464 | A table whose last pass of statistics saw no row is due for one once a row is written |
 | D1465 | A read that needs no rows is told to its table's engine by `read_by_conjunction`, never by a scan begun and dropped |
+| D1485 | A user may have a CONNECTION, STATEMENT and WORKER LIMIT, set by CREATE and ALTER USER and kept, logged and replicated with it |
+| D1486 | A login or statement past its user's limit is refused as past the server's own, a worker past it is not taken, and a limit lowered ends nothing |
 
 ### The project
 
@@ -30883,6 +30885,88 @@ temporary table's instance tells its rows, and a partitioned table
 tells each partition. The unit tests check that a read so noted makes
 a writer of a matching row conflict at commit, and a writer of another
 row not.
+
+#### D1485. A user may have a CONNECTION, STATEMENT and WORKER LIMIT, set by CREATE and ALTER USER and kept, logged and replicated with it
+
+An operator bounds what one user takes of a server shared by many. The
+server's own settings bound all users together, SERVER.MAX_CONNECTIONS
+the connections, SERVER.WORKERS the statements running and
+EXECUTOR.WORKERS the executor's pool (D290). A user given none of the
+three limits is bounded by them alone, as before.
+
+A `<user limit>` is `{ CONNECTION | STATEMENT | WORKER } LIMIT
+<unsigned integer>`, or NO before the resource to take its limit away.
+CREATE USER takes any number after its password, and ALTER USER takes
+one or more in place of a password or CREATE ROLE. A resource is named
+once in a statement, else SQLCODE -103 at the second. A limit may be 0,
+which refuses every connection or statement of the user, or for
+workers runs each of its statements on its own thread. STATEMENT,
+WORKER and LIMIT are non-reserved words. No part of ISO/IEC 9075 has a
+statement of users, so the syntax follows that of D43's statements.
+
+The limits are definitions, as the users are (`db/users/limits.rs`).
+ALTER USER reads the user's limits and sets those it names in one
+change of the state, so two at once never lose one. Each change is
+logged as a record of its own kind, USER_LIMITS, of the user's name and
+its three limits whole, so replay sets them and needs nothing before
+it. A checkpoint keeps every user's limits after the users allowed to
+create roles. A user dropped loses its limits. As log records, they
+reach every replica and are enforced by the one that serves. Formats
+stay 1, the record and the image changed in place.
+
+INFORMATION_SCHEMA.USERS shows each user's limits in CONNECTION_LIMIT,
+STATEMENT_LIMIT and WORKER_LIMIT, null where it has none, and a server's
+CONNECTIONS shows each connection's user's limits in the same columns.
+
+Unit tests write and read the limits and change them by resource, and
+round-trip both records. Integration tests set, change and show them by
+statement and API, refuse their wrong forms, and keep them across a
+checkpoint and a crash. A replication test holds that a backup has the
+primary's limits and enforces them once promoted.
+
+#### D1486. A login or statement past its user's limit is refused as past the server's own, a worker past it is not taken, and a limit lowered ends nothing
+
+A server refuses a login past its user's CONNECTION LIMIT with SQLSTATE
+08004, as it refuses a connection past SERVER.MAX_CONNECTIONS, and
+counts it among REFUSED. The check is made as the connection is shown
+authenticated, under the lock of the connections shown, so two logins of
+one user never both pass the last place. It counts the user's other
+connections that are authenticated, so a client that has not proved who
+it is holds no place of anyone's. A ChangeUser counts the connection
+under the new user.
+
+A statement past its user's STATEMENT LIMIT is refused at once with
+SQLCODE -918, as a prepared statement past SERVER.MAX_STATEMENTS is. It
+does not wait, since a session waiting would hold a worker of the
+server's that the user's running statements may need to end. A
+statement counts while it runs, of a session of the user's in a server
+or an embedded program, and a cursor while it is opened. COMMIT,
+ROLLBACK, FETCH, CLOSE and GET DIAGNOSTICS count under no limit, so a
+session refused can still end its transaction and read why. The count
+is one per user, alone on its cache lines (D782), and a session keeps
+its user's gauge between calls, so while no user has a limit a
+statement reads one flag and nothing more.
+
+A user's WORKER LIMIT is a share of the executor's workers (D290) for
+all its statements together (`threads/share.rs`). A run of morsels takes
+a place of the share for each morsel a worker runs for it and gives it
+back as the morsel ends. A worker that finds no place takes no morsel,
+and the statement's own thread, which counts under no share, takes the
+rest. So a share slows a statement and never refuses or stalls it.
+
+A limit lowered below what its user holds takes nothing away. The
+connections stay open, the statements run on to their end, and the
+morsels running end as they would. Nothing more is taken until the user
+holds less than the new limit. Ending a connection is the operator's,
+as for a user whose password changed (D43).
+
+Unit tests hold that a share takes no more places than its most and
+that a run with a share of one lets one worker in. Integration tests
+refuse a statement and a cursor past a STATEMENT LIMIT while another of
+the user's waits, let the uncounted statements and another user's run,
+and let a statement run on to its end under a limit lowered to 0. A
+server test refuses a login past a CONNECTION LIMIT with 08004 and shows
+the limits in CONNECTIONS.
 
 ## 2. Project layout
 

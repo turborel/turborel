@@ -9,6 +9,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use turborel::db::UserLimits;
 use turborel::error::Code;
 use turborel::value::Value;
 use turborel_test_support::database::rows;
@@ -164,6 +165,48 @@ fn a_promoted_backup_checks_a_geometry_check() {
     group.moments(300).unwrap();
     assert_eq!(group.compare().unwrap().compared, 2);
     assert_eq!(rows(&group.database(0).unwrap().session("APP"), "SELECT K FROM G ORDER BY K").unwrap(), ["1", "3"]);
+}
+
+/// Verifies: [EXTENSION] RULES.md D1485, D1486, D57. A user's limits, set
+/// on the primary before a checkpoint of its database and changed after
+/// it, are replayed by each backup, the one crashed and opened again from
+/// its files among them. Promoted by a view change, a backup refuses BOB's
+/// statement past its STATEMENT LIMIT of 0 (SQLCODE -918), and runs it once
+/// its owner takes the limit away, which the other replicas then hold.
+#[test]
+fn a_promoted_backup_enforces_the_users_limits() {
+    let make: Make = Arc::new(make_vr);
+    let mut group = Replicas::new(1, &calm_plan(), &make).unwrap();
+    group.moments(50).unwrap();
+    let first = group.database(0).unwrap();
+    first.create_user("OWNER", b"x").unwrap();
+    first.set_owner("OWNER").unwrap();
+    let limited = UserLimits { connections: Some(3), statements: Some(1), workers: None };
+    first.create_user_limited("BOB", b"x", limited).unwrap();
+    first.checkpoint().unwrap();
+    let lowered = UserLimits { statements: Some(0), workers: Some(2), ..limited };
+    first.set_user_limits("BOB", lowered).unwrap();
+    group.moments(50).unwrap();
+    assert_eq!(group.database(1).unwrap().user_limits("BOB").unwrap(), lowered, "replayed");
+    group.crash(2).unwrap();
+    group.moments(300).unwrap();
+    assert_eq!(group.database(2).unwrap().user_limits("BOB").unwrap(), lowered, "opened again from its files");
+
+    group.crash(0).unwrap();
+    drop(first);
+    group.moments(300).unwrap();
+    let primary = group.primary().unwrap();
+    assert_ne!(primary, 0, "a backup serves the next view");
+    let serving = group.database(primary).unwrap();
+    let bob = serving.session("BOB");
+    assert_eq!(bob.run("VALUES 1").unwrap_err().code, Code::Resources, "past its STATEMENT LIMIT");
+    serving.session("OWNER").run("ALTER USER BOB NO STATEMENT LIMIT").unwrap();
+    assert_eq!(rows(&bob, "VALUES 1").unwrap(), ["1"]);
+    group.moments(300).unwrap();
+    let taken = UserLimits { statements: None, ..lowered };
+    for index in 0..3 {
+        assert_eq!(group.database(index).unwrap().user_limits("BOB").unwrap(), taken, "replica {index}");
+    }
 }
 
 /// The seeds of list appends run, each a group of five real databases.
