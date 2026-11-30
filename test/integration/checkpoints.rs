@@ -10,6 +10,7 @@ use std::thread;
 
 use turborel::catalog::{QualifiedName, TableDesc};
 use turborel::db::{Database, OpenOptions, Opened, Session};
+use turborel::disk::io::FileSystem;
 use turborel::error::{Code, Result};
 use turborel::log::record::{Change, Record};
 use turborel::log::{Log, Lsn, MemoryLog};
@@ -23,10 +24,15 @@ use crate::common::{MemoryTable, Scratch, after_crash, number, os, rows, small_p
 /// The database in `dir`, with a small buffer pool, so pages are written
 /// back as it runs, and checkpoints after `after` row changes.
 fn open(dir: &Path, after: i64) -> (Database, Opened) {
+    open_on(&after_crash(), dir, after)
+}
+
+/// `open`, its files in `fs`.
+fn open_on(fs: &Arc<dyn FileSystem>, dir: &Path, after: i64) -> (Database, Opened) {
     let db = Database::new();
     small_pool(&db, 32);
     db.set_setting("LOG.SEGMENT_BYTES", &number(16 * 1024)).unwrap();
-    let opened = db.open_files(&after_crash(), dir, &OpenOptions::default()).unwrap();
+    let opened = db.open_files(fs, dir, &OpenOptions::default()).unwrap();
     due(&db, after, i64::MAX);
     (db, opened)
 }
@@ -112,8 +118,11 @@ fn a_crash_after_a_checkpoint_recovers() {
 fn the_log_is_truncated_behind_the_checkpoint() {
     let scratch = Scratch::new("checkpoint-truncate");
     let dir = scratch.path("db");
-    let segments = |dir: &Path| std::fs::read_dir(dir.join("log")).unwrap().count();
-    let (db, _) = open(&dir, i64::MAX);
+    // The segments as the database's own file system lists them, its store's
+    // when the tests run over one (RULES.md D1544).
+    let fs = after_crash();
+    let segments = |dir: &Path| fs.read_dir(&dir.join("log")).unwrap().len();
+    let (db, _) = open_on(&fs, &dir, i64::MAX);
     define(&db);
     let before = segments(&dir);
     assert!(before > 3, "{before} segments");

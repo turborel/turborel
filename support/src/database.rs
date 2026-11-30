@@ -249,6 +249,50 @@ pub fn test_store() -> Option<Arc<dyn BackupTarget>> {
         .clone()
 }
 
+/// The bytes of file `file` of database directory `dir`, as a process
+/// opening the database after a crash reads them: from the tests' store
+/// when there is one, else from the disk.
+pub fn read_file(dir: &Path, file: &Path) -> Vec<u8> {
+    let Some(fs) = test_store().map(|_| after_crash()) else { return std::fs::read(file).unwrap() };
+    let _held = fs.lock(&dir.join(LOCK_FILE)).unwrap();
+    let opened = fs.open(file, OpenMode::ReadOnly).unwrap();
+    let mut bytes = vec![0; usize::try_from(opened.size().unwrap()).unwrap()];
+    if !bytes.is_empty() {
+        opened.read_exact_at(&mut bytes, 0).unwrap();
+    }
+    bytes
+}
+
+/// Makes file `file` of database directory `dir` hold `bytes`, durably,
+/// as damage done to it between two processes: in the tests' store when
+/// there is one, else on the disk.
+pub fn write_file(dir: &Path, file: &Path, bytes: &[u8]) {
+    let Some(fs) = test_store().map(|_| after_crash()) else { return std::fs::write(file, bytes).unwrap() };
+    let _held = fs.lock(&dir.join(LOCK_FILE)).unwrap();
+    let opened = fs.open(file, OpenMode::ReadWrite).unwrap();
+    opened.set_size(0).unwrap();
+    opened.write_all_at(bytes, 0).unwrap();
+    opened.sync(turborel::disk::io::Durability::Full).unwrap();
+}
+
+/// A file system that reaches the files of database directory `dir` as a
+/// process opening the database after a crash does, with its lock of
+/// `dir` held while it is kept: the tests' store's when there is one, else
+/// the disk's, which needs none.
+pub fn files_at(dir: &Path) -> (Arc<dyn FileSystem>, Option<FileLock>) {
+    match test_store() {
+        Some(_) => {
+            let fs = after_crash();
+            let held = fs.lock(&dir.join(LOCK_FILE)).unwrap();
+            (fs, Some(held))
+        }
+        None => (Arc::new(OsFileSystem), None),
+    }
+}
+
+/// The lock file of a database's directory, as the database names it.
+const LOCK_FILE: &str = "lock";
+
 /// A table in memory that leaves undo and isolation to the coordinator
 /// (`TxCapabilities::default()`). It is the base of the test engines that
 /// check what the coordinator does for such an engine, and of
