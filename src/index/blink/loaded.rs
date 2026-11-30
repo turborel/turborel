@@ -60,6 +60,14 @@ impl Iterator for Counting<'_> {
     }
 }
 
+/// The hint of an entry given `hint` whose old value, if there, has `old`.
+/// Of the two, the one whose record sorts first is kept, as the first of
+/// records alike is kept as they are merged, so runs loaded apart in any
+/// order keep the hint of one merged load (RULES.md D1531).
+fn kept_hint(hint: u64, old: Option<u64>) -> u64 {
+    old.filter(|old| value_of(1, *old) < value_of(1, hint)).unwrap_or(hint)
+}
+
 impl BLinkIndex {
     /// Adds `batch`, entries in key order, to the tree writers change, each
     /// count added to the one there and its hint kept if it has none.
@@ -68,7 +76,7 @@ impl BLinkIndex {
         let mut change = |n: usize, old: Option<&[u8]>, into: &mut Vec<u8>| {
             let Some(&(_, count, hint)) = batch.get(n) else { return Ok(()) };
             let had = old.map_or(Ok(0), count_of)?;
-            let hint = if hint == NO_LEAF { old.map_or(Ok(NO_LEAF), hint_of)? } else { hint };
+            let hint = kept_hint(hint, old.map(hint_of).transpose()?);
             put_value_of(into, had.saturating_add(count), hint);
             Ok(())
         };
@@ -106,5 +114,11 @@ impl SortedLoad for BLinkIndex {
             LoadKind::Whole => self.tree.load(&mut counting.map(|entry| entry.map(|(key, count, hint)| (key, value_of(count, hint))))),
             LoadKind::BesideWriters => self.put_beside(counting, area.batch.max(1)),
         }
+    }
+
+    /// Beside writers its runs are loaded apart, at once, as each batch of
+    /// sorted inserts adds its counts to those there (RULES.md D1531).
+    fn loads_runs(&self, kind: LoadKind) -> bool {
+        kind == LoadKind::BesideWriters
     }
 }

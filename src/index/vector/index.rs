@@ -16,8 +16,8 @@
 //! memory reserved of the budget. If it or the engine's search memory
 //! cannot be had, the search declines and the executor reads the table.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::{Arc, Mutex};
 
 use super::ask::Ask;
 use super::column::{Column, entry_key, projection, refused};
@@ -27,10 +27,13 @@ use crate::bytes::{Put, Reader};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};
-use crate::index::{Entries, Index, IndexSizes, Key, KeyOrder, KeyProjection, NearestQuery, NeighbourEntries, Probe, RowFilter};
+use crate::index::{
+    ConcurrentLoad, Entries, Index, IndexSizes, Key, KeyOrder, KeyProjection, LoadKind, NearestQuery, NeighbourEntries, Probe, RowFilter,
+};
 use crate::memory::MemoryBudget;
 use crate::spill::{Area, WorkAreas};
 use crate::storage::RowId;
+use crate::sync::lock;
 use crate::value::Value;
 use crate::vector::metric::{EUCLIDEAN_SQUARED, L2_SQUARED, VectorMetric, spot_check};
 
@@ -60,6 +63,22 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     fn rows(&self, vector: &[f32]) -> Result<Vec<u64>>;
     /// Builds it, empty, of `entries` (`Index::load`).
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()>;
+    /// \[DESIGN\] (RULES.md D1530) Whether its load of `kind` may be its
+    /// inserts run at once, each beside others (`insert`). By default not.
+    fn concurrent(&self, kind: LoadKind) -> bool {
+        let _ = kind;
+        false
+    }
+    /// Ends a load of `kind` made of inserts at once, as its own load of
+    /// that kind ends.
+    ///
+    /// # Errors
+    ///
+    /// Its storage's.
+    fn loaded(&self, kind: LoadKind) -> Result<()> {
+        let _ = kind;
+        Ok(())
+    }
     /// The row of every entry, once each, read as taken.
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send>;
     /// Each row and the vector it holds, and each invariant of its
@@ -131,6 +150,9 @@ pub(crate) struct VectorIndex<E: Engine> {
     /// place by ALTER INDEX.
     accuracy: AtomicU8,
     projection: Arc<dyn KeyProjection>,
+    /// The vectors a load of inserts at once keeps to spot-check its
+    /// metric on, as they come (`ConcurrentLoad`).
+    sample: Mutex<Vec<Value>>,
 }
 
 impl<E: Engine> VectorIndex<E> {
@@ -148,6 +170,7 @@ impl<E: Engine> VectorIndex<E> {
             normalized: shared.normalized,
             accuracy: AtomicU8::new(shared.accuracy.unwrap_or(0)),
             projection: projection(),
+            sample: Mutex::new(Vec::new()),
         }
     }
 
@@ -314,6 +337,10 @@ impl<E: Engine> Index for VectorIndex<E> {
         }
         self.spot_checked(&sample)
     }
+    fn concurrent_load(&self, kind: LoadKind) -> Option<&dyn ConcurrentLoad> {
+        let load: &dyn ConcurrentLoad = self;
+        self.engine().concurrent(kind).then_some(load)
+    }
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         match self.floats(key)? {
             Some(v) => self.engine().remove(&v, row),
@@ -394,6 +421,21 @@ impl<E: Engine> Index for VectorIndex<E> {
         let group = E::METHOD.to_ascii_uppercase();
         self.accuracy.store(shared_of(on.1, &group, E::LIST_OPTION).accuracy.unwrap_or(0), Ordering::Relaxed);
         self.engine().retune(on.1);
+    }
+}
+
+/// \[DESIGN\] (RULES.md D1530) A load of its engine's inserts at once,
+/// each entry inserted as `load_beside_writers` inserts it, its metric
+/// spot-checked on the first vectors to come.
+impl<E: Engine> ConcurrentLoad for VectorIndex<E> {
+    fn add(&self, (key, row): (Key, RowId)) -> Result<()> {
+        kept(&key, &mut *lock(&self.sample)?);
+        self.insert(key, row)
+    }
+    fn finish(&self, kind: LoadKind) -> Result<()> {
+        self.engine().loaded(kind)?;
+        let sample = std::mem::take(&mut *lock(&self.sample)?);
+        self.spot_checked(&sample)
     }
 }
 

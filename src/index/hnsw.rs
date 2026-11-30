@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use self::options::options_of;
 use super::vector::{Ask, Engine, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain, serves};
-use super::{Index, IndexMethod, NearestQuery, NearestSupport};
+use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
@@ -161,6 +161,23 @@ impl Engine for HnswEngine {
     }
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
         self.hnsw.load(entries)
+    }
+    // [DESIGN] (RULES.md D1530) Its inserts search and choose with no lock
+    // held and publish under the graph's (`engine/hnsw/log.rs`), so they
+    // run at once. A whole load is so too, unless it first trains a
+    // quantizer on every vector, and ends as that load does, its image
+    // written.
+    fn concurrent(&self, kind: LoadKind) -> bool {
+        match kind {
+            LoadKind::BesideWriters => true,
+            LoadKind::Whole => !self.hnsw.quantized(),
+        }
+    }
+    fn loaded(&self, kind: LoadKind) -> Result<()> {
+        match kind {
+            LoadKind::BesideWriters => Ok(()),
+            LoadKind::Whole => self.hnsw.save(),
+        }
     }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         self.hnsw.entries()

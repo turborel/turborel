@@ -1,5 +1,5 @@
 //! \[DESIGN\] An index filled in parallel, by morsels on the database's
-//! workers (RULES.md D1520 to D1527). Every fill of an index from its
+//! workers (RULES.md D1520 to D1528, D1530). Every fill of an index from its
 //! table's versions runs here, a CREATE INDEX build's beside writers
 //! (`Index::load_beside_writers`) and a whole load's (`Index::load`), as
 //! recovery rebuilds an index while the database is opened.
@@ -8,27 +8,33 @@
 //! table's split (`TableStorage::split_versions`) of about
 //! EXECUTOR.MORSEL_ROWS rows each, or each partition's of a global index.
 //! Workers read the parts at the build's snapshot and make the entries the
-//! index holds of them (`IndexDesc::holds`). The index is then written by
-//! one thread, the one filling it, in one of two ways.
+//! index holds of them (`IndexDesc::holds`). The index is then written in
+//! one of three ways.
 //!
 //! * A method whose load is cut at its sort (`Index::sorted_load`) has its
 //!   records made and sorted by each worker into a run of its own, within
 //!   its share of MEMORY.WORK_BYTES and spilling past it as a sort does.
 //!   The runs merged give the one order it builds from (`fill/sorted.rs`).
+//! * A method whose structure takes adds at once (`Index::concurrent_load`)
+//!   has each worker add the entries it makes, beside the others, and the
+//!   thread filling it ends the load (`fill/concurrent.rs`).
 //! * Any other method is handed its entries in the order one thread reads
 //!   them, each part's made by a worker and held, or spilled past its share,
 //!   until its turn (`fill/ordered.rs`).
 //!
-//! Either way the index is the one a fill on one thread makes, whatever the
-//! degree. EXECUTOR.DEGREE bounds the threads, as it bounds a statement's,
-//! and a table of fewer rows than EXECUTOR.PARALLEL_MIN_ROWS is filled by
-//! its own thread alone. A statement's fill takes these settings as its
+//! Either of the others writes the index on the one thread filling it. The
+//! index is the one a fill on one thread makes, whatever the degree, and
+//! one filled by concurrent adds holds the entries that fill holds.
+//! EXECUTOR.DEGREE bounds the threads, as it bounds a statement's, and a
+//! table of fewer rows than EXECUTOR.PARALLEL_MIN_ROWS is filled by its
+//! own thread alone. A statement's fill takes these settings as its
 //! session has them and is stopped by its cancel (`asking`). A fill no
 //! statement asked, as recovery's, takes the database's.
 //!
 //! Each fill is noted, and the database tells it as `Event::IndexBuilt`
 //! once the change that made it is done (`built`).
 
+mod concurrent;
 mod ordered;
 mod parts;
 mod sorted;
@@ -151,6 +157,8 @@ impl State {
         let area = self.load_area();
         let entries = if index.sorted_load(kind).is_some() {
             sorted::fill(self, (index, &parts), (degree, kind), area)?
+        } else if index.concurrent_load(kind).is_some() {
+            concurrent::fill(self, (index, &parts), (degree, kind))?
         } else {
             ordered::fill(self, (index, &parts), (degree, kind), area)?
         };

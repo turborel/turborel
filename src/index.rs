@@ -22,6 +22,7 @@ mod entries;
 #[cfg(test)]
 pub(crate) use entries::searched;
 pub use entries::{Encoded, EncodedEntries, EncodedEntry, Entries, KeyProbe, RowIds};
+mod concurrent_load;
 pub mod expression;
 pub mod fulltext;
 mod hash;
@@ -46,6 +47,7 @@ pub mod xml;
 
 pub use adjacency::{ADJACENCY_METHOD, AdjacencyMethod};
 pub use blink::BTreeMethod;
+pub use concurrent_load::ConcurrentLoad;
 #[cfg(any(test, feature = "test-hooks"))]
 pub use contents::Contents;
 pub use diskann::{DISKANN_METHOD, DiskAnnMethod};

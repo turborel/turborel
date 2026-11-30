@@ -12,6 +12,11 @@
 //! them all would give, as records alike are the same bytes, so the method
 //! builds the index from the one order it builds from alone.
 //!
+//! A method whose load may take each run apart (`SortedLoad::loads_runs`)
+//! has each worker load its own run once it is sorted, beside the others,
+//! and nothing is merged (RULES.md D1531). A b-tree beside writers so loads
+//! its records as many runs of sorted inserts at once.
+//!
 //! A part that fails stops every run past it, and the error raised is that
 //! of the first part to fail, the first one thread reading the parts in
 //! turn would meet. Parts before it are read to their end, so a failure
@@ -67,6 +72,11 @@ impl Failed {
         part > self.at.load(Ordering::Acquire)
     }
 
+    /// Whether any part failed.
+    pub(super) fn any(&self) -> bool {
+        self.at.load(Ordering::Acquire) != usize::MAX
+    }
+
     /// The error of the first part that failed, if one did.
     pub(super) fn first(&self) -> Option<SqlError> {
         lock_builtin(&self.first).take().map(|(_, e)| e)
@@ -97,25 +107,42 @@ pub(super) fn fill(
     let load = index.sorted_load(kind).ok_or_else(not_sorted)?;
     let shared = Arc::new(Shared::default());
     let share = Area::new(area.bytes.checked_div(degree).unwrap_or(area.bytes), area.batch);
-    let work: Work<(Records, u64)> = {
+    let work: Work<(Option<Records>, u64)> = {
         let (index, parts, shared, areas) = (Arc::clone(index), Arc::clone(parts), Arc::clone(&shared), Arc::clone(&st.work));
-        Box::new(move |_| run(index.sorted_load(kind).ok_or_else(not_sorted)?, &parts, &shared, (&areas, share)))
+        Box::new(move |_| {
+            let load = index.sorted_load(kind).ok_or_else(not_sorted)?;
+            let (records, made) = run(load, &parts, &shared, (&areas, share))?;
+            if !load.loads_runs(kind) {
+                return Ok((Some(records), made));
+            }
+            // [DESIGN] RULES.md D1531. Its own run loaded by each worker.
+            if !shared.failed.any() {
+                load.load_sorted(checked(&parts, records), kind, (&areas, share))?;
+            }
+            Ok((None, made))
+        })
     };
     let mut runs = Vec::new();
     let mut entries = 0_u64;
     for done in Morsels::stopped(st, parts.stop.clone(), (degree, degree), work, None) {
         // A run's own failure, as of its spill area, comes after a part's.
         let (records, made) = done.map_err(|e| shared.failed.first().unwrap_or(e))?;
-        runs.push(records);
+        runs.extend(records);
         entries = entries.saturating_add(made);
     }
     if let Some(e) = shared.failed.first() {
         return Err(e);
     }
-    let checked = Arc::clone(parts);
-    let merged: Records = Box::new(merged_records(runs)?.map(move |record| checked.checked().and(record)));
-    load.load_sorted(merged, kind, (&st.work, area))?;
+    if !load.loads_runs(kind) {
+        load.load_sorted(checked(parts, merged_records(runs)?), kind, (&st.work, area))?;
+    }
     Ok(entries)
+}
+
+/// `records`, each looking first at the stop of `parts`, if any.
+fn checked(parts: &Arc<Parts>, records: Records) -> Records {
+    let parts = Arc::clone(parts);
+    Box::new(records.map(move |record| parts.checked().and(record)))
 }
 
 /// One run: the records of each part it takes, sorted in an area of

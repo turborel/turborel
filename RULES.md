@@ -958,6 +958,8 @@ as the core of its verification approach (§8).
 | D1527 | A method whose load is not cut at its sort is handed its entries in the order one thread reads them, made by the workers |
 | D1528 | A method whose add first does work that writes nothing has that work done by the fill's workers |
 | D1529 | A test reads everything an index holds, and its structure's invariants, through a read built for tests alone |
+| D1530 | A method whose structure takes inserts at once is filled by its inserts on every worker of the fill |
+| D1531 | A b-tree filled beside writers has each worker load its own sorted run, nothing merged |
 
 ### The project
 
@@ -31154,6 +31156,63 @@ threads and on one, and rebuilt by recovery on four and on one. An
 approximate index's recall is compared as well, the share of the rows a
 nearest query asked exactly gives that it gives, and may fall by one row
 of the 50 its queries ask for.
+
+#### D1530. A method whose structure takes inserts at once is filled by its inserts on every worker of the fill
+
+A fill of D1527 hands a graph of vectors its entries on one thread, and
+the graph links each as it comes, searching what is there for its
+nearest. That search is nearly all of a build, so the fill's workers,
+which only read the parts, left it on one thread however many there
+were.
+
+An HNSW index's insert already runs beside others. It searches the graph
+and chooses each layer's list with no lock held, reading a hop at a
+time, then publishes the node and its lists under the graph's lock, and
+chooses a full neighbour's list again with no lock held, writing it
+only if it is still as read (`engine/hnsw/log.rs`). Its locks are held
+only to copy and to write a list, never as the metric runs, as the
+published parallel builds hold a lock of a node's list.
+
+`Index::concurrent_load` gives such a load as a `ConcurrentLoad`. Its
+`add` may run on many threads at once, and `finish` ends the load on
+one. A fill of it (`fill/concurrent.rs`) runs a run on each thread of
+its degree. A run takes the next part not taken and inserts each entry
+of it, so each worker inserts a morsel of entries at a time beside the
+others. The first part to fail is the error raised, as of D1522. HNSW
+gives it beside writers, and for a whole load unless the index has a
+quantizer, which that load trains on every vector before it links any.
+A whole load so made ends by writing its image, as its own load does.
+
+The graph then depends on the order the inserts met in, as a graph that
+writers change does. Its rows and their vectors are those of the graph
+built on one thread, and a fill on one thread inserts them in the order
+that thread reads them. The integration tests of D1529 compare the rows
+and vectors, the invariants and the recall of an index built on four
+threads and on one.
+
+#### D1531. A b-tree filled beside writers has each worker load its own sorted run, nothing merged
+
+A b-tree's fill beside writers sorted its records on the workers, then
+merged the runs and added them to the tree as batches of sorted inserts
+on the one thread filling it (D1521). The merge and the inserts were
+most of the build once the reading was shared, so that thread bounded
+it.
+
+Its inserts are already taken beside writers, each leaf locked once for
+the run of keys it covers, and each adds its count to the entry there
+(`blink/loaded.rs`). Two runs' inserts are so taken as a writer's and
+the build's are. `SortedLoad::loads_runs` says a method's load of a kind
+may take each run apart, and a fill of it has each worker load its own
+run as soon as it is sorted, beside the others, with nothing merged. A
+b-tree says so beside writers. Its whole load still merges, as its tree
+is built bottom up in order, full.
+
+Records alike, of versions of one row under one key, may then be in two
+runs. Their counts add as two batches do. Of two hints, the one whose
+record sorts first is kept, as the first of records alike is kept as
+they merge, so the tree holds the records of one merged load whatever
+order the runs come in. The integration tests compare the raw records of
+a b-tree built on four threads and on one.
 
 ## 2. Project layout
 
