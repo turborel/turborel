@@ -505,7 +505,7 @@ pub enum TableReference {
     /// \[EXTENSION\] [ISO/IEC 9075-2:2023 §7.6] A GRAPH_TABLE and its
     /// correlation name, if written.
     Graph(Box<super::GraphTable>),
-    /// \[EXTENSION\] HYBRID_SEARCH (the vector design document §11.2).
+    /// \[EXTENSION\] HYBRID_SEARCH (vector_standard §11.2).
     Hybrid(Box<super::HybridSearch>),
     /// \[EXTENSION\] A GQL_TABLE and its correlation name, if written
     /// [GS §9].

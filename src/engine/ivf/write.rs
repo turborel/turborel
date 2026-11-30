@@ -1,5 +1,5 @@
 //! \[DESIGN\] IVF changes, written through to pages (RULES.md D98). The
-//! vector design document's R14.5 says "IVF assigns to nearest centroid".
+//! vector_standard's R14.5 says "IVF assigns to nearest centroid".
 //! An insert of an entry held counts it once more in place. Else it is
 //! appended to the list of the centroid nearest its stored vector. A
 //! remove counts it once less, and a count of none is a tombstone. Each

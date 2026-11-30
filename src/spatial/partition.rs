@@ -1,5 +1,5 @@
 //! \[DESIGN\] R* subtree selection and split distributions (Beckmann et al.,
-//! SIGMOD 1990, sections 4.1 and 4.2). All costs use one coordinate scale
+//! SIGMOD 1990). All costs use one coordinate scale
 //! per decision, so finite input near f64's extremes cannot make infinity
 //! minus infinity choose a branch. Scaling affects quality at underflow. It
 //! never changes the bounds retained in the tree or the rows a search

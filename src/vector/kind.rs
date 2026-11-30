@@ -2,8 +2,8 @@
 //! value's bytes are its canonical image (`vector.rs`), so the contract's
 //! comparison and buckets are of those bytes, and equal vectors are
 //! equal bytes, the bit-identical equality of VECTOR_EQUALS (R3.12). The
-//! binder, not this type, refuses the ordering comparisons the design
-//! document forbids (R3.11).
+//! binder, not this type, refuses the ordering comparisons vector_standard
+//! forbids (R3.11).
 //!
 //! A character string is stored in a VECTOR by store assignment (R5.1).
 //! It is read as a text form against the target's dimension count, format

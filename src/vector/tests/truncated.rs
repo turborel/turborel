@@ -16,7 +16,7 @@ fn images() -> Vec<Vec<u8>> {
     all
 }
 
-/// Verifies: [DESIGN] the VECTOR image (design document §4) and R-ERR-2.
+/// Verifies: [DESIGN] the VECTOR image (vector_standard §4) and R-ERR-2.
 /// A dense and a sparse image of every element reads back canonical. Cut
 /// at any byte, or followed by one, it is refused with SQLCODE -916.
 #[test]

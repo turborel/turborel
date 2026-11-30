@@ -2,7 +2,7 @@
 //! greedy descent goes through the upper layers to layer 0. Then a
 //! best-first search keeps the ef nearest. Tombstones and rows a filter
 //! refuses are still waypoints, never results. So a selective filter
-//! widens the search instead of ending it early (vector design document
+//! widens the search instead of ending it early (vector_standard
 //! R9.3). A range search expands the frontier until it passes the radius
 //! (R9.1).
 //!

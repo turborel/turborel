@@ -110,12 +110,13 @@ pub trait Standby: Send + Sync {
     /// SQLCODE -910 if a lock is poisoned.
     fn depose(&self) -> Result<()>;
     /// Opens it again in place, deposed or following, from its files. Its
-    /// state is recovered from its last checkpoint alone, as the records of
-    /// its replica's log after it may not be committed. It then follows,
-    /// the same handle, its jobs, settings and sinks kept, and sessions
-    /// begun before refused (`Database::open_following`). Returns through
-    /// where it holds the log. The records after, once committed, are given
-    /// it again.
+    /// state is recovered from its last checkpoint, and then the records
+    /// after it are followed through the position its log tells it the
+    /// group committed (`Log::committed`), a transaction still open there
+    /// held (RULES.md D1413). It then follows, the same handle, its jobs,
+    /// settings and sinks kept, and sessions begun before refused
+    /// (`Database::open_following`). Returns through where it holds the log.
+    /// The records after, once committed, are given it again.
     ///
     /// # Errors
     ///

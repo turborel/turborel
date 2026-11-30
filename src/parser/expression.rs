@@ -467,7 +467,7 @@ impl Parser {
     /// and the `<match value>`, a `<character value expression>`.
     fn like(&mut self, mut values: RowValue, not: bool) -> Result<Predicate> {
         let (Some(value), None) = (values.pop(), values.pop()) else {
-            return Err(self.syntax("[ISO/IEC 9075:1992 §8.5 F] the <match value> of LIKE is one value, not a row"));
+            return Err(self.syntax("[ISO/IEC 9075:1992 §8.5 Format] the <match value> of LIKE is one value, not a row"));
         };
         let pattern = Box::new(self.common_value_expression()?);
         let escape = if self.accept_kw(kw::ESCAPE) { Some(Box::new(self.common_value_expression()?)) } else { None };

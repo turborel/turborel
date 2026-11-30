@@ -526,7 +526,7 @@ pub enum IndexStatement {
         options: Vec<TableOptionValue>,
     },
     /// \[EXTENSION\] `ALTER INDEX <index name> <alter index maintenance>`
-    /// (the vector design document §10.6, `parser/ddl/vector_index.rs`).
+    /// (vector_standard §10.6, `parser/ddl/vector_index.rs`).
     Maintain {
         /// The `<index name>`, and where it begins.
         name: (String, usize),
@@ -535,7 +535,7 @@ pub enum IndexStatement {
     },
 }
 
-/// \[EXTENSION\] `<alter index maintenance>` (the vector design document
+/// \[EXTENSION\] `<alter index maintenance>` (vector_standard
 /// §10.6).
 #[derive(Debug, Clone)]
 pub enum IndexMaintenance {

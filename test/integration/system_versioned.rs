@@ -39,7 +39,7 @@ fn a_row_written_is_stamped_15_11() {
     assert_eq!(query(&s, "SELECT ID FROM ACCOUNTS"), Vec::<String>::new());
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §4.44, §15.14 GR10a iii 1 B]
+/// Verifies: [ISO/IEC 9075-2:2023 §4.43.3, §15.14 GR10a iii 1 B]
 /// Each change of one transaction is stamped with its one transaction
 /// timestamp. A row it inserted and then updated is changed in place, and
 /// keeps its start, as the rows it inserted alike.

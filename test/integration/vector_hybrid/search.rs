@@ -1,4 +1,4 @@
-//! HYBRID_SEARCH (the vector design document §11.2, §11.3). Each list read
+//! HYBRID_SEARCH (vector_standard §11.2, §11.3). Each list read
 //! through its part of the hybrid index, fused by RRF or by weighted
 //! scores normalized min-max, weighted, of RRF_K; its columns, its forms,
 //! its dynamic parameters and what it refuses.

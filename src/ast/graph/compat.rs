@@ -6,7 +6,7 @@
 //! and the binder only names each variable's graph and labels.
 
 use super::PathPattern;
-use crate::ast::{TableName, ValueExpression};
+use crate::ast::{Subquery, TableName, ValueExpression};
 
 /// \[EXTENSION\] [GS §10.1] MATCH ( `<graph search pattern>` ) in a
 /// WHERE clause. It holds its path patterns in GPML, each variable named as
@@ -27,6 +27,16 @@ pub struct MatchClause {
     pub measures: Vec<GraphMeasure>,
     /// Where MATCH is written.
     pub at: usize,
+}
+
+impl MatchClause {
+    /// Calls `f` with each subquery of its aggregates' values, not those
+    /// nested in them. Its path patterns hold no condition and no value.
+    pub fn for_each_subquery<'a>(&'a self, f: &mut dyn FnMut(&'a Subquery)) {
+        for m in &self.measures {
+            m.value.for_each_subquery(f);
+        }
+    }
 }
 
 /// \[EXTENSION\] [GS §10.1] A table of the FROM clause written FOR PATH,

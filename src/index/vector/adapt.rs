@@ -1,6 +1,6 @@
 //! \[EXTENSION\] The database's metrics and quantizers (`vector/metric.rs`,
-//! `vector/quantizer.rs`, the extension points of the vector design
-//! document §6.2, §7.2, §8) adapted to the small traits the engines
+//! `vector/quantizer.rs`, the extension points of vector_standard
+//! §6.2, §7.2, §8) adapted to the small traits the engines
 //! compute with, which know no registry. They are a distance over two
 //! `f32` slices, DiskANN's `Quantizer`, `Codes` and `CodeTable`, and
 //! HNSW's and IVF's `Quantizer` and `Codec`.

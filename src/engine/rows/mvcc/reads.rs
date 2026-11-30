@@ -8,7 +8,7 @@
 //! (RULES.md D448). A write conflicts with a read only if the columns it
 //! changed meet them. A read that consumed no changed column read the same
 //! values from both versions, so there is no dependency to order (Adya
-//! 1999, §3). An insertion or a deletion changes every column. A read that
+//! 1999, chapter 3). An insertion or a deletion changes every column. A read that
 //! cannot say which columns it consumed read every column.
 
 use std::cmp::Ordering;

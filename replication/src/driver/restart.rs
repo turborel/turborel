@@ -85,7 +85,7 @@ impl Core {
         self.own = BTreeMap::new();
         self.doubted = BTreeMap::new();
         self.pending.clear();
-        self.pending.push_back(Effect::Stop);
+        self.pending.push_back(Effect::Restart);
         self.assigned = None;
         self.fetching = None;
         self.source = None;

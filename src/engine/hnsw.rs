@@ -1,7 +1,7 @@
 //! \[DESIGN\] HNSW, Hierarchical Navigable Small World graphs (Malkov and
 //! Yashunin, "Efficient and robust approximate nearest neighbor search
 //! using Hierarchical Navigable Small World graphs", IEEE TPAMI 2020). It
-//! is the vector design document's HNSW index (§10.1), which its DDL names
+//! is vector_standard's HNSW index (§10.1), which its DDL names
 //! INMEMORY NEIGHBOR GRAPH (§10.2), with the parameters of §10.4 and RULES.md
 //! D97. The graph lives in memory reserved of the database's budget
 //! (RULES.md D38, the document's R10.7). It is kept in pages, so it

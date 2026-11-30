@@ -32,7 +32,9 @@
 //! order, and transaction ids from another (`txn/clock.rs`). A transaction reads as of its snapshot, the
 //! highest timestamp below which every commit has finished and is durable. So a commit not yet in every
 //! engine never shows mid-transaction. The oldest open snapshot is the horizon. Versions no snapshot at or
-//! after it can read are removed (`TableStorage::gc`) when a transaction ends.
+//! after it can read are removed (`TableStorage::gc`). A transaction's end collects a table it joined only once
+//! the table's batch is long due. The maintenance job's pass, a served session after its reply, a checkpoint and
+//! a close collect too (RULES.md D920, D925).
 //!
 //! The participants of a transaction are the tables whose engine it has begun. It begins one on its first
 //! write to an `Undo::Native` or `Concurrency::Engine` engine, and on its first read from a
@@ -164,8 +166,9 @@ pub enum LockWait {
 /// strengthened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum LockMode {
-    /// Held by readers, and by writers of a table whose engine isolates
-    /// transactions itself; any number of transactions may hold it together.
+    /// Held by readers of a table whose engine leaves isolation to the
+    /// coordinator, and by writers of a table whose engine isolates
+    /// transactions itself. Any number of transactions may hold it together.
     Shared,
     /// \[DESIGN\] Held by a read that intends to write what it reads. A
     /// searched UPDATE or DELETE takes it on its table, and so does an

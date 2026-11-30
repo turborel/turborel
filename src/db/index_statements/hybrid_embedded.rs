@@ -1,7 +1,7 @@
 //! \[EXTENSION\] A hybrid index that embeds its text itself, of the vector
-//! design document §11.1. It is made by CREATE HYBRID VECTOR INDEX `i` ON
-//! `t` (`text`) with a MODEL, and a CHUNKER and a MODE if any. The design
-//! document says "The index stores: a full-text index on body, the chunks,
+//! vector_standard §11.1. It is made by CREATE HYBRID VECTOR INDEX `i` ON
+//! `t` (`text`) with a MODEL, and a CHUNKER and a MODE if any. vector_standard
+//! says "The index stores: a full-text index on body, the chunks,
 //! their embeddings and an ANN index over the embeddings". They are kept
 //! as the text changes, synchronously or after commit (R12.6).
 //!

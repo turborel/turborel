@@ -1,4 +1,4 @@
-//! \[EXTENSION\] PQ, product quantization (design document §7.2; Jégou,
+//! \[EXTENSION\] PQ, product quantization (vector_standard §7.2; Jégou,
 //! Douze and Schmid, "Product quantization for nearest neighbor search",
 //! IEEE TPAMI 2011). The dimensions are split into `m` consecutive
 //! subspaces. Each is coded by the nearest of up to 256 centroids that
@@ -21,7 +21,7 @@ const CENTROIDS: usize = 256;
 /// k-means rounds at most, as past a dozen or so assignments rarely move.
 const ROUNDS: usize = 16;
 /// Dimensions a code byte stands for by default, as PQ_BYTES = dim / 4
-/// (design document §10.4).
+/// (vector_standard §10.4).
 const DIMS_PER_BYTE: u32 = 4;
 /// The bytes of a codebook's header. They hold the version, the dimension
 /// count, the subspace count and the centroids in each.

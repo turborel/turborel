@@ -185,12 +185,12 @@ pub struct SqlRoutineDesc {
     /// has.
     pub ptf: Option<Box<PtfDesc>>,
     /// \[EXTENSION\] Of a distance function of VECTOR, what it declares
-    /// more (design document §8, RULES.md D93).
+    /// more (vector_standard §8, RULES.md D93).
     pub distance: Option<Box<DistanceDesc>>,
 }
 
 /// \[EXTENSION\] What CREATE VECTOR DISTANCE FUNCTION declares of a
-/// function beyond its routine (design document §8, RULES.md D93). These
+/// function beyond its routine (vector_standard §8, RULES.md D93). These
 /// are its PROPERTIES, its VALID FORMATS, and its body's expression over
 /// its two parameters, which a metric of it evaluates.
 #[derive(Debug, Clone, PartialEq, Eq)]

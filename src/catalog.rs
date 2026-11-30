@@ -586,7 +586,7 @@ pub fn owner_of<'a>(catalog: &'a dyn Catalog, schema: &'a str) -> &'a str {
     if let Some(owner) = catalog.schema_owner(schema) {
         return owner;
     }
-    // [ISO/IEC 9075-4:2006 draft §12.8 GR3b] A module's declared tables'
+    // [ISO/IEC 9075-4:2006 draft §12.8 GR2b] A module's declared tables'
     // owner is its schema's.
     module_of_schema(schema).and_then(|module| catalog.schema_owner(&module.auth)).unwrap_or(schema)
 }

@@ -2,7 +2,7 @@
 //! database is given the type and its functions as it is made. Distance
 //! metrics (`VectorMetric`) and quantizers (`Quantizer`) are built in and
 //! registered (`Database::register_metric`, `register_quantizer`).
-//! VECTOR_DISTANCE names a metric (design document §6.1 R6.2). A vector
+//! VECTOR_DISTANCE names a metric (vector_standard §6.1 R6.2). A vector
 //! index names a metric and a quantizer (§10.2), and names a distance
 //! function of a schema as `DISTANCE schema.udf_name`.
 //!
@@ -137,7 +137,7 @@ impl SharedVectors {
 /// values grouped, as keys are [ISO/IEC 9075-2:2023 §9.12 SR3]. For an XML
 /// method it is one XML column (RULES.md D106). \[EXTENSION\] They are no
 /// vectors if `m` keys by value, by `=` or an order, because a vector has
-/// neither (design document §17, RULES.md D93). A method of its own
+/// neither (vector_standard §17, RULES.md D93). A method of its own
 /// search, such as a vector index, keys them.
 ///
 /// # Errors
@@ -154,7 +154,7 @@ pub(super) fn keyed_by<'a>(m: &dyn IndexMethod, keyed: impl Iterator<Item = &'a 
 }
 
 /// \[EXTENSION\] Checks that the routine `desc`, if a distance function of
-/// SQL (design document §8), is one. Its body binds over its two vectors to
+/// SQL (vector_standard §8), is one. Its body binds over its two vectors to
 /// a number. Its name is no metric's built in or registered, which
 /// VECTOR_DISTANCE would otherwise name in its place.
 ///
@@ -185,7 +185,7 @@ fn upper_identifier(name: &str) -> bool {
 /// Whether `name` may name a metric. It is a regular identifier in upper
 /// case, or two joined by a period. The two are a distance function's
 /// schema and its own name, as `DISTANCE schema.udf_name` writes it
-/// (design document §10.2).
+/// (vector_standard §10.2).
 fn metric_name(name: &str) -> bool {
     match name.split_once('.') {
         Some((schema, own)) => upper_identifier(schema) && upper_identifier(own),
@@ -213,7 +213,7 @@ impl State {
 
 impl Database {
     /// \[EXTENSION\] Registers a distance metric, which VECTOR_DISTANCE
-    /// and a vector index then name (design document §6.1 R6.2, §10.2,
+    /// and a vector index then name (vector_standard §6.1 R6.2, §10.2,
     /// RULES.md D93). Its name is a regular identifier in upper case, or a
     /// distance function's, a schema's name and its own joined by a
     /// period, which an index names by `DISTANCE schema.udf_name`. Its
@@ -236,7 +236,7 @@ impl Database {
     }
 
     /// \[EXTENSION\] Registers a quantizer, which a vector index then names
-    /// to compress its vectors (design document §7.2, RULES.md D93). Its
+    /// to compress its vectors (vector_standard §7.2, RULES.md D93). Its
     /// contract is `Quantizer`'s.
     ///
     /// # Errors

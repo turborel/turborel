@@ -1,5 +1,5 @@
-//! \[EXTENSION\] The table function HYBRID_SEARCH (the vector design
-//! document §11.2), as read. The binder makes it the query it stands for
+//! \[EXTENSION\] The table function HYBRID_SEARCH (vector_standard
+//! §11.2), as read. The binder makes it the query it stands for
 //! (`binder/hybrid_search.rs`), as it needs the index it names.
 
 use std::collections::HashSet;

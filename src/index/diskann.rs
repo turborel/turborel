@@ -1,7 +1,7 @@
 //! \[EXTENSION\] The DiskANN index method, "diskann". It is an approximate
 //! nearest-neighbour index of one fixed-dimension vector column, over the
 //! engine in `engine/diskann.rs` [DiskANN, NeurIPS 2019], the vector
-//! design document's DISK NEIGHBOR GRAPH (§10.1, §10.2). Its options are
+//! vector_standard's DISK NEIGHBOR GRAPH (§10.1, §10.2). Its options are
 //! in `options.rs`. What it shares with the other vector methods is in
 //! `vector.rs`.
 //!

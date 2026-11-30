@@ -142,7 +142,7 @@ pub struct JobInfo {
 /// asks for one of its jobs. The buffer pool asks so for the read-ahead
 /// job (`disk/buffer/ahead.rs`), and a plug-in's threads for its job
 /// (`Database::job_asker`), as a transport does as frames arrive (RULES.md
-/// D57). It holds the database weakly, so it never keeps it open, and it
+/// D55). It holds the database weakly, so it never keeps it open, and it
 /// asks for nothing once the database is gone.
 ///
 /// \[DESIGN\] It holds the database inside a closure, seen as a trait

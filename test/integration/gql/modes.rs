@@ -113,3 +113,17 @@ fn information_schema_and_drop_20() {
     let (code, _) = failed(&s, "SELECT * FROM \"NET$PERSON\"");
     assert!(code < 0);
 }
+
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.2 SR3] DROP SCHEMA
+/// RESTRICT refuses a schema that holds a graph type, and keeps it.
+/// CASCADE drops it.
+#[test]
+fn drop_schema_restrict_keeps_a_graph_type() {
+    let (_db, s) = session();
+    s.run(SOCIAL).unwrap();
+    let (code, msg) = failed(&s, "DROP SCHEMA A RESTRICT");
+    assert_eq!(code, -103, "{msg}");
+    assert!(msg.contains("SOCIAL"), "{msg}");
+    s.run("CREATE GRAPH NET TYPED SOCIAL").unwrap();
+    s.run("DROP SCHEMA A CASCADE").unwrap();
+}

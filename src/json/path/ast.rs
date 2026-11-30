@@ -1,5 +1,5 @@
 //! The syntax tree of an SQL/JSON path expression [ISO/IEC 9075-2:2023
-//! §9.46 F]. It holds the mode, the `<JSON path wff>`s and the `<JSON path
+//! §9.46 Format]. It holds the mode, the `<JSON path wff>`s and the `<JSON path
 //! predicate>`s of filters, as parsed.
 //!
 //! A production that only names another (`<JSON path wff>` is a `<JSON

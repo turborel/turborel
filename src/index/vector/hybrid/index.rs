@@ -1,6 +1,6 @@
 //! \[EXTENSION\] An index of the hybrid method, a full-text part of its
-//! first column and a vector part of its second (the vector design
-//! document §11.1).
+//! first column and a vector part of its second (vector_standard
+//! §11.1).
 //!
 //! Its key is the two columns, and it holds keys with a null
 //! (`IndexDesc::nulls`). Each part holds its own column's value, a null

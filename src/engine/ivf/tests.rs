@@ -45,7 +45,7 @@ fn probing(ivf: &Ivf, probes: Option<usize>) -> impl Fn(&[f32]) -> Vec<(f32, u64
 }
 
 /// Verifies: [EXTENSION] an index too small to train is one list,
-/// searched exactly (vector design document R10.5). Its recall@10 is 1.
+/// searched exactly (vector_standard R10.5). Its recall@10 is 1.
 #[test]
 fn ivf_untrained_is_exact() {
     let dims = 8;
@@ -272,7 +272,7 @@ fn ivf_load_trains_at_once() {
     assert!(mean_recall(&probing(&ivf, None), &flat, dims, &|_| true) >= 0.9_f64);
 }
 
-/// Verifies: [EXTENSION] (vector design document R10.10) a trained index is
+/// Verifies: [EXTENSION] (vector_standard R10.10) a trained index is
 /// due maintenance once its tombstones exceed 20% of its entries, not when
 /// they reach it. It is a regression test. Before the fix one tombstone in
 /// five made it due.
@@ -390,7 +390,7 @@ fn ivf_entries_gives_each_live_entry() {
     assert_eq!(after, rows);
 }
 
-/// Verifies: [DESIGN] (D29) an entry removed is a tombstone that a new
+/// Verifies: [DESIGN] (D95) an entry removed is a tombstone that a new
 /// insert of it brings back to life, counted live again; a remove or a
 /// lookup of a vector of other dimensions finds nothing and changes
 /// nothing.

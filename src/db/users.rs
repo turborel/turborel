@@ -310,7 +310,9 @@ impl Database {
         st.tx.taking_changes()?;
         let record = Record { tx: crate::txn::NO_TRANSACTION, change: Change::Reconfiguration { members: members.to_owned() } }.encode();
         let lsn = log.reconfigure(&record, &parsed)?;
-        st.tx.sync(&*log, lsn)?;
+        // Committed, the record ends the epoch and the database is deposed,
+        // maybe before this sync begins (RULES.md D57).
+        st.tx.sync_appended(&*log, lsn)?;
         self.emit(&Event::Reconfigured { members: members.to_owned() });
         Ok(())
     }

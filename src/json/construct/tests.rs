@@ -116,7 +116,7 @@ fn a_name_is_a_character_string() {
     for value in [Value::Bool(true), Value::Lob(Lob::of_octets(b"a")), Value::Exact(Decimal::new(1_i128, 0_u32))] {
         let wrong = key(&value).unwrap_err();
         assert_eq!(wrong.sqlcode(), -103_i32, "{value:?}");
-        assert_eq!(wrong.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §6.34 F"));
+        assert_eq!(wrong.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §6.34 Format"));
     }
     let long = Value::Lob(Lob::of_text(&"a".repeat(CHUNK_OCTETS.saturating_add(1))));
     assert_eq!(key(&long).unwrap_err().sqlcode(), -900_i32);

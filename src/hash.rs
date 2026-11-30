@@ -7,9 +7,10 @@
 //! checksummed on one machine verifies on any other.
 //!
 //! xxHash's XXH3 and XXH64 are built in (`hash/xxhash.rs`, RULES.md D460).
-//! They serve checksums, hash tables, filters, partitions, sketches and
-//! digests, and XXH3-64 is the default checksum. The CRC family is built in
-//! for checksums (`hash/crc.rs`). The cryptographic functions SHA-256,
+//! They serve hash tables, filters, partitions, sketches and digests. The
+//! hash functions every database has are XXH3-64, the default checksum,
+//! XXH3-128 and the CRC family (`hash/crc.rs`), as `builtin` registers
+//! them. XXH64 is no `HashFunction` of them. The cryptographic functions SHA-256,
 //! SHA-512 and HMAC-SHA-256 are plug-ins on a vetted crate
 //! (`turborel-aes`, RULES.md D26).
 

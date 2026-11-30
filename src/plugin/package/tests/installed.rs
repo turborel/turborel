@@ -99,7 +99,7 @@ fn an_unreadable_digests_file_is_an_io_error() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-/// Verifies: [EXTENSION] design document §13.4. A file of an installed
+/// Verifies: [EXTENSION] RULES.md D173. A file of an installed
 /// package that is there and cannot be read, here a directory in its
 /// place, is refused as an I/O error (SQLCODE -915). The digests file's is
 /// not taken for no package installed, which would pass it, and a file it

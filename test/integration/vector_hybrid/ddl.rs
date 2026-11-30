@@ -1,4 +1,4 @@
-//! CREATE HYBRID VECTOR INDEX (the vector design document §11.1),
+//! CREATE HYBRID VECTOR INDEX (vector_standard §11.1),
 //! desugared to an index of the method `hybrid` and its options, read back
 //! from INFORMATION_SCHEMA; what it refuses; and the index kept as rows
 //! change, on files too.

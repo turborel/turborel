@@ -72,7 +72,8 @@ fn both(s: &Session, sql: &str, limit: Option<usize>) -> (Vec<String>, Option<Ve
     let range = RangeRead::of(&plan, &st);
     let runner = Runner::new(&st, NO_TRANSACTION);
     let at = At { st: &st, tx: NO_TRANSACTION, values: &[], subqueries: &runner };
-    let direct = range.map(|range| shown(range.rows(&at, limit).map(|rows| rows.expect("read direct"))));
+    let unread = || panic!("{sql} read nothing direct: {plan:?}");
+    let direct = range.map(|range| shown(range.rows(&at, limit).map(|rows| rows.unwrap_or_else(unread))));
     let rows = execute(plan, &st, NO_TRANSACTION);
     let through = match limit {
         Some(n) => rows.take(n).collect::<Result<Vec<Row>>>(),
@@ -244,33 +245,52 @@ fn a_join_by_a_whole_unique_key_is_read_as_its_plan_reads() {
 /// column of an index that is not unique pairs a left row with each row
 /// of its key, so it is no direct read, which stops at a key's first
 /// row, and is the executor's. The same join by a unique index of the
-/// same column is one.
+/// same column is one. That holds before the joined tables' statistics
+/// are gathered and after. The jobs run only when asked, so the planner
+/// sees the one or the other and never a background pass between them.
 #[test]
 fn a_join_by_a_whole_key_not_unique_pairs_every_row_of_the_key() {
-    let (_db, a) = filled();
+    let (db, a) = filled();
+    db.set_job_policy(JobPolicy::Manual).unwrap();
+    db.maintain().unwrap();
     a.run("CREATE TABLE M (A INTEGER NOT NULL, B INTEGER NOT NULL)").unwrap();
     let rows: Vec<String> = (0..=1800_i64).map(|b| format!("({}, {b})", b % 600)).collect();
     a.run(&format!("INSERT INTO M VALUES {}", rows.join(", "))).unwrap();
     a.commit().unwrap();
     a.run("CREATE INDEX M_A ON M (A)").unwrap();
     a.commit().unwrap();
-    let sql = "SELECT T.K, M.B FROM T, M WHERE T.W = 1 AND T.D = 3 AND T.K < 5 AND M.A = T.K";
-    let (st, plan) = planned(&a, sql);
+    a.run("CREATE TABLE M1 (A INTEGER NOT NULL UNIQUE, B INTEGER NOT NULL)").unwrap();
+    a.run("INSERT INTO M1 SELECT A, B FROM M WHERE B < 600").unwrap();
+    a.commit().unwrap();
+    pairs_by_key(&a);
+    db.maintain().unwrap();
+    for table in ["A.T", "A.P", "A.M", "A.M1"] {
+        db.analyze(table).unwrap();
+    }
+    pairs_by_key(&a);
+}
+
+/// Checks that T's range joined to M by M_A is the executor's, of three
+/// rows of each of four keys, and joined to M1 by its unique index is
+/// read direct. The key is T.N, so no range of it is carried to M or M1
+/// and a hash join of their ranges is never the cheaper plan.
+fn pairs_by_key(a: &Session) {
+    let sql = "SELECT T.K, M.B FROM T, M WHERE T.W = 1 AND T.D = 3 AND T.K < 5 AND M.A = T.N";
+    let (st, plan) = planned(a, sql);
     let mut join = &plan;
     while let Plan::Project { input, .. } | Plan::Filter { input, .. } = join {
         join = input;
     }
     let Plan::IndexJoin { index, .. } = join else { panic!("an index join: {plan:?}") };
     assert_eq!(&**index, "M_A");
-    let (through, direct) = both(&a, sql, None);
+    let (through, direct) = both(a, sql, None);
     assert_eq!(through.len(), 12, "three rows of each of four keys: {through:?}");
     assert_eq!(direct, None, "no direct read: {plan:?}");
     assert!(RangeRead::of(&plan, &st).is_none());
-    a.run("CREATE TABLE M1 (A INTEGER NOT NULL UNIQUE, B INTEGER NOT NULL)").unwrap();
-    a.run("INSERT INTO M1 SELECT A, B FROM M WHERE B < 600").unwrap();
-    a.commit().unwrap();
-    let (by_executor, by_unique) = both(&a, &sql.replace("M.", "M1.").replace(", M ", ", M1 "), None);
-    assert_eq!((by_unique.expect("read direct"), by_executor.len()), (by_executor.clone(), 4));
+    let unique = sql.replace("M.", "M1.").replace(", M ", ", M1 ");
+    let (by_executor, by_unique) = both(a, &unique, None);
+    let by_unique = by_unique.unwrap_or_else(|| panic!("{unique} is read direct: {:?}", planned(a, &unique).1));
+    assert_eq!((by_unique, by_executor.len()), (by_executor.clone(), 4));
 }
 
 /// Verifies: [DESIGN] RULES.md D932. A left row with a null for a column

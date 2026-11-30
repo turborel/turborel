@@ -1,7 +1,7 @@
 //! \[EXTENSION\] The IVF index method, "ivf". It is an approximate
 //! nearest-neighbour index of one fixed-dimension vector column, its
 //! vectors in lists by their nearest k-means centroid, over the engine in
-//! `engine/ivf.rs` (the vector design document's NEIGHBOR PARTITIONS,
+//! `engine/ivf.rs` (vector_standard's NEIGHBOR PARTITIONS,
 //! §10.1, §10.4). Its options are in `options.rs`. What it shares with
 //! the other vector methods is in `vector.rs`.
 //!

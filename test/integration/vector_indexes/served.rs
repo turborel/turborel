@@ -1,5 +1,5 @@
 //! The built-in vector distances answered by the vector index methods
-//! (the vector design document §9, §10, R13.1; RULES.md D94, D93).
+//! (vector_standard §9, §10, R13.1; RULES.md D94, D93).
 //! VECTOR_DISTANCE in both orders and of a parameter, VECTOR_SEARCH, a
 //! range, the accuracy report, each index's TARGET_ACCURACY, a column
 //! declared NORMALIZED, and a registered metric named `schema.name`.

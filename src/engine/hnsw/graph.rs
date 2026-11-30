@@ -1,4 +1,4 @@
-//! \[DESIGN\] The INMEMORY NEIGHBOR GRAPH of the vector design document
+//! \[DESIGN\] The INMEMORY NEIGHBOR GRAPH of vector_standard
 //! (§10.1, §10.2). HNSW's layers (Malkov and Yashunin, §4) are held as
 //! flat arrays, and a node is a dense `u32`. Layer 0's lists sit in one
 //! array of fixed slots, each M0 ids and a degree, so a hop reads one

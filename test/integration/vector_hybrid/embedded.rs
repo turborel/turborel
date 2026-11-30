@@ -1,5 +1,5 @@
 //! A hybrid index that embeds its text itself, by a MODEL and a CHUNKER
-//! (the vector design document §11.1, §12). Its chunks, their embeddings
+//! (vector_standard §11.1, §12). Its chunks, their embeddings
 //! and the index kept as the text changes, HYBRID_SEARCH giving each
 //! document once, at its best chunk; DROP INDEX taking all with it.
 

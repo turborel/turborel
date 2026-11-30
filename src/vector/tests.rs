@@ -37,7 +37,7 @@ pub(super) fn typed_of(params: &[u32]) -> DataType {
 
 use crate::value::types::ExtensionType;
 
-/// Verifies: [EXTENSION] the design document's §3.2 formats, with codes 1
+/// Verifies: [EXTENSION] vector_standard's §3.2 formats, with codes 1
 /// to 5, bits per element, packed sizes (§4.1 `12 + ceil(dim * bits / 8)`),
 /// names in any case, and R6.9's wider format.
 #[test]

@@ -166,7 +166,7 @@ fn for_portion_of_is_refused_against_its_rules_14_14() {
     committed_each(&s, &["DELETE FROM PRICES FOR PORTION OF VALID FROM CURRENT_DATE - INTERVAL '1' DAY TO CURRENT_DATE"]);
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §14.14 SR7a; DESIGN]
+/// Verifies: [ISO/IEC 9075-2:2023 §14.14 SR7a] [DESIGN]
 /// A `?` point in time is of the period's type, and the statement may be
 /// prepared and executed again with other points.
 #[test]

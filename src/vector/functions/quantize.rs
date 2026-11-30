@@ -1,4 +1,4 @@
-//! \[EXTENSION\] Value-level quantization (design document §7.1), the one
+//! \[EXTENSION\] Value-level quantization (vector_standard §7.1), the one
 //! way into and out of BINARY (R5.5).
 //! * `VECTOR_QUANTIZE(v, 'INT8' [, scale, zero_point])` makes each element
 //!   `round(x / scale) + zero_point`, clamped to -128 to 127. Without a
