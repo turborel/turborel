@@ -46,7 +46,9 @@ syntax error, and a limit the standard does not set fails as the
 implementation's (D18). A syntax error names the tokens it found (D24).
 The depth of the tree is bounded, so every later walk of it stays within
 the stack (R-CF-6), and the parser checks it, since it alone sees the
-tree grow.
+tree grow. A view or a routine body is text of its own, bound within the
+statement that names it, so the binder counts how many it is within and
+bounds that too, views and routine bodies together (D1473).
 
 No hint chooses a join order or an access path of an SQL query. A
 comment of hints at the head of a statement carries one hint, a wait for
@@ -390,8 +392,8 @@ few executions and then not at all.
   to D314, D316, D318, D340, D351, D358, D370, D371, D373 to D375, D377,
   D381, D382, D384, D385, D386, D404, D473, D540 to D542, D550, D580,
   D640, D641, D651, D665, D666, D675, D752, D790, D1086, D1089, D1092,
-  D1093, D1112, D1158, D1181, D1201, D1241, D1305 and D1306, and the
-  rules R-CF-6 and R-ERR-4.
+  D1093, D1112, D1158, D1181, D1201, D1241, D1305, D1306 and D1473, and
+  the rules R-CF-6 and R-ERR-4.
 - The contracts `Rule`, `TableStorage`, `Statistics`, `Index`,
   `IndexMethod` and `Catalog`.
 - The modules `src/lexer`, `src/parser`, `src/ast`, `src/binder`,

@@ -950,6 +950,8 @@ as the core of its verification approach (§8).
 | D1465 | A read that needs no rows is told to its table's engine by `read_by_conjunction`, never by a scan begun and dropped |
 | D1470 | Text cast to an exact type is read exactly, and one of more whole digits than 38 is out of range, never read through the nearest double |
 | D1471 | A wait a signal interrupts is made again with the time left of its limit, measured from a monotonic clock as it began |
+| D1472 | Every thread Turborel makes has one stack, STACK_BYTES, set where threads are made, of twice the most the deepest statements were measured to need |
+| D1473 | Views and routine bodies nest at most 64 deep, counted together, and WKT's parentheses are bounded as they are read |
 
 ### The project
 
@@ -30955,6 +30957,84 @@ waits already count from a deadline or wait without a limit.
 The unit tests make each interruption with a stream or a call of their
 own and each wait's time with a clock of their own. No signal is sent
 and no clock read.
+
+#### D1472. Every thread Turborel makes has one stack, STACK_BYTES, set where threads are made, of twice the most the deepest statements were measured to need
+
+A statement is bound, planned and run by recursion over its tree, and
+each recursion is bounded by a limit (R-CF-6). So a statement needs at
+most the stack its deepest form needs. Threads took the size their maker
+gave by default. That is 2 MiB for a thread of the standard library,
+which RUST_MIN_STACK changes, 2 MiB for tokio's, and the system's own
+for the main thread. So whether the deepest statement fit depended on
+the thread it ran on and on the environment. A change once made the
+deepest chain of joins need more than half the default stack, which a
+test caught and 88aea703 took back.
+
+Now one constant, `threads::STACK_BYTES`, gives every thread its stack.
+`threads::builder` makes a named thread of that stack, and every thread
+of the database, the server, the command-line client and the plug-in SDK
+begins from it, the scoped ones too. The server's runtime gives it to
+its I/O threads and its blocking threads, where statements run
+(`thread_stack_size`). The xtask check of R-SAFE-5 counts the builder as
+a place that makes threads. A program's main thread is the system's,
+and runs no statement of a connection.
+
+The size is derived from a measurement. The support crate's `stack`
+module holds the deepest statements the limits allow (D1473). They are
+each statement shape at the parser's limit of nesting, the deepest chain
+of joins, triggers and procedures nested past their limit, views on
+views and functions in functions to the limit of expansion with the
+deepest text each holds, and the deepest JSON, XML, regular expression
+and WKT the readers take. A recursive query is a loop, and is there to
+show it. The `stack_need` program finds by halving the least stack each
+needs, each try a process of its own, built as the tests are and as a
+release is. It was run on a hosted runner of Linux, macOS and Windows.
+STACK_BYTES is a power of two at least twice the most of those, so a
+build of other frames or a platform's larger ones has room. The
+server's test `stack` runs every case on a blocking thread of the
+runtime and on a thread of the builder. A plug-in plan form nested to
+its limit is read and taken back on a thread of that stack in its unit
+tests.
+
+The size is no setting. It is fixed by the limits, which are fixed too,
+and a smaller one would let a valid statement overflow. A stack is
+reserved address space, of which a thread touches only what it uses.
+
+#### D1473. Views and routine bodies nest at most 64 deep, counted together, and WKT's parentheses are bounded as they are read
+
+The parser bounds the nesting of a statement's text (R-CF-6). But a view
+named in a query is expanded where it is named, its own text bound by a
+recursion within the query's, and so is the body of an SQL-invoked
+routine where it is invoked. A view's text and a routine's are each
+bound afresh. The chain of routine bodies was bounded by 64, and began
+again within each view, and views were not bounded at all. So a chain
+of views, or of views and functions in turn, bound by a recursion as
+deep as its definitions went, and a long enough chain overflowed the
+stack.
+
+Now a binder's context counts the views and routine bodies it is bound
+within (`Context::expanded`). Each view expanded and each routine body
+bound adds one, and past `binder::MAX_EXPANDED`, 64, the statement is
+refused with SQLCODE -900, SQLSTATE 0A000. The count is a byte, which
+keeps a context as small as it was. The limit is the parser's, one level
+of definitions for each level of text, so the deepest statement is
+bounded by the product, and D1472 measures it. CREATE VIEW binds its
+query within the view itself, as it is read, so a view that could not be
+read is not defined, and CREATE FUNCTION and CREATE PROCEDURE bind a body
+within its routine already.
+
+The WKT reader recursed over the parentheses of its text before the
+geometry's nesting limit of 16 was checked, so text nested 200,000 deep
+overflowed the stack. Its lexer now counts the open parentheses and
+refuses more than 128, SQLCODE -900. A level of a value opens at most
+five lists, a solid's shells, surfaces, polygons, curves and points, so
+eight a level are more than any value the limit of 16 takes.
+
+The other recursions were audited and were bounded already. JSON text
+nests 128 deep, XML 512, XQuery 64 and 256, a regular expression's groups
+64, a type 16, a full-text pattern 100, a plug-in's plan form 400, and
+triggers and procedures nest 16 deep. A recursive query and cascaded
+actions are loops.
 
 ## 2. Project layout
 
