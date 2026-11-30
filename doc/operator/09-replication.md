@@ -272,4 +272,5 @@ again with a database far behind, a node fetches the state the same way.
 - [ALTER DATABASE](../sql/statements/alter-database.md)
 - [Replication and Archive Plug-ins](../client/13-plugins-replication.md)
 - [Backups and Recovery](10-backups.md)
+- [Spreading Queries](12-spreading.md)
 - [Appendix C: Settings](../appendix/c-settings.md)

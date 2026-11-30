@@ -70,7 +70,7 @@ pub trait Spreader: Send + Sync {
 }
 
 /// \[DESIGN\] The spreader registered, if one is, shared by every state of
-/// a database (`State::spreading`).
+/// a database (`Jobs::spreading`).
 #[derive(Default)]
 pub(crate) struct Spreading {
     spreader: RwLock<Option<Arc<dyn Spreader>>>,
@@ -85,10 +85,5 @@ impl Spreading {
     /// The spreader, if one is registered.
     pub(crate) fn get(&self) -> Option<Arc<dyn Spreader>> {
         self.spreader.read().unwrap_or_else(PoisonError::into_inner).clone()
-    }
-
-    /// The members a part may go to now, none if no spreader is registered.
-    pub(crate) fn members(&self) -> Vec<Member> {
-        self.get().map(|s| s.members()).unwrap_or_default()
     }
 }

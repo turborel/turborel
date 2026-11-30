@@ -173,10 +173,6 @@ pub struct State {
     /// its statements' tallies and the last version 7 UUID it made, shared
     /// by every snapshot (`system.rs`).
     pub(crate) ran: Arc<crate::system::Ran>,
-    /// \[EXTENSION\] The members of its replica group its parallel parts
-    /// may spread to, if a server registered them, shared by every
-    /// snapshot (`parts.rs`, RULES.md D1515).
-    pub(crate) spreading: Arc<crate::parts::Spreading>,
     /// What reads ahead for its pools on its read-ahead job, shared by
     /// every snapshot (`disk/buffer/ahead.rs`, RULES.md D30).
     pub(crate) ahead: Arc<crate::disk::buffer::AheadReader>,

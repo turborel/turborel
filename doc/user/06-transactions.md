@@ -162,6 +162,11 @@ may not yet hold a commit just made on the primary.
 REPLICATION.READ_AFTER makes the session wait for it
 ([Replication](../operator/09-replication.md#serving)).
 
+A query may read parts of its tables on the other members of the group
+as well ([Spreading Queries](../operator/12-spreading.md)). Each member
+reads them at the query's own snapshot, so the query sees what it would
+see read on its own node alone, and nothing its transaction does not.
+
 ## Read-only transactions
 
 `SET TRANSACTION READ ONLY` makes the next transaction read only. A

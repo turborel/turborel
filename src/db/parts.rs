@@ -18,22 +18,23 @@ impl Database {
     ///
     /// SQLCODE -910 if the database is closed.
     pub fn set_spreader(&self, spreader: Option<Arc<dyn Spreader>>) -> Result<()> {
-        self.snapshot()?.spreading.set(spreader);
+        self.snapshot()?.jobs.spreading().set(spreader);
         Ok(())
     }
 
     /// \[EXTENSION\] (RULES.md D1512, D1516) Serves the part another member
-    /// asks over `link`, until the member closes it. The member is waited
-    /// for to have applied the log through the part's snapshot for up to
-    /// `catch_up`. The part runs as the asking session's authorization
-    /// identifier, read at that snapshot. A part it cannot serve so is
-    /// declined, and the asking member reads it itself.
+    /// asks over `link`, until its morsels are done or the link is lost. It
+    /// waits up to `catch_up` to have applied the log through the part's
+    /// position. The part runs as the asking session's authorization
+    /// identifier and role, read at the part's snapshot. A part it cannot
+    /// serve so is declined, and the asking member reads it itself. A link
+    /// lost before the part is opened, or opened by another message, ends
+    /// it with nothing done.
     ///
     /// # Errors
     ///
-    /// SQLCODE -919 if the link is lost before the part is opened, or its
-    /// first message is no part's.
-    pub fn serve_part(&self, link: &dyn PartLink, catch_up: Duration) -> Result<()> {
+    /// SQLCODE -910 if the database is closed.
+    pub fn serve_part(&self, link: &Arc<dyn PartLink>, catch_up: Duration) -> Result<()> {
         crate::parts::asked::serve(self, link, catch_up)
     }
 }

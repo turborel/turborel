@@ -1,0 +1,174 @@
+//! Members lost while parts run on them (RULES.md D1519). A member
+//! stopped while a spread query reads leaves its rows whole. Members cut
+//! off from the group and stopped and started again, while a writer moves
+//! amounts between accounts and readers on a member kept running read
+//! their sum spread over the others, never see a sum but the one the
+//! writer keeps. The gate runs these twenty times over.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Duration;
+
+use turborel::db::Database;
+use turborel::error::Code;
+use turborel_test_support::database::rows;
+
+use super::group::Group;
+use super::{reader, spread};
+use crate::replication::eventually;
+
+/// The accounts, and the amount each begins with.
+const ACCOUNTS: usize = 400;
+const AMOUNT: usize = 100;
+
+/// The sum a reader reads, as one spread part over the accounts.
+const SUM: &str = "SELECT SUM(BAL), COUNT(*) FROM A WHERE ID < 100000";
+
+/// Makes the accounts on the primary of `group` and waits for every member
+/// to hold them.
+fn accounts(group: &Group) {
+    group.on_primary(|db| {
+        if db.owner().map_err(|e| e.code)?.is_none() {
+            db.create_user("OWNER", b"x").map_err(|e| e.code)?;
+            db.set_owner("OWNER").map_err(|e| e.code)?;
+        }
+        db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE A (ID INTEGER NOT NULL PRIMARY KEY, BAL INTEGER)").map_err(|e| e.code)?;
+        let s = db.session("Y");
+        let values: Vec<String> = (0..ACCOUNTS).map(|id| format!("({id}, {AMOUNT})")).collect();
+        s.run(&format!("INSERT INTO A VALUES {}", values.join(", "))).map_err(|e| e.code)?;
+        s.commit().map_err(|e| e.code)
+    });
+    for node in &group.nodes {
+        let s = node.db.session("Y");
+        assert!(eventually(|| rows(&s, SUM) == Ok(vec![kept()])), "{:?}", node.kept.all());
+    }
+}
+
+/// The sum and count every snapshot holds.
+fn kept() -> String {
+    format!("{},{ACCOUNTS}", ACCOUNTS * AMOUNT)
+}
+
+/// Moves amounts between accounts on whichever of `dbs` takes changes,
+/// until `done`, counting the moves committed in `moved`. A member that
+/// does not serve, or is stopped, refuses them, and the next is tried.
+fn writer(dbs: Vec<Database>, done: Arc<AtomicBool>, moved: Arc<AtomicUsize>) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        let mut n = 0_usize;
+        while !done.load(Ordering::SeqCst) {
+            n += 1;
+            let (from, to) = (n * 7 % ACCOUNTS, n * 13 % ACCOUNTS);
+            for db in &dbs {
+                let s = db.session("Y");
+                let moves = s.run(&format!("UPDATE A SET BAL = BAL - 3 WHERE ID = {from}")).is_ok()
+                    && s.run(&format!("UPDATE A SET BAL = BAL + 3 WHERE ID = {to}")).is_ok()
+                    && s.commit().is_ok();
+                if moves {
+                    moved.fetch_add(1, Ordering::SeqCst);
+                    break;
+                }
+                drop(s.rollback());
+            }
+        }
+    })
+}
+
+/// Reads the sum spread from `db` until `done`, failing the test on any
+/// sum but the one kept, and counts the reads in `read`. A read refused
+/// as a view changes is not counted.
+fn summer(db: Database, done: Arc<AtomicBool>, read: Arc<AtomicUsize>) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        let s = reader(&db, "Y", 2);
+        while !done.load(Ordering::SeqCst) {
+            let got = rows(&s, SUM);
+            drop(s.rollback());
+            // A view changing may refuse a read, never give another sum.
+            if matches!(got, Err(Code::TransactionState | Code::Connection)) {
+                continue;
+            }
+            assert_eq!(got, Ok(vec![kept()]), "a spread read keeps the sum");
+            read.fetch_add(1, Ordering::SeqCst);
+        }
+    })
+}
+
+/// Verifies: [EXTENSION] RULES.md D1519. Each of the other members stopped
+/// in turn, and started again, while readers on the first read the sum of
+/// the accounts spread over them and a writer moves amounts, every read
+/// gives the sum kept and no error. Once both are back the reads spread
+/// again.
+#[test]
+fn a_member_stopped_mid_part_leaves_its_rows_whole() {
+    let mut group = Group::new("spread-stopped", 3);
+    accounts(&group);
+    let (done, moved, read) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    let dbs = group.nodes.iter().map(|n| n.db.clone()).collect();
+    let threads = [
+        writer(dbs, Arc::clone(&done), Arc::clone(&moved)),
+        summer(group.nodes[0].db.clone(), Arc::clone(&done), Arc::clone(&read)),
+        summer(group.nodes[0].db.clone(), Arc::clone(&done), Arc::clone(&read)),
+    ];
+    for me in [1, 2] {
+        let before = read.load(Ordering::SeqCst);
+        assert!(eventually(|| read.load(Ordering::SeqCst) > before + 3));
+        group.stop(me);
+        let after = read.load(Ordering::SeqCst);
+        assert!(eventually(|| read.load(Ordering::SeqCst) > after + 3), "reads go on without member {me}");
+        group.restart(me);
+    }
+    done.store(true, Ordering::SeqCst);
+    for thread in threads {
+        thread.join().unwrap();
+    }
+    assert!(moved.load(Ordering::SeqCst) > 0, "the writer moved amounts");
+    let s = reader(&group.nodes[0].db, "Y", 2);
+    assert!(eventually(|| spread(&s, SUM)), "both members back, the part spreads again");
+    drop(s);
+    group.stop_all();
+}
+
+/// Verifies: [EXTENSION] RULES.md D1512, D1515, D1519. Each other member
+/// cut off from the group and joined again in turn, and stopped and
+/// started again while cut off, while readers on the first read the sum spread and a
+/// writer moves amounts. Every read gives the sum kept, as a member's part
+/// lost to a cut is read here, and a member behind the reader's snapshot
+/// as it joins again declines or waits. The rows read spread once the
+/// group is whole again.
+#[test]
+fn members_cut_off_and_stopped_never_change_a_read() {
+    let mut group = Group::new("spread-cut", 3);
+    accounts(&group);
+    let (done, moved, read) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    let dbs = group.nodes.iter().map(|n| n.db.clone()).collect();
+    let threads = [
+        writer(dbs, Arc::clone(&done), Arc::clone(&moved)),
+        summer(group.nodes[0].db.clone(), Arc::clone(&done), Arc::clone(&read)),
+        summer(group.nodes[0].db.clone(), Arc::clone(&done), Arc::clone(&read)),
+    ];
+    let reads = |group: &Group| {
+        let before = read.load(Ordering::SeqCst);
+        assert!(eventually(|| read.load(Ordering::SeqCst) > before + 3), "{:?}", group.nodes[0].kept.all());
+    };
+    for step in 0..4 {
+        let me = 1 + step % 2;
+        group.cut(me, true);
+        reads(&group);
+        if step >= 2 {
+            group.stop(me);
+            reads(&group);
+            group.restart(me);
+        }
+        group.cut(me, false);
+        std::thread::sleep(Duration::from_millis(100));
+        reads(&group);
+    }
+    done.store(true, Ordering::SeqCst);
+    for thread in threads {
+        thread.join().unwrap();
+    }
+    assert!(moved.load(Ordering::SeqCst) > 0, "the writer moved amounts");
+    let s = reader(&group.nodes[0].db, "Y", 2);
+    assert!(eventually(|| spread(&s, SUM)), "the group whole again, the part spreads");
+    drop(s);
+    group.stop_all();
+}

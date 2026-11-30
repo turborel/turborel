@@ -90,6 +90,10 @@ pub struct Stop {
     /// \[EXTENSION\] The authorization its session's statements run with
     /// now, as a member running a part of one checks it (RULES.md D1516).
     asker: Mutex<Option<crate::catalog::Authorization>>,
+    /// \[EXTENSION\] The transaction of its session that last began a
+    /// statement, and the timestamp it reads at, as a part sent to another
+    /// member reads there (RULES.md D1512).
+    reading: [AtomicU64; 2],
 }
 
 /// \[DESIGN\] Looks at a `Stop` as rows are read between two readings of
@@ -117,6 +121,7 @@ impl Default for Stop {
             activity: Activity::default(),
             debugged: Debugged::default(),
             asker: Mutex::default(),
+            reading: [AtomicU64::new(0), AtomicU64::new(0)],
         }
     }
 }
@@ -143,6 +148,23 @@ impl Stop {
     /// now, if its session told it one.
     pub(crate) fn asker(&self) -> Option<crate::catalog::Authorization> {
         self.asker.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    }
+
+    /// \[EXTENSION\] (RULES.md D1512) Notes that `tx`, of its session,
+    /// reads at `snapshot` from now on.
+    pub(crate) fn reads_at(&self, tx: TxId, snapshot: crate::txn::Timestamp) {
+        let [by, at] = &self.reading;
+        at.store(snapshot, Ordering::Release);
+        by.store(tx, Ordering::Release);
+    }
+
+    /// \[EXTENSION\] The timestamp `tx` reads at, if it is the one of its
+    /// session `reads_at` noted last. Its session's statements run one at
+    /// a time, so it is the one its statement running reads at.
+    pub(crate) fn snapshot_of(&self, tx: TxId) -> Option<crate::txn::Timestamp> {
+        let [by, at] = &self.reading;
+        let snapshot = (by.load(Ordering::Acquire) == tx).then(|| at.load(Ordering::Acquire))?;
+        (by.load(Ordering::Acquire) == tx).then_some(snapshot)
     }
 
     /// \[EXTENSION\] The debugger attached to its session, if one is

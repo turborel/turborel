@@ -17,6 +17,7 @@ For whoever installs, runs and looks after a Turborel server and its databases.
 - [Replication](09-replication.md) *(extension)*
 - [Backups and Recovery](10-backups.md) *(extension)*
 - [Monitoring](11-monitoring.md) *(extension)*
+- [Spreading Queries](12-spreading.md) *(extension)*
 
 The terms of the volume are defined in the
 [Glossary](../appendix/glossary.md).

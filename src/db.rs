@@ -402,7 +402,7 @@ impl Session {
     }
 
     fn new(db: Database, auth: &str) -> Session {
-        Session {
+        let session = Session {
             service: db.service(),
             db,
             auth: RefCell::new(auth.to_string()),
@@ -430,7 +430,11 @@ impl Session {
             targets: RefCell::default(),
             running: RefCell::new(None),
             published: RefCell::new(None),
-        }
+        };
+        // [EXTENSION] Its parts run as it on other members (RULES.md D1516),
+        // told again wherever its authorization changes.
+        session.stop.ask_as(session.authorization());
+        session
     }
 
     /// Starts a call. It marks the session busy and takes the current
@@ -453,7 +457,6 @@ impl Session {
                 let millis = |key| u64::try_from(snapshot.settings.integer(key)).unwrap_or(0);
                 self.stop.set_timeout(millis(STATEMENT_TIMEOUT_MS));
                 self.stop.set_lock_timeout(millis(LOCKS_TIMEOUT_MS));
-                self.stop.ask_as(self.authorization());
                 let settings = (!snapshot.extensions.is_empty()).then(|| extensions::calling(&snapshot));
                 Ok(Call { session: self, snapshot, _window: self.stop.window(), timed: None, _settings: settings })
             }

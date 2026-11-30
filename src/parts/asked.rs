@@ -1,41 +1,129 @@
 //! \[EXTENSION\] A part asked of a member, from both ends (RULES.md D1512,
-//! D1516). The node gathering a part writes what opens it, `asking`. A
-//! member serves it, `serve`.
+//! D1516). The node gathering a part writes what opens it (`asking`). A
+//! member serves it (`serve`). It reads the part only once it has applied
+//! the log through the part's position, waiting a bounded time for that,
+//! at the part's own snapshot, and as the asking session's authorization
+//! identifier and role, which must hold SELECT on every table the part
+//! reads. Else it declines the part, which the asker reads itself.
 
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-use crate::db::Database;
+use crate::catalog::{Who, applicable};
+use crate::db::{Database, State};
 use crate::error::Result;
 use crate::exec::Db;
 use crate::parts::PartLink;
-use crate::parts::wire::Open;
-use crate::physical::Plan;
-use crate::txn::TxId;
+use crate::parts::wire::{Message, Open};
+use crate::spread::fragment::{self, Fragment};
+use crate::txn::{Stop, Txn, TxId};
+
+/// \[DESIGN\] How long a member waiting to have applied through a part's
+/// position waits between two looks, as a READ_AFTER wait does.
+const LOOK: Duration = Duration::from_millis(5);
 
 /// What opens a part on each member, its morsels and threads aside.
 pub(crate) struct Asking {
     pub(crate) open: Open,
 }
 
-impl Asking {
-    /// The threads a member is asked to give the part, of `db` run on
-    /// `degree` threads here. They are EXECUTOR.SPREAD_WORKERS, or as many
-    /// as here.
-    pub(crate) fn workers(&self, db: &Db, degree: usize) -> usize {
-        match db.settings.count(crate::settings::EXECUTOR_SPREAD_WORKERS) {
-            0 => degree,
-            n => n,
+/// The threads a member is asked to give a part of `db` run on `degree`
+/// threads here. They are EXECUTOR.SPREAD_WORKERS, or as many as here.
+pub(crate) fn workers(db: &Db, degree: usize) -> usize {
+    match db.settings.count(crate::settings::EXECUTOR_SPREAD_WORKERS) {
+        0 => degree,
+        n => n,
+    }
+    .max(1)
+}
+
+/// What opens the part whose fragment is `fragment`, of the statement of
+/// `tx` in `db`. None if the database keeps no log, which a member
+/// follows, or the session's authorization is not known.
+pub(crate) fn asking(fragment: Vec<u8>, (db, tx): (&Db, TxId)) -> Option<Asking> {
+    let (snapshot, position) = db.snapshot_value_of(tx)?;
+    let asker = db.tx.stop_of(tx)?.asker()?;
+    let open = Open { snapshot, position: position.0, auth: asker.auth, role: asker.role, workers: 0, morsels: Vec::new(), fragment };
+    Some(Asking { open })
+}
+
+/// \[EXTENSION\] Serves the part `link` asks of `db`, waiting at most
+/// `catch_up` to have applied through its position. A part it cannot
+/// read as asked is declined.
+///
+/// # Errors
+///
+/// SQLCODE -910 if the database is closed.
+pub(crate) fn serve(db: &Database, link: &Arc<dyn PartLink>, catch_up: Duration) -> Result<()> {
+    let Some(open) = opened(link) else { return Ok(()) };
+    let st = db.snapshot()?;
+    let ready = caught_up(db, open.position, catch_up)?;
+    let begun = ready.then(|| begun(&st, &open)).flatten();
+    let Some((txn, stop, part, workers)) = begun else {
+        drop(link.send(Message::Declined("[EXTENSION] it cannot read the part as asked".to_owned()).encode()));
+        return Ok(());
+    };
+    if link.send(Message::Opened(u32::try_from(workers).unwrap_or(u32::MAX)).encode()).is_ok() {
+        crate::exec::served(&st, (part, txn.id, &stop), (&open.morsels, workers), link);
+    }
+    // It changed nothing, so it ends as it began.
+    st.rollback(&txn)
+}
+
+/// The part's open message, the first `link` carries. None if the link
+/// ends first or carries another.
+fn opened(link: &Arc<dyn PartLink>) -> Option<Open> {
+    loop {
+        match link.recv(LOOK) {
+            Ok(None) => {}
+            Ok(Some(bytes)) => return if let Ok(Message::Open(open)) = Message::decode(&bytes) { Some(open) } else { None },
+            Err(_) => return None,
         }
-        .max(1)
     }
 }
 
-/// What opens the part `plan` of the statement of `tx`, if it can be sent.
-pub(crate) fn asking(_plan: &Plan, (_db, _tx): (&Db, TxId)) -> Option<Asking> {
-    None
+/// Whether `db` has applied its group's log through `position`, waiting
+/// at most `wait` for it.
+fn caught_up(db: &Database, position: u64, wait: Duration) -> Result<bool> {
+    let until = Instant::now().checked_add(wait);
+    loop {
+        if db.applied_position()?.is_some_and(|at| at >= position) {
+            return Ok(true);
+        }
+        if until.is_none_or(|u| Instant::now() >= u) {
+            return Ok(false);
+        }
+        std::thread::sleep(LOOK);
+    }
 }
 
-/// Serves the part `link` asks of `db`.
-pub(crate) fn serve(_db: &Database, _link: &dyn PartLink, _catch_up: Duration) -> Result<()> {
-    Ok(())
+/// The part `open` asks of `st`, begun at its snapshot, with the stop
+/// canceling it and the threads it is given. None if it cannot be read
+/// as asked.
+fn begun(st: &Arc<State>, open: &Open) -> Option<(Txn, Arc<Stop>, crate::exec::CutPart, usize)> {
+    let stop = Arc::new(Stop::default());
+    let txn = st.begin_at(open.snapshot, (st.lock_wait(), crate::txn::Reading::Snapshot, Arc::clone(&stop)))?;
+    let part = fragment::decode(&open.fragment, st).ok().filter(|f| allowed(st, open, f) && locked(st, &txn, f));
+    let cut = part.and_then(|f| crate::exec::CutPart::of(&f.plan, (&Db::of(st), txn.id), &f.cuts).ok().flatten());
+    let Some(cut) = cut else {
+        drop(st.rollback(&txn));
+        return None;
+    };
+    let workers = usize::try_from(open.workers).unwrap_or(usize::MAX).clamp(1, crate::physical::parallel::workers_of(st).max(1));
+    Some((txn, stop, cut, workers))
+}
+
+/// \[EXTENSION\] (RULES.md D1516) Whether the authorization identifier and
+/// role `open` names hold SELECT on every table `part` reads, in `st`'s
+/// catalog. Never the member's own.
+fn allowed(st: &State, open: &Open, part: &Fragment) -> bool {
+    let roles = st.catalog.roles();
+    let who = Who { auth: &open.auth, role: open.role.as_deref(), roles };
+    part.tables.iter().all(|t| applicable(st.catalog.as_ref(), who, &t.name).0.select)
+}
+
+/// Whether `txn` could take its read of every table `part` reads, as a
+/// statement's binding takes them.
+fn locked(st: &State, txn: &Txn, part: &Fragment) -> bool {
+    part.tables.iter().all(|t| st.tx.read_lock(txn, &t.name).is_ok())
 }

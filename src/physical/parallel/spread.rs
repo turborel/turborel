@@ -33,10 +33,11 @@ const ROW_RETURNED: f64 = 1.0;
 
 /// The most members of its group a part whose pipeline is `stream`,
 /// reading `rows` rows of its tables on `degree` threads here, spreads to.
-/// It is none unless EXECUTOR.SPREAD_MEMBERS asks some.
+/// It is none unless EXECUTOR.SPREAD_MEMBERS asks some and a server gave
+/// the database its group's members (`Database::set_spreader`).
 pub(super) fn members(db: &State, stream: &Plan, (rows, degree): (usize, usize)) -> usize {
     let asked = db.settings.count(EXECUTOR_SPREAD_MEMBERS);
-    if asked == 0 {
+    if asked == 0 || db.jobs.spreading().get().is_none() {
         return 0;
     }
     let morsels = rows.div_ceil(db.settings.count(EXECUTOR_MORSEL_ROWS).max(1));
@@ -63,14 +64,24 @@ fn worth((read, returned): (f64, f64), (here, each): (usize, usize)) -> usize {
 /// those of the stream below the operator ending it, if it has one, or
 /// its own.
 fn piped(plan: &Plan) -> Option<f64> {
-    match plan {
-        Plan::Aggregate { input, .. } | Plan::Distinct { input, .. } | Plan::Sort { input, .. } => input.est(),
-        Plan::Window { window, .. } => window.input.est(),
-        Plan::Filter { input, .. } | Plan::Project { input, .. } if ends(input) => piped(input),
-        Plan::SetOp { left, right, .. } => Some(left.est()? + right.est()?),
-        Plan::Counted(c) => piped(&c.input),
-        _ => plan.est(),
+    if let Plan::Aggregate { input, .. } | Plan::Distinct { input, .. } | Plan::Sort { input, .. } = plan {
+        return input.est();
     }
+    if let Plan::Window { window, .. } = plan {
+        return window.input.est();
+    }
+    if let Plan::Filter { input, .. } | Plan::Project { input, .. } = plan
+        && ends(input)
+    {
+        return piped(input);
+    }
+    if let Plan::SetOp { left, right, .. } = plan {
+        return Some(left.est()? + right.est()?);
+    }
+    if let Plan::Counted(c) = plan {
+        return piped(&c.input);
+    }
+    plan.est()
 }
 
 /// Whether `plan` is an operator that ends a pipeline.

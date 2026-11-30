@@ -96,7 +96,9 @@ impl Message {
                 put_optional(&mut out, open.role.as_deref());
                 out.put_u32(open.workers);
                 out.put_u32(count_of(open.morsels.len()));
-                open.morsels.iter().for_each(|&m| out.put_u32(m));
+                for &m in &open.morsels {
+                    out.put_u32(m);
+                }
                 out.put_bytes(&open.fragment);
             }
             Message::Release(m) => put_morsel(&mut out, RELEASE, *m),
@@ -109,12 +111,16 @@ impl Message {
             Message::Rows(m, rows) => {
                 put_morsel(&mut out, ROWS, *m);
                 out.put_u32(count_of(rows.len()));
-                rows.iter().for_each(|r| put_row(&mut out, r));
+                for r in rows {
+                    put_row(&mut out, r);
+                }
             }
             Message::Done(m, counts, failed) => {
                 put_morsel(&mut out, DONE, *m);
                 out.put_u32(count_of(counts.len()));
-                counts.iter().for_each(|&c| out.put_u64(c));
+                for &c in counts {
+                    out.put_u64(c);
+                }
                 put_failure(&mut out, failed.as_ref());
             }
         }

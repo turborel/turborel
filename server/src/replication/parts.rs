@@ -171,7 +171,7 @@ impl Drop for Wire {
 /// a blocking thread of the runtime, as `db` serves it, until either side
 /// ends it.
 pub(super) async fn serve<S: AsyncRead + AsyncWrite + Send + 'static>(stream: S, db: Database, timing: Timing) {
-    let wire = Wire::over(stream, &Handle::current(), timing);
+    let wire: Arc<dyn PartLink> = Arc::new(Wire::over(stream, &Handle::current(), timing));
     let served = tokio::task::spawn_blocking(move || db.serve_part(&wire, timing.catch_up));
     drop(served.await);
 }

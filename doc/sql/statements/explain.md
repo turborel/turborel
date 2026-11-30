@@ -52,6 +52,13 @@ A part of the physical plan run on several threads at once is headed
 `Parallel` with its degree, the most threads it takes, the statement's
 own among them. The planner runs a part so only if its tables hold
 enough rows ([Parallel queries](../../operator/04-settings.md#parallel-queries)).
+*(extension)* On a member of a replica group whose session sets
+EXECUTOR.SPREAD_MEMBERS, a part worth it runs some of its morsels on the
+other members too, and its line adds the most it may spread over, as
+`Parallel  (degree=2, spread over up to 2 members)`. EXPLAIN ANALYZE
+notes of such a part `morsels on members`, the morsels the members gave,
+and `rerun here`, those placed on a member that read here in its place
+([Spreading Queries](../../operator/12-spreading.md)).
 
 A query that only counts a table's rows, `SELECT COUNT(*) FROM T` with
 no WHERE clause or grouping, may be answered by the table's storage

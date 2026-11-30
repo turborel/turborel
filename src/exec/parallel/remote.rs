@@ -93,13 +93,14 @@ impl Remote {
         if count <= degree {
             return None;
         }
-        let spreader = db.spreading.get()?;
+        let spreader = db.jobs.spreading().get()?;
         let members: Vec<_> = spreader.members().into_iter().take(db.spread()).collect();
         if members.is_empty() {
             return None;
         }
-        let asking = asked::asking(plan, (db, tx))?;
-        let workers = asking.workers(db, degree);
+        let fragment = pipeline.fragment(plan, (db, tx))?;
+        let asking = asked::asking(fragment, (db, tx))?;
+        let workers = asked::workers(db, degree);
         let each = vec![workers; members.len()];
         let places = placed::placed(count, degree, &each);
         let slots = places.iter().map(|p| p.map_or(Slot::Here, Slot::Asked)).collect();
@@ -232,18 +233,11 @@ impl Pipeline {
     pub(super) fn landed(&self, n: usize) -> Result<Option<Vec<Row>>> {
         let Some(remote) = &self.remote else { return Ok(None) };
         let Some((rows, counts)) = remote.take(n)? else { return Ok(None) };
-        let mut at = n;
-        let branch = self.branches.iter().find(|b| {
-            let morsels = b.split.morsels();
-            let here = at < morsels;
-            at = at.saturating_sub(morsels);
-            here
-        });
-        let steps = branch.map_or(&[][..], |b| b.steps.as_slice());
-        for (step, &counted) in steps.iter().zip(&counts) {
-            if let Step::Count(count) = step {
-                count.stepped(counted);
-            }
+        // A member counts the counted steps of every branch, in order, and
+        // only those of the morsel's branch count any row.
+        let counted = self.branches.iter().flat_map(|b| &b.steps).filter_map(|s| if let Step::Count(count) = s { Some(count) } else { None });
+        for (count, &rows) in counted.zip(&counts) {
+            count.stepped(rows);
         }
         Ok(Some(rows))
     }
