@@ -6,6 +6,7 @@
 //! `plugin_kinds/engines.rs` and `plugin_kinds/indexes.rs`, languages of
 //! full-text search in `plugin_kinds/languages.rs`.
 
+mod dropped;
 mod engines;
 mod indexes;
 mod keys;
