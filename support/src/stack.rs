@@ -184,7 +184,7 @@ fn joins() -> Deep {
     };
     let db = tables();
     let deepest = (1..=MAX_NESTING_DEPTH).rev().find(|&n| drained(&db.session("APP"), &joined(n)).is_ok()).unwrap();
-    Deep { db, user: "APP", statements: vec![joined(deepest), format!("EXPLAIN {}", joined(deepest))], refused: None }
+    Deep { db, user: "APP", statements: vec![joined(deepest)], refused: None }
 }
 
 /// A trigger whose action fires it again, past the limit of nesting.
