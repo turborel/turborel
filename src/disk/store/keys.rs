@@ -10,7 +10,7 @@
 //! <space>/-c/<file>/<chunk>.<ver>  a chunk of a file's bytes
 //! <space>/-l/<file>/<leaf>.<ver>   a leaf, naming a run of chunks
 //! <space>/-t/<file>/<ver>          a root, naming a large file's leaves
-//! <space>/-k/<through>             a checkpoint, its manifest and image
+//! <space>/-k/<through>.<seq>       a checkpoint, its manifest and image
 //! <space>/-p                       what a copy branched from
 //! <space>/-s                       the mark of a copy settled
 //! <space>/-d                       the mark of a space being removed
@@ -166,9 +166,17 @@ pub(super) fn parse_tree(space: &str, name: &str) -> Option<(Kind, u64, u64, u64
     Some((kind, file, index, u64::from_str_radix(ver, 16).ok()?))
 }
 
-/// The name of the checkpoint of `space` through `through`.
-pub(super) fn checkpoint(space: &str, through: u64) -> String {
-    format!("{space}/{CHECKPOINTS}/{through:016x}")
+/// The name of the checkpoint of `space` through `through`, kept as of
+/// manifest `seq`. Two checkpoints through one position, with no record
+/// between, are two objects, as each names its own manifest.
+pub(super) fn checkpoint(space: &str, through: u64, seq: u64) -> String {
+    format!("{space}/{CHECKPOINTS}/{through:016x}.{seq:016x}")
+}
+
+/// The position and manifest a checkpoint's name ends in.
+pub(super) fn checkpoint_of(name: &str) -> Option<(u64, u64)> {
+    let (through, seq) = name.rsplit('/').next()?.split_once('.')?;
+    Some((u64::from_str_radix(through, 16).ok()?, u64::from_str_radix(seq, 16).ok()?))
 }
 
 /// The name of object `marker` of `space`, its descriptor or settled mark.

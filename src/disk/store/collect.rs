@@ -69,9 +69,9 @@ pub(crate) fn sweep(shared: &Shared, space: &Space) -> Result<()> {
             shared.store.remove(&name)?;
         }
     }
-    let throughs: BTreeSet<u64> = kept.iter().map(|k| k.through).collect();
+    let named: BTreeSet<(u64, u64)> = kept.iter().map(|k| (k.through, k.seq)).collect();
     for name in list(shared, &format!("{}/{}/", space.name, keys::CHECKPOINTS))? {
-        if keys::seq_of(&name).is_some_and(|through| !throughs.contains(&through)) {
+        if keys::checkpoint_of(&name).is_some_and(|k| !named.contains(&k)) {
             shared.store.remove(&name)?;
         }
     }

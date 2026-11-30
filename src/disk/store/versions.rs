@@ -168,13 +168,16 @@ impl StoreFileSystem {
         found.map(|(space, _)| space).ok_or_else(|| refused(&format!("{} is not a database open on the store", dir.display())))
     }
 
-    /// The manifest of kept checkpoint `through` of `space`.
+    /// The manifest of kept checkpoint `through` of `space`, whose object
+    /// must name it.
     fn kept_manifest(&self, space: &Space, through: u64) -> Result<Manifest> {
-        if !space.live()?.kept.iter().any(|k| k.through == through) {
+        let Some(seq) = space.live()?.kept.iter().find(|k| k.through == through).map(|k| k.seq) else {
             return Err(refused(&format!("checkpoint {through} of {} is not kept", space.dir.display())));
+        };
+        let object = keys::checkpoint(&space.name, through, seq);
+        if CheckpointObject::decode(&object, &get(&self.shared, &object)?)?.seq != seq {
+            return Err(refused(&format!("checkpoint {through} of {} names another manifest", space.dir.display())));
         }
-        let object = keys::checkpoint(&space.name, through);
-        let seq = CheckpointObject::decode(&object, &get(&self.shared, &object)?)?.seq;
         let name = keys::manifest(&space.name, seq);
         Manifest::decode(&name, &get(&self.shared, &name)?)
     }
@@ -191,7 +194,7 @@ impl Versions for StoreFileSystem {
             highest: checkpointed.highest,
             image: checkpointed.image.clone(),
         };
-        put_new(&self.shared, &keys::checkpoint(&space.name, checkpointed.through), &object.encode())?;
+        put_new(&self.shared, &keys::checkpoint(&space.name, checkpointed.through, seq), &object.encode())?;
         sweep(&self.shared, &space)?;
         let since = checkpointed.now.saturating_sub(checkpointed.retain);
         let live = space.live()?;
@@ -204,7 +207,7 @@ impl Versions for StoreFileSystem {
         let kept = space.live()?.kept.clone();
         Ok(kept
             .iter()
-            .filter(|k| made.contains(&keys::checkpoint(&space.name, k.through)))
+            .filter(|k| made.contains(&keys::checkpoint(&space.name, k.through, k.seq)))
             .map(|k| KeptCheckpoint { through: k.through, start: k.start, wall: k.wall })
             .collect())
     }

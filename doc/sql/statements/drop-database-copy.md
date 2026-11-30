@@ -57,7 +57,7 @@ Run by ANN, the database's owner, of a database kept in a store:
 ```sql
 CREATE DATABASE COPY 'copies/friday';
 DROP DATABASE COPY 'copies/friday';
-SELECT COUNT(*) AS COPIES FROM INFORMATION_SCHEMA.DATABASE_COPIES;
+SELECT COUNT(*) AS COPIES FROM INFORMATION_SCHEMA.DATABASE_COPIES WHERE COPY_LOCATION LIKE '%friday';
 DROP DATABASE COPY 'copies/friday';
 ```
 

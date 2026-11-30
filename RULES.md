@@ -30994,7 +30994,7 @@ damaged, SQLCODE -916. Names are of the space's path, each part kept as
 it is if it is letters, digits, `.` and `_`, other bytes written as `-`
 and two hexadecimal digits, then a marker of `-` and a letter.
 Manifests are `-m/<seq>`, chunks `-c/<file>/<chunk>.<version>`, leaves
-`-l/...`, roots `-t/...`, checkpoints `-k/<through>`, a copy's
+`-l/...`, roots `-t/...`, checkpoints `-k/<through>.<seq>`, a copy's
 descriptor `-p`, its settled mark `-s`, its records `-b`, and a
 removal's mark `-d`. Numbers are hexadecimal, sequences and versions of
 16 digits, so they sort as they rise.
@@ -31063,9 +31063,10 @@ tells the store, through `Versions::checkpointed`, the capability its
 file system offers (`FileSystem::versions`, R-SAFE-3). The store puts
 the next manifest, which names the files as the checkpoint left them
 and keeps the checkpoint in its list, and then the checkpoint's object,
-`-k/<through>`, holding that manifest's number, the checkpoint's start,
-the wall time of its last commit, the highest transaction id and the
-image. No object of a file is ever changed, so that manifest reads every
+`-k/<through>.<seq>`, named by its position and that manifest's number,
+so two checkpoints through one position are two objects. It holds the
+checkpoint's start, the wall time of its last commit, the highest
+transaction id and the image. No object of a file is ever changed, so that manifest reads every
 page as the checkpoint wrote it as long as it is kept.
 
 #### D1538. A page version is the checkpoint's that wrote it, and a read as of a log position is a kept checkpoint and the log after it

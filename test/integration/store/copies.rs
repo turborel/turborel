@@ -115,8 +115,7 @@ fn the_statements_of_copies_are_the_owner_s() {
     let create = format!("CREATE DATABASE COPY '{}'", copy.display());
     assert_eq!(db.session("APP").run(&create).unwrap_err().code, Code::Privilege);
     let s = db.session("OWNER");
-    s.run("SELECT COUNT(*) FROM APP.T").unwrap();
-    s.run("SELECT COUNT(*) FROM APP.T").unwrap();
+    rows(&s, "SELECT COUNT(*) FROM APP.T").unwrap();
     assert_eq!(s.run(&create).unwrap_err().code, Code::TransactionState);
     s.rollback().unwrap();
     let bad = format!("CREATE DATABASE COPY '{}' AS OF TIMESTAMP 'soon'", copy.display());
@@ -227,8 +226,9 @@ fn versions_no_copy_reads_are_swept() {
     base(&db, 2_000);
     db.checkpoint().unwrap();
     let rewrite = |db: &Database, by: i64| {
-        db.session("APP").run(&format!("UPDATE T SET V = V + {by}")).unwrap();
-        db.session("APP").commit().unwrap();
+        let s = db.session("APP");
+        s.run(&format!("UPDATE T SET V = V + {by}")).unwrap();
+        s.commit().unwrap();
         db.checkpoint().unwrap();
     };
     rewrite(&db, 1);
@@ -245,8 +245,10 @@ fn versions_no_copy_reads_are_swept() {
     db.drop_copy(&copy).unwrap();
     rewrite(&db, 1);
     rewrite(&db, 1);
-    let last = objects_of(&*store, &dir).len();
-    assert!(last <= first * 2 + 8, "{last} objects after the sweeps, {first} after the first");
+    let left = objects_of(&*store, &dir);
+    let last = left.len();
+    let names: Vec<&String> = left.iter().map(|(name, _)| name).collect();
+    assert!(last <= first * 2 + 8, "{last} objects after the sweeps, {first} after the first: {names:?}");
     assert!(pinned >= last, "{pinned} pinned, {last} after");
     assert_eq!(objects_of(&*store, &copy).len(), 0);
 }
