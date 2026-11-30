@@ -81,7 +81,7 @@ impl Driver {
     /// Carries out what the database is asked, in order, until nothing is.
     pub(super) fn apply(self: &Arc<Self>, db: &dyn Standby) -> Result<()> {
         loop {
-            let Some(effect) = self.core()?.pending.pop_front() else { return Ok(()) };
+            let Some(effect) = self.next_effect()? else { return Ok(()) };
             match effect {
                 Effect::Deliver(through) => self.deliver(db, through)?,
                 Effect::Serve(view) => self.serve(db, view)?,
@@ -104,6 +104,7 @@ impl Driver {
     /// itself.
     pub fn settle(&self, why: SqlError) {
         self.halt(why);
+        self.core.lock().unwrap_or_else(PoisonError::into_inner).restarted = false;
         let me = thread::current().id();
         let mut applying = self.applying.lock().unwrap_or_else(PoisonError::into_inner);
         while applying.is_some_and(|by| by != me) {
@@ -180,14 +181,43 @@ impl Driver {
     /// let go first, because the database opened again is not the one it is
     /// of, and a checkpoint waits on it no more. Its fetchers begin again.
     fn stop(&self, db: &dyn Standby) -> Result<()> {
-        self.core()?.source = None;
+        self.core.lock().unwrap_or_else(PoisonError::into_inner).source = None;
         db.depose()?;
         let holds = db.reopen()?;
-        let mut core = self.core()?;
+        let mut core = self.core.lock().unwrap_or_else(PoisonError::into_inner);
         core.promoted = false;
         core.watch.stopped();
         core.holds = holds;
+        // Failed again since it was started, it is told where the database
+        // holds the log as it is started the next time.
+        if core.failed.is_some() {
+            return Ok(());
+        }
         core.step(Input::Opened(holds))
+    }
+
+    /// \[DESIGN\] What the database is asked next, if anything. A driver
+    /// failed is asked nothing more, but for the deposition and opening
+    /// again of its database that starting it again asked for. That is
+    /// carried out though it failed again before it moved on, as a replica
+    /// in a view change does persisting its view, so the database is opened
+    /// again each try (RULES.md D1429).
+    ///
+    /// # Errors
+    ///
+    /// The driver's failure, if it failed and owes no such opening.
+    fn next_effect(&self) -> Result<Option<Effect>> {
+        let mut core = self.core.lock().unwrap_or_else(PoisonError::into_inner);
+        let opening = matches!(core.pending.front(), Some(Effect::Stop));
+        if let Some(failed) = core.failed.clone()
+            && !(opening && core.restarted)
+        {
+            return Err(failed);
+        }
+        if opening {
+            core.restarted = false;
+        }
+        Ok(core.pending.pop_front())
     }
 
     /// The database retired, its replica removed. Then the removal is told,

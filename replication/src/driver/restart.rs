@@ -86,6 +86,7 @@ impl Core {
         self.doubted = BTreeMap::new();
         self.pending.clear();
         self.pending.push_back(Effect::Stop);
+        self.restarted = true;
         self.assigned = None;
         self.fetching = None;
         self.source = None;
