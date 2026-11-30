@@ -260,7 +260,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	item	src/system.rs#SystemTable	19cf8399b4d4807d	
 05-catalog	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	tree	src/catalog	a772dc8d99101004	
-05-catalog	tree	src/db/database	c3b55d0e8eede0b8	
+05-catalog	tree	src/db/database	b697852dee05d4ed	Operator counters are kept where their work is, and the chapter tells nothing they change
 05-catalog	tree	src/settings	6f892dba1c2a2d20	
 05-catalog	tree	src/system	c9100b5be275e846	
 06-tables	chapter	-	055abf0f828c44ce	
@@ -490,7 +490,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	90c86a3dd04c6725	
-11-server	chapter	-	a1d151b12a284585	
+11-server	chapter	-	18b1cf3699f5147f	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -535,7 +535,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	331d5e5eb9c53651	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	e7002ff27a53983e	
+12-replication	chapter	-	d74c06008c5d81c2	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
