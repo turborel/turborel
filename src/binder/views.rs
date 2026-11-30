@@ -92,7 +92,7 @@ pub(super) struct Reader<'a> {
     pub(super) definitions: bool,
     pub(super) now: Clocked<'a>,
     /// The views and routine bodies the query is bound within.
-    pub(super) expanded: usize,
+    pub(super) expanded: u8,
 }
 
 impl<'a> Reader<'a> {

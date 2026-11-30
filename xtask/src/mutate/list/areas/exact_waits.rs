@@ -46,7 +46,7 @@ pub const EXACT_WAITS: [Mutation; 5] = [
         package: Package::Core,
         breaks: "views and routine bodies nest without limit, each bound by a recursion within the one that names it",
         file: "src/binder/context.rs",
-        original: "    if expanded >= super::MAX_EXPANDED {",
+        original: "    if usize::from(expanded) >= super::MAX_EXPANDED {",
         replacement: "    if false {",
         integration: &["expansion_depth::views_nest_no_deeper_than_the_limit", "expansion_depth::views_and_functions_count_together"],
         unit: &[],

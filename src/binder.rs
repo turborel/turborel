@@ -253,8 +253,9 @@ pub struct Context<'a> {
     pub compile: Option<&'a Compile>,
     /// \[DESIGN\] The views and routine bodies it is bound within, each
     /// expanded where it is named or invoked. A statement expands at most
-    /// `MAX_EXPANDED` (RULES.md D1473, R-CF-6).
-    pub expanded: usize,
+    /// `MAX_EXPANDED` (RULES.md D1473, R-CF-6). A byte holds the count,
+    /// which keeps a context as small as it was.
+    pub expanded: u8,
 }
 
 /// \[DESIGN\] The most views and routine bodies a statement is bound
@@ -457,7 +458,7 @@ struct Binder<'a> {
     /// options>` whose scope what it binds now is in (`binder/xml/scope.rs`).
     xml: xml::Scopes,
     /// The views and routine bodies it is bound within (`Context::expanded`).
-    expanded: usize,
+    expanded: u8,
 }
 
 /// The FROM row a binder sees. It holds its items, the display names of

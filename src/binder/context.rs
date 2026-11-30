@@ -51,8 +51,8 @@ impl<'a> Context<'a> {
 /// # Errors
 ///
 /// SQLCODE -900 if `expanded` is `MAX_EXPANDED` already.
-pub(crate) fn deeper(expanded: usize) -> crate::error::Result<usize> {
-    if expanded >= super::MAX_EXPANDED {
+pub(crate) fn deeper(expanded: u8) -> crate::error::Result<u8> {
+    if usize::from(expanded) >= super::MAX_EXPANDED {
         let msg = format!(
             "[DESIGN] a statement's views and routine bodies, each within the one that names or invokes it, nest at most {} deep (RULES.md D1473)",
             super::MAX_EXPANDED
