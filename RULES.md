@@ -948,6 +948,15 @@ as the core of its verification approach (§8).
 | D1463 | A morsel split into partitions that outgrows the grant is read on from where its thread stopped, never again |
 | D1464 | A table whose last pass of statistics saw no row is due for one once a row is written |
 | D1465 | A read that needs no rows is told to its table's engine by `read_by_conjunction`, never by a scan begun and dropped |
+| D1520 | An index is filled from parts of its table's versions, the morsels its engine splits them into, read by the database's workers |
+| D1521 | A method whose load is cut at its sort gives that cut, and each worker of a fill sorts the records of the parts it takes |
+| D1522 | A fill's sorted runs are merged into the one order its method builds from, and the first part to fail is the error raised |
+| D1523 | A fill's workers look at the statement's cancel, which CREATE INDEX and the statements building indexes take from their session |
+| D1524 | A global index of a partitioned table is filled from the parts of every partition, and one a transaction adds as a UNIQUE constraint's is |
+| D1525 | A fill's threads are bounded as a statement's, and its work area is shared among them by what each holds at once |
+| D1526 | Every fill of an index is told as an event, its threads, its parts and its entries |
+| D1527 | A method whose load is not cut at its sort is handed its entries in the order one thread reads them, made by the workers |
+| D1528 | A method whose add first does work that writes nothing has that work done by the fill's workers |
 
 ### The project
 
@@ -30883,6 +30892,191 @@ temporary table's instance tells its rows, and a partitioned table
 tells each partition. The unit tests check that a read so noted makes
 a writer of a matching row conflict at commit, and a writer of another
 row not.
+
+#### D1520. An index is filled from parts of its table's versions, the morsels its engine splits them into, read by the database's workers
+
+An index was filled by one thread reading every version of its table
+that a reader may still see, as CREATE INDEX builds one beside writers
+and as recovery rebuilds one while the database opens. The reading and
+the making of each entry's key took most of a build, and one thread did
+it however many the machine had.
+
+Every fill now runs in `db/fill.rs`. `TableStorage::split_versions`
+cuts a table's versions into morsels of about EXECUTOR.MORSEL_ROWS rows,
+read at the build's snapshot, which are the parts of the fill. The row
+store and the column store split as their scans split (D290). The first
+morsel is the versions awaiting collection, and each other is the frozen
+versions and the tree's of one range of row ids, so the morsels read in
+turn give each version once, as `versions` gives them. An engine that
+cannot split its versions is one part, the whole table. The workers of
+D290 read the parts and make the entries the index holds of them
+(`IndexDesc::holds`), and one thread, the one filling the index, writes
+the index. The log and every file format are as they were, each of
+version 1.
+
+The unit test of the split checks, over a row store and a column store
+with updated, deleted and collected rows, that the morsels together give
+the versions one read gives, at three snapshots.
+
+#### D1521. A method whose load is cut at its sort gives that cut, and each worker of a fill sorts the records of the parts it takes
+
+A b-tree, a full-text, a json, a sparse and an adjacency index each load
+by making records of their entries, sorting them in a work area, and
+building their tree from the sorted records. The sort is where such a
+load may be cut. `Index::sorted_load` gives the cut as a `SortedLoad`,
+which makes an entry's records (`records`) and builds from records in
+order (`load_sorted`). Its own `load` is then `load_by_one`, the two
+halves on one thread, so the one load is the contract both run by.
+
+A fill of such a method runs as many runs as its degree, each on a
+thread of its own. A run takes the next part not taken, by one atomic
+step as a morsel is taken, makes the records of each entry and sorts
+them as they come, spilling past its share of the work area. So the
+parts even out among the threads whatever their sizes.
+
+A b-tree gives its cut beside writers too. Its records are each entry
+and a count of one, and its load beside writers adds them in order, a
+batch at a time, each record of a key and row already there adding its
+count to the old one (`blink/loaded.rs`). The other four give theirs for
+a whole load only, because their tree is loaded in order only while it
+is empty (`BLinkTree::load`). Beside writers they take D1527 or D1528.
+
+The integration test builds an index of each built-in method on four
+threads and on one, over many parts, and finds that the two answer each
+query alike and hold as many entries.
+
+#### D1522. A fill's sorted runs are merged into the one order its method builds from, and the first part to fail is the error raised
+
+The runs of D1521 are merged (`spill::merged_records`), as the runs of
+one sort are merged. Records alike are the same bytes, so the merged
+order is the one a sort of all the records gives, and the method builds
+the index of N threads that it builds of one.
+
+A part may fail as it is read, as a row too short for the index or an
+error of storage. A run that meets a failure notes the part and its
+error and ends. Every run then passes over the parts after the first
+that failed and reads to their end the parts before it, so a failure of
+one of theirs is found. The error raised is the first part's to fail,
+the one one thread reading the parts in turn would meet, whichever
+thread met it first. A run's own failure, as of its spill area, is
+raised after that.
+
+The unit test fails parts out of order and finds the first one's error
+kept, and the parts past it passed over.
+
+#### D1523. A fill's workers look at the statement's cancel, which CREATE INDEX and the statements building indexes take from their session
+
+A build's transaction began with a stop no one could cancel, so CREATE
+INDEX ran to its end once begun. A session's index statement now runs
+its fills asked as its session asks (`fill::asking`), with the stop of
+its cancel and its own values of the EXECUTOR settings. A statement run
+by another, as CREATE LABEL INDEX runs one for each table, is asked as
+the outer one is. A fill no statement asked, as recovery's, takes the
+database's settings and is not canceled.
+
+The runs of the fill look at the stop as they start each morsel
+(`Morsels::stopped`), each worker as it makes each entry, and the thread
+filling the index as it takes each entry or record. A canceled build is
+taken out as any failed build is (D41), and the session goes on.
+
+The integration test cancels a build of each built-in method as it first
+reads back what it spilled, finds SQLCODE -920 and no index left, and
+then builds it.
+
+#### D1524. A global index of a partitioned table is filled from the parts of every partition, and one a transaction adds as a UNIQUE constraint's is
+
+A global index (D157) names a row by its partition and its id in the
+partition. Its fill now cuts each partition's versions into parts in
+turn, each row id packed with its partition's number, so the partitions
+are parts of the fill and the parts of a large partition are read by
+many threads.
+
+A UNIQUE constraint a transaction adds to a partitioned table was filled
+by a scan of each partition as the transaction saw it, on one thread.
+Of partitions whose engines keep versions, it is now filled as the index
+of a UNIQUE constraint of one table is (D447). The fill is of every
+committed version a reader may still see, by parts, and then of each
+row the transaction itself changed, as it left it. A tree with a
+partition whose engine leaves concurrency to the coordinator is filled
+as before, with the rows the transaction sees.
+
+The integration test adds such a constraint to a table of four
+partitions, in a transaction that wrote a row, and finds it filled on
+four threads from the parts of every partition, holding the entries the
+fill on one thread holds.
+
+#### D1525. A fill's threads are bounded as a statement's, and its work area is shared among them by what each holds at once
+
+A fill takes EXECUTOR.DEGREE threads, or every worker for 0, as a query
+does (D291), and no more than the workers or its parts. A table of fewer
+rows than EXECUTOR.PARALLEL_MIN_ROWS is filled on one thread, as a query
+of it is read. No new setting or constant is needed, because each of
+these is a statement's already.
+
+The work area is MEMORY.WORK_BYTES, as one load had. A fill of D1521
+holds one sort at a time on each of its threads, so each run's share is
+the area over the degree, and the shares together are the area. A fill
+of D1527 holds at most a run's window of parts, the morsels a run takes
+ahead of the one its reader waits for (`run::window`), so each part's
+share is the area over that window. A part that outgrows its share
+spills the rest of its entries. Either share is so derived from what is
+held at once, not chosen.
+
+The integration test builds an index of each built-in method in the
+least work area, finds it spilled, and finds it answers as its build in
+memory does.
+
+#### D1526. Every fill of an index is told as an event, its threads, its parts and its entries
+
+An operator could not tell how a build ran. Each fill is now noted on
+its thread, and the database tells it as `Event::IndexBuilt`, at the
+info level, once the change that made it is published. The event names
+the index, the threads it took at most, its own among them, the parts of
+its table's versions and the entries it made. A build taken out is not
+told. The server's log writes it as a line of JSON. EXPLAIN shows no
+build, because CREATE INDEX is not explained.
+
+The integration tests read the event to find each build's threads, of
+CREATE INDEX, of recovery and of a global index.
+
+#### D1527. A method whose load is not cut at its sort is handed its entries in the order one thread reads them, made by the workers
+
+A hash index, an R-tree, the vector graph and list indexes, a hybrid
+index, the XML indexes and the label and reachability indexes each build
+from their entries in the order they come. A hash index splits its
+buckets as it grows, an R-tree gathers its entries as they come and
+packs them in tiles, a graph links each vector to those added before it,
+and a list index trains on a sample of the vectors as they come. None
+of these is a sort of records alike whatever their order, so none can
+be cut at one. Each is given D1528 where its add first does work that
+writes nothing, and else is filled so.
+
+Each part of such a fill is a morsel of a run, whose worker reads it and
+makes its entries and holds them, in memory up to its share (D1525) and
+spilled past it. The thread filling the index takes the parts in their
+order and hands their entries to the method's own load, or its load
+beside writers, so the index is the one its load makes of one thread's
+reading. The reading of the versions and the making of each key are on
+the workers, and the method's building is on one thread, as it is made
+to be. The first part to fail is raised after the entries before it are
+taken, as one thread raises it.
+
+#### D1528. A method whose add first does work that writes nothing has that work done by the fill's workers
+
+A full-text index's add reads its document into its words and their
+places, and a json index's reads its document into its terms. Each then
+writes. Beside writers each loads by adding each entry as a writer adds
+one, and the reading is most of each add.
+
+`Index::prepared_load` gives such an add split in two, as a
+`PreparedLoad`. `prepare` does the work that writes nothing, on any
+thread, and `add_prepared` adds the entry as `insert` adds it. A fill of
+D1527 has each worker make its entries ready as it reads them, and the
+thread filling the index adds them in their order, so the index is the
+one its one-by-one load makes. Entries spilled past a part's share are
+made ready by that thread as it reads them back, so the work area bounds
+what is held. The full-text and json indexes give the split beside
+writers. Their whole loads are cut at their sorts (D1521).
 
 ## 2. Project layout
 

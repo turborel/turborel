@@ -35,6 +35,11 @@ As the transaction that creates an ENFORCED graph commits, each of its
 base edge tables that has no adjacency index of its ends is given one,
 of DIRECTION BOTH, named so.
 
+The index is built from the edge table's rows on several threads, the
+database's workers, each sorting the edges of its share, the shares then
+merged, so it is the same on any number of threads, EXECUTOR.DEGREE
+bounding them ([CREATE INDEX](create-index.md)).
+
 ## RULES
 
 1. The session has no transaction open.

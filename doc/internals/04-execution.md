@@ -210,6 +210,10 @@ from several threads would need undo, locks, constraint checks and
 triggers to take one statement's work from many threads, for a gain only
 on bulk changes.
 
+An index's build reads its table by morsels on the same pool, its
+workers making the entries and one thread writing the index
+(D1520, 6.12).
+
 Graph algorithms and path searches cut their work into morsels too.
 They run them on threads of their own, scoped to the statement and
 numbered by EXECUTOR.GRAPH_THREADS, not on the pool, and put results
@@ -308,7 +312,7 @@ run to be shown pays for counting and a plan run to be used does not
   D79, D104, D145, D152, D290 to D299, D350 to D352, D354, D355,
   D360 to D362, D364, D369, D376, D378, D379, D389, D460, D570, D600,
   D620, D621, D665, D683, D699, D752, D841, D1072, D1181, D1241, D1246,
-  D1267 and D1294, and the rules R-CF-6, R-ERR-1, R-SAFE-1 and
+  D1267, D1294 and D1520, and the rules R-CF-6, R-ERR-1, R-SAFE-1 and
   R-TEST-10.
 - The contracts `TableStorage`, `Spill` and `Kernels`.
 - The modules `src/exec`, `src/spill`, `src/kernels`, `src/threads`,

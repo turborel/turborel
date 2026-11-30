@@ -37,6 +37,27 @@ The index is kept up to date with each change of the table from then
 on. Its name is of the database, not of a schema, so no two indexes
 have one name.
 
+A large table's index is built on several threads at once, the
+database's workers, as a query reading many rows is read. The index is
+the same on any number of threads. EXECUTOR.DEGREE, as the session sets
+it, bounds the threads, and 1 builds it on the session's thread alone.
+
+```sql
+COMMIT;
+SET EXECUTOR.DEGREE = 2;
+CREATE INDEX EMPLOYEES_DEPT_NAME ON EMPLOYEES (DEPT, NAME);
+SET EXECUTOR.DEGREE TO DEFAULT;
+DROP INDEX EMPLOYEES_DEPT_NAME;
+```
+
+```
+OK
+OK
+OK
+OK
+OK
+```
+
 A query names no index. The planner reads one when it costs less than
 reading the table, as for a comparison of its columns with a constant,
 a range, BETWEEN, an IN list or a LIKE pattern that begins with

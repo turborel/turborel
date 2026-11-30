@@ -10,7 +10,7 @@ use crate::engine::rows::options::{Columns, LoadTo, Places};
 use crate::engine::rows::{RowTable, TableFiles, TableOptions};
 use crate::hash::crc::{CRC32_ISCSI, Crc};
 use crate::log::MemoryLog;
-use crate::storage::{Row, RowId, Split, TableStorage};
+use crate::storage::{Row, RowId, TableStorage};
 use crate::txn::{NO_TRANSACTION, Timestamp};
 use crate::value::{DataType, Decimal, Spelled, Value};
 
@@ -59,13 +59,13 @@ fn changed(frozen: bool) -> Arc<RowTable> {
     table.gc(1, &mut |_, _, _| true).unwrap();
     while table.maintain(1, true).unwrap() {}
     table.begin(2, 1).unwrap();
-    for &id in ids.get(100..200).unwrap() {
+    for &id in ids.iter().skip(100).take(100) {
         table.update(2, id, row(-1)).unwrap();
     }
     table.validate(2, 2).unwrap();
     table.commit(2, 2);
     table.begin(3, 2).unwrap();
-    for &id in ids.get(4000..4100).unwrap() {
+    for &id in ids.iter().skip(4000).take(100) {
         table.delete(3, id).unwrap();
     }
     table.validate(3, 3).unwrap();

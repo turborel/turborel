@@ -1,8 +1,6 @@
 //! Unit tests of a fill's degree, its parts, the first part to fail, and
 //! an ordered part's spill.
 
-use std::sync::Arc;
-
 use super::ordered::part_entries;
 use super::parts::Parts;
 use super::sorted::Failed;
@@ -44,7 +42,7 @@ fn a_fills_parts_and_degree_follow_its_settings() {
     let st = database().snapshot().unwrap();
     let ix = st.catalog.index("T_K").cloned().unwrap();
     let parts = Parts::of(&st, &ix, Timestamp::MAX, (100, None)).unwrap();
-    assert!(parts.len() >= ROWS / 100, "{} parts", parts.len());
+    assert!(parts.len() >= ROWS.checked_div(100).unwrap(), "{} parts", parts.len());
     assert_eq!(parts.rows(), ROWS);
     let entries: usize = (0..parts.len()).map(|n| parts.entries(n).inspect(|e| assert!(e.is_ok())).count()).sum();
     assert_eq!(entries, ROWS, "one entry a row");

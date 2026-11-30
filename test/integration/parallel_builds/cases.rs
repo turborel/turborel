@@ -256,7 +256,7 @@ pub fn cases() -> Vec<Case> {
         Case {
             method: "adjacency",
             define: |db| {
-                schema(db, "CREATE TABLE E (N INTEGER NOT NULL, SRC INTEGER NOT NULL, DST INTEGER NOT NULL, AMOUNT INTEGER NOT NULL)")
+                schema(db, "CREATE TABLE E (N INTEGER NOT NULL, SRC INTEGER NOT NULL, DST INTEGER NOT NULL, AMOUNT INTEGER NOT NULL)");
             },
             table: "E",
             row: |n| format!("({n}, {}, {}, {})", n % 100, (n * 7) % 100, n % 1000),

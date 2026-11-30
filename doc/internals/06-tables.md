@@ -391,6 +391,23 @@ over those versions whether they sit in its tree or in its groups. A
 table whose engine keeps no versions is indexed under its exclusive lock
 instead.
 
+Every fill of an index from its table's versions, a build's and
+recovery's, reads them by morsels on the workers of 4.5 (D1520). The
+engine cuts its versions at the bounds its scans split at, the versions
+awaiting collection first, and a global index takes each partition's
+morsels in turn (D1524). Workers make the entries, and one thread writes
+the index, so no method is written by two threads at once. A method
+whose load sorts its records gives the sort as the cut, and each worker
+sorts the records of the morsels it takes into a run of its own, the
+runs merged into the one order the method builds from (D1521, D1522).
+Any other method is handed its entries in the order one thread reads
+them, each morsel's made by a worker and held until its turn, and a
+method whose add first reads its document has that reading done there
+too (D1527, D1528). The index is the one a fill on one thread makes,
+whatever the degree. The fill is bounded by the statement's degree and
+cancel and by its work area (D1523, D1525), and each is told as an
+event (D1526).
+
 A freeze or a rewrite of a group changes no index entry, because no row
 id changes. A load adds the entries of its new rows, a group at a time
 (D1235).
@@ -400,8 +417,8 @@ id changes. A load adds the entries of its new rows, a group at a time
 - Decisions D15, D19, D25, D27, D29, D30, D31, D34, D35, D36, D38, D39,
   D49, D55, D72, D79, D85, D86, D87, D91, D93, D94, D95, D99, D100,
   D106, D134, D138, D141, D149, D150, D224, D226, D227, D290, D443,
-  D500, D532, D533, D1092, D1142, D1146, D1147, D1158 and D1235 in
-  RULES.md, and rule R-ERR-4.
+  D500, D532, D533, D1092, D1142, D1146, D1147, D1158, D1235 and D1520
+  to D1528 in RULES.md, and rule R-ERR-4.
 - The contracts `StorageEngine`, `TableStorage`, `IndexMethod` and
   `Index`.
 - The modules `src/storage`, `src/engine`, `src/engine/rows`,
