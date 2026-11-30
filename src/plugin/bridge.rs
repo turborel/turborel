@@ -1,24 +1,27 @@
 //! \[EXTENSION\] The objects of an extension, each bridged onto the trait
-//! the database already has for its kind (RULES.md D169): a call of one is
+//! the database already has for its kind (RULES.md D169). A call of one is
 //! a CALL to the extension's pool, its values in protocol 1.
 //!
 //! An extension installed (`Installed`) holds its manifest, its pool and
-//! its objects. The database's state holds it, so a state dropped, as a
+//! its objects. The database's state holds it. So a state dropped, as a
 //! transaction rolled back drops its own, drops the extension's pool and
 //! stops its processes.
 //!
-//! * `scalar.rs`, `aggregate.rs`, `table.rs`, `procedure.rs`: functions
-//!   and procedures; `metric.rs`, `embedder.rs`: vectors.
-//! * `auth.rs`: an authenticator, which the server wraps.
-//! * `backup.rs`, `partition.rs`: backup targets and partitioning
-//!   strategies.
-//! * `ranking.rs`, `quantizer.rs`, `collation.rs`: full-text rankings,
-//!   vector quantizers and collations (RULES.md D221).
-//! * `system.rs`, `xquery.rs`, `process.rs`: system tables, XQuery
-//!   functions, credentials and diagnostics (RULES.md D222).
-//! * `types.rs`, `engine.rs`, `index.rs`: types, storage engines and
-//!   index methods (RULES.md D223 to D227).
-//! * `rule.rs`: optimizer rules, over the plan form (RULES.md D275).
+//! * `scalar.rs`, `aggregate.rs`, `table.rs` and `procedure.rs` bridge
+//!   functions and procedures, and `metric.rs` and `embedder.rs` vectors.
+//! * `auth.rs` bridges an authenticator, which the server wraps.
+//! * `backup.rs` and `partition.rs` bridge backup targets and
+//!   partitioning strategies, and `archive.rs` a host plug-in's archive
+//!   (RULES.md D274).
+//! * `ranking.rs`, `quantizer.rs` and `collation.rs` bridge full-text
+//!   rankings, vector quantizers and collations (RULES.md D221).
+//! * `system.rs`, `xquery.rs` and `process.rs` bridge system tables,
+//!   XQuery functions, credentials and diagnostics (RULES.md D222).
+//! * `types.rs`, `engine.rs` and `index.rs` bridge types, storage engines
+//!   and index methods (RULES.md D223 to D227).
+//! * `rule.rs` bridges optimizer rules over the plan form (RULES.md D275),
+//!   and `language.rs` full-text languages (RULES.md D328).
+//! * `hosted.rs` bridges the host kinds (RULES.md D229).
 //!
 //! `kinds.rs` holds the object of each kind, bridged.
 
@@ -60,13 +63,13 @@ use crate::value::DataType;
 
 use super::errors::{invalid_manifest, violation};
 use super::host::Host;
-use super::manifest::{Declared, Manifest, ObjectKind};
+use super::manifest::{Declared, Manifest};
 use super::pool::{CallContext, Pool, Request};
 
 /// What resolves a type a manifest names, as a column's is.
 pub type Resolve<'a> = &'a dyn Fn(&TypeName) -> Result<DataType>;
 
-/// An extension installed: its manifest, directory, pool and objects.
+/// An extension installed, with its manifest, directory, pool and objects.
 pub struct Installed {
     /// Its manifest.
     pub manifest: Manifest,
@@ -88,8 +91,8 @@ impl std::fmt::Debug for Installed {
 
 impl Installed {
     /// The extension `manifest` declares, in `directory`, its objects
-    /// bridged, their types resolved by `resolve`; no process is started
-    /// until a call needs one.
+    /// bridged and their types resolved by `resolve`. No process is
+    /// started until a call needs one.
     ///
     /// # Errors
     ///
@@ -111,11 +114,6 @@ impl Installed {
             .collect::<Result<Vec<_>>>()?;
         Ok(Installed { manifest, directory, pool, objects, signer: None })
     }
-
-    /// Its objects of `kind`.
-    pub fn of_kind(&self, kind: ObjectKind) -> impl Iterator<Item = &Bridged> {
-        self.objects.iter().filter(move |(d, _)| d.kind == kind).map(|(_, b)| b)
-    }
 }
 
 /// `e`, a declaration's fault, as 38T06 naming it.
@@ -124,7 +122,7 @@ fn declared_wrongly(d: &Declared, e: &crate::error::SqlError) -> crate::error::S
 }
 
 /// `name`, kept as long as the program runs, as the traits whose names
-/// are `&'static str` take them (a type, a system table); each name is
+/// are `&'static str` take them (a type, a system table). Each name is
 /// kept once, however often an extension is made again.
 pub fn leaked(name: &str) -> &'static str {
     use std::collections::BTreeSet;
@@ -144,13 +142,14 @@ fn resolved(names: &[TypeName], resolve: Resolve<'_>) -> Result<Vec<DataType>> {
     names.iter().map(|t| checked_type(resolve(t)?)).collect()
 }
 
-/// `t`, if protocol 1 carries its values: no structured type or reference.
+/// `t`, if protocol 1 carries its values. It carries no structured type
+/// or reference.
 fn checked_type(t: DataType) -> Result<DataType> {
     let carried = !matches!(t, DataType::Structured(_) | DataType::Reference(_));
     if carried { Ok(t) } else { Err(invalid_manifest(&format!("no value of {t} is carried by protocol 1"))) }
 }
 
-/// The way to an object of an extension: its pool, kind and name.
+/// The way to an object of an extension, by its pool, kind and name.
 #[derive(Clone)]
 pub struct Link {
     /// The pool.
@@ -168,7 +167,8 @@ impl std::fmt::Debug for Link {
 }
 
 impl Link {
-    /// Calls operation `op` with `payload`, in `cx`: its RESULT's payload.
+    /// Calls operation `op` with `payload`, in `cx`, and gives its RESULT's
+    /// payload.
     ///
     /// # Errors
     ///
@@ -212,7 +212,7 @@ pub fn counted<T>(got: Vec<T>, wanted: usize) -> Result<Vec<T>> {
     if got.len() == wanted { Ok(got) } else { Err(violation(&format!("it answered {} values for {wanted}", got.len()))) }
 }
 
-/// A RESULT's number: an exchange, a target or an upload.
+/// A RESULT's number, as of an exchange, a target or an upload.
 ///
 /// # Errors
 ///
@@ -221,7 +221,7 @@ pub fn number(r: &mut Reader<'_>) -> Result<u64> {
     r.u64()
 }
 
-/// A RESULT's byte: a truth or an outcome.
+/// A RESULT's byte, as of a truth or an outcome.
 ///
 /// # Errors
 ///

@@ -2,29 +2,26 @@
 //! `StorageEngine` whose tables keep their rows in the program's care,
 //! outside its process, so a process stopped loses none.
 //!
-//! Transactions: the coordinator's table locks isolate them
-//! (`Concurrency::Coordinator`), and each table keeps its own undo
-//! (`Undo::Native`) by keeping a transaction's changes in the database,
-//! in an overlay of the rows it wrote, with a journal its savepoints
-//! return to. The program sees no change until the transaction commits:
-//! at `validate` the overlay is applied, BATCH rows an APPLY, each call
-//! all or none, the rows it changes read first (GET, BATCH ids a call),
-//! so a refusal or a failed call puts every one back and the transaction
-//! is rolled back. A process of the extension that stopped while the
-//! transaction wrote fails it, as a serialization failure (SQLSTATE
-//! 40001) to run again. Once validated, a rollback (another participant's
-//! refusal) applies the rows read before; if that fails the table is
-//! damaged (38T10).
+//! The coordinator's table locks isolate transactions
+//! (`Concurrency::Coordinator`). Each table keeps its own undo
+//! (`Undo::Native`) in an overlay of the rows a transaction wrote, with a
+//! journal its savepoints return to. The program sees no change until
+//! the transaction commits. At `validate` the overlay is applied, BATCH
+//! rows an APPLY, each call all or none. The rows it changes are read
+//! first (GET), so a refusal or a failed call puts every one back. A
+//! process that stopped while the transaction wrote fails it as a
+//! serialization failure (SQLSTATE 40001). A rollback after `validate`
+//! applies the rows read before, and if that fails the table is damaged
+//! (38T10).
 //!
-//! Reads: a transaction reads the program's rows, a page of BATCH rows a
-//! SCAN, or one GET a row read by id, merged with its own overlay.
+//! A transaction reads the program's rows merged with its own overlay. A
+//! scan reads a page of BATCH rows a SCAN, and a read by id is one GET.
 //!
-//! Durability: its changes are logged (`Persistence::Logged`). A
-//! checkpoint with no transaction writing the table is told the program
-//! (CHECKPOINT), which makes what it applied durable and keeps the
-//! position with its rows; OPEN gives it back, and recovery replays the
-//! log from there, each change one APPLY of a row, idempotent. A table
-//! damaged takes no checkpoint, so the next open recovers it.
+//! Changes are logged (`Persistence::Logged`). A checkpoint with no
+//! transaction writing the table is told the program (CHECKPOINT), which
+//! keeps the position it is durable through. OPEN gives it back, and
+//! recovery replays the log from there (RULES.md D225). A damaged table
+//! takes no checkpoint, so the next open recovers it.
 //!
 //! Its rows are kept outside the database's directory, so no state
 //! transfer carries them (`TableStorage::kept_elsewhere`), and a
@@ -94,7 +91,7 @@ impl PluginEngine {
         PluginEngine { link, name, batch: batch.unwrap_or(DEFAULT_BATCH).max(1), tables: Mutex::default() }
     }
 
-    /// The table of `desc` whose program's state `opened` says, kept for
+    /// The table of `desc` whose program's state `o` says, kept for
     /// checkpoints.
     fn table(&self, desc: &TableDesc, locator: Vec<u8>, o: crate::plugin::payload::engine::Opened) -> Box<dyn TableStorage> {
         let shared = Arc::new(Shared {
@@ -171,9 +168,9 @@ impl Shared {
         row.into_iter().zip(&self.columns).map(|(v, t)| stored(v, t)).collect()
     }
 
-    /// `changes` applied, BATCH rows a call, each call all or none: what
-    /// each row held before. A failure leaves the calls before it made,
-    /// which the caller puts back.
+    /// `changes` applied, BATCH rows a call, each call all or none. It
+    /// gives what each row held before. A failure leaves the calls before
+    /// it made, and the caller puts them back.
     fn apply(&self, changes: &[(RowId, Option<Row>)]) -> Result<Vec<Option<Row>>> {
         let mut before = Vec::with_capacity(changes.len());
         for chunk in changes.chunks(self.chunk()) {
@@ -188,14 +185,14 @@ impl Shared {
         Ok(before)
     }
 
-    /// The rows of a call: BATCH.
+    /// The rows of a call, BATCH.
     pub(super) fn chunk(&self) -> usize {
         usize::try_from(self.batch).unwrap_or(usize::MAX).max(1)
     }
 
     /// What the program knows of the table's rows, of as many columns as
-    /// it has, and after how many rows written it is stale; none if it
-    /// knows nothing (STATISTICS, RULES.md D278).
+    /// it has, and after how many rows written it is stale. It is none if
+    /// the program knows nothing (STATISTICS, RULES.md D278).
     ///
     /// # Errors
     ///

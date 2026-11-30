@@ -1,6 +1,6 @@
-//! \[DESIGN\] The plan form written and read, format 1 (`plan.rs` gives
-//! its bytes). Reading is bounded by `MAX_DEPTH`, so a form nested past
-//! it is refused, not followed (RULES.md R-CF-6).
+//! \[DESIGN\] The plan form written and read, format 1. `plan.rs` gives
+//! its bytes. Reading is bounded by `MAX_DEPTH`, so a form nested past it
+//! is refused, not followed (RULES.md R-CF-6).
 
 use super::{Body, Column, ColumnStatistics, Expression, FORMAT, Form, JoinKind, Key, MAX_DEPTH, Node, Op, Operator, SetKind};
 use crate::bytes::{Put, Reader};

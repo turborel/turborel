@@ -66,7 +66,7 @@ fn all_after(least: &[u8], bound: &[u8]) -> bool {
     ours > theirs && ours > SPACE && least.iter().take(at).all(|&octet| octet >= SPACE)
 }
 
-// Unit tests: the rules against every short string of the octets the two
+// Unit tests of the rules against every short string of the octets the two
 // orders differ by (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
@@ -102,16 +102,16 @@ mod tests {
         true
     }
 
-    /// Verifies: [DESIGN] RULES.md D1187 [X3.135-1986 §5.11 GR5]: over
-    /// every string of at most four octets of a tab, a space and two
-    /// letters, as a zone's contents and as a bound, in both directions,
-    /// a zone is never passed over that holds a string the sort would
-    /// keep. A zone is a pair of strings or one string twice, its least
-    /// and greatest those the padded comparison gives of them in either
-    /// order they were written, which covers every zone, as a zone
-    /// wrongly passed over has a string at or before the bound and that
-    /// string with the zone's end is such a pair. And the rules do pass
-    /// over zones, of each direction, so they are not vacuous.
+    /// Verifies: [DESIGN] RULES.md D1187 [X3.135-1986 §5.11 GR5]. The test
+    /// takes every string of at most four octets of a tab, a space and two
+    /// letters, as a zone's contents and as a bound, in both directions. A
+    /// zone that holds a string the sort would keep is never passed over.
+    /// A zone is a pair of strings or one string twice. Its least and
+    /// greatest are those the padded comparison gives of them in either
+    /// order they were written. That covers every zone, because a zone
+    /// wrongly passed over has a string at or before the bound, and that
+    /// string with the zone's end is such a pair. The rules do pass over
+    /// zones of each direction, so they are not vacuous.
     #[test]
     fn a_zone_passed_over_holds_no_string_at_or_before_the_bound() {
         let all = strings();
@@ -128,7 +128,7 @@ mod tests {
         assert!(passed[0] > 0 && passed[1] > 0, "zones are passed over: {passed:?}");
     }
 
-    /// Verifies: [DESIGN] RULES.md D1187: a range is passed over by the
+    /// Verifies: [DESIGN] RULES.md D1187. A range is passed over by the
     /// first octet its end and the bound differ at. Descending, its
     /// greatest has the lesser octet there. Ascending, its least has the
     /// greater there, above a space, with no octet below a space before
@@ -136,10 +136,10 @@ mod tests {
     /// is kept, as is one of values that are no character strings.
     ///
     /// MC/DC of the ascending rule, `greater && above a space && none
-    /// below a space before`: `ab` against `aa` (all true, passed over),
-    /// `aa` against `ab` (the first false), `a ` against `a` and a tab
-    /// (the second false), a tab and `b` against a tab and `a` (the
-    /// third false).
+    /// below a space before` takes these cases. `ab` against `aa` is all
+    /// true, passed over. `aa` against `ab` makes the first false. `a `
+    /// against `a` and a tab makes the second false. A tab and `b` against a
+    /// tab and `a` makes the third false.
     #[test]
     fn a_range_is_passed_over_by_the_first_octet_that_differs() {
         let s = |t: &str| Value::Char(t.into());

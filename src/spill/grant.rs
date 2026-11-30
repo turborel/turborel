@@ -1,19 +1,15 @@
-//! \[DESIGN\] Work grants (RULES.md D298): the bytes an operator holds in
-//! memory before it spills, given it of the memory budget as it starts.
-//! MEMORY.WORK_BYTES is the most an operator is granted, not what each
-//! holds. Grants share half of what the standing reservations, the
-//! buffer pools, leave of the budget (D683), the other half kept for what
-//! reserves beside them, spill areas' pools first, so an operator that
-//! spills finds room however many grants are held. One is granted half of
-//! the grants' share left free, up to that ceiling, reserved until it ends,
-//! so each grant after it takes half of what is left and the grants of
-//! every statement running at once together never pass their share (RULES.md
-//! D38), however many sessions run them. Where half of the share left free
-//! is no more than `WORK_FLOOR`, an operator holds
-//! that floor unreserved, as every operator did before grants; a ceiling
-//! set below the floor is held as set, unreserved, so a session that asks
-//! for small work areas gets them. A grant changes when an operator
-//! spills, never what it gives.
+//! \[DESIGN\] Work grants (RULES.md D298, D683). A grant is the bytes an
+//! operator holds in memory before it spills, given it of the memory
+//! budget as it starts. MEMORY.WORK_BYTES is the most an operator is granted, not what
+//! each holds. Grants share half of what the buffer pools leave of the
+//! budget, and the other half is kept for spill areas' pools and what else
+//! reserves beside them, so an operator that spills finds room however many
+//! grants are held. Each grant takes half of the share left free, so the
+//! grants of every statement running at once never pass their share
+//! (RULES.md D38). Where that half is no more than `WORK_FLOOR`, an
+//! operator holds the floor unreserved. A ceiling set below the floor is
+//! held as set, unreserved, so a session that asks for small work areas
+//! gets them. A grant changes when an operator spills, never what it gives.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
@@ -21,8 +17,8 @@ use std::sync::{Arc, PoisonError, RwLock};
 use super::{WORK_FLOOR, WorkAreas};
 use crate::memory::Reservation;
 
-/// \[DESIGN\] An operator's work grant: its bytes, and their reservation of
-/// the memory budget, if they are more than the floor.
+/// \[DESIGN\] An operator's work grant. It holds its bytes, and their
+/// reservation of the memory budget if they are more than the floor.
 #[derive(Debug)]
 pub struct Grant {
     bytes: usize,
@@ -52,8 +48,8 @@ impl Grant {
 
 impl WorkAreas {
     /// A grant of up to `ceiling` bytes of the budget its areas are reserved
-    /// of: half of what is free, at most `ceiling`, at least the floor, or
-    /// `ceiling` itself below the floor.
+    /// of. It is half of what is free, at most `ceiling` and at least the
+    /// floor, or `ceiling` itself below the floor.
     pub fn grant(&self, ceiling: usize) -> Arc<Grant> {
         if self.covered {
             return Arc::new(Grant { bytes: ceiling, held: None });
@@ -62,11 +58,11 @@ impl WorkAreas {
     }
 
     /// The bytes a grant of up to `ceiling` would be to a statement
-    /// running alone, reserving nothing: for the planner, which costs what
-    /// an operator spills past its grant (RULES.md D651, D683). No grant is
-    /// taken as held and the standing reservations are taken as planned,
-    /// so the plan depends on the settings alone, not on what runs beside
-    /// it or what the writes keep now (D1159).
+    /// running alone, reserving nothing. The planner costs by it what an
+    /// operator spills past its grant (RULES.md D651, D683). No grant is
+    /// taken as held, and the standing reservations are taken as planned.
+    /// So the plan depends on the settings alone, not on what runs beside
+    /// it or what the writes keep at the time (D1159).
     pub(crate) fn would_grant(&self, ceiling: usize) -> usize {
         if self.covered || ceiling <= WORK_FLOOR {
             return ceiling;
@@ -76,8 +72,9 @@ impl WorkAreas {
     }
 
     /// Its areas, for the operators of a part of a statement whose grant
-    /// already holds their bytes: each granted its ceiling, none reserved
-    /// again, so the parts of one grant never take the budget twice.
+    /// already holds their bytes. Each is granted its ceiling and none is
+    /// reserved again, so the parts of one grant never take the budget
+    /// twice.
     pub(crate) fn covered(&self) -> WorkAreas {
         let place = self.place.read().unwrap_or_else(PoisonError::into_inner).clone();
         let granted = Arc::clone(&self.granted);
@@ -113,9 +110,9 @@ fn grant_of((budget, granted): (&Arc<crate::memory::MemoryBudget>, &Arc<AtomicUs
 }
 
 /// The bytes a grant of `budget` of up to `ceiling` takes, its areas'
-/// grants holding `held`: half of their share left, the share half of
-/// what the standing reservations leave of the budget, the other half
-/// kept for what reserves beside grants, spill areas first.
+/// grants holding `held`. It is half of their share left. The share is
+/// half of what the standing reservations leave of the budget, and the
+/// other half is kept for what reserves beside grants, spill areas first.
 fn wanted_of(budget: &crate::memory::MemoryBudget, held: usize, ceiling: usize) -> usize {
     let share = budget.limit().saturating_sub(budget.standing()) >> 1_u32;
     ceiling.min(share.saturating_sub(held) >> 1_u32)
@@ -130,14 +127,14 @@ mod tests {
     use crate::memory::MemoryBudget;
     use crate::spill::{WORK_FLOOR, WorkAreas};
 
-    /// Verifies: [DESIGN] RULES.md D298 each grant takes half of the
-    /// grants' share left free, half the budget, up to its ceiling,
-    /// reserved while it is held; past the floor none is reserved; a
-    /// ceiling below the floor is held as set; and however many are held,
-    /// half the budget stays free for spill areas. Regression test
-    /// (R-TEST-7): grants took half of all the budget left free, so a
-    /// query of hundreds of operators held at once (an XMLMAP of the
-    /// catalog) left no room for a spill area's pool.
+    /// Verifies: [DESIGN] RULES.md D298. Each grant takes half of the
+    /// grants' share left free, up to its ceiling, and the share is half the
+    /// budget. It is reserved while it is held. Once the share is spent the
+    /// floor is held unreserved. A ceiling below the floor is held as set.
+    /// However many are held, half the budget stays free for spill areas.
+    /// Regression test (R-TEST-7). Grants took half of all the budget left
+    /// free, so a query of hundreds of operators held at once (an XMLMAP of
+    /// the catalog) left no room for a spill area's pool.
     #[test]
     fn grants_halve_the_free_budget() {
         let budget = MemoryBudget::new(64 * WORK_FLOOR);
@@ -159,13 +156,12 @@ mod tests {
         assert_eq!(budget.reserved(), 0, "given back");
     }
 
-    /// Verifies: [DESIGN] RULES.md D683 grants share half of what a buffer
-    /// pool, a standing reservation, left of the budget; a spill area
-    /// takes none of their share; and a grant is never reserved past what
-    /// is free. Regression test
-    /// (R-TEST-7): grants kept half the whole budget free, so a pool of
-    /// more than half of it left every operator the floor, and a hash
-    /// join of a few megabytes spilled.
+    /// Verifies: [DESIGN] RULES.md D683. Grants share half of what a buffer
+    /// pool, a standing reservation, left of the budget. A spill area takes
+    /// none of their share. A grant is never reserved past what is free.
+    /// Regression test (R-TEST-7). Grants kept half the whole budget free,
+    /// so a pool of more than half of it left every operator the floor, and
+    /// a hash join of a few megabytes spilled.
     #[test]
     fn grants_share_what_a_pool_leaves() {
         let budget = MemoryBudget::new(48 * WORK_FLOOR);
@@ -191,7 +187,7 @@ mod tests {
         assert_eq!((budget.standing(), budget.reserved()), (0, 0));
     }
 
-    /// Verifies: [DESIGN] RULES.md D298 the operators of a part of a
+    /// Verifies: [DESIGN] RULES.md D298. The operators of a part of a
     /// statement are granted their ceiling of its grant, none of the budget
     /// reserved again.
     #[test]

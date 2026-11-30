@@ -1,14 +1,16 @@
 //! Differential tests of a set of kernels against the portable bodies
-//! (RULES.md D570, R-TEST-10): inputs made by a fixed-seed generator,
-//! biased to the edges, of lengths around the vector widths, a word of
-//! bits and a chunk of 2,048 rows, from unaligned starts, of every width
-//! and operator, NaN, -0.0, the infinities and the extreme integers among
-//! them, nulls of none, few, half and all rows, selections or none;
-//! vectors of every element format, FLOAT16's every kind of bit pattern
-//! and INT8's extremes among them, and CRCs of every short length and some
-//! long ones. Each output is compared with the portable body's bit for
-//! bit, a NaN distance with a NaN. A failure names
-//! its seed, which `cargo xtask kernels --from SEED --seeds 1` runs alone.
+//! (RULES.md D570, R-TEST-10). A fixed-seed generator makes the inputs,
+//! biased to the edges. Their lengths lie around the vector widths, a word
+//! of bits and a chunk of 2,048 rows. They start unaligned, and they hold
+//! every width and operator, with NaN, -0.0, the infinities and the
+//! extreme integers among them. Nulls are of none, few, half or all rows,
+//! with selections or none. Vectors are of every element format, with
+//! FLOAT16's every kind of bit pattern and INT8's extremes among them. CRCs
+//! are of every short length and some long ones. Each output is compared
+//! with the portable body's bit for bit, and a NaN distance with a NaN. A
+//! failure names its seed. `KERNEL_SEEDS_FROM=SEED KERNEL_SEEDS=1 cargo
+//! test -p turborel-simd every_available_set_gives_the_portable_results`
+//! runs that seed alone (`seeds`).
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -34,8 +36,9 @@ use turborel::kernels::{AlpScale, DistanceTerm, Kernels, Packed, Portable};
 use turborel::storage::Mask;
 use turborel::value::CompOp;
 
-/// The seeds a test runs: `KERNEL_SEEDS` of them from `KERNEL_SEEDS_FROM`,
-/// as `cargo xtask kernels` sets them, else `default` from 0.
+/// The seeds a test runs. They are `KERNEL_SEEDS` of them from
+/// `KERNEL_SEEDS_FROM` where the environment sets those, else `default`
+/// from 0.
 pub fn seeds(default: u64) -> Range<u64> {
     let read = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<u64>().ok());
     let from = read("KERNEL_SEEDS_FROM").unwrap_or(0);
@@ -73,7 +76,7 @@ impl Rng {
 /// Every comparison operator.
 const OPS: [CompOp; 6] = [CompOp::Eq, CompOp::Ne, CompOp::Lt, CompOp::Gt, CompOp::Le, CompOp::Ge];
 
-/// A length: around the vector widths and a word, around a chunk, or
+/// A length around the vector widths and a word, around a chunk, or
 /// short.
 fn length(rng: &mut Rng) -> usize {
     match rng.below(4) {
@@ -105,7 +108,7 @@ fn float(rng: &mut Rng) -> f64 {
     }
 }
 
-/// A vector of `len` made by `make`, from an unaligned start: the vector
+/// A vector of `len` made by `make`, from an unaligned start. The vector
 /// is the tail of one longer by 0 to 7.
 fn unaligned<T: Clone>(rng: &mut Rng, len: usize, make: impl Fn(&mut Rng) -> T) -> (Vec<T>, usize) {
     let skip = rng.below(8) as usize;
@@ -148,10 +151,10 @@ pub fn differential(kernels: &dyn Kernels, seeds: Range<u64>) {
     }
 }
 
-/// Checks the Bloom filter probe of `kernels` (RULES.md D1087): of a
-/// filter of any count of blocks, at times with words past its last, of
-/// a density that holds few hashes or most, and of hashes of every length
-/// and alignment, the places the portable probe gives.
+/// Checks the Bloom filter probe of `kernels` (RULES.md D1087) against the
+/// places the portable probe gives. The filter has any count of blocks,
+/// at times with words past its last, and a density that holds few hashes
+/// or most. The hashes are of every length and alignment.
 fn blooms(kernels: &dyn Kernels, rng: &mut Rng, (seed, len): (u64, usize)) {
     use turborel::kernels::portable::bloom::{BLOCK_WORDS, bloom_probe};
     let blocks = [0, 1, 3, 64, 1_000][rng.below(5) as usize];
@@ -207,7 +210,7 @@ fn aggregates(kernels: &dyn Kernels, rng: &mut Rng, (seed, len): (u64, usize)) {
     let given = (nulls.as_ref(), sel.as_deref());
     assert_eq!(kernels.sum_i64(ints, sel.as_deref()), Portable.sum_i64(ints, sel.as_deref()), "sum_i64, seed {seed}");
     assert_eq!(kernels.min_max_i64(ints, given), Portable.min_max_i64(ints, given), "min_max_i64, seed {seed}");
-    // Rows past the end among those gathered: each gives 0.
+    // Rows past the end are among those gathered, and each gives 0.
     let picks: Vec<u32> = (0..rng.below(300)).map(|_| rng.below(len as u64 + 20) as u32).collect();
     let want = appended(5, |out| Portable.gather_i64(ints, &picks, out));
     assert_eq!(appended(5, |out| kernels.gather_i64(ints, &picks, out)), want, "gather_i64, seed {seed}");
@@ -215,8 +218,8 @@ fn aggregates(kernels: &dyn Kernels, rng: &mut Rng, (seed, len): (u64, usize)) {
     assert_eq!(kernels.sum_i64(ints, Some(&picks)), Portable.sum_i64(ints, Some(&picks)), "sum_i64 picked, seed {seed}");
     let picked = (nulls.as_ref(), Some(&picks[..]));
     assert_eq!(kernels.min_max_i64(ints, picked), Portable.min_max_i64(ints, picked), "min_max_i64 picked, seed {seed}");
-    // A window of rows picked densely, from a row of any block, sometimes
-    // past the end: either side of the share a masked run takes.
+    // A window of rows is picked densely, from a row of any block,
+    // sometimes past the end, either side of the share a masked run takes.
     let from = rng.below(len as u64 + 1) as u32;
     let share = rng.pick(&[3, 4, 5]);
     let window: Vec<u32> = (from..from + rng.below(600) as u32).filter(|_| rng.below(share) == 0).collect();
@@ -231,9 +234,9 @@ fn aggregates(kernels: &dyn Kernels, rng: &mut Rng, (seed, len): (u64, usize)) {
     assert_eq!(appended(7, |out| kernels.hash_i64(ints, hash_seed, sel.as_deref(), out)), want, "hash_i64, seed {seed}");
 }
 
-/// Checks the hashes of `kernels`: of integers, the joins of a key's
-/// columns, and of texts short, mid and long, trailing spaces among them,
-/// of a zero seed and not.
+/// Checks the hashes of `kernels`. These are the joins of a key's columns
+/// and the hashes of texts short, mid and long, trailing spaces among
+/// them, of a zero seed and not. `aggregates` checks those of integers.
 fn hashes(kernels: &dyn Kernels, rng: &mut Rng, (seed, len): (u64, usize)) {
     let hash_seed = if rng.below(8) == 0 { 0 } else { rng.next() };
     let next: Vec<u64> = (0..len + rng.below(3) as usize).map(|_| rng.next()).collect();
@@ -256,7 +259,7 @@ fn hashes(kernels: &dyn Kernels, rng: &mut Rng, (seed, len): (u64, usize)) {
     }
 }
 
-/// Checks the decoding of `kernels`: unpacking, decimals and normal keys.
+/// Checks the decoding of `kernels`, of unpacking, decimals and normal keys.
 fn decoding(kernels: &dyn Kernels, rng: &mut Rng, seed: u64) {
     let bits = rng.below(65) as u32;
     let count = rng.below(400) as usize;
@@ -395,9 +398,9 @@ fn crc(kernels: &dyn Kernels, rng: &mut Rng, seed: u64) {
     assert_eq!(kernels.crc32c(register, data), Portable.crc32c(register, data), "crc32c of {len} bytes, seed {seed}");
 }
 
-/// Checks the substring search of `kernels` (RULES.md D1119): of a
-/// haystack of two to four letters, of every length to 300 most often, at
-/// times longer, from an unaligned start, and a needle of 0 to 80 bytes
+/// Checks the substring search of `kernels` (RULES.md D1119). The haystack
+/// is of two to four letters, of every length to 300 most often and at
+/// times longer, from an unaligned start. The needle is of 0 to 80 bytes,
 /// taken from it or not.
 fn finds(kernels: &dyn Kernels, rng: &mut Rng, seed: u64) {
     let len = if rng.below(8) == 0 { rng.below(5000) as usize } else { rng.below(300) as usize };
@@ -418,11 +421,11 @@ fn finds(kernels: &dyn Kernels, rng: &mut Rng, seed: u64) {
     );
 }
 
-/// Checks the skip of codes of `kernels` (RULES.md D1359): of codes of
-/// every length to 300 most often, at times longer, from an unaligned
-/// start, of an escape and a few values or any, escapes often in runs,
-/// of sets that hold few values, most or one alone, and a length within
-/// the codes, at times past them.
+/// Checks the skip of codes of `kernels` (RULES.md D1359). The codes are
+/// of every length to 300 most often and at times longer, from an
+/// unaligned start. They are an escape and a few values, or any, with
+/// escapes often in runs. The sets hold few values, most, or one alone.
+/// The length is within the codes, at times past them.
 fn skips(kernels: &dyn Kernels, rng: &mut Rng, seed: u64) {
     let len = if rng.below(8) == 0 { rng.below(5000) as usize } else { rng.below(300) as usize };
     let escape = if rng.below(2) == 0 { u8::MAX } else { byte(rng) };

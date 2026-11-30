@@ -1,7 +1,8 @@
 //! \[DESIGN\] The payloads of a consensus served by a host plug-in (kind
-//! 35, RULES.md D273): the inputs a driver steps it with and the outputs
-//! it answers, as the replication crate's `Input` and `Output` are, each a
-//! tag and its fields, so a program in any language is a consensus.
+//! 35, RULES.md D273). They are the inputs a driver steps it with and the
+//! outputs it answers, as the replication crate's `Input` and `Output`
+//! are. Each is a tag and its fields, so a program in any language can be
+//! a consensus.
 //!
 //! ```text
 //! CONSENSUS 1 open      me u32 | configuration | recovered (u8 0, or 1 and held) | nonce u64  -> name str
@@ -12,7 +13,7 @@
 //! output: 1 assigned u64 | 2 persist at u64, record | 3 truncate u64 | 4 retain u64 | 5 state bytes
 //!         | 6 send to u32, frame | 7 committed u64 | 8 deliver u64 | 9 outcome at u64, kept u8 (0 no, 1 yes, 2 unknown)
 //!         | 10 role u8 (0 backup, 1 primary) and a primary's view u64 | 11 fetch from u32 | 12 mark at u64, mark
-//!         | 13 reach configuration | 14 epoch u64, configuration | 15 retire | 16 event
+//!         | 13 reach configuration | 14 epoch u64, configuration | 15 retire | 16 event | 17 lease u64
 //! event:  1 view changed view u64, primary u32 | 2 frame refused from u32, why str | 3 append refused
 //!         | 4 recovering | 5 recovered view u64, from u32 | 6 reconfigured epoch u64, configuration | 7 removed
 //! ```
@@ -46,12 +47,13 @@ pub enum Input {
     Persisted(u64),
     /// The replay applied the records through a position.
     Applied(u64),
-    /// A state transfer installed: where its database holds the log through,
-    /// and the records after it.
+    /// A state transfer installed. It gives the position its database holds
+    /// the log through, and the records after it.
     Installed(u64, Vec<Vec<u8>>),
     /// The records through a position may go.
     Retain(u64),
-    /// A reconfiguration asked: the database's record of it, and the members.
+    /// A reconfiguration asked, with the database's record of it and the
+    /// members.
     Reconfigure(Vec<u8>, Vec<Member>),
     /// The database, opened, holds the log through a position.
     Opened(u64),
@@ -68,7 +70,7 @@ pub enum Event {
     AppendRefused,
     /// Recovering from the group.
     Recovering,
-    /// Recovered: the view, and whose log.
+    /// Recovered, with the view and whose log.
     Recovered(u64, u32),
     /// An epoch entered, and its members.
     Reconfigured(u64, Vec<Member>),
@@ -97,11 +99,12 @@ pub enum Output {
     Deliver(u64),
     /// Whether the log kept a record appended in a service ended.
     Outcome(u64, Option<bool>),
-    /// Serve as primary of a view, or, none, stop.
+    /// Serve as primary of a view, or as a backup if none.
     Role(Option<u64>),
     /// Fetch a state transfer from a replica.
     FetchState(u32),
-    /// A record marked a reconfiguration: its position, epoch and members.
+    /// A record marked a reconfiguration, with its position, epoch and
+    /// members.
     Mark(u64, u64, Vec<Member>),
     /// Replicas to reach.
     Reach(Vec<Member>),
@@ -115,8 +118,8 @@ pub enum Output {
     Event(Event),
 }
 
-/// OPEN's payload: the replica, its configuration, what its journal held
-/// if it is made again, and its recovery's nonce.
+/// OPEN's payload. It is the replica, its configuration, what its journal
+/// held if it is made again, and its recovery's nonce.
 pub fn put_open(out: &mut Vec<u8>, (me, members): (u32, &[Member]), recovered: Option<&Held>, nonce: u64) {
     out.put_u32(me);
     put_configuration(out, members);
@@ -171,7 +174,7 @@ pub fn put_input(out: &mut Vec<u8>, input: &Input) {
 ///
 /// # Errors
 ///
-/// `Reader`'s; malformed of a tag no input's.
+/// `Reader`'s, and malformed of a tag of no input.
 pub fn input(r: &mut Reader<'_>) -> Result<Input> {
     Ok(match r.u8()? {
         1 => Input::Append(r.bytes()?.to_vec()),
@@ -256,7 +259,7 @@ fn put_output(out: &mut Vec<u8>, output: &Output) {
 ///
 /// # Errors
 ///
-/// `Reader`'s; malformed of a tag no output's.
+/// `Reader`'s, and malformed of a tag of no output.
 fn output(r: &mut Reader<'_>) -> Result<Output> {
     Ok(match r.u8()? {
         1 => Output::Assigned(r.u64()?),
@@ -280,7 +283,7 @@ fn output(r: &mut Reader<'_>) -> Result<Output> {
     })
 }
 
-/// An outcome's truth: unknown.
+/// The byte of an outcome not known.
 const KEPT_UNKNOWN: u8 = 2;
 
 /// An outcome's truth read.
@@ -293,7 +296,7 @@ fn kept(r: &mut Reader<'_>) -> Result<Option<bool>> {
     }
 }
 
-/// A role: backup, or primary of a view.
+/// A role, backup or primary of a view.
 fn put_role(out: &mut Vec<u8>, view: Option<u64>) {
     match view {
         Some(v) => tagged_u64(out, 1, v),
@@ -371,5 +374,5 @@ fn put_records(out: &mut Vec<u8>, records: &[Vec<u8>]) {
 
 /// What `put_records` wrote.
 fn records(r: &mut Reader<'_>) -> Result<Vec<Vec<u8>>> {
-    (0..r.u32()?).map(|_| r.bytes().map(<[u8]>::to_vec)).collect()
+    crate::plugin::payload::hosted::parts(r)
 }

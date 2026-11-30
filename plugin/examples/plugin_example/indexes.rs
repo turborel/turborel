@@ -1,6 +1,7 @@
-//! SORTED and NEAR, the example's index methods: each index a file of the
-//! extension's directory, its entries in order of key, written whole and
-//! renamed over the last; WRITE marks it not clean, CHECKPOINT clean.
+//! SORTED and NEAR, the example's index methods. Each index is a file of
+//! the extension's directory, its entries in order of key, written whole
+//! and renamed over the last. WRITE marks it not clean, and CHECKPOINT
+//! clean.
 
 use std::cmp::Ordering;
 use std::io::Write;
@@ -16,7 +17,7 @@ use turborel_plugin::{Answer, Entries, IndexAnswer, IndexMethod, Near, PluginErr
 /// The method, of either name.
 pub struct Sorted;
 
-/// An index: whether clean, and its entries, a key and a row each, in
+/// An index, whether clean, and its entries, a key and a row each, in
 /// order, one for each insert not removed.
 #[derive(Default)]
 struct Ix {
@@ -39,8 +40,7 @@ fn order(a: &(Vec<Value>, RowId), b: &(Vec<Value>, RowId)) -> Ordering {
 fn load(locator: &[u8]) -> Answer<Option<Ix>> {
     let bytes = match std::fs::read(PathBuf::from(String::from_utf8_lossy(locator).into_owned())) {
         Ok(b) => b,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(io(&e)),
+        Err(e) => return if e.kind() == std::io::ErrorKind::NotFound { Ok(None) } else { Err(io(&e)) },
     };
     let mut r = Reader::new(&bytes, "an index of the example");
     let clean = r.u8()? != 0;
@@ -78,7 +78,7 @@ fn probe_of(p: &Probed) -> Probe {
     }
 }
 
-/// A cursor: the last entry given.
+/// A cursor, the last entry given.
 fn cursor_of(entry: &(Vec<Value>, RowId)) -> Answer<Vec<u8>> {
     let mut out = Vec::new();
     put_values(&mut out, &entry.0)?;

@@ -1,5 +1,5 @@
-//! \[DESIGN\] A file log's segments begun, sealed and synced, a failed
-//! sync kept (RULES.md D25, D30): see the parent module.
+//! \[DESIGN\] A file log's segments begun, sealed and synced, and a failed
+//! sync kept (RULES.md D25, D30), as the parent module tells.
 
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
@@ -13,8 +13,8 @@ use crate::log::Lsn;
 use crate::sync::lock_builtin;
 
 impl FileLog {
-    /// Writes in `hash` and `pipeline` from now on: a segment in them begun
-    /// before the next record appended, if they are not those of now.
+    /// Writes in `hash` and `pipeline` from now on. If they are not those of
+    /// now, a segment in them is begun before the next record appended.
     pub(super) fn formats_from_now(&self, hash: Arc<dyn crate::hash::HashFunction>, pipeline: crate::disk::encoding::Pipeline) {
         let changed = {
             let mut formats = lock_builtin(&self.formats);
@@ -28,10 +28,10 @@ impl FileLog {
     }
 
     /// Writes `count` records of `bytes` bytes to the active segment with
-    /// `write`: its number, and what `write` returned. A segment that
-    /// cannot be begun leaves this one growing past its size; the records
-    /// are appended either way, a failure told, and a failed seal kept to
-    /// fail the next sync.
+    /// `write`. It returns the segment's number and what `write` returned. A
+    /// segment that cannot be begun leaves this one growing past its size.
+    /// The records are appended either way, a failure is told, and a failed
+    /// seal is kept to fail the next sync.
     pub(super) fn on_active<T>(&self, write: impl FnOnce(&BlockFile) -> Result<T>, count: usize, bytes: usize) -> Result<(u64, T)> {
         if self.rotate_asked.load(Ordering::Acquire) {
             self.rotate_for_formats();
@@ -48,12 +48,12 @@ impl FileLog {
         Ok((segment.number, written))
     }
 
-    /// Appends `records`, in order: their positions. As many as the
-    /// active segment has room for go in one write
-    /// (`BlockFile::append_each`), at least one, then the rest, so a run
+    /// Appends `records`, in order, and returns their positions. As many as
+    /// the active segment has room for go in one write
+    /// (`BlockFile::append_each`), at least one, then the rest. So a run
     /// grows a segment past its size no more than one record does. A run
     /// written whole, as a transaction's at its commit nearly always is,
-    /// gives back the vector of its blocks' ids made positions in place.
+    /// gives back its blocks' ids made positions, with no second vector.
     pub(super) fn append_records<'r>(&self, records: impl ExactSizeIterator<Item = &'r [u8]> + Clone) -> Result<Vec<Lsn>> {
         let mut lsns = Vec::new();
         let mut rest = records;
@@ -89,9 +89,9 @@ impl FileLog {
     }
 
     /// Begins the segment after `full`, if `full` is still the current one
-    /// and no other thread is beginning one; then seals `full`. A segment
-    /// that cannot be begun is told, once until one is; a seal that fails
-    /// is kept, and told, by `failed`. Whether a segment was begun.
+    /// and no other thread is beginning one. Then it seals `full`. A segment
+    /// that cannot be begun is told, once until one is. A seal that fails is
+    /// kept, and told, by `failed`. It returns whether a segment was begun.
     pub(super) fn rotate(&self, full: &Arc<Segment>) -> bool {
         if self.rotating.swap(true, Ordering::AcqRel) {
             return false;
@@ -105,15 +105,15 @@ impl FileLog {
         }
         self.told.store(false, Ordering::Release);
         if current {
-            // Its failure fails every later sync; nothing more to do here.
+            // Its failure fails every later sync, so nothing more is done here.
             drop(self.seal(full));
         }
         current
     }
 
-    /// Begins a segment in the formats set (`Log::set_formats`), before
-    /// the record appended next: asked again at the next append while none
-    /// is begun, as another thread was beginning one, or none could be.
+    /// Begins a segment in the formats set (`Log::set_formats`), before the
+    /// record appended next. It is asked again at the next append while none
+    /// is begun, because another thread was beginning one, or none could be.
     pub(super) fn rotate_for_formats(&self) {
         let current = Arc::clone(&self.active.read().unwrap_or_else(PoisonError::into_inner));
         if self.rotate(&current) {
@@ -121,8 +121,8 @@ impl FileLog {
         }
     }
 
-    /// Tells failure `e` to begin the segment after `full`, once until one
-    /// is begun.
+    /// Tells the failure `e` to begin the segment after `full`, once until
+    /// one is begun.
     fn tell_unbegun(&self, e: &SqlError, full: &Segment) {
         if !self.told.swap(true, Ordering::AcqRel) {
             let why = format!(
@@ -135,8 +135,8 @@ impl FileLog {
         }
     }
 
-    /// Fails if a sync of the log failed before: it may have lost what it
-    /// was to make durable, and a sync tried again may succeed without it.
+    /// Fails if a sync of the log failed before. That sync may have lost what
+    /// it was to make durable, and a sync tried again may succeed without it.
     ///
     /// # Errors
     ///
@@ -154,7 +154,7 @@ impl FileLog {
     }
 
     /// Keeps `e`, the failure of a sync of `what` (segment N, or the
-    /// directory), if it is the first, and tells it; returns it.
+    /// directory), if it is the first, and tells it. It returns `e`.
     fn failed(&self, e: SqlError, what: &str) -> SqlError {
         let mut failure = lock_builtin(&self.failure);
         if failure.is_none() {
@@ -174,34 +174,34 @@ impl FileLog {
     fn begin_after(&self, full: &Segment) -> Result<()> {
         let number = full.number.saturating_add(1);
         let path = self.dir.join(segment_name(number));
-        // Left by a rotation that failed, half made, holding no record.
+        // A file here was left half made by a rotation that failed, and holds no record.
         if self.fs.exists(&path)? {
             self.fs.remove(&path)?;
         }
         let durability = self.durability();
         let formats = lock_builtin(&self.formats).clone();
         let blocks = segment_file(&*self.fs, &path, formats, (&self.options, durability))?;
-        // Its entry made, not synced: the first sync that syncs syncs it.
+        // Its entry is made but not synced. The first sync that syncs syncs it.
         if durability == Durability::None {
             self.entries_unsynced.store(true, Ordering::Release);
         }
         let next = Segment::new(number, blocks);
         lock_builtin(&self.segments).insert(number, Arc::clone(&next));
-        *self.active.write().unwrap_or_else(PoisonError::into_inner) = next;
+        *self.active.write().map_err(crate::sync::poisoned)? = next;
         add(&self.counters.rotations, 1);
         Ok(())
     }
 
-    /// Seals `segment`, no longer current: waits for its appends, syncs it
-    /// as the log's durability says now. One sealed while that was `None`
-    /// is synced by the first seal after it is not.
+    /// Seals `segment`, which is no longer current. It waits for its appends,
+    /// and syncs it as the log's durability says now. One sealed while that
+    /// was `None` is synced by the first seal after it is not.
     pub(super) fn seal(&self, segment: &Segment) -> Result<()> {
         if segment.settled() {
             return Ok(());
         }
-        // [DESIGN] One sealed while the log syncs nothing
-        // was drained and cut as it was sealed, and is asked no sync now,
-        // so it is left as it is until the log syncs again.
+        // [DESIGN] One sealed while the log syncs nothing was drained and cut
+        // as it was sealed, and is asked no sync now. So it is left as it is
+        // until the log syncs again.
         if segment.sealed.load(Ordering::Acquire) && self.durability() == Durability::None {
             return Ok(());
         }
@@ -224,15 +224,15 @@ impl FileLog {
     }
 
     /// Writes to its file the records the current segment holds in memory
-    /// (`Log::write_buffered`, RULES.md D921): a segment before it wrote
-    /// its own as it was sealed.
+    /// (`Log::write_buffered`, RULES.md D921). A segment before it wrote its
+    /// own as it was sealed.
     pub(super) fn write_held(&self) -> Result<()> {
-        let active = Arc::clone(&self.active.read().unwrap_or_else(PoisonError::into_inner));
+        let active = Arc::clone(&*self.active.read().map_err(crate::sync::poisoned)?);
         self.written(&active)
     }
 
-    /// Has `segment` write the records it holds in memory, if the log
-    /// buffers any: a sync that syncs nothing, which its buffer takes as
+    /// Has `segment` write the records it holds in memory, if the log buffers
+    /// any. It asks by a sync that syncs nothing, which the buffer takes as
     /// the asking and passes to no file (`buffered.rs`).
     fn written(&self, segment: &Segment) -> Result<()> {
         if self.options.buffer == 0 {
@@ -241,12 +241,12 @@ impl FileLog {
         segment.blocks.sync(Durability::None)
     }
 
-    /// Syncs the directory, and the one it is in, if a segment's entry in
-    /// it may not be durable, made while the log synced nothing; a failure
-    /// fails every later sync, as a segment's does. `number` is the
+    /// Syncs the directory, and the one it is in, if a segment's entry in it
+    /// may not be durable, as one made while the log synced nothing. A
+    /// failure fails every later sync, as a segment's does. `number` is the
     /// segment synced after it, for the message.
     pub(super) fn sync_entries(&self, number: u64) -> Result<()> {
-        // Taken before the sync: an entry made during it asks again.
+        // The flag is taken before the sync, so an entry made during it asks again.
         if !self.entries_unsynced.swap(false, Ordering::AcqRel) {
             return Ok(());
         }
@@ -259,10 +259,10 @@ impl FileLog {
     }
 
     /// Makes block `id` of `segment` durable as `durability`, not `None`,
-    /// says, grouping with other syncs: if one is running, wait for it,
-    /// then check again; otherwise sync for everyone, through the blocks
-    /// published when the sync began: the end of the segment's blocks
-    /// durable then, past `id`, as the group's sync may reach further.
+    /// says, grouping with other syncs. If one is running, it waits for it
+    /// and checks again. Otherwise it syncs for everyone, through the blocks
+    /// published when the sync began. It returns the end of the segment's
+    /// blocks durable then, past `id`, as the group's sync may reach further.
     pub(super) fn sync_through(&self, segment: &Segment, id: BlockId, durability: Durability) -> Result<BlockId> {
         let reached = || BlockId(segment.durable_end.load(Ordering::Acquire));
         if id < reached() {
@@ -274,12 +274,12 @@ impl FileLog {
             if id < reached() {
                 return Ok(reached());
             }
-            // The group's sync failed: none is tried again.
+            // If the group's sync failed, none is tried again.
             self.healthy()?;
             if !*syncing {
                 break;
             }
-            syncing = self.synced.wait(syncing).unwrap_or_else(PoisonError::into_inner);
+            syncing = self.synced.wait(syncing).map_err(crate::sync::poisoned)?;
         }
         *syncing = true;
         drop(syncing);
@@ -296,11 +296,11 @@ impl FileLog {
 }
 
 /// \[DESIGN\] The bytes from position `from` to position `to` of a log
-/// whose segments are begun past `size` bytes (RULES.md D1231): the rest
-/// of `from`'s segment, every segment between, and `to`'s part of its own,
-/// each segment taken as `size` long. A segment ends a record past its
-/// size, or further when its successor could not be begun, so this is a
-/// near count, never a lock taken: none if `to` comes first.
+/// whose segments are begun past `size` bytes (RULES.md D1231). They are the
+/// rest of `from`'s segment, every segment between, and `to`'s part of its
+/// own, each segment taken as `size` long. A segment ends a record past its
+/// size, or further when its successor could not be begun. So this is a
+/// near count, and takes no lock. It is none if `to` comes first.
 pub(super) fn distance(from: Lsn, to: Lsn, size: u64) -> u64 {
     if to <= from {
         return 0;
@@ -309,16 +309,16 @@ pub(super) fn distance(from: Lsn, to: Lsn, size: u64) -> u64 {
     last.saturating_sub(first).saturating_mul(size).saturating_add(end.0).saturating_sub(start.0)
 }
 
+// Unit tests of the distance between positions (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::distance;
     use crate::disk::block::BlockId;
     use crate::log::file::lsn;
 
-    /// Verifies: [DESIGN] RULES.md D1231: the bytes between two places of
-    /// the file log are their offsets' difference within a segment, and
-    /// across segments each segment between them counts as the segment
-    /// size.
+    /// Verifies: [DESIGN] RULES.md D1231. The bytes between two places of the
+    /// file log are their offsets' difference within a segment. Across
+    /// segments each segment between them counts as the segment size.
     #[test]
     fn a_distance_across_segments_takes_each_as_the_segment_size() {
         let size = 4096;

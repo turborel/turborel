@@ -1,5 +1,5 @@
-//! Unit tests of the frames of protocol 1: each message written and read
-//! back, and frames too long, cut short or of no message refused
+//! Unit tests of the frames of protocol 1. Each message is written and
+//! read back, and frames too long, cut short or of no message are refused
 //! (RULES.md R-TEST-1, R-TEST-2).
 
 use super::*;
@@ -11,9 +11,9 @@ fn again(m: &Message) -> Message {
     Message::decode(&body).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D167, D279, D282: every message of protocol
+/// Verifies: [DESIGN] RULES.md D167, D279, D282. Every message of protocol
 /// 1, SETTINGS and STATISTICS among them, reads back as framed, its length
-/// first, then its type.
+/// first and then its type.
 #[test]
 fn messages_read_back_as_framed() {
     let hello = Hello {
@@ -49,9 +49,9 @@ fn messages_read_back_as_framed() {
     assert_eq!(state, "22000", "padded to five characters");
 }
 
-/// Verifies: [DESIGN] RULES.md D167, D170: a frame longer than the most
-/// taken is 38T04, unread; one cut short is 38T01; the end between frames
-/// is none; a body of no message, or with bytes after its end, is 38T03.
+/// Verifies: [DESIGN] RULES.md D167, D170. A frame longer than the most
+/// taken is 38T04, unread. One cut short is 38T01. The end between frames
+/// is none. A body of no message, or with bytes after its end, is 38T03.
 #[test]
 fn malformed_frames_are_refused() {
     let state = |e: crate::error::SqlError| e.state.map(|s| s.as_str().to_owned()).unwrap_or_default();
@@ -63,4 +63,21 @@ fn malformed_frames_are_refused() {
     for body in [&[][..], &[99], &[SHUTDOWN, 0], &[CANCEL, 1, 2]] {
         assert_eq!(Message::decode(body).map_err(state).err().as_deref(), Some("38T03"), "{body:?}");
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D170, R-TEST-7, `write_message_within`. A
+/// frame whose body is longer than the program was told in HELLO is
+/// refused, SQLSTATE 38T04, and nothing is written. Before, it was sent,
+/// and the program stopped reading. One just within is written whole.
+#[test]
+fn a_frame_past_what_the_program_reads_is_not_sent() {
+    let m = Message::Cancel { call: 7 };
+    let frame = m.frame().unwrap();
+    let body = u64::try_from(frame.len().checked_sub(LENGTH_BYTES).unwrap()).unwrap();
+    let mut out = Vec::new();
+    let refused = write_message_within(&mut out, &m, body.checked_sub(1).unwrap()).unwrap_err();
+    assert_eq!(refused.state, Some(crate::plugin::errors::TOO_LONG));
+    assert_eq!(out, Vec::<u8>::new());
+    write_message_within(&mut out, &m, body).unwrap();
+    assert_eq!(out, frame);
 }

@@ -3189,6 +3189,13 @@ is checked once before it is encoded (`bytes::fits`, `codec::sized`,
 -900 (D18). So the encoders stay infallible, and none cuts a count short
 of what follows it.
 
+A pager file's header takes three 4 KiB sectors, its fields in the first
+and a meta slot in each of the others. A sync writes the slot not current,
+and opening uses the whole slot synced last. A drive writes a sector whole
+or not at all, and 4 KiB is the largest sector in common use, so a torn
+write damages one slot at most. Page 0 starts at the first whole page past
+the header.
+
 A file's header names the codecs it was written with. Pool hits take no
 lock apart from the frame's latch. Eviction waits a bounded while for busy
 frames, and is then refused as if all were pinned (D38), since the latch

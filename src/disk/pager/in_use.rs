@@ -1,13 +1,13 @@
-//! \[DESIGN\] Which pages are in use, read with no lock (RULES.md D591): a
-//! bit for each page, set as it is allocated and cleared as it is freed,
+//! \[DESIGN\] Which pages are in use, read with no lock (RULES.md D591).
+//! Each page has a bit, set as it is allocated and cleared as it is freed,
 //! under the free list's lock, so it says what the list says. A read or
-//! write of a page checks its bit, so the pager's reads take no lock of
-//! the file's.
+//! write of a page checks its bit, so the pager's reads take no lock of the
+//! file's.
 //!
 //! The bits are in chunks that double in size, each made as the first of
-//! its pages is allocated: the first covers `FIRST` pages, the next twice
-//! as many from where it ends, and so on, so a file of any size takes a
-//! few chunks and its bits no more than twice its pages.
+//! its pages is allocated. The first covers `FIRST` pages, the next twice
+//! as many from where it ends, and so on. So a file of any size takes a few
+//! chunks, and its bits are no more than twice its pages.
 
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -16,9 +16,10 @@ use super::{Extent, PageId, Pager};
 use crate::error::{Code, Result, SqlError};
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] The pages of the first chunk: 4 KiB of bits.
+/// \[DESIGN\] The pages of the first chunk, 4 KiB of bits.
 const FIRST: u64 = 1 << 15;
-/// Chunks enough for every page number.
+/// Chunks enough for every page number, as `FIRST` times 2^50 passes
+/// 2^64.
 const CHUNKS: usize = 50;
 /// Bits of a word.
 const WORD_BITS: u64 = 64;
@@ -62,7 +63,7 @@ impl InUse {
     }
 
     /// Marks the pages from `id` to `end`, or to the end of `id`'s word if
-    /// that comes first: where the next word begins.
+    /// that comes first. It returns the page after the last it marked.
     fn mark_word(&self, id: u64, end: u64, used: bool) -> u64 {
         let (chunk, at) = place(id);
         let word_end = at.saturating_sub(at.checked_rem(WORD_BITS).unwrap_or_default()).saturating_add(WORD_BITS);
@@ -102,7 +103,7 @@ impl Pager {
     }
 
     /// Checks that page `id` is in use, as `read` and `write` need, by its
-    /// bit: the free list's lock taken only to say why not.
+    /// bit. The free list's lock is taken only to say why not.
     pub(super) fn check_in_use(&self, id: PageId) -> Result<()> {
         if !self.in_use.has(id.0) {
             let free = lock_builtin(&self.free);
@@ -128,8 +129,8 @@ mod tests {
         Extent { start: PageId(start), count }
     }
 
-    /// Verifies: [DESIGN] RULES.md D591: pages marked in use read so, and no
-    /// others, across words and chunks, and freed read so again; a chunk
+    /// Verifies: [DESIGN] RULES.md D591. Pages marked in use read so, and
+    /// no others, across words and chunks, and freed read so again. A chunk
     /// never marked has no page in use.
     #[test]
     fn pages_marked_read_in_use_across_words_and_chunks() {

@@ -1,14 +1,14 @@
-//! \[EXTENSION\] The encodings a database has registered (RULES.md D30),
-//! shared with the engines that pass their tables' data through those a
-//! table's options name (RULES.md D41); and data sealed: passed through a
-//! pipeline and headed by its ids, so it is read back through the same
-//! encodings whatever the table's options are by then.
+//! \[EXTENSION\] The encodings a database has registered (RULES.md D30).
+//! They are shared with the engines that pass their tables' data through
+//! those a table's options name (RULES.md D41). It also seals data. Sealed
+//! data passes through a pipeline and is headed by its ids, so it is read
+//! back through the same encodings, whatever the table's options are by
+//! then.
 //!
 //! ```text
 //! sealed:  count u8 | an id for each encoding, u32, little-endian | the
 //!          bytes, passed through those encodings in order
 //! ```
-//!
 
 use std::borrow::Cow;
 use std::sync::{Arc, RwLock};
@@ -65,8 +65,9 @@ impl Encodings {
     }
 
     /// The encodings `names` names, by commas, each `NAME` or
-    /// `NAME:ARGUMENT`, as they are registered, with their arguments as
-    /// written; the first not registered, if one is not.
+    /// `NAME:ARGUMENT`, named as they are registered, with their arguments
+    /// as written. If one is not registered, the result is the first such
+    /// name.
     ///
     /// # Errors
     ///
@@ -102,9 +103,9 @@ impl Encodings {
         Pipeline::new(stages)
     }
 
-    /// Every encoding registered, those of `pipeline` as it binds them: the
-    /// encodings a file written through `pipeline`, or none, is read and
-    /// written through.
+    /// Every encoding registered, those of `pipeline` as it binds them.
+    /// These are the encodings a file written through `pipeline`, or
+    /// through none, is read and written through.
     ///
     /// # Errors
     ///
@@ -128,7 +129,7 @@ impl Encodings {
     }
 
     /// `sealed`, written by `Pipeline::seal` with `context`, passed back
-    /// through the encodings it names: borrowed if it names none.
+    /// through the encodings it names. It is borrowed if it names none.
     ///
     /// # Errors
     ///
@@ -145,13 +146,12 @@ impl Encodings {
             return Ok(Cow::Borrowed(body));
         }
         let ids: Vec<EncodingId> = ids.as_chunks::<ID_BYTES>().0.iter().map(|b| EncodingId(u32::from_le_bytes(*b))).collect();
-        let decoded = self.of_ids(&ids)?.decode(context, body)?;
-        Ok(Cow::Owned(decoded.into_owned()))
+        self.of_ids(&ids)?.decode(context, body)
     }
 }
 
-/// The encodings `names` names, by commas: each name, and its argument
-/// after a colon, or none.
+/// The encodings `names` names, by commas. Each is a name and its argument
+/// after a colon, or no argument.
 fn written(names: &str) -> impl Iterator<Item = (&str, &str)> {
     names
         .split(',')
@@ -161,8 +161,9 @@ fn written(names: &str) -> impl Iterator<Item = (&str, &str)> {
 }
 
 impl Pipeline {
-    /// Appends `plain` sealed to `out`: the pipeline's ids, then `plain`
-    /// passed through it with `context`; read back by `Encodings::unseal`.
+    /// Appends `plain` sealed to `out`, as the pipeline's ids and then
+    /// `plain` passed through it with `context`. `Encodings::unseal` reads
+    /// it back.
     ///
     /// # Errors
     ///
@@ -209,11 +210,11 @@ mod tests {
         }
     }
 
-    /// Verifies: [EXTENSION] RULES.md D30, D41, sealing: data sealed
-    /// through a pipeline names its encodings and is read back through
-    /// them, whatever pipeline is current; sealed through none it is
-    /// borrowed back as it is; names resolve in any case, and one not
-    /// registered is refused (SQLCODE -910), as is a name or id given twice.
+    /// Verifies: [EXTENSION] RULES.md D30, D41, sealing. Data sealed through
+    /// a pipeline names its encodings and is read back through them,
+    /// whatever pipeline is current. Data sealed through none is borrowed
+    /// back as it is. Names resolve in any case. One not registered is
+    /// refused (SQLCODE -910), as is a name or id given twice.
     #[test]
     fn sealed_data_names_its_encodings() {
         let encodings = Encodings::default();
@@ -233,10 +234,11 @@ mod tests {
         assert_eq!(encodings.all().unwrap().len(), 1);
     }
 
-    /// Verifies: [EXTENSION] RULES.md D30, sealing, robustness: sealed data
-    /// empty, naming more than `MAX_ENCODINGS` or more ids than it holds,
-    /// or refused by its encoding, is malformed (SQLCODE -916); one naming
-    /// an encoding not registered is refused (SQLCODE -910).
+    /// Verifies: [EXTENSION] RULES.md D30, sealing, robustness. Sealed data
+    /// that is empty, names more than `MAX_ENCODINGS` or more ids than it
+    /// holds, or is refused by its encoding, is malformed (SQLCODE -916).
+    /// Sealed data naming an encoding not registered is refused (SQLCODE
+    /// -910).
     #[test]
     fn malformed_sealed_data_is_refused() {
         let encodings = Encodings::default();

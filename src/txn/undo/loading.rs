@@ -5,7 +5,7 @@
 //! the load's mark in the transaction's undo log on. As the load ends they
 //! are read back and the index is built whole from them (`Index::load`),
 //! or inserted in their rows' order if it is no longer empty. A statement
-//! or savepoint undone back past the load's mark undoes the load: its
+//! or savepoint undone back past the load's mark undoes the load. Its
 //! entries go with the undo entries taken, and it is forgotten
 //! (`UndoLog::take_from`).
 
@@ -19,18 +19,21 @@ use crate::spill::{Decode, SpillList};
 use crate::storage::RowId;
 use crate::txn::Txn;
 
-/// A load under way: into which table, from which place of the undo log
-/// on, the indexes whose entries it holds back, and the rows of a group if
-/// its rows go straight to groups (RULES.md D533).
+/// A load under way.
 pub(crate) struct Loading {
+    /// The table it is into.
     table: QualifiedName,
+    /// The place in the undo log its entries begin at.
     pub(super) mark: usize,
+    /// The indexes whose entries it holds back.
     indexes: Vec<Arc<dyn Index>>,
+    /// The rows of a group, if its rows go straight to groups (RULES.md
+    /// D533).
     grouped: Option<usize>,
 }
 
-/// What ends a load: called with each index held back and its entries, in
-/// their rows' order.
+/// What ends a load. It is called with each index held back and its
+/// entries, in their rows' order.
 pub(crate) type Ending<'a> = &'a mut dyn FnMut(&Arc<dyn Index>, &mut dyn Iterator<Item = Result<(Key, RowId)>>) -> Result<()>;
 
 impl super::UndoLog {
@@ -50,9 +53,10 @@ impl Txn {
         Ok(self.state()?.undo.loads())
     }
 
-    /// Begins a load into `table`, holding back the entries of `indexes`
-    /// from here on, its rows going straight to groups of `grouped` rows if
-    /// given, unless one is under way: whether it began.
+    /// Begins a load into `table`, unless one is under way, and returns
+    /// whether it began. It holds back the entries of `indexes` from here
+    /// on. Its rows go straight to groups of `grouped` rows if that is
+    /// given.
     ///
     /// # Errors
     ///
@@ -87,7 +91,7 @@ impl Txn {
     }
 
     /// The indexes whose entries a load into `table` holds back, if one is
-    /// under way; none if none is, or one into another table.
+    /// under way. None if none is, or if one into another table is.
     ///
     /// # Errors
     ///
@@ -97,32 +101,36 @@ impl Txn {
         Ok(st.undo.loading.as_ref().filter(|l| l.table == *table).map(|l| l.indexes.clone()))
     }
 
-    /// Ends the load under way, if one is: `ending` called with each index
-    /// it held back and its entries, read back from the undo log, which
-    /// keeps them.
+    /// Ends the load under way, if one is. It calls `ending` with each
+    /// index it held back and its entries, read back from the undo log,
+    /// which keeps them. The load is forgotten only once its entries are
+    /// read back. So one whose entries cannot be read is still under way,
+    /// and its indexes are still held back, not left missing its rows.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the transaction's state is poisoned; the spill
-    /// area's, reading the entries back; `ending`'s.
+    /// SQLCODE -910 if the transaction's state is poisoned. The spill
+    /// area's error if reading the entries back fails. Otherwise any
+    /// error `ending` returns.
     pub(crate) fn end_load(&self, ending: Ending<'_>) -> Result<()> {
-        let (loading, mut tail, targets, types) = {
+        let (indexes, mut tail, targets, types) = {
             let mut st = self.state()?;
-            let Some(loading) = st.undo.loading.take() else { return Ok(()) };
+            let Some(mark) = st.undo.loading.as_ref().map(|l| l.mark) else { return Ok(()) };
             let (targets, types) = (st.undo.targets.clone(), st.undo.list.space().types.clone());
             let decode = |record: &[u8]| entry_of((&targets, &types), record);
-            let tail = st.undo.list.take_from(loading.mark, &decode)?;
-            (loading, tail, targets, types)
+            let tail = st.undo.list.take_from(mark, &decode)?;
+            let indexes = st.undo.loading.take().map(|l| l.indexes).unwrap_or_default();
+            (indexes, tail, targets, types)
         };
         let decode = |record: &[u8]| entry_of((&targets, &types), record);
-        let ended = loading.indexes.iter().try_for_each(|index| ending(index, &mut held_entries(&mut tail, index, &decode)));
+        let ended = indexes.iter().try_for_each(|index| ending(index, &mut held_entries(&mut tail, index, &decode)));
         self.state()?.undo.list.append(tail);
         ended
     }
 }
 
-/// The entries of `index` among the undo entries of `tail`, in order: its
-/// segments read back, or copied, one at a time.
+/// The entries of `index` among the undo entries of `tail`, in order. Its
+/// segments are read back, or copied, one at a time.
 fn held_entries<'a>(
     tail: &'a mut SpillList<UndoEntry>,
     index: &'a Arc<dyn Index>,

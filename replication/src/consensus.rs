@@ -62,6 +62,11 @@ pub trait Consensus: Send {
     fn describe(&self) -> String {
         String::new()
     }
+    /// \[EXTENSION\] Whether it is in a view change now, for a simulator
+    /// that ends a program more often then. The default is never.
+    fn changing_view(&self) -> bool {
+        false
+    }
     /// \[EXTENSION\] Why it can take no more input, if it cannot. That is so
     /// of a consensus served by a process that failed (RULES.md D273), whose
     /// step answered nothing. The driver reads it after each step and

@@ -12,10 +12,10 @@ fn shown(values: &[Value]) -> Vec<String> {
     values.iter().map(ToString::to_string).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D31, a batch's columns: integers give the
-/// values of their units at their scale, nulls as nulls, made once; their
-/// cells are read in place, a value's borrowed, an integer's its units,
-/// past the end or of a column not there a null.
+/// Verifies: [DESIGN] RULES.md D31, a batch's columns. Integers give the
+/// values of their units at their scale, and nulls as nulls, made once.
+/// Their cells are read in place. A value's is borrowed and an integer's is
+/// its units. A place past the end, or of a column not there, is a null.
 #[test]
 fn columns_of_values_and_of_integers() {
     let ints = Ints::new(vec![150, -3, 0], 2, Some(vec![false, false, true].into()));
@@ -30,9 +30,9 @@ fn columns_of_values_and_of_integers() {
     assert!(matches!(batch.cell(0, 7), Cell::Null) && matches!(batch.cell(5, 0), Cell::Null), "past the end, no column");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, a batch's cells' values: an integer's
-/// made of its units and scale, a value's cloned, a null's null; a value
-/// of a vector of integers, and none of a column not there.
+/// Verifies: [DESIGN] RULES.md D31, a batch's cells' values. An integer's
+/// is made of its units and scale, a value's is cloned, and a null's is
+/// null. A vector of integers gives a value, and a column not there none.
 #[test]
 fn cells_give_their_values() {
     let ints = Ints::new(vec![150, -3, 0], 2, Some(vec![false, false, true].into()));
@@ -44,9 +44,9 @@ fn cells_give_their_values() {
     assert!(batch.values(9).is_empty(), "no column");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, a batch's columns changed: a column of
+/// Verifies: [DESIGN] RULES.md D31, a batch's columns changed. A column of
 /// integers changed becomes one of values, and a row pushed to a batch of
-/// them is added to those values; a column's values owned are its own.
+/// them is added to those values. A column's values owned are its own.
 #[test]
 fn columns_of_integers_changed_become_of_values() {
     let ints = Ints::new(vec![150, -3, 0], 2, Some(vec![false, false, true].into()));
@@ -61,10 +61,10 @@ fn columns_of_integers_changed_become_of_values() {
     assert!(Ints::default().values().is_empty());
 }
 
-/// Verifies: [DESIGN] RULES.md D31, a batch's approximate numbers: their
-/// values, nulls as nulls, made once; their cells their numbers, read in
-/// place; changed, a column of them becomes one of values; owned, their
-/// values are their own.
+/// Verifies: [DESIGN] RULES.md D31, a batch's approximate numbers. Their
+/// values, nulls as nulls, are made once. Their cells are their numbers,
+/// read in place. Changed, a column of them becomes one of values. Owned,
+/// their values are their own.
 #[test]
 fn columns_of_approximate_numbers() {
     let floats = Floats::new(vec![1.5_f64, -0.0_f64, 0.0_f64], Some(vec![false, false, true].into()));
@@ -82,11 +82,11 @@ fn columns_of_approximate_numbers() {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, a column gathered by row, as a join
-/// pairs a batch's rows: each kind gathered as one of its kind, a row taken
-/// again as often as picked, in the order picked, a null where none is
-/// picked or the row's is null; texts of a store's dictionaries keep their
-/// entries; a vector of nulls holds none, its cells null, its values
-/// made once asked for, gathered as nulls.
+/// pairs a batch's rows. Each kind is gathered as one of its kind. A row is
+/// taken again as often as picked, in the order picked. A null stands where
+/// none is picked or the row's is null. Texts of a store's dictionaries keep
+/// their entries. A vector of nulls holds none, its cells are null, and its
+/// values are made once asked for. It is gathered as nulls.
 #[test]
 fn columns_gathered_by_row_keep_their_kind() {
     let picks = [Some(2_usize), None, Some(0_usize), Some(2_usize)];
@@ -120,11 +120,12 @@ fn columns_gathered_by_row_keep_their_kind() {
     assert_eq!(nulls.into_values().len(), 2_usize);
 }
 
-/// Verifies: [DESIGN] RULES.md D31, integers known as runs: kept only
-/// with ends that close each run, the last their count; each run's unit
-/// and the rows of a list in increasing order in it, or none of a list
-/// not so; each run's unit and its rows not null; of nulls among them,
-/// their ends not given as those of runs each row of which is the run's.
+/// Verifies: [DESIGN] RULES.md D31, integers known as runs. The runs are
+/// kept only with ends that close each run, the last their count. Each
+/// run's unit comes with the rows of a list in increasing order in it, and
+/// none of a list not so. Each run's unit comes with its rows not null.
+/// With nulls among them, their ends are not given as those of runs each
+/// row of which is the run's.
 #[test]
 fn integers_known_as_runs() {
     let units = vec![5, 5, 5, 9, 9, -1];
@@ -144,9 +145,9 @@ fn integers_known_as_runs() {
     assert!(refused(Ints::new(units, 0, None)), "not known");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, the rows of a scan's batches: the
-/// first holds `FIRST_BATCH_ROWS`, each next twice the last's, up to
-/// `BATCH_ROWS`, and then each that many.
+/// Verifies: [DESIGN] RULES.md D31, the rows of a scan's batches. The
+/// first holds `FIRST_BATCH_ROWS`, and each next twice the last's, up to
+/// `BATCH_ROWS`. Then each holds that many.
 #[test]
 fn batches_grow_to_their_most() {
     let mut ramp = Ramp::default();
@@ -155,16 +156,15 @@ fn batches_grow_to_their_most() {
     assert_eq!(sizes.first(), Some(&FIRST_BATCH_ROWS));
 }
 
-/// Verifies: [DESIGN] RULES.md D38: a batch is counted as holding its
-/// vectors' bytes: integers' and numbers' 8 bytes each and their nulls'
-/// words,
-/// values as rows count them, texts their bytes and ends, a store's
-/// dictionary its codes and entries, nulls none until their values are
-/// made.
+/// Verifies: [DESIGN] RULES.md D38. A batch is counted as holding its
+/// vectors' bytes. Integers and numbers count 8 bytes each and their nulls'
+/// words. Values count as rows count them. Texts count their bytes and
+/// ends, and a store's dictionary its codes and entries. Nulls count none
+/// until their values are made.
 ///
-/// Regression test: nulls once counted as many values, so a join's built
-/// operand whose columns were mostly given null (RULES.md D1167) outgrew
-/// its work area and was partitioned row by row.
+/// This is a regression test. Nulls had counted as many values, so a join's
+/// built operand whose columns were mostly given null (RULES.md D1167)
+/// outgrew its work area and was partitioned row by row.
 #[test]
 fn batches_count_the_bytes_their_vectors_hold() {
     let nulls = Column::nulls(3_usize);
@@ -184,9 +184,9 @@ fn batches_count_the_bytes_their_vectors_hold() {
     assert_eq!(batch.bytes(), 24_usize + size_of::<Value>() + 3_usize);
 }
 
-/// Two batches of a column of each kind: integers of one scale and of
-/// two, numbers, texts (a store's dictionary's and plain), and nulls the
-/// second lacks.
+/// Two batches of a column of each kind. The kinds are integers of one
+/// scale and of two, numbers, texts (a store's dictionary's and plain), and
+/// nulls the second lacks.
 fn two_batches() -> Vec<(Batch, Vec<usize>)> {
     let ints = |units: Vec<i64>, scale: u32| Column::Ints(Ints::new(units, scale, None));
     let entries = Arc::new(Texts::new("xy".to_owned(), vec![1_usize, 2_usize], None));
@@ -234,12 +234,12 @@ fn kinds_and_values(batch: &Batch) -> Vec<(&'static str, Vec<String>)> {
     batch.columns.iter().map(|c| (kind(c), shown(c.values()))).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D38: batches' rows joined into one
-/// batch, each at the places beside its batch, in order: integers of one
-/// scale stay integers, of two become values; numbers and texts (a store's
-/// dictionary's too) stay of their kind, their nulls kept; a column one
-/// part lacks is null there; one part of all its rows is that batch, its
-/// texts' dictionary kept; none is a batch of no rows.
+/// Verifies: [DESIGN] RULES.md D31, D38. Batches' rows are joined into one
+/// batch, each at the places beside its batch, in order. Integers of one
+/// scale stay integers, and of two become values. Numbers and texts (a
+/// store's dictionary's too) stay of their kind, their nulls kept. A column
+/// one part lacks is null there. One part of all its rows is that batch,
+/// its texts' dictionary kept. No parts make a batch of no rows.
 #[test]
 fn batches_joined_keep_their_kinds() {
     let joined = Batch::joined(two_batches());
@@ -261,10 +261,10 @@ fn batches_joined_keep_their_kinds() {
     assert_eq!(Batch::joined(Vec::new()).rows, 0_usize);
 }
 
-/// Verifies: [DESIGN] RULES.md D31, rows read as batches: full batches of
-/// `BATCH_ROWS` rows, then one of the rows left, the columns asked for in
-/// their order; none of no rows; a row's error given in place of the batch
-/// it falls in, first row or later.
+/// Verifies: [DESIGN] RULES.md D31, rows read as batches. Full batches of
+/// `BATCH_ROWS` rows come first, then one of the rows left, with the
+/// columns asked for in their order. No rows give no batch. A row's error
+/// is given in place of the batch it falls in, first row or later.
 #[test]
 fn rows_are_read_in_whole_batches_then_the_rest() {
     let count = BATCH_ROWS.saturating_add(3);

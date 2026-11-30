@@ -1,8 +1,8 @@
-//! \[DESIGN\] The kinds of log record (RULES.md D25, D57): the tag each is
-//! written with, and `KINDS`, every one, which whatever must handle each
-//! kind is checked against: recovery's replay, and the tests that a
-//! statement writes each and that replaying it gives what the statement
-//! did.
+//! \[DESIGN\] The kinds of log record (RULES.md D25, D57). Here are the tag
+//! each is written with, and `KINDS`, which lists every one. Whatever must
+//! handle each kind is checked against it. That is recovery's replay, and
+//! the tests that a statement writes each and that replaying it gives what
+//! the statement did.
 
 use super::Change;
 
@@ -41,8 +41,8 @@ pub(super) const GROUP_LOADED: u8 = 27;
 
 /// \[DESIGN\] The tag of every kind of record, in tag order (RULES.md
 /// D57). A kind added gets its tag in `Change::kind`, whose match has no
-/// wildcard, so it does not compile until it has one; and a test fails
-/// until its tag is listed here, as `Record::decode` then reads a tag this
+/// wildcard, so it does not compile until it has one. A test fails until
+/// its tag is listed here, because `Record::decode` then reads a tag this
 /// does not list.
 pub const KINDS: [u8; 27] = [
     INSERT,
@@ -75,14 +75,14 @@ pub const KINDS: [u8; 27] = [
 ];
 
 /// \[DESIGN\] The kinds written only through a replicated log (RULES.md
-/// D57): a database alone writes none, so the tests of the core's own
-/// statements cover every kind but these, which the replication crate's
-/// tests cover.
+/// D57). A database alone writes none. So the tests of the core's own
+/// statements cover every kind but these, and the replication crate's
+/// tests cover these.
 pub const REPLICATED: [u8; 1] = [RECONFIGURATION];
 
 impl Change {
-    /// \[DESIGN\] The tag of its kind, as its record is written: one of
-    /// `KINDS`.
+    /// \[DESIGN\] The tag of its kind, as its record is written. It is one
+    /// of `KINDS`.
     pub fn kind(&self) -> u8 {
         match self {
             Change::Insert { .. } => INSERT,

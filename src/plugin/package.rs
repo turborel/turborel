@@ -1,22 +1,22 @@
-//! \[EXTENSION\] Packages of extensions (design document §13): one file
-//! holding a plug-in's manifest, its executables, docs and data, each
-//! entry with its SHA-256 digest and the whole optionally signed with
-//! Ed25519; installed into a plug-in directory, checked on install and at
-//! every load, resolved by name and semantic version. There is no
-//! registry. A package is a file, which the operator distributes as they
-//! like (RULES.md D260).
+//! \[EXTENSION\] Packages of extensions (RULES.md D171, D173). A package
+//! is one file. It holds a plug-in's manifest, its executables, docs and
+//! data. Each entry carries its SHA-256 digest, and an Ed25519 signature
+//! may cover the whole. A package is installed into a plug-in directory
+//! and checked on install and at every load. Packages are resolved by
+//! name and semantic version. There is no registry. The operator
+//! distributes the files as they like (RULES.md D260).
 //!
-//! * `semver.rs`: versions and their ranges.
-//! * `archive.rs`: the package file, format 1; `project.rs`: packing one
-//!   from a plug-in's project.
-//! * `crypto.rs`: the digest and signatures, which the core declares and
-//!   the protocol crate gives (`turborel_protocol::packages`), as only it
-//!   may use the cryptography library (RULES.md D26).
-//! * `trust.rs`: the keys trusted and whether a signature is required.
-//! * `install.rs`: unpacking a package, and checking one installed.
-//! * `resolve.rs`: choosing the versions of a set of packages.
-//! * `lock.rs`: the lock file; `license.rs`: a package's license.
-//! * `errors.rs`: the conditions a package is refused with.
+//! * `semver.rs` holds versions and their ranges.
+//! * `archive.rs` holds the package file, format 1, and `project.rs`
+//!   packs one from a plug-in's project.
+//! * `crypto.rs` declares the digest and signatures. The protocol crate
+//!   gives them (`turborel_protocol::packages`), as only it may use the
+//!   cryptography library (RULES.md D26).
+//! * `trust.rs` holds the keys trusted and whether a signature is required.
+//! * `install.rs` unpacks a package and checks one installed.
+//! * `resolve.rs` chooses the versions of a set of packages.
+//! * `lock.rs` holds the lock file, and `license.rs` a package's license.
+//! * `errors.rs` holds the conditions a package is refused with.
 
 pub mod archive;
 pub mod crypto;

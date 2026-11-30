@@ -1,19 +1,20 @@
 //! \[DESIGN\] Where plug-in engines and index methods keep files of their
-//! own (RULES.md D56): each a directory of its name. Given through `Host`
-//! as the plug-in is registered, before the database may be opened from
-//! its directory, so the place is shared and changed in place as it is:
-//! in the database's `plugins/`, through its file manager, once it is kept
-//! in a directory; in memory, of its memory budget, until then. A plug-in
-//! asks for its directory when it makes a file, not once as it is
-//! registered; its directory is made durably.
+//! own (RULES.md D56), each in a directory of its name. The place is given
+//! through `Host` as the plug-in is registered, which may be before the
+//! database is opened from its directory. So the place is shared, and
+//! changed in place. Once the database is kept in a directory, the place
+//! is the database's `plugins/`, through its file manager. Until then it
+//! is in memory, of the database's memory budget. A plug-in asks for its
+//! directory when it makes a file, not once as it is registered, and its
+//! directory is made durably.
 //!
-//! A directory is kept as the plug-in declares it (`PluginFiles::declare`):
-//! as written, the plug-in making what it writes durable itself, by
-//! default; or shadowed (`disk/shadow.rs`), once kept in a directory: what
-//! is written, made and removed in it reaches its files at the database's
-//! checkpoints, held, sealed and committed beside the data file's
-//! (`db/checkpoint.rs`), and recovered as the database opens, so after a
-//! crash it is as the last checkpoint left it.
+//! A directory is kept as the plug-in declares it (`PluginFiles::declare`).
+//! By default it is kept as written, and the plug-in makes what it writes
+//! durable itself. Or it is shadowed (`disk/shadow.rs`) once kept in a
+//! directory. Then what is written, made and removed in it reaches its
+//! files at the database's checkpoints. It is held, sealed and committed
+//! beside the data file's (`db/checkpoint.rs`), and recovered as the
+//! database opens, so after a crash it is as the last checkpoint left it.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -33,10 +34,10 @@ pub const PLUGINS: &str = "plugins";
 /// (RULES.md D56), as the plug-in declares it (`PluginFiles::declare`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kept {
-    /// As written: the plug-in makes it durable itself, as it syncs. The
-    /// default.
+    /// As written. The plug-in makes it durable itself, as it syncs. This
+    /// is the default.
     AsWritten,
-    /// Shadowed: what is written, made and removed in it reaches its files
+    /// Shadowed. What is written, made and removed in it reaches its files
     /// at the database's checkpoints, so after a crash it is as the last
     /// checkpoint left it. A plug-in's capture, written as its engine's
     /// `StorageEngine::checkpoint` is called, is durable by the time its
@@ -45,8 +46,8 @@ pub enum Kept {
     Shadowed,
 }
 
-/// \[DESIGN\] Where a database's plug-ins keep their files: a file system,
-/// and the directory their directories are in.
+/// \[DESIGN\] Where a database's plug-ins keep their files. It holds a file
+/// system, and the directory their directories are in.
 pub struct PluginFiles {
     place: RwLock<Place>,
 }
@@ -88,10 +89,10 @@ impl PluginFiles {
         self.place.write().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Keeps them in `dir` of `fs` from now on: the database's `plugins/`,
-    /// as it is opened from its directory, before its tables are; the
-    /// side files of shadowed directories checksummed with `hash`, each
-    /// such directory recovered first.
+    /// Keeps them in `dir` of `fs` from now on. This is the database's
+    /// `plugins/`, set as it is opened from its directory and before its
+    /// tables are. The side files of shadowed directories are checksummed
+    /// with `hash`, and each such directory is recovered first.
     ///
     /// # Errors
     ///
@@ -142,8 +143,8 @@ impl PluginFiles {
     }
 
     /// The file system and directory of the files of the plug-in `name`,
-    /// made if missing: the shadowing file system, if it is declared
-    /// shadowed and kept in a directory.
+    /// made if missing. The file system is the shadowing one if the
+    /// directory is declared shadowed and kept in a directory.
     ///
     /// # Errors
     ///

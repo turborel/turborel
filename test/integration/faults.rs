@@ -244,6 +244,12 @@ impl FileSystem for FaultyFs {
     fn exists(&self, path: &Path) -> Result<bool> {
         OsFileSystem.exists(path)
     }
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        OsFileSystem.rename(from, to)
+    }
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        OsFileSystem.remove_tree(path)
+    }
     fn lock(&self, path: &Path) -> Result<turborel::disk::io::FileLock> {
         OsFileSystem.lock(path)
     }

@@ -1,14 +1,15 @@
-//! \[DESIGN\] Sums and extremes on AVX2 and AVX-512 (RULES.md
-//! D570). An exact sum adds each value's low 32 bits and its high 32 bits,
-//! both unsigned, in 64-bit lanes, and counts the negatives: the sum of
-//! the values is that of their bits unsigned less 2^64 a negative, joined
-//! in 128 bits once a chunk, exactly the portable body's sum. Extremes keep
-//! a lane's least and greatest, a null's lane left as it was. A
-//! selection that picks at least a quarter of the rows it spans runs the
-//! loop of all rows over those rows, the rows not picked masked off as
-//! nulls are. It takes no vector gather, which measured slower than the
-//! portable body's loads a row at a time at every size. A function of a set is called only by an
-//! `Isa` of it, made only where the processor has it (`x86::isa`).
+//! \[DESIGN\] Sums and extremes on AVX2 and AVX-512 (RULES.md D570).
+//! An exact sum adds each value's low 32 bits and its high 32 bits, both
+//! unsigned, in 64-bit lanes, and counts the negatives. The sum of the
+//! values is that of their bits unsigned less 2^64 a negative. It is joined
+//! in 128 bits once a chunk, so it is exactly the portable body's sum.
+//! Extremes keep a lane's least and greatest, and a null leaves its lane as
+//! it was. A selection that picks at least a quarter of the rows it spans
+//! runs the loop of all rows over those rows, with the rows not picked
+//! masked off as nulls are. It takes no vector gather, which measured
+//! slower than the portable body's loads a row at a time at every size.
+//! A function of a set is called only by an `Isa` of it, made only where
+//! the processor has it (`x86::isa`).
 
 use std::arch::x86_64::{
     __m256i, _mm256_add_epi64, _mm256_and_si256, _mm256_blendv_epi8, _mm256_cmpeq_epi64, _mm256_cmpgt_epi64, _mm256_loadu_si256,
@@ -20,8 +21,11 @@ use std::arch::x86_64::{
 use turborel::kernels::portable;
 use turborel::storage::Mask;
 
-/// \[DESIGN\] Values summed in lanes before they are joined: below 2^31,
-/// so no lane of lows or highs, each below 2^32, passes 64 bits.
+use super::LOW;
+
+/// \[DESIGN\] Values summed in lanes before they are joined. They are
+/// fewer than 2^32, so no lane of lows or highs, each below 2^32, passes
+/// 64 bits.
 const CHUNK: usize = 1 << 30;
 
 /// \[DESIGN\] A selection is run masked if its picks are at least one in
@@ -90,7 +94,7 @@ fn tail_picked(tail: &[i64], picked: u64, first: usize) -> (u64, u64, u64) {
 }
 
 /// The sum of the rows of `values` whose bits of `words` are set, a word
-/// a block of 64 rows, on AVX2: a row not picked made 0, which adds
+/// a block of 64 rows, on AVX2. A row not picked is made 0, which adds
 /// nothing and is not negative.
 #[target_feature(enable = "avx2")]
 fn masked_halves_avx2(values: &[i64], words: &[u64]) -> i128 {
@@ -116,7 +120,7 @@ fn masked_halves_avx2(values: &[i64], words: &[u64]) -> i128 {
     joined((lanes_added(lows).wrapping_add(l), lanes_added(highs).wrapping_add(h), lanes_added(negatives).wrapping_add(n)))
 }
 
-/// `masked_halves_avx2` on AVX-512: a lane not picked masked off the adds.
+/// `masked_halves_avx2` on AVX-512, with a lane not picked masked off the adds.
 #[target_feature(enable = "avx512f,popcnt")]
 fn masked_halves_avx512(values: &[i64], words: &[u64]) -> i128 {
     let (zero, low) = (_mm512_setzero_si512(), _mm512_set1_epi64(LOW.cast_signed()));
@@ -145,7 +149,7 @@ fn masked_halves_avx512(values: &[i64], words: &[u64]) -> i128 {
     joined((added(lows).wrapping_add(l), added(highs).wrapping_add(h), negatives.wrapping_add(n)))
 }
 
-/// `Kernels::min_max_i64` of the rows `sel` picks not null: run masked,
+/// `Kernels::min_max_i64` of the rows `sel` picks not null. It runs masked,
 /// or by the portable body if they are too few for that (`picked_words`).
 pub(super) fn min_max_picked(wide: Wide, values: &[i64], (nulls, sel): (Option<&Mask>, &[u32])) -> Option<(i64, i64)> {
     let Some((base, words)) = picked_words(sel, values.len()) else {
@@ -162,8 +166,9 @@ pub(super) fn min_max_picked(wide: Wide, values: &[i64], (nulls, sel): (Option<&
     }
 }
 
-/// The rows an extremes loop holds: not null, and picked if a selection
-/// is given, its words from the block `base`, where the rows looped start.
+/// The rows an extremes loop holds. They are not null, and picked if a
+/// selection is given, its words from the block `base`, where the rows
+/// looped start.
 #[derive(Clone, Copy)]
 struct Held<'a> {
     /// The nulls of all rows.
@@ -173,9 +178,6 @@ struct Held<'a> {
     /// The block of all rows the rows looped start at.
     base: usize,
 }
-
-/// The low half of a word.
-const LOW: u64 = 0xFFFF_FFFF;
 
 /// The sum of the bits, unsigned, of the lows, the highs and the count
 /// of negatives, joined.
@@ -265,14 +267,14 @@ fn halves_avx512(values: &[i64]) -> i128 {
     joined((added(lows).wrapping_add(l), added(highs).wrapping_add(h), negatives.wrapping_add(n)))
 }
 
-/// The least and greatest of `values` not null, one at a time, folded
-/// into `best`: of a block's tail.
+/// The least and greatest of a block's tail, `values` not null, one at a
+/// time, folded into `best`.
 fn folded(best: Option<(i64, i64)>, values: impl Iterator<Item = i64>) -> Option<(i64, i64)> {
     values.fold(best, |best, v| Some(best.map_or((v, v), |(lo, hi)| (lo.min(v), hi.max(v)))))
 }
 
 /// The least of the lanes `least` and the greatest of the lanes `most`,
-/// with those of the tails, `tails`: a lane no row held keeps the
+/// with those of the tails, `tails`. A lane no row held keeps the
 /// greatest integer as its least and the least as its greatest, which
 /// change neither.
 fn reduced((least, most): (&[i64], &[i64]), tails: Option<(i64, i64)>) -> (i64, i64) {
@@ -306,7 +308,7 @@ fn words_of(v: __m256i) -> [i64; 4] {
     words
 }
 
-/// `min_max_avx2`'s loop: a lane of a row not held, null or not picked,
+/// `min_max_avx2`'s loop. A lane of a row not held, null or not picked, is
 /// given the greatest integer for the least and the least for the
 /// greatest, so it changes neither.
 #[target_feature(enable = "avx2")]
@@ -342,7 +344,7 @@ pub(super) fn min_max_avx512(values: &[i64], nulls: Option<&Mask>) -> Option<(i6
     unsafe { extremes_avx512(values, Held { nulls, picks: None, base: 0 }) }
 }
 
-/// `min_max_avx512`'s loop: a lane of a row not held masked off.
+/// `min_max_avx512`'s loop, with a lane of a row not held masked off.
 #[target_feature(enable = "avx512f")]
 fn extremes_avx512(values: &[i64], held: Held<'_>) -> Option<(i64, i64)> {
     let (mut least, mut most) = (_mm512_set1_epi64(i64::MAX), _mm512_set1_epi64(i64::MIN));

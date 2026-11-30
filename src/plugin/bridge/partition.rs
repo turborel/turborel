@@ -1,6 +1,6 @@
 //! \[EXTENSION\] A plug-in's partitioning strategy (RULES.md D169), a
 //! `PartitionStrategy` each of whose questions is one CALL. Bounds and
-//! restrictions cross as protocol 1 writes them:
+//! restrictions cross as protocol 1 writes them.
 //!
 //! ```text
 //! bound       := u8 0 DEFAULT | 1 RANGE data data | 2 LIST rows | 3 WITH count u32 (str value)...
@@ -13,7 +13,8 @@ use crate::bytes::{Put, Reader};
 use crate::error::Result;
 use crate::plugin::errors::violation;
 use crate::plugin::payload::{
-    PARTITION_ADMITS, PARTITION_BOUND, PARTITION_CHECK_KEY, PARTITION_CONTAINS, PARTITION_OVERLAPS, PARTITION_ROUTE, put_strings,
+    PARTITION_ADMITS, PARTITION_BOUND, PARTITION_CHECK_KEY, PARTITION_CONTAINS, PARTITION_OVERLAPS, PARTITION_ROUTE, checked_count,
+    put_strings,
 };
 use crate::plugin::values::{put_value, put_values, value};
 use crate::plugin::wire::{put_rows, rows};
@@ -67,7 +68,7 @@ pub fn put_bound(out: &mut Vec<u8>, b: &PartitionBound) -> Result<()> {
         }
         PartitionBound::With(named) => {
             out.put_u8(3);
-            out.put_u32(u32::try_from(named.len()).unwrap_or(u32::MAX));
+            out.put_u32(checked_count(named.len())?);
             for (name, v) in named {
                 out.put_str(name);
                 put_value(out, v)?;
@@ -77,9 +78,9 @@ pub fn put_bound(out: &mut Vec<u8>, b: &PartitionBound) -> Result<()> {
     Ok(())
 }
 
-/// The ends of a range, written.
+/// The data of one end of a range, written.
 fn put_data(out: &mut Vec<u8>, data: &[RangeDatum]) -> Result<()> {
-    out.put_u32(u32::try_from(data.len()).unwrap_or(u32::MAX));
+    out.put_u32(checked_count(data.len())?);
     for d in data {
         match d {
             RangeDatum::Value(v) => {
@@ -108,7 +109,7 @@ pub fn bound(r: &mut Reader<'_>) -> Result<PartitionBound> {
     })
 }
 
-/// The ends of a range, read.
+/// The data of one end of a range, read.
 fn data(r: &mut Reader<'_>) -> Result<Vec<RangeDatum>> {
     (0..r.u32()?)
         .map(|_| match r.u8()? {
@@ -143,7 +144,7 @@ pub fn put_restriction(out: &mut Vec<u8>, restriction: Option<&Restriction>) -> 
     Ok(())
 }
 
-/// A restriction, read: what `put_restriction` wrote.
+/// A restriction, read as `put_restriction` wrote it.
 ///
 /// # Errors
 ///
@@ -204,7 +205,7 @@ impl PartitionStrategy for PluginStrategy {
     }
     fn route(&self, bounds: &[&PartitionBound], key: &[Value]) -> Result<Option<usize>> {
         let got = self.ask(PARTITION_ROUTE, |p| {
-            p.put_u32(u32::try_from(bounds.len()).unwrap_or(u32::MAX));
+            p.put_u32(checked_count(bounds.len())?);
             bounds.iter().try_for_each(|b| put_bound(p, b))?;
             put_values(p, key)
         })?;
@@ -218,7 +219,7 @@ impl PartitionStrategy for PluginStrategy {
     fn admits(&self, b: &PartitionBound, restrictions: &[Option<Restriction>]) -> Result<bool> {
         truth(&self.ask(PARTITION_ADMITS, |p| {
             put_bound(p, b)?;
-            p.put_u32(u32::try_from(restrictions.len()).unwrap_or(u32::MAX));
+            p.put_u32(checked_count(restrictions.len())?);
             restrictions.iter().try_for_each(|r| put_restriction(p, r.as_ref()))
         })?)
     }

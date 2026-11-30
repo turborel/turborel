@@ -34,29 +34,34 @@ use crate::sync::{Alone, lock, lock_builtin};
 /// Shards of the registry of ends.
 const SHARDS: u64 = 64;
 
-/// Where a waiter stands in line: the end it queues on, its ticket there,
-/// and whether its turn has come.
+/// Where a waiter stands in line.
 struct Place {
+    /// The end it queues on.
     ending: Arc<Ending>,
+    /// Its ticket there.
     ticket: u64,
+    /// Whether its turn has come.
     turn: bool,
     /// Whether its waiter was overtaken at a turn already (RULES.md D851).
     lost: bool,
 }
 
-/// A waiter's seat: the row it would change, its place, which a hand-over
-/// moves, and the signal it sleeps on.
+/// A waiter's seat.
 struct Seat {
+    /// The waiting transaction.
     waiter: TxId,
+    /// The row it would change.
     row: (QualifiedName, RowId),
+    /// Its place, which a hand-over moves.
     place: Mutex<Place>,
+    /// The signal it sleeps on.
     signal: Condvar,
 }
 
 impl Seat {
-    /// The seat gives up its place, the turn passing over it, wherever a
-    /// hand-over has moved it meanwhile, and the claim of its row, if it
-    /// holds it, passing to the next in line.
+    /// The seat gives up its place, wherever a hand-over has moved it
+    /// meanwhile, and the turn passes over it. The claim of its row, if it
+    /// holds it, passes to the next in line.
     fn leave(&self, claims: &Claims) {
         loop {
             let ending = Arc::clone(&lock_builtin(&self.place).ending);
@@ -144,14 +149,14 @@ impl Ending {
         lock_builtin(&self.queue).ended
     }
 
-    /// The transaction has ended: its first waiter goes on.
+    /// The transaction has ended, so its first waiter goes on.
     fn end(&self) {
         let mut queue = lock_builtin(&self.queue);
         queue.ended = true;
         queue.settle();
     }
 
-    /// `ticket` given up before its turn, the turn passing over it.
+    /// `ticket` is given up before its turn, and the turn passes over it.
     fn leave(&self, ticket: u64) {
         let mut queue = lock_builtin(&self.queue);
         queue.left.push(ticket);
@@ -159,12 +164,15 @@ impl Ending {
     }
 }
 
-/// A waiter's turn to try its write again, the transaction it waited for
-/// ended: until it is dropped the next waiter waits. Its seat, whose row's
-/// claim passes on as it is dropped, unless its write moved it.
+/// A waiter's turn to try its write again, once the transaction it waited
+/// for ended. Until it is dropped the next waiter waits.
 pub(crate) struct Turn {
+    /// The end it queued on.
     ending: Arc<Ending>,
+    /// Its seat, whose row's claim passes on as the turn is dropped, unless
+    /// its write moved it.
     seat: Arc<Seat>,
+    /// The claims of rows waited for.
     claims: Arc<Claims>,
 }
 
@@ -177,31 +185,35 @@ impl Drop for Turn {
 }
 
 impl Turn {
-    /// \[DESIGN\] RULES.md D743: `row`, written by `tx` in `turn`, if it
-    /// had one, has `tx` its writer, so the waiters behind for the same row
-    /// queue on `tx`'s end, in their order and unwoken, as each would on
-    /// waking to find it. One whose wait on `tx` would deadlock stays, to
+    /// \[DESIGN\] RULES.md D743. The row `tx` wrote in `turn`, if it had
+    /// one, now has `tx` as its writer. So the waiters behind for the same
+    /// row queue on `tx`'s end, in their order and unwoken, as each would
+    /// on waking to find it. One whose wait on `tx` would deadlock stays, to
     /// wake and find that itself.
     pub(crate) fn hand_over(turn: Option<&Turn>, tx: &Txn, (table, id): (&QualifiedName, RowId)) {
         let Some(turn) = turn else { return };
         let Some(next) = tx.origin.shared.ends.of(tx.id) else { return };
         let Ok(mut waits_for) = lock(&tx.origin.shared.waits_for) else { return };
+        // Two queues are locked together only here and in `overtaken`, and
+        // each holds `waits_for` first. So no two threads ever hold one
+        // queue each while they wait for the other's.
         let mut from = lock_builtin(&turn.ending.queue);
         let mut to = lock_builtin(&next.queue);
         if to.ended {
             return;
         }
         move_line((&mut from, (&mut to, &next)), (table, id), tx.id, &mut waits_for);
-        // [DESIGN] RULES.md D456: the row's claim, to the first moved.
+        // [DESIGN] RULES.md D456. The row's claim goes to the first moved.
         let claim = to.first_for(&(table.clone(), id)).map(|(first, firm)| Claim { owner: tx.id, line: Arc::clone(&next), first, firm });
         tx.origin.shared.ends.claims.set((table, id), claim);
     }
 }
 
-/// \[DESIGN\] RULES.md D743: the waiters seated in `from` for row `id` of
-/// `table` moved to `to`, `next`'s queue, the end of `writer`, which now
-/// writes the row, in their order and unwoken; but one whose wait on
-/// `writer` would deadlock, which stays to wake and find that itself.
+/// \[DESIGN\] RULES.md D743. Moves the waiters seated in `from` for row `id`
+/// of `table` to `to`, the queue of `next`. That is the end of `writer`,
+/// which now writes the row. They move in their order and unwoken. One
+/// whose wait on `writer` would deadlock stays, to wake and find that
+/// itself.
 fn move_line(
     (from, (to, next)): (&mut Queue, (&mut Queue, &Arc<Ending>)),
     (table, id): (&QualifiedName, RowId),
@@ -226,9 +238,10 @@ fn move_line(
 }
 
 /// The ends of open transactions, by id, in shards, each alone on its
-/// cache lines, so a transaction's shard shares no line with another's
+/// cache lines. So a transaction's shard shares no line with another's
 /// (RULES.md D782).
 pub(super) struct Ends {
+    /// The shards.
     shards: Box<[EndShard]>,
     /// The claims of rows waited for (RULES.md D456).
     claims: Arc<Claims>,
@@ -248,14 +261,14 @@ impl Ends {
         usize::try_from(tx % SHARDS).ok().and_then(|at| self.shards.get(at)).map(|shard| &shard.0)
     }
 
-    /// `tx` began: its end, for its waiters.
+    /// `tx` began, so it gets an end for its waiters.
     pub(super) fn begin(&self, tx: TxId) {
         if let Some(shard) = self.shard(tx) {
             lock_builtin(shard).insert(tx, Arc::default());
         }
     }
 
-    /// `tx` ended: its waiters go on, in turn.
+    /// `tx` ended, so its waiters go on, in turn.
     pub(super) fn end(&self, tx: TxId) {
         let ending = self.shard(tx).and_then(|shard| lock_builtin(shard).remove(&tx));
         if let Some(ending) = ending {
@@ -271,35 +284,36 @@ impl Ends {
 
 impl Txn {
     /// [ISO/IEC 9075:1992 §4.28] Waits for transaction `writer`, which
-    /// changed row `id` of `table` this one would change, to end, and for
-    /// the waiters before it to have tried again (RULES.md D28, D29): its
-    /// turn, which the next waiter waits on until it is dropped once this
-    /// one has tried its write, or none if `writer` had already ended. A
-    /// hand-over may move it meanwhile to the row's next writer (D743).
+    /// changed the row of `row` this one would change, to end. It also
+    /// waits for the waiters before it to have tried again (RULES.md D28,
+    /// D29). It returns its turn, or none if `writer` had already ended. The
+    /// next waiter waits until the turn is dropped, once this one has tried
+    /// its write. A hand-over may move it meanwhile to the row's next writer
+    /// (D743).
     ///
     /// # Errors
     ///
     /// SQLCODE -911 if locking is no-wait, waiting would deadlock, or lasts
-    /// past `LOCKS.TIMEOUT_MS`; SQLCODE -920 if its statement is cancelled.
+    /// past `LOCKS.TIMEOUT_MS`. SQLCODE -920 if its statement is cancelled.
     pub(crate) fn wait_for_row(&self, row: (&QualifiedName, RowId), writer: TxId) -> Result<Option<Turn>> {
         let Some(ending) = self.origin.shared.ends.of(writer) else { return Ok(None) };
         self.wait_in_line(row, (ending, writer)).map(Some)
     }
 
-    /// \[DESIGN\] RULES.md D456: the claim of row `id` of `table` by
-    /// another transaction's line, which this one queues behind before it
-    /// writes the row, if there is one.
+    /// \[DESIGN\] RULES.md D456. The claim of the row of `row` by another
+    /// transaction's line, if there is one. This one queues behind it before
+    /// it writes the row.
     pub(crate) fn claim_of(&self, row: (&QualifiedName, RowId)) -> Option<Claim> {
         let ends = &self.origin.shared.ends;
         let claim = ends.claims.of(row, self.id, |tx| ends.of(tx).is_some())?;
-        // [DESIGN] RULES.md D851: once the line's writer has ended, the row
+        // [DESIGN] RULES.md D851. Once the line's writer has ended, the row
         // is not kept for a first waiter not yet running, unless it was
         // overtaken once already.
         (claim.firm || !claim.line.has_ended()).then_some(claim)
     }
 
-    /// \[DESIGN\] RULES.md D456: waits behind the waiters of `claim`'s
-    /// line for row `id` of `table`, for its turn as `wait_for_row` does.
+    /// \[DESIGN\] RULES.md D456. Waits behind the waiters of `claim`'s line
+    /// for the row of `row`, for its turn as `wait_for_row` does.
     ///
     /// # Errors
     ///
@@ -309,11 +323,11 @@ impl Txn {
     }
 
     /// Waits in `ending`'s line, that of transaction `writer`, for row `id`
-    /// of `table`: the row claimed for this one if no line claims it
+    /// of `table`. The row is claimed for this one if no line claims it
     /// (RULES.md D456). It waits for `writer` alone in the graph, as every
-    /// waiter in a line does, the turns before its own not counted: one
-    /// counting the first waiter would keep that edge once the claim
-    /// passed on, and find a cycle that is not there.
+    /// waiter in a line does, and the turns before its own are not counted.
+    /// A wait that counted the first waiter would keep that edge once the
+    /// claim passed on, and find a cycle that is not there.
     fn wait_in_line(&self, (table, id): (&QualifiedName, RowId), (ending, writer): (Arc<Ending>, TxId)) -> Result<Turn> {
         if self.lock_wait == LockWait::NoWait {
             return Err(refused(&format!("a row of {table} is locked by another transaction; locking is no-wait")));
@@ -341,10 +355,10 @@ impl Txn {
         self.shown_waiting((table, writer), |began| self.queue_on(&seat, began))
     }
 
-    /// `wait`, a wait for a row of `table` that `writer` changed, given
-    /// the instant it began: shown waiting meanwhile, and for whom
-    /// (RULES.md D520), its time told the client (D240), and a timeout or
-    /// a cancel told as a refusal.
+    /// Runs `wait`, a wait for a row of `table` that `writer` changed,
+    /// given the instant it began. The transaction is shown waiting
+    /// meanwhile, and for whom (RULES.md D520). The time waited is told to
+    /// the client (D240), and a timeout is told as a refusal.
     ///
     /// # Errors
     ///
@@ -355,7 +369,7 @@ impl Txn {
         let waited = wait(began).map_err(|e| if e.code == Code::Conflict { refused(&e.msg) } else { e });
         self.stop.activity().woke();
         lock(&self.origin.shared.waits_for)?.remove(&self.id);
-        // [DESIGN] RULES.md D240: the time waited, for the client.
+        // [DESIGN] RULES.md D240. The time waited is told to the client.
         self.stop.served().waited(began.elapsed());
         waited
     }
@@ -363,8 +377,8 @@ impl Txn {
     /// Waits in `seat` for its turn, looking now and then for a cancel or
     /// a timeout, which give the seat up.
     fn queue_on(&self, seat: &Arc<Seat>, began: Instant) -> Result<Turn> {
-        // The seat's lock before its queue's only here, as no one else
-        // knows the seat until it is seated.
+        // The seat's lock is taken before its queue's only here. That is
+        // safe because no one else knows the seat until it is seated.
         let place = lock_builtin(&seat.place);
         {
             let mut queue = lock_builtin(&place.ending.queue);
@@ -376,9 +390,9 @@ impl Txn {
         self.sleep_on(place, seat, began)
     }
 
-    /// Sleeps in `seat`, seated, its place's lock `place` held, until its
-    /// turn, looking now and then for a cancel or a timeout, which give the
-    /// seat up.
+    /// Sleeps in `seat`, seated, with its place's lock `place` held, until
+    /// its turn. It looks now and then for a cancel or a timeout, which give
+    /// the seat up.
     fn sleep_on(&self, mut place: MutexGuard<'_, Place>, seat: &Arc<Seat>, began: Instant) -> Result<Turn> {
         loop {
             if place.turn {
@@ -398,7 +412,7 @@ impl Txn {
         Turn { ending: Arc::clone(ending), seat: Arc::clone(seat), claims: Arc::clone(&self.origin.shared.ends.claims) }
     }
 
-    /// Why a row wait begun at `began` stops before its turn: a cancel,
+    /// Why a row wait begun at `began` stops before its turn, as a cancel
     /// or `LOCKS.TIMEOUT_MS` passed.
     fn stopped_waiting(&self, began: Instant) -> Option<SqlError> {
         self.stop.check_now().err().or_else(|| {

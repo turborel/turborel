@@ -1,6 +1,6 @@
-//! Unit tests of the values of protocol 1: each kind written and read
-//! back, malformed bytes refused, and a program's value stored in its
-//! declared type (RULES.md R-TEST-1, R-TEST-2).
+//! Unit tests of the values of protocol 1. Each kind is written and read
+//! back, malformed bytes are refused, and a program's value is stored in
+//! its declared type (RULES.md R-TEST-1, R-TEST-2).
 
 use super::*;
 use crate::value::Spelled;
@@ -15,9 +15,9 @@ fn again(v: &Value) -> Value {
     read
 }
 
-/// Verifies: [EXTENSION] RULES.md D167: null, truth values, exact and
+/// Verifies: [EXTENSION] RULES.md D167. Null, truth values, exact and
 /// approximate numbers, character and binary strings, arrays and rows
-/// read back as written; a datetime crosses in its text form; a vector,
+/// read back as written. A datetime crosses in its text form. A vector,
 /// dense or sparse, crosses as a vector.
 #[test]
 fn values_read_back_as_written() {
@@ -48,20 +48,22 @@ fn values_read_back_as_written() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D167: bytes of no value of protocol 1,
-/// a tag unknown or a value cut short, are refused with SQLSTATE 38T03.
+/// Verifies: [EXTENSION] RULES.md D167. Bytes of no value of protocol 1
+/// are refused. A tag unknown is SQLSTATE 38T03. A value cut short is
+/// 08006, as a message received ended early.
 #[test]
 fn malformed_values_are_refused() {
-    for bad in [&[11_u8][..], &[EXACT, 1, 2], &[CHARACTER, 9, 0, 0, 0, b'a'], &[DENSE_VECTOR, 2, 0, 0, 0, 0]] {
-        let mut r = Reader::received(bad, "test");
-        let read = value(&mut r).map_err(|e| violation(&e.msg));
-        assert_eq!(read.err().and_then(|e| e.state).map(|s| s.as_str().to_owned()), Some("38T03".into()), "{bad:?}");
+    let unknown = value(&mut Reader::received(&[11_u8], "test")).unwrap_err();
+    assert_eq!(unknown.sqlstate().as_str(), "38T03");
+    for cut in [&[EXACT, 1, 2][..], &[CHARACTER, 9, 0, 0, 0, b'a'], &[DENSE_VECTOR, 2, 0, 0, 0, 0]] {
+        let read = value(&mut Reader::received(cut, "test")).unwrap_err();
+        assert_eq!(read.sqlstate(), crate::error::SqlState::CONNECTION_FAILURE, "{cut:?}");
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D169, ISO/IEC 9075-2:2023 §9.2: a
-/// program's value is stored in its declared type, a string too long for
-/// it a data exception, a text form cast.
+/// Verifies: [EXTENSION] RULES.md D169 [ISO/IEC 9075-2:2023 §9.2]. A
+/// program's value is stored in its declared type. A string too long for
+/// it is a data exception, and a text form is cast.
 #[test]
 fn values_are_stored_in_their_declared_type() {
     let int = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };

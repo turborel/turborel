@@ -1,13 +1,13 @@
 //! \[DESIGN\] The payload of a system table's one call, ROWS (RULES.md
-//! D222): the rows a query of it reads, asked as it is read, a page at a
-//! time.
+//! D222). It asks the rows a query of the table reads, a page at a time,
+//! as the query reads them.
 //!
 //! ```text
 //! ROWS  user str | owner u8 | from u64 | max u32   -> rows | more u8
 //! ```
 //!
 //! `from` counts the rows given before, so a program holds nothing
-//! between pages; `more` is 1 while rows follow.
+//! between pages. `more` is 1 while rows follow.
 
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
@@ -44,7 +44,7 @@ pub fn page(r: &mut Reader<'_>) -> Result<Page> {
     Ok(Page { user: r.str()?, owner: r.u8()? != 0, from: r.u64()?, max: r.u32()? })
 }
 
-/// ROWS's answer: the page's rows, and whether more follow.
+/// ROWS's answer, the page's rows and whether more follow.
 ///
 /// # Errors
 ///

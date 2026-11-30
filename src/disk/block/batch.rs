@@ -1,10 +1,10 @@
-//! \[DESIGN\] Blocks appended together (RULES.md D25, D30): each framed
-//! and checksummed as `append` frames one, all of them in one buffer,
+//! \[DESIGN\] Blocks appended together (RULES.md D25, D30). Each is framed
+//! and checksummed as `append` frames one, all in one buffer. The run is
 //! reserved with one atomic step, written with one positional write and
-//! published once. A transaction's records go so at its commit, one write
-//! where each record took its own (`txn/logging.rs`). Each block keeps
-//! its own id, so a reader meets the same blocks either way; a crash
-//! tears the run as it tears any write, leaving a prefix of it valid, or
+//! published once. A transaction's records go so at its commit, in one
+//! write rather than one per record (`txn/logging.rs`). Each block keeps
+//! its own id, so a reader meets the same blocks either way. A crash tears
+//! the run as it tears any write. It leaves a prefix of the run valid, or
 //! the zeros an unwritten sector shows (`tail.rs`).
 
 use std::cell::RefCell;
@@ -16,31 +16,31 @@ use crate::error::Result;
 
 thread_local! {
     /// The buffer the last run of blocks appended on this thread was
-    /// framed in, kept for the next, which clears it: a commit's run then
-    /// allocates none for its frames.
+    /// framed in. It is kept for the next run, which clears it, so a
+    /// commit's run allocates nothing for its frames.
     static FRAMES: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
 }
 
 /// \[DESIGN\] The most bytes of a buffer of frames a thread keeps for its
-/// next run: a megabyte, the most a transaction holds before it writes
+/// next run. A megabyte is the most a transaction holds before it writes
 /// (`txn/pending.rs`), so a run past it gives its buffer back.
 const KEPT_FRAMES: usize = 1024 * 1024;
 
 impl BlockFile {
     /// Appends a block for each of `payloads`, in order, as `append` does
-    /// one, written at once: their ids, in the same order.
+    /// one, written at once. It returns their ids in the same order.
     ///
     /// # Errors
     ///
-    /// As `append`: SQLCODE -910 if a payload is longer than `max_block`,
+    /// As `append`. SQLCODE -910 if a payload is longer than `max_block`,
     /// nothing then written; SQLCODE -915 if the write fails, or an earlier
     /// one did.
     pub fn append_all(&self, payloads: &[Vec<u8>]) -> Result<Vec<BlockId>> {
         self.append_each(payloads.iter().map(Vec::as_slice))
     }
 
-    /// As `append_all`, of payloads lent one after another: those of a
-    /// run held end to end in one buffer (`Log::append_run`).
+    /// As `append_all`, of payloads lent one after another, such as those
+    /// of a run held end to end in one buffer (`Log::append_run`).
     ///
     /// # Errors
     ///
@@ -61,7 +61,7 @@ impl BlockFile {
     /// `append_each`, its frames made in `frames`, empty.
     fn append_framed<'p>(&self, payloads: impl ExactSizeIterator<Item = &'p [u8]> + Clone, frames: &mut Vec<u8>) -> Result<Vec<BlockId>> {
         // Room for every frame at once, as the log's group commits write
-        // many: payloads stored as given take their own bytes and a frame's.
+        // many. Payloads stored as given take their own bytes and a frame's.
         let digest = self.hash.digest_len();
         let (count, bytes) = (payloads.len(), payloads.clone().fold(0_usize, |sum, p| sum.saturating_add(p.len())));
         frames.reserve(bytes.saturating_add(count.saturating_mul(format::frame_len(0, digest))));

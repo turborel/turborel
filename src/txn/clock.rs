@@ -1,29 +1,31 @@
-//! \[DESIGN\] The database's logical clock (RULES.md D29): transaction ids,
-//! commit timestamps, the durable timestamp snapshots read at, and the
-//! horizon, the oldest open snapshot. Every transaction uses it, so no
-//! global lock is taken on its way: transactions writing tables of their
-//! own would otherwise wait on that one lock.
+//! \[DESIGN\] The database's logical clock (RULES.md D29). It gives
+//! transaction ids, commit timestamps, the durable timestamp snapshots read
+//! at, and the horizon, which is the oldest open snapshot. Every
+//! transaction uses it, so it takes no global lock. Transactions writing
+//! tables of their own would otherwise all wait on that one lock.
 //!
-//! * **Ids** come from one counter, unique; they order nothing.
-//! * **Commit timestamps** come from another, so they are dense: 1, 2, 3,
-//!   and so on. A commit that ends marks its timestamp in a ring; the
-//!   *stable* timestamp, below which every commit has ended, is advanced
-//!   over the marked ones by whichever commit ends, by compare-and-swap. A
-//!   commit waits only if the ring would wrap onto one not durable, with
-//!   `RING` commits under way.
-//! * **Durable** is the timestamp below which every commit has also been
-//!   made durable, its commit record synced or needing no sync, kept as
-//!   the stable timestamp is in a second ring (RULES.md D441). A snapshot
-//!   is one read of it, so no reader sees a commit a crash could lose,
-//!   and a commit replies once it reaches its timestamp. A failed sync
-//!   halts it, as it does the database's changes.
-//! * **Open snapshots** are counted in stripes, one chosen by the
-//!   transaction's id, each under its own lock, with its oldest snapshot
-//!   also in an atomic. The horizon is the durable timestamp, read first,
-//!   then the least of the stripes' atomics, read without locks. A
-//!   beginning transaction sets its stripe's atomic to 0 before it reads
-//!   the durable timestamp, so a horizon read meanwhile sees 0 (and nothing
-//!   is collected), or comes after its snapshot is counted. A transaction
+//! * Ids come from one counter. They are unique, 64 apart and in the order
+//!   transactions begin (RULES.md D844). They order nothing against
+//!   timestamps.
+//! * Commit timestamps come from another counter, so they are dense. A
+//!   commit that ends marks its timestamp in a ring. Whichever commit ends
+//!   advances the stable timestamp over the marked ones by
+//!   compare-and-swap. Below the stable timestamp every commit has ended. A
+//!   commit waits only if the ring would wrap onto one not yet durable,
+//!   with `RING` commits under way.
+//! * The durable timestamp is the one below which every commit has also
+//!   been made durable. Its commit record was synced or needed no sync. It
+//!   is kept in a second ring, as the stable timestamp is (RULES.md D441).
+//!   A snapshot is one read of it, so no reader sees a commit a crash could
+//!   lose. A commit replies once the durable timestamp reaches its own. A
+//!   failed sync halts it, as it halts the database's changes.
+//! * Open snapshots are counted in stripes chosen by the transaction's id.
+//!   Each stripe has its own lock and keeps its oldest snapshot in an
+//!   atomic too. The horizon is the durable timestamp, read first, then the
+//!   least of the stripes' atomics, read without locks. A beginning
+//!   transaction sets its stripe's atomic to 0 before it reads the durable
+//!   timestamp. So a horizon read meanwhile sees 0 and nothing is
+//!   collected, or it comes after the snapshot is counted. A transaction
 //!   that moves to a new snapshot (READ COMMITTED) does so the same way.
 
 use std::collections::BTreeMap;
@@ -40,20 +42,23 @@ use crate::sync::{Alone, lock_builtin, thread_stripe};
 const RING: u64 = 4096;
 /// Stripes of the open snapshots.
 const STRIPES: u64 = 32;
-/// \[DESIGN\] RULES.md D844: the gap between the ids of transactions begun
-/// one after another, the last bits of each id its thread's stripe. So a
-/// transaction's stripe here, and its shard of the other registries by id
-/// (`row_waits.rs`, `stop.rs`), whose counts divide this, are its thread's,
-/// and stay on that thread's core, while ids keep the order transactions
-/// begin in. 2^58 transactions cannot run out in practice.
-const ID_STRIDE: u64 = 64;
-/// `ID_STRIDE`, as a count of stripes.
-const ID_STRIPES: usize = 64;
+/// \[DESIGN\] The gap between the ids of transactions begun one after
+/// another (RULES.md D844). The last bits of each id are its thread's
+/// stripe. The other registries by id (`row_waits.rs`, `stop.rs`) have
+/// counts that divide this. So a transaction's stripe here and its shard of
+/// those are its thread's, and ids still keep the order transactions begin
+/// in. The 2^58 ids left cannot run out in practice.
+const ID_STRIDE: u64 = 1_u64 << ID_STRIPE_BITS;
+/// `ID_STRIDE`, as a count of stripes. Both are made from one count of
+/// bits, so they cannot differ.
+const ID_STRIPES: usize = 1_usize << ID_STRIPE_BITS;
+/// The last bits of an id, which give its thread's stripe.
+const ID_STRIPE_BITS: u32 = 6;
 /// A stripe with no snapshot.
 const NONE: u64 = u64::MAX;
 /// How long a wait for the durable timestamp sleeps before it looks again,
-/// should a wake-up be missed: none is, as a waiter is counted before it
-/// looks, so this only bounds a defect's cost.
+/// should a wake-up be missed. None is missed, because a waiter is counted
+/// before it looks. So this only bounds the cost of a defect.
 const DURABLE_POLL: Duration = Duration::from_millis(10);
 
 /// One stripe of the open snapshots, alone on its cache lines.
@@ -64,34 +69,38 @@ struct Stripe {
     /// The oldest of them, `NONE` for none, 0 while one is being added.
     oldest: AtomicU64,
     /// The transactions of the stripe begun and not yet dropped
-    /// (`Transactions::active`): counted here, on a line only the
-    /// stripe's threads write, rather than on one every thread does.
+    /// (`Transactions::active`). They are counted here, on a line only the
+    /// stripe's threads write, not on one every thread writes.
     active: AtomicUsize,
 }
 
 /// \[DESIGN\] The logical clock.
 ///
-/// The counters each written by every transaction or commit, and the
-/// timestamps every snapshot reads, are each alone on their cache lines
-/// (RULES.md D782): a transaction taking an id moves no line a snapshot
-/// reads.
+/// The counters every transaction or commit writes, and the timestamps
+/// every snapshot reads, are each alone on their cache lines (RULES.md
+/// D782). So a transaction taking an id moves no line a snapshot reads.
 pub(super) struct Clock {
+    /// The next transaction id, before its thread's stripe is added.
     next_id: Alone<AtomicU64>,
+    /// The next commit timestamp.
     next_commit: Alone<AtomicU64>,
+    /// The timestamp below which every commit has ended.
     stable: Alone<AtomicU64>,
     /// For each commit timestamp modulo `RING`, the last one that ended.
     ended: Box<[AtomicU64]>,
-    /// The timestamp below which every commit is also durable, and for
-    /// each modulo `RING` the last one made so.
+    /// The timestamp below which every commit is also durable.
     durable: Alone<AtomicU64>,
+    /// For each commit timestamp modulo `RING`, the last one made durable.
     synced: Box<[AtomicU64]>,
-    /// Whether a sync failed: the durable timestamp moves no more.
+    /// Whether a sync failed. If so the durable timestamp moves no more.
     halted: AtomicBool,
-    /// The threads waiting for the durable timestamp, by the timestamp
-    /// each waits for, and how many wait: each is woken alone, once the
-    /// durable timestamp reaches its own (RULES.md D740).
+    /// The threads waiting for the durable timestamp, by the timestamp each
+    /// waits for. Each is woken alone, once the durable timestamp reaches
+    /// its own (RULES.md D740).
     waits: Mutex<BTreeMap<Timestamp, Vec<Thread>>>,
+    /// How many threads `waits` holds.
     waiting: AtomicUsize,
+    /// The stripes of the open snapshots.
     stripes: Box<[Stripe]>,
 }
 
@@ -126,9 +135,9 @@ impl Clock {
         usize::try_from(at % RING).ok().and_then(|i| self.synced.get(i))
     }
 
-    /// A new transaction's id and snapshot, counted open and active: an id
-    /// later than every one given before, on this thread's stripe (RULES.md
-    /// D844).
+    /// A new transaction's id and snapshot, counted open and active. The id
+    /// is later than every one given before, on this thread's stripe
+    /// (RULES.md D844).
     pub(super) fn begin(&self) -> (TxId, Timestamp) {
         let id = self
             .next_id
@@ -145,20 +154,20 @@ impl Clock {
         (id, snapshot)
     }
 
-    /// Transaction `id` is dropped: active no more.
+    /// Transaction `id` is dropped and is active no more.
     pub(super) fn dropped(&self, id: TxId) {
         if let Some(stripe) = self.stripe(id) {
             stripe.active.fetch_sub(1, Ordering::SeqCst);
         }
     }
 
-    /// How many transactions are active: begun and not yet dropped.
+    /// How many transactions are active, begun and not yet dropped.
     pub(super) fn active(&self) -> usize {
         self.stripes.iter().map(|s| s.active.load(Ordering::SeqCst)).fold(0, usize::saturating_add)
     }
 
-    /// Transaction `id`, at snapshot `from`, reads from now at the durable
-    /// timestamp, counted open in its place: its new snapshot.
+    /// Moves transaction `id` from snapshot `from` to the durable timestamp,
+    /// which is counted open in its place and returned as its new snapshot.
     pub(super) fn moved(&self, id: TxId, from: Timestamp) -> Timestamp {
         let Some(stripe) = self.stripe(id) else { return self.durable.load(Ordering::SeqCst) };
         let mut snapshots = lock_builtin(&stripe.snapshots);
@@ -177,7 +186,7 @@ impl Clock {
     }
 
     /// Transaction `id`, open at `snapshot`, counts it open once more, until
-    /// as many `end`s of it: what it reads there is kept, though it moves
+    /// as many `end`s of it. What it reads there is kept, though it moves
     /// on. Its count is already above 0, so the oldest is unchanged.
     pub(super) fn hold(&self, id: TxId, snapshot: Timestamp) {
         let Some(stripe) = self.stripe(id) else { return };
@@ -204,14 +213,14 @@ impl Clock {
     pub(super) fn take_commit(&self) -> Timestamp {
         let at = self.next_commit.fetch_add(1, Ordering::SeqCst);
         // Its slot in each ring is free once the commit `RING` before it is
-        // durable; after a failed sync none is, and no change is taken.
+        // durable. After a failed sync none is, and no change is taken.
         while at.saturating_sub(self.durable.load(Ordering::SeqCst)) >= RING && !self.halted.load(Ordering::SeqCst) {
             thread::yield_now();
         }
         at
     }
 
-    /// The commit at `at` has ended, committed or not: the stable timestamp
+    /// The commit at `at` has ended, committed or not. The stable timestamp
     /// moves past it once every commit before it has ended too.
     pub(super) fn end_commit(&self, at: Timestamp) {
         if let Some(slot) = self.ended(at) {
@@ -223,7 +232,7 @@ impl Clock {
             if self.ended(next).is_none_or(|slot| slot.load(Ordering::SeqCst) != next) {
                 return;
             }
-            // Another thread may have moved it already; either way, look again.
+            // Another thread may have moved it already. Either way, look again.
             let _ = self.stable.compare_exchange(stable, next, Ordering::SeqCst, Ordering::SeqCst);
         }
     }
@@ -233,11 +242,11 @@ impl Clock {
         self.stable.load(Ordering::SeqCst)
     }
 
-    /// The commits at `ats`, ended, are durable: their commit records
-    /// synced, or they need none. Each is marked, then the durable
-    /// timestamp moves past those whose predecessors are all durable too,
-    /// once for a group's sync, and the waiters it reaches are woken, each
-    /// alone (RULES.md D740).
+    /// The commits at `ats`, ended, are durable. Their commit records were
+    /// synced, or they need none. Each is marked. Then the durable timestamp
+    /// moves past those whose predecessors are all durable too, once for a
+    /// group's sync. The waiters it reaches are woken, each alone (RULES.md
+    /// D740).
     pub(super) fn end_syncs(&self, ats: impl Iterator<Item = Timestamp>) {
         for at in ats {
             if let Some(slot) = self.synced(at) {
@@ -277,10 +286,10 @@ impl Clock {
         self.durable.load(Ordering::SeqCst)
     }
 
-    /// Returns once the durable timestamp has reached `at`: whether it has,
-    /// or a failed sync halted it first. The thread waits on its own,
-    /// counted before it looks again under the lock a waker takes, so a
-    /// move of the durable timestamp between the look and the wait wakes it.
+    /// Returns once the durable timestamp has reached `at`, true, or once a
+    /// failed sync halted it first, false. The thread is counted under the
+    /// lock a waker takes before it looks again. So a move of the durable
+    /// timestamp between the look and the wait wakes it.
     pub(super) fn wait_durable(&self, at: Timestamp) -> bool {
         if self.durable.load(Ordering::SeqCst) >= at {
             return true;
@@ -293,8 +302,8 @@ impl Clock {
             self.waiting.fetch_add(1, Ordering::SeqCst);
             waits.entry(at).or_default().push(thread::current());
         }
-        // Looked at after it is counted: a waker either sees it counted,
-        // or moved the durable timestamp before this look.
+        // Looked at after it is counted. A waker either sees it counted, or
+        // moved the durable timestamp before this look.
         if self.durable.load(Ordering::SeqCst) >= at {
             self.wake_through(self.durable.load(Ordering::SeqCst));
         }
@@ -309,7 +318,7 @@ impl Clock {
         }
     }
 
-    /// A sync of the log failed: the durable timestamp moves no more, and
+    /// A sync of the log failed. The durable timestamp moves no more, and
     /// every wait for it ends.
     pub(super) fn halt(&self) {
         self.halted.store(true, Ordering::SeqCst);
@@ -317,12 +326,12 @@ impl Clock {
     }
 
     /// The oldest snapshot of an open transaction, or with none open, the
-    /// durable timestamp: no transaction reads before it.
+    /// durable timestamp. No transaction reads before it.
     ///
     /// A transaction beginning, or moving to a new snapshot, holds its
-    /// stripe's oldest at 0 until its snapshot is taken, so that no horizon
-    /// read meanwhile passes it. A horizon can so be read below one read
-    /// before it. A collection given one only collects less, but a walk of
+    /// stripe's oldest at 0 until its snapshot is taken. So no horizon read
+    /// meanwhile passes it, and a horizon can be read below one read before
+    /// it. A collection given such a horizon only collects less. A walk of
     /// versions outside any transaction raises it to its table's collected
     /// horizon (RULES.md D1322).
     pub(super) fn horizon(&self) -> Timestamp {
@@ -331,7 +340,7 @@ impl Clock {
     }
 
     /// Moves the counters past `highest`, an id or timestamp found in the
-    /// log; with no commit under way, as in recovery, every commit up to it
+    /// log. No commit is under way, as in recovery, so every commit up to it
     /// counts as ended.
     pub(super) fn advance_past(&self, highest: u64) {
         let next = highest.saturating_add(1);
@@ -352,21 +361,21 @@ impl Clock {
         self.next_commit.load(Ordering::SeqCst).saturating_sub(1)
     }
 
-    /// The next transaction id: for tests.
+    /// The next transaction id, for tests.
     #[cfg(test)]
     pub(super) fn next_id(&self) -> TxId {
         self.next_id.load(Ordering::SeqCst)
     }
 }
 
-/// The first multiple of `ID_STRIDE` at or after `at`: where the ids of a
-/// clock whose ids begin at `at` begin, each id then its thread's stripe
-/// past one.
+/// The first multiple of `ID_STRIDE` at or after `at`. The ids of a clock
+/// whose ids begin at `at` begin there, each id its thread's stripe past a
+/// multiple.
 fn stride_after(at: u64) -> u64 {
     at.div_ceil(ID_STRIDE).saturating_mul(ID_STRIDE)
 }
 
-// Unit tests: the stable and durable timestamps and the horizon (RULES.md
+// Unit tests of the stable and durable timestamps and the horizon (RULES.md
 // R-TEST-1).
 #[cfg(test)]
 mod tests {
@@ -378,11 +387,11 @@ mod tests {
         clock.end_syncs(std::iter::once(at));
     }
 
-    /// Verifies: [DESIGN] RULES.md D29, D441, the clock: commits ending out
+    /// Verifies: [DESIGN] RULES.md D29, D441, the clock. Commits ending out
     /// of order move the stable and durable timestamps only past those
-    /// whose predecessors have all ended; snapshots read the durable one;
-    /// the horizon is the oldest open snapshot, or with none, the durable
-    /// timestamp; a ring's worth of commits wraps around.
+    /// whose predecessors have all ended. Snapshots read the durable one.
+    /// The horizon is the oldest open snapshot, or with none, the durable
+    /// timestamp. A ring's worth of commits wraps around.
     #[test]
     fn the_stable_timestamp_waits_for_earlier_commits() {
         let clock = Clock::new(1);
@@ -407,11 +416,11 @@ mod tests {
         assert!(clock.next_id() > 10 * RING);
     }
 
-    /// Verifies: [DESIGN] RULES.md D29, D844: ids are given in the order
-    /// transactions begin, whichever thread begins them, each on its
-    /// thread's stripe, the same for every id of one thread, and none 0;
-    /// moved past a highest id, the next is past it and on its stripe
-    /// still. Each thread's transactions are counted active on its stripe,
+    /// Verifies: [DESIGN] RULES.md D29, D844. Ids are given in the order
+    /// transactions begin, whichever thread begins them. Each is on its
+    /// thread's stripe, the same for every id of one thread, and none is 0.
+    /// Moved past a highest id, the next is past it and still on its
+    /// stripe. Each thread's transactions are counted active on its stripe,
     /// summed across them, until dropped.
     #[test]
     fn ids_go_on_in_order_each_on_its_threads_stripe() {
@@ -437,8 +446,8 @@ mod tests {
         assert!(next > highest.saturating_add(100) && next % ID_STRIDE == clock.begin().0 % ID_STRIDE, "{next}");
     }
 
-    /// Verifies: [DESIGN] RULES.md D441: a commit ended but not yet synced
-    /// is stable and not durable, so a snapshot does not count it; a wait
+    /// Verifies: [DESIGN] RULES.md D441. A commit ended but not yet synced
+    /// is stable and not durable, so a snapshot does not count it. A wait
     /// for the durable timestamp ends once every commit before it is
     /// synced, or with a failed sync, which halts it.
     #[test]
@@ -463,10 +472,11 @@ mod tests {
         assert!(!halted.join().unwrap(), "halted");
         assert_eq!(clock.durable(), 2);
     }
-    /// Verifies: [DESIGN] RULES.md D441, D740: a waiter for the durable
-    /// timestamp is woken alone, once it reaches the waiter's own: commits
-    /// marked durable out of order wake no one until those before them are;
-    /// one call marks several at once; a waiter for a later timestamp stays
+
+    /// Verifies: [DESIGN] RULES.md D441, D740. A waiter for the durable
+    /// timestamp is woken alone, once it reaches the waiter's own. Commits
+    /// marked durable out of order wake no one until those before them are.
+    /// One call marks several at once. A waiter for a later timestamp stays
     /// counted and asleep.
     #[test]
     fn a_waiter_is_woken_once_its_timestamp_is_durable() {

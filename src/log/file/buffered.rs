@@ -1,27 +1,27 @@
 //! \[DESIGN\] A segment's file written through a buffer (RULES.md D25,
-//! D921): the records appended go into memory, and reach the file in one
-//! write for many, when the buffer fills, when a sync, a cut or a close
-//! needs them, when the log is asked to write what it holds
-//! (`Log::write_buffered`), or with the first append made `WRITE_AFTER`
-//! past the oldest record held. Until then a record is in this process
-//! alone, so a commit that does not wait for its sync is lost by a failure
-//! of the process as it was by a failure of the system before the sync.
+//! D921). The records appended go into memory. They reach the file in one
+//! write for many. That happens when the buffer fills, when a sync, a cut or
+//! a close needs them, or when the log is asked to write what it holds
+//! (`Log::write_buffered`). It also happens with the first append made
+//! `WRITE_AFTER` past the oldest record held. Until then a record is in this
+//! process alone. So a commit that does not wait for its sync is lost by a
+//! failure of the process, as it is by a failure of the system before the
+//! sync.
 //!
-//! The buffer holds runs of bytes, each at its offset in the file, the
-//! records of appenders one after another making one run; a write that
-//! arrives before the one reserved behind it makes a run of its own,
-//! joined to the first once the bytes between them come. Nothing is held
-//! for the bytes between two runs, which the file may hold already. A
-//! write over bytes held has those written first, and a write as long as
-//! the buffer goes to the file: of records, after what is held, so the
-//! file never holds a record past bytes held (RULES.md D1141); of zeros
-//! written ahead, leaving what is held. Reads see the
-//! runs over the file, so a record is read back from the moment it is
-//! appended.
+//! The buffer holds runs of bytes, each at its offset in the file. The
+//! records of appenders one after another make one run. A write that
+//! arrives before the one reserved behind it makes a run of its own. It is
+//! joined to the first once the bytes between them come. Nothing is held for
+//! the bytes between two runs, which the file may hold already. A write over
+//! bytes held has those written first. A write as long as the buffer goes to
+//! the file. If it is of records, it goes after what is held, so the file
+//! never holds a record past bytes held (RULES.md D1141). If it is of zeros
+//! written ahead, it leaves what is held. Reads see the runs over the file,
+//! so a record is read back from the moment it is appended.
 //!
-//! A write to the file that fails is kept: every later write, sync and
-//! cut fails with it, as what the buffer held is then not in the file,
-//! and the block file above takes no append after a failed write.
+//! A write to the file that fails is kept. Every later write, sync and cut
+//! fails with it, because what the buffer held is then not in the file. The
+//! block file above takes no append after a failed write.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -33,9 +33,9 @@ use crate::error::{Result, SqlError};
 use crate::sync::lock_builtin;
 
 /// \[DESIGN\] How long a record may stay in the buffer while records are
-/// appended after it: a second, as LOG.SYNC_AFTER_MS bounds by default
+/// appended after it. It is a second, as LOG.SYNC_AFTER_MS bounds by default
 /// what a failure of the system loses of the commits not waiting for the
-/// log (`db/log_sync.rs`), so a failure of the process loses no more.
+/// log (`db/log_sync.rs`). So a failure of the process loses no more.
 pub(super) const WRITE_AFTER: Duration = Duration::from_secs(1);
 
 /// \[DESIGN\] The bytes of records the database's log holds in memory
@@ -43,7 +43,7 @@ pub(super) const WRITE_AFTER: Duration = Duration::from_secs(1);
 pub const LOG_BUFFER: usize = 64 * 1024;
 
 /// A file system whose files opened for writing are buffered, `bytes`
-/// each: a file log's, as it makes or opens its segments.
+/// each. A file log makes or opens its segments through it.
 pub(super) struct Buffering<'f> {
     pub(super) fs: &'f dyn FileSystem,
     pub(super) bytes: usize,
@@ -110,9 +110,9 @@ impl Run {
     }
 }
 
-/// The bytes held for the file: runs in the order of their offsets, no
-/// two sharing a byte or touching, `bytes` in all, the oldest held since
-/// `since`.
+/// The bytes held for the file. They are runs in the order of their
+/// offsets, no two sharing a byte or touching, `bytes` in all, the oldest
+/// held since `since`.
 #[derive(Default)]
 struct Tail {
     runs: Vec<Run>,
@@ -128,8 +128,8 @@ struct Tail {
 pub(super) struct Buffered {
     file: Box<dyn DiskFile>,
     tail: Mutex<Tail>,
-    /// The bytes `tail` holds, stored under its lock: a read while it
-    /// holds none takes no lock.
+    /// The bytes `tail` holds, stored under its lock. A read while it holds
+    /// none takes no lock.
     held: AtomicUsize,
     limit: usize,
 }
@@ -155,9 +155,9 @@ impl Tail {
         self.runs.last().map_or(0, Run::end)
     }
 
-    /// Holds `data`, which shares no byte with those held, at `offset`:
-    /// added to the run it follows, which then takes in the run it
-    /// reaches, or a run of its own in its place.
+    /// Holds `data`, which shares no byte with those held, at `offset`. It
+    /// is added to the run it follows, which then takes in the run it
+    /// reaches. Else it makes a run of its own in its place.
     fn put(&mut self, data: &[u8], offset: u64) {
         let next = self.runs.partition_point(|run| run.at < offset);
         let end = offset.saturating_add(offset_of(data.len()));
@@ -205,8 +205,8 @@ impl Buffered {
         Ok(())
     }
 
-    /// Takes `data` at `offset` into the buffer, or writes it to the
-    /// file: see the module's documentation.
+    /// Takes `data` at `offset` into the buffer, or writes it to the file,
+    /// as the module's documentation says.
     fn take(&self, tail: &mut Tail, data: &[u8], offset: u64) -> Result<()> {
         if let Some(e) = &tail.failed {
             return Err(e.clone());
@@ -217,22 +217,27 @@ impl Buffered {
             self.write_held(tail)?;
         }
         if data.len() >= self.limit {
-            // [DESIGN] RULES.md D1141: what is held goes first, but for
-            // zeros written ahead, so the file never holds a record past
-            // bytes still held, which a failure of the process would leave
-            // as zeros before it: a segment's header lost under its records.
+            // [DESIGN] RULES.md D1141. What is held goes first, but not for
+            // zeros written ahead. So the file never holds a record past
+            // bytes still held. A failure of the process would leave those
+            // as zeros before it, and a segment's header could be lost under
+            // its records.
             if data.iter().any(|&b| b != 0) {
                 self.write_held(tail)?;
             }
-            return self.file.write_all_at(data, offset);
+            let written = self.file.write_all_at(data, offset);
+            if let Err(e) = &written {
+                tail.failed = Some(e.clone());
+            }
+            return written;
         }
         tail.put(data, offset);
         self.held.store(tail.bytes, Ordering::Release);
         if tail.bytes >= self.limit || late(tail.since, Instant::now()) { self.write_held(tail) } else { Ok(()) }
     }
 
-    /// Reads into `buf` from `offset` with the bytes `tail` holds over
-    /// the file's: as many as the file has, or as those held reach.
+    /// Reads into `buf` from `offset` with the bytes `tail` holds over the
+    /// file's. It reads as many as the file has, or as those held reach.
     fn read_over(&self, tail: &Tail, buf: &mut [u8], offset: u64) -> Result<usize> {
         let read = self.file.read_at(buf, offset)?;
         // Past the file's end, bytes not held read as zeros, as they will
@@ -287,7 +292,7 @@ impl DiskFile for Buffered {
         self.file.set_size(size)
     }
 
-    /// What is held is written first, whatever `durability`: a sync that
+    /// What is held is written first, whatever `durability`. So a sync that
     /// syncs nothing, which the file is not asked for, still leaves it
     /// holding every record.
     fn sync(&self, durability: Durability) -> Result<()> {
@@ -312,16 +317,16 @@ impl DiskFile for Buffered {
 
 impl Drop for Buffered {
     /// A log dropped without a sync, as a database dropped without being
-    /// closed, leaves its file holding every record all the same. A
-    /// failure cannot be told from here; the records it loses were not
-    /// synced, so nothing was promised of them.
+    /// closed, leaves its file holding every record all the same. A failure
+    /// cannot be told from here. The records it loses were not synced, so
+    /// nothing was promised of them.
     fn drop(&mut self) {
         let mut tail = lock_builtin(&self.tail);
         let _ = self.write_held(&mut tail);
     }
 }
 
-// Unit tests: writes in and out of order, reads over the file, the
+// Unit tests of writes in and out of order, reads over the file, the
 // buffer's bounds and a failed write (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

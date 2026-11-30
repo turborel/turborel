@@ -1,5 +1,5 @@
-//! \[EXTENSION\] A plug-in method's index (RULES.md D226): its writes
-//! kept and given a batch at a time, its searches read a page at a time,
+//! \[EXTENSION\] A plug-in method's index (RULES.md D226). Its writes are
+//! kept and given a batch at a time. Its searches read a page at a time,
 //! each entry checked against the probe it answers.
 
 use std::cmp::Ordering;
@@ -38,8 +38,8 @@ fn key_order(a: &[Value], b: &[Value]) -> Ordering {
     a.iter().zip(b).map(|(x, y)| compare(x, y).unwrap_or(Ordering::Equal)).find(|o| o.is_ne()).unwrap_or(Ordering::Equal)
 }
 
-/// A search, a page at a time, an entry counted more than once given
-/// once.
+/// A search, a page at a time. An entry the program gives twice in a row
+/// is given once.
 struct Search {
     shared: Arc<Shared>,
     probe: Probe,

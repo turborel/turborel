@@ -1,7 +1,7 @@
 //! A row's insert and the index entries of a row written [X3.135-1986
-//! §8.7]: each entry added or removed with what undoes it, and each row
-//! change's record held for the log (RULES.md D25), through what its
-//! statement resolved of the table once (`txn/writing.rs`, D872).
+//! §8.7]. Each entry is added or removed with what undoes it, and each row
+//! change's record is held for the log (RULES.md D25). Both go through
+//! what its statement resolved of the table once (`txn/writing.rs`, D872).
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -17,9 +17,10 @@ use crate::txn::{Txn, Undo, UndoEntry};
 use crate::value::Value;
 
 impl State {
-    /// The indexes `table`'s rows have entries in: its own, each entry of
-    /// the row's id, and \[EXTENSION\] of a partition, the global indexes
-    /// over it, each of the id packed with the partition's (RULES.md D157).
+    /// The indexes `table`'s rows have entries in. They are its own, each
+    /// entry of the row's id, and \[EXTENSION\] of a partition the global
+    /// indexes over it, each entry of the id packed with the partition's
+    /// (RULES.md D157).
     /// Its own are borrowed from the catalog, not copied for each row
     /// written.
     pub(crate) fn table_indexes(&self, table: &QualifiedName) -> Vec<(Cow<'_, IndexDesc>, Option<u64>)> {
@@ -52,8 +53,9 @@ impl State {
         let key = ix.computed_key(row)?;
         if ix.holds(&key) {
             let index = Arc::clone(entries.index()?);
-            // Of a unique index, whether the key's only entry, so its
-            // constraint need not look for another row (`Txn::alone`).
+            // Of a unique index, it notes whether this is the key's only
+            // entry, so its constraint need not look for another row
+            // (`Txn::alone`).
             if ix.unique {
                 let alone = index.insert_alone(key.clone(), id)?;
                 return tx.log_alone(&ix.name, (id, alone), UndoEntry::IndexInserted { table: ix.table.clone(), index, key, id });
@@ -79,15 +81,15 @@ impl State {
 
     /// Logs the record `record` makes, given the generation of the storage
     /// of the table of `writing`, of a change of its row `id`, sealed if
-    /// its rows are; none made without a log. Made from the images as the
-    /// statement holds them, none copied for it (RULES.md D750). The
+    /// its rows are. None is made without a log. It is made from the images
+    /// as the statement holds them, none copied for it (RULES.md D750). The
     /// sizes of `images`, the rows it writes, are checked first, as
     /// `Record::sized` checks them, so the record cuts no count.
     ///
     /// # Errors
     ///
     /// SQLCODE -900 if a count or length of `images` is past what a stored
-    /// `u32` holds; else as the log's.
+    /// `u32` holds. Otherwise as the log's.
     pub(super) fn log_row(
         tx: &Txn,
         (writing, id, images): (&Writing<'_>, RowId, &[&Row]),
@@ -121,7 +123,8 @@ impl State {
         let table = writing.table();
         if writing.checked {
             crate::geometry::registered::check_row(&*self.catalog, table, row)?;
-            // [EXTENSION] a partition holds only the rows its bounds hold (RULES.md D155).
+            // [EXTENSION] A partition holds only the rows its bounds hold
+            // (RULES.md D155).
             if !self.catalog.partitioning().is_empty() {
                 self.check_holds(table, row)?;
             }
@@ -129,7 +132,7 @@ impl State {
         self.prepare_in(tx, writing)?;
         // A row of large objects is copied, so each names one the table
         // keeps for it, or is held in the row inside another value
-        // (RULES.md D79, D106); any other is written as given.
+        // (RULES.md D79, D106). Any other is written as given.
         let kept = if row.iter().any(Value::needs_keeping) {
             let mut kept = row.clone();
             self.keep_lobs(tx, table, None, &mut kept)?;
@@ -138,7 +141,8 @@ impl State {
             Cow::Borrowed(row)
         };
         let kept: &Row = &kept;
-        // After any wait for a lock: a checkpoint never waits on a waiter.
+        // After any wait for a lock, so a checkpoint never waits on a
+        // waiter.
         let _gate = self.tx.gate.enter();
         let id = writing.storage.insert_from(tx.id, kept)?;
         if writing.caps.undo == Undo::Log {

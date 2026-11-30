@@ -1,14 +1,15 @@
-//! \[EXTENSION\] Packing a plug-in's project (RULES.md D264, D266): the
-//! package of a directory holding a manifest, the program its build made,
-//! and the files the manifest names, so its sources and its build's other
-//! output stay out.
+//! \[EXTENSION\] Packing a plug-in's project (RULES.md D264, D266). The
+//! package takes the manifest, the program the build made, and the files
+//! the manifest names. So the sources and the build's other output stay
+//! out.
 //!
-//! The package holds the manifest; each executable it names, found at its
-//! path in the project, else under the build's directory by its file's
-//! name, as `cargo build --release` leaves it; each upgrade script; the
-//! file of LICENSE FILE; and every file under `doc/` and `data/`. A file
-//! the manifest names that is not there refuses the package, so a
-//! package never lacks its license's text.
+//! The package holds the manifest and each executable it names. An
+//! executable is found at its path in the project, or else by its file's
+//! name under the build's directory, where `cargo build --release` leaves
+//! it. The package also holds each upgrade script, the file of LICENSE
+//! FILE, and every file under `doc/` and `data/`. A file the manifest
+//! names that is not there refuses the package. So a package never lacks
+//! its license's text.
 
 use std::path::{Path, PathBuf};
 
@@ -84,8 +85,8 @@ pub fn pack_project(project: Project<'_>, crypto: &dyn PackageCrypto) -> Result<
     Ok(Package { entries, signature: None })
 }
 
-/// The file of the executable `path`: at its path in the project, else
-/// its file's name under the build's directory.
+/// The file of the executable `path`. It is at its path in the project,
+/// or else by its file's name under the build's directory.
 fn executable(project: Project<'_>, path: &str) -> Result<PathBuf> {
     let at = place(project.dir, path);
     if at.is_file() {
@@ -112,10 +113,10 @@ fn present(dir: &Path, path: &str, what: &str) -> Result<PathBuf> {
     Err(invalid_manifest(&format!("{what} {path}, which the manifest names, is not in {}", dir.display())))
 }
 
-/// Each file under `directory`, by its path from the project's root,
-/// `prefix` the path of `directory`, `depth` below `doc/` or `data/`;
-/// names beginning `.` passed over, and a directory not there holding
-/// none.
+/// Each file under `directory`, by its path from the project's root.
+/// `prefix` is the path of `directory`, and `depth` its depth below
+/// `doc/` or `data/`. Names beginning `.` are passed over. A directory
+/// that is not there holds no files.
 fn files_under(directory: &Path, (prefix, depth): (&str, usize), paths: &mut Vec<String>) -> Result<()> {
     if depth > MAX_DEPTH {
         return Err(invalid_manifest(&format!("{} is deeper than {MAX_DEPTH} directories", directory.display())));

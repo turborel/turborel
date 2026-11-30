@@ -1,9 +1,9 @@
-//! \[EXTENSION\] Rows inserted together as one record (RULES.md D530): a
-//! batch of an INSERT or a bulk copy, so its rows cost the log one append,
-//! not one each. Redone as each of its rows would be as an insert record.
-//! Here too the records of one row's insert, update and delete made from
-//! the rows as their statement holds them, none copied for its record
-//! (RULES.md D531, D750).
+//! \[EXTENSION\] Rows inserted together as one record (RULES.md D530). It
+//! holds a batch of an INSERT or a bulk copy, so its rows cost the log one
+//! append, not one each. It is redone as each of its rows would be as an
+//! insert record. Here too are the records of one row's insert, update and
+//! delete. They are made from the rows as their statement holds them, and
+//! none is copied for its record (RULES.md D531, D750).
 //!
 //! ```text
 //! insert rows (26): table | generation u32 | rows (count u32, each: row
@@ -80,8 +80,8 @@ pub fn insert_record(tx: TxId, table: (&QualifiedName, u32), id: RowId, row: &Ro
 }
 
 /// \[DESIGN\] (RULES.md D882) As `insert_record`, its bytes appended to
-/// `out`: the buffer a transaction holds its records in, given room for
-/// the record first.
+/// `out`. That is the buffer a transaction holds its records in, given room
+/// for the record first.
 pub fn put_insert_record(out: &mut Vec<u8>, tx: TxId, (table, generation): (&QualifiedName, u32), id: RowId, row: &Row) {
     out.reserve(head_len(table).saturating_add(row_len(row)));
     out.put_u8(RECORD_VERSION);
@@ -137,8 +137,8 @@ pub fn put_update_record_of(
 }
 
 /// \[DESIGN\] (RULES.md D916) As `put_update_record_of`, the row after
-/// given as `image` (`images::put_update_image`): the bytes it writes of
-/// the row the image is of.
+/// given as `image` (`images::put_update_image`). It writes the bytes it
+/// would of the row the image is of.
 pub fn put_update_record_image(
     out: &mut Vec<u8>,
     tx: TxId,
@@ -177,14 +177,14 @@ pub fn put_delete_record(out: &mut Vec<u8>, tx: TxId, (table, generation): (&Qua
 /// The bytes of a changed column's position in an update's row before.
 const POSITION_LEN: usize = size_of::<u32>();
 
-/// The bytes of a row's record before its images: its version, its kind,
-/// its transaction, its table's two names each after its length, its
-/// generation, its row id, and the tag of its row before. The images'
-/// bytes follow, as `codec::row_len` counts them, so a record is written
-/// into one allocation, not grown as it is written.
+/// The bytes of a row's record before its images. They are its version, its
+/// kind, its transaction, its table's two names each after its length, its
+/// generation, its row id, and the tag of its row before. The images' bytes
+/// follow, as `codec::row_len` counts them. So a record is written into one
+/// allocation, not grown as it is written.
 fn head_len(table: &QualifiedName) -> usize {
     HEAD_FIXED_LEN.saturating_add(table.auth.len()).saturating_add(table.ident.len())
 }
 
-/// The bytes of `head_len` but its table's names.
+/// The bytes of `head_len` without its table's names.
 const HEAD_FIXED_LEN: usize = size_of::<u8>() * 3 + size_of::<u64>() * 2 + size_of::<u32>() * 4;

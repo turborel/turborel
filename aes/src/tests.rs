@@ -1,4 +1,4 @@
-//! Unit tests of AES-256-GCM: its contract (RULES.md R-SAFE-3), data
+//! Unit tests of AES-256-GCM. They cover its contract (RULES.md R-SAFE-3), data
 //! changed, moved or of another key refused (R-TEST-2), subkeys drawn
 //! anew, the key directory, and a table's rows through it end to end
 //! (RULES.md R-TEST-1).
@@ -50,7 +50,7 @@ fn code(aes: &dyn Encoding, context: u64, input: &[u8]) -> Option<Code> {
     aes.decode(context, input, &mut Vec::new()).err().map(|e| e.code)
 }
 
-/// Verifies: [EXTENSION] RULES.md D26, D48, encoding contract: what is
+/// Verifies: [EXTENSION] RULES.md D26, D48, encoding contract. What is
 /// encrypted decrypts to itself, empty or long, adding exactly its
 /// overhead; it holds none of its input in the clear, and differs each
 /// time; it is confidential, its id and name fixed.
@@ -72,7 +72,7 @@ fn what_is_encrypted_decrypts_to_itself() {
     assert_eq!((aes.id(), aes.name()), (AES_ID, "AES-256-GCM"));
 }
 
-/// Verifies: [EXTENSION] RULES.md D48, robustness: data decrypted at
+/// Verifies: [EXTENSION] RULES.md D48, robustness. Data decrypted at
 /// another place, any byte of it changed, cut short, of an unknown
 /// version, or naming no valid key, is refused (SQLCODE -916); naming a
 /// key the keyring lacks, it is refused (SQLCODE -910).
@@ -99,8 +99,8 @@ fn data_changed_moved_or_cut_is_refused() {
     assert_eq!(code(&other, 7, &sealed), Some(Code::Api), "a key not in the keyring");
 }
 
-/// Verifies: [EXTENSION] RULES.md D48: an argument is a key the keyring
-/// has: none, one not a key's name, or one it lacks is refused (SQLCODE
+/// Verifies: [EXTENSION] RULES.md D48. An argument is a key the keyring
+/// has. None, one not a key's name, or one it lacks is refused (SQLCODE
 /// -910); another key's data is not read as this key's.
 #[test]
 fn a_key_is_named_and_must_be_known() {
@@ -117,7 +117,7 @@ fn a_key_is_named_and_must_be_known() {
     assert_eq!(code(&aes, 0, &as_k), Some(Code::Corrupt), "the name is authenticated");
 }
 
-/// Verifies: [DESIGN] RULES.md D48: a key's writes share a subkey, its
+/// Verifies: [DESIGN] RULES.md D48. A key's writes share a subkey, its
 /// salt, until it has been used `SUBKEY_USES` times; then a new salt is
 /// drawn, and data of either salt decrypts.
 #[test]
@@ -137,7 +137,7 @@ fn subkeys_are_drawn_anew() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D48, `KeyDirectory`: a key is a file of
+/// Verifies: [EXTENSION] RULES.md D48, `KeyDirectory`. A key is a file of
 /// 64 hexadecimal digits, a line end allowed; one not there, or of a name
 /// that is not a key's, is none; one of other length, or not hexadecimal,
 /// or that cannot be read, is refused.
@@ -159,7 +159,7 @@ fn keys_are_files_of_a_directory() {
     assert_eq!(keys.name(), "key directory");
 }
 
-/// Verifies: [EXTENSION] RULES.md D41, D48: registered, AES-256-GCM is
+/// Verifies: [EXTENSION] RULES.md D41, D48. Registered, AES-256-GCM is
 /// named with its key by a table's option ENCODINGS, and the table's rows,
 /// short and long, read back through it; a key the keyring lacks is refused
 /// as the option is set (SQLCODE -910).
@@ -182,8 +182,8 @@ fn a_tables_rows_pass_through_it() {
     assert_eq!(refused.err().map(|e| e.code), Some(Code::Api));
 }
 
-/// Verifies: [EXTENSION] RULES.md D48: with no key named, data is
-/// encrypted with the process's ephemeral key, needing no keyring: read
+/// Verifies: [EXTENSION] RULES.md D48. With no key named, data is
+/// encrypted with the process's ephemeral key, needing no keyring. Read
 /// back by the same encoding, and by no other, whose ephemeral key is its
 /// own (SQLCODE -916).
 #[test]

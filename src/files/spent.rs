@@ -5,9 +5,9 @@
 //! will not open for want of a descriptor (SQLCODE -918 from
 //! `OsFileSystem`) is opened as one past FILES.MAX_OPEN is. A file of the
 //! database's not in use is closed for it and the open tried again, or,
-//! while every file open is in use, tried again after one is done. Only when none but
-//! the one asking holds a descriptor is the error returned, as no file of
-//! the database's can give one up.
+//! while every file open is in use, tried again after one is done. Only
+//! when none but the one asking holds a descriptor is the error returned,
+//! as no file of the database's can give one up.
 
 use std::sync::PoisonError;
 use std::sync::atomic::Ordering;
@@ -15,8 +15,8 @@ use std::sync::atomic::Ordering;
 use super::{LOOK_AGAIN, Registry};
 use crate::error::{Code, Result, SqlError};
 
-/// Who asks for a descriptor that is no file's: a directory opened to be
-/// synced, which holds it only for that, and was admitted for none.
+/// Who asks for a descriptor that is no file's. It is a directory opened
+/// to be synced, which holds it only for that, and was admitted for none.
 pub(super) const NO_FILE: u64 = u64::MAX;
 
 impl Registry {

@@ -1,14 +1,13 @@
 //! \[EXTENSION\] What a plug-in's engine knows of a table, or its method of
 //! an index, kept for the planner (RULES.md D278).
 //!
-//! The first time the planner asks, the program is asked (STATISTICS),
-//! and its answer is kept, so the planner's later questions cost no call.
-//! It is asked again at the planner's next question once the rows or
-//! entries written since reach the count its answer gave to refresh
-//! after, and at once when the table is analyzed (`Database::analyze`);
-//! an answer of none, or a call that fails, is kept as none until then,
-//! so the planner takes its defaults, as of a program that answers no
-//! statistics. No lock is held across the call (RULES.md R-ERR-4).
+//! The first time the planner asks, the program is asked (STATISTICS).
+//! Its answer is kept, so the planner's later questions cost no call. It
+//! is asked again once the rows or entries written since reach the count
+//! its answer gave, and at once when the table is analyzed
+//! (`Database::analyze`). An answer of none, or a call that fails, is kept
+//! as none until then, so the planner takes its defaults. No lock is held
+//! across the call (RULES.md R-ERR-4).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -54,8 +53,8 @@ impl<T> Known<T> {
         !held.asked || (held.refresh > 0 && since >= held.refresh)
     }
 
-    /// The answer, `ask`ed of the program first if it is due: each answer
-    /// with the writes after which it is stale.
+    /// The answer, `ask`ed of the program first if it is due. Each answer
+    /// comes with the writes after which it is stale.
     pub(super) fn get(&self, ask: impl FnOnce() -> Result<Option<(T, u64)>>) -> Option<Arc<T>> {
         if !self.due() {
             return lock_builtin(&self.held).answer.clone();

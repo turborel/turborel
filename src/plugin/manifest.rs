@@ -1,7 +1,8 @@
-//! \[EXTENSION\] A plug-in's manifest, format 1 (RULES.md D168): its
-//! name, version, protocol, executables, and the objects it provides,
-//! each with its SQL signature. `parser/manifest.rs` gives its grammar;
-//! this checks what the grammar cannot.
+//! \[EXTENSION\] A plug-in's manifest, format 1 (RULES.md D168). It gives
+//! the plug-in's name, version, protocol and executables, the objects it
+//! provides, each with its SQL signature, and the settings it declares
+//! and reads. `parser/manifest.rs` gives its grammar, and this checks what
+//! the grammar cannot.
 
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
@@ -29,11 +30,13 @@ pub const TRIANGLE: &str = "TRIANGLE";
 /// The word of a type declared ordered.
 pub const ORDERED: &str = "ORDERED";
 
-/// The searches an index method SUPPORTS: keys equal to one given.
+/// The searches an index method SUPPORTS. This one finds keys equal to
+/// one given.
 pub const EQUALITY: &str = "EQUALITY";
-/// See `EQUALITY`: keys in a range, and in their order.
+/// See `EQUALITY`. This one finds keys in a range, and in their order.
 pub const RANGE: &str = "RANGE";
-/// See `EQUALITY`: the keys nearest a vector, by the index's metric.
+/// See `EQUALITY`. This one finds the keys nearest a vector, by the
+/// index's metric.
 pub const NEAREST: &str = "NEAREST";
 /// The set functions a plug-in's aggregate may not be named, as one of
 /// their name would replace the standard's [ISO/IEC 9075:1992 §6.5].
@@ -41,16 +44,16 @@ pub(super) const STANDARD_AGGREGATES: [&str; 5] = ["COUNT", "SUM", "AVG", "MAX",
 /// The code of an optimizer rule's kind (RULES.md D275), the first after
 /// the host kinds'.
 pub const RULE_CODE: u8 = 37;
-/// An optimizer rule's PHASE: on the plan as bound, before the built-in
-/// rules (RULES.md D276).
+/// An optimizer rule's PHASE that runs on the plan as bound, before the
+/// built-in rules (RULES.md D276).
 pub const BOUND: &str = "BOUND";
-/// See `BOUND`: after the built-in rules, before joins are ordered; the
-/// default.
+/// See `BOUND`. This phase, the default, runs after the built-in rules,
+/// before joins are ordered.
 pub const REWRITTEN: &str = "REWRITTEN";
 /// The code of a full-text language's kind (RULES.md D328), after a host
 /// buffer eviction policy's 38.
 pub const LANGUAGE_CODE: u8 = 39;
-/// What a language SERVES: its text cut into words, stems, stop words.
+/// What a language SERVES, its text cut into words, stems and stop words.
 pub const SERVED_PARTS: [&str; 3] = ["SEGMENT", "STEM", "STOP"];
 
 /// The kinds of object a plug-in provides, each with its code in protocol
@@ -128,7 +131,7 @@ impl ObjectKind {
     ];
 
     /// Its code in protocol 1.
-    pub fn code(self) -> u8 {
+    pub const fn code(self) -> u8 {
         match self {
             ObjectKind::Scalar => 1,
             ObjectKind::Aggregate => 2,
@@ -149,7 +152,8 @@ impl ObjectKind {
             ObjectKind::IndexMethod => 17,
             ObjectKind::Credentials => 18,
             ObjectKind::Diagnostics => 19,
-            // After the host kinds' 20 to 36.
+            // After the host kinds' 20 to 36, and the language after the
+            // host kind BUFFER EVICTION's 38.
             ObjectKind::Rule => RULE_CODE,
             ObjectKind::Language => LANGUAGE_CODE,
         }
@@ -260,7 +264,7 @@ impl Declared {
         }
     }
 
-    /// The element formats of a metric: FLOAT32 and FLOAT64 unless it
+    /// The element formats of a metric, FLOAT32 and FLOAT64 unless it
     /// names others.
     ///
     /// # Errors
@@ -298,16 +302,16 @@ pub enum Item {
     Protocol(u32),
     /// EXECUTABLE, for a platform if written.
     Executable(Option<String>, String),
-    /// REQUIRES: another package, and the range of its versions taken.
+    /// REQUIRES, another package and the range of its versions taken.
     Requires(String, String),
-    /// TURBOREL: the range of the database's versions it runs on.
+    /// TURBOREL, the range of the database's versions it runs on.
     Turborel(String),
-    /// UPGRADE FROM: a range of versions upgraded from, and the script of
+    /// UPGRADE FROM, a range of versions upgraded from and the script of
     /// SQL that does it, relative to the directory.
     Upgrade(String, String),
-    /// LICENSE: the SPDX license expression of the package.
+    /// LICENSE, the SPDX license expression of the package.
     License(String),
-    /// LICENSE FILE: the file of the license's text, relative to the
+    /// LICENSE FILE, the file of the license's text, relative to the
     /// directory.
     LicenseFile(String),
     /// An object declared.
@@ -316,7 +320,7 @@ pub enum Item {
     Host(Box<HostDeclared>),
     /// A setting it declares (RULES.md D280).
     Setting(Box<SettingDeclared>),
-    /// READS SETTINGS: the built-in settings its program is told.
+    /// READS SETTINGS, the built-in settings its program is told.
     ReadsSettings(Vec<String>),
 }
 
@@ -335,19 +339,20 @@ pub struct Manifest {
     pub objects: Vec<Declared>,
     /// The objects of a host plug-in it declares (RULES.md D229).
     pub hosted: Vec<HostDeclared>,
-    /// REQUIRES: the packages it depends on, each with a version range.
+    /// REQUIRES, the packages it depends on, each with a version range.
     pub requires: Vec<(String, String)>,
-    /// TURBOREL: the range of the database's versions, if written.
+    /// TURBOREL, the range of the database's versions, if written.
     pub turborel: Option<String>,
-    /// UPGRADE FROM: each range of old versions and its script.
+    /// UPGRADE FROM, each range of old versions and its script.
     pub upgrades: Vec<(String, String)>,
-    /// LICENSE: the SPDX license expression, if written.
+    /// LICENSE, the SPDX license expression, if written.
     pub license: Option<String>,
-    /// LICENSE FILE: the file of the license's text, if written.
+    /// LICENSE FILE, the file of the license's text, if written.
     pub license_file: Option<String>,
     /// The settings it declares (RULES.md D280).
     pub settings: Vec<SettingDeclared>,
-    /// READS SETTINGS: the built-in settings its program is told, upper case.
+    /// READS SETTINGS, the built-in settings its program is told, upper
+    /// case.
     pub reads_settings: Vec<String>,
 }
 
@@ -356,7 +361,7 @@ impl Manifest {
     ///
     /// # Errors
     ///
-    /// SQLCODE -102 where it breaks the grammar; SQLSTATE 38T06 where it
+    /// SQLCODE -102 where it breaks the grammar, or SQLSTATE 38T06 where it
     /// breaks a rule of format 1, the rule named.
     pub fn parse(text: &str) -> Result<Manifest> {
         let items = Parser::new(text)?.manifest()?;
@@ -442,8 +447,8 @@ impl Manifest {
         settings::check(&self.name, &self.settings, &self.reads_settings, !self.hosted.is_empty())
     }
 
-    /// The executable of the platform `os`, relative to its directory: the
-    /// one for it, else the one for any.
+    /// The executable of the platform `os`, relative to its directory. It
+    /// is the one for that platform, else the one for any.
     ///
     /// # Errors
     ///

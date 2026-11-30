@@ -1,9 +1,9 @@
-//! Unit tests of the allocator: every size from a byte to 64 MiB at every
-//! alignment from 1 to 4096 bytes is allocated aligned and freed, zeroed
-//! memory reads zero though the memory before it was written, resizes keep
-//! their contents, and many threads allocate and free through it as the
-//! test binary's own global allocator, and the options built in are those
-//! jemalloc runs with (RULES.md R-TEST-1, R-TEST-2).
+//! Unit tests of the allocator (RULES.md R-TEST-1, R-TEST-2). Every size
+//! from a byte to 64 MiB, at every alignment from 1 to 4096 bytes, is
+//! allocated aligned and freed. Zeroed memory reads zero though the memory
+//! before it was written. Resizes keep their contents. Many threads
+//! allocate and free through it as the test binary's own global allocator.
+//! The options built in are those jemalloc runs with.
 
 use std::alloc::{GlobalAlloc, Layout};
 use std::sync::mpsc;
@@ -73,7 +73,7 @@ fn filled(byte: u8) -> Vec<u8> {
     vec![byte; LARGEST]
 }
 
-/// Verifies: [DESIGN] RULES.md D765: every size from a byte to 64 MiB, at
+/// Verifies: [DESIGN] RULES.md D765. Every size from a byte to 64 MiB, at
 /// every alignment from 1 to 4096, is allocated at an address of that
 /// alignment, holds its every byte, and is freed. Several are held at once,
 /// so a size smaller than its alignment, as a byte at 16, is seen to be
@@ -96,7 +96,7 @@ fn every_size_and_alignment_is_allocated_aligned_and_freed() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D765: memory allocated zeroed reads zero at
+/// Verifies: [DESIGN] RULES.md D765. Memory allocated zeroed reads zero at
 /// every size and alignment, though the same layout's memory freed just
 /// before it, which jemalloc hands out again, was written.
 #[test]
@@ -115,7 +115,7 @@ fn zeroed_memory_reads_zero() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D765: a resize from a byte up to 64 MiB,
+/// Verifies: [DESIGN] RULES.md D765. A resize from a byte up to 64 MiB,
 /// doubling, and back down, halving, keeps the contents up to the smaller
 /// size at every step, at its alignment.
 #[test]
@@ -147,9 +147,9 @@ const THREADS: u8 = 16;
 const ROUNDS: usize = 2_000;
 
 /// What one of `many_threads_allocate_and_free`'s threads does, `id` its
-/// number and the byte it fills with: allocates `ROUNDS` buffers of sizes
-/// that vary, hands every third to `send`, keeps the others, and every
-/// seventh round frees half of those it keeps.
+/// number and the byte it fills with. It allocates `ROUNDS` buffers of
+/// sizes that vary. It hands every third to `send` and keeps the others.
+/// Every seventh round it frees half of those it keeps.
 fn churn(id: u8, send: &mpsc::Sender<Vec<u8>>) {
     let mut kept = Vec::new();
     for round in 0..ROUNDS {
@@ -166,7 +166,7 @@ fn churn(id: u8, send: &mpsc::Sender<Vec<u8>>) {
     assert!(kept.iter().all(|b| b.iter().all(|x| *x == id)));
 }
 
-/// Verifies: [DESIGN] RULES.md D765: many threads allocate, fill and free
+/// Verifies: [DESIGN] RULES.md D765. Many threads allocate, fill and free
 /// through the allocator at once, each freeing what it made and what
 /// another thread made and handed it, and every allocation keeps what its
 /// thread wrote.
@@ -188,12 +188,12 @@ fn many_threads_allocate_and_free() {
     });
 }
 
-/// Verifies: [DESIGN] RULES.md D765: no flags are asked of jemalloc where
-/// its own alignment of a size suffices, and `MALLOCX_ALIGN`, the
-/// alignment's logarithm, where the alignment exceeds the quantum or the
-/// size. MC/DC of `align <= MIN_ALIGN && align <= size`: (8, 8) both true
-/// gives none, (32, 64) the first false and (16, 1) the second false give
-/// the alignment.
+/// Verifies: [DESIGN] RULES.md D765. No flags are asked of jemalloc where
+/// its own alignment of a size suffices. `MALLOCX_ALIGN`, the alignment's
+/// logarithm, is asked where the alignment exceeds the quantum or the
+/// size. MC/DC of `align <= MIN_ALIGN && align <= size` is shown by three
+/// cases. (8, 8), both true, gives none. (32, 64), the first false, and
+/// (16, 1), the second false, give the alignment.
 #[test]
 fn flags_ask_an_alignment_only_beyond_what_jemalloc_gives() {
     assert_eq!(flags(8, 8), 0_i32);
@@ -204,7 +204,7 @@ fn flags_ask_an_alignment_only_beyond_what_jemalloc_gives() {
     assert_eq!(flags(4096, 1 << 20), 12_i32);
 }
 
-/// Verifies: [DESIGN] RULES.md D765: jemalloc runs with no arena for huge
+/// Verifies: [DESIGN] RULES.md D765. jemalloc runs with no arena for huge
 /// allocations, as `MALLOC_CONF` builds it in, its oversize threshold read
 /// back as 0 where jemalloc's own default is 8 MiB.
 #[test]

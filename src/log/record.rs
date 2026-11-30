@@ -1,10 +1,10 @@
-//! \[DESIGN\] Log records (RULES.md D25): what the database writes to its
-//! log, engine-neutral, as `TableStorage` speaks: the row changes of a
-//! transaction, with the row id and the before- and after-images that redo
-//! and undo need; its end, committed with its commit timestamp (D29) or
-//! aborted; changes of definitions, settings and users; and what
-//! checkpoints log. The format is the database's, the same on every
-//! platform, and versioned:
+//! \[DESIGN\] Log records (RULES.md D25). These are what the database writes
+//! to its log, engine-neutral, as `TableStorage` speaks. They hold the row
+//! changes of a transaction, with the row id and the before- and
+//! after-images that redo and undo need. They hold its end, committed with
+//! its commit timestamp (D29) or aborted. They hold changes of definitions,
+//! settings and users, and what checkpoints log. The format is the
+//! database's, the same on every platform, and versioned.
 //!
 //! ```text
 //! record:  version u8 | kind u8 | transaction u64 | body
@@ -46,6 +46,7 @@
 //! spatial (24): a change, as `catalog/codec/spatial.rs` says
 //! restore point (25): name | wall time i128
 //! insert rows (26): as `record/batch.rs` says
+//! group loaded (27): as `record/groups.rs` says
 //! table:   authorization identifier | identifier
 //! options: count u32, each: name | value
 //! zone:    time zone displacement in minutes, i128
@@ -54,9 +55,9 @@
 //! ```
 //!
 //! A row change's generation is that of its table's storage
-//! (`TableDesc::generation`). Integers are little-endian; strings and
-//! bytes a length u32 and the bytes (UTF-8 for strings); rows and values
-//! as in `value/codec.rs`. A record needs no checksum of its own: the
+//! (`TableDesc::generation`). Integers are little-endian. Strings and bytes
+//! are a length u32 and the bytes, UTF-8 for strings. Rows and values are as
+//! in `value/codec.rs`. A record needs no checksum of its own, because the
 //! block holding it has one.
 
 use super::Lsn;
@@ -171,7 +172,7 @@ pub enum Change {
     /// The transaction was rolled back.
     Abort,
     /// A statement of the transaction failed and was undone
-    /// [X3.135-1986 §7.3 GR3b i]: its changes logged at and after `from`
+    /// [X3.135-1986 §7.3 GR3b i]. Its changes logged at and after `from`
     /// are cancelled.
     StatementUndone {
         /// The position of the statement's first change.
@@ -184,9 +185,9 @@ pub enum Change {
     /// hold, which then is every change logged before it; recovery skips it.
     Checkpoint,
     /// \[DESIGN\] An index entry of a version awaiting collection when the
-    /// checkpoint holding every change before `through` was taken: recovery
-    /// from that checkpoint takes it back, as the crash lost the collection
-    /// (`db/checkpoint.rs`).
+    /// checkpoint holding every change before `through` was taken. Recovery
+    /// from that checkpoint takes it back, because the crash lost the
+    /// collection (`db/checkpoint.rs`).
     Stale {
         /// The position its checkpoint holds every change before.
         through: Lsn,
@@ -198,8 +199,8 @@ pub enum Change {
         key: Row,
     },
     /// \[DESIGN\] An object of a table's large object, as the table keeps
-    /// it (RULES.md D79): a chunk of its octets, or its directory, logged
-    /// one at a time as it is made, before the row change naming it.
+    /// it (RULES.md D79). It is a chunk of its octets, or its directory,
+    /// logged one at a time as it is made, before the row change naming it.
     /// Recovery keeps it as it reads it, whether its transaction commits
     /// or not, and frees at its end what no row names.
     LobPut {
@@ -213,8 +214,8 @@ pub enum Change {
         body: Vec<u8>,
     },
     /// \[DESIGN\] The large objects of a table awaiting collection when
-    /// the checkpoint holding every change before `through` was taken:
-    /// recovery from that checkpoint frees them, as the crash lost the
+    /// the checkpoint holding every change before `through` was taken.
+    /// Recovery from that checkpoint frees them, because the crash lost the
     /// collection (`db/checkpoint.rs`, RULES.md D79).
     LobStale {
         /// The position its checkpoint holds every change before.
@@ -228,24 +229,24 @@ pub enum Change {
     Schema {
         /// Its text.
         sql: String,
-        /// The `<authorization identifier>` that owns it: its AUTHORIZATION,
-        /// or the session's [ISO/IEC 9075:1992 §11.1 SR2b], which the text
-        /// does not say.
+        /// The `<authorization identifier>` that owns it. It is its
+        /// AUTHORIZATION, or the session's [ISO/IEC 9075:1992 §11.1 SR2b],
+        /// which the text does not say.
         owner: String,
-        /// Each table it created, and the engine it was placed in: what
+        /// Each table it created, and the engine it was placed in, which
         /// replaying the text alone would not know (RULES.md D25).
         engines: Vec<(String, String)>,
-        /// The value of CURRENT_TIMESTAMP as it ran: its instant, the
-        /// timestamps of the descriptors it made [ISO/IEC 9075-2:2023
+        /// The value of CURRENT_TIMESTAMP as it ran. It gives its instant,
+        /// the timestamps of the descriptors it made [ISO/IEC 9075-2:2023
         /// §11.60 GR5], and the time zone displacement of a datetime it
-        /// writes without one [ISO/IEC 9075:1992 §5.3 SR18], the
-        /// session's, or of the operator's, the database's.
+        /// writes without one [ISO/IEC 9075:1992 §5.3 SR18]. That is the
+        /// session's, or for the operator's, the database's.
         now: Now,
         /// \[DESIGN\] The epochs of the counters of the sequence generators
         /// it defined, in order (RULES.md D62).
         epochs: Vec<u64>,
         /// [XQuery §5.2.3] Whether the XQuery expressions it defines were
-        /// typed statically, as XQUERY.STATIC_TYPING was for it: what
+        /// typed statically, as XQUERY.STATIC_TYPING was for it, which
         /// replaying the text alone would not know (RULES.md D106).
         typed: bool,
     },
@@ -255,8 +256,8 @@ pub enum Change {
         name: String,
         /// Its table.
         table: QualifiedName,
-        /// The columns it is on, in order: of its key parts not those of
-        /// `expressions`.
+        /// The columns it is on, in order, of its key parts that are not
+        /// among `expressions`.
         columns: Vec<String>,
         /// Its index method.
         method: String,
@@ -286,17 +287,17 @@ pub enum Change {
         table: QualifiedName,
         /// The `<alter table action>` as written.
         action: String,
-        /// The schema of the names it writes without one: the session's
-        /// default schema [ISO/IEC 9075:1992 §5.4 SR8b].
+        /// The schema of the names it writes without one, which is the
+        /// session's default schema [ISO/IEC 9075:1992 §5.4 SR8b].
         schema: String,
         /// The displacement, in minutes, of a datetime it writes without
-        /// one: the session's [ISO/IEC 9075:1992 §5.3 SR18].
+        /// one, which is the session's [ISO/IEC 9075:1992 §5.3 SR18].
         zone: i16,
         /// \[DESIGN\] The epochs of the counters of the identity column
         /// it added or restarted, in order (RULES.md D62, D63).
         epochs: Vec<u64>,
         /// [XQuery §5.2.3] Whether the XQuery expressions it defines were
-        /// typed statically, as XQUERY.STATIC_TYPING was for it: what
+        /// typed statically, as XQUERY.STATIC_TYPING was for it, which
         /// replaying the text alone would not know (RULES.md D106).
         typed: bool,
     },
@@ -306,46 +307,46 @@ pub enum Change {
     Drop {
         /// What was dropped.
         object: DropTarget,
-        /// CASCADE was written: what depends on it went with it.
+        /// CASCADE was written, so what depends on it went with it.
         cascade: bool,
     },
     /// \[EXTENSION\] [ISO/IEC 9075:1992 §11.3, §11.19, §11.21, §11.22,
     /// §11.34, §11.36, §11.37] A table, view, domain or assertion defined,
     /// a domain altered, or privileges granted or revoked, by a statement
     /// of its transaction (`ast::SchemaStatement`), which the definitions
-    /// hold once it commits: made again from its text.
+    /// hold once it commits. It is made again from its text.
     Defined {
-        /// The authorization identifier that ran it: the identifier of the
-        /// top cell of its session's authorization stack.
+        /// The authorization identifier that ran it, which is the identifier
+        /// of the top cell of its session's authorization stack.
         auth: String,
         /// [ISO/IEC 9075-2:2023 §4.42.1.2] The cell's role name, if it held
-        /// a user identifier and a role: what CURRENT_ROLE named, and a
-        /// grantor of the cell is determined from [§12.8].
+        /// a user identifier and a role. It is what CURRENT_ROLE named, and
+        /// what a grantor of the cell is determined from [§12.8].
         role: Option<String>,
         /// The session's default schema as it ran.
         schema: String,
-        /// The value of CURRENT_TIMESTAMP as it ran: its instant, the
-        /// timestamps of the descriptors it made [ISO/IEC 9075-2:2023
+        /// The value of CURRENT_TIMESTAMP as it ran. It gives its instant,
+        /// the timestamps of the descriptors it made [ISO/IEC 9075-2:2023
         /// §11.60 GR5], and the session's time zone displacement [ISO/IEC
         /// 9075:1992 §5.3 SR18].
         now: Now,
         /// Its text.
         sql: String,
         /// Of a table it created, the engine it was placed in and the
-        /// generation of its storage: what replaying the text alone would
+        /// generation of its storage, which replaying the text alone would
         /// not know (RULES.md D25).
         placed: Option<(String, u32)>,
         /// \[DESIGN\] The epochs of the counters of the sequence generators
         /// it defined or restarted, in order (RULES.md D62).
         epochs: Vec<u64>,
         /// [XQuery §5.2.3] Whether the XQuery expressions it defines were
-        /// typed statically, as XQUERY.STATIC_TYPING was for it: what
+        /// typed statically, as XQUERY.STATIC_TYPING was for it, which
         /// replaying the text alone would not know (RULES.md D106).
         typed: bool,
     },
-    /// \[DESIGN\] RULES.md D62: where the counter of a sequence generator
-    /// goes on after a crash, logged before the values it reserves are
-    /// given out, outside any transaction [ISO/IEC 9075-2:2023 §4.29.1].
+    /// \[DESIGN\] (RULES.md D62) Where the counter of a sequence generator
+    /// goes on after a crash. It is logged before the values it reserves
+    /// are given out, outside any transaction [ISO/IEC 9075-2:2023 §4.29.1].
     Sequence {
         /// The sequence generator.
         name: QualifiedName,
@@ -354,12 +355,12 @@ pub enum Change {
         /// The current base value its counter goes on from.
         resume: i128,
     },
-    /// \[DESIGN\] RULES.md D36: a database setting set, outside any
+    /// \[DESIGN\] (RULES.md D36) A database setting set, outside any
     /// transaction.
     Setting {
         /// The setting's name.
         name: String,
-        /// Its value; none for its default again.
+        /// Its value, or none for its default again.
         value: Option<Value>,
     },
     /// \[EXTENSION\] A user created, or given a new verifier; or, with
@@ -387,8 +388,8 @@ pub enum Change {
     },
     /// \[EXTENSION\] The group of replicas keeping the database
     /// reconfigured to `members`, as ALTER DATABASE REPLICATION MEMBERS
-    /// names them (RULES.md D57): the last record of its epoch, written
-    /// only through a replicated log, replayed as no change.
+    /// names them (RULES.md D57). It is the last record of its epoch,
+    /// written only through a replicated log, and replayed as no change.
     Reconfiguration {
         /// The members, `number=host:port`, by commas.
         members: String,
@@ -400,7 +401,7 @@ pub enum Change {
     Spatial(crate::catalog::SpatialChange),
 }
 
-/// A log record: a change and the transaction that made it.
+/// A log record, which is a change and the transaction that made it.
 #[derive(Debug, Clone)]
 pub struct Record {
     /// The transaction.
@@ -472,9 +473,9 @@ impl Record {
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 if they are not a whole record of this format: too
-    /// short, too long, of another version or an unknown kind, or holding a
-    /// malformed field.
+    /// SQLCODE -916 if they are not a whole record of this format. They may
+    /// be too short, too long, of another version or an unknown kind, or
+    /// hold a malformed field.
     pub fn decode(bytes: &[u8], types: &TypeRegistry) -> Result<Record> {
         let mut r = Reader::new(bytes, "log record").with_types(types);
         let version = r.u8()?;
@@ -510,7 +511,7 @@ impl Record {
                 let (table, action, schema, zone) = (table(&mut r)?, r.str()?, r.str()?, zone(&mut r)?);
                 Change::AlterTable { table, action, schema, zone, epochs: definitions::epochs(&mut r)?, typed: r.u8()? != 0 }
             }
-            // No setting takes the null value: it stands for the default.
+            // No setting takes the null value, which stands for the default.
             SETTING => Change::Setting { name: r.str()?, value: Some(value(&mut r)?).filter(|v| !v.is_null()) },
             USER => user(&mut r)?,
             OWNER => Change::Owner { name: r.str()? },
@@ -530,7 +531,7 @@ pub(super) fn zone(r: &mut Reader<'_>) -> Result<i16> {
     i16::try_from(minutes).map_err(|_| r.corrupt("a time zone displacement is out of range"))
 }
 
-/// A statement's CURRENT_TIMESTAMP: its displacement, then its instant.
+/// Writes a statement's CURRENT_TIMESTAMP, its displacement and then its instant.
 pub(super) fn put_now(out: &mut Vec<u8>, now: Now) {
     out.put_i128(i128::from(now.zone));
     out.put_i128(i128::from(now.utc));
@@ -543,7 +544,7 @@ pub(super) fn now(r: &mut Reader<'_>) -> Result<Now> {
     Ok(Now { utc, zone })
 }
 
-/// Strings, after how many.
+/// Writes strings, after how many there are.
 fn put_strs(out: &mut Vec<u8>, strs: &[String]) {
     out.put_u32(u32::try_from(strs.len()).unwrap_or(u32::MAX));
     for s in strs {
@@ -551,7 +552,7 @@ fn put_strs(out: &mut Vec<u8>, strs: &[String]) {
     }
 }
 
-/// Options, each a name and a value: their count, then each.
+/// Writes options, each a name and a value, after how many there are.
 fn put_options(out: &mut Vec<u8>, options: &[(String, Value)]) {
     out.put_u32(u32::try_from(options.len()).unwrap_or(u32::MAX));
     for (name, value) in options {
@@ -570,7 +571,7 @@ fn options(r: &mut Reader<'_>) -> Result<Vec<(String, Value)>> {
     Ok(out)
 }
 
-/// A row change's table, generation and row id, then its images.
+/// Writes a row change's table, generation and row id, then its images.
 fn put_row_change(out: &mut Vec<u8>, (table, generation, row): (&QualifiedName, u32, RowId), images: &[&Row]) {
     put_table(out, table);
     out.put_u32(generation);
@@ -580,16 +581,18 @@ fn put_row_change(out: &mut Vec<u8>, (table, generation, row): (&QualifiedName, 
     }
 }
 
+/// Writes a table's name, its authorization identifier and then its identifier.
 pub(super) fn put_table(out: &mut Vec<u8>, table: &QualifiedName) {
     out.put_str(&table.auth);
     out.put_str(&table.ident);
 }
 
+/// The table's name `put_table` wrote.
 pub(super) fn table(r: &mut Reader<'_>) -> Result<QualifiedName> {
     Ok(QualifiedName { auth: r.str()?, ident: r.str()? })
 }
 
-// Unit tests: every kind of record read back as written, and what is not a
-// record refused (RULES.md R-TEST-1, R-TEST-2).
+// Unit tests of every kind of record read back as written, and of what is
+// not a record refused (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

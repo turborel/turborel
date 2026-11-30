@@ -1,13 +1,16 @@
-//! The analytic queries the kernels run in, A/B (RULES.md D570): two
-//! databases of the same rows, in a column store table and a row store
-//! one, one on `Simd::detect()`, one on the portable kernels, each query run on one then the other in turn,
-//! on one thread; nanoseconds a row read, the median of the rounds, and
-//! the speed of the detected level against the portable one. Run with
-//! `cargo run --release -p turborel-simd --example queries`; `ROUNDS` sets
-//! the rounds (default 7), `ONLY` a substring of the queries' names,
-//! `DEGREE` the threads a query runs on (default 1), `KERNELS` set to
-//! `PORTABLE` puts both databases on the portable kernels, an A/A or a
-//! build compared with another.
+//! The analytic queries the kernels run in, A/B (RULES.md D570). Two
+//! databases hold the same rows, in a column store table and a row store
+//! one. One runs on `Simd::detect()` and one on the portable kernels. Each
+//! query is measured on one and then on the other, on one thread, in rows
+//! read a second, on the benchmarks' harness (`bench/harness.rs`, RULES.md
+//! R-BENCH-1). The speed of the detected level against the portable one is
+//! noted after each.
+//!
+//! Run it with `cargo xtask bench queries`, or `cargo run --release -p
+//! turborel-simd --example queries`.
+//! `ONLY` sets a substring of the queries' names. `DEGREE` sets the threads a query runs on (default 1).
+//! `KERNELS` set to `PORTABLE` puts both databases on the portable kernels,
+//! for an A/A run or a build compared with another.
 #![allow(
     clippy::unwrap_used,
     clippy::as_conversions,
@@ -15,15 +18,19 @@
     clippy::arithmetic_side_effects,
     clippy::integer_division,
     clippy::indexing_slicing,
-    clippy::print_stdout,
     clippy::cast_possible_truncation,
     clippy::too_many_lines,
     missing_docs,
     reason = "benchmark code: a failure ends the run (RULES.md R-DEV-3)"
 )]
 
-use std::time::Instant;
+// The harness's own modules sit beside it, in `bench/harness/`.
+#[path = "../../bench/"]
+mod benches {
+    pub mod harness;
+}
 
+use benches::harness::{self, Bench, Case};
 use turborel::db::{Database, Session};
 use turborel::threads::JobPolicy;
 use turborel_simd::Simd;
@@ -34,7 +41,7 @@ const ROWS: u64 = 1_000_000;
 /// Rows a statement inserts.
 const PER_INSERT: u64 = 2_000;
 
-/// Times each query is run a round.
+/// Times each query is run in one of the harness's runs.
 const REPEATS: u64 = 5;
 
 /// A value of `k` scattered over `n`, a multiply by an odd constant.
@@ -99,25 +106,18 @@ fn fetched(s: &Session, sql: &str) -> u64 {
     rows
 }
 
-/// Nanoseconds a row read of `sql` run `REPEATS` times on `s`.
-fn timed(s: &Session, sql: &str) -> f64 {
-    let start = Instant::now();
-    for _ in 0..REPEATS {
-        fetched(s, sql);
-    }
-    start.elapsed().as_nanos() as f64 / (ROWS * REPEATS) as f64
-}
-
-/// The median of `times`.
-fn median(mut times: Vec<f64>) -> f64 {
-    times.sort_by(f64::total_cmp);
-    times[times.len() / 2]
+/// Measures `sql` on `s`, as the operation `operation`, in rows read.
+fn measure(bench: &Bench, operation: &str, s: &Session, sql: &str) {
+    bench.measure(Case::new(operation, "rows"), || {
+        for _ in 0..REPEATS {
+            fetched(s, sql);
+        }
+        ROWS * REPEATS
+    });
 }
 
 fn main() {
-    let rounds: usize = std::env::var("ROUNDS").ok().and_then(|r| r.parse().ok()).unwrap_or(7);
     let only = std::env::var("ONLY").unwrap_or_default();
-    println!("detected level: {:?}", Simd::detect().level());
     let degree: usize = std::env::var("DEGREE").ok().and_then(|r| r.parse().ok()).unwrap_or(1);
     let simd_on = std::env::var("KERNELS").ok().is_none_or(|k| k != "PORTABLE");
     let (simd, portable) = (database(simd_on), database(false));
@@ -125,7 +125,8 @@ fn main() {
     for s in [&a, &b] {
         s.run(&format!("SET EXECUTOR.DEGREE = {degree}")).unwrap();
     }
-    println!("{:<60} {:>10} {:>10} {:>7}", "query", "portable", "simd", "speed");
+    let bench = Bench::new("queries");
+    harness::note(&format!("detected level: {:?}", Simd::detect().level()));
     let queries = [
         ("COUNT by an integer, 1%", "SELECT COUNT(*) FROM {T} WHERE F < 20000"),
         ("COUNT by an integer, 50%", "SELECT COUNT(*) FROM {T} WHERE F < 1000000"),
@@ -155,17 +156,10 @@ fn main() {
         }
         let sql = sql.as_str();
         assert_eq!(fetched(&a, sql), fetched(&b, sql), "{name}");
-        let (mut slow, mut fast) = (Vec::new(), Vec::new());
-        for round in 0..rounds {
-            if round % 2 == 0 {
-                slow.push(timed(&b, sql));
-                fast.push(timed(&a, sql));
-            } else {
-                fast.push(timed(&a, sql));
-                slow.push(timed(&b, sql));
-            }
-        }
-        let (p, s) = (median(slow), median(fast));
-        println!("{name:<60} {p:>10.3} {s:>10.3} {:>6.2}x", p / s);
+        let (portable_case, simd_case) = (format!("{name}, portable"), format!("{name}, simd"));
+        measure(&bench, &portable_case, &b, sql);
+        measure(&bench, &simd_case, &a, sql);
+        let rate = |operation: &str| bench.rate(operation, 1).unwrap_or(f64::NAN);
+        harness::note(&format!("speed {:.2}x", rate(&simd_case) / rate(&portable_case)));
     }
 }

@@ -1,6 +1,6 @@
-//! \[DESIGN\] The side files of shadow files (RULES.md D30): the blocks
-//! they hold, and how a file is recovered from them as it is opened (see
-//! `disk/shadow.rs`).
+//! \[DESIGN\] The side files of shadow files (RULES.md D30). This is the
+//! blocks they hold, and how a file is recovered from them as it is opened
+//! (see `disk/shadow.rs`).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -24,8 +24,8 @@ const KIND_LIMIT: u8 = 3;
 const KIND_REMOVE: u8 = 4;
 const KIND_STALE: u8 = 5;
 
-/// \[DESIGN\] The endings of the names of a file's two side files: its own
-/// name and one of these.
+/// \[DESIGN\] The endings of the names of a file's two side files. Each is
+/// named as the file with one of these added.
 pub(super) const SIDES: [&str; 2] = [".shadow0", ".shadow1"];
 
 /// Side file `which` (0 or 1) of the file at `path`.
@@ -35,8 +35,8 @@ pub(super) fn side_path(path: &Path, which: usize) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// The file whose side file is at `side`, if `side` is a side file's path:
-/// its ending compared in either case, as a file system may.
+/// The file whose side file is at `side`, if `side` is a side file's path.
+/// Its ending is compared in either case, as a file system may.
 pub(super) fn base_of(side: &Path) -> Option<PathBuf> {
     let name = side.file_name()?.to_str()?;
     let cut = name.len().checked_sub(SIDES.first()?.len())?;
@@ -45,8 +45,8 @@ pub(super) fn base_of(side: &Path) -> Option<PathBuf> {
     is_side.then(|| side.with_file_name(base))
 }
 
-/// Where a shadowed file is: the file system under the shadowing, its
-/// path, and the hash its side files' blocks are checked with.
+/// Where a shadowed file is. It names the file system under the shadowing,
+/// the file's path, and the hash its side files' blocks are checked with.
 pub(super) struct At {
     pub(super) fs: Arc<dyn FileSystem>,
     pub(super) path: PathBuf,
@@ -62,8 +62,8 @@ impl At {
         }
     }
 
-    /// An empty side file `which`, replacing any there: made, synced and
-    /// synced in its directory (`BlockFile::create`).
+    /// An empty side file `which`, replacing any there. It is made, synced
+    /// and synced in its directory (`BlockFile::create`).
     pub(super) fn fresh_side(&self, which: usize) -> Result<BlockFile> {
         let path = side_path(&self.path, which);
         if self.fs.exists(&path)? {
@@ -82,8 +82,8 @@ pub(super) enum Op {
     Limit(u64),
     /// The file is removed.
     Remove,
-    /// A granule's blocks before this one no longer count: a cut dropped it
-    /// and nothing rewrote it.
+    /// A granule's blocks before this one no longer count, because a cut
+    /// dropped it and nothing rewrote it.
     Stale(u64),
 }
 
@@ -150,12 +150,12 @@ pub(super) fn granule_of(position: u64) -> (u64, usize) {
     (position >> GRANULE_BITS, usize::try_from(position & (GRANULE_BYTES - 1)).unwrap_or_default())
 }
 
-/// The bytes before a granule block's content: its kind and first number.
+/// The bytes before a granule block's content, its kind and first number.
 const GRANULE_HEAD: usize = 9;
 
-/// Where a granule's newest content is in a side file: the block of the
-/// run of granules written with it, the run's first granule, and how many
-/// it has.
+/// Where a granule's newest content is in a side file. It names the block
+/// of the run of granules written with it, the run's first granule, and how
+/// many the run has.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) struct Spot {
     pub(super) block: BlockId,
@@ -181,7 +181,7 @@ impl Spot {
 pub(super) struct Side {
     pub(super) blocks: Option<Arc<BlockFile>>,
     pub(super) granules: HashMap<u64, Spot>,
-    /// Granules written while held: newer than those of `granules`.
+    /// Granules written while held, newer than those of `granules`.
     pub(super) held: HashMap<u64, Vec<u8>>,
     /// Granules with a block in the file that a cut left no longer the
     /// file's, so copying the side file after a crash skips them.
@@ -220,43 +220,43 @@ impl Side {
         appended
     }
 
-    /// Puts `content`, a run of whole granules from `first`, in one block:
-    /// over the block of the same run if the run's granules are all still
-    /// there, so a page written back again and again takes one block;
-    /// else appended, as a granule of it written apart since has a later
-    /// block, which a commit copied after a crash would take over it.
-    /// The granules' content is then that block's.
+    /// Puts `content`, a run of whole granules from `first`, in one block.
+    /// The block goes over the block of the same run if the run's granules
+    /// are all still there, so a page written back again and again takes
+    /// one block. Otherwise it is appended, because a granule of the run
+    /// written apart since has a later block, which a commit copied after a
+    /// crash would take over it. The granules' content is then that
+    /// block's.
     pub(super) fn place(&mut self, at: &At, first: u64, content: Vec<u8>) -> Result<()> {
         let count = u64::try_from(content.len().checked_div(GRANULE).unwrap_or_default()).unwrap_or_default();
-        let numbers = first..first.saturating_add(count);
         let same = self.same_run(first, count);
         let payload = encode(&Op::Granule(first, content));
         let block = match (same, self.blocks.as_ref()) {
             (Some(spot), Some(blocks)) => blocks.overwrite(spot.block, &payload, spot.payload_len()).map(|()| spot.block)?,
             _ => self.append_encoded(at, &payload)?,
         };
-        let spot = Spot { block, first, count };
-        for number in numbers {
-            self.held.remove(&number);
-            self.stale.remove(&number);
-            self.granules.insert(number, spot);
-        }
+        self.newest_in(Spot { block, first, count });
         Ok(())
     }
 
-    /// Appends `content`, a run of whole granules from `first` that a
-    /// checkpoint captured, as one block: newer than its other blocks, so
-    /// the granules' content is that block's, never written over, as a
-    /// capture is put once (RULES.md D1139).
-    pub(super) fn append_captured(&mut self, at: &At, first: u64, content: Vec<u8>) -> Result<()> {
-        let count = u64::try_from(content.len().checked_div(GRANULE).unwrap_or_default()).unwrap_or_default();
-        let block = self.append_encoded(at, &encode(&Op::Granule(first, content)))?;
-        let spot = Spot { block, first, count };
-        for number in first..first.saturating_add(count) {
+    /// Makes `spot`'s block hold the newest content of each of its
+    /// granules.
+    fn newest_in(&mut self, spot: Spot) {
+        for number in spot.first..spot.first.saturating_add(spot.count) {
             self.held.remove(&number);
             self.stale.remove(&number);
             self.granules.insert(number, spot);
         }
+    }
+
+    /// Appends `content`, a run of whole granules from `first` that a
+    /// checkpoint captured, as one block. It is newer than the side file's
+    /// other blocks, so the granules' content is that block's. It is never
+    /// written over, as a capture is put once (RULES.md D1139).
+    pub(super) fn append_captured(&mut self, at: &At, first: u64, content: Vec<u8>) -> Result<()> {
+        let count = u64::try_from(content.len().checked_div(GRANULE).unwrap_or_default()).unwrap_or_default();
+        let block = self.append_encoded(at, &encode(&Op::Granule(first, content)))?;
+        self.newest_in(Spot { block, first, count });
         Ok(())
     }
 
@@ -270,9 +270,9 @@ impl Side {
     }
 
     /// Fills `out` from granule `number`'s content as it holds it, from
-    /// byte `within` of it, if it does: in memory or with one read of its
-    /// block, unchecked, as the file's own bytes are read (RULES.md D471).
-    /// Whether it holds it.
+    /// byte `within` of it, and says whether it holds it. The content comes
+    /// from memory, or from one read of its block, unchecked, as the file's
+    /// own bytes are read (RULES.md D471).
     pub(super) fn copy_held(&self, number: u64, within: usize, out: &mut [u8]) -> Result<bool> {
         if let Some(content) = self.held.get(&number) {
             let to = within.saturating_add(out.len());
@@ -289,8 +289,9 @@ impl Side {
         self.held.contains_key(&number) || self.granules.contains_key(&number)
     }
 
-    /// Forgets the granules wholly past `size`, of those before granule
-    /// `kept` and it, and lowers the limit to `size`.
+    /// Forgets the granules after granule `kept` and those wholly past
+    /// `size`, and lowers the limit to `size`. Those forgotten that have a
+    /// block are noted stale.
     pub(super) fn cut(&mut self, kept: u64, size: u64) {
         let stale = &mut self.stale;
         self.granules.retain(|&n, _| {
@@ -305,13 +306,13 @@ impl Side {
     }
 }
 
-/// Recovers the file at `at` from its side files: one ending in a commit
-/// block is copied into it, the file made if it is not there, or removed
-/// if the batch removed it; the side files are then thrown away. A crash
-/// can tear a block written over, so invalid bytes before valid blocks are
-/// no damage in a side file with no commit block. One with a commit block
-/// was synced whole before it, so there they are damage, whatever they
-/// look like, and it is refused (SQLCODE -916).
+/// Recovers the file at `at` from its side files. One ending in a commit
+/// block is copied into it, the file made if it is not there, or the file
+/// is removed if the batch removed it. The side files are then thrown away.
+/// A crash can tear a block written over, so invalid bytes before valid
+/// blocks are no damage in a side file with no commit block. One with a
+/// commit block was synced whole before it, so there they are damage,
+/// whatever they look like, and it is refused (SQLCODE -916).
 pub(super) fn recover(at: &At) -> Result<()> {
     for which in 0..SIDES.len() {
         let side = side_path(&at.path, which);
@@ -340,9 +341,10 @@ fn ends_committed(blocks: &BlockFile) -> Result<bool> {
     Ok(blocks.last_block()?.is_some_and(|last| matches!(decode(&last), Ok(Op::Commit))))
 }
 
-/// Copies the operations of a committed side file into the file at `at`:
-/// removed, if they say so; else made if missing, cut to the limit, each
-/// granule's newest content but those a cut made stale, the size.
+/// Copies the operations of a committed side file into the file at `at`.
+/// The file is removed if they say so. Otherwise it is made if missing, cut
+/// to the limit, given each granule's newest content but those a cut made
+/// stale, and given its size.
 fn apply(at: &At, ops: Vec<Op>) -> Result<()> {
     let exists = at.fs.exists(&at.path)?;
     if ops.iter().any(|op| matches!(op, Op::Remove)) {

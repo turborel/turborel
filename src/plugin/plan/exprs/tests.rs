@@ -1,6 +1,6 @@
-//! Unit tests: the expressions of a form a rule gave, made the planner's
-//! and checked, each kind accepted and each not valid refused, SQLSTATE
-//! 38T03 (RULES.md R-TEST-1, R-TEST-2).
+//! Unit tests of the expressions of a form a rule gave, made the planner's
+//! and checked. Each kind is accepted, and each not valid is refused with
+//! SQLSTATE 38T03 (RULES.md R-TEST-1, R-TEST-2).
 
 use crate::error::Result;
 use crate::logical::{Cond, Expr, LogicalPlan, Truth};
@@ -29,8 +29,8 @@ fn op(op: Operator, args: Vec<Expression>) -> Expression {
 }
 
 /// A filter of U.T, A, B and C, on B IS DISTINCT FROM A and on a CASE
-/// greater than 1: two expressions the form shows opaque, the first a
-/// condition, the second a value.
+/// greater than 1. The form shows two expressions opaque, the first a
+/// condition and the second a value.
 fn plan() -> LogicalPlan {
     let case = Expr::Case(vec![(Cond::Const(Truth::True), Expr::Column(1))].into(), Box::new(Expr::Column(0)));
     let one = Expr::Const(Value::Exact(Decimal::new(1, 0)));
@@ -48,10 +48,10 @@ fn filter(g: &Given, cond: Expression) -> Result<LogicalPlan> {
     g.back(made(Op::Filter, Body::Filter(cond), g.form.root.inputs.clone()))
 }
 
-/// Verifies: [DESIGN] RULES.md D275, D277: a form's filter given back
-/// unchanged makes the plan again; its opaque expressions are taken back
-/// over the columns a rule names, a condition's used as a value and a
-/// value's as a condition.
+/// Verifies: [DESIGN] RULES.md D275, D277. A form's filter given back
+/// unchanged makes the plan again. Its opaque expressions are taken back
+/// over the columns a rule names, a condition used as a value and a value
+/// as a condition.
 #[test]
 fn opaque_expressions_are_taken_back_named_again() {
     let g = given();
@@ -63,7 +63,7 @@ fn opaque_expressions_are_taken_back_named_again() {
     filter(&g, Expression::Opaque { id: 2, columns: vec![0, 1] }).unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D277: an opaque expression the form did
+/// Verifies: [DESIGN] RULES.md D277. An opaque expression the form did
 /// not keep, one used twice, or one over another count of columns, or a
 /// column past the row, is refused.
 #[test]
@@ -78,7 +78,7 @@ fn opaque_expressions_not_kept_are_refused() {
 }
 
 /// Verifies: [DESIGN] RULES.md D277 [X3.135-1986 §5.9, §5.11, §5.15,
-/// §5.18]: each comparison, AND, OR, NOT, IS NULL, IS NOT NULL, dyadic
+/// §5.18]. Each comparison, AND, OR, NOT, IS NULL, IS NOT NULL, dyadic
 /// arithmetic and negation, a function by its name, CAST, a BOOLEAN
 /// literal, the null value of no type, a truth value as a value, and a
 /// literal CAST to the type it names, are taken back as conditions.
@@ -106,8 +106,8 @@ fn each_expression_a_rule_writes_is_taken_back() {
     filter(&g, op(Operator::Eq, vec![col(0), numeric])).unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D277 [X3.135-1986 §5.9 SR3, §5.11 SR1]:
-/// a column past the row, an operator of the wrong count of operands, a
+/// Verifies: [DESIGN] RULES.md D277 [X3.135-1986 §5.9 SR3, §5.11 SR1].
+/// A column past the row, an operator of the wrong count of operands, a
 /// string an operand of arithmetic, a CAST to no type, a function no one
 /// name finds or of arguments it does not take, a comparison of types not
 /// comparable, a condition of a value or literal not BOOLEAN, and a

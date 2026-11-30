@@ -1,9 +1,9 @@
 //! \[DESIGN\] Vectors of datetimes and of truth values (RULES.md D354), so
-//! a scan of a DATE, TIME, TIMESTAMP or BOOLEAN column gives no value made
-//! for each row: a datetime's microseconds in UTC as an `i64`, which
+//! a scan of a DATE, TIME, TIMESTAMP or BOOLEAN column makes no value for
+//! each row. A datetime is its microseconds in UTC as an `i64`, which
 //! compare as the datetimes do [ISO/IEC 9075:1992 §4.5.1] (`Datetime::utc`,
-//! value/datetime.rs), its displacement beside it only of a type WITH TIME
-//! ZONE; a truth value a bit [ISO/IEC 9075-2:2023 §4.6].
+//! value/datetime.rs). Only a type WITH TIME ZONE keeps its displacement
+//! beside it. A truth value is a bit [ISO/IEC 9075-2:2023 §4.6].
 
 use std::sync::OnceLock;
 
@@ -14,10 +14,10 @@ use crate::value::{Datetime, Value};
 /// \[DESIGN\] Datetimes of one type, each its microseconds in UTC.
 #[derive(Debug, Clone)]
 pub struct Datetimes {
-    /// Each row's microseconds in UTC, a null's of no meaning, as
+    /// Each row's microseconds in UTC. A null's has no meaning, as of
     /// `Ints::units`.
     pub utc: Vec<i64>,
-    /// Each row's displacement in minutes, of a type WITH TIME ZONE; none
+    /// Each row's displacement in minutes, of a type WITH TIME ZONE. None
     /// of one without, whose values carry 0 as the store keeps them.
     pub zones: Option<Vec<i16>>,
     /// Which fields the type has.
@@ -50,7 +50,7 @@ impl Datetimes {
         self.nulls.as_ref().is_some_and(|nulls| nulls.get(n))
     }
 
-    /// Row `n`'s datetime, none if it is null or past the end.
+    /// Row `n`'s datetime. None if it is null or past the end.
     pub fn get(&self, n: usize) -> Option<Datetime> {
         let utc = self.utc.get(n).copied().filter(|_| !self.is_null(n))?;
         let zone = self.zones.as_ref().and_then(|z| z.get(n).copied()).unwrap_or(0);
@@ -78,19 +78,19 @@ impl Datetimes {
         self.made.into_inner().unwrap_or_default()
     }
 
-    /// The datetimes of the rows at `picks`, in order, a null for none.
+    /// The datetimes of the rows at `picks`, in order, with a null for none.
     pub(super) fn gathered(&self, picks: &[Option<usize>]) -> Datetimes {
         let utc = picks.iter().map(|p| p.and_then(|r| self.utc.get(r)).copied().unwrap_or(0)).collect();
         let zones = self.zones.as_ref().map(|z| picks.iter().map(|p| p.and_then(|r| z.get(r)).copied().unwrap_or(0)).collect());
-        let nulls = super::gathered::nulls(picks, |r| self.is_null(r));
+        let nulls = super::gathered::nulls(picks, |r| self.get(r).is_none());
         Datetimes::new(utc, zones, (self.moment, self.zoned, self.precision), nulls)
     }
 }
 
-/// \[DESIGN\] Truth values, True or False a bit each; Unknown is null.
+/// \[DESIGN\] Truth values, True or False, a bit each. Unknown is null.
 #[derive(Debug, Clone, Default)]
 pub struct Bools {
-    /// Each row's truth, a null's unset.
+    /// Each row's truth. A null's bit is unset.
     pub bits: Mask,
     /// Which rows are null, if any is.
     pub nulls: Option<Mask>,
@@ -109,7 +109,7 @@ impl Bools {
         self.nulls.as_ref().is_some_and(|nulls| nulls.get(n))
     }
 
-    /// Row `n`'s truth, none if it is null or past the end.
+    /// Row `n`'s truth. None if it is null or past the end.
     pub fn get(&self, n: usize) -> Option<bool> {
         (n < self.bits.len() && !self.is_null(n)).then(|| self.bits.get(n))
     }
@@ -135,7 +135,7 @@ impl Bools {
         self.made.into_inner().unwrap_or_default()
     }
 
-    /// The truth values of the rows at `picks`, in order, a null for none.
+    /// The truth values of the rows at `picks`, in order, with a null for none.
     pub(super) fn gathered(&self, picks: &[Option<usize>]) -> Bools {
         let mut bits = Mask::none(picks.len());
         for (n, p) in picks.iter().enumerate() {
@@ -143,6 +143,6 @@ impl Bools {
                 bits.set(n);
             }
         }
-        Bools::new(bits, super::gathered::nulls(picks, |r| self.is_null(r)))
+        Bools::new(bits, super::gathered::nulls(picks, |r| self.get(r).is_none()))
     }
 }

@@ -1,17 +1,17 @@
 //! \[DESIGN\] (RULES.md D354) A comparison of a vector of exact numbers of
 //! one scale with a constant, folded once into a comparison of their units,
-//! as `Decimal::cmp_value` compares the two [X3.135-1986 §5.11 GR4]: what
-//! a filter over batches judges (`exec/batch/judge/ints.rs`) and what a
-//! column store's scan judges before it decodes the other columns
-//! (`engine/columns/judged.rs`, RULES.md D360), so both fold alike.
+//! as `Decimal::cmp_value` compares the two [X3.135-1986 §5.11 GR4]. A filter
+//! over batches judges it (`exec/batch/judge/ints.rs`). So does a column
+//! store's scan before it decodes the other columns
+//! (`engine/columns/judged.rs`, RULES.md D360). Both fold alike.
 
 use std::cmp::Ordering;
 
 use crate::value::{CompOp, Value, pow10};
 
 /// \[DESIGN\] (RULES.md D354) A comparison of integers of a scale with a
-/// constant, folded to that scale: of the units `u`, `u op c`; or true of
-/// every row not null, or of none, whatever its unit.
+/// constant, folded to that scale. It is `u op c` of the units `u`, or true
+/// of every row not null, or true of none, whatever its unit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Bound {
     /// `u op c`.
@@ -35,15 +35,15 @@ impl Bound {
 
 /// \[DESIGN\] (RULES.md D354) `v op constant` of an exact number `v` of
 /// `scale`, folded once for a batch into a comparison of its units, as
-/// `Decimal::cmp_value` compares the two [X3.135-1986 §5.11 GR4]: a
-/// constant of a smaller or equal scale scaled up to the column's; one of
-/// a greater scale, by `k = 10^(d - s)` and its units `c`, `<` as
-/// `u < ceil(c/k)`, `<=` as `u <= floor(c/k)`, `>` as `u > floor(c/k)`,
-/// `>=` as `u >= ceil(c/k)`, `=` true of none if `k` does not divide `c`
-/// else `u = c/k`, `<>` of every row not null if it does not, else
-/// `u <> c/k`; a bound past an `i64` true of every row or of none by its
-/// sign. None if the constant is not an exact number, or too large to
-/// scale.
+/// `Decimal::cmp_value` compares the two [X3.135-1986 §5.11 GR4].
+///
+/// A constant of a smaller or equal scale is scaled up to the column's. One
+/// of a greater scale has units `c` and `k = 10^(d - s)`. Then `<` is
+/// `u < ceil(c/k)`, `<=` is `u <= floor(c/k)`, `>` is `u > floor(c/k)`, and
+/// `>=` is `u >= ceil(c/k)`. If `k` does not divide `c`, `=` is true of none
+/// and `<>` of every row not null. Else they are `u = c/k` and `u <> c/k`.
+/// A bound past an `i64` is true of every row or of none, by its sign. None
+/// if the constant is not an exact number, or is too large to scale.
 pub fn rescaled_bound(scale: u32, op: CompOp, constant: &Value) -> Option<Bound> {
     let Value::Exact(d) = constant else { return None };
     if d.scale <= scale {
@@ -61,8 +61,8 @@ pub fn rescaled_bound(scale: u32, op: CompOp, constant: &Value) -> Option<Bound>
     })
 }
 
-/// `u op c` of units `u` and a bound `c` in 128 bits: folded by its sign
-/// if it is past an `i64`.
+/// `u op c` of units `u` and a bound `c` in 128 bits. A bound past an `i64`
+/// is folded by its sign.
 fn bounded(op: CompOp, c: i128) -> Bound {
     if let Ok(c) = i64::try_from(c) {
         return Bound::Of(op, c);
@@ -89,7 +89,7 @@ fn bounded(op: CompOp, c: i128) -> Bound {
     }
 }
 
-/// Whether `op` holds of an ordering, a null or one too large none.
+/// Whether `op` holds of an ordering. It holds of no ordering, which stands for a null or a value too large.
 pub fn holds(op: CompOp, ordering: Option<Ordering>) -> bool {
     let Some(o) = ordering else { return false };
     match op {

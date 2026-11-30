@@ -1,14 +1,16 @@
 //! Replicas whose transport, journal, state transfer and consensus are
 //! served by plug-ins (RULES.md D270 to D274), as the simulator drives
-//! them: each part the crate's real bridge (`turborel_replication::plugin`)
-//! over a stand-in program, a pipe answering each call out of the
-//! simulator's own part (`plugged/serve.rs`), its payloads written and
-//! read as protocol 1 carries them. A stand-in dies at moments the run's
-//! seed chooses, before or after carrying out the call it was asked, as a
-//! process killed before or after it acted but before it answered; a
-//! consensus's dies more often while it changes views. The bridge then
-//! fails stop, the driver halts, and the replica crashes and is made
-//! again, its parts new programs, the checker watching that no replica
+//! them. Each part is the crate's real bridge (`turborel_replication::plugin`)
+//! over a stand-in program. The stand-in is a pipe that answers each call
+//! out of the simulator's own part (`plugged/serve.rs`). Its payloads are
+//! written and read as protocol 1 carries them.
+//!
+//! A stand-in dies at moments the run's seed chooses, before or after
+//! carrying out the call it was asked. So it acts as a process killed
+//! before or after it acted, but before it answered. A consensus's
+//! stand-in dies more often while it changes views. The bridge then fails
+//! stop, the driver halts, and the replica crashes. It is made again with
+//! new programs for its parts. The checker watches that no replica
 //! diverges or acknowledges what its journal did not make durable.
 
 mod serve;
@@ -27,6 +29,7 @@ use turborel_replication::{Consensus, Journal, Member, Recovered, ReplicaId, Sta
 
 use super::super::group::Make;
 use super::Rng;
+use super::rng::GAMMA;
 use serve::{ConsensusServe, JournalServe, Serve, TransferServe, TransportServe};
 
 /// A part of a replica a plug-in may serve.
@@ -70,22 +73,22 @@ impl Plugging {
     }
 }
 
-/// The plug-ins of a run: what they serve, the chances of their deaths,
-/// and the replicas whose stand-in died since they last started.
+/// The plug-ins of a run. They hold what they serve, the chances of their
+/// deaths, and the replicas whose stand-in died since they last started.
 pub struct Plug {
     plugging: Plugging,
     rng: Mutex<Rng>,
     died: Mutex<BTreeSet<usize>>,
     kills: Mutex<u64>,
-    /// Whether the faults have stopped: no stand-in dies then, so the
-    /// group can converge.
+    /// Whether the faults have stopped. No stand-in dies then, so the group
+    /// can converge.
     calm: AtomicBool,
 }
 
 impl Plug {
     /// The plug-ins of `plugging`, their deaths chosen from `seed`.
     pub fn new(plugging: Plugging, seed: u64) -> Arc<Plug> {
-        let rng = Mutex::new(Rng::new(seed ^ 0x9e37_79b9_7f4a_7c15));
+        let rng = Mutex::new(Rng::new(seed ^ GAMMA));
         Arc::new(Plug { plugging, rng, died: Mutex::new(BTreeSet::new()), kills: Mutex::new(0), calm: AtomicBool::new(false) })
     }
 
@@ -99,7 +102,7 @@ impl Plug {
         *self.kills.lock().unwrap()
     }
 
-    /// The faults have stopped, or not.
+    /// Sets whether the faults have stopped.
     pub fn set_calm(&self, calm: bool) {
         self.calm.store(calm, Ordering::Relaxed);
     }
@@ -115,14 +118,14 @@ impl Plug {
     }
 }
 
-/// A stand-in program of replica `index`: a pipe answering each call out
-/// of `serve`, dying as the plug's chances say.
+/// A stand-in program of replica `index`. It is a pipe that answers each
+/// call out of `serve`, and dies as the plug's chances say.
 struct StandIn {
     plug: Arc<Plug>,
     index: usize,
     serve: Box<dyn Serve>,
-    /// The first call, OPEN or BEGIN, never dies: a replica that cannot
-    /// start is no part of what the run checks.
+    /// The first call, OPEN or BEGIN, never dies, because a replica that
+    /// cannot start is no part of what the run checks.
     first: bool,
     dead: bool,
 }
@@ -162,8 +165,9 @@ pub struct Parts {
     pub transfer: Arc<dyn StateTransfer>,
 }
 
-/// What a replica is made of before it is plugged: its index and number,
-/// its journal and what it holds, its link and inbox, its transfer.
+/// What a replica is made of before it is plugged. It has its index and
+/// number, its journal and what it holds, its link and inbox, and its
+/// transfer.
 pub struct Unplugged {
     /// Its index.
     pub index: usize,
@@ -193,7 +197,7 @@ impl Plug {
     ///
     /// # Errors
     ///
-    /// A bridge's, opening: none dies then.
+    /// A bridge's error as it opens. No stand-in dies then.
     pub fn parts(self: &Arc<Self>, u: Unplugged) -> Result<Parts> {
         self.died.lock().unwrap().remove(&u.index);
         let p = self.plugging;
@@ -224,7 +228,7 @@ impl Plug {
     ///
     /// # Errors
     ///
-    /// The bridge's, opening.
+    /// The bridge's error as it opens.
     pub fn consensus(
         self: &Arc<Self>,
         index: usize,

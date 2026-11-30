@@ -1,20 +1,18 @@
-//! Real databases in the simulator (RULES.md D57): each replica keeps a
-//! turborel `Database` in a directory of a file system in memory, kept
-//! across its crashes, whose log is its driver's (`GroupLogs`). Opened to
-//! follow (`Database::open_following`), it recovers from its last
-//! checkpoint alone, and its driver delivers it the committed records
-//! after; promoted when its replica serves; deposed and opened again in
-//! place when its replica stops; lost when it crashes, and opened again
-//! from its files when its replica is made again. The primary's database
-//! takes SQL at random, its sessions' transactions spanning moments, so
-//! the records a backup is given end inside transactions, a view change
-//! leaves some open, and a commit waits on the group as the world moves
-//! on; and the databases take checkpoints at random, the backups' as
-//! following databases; and the primary's database is asked
-//! reconfigurations (`Database::reconfigure`), a spare joining as a
-//! member leaves. At the end every backup must hold what the primary
-//! holds: the same rows and the same catalog; and every database whose
-//! replica left the group is retired, serving nothing.
+//! Real databases in the simulator (RULES.md D57). Each replica keeps a
+//! turborel `Database` in a file system in memory, kept across its
+//! crashes. Its log is its driver's (`GroupLogs`). Opened to follow
+//! (`Database::open_following`), it recovers from its last checkpoint
+//! alone, and its driver delivers it the committed records after. It is
+//! promoted when its replica serves, and deposed and opened again in place
+//! when it stops. It is lost in a crash, and opened again from its files.
+//!
+//! The primary's database takes SQL at random, and its transactions span
+//! moments. So a backup is given records that end inside transactions, a
+//! view change leaves some open, and a commit waits on the group. The
+//! databases take checkpoints at random. The primary's database is asked
+//! reconfigurations (`Database::reconfigure`). At the end every backup must
+//! hold the primary's rows and catalog, and every database whose replica
+//! left the group must be retired.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -48,9 +46,9 @@ const CHECKPOINTS: u32 = 10;
 const READS: u32 = 20;
 /// The most moments a reader on a backup holds its snapshot.
 const READ_MOMENTS: u64 = 60;
-/// The kinds of action the primary's database takes, by weight: insert,
-/// update, delete, a statement undone, commit, rollback, a table defined
-/// in a transaction, an index, a setting.
+/// The kinds of action the primary's database takes, by weight. They are
+/// insert, update, delete, a statement undone, commit, rollback, a table
+/// defined in a transaction, an index, and a setting.
 const ACTIONS: [(Action, u64); 9] = [
     (Action::Insert, 14),
     (Action::Update, 4),
@@ -77,9 +75,9 @@ enum Action {
     Setting,
 }
 
-/// Each replica's file system, kept across its crashes, its database
-/// while it is up, and its session with a transaction open, serving, with
-/// the view it was opened in: a handle, shared with the run's ground.
+/// Each replica's file system, kept across its crashes, its database while
+/// it is up, and its serving session with a transaction open, with the view
+/// it was opened in. It is a handle, shared with the run's ground.
 #[derive(Default, Clone)]
 pub struct Files(Arc<Mutex<Kept>>);
 
@@ -99,7 +97,7 @@ struct Kept {
     /// Transactions open as their database stopped serving or crashed.
     interrupted: u64,
     /// \[EXTENSION\] Whether plug-ins serve the replicas, so a driver's
-    /// failure stops its node; and the nodes so stopped.
+    /// failure stops its node, and the count of nodes so stopped.
     plugged: (bool, u64),
 }
 
@@ -139,13 +137,7 @@ impl Host for Files {
             system
         };
         let db = Database::new();
-        let opened = (|| {
-            db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into()))?;
-            db.set_setting("CHECKPOINT.AFTER_CHANGES", &number(i64::MAX))?;
-            db.set_log_storage(Box::new(GroupLogs::of(Arc::clone(driver))))?;
-            db.open_following(&fs, Path::new(DIR), &OpenOptions::default())
-        })();
-        let holds = opened.map_err(|e| format!("replica {}: its database did not open: {e}", index + 1))?;
+        let holds = open_following(&db, &fs, driver).map_err(|e| format!("replica {}: its database did not open: {e}", index + 1))?;
         if self.kept().plugged.0 {
             let (files, stopping) = (self.clone(), db.clone());
             driver.on_halt(Arc::new(move |why| {
@@ -156,7 +148,8 @@ impl Host for Files {
         Ok((Arc::new(db), holds))
     }
 
-    /// Its database and sessions lost, its files as the syncs left them.
+    /// Its database and sessions are lost, and its files are as the syncs
+    /// left them.
     fn crashed(&mut self, index: usize) {
         let mut kept = self.kept();
         kept.databases[index] = None;
@@ -219,9 +212,10 @@ impl Replicas {
         Ok(Replicas { runner, rng: Rng::new(seed.rotate_left(32)), next: 0, report: DatabaseReport::default() })
     }
 
-    /// Runs the plan's moments: at each, the group moves on, the primary's
-    /// database perhaps acts, a database perhaps takes a checkpoint, and a
-    /// reader perhaps begins on a backup's, those whose time came ended.
+    /// Runs the plan's moments. At each the group moves on, and the
+    /// primary's database perhaps acts. A database perhaps takes a
+    /// checkpoint. Readers whose time came end, and a reader perhaps begins
+    /// on a backup's database.
     ///
     /// # Errors
     ///
@@ -248,8 +242,8 @@ impl Replicas {
     }
 
     /// The primary's database is asked a reconfiguration, if one serves,
-    /// asked none in its view, and a spare waits: a spare joins, a member
-    /// leaves; the call waits on the group, moments passing within it.
+    /// asked none in its view, and a spare waits. A spare joins and a member
+    /// leaves. The call waits on the group, moments passing within it.
     fn reconfigure(&mut self) -> Result<(), Violation> {
         let Some((index, view)) = serving_primary(&self.runner) else { return Ok(()) };
         let Some(db) = self.database(index) else { return Ok(()) };
@@ -260,8 +254,8 @@ impl Replicas {
         };
         let Some(next) = next else { return Ok(()) };
         let members: Vec<String> = next.iter().map(|id| format!("{}=node{}:1", id.0, id.0)).collect();
-        // Deposed meanwhile, the call fails: the record may be committed
-        // all the same, which the epochs entered tell.
+        // Deposed meanwhile, the call fails. The record may be committed
+        // all the same, as the epochs entered tell.
         if db.reconfigure(&members.join(",")).is_ok() {
             self.report.reconfigured += 1;
         }
@@ -269,7 +263,7 @@ impl Replicas {
     }
 
     /// A reader begins on a backup's database, at random, if none is on
-    /// it: its read must be served, and its snapshot is held a while,
+    /// it. Its read must be served, and its snapshot is held a while,
     /// during which the database's following checkpoints wait. A database
     /// whose replica left the group serves no read.
     fn read(&mut self) -> Result<(), Violation> {
@@ -295,8 +289,8 @@ impl Replicas {
             // A backup takes no change (SQLCODE -917), but serves reads.
             Err(Code::TransactionState) => Err(self.runner.world().fail(&format!("replica {}: a backup refused a read", index + 1))),
             // Before the primary's schema reached it, there is nothing to
-            // read; opened again meanwhile, its sessions begun before are
-            // refused.
+            // read. If it was opened again meanwhile, its sessions begun
+            // before are refused.
             Err(_) => Ok(()),
         }
     }
@@ -346,7 +340,7 @@ impl Replicas {
     }
 
     /// The sessions of databases no longer serving the view they were
-    /// opened in let go: their transactions were interrupted.
+    /// opened in are let go, as their transactions were interrupted.
     fn forget_stopped(&mut self) {
         for index in 0..self.replicas() {
             let view = self.runner.driver(index).and_then(|d| d.serving());
@@ -381,9 +375,9 @@ impl Replicas {
         self.runner.host.database(index)
     }
 
-    /// A database up, at random, takes a checkpoint, if it can: holding
-    /// the checkpoints' turn, it serves no state transfer meanwhile, as
-    /// an export would wait on the turn on a node.
+    /// A database up, at random, takes a checkpoint, if it can. Holding the
+    /// checkpoints' turn, it serves no state transfer meanwhile, as an
+    /// export would wait on the turn on a node.
     fn checkpoint(&mut self) {
         let index = self.rng.index(self.replicas());
         let Some(db) = self.database(index) else { return };
@@ -399,7 +393,7 @@ impl Replicas {
     }
 
     /// The primary's database acts once, at random, unless it was asked a
-    /// reconfiguration in its view: it takes no change after.
+    /// reconfiguration in its view, as it takes no change after.
     fn act(&mut self) -> Result<(), Violation> {
         let Some((index, _)) = serving_primary(&self.runner) else { return Ok(()) };
         let Some(db) = self.database(index) else { return Ok(()) };
@@ -458,14 +452,14 @@ impl Replicas {
         }
     }
 
-    /// The primary's database, holding `expected`, held to what a database
-    /// made from the committed log alone holds: a fresh one, following,
-    /// given every record the checker saw committed, in order, those it
-    /// opened through left out.
+    /// Checks that the primary's database, holding `expected`, holds what a
+    /// database made from the committed log alone holds. That one is fresh
+    /// and following. It is given every record the checker saw committed,
+    /// in order, but those it opened through.
     ///
     /// # Errors
     ///
-    /// The database could not be made or given the records; the primary
+    /// The database could not be made or given the records, or the primary
     /// holds other than it.
     fn checked_against_committed_log(&self, primary: usize, expected: &[String]) -> Result<(), Violation> {
         let driver = self.runner.driver(primary).ok_or_else(|| "the primary's driver is gone".to_owned())?;
@@ -474,11 +468,8 @@ impl Replicas {
         let fs: Arc<dyn FileSystem> = Arc::new(VolatileFileSystem::new());
         let db = Database::new();
         let made = (|| {
-            db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into()))?;
-            db.set_setting("CHECKPOINT.AFTER_CHANGES", &number(i64::MAX))?;
-            db.set_log_storage(Box::new(GroupLogs::of(Arc::clone(&driver))))?;
             // What the driver knows committed the database follows as it opens (RULES.md D1413).
-            let holds = db.open_following(&fs, Path::new(DIR), &OpenOptions::default())?;
+            let holds = open_following(&db, &fs, &driver)?;
             Standby::replay(&db, &mut records.into_iter().filter(|&(at, _)| at > holds).map(Ok))
         })();
         made.map_err(|e| format!("a database made from the committed log: {e}"))?;
@@ -495,12 +486,12 @@ impl Replicas {
         Ok(())
     }
 
-    /// The end: the primary's open transaction rolled back; every backup
-    /// holds the committed log and what the primary holds, its rows and its
-    /// catalog, both what a database made from the committed log alone
-    /// holds; every database whose replica left the group is retired,
-    /// refusing a read (SQLCODE -917); the outcomes told agree with the
-    /// log.
+    /// The end. The primary's open transaction is rolled back. Every backup
+    /// must hold the committed log and what the primary holds, its rows and
+    /// its catalog. Both must hold what a database made from the committed
+    /// log alone holds. Every database whose replica left the group must be
+    /// retired, refusing a read (SQLCODE -917). The outcomes told must agree
+    /// with the log.
     ///
     /// # Errors
     ///
@@ -553,6 +544,16 @@ impl Replicas {
         self.report.replication.plugin_kills = self.runner.plugin_kills();
         Ok(self.report)
     }
+}
+
+/// Opens `db` over `fs` to follow, its log `driver`'s, with jobs run by
+/// hand and no checkpoint by count of changes. It gives the position
+/// through which the database holds the log.
+fn open_following(db: &Database, fs: &Arc<dyn FileSystem>, driver: &Arc<Driver>) -> turborel::error::Result<Lsn> {
+    db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into()))?;
+    db.set_setting("CHECKPOINT.AFTER_CHANGES", &number(i64::MAX))?;
+    db.set_log_storage(Box::new(GroupLogs::of(Arc::clone(driver))))?;
+    db.open_following(fs, Path::new(DIR), &OpenOptions::default())
 }
 
 /// An action at random, by the weights of `ACTIONS`.

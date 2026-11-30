@@ -58,7 +58,7 @@ fn load256(bytes: &[u8; 64], at: usize) -> __m256i {
     unsafe { _mm256_loadu_si256(part.as_ptr().cast()) }
 }
 
-/// One AVX2 register's lanes of a stripe: `XXH3_accumulate_512_avx2`.
+/// One AVX2 register's lanes of a stripe, as `XXH3_accumulate_512_avx2`.
 #[target_feature(enable = "avx2")]
 fn round_avx2(acc: __m256i, data: __m256i, key: __m256i) -> __m256i {
     let data_key = _mm256_xor_si256(data, key);

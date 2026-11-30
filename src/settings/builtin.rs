@@ -1,8 +1,8 @@
-//! \[DESIGN\] The built-in settings (RULES.md D36), each at its key's place,
-//! in groups: transactions and definitions, planning, the catalog's name,
-//! memory, the planner's guesses, spilling, durability, storage, limits, the
-//! executor, the threads of background work (RULES.md D55), and the log's own
-//! pace of syncs and its durability. A default its subsystem names by a
+//! \[DESIGN\] The built-in settings (RULES.md D36), each at its key's place.
+//! They come in groups of transactions and definitions, planning, the
+//! catalog's name, memory, the planner's guesses, spilling, durability,
+//! storage, limits, the executor, background work (RULES.md D55), and the
+//! log's pace of syncs and durability. A default its subsystem names by a
 //! constant is that constant.
 
 use super::{Definition, Effect, Key, Kind};
@@ -62,8 +62,8 @@ pub const ENCODINGS: Key = Key(24);
 pub const LOG_SEGMENT_BYTES: Key = Key(25);
 /// See [`TABLES_ENGINE`].
 pub const POOL_BYTES: Key = Key(26);
-/// See [`TABLES_ENGINE`]: at its key's place, after the others, though of
-/// the storage settings.
+/// See [`TABLES_ENGINE`]. Its key comes after the others, though it is a
+/// storage setting.
 pub const READ_AHEAD_PAGES: Key = Key(40);
 /// See [`TABLES_ENGINE`].
 pub const STATEMENT_TIMEOUT_MS: Key = Key(27);
@@ -93,39 +93,39 @@ pub const CHECKPOINT_OVERDUE_FACTOR: Key = Key(38);
 pub const LOG_SYNC_AFTER_MS: Key = Key(39);
 /// See [`TABLES_ENGINE`].
 pub const LOG_DURABILITY: Key = Key(41);
-/// See [`TABLES_ENGINE`]: at its key's place, after the others, though of
-/// the storage settings.
+/// See [`TABLES_ENGINE`]. Its key comes after the others, though it is a
+/// storage setting.
 pub const SYSTEM_CACHE_BYTES: Key = Key(42);
-/// See [`TABLES_ENGINE`]: at its key's place, after the others, though of
-/// the storage settings.
+/// See [`TABLES_ENGINE`]. Its key comes after the others, though it is a
+/// storage setting.
 pub const CHECKSUM_KEY: Key = Key(43);
-/// See [`TABLES_ENGINE`]: at its key's place, after the others, though of
-/// the storage settings.
+/// See [`TABLES_ENGINE`]. Its key comes after the others, though it is a
+/// storage setting.
 pub const REKEY_BYTES_PER_SECOND: Key = Key(44);
-/// See [`TABLES_ENGINE`]: at its key's place, after the others, though of
-/// the transaction settings.
+/// See [`TABLES_ENGINE`]. Its key comes after the others, though it is a
+/// transaction setting.
 pub const TRANSACTION_ISOLATION: Key = Key(45);
-/// See [`TABLES_ENGINE`]: at its key's place, after the others, though of
-/// the executor's settings.
+/// See [`TABLES_ENGINE`]. Its key comes after the others, though it is an
+/// executor setting.
 pub const MAX_ITERATIONS: Key = Key(46);
-/// See [`TABLES_ENGINE`]: at its key's place, after the vector settings
+/// See [`TABLES_ENGINE`]. Its key comes after the vector settings
 /// (`settings/vector.rs`).
 pub const XQUERY_STATIC_TYPING: Key = Key(52);
-/// See [`TABLES_ENGINE`]: at its key's place, after the others, though of
-/// the executor's settings.
+/// See [`TABLES_ENGINE`]. Its key comes after the others, though it is an
+/// executor setting.
 pub const GRAPH_THREADS: Key = Key(53);
-/// \[EXTENSION\] See [`TABLES_ENGINE`]: the language a session's direct
-/// statements are read in, SQL or GQL (graph standard §9).
+/// \[EXTENSION\] See [`TABLES_ENGINE`]. It is the language a session's
+/// direct statements are read in, SQL or GQL (graph standard §9).
 pub const SESSION_LANGUAGE: Key = Key(59);
-/// \[EXTENSION\] See [`TABLES_ENGINE`]: the graph a GQL statement that
-/// names none reads, a GQL session's graph.
+/// \[EXTENSION\] See [`TABLES_ENGINE`]. It is the graph a GQL statement
+/// that names none reads, a GQL session's graph.
 pub const GQL_GRAPH: Key = Key(60);
 /// The words of `SESSION.LANGUAGE`.
 pub const LANGUAGES: &[&str] = &["SQL", "GQL"];
 
-/// The words of a two-way choice (RULES.md D36): of `EXECUTOR.BATCHES`,
-/// `LOCKS.WAIT`, `LOG.COMMIT_SYNC`, `SQL.FUNCTION_CALLS`, each optimizer
-/// rule's, and the others.
+/// The words of a two-way choice (RULES.md D36), such as `EXECUTOR.BATCHES`,
+/// `LOCKS.WAIT`, `LOG.COMMIT_SYNC`, `SQL.FUNCTION_CALLS` and each optimizer
+/// rule's.
 pub const SWITCHES: &[&str] = &[ON, OFF];
 /// The words of `TRANSACTION.ISOLATION`, the isolation levels.
 pub const ISOLATION_LEVELS: &[&str] = &[READ_UNCOMMITTED, READ_COMMITTED, REPEATABLE_READ, SERIALIZABLE];
@@ -234,11 +234,10 @@ pub(super) fn builtin() -> Vec<Definition> {
     all
 }
 
-/// The settings of the features after the others, each at its key's place: the vector settings, XQuery's
-/// static typing, the graph threads, GRAPH_TABLE's search limits, GQL's session, the graph's later ones, the
-/// host's and the parallel queries', the range joins', the kept subquery plans', the streamed groupings', the
-/// estimate's margin, the dense joins', escrow's, the point operations', predicate transfer's, the compiled
-/// procedures' and the debugger's pause timeout.
+/// The settings of the features built after the others, each at its key's
+/// place. They follow in the order of their keys, from the vector settings
+/// to the debugger's pause timeout. Each feature's own module declares
+/// them, and a new feature's settings go at the end.
 fn last() -> impl Iterator<Item = Definition> {
     let graph = super::graph::definitions().into_iter().chain(super::graph::gql_session()).chain(super::graph::later());
     let (backup, plugins) = (super::backup::definitions(), super::plugins::definitions());
@@ -258,8 +257,8 @@ fn last() -> impl Iterator<Item = Definition> {
 }
 
 /// [XQuery §5.2.3] Whether the Static Typing Feature is in effect for the
-/// XQuery expressions a statement prepares, at its key's place after the
-/// others; OFF by default, as it refuses queries whose evaluation would
+/// XQuery expressions a statement prepares. Its key comes after the others.
+/// It is OFF by default, because it refuses queries whose evaluation would
 /// raise no error (RULES.md D106).
 fn static_typing() -> Definition {
     defined(
@@ -269,9 +268,9 @@ fn static_typing() -> Definition {
     )
 }
 
-/// \[DESIGN\] What a session may turn on or off for itself: whether its
-/// commits wait for the log, and whether it takes the function call
-/// syntax.
+/// \[DESIGN\] What a session may turn on or off for itself. These are
+/// whether its commits wait for the log, and whether it takes the function
+/// call syntax.
 fn switches() -> [Definition; 2] {
     [
         defined(
@@ -287,10 +286,10 @@ fn switches() -> [Definition; 2] {
     ]
 }
 
-/// \[DESIGN\] A database's files: their formats, the page size, checksum
-/// function and log segment size fixed when it is created, the encodings
-/// and the checksum's key changed at once (RULES.md D48); and its buffer
-/// pool, made as it is opened.
+/// \[DESIGN\] A database's files and its buffer pool. The page size,
+/// checksum function and log segment size are fixed when it is created. The
+/// encodings change at once (RULES.md D48). The buffer pool is made as the
+/// database is opened.
 fn storage() -> [Definition; 5] {
     use crate::disk::pager::{DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, MIN_PAGE_SIZE};
     use crate::log::{DEFAULT_SEGMENT_SIZE, MAX_SEGMENT_SIZE, MIN_SEGMENT_SIZE};
@@ -307,7 +306,7 @@ fn storage() -> [Definition; 5] {
             "The hash function every file is checksummed with.",
         ),
         defined(
-            ("STORAGE.ENCODINGS", Kind::Encodings, text("")),
+            (super::started::ENCODINGS_NAME, Kind::Encodings, text("")),
             DATABASE,
             "The encodings, as compression or encryption, every file passes through from now on, by commas, in order; none if empty. What was written through others before is read through them while they are registered, and written again through these by the job turborel-rekey.",
         ),
@@ -329,8 +328,8 @@ fn storage() -> [Definition; 5] {
 }
 
 /// \[DESIGN\] The pages a scan has read ahead of it at once (RULES.md
-/// D30), of the buffer pool of the data file or in memory: at once, from
-/// the scan's next request on, a scan under way included.
+/// D30), of the buffer pool of the data file or in memory. A change holds
+/// from the scan's next request on, a scan under way included.
 fn read_ahead() -> Definition {
     defined(
         ("STORAGE.READ_AHEAD_PAGES", Kind::Integer { min: 0, max: i128::from(u32::MAX) }, count(crate::disk::buffer::READ_AHEAD_PAGES)),
@@ -340,8 +339,8 @@ fn read_ahead() -> Definition {
 }
 
 /// \[DESIGN\] The bytes of the data file the system's cache is taken to
-/// hold beyond the buffer pool (RULES.md D35): of the planner's cost of a
-/// fetch the pool misses, at once.
+/// hold beyond the buffer pool (RULES.md D35). The planner's cost of a
+/// fetch the pool misses reads it, and a change holds at once.
 fn system_cache() -> Definition {
     defined(
         ("STORAGE.SYSTEM_CACHE_BYTES", at_least(0), count(crate::engine::rows::SYSTEM_CACHE_BYTES)),
@@ -350,19 +349,19 @@ fn system_cache() -> Definition {
     )
 }
 
-/// \[DESIGN\] The settings declared after the others, each at its key's
-/// place, though of the storage settings: the system's cache, and the
-/// files' key and the sweep's pace (RULES.md D48); of the transaction
-/// settings, the level of one that names none; and, of the executor's, the
-/// most iterations of a recursive query.
+/// \[DESIGN\] Settings declared after the others, each at its key's place.
+/// Of the storage settings they are the system's cache, the files' key and
+/// the sweep's pace (RULES.md D48). Of the transaction settings it is the
+/// default level. Of the executor's it is the most iterations of a
+/// recursive query.
 fn later() -> [Definition; 5] {
     [system_cache(), checksum_key(), rekey_rate(), transaction_isolation(), max_iterations()]
 }
 
 /// [ISO/IEC 9075-2:2023 §7.17 GR2] The most iterations a recursive query
-/// takes, at its key's place, after the others, though of the executor's
-/// settings: the fixpoint is the standard's, and a query that never
-/// reaches it is refused past this.
+/// takes. The fixpoint is the standard's, and a query that never reaches
+/// it is refused past this. Its key comes after the others, though it is
+/// an executor setting.
 fn max_iterations() -> Definition {
     defined(
         ("EXECUTOR.MAX_ITERATIONS", at_least(0), count(crate::exec::DEFAULT_MAX_ITERATIONS)),
@@ -372,18 +371,18 @@ fn max_iterations() -> Definition {
 }
 
 /// \[DESIGN\] The key a keyed checksum makes digests with from now on
-/// (RULES.md D48): at its key's place, after the others, though of the
-/// storage settings.
+/// (RULES.md D48). Its key comes after the others, though it is a storage
+/// setting.
 fn checksum_key() -> Definition {
     defined(
-        ("STORAGE.CHECKSUM_KEY", Kind::Text { max: crate::hash::MAX_KEY_NAME }, text("")),
+        (super::started::CHECKSUM_KEY_NAME, Kind::Text { max: crate::hash::MAX_KEY_NAME }, text("")),
         DATABASE,
         "The name of the key, of the keyring, a keyed checksum (STORAGE.CHECKSUM, as HMAC-SHA-256) makes its digests with from now on; empty, the key the function was registered with. What was checksummed with a key before is verified with it while the keyring holds it.",
     )
 }
 
-/// \[EXTENSION\] The isolation level of a transaction that names none: at
-/// its key's place, after the others, though of the transaction settings.
+/// \[EXTENSION\] The isolation level of a transaction that names none. Its
+/// key comes after the others, though it is a transaction setting.
 fn transaction_isolation() -> Definition {
     defined(
         ("TRANSACTION.ISOLATION", Kind::Choice(ISOLATION_LEVELS), text(READ_COMMITTED)),
@@ -393,8 +392,8 @@ fn transaction_isolation() -> Definition {
 }
 
 /// \[DESIGN\] The pace of the sweep writing the data file's pages again in
-/// the formats the settings name (RULES.md D48, `db/rekey.rs`): at its
-/// key's place, after the others, though of the storage settings.
+/// the formats the settings name (RULES.md D48, `db/rekey.rs`). Its key
+/// comes after the others, though it is a storage setting.
 fn rekey_rate() -> Definition {
     defined(
         ("STORAGE.REKEY_BYTES_PER_SECOND", at_least(0), count(crate::db::REKEY_BYTES_PER_SECOND)),
@@ -404,7 +403,7 @@ fn rekey_rate() -> Definition {
 }
 
 /// \[DESIGN\] How long a statement, or a wait for a lock, may last, and how
-/// long one may run before the diagnostics are told of it: in
+/// long one may run before the diagnostics are told of it. Each is in
 /// milliseconds, 0 for no limit.
 fn limits() -> [Definition; 4] {
     [
@@ -488,7 +487,7 @@ fn cost() -> [Definition; 3] {
 fn memory() -> [Definition; 3] {
     [
         defined(
-            ("MEMORY.BUDGET_BYTES", at_least(1_i128 << 20_i32), count(crate::memory::DEFAULT_BUDGET)),
+            (super::started::BUDGET_BYTES_NAME, at_least(1_i128 << 20_i32), count(crate::memory::DEFAULT_BUDGET)),
             DATABASE,
             "The bytes the database's buffer pools, work areas and caches may reserve in all, with the files of a database kept in memory, its pages, temporary tables and spills; lowering it takes back none they hold.",
         ),
@@ -566,8 +565,8 @@ fn log_sync() -> Definition {
 }
 
 /// \[DESIGN\] How durable a sync of the log makes its records (RULES.md
-/// D25): at once, from the log's next sync, and each segment of the file
-/// log begun after made as it says.
+/// D25). A change holds from the log's next sync, and each segment of the
+/// file log begun after is made as it says.
 fn log_durability() -> Definition {
     use crate::disk::io::Durability;
     defined(

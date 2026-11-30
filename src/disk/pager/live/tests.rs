@@ -1,5 +1,5 @@
-//! Unit tests of a pager file's encodings: a scratch file's, as they change
-//! (RULES.md R-TEST-1, R-TEST-2).
+//! Unit tests of a scratch pager file's encodings as they change (RULES.md
+//! R-TEST-1, R-TEST-2).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -14,8 +14,8 @@ use crate::error::{Code, Result, SqlError};
 use crate::hash::HashFunction;
 use crate::hash::crc::{CRC32_ISCSI, Crc};
 
-/// An encryption, near enough: flips every byte, then appends `pad`
-/// bytes, checked as it decodes.
+/// An encryption, near enough. It flips every byte, then appends `pad`
+/// bytes, which it checks are there as it decodes.
 struct Flip {
     id: u32,
     pad: usize,
@@ -64,12 +64,12 @@ fn holds(all: &[u8], text: &[u8]) -> bool {
     all.windows(text.len()).any(|w| w == text)
 }
 
-/// Verifies: [DESIGN] RULES.md D48: a scratch file's pages pass through
-/// the pipeline its source holds as each is written, a page written
-/// before a change kept as it was, one written again after it encoded
-/// anew; a pipeline growing pages past its page goes to overflow pages;
-/// one of the encodings of one taken before replaces it; every page reads
-/// back through the one that wrote it.
+/// Verifies: [DESIGN] RULES.md D48. A scratch file's pages pass through
+/// the pipeline its source holds as each is written. A page written before
+/// a change is kept as it was, and one written again after it is encoded
+/// anew. A pipeline that grows content past its page goes to overflow
+/// pages. A pipeline of the encodings of one taken before replaces it.
+/// Every page reads back through the one that wrote it.
 #[test]
 fn a_scratch_files_pages_take_the_pipeline_held_as_each_is_written() {
     let (fs, path) = (MemoryFileSystem::new(), Path::new("/s"));
@@ -100,12 +100,12 @@ fn a_scratch_files_pages_take_the_pipeline_held_as_each_is_written() {
     assert_eq!(ids.iter().map(|&id| read(id)).collect::<Vec<_>>(), expected.map(<[u8]>::to_vec).to_vec());
 }
 
-/// Verifies: [DESIGN] RULES.md D48, robustness: a scratch file's content
-/// naming no pipeline it took, or empty, is SQLCODE -916; past
+/// Verifies: [DESIGN] RULES.md D48, robustness. A scratch file's content
+/// naming no pipeline it took, or empty, is SQLCODE -916. Past
 /// `MAX_PIPELINES` of different encodings a write is refused (SQLCODE
-/// -910), and one through a pipeline taken before still goes; its room
-/// for growth is its tag's and its first pipeline's; a durable file's
-/// pipeline is its own.
+/// -910), and one through a pipeline taken before still goes. Its room for
+/// growth is its tag's and its first pipeline's. A durable file's pipeline
+/// is its own.
 #[test]
 fn a_scratch_files_pipelines_are_bounded_and_named() {
     let live = Arc::new(LivePipeline::default());

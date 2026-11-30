@@ -1,7 +1,7 @@
-//! Unit tests: a partitioning strategy's bounds and restrictions, as
-//! protocol 1 carries them, read back as written, and a form no bound or
-//! restriction has, or one cut short, refused (RULES.md D169, R-TEST-1,
-//! R-TEST-2).
+//! Unit tests of a partitioning strategy's bounds and restrictions as
+//! protocol 1 carries them. Each is read back as written, and a form no
+//! bound or restriction has, or one cut short, is refused (RULES.md D169,
+//! R-TEST-1, R-TEST-2).
 
 use super::*;
 use crate::error::SqlState;
@@ -14,7 +14,7 @@ fn int(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
 }
 
-/// A bound of each form: DEFAULT, a range of each kind of end, a list
+/// A bound of each form, DEFAULT, a range of each kind of end, a list
 /// and a WITH.
 fn bounds() -> [PartitionBound; 4] {
     [
@@ -45,7 +45,7 @@ fn cut_short<T>(bytes: &[u8], read: impl Fn(&mut Reader<'_>) -> Result<T>) {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D169: a bound of each form, ranges of
+/// Verifies: [EXTENSION] RULES.md D169. A bound of each form, ranges of
 /// MINVALUE, MAXVALUE and values among them, is read back as written, and
 /// cut short at any byte refused.
 #[test]
@@ -59,7 +59,7 @@ fn each_bound_is_read_as_written() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D169: a restriction of each form, an
+/// Verifies: [EXTENSION] RULES.md D169. A restriction of each form, an
 /// equality, ranges open below or above, inclusive or not, IS NULL, and
 /// none, is read back as written, and cut short at any byte refused.
 #[test]
@@ -73,9 +73,9 @@ fn each_restriction_is_read_as_written() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D169, D172: a bound, an end of a range
-/// or a restriction of a form none has is refused, SQLSTATE 38T03; and a
-/// value no protocol 1 carries, a reference, is refused as a bound or a
+/// Verifies: [EXTENSION] RULES.md D169, D172. A bound, an end of a range
+/// or a restriction of a form none has is refused, SQLSTATE 38T03. A value
+/// no protocol 1 carries, a reference, is refused as a bound or a
 /// restriction is written.
 #[test]
 fn forms_no_bound_has_are_refused() {

@@ -1,5 +1,5 @@
-//! Unit tests of SHA-256, SHA-512 and HMAC-SHA-256: known answers of FIPS
-//! 180-4's and RFC 4231's examples, the hash function contract (RULES.md
+//! Unit tests of SHA-256, SHA-512 and HMAC-SHA-256. They cover the known
+//! answers of FIPS 180-4's and RFC 4231's examples, the hash function contract (RULES.md
 //! R-SAFE-3), keys refused (R-TEST-2), and a database's files checksummed
 //! with each, reopened, changed and refused (R-TEST-1).
 
@@ -22,7 +22,7 @@ use crate::{HMAC_SHA256_ID, HmacSha256, SHA256_ID, SHA512_ID, Sha256, Sha512};
 /// Bytes of a SHA-256 digest.
 const SHA256_BYTES: usize = 32;
 
-/// Verifies: [EXTENSION] RULES.md D26, D30 [FIPS 180-4]: SHA-256 gives the
+/// Verifies: [EXTENSION] RULES.md D26, D30 [FIPS 180-4]. SHA-256 gives the
 /// digests of the standard's examples, "abc" and the 448-bit message, and
 /// of the empty message; a digest of parts is that of their concatenation;
 /// a byte changed changes it; its id 11, name and length fixed.
@@ -38,7 +38,7 @@ fn sha_256_gives_the_known_answers() {
     assert_eq!((Sha256.id(), Sha256.name(), Sha256.digest_len()), (SHA256_ID, "SHA-256", SHA256_BYTES));
 }
 
-/// Verifies: [EXTENSION] RULES.md D26, D30 [FIPS 180-4]: SHA-512 gives the
+/// Verifies: [EXTENSION] RULES.md D26, D30 [FIPS 180-4]. SHA-512 gives the
 /// digests of the standard's examples, "abc" and the 896-bit message, and
 /// of the empty message, each of `MAX_DIGEST_BYTES`, the widest a digest
 /// holds; a digest of parts is that of their concatenation; a byte changed
@@ -61,7 +61,7 @@ fn sha_512_gives_the_known_answers() {
     assert_eq!((Sha512.id(), Sha512.name(), Sha512.digest_len()), (SHA512_ID, "SHA-512", MAX_DIGEST_BYTES));
 }
 
-/// Verifies: [EXTENSION] RULES.md D26, D30 [RFC 4231 §4.2, §4.3]:
+/// Verifies: [EXTENSION] RULES.md D26, D30 [RFC 4231 §4.2, §4.3].
 /// HMAC-SHA-256 keyed by the examples' keys gives their digests, of parts
 /// as of their concatenation; another key gives another; its id 12, name
 /// and length fixed.
@@ -77,8 +77,8 @@ fn hmac_sha_256_gives_the_known_answers() {
     assert_eq!((second.id(), second.name(), second.digest_len()), (HMAC_SHA256_ID, "HMAC-SHA-256", SHA256_BYTES));
 }
 
-/// Verifies: [EXTENSION] RULES.md D26: HMAC-SHA-256 is keyed by a key of
-/// its keyring, through HKDF: each key its own digests, none of them the
+/// Verifies: [EXTENSION] RULES.md D26. HMAC-SHA-256 is keyed by a key of
+/// its keyring, through HKDF. Each key its own digests, none of them the
 /// HMAC of the key itself, the same for the same key; a key the keyring
 /// lacks, or a name that is no key's, is refused (SQLCODE -910).
 #[test]
@@ -136,8 +136,8 @@ fn row(dir: &Path, hash: Box<dyn HashFunction>) -> String {
     row
 }
 
-/// The first file under `dir` of the block manager's format: one whose
-/// header is checksummed.
+/// The first file under `dir` of the block manager's format, whose header
+/// is checksummed.
 fn block_file(dir: &Path) -> std::path::PathBuf {
     let mut dirs = vec![dir.to_path_buf()];
     while let Some(at) = dirs.pop() {
@@ -153,7 +153,7 @@ fn block_file(dir: &Path) -> std::path::PathBuf {
     panic!("no block file under {}", dir.display());
 }
 
-/// Verifies: [EXTENSION] RULES.md D26, D30: a database created with
+/// Verifies: [EXTENSION] RULES.md D26, D30. A database created with
 /// STORAGE.CHECKSUM naming SHA-256, SHA-512 (its digests of 64 bytes in
 /// every header, block and page), or HMAC-SHA-256 keyed by K, reopens
 /// with it, its rows read back; opened with HMAC-SHA-256 keyed by another

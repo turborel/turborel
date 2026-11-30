@@ -1,7 +1,7 @@
-//! The epochs of a simulated run (RULES.md D57, [VRR §7]): each
-//! configuration the replicas told the world they entered, by epoch, the
-//! members now, and the reconfigurations asked of primaries, which append
-//! no more in the view they asked in.
+//! The epochs of a simulated run (RULES.md D57, [VRR §7]). They hold each
+//! configuration the replicas told the world they entered, by epoch, and
+//! the members now. They hold the reconfigurations asked of primaries,
+//! which append no more in the view they asked in.
 
 use std::collections::BTreeMap;
 
@@ -14,14 +14,15 @@ use super::{Rng, Violation};
 pub struct Epochs {
     /// The members of each epoch entered, as first told.
     known: BTreeMap<u64, Vec<ReplicaId>>,
-    /// The primaries, by view, that asked a reconfiguration: they take no
-    /// record after it in that view, so none asks them for one; with the
-    /// latest epoch as they asked, so a reconfiguration pending is known.
+    /// The primaries, by view, that asked a reconfiguration. They take no
+    /// record after it in that view, so none asks them for one. Each is kept
+    /// with the latest epoch as it asked, so a reconfiguration pending is
+    /// known.
     asked: BTreeMap<(ReplicaId, u64), u64>,
 }
 
 impl Epochs {
-    /// The members of epoch `epoch`, as told; none if no replica entered it.
+    /// The members of epoch `epoch`, as told, or none if no replica entered it.
     pub fn members_of(&self, epoch: u64) -> Option<&[ReplicaId]> {
         self.known.get(&epoch).map(Vec::as_slice)
     }
@@ -36,8 +37,9 @@ impl Epochs {
         self.known.values().next_back().map_or(&[], Vec::as_slice)
     }
 
-    /// Replica `id` entered `epoch` of `configuration`: whether the epoch
-    /// is new to the world, which must agree with what was told of it.
+    /// Replica `id` entered `epoch` of `configuration`. It gives whether the
+    /// epoch is new to the world. The configuration must agree with what
+    /// was told of the epoch.
     ///
     /// # Errors
     ///
@@ -45,16 +47,14 @@ impl Epochs {
     pub fn entered(&mut self, id: ReplicaId, epoch: u64, configuration: &Configuration) -> Result<bool, Violation> {
         let mut members: Vec<ReplicaId> = configuration.iter().map(|m| m.id).collect();
         members.sort_unstable();
-        match self.known.get(&epoch) {
-            Some(known) if *known != members => {
-                Err(format!("replica {} entered epoch {epoch} of members {members:?}, entered before of {known:?}", id.0))
-            }
-            Some(_) => Ok(false),
-            None => {
-                self.known.insert(epoch, members);
-                Ok(true)
-            }
+        let Some(known) = self.known.get(&epoch) else {
+            self.known.insert(epoch, members);
+            return Ok(true);
+        };
+        if *known != members {
+            return Err(format!("replica {} entered epoch {epoch} of members {members:?}, entered before of {known:?}", id.0));
         }
+        Ok(false)
     }
 
     /// Whether `primary`, serving `view`, asked a reconfiguration in it.
@@ -62,7 +62,7 @@ impl Epochs {
         self.asked.contains_key(&(primary, view))
     }
 
-    /// Whether a reconfiguration asked is not yet done: no epoch was
+    /// Whether a reconfiguration asked is not yet done, as no epoch was
     /// entered since one was asked. One lost with its primary stays so
     /// until the next is done.
     pub fn pending_any(&self) -> bool {
@@ -70,8 +70,8 @@ impl Epochs {
     }
 
     /// A reconfiguration for `primary`, serving `view`, to ask, if it asked
-    /// none in the view and a spare waits: `spare` joins, and a member at
-    /// random leaves; the members then, in order.
+    /// none in the view and a spare waits. `spare` joins, and a member at
+    /// random leaves. It gives the members then, in order.
     pub fn propose(&mut self, rng: &mut Rng, (primary, view): (ReplicaId, u64), spare: Option<ReplicaId>) -> Option<Vec<ReplicaId>> {
         let spare = spare?;
         if self.pending(primary, view) {

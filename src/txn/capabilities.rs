@@ -1,14 +1,14 @@
 //! \[DESIGN\] What a storage engine does for transactions, and what the
 //! transaction policy accepts when an engine falls short of [X3.135-1986
-//! §4.16]: how changes are undone, who isolates transactions, and how data
-//! survives a crash (RULES.md D25, D29).
+//! §4.16]. An engine says how changes are undone, who isolates
+//! transactions, and how data survives a crash (RULES.md D25, D29).
 
 /// How an engine's changes are cancelled on ROLLBACK or statement failure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Undo {
     /// The coordinator's undo log calls `delete`, `restore` and `update`.
     Log,
-    /// The engine keeps its own undo; see the transaction methods of `TableStorage`.
+    /// The engine keeps its own undo, through the transaction methods of `TableStorage`.
     Native,
     /// Changes cannot be cancelled (an append-only file, a remote API).
     Unsupported,
@@ -26,24 +26,25 @@ pub enum Concurrency {
     },
 }
 
-/// \[DESIGN\] How an engine's data survives a crash (RULES.md D25): its
-/// durability, as a capability.
+/// \[DESIGN\] How an engine's data survives a crash (RULES.md D25). It is
+/// the engine's durability, as a capability.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Persistence {
-    /// Recovered by the database, replaying the log from the position the
-    /// engine is durable through (`TableStorage::durable_through`): as
-    /// durable as the log. The built-in row store is durable through its
-    /// last checkpoint (RULES.md D25): the log is replayed from there.
+    /// Recovered by the database, which replays the log from the position
+    /// the engine is durable through (`TableStorage::durable_through`). It
+    /// is as durable as the log. The built-in row store is durable through
+    /// its last checkpoint (RULES.md D25), and the log is replayed from
+    /// there.
     Logged,
     /// The engine makes its own writes durable when a transaction ends,
-    /// committed or rolled back (a rollback's undo is written through the
-    /// engine like any change); recovery need only undo the changes of a
+    /// committed or rolled back. A rollback's undo is written through the
+    /// engine like any change. Recovery need only undo the changes of a
     /// transaction a crash interrupted, from the log's before-images.
     Forced,
-    /// The engine keeps its own durability and atomicity; its changes are
-    /// not logged by the database.
+    /// The engine keeps its own durability and atomicity. The database does
+    /// not log its changes.
     External,
-    /// Never recovered: scratch data. Its changes are not logged.
+    /// Never recovered, as for scratch data. Its changes are not logged.
     None,
 }
 
@@ -85,11 +86,11 @@ impl Default for TxCapabilities {
 /// What to do when an engine cannot give the guarantees of [X3.135-1986 §4.16].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Policy {
-    /// Refuse: no writes to an engine that cannot cancel changes, no use of an
-    /// engine whose isolation is weaker than serializable.
+    /// Refuse. No writes go to an engine that cannot cancel changes, and no
+    /// engine whose isolation is weaker than serializable is used.
     Strict,
     /// Allow it. "An implementation remains conforming even if it provides
-    /// user options to process conforming SQL language in a nonconforming
-    /// manner" [X3.135-1986 §3.4].
+    /// user options to process nonconforming SQL language or to process
+    /// conforming SQL language in a nonconforming manner" [X3.135-1986 §3.4].
     Permissive,
 }

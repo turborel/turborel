@@ -18,6 +18,10 @@ use turborel::error::{Code, Result};
 use crate::common::{Scratch, crc32c};
 use crate::faults::{FaultyFs, Op, Rule};
 
+/// Pages of 4 KiB before page 0, the header's fields and its two meta
+/// slots in a sector each.
+const HEADER_PAGES: u64 = 3;
+
 pub(crate) fn pager(fs: &dyn FileSystem, path: &Path) -> Arc<Pager> {
     Arc::new(Pager::create(fs, path, crc32c(), Pipeline::none(), 4096).unwrap())
 }
@@ -365,7 +369,7 @@ fn failed_write_backs_and_loads_leave_the_pool_consistent() {
     let b = put(&pool, file, b"b");
     pool.flush().unwrap();
     let a = put(&pool, file, b"a, not yet written");
-    faults.inject(Rule::fail(Op::Write).at_or_past(4096));
+    faults.inject(Rule::fail(Op::Write).at_or_past(HEADER_PAGES * 4096));
     assert!(pool.read(file, b.0).err().unwrap().msg.contains("injected"));
     assert_eq!(get(&pool, file, a).unwrap(), b"a, not yet written", "still in the pool");
     faults.clear();
@@ -375,7 +379,7 @@ fn failed_write_backs_and_loads_leave_the_pool_consistent() {
     assert_eq!(content, b"a, not yet written");
     // Corrupt page b on disk, and evict it.
     let mut bytes = std::fs::read(&path).unwrap();
-    let at = usize::try_from((b.0 + 1) * 4096 + 30).unwrap();
+    let at = usize::try_from((b.0 + HEADER_PAGES) * 4096 + 30).unwrap();
     bytes[at] ^= 0xFF;
     std::fs::write(&path, bytes).unwrap();
     assert_eq!(get(&pool, file, a).unwrap(), b"a, not yet written");
@@ -436,7 +440,7 @@ fn a_page_being_written_back_is_waited_for() {
     pool.write(file, p).unwrap().copy_from_slice(b"new");
     // Q and S held, so P's frame is the one a new page takes. Its write-back is held up.
     let (held_q, held_s) = (pool.read(file, q.0).unwrap(), pool.read(file, s.0).unwrap());
-    let offset = (p.0 + 1) * 4096;
+    let offset = (p.0 + HEADER_PAGES) * 4096;
     faults.inject(Rule::delay(Duration::from_millis(300)).at_or_past(offset).below(offset + 4096).times(1));
     let taker = {
         let pool = Arc::clone(&pool);
@@ -465,7 +469,7 @@ fn flush_waits_for_write_backs_under_way() {
     let p = put(&pool, file, b"old");
     pool.flush().unwrap();
     pool.write(file, p).unwrap().copy_from_slice(b"new");
-    let offset = (p.0 + 1) * 4096;
+    let offset = (p.0 + HEADER_PAGES) * 4096;
     faults.inject(Rule::delay(Duration::from_millis(300)).at_or_past(offset).below(offset + 4096).times(1));
     let taker = {
         let pool = Arc::clone(&pool);

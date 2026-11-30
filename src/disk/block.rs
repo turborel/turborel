@@ -1,38 +1,38 @@
-//! \[DESIGN\] The block manager (RULES.md D30): one file of checksummed
-//! blocks, written sequentially, addressed by byte offset, and read at
-//! random or by a cursor that moves forwards and backwards. It knows
-//! nothing of what the blocks hold or of any component above it.
+//! \[DESIGN\] The block manager (RULES.md D30). It keeps one file of
+//! checksummed blocks, written sequentially and addressed by byte offset.
+//! Blocks are read at random or by a cursor that moves forwards and
+//! backwards. It knows nothing of what the blocks hold or of any component
+//! above it.
 //!
-//! An append is a write: it reserves the bytes after the last block with
-//! one atomic step, writes the block there with one positional write, and
-//! returns once the operating system has it; `sync` makes it durable.
-//! Appenders on several threads write at once, each to its own range. A
-//! block is published (readable, and counted in `end`) once every block
-//! before it is written, so readers never meet a gap; an appender waits
-//! only for earlier appenders to finish, and holds no lock while it hashes
-//! or writes (RULES.md R-ERR-4). One whose block is written before those
-//! before it are files its block and parks; the appender that publishes up
-//! to it publishes every filed block that follows on from there and wakes
-//! their appenders at once, so a run of them costs one wake-up's wait, not
-//! one each in turn (RULES.md D741, D796). Batching blocks is for the
-//! components above, which know what belongs together.
+//! An append reserves the bytes after the last block with one atomic step.
+//! It writes the block there with one positional write and returns once
+//! the operating system has it. `sync` makes it durable. Appenders on
+//! several threads write at once, each to its own range. A block is
+//! published, so readable and counted in `end`, once every block before it
+//! is written. Readers never meet a gap. An appender holds no lock while
+//! it hashes or writes (RULES.md R-ERR-4). One that finishes ahead of
+//! earlier appenders files its block and parks. Whoever publishes up to it
+//! publishes the filed run and wakes its appenders at once (RULES.md D741,
+//! D796). Batching blocks is for the components above, which know what
+//! belongs together.
 //!
-//! A file given `BlockOptions::ahead` keeps zeros written past its blocks,
-//! so a sync after an append carries no growth of the file (`fill.rs`).
+//! A file given `BlockOptions::ahead` keeps zeros written past its blocks.
+//! A sync after an append then carries no growth of the file (`fill.rs`).
 //!
-//! A write that fails leaves a gap the blocks after it cannot be reached
-//! across, so the file then refuses appends until it is reopened, which
-//! recovers it.
+//! A write that fails leaves a gap that the blocks after it cannot be
+//! reached across. The file then refuses appends until it is reopened,
+//! which recovers it.
 //!
 //! On open, the blocks are scanned from the first, or from a point the
-//! caller knows they are valid through (`open_from`); the first one that is
-//! incomplete or fails its checksum ends the valid part, and what follows
-//! is cut off or refused, as `TailPolicy` says; but valid blocks after it,
-//! with no sign of a write a crash interrupted, are damage, and the file is
-//! refused, unchanged (`tail.rs`).
+//! caller knows they are valid through (`open_from`). The first block that
+//! is incomplete or fails its checksum ends the valid part. What follows
+//! is cut off or refused, as `TailPolicy` says. Valid blocks after it with
+//! no sign of a write a crash interrupted are damage, and the file is
+//! refused unchanged (`tail.rs`).
 //!
 //! A read takes the first `FIRST_READ` bytes of a block at once, so a small
-//! block is read in one call; a larger one takes a second for the rest.
+//! block is read in one call. A larger one takes a second call for the
+//! rest.
 
 mod batch;
 mod counts;
@@ -69,8 +69,8 @@ use crate::error::{Code, Result, SqlError};
 use crate::hash::{HashFunction, HashId};
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] A block's id: the byte offset where it starts. Ids grow in the
-/// order blocks are appended, so they can serve as positions in a log.
+/// \[DESIGN\] A block's id is the byte offset where it starts. Ids grow in
+/// the order blocks are appended, so they can serve as positions in a log.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BlockId(pub u64);
 
@@ -79,16 +79,17 @@ pub struct BlockId(pub u64);
 /// are damage, and the file is refused (`Recovery::damage`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TailPolicy {
-    /// Cut them off, durably, and report how many there were: the bytes of
-    /// a write a crash interrupted.
+    /// Cut them off durably and report how many there were. They are taken
+    /// as the bytes of a write a crash interrupted.
     Truncate,
     /// Refuse to open the file (SQLCODE -916), leaving it unchanged.
     Refuse,
 }
 
-/// \[DESIGN\] Default limit on a block's payload, in bytes. Fixed, not a
-/// setting (RULES.md D36): it guards the reading of a format, refusing a
-/// length no block was written with; `BlockOptions` gives another.
+/// \[DESIGN\] Default limit on a block's payload, in bytes. It is fixed, not
+/// a setting (RULES.md D36), because it guards the reading of a format by
+/// refusing a length no block was written with. `BlockOptions` gives
+/// another.
 pub const DEFAULT_MAX_BLOCK: u32 = 64 * 1024 * 1024;
 
 /// How a block file behaves.
@@ -124,21 +125,21 @@ pub struct Recovery {
     pub cut: u64,
     /// The first valid block after those bytes, if one follows them.
     pub follows: Option<BlockId>,
-    /// Whether those bytes show a write a crash interrupted: a sector of
-    /// zeros, never written; a zero length ending them; or a block running
-    /// past the end of the file (`tail.rs`).
+    /// Whether those bytes show a write a crash interrupted. The signs are a
+    /// sector of zeros never written, a zero length ending them, or a block
+    /// running past the end of the file (`tail.rs`).
     pub interrupted: bool,
 }
 
 /// The hash functions and encodings a file may be read with.
 pub type ReadWith<'a> = (&'a [Arc<dyn HashFunction>], &'a [Arc<dyn Encoding>]);
 
-/// \[DESIGN\] The bytes a read of a block takes first: a block that fits,
-/// as most of a log's do, is read in one call. A shadow file's block of a
-/// granule, 4096 bytes of content framed by at most 81 more (its length
-/// before and after, a digest of at most 64 bytes, and the granule's kind
-/// and number), fits too, as a page read from a side file reads one for
-/// each of its granules.
+/// \[DESIGN\] The bytes a read of a block takes first. A block that fits, as
+/// most of a log's do, is read in one call. A shadow file's block of a
+/// granule fits too. It is 4096 bytes of content framed by at most 81 more,
+/// which are its length before and after, a digest of at most 64 bytes, and
+/// the granule's kind and number. A page read from a side file reads one
+/// such block for each of its granules.
 const FIRST_READ: usize = 4096 + 128;
 
 /// \[DESIGN\] Times an appender checks whether its filed block is published
@@ -150,13 +151,13 @@ const FIRST_READ: usize = 4096 + 128;
 /// is most often published within that, as its write is a copy into the
 /// file's pages.
 const SPINS_BEFORE_PARKING: u32 = 64;
-/// \[DESIGN\] How long a parked appender sleeps before it looks again,
-/// should a wake-up be missed: none is, as it is counted before it looks,
-/// so this only bounds a defect's cost.
+/// \[DESIGN\] How long a parked appender sleeps before it looks again, in
+/// case a wake-up is missed. None is, because the appender is counted
+/// before it looks, so this only bounds a defect's cost.
 const PARKED_POLL: Duration = Duration::from_millis(10);
 
-/// \[DESIGN\] An open block file. It may be shared between threads:
-/// appends write at once, and reads run alongside them.
+/// \[DESIGN\] An open block file. It may be shared between threads. Appends
+/// write at once, and reads run alongside them.
 pub struct BlockFile {
     file: Box<dyn DiskFile>,
     path: PathBuf,
@@ -166,7 +167,7 @@ pub struct BlockFile {
     options: BlockOptions,
     /// The end of the bytes reserved by appends, written or not.
     reserved: AtomicU64,
-    /// The end of the published blocks: each one before it is written.
+    /// The end of the published blocks. Each one before it is written.
     end: AtomicU64,
     /// Whether a write failed, leaving a gap at `end`.
     failed: AtomicBool,
@@ -209,8 +210,8 @@ impl BlockFile {
         BlockFile::made(fs, path, hash, (pipeline, options), true)
     }
 
-    /// As `create`, but nothing synced: for a file a crash may lose, as a
-    /// log never synced (`FileLog` of `Durability::None`).
+    /// As `create`, but nothing is synced. It is for a file a crash may lose,
+    /// as a log never synced (`FileLog` of `Durability::None`).
     ///
     /// # Errors
     ///
@@ -240,7 +241,7 @@ impl BlockFile {
     }
 
     /// Opens the block file at `path`, whose hash function must be among
-    /// `hashes` and whose encodings among `encodings`, and recovers it: the
+    /// `hashes` and whose encodings among `encodings`, and recovers it. The
     /// blocks are checked from the first, and bytes after the last valid one
     /// are handled as `options.tail` says.
     ///
@@ -262,9 +263,9 @@ impl BlockFile {
     }
 
     /// Opens the block file at `path` as `open` does, its blocks known
-    /// valid through `from`: only those after it are checked. `from` is
-    /// taken if a valid block ends there, and is the file's size or less;
-    /// otherwise every block is checked.
+    /// valid through `from`. Only those after it are checked. `from` is
+    /// taken if a valid block ends there and it is the file's size or less.
+    /// Otherwise every block is checked.
     ///
     /// # Errors
     ///
@@ -308,8 +309,8 @@ impl BlockFile {
     }
 
     /// Where the check of a file of `size` bytes begins, known valid
-    /// through `from`: there, if a valid block ends there; else at the
-    /// first block.
+    /// through `from`. It begins there if a valid block ends there, and
+    /// else at the first block.
     fn known(&self, from: BlockId, size: u64) -> Result<u64> {
         if from.0 <= HEADER_LEN || from.0 > size {
             return Ok(HEADER_LEN);
@@ -337,7 +338,7 @@ impl BlockFile {
         BlockId(HEADER_LEN)
     }
 
-    /// The end of the published blocks: every block before it is readable.
+    /// The end of the published blocks. Every block before it is readable.
     pub fn end(&self) -> BlockId {
         BlockId(self.end.load(Ordering::Acquire))
     }
@@ -399,9 +400,9 @@ impl BlockFile {
             self.settle();
             return Ok(());
         }
-        // [DESIGN] RULES.md D796: written ahead of a block not yet
-        // published, it is filed for whoever publishes up to it. Counted
-        // before that one looks, or it is published here.
+        // [DESIGN] RULES.md D796. A block written ahead of one not yet
+        // published is filed for whoever publishes up to it. It is counted
+        // before that appender looks, or else it is published here.
         {
             let mut parking = lock_builtin(&self.parking);
             parking.insert(start, (end, thread::current()));
@@ -560,8 +561,8 @@ impl BlockFile {
     }
 
     /// Reads the block at `at`, if a valid one lies wholly before `limit`,
-    /// leaving its payload in `out`: its first `FIRST_READ` bytes in one
-    /// read, the rest, if any, in a second.
+    /// and leaves its payload in `out`. Its first `FIRST_READ` bytes come in
+    /// one read and the rest, if any, in a second.
     fn block_at(&self, at: u64, limit: u64, out: &mut Vec<u8>) -> Result<Found> {
         let digest_len = self.hash.digest_len();
         let prefix_len = LEN_BYTES.saturating_add(digest_len);

@@ -115,6 +115,12 @@ impl FileSystem for CallingBack {
     fn exists(&self, path: &Path) -> Result<bool> {
         self.files.exists(path)
     }
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        self.files.rename(from, to)
+    }
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        self.files.remove_tree(path)
+    }
     fn create_dir_all(&self, path: &Path) -> Result<()> {
         self.files.create_dir_all(path)
     }

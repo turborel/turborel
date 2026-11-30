@@ -2,20 +2,22 @@
 //!
 //! Every read and write names its byte offset (positional I/O), so threads
 //! share a file without sharing a cursor. How durable a write must be is a
-//! `Durability`, chosen by the caller. Files are never memory-mapped: the
-//! operating system would then decide when pages reach the disk, and the
-//! components above must decide that (write-ahead logging, D25).
+//! `Durability`, chosen by the caller. Files are never memory-mapped,
+//! because the operating system would then decide when pages reach the
+//! disk, and the components above must decide that (write-ahead logging,
+//! D25).
 //!
 //! The file system is an extension point (`FileSystem`, `DiskFile`), so a
-//! component can be given another one: a test's, which injects torn writes,
-//! full disks and I/O errors, or a platform's own. Built in: `OsFileSystem`,
-//! over `std::fs`, on Unix and Windows, the platforms whose std offers
-//! positional I/O. Only one platform primitive differs between them, the
-//! single positional read or write; the loops around it are shared.
+//! component can be given another one. A test's injects torn writes, full
+//! disks and I/O errors, and a platform may bring its own. The built-in one
+//! is `OsFileSystem`, over `std::fs`, on Unix and Windows, the platforms
+//! whose std offers positional I/O. Only one platform primitive differs
+//! between them, the single positional read or write. The loops around it
+//! are shared.
 //!
 //! On Unix, the files and directories it makes are its user's alone
-//! (RULES.md D56): files 0600, directories 0700, less what the process's
-//! umask takes away. On Windows they take what their directory gives.
+//! (RULES.md D56). Files are 0600 and directories 0700, less what the
+//! process's umask takes away. On Windows they take what their directory gives.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self as stdio, ErrorKind};
@@ -24,16 +26,20 @@ use std::sync::Arc;
 
 use crate::error::{Code, Result, SqlError};
 
+mod walk;
+
+pub(crate) use walk::walk;
+
 /// How durable a write must be before `DiskFile::sync` returns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Durability {
-    /// Not synced: the data reaches the disk when the operating system
+    /// Not synced. The data reaches the disk when the operating system
     /// chooses, and a crash may lose it.
     None,
     /// The data, and the metadata needed to read it back (such as the
-    /// file's length), are on the device: `fdatasync` on Linux.
+    /// file's length), are on the device, by `fdatasync` on Linux.
     Data,
-    /// The data and all metadata are on the device: `fsync`, or
+    /// The data and all metadata are on the device, by `fsync`, or
     /// `FlushFileBuffers` on Windows. On Apple platforms both `Data` and
     /// `Full` use `F_FULLFSYNC`, which also flushes the drive's own cache.
     Full,
@@ -76,11 +82,11 @@ pub enum OpenMode {
     ReadOnly,
 }
 
-/// \[DESIGN\] A file system: an extension point (RULES.md D30).
+/// \[DESIGN\] A file system, an extension point (RULES.md D30).
 ///
-/// Contract (RULES.md R-SAFE-3; checked for `OsFileSystem` by
-/// `test/integration/disk.rs`):
-/// * `open` honours `OpenMode`: `CreateNew` fails if the file exists, the
+/// Its contract follows (RULES.md R-SAFE-3). `test/integration/disk.rs`
+/// checks it for `OsFileSystem`.
+/// * `open` honours `OpenMode`. `CreateNew` fails if the file exists, the
 ///   others if it does not.
 /// * A file created or removed survives a crash only after `sync_dir` of
 ///   its directory returns.
@@ -111,9 +117,9 @@ pub trait FileSystem: Send + Sync {
     /// SQLCODE -915 if that cannot be found out.
     fn exists(&self, path: &Path) -> Result<bool>;
     /// Removes the file at `path`, which nothing needs, as a spill file
-    /// dropped: a failure is no caller's to handle, so it is told where the
-    /// file system tells (the file manager's: the database's sink), or not
-    /// at all. Default: removed, a failure dropped.
+    /// dropped. A failure is no caller's to handle, so it is told where the
+    /// file system tells (the file manager tells the database's sink), or
+    /// not at all. By default it is removed and a failure dropped.
     fn discard(&self, path: &Path) {
         let _ = self.remove(path);
     }
@@ -148,25 +154,21 @@ pub trait FileSystem: Send + Sync {
         Ok(())
     }
     /// Renames `from` to `to`, a directory as a file, as a restore moves
-    /// what it staged into place (RULES.md D162, D251). Default: the
-    /// operating system's rename.
+    /// what it staged into place (RULES.md D162, D251). It has no default,
+    /// so no file system reaches the operating system's by mistake.
     ///
     /// # Errors
     ///
     /// SQLCODE -915 if it cannot be renamed.
-    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
-        fs::rename(from, to).map_err(|e| failed("rename", from, &e))
-    }
+    fn rename(&self, from: &Path, to: &Path) -> Result<()>;
     /// Removes the directory `path` and all it holds, as a restore drops
-    /// what it staged (RULES.md D162, D251). Default: the operating
-    /// system's removal.
+    /// what it staged (RULES.md D162, D251). It has no default, as
+    /// `rename` has none.
     ///
     /// # Errors
     ///
     /// SQLCODE -915 if it cannot be removed.
-    fn remove_tree(&self, path: &Path) -> Result<()> {
-        fs::remove_dir_all(path).map_err(|e| failed("remove", path, &e))
-    }
+    fn remove_tree(&self, path: &Path) -> Result<()>;
     /// The paths of the entries of directory `path`, sorted.
     ///
     /// # Errors
@@ -206,7 +208,7 @@ impl FileLock {
     }
 
     /// The lock that `held`, dropped, gives up, and that another opener
-    /// may take meanwhile: `holding` says whether it is still held.
+    /// may take meanwhile, so `holding` says whether it is still held.
     pub fn taken_over(held: impl Send + Sync + 'static, holding: Holding) -> FileLock {
         FileLock(Box::new(held), Some(holding))
     }
@@ -230,7 +232,7 @@ pub fn locked(path: &Path) -> SqlError {
 
 /// \[DESIGN\] An open file, read and written at byte offsets.
 ///
-/// Contract (RULES.md R-SAFE-3, as for `FileSystem`):
+/// Its contract follows (RULES.md R-SAFE-3, as for `FileSystem`).
 /// * `write_all_at` past the end extends the file; bytes never written read
 ///   as zero.
 /// * After `sync` with `Durability::Data` or `Full` returns, what was
@@ -240,8 +242,8 @@ pub fn locked(path: &Path) -> SqlError {
 ///   reads and writes of disjoint ranges do not affect each other.
 pub trait DiskFile: Send + Sync {
     /// Reads into `buf` from `offset` until it is full or the file ends, and
-    /// returns how many bytes were read: fewer than `buf.len()` only at the
-    /// end of the file.
+    /// returns how many bytes were read. That is fewer than `buf.len()` only
+    /// at the end of the file.
     ///
     /// # Errors
     ///
@@ -273,7 +275,7 @@ pub trait DiskFile: Send + Sync {
     fn sync(&self, durability: Durability) -> Result<()>;
     /// Holds room for the file to grow to `size` bytes, where its bytes are
     /// kept in memory of a budget (RULES.md D56), so a write within it is
-    /// not refused; a file on disk holds nothing. Default: nothing.
+    /// not refused. A file on disk holds nothing, and that is the default.
     ///
     /// # Errors
     ///
@@ -283,10 +285,11 @@ pub trait DiskFile: Send + Sync {
         Ok(())
     }
     /// \[DESIGN\] Writes `data`, whole granules, at `offset` into what a
-    /// checkpoint captures: a shadowed file's batch while it is held, or,
-    /// once sealed, its sealed batch, beneath what was written since, so
-    /// the file reads it only where nothing newer was written (RULES.md
-    /// D590). Default: refused, as a file not shadowed has no batch.
+    /// checkpoint captures. That is a shadowed file's batch while it is
+    /// held, or, once sealed, its sealed batch. It goes beneath what was
+    /// written since, so the file reads it only where nothing newer was
+    /// written (RULES.md D590). By default it is refused, as a file not
+    /// shadowed has no batch.
     ///
     /// # Errors
     ///
@@ -313,31 +316,10 @@ pub trait DiskFile: Send + Sync {
     }
 }
 
-/// Every file under `dir` of `fs`, by path, sorted: an entry that reads as
-/// a directory is one, and is walked in turn.
-///
-/// # Errors
-///
-/// SQLCODE -915 if `dir` cannot be read.
-pub(crate) fn walk(fs: &dyn FileSystem, dir: &Path) -> Result<Vec<PathBuf>> {
-    let mut found = Vec::new();
-    let mut pending = vec![dir.to_path_buf()];
-    while let Some(at) = pending.pop() {
-        for entry in fs.read_dir(&at)? {
-            match fs.read_dir(&entry) {
-                Ok(_) => pending.push(entry),
-                Err(_) => found.push(entry),
-            }
-        }
-    }
-    found.sort();
-    Ok(found)
-}
-
 /// \[DESIGN\] A new file at `path` of `fs`, beginning with `header`, and,
 /// if `durable`, synced with its directory, so a crash after leaves it
-/// whole. One that fails once made is removed: it holds nothing, and may
-/// then be made again (RULES.md D56).
+/// whole. One that fails once made is removed, because it holds nothing,
+/// and it may then be made again (RULES.md D56).
 ///
 /// # Errors
 ///
@@ -364,13 +346,22 @@ fn failed(what: &str, path: &Path, e: &stdio::Error) -> SqlError {
     SqlError::new(Code::Io, format!("[DESIGN] could not {what} {}: {e}", path.display()))
 }
 
-/// The error of `path` not opened: SQLCODE -918 if the process or the
-/// system has no descriptor left for it (RULES.md D1136), which the file
-/// manager answers by closing one of its own; else -915.
+/// Windows's `ERROR_TOO_MANY_OPEN_FILES`, no handle left to the process.
+#[cfg(any(unix, windows))]
+const ERROR_TOO_MANY_OPEN_FILES: i32 = 4;
+/// Unix's `ENFILE`, no descriptor left to the system.
+#[cfg(any(unix, windows))]
+const ENFILE: i32 = 23;
+/// Unix's `EMFILE`, no descriptor left to the process.
+#[cfg(any(unix, windows))]
+const EMFILE: i32 = 24;
+
+/// The error of `path` not opened. It is SQLCODE -918 if the process or
+/// the system has no descriptor left for it (RULES.md D1136), which the
+/// file manager answers by closing one of its own, and -915 otherwise.
 #[cfg(any(unix, windows))]
 pub(crate) fn not_opened(path: &Path, e: &stdio::Error) -> SqlError {
-    // EMFILE and ENFILE on Unix, ERROR_TOO_MANY_OPEN_FILES on Windows.
-    let spent: &[i32] = if cfg!(windows) { &[4] } else { &[23, 24] };
+    let spent: &[i32] = if cfg!(windows) { &[ERROR_TOO_MANY_OPEN_FILES] } else { &[ENFILE, EMFILE] };
     if e.raw_os_error().is_some_and(|code| spent.contains(&code)) {
         return SqlError::new(Code::Resources, format!("[DESIGN] could not open {}: no file descriptor is left: {e}", path.display()));
     }
@@ -421,9 +412,15 @@ impl FileSystem for OsFileSystem {
     fn sync_dir(&self, path: &Path) -> Result<()> {
         sync_directory(path)
     }
-    /// \[DESIGN\] `File::try_lock`: `flock` on Unix, `LockFileEx` on
-    /// Windows; given up as it is dropped (`OsLock`), and by the system
-    /// when the process ends.
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        fs::rename(from, to).map_err(|e| failed("rename", from, &e))
+    }
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        fs::remove_dir_all(path).map_err(|e| failed("remove", path, &e))
+    }
+    /// \[DESIGN\] `File::try_lock`, which is `flock` on Unix and
+    /// `LockFileEx` on Windows. The lock is given up as it is dropped
+    /// (`OsLock`), and by the system when the process ends.
     fn lock(&self, path: &Path) -> Result<FileLock> {
         let file = owners().read(true).write(true).create(true).truncate(false).open(path).map_err(|e| failed("open", path, &e))?;
         match file.try_lock() {
@@ -434,23 +431,23 @@ impl FileSystem for OsFileSystem {
     }
 }
 
-/// \[DESIGN\] A lock `OsFileSystem` gave: its file, locked, unlocked as it
-/// is dropped, before the file is closed. On Unix a lock belongs to the
-/// open file, not its descriptor, and a process this one starts shares
-/// the open file until it runs its program, which closes it then: closing
+/// \[DESIGN\] A lock `OsFileSystem` gave, as its file, locked, and unlocked
+/// as it is dropped, before the file is closed. On Unix a lock belongs to
+/// the open file, not its descriptor, and a process this one starts shares
+/// the open file until it runs its program, which closes it then. Closing
 /// the descriptor alone would leave the lock held meanwhile, and the
 /// database just closed refused as it is opened again at once.
 struct OsLock(File);
 
 impl Drop for OsLock {
     fn drop(&mut self) {
-        // It cannot fail on a file locked; if it did, the lock would go
-        // as the file is closed everywhere, as it went before.
+        // It cannot fail on a file locked. If it did, the lock would still
+        // go once the file is closed everywhere.
         let _ = self.0.unlock();
     }
 }
 
-/// Options that make a file its user's alone: 0600.
+/// Options that make a file its user's alone, as 0600.
 #[cfg(unix)]
 fn owners() -> OpenOptions {
     use std::os::unix::fs::OpenOptionsExt;
@@ -466,7 +463,7 @@ fn owners() -> OpenOptions {
 }
 
 /// A maker of directories, and of those they are in, each its user's
-/// alone: 0700. A directory that exists is left as it is.
+/// alone, as 0700. A directory that exists is left as it is.
 #[cfg(unix)]
 fn owners_directories() -> fs::DirBuilder {
     use std::os::unix::fs::DirBuilderExt;
@@ -504,13 +501,13 @@ struct OsFile {
     path: PathBuf,
 }
 
-/// One positional read: the platform primitive.
+/// One positional read, the platform primitive.
 #[cfg(unix)]
 fn read_once(file: &File, buf: &mut [u8], offset: u64) -> stdio::Result<usize> {
     std::os::unix::fs::FileExt::read_at(file, buf, offset)
 }
 
-/// One positional write: the platform primitive.
+/// One positional write, the platform primitive.
 #[cfg(unix)]
 fn write_once(file: &File, data: &[u8], offset: u64) -> stdio::Result<usize> {
     std::os::unix::fs::FileExt::write_at(file, data, offset)

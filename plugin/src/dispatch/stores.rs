@@ -91,7 +91,9 @@ pub(super) fn index(plugin: &mut Plugin, cx: &mut Cx<'_>, object: &str, op: u8, 
         p::INDEX_ROWS => {
             let at = locator(r)?;
             let ids = m.rows(&at, &read(r, values)?)?;
-            out.put_u32(u32::try_from(ids.len()).unwrap_or(u32::MAX));
+            let counted =
+                u32::try_from(ids.len()).map_err(|_| PluginError::external("the index method found more rows than a payload counts"))?;
+            out.put_u32(counted);
             for id in ids {
                 out.put_u64(id);
             }

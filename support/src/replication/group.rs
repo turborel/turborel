@@ -1,5 +1,5 @@
-//! A group of replicas a test drives step by step: frames wait in one queue
-//! until the test delivers, drops or reorders them, and journal writes wait
+//! A group of replicas a test drives step by step. Frames wait in one queue
+//! until the test delivers, drops or reorders them. Journal writes wait
 //! until it makes them durable, unless its disks are instant.
 
 use std::collections::VecDeque;
@@ -9,11 +9,12 @@ use turborel_replication::{Consensus, Input, Lsn, Member, Output, Recovered, Rep
 
 use super::Journal;
 
-/// Makes a replica's consensus: of the group's members, as one of them,
-/// new (`None`) or again after a crash, from what its journal recovered.
+/// Makes a replica's consensus, of the group's members, as one of them. It
+/// is new (`None`), or made again after a crash from what its journal
+/// recovered.
 pub type Make = Arc<dyn Fn(&[Member], ReplicaId, Option<Recovered>) -> Box<dyn Consensus> + Send + Sync>;
 
-/// A configuration of `members`, each at no address: the simulator's and
+/// A configuration of `members`, each at no address, as the simulator's and
 /// the harness's replicas are linked by number.
 pub fn configuration(members: &[ReplicaId]) -> Vec<Member> {
     members.iter().map(|&id| Member { id, address: String::new() }).collect()
@@ -30,7 +31,7 @@ pub struct Frame {
     pub bytes: Vec<u8>,
 }
 
-/// One replica: its consensus, journal and database.
+/// One replica, with its consensus, journal and database.
 pub struct Node {
     /// Which it is.
     pub id: ReplicaId,
@@ -103,11 +104,11 @@ impl Group {
     }
 
     /// Steps replica `id` with `input`, carries out its outputs, and returns
-    /// them (those of the `Opened` a database deposed is opened again
-    /// with, at once, holding every record delivered, of the `Persisted`
-    /// instant disks answer with after them, and of the `Applied` a
-    /// delivery is answered with, as the driver answers one once the
-    /// database replayed the records).
+    /// them. The outputs returned include those of three answers given at
+    /// once. A database deposed is opened again with `Opened`, holding every
+    /// record delivered. Instant disks answer with `Persisted` after them. A
+    /// delivery is answered with `Applied`, as the driver answers one once
+    /// the database replayed the records.
     pub fn step(&mut self, id: ReplicaId, input: Input) -> Vec<Output> {
         let mut out = Vec::new();
         self.node_mut(id).consensus.step(input, &mut out);
@@ -179,7 +180,7 @@ impl Group {
     }
 
     /// Delivers the oldest frame waiting, or drops it if it is to no
-    /// replica of the group; false if none waits.
+    /// replica of the group. It is false if none waits.
     pub fn deliver(&mut self) -> bool {
         let Some(frame) = self.frames.pop_front() else { return false };
         if self.nodes.iter().any(|n| n.id == frame.to) {
@@ -222,7 +223,7 @@ impl Group {
     }
 
     /// A new replica `id`, added to the group's configuration, made from an
-    /// empty journal and opened over an empty database: to recover from
+    /// empty journal and opened over an empty database. It recovers from
     /// the others, whose epoch names it.
     pub fn add(&mut self, id: ReplicaId) {
         self.members.push(id);
@@ -233,8 +234,8 @@ impl Group {
     }
 
     /// Replica `id` crashes and loses its journal, and is made again over
-    /// it, empty: to recover. Its database keeps the first `kept` records
-    /// it applied, as one in files keeps what its checkpoint holds; the
+    /// it, empty, to recover. Its database keeps the first `kept` records
+    /// it applied, as one in files keeps what its checkpoint holds. The
     /// test opens it (`Input::Opened`).
     pub fn lose_journal(&mut self, id: ReplicaId, kept: usize) {
         let members = self.members.clone();

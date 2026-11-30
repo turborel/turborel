@@ -1,33 +1,34 @@
-//! \[DESIGN\] Reads that hit, writing one thing shared (RULES.md D30): the
-//! latch of the frame read. A table of hints, atomic words read without a
-//! lock, says where each page's frame was last found; the frame is latched
-//! shared without waiting, and checked to hold the page and not be filling.
-//! The latch keeps the frame from eviction, which takes it exclusively
-//! (`pool.rs`), so no pin is taken: an eviction takes a frame so latched
-//! as busy for a moment, waited for a bounded while (`pool/claim.rs`). A
-//! hit is counted on a stripe of the counters by thread, each on its own
-//! cache line.
+//! \[DESIGN\] Reads that hit (RULES.md D30). They write only one shared
+//! thing, the latch of the frame read. A table of hints, atomic words read
+//! without a lock, says where each page's frame was last found. The frame
+//! is latched shared without waiting, and checked to hold the page and not
+//! be filling. The latch keeps the frame from eviction, which takes it
+//! exclusively (`pool.rs`), so no pin is taken. An eviction takes a frame
+//! so latched as busy for a moment, and waits for it a bounded while
+//! (`pool/claim.rs`). A hit is counted on a stripe of the counters by
+//! thread, each stripe on its own cache line.
 //!
-//! A hint is only a guess, written as the locked way finds or fills a page:
-//! one stale, or a frame latched exclusively, sends the read the locked way.
+//! A hint is only a guess, written as the locked way finds or fills a page.
+//! A stale hint, or a frame latched exclusively, sends the read the locked
+//! way.
 //!
 //! A page held to be written or owned is pinned the same way (RULES.md
-//! D854): its frame found by its hint and latched shared without waiting,
-//! the pin taken under that latch once the frame is seen to hold the page,
-//! and the latch let go. No shard is locked and no map searched. What
-//! takes a frame from its page latches it exclusively first and then looks
-//! at its pins (`Frame::taken`), so it sees a pin taken under the latch,
-//! and none is taken while it holds the latch.
+//! D854). Its frame is found by its hint and latched shared without
+//! waiting. The pin is taken under that latch once the frame is seen to
+//! hold the page, and the latch is let go. No shard is locked and no map
+//! searched. What takes a frame from its page latches it exclusively first
+//! and then looks at its pins (`Frame::taken`). So it sees a pin taken
+//! under the latch, and none is taken while it holds the latch.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{PoisonError, RwLockWriteGuard, TryLockError};
+use std::sync::{RwLockWriteGuard, TryLockError};
 
 use super::{BufferPool, FileId, Frame, Key, PageRef, Pin, count};
 use crate::error::Result;
 use crate::sync::thread_stripe;
 
-/// \[DESIGN\] Stripes of the hit counters: more than the threads that read
-/// at once, so they seldom share one.
+/// \[DESIGN\] Stripes of the hit counters. There are more than the threads
+/// that read at once, so they seldom share one.
 const STRIPES: usize = 64;
 
 /// A counter alone on its cache lines.
@@ -37,31 +38,32 @@ struct Stripe(AtomicU64);
 
 /// The hints of a pool, and its hit counters by stripe.
 pub(super) struct Hints {
-    /// For each hash, the frame last found for a page of it, plus one; 0
+    /// For each hash, the frame last found for a page of it, plus one, or 0
     /// for none.
     slots: Box<[AtomicU64]>,
-    /// The bits of a hash kept: the slots are 2 to the 64 less this.
+    /// The bits of a hash dropped, so the slots number 2 to the power of 64
+    /// less this.
     shift: u32,
     stripes: Box<[Stripe]>,
 }
 
 impl Hints {
-    /// Hints for a pool of `frames` frames: twice as many slots, rounded up
-    /// to a power of two.
+    /// Hints for a pool of `frames` frames, in twice as many slots rounded
+    /// up to a power of two.
     pub(super) fn new(frames: usize) -> Hints {
         let slots = frames.saturating_mul(2).max(2).next_power_of_two();
         let shift = 64_u32.saturating_sub(slots.trailing_zeros());
         Hints { slots: (0..slots).map(|_| AtomicU64::new(0)).collect(), shift, stripes: (0..STRIPES).map(|_| Stripe::default()).collect() }
     }
 
-    /// The hash a page is placed by: XXH3-64 of its file and number
-    /// (RULES.md D460), as its shard's.
+    /// The hash a page is placed by, XXH3-64 of its file and number
+    /// (RULES.md D460). Its shard is picked by the same hash.
     #[inline]
     pub(super) fn hash(key: Key) -> u64 {
         crate::hash::xxhash::Words::new(0).pair(u64::from(key.file.0), key.id)
     }
 
-    /// The slot of the page whose hash is `hash`: its top bits.
+    /// The slot of the page whose hash is `hash`, by its top bits.
     #[inline]
     fn slot_at(&self, hash: u64) -> Option<&AtomicU64> {
         self.slots.get(usize::try_from(hash.checked_shr(self.shift).unwrap_or_default()).unwrap_or_default())
@@ -74,10 +76,10 @@ impl Hints {
     }
 
     /// Notes `key` found in frame `index`. The slot is written only when
-    /// it says otherwise: a page held again and again, as every write
-    /// holds its page, is found where it was, and a store of the same
-    /// frame would still take the slot's cache line from the threads
-    /// reading the hints beside it.
+    /// it says otherwise. A page held again and again, as every write holds
+    /// its page, is found where it was. A store of the same frame would
+    /// still take the slot's cache line from the threads reading the hints
+    /// beside it.
     pub(super) fn note(&self, key: Key, index: usize) {
         let noted = u64::try_from(index).unwrap_or(u64::MAX).saturating_add(1);
         if let Some(slot) = self.slot(key).filter(|slot| slot.load(Ordering::Relaxed) != noted) {
@@ -121,11 +123,12 @@ pub(super) enum Kept {
 }
 
 impl Frame {
-    /// Its content latched exclusively, its version moved on, to take the
-    /// frame from the page it holds: only if no one holds its latch and,
-    /// seen under the latch, no one pins it. A pin taken through a hint is
-    /// taken under the latch held shared (`BufferPool::pin_hinted`), so it
-    /// is seen here, and none is taken while this latch is held.
+    /// Its content latched exclusively and its version moved on, to take
+    /// the frame from the page it holds. That happens only if no one holds
+    /// its latch and, seen under the latch, no one pins it. A pin taken
+    /// through a hint is taken under the latch held shared
+    /// (`BufferPool::pin_hinted`). So it is seen here, and none is taken
+    /// while this latch is held.
     pub(super) fn taken(&self) -> std::result::Result<RwLockWriteGuard<'_, Vec<u8>>, Kept> {
         let latch = self.try_latched().ok_or(Kept::Latched)?;
         if self.pins.load(Ordering::Acquire) > 0 {
@@ -137,19 +140,19 @@ impl Frame {
 
 impl BufferPool {
     /// \[DESIGN\] (RULES.md D1329) Whether `key`'s hint names a frame
-    /// that holds the page now, read with no latch and no lock, nothing
-    /// counted and the eviction policy told nothing. It is a guess, as
-    /// the frame may be taken for another page the moment after, or its
-    /// key read while it is being set: enough for read-ahead, which is
-    /// advice, and for nothing that reads the page.
+    /// that holds the page now. It is read with no latch and no lock,
+    /// nothing is counted, and the eviction policy is told nothing. It is
+    /// a guess, as the frame may be taken for another page the moment
+    /// after, or its key read while it is being set. That is enough for
+    /// read-ahead, which is advice, and for nothing that reads the page.
     pub(super) fn hinted(&self, key: Key) -> bool {
         self.hints.frame_of(key).and_then(|index| self.frames.get(index)).is_some_and(|frame| frame.key() == Some(key))
     }
 
     /// The frame holding page `key`, pinned, if its hint finds it at once,
-    /// holding the page and not filling: the pin taken under its latch
+    /// holding the page and not filling. The pin is taken under its latch
     /// held shared, which is then let go (RULES.md D854). The eviction
-    /// policy is told once the latch is let go, no lock held (R-ERR-4).
+    /// policy is told once the latch is let go, with no lock held (R-ERR-4).
     pub(super) fn pin_hinted(&self, key: Key) -> Option<&Frame> {
         let index = self.hints.frame_of(key)?;
         let frame = self.frames.get(index)?;
@@ -170,21 +173,21 @@ impl BufferPool {
     }
 
     /// Page or block `key`, whose hash is `hash` (`page_hash`), held for
-    /// reading if its hint finds it at once:
-    /// its frame latched shared, holding it, not filling. The eviction
-    /// policy is told of the use of the frame hinted before the latch is
-    /// taken, no lock held (RULES.md R-ERR-4): for a hint gone stale, of a
-    /// frame not used, which its contract allows.
-    /// The hash is given by a caller that places the page by it too, so it
-    /// is made once a read (RULES.md D951).
+    /// reading if its hint finds it at once. Its frame is latched shared,
+    /// holds it, and is not filling. The eviction policy is told of the use
+    /// of the frame hinted before the latch is taken, with no lock held
+    /// (RULES.md R-ERR-4). For a stale hint it is told of a frame not used,
+    /// which its contract allows. The hash is given by a caller that places
+    /// the page by it too, so it is made once a read (RULES.md D951).
     #[inline]
     pub(super) fn read_hinted_at(&self, key: Key, hash: u64) -> Option<PageRef<'_>> {
         self.read_in_frame(key, self.hints.frame_at(hash)?)
     }
 
     /// Page or block `key` held for reading if frame `index` holds it now,
-    /// as `read_hinted_at` holds it of its hint's frame: the frame latched
-    /// shared without waiting, holding it, not filling, and no pin taken.
+    /// as `read_hinted_at` holds it of its hint's frame. The frame is
+    /// latched shared without waiting, holds it, and is not filling, and no
+    /// pin is taken.
     #[inline]
     pub(super) fn read_in_frame(&self, key: Key, index: usize) -> Option<PageRef<'_>> {
         let frame = self.frames.get(index)?;
@@ -212,9 +215,9 @@ impl BufferPool {
     }
 
     /// \[DESIGN\] Page `id` of pager file `file`, held for reading if a frame
-    /// holds it now; none if none does, and nothing read from the file: for
-    /// a page whose number is only a guess, which may be free (RULES.md
-    /// D500, `engine/tree/near.rs`).
+    /// holds it now. It is none if no frame does, and nothing is read from
+    /// the file. It is for a page whose number is only a guess, which may be
+    /// free (RULES.md D500, `engine/tree/near.rs`).
     ///
     /// # Errors
     ///
@@ -239,7 +242,7 @@ impl BufferPool {
         let Some(frame) = self.settled_holding(pinned, key)? else { return Ok(None) };
         self.hints.note(key, pinned.0);
         let pin = Pin(frame);
-        Ok(Some(PageRef { content: frame.content.read().unwrap_or_else(PoisonError::into_inner), frame, _pin: Some(pin) }))
+        Ok(Some(PageRef { content: frame.content.read().map_err(crate::sync::poisoned)?, frame, _pin: Some(pin) }))
     }
 }
 
@@ -257,11 +260,11 @@ mod tests {
     use crate::hash::HashFunction;
     use crate::hash::crc::{CRC32_ISCSI, Crc};
 
-    /// Verifies: [DESIGN] RULES.md D854: a page held is pinned through its
-    /// hint, and its frame then cannot be taken from it, seen pinned under
-    /// its latch, so a pool of one frame refuses another page (SQLCODE
-    /// -918) until the pin is let go; a hint gone stale, its frame holding
-    /// another page, pins nothing; and a frame latched is not taken.
+    /// Verifies: [DESIGN] RULES.md D854. A page held is pinned through its
+    /// hint, and its frame then cannot be taken from it, as it is seen
+    /// pinned under its latch. So a pool of one frame refuses another page
+    /// (SQLCODE -918) until the pin is let go. A stale hint, whose frame
+    /// holds another page, pins nothing. A frame latched is not taken.
     #[test]
     fn a_page_pinned_through_its_hint_keeps_its_frame() {
         let hash: Arc<dyn HashFunction> = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
@@ -287,7 +290,7 @@ mod tests {
         drop(Pin(again));
     }
 
-    /// Verifies: [DESIGN] RULES.md D854: writers that own pages, pinned
+    /// Verifies: [DESIGN] RULES.md D854. Writers that own pages, pinned
     /// through their hints, keep their frames while readers of other
     /// pages evict through a pool far smaller than the file, and while
     /// pages are made and freed beside them. Each page names itself and
@@ -341,8 +344,8 @@ mod tests {
         assert_eq!(written, 4 * ROUNDS, "no write lost");
     }
 
-    /// Verifies: [DESIGN] RULES.md D30: a hint gives the frame last noted
-    /// for its page, none before; hits counted on stripes add up.
+    /// Verifies: [DESIGN] RULES.md D30. A hint gives the frame last noted
+    /// for its page, and none before. Hits counted on stripes add up.
     #[test]
     fn hints_give_the_frame_last_noted() {
         let hints = Hints::new(10);

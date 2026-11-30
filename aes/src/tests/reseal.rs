@@ -1,6 +1,6 @@
-//! A key retired (RULES.md D48): a table's encodings changed to another
-//! key, its rows sealed again (`Session::reseal_table`), and the database
-//! then read without the old key (R-TEST-1).
+//! A key retired (RULES.md D48, R-TEST-1). A table's encodings are changed
+//! to another key and its rows sealed again (`Session::reseal_table`).
+//! The database is then read without the old key.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -40,7 +40,7 @@ fn rows(db: &Database) -> Result<Vec<String>, Code> {
     Ok(found)
 }
 
-/// Verifies: [EXTENSION] RULES.md D48: a table's rows written under the
+/// Verifies: [EXTENSION] RULES.md D48. A table's rows written under the
 /// key K, short and kept out of line, stay sealed under it after its
 /// option ENCODINGS names ChaCha20-Poly1305 with the key L, so without K
 /// they are refused (SQLCODE -910); sealed again by `reseal_table`, then

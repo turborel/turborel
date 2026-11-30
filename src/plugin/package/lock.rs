@@ -1,7 +1,6 @@
-//! \[EXTENSION\] The lock file (design document §13.6, RULES.md D262),
-//! format 1: the exact set of packages resolved, so one installed again,
-//! on this server or another, from the same package files, is the same
-//! to the byte:
+//! \[EXTENSION\] The lock file, format 1 (RULES.md D262). It holds the
+//! exact set of packages resolved. So a set installed again from the same
+//! package files, on this server or another, is the same to the byte.
 //!
 //! ```text
 //! turborel-lock 1
@@ -13,8 +12,7 @@
 //!
 //! The digest is of the package file. A package installed by name keeps
 //! the range it was asked for, which a later install honours. Each
-//! license line is optional, so a package that declares none, or a lock
-//! written before licenses were kept, reads.
+//! license line is optional, so a package that declares none reads.
 
 use std::fmt::Write as _;
 
@@ -55,7 +53,8 @@ pub struct Locked {
     pub license_file: Option<String>,
 }
 
-/// A lock: the packages, in order.
+/// A lock. It holds the packages, which `put` keeps in order of their
+/// names.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Lock {
     /// The packages.
@@ -88,7 +87,8 @@ impl Lock {
         Ok(Lock { packages })
     }
 
-    /// Its text.
+    /// Its text. Writing to a `String` cannot fail, so each `writeln!`
+    /// result is dropped.
     pub fn write(&self) -> String {
         let mut text = format!("{HEADER} {FORMAT}\n");
         for p in &self.packages {
@@ -126,7 +126,7 @@ fn locked(line: &str) -> Result<Locked> {
     let mut next = || words.next().ok_or_else(bad);
     let (name, version, digest, how) = (next()?, next()?, next()?, next()?);
     let wanted = match how {
-        EXPLICIT => Some(Range::parse(next().unwrap_or("*"))?),
+        EXPLICIT => Some(Range::parse(next()?)?),
         DEPENDENCY => None,
         _ => return Err(bad()),
     };

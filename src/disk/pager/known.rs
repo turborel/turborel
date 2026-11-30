@@ -1,12 +1,12 @@
 //! \[DESIGN\] What the pager knows of each page's overflow (RULES.md D30),
-//! from the reads and writes it made since it was opened: so a write, or a
-//! free, need not read a page's old version to find the overflow pages it
-//! frees. A page it knows nothing of is read first, as a torn one must be:
-//! a failed write forgets its page.
+//! from the reads and writes it made since it was opened. A write, or a
+//! free, then need not read a page's old version to find the overflow
+//! pages it frees. A page it knows nothing of is read first, as a torn one
+//! must be, and a failed write forgets its page.
 //!
-//! A page known to have no overflow, as most are, takes a bit; one known to
-//! have some, its extents. The pages are spread over shards by number, so
-//! threads writing different pages seldom wait for each other.
+//! A page known to have no overflow, as most are, takes a bit. One known to
+//! have some takes its extents. The pages are spread over shards by
+//! number, so threads writing different pages seldom wait for each other.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -14,8 +14,8 @@ use std::sync::Mutex;
 use super::Extent;
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] Shards of the knowledge: more than the threads that write at
-/// once, so they seldom share one.
+/// \[DESIGN\] Shards of the knowledge. There are more than the threads that
+/// write at once, so they seldom share one.
 const SHARDS: u64 = 64;
 /// Bits of a word of a shard's bitmap.
 const WORD_BITS: u64 = 64;
@@ -48,8 +48,8 @@ impl Known {
         Known { shards: (0..SHARDS).map(|_| Mutex::default()).collect() }
     }
 
-    /// The overflow and directory pages page `id` is known to have, none
-    /// if it is known to have none; `None` if nothing is known of it.
+    /// The overflow and directory pages page `id` is known to have, empty
+    /// if it is known to have none, and `None` if nothing is known of it.
     pub(super) fn of(&self, id: u64) -> Option<Vec<Extent>> {
         let (shard, slot, word, mask) = place(id);
         let shard = lock_builtin(self.shards.get(shard)?);
@@ -59,7 +59,7 @@ impl Known {
         shard.plain.get(word).is_some_and(|w| w & mask != 0).then(Vec::new)
     }
 
-    /// Page `id` has `overflow`: its overflow and directory pages.
+    /// Page `id` has `overflow` as its overflow and directory pages.
     pub(super) fn set(&self, id: u64, overflow: &[Extent]) {
         let (shard, slot, word, mask) = place(id);
         let Some(shard) = self.shards.get(shard) else { return };
@@ -100,8 +100,8 @@ mod tests {
     use super::*;
     use crate::disk::pager::PageId;
 
-    /// Verifies: [DESIGN] RULES.md D30: a page is known as it was last
-    /// set, with overflow or without, until forgotten; others are unknown.
+    /// Verifies: [DESIGN] RULES.md D30. A page is known as it was last set,
+    /// with overflow or without, until forgotten. Others are unknown.
     #[test]
     fn pages_are_known_as_set() {
         let known = Known::new();

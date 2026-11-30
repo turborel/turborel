@@ -1,10 +1,10 @@
 //! \[EXTENSION\] A spill area made for an operator EXPLAIN ANALYZE counts
-//! (RULES.md D620): the area its provider made, its tables and runs each
-//! noted as made, the bytes of each record written to them noted, and a
-//! pass noted each time it reads back what it wrote after writing, so
-//! partitions written then each read are one pass, and each level of a
-//! merge is another. An area of a statement not analyzed is the provider's
-//! own, unwrapped (`WorkAreas::area`).
+//! (RULES.md D620). It wraps the area its provider made. Each table and
+//! run is noted as made, and so are the bytes of each record written to
+//! them. A pass is noted each time it reads back what it wrote after
+//! writing. So partitions written and then each read are one pass, and
+//! each level of a merge is another. An area of a statement not analyzed
+//! is the provider's own, unwrapped (`WorkAreas::area`).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,7 +27,7 @@ impl Noting {
         noted::add(Some(&self.notes), Noted::Spilled, bytes);
     }
 
-    /// Notes a read: a pass if it wrote since it last read.
+    /// Notes a read. It is a pass if it wrote since it last read.
     fn read(&self) {
         if self.writing.swap(false, Ordering::Relaxed) {
             self.notes.add(Noted::Passes, 1);
@@ -115,7 +115,7 @@ impl SpillRun for NotedRun {
     }
 }
 
-// Unit tests: what an area notes (RULES.md R-TEST-1).
+// Unit tests of what an area notes (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -123,9 +123,9 @@ mod tests {
     use crate::spill::Area;
     use crate::spill::testing::areas;
 
-    /// Verifies: [EXTENSION] RULES.md D620: an area made within an
+    /// Verifies: [EXTENSION] RULES.md D620. An area made within an
     /// operator's notes notes each table and run made, the bytes written to
-    /// them, and a pass each time it reads after writing; one made with no
+    /// them, and a pass each time it reads after writing. One made with no
     /// notes notes nothing.
     #[test]
     fn an_area_notes_what_it_spills_and_its_passes() {
@@ -136,7 +136,7 @@ mod tests {
         a.push(b"abc").unwrap();
         b.push(b"de").unwrap();
         assert_eq!(a.records().unwrap().count(), 1);
-        assert_eq!(b.into_records().unwrap().count(), 1, "read on: the same pass");
+        assert_eq!(b.into_records().unwrap().count(), 1, "read on, the same pass");
         let mut table = area.table().unwrap();
         table.insert(b"k", b"vv").unwrap();
         assert_eq!(table.get(b"k").unwrap().len(), 1);

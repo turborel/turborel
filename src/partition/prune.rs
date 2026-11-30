@@ -1,5 +1,5 @@
 //! \[EXTENSION\] What a read's conjuncts say of a partition key's parts
-//! (RULES.md D156): each part a column of the table, restricted by the
+//! (RULES.md D156). Each part is a column of the table, restricted by the
 //! conjuncts that compare it with a constant, test it for null, list its
 //! values with IN, or OR such tests of it together. A `?` not yet filled
 //! restricts nothing, so a plan a prepared statement keeps reads every
@@ -8,14 +8,14 @@
 
 use std::cmp::Ordering;
 
-use super::Restriction;
+use super::{Restriction, meets};
 use crate::logical::{Cond, Expr};
 use crate::value::{CompOp, DataType, Value, assign, compare};
 
 /// What `conds` say of each part of a key whose parts are the columns
-/// `parts` (none of an expression part), of `types`: one restriction per
-/// part, none where nothing restricts it, an empty `Equal` where the
-/// conjuncts contradict each other.
+/// `parts` (none of an expression part), of `types`. There is one
+/// restriction per part, none where nothing restricts it, and an empty
+/// `Equal` where the conjuncts contradict each other.
 pub(crate) fn restrictions(conds: &[Cond], parts: &[Option<usize>], types: &[DataType]) -> Vec<Option<Restriction>> {
     parts
         .iter()
@@ -49,8 +49,8 @@ fn of_cond(cond: &Cond, column: usize, data_type: &DataType) -> Option<Restricti
     }
 }
 
-/// What a comparison says of the column `column`: of the column with a
-/// constant, either way round.
+/// What a comparison says of the column `column`, as one of the column with
+/// a constant, either way round.
 fn compared((a, op, b): (&Expr, CompOp, &Expr), column: usize, data_type: &DataType) -> Option<Restriction> {
     let (op, value) = if let (Expr::Column(c), Expr::Const(v)) = (a, b) {
         (*c == column).then_some((op, v))?
@@ -71,8 +71,8 @@ fn compared((a, op, b): (&Expr, CompOp, &Expr), column: usize, data_type: &DataT
     }
 }
 
-/// `v` as a value of the key part's type `data_type`: none of the null
-/// value, or of one that is not assigned exactly so.
+/// `v` as a value of the key part's type `data_type`. It is none of the
+/// null value, or of one that is not assigned exactly so.
 fn typed(v: &Value, data_type: &DataType) -> Option<Value> {
     if v.is_null() {
         return None;
@@ -91,7 +91,8 @@ fn narrowed(a: Option<Restriction>, b: Option<Restriction>) -> Option<Restrictio
         (Restriction::Null, Restriction::Null) => Restriction::Null,
         (Restriction::Null, _) | (_, Restriction::Null) => Restriction::Equal(Vec::new()),
         (Restriction::Equal(values), other) | (other, Restriction::Equal(values)) => {
-            Restriction::Equal(values.into_iter().filter(|v| within(v, &other)).collect())
+            // Each value of a list is typed, so not null (`typed`).
+            Restriction::Equal(values.into_iter().filter(|v| meets(v, Some(&other))).collect())
         }
         (Restriction::Range { low, high }, Restriction::Range { low: low2, high: high2 }) => {
             Restriction::Range { low: tighter(low, low2, Ordering::Greater), high: tighter(high, high2, Ordering::Less) }
@@ -99,34 +100,16 @@ fn narrowed(a: Option<Restriction>, b: Option<Restriction>) -> Option<Restrictio
     })
 }
 
-/// What `a` or `b` says of one part: the values of both lists, else
-/// nothing.
+/// What `a` or `b` says of one part, which is the values of both lists,
+/// else nothing.
 fn either(a: Restriction, b: Restriction) -> Option<Restriction> {
     let (Restriction::Equal(mut values), Restriction::Equal(more)) = (a, b) else { return None };
     values.extend(more);
     Some(Restriction::Equal(values))
 }
 
-/// Whether `v` meets `r`.
-fn within(v: &Value, r: &Restriction) -> bool {
-    match r {
-        Restriction::Equal(values) => values.iter().any(|w| compare(v, w) == Some(Ordering::Equal)),
-        Restriction::Null => false,
-        Restriction::Range { low, high } => {
-            let above = low.as_ref().is_none_or(|(l, inclusive)| meets(compare(v, l), Ordering::Greater, *inclusive));
-            let below = high.as_ref().is_none_or(|(h, inclusive)| meets(compare(v, h), Ordering::Less, *inclusive));
-            above && below
-        }
-    }
-}
-
-/// Whether a comparison's result is `wanted`, or equal if `inclusive`.
-fn meets(found: Option<Ordering>, wanted: Ordering, inclusive: bool) -> bool {
-    found == Some(wanted) || inclusive && found == Some(Ordering::Equal)
-}
-
-/// Of two ends, the one further `toward` the other end: the greater of two
-/// lower ends, the less of two upper.
+/// Of two ends, the one further `toward` the other end, which is the
+/// greater of two lower ends, or the less of two upper.
 fn tighter(a: Option<(Value, bool)>, b: Option<(Value, bool)>, toward: Ordering) -> Option<(Value, bool)> {
     let (a, b) = match (a, b) {
         (Some(a), Some(b)) => (a, b),
@@ -139,6 +122,6 @@ fn tighter(a: Option<(Value, bool)>, b: Option<(Value, bool)>, toward: Ordering)
     Some(if order == Some(toward) { a } else { b })
 }
 
-// Unit tests: what conjuncts say of a key part (RULES.md R-TEST-1).
+// Unit tests of what conjuncts say of a key part (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

@@ -1,31 +1,32 @@
-//! \[DESIGN\] What transactions write to the database's log (RULES.md D25):
-//! each row change as it is made, with its images; a statement's changes,
-//! when it fails, marked undone; and the transaction's end. A transaction
-//! commits when its commit record is durable: `sync` of it returns.
-//! Definitions changed outside the transactions of sessions (settings,
-//! users, schemas, indexes) are logged and synced before they are
-//! published.
+//! \[DESIGN\] What transactions write to the database's log (RULES.md D25).
+//! Each row change is written as it is made, with its images. A failed
+//! statement's changes are marked undone. The transaction's end is written
+//! too. A transaction commits when its commit record is durable, as `sync`
+//! of it returns. Definitions changed outside the transactions of sessions
+//! (settings, users, schemas, indexes) are logged and synced before they
+//! are published.
 //!
-//! \[DESIGN\] A failed sync of the log stops the database's changes (RULES.md
-//! D25): what the log held may be lost, and a later sync may succeed
-//! without it, as some systems forget a failed write once they report it;
-//! so from the first, nothing that writes the log is accepted: a row change,
-//! the commit of a transaction that wrote, a definition, a checkpoint,
-//! whose image would claim what is not durable. Reads, rollbacks and the
-//! commits of transactions that wrote nothing go on. The transaction whose
-//! commit record's sync failed is in doubt, its session told (SQLCODE
-//! -922). It never becomes durable, so no snapshot counts it (RULES.md
-//! D441). Opening the database again recovers it from what its log holds,
-//! committing it if its commit record is there.
+//! \[DESIGN\] A failed sync of the log stops the database's changes
+//! (RULES.md D25). What the log held may be lost, and a later sync may
+//! succeed without it, as some systems forget a failed write once they
+//! report it. So from the first failure nothing that writes the log is
+//! accepted. That covers a row change, the commit of a transaction that
+//! wrote, a definition, and a checkpoint, whose image would claim what is
+//! not durable. Reads, rollbacks and the commits of transactions that wrote
+//! nothing go on. The transaction whose commit record's sync failed is in
+//! doubt, and its session is told (SQLCODE -922). It never becomes durable,
+//! so no snapshot counts it (RULES.md D441). Opening the database again
+//! recovers it from what its log holds, and commits it if its commit
+//! record is there.
 //!
 //! \[DESIGN\] A commit that does not wait for the log (LOG.COMMIT_SYNC OFF)
 //! is noted unsynced, with its log and position, until a sync of that log
-//! through it: the log's sync job (`db/log_sync.rs`) syncs it within
+//! through it. The log's sync job (`db/log_sync.rs`) syncs it within
 //! LOG.SYNC_AFTER_MS, unless another sync does first (RULES.md D25).
 //!
-//! The in-memory undo log stays: it undoes statements and transactions, and
-//! the index entries the log does not hold. The log's before-images are for
-//! recovery's undo (RULES.md D25).
+//! The in-memory undo log stays. It undoes statements and transactions,
+//! and the index entries the log does not hold. The log's before-images
+//! are for recovery's undo (RULES.md D25).
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -43,24 +44,25 @@ use crate::storage::RowId;
 use crate::sync::lock_builtin;
 
 /// \[DESIGN\] What holds a database's changes as it stands in a group of
-/// replicas (RULES.md D57, `db/standby.rs`): a row change, the commit of a
+/// replicas (RULES.md D57, `db/standby.rs`). A row change, the commit of a
 /// transaction that wrote, a definition or a checkpoint is refused, as a
-/// failed sync refuses them; reads and rollbacks go on.
+/// failed sync refuses them. Reads and rollbacks go on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Held {
     /// It follows a log another replica writes, until it is promoted.
     Following,
-    /// It served as primary and was deposed: until it is opened again.
+    /// It served as primary and was deposed, until it is opened again.
     Deposed,
-    /// \[EXTENSION\] Its replica was removed from the group (RULES.md D57,
-    /// reconfiguration): it serves nothing, reads neither, until the
-    /// operator stops it.
+    /// \[EXTENSION\] Its replica was removed from the group by
+    /// reconfiguration (RULES.md D57). It serves nothing, not even reads,
+    /// until the operator stops it.
     Retired,
 }
 
 impl Held {
-    /// The error a change is refused with: SQLCODE -917, as a change is in
-    /// a READ ONLY transaction [ISO/IEC 9075:1992 §13.6-§13.10 GR1].
+    /// The error a change is refused with. It is SQLCODE -917, as for a
+    /// change in a READ ONLY transaction [ISO/IEC 9075:1992 §13.6-§13.10
+    /// GR1].
     pub(crate) fn refusal(self) -> SqlError {
         let why = match self {
             Held::Following => "the database follows a log another replica writes, so it takes changes only once it is promoted",
@@ -72,15 +74,15 @@ impl Held {
 }
 
 impl Transactions {
-    /// Whether the database takes changes: not once it was stopped, by a
-    /// sync of its log that failed, an abort record that could not be
-    /// appended or a transaction that could not be ended (`stop_changes`),
-    /// nor while it is held (`Held`).
+    /// Whether the database takes changes. It does not once it was stopped
+    /// by a sync of its log that failed, an abort record that could not be
+    /// appended, or a transaction that could not be ended (`stop_changes`).
+    /// Nor does it while it is held (`Held`).
     ///
     /// # Errors
     ///
-    /// SQLCODE -915 naming the failure, once one did; -917 while it is
-    /// held.
+    /// SQLCODE -915 naming the failure, once one did. SQLCODE -917 while it
+    /// is held.
     pub(crate) fn taking_changes(&self) -> Result<()> {
         if self.stopping.load(Ordering::Acquire) {
             let cause = lock_builtin(&self.stopped).as_ref().map_or_else(String::new, SqlError::described);
@@ -95,13 +97,13 @@ impl Transactions {
         lock_builtin(&self.held).map_or(Ok(()), |held| Err(held.refusal()))
     }
 
-    /// \[DESIGN\] Stops the database taking changes, for `e`: a sync of
-    /// its log that failed, after which a sync tried again may succeed
-    /// without what the failed one lost, an abort record that could not
-    /// be appended (RULES.md D25, D1258), or a transaction dropped before
-    /// its end that could not be rolled back (RULES.md D1259). The first
-    /// failure is the one kept, and no commit is durable from then on
-    /// (RULES.md D441).
+    /// \[DESIGN\] Stops the database taking changes, for `e`. That is a
+    /// sync of its log that failed, after which a sync tried again may
+    /// succeed without what the failed one lost. Or it is an abort record
+    /// that could not be appended (RULES.md D25, D1258), or a transaction
+    /// dropped before its end that could not be rolled back (RULES.md
+    /// D1259). The first failure is the one kept, and no commit is durable
+    /// from then on (RULES.md D441).
     pub(super) fn stop_changes(&self, e: &SqlError) {
         lock_builtin(&self.stopped).get_or_insert_with(|| e.clone());
         self.stopping.store(true, Ordering::Release);
@@ -122,39 +124,37 @@ impl Transactions {
         self.holding.store(held.is_some(), Ordering::Release);
     }
 
-    /// Syncs `log` through `lsn`, once the database takes changes; a
-    /// failure stops it taking them.
+    /// Syncs `log` through `lsn`, if the database takes changes. A failure
+    /// stops it taking them.
     ///
     /// # Errors
     ///
-    /// As `taking_changes`; the log's.
+    /// As `taking_changes`, and the log's.
     pub(crate) fn sync(&self, log: &dyn Log, lsn: Lsn) -> Result<()> {
         self.sync_reaching(log, lsn).map(|_| ())
     }
 
-    /// As `sync`: the position before which every record of `log` is now
-    /// durable, past `lsn` (`Log::sync_reached`).
+    /// As `sync`, and returns the position before which every record of
+    /// `log` is now durable, past `lsn` (`Log::sync_reached`).
     ///
     /// # Errors
     ///
     /// As `sync`.
     pub(super) fn sync_reaching(&self, log: &dyn Log, lsn: Lsn) -> Result<Lsn> {
         self.taking_changes()?;
-        let reached = log
-            .sync_reached(lsn)
-            .inspect_err(|e| self.stop_changes(&SqlError::new(e.code, format!("a sync of the log failed: {}", e.msg))))?;
+        let reached = log.sync_reached(lsn).inspect_err(|e| self.stop_changes(&sync_failed(e)))?;
         // Every record before `reached` is durable, the unsynced commits
         // among them too (RULES.md D410).
         self.synced(log, reached.max(lsn));
-        // The record at `lsn` is, whatever a log claims.
+        // The record at `lsn` is durable, whatever a log claims.
         Ok(reached.max(Lsn(lsn.0.saturating_add(1))))
     }
 
-    /// Notes the commit record at `lsn` of `log` written, not synced: the
-    /// unsynced commits noted are then through it. A commit record follows
-    /// a change of its transaction, so its position is never 0. A log set
-    /// in place of the one noted (`Database::set_log`) takes its place:
-    /// the other is synced only as its host syncs it.
+    /// Notes the commit record at `lsn` of `log` written and not synced.
+    /// The unsynced commits noted then reach through it. A commit record
+    /// follows a change of its transaction, so its position is never 0. A
+    /// log set in place of the one noted (`Database::set_log`) takes its
+    /// place, and the other is synced only as its host syncs it.
     fn note_unsynced(&self, log: &Arc<dyn Log>, lsn: Lsn) {
         let mut unsynced = lock_builtin(&self.unsynced);
         if let Some(noted) = unsynced.as_mut().filter(|u| same_log(&u.log, &**log)) {
@@ -165,7 +165,7 @@ impl Transactions {
     }
 
     /// Forgets the unsynced commits a sync of `log` through `lsn` made
-    /// durable: all, or none.
+    /// durable. It forgets all or none.
     fn synced(&self, log: &dyn Log, lsn: Lsn) {
         let mut unsynced = lock_builtin(&self.unsynced);
         if unsynced.as_ref().is_some_and(|u| same_log(&u.log, log) && u.through <= lsn) {
@@ -173,8 +173,8 @@ impl Transactions {
         }
     }
 
-    /// Whether the log's sync job is to be asked for: commits wait
-    /// unsynced, and it was not asked for them yet; it is then noted asked.
+    /// Whether the log's sync job is to be asked for. It is if commits wait
+    /// unsynced and it was not asked for them yet. It is then noted asked.
     pub(crate) fn ask_sync(&self) -> bool {
         lock_builtin(&self.unsynced).as_mut().is_some_and(|u| !std::mem::replace(&mut u.asked, true))
     }
@@ -185,9 +185,9 @@ impl Transactions {
         lock_builtin(&self.unsynced).as_ref().is_some_and(|u| u.log.buffers())
     }
 
-    /// \[DESIGN\] The log of the unsynced commits, to be asked to write
-    /// the records it holds in memory (RULES.md D921): they stay noted
-    /// unsynced, and a commit written from now asks for the job again.
+    /// \[DESIGN\] The log of the unsynced commits, to be asked to write the
+    /// records it holds in memory (RULES.md D921). They stay noted unsynced,
+    /// and a commit written from now asks for the job again.
     pub(crate) fn unwritten(&self) -> Option<Arc<dyn Log>> {
         lock_builtin(&self.unsynced).as_mut().map(|u| {
             u.asked = false;
@@ -195,8 +195,9 @@ impl Transactions {
         })
     }
 
-    /// The log of the unsynced commits, and the last one's position, no
-    /// longer noted: to be synced. A commit written after is noted anew.
+    /// The log of the unsynced commits and the last one's position, to be
+    /// synced. They are no longer noted, and a commit written after is
+    /// noted anew.
     pub(crate) fn take_unsynced(&self) -> Option<(Arc<dyn Log>, Lsn)> {
         lock_builtin(&self.unsynced).take().map(|u| (u.log, u.through))
     }
@@ -212,11 +213,20 @@ impl Transactions {
     }
 }
 
-/// \[DESIGN\] Commits written to a log and not yet synced: the log, the
-/// last one's position, and whether the log's sync job was asked for them.
+/// \[DESIGN\] The failure kept as `e`, a sync of the log, stops the
+/// database's changes (RULES.md D441).
+fn sync_failed(e: &SqlError) -> SqlError {
+    let why = format!("[DESIGN] a sync of the log failed, so the database takes no change until it is opened again: {}", e.described());
+    SqlError::new(e.code, why)
+}
+
+/// \[DESIGN\] Commits written to a log and not yet synced.
 pub(crate) struct Unsynced {
+    /// The log.
     log: Arc<dyn Log>,
+    /// The position of the last commit record.
     through: Lsn,
+    /// Whether the log's sync job was asked for them.
     asked: bool,
 }
 
@@ -227,22 +237,26 @@ fn same_log(a: &Arc<dyn Log>, b: &dyn Log) -> bool {
 
 impl Txn {
     /// Holds `change`, made by this transaction, for its log, if it has
-    /// one: written with its commit record, or before, as `txn/pending.rs`
-    /// says.
+    /// one. It is written with its commit record, or before, as
+    /// `txn/pending.rs` says.
     ///
     /// # Errors
     ///
-    /// SQLCODE -915 once a sync of the log failed; the log's, if it cannot
-    /// append the records held; the statement then fails, and is undone.
+    /// SQLCODE -915 once a sync of the log failed. The log's, if it cannot
+    /// append the records held. The statement then fails and is undone.
     /// SQLCODE -900 if a row the change carries is past what a record holds
     /// (`Record::sized`).
     pub(crate) fn log_change(&self, change: Change) -> Result<()> {
         self.log_sealed(change, None)
     }
 
-    /// As `log_change`, the record sealed through `seal`'s pipeline, of its
-    /// row, if given (`log/sealed.rs`): a row change of a table with
-    /// encodings.
+    /// As `log_change`, with the record sealed through `seal`'s pipeline for
+    /// its row, if given (`log/sealed.rs`). That is for a row change of a
+    /// table with encodings.
+    ///
+    /// # Errors
+    ///
+    /// As `log_change`, and the seal's.
     pub(crate) fn log_sealed(&self, change: Change, seal: Option<(&Pipeline, RowId)>) -> Result<()> {
         let Some(log) = &self.origin.log else { return Ok(()) };
         self.origin.shared.taking_changes()?;
@@ -255,10 +269,10 @@ impl Txn {
     }
 
     /// \[EXTENSION\] Holds `bytes`, the record of `changes` row changes as
-    /// `Record::encode` gives it, for its log, if it has one: one made from
-    /// rows as they are held (`record::insert_rows_record`, RULES.md D530).
-    /// Each change counts toward the next checkpoint, the record's first
-    /// once it is written and the rest now.
+    /// `Record::encode` gives it, for its log, if it has one. The record is
+    /// made from rows as they are held (`record::insert_rows_record`,
+    /// RULES.md D530). Each change counts toward the next checkpoint, the
+    /// record's first once it is written and the rest now.
     ///
     /// # Errors
     ///
@@ -268,10 +282,10 @@ impl Txn {
     }
 
     /// \[DESIGN\] (RULES.md D882) As `log_encoded`, of the record `write`
-    /// appends to the buffer its records are held in, so a row change is
-    /// encoded where it is kept, with no vector of its own. `write` is
-    /// not called if it has no log; it appends one record, as
-    /// `Record::encode` gives it, and nothing else.
+    /// appends to the buffer its records are held in. So a row change is
+    /// encoded where it is kept, with no vector of its own. `write` is not
+    /// called if it has no log. It appends one record, as `Record::encode`
+    /// gives it, and nothing else.
     ///
     /// # Errors
     ///
@@ -284,8 +298,9 @@ impl Txn {
         Ok(())
     }
 
-    /// Leaves the transaction able only to roll back, `why`: its definitions
-    /// changed in a way a statement's undoing does not take back.
+    /// Leaves the transaction able only to roll back, for the reason `why`.
+    /// Its definitions changed in a way a statement's undoing does not take
+    /// back.
     pub(crate) fn doom(&self, why: &'static str) {
         lock_builtin(&self.state).doomed.get_or_insert(why);
     }
@@ -298,11 +313,12 @@ impl Txn {
         self.undone_from(from, "a statement's changes were undone but could not be logged as undone");
     }
 
-    /// Drops the records held from `from`, a place undone to, and holds
-    /// the record that cancels those from it already written, if any: so a
+    /// Drops the records held from `from`, a place undone to. It holds the
+    /// record that cancels those from it already written, if any. So a
     /// place whose records were all held leaves none (`txn/pending.rs`). If
-    /// that cannot be, the log would show changes that were cancelled as
-    /// made, so the transaction can then only roll back, `why`.
+    /// that cannot be done, the log would show changes that were cancelled
+    /// as made. So the transaction can then only roll back, for the reason
+    /// `why`.
     pub(super) fn undone_from(&self, from: Option<LogPos>, why: &'static str) {
         let (Some(log), Some(from)) = (&self.origin.log, from) else { return };
         let held = match self.drop_held_from(from) {
@@ -315,27 +331,28 @@ impl Txn {
         }
     }
 
-    /// Whether its commit waits for its commit record to be synced: as its
-    /// session's LOG.COMMIT_SYNC says as it commits.
+    /// Sets whether its commit waits for its commit record to be synced, as
+    /// its session's LOG.COMMIT_SYNC says as it commits.
     pub(crate) fn set_sync_commit(&self, sync: bool) {
         self.sync_commit.store(sync, Ordering::Relaxed);
     }
 
     /// Writes the commit record, at commit timestamp `at`, if the
-    /// transaction logged a change: its position, to sync once its locks
-    /// are released (`sync_commit`), or none to sync. Unless its session's
-    /// LOG.COMMIT_SYNC is OFF (`set_sync_commit`): then the record is noted
-    /// unsynced, and synced by the log's next sync, of a later commit, a
-    /// definition, a checkpoint or the log's sync job, each of which syncs
-    /// every record before its own; until then a failure of the system
-    /// loses it, and recovery undoes the transaction, as every one
-    /// committed after it whose record is lost with it. The commit record's
-    /// position is the order of commits (RULES.md D25).
+    /// transaction logged a change. It returns the record's position, to
+    /// sync once its locks are released (`sync_commit`), or none to sync.
+    /// If its session's LOG.COMMIT_SYNC is OFF (`set_sync_commit`), the
+    /// record is noted unsynced instead and none is returned. The log's next
+    /// sync then syncs it, of a later commit, a definition, a checkpoint or
+    /// the log's sync job, since each syncs every record before its own.
+    /// Until then a failure of the system loses it. Recovery then undoes the
+    /// transaction, and every one committed after it whose record is lost
+    /// with it. The commit record's position is the order of commits
+    /// (RULES.md D25).
     ///
     /// # Errors
     ///
-    /// SQLCODE -913 if the transaction must roll back instead: the commit
-    /// record could not be written.
+    /// SQLCODE -913 if the commit record could not be written, so the
+    /// transaction must roll back instead.
     pub(super) fn append_commit(&self, at: Timestamp, wall: i64) -> Result<Option<Lsn>> {
         let logged = self.state()?.logged;
         let Some(log) = self.origin.log.as_ref().filter(|_| logged) else { return Ok(None) };
@@ -343,10 +360,10 @@ impl Txn {
             |why: String| SqlError::new(Code::CommitFailed, format!("[X3.135-1986 §8.2] {why}, so the transaction was rolled back"));
         self.origin.shared.taking_changes().map_err(|e| refused(e.described()))?;
         let record = Record { tx: self.id, change: Change::Commit { at, wall } };
-        // [DESIGN] RULES.md D470: its held records and the commit record, one write.
+        // [DESIGN] RULES.md D470. Its held records and the commit record go in one write.
         let lsn =
             self.write_with(log, &record).map_err(|e| refused(format!("the commit record could not be written: {}", e.described())))?;
-        // [DESIGN] RULES.md D194: its position, for the client's read-after.
+        // [DESIGN] RULES.md D194. Its position is told for the client's read-after.
         self.stop.served().committed_at(lsn.0);
         if !self.sync_commit.load(Ordering::Relaxed) {
             self.origin.shared.note_unsynced(log, lsn);
@@ -357,18 +374,18 @@ impl Txn {
 
     /// Syncs the commit record `append_commit` wrote at `lsn`, of the
     /// commit at `at`, with the commits waiting for a sync beside it
-    /// (`group.rs`): the moment the transaction commits, when it is marked
-    /// durable (RULES.md D25, D441).
+    /// (`group.rs`). That is the moment the transaction commits, when it is
+    /// marked durable (RULES.md D25, D441).
     ///
     /// # Errors
     ///
-    /// SQLCODE -922 if the sync failed: the transaction is then in doubt.
+    /// SQLCODE -922 if the sync failed, so the transaction is in doubt.
     pub(super) fn sync_commit(&self, lsn: Lsn, at: Timestamp) -> Result<()> {
         let Some(log) = self.origin.log.as_ref() else {
             self.origin.shared.clock.end_syncs(std::iter::once(at));
             return Ok(());
         };
-        // [DESIGN] RULES.md D520: shown waiting for I/O while it syncs.
+        // [DESIGN] RULES.md D520. It is shown waiting for I/O while it syncs.
         self.stop.activity().waits_for_io();
         let synced = self.origin.shared.sync_in_group(log, lsn, at);
         self.stop.activity().woke();
@@ -391,19 +408,16 @@ impl Txn {
     /// RULES.md D1250).
     ///
     /// The abort record is not synced. The sync of any later commit makes
-    /// it durable first, being before it in the log, and a crash that
-    /// loses it loses every commit after it, so recovery, which undoes a
-    /// transaction with no end record, undoes this one before anything
-    /// was committed over its rows. An append that fails is another
-    /// matter. The transaction's records then stand in the log with no
-    /// end, and a log that takes records again would let later commits
-    /// follow them, which recovery would put its rows back over. So the
-    /// database then takes no change until it is opened again and
-    /// recovered (`Transactions::stop_changes`, RULES.md D1258).
+    /// it durable first, being before it in the log. A crash that loses it
+    /// loses every commit after it. So recovery, which undoes a transaction
+    /// with no end record, undoes this one before anything was committed
+    /// over its rows. A failed append stops the database's changes until it
+    /// is opened again and recovered (`Transactions::stop_changes`, RULES.md
+    /// D1258).
     ///
-    /// Not written while the database is held (`Held`): a deposed
-    /// database's log is its replica's, which may serve again, in a later
-    /// view, for the database opened again (RULES.md D57), and the primary
+    /// It is not written while the database is held (`Held`). A deposed
+    /// database's log is its replica's, which may serve again in a later
+    /// view for the database opened again (RULES.md D57). The primary
     /// promoted there aborts each transaction its log leaves open.
     pub(super) fn log_abort(&self) {
         self.drop_held();
@@ -423,15 +437,15 @@ impl Txn {
 }
 
 impl State {
-    /// Records `change`, a change of definitions made outside any
-    /// transaction, or by `tx`, a transaction of its own (an index's,
-    /// `db/indexes.rs`), among the definitions, and writes it to the log,
-    /// and syncs it: called before the change is published, so a
-    /// definition the log does not hold never is.
+    /// Writes `change` to the log and syncs it. It is a change of
+    /// definitions made outside any transaction, or by `tx`, a transaction
+    /// of its own, as an index's is (`db/indexes.rs`). It is called before
+    /// the change is published, so a definition the log does not hold is
+    /// never published.
     ///
     /// # Errors
     ///
-    /// SQLCODE -915 once a sync of the log failed; the log's, if it cannot
+    /// SQLCODE -915 once a sync of the log failed. The log's, if it cannot
     /// append or sync the record.
     pub(crate) fn log_definition(&mut self, tx: Option<&Txn>, change: Change) -> Result<()> {
         let Some(log) = &self.log else { return Ok(()) };
@@ -454,14 +468,20 @@ impl Txn {
 }
 
 impl State {
-    /// Before a write to `table`, whose engine's data survives a crash as
-    /// `persistence` says: what the `Strict` policy refuses (RULES.md D25).
-    /// A `Forced` engine's writes need a durable log, to undo a transaction
-    /// a crash interrupted; a `None` engine's writes are refused when the log
-    /// is durable, since its data could not be; and a transaction writing an
-    /// `External` engine's table writes no other, since the database cannot
-    /// commit both atomically. A temporary table's instance keeps nothing
-    /// across a crash, as it should [ISO/IEC 9075:1992 §4.9].
+    /// Refuses, before a write to `table`, what the `Strict` policy refuses
+    /// (RULES.md D25). The table's engine's data survives a crash as
+    /// `persistence` says. A `Forced` engine's writes need a durable log, to
+    /// undo a transaction a crash interrupted. A `None` engine's writes are
+    /// refused when the log is durable, since its data could not be. A
+    /// transaction writing an `External` engine's table writes no other,
+    /// since the database cannot commit both atomically. A temporary table's
+    /// instance keeps nothing across a crash, as it should [ISO/IEC
+    /// 9075:1992 §4.9].
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -912 if the policy refuses the write. SQLCODE -910 if its
+    /// state's lock is poisoned.
     pub(super) fn check_persistence(&self, tx: &Txn, table: &QualifiedName, persistence: Persistence) -> Result<()> {
         if self.catalog.table(table).is_some_and(|t| t.temporary.is_some()) {
             return Ok(());
@@ -493,8 +513,9 @@ impl State {
         Ok(())
     }
 
-    /// Whether changes to a table of an engine of `persistence` are logged:
-    /// those the database recovers, redoing or undoing them.
+    /// Whether changes to a table of an engine of `persistence` are logged.
+    /// They are for the engines the database recovers by redoing or
+    /// undoing them.
     pub(crate) fn logs_changes(persistence: Persistence) -> bool {
         matches!(persistence, Persistence::Logged | Persistence::Forced)
     }

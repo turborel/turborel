@@ -1,12 +1,11 @@
 //! \[DESIGN\] Rows read a batch at a time (`TableStorage::scan_batches`,
-//! RULES.md D31): each column asked for a vector of its values, all of one
-//! length, so work over many rows needs no row made for each. A column's
-//! vector is of values, or, of an exact number a store keeps as an
-//! integer, of those integers, its nulls beside them; or, of an
-//! approximate number, of those numbers; or, of a character string a store
-//! keeps as written, of its bytes, one buffer of them all and where each
-//! ends: work that reads them as integers or as text reads no value made;
-//! any other reads them as values, made the first time it asks.
+//! RULES.md D31, D354). Each column asked for is a vector of its values, all
+//! of one length, so work over many rows needs no row made for each.
+//! A vector holds values, or the form a store keeps them in (`Column`), with
+//! the nulls beside them as a bitmap. Exact numbers are integers, approximate
+//! numbers are `f64`s, and texts lie in one buffer with where each ends.
+//! Work that reads that form reads no value made. Any other work reads them
+//! as values, made the first time it asks.
 
 pub mod bound;
 mod coded;
@@ -35,13 +34,13 @@ use crate::error::Result;
 use crate::txn::TxId;
 use crate::value::{Datetime, Decimal, Value};
 
-/// \[DESIGN\] The most rows of a batch: a vector, 2048.
+/// \[DESIGN\] The most rows of a batch, which is the length of a vector.
 pub const BATCH_ROWS: usize = 2048;
 
 /// \[DESIGN\] The rows of the first batch of a scan whose rows are made
-/// one by one, each next batch twice the last's up to `BATCH_ROWS`
-/// (`Ramp`): a cursor that fetches a row or two reads few more, a scan
-/// read whole full batches soon.
+/// one by one. Each next batch is twice the last, up to `BATCH_ROWS`
+/// (`Ramp`). So a cursor that fetches a row or two reads few more, and a
+/// scan read whole soon reads full batches.
 pub const FIRST_BATCH_ROWS: usize = 16;
 
 /// \[DESIGN\] How many rows each batch of a scan holds, from
@@ -56,7 +55,7 @@ impl Default for Ramp {
 }
 
 impl Ramp {
-    /// Every batch of `BATCH_ROWS` rows: of a morsel, read whole.
+    /// Every batch of `BATCH_ROWS` rows, as of a morsel, which is read whole.
     pub fn whole() -> Ramp {
         Ramp(BATCH_ROWS)
     }
@@ -69,8 +68,8 @@ impl Ramp {
     }
 }
 
-/// \[DESIGN\] Rows of a scan, by column: the values of each column asked
-/// for, in the order asked, a vector of `rows` of them.
+/// \[DESIGN\] Rows of a scan, by column. It holds the values of each column
+/// asked for, in the order asked, a vector of `rows` of them.
 #[derive(Debug, Default)]
 pub struct Batch {
     /// Each column's values.
@@ -95,16 +94,16 @@ pub enum Column {
     Datetimes(Datetimes),
     /// [ISO/IEC 9075-2:2023 §4.6] Truth values, a bit each.
     Bools(Bools),
-    /// Nulls, as many as it says, none held: as of a column a projection
-    /// names that its input does not read.
+    /// Nulls, as many as it says, none held. A column a projection names
+    /// that its input does not read is so.
     Nulls(Nulls),
     /// A column store's frozen values not yet decoded (RULES.md D361),
     /// decoded as an operator reads them (`Batch::resolve`).
     Late(Late),
 }
 
-/// \[DESIGN\] A vector of nulls, none held: its values made only if they
-/// are asked for as values.
+/// \[DESIGN\] A vector of nulls, none held. Its values are made only if
+/// they are asked for as values.
 #[derive(Debug, Clone, Default)]
 pub struct Nulls {
     /// How many.
@@ -124,32 +123,32 @@ impl Nulls {
     }
 }
 
-/// \[DESIGN\] Character strings as read, of a VARCHAR column as written, of
-/// a CHARACTER one padded to its length, as its values are and as LIKE
-/// sees them: their text in one buffer, and where each ends in it; or, of
-/// a store's run that shares entries, each row's entry (`Coded`), so a
-/// condition is judged once of each entry, not of each row.
+/// \[DESIGN\] Character strings as read. A VARCHAR column's are as written,
+/// and a CHARACTER one's padded to its length, as its values are and as LIKE
+/// sees them. Their text lies in one buffer, with where each ends in it. Of
+/// a store's run that shares entries, each row holds its entry instead
+/// (`Coded`), so a condition is judged once of each entry, not of each row.
 #[derive(Debug, Clone, Default)]
 pub struct Texts {
-    /// Every row's text, one after another, a null's empty.
+    /// Every row's text, one after another. A null's is empty.
     pub text: String,
     /// Where each row's text ends in `text`.
     pub ends: Vec<usize>,
     /// Which rows are null, if any is.
     pub nulls: Option<Mask>,
-    /// Of a store's entries, each row's entry, and the entries, if the
-    /// rows are so: `text` and `ends` are then empty.
+    /// Each row's entry, and the entries, if the rows are a store's
+    /// entries. `text` and `ends` are then empty.
     pub coded: Option<Box<Coded>>,
     /// The values, made the first time they are asked for.
     made: OnceLock<Vec<Value>>,
 }
 
-/// \[DESIGN\] (RULES.md D1316) Character strings as a store's entries: of
-/// each row, its entry's place among `entries`, each dictionary's and the
-/// rows of chunks that share none, one after another.
+/// \[DESIGN\] (RULES.md D1316) Character strings as a store's entries. Each
+/// row holds its entry's place among `entries`. The entries are each
+/// dictionary's, and the rows of chunks that share none, one after another.
 #[derive(Debug, Clone, Default)]
 pub struct Coded {
-    /// Each row's entry, a null's 0.
+    /// Each row's entry. A null's is 0.
     pub codes: Vec<u32>,
     /// The entries, shared by every batch gathered of them.
     pub entries: Arc<Texts>,
@@ -172,7 +171,7 @@ impl Texts {
         self.nulls.as_ref().is_some_and(|nulls| nulls.get(n))
     }
 
-    /// Row `n`'s text, none if it is null or past the end.
+    /// Row `n`'s text. None if it is null or past the end.
     pub fn get(&self, n: usize) -> Option<&str> {
         if self.is_null(n) {
             return None;
@@ -207,8 +206,8 @@ impl Texts {
 }
 
 /// \[DESIGN\] Exact numbers of one scale, each its units at that scale
-/// [X3.135-1986 §4.2.2]: a column of an exact numeric type, as a store
-/// keeps it.
+/// [X3.135-1986 §4.2.2]. It is a column of an exact numeric type, as a
+/// store keeps it.
 #[derive(Debug, Clone)]
 pub struct Ints {
     /// Each row's units. A null's has no meaning, as a store gives there
@@ -232,10 +231,11 @@ impl Ints {
         Ints { units, scale, nulls, runs: None, made: OnceLock::new() }
     }
 
-    /// \[DESIGN\] (RULES.md D31) These, known to be runs of one unit ending
-    /// at `ends`, each greater than the last, the last their count, a null
-    /// among a run of its unit too: so work over them is done once a run
-    /// (`runs_of`), the nulls left out. Kept only if `ends` are so.
+    /// \[DESIGN\] (RULES.md D31, D1084) These, known to be runs of one unit
+    /// ending at `ends`. Each end is greater than the last, and the last is
+    /// their count. A null counts among a run of its unit too. Work over them
+    /// is then done once a run (`runs_of`), the nulls left out. The runs are
+    /// kept only if `ends` are so.
     #[must_use]
     pub fn with_runs(mut self, ends: Vec<usize>) -> Ints {
         let whole = ends.last() == Some(&self.units.len()) && ends.windows(2).all(|w| w.first() < w.last());
@@ -246,8 +246,8 @@ impl Ints {
     }
 
     /// Of these as runs (`with_runs`), each run's unit and the rows of
-    /// `rows` in it, nulls among them, if `rows` are in increasing order:
-    /// none if not, or if these are not known as runs.
+    /// `rows` in it, nulls among them, if `rows` are in increasing order.
+    /// None if not, or if these are not known as runs.
     pub fn runs_of<'r>(&'r self, rows: &'r [u32]) -> Option<impl Iterator<Item = (i64, &'r [u32])> + 'r> {
         let ends = self.runs.as_deref()?;
         if !rows.is_sorted() {
@@ -263,7 +263,7 @@ impl Ints {
     }
 
     /// Where each of its runs ends (`with_runs`), if it is known as runs
-    /// and none is null: so each row of a run is that run's unit.
+    /// and none is null. Each row of a run then holds that run's unit.
     pub fn runs(&self) -> Option<&[usize]> {
         self.runs.as_deref().filter(|_| self.nulls.is_none())
     }
@@ -279,7 +279,7 @@ impl Ints {
     }
 
     /// Of these as runs (`with_runs`), each run's unit and how many of its
-    /// rows are not null; none if these are not known as runs.
+    /// rows are not null. None if these are not known as runs.
     pub fn run_lengths(&self) -> Option<impl Iterator<Item = (i64, usize)> + '_> {
         let ends = self.runs.as_deref()?;
         let mut start = 0;
@@ -313,13 +313,19 @@ impl Ints {
                 .collect()
         })
     }
+
+    /// Its values, owned.
+    fn into_values(self) -> Vec<Value> {
+        self.values();
+        self.made.into_inner().unwrap_or_default()
+    }
 }
 
-/// \[DESIGN\] Approximate numbers [X3.135-1986 §4.2.2]: a column of an
-/// approximate numeric type, as a store keeps it.
+/// \[DESIGN\] Approximate numbers [X3.135-1986 §4.2.2]. It is a column of
+/// an approximate numeric type, as a store keeps it.
 #[derive(Debug, Clone, Default)]
 pub struct Floats {
-    /// Each row's number, a null's of no meaning, as `Ints::units`.
+    /// Each row's number. A null's has no meaning, as of `Ints::units`.
     pub numbers: Vec<f64>,
     /// Which rows are null, if any is.
     pub nulls: Option<Mask>,
@@ -338,7 +344,7 @@ impl Floats {
         self.nulls.as_ref().is_some_and(|nulls| nulls.get(n))
     }
 
-    /// Row `n`'s number, none if it is null or past the end.
+    /// Row `n`'s number. None if it is null or past the end.
     pub fn get(&self, n: usize) -> Option<f64> {
         self.numbers.get(n).copied().filter(|_| !self.is_null(n))
     }
@@ -371,42 +377,19 @@ impl Column {
         }
     }
 
-    /// Its values, to change: of integers, numbers or texts, made, it then
-    /// of values.
+    /// Its values, to change. A column of any other form makes its values
+    /// and becomes a column of values.
     pub fn values_mut(&mut self) -> &mut Vec<Value> {
         match self {
             Column::Values(values) => values,
-            Column::Ints(ints) => {
-                let made = std::mem::take(ints).into_values();
-                *self = Column::Values(made);
-                self.values_mut()
-            }
-            Column::Floats(floats) => {
-                let made = std::mem::take(floats).into_values();
-                *self = Column::Values(made);
-                self.values_mut()
-            }
-            Column::Texts(texts) => {
-                let made = std::mem::take(texts).into_values();
-                *self = Column::Values(made);
-                self.values_mut()
-            }
-            Column::Datetimes(datetimes) => {
-                let made = std::mem::take(datetimes).into_values();
-                *self = Column::Values(made);
-                self.values_mut()
-            }
-            Column::Bools(bools) => {
-                let made = std::mem::take(bools).into_values();
-                *self = Column::Values(made);
-                self.values_mut()
-            }
-            Column::Nulls(nulls) => {
-                *self = Column::Values(vec![Value::Null; nulls.rows]);
-                self.values_mut()
-            }
-            Column::Late(late) => {
-                *self = Column::Values(late.values().to_vec());
+            Column::Ints(_)
+            | Column::Floats(_)
+            | Column::Texts(_)
+            | Column::Datetimes(_)
+            | Column::Bools(_)
+            | Column::Nulls(_)
+            | Column::Late(_) => {
+                *self = Column::Values(std::mem::take(self).into_values());
                 self.values_mut()
             }
         }
@@ -433,14 +416,6 @@ impl Default for Ints {
     }
 }
 
-impl Ints {
-    /// Its values, owned.
-    fn into_values(self) -> Vec<Value> {
-        self.values();
-        self.made.into_inner().unwrap_or_default()
-    }
-}
-
 impl Default for Column {
     fn default() -> Column {
         Column::Values(Vec::new())
@@ -454,12 +429,12 @@ impl From<Vec<Value>> for Column {
 }
 
 impl Batch {
-    /// A batch of no rows of `columns` columns, room made for a whole one.
+    /// A batch of no rows of `columns` columns, with room made for a whole one.
     pub fn empty(columns: usize) -> Batch {
         Batch { columns: (0..columns).map(|_| Column::Values(Vec::with_capacity(BATCH_ROWS))).collect(), rows: 0 }
     }
 
-    /// The values of column `at`, none if it has none.
+    /// The values of column `at`. None if it has none.
     pub fn values(&self, at: usize) -> &[Value] {
         self.columns.get(at).map_or(&[][..], Column::values)
     }
@@ -478,9 +453,9 @@ impl Batch {
     }
 }
 
-/// \[DESIGN\] One value of a batch: of a vector of values, read in
-/// place; of one of integers, its units and scale; of one of approximate
-/// numbers, its number; of one of texts, its text; or a null.
+/// \[DESIGN\] One value of a batch, read in place. A vector of values gives
+/// the value, one of integers its units and scale, one of approximate
+/// numbers its number, and one of texts its text. A null is a null.
 #[derive(Debug, Clone, Copy)]
 pub enum Cell<'b> {
     /// A value of a vector of values.
@@ -495,8 +470,8 @@ pub enum Cell<'b> {
     Datetime(Datetime),
     /// A truth value, True or False.
     Bool(bool),
-    /// A null of a vector of integers, numbers or texts, or past the end of
-    /// a vector.
+    /// A null of a vector not of values, or a place past the end of a
+    /// vector.
     Null,
 }
 
@@ -525,8 +500,8 @@ impl Cell<'_> {
 }
 
 impl Batch {
-    /// The value of column `at` of row `r`, read in place: none made of a
-    /// vector of integers, numbers or texts.
+    /// The value of column `at` of row `r`, read in place. No value is made
+    /// of a vector not of values. A late column is decoded first.
     pub fn cell(&self, at: usize, r: usize) -> Cell<'_> {
         match self.columns.get(at) {
             Some(Column::Late(late)) => late.made().map_or(Cell::Null, |made| cell_of(made, r)),
@@ -536,8 +511,8 @@ impl Batch {
     }
 }
 
-/// The value of row `r` of `column`, read in place: of a late column not
-/// decoded, a null (`Batch::cell` decodes it first).
+/// The value of row `r` of `column`, read in place. A late column not
+/// decoded gives a null, so `Batch::cell` decodes it first.
 fn cell_of(column: &Column, r: usize) -> Cell<'_> {
     match column {
         Column::Values(values) => values.get(r).map_or(Cell::Null, Cell::Value),
@@ -553,9 +528,9 @@ fn cell_of(column: &Column, r: usize) -> Cell<'_> {
 /// \[DESIGN\] Batches of a scan's rows.
 pub type Batches = Box<dyn Iterator<Item = Result<Batch>> + Send>;
 
-/// `TableStorage::scan_batches`'s default: of `table`, read by `tx`, the
-/// rows `scan_where` gives, or `scan` with no `conditions`, by batch, of
-/// their values of `columns`.
+/// `TableStorage::scan_batches`'s default. It gives the rows of `table`
+/// that `scan_where` gives `tx`, or `scan` with no `conditions`, by batch,
+/// of their values of `columns`.
 pub(super) fn scanned<T: TableStorage + ?Sized>(table: Arc<T>, tx: TxId, columns: &[usize], conditions: Option<&Conjunction>) -> Batches {
     let rows = match conditions {
         Some(c) => table.scan_where(tx, columns, c),
@@ -569,7 +544,7 @@ pub fn batches_of(rows: Rows, columns: &[usize]) -> Batches {
     let columns = columns.to_vec();
     let mut rows = rows;
     Box::new(std::iter::from_fn(move || {
-        // A batch is made once a row is there for it: the call past the
+        // A batch is made once a row is there for it, so the call past the
         // last row allocates none.
         let first = match rows.next()? {
             Ok((_, row)) => row,
@@ -584,11 +559,11 @@ pub fn batches_of(rows: Rows, columns: &[usize]) -> Batches {
                 None => break,
             }
         }
-        (batch.rows > 0).then_some(Ok(batch))
+        Some(Ok(batch))
     }))
 }
 
-// Unit tests: columns of values, of integers and of approximate numbers,
-// and their cells (RULES.md R-TEST-1).
+// Unit tests of columns of values, of integers and of approximate numbers,
+// and of their cells (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

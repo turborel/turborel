@@ -1,13 +1,13 @@
 //! \[EXTENSION\] A plug-in's embedding model (RULES.md D169), an
 //! `Embedder` whose batch of texts is one CALL, answered by a vector each,
 //! which is taken in the model's format and layout. Its time is bounded by
-//! PLUGINS.CALL_TIMEOUT_MS, as a model's own time is its to bound.
+//! PLUGINS.CALL_TIMEOUT_MS alone, as a model bounds its own time.
 
 use crate::bytes::Put;
 use crate::error::Result;
 use crate::plugin::errors::violation;
 use crate::plugin::manifest::Declared;
-use crate::plugin::payload::EMBED;
+use crate::plugin::payload::{EMBED, checked_count};
 use crate::plugin::values::values;
 use crate::vector::embed::{Embedder, ModelShape};
 use crate::vector::{Element, Layout, Vector, vector_of};
@@ -56,7 +56,7 @@ impl Embedder for PluginEmbedder {
     }
     fn embed(&self, texts: &[&str]) -> Result<Vec<Vector>> {
         let mut payload = Vec::new();
-        payload.put_u32(u32::try_from(texts.len()).unwrap_or(u32::MAX));
+        payload.put_u32(checked_count(texts.len())?);
         for t in texts {
             payload.put_str(t);
         }

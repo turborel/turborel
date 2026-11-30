@@ -1,17 +1,17 @@
-//! The drivers' side of the simulator: each replica of the [`World`] up
-//! has the crate's real driver (`turborel_replication::Driver`) over its
-//! consensus, its journal on the world's disk, its link and inbox, and its
-//! database, whatever the [`Host`] makes it: a model (`sim.rs`) or a real
-//! turborel database (`sim/databases.rs`). Each whole moment the world
-//! moves on, replicas crash and are made again, then each driver takes a
-//! turn, as its job would.
+//! The drivers' side of the simulator. Each replica of the [`World`] up has
+//! the crate's real driver (`turborel_replication::Driver`). The driver
+//! runs over its consensus, its journal on the world's disk, its link and
+//! inbox, and its database. The [`Host`] makes the database, a model
+//! (`sim.rs`) or a real turborel database (`sim/databases.rs`). Each whole
+//! moment the world moves on, and replicas crash and are made again. Then
+//! each driver takes a turn, as its job would.
 //!
-//! A database's own call that waits on its log, a sync waiting for its
-//! commit, waits as the driver's `Wait` says: here it moves the world on a
-//! moment within the call, replicas due made again, every driver taking
-//! its inputs alone; what they ask of their databases waits for the next
-//! whole moment, so no database is called from within another's call, and
-//! no fault is begun meanwhile.
+//! A database's own call may wait on its log, as a sync waits for its
+//! commit. It waits as the driver's `Wait` says. Here that moves the world
+//! on a moment within the call. Replicas due are made again, and every
+//! driver takes its inputs alone. What they ask of their databases waits
+//! for the next whole moment. So no database is called from within
+//! another's call, and no fault is begun meanwhile.
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
@@ -28,19 +28,20 @@ use super::world::{Started, locked};
 use super::{Plan, Violation, World};
 
 /// Moments past the end of the run's plan within which a sync waiting must
-/// have been answered: the faults have long stopped.
+/// have been answered, as the faults have long stopped.
 const SYNC_GRACE: u64 = 10_000;
 
 /// \[TOOL\] What makes the replicas' databases.
 pub trait Host: Send {
     /// Replica `index`'s database, made or opened from what it kept, over
-    /// `driver`, following: it, and through where it holds the log.
+    /// `driver`, following. It gives the database and the position through
+    /// which it holds the log.
     ///
     /// # Errors
     ///
     /// Why it could not be.
     fn open(&mut self, index: usize, driver: &Arc<Driver>) -> std::result::Result<(Arc<dyn Standby>, Lsn), Violation>;
-    /// Replica `index` crashed: its database is lost, but what it kept.
+    /// Replica `index` crashed. Its database is lost, but for what it kept.
     fn crashed(&mut self, index: usize);
     /// How a state transfer crosses to replica `index`, staged where its
     /// database is kept.
@@ -59,11 +60,11 @@ pub struct Ground {
     /// Replicas crashed within their own database's call, not made again
     /// until it returns.
     held: Mutex<BTreeSet<usize>>,
-    /// Replicas within a sync's wait: their drivers take no turn until it
-    /// returns, as a turn would call their databases from within their
-    /// own call, but answer state transfers (`Driver::serve_transfers`);
-    /// the others' do, as on a node's other threads, so a replica waiting
-    /// on the group is served by it meanwhile.
+    /// Replicas within a sync's wait. Their drivers take no turn until it
+    /// returns, as a turn would call their databases from within their own
+    /// call. They still answer state transfers (`Driver::serve_transfers`).
+    /// The others' drivers take turns, as on a node's other threads, so a
+    /// replica waiting on the group is served by it meanwhile.
     waiting: Mutex<BTreeSet<usize>>,
     /// The plug-ins serving the replicas' parts, if any do
     /// (`sim/plugged.rs`).
@@ -76,9 +77,9 @@ impl Ground {
         locked(&self.world)
     }
 
-    /// One moment: faults begun if `top`, replicas due made again, every
-    /// driver taking a turn but those within a wait, which take their
-    /// inputs alone.
+    /// One moment. Faults are begun if `top`, and replicas due are made
+    /// again. Every driver takes a turn but those within a wait, which take
+    /// their inputs alone.
     ///
     /// # Errors
     ///
@@ -134,10 +135,10 @@ impl Ground {
         world.check()
     }
 
-    /// Every replica serving as primary that confirms reads now, and so
-    /// shows itself primary, has no later view served (RULES.md D1417):
-    /// asked too before the replicas' turns, their ticks due and not yet
-    /// taken, as of a replica paused.
+    /// Checks that every replica serving as primary that confirms reads now
+    /// has no later view served (RULES.md D1417). It is asked before the
+    /// replicas' turns too, with their ticks due and not yet taken, as of a
+    /// replica paused.
     fn check_reads(&self) {
         let count = self.world().replicas();
         for index in 0..count {
@@ -153,8 +154,8 @@ impl Ground {
         self.drivers.lock().unwrap()[index].clone()
     }
 
-    /// Every replica's standing, for a violation: what its driver serves,
-    /// holds and committed, and its consensus's own account.
+    /// Every replica's standing, for a violation. It gives what each driver
+    /// serves, holds and committed, and its consensus's own account.
     fn standings(&self) -> String {
         let count = self.drivers.lock().unwrap().len();
         let each: Vec<String> = (0..count)
@@ -168,9 +169,9 @@ impl Ground {
         each.join("; ")
     }
 
-    /// Replica `index` made again, from its journal, its node's setting of
-    /// the members its starting point: its driver, and its database
-    /// opened over it.
+    /// Makes replica `index` again from its journal, with its node's setting
+    /// of the members as its starting point. It makes its driver, and opens
+    /// its database over it.
     fn start(&self, index: usize) -> std::result::Result<(), Violation> {
         let (members, id) = {
             let world = self.world();
@@ -224,9 +225,9 @@ impl Ground {
         Ok(())
     }
 
-    /// The parts of `u`, plugged as the run's plug says; its consensus
-    /// made as a node's is: a new group's replica as the run begins, else
-    /// from its journal, recovering if it holds nothing.
+    /// The parts of `u`, plugged as the run's plug says. Its consensus is
+    /// made as a node's is. It is a new group's replica as the run begins,
+    /// else it is made from its journal, recovering if it holds nothing.
     fn parts(&self, u: Unplugged, new_group: bool) -> Result<Replica> {
         let (index, id, members) = (u.index, u.id, u.members.clone());
         let parts = match &self.plug {
@@ -249,7 +250,7 @@ impl Ground {
         Ok(Replica { consensus, first, records, parts })
     }
 
-    /// Replica `index` lost its driver and database: it crashed.
+    /// Replica `index` crashed, and lost its driver and database.
     fn lost(&self, index: usize) {
         if let Some(driver) = self.drivers.lock().unwrap()[index].take() {
             driver.halt(SqlError::new(Code::Io, "[TOOL] the simulated replica crashed"));
@@ -273,8 +274,8 @@ struct Replica {
     parts: super::plugged::Parts,
 }
 
-/// A sync's wait: a moment of the ground's, within the call, the waiting
-/// replica taking no turn in it.
+/// A sync's wait. It is a moment of the ground's within the call, in which
+/// the waiting replica takes no turn.
 struct SimWait(Weak<Ground>);
 
 impl Wait for SimWait {
@@ -290,10 +291,10 @@ impl Wait for SimWait {
     }
 }
 
-/// \[TOOL\] A run: its ground, and the host its databases are made by.
+/// \[TOOL\] A run, with its ground and the host its databases are made by.
 pub struct Runner<H: Host + Clone + 'static> {
     ground: Arc<Ground>,
-    /// What makes the databases: a handle on what the ground holds.
+    /// What makes the databases, a handle on what the ground holds.
     pub host: H,
     /// The run's plan.
     pub plan: Plan,
@@ -302,17 +303,8 @@ pub struct Runner<H: Host + Clone + 'static> {
 impl<H: Host + Clone + 'static> Runner<H> {
     /// A run of `plan` from `seed`, each replica's consensus made by
     /// `make`, its database by `host`, every member started, the spares
-    /// waiting.
-    ///
-    /// # Errors
-    ///
-    /// The first violation found.
-    pub fn new(seed: u64, plan: Plan, make: &Make, host: H) -> std::result::Result<Runner<H>, Violation> {
-        Runner::plugged(seed, plan, (make, host), None)
-    }
-
-    /// A run as `new` makes one, its replicas' parts served by plug-ins
-    /// as `plug` says, if given.
+    /// waiting. Its replicas' parts are served by plug-ins as `plug` says,
+    /// if given.
     ///
     /// # Errors
     ///
@@ -373,8 +365,8 @@ impl<H: Host + Clone + 'static> Runner<H> {
         self.world().check()
     }
 
-    /// One whole moment: the world moved on, replicas crashed and made
-    /// again, every driver taking a turn.
+    /// One whole moment. The world moves on, replicas crash and are made
+    /// again, and every driver takes a turn.
     ///
     /// # Errors
     ///

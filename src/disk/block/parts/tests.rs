@@ -1,5 +1,5 @@
-//! Unit tests: runs of blocks framed by their caller appended as they are,
-//! a block of parts read back as one, and blocks near one another read
+//! Unit tests of runs of blocks framed by their caller and appended as they
+//! are, a block of parts read back as one, and blocks near one another read
 //! ahead together (RULES.md D1146, R-TEST-1).
 
 use std::path::Path;
@@ -23,11 +23,11 @@ fn blocks() -> BlockFile {
     BlockFile::create(&*fs, Path::new("/d/b"), hash(), Pipeline::none(), BlockOptions::default()).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D1146: a run framed by `frame_onto` and
+/// Verifies: [DESIGN] RULES.md D1146. A run framed by `frame_onto` and
 /// appended whole keeps each block at its offset within the run past the
-/// run's start; a block of parts reads back as the parts joined; blocks
-/// read near one another are each one's payload, in order; a run that
-/// does not end where a block does is refused, nothing appended.
+/// run's start. A block of parts reads back as the parts joined. Blocks
+/// read near one another are each one's payload, in order. A run that
+/// does not end where a block does is refused, and nothing is appended.
 #[test]
 fn framed_runs_and_parts_read_back_as_written() {
     let file = blocks();

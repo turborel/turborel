@@ -1,7 +1,8 @@
-//! \[DESIGN\] Statistics in protocol 1, both ways (RULES.md D278, D279):
-//! what a plug-in's engine knows of a table's rows and its method of an
-//! index's entries, given the planner, and what the database keeps of a
-//! table, a column or an index, given a plug-in that asks.
+//! \[DESIGN\] Statistics in protocol 1, both ways (RULES.md D278, D279).
+//! A plug-in's engine tells the planner what it knows of a table's rows,
+//! and its index method what it knows of an index's entries. The database
+//! tells a plug-in that asks what it keeps of a table, a column or an
+//! index.
 //!
 //! ```text
 //! engine STATISTICS (op 8)  locator bytes   -> table
@@ -15,12 +16,13 @@
 //! ```
 //!
 //! A number not known is negative. A histogram's values are its bounds,
-//! ascending, each bucket between two holding as many values. A column's
-//! common values are its most common, each with the share of all rows it
-//! holds (RULES.md D381), none of a plug-in that sends none; the
-//! histogram is then of the other values. `refresh`
-//! is how many rows or entries written make the answer stale, so the
-//! database asks again; 0 is never, until ANALYZE or maintenance asks.
+//! ascending, and each bucket between two holds as many values. A
+//! column's common values are its most common, each with the share of all
+//! rows it holds (RULES.md D381). The histogram is then of the other
+//! values. A plug-in may send no common values. `refresh` is how many rows
+//! or entries written make the answer stale, so the database asks again.
+//! A `refresh` of 0 never goes stale, and only ANALYZE or maintenance asks
+//! again.
 
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
@@ -37,7 +39,7 @@ pub struct TableAnswer {
     pub rows: f64,
     /// A row's width in bytes; negative if not known.
     pub width: f64,
-    /// The rows written that make it stale; 0 never.
+    /// The rows written that make it stale, 0 for never.
     pub refresh: u64,
     /// Each column's, in order.
     pub columns: Vec<ColumnAnswer>,
@@ -70,7 +72,7 @@ pub struct IndexAnswer {
     pub distinct: f64,
     /// The pages a probe reads; negative if not known.
     pub pages: f64,
-    /// The entries written that make it stale; 0 never.
+    /// The entries written that make it stale, 0 for never.
     pub refresh: u64,
 }
 

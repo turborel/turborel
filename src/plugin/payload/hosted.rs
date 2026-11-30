@@ -1,7 +1,7 @@
 //! \[DESIGN\] What the host kinds' calls carry (RULES.md D229, D246 to
-//! D254): each operation's code and its payloads. Replication's kinds
-//! and the archive's are in `replication.rs`, buffer eviction's in
-//! `eviction.rs`.
+//! D254). The table gives each operation's code and its payloads.
+//! Replication's kinds and the archive's are in `replication.rs`, and
+//! buffer eviction's in `eviction.rs`.
 //!
 //! ```text
 //! kind                    op              CALL payload                               RESULT payload
@@ -55,95 +55,101 @@
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
 
-/// 20 encoding: encode a page.
+/// Kind 20, encoding. Encode a page.
 pub const ENCODING_ENCODE: u8 = 1;
-/// 20 encoding: decode a page.
+/// Kind 20, encoding. Decode a page.
 pub const ENCODING_DECODE: u8 = 2;
-/// 20 encoding: whether an argument is taken.
+/// Kind 20, encoding. Whether an argument is taken.
 pub const ENCODING_ACCEPTS: u8 = 3;
-/// 21 hash function: a digest of parts.
+/// Kind 21, hash function. A digest of parts.
 pub const HASH_HASH: u8 = 1;
-/// 22 clock: the time now.
+/// Kind 22, clock. The time now.
 pub const CLOCK_NOW: u8 = 1;
-/// 23 log storage: whether the log is there.
+/// Kind 23, log storage. Whether the log is there.
 pub const LOG_EXISTS: u8 = 1;
-/// 23 log storage: open the log.
+/// Kind 23, log storage. Open the log.
 pub const LOG_OPEN: u8 = 2;
-/// 23 log storage: create the log.
+/// Kind 23, log storage. Create the log.
 pub const LOG_CREATE: u8 = 3;
-/// 23 log storage: append records, durably.
+/// Kind 23, log storage. Append records, durably.
 pub const LOG_APPEND: u8 = 4;
-/// 23 log storage: read records from a position.
+/// Kind 23, log storage. Read records from a position.
 pub const LOG_READ: u8 = 5;
-/// 23 log storage: drop records before a position.
+/// Kind 23, log storage. Drop records before a position.
 pub const LOG_TRUNCATE: u8 = 6;
-/// 24 catalog storage: open the store.
+/// Kind 24, catalog storage. Open the store.
 pub const CATALOG_OPEN: u8 = 1;
-/// 24 catalog storage: create the store.
+/// Kind 24, catalog storage. Create the store.
 pub const CATALOG_CREATE: u8 = 2;
-/// 24 catalog storage: record an image, durably.
+/// Kind 24, catalog storage. Record an image, durably.
 pub const CATALOG_RECORD: u8 = 3;
-/// 25 spill: a new table.
+/// Kind 25, spill. A new table.
 pub const SPILL_TABLE: u8 = 1;
-/// 25 spill: a new run.
+/// Kind 25, spill. A new run.
 pub const SPILL_RUN: u8 = 2;
-/// 25 spill: records pushed onto a run.
+/// Kind 25, spill. Records pushed onto a run.
 pub const SPILL_PUSH: u8 = 3;
-/// 25 spill: a page of a run's records.
+/// Kind 25, spill. A page of a run's records.
 pub const SPILL_READ: u8 = 4;
-/// 25 spill: values inserted into a table.
+/// Kind 25, spill. Values inserted into a table.
 pub const SPILL_INSERT: u8 = 5;
-/// 25 spill: a table's values under a key.
+/// Kind 25, spill. A table's values under a key.
 pub const SPILL_GET: u8 = 6;
-/// 25 spill: a value removed from a table.
+/// Kind 25, spill. A value removed from a table.
 pub const SPILL_REMOVE: u8 = 7;
-/// 25 spill: a table or run dropped.
+/// Kind 25, spill. A table or run dropped.
 pub const SPILL_DROP: u8 = 8;
-/// 26 file system: open or create a file.
+/// Kind 26, file system. Open or create a file.
 pub const FILES_OPEN: u8 = 1;
-/// 26 file system: read at an offset.
+/// Kind 26, file system. Read at an offset.
 pub const FILES_READ: u8 = 2;
-/// 26 file system: write at an offset.
+/// Kind 26, file system. Write at an offset.
 pub const FILES_WRITE: u8 = 3;
-/// 26 file system: a file's size.
+/// Kind 26, file system. A file's size.
 pub const FILES_SIZE: u8 = 4;
-/// 26 file system: set a file's size.
+/// Kind 26, file system. Set a file's size.
 pub const FILES_SET_SIZE: u8 = 5;
-/// 26 file system: make a file durable.
+/// Kind 26, file system. Make a file durable.
 pub const FILES_SYNC: u8 = 6;
-/// 26 file system: remove a file.
+/// Kind 26, file system. Remove a file.
 pub const FILES_REMOVE: u8 = 7;
-/// 26 file system: whether a path is there.
+/// Kind 26, file system. Whether a path is there.
 pub const FILES_EXISTS: u8 = 8;
-/// 26 file system: create directories.
+/// Kind 26, file system. Create directories.
 pub const FILES_CREATE_DIRS: u8 = 9;
-/// 26 file system: a directory's entries.
+/// Kind 26, file system. A directory's entries.
 pub const FILES_READ_DIR: u8 = 10;
-/// 26 file system: make a directory's entries durable.
+/// Kind 26, file system. Make a directory's entries durable.
 pub const FILES_SYNC_DIR: u8 = 11;
-/// 26 file system: lock a path.
+/// Kind 26, file system. Lock a path.
 pub const FILES_LOCK: u8 = 12;
-/// 26 file system: give a lock up.
+/// Kind 26, file system. Give a lock up.
 pub const FILES_UNLOCK: u8 = 13;
-/// 26 file system: rename a path.
+/// Kind 26, file system. Rename a path.
 pub const FILES_RENAME: u8 = 14;
-/// 26 file system: remove a directory and all it holds.
+/// Kind 26, file system. Remove a directory and all it holds.
 pub const FILES_REMOVE_TREE: u8 = 15;
-/// 27 served connections: end one.
+/// Kind 26, file system. The mode of an open that creates a new file.
+pub const FILES_MODE_NEW: u8 = 0;
+/// Kind 26, file system. The mode of an open for reading and writing.
+pub const FILES_MODE_WRITE: u8 = 1;
+/// Kind 26, file system. The mode of an open for reading only.
+pub const FILES_MODE_READ: u8 = 2;
+/// Kind 27, served connections. End one.
 pub const SERVED_END: u8 = 1;
-/// 27 served connections: cancel what one runs.
+/// Kind 27, served connections. Cancel what one runs.
 pub const SERVED_CANCEL: u8 = 2;
-/// 28 listener: wait for the next connection.
+/// Kind 28, listener. Wait for the next connection.
 pub const LISTENER_ACCEPT: u8 = 1;
-/// 28 listener: relay bytes both ways.
+/// Kind 28, listener. Relay bytes both ways.
 pub const LISTENER_RELAY: u8 = 2;
-/// 29 package crypto: a SHA-256 digest.
+/// Kind 29, package crypto. A SHA-256 digest.
 pub const CRYPTO_SHA256: u8 = 1;
-/// 29 package crypto: check an Ed25519 signature.
+/// Kind 29, package crypto. Check an Ed25519 signature.
 pub const CRYPTO_VERIFY: u8 = 2;
-/// 30 keyring: a key by name.
+/// Kind 30, keyring. A key by name.
 pub const KEYRING_KEY: u8 = 1;
-/// 31 background job: run once.
+/// Kind 31, background job. Run once.
 pub const JOB_RUN: u8 = 1;
 
 /// Writes `parts`, counted.

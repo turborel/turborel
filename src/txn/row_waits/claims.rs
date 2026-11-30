@@ -1,10 +1,10 @@
 //! \[DESIGN\] A row's claim by its line of waiters (RULES.md D456). Once a
 //! transaction waits for a row, the row is claimed for the first waiter in
 //! its line, until that waiter has written it or given up its place. A
-//! writer that comes later finds the claim before it writes, and queues in
-//! the same line behind the waiters already there, though the row's writer
-//! has ended and the first waiter not yet woken to write, but only once
-//! that waiter was overtaken already (RULES.md D851). So no newcomer
+//! writer that comes later finds the claim before it writes. It queues in
+//! the same line behind the waiters already there. Once the row's writer
+//! has ended and before the first waiter has woken to write, it queues only
+//! if that waiter was overtaken already (RULES.md D851). So no newcomer
 //! writes a row in demand ahead of a transaction waiting for it more than
 //! once.
 
@@ -18,7 +18,7 @@ use crate::storage::RowId;
 use crate::sync::lock_builtin;
 use crate::txn::TxId;
 
-/// A row's claim: the line its waiters queue in, and its first waiter.
+/// A row's claim, with the line its waiters queue in and its first waiter.
 #[derive(Clone)]
 pub(crate) struct Claim {
     /// The transaction whose end the line is.
@@ -36,12 +36,14 @@ pub(crate) struct Claim {
 /// The claims of one shard's rows, by row id, each by its table.
 type Shard = Xxh3Map<RowId, Vec<(QualifiedName, Claim)>>;
 
-/// The claims of rows in demand, by row id, in as many shards as the ends
-/// of open transactions have, as a row is claimed only while one of them
-/// is waited for; how many there are, so a write finds none without
-/// looking while no row is waited for.
+/// The claims of rows in demand, by row id. They are kept in as many shards
+/// as the ends of open transactions have, as a row is claimed only while
+/// one of them is waited for.
 pub(super) struct Claims {
+    /// How many claims there are. So a write finds none without looking
+    /// while no row is waited for.
     count: AtomicUsize,
+    /// The shards.
     shards: Vec<Mutex<Shard>>,
 }
 
@@ -55,8 +57,7 @@ impl Claims {
     /// Runs `f` on the claim of row `id` of `table`, which it may set,
     /// replace or remove.
     fn with<T>(&self, (table, id): (&QualifiedName, RowId), f: impl FnOnce(&mut Option<Claim>) -> T) -> Option<T> {
-        let of_shard = usize::try_from(xxh3_64(&id.to_le_bytes()) % SHARDS).ok()?;
-        let mut shard = lock_builtin(self.shards.get(of_shard)?);
+        let mut shard = lock_builtin(self.shard(id)?);
         let of_row = shard.entry(id).or_default();
         let held = of_row.iter().position(|(t, _)| t == table);
         let mut claim = held.map(|at| of_row.swap_remove(at).1);
@@ -79,15 +80,28 @@ impl Claims {
         Some(done)
     }
 
-    /// The claim of row `id` of `table` that `tx` must queue behind: none
-    /// if it has none, or `tx` is its first waiter or writes the row now.
-    /// One whose first waiter has ended, as `open` tells, is dropped,
-    /// unless it changed meanwhile; `open` is asked with no shard held.
+    /// The shard of the claims of rows numbered `id`.
+    fn shard(&self, id: RowId) -> Option<&Mutex<Shard>> {
+        self.shards.get(usize::try_from(xxh3_64(&id.to_le_bytes()) % SHARDS).ok()?)
+    }
+
+    /// A copy of the claim of row `id` of `table`, if it has one. It only
+    /// looks, so it adds no entry to the shard.
+    fn held(&self, (table, id): (&QualifiedName, RowId)) -> Option<Claim> {
+        let shard = lock_builtin(self.shard(id)?);
+        shard.get(&id)?.iter().find(|(t, _)| t == table).map(|(_, claim)| claim.clone())
+    }
+
+    /// The claim of the row of `row` that `tx` must queue behind. It is
+    /// none if the row has none, or if `tx` is its first waiter or writes
+    /// the row now. A claim whose first waiter has ended, as `open` tells,
+    /// is dropped, unless it changed meanwhile. `open` is asked with no
+    /// shard held.
     pub(super) fn of(&self, row: (&QualifiedName, RowId), tx: TxId, open: impl Fn(TxId) -> bool) -> Option<Claim> {
         if self.count.load(Ordering::SeqCst) == 0 {
             return None;
         }
-        let claim = self.with(row, |held| held.clone()).flatten()?;
+        let claim = self.held(row)?;
         if !open(claim.first) {
             self.with(row, |held| {
                 if held.as_ref().is_some_and(|h| h.first == claim.first && Arc::ptr_eq(&h.line, &claim.line)) {
@@ -99,21 +113,20 @@ impl Claims {
         Some(claim).filter(|c| c.owner != tx && c.first != tx)
     }
 
-    /// Row `id` of `table` claimed by `claim`, unless it is claimed
-    /// already.
+    /// Claims the row of `row` by `claim`, unless it is claimed already.
     pub(super) fn claim(&self, row: (&QualifiedName, RowId), claim: Claim) {
         self.with(row, |held| {
             held.get_or_insert(claim);
         });
     }
 
-    /// Row `id` of `table` claimed by `claim`, or by none.
+    /// Claims the row of `row` by `claim`, or by none.
     pub(super) fn set(&self, row: (&QualifiedName, RowId), claim: Option<Claim>) {
         self.with(row, |held| *held = claim);
     }
 
     /// `seat`, the first waiter of its row's claim in `line`, gives up its
-    /// place there: the claim passes to the next waiter seated for the row
+    /// place there. The claim passes to the next waiter seated for the row
     /// in `queue`, the line's, or ends if there is none.
     pub(super) fn pass_on(&self, seat: &Seat, (line, queue): (&Arc<Ending>, &Queue)) {
         let (table, id) = &seat.row;

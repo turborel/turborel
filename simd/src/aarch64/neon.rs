@@ -3,10 +3,10 @@
 //! registers' truths to a byte of eight rows (`vmovn`, then the lanes'
 //! bits added, `vaddv`), and stores each byte's places widened from
 //! `rows::offsets`, eight a byte. A sum adds each value's low and high 32
-//! bits, both unsigned, in 64-bit lanes and counts the negatives, the
-//! portable sum exactly; extremes keep a lane's least and greatest, a
-//! null's lane left as it was; decimals are made as the portable body
-//! makes them, two a step, no fused multiply. A function here is called
+//! bits, both unsigned, in 64-bit lanes and counts the negatives, so it is
+//! the portable sum exactly. Extremes keep a lane's least and greatest, and
+//! a null leaves its lane as it was. Decimals are made as the portable body
+//! makes them, two a step, with no fused multiply. A function here is called
 //! only by an `Isa` of NEON, made only where the processor has it
 //! (`aarch64::isa`).
 
@@ -26,6 +26,21 @@ use crate::rows::{self, WORD_BITS, chunk_of, holds_f64, holds_i64, tail_bits, to
 
 /// The lanes' bits of a byte, as eight rows' truths are added into one.
 const BITS: [u8; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
+
+/// \[DESIGN\] Values summed in lanes before they are joined. They are
+/// fewer than 2^32, so no lane of lows or highs, each below 2^32, passes
+/// 64 bits.
+const CHUNK: usize = 1 << 30;
+
+/// The low 32 bits of a 64-bit word.
+const LOW: u64 = 0xFFFF_FFFF;
+
+/// The bits of 2^52 + 2^51 as an `f64`. Added to an integer of magnitude
+/// below 2^51, they make the `f64` of that integer plus `MAGIC`.
+const MAGIC_BITS: i64 = 0x4338_0000_0000_0000;
+
+/// 2^52 + 2^51, which `MAGIC_BITS` holds.
+const MAGIC: f64 = 6_755_399_441_055_744.0;
 
 /// The byte of eight rows' truths, two a register, the first row lowest.
 #[target_feature(enable = "neon")]
@@ -51,8 +66,8 @@ fn compare_i64(op: CompOp, v: int64x2_t, c: int64x2_t) -> uint64x2_t {
     }
 }
 
-/// Of `v op c` of two approximate numbers, the truths: ordered, so a NaN
-/// holds of none, `<>` as `<` or `>`.
+/// Of `v op c` of two approximate numbers, the truths. They are ordered,
+/// so a NaN holds of none, and `<>` is `<` or `>`.
 #[target_feature(enable = "neon")]
 fn compare_f64(op: CompOp, v: float64x2_t, c: float64x2_t) -> uint64x2_t {
     match op {
@@ -109,7 +124,7 @@ fn truth_f64(values: &[f64], (op, c): (CompOp, f64), words: &mut [u64]) {
 }
 
 /// The places of the bits set of `words`, from row `base`, into `slots`,
-/// eight a byte: none written past `slots`.
+/// eight a byte. None is written past `slots`.
 #[target_feature(enable = "neon")]
 fn emit(words: &[u64], base: u32, slots: &mut [u32]) -> usize {
     if slots.len() < words.len().saturating_mul(WORD_BITS).saturating_add(8) {
@@ -186,7 +201,7 @@ pub(super) fn select_codes(given: (&[u32], &[u64]), nulls: Option<&Mask>, out: &
 /// `Kernels::sum_i64` of all rows.
 pub(super) fn sum_i64(values: &[i64]) -> i128 {
     values
-        .chunks(1 << 30)
+        .chunks(CHUNK)
         .map(|chunk| {
             // SAFETY: as `stores`.
             unsafe { halves(chunk) }
@@ -194,12 +209,12 @@ pub(super) fn sum_i64(values: &[i64]) -> i128 {
         .fold(0, i128::wrapping_add)
 }
 
-/// The sum of a chunk of `values`, of fewer than 2^31: the lows, highs and
-/// negatives in lanes, joined.
+/// The sum of a chunk of `values`, of fewer than 2^31. The lows, highs and
+/// negatives are summed in lanes, then joined.
 #[target_feature(enable = "neon")]
 fn halves(values: &[i64]) -> i128 {
     let (pairs, tail) = values.as_chunks::<2>();
-    let low = vdupq_n_u64(0xFFFF_FFFF);
+    let low = vdupq_n_u64(LOW);
     let (mut lows, mut highs, mut negatives) = (vdupq_n_u64(0), vdupq_n_u64(0), vdupq_n_u64(0));
     for pair in pairs {
         // SAFETY: `pair` is 16 bytes, and the load reads exactly them.
@@ -212,7 +227,7 @@ fn halves(values: &[i64]) -> i128 {
     let (mut l, mut h, mut n) = (vaddvq_u64(lows), vaddvq_u64(highs), vaddvq_u64(negatives));
     for &v in tail {
         let bits = v.cast_unsigned();
-        (l, h, n) = (l.wrapping_add(bits & 0xFFFF_FFFF), h.wrapping_add(bits >> 32_u32), n.wrapping_add(u64::from(v < 0)));
+        (l, h, n) = (l.wrapping_add(bits & LOW), h.wrapping_add(bits >> 32_u32), n.wrapping_add(u64::from(v < 0)));
     }
     let unsigned = i128::from(l).wrapping_add(i128::from(h) << 32_u32);
     unsigned.wrapping_sub(i128::from(n) << 64_u32)
@@ -229,8 +244,8 @@ fn folded(best: Option<(i64, i64)>, values: impl Iterator<Item = i64>) -> Option
     values.fold(best, |best, v| Some(best.map_or((v, v), |(lo, hi)| (lo.min(v), hi.max(v)))))
 }
 
-/// `min_max_i64`'s loop: a null's lane given the greatest integer for the
-/// least and the least for the greatest, so it changes neither.
+/// `min_max_i64`'s loop. A null's lane is given the greatest integer for
+/// the least and the least for the greatest, so it changes neither.
 #[target_feature(enable = "neon")]
 fn extremes(values: &[i64], nulls: Option<&Mask>) -> Option<(i64, i64)> {
     let (mut least, mut most) = (vdupq_n_s64(i64::MAX), vdupq_n_s64(i64::MIN));
@@ -277,7 +292,7 @@ pub(super) fn alp_decode(words: &mut [i64], scale: AlpScale) {
 #[target_feature(enable = "neon")]
 fn decoded(words: &mut [i64], scale: AlpScale) {
     let (pairs, tail) = words.as_chunks_mut::<2>();
-    let (bits, magic) = (vdupq_n_s64(0x4338_0000_0000_0000), vdupq_n_f64(6_755_399_441_055_744.0));
+    let (bits, magic) = (vdupq_n_s64(MAGIC_BITS), vdupq_n_f64(MAGIC));
     for pair in pairs.iter_mut() {
         // SAFETY: `pair` is 16 bytes, and the load reads exactly them.
         let v = unsafe { vld1q_s64(pair.as_ptr()) };

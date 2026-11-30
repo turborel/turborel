@@ -1,10 +1,11 @@
 //! The languages of full-text search (RULES.md D328). TOYZH cuts Chinese
-//! by a toy dictionary of a dozen words, the longest that begins at each
-//! character, an ideograph it does not know a word by itself and a run of
-//! ASCII letters or digits a word; 的 is its one stop word, and a text
-//! holding 崩溃 ("crash") ends the process, for the tests of a language
-//! whose process fails; CRASHZH is TOYZH again, for that test. TOYSTEM serves stems alone, a word's `ing` or
-//! `s` taken off, and leaves cutting and stop words to its base.
+//! by a toy dictionary of a dozen words, taking the longest that begins at
+//! each character. An ideograph it does not know is a word by itself, and
+//! a run of ASCII letters or digits is a word. 的 is its one stop word. A
+//! text holding 崩溃 ("crash") ends the process, for the tests of a
+//! language whose process fails, and CRASHZH is TOYZH again for that test.
+//! TOYSTEM serves stems alone, a word's `ing` or `s` taken off, and leaves
+//! cutting and stop words to its base.
 
 use turborel_plugin::{Answer, Language, Plugin};
 

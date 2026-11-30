@@ -29,28 +29,42 @@ impl Scalar for Function {
         if takes && first.is_null() {
             return Ok(Value::Null);
         }
-        Ok(match (self.0, first) {
-            ("TWICE", Value::Exact(d)) => {
+        let unknown = || PluginError::external("no such function, or an argument of a type it takes not");
+        Ok(match self.0 {
+            "TWICE" => {
+                let Value::Exact(d) = first else { return Err(unknown()) };
                 Value::Exact(d.checked_mul(Decimal::new(2, 0)).map_err(|_| PluginError::new("22003", "out of range"))?)
             }
-            ("SHOUT", Value::Char(s)) => Value::Char(s.to_uppercase().into()),
-            ("PID", _) => Value::Exact(Decimal::new(i128::from(std::process::id()), 0)),
-            ("FAIL", Value::Char(s)) => return Err(PluginError::new("22012", &s)),
-            ("CRASH", _) => std::process::abort(),
-            ("HANG", _) => loop {
+            "SHOUT" => {
+                let Value::Char(s) = first else { return Err(unknown()) };
+                Value::Char(s.to_uppercase().into())
+            }
+            "PID" => Value::Exact(Decimal::new(i128::from(std::process::id()), 0)),
+            "FAIL" => {
+                let Value::Char(s) = first else { return Err(unknown()) };
+                return Err(PluginError::new("22012", &s));
+            }
+            "CRASH" => std::process::abort(),
+            "HANG" => loop {
                 std::thread::sleep(std::time::Duration::from_secs(1));
             },
-            ("GARBAGE", _) => {
+            "GARBAGE" => {
+                // The bytes are a frame of no message, written on purpose.
+                // A failure to write them only spares the database the
+                // garbage.
                 let _ = std::io::stdout().write_all(&[1, 0, 0, 0, 99]).and_then(|()| std::io::stdout().flush());
                 Value::Null
             }
-            ("HUGE", Value::Exact(n)) => Value::Char("x".repeat(usize::try_from(n.units).unwrap_or(0)).into()),
-            _ => return Err(PluginError::external("no such function, or an argument of a type it takes not")),
+            "HUGE" => {
+                let Value::Exact(n) = first else { return Err(unknown()) };
+                Value::Char("x".repeat(usize::try_from(n.units).unwrap_or(0)).into())
+            }
+            _ => return Err(unknown()),
         })
     }
 }
 
-/// PRODUCT: its state the product so far, eight bytes, or none.
+/// PRODUCT, whose state is the product so far, eight bytes, or none.
 struct Product;
 
 /// The product a state holds.
@@ -88,7 +102,7 @@ impl Aggregate for Product {
     }
 }
 
-/// SERIES(n): the integers from 1 to n.
+/// SERIES(n), the integers from 1 to n.
 struct Series;
 
 impl TableFunction for Series {
@@ -98,7 +112,7 @@ impl TableFunction for Series {
     }
 }
 
-/// ROW_COUNT(t): the rows of table `t`, read by the database first.
+/// ROW_COUNT(t), the rows of table `t`, read by the database first.
 struct RowCount;
 
 impl TableFunction for RowCount {
@@ -113,7 +127,7 @@ impl TableFunction for RowCount {
     }
 }
 
-/// NOTE: inserts its text into the table NOTES, by SQL in the call's
+/// NOTE, which inserts its text into the table NOTES, by SQL in the call's
 /// transaction.
 struct Note;
 
