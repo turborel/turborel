@@ -11,7 +11,7 @@
 use super::{Mutation, Package};
 
 /// The mutations of SQL/JSON, in the order they run.
-pub const JSON: [Mutation; 37] = [
+pub const JSON: [Mutation; 39] = [
     Mutation {
         name: "json-on-error-catches-every-error",
         package: Package::Core,
