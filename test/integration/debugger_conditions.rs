@@ -181,11 +181,15 @@ fn a_plain_triggered_actions_condition_invokes_a_function() {
     debugger.break_at(&a, (Kind::Function, &named("F")), 5, None).unwrap();
     debugger.break_at(&a, (Kind::Trigger, &named("TP")), 3, Some("F (N.K) > 101")).unwrap();
     go.send(()).unwrap();
-    let p = paused(&debugger);
-    let f = top(&p);
-    let o = f.origin.as_ref().map(|o| (o.kind, o.shown.ident.clone()));
-    assert_eq!((p.number, p.failed.as_deref(), o), (1, None, Some((Kind::Trigger, "TP".to_owned()))), "not F, and not the first row");
-    assert_eq!((f.line.map(|l| l.0), value(f, "N.K")), (Some(3), "2".to_owned()));
+    let pause = paused(&debugger);
+    let frame = top(&pause);
+    let origin = frame.origin.as_ref().map(|o| (o.kind, o.shown.ident.clone()));
+    assert_eq!(
+        (pause.number, pause.failed.as_deref(), origin),
+        (1, None, Some((Kind::Trigger, "TP".to_owned()))),
+        "not F, and not the first row"
+    );
+    assert_eq!((frame.line.map(|l| l.0), value(frame, "N.K")), (Some(3), "2".to_owned()));
     resumed(&debugger, Action::Continue);
     assert_eq!(thread.join().unwrap(), None);
     assert!(matches!(debugger.wait(Duration::ZERO).unwrap(), Some(Event::Ended)), "nothing more paused");
