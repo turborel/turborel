@@ -103,6 +103,10 @@ fn the_replication_examples_run_as_printed() {
             // members' heartbeats are answered, so member 2 is caught up.
             assert!(eventually(|| first.replica.driver().serving().is_some()), "member 1 serves the epoch");
             std::thread::sleep(Duration::from_secs(1));
+            // The epoch begins in a view of its own, and a session of the
+            // view before may have ended with it, so the owner connects
+            // again.
+            owner = Client::of(&first.db, "OWNER");
         }
         let shown = owner.shown(&run);
         assert_eq!(Some(shown.as_str()), printed.as_deref(), "{page}, example {n}:\n{sql}");

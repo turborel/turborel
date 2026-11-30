@@ -3,21 +3,22 @@
 //! directory, and its records, then the archive's, are handed to the
 //! replica's journal unbroken from the backup's first, stopping at a gap
 //! in the archive. A seed is refused into a directory there already, by a
-//! database open, and from a target holding no backup.
+//! database open, and from a target holding no backup. The source logs as
+//! a group's log does, its records numbered one by one.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use turborel::clock::FixedClock;
 use turborel::db::backup::{BackupOptions, SeedJournal, SeedOptions, SeedReport};
-use turborel::db::{Database, StorePlace};
+use turborel::db::{Database, LogStorage, OpenOptions, OpenedLog, StorePlace};
 use turborel::error::{Code, Result};
-use turborel::log::Lsn;
+use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::threads::JobPolicy;
 use turborel::value::Value;
 
-use crate::backups::{base, dir_target, open};
-use crate::common::Scratch;
+use crate::backups::{base, dir_target};
+use crate::common::{Scratch, number, os};
 
 /// A journal that keeps the records handed to it, and the directory.
 #[derive(Default)]
@@ -34,11 +35,34 @@ impl SeedJournal for Kept {
     }
 }
 
-/// A database in `dir` archiving to `archive`, its jobs run when asked,
-/// holding schema APP and 20 rows, and the backup taken of it to
-/// `backups`, whose stop is returned.
+/// A log storage giving one log in memory, whose records are numbered one
+/// by one, as a group's log numbers them (RULES.md D1492).
+struct Numbered(Arc<MemoryLog>);
+
+impl LogStorage for Numbered {
+    fn name(&self) -> &'static str {
+        "numbered"
+    }
+    fn open(&self, _place: &StorePlace<'_>) -> Result<Option<OpenedLog>> {
+        Ok(Some(OpenedLog { log: Arc::clone(&self.0) as Arc<dyn Log>, cut: 0_u64 }))
+    }
+    fn exists(&self, _place: &StorePlace<'_>) -> Result<bool> {
+        Ok(false)
+    }
+    fn create(&self, _place: &StorePlace<'_>) -> Result<Arc<dyn Log>> {
+        Ok(Arc::clone(&self.0) as Arc<dyn Log>)
+    }
+}
+
+/// A database in `dir` logging as a group does and archiving to
+/// `archive`, its jobs run when asked, holding schema APP and 20 rows, and
+/// the backup taken of it to `backups`, whose stop is returned.
 fn source(dir: &Path, (archive, backups): (&str, &str)) -> (Database, Lsn) {
-    let db = open(dir, &Arc::new(FixedClock::at(1_000)));
+    let db = Database::new();
+    db.set_clock(Arc::new(FixedClock::at(1_000)) as Arc<dyn turborel::clock::Clock>).unwrap();
+    db.set_setting("CHECKPOINT.AFTER_CHANGES", &number(i64::MAX)).unwrap();
+    db.set_log_storage(Box::new(Numbered(Arc::new(MemoryLog::new())))).unwrap();
+    db.open_files(&os(), dir, &OpenOptions::default()).unwrap();
     db.set_job_policy(JobPolicy::Manual).unwrap();
     db.set_setting("ARCHIVE.TARGET", &Value::Char(archive.into())).unwrap();
     db.set_setting("ARCHIVE.MODE", &Value::Char("ON".into())).unwrap();
