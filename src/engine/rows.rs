@@ -47,6 +47,7 @@ mod files;
 mod framed;
 mod frozen;
 mod gathered;
+mod history;
 mod ids;
 mod in_place;
 mod lobs;
@@ -237,22 +238,7 @@ impl TableStorage for RowTable {
     /// Puts row `id` back, or replaces it if it is there; ids given from
     /// now on are past it.
     fn restore(&self, tx: TxId, id: RowId, row: Row) -> Result<()> {
-        self.next.fetch_max(id.saturating_add(1), Ordering::SeqCst);
-        // A thread's block may hold the id, so blocks are taken past it from here on.
-        self.blocks.clear();
-        self.reserve_past(id)?;
-        let (mut framed, pages) = self.encode_framed(id, &row)?;
-        let restored = match self.insert_version(tx, id, &mut framed) {
-            Ok(true) => {
-                self.counted.live.fetch_add(1, Ordering::AcqRel);
-                Ok(())
-            }
-            Ok(false) => self.write_version(tx, id, Some(&mut framed), Past::Snapshot).map(|_| ()),
-            Err(e) => Err(e),
-        };
-        restored.inspect_err(|_| self.free(&pages))?;
-        self.zones.widen(id, Some(&row), Replaced::Unknown);
-        Ok(())
+        self.restore_version(tx, id, &row)
     }
 
     fn get(&self, tx: TxId, id: RowId) -> Result<Option<Row>> {
@@ -416,6 +402,15 @@ impl TableStorage for RowTable {
         self.apply_newest(id, row.as_ref())?;
         self.zones.widen(id, row.as_ref(), Replaced::Unknown);
         Ok(())
+    }
+
+    /// Keeps the version it replaces (`rows/history.rs`).
+    fn apply_at(&self, id: RowId, row: Option<Row>, at: Timestamp) -> Result<()> {
+        self.apply_kept(id, row.as_ref(), at)
+    }
+
+    fn keeps_history(&self) -> bool {
+        true
     }
 
     fn analyze(&self) -> Result<()> {

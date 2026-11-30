@@ -16,6 +16,10 @@ use crate::error::Result;
 use crate::log::Lsn;
 use crate::spill::{ListItem, ListSpace, SpillList};
 
+mod covered;
+
+pub(crate) use covered::{Covered, Ended};
+
 /// A record a following database holds, with its position and its bytes as
 /// its log holds them.
 pub(crate) struct Followed {
@@ -87,7 +91,7 @@ fn decode(bytes: &[u8]) -> Result<Followed> {
 
 /// \[DESIGN\] Where a following database stands in the log it follows
 /// (`db/standby.rs`).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Following {
     /// The position before which its files' checkpoint held every record,
     /// as it was opened. Records before it given again are applied already,
@@ -99,4 +103,6 @@ pub(crate) struct Following {
     /// follow, replays or is promoted (RULES.md D57). It then makes no table that keeps
     /// state outside its directory and log (`db/standby/elsewhere.rs`).
     pub(crate) replicated: bool,
+    /// The timestamps of the log it applied (`followed/covered.rs`).
+    pub(crate) covered: Covered,
 }

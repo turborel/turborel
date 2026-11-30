@@ -8,7 +8,6 @@
 
 use super::{Database, Session};
 use crate::error::Result;
-use crate::sync::lock_builtin;
 use crate::txn::Held;
 use crate::value::Value;
 
@@ -71,7 +70,9 @@ impl Session {
 impl Database {
     /// \[DESIGN\] The log position whose commit a session of it reads
     /// (RULES.md D194). Of a database following its replica group's log it
-    /// is the last it replayed. Of one serving it is the end of its log,
+    /// is the highest at or before which every commit it applied is read,
+    /// the last it replayed unless a commit applied is past its covered
+    /// timestamp (RULES.md D1504). Of one serving it is the end of its log,
     /// every commit in it applied. It is none of a database with no log.
     ///
     /// # Errors
@@ -80,7 +81,7 @@ impl Database {
     pub fn applied_position(&self) -> Result<Option<u64>> {
         let st = self.snapshot()?;
         if matches!(st.tx.held(), Some(Held::Following)) {
-            return Ok(Some(lock_builtin(&st.tx.following).replayed.0));
+            return Ok(Some(st.tx.covered_position().0));
         }
         Ok(st.log.as_ref().map(|log| log.end().0))
     }

@@ -206,7 +206,7 @@ fn a_promotion_syncs_on_the_drivers_own_thread() {
     let log = driver.log();
     let last = log.read_at(Lsn(log.end().0 - 1_u64)).unwrap().unwrap();
     let decoded = turborel::log::record::Record::decode(&last, &turborel::value::types::TypeRegistry::default()).unwrap();
-    assert!(matches!(decoded.change, turborel::log::record::Change::Abort), "{decoded:?}");
+    assert!(matches!(decoded.change, turborel::log::record::Change::Abort { .. }), "{decoded:?}");
     drop(s);
 }
 

@@ -358,7 +358,11 @@ impl Loading for RowTable {
     }
 
     fn redo_group(&self, first: RowId, extent: &[u8]) -> Result<()> {
-        self.redo_extent(first, extent)
+        self.redo_extent(first, extent, 0)
+    }
+
+    fn redo_group_at(&self, first: RowId, extent: &[u8], at: Timestamp) -> Result<()> {
+        self.redo_extent(first, extent, at)
     }
 
     fn extent_rows(&self, extent: &[u8]) -> Result<Vec<(RowId, Row)>> {

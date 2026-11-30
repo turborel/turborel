@@ -69,7 +69,7 @@ use crate::log::record::{Change, Record};
 use crate::log::{Log, Lsn, sealed};
 use crate::spill::ListSpace;
 use crate::sync::lock_builtin;
-use crate::txn::{Followed, FollowedRecords, Following, Held, NO_TRANSACTION, TxId};
+use crate::txn::{Followed, FollowedRecords, Held, NO_TRANSACTION, TxId};
 
 /// \[DESIGN\] A database as a replica of a group sees it (RULES.md D57).
 /// The module's documentation tells how it stands.
@@ -174,7 +174,7 @@ enum Scope {
 fn scope(record: &Record) -> Scope {
     let tx = record.tx;
     let of_transaction = match &record.change {
-        Change::Commit { .. } | Change::Abort => return Scope::Ends(tx),
+        Change::Commit { .. } | Change::Abort { .. } => return Scope::Ends(tx),
         // A session's `<schema definition>` is made as its transaction
         // commits; outside one, at once (`Database::definition_at`).
         Change::Insert { .. }
@@ -224,6 +224,7 @@ impl Standby for Database {
             taken.push((at, bytes, record));
         }
         tx.hold(Some(Held::Following));
+        tx.begin_following();
         let last = taken.last().map_or(Lsn(0), |&(at, _, _)| at);
         // Taken out while records are held, as holding them may write to a
         // spill area, a plug-in (RULES.md R-ERR-4); calls take turns.
@@ -231,13 +232,12 @@ impl Standby for Database {
         let image = lock_builtin(&tx.following).image;
         let sorted = sort_out(taken, &mut followed, (&space, image));
         *lock_builtin(&tx.followed) = followed;
-        let mut following = lock_builtin(&tx.following);
-        *following = Following { replayed: following.replayed.max(last), ..*following };
-        drop(following);
         if let Some(e) = sorted.failed {
             self.emit(&Event::Failed(e));
         }
-        self.replay_now(sorted.now, sorted.ended)?;
+        // [DESIGN] RULES.md D1504. Through where it replayed moves only once
+        // the records are applied, with the covered timestamp.
+        self.replay_now(sorted.now, sorted.ended, last)?;
         drop(turn);
         self.checkpoint_if_due(None);
         Ok(last)
@@ -250,18 +250,22 @@ impl Standby for Database {
         let open: Vec<TxId> = lock_builtin(&tx.followed).keys().copied().collect();
         let mut ends = Vec::new();
         for &id in &open {
-            let record = Record { tx: id, change: Change::Abort };
+            let record = Record { tx: id, change: Change::Abort { at: 0 } };
             ends.push((log.append(&record.encode())?, record));
         }
-        if let Some(&(last, _)) = ends.last() {
+        let last = ends.last().map(|&(last, _)| last);
+        if let Some(last) = last {
             log.sync(last)?;
         }
         let held: Vec<FollowedRecords> = {
             let mut followed = lock_builtin(&tx.followed);
             open.iter().filter_map(|id| followed.remove(id)).collect()
         };
-        self.replay_now(ends, held)?;
+        self.replay_now(ends, held, last.unwrap_or_default())?;
         self.set_log(log)?;
+        // [DESIGN] RULES.md D1503. Its commits from now are past every
+        // timestamp it was given, and what it applied is read.
+        tx.unfollow();
         tx.hold(None);
         Ok(())
     }
@@ -344,9 +348,12 @@ impl Database {
     /// Replays `now` and the records `ended` hold, merged in position
     /// order, by the one replay; then makes the index entries of the rows
     /// it touched, as index entries are not logged, and applies the
-    /// settings it made.
-    fn replay_now(&self, now: Vec<(Lsn, Record)>, ended: Vec<FollowedRecords>) -> Result<()> {
+    /// settings it made. Then it has replayed through `last`, and its
+    /// covered timestamp moves over the ends it applied
+    /// (`txn/followed/covered.rs`).
+    fn replay_now(&self, now: Vec<(Lsn, Record)>, ended: Vec<FollowedRecords>, last: Lsn) -> Result<()> {
         if now.is_empty() && ended.is_empty() {
+            self.snapshot()?.tx.settle_covered(last);
             return Ok(());
         }
         let (encodings, types) = self.openers()?;
@@ -359,7 +366,8 @@ impl Database {
         // Counted toward its next checkpoint, as the changes it would log.
         let changes = u64::try_from(touched.len()).unwrap_or(u64::MAX);
         self.snapshot()?.tx.logged.fetch_add(changes, std::sync::atomic::Ordering::Relaxed);
-        self.change(|st: &mut State| st.mend_indexes(&mut touched, |_| true))?;
+        self.change(|st: &mut State| st.mend_followed(&mut touched))?;
+        self.snapshot()?.tx.settle_covered(last);
         // [DESIGN] The pass is asked for, for the garbage the replay left
         // (`State::note_replayed`, RULES.md D920).
         self.maintain_if_due();

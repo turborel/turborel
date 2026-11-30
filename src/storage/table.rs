@@ -17,27 +17,23 @@ use crate::txn::{NO_TRANSACTION, ReadMode, Timestamp, TxCapabilities, TxId};
 /// \[DESIGN\] The rows of one table. Row ids identify rows within the table.
 ///
 /// The contract follows (RULES.md R-SAFE-3). `test/integration/contracts.rs` checks it for the built-in engines.
-/// * `insert` returns an id that no live row has and that no deleted row ever had. So the undo log's `restore`
-///   can never collide with a newer row.
-/// * `get` returns exactly the live row with that id. `scan` yields every live row once, with its id, in an
-///   order of the engine's choosing. `row_count` is the number of live rows. `count`'s counts sum to the rows
-///   `scan_batches` gives. An engine that cannot read a row (an I/O error, a corrupt page) says so with an
-///   error, from `get` or as the scan's next item, never by leaving the row out.
-/// * `update` and `delete` change a live row. They fail, changing nothing, for an id that is not live. `restore`
-///   makes a deleted row live again under its old id.
+/// * `insert` returns an id that no live row has and that no deleted row ever had. So the undo log's `restore` can never collide with a
+///   newer row.
+/// * `get` returns exactly the live row with that id. `scan` yields every live row once, with its id, in an order of the engine's choosing.
+///   `row_count` is the number of live rows. `count`'s counts sum to the rows `scan_batches` gives. An engine that cannot read a row (an
+///   I/O error, a corrupt page) says so with an error, from `get` or as the scan's next item, never by leaving the row out.
+/// * `update` and `delete` change a live row. They fail, changing nothing, for an id that is not live. `restore` makes a deleted row live
+///   again under its old id.
 /// * An engine declaring `Concurrency::Coordinator` may ignore `tx`.
 /// * Costs are finite and not negative.
-/// * Undo (`rollback_to`, `rollback`) reports any failure (RULES.md D19). `commit` does not fail after a
-///   successful `validate`.
-/// * An engine declaring `Concurrency::Engine` shows transaction `tx` the rows committed at timestamps before
-///   `tx`, and its own changes. It refuses a write to a row another open transaction wrote. `newest` names that
-///   transaction and stamps the newest committed version. `write_newest` writes over that version only while
-///   its stamp is the one given, and fails with SQLCODE -911 otherwise. An engine that declares itself
-///   serializable refuses at `validate`, with SQLCODE -911, a transaction that read what a transaction committed
-///   meanwhile changed. Only the reads it was told to check count (`read_mode`).
+/// * Undo (`rollback_to`, `rollback`) reports any failure (RULES.md D19). `commit` does not fail after a successful `validate`.
+/// * An engine declaring `Concurrency::Engine` shows transaction `tx` the rows committed at timestamps before `tx`, and its own changes. It
+///   refuses a write to a row another open transaction wrote. `newest` names that transaction and stamps the newest committed version.
+///   `write_newest` writes over that version only while its stamp is the one given, and fails with SQLCODE -911 otherwise. An engine that
+///   declares itself serializable refuses at `validate`, with SQLCODE -911, a transaction that read what a transaction committed meanwhile
+///   changed. Only the reads it was told to check count (`read_mode`).
 /// * Methods may be called from several threads at once (`Send + Sync`). An implementation guards its state.
-/// * No method may call back into the `Database` or its sessions (RULES.md R-ERR-4). The `Database` docs say
-///   what happens if one does.
+/// * No method may call back into the `Database` or its sessions (RULES.md R-ERR-4). The `Database` docs say what happens if one does.
 pub trait TableStorage: Send + Sync {
     /// Adds `row` and returns its new id.
     ///
@@ -499,6 +495,19 @@ pub trait TableStorage: Send + Sync {
     /// The engine's, if it cannot store or remove the row.
     fn apply(&self, id: RowId, row: Option<Row>) -> Result<()> {
         super::rows::applied(self, id, row)
+    }
+    /// \[DESIGN\] Whether `apply_at` keeps the version it replaces, for a following database's readers (RULES.md D1502). By default not.
+    fn keeps_history(&self) -> bool {
+        false
+    }
+    /// \[DESIGN\] As `apply`, in a following database's replay, of a change committed at `at` (RULES.md D1502). An engine keeping
+    /// history writes a version stamped `at` and keeps the one it replaces until no snapshot reads it. The default is `apply`.
+    ///
+    /// # Errors
+    ///
+    /// As `apply`.
+    fn apply_at(&self, id: RowId, row: Option<Row>, _at: Timestamp) -> Result<()> {
+        self.apply(id, row)
     }
     /// Collects versions. It removes the versions of rows that no transaction reading at or after `horizon` can read. It gives
     /// each removed version's row, with its id and what its successor kept, to `removed` as it goes, so their index entries

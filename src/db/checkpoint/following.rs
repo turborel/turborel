@@ -32,11 +32,20 @@ impl Database {
         let current = self.snapshot()?;
         let _replaying = current.tx.replaying.take("a checkpoint")?;
         let st = self.snapshot()?;
-        let following = *lock_builtin(&st.tx.following);
+        let following = lock_builtin(&st.tx.following).clone();
         let through = Lsn(following.replayed.0.saturating_add(1));
         if through < following.image {
             return Err(api(
                 "[DESIGN] RULES.md D57: a following database takes no checkpoint until it replays again what it was opened from",
+            ));
+        }
+        // [DESIGN] RULES.md D1503. A commit applied past the covered
+        // timestamp reads through versions in the undo store, which its
+        // files would not hold.
+        if following.covered.holds_commits() {
+            return Err(SqlError::new(
+                Code::Conflict,
+                "[DESIGN] RULES.md D1503: a commit applied is not yet covered: a following database's checkpoint waits for it",
             ));
         }
         if let Some(table) = st.damaged_tables().first() {
