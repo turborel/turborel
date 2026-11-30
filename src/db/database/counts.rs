@@ -137,13 +137,13 @@ impl Database {
     pub fn counted(&self) -> DatabaseCounts {
         let st = self.snapshot().ok();
         let data = st.as_ref().and_then(|st| st.rekey.data());
-        let pool = data.as_ref().map(|(pool, _)| pool.counts()).unwrap_or_default();
+        let held = data.as_ref().map(|(pool, _)| pool.counts()).unwrap_or_default();
         let pager = data.and_then(|(pool, file)| pool.pager_counts(file).ok()).unwrap_or_default();
         let log = st.as_ref().and_then(|st| st.log.clone());
         DatabaseCounts {
             sessions: self.0.counts.sessions(),
-            pool_hits: pool.hits,
-            pool_misses: pool.misses,
+            pool_hits: held.hits,
+            pool_misses: held.misses,
             pages_read: pager.reads.saturating_sub(pager.new_reads),
             pages_written: pager.writes,
             log_bytes: log.as_deref().map_or(0, |log| self.0.counts.log_bytes(log)),
@@ -157,7 +157,6 @@ impl Database {
     /// (STORAGE.MAX_BYTES, on the branch that brings it), which keeps it as
     /// files grow and shrink. Until that count is joined here, none is
     /// known, and SERVER shows BYTES_ON_DISK null.
-    #[expect(clippy::unused_self, reason = "R-STYLE-2: the count is the database's, joined here with the storage limit's")]
     pub fn bytes_on_disk(&self) -> Option<u64> {
         None
     }
