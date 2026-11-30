@@ -24,7 +24,7 @@ Every thread starts from one builder, which gives it one stack (D1472).
 A statement is bound, planned and run by recursion over its tree, each
 recursion bounded by a limit, so the deepest statement the limits allow
 needs a stack that can be measured. The stack is set at twice the most
-that was measured on each platform, and the server's runtime gives it to
+measured on each platform, and the server's runtime gives it to
 the threads statements run on. A thread of a default size would make
 whether a valid statement fits depend on where it runs and on the
 environment.
