@@ -1496,7 +1496,7 @@ from the member    3 opened     workers u32
                    5 started    morsel u32
                    6 rows       morsel u32 | count u32 | row...
                    7 done       morsel u32 | counts (count u32 | u64...) |
-                                failed (0 | 1 SQLCODE u32 | SQLSTATE str | rule str | message str)
+                                failed (0 | 1 SQLCODE i32 | SQLSTATE str | rule str | message str)
 ```
 
 A member answers open with opened, or with declined if it cannot read
