@@ -78,7 +78,7 @@ pub fn objects_of(store: &dyn BackupTarget, dir: &Path) -> Vec<(String, Vec<u8>)
 
 /// Schema APP with table T of `n` rows, K from 0 and V as K, committed.
 pub fn base(db: &Database, n: i64) {
-    db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL, V INTEGER, PAD CHAR(100))").unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL, V INTEGER, FILLER CHAR(100))").unwrap();
     let s = db.session("APP");
     for first in (0..n).step_by(500) {
         let values: Vec<String> = (first..n.min(first + 500)).map(|k| format!("({k}, {k}, 'p')")).collect();

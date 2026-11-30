@@ -57,16 +57,16 @@ Run by ANN, the database's owner, of a database kept in a store:
 ```sql
 CREATE DATABASE COPY 'copies/friday';
 DROP DATABASE COPY 'copies/friday';
-SELECT COUNT(*) FROM INFORMATION_SCHEMA.DATABASE_COPIES;
+SELECT COUNT(*) AS COPIES FROM INFORMATION_SCHEMA.DATABASE_COPIES;
 DROP DATABASE COPY 'copies/friday';
 ```
 
 ```
 OK
 OK
- COUNT(*)
-----------
-        0
+               COPIES
+----------------------
+                    0
 (1 row)
 turborel: SQLCODE -917 (SQLSTATE 25000): DROP DATABASE COPY runs outside a transaction: commit or roll back first
 ```

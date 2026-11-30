@@ -108,7 +108,9 @@ fn the_cache_holds_no_more_than_its_bound() {
     let least = on_store(&store, turborel::disk::store::CHUNK_BYTES);
     let db = opened(&(Arc::new(least.clone()) as Arc<dyn FileSystem>), &dir);
     assert_eq!(answers(&db), before);
-    assert!(least.cached_bytes() <= turborel::disk::store::CHUNK_BYTES.max(least.cache_limit()));
+    db.checkpoint().unwrap();
+    let held = least.cached_bytes();
+    assert!(held <= turborel::disk::store::CHUNK_BYTES.max(least.cache_limit()), "{held} cached of one chunk");
 }
 
 /// The bytes of `file` of `fs`, whole.

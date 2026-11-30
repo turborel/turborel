@@ -92,13 +92,13 @@ OK
 OK
 OK
 OK
- TIMELINE | SETTLED
-----------+---------
-        2 | NO
+             TIMELINE | SETTLED
+----------------------+---------
+                    2 | NO
 (1 row)
 turborel: SQLCODE -917 (SQLSTATE 25000): CREATE DATABASE COPY runs outside a transaction: commit or roll back first
 OK
-turborel: SQLCODE -910 (SQLSTATE TBB02): no checkpoint kept and the log after it reach position 0
+turborel: SQLCODE -910 (SQLSTATE TBB02): no checkpoint kept and the log after it reach position 0 (at character 21)
 ```
 
 ## STANDARD

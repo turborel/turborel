@@ -105,9 +105,9 @@ OK
 OK
 OK
 OK
- TIMELINE | SETTLED
-----------+---------
-        2 | NO
+             TIMELINE | SETTLED
+----------------------+---------
+                    2 | NO
 (1 row)
 ```
 
@@ -123,15 +123,15 @@ database's files, the checkpoints kept, and each copy's own pages.
 ```sql
 COMMIT;
 DROP DATABASE COPY 'copies/before_sale';
-SELECT COUNT(*) FROM INFORMATION_SCHEMA.DATABASE_COPIES;
+SELECT COUNT(*) AS COPIES FROM INFORMATION_SCHEMA.DATABASE_COPIES;
 ```
 
 ```
 OK
 OK
- COUNT(*)
-----------
-        0
+               COPIES
+----------------------
+                    0
 (1 row)
 ```
 
