@@ -7,9 +7,10 @@
 //!
 //! \[DESIGN\] A served language is named in the whole process, as the
 //! tokenizer reads text with no database at hand. A name is the first
-//! extension's that registers it, while one of its registrations lives,
-//! and another database's registration of that extension shares it; a
-//! built-in name is never served, as the built-in languages win. At most
+//! extension's that registers it, while one of its registrations lives and
+//! is not retired by its extension's drop (`retire`), and another
+//! database's registration of that extension shares it; a built-in name
+//! is never served, as the built-in languages win. At most
 //! `MAX_SERVED` names are known in a process, each kept as long as it
 //! runs, as a set of languages holds each in a bit.
 
@@ -20,6 +21,7 @@ use super::segment::Segmenter;
 use super::{Language, MAX_WORD_CHARS, StopWords, Token, normalize_in};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::fulltext::types::FT_MAX_LANGUAGE_LENGTH;
+use crate::plugin::retired::Retired;
 use crate::sync::lock_builtin;
 
 /// \[DESIGN\] The served languages a process knows at most. They are the
@@ -119,6 +121,16 @@ pub fn register(name: &str, owner: &str, served: &Arc<dyn ServedLanguage>) -> Re
     owner.clone_into(&mut slot.owner);
     slot.served.push(Arc::downgrade(served));
     Ok(at)
+}
+
+/// Retires the registrations of languages whose extension's drop is
+/// published. They no longer serve their names, though a state that holds
+/// them lives on.
+pub fn retire(retired: &Retired) {
+    let mut slots = lock_builtin(&SLOTS);
+    for slot in slots.iter_mut() {
+        retired.sweep(&mut slot.served);
+    }
 }
 
 /// The slot of the served language named `name`, if one serves it now.

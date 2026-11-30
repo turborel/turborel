@@ -74,12 +74,20 @@ impl HostSpec {
 pub type Told = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// \[DESIGN\] The node's stop, which a host plug-in's failure trips once.
-/// It keeps why it stopped, and who to tell.
+/// It keeps why it stopped, and who to tell, under one lock. So a teller
+/// asked for before the stop is told by it, and one asked for after is
+/// told at once, and none falls between.
 #[derive(Default)]
 pub struct Stop {
     tripped: AtomicBool,
-    why: Mutex<Option<String>>,
-    told: Mutex<Vec<Told>>,
+    state: Mutex<Stopping>,
+}
+
+/// Why a stop tripped, if it did, and who it tells as it trips.
+#[derive(Default)]
+struct Stopping {
+    why: Option<String>,
+    told: Vec<Told>,
 }
 
 impl std::fmt::Debug for Stop {
@@ -95,22 +103,20 @@ impl Stop {
     }
 
     /// Trips it for `why`, telling each who asked, once. A later reason is
-    /// not kept.
+    /// not kept. The tellers are taken under the lock and told outside it,
+    /// so one may call back into the stop.
     pub fn stop(&self, why: &str) {
-        let first = {
-            let mut held = lock_builtin(&self.why);
-            let first = held.is_none();
-            if first {
-                *held = Some(why.to_owned());
-                self.tripped.store(true, Ordering::Release);
+        let told = {
+            let mut held = lock_builtin(&self.state);
+            if held.why.is_some() {
+                return;
             }
-            first
+            held.why = Some(why.to_owned());
+            self.tripped.store(true, Ordering::Release);
+            std::mem::take(&mut held.told)
         };
-        if first {
-            let told: Vec<Told> = lock_builtin(&self.told).clone();
-            for tell in told {
-                tell(why);
-            }
+        for tell in told {
+            tell(why);
         }
     }
 
@@ -121,16 +127,21 @@ impl Stop {
 
     /// Why it stopped, if it did.
     pub fn stopped(&self) -> Option<String> {
-        lock_builtin(&self.why).clone()
+        lock_builtin(&self.state).why.clone()
     }
 
-    /// Asks that `tell` be called as it stops, at once if it has.
+    /// Asks that `tell` be called as it stops, or at once if it has, outside
+    /// the lock either way.
     pub fn on_stop(&self, tell: Told) {
-        if let Some(why) = self.stopped() {
-            tell(&why);
-            return;
-        }
-        lock_builtin(&self.told).push(tell);
+        let why = {
+            let mut held = lock_builtin(&self.state);
+            let Some(why) = held.why.clone() else {
+                held.told.push(tell);
+                return;
+            };
+            why
+        };
+        tell(&why);
     }
 }
 
@@ -363,3 +374,6 @@ impl HostLease {
 pub(crate) fn process_failed(e: &SqlError) -> bool {
     e.state.is_some_and(|s| [ENDED, TIMED_OUT, VIOLATION, TOO_LONG].contains(&s))
 }
+
+#[cfg(test)]
+mod tests;

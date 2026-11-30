@@ -61,11 +61,19 @@ impl Database {
         self.0.publications.load(Ordering::Acquire)
     }
 
-    /// Publishes `state` as the current snapshot, and counts it.
+    /// Publishes `state` as the current snapshot, and counts it. The
+    /// objects of an extension it drops are retired then from the
+    /// registries that hold them weakly, whatever older snapshot a session
+    /// keeps.
     pub(in crate::db) fn publish(&self, state: State) -> Result<()> {
-        let mut current = write(&self.0.current)?;
-        *current = Arc::new(state);
-        self.0.publications.fetch_add(1, Ordering::AcqRel);
+        let state = Arc::new(state);
+        let before = {
+            let mut current = write(&self.0.current)?;
+            let before = std::mem::replace(&mut *current, Arc::clone(&state));
+            self.0.publications.fetch_add(1, Ordering::AcqRel);
+            before
+        };
+        before.retire_dropped(&state);
         Ok(())
     }
 

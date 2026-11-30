@@ -121,7 +121,11 @@ manager starts, as every thread of the database is (D55).
 An extension's objects live in the state of the definitions that holds
 the extension. A transaction that creates one and rolls back leaves no
 trace, and the last state to drop the extension stops its processes
-(D168, D169, D27).
+(D168, D169, D27). Rankings, metrics, quantizers, models and languages
+are found by name in registries the states share, which hold them
+weakly. A session keeps its last state until its next statement, so a
+dropped extension's objects there are retired as the drop is published,
+not when the last older state goes.
 
 A program's error keeps its SQLSTATE if it is of a class a routine may
 raise, and is a generic external routine exception otherwise. The

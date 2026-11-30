@@ -568,7 +568,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	tree	replication/src/driver	36e393997b70ef75	
 12-replication	tree	replication/src/vr	1b75eefde9780f7a	
 12-replication	tree	src/db/standby	f3738aa9db826c7f	
-13-plugins	chapter	-	fa8f590282cb12c5	
+13-plugins	chapter	-	3044ba8b2ee0f32e	
 13-plugins	decision	D101	0aebf6c26c89d427	
 13-plugins	decision	D15	523b7f4100a7ad72	
 13-plugins	decision	D154	99d293773746800c	
@@ -627,6 +627,6 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	rule	R-SAFE-3	abf04da21bd178ff	
 13-plugins	tree	plugin/src	7a78e69dcd8c7867	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 13-plugins	tree	src/db/hosted	506a64a0ca01ac86	
-13-plugins	tree	src/plugin	67968e46a43fcae3	
+13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
