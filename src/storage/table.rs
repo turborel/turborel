@@ -366,13 +366,21 @@ pub trait TableStorage: Send + Sync {
         Ok(())
     }
     /// \[DESIGN\] (RULES.md D34) Whether every reader sees row `id`'s one version, whose index entries are then all there are of
-    /// it. An index-only scan then takes the row's indexed values from an entry without reading the row. It is true only once
-    /// nothing a reader may still see of the row differs. It turns false before a write of the row is made, and before the
-    /// write's index entries are, so a reader that finds an entry of a version it may not see finds it false. No read of the
+    /// it, and has since `mark` (`visible_mark`), taken before the entry was read. An index-only scan then takes the row's
+    /// indexed values from an entry without reading the row. It is true only once nothing a reader may still see of the row
+    /// differs. It turns false before a write of the row is made, and before the write's index entries are, so a reader that
+    /// finds an entry of a version it may not see finds it false. It turns true only after the entries of the versions a
+    /// write superseded are taken back. A scan copies entries from its index before it asks of them, so one may have copied
+    /// such an entry before it was taken back, and it is told false of a row that turned true since its mark. No read of the
     /// row is noted, because the scan's read of its condition (`read_by_condition`), which every entry it finds matches, covers
     /// it. The default is false, so every row is read.
-    fn visible_to_all(&self, _id: RowId) -> bool {
+    fn visible_to_all(&self, _id: RowId, _mark: u64) -> bool {
         false
+    }
+    /// \[DESIGN\] (RULES.md D34) What a scan asks `visible_to_all` with, taken before it reads an index's entries. The
+    /// default is none.
+    fn visible_mark(&self) -> u64 {
+        0
     }
     /// \[DESIGN\] (RULES.md D34, D35, D1233) The share of its rows `visible_to_all` says true of once collection and the
     /// horizon have passed every write made so far. The planner prices by it the reads an index-only scan saves, the same just

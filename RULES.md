@@ -3522,8 +3522,12 @@ the key, of a type that the key codec gives back exactly
 (`engine::key::restores`). A versioned engine keeps one entry for each
 run of versions with one key (D443). So a row is made from its entry only
 where every reader sees that row's one version
-(`TableStorage::visible_to_all`). An entry that collection fails to take
-back is owed (`txn/owed.rs`), and a close that owes any is not clean.
+(`TableStorage::visible_to_all`). The scan takes the storage's settle
+mark before it reads the index (`TableStorage::visible_mark`) and asks
+about each entry as of that mark. A zone settled after the mark does not
+count, since collection may have taken back the entries of the versions
+the settling superseded after the scan copied them. An entry that
+collection fails to take back is owed (`txn/owed.rs`), and a close that owes any is not clean.
 
 `CREATE INDEX`, `DROP INDEX` and `ALTER INDEX` are extensions, run by the
 owner of the table's schema. The index is built while transactions write

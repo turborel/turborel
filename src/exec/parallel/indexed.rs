@@ -27,6 +27,9 @@ struct IndexSplit {
     columns: Vec<usize>,
     projection: Option<Arc<dyn KeyProjection>>,
     tx: TxId,
+    /// What the table said before the index was cut, which a row is asked
+    /// visible to every reader with (`TableStorage::visible_mark`).
+    mark: u64,
     /// Each part's entries, taken by the morsel that reads it.
     parts: Vec<Mutex<Option<Entries>>>,
     /// The index's counts (RULES.md D522). The scan's search is counted as
@@ -61,6 +64,8 @@ pub(super) fn split(db: &State, tx: TxId, scanned: &Scanned<'_>, (est, rows): (u
     };
     let ix = db.catalog.index(index).map(IndexDesc::key_shape).ok_or_else(|| broken("an index scan run in parallel has no index"))?;
     let (found, uses) = (db.index_of(index)?, db.uses_of(index));
+    // Before the index is read, as the scan takes it (`exec/scan.rs`).
+    let mark = storage.visible_mark();
     let Some(parts) = Arc::clone(found).ranges(probe, est.div_ceil(rows.max(1)).max(1)) else { return Ok(None) };
     Asked::of(&**found, &ix, probe).record(&*storage, tx)?;
     let width = covering.then(|| db.catalog.table(table).map(|t| t.columns.len())).flatten();
@@ -69,7 +74,7 @@ pub(super) fn split(db: &State, tx: TxId, scanned: &Scanned<'_>, (est, rows): (u
     let mut search = Using::of(uses.clone());
     search.searched();
     let (ix, columns) = (Arc::new(ix), columns.to_vec());
-    Ok(Some(Arc::new(IndexSplit { storage, ix, width, columns, projection, tx, parts, uses, _search: search })))
+    Ok(Some(Arc::new(IndexSplit { storage, ix, width, columns, projection, tx, mark, parts, uses, _search: search })))
 }
 
 impl Split for IndexSplit {
@@ -81,7 +86,7 @@ impl Split for IndexSplit {
         let taken = self.parts.get(n).and_then(|p| p.lock().unwrap_or_else(PoisonError::into_inner).take());
         let Some(entries) = taken else { return Box::new(std::iter::once(Err(broken("a part of an index scan read twice")))) };
         let (storage, ix, width, tx) = (Arc::clone(&self.storage), Arc::clone(&self.ix), self.width, self.tx);
-        let mut reading = Reading::of(&ix, Some(&self.columns), self.projection.clone());
+        let mut reading = Reading::of(&ix, Some(&self.columns), self.projection.clone()).marked(self.mark);
         Box::new(part_of(entries, self.uses.clone()).filter_map(move |entry| {
             let read = |(key, id)| Ok(entry_row(&*storage, (&ix, width), &mut reading, (tx, id), key)?.map(|row| (id, row)));
             entry.and_then(read).transpose()

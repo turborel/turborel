@@ -69,7 +69,7 @@ impl Deciding {
         match self.of_entry(key) {
             Some(Err(error)) => Err(error),
             Some(Ok(Some(true))) => {
-                if let Some(width) = self.width.filter(|_| self.unread && storage.visible_to_all(id)) {
+                if let Some(width) = self.width.filter(|_| self.unread && reading.visible(storage, id)) {
                     reading.entry();
                     return Ok(Some(vec![Value::Null; width]));
                 }

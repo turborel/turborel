@@ -20,6 +20,8 @@
 //!   tells a program its settings, `package.rs` installs packages, and
 //!   `plan.rs` is the plan form optimizer rules rewrite.
 //! * `errors.rs` holds the conditions of class 38 a call fails with.
+//! * `retired.rs` retires a dropped extension's objects from the
+//!   registries that hold them weakly.
 
 pub mod bridge;
 pub mod errors;
@@ -32,6 +34,7 @@ pub mod payload;
 pub mod plan;
 pub mod pool;
 mod process;
+pub mod retired;
 pub mod settings;
 pub mod values;
 pub mod wire;

@@ -12,7 +12,9 @@
 //! functions are in the state's own, which each state copies. Credentials
 //! and sinks of events are found through the state's extensions, and at
 //! most one extension brings credentials (D222). A language is named in
-//! the whole process (D328), held weakly, so it goes as its extension.
+//! the whole process (D328), held weakly. What a shared registry holds
+//! weakly is retired as the state that drops its extension is published,
+//! though an older state may hold it (`retire_dropped`).
 
 use std::sync::Arc;
 
@@ -23,6 +25,7 @@ use crate::fulltext::rank::Ranking;
 use crate::fulltext::text::served::ServedLanguage;
 use crate::plugin::bridge::language::PluginLanguage;
 use crate::plugin::bridge::xquery::PluginXQuery;
+use crate::plugin::retired::Retired;
 use crate::plugin::{Bridged, Declared, Installed, ObjectKind};
 use crate::system::SystemTable;
 use crate::value::collation::Collation;
@@ -250,9 +253,32 @@ impl State {
         Some(found)
     }
 
+    /// \[EXTENSION\] Retires each object of an extension this state holds
+    /// and `after`, published in its place, does not, from every registry
+    /// that holds such objects weakly (`plugin/retired.rs`, RULES.md D169).
+    /// Once the drop is published its rankings, metrics, quantizers,
+    /// models and languages are no longer found by name, though a session's
+    /// older state may hold the extension a while yet.
+    pub(in crate::db) fn retire_dropped(&self, after: &State) {
+        let kept = addresses(after);
+        let retired = Retired::of(addresses(self).into_iter().filter(|a| !kept.iter().any(|k| std::ptr::eq(*k, *a))));
+        if retired.is_empty() {
+            return;
+        }
+        self.rankings.retire(&retired);
+        self.vectors.retire(&retired);
+        self.embedders.retire(&retired);
+        crate::fulltext::text::served::retire(&retired);
+    }
+
     /// \[EXTENSION\] The sinks of events extensions bring.
     pub(in crate::db) fn extension_sinks(&self) -> Vec<Arc<crate::plugin::bridge::process::PluginDiagnostics>> {
         let all = self.extensions.values().flat_map(|e| e.objects.iter());
         all.filter_map(|(_, b)| if let Bridged::Diagnostics(d) = b { Some(Arc::clone(d)) } else { None }).collect()
     }
+}
+
+/// The addresses of the objects of each extension `st` holds.
+fn addresses(st: &State) -> Vec<*const ()> {
+    st.extensions.values().flat_map(|e| e.objects.iter()).map(|(_, b)| b.address()).collect()
 }

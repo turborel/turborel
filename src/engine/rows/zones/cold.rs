@@ -234,13 +234,13 @@ mod tests {
         table.validate(10, 2).unwrap();
         table.commit(10, 2);
         assert!(table.zones.cold() && table.zones.owing(), "counted for the table");
-        assert!(!table.visible_to_all(ids[3]), "cold: not visible");
+        assert!(!table.visible_to_all(ids[3], table.visible_mark()), "cold: not visible");
         assert!(!table.zones.cold());
         while table.maintain(3, true).unwrap() {}
-        assert!(!table.visible_to_all(ids[3]), "the version superseded is not collected");
+        assert!(!table.visible_to_all(ids[3], table.visible_mark()), "the version superseded is not collected");
         table.gc(3, &mut |_, _, _| true).unwrap();
         assert!(!table.zones.owing());
         while table.maintain(3, true).unwrap() {}
-        assert!(table.visible_to_all(ids[3]), "collected, and settled");
+        assert!(table.visible_to_all(ids[3], table.visible_mark()), "collected, and settled");
     }
 }

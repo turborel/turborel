@@ -137,13 +137,15 @@ impl Scan {
             return Ok(Ran::Unread);
         }
         let order = if self.reverse { KeyOrder::Descending } else { KeyOrder::Ascending };
+        // Before the search, which may copy entries as it begins (RULES.md D34).
+        let mark = storage.visible_mark();
         let Some(mut found) = Arc::clone(index).search_encoded(&probe, order) else { return Ok(Ran::Unread) };
         // What it read, told as `scan::asked` tells a key of its columns.
         let told = Condition { columns: self.shape.columns.clone(), probe: probe.into_owned() };
         storage.read_by_condition(tx, &told)?;
         let stop = st.tx.stop_of(tx);
         let notes = noted::noting();
-        let mut reading = Reading { scan: self, st, storage: &**storage, index, tx, held, counts: [0; 2], entries: 0 };
+        let mut reading = Reading { scan: self, st, storage: &**storage, index, tx, held, counts: [0; 2], entries: 0, mark };
         let read = reading.rows(&mut *found, stop.as_deref(), each);
         let (entries, [read_entries, fetched]) = (reading.entries, reading.counts);
         noted::add(notes.as_deref(), Noted::Entries, read_entries);
@@ -175,6 +177,9 @@ struct Reading<'s> {
     counts: [usize; 2],
     /// The entries the search gave.
     entries: u64,
+    /// What the table said before the index was searched, which a row is
+    /// asked visible to every reader with (`TableStorage::visible_mark`).
+    mark: u64,
 }
 
 impl Reading<'_> {
@@ -208,7 +213,7 @@ impl Reading<'_> {
             wide.clear();
             wide.resize(scan.width, Value::Null);
         }
-        if scan.covering && self.storage.visible_to_all(entry.row) {
+        if scan.covering && self.storage.visible_to_all(entry.row, self.mark) {
             return Ok(placed_in(wide, &scan.shape.columns, decode_key(entry.key, entry.types)?));
         }
         listed.clear();

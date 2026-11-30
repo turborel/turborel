@@ -206,7 +206,8 @@ pub struct Embedders {
     models: RwLock<Vec<Arc<dyn Embedder>>>,
     /// \[EXTENSION\] The models of extensions, held by the states that
     /// hold their extensions, newest last (RULES.md D169). A model of an
-    /// extension dropped or rolled back is gone when its last state is.
+    /// extension dropped is gone as the drop is published, and one rolled
+    /// back when its last state is.
     extension: RwLock<Vec<Weak<dyn Embedder>>>,
     /// The models of the catalog bound, each by what it was bound of
     /// (`bind.rs`).
@@ -313,11 +314,20 @@ impl Embedders {
     }
 
     /// \[EXTENSION\] Adds `model`, an extension's, held weakly. It is
-    /// found by name while a state holds its extension (RULES.md D169).
+    /// found by name while a state holds its extension, until its drop is
+    /// published (RULES.md D169).
     pub fn add_extension(&self, model: &Arc<dyn Embedder>) {
         if let Ok(mut all) = self.extension.write() {
             all.retain(|m| m.strong_count() > 0);
             all.push(Arc::downgrade(model));
+        }
+    }
+
+    /// \[EXTENSION\] Drops the models of extensions whose drop is
+    /// published (`plugin/retired.rs`).
+    pub fn retire(&self, retired: &crate::plugin::retired::Retired) {
+        if let Ok(mut all) = self.extension.write() {
+            retired.sweep(&mut all);
         }
     }
 

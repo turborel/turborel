@@ -38,6 +38,7 @@ fn projected_probes_renew_locality_without_dropping_read_state() {
             counts: [0; 3],
             key: Vec::new(),
             pruning: None,
+            mark: 0,
         };
         let allocation = reading.near.bytes.as_ptr();
         reading.next_probe();
