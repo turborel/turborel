@@ -465,6 +465,11 @@ impl Index for BLinkIndex {
 
     /// Read a leaf at a time (`engine/tree/scan.rs`), backward for
     /// descending keys.
+    // Every record of its tree.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(self: Arc<Self>) -> Result<super::Contents> {
+        super::contents::of_tree(&self.tree)
+    }
     fn search(self: Arc<Self>, probe: &Probe, order: KeyOrder) -> Entries {
         if matches!(probe, Probe::Predicate { .. } | Probe::Xml(_)) {
             let refused = SqlError::new(Code::Unsupported, "[EXTENSION] btree does not support function or XML lookups");

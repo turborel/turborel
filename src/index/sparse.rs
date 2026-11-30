@@ -280,6 +280,13 @@ impl Index for SparseIndex {
     fn maintain(&self) -> Result<bool> {
         self.tree.maintain()
     }
+    // Each row and its vector's hash, which stands for the vector, as its
+    // blocks may differ by the order rows came in.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(self: Arc<Self>) -> Result<super::Contents> {
+        let held = self.tree.entries().map(|e| e.map(|(hash, row)| format!("{} {row:?}", super::contents::hex(&hash))));
+        Ok(super::Contents::of(held.collect::<Result<_>>()?, Vec::new()))
+    }
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         match probe {
             Probe::All => {

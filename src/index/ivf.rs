@@ -167,6 +167,11 @@ impl Engine for IvfEngine {
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         self.ivf.entries()
     }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(&self) -> Result<crate::index::Contents> {
+        let (held, broken) = self.ivf.held()?;
+        Ok(crate::index::contents::of_vectors(held, broken))
+    }
     fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>> {
         let (lists, _) = self.ivf.shape()?;
         let own = match self.probes.load(Ordering::Relaxed) {

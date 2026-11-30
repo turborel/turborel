@@ -957,6 +957,7 @@ as the core of its verification approach (§8).
 | D1526 | Every fill of an index is told as an event, its threads, its parts and its entries |
 | D1527 | A method whose load is not cut at its sort is handed its entries in the order one thread reads them, made by the workers |
 | D1528 | A method whose add first does work that writes nothing has that work done by the fill's workers |
+| D1529 | A test reads everything an index holds, and its structure's invariants, through a read built for tests alone |
 
 ### The project
 
@@ -31118,6 +31119,35 @@ one its one-by-one load makes. Entries spilled past a part's share are
 made ready by that thread as it reads them back, so the work area bounds
 what is held. The full-text and json indexes give the split beside
 writers. Their whole loads are cut at their sorts (D1521).
+
+#### D1529. A test reads everything an index holds, and its structure's invariants, through a read built for tests alone
+
+An index built on many threads is to hold what one built on one holds.
+Its queries see only the entries they reach, and its count of entries
+may match while the entries differ, so neither shows it.
+
+`Index::contents`, built for unit tests and the feature `test-hooks`
+alone, gives everything an index holds as lines a test compares, and the
+invariants of its structure found broken. `Database::index_contents`
+gives it of an index by name. An index of a B-link tree gives each record
+of its tree, its key's bytes and its value's. These are the btree, json,
+full-text, adjacency, label, reachability and XML indexes. An
+approximate index's graph or lists may differ by the order its entries
+came in, so it gives each row and the vector it holds. HNSW finds each
+list on a layer past the layer's most, or holding the node itself or a
+node not on the layer, and an entry off the top layer. DiskANN finds each
+node past the degree bound or with an edge to itself or to no node, and
+a medoid that is no node. IVF finds each entry in more than one list or
+in a list not its centroid's. The sparse index gives each row and its
+vector's hash, and a hybrid index both its parts' contents. Any other,
+the hash and R-tree indexes among them, gives the entries of its own
+search of every entry.
+
+The integration tests compare these of each method's index built on four
+threads and on one, and rebuilt by recovery on four and on one. An
+approximate index's recall is compared as well, the share of the rows a
+nearest query asked exactly gives that it gives, and may fall by one row
+of the 50 its queries ask for.
 
 ## 2. Project layout
 

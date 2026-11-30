@@ -260,6 +260,17 @@ impl Database {
         entries.into_iter().try_fold(0_usize, |n, entry| entry.map(|_| n.saturating_add(1)))
     }
 
+    /// \[DESIGN\] Everything index `name` holds, for a test to compare, and
+    /// each invariant of its structure found broken (RULES.md D1529).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if there is no such index; the index's errors.
+    #[cfg(feature = "test-hooks")]
+    pub fn index_contents(&self, name: &str) -> Result<crate::index::Contents> {
+        Arc::clone(self.snapshot()?.index_of(name)?).contents()
+    }
+
     /// \[EXTENSION\] A diagnostic, as `index_entries` is (RULES.md D106). It
     /// gives the rows that index `name`, an XML index, gives for `lookup`,
     /// each once, as its table holds them now of the transactions

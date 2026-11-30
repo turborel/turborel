@@ -325,6 +325,15 @@ pub trait Index: Send + Sync {
     /// index (`self: Arc<Self>`), so what it gives may outlive the call that asked, as a cursor's rows do. An error of its storage is an
     /// entry.
     fn search(self: Arc<Self>, probe: &Probe, order: KeyOrder) -> Entries;
+    /// \[DESIGN\] Everything it holds, for a test to compare (RULES.md D1529). By default, the entries of its search of every entry.
+    ///
+    /// # Errors
+    ///
+    /// Its storage's.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(self: Arc<Self>) -> Result<super::Contents> {
+        super::contents::of_entries(self.search(&Probe::All, KeyOrder::Ascending))
+    }
     /// \[DESIGN\] As `search`, told whether the entries' rows are read, so a
     /// method groups them for their reads only then (RULES.md D85). By default, `search`.
     fn search_for(self: Arc<Self>, probe: &Probe, order: KeyOrder, _reading: bool) -> Entries {

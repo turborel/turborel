@@ -165,6 +165,11 @@ impl Engine for HnswEngine {
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         self.hnsw.entries()
     }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(&self) -> Result<crate::index::Contents> {
+        let (held, broken) = self.hnsw.held()?;
+        Ok(crate::index::contents::of_vectors(held, broken))
+    }
     fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>> {
         let ef = ask.list(self.ef.load(Ordering::Relaxed));
         let s = Search { ef: Some(ef), probes: None, filter, exact: None };

@@ -62,6 +62,10 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()>;
     /// The row of every entry, once each, read as taken.
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send>;
+    /// Each row and the vector it holds, and each invariant of its
+    /// structure found broken (RULES.md D1529).
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(&self) -> Result<crate::index::Contents>;
     /// The candidates of `ask` near `query`, (distance, row), nearest
     /// first, of the rows `filter` admits, if given.
     fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>>;
@@ -345,6 +349,11 @@ impl<E: Engine> Index for VectorIndex<E> {
     }
     fn maintain(&self) -> Result<bool> {
         self.engine().maintain()
+    }
+    // Each row and vector its engine holds, and the invariants it finds broken.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(self: Arc<Self>) -> Result<crate::index::Contents> {
+        self.engine().contents()
     }
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         match probe {

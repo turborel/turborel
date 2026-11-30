@@ -294,6 +294,11 @@ impl Index for AdjacencyIndex {
     fn probe_pages(&self, _probe: &Probe) -> Option<f64> {
         self.tree.height().ok().map(f64::from)
     }
+    // Every record of its tree.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(self: Arc<Self>) -> Result<super::Contents> {
+        super::contents::of_tree(&self.tree)
+    }
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         read::search(&self, probe)
     }

@@ -10,6 +10,8 @@
 
 pub mod adjacency;
 mod blink;
+#[cfg(any(test, feature = "test-hooks"))]
+pub(crate) mod contents;
 pub mod diskann;
 mod key;
 mod names;
@@ -44,6 +46,8 @@ pub mod xml;
 
 pub use adjacency::{ADJACENCY_METHOD, AdjacencyMethod};
 pub use blink::BTreeMethod;
+#[cfg(any(test, feature = "test-hooks"))]
+pub use contents::Contents;
 pub use diskann::{DISKANN_METHOD, DiskAnnMethod};
 pub use fulltext::{FULLTEXT_METHOD, FullTextMethod};
 pub use hash::HashMethod;

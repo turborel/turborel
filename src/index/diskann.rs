@@ -243,6 +243,11 @@ impl Engine for DiskEngine {
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         self.ann.entries()
     }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(&self) -> Result<crate::index::Contents> {
+        let (held, broken) = self.ann.held()?;
+        Ok(crate::index::contents::of_vectors(held, broken))
+    }
     // R-SAFE-3: a closure kept in a value, as HNSW and IVF keep it in their
     // `Search`, so the trait's filter is kept dyn.
     fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>> {

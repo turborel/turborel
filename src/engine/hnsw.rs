@@ -26,6 +26,8 @@
 mod chain;
 mod fence;
 mod graph;
+#[cfg(any(test, feature = "test-hooks"))]
+mod held;
 mod image;
 mod insert;
 mod keep;
@@ -45,6 +47,8 @@ pub use chain::{
     HEADER as CHAIN_HEADER, NO_PAGE, Reader as ChainReader, Tail, Writer as ChainWriter, corrupt, free_pages, put_floats, put_varint,
 };
 use graph::{Graph, Store};
+#[cfg(any(test, feature = "test-hooks"))]
+pub use held::Held;
 pub use keep::{SAMPLE_MOST, sample};
 pub use log::grow;
 pub use measure::{Codec, DistanceFn, Metric, Probe, Quantizer, SQ8, Sq8};

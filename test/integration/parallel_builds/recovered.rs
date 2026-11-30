@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use super::cases::{Case, ROWS, cases};
-use super::{WORKERS, answers, builds, create, readied};
+use super::{WORKERS, alike, answers, builds, create, held, readied};
 use crate::common::{Kept, LOCKING, LockingEngine, Scratch, after_crash, exec, rows};
 use turborel::db::{Database, OpenOptions, Opened};
 use turborel::error::Code;
@@ -47,7 +47,9 @@ fn crashed_and_recovered(case: &Case, dir: &Path, degree: i128) -> (Vec<String>,
 /// built-in method's index of a table the log alone holds on the
 /// database's four threads, as its event tells, and on one where its
 /// setting says one. The two answer alike, and an index answering exactly
-/// answers as it did before the crash. Each holds the entries it held.
+/// answers as it did before the crash. Each holds the entries it held,
+/// and the two hold the same, record by record or row and vector by row
+/// and vector, each structure sound (RULES.md D1529).
 #[test]
 fn recovery_rebuilds_each_index_in_parallel() {
     for case in cases() {
@@ -60,6 +62,7 @@ fn recovery_rebuilds_each_index_in_parallel() {
         assert!(builds(&case, &alone_kept).iter().all(|(workers, ..)| *workers == 1), "{}: rebuilt on one", case.method);
         let recovered = answers(&case, (&many, &many.session("S")), true);
         assert_eq!(recovered, answers(&case, (&alone, &alone.session("S")), true), "{}", case.method);
+        alike(&case, &held(&case, &alone), &held(&case, &many));
         assert_eq!(answers(&case, (&many, &many.session("S")), case.exact), first, "{}: as before the crash", case.method);
     }
 }
