@@ -292,11 +292,9 @@ impl TableStorage for RowTable {
         Some(split)
     }
 
-    /// Split at the row ids another member's split was cut at, its groups'
-    /// rows clipped to them (`rows/split/at.rs`, RULES.md D1508).
+    /// Split at the row ids another member's split was cut at, its groups' rows clipped to them (`rows/split/at.rs`, RULES.md D1508).
     fn split_at(self: Arc<Self>, tx: TxId, columns: &[usize], conditions: Option<&Conjunction>, cuts: &[RowId]) -> Option<Arc<dyn Split>> {
-        let split: Arc<dyn Split> = Arc::new(self.split_at_of(tx, (columns, conditions.cloned()), cuts).ok()??);
-        Some(split)
+        Some(Arc::new(self.split_at_of(tx, (columns, conditions.cloned()), cuts).ok()??))
     }
 
     /// Every table does. A table of the column store reads its frozen rows

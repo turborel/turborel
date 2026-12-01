@@ -94,8 +94,7 @@ pub trait TableStorage: Send + Sync {
     ///
     /// No live row has that id, or the engine cannot remove it.
     fn delete(&self, tx: TxId, id: RowId) -> Result<()>;
-    /// Puts a deleted row back under its old id. The coordinator's undo log
-    /// uses this, so an engine with `Undo::Log` must support it.
+    /// Puts a deleted row back under its old id. The coordinator's undo log uses this, so an engine with `Undo::Log` must support it.
     ///
     /// # Errors
     ///
@@ -164,16 +163,9 @@ pub trait TableStorage: Send + Sync {
     fn split(self: Arc<Self>, _tx: TxId, _columns: &[usize], _conditions: Option<&Conjunction>, _rows: usize) -> Option<Arc<dyn Split>> {
         None
     }
-    /// \[DESIGN\] (RULES.md D1508) As `split`, its morsels cut at `cuts`, the row ids another member's split was cut at
-    /// (`Split::cuts`), so morsel n reads the rows of ids from cut n - 1, or 0, up to cut n. None if it cannot cut them so. The
-    /// default cuts nothing.
-    fn split_at(
-        self: Arc<Self>,
-        _tx: TxId,
-        _columns: &[usize],
-        _conditions: Option<&Conjunction>,
-        _cuts: &[RowId],
-    ) -> Option<Arc<dyn Split>> {
+    /// \[DESIGN\] (RULES.md D1508) As `split`, cut at the row ids `at` another member's split was cut at (`Split::cuts`), so morsel n
+    /// reads the rows of ids from cut n - 1, or 0, up to cut n. None if it cannot cut them so. The default cuts nothing.
+    fn split_at(self: Arc<Self>, _tx: TxId, _cols: &[usize], _conditions: Option<&Conjunction>, _at: &[RowId]) -> Option<Arc<dyn Split>> {
         None
     }
     /// \[DESIGN\] The columns, by their places, in whose order `scan_ordered` gives its rows, any first of them (RULES.md D31).
@@ -221,8 +213,8 @@ pub trait TableStorage: Send + Sync {
     fn summarized(self: Arc<Self>, _tx: TxId, _columns: &[usize]) -> Option<Pieces> {
         None
     }
-    /// \[DESIGN\] Whether it keeps its rows by column, so a serial scan by
-    /// batch outruns workers making rows (RULES.md D291). The default is false.
+    /// \[DESIGN\] Whether it keeps its rows by column, so a serial scan by batch outruns workers making rows (RULES.md D291). The default
+    /// is false.
     fn keeps_columns(&self) -> bool {
         false
     }
@@ -289,8 +281,7 @@ pub trait TableStorage: Send + Sync {
     ///
     /// # Errors
     ///
-    /// SQLCODE -911 if another open transaction changed the row, or its
-    /// newest committed version's stamp is not `seen`; as `update`.
+    /// SQLCODE -911 if another open transaction changed the row, or its newest committed version's stamp is not `seen`; as `update`.
     fn write_newest(&self, tx: TxId, id: RowId, row: Option<&Row>, _seen: Timestamp) -> Result<()> {
         row.map_or_else(|| self.delete(tx, id), |row| self.update(tx, id, row.clone()))
     }
@@ -345,8 +336,7 @@ pub trait TableStorage: Send + Sync {
     // ----- Transactions (see txn.rs). The defaults suit an engine that lets the coordinator do undo and locking. An
     // engine declaring `Undo::Native` or `Concurrency::Engine` implements these. -----
 
-    /// What the engine does for transactions itself. The default is nothing, and the
-    /// coordinator keeps the undo log and the locks.
+    /// What the engine does for transactions itself. The default is nothing, and the coordinator keeps the undo log and the locks.
     fn capabilities(&self) -> TxCapabilities {
         TxCapabilities::default()
     }
@@ -419,9 +409,8 @@ pub trait TableStorage: Send + Sync {
     ///
     /// # Errors
     ///
-    /// Any failure to undo. The coordinator then marks the table damaged and
-    /// refuses every later statement on it (SQLCODE -914), because its
-    /// contents are no longer a state any transaction produced.
+    /// Any failure to undo. The coordinator then marks the table damaged and refuses every later statement on it (SQLCODE -914), because
+    /// its contents are no longer a state any transaction produced.
     fn rollback_to(&self, _tx: TxId, _savepoint: u64) -> Result<()> {
         Ok(())
     }
@@ -435,10 +424,8 @@ pub trait TableStorage: Send + Sync {
     ///
     /// # Errors
     ///
-    /// The engine refuses, with SQLCODE -911 for a conflict with another
-    /// transaction. Any other error means it cannot promise to commit, as only
-    /// an engine keeping its own durability may. The transaction is rolled
-    /// back in every engine.
+    /// The engine refuses, with SQLCODE -911 for a conflict with another transaction. Any other error means it cannot promise to commit, as
+    /// only an engine keeping its own durability may. The transaction is rolled back in every engine.
     fn validate(&self, _tx: TxId, _at: Timestamp) -> Result<()> {
         Ok(())
     }
