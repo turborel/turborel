@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Windows installer, built by WiX into an MSI (RULES.md D1612).
+  release.yml defines Version, the release's number, Bin, the folder
+  holding the two programs, Icon, the server's icon, and License, the
+  license's text.
+
+  The upgrade code names Turborel's product for good. Every release keeps
+  it, so a later release's installer finds the one installed and replaces
+  it, and an earlier one refuses to. The product code is made new by each
+  build. The programs go to Program Files\Turborel\bin, which joins the
+  system's PATH, and they leave it when Turborel is removed.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+    <Package Name="Turborel" Manufacturer="Turborel Inc." Version="$(var.Version)"
+             UpgradeCode="6C6C6F1D-957F-4633-BC0A-BD3C10F62960" Scope="perMachine" Language="1033">
+        <SummaryInformation Description="Turborel $(var.Version), the server turboreld and the client turborel" />
+        <MajorUpgrade DowngradeErrorMessage="A later release of Turborel is already installed." />
+        <MediaTemplate EmbedCab="yes" />
+
+        <Icon Id="turboreld.ico" SourceFile="$(var.Icon)" />
+        <Property Id="ARPPRODUCTICON" Value="turboreld.ico" />
+        <Property Id="ARPURLINFOABOUT" Value="https://turborel.com" />
+        <Property Id="ARPHELPLINK" Value="https://turborel.com/docs/" />
+
+        <StandardDirectory Id="ProgramFiles64Folder">
+            <Directory Id="INSTALLFOLDER" Name="Turborel">
+                <Directory Id="BINFOLDER" Name="bin" />
+            </Directory>
+        </StandardDirectory>
+
+        <Feature Id="Programs" Title="Turborel">
+            <Component Id="Server" Directory="BINFOLDER">
+                <File Id="turboreld.exe" Source="$(var.Bin)\turboreld.exe" KeyPath="yes" />
+                <Environment Id="PATH" Name="PATH" Value="[BINFOLDER]" Action="set" Part="last" System="yes" Permanent="no" />
+            </Component>
+            <Component Id="Client" Directory="BINFOLDER">
+                <File Id="turborel.exe" Source="$(var.Bin)\turborel.exe" KeyPath="yes" />
+            </Component>
+            <Component Id="License" Directory="INSTALLFOLDER">
+                <File Id="LICENSE.txt" Source="$(var.License)" Name="LICENSE.txt" KeyPath="yes" />
+            </Component>
+        </Feature>
+    </Package>
+</Wix>
