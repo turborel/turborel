@@ -88,7 +88,8 @@ trains nothing of its own. Its copy takes each such record in log
 order and writes its lists anew of its live entries, each in the list
 of the nearest logged centroid, which is the list an insert chooses. So
 every copy holds the same rows in each list, and recovery replays the
-record alike. The state is the index method's, opaque to the log.
+record alike. An index recovery rebuilds of its rows takes the state the
+log held of the one it replaces. The state is the index method's, opaque to the log.
 
 A record of a table with encodings, compression or encryption, is
 sealed whole through them, as the table's pages are (D48). Replay

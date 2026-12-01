@@ -32616,20 +32616,22 @@ Logging it fails only where the database takes no change, and the state
 waits then, its table noted for maintenance. A database with no log
 counts it logged at once.
 
-A database following a log trains nothing of its own. Each index is
-told so as it is made, and every index whenever the database begins or
-stops following (`Index::follow`). A load of a copy following inserts
-each entry into its one untrained list, and its maintenance writes its
-lists again of the centroids it has, only past a fifth of tombstones,
-with nothing to log. The copy takes each trained record in log order
+A database following a log trains nothing of its own. Each index is told
+so as it is made, and every index whenever the database begins or stops
+following (`Index::follow`). A load of a copy following inserts each
+entry into its one untrained list, and its maintenance writes its lists
+again of the centroids it has, only past a fifth of tombstones, with
+nothing to log. The copy takes each trained record in log order
 (`Index::train_as`) and writes its lists anew of its live entries, each
 in the list of the logged centroid nearest its stored vector. An entry
 whose codec bytes are the copy's own keeps its code. That list is the
-one an insert chooses (`Shape::assign`). So whatever order a copy's
-rows came in, and whenever the record reaches it, the copy then holds
-in each list the rows its primary holds, and every later insert is
-placed alike. Recovery replays the record as a copy following does. A
-database promoted trains again as its maintenance finds it due. The
+one an insert chooses (`Shape::assign`). So whatever order a copy's rows
+came in, and whenever the record reaches it, the copy then holds in each
+list the rows its primary holds, and every later insert is placed alike.
+Recovery replays the record as a copy following does. An index rebuilt
+of its rows, as recovery rebuilds them, follows as its database does and
+takes the state the log held of the one it replaces (`Index::carried`).
+A database promoted trains again as its maintenance finds it due. The
 lists are not made byte for byte alike, and the order inside a list is
 the copy's own.
 
