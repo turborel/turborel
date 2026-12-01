@@ -312,27 +312,27 @@ mod tests {
         let runtime = crate::runtime::runtime(Some(1)).unwrap();
         let timing = Timing::ticking(Duration::from_millis(20), (2, 10));
         let lost = timing.lost();
-        let (near, far) = tokio::io::duplex(1 << 16);
-        let wire = Wire::over(near, (runtime.handle(), timing), Arc::new(Serving::default()));
-        let (took, how) = given_up(&wire);
-        let why = how.unwrap().unwrap_err();
+        let (silent_end, held_open) = tokio::io::duplex(1_usize << 16);
+        let silent = Wire::over(silent_end, (runtime.handle(), timing), Arc::new(Serving::default()));
+        let (took, ended) = given_up(&silent);
+        let why = ended.unwrap().unwrap_err();
         assert_eq!(why.code, Code::Connection, "{why:?}");
         assert!(why.msg.contains("nothing heard"), "{why:?}");
         assert!(took >= lost.saturating_sub(Duration::from_millis(20)) && took < lost.saturating_mul(4), "given up after {took:?}");
-        drop(far);
-        let (near, mut far) = tokio::io::duplex(1 << 16);
-        let wire = Wire::over(near, (runtime.handle(), timing), Arc::new(Serving::default()));
+        drop(held_open);
+        let (beaten_end, mut beating_end) = tokio::io::duplex(1_usize << 16);
+        let beaten = Wire::over(beaten_end, (runtime.handle(), timing), Arc::new(Serving::default()));
         let beating = runtime.spawn(async move {
-            for _ in 0..15 {
+            for _ in 0_u32..15 {
                 tokio::time::sleep(timing.beat).await;
-                if write_frame(&mut far, &[]).await.is_err() {
+                if write_frame(&mut beating_end, &[]).await.is_err() {
                     return None;
                 }
             }
-            Some(far)
+            Some(beating_end)
         });
-        let (kept, how) = given_up(&wire);
-        assert!(kept >= lost.saturating_mul(2), "heartbeats keep it, given up after {kept:?}: {how:?}");
+        let (kept, then) = given_up(&beaten);
+        assert!(kept >= lost.saturating_mul(2), "heartbeats keep it, given up after {kept:?}: {then:?}");
         let held = runtime.block_on(beating).unwrap();
         assert!(held.is_some(), "the beating side wrote every heartbeat");
     }
