@@ -6,11 +6,11 @@
 use std::sync::Arc;
 
 use turborel::db::{Database, Session};
-use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::disk::io::FileSystem;
 use turborel::error::{Code, SqlError};
 
 use crate::common::opened;
-use crate::common::{Scratch, after_crash};
+use crate::common::{Scratch, after_crash, files};
 
 fn query(s: &Session, sql: &str) -> Vec<String> {
     let mut cursor = s.open_cursor(sql).unwrap();
@@ -326,7 +326,7 @@ fn in_a_schema_definition_11_72() {
 fn never_drawn_again_after_reopening() {
     for (case, checkpoint, closed) in [("closed", false, true), ("crashed", false, false), ("checkpointed", true, false)] {
         let scratch = Scratch::new(&format!("sequences-{case}"));
-        let (fs, dir): (Arc<dyn FileSystem>, _) = (Arc::new(OsFileSystem), scratch.path("db"));
+        let (fs, dir): (Arc<dyn FileSystem>, _) = (files(), scratch.path("db"));
         let before = opened(&fs, &dir);
         before.schema("CREATE SCHEMA AUTHORIZATION A CREATE SEQUENCE S CREATE SEQUENCE R START WITH 10 CREATE SEQUENCE P").unwrap();
         let a = before.session("A");

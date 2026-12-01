@@ -1518,6 +1518,74 @@ fn main() -> Result<(), turborel::error::SqlError> {
 }
 ```
 
+## Files in a store
+
+A program keeps a database's files in a store by opening it with a
+`turborel::disk::store::StoreFileSystem`, made over a `BackupTarget` and
+the local file system its unsynced files go to, with the bytes of its
+cache. Each opening is a process of its own to the store, and the newest
+takes the directory ([Stores and Copies](../operator/12-stores.md)).
+STORAGE.STORE does the same as the database opens.
+
+`Database::create_copy` makes a copy as of a point, as
+[CREATE DATABASE COPY](../sql/statements/create-database-copy.md) does,
+`drop_copy` drops one, and `copies` lists the copy relations the
+database is in. A copy is opened by its directory, through a store's
+file system over the same store.
+
+Here a database in a store in memory is copied, and the copy opened
+beside it. Each writes its own rows, and neither sees the other's.
+
+```rust
+use std::sync::Arc;
+
+use turborel::backup::{BackupTarget, MemoryTarget};
+use turborel::backup::seed::RecoveryTarget;
+use turborel::db::backup::CopyOptions;
+use turborel::db::{Database, OpenOptions};
+use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::disk::store::{StoreFileSystem, StoreOptions};
+
+/// A file system of `store`, its unsynced files in the system's own.
+fn over(store: &Arc<MemoryTarget>) -> turborel::error::Result<Arc<dyn FileSystem>> {
+    let options = StoreOptions { cache_bytes: 1 << 24, local: Arc::new(OsFileSystem), budget: None };
+    Ok(Arc::new(StoreFileSystem::new(Arc::clone(store) as Arc<dyn BackupTarget>, options)?))
+}
+
+/// The count of T's rows, as `db` shows them.
+fn count(db: &Database) -> turborel::error::Result<String> {
+    let app = db.session("APP");
+    let mut rows = app.open_cursor("SELECT COUNT(*) FROM T")?;
+    Ok(rows.fetch()?.map(|r| r[0].to_string()).unwrap_or_default())
+}
+
+fn main() -> Result<(), turborel::error::SqlError> {
+    let scratch = std::env::temp_dir().join(format!("turborel-embedding-store-{}", std::process::id()));
+    let store = Arc::new(MemoryTarget::new("memory:store"));
+
+    let db = Database::new();
+    db.open_files(&over(&store)?, &scratch.join("main"), &OpenOptions::default())?;
+    db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER PRIMARY KEY)")?;
+    let s = db.session("APP");
+    s.run("INSERT INTO T VALUES (1), (2)")?;
+    s.run("COMMIT")?;
+    let made = db.create_copy(&CopyOptions { dir: scratch.join("copy"), target: RecoveryTarget::End })?;
+    assert_eq!(made.timeline, 2);
+    s.run("INSERT INTO T VALUES (3)")?;
+    s.run("COMMIT")?;
+
+    let copy = Database::new();
+    copy.open_files(&over(&store)?, &scratch.join("copy"), &OpenOptions::default())?;
+    let c = copy.session("APP");
+    c.run("INSERT INTO T VALUES (4), (5)")?;
+    c.run("COMMIT")?;
+    assert_eq!((count(&db)?, count(&copy)?), ("3".to_owned(), "4".to_owned()));
+    assert_eq!(db.copies()?.len(), 1);
+    std::fs::remove_dir_all(&scratch).ok();
+    Ok(())
+}
+```
+
 ## Debugging routines
 
 A session debugs another session of the same database as a debugger

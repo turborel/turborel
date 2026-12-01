@@ -128,6 +128,7 @@ version, and comes with a major release (see
 | Backup manifest | 1 | the manifest's first byte | `backup/manifest.rs`, `MANIFEST_FORMAT` |
 | Archive layout and timeline history | 1 | the history's first byte | `backup/timeline.rs`, `ARCHIVE_FORMAT` |
 | Backup history entry | 1 | each entry's first byte | `backup/history.rs`, `HISTORY_FORMAT` |
+| Store object (manifest, chunk tree, checkpoint, copy descriptor and branch records, each framed with its kind and an XXH3-64 digest) | 1 | each object's frame | `disk/store/frame.rs`, `STORE_FORMAT` |
 
 Turborel 0.1.0 speaks version 1 of the native protocol, and version 1
 alone. Its server, its client library and its command-line client speak

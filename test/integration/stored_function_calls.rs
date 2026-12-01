@@ -109,7 +109,7 @@ fn stored_calls_survive_reopen_and_crash_recovery() {
     db.close().unwrap();
     drop(db);
     // Made again, but crashed before a checkpoint, so replayed from the log.
-    std::fs::remove_dir_all(&dir).unwrap();
+    after_crash().remove_tree(&dir).unwrap();
     let db = open();
     define(&db);
     drop(db);

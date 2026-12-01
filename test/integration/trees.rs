@@ -413,7 +413,7 @@ fn delete_all(tree: &BLinkTree, range: std::ops::Range<u64>, kept: impl Fn(u64) 
 #[test]
 fn a_page_its_file_fails_to_free_is_freed_later() {
     let scratch = Scratch::new("tree-free-fails");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let pager = Arc::new(Pager::create(&*fs, &scratch.path("tree"), crc32c(), Pipeline::none(), 4096).unwrap());
     let pool = Arc::new(BufferPool::new(256, Box::new(Clock::new(256))).unwrap());
     let file = pool.add_pager(Arc::clone(&pager));

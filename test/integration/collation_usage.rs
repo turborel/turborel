@@ -5,10 +5,10 @@
 use std::sync::Arc;
 
 use turborel::db::{Database, OpenOptions, Session};
-use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::disk::io::FileSystem;
 use turborel::error::{Code, SqlError};
 
-use crate::common::{Scratch, after_crash};
+use crate::common::{Scratch, after_crash, files};
 
 fn query(s: &Session, sql: &str) -> Vec<String> {
     let mut cursor = s.open_cursor(sql).unwrap();
@@ -299,7 +299,7 @@ fn drop_collation_reverts_another_owners_table_11_44() {
 fn a_revoke_usage_survives_reopening() {
     for closed in [true, false] {
         let scratch = Scratch::new(if closed { "revoked-closed" } else { "revoked-failed" });
-        let (fs, dir): (Arc<dyn FileSystem>, _) = (Arc::new(OsFileSystem), scratch.path("db"));
+        let (fs, dir): (Arc<dyn FileSystem>, _) = (files(), scratch.path("db"));
         let crashed = Database::new();
         crashed.open_files(&fs, &dir, &OpenOptions::default()).unwrap();
         granted(&crashed, false);

@@ -189,6 +189,12 @@ pub trait FileSystem: Send + Sync {
     ///
     /// SQLCODE -915 if another holds it, or it cannot be taken.
     fn lock(&self, path: &Path) -> Result<FileLock>;
+    /// \[DESIGN\] The versions it keeps of a database's files, if it keeps
+    /// any, as a store's file system does (RULES.md D1537). By default it
+    /// keeps none.
+    fn versions(&self) -> Option<&dyn crate::disk::store::Versions> {
+        None
+    }
 }
 
 /// \[DESIGN\] A lock a file system gave (`FileSystem::lock`), given up when

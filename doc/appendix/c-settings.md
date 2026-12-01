@@ -21,7 +21,8 @@ The column *Takes effect* says when a change takes effect.
 - From the next transaction.
 - From the next connection the server takes.
 - At the next start, as the server next starts listening, or, for
-  STORAGE.POOL_BYTES, as the database is next opened.
+  STORAGE.POOL_BYTES, STORAGE.STORE and STORAGE.CACHE_BYTES, as the
+  database is next opened.
 - Only when the database is made.
 
 A setting taken at the next start shows the value it started with in the
@@ -158,6 +159,7 @@ server's settings, those of REPLICATION marked *node* are the node's.
 | SQL.FUNCTION_CALLS | ON | ONE OF ON, OFF | at once | *session* |
 | STATEMENT.TIMEOUT_MS | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once | *session* |
 | STATEMENTS.KEPT | 1000 | INTEGER FROM 0 TO 4294967295 | at once |  |
+| STORAGE.CACHE_BYTES | 134217728 | INTEGER FROM 65536 TO 9223372036854775807 | at the next start |  |
 | STORAGE.CHECKSUM | XXH3_64 | A HASH FUNCTION | when the database is made |  |
 | STORAGE.CHECKSUM_KEY | (empty) | TEXT OF AT MOST 64 CHARACTERS | at once |  |
 | STORAGE.ENCODINGS | (empty) | ENCODINGS, BY COMMAS | at once |  |
@@ -166,6 +168,8 @@ server's settings, those of REPLICATION marked *node* are the node's.
 | STORAGE.POOL_BYTES | 134217728 | INTEGER FROM 65536 TO 9223372036854775807 | at the next start |  |
 | STORAGE.READ_AHEAD_PAGES | 32 | INTEGER FROM 0 TO 4294967295 | at once |  |
 | STORAGE.REKEY_BYTES_PER_SECOND | 8388608 | INTEGER FROM 0 TO 9223372036854775807 | at once |  |
+| STORAGE.RETAIN_SECONDS | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once |  |
+| STORAGE.STORE | (empty) | TEXT OF AT MOST 4096 CHARACTERS | at the next start |  |
 | STORAGE.SYSTEM_CACHE_BYTES | 4294967296 | INTEGER FROM 0 TO 9223372036854775807 | at once |  |
 | TABLES.ENGINE | rowstore | A STORAGE ENGINE | at once |  |
 | TABLES.UNIQUE_INDEX_METHOD | btree | AN INDEX METHOD | at once |  |
@@ -263,6 +267,7 @@ Each is described in a sentence.
 - SQL.FUNCTION_CALLS. Whether a statement may call a function of no schema by NAME(arguments), one the program registered or a built-in routine of full-text search or of spatial data, ON, or takes calls of the schema's own functions alone, as SQL does, OFF. A definition, as a CHECK, is checked as it is written, and keeps its calls whatever the setting is later.
 - STATEMENT.TIMEOUT_MS. The milliseconds a statement may run, each call and each fetch of a cursor alone, before it is canceled (SQLCODE -920). Zero means no limit.
 - STATEMENTS.KEPT. The most statements, by normalized text and user, INFORMATION_SCHEMA.STATEMENT_STATISTICS keeps, each session's and those of sessions ended alike, past which a new one takes the place of the one called least; 0 keeps none, and setting it to 0 forgets them all.
+- STORAGE.CACHE_BYTES. The bytes of the local cache of what is read from STORAGE.STORE and written but not yet synced, reserved of MEMORY.BUDGET_BYTES as the database is opened; past it, unsynced writes are put early and the least used reads let go.
 - STORAGE.CHECKSUM. The hash function every file is checksummed with.
 - STORAGE.CHECKSUM_KEY. The name of the key, of the keyring, a keyed checksum (STORAGE.CHECKSUM, as HMAC-SHA-256) makes its digests with from now on; empty, the key the function was registered with. What was checksummed with a key before is verified with it while the keyring holds it.
 - STORAGE.ENCODINGS. The encodings, as compression or encryption, every file passes through from now on, by commas, in order; none if empty. What was written through others before is read through them while they are registered, and written again through these by the job turborel-rekey.
@@ -271,6 +276,8 @@ Each is described in a sentence.
 - STORAGE.POOL_BYTES. The bytes of the buffer pool of the data file, reserved of MEMORY.BUDGET_BYTES as the database is opened; of a database kept in memory, the pool its engine and index methods share, made with its first table.
 - STORAGE.READ_AHEAD_PAGES. The pages a scan of a table of the built-in stores, or of a B-tree index, has read ahead of it at once, at most an eighth of the buffer pool's pages. They are read by the database's job turborel-read-ahead while the scan goes on, each run of them in one read of the file. Zero means none. A change holds at once, a scan under way included.
 - STORAGE.REKEY_BYTES_PER_SECOND. The bytes of the data file the job turborel-rekey reads a second, writing again the pages still in other formats than STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name, until every file is in them. Zero pauses it. A change holds at once.
+- STORAGE.RETAIN_SECONDS. The seconds each checkpoint of a database on STORAGE.STORE is kept, with the log after it, so a copy may branch from any point since and a file be read as of it; zero keeps the newest checkpoint alone, and those copies branched from.
+- STORAGE.STORE. The backup target whose location keeps the database's files as immutable objects, its log, catalog and data file among them, with only a cache of them and the files never synced kept locally; empty, the default, keeps them in the database's directory.
 - STORAGE.SYSTEM_CACHE_BYTES. The bytes of the data file the planner takes the operating system's cache to hold beyond the buffer pool. A fetch of a page the pool misses is priced as read from that cache by the share of the file past the pool it holds, the rest as read from the disk. Zero prices every such page as read from the disk. Only the planner's costs read it, and not of a database kept in memory; a change holds for statements planned after it.
 - TABLES.ENGINE. The storage engine of tables a schema creates.
 - TABLES.UNIQUE_INDEX_METHOD. The index method behind the UNIQUE constraints of tables created from now on.

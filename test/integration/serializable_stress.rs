@@ -18,9 +18,10 @@ use turborel::log::Lsn;
 use turborel::log::record::Change;
 use turborel::txn::LockWait;
 
-use crate::common::{os, rows};
+use crate::common::{files, rows};
 use crate::faults::{FaultyFs, Op, Rule};
 use crate::isolation_anomalies::Slow;
+use crate::log_sync::last_segment;
 use crate::logs::records;
 
 /// Rows of the table.
@@ -200,7 +201,7 @@ fn a_crash_part_way_recovers_what_returned() {
             faults.cut_to_synced(&segment);
         }
         let again = Database::new();
-        again.open_files(&os(), &dir, &OpenOptions::default()).unwrap();
+        again.open_files(&files(), &dir, &OpenOptions::default()).unwrap();
         let recovered = table(&again);
         let returned: Vec<&Ran> = ran.iter().filter(|r| r.ended.is_ok()).collect();
         let doubt: Vec<&Ran> = ran.iter().filter(|r| r.ended == Err(Code::InDoubt)).collect();
@@ -226,11 +227,4 @@ fn recovered_some(returned: &[&Ran], doubt: &[&Ran], recovered: &BTreeMap<u64, i
         }
         table == *recovered
     })
-}
-
-/// The newest segment of the log of the database in `dir`.
-fn last_segment(dir: &std::path::Path) -> std::path::PathBuf {
-    let mut segments: Vec<std::path::PathBuf> = std::fs::read_dir(dir.join("log")).unwrap().map(|e| e.unwrap().path()).collect();
-    segments.sort();
-    segments.pop().unwrap()
 }

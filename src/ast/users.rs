@@ -92,6 +92,35 @@ pub enum UserStatement {
         /// The target's location.
         location: String,
     },
+    /// \[EXTENSION\] `<create copy statement>` ::= CREATE DATABASE COPY
+    /// `<character string literal>` \[AS OF `<copy point>`\] (RULES.md D1543).
+    CreateCopy {
+        /// The copy's directory, and where it begins.
+        location: (String, usize),
+        /// The point it is a copy as of.
+        point: CopyPoint,
+    },
+    /// \[EXTENSION\] `<drop copy statement>` ::= DROP DATABASE COPY
+    /// `<character string literal>` (RULES.md D1543).
+    DropCopy {
+        /// The copy's directory, and where it begins.
+        location: (String, usize),
+    },
+}
+
+/// \[EXTENSION\] `<copy point>` ::= POSITION `<unsigned integer>` |
+/// TIMESTAMP `<character string literal>` | RESTORE POINT `<identifier>`,
+/// or none written, the end of the log (RULES.md D1543).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CopyPoint {
+    /// None written.
+    End,
+    /// POSITION, the record's.
+    Position(u64),
+    /// TIMESTAMP, its `<timestamp string>` and where it begins.
+    Timestamp(String, usize),
+    /// RESTORE POINT, its name.
+    Point(String),
 }
 
 /// \[EXTENSION\] `<limited resource>` ::= CONNECTION | STATEMENT | WORKER,

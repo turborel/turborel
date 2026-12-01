@@ -23,6 +23,7 @@
 | condition | What a statement raises as it completes otherwise than well, by its SQLSTATE a warning, no data or an exception. A program may declare one by name and raise it by SIGNAL. [Conditions and handlers](../sql/26-routines.md#conditions-and-handlers). |
 | connection setting | A setting of one connection of the client library, as its host, its user or its TLS, and not a setting of the database. [Connection Settings, Pipelines and Pools](../client/04-library-connections.md). |
 | constraint | A rule the rows of tables must keep, as NOT NULL, UNIQUE, PRIMARY KEY, a foreign key, a CHECK, a domain's or an assertion. |
+| copy *(extension)* | A database made in a store as of a point of another's log, sharing that database's files as they were and writing only the pages it changes. [Stores and Copies](../operator/12-stores.md#copies). |
 | correlation name | A name a FROM clause gives a table, as S in `STAFF S`. |
 | cursor | A query read one row at a time, in a program. [DECLARE CURSOR](../sql/statements/declare-cursor.md). |
 | default database *(extension)* | The database a server was started with, of no name, which a connection naming none is of. Its settings hold where the server listens and which other databases it serves. [Several databases in one server](../operator/03-databases.md#several-databases-in-one-server). |
@@ -76,6 +77,7 @@
 | SQLSTATE | The five characters of a statement's outcome. [SQLSTATE and SQLCODE](a-sqlstate.md). |
 | storage engine *(extension)* | What keeps a table's rows. It is the row store, `rowstore`, by default, the column store, `columnstore`, named by CREATE TABLE ... USING, or one a plug-in registers. On the same page it is called the engine. [Table Options](g-table-options.md), and [Tables and Indexes](../internals/06-tables.md) for how. |
 | storage limit *(extension)* | STORAGE.MAX_BYTES, the most bytes a database's files may hold on disk, past which a change is refused, SQLSTATE 53100. [A storage limit](../operator/03-databases.md#a-storage-limit). |
+| store *(extension)* | A backup target that keeps a database's files as objects that are never changed, with only a cache of them in memory, as STORAGE.STORE names it. [Stores and Copies](../operator/12-stores.md). |
 | temporary table | A table of which each session has rows of its own, gone as the session ends. It is global, created local or declared local. |
 | transaction | Statements whose changes are made together, or not at all. A transaction is begun by the first statement that needs one, and ended by COMMIT or ROLLBACK. |
 | transition variable | A row trigger's name for its row, as it was, the old, or as it is to be, the new. [CREATE TRIGGER](../sql/statements/create-trigger.md). |

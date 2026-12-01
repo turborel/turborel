@@ -189,7 +189,7 @@ impl Database {
 
     /// The files of this database, which only a database opened from its
     /// files exports.
-    fn exported_files(&self) -> Result<Arc<DatabaseFiles>> {
+    pub(super) fn exported_files(&self) -> Result<Arc<DatabaseFiles>> {
         self.files()?.ok_or_else(|| api("[DESIGN] RULES.md D57: only a database opened from its files exports them"))
     }
 

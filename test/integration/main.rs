@@ -474,6 +474,7 @@ mod statistics_small;
 mod statistics_stamped;
 mod storage_defaults;
 mod storage_limit;
+mod store;
 mod stored_function_calls;
 mod stores;
 mod streamed_grouping;

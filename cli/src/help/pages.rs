@@ -2,7 +2,7 @@
 //! holds this list to the directory's.
 
 /// Each page's file name and text.
-pub const PAGES: [(&str, &str); 143] = [
+pub const PAGES: [(&str, &str); 145] = [
     ("allocate-cursor.md", include_str!("../../../doc/sql/statements/allocate-cursor.md")),
     ("allocate-descriptor.md", include_str!("../../../doc/sql/statements/allocate-descriptor.md")),
     ("alter-database.md", include_str!("../../../doc/sql/statements/alter-database.md")),
@@ -31,6 +31,7 @@ pub const PAGES: [(&str, &str); 143] = [
     ("create-assertion.md", include_str!("../../../doc/sql/statements/create-assertion.md")),
     ("create-cast.md", include_str!("../../../doc/sql/statements/create-cast.md")),
     ("create-collation.md", include_str!("../../../doc/sql/statements/create-collation.md")),
+    ("create-database-copy.md", include_str!("../../../doc/sql/statements/create-database-copy.md")),
     ("create-domain.md", include_str!("../../../doc/sql/statements/create-domain.md")),
     ("create-embedding-model.md", include_str!("../../../doc/sql/statements/create-embedding-model.md")),
     ("create-extension.md", include_str!("../../../doc/sql/statements/create-extension.md")),
@@ -72,6 +73,7 @@ pub const PAGES: [(&str, &str); 143] = [
     ("drop-assertion.md", include_str!("../../../doc/sql/statements/drop-assertion.md")),
     ("drop-cast.md", include_str!("../../../doc/sql/statements/drop-cast.md")),
     ("drop-collation.md", include_str!("../../../doc/sql/statements/drop-collation.md")),
+    ("drop-database-copy.md", include_str!("../../../doc/sql/statements/drop-database-copy.md")),
     ("drop-domain.md", include_str!("../../../doc/sql/statements/drop-domain.md")),
     ("drop-embedding-model.md", include_str!("../../../doc/sql/statements/drop-embedding-model.md")),
     ("drop-extension.md", include_str!("../../../doc/sql/statements/drop-extension.md")),

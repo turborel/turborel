@@ -14,7 +14,7 @@ use std::path::Path;
 use turborel::db::{Database, OpenOptions, Session};
 use turborel::params::Params;
 
-use crate::common::{Scratch, after_crash, exec, expected, os, rows};
+use crate::common::{Scratch, after_crash, exec, expected, files, rows};
 
 /// How many edges each table holds.
 const EDGES: u64 = 1_500;
@@ -162,11 +162,11 @@ fn readers_find_the_version_they_see() {
 }
 
 /// The database in `dir`, opened of the file system a crash test uses if
-/// `crashed`, else of the operating system's.
+/// `crashed`, else of the one a test first opens a database through.
 fn opened(dir: &Path, crashed: bool) -> Database {
     let db = Database::new();
-    let files = if crashed { after_crash() } else { os() };
-    db.open_files(&files, dir, &OpenOptions::default()).unwrap();
+    let fs = if crashed { after_crash() } else { files() };
+    db.open_files(&fs, dir, &OpenOptions::default()).unwrap();
     db
 }
 

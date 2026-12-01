@@ -26,6 +26,7 @@ mod composite;
 mod connections;
 mod constraints;
 mod contents;
+mod copies;
 mod cursor;
 mod data_statements;
 mod data_type;

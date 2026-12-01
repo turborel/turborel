@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use turborel::db::{Database, OpenOptions, Opened};
+use turborel::disk::io::{FileSystem, OpenMode};
 use turborel::error::{Code, Result, SqlError};
 use turborel::hash::crc::{CRC32_ISCSI, Crc};
 use turborel::hash::{Digest, HashFunction, HashId, MAX_KEY_NAME};
@@ -118,23 +119,30 @@ fn key_field(name: &str) -> Vec<u8> {
     field
 }
 
-/// Whether `needle` occurs in the file at `path`.
-fn holds(path: &Path, needle: &[u8]) -> bool {
-    std::fs::read(path).unwrap().windows(needle.len()).any(|w| w == needle)
+/// Whether `needle` occurs in the file at `path` of file system `fs`, the
+/// database's own while it is open, so its store's when the tests run on
+/// one.
+fn holds(fs: &dyn FileSystem, path: &Path, needle: &[u8]) -> bool {
+    let file = fs.open(path, OpenMode::ReadOnly).unwrap();
+    let mut bytes = vec![0; usize::try_from(file.size().unwrap()).unwrap()];
+    if !bytes.is_empty() {
+        file.read_exact_at(&mut bytes, 0).unwrap();
+    }
+    bytes.windows(needle.len()).any(|w| w == needle)
 }
 
-/// Whether the file at `path` names the key `name` somewhere.
-fn names_key(path: &Path, name: &str) -> bool {
-    holds(path, &key_field(name))
+/// Whether the file at `path` of `fs` names the key `name` somewhere.
+fn names_key(fs: &dyn FileSystem, path: &Path, name: &str) -> bool {
+    holds(fs, path, &key_field(name))
 }
 
-/// The files of `dir`, sorted by name, and those of its directories.
-fn files_of(dir: &Path) -> Vec<PathBuf> {
+/// The files of `dir` of `fs`, sorted by name, and those of its
+/// directories. A path that cannot be read as a directory is a file.
+fn files_of(fs: &dyn FileSystem, dir: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
-    for entry in std::fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
-        if path.is_dir() {
-            found.extend(files_of(&path));
+    for path in fs.read_dir(dir).unwrap() {
+        if fs.read_dir(&path).is_ok() {
+            found.extend(files_of(fs, &path));
         } else {
             found.push(path);
         }
@@ -143,9 +151,9 @@ fn files_of(dir: &Path) -> Vec<PathBuf> {
     found
 }
 
-/// Whether any file of `dir` holds `needle`.
-fn any_holds(dir: &Path, needle: &[u8]) -> bool {
-    files_of(dir).iter().any(|path| holds(path, needle))
+/// Whether any file of `dir` of `fs` holds `needle`.
+fn any_holds(fs: &dyn FileSystem, dir: &Path, needle: &[u8]) -> bool {
+    files_of(fs, dir).iter().any(|path| holds(fs, path, needle))
 }
 
 /// Verifies: [DESIGN] RULES.md D36, D48. STORAGE.ENCODINGS and
@@ -171,7 +179,8 @@ fn files_follow_the_formats_set_at_once() {
     let dir = scratch.path("db");
     let (db, kept) = prepared(true);
     db.set_setting("STORAGE.REKEY_BYTES_PER_SECOND", &number(65_536)).unwrap();
-    db.open_files(&after_crash(), &dir, &OpenOptions::default()).unwrap();
+    let first = after_crash();
+    db.open_files(&first, &dir, &OpenOptions::default()).unwrap();
     db.create_user("A", b"x").unwrap();
     db.set_owner("A").unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER NOT NULL UNIQUE, S CHAR(200))").unwrap();
@@ -182,9 +191,9 @@ fn files_follow_the_formats_set_at_once() {
     s.commit().unwrap();
     db.checkpoint().unwrap();
     let (data, segments) = (dir.join("data"), dir.join("log"));
-    assert!(names_key(&data, "k1") && !names_key(&data, "k2"));
-    assert_eq!(files_of(&segments).len(), 1, "{:?}", files_of(&segments));
-    assert!(names_key(&files_of(&segments)[0], "k1"));
+    assert!(names_key(&*first, &data, "k1") && !names_key(&*first, &data, "k2"));
+    assert_eq!(files_of(&*first, &segments).len(), 1, "{:?}", files_of(&*first, &segments));
+    assert!(names_key(&*first, &files_of(&*first, &segments)[0], "k1"));
 
     assert_eq!(file_formats(&db), ["CATALOG|YES|0", "DATA|YES|0", "LOG|YES|0"]);
     db.set_setting("STORAGE.ENCODINGS", &text("test run-length,test scramble")).unwrap();
@@ -198,18 +207,18 @@ fn files_follow_the_formats_set_at_once() {
     // The log began a segment before the first record appended after
     // each change; the catalog's next record, the checkpoint's image,
     // went to a new file, the one before it removed.
-    let after = files_of(&segments);
+    let after = files_of(&*first, &segments);
     assert_eq!(after.len(), 3, "{after:?}");
-    assert!(names_key(&after[0], "k1") && !names_key(&after[0], "k2"), "{:?}", after[0]);
-    assert!(names_key(&after[1], "k1") && !names_key(&after[1], "k2"), "{:?}", after[1]);
-    assert!(names_key(&after[2], "k2") && !names_key(&after[2], "k1"), "{:?}", after[2]);
+    assert!(names_key(&*first, &after[0], "k1") && !names_key(&*first, &after[0], "k2"), "{:?}", after[0]);
+    assert!(names_key(&*first, &after[1], "k1") && !names_key(&*first, &after[1], "k2"), "{:?}", after[1]);
+    assert!(names_key(&*first, &after[2], "k2") && !names_key(&*first, &after[2], "k1"), "{:?}", after[2]);
     db.checkpoint().unwrap();
-    let catalogs: Vec<PathBuf> = files_of(&dir).into_iter().filter(|p| p.to_string_lossy().contains("catalog.")).collect();
+    let catalogs: Vec<PathBuf> = files_of(&*first, &dir).into_iter().filter(|p| p.to_string_lossy().contains("catalog.")).collect();
     assert_eq!(catalogs.len(), 1, "{catalogs:?}");
-    assert!(names_key(&catalogs[0], "k2") && !names_key(&catalogs[0], "k1"), "{:?}", catalogs[0]);
-    assert!(names_key(&data, "k1") && names_key(&data, "k2"), "pages before and after the change");
-    assert!(holds(&data, b"plain text 0"), "a page written before stays as it was");
-    assert!(!any_holds(&dir, b"secret text"), "written through the encodings, in every file");
+    assert!(names_key(&*first, &catalogs[0], "k2") && !names_key(&*first, &catalogs[0], "k1"), "{:?}", catalogs[0]);
+    assert!(names_key(&*first, &data, "k1") && names_key(&*first, &data, "k2"), "pages before and after the change");
+    assert!(holds(&*first, &data, b"plain text 0"), "a page written before stays as it was");
+    assert!(!any_holds(&*first, &dir, b"secret text"), "written through the encodings, in every file");
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM T WHERE S LIKE 'plain%' OR S LIKE 'secret%'"), Ok(vec!["600".into()]));
     let shown = file_formats(&db);
     assert_eq!(shown[0], "CATALOG|YES|0");
@@ -220,7 +229,8 @@ fn files_follow_the_formats_set_at_once() {
 
     assert_eq!(prepared(false).0.open_files(&after_crash(), &dir, &OpenOptions::default()).err().map(|e| e.code), Some(Code::Api));
     let (again, kept) = prepared(true);
-    let opened = again.open_files(&after_crash(), &dir, &OpenOptions::default()).unwrap();
+    let second = after_crash();
+    let opened = again.open_files(&second, &dir, &OpenOptions::default()).unwrap();
     assert!(matches!(opened, Opened::Recovered(_)), "{opened:?}");
     assert_eq!(again.setting("STORAGE.CHECKSUM_KEY").unwrap().to_string(), "k2");
     assert_eq!(again.setting("STORAGE.ENCODINGS").unwrap().to_string(), "test run-length,test scramble");
@@ -239,9 +249,11 @@ fn files_follow_the_formats_set_at_once() {
     again.rekey().unwrap();
     again.checkpoint().unwrap();
     assert_eq!(settled_events(&kept), Vec::<String>::new(), "not told again");
-    assert!(!holds(&dir.join("data"), b"plain text"), "every page written again through the encodings");
+    assert!(!holds(&*second, &dir.join("data"), b"plain text"), "every page written again through the encodings");
     again.close().unwrap();
-    assert!(!any_holds(&dir, b"secret text"), "the formats went on after the crash");
+    let (closed, held) = crate::database::files_at(&dir);
+    assert!(!any_holds(&*closed, &dir, b"secret text"), "the formats went on after the crash");
+    drop((closed, held));
     let clean = Database::new();
     clean.register_hash_function(Keyed::holding("k2", &["k2"])).unwrap();
     clean.register_encoding(Box::new(RunLength)).unwrap();
