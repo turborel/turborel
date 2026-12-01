@@ -57,18 +57,18 @@ pub(super) const DOCNO_BYTES: usize = size_of::<DocNo>();
 /// `MOST_SEQUENCE`, or the number would be the last of all.
 pub(super) fn numbered(row: RowId, sequence: u64) -> Result<DocNo> {
     if row > MOST_ROW {
-        return Err(refused(format!("row {row}, as it numbers rows of ids up to {MOST_ROW}")));
+        return Err(refused(&format!("row {row}, as it numbers rows of ids up to {MOST_ROW}")));
     }
     // The last number of all ends a search's streams (`cursor.rs`), so
     // the last row's last sequence is no document's.
     if sequence > MOST_SEQUENCE || (row == MOST_ROW && sequence == MOST_SEQUENCE) {
-        return Err(refused(format!("a document of row {row}, as it numbers 65,536 documents of a row at once")));
+        return Err(refused(&format!("a document of row {row}, as it numbers 65,536 documents of a row at once")));
     }
     Ok((row << SEQUENCE_BITS) | sequence)
 }
 
 /// A row past what a full-text index numbers.
-fn refused(what: String) -> SqlError {
+fn refused(what: &str) -> SqlError {
     SqlError::new(Code::Unsupported, format!("[EXTENSION] a full-text index cannot number {what} (RULES.md D1577)"))
 }
 
