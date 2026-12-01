@@ -21,7 +21,8 @@ use super::{COMES, hello, own, serve, to};
 use crate::common::{Kept, done, rows, state};
 
 /// Opens each database from its directory, as a program does, its owner
-/// OWNER and its clients trusted.
+/// OWNER and its clients trusted. It refuses to close one that still shows
+/// a connection, as the server must end them all first.
 struct Dirs;
 
 impl Opener for Dirs {
@@ -35,7 +36,17 @@ impl Opener for Dirs {
         Ok(Opened { database: db, authenticators: vec![Arc::new(Trusted)] })
     }
 
-    fn close(&self, _: &str, db: &Database) -> Result<()> {
+    fn close(&self, name: &str, db: &Database) -> Result<()> {
+        let session = db.session("OWNER");
+        let mut cursor = session.open_cursor("SELECT COUNT(*) FROM INFORMATION_SCHEMA.CONNECTIONS")?;
+        let shown = cursor.fetch()?.map(|row| row[0].to_string()).unwrap_or_default();
+        drop(cursor);
+        session.rollback()?;
+        drop(session);
+        if shown != "0" {
+            let msg = format!("[EXTENSION] {name} is closed with {shown} connections shown");
+            return Err(turborel::error::SqlError::new(turborel::error::Code::Api, msg));
+        }
         db.close()
     }
 }

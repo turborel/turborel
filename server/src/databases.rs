@@ -189,16 +189,20 @@ impl Databases {
             let runtime = databases.0.runtime.lock().unwrap_or_else(PoisonError::into_inner).clone();
             let (name, why) = (name.clone(), why.to_owned());
             if let Some(runtime) = runtime {
-                drop(runtime.spawn_blocking(move || {
-                    if databases.served(&name).is_some_and(|served| served.db.host_stopped().is_ok_and(|s| s.is_some())) {
-                        // How its close went is told, as `closed` settles it.
-                        let _ = databases.fail(&name, &why);
-                    }
-                }));
+                drop(runtime.spawn_blocking(move || databases.halted(&name, &why)));
             }
         });
         // A database closed already has no node to stop.
         drop(db.on_host_stop(told));
+    }
+
+    /// Fails the database `name` for `why` if the one served by the name is
+    /// stopped.
+    fn halted(&self, name: &str, why: &str) {
+        if self.served(name).is_some_and(|served| served.db.host_stopped().is_ok_and(|stopped| stopped.is_some())) {
+            // How its close went is told, as `closed` settles it.
+            let _ = self.fail(name, why);
+        }
     }
 
     /// Tells the default's sink what became of the database `name`.

@@ -97,7 +97,10 @@ pub const SERVED_DATABASES: [Mutation; 10] = [
         file: "server/src/databases/served.rs",
         original: "            if self.shown.connections() == 0 {",
         replacement: "            if true {",
-        integration: &["databases::opened::opening_and_closing_under_load_leaves_the_others_running"],
+        integration: &[
+            "databases::opened::listed_databases_open_and_close_on_their_own",
+            "databases::opened::opening_and_closing_under_load_leaves_the_others_running",
+        ],
         unit: &[],
     },
     Mutation {
