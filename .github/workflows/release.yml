@@ -260,9 +260,15 @@ jobs:
         run: echo "unsigned. The macOS programs and packages are not signed, as the repository holds no Apple credentials."
       # A keychain of the run's own, with a password made for it, holds the
       # two Developer ID identities. The certificates' files are removed as
-      # soon as they are imported.
+      # soon as they are imported. Each .p12 holds the leaf, its key and
+      # Apple's Developer ID G2 intermediate, in the legacy encryption the
+      # system's import reads. An identity is found by its certificate's
+      # common name and named by its SHA-1, never by the friendly name a
+      # .p12 gives it. A dry run with no credentials imports a throwaway
+      # pair made in the same form, to prove the import, and signs nothing
+      # with it.
       - name: Import the Developer ID certificates
-        if: env.SIGN == 'true'
+        if: env.SIGN == 'true' || github.event_name == 'workflow_dispatch'
         env:
           APPLICATION: ${{ secrets.APPLE_APPLICATION_CERTIFICATE }}
           APPLICATION_PASSWORD: ${{ secrets.APPLE_APPLICATION_CERTIFICATE_PASSWORD }}
@@ -272,11 +278,38 @@ jobs:
           keychain=$RUNNER_TEMP/release.keychain-db
           password=$(openssl rand -hex 24)
           echo "::add-mask::$password"
+          if [ "$SIGN" = true ]; then
+            printf '%s' "$APPLICATION" | base64 --decode > "$RUNNER_TEMP/application.p12"
+            printf '%s' "$INSTALLER" | base64 --decode > "$RUNNER_TEMP/installer.p12"
+            valid=-v
+          else
+            echo "A throwaway self-signed pair, made as the real .p12 files are, proves the import. It signs nothing."
+            ossl=$(brew --prefix openssl@3)/bin/openssl
+            work=$RUNNER_TEMP/throwaway
+            mkdir -p "$work"
+            APPLICATION_PASSWORD=$(openssl rand -hex 16)
+            INSTALLER_PASSWORD=$(openssl rand -hex 16)
+            "$ossl" req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=Throwaway Developer ID Certification Authority" \
+              -addext basicConstraints=critical,CA:true -addext keyUsage=critical,keyCertSign \
+              -keyout "$work/ca.key" -out "$work/ca.pem" 2>/dev/null
+            for kind in Application Installer; do
+              case $kind in
+                Application) eku=codeSigning file=application pass=$APPLICATION_PASSWORD ;;
+                Installer) eku=1.2.840.113635.100.4.13 file=installer pass=$INSTALLER_PASSWORD ;;
+              esac
+              "$ossl" req -newkey rsa:2048 -nodes -subj "/UID=THROWAWAY0/CN=Developer ID $kind: Turborel Inc. (THROWAWAY0)/OU=THROWAWAY0/O=Turborel Inc./C=US" \
+                -keyout "$work/$file.key" -out "$work/$file.csr" 2>/dev/null
+              printf 'basicConstraints=critical,CA:false\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,%s\n' "$eku" > "$work/$file.ext"
+              "$ossl" x509 -req -in "$work/$file.csr" -CA "$work/ca.pem" -CAkey "$work/ca.key" -CAcreateserial -days 1 \
+                -extfile "$work/$file.ext" -out "$work/$file.pem" 2>/dev/null
+              "$ossl" pkcs12 -export -legacy -inkey "$work/$file.key" -in "$work/$file.pem" -certfile "$work/ca.pem" \
+                -name "Developer ID $kind" -passout "pass:$pass" -out "$RUNNER_TEMP/$file.p12"
+            done
+            valid=
+          fi
           security create-keychain -p "$password" "$keychain"
           security set-keychain-settings -lut 7200 "$keychain"
           security unlock-keychain -p "$password" "$keychain"
-          printf '%s' "$APPLICATION" | base64 --decode > "$RUNNER_TEMP/application.p12"
-          printf '%s' "$INSTALLER" | base64 --decode > "$RUNNER_TEMP/installer.p12"
           security import "$RUNNER_TEMP/application.p12" -k "$keychain" -f pkcs12 -P "$APPLICATION_PASSWORD" \
             -T /usr/bin/codesign >/dev/null
           security import "$RUNNER_TEMP/installer.p12" -k "$keychain" -f pkcs12 -P "$INSTALLER_PASSWORD" \
@@ -284,11 +317,28 @@ jobs:
           rm -f "$RUNNER_TEMP/application.p12" "$RUNNER_TEMP/installer.p12"
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-          application=$(security find-identity -v -p codesigning "$keychain" | awk '/"Developer ID Application/ { print $2; exit }')
-          installer=$(security find-identity -v "$keychain" | awk '/"Developer ID Installer/ { print $2; exit }')
+          # identity PREFIX: the SHA-1 of the identity in the keychain whose
+          # certificate's common name begins with PREFIX, valid ones alone
+          # for a real pair.
+          identity() {
+            for sha in $(security find-identity $valid "$keychain" | awk '$1 ~ /^[0-9]+\)$/ { print $2 }' | sort -u); do
+              cn=$(security find-certificate -a -Z -p "$keychain" \
+                | awk -v h="$sha" '$0 == "SHA-1 hash: " h { p = 1; next } p { print } /END CERTIFICATE/ { if (p) exit }' \
+                | openssl x509 -noout -subject -nameopt RFC2253 | sed -n 's/.*CN=\([^,]*\).*/\1/p')
+              case "$cn" in "$1"*) echo "$sha $cn" >&2; echo "$sha"; return ;; esac
+            done
+          }
+          application=$(identity "Developer ID Application: ")
+          installer=$(identity "Developer ID Installer: ")
           if [ -z "$application" ] || [ -z "$installer" ]; then
             echo "The certificates hold no Developer ID Application or no Developer ID Installer identity."
             exit 1
+          fi
+          if [ "$SIGN" != true ]; then
+            echo "The throwaway pair imported and was found by its common names. It is deleted unused."
+            security delete-keychain "$keychain"
+            rm -rf "$RUNNER_TEMP/throwaway"
+            exit 0
           fi
           {
             echo "KEYCHAIN=$keychain"
