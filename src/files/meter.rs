@@ -324,6 +324,14 @@ impl Registry {
         self.meter.total()
     }
 
+    /// \[EXTENSION\] The bytes its files hold, the count STORAGE.MAX_BYTES
+    /// admits a change against, once it counts a directory (RULES.md D1480,
+    /// D1487). None of a database opened from no directory, which holds no
+    /// file.
+    pub(crate) fn counted_on_disk(&self) -> Option<u64> {
+        self.meter.rooted().then(|| self.meter.total())
+    }
+
     /// \[DESIGN\] Counts the files of the directory `dir` of `fs`, the file
     /// system the database was given, from now on (RULES.md D1480). They
     /// are counted once the database holds the directory's lock

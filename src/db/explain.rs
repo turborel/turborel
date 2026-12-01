@@ -43,6 +43,8 @@ impl Session {
     /// data change statement.
     pub fn explain(&self, sql: &str, params: &Params) -> Result<String> {
         let call = self.enter()?;
+        // [EXTENSION] Counted under its user's STATEMENT LIMIT (RULES.md D1486).
+        let _running = self.admit(&call)?;
         let planned =
             if analyzed::changes(sql)? { self.unrun_change(call.state(), sql, params) } else { self.planned(call.state(), sql, params) };
         self.db.maintain_if_due();
@@ -57,6 +59,7 @@ impl Session {
     /// Any error of parsing or binding the cursor specification.
     pub fn physical_plan(&self, sql: &str, params: &Params) -> Result<String> {
         let call = self.enter()?;
+        let _running = self.admit(&call)?;
         let st = call.state();
         let spec = Self::parse_cursor(st, sql, params)?;
         let planned = self.compile(st, &spec, params).map(|compiled| compiled.physical.explain());
