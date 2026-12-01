@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::catalog::IndexDesc;
-use crate::index::nearest_cut_of;
+use crate::index::{NeighbourEntries, nearest_cut_of};
 use crate::vector::value_of;
 
 /// VECTOR(100, FLOAT32, SPARSE).
