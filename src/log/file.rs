@@ -52,7 +52,7 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use super::{Log, LogCapabilities, Lsn, Records};
 use crate::diagnostics::{Diagnostics, NoDiagnostics};
-use crate::disk::block::{BlockFile, BlockId, BlockOptions, HEADER_LEN};
+use crate::disk::block::{BlockFile, BlockOptions, HEADER_LEN};
 use crate::disk::encoding::{Encoding, Pipeline};
 use crate::disk::io::{Durability, FileSystem};
 use crate::error::{Code, Result, SqlError};

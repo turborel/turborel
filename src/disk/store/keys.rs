@@ -50,9 +50,16 @@ const HEX: u32 = 16;
 const NIBBLE: u8 = 4;
 /// The low digit's bits.
 const LOW_NIBBLE: u8 = 0x0f;
-/// The bits of a version that count the objects of one claim. The claim's
-/// epoch is above them (RULES.md D1534).
-pub(super) const COUNTER_BITS: u32 = 32;
+/// \[DESIGN\] The bits of a version that count the objects of one claim,
+/// 40, so a claim puts 2^40 objects, 64 PiB of chunks, before its count is
+/// spent. The claim's epoch is in the 24 above them (RULES.md D1534,
+/// D1630).
+pub(super) const COUNTER_BITS: u32 = 40;
+/// \[DESIGN\] The last count a claim gives, 2^40 - 1.
+pub(super) const LAST_COUNT: u64 = (1 << COUNTER_BITS) - 1;
+/// \[DESIGN\] The last epoch a space is claimed in, 2^24 - 1, the most the
+/// bits above the count hold.
+pub(super) const LAST_EPOCH: u32 = u32::MAX >> (COUNTER_BITS - u32::BITS);
 
 /// The part `part` is written as.
 fn escaped(part: &str) -> String {
@@ -86,9 +93,11 @@ pub fn space_name(dir: &Path) -> String {
     if parts.is_empty() { ROOT_PART.to_owned() } else { parts.join("/") }
 }
 
-/// \[DESIGN\] A version, the claim's epoch and a count within it.
-pub(super) fn version(epoch: u32, count: u32) -> u64 {
-    u64::from(epoch).wrapping_shl(COUNTER_BITS) | u64::from(count)
+/// \[DESIGN\] A version, the claim's epoch and a count within it, each at
+/// most its last (`LAST_EPOCH`, `LAST_COUNT`), which the claim and its
+/// counter keep to.
+pub(super) fn version(epoch: u32, count: u64) -> u64 {
+    u64::from(epoch).wrapping_shl(COUNTER_BITS) | (count & LAST_COUNT)
 }
 
 /// The prefix of a space's manifests.
@@ -202,12 +211,15 @@ mod tests {
         crate::backup::target::check_name(&space_name(Path::new("/a b/c-d/..x"))).unwrap();
     }
 
-    /// Verifies: [DESIGN] RULES.md D1532, D1534. A version is its epoch
-    /// above its count, and names end in numbers that sort as they rise.
+    /// Verifies: [DESIGN] RULES.md D1532, D1534, D1630. A version is its
+    /// epoch above its count of 40 bits, and names end in numbers that sort
+    /// as they rise, to the last epoch's last count.
     #[test]
     fn versions_and_names_sort_as_they_rise() {
-        assert_eq!(version(3, 7), (3_u64 << 32_u32) | 7);
-        assert!(version(2, u32::MAX) < version(3, 0));
+        assert_eq!(version(3, 7), (3_u64 << 40_u32) | 7);
+        assert!(version(2, u64::from(u32::MAX)) < version(2, 1 << 32), "a count past 32 bits");
+        assert!(version(2, LAST_COUNT) < version(3, 0));
+        assert_eq!((LAST_EPOCH, version(LAST_EPOCH, LAST_COUNT)), ((1 << 24) - 1, u64::MAX));
         let origin = Origin { space: "s".into(), file: 10 };
         assert_eq!(origin.key(Kind::Chunk, 255, 1), "s/-c/a/ff.0000000000000001");
         assert_eq!(origin.key(Kind::Root, 0, 2), "s/-t/a/0000000000000002");

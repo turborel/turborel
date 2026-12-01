@@ -232,3 +232,42 @@ fn a_failing_store_fails_its_reads_and_commits() {
     faulty.fail_reads(false);
     assert!(failed.is_err() || failed == expected[0], "a read fails or is cached");
 }
+
+/// The bytes of a leaf's chunks, 64 MiB.
+const LEAF_BYTES: u64 = turborel::disk::store::LEAF_CHUNKS * 65_536;
+
+/// Verifies: [DESIGN] RULES.md D1532, D1533, D1631. A file of 2^20 + 1
+/// leaves, 64 TiB written sparsely, is named through a root of three
+/// levels. Once synced, a write to one chunk of it syncs by putting that
+/// chunk, its leaf, one node of each level between, the root and the
+/// manifest, never a root naming every leaf. Another process reads what
+/// was written at each end and between.
+#[test]
+fn a_file_of_a_million_leaves_syncs_one_node_a_level() {
+    let scratch = Scratch::new("store-levels");
+    let store = store_at(&scratch, "store");
+    let dir = scratch.path("db");
+    let fs = on_store(&store, CACHE);
+    fs.create_dir_all(&dir).unwrap();
+    let lock = fs.lock(&dir.join("lock")).unwrap();
+    let far = (1 << 20) * LEAF_BYTES + 5;
+    let file = fs.open(&dir.join("big"), OpenMode::CreateNew).unwrap();
+    file.write_all_at(b"first", 0).unwrap();
+    file.write_all_at(b"far", far).unwrap();
+    file.sync(Durability::Full).unwrap();
+    let before = objects_of(&*store, &dir).len();
+    let between = far - 3 * LEAF_BYTES;
+    file.write_all_at(b"again", between).unwrap();
+    file.sync(Durability::Full).unwrap();
+    assert_eq!(objects_of(&*store, &dir).len() - before, 6, "a chunk, a leaf, two nodes, a root and a manifest");
+    drop((file, lock));
+    let other = on_store(&store, CACHE);
+    let _taken = other.lock(&dir.join("lock")).unwrap();
+    let read = other.open(&dir.join("big"), OpenMode::ReadOnly).unwrap();
+    for (at, expected) in [(0, &b"first"[..]), (between, b"again"), (far, b"far")] {
+        let mut got = vec![0; expected.len()];
+        read.read_exact_at(&mut got, at).unwrap();
+        assert_eq!(got, expected, "at {at}");
+    }
+    assert_eq!(read.size().unwrap(), far + 3);
+}
