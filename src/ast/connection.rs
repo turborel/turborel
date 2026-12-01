@@ -38,7 +38,9 @@ pub enum Disconnected {
 
 /// \[EXTENSION\] A statement of a connection a server serves (RULES.md
 /// D42), by the database's owner, its connection named by its ID in
-/// INFORMATION_SCHEMA.CONNECTIONS. ISO/IEC 9075:1992 has none.
+/// INFORMATION_SCHEMA.CONNECTIONS. Or one of a database the server serves
+/// beside its default, by the default's owner (RULES.md D1552). ISO/IEC
+/// 9075:1992 has none.
 #[derive(Debug, Clone)]
 pub enum ServedStatement {
     /// `<end connection statement>` ::= END CONNECTION `<connection
@@ -52,5 +54,19 @@ pub enum ServedStatement {
     Cancel {
         /// The `<connection identifier>`, and where it begins.
         id: (u64, usize),
+    },
+    /// `<open database statement>` ::= OPEN DATABASE `<database name>`
+    Open {
+        /// The `<database name>`, an `<identifier>`.
+        name: String,
+        /// Where it begins.
+        at: usize,
+    },
+    /// `<close database statement>` ::= CLOSE DATABASE `<database name>`
+    Close {
+        /// The `<database name>`, an `<identifier>`.
+        name: String,
+        /// Where it begins.
+        at: usize,
     },
 }

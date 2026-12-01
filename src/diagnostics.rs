@@ -93,6 +93,8 @@ pub enum Extension {
     DataType,
     /// \[EXTENSION\] A `ServedConnections` (`Database::set_served_connections`).
     ServedConnections,
+    /// \[EXTENSION\] A `ServedDatabases` (`Database::set_served_databases`).
+    ServedDatabases,
     /// \[EXTENSION\] A ranking of full-text search (`Database::register_ranking`).
     Ranking,
     /// \[EXTENSION\] A metric of VECTOR (`Database::register_metric`).
@@ -318,6 +320,38 @@ pub enum Event {
         /// SERVER.MAX_CONNECTIONS.
         limit: u64,
     },
+    /// \[EXTENSION\] A database a server serves beside its default was
+    /// opened, closed or failed to open (RULES.md D1551), told to the
+    /// default's sink. The database's own events go to its own sink alone.
+    Database {
+        /// The database's name.
+        name: String,
+        /// What became of it.
+        change: DatabaseChange,
+    },
+}
+
+/// \[EXTENSION\] What became of a database a server serves beside its
+/// default (`Event::Database`, RULES.md D1551).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DatabaseChange {
+    /// It was opened, and its sessions are served.
+    Opened,
+    /// It was closed, its connections ended first.
+    Closed,
+    /// It could not be opened, or a failure of its own closed it. Why, as
+    /// its error says.
+    Failed(String),
+}
+
+impl DatabaseChange {
+    /// How much it matters, a failure an error.
+    fn level(&self) -> Level {
+        match self {
+            DatabaseChange::Opened | DatabaseChange::Closed => Level::Info,
+            DatabaseChange::Failed(_) => Level::Error,
+        }
+    }
 }
 
 /// \[EXTENSION\] What a replica of a group reports (`Event::Replica`,
@@ -468,6 +502,7 @@ impl Event {
             | Event::LoginFailed { .. }
             | Event::ConnectionsRefused { .. } => Level::Warning,
             Event::AcceptFailed { .. } => Level::Error,
+            Event::Database { change, .. } => change.level(),
             Event::Replica { change } => match change {
                 ReplicaChange::ViewChanged { .. }
                 | ReplicaChange::Serving { .. }
