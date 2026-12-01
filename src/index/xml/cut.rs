@@ -145,10 +145,10 @@ mod tests {
     /// empty; cuts not ascending or not a row's octets are refused.
     #[test]
     fn rows_are_cut_into_spans_each_row_in_one() {
-        let spans = spans(&[cut(9), cut(20)]).unwrap();
-        assert_eq!(spans, vec![RowSpan { low: 0, high: 9 }, RowSpan { low: 10, high: 20 }, RowSpan { low: 21, high: RowId::MAX }]);
+        let cut_at = spans(&[cut(9), cut(20)]).unwrap();
+        assert_eq!(cut_at, vec![RowSpan { low: 0, high: 9 }, RowSpan { low: 10, high: 20 }, RowSpan { low: 21, high: RowId::MAX }]);
         for row in [0, 9, 10, 20, 21, RowId::MAX] {
-            assert_eq!(spans.iter().filter(|s| s.holds(row)).count(), 1, "{row}");
+            assert_eq!(cut_at.iter().filter(|s| s.holds(row)).count(), 1, "{row}");
         }
         assert_eq!(spans(&[]).unwrap(), vec![RowSpan::ALL]);
         assert!(spans(&[]).unwrap()[0].whole());
