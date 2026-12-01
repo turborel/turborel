@@ -222,7 +222,7 @@ pub(super) fn rows_of(index: &JsonIndex, key: &crate::index::Key) -> Result<Vec<
 /// # Errors
 ///
 /// As reading it.
-pub(super) fn holds(index: &JsonIndex, key: &crate::index::Key, row: RowId) -> Result<bool> {
+pub(super) fn holds_row(index: &JsonIndex, key: &crate::index::Key, row: RowId) -> Result<bool> {
     let Some(hash) = hash_in(key)? else { return Ok(false) };
     Ok(index.tree.get(&hashed_key(&hash, row))?.is_some())
 }
