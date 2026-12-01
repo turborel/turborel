@@ -95,6 +95,7 @@ fn geometry_outer_joins_of_every_windowed_relationship() {
 /// Another conjunct that can raise is inessential of every pair the index
 /// leaves out [ISO/IEC 9075:1992 §3.3.4.4], so the join is indexed, and
 /// gives the pairs it finds it true of, a window of none kept with nulls.
+/// A pair it finds raises.
 #[test]
 fn geometry_outer_joins_preserve_runtime_errors() {
     for reference in ["GEOMETRY", "GEOMETRY(0)"] {
@@ -125,6 +126,8 @@ fn geometry_outer_joins_preserve_runtime_errors() {
         found
     };
     assert_eq!(ordered(query), ordered(above), "no pair the index finds is of P.ID 100, so none raises");
+    let found = "SELECT P.ID FROM WINDOWS W LEFT JOIN SHAPES P ON ST_INTERSECTS(P.G, W.G) = 1 AND 1 / (P.ID - 2002) > 0";
+    assert_eq!(rows(&a, found).unwrap_err(), Code::Data, "a pair the index finds raises");
 }
 
 /// Verifies: [DESIGN] D135. EXPLAIN names the outer index joins. A LEFT

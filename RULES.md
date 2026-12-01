@@ -20928,11 +20928,12 @@ whose probe gives every row of the key.
 `PushFilterThroughProject` moves a filter below a projection with each
 column of its condition replaced by the projection's expression for it
 (D35). The expression is then evaluated once for the condition and
-again for the projection's row. The condition or an expression may
-raise an error, as the projection is still evaluated of every row the
-filter keeps, and a row it leaves out need not be (D15). An expression
-must be deterministic, or the condition would see one value and the row
-another. A filter of a
+again for the projection's row. The condition may raise an error, as it
+is evaluated of the same rows below. An expression of the projection may
+not, as it would then be evaluated of fewer rows, and a SELECT list, a
+view's among them, is evaluated of each row it covers (D15). An
+expression must be deterministic, or the condition would see one value
+and the row another. A filter of a
 derived table's column equal to 2, the column a call counting its
 calls, would give a row whose column is 4.
 

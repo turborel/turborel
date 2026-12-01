@@ -150,7 +150,7 @@ fn run_time_errors_of_returned_rows_do_not_depend_on_the_plan() {
     // Only row 8 is selected, so the probe reads it alone, and the division
     // is inessential of row 7. Row 8 itself divides by zero, as of a scan.
     let probe = "SELECT ID FROM T WHERE ID = 8 AND 100 / (ID - 7) > 0";
-    assert!(app.explain(probe, &Params::new()).unwrap().contains("IndexScan"), "{}", app.explain(probe, &Params::new()).unwrap());
+    assert!(app.explain(probe, &Params::new()).unwrap().contains("using APP.T.UNIQUE1"), "{}", app.explain(probe, &Params::new()).unwrap());
     assert_eq!(rows(&app, probe), Ok(vec!["8".to_owned()]));
     let probe = "SELECT ID FROM T WHERE ID = 8 AND 100 / (ID - 8) > 0";
     assert_eq!(with_and_without_rules(&db, probe), [Err(Code::Data), Err(Code::Data)], "{probe}");

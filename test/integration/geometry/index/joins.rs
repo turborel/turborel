@@ -54,7 +54,7 @@ fn geometry_joins_refine_candidates_and_equal_products() {
 /// another SRID reading every entry, so the error is raised. Another
 /// raising conjunct is inessential of every pair the index leaves out
 /// [ISO/IEC 9075:1992 §3.3.4.4], so the join is indexed, and gives the
-/// pairs it finds it true of, of which none raises. Empty inputs still do not
+/// pairs it finds it true of. A pair it finds raises. Empty inputs still do not
 /// evaluate a relationship on a nonexistent pair.
 #[test]
 fn geometry_joins_preserve_reference_and_other_runtime_errors() {
@@ -79,7 +79,7 @@ fn geometry_joins_preserve_reference_and_other_runtime_errors() {
     assert!(!matched.iter().any(|id| id == "100"), "{matched:?}");
     let mut above: Vec<String> = matched.into_iter().filter(|id| id.parse::<i32>().unwrap() > 100).collect();
     above.sort();
-    assert!(!above.is_empty());
+    assert_ne!(above, Vec::<String>::new());
     for query in [
         "SELECT P.ID FROM WINDOWS W JOIN SHAPES P ON ST_INTERSECTS(P.G, W.G) = 1 AND 1 / (P.ID - 100) > 0",
         "SELECT P.ID FROM WINDOWS W JOIN (SELECT ID, G FROM SHAPES WHERE 1 / (ID - 100) > 0) AS P ON ST_INTERSECTS(P.G, W.G) = 1",
@@ -90,6 +90,10 @@ fn geometry_joins_preserve_reference_and_other_runtime_errors() {
         found.sort();
         assert_eq!(found, above, "{query}");
     }
+    // A pair the index finds, of P.ID 2002, raises.
+    let found = "SELECT P.ID FROM WINDOWS W JOIN SHAPES P ON ST_INTERSECTS(P.G, W.G) = 1 AND 1 / (P.ID - 2002) > 0";
+    assert!(a.physical_plan(found, &Params::new()).unwrap().contains("SHAPES_G"));
+    assert_eq!(rows(&a, found).unwrap_err(), Code::Data);
 }
 
 /// Verifies: [DESIGN] D85. A paused geometry join retains snapshot shapes
