@@ -454,8 +454,14 @@ impl Graph {
 /// Counts one more in `counter` if `up`, else one fewer, never past its
 /// bounds.
 fn step(counter: &AtomicUsize, up: bool) {
-    // The closure always gives a value, so the update cannot fail.
-    let _ = counter.try_update(Relaxed, Relaxed, |n| Some(if up { n.saturating_add(1) } else { n.saturating_sub(1) }));
+    let mut n = counter.load(Relaxed);
+    loop {
+        let next = if up { n.saturating_add(1) } else { n.saturating_sub(1) };
+        match counter.compare_exchange_weak(n, next, Relaxed, Relaxed) {
+            Ok(_) => return,
+            Err(now) => n = now,
+        }
+    }
 }
 
 /// The bytes of an `f32`.

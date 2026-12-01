@@ -386,7 +386,14 @@ impl Nodes {
         if let Some(n) = self.incoming.get(slot(id)) {
             // A count of lists, never past the lists there are, so the
             // step neither wraps up nor, held by a list, down.
-            let _ = n.try_update(Relaxed, Relaxed, |c| Some(if up { c.saturating_add(1) } else { c.saturating_sub(1) }));
+            let mut c = n.load(Relaxed);
+            loop {
+                let next = if up { c.saturating_add(1) } else { c.saturating_sub(1) };
+                match n.compare_exchange_weak(c, next, Relaxed, Relaxed) {
+                    Ok(_) => return,
+                    Err(now) => c = now,
+                }
+            }
         }
     }
 
