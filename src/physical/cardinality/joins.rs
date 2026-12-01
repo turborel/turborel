@@ -19,7 +19,6 @@ use super::composite::Member;
 use super::lineage::{Over, one_table};
 use super::{Card, Estimates, at_least_one};
 use crate::logical::{Cond, Expr, LogicalPlan, cond_columns, map_cond_columns, split_and};
-use crate::optimizer::is_guarded;
 use crate::value::CompOp;
 
 /// The classes of a set of equalities. It holds of each its members, a
@@ -95,11 +94,10 @@ impl Chain<'_> {
     }
 }
 
-/// Whether `plan` is a product, or a filter over a chain not over a guard
-/// (`optimizer::is_guarded`, one relation).
+/// Whether `plan` is a product, or a filter over a chain.
 pub(super) fn is_chain(plan: &LogicalPlan) -> bool {
     if let LogicalPlan::Filter { input, .. } = plan {
-        return !is_guarded(plan) && is_chain(input);
+        return is_chain(input);
     }
     matches!(plan, LogicalPlan::Product { .. })
 }

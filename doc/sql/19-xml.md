@@ -669,13 +669,12 @@ whole.
 The index gives the rows whose values may hold such a node. Each is
 fetched and the condition checked on it, so the result is a full read's.
 A row whose value a numeric comparison cannot cast is among those it
-gives, so its error is raised as by a full read. If another condition
-of the table may raise an error, the table is read whole, so the error
-is raised whatever rows the index would skip. In ON, a query that may
-raise an error, as a numeric comparison may, is still evaluated on every
-row of its table while the other table has rows, and on none while it
-has none. The index gives its rows only then, as a WHERE clause's would,
-and the query checks each.
+gives, so its error is raised as by a full read. Another condition of
+the table that may raise an error is checked of the rows the index
+gives, and its error of a row the index skips may not be raised, as
+that row is no row of the result. In ON, a query that may raise an
+error, as a numeric comparison may, is read by the index as a WHERE
+clause's would be, and the query checks each row it gives.
 
 A value of XML(SEQUENCE) may be no one document node, but several
 items, an atomic value, an element or none. A query of it may fail, as

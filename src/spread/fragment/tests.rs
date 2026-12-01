@@ -22,6 +22,7 @@ use crate::value::{ArithOp, Binary, CompOp, DataType, Decimal, Value};
 mod alone;
 mod kinds;
 mod nearest;
+mod ranked;
 
 /// Schema A, its tables T and U, an index of U, a domain and a sequence.
 fn database() -> (Database, Session) {
@@ -487,7 +488,8 @@ fn malformed_bytes_are_refused() {
     refused(&unlisted);
 }
 
-/// The bytes of `plan` and of the cuts, those after a part's tables.
+/// The bytes of `plan`, of the cuts and of the indexes ranked by, those
+/// after a part's tables.
 fn plan_and_cuts_len(st: &Db, plan: &Plan) -> usize {
     let mut out = Vec::new();
     plan::Writer::new(st, &mut out).plan(plan, 0).unwrap();
@@ -495,6 +497,8 @@ fn plan_and_cuts_len(st: &Db, plan: &Plan) -> usize {
     for cut in &cuts() {
         put_cuts(&mut out, cut).unwrap();
     }
+    // No index ranked by.
+    out.put_u32(0);
     out.len()
 }
 

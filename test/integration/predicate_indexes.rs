@@ -48,31 +48,38 @@ fn candidates_are_rechecked_against_the_whole_condition() {
     }
 }
 
-/// Verifies: [DESIGN] D15. A function that raises SQLCODE -301 still does
-/// so with an index present, even on a row a lookup would skip or reject.
-/// A division in an argument or another WHERE term also keeps the full
-/// scan and raises SQLCODE -301.
+/// Verifies: [DESIGN] D15; [ISO/IEC 9075:1992 §3.3.4.4]. A function that
+/// raises SQLCODE -301 still does so with an index present, of a row the
+/// query keeps, as a lookup of a function that can raise is not made.
+/// Beside a conjunct false of every row it is inessential, and raises
+/// nothing. A division in an argument keeps the full scan and raises
+/// SQLCODE -301. A division in another WHERE term is inessential of the
+/// rows the lookup leaves out, so the index is read.
 #[test]
 fn raising_predicates_and_conjuncts_keep_their_errors() {
     for error_at in [0, 41, 42] {
         let function = Function { safe: false, error_at: Some(error_at), ..Function::default() };
         let db = database(Method { lossy: true, ..Method::default() }, function);
         let s = session(&db);
-        let sql = "SELECT N FROM T WHERE NEXT_TO(K, 40) AND N = 100";
-        assert_eq!(rows(&s, sql), Err(Code::Data));
+        let sql = format!("SELECT N FROM T WHERE NEXT_TO(K, 40) AND N = {error_at}");
+        let none = "SELECT N FROM T WHERE NEXT_TO(K, 40) AND N = 100";
+        assert_eq!(rows(&s, &sql), Err(Code::Data));
+        assert_eq!(rows(&s, none), Ok(Vec::new()));
         s.rollback().unwrap();
         indexed(&db, &["K"]);
-        assert!(plan(&s, sql).contains("SeqScan"));
-        assert_eq!(fetched(&s, sql).unwrap_err().sqlcode(), -301);
+        assert!(plan(&s, &sql).contains("SeqScan"));
+        assert_eq!(fetched(&s, &sql).unwrap_err().sqlcode(), -301);
     }
     let db = database(Method::default(), Function::default());
     indexed(&db, &["K"]);
     let s = session(&db);
-    for sql in ["SELECT N FROM T WHERE NEXT_TO(K, 40) AND 1 / N = 1", "SELECT N FROM T WHERE NEXT_TO(K, CAST(1 / N AS INTEGER))"] {
-        assert!(plan(&s, sql).contains("SeqScan"));
-        assert_eq!(fetched(&s, sql).unwrap_err().sqlcode(), -301);
-        s.rollback().unwrap();
-    }
+    let argument = "SELECT N FROM T WHERE NEXT_TO(K, CAST(1 / N AS INTEGER))";
+    assert!(plan(&s, argument).contains("SeqScan"));
+    assert_eq!(fetched(&s, argument).unwrap_err().sqlcode(), -301);
+    s.rollback().unwrap();
+    let beside = "SELECT N FROM T WHERE NEXT_TO(K, 40) AND 1 / N = 1";
+    assert!(plan(&s, beside).contains("IndexScan"), "{}", plan(&s, beside));
+    assert_eq!(rows(&s, beside), Ok(Vec::new()));
 }
 
 /// Verifies: [DESIGN] D34, D45. Reusing a prepared plan updates both the

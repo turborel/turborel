@@ -1,6 +1,5 @@
 //! \[DESIGN\] An inner hash join of streams, and a LEFT outer join on keys
-//! whose condition beyond them cannot raise an error and whose operands
-//! have no condition of their own (RULES.md D31). The right operand is read
+//! (RULES.md D31). The right operand is read
 //! first and held as vectors within the work area (`held.rs`). Each of the
 //! left operand's batches probes it, the condition judged of each pair of
 //! equal keys, of a row of the pair's values, and the right's columns of

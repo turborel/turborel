@@ -328,7 +328,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
         &super::graph_search::choice::GRAPH_SEARCH_CHOICE,
     ];
     let xml: [&'static [Mutation]; 17] = [
-        &super::guarded::GUARDED,
+        &super::inessential::INESSENTIAL,
         &super::xquery::XQUERY,
         &super::xquery_functions::XQUERY_FUNCTIONS,
         &super::xquery_statics::XQUERY_STATICS,

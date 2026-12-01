@@ -21,10 +21,10 @@
 //! An index changes no result. A conjunct used stays in the filter, which
 //! checks each row fetched, as of a function lookup (D34). An implied one
 //! is checked by XMLTABLE itself, which gives no row of a value the lookup
-//! does not select. And it hides no error (D15). The rows a probe leaves
-//! out are those its queries give the empty sequence of with no error, so
-//! it is used only if every other conjunct cannot raise one, or is another
-//! such query that raises none.
+//! does not select. The rows a probe leaves out are those its queries give
+//! the empty sequence of with no error. Another conjunct need not be
+//! evaluated on them, so one that can raise is no reason not to probe
+//! (D15).
 
 use std::sync::Arc;
 
@@ -100,18 +100,11 @@ pub(super) fn implied(c: &Cond) -> bool {
     reduced(c).is_some_and(|(_, implied)| implied)
 }
 
-/// Whether `c` raises no error of a row a lookup leaves out. It does not if
-/// it cannot raise one, or if it is a query, of a value of one node, that
-/// raises none.
-fn raises_none(c: &Cond) -> bool {
-    !c.can_raise() || reduced(c).is_some_and(|(r, _)| r.reduction.raise_free)
-}
-
 /// The XML queries of `ix` that find the rows of a conjunct of `conds`,
 /// or of an implied filter of `implied`, each priced by the index `found`
 /// against the table's `all` rows. There is one of each conjunct of a
-/// column the index keys, the others raising no error of a row it leaves
-/// out, and one of all of them together, if there are several. Of the primary, a query the
+/// column the index keys, and one of all of them together, if there are
+/// several. Of the primary, a query the
 /// conjunct is the test of, exactly, is answered by it
 /// (`XmlSearch::answers`), and the conjunct no longer a filter's.
 pub(super) fn candidates((conds, implied): (&[Cond], &[Cond]), ix: &IndexDesc, found: &Arc<dyn Index>, all: f64) -> Vec<Candidate> {
@@ -119,15 +112,8 @@ pub(super) fn candidates((conds, implied): (&[Cond], &[Cond]), ix: &IndexDesc, f
     let each = conds.iter().enumerate().map(|(at, c)| (Some(at), c)).chain(implied.iter().map(|c| (None, c)));
     let of_key: Vec<(Option<usize>, Reduced)> =
         each.filter_map(|(at, c)| reduced(c).map(|(r, _)| (at, r))).filter(|(_, r)| r.column == *key).collect();
-    // The others raise no error of a row the probe leaves out (D15).
-    let others_raise_none = |used: &[Option<usize>]| conds.iter().enumerate().all(|(j, c)| used.contains(&Some(j)) || raises_none(c));
-    let mut out: Vec<Candidate> = of_key
-        .iter()
-        .filter(|(at, _)| others_raise_none(&[*at]))
-        .filter_map(|one| candidate(std::slice::from_ref(one), ix, found, all))
-        .collect();
-    let ats: Vec<Option<usize>> = of_key.iter().map(|(at, _)| *at).collect();
-    if of_key.len() > 1 && others_raise_none(&ats) {
+    let mut out: Vec<Candidate> = of_key.iter().filter_map(|one| candidate(std::slice::from_ref(one), ix, found, all)).collect();
+    if of_key.len() > 1 {
         out.extend(candidate(&of_key, ix, found, all));
     }
     out

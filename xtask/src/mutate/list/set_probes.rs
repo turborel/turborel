@@ -28,8 +28,6 @@ const BOUNDED: &str = "src/physical/indexed/bounded.rs";
 const NODES: &str = "src/physical/cardinality/nodes.rs";
 /// The file of the plans of statements compiled.
 const COMPILED: &str = "src/db/compiled.rs";
-/// The file of the optimizer's rules.
-const OPTIMIZER: &str = "src/optimizer.rs";
 /// The file of FROM's table references bound.
 const FROM: &str = "src/binder/from.rs";
 /// The file of a lateral derived table bound.
@@ -66,7 +64,7 @@ const OF_NOTHING: &str = "lateral::a_lateral_of_a_left_join_keeps_its_rows_and_o
 const PROCEDURES: &str = "set_probes::a_procedures_arrays_and_parameters_probe_the_key_of_its_changes";
 
 /// See the module doc.
-pub const SET_PROBES: [Mutation; 25] = [
+pub const SET_PROBES: [Mutation; 24] = [
     Mutation {
         name: "scalar-semi-of-many-rows",
         package: Package::Core,
@@ -166,16 +164,6 @@ pub const SET_PROBES: [Mutation; 25] = [
         replacement: "LogicalPlan::Product { left, right: _ } => one_row(left, deeper),",
         integration: &[],
         unit: &[ONE_ROW],
-    },
-    Mutation {
-        name: "product-filter-untyped",
-        package: Package::Core,
-        breaks: "a filter over a product with a bound `NXT - 20` is kept whole, its join a product",
-        file: OPTIMIZER,
-        original: "if cond.can_raise() && cond_can_raise_typed(cond, &|c| plan_column_type(input, c, catalog)) {",
-        replacement: "if cond.can_raise() || cond_can_raise_typed(cond, &|c| plan_column_type(input, c, catalog)) {",
-        integration: &[RANGE],
-        unit: &[],
     },
     Mutation {
         name: "bounded-cost-unfixed",

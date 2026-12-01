@@ -34,8 +34,8 @@ fn batch(first: &[i64], second: &[i64]) -> Batch {
 /// it, kept with the conjunct through their ordering: a LIKE is judged last and
 /// still knows its own place, past the two bounds of its prefix, which no
 /// conjunct of the filter is. A filter made any other way knows none and hears
-/// no scan, nor does one of a condition that can raise an error, of which a scan
-/// is told nothing.
+/// no scan. Of a condition with a conjunct that can raise an error, the
+/// others know their places and that one none (RULES.md D15).
 #[test]
 fn each_conjunct_judged_knows_its_told_place() {
     let below = Cond::Compare(Expr::Column(0), CompOp::Lt, int(5));
@@ -46,7 +46,8 @@ fn each_conjunct_judged_knows_its_told_place() {
     assert!(Judging::of(&cond, &[0, 1, 3]).told.is_empty(), "a filter not over a scan told its conjuncts");
     let raising =
         and(below.clone(), Cond::Like(Expr::Column(1), Expr::Const(Value::Char("a!x".into())), Some(Expr::Const(Value::Char("!".into())))));
-    assert!(Judging::over_scan(&raising, &[0, 1]).told.iter().all(|told| *told == 0), "of a condition that can raise");
+    let told = Judging::over_scan(&raising, &[0, 1]).told;
+    assert_eq!(told.iter().filter(|told| **told != 0).count(), 1, "the conjunct that cannot raise alone: {told:?}");
     let said = Arc::new(Said::default());
     assert!(judging.hearing(Some(&said)).said.is_some(), "the first filter over the scan hears it");
     assert!(Judging::of(&cond, &[0, 1, 3]).hearing(Some(&said)).said.is_none(), "no other filter does");

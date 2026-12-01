@@ -62,13 +62,15 @@ pub(crate) struct Extra<'a> {
 }
 
 /// Makes `case`'s owner and tables on the primary of `group`, fills them,
-/// and waits for every member to hold them.
+/// and waits for every member to hold them. A try a view change cut short
+/// is dropped first, so the next starts over.
 fn made(group: &Group, case: &Case<'_>) {
     group.on_primary(|db: &Database| {
         if db.owner().map_err(|e| e.code)?.is_none() {
             db.create_user("OWNER", b"x").map_err(|e| e.code)?;
             db.set_owner("OWNER").map_err(|e| e.code)?;
         }
+        Group::begun(db)?;
         db.schema(case.tables).map_err(|e| e.code)?;
         let s = db.session("Y");
         for sql in &case.filled {

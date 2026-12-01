@@ -100,27 +100,28 @@ rules be written once for every engine, plug-in engines included.
 ## 3.4 What a rewrite may do
 
 The General Rules define results, not plans, so any plan that gives the
-same rows and raises the same errors is the optimizer's to choose (D35).
-The second half is the narrow part. A condition of WHERE, HAVING or ON
-that can raise an error is evaluated on every row or group the clause
-covers, whatever the path or the rewrite (D15). The standard defines AND
-by its truth table alone and leaves the order of evaluation open. So the
-planner may judge conjuncts in any order, but may not skip one on a row
-where it would raise. When several rows would raise, any one may come
-first, but one is raised under every plan.
+same rows is the optimizer's to choose (D35). Errors follow ISO/IEC
+9075:1992 §3.3.4.4. A part of a condition whose evaluation is not needed
+to decide its result is inessential, and whether its error is raised is
+implementation-dependent (D15). A conjunct of WHERE, HAVING or ON is
+inessential on a row another conjunct is false of, and on a row an index
+or a pruned partition never reads. So a conjunct that can raise is
+pushed down, ranked, probed beside and joined on as any other. Every row
+the statement returns or changes still has each conjunct evaluated, so
+an error of such a row is always raised. When several rows would raise,
+any one may come first.
 
-This rules out much that optimizers usually do. Constant folding
-leaves a division by zero alone and keeps FALSE AND x, since x may raise.
-Every rewrite that changes which rows a condition sees asks first
-whether it can raise, and the declared types often prove it cannot.
-
-A raising conjunct that reads one operand of a product alone is moved
-onto that operand over a guard (D15, D373). The guard is a relation of
-one row that says whether the other operand has any rows. The conjunct
-is then judged on each row of its operand while the guard has a row, and
-on none when it has none, which is what the product would have done.
-The only exceptions are the standard's own. EXISTS stops at its first
-row and a scalar subquery at its second.
+Some evaluations stay whole. Constant folding leaves a division by zero
+alone. The SELECT list, CHECK constraints, generated columns and a
+trigger's WHEN are evaluated of each row they cover, a view's SELECT
+list too, so no filter goes below a projection that can raise. A FETCH FIRST over an input that
+can raise still reads it whole, INTERSECT and EXCEPT keep a filter that
+can raise above them, and a mark join or a scalar subquery is unnested
+only where its subquery raises nothing, the declared types often proving
+it. A filter over another of a second search condition, a HAVING pushed
+over the WHERE or a query's WHERE over a view's, is not merged with it
+while it can raise, as it is not evaluated at all of the rows the lower
+one removes. EXISTS stops at its first row and a scalar subquery at its second.
 
 ## 3.5 Rewrite rules
 
@@ -305,8 +306,8 @@ then  keep the written order unless cheaper by PLANNER.REORDER_GAIN
 
 Outer, semi and antijoins move only where the conflict rules of
 Moerkotte, Fender and Eich (2013) allow, so every valid order is searched
-and no invalid one (D301, D540). A chain in which a conjunct can raise
-goes to a greedy left-deep order that keeps 3.4 (D300).
+and no invalid one (D301, D540). A conjunct that can raise is placed as
+any other (D300, 3.4).
 
 Each pair is joined by the method chosen with its order, a hash join, an
 index nested loop, a merge join on an order a side already has, or a
@@ -329,8 +330,8 @@ predicate transfer over chains of hash joins, reading the chain's tables
 first, each filtered by Bloom filters of keys read before it, along a
 tree rooted at the largest table and back (D665, D666), after Yang and
 others (2024) and Zhao and others (2025). A chain gets it only where it
-pays and no operator can raise. The executor runs them as 4.5 and 4.3
-tell.
+pays. A row a filter drops joins no row, so a condition that can raise
+need not see it (3.4). The executor runs them as 4.5 and 4.3 tell.
 
 ## 3.9 Row and column tables in the plan
 

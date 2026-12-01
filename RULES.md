@@ -61,7 +61,7 @@ as the core of its verification approach (§8).
 | D22 | No instrumented MC/DC |
 | D24 | Format errors name tokens, not clauses |
 | **SQL semantics** | |
-| D15 | Whether a run-time error is raised does not depend on the plan |
+| D15 | A conjunct whose result is not needed may go unevaluated |
 | D18 | A limit the standard does not set is not a syntax error |
 | D19 | A failed undo damages its table |
 | D32 | SQL-86, SQL-92 and SQL:2023 are one language |
@@ -371,7 +371,7 @@ as the core of its verification approach (§8).
 | D370 | One estimator gives every plan node its rows, from the base tables under its columns |
 | D371 | The optimizer tries the rules again at a node a rule rewrote, within a budget of rewrites |
 | D372 | A grouping's rows are its groups, by Cardenas' formula over its columns' distinct values |
-| D373 | A part of a condition that can raise, or a sort key, of one operand of a join is computed as that operand's column, over a guard when it can raise, and declared types tell what cannot |
+| D373 | A sort key of one operand of a join is computed as that operand's column, and declared types tell what cannot raise |
 | D374 | A filter goes into a set operation's operands and below a window's partitions, and FETCH FIRST into UNION ALL's operands, when the rows are the same |
 | D375 | A join is removed when it gives each row of the other operand once and nothing above reads it, by a unique key or a referential constraint not deferrable |
 | D376 | EXPLAIN ANALYZE runs a query and shows each operator's rows beside its estimate |
@@ -702,14 +702,14 @@ as the core of its verification approach (§8).
 | D1061 | A WHERE conjunct over both operands of an outer join that is never true of a null operand makes the join the join it is |
 | D1062 | A runtime filter goes below a projection and into a grouping that the declared types prove raise nothing, and to the grouping's scan when its arguments hold no null |
 | D1063 | A grouping run in parallel takes the runtime filters of its grouping columns, judged of each morsel's batches |
-| D1064 | A conjunct of a correlated subquery that cannot raise is judged of the rows a semi join keeps |
+| D1064 | A conjunct of a correlated subquery is judged of the rows a semi join keeps |
 | D1065 | An uncorrelated NOT IN or ALL that is a conjunct is an antijoin |
 | D1066 | A DISTINCT by hash under a join is read by batch as the grouping by every column it is |
 | D1067 | An IN list of a computed expression is judged by its set from two constants on, the expression computed once |
 | D1070 | A semi join planned to build its left builds it by batch too, its right read by morsels that mark the held rows |
 | D1071 | A hashed semi join of streams read row by row is made of its batches |
 | D1072 | A join reads a grouping by batch whatever its set functions, and a grouping run in parallel too |
-| D1073 | A HAVING condition that cannot raise is judged by its grouping's part |
+| D1073 | A HAVING condition is judged by its grouping's part |
 | D1074 | A LIKE pattern of no `_` is matched by its pieces, each searched for as a substring |
 | D1075 | A hashed semi join's or antijoin's probe is a step of its left operand's pipeline |
 | D1076 | A LEFT outer join's probe on its keys alone is a step of its left operand's pipeline |
@@ -1033,7 +1033,7 @@ as the core of its verification approach (§8).
 | D1572 | A hash index is cut by its keys' hashes with the bits reversed, then rows, a bucket at any level one run of them |
 | D1573 | An R-tree is cut in stripes by the x of each entry's centre, a part reading the subtrees that may hold its stripe |
 | D1577 | A full-text index numbers its documents by their rows |
-| D1578 | A full-text index's searches and its Rank read are cut into parts by row |
+| D1578 | A full-text index's searches and its Rank read are cut into parts by row, and a part carries its statement's statistics |
 | D1579 | A nearest read is cut into parts its index gives, each its best rows, merged by distance and row |
 | D1580 | An IVF index's training is logged and taken by every copy, and its nearest reads are cut by the lists they probe |
 | D1581 | An inverted index's search is cut by row |
@@ -1285,47 +1285,59 @@ anyway.
 
 ### SQL semantics
 
-#### D15. Whether a run-time error is raised does not depend on the plan
+#### D15. A conjunct whose result is not needed may go unevaluated
 
-A WHERE or HAVING conjunct that can raise an error is evaluated on every
-row or group the clause covers, whatever the access path or rewrite. When
-several rows or conjuncts would raise, the statement raises the first one
-the plan meets, and that may differ by plan. One of them is raised under
-every plan.
+ISO/IEC 9075:1992 §3.3.4.4 says this.
 
-The standard leaves no room to skip an operand. X3.135-1986 defines AND
-only by its truth table (§5.18 GR2), and applies the condition to each row
-(§5.21 GR2) and each group (§5.23 GR2). The order is not fixed, because
-ISO/IEC 9075:1992 §3.3.4.4 makes it implementation-dependent (Annex C
-item 5).
+> If the result of an expression or search condition can be determined
+> without completely evaluating all parts of the expression or search
+> condition, then the parts of the expression or search condition whose
+> evaluation is not necessary are called the inessential parts. [...] If
+> evaluation of the inessential parts would cause an exception condition
+> to be raised, then it is implementation-dependent whether or not that
+> exception condition is raised.
 
-The same holds for ON, which applies to every row of the operands'
-product [ISO/IEC 9075:1992 §7.5 GR1c]. Raising conjuncts over products
-and outer joins move onto their operand over a guard
-(`optimizer/raising.rs`, `optimizer/outer.rs`). The planner reads such an
-operand's table below its guard (`physical/access/guarded.rs`).
+SQL:2023 keeps the rule in ISO/IEC 9075-1 §6.3.3.3, "Rule evaluation
+order", which ISO/IEC 9075-2:2023 Note 385 names. A conjunct of WHERE,
+HAVING or ON is inessential on a row another conjunct is false of, and on
+a row an index, a skipped block or a pruned partition never reads, as
+that row is left out whatever the conjunct gives. So the planner treats a
+conjunct that can raise an error as any other. It is pushed into scans,
+views, joins and outer joins, chosen to probe an index, an index-only
+scan or a partition, told the column store to skip blocks by, and ranked
+by its cost among the others. A join on its equalities judges it of the
+pairs they match alone.
 
-- The conjuncts choose an index of any method as the table's own filter's
-  would. That leaves out only rows of which no conjunct is true or raises.
-- The conjuncts stay over the product of the index's rows and the guard.
-  So each is evaluated on the rows the index gives while the guard has a
-  row, and on none while it has none.
+Every row the statement returns or changes still has each conjunct
+evaluated, so one that raises of such a row always raises. The results of
+a statement none of whose rows raise are the same under every plan. Only
+whether an error of a row left out is raised depends on the plan. When
+several rows would raise, the statement raises the first one the plan
+meets.
+
+Some evaluations stay whole. The SELECT list, the set functions, CHECK
+constraints, generated columns and a trigger's WHEN are evaluated of
+each row or group they cover, a view's and a derived table's too, so
+no filter goes below a projection that can raise. A FETCH FIRST over an
+input that can raise still reads it whole, and so does a cursor at OPEN.
+INTERSECT and EXCEPT keep a filter that can raise above them. A filter
+over another is of a second search condition, as a HAVING pushed below
+the grouping over the WHERE, or a query's WHERE over a view's. It is not
+evaluated at all of a row the lower one removes, which is no inessential
+part of it, so the two are not merged while the upper can raise. A
+subquery made a semi join or an antijoin directly judges its correlated
+conjuncts of the pairs its keys match, as the existence is decided by
+the first.
 
 SUM and AVG judge only their final result, never a running sum, so the
 order of rows cannot decide an overflow [ISO/IEC 9075:1992 §6.5 GR2b iv]
 (`functions/sum.rs`). The running sum is kept in 128 bits, and a sum
 beyond them meets the limit -900 (D18).
 
-There are two exceptions, both from ISO/IEC 9075:1992.
-
-- EXISTS stops at the first row its subquery's condition keeps. §8.8 GR1
-  allows it, because that row decides the cardinality, and Annex C item 6
-  leaves the exception of an inessential part implementation-dependent.
-- Scalar and row subqueries stop at their second row, which makes them
-  fail [§7.11 GR1].
-
-IN, ANY, SOME and ALL read every subquery row, so they raise any error of
-theirs.
+EXISTS stops at the first row its subquery's condition keeps, as that
+row decides the cardinality [§8.8 GR1]. Scalar and row subqueries stop at
+their second row, which makes them fail [§7.11 GR1]. IN, ANY, SOME and
+ALL read every subquery row they need to decide.
 
 #### D18. A limit the standard does not set is not a syntax error
 
@@ -3593,9 +3605,10 @@ keep these promises for as long as it is registered:
 - its `deterministic` method returns true.
 
 The method's support must hold as long too. Without the opt-in, or if an
-argument expression or any other part of the filter can raise, the
-planner reads the table whole. A lookup must not hide an error on a row
-it skips (D15).
+argument expression can raise, the planner reads the table whole, as the
+lookup must not hide an error of its own conjunct on a row it skips.
+Another conjunct of the filter may raise, as it need not be evaluated on
+a row the lookup leaves out (D15).
 
 The executor checks the whole WHERE condition on the rows that a function
 lookup finds. A spatial conjunct is the exception, since a scan decides
@@ -3668,9 +3681,10 @@ are D41.
 
 Rules rewrite the logical plan, and the physical planner picks access
 paths and the order of joins by estimated cost. The General Rules define
-results, not plans. So any plan that gives the same results and errors is
-the optimizer's to choose. A rewrite is made only where it cannot change
-a result or an error (D15).
+results, not plans. So any plan that gives the same results is the
+optimizer's to choose. A rewrite is made only where it cannot change a
+result, nor an error of a row the statement returns or changes. An error
+of a row it leaves out may be raised or not (D15).
 
 Rules are plug-ins (`Database::with_optimizer`). Each has its own ON or
 OFF setting, named OPTIMIZER and then its name in upper case, which a
@@ -3745,8 +3759,8 @@ For each table of a product whose conjuncts appear in every operand, the
 rule also adds the OR of those conjuncts, which the whole implies, so
 that the table is filtered before the join. A table already filtered by
 that OR is skipped, so the rule stops once its conjunct has been pushed
-down. Neither change applies to a condition that can raise an error
-(D15).
+down. Both apply to a condition that can raise an error too, as a row
+the OR leaves out is one the whole is not true of (D15).
 
 #### D36. Settings
 
@@ -4590,8 +4604,8 @@ D34's opt-in for Boolean functions free of errors. For
 comparison reversed, one geometry column of a fixed SRID permits
 candidates by envelope.
 
-- The other argument must be a valid constant or parameter, and every
-  other conjunct must be one that cannot raise.
+- The other argument must be a valid constant or parameter. Another
+  conjunct may raise, judged of the candidates alone (D15).
 - The whole condition stays as a residual.
 - If a later parameter has another SRID, the index returns all entries,
   empties among them, so pruning cannot hide the error at run time.
@@ -4678,8 +4692,9 @@ pages are the same as the numeric tree's.
 An inner join on `ST_INTERSECTS(left, right) = 1` can probe one geometry
 index for each outer row.
 
-- Both columns must enforce the same SRID. All other conjuncts, and the
-  indexed table's filter, must be ones that cannot raise.
+- Both columns must enforce the same SRID. Other conjuncts, and the
+  indexed table's filter, may raise, judged of the candidate pairs alone
+  (D15).
 - The whole ON condition checks each visible pair again.
 - Planning considers both orders of the tables, and projections of
   columns.
@@ -7225,13 +7240,12 @@ holds for a SELECT's rows and for an UPDATE's or DELETE's alike.
 
 The rows that a lookup leaves out are those its query gives the empty
 sequence for with no error, a numeric comparison's lookup giving the
-values that cast to no number. So it is used only if every other conjunct
-of the table cannot raise one, or is such a query that raises none
-(D15). A path, alone or compared with a string, raises none
-(`ScalarFunction::raise_free`). So it is no raising conjunct to D15's
-guards, and an ON condition of it is pushed onto its operand as a
-comparison is. One that may raise is moved onto its operand over a guard,
-below which the index is read (D15).
+values that cast to no number. Another conjunct of the table may raise,
+as it need not be evaluated on a row the lookup leaves out (D15). A path,
+alone or compared with a string, raises none
+(`ScalarFunction::raise_free`). An ON condition of it, or of one that may
+raise, is pushed onto its operand as a comparison is, and the index is
+read there (D15).
 
 A probe is priced by the entries that its index counts for each lookup
 (`XmlSearch::xml_cost`).
@@ -8032,9 +8046,9 @@ paired in a set charged to the memory budget (D38), and then reads the
 table for the rows no probe paired, which its own filter must keep.
 An outer row of a null or empty geometry, or that no candidate matches,
 keeps its row with nulls. Outer joins never take the adaptive scan or
-the no-raise proof of D15. Every other conjunct and the table's filter
-must be non-raising, so pruning drops only pairs the condition is not
-true of.
+the proof that the join raises nothing. Every other conjunct and the
+table's filter may raise, judged of the candidate pairs alone, as
+pruning drops only pairs the spatial conjunct is not true of (D15).
 
 ST_EQUALS and ST_POINT are also routines of linear referencing (D131).
 A call of null values alone cannot choose among those routines, so it is
@@ -8239,8 +8253,8 @@ held (`engine/rtree/join.rs`). The index hands its tree out through
 are fetched as the statement sees them, each version's key rechecked as
 a probe's is. A pair is kept only if the outer operand's filter is true
 of the outer row and the whole condition is true of the pair. The outer
-operand reads its table whole, through a filter that cannot raise, or
-through a projection of its columns.
+operand reads its table whole, through a filter, one that can raise too
+(D15), or through a projection of its columns.
 
 The planner takes the traversal when all of these hold:
 
@@ -11093,9 +11107,10 @@ on the graph the chain gives, and EXPLAIN names the one that ran (D306).
 Sets are bit sets of 128 relations, so a larger chain, or one of fewer
 than three relations, is left to the greedy left-deep order of
 `physical/order.rs`, as is any chain while PLANNER.JOIN_ENUMERATION is
-GREEDY (D305). A conjunct that can raise an error (D15), or compares
-collated sort keys, leaves the whole chain to the greedy order too,
-which already keeps D15.
+GREEDY (D305). A conjunct that compares collated sort keys leaves the
+whole chain to the greedy order too. One that can raise an error is
+placed as any other, as it need not be evaluated on a pair another
+conjunct is false of (D15).
 
 #### D301. Outer joins are reordered where the conflict rules of CD-C allow, and nowhere else
 
@@ -12079,10 +12094,9 @@ trait and passes the same contract (`support/src/kernels.rs`), so the
 core keeps no unsafe code and no code of one system.
 
 A filter's conjuncts each narrow the selection the one before kept, so a
-later one reads only what survives. A filter one of whose conjuncts may
-raise an error judges each of them over every row and ANDs their masks,
-so the error a row raises is the one a row at a time raises, after the
-rows before it (D15). An exact constant of more fractional digits than
+later one reads only what survives. One that may raise an error is
+judged so too, as it need not be evaluated on a row another is false of
+(D15). An exact constant of more fractional digits than
 the column's scale is folded to a bound of its units once a batch, `<`
 and `>=` by its ceiling, `<=` and `>` by its floor, so the comparison
 runs on the integers. An OR of conjuncts each judged over vectors ORs
@@ -12340,9 +12354,9 @@ instead, and the decoding raises what is malformed.
 
 The rows kept are intersected with those the delta tree has no entry
 for, and the filter judges every row the scan gives too. A scan is
-told only conjuncts of a condition that cannot raise an error, so a row
-left out here is one the filter would leave out, and an error is raised
-as a row at a time raises it. A run of which one row in eight or more
+told no conjunct that can raise an error, so a row left out here is one
+a told conjunct is false of, which the filter would leave out, and the
+filter raises the error of every row it keeps (D15). A run of which one row in eight or more
 is kept is decoded whole, the columns decoded to judge it given as they
 are, every column with them (D361 gives none late), and the filter
 selects of it, since so many rows cost as little decoded whole as at
@@ -12432,9 +12446,8 @@ the one kept. A batch that gives no vector is evaluated again a row at a
 time, in order, so the error or warnings raised are those row by row
 raises, after the same rows (D15).
 
-A filter that can raise is judged
-over vectors only if every conjunct can be, and a batch of which one
-gives none is judged whole by rows.
+A conjunct of a filter that gives no vector of a batch is judged by rows
+of the rows the conjuncts before it kept.
 
 A vector path is pure. It writes nothing but its result, so evaluating
 a batch twice changes nothing, and a filter of a conjunct whose program
@@ -12664,9 +12677,10 @@ toward the scan. A scan in no order adds the range to the conjuncts it
 judges, so a column store's zone maps and its kernels skip what lies
 outside it (D360), and judges the Bloom filter of each batch it gives
 before any column given late is decoded (D361). Any other operator
-judges the filters of the batches it gives. A filter dropping a row
-below an operator that could raise of it would hide the error the row
-path raises (D15), so no filter goes below one.
+judges the filters of the batches it gives. A filter goes below a filter
+that can raise, as a row it drops joins none and need not have the
+condition evaluated (D15). It goes below no projection or grouping that
+can raise (D1062).
 
 A filter that keeps nearly every row costs more than it saves. Each
 counts the rows it judges and keeps of its first 16 batches, and stops
@@ -12703,8 +12717,7 @@ over a derived table is estimated by the table under it.
 
 A filter over a
 product is the join it is, by D302's classes, the same rows in every
-order. An operand moved over a guard of no columns is its own rows kept
-by its own conjuncts, as the guard's one row is kept whole or not at all.
+order.
 A union of all rows is the sum and the others are distinct counts (D372).
 A limit is its count past its offset. Every node gives at least one row
 when its input has one.
@@ -12759,51 +12772,32 @@ its distinct values with the formula over the sum of both sides'
 distinct values. INTERSECT is at most the smaller side's distinct values
 and EXCEPT at most the left's.
 
-#### D373. A part of a condition that can raise, or a sort key, of one operand of a join is computed as that operand's column, over a guard when it can raise, and declared types tell what cannot
+#### D373. A sort key of one operand of a join is computed as that operand's column, and declared types tell what cannot raise
 
-A conjunct over two operands of a product that can raise is evaluated
-on the rows of the product (D15), so left alone it would hold the chain
-as written and keep the join order from being enumerated. The rule `hoist_raising_expressions`
-(`optimizer/hoisting.rs`) takes each maximal part of such a conjunct
-that reads one operand and can raise by its declared types, or is a sort
-key of a collation, and computes it as a column after that operand's
-own. A part that cannot raise by its types is left in place, as the
-enumeration judges its conjunct movable, and an expression written to
-keep a join a nested loop keeps it so. The conjunct reads the column and, when nothing else in it can raise, may then be
-evaluated wherever the enumeration puts it.
-
-A part that can raise is computed over a guard of the other operands,
-the product of the operand and a filter of EXISTS of each other operand
-over a VALUES of one row. The part is so evaluated on the rows of the
-operand exactly when the product has a row, and raises of the same rows
-it would of the product [X3.135-1986 §5.20 GR2b]. An operand of an
-outer reference, or of no column, takes no guard, and its conjunct is
-left. The guard evaluates each other operand once more, so each must be
-a plain read, of tables and values through filters, projections, joins,
-groupings, windows, sorts and set operations, of expressions that invoke
-no routine, draw no sequence value and call no function that is not
-deterministic (`hoisting/plain.rs`). A table function, which may record
-its run or cost as much as the query, a system table, an unnested
-collection, a recursive query, a row pattern or a transition table is
-not, and a part needing a guard over one is left. A sort key cannot
-raise and needs no guard, as evaluating it of more rows or fewer changes
-nothing.
+A conjunct over two operands of a product that compares the sort keys
+of a collation cannot be placed by the enumeration, so left alone it
+would hold the chain as written. The rule `hoist_sort_keys`
+(`optimizer/hoisting.rs`) takes each sort key of such a conjunct that
+reads one operand and computes it as a column after that operand's own.
+The conjunct reads the column and may then be evaluated wherever the
+enumeration puts it. A sort key cannot raise, so evaluating it of more
+rows or fewer changes nothing. A conjunct that can raise an error needs
+no column, as the enumeration places it as any other (D15).
 
 The search goes only into what is evaluated whenever the condition is,
 never into a CASE's results or later conditions [ISO/IEC 9075:1992 §6.9
 GR1, GR2] nor a subquery, and takes nothing that draws a sequence value,
 invokes a routine, calls a function that is not deterministic or warns,
 which computed once a row of the operand would happen fewer times. Of a
-LEFT, RIGHT or FULL join's ON, a raising part of the operand that
-supplies nulls is taken over a guard of the other, as of a product. A
-sort key of a preserved operand is taken with no guard, and a raising
-part of it never, as its rows are kept whatever the ON gives [§7.5 GR1c,
-GR5].
+LEFT, RIGHT or FULL join's ON, a sort key of either operand is taken as
+of a product [§7.5 GR1c, GR5].
 
-A LEFT join of a chain of products whose ON reads one operand of the chain alone, and
-cannot raise, is moved onto that operand within the chain first, which
-gives the same rows, so the unnested `SINGLE` of a scalar subquery is
-hoisted onto the operand it reads.
+A LEFT join of a chain of products whose ON reads one operand of the
+chain alone is moved onto that operand within the chain first, which
+gives the same rows. Its ON may raise, as a row of the operand it raises
+of while another operand has none is of no row the statement returns
+(D15). So the unnested `SINGLE` of a scalar subquery reads the operand
+it reads.
 
 Whether an expression can raise is judged by the declared types of its
 columns (`logical/raises.rs`). A sum or difference of exact numbers whose
@@ -12813,9 +12807,8 @@ digits in all [X3.135-1986 §5.9 SR4b, GR6a], nor a quotient by a
 constant of magnitude at least 1 whose digits and the dividend's scale
 are 38 or fewer, nor a CAST that widens. Anything else, an approximate
 number among it, a column of no known type, or more than 38 digits, can
-(D695). The enumeration's leaves (`physical/enumerate/extract.rs`) use
-the same judgement, so a conjunct of such arithmetic does not hold a
-chain.
+(D695). Runtime filters and unnesting use this judgement (D1060,
+D1062).
 
 #### D374. A filter goes into a set operation's operands and below a window's partitions, and FETCH FIRST into UNION ALL's operands, when the rows are the same
 
@@ -13362,11 +13355,8 @@ operator a filter stops at, its range and its Bloom filter are judged,
 under the same stop.
 
 A filter goes below a projection only if none of its expressions can
-raise (D15), as below a filter. A part hoisted under its guard (D373)
-is computed by such a projection over the product of its operand and
-the guard. So no filter enters the operand the guard asks has a row,
-and a raise the standard's evaluation makes is never lost to a row the
-filter would drop.
+raise (D1062). It goes below a filter that can raise, as a row it drops
+joins none (D15).
 
 A right operand partitioned past its work area (D38) where the left's
 order is kept (`exec/join/partitioned.rs`) picks each row's partition
@@ -15268,8 +15258,9 @@ It is run in one of three ways.
 - Nested, the right held, of a condition with no equality.
 
 Every way stops at a left row's first match, so the rest of its
-condition is evaluated on fewer pairs than a join's would be. So the
-optimizer makes semi joins only of conditions that cannot raise (D15).
+condition is evaluated on fewer pairs than a join's would be. A pair
+past the first match is not needed to decide the existence, so a
+condition that can raise is made a semi join too (D15).
 EXPLAIN names it HashSemiJoin,
 HashAntiJoin, HashRightSemiJoin, HashRightAntiJoin, NestedLoopSemiJoin,
 NestedLoopAntiJoin, or SemiIndexNestedLoop and AntiIndexNestedLoop.
@@ -15292,8 +15283,12 @@ are still evaluated on every row.
 or unknown, the antijoin on `(x = y) IS NOT FALSE`, which a null on
 either side satisfies [ISO/IEC 9075:1992 §8.7 GR2]. `NOT (x op ALL s)`
 is the semi join on `(x op y) IS FALSE`. An uncorrelated NOT IN stays a
-subquery, which the executor hashes once. The rule leaves a subquery
-that can raise, one under OR, and one of an impure plan. It is off,
+subquery, which the executor hashes once. A subquery made directly may
+raise in its filters, as a row past the first match, or one its
+correlation is not true of, is not needed to decide the existence
+(D15). The rule leaves one made of its bindings' rows that can raise, a
+subquery whose outer values can raise, one under OR, and one of an
+impure plan. It is off,
 with the other unnesting rules, for a plan that finds the rows a
 searched change updates (D318).
 
@@ -15323,9 +15318,10 @@ semi join here keeps the order and the method chosen, so none does more
 work than the join it replaces. The setting is an optimizer rule's, whose rule
 rewrites no logical plan, so it is turned off as the others are.
 
-An index join whose condition can raise is left, as the first match
-stops it judging the other pairs (D15). A hash join's keys cannot raise,
-and the conditions above it judge the rows it gives either way. A
+An index join whose condition can raise is made a semi join too, as a
+pair past the first match gives no row of the statement's and need not
+be judged (D15). A hash join's keys cannot raise, and the conditions
+above it judge the rows it gives either way. A
 grouping with grouping columns is left, as are set functions of
 DISTINCT, which drop duplicates by their own grouping by the argument
 (D340).
@@ -15673,11 +15669,10 @@ The semantics hold for these reasons.
   of its rows all the same, since past the work area they come part by
   part, and no order is defined without ORDER BY.
 - The search computes each compared value once for each row, not for
-  each pair. So the whole condition must be unable to raise by its
-  columns' declared types (D15). A part that can is made a column of its
-  operand first (D373), or the join stays a nested loop. A value
-  compared must be of one operand's columns, deterministic, and of no
-  subquery, CASE, outer reference or routine.
+  each pair. A value that can raise then raises of a row whatever pairs
+  it is in, and a pair the search leaves out is one a comparison is not
+  true of (D15). A value compared must be of one operand's columns,
+  deterministic, and of no subquery, CASE, outer reference or routine.
 - Values of a kind not wholly ordered, or two that do not compare, give
   no search. The join judges the whole condition of every pair instead.
 - Past MEMORY.WORK_BYTES (D38) the right operand is written to a run of
@@ -15755,10 +15750,10 @@ their scales, never a text whose equality is its collation's. An
 analyzed plan's count of an operator's rows (D378) passes a filter on,
 so EXPLAIN ANALYZE counts the rows the filter left.
 
-The walk keeps D15. It stops above a condition that can raise, a
-projection that can, and any operator but those named here. So a filter
-reaches a build only through operators that cannot raise, and never a
-guard's operand (D389).
+The walk stops above a condition that reads a subquery, a projection
+that can raise, and any operator but those named here. A filter or a
+join's condition that can raise lets it pass, as a row the filter drops
+joins none (D15, D389).
 
 A range skips a group or a part only if it lies wholly outside the
 least and greatest built keys. So an exact key of a build of no more
@@ -15815,8 +15810,8 @@ the filter drops gives no row the join keeps (Yang et al., "Predicate
 Transfer", CIDR 2024, §3). It does so only if every set function is
 COUNT, MIN or MAX, or it has none. These never raise. SUM and AVG can
 overflow, and a group the filter drops could overflow with the filters
-off. D15 forbids a filter that hides that exception, so a grouping of
-SUM or AVG keeps every row of its input.
+off. A set function is evaluated of every group it covers (D15), so a
+grouping of SUM or AVG keeps every row of its input.
 
 COUNT, MIN and MAX of a column warn of a null they eliminate [ISO/IEC
 9075-2:2023 §10.9 GR7a]. So such a grouping judges the filter of its
@@ -16100,9 +16095,9 @@ written order (`physical/cost/conjuncts.rs`).
 
 A column compared with a constant or tested for null costs least. A set
 of constants searched costs more, then a comparison of expressions, then
-a pattern, and a conjunct with a subquery comes last. A filter one of
-whose conjuncts can raise an error keeps the written order, because
-each of its conjuncts is judged of every row anyway (D15).
+a pattern, and a conjunct with a subquery comes last. A conjunct that
+can raise an error is ranked as any other, as it need not be evaluated
+on a row another is false of (D15).
 
 The weights the planner prices operators by are measured by a
 calibration program (`bench/analytics/costs.rs`). It times a scan by
@@ -16944,9 +16939,9 @@ column's distinct values. A kept plan may hold such a join (D418).
 
 Four steps bring such a join to the probe:
 
-- A filter over a product, and a join's condition, that raises nothing
-  by its columns' declared types is split among the operands and hashed
-  as any (D15, D373).
+- A filter over a product, and a join's condition, is split among the
+  operands and hashed as any, a conjunct that can raise among them
+  (D15).
 - A column the inner table's own filter fixes makes an index's prefix
   also where the index's next column is bounded by the outer row (D761,
   `physical/indexed/fixed.rs`), as the order of a subquery's row bounds
@@ -17471,8 +17466,8 @@ An execution whose element raises therefore places nothing (`places`,
 leaves the failing element unfolded, as folding leaves any failing
 expression, and scans, raising as the scan does. The planner takes such
 a comparison as one a probe may answer only for a kept write's plan
-made with slots (`answerable`, `physical/access.rs`). No test tells that
-guard apart. A table with rows raises at the probe as at the scan, and
+made with slots (`slot_bound`, `physical/probe.rs`). No test tells that
+check apart. A table with rows raises at the probe as at the scan, and
 an emptied table is planned again as it drifts (D422) before the kept
 probe could run over it. Only a write's object rows take such a probe.
 A query's kept plan, and each other probe, take none.
@@ -17569,8 +17564,8 @@ table shrinks the others. The planner plans a phase, `Plan::Transfer`,
 over a chain once the rest of the plan is made (`physical/transfer.rs`),
 and EXPLAIN shows it as `PredicateTransfer` above the chain.
 
-- A chain is inner hash joins, LEFT outer joins of no condition of an
-  operand's own, and the filters and projections over them, its leaves
+- A chain is inner hash joins, LEFT outer joins, and the filters and
+  projections over them, its leaves
   the plans below. A LEFT join's key transfers from its left operand to
   its right alone, as a left row no right row matches is still a row of
   the join, with nulls [ISO/IEC 9075:1992 §7.5 GR4]. A key on which
@@ -17585,10 +17580,9 @@ and EXPLAIN shows it as `PredicateTransfer` above the chain.
   drops matches no row of the other leaf, so no row of the chain holds
   it. The joins then run in their planned order over the rows kept, so
   the chain gives the same rows in the same order.
-- No operator of the chain or of its leaves may raise an error or a
-  warning (`Plan::can_raise`). So no operator raises on fewer rows than
-  it would (D15), and no leaf is the operand of a guard (D373), whose
-  part can raise.
+- An operator of the chain or of its leaves may raise an error. A row a
+  step drops joins no row of the chain, so an error a condition would
+  raise of it need not be raised (D15).
 - The phase reads each leaf whole. So a chain under a limit not of a
   sort is planned with no phase, and so is one inside a part run in
   parallel, whose morsels the phase is no step of. The chain must give
@@ -21017,11 +21011,12 @@ whose probe gives every row of the key.
 `PushFilterThroughProject` moves a filter below a projection with each
 column of its condition replaced by the projection's expression for it
 (D35). The expression is then evaluated once for the condition and
-again for the projection's row. The rule asks that neither the
-condition nor an expression can raise an error (D15). A function may
-say that no call of it raises (`ScalarFunction::raise_free`), and a
-call of one may then be replaced. If it is also not deterministic, the
-condition would see one value and the row another. A filter of a
+again for the projection's row. The condition may raise an error, as it
+is evaluated of the same rows below. An expression of the projection may
+not, as it would then be evaluated of fewer rows, and a SELECT list, a
+view's among them, is evaluated of each row it covers (D15). An
+expression must be deterministic, or the condition would see one value
+and the row another. A filter of a
 derived table's column equal to 2, the column a call counting its
 calls, would give a row whose column is 4.
 
@@ -21287,17 +21282,17 @@ The bound is sound and not complete. A function call is not looked
 into, so `COALESCE(U.B, 0)` keeps the outer join, as it must. The value
 an unnested COUNT has of no row is 0, given by a CASE, and that CASE is
 seen to give a value, so its join stays outer as well. The rule applies
-only to a WHERE condition that cannot raise (D15). That is judged by
-the declared types of the join's columns, as a filter pushed into a
-product is (D373). So `T.A < U.B + 1` over INTEGER columns moves as
-well.
+to a WHERE condition that can raise too, as it is still evaluated of
+every row the join gives (D15). So `T.A / U.B < 1` moves as well.
 
 #### D1062. A runtime filter goes below a projection and into a grouping that the declared types prove raise nothing, and to the grouping's scan when its arguments hold no null
 
 A hash join's runtime filter goes down its probe side through each
-operator that passes the column on and raises no error (D369, D600). A
-row the filter drops below an operator is never evaluated there, so the
-operator must be one that cannot raise (D15). Judged by
+operator that passes the column on (D369, D600). A row the filter drops
+below an operator is never evaluated there. A filter that can raise may
+leave it unevaluated, as it joins no row (D15). A projection or a
+grouping must be one that cannot raise, as its values are evaluated of
+every row it covers (D15). Judged by
 `Expr::can_raise` alone, every arithmetic operator would be able to
 raise, and a grouping of SUM or AVG able to overflow. The join that
 unnesting makes of a subquery of SUM or AVG (D1060) has a grouping of
@@ -21353,26 +21348,25 @@ grouping is told none and groups every row. A part that gives way is
 grouped alone with the filters, as D600 has it. The groups come in the
 order of their first rows either way.
 
-#### D1064. A conjunct of a correlated subquery that cannot raise is judged of the rows a semi join keeps
+#### D1064. A conjunct of a correlated subquery is judged of the rows a semi join keeps
 
 When a conjunct of WHERE or HAVING is made a semi join or an antijoin
 (D541), the node's other conjuncts filter the join's left operand,
-below the join. So each is judged of every row (D15). A conjunct that
+below the join. A conjunct that
 compares with a correlated subquery, placed there, would have its
 subquery unnested over every row of the operand. That would group the
 whole inner table and join it with the whole operand, before the semi
 join dropped most of the rows.
 
 So such a conjunct filters the rows the semi join keeps, above the
-join, if it cannot raise by the typed judgment of D1060. A conjunct
-that cannot raise may be judged of any rows. Its subquery is then
+join. One that can raise is judged so too, as it need not be evaluated
+on a row the join drops (D15). Its subquery is then
 unnested over the rows the semi join keeps alone. So the join with its
 grouping has those few rows on one side, and their keys reach the
 grouping as a runtime filter (D1062, D1063).
 
-Three cases stay below the join:
+Two cases stay below the join:
 
-- a conjunct that can raise, judged of every row;
 - a conjunct of no subquery, or of an uncorrelated one, where it is
   cheap and may be told to a scan;
 - every conjunct beside an antijoin, as an antijoin often keeps most of
@@ -21519,7 +21513,7 @@ by the part's threads. A grouping of SUM or AVG takes no filter to its
 input unless D1062 proves it raises nothing (D15, D600). A filter told
 it is judged of the batches it gives.
 
-#### D1073. A HAVING condition that cannot raise is judged by its grouping's part
+#### D1073. A HAVING condition is judged by its grouping's part
 
 A grouping run in parallel gives every group to the statement's thread,
 which merges the partitions' groups in the order of their first rows
@@ -21528,12 +21522,12 @@ of a grouping of many groups few of which the condition keeps, it would
 do most of the work.
 
 So a filter over a grouping not streamed is a part with it
-(`physical/parallel.rs`) if its condition cannot raise and a worker can
-evaluate it alone. The thread that finishes a partition's groups judges
-the condition of each (`exec/parallel/grouped.rs`), and only the groups
-kept are ordered and merged. The condition raises nothing, so the order
-it is judged in shows nowhere (D15). One that can raise stays above the
-part, judged in the groups' order. The part gives way as the grouping
+(`physical/parallel.rs`) if a worker can evaluate its condition alone.
+The thread that finishes a partition's groups judges the condition of
+each (`exec/parallel/grouped.rs`), and only the groups kept are ordered
+and merged. Every group is judged either way. Of a condition that can
+raise, the order it is judged in decides only which error is raised
+first, which is implementation-dependent (D15). The part gives way as the grouping
 alone does (D298), to the filter over the grouping run alone. EXPLAIN
 ANALYZE counts the part by its filter (D378).
 
@@ -21584,7 +21578,7 @@ is no step, and its right is the part (D1070).
 A LEFT outer join that ended every pipeline (D292) would run, with the
 grouping over it, on the statement's thread, as a count of each
 account's payments does. So a LEFT join that matches on its keys alone,
-with no condition beyond them and none of an operand's own (D15), is a
+with no condition beyond them, is a
 step of its left operand's pipeline (`exec/parallel/pipeline.rs`). Its
 right operand is built once for every morsel. Each left row is joined
 with the built rows of its key, or with nulls if none has it
@@ -22619,20 +22613,19 @@ entries are each judged once.
 
 A scalar subquery that reads nothing of the rows around it has one
 value for the statement [ISO/IEC 9075:1992 §7.11 GR1], and its runner
-runs it once (`exec/subquery.rs`). No vector holds a subquery, and a
-filter that can raise is judged over vectors only if all of it can be
-(D15, D362). So a filter that held one would be judged a row at a time
-whole. `C > (SELECT AVG(C) FROM T)` beside any other conjunct would
-make a row of every row of every batch.
+runs it once (`exec/subquery.rs`). No vector holds a subquery, so the
+conjunct that held one would be judged a row at a time, each row it
+judges made a row (D362). `C > (SELECT AVG(C) FROM T)` would make a row
+of every row of every batch.
 
 So a filter read by batch runs such subqueries as its first row is
 judged, and judges every row with their values in their places
 (`exec/batch/judge/bound.rs`). The condition is then of columns and
 constants, judged by the kernels and programs that judge any other.
 
-The errors are those of the filter judged a row at a time. A filter
-evaluates both operands of every AND and OR of each row it judges
-(D15). So its first row runs each subquery that is an operand of a
+The errors are those of the filter judged a row at a time, which
+evaluates both operands of every AND and OR of each row it judges. So
+its first row runs each subquery that is an operand of a
 comparison, of IS NULL or of IS DISTINCT FROM, or of arithmetic, a
 monadic minus or a cast under one. Those alone are made constants. A
 subquery under CASE, a function, LIKE, IN or a quantified predicate is
@@ -24837,8 +24830,8 @@ that ignores it gives every group and the limit keeps the first, so
 each path that is not taught it stays right.
 
 A row passed over is one no General Rule judges of the answer given.
-Yet evaluating it could have raised an exception or a warning, which
-D15 does not let a plan lose. So a grouping is asked only if all of
+Yet evaluating it could have raised an exception or a warning, which a
+FETCH FIRST keeps (D15). So a grouping is asked only if all of
 these hold (`exec/batch/first.rs`):
 
 - it is read by batch;
@@ -26012,7 +26005,7 @@ comparison reads a few. A null is left out, as LIKE of a null is unknown
 (ISO/IEC 9075-2:2023 §8.5 GR3a). Of a CHARACTER column the scan judges
 nothing and gives the run's rows, since its strings are padded as they
 are read, which no chunk holds. The filter still judges every row the
-scan gives (D15). So a row the scan leaves out is one the filter would
+scan gives. So a row the scan leaves out is one the filter would
 leave out, and the rows of the delta tree, which the scan does not
 judge, are judged there.
 
@@ -26575,12 +26568,12 @@ are ordered, so the pair stays together however they are ordered
 (`exec/batch/judge.rs`).
 
 No conjunct passed over can raise an error or complete a warning. A
-scan is told nothing of a condition that can raise (D15), and a
-comparison with a constant, a null test, a list of constants and a LIKE
-of a constant pattern report nothing of a row. So nothing a row would
-have reported is lost with its second judging. A filter whose condition
-can raise an error hears nothing. It is given every row of each batch
-its scan gives, so which rows it judges does not depend on the scan.
+scan is told no conjunct that can raise (D15), and a comparison with a
+constant, a null test, a list of constants and a LIKE of a constant
+pattern report nothing of a row. So nothing a row would have reported
+is lost with its second judging. A conjunct of the filter that can
+raise an error is judged by the filter itself, of the rows the scan
+kept, as a row a told conjunct is false of need not have it evaluated.
 
 What the scan says is no part of a batch. A batch is read and passed on
 by every operator, and what the scan judged is true only of the batch
@@ -30485,7 +30478,7 @@ the groups a sort's first rows leave out (`GroupTable::checked_but`). A
 count and the least or greatest string raise nothing and are passed
 over, and an exact total is finished only where it is large enough to
 raise. So the statement raises what it would raise finished whole, as
-D15 asks.
+a set function is evaluated of every group it covers (D15).
 
 The technique is the late materialization of Abadi, Myers, DeWitt and
 Madden, "Materialization Strategies in a Column-Oriented DBMS" (ICDE
@@ -32029,8 +32022,10 @@ over a row's columns and constants.
   it unprepared. Any other function no registry holds, made for a call
   alone as a regular expression's is, keeps the part home.
 - A function not deterministic keeps the part home, as its value of a row
-  would differ by member. So does any function a plug-in registered, as a
-  member need not have it, nor have it the same (D53).
+  would differ by member. Rank, not deterministic as its index's
+  statistics move, goes with the statistics its statement read, which
+  fix it (D1578). Any function a plug-in registered keeps the part home,
+  as a member need not have it, nor have it the same (D53).
 - A collation goes by name only if it is built in. A domain goes by name,
   and the member makes its checks of its own catalog.
 - A statement's `?` goes as its value, cast to its type, if the cast
@@ -33417,7 +33412,7 @@ stays version 1 (VERSIONING.md), as no index of the old numbers was
 released. A totals entry written with the old counter after its totals
 is still read, the counter read and left.
 
-#### D1578. A full-text index's searches and its Rank read are cut into parts by row
+#### D1578. A full-text index's searches and its Rank read are cut into parts by row, and a part carries its statement's statistics
 
 An index scan is a part of a parallel plan when its method cuts its
 probe (D297, D1508). A full-text index cut none, so a query through one
@@ -33447,16 +33442,36 @@ cut as by rows (`CUT_ORDERS`).
 
 Rank's nearest read is cut by row too (D1579). Each part ranks its rows
 best first by MaxScore within its span, of the statistics the statement
-read, the query's snapshot, so a document's rank is the same in any
-part and on any copy, and equal ranks are in row order. The parts merged
-by rank and row are the whole read's candidates in its order, bit for
-bit. The parts run on the threads of the statement's member. A read of
-Rank keeps its part home and is not sent to another member. A member's
-statistics are of its own replay point, and the statement's Rank calls
-read the same snapshot as its read, the totals and every term its
-pattern expands to in each language, by stem, wildcard and fuzzy lists.
-A fragment would have to carry that whole snapshot for the calls and the
-read to agree, and none does. Every other probe of the index spreads.
+read, the query's snapshot, so a document's rank is the same in any part
+and on any copy, and equal ranks are in row order. The parts merged by
+rank and row are the whole read's candidates in its order, bit for bit.
+
+A member's own statistics are of its own copy, as far as it has applied
+the log, which may be past the statement's snapshot, so its totals and
+its terms' counts may differ. A part that calls Rank by an index, or
+reads its greatest through one, therefore carries that index's
+statistics as the asking node reads them for the statement, as each of
+its own parts reads them (`fulltext/shipped.rs`, `spread/fragment.rs`).
+They are the totals and the ranking's name and options, and the
+statistics of every term each call's pattern expands to in each language
+of the index, by stem, wildcard and fuzzy lists. The member runs the
+part with them in place of its own, for its calls and its read alike
+(`Db::as_shipped`). Its stop words, its terms' length and its language
+are its index's definition, the same on every member. A term not sent is
+of no document, as a document the statement sees holds only terms the
+asking node's index held. So the part ranks each row as on the asking
+node, bit for bit, whichever member reads it.
+
+The fragment is changed in place and stays version 1. A call whose
+pattern is neither a constant nor a `?` keeps its part home, as its
+terms are not known before its rows are read, and so does a part of more
+than 16,384 terms of one index, of more than 16 indexes, of an index
+whose ranking a plug-in registered, or of a partitioned table's index,
+whose partitions' statistics are summed as it is read. A member refuses
+bytes of more terms or indexes, of terms or indexes out of order, of a
+weight not finite or negative, of a ranking not built in, or of an index
+it does not hold, and so declines the part, which the asking node reads
+(D1519).
 
 #### D1579. A nearest read is cut into parts its index gives, each its best rows, merged by distance and row
 
@@ -33493,10 +33508,9 @@ A nearest read is a part only when its measure and condition are calm,
 and its degree and its spread are of the rows its table held as it was
 planned, each morsel giving back at most the rows asked (D1518). It is
 sent in a fragment under tag 11, its measure and condition placed with
-the statement's values. A read of a score keeps its part home, as the
-member's statistics of its index's terms need not be those its
-statement saw. Of a partitioned table each partition's read is its own
-part.
+the statement's values. A read of Rank's greatest carries the
+statistics its statement read of its index, which the member ranks by
+(D1578). Of a partitioned table each partition's read is its own part.
 
 #### D1580. An IVF index's training is logged and taken by every copy, and its nearest reads are cut by the lists they probe
 

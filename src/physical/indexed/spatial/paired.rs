@@ -3,9 +3,9 @@
 //! for each outer row (RULES.md D138). It needs the relationship to be
 //! true only of meeting operands, so that pairs of entries whose
 //! envelopes meet are every pair it can hold of, and two columns of one
-//! SRID, so that pruning hides no error (D85). The outer operand must
-//! read its table whole or through a filter that cannot raise, as the
-//! traversal reads its rows only through their entries, perhaps under a
+//! SRID, so that the relationship raises nothing (D85). The outer operand
+//! must read its table whole or through a filter, one that can raise too
+//! (D15), as the traversal reads its rows only through their entries, perhaps under a
 //! projection of its columns, as a derived table's is. The join keeps
 //! its probes when the cost of the probes and the outer scan is lower,
 //! and only if both tables' statistics put the pairs at no more than

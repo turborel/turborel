@@ -4,9 +4,10 @@
 //! join judging one may be a range join (`physical/range.rs`), costed with
 //! the other methods (`enumerate/methods.rs`). It also makes the plan of
 //! one chosen. The operand of fewer rows is sorted unless the join is LEFT,
-//! whose left rows must search. A join whose conditions can raise by their
-//! columns' declared types, or whose search finds no comparison in the
-//! end, is a nested loop instead.
+//! whose left rows must search. A join whose search finds no comparison in
+//! the end is a nested loop instead. One whose conditions can raise is a
+//! range join too, as a pair its search leaves out is one a comparison is
+//! not true of (RULES.md D15).
 
 use super::bits::Set;
 use super::conflicts::Kind;
@@ -14,7 +15,7 @@ use super::extract::Query;
 use super::model::Order;
 use super::realize::{Context, Realized};
 use super::space::Applied;
-use crate::logical::{Cond, Expr, and_all, cond_can_raise_typed, expr_columns, split_and};
+use crate::logical::{Cond, Expr, and_all, expr_columns, split_and};
 use crate::physical::range::{Made, expanded_periods, range_plan, ranged};
 use crate::physical::shown::Shown;
 use crate::physical::{CostModel, PhysicalPlanner};
@@ -80,14 +81,6 @@ impl PhysicalPlanner<'_> {
         let layout: Vec<usize> = l.layout.iter().chain(&r.layout).copied().collect();
         let mapped: Vec<Cond> = conds.iter().map(|c| cx.mapped(c, &layout)).collect();
         let full = and_all(mapped.clone())?;
-        let types = |place: usize| {
-            let col = (0..cx.query.width).find(|&c| cx.place_of(&layout, c) == Some(place))?;
-            let leaf = cx.query.leaves.get(cx.query.rel_of(col)?)?;
-            self.column_type(&leaf.plan, col.checked_sub(leaf.start)?)
-        };
-        if cond_can_raise_typed(&full, &types) {
-            return None;
-        }
         let width = cx.width(&l.layout);
         let found = ranged(expanded_periods(mapped), width)?;
         let names = cx.names(&layout, self.shown);

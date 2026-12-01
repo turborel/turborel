@@ -17,11 +17,13 @@
 //!    unnesting makes them (`simple.rs`, `domain.rs`), joined on the
 //!    binding's keys.
 //!
-//! The join stops at the first row that matches, so it is made only of a
-//! subquery and a condition that cannot raise (RULES.md D15). The node's
-//! other conjuncts filter its input below the join, so they are evaluated
-//! on every row, as written. But one that reads a correlated subquery and
-//! cannot raise filters the rows a semi join keeps, so its subquery is
+//! The join stops at the first row that matches. Made directly, its
+//! condition and the subquery's filters may raise an error, as a row past
+//! the first match, or one its correlation is not true of, is not needed
+//! to decide the existence (RULES.md D15). Made of the rows of each
+//! binding, its subquery must raise nothing. The node's other conjuncts
+//! filter its input below the join. But one that reads a correlated
+//! subquery filters the rows a semi join keeps, so its subquery is
 //! unnested over those rows alone (RULES.md D1064).
 //!
 //! A NOT IN, `NOT (x = SOME s)`, is the antijoin on `(x = y) IS NOT
@@ -70,24 +72,27 @@ fn semi_joined(node: &Node<'_>, cond: &Cond, found: &Found, ctx: &RuleContext<'_
     let sub = &target.sub;
     let input = node.input();
     let catalog = &*ctx.db.catalog;
-    // Every row of the subquery may go unread, and its bindings are hashed.
+    // Every row of the subquery may go unread, and its bindings are hashed,
+    // each computed of every row of the input.
     let plain = sub.outer.iter().all(|o| typed::plain_key(o, input, catalog));
-    let raises = sub.outer.iter().any(Expr::can_raise) || pure::plan_raises(&sub.plan, ctx);
+    let raises = sub.outer.iter().any(Expr::can_raise);
     let pure = sub.outer.iter().all(super::expr_pure) && pure::plan_pure(&sub.plan);
-    if !plain || raises || !pure {
+    let w = input.width();
+    let direct = direct(sub, w);
+    if !plain || raises || !pure || (direct.is_none() && pure::plan_raises(&sub.plan, ctx)) {
         return None;
     }
     // A conjunct that reads a correlated subquery is judged of the rows a
-    // semi join keeps, not of every row, if it cannot raise (RULES.md
-    // D1064). Its subquery is then unnested over those rows alone.
-    let later = |c: &Cond| !anti && c.all_subqueries().iter().any(|s| !s.outer.is_empty()) && !pure::cond_raises_over(c, input, ctx);
+    // semi join keeps, not of every row, one that can raise too, as it
+    // need not be evaluated on a row the join drops (RULES.md D1064, D15).
+    // Its subquery is then unnested over those rows alone.
+    let later = |c: &Cond| !anti && c.all_subqueries().iter().any(|s| !s.outer.is_empty());
     let (above, below): (Vec<Cond>, Vec<Cond>) = rest.into_iter().partition(later);
     let left = match and_all(below) {
         Some(c) => LogicalPlan::Filter { cond: c, input: Box::new(input.clone()) },
         None => input.clone(),
     };
-    let w = input.width();
-    let joined = if let Some((on, right, _)) = direct(sub, w) {
+    let joined = if let Some((on, right, _)) = direct {
         // A NOT IN of columns that hold no null, keyed (RULES.md D1077).
         let on = super::filled::keyed(on, (&left, &right), catalog);
         LogicalPlan::SemiJoin { anti, cond: on, left: Box::new(left), right: Box::new(right) }
@@ -203,8 +208,8 @@ fn use_of(c: &Cond, target: &Target) -> Option<bool> {
 /// subquery `sub`'s rows, the plan of those, and the subquery's columns
 /// over that plan's if they are not its columns, if under its projections,
 /// a DISTINCT and its filters it reads no outer reference, and the
-/// conjuncts of those filters that do read one cannot raise and hold no
-/// subquery.
+/// conjuncts of those filters that do read one hold no subquery. One may
+/// raise an error, judged of the pairs the join's keys match (RULES.md D15).
 pub(super) fn direct(sub: &Subquery, w: usize) -> Option<(Cond, LogicalPlan, Option<Vec<Expr>>)> {
     let (conjuncts, body, map) = peeled(&sub.plan, 0)?;
     if plan_has_outer(&body) {
@@ -214,7 +219,7 @@ pub(super) fn direct(sub: &Subquery, w: usize) -> Option<(Cond, LogicalPlan, Opt
     let mut on = Vec::new();
     for c in correlated {
         let lifted = c.map_exprs(&mut |e| lifted(e, &sub.outer, w));
-        if lifted.can_raise() || lifted.has_subquery() {
+        if lifted.has_subquery() {
             return None;
         }
         on.push(lifted);

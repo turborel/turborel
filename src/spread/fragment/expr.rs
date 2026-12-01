@@ -17,7 +17,9 @@
 //! ```
 //!
 //! An outer reference, a subquery, NEXT VALUE FOR and an invoked routine
-//! keep the part home.
+//! keep the part home. A call of Rank by an index goes with the
+//! statistics its statement read of the index (RULES.md D1578), and keeps
+//! its part home if its pattern is not a constant or a `?`.
 
 use std::sync::Arc;
 
@@ -26,8 +28,8 @@ use super::plan::{Reading, Writer, deeper, position};
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
 use crate::logical::{Cond, Expr};
-use crate::value::ArithOp;
 use crate::value::codec::value;
+use crate::value::{ArithOp, Value};
 
 const COLUMN: u8 = 0;
 const CONSTANT: u8 = 1;
@@ -70,6 +72,9 @@ impl Writer<'_> {
                 self.expr(b, deeper)
             }
             Expr::Call(f, args) => {
+                if f.0.ranks() {
+                    self.ranks(args)?;
+                }
                 self.out.put_u8(CALL);
                 self.function(f)?;
                 self.count(args.len())?;
@@ -79,6 +84,37 @@ impl Writer<'_> {
             Expr::Cast(..) | Expr::Domain(..) | Expr::SortKey(..) | Expr::Truth(_) | Expr::Warned(..) => self.wrapped(e, deeper),
             Expr::Outer(..) | Expr::Subquery(..) | Expr::NextValue(_) | Expr::Invoked(_) => None,
         }
+    }
+
+    /// \[DESIGN\] (RULES.md D1578) Notes the index and the pattern of a call
+    /// of Rank of `args`, whose statistics of the index the part carries,
+    /// as the statement read them here. A call naming no index weighs by
+    /// no statistics, and notes none. None if its pattern is not a
+    /// constant or a `?`, as the terms it expands to are not known here.
+    fn ranks(&mut self, args: &[Expr]) -> Option<()> {
+        let extras = args.get(2..).unwrap_or_default();
+        let named = extras.iter().find_map(|e| if let Expr::Const(Value::Char(index)) = e { Some(index.as_str()) } else { None });
+        let Some(index) = named else { return Some(()) };
+        let pattern = match args.get(1)? {
+            Expr::Const(v) => v.clone(),
+            Expr::Dynamic(slot) => self.slot_value(slot)?,
+            Expr::Column(_)
+            | Expr::Neg(_)
+            | Expr::Arith(..)
+            | Expr::Call(..)
+            | Expr::Outer(..)
+            | Expr::Case(..)
+            | Expr::Cast(..)
+            | Expr::Domain(..)
+            | Expr::SortKey(..)
+            | Expr::Subquery(..)
+            | Expr::Truth(_)
+            | Expr::NextValue(_)
+            | Expr::Invoked(_)
+            | Expr::Warned(..) => return None,
+        };
+        self.ranked.push((index.to_owned(), pattern));
+        Some(())
     }
 
     /// Writes the CASE of `whens` and `otherwise`.
