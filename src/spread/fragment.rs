@@ -160,8 +160,8 @@ fn put_shipped(out: &mut Vec<u8>, db: &Db, ranked: Vec<(String, Value)>) -> Opti
         return None;
     }
     out.put_u32(u32::try_from(patterns.len()).ok()?);
-    for (index, patterns) in patterns {
-        let shipped = Arc::clone(db.index_of(&index).ok()?).shipped_statistics(&patterns).ok()??;
+    for (index, asked) in patterns {
+        let shipped = Arc::clone(db.index_of(&index).ok()?).shipped_statistics(&asked).ok()??;
         out.put_str(&index);
         shipped.put(out);
     }

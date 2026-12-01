@@ -224,11 +224,9 @@ impl FullTextIndex {
         for pattern in patterns {
             let Some(matchers) = self.matchers_of(pattern)? else { continue };
             for matcher in matchers {
-                for term in self.listed(&matcher)? {
-                    terms.insert(String::from_utf8_lossy(&term).into_owned());
-                    if terms.len() > MOST_TERMS {
-                        return Ok(None);
-                    }
+                terms.extend(self.listed(&matcher)?.iter().map(|term| String::from_utf8_lossy(term).into_owned()));
+                if terms.len() > MOST_TERMS {
+                    return Ok(None);
                 }
             }
         }

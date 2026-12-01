@@ -98,7 +98,20 @@ impl Writer<'_> {
         let pattern = match args.get(1)? {
             Expr::Const(v) => v.clone(),
             Expr::Dynamic(slot) => self.slot_value(slot)?,
-            _ => return None,
+            Expr::Column(_)
+            | Expr::Neg(_)
+            | Expr::Arith(..)
+            | Expr::Call(..)
+            | Expr::Outer(..)
+            | Expr::Case(..)
+            | Expr::Cast(..)
+            | Expr::Domain(..)
+            | Expr::SortKey(..)
+            | Expr::Subquery(..)
+            | Expr::Truth(_)
+            | Expr::NextValue(_)
+            | Expr::Invoked(_)
+            | Expr::Warned(..) => return None,
         };
         self.ranked.push((index.to_owned(), pattern));
         Some(())

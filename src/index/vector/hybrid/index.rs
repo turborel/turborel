@@ -163,7 +163,7 @@ impl Index for HybridIndex {
     fn ranking_statistics(self: Arc<Self>) -> Result<Option<Arc<dyn Statistics>>> {
         Arc::clone(&self.text).ranking_statistics()
     }
-    fn shipped_statistics(self: Arc<Self>, patterns: &[crate::value::Value]) -> Result<Option<crate::fulltext::shipped::Shipped>> {
+    fn shipped_statistics(self: Arc<Self>, patterns: &[Value]) -> Result<Option<crate::fulltext::shipped::Shipped>> {
         Arc::clone(&self.text).shipped_statistics(patterns)
     }
     fn key_projection(&self) -> Option<Arc<dyn KeyProjection>> {
