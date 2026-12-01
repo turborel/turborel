@@ -378,6 +378,7 @@ impl State {
             highest: self.tx.highest(),
             wall: self.tx.last_wall(),
             covered: self.tx.covered_image(),
+            stamped: self.tx.stamped(),
             snapshot: Snapshot::of(self)?,
             tables: Vec::new(),
             // Only the catalog's indexes, not one whose build failed (`Database::create_index`).
@@ -583,8 +584,7 @@ struct Stale {
     tables: Vec<Held>,
 }
 
-/// A table whose collection a checkpoint holds back. It holds the table's
-/// storage, indexes, lock and name.
+/// A table whose collection a checkpoint holds back. It holds the table's storage, indexes, lock and name.
 type Held = (Arc<dyn TableStorage>, Vec<IndexDesc>, Arc<TableLock>, QualifiedName);
 
 /// \[DESIGN\] The most large objects one record of those awaiting
