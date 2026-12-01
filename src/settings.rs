@@ -1,7 +1,5 @@
-//! \[DESIGN\] Settings (RULES.md D36), the registry of every setting and
-//! the values set, the database's and a session's own. Each setting is
-//! declared once, with its kind, its default, whether a session may set it
-//! for itself, and when a change takes effect.
+//! \[DESIGN\] Settings (RULES.md D36), the registry of every setting and the values set, the database's and a session's own. Each setting
+//! is declared once, with its kind, its default, whether a session may set it for itself, and when a change takes effect.
 //!
 //! The built-in settings are declared here, and a plug-in declares its own
 //! (`Configurable`). A database's value of a setting is a definition,

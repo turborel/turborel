@@ -1,7 +1,5 @@
-//! Integration tests. They see the library from outside, through its public
-//! API only. One test binary, one module per area (see RULES.md, "Project
-//! layout"). Every test traces to its requirements with a
-//! `/// Verifies:` line.
+//! Integration tests. They see the library from outside, through its public API only. One test binary, one module per area (see RULES.md,
+//! "Project layout"). Every test traces to its requirements with a `/// Verifies:` line.
 //!
 //! A panic is how a test reports failure, so test code may unwrap, index and
 //! panic (RULES.md R-ERR-1 applies to production code only).
