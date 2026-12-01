@@ -278,14 +278,19 @@ impl Group {
     /// Does `work` on the member serving as primary until it is done, on
     /// the one serving next if a view change deposed it meanwhile.
     pub(crate) fn on_primary(&self, work: impl Fn(&Database) -> Result<(), Code>) {
-        assert!(eventually(|| {
-            let Some(node) = self.nodes.iter().find(|n| n.serves()) else { return false };
-            match work(&node.db) {
+        let (began, mut tries) = (std::time::Instant::now(), Vec::new());
+        let done = eventually(|| {
+            let Some(at) = self.nodes.iter().position(Node::serves) else { return false };
+            let outcome = work(&self.nodes[at].db);
+            tries.push(format!("{outcome:?} on member {at} at {} ms", began.elapsed().as_millis()));
+            match outcome {
                 Ok(()) => true,
                 Err(Code::TransactionState | Code::Conflict | Code::Connection) => false,
-                Err(e) => panic!("{e:?}"),
+                Err(e) => panic!("{e:?} after {tries:?}"),
             }
-        }));
+        });
+        let changes: Vec<Vec<String>> = self.nodes.iter().map(|n| n.kept.of("Replica")).collect();
+        assert!(done, "the work is not done on a primary: tries {tries:?}, changes {changes:?}");
     }
 
     /// Drops schema Y on `db` when an earlier try of a setup left it, in
