@@ -973,6 +973,7 @@ as the core of its verification approach (§8).
 | D1552 | OPEN DATABASE and CLOSE DATABASE open and close a database the default's configuration lists, run by the default's owner |
 | D1565 | A method whose structure takes inserts at once is filled by its inserts on every worker of the fill |
 | D1566 | A b-tree filled beside writers has each worker load its own sorted run, nothing merged |
+| D1569 | A whole load that takes every entry before it writes any runs the pieces of its passes on the fill's workers, cut by its data alone |
 
 ### The project
 
@@ -31649,6 +31650,33 @@ record sorts first is kept, as the first of records alike is kept as
 they merge, so the tree holds the records of one merged load whatever
 order the runs come in. The integration tests compare the raw records of
 a b-tree built on four threads and on one.
+
+#### D1569. A whole load that takes every entry before it writes any runs the pieces of its passes on the fill's workers, cut by its data alone
+
+An IVF index's whole load trains its centroids by k-means and then puts
+each vector in the list of its nearest. A DiskANN graph's whole load
+links every vector by the paper's two Vamana passes. Each takes every
+entry before it writes any, so a fill of D1527 hands it its entries in
+order, and its passes, nearly all of a recovery's rebuild, ran on the
+one thread filling it however many workers had read the parts.
+
+`Index::spread_load` gives such a load as a `SpreadLoad`. Its
+`load_spread` is handed the entries as `Index::load` is, and with them a
+`Spread` (`engine/spread.rs`), the threads it may run the pieces of its
+passes on. A fill of D1527 gives one of its own workers
+(`fill/spread.rs`). Each `each` it asks is a run of morsels of the fill's
+degree, on the thread filling the index and the database's workers, each
+piece looking first at the fill's cancel, and the first piece to fail in
+number order is the error raised, as of D1522. The parts are all read
+by the time a load has taken its last entry, so its pieces have the
+workers to themselves. Any other caller of a load passes `Alone`, which
+runs every piece in turn on its own thread. The engine has no other way
+to the workers, and starts no thread of its own.
+
+A load cuts its pieces by its data alone, never by the threads, and
+`gather` gives their results in the order of their numbers. So a sum of
+floats is added in one order at any degree, and what is built of it is
+the same whatever the degree.
 
 ## 2. Project layout
 
