@@ -539,11 +539,9 @@ pub trait TableStorage: Send + Sync {
     fn versions(self: Arc<Self>, _horizon: Timestamp, _as_of: Timestamp, columns: &[usize]) -> Rows {
         self.scan(NO_TRANSACTION, columns)
     }
-    /// \[DESIGN\] (RULES.md D1520) The versions `versions` gives, split into morsels of about `rows` rows each, for the workers of
-    /// a parallel fill of an index (`db/fill.rs`). Together the morsels give each of them once, each morsel in the order the engine
-    /// reads it. None if it cannot split them, the default, and the fill reads `versions` as one part.
+    /// \[DESIGN\] (RULES.md D1520) `versions` in morsels of about `rows` rows for a parallel fill, as `split::unsplit_versions` tells.
     fn split_versions(self: Arc<Self>, _horizon: Timestamp, _as_of: Timestamp, _columns: &[usize], _rows: usize) -> Option<Arc<dyn Split>> {
-        None
+        super::split::unsplit_versions()
     }
     /// \[DESIGN\] Makes each large object of `row`, about to be inserted by `tx` or to replace row `replacing`, one the table
     /// keeps for it (RULES.md D79). The default leaves each as it is. An engine keeping large objects copies one it does not
