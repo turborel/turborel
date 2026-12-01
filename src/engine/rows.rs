@@ -96,7 +96,7 @@ use crate::log::Lsn;
 use crate::stats::Statistics;
 use crate::storage::VettedBatches;
 use crate::storage::{
-    Batches, Condition, Conjunction, Garbage, Near, Newest, Region, Removed, Row, RowId, Rows, ScanOrder, Split, TableStorage,
+    Batches, Condition, Conjunction, Garbage, History, Near, Newest, Region, Removed, Row, RowId, Rows, ScanOrder, Split, TableStorage,
 };
 use crate::txn::{Concurrency, NO_TRANSACTION, Persistence, ReadMode, Timestamp, TxCapabilities, TxId, Undo};
 
@@ -399,13 +399,9 @@ impl TableStorage for RowTable {
         Ok(())
     }
 
-    /// Keeps the version it replaces (`rows/history.rs`).
-    fn apply_at(&self, id: RowId, row: Option<Row>, at: Timestamp) -> Result<()> {
-        self.apply_kept(id, row.as_ref(), at)
-    }
-
-    fn keeps_history(&self) -> bool {
-        true
+    /// Keeps the version a replay replaces (`rows/history.rs`).
+    fn history(&self) -> Option<&dyn History> {
+        Some(self)
     }
 
     fn analyze(&self) -> Result<()> {
