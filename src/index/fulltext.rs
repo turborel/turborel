@@ -35,6 +35,7 @@ mod numbers;
 pub(super) mod options;
 mod plan;
 mod postings;
+mod ranged;
 mod rank;
 mod search;
 mod topk;

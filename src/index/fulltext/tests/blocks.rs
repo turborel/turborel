@@ -243,3 +243,40 @@ fn writers_of_one_term_keep_its_blocks_whole() {
     assert_eq!(blocks(&index, b"shared"), Vec::new());
     assert_eq!(left(&index), Vec::new());
 }
+
+/// A posting of document `docno` with `bytes` bytes of places.
+fn put(docno: u64, bytes: usize) -> Posting {
+    Posting { docno, frequency: 1, places: Places::Inline(vec![7; bytes]) }
+}
+
+/// Verifies: [DESIGN] RULES.md D1568. Postings put as one run leave the
+/// blocks they leave put one by one in turn, whether past the term's last
+/// block, filling and splitting it many times, or out of that order, put
+/// again or into a block before the last.
+///
+/// MC/DC of the decision to hold a posting in the last block, the term
+/// having one held and its number passing the last held. A first posting
+/// of a term with none held, a posting past the last, and one at or before
+/// it are the pairs.
+#[test]
+fn postings_put_as_a_run_leave_the_blocks_of_each_in_turn() {
+    let term = b"apple".as_slice();
+    let mut run: Vec<Posting> = (10..400).map(|n| put(n * 3, usize::try_from(n % 7).unwrap() * 40)).collect();
+    run.extend([put(30, 5), put(31, 9), put(1197, 2), put(5, 1)]);
+    run.extend((400..700).map(|n| put(n * 3, 3)));
+    let alone = index();
+    for posting in run.clone() {
+        alone.put_posting(term, posting).unwrap();
+    }
+    let many = index();
+    many.put_postings(term, run.clone()).unwrap();
+    assert_eq!(blocks(&many, term), blocks(&alone, term));
+    assert!(blocks(&many, term).len() > 3, "it split many times");
+    numbers(&many, term);
+    let more: Vec<Posting> = (700..760).map(|n| put(n * 3, 11)).collect();
+    for posting in more.clone() {
+        alone.put_posting(term, posting).unwrap();
+    }
+    many.put_postings(term, more).unwrap();
+    assert_eq!(blocks(&many, term), blocks(&alone, term), "a run onto blocks there");
+}

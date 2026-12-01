@@ -69,6 +69,14 @@ pub(super) struct Posting {
     pub places: Places,
 }
 
+/// A term's last block held in memory as postings are put in it, and
+/// whether it is changed since it was read.
+struct Held {
+    first: u64,
+    postings: Vec<Posting>,
+    changed: bool,
+}
+
 /// The bytes a block of `term` may take, an entry's less its key's.
 pub(super) fn block_room(max_entry: usize, term: usize) -> usize {
     max_entry.saturating_sub(term.saturating_add(BLOCK_OVERHEAD))
@@ -324,6 +332,66 @@ impl FullTextIndex {
             self.tree.delete(&block_key(term, first))?;
         }
         Ok(())
+    }
+
+    /// \[DESIGN\] (RULES.md D1568) Puts `postings`, in the order given, in
+    /// `term`'s blocks, the caller holding its stripe lock, leaving the
+    /// blocks `put_posting` of each in turn leaves. A posting past every
+    /// document of the term's last block goes there, as it would, but in
+    /// memory, so a block filled by many is written once. Any other is put
+    /// by `put_posting`, the block held written first.
+    ///
+    /// # Errors
+    ///
+    /// As `put_posting`.
+    pub(super) fn put_postings(&self, term: &[u8], postings: Vec<Posting>) -> Result<()> {
+        let room = self.room(term);
+        let mut last = self.last_block(term)?;
+        for posting in postings {
+            if last.as_ref().is_some_and(|held| held.postings.last().is_some_and(|p| p.docno >= posting.docno)) {
+                self.written(term, last.take())?;
+                self.put_posting(term, posting)?;
+                last = self.last_block(term)?;
+                continue;
+            }
+            let Some(held) = last.as_mut() else {
+                last = Some(Held { first: posting.docno, postings: vec![posting], changed: true });
+                continue;
+            };
+            held.postings.push(posting);
+            held.changed = true;
+            if !fits(held.first, &held.postings, room) {
+                let right = held.postings.split_off(split_at(&held.postings, true));
+                let right_first = right.first().map_or(held.first, |p| p.docno);
+                self.write_block(term, held.first, &held.postings)?;
+                last = Some(Held { first: right_first, postings: right, changed: true });
+            }
+        }
+        self.written(term, last)
+    }
+
+    /// The last block of `term`, held to be put in, if it has any.
+    ///
+    /// # Errors
+    ///
+    /// The tree's; SQLCODE -916 if a block is malformed.
+    fn last_block(&self, term: &[u8]) -> Result<Option<Held>> {
+        let (lower, upper) = block_range(term);
+        let found = self.tree.scan(Bound::Included(&lower), Bound::Excluded(&upper), Direction::Backward).next().transpose()?;
+        found
+            .map(|(key, value)| {
+                let first = block_docno(&key, term)?;
+                Ok(Held { first, postings: decode(first, &value)?, changed: false })
+            })
+            .transpose()
+    }
+
+    /// Writes `held`, if it was changed.
+    fn written(&self, term: &[u8], held: Option<Held>) -> Result<()> {
+        match held {
+            Some(Held { first, postings, changed: true }) => self.write_block(term, first, &postings),
+            Some(Held { changed: false, .. }) | None => Ok(()),
+        }
     }
 
     /// Writes the block of `term` keyed `first` holding `postings`.

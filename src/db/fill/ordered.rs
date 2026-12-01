@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 use super::State;
 use super::parts::Parts;
-use super::pieces::FillPieces;
+use super::pieces::{FillPieces, Via};
 use super::spread::Workers;
 use crate::error::{Code, Result, SqlError};
 use crate::exec::{Morsels, Work, morsel_window};
@@ -190,8 +190,13 @@ pub(super) fn fill(
     let mut items = InOrder { morsels, current: Box::new(std::iter::empty()), parts: Arc::clone(parts), types: st.types.clone(), made: 0 };
     match (index.prepared_load(kind), index.spread_load(kind)) {
         (Some(ready), _) => {
-            let pieces = FillPieces { workers: Workers { st, stop: parts.stop.clone(), degree }, index: Arc::clone(index), kind };
-            add_each(ready, &mut items, &pieces)?;
+            let pieces = FillPieces {
+                workers: Workers { st, stop: parts.stop.clone(), degree },
+                index: Arc::clone(index),
+                kind,
+                via: Via::Prepared,
+            };
+            add_each(ready, &mut items, (&pieces, area))?;
         }
         (None, Some(spread)) => {
             let workers = Workers { st, stop: parts.stop.clone(), degree };
@@ -232,17 +237,18 @@ fn unready(item: Result<Item>) -> Result<(Key, RowId)> {
 }
 
 /// Adds each of `items`, as `ready`'s method adds entries made ready, its
-/// pieces run by `pieces`, making ready those spilled.
+/// pieces run by `pieces` in the fill's work area `area`, making ready
+/// those spilled.
 ///
 /// # Errors
 ///
 /// The items' and the index's.
-fn add_each(ready: &dyn PreparedLoad, items: &mut InOrder, pieces: &FillPieces<'_>) -> Result<()> {
+fn add_each(ready: &dyn PreparedLoad, items: &mut InOrder, (pieces, area): (&FillPieces<'_>, Area)) -> Result<()> {
     let mut prepared = items.map(|item| match item? {
         Item::Ready(prepared) => Ok(prepared),
         Item::Entry(key, row) => ready.prepare((key, row)),
     });
-    ready.add_all(&mut prepared, pieces)
+    ready.add_all(&mut prepared, (pieces, area))
 }
 
 /// Hands `index`'s load of `kind` the entries of `items`, in a work area of

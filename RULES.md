@@ -1025,7 +1025,8 @@ as the core of its verification approach (§8).
 | D1552 | OPEN DATABASE and CLOSE DATABASE open and close a database the default's configuration lists, run by the default's owner |
 | D1565 | A method whose structure takes inserts at once is filled by its inserts on every worker of the fill |
 | D1566 | A b-tree filled beside writers has each worker load its own sorted run, nothing merged |
-| D1568 | A full-text index's adds beside writers are written a batch at a time in pieces on the fill's workers |
+| D1567 | An HNSW graph's nodes sit in arrays reserved ahead, read with no lock, each list written under its node's lock |
+| D1568 | A full-text index's adds beside writers, and a whole load cut at its sort, are written in pieces on the fill's workers |
 | D1569 | A whole load that takes every entry before it writes any runs the pieces of its passes on the fill's workers, cut by its data alone |
 | D1570 | Every method's index is cut in an order every member shares, and EXPLAIN names it |
 | D1571 | A part's fragment carries a call's probe and the conjunct its scan decides |
@@ -32993,12 +32994,11 @@ which only read the parts, left it on one thread however many there
 were.
 
 An HNSW index's insert already runs beside others. It searches the graph
-and chooses each layer's list with no lock held, reading a hop at a
-time, then publishes the node and its lists under the graph's lock, and
-chooses a full neighbour's list again with no lock held, writing it
-only if it is still as read (`engine/hnsw/log.rs`). Its locks are held
-only to copy and to write a list, never as the metric runs, as the
-published parallel builds hold a lock of a node's list.
+and chooses each layer's list with no lock held, then appends the node
+and writes its lists, and chooses a full neighbour's list again with no
+lock held, writing it only if it is still as read (`engine/hnsw/log.rs`).
+Each list is written under its own node's lock, as the published
+parallel builds lock a node's list, and never as the metric runs (D1567).
 
 `Index::concurrent_load` gives such a load as a `ConcurrentLoad`. Its
 `add` may run on many threads at once, and `finish` ends the load on
@@ -33011,8 +33011,15 @@ quantizer, which that load trains on every vector before it links any.
 A whole load so made ends by writing its image, as its own load does.
 DiskANN gives it beside writers, as its inserts search and prune with no
 latch held and write a node's edges only if they are still as read
-(`engine/diskann/fresh.rs`). Its whole load is the paper's Vamana passes
-over every vector, and is filled as D1527 says.
+(`engine/diskann/fresh.rs`). Its whole load is filled as D1527 says,
+its Vamana passes run in batches on the fill's workers (D1569). IVF gives
+it beside writers, where its index is one untrained list and each add an
+insert. A worker takes a part's entries as runs of 4,096, each placed
+with no lock held and written under one hold of the index's lock
+(`ConcurrentLoad::add_each`, `Engine::insert_run`), since a lock taken
+for each entry left four threads slower than one. A sweep of runs of
+256, 1,024 and 4,096 entries found the longest the fastest. Its whole
+load trains on every entry first, and is filled as D1569 says.
 
 The graph then depends on the order the inserts met in, as a graph that
 writers change does. Its rows and their vectors are those of the graph
@@ -33045,14 +33052,65 @@ they merge, so the tree holds the records of one merged load whatever
 order the runs come in. The integration tests compare the raw records of
 a b-tree built on four threads and on one.
 
-#### D1568. A full-text index's adds beside writers are written a batch at a time in pieces on the fill's workers
+#### D1567. An HNSW graph's nodes sit in arrays reserved ahead, read with no lock, each list written under its node's lock
+
+D1565 filled an HNSW index by its inserts on every worker, but its graph
+sat behind one lock. A search took it for each hop, to copy what it read,
+and an insert took it alone to publish its node and to write each back
+edge it chose again. Many threads so spent much of the build waiting on
+that lock, and each write held every hop out, so more threads built it
+little faster than one.
+
+The graph's nodes now sit in arrays reserved ahead (`engine/hnsw/nodes.rs`),
+each word an atomic, as the published parallel builds reserve their
+nodes' memory before they insert. A search finds the arrays under the
+graph's lock once, then reads them hop by hop with no lock at all. A list
+is written ids first and its degree word last, with release, and read
+degree word first, with acquire. So an id a reader sees names a node
+whose words were written before it was appended.
+
+An insert appends its node under the lock of the graph's vector hashes,
+which one append or change of a count holds at a time, its log record
+appended first, so the log's order is the order the nodes changed in. It
+then writes its own lists and its back edges, each under its node's lock,
+one of 1,024 stripes (`engine/hnsw/stripe.rs`). A full list is chosen
+again with no lock held and written only if it is still as read, under
+that node's lock alone. A writer holds one node's lock at a time and
+calls no plug-in under it, so none waits on another's.
+
+The graph's write lock is taken only to widen the arrays, to make a node
+the entry once it tops the others and its lists are in, and to swap in a
+graph maintenance made. Arrays that fill are copied into ones of twice
+the room and the old are retired. A read holding them finds the new ones
+at its next step, so it sees what was written since. The first node is
+the entry at once, as it has no lists to wait for.
+
+A copy of the graph, as maintenance makes, reads the count of changes
+before its words, and each change moves the count on once it is done. So
+a change made beside the copy keeps the copy from being swapped in. A
+checkpoint's image holds the hashes' lock as it is written, so no node is
+appended between the image and the new log. A search may read a list
+part old and part new while a writer changes it. Each id it reads is a
+node's all the same, and only a writer needs a list whole, which it reads
+under that list's lock.
+
+The image's and the change log's formats are as they were. The tests of
+`engine/hnsw/tests/arrays.rs` cover the arrays, their widening, the reads
+that move to new ones, and inserts on four threads at once, and the
+integration tests of D1529 compare an index built on four threads with
+one built on one.
+
+#### D1568. A full-text index's adds beside writers, and a whole load cut at its sort, are written in pieces on the fill's workers
 
 A full-text index's fill beside writers added each document as a writer
 adds one, on the one thread filling it, in the order one thread reads
-them (D1528). Each add numbered its document, then wrote its postings,
-statistics and stems one by one. Those writes were nearly all of a
-CREATE INDEX build once the reading was shared, so the build took about
-as long on four threads as on one.
+them (D1528). Each add took its document's number from the totals entry,
+then wrote its postings, statistics and stems one by one. Those writes
+were nearly all of a CREATE INDEX build once the reading was shared, so
+the build took about as long on four threads as on one. A whole load cut
+at its sort (D1521) merged its runs and loaded its tree on that one
+thread too, which was most of a recovery's rebuild once the runs were
+sorted apart.
 
 The workers still read each document into its places and stems as they
 read its part, and the thread filling the index still takes the
@@ -33075,9 +33133,9 @@ an earlier batch, has the batch's versions added to its count and is
 written no more. Any other has its entry written, of its row and the
 least sequence the row's other documents leave free, and makes the
 records of its hashed and number entries and of its terms, as the whole
-load makes them (D1521). Each record goes to the piece of the second
-pass that its term's hash chooses, so all of a term's records of the
-batch go to one piece.
+load makes them (D1521). Each counting piece keeps its records apart for
+each piece of the second pass, the one its term's hash chooses, so all of
+a term's records of the batch go to one piece.
 
 A writer and the build that meet on one document, one row and one
 document hash, give it one number, and it ends as one document. Whichever
@@ -33091,10 +33149,16 @@ added. Neither adds a term's count for a document the other wrote. The
 number does not depend on which came first, as it is of the row, and of
 the sequence the row's other documents leave free under that lock.
 
-The second pass sorts each piece's records in memory and writes them. A
-term's postings are put in its blocks in the order of their numbers,
-which is row order, under its stripe lock, as a writer puts its own, so
-a writer's postings and the build's meet in any order. A term's
+Each piece of the second pass takes its records of each counting piece
+in their order, so no one thread gathers them, sorts them in memory by
+their runs alone, each run's records kept in the order they came, and
+writes them. The batch is sorted by row, so a term's postings come in
+the order of their numbers, and are put in its blocks so under its
+stripe lock, as a writer puts its own, so a writer's postings and the
+build's meet in any order. A term's run of postings is put in its last
+block in memory while each is past that block's last document, and each
+block it fills is written once, as the blocks the postings put one by
+one leave. Any other posting is put as a writer puts one. A term's
 statistics and its stem counts take one change of their entry for each
 run of records of them, and the counts add to a writer's. No record
 depends on which thread runs which piece or on how many pieces there
@@ -33103,8 +33167,11 @@ tree's records are those of a fill on one thread, byte for byte, a
 row's pending versions first as the fill reads them, whatever the
 morsels' order, and of a global index's partitions read one after
 another. They are also those of the documents added one by one in that
-order. A batch is held in memory, its text a sixty-fourth of the index's
-work area, so it needs no spill area.
+order. A batch is held in memory, its text a thirty-second of the fill's
+work area, so it needs no spill area. A fill holds no grant, so its area
+is the floor (D298) and a batch some two thousand documents. A grant
+held beside the pages a CREATE INDEX writes left the pool no room, and a
+whole load given one sorted no faster than in the floor's runs.
 
 A document is counted before its terms are written. A writer taking back
 its last count meanwhile would take back terms that are not there yet,
@@ -33114,10 +33181,31 @@ fill beside writers to end (`FullTextIndex::building`). A remove holds
 no lock the fill waits for, so neither waits on the other in a cycle.
 Adds go on beside the fill.
 
-The whole load in recovery merges the first sort's runs, numbers each
-row's documents by its row in their hashes' order from sequence 0, as
-writers adding them in that order number them, sorts its records again
-by key and loads the empty tree bottom up in order, each on one thread.
+A whole load cut at its sort may now be cut into ranges of its keys,
+four for each thread of the fill. A tree is loaded a range at a time on
+any thread into leaves of its own (`BLinkTree::load_range`), filled as
+one load fills them. The ranges are then joined (`BLinkTree::join`),
+each range's last leaf linked to the next range's first and parted from
+it by the shortest key between, and the levels above are made over all
+the leaves. One load is one range so joined. A b-tree's records are cut
+by their tree keys (`SortedLoad::cut`). The fill reads 16 entries of
+each of up to 256 parts spread over the table, and keys evenly spaced
+among theirs bound the ranges. Each run sorts each range's records
+apart, and each range's runs are merged and loaded on a worker of their
+own (`fill/ranged.rs`, `SortedLoad::load_ranges`). A full-text index's
+first records are sorted by document and numbered on the thread filling
+it, each row's documents by its row in their hashes' order from sequence
+0, as writers adding them in that order number them. Its second records
+are cut by the run of records each changes together with, a term's
+postings, statistics or stems, the first 65,536 of them bounding the
+ranges, and each goes to its range's sorting. Once those held fill the
+work area, the fill's workers write each range's as a run, and once all
+are numbered each range is merged and loaded on a worker
+(`fulltext/ranged.rs`). Every record alike in its cut falls in one
+range, in the order one merge of them all gives, so each range makes the
+entries one load makes of them. The tree holds the entries of one load
+whatever the bounds or the degree. Only where the leaves end at a
+range's end may differ.
 
 #### D1569. A whole load that takes every entry before it writes any runs the pieces of its passes on the fill's workers, cut by its data alone
 
@@ -33145,6 +33233,40 @@ A load cuts its pieces by its data alone, never by the threads, and
 `gather` gives their results in the order of their numbers. So a sum of
 floats is added in one order at any degree, and what is built of it is
 the same whatever the degree.
+
+A DiskANN index's whole load ran the paper's two Vamana passes, each
+point searched for and linked in turn. Its passes now insert their
+points in batches, as the published parallel builds do, in their
+deterministic form (Manohar and others, "ParlayANN", 2024). A pass's
+random order is cut into batches whose sizes double from 1 to a 50th of
+the points, the largest batch of that work. A batch's points do not see
+each other's edges, so the share bounds what a search misses, and the
+doubling keeps the first searches, over a graph still sparse, few
+(`engine/diskann/batched.rs`). Each point of a batch is
+searched for, and its edges pruned, against the graph the batches before
+it left, the points cut into pieces of 32 that the fill's workers take.
+Each point's edges are then written. The back edges the batch makes are
+grouped by the node they reach, and each group is added, and its list
+pruned again past the degree bound, under that node's lock alone, the
+groups cut into pieces too. Each node's list has a lock of its own,
+which a search reads it under. No piece reads what another piece of its
+step writes, so the graph is the one a load on one thread builds, at any
+degree. The build past the build memory builds each cluster's graph so.
+
+An IVF index's whole load takes every vector, trains k-means on a sample
+of at most 100,000 of them, then puts each vector in the list of its
+nearest centroid. The distances are nearly all of it, each sampled
+point's to each centre in Lloyd's steps and to each seed k-means++
+chooses, and each vector's to each centroid at the end. Each pass is cut
+into runs of points of about 16,384 distances a piece, by the points and
+the centres alone, and run on the fill's workers (`engine/ivf/kmeans.rs`).
+A point's distances depend on it and the centres alone, and the means and
+the seeds' weights are summed on the thread filling the index in point
+order, so the centroids are the same bit for bit at any degree. The lists
+are written on that thread in the order the entries came. A piece is
+about 0.2 ms at 16 dimensions, a hundred times what taking it costs, and
+a sweep of 4,096, 16,384 and 65,536 found the load's time within 1
+percent at each. Maintenance trains on its own job's thread.
 
 #### D1570. Every method's index is cut in an order every member shares, and EXPLAIN names it
 

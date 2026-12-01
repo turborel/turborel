@@ -12,6 +12,7 @@ use crate::disk::pager::Pager;
 use crate::hash::crc::{CRC32_ISCSI, Crc};
 use crate::memory::MemoryBudget;
 
+mod arrays;
 mod changes;
 mod persistence;
 mod reach;

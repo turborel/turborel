@@ -48,7 +48,7 @@ use super::numbers::{docno_bytes, docno_from, numbered, sequence_of};
 use super::postings::{Event, read};
 use crate::engine::tree::Update;
 use crate::error::Result;
-use crate::index::{Key, LoadKind, SortedLoad};
+use crate::index::{Job, Key, LoadKind, Pieces, SortedLoad};
 use crate::spill::{Area, Records, WorkAreas, sorted_records};
 use crate::storage::RowId;
 
@@ -161,12 +161,36 @@ impl SortedLoad for FullTextIndex {
     /// The first records are numbered and sorted again by key. The tree is
     /// then loaded from them, and the totals are written.
     fn load_sorted(&self, by_document: Records, _kind: LoadKind, (areas, area): (&WorkAreas, Area)) -> Result<()> {
-        let mut numbered = Numbered { records: by_document.peekable(), last: Vec::new(), doc: None, counts: Counts::default() };
+        let mut numbered = Numbered::of(by_document);
         let mut keyed = std::iter::from_fn(|| numbered.next_records()).flatten();
         let by_key = sorted_records(areas, area, &mut keyed)?;
-        let counts = numbered.counts;
-        let mut merged = Merged { index: self, records: by_key, back: None };
+        let mut merged = Merged::of(self, by_key);
         self.tree.load(&mut merged)?;
+        self.loaded(&numbered.counts)
+    }
+
+    /// On many threads the second sort and the tree's load are cut into
+    /// ranges of the keys (`ranged.rs`, RULES.md D1568).
+    fn load_sorted_on(&self, by_document: Records, kind: LoadKind, work: (&WorkAreas, Area), pieces: &dyn Pieces) -> Result<()> {
+        if pieces.degree() <= 1 {
+            return self.load_sorted(by_document, kind, work);
+        }
+        self.load_ranged(by_document, work.1, pieces)
+    }
+
+    fn piece(&self, job: &Job, n: usize) -> Result<()> {
+        self.ranged_piece(job, n)
+    }
+}
+
+impl FullTextIndex {
+    /// Writes what a whole load leaves past its tree, the languages noted
+    /// and `counts`, the totals, if any document was loaded.
+    ///
+    /// # Errors
+    ///
+    /// The tree's.
+    pub(super) fn loaded(&self, counts: &Counts) -> Result<()> {
         self.write_languages()?;
         if counts.totals.documents == 0 {
             return Ok(());
@@ -219,19 +243,24 @@ pub(super) fn term_records(kind: u8, rest: &[u8], docno: DocNo) -> Result<Vec<Ve
 
 /// The first records read in order, versions alike kept once and each
 /// document numbered, making the second's.
-struct Numbered {
+pub(super) struct Numbered {
     records: Peekable<Records>,
     /// The record before, so one alike is passed over.
     last: Vec<u8>,
     /// The document being read, and its number.
     doc: Option<(Doc, DocNo)>,
     /// The totals.
-    counts: Counts,
+    pub(super) counts: Counts,
 }
 
 impl Numbered {
+    /// The numbering of `by_document`, the first records in order.
+    pub(super) fn of(by_document: Records) -> Numbered {
+        Numbered { records: by_document.peekable(), last: Vec::new(), doc: None, counts: Counts::default() }
+    }
+
     /// The second records of the next first record, none past the last.
-    fn next_records(&mut self) -> Option<Vec<Result<Vec<u8>>>> {
+    pub(super) fn next_records(&mut self) -> Option<Vec<Result<Vec<u8>>>> {
         loop {
             let record = match self.records.next()? {
                 Ok(record) => record,
@@ -282,7 +311,7 @@ impl Numbered {
 
 /// The tree's entries of the second records, postings packed into
 /// blocks, statistics and stems counted.
-struct Merged<'a> {
+pub(super) struct Merged<'a> {
     index: &'a FullTextIndex,
     records: Records,
     /// A record read past a block it did not fit, to be read again.
@@ -301,6 +330,11 @@ pub(super) fn posting_of(record: &[u8]) -> Result<(&[u8], Posting)> {
 }
 
 impl Merged<'_> {
+    /// The entries of `index`'s second records `records`, in order.
+    pub(super) fn of(index: &FullTextIndex, records: Records) -> Merged<'_> {
+        Merged { index, records, back: None }
+    }
+
     /// The next record, the one given back or else the sort's.
     fn pull(&mut self) -> Option<Result<Vec<u8>>> {
         self.back.take().map(Ok).or_else(|| self.records.next())

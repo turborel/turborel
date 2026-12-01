@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use super::keys::{Doc, DocumentValue, document_key};
 use super::*;
-use crate::index::{InTurn, Job, Pieces, PreparedLoad};
+use crate::index::{InTurn, Job, LoadKind, Pieces, PreparedLoad, SortedLoad};
 
 /// Documents of rows, some of two versions, one null, one long.
 fn documents() -> Vec<(Key, RowId)> {
@@ -45,22 +45,36 @@ fn made_ready(index: &FullTextIndex, entries: Vec<(Key, RowId)>) -> impl Iterato
     entries.into_iter().map(|entry| index.prepare(entry))
 }
 
-/// Pieces run on `threads` threads at once, each taking the next not
+/// Pieces run on `width` threads at once, each taking the next not
 /// taken, as a fill's workers take them.
 struct Threads<'a> {
     load: &'a FullTextIndex,
-    threads: usize,
+    width: usize,
+    via: Via,
+}
+
+/// How a test runs a piece, of a split add's job or a sorted load's.
+type Via = fn(&FullTextIndex, &Job, usize) -> Result<()>;
+
+/// A piece of a split add's job.
+fn prepared(load: &FullTextIndex, job: &Job, n: usize) -> Result<()> {
+    PreparedLoad::piece(load, job, n)
+}
+
+/// A piece of a sorted load's job.
+fn sorted(load: &FullTextIndex, job: &Job, n: usize) -> Result<()> {
+    SortedLoad::piece(load, job, n)
 }
 
 impl Pieces for Threads<'_> {
     fn degree(&self) -> usize {
-        self.threads
+        self.width
     }
     fn each(&self, job: Arc<Job>, count: usize) -> Result<()> {
         let (next, failed) = (AtomicUsize::new(0), Mutex::new(Ok(())));
         thread::scope(|scope| {
-            for _ in 0..self.threads {
-                scope.spawn(|| taking(self.load, (&*job, count), (&next, &failed)));
+            for _ in 0..self.width {
+                scope.spawn(|| taking((self.load, self.via), (&*job, count), (&next, &failed)));
             }
         });
         failed.into_inner().unwrap_or_else(PoisonError::into_inner)
@@ -69,13 +83,13 @@ impl Pieces for Threads<'_> {
 
 /// Runs the pieces of `job` below `count` that `next` gives this thread,
 /// keeping a failure in `failed`.
-fn taking(load: &FullTextIndex, (job, count): (&Job, usize), (next, failed): (&AtomicUsize, &Mutex<Result<()>>)) {
+fn taking((load, via): (&FullTextIndex, Via), (job, count): (&Job, usize), (next, failed): (&AtomicUsize, &Mutex<Result<()>>)) {
     loop {
         let n = next.fetch_add(1, Ordering::SeqCst);
         if n >= count {
             return;
         }
-        if let Err(e) = PreparedLoad::piece(load, job, n) {
+        if let Err(e) = via(load, job, n) {
             *failed.lock().unwrap_or_else(PoisonError::into_inner) = Err(e);
         }
     }
@@ -89,13 +103,13 @@ fn taking(load: &FullTextIndex, (job, count): (&Job, usize), (next, failed): (&A
 fn adds_beside_writers_in_pieces_equal_inserting_one_by_one() {
     let expected = dump(&inserted());
     let whole = index();
-    whole.add_all(&mut made_ready(&whole, documents()), &InTurn(&*whole)).unwrap();
+    whole.add_all(&mut made_ready(&whole, documents()), (&InTurn(&*whole), whole.spill.area)).unwrap();
     assert_eq!(dump(&whole), expected, "one batch in turn");
     let alone = index();
     alone.add_batches(&mut made_ready(&alone, documents()), &InTurn(&*alone), BATCH).unwrap();
     assert_eq!(dump(&alone), expected, "batches in turn");
     let many = index();
-    many.add_batches(&mut made_ready(&many, documents()), &Threads { load: &many, threads: 4 }, BATCH).unwrap();
+    many.add_batches(&mut made_ready(&many, documents()), &Threads { load: &many, width: 4, via: prepared }, BATCH).unwrap();
     assert_eq!(dump(&many), expected, "batches on four threads");
     assert_eq!(many.totals().unwrap().documents, 301);
 }
@@ -168,4 +182,31 @@ fn a_writers_remove_waits_for_a_fill_beside_writers() {
     assert!(index.rows_of(&doc("solitary")).unwrap().is_empty(), "no posting left");
     let term = |(key, _): &(Vec<u8>, Vec<u8>)| key.windows(8).any(|w| w == b"solitary");
     assert_eq!(dump(&index).iter().filter(|entry| term(entry)).count(), 0, "no statistic or stem left");
+}
+
+/// The first records of `documents` made by `index`, sorted by document,
+/// as a whole load's first sort gives them.
+fn by_document(index: &FullTextIndex) -> crate::spill::Records {
+    let (areas, mut out) = (index.spill.areas(), Vec::new());
+    for (key, row) in documents() {
+        index.records((&key, row), (&areas, index.spill.area), &mut out).unwrap();
+    }
+    out.sort();
+    Box::new(out.into_iter().map(Ok))
+}
+
+/// Verifies: [DESIGN] RULES.md D1568, D1521. A whole load on four threads,
+/// its second sort and its tree's load cut into ranges of their keys, its
+/// work area so small that each range's records spill many times, holds
+/// exactly the tree one load on one thread makes.
+#[test]
+fn a_whole_load_cut_into_ranges_equals_one_load() {
+    let one = index();
+    one.load_sorted(by_document(&one), LoadKind::Whole, (&one.spill.areas(), one.spill.area)).unwrap();
+    let ranged = index();
+    let pieces = Threads { load: &ranged, width: 4, via: sorted };
+    ranged.load_sorted_on(by_document(&ranged), LoadKind::Whole, (&ranged.spill.areas(), ranged.spill.area), &pieces).unwrap();
+    assert_eq!(dump(&ranged), dump(&one));
+    assert_eq!(ranged.totals().unwrap(), one.totals().unwrap());
+    assert_eq!(ranged.rows_of(&doc("word3 shared the text3 shared")).unwrap(), one.rows_of(&doc("word3 shared the text3 shared")).unwrap());
 }

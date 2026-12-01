@@ -112,3 +112,29 @@ fn a_runs_records_go_to_one_piece() {
     }
     assert_eq!(piece_of(&[HASHED, 1], 0), 0, "no pieces asked is one");
 }
+
+/// Verifies: [DESIGN] RULES.md D1568. A piece's records are sorted by
+/// their runs alone, each run's records kept in the order they came, so a
+/// term's postings read out of the order of their numbers are put in the
+/// order they were read, and each run's records sit together.
+#[test]
+fn a_pieces_records_keep_each_runs_order_as_read() {
+    let mut records = vec![
+        posting(b"beta", 5),
+        [HASHED, 9].to_vec(),
+        posting(b"alpha", 7),
+        posting(b"beta", 2),
+        posting(b"alpha", 3),
+        posting(b"beta", 4),
+    ];
+    in_runs(&mut records);
+    let expected = vec![
+        [HASHED, 9].to_vec(),
+        posting(b"alpha", 7),
+        posting(b"alpha", 3),
+        posting(b"beta", 5),
+        posting(b"beta", 2),
+        posting(b"beta", 4),
+    ];
+    assert_eq!(records, expected);
+}
