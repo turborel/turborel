@@ -1,6 +1,7 @@
 //! A test of an XML index filled by rows in order, its leaves filled
 //! (RULES.md D31, D106, R-TEST-1).
 
+use std::fmt::Write;
 use std::ops::Bound;
 use std::sync::Arc;
 
@@ -46,7 +47,7 @@ fn entries(index: &XmlIndex) -> usize {
 /// Verifies: [DESIGN] RULES.md D106, R-ERR-5. A value whose entries run
 /// out of memory part way, as its tree is given pages of a budget that
 /// runs out, is refused, and the entries written of it before are taken
-/// back. Each value has 81 nodes, so the tree runs out while a value is
+/// back. Each value has 82 nodes, so the tree runs out while a value is
 /// written, and the index then holds what it held before it.
 #[test]
 fn a_value_out_of_memory_leaves_no_entries() {
@@ -56,7 +57,10 @@ fn a_value_out_of_memory_leaves_no_entries() {
     let (pool, file) = pages.file("the test's pool").unwrap();
     let index = Arc::new(XmlMethod::in_memory(Method::Property).made(BLinkTree::create(pool, file).unwrap()));
     for row in 0..ROWS {
-        let items: String = (0..40).map(|i| format!("<item price=\"{row}{i}\">v{row}</item>")).collect();
+        let mut items = String::new();
+        for i in 0_u32..40 {
+            write!(items, "<item price=\"{row}{i}\">v{row}</item>").unwrap();
+        }
         let text = format!("<order k=\"{row}\">{items}</order>");
         let before = entries(&index);
         if index.insert(Key(vec![document(&text)]), row).is_err() {
