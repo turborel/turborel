@@ -82,7 +82,10 @@ pub trait PreparedLoad: Send + Sync {
     /// The entries', and as `add_prepared`.
     fn add_all(&self, prepared: &mut dyn Iterator<Item = Result<Prepared>>, pieces: &dyn Pieces) -> Result<()> {
         let _ = pieces;
-        prepared.try_for_each(|ready| self.add_prepared(ready?))
+        for ready in prepared {
+            self.add_prepared(ready?)?;
+        }
+        Ok(())
     }
 
     /// \[DESIGN\] (RULES.md D1568) Runs piece `n` of `job`, which its

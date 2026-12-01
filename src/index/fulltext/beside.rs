@@ -235,7 +235,7 @@ impl FullTextIndex {
         let count = cuts.len();
         let job = Arc::new(NumberJob { pieces: cuts, writes, out: Mutex::new((0..count).map(|_| None).collect()) });
         pieces.each(Arc::new(LookJob(Arc::clone(&job))), count)?;
-        self.numbered(&job)?;
+        self.number_fresh(&job)?;
         pieces.each(Arc::<NumberJob>::clone(&job), count)?;
         let outcomes = std::mem::take(&mut *lock(&job.out)?);
         let mut records: Vec<Vec<Vec<u8>>> = (0..writes).map(|_| Vec::new()).collect();
@@ -274,7 +274,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// The tree's, and SQLCODE -910 if a piece's lock is poisoned.
-    fn numbered(&self, job: &NumberJob) -> Result<()> {
+    fn number_fresh(&self, job: &NumberJob) -> Result<()> {
         let mut fresh = 0_u64;
         for piece in &job.pieces {
             fresh = lock(piece)?.iter().filter(|document| document.docno.is_some()).fold(fresh, |n, _| n.saturating_add(1));

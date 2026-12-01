@@ -214,6 +214,8 @@ pub const PARALLEL_BUILDS: [Mutation; 24] = [
         replacement: "self.degree",
         integration: &[],
         unit: &["db::fill::spread::tests::the_first_piece_to_fail_on_a_fills_workers_is_the_error"],
+    },
+    Mutation {
         name: "parallel-builds-fulltext-remove-waits",
         package: Package::Core,
         breaks: "a remove meets a full-text document counted before its terms are written, and the fill then writes terms of a document gone (D1568)",
