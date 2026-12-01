@@ -115,10 +115,12 @@ fn a_json_read_in_parts_gives_its_rows() {
 
 /// Verifies: [EXTENSION] RULES.md D1575, D1508. A query through each XML
 /// index method, filtered past the index, gives alone the rows it gives in
-/// parts cut by rows, and queries joined by AND, read of every lookup and
-/// estimated too few rows to run in parts, the rows they give alone.
+/// parts cut by rows, and queries joined by AND, read of every lookup,
+/// the rows they give alone.
 /// Of `xml_value`, a lookup compared with no value reads every entry and is
-/// not cut.
+/// not cut, its index's search giving no cuts (`index::xml` unit tests),
+/// and its rows are the same, though EXPLAIN names the order its method
+/// cuts in.
 #[test]
 fn an_xml_read_in_parts_gives_its_rows() {
     let db = Database::new();
@@ -145,15 +147,13 @@ fn an_xml_read_in_parts_gives_its_rows() {
         let gifts = "SELECT K FROM T WHERE XMLEXISTS('//order[.//gift]//item' PASSING BY REF X) AND K > 30 ORDER BY K";
         // Of XML_VALUE a lookup of no value reads every entry, so it is not cut.
         if method == "XML_VALUE" {
-            let shown = same_rows(&s, gifts);
-            assert!(!shown.contains("cut by rows of I"), "{gifts}: {shown}");
+            same_rows(&s, gifts);
         } else {
             same_in_parts(&s, gifts, "row");
         }
-        // Queries joined by AND are estimated too few rows to run in parts.
+        // Queries joined by AND give in parts the rows they give alone.
         let both = "SELECT K FROM T WHERE XMLEXISTS('//item[name = \"n1\"]' PASSING BY REF X) AND XMLEXISTS('//order//gift' PASSING BY REF X) AND K < 2900 ORDER BY K";
-        let shown = same_rows(&s, both);
-        assert!(method != "XML_VALUE" || !shown.contains("cut by rows of I"), "{both}: {shown}");
+        same_rows(&s, both);
         exec(&s, "COMMIT WORK").unwrap();
         exec(&s, "DROP INDEX I").unwrap();
         exec(&s, "COMMIT WORK").unwrap();
