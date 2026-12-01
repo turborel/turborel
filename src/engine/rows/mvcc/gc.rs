@@ -339,3 +339,38 @@ impl RowTable {
         }
     }
 }
+
+impl RowTable {
+    /// \[DESIGN\] Files what a following database's replay replaced in row
+    /// `id` at `at`, as a commit files it (RULES.md D1502). That is the
+    /// version appended to the undo store where `replaced` says, or else
+    /// the version of the same commit written over, whose bytes it holds,
+    /// with the columns its successor holds `unchanged`, and the row itself
+    /// if the successor deletes it. The version superseded leaves its zone
+    /// not visible until collected.
+    pub(in crate::engine::rows) fn file_kept(
+        &self,
+        (id, at): (RowId, Timestamp),
+        replaced: std::result::Result<Lsn, Vec<u8>>,
+        unchanged: u64,
+        deleted: bool,
+    ) {
+        self.zones.superseded(id, true);
+        let mut dead = vec![match replaced {
+            Ok(appended) => Dead::Older(id, appended, unchanged),
+            Err(own) => Dead::Own(id, own, unchanged),
+        }];
+        if deleted {
+            dead.push(Dead::Deletion(id));
+        }
+        self.add_garbage(at, dead, 0);
+    }
+
+    /// \[DESIGN\] Files the large objects `ids` as garbage of the commit at
+    /// `at`, freed once no snapshot reads before it (RULES.md D1502).
+    pub(in crate::engine::rows) fn file_objects(&self, at: Timestamp, ids: Vec<u64>) {
+        if !ids.is_empty() {
+            self.add_garbage(at, vec![Dead::Objects(ids)], 0);
+        }
+    }
+}

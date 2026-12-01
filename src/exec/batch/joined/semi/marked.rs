@@ -148,7 +148,7 @@ fn read_left(
         let built: Vec<JoinKey> = keys.iter().map(|k| JoinKey { left: k.right, right: k.left, nulls: k.nulls }).collect();
         let layout = stream::layout(&p.input, db).unwrap_or_default();
         if layout.0 == columns {
-            match held_left(&p.input, (db, tx), (p.degree, &told, &layout), (&built, work.grant()))? {
+            match held_left(&p.input, (&db.spread_as(p.spread), tx), (p.degree, &told, &layout), (&built, work.grant()))? {
                 Held::Kept(Left::Held(table)) => return Ok(LeftRead::Held(Box::new(HeldLeft::of_table(*table)))),
                 Held::Kept(Left::Rest(batches)) => return Ok(LeftRead::Rest(batches)),
                 Held::GaveWay => {}
@@ -296,7 +296,7 @@ fn marked(right: Plan, marking: Marking, filters: Vec<Told>, (db, tx): (&Db, TxI
     let (marking, db_for) = (Arc::new(marking), db.clone());
     let each = Arc::clone(&marking);
     let work = move |batches: Batches| each.all(batches, (&db_for, tx));
-    if let Held::Kept(()) = each_morsel(&p.input, (db, tx), (p.degree, &filters, &layout), work)? {
+    if let Held::Kept(()) = each_morsel(&p.input, (&db.spread_as(p.spread), tx), (p.degree, &filters, &layout), work)? {
         return Ok(());
     }
     serial(p.input, &marking, filters, (db, tx))

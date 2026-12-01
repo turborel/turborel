@@ -107,3 +107,8 @@ mod tests {
         assert!(reads(12) && stale(), "widened all the same, over a version not known");
     }
 }
+
+// Unit tests that a following database's replay widens the zones of the
+// rows it writes (RULES.md R-TEST-1).
+#[cfg(test)]
+mod replayed;

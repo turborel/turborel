@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use super::{Batches, Conjunct, Rows, VettedBatches, unvetted};
+use super::{Batches, Conjunct, RowId, Rows, VettedBatches, unvetted};
 
 /// \[DESIGN\] A scan of a table split into morsels (`TableStorage::split`).
 /// It holds what the scan holds, its reader and the table's parts as they
@@ -58,6 +58,29 @@ pub trait Split: Send + Sync {
         let _ = more;
         None
     }
+
+    /// \[DESIGN\] (RULES.md D1508) Where its morsels are cut, which any
+    /// member of a replica group can cut its own copy of the table or index
+    /// at to read the same rows morsel by morsel (`TableStorage::split_at`,
+    /// `Index::ranges_at`). None, the default, if its cuts mean nothing
+    /// elsewhere.
+    fn cuts(&self) -> Option<Cuts> {
+        None
+    }
+}
+
+/// \[DESIGN\] (RULES.md D1508) Where a split's morsels are cut, the same
+/// on every member of a replica group. A table's are row ids, which the
+/// log gives every member alike. Morsel n reads the ids from cut n - 1, or
+/// 0, up to cut n, not including it, the last to the end. An index's are
+/// its entries' keys as its tree holds them. Morsel n reads the keys above
+/// cut n - 1 up to cut n, including it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Cuts {
+    /// The first row id of each morsel after the first.
+    Rows(Vec<RowId>),
+    /// The last key of each morsel but the last, encoded.
+    Keys(Vec<Vec<u8>>),
 }
 
 /// \[DESIGN\] (RULES.md D1520) What `TableStorage::split_versions` gives by

@@ -120,7 +120,7 @@ pub(super) enum Past {
 
 /// A row's newest version, and, if it is one made of its frozen values,
 /// the pages of its values out of line; else where the tree's descent found it (`RowTable::newest_or_frozen`).
-type Found = (Vec<u8>, std::result::Result<Descended, Vec<PageId>>);
+pub(in crate::engine::rows) type Found = (Vec<u8>, std::result::Result<Descended, Vec<PageId>>);
 
 /// Who reads.
 #[derive(Debug, Clone, Copy)]

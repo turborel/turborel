@@ -8,12 +8,20 @@ use std::collections::BTreeSet;
 use std::mem;
 use std::sync::atomic::Ordering;
 
-use super::{Committing, Joined, Timestamp, Transactions, Txn, UndoFailure};
+use super::durable::Committing;
+use super::{Joined, Timestamp, Transactions, Txn, UndoFailure};
 use crate::catalog::QualifiedName;
 use crate::db::State;
 use crate::error::{Code, Result, SqlError, SqlState};
+use crate::log::Lsn;
 use crate::memory::Undoing;
 use crate::sync::lock_builtin;
+
+/// A commit under way, its record's position if it wrote one, and the
+/// time it took (`State::commit_appended`).
+type Appended<'a> = (Committing<'a>, (Option<Lsn>, i64));
+/// A commit refused, and the commit timestamp it took, 0 for none.
+type Refused = (SqlError, Timestamp);
 
 impl State {
     /// [X3.135-1986 §8.2 GR1, GR3] Terminates the transaction and commits
@@ -64,15 +72,7 @@ impl State {
         let gate = self.tx.gate.enter();
         // This is under the gate. So an index published shut is either seen
         // here, or published after this commit, which it then counts.
-        let validated = tx.check_committable().and_then(|()| self.validate_participants(tx, &joined)).and_then(|mut committing| {
-            let now = self.clock.now();
-            // Its record's wall time never goes back (`Clock::commit_wall`).
-            let lsn = tx.append_commit(committing.at, self.tx.clock.commit_wall(now))?;
-            if lsn.is_some() {
-                committing.syncs();
-            }
-            Ok((committing, (lsn, now)))
-        });
+        let validated = tx.check_committable().map_err(|e| (e, 0)).and_then(|()| self.commit_appended(tx, &joined));
         match validated {
             Ok((committing, (lsn, now))) => {
                 // Phase 2 uses storages already found, so it cannot fail part
@@ -88,6 +88,10 @@ impl State {
                 // The commit has reached every engine. It has ended, and is
                 // durable once its record is synced.
                 drop(committing);
+                // [DESIGN] RULES.md D1501. A commit that wrote no commit
+                // record names its timestamp in an abort record, if a
+                // following database may wait on it.
+                tx.cover_unrecorded(at);
                 // [DESIGN] RULES.md D441. Its locks go before the sync, so
                 // the next writer of its rows goes on at once.
                 tx.release();
@@ -103,9 +107,13 @@ impl State {
                 self.collect_ended(tx, &joined);
                 durable.and(published)
             }
-            Err(e) => {
+            Err((e, abandoned)) => {
                 drop(gate);
-                tx.state()?.joined = joined;
+                {
+                    let mut st = tx.state()?;
+                    st.joined = joined;
+                    st.abandoned = abandoned;
+                }
                 self.rollback(tx)?;
                 // The transaction was rolled back, so a conflict is a
                 // serialization failure [ISO/IEC 9075:1992 §22.1].
@@ -138,7 +146,7 @@ impl State {
     /// # Errors
     ///
     /// SQLCODE -922 if its sync, or one before, failed, so it is in doubt.
-    fn durable(&self, tx: &Txn, lsn: Option<crate::log::Lsn>, at: Timestamp) -> Result<()> {
+    fn durable(&self, tx: &Txn, lsn: Option<Lsn>, at: Timestamp) -> Result<()> {
         if let Some(lsn) = lsn {
             // Marked durable by its group's sync (`txn/group.rs`).
             tx.sync_commit(lsn, at)?;
@@ -146,11 +154,34 @@ impl State {
         self.tx.wait_durable(at)
     }
 
-    /// Phase 1. Takes the commit timestamp, and asks every participant in
-    /// `joined` to validate at it. Nothing has committed if this fails.
-    fn validate_participants(&self, tx: &Txn, joined: &[Joined]) -> Result<Committing<'_>> {
-        let committing = self.tx.commit_timestamp();
+    /// `commit_publishing`'s first phase. It takes the commit timestamp,
+    /// has every participant validate at it, and appends the commit record.
+    /// It answers the commit under way, its record's position if it wrote
+    /// one, and the time it took. A refusal keeps the timestamp taken, which
+    /// ends as the commit under way goes, before the rollback's abort record
+    /// names it (RULES.md D1501).
+    fn commit_appended(&self, tx: &Txn, joined: &[Joined]) -> std::result::Result<Appended<'_>, Refused> {
+        let mut committing = self.tx.commit_timestamp();
         let at = committing.at;
+        let appended = Self::validate_participants(tx, joined, at).and_then(|()| {
+            let now = self.clock.now();
+            // Its record's wall time never goes back (`Clock::commit_wall`).
+            tx.append_commit(at, self.tx.clock.commit_wall(now)).map(|lsn| (lsn, now))
+        });
+        match appended {
+            Ok((lsn, now)) => {
+                if lsn.is_some() {
+                    committing.syncs();
+                }
+                Ok((committing, (lsn, now)))
+            }
+            Err(e) => Err((e, at)),
+        }
+    }
+
+    /// Phase 1. Asks every participant in `joined` to validate at the
+    /// commit timestamp `at`. Nothing has committed if this fails.
+    fn validate_participants(tx: &Txn, joined: &[Joined], at: Timestamp) -> Result<()> {
         for Joined { table, storage } in joined {
             if let Err(e) = storage.validate(tx.id, at) {
                 // [DESIGN] RULES.md D441. The refusal rests on commits
@@ -170,7 +201,7 @@ impl State {
                 ));
             }
         }
-        Ok(committing)
+        Ok(())
     }
 
     /// [X3.135-1986 §8.9 GR1, GR3] Cancels every change and terminates the transaction.

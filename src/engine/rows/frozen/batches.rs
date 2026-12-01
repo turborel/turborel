@@ -27,6 +27,12 @@
 //! the tree's rows read last. A freeze meanwhile may take out an entry of
 //! a row frozen before (`freeze.rs`), whose group's row is the same, so
 //! each row is read once, of the one or the other.
+//!
+//! A morsel of a split cut where another member cut its own (RULES.md
+//! D1508) is clipped to its row ids. A group that straddles them has its
+//! row ids read as it is taken up, and only its rows of the morsel's ids
+//! are given, as the rows the tree shadows are left out. Its tree's
+//! entries outside them are left to the morsels they are of.
 
 use std::collections::VecDeque;
 use std::ops::Bound;
@@ -102,6 +108,10 @@ pub(in crate::engine::rows) struct Batched {
     /// batch (`batches/vetted.rs`). Nothing is noted of a batch of the
     /// tree's rows, which it judges nothing of.
     vetted: Option<Vetted>,
+    /// \[DESIGN\] (RULES.md D1508) The row ids it is clipped to, if any,
+    /// and whether the group being read straddles them.
+    clip: Option<(RowId, Option<RowId>)>,
+    straddles: bool,
 }
 
 impl Batched {
@@ -135,6 +145,8 @@ impl Batched {
             prepared: Prepared::default(),
             ramp: Ramp::default(),
             vetted: None,
+            clip: None,
+            straddles: false,
         }
     }
 
@@ -151,6 +163,13 @@ impl Batched {
     ) -> Batched {
         let delta = Some(RowTable::ranged(&table, zones));
         Batched { delta, ramp: Ramp::whole(), ..Batched::new(table, (reader, directory), columns, condition) }
+    }
+
+    /// As it is, only its rows of ids in `range` given, from its first up
+    /// to, not including, its end if it has one (RULES.md D1508). Its
+    /// groups may straddle the range.
+    pub(in crate::engine::rows) fn clipped(self, range: (RowId, Option<RowId>)) -> Batched {
+        Batched { clip: Some(range), ..self }
     }
 
     /// As it is, with `late`, those of its columns asked for late, given so
@@ -181,6 +200,7 @@ impl Batched {
             self.next_group = self.next_group.saturating_add(1);
             return Ok(true);
         }
+        self.straddles = self.clip.is_some_and(|(first, end)| entry.summary.first < first || end.is_some_and(|e| entry.summary.last >= e));
         let shadowed = self.entries_in(&entry)?;
         // Its header read for the columns read and those the condition
         // reads (RULES.md D1173).
@@ -188,8 +208,9 @@ impl Batched {
         wanted.extend_from_slice(&self.columns);
         let group = self.table.group_of(&entry, Some(&wanted))?;
         let pages = self.table.pages_for(&group)?;
-        // Its row ids read only to tell the rows the tree shadows.
-        let ids = if shadowed.is_empty() { Vec::new() } else { group.row_ids(&pages)? };
+        // Its row ids read only to tell the rows the tree shadows, or those
+        // outside the ids it is clipped to.
+        let ids = if shadowed.is_empty() && !self.straddles { Vec::new() } else { group.row_ids(&pages)? };
         let vector = u32::try_from(VECTOR_ROWS).unwrap_or(u32::MAX);
         let (candidates, order) = read_ordered(&group, &pages, self.condition.as_ref())?;
         self.judgment.order_by(&order);
@@ -239,6 +260,9 @@ impl Batched {
                 let (k, newest) = entry?;
                 let id = row_id(&k)?;
                 shadowed.push(id);
+                if !self.clip.is_none_or(|range| crate::engine::rows::split::inside(id, range)) {
+                    continue;
+                }
                 if let Some(record) = self.delta_record((id, newest))? {
                     self.entries.push((id, record));
                 }
@@ -249,15 +273,20 @@ impl Batched {
     }
 
     /// The positions from `from` to `to` of the group being read whose rows
-    /// the tree has no entry for. None if it has an entry for none of the
-    /// group's, so every position is given and no list is made of them.
+    /// the tree has no entry for, of the ids it is clipped to if it is.
+    /// None if it has an entry for none of the group's and the group lies
+    /// within those ids, so every position is given and no list is made of
+    /// them.
     fn unshadowed(&self, (from, to): (u32, u32)) -> Option<Vec<u32>> {
         let Some((_, ids, shadowed)) = &self.group else { return Some(Vec::new()) };
-        if shadowed.is_empty() {
+        if shadowed.is_empty() && !self.straddles {
             return None;
         }
+        let clip = self.clip.filter(|_| self.straddles);
+        let given =
+            |id: RowId| shadowed.binary_search(&id).is_err() && clip.is_none_or(|range| crate::engine::rows::split::inside(id, range));
         let at = |p: u32| usize::try_from(p).ok().and_then(|p| ids.get(p)).copied();
-        Some((from..to).filter(|&p| at(p).is_some_and(|id| shadowed.binary_search(&id).is_err())).collect())
+        Some((from..to).filter(|&p| at(p).is_some_and(given)).collect())
     }
 
     /// A batch of the rows of the tree's entries left to give, if any, each

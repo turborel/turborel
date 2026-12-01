@@ -245,6 +245,10 @@ The planner runs a part on several threads only if its tables hold at
 least EXECUTOR.PARALLEL_MIN_ROWS rows. So a query of a few rows, as one
 by a key, stays on its own thread.
 
+On a member of a replica group, a part may run some of its morsels on
+the other members too, as EXECUTOR.SPREAD_MEMBERS asks
+([Spreading Queries](13-spreading.md)).
+
 A grouping or DISTINCT may make so many groups, as the optimizer
 estimates them, that each morsel holds nearly as many groups as rows.
 Such a grouping runs on several threads only when enough threads share

@@ -162,8 +162,7 @@ pub use xml::{IDENTIFIER_TO_XMLNAME, IDENTIFIER_TO_XMLNAME_FULLY, XMLNAME_TO_IDE
 pub trait ScalarFunction: Send + Sync {
     /// The name a call uses.
     fn name(&self) -> &str;
-    /// \[DESIGN\] Itself as it declares settings and is told them
-    /// (`Configurable`, RULES.md D36), if it has any. None by default.
+    /// \[DESIGN\] Itself as it declares settings and is told them (`Configurable`, RULES.md D36), if it has any. None by default.
     fn configurable(&self) -> Option<&dyn crate::settings::Configurable> {
         None
     }
@@ -173,10 +172,14 @@ pub trait ScalarFunction: Send + Sync {
     ///
     /// The arguments are not ones the function accepts, and the statement is refused.
     fn return_type(&self, args: &[DataType]) -> Result<DataType>;
-    /// \[DESIGN\] (RULES.md D1448) The function a call of arguments of the
-    /// accepted types `args` runs instead, bound to its result's declared
-    /// type, as UPPER and LOWER are; the same one of the same types.
+    /// \[DESIGN\] (RULES.md D1448) The function a call of arguments of the accepted types `args` runs instead, bound to its result's
+    /// declared type, as UPPER and LOWER are; the same one of the same types.
     fn typed(&self, _args: &[DataType]) -> Option<ScalarRef> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1509) Of a function `typed` gave, the argument types it was given, so another member of a replica group asks
+    /// the function of its name in its own registry for the same one. None by default, as of a function `typed` did not give.
+    fn typed_by(&self) -> Option<Vec<DataType>> {
         None
     }
     /// Called once per row. Arguments may be null.
@@ -538,8 +541,7 @@ pub trait ScalarFunction: Send + Sync {
 pub trait AggregateFunction: Send + Sync {
     /// The name a call uses.
     fn name(&self) -> &str;
-    /// \[DESIGN\] Itself as it declares settings and is told them
-    /// (`Configurable`, RULES.md D36), if it has any. None by default.
+    /// \[DESIGN\] Itself as it declares settings and is told them (`Configurable`, RULES.md D36), if it has any. None by default.
     fn configurable(&self) -> Option<&dyn crate::settings::Configurable> {
         None
     }

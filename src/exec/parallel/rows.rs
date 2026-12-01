@@ -50,6 +50,10 @@ pub(super) fn morsel_rows(pipeline: &Arc<Pipeline>, n: usize, runner: Runner) ->
     if let Some((pass, m)) = super::passes::passed(pipeline, n)? {
         return morsel_rows(&pass, m, runner);
     }
+    // [EXTENSION] A morsel a member read gives the rows it gave (RULES.md D1514).
+    if let Some(rows) = pipeline.landed(n)? {
+        return Ok(Box::new(rows.into_iter().map(Ok)));
+    }
     let mut at = n;
     for (branch, of) in pipeline.branches.iter().enumerate() {
         let morsels = of.split.morsels();

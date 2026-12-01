@@ -224,6 +224,12 @@ pool, and a full-text index's adds beside writers are written a batch at
 a time in pieces on it, so they too build the same index at any degree
 (D1568).
 
+On a member of a replica group a part may spread past its own node,
+some of its morsels read on other members at the statement's snapshot,
+their rows taken here as a morsel's own, so whoever reads the pipeline
+reads them unchanged (D1511, D1514). A morsel a member does not give
+back whole is read here (D1519).
+
 Graph algorithms and path searches cut their work into morsels too.
 They run them on threads of their own, scoped to the statement and
 numbered by EXECUTOR.GRAPH_THREADS, not on the pool, and put results

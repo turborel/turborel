@@ -23,6 +23,8 @@ use crate::common::make_vr;
 
 /// The seeds run. They are bounded, as each replica's database is a real one.
 const SEEDS: Range<u64> = 0..40;
+/// The seeds of the plan spreading reads over the members.
+const SPREAD_SEEDS: Range<u64> = 0..20;
 
 /// A run with no fault at all, long enough never to end in a test.
 pub(crate) fn calm_plan() -> Plan {
@@ -42,7 +44,7 @@ pub(crate) fn calm_plan() -> Plan {
         disk_full: 0,
         full_moments: 1,
     };
-    Plan { replicas: 3, spares: 0, faulty: 0, calm: 1_u64 << 40, append: 0, tick_moments: 5, retain_bytes: u64::MAX, faults }
+    Plan { replicas: 3, spares: 0, faulty: 0, calm: 1_u64 << 40, append: 0, tick_moments: 5, retain_bytes: u64::MAX, faults, spread: 0 }
 }
 
 /// Verifies: [DESIGN] RULES.md D57 [VRR §4.1] [VRR §4.2]. Groups of three
@@ -79,6 +81,31 @@ fn backups_hold_what_the_primary_holds() {
     let (lost, transferred, read) =
         (met(|r| r.replication.journals_lost > 0), met(|r| r.replication.transfers > 0), met(|r| r.backup_reads > 0));
     assert!(lost > 0 && transferred > 0 && read > 0, "journals lost, transfers and backup reads hardly met: {lost} {transferred} {read}");
+}
+
+/// Verifies: [EXTENSION] RULES.md D1511, D1512, D1514, D1519; R-TEST-11.
+/// Through the faults of real databases, a reader on the primary reads
+/// spread over the members beside the writers, and its rows are those it
+/// reads alone in the same snapshot. Members asked are behind, cut off,
+/// declining, failing a morsel or lost midway, and the group's databases
+/// still converge. A run is made again from its seed.
+#[test]
+fn spread_reads_answer_as_reads_alone_through_faults() {
+    let make: Make = Arc::new(make_vr);
+    let mut reports: Vec<DatabaseReport> = Vec::new();
+    let mut failures = Vec::new();
+    for seed in SPREAD_SEEDS {
+        match simulate_databases(seed, &plans::spreading(), &make) {
+            Ok(report) => reports.push(report),
+            Err(why) => failures.push(why),
+        }
+    }
+    assert!(failures.is_empty(), "{} seeds failed:\n{}", failures.len(), failures.join("\n"));
+    let sum = |f: fn(&DatabaseReport) -> u64| reports.iter().map(f).sum::<u64>();
+    let (reads, links) = (sum(|r| r.spread_reads), sum(|r| r.spread_links));
+    let faults: Vec<u64> = (0..4).map(|k| reports.iter().map(|r| r.spread_faults[k]).sum()).collect();
+    assert!(reads > 0 && links > 0 && faults.iter().all(|&f| f > 0), "spread reads {reads}, links {links}, faults {faults:?}");
+    assert_eq!(simulate_databases(3, &plans::spreading(), &make).unwrap(), reports[3], "the run of seed 3 made again");
 }
 
 /// Verifies: [DESIGN] RULES.md D57, R-TEST-5. A run of real databases is

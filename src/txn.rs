@@ -84,6 +84,7 @@ mod lobs;
 mod locks;
 mod logging;
 mod marks;
+mod modes;
 mod owed;
 mod pending;
 mod reading;
@@ -99,14 +100,14 @@ pub(crate) use begin::Origin;
 pub use capabilities::{Concurrency, Persistence, Policy, TxCapabilities, Undo};
 use clock::Clock;
 pub(crate) use collect::remove_entries;
-pub(crate) use durable::Committing;
-pub(crate) use followed::{Followed, FollowedRecords, Following};
+pub(crate) use followed::{Covered, Ended, Followed, FollowedRecords, Following};
 pub(crate) use kept::Sharing;
 pub use locks::Damage;
 pub(crate) use locks::TableLock;
 use locks::WaitsFor;
 pub(crate) use logging::Held;
 pub(crate) use marks::Mark;
+pub use modes::{LockMode, LockWait, SessionEnd};
 use pending::{First, LogPos, Pending};
 pub use reading::{ReadMode, Reading};
 use stop::Stops;
@@ -137,48 +138,6 @@ pub type TxId = u64;
 pub const NO_TRANSACTION: TxId = 0;
 /// The id of the first transaction the coordinator starts.
 const FIRST_TRANSACTION: TxId = 1;
-
-/// What happens to an open transaction when its session ends. The choice is
-/// implementor-defined [X3.135-1986 §7.1 GR2].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SessionEnd {
-    /// Commit the open transaction.
-    Commit,
-    /// Roll the open transaction back.
-    Rollback,
-}
-
-/// Whether a transaction that finds a table locked against it waits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum LockWait {
-    /// The statement is refused at once (SQLCODE -911). Safe for a program
-    /// that drives several sessions from one thread, where a wait could
-    /// never end.
-    #[default]
-    NoWait,
-    /// The statement waits until the holder ends its transaction. A wait
-    /// that would deadlock is refused at once (SQLCODE -911). This is for
-    /// sessions on threads of their own, as a server runs them.
-    Wait,
-}
-
-/// The coordinator's table locks, weakest first. A held lock is only ever
-/// strengthened.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum LockMode {
-    /// Held by readers of a table whose engine leaves isolation to the
-    /// coordinator, and by writers of a table whose engine isolates
-    /// transactions itself. Any number of transactions may hold it together.
-    Shared,
-    /// \[DESIGN\] Held by a read that intends to write what it reads. A
-    /// searched UPDATE or DELETE takes it on its table, and so does an
-    /// updatable cursor. One transaction may hold it, beside any number
-    /// holding shared locks. So two such reads of a table take turns
-    /// instead of deadlocking when each goes on to write.
-    Update,
-    /// Held by one writer, alone.
-    Exclusive,
-}
 
 /// A transaction's own bookkeeping, which only its session touches.
 #[derive(Default)]
@@ -221,6 +180,9 @@ pub(crate) struct TxState {
     /// be undone. Committing would then commit what was left of it
     /// (RULES.md D19).
     doomed: Option<&'static str>,
+    /// The commit timestamp it took and committed nothing at, 0 for none.
+    /// Its abort record names it (RULES.md D1501).
+    abandoned: Timestamp,
     /// The state of the first unrecoverable error a statement of it failed
     /// with, such as a refused conflict (RULES.md D1415). Its session's end
     /// then rolls it back.
@@ -577,6 +539,7 @@ impl Txn {
     pub(crate) fn renew_snapshot(&self, fresh: impl FnOnce() -> bool) -> Result<()> {
         if self.reading == Reading::Statement && self.open.load(Ordering::Acquire) && fresh() {
             self.snapshot.store(self.origin.shared.clock.moved(self.id, self.snapshot()), Ordering::SeqCst);
+            self.stop.reads_at(self.id, self.snapshot());
             self.tell_participants()?;
         }
         Ok(())

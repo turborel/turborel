@@ -179,7 +179,7 @@ impl RowTable {
     /// the row is frozen, a version holding its frozen values to change it
     /// over, with the pages of its values out of line, and its entry still
     /// to be inserted (`rows/frozen.rs`). It is none if neither.
-    pub(super) fn newest_or_frozen(&self, id: RowId) -> Result<Option<Found>> {
+    pub(in crate::engine::rows) fn newest_or_frozen(&self, id: RowId) -> Result<Option<Found>> {
         // Read into the buffer the thread's last write gave back, so an
         // update allocates none for it (RULES.md D874).
         let mut newest = spare();

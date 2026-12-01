@@ -278,7 +278,6 @@ impl SharedTable {
     }
 
     /// The rows it holds.
-    #[cfg(test)]
     pub(in crate::exec) fn rows(&self) -> usize {
         self.right.rows
     }

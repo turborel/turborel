@@ -45,6 +45,7 @@ where
     // morsel judges them whole right after its scans (RULES.md D1063).
     let above: Vec<Told> = told.iter().cloned().map(Told::given_above).collect();
     let Held::Kept(pipeline) = Pipeline::told(plan, (db, tx), &limit, &above)? else { return Ok(Held::GaveWay) };
+    let pipeline = pipeline.spread(plan, (db, tx), degree);
     if pipeline.batched.as_ref().is_none_or(|by| (&by.layout, by.width) != (&layout.0, layout.1)) {
         return Ok(Held::GaveWay);
     }

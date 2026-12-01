@@ -29,8 +29,10 @@ use turborel_replication::{Driver, GroupLogs, PageDifferences, StateTransfer};
 mod actions;
 mod appends;
 mod handing;
+mod reads;
 mod report;
 mod settled;
+mod spreading;
 
 pub use appends::{AppendsReport, simulate_appends};
 pub use report::DatabaseReport;
@@ -85,6 +87,8 @@ struct Kept {
     /// \[EXTENSION\] Whether plug-ins serve the replicas, so a driver's
     /// failure stops its node, and the count of nodes so stopped.
     plugged: (bool, u64),
+    /// \[EXTENSION\] The spreading of reads, if the plan spreads them.
+    spreading: Option<Arc<spreading::Spreading>>,
 }
 
 impl Files {
@@ -124,6 +128,9 @@ impl Host for Files {
         };
         let db = Database::new();
         let holds = open_following(&db, &fs, driver).map_err(|e| format!("replica {}: its database did not open: {e}", index + 1))?;
+        if let Some(spreading) = self.kept().spreading.clone() {
+            db.set_spreader(Some(Arc::new(spreading.of(Arc::downgrade(&self.0), index)))).map_err(|e| e.to_string())?;
+        }
         if self.kept().plugged.0 {
             let (files, stopping) = (self.clone(), db.clone());
             driver.on_halt(Arc::new(move |why| {
@@ -203,6 +210,7 @@ impl Replicas {
     pub fn plugged(seed: u64, plan: &Plan, make: &Make, plug: Option<Arc<Plug>>) -> Result<Replicas, Violation> {
         let files = Files::default();
         files.kept().plugged.0 = plug.is_some();
+        files.kept().spreading = (plan.spread > 0).then(Arc::default);
         let runner = Runner::plugged(seed, *plan, (make, files), plug)?;
         Ok(Replicas { runner, rng: Rng::new(seed.rotate_left(32)), next: 0, report: DatabaseReport::default() })
     }
@@ -228,6 +236,9 @@ impl Replicas {
             self.end_reads(now);
             if self.runner.plan.appending(now) && self.rng.chance(READS) {
                 self.read()?;
+            }
+            if self.runner.plan.appending(now) && self.rng.chance(self.runner.plan.spread) {
+                self.spread_read()?;
             }
             if !self.runner.world().calm() && self.rng.chance(self.runner.plan.faults.reconfigure) {
                 self.reconfigure()?;
@@ -258,51 +269,6 @@ impl Replicas {
             self.report.reconfigured += 1;
         }
         self.runner.world().check()
-    }
-
-    /// A reader begins on a backup's database, at random, if none is on
-    /// it. Its read must be served, and its snapshot is held a while,
-    /// during which the database's following checkpoints wait. A database
-    /// whose replica left the group serves no read.
-    fn read(&mut self) -> Result<(), Violation> {
-        let index = self.rng.index(self.replicas());
-        let (Some(db), Some(driver)) = (self.database(index), self.runner.driver(index)) else { return Ok(()) };
-        if driver.serving().is_some()
-            || self.runner.host.kept().readers.get(index).is_some_and(Option::is_some)
-            || self.runner.world().left(index)
-        {
-            return Ok(());
-        }
-        let session = db.session("APP");
-        match rows(&session, "SELECT COUNT(*) FROM T") {
-            Ok(_) => {
-                self.report.backup_reads += 1;
-                let until = self.runner.world().now() + self.rng.between(1, READ_MOMENTS);
-                let mut kept = self.runner.host.kept();
-                if kept.databases[index].is_some() {
-                    kept.readers[index] = Some((session, until));
-                }
-                Ok(())
-            }
-            // A backup takes no change (SQLCODE -917), but serves reads.
-            Err(Code::TransactionState) => Err(self.runner.world().fail(&format!("replica {}: a backup refused a read", index + 1))),
-            // Before the primary's schema reached it, there is nothing to
-            // read. If it was opened again meanwhile, its sessions begun
-            // before are refused.
-            Err(_) => Ok(()),
-        }
-    }
-
-    /// The readers whose time came end their transactions.
-    fn end_reads(&mut self, now: u64) {
-        let mut kept = self.runner.host.kept();
-        for reader in &mut kept.readers {
-            if reader.as_ref().is_some_and(|(_, until)| *until <= now)
-                && let Some((session, _)) = reader.take()
-            {
-                let _ = session.commit();
-            }
-        }
     }
 
     /// Moves the group on `count` moments.
@@ -553,6 +519,7 @@ impl Replicas {
         self.report.reopened = self.runner.host.kept().opened;
         self.report.interrupted = self.runner.host.kept().interrupted;
         self.report.node_stops = self.runner.host.kept().plugged.1;
+        self.spread_told();
         self.report.replication = self.runner.world().finish()?;
         self.report.replication.plugin_kills = self.runner.plugin_kills();
         Ok(self.report)

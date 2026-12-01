@@ -341,7 +341,7 @@ fn finished_runs(plan: &Plan, (db, tx, degree): (&Db, TxId, usize), told: &[Told
     let (mut grouping, input) = grouping_of(plan, (having, outer), db.functions.seed().clone())?;
     let limit = Limit::of(db);
     let Held::Kept(pipeline) = Pipeline::told(input, (db, tx), &limit, told)? else { return Ok(Held::GaveWay) };
-    let pipeline = pipeline.measuring(&grouping_texts(&grouping.spec.groups, &grouping.spec.aggs));
+    let pipeline = pipeline.measuring(&grouping_texts(&grouping.spec.groups, &grouping.spec.aggs)).spread(input, (db, tx), degree);
     grouping.read = pipeline.batched.as_ref().and_then(|by| read_of(&grouping, by));
     if let Some(read) = &grouping.read {
         grouping.seed = grouping.seed.unpadded(&read.unpadded);

@@ -32,6 +32,9 @@ its command-line client.
   execution within one memory budget, spilling to disk past it, with
   [EXPLAIN ANALYZE](doc/sql/statements/explain.md#explain-analyze) showing
   what each operator did.
+- Queries whose parallel parts [spread](doc/operator/13-spreading.md)
+  over the members of a replica group, a part lost with its member read
+  again here.
 - Indexes by B-link trees and hash tables, over expressions too,
   R-trees over coordinates and geometries, and indexes of words, JSON
   and XML documents, vectors and graphs, each built on many threads.
