@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use super::*;
 use crate::engine::spread::{Piece, Spread};
 use crate::error::SqlError;
-use crate::sync::read;
+use crate::sync::{lock, read};
 
 /// A spread of four threads that runs each pass's pieces last first, and
 /// counts the pieces it ran.
@@ -21,7 +21,10 @@ impl Spread for Backwards {
         4
     }
     fn each(&self, count: usize, work: Piece) -> Result<()> {
-        *self.ran.lock().unwrap() += count;
+        {
+            let mut ran = lock(&self.ran)?;
+            *ran = ran.saturating_add(count);
+        }
         (0..count).rev().try_for_each(|n| work(n))
     }
 }
@@ -67,15 +70,18 @@ fn kmeans_gives_the_same_centres_at_any_degree() {
 /// order whatever order the pieces run in. No point gives no piece.
 #[test]
 fn a_pass_is_cut_by_its_points_and_gathered_in_point_order() {
-    let dims = 2;
-    let n = kmeans::PIECE_DISTANCES / 4 * 3 + 1;
+    // Pieces of 4,096 points, as a point measures 4 distances, and one
+    // point past three of them.
+    const POINTS: usize = 3 * 4_096 + 1;
+    assert_eq!(kmeans::PIECE_DISTANCES, 16_384);
+    let (dims, n) = (2, POINTS);
     let flat: Arc<Vec<f32>> = Arc::new((0..n).flat_map(|i| [f32::from(u16::try_from(i % 60_000).unwrap()), 1.0]).collect());
     let backwards = Backwards::default();
     let got = kmeans::per_point(&backwards, (&flat, dims), 4, |v| v[0]).unwrap();
     assert_eq!(got, flat.chunks_exact(dims).map(|v| v[0]).collect::<Vec<_>>());
     assert_eq!(*backwards.ran.lock().unwrap(), 4, "3 pieces and one of a single point");
     let none = Backwards::default();
-    assert!(kmeans::per_point(&none, (&Arc::new(Vec::new()), dims), 4, |v| v[0]).unwrap().is_empty());
+    assert_eq!(kmeans::per_point(&none, (&Arc::new(Vec::new()), dims), 4, |v| v[0]).unwrap(), Vec::<f32>::new());
     assert_eq!(*none.ran.lock().unwrap(), 0);
 }
 
@@ -84,7 +90,7 @@ fn a_pass_is_cut_by_its_points_and_gathered_in_point_order() {
 fn loaded(flat: &[f32], dims: usize, quantizer: Option<Arc<dyn Quantizer>>, spread: &dyn Spread) -> Result<Ivf> {
     let budget = MemoryBudget::new(usize::MAX);
     let (pool, file) = pages(&budget);
-    let ivf = Ivf::create(pool, file, &config(dims), (euclidean(), quantizer), &budget).unwrap();
+    let ivf = Ivf::create(pool, file, &config(dims), (euclidean(), quantizer), &budget)?;
     let mut entries = flat.chunks_exact(dims).enumerate().map(|(i, v)| Ok((v.to_vec(), row(i))));
     ivf.load(&mut entries, spread)?;
     Ok(ivf)
