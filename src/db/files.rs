@@ -389,12 +389,7 @@ impl Database {
         let imaging = std::time::Instant::now();
         running::begun((fs, dir), (&*catalog, self.snapshot()?.compact_after()), (opened, &image))?;
         let opened = opened.timed(catalog_read, imaging.elapsed());
-        self.set_log(log)?;
-        // [DESIGN] RULES.md D1584. What recovery mended of an index was
-        // made before the log was set, so it is logged whole.
-        if matches!((opened, mode), (Opened::Recovered(_), Mode::Serve)) {
-            self.snapshot()?.link_indexes(true)?;
-        }
+        self.set_log_opened(log, matches!((opened, mode), (Opened::Recovered(_), Mode::Serve)))?;
         self.attach_files(place.files(catalog))?;
         self.opened(&started, mode)?;
         self.follow_if(mode, (image.through, image.start), &image.covered)?;

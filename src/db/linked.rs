@@ -171,6 +171,22 @@ impl State {
 }
 
 impl Database {
+    /// Sets `log` as the log of a database opened from its files. Of one
+    /// `recovered` to serve, each index whose structure is logged is
+    /// logged whole (RULES.md D1584), as what recovery mended of it was
+    /// made before its log was set.
+    ///
+    /// # Errors
+    ///
+    /// As `set_log` and `link_indexes`.
+    pub(super) fn set_log_opened(&self, log: Arc<dyn Log>, recovered: bool) -> Result<()> {
+        self.set_log(log)?;
+        if recovered {
+            self.snapshot()?.link_indexes(true)?;
+        }
+        Ok(())
+    }
+
     /// Has index `name` apply the deltas `deltas`, numbered from `first`,
     /// as the log replays them at `at`. An index that loses the stream, as
     /// a change of a part it never held, is told of as a warning and built
