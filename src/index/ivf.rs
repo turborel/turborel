@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use self::options::options_of;
 use super::vector::{Ask, Engine, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain, serves};
-use super::{Index, IndexMethod, NearestQuery, NearestSupport};
+use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
@@ -163,9 +163,16 @@ impl Engine for IvfEngine {
         self.ivf.rows(vector)
     }
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
-        // Its load is cut into no pieces yet (RULES.md D1569).
-        let _ = spread;
-        self.ivf.load(entries)
+        self.ivf.load(entries, spread)
+    }
+    // A whole load trains on every entry before it writes any, and its
+    // distances are measured on the fill's workers (RULES.md D1569).
+    // Beside writers it inserts one by one, untrained.
+    fn spreads(&self, kind: LoadKind) -> bool {
+        match kind {
+            LoadKind::Whole => true,
+            LoadKind::BesideWriters => false,
+        }
     }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         self.ivf.entries()
