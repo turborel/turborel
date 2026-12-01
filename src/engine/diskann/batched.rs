@@ -115,7 +115,7 @@ fn piece_of<T>(items: &[T], piece: usize) -> &[T] {
 fn searched(points: &Arc<Points>, batch: &Arc<Vec<u32>>, ask: (u32, Bound, usize), spread: &dyn Spread) -> Result<Vec<(u32, Vec<u32>)>> {
     let pieces = batch.len().div_ceil(PIECE);
     let (points, batch) = (Arc::clone(points), Arc::clone(batch));
-    let made = gather(spread, pieces, move |piece| search_piece(&points, piece_of(&batch, piece), ask))?;
+    let made = gather(spread, pieces, move |piece| search_piece(&points, piece_of(batch.as_slice(), piece), ask))?;
     Ok(made.into_iter().flatten().collect())
 }
 
@@ -166,7 +166,8 @@ pub(super) fn back_edges_of(chosen: &[(u32, Vec<u32>)]) -> Vec<(u32, Vec<u32>)> 
 fn linked(points: &Arc<Points>, groups: &Arc<Vec<(u32, Vec<u32>)>>, bound: Bound, spread: &dyn Spread) -> Result<()> {
     let pieces = groups.len().div_ceil(PIECE);
     let (points, groups) = (Arc::clone(points), Arc::clone(groups));
-    let work: Piece = Arc::new(move |piece| piece_of(&groups, piece).iter().try_for_each(|(j, xs)| back_edges(&points, *j, xs, bound)));
+    let work: Piece =
+        Arc::new(move |piece| piece_of(groups.as_slice(), piece).iter().try_for_each(|(j, xs)| back_edges(&points, *j, xs, bound)));
     spread.each(pieces, work)
 }
 

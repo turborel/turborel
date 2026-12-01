@@ -262,7 +262,7 @@ impl DiskAnn {
         };
         let vectors = Arc::new(vectors);
         let (graph, medoid) = vamana::build((Arc::clone(&vectors), self.inner.shape.dims), build, &self.inner.plugins.metric, spread)?;
-        self.write_graph(loaded, &vectors, Some(&graph))?;
+        self.write_graph(loaded, &vectors, Some(&*graph))?;
         Ok(medoid)
     }
 
