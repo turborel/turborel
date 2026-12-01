@@ -55,11 +55,18 @@ pub(crate) struct Extra<'a> {
     /// every member's, before the tables are made, each a name and a
     /// number.
     pub(crate) members: &'a [(&'a str, i128)],
+    /// The weights the primary's database takes so, each a name and a
+    /// number not exact.
+    pub(crate) weights: &'a [(&'a str, f64)],
     /// The statements each reading session runs before its queries.
     pub(crate) sessions: &'a [&'a str],
     /// The index whose stamps, its graph's sequence and fingerprint, every
     /// member must hold alike before the queries are asked.
     pub(crate) stamped: Option<&'a str>,
+    /// Whether the members' stamps may differ from the primary's, as a
+    /// graph each copy links on its own may, the members then declining
+    /// their parts.
+    pub(crate) may_differ: bool,
 }
 
 /// Makes `case`'s owner and tables on the primary of `group`, fills them,
@@ -104,17 +111,29 @@ pub(crate) fn compared_with(case: &Case<'_>, extra: &Extra<'_>) -> Group {
     // The primary's settings reach the other members through the log,
     // before the rows and the indexes do.
     group.on_primary(|db: &Database| {
-        extra.members.iter().try_for_each(|(name, value)| db.set_setting(name, &Value::Exact(Decimal::new(*value, 0))).map_err(|e| e.code))
+        extra
+            .members
+            .iter()
+            .try_for_each(|(name, value)| db.set_setting(name, &Value::Exact(Decimal::new(*value, 0))).map_err(|e| e.code))?;
+        extra.weights.iter().try_for_each(|(name, value)| db.set_setting(name, &Value::Approx(*value)).map_err(|e| e.code))
     });
     made(&group, case);
     // Each member takes the index from the log after its rows, so each is
     // waited for until its graph is the primary's.
+    let mut alike = true;
     if let Some(index) = extra.stamped {
         let at_primary = group.nodes[group.primary()].db.index_stamp(index).unwrap();
         assert!(at_primary.1.is_some(), "{}: the primary's graph has a fingerprint", case.name);
         for node in &group.nodes {
-            let alike = eventually(|| node.db.index_stamp(index).ok() == Some(at_primary));
-            assert!(alike, "{}: the members' graphs are alike: {:?} {at_primary:?}", case.name, node.db.index_stamp(index));
+            assert!(eventually(|| node.db.index_stamp(index).is_ok()), "{}: every member holds {index}", case.name);
+            let same = eventually(|| node.db.index_stamp(index).ok() == Some(at_primary));
+            assert!(
+                same || extra.may_differ,
+                "{}: the members' graphs are alike: {:?} {at_primary:?}",
+                case.name,
+                node.db.index_stamp(index)
+            );
+            alike &= same;
         }
     }
     let primary = group.primary();
@@ -130,7 +149,11 @@ pub(crate) fn compared_with(case: &Case<'_>, extra: &Extra<'_>) -> Group {
             assert!(!expected.is_empty(), "{}: {sql} finds rows", case.name);
             let plan = shown(&spread_out, &format!("EXPLAIN {sql}")).unwrap();
             assert!(plan.contains(case.cut) && plan.contains("spread over up to 2 members"), "{}: {sql}:\n{plan}", case.name);
-            assert!(eventually(|| spread(&spread_out, sql)), "{} node {at} spreads {sql}:\n{}", case.name, analyzed(&spread_out, sql));
+            if alike {
+                assert!(eventually(|| spread(&spread_out, sql)), "{} node {at} spreads {sql}:\n{}", case.name, analyzed(&spread_out, sql));
+            } else {
+                assert!(!spread(&spread_out, sql), "{} node {at}: no member of another graph gives a part of {sql}", case.name);
+            }
             assert_eq!(ordered(&spread_out, sql), expected, "{} node {at}: {sql}", case.name);
             drop((alone.rollback(), spread_out.rollback()));
         }

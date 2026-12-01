@@ -15,14 +15,18 @@ const ROWS: u32 = 3_000;
 /// The index whose stamps every member must hold alike.
 const INDEX: &str = "TV";
 
-/// The settings of the cases: each member builds on one thread, and each
-/// session prices a walk at nothing and cuts the candidates a walk gives,
+/// The settings of the cases: each member builds on one thread and prices
+/// a walk at nothing, and each session cuts the candidates a walk gives,
 /// which its parts' degree is of, into morsels of two.
-const EXTRA: Extra<'static> = Extra {
-    members: &[("EXECUTOR.DEGREE", 1)],
-    sessions: &["SET PLANNER.INDEX_DESCENT_COST = 0", "SET EXECUTOR.MORSEL_ROWS = 2"],
-    stamped: Some(INDEX),
-};
+const fn extra(may_differ: bool) -> Extra<'static> {
+    Extra {
+        members: &[("EXECUTOR.DEGREE", 1)],
+        weights: &[("PLANNER.INDEX_DESCENT_COST", 0.0_f64)],
+        sessions: &["SET EXECUTOR.MORSEL_ROWS = 2"],
+        stamped: Some(INDEX),
+        may_differ,
+    }
+}
 
 /// A vector of 8 dimensions of FLOAT32 of row `k`, near one of 12 centres.
 fn dense(k: u32) -> String {
@@ -45,8 +49,9 @@ fn queries() -> Vec<String> {
 /// are compared, on a group named `name`. Then each backup's fingerprint
 /// is made to differ, so each declines the parts the primary asks of it,
 /// and the reads on the primary still give the rows read alone, none of
-/// them given by a member.
-pub(super) fn checked(name: &str, index: &str) {
+/// them given by a member. If `may_differ`, the members' graphs may not be
+/// the primary's to begin with, and then they decline from the first.
+pub(super) fn checked(name: &str, index: &str, may_differ: bool) {
     let filled = (0..ROWS)
         .step_by(250)
         .map(|first| {
@@ -65,7 +70,8 @@ pub(super) fn checked(name: &str, index: &str) {
         queries: &asked,
         cut: "cut by rows after the whole walk of TV",
     };
-    let group = compared_with(&case, &EXTRA);
+    let extra = extra(may_differ);
+    let group = compared_with(&case, &extra);
     let primary = group.primary();
     for (at, node) in group.nodes.iter().enumerate().filter(|(at, _)| *at != primary) {
         node.db.skew_index_fingerprint(INDEX, 1).unwrap();
@@ -73,7 +79,7 @@ pub(super) fn checked(name: &str, index: &str) {
     }
     let db = &group.nodes[primary].db;
     let (alone, spread_out) = (reader(db, "Y", 0), reader(db, "Y", 2));
-    for set in EXTRA.sessions {
+    for set in extra.sessions {
         alone.run(set).unwrap();
         spread_out.run(set).unwrap();
     }

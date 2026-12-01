@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use turborel::db::{Database, Session};
 use turborel::log::MemoryLog;
+use turborel::value::Value;
 
 use super::spread::{Loopback, PARTS, explained};
 use super::{Outcome, agree, plan};
@@ -190,13 +191,11 @@ fn walked(rng: &mut Rng, column: &str, other: &str) -> String {
 }
 
 /// Sessions of user I, alone, in parts on two threads, and spread over
-/// two members. Each prices a graph's walk at nothing, so a read each part
-/// walks whole spreads as the others do (RULES.md D1584).
+/// two members.
 fn sessions(db: &Database) -> [Session; 3] {
     let all = [db.session("I"), db.session("I"), db.session("I")];
     for (n, s) in all.iter().enumerate() {
         exec(s, "SET SQL.FUNCTION_CALLS = 'ON'").unwrap();
-        exec(s, "SET PLANNER.INDEX_DESCENT_COST = 0").unwrap();
         if n > 0 {
             for set in PARTS {
                 exec(s, set).unwrap();
@@ -208,10 +207,12 @@ fn sessions(db: &Database) -> [Session; 3] {
 }
 
 /// The database, its loopback members and its three sessions, alone, in
-/// parts and spread.
+/// parts and spread. The database prices a graph's walk at nothing, so a
+/// read each part walks whole spreads as the others do (RULES.md D1584).
 fn setting() -> (Database, Arc<Loopback>, [Session; 3]) {
     let db = Database::new();
     db.set_log(Arc::new(MemoryLog::new())).unwrap();
+    db.set_setting("PLANNER.INDEX_DESCENT_COST", &Value::Approx(0.0_f64)).unwrap();
     made(&db);
     let loopback = Loopback::set_on(&db);
     let all = sessions(&db);

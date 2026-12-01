@@ -11,5 +11,5 @@
 /// differ decline their parts, and the reads give the same rows.
 #[test]
 fn an_hnsw_index_spreads_its_nearest_reads_cut_by_rows_after_the_whole_walk() {
-    super::walked::checked("spread-hnsw", "CREATE INDEX TV ON T (V) USING hnsw WITH (HNSW.METRIC = EUCLIDEAN, HNSW.EF_SEARCH = 40)");
+    super::walked::checked("spread-hnsw", "CREATE INDEX TV ON T (V) USING hnsw WITH (HNSW.METRIC = EUCLIDEAN, HNSW.EF_SEARCH = 40)", false);
 }
