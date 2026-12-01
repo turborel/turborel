@@ -50,7 +50,7 @@ fn main() {
         filled(&s, table, dims);
         let scan = format!("SELECT COUNT(*) FROM {table} WHERE L2_DISTANCE(V, {}) >= 0", literal(dims, ROWS));
         bench.measure(Case::new(format!("scan, {dims} dims {how}"), "rows read"), || {
-            assert_eq!(one(&s, &scan), Some(Value::Exact(Decimal::new(i128::from(ROWS), 0))));
+            assert_eq!(format!("{:?}", one(&s, &scan)), format!("{:?}", Some(Value::Exact(Decimal::new(i128::from(ROWS), 0)))));
             ROWS
         });
         let exact =
