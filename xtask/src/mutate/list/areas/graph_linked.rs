@@ -21,11 +21,29 @@ const HNSW_GAP: &str = "engine::hnsw::tests::linked::runs_are_applied_once_and_n
 const DISKANN_FOUR: &str = "engine::diskann::tests::linked::a_copy_applying_the_runs_holds_the_graph_of_four_threads";
 /// The DiskANN test of runs applied once and never past a gap.
 const DISKANN_GAP: &str = "engine::diskann::tests::linked::runs_are_applied_once_and_never_past_a_gap";
+/// The DiskANN test of a load, training and consolidation.
+const DISKANN_LOAD: &str = "engine::diskann::tests::linked::a_load_training_and_consolidation_reach_a_copy";
+/// The test of an insert the log refuses.
+const BUDGET: &str = "engine::hnsw::tests::hnsw_memory_comes_from_the_budget";
+/// The test of which list a pruned list finds.
+const PRUNED_FOUND: &str = "engine::hnsw::tests::linked::pruned::a_held_list_is_after_before_or_neither";
+/// The test of a pruned list applied once.
+const PRUNED_ONCE: &str = "engine::hnsw::tests::linked::pruned::a_pruned_list_applies_once_over_the_list_before";
+/// The test of a pruned list refused.
+const PRUNED_REFUSED: &str = "engine::hnsw::tests::linked::pruned::a_pruned_list_not_its_checks_is_refused";
+/// The test of a copy that lost the stream.
+const LOST: &str = "engine::hnsw::tests::linked::pruned::a_copy_that_lost_the_stream_waits_for_a_whole_run";
+/// The test of a follower that lost the stream.
+const UNFOLLOWED: &str = "standby::linked::unfollowed::a_follower_that_lost_the_stream_asks_and_holds_the_graph_again";
+/// The test of asks for whole runs.
+const ASKS: &str = "standby::linked::unfollowed::a_whole_run_is_logged_unless_an_ask_is_answered_or_wrong";
+/// The server's test of when a node asks again.
+const ASKS_AGAIN: &str = "replication::wholes::tests::asks_are_made_again_after_a_primary_changes_and_a_wait";
 /// The test of a run cut into records.
 const PIECES: &str = "db::linked::tests::a_run_is_cut_in_pieces_of_held_bytes";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const GRAPH_LINKED: [Mutation; 9] = [
+pub const GRAPH_LINKED: [Mutation; 18] = [
     Mutation {
         name: "hnsw-added-delta-dropped",
         package: Package::Core,
@@ -101,7 +119,7 @@ pub const GRAPH_LINKED: [Mutation; 9] = [
         package: Package::Core,
         breaks: "a record of an index's links is replayed as nothing",
         file: "src/db/recovery.rs",
-        original: "                self.apply_linked(index, *first, deltas)?;",
+        original: "                self.apply_linked(index, (*first, deltas), lsn)?;",
         replacement: "                let _ = (index, first, deltas);",
         integration: &[FOLLOWERS],
         unit: &[],
@@ -115,5 +133,95 @@ pub const GRAPH_LINKED: [Mutation; 9] = [
         replacement: "        if n > 1 && used > HELD_BYTES {",
         integration: &[],
         unit: &[PIECES],
+    },
+    Mutation {
+        name: "diskann-codebook-flushed-under-lock",
+        package: Package::Core,
+        breaks: "a codebook adopted while a run is applied logs the queue under the lock the apply holds, and waits on itself",
+        file: "src/engine/diskann/codes.rs",
+        original: "        self.write_meta(*alloc)\n",
+        replacement: "        drop(alloc);\n        self.flush()\n",
+        integration: &[],
+        unit: &[DISKANN_LOAD],
+    },
+    Mutation {
+        name: "hnsw-refused-entry-kept",
+        package: Package::Core,
+        breaks: "an insert whose deltas the log refuses keeps its entry counted",
+        file: "src/engine/hnsw/log.rs",
+        original: "            self.uncount(vector, (hash, row))?;",
+        replacement: "            let _ = (vector, hash, row);",
+        integration: &[],
+        unit: &[BUDGET],
+    },
+    Mutation {
+        name: "pruned-over-any-list",
+        package: Package::Core,
+        breaks: "a pruned list is applied over a list of its length that is not the list before",
+        file: "src/engine/hnsw/pruned.rs",
+        original: "    } else if held.len() == len && now == was {",
+        replacement: "    } else if held.len() == len {",
+        integration: &[],
+        unit: &[PRUNED_FOUND, PRUNED_ONCE],
+    },
+    Mutation {
+        name: "pruned-after-applied-again",
+        package: Package::Core,
+        breaks: "a pruned list is applied again over the list after",
+        file: "src/engine/hnsw/pruned.rs",
+        original: "    if now == after {",
+        replacement: "    if now == after && held.is_empty() {",
+        integration: &[],
+        unit: &[PRUNED_FOUND, PRUNED_ONCE],
+    },
+    Mutation {
+        name: "pruned-unchecked",
+        package: Package::Core,
+        breaks: "a pruned list whose list after is not its check is taken",
+        file: "src/engine/hnsw/pruned.rs",
+        original: "        if check(&ids) != after || kept.is_some_and(|k| k > ids.len()) || ids.len() > most {",
+        replacement: "        if kept.is_some_and(|k| k > ids.len()) || ids.len() > most {",
+        integration: &[],
+        unit: &[PRUNED_REFUSED],
+    },
+    Mutation {
+        name: "unfollowed-not-told",
+        package: Package::Core,
+        breaks: "a copy that lost the stream is taken as following it",
+        file: "src/engine/hnsw/linked.rs",
+        original: "        inner.unfollowed.store(!followed, Release);",
+        replacement: "        inner.unfollowed.store(false, Release);",
+        integration: &[UNFOLLOWED],
+        unit: &[LOST],
+    },
+    Mutation {
+        name: "whole-asks-never-merged",
+        package: Package::Core,
+        breaks: "an ask made before the last whole run logs another",
+        file: "src/db/linked/wholes.rs",
+        original: "            if wholes.get(name).is_some_and(|last| *last > at) {",
+        replacement: "            if wholes.get(name).is_some_and(|last| *last > at && at.0 == u64::MAX) {",
+        integration: &[UNFOLLOWED, ASKS],
+        unit: &[],
+    },
+    Mutation {
+        name: "whole-asks-never-wait",
+        package: Package::Server,
+        breaks: "a node asks for a whole run each tick, its wait never kept",
+        file: "server/src/replication/wholes.rs",
+        original: "        if self.next.is_some_and(|next| now < next) {",
+        replacement: "        if self.next.is_none() {",
+        integration: &[],
+        unit: &[ASKS_AGAIN],
+    },
+    Mutation {
+        name: "whole-asks-not-after-a-change",
+        package: Package::Server,
+        breaks: "a node asks no new primary until its wait for the old one is over",
+        file: "server/src/replication/wholes.rs",
+        original: "        if self.asked != Some(primary) {",
+        replacement: "        if self.asked.is_none() {",
+        integration: &[],
+        unit: &[ASKS_AGAIN],
     },
 ];
