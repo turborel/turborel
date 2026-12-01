@@ -75,7 +75,6 @@ pub use storage::{STORAGE_CACHE_BYTES, STORAGE_RETAIN_SECONDS, STORAGE_STORE};
 pub use vector::{
     BUILD_MEMORY_BYTES, VECTOR_APPROX_DEFAULT, VECTOR_APPROX_FALLBACK, VECTOR_BEAM_WIDTH, VECTOR_BUILD_MEMORY_BYTES, VECTOR_SEARCH_LIST,
 };
-use words::word_of;
 pub use words::{isolation_level, lock_wait, lock_wait_word, log_durability, policy_word, session_end, session_end_word};
 
 /// When a change of a setting takes effect.
@@ -512,7 +511,7 @@ impl Settings {
 
     /// The word or name of `key`, empty if it is none.
     pub fn word(&self, key: Key) -> &str {
-        word_of(self.get(key))
+        words::word_of(self.get(key))
     }
 
     /// Whether `key`, a setting of `SWITCHES`, is ON.
@@ -523,7 +522,7 @@ impl Settings {
     /// Whether `key`, a setting of `SWITCHES`, is ON for a session of
     /// `own` values (`effective`).
     pub fn is_on_for(&self, key: Key, own: &Own) -> bool {
-        word_of(self.effective(key, own).0) == ON
+        words::word_of(self.effective(key, own).0) == ON
     }
 
     /// [X3.135-1986 §4.16] The transaction policy.
