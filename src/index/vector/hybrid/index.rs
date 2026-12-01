@@ -76,6 +76,9 @@ impl RowFilter for Rekeyed<'_> {
 /// \[EXTENSION\] An index of the hybrid method.
 pub(crate) struct HybridIndex {
     text: Arc<dyn Index>,
+    /// The text part as the index taking rows alone, made once, so it is
+    /// the same index each time it is asked for (`unlogged_part`).
+    rows: Arc<dyn Index>,
     vector: Arc<dyn Index>,
     projection: Arc<dyn KeyProjection>,
 }
@@ -94,7 +97,9 @@ fn once_each(found: Entries) -> Entries {
 impl HybridIndex {
     /// The index of parts `text` and `vector`.
     pub(super) fn new(text: Box<dyn Index>, vector: Box<dyn Index>) -> HybridIndex {
-        HybridIndex { text: Arc::from(text), vector: Arc::from(vector), projection: Arc::new(Projection) }
+        let text: Arc<dyn Index> = Arc::from(text);
+        let rows = Arc::new(super::text_part::TextPart(Arc::clone(&text)));
+        HybridIndex { text, rows, vector: Arc::from(vector), projection: Arc::new(Projection) }
     }
 
     /// `query` as its part of `query.column` asks it, of that part's one
@@ -307,7 +312,7 @@ impl Index for HybridIndex {
     }
     // Its text part takes the rows replayed, its vector part the log.
     fn unlogged_part(self: Arc<Self>) -> Option<Arc<dyn Index>> {
-        self.vector.logs_structure().then(|| -> Arc<dyn Index> { Arc::new(super::text_part::TextPart(Arc::clone(&self.text))) })
+        self.vector.logs_structure().then(|| Arc::clone(&self.rows))
     }
     #[cfg(feature = "test-hooks")]
     fn scramble_structure(&self) {

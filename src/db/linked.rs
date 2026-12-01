@@ -140,6 +140,14 @@ impl State {
         Ok(Arc::clone(index).unlogged_part())
     }
 
+    /// \[DESIGN\] (RULES.md D1584) What of index `name` a collection takes
+    /// a version's entries from. A database following takes them only from
+    /// what it mends (`mended_part`), as its primary's records take them
+    /// from a structure the log holds. None if there is no such index.
+    pub(crate) fn collected_part(&self, name: &str) -> Option<Arc<dyn Index>> {
+        if self.tx.follows() { self.mended_part(name).ok().flatten() } else { self.index_of(name).ok().map(Arc::clone) }
+    }
+
     /// \[DESIGN\] (RULES.md D1584) Fills from its table's rows the part
     /// taking the rows of each index of `replayed`, those a definition
     /// replayed made, that `whole` chooses.
