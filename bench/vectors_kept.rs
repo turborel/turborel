@@ -1,12 +1,16 @@
-//! What reading vectors costs, kept in a row's fixed part and out of line
-//! (RULES.md D1608). Two tables of 20,000 rows hold vectors of FLOAT32, one
-//! of 64 dimensions, in place, and one of 768, each value out of line. A
-//! scan reads every vector for its distance from a query; an exact nearest
-//! search sorts the rows by it; and an HNSW index of SQ8 codes finds the
-//! nearest by its codes and re-ranks its candidates by the vectors read
-//! from the table. TURBOREL_VECTORS names one table, IN_PLACE or OUT_OF_LINE,
-//! to run it alone. Run with `cargo xtask bench`, on the harness (RULES.md
-//! R-BENCH-1).
+//! What reading vectors costs, kept in a row's fixed part, in the row with
+//! the values of varying length, and out of line (RULES.md D1608). Tables
+//! of 20,000 rows hold vectors of FLOAT32, each in a database of files of
+//! its own, its pages held by the pool. One of 64 dimensions is in place,
+//! on pages of 8 KiB. Two of 768 hold the same rows, on pages of 32 KiB,
+//! where each vector stays in its row, and of 8 KiB, where each goes out of
+//! line, so the two differ by the out of line read alone. A scan reads
+//! every vector for its distance from a query; an exact nearest search
+//! sorts the rows by it; and an HNSW index of SQ8 codes finds the nearest
+//! by its codes and re-ranks its candidates by the vectors read from the
+//! table. TURBOREL_VECTORS names one table, IN_PLACE, IN_ROW or
+//! OUT_OF_LINE, to run it alone. Run with `cargo xtask bench`, on the
+//! harness (RULES.md R-BENCH-1).
 
 #![allow(
     clippy::unwrap_used,
@@ -21,8 +25,11 @@
 
 mod harness;
 
+use std::sync::Arc;
+
 use harness::{Bench, Case};
-use turborel::db::{Database, Session};
+use turborel::db::{Database, OpenOptions, Session};
+use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::hash::xxhash::xxh3_64_words;
 use turborel::value::{Decimal, Value};
 
@@ -32,21 +39,28 @@ const ROWS: u64 = 20_000;
 const PER_INSERT: u64 = 100;
 /// Nearest searches of one run.
 const SEARCHES: u64 = 20;
-/// Each table, its dimensions and how its vectors are kept.
-const TABLES: [(&str, u32, &str); 2] = [("IN_PLACE", 64, "in place"), ("OUT_OF_LINE", 768, "out of line")];
+/// Each table, its dimensions, its database's page bytes and how its
+/// vectors are kept.
+const TABLES: [(&str, u32, i128, &str); 3] =
+    [("IN_PLACE", 64, 8192, "in place"), ("IN_ROW", 768, 32_768, "in row"), ("OUT_OF_LINE", 768, 8192, "out of line")];
+/// The pool's bytes, enough to hold every table.
+const POOL: i128 = 1 << 30;
 /// The variable naming the one table to run.
 const ONLY: &str = "TURBOREL_VECTORS";
 
 fn main() {
     let bench = Bench::new("vectors_kept");
     let only = std::env::var(ONLY).ok();
-    let db = Database::new();
-    db.schema("CREATE SCHEMA AUTHORIZATION V").unwrap();
-    let s = db.session("V");
-    for (table, dims, how) in TABLES {
+    for (table, dims, page, how) in TABLES {
         if only.as_deref().is_some_and(|name| name != table) {
             continue;
         }
+        let db = Database::new();
+        db.set_setting("STORAGE.PAGE_BYTES", &Value::Exact(Decimal::new(page, 0))).unwrap();
+        db.set_setting("STORAGE.POOL_BYTES", &Value::Exact(Decimal::new(POOL, 0))).unwrap();
+        db.open_files(&(Arc::new(OsFileSystem) as Arc<dyn FileSystem>), &bench.path(table), &OpenOptions::default()).unwrap();
+        db.schema("CREATE SCHEMA AUTHORIZATION V").unwrap();
+        let s = db.session("V");
         filled(&s, table, dims);
         let scan = format!("SELECT COUNT(*) FROM {table} WHERE L2_DISTANCE(V, {}) >= 0", literal(dims, ROWS));
         bench.measure(Case::new(format!("scan, {dims} dims {how}"), "rows read"), || {
