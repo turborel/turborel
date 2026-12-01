@@ -32592,6 +32592,26 @@ the driver its commit waits on. A database closed before the server
 serves it has no work begun, and one closed after has its work ended
 by the close. An opener that does no such work does nothing when told.
 
+Every logged change of the definitions holds their turn until its
+commit, on a replica until the group commits it, so the definitions a
+change publishes are never lost to a view change. The turn is safe to
+hold so long as nothing the commit waits on waits for the turn. The
+commit waits on the driver's job `turborel-replica`, the transport's
+tasks and the other members' programs. The job steps the consensus and
+the journal and changes no definition, and the tasks only tell the sink.
+The job `turborel-replica-apply` does take the turn, to promote, replay,
+open again or install, but the database refuses logged changes while it
+follows, and a primary's change waiting for its commit ends with an
+error as the replica stops serving, before the database is deposed. An
+export for a state transfer holds the checkpoint's turn, not this one.
+The default's work begins after `Server::new`, and nothing the program
+does on the default between then and taking connections changes its
+definitions. So the members' programs were the one way round, a member
+not ready because its own server waited behind the commit, and this
+decision closes it. A change that waits for the turn ends as the one
+holding it does, at the commit, the replica's loss of its view, or the
+node's stop.
+
 ## 2. Project layout
 
 ```

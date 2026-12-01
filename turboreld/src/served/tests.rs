@@ -31,12 +31,17 @@ fn own_file(dir: &Path, ports: &[u16]) {
     std::fs::write(dir.join(OWN_CONFIG), text).unwrap();
 }
 
+/// `call` begun on a thread of its own, its answer to be heard.
+fn begun<T: Send + 'static>(call: impl FnOnce() -> T + Send + 'static) -> mpsc::Receiver<T> {
+    let (tell, told) = mpsc::channel();
+    std::thread::spawn(move || drop(tell.send(call())));
+    told
+}
+
 /// What `call` gives, on a thread of its own, within `PATIENCE`; none if it
 /// does not answer by then.
 fn within<T: Send + 'static>(call: impl FnOnce() -> T + Send + 'static) -> Option<T> {
-    let (tell, told) = mpsc::channel();
-    std::thread::spawn(move || drop(tell.send(call())));
-    told.recv_timeout(PATIENCE).ok()
+    begun(call).recv_timeout(PATIENCE).ok()
 }
 
 /// Verifies: [DESIGN] RULES.md D1619, D1551, D57. A replica's database
@@ -45,11 +50,12 @@ fn within<T: Send + 'static>(call: impl FnOnce() -> T + Send + 'static) -> Optio
 /// begins no work on it then, so the definitions stay free for the server
 /// to make its share of it, which would otherwise wait behind the owner
 /// waiting for the group to commit, and the server take no connection.
-/// That work begins once the server says it serves the database, and a
-/// close of the database then returns, though the group never commits
-/// what the work logs. A
-/// regression test of the hang where the owner took the definitions'
-/// turn first (R-TEST-7). It fails without the fix.
+/// That work begins once the server says it serves the database. It then
+/// holds the turn waiting for a commit the group never gives, and a change
+/// begun behind it waits too. A close of the database stops the node, so
+/// both end, and the close returns. A regression test of the hang where
+/// the owner took the definitions' turn first (R-TEST-7). It fails
+/// without the fix.
 #[test]
 fn a_replica_served_begins_its_work_once_the_server_serves_it() {
     let scratch = Scratch::new("turboreld-served-settling");
@@ -74,11 +80,15 @@ fn a_replica_served_begins_its_work_once_the_server_serves_it() {
     let changing = db.clone();
     let changed = within(move || changing.set_setting_default("LOCKS.WAIT", &Value::Char("ON".into())));
     opening.served("SALES", &db);
+    std::thread::sleep(SERVING_POLL.saturating_mul(LOOKS));
+    let behind = db.clone();
+    let waiting = begun(move || behind.set_setting_default("LOCKS.WAIT", &Value::Char("OFF".into())));
     // Closed before anything is asserted, so a work begun too soon is
     // ended too, and the runtime it waits on can stop.
     let (closing, closed) = (Arc::clone(&opening), db.clone());
     let closed = within(move || closing.close("SALES", &closed));
     assert!(changed.is_some_and(|c| c.is_ok()), "the definitions are free until the server serves it");
     assert!(closed.is_some_and(|c| c.is_ok()), "a close ends the work waiting for the group");
+    assert!(waiting.recv_timeout(PATIENCE).is_ok(), "a change behind the work ends with it");
     drop(others);
 }
