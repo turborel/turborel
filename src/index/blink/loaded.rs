@@ -122,3 +122,25 @@ impl SortedLoad for BLinkIndex {
         kind == LoadKind::BesideWriters
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies: [DESIGN] RULES.md D1566. Of the hints of records alike in
+    /// two runs loaded apart, the one whose record sorts first is kept,
+    /// whichever run came first.
+    ///
+    /// MC/DC of the decision to keep the old hint, one there and its record
+    /// sorting first. A hint of 5 over an old 3 and over none are the pair
+    /// of the first condition, one there against none. A hint of 5 over an
+    /// old 3 and a hint of 3 over an old 5 are the pair of the second, the
+    /// old record sorting first against after.
+    #[test]
+    fn of_two_hints_alike_the_one_sorting_first_is_kept() {
+        assert_eq!(kept_hint(5, Some(3)), 3, "the old sorts first");
+        assert_eq!(kept_hint(5, None), 5, "none there");
+        assert_eq!(kept_hint(3, Some(5)), 3, "the new sorts first");
+        assert_eq!(kept_hint(3, Some(5)), kept_hint(5, Some(3)), "either order keeps one");
+    }
+}
