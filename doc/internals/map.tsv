@@ -245,7 +245,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	tree	src/exec	5a1e7ca3c9ad0373	
 04-execution	tree	src/kernels	7a9c5a148224ceb2	
 04-execution	tree	src/spill	e9014e051e39935d	
-04-execution	tree	src/storage	967a1ff9f5bd2d5c	
+04-execution	tree	src/storage	ad2f3702b76011d5	the history a following replay keeps moved behind its own trait, which the chapter does not name
 04-execution	tree	src/threads	c60f9a9290e46ff7	
 05-catalog	chapter	-	7d8b8a8de42eb7c9	
 05-catalog	decision	D25	fb05accf539590b7	
@@ -351,8 +351,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine/columns	e386e3f5d60b46f4	
 06-tables	tree	src/engine/rows	a17331f1017b7b98	a unit test of the zones a replay widens; the row store does as the chapter says
 06-tables	tree	src/engine/tree	9730e3b4f9ade72c	
-06-tables	tree	src/index	25f8069062e78dd3	
-06-tables	tree	src/storage	967a1ff9f5bd2d5c	
+06-tables	tree	src/index	7a019dad9a1b969d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+06-tables	tree	src/storage	ad2f3702b76011d5	the history a following replay keeps moved behind its own trait, and the trait docs were refilled, none of which the chapter names
 07-transactions	chapter	-	a3e432ae0feb7173	
 07-transactions	decision	D1236	7604e29620c090f5	
 07-transactions	decision	D1259	e3568c0d929a50d5	
@@ -407,8 +407,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	item	src/txn/capabilities.rs#Undo	f7ea969ccc0a99d8	
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
-07-transactions	tree	src/txn	065f81cdac1a6c68	
-08-log	chapter	-	1393492d3d0cfb25	
+07-transactions	tree	src/txn	8de5028a1f07379a	src/txn joins the restore branch and the spread branch, each of whose changes the chapter already tells
+08-log	chapter	-	4326282e8e36c648	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1146	84d1268ade12aa87	
 08-log	decision	D1147	6ed1fb4021f557c0	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -607,7 +607,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	bbad7b9a060251e8	
+12-replication	chapter	-	64c92f29ab35d437	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -624,14 +624,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1493	17f14827c578ee51	
 12-replication	decision	D1500	16696d56d5c5e5e2	
 12-replication	decision	D1501	96c5c41e43d656a2	
-12-replication	decision	D1502	45ac391d2db4b925	
+12-replication	decision	D1502	3c4e27bc1147bc70	D1502 names the trait that now holds the replay of a version, and what the chapter tells of the replay stands
 12-replication	decision	D1503	5f8dcb3f6936bc2e	
 12-replication	decision	D1504	685e25586d73c953	
 12-replication	decision	D1505	cda210a8e974e931	
 12-replication	decision	D1506	0728f0f1f792a6c5	
 12-replication	decision	D1507	89d173ae6f1fdc74	
 12-replication	decision	D1508	1daafe0a9cd80007	
-12-replication	decision	D1509	d65125743e4430eb	
+12-replication	decision	D1509	c43e963b6b5dac08	
 12-replication	decision	D1510	3d969c83860cc4b2	
 12-replication	decision	D1511	242105a21fa45628	
 12-replication	decision	D1512	f39f7046e703848a	
