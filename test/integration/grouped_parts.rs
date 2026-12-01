@@ -107,18 +107,19 @@ fn a_having_condition_is_judged_by_its_part() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D1073, D15) a HAVING condition that can
-/// raise stays above its grouping's part, judged in the groups' order,
-/// and raises the error it raises run alone.
+/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §3.3.4.4] (RULES.md D1073, D15)
+/// a HAVING condition that can raise is judged by its grouping's part, in
+/// no order of the groups, and gives the rows or raises the error it
+/// raises run alone.
 #[test]
-fn a_having_condition_that_can_raise_stays_above_its_part() {
+fn a_having_condition_that_can_raise_is_judged_by_its_part() {
     let (_db, a) = tables();
     for sql in [
         "SELECT G, SUM(N) FROM C GROUP BY G HAVING 1000 / SUM(N) > 1",
         "SELECT G, COUNT(N) FROM C GROUP BY G HAVING 10 / (COUNT(N) - 12) > 1",
     ] {
         let (alone, together, shown) = both(&a, sql);
-        assert!(!part_topped(&shown, "Filter") && shown.contains("Parallel"), "{sql}\n{shown}");
+        assert!(part_topped(&shown, "Filter"), "{sql}\n{shown}");
         assert_eq!(alone, together, "{sql}");
     }
 }

@@ -6,9 +6,9 @@ use super::{Built, PhysicalPlanner, Plan};
 use crate::logical::{Cond, LogicalPlan, SortKey, judged_by_sets, render_cond};
 
 impl PhysicalPlanner<'_> {
-    /// A filter directly on a table, or over a table's read and a guard
-    /// (`physical/access/guarded.rs`), becomes part of the access path,
-    /// told the columns the node above reads, `above`, if known. Any other
+    /// A filter directly on a table becomes part of the access path
+    /// (`physical/access/read.rs`), told the columns the node above reads,
+    /// `above`, if known. Any other
     /// keeps the order of its input, its long IN lists judged by sets
     /// (`logical::judged_by_sets`).
     pub(super) fn filter(&self, cond: &Cond, input: &LogicalPlan, want: &[SortKey], above: Option<&[usize]>) -> Built {

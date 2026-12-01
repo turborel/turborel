@@ -201,8 +201,8 @@ pub(in crate::exec) fn pipelined(plan: &Plan) -> bool {
         Plan::Filter { input, .. } | Plan::Project { input, .. } => pipelined(input),
         Plan::HashJoin { left, .. } => pipelined(left),
         // A LEFT join's probe on its keys alone is a step (RULES.md D1076).
-        Plan::OuterJoin { kind, left, keys, cond, own, .. } => {
-            let on_keys = !keys.is_empty() && cond.is_none() && own.is_none();
+        Plan::OuterJoin { kind, left, keys, cond, .. } => {
+            let on_keys = !keys.is_empty() && cond.is_none();
             *kind == crate::logical::OuterJoin::Left && on_keys && pipelined(left)
         }
         // A hashed semi join's probe is a step (RULES.md D1075).

@@ -122,11 +122,13 @@ fn lookups_find_what_a_scan_finds() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D15. A condition that raises of a
-/// document no JSON text, ERROR ON ERROR, raises with the index as without
-/// it, as a lookup is not made of it; a lookup with it beside another
-/// conjunct that raises is not made either; JSON_CONTAINS of a document no
-/// JSON text raises, found by the index as a scan finds it.
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §3.3.4.4] RULES.md D15. A
+/// condition that raises of a document no JSON text, ERROR ON ERROR,
+/// raises with the index as without it, as a lookup is not made of it. A
+/// lookup beside another conjunct that raises is made, as that conjunct is
+/// inessential of every row the lookup leaves out, and it raises of the
+/// rows the lookup finds. JSON_CONTAINS of a document no JSON text raises,
+/// found by the index as a scan finds it.
 #[test]
 fn errors_are_raised_as_a_scan_raises_them() {
     let db = Database::new();
@@ -136,8 +138,11 @@ fn errors_are_raised_as_a_scan_raises_them() {
     for table in ["INDEXED", "PLAIN"] {
         assert_eq!(found(&s, table, raising), Err(Code::Data), "{table}");
     }
+    let lookup = "JSON_EXISTS(DOC, 'lax $.a.b.c')";
     let beside = "JSON_EXISTS(DOC, 'lax $.a.b.c') AND 1 / (ID - ID) = 1";
-    assert!(!probed(&s, beside), "the other conjunct sees every row");
+    assert!(probed(&s, beside), "the other conjunct is inessential where the lookup reads nothing");
+    let expected = if found(&s, "INDEXED", lookup).unwrap().is_empty() { Ok(Vec::new()) } else { Err(Code::Data) };
+    assert_eq!(found(&s, "INDEXED", beside), expected);
     let contains = "JSON_CONTAINS(DOC, '{\"n\":11}')";
     assert!(probed(&s, contains));
     for table in ["INDEXED", "PLAIN"] {

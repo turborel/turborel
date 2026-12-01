@@ -20,7 +20,7 @@ use super::super::kept::point_probe;
 use super::super::probe::{comparisons, served_by};
 use super::super::{Built, PhysicalPlanner, Plan, TableRead};
 use super::filter::{Filtered, filtered};
-use super::predicate::{answerable, supports};
+use super::predicate::supports;
 use super::{Probed, scans};
 use crate::catalog::is_global_index;
 use crate::logical::{Cond, SortKey, render_keys};
@@ -36,7 +36,7 @@ impl PhysicalPlanner<'_> {
         let mut each: Vec<Built> = Vec::new();
         for leaf in &self.db.admitted(read.table, conds) {
             let Ok(storage) = self.db.storage_of(leaf) else { continue };
-            each.push(self.read_by(TableRead { table: leaf, ..read }, conds.to_vec(), (want, None), &**storage).0);
+            each.push(self.read_by(TableRead { table: leaf, ..read }, conds.to_vec(), want, &**storage));
         }
         let spent: Option<f64> = each.iter().map(|b| access_cost(&b.plan)).sum();
         if let Some((global, cost)) = self.global_read(read, conds)
@@ -80,7 +80,7 @@ impl PhysicalPlanner<'_> {
         db.catalog.indexes(read.table).into_iter().filter(usable).find_map(|ix| {
             let (kind, found, types) = (db.methods.get(&ix.method)?, db.index_of(&ix.name).ok()?, ix.key_types(desc)?);
             let served = served_by(&compared, ix);
-            let (probe, slots, used) = point_probe(answerable(conds, false), &served, (&ix.columns, &types))?;
+            let (probe, slots, used) = point_probe(conds, &served, (&ix.columns, &types))?;
             if !supports(&**kind, &probe, (&types, false)) {
                 return None;
             }

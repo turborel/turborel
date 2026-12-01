@@ -1450,9 +1450,10 @@ An envelope finds candidates, and each is checked against the visible
 row's exact geometry and the whole condition, so the rows are those a
 scan gives, with the same errors. A query value of another SRID makes
 the index read every row, so its error is still raised, even of a value
-no envelope is near, and so does a tree whose distances may overflow. A
-join or filter whose other conjunct may raise an error keeps the index
-from skipping rows. ST_DISJOINT, ST_RELATE of a
+no envelope is near, and so does a tree whose distances may overflow.
+Another conjunct of a join or filter that may raise an error is checked
+of the rows the index gives, and its error of a row the index skips may
+not be raised. ST_DISJOINT, ST_RELATE of a
 pattern that disjoint values may match, distance comparisons `>` or
 `>=`, and nearest queries of FETCH FIRST PERCENT or NULLS FIRST read
 the table. [CREATE INDEX](statements/create-index.md) gives the

@@ -6,7 +6,7 @@
 use super::{Mutation, Package};
 
 /// Mechanisms whose removal must fail SQL/MM Full-Text requirements.
-pub const SQLMM_FULLTEXT: [Mutation; 21] = [
+pub const SQLMM_FULLTEXT: [Mutation; 20] = [
     Mutation {
         name: "sqlmm-fulltext-or",
         package: Package::Core,
@@ -191,16 +191,6 @@ pub const SQLMM_FULLTEXT: [Mutation; 21] = [
             "fulltext::ranking::rank_orders_by_bm25_and_the_index_gives_the_top",
             "fulltext::ranking::registered_rankings_score_and_are_checked",
         ],
-        unit: &[],
-    },
-    Mutation {
-        name: "sqlmm-fulltext-rechecked-lookup",
-        package: Package::Core,
-        breaks: "a CONTAINS whose errors the WHERE check raises keeps the table from being probed by its index",
-        file: "src/physical/access/predicate.rs",
-        original: "f.rechecked_errors() && f.deterministic() && args.iter().all(|a| !a.can_raise())",
-        replacement: "false",
-        integration: &["fulltext::patterns::contains_reads_the_index"],
         unit: &[],
     },
     Mutation {
