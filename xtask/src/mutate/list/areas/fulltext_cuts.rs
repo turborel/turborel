@@ -120,7 +120,7 @@ pub const FULLTEXT_CUTS: [Mutation; 15] = [
         breaks: "CONTAINS in a part reads every row, so each part holds the whole search's documents (D1578)",
         file: "src/index/fulltext/search.rs",
         original: "Numbers::between(stream(index, plan), span)",
-        replacement: "Numbers::new(stream(index, plan))",
+        replacement: "Numbers::between(stream(index, plan), WHOLE)",
         integration: &[],
         unit: &["index::fulltext::tests::cut::every_probe_is_cut_into_parts_holding_its_documents"],
     },

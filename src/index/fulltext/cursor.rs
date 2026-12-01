@@ -314,11 +314,6 @@ pub(super) struct Numbers {
 }
 
 impl Numbers {
-    /// The numbers of `docs`.
-    pub fn new(docs: Box<dyn Docs>) -> Numbers {
-        Numbers::between(docs, (0, DocNo::MAX))
-    }
-
     /// The numbers of `docs` from `first` to `last`, both included.
     pub fn between(docs: Box<dyn Docs>, (first, last): (DocNo, DocNo)) -> Numbers {
         Numbers { docs, target: first, last, done: false }
