@@ -19,7 +19,6 @@ name: release
 on:
   push:
     tags: ['v*']
-    branches: [release-ci]
   workflow_dispatch:
     inputs:
       dry_run:
