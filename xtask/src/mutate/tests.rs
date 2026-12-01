@@ -63,6 +63,17 @@ fn test_outcomes_are_read_from_libtest() {
     assert_eq!(found.len(), 2);
 }
 
+/// Verifies: [TOOL] R-TEST-9 the core's integration tests are built and
+/// run with the feature the gate gives them, so a test calling its hooks
+/// runs under a mutation as it does unmutated. Its unit tests and another
+/// package's integration tests take no feature.
+#[test]
+fn the_cores_integration_tests_take_the_gates_feature() {
+    assert_eq!(Target::Integration.args(Package::Core), ["--test", "integration", "--features", CORE_TEST_FEATURES]);
+    assert_eq!(Target::Unit.args(Package::Core), ["--lib"]);
+    assert_eq!(Target::Integration.args(Package::Replication), ["--test", "replication"]);
+}
+
 /// Verifies: [TOOL] R-TEST-9 a mutation is caught when every named test
 /// failed; it survived when none did; a named test that passed, or did not
 /// run, is reported.

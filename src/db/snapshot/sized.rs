@@ -41,6 +41,7 @@ impl Snapshot {
             self.triggers.len(),
             self.routines.len(),
             self.creators.len(),
+            self.user_limits.len(),
             self.modules.len(),
             self.structured_types.len(),
             self.casts.len(),

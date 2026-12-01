@@ -26,6 +26,12 @@ database needs besides its log and its catalog. A file in its directory
 of no kind the database knows is refused (SQLCODE -910), as a copy would
 leave it behind.
 
+`bytes_on_disk` gives the bytes the files in a database's directory hold
+now, the count STORAGE.MAX_BYTES is judged by, kept as the files change
+and found again by one walk as the database opens
+([A storage limit](../operator/03-databases.md#a-storage-limit)). It is
+none of a database held in memory.
+
 A `Database` is a handle. A clone of it is the same database, and it may
 be shared by any number of threads. Its settings are set by
 `set_setting`, as [SET DATABASE](../sql/statements/set-database.md)
@@ -54,6 +60,7 @@ fn main() -> Result<(), turborel::error::SqlError> {
     db.close()?;
     drop(db);
     let again = Database::open(&dir)?;
+    assert!(again.bytes_on_disk()? > 0);
     let page = again.setting("STORAGE.PAGE_BYTES")?;
     assert_eq!(page.to_string(), "8192");
     assert!(matches!(page, Value::Exact(_)));
@@ -107,6 +114,41 @@ session of the owner alone, outside a transaction. It fails with SQLCODE
 name not a user's. The owner hands the database on, and the former
 owner's sessions go on, but not as the owner's
 ([Users and Authentication](../operator/05-users.md)).
+
+`Database::create_user_limited` makes a user with its limits, as CREATE
+USER does with a `<user limit>`, and `Database::set_user_limits` sets
+them, as ALTER USER does. `Database::user_limits` reads them. A
+`UserLimits` holds a user's CONNECTION, STATEMENT and WORKER LIMIT, each
+`None` where it has none. A session of the user is held to its STATEMENT
+and WORKER LIMIT as a server's connection is, and a statement past its
+STATEMENT LIMIT fails at once with SQLCODE -918. A program that embeds
+the library opens no connection, so a CONNECTION LIMIT bounds a server's
+logins alone ([Limits of a user](../operator/05-users.md#limits-of-a-user)).
+
+`Database::counted` gives what the database counted of its work, as a
+server's INFORMATION_SCHEMA.SERVER shows it. Its `sessions` holds the
+rows every session read and wrote and when the last call ended, and the
+rest the counts of its buffer pool, its pages and its log
+([Monitoring](../operator/11-monitoring.md#the-servers-counts)).
+
+```rust
+use turborel::db::{Database, UserLimits};
+
+fn main() -> Result<(), turborel::error::SqlError> {
+    let db = Database::new();
+    db.create_user("ANN", b"")?;
+    db.create_user_limited("BOB", b"", UserLimits { statements: Some(2), ..UserLimits::default() })?;
+    db.schema("CREATE SCHEMA AUTHORIZATION BOB CREATE TABLE T (N INTEGER)")?;
+    let bob = db.session("BOB");
+    bob.run("INSERT INTO T VALUES (1), (2)")?;
+    bob.commit()?;
+    assert_eq!(db.counted().sessions.rows_written, 2);
+    db.set_user_limits("BOB", UserLimits { statements: Some(0), ..db.user_limits("BOB")? })?;
+    assert_eq!(db.user_limits("BOB")?.statements, Some(0));
+    assert_eq!(bob.run("INSERT INTO T VALUES (3)").unwrap_err().sqlcode(), -918);
+    Ok(())
+}
+```
 
 `reseal_table("AUTH.TABLE")`, as `ALTER TABLE ... RESEAL` does, seals a
 table's rows again through the encodings its option ENCODINGS names, in

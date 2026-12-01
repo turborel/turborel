@@ -74,6 +74,8 @@ impl Session {
         }
         self.settle_cursors(st, target.name());
         super::bulk::load::hold_back(st, tx, &mut together)?;
+        // [DESIGN] RULES.md D1482. The records are admitted before they go to the table.
+        st.admit_written(tx, columns.iter().map(|c| u64::try_from(c.bytes.len()).unwrap_or(u64::MAX)).fold(0, u64::saturating_add))?;
         let Some(gone) = st.insert_records(tx, &together, &columns)? else { return Ok(None) };
         held.take();
         drop(held);

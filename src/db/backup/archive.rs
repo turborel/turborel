@@ -260,6 +260,28 @@ impl Database {
         }
         Ok(())
     }
+
+    /// \[EXTENSION\] (RULES.md D1487) The bytes of `log`'s records the
+    /// archiver has still to archive, as SERVER's ARCHIVE_PENDING_BYTES
+    /// shows them. They are those after the last record archived through
+    /// the log's end, or every record kept while none is archived yet. It
+    /// is none while archiving is off, or until the archiver has found how
+    /// far the archive goes.
+    pub(in crate::db) fn archive_pending(&self, log: &dyn Log) -> Option<u64> {
+        let files = self.files().ok().flatten()?;
+        if !files.archived.holds() {
+            return None;
+        }
+        let state = lock(&self.backups().archiver).ok()?;
+        let (listed, archived) = (state.listed, state.archived);
+        drop(state);
+        let end = log.end();
+        let Some(last) = archived.filter(|_| listed) else { return listed.then(|| log.bytes_between(Lsn(0), end)) };
+        // The last archived is the floor's first, kept, but not pending. The
+        // pending begin at the record after it, whatever the log's layout.
+        let next = log.read_from(last).filter_map(Result::ok).map(|(at, _)| at).find(|&at| at > last);
+        Some(next.map_or(0, |from| log.bytes_between(from, end)))
+    }
 }
 
 /// The position recovery of a completed backup in `entry` reads from.

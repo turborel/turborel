@@ -64,6 +64,7 @@ Ownership of the table's schema. DELETE on the table is not enough.
 | 36002 | -501 | A cursor of the transaction reads the table |
 | TB911 | -911 | Another transaction holds the table, under LOCKS.WAIT OFF, or a wait for it would deadlock or passed LOCKS.TIMEOUT_MS; or the transaction began before a truncation of the table committed |
 | 25006 | -917 | The transaction is READ ONLY |
+| 25006 | -917 | The database is read only, as DATABASE.READ_ONLY is ON ([A read-only database](../../operator/03-databases.md#a-read-only-database)) |
 | 02000 | 100 | Not an error: the table had no row |
 
 A statement that fails deletes no row.
