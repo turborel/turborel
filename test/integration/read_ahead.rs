@@ -61,7 +61,7 @@ fn get(pool: &BufferPool, file: FileId, id: PageId) -> Vec<u8> {
 #[test]
 fn pages_are_read_ahead_in_one_read() {
     let scratch = Scratch::new("read-ahead");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let pager = pager(&*fs, &scratch.path("p"));
     let ids = written(&pager, &(0..20_u8).map(|n| vec![n; 100]).collect::<Vec<_>>());
     let pool = pool(64);
@@ -117,7 +117,7 @@ fn a_read_ahead_leaves_what_it_cannot_take() {
 #[test]
 fn a_failed_read_ahead_reads_nothing() {
     let scratch = Scratch::new("read-ahead-fails");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let pager = pager(&*fs, &scratch.path("p"));
     let ids = written(&pager, &[b"a".to_vec(), b"b".to_vec()]);
     let pool = pool(16);
@@ -139,7 +139,7 @@ fn a_failed_read_ahead_reads_nothing() {
 #[test]
 fn a_read_ahead_stops_where_it_cannot_go_on() {
     let scratch = Scratch::new("read-ahead-stops");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let pager = pager(&*fs, &scratch.path("p"));
     let ids = written(&pager, &(0..12_u8).map(|n| vec![n; 10]).collect::<Vec<_>>());
     let pool = pool(8);
@@ -333,7 +333,7 @@ fn a_scan_ended_early_leaves_nothing_pinned() {
 #[test]
 fn a_failed_read_of_the_job_fails_no_scan() {
     let scratch = Scratch::new("read-ahead-job-fails");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let pool = Arc::new(pool(64));
     let file = pool.add_pager(pager(&*fs, &scratch.path("tree")));
     let tree = tree_in(&pool, file, 20_000);

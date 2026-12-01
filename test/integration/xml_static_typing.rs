@@ -10,7 +10,7 @@ use turborel::db::{Database, OpenOptions, Session};
 use turborel::disk::io::FileSystem;
 use turborel::error::{SqlError, SqlState};
 
-use crate::common::{Scratch, after_crash, failed, fetched, os, rows};
+use crate::common::{Scratch, after_crash, failed, fetched, files, rows};
 
 /// A schema document of target namespace `urn:s`, with a type `base` and its
 /// extension `more`, elements `item` of `base` and `big` of `more` in its
@@ -165,7 +165,7 @@ fn definitions_keep_their_typing_when_recovered() {
         db.open_files(fs, &dir, &OpenOptions::default()).unwrap();
         db
     };
-    let db = open(&os());
+    let db = open(&files());
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, X XML(CONTENT(UNTYPED)))").unwrap();
     db.create_user("A", b"x").unwrap();
     db.set_owner("A").unwrap();
@@ -179,7 +179,7 @@ fn definitions_keep_their_typing_when_recovered() {
     drop(a);
     db.close().unwrap();
     drop(db);
-    let before = open(&os());
+    let before = open(&files());
     let a = before.session("A");
     a.run("INSERT INTO T (K, X) VALUES (1, XMLPARSE(CONTENT '<b/>' STRIP WHITESPACE))").unwrap();
     assert_eq!(fetched(&a, "SELECT F0(X) FROM T").unwrap(), 1, "read again as it was made");

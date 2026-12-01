@@ -1,8 +1,6 @@
-//! Integration tests. They see the library from outside, through its public
-//! API only. One test binary, one module per area (see RULES.md, "Project
-//! layout"). Every test traces to its requirements with a `/// Verifies:`
-//! line. A panic is how a test reports failure, so test code may unwrap,
-//! index and panic (RULES.md R-ERR-1 applies to production code only).
+//! Integration tests. They see the library from outside, through its public API only. One test binary, one module per area (see
+//! RULES.md, "Project layout"). Every test traces to its requirements with a `/// Verifies:` line. A panic is how a test reports
+//! failure, so test code may unwrap, index and panic (RULES.md R-ERR-1 applies to production code only).
 
 #![allow(
     clippy::unwrap_used,
@@ -295,6 +293,7 @@ mod mvcc;
 mod named_schemas;
 mod narrowed_windows;
 mod nearest_parts;
+mod nested_failures;
 mod normal_sorts;
 mod null_ordering;
 mod numeric_functions;
@@ -477,6 +476,7 @@ mod statistics_small;
 mod statistics_stamped;
 mod storage_defaults;
 mod storage_limit;
+mod store;
 mod stored_function_calls;
 mod stores;
 mod streamed_grouping;

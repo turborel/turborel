@@ -234,10 +234,9 @@ pub(super) fn builtin() -> Vec<Definition> {
     all
 }
 
-/// The settings of the features built after the others, each at its key's
-/// place. They follow in the order of their keys, from the vector settings
-/// to the spreading of parts. Each feature's own module declares
-/// them, and a new feature's settings go at the end.
+/// The settings of the features built after the others, each at its key's place, in the order of their
+/// keys, from the vector settings to the limits', the store's and the spreading of parts'. Each
+/// feature's own module declares them, and a new feature's go at the end.
 fn last() -> impl Iterator<Item = Definition> {
     let graph = super::graph::definitions().into_iter().chain(super::graph::gql_session()).chain(super::graph::later());
     let (backup, plugins) = (super::backup::definitions(), super::plugins::definitions());
@@ -254,7 +253,8 @@ fn last() -> impl Iterator<Item = Definition> {
         .chain(super::joins::streamed())
         .chain([super::joins::margin(), super::executor::dense_joins(), super::escrow::escrow(), super::executor::point_operations()])
         .chain([super::joins::predicate_transfer(), super::executor::compiled_procedures(), super::debugger::pause_timeout()])
-        .chain(super::limits::definitions().into_iter().chain(super::spread::definitions()))
+        .chain(super::limits::definitions())
+        .chain(super::storage::definitions().into_iter().chain(super::spread::definitions()))
 }
 
 /// [XQuery §5.2.3] Whether the Static Typing Feature is in effect for the

@@ -201,7 +201,7 @@ fn plug_ins_keep_files_of_their_own() {
 #[test]
 fn a_failed_sync_before_closing_fails_the_files_next_sync() {
     let scratch = Scratch::new("file-lost-sync");
-    let (inner, faults) = FaultyFs::with_faults();
+    let (inner, faults) = FaultyFs::local();
     let registry = Arc::new(Registry::default());
     registry.set_limit(1);
     let kept = Kept::default();

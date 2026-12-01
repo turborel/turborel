@@ -39,10 +39,18 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
 
 FROM gcr.io/distroless/cc-debian13:nonroot@sha256:cb87acc574abe719b6e5c547384defa2f7b1f24af9605d3f618cf852495d8be2
 
+# What the image is, by the OCI's annotations, and its logo, the server's
+# icon. The OCI defines no logo and keeps its namespace to itself, so the
+# logo is the label a package index reads. image.yml adds the version and
+# the revision, and names the logo at the commit it builds (RULES.md D1603).
 LABEL org.opencontainers.image.title="turborel" \
       org.opencontainers.image.description="The turborel relational database: turboreld, its server, and turborel, its command-line client." \
+      org.opencontainers.image.url="https://turborel.com" \
+      org.opencontainers.image.documentation="https://turborel.com/docs/" \
       org.opencontainers.image.source="https://github.com/turborel/turborel" \
-      org.opencontainers.image.licenses="BSD-2-Clause-Patent"
+      org.opencontainers.image.vendor="Turborel Inc." \
+      org.opencontainers.image.licenses="BSD-2-Clause-Patent" \
+      io.artifacthub.package.logo-url="https://raw.githubusercontent.com/turborel/turborel/main/artwork/turboreld-icon.svg"
 
 COPY --from=build /out/usr/ /usr/
 COPY --from=build --chown=65532:65532 --chmod=0700 /out/var/lib/turborel/ /var/lib/turborel/

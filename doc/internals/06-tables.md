@@ -364,6 +364,16 @@ Every built-in method keeps its pages in the same data file as the
 tables, through the same buffer pool (D30). So a checkpoint is one
 commit of tables and indexes together.
 
+An index read in parts, here or on other members of a replica group, is
+cut by its method in an order every member shares, never by its pages
+or its tree's shape (D1570). A B-link tree is cut by its keys. A hash
+index is cut by its keys' hashes with the bits reversed and then rows,
+so a bucket is one run of that order however far its table has grown
+(D1572). An R-tree is cut in stripes by the x of each entry's centre,
+each part reading only the subtrees that may hold its stripe (D1573).
+An inverted index of sparse vectors is cut by row (D1581), and a hybrid
+index as its parts cut theirs (D1582).
+
 ## 6.12 Indexes over row and column storage
 
 The two contracts meet the row and column storage at a few places, and
@@ -433,7 +443,8 @@ id changes. A load adds the entries of its new rows, a group at a time
   D49, D55, D72, D79, D85, D86, D87, D91, D93, D94, D95, D99, D100,
   D106, D134, D138, D141, D149, D150, D224, D226, D227, D290, D443,
   D500, D532, D533, D1092, D1142, D1146, D1147, D1158, D1235, D1520
-  to D1529 and D1565 to D1569 in RULES.md, and rule R-ERR-4.
+  to D1529, D1565 to D1569, D1570, D1572, D1573, D1581 and D1582 in
+  RULES.md, and rule R-ERR-4.
 - The contracts `StorageEngine`, `TableStorage`, `IndexMethod` and
   `Index`.
 - The modules `src/storage`, `src/engine`, `src/engine/rows`,

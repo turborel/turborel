@@ -94,7 +94,7 @@ impl RowTable {
                 told.push_str(" the chain's end");
                 return;
             };
-            let Ok(read) = self.undo.read(older) else {
+            let Ok(Some(read)) = self.undo.older(&version) else {
                 let _ = write!(told, " {} not found", older.0);
                 return;
             };

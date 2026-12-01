@@ -570,6 +570,11 @@ impl FileSystem for FileManager {
         self.registry.hold(lock.holding());
         Ok(lock)
     }
+    /// Its file system's, whose space fences its own writes (RULES.md
+    /// D1534).
+    fn versions(&self) -> Option<&dyn crate::disk::store::Versions> {
+        self.inner.versions()
+    }
 }
 
 mod classes;

@@ -520,7 +520,8 @@ impl SqlState {
     /// format (SQLCODE -916, RULES.md D161).
     pub const BACKUP_DAMAGED: SqlState = SqlState(*b"TBB01");
     /// \[EXTENSION\] A restore's recovery target was not met in the
-    /// records it had (SQLCODE -910, RULES.md D164).
+    /// records it had, or a copy's point in the checkpoints kept and the
+    /// log (SQLCODE -910, RULES.md D164, D1538).
     pub const RECOVERY_TARGET_NOT_REACHED: SqlState = SqlState(*b"TBB02");
     /// \[EXTENSION\] A table keeping state outside its database's directory
     /// and log, which no state transfer carries, in a replicated database

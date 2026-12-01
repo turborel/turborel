@@ -39,8 +39,8 @@ fn commit(db: &Database, id: i32, waits: bool) {
 }
 
 /// Copies the files under `from` to `to`, as they are now. That is what a
-/// failure of the process alone leaves, the system keeping what was
-/// written.
+/// failure of the process alone leaves on the disk, the system keeping what
+/// was written.
 fn image(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
     for entry in std::fs::read_dir(from).unwrap() {
@@ -79,6 +79,11 @@ fn ids(ids: &[i32]) -> Vec<String> {
 /// returns, with every commit before it.
 #[test]
 fn a_failure_of_the_process_loses_only_the_commits_still_buffered() {
+    // Only a local disk keeps the writes of a failed process no sync made
+    // durable; a store keeps none (RULES.md D1544).
+    if crate::database::test_store().is_some() {
+        return;
+    }
     let scratch = Scratch::new("log-buffer-process");
     let dir = scratch.path("db");
     let (db, _) = made(&dir);
@@ -143,12 +148,17 @@ fn a_torn_write_of_the_buffer_leaves_a_prefix() {
     }
     faults.inject(Rule::tear().on("log/segment").times(1));
     assert_eq!(db.run_due().err().map(|e| e.code), Some(Code::Io), "the buffer's write, torn");
-    image(&dir, &scratch.path("torn"));
-    let kept = recovered(&scratch.path("torn"));
+    // A store keeps nothing of a write no sync made durable, so there the
+    // directory is what the failure leaves.
+    let torn = if crate::database::test_store().is_some() { dir.clone() } else { scratch.path("torn") };
+    if torn != dir {
+        image(&dir, &torn);
+    }
+    let kept = recovered(&torn);
     assert!(kept.len() < 9 && kept == ids(&(1..=i32::try_from(kept.len()).unwrap()).collect::<Vec<_>>()), "a prefix: {kept:?}");
     assert_eq!(kept.first(), Some(&"1".to_owned()), "the commit that waited");
     let again = Database::new();
-    again.open_files(&after_crash(), &scratch.path("torn"), &OpenOptions::default()).unwrap();
+    again.open_files(&after_crash(), &torn, &OpenOptions::default()).unwrap();
     commit(&again, 100, true);
     again.close().unwrap();
     drop(db);

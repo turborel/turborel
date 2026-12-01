@@ -263,7 +263,7 @@ fn appenders_on_many_threads_write_at_once() {
 fn a_failed_write_stops_appends_until_recovery() {
     let scratch = Scratch::new("blocks-torn");
     let path = scratch.path("b");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let file = BlockFile::create(&*fs, &path, crc32c(), Pipeline::none(), BlockOptions::default()).unwrap();
     let kept = file.append(b"kept").unwrap();
     let end = file.end();

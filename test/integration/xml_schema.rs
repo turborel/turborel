@@ -6,11 +6,11 @@
 use std::sync::Arc;
 
 use turborel::db::{Completion, Database, OpenOptions, Session};
-use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::disk::io::FileSystem;
 use turborel::error::SqlError;
 use turborel::value::{Binary, Value};
 
-use crate::common::{Scratch, after_crash};
+use crate::common::{Scratch, after_crash, files};
 
 /// The XML Schema namespace, as a schema document declares it.
 const XS: &str = r#"xmlns:xs="http://www.w3.org/2001/XMLSchema""#;
@@ -227,7 +227,7 @@ fn drop_schema_drops_its_registered_schemas() {
 fn registered_schemas_survive_reopening() {
     for checkpointed in [false, true] {
         let scratch = Scratch::new(if checkpointed { "xml-schema-checkpointed" } else { "xml-schema-failed" });
-        let (fs, dir): (Arc<dyn FileSystem>, _) = (Arc::new(OsFileSystem), scratch.path("db"));
+        let (fs, dir): (Arc<dyn FileSystem>, _) = (files(), scratch.path("db"));
         let crashed = Database::new();
         crashed.open_files(&fs, &dir, &OpenOptions::default()).unwrap();
         crashed.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();

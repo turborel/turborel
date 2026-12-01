@@ -1,13 +1,14 @@
 # Volume VI's map (RULES.md R-DOC-10). Written by `cargo xtask internals --seal`.
 CHAPTER	KIND	TARGET	SEAL	NOTE
-01-system	chapter	-	766ad5bbd5dbb7c0	
+01-system	chapter	-	555c3b3d0da29deb	
 01-system	decision	D15	523b7f4100a7ad72	
+01-system	decision	D1601	8b39777acd10b20d	
 01-system	decision	D25	fb05accf539590b7	
 01-system	decision	D26	c662ebdfebba5076	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	decision	D29	aba464feceebeae1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	decision	D296	687c2bd826532727	
-01-system	decision	D3	3853afbd99e69a3f	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+01-system	decision	D3	06e7d5342c5a3bd3	
 01-system	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	decision	D31	fa52b9a1fb8dadfe	
 01-system	decision	D32	516c593a297e6476	
@@ -24,7 +25,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	item	src/optimizer.rs#Rule	573bb2b08b097d89	
 01-system	item	src/storage/engine.rs#StorageEngine	2b71c5e6c4d854f0	
 01-system	item	src/storage/table.rs#TableStorage	a2bff805298683d4	
-01-system	members	Cargo.toml	557d5bec3bfdb436	
+01-system	members	Cargo.toml	9266f32a27373135	
 01-system	rule	R-DOC-10	1b5aa84f29a2ddde	
 01-system	rule	R-SAFE-1	7b71b084a106f1d1	
 01-system	rule	R-SAFE-3	abf04da21bd178ff	
@@ -33,7 +34,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	protocol/src	edd3d2bbef523f35	
 01-system	tree	replication/src	95e108dd021c8ef5	files added to replication/src, the hand-over and the seed, which the map of the crates still describes
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
-01-system	tree	src/db	53b5ceedae295c07	a session now keeps its user limits beside its parts authorization, both as their chapters say; the system is as the chapter says
+01-system	tree	src/db	cd1e389d5ee76974	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
 01-system	tree	turboreld/src	21c72dda631075fc	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
 02-invariants	chapter	-	c1b5a2f98be3d42d	
 02-invariants	decision	D15	523b7f4100a7ad72	
@@ -50,7 +51,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	decision	D283	246d9ef00d4d69dd	
 02-invariants	decision	D29	aba464feceebeae1	
 02-invariants	decision	D296	687c2bd826532727	
-02-invariants	decision	D3	3853afbd99e69a3f	
+02-invariants	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
 02-invariants	decision	D30	b5dc0e6e974366d1	
 02-invariants	decision	D33	6821cc69cec538d2	
 02-invariants	decision	D34	b51efc749c7b3155	D34 adds the settle mark of index-only scans, which this chapter does not describe, so it stays true
@@ -72,7 +73,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	rule	R-ERR-4	5a903bb24db0afcf	
 02-invariants	rule	R-SAFE-1	7b71b084a106f1d1	
 02-invariants	rule	R-SAFE-5	c2af0bb5cfa8396d	
-03-statements	chapter	-	5ddf24dfb45f74c8	
+03-statements	chapter	-	928fdbfaf0fcc8d1	
 03-statements	decision	D105	dcc30fe3cc9567f8	
 03-statements	decision	D106	26d84d43bc5ac879	D106 names the XML search's methods by their trait, XmlSearch, which the chapter does not name
 03-statements	decision	D1086	cec1ea4b7148384c	
@@ -86,6 +87,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D1241	1c270cbd75fe0229	
 03-statements	decision	D1305	460dc9a29cc1143a	
 03-statements	decision	D1306	1714e526734f4534	
+03-statements	decision	D137	b1175aada9e216d3	
 03-statements	decision	D144	b09ca948b2369889	
 03-statements	decision	D147	c3354b1f38226f26	
 03-statements	decision	D1473	fba01e1ecde1d237	D1473 now says why the limit is 16 and how the privileges memo is tested; views and routine bodies are still bounded together as the chapter says
@@ -166,9 +168,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/optimizer	40a0f20e7d849a41	
 03-statements	tree	src/params	9cf579aca9c052d5	
 03-statements	tree	src/parser	bb56905196c1b5a7	
-03-statements	tree	src/physical	cfa1e90345837129	
+03-statements	tree	src/physical	8731fedcd5648dd2	
 03-statements	tree	src/stats	f80cd331506849b1	
-04-execution	chapter	-	4b7950679b084963	
+04-execution	chapter	-	8ec4f24e25ffb6fb	
 04-execution	decision	D104	cae35370174551e9	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D1072	e3627ca14cec9af9	
 04-execution	decision	D1181	136208760eee1346	
@@ -179,9 +181,6 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D145	8b3e4201184352b3	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D1486	d7017b5f232dc232	
 04-execution	decision	D15	523b7f4100a7ad72	
-04-execution	decision	D1511	242105a21fa45628	
-04-execution	decision	D1514	bef1799c1589e00c	
-04-execution	decision	D1519	66c179d07d807994	
 04-execution	decision	D152	7e02c256688be81a	
 04-execution	decision	D1520	fbe5b3f4c09b9ed6	
 04-execution	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -194,7 +193,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D297	ec3768af0d7ba8c4	
 04-execution	decision	D298	8cb84ed07db9a6fb	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D299	38409063bc84fa53	
-04-execution	decision	D3	3853afbd99e69a3f	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+04-execution	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
 04-execution	decision	D31	fa52b9a1fb8dadfe	
 04-execution	decision	D350	733e0aeac2b18e47	
 04-execution	decision	D351	2052051667282c8d	
@@ -228,6 +227,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D78	0ed7f00156c06b20	
 04-execution	decision	D79	1bea531b1d6db99a	
 04-execution	decision	D841	6710f37a6520a061	
+04-execution	decision	D1511	242105a21fa45628	
+04-execution	decision	D1514	bef1799c1589e00c	
+04-execution	decision	D1519	66c179d07d807994	
 04-execution	item	src/kernels.rs#Kernels	9602eca398cf21e5	
 04-execution	item	src/spill.rs#Spill	a3908218fac64924	
 04-execution	item	src/storage/table.rs#TableStorage	a2bff805298683d4	
@@ -240,7 +242,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	tree	src/kernels	7a9c5a148224ceb2	
 04-execution	tree	src/spill	e9014e051e39935d	
 04-execution	tree	src/storage	967a1ff9f5bd2d5c	
-04-execution	tree	src/threads	c60f9a9290e46ff7	
+04-execution	tree	src/threads	767db59b2cc0e4cb	
 05-catalog	chapter	-	7d8b8a8de42eb7c9	
 05-catalog	decision	D25	fb05accf539590b7	
 05-catalog	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -269,7 +271,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	7eee1dc6bb1209a7	EXECUTOR.SPREAD_MORSEL_COST is a setting like any other, defined where spreading keeps its settings; how settings are kept is as the chapter says
 05-catalog	tree	src/system	c9100b5be275e846	
-06-tables	chapter	-	86585d66ece4b75b	
+06-tables	chapter	-	1263545f7a7604cc	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	26d84d43bc5ac879	D106 names the XML search's methods by their trait, XmlSearch, which the chapter does not name
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -294,6 +296,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1527	cd3a31d53b3da613	
 06-tables	decision	D1528	c57563ab3ca1c31d	
 06-tables	decision	D1529	2f0ec15fdd90aae4	
+06-tables	decision	D1570	678845a52292bdcd	
+06-tables	decision	D1572	52cd4dd87bd3a188	
+06-tables	decision	D1573	a41a7420c0e9ce17	
+06-tables	decision	D1581	0169f82b5c0cb0c3	
+06-tables	decision	D1582	e7d179ede1b84a11	
 06-tables	decision	D19	e3562c4d5bfc3b70	
 06-tables	decision	D224	1b05ab23ea317894	
 06-tables	decision	D226	3c0b8c5b4538978d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -333,14 +340,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	tree	src/engine	67e13ef37fa54643	
 06-tables	tree	src/engine/columns	e386e3f5d60b46f4	
-06-tables	tree	src/engine/rows	a17331f1017b7b98	a unit test of the zones a replay widens; the row store does as the chapter says
+06-tables	tree	src/engine/rows	11d6b8b553cabf7a	
 06-tables	tree	src/engine/tree	9730e3b4f9ade72c	
-06-tables	tree	src/index	7b91bc3c4c22c3d0	
+06-tables	tree	src/index	25f8069062e78dd3	
 06-tables	tree	src/storage	967a1ff9f5bd2d5c	
-07-transactions	chapter	-	a3e432ae0feb7173	
+07-transactions	chapter	-	9d16802731efc3d3	
 07-transactions	decision	D1236	7604e29620c090f5	
 07-transactions	decision	D1259	e3568c0d929a50d5	
-07-transactions	decision	D1505	cda210a8e974e931	
 07-transactions	decision	D19	e3562c4d5bfc3b70	
 07-transactions	decision	D224	1b05ab23ea317894	
 07-transactions	decision	D25	fb05accf539590b7	
@@ -376,6 +382,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D88	dfc997e9a64b1cda	
 07-transactions	decision	D920	e056c3420862ced5	
 07-transactions	decision	D925	e3e2b2b7ec8616b2	
+07-transactions	decision	D1505	cda210a8e974e931	
 07-transactions	item	src/storage/table.rs#TableStorage::capabilities	e6939238cf034d31	
 07-transactions	item	src/storage/table.rs#TableStorage::commit	f7522232b122dfb6	
 07-transactions	item	src/storage/table.rs#TableStorage::gc	add7837a5c25c946	
@@ -402,6 +409,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1500	16696d56d5c5e5e2	
 08-log	decision	D1501	96c5c41e43d656a2	
 08-log	decision	D1503	5f8dcb3f6936bc2e	
+08-log	decision	D1537	203325b299afef6e	
+08-log	decision	D1538	26d9f2dbfd488e15	
+08-log	decision	D1539	e2c592aa33573c77	
+08-log	decision	D1540	114ee751ed873d8a	
+08-log	decision	D1542	7a598283aace6910	
+08-log	decision	D1545	ceb452a84c23aaa4	
 08-log	decision	D160	6ff48d4b58b01a1d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D163	adb17dfb2a67567f	
 08-log	decision	D164	22c064d390b41356	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -421,20 +434,23 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D62	e0462b5475668864	
 08-log	decision	D740	7161926bdf93d65e	
 08-log	decision	D921	78dd5b638834b22f	
+08-log	decision	D1500	16696d56d5c5e5e2	
+08-log	decision	D1501	96c5c41e43d656a2	
+08-log	decision	D1503	5f8dcb3f6936bc2e	
 08-log	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 08-log	item	src/db/stores.rs#LogStorage	6d7b16bf3e069bff	
 08-log	item	src/log.rs#Log	c4c0f054503450a3	
-08-log	item	src/log/record.rs#Change	343d55c239d19d13	
+08-log	item	src/log/record.rs#Change	23721443c2bd2e6f	
 08-log	item	src/storage/table.rs#TableStorage::apply	80f5658502b11b5d	
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
 08-log	tree	src/backup	30bafbe15a54cdbb	
-08-log	tree	src/db/backup	1b828e2d20a35d7f	a seed of a replica group member added beside the restore, which the log and its replay are unchanged by
+08-log	tree	src/db/backup	251e674d66ecffac	a seed of a replica group member and a copy's making added beside the restore, which the log and its replay are unchanged by
 08-log	tree	src/db/checkpoint	74e1e561d363ec57	
-08-log	tree	src/db/recovery	67648bfb6a6116f5	
+08-log	tree	src/db/recovery	46764cec1e65920b	
 08-log	tree	src/log	06cb68d34a79f700	
 08-log	tree	src/log/file	c0c6683e0cd72813	
-09-storage	chapter	-	91a1839849d8f601	
+09-storage	chapter	-	db8999c1f4c7632c	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	6b48618d3c74da03	
@@ -443,8 +459,17 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D1482	ea8eedfa73a91dd5	
 09-storage	decision	D1483	ab423bc8e712f5b8	
 09-storage	decision	D1487	05ad7fa232c57ca6	
+09-storage	decision	D1530	e7b40a01de25992d	
+09-storage	decision	D1531	d1be68f74f3aa361	
+09-storage	decision	D1532	c9c1351fb6de232a	
+09-storage	decision	D1533	4c8acbbb958ac249	
+09-storage	decision	D1534	17861ffae3e245b2	
+09-storage	decision	D1535	5c33348eb05163ed	
+09-storage	decision	D1536	ca673d53b2089323	
+09-storage	decision	D1541	4d4b49f364ba7185	
 09-storage	decision	D161	f9d56370643b0ad3	
 09-storage	decision	D162	d9ac1a78194c82ed	
+09-storage	decision	D166	094b87df3e183afb	
 09-storage	decision	D19	e3562c4d5bfc3b70	
 09-storage	decision	D246	81375788cc55419a	
 09-storage	decision	D25	fb05accf539590b7	
@@ -452,7 +477,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D26	c662ebdfebba5076	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D283	246d9ef00d4d69dd	
 09-storage	decision	D284	69e3a491bf7c956e	
-09-storage	decision	D3	3853afbd99e69a3f	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+09-storage	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
 09-storage	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D31	fa52b9a1fb8dadfe	
 09-storage	decision	D38	2274628ff1bacfe1	
@@ -471,19 +496,18 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	item	src/hash.rs#HashFunction	ce6e050ca59abbb5	
 09-storage	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	rule	R-SAFE-1	7b71b084a106f1d1	
-09-storage	tree	src/disk	29e6c00c6d45f94d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+09-storage	tree	src/disk	62e7b202a4e14e6f	
 09-storage	tree	src/disk/block	8a28c3923a96ad4f	
 09-storage	tree	src/disk/buffer	404d9b83501d8e7f	
 09-storage	tree	src/disk/pager	183a73f9bbccc4fb	
 09-storage	tree	src/disk/shadow	2d3e306970aeb2bf	
 09-storage	tree	src/files	fd24529bc8420ae3	
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	a2ac17a8e2a464f2	
+10-runtime	chapter	-	a6f1601a14a9520c	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
 10-runtime	decision	D1486	d7017b5f232dc232	
-10-runtime	decision	D1514	bef1799c1589e00c	
 10-runtime	decision	D164	22c064d390b41356	
 10-runtime	decision	D19	e3562c4d5bfc3b70	
 10-runtime	decision	D222	803277ed116f5dc5	D222 gives each database served its own sink, and a sink still only queues and never waits on a process as the chapter says
@@ -492,7 +516,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D29	aba464feceebeae1	
 10-runtime	decision	D290	2fb0af2eee26e4f5	
 10-runtime	decision	D298	8cb84ed07db9a6fb	
-10-runtime	decision	D3	3853afbd99e69a3f	
+10-runtime	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
 10-runtime	decision	D38	2274628ff1bacfe1	
 10-runtime	decision	D40	65642b6e6406c49f	
 10-runtime	decision	D44	b9b90085ec7f7425	
@@ -504,6 +528,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D746	736b5d3aa68a2e6a	
 10-runtime	decision	D765	047a7c07ecff1be7	
 10-runtime	decision	D972	9abeb448cc6d092e	
+10-runtime	decision	D1514	bef1799c1589e00c	
 10-runtime	item	src/clock.rs#Clock	1ee6edb3df401361	
 10-runtime	item	src/diagnostics.rs#Diagnostics	7d40cec688cf776e	
 10-runtime	item	src/memory.rs#MemoryBudget	2263695ec9ab09a3	
@@ -516,7 +541,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	rule	R-SAFE-5	c2af0bb5cfa8396d	
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
-10-runtime	tree	src/threads	c60f9a9290e46ff7	
+10-runtime	tree	src/threads	767db59b2cc0e4cb	
 11-server	chapter	-	5d9754c9deb72882	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
@@ -545,7 +570,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D255	7a6208e48f282aee	
 11-server	decision	D26	c662ebdfebba5076	
 11-server	decision	D27	aab6135718f39d8d	
-11-server	decision	D3	3853afbd99e69a3f	
+11-server	decision	D3	06e7d5342c5a3bd3	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
 11-server	decision	D335	f4b4ae963a31380d	
 11-server	decision	D36	78f4edb9a89e19f3	
 11-server	decision	D39	3f7a3ce993de1b04	
@@ -565,11 +590,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	item	server/src/transport.rs#Listener	02a35402764bb1d8	
 11-server	item	src/db/served.rs#ServedConnections	5106721413a090ad	
 11-server	item	src/db/served/databases.rs#ServedDatabases	d0883f98f03330d6	
-11-server	members	Cargo.toml	557d5bec3bfdb436	
+11-server	members	Cargo.toml	9266f32a27373135	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	64c92f29ab35d437	
+12-replication	chapter	-	bbad7b9a060251e8	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -584,6 +609,17 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1491	839dac191af39fd9	
 12-replication	decision	D1492	054f15d122eabdf2	
 12-replication	decision	D1493	17f14827c578ee51	
+12-replication	decision	D168	dda62adfd07c032d	
+12-replication	decision	D194	bb6f1f0e90c1facb	
+12-replication	decision	D225	52bc421a48105cc3	
+12-replication	decision	D25	fb05accf539590b7	
+12-replication	decision	D270	991bd52a22e9645e	
+12-replication	decision	D273	4adb5a188d9d84e9	
+12-replication	decision	D38	2274628ff1bacfe1	
+12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+12-replication	decision	D56	450b654a7fedc868	
+12-replication	decision	D57	1f2ab26ef3825143	
+12-replication	decision	D926	6bf8a12bf4914104	
 12-replication	decision	D1500	16696d56d5c5e5e2	
 12-replication	decision	D1501	96c5c41e43d656a2	
 12-replication	decision	D1502	45ac391d2db4b925	
@@ -593,7 +629,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1506	0728f0f1f792a6c5	
 12-replication	decision	D1507	89d173ae6f1fdc74	
 12-replication	decision	D1508	1daafe0a9cd80007	
-12-replication	decision	D1509	c43e963b6b5dac08	
+12-replication	decision	D1509	d65125743e4430eb	
 12-replication	decision	D1510	3d969c83860cc4b2	
 12-replication	decision	D1511	242105a21fa45628	
 12-replication	decision	D1512	f39f7046e703848a	
@@ -604,6 +640,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1517	6565e33ecf8befaa	
 12-replication	decision	D1518	0ac847d57d53bf56	
 12-replication	decision	D1519	66c179d07d807994	
+12-replication	decision	D1570	678845a52292bdcd	
+12-replication	decision	D1571	4832b406d3a04250	
+12-replication	decision	D1579	da1f1dcade33d271	
 12-replication	decision	D168	dda62adfd07c032d	
 12-replication	decision	D194	bb6f1f0e90c1facb	
 12-replication	decision	D225	52bc421a48105cc3	
@@ -671,7 +710,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	decision	D282	169abe13ffa7dee7	
 13-plugins	decision	D283	246d9ef00d4d69dd	
 13-plugins	decision	D29	aba464feceebeae1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-13-plugins	decision	D3	3853afbd99e69a3f	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+13-plugins	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
 13-plugins	decision	D31	fa52b9a1fb8dadfe	
 13-plugins	decision	D328	dda80f49508736bb	
 13-plugins	decision	D34	b51efc749c7b3155	D34 adds the settle mark of index-only scans, which this chapter does not describe, so it stays true
