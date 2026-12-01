@@ -11,7 +11,7 @@ use crate::db::{Database, Session};
 use crate::error::Result;
 use crate::exec::{Db, NoSubqueries};
 use crate::functions::{PerCall, ScalarRef};
-use crate::logical::{Cond, Expr};
+use crate::logical::Expr;
 use crate::physical::{PhysicalPlanner, Plan};
 use crate::value::Value;
 use crate::value::xml::XmlValue;
@@ -24,17 +24,17 @@ fn database() -> (Database, Session) {
     (db, a)
 }
 
-/// The first function made for a call that `e` calls.
+/// The first function made for a call that `e` calls, of it or of what
+/// it is made of.
 fn per_call_in(e: &Expr) -> Option<ScalarRef> {
-    match e {
-        Expr::Call(f, args) => f.0.per_call().map(|_| f.clone()).or_else(|| args.iter().find_map(per_call_in)),
-        Expr::Cast(x, _) | Expr::Warned(x, _) | Expr::Domain(x, _) | Expr::SortKey(x, _) | Expr::Neg(x) => per_call_in(x),
-        Expr::Truth(c) => match &**c {
-            Cond::Value(x) => per_call_in(x),
-            _ => None,
-        },
-        _ => None,
+    if let Expr::Call(f, _) = e
+        && f.0.per_call().is_some()
+    {
+        return Some(f.clone());
     }
+    let mut found = None;
+    e.for_each_child(&mut |x| found = found.take().or_else(|| per_call_in(x)));
+    found
 }
 
 /// The state `sql` was planned in by `a`, and the first function made for
@@ -127,10 +127,10 @@ fn xml_calls_are_made_again_alike() {
     a.run("SET TIME ZONE INTERVAL '02:00' HOUR TO MINUTE").unwrap();
     let docs = [vec![xml("<o><a n=\"1\"/></o>")], vec![xml("<o xmlns=\"urn:p\"><a n=\"2\"/></o>")], vec![xml("<b/>")]];
     alike(&a, "SELECT XMLEXISTS('//a[@n = \"1\"]' PASSING BY REF X) FROM T", &docs);
-    alike(&a, "SELECT XMLEXISTS('implicit-timezone() eq xs:dayTimeDuration(\"PT2H\")' PASSING BY REF X) FROM T", &docs);
-    let (db, f) = called(&a, "SELECT XMLEXISTS('implicit-timezone() eq xs:dayTimeDuration(\"PT2H\")' PASSING BY REF X) FROM T");
-    let again = made(&db, &sent(&db, &f).unwrap()).unwrap();
-    assert_eq!(value(&again, &docs[2]), Ok("Bool(true)".to_owned()), "the asking session's timezone");
+    alike(&a, "SELECT XMLEXISTS('string(implicit-timezone()) eq \"PT2H\"' PASSING BY REF X) FROM T", &docs);
+    let (zoned_db, zoned) = called(&a, "SELECT XMLEXISTS('string(implicit-timezone()) eq \"PT2H\"' PASSING BY REF X) FROM T");
+    let zoned_again = made(&zoned_db, &sent(&zoned_db, &zoned).unwrap()).unwrap();
+    assert_eq!(value(&zoned_again, &docs[2]), Ok("Bool(true)".to_owned()), "the asking session's timezone");
     let query = "SELECT XMLQUERY('//a/@n' PASSING BY REF X RETURNING SEQUENCE BY REF NULL ON EMPTY) FROM T";
     alike(&a, query, &docs);
     let named = "SELECT XMLELEMENT(NAME \"r\", XMLNAMESPACES('urn:p' AS \"p\"), XMLQUERY('count(//p:a)' PASSING BY REF X RETURNING SEQUENCE BY VALUE)) FROM T";
@@ -158,8 +158,8 @@ fn what_a_query_reads_beside_its_text_keeps_its_part_home() {
     let (db, a) = database();
     a.run("CREATE XQUERY MODULE M AS 'module namespace m = ''urn:m''; declare function m:one() { 1 };'").unwrap();
     a.commit().unwrap();
-    let goes = |a: &Session, q: &str| {
-        let (st, f) = called(a, &format!("SELECT XMLEXISTS('{}' PASSING BY REF X) FROM T", q.replace('\'', "''")));
+    let goes = |s: &Session, q: &str| {
+        let (st, f) = called(s, &format!("SELECT XMLEXISTS('{}' PASSING BY REF X) FROM T", q.replace('\'', "''")));
         sent(&st, &f).is_some()
     };
     assert!(goes(&a, "//a"), "a query of its text alone");
@@ -237,10 +237,9 @@ fn a_member_declines_a_call_it_cannot_make() {
         assert!(made(&st, &bad).is_err(), "{why}");
     }
     let mut flagged = exists_of("//a");
-    if let Some(context) = flagged.iter().rposition(|&b| b == 1) {
-        if let Some(b) = flagged.get_mut(context) {
-            *b = 2;
-        }
+    let context = flagged.iter().rposition(|&b| b == 1);
+    if let Some(b) = context.and_then(|at| flagged.get_mut(at)) {
+        *b = 2;
     }
     assert!(made(&st, &flagged).is_err(), "a flag of 2");
 }
