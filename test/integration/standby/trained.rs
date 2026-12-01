@@ -6,8 +6,9 @@
 //! the record as a database following does.
 
 use std::sync::Arc;
+use std::thread;
 
-use turborel::db::{Database, OpenOptions, Opened, Standby};
+use turborel::db::{Database, OpenOptions, Opened, Session, Standby};
 use turborel::log::record::Record;
 use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::threads::JobPolicy;
@@ -39,10 +40,13 @@ fn insert(db: &Database, (from, to): (u64, u64)) {
     s.commit().unwrap();
 }
 
-/// A primary logging to `log`, its builds on four threads of small
+/// The tries a writer makes of a change a build refuses.
+const TRIES: usize = 1_000;
+
+/// A database logging to `log`, its builds on four threads of small
 /// morsels, its background work run only when asked, of S.T holding 3,000
-/// rows and IVF index T_V.
-fn primary(log: &Arc<MemoryLog>) -> Database {
+/// rows.
+fn filled(log: &Arc<MemoryLog>) -> Database {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
     db.set_log(Arc::clone(log) as Arc<dyn Log>).unwrap();
@@ -51,11 +55,42 @@ fn primary(log: &Arc<MemoryLog>) -> Database {
     }
     db.schema("CREATE SCHEMA AUTHORIZATION S CREATE TABLE T (N INTEGER, V VECTOR(16, FLOAT32))").unwrap();
     insert(&db, (0, 3_000));
+    db
+}
+
+/// A primary of `filled` and IVF index T_V, trained.
+fn primary(log: &Arc<MemoryLog>) -> Database {
+    let db = filled(log);
     let s = db.session("S");
     s.run("CREATE INDEX T_V ON T (V) USING ivf WITH (IVF.METRIC = EUCLIDEAN)").unwrap();
     s.commit().unwrap();
     db.maintain().unwrap();
     db
+}
+
+/// Runs `sql` through `s` and commits it, or rolls it back if `undone`,
+/// again while a build refuses it.
+fn ended(s: &Session, sql: &str, undone: bool) {
+    for _ in 0..TRIES {
+        if s.run(sql).is_ok() && (undone || s.commit().is_ok()) {
+            if undone {
+                s.run("ROLLBACK").unwrap();
+            }
+            return;
+        }
+        s.run("ROLLBACK").unwrap();
+    }
+    panic!("{sql} never ends");
+}
+
+/// The changes writer `n` of two makes, each a transaction: rows inserted
+/// past the first 3,000, every fifth batch rolled back, and some deleted.
+fn changes(n: u64) -> Vec<(String, bool)> {
+    let batch = |start: u64| (start..start + 50).map(|k| format!("({k}, {})", vector(k))).collect::<Vec<_>>().join(",");
+    let mut out: Vec<(String, bool)> =
+        (0..40_u64).map(|b| (format!("INSERT INTO T VALUES {}", batch(3_000 + (b * 2 + n) * 50)), b % 5 == 4)).collect();
+    out.extend((0..4_u64).map(|b| (format!("DELETE FROM T WHERE N >= {} AND N < {}", (b * 2 + n) * 100, (b * 2 + n) * 100 + 30), false)));
+    out
 }
 
 /// A database following another's log, its background work run only when
@@ -154,4 +189,37 @@ fn recovery_takes_what_was_trained() {
     assert_eq!(db.index_lists("T_V").unwrap().unwrap(), lists);
     assert_eq!(answers(&db), found);
     drop((s, crashed));
+}
+
+/// Verifies: [DESIGN] RULES.md D1580, D1565. A primary builds an IVF index
+/// on four threads while two writers insert, delete and roll back, so its
+/// entries reach its one list in an order of the threads, and trains it.
+/// A database following its log, given its records, holds the centroids
+/// bit for bit and the same rows in each list, and answers alike. Its rows
+/// came in commit order, and never those rolled back.
+#[test]
+fn a_build_beside_writers_leaves_the_copy_the_primarys_lists() {
+    let log = Arc::new(MemoryLog::new());
+    let primary = filled(&log);
+    thread::scope(|scope| {
+        for n in 0..2 {
+            let db = &primary;
+            scope.spawn(move || {
+                let s = db.session("S");
+                for (sql, undone) in changes(n) {
+                    ended(&s, &sql, undone);
+                }
+            });
+        }
+        let s = primary.session("S");
+        s.run("CREATE INDEX T_V ON T (V) USING ivf WITH (IVF.METRIC = EUCLIDEAN)").unwrap();
+        s.commit().unwrap();
+    });
+    primary.maintain().unwrap();
+    let copy = following();
+    replayed(&copy, &log, Lsn(0), &|_| true);
+    let lists = primary.index_lists("T_V").unwrap().unwrap();
+    assert!(lists.1.len() > 1, "trained: {} lists", lists.1.len());
+    assert_eq!(copy.index_lists("T_V").unwrap().unwrap(), lists);
+    assert_eq!(answers(&copy), answers(&primary));
 }
