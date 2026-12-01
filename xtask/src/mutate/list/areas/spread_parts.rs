@@ -22,7 +22,7 @@ const RIGHTS: &str = "spread::a_member_reads_a_part_as_the_session_that_asked_it
 const LOOK: &str = "parts::asked::tests::a_member_serves_once_applied_through_and_declines_once_its_wait_is_over";
 
 /// Each mechanism of spreading taken away, which its test must then fail.
-pub const SPREAD_PARTS: [Mutation; 22] = [
+pub const SPREAD_PARTS: [Mutation; 23] = [
     Mutation {
         name: "spread-without-spreader",
         package: Package::Server,
@@ -52,6 +52,16 @@ pub const SPREAD_PARTS: [Mutation; 22] = [
         replacement: "    if read < returned || read <= cost_of(here) * opened {",
         integration: &[],
         unit: &["physical::parallel::spread::tests::a_part_is_worth_the_members_its_rows_given_back_leave_room_for"],
+    },
+    Mutation {
+        name: "spread-worth-below-one",
+        package: Package::Core,
+        breaks: "a part worth less than one member spreads to one",
+        file: "src/physical/parallel/spread.rs",
+        original: "    if worth < 1.0_f64 {",
+        replacement: "    if worth < 0.0_f64 {",
+        integration: &[],
+        unit: &["physical::parallel::spread::tests::a_part_spreads_only_as_each_bound_leaves_a_member"],
     },
     Mutation {
         name: "spread-opening-uncounted",

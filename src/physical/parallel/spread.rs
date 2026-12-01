@@ -95,7 +95,12 @@ fn worth((read, returned, opened): (f64, f64, f64), (here, each): (usize, usize)
     if read <= returned || read <= cost_of(here) * opened {
         return 0;
     }
-    crate::physical::parallel::rows_of((cost_of(here) * read / (cost_of(each) * returned)).floor())
+    let worth = (cost_of(here) * read / (cost_of(each) * returned)).floor();
+    // Less than one member is none, where a count of rows is at least one.
+    if worth < 1.0_f64 {
+        return 0;
+    }
+    crate::physical::parallel::rows_of(worth)
 }
 
 /// The rows the pipeline of the part `plan` gives, as estimated. They are
