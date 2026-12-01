@@ -24,6 +24,7 @@
 | copy *(extension)* | A database made in a store as of a point of another's log, sharing that database's files as they were and writing only the pages it changes. [Stores and Copies](../operator/12-stores.md#copies). |
 | correlation name | A name a FROM clause gives a table, as S in `STAFF S`. |
 | cursor | A query read one row at a time, in a program. [DECLARE CURSOR](../sql/statements/declare-cursor.md). |
+| default database *(extension)* | The database a server was started with, of no name, which a connection naming none is of. Its settings hold where the server listens and which other databases it serves. [Several databases in one server](../operator/03-databases.md#several-databases-in-one-server). |
 | deferred | Of a constraint, checked at COMMIT rather than at the end of each statement. |
 | diagnostics area | Where a statement's outcome is kept, for GET DIAGNOSTICS. |
 | direct SQL | Statements run on their own, as the client runs them, not in a program's procedures. |
@@ -57,6 +58,7 @@
 | row store *(extension)* | The built-in storage engine `rowstore`, the default, which keeps each row whole. [Tables and Indexes](../internals/06-tables.md). |
 | schema | A named set of tables, views, domains, assertions, routines, types and other objects, of one owner. [CREATE SCHEMA](../sql/statements/create-schema.md). |
 | seed *(extension)* | A new member's database made from a backup and the archive of a group's log before it joins, so it takes no copy of the primary's files. [Seeding a new member](../operator/09-replication.md#seeding-a-new-member). |
+| served database *(extension)* | A database a server serves beside its default, by its name, with its own users, settings and budget. [Several databases in one server](../operator/03-databases.md#several-databases-in-one-server). |
 | session | A connection's, or a program's, run of statements, of an authorization identifier, a default schema, a time zone and settings of its own. |
 | setting *(extension)* | A named value that changes how the database or a session works. [Settings](c-settings.md). |
 | signs in | Of a user, proves its name to a server and begins a session. |

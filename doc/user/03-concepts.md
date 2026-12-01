@@ -7,7 +7,10 @@
 The words set in italics here are defined again in the
 [Glossary](../appendix/glossary.md).
 
-A database is one *catalog*, made of *schemas*. A schema is a named set
+A database is one *catalog*, made of *schemas*. A server may serve
+several databases, each of its own, which share nothing, and a session
+is of the one its client named as it connected, or of the server's
+*default database* ([Several databases in one server](../operator/03-databases.md#several-databases-in-one-server)). A schema is a named set
 of tables, views, domains, assertions, sequences, routines, types and
 other objects, of one owner. Each user's own schema is named as the
 user, by `CREATE SCHEMA AUTHORIZATION ANN`, and a user may have others.

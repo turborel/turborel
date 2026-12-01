@@ -21,10 +21,14 @@
 //! Clients prove who they are by `password`, `scram-sha-256`,
 //! `scram-sha-256-plus` or `certificate`, or, with SERVER.TRUST_LOCAL ON,
 //! are trusted on this machine.
+//!
+//! It serves the databases SERVER.DATABASES lists beside its own, each
+//! opened from its directory as a database of its own (`served.rs`,
+//! RULES.md D1551).
 
 use std::future::Future;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, PoisonError};
 use std::task::Poll;
 
 use turborel::db::Database;
@@ -38,14 +42,13 @@ use tokio::runtime::Runtime;
 use turborel_server::auth::{Authenticator, Trust};
 use turborel_server::certificate::Certificate;
 use turborel_server::listening;
-use turborel_server::log::{Lines, Reopener};
+use turborel_server::log::Lines;
 use turborel_server::native::Native;
 use turborel_server::password::{Password, Pbkdf2};
 use turborel_server::replication;
 use turborel_server::scram::Scram;
 use turborel_server::server::{Protocol, Server};
 use turborel_server::settings::{self, TRUST_LOCAL};
-use turborel_server::tls::Tls;
 
 /// The usage text.
 pub const USAGE: &str = "usage: turboreld (--dir PATH | --memory) [options]
@@ -99,6 +102,8 @@ The server's settings, beside the database's:
   SERVER.PORT            their port (default 7422; 0 for one the system chooses)
   SERVER.SOCKET          a Unix socket, on Windows a named pipe, to take connections at
                          (default none)
+  SERVER.DATABASES       the databases served beside this one, NAME=DIRECTORY by commas,
+                         each with its own turboreld.toml if it has one (default none)
   SERVER.TLS             OFF, ON (TLS offered on the TCP port) or REQUIRED (default OFF)
   SERVER.TLS_CERTIFICATE the PEM file of the server's certificate chain
   SERVER.TLS_KEY         the PEM file of the server's private key
@@ -350,18 +355,8 @@ pub fn run(
     let retaken = Retaken::default();
     within(config, Some((&runtime, &retaken)), |mut server| {
         let db = server.database().clone();
-        let credentials = Pbkdf2::of(&db);
-        let scram = Scram::new(db.clone(), &credentials).map_err(|e| e.to_string())?;
-        let mut mechanisms: Vec<Arc<dyn Authenticator>> = vec![
-            Arc::new(Password::new(db.clone(), &credentials).map_err(|e| e.to_string())?),
-            Arc::new(scram.plus()),
-            Arc::new(scram),
-            Arc::new(Certificate::new(db.clone())),
-        ];
-        if settings::text(&db, TRUST_LOCAL) == turborel::settings::ON {
-            mechanisms.push(Arc::new(Trust));
-        }
-        mechanisms.into_iter().try_for_each(|m| server.add_authenticator(m)).map_err(|e| e.to_string())?;
+        mechanisms(&db)?.into_iter().try_for_each(|m| server.add_authenticator(m)).map_err(|e| e.to_string())?;
+        server.set_opener(Arc::new(served::Opening::new(config, runtime.handle().clone(), Arc::clone(&retaken.reopeners))));
         let halted = hosted::halted(&db);
         let stop = async move {
             tokio::select! {
@@ -374,8 +369,27 @@ pub fn run(
     })
 }
 
-/// The server's TLS, once it serves, which SIGHUP takes again.
-type Retaken = Arc<Mutex<Option<Arc<Tls>>>>;
+/// The mechanisms clients of `db` prove who they are by, each over its own
+/// users: `password`, `scram-sha-256`, `scram-sha-256-plus` and
+/// `certificate`, and trust of this machine if SERVER.TRUST_LOCAL is ON.
+///
+/// # Errors
+///
+/// A mechanism cannot be made.
+pub(crate) fn mechanisms(db: &Database) -> Result<Vec<Arc<dyn Authenticator>>, String> {
+    let credentials = Pbkdf2::of(db);
+    let scram = Scram::new(db.clone(), &credentials).map_err(|e| e.to_string())?;
+    let mut mechanisms: Vec<Arc<dyn Authenticator>> = vec![
+        Arc::new(Password::new(db.clone(), &credentials).map_err(|e| e.to_string())?),
+        Arc::new(scram.plus()),
+        Arc::new(scram),
+        Arc::new(Certificate::new(db.clone())),
+    ];
+    if settings::text(db, TRUST_LOCAL) == turborel::settings::ON {
+        mechanisms.push(Arc::new(Trust));
+    }
+    Ok(mechanisms)
+}
 
 /// Does `work` with a server of `config`'s database, its settings set as
 /// `config` says. Then it closes the database, if it is kept somewhere,
@@ -399,13 +413,14 @@ fn within(config: &Config, hearing: Option<(&Runtime, &Retaken)>, work: impl FnO
         None => Lines::to_stderr().map_err(|e| format!("cannot write the log: {e}"))?,
     };
     if let Some((runtime, retaken)) = hearing {
-        hangups(runtime, sink.reopener(), Arc::clone(retaken))?;
+        hangups(runtime, sink.reopener(), retaken.clone())?;
     }
     db.set_diagnostics(Box::new(sink)).map_err(|e| e.to_string())?;
     let host_keys = register(&db, config)?;
     // The server's settings are declared before any is given, because a
     // replica's are read before the database is opened (RULES.md D57).
     settings::declare(&db).map_err(|e| e.to_string())?;
+    turborel_server::databases::declare(&db).map_err(|e| e.to_string())?;
     let given = config_file::given(&db, config, entries)?;
     // Those read as the database is created or opened are set before it is.
     // So are the files a replica presents (RULES.md D57), set again after
@@ -478,7 +493,7 @@ fn effect_of(db: &Database, name: &str) -> Option<Effect> {
 
 /// Whether the setting `name` of `db` is read as a database is created or
 /// opened, and so set before it is.
-fn read_as_opened(db: &Database, name: &str) -> bool {
+pub(crate) fn read_as_opened(db: &Database, name: &str) -> bool {
     let settings = db.settings().unwrap_or_default();
     settings
         .iter()
@@ -497,7 +512,7 @@ async fn serve(
 ) -> Result<(), String> {
     let native: Arc<dyn Protocol> = Arc::new(Native);
     let endpoints = listening::bind(server.database(), &native).await.map_err(|e| e.to_string())?;
-    *retaken.lock().unwrap_or_else(PoisonError::into_inner) = endpoints.iter().find_map(|e| e.tls.clone());
+    *retaken.tls.lock().unwrap_or_else(PoisonError::into_inner) = endpoints.iter().find_map(|e| e.tls.clone());
     let names: Vec<String> = endpoints.iter().map(|e| e.listener.address()).collect();
     // Ready as `stop` is first polled, once the server takes connections
     // and has told `listening`. So that line goes to the log a rotation
@@ -518,62 +533,6 @@ async fn serve(
     Ok(())
 }
 
-/// \[DESIGN\] On Unix, hears SIGHUP on `runtime` from now on. Each asks
-/// `reopener` to open the log file again, for a rotation, which moves the
-/// file away and then signals. Each also asks the TLS `retaken` holds to
-/// take its files again, on a blocking thread, for a certificate renewed
-/// in place. SIGHUP is then no longer the end of the process it is by
-/// default.
-///
-/// # Errors
-///
-/// The signal cannot be heard.
-#[cfg(unix)]
-fn hangups(runtime: &Runtime, reopener: Reopener, retaken: Retaken) -> Result<(), String> {
-    use tokio::signal::unix::{SignalKind, signal};
-    let _entered = runtime.enter();
-    let mut hangup = signal(SignalKind::hangup()).map_err(|e| format!("cannot hear SIGHUP: {e}"))?;
-    runtime.spawn(async move {
-        while hangup.recv().await.is_some() {
-            reopener.reopen();
-            let tls = retaken.lock().unwrap_or_else(PoisonError::into_inner).clone();
-            if let Some(tls) = tls {
-                // Told either way (`Tls::reload`).
-                drop(tokio::task::spawn_blocking(move || tls.reload()));
-            }
-        }
-    });
-    Ok(())
-}
-
-/// Off Unix there is no SIGHUP. A log is rotated with the server stopped,
-/// and TLS's files are taken again as their settings change.
-#[cfg(not(unix))]
-#[expect(clippy::unnecessary_wraps, reason = "fails as on Unix, where the signal may not be heard")]
-fn hangups(_: &Runtime, reopener: Reopener, retaken: Retaken) -> Result<(), String> {
-    drop((reopener, retaken));
-    Ok(())
-}
-
-/// Done when the program is told to stop, or, polled once it has been, to
-/// hurry, by Ctrl-C, or SIGTERM on Unix. If it cannot be told, it is done
-/// at once, rather than serve with no way to stop cleanly. Each signal is
-/// heard from its first poll on.
-pub async fn signalled() {
-    #[cfg(unix)]
-    {
-        use tokio::signal::unix::{SignalKind, signal};
-        if let Ok(mut terminate) = signal(SignalKind::terminate()) {
-            tokio::select! {
-                _ = tokio::signal::ctrl_c() => {}
-                _ = terminate.recv() => {}
-            }
-            return;
-        }
-    }
-    let _ = tokio::signal::ctrl_c().await;
-}
-
 mod backup;
 pub mod config_file;
 mod hosted;
@@ -581,6 +540,8 @@ mod opening;
 mod password_file;
 mod rekey;
 mod reseal;
+mod served;
+mod signals;
 mod users;
 
 pub use self::backup::{BackupCommand, instant, parse_backup, run_backup};
@@ -588,6 +549,8 @@ use hosted::noted;
 use opening::{opened, settled};
 pub use rekey::run_rekey;
 pub use reseal::{parse_reseal, run_reseal};
+pub use signals::signalled;
+use signals::{Retaken, hangups};
 pub use users::{Owner, UserCommand, parse_user, read_owner_password, run_user};
 
 // Unit tests of the command line read (RULES.md R-TEST-1).

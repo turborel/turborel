@@ -23,7 +23,7 @@ use turn::Turn;
 
 use super::background::Background;
 use super::files::DatabaseFiles;
-use super::served::ServedConnections;
+use super::served::{ServedConnections, ServedDatabases};
 use super::stores::Storages;
 use super::users::Credentials;
 use super::{Session, State, qualified_name};
@@ -87,6 +87,9 @@ struct Shared {
     credentials: RwLock<Option<Arc<dyn Credentials>>>,
     /// What ends a serving server's connections, if set (`db/served.rs`).
     served: RwLock<Option<Arc<dyn ServedConnections>>>,
+    /// What opens and closes the databases a server serves beside it, if
+    /// set (`db/served/databases.rs`).
+    served_databases: RwLock<Option<Arc<dyn ServedDatabases>>>,
     /// Its background work, checkpoints and maintenance (`db/background.rs`).
     background: Background,
     /// What the program's handles share, while one is held (`handles.rs`).
@@ -150,6 +153,7 @@ impl Database {
             storages: Storages::default(),
             credentials: RwLock::new(None),
             served: RwLock::new(None),
+            served_databases: RwLock::new(None),
             background,
             program,
             in_doubt: Mutex::new(Vec::new()),
@@ -324,6 +328,12 @@ impl Database {
     /// Where what ends a serving server's connections is kept (`served.rs`).
     pub(super) fn served_slot(&self) -> &RwLock<Option<Arc<dyn ServedConnections>>> {
         &self.0.served
+    }
+
+    /// Where what opens and closes the databases served beside it is kept
+    /// (`served/databases.rs`).
+    pub(super) fn served_databases_slot(&self) -> &RwLock<Option<Arc<dyn ServedDatabases>>> {
+        &self.0.served_databases
     }
 
     /// What it provides the plug-ins registered with it.

@@ -49,7 +49,8 @@ impl Throttle {
 
 /// Tells of a login `why` refused before any authenticator ran. It was a
 /// Hello of a protocol version not served, of a user name that is no
-/// identifier, or of a mechanism not served. It tells the user as the Hello
+/// identifier, of a mechanism not served, or of a database not served, told
+/// to the default's sink (RULES.md D1550). It tells the user as the Hello
 /// names it, read as an `<identifier>` if it is one, the peer, and the
 /// mechanism named.
 pub(crate) fn hello_refused(db: &Database, (user, peer, mechanism): (&str, &Peer, &str), why: &SqlError) {

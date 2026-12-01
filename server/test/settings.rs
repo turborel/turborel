@@ -18,7 +18,7 @@ fn the_servers_settings_are_the_databases() {
     let listed = db.settings().unwrap();
     let effect = |name: &str| listed.iter().find(|l| l.definition.name == name).map(|l| l.definition.effect);
     assert_eq!((effect(HOST), effect(PORT), effect(WORKERS)), (Some(Effect::Start), Some(Effect::Start), Some(Effect::Statement)));
-    assert_eq!(listed.iter().filter(|l| l.definition.name.starts_with("SERVER.")).count(), 27);
+    assert_eq!(listed.iter().filter(|l| l.definition.name.starts_with("SERVER.")).count(), 28);
     assert_eq!(db.setting(PORT).unwrap().to_string(), "7422");
     let processors = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
     let workers = processors.saturating_mul(WORKERS_PER_PROCESSOR).min(MAX_WORKERS);
@@ -173,12 +173,14 @@ fn appendix_section(listed: &[&turborel::settings::Listed]) -> String {
 /// setting the database and its server declare, in the order of their
 /// names, the database's then the server's, each with its default, the
 /// values it takes, when a change takes effect, whether a session sets
-/// it, and its sentence, as INFORMATION_SCHEMA.SETTINGS has them. It
-/// lists no setting that is not declared.
+/// it, and its sentence, as INFORMATION_SCHEMA.SETTINGS has them. The
+/// server's are those of its default, SERVER.DATABASES among them
+/// (RULES.md D1551). It lists no setting that is not declared.
 #[test]
 fn appendix_c_lists_every_setting_as_declared() {
     let db = turborel::db::Database::new();
     turborel_server::settings::declare(&db).unwrap();
+    turborel_server::databases::declare(&db).unwrap();
     let mut listed = db.settings().unwrap();
     listed.sort_by(|a, b| a.definition.name.cmp(&b.definition.name));
     let (server, own): (Vec<_>, Vec<_>) =
