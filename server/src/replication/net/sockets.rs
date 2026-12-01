@@ -100,7 +100,8 @@ mod tests {
         runtime.block_on(async {
             let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
             let port = listener.local_addr().unwrap().port();
-            let (made, taken) = tokio::join!(connected(&system_names(), ("127.0.0.1", port), TICK), accepted(&listener, TICK));
+            let names = system_names();
+            let (made, taken) = tokio::join!(connected(&names, ("127.0.0.1", port), TICK), accepted(&listener, TICK));
             let (made, taken) = (made.unwrap(), taken.unwrap().0.unwrap());
             assert!(made.nodelay().unwrap(), "the connection made");
             assert!(taken.nodelay().unwrap(), "the connection taken");
