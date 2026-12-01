@@ -113,6 +113,14 @@ fn counted_of(record: &[u8]) -> Result<Counted> {
     Ok(Counted { term: term.to_vec(), stem })
 }
 
+/// \[DESIGN\] A document read ahead of its add (`FullTextIndex::ready`).
+pub(super) struct Ready {
+    pub(super) key: Key,
+    /// Its row and hash, if it has any words.
+    pub(super) doc: Option<Doc>,
+    pub(super) read: Option<Read>,
+}
+
 impl FullTextIndex {
     /// The bytes of the stem of `term`, cut as terms are.
     ///
@@ -180,6 +188,30 @@ impl FullTextIndex {
         // read, and tried again.
         let read = if self.tree.get(&document_key(doc))?.is_some() { None } else { Some(self.prepared(value)?) };
         self.add_read((value, doc), read)
+    }
+
+    /// \[DESIGN\] (RULES.md D1528) The document of `row` under `key` read
+    /// ahead of its add, which writes nothing, each term's stem with it,
+    /// so the thread adding it stems nothing.
+    ///
+    /// # Errors
+    ///
+    /// As `read_stemmed`.
+    pub(super) fn ready(&self, key: Key, row: RowId) -> Result<Ready> {
+        let value = single(&key)?;
+        let Some(hash) = hash_of(value, &self.reading)? else { return Ok(Ready { key, doc: None, read: None }) };
+        let read = self.read_stemmed(value)?;
+        Ok(Ready { doc: Some(Doc { row, hash }), read: Some(read), key })
+    }
+
+    /// Adds the entry `ready` was read of, as `add` adds it.
+    ///
+    /// # Errors
+    ///
+    /// As `add`.
+    pub(super) fn add_ready(&self, ready: Ready) -> Result<()> {
+        let Some(doc) = ready.doc else { return Ok(()) };
+        self.add_read((single(&ready.key)?, doc), ready.read)
     }
 
     /// `add` of `doc`, a document of `value`, of `read`, the document if it

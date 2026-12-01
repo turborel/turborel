@@ -978,7 +978,7 @@ as the core of its verification approach (§8).
 | D1552 | OPEN DATABASE and CLOSE DATABASE open and close a database the default's configuration lists, run by the default's owner |
 | D1565 | A method whose structure takes inserts at once is filled by its inserts on every worker of the fill |
 | D1566 | A b-tree filled beside writers has each worker load its own sorted run, nothing merged |
-| D1568 | A full-text index filled beside writers is built from its sorted records, numbered and written in pieces on the fill's workers |
+| D1568 | A full-text index's adds beside writers are written a batch at a time in pieces on the fill's workers |
 | D1569 | A whole load that takes every entry before it writes any runs the pieces of its passes on the fill's workers, cut by its data alone |
 
 ### The project
@@ -31587,14 +31587,19 @@ D1527 has each worker make its entries ready as it reads them, and the
 thread filling the index adds them in their order, so the index is the
 one its one-by-one load makes. Entries spilled past a part's share are
 made ready by that thread as it reads them back, so the work area bounds
-what is held. The json index gives the split beside writers, and its
-whole load is cut at its sort (D1521). A full-text index gave it too,
-until its fill beside writers was cut at its sort as well (D1568).
+what is held. The full-text and json indexes give the split beside
+writers. Their whole loads are cut at their sorts (D1521).
 
-Stemming writes nothing too. Each posting record of a full-text index's
-first sort holds its term's stem, made by the thread reading the
+Stemming writes nothing too. A full-text index's entry made ready holds
+each term's stem, and each posting record of its whole load's first
+sort holds its term's stem, each made by the thread reading the
 document. So the thread filling the index stems no term, beside writers
 or in a whole load.
+
+A full-text index's adds beside writers once all ran on that one thread,
+in the order one thread reads the entries. Its adds of a batch of them
+are now written in pieces on the fill's workers (D1568), so that the
+index is still the one a fill on one thread makes.
 
 #### D1529. A test reads everything an index holds, and its structure's invariants, through a read built for tests alone
 
@@ -31842,34 +31847,39 @@ they merge, so the tree holds the records of one merged load whatever
 order the runs come in. The integration tests compare the raw records of
 a b-tree built on four threads and on one.
 
-#### D1568. A full-text index filled beside writers is built from its sorted records, numbered and written in pieces on the fill's workers
+#### D1568. A full-text index's adds beside writers are written a batch at a time in pieces on the fill's workers
 
 A full-text index's fill beside writers added each document as a writer
 adds one, on the one thread filling it, in the order one thread reads
 them (D1528). Each add took its document's number from the totals entry,
 then wrote its postings, statistics and stems one by one. Those writes
 were nearly all of a CREATE INDEX build once the reading was shared, so
-the build took as long on four threads as on one.
+the build took about as long on four threads as on one.
 
-The build now makes the first records of its whole load on the fill's
-workers, sorted by document as a whole load sorts them (D1521). The
-documents are then taken in that order a batch at a time, and each batch
-is written to the tree the writers change in two passes. Each pass is cut
-into pieces, which the fill's workers run at once
-(`SortedLoad::load_pieces`). A piece is run through the fill's own
-reference to the index (`fill/sorted.rs`).
+The workers still read each document into its places and stems as they
+read its part, and the thread filling the index still takes the
+documents made ready in the order one thread reads them. It now takes
+them a batch at a time, each document once with as many versions as the
+batch holds of it, and hands the batch to `PreparedLoad::add_all`. The
+batch is written to the tree the writers change in passes, each cut into
+pieces that the fill's workers run at once (`fill/pieces.rs`). A piece
+is run through the fill's own reference to the index. The parts read
+meanwhile wait at their window, so the threads busy stay about the
+degree. A load by one thread runs each piece in turn (`InTurn`).
 
-The first pass numbers the batch's documents. The batch takes as many
-numbers from the totals entry at once as it holds documents, and gives
-them out in order. Each document is counted under its row's stripe lock.
-One a writer added meanwhile has the build's versions added to its count,
-and its number goes unused, as a number is never given again. Any other
-has its entry written, and makes the records of its hashed and number
-entries and of its terms, as the whole load makes them. Each record goes
-to the piece of the second pass that its term's hash chooses, so all of a
-term's records of the batch go to one piece.
+The first pass looks for each document. The batch then takes as many
+numbers from the totals entry at once as it holds documents not there,
+and gives them out in order. The second pass counts each document under
+its row's stripe lock. One there, a writer's or one of an earlier batch,
+has the batch's versions added to its count. One a writer added since it
+was looked for does too, and its number goes unused, as a number is
+never given again. Any other has its entry written, and makes the
+records of its hashed and number entries and of its terms, as the whole
+load makes them (D1521). Each record goes to the piece of the third pass
+that its term's hash chooses, so all of a term's records of the batch go
+to one piece, in the order of their numbers.
 
-The second pass sorts each piece's records in memory and writes them. A
+The third pass sorts each piece's records in memory and writes them. A
 term's postings are put in its blocks in the order of their numbers under
 its stripe lock, as a writer puts its own, so a writer's postings and the
 build's meet in any order. A term's statistics and its stem counts take
@@ -31877,11 +31887,11 @@ one change of their entry for each run of records of them, and the counts
 add to a writer's. The batches end one after another, so a term's
 postings are put in the order of their numbers across them too. No record
 depends on which thread runs which piece or on how many pieces there
-are, and with no writer every document is numbered in the order of the
-sort, so the tree's records are those of a fill on one thread, byte for
-byte. They are also those of the documents added one by one in row
-order. No second sort is made, so the build needs no spill area past the
-first sort's.
+are, and with no writer every document is numbered in the order it is
+read, so the tree's records are those of a fill on one thread, byte for
+byte. They are also those of the documents added one by one in that
+order. A batch is held in memory, its text a sixty-fourth of the index's
+work area, so it needs no spill area.
 
 A document is counted before its terms are written. A writer taking back
 its last count meanwhile would take back terms that are not there yet,

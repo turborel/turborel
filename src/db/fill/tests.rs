@@ -1,5 +1,5 @@
 //! Unit tests of a fill's degree, its parts, the first part to fail, an
-//! ordered part's spill, and the pieces of a sorted load's jobs.
+//! ordered part's spill, and the pieces of a split add's jobs.
 
 use super::ordered::part_entries;
 use super::parts::Parts;
@@ -98,23 +98,17 @@ fn an_ordered_part_past_its_share_spills_and_reads_back() {
 struct Stray;
 
 /// Verifies: [DESIGN] RULES.md D1568. A fill's workers run each piece of a
-/// job through the fill's own reference to its index, so a load that cut
-/// no pieces, as a b-tree's, refuses one with SQLCODE -910, on any thread
-/// and in turn on one.
+/// job through the fill's own reference to its index, so an index whose
+/// adds are not split, as a b-tree's, refuses one with SQLCODE -910.
 #[test]
 fn a_fills_workers_run_a_jobs_pieces_through_its_index() {
-    use crate::index::InTurn;
+    use crate::index::Pieces;
     let db = database();
     let st = db.snapshot().unwrap();
     let index = Arc::clone(st.index_of("T_K").unwrap());
     let kind = LoadKind::BesideWriters;
-    let pieces = sorted::FillPieces { workers: spread::Workers { st: &st, stop: None, degree: 4 }, index: Arc::clone(&index), kind };
-    assert_eq!(crate::index::Pieces::degree(&pieces), 4);
-    let refused = crate::index::Pieces::each(&pieces, Arc::new(Stray), 3).unwrap_err();
-    assert_eq!(refused.sqlcode(), -910_i32);
-    let load = index.sorted_load(kind).unwrap();
-    let alone = InTurn(load);
-    assert_eq!(crate::index::Pieces::degree(&alone), 1);
-    assert_eq!(crate::index::Pieces::each(&alone, Arc::new(Stray), 2).unwrap_err().sqlcode(), -910_i32);
-    assert!(crate::index::Pieces::each(&alone, Arc::new(Stray), 0).is_ok(), "no piece runs none");
+    let pieces = pieces::FillPieces { workers: spread::Workers { st: &st, stop: None, degree: 4 }, index, kind };
+    assert_eq!(pieces.degree(), 4);
+    assert_eq!(pieces.each(Arc::new(Stray), 3).unwrap_err().sqlcode(), -910_i32);
+    assert!(pieces.each(Arc::new(Stray), 0).is_ok(), "no piece runs none");
 }

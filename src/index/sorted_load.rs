@@ -5,16 +5,10 @@
 //! many threads at once, each a run of its own, and the runs merged
 //! (`spill::merged_records`) give the one order the method builds from. So
 //! a parallel fill (`db/fill.rs`) writes the index once, in order, from one
-//! thread, as a load by one thread would. A method may cut those writes
-//! into pieces the fill's workers run at once (`SortedLoad::load_pieces`,
-//! RULES.md D1568), each piece's writes the same whichever thread runs it,
-//! so the index is still the one a load by one thread makes.
-
-use std::any::Any;
-use std::sync::Arc;
+//! thread, as a load by one thread would.
 
 use super::Key;
-use crate::error::{Code, Result, SqlError};
+use crate::error::Result;
 use crate::spill::{Area, Records, WorkAreas};
 use crate::storage::RowId;
 
@@ -70,68 +64,6 @@ pub trait SortedLoad: Send + Sync {
     fn loads_runs(&self, kind: LoadKind) -> bool {
         let _ = kind;
         false
-    }
-
-    /// \[DESIGN\] (RULES.md D1568) As `load_sorted`, the pieces it cuts its
-    /// writes into run by `pieces` (`SortedLoad::piece`). By default
-    /// `load_sorted`, on the calling thread.
-    ///
-    /// # Errors
-    ///
-    /// As `load_sorted`, and those of the pieces.
-    fn load_pieces(&self, sorted: Records, kind: LoadKind, work: (&WorkAreas, Area), pieces: &dyn Pieces) -> Result<()> {
-        let _ = pieces;
-        self.load_sorted(sorted, kind, work)
-    }
-
-    /// \[DESIGN\] (RULES.md D1568) Runs piece `n` of `job`, which its
-    /// `load_pieces` made, on any thread, beside the other pieces of it. By
-    /// default it has none.
-    ///
-    /// # Errors
-    ///
-    /// The piece's own, and SQLCODE -910 for a job it did not make.
-    fn piece(&self, job: &Job, n: usize) -> Result<()> {
-        let _ = (job, n);
-        Err(SqlError::new(Code::Api, "[DESIGN] a sorted load ran a piece of a job it made none of"))
-    }
-}
-
-/// \[DESIGN\] (RULES.md D1568) A job a sorted load cuts into pieces, the
-/// writes its pieces make and where they leave what they give.
-pub type Job = dyn Any + Send + Sync;
-
-/// \[DESIGN\] (RULES.md D1568) The threads a sorted load's pieces run on.
-///
-/// Contract (RULES.md R-SAFE-3). `each` runs `SortedLoad::piece` of `job`
-/// and each number below `count`, each once, of the load that asked, on up
-/// to `degree` threads at once, and returns once none runs. Past a piece
-/// that fails it may leave the pieces after it unrun, and it gives the
-/// error of the first, in number order, to fail.
-pub trait Pieces {
-    /// The threads it runs pieces on at most, 1 or more.
-    fn degree(&self) -> usize;
-
-    /// Runs each piece of `job` below `count`.
-    ///
-    /// # Errors
-    ///
-    /// The first piece's to fail, and SQLCODE -920 if the statement that
-    /// asked is canceled.
-    fn each(&self, job: Arc<Job>, count: usize) -> Result<()>;
-}
-
-/// \[DESIGN\] (RULES.md D1568) Every piece of a load run in turn on the
-/// calling thread, as a load by one thread runs them.
-pub struct InTurn<'a>(pub &'a dyn SortedLoad);
-
-impl Pieces for InTurn<'_> {
-    fn degree(&self) -> usize {
-        1
-    }
-
-    fn each(&self, job: Arc<Job>, count: usize) -> Result<()> {
-        (0..count).try_for_each(|n| self.0.piece(&*job, n))
     }
 }
 

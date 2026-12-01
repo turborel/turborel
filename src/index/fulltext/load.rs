@@ -29,8 +29,8 @@
 //! of a term are counted. The totals' key sorts first, before they are
 //! known, so it is written once the tree is loaded.
 //!
-//! An index filled beside writers is built from the same first records,
-//! numbered and written in pieces on the fill's workers (`beside.rs`).
+//! An index filled beside writers numbers its documents and writes their
+//! records of the same kinds in pieces on the fill's workers (`beside.rs`).
 
 use std::iter::Peekable;
 
@@ -45,7 +45,7 @@ use super::keys::{
 use super::postings::{Event, read};
 use crate::engine::tree::Update;
 use crate::error::Result;
-use crate::index::{InTurn, Job, Key, LoadKind, Pieces, SortedLoad};
+use crate::index::{Key, LoadKind, SortedLoad};
 use crate::spill::{Area, Records, WorkAreas, sorted_records};
 use crate::storage::RowId;
 
@@ -94,7 +94,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// The runs'; `stem_of`'s.
-    fn event_record(&self, doc: Doc, event: Result<Event>) -> Result<Vec<u8>> {
+    pub(super) fn event_record(&self, doc: Doc, event: Result<Event>) -> Result<Vec<u8>> {
         Ok(match event? {
             Event::Overflow(term, chunk, bytes) => {
                 let mut record = doc_record(doc, OF_CHUNK);
@@ -143,10 +143,10 @@ impl FullTextIndex {
     }
 }
 
-/// \[DESIGN\] (RULES.md D1521, D1568) Its loads cut at the first sort. Each
+/// \[DESIGN\] (RULES.md D1521) Its whole load cut at the first sort. Each
 /// entry's first records are made by any thread, its places sorted in an
-/// area of its own, and the numbering, the second sort and the tree's
-/// writes follow from them in order.
+/// area of its own, and the numbering, the second sort and the tree's load
+/// follow from them in order.
 impl SortedLoad for FullTextIndex {
     fn records(&self, (key, row): (&Key, RowId), work: (&WorkAreas, Area), out: &mut Vec<Vec<u8>>) -> Result<()> {
         for record in self.first_records((key, row), work) {
@@ -155,34 +155,9 @@ impl SortedLoad for FullTextIndex {
         Ok(())
     }
 
-    fn load_sorted(&self, by_document: Records, kind: LoadKind, work: (&WorkAreas, Area)) -> Result<()> {
-        self.load_pieces(by_document, kind, work, &InTurn(self))
-    }
-
-    /// A whole load's first records are numbered and sorted again by key,
-    /// the tree loaded from them in order, and the totals written. Beside
-    /// writers they are numbered and written in pieces (`beside.rs`).
-    fn load_pieces(&self, by_document: Records, kind: LoadKind, work: (&WorkAreas, Area), pieces: &dyn Pieces) -> Result<()> {
-        match kind {
-            LoadKind::Whole => self.load_whole(by_document, work),
-            LoadKind::BesideWriters => self.load_beside(by_document, work, pieces),
-        }
-    }
-
-    fn piece(&self, job: &Job, n: usize) -> Result<()> {
-        self.beside_piece(job, n)
-    }
-}
-
-impl FullTextIndex {
-    /// Loads the empty tree from `by_document`, the first records in order,
-    /// numbered and sorted again by key in an area of `work`, and writes
-    /// the totals.
-    ///
-    /// # Errors
-    ///
-    /// The records', the work area's and the tree's.
-    fn load_whole(&self, by_document: Records, (areas, area): (&WorkAreas, Area)) -> Result<()> {
+    /// The first records are numbered and sorted again by key. The tree is
+    /// then loaded from them, and the totals are written.
+    fn load_sorted(&self, by_document: Records, _kind: LoadKind, (areas, area): (&WorkAreas, Area)) -> Result<()> {
         let mut numbered = Numbered { records: by_document.peekable(), last: Vec::new(), doc: None, counts: Counts::default() };
         let mut keyed = std::iter::from_fn(|| numbered.next_records()).flatten();
         let by_key = sorted_records(areas, area, &mut keyed)?;

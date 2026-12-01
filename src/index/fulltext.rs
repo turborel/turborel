@@ -51,8 +51,8 @@ pub(crate) use rank::score;
 
 use super::counted::Files;
 use super::{
-    Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, LoadKind, NearestQuery, NearestSupport, NeighbourEntries, Predicate, Probe,
-    RowIds, SortedLoad, load_by_one,
+    Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, LoadKind, NearestQuery, NearestSupport, NeighbourEntries, Predicate,
+    PreparedLoad, Probe, RowIds, SortedLoad, beside_only, load_by_one, whole_only,
 };
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
@@ -460,17 +460,16 @@ impl Index for FullTextIndex {
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, work: (&WorkAreas, Area)) -> Result<()> {
         load_by_one(self, entries, (LoadKind::Whole, work))
     }
-    /// Beside writers, of its first records sorted, numbered and written in
-    /// pieces (`fulltext/beside.rs`).
-    fn load_beside_writers(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, work: (&WorkAreas, Area)) -> Result<()> {
-        load_by_one(self, entries, (LoadKind::BesideWriters, work))
-    }
-    /// Of either load. A whole one loads its empty tree in order
-    /// (`BLinkTree::load`), and one beside writers writes its records in
-    /// pieces among theirs (RULES.md D1568).
+    /// Of a whole load only, as its tree is loaded in order only while it
+    /// is empty (`BLinkTree::load`). Beside writers each document is added
+    /// as a writer adds one (`fulltext/beside.rs`).
     fn sorted_load(&self, kind: LoadKind) -> Option<&dyn SortedLoad> {
-        let _ = kind;
-        Some(self)
+        whole_only(kind, self)
+    }
+    /// Beside writers, each document read ahead of its add (RULES.md D1528),
+    /// and the adds written in pieces on the fill's workers (RULES.md D1568).
+    fn prepared_load(&self, kind: LoadKind) -> Option<&dyn PreparedLoad> {
+        beside_only(kind, self)
     }
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         self.take_back(key, row)

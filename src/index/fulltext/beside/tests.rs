@@ -28,14 +28,21 @@ fn stem(stem: &[u8], term: &[u8], docno: u64) -> Vec<u8> {
     record
 }
 
-/// Verifies: [DESIGN] RULES.md D1568. A batch is cut into as many ranges
-/// as asked, as even as they come, none empty, together every item once.
+/// The items of `cuts`, as plain values.
+fn plain(cuts: Vec<Mutex<Vec<u32>>>) -> Vec<Vec<u32>> {
+    cuts.into_iter().map(|items| items.into_inner().unwrap()).collect()
+}
+
+/// Verifies: [DESIGN] RULES.md D1568. A batch is cut into as many runs as
+/// asked, as even as they come, none empty, together every item once in
+/// order.
 #[test]
-fn a_batch_is_cut_into_even_ranges_none_empty() {
-    assert_eq!(even_cuts(10, 4), vec![0..3, 3..6, 6..9, 9..10]);
-    assert_eq!(even_cuts(3, 8), vec![0..1, 1..2, 2..3], "no more ranges than items");
-    assert_eq!(even_cuts(5, 0), vec![0..5], "one range at least");
-    assert_eq!(even_cuts(0, 4), Vec::<Range<usize>>::new(), "no items, no range");
+fn a_batch_is_cut_into_even_runs_none_empty() {
+    let items: Vec<u32> = (0..10).collect();
+    assert_eq!(plain(cut(items.clone(), 4)), vec![vec![0, 1, 2], vec![3, 4, 5], vec![6, 7, 8], vec![9]]);
+    assert_eq!(plain(cut(vec![7_u32, 8, 9], 8)), vec![vec![7], vec![8], vec![9]], "no more runs than items");
+    assert_eq!(plain(cut(items.clone(), 0)), vec![items], "one run at least");
+    assert_eq!(plain(cut(Vec::new(), 4)), Vec::<Vec<u32>>::new(), "no items, no run");
 }
 
 /// Verifies: [DESIGN] RULES.md D1568. Records are of one run if both are
