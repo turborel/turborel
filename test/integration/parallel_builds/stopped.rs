@@ -12,7 +12,9 @@ const SMALL: i128 = 64 << 10;
 /// The rows of a morsel here, so a part outgrows its share of `SMALL`.
 const WIDE_MORSEL: i128 = 1024;
 /// The methods whose fill inserts each entry as it is made, on every
-/// worker, holding none (RULES.md D1530).
+/// worker. Their concurrent inserts hold no part, so they spill nothing,
+/// and a build of theirs is stopped by its statement's time (RULES.md
+/// D1530).
 const INSERTED: [&str; 2] = ["diskann", "hnsw"];
 
 /// `case`'s database for a build on four threads in a work area of `SMALL`
