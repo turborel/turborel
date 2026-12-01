@@ -30,13 +30,12 @@ use crate::error::Result;
 /// The buffer pool's.
 pub fn write(graph: &Graph, bytes: &[u8], w: &mut Writer<'_>) -> Result<()> {
     let mut out = Vec::new();
-    match graph.codec() {
-        None => out.push(0),
-        Some(_) => {
-            out.push(1);
-            put_varint(&mut out, u64::try_from(bytes.len()).unwrap_or(u64::MAX));
-            out.extend_from_slice(bytes);
-        }
+    if graph.codec().is_some() {
+        out.push(1);
+        put_varint(&mut out, u64::try_from(bytes.len()).unwrap_or(u64::MAX));
+        out.extend_from_slice(bytes);
+    } else {
+        out.push(0);
     }
     // The count is read once, so the nodes written are those it counts
     // though a list beside it names one appended since.

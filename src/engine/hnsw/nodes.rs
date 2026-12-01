@@ -332,7 +332,7 @@ impl Nodes {
     pub fn links(&self, id: u32, level: u8) -> Links<'_> {
         match self.list(id, level) {
             Some((word, ids)) => Links { ids: ids.get(..degree_of(word.load(Acquire))).unwrap_or_default().iter() },
-            None => Links { ids: Default::default() },
+            None => Links { ids: std::slice::Iter::default() },
         }
     }
 
@@ -386,7 +386,7 @@ impl Nodes {
         if let Some(n) = self.incoming.get(slot(id)) {
             // A count of lists, never past the lists there are, so the
             // step neither wraps up nor, held by a list, down.
-            let _ = n.fetch_update(Relaxed, Relaxed, |c| Some(if up { c.saturating_add(1) } else { c.saturating_sub(1) }));
+            let _ = n.try_update(Relaxed, Relaxed, |c| Some(if up { c.saturating_add(1) } else { c.saturating_sub(1) }));
         }
     }
 

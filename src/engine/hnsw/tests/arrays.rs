@@ -94,7 +94,8 @@ fn a_graph_widened_copies_its_nodes_and_readers_move_on() {
             "node {id}"
         );
     }
-    assert!(old.links(0, 0).len() > 0 && graph.links(0, 0).len() > 0, "lists copied");
+    let unlinked = (0..64).filter(|id| graph.links(*id, 0).len() == 0).count();
+    assert_eq!(unlinked, 0, "every node's list copied");
     drop(graph);
     let mut out = Vec::new();
     assert_eq!(shared.row(64).ok().flatten(), Some(64), "the read moved to the new arrays");

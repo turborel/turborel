@@ -214,18 +214,18 @@ impl Graph {
     }
 
     /// Node `id`'s vector's squared norm.
-    #[inline]
+    #[cfg(test)]
     pub fn norm(&self, id: u32) -> f32 {
         self.nodes.norm(id)
     }
 
-    /// Keeps its vectors as codes of `codec`, `codes` holding each node's
+    /// Keeps its vectors as codes of `codec`, `encoded` holding each node's
     /// in turn, their norms worked out again.
-    pub fn recode(&mut self, codec: Arc<dyn Codec>, codes: &[u8]) {
+    pub fn recode(&mut self, codec: Arc<dyn Codec>, encoded: &[u8]) {
         let bytes = codec.code_bytes();
         let nodes = self.nodes.copied(self.nodes.capacity(), bytes);
         let mut buf = vec![0.0_f32; self.dims];
-        for (id, code) in (0..u32::try_from(self.len()).unwrap_or(NONE)).zip(codes.chunks_exact(bytes.max(1))) {
+        for (id, code) in (0..u32::try_from(self.len()).unwrap_or(NONE)).zip(encoded.chunks_exact(bytes.max(1))) {
             nodes.set_code(id, code);
             codec.decode(code, &mut buf);
             nodes.set_norm(id, squared_norm(&buf));
@@ -455,7 +455,7 @@ impl Graph {
 /// bounds.
 fn step(counter: &AtomicUsize, up: bool) {
     // The closure always gives a value, so the update cannot fail.
-    let _ = counter.fetch_update(Relaxed, Relaxed, |n| Some(if up { n.saturating_add(1) } else { n.saturating_sub(1) }));
+    let _ = counter.try_update(Relaxed, Relaxed, |n| Some(if up { n.saturating_add(1) } else { n.saturating_sub(1) }));
 }
 
 /// The bytes of an `f32`.
