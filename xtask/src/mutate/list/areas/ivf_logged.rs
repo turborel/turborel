@@ -20,7 +20,7 @@ const SAME_LISTS: &str = "engine::ivf::tests::logged::a_copy_given_the_trained_s
 const CUTS: &str = "engine::ivf::tests::parts::cuts_part_the_lists_probed_in_order";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const IVF_LOGGED: [Mutation; 12] = [
+pub const IVF_LOGGED: [Mutation; 13] = [
     Mutation {
         name: "ivf-trained-logged-again",
         package: Package::Core,
@@ -139,6 +139,16 @@ pub const IVF_LOGGED: [Mutation; 12] = [
         original: "        nodes.sort_by_key(|id| (self.name(*id), *id));",
         replacement: "        nodes.sort_by_key(|id| (*id, self.name(*id)));",
         integration: &[],
-        unit: &["engine::hnsw::tests::fingerprint::a_fingerprint_is_the_graphs_whatever_its_numbering"],
+        unit: &["engine::hnsw::tests::fingerprint::a_graph_renumbered_keeps_its_fingerprint"],
+    },
+    Mutation {
+        name: "diskann-fingerprint-by-id",
+        package: Package::Core,
+        breaks: "a DiskANN graph's fingerprint follows the numbers its copy gave its nodes",
+        file: "src/engine/diskann/fingerprint.rs",
+        original: "        order.sort_by_key(|(id, node)| (name(node), *id));",
+        replacement: "        order.sort_by_key(|(id, node)| (*id, name(node)));",
+        integration: &[],
+        unit: &["engine::diskann::tests::fingerprint::a_graph_renumbered_keeps_its_fingerprint"],
     },
 ];
