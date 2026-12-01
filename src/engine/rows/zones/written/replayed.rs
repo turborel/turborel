@@ -1,0 +1,32 @@
+//! Unit tests that a following database's replay widens the zones of the
+//! rows it writes (`rows/history.rs`, RULES.md D31, D1502).
+
+use std::sync::Arc;
+
+use super::super::ZONE_ROWS;
+use super::super::tests::{TYPES, equal, files, reads, row, warmed};
+use crate::engine::rows::{RowTable, TableOptions};
+use crate::storage::{History, RowId, TableStorage};
+use crate::txn::{NO_TRANSACTION, Timestamp};
+
+/// Verifies: [DESIGN] RULES.md D31, D1502. A row a following database's
+/// replay writes, keeping the version it replaces, widens its zone as a
+/// write does. A scan told a condition reads the zone of a row replayed
+/// into it, of a value no row of the zone held before, and passes by the
+/// zones of no such row.
+#[test]
+fn a_replayed_row_widens_its_zone() {
+    let files = files();
+    let table = Arc::new(warmed(RowTable::create(&files, &TYPES, TableOptions::default()).unwrap()));
+    let ids: Vec<RowId> = (0..3000).map(|n| table.insert(NO_TRANSACTION, row(n)).unwrap()).collect();
+    let zone = |id: RowId| id.checked_div(ZONE_ROWS);
+    let (first, last, between) = (ids[10], ids[2990], ids[1500]);
+    assert!(zone(first) != zone(between) && zone(between) != zone(last), "rows of three zones");
+    assert!(!reads(&table, &equal(0, 77_777), first) && !reads(&table, &equal(0, 88_888), last));
+    let at: Timestamp = 5;
+    table.apply_at(first, Some(row(77_777)), at).unwrap();
+    table.apply_at(last, Some(row(88_888)), at).unwrap();
+    assert!(reads(&table, &equal(0, 77_777), first), "the zone of the first row replayed");
+    assert!(reads(&table, &equal(0, 88_888), last), "the zone of the last row replayed");
+    assert!(!reads(&table, &equal(0, 77_777), between), "a zone of no such row passed by");
+}

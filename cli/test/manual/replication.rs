@@ -15,20 +15,20 @@ use super::{Client, Example, examples};
 use crate::common::Scratch;
 
 /// A member of the group, started.
-struct Member {
-    db: Database,
-    replica: Replication,
+pub(super) struct Member {
+    pub(super) db: Database,
+    pub(super) replica: Replication,
 }
 
 /// Ports free now, `count` of them.
-fn ports(count: usize) -> Vec<u16> {
+pub(super) fn ports(count: usize) -> Vec<u16> {
     let held: Vec<std::net::TcpListener> = (0..count).map(|_| std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap()).collect();
     held.iter().map(|l| l.local_addr().unwrap().port()).collect()
 }
 
 /// Member `me` of the group at `ports`, its database in `scratch`,
 /// started on `runtime`, of a group made new.
-fn member(scratch: &Scratch, me: u32, ports: &[u16], runtime: &tokio::runtime::Runtime) -> Member {
+pub(super) fn member(scratch: &Scratch, me: u32, ports: &[u16], runtime: &tokio::runtime::Runtime) -> Member {
     let db = Database::new();
     settings::declare_replication(&db).unwrap();
     let text = |s: &str| Value::Char(s.into());
@@ -50,7 +50,7 @@ fn member(scratch: &Scratch, me: u32, ports: &[u16], runtime: &tokio::runtime::R
 
 /// How many members `db`'s node is linked to, itself among them, as
 /// INFORMATION_SCHEMA.REPLICAS shows its owner OWNER.
-fn connected(db: &Database) -> Option<usize> {
+pub(super) fn connected(db: &Database) -> Option<usize> {
     let session = db.session("OWNER");
     let mut cursor = session.open_cursor("SELECT MEMBER FROM INFORMATION_SCHEMA.REPLICAS WHERE IS_CONNECTED = 'YES'").ok()?;
     let mut count = 0;
@@ -61,7 +61,7 @@ fn connected(db: &Database) -> Option<usize> {
 }
 
 /// Whether `done` comes true within thirty seconds.
-fn eventually(done: impl Fn() -> bool) -> bool {
+pub(super) fn eventually(done: impl Fn() -> bool) -> bool {
     let began = Instant::now();
     while began.elapsed() < Duration::from_secs(30) {
         if done() {

@@ -119,6 +119,9 @@ pub(super) fn built_within(
         && pipelined(&p.input)
         && let Held::Kept(pipeline) = Pipeline::of(&p.input, (db, tx), limit)?
     {
+        // [EXTENSION] its pipeline spread to members of its group (RULES.md D1518).
+        let db = &db.spread_as(p.spread);
+        let pipeline = pipeline.spread(&p.input, (db, tx), p.degree);
         return parallel_built(pipeline, (keys, wide), (db, tx), (p.degree, limit, passes));
     }
     let whole = |held: Held<Arc<Table>>| match held {
@@ -447,7 +450,7 @@ mod tests {
             detail: String::new(),
             est: 0.0_f64,
         };
-        let operand = Plan::Parallel(Box::new(crate::physical::Parallel { degree: 2, input: join }));
+        let operand = Plan::Parallel(Box::new(crate::physical::Parallel { degree: 2, input: join, spread: 0 }));
         let bytes = |n: i128| Value::Exact(Decimal::new(n, 0));
         db.set_setting("EXECUTOR.MORSEL_ROWS", &bytes(64)).unwrap();
         for batches in ["ON", "OFF"] {

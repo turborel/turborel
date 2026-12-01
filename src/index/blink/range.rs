@@ -39,19 +39,28 @@ impl Range {
 }
 
 impl BLinkIndex {
-    /// \[DESIGN\] (RULES.md D297) `range` cut at keys of its tree's inner
-    /// nodes into up to about `most` parts, in order (`engine/tree/cuts.rs`).
-    pub(super) fn cut(&self, range: Range, most: usize) -> Result<Vec<Range>> {
-        let cuts = self.tree.cuts(range.lower.as_ref().map(Vec::as_slice), range.upper.as_ref().map(Vec::as_slice), most)?;
-        let mut lower = range.lower;
-        let mut parts = Vec::with_capacity(cuts.len().saturating_add(1));
-        for cut in cuts {
-            // A key equal to a cut is of the part below it, as of the
-            // child left of it (`engine/tree/node.rs`).
-            let upper = Bound::Included(cut.clone());
-            parts.push(Range { lower: std::mem::replace(&mut lower, Bound::Excluded(cut)), upper, checked: range.checked });
-        }
-        parts.push(Range { lower, upper: range.upper, checked: range.checked });
-        Ok(parts)
+    /// \[DESIGN\] (RULES.md D297) The keys of its tree's inner nodes that
+    /// cut `range` into up to about `most` parts, in order
+    /// (`engine/tree/cuts.rs`).
+    pub(super) fn cut_keys(&self, range: &Range, most: usize) -> Result<Vec<Vec<u8>>> {
+        self.tree.cuts(range.lower.as_ref().map(Vec::as_slice), range.upper.as_ref().map(Vec::as_slice), most)
     }
+}
+
+/// \[DESIGN\] (RULES.md D297, D1508) `range` cut at `cuts` into parts, in
+/// order. A key equal to a cut is of the part below it, as of the child
+/// left of it (`engine/tree/node.rs`). None if the cuts do not ascend, as
+/// no tree gives them so.
+pub(super) fn cut_at(range: Range, cuts: &[Vec<u8>]) -> Option<Vec<Range>> {
+    if cuts.windows(2).any(|pair| pair.first() >= pair.last()) {
+        return None;
+    }
+    let mut lower = range.lower;
+    let mut parts = Vec::with_capacity(cuts.len().saturating_add(1));
+    for cut in cuts {
+        let upper = Bound::Included(cut.clone());
+        parts.push(Range { lower: std::mem::replace(&mut lower, Bound::Excluded(cut.clone())), upper, checked: range.checked });
+    }
+    parts.push(Range { lower, upper: range.upper, checked: range.checked });
+    Some(parts)
 }

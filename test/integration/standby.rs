@@ -170,7 +170,7 @@ fn a_standby_holds_a_transaction_until_it_ends() {
 /// The ids of the transactions whose abort records `log` holds, in order.
 fn aborted(log: &dyn Log) -> Vec<u64> {
     let decoded = log.read_from(Lsn(0)).map(|read| Record::decode(&read.unwrap().1, &TypeRegistry::default()).unwrap());
-    decoded.filter(|r| matches!(r.change, turborel::log::record::Change::Abort)).map(|r| r.tx).collect()
+    decoded.filter(|r| matches!(r.change, turborel::log::record::Change::Abort { .. })).map(|r| r.tx).collect()
 }
 
 /// Verifies: [DESIGN] RULES.md D57 [VRR §4.2] (the standby seam). Promoted,

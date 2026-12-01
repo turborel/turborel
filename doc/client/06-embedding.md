@@ -752,6 +752,7 @@ files, so the definitions that name one find it.
 | `register_quantizer` | a quantizer of vectors, `turborel::vector::quantizer::Quantizer`, named by a vector index, and named as a metric is, without the period |
 | `register_embedder` | an embedding model's plug-in, `turborel::vector::embed::Embedder`, shared as an `Arc`, named by a model's option TYPE and by EMBED and CHUNK_TEXT ([CREATE EMBEDDING MODEL](../sql/statements/create-embedding-model.md)). Its name is in upper case and not registered, or it fails with SQLCODE -301. Once it is registered, the vectors waiting for it are given |
 | `set_diagnostics` | where the database's events go, `Diagnostics` ([Diagnostics](../operator/08-diagnostics.md)). `tell` gives it one of the program's own, as a server's, and those below DIAGNOSTICS.LEVEL are dropped |
+| `set_spreader` | *(extension)* the members of its replica group its queries' parallel parts may spread to, `turborel::parts::Spreader`, which names the members linked and opens a link to one, `PartLink`. A server registers its own as the node starts ([Spreading Queries](../operator/13-spreading.md)). `serve_part` serves a part another member asks over such a link, as the session that asked it |
 
 A plug-in of any kind above may declare settings of the database's,
 under its own name. So may a catalog's or a log's storage, the
@@ -1593,6 +1594,44 @@ fn main() -> Result<(), turborel::error::SqlError> {
     Ok(())
 }
 ```
+
+## Spreading parts *(extension)*
+
+A database kept by a replica group may read parts of its queries on the
+other members ([Spreading Queries](../operator/13-spreading.md)). The
+library knows no network, so the program gives it the members. A
+`turborel::parts::Spreader`, registered by `set_spreader`, names the
+members linked now (`members`) and opens a link to one (`open`), a
+`PartLink`, which sends a message whole and receives the next, waiting
+at most as long as it is told. A server registers one of its own as its
+replica starts, and gives it up as it stops. A link a member is asked
+over is given to `serve_part`, which serves the part the link carries
+until its morsels are done or the link is lost. The link is the
+program's to secure, as the server's is by mutual TLS.
+
+The messages are those of `turborel::parts::wire`, version 1, each a
+kind and its body, integers little-endian, strings and bytes a length
+`u32` and them, and rows in the self-describing form of the log's
+records, each value a tag and its bytes.
+
+```text
+to the member      1 open       snapshot u64 | position u64 | authorization str |
+                                role (0 | 1 str) | workers u32 | morsels (count u32 | u32...) |
+                                fragment bytes
+                   2 release    morsel u32
+from the member    3 opened     workers u32
+                   4 declined   why str
+                   5 started    morsel u32
+                   6 rows       morsel u32 | count u32 | row...
+                   7 done       morsel u32 | counts (count u32 | u64...) |
+                                failed (0 | 1 SQLCODE i32 | SQLSTATE str | rule str | message str)
+```
+
+A member answers open with opened, or with declined if it cannot read
+the part as asked. Each morsel it reads is told started, then its rows in
+one or more rows messages, then done. A link that ends, and a message
+that cannot be read, end the part, and the asking member reads the
+morsels it was not given whole.
 
 ## Debugging routines
 

@@ -37,6 +37,7 @@ pub(in crate::exec) fn streamed_batches(
 ) -> Result<Held<Batches>> {
     let (limit, ahead) = (Limit::of(db), Ahead::of(degree, db.settings.count(EXECUTOR_MORSEL_ROWS)));
     let Held::Kept(pipeline) = Pipeline::of(plan, (db, tx), &limit)? else { return Ok(Held::GaveWay) };
+    let pipeline = pipeline.spread(plan, (db, tx), degree);
     let Some(shape) = pipeline.batched.as_ref().map(|b| (b.layout.clone(), b.width)) else { return Ok(Held::GaveWay) };
     let (pipeline, db_for, within) = (Arc::new(pipeline), db.clone(), (limit.clone(), ahead.clone()));
     let count = pipeline.count();

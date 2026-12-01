@@ -67,6 +67,7 @@ mod savepoints;
 mod scram;
 mod settings;
 mod shown;
+mod spread;
 mod stack;
 mod statements;
 mod targets;

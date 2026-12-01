@@ -135,7 +135,7 @@ impl Plan {
                 writeln!(out, "{pad}{detail}")
             }
             Plan::Polymorphic(p) => writeln!(out, "{pad}Polymorphic table function {}", p.function()),
-            Plan::Parallel(p) => writeln!(out, "{pad}Parallel  (degree={})", p.degree),
+            Plan::Parallel(p) => writeln!(out, "{pad}Parallel  (degree={}{})", p.degree, spread_word(p.spread)),
             Plan::Counted(c) => return write_counted(c, out, depth),
             Plan::Transfer(t) => writeln!(out, "{pad}{}", t.line()),
         };
@@ -286,9 +286,10 @@ fn counted_note(c: &super::Counted) -> String {
 
 /// \[EXTENSION\] What `notes` hold of an operator that gave `rows` rows,
 /// added to `actual` (RULES.md D620, D621). They are its batches and their
-/// mean rows, what it spilled, each count of what it read of indexes, and the
-/// groups of its first morsel's side if it keeps one (RULES.md D1324),
-/// each only if any.
+/// mean rows, what it spilled, each count of what it read of indexes, the
+/// groups of its first morsel's side if it keeps one (RULES.md D1324), and
+/// of a spread part the morsels members gave and those read here in their
+/// place (RULES.md D1514, D1519), each only if any.
 fn noted_of(notes: &NotesRead, rows: u64, actual: &mut String) {
     // Writing to a String cannot fail.
     if let Some(mean) = rows.checked_add(notes.batches.checked_div(2).unwrap_or_default()).and_then(|r| r.checked_div(notes.batches)) {
@@ -298,8 +299,19 @@ fn noted_of(notes: &NotesRead, rows: u64, actual: &mut String) {
         let _ = write!(actual, ", spilled={} bytes, partitions={}, passes={}", notes.spilled, notes.partitions, notes.passes);
     }
     let read = [("entries", notes.entries), ("leaf pages", notes.leaves), ("fetched", notes.fetched), ("rechecked", notes.rechecked)];
-    for (name, n) in read.into_iter().chain([("side groups", notes.side)]).filter(|&(_, n)| n > 0) {
+    let spread = [("side groups", notes.side), ("morsels on members", notes.members), ("rerun here", notes.rerun)];
+    for (name, n) in read.into_iter().chain(spread).filter(|&(_, n)| n > 0) {
         let _ = write!(actual, ", {name}={n}");
+    }
+}
+
+/// \[EXTENSION\] (RULES.md D1518) What a part's line says of the members
+/// it spreads to, none if it spreads to none.
+fn spread_word(members: usize) -> String {
+    match members {
+        0 => String::new(),
+        1 => ", spread over up to 1 member".to_owned(),
+        n => format!(", spread over up to {n} members"),
     }
 }
 

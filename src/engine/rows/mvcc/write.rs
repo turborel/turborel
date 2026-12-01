@@ -9,6 +9,7 @@ use std::sync::atomic::Ordering;
 use super::Past;
 use super::versions::give_back;
 use crate::engine::rows::version::Version;
+use crate::engine::rows::zones::Replaced;
 use crate::engine::rows::{RowTable, no_row};
 use crate::error::Result;
 use crate::storage::{Patch, Row, RowId, TableStorage};
@@ -111,6 +112,28 @@ impl RowTable {
         }
         self.counted_change(tx);
         widened
+    }
+
+    /// `TableStorage::restore`. Row `id` is made live again as `row` by
+    /// `tx`, under its old id, inserted if it has no version, else written
+    /// over its deletion.
+    pub(in crate::engine::rows) fn restore_version(&self, tx: TxId, id: RowId, row: &Row) -> Result<()> {
+        self.next.fetch_max(id.saturating_add(1), Ordering::SeqCst);
+        // A thread's block may hold the id, so blocks are taken past it from here on.
+        self.blocks.clear();
+        self.reserve_past(id)?;
+        let (mut framed, pages) = self.encode_framed(id, row)?;
+        let restored = match self.insert_version(tx, id, &mut framed) {
+            Ok(true) => {
+                self.counted.live.fetch_add(1, Ordering::AcqRel);
+                Ok(())
+            }
+            Ok(false) => self.write_version(tx, id, Some(&mut framed), Past::Snapshot).map(|_| ()),
+            Err(e) => Err(e),
+        };
+        restored.inspect_err(|_| self.free(&pages))?;
+        self.zones.widen(id, Some(row), Replaced::Unknown);
+        Ok(())
     }
 
     /// Notes `unchanged` on `tx`'s last change, if it replaced a version of

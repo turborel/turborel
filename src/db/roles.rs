@@ -139,6 +139,7 @@ impl Session {
         }
         let SetRole::Role(v) = role else {
             self.role.replace(None);
+            self.stop.ask_as(self.authorization());
             return Ok(());
         };
         let st = self.db.snapshot()?;
@@ -161,6 +162,7 @@ impl Session {
             return invalid(format!("[ISO/IEC 9075-2:2023 §19.3 GR3, GR4] no role {name} is granted to {user} or to PUBLIC"));
         }
         self.role.replace(Some(name));
+        self.stop.ask_as(self.authorization());
         Ok(())
     }
 }
