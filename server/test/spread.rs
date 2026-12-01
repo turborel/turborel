@@ -70,6 +70,7 @@ fn made(group: &Group) {
             db.create_user("OWNER", b"x").map_err(|e| e.code)?;
             db.set_owner("OWNER").map_err(|e| e.code)?;
         }
+        Group::begun(db)?;
         let tables = "CREATE SCHEMA AUTHORIZATION Y \
             CREATE TABLE R (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, V INTEGER) \
             CREATE TABLE C (K INTEGER NOT NULL, G INTEGER, V INTEGER) USING columnstore \
