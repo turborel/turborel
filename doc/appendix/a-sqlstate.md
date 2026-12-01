@@ -322,6 +322,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | TB920 | The statement was canceled |
 | TBB01 | A backup or an archived segment failed its checksum or format, its object named |
 | TBB02 | A restore's recovery target is not among the records the backup and the archive hold from the backup's end on, or a copy's point not among those the checkpoints kept and the log reach |
+| TBB03 | Archiving is refused, the archive holding the database's timeline as another database's, begun apart from it. SQLCODE -910 |
 | TBD01 | A debugger's request its target's state does not allow: attached already, not paused, not paused in the pause a resume names, or no such breakpoint |
 | TBR01 | A session's REPLICATION.READ_AFTER names a log position the database did not apply within STATEMENT.TIMEOUT_MS |
 | TBR02 | A table of an engine that keeps its state outside the database's directory and log, as a plug-in's engine does, which no state transfer carries. It is refused as it is made in a replicated database, and the database is not exported, started as a replica or promoted while it holds one. SQLCODE -900 |

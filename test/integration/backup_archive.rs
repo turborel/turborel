@@ -138,12 +138,12 @@ fn a_restore_begins_a_timeline() {
     assert_eq!(first.setting("ARCHIVE.TIMELINE").unwrap().to_string(), "4", "past the 3 the restore before began");
 }
 
-/// Verifies: [EXTENSION] RULES.md D1592, D165. A restore through the
-/// archive takes a timeline past one whose segments are there with no
-/// history, as a database restored with no archive named writes them, so
-/// it never archives over them.
+/// Verifies: [EXTENSION] RULES.md D1592, D1597, D165. A database restored
+/// with no archive named claims its timeline as it first archives, its
+/// history written with its segments. A restore through the archive takes
+/// a timeline past it, so it never archives over them.
 #[test]
-fn a_restore_past_a_timeline_with_segments_and_no_history_takes_the_next() {
+fn a_restore_past_a_timeline_a_database_restored_alone_archived_takes_the_next() {
     let scratch = Scratch::new("archive-no-history");
     let clock = Arc::new(FixedClock::at(1_000));
     let db = open(&scratch.path("db"), &clock);
@@ -159,7 +159,7 @@ fn a_restore_past_a_timeline_with_segments_and_no_history_takes_the_next() {
     commit_row(&alone, 20);
     alone.archive_now().unwrap();
     let held = scratch.path("archive").join("archive");
-    assert!(held.join("00000002").exists() && !held.join("00000002.history").exists());
+    assert!(held.join("00000002").exists() && held.join("00000002.history").exists());
     let through = RestoreOptions { archive: Some(archive), ..options(&scratch.path("through"), &location) };
     assert_eq!(Database::new().restore(&through).unwrap().timeline, 3);
 }

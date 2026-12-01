@@ -160,6 +160,6 @@ fn noted(target: &Arc<dyn BackupTarget>, m: &Manifest, stop: &RecoveryTarget, re
     let entries = entries_at(fs, path, reading)?;
     Ok(entries.iter().find_map(|entry| match entry {
         Entry::Point { name: made, position, .. } => (made == name).then_some(*position),
-        Entry::Backup(_) | Entry::Archived(_) | Entry::Removed(_) | Entry::Restored { .. } => None,
+        Entry::Backup(_) | Entry::Archived(_) | Entry::Removed(_) | Entry::Restored { .. } | Entry::Began { .. } => None,
     }))
 }

@@ -1000,6 +1000,8 @@ as the core of its verification approach (§8).
 | D1594 | A backup claims its id by writing its image first, the next count past one another took |
 | D1595 | A restore point's name is claimed while the point is made, so two made at once never take one name |
 | D1596 | A backup's start and end are dated on the commits' times, never before the last commit's |
+| D1597 | A database claims its timeline in an archive as it first archives there, and archives nothing under another database's claim |
+| D1598 | A timeline's lineage is its ancestry and when it began, and the database that begins it records it in its history |
 
 ### The project
 
@@ -9045,7 +9047,9 @@ A timeline is the history of one database's records. A restore through
 the archive takes the archive's highest timeline plus one, writes its
 history there, naming its parent and where it branched, and sets the
 restored database's ARCHIVE.TIMELINE. The writing is the claim on the
-number, and one another took is passed over (D1592). The restored database archives
+number, and one another took is passed over (D1592). A restore with no
+archive named claims its timeline as the restored database first
+archives (D1597). The restored database archives
 under its timeline, never over the old one, which the first database
 may go on writing. A later restore follows the newest timeline, or the
 one asked, through its ancestors' segments up to each branch point.
@@ -9061,7 +9065,8 @@ whose `ArchiveTarget` is the same trait. A `TargetProvider` opens the
 targets of a scheme, and `dir` and `memory` are built in.
 
 The database keeps a history of its backups, archived segments, restore
-points and restores, a block file under `plugins/turborel-backup/`,
+points, restores and the timelines it began (D1598), a block file under
+`plugins/turborel-backup/`,
 each entry appended and synced. INFORMATION_SCHEMA.BACKUPS,
 ARCHIVED_SEGMENTS and RESTORE_POINTS fold it. A backup recorded as
 running that is not under way is shown INTERRUPTED. The database's owner
@@ -32358,6 +32363,46 @@ backup's start and end, in its manifest and in the history, are the
 clock's time or the last commit's, whichever is later. So every commit
 a backup holds is at or before its end, and every commit before its
 first record at or before its start, which D1590 and D1591 rely on.
+
+#### D1597. A database claims its timeline in an archive as it first archives there, and archives nothing under another database's claim
+
+A restore with no archive named, or a copy made while its parent does
+not archive, takes the timeline after its parent's and claims nothing
+(D165). The restored database keeps its parent's archive settings, so
+two such databases may then archive into one archive under one number,
+each one's records beside the other's, and a restore along that
+timeline reads them as one database's. So the archiver, before it lists
+an archive it has not listed since it opened or since its settings
+moved, claims its timeline there (`timeline::claim_archived`). With no
+history of the timeline there, writing the one its own history records
+(D1598) is the claim, as a restore's is (D1592). A history there of the
+same lineage is its own claim, made by the restore or the copy that
+began the timeline or by an archiving before, and archiving goes on. A
+history of another lineage is another database's claim. The archiver
+then archives nothing, and the round fails with SQLSTATE TBB03, naming
+the archive and the timeline and saying what to do, to restore the
+backup again through that archive, which takes a timeline free there.
+The log is meanwhile held from truncation, as every refusal of the
+archiver holds it (D163). The first timeline has no history and is not
+claimed, and neither is a timeline the database's history never saw
+begin, as one set by hand.
+
+#### D1598. A timeline's lineage is its ancestry and when it began, and the database that begins it records it in its history
+
+Two databases restored alike from one backup, to its end, branch after
+the same record, so their ancestries are one. What sets them apart is
+when each began, so a timeline's history object holds that instant
+beside its ancestry (`timeline::Lineage`), and two lineages are one
+only if both match. The database that begins a timeline, by a restore
+or a copy's first opening, records its lineage in its backup history,
+as an entry of the kind `Began`, before it takes the timeline, so no
+archiving goes unclaimed. A restore through an archive records the
+lineage it claimed there. One with no archive named follows the
+ancestry its backup's own history records for the timeline it recovers
+along, and a copy follows the one its parent's history records, both
+at its making and at its first opening, so the copy's claim and its
+record match. The history object's layout and the backup history's
+entries stay of format 1, changed in place.
 
 ## 2. Project layout
 

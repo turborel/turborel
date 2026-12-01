@@ -1,12 +1,12 @@
 //! Mutations of backups, the archive of the log and recovery to a point
-//! in time (RULES.md R-TEST-9, D160 to D166, D1590 to D1596), and of the
-//! fence of a
-//! database's files that a restored database's earlier opener meets (D56).
+//! in time (RULES.md R-TEST-9, D160 to D166, D1590 to D1597), and of the
+//! fence of a database's files that a restored database's earlier opener
+//! meets (D56).
 
 use super::{Mutation, Package};
 
 /// Each mechanism of backups broken alone, and the tests that fail.
-pub const BACKUP: [Mutation; 26] = [
+pub const BACKUP: [Mutation; 30] = [
     Mutation {
         name: "fence-ignores-a-taken-lock",
         package: Package::Core,
@@ -64,7 +64,7 @@ pub const BACKUP: [Mutation; 26] = [
         file: "src/backup/timeline.rs",
         original: "let next = highest(target)?.unwrap_or(tried).max(tried).checked_add(1)",
         replacement: "let next = Some(tried).unwrap_or(tried).max(tried).checked_add(1)",
-        integration: &["backup_archive::a_restore_past_a_timeline_with_segments_and_no_history_takes_the_next"],
+        integration: &["backup_archive::a_restore_past_a_timeline_a_database_restored_alone_archived_takes_the_next"],
         unit: &[],
     },
     Mutation {
@@ -271,6 +271,49 @@ pub const BACKUP: [Mutation; 26] = [
         original: "if !lock_builtin(&self.backups().naming).insert(name.to_owned()) {",
         replacement: "if !lock_builtin(&self.backups().naming).insert(name.to_owned()) && name.is_empty() {",
         integration: &["backups::claims::restore_points_of_one_name_at_once_make_one"],
+        unit: &[],
+    },
+    Mutation {
+        name: "archiving-claims-nothing",
+        package: Package::Core,
+        breaks: "two databases restored with no archive named archive under one timeline",
+        file: "src/db/backup/archive.rs",
+        original: "        self.claim_timeline(&target, asked.timeline)?;\n",
+        replacement: "",
+        integration: &[
+            "backups::archiving::databases_restored_with_no_archive_never_archive_under_one_timeline",
+            "backup_archive::a_restore_past_a_timeline_a_database_restored_alone_archived_takes_the_next",
+        ],
+        unit: &[],
+    },
+    Mutation {
+        name: "archiving-claim-blind-to-began",
+        package: Package::Core,
+        breaks: "a database restored alike from one backup archives under another's claim of its timeline",
+        file: "src/backup/timeline.rs",
+        original: "if read_history(target, timeline, reading)? == *lineage {",
+        replacement: "if read_history(target, timeline, reading)?.ancestors == lineage.ancestors {",
+        integration: &["backups::archiving::databases_restored_with_no_archive_never_archive_under_one_timeline"],
+        unit: &[],
+    },
+    Mutation {
+        name: "restore-began-unrecorded",
+        package: Package::Core,
+        breaks: "a database restored with no archive named knows no lineage, so it claims nothing as it archives",
+        file: "src/db/backup/restore.rs",
+        original: "        self.record_history(Entry::Began { timeline, ancestors: lineage.ancestors, wall: lineage.began })?;\n",
+        replacement: "",
+        integration: &["backups::archiving::databases_restored_with_no_archive_never_archive_under_one_timeline"],
+        unit: &[],
+    },
+    Mutation {
+        name: "copy-lineage-apart",
+        package: Package::Core,
+        breaks: "a copy records a lineage other than the one its making claimed, so it is refused its own timeline",
+        file: "src/db/backup/copies.rs",
+        original: "(parent_timeline, Lsn(of.descriptor.branch)), of.descriptor.wall)",
+        replacement: "(parent_timeline, Lsn(of.descriptor.branch)), of.descriptor.wall.saturating_add(1))",
+        integration: &["store::copies::a_copy_archives_under_the_timeline_its_making_claimed"],
         unit: &[],
     },
 ];

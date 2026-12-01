@@ -99,7 +99,8 @@ Either takes the backup --backup names. Otherwise --verify-backup takes the newe
 --restore the newest that ended before its --until point, or the newest for none, and says
 which and why. A point before the backup's end, or that the archive does not reach, is
 refused with SQLSTATE TBB02 and nothing is restored. Restores at once through one archive
-each begin a timeline of their own.
+each begin a timeline of their own. One with no --archive claims its timeline as it first
+archives, and archives nothing where another database holds it (SQLSTATE TBB03).
 
 The server's settings, beside the database's:
   SERVER.HOST            hosts or addresses, by commas, to take TCP connections at

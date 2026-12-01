@@ -342,7 +342,13 @@ it never writes over the archive it came from (D165). It reads its
 records through once before any work, so it knows whether its target
 is met and where its timeline branches (D1593). Then it claims the
 timeline by writing the timeline's history, which no other restore can
-write again, so restores at once each begin their own (D1592).
+write again, so restores at once each begin their own (D1592). The
+history names the timeline's lineage, its ancestry and when it began,
+and the database that begins a timeline records that lineage in its own
+backup history (D1598). A database restored with no archive named, or a
+copy made while its parent did not archive, claims its timeline so as it
+first archives, and archives nothing under another database's history
+of it (D1597).
 
 ## 8.12 Replicas
 
@@ -375,8 +381,8 @@ too (D1545).
 
 - Decisions D25, D30, D31, D38, D48, D57, D62, D160, D163, D164, D165,
   D441, D470, D475, D530, D533, D590, D740, D921, D1137, D1146,
-  D1147, D1235, D1250, D1258, D1537 to D1545 and D1590 to D1594 in
-  RULES.md.
+  D1147, D1235, D1250, D1258, D1537 to D1545, D1590 to D1594, D1597
+  and D1598 in RULES.md.
 - The contracts `Log`, `LogStorage`, `TableStorage` and `Standby`.
 - The modules `src/log`, `src/txn`, `src/db/checkpoint`,
   `src/db/recovery`, `src/db/standby`, `src/db/backup`, `src/backup`,

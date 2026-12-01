@@ -22,6 +22,7 @@ use crate::common::{Scratch, number, os, rows};
 #[path = "../../support/src/restores.rs"]
 pub(crate) mod restores;
 
+mod archiving;
 mod choice;
 mod claims;
 

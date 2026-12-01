@@ -240,6 +240,20 @@ records through to the point, so none does its work only to fail. A
 restore that fails after its claim leaves that number unused, and no
 timeline ever takes it.
 
+A restore with no archive named takes the timeline after the backup's,
+and claims it as the restored database first archives. The restored
+database keeps the backup's archive settings, so two restores of one
+backup may each take timeline 2 and archive into one archive. The first
+to archive writes the timeline's history there, naming when its timeline
+began. The other finds a history that is not its own and archives
+nothing. Each round of its archiving fails with SQLSTATE TBB03, whose
+message names the archive and the timeline, and its log is kept
+meanwhile. Restore the backup again with `--archive` naming that
+archive, which gives the database a timeline free there, or point the
+refused database's ARCHIVE.TARGET at an archive of its own. A copy of a
+database on a store claims its timeline the same way when its parent
+does not archive.
+
 ## The backup history
 
 The database keeps the history of its backups, archived segments,

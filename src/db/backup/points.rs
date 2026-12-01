@@ -163,7 +163,7 @@ impl Database {
 fn point_named(entry: &Entry, name: &str) -> bool {
     match entry {
         Entry::Point { name: made, .. } => made == name,
-        Entry::Backup(_) | Entry::Archived(_) | Entry::Removed(_) | Entry::Restored { .. } => false,
+        Entry::Backup(_) | Entry::Archived(_) | Entry::Removed(_) | Entry::Restored { .. } | Entry::Began { .. } => false,
     }
 }
 
@@ -175,7 +175,7 @@ fn completed_now<'e>(history: &'e [Entry], location: &str) -> BTreeMap<String, &
     for entry in history {
         let b = match entry {
             Entry::Backup(b) => b,
-            Entry::Archived(_) | Entry::Removed(_) | Entry::Point { .. } | Entry::Restored { .. } => continue,
+            Entry::Archived(_) | Entry::Removed(_) | Entry::Point { .. } | Entry::Restored { .. } | Entry::Began { .. } => continue,
         };
         if b.location != location {
             continue;
@@ -193,7 +193,7 @@ fn completed_now<'e>(history: &'e [Entry], location: &str) -> BTreeMap<String, &
 fn archived_entry<'e>(entry: &'e Entry, location: &str) -> Option<&'e SegmentEntry> {
     match entry {
         Entry::Archived(s) => (s.location == location).then_some(s),
-        Entry::Backup(_) | Entry::Removed(_) | Entry::Point { .. } | Entry::Restored { .. } => None,
+        Entry::Backup(_) | Entry::Removed(_) | Entry::Point { .. } | Entry::Restored { .. } | Entry::Began { .. } => None,
     }
 }
 
@@ -205,7 +205,7 @@ pub(super) fn archived_names(history: &[Entry], location: &str) -> BTreeSet<Stri
         let (removed, s) = match entry {
             Entry::Archived(s) => (false, s),
             Entry::Removed(s) => (true, s),
-            Entry::Backup(_) | Entry::Point { .. } | Entry::Restored { .. } => continue,
+            Entry::Backup(_) | Entry::Point { .. } | Entry::Restored { .. } | Entry::Began { .. } => continue,
         };
         if s.location != location {
             continue;

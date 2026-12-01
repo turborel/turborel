@@ -3,7 +3,9 @@
 //! and its records, then the archive's along the timeline's history, are
 //! read through once to the recovery target (D1593). So a target not met
 //! is refused before any work, and the new timeline is claimed, its
-//! history written to the archive, knowing where it branches (D1592). Then
+//! history written to the archive, knowing where it branches (D1592). With
+//! no archive named it is claimed as the database first archives (D1597).
+//! Then
 //! the backup's chain is read, and its files are made in a staging
 //! directory beside the one asked for (`STAGING`). The newest backup's
 //! image is recorded as the catalog. Then the database is opened there
@@ -20,12 +22,12 @@ use std::sync::Arc;
 use super::assemble::assemble;
 use super::choose::{Choice, Chosen, choose};
 use crate::backup::decide::before_start;
-use crate::backup::history::Entry;
+use crate::backup::history::{Entry, began};
 use crate::backup::manifest::Manifest;
 use crate::backup::object::{ObjectIn, Reading};
 use crate::backup::seed::{Reached, RecoveryTarget, Seed, SeedPart};
 use crate::backup::seeded::SeededLogs;
-use crate::backup::timeline::{self, Ancestry};
+use crate::backup::timeline::{self, Ancestry, Lineage};
 use crate::backup::{BackupTarget, IMAGE, LOG, backup_prefix};
 use crate::db::formats::FileFormats;
 use crate::db::image::Image;
@@ -119,8 +121,13 @@ struct Planned {
     highest: Lsn,
     /// How far they go, as read before.
     scanned: Reached,
-    /// The timeline the restored database begins, claimed.
+    /// The timeline recovered along.
+    along: u32,
+    /// The timeline the restored database begins, claimed in the archive
+    /// if one is named.
     timeline: u32,
+    /// Its lineage as claimed in the archive, none with no archive named.
+    claimed: Option<Lineage>,
 }
 
 /// The refusal of a target not met.
@@ -184,7 +191,8 @@ impl Database {
         let target = self.open_target(&options.location)?;
         let (_, reading) = self.object_formats()?;
         let archive = options.archive.as_deref().map(|l| self.open_target(l)).transpose()?;
-        let Planned { chain, chosen, seed, highest, scanned, timeline } = self.planned(options, &target, archive.as_ref())?;
+        let Planned { chain, chosen, seed, highest, scanned, along, timeline, claimed } =
+            self.planned(options, &target, archive.as_ref())?;
         let newest = chain.first().ok_or_else(|| api("[EXTENSION] a backup's chain holds the backup"))?.clone();
         fs.create_dir_durably(staged)?;
         for file in &newest.files {
@@ -204,9 +212,18 @@ impl Database {
                 reached.last.0, scanned.last.0
             )));
         }
-        self.set_setting("ARCHIVE.TIMELINE", &Value::Exact(Decimal::new(i128::from(timeline), 0)))?;
         let wall = self.snapshot()?.clock.now();
+        // With no archive named, the lineage the backup's own history gives
+        // its timeline is followed, so the restored database claims its
+        // timeline as it first archives (RULES.md D1597, D1598). It is recorded
+        // before the timeline is taken, so no archiving goes unclaimed.
+        let lineage = match claimed {
+            Some(lineage) => lineage,
+            None => Lineage::after(self.own_ancestry(along)?, (along, reached.last), wall),
+        };
         self.record_history(Entry::Restored { location: target.location(), id: newest.id.clone(), timeline, branch: reached.last, wall })?;
+        self.record_history(Entry::Began { timeline, ancestors: lineage.ancestors, wall: lineage.began })?;
+        self.set_setting("ARCHIVE.TIMELINE", &Value::Exact(Decimal::new(i128::from(timeline), 0)))?;
         self.checkpoint()?;
         self.close()?;
         Ok(RestoreReport { backup: newest.id, chosen, timeline, last: reached.last, records: reached.records })
@@ -241,8 +258,10 @@ impl Database {
         }
         // Claimed before the work, so a restore whose number another took
         // has done none (RULES.md D1592).
-        let timeline = self.next_timeline(archive, (along, ancestry), scanned.last)?;
-        Ok(Planned { chain, chosen, seed, highest, scanned, timeline })
+        let lineage = Lineage::after(ancestry, (along, scanned.last), self.snapshot()?.clock.now());
+        let timeline = self.next_timeline(archive, (along, &lineage))?;
+        let claimed = archive.map(|_| lineage);
+        Ok(Planned { chain, chosen, seed, highest, scanned, along, timeline, claimed })
     }
 
     /// Records `image` as the catalog of the database in `dir` of `fs`, in
@@ -258,20 +277,20 @@ impl Database {
         Ok(formats)
     }
 
-    /// The timeline a restore begins. With an archive it is past every one
-    /// the archive has, claimed by writing its history there, naming
-    /// `ancestry` and `timeline` as far as `branch` (RULES.md D1592). With
-    /// none it is past `timeline`.
-    pub(super) fn next_timeline(
-        &self,
-        archive: Option<&Arc<dyn BackupTarget>>,
-        (timeline, ancestry): (u32, Ancestry),
-        branch: Lsn,
-    ) -> Result<u32> {
+    /// The timeline a restore or a copy begins after `timeline`. With an
+    /// archive it is past every one the archive has, claimed by writing its
+    /// history there, of `lineage` (RULES.md D1592). With none it is past
+    /// `timeline`, and claimed as the database first archives (D1597).
+    pub(super) fn next_timeline(&self, archive: Option<&Arc<dyn BackupTarget>>, (timeline, lineage): (u32, &Lineage)) -> Result<u32> {
         let Some(archive) = archive else { return Ok(timeline.saturating_add(1)) };
-        let mut lineage = ancestry;
-        lineage.push((timeline, branch));
         let (writing, _) = self.backup_formats()?;
-        timeline::claim(&**archive, (timeline, &lineage), &writing)
+        timeline::claim(&**archive, (timeline, lineage), &writing)
+    }
+
+    /// The ancestry of `timeline` as this database's history says it began
+    /// (RULES.md D1598), none for the first timeline or one it never saw
+    /// begin.
+    pub(super) fn own_ancestry(&self, timeline: u32) -> Result<Ancestry> {
+        Ok(began(&self.backup_history()?, timeline).map(|l| l.ancestors).unwrap_or_default())
     }
 }
