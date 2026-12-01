@@ -281,7 +281,7 @@ the highest floor applied, moved on over each later timestamp a record
 names, one after another, and its readers read there (D1503). Its replay
 keeps the version a change replaces for older snapshots, collected as a
 primary collects its own (D1502). It takes back no index entry of such a
-version as it replays, and mends each row's entry under its key now, so
+version as it replays, and mends each row's entry under its present key, so
 collection takes the old entries back once no snapshot reads them.
 Opened again, it keeps the versions from the first commit past what its
 files held, as its store's new life begins there (D1607). Its position
