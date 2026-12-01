@@ -22,7 +22,7 @@ const BESIDE: &str = "parallel::builds::beside::writers_beside_a_build_in_parall
 const RECOVERED: &str = "parallel::builds::recovered::recovery_rebuilds_each_index_in_parallel";
 
 /// Mechanisms of a parallel fill whose removal must fail its tests.
-pub const PARALLEL_BUILDS: [Mutation; 52] = [
+pub const PARALLEL_BUILDS: [Mutation; 53] = [
     Mutation {
         name: "parallel-builds-pending",
         package: Package::Core,
@@ -451,6 +451,16 @@ pub const PARALLEL_BUILDS: [Mutation; 52] = [
         replacement: "        let _ = &mut row;",
         integration: &[],
         unit: &["index::fulltext::tests::filled::a_writers_document_of_a_row_looked_at_is_numbered_before_the_fills"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-batch-row",
+        package: Package::Core,
+        breaks: "a full-text fill ends a batch inside a row, so the row's documents are numbered in the order read and not their hashes' (D1568, D1577)",
+        file: "src/index/fulltext/beside.rs",
+        original: "if held >= bytes && row.is_some() && row != last {",
+        replacement: "if held >= bytes {",
+        integration: &[],
+        unit: &["index::fulltext::tests::filled::adds_beside_writers_in_pieces_equal_inserting_one_by_one"],
     },
     Mutation {
         name: "parallel-builds-fulltext-row-held",

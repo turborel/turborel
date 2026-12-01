@@ -3,11 +3,13 @@
 //! each document on the fill's workers into its places and stems, made
 //! ready, and the thread filling the index takes them in the order one
 //! thread reads them (`db/fill/ordered.rs`), a batch at a time. Each batch
-//! is written to the tree the writers change in two passes, each cut
+//! is written to the tree the writers change in passes, each cut
 //! into pieces the fill's workers run at once (`PreparedLoad::add_all`).
 //!
 //! A batch holds each document once, of as many versions as it holds of
-//! it, sorted by row and hash, and is cut into pieces at rows' ends, so a
+//! it, sorted by row and hash. It ends where a row does, so the documents
+//! of a row read together are numbered in their hashes' order as a whole
+//! load numbers them. It is cut into pieces at rows' ends, so a
 //! row's documents are in one piece in their hashes' order. Each is
 //! numbered by its row as a writer numbers it (`numbers.rs`, RULES.md
 //! D1577), in three passes.
@@ -122,6 +124,10 @@ struct NumberJob {
     writes: usize,
     out: Vec<Mutex<Numbered>>,
 }
+
+/// The entry read past a batch's end, its bytes and its document made
+/// ready, which begins the next batch.
+type Carried = (usize, Ready);
 
 /// \[DESIGN\] A batch of documents to look for before they are counted.
 struct LookJob(Arc<NumberJob>);
@@ -242,10 +248,10 @@ impl FullTextIndex {
     ) -> Result<()> {
         // Held over the whole load: a remove waits for it (see the module).
         let _building = write(&self.building)?;
-        let mut writing = Begun::done();
+        let (mut writing, mut carried) = (Begun::done(), None);
         loop {
             // The next batch is read while the last is written.
-            let batch = self.batch(prepared, bytes.max(1));
+            let batch = self.batch(prepared, bytes.max(1), &mut carried);
             writing.end()?;
             let batch = batch?;
             if batch.is_empty() {
@@ -256,20 +262,39 @@ impl FullTextIndex {
     }
 
     /// The documents `prepared` gives next, each once, until their text
-    /// holds `bytes`. A document of no words has none, as its add adds
-    /// nothing, and the language of each is noted as its add notes it.
+    /// holds `bytes` and a row ends, so a row's documents read together are
+    /// numbered in one batch in their hashes' order. The first of the next
+    /// row is kept in `carried` for the next batch. A document of no words
+    /// has none, as its add adds nothing, and the language of each is noted
+    /// as its add notes it.
     ///
     /// # Errors
     ///
     /// The entries'; the tree's, as a language is noted.
-    fn batch(&self, prepared: &mut dyn Iterator<Item = Result<Prepared>>, bytes: usize) -> Result<Vec<Document>> {
-        let (mut batch, mut held, mut seen) = (Vec::new(), 0_usize, BTreeMap::new());
-        while held < bytes {
-            let Some(next) = prepared.next() else { break };
-            let next = next?;
-            held = held.saturating_add(next.bytes());
-            let ready = next.work::<Ready>()?;
+    fn batch(
+        &self,
+        prepared: &mut dyn Iterator<Item = Result<Prepared>>,
+        bytes: usize,
+        carried: &mut Option<Carried>,
+    ) -> Result<Vec<Document>> {
+        let (mut batch, mut held, mut seen, mut last) = (Vec::new(), 0_usize, BTreeMap::new(), None);
+        loop {
+            let (size, ready) = match carried.take() {
+                Some(next) => next,
+                None => {
+                    let Some(next) = prepared.next() else { break };
+                    let next = next?;
+                    (next.bytes(), next.work::<Ready>()?)
+                }
+            };
+            let row = ready.doc.map(|doc| doc.row);
+            if held >= bytes && row.is_some() && row != last {
+                *carried = Some((size, ready));
+                break;
+            }
+            held = held.saturating_add(size);
             let (Some(doc), Some(read)) = (ready.doc, ready.read) else { continue };
+            last = Some(doc.row);
             self.note_language(single(&ready.key)?)?;
             if let Some(Document { count, .. }) = seen.get(&doc).and_then(|at: &usize| batch.get_mut(*at)) {
                 *count = count.saturating_add(1);

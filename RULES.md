@@ -33438,8 +33438,10 @@ to the index. The parts read meanwhile and the batch's pieces take
 threads of the one pool of workers, so the threads busy stay within the
 pool's. A load by one thread runs each piece in turn (`InTurn`).
 
-The batch is cut at rows' ends, so a row's documents of the batch are in
-one piece, in their hashes' order. Every document is numbered by its
+A batch ends where a row does, so the documents of a row read together
+are in one batch and numbered in their hashes' order, as a whole load
+numbers them. The batch is cut at rows' ends, so a row's documents of the
+batch are in one piece, in their hashes' order. Every document is numbered by its
 row, as a writer numbers one (D1577), and no number is taken from the
 totals entry. The first pass looks for each document with no lock,
 reading each row of a piece once. A document there is found with its
