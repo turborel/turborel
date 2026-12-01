@@ -303,6 +303,9 @@ struct Inner {
     visits: Mutex<Vec<Visited>>,
     hops: AtomicU64,
     searches: AtomicU64,
+    /// The sequence of the last change of the graph logged or applied
+    /// (RULES.md D1584).
+    seq: AtomicU64,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -434,6 +437,7 @@ impl DiskAnn {
                 visits: Mutex::new(Vec::new()),
                 hops: AtomicU64::new(0),
                 searches: AtomicU64::new(0),
+                seq: AtomicU64::new(0),
             }),
         }
     }

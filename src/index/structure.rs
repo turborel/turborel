@@ -411,6 +411,13 @@ pub trait Index: Send + Sync {
     fn fingerprint(&self) -> Option<u64> {
         None
     }
+    /// \[DESIGN\] (RULES.md D1584) The sequence of the last change of its
+    /// structure it logged or applied, for an index whose structure the log
+    /// holds change by change. Two copies that applied the same changes in
+    /// order give the same. By default, none.
+    fn structure_seq(&self) -> Option<u64> {
+        None
+    }
     /// \[DESIGN\] (RULES.md D1580) A state it trained of its own that the
     /// log does not hold yet, by its generation, as its method writes it.
     /// By default, none.

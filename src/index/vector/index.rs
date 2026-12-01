@@ -149,6 +149,11 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     fn fingerprint(&self) -> Option<u64> {
         None
     }
+    /// \[DESIGN\] (RULES.md D1584) As `Index::structure_seq`. By default
+    /// none.
+    fn structure_seq(&self) -> Option<u64> {
+        None
+    }
     /// \[DESIGN\] (RULES.md D1580) As `Index::trained`. By default none.
     fn trained(&self) -> Option<(u64, Vec<u8>)> {
         None
@@ -340,6 +345,9 @@ impl<E: Engine> Index for VectorIndex<E> {
     }
     fn fingerprint(&self) -> Option<u64> {
         self.engine().fingerprint()
+    }
+    fn structure_seq(&self) -> Option<u64> {
+        self.engine().structure_seq()
     }
     fn trained(&self) -> Option<(u64, Vec<u8>)> {
         self.engine().trained()

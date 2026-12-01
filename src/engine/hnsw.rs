@@ -49,7 +49,7 @@ mod search;
 mod stripe;
 mod view;
 
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize};
 use std::sync::{Arc, Mutex, RwLock};
 
 pub use chain::{
@@ -147,6 +147,9 @@ struct Inner {
     fence: fence::Fence,
     /// Maintenance's swaps lost in a row to writers.
     lost: AtomicU32,
+    /// The sequence of the last change of the graph logged or applied
+    /// (RULES.md D1584).
+    seq: AtomicU64,
 }
 
 impl Hnsw {
@@ -232,6 +235,7 @@ impl Hnsw {
                 budget: p.budget,
                 fence: fence::Fence::default(),
                 lost: AtomicU32::new(0),
+                seq: AtomicU64::new(0),
             }),
         }
     }

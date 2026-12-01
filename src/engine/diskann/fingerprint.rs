@@ -82,3 +82,12 @@ fn name(node: &Node) -> Name {
     let bits: Vec<u64> = node.vector.iter().map(|x| u64::from(x.to_bits())).collect();
     (node.row, xxh3_64_words(&bits, 0))
 }
+
+impl DiskAnn {
+    /// \[DESIGN\] (RULES.md D1584) The sequence of the last change of its
+    /// graph it logged or applied. Copies that applied the same changes in
+    /// order give the same.
+    pub fn structure_seq(&self) -> u64 {
+        self.inner.seq.load(std::sync::atomic::Ordering::Acquire)
+    }
+}
