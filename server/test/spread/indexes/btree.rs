@@ -4,7 +4,7 @@
 use super::{Case, compared};
 
 /// The rows of the table.
-const ROWS: usize = 3_000;
+const ROWS: usize = 20_000;
 
 /// Verifies: [EXTENSION] RULES.md D297, D1508, D1570. An equality and a
 /// range of a B-link index of two columns, filtered further and under a
@@ -27,8 +27,8 @@ fn a_btree_index_spreads_cut_at_its_keys() {
         filled,
         counted: "SELECT COUNT(*), SUM(V) FROM B",
         queries: &[
-            "SELECT K, V FROM B WHERE G = 4 AND K < 1000",
-            "SELECT G, COUNT(*) FROM B WHERE G BETWEEN 2 AND 3 AND K < 1000 GROUP BY G",
+            "SELECT K, V FROM B WHERE G = 4 AND K < 5000",
+            "SELECT G, COUNT(*) FROM B WHERE G BETWEEN 2 AND 3 AND K < 5000 GROUP BY G",
         ],
         cut: "cut by keys of BGV",
     });
