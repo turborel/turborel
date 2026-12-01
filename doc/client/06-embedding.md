@@ -1530,6 +1530,9 @@ fn main() -> Result<(), turborel::error::SqlError> {
     assert_eq!((count(&db)?, count(&copy)?), ("3".to_owned(), "4".to_owned()));
     assert_eq!(db.copies()?.len(), 1);
     std::fs::remove_dir_all(&scratch).ok();
+    Ok(())
+}
+```
 
 ## Debugging routines
 
