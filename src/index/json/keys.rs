@@ -26,7 +26,7 @@ pub(super) const DOC_BYTES: usize = HASH_BYTES + ROW_BYTES;
 /// The tag of a document's key.
 pub(super) const DOCUMENT: u8 = b'D';
 /// The tag of a hash's key.
-const HASHED: u8 = b'H';
+pub(super) const HASHED: u8 = b'H';
 /// The tag of a posting's or a count's key.
 pub(super) const POSTING: u8 = b'P';
 /// What follows a term in its count's key. It is longer than a posting's
@@ -101,6 +101,15 @@ pub(super) fn hashed_range(hash: &DocHash) -> (Vec<u8>, Vec<u8>) {
     let mut high = low.clone();
     high.extend_from_slice(&[0xFF; ROW_BYTES + 1]);
     (low, high)
+}
+
+/// The doc a hash's key is of, its hash and row.
+///
+/// # Errors
+///
+/// SQLCODE -916 if it is not of the layout.
+pub(super) fn hashed_doc(key: &[u8]) -> Result<Doc> {
+    key.get(1..).and_then(|tail| tail.try_into().ok()).ok_or_else(corrupt)
 }
 
 /// The row a hash's key is of.

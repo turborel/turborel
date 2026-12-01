@@ -14,6 +14,11 @@
 //! what was written since (`delta.rs`), so every read gives exactly the
 //! tree's entries. Durability is the tree's. Its pages are synced at a
 //! checkpoint, and recovery mends or rebuilds it as every index (D25).
+//!
+//! A search is cut into parts at the tree's keys within the range it
+//! reads, each part read of the tree, a vertex's list too, which the tree
+//! holds whole (RULES.md D1576). A key is an edge's values and its logged
+//! row, so another member's parts cut at the same keys hold the same edges.
 
 mod batch;
 mod csr;
@@ -34,6 +39,7 @@ pub use options::{
 
 use super::counted::Files;
 use super::stats::KeyCounts;
+use super::tree_cut;
 use super::{Entries, Index, IndexMethod, IndexSizes, Key, KeyOrder, Probe, RowIds};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
@@ -289,6 +295,24 @@ impl Index for AdjacencyIndex {
     }
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         read::search(&self, probe)
+    }
+    /// \[DESIGN\] (RULES.md D1576) Its tree's inner keys within the range
+    /// `probe` reads, up to about `most` parts. A key is an edge's
+    /// endpoints, its included columns and its logged row, so the keys mean
+    /// the same entries on every member.
+    fn cuts(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
+        let (range, _) = read::tree_range(&self.layout, probe)?;
+        tree_cut::cuts(&self.tree, &range, most)
+    }
+    /// The range `probe` reads cut at `cuts`, each part read of the tree in
+    /// key order, each key checked as `search` checks it.
+    fn ranges_at(self: Arc<Self>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
+        let (range, check) = read::tree_range(&self.layout, probe)?;
+        let parts = tree_cut::parts(range, cuts)?;
+        let each = parts
+            .into_iter()
+            .map(|part| -> Entries { Box::new(read::entries_in(read::Held(Arc::clone(&self)), &self.layout, (part, check.clone()))) });
+        Some(each.collect())
     }
     /// Its layout, its tree's meta page and its key counts.
     fn locator(&self) -> Vec<u8> {

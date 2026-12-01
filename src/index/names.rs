@@ -18,4 +18,14 @@ pub fn cut_order(method: &str) -> Option<&'static str> {
 }
 
 /// Each built-in method that cuts its index and the order it cuts in.
-const CUT_ORDERS: [(&str, &str); 1] = [(BTREE_METHOD, "key")];
+const CUT_ORDERS: [(&str, &str); 9] = [
+    (BTREE_METHOD, "key"),
+    (super::LABELS_METHOD, "row"),
+    (super::REACHABILITY_METHOD, "key"),
+    (super::ADJACENCY_METHOD, "key"),
+    (super::JSON_METHOD, "document"),
+    (super::XML_PATH_METHOD, "row"),
+    (super::XML_VALUE_METHOD, "row"),
+    (super::XML_PROPERTY_METHOD, "row"),
+    (super::XML_PRIMARY_METHOD, "row"),
+];

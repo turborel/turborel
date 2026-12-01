@@ -13,18 +13,24 @@ use std::sync::Arc;
 use super::JsonIndex;
 use super::document::{hash_in, hash_key};
 use super::keys::{
-    DOCUMENT, Doc, count_key, count_of, document_of, hashed_range, hashed_row, parts, posting_doc, posting_key, posting_range, tag_range,
+    DOC_BYTES, DOCUMENT, Doc, HASHED, count_key, count_of, document_of, hashed_doc, hashed_range, hashed_row, parts, posting_doc,
+    posting_key, posting_range, tag_range,
 };
 use super::need::{Need, need_of};
 use super::terms::{Term, UNREAD};
-use crate::engine::tree::{BLinkTree, Direction, Scan, scan_of};
+use crate::engine::tree::{BLinkTree, Direction, Scan, scan_of, scan_owned};
 use crate::error::{Code, Result, SqlError};
+use crate::index::tree_cut::KeyRange;
 use crate::index::{Entries, Probe, RowIds};
 use crate::storage::RowId;
 
 /// Documents found, each once, in order of hash and row, or of row for
 /// `every`.
 type Docs = Box<dyn Iterator<Item = Result<Doc>> + Send>;
+
+/// \[DESIGN\] (RULES.md D1574) A range of documents, by the bytes of
+/// their hash and then their row, as a posting points at them.
+pub(super) type DocRange = KeyRange;
 
 /// An index's tree, reached through the index it holds. A search reads
 /// it, so the index outlives the search.
@@ -43,9 +49,40 @@ fn scan(index: &Arc<JsonIndex>, (low, high): (Vec<u8>, Vec<u8>)) -> Scan<Held> {
     scan_of(Held(Arc::clone(index)), Bound::Included(&low), Bound::Included(&high), Direction::Forward)
 }
 
-/// The documents posting `term`.
-fn postings(index: &Arc<JsonIndex>, term: &Term) -> Docs {
-    Box::new(scan(index, posting_range(term, None)).map(|entry| posting_doc(&entry?.0)))
+/// The documents posting `term` within `range`.
+fn postings(index: &Arc<JsonIndex>, term: &Term, range: &DocRange) -> Docs {
+    let (low, high) = posting_range(term, None);
+    let tagged = tagged_range(&posting_key(term, &[]), range, (low, high));
+    let found = scan_owned(Held(Arc::clone(index)), tagged.0, tagged.1, Direction::Forward);
+    Box::new(found.map(|entry| posting_doc(&entry?.0)))
+}
+
+/// \[DESIGN\] (RULES.md D1574) The range of keys beginning `prefix`
+/// whose rest lies within the range of docs `range`, within `low` and
+/// `high` included, the keys of every doc after `prefix`.
+fn tagged_range(prefix: &[u8], range: &DocRange, (low, high): (Vec<u8>, Vec<u8>)) -> DocRange {
+    let tag = |doc: &Vec<u8>| [prefix, doc].concat();
+    let lower = match &range.0 {
+        Bound::Included(doc) => Bound::Included(tag(doc)),
+        Bound::Excluded(doc) => Bound::Excluded(tag(doc)),
+        Bound::Unbounded => Bound::Included(low),
+    };
+    let upper = match &range.1 {
+        Bound::Included(doc) => Bound::Included(tag(doc).min(high)),
+        Bound::Excluded(doc) => Bound::Excluded(tag(doc)),
+        Bound::Unbounded => Bound::Included(high),
+    };
+    (lower, upper)
+}
+
+/// Every document within `range`, by its hash's entries, in the order of
+/// hash and row.
+fn hashed(index: &Arc<JsonIndex>, range: &DocRange) -> Docs {
+    let low = vec![HASHED];
+    let high = [&low[..], &[u8::MAX; DOC_BYTES + 1]].concat();
+    let tagged = tagged_range(&low, range, (low.clone(), high));
+    let found = scan_owned(Held(Arc::clone(index)), tagged.0, tagged.1, Direction::Forward);
+    Box::new(found.map(|entry| hashed_doc(&entry?.0)))
 }
 
 /// The error of a probe it does not answer.
@@ -57,14 +94,23 @@ fn refused() -> SqlError {
 /// those posting what it asks and every one posting `UNREAD`, or every
 /// document if it asks nothing.
 pub(super) fn search(index: &Arc<JsonIndex>, probe: &Probe) -> Entries {
+    search_within(index, probe, None)
+}
+
+/// \[DESIGN\] (RULES.md D1574) `search`, of a call only the documents
+/// within `range` if it is given, in the order of hash and row.
+pub(super) fn search_within(index: &Arc<JsonIndex>, probe: &Probe, range: Option<&DocRange>) -> Entries {
+    let every_doc = (Bound::Unbounded, Bound::Unbounded);
     let found: Docs = match probe {
         Probe::All => every(index),
         Probe::Predicate { predicate, value } => {
             let Some(call) = predicate.function.0.json_probe() else { return Box::new(std::iter::once(Err(refused()))) };
-            match need_of(&call, value, index.shape) {
-                Need::Every => every(index),
-                need @ (Need::Term(_) | Need::And(_) | Need::Or(_)) => {
-                    Box::new(Union::of(vec![drive(index, &need), postings(index, &UNREAD)]))
+            match (need_of(&call, value, index.shape), range) {
+                (Need::Every, None) => every(index),
+                (Need::Every, Some(range)) => hashed(index, range),
+                (need @ (Need::Term(_) | Need::And(_) | Need::Or(_)), range) => {
+                    let range = range.unwrap_or(&every_doc);
+                    Box::new(Union::of(vec![drive(index, &need, range), postings(index, &UNREAD, range)]))
                 }
             }
         }
@@ -78,6 +124,16 @@ pub(super) fn search(index: &Arc<JsonIndex>, probe: &Probe) -> Entries {
     }))
 }
 
+/// \[DESIGN\] (RULES.md D1574) The entries of every document whose
+/// entry's key lies within `range`, a part of `Probe::All`, in row order.
+pub(super) fn every_within(index: &Arc<JsonIndex>, range: KeyRange) -> Entries {
+    let found = scan_owned(Held(Arc::clone(index)), range.0, range.1, Direction::Forward);
+    Box::new(found.map(|entry| {
+        let (hash, row) = parts(&document_of(&entry?.0)?);
+        Ok((hash_key(&hash), row))
+    }))
+}
+
 /// Every document, by its entries, in row order.
 fn every(index: &Arc<JsonIndex>) -> Docs {
     let (low, high) = tag_range(DOCUMENT);
@@ -86,21 +142,22 @@ fn every(index: &Arc<JsonIndex>) -> Docs {
     )
 }
 
-/// The documents `need` finds, in order. An AND gives its rarest part's,
-/// each looked up in the rest. An OR gives its parts' merged.
-fn drive(index: &Arc<JsonIndex>, need: &Need) -> Docs {
+/// The documents `need` finds within `range`, in order. An AND gives its
+/// rarest part's, each looked up in the rest. An OR gives its parts'
+/// merged.
+fn drive(index: &Arc<JsonIndex>, need: &Need, range: &DocRange) -> Docs {
     match need {
-        Need::Every => every(index),
-        Need::Term(term) => postings(index, term),
-        Need::Or(parts) => Box::new(Union::of(parts.iter().map(|p| drive(index, p)).collect())),
+        Need::Every => hashed(index, range),
+        Need::Term(term) => postings(index, term, range),
+        Need::Or(parts) => Box::new(Union::of(parts.iter().map(|p| drive(index, p, range)).collect())),
         Need::And(parts) => {
             let rarest =
                 (0..parts.len()).min_by_key(|&at| parts.get(at).and_then(|p| estimate(index, p).ok().flatten()).unwrap_or(u64::MAX));
             let Some((driver, rest)) = rarest.and_then(|at| Some((parts.get(at)?.clone(), without(parts, at)))) else {
-                return every(index);
+                return hashed(index, range);
             };
             let held = Arc::clone(index);
-            Box::new(drive(index, &driver).filter_map(move |doc| match doc {
+            Box::new(drive(index, &driver, range).filter_map(move |doc| match doc {
                 Ok(doc) => match rest.iter().try_fold(true, |all, p| Ok::<bool, SqlError>(all && holds(&held, p, &doc)?)) {
                     Ok(true) => Some(Ok(doc)),
                     Ok(false) => None,

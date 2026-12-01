@@ -38,6 +38,7 @@ mod sparse;
 mod stats;
 mod structure;
 mod temporary;
+mod tree_cut;
 mod uses;
 pub(crate) mod vector;
 pub mod xml;

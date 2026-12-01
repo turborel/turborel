@@ -14,6 +14,12 @@
 //! numbers are of rows gone, so they stay dense. Durability is the tree's.
 //! Its pages are synced at a checkpoint, and recovery mends or rebuilds
 //! it as every index (D25). The numbering is made again of it.
+//!
+//! A read of every entry is cut into parts at its tree's keys, each a row
+//! and its key, so the parts are runs of rows (RULES.md D1576). Row ids
+//! are logged, so another member cuts its own copy at the same keys and
+//! its parts hold the same entries, whatever its tree's shape or its
+//! numbering, which is each member's own.
 
 mod numbered;
 
@@ -22,10 +28,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::counted::{self, Files};
+use super::tree_cut;
 use super::{Entries, Index, IndexMethod, Key, KeyOrder, Probe};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
-use crate::engine::tree::{BLinkTree, Direction, scan_of};
+use crate::engine::tree::{BLinkTree, Direction};
 use crate::engine::{MEMORY_POOL_BYTES, MemoryPages};
 use crate::error::{Code, Result, SqlError};
 use crate::graph::indexes::{MemberSet, Members};
@@ -183,6 +190,19 @@ fn row_of(entry: &[u8]) -> Result<RowId> {
     Ok(RowId::from_be_bytes(bytes))
 }
 
+/// The entries of `index` whose tree keys lie within `range`, in the
+/// order of the rows.
+fn entries_within(index: Arc<LabelsIndex>, range: tree_cut::KeyRange) -> Entries {
+    let types = index.types.clone();
+    let scan = crate::engine::tree::scan_owned(Held(index), range.0, range.1, Direction::Forward);
+    Box::new(scan.map(move |entry| {
+        let (key, _) = entry?;
+        let row = row_of(&key)?;
+        let values = crate::engine::key::decode_key(key.get(ROW_BYTES..).unwrap_or_default(), &types)?;
+        Ok((Key(values), row))
+    }))
+}
+
 impl LabelsIndex {
     /// The key of the entry of `row` under `key`.
     fn entry(&self, key: &Key, row: RowId) -> Result<Vec<u8>> {
@@ -269,14 +289,21 @@ impl Index for LabelsIndex {
         if !matches!(probe, Probe::All) {
             return Box::new(std::iter::empty());
         }
-        let types = self.types.clone();
-        let scan = scan_of(Held(self), Bound::Unbounded, Bound::Unbounded, Direction::Forward);
-        Box::new(scan.map(move |entry| {
-            let (key, _) = entry?;
-            let row = row_of(&key)?;
-            let values = crate::engine::key::decode_key(key.get(ROW_BYTES..).unwrap_or_default(), &types)?;
-            Ok((Key(values), row))
-        }))
+        entries_within(self, (Bound::Unbounded, Bound::Unbounded))
+    }
+    /// \[DESIGN\] (RULES.md D1576) Its tree's inner keys, each a row and
+    /// its key, of every entry, up to about `most` parts. A row's id is
+    /// logged, so the keys mean the same entries on every member.
+    fn cuts(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
+        matches!(probe, Probe::All).then(|| tree_cut::cuts(&self.tree, &(Bound::Unbounded, Bound::Unbounded), most)).flatten()
+    }
+    /// Its entries cut at `cuts`, each part read in the order of the rows.
+    fn ranges_at(self: Arc<Self>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
+        if !matches!(probe, Probe::All) {
+            return None;
+        }
+        let parts = tree_cut::parts((Bound::Unbounded, Bound::Unbounded), cuts)?;
+        Some(parts.into_iter().map(|part| entries_within(Arc::clone(&self), part)).collect())
     }
     /// Its tree's meta page.
     fn locator(&self) -> Vec<u8> {

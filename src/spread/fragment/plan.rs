@@ -33,6 +33,7 @@
 //! spatial scan does (RULES.md D85), goes with it (RULES.md D1571).
 
 pub(super) mod probe;
+mod xml;
 
 use std::sync::Arc;
 
