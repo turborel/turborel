@@ -102,13 +102,41 @@ impl Rule for Broken {
     }
 }
 
-/// The nodes of the longest path from `n` down, at `depth`, counted no
-/// further than `MAX_DEPTH`.
+/// The nodes and expressions of the longest path from `n` down, `n` at
+/// `depth`, counted no further than `MAX_DEPTH`. A node's expressions are
+/// a level below it, as its inputs are, and an expression's operands a
+/// level below it.
 fn levels(n: &Node, depth: usize) -> usize {
     if depth >= MAX_DEPTH {
         return depth;
     }
-    n.inputs.iter().map(|input| levels(input, depth.saturating_add(1))).max().unwrap_or(depth)
+    let below = depth.saturating_add(1);
+    let exprs: Vec<&Expression> = match &n.body {
+        Body::Filter(e) => vec![e],
+        Body::Project(all) => all.iter().collect(),
+        Body::Join { condition, .. } => condition.iter().collect(),
+        Body::Values(rows) => rows.iter().flatten().collect(),
+        _ => Vec::new(),
+    };
+    let own = exprs.into_iter().map(|e| expression_levels(e, below));
+    let inputs = n.inputs.iter().map(|input| levels(input, below));
+    own.chain(inputs).max().unwrap_or(depth)
+}
+
+/// The levels of the longest path from `e` down, `e` at `depth`, counted
+/// no further than `MAX_DEPTH`.
+fn expression_levels(e: &Expression, depth: usize) -> usize {
+    if depth >= MAX_DEPTH {
+        return depth;
+    }
+    let below = depth.saturating_add(1);
+    match e {
+        Expression::Call { args, .. } | Expression::Operator { args, .. } => {
+            args.iter().map(|a| expression_levels(a, below)).max().unwrap_or(depth)
+        }
+        Expression::Cast { arg, .. } => expression_levels(arg, below),
+        _ => depth,
+    }
 }
 
 impl Rule for Nesting {
