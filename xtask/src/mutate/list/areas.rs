@@ -53,6 +53,7 @@ mod first_groups;
 mod followed_history;
 mod found_tail;
 mod fragments;
+mod index_cuts;
 mod group_table;
 mod group_tables;
 mod grouped_parts;
@@ -395,7 +396,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 20] {
+fn grouping() -> [&'static [Mutation]; 21] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -414,6 +415,7 @@ fn grouping() -> [&'static [Mutation]; 20] {
         &similar::SIMILAR,
         &release_fixes::RELEASE_FIXES,
         &fragments::FRAGMENTS,
+        &index_cuts::INDEX_CUTS,
         &spread_parts::SPREAD_PARTS,
         &exact_waits::EXACT_WAITS,
         &served_databases::SERVED_DATABASES,
