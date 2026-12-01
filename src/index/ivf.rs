@@ -250,6 +250,9 @@ impl Engine for IvfEngine {
     fn follow(&self, following: bool) {
         self.ivf.follow(following);
     }
+    fn carried(&self) -> Option<Vec<u8>> {
+        self.ivf.carried()
+    }
     #[cfg(any(test, feature = "test-hooks"))]
     fn listed(&self) -> Result<Option<crate::index::Listed>> {
         self.ivf.listed().map(Some)

@@ -40,6 +40,13 @@ fn insert(db: &Database, (from, to): (u64, u64)) {
     s.commit().unwrap();
 }
 
+/// Sets `db` to build on four threads of small morsels.
+fn on_four_threads(db: &Database) {
+    for (name, n) in [("EXECUTOR.WORKERS", 4), ("EXECUTOR.DEGREE", 4), ("EXECUTOR.MORSEL_ROWS", 64), ("EXECUTOR.PARALLEL_MIN_ROWS", 0)] {
+        db.set_setting(name, &Value::Exact(Decimal::new(n, 0))).unwrap();
+    }
+}
+
 /// The tries a writer makes of a change a build refuses.
 const TRIES: usize = 1_000;
 
@@ -50,9 +57,7 @@ fn filled(log: &Arc<MemoryLog>) -> Database {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
     db.set_log(Arc::clone(log) as Arc<dyn Log>).unwrap();
-    for (name, n) in [("EXECUTOR.WORKERS", 4), ("EXECUTOR.DEGREE", 4), ("EXECUTOR.MORSEL_ROWS", 64), ("EXECUTOR.PARALLEL_MIN_ROWS", 0)] {
-        db.set_setting(name, &Value::Exact(Decimal::new(n, 0))).unwrap();
-    }
+    on_four_threads(&db);
     db.schema("CREATE SCHEMA AUTHORIZATION S CREATE TABLE T (N INTEGER, V VECTOR(16, FLOAT32))").unwrap();
     insert(&db, (0, 3_000));
     db
@@ -162,8 +167,10 @@ fn a_following_database_holds_the_primarys_lists() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1580, D25. A database crashed after its IVF
-/// index trained, recovered by the replay of its log, holds the centroids
-/// bit for bit and the same rows in each list, and answers alike.
+/// index, built on four threads beside writers, trained and trained again,
+/// recovered by the replay of its log, its index rebuilt of its rows,
+/// holds the centroids bit for bit and the same rows in each list, and
+/// answers alike.
 #[test]
 fn recovery_takes_what_was_trained() {
     let scratch = Scratch::new("trained-recovered");
@@ -176,19 +183,38 @@ fn recovery_takes_what_was_trained() {
         (db, opened)
     };
     let (crashed, _) = open();
+    on_four_threads(&crashed);
     crashed.schema("CREATE SCHEMA AUTHORIZATION S CREATE TABLE T (N INTEGER, V VECTOR(16, FLOAT32))").unwrap();
     insert(&crashed, (0, 3_000));
-    let s = crashed.session("S");
-    s.run("CREATE INDEX T_V ON T (V) USING ivf WITH (IVF.METRIC = EUCLIDEAN)").unwrap();
-    s.commit().unwrap();
-    insert(&crashed, (3_000, 12_000));
+    built_beside(&crashed);
     crashed.maintain().unwrap();
+    insert(&crashed, (7_000, 16_000));
+    crashed.maintain().unwrap();
+    let s = crashed.session("S");
     let (lists, found) = (crashed.index_lists("T_V").unwrap().unwrap(), answers(&crashed));
     let (db, opened) = open();
     assert!(matches!(opened, Opened::Recovered(_)), "{opened:?}");
     assert_eq!(db.index_lists("T_V").unwrap().unwrap(), lists);
     assert_eq!(answers(&db), found);
     drop((s, crashed));
+}
+
+/// IVF index T_V of S.T built in `db` while two writers make their
+/// changes.
+fn built_beside(db: &Database) {
+    thread::scope(|scope| {
+        for n in 0..2 {
+            scope.spawn(move || {
+                let s = db.session("S");
+                for (sql, undone) in changes(n) {
+                    ended(&s, &sql, undone);
+                }
+            });
+        }
+        let s = db.session("S");
+        s.run("CREATE INDEX T_V ON T (V) USING ivf WITH (IVF.METRIC = EUCLIDEAN)").unwrap();
+        s.commit().unwrap();
+    });
 }
 
 /// Verifies: [DESIGN] RULES.md D1580, D1565. A primary builds an IVF index
@@ -201,20 +227,7 @@ fn recovery_takes_what_was_trained() {
 fn a_build_beside_writers_leaves_the_copy_the_primarys_lists() {
     let log = Arc::new(MemoryLog::new());
     let primary = filled(&log);
-    thread::scope(|scope| {
-        for n in 0..2 {
-            let db = &primary;
-            scope.spawn(move || {
-                let s = db.session("S");
-                for (sql, undone) in changes(n) {
-                    ended(&s, &sql, undone);
-                }
-            });
-        }
-        let s = primary.session("S");
-        s.run("CREATE INDEX T_V ON T (V) USING ivf WITH (IVF.METRIC = EUCLIDEAN)").unwrap();
-        s.commit().unwrap();
-    });
+    built_beside(&primary);
     primary.maintain().unwrap();
     let copy = following();
     replayed(&copy, &log, Lsn(0), &|_| true);

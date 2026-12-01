@@ -20,7 +20,7 @@ const SAME_LISTS: &str = "engine::ivf::tests::logged::a_copy_given_the_trained_s
 const CUTS: &str = "engine::ivf::tests::parts::cuts_part_the_lists_probed_in_order";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const IVF_LOGGED: [Mutation; 13] = [
+pub const IVF_LOGGED: [Mutation; 14] = [
     Mutation {
         name: "ivf-trained-logged-again",
         package: Package::Core,
@@ -150,5 +150,15 @@ pub const IVF_LOGGED: [Mutation; 13] = [
         replacement: "        order.sort_by_key(|(id, node)| (*id, name(node)));",
         integration: &[],
         unit: &["engine::diskann::tests::fingerprint::a_graph_renumbered_keeps_its_fingerprint"],
+    },
+    Mutation {
+        name: "trained-not-carried",
+        package: Package::Core,
+        breaks: "an index rebuilt in recovery trains of its own in place of what the log holds of it",
+        file: "src/db/recovery.rs",
+        original: "            if let Some(state) = self.indexes.get(&ix.name).and_then(|old| old.carried()) {",
+        replacement: "            if let Some(state) = self.indexes.get(&ix.name).and_then(|old| old.carried()).filter(|_| false) {",
+        integration: &[RECOVERED],
+        unit: &[],
     },
 ];

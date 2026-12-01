@@ -449,7 +449,13 @@ impl State {
             // Made as CREATE INDEX made it, its options and its table's
             // read again (RULES.md D41).
             let index: Arc<dyn Index> = Arc::from(method.create_on(&types, (table, &ix))?);
+            // [DESIGN] RULES.md D1580. Following, it trains nothing, and what
+            // the log holds of it it keeps.
+            index.follow(self.holding());
             self.load_index(&index, &ix, Timestamp::MAX)?;
+            if let Some(state) = self.indexes.get(&ix.name).and_then(|old| old.carried()) {
+                index.train_as(&state)?;
+            }
             self.indexes.insert(ix.name.clone(), index);
         }
         Ok(())

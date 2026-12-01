@@ -160,6 +160,10 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     fn follow(&self, following: bool) {
         let _ = following;
     }
+    /// \[DESIGN\] (RULES.md D1580) As `Index::carried`. By default none.
+    fn carried(&self) -> Option<Vec<u8>> {
+        None
+    }
     /// \[DESIGN\] (RULES.md D1580) As `Index::listed`. By default none.
     ///
     /// # Errors
@@ -338,6 +342,9 @@ impl<E: Engine> Index for VectorIndex<E> {
     }
     fn follow(&self, following: bool) {
         self.engine().follow(following);
+    }
+    fn carried(&self) -> Option<Vec<u8>> {
+        self.engine().carried()
     }
     #[cfg(any(test, feature = "test-hooks"))]
     fn listed(&self) -> Result<Option<crate::index::Listed>> {

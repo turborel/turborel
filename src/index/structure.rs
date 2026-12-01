@@ -435,6 +435,12 @@ pub trait Index: Send + Sync {
     /// another replica writes, so it trains nothing of its own. By
     /// default, nothing.
     fn follow(&self, _following: bool) {}
+    /// \[DESIGN\] (RULES.md D1580) The state the log holds of it, which an
+    /// index rebuilt in its place takes (`train_as`). None for a state not
+    /// yet logged. By default, none.
+    fn carried(&self) -> Option<Vec<u8>> {
+        None
+    }
     /// \[DESIGN\] (RULES.md D1580) What it trained, as `trained` writes
     /// it, and the rows of each of its lists, ascending, for a test to
     /// compare. By default, none.

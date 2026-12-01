@@ -49,6 +49,16 @@ impl Ivf {
         (unlogged && !inner.following.load(Acquire)).then(|| (state.generation, state_bytes(&state.shape)))
     }
 
+    /// The state the log holds of it, given it or logged of it, for an
+    /// index rebuilt in its place to take. None untrained, or for a state
+    /// not yet logged.
+    pub fn carried(&self) -> Option<Vec<u8>> {
+        let inner = &*self.inner;
+        let state = read(&inner.state).ok()?;
+        let held = state.generation == inner.logged.load(Acquire) || inner.following.load(Acquire);
+        (held && !state.shape.centroids.is_empty()).then(|| state_bytes(&state.shape))
+    }
+
     /// Whether a state it trained is not yet logged.
     pub(super) fn unlogged(&self) -> bool {
         let inner = &*self.inner;

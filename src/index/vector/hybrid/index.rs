@@ -268,6 +268,9 @@ impl Index for HybridIndex {
     fn follow(&self, following: bool) {
         self.vector.follow(following);
     }
+    fn carried(&self) -> Option<Vec<u8>> {
+        self.vector.carried()
+    }
     #[cfg(any(test, feature = "test-hooks"))]
     fn listed(&self) -> Result<Option<crate::index::Listed>> {
         self.vector.listed()
