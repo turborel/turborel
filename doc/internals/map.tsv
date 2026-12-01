@@ -186,6 +186,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D1519	66c179d07d807994	
 04-execution	decision	D152	7e02c256688be81a	
 04-execution	decision	D1520	fbe5b3f4c09b9ed6	
+04-execution	decision	D1565	c3b46e491169b656	
+04-execution	decision	D1567	58f3599b5b88ae62	
+04-execution	decision	D1568		
+04-execution	decision	D1569	aa99080617f3ff63	
 04-execution	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D291	5b4375b9e4b1c335	
 04-execution	decision	D292	3cfdf5e74f010942	
@@ -294,8 +298,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1525	8fea670a386b704e	
 06-tables	decision	D1526	cca973b856076a7c	
 06-tables	decision	D1527	cd3a31d53b3da613	
-06-tables	decision	D1528	c57563ab3ca1c31d	
+06-tables	decision	D1528	400494879a9e5c70	
 06-tables	decision	D1529	2f0ec15fdd90aae4	
+06-tables	decision	D1565	c3b46e491169b656	
+06-tables	decision	D1566	a2966926f20f347d	
+06-tables	decision	D1567	58f3599b5b88ae62	
+06-tables	decision	D1568		
+06-tables	decision	D1569	aa99080617f3ff63	
 06-tables	decision	D1570	678845a52292bdcd	
 06-tables	decision	D1572	52cd4dd87bd3a188	
 06-tables	decision	D1573	a41a7420c0e9ce17	
@@ -338,7 +347,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	item	src/storage/engine.rs#StorageEngine	2b71c5e6c4d854f0	
 06-tables	item	src/storage/table.rs#TableStorage	a2bff805298683d4	
 06-tables	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-06-tables	tree	src/engine	67e13ef37fa54643	
+06-tables	tree	src/engine	483dbe298f8ba83e	
 06-tables	tree	src/engine/columns	e386e3f5d60b46f4	
 06-tables	tree	src/engine/rows	a17331f1017b7b98	a unit test of the zones a replay widens; the row store does as the chapter says
 06-tables	tree	src/engine/tree	9730e3b4f9ade72c	
@@ -398,8 +407,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	item	src/txn/capabilities.rs#Undo	f7ea969ccc0a99d8	
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
-07-transactions	tree	src/txn	8de5028a1f07379a	
-08-log	chapter	-	9a7f492d6360641e	
+07-transactions	tree	src/txn	065f81cdac1a6c68	
+08-log	chapter	-	1393492d3d0cfb25	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1146	84d1268ade12aa87	
 08-log	decision	D1147	6ed1fb4021f557c0	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -415,10 +424,17 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1540	114ee751ed873d8a	
 08-log	decision	D1542	7a598283aace6910	
 08-log	decision	D1545	ceb452a84c23aaa4	
-08-log	decision	D160	6ff48d4b58b01a1d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+08-log	decision	D1590	b3fd08e5f179a2f3	
+08-log	decision	D1591	2cc13e882db2f773	
+08-log	decision	D1592	b337b074c9eef3c1	
+08-log	decision	D1593	1e6beffe43cb034e	
+08-log	decision	D1594	90442c59ee2953bd	
+08-log	decision	D1597	e37f89764ddb8579	
+08-log	decision	D1598	7dc3311da0eafee7	
+08-log	decision	D160	494d80b189bcdbb5	
 08-log	decision	D163	adb17dfb2a67567f	
-08-log	decision	D164	22c064d390b41356	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-08-log	decision	D165	8849f03698a566f5	
+08-log	decision	D164	c2d424d63bbf42ae	
+08-log	decision	D165	1b96e301ccfdfed1	
 08-log	decision	D25	fb05accf539590b7	
 08-log	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D31	fa52b9a1fb8dadfe	
@@ -442,7 +458,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
 08-log	tree	src/backup	30bafbe15a54cdbb	
-08-log	tree	src/db/backup	251e674d66ecffac	a seed of a replica group member and a copy's making added beside the restore, which the log and its replay are unchanged by
+08-log	tree	src/db/backup	9873b305035c0702	
 08-log	tree	src/db/checkpoint	74e1e561d363ec57	
 08-log	tree	src/db/recovery	67648bfb6a6116f5	
 08-log	tree	src/log	06cb68d34a79f700	
@@ -465,8 +481,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D1536	ca673d53b2089323	
 09-storage	decision	D1541	4d4b49f364ba7185	
 09-storage	decision	D161	f9d56370643b0ad3	
-09-storage	decision	D162	d9ac1a78194c82ed	
-09-storage	decision	D166	094b87df3e183afb	
+09-storage	decision	D162	e2341c7819f87835	D162 gains only a cross-reference to the backup a restore chooses, and the pages a backup copies are as the chapter tells
+09-storage	decision	D166	0b3057d4235ee5f2	D166 gains the history's entry of the timelines a database began, and the chapter tells only that a store is a backup target, so it stays true
 09-storage	decision	D19	e3562c4d5bfc3b70	
 09-storage	decision	D246	81375788cc55419a	
 09-storage	decision	D25	fb05accf539590b7	
@@ -506,7 +522,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
 10-runtime	decision	D1486	d7017b5f232dc232	
 10-runtime	decision	D1514	bef1799c1589e00c	
-10-runtime	decision	D164	22c064d390b41356	
+10-runtime	decision	D164	c2d424d63bbf42ae	D164 gains only a cross-reference to the refusal of a target before a backup's records, and the runtime the chapter tells is unchanged
 10-runtime	decision	D19	e3562c4d5bfc3b70	
 10-runtime	decision	D222	803277ed116f5dc5	D222 gives each database served its own sink, and a sink still only queues and never waits on a process as the chapter says
 10-runtime	decision	D233	6086f80c5663fefe	
@@ -591,7 +607,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	bbad7b9a060251e8	
+12-replication	chapter	-	64c92f29ab35d437	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -615,7 +631,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1506	0728f0f1f792a6c5	
 12-replication	decision	D1507	89d173ae6f1fdc74	
 12-replication	decision	D1508	1daafe0a9cd80007	
-12-replication	decision	D1509	d65125743e4430eb	
+12-replication	decision	D1509	c43e963b6b5dac08	
 12-replication	decision	D1510	3d969c83860cc4b2	
 12-replication	decision	D1511	242105a21fa45628	
 12-replication	decision	D1512	f39f7046e703848a	

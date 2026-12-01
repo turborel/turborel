@@ -4,12 +4,17 @@
 //! (RULES.md R-TEST-1, R-TEST-2). Searches are in `tests/search.rs`. The
 //! method, bulk loads, locators, threads and dropped indexes are in
 //! `tests/method.rs`. Blocks of postings and cursors are in `tests/blocks.rs`.
+//! A fill beside writers is in `tests/filled.rs`, documents numbered by
+//! their rows in `tests/numbered.rs`, and cuts in `tests/cut.rs`.
 
 mod blocks;
 mod contains;
+mod cut;
+mod filled;
 mod languages;
 mod locked;
 pub(super) mod method;
+mod numbered;
 mod ranking;
 mod search;
 mod size;
@@ -61,12 +66,33 @@ fn dump(index: &FullTextIndex) -> Vec<(Vec<u8>, Vec<u8>)> {
 
 /// The entries of `index`'s tree but its totals' entry while it counts no
 /// document. That is what an index holds once every document is taken
-/// back, its next document number kept.
+/// back, its totals' entry kept.
 fn left(index: &FullTextIndex) -> Vec<(Vec<u8>, Vec<u8>)> {
     let counted = |(key, value): &(Vec<u8>, Vec<u8>)| {
         key.as_slice() != keys::COUNTS_KEY || keys::Counts::decode(value).unwrap().totals != Totals::default()
     };
     dump(index).into_iter().filter(counted).collect()
+}
+
+/// Every entry of `index`'s tree, but each block of postings as an entry
+/// of each posting it holds, keyed as a block of it alone would be. Two
+/// indexes of the same documents hold the same, whatever order they were
+/// written in, as a term's blocks split where its postings came.
+fn unfolded(index: &FullTextIndex) -> Vec<(Vec<u8>, Vec<u8>)> {
+    let mut out = Vec::new();
+    for (key, value) in dump(index) {
+        if key.first() != Some(&POSTING) {
+            out.push((key, value));
+            continue;
+        }
+        let term = &key[1..key.len().saturating_sub(keys::DOCNO_BYTES).saturating_sub(1)];
+        let first = keys::block_docno(&key, term).unwrap();
+        for posting in block::decode(first, &value).unwrap() {
+            out.push((keys::block_key(term, posting.docno), format!("{:?} {:?}", posting.frequency, posting.places).into_bytes()));
+        }
+    }
+    out.sort();
+    out
 }
 
 /// The entries of `index`'s tree with tag `tag`.
@@ -78,7 +104,7 @@ fn tagged(index: &FullTextIndex, tag: u8) -> Vec<(Vec<u8>, Vec<u8>)> {
 fn versions(index: &FullTextIndex, key: &Key, row: RowId) -> u32 {
     let hash = document::hash_in(key, &index.reading).unwrap().unwrap();
     let found = index.tree.get(&keys::document_key(keys::Doc { row, hash })).unwrap();
-    found.map_or(0, |value| keys::DocumentValue::decode(&value).unwrap().count)
+    found.map_or(0, |value| keys::DocumentValue::decode(&value, row).unwrap().count)
 }
 
 /// Verifies: [DESIGN] RULES.md D86, D29, `Index` counts: inserting one

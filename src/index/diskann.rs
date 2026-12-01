@@ -239,16 +239,19 @@ impl Engine for DiskEngine {
         self.ann.rows(vector)
     }
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
-        // Its load is cut into no pieces yet (RULES.md D1569).
-        let _ = spread;
-        self.ann.load(entries)
+        self.ann.load_on(entries, spread)
     }
     // [DESIGN] (RULES.md D1565) Its inserts search and prune with no
     // latch held and write a node's edges only if they are still as read
-    // (`engine/diskann/fresh.rs`), so they run at once beside writers. Its
-    // whole load is the paper's Vamana passes over every vector.
+    // (`engine/diskann/fresh.rs`), so they run at once beside writers.
     fn concurrent(&self, kind: LoadKind) -> bool {
         kind == LoadKind::BesideWriters
+    }
+    // [DESIGN] (RULES.md D1569) Its whole load is the paper's Vamana
+    // passes over every vector, each pass's points inserted in batches on
+    // the fill's workers (`engine/diskann/batched.rs`).
+    fn spreads(&self, kind: LoadKind) -> bool {
+        kind == LoadKind::Whole
     }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         self.ann.entries()

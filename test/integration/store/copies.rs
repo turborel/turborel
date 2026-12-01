@@ -7,9 +7,11 @@ use std::time::Duration;
 
 use turborel::backup::BackupTarget;
 use turborel::backup::seed::RecoveryTarget;
+use turborel::backup::timeline::history_name;
 use turborel::db::Database;
 use turborel::db::backup::CopyOptions;
 use turborel::error::{Code, SqlState};
+use turborel::threads::JobPolicy;
 use turborel::value::{Decimal, Value};
 
 use super::faults::FaultStore;
@@ -305,4 +307,32 @@ fn versions_at_most(store: &Arc<dyn BackupTarget>, dir: &Path, most: usize) -> b
         }
     }
     at.values().all(|&n| n <= most)
+}
+
+/// Verifies: [EXTENSION] RULES.md D1597, D1538, D1592. A copy of a database
+/// that archives claims its timeline in the archive as it is made, the
+/// history written there. Its first opening records the lineage its making
+/// claimed, so it archives there under its own claim.
+#[test]
+fn a_copy_archives_under_the_timeline_its_making_claimed() {
+    let scratch = Scratch::new("copy-archives");
+    let store = store_at(&scratch, "store");
+    let (dir, copy, archive) = (scratch.path("db"), scratch.path("copy"), scratch.path("archive"));
+    let db = opened(&fs_of(&store), &dir);
+    db.set_job_policy(JobPolicy::Manual).unwrap();
+    db.set_setting("ARCHIVE.TARGET", &Value::Char(format!("dir:{}", archive.display()).into())).unwrap();
+    db.set_setting("ARCHIVE.MODE", &Value::Char("ON".into())).unwrap();
+    base(&db, 10);
+    owned(&db);
+    db.archive_now().unwrap();
+    as_owner(&db, &format!("CREATE DATABASE COPY '{}'", copy.display())).unwrap();
+    assert!(archive.join(history_name(2)).exists(), "the making claimed timeline 2");
+    db.close().unwrap();
+    drop(db);
+    let c = opened(&fs_of(&store), &copy);
+    c.set_job_policy(JobPolicy::Manual).unwrap();
+    assert_eq!(c.setting("ARCHIVE.TIMELINE").unwrap().to_string(), "2");
+    c.session("APP").run("INSERT INTO T VALUES (100, 100, 'c')").unwrap();
+    c.session("APP").commit().unwrap();
+    assert!(c.archive_now().unwrap().is_some(), "the copy archives under its claim");
 }

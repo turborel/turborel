@@ -1,10 +1,11 @@
 //! \[DESIGN\] Queries read in parts by morsels, each area's tests in a
 //! file of its own (RULES.md D290 to D296). Groupings, joins, windows and
 //! set operations run in parallel, spilled or not, a nearest read cut into
-//! parts, and a hash index and an R-tree cut into morsels each give the
-//! rows the plan run alone gives.
+//! parts, and a hash index, an R-tree and a full-text index cut into
+//! morsels each give the rows the plan run alone gives.
 
 mod crossed_parts;
+mod cut_fulltext;
 mod cut_hash_rtree;
 mod fan_out;
 mod grouped_parts;

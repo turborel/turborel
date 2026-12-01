@@ -23,6 +23,12 @@
 //!
 //! Once the documents holding a term are given, every other document
 //! follows, of rank 0, so every document is given once.
+//!
+//! A part of the index's rows is ranked alone the same way, its cursors
+//! and its documents of rank 0 within its span of numbers (`cut.rs`,
+//! RULES.md D1578). Its best are the best of the whole among its rows,
+//! as each document's rank is of the statement's statistics alone, and
+//! equal ranks are in number order, which is row order on every member.
 
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, VecDeque};
@@ -30,8 +36,9 @@ use std::sync::Arc;
 
 use super::FullTextIndex;
 use super::cursor::{Cursor, Docs, Every, Terms};
+use super::cut::{Span, WHOLE};
 use super::document::hash_key;
-use super::keys::Doc;
+use super::keys::{Doc, DocNo};
 use super::matcher::{Matcher, positive_matchers};
 use super::rank::{broken, weighed};
 use crate::error::Result;
@@ -64,7 +71,7 @@ struct Feature {
 #[derive(Debug, Clone, Copy)]
 struct Ranked {
     rank: f64,
-    docno: u64,
+    docno: DocNo,
     doc: Doc,
 }
 
@@ -96,7 +103,9 @@ struct Pass<'a> {
     ranking: &'a dyn Ranking,
     corpus: Corpus,
     /// The last document given. Those of a batch come after it.
-    after: Option<(f64, u64)>,
+    after: Option<(f64, DocNo)>,
+    /// The documents it ranks.
+    span: Span,
 }
 
 impl Pass<'_> {
@@ -107,8 +116,8 @@ impl Pass<'_> {
         let bounds: Vec<f64> = self.features.iter().scan(0.0_f64, |sum, f| Some(*sum + f.most).inspect(|s| *sum = *s)).collect();
         let mut held: BinaryHeap<Ranked> = BinaryHeap::with_capacity(k.saturating_add(1));
         let mut essential = 0_usize;
-        let mut next = 0_u64;
-        while let Some(docno) = least_head(cursors.get_mut(essential..).unwrap_or_default(), next)? {
+        let mut next = self.span.0;
+        while let Some(docno) = least_head(cursors.get_mut(essential..).unwrap_or_default(), next)?.filter(|at| *at <= self.span.1) {
             next = docno.saturating_add(1);
             let Some((doc, length)) = self.index.numbered_with_length(docno)? else { continue };
             let threshold = if held.len() >= k { held.peek().map_or(0.0_f64, |worst| worst.rank) } else { f64::NEG_INFINITY };
@@ -140,7 +149,7 @@ impl Pass<'_> {
     fn rank(
         &self,
         cursors: &mut [Cursor],
-        (docno, length): (u64, u32),
+        (docno, length): (DocNo, u32),
         (essential, bounds, threshold): (usize, &[f64], f64),
     ) -> Result<f64> {
         let mut weights: Vec<(usize, f64)> = Vec::new();
@@ -170,7 +179,7 @@ impl Pass<'_> {
 }
 
 /// Whether `ranked` comes after the document given last, `after`.
-fn ranked_after(ranked: &Ranked, after: (f64, u64)) -> bool {
+fn ranked_after(ranked: &Ranked, after: (f64, DocNo)) -> bool {
     match ranked.rank.total_cmp(&after.0) {
         Ordering::Less => true,
         Ordering::Greater => false,
@@ -179,8 +188,8 @@ fn ranked_after(ranked: &Ranked, after: (f64, u64)) -> bool {
 }
 
 /// The least number at or past `docno` any of `cursors` holds.
-fn least_head(cursors: &mut [Cursor], docno: u64) -> Result<Option<u64>> {
-    let mut least: Option<u64> = None;
+fn least_head(cursors: &mut [Cursor], docno: DocNo) -> Result<Option<DocNo>> {
+    let mut least: Option<DocNo> = None;
     for cursor in cursors {
         if let Some(found) = cursor.advance_to(docno)? {
             least = Some(least.map_or(found, |l| l.min(found)));
@@ -200,24 +209,27 @@ enum Phase {
 }
 
 /// The documents of rank 0 still to give. It holds every document, the
-/// documents holding a term, and the least number not yet passed.
+/// documents holding a term, the least number not yet passed, and the
+/// last it gives.
 struct Rest {
     every: Every,
     holding: Option<Terms>,
-    next: u64,
+    next: DocNo,
+    last: DocNo,
 }
 
 impl Rest {
-    /// The rest of the documents of `index`, but those holding `terms`.
-    fn new(index: &Arc<FullTextIndex>, terms: Vec<Vec<u8>>) -> Box<Rest> {
+    /// The rest of the documents of `index` within `span`, but those
+    /// holding `terms`.
+    fn new(index: &Arc<FullTextIndex>, terms: Vec<Vec<u8>>, (first, last): Span) -> Box<Rest> {
         let holding = (!terms.is_empty()).then(|| Terms::new(index, terms));
-        Box::new(Rest { every: Every::new(index), holding, next: 0 })
+        Box::new(Rest { every: Every::new(index), holding, next: first, last })
     }
 
     /// The next document number holding no term.
-    fn next(&mut self) -> Result<Option<u64>> {
+    fn next(&mut self) -> Result<Option<DocNo>> {
         loop {
-            let Some(docno) = self.every.advance_to(self.next)? else { return Ok(None) };
+            let Some(docno) = self.every.advance_to(self.next)?.filter(|at| *at <= self.last) else { return Ok(None) };
             self.next = docno.saturating_add(1);
             let held = match self.holding.as_mut() {
                 Some(holding) => holding.advance_to(docno)? == Some(docno),
@@ -237,7 +249,8 @@ struct TopRanked {
     ranking: Arc<dyn Ranking>,
     corpus: Corpus,
     ready: VecDeque<Ranked>,
-    after: Option<(f64, u64)>,
+    after: Option<(f64, DocNo)>,
+    span: Span,
     phase: Phase,
     reservation: Reservation,
 }
@@ -247,11 +260,18 @@ impl TopRanked {
     fn refill(&mut self) -> Result<()> {
         let Phase::Ranking(k) = self.phase else { return Ok(()) };
         self.reservation.resize(k.saturating_mul(HELD_BYTES))?;
-        let pass = Pass { index: &self.index, features: &self.features, ranking: &*self.ranking, corpus: self.corpus, after: self.after };
+        let pass = Pass {
+            index: &self.index,
+            features: &self.features,
+            ranking: &*self.ranking,
+            corpus: self.corpus,
+            after: self.after,
+            span: self.span,
+        };
         let best = pass.best(k)?;
         if best.len() < k {
             let terms = self.features.iter().map(|f| f.term.clone()).collect();
-            self.phase = Phase::Rest(Rest::new(&self.index, terms));
+            self.phase = Phase::Rest(Rest::new(&self.index, terms, self.span));
         } else {
             self.phase = Phase::Ranking(k.saturating_mul(2).min(MOST_BATCH));
         }
@@ -327,6 +347,22 @@ impl FullTextIndex {
         statistics: Option<Arc<dyn Statistics>>,
         budget: &Arc<MemoryBudget>,
     ) -> Result<Option<NeighbourEntries>> {
+        self.ranked_within(pattern, statistics, budget, WHOLE)
+    }
+
+    /// `ranked` of the documents within `span` alone, a part's (RULES.md
+    /// D1578).
+    ///
+    /// # Errors
+    ///
+    /// As `ranked`.
+    pub(super) fn ranked_within(
+        self: Arc<Self>,
+        pattern: &Value,
+        statistics: Option<Arc<dyn Statistics>>,
+        budget: &Arc<MemoryBudget>,
+        span: Span,
+    ) -> Result<Option<NeighbourEntries>> {
         let Some(text) = crate::fulltext::types::pattern_of(pattern) else { return Ok(None) };
         let mut matchers: Vec<Matcher> = Vec::new();
         for language in self.languages().iter() {
@@ -344,12 +380,17 @@ impl FullTextIndex {
             Some(statistics) => statistics,
             None => self.snapshot()?,
         };
-        Ok(Some(Box::new(self.ranked_by(matchers, &*statistics, budget)?)))
+        Ok(Some(Box::new(self.ranked_by(matchers, (&*statistics, budget), span)?)))
     }
 
-    /// As `ranked`, of the matchers of the pattern's words read in each
-    /// language.
-    fn ranked_by(self: Arc<Self>, matchers: Vec<Matcher>, statistics: &dyn Statistics, budget: &Arc<MemoryBudget>) -> Result<TopRanked> {
+    /// As `ranked_within`, of the matchers of the pattern's words read in
+    /// each language.
+    fn ranked_by(
+        self: Arc<Self>,
+        matchers: Vec<Matcher>,
+        (statistics, budget): (&dyn Statistics, &Arc<MemoryBudget>),
+        span: Span,
+    ) -> Result<TopRanked> {
         let corpus = statistics.corpus();
         let ranking = self.ranking_of(statistics)?;
         let mut features = Vec::new();
@@ -372,7 +413,7 @@ impl FullTextIndex {
         }
         features.sort_by(|a, b| a.most.total_cmp(&b.most));
         let reservation = budget.reserve(FIRST_BATCH.saturating_mul(HELD_BYTES), "a full-text index's ranking")?;
-        let phase = if features.is_empty() { Phase::Rest(Rest::new(&self, Vec::new())) } else { Phase::Ranking(FIRST_BATCH) };
-        Ok(TopRanked { index: self, features, ranking, corpus, ready: VecDeque::new(), after: None, phase, reservation })
+        let phase = if features.is_empty() { Phase::Rest(Rest::new(&self, Vec::new(), span)) } else { Phase::Ranking(FIRST_BATCH) };
+        Ok(TopRanked { index: self, features, ranking, corpus, ready: VecDeque::new(), after: None, span, phase, reservation })
     }
 }

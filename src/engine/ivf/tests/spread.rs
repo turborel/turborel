@@ -129,3 +129,30 @@ fn a_load_whose_pieces_fail_raises_their_error_and_holds_nothing() {
     let empty = loaded(&[], dims, None, &Canceled).unwrap();
     assert_eq!(empty.counts().unwrap(), (0, 0));
 }
+
+/// Verifies: [DESIGN] RULES.md D1565. A run of inserts adds what inserting
+/// each in turn adds, the same entries in the same lists, and a pair given
+/// twice is counted twice. A vector of the wrong length refuses the run
+/// before any of it is written.
+#[test]
+fn a_run_of_inserts_adds_what_each_insert_adds() {
+    let dims = 8;
+    let flat = clustered(1_500, dims, 10, 47);
+    let (each, _budget) = built(&flat, dims, None);
+    each.insert(&flat[..dims], row(0)).unwrap();
+    let budget = MemoryBudget::new(usize::MAX);
+    let (pool, file) = pages(&budget);
+    let run = Ivf::create(pool, file, &config(dims), (euclidean(), None), &budget).unwrap();
+    let mut vectors: Vec<(Vec<f32>, u64)> = flat.chunks_exact(dims).enumerate().map(|(i, v)| (v.to_vec(), row(i))).collect();
+    vectors.push((flat[..dims].to_vec(), row(0)));
+    for part in vectors.chunks(700) {
+        run.insert_run(part).unwrap();
+    }
+    assert_eq!(run.held().unwrap(), each.held().unwrap());
+    assert_eq!(run.counts().unwrap(), each.counts().unwrap());
+    run.remove(&flat[..dims], row(0)).unwrap();
+    assert_eq!(run.rows(&flat[..dims]).unwrap(), vec![row(0)], "counted twice");
+    let wrong = [(vec![1.0_f32; dims], row(9_000)), (vec![1.0_f32; 3], row(9_001))];
+    assert!(run.insert_run(&wrong).is_err());
+    assert_eq!(run.rows(&wrong[0].0).unwrap(), Vec::<u64>::new(), "nothing of a refused run");
+}

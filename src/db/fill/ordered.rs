@@ -11,8 +11,9 @@
 //! A method whose add is split in two (`Index::prepared_load`) has the
 //! first half of each entry's add done by the worker making it, and the
 //! second by the thread filling the index, in the same order (RULES.md
-//! D1528). The entries spilled are made ready by that thread as it reads
-//! them, so the work area bounds what is held either way.
+//! D1528), or by the fill's workers in pieces of it (`fill/pieces.rs`,
+//! RULES.md D1568). The entries spilled are made ready by that thread as
+//! it reads them, so the work area bounds what is held either way.
 //!
 //! A method whose load takes every entry before it writes any
 //! (`Index::spread_load`) is handed them so, with the fill's workers to run
@@ -26,6 +27,7 @@ use std::sync::Arc;
 
 use super::State;
 use super::parts::Parts;
+use super::pieces::{FillPieces, Via};
 use super::spread::Workers;
 use crate::error::{Code, Result, SqlError};
 use crate::exec::{Morsels, Work, morsel_window};
@@ -187,7 +189,15 @@ pub(super) fn fill(
     let morsels = Morsels::stopped(st, parts.stop.clone(), (parts.len(), degree), work, None);
     let mut items = InOrder { morsels, current: Box::new(std::iter::empty()), parts: Arc::clone(parts), types: st.types.clone(), made: 0 };
     match (index.prepared_load(kind), index.spread_load(kind)) {
-        (Some(ready), _) => add_each(ready, &mut items)?,
+        (Some(ready), _) => {
+            let pieces = FillPieces {
+                workers: Workers { st, stop: parts.stop.clone(), degree },
+                index: Arc::clone(index),
+                kind,
+                via: Via::Prepared,
+            };
+            add_each(ready, &mut items, (&pieces, area))?;
+        }
         (None, Some(spread)) => {
             let workers = Workers { st, stop: parts.stop.clone(), degree };
             spread_each(spread, kind, (&mut items, (&st.work, area)), &workers)?;
@@ -226,21 +236,19 @@ fn unready(item: Result<Item>) -> Result<(Key, RowId)> {
     }
 }
 
-/// Adds each of `items`, as `ready`'s method adds an entry made ready,
-/// making ready those spilled.
+/// Adds each of `items`, as `ready`'s method adds entries made ready, its
+/// pieces run by `pieces` in the fill's work area `area`, making ready
+/// those spilled.
 ///
 /// # Errors
 ///
 /// The items' and the index's.
-fn add_each(ready: &dyn PreparedLoad, items: &mut InOrder) -> Result<()> {
-    for item in items {
-        let prepared = match item? {
-            Item::Ready(prepared) => prepared,
-            Item::Entry(key, row) => ready.prepare((key, row))?,
-        };
-        ready.add_prepared(prepared)?;
-    }
-    Ok(())
+fn add_each(ready: &dyn PreparedLoad, items: &mut InOrder, (pieces, area): (&FillPieces<'_>, Area)) -> Result<()> {
+    let mut prepared = items.map(|item| match item? {
+        Item::Ready(prepared) => Ok(prepared),
+        Item::Entry(key, row) => ready.prepare((key, row)),
+    });
+    ready.add_all(&mut prepared, (pieces, area))
 }
 
 /// Hands `index`'s load of `kind` the entries of `items`, in a work area of

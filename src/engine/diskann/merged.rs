@@ -10,14 +10,18 @@
 //! union of ℓ lists about fills its R slots, as the paper's merged index
 //! of R = 64 shards (average degree 92.1) stands beside its one-shot index
 //! of R = 128 [§4.3]; a union past R is pruned again by RobustPrune.
+//! Each cluster's graph is built as a whole load's in memory is, its
+//! batches on the threads of the load's `Spread` (`batched.rs`).
 
+use std::sync::Arc;
+
+use crate::engine::spread::Spread;
 use crate::error::Result;
 
 use super::DiskAnn;
 use super::finite;
 use super::kmeans::{kmeans, nearest_centers};
 use super::node::Node;
-use super::prune::Vectors;
 use super::vamana::{self, Build, centroid};
 
 /// Bytes a clustered point costs beside its vector, for its id, edges and
@@ -28,7 +32,7 @@ const MOST_CLUSTERS: usize = 4096;
 
 impl DiskAnn {
     /// Edges for nodes `0..n`, written in their pages; the medoid.
-    pub(super) fn merged(&self, sample: &[f32], n: u32) -> Result<u32> {
+    pub(super) fn merged(&self, sample: &[f32], n: u32, spread: &dyn Spread) -> Result<u32> {
         let tuning = self.tuning()?;
         let (dims, degree) = (self.inner.shape.dims, self.inner.shape.degree);
         let copies = usize::try_from(tuning.copies).unwrap_or(1).max(1);
@@ -49,7 +53,7 @@ impl DiskAnn {
         };
         for (cluster, ids) in members.iter().enumerate() {
             let seed = build.seed ^ u64::try_from(cluster).unwrap_or(0);
-            self.build_cluster(ids, Build { seed, ..build })?;
+            self.build_cluster(ids, Build { seed, ..build }, spread)?;
         }
         self.inner.medoid.store(medoid, std::sync::atomic::Ordering::Release);
         self.stitch(n, medoid)?;
@@ -79,9 +83,9 @@ impl DiskAnn {
         Ok((members, best.1))
     }
 
-    /// Builds one cluster's graph in memory and unites its edges with
-    /// those its points already have.
-    fn build_cluster(&self, ids: &[u32], build: Build) -> Result<()> {
+    /// Builds one cluster's graph in memory, its pieces run by `spread`,
+    /// and unites its edges with those its points already have.
+    fn build_cluster(&self, ids: &[u32], build: Build, spread: &dyn Spread) -> Result<()> {
         let dims = self.inner.shape.dims;
         let reservation = self.inner.budget.reserve(
             ids.len().saturating_mul(dims.saturating_mul(size_of::<f32>()).saturating_add(build.degree.saturating_mul(size_of::<u32>()))),
@@ -93,13 +97,11 @@ impl DiskAnn {
             self.read_node(id, &mut node)?;
             data.extend_from_slice(&node.vector);
         }
-        let (graph, _) = vamana::build(Vectors { data: &data, dims }, build, &*self.inner.plugins.metric)?;
+        let (graph, _) = vamana::build((Arc::new(data), dims), build, &self.inner.plugins.metric, spread)?;
+        let mut local_edges = Vec::new();
         for (local, &id) in ids.iter().enumerate() {
-            let edges: Vec<u32> = graph
-                .neighbours(u32::try_from(local).unwrap_or(u32::MAX))
-                .iter()
-                .filter_map(|&l| ids.get(usize::try_from(l).ok()?).copied())
-                .collect();
+            graph.neighbours(u32::try_from(local).unwrap_or(u32::MAX), &mut local_edges)?;
+            let edges: Vec<u32> = local_edges.iter().filter_map(|&l| ids.get(usize::try_from(l).ok()?).copied()).collect();
             self.unite(id, &edges)?;
         }
         drop(reservation);

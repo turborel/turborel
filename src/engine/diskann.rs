@@ -25,6 +25,7 @@
 //! Nodes are written in place, never logged. Each change is ordered so a
 //! failure leaves no logical change (R-ERR-5), as `fresh.rs` tells.
 
+mod batched;
 mod beam;
 mod cache;
 mod chunks;

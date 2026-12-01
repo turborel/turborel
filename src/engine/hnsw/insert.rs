@@ -7,18 +7,19 @@
 //!
 //! An insertion is planned and then published (R-ERR-4, `view`). Every
 //! layer's search and selection read the graph through a `Source`, with no
-//! lock held as the metric runs. Then, under the lock, the node and its
-//! lists are added in one change, and its back edges where they fit. A
-//! neighbour whose list is full has it chosen again the same way. The list
-//! is read, selected with no lock held, and written only if it is still as
-//! read.
+//! lock held as the metric runs. Then the node is appended, its lists are
+//! written, and its back edges where they fit, each list under its own
+//! node's lock (RULES.md D1567). A neighbour whose list is full has it
+//! chosen again the same way. The list is read, selected with no lock
+//! held, and written only if it is still as read, under its node's lock.
 
 use std::mem::take;
 
-use super::graph::{Graph, NONE};
+use super::graph::Graph;
 use super::measure::Metric;
 use super::scratch::{Planned, Scored, Scratch};
 use super::search::{descend, search_layer};
+use super::stripe::Stripes;
 use super::view::{Source, Step};
 
 /// How neighbours are chosen as nodes are linked.
@@ -174,43 +175,42 @@ fn layers<S: Source>(
     Ok(())
 }
 
-/// What a node inserted stores, its floats or its code.
-pub enum Payload<'a> {
-    /// Full precision.
-    Floats(&'a [f32]),
-    /// A code of the graph's codec.
-    Code(&'a [u8]),
-}
-
 impl Graph {
-    /// Publishes an insertion planned in `s.plan`. It adds the node of
-    /// `row` and `hash`, up to layer `level`, storing `payload`, with its
-    /// lists and with its back edges where they fit. Those that do not fit
-    /// are left in `s.over`. It makes the node the entry if it is the first
-    /// or tops the others. It calls no plug-in, so it is made under the
-    /// lock.
-    pub fn publish(&mut self, (row, hash, level): (u64, u64, u8), payload: &Payload<'_>, s: &mut Scratch) -> u32 {
-        let id = match payload {
-            Payload::Floats(v) => self.push((row, hash, 1), level, v),
-            Payload::Code(code) => self.push_code((row, hash, 1), level, code),
-        };
+    /// Publishes an insertion planned in `s.plan` into a graph nothing else
+    /// sees. It adds the node of `row` and `hash`, up to layer `level`, of
+    /// `vector`, with its lists and with its back edges where they fit.
+    /// Those that do not fit are left in `s.over`. It makes the node the
+    /// entry if it is the first or tops the others.
+    pub fn publish(&mut self, (row, hash, level): (u64, u64, u8), vector: &[f32], s: &mut Scratch) -> u32 {
+        let id = self.push((row, hash, 1), level, vector);
+        self.link_new(id, None, s);
+        if level > self.top() {
+            self.set_entry(id, level);
+        }
+        id
+    }
+
+    /// Links node `id`, just appended, by the lists planned in `s.plan`,
+    /// and adds its back edges where they fit. Those that do not fit are
+    /// left in `s.over`. Each list is written under its node's lock of
+    /// `stripes`, for a graph others share. It calls no plug-in.
+    pub fn link_new(&self, id: u32, stripes: Option<&Stripes>, s: &mut Scratch) {
         s.over.clear();
-        for (at, ids, kept) in &s.plan {
-            self.set_links_kept(id, *at, ids, *kept);
+        {
+            let _own = stripes.and_then(|l| l.of(id));
+            for (at, ids, kept) in &s.plan {
+                self.set_links_kept(id, *at, ids, *kept);
+            }
         }
         for (at, ids, _) in &s.plan {
             for &e in ids {
+                let _theirs = stripes.and_then(|l| l.of(e));
                 if !self.push_link(e, *at, id) {
                     s.over.push((e, *at));
                 }
             }
         }
-        if self.entry == NONE || level > self.top {
-            self.entry = id;
-            self.top = level;
-        }
-        self.changes = self.changes.wrapping_add(1);
-        id
+        self.changed();
     }
 
     /// Makes node `e`'s list on `level` the ids of `s.chosen`, chosen again
@@ -218,21 +218,28 @@ impl Graph {
     /// Gives whether it was. The choice is first sheltered
     /// (`Graph::shelter`, RULES.md D97), so it lets go of no node's last
     /// incoming edge on layer 0. A node it must let go of all the same is
-    /// linked from `new`.
-    pub fn apply(&mut self, (e, level, new): (u32, u8, u32), s: &mut Scratch) -> bool {
-        if self.links(e, level) != s.before.as_slice() {
-            return false;
-        }
-        s.spare.clear();
-        s.spare.extend(s.chosen.iter().map(|c| c.id));
-        let mut spare = take(&mut s.spare);
-        let (changed, homeless) = self.shelter((e, level, Some(new)), &s.before, false, &mut spare);
-        self.set_links_kept(e, level, &spare, if changed { None } else { s.known });
+    /// linked from `new`. For a graph others share, `e`'s list is read and
+    /// written under its lock of `stripes`, and `new`'s after it is let go,
+    /// so no writer holds two.
+    pub fn apply(&self, (e, level, new): (u32, u8, u32), stripes: Option<&Stripes>, s: &mut Scratch) -> bool {
+        let homeless = {
+            let _theirs = stripes.and_then(|l| l.of(e));
+            if !self.links(e, level).eq(s.before.iter().copied()) {
+                return false;
+            }
+            s.spare.clear();
+            s.spare.extend(s.chosen.iter().map(|c| c.id));
+            let mut spare = take(&mut s.spare);
+            let (changed, homeless) = self.shelter((e, level, Some(new)), &s.before, false, &mut spare);
+            self.set_links_kept(e, level, &spare, if changed { None } else { s.known });
+            s.spare = spare;
+            homeless
+        };
         for x in homeless {
+            let _own = stripes.and_then(|l| l.of(new));
             self.foster(new, x);
         }
-        s.spare = spare;
-        self.changes = self.changes.wrapping_add(1);
+        self.changed();
         true
     }
 }

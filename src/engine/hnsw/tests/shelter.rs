@@ -4,18 +4,18 @@
 //! live nodes alone, and compaction's relinking of a node no path reaches.
 
 use super::*;
-use crate::engine::hnsw::graph::{Graph, Store};
+use crate::engine::hnsw::graph::Graph;
 use crate::engine::hnsw::insert::Build;
 use crate::engine::hnsw::scratch::{Scored, Scratch};
 
 /// A graph of one dimension, M 1 and M0 2, a node at each of `xs` on
 /// layer 0, a tombstone where its flag is false, its entry node 0.
 fn line(xs: &[(f32, bool)]) -> Graph {
-    let mut graph = Graph::new(1, (1, 2), Store::Full(Vec::new()));
+    let mut graph = Graph::new(1, (1, 2), None);
     for (i, (x, live)) in xs.iter().enumerate() {
         graph.push((row(i), row(i), u32::from(*live)), 0, &[*x]);
     }
-    graph.entry = 0;
+    graph.set_entry(0, 0);
     graph
 }
 
@@ -30,7 +30,7 @@ fn live(n: u16) -> Graph {
 /// false, the candidates kept would be added again, or left with no place.
 #[test]
 fn a_candidate_kept_is_not_held_again() {
-    let mut graph = live(3);
+    let graph = live(3);
     graph.set_links(0, 0, &[1, 2]);
     let mut ids = vec![1, 2];
     assert_eq!(graph.shelter((0, 0, None), &[1, 2], false, &mut ids), (false, vec![]));
@@ -43,7 +43,7 @@ fn a_candidate_kept_is_not_held_again() {
 /// candidate would be held with no place left for it.
 #[test]
 fn a_candidate_another_list_leads_to_is_let_go() {
-    let mut graph = live(5);
+    let graph = live(5);
     graph.set_links(0, 0, &[1, 2]);
     graph.set_links(3, 0, &[1]);
     let mut ids = vec![2, 4];
@@ -56,7 +56,7 @@ fn a_candidate_another_list_leads_to_is_let_go() {
 /// leads to. An edge from its own neighbour does not count.
 #[test]
 fn a_last_incoming_edge_is_kept_in_place_of_the_farthest() {
-    let mut graph = live(5);
+    let graph = live(5);
     graph.set_links(0, 0, &[1, 2]);
     graph.set_links(3, 0, &[2, 4]);
     let mut ids = vec![2, 4];
@@ -75,7 +75,7 @@ fn a_last_incoming_edge_is_kept_in_place_of_the_farthest() {
 /// go.
 #[test]
 fn a_back_edge_holds_a_tombstone() {
-    let mut graph = line(&[(0.0, true), (1.0, false), (2.0, true), (3.0, true)]);
+    let graph = line(&[(0.0, true), (1.0, false), (2.0, true), (3.0, true)]);
     graph.set_links(0, 0, &[1, 2]);
     graph.set_links(3, 0, &[2]);
     let mut ids = vec![2];
@@ -89,7 +89,7 @@ fn a_back_edge_holds_a_tombstone() {
 /// would be let go, and with it true for every candidate, both would.
 #[test]
 fn repair_holds_live_nodes_alone() {
-    let mut graph = line(&[(0.0, true), (1.0, false), (2.0, true), (3.0, true)]);
+    let graph = line(&[(0.0, true), (1.0, false), (2.0, true), (3.0, true)]);
     graph.set_links(0, 0, &[1, 2]);
     graph.set_links(3, 0, &[]);
     let mut ids = vec![3];
@@ -102,15 +102,15 @@ fn repair_holds_live_nodes_alone() {
 /// the last of its list another list leads to.
 #[test]
 fn the_new_node_links_to_a_node_no_place_was_left_for() {
-    let mut graph = live(7);
+    let graph = live(7);
     graph.set_links(0, 0, &[1, 2]);
     graph.set_links(3, 0, &[4, 5]);
     graph.set_links(6, 0, &[5]);
     let mut s =
         Scratch { before: vec![1, 2], chosen: [1, 3].iter().map(|id| Scored { distance: 0.0, id: *id }).collect(), ..Scratch::default() };
-    assert!(graph.apply((0, 0, 3), &mut s));
-    assert_eq!(graph.links(0, 0), [1, 3]);
-    assert_eq!(graph.links(3, 0), [4, 2]);
+    assert!(graph.apply((0, 0, 3), None, &mut s));
+    assert_eq!(graph.links(0, 0).collect::<Vec<_>>(), [1, 3]);
+    assert_eq!(graph.links(3, 0).collect::<Vec<_>>(), [4, 2]);
     assert_eq!((graph.incoming(2), graph.incoming(5)), (1, 1));
 }
 
@@ -124,7 +124,7 @@ fn repair_keeps_a_live_nodes_last_incoming_edge() {
     graph.set_links(1, 0, &[3, 4]);
     let build = Build { ef_construction: 4, extend: false, keep_pruned: true, m: 1, m0: 2 };
     graph.repair(&euclidean(), &build, &mut Scratch::default());
-    let list = graph.links(0, 0);
+    let list: Vec<u32> = graph.links(0, 0).collect();
     assert!(list.contains(&2) && !list.contains(&1), "{list:?}");
 }
 
@@ -133,11 +133,11 @@ fn repair_keeps_a_live_nodes_last_incoming_edge() {
 /// linked again from a neighbour it links to.
 #[test]
 fn compaction_links_again_a_node_cut_off() {
-    let mut graph = line(&[(0.0, true), (1.0, false), (2.0, true)]);
+    let graph = line(&[(0.0, true), (1.0, false), (2.0, true)]);
     graph.set_links(0, 0, &[1]);
     graph.set_links(1, 0, &[2]);
     graph.set_links(2, 0, &[0]);
     let out = graph.compacted();
-    assert_eq!(out.links(0, 0), [1]);
+    assert_eq!(out.links(0, 0).collect::<Vec<_>>(), [1]);
     assert_eq!(out.incoming(1), 1);
 }

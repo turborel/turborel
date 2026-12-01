@@ -5,12 +5,16 @@
 //! kept in memory while they fit the build memory, reserved of the budget,
 //! and past it they are written as nodes without edges. Then two Vamana
 //! passes in memory (`vamana.rs`) give the edges, or, past the memory, the
-//! merged build (`merged.rs`) does. Last, the codes are trained and
+//! merged build (`merged.rs`) does. Either inserts each pass's points in
+//! batches whose pieces run on the threads a parallel fill gives
+//! (`batched.rs`, RULES.md D1569). Last, the codes are trained and
 //! written, the row map is loaded sorted, and the cache is made.
 
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use crate::disk::pager::PageId;
+use crate::engine::spread::{Alone, Spread};
 use crate::error::{Code, Result, SqlError};
 use crate::hash::xxhash::Xxh3Map;
 use crate::memory::Reservation;
@@ -20,7 +24,6 @@ use super::DiskAnn;
 use super::consolidate::SAMPLE;
 use super::meta::NO_NODE;
 use super::node::{LIVE, Node, corrupt};
-use super::prune::Vectors;
 use super::random::Random;
 use super::rowmap::{PROBES, hash_of, key};
 use super::vamana::{self, Build};
@@ -32,9 +35,10 @@ mod tests;
 const RESERVED_AS: &str = "the build of a DiskANN index";
 /// Reservations grow by at least this, 1 MiB, so a build reserves rarely.
 const RESERVE_STEP: usize = 1 << 20;
-/// Bytes a node costs a build beside its vector, for its row, count and
-/// list slot.
-const NODE_OVERHEAD: usize = 32;
+/// Bytes a node costs a build beside its vector and its edges, 32 for its
+/// row, count and place in the map of keys, and its list's lock and
+/// header (`vamana::Graph`).
+const NODE_OVERHEAD: usize = 32_usize.saturating_add(size_of::<std::sync::RwLock<Vec<u32>>>());
 
 /// Entries read so far.
 struct Loaded {
@@ -60,6 +64,17 @@ impl DiskAnn {
     /// -918 if the budget refuses the merged build's clusters. The entries'
     /// own errors, and the buffer pool's.
     pub fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
+        self.load_on(entries, &Alone)
+    }
+
+    /// \[DESIGN\] (RULES.md D1569) As `load`, the pieces of its Vamana
+    /// passes run by `spread`, as a parallel fill gives its workers. The
+    /// graph is the one `load` builds, whatever the threads.
+    ///
+    /// # Errors
+    ///
+    /// As `load`, and the spread's.
+    pub fn load_on(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
         if lock_builtin(&self.inner.alloc).next != 0 {
             return Err(SqlError::new(Code::Api, "[DESIGN] a DiskANN index is loaded only while it is empty"));
         }
@@ -84,8 +99,8 @@ impl DiskAnn {
             return Ok(());
         }
         let medoid = match loaded.vectors.take() {
-            Some(vectors) => self.build_in_memory(&vectors, &loaded)?,
-            None => self.merged(&loaded.sample, u32::try_from(n).unwrap_or(u32::MAX))?,
+            Some(vectors) => self.build_in_memory(vectors, &loaded, spread)?,
+            None => self.merged(&loaded.sample, u32::try_from(n).unwrap_or(u32::MAX), spread)?,
         };
         self.inner.medoid.store(medoid, Ordering::Release);
         self.inner.live.store(u64::try_from(n).unwrap_or(u64::MAX), Ordering::Release);
@@ -222,8 +237,10 @@ impl DiskAnn {
                 node.vector.clear();
                 node.vector
                     .extend_from_slice(vectors.get(id.saturating_mul(dims)..id.saturating_add(1).saturating_mul(dims)).unwrap_or_default());
-                node.neighbours.clear();
-                node.neighbours.extend_from_slice(graph.map(|g| g.neighbours(id32)).unwrap_or_default());
+                match graph {
+                    Some(graph) => graph.neighbours(id32, &mut node.neighbours)?,
+                    None => node.neighbours.clear(),
+                }
                 shape.encode(&node, page.get_mut(slot.saturating_mul(shape.record)..).unwrap_or_default())?;
             }
             let id = self.page_of(u32::try_from(first).unwrap_or(u32::MAX))?;
@@ -232,8 +249,9 @@ impl DiskAnn {
         Ok(())
     }
 
-    /// Two Vamana passes over vectors in memory; the medoid.
-    fn build_in_memory(&self, vectors: &[f32], loaded: &Loaded) -> Result<u32> {
+    /// Two Vamana passes over vectors in memory, their pieces run by
+    /// `spread`; the medoid.
+    fn build_in_memory(&self, vectors: Vec<f32>, loaded: &Loaded, spread: &dyn Spread) -> Result<u32> {
         let tuning = self.tuning()?;
         let build = Build {
             list: usize::try_from(tuning.build_list).unwrap_or(usize::MAX),
@@ -242,9 +260,9 @@ impl DiskAnn {
             degree: self.inner.shape.degree,
             seed: self.inner.seed,
         };
-        let view = Vectors { data: vectors, dims: self.inner.shape.dims };
-        let (graph, medoid) = vamana::build(view, build, &*self.inner.plugins.metric)?;
-        self.write_graph(loaded, vectors, Some(&graph))?;
+        let vectors = Arc::new(vectors);
+        let (graph, medoid) = vamana::build((Arc::clone(&vectors), self.inner.shape.dims), build, &self.inner.plugins.metric, spread)?;
+        self.write_graph(loaded, &vectors, Some(&*graph))?;
         Ok(medoid)
     }
 
