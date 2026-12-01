@@ -2,7 +2,7 @@
 //! (RULES.md D1520 to D1528). An index of each built-in method built on
 //! several threads is the one built on one, and writers beside a build,
 //! recovery, a global index of a partitioned table, a cancel and a small
-//! work area each keep it so. The cases are `parallel_builds/cases.rs`.
+//! work area each keep it so. The cases are `builds/cases.rs`.
 
 mod beside;
 mod cases;

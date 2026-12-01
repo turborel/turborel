@@ -15,11 +15,11 @@
 use super::super::{Mutation, Package};
 
 /// Every built-in method built on many threads and on one.
-const EACH: &str = "parallel_builds::each_method_builds_on_many_threads_the_index_it_builds_on_one";
+const EACH: &str = "parallel::builds::each_method_builds_on_many_threads_the_index_it_builds_on_one";
 /// Writers beside a build on many threads.
-const BESIDE: &str = "parallel_builds::beside::writers_beside_a_build_in_parallel_lose_no_entry";
+const BESIDE: &str = "parallel::builds::beside::writers_beside_a_build_in_parallel_lose_no_entry";
 /// Each method rebuilt by recovery on many threads and on one.
-const RECOVERED: &str = "parallel_builds::recovered::recovery_rebuilds_each_index_in_parallel";
+const RECOVERED: &str = "parallel::builds::recovered::recovery_rebuilds_each_index_in_parallel";
 
 /// Mechanisms of a parallel fill whose removal must fail its tests.
 pub const PARALLEL_BUILDS: [Mutation; 48] = [
@@ -70,7 +70,7 @@ pub const PARALLEL_BUILDS: [Mutation; 48] = [
         file: "src/db/index_statements.rs",
         original: "super::fill::Asked::of(st, Some(self.canceller()))",
         replacement: "super::fill::Asked::of(st, None)",
-        integration: &["parallel_builds::stopped::a_build_in_parallel_is_canceled"],
+        integration: &["parallel::builds::stopped::a_build_in_parallel_is_canceled"],
         unit: &[],
     },
     Mutation {
@@ -81,7 +81,7 @@ pub const PARALLEL_BUILDS: [Mutation; 48] = [
         original: "Ok((packed(id, row)?, values))",
         replacement: "Ok((row, values))",
         integration: &[
-            "parallel_builds::recovered::a_global_index_is_filled_by_its_partitions_parts",
+            "parallel::builds::recovered::a_global_index_is_filled_by_its_partitions_parts",
             "partitioning::global::a_global_index_is_recovered",
         ],
         unit: &[],
@@ -93,7 +93,7 @@ pub const PARALLEL_BUILDS: [Mutation; 48] = [
         file: "src/db/fill.rs",
         original: "most.min(parts.len()).max(1)",
         replacement: "1",
-        integration: &[EACH, "parallel_builds::recovered::recovery_rebuilds_each_index_in_parallel"],
+        integration: &[EACH, "parallel::builds::recovered::recovery_rebuilds_each_index_in_parallel"],
         unit: &["db::fill::tests::a_fills_parts_and_degree_follow_its_settings"],
     },
     Mutation {
@@ -113,7 +113,7 @@ pub const PARALLEL_BUILDS: [Mutation; 48] = [
         file: "src/db/database.rs",
         original: "self.tell_built(out.is_ok());",
         replacement: "self.tell_built(false);",
-        integration: &[EACH, "parallel_builds::recovered::recovery_rebuilds_each_index_in_parallel"],
+        integration: &[EACH, "parallel::builds::recovered::recovery_rebuilds_each_index_in_parallel"],
         unit: &[],
     },
     Mutation {

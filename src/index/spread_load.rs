@@ -7,7 +7,7 @@
 //! workers as a `Spread` (`db/fill/spread.rs`), which its passes run their
 //! pieces on. A load so cut builds the index its own load builds, at any
 //! degree, or one that holds the same entries. The contract test is
-//! `test/integration/parallel_builds.rs`.
+//! `test/integration/parallel/builds.rs`.
 
 use crate::engine::spread::Spread;
 use crate::error::Result;

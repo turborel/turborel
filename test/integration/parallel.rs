@@ -4,6 +4,8 @@
 //! among them; the planner marks only what reads enough rows; and a
 //! statement sees its transaction's own writes.
 
+mod builds;
+
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 use turborel::params::Params;

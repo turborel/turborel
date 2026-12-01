@@ -305,7 +305,6 @@ mod outer_steps;
 mod pages;
 mod pair_top;
 mod parallel;
-mod parallel_builds;
 mod parameter_defaults;
 mod partial_groups;
 mod partition_deltas;

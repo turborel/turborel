@@ -10,7 +10,7 @@
 //! second part into pieces the fill's workers run at once
 //! (`PreparedLoad::add_all`, RULES.md D1568), so long as what they write
 //! is what the adds in turn write. The contract test is
-//! `test/integration/parallel_builds.rs`.
+//! `test/integration/parallel/builds.rs`.
 
 use std::any::Any;
 use std::sync::Arc;
