@@ -92,7 +92,8 @@ Turborel Inc. Release Signing
 Primary key fingerprint: BF18 9F09 CC6B A63E AC3F  70BA C3BC E897 7C11 06B0
 ```
 
-The key is imported once, and the list's signature checked with it.
+The key is imported once, from the release's file or from
+keys.openpgp.org, and the list's signature checked with it.
 The signature is made by a subkey, so GnuPG prints a good signature with
 the primary key's fingerprint, and that fingerprint must be the one
 above. The key's name and address may change, and only the fingerprint
@@ -101,8 +102,11 @@ signature.
 
 ```
 gpg --import turborel-release-key.asc
+gpg --keyserver hkps://keys.openpgp.org --recv-keys BF189F09CC6BA63EAC3F70BAC3BCE8977C1106B0
 gpg --verify SHA256SUMS.asc SHA256SUMS
 ```
+
+Either of the first two lines is enough.
 
 ### Signatures on macOS and Windows
 
