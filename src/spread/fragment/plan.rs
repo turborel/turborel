@@ -16,9 +16,8 @@
 //! 4 project:     exprs (count u32, each an expr), detail (str), input
 //! 5 hash join:   left, right, keys, detail (str), est f64
 //! 6 outer join:  kind u8 (0 LEFT, 1 RIGHT, 2 FULL), left, right, keys, cond
-//!                (0, or 1 and a cond), own (0, or 1, the left's cond and the
-//!                right's, each 0 or 1 and a cond), widths u32 u32, detail
-//!                (str), est f64
+//!                (0, or 1 and a cond), widths u32 u32, detail (str), est
+//!                f64
 //! 7 semi join:   anti u8, method u8 (0 hash, 1 build left, 2 nested), left,
 //!                right, keys, cond, widths u32 u32, detail (str), est f64
 //! 8 append:      left, right, est f64
