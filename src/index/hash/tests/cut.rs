@@ -60,7 +60,7 @@ fn every_entry_and_a_key_are_cut_alike_on_copies_of_other_shapes() {
     }
     assert!(buckets(&other) > buckets(&first), "the copy keeps more buckets: {} and {}", buckets(&other), buckets(&first));
     let checked = Probe::Compare { op: CompOp::Eq, value: Value::Approx(7.0) };
-    for probe in [Probe::All, Probe::Columns(vec![ColumnComparison { column: 0, op: CompOp::Eq, value: exact(7, 0) }])] {
+    for probe in [Probe::All, Probe::Columns(vec![ColumnComparison { column: 0, op: CompOp::Gt, value: exact(100, 0) }])] {
         assert!(alike(&first, &other, &probe, 16) > 8, "{probe:?} in many parts");
     }
     assert!(alike(&first, &other, &eq(exact(7, 0)), 8) > 4, "a key of 5,000 rows in parts");
