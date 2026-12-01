@@ -19,7 +19,9 @@
 //! documents at once, is refused with SQLCODE -900. The last number of
 //! all is no document's, as it ends a search's streams.
 //!
-//! A number is written in a key as its eight bytes big-endian. In a block,
+//! A number is written in a key as its eight bytes big-endian. A
+//! document's entry keeps its sequence alone, as its key holds the row
+//! (`keys.rs`). In a block,
 //! a number is written after the one before it as its rows' difference
 //! shifted left one bit, the low bit set if a sequence follows, and then
 //! the sequence, variable-length integers each (`block.rs`). A document of
@@ -148,7 +150,7 @@ impl FullTextIndex {
         let mut held = Vec::new();
         for entry in self.tree.scan(Bound::Included(&lower), Bound::Excluded(&upper), Direction::Forward) {
             let (key, value) = entry?;
-            let value = DocumentValue::decode(&value)?;
+            let value = DocumentValue::decode(&value, doc.row)?;
             if document_of(&key)? == doc {
                 return Ok(Found::Counted(value));
             }

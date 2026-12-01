@@ -29,7 +29,7 @@
 //! `crate::bytes` writes them, or variable-length.
 
 pub(super) use super::numbers::{DOCNO_BYTES, DocNo};
-use super::numbers::{docno_bytes, docno_from};
+use super::numbers::{docno_bytes, docno_from, numbered, sequence_of};
 use crate::bytes::{Put, Reader};
 use crate::error::{Code, Result, SqlError};
 use crate::storage::RowId;
@@ -262,9 +262,9 @@ pub(super) fn tag_range(tag: u8) -> (Vec<u8>, Vec<u8>) {
     (vec![tag], vec![tag.saturating_add(1)])
 }
 
-/// A document entry's value, the versions holding it, its number, and
-/// its length in words that are not stop words, a variable-length
-/// integer each.
+/// A document entry's value, the versions holding it, its number's
+/// sequence, and its length in words that are not stop words, a
+/// variable-length integer each. The number's row is the entry key's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct DocumentValue {
     /// The versions of the row holding the document (`Index`'s counts).
@@ -280,19 +280,20 @@ impl DocumentValue {
     pub fn encode(self) -> Vec<u8> {
         let mut out = Vec::with_capacity(VARINT_MOST);
         put_varint(&mut out, u64::from(self.count));
-        put_varint(&mut out, self.docno);
+        put_varint(&mut out, sequence_of(self.docno));
         put_varint(&mut out, u64::from(self.length));
         out
     }
 
-    /// The value `bytes` hold.
+    /// The value `bytes` hold, of the entry of a document of `row`.
     ///
     /// # Errors
     ///
     /// SQLCODE -916 if they are not one.
-    pub fn decode(bytes: &[u8]) -> Result<DocumentValue> {
+    pub fn decode(bytes: &[u8], row: RowId) -> Result<DocumentValue> {
         let (count, rest) = take_varint(bytes)?;
-        let (docno, rest) = take_varint(rest)?;
+        let (sequence, rest) = take_varint(rest)?;
+        let docno = numbered(row, sequence).map_err(|_| corrupt())?;
         let (length, rest) = take_varint(rest)?;
         if !rest.is_empty() {
             return Err(corrupt());

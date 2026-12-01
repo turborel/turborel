@@ -104,7 +104,7 @@ fn tagged(index: &FullTextIndex, tag: u8) -> Vec<(Vec<u8>, Vec<u8>)> {
 fn versions(index: &FullTextIndex, key: &Key, row: RowId) -> u32 {
     let hash = document::hash_in(key, &index.reading).unwrap().unwrap();
     let found = index.tree.get(&keys::document_key(keys::Doc { row, hash })).unwrap();
-    found.map_or(0, |value| keys::DocumentValue::decode(&value).unwrap().count)
+    found.map_or(0, |value| keys::DocumentValue::decode(&value, row).unwrap().count)
 }
 
 /// Verifies: [DESIGN] RULES.md D86, D29, `Index` counts: inserting one

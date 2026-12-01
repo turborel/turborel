@@ -28,8 +28,9 @@ fn keys_and_values_read_back() {
         assert_eq!(block_docno(&block_key(b"term", docno), b"term").unwrap(), docno);
         assert_eq!(count_of(&count_value(row)).unwrap(), row);
     }
-    let value = DocumentValue { count: 3, docno: DocNo::MAX, length: 129 };
-    assert_eq!(DocumentValue::decode(&value.encode()).unwrap(), value);
+    let value = DocumentValue { count: 3, docno: (7 << 16) | 300, length: 129 };
+    assert_eq!(DocumentValue::decode(&value.encode(), 7).unwrap(), value, "its number of its key's row");
+    assert_eq!(value.encode().len(), 4, "the number's sequence alone kept");
     let stats = TermStatistics { documents: 9, most: 4 };
     assert_eq!(TermStatistics::decode(&stats.encode()).unwrap(), stats);
     let counts = Counts { totals: Totals { documents: 2, length: 50 } };
@@ -45,18 +46,18 @@ fn keys_and_values_read_back() {
 /// Verifies: [DESIGN] RULES.md D86, full-text entries, R-ERR-2. Every
 /// entry cut at any byte, or followed by one, is refused with SQLCODE
 /// -916. So are a document key of another tag, a varint longer than a
-/// u64's, and a length or count past 32 bits.
+/// u64's, a length or count past 32 bits, and a sequence past 16.
 #[test]
 fn malformed_entries_are_refused() {
     let d = doc(5, 1);
-    let value = DocumentValue { count: 1, docno: 1 << 40, length: 1 << 20 }.encode();
+    let value = DocumentValue { count: 1, docno: 5 << 16, length: 1 << 20 }.encode();
     let stats = TermStatistics { documents: 1, most: 1 }.encode();
     let counts = Counts::default().encode();
     let numbered = number_value(d, 1 << 20);
     for whole in [document_key(d), value.clone(), stats.clone(), counts.clone(), numbered.clone(), count_value(1)] {
         for cut in 0..whole.len() {
             let part = &whole[..cut];
-            refused(DocumentValue::decode(part).and(TermStatistics::decode(part)).and(Counts::decode(part)).and(count_of(part)));
+            refused(DocumentValue::decode(part, 5).and(TermStatistics::decode(part)).and(Counts::decode(part)).and(count_of(part)));
         }
     }
     for cut in 0..numbered.len() {
@@ -68,7 +69,7 @@ fn malformed_entries_are_refused() {
     }
     refused(document_of(&[key, vec![0]].concat()));
     for long in [[value.clone(), vec![0]].concat(), [stats, vec![0]].concat(), [counts, vec![0]].concat()] {
-        refused(DocumentValue::decode(&long));
+        refused(DocumentValue::decode(&long, 5));
         refused(TermStatistics::decode(&long));
         refused(Counts::decode(&long));
     }
@@ -82,16 +83,19 @@ fn malformed_entries_are_refused() {
     refused(take_varint(&[]));
     let mut wide = Vec::new();
     put_varint(&mut wide, 1);
-    put_varint(&mut wide, 1);
     put_varint(&mut wide, 0);
     put_varint(&mut wide, u64::from(u32::MAX) + 1);
-    refused(DocumentValue::decode(&wide));
+    refused(DocumentValue::decode(&wide, 5));
     let mut wide_count = Vec::new();
     put_varint(&mut wide_count, u64::from(u32::MAX) + 1);
-    put_varint(&mut wide_count, 1);
     put_varint(&mut wide_count, 0);
     put_varint(&mut wide_count, 1);
-    refused(DocumentValue::decode(&wide_count));
+    refused(DocumentValue::decode(&wide_count, 5));
+    let mut wide_sequence = Vec::new();
+    put_varint(&mut wide_sequence, 1);
+    put_varint(&mut wide_sequence, 1 << 16);
+    put_varint(&mut wide_sequence, 1);
+    refused(DocumentValue::decode(&wide_sequence, 5));
     let mut wide_length = doc(1, 1).row.to_be_bytes().to_vec();
     wide_length.extend_from_slice(&[1; HASH_BYTES]);
     put_varint(&mut wide_length, u64::from(u32::MAX) + 1);

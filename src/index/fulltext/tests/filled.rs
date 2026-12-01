@@ -115,7 +115,7 @@ fn adds_beside_writers_add_to_a_document_there() {
     index.add_batches(&mut made_ready(&index, entries), &InTurn(&*index), BATCH).unwrap();
     let hash = document::hash_in(&key, &english()).unwrap().unwrap();
     let value = index.tree.get(&document_key(Doc { row, hash })).unwrap().unwrap();
-    let found = DocumentValue::decode(&value).unwrap();
+    let found = DocumentValue::decode(&value, row).unwrap();
     assert_eq!((found.count, found.docno), (3, numbers::first_of(row)), "counted three times, numbered by its row");
     assert_eq!(index.totals().unwrap(), inserted().totals().unwrap());
     assert_eq!(index.rows_of(&key).unwrap(), vec![row], "its rows once");

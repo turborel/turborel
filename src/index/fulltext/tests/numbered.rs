@@ -40,7 +40,7 @@ fn documents() -> Vec<(Key, RowId)> {
 fn number(index: &FullTextIndex, key: &Key, row: RowId) -> Option<keys::DocNo> {
     let hash = document::hash_in(key, &index.reading).ok()??;
     let found = index.tree.get(&document_key(Doc { row, hash })).ok()?;
-    found.and_then(|value| DocumentValue::decode(&value).ok()).map(|value| value.docno)
+    found.and_then(|value| DocumentValue::decode(&value, row).ok()).map(|value| value.docno)
 }
 
 /// Verifies: [DESIGN] RULES.md D1577. A document is numbered by its row,

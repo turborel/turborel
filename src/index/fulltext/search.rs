@@ -211,7 +211,7 @@ impl FullTextIndex {
     pub fn postings(&self, word: &str, key: &Key, row: RowId) -> Result<Option<(u32, Vec<Position>)>> {
         let Some(hash) = hash_in(key, &self.reading)? else { return Ok(None) };
         let Some(value) = self.tree.get(&document_key(Doc { row, hash }))? else { return Ok(None) };
-        let docno = DocumentValue::decode(&value)?.docno;
+        let docno = DocumentValue::decode(&value, row)?.docno;
         let term = term_of(word, self.most_term);
         let Some(posting) = self.posting(term, docno)? else { return Ok(None) };
         let places = self.places(term, docno)?;

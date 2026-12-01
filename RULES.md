@@ -32899,14 +32899,15 @@ would not be the same rows everywhere (D1508).
 A document is now numbered by its row. Its number is its row id shifted
 left 16 bits, with its sequence in the low 16, eight bytes big-endian in
 a key as before (`fulltext/numbers.rs`). Rows from `from` up to `to` are
-the numbers from `from << 16` up to `to << 16`. A row has more than one document only
-while versions of it holding other documents are kept for older
-snapshots. A document's sequence is the least that none of its row's
-other documents holds, chosen under the row's stripe lock as it is first
-counted, by a writer and by a fill beside writers alike (D1568). A whole
-load numbers each row's documents in their hashes' order from 0, as
-writers adding them in that order do. The totals entry holds the totals
-alone, and nothing numbers a document by a counter.
+the numbers from `from << 16` up to `to << 16`. A row has more than one
+document only while versions of it holding other documents are kept for
+older snapshots. A document's sequence is the least that none of its
+row's other documents holds, chosen under the row's stripe lock as it is
+first counted, by a writer and by a fill beside writers alike (D1568). A
+whole load numbers each row's documents in their hashes' order from 0,
+as writers adding them in that order do. A document's entry keeps its
+number's sequence alone, as its key holds the row. The totals entry
+holds the totals alone, and nothing numbers a document by a counter.
 
 The numbers sort as the rows do, so a term's postings, its blocks, a
 search's documents and Rank's equal ranks come in row order. Row ids are
@@ -32915,14 +32916,14 @@ refused with SQLCODE -900, and so is a row's 65,537th document at once,
 which needs 65,536 versions of it kept for older snapshots (Appendix D).
 The last number of all, the last row's last sequence, is no document's,
 as it ends a search's streams. The refusal comes as the document is
-counted, before anything of it is written. In a block
-a number follows the one before it as their rows' difference shifted
-left one bit, the low bit set if a sequence other than 0 follows, and
-then that sequence, variable-length integers each. A document of
-sequence 0, nearly every one, costs its block what its rows' difference
-costs. The index's format stays version 1 (VERSIONING.md), as no index
-of the old numbers was released. A totals entry written with the old
-counter after its totals is still read, the counter read and left.
+counted, before anything of it is written. In a block a number follows
+the one before it as their rows' difference shifted left one bit, the
+low bit set if a sequence other than 0 follows, and then that sequence,
+variable-length integers each. A document of sequence 0, nearly every
+one, costs its block what its rows' difference costs. The index's format
+stays version 1 (VERSIONING.md), as no index of the old numbers was
+released. A totals entry written with the old counter after its totals
+is still read, the counter read and left.
 
 #### D1578. A full-text index's searches and its Rank read are cut into parts by row
 

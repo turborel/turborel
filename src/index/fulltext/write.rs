@@ -362,7 +362,8 @@ impl FullTextIndex {
         let rest = self
             .tree
             .update(&document_key(doc), |old| {
-                let found = old.map(DocumentValue::decode).transpose()?.unwrap_or(DocumentValue { count: 1, docno, length: 0 });
+                let found =
+                    old.map(|old| DocumentValue::decode(old, doc.row)).transpose()?.unwrap_or(DocumentValue { count: 1, docno, length: 0 });
                 Ok(Update::Put(DocumentValue { length, ..found }.encode()))
             })
             .and_then(|()| self.tree.update(&hashed_key(doc), |_| Ok(Update::Put(Vec::new()))))
@@ -433,7 +434,7 @@ impl FullTextIndex {
         let doc = Doc { row, hash };
         // Only the last count needs a read. One that became the last since
         // is read, and tried again.
-        let held = self.tree.get(&document_key(doc))?.map(|old| DocumentValue::decode(&old)).transpose()?;
+        let held = self.tree.get(&document_key(doc))?.map(|old| DocumentValue::decode(&old, doc.row)).transpose()?;
         let read = if held.is_some_and(|found| found.count <= 1) { Some(self.prepared(value)?) } else { None };
         if self.take_held(doc, read)? {
             return Ok(());
@@ -454,7 +455,7 @@ impl FullTextIndex {
         let (readable, unread, last) = (read.is_some(), Cell::new(false), Cell::new(None));
         self.tree.update(&document_key(doc), |old| {
             let Some(old) = old else { return Ok(Update::Keep) };
-            let found = DocumentValue::decode(old)?;
+            let found = DocumentValue::decode(old, doc.row)?;
             if found.count > 1 {
                 return Ok(Update::Put(DocumentValue { count: found.count.saturating_sub(1), ..found }.encode()));
             }
