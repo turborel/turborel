@@ -227,8 +227,11 @@ fn comparisons_carry_across_equalities() {
     );
     assert_eq!(found, vec!["14,21"]);
     assert!(plan.contains("J.U using U_K") && plan.contains("U.K = 7"), "{plan}");
-    let (found, plan) =
-        same_rows(&s, "SELECT U.W FROM T, U WHERE U.K = T.K AND 298 <= T.K", "SELECT U.W FROM T, U WHERE U.K + 0E0 - (T.K) = 0 AND 298 <= T.K");
+    let (found, plan) = same_rows(
+        &s,
+        "SELECT U.W FROM T, U WHERE U.K = T.K AND 298 <= T.K",
+        "SELECT U.W FROM T, U WHERE U.K + 0E0 - (T.K) = 0 AND 298 <= T.K",
+    );
     assert_eq!(found, vec!["894", "897"]);
     assert!(plan.contains("U.K >= 298"), "{plan}");
 }

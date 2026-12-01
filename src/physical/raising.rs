@@ -37,7 +37,9 @@ impl Plan {
             Plan::RangeJoin(r) => r.left.can_raise() || r.right.can_raise() || r.full.can_raise(),
             Plan::SemiJoin(s) => s.left.can_raise() || s.right.can_raise() || s.cond.as_ref().is_some_and(Cond::can_raise),
             Plan::MarkJoin(m) => m.left.can_raise() || m.right.can_raise() || m.cond.iter().chain(&m.compared).any(Cond::can_raise),
-            Plan::OuterJoin { left, right, cond, .. } => left.can_raise() || right.can_raise() || cond.as_ref().is_some_and(Cond::can_raise),
+            Plan::OuterJoin { left, right, cond, .. } => {
+                left.can_raise() || right.can_raise() || cond.as_ref().is_some_and(Cond::can_raise)
+            }
             // Spatial adaptation is admitted only for same-SRID geometry
             // columns, of which Intersects has no other General Rule error.
             // A residual beside it may raise, judged of the pairs that

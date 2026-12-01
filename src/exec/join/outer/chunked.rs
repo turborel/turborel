@@ -31,12 +31,7 @@ const UNMATCHED: u8 = 0;
 /// Joins the numbered rows of a right partition, `right`, with those of
 /// its left partition, `probes`, a part of `right` at a time, as `spec`
 /// says, their rows added to `sources`.
-pub(super) fn joined(
-    (right, mut probes): (Records, Box<dyn SpillRun>),
-    spec: &Spec,
-    sources: &mut Sources,
-    work: &mut Work,
-) -> Result<()> {
+pub(super) fn joined((right, mut probes): (Records, Box<dyn SpillRun>), spec: &Spec, sources: &mut Sources, work: &mut Work) -> Result<()> {
     let mut right = right.peekable();
     let mut before: Option<Records> = None;
     let lobs = work.lobs().clone();

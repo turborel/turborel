@@ -35,8 +35,8 @@ use super::indexed::{EquiKind, Equijoin, Fixed, index_join, right_index_join};
 use super::shown::Shown;
 use super::{Built, PhysicalPlanner, Plan, of_left};
 use crate::logical::{
-    Cond, Expr, LogicalPlan, OuterJoin, SortKey, and_all, column_name, judged_by_sets, map_cond_columns, render_cond,
-    render_expr, split_and,
+    Cond, Expr, LogicalPlan, OuterJoin, SortKey, and_all, column_name, judged_by_sets, map_cond_columns, render_cond, render_expr,
+    split_and,
 };
 use crate::value::CompOp;
 

@@ -70,7 +70,8 @@ impl PhysicalPlanner<'_> {
         };
         let (cost, stats) = (self.weights(), self.statistics(read.table));
         let known = Known { stats: stats.as_deref(), cost: &cost };
-        let with = Filtered { shown: read.shown, known, ordered: best.ordered, read: found, most, note: &best.note, windowed: best.windowed };
+        let with =
+            Filtered { shown: read.shown, known, ordered: best.ordered, read: found, most, note: &best.note, windowed: best.windowed };
         filtered(plan, conds, &with)
     }
 }

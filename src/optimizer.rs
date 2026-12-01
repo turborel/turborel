@@ -50,9 +50,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::db::State;
-use crate::logical::{
-    Cond, Expr, LogicalPlan, Truth, and_all, cond_columns, map_cond_columns, split_and,
-};
+use crate::logical::{Cond, Expr, LogicalPlan, Truth, and_all, cond_columns, map_cond_columns, split_and};
 use crate::settings::{Key, OPTIMIZER_MAX_PASSES};
 pub use inlining::{INLINE_FUNCTIONS, InlineFunctions};
 pub use late_fetch::{COMPUTE_AFTER_FETCH_FIRST, ComputeAfterFetchFirst, FETCH_DEPENDENTS_LATE, FetchDependentsLate};

@@ -31,7 +31,9 @@ const UNMATCHED: u8 = 0;
 /// `held` came first, then `rest`, in `work`, its rows in no set order.
 pub(super) fn joined(left: RowIter, (held, rest): (Vec<Row>, RowIter), spec: Spec, mut work: Work) -> RowIter {
     match prepared(left, (held, rest), &spec, &mut work) {
-        Ok((pending, last)) => Box::new(Streamed { spec, work, pending, current: None, last: Some(last), ready: VecDeque::new(), done: false }),
+        Ok((pending, last)) => {
+            Box::new(Streamed { spec, work, pending, current: None, last: Some(last), ready: VecDeque::new(), done: false })
+        }
         Err(e) => failed(e),
     }
 }

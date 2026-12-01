@@ -346,11 +346,7 @@ impl OuterRows {
             };
             run.push(&self.work.lobs().record(&l))?;
         }
-        let candidates = if self.right_rows > 0 {
-            self.right.candidates(&l, &self.spec.keys)?
-        } else {
-            Box::new(std::iter::empty())
-        };
+        let candidates = if self.right_rows > 0 { self.right.candidates(&l, &self.spec.keys)? } else { Box::new(std::iter::empty()) };
         self.current = Some((l, candidates, false));
         Ok(())
     }
