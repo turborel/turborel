@@ -488,6 +488,13 @@ pub trait Index: Send + Sync {
     /// structure, as an index built again of its rows in place of one that
     /// lost the stream. By default, nothing.
     fn await_whole(&self) {}
+    /// \[DESIGN\] (RULES.md D1584) The part of it that takes its entries
+    /// from the rows a copy replays, though the log holds its structure, as
+    /// a hybrid index's text part. Recovery and a copy following mend or
+    /// fill it alone. By default, none.
+    fn unlogged_part(self: Arc<Self>) -> Option<Arc<dyn Index>> {
+        None
+    }
     /// \[DESIGN\] (RULES.md D1584) Whether it waits for a run of its whole
     /// structure (`await_whole`). By default, never.
     fn awaits_whole(&self) -> bool {

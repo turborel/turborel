@@ -17,9 +17,15 @@ pub fn cut_order(method: &str) -> Option<&'static str> {
     CUT_ORDERS.iter().find(|(name, _)| *name == method).map(|&(_, order)| order)
 }
 
-/// Each built-in method that cuts its index and the order it cuts in.
-const CUT_ORDERS: [(&str, &str); 4] =
-    [(BTREE_METHOD, "key"), (HASH_METHOD, "hash"), (RTREE_METHOD, "centre"), (crate::index::fulltext::FULLTEXT_METHOD, "row")];
+/// Each built-in method that cuts its index and the order it cuts in. A
+/// hybrid index cuts a search of its text as its full-text part does.
+const CUT_ORDERS: [(&str, &str); 5] = [
+    (BTREE_METHOD, "key"),
+    (HASH_METHOD, "hash"),
+    (RTREE_METHOD, "centre"),
+    (crate::index::fulltext::FULLTEXT_METHOD, "row"),
+    (crate::index::HYBRID_METHOD, "row"),
+];
 
 /// \[DESIGN\] (RULES.md D1579) The order a built-in method cuts a nearest
 /// read's search in, as EXPLAIN names it, none of a method whose nearest

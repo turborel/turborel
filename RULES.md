@@ -33710,10 +33710,20 @@ trains, repairs and consolidates nothing, and only writes its pages.
   follower nor recovery mends such an index from the rows it replays,
   and recovery builds none again of a table the replay made, as the
   replay gave it its definition and every record of its structure.
+- A hybrid index's vector part of either method is logged so, and its
+  fingerprint is that part's. Its text part takes its entries from the
+  rows, as no record holds them (`Index::unlogged_part`,
+  `hybrid/text_part.rs`). A follower and recovery mend that part alone
+  by the rows they replay, a key of both columns entered in it alone,
+  and recovery fills it from the rows of an index a replayed definition
+  made (`State::mended_part`, `fill_unlogged_parts`). So a hybrid
+  index's text searches, cut by row as its full-text part cuts them,
+  spread over every member.
 
-The decisions are `apply_linked`'s skip and gap, `link_to`'s whole
-run, a pruned list's three lists found, and an ask's answer and wait. So every copy's fingerprint is its primary's once it has applied
-the same records.
+The decisions are `apply_linked`'s skip and gap, `link_to`'s whole run,
+a pruned list's three lists found, an ask's answer and wait, and the
+part of an index mended. So every copy's fingerprint is its primary's
+once it has applied the same records.
 
 #### D1585. The exception of triggered actions nested in one another is told once, naming their triggers and the condition that failed the innermost
 

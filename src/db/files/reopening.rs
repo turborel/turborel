@@ -139,9 +139,11 @@ impl Database {
             let reopened = st.reopening.take().unwrap_or_default();
             // [DESIGN] RULES.md D1584. An index whose structure is logged
             // holds what its records gave it, a transaction's left open
-            // too, so it is not mended. One a definition replayed made is
-            // not built again, as the replay applied every record of its
-            // structure after it, a run of its whole first.
+            // too, so only a part of it taking the rows is mended
+            // (`State::mended_part`). One a definition replayed made is not
+            // built again, as the replay applied every record of its
+            // structure after it, a run of its whole first. Its part taking
+            // the rows, made empty with it, is filled.
             let linked: Vec<String> = st.indexes.iter().filter(|(_, i)| i.logs_structure()).map(|(n, _)| n.clone()).collect();
             let whole = |ix: &IndexDesc| linked.contains(&ix.name) && reopened.replayed.contains(&ix.name);
             let rebuilt = |ix: &IndexDesc| (reopened.unbuilt.contains(&ix.name) || reopened.made.contains(&ix.table)) && !whole(ix);
@@ -153,8 +155,9 @@ impl Database {
             // does, whatever its ids (RULES.md D1546, D1607).
             undo.begin_life(stamped.saturating_add(1));
             st.tx.holds_stamped(stamped);
-            st.mend_indexes(&mut touched, |ix| !rebuilt(ix) && !linked.contains(&ix.name))?;
+            st.mend_indexes(&mut touched, |ix| !rebuilt(ix) && !whole(ix))?;
             st.rebuild_indexes_where(rebuilt)?;
+            st.fill_unlogged_parts(&reopened.replayed, &linked)?;
             Ok(())
         })?;
         Ok(report)

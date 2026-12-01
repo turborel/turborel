@@ -1,0 +1,144 @@
+//! A hybrid index on every copy (RULES.md D1584). Its vector part's links
+//! are logged as a graph index's are, and its text part takes the rows
+//! each copy replays. Two followers, a recovery of a crash and a restore
+//! hold both parts as the primary holds them, whether the index was made
+//! before the last checkpoint or after it.
+
+use std::sync::Arc;
+
+use turborel::clock::FixedClock;
+use turborel::db::backup::BackupOptions;
+use turborel::db::{Database, Opened, Session};
+use turborel::log::{Log, Lsn, MemoryLog};
+use turborel::threads::JobPolicy;
+
+use super::{following, on_threads, open, replayed, vector};
+use crate::backups::{dir_target, options, restored};
+use crate::common::{Scratch, rows};
+
+/// The words a text is made of.
+const WORDS: [&str; 6] = ["amber", "birch", "cedar", "delta", "ember", "fjord"];
+
+/// The text of row `n`.
+fn text(n: u64) -> String {
+    let at = |i: u64| WORDS[usize::try_from((n * 5 + i * 7) % 6).unwrap()];
+    format!("row{n} {} {} grove{}", at(0), at(1), n % 41)
+}
+
+/// Rows `from..to` of S.D inserted through `s`, committed.
+fn insert(s: &Session, (from, to): (u64, u64)) {
+    for start in (from..to).step_by(100) {
+        let values: Vec<String> = (start..to.min(start + 100)).map(|n| format!("({n}, '{}', {})", text(n), vector(n))).collect();
+        s.run(&format!("INSERT INTO D VALUES {}", values.join(","))).unwrap();
+    }
+    s.commit().unwrap();
+}
+
+/// The schema S of table D, 1,000 rows in it, and its hybrid index D_H
+/// built on `degree` threads, in `db`. Rows are then changed, some changes
+/// rolled back, one to a savepoint.
+fn made(db: &Database, degree: i64) {
+    db.set_job_policy(JobPolicy::Manual).unwrap();
+    on_threads(db, degree);
+    db.schema("CREATE SCHEMA AUTHORIZATION S CREATE TABLE D (N INTEGER, B VARCHAR(100), V VECTOR(8, FLOAT32))").unwrap();
+    let s = db.session("S");
+    insert(&s, (0, 1_000));
+    s.run("CREATE HYBRID VECTOR INDEX D_H ON D (B, V)").unwrap();
+    s.commit().unwrap();
+    changed(&s);
+}
+
+/// Rows of S.D inserted, deleted and updated through `s`, some rolled
+/// back, one to a savepoint.
+fn changed(s: &Session) {
+    insert(s, (2_000, 2_300));
+    s.run("DELETE FROM D WHERE N >= 100 AND N < 160").unwrap();
+    s.run("UPDATE D SET B = 'changed amber' WHERE MOD(N, 89) = 5").unwrap();
+    s.commit().unwrap();
+    s.run(&format!("INSERT INTO D VALUES (7000, 'undone grove2', {})", vector(7))).unwrap();
+    s.run("ROLLBACK").unwrap();
+    s.run("SAVEPOINT P").unwrap();
+    s.run("DELETE FROM D WHERE N >= 300 AND N < 330").unwrap();
+    s.run("ROLLBACK TO SAVEPOINT P").unwrap();
+    s.commit().unwrap();
+}
+
+/// The fingerprint of D_H, its text part's rows of three words and its
+/// nearest rows of two vectors, through `db`.
+fn held(db: &Database) -> (Option<u64>, Vec<Vec<String>>) {
+    let s = db.session("S");
+    let words = ["grove4", "amber", "changed"].map(|w| format!("SELECT N FROM D WHERE TEXT_MATCHES(B, '{w}') ORDER BY N"));
+    let near = [3, 1_000_003]
+        .map(|q| format!("SELECT N FROM D ORDER BY VECTOR_DISTANCE(V, {}, 'EUCLIDEAN') FETCH APPROX FIRST 10 ROWS ONLY", vector(q)));
+    let plan = rows(&s, &format!("EXPLAIN {}", words[0])).unwrap().join("\n");
+    assert!(plan.contains("D_H"), "{plan}");
+    let found = words.iter().chain(&near).map(|sql| rows(&s, sql).unwrap()).collect();
+    s.commit().unwrap();
+    (db.linked_stamp("D_H").unwrap().1, found)
+}
+
+/// Verifies: [DESIGN] RULES.md D1584, D57. For a hybrid index built on one
+/// thread and on four, then its rows changed, some changes rolled back and
+/// one to a savepoint, two databases following the primary's log hold its
+/// vector part's graph by its fingerprint and its text part's rows: both
+/// answer each search as the primary does.
+#[test]
+fn two_followers_hold_both_parts_of_a_hybrid_index() {
+    for degree in [1, 4] {
+        let log = Arc::new(MemoryLog::new());
+        let primary = Database::new();
+        primary.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
+        made(&primary, degree);
+        let expected = held(&primary);
+        assert!(expected.0.is_some() && expected.1.iter().all(|r| !r.is_empty()), "{degree}: {expected:?}");
+        let (a, b) = (following(), following());
+        let at = replayed(&a, &log, Lsn(0));
+        replayed(&b, &log, Lsn(0));
+        assert_eq!((held(&a), held(&b)), (expected.clone(), expected), "{degree}");
+        changed(&primary.session("S"));
+        replayed(&a, &log, at);
+        assert_eq!(held(&a), held(&primary), "{degree}");
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1584, D25. A database crashed with a
+/// hybrid index, made after its last checkpoint and before it, and an
+/// insert logged but never committed, recovered by the replay of its log,
+/// holds both parts it held, and the uncommitted row is in neither.
+#[test]
+fn recovery_holds_both_parts_of_a_hybrid_index() {
+    for checkpointed in [false, true] {
+        let scratch = Scratch::new(&format!("linked-hybrid-{checkpointed}"));
+        let dir = scratch.path("db");
+        let (crashed, _) = open(&dir);
+        made(&crashed, 4);
+        if checkpointed {
+            crashed.checkpoint().unwrap();
+        }
+        insert(&crashed.session("S"), (5_000, 5_200));
+        let open_tx = crashed.session("S");
+        open_tx.run(&format!("INSERT INTO D VALUES (9999, 'grove4 unseen', {})", vector(3))).unwrap();
+        // A commit after syncs the log through the insert's changes.
+        insert(&crashed.session("S"), (6_000, 6_001));
+        let expected = held(&crashed);
+        let (db, opened) = open(&dir);
+        assert!(matches!(opened, Opened::Recovered(_)), "{checkpointed}: {opened:?}");
+        assert_eq!(held(&db), expected, "{checkpointed}");
+        drop((open_tx, crashed));
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1584, D160. A backup of a database holding
+/// a hybrid index restores to one holding both its parts alike.
+#[test]
+fn a_restore_holds_both_parts_of_a_hybrid_index() {
+    let scratch = Scratch::new("linked-hybrid-restored");
+    let clock = Arc::new(FixedClock::at(1_000));
+    let db = crate::backups::open(&scratch.path("db"), &clock);
+    made(&db, 4);
+    let expected = held(&db);
+    let location = dir_target(&scratch.path("target"));
+    db.backup(&BackupOptions { location: location.clone(), ..BackupOptions::default() }).unwrap();
+    let back = restored(&options(&scratch.path("back"), &location), &clock);
+    assert_eq!(held(&back), expected);
+}

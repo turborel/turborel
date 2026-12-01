@@ -498,7 +498,8 @@ impl State {
         }
         // A dropped table has no indexes left to mend (`Database::redo`).
         for (ix, partition) in self.table_indexes(&change.table).into_iter().filter(|(ix, _)| kept(ix)) {
-            let (index, id) = (self.index_of(&ix.name)?, Self::entry_id(partition, change.row)?);
+            let Some(index) = self.mended_part(&ix.name)? else { continue };
+            let id = Self::entry_id(partition, change.row)?;
             for key in change.before.iter().chain(&change.after).filter_map(|r| ix.entry_of(r)) {
                 take_back(&**index, &key, id)?;
             }
@@ -517,7 +518,8 @@ impl State {
         }
         let Some(now) = self.storage_of(&change.table)?.get(NO_TRANSACTION, change.row)? else { return Ok(()) };
         for (ix, partition) in self.table_indexes(&change.table).into_iter().filter(|(ix, _)| kept(ix)) {
-            let (index, id) = (self.index_of(&ix.name)?, Self::entry_id(partition, change.row)?);
+            let Some(index) = self.mended_part(&ix.name)? else { continue };
+            let id = Self::entry_id(partition, change.row)?;
             if let Some(key) = ix.entry_of(&now).filter(|k| index.rows(k).is_ok_and(|ids| !ids.contains(&id))) {
                 index.insert(key, id)?;
             }

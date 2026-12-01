@@ -48,13 +48,13 @@ impl KeyProjection for Projection {
 }
 
 /// The values of the text and the vector of `key`.
-fn split(key: &Key) -> Result<(&Value, &Value)> {
+pub(super) fn split(key: &Key) -> Result<(&Value, &Value)> {
     let [text, vector] = key.0.as_slice() else { return Err(malformed()) };
     Ok((text, vector))
 }
 
 /// `value` as a part's key, unless it is null.
-fn single(value: &Value) -> Option<Key> {
+pub(super) fn single(value: &Value) -> Option<Key> {
     (!value.is_null()).then(|| Key(vec![value.clone()]))
 }
 
@@ -288,6 +288,10 @@ impl Index for HybridIndex {
     }
     fn awaits_whole(&self) -> bool {
         self.vector.awaits_whole()
+    }
+    // Its text part takes the rows replayed, its vector part the log.
+    fn unlogged_part(self: Arc<Self>) -> Option<Arc<dyn Index>> {
+        self.vector.logs_structure().then(|| -> Arc<dyn Index> { Arc::new(super::text_part::TextPart(Arc::clone(&self.text))) })
     }
     #[cfg(feature = "test-hooks")]
     fn scramble_structure(&self) {

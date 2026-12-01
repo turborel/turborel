@@ -8,6 +8,7 @@
 mod btree;
 mod fulltext;
 mod hash;
+mod hybrid;
 mod ivf;
 mod rtree;
 mod sparse;

@@ -41,11 +41,17 @@ const ASKS: &str = "standby::linked::unfollowed::a_whole_run_is_logged_unless_an
 const ASKS_AGAIN: &str = "replication::wholes::tests::asks_are_made_again_after_a_primary_changes_and_a_wait";
 /// The test of a crash and its recovery.
 const RECOVERED: &str = "standby::linked::recovery_holds_the_graph_the_crash_left";
+/// The test of two followers holding a hybrid index's parts.
+const HYBRID_FOLLOWERS: &str = "standby::linked::hybrid::two_followers_hold_both_parts_of_a_hybrid_index";
+/// The test of a recovery holding a hybrid index's parts.
+const HYBRID_RECOVERED: &str = "standby::linked::hybrid::recovery_holds_both_parts_of_a_hybrid_index";
+/// The test of a hybrid index's part taking the rows.
+const TEXT_PART: &str = "index::vector::hybrid::tests::linked::the_part_taking_the_rows_is_the_text_part";
 /// The test of a run cut into records.
 const PIECES: &str = "db::linked::tests::a_run_is_cut_in_pieces_of_held_bytes";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const GRAPH_LINKED: [Mutation; 22] = [
+pub const GRAPH_LINKED: [Mutation; 27] = [
     Mutation {
         name: "hnsw-added-delta-dropped",
         package: Package::Core,
@@ -250,9 +256,9 @@ pub const GRAPH_LINKED: [Mutation; 22] = [
         name: "linked-index-mended",
         package: Package::Core,
         breaks: "recovery mends an index whose structure is logged, taking out the entry of a transaction left open",
-        file: "src/db/files/reopening.rs",
-        original: "            st.mend_indexes(&mut touched, |ix| !rebuilt(ix) && !linked.contains(&ix.name))?;",
-        replacement: "            st.mend_indexes(&mut touched, |ix| !rebuilt(ix))?;",
+        file: "src/db/linked.rs",
+        original: "        if !index.logs_structure() {",
+        replacement: "        if !index.logs_structure() || name.len() < usize::MAX {",
         integration: &[RECOVERED],
         unit: &[],
     },
@@ -265,5 +271,55 @@ pub const GRAPH_LINKED: [Mutation; 22] = [
         replacement: "reopened.made.contains(&ix.table)) && (!whole(ix) || !ix.name.is_empty())",
         integration: &[RECOVERED],
         unit: &[],
+    },
+    Mutation {
+        name: "hybrid-text-part-none",
+        package: Package::Core,
+        breaks: "a hybrid index of a logged vector part has no part taking the rows, so its text part is never mended",
+        file: "src/index/vector/hybrid/index.rs",
+        original: "        self.vector.logs_structure().then(",
+        replacement: "        (!self.vector.logs_structure()).then(",
+        integration: &[HYBRID_FOLLOWERS, HYBRID_RECOVERED],
+        unit: &[TEXT_PART],
+    },
+    Mutation {
+        name: "hybrid-text-part-keyed-by-vector",
+        package: Package::Core,
+        breaks: "the text part is given a key of the vector column",
+        file: "src/index/vector/hybrid/text_part.rs",
+        original: "        let (text, _) = split(&key)?;",
+        replacement: "        let (_, text) = split(&key)?;",
+        integration: &[HYBRID_FOLLOWERS],
+        unit: &[TEXT_PART],
+    },
+    Mutation {
+        name: "hybrid-text-part-unfilled",
+        package: Package::Core,
+        breaks: "recovery leaves empty the text part of a hybrid index a replayed definition made",
+        file: "src/db/linked.rs",
+        original: "        for name in names {",
+        replacement: "        for name in names.into_iter().skip(usize::MAX) {",
+        integration: &[HYBRID_RECOVERED],
+        unit: &[],
+    },
+    Mutation {
+        name: "hybrid-mend-whole",
+        package: Package::Core,
+        breaks: "recovery mends a hybrid index a replayed definition made, entering each row in its text part twice",
+        file: "src/db/files/reopening.rs",
+        original: "            st.mend_indexes(&mut touched, |ix| !rebuilt(ix) && !whole(ix))?;",
+        replacement: "            st.mend_indexes(&mut touched, |ix| !rebuilt(ix))?;",
+        integration: &[HYBRID_RECOVERED],
+        unit: &[],
+    },
+    Mutation {
+        name: "hybrid-not-cut",
+        package: Package::Core,
+        breaks: "EXPLAIN names no cut of a hybrid index's text search",
+        file: "src/index/names.rs",
+        original: "    (crate::index::HYBRID_METHOD, \"row\"),",
+        replacement: "    (crate::index::HYBRID_METHOD, \"key\"),",
+        integration: &[],
+        unit: &[TEXT_PART],
     },
 ];

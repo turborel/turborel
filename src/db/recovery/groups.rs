@@ -37,7 +37,7 @@ impl State {
         let Some(loading) = storage.loading().filter(|_| !indexes.is_empty()) else { return Ok(()) };
         let rows = loading.extent_rows(extent)?;
         for (ix, partition) in &indexes {
-            let index = self.index_of(&ix.name)?;
+            let Some(index) = self.mended_part(&ix.name)? else { continue };
             for (id, row) in &rows {
                 if let Some(key) = ix.entry_of(row) {
                     take_back(&**index, &key, Self::entry_id(*partition, *id)?)?;
@@ -59,7 +59,7 @@ impl State {
             }
         }
         for (ix, partition) in self.table_indexes(&change.table).into_iter().filter(|(ix, _)| kept(ix)) {
-            let index = self.index_of(&ix.name)?;
+            let Some(index) = self.mended_part(&ix.name)? else { continue };
             let mut lacked = Vec::new();
             for (id, row) in &now {
                 let id = Self::entry_id(partition, *id)?;

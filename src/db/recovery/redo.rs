@@ -103,13 +103,11 @@ impl State {
     /// back first, as `mend_indexes` takes them.
     pub(in crate::db) fn mend_followed(&self, touched: &mut Touched) -> Result<()> {
         let types = self.types.clone();
-        // [DESIGN] RULES.md D1584. An index whose structure is logged
-        // takes its primary's changes, so is not mended.
-        let mended = |ix: &IndexDesc| !self.index_of(&ix.name).is_ok_and(|i| i.logs_structure());
+        let all = |_: &IndexDesc| true;
         touched.visit(&|record| decode_change(record, &types), &mut |change| {
             let keeps = self.storage_of(&change.table).is_ok_and(|s| s.history().is_some());
-            if keeps { Ok(()) } else { self.take_back_images(change, &mended) }
+            if keeps { Ok(()) } else { self.take_back_images(change, &all) }
         })?;
-        touched.visit(&|record| decode_change(record, &types), &mut |change| self.restore_entry(change, &mended))
+        touched.visit(&|record| decode_change(record, &types), &mut |change| self.restore_entry(change, &all))
     }
 }

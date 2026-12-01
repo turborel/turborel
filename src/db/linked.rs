@@ -120,6 +120,38 @@ impl State {
         failed.map_or(Ok(()), Err)
     }
 
+    /// \[DESIGN\] (RULES.md D1584) What of index `name` recovery and a copy
+    /// following mend from the rows they replay: the index, unless the log
+    /// holds its structure, and then the part of it taking the rows, if it
+    /// has one (`Index::unlogged_part`).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if there is no such index.
+    pub(super) fn mended_part(&self, name: &str) -> Result<Option<Arc<dyn Index>>> {
+        let index = self.index_of(name)?;
+        if !index.logs_structure() {
+            return Ok(Some(Arc::clone(index)));
+        }
+        Ok(Arc::clone(index).unlogged_part())
+    }
+
+    /// \[DESIGN\] (RULES.md D1584) Fills from its table's rows the part
+    /// taking the rows of each index of `replayed`, those a definition
+    /// replayed made, whose structure the log holds by `linked`.
+    ///
+    /// # Errors
+    ///
+    /// As `load_index`.
+    pub(super) fn fill_unlogged_parts(&self, replayed: &[String], linked: &[String]) -> Result<()> {
+        let names: std::collections::BTreeSet<&String> = replayed.iter().filter(|n| linked.contains(n)).collect();
+        for name in names {
+            let (Some(ix), Some(part)) = (self.catalog.index(name).cloned(), self.mended_part(name)?) else { continue };
+            self.load_index(&part, &ix, crate::txn::Timestamp::MAX)?;
+        }
+        Ok(())
+    }
+
     /// Links index `name` to the log once built, as `link_index`.
     ///
     /// # Errors

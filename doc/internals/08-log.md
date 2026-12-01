@@ -107,14 +107,17 @@ as the ids it kept and those it took in, with checks of the list before
 and after. A copy holding the list after passes over it, and one
 holding neither has lost the stream. That copy warns, builds the index
 again of its rows, and waits for a run of the whole graph, which a
-follower's node asks the primary for. The deltas are numbered, the index's pages keep the
-number of the last, and a copy passes over those it holds and refuses
+follower's node asks the primary for. The deltas are numbered, the
+index's pages keep the number of the last, and a copy passes over
+those it holds and refuses
 a gap. A row rolled back is taken out of the index, and that is logged
 too. A built index is logged whole after its definition, as a run that
 empties a copy first, and so is each index of a database recovered,
 since recovery mended it before its log was set. A follower, recovery
 and a restore apply the records in log order, and a follower mends no
-such index from its rows.
+such index from its rows. A hybrid index's vector part is logged so,
+and its text part, which the log does not hold, is mended from the
+rows replayed, or filled from them if a replayed definition made it.
 
 A record of a table with encodings, compression or encryption, is
 sealed whole through them, as the table's pages are (D48). Replay
