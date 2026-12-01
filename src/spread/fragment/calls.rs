@@ -248,9 +248,9 @@ fn put_i64(out: &mut Vec<u8>, v: i64) {
     out.put_u64(u64::from_be_bytes(v.to_be_bytes()));
 }
 
-/// Writes `v`'s two octets.
+/// Writes `v`'s two octets, no length before them.
 fn put_i16(out: &mut Vec<u8>, v: i16) {
-    out.put_bytes(&v.to_be_bytes());
+    out.extend_from_slice(&v.to_be_bytes());
 }
 
 /// The i64 `r` holds next.

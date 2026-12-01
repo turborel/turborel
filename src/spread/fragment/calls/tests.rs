@@ -219,7 +219,7 @@ fn a_member_declines_a_call_it_cannot_make() {
             put_i64(out, 0);
             put_i16(out, 0);
             out.put_u32(0);
-            out.put_bytes(operation);
+            out.extend_from_slice(operation);
         })
     };
     assert!(made(&st, &json("lax $.a", &[0, 1])).is_ok(), "JSON_EXISTS FALSE ON ERROR");
