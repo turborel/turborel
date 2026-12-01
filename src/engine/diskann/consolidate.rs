@@ -14,6 +14,7 @@
 use std::sync::atomic::Ordering;
 
 use crate::disk::pager::PageId;
+use crate::engine::spread::Alone;
 use crate::error::Result;
 use crate::hash::xxhash::Xxh3Set;
 use crate::sync::{lock_builtin, read};
@@ -74,7 +75,7 @@ impl DiskAnn {
     fn maintain_once(&self) -> Result<bool> {
         if self.training_due() {
             let sample = self.sample(SAMPLE)?;
-            self.train(&sample)?;
+            self.train(&sample, &Alone)?;
             self.refresh_cache()?;
             return Ok(true);
         }

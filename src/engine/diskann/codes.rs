@@ -15,6 +15,7 @@ use std::sync::Arc;
 use crate::bytes::{Put, Reader};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
+use crate::engine::spread::{Alone, Spread, gather};
 use crate::error::{Code, Result, SqlError};
 use crate::memory::Reservation;
 use crate::sync::{lock_builtin, read, write};
@@ -23,6 +24,13 @@ use super::chunks::{Chunks, NO_PAGE};
 use super::meta::Meta;
 use super::node::{Node, corrupt};
 use super::{Codes, DiskAnn};
+
+/// \[DESIGN\] (RULES.md D1569) The nodes a piece of the encoding takes. A
+/// PQ code measures each subspace against its 256 centroids, about as much
+/// work as measuring the node against 256 whole centroids, so 64 nodes are
+/// the `PIECE_DISTANCES` distances of a piece of a k-means pass
+/// (`engine/spread.rs`), long beside what taking a piece costs.
+const ENCODE_PIECE: usize = 64;
 
 /// Next page and length before a codebook page's bytes.
 const CHAIN_HEADER: usize = 12;
@@ -137,22 +145,24 @@ impl DiskAnn {
     }
 
     /// Trains a codebook on `sample` and encodes every node with it, at a
-    /// build or by maintenance. Without a quantizer, does nothing.
+    /// build or by maintenance, the training's passes and the encoding run
+    /// in pieces by `spread` (RULES.md D1569). Without a quantizer, does
+    /// nothing.
     ///
     /// # Errors
     ///
     /// The quantizer's, SQLCODE -918 if the codes cannot be reserved, and
     /// the buffer pool's. Searches go on guided by full vectors meanwhile.
-    pub(super) fn train(&self, sample: &[f32]) -> Result<()> {
+    pub(super) fn train(&self, sample: &[f32], spread: &dyn Spread) -> Result<()> {
         let Some(quantizer) = self.inner.plugins.quantizer.clone() else { return Ok(()) };
         if sample.is_empty() {
             return Ok(());
         }
-        let codes = quantizer.train(sample, self.inner.shape.dims, self.inner.seed)?;
+        let codes = quantizer.train_spread(sample, self.inner.shape.dims, self.inner.seed, spread)?;
         // Each copy codes its nodes by the codebook trained here (RULES.md
         // D1584).
         self.push(&super::linked::book(&codes.write()));
-        self.adopt(codes)
+        self.adopt(codes, spread)
     }
 
     /// Takes the codebook of `bytes` another copy trained, unless it is
@@ -168,27 +178,23 @@ impl DiskAnn {
         if read(&self.inner.book)?.codes.as_ref().is_some_and(|held| held.write() == bytes) {
             return Ok(());
         }
-        self.adopt(quantizer.read(bytes)?)
+        self.adopt(quantizer.read(bytes)?, &Alone)
     }
 
-    /// Codes every node by `codes`, keeps them and the codebook in pages,
-    /// and writes the meta page.
+    /// Codes every node by `codes`, in pieces `spread` runs, keeps them and
+    /// the codebook in pages, and writes the meta page.
     ///
     /// # Errors
     ///
     /// SQLCODE -918 if the codes cannot be reserved, and the buffer pool's.
-    fn adopt(&self, codes: Arc<dyn Codes>) -> Result<()> {
+    fn adopt(&self, codes: Arc<dyn Codes>, spread: &dyn Spread) -> Result<()> {
         let width = codes.code_bytes();
         let per = self.codes_per_page(width)?;
         let next = lock_next(self);
         let total = usize::try_from(next).unwrap_or(0).saturating_mul(width);
         let reservation = self.inner.budget.reserve(total, RESERVED_AS)?;
-        let mut all = vec![0_u8; total];
+        let all = self.encoded(&codes, next, spread)?;
         let mut node = Node::default();
-        for (id, code) in (0..next).zip(all.chunks_exact_mut(width.max(1))) {
-            self.read_node(id, &mut node)?;
-            codes.encode(&node.vector, code);
-        }
         let chain = self.write_chain(&codes.write())?;
         let mut book = write(&self.inner.book)?;
         for (chunk, piece) in all.chunks(per.saturating_mul(width)).enumerate() {
@@ -216,6 +222,29 @@ impl DiskAnn {
         // codebook logs nothing.
         let alloc = lock_builtin(&self.inner.alloc);
         self.write_meta(*alloc)
+    }
+
+    /// The code by `codes` of every node below `next`, in node order. The
+    /// nodes are encoded in pieces of `ENCODE_PIECE` that `spread` runs
+    /// (RULES.md D1569), each node's code its own, so the codes are the
+    /// same at any degree.
+    fn encoded(&self, codes: &Arc<dyn Codes>, next: u32, spread: &dyn Spread) -> Result<Vec<u8>> {
+        let (me, codes) = (self.clone(), Arc::clone(codes));
+        let width = codes.code_bytes();
+        let nodes = usize::try_from(next).unwrap_or(0);
+        let made = gather(spread, nodes.div_ceil(ENCODE_PIECE), move |piece| {
+            let from = piece.saturating_mul(ENCODE_PIECE);
+            let to = from.saturating_add(ENCODE_PIECE).min(nodes);
+            let mut out = vec![0_u8; to.saturating_sub(from).saturating_mul(width)];
+            let mut node = Node::default();
+            let ids = u32::try_from(from).unwrap_or(u32::MAX)..u32::try_from(to).unwrap_or(u32::MAX);
+            for (id, code) in ids.zip(out.chunks_exact_mut(width.max(1))) {
+                me.read_node(id, &mut node)?;
+                codes.encode(&node.vector, code);
+            }
+            Ok(out)
+        })?;
+        Ok(made.concat())
     }
 
     /// Encodes `vector` as node `id`'s code, in memory and in its page,

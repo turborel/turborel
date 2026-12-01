@@ -12,6 +12,7 @@
 use std::sync::Arc;
 
 use crate::bytes::Reader;
+use crate::engine::spread::Spread;
 use crate::error::{Code, Result, SqlError};
 use crate::vector::kernels::squared_norm;
 
@@ -129,6 +130,17 @@ pub trait Quantizer: Send + Sync {
     ///
     /// The sample cannot train one.
     fn train(&self, sample: &[f32], dims: usize, seed: u64) -> Result<Arc<dyn Codec>>;
+    /// \[DESIGN\] (RULES.md D1569) As `train`, its passes measured in
+    /// pieces `spread` runs, the same codebook at any degree. By default
+    /// `train`, on the calling thread.
+    ///
+    /// # Errors
+    ///
+    /// As `train`, and `Spread::each`'s.
+    fn train_spread(&self, sample: &[f32], dims: usize, seed: u64, spread: &dyn Spread) -> Result<Arc<dyn Codec>> {
+        let _ = spread;
+        self.train(sample, dims, seed)
+    }
     /// The codec `Codec::write` wrote.
     ///
     /// # Errors

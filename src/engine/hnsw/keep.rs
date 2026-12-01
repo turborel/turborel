@@ -16,6 +16,7 @@ use super::random::{Rng, vector_hash};
 use super::view::{TRIES, contended};
 use super::{Config, Hnsw, fence, image, meta_bytes};
 use crate::disk::pager::PageId;
+use crate::engine::spread::{Alone, Piece, Spread};
 use crate::error::{Code, Result, SqlError};
 use crate::memory::Reservation;
 use crate::sync::{lock, read, write};
@@ -36,6 +37,13 @@ const LOG_SHARE: u64 = 4;
 /// \[DESIGN\] The most vectors a codec is trained on, the default sample of
 /// vector_standard's R7.2.
 pub const SAMPLE_MOST: usize = 100_000;
+/// \[DESIGN\] (RULES.md D1569) The inserts a piece of a load on many
+/// threads takes. An insert of a graph of 200,000 vectors of 16
+/// dimensions is about 0.3 ms, so a piece is about 10 ms, thousands of
+/// times what taking one costs, and such a load is over 6,000 pieces, so
+/// every thread has pieces to its end. As DiskANN's batched pass takes its
+/// searches 32 at a time (`engine/diskann/batched.rs`).
+const LINK_PIECE: usize = 32;
 
 impl Hnsw {
     /// Writes its image to new pages and starts an empty log, the meta
@@ -156,6 +164,19 @@ impl Hnsw {
     ///
     /// As `insert`, and the entries' own.
     pub fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
+        self.load_on(entries, &Alone)
+    }
+
+    /// \[DESIGN\] (RULES.md D1569) As `load`, the quantizer trained in
+    /// pieces `spread` runs. On more than one thread the trained graph is
+    /// put in place empty and the entries are inserted by pieces of
+    /// `LINK_PIECE` beside one another, as inserts beside writers run
+    /// (D1567). On one they are linked into a graph built apart.
+    ///
+    /// # Errors
+    ///
+    /// As `load`, and the spread's.
+    pub fn load_on(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
         let inner = &*self.inner;
         let mut flat = Vec::new();
         let mut rows = Vec::new();
@@ -171,37 +192,63 @@ impl Hnsw {
         // (R-ERR-4), then put in place of the empty graph.
         let mut graph = Graph::new(inner.dims, (inner.m, inner.m.saturating_mul(2)), None);
         if rows.len() >= inner.train_rows {
-            self.train(&mut graph, &flat)?;
+            self.train(&mut graph, &flat, spread)?;
         }
-        for (vector, row) in flat.chunks_exact(inner.dims).zip(rows) {
-            if let Some(bytes) = inner.insert_owned(&mut graph, (vector, vector_hash(vector), row)) {
-                grow(&mut *lock(&inner.memory)?, bytes)?;
+        if spread.degree() > 1 {
+            self.put(graph)?;
+            self.linked((Arc::new(flat), Arc::new(rows)), spread)?;
+        } else {
+            for (vector, row) in flat.chunks_exact(inner.dims).zip(rows) {
+                if let Some(bytes) = inner.insert_owned(&mut graph, (vector, vector_hash(vector), row)) {
+                    grow(&mut *lock(&inner.memory)?, bytes)?;
+                }
             }
-        }
-        {
-            let mut now = write(&inner.graph)?;
-            if now.len() > 0 {
-                return Err(SqlError::new(Code::Api, "[DESIGN] an HNSW index was written to during its load"));
-            }
-            graph.epoch = now.epoch.wrapping_add(1);
-            graph.set_changes(now.changes().wrapping_add(1));
-            now.nodes().retire();
-            *now = graph;
-            settle(&mut *lock(&inner.memory)?, &now);
+            self.put(graph)?;
         }
         drop(held);
         self.save()
     }
 
-    /// Trains the quantizer, if it has one, on a sample of `flat`, and
-    /// makes every node of `graph` keep its code.
-    fn train(&self, graph: &mut Graph, flat: &[f32]) -> Result<()> {
+    /// Puts `graph` in place of the empty one, in a new epoch.
+    fn put(&self, mut graph: Graph) -> Result<()> {
+        let inner = &*self.inner;
+        let mut now = write(&inner.graph)?;
+        if now.len() > 0 {
+            return Err(SqlError::new(Code::Api, "[DESIGN] an HNSW index was written to during its load"));
+        }
+        graph.epoch = now.epoch.wrapping_add(1);
+        graph.set_changes(now.changes().wrapping_add(1));
+        now.nodes().retire();
+        *now = graph;
+        settle(&mut *lock(&inner.memory)?, &now);
+        Ok(())
+    }
+
+    /// Inserts each vector of `flat` with its row of `rows`, in pieces of
+    /// `LINK_PIECE` that `spread` runs beside one another.
+    fn linked(&self, (flat, rows): (Arc<Vec<f32>>, Arc<Vec<u64>>), spread: &dyn Spread) -> Result<()> {
+        let (me, dims) = (self.clone(), self.inner.dims.max(1));
+        let pieces = rows.len().div_ceil(LINK_PIECE);
+        let work: Piece = Arc::new(move |piece| {
+            let from = piece.saturating_mul(LINK_PIECE);
+            let to = from.saturating_add(LINK_PIECE).min(rows.len());
+            let vectors = flat.get(from.saturating_mul(dims)..to.saturating_mul(dims)).unwrap_or_default();
+            let taken = rows.get(from..to).unwrap_or_default();
+            vectors.chunks_exact(dims).zip(taken).try_for_each(|(vector, &row)| me.insert(vector, row))
+        });
+        spread.each(pieces, work)
+    }
+
+    /// Trains the quantizer, if it has one, on a sample of `flat`, its
+    /// passes measured by `spread`, and makes every node of `graph` keep
+    /// its code.
+    fn train(&self, graph: &mut Graph, flat: &[f32], spread: &dyn Spread) -> Result<()> {
         let inner = &*self.inner;
         let Some(quantizer) = inner.quantizer.as_ref() else { return Ok(()) };
         if graph.codec().is_some() {
             return Ok(());
         }
-        let codec = quantizer.train(&sample(flat, inner.dims, inner.seed), inner.dims, inner.seed)?;
+        let codec = quantizer.train_spread(&sample(flat, inner.dims, inner.seed), inner.dims, inner.seed, spread)?;
         let bytes = codec.code_bytes();
         let mut encoded = vec![0_u8; graph.len().saturating_mul(bytes)];
         let mut buf = vec![0.0_f32; inner.dims];
@@ -248,7 +295,7 @@ impl Hnsw {
             let mut deltas = Vec::new();
             if inner.quantizer.is_some() && copy.code_bytes().is_none() && copy.live() >= inner.train_rows {
                 let flat = live_vectors(&copy);
-                self.train(&mut copy, &flat)?;
+                self.train(&mut copy, &flat, &Alone)?;
                 deltas.extend(book_of(&copy).map(|book| linked::codec(&book)));
             }
             let mut repaired = true;

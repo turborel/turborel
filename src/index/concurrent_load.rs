@@ -7,7 +7,7 @@
 //! ends the load on the thread filling the index (`db/fill/concurrent.rs`).
 //! The index holds the entries a load by one thread holds, though its
 //! structure depends on the order the adds met in. The contract test is
-//! `test/integration/parallel_builds.rs`.
+//! `test/integration/parallel/builds.rs`.
 
 use crate::error::Result;
 use crate::index::{Key, LoadKind};
