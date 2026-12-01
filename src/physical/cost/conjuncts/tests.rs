@@ -55,15 +55,18 @@ fn the_cheaper_conjunct_is_judged_first_and_ties_keep_their_order() {
     assert!(cost(&compared(0, CompOp::Gt, 5)) < cost(&Cond::Compare(Expr::Column(2), CompOp::Gt, Expr::Column(3))));
 }
 
-/// Verifies: [DESIGN] (RULES.md D650, D15) A filter one of whose
-/// conjuncts can raise an error keeps the order it was given, though
-/// another order would rank better.
+/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §3.3.4.4] (RULES.md D650, D15) A
+/// filter one of whose conjuncts can raise an error is ranked as any other,
+/// that conjunct, of arithmetic, after the plain comparisons, as it is
+/// inessential of a row one of them is false of.
 #[test]
-fn a_filter_that_can_raise_keeps_its_order() {
+fn a_filter_that_can_raise_is_ranked() {
     let model = CostModel::default();
     let known = Known { stats: None, cost: &model };
     let sum = Expr::Arith(Box::new(Expr::Column(0)), ArithOp::Add, Box::new(constant(1)));
     let raising = Cond::Compare(sum, CompOp::Gt, constant(5));
-    let conds = vec![compared(2, CompOp::Gt, 5), raising, compared(1, CompOp::Eq, 7)];
-    assert_eq!(columns(&ranked(conds, known)), vec![2, 1]);
+    let conds = vec![raising, compared(2, CompOp::Gt, 5), compared(1, CompOp::Eq, 7)];
+    let ranked = ranked(conds, known);
+    assert_eq!(columns(&ranked), vec![1, 2]);
+    assert!(ranked.last().is_some_and(Cond::can_raise), "{ranked:?}");
 }

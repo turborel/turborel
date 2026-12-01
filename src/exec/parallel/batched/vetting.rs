@@ -135,7 +135,8 @@ fn a_pipeline_gives_the_same_rows_with_its_filter_hearing_and_deaf() {
         let (hearing, heard) = kept(&db, &filter, false);
         let (deaf, unheard) = kept(&db, &filter, true);
         let Plan::Filter { cond, .. } = &filter else { panic!("not a filter") };
-        assert_eq!((heard, unheard), (!cond.can_raise(), false), "{predicate}: a filter that cannot raise hears, none once deaf");
+        let told = crate::logical::pushed_conjuncts(cond).is_some();
+        assert_eq!((heard, unheard), (told, false), "{predicate}: a filter of a conjunct told hears, none once deaf");
         assert_eq!(hearing, deaf, "{predicate}");
         assert!(!hearing.is_empty(), "{predicate}: some row is kept");
         dropped = dropped.saturating_add(usize::from(hearing.len() < ROWS));
@@ -147,8 +148,8 @@ fn a_pipeline_gives_the_same_rows_with_its_filter_hearing_and_deaf() {
 /// branch's scan is the first of its steps past any counting, and only of a
 /// branch whose scan was told that filter's conjuncts: none of a branch not so
 /// told, none if a step that is no count comes before the filter, and the filter
-/// after a count. A filter whose condition can raise an error hears nothing, and
-/// is given every row its scan gives.
+/// after a count. A filter with a conjunct that can raise an error hears of the
+/// others, and judges that one itself (RULES.md D15).
 #[test]
 fn the_filter_that_hears_is_the_scans_own() {
     let (_db, a) = table();
@@ -171,5 +172,5 @@ fn the_filter_that_hears_is_the_scans_own() {
     let Held::Kept(of_raising) = Pipeline::of(&raising, (&raising_db, NO_TRANSACTION), &Limit::of(&raising_db)).unwrap() else {
         panic!("gave way")
     };
-    assert_eq!(of_raising.branches[0].told_filter(), None, "a filter that can raise an error");
+    assert_eq!(of_raising.branches[0].told_filter(), Some(0), "a filter with a conjunct that can raise an error");
 }

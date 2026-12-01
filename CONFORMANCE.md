@@ -3656,9 +3656,9 @@ rows after exact intersection refinement (`exec/join/indexed/refined.rs`).
 Repeated columns and their order are kept, and further ON conditions
 still evaluate before projection. This changes row construction only.
 
-For an adaptive join proven of one SRID, the relationship and its
-residuals cannot raise an SQL expression error. Its cursor streams
-unless another part of the plan can raise. Such plans still evaluate
+For an adaptive join proven of one SRID, the relationship cannot raise
+an SQL expression error. Its cursor streams unless a residual beside it
+or another part of the plan can raise. Such plans still evaluate
 eagerly before OPEN returns (`physical/raising.rs`, RULES.md D15).
 Errors of stored data are not suppressed. Spatial output of columns
 alone gives its first row directly, then uses at most 64 rows of
@@ -3792,9 +3792,10 @@ side effects, accept nulls and return null when either argument is null.
 It must never raise an error for arguments its type checks accept
 (`ScalarFunction::index_predicate`, `src/functions.rs`). A lookup may
 return extra rows, called candidates, and the executor fetches each
-visible row and checks the full WHERE condition. If the function, an
-argument expression or another part of the filter can raise, the table
-is read whole so the lookup cannot hide the error (RULES.md D15). The
+visible row and checks the full WHERE condition. If the function or an
+argument expression can raise, the table is read whole so the lookup
+cannot hide the error. Another part of the filter may raise, as it need
+not be evaluated on a row the lookup leaves out (RULES.md D15). The
 built-in `btree` and `hash` methods keep their comparison lookups, and a
 plug-in supplies the function lookup.
 
@@ -3852,10 +3853,11 @@ is fetched and checked.
 
 Each is priced against a full read that checks every row's value
 (`XmlCost::of_check`). A table with another conjunct that may raise an
-error is read whole (RULES.md D15). A conjunct of ON, or of WHERE over a
-product, that may raise an error and is of one table's columns, is read
-by an index of that table below the guard it is moved over, as any
-index method's conjuncts are (`physical/access/guarded.rs`). EXPLAIN
+error is read by the index too, as that conjunct need not be evaluated
+on a row the index leaves out (RULES.md D15). A conjunct of ON, or of
+WHERE over a product, that may raise an error and is of one table's
+columns, is moved onto that table and read by its index, as any index
+method's conjuncts are (`physical/access/read.rs`). EXPLAIN
 shows the query and whether the index answers it. A value whose nodes
 or keys pass their bounds is refused, SQLCODE -900.
 
@@ -5218,8 +5220,8 @@ topic. The Where column names the file that implements each.
 
 | Rule | Choice | Where |
 |---|---|---|
-| §3.3.4.4, Annex C item 6 (implementation-dependent) whether the exception of an inessential part of a search condition is raised | An EXISTS reads its subquery's rows up to the first its condition keeps, and a scalar or row subquery reads two rows at most, the second failing it. So an error of a later row is not raised, by batches as row by row. Every other part of a condition is evaluated of every row its clause applies to (RULES.md D15). | `exec/eval.rs`, `exec/batch/stream.rs`, `exec/batch/joined/pairs.rs` |
-| §3.3.4.4, Annex C item 5 (implementation-dependent) whether expressions are evaluated left to right | Conjuncts and rows are judged in the order the plan reads them. Where several would raise an error, which one a statement raises may differ by plan (the operand a hash join builds, the join order, an OPTIMIZER setting). Whether one is raised does not, a part hoisted onto the operand it reads computed over a guard of the others (RULES.md D15, D373). | `physical/join.rs`, `optimizer/hoisting.rs` |
+| §3.3.4.4, Annex C item 6 (implementation-dependent) whether the exception of an inessential part of a search condition is raised | A conjunct of WHERE, HAVING or ON is inessential on a row another conjunct is false of, and on a row an index, a skipped block or a pruned partition never reads, and its error there may be raised or not, as the plan reads it. Every row the statement returns or changes has each conjunct evaluated, so its error is always raised. An EXISTS reads its subquery's rows up to the first its condition keeps, and a scalar or row subquery reads two rows at most, the second failing it (RULES.md D15). | `exec/eval.rs`, `exec/batch/stream.rs`, `exec/batch/joined/pairs.rs` |
+| §3.3.4.4, Annex C item 5 (implementation-dependent) whether expressions are evaluated left to right | Conjuncts and rows are judged in the order the plan reads them. Where several would raise an error, which one a statement raises may differ by plan (the operand a hash join builds, the join order, an OPTIMIZER setting). Whether one of a row the statement returns or changes is raised does not (RULES.md D15). | `physical/join.rs`, `physical/cost/conjuncts.rs` |
 | §3.3.4.4, Annex C items 5 and 6 (implementation-dependent), a query run on several threads | A part of a plan run by morsels on several threads gives the rows, in the order, and raises the error, the same plan gives on one, whatever the degree (RULES.md D290, D296). The order of rows without ORDER BY, implementation-dependent, does not change with it. A sum of approximate numbers merged from partial sums may differ in its last digits. | `exec/parallel.rs`, `physical/parallel.rs` |
 | 2023 §7.13 SR17 (UV132) the column names and correlation name of the grouping sets' transformation | None is made. The sets are grouped in one pass, and nothing of the transformation can be named or seen. | `binder/grouping_sets.rs` |
 | 2023 §10.9 GR7d v (UV062) the value ANY_VALUE gives | The first value not null it reads. So of several it may differ by plan, row by row, by batches or past the work area. | `functions/any_value.rs` |

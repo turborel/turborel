@@ -1,7 +1,11 @@
-//! \[DESIGN\] The subexpressions of a condition that `hoist_raising_expressions`
-//! makes columns of an operand (RULES.md D373). Each is a maximal one that
-//! reads the columns of one operand alone, can raise an error or is a sort
-//! key, and gives the same value of the same row each time.
+//! \[DESIGN\] The subexpressions of a condition that `hoist_sort_keys`
+//! makes columns of an operand (RULES.md D373). Each is a maximal sort key
+//! that reads the columns of one operand alone and gives the same value of
+//! the same row each time. Of a `<period predicate>` of two operands it is
+//! any such expression of an argument, as a cast of a period's bound, so
+//! the comparisons the predicate is made of compare columns, which a join
+//! may key (D581). Computed of an operand's rows, it may raise of one the
+//! product has in no row, which is a row left out (D15).
 //!
 //! The search goes down only through what is evaluated whenever the
 //! condition is. That is the operands of comparisons, AND, OR and NOT
@@ -15,10 +19,7 @@
 //! for each row of its operand, it would give its value fewer times than
 //! for each row of the product.
 
-use crate::catalog::Catalog;
-use crate::logical::{
-    Cond, Expr, LogicalPlan, MAX_JUDGED_DEPTH, can_raise_typed, cond_columns, expr_columns, map_expr_columns, plan_column_type,
-};
+use crate::logical::{Cond, Expr, LogicalPlan, MAX_JUDGED_DEPTH, cond_columns, expr_columns};
 
 /// The operands of a join and where their columns begin among its own.
 pub(super) struct Operands<'p> {
@@ -60,21 +61,11 @@ impl<'p> Operands<'p> {
     }
 
     /// Whether the search looks into the conjunct `c`. It does if `c` reads
-    /// two operands or more, and can raise or compares sort keys.
+    /// two operands or more and compares sort keys or is a period predicate.
     pub(super) fn searched(&self, c: &Cond) -> bool {
-        let mut keyed = false;
+        let mut keyed = period(c);
         c.for_each_expr(&mut |e| keyed = keyed || has_sort_key(e, 0));
-        (keyed || c.can_raise()) && self.read_by(c) > 1
-    }
-
-    /// Whether the part `e` of operand `at` is worth a column, as a sort key
-    /// or one that can raise by its columns' declared types. A part that
-    /// cannot raise by them is left where it is, as the enumeration judges
-    /// it so too (`physical/enumerate/extract.rs`).
-    pub(super) fn needed(&self, at: usize, e: &Expr, catalog: &dyn Catalog) -> bool {
-        let (Some(plan), Some(start)) = (self.plans.get(at), self.starts.get(at)) else { return false };
-        let own = map_expr_columns(e.clone(), &|c| c.saturating_sub(*start));
-        matches!(e, Expr::SortKey(..)) || can_raise_typed(&own, &|c| plan_column_type(plan, c, catalog))
+        keyed && self.read_by(c) > 1
     }
 
     /// How many operands the columns of `c` are of.
@@ -94,27 +85,31 @@ pub(super) struct Found {
     pub(super) expr: Expr,
 }
 
-/// Which subexpressions of an operand may be taken.
-pub(super) type Allowed<'a> = &'a dyn Fn(usize, &Expr) -> bool;
-
-/// The search. It holds the operands, which subexpressions may be taken,
-/// and those taken so far, the `k`th read where it was as the join's
-/// column `width + k`.
+/// The search. It holds the operands and the subexpressions taken so
+/// far, the `k`th read where it was as the join's column `width + k`.
 pub(super) struct Finder<'a, 'p> {
     operands: &'a Operands<'p>,
-    allowed: Allowed<'a>,
     pub(super) found: Vec<Found>,
     depth: usize,
+    /// Period predicates are searched, as of a product, whose rows are
+    /// each a row of every operand. An outer join's are not, as an
+    /// expression of its preserved operand would be computed of a row it
+    /// keeps with nulls, of which the ON is never evaluated.
+    periods: bool,
+    /// The conjunct searched is a period predicate, of which any
+    /// expression of one operand is taken.
+    any: bool,
 }
 
 impl<'a, 'p> Finder<'a, 'p> {
-    /// A search over `operands`, taking what `allowed` lets it.
-    pub(super) fn new(operands: &'a Operands<'p>, allowed: Allowed<'a>) -> Finder<'a, 'p> {
-        Finder { operands, allowed, found: Vec::new(), depth: 0 }
+    /// A search over `operands`, of period predicates too if `periods`.
+    pub(super) fn new(operands: &'a Operands<'p>, periods: bool) -> Finder<'a, 'p> {
+        Finder { operands, found: Vec::new(), depth: 0, periods, any: false }
     }
 
     /// `c`, each subexpression taken replaced by its column.
     pub(super) fn cond(&mut self, c: Cond) -> Cond {
+        self.any = self.periods && period(&c);
         c.map_exprs(&mut |e| self.expr(e))
     }
 
@@ -140,15 +135,19 @@ impl<'a, 'p> Finder<'a, 'p> {
         if matches!(e, Expr::Column(_) | Expr::Const(_) | Expr::Outer(..) | Expr::Dynamic(_)) {
             return None;
         }
-        let worth = e.can_raise() || matches!(e, Expr::SortKey(..));
-        if !worth || !pure(e, 0) {
+        if !(self.any || matches!(e, Expr::SortKey(..))) || !pure(e, 0) {
             return None;
         }
         let mut columns = Vec::new();
         expr_columns(e, &mut columns);
-        let at = self.operands.one(&columns)?;
-        (self.allowed)(at, e).then_some(at)
+        self.operands.one(&columns)
     }
+}
+
+/// Whether `c` is a `<period predicate>` a join may judge as comparisons
+/// (`physical/range/periods.rs`).
+fn period(c: &Cond) -> bool {
+    matches!(c, Cond::Value(Expr::Call(function, _)) if function.0.period_operator().is_some())
 }
 
 /// Whether `e` is or has a sort key.

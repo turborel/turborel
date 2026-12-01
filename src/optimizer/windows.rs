@@ -9,7 +9,8 @@
 //! a row for each row of its input, so the conjunct is evaluated on the
 //! same rows below it as above it, a conjunct that can raise too. Those
 //! left above are then evaluated on the rows of the partitions kept
-//! alone, so none of them may raise (RULES.md D15).
+//! alone, every row the filter keeps among them, so they may raise as
+//! well (RULES.md D15).
 
 use super::views::alike;
 use super::{Rule, RuleContext, wrap};
@@ -32,7 +33,7 @@ impl Rule for PushFilterThroughWindow {
         let mut conjuncts = Vec::new();
         split_and(cond.clone(), &mut conjuncts);
         let (down, keep): (Vec<Cond>, Vec<Cond>) = conjuncts.into_iter().partition(|c| partitioned(c, &window.partition));
-        if down.is_empty() || keep.iter().any(Cond::can_raise) {
+        if down.is_empty() {
             return None;
         }
         let Window { partition, order, calls, input: rows } = &**window;

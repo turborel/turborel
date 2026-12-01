@@ -5,9 +5,9 @@
 //! the probed table for the rows no probe matched (`exec/join/indexed`).
 //! A null or empty outer geometry probes nothing and keeps its row with
 //! nulls, as the condition is not true of any pair of it. Every candidate
-//! pair is judged by the whole condition, which no conjunct beside the
-//! spatial one may make raise, so pruning drops only pairs it is not true
-//! of and errors are raised as the product's would be (D15).
+//! pair is judged by the whole condition. A conjunct beside the spatial
+//! one may raise, and is raised of a candidate pair alone, as a pair the
+//! probe drops is one the spatial conjunct is not true of (D15).
 
 use super::super::probed::{Preserve, planned};
 use crate::logical::{Cond, LogicalPlan, OuterJoin, SortKey};

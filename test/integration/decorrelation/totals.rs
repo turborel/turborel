@@ -106,9 +106,11 @@ fn a_sum_that_can_overflow_is_computed_for_the_outer_keys_alone() {
 /// RULES.md D1060, D541: IN of a subquery whose condition compares with a
 /// correlated subquery of SUM is a semi
 /// join of the subquery's rows, the SUM grouped once with no domain, as
-/// a subquery of one row at most whose sum fits raises nothing; one whose
+/// a subquery of one row at most whose sum fits raises nothing. One whose
 /// condition compares with a subquery that may give two rows, and so may
-/// raise, is not, and fails as it does run for each row.
+/// raise, is a semi join too, made directly, the subquery's rows checked
+/// to be one at most of each of its rows (RULES.md D15), and it fails as
+/// it does run for each row.
 #[test]
 fn a_subquery_holding_a_sum_s_subquery_is_a_semi_join() {
     let db = tables();
@@ -121,7 +123,7 @@ fn a_subquery_holding_a_sum_s_subquery_is_a_semi_join() {
     assert_eq!(on, Ok(want.clone()));
     assert_eq!(off, Ok(want));
     let single = "SELECT K, V FROM R WHERE K IN (SELECT S.K FROM S WHERE S.W > (SELECT X.W FROM S AS X WHERE X.K = S.K AND X.W < 3.00))";
-    assert!(by_domain(&s, single), "{}", physical(&s, single));
+    assert!(physical(&s, single).contains("SINGLE(") && physical(&s, single).contains("SemiJoin"), "{}", physical(&s, single));
     let (on, off) = both(&db, &s, single);
     assert_eq!(on, off);
     s.run("INSERT INTO S VALUES (1, 1.00, 0)").unwrap();
@@ -153,10 +155,11 @@ fn over(s: &Session, sql: &str, above: &str, below: &str) -> bool {
 /// Verifies: [X3.135-1986 §5.21 GR2] [DESIGN] RULES.md D1064, D15: a
 /// WHERE conjunct that compares with a correlated subquery, beside IN of
 /// another, is judged of the rows the semi join keeps, the subquery's
-/// grouping joined above the semi join, where it cannot raise; one that
-/// can raise, a quotient by a column, stays below it, judged of every
-/// row; and beside NOT IN it stays below the antijoin. Each query gives
-/// the rows, or the error, it gives with no rule.
+/// grouping joined above the semi join; so is one that can raise, a
+/// quotient by a column, which is inessential of a row the semi join
+/// drops [ISO/IEC 9075:1992 §3.3.4.4]; and beside NOT IN it stays below
+/// the antijoin. Each query that raises nothing gives the rows it gives
+/// with no rule.
 #[test]
 fn a_subquery_s_conjunct_is_judged_after_a_semi_join() {
     let db = tables();
@@ -168,10 +171,9 @@ fn a_subquery_s_conjunct_is_judged_after_a_semi_join() {
     assert_eq!(on, Ok(vec!["[1],[4.00]".to_owned()]));
     assert_eq!(off, on);
     let raising = format!("SELECT K, W FROM S WHERE K IN (SELECT R.K FROM R WHERE R.V > 1.50) AND 10 / (W - 8.00) > {summed}");
-    assert!(!over(&s, &raising, "SUM(X.W)", "Semi join"), "{}", s.explain(&raising, &Params::new()).unwrap());
-    let (on, off) = both(&db, &s, &raising);
-    assert_eq!(on, Err(Code::Data), "the row of key 7, which the semi join drops, divides by zero");
-    assert_eq!(off, on);
+    assert!(over(&s, &raising, "SUM(X.W)", "Semi join"), "{}", s.explain(&raising, &Params::new()).unwrap());
+    let (on, _) = both(&db, &s, &raising);
+    assert!(on.is_ok(), "the row of key 7, which the semi join drops, is never divided: {on:?}");
     let anti = format!("SELECT K, W FROM S WHERE K NOT IN (SELECT R.K FROM R WHERE R.K IS NOT NULL) AND W > {summed}");
     assert!(!over(&s, &anti, "SUM(X.W)", "Anti"), "{}", s.explain(&anti, &Params::new()).unwrap());
     let (on, off) = both(&db, &s, &anti);

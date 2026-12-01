@@ -16,13 +16,14 @@ pub const PUSH_FILTER_THROUGH_DISTINCT: &str = "push_filter_through_distinct";
 
 /// Filter(c, Project(e, x)) = Project(e, Filter(c', x)), c' being c with
 /// each column the projection's expression for it. A projection keeps one
-/// row for each row of its input, so the filter keeps the same rows. Only
-/// when neither the condition nor any expression of the projection can
-/// raise an error, as the expressions are then evaluated on fewer rows
-/// (RULES.md D15), and every expression of the projection gives the same
-/// value of a row each time. A call that raises nothing is substituted
-/// (`Expr::can_raise`), and so evaluated again for the condition, which
-/// one that is not deterministic must not be (RULES.md D1041).
+/// row for each row of its input, so the filter keeps the same rows. A
+/// condition that can raise is pushed too, as it is then evaluated of the
+/// same rows. An expression of the projection that can raise is not, as
+/// the projection would then be evaluated of fewer rows, and a SELECT list
+/// is evaluated of each row it covers (RULES.md D15). Every expression of
+/// the projection must give the same value of a row each time, as one
+/// substituted is evaluated again for the condition, which one that is
+/// not deterministic must not be (RULES.md D1041).
 pub struct PushFilterThroughProject;
 
 impl Rule for PushFilterThroughProject {
@@ -32,7 +33,7 @@ impl Rule for PushFilterThroughProject {
     fn apply(&self, plan: &LogicalPlan, _ctx: &RuleContext<'_>) -> Option<LogicalPlan> {
         let LogicalPlan::Filter { cond, input } = plan else { return None };
         let LogicalPlan::Project { exprs, input: rows } = &**input else { return None };
-        if cond.can_raise() || exprs.iter().any(Expr::can_raise) || !exprs.iter().all(expr_pure) {
+        if exprs.iter().any(Expr::can_raise) || !exprs.iter().all(expr_pure) {
             return None;
         }
         let pushed = map_cond_exprs(cond.clone(), &|e| substitute(e, exprs));
@@ -53,9 +54,8 @@ pub(crate) fn substitute(e: Expr, exprs: &[Expr]) -> Expr {
 /// are identical [X3.135-1986 §5.11 GR7] alike, so it keeps all of a set of
 /// duplicates or none, and the one DISTINCT keeps is the same. So c
 /// compares values, without LIKE or subqueries, which can tell 'A' from
-/// 'A '. It cannot raise an error, as it is then evaluated on the
-/// duplicates too (RULES.md D15), so it calls no function either
-/// (`Expr::can_raise`).
+/// 'A ', and calls no function. It is then evaluated on the duplicates too,
+/// which raise what the row DISTINCT keeps raises (RULES.md D15).
 pub struct PushFilterThroughDistinct;
 
 impl Rule for PushFilterThroughDistinct {
@@ -65,7 +65,7 @@ impl Rule for PushFilterThroughDistinct {
     fn apply(&self, plan: &LogicalPlan, _ctx: &RuleContext<'_>) -> Option<LogicalPlan> {
         let LogicalPlan::Filter { cond, input } = plan else { return None };
         let LogicalPlan::Distinct { input: rows } = &**input else { return None };
-        if cond.can_raise() || !alike(cond) {
+        if !alike(cond) {
             return None;
         }
         let filter = LogicalPlan::Filter { cond: cond.clone(), input: rows.clone() };
@@ -73,7 +73,7 @@ impl Rule for PushFilterThroughDistinct {
     }
 }
 
-/// Whether `c`, which cannot raise an error, treats identical rows alike
+/// Whether `c` treats identical rows alike
 /// (see `PushFilterThroughDistinct`). It has no LIKE and no subquery, and
 /// compares columns, constants and their negations, which no CASE, CAST
 /// or function can tell apart.
@@ -184,11 +184,12 @@ mod tests {
 
     /// Verifies: [DESIGN] RULES.md D35, `PushFilterThroughProject`. A filter
     /// over a projection is pushed below it, its columns the projection's
-    /// expressions, unless the condition or an expression of the
-    /// projection can raise an error (RULES.md D15). A filter over anything
-    /// else is left.
+    /// expressions, a condition that can raise an error too. One over a
+    /// projection that can raise stays above it, as the SELECT list is
+    /// evaluated of each row (RULES.md D15). A filter over anything else is
+    /// left.
     #[test]
-    fn filters_go_below_projections_that_cannot_raise() {
+    fn filters_go_below_projections_that_raise_nothing() {
         let project = |exprs: Vec<Expr>| move |input| LogicalPlan::Project { exprs: exprs.clone(), input };
         let pushed = applied(
             &PushFilterThroughProject,
@@ -199,7 +200,7 @@ mod tests {
         assert!(matches!(&*input, LogicalPlan::Filter { cond: Cond::Compare(Expr::Neg(_), ..), .. }), "{input:?}");
         let arith = Expr::Arith(Box::new(Expr::Column(0)), ArithOp::Add, Box::new(one()));
         assert!(applied(&PushFilterThroughProject, equals_one(Expr::Column(0)), project(vec![arith.clone()])).is_none(), "can raise");
-        assert!(applied(&PushFilterThroughProject, equals_one(arith), project(vec![Expr::Column(0)])).is_none(), "can raise");
+        assert!(applied(&PushFilterThroughProject, equals_one(arith), project(vec![Expr::Column(0)])).is_some(), "can raise");
         assert!(applied(&PushFilterThroughProject, equals_one(Expr::Column(0)), |rows| LogicalPlan::Distinct { input: rows }).is_none());
     }
 
@@ -221,8 +222,8 @@ mod tests {
 
     /// Verifies: [DESIGN] RULES.md D35, `PushFilterThroughDistinct`. A
     /// filter of comparisons, null tests, constants and their AND, OR and
-    /// NOT is pushed below DISTINCT. One with LIKE or a subquery, which can
-    /// tell identical rows apart, or that can raise, is left.
+    /// NOT is pushed below DISTINCT. One with LIKE, a subquery or a call,
+    /// which can tell identical rows apart, is left.
     #[test]
     fn filters_go_below_distinct_that_treat_duplicates_alike() {
         let distinct = |input| LogicalPlan::Distinct { input };

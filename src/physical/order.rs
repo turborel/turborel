@@ -8,11 +8,9 @@
 //! that has all its columns, under a projection that puts the columns back
 //! in the FROM clause's order. The product's rows are the same. Only their
 //! order differs, which no ORDER BY asked for. A conjunct is evaluated on
-//! rows of the product it belongs to either way, but on fewer of them, so
-//! no condition of the chain may raise an error (RULES.md D15). One that
-//! can, reading one operand's columns alone, is moved onto that operand,
-//! over a guard, before (`optimizer::PushRaisingFilterIntoProduct`). Such
-//! an operand is one relation, evaluated whole wherever it is placed.
+//! rows of the product it belongs to either way, but on fewer of them.
+//! Each row the chain keeps still has every conjunct evaluated, so one
+//! that can raise an error is placed as any (RULES.md D15).
 //!
 //! An order is built from each relation in turn. The relation joined next
 //! is the one that costs least and yields fewest rows, by a hash join or
@@ -26,7 +24,6 @@ use super::PhysicalPlanner;
 use super::cost::HASH_ROW;
 use super::indexed::KeyProbe;
 use crate::logical::{Cond, Expr, LogicalPlan, SortKey, and_all, cond_columns, map_cond_columns, split_and};
-use crate::optimizer::is_guarded;
 use crate::value::CompOp;
 
 /// One operand of the chain, a plan that is not a product.
@@ -75,9 +72,6 @@ impl PhysicalPlanner<'_> {
         }
         let (mut relations, mut conds) = (Vec::new(), Vec::new());
         self.take_apart(plan, 0, &mut relations, &mut conds);
-        if conds.iter().any(Cond::can_raise) {
-            return None;
-        }
         self.keyed(&mut relations, &conds);
         let model = self.weights();
         let conjuncts: Vec<Conjunct> = conds
@@ -109,7 +103,6 @@ impl PhysicalPlanner<'_> {
         }
         if let LogicalPlan::Filter { cond, input } = plan
             && is_chain(input)
-            && !is_guarded(plan)
         {
             split_and(map_cond_columns(cond.clone(), &|c| c.saturating_add(start)), conds);
             return self.take_apart(input, start, relations, conds);
@@ -142,12 +135,10 @@ fn equated(c: &Cond) -> Option<(usize, usize)> {
     Some((*a, *b))
 }
 
-/// Whether `plan` is a product, or a filter over a chain. A filter whose
-/// conjuncts that can raise an error are over a guard
-/// (`optimizer::is_guarded`) is not, as it is one relation.
+/// Whether `plan` is a product, or a filter over a chain.
 fn is_chain(plan: &LogicalPlan) -> bool {
     if let LogicalPlan::Filter { input, .. } = plan {
-        return !is_guarded(plan) && is_chain(input);
+        return is_chain(input);
     }
     matches!(plan, LogicalPlan::Product { .. })
 }
