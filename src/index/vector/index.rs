@@ -521,9 +521,9 @@ impl<E: Engine> VectorIndex<E> {
 /// 2,000,000 so made spent most of its time waiting on the lock and waking
 /// (futex and the scheduler's spin lock as profiled), slower than one
 /// thread. A run takes the lock once. A sweep of that build of 2,000,000
-/// vectors of 16 dimensions on four threads, median of 3, took 1.16 s at
-/// runs of 256, 1.03 s at 1,024 and 0.98 s at 4,096, against 2.1 s on one
-/// thread. So 4,096 is kept. A writer beside waits at most one run's
+/// vectors of 16 dimensions on four threads, at runs of 256, 1,024 and
+/// 4,096, found each longer run faster, the last over twice one thread's
+/// speed. So 4,096 is kept. A writer beside waits at most one run's
 /// appends, about 2 ms, and a run holds its vectors, 4 bytes an element,
 /// about 1 MB at 16 dimensions with its placements, small beside the work
 /// area.

@@ -32171,7 +32171,14 @@ A whole load so made ends by writing its image, as its own load does.
 DiskANN gives it beside writers, as its inserts search and prune with no
 latch held and write a node's edges only if they are still as read
 (`engine/diskann/fresh.rs`). Its whole load is filled as D1527 says,
-its Vamana passes run in batches on the fill's workers (D1569).
+its Vamana passes run in batches on the fill's workers (D1569). IVF gives
+it beside writers, where its index is one untrained list and each add an
+insert. A worker takes a part's entries as runs of 4,096, each placed
+with no lock held and written under one hold of the index's lock
+(`ConcurrentLoad::add_each`, `Engine::insert_run`), since a lock taken
+for each entry left four threads slower than one. A sweep of runs of
+256, 1,024 and 4,096 entries found the longest the fastest. Its whole
+load trains on every entry first, and is filled as D1569 says.
 
 The graph then depends on the order the inserts met in, as a graph that
 writers change does. Its rows and their vectors are those of the graph
@@ -32297,6 +32304,21 @@ groups cut into pieces too. Each node's list has a lock of its own,
 which a search reads it under. No piece reads what another piece of its
 step writes, so the graph is the one a load on one thread builds, at any
 degree. The build past the build memory builds each cluster's graph so.
+
+An IVF index's whole load takes every vector, trains k-means on a sample
+of at most 100,000 of them, then puts each vector in the list of its
+nearest centroid. The distances are nearly all of it, each sampled
+point's to each centre in Lloyd's steps and to each seed k-means++
+chooses, and each vector's to each centroid at the end. Each pass is cut
+into runs of points of about 16,384 distances a piece, by the points and
+the centres alone, and run on the fill's workers (`engine/ivf/kmeans.rs`).
+A point's distances depend on it and the centres alone, and the means and
+the seeds' weights are summed on the thread filling the index in point
+order, so the centroids are the same bit for bit at any degree. The lists
+are written on that thread in the order the entries came. A piece is
+about 0.2 ms at 16 dimensions, a hundred times what taking it costs, and
+a sweep of 4,096, 16,384 and 65,536 found the load's time within 1
+percent at each. Maintenance trains on its own job's thread.
 
 ## 2. Project layout
 
