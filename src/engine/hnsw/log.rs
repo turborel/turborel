@@ -399,9 +399,9 @@ impl Hnsw {
         let inner = &*self.inner;
         let mut graph = self.taken()?;
         let replayed = self.replay_into(head, &mut graph);
-        let held = super::keep::reserve_for(&mut *lock(&inner.memory)?, &graph);
+        let reserved = super::keep::reserve_for(&mut *lock(&inner.memory)?, &graph);
         *write(&inner.graph)? = graph;
-        replayed.and(held)
+        replayed.and(reserved)
     }
 
     /// The graph, taken out of the index, an empty one left in its place.

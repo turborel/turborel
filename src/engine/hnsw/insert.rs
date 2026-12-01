@@ -210,12 +210,11 @@ impl Graph {
         for (at, ids, _) in &s.plan {
             for &e in ids {
                 let _theirs = stripes.and_then(|l| l.of(e));
-                if self.push_link(e, *at, id) {
-                    if let Some(p) = pending {
-                        p.push(&linked::added((e, *at, id)));
-                    }
-                } else {
-                    s.over.push((e, *at));
+                let pushed = self.push_link(e, *at, id);
+                match pending {
+                    Some(p) if pushed => p.push(&linked::added((e, *at, id))),
+                    Some(_) | None if !pushed => s.over.push((e, *at)),
+                    Some(_) | None => {}
                 }
             }
         }
