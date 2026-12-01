@@ -60,6 +60,7 @@ pub(crate) struct Target {
 }
 
 /// What a build script tells cargo, and the object file to write first.
+#[derive(Debug)]
 pub(crate) struct Plan {
     /// The instructions, one a line.
     pub lines: Vec<String>,

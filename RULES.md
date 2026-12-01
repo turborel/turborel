@@ -966,6 +966,11 @@ as the core of its verification approach (§8).
 | D1550 | A Hello names the database its connection is of, as a tail field and a capability of version 1 |
 | D1551 | A server serves databases beside its default, each its own, sharing nothing with another |
 | D1552 | OPEN DATABASE and CLOSE DATABASE open and close a database the default's configuration lists, run by the default's owner |
+| D1600 | Each program has an icon of its own, from one vector source in `artwork/`, and the repository keeps only the files a release uses |
+| D1601 | A program's icon is linked into it on Windows as an object file its build script writes, with no resource compiler and no third-party crate |
+| D1602 | Each Windows build is checked to carry its icon, read back from the program as Windows reads it |
+| D1603 | The image is described by the labels of the OCI image specification, and shows the server's icon as its logo |
+| D1604 | The archives' workflow publishes from main or a release's tag alone, so a branch builds them to be checked |
 
 ### The project
 
@@ -1012,6 +1017,10 @@ it.
 `turboreld` allocates through jemalloc by default where it builds. That
 is no third-party crate. Its C source is vendored in `jemalloc/` and
 bound by Turborel's own crate, `turborel-jemalloc` (D765).
+
+The programs' build scripts link each program's icon into it on Windows
+through `turborel-icon`, Turborel's own crate, which takes nothing beyond
+the standard library (D1601).
 
 Generated data counts too. `src/value/collation/unicode13.bin` is no
 dependency, but it cannot be read line by line. So `cargo xtask unicode`
@@ -31545,6 +31554,126 @@ Their COMMAND_FUNCTION_CODE values are -41 and -42. `turborel admin
 databases`, `open-database` and
 `close-database` run them (D218).
 
+#### D1600. Each program has an icon of its own, from one vector source in `artwork/`, and the repository keeps only the files a release uses
+
+`turboreld` and `turborel` have icons of their own, in the family of
+Turborel Studio's. Each is a white rounded square, Studio's own outline,
+holding a flat-shaded ribbon. The server's is a helix of three even
+turns in maroon, which reads as a database's cylinder. The client's is a
+prompt `>_` in green.
+
+The icons came as the kit `turborel-icons-0.1.0.zip` attached to issue
+80, whose SHA-256 is
+`2b2278c3d63ad2d2359ab16b01841465e598bb466d8a60dd63140533d4db6fbc`. It
+holds a folder for each program with its vector icon, `icon.svg`, and
+the rasters made from it, the set Studio ships. Each vector icon was
+read whole before it was committed. It holds a title, gradients and
+shapes, and no script, no reference outside itself and no foreign
+object. `artwork/turboreld-icon.svg` and `artwork/turborel-icon.svg` are
+the kit's two `icon.svg` files unchanged, beside the logos, and
+`artwork/README.md` gives the source of each file there.
+
+The repository keeps only the files some part of a release uses.
+
+- Each program's Windows icon is the kit's `icon.ico`, committed in its
+  package as `turboreld/turboreld.ico` and `cli/turborel.ico`, where its
+  build script reads it (D1601). It holds PNG images of 16, 24, 32, 48,
+  64, 128 and 256 pixels, 32 bits each, the sizes Windows' shell shows a
+  program at.
+- The manual shows each vector icon from `doc/images/`, the artwork's
+  file drawn at 32 pixels, since the documentation site serves only what
+  is under `doc/`. A test holds each copy to the artwork's picture.
+- The README and the release's notes show the artwork's files.
+- The kit's macOS `.icns`, its PNGs of single sizes, its Linux
+  `hicolor` tree and its Windows tiles are not committed. A release's
+  archives hold each program as one bare file, and the image holds them
+  in `/usr/local/bin`. So no release makes a macOS installer or `.app`, a
+  Windows installer or package, or a Linux package with a desktop entry,
+  the only places that would show them. A release that makes one
+  commits the kit's files it needs with it.
+
+The build does not make the rasters from the vector icons, as that
+needs a rasterizer of SVG, which the standard library lacks. A new icon
+comes as a new kit, and its vector icon and its icon file are committed
+together.
+
+#### D1601. A program's icon is linked into it on Windows as an object file its build script writes, with no resource compiler and no third-party crate
+
+Windows shows the icon a program's file holds among its resources, its
+first group icon. A resource is usually made by a resource compiler from
+a script and then linked. Each Windows toolchain has a compiler of its
+own, and each crate that drives one needs that one installed, so neither
+is used.
+
+`turborel-icon` (`icon/`), Turborel's own crate on the standard library
+alone, writes the resources itself. Each program's `build.rs` calls
+`turborel_icon::embed` with the program's icon file. For a Windows
+target it reads the icon, writes an object file of one `.rsrc` section
+in `OUT_DIR`, and has cargo link that object into the package's
+programs by `cargo:rustc-link-arg-bins`. For any other target it does
+nothing, as a program there carries no icon. An icon file that is
+missing or is no icon fails the build.
+
+The section is the tree the PE format's specification gives. Its types
+are RT_ICON, holding each image as the icon file holds it, numbered 1 to
+n, and RT_GROUP_ICON, holding one group icon numbered 1 that lists the
+images by number. Each resource is in the neutral language, which a
+lookup in any language finds. That is the tree a resource compiler makes
+of one icon. The object is COFF. Each data entry holds its resource's
+offset in the section, and a relocation of the machine's ADDR32NB makes
+it an address relative to the image. An x86 object carries `@feat.00`
+too, saying it is fit for `/SAFESEH`, which rustc links x86 programs
+with.
+
+Every Windows linker makes such a section the program's resources. The
+system's `link.exe` and LLVM's take a resource compiler's objects the
+same way, and GNU ld those of `windres`. So one object serves the MSVC
+and GNU targets alike. The machines are x86, x86-64, ARM and ARM64, the
+architectures Windows runs on. A Windows target of another architecture
+builds its programs without icons, and cargo shows a warning that says
+so.
+
+#### D1602. Each Windows build is checked to carry its icon, read back from the program as Windows reads it
+
+`turborel_icon::program_icon` reads a program's file as the PE format
+lays it out. It follows the resource table to the first group icon and
+reads each image the group names. The programs' tests
+`turboreld/test/icon.rs` and `cli/test/icon.rs` run on Windows. Each
+reads its program back and requires its icon to be its icon file, every
+image byte for byte. `verify` runs on Windows for every change to main
+(D21), and the archives of a release and of a nightly are built from a
+commit of main, so no release's program can lack its icon unseen. The
+crate's own tests link its objects with a small linker of their own and
+read them back on every platform.
+
+#### D1603. The image is described by the labels of the OCI image specification, and shows the server's icon as its logo
+
+The Dockerfile labels the image with the OCI annotations a registry
+shows, its title, description, home page, documentation, source,
+vendor and license. `image.yml` adds its version and revision when it
+publishes it.
+
+The OCI specification defines no logo, and it reserves the namespace
+`org.opencontainers` to itself, so no label there may name one. The
+logo is given as `io.artifacthub.package.logo-url`, the label the
+public index of cloud native packages reads for a container image. It
+is the server's icon, `artwork/turboreld-icon.svg`, since the image runs
+the server. The Dockerfile names the file on main, and `image.yml`
+names it at the commit it publishes, so an image keeps the logo it was
+built with.
+
+#### D1604. The archives' workflow publishes from main or a release's tag alone, so a branch builds them to be checked
+
+`nightly.yml` builds the archives on each platform, then publishes
+them. Its build runs for a run started by hand on any branch, and it
+publishes only for main and for a tag, as `image.yml` does (D241). So a
+branch's archives are built as a release's are and kept as the run's
+artifacts, to be read and checked, and nothing is published.
+
+The notes of a release and of the nightly show each program's icon
+beside its name, from the artwork at the release's tag or the nightly's
+commit.
+
 ## 2. Project layout
 
 ```
@@ -31569,7 +31698,7 @@ TRADEMARK.md            the use of the name and the logos
 SECURITY.md             how to report a vulnerability
 AGENTS.md               the guide for coding agents
 CLAUDE.md               points Claude Code to AGENTS.md
-artwork/                the logos
+artwork/                the logos, and the programs' icons (D1600)
 .github/                CI (workflows/), issue forms, labels, the pull
                         request template
 src/                    the library (lib.rs), one concept per module
@@ -31594,6 +31723,8 @@ simd/src/               the kernels in vector instructions (D460)
 simd/examples/          benchmarks of the kernels
 jemalloc/               the server program's allocator, over the C
                         source vendored in vendor/ (D765)
+icon/src/               the programs' icons, which their build scripts
+                        link into them on Windows (D1601)
 replication/src/        the replication crate (D57)
 replication/test/       its integration tests
 support/src/            fixtures shared by the crates' tests

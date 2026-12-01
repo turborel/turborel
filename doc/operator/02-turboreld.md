@@ -2,6 +2,8 @@
 
 [Contents](README.md)
 
+![The icon of turboreld](../images/turboreld-icon.svg)
+
 ## The turboreld command line
 
 ```
