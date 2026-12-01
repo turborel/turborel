@@ -98,7 +98,12 @@ fn worth((read, returned, opened): (f64, f64, f64), (here, each): (usize, usize)
     if read <= returned || read <= cost_of(here) * opened {
         return 0;
     }
-    crate::physical::parallel::rows_of((cost_of(here) * read / (cost_of(each) * returned)).floor())
+    let worth = (cost_of(here) * read / (cost_of(each) * returned)).floor();
+    // Less than one member is none, where a count of rows is at least one.
+    if worth < 1.0_f64 {
+        return 0;
+    }
+    crate::physical::parallel::rows_of(worth)
 }
 
 /// The rows the pipeline of the part `plan` gives, as estimated. They are
@@ -144,7 +149,26 @@ fn scanned(plan: &Plan) -> Option<f64> {
         Plan::Counted(c) => scanned(&c.input),
         Plan::SemiJoin(s) => scanned(&s.left),
         Plan::SetOp { left, right, .. } | Plan::Append { left, right, .. } => Some(scanned(left)? + scanned(right)?),
-        _ => None,
+        Plan::Nearest(_)
+        | Plan::IndexScan { .. }
+        | Plan::Product { .. }
+        | Plan::IndexJoin { .. }
+        | Plan::MergeJoin(_)
+        | Plan::RangeJoin(_)
+        | Plan::MarkJoin(_)
+        | Plan::System { .. }
+        | Plan::Values { .. }
+        | Plan::MergeAppend { .. }
+        | Plan::Limit { .. }
+        | Plan::Recursive { .. }
+        | Plan::WorkTable { .. }
+        | Plan::Transition { .. }
+        | Plan::Unnest(_)
+        | Plan::Recognize { .. }
+        | Plan::Polymorphic(_)
+        | Plan::Parallel(_)
+        | Plan::Transfer(_)
+        | Plan::Shared(_) => None,
     }
 }
 
