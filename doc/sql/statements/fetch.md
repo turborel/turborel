@@ -165,4 +165,5 @@ X3.135-1986 §8.6, whose FETCH moves to the next row alone. A local cursor's is 
 [DECLARE CURSOR](declare-cursor.md), [OPEN](open.md),
 [CLOSE](close.md), [SELECT](select.md), [ALLOCATE CURSOR](allocate-cursor.md),
 [GET DESCRIPTOR](get-descriptor.md), [SET DESCRIPTOR](set-descriptor.md),
-[BEGIN](begin.md), [The Embedded Library](../../client/06-embedding.md)
+[BEGIN](begin.md), [The Embedded Library](../../client/06-embedding.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

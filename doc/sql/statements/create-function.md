@@ -421,4 +421,5 @@ SQL-86 and SQL-92 have no SQL-invoked routines.
 [DROP ROUTINE](drop-routine.md), [GRANT](grant.md),
 [CREATE TYPE](create-type.md), [The Information Schema](../07-information-schema.md),
 [BEGIN](begin.md), [PIPE ROW](pipe-row.md), [COPY DESCRIPTOR](copy-descriptor.md),
-[SELECT](select.md)
+[SELECT](select.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

@@ -149,4 +149,5 @@ SQL-92 and ISO/IEC 9075-2 have no SQL-server modules.
 [DROP MODULE](drop-module.md), [CREATE PROCEDURE](create-procedure.md),
 [CREATE FUNCTION](create-function.md), [GRANT](grant.md),
 [The Information Schema](../07-information-schema.md),
-[DECLARE LOCAL TEMPORARY TABLE](declare-local-temporary-table.md)
+[DECLARE LOCAL TEMPORARY TABLE](declare-local-temporary-table.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)
