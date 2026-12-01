@@ -29,3 +29,31 @@ const CUT_ORDERS: [(&str, &str); 9] = [
     (super::XML_PROPERTY_METHOD, "row"),
     (super::XML_PRIMARY_METHOD, "row"),
 ];
+
+/// \[DESIGN\] (RULES.md D1579) The order a built-in method cuts a nearest
+/// read's search in, as EXPLAIN names it, none of a method whose nearest
+/// reads stay whole (`Index::nearest_cuts`).
+#[must_use]
+pub fn nearest_cut_order(method: &str) -> Option<&'static str> {
+    NEAREST_CUT_ORDERS.iter().find(|(name, _)| *name == method).map(|&(_, order)| order)
+}
+
+/// \[DESIGN\] (RULES.md D1582) The order the index `desc` cuts a nearest
+/// read of its key's column `position` in. A hybrid index's read is its
+/// part's, the full-text part's of its text and the vector part's of its
+/// embedding, each cut as an index of the part's method is.
+#[must_use]
+pub fn nearest_cut_of(desc: &crate::catalog::IndexDesc, position: usize) -> Option<&'static str> {
+    if desc.method != crate::index::HYBRID_METHOD {
+        return nearest_cut_order(&desc.method);
+    }
+    if position == 0 {
+        nearest_cut_order(crate::index::FULLTEXT_METHOD)
+    } else {
+        nearest_cut_order(&crate::index::vector::hybrid::vector_part(desc).0)
+    }
+}
+
+/// Each built-in method that cuts its nearest reads and the order it cuts
+/// them in.
+const NEAREST_CUT_ORDERS: [(&str, &str); 1] = [(crate::index::sparse::SPARSE_METHOD, "row")];

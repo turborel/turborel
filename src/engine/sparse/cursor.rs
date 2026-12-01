@@ -53,12 +53,23 @@ pub(super) struct Cursor {
 impl Cursor {
     /// A cursor at the first posting of `dimension`, whose weights lie in
     /// `bounds`, greatest then least.
-    pub(super) fn new(tree: &Arc<BLinkTree>, dimension: u32, weight: f64, bounds: (f32, f32)) -> Result<Cursor> {
+    /// \[DESIGN\] (RULES.md D1581) It starts at the posting of the first
+    /// row at least `from`, its scan at the block of the greatest key at
+    /// most that row's, which holds it if any block does (`keys.rs`), so no
+    /// block before is read.
+    pub(super) fn new(tree: &Arc<BLinkTree>, dimension: u32, weight: f64, (bounds, from): ((f32, f32), u64)) -> Result<Cursor> {
         let (lower, upper) = keys::dimension_range(dimension);
-        let scan = scan_of(Arc::clone(tree), Bound::Included(lower.as_slice()), Bound::Excluded(upper.as_slice()), Direction::Forward);
+        let at = keys::block_key(dimension, from);
+        let before =
+            scan_of(Arc::clone(tree), Bound::Included(lower.as_slice()), Bound::Included(at.as_slice()), Direction::Backward).next();
+        let start = match before {
+            Some(entry) => entry?.0,
+            None => lower,
+        };
+        let scan = scan_of(Arc::clone(tree), Bound::Included(start.as_slice()), Bound::Excluded(upper.as_slice()), Direction::Forward);
         let bound = reach(weight, bounds.0, bounds.1).max(0.0_f64);
         let mut cursor = Cursor { weight, bound, scan, block: None, floor: None, doc: None };
-        cursor.advance(0)?;
+        cursor.advance(from)?;
         Ok(cursor)
     }
 

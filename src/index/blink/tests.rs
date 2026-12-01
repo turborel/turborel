@@ -19,7 +19,6 @@ use crate::hash::crc::{CRC32_ISCSI, Crc};
 use crate::index::{EncodedEntry, searched};
 use crate::value::Spelled;
 use crate::value::{Decimal, Value, compare};
-
 const MONEY: DataType = DataType::Exact { precision: 6, scale: 2, spelled: Spelled::Numeric };
 
 fn exact(units: i128, scale: u32) -> Value {
@@ -596,5 +595,6 @@ fn a_whole_key_finds_its_entries_and_no_others() {
     assert_eq!(lent(&key(300, 3).0, 12), Some((10..22).collect()), "no further than asked, past them");
 }
 
-// Unit tests of the probes a btree refuses (RULES.md R-TEST-1).
+// Unit tests of the probes a btree refuses and of its cuts (R-TEST-1).
+mod cut;
 mod refused;

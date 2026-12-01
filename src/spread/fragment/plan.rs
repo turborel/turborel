@@ -25,6 +25,7 @@
 //! 9 values:      rows (count u32, each: count u32, each an expr), detail
 //!                (str)
 //! 10 counted:    input, its count made anew where it is read
+//! 11 nearest:    a nearest read (nearest.rs)
 //! keys:          count u32, each left u32, right u32, nulls u8
 //! ```
 //!
@@ -32,6 +33,7 @@
 //! its slots then none. The conjunct a scan decides of each entry, as a
 //! spatial scan does (RULES.md D85), goes with it (RULES.md D1571).
 
+mod nearest;
 pub(super) mod probe;
 mod xml;
 
@@ -93,6 +95,7 @@ fn scanned<'p>(plan: &'p Plan, names: &mut Vec<&'p QualifiedName>, depth: usize)
     let deeper = deeper(depth)?;
     match plan {
         Plan::SeqScan { table, .. } | Plan::IndexScan { table, .. } => names.push(table),
+        Plan::Nearest(read) => names.push(&read.table),
         Plan::Filter { input, .. } | Plan::Project { input, .. } => scanned(input, names, deeper)?,
         Plan::Counted(c) => scanned(&c.input, names, deeper)?,
         Plan::HashJoin { left, right, .. } | Plan::OuterJoin { left, right, .. } | Plan::Append { left, right, .. } => {
@@ -104,8 +107,7 @@ fn scanned<'p>(plan: &'p Plan, names: &mut Vec<&'p QualifiedName>, depth: usize)
             scanned(&s.right, names, deeper)?;
         }
         Plan::Values { .. } => {}
-        Plan::Nearest { .. }
-        | Plan::Product { .. }
+        Plan::Product { .. }
         | Plan::IndexJoin { .. }
         | Plan::MergeJoin { .. }
         | Plan::RangeJoin { .. }
@@ -149,6 +151,9 @@ impl<'a> Writer<'a> {
         let deeper = deeper(depth)?;
         if let Plan::SeqScan { .. } | Plan::IndexScan { .. } = plan {
             return self.scan(plan);
+        }
+        if let Plan::Nearest(read) = plan {
+            return self.nearest(read);
         }
         if let Plan::Filter { cond, detail, est, of_read, input } = plan {
             self.out.put_u8(FILTER);
@@ -375,6 +380,7 @@ impl<'a> Reading<'a> {
         Ok(match r.u8()? {
             SCAN => self.scan(r)?,
             INDEX_SCAN => self.index_scan(r)?,
+            nearest::NEAREST => self.nearest(r)?,
             FILTER => {
                 let (cond, detail, est, of_read) = (self.cond(r, deeper)?, r.str()?, float(r)?, flag(r)?);
                 Plan::Filter { cond, detail, est, of_read, input: Box::new(self.plan(r, deeper)?) }

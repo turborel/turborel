@@ -9,9 +9,12 @@ use std::sync::Arc;
 use super::{Entries, Index, KeyOrder, Probe};
 use crate::storage::RowId;
 
+/// Entries as `sorted` gives them, each its row and its key as text.
+pub(crate) type Sorted = Vec<(RowId, String)>;
+
 /// The entries of `found`, each its row and its key as text, sorted, so
 /// two searches compare whatever order each gives them in.
-pub(crate) fn sorted(found: Entries) -> Vec<(RowId, String)> {
+pub(crate) fn sorted(found: Entries) -> Sorted {
     let mut out: Vec<(RowId, String)> = found.map(|entry| entry.map(|(key, row)| (row, format!("{key:?}"))).unwrap()).collect();
     out.sort();
     out
@@ -20,14 +23,14 @@ pub(crate) fn sorted(found: Entries) -> Vec<(RowId, String)> {
 /// The cuts `index` gives of `probe` into up to `most` parts, and its
 /// morsels cut there, each sorted. Asserts it cuts the probe and that
 /// the morsels together hold what its search finds, each entry once.
-pub(crate) fn covering(index: &Arc<dyn Index>, probe: &Probe, most: usize) -> (Vec<Vec<u8>>, Vec<Vec<(RowId, String)>>) {
+pub(crate) fn covering(index: &Arc<dyn Index>, probe: &Probe, most: usize) -> (Vec<Vec<u8>>, Vec<Sorted>) {
     let cuts = index.cuts(probe, most).expect("the index cuts the probe");
-    let parts: Vec<Vec<(RowId, String)>> =
+    let parts: Vec<Sorted> =
         Arc::clone(index).ranges_at(probe, &cuts).expect("the index cuts at its own cuts").into_iter().map(sorted).collect();
-    assert_eq!(parts.len(), cuts.len() + 1, "one morsel past each cut and one before the first");
-    let mut all: Vec<(RowId, String)> = parts.iter().flatten().cloned().collect();
+    assert_eq!(parts.len(), cuts.len().saturating_add(1), "one morsel past each cut and one before the first");
+    let mut all: Sorted = parts.iter().flatten().cloned().collect();
     all.sort();
-    let serial = sorted(Arc::clone(index).search(probe, KeyOrder::Ascending));
+    let serial: Sorted = sorted(Arc::clone(index).search(probe, KeyOrder::Ascending));
     assert_eq!(all, serial, "the morsels hold what the search finds, each entry once");
     (cuts, parts)
 }
@@ -38,7 +41,7 @@ pub(crate) fn covering(index: &Arc<dyn Index>, probe: &Probe, most: usize) -> (V
 /// hold an entry.
 pub(crate) fn alike(index: &Arc<dyn Index>, other: &Arc<dyn Index>, probe: &Probe, most: usize) -> usize {
     let (cuts, here) = covering(index, probe, most);
-    let there: Vec<Vec<(RowId, String)>> =
+    let there: Vec<Sorted> =
         Arc::clone(other).ranges_at(probe, &cuts).expect("the copy cuts where the index cut").into_iter().map(sorted).collect();
     assert_eq!(here, there, "each morsel the same entries on either copy");
     here.iter().filter(|part| !part.is_empty()).count()
