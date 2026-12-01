@@ -78,11 +78,11 @@ fn database() -> Database {
 fn row(k: i64, step: i64) -> String {
     let or_null = |period: i64, value: String| if k % period == 0 { "NULL".to_owned() } else { value };
     let strings = ["A", "AB", "BA", "B", "ABC", "BAB"];
-    let s = strings.get(usize::try_from(k * step % 6).unwrap()).unwrap();
-    let g = or_null(7, (k * step % 5).to_string());
-    let n = or_null(11, (k * 13 * step % 17 - 8).to_string());
-    let v = or_null(13, format!("{}.5", k * step % 9 - 3));
-    format!("({k}, {g}, {n}, {}, {v})", or_null(9, format!("'{s}'")))
+    let text = strings.get(usize::try_from(k * step % 6).unwrap()).unwrap();
+    let group = or_null(7, (k * step % 5).to_string());
+    let number = or_null(11, (k * 13 * step % 17 - 8).to_string());
+    let value = or_null(13, format!("{}.5", k * step % 9 - 3));
+    format!("({k}, {group}, {number}, {}, {value})", or_null(9, format!("'{text}'")))
 }
 
 /// The outcome of `sql` in `s`, its rows sorted.
