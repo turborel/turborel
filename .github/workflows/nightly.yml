@@ -3,10 +3,8 @@
 # has passed every check (verify.yml) is published as one pre-release
 # tagged `nightly`, made again at each build, its files at fixed
 # addresses. A pushed tag vX.Y.Z is published as the release of that
-# name, whose version every crate's Cargo.toml must give. A run started by
-# hand on a branch other than main builds the archives, kept as the run's
-# artifacts to be checked, and publishes nothing (RULES.md D1604). The
-# toolchain comes from rust-toolchain.toml (R-CM-1).
+# name, whose version every crate's Cargo.toml must give. The toolchain
+# comes from rust-toolchain.toml (R-CM-1).
 name: nightly
 
 on:
@@ -21,10 +19,9 @@ on:
 # Builds run one at a time. A build that has started always finishes, so
 # frequent merges cannot cancel each one before it publishes. Of the
 # builds waiting, only the newest is kept. A release is a group of its
-# own, so a nightly never displaces it, and so is a branch's run by hand,
-# which never displaces main's.
+# own, so a nightly never displaces it.
 concurrency:
-  group: ${{ (github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')) && github.ref_name || 'nightly' }}
+  group: ${{ github.ref_type == 'tag' && github.ref_name || 'nightly' }}
   cancel-in-progress: false
 
 # No token rights unless a job names them. The builds only read the tree,
@@ -93,10 +90,7 @@ jobs:
           path: turborel-${{ env.LABEL }}-${{ matrix.target }}.*
           retention-days: 14
 
-  # Only main and a release's tag publish, as in image.yml. A workflow_run
-  # is always of main, and a push always of a tag.
   publish:
-    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -124,11 +118,9 @@ jobs:
             fi
           fi
           gh release delete nightly --yes --cleanup-tag || true
-          # Each program's icon beside its name, at the commit built (RULES.md D1604).
-          art="https://raw.githubusercontent.com/$GH_REPO/$SHA/artwork"
           gh release create nightly builds/* --prerelease --target "$SHA" \
             --title "Nightly" \
-            --notes "A build of main at $SHA, which passed every check. It is not a release, and anything may change from one build to the next (VERSIONING.md). Each archive holds <img src=\"$art/turboreld-icon.svg\" alt=\"\" height=\"16\"> turboreld, the server, and <img src=\"$art/turborel-icon.svg\" alt=\"\" height=\"16\"> turborel, the client."
+            --notes "A build of main at $SHA, which passed every check. It is not a release, and anything may change from one build to the next (VERSIONING.md). Each archive holds turboreld, the server, and turborel, the client."
       - name: Publish the release
         if: github.ref_type == 'tag'
         env:
@@ -136,8 +128,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          # Each program's icon beside its name, at the release's tag (RULES.md D1604).
-          art="https://raw.githubusercontent.com/$GH_REPO/$TAG/artwork"
           gh release create "$TAG" builds/* --verify-tag --latest \
             --title "Turborel ${TAG#v}" \
-            --notes "Turborel ${TAG#v}. Each archive holds <img src=\"$art/turboreld-icon.svg\" alt=\"\" height=\"16\"> turboreld, the server, and <img src=\"$art/turborel-icon.svg\" alt=\"\" height=\"16\"> turborel, the client. The image is ghcr.io/turborel/turborel:${TAG#v}."
+            --notes "Turborel ${TAG#v}. Each archive holds turboreld, the server, and turborel, the client. The image is ghcr.io/turborel/turborel:${TAG#v}."
