@@ -492,6 +492,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D746	736b5d3aa68a2e6a	
 10-runtime	decision	D765	047a7c07ecff1be7	
 10-runtime	decision	D972	9abeb448cc6d092e	
+10-runtime	decision	D1514	bef1799c1589e00c	
 10-runtime	item	src/clock.rs#Clock	1ee6edb3df401361	
 10-runtime	item	src/diagnostics.rs#Diagnostics	7d40cec688cf776e	
 10-runtime	item	src/memory.rs#MemoryBudget	2263695ec9ab09a3	
