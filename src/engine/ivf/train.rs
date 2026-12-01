@@ -50,8 +50,9 @@ struct Carry {
 enum Source<'a> {
     /// The live entries of an index's lists.
     Lists(&'a Shape),
-    /// Vectors, `dims` each, their rows and the list of each.
-    Flat(&'a [f32], &'a [u64], &'a [usize]),
+    /// Vectors, `dims` each, their rows, and the list of each with its
+    /// code, if the index keeps codes.
+    Flat(&'a [f32], &'a [u64], &'a [(usize, Vec<u8>)]),
 }
 
 impl Inner {
@@ -213,8 +214,17 @@ impl Ivf {
         let mut page = Vec::new();
         match source {
             Source::Flat(flat, rows, placed) => {
-                for ((vector, row), at) in flat.chunks_exact(inner.dims).zip(rows.iter()).zip(placed.iter()) {
-                    state.shape.payload(vector, (&mut c.payload, &mut c.stored));
+                for ((vector, row), (at, code)) in flat.chunks_exact(inner.dims).zip(rows.iter()).zip(placed.iter()) {
+                    if state.shape.codec.is_some() {
+                        // Encoded as it was placed, on the fill's workers.
+                        c.payload.clear();
+                        c.payload.extend_from_slice(code);
+                        decoded(&state.shape, code, &mut c.v);
+                        c.stored.clear();
+                        c.stored.extend_from_slice(&c.v);
+                    } else {
+                        state.shape.payload(vector, (&mut c.payload, &mut c.stored));
+                    }
                     self.add_to(state, (*row, 1, vector_hash(vector)), (&c.payload, &c.stored, *at), &mut c.buf)?;
                 }
             }
@@ -334,7 +344,7 @@ impl Ivf {
         let picked = Arc::new(sample(&flat, inner.dims, inner.seed));
         let lists = target.min(rows.len().checked_div(TRAIN_PER_LIST).unwrap_or(1)).max(1);
         let centroids = kmeans::train(&inner.metric, &picked, (inner.dims, lists), inner.seed, spread)?;
-        let codec = inner.quantizer.as_ref().map(|q| q.train(&picked, inner.dims, inner.seed)).transpose()?;
+        let codec = inner.quantizer.as_ref().map(|q| q.train_spread(&picked, inner.dims, inner.seed, spread)).transpose()?;
         drop(picked);
         let flat = Arc::new(flat);
         let placed = placed(&inner.metric, (&centroids, codec.as_ref()), (&flat, inner.dims), spread)?;
@@ -355,7 +365,8 @@ impl Ivf {
 
 /// The list of each vector of `flat`, `dims` each, among `centroids`, as
 /// `Shape::payload` then `Shape::assign` choose it, coded by `codec` if
-/// given. The vectors are measured on `spread`'s threads.
+/// given, with its code (empty if none). The vectors are measured and
+/// encoded on `spread`'s threads.
 ///
 /// # Errors
 ///
@@ -365,17 +376,17 @@ fn placed(
     (centroids, codec): (&[f32], Option<&Arc<dyn Codec>>),
     (flat, dims): (&Arc<Vec<f32>>, usize),
     spread: &dyn Spread,
-) -> Result<Vec<usize>> {
+) -> Result<Vec<(usize, Vec<u8>)>> {
     let lists = centroids.len().checked_div(dims).unwrap_or(0);
     let (m, c, codec) = (metric.clone(), centroids.to_vec(), codec.cloned());
-    kmeans::per_point(spread, (flat, dims), lists, move |v| match &codec {
-        None => kmeans::nearest(&m, &c, dims, v).0,
+    crate::engine::spread::per_point(spread, (flat, dims), lists, move |v| match &codec {
+        None => (kmeans::nearest(&m, &c, dims, v).0, Vec::new()),
         Some(codec) => {
             let mut payload = vec![0_u8; codec.code_bytes()];
             codec.encode(v, &mut payload);
             let mut stored = vec![0.0_f32; v.len()];
             codec.decode(&payload, &mut stored);
-            kmeans::nearest(&m, &c, dims, &stored).0
+            (kmeans::nearest(&m, &c, dims, &stored).0, payload)
         }
     })
 }

@@ -230,6 +230,14 @@ fn diskann_rerank_gives_the_whole_list_or_the_rows_asked() {
     let q = query("COSINE", 3, None);
     let on = found(&index, &q, None).unwrap().unwrap();
     assert!(on.len() > K, "the list of 64: {}", on.len());
+    let (table, off) = described("diskann", &[("DISKANN.RERANK", "OFF")]);
+    index.reconfigure((&table, &off));
+    assert_eq!(found(&index, &q, None).unwrap().unwrap().len(), K);
+}
+
+/// A table T and an index T_V of `method` on its column 0, of the
+/// options `options`.
+fn described(method: &str, options: &[(&str, &str)]) -> (crate::catalog::TableDesc, crate::catalog::IndexDesc) {
     let name = crate::catalog::QualifiedName { auth: "A".into(), ident: "T".into() };
     let table = crate::catalog::TableDesc {
         periods: Vec::new(),
@@ -242,19 +250,18 @@ fn diskann_rerank_gives_the_whole_list_or_the_rows_asked() {
         generation: 0,
         temporary: None,
     };
-    let off = crate::catalog::IndexDesc {
+    let index = crate::catalog::IndexDesc {
         name: "T_V".into(),
         table: name,
         columns: vec![0],
-        method: "diskann".into(),
+        method: method.into(),
         unique: false,
-        options: vec![("DISKANN.RERANK".into(), Value::Char("OFF".into()))],
+        options: options.iter().map(|(k, v)| ((*k).into(), Value::Char((*v).into()))).collect(),
         collations: Vec::new(),
         nulls: false,
         expressions: Vec::new(),
     };
-    index.reconfigure((&table, &off));
-    assert_eq!(found(&index, &q, None).unwrap().unwrap().len(), K);
+    (table, index)
 }
 
 /// COSINE of `a` and `b` summed by three separate folds, the reference the
@@ -353,6 +360,23 @@ fn an_ivf_whole_load_runs_on_a_fills_workers() {
     assert!(index.spread_load(LoadKind::BesideWriters).is_none());
     assert!(index.concurrent_load(LoadKind::BesideWriters).is_some());
     assert!(index.concurrent_load(LoadKind::Whole).is_none());
+}
+
+/// Verifies: [DESIGN] RULES.md D1569, D1565. An HNSW index that keeps
+/// codes trains its quantizer on every entry of a whole load before it
+/// links any, so that load runs its pieces on a fill's workers. Without a
+/// quantizer its whole load is inserts at once, and beside writers it is
+/// so either way.
+#[test]
+fn a_quantized_hnsw_whole_load_runs_on_a_fills_workers() {
+    let (table, desc) = described("hnsw", &[("HNSW.QUANTIZER", "SQ8")]);
+    let quantized: Arc<dyn Index> = Arc::from(HnswMethod::in_memory().create_on(&[column()], (&table, &desc)).unwrap());
+    assert!(quantized.spread_load(LoadKind::Whole).is_some());
+    assert!(quantized.concurrent_load(LoadKind::Whole).is_none());
+    assert!(quantized.concurrent_load(LoadKind::BesideWriters).is_some());
+    let plain: Arc<dyn Index> = Arc::from(HnswMethod::in_memory().create(&[column()]).unwrap());
+    assert!(plain.spread_load(LoadKind::Whole).is_none());
+    assert!(plain.concurrent_load(LoadKind::Whole).is_some());
 }
 
 /// Adds `n` entries of rows from 0, then a null, to an empty index of

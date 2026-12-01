@@ -161,9 +161,13 @@ impl Engine for HnswEngine {
         self.hnsw.rows(vector)
     }
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
-        // Its load is cut into no pieces yet (RULES.md D1569).
-        let _ = spread;
-        self.hnsw.load(entries)
+        self.hnsw.load_on(entries, spread)
+    }
+    // [DESIGN] (RULES.md D1569) A whole load that trains a quantizer takes
+    // every vector before it links any. It trains in pieces on the fill's
+    // workers and then links its pieces beside one another.
+    fn spreads(&self, kind: LoadKind) -> bool {
+        kind == LoadKind::Whole && self.hnsw.has_quantizer()
     }
     // [DESIGN] (RULES.md D1565) Its inserts search and choose with no lock
     // held and publish under the graph's (`engine/hnsw/log.rs`), so they
