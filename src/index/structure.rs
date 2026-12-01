@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use super::{
-    Encoded, Entries, Envelopes, IndexSizes, Key, KeyOrder, KeyProbe, KeyProjection, NearestQuery, NeighbourEntries, Probe, RowFilter,
-    RowIds, xml,
+    ConcurrentLoad, Encoded, Entries, Envelopes, IndexSizes, Key, KeyOrder, KeyProbe, KeyProjection, LoadKind, NearestQuery,
+    NeighbourEntries, PreparedLoad, Probe, RowFilter, RowIds, SortedLoad, SpreadLoad, xml,
 };
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::error::Result;
@@ -241,6 +241,38 @@ pub trait Index: Send + Sync {
         }
         Ok(())
     }
+    /// \[DESIGN\] (RULES.md D1521) Its load of `kind` cut at its sort, if
+    /// it is loaded so, which a parallel fill makes and sorts the records
+    /// of on many threads (`db/fill.rs`). By default, none, and the fill
+    /// hands `load` or `load_beside_writers` the entries in the order one
+    /// thread reads them.
+    fn sorted_load(&self, kind: LoadKind) -> Option<&dyn SortedLoad> {
+        let _ = kind;
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1528) Its add split into the work that reads
+    /// and the work that writes, if its load of `kind` adds each entry as a
+    /// writer adds one, which a parallel fill does the first part of on
+    /// many threads (`db/fill.rs`). By default, none.
+    fn prepared_load(&self, kind: LoadKind) -> Option<&dyn PreparedLoad> {
+        let _ = kind;
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1565) Its load of `kind` as adds that may run
+    /// at once, if its structure takes them so, which a parallel fill runs
+    /// on many threads (`db/fill.rs`). By default, none.
+    fn concurrent_load(&self, kind: LoadKind) -> Option<&dyn ConcurrentLoad> {
+        let _ = kind;
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1569) Its load of `kind` with a fill's workers
+    /// to run its passes on, if it takes every entry before it writes any,
+    /// which a parallel fill hands the entries in order (`db/fill.rs`). By
+    /// default, none.
+    fn spread_load(&self, kind: LoadKind) -> Option<&dyn SpreadLoad> {
+        let _ = kind;
+        None
+    }
     /// Takes back one entry of `row` under `key`, if there is one.
     ///
     /// # Errors
@@ -254,6 +286,18 @@ pub trait Index: Send + Sync {
     ///
     /// Its storage fails.
     fn rows(&self, key: &Key) -> Result<Vec<RowId>>;
+    /// \[DESIGN\] Whether `row` has an entry under `key`. Recovery asks it
+    /// of each row it touched as it mends an index, so a method whose
+    /// entries are kept in key order, then row id, answers by one look up
+    /// of the entry, and the mending costs as much however many rows share
+    /// the key (RULES.md D1497). By default, whether `rows` gives it.
+    ///
+    /// # Errors
+    ///
+    /// As `rows`.
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        Ok(self.rows(key)?.contains(&row))
+    }
     /// \[DESIGN\] The rows with an entry under this key, each once, read as
     /// they are taken. A referential search reads them
     /// (`db/integrity/references.rs`), and may stop at the first. It holds
@@ -308,6 +352,15 @@ pub trait Index: Send + Sync {
     /// index (`self: Arc<Self>`), so what it gives may outlive the call that asked, as a cursor's rows do. An error of its storage is an
     /// entry.
     fn search(self: Arc<Self>, probe: &Probe, order: KeyOrder) -> Entries;
+    /// \[DESIGN\] Everything it holds, for a test to compare (RULES.md D1529). By default, the entries of its search of every entry.
+    ///
+    /// # Errors
+    ///
+    /// Its storage's.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(self: Arc<Self>) -> Result<super::Contents> {
+        super::contents::of_entries(self.search(&Probe::All, KeyOrder::Ascending))
+    }
     /// \[DESIGN\] As `search`, told whether the entries' rows are read, so a
     /// method groups them for their reads only then (RULES.md D85). By default, `search`.
     fn search_for(self: Arc<Self>, probe: &Probe, order: KeyOrder, _reading: bool) -> Entries {

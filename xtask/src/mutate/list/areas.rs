@@ -34,6 +34,7 @@ mod debugger_api;
 mod declared_types;
 mod keyed_loads;
 mod lane_runs;
+mod open_time;
 mod write_costs;
 // The decode kernels' mutations, beside the areas as `list.rs` holds no
 // more modules.
@@ -89,6 +90,7 @@ mod outer_steps;
 mod own_copies;
 mod pair_top;
 mod parallel;
+mod parallel_builds;
 mod parameter_defaults;
 mod placed_rows;
 mod planning_statistics;
@@ -418,6 +420,8 @@ fn grouping() -> [&'static [Mutation]; 22] {
         &release_fixes::RELEASE_FIXES,
         &fragments::FRAGMENTS,
         &spread_parts::SPREAD_PARTS,
+        &open_time::OPEN_TIME,
+        &parallel_builds::PARALLEL_BUILDS,
         &super::counters::COUNTERS,
         &exact_waits::EXACT_WAITS,
         &served_databases::SERVED_DATABASES,

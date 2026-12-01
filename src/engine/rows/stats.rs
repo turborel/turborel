@@ -338,7 +338,7 @@ impl RowTable {
         // the groups alike.
         let chunks = sampling.then(|| self.sampled_chunks(rows));
         // Its groups as they are before the tree is read, held to the end.
-        let directory = self.frozen.directory()?;
+        let directory = self.groups()?;
         let runs = runs_of(chunks.as_deref());
         for (low, high) in &runs {
             for entry in self.tree.scan(low.as_ref().map(Vec::as_slice), high.as_ref().map(Vec::as_slice), Direction::Forward) {

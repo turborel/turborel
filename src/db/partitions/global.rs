@@ -6,7 +6,8 @@
 //! the partitioned table, whose storage holds no row. So its structure is
 //! kept, checkpointed and reopened as any index. Its entries are written
 //! with each partition's rows (`txn/write.rs`), recovered with them
-//! (`db/recovery.rs`) and read back through `Dispatched`.
+//! (`db/recovery.rs`) and read back through `Dispatched`. A fill of it
+//! reads each partition's versions as parts of its own (`db/fill/parts.rs`).
 
 use std::sync::Arc;
 
@@ -15,8 +16,8 @@ use super::super::{State, api};
 use crate::catalog::{Catalog, IndexDesc, IndexTemplate, QualifiedName, global_index_name, is_global_index};
 use crate::error::{Code, Result, SqlError};
 use crate::index::Index;
-use crate::storage::{RowId, Rows};
-use crate::txn::{Timestamp, Txn};
+use crate::storage::RowId;
+use crate::txn::{Concurrency, Timestamp, Txn};
 
 /// \[DESIGN\] The bits of a packed row id that are the row's id in its
 /// partition. The bits above them are the partition's id.
@@ -148,8 +149,8 @@ impl State {
             let (structure, reopened) = self.derived_structure(&ix, &desc)?;
             if !reopened {
                 match tx {
-                    Some(tx) => self.fill_seen(&*structure, &ix, tx)?,
-                    None => self.load_index(&*structure, &ix, Timestamp::MAX)?,
+                    Some(tx) => self.fill_seen(&structure, &ix, tx)?,
+                    None => self.load_index(&structure, &ix, Timestamp::MAX)?,
                 }
             }
             structure
@@ -160,48 +161,46 @@ impl State {
         Ok(())
     }
 
-    /// Fills `structure`, new, of the global index `ix`, with an entry of
-    /// each row of each partition of the state's tree that `tx` sees. These
-    /// are the rows every snapshot sees once it commits, because it holds
-    /// the partitioned table's exclusive lock. A UNIQUE constraint's index
-    /// is filled the same way (`State::unique_index`).
+    /// Fills `structure`, new, of the global index `ix`, as `tx` adds it.
+    /// Of partitions whose engines keep versions, with every committed
+    /// version a reader may still see, read by morsels of each partition
+    /// on the database's workers (`db/fill.rs`), and with each row `tx`
+    /// itself changed as it left it, as a UNIQUE constraint's index is
+    /// filled (`State::fill_for`). Else with the rows of each partition
+    /// that `tx` sees, which are those every snapshot sees once it commits,
+    /// because it holds the partitioned table's exclusive lock.
     ///
     /// # Errors
     ///
     /// As reading the rows and filling the index.
-    fn fill_seen(&self, structure: &dyn Index, ix: &IndexDesc, tx: &Txn) -> Result<()> {
+    fn fill_seen(&self, structure: &Arc<dyn Index>, ix: &IndexDesc, tx: &Txn) -> Result<()> {
         let p = self.catalog.partitioning();
+        let mut leaves = Vec::new();
         for leaf in p.leaves(&ix.table) {
             let Some(partition) = p.of(&leaf).filter(|_| !p.is_partitioned(&leaf)).map(|o| o.id) else { continue };
             self.read_lock(tx, &leaf)?;
+            let storage = Arc::clone(self.storage_of(&leaf)?);
+            leaves.push((leaf, partition, storage));
+        }
+        let versions = leaves.iter().all(|(_, _, s)| matches!(s.capabilities().concurrency, Concurrency::Engine { .. }));
+        if versions {
+            self.fill_index(structure, ix, Timestamp::MAX)?;
+        }
+        for (leaf, partition, storage) in leaves.into_iter().filter(|(leaf, ..)| !versions || tx.written_tables().contains(leaf)) {
             let width = self.catalog.table(&leaf).map_or(0, |d| d.columns.len());
             let all: Vec<usize> = (0..width).collect();
-            for read in Arc::clone(self.storage_of(&leaf)?).scan(tx.id, &all) {
+            for read in Arc::clone(&storage).scan(tx.id, &all) {
                 let (id, row) = read?;
+                // A committed version, filled above, unless `tx` changed it.
+                if versions && storage.newest(tx.id, id)?.stamp != 0 {
+                    continue;
+                }
                 if let Some(key) = ix.entry_of(&row) {
                     structure.insert(key, packed(partition, id)?)?;
                 }
             }
         }
         Ok(())
-    }
-
-    /// The versions readers may still see of the rows of each partition
-    /// under the global index `ix`'s table, as of `as_of`, each named by
-    /// its packed row id. They fill the index.
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -910 if a partition has no storage.
-    pub(in crate::db) fn global_versions(&self, ix: &IndexDesc, as_of: Timestamp) -> Result<Rows> {
-        let p = self.catalog.partitioning();
-        let mut each: Vec<Rows> = Vec::new();
-        for leaf in p.leaves(&ix.table) {
-            let Some(id) = p.of(&leaf).filter(|_| !p.is_partitioned(&leaf)).map(|o| o.id) else { continue };
-            let versions = Arc::clone(self.storage_of(&leaf)?).versions(self.tx.horizon(), as_of, &ix.reads());
-            each.push(Box::new(versions.map(move |read| read.and_then(|(row, values)| Ok((packed(id, row)?, values))))));
-        }
-        Ok(Box::new(each.into_iter().flatten()))
     }
 
     /// Adds the entries of the rows of `table`'s partitions, or its own if

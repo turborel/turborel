@@ -16,8 +16,8 @@
 //! memory reserved of the budget. If it or the engine's search memory
 //! cannot be had, the search declines and the executor reads the table.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::{Arc, Mutex};
 
 use super::ask::Ask;
 use super::column::{Column, entry_key, projection, refused};
@@ -26,11 +26,16 @@ use super::place::Measured;
 use crate::bytes::{Put, Reader};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::pager::PageId;
+use crate::engine::spread::{Alone, Spread};
 use crate::error::{Code, Result, SqlError};
-use crate::index::{Entries, Index, IndexSizes, Key, KeyOrder, KeyProjection, NearestQuery, NeighbourEntries, Probe, RowFilter};
+use crate::index::{
+    ConcurrentLoad, Entries, Index, IndexSizes, Key, KeyOrder, KeyProjection, LoadKind, NearestQuery, NeighbourEntries, Probe, RowFilter,
+    SpreadLoad,
+};
 use crate::memory::MemoryBudget;
 use crate::spill::{Area, WorkAreas};
 use crate::storage::RowId;
+use crate::sync::lock;
 use crate::value::Value;
 use crate::vector::metric::{EUCLIDEAN_SQUARED, L2_SQUARED, VectorMetric, spot_check};
 
@@ -58,10 +63,38 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     fn remove(&self, vector: &[f32], row: u64) -> Result<()>;
     /// The rows with an entry under `vector`, each once.
     fn rows(&self, vector: &[f32]) -> Result<Vec<u64>>;
-    /// Builds it, empty, of `entries` (`Index::load`).
-    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()>;
+    /// Builds it, empty, of `entries` (`Index::load`), the pieces of its
+    /// passes run by `spread` (RULES.md D1569). An engine that cuts its
+    /// load into no pieces runs it on the calling thread.
+    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()>;
+    /// \[DESIGN\] (RULES.md D1569) Whether its load of `kind` runs pieces on
+    /// a fill's workers. By default not.
+    fn spreads(&self, kind: LoadKind) -> bool {
+        let _ = kind;
+        false
+    }
+    /// \[DESIGN\] (RULES.md D1565) Whether its load of `kind` may be its
+    /// inserts run at once, each beside others (`insert`). By default not.
+    fn concurrent(&self, kind: LoadKind) -> bool {
+        let _ = kind;
+        false
+    }
+    /// Ends a load of `kind` made of inserts at once, as its own load of
+    /// that kind ends.
+    ///
+    /// # Errors
+    ///
+    /// Its storage's.
+    fn loaded(&self, kind: LoadKind) -> Result<()> {
+        let _ = kind;
+        Ok(())
+    }
     /// The row of every entry, once each, read as taken.
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send>;
+    /// Each row and the vector it holds, and each invariant of its
+    /// structure found broken (RULES.md D1529).
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(&self) -> Result<crate::index::Contents>;
     /// The candidates of `ask` near `query`, (distance, row), nearest
     /// first, of the rows `filter` admits, if given.
     fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>>;
@@ -127,6 +160,9 @@ pub(crate) struct VectorIndex<E: Engine> {
     /// place by ALTER INDEX.
     accuracy: AtomicU8,
     projection: Arc<dyn KeyProjection>,
+    /// The vectors a load of inserts at once keeps to spot-check its
+    /// metric on, as they come (`ConcurrentLoad`).
+    sample: Mutex<Vec<Value>>,
 }
 
 impl<E: Engine> VectorIndex<E> {
@@ -144,6 +180,7 @@ impl<E: Engine> VectorIndex<E> {
             normalized: shared.normalized,
             accuracy: AtomicU8::new(shared.accuracy.unwrap_or(0)),
             projection: projection(),
+            sample: Mutex::new(Vec::new()),
         }
     }
 
@@ -282,24 +319,8 @@ impl<E: Engine> Index for VectorIndex<E> {
         Ok(false)
     }
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, _work: (&WorkAreas, Area)) -> Result<()> {
-        let mut sample: Vec<Value> = Vec::new();
-        {
-            let mut vectors = entries.filter_map(|entry| {
-                let read = entry.and_then(|(key, row)| {
-                    kept(&key, &mut sample);
-                    Ok((self.floats(&key)?, row))
-                });
-                match read {
-                    Ok((Some(v), row)) => Some(Ok((v, row))),
-                    Ok((None, _)) => None,
-                    Err(error) => Some(Err(error)),
-                }
-            });
-            self.engine().load(&mut vectors)?;
-        }
-        self.spot_checked(&sample)
-    }
-    // A CREATE INDEX build's: inserted one by one, as by default, and its
+        self.whole(entries, &Alone)
+    } // A CREATE INDEX build's: inserted one by one, as by default, and its
     // metric spot-checked as at a load (R8.3).
     fn load_beside_writers(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, _work: (&WorkAreas, Area)) -> Result<()> {
         let mut sample: Vec<Value> = Vec::new();
@@ -310,12 +331,22 @@ impl<E: Engine> Index for VectorIndex<E> {
         }
         self.spot_checked(&sample)
     }
+    fn concurrent_load(&self, kind: LoadKind) -> Option<&dyn ConcurrentLoad> {
+        let load: &dyn ConcurrentLoad = self;
+        self.engine().concurrent(kind).then_some(load)
+    }
+    fn spread_load(&self, kind: LoadKind) -> Option<&dyn SpreadLoad> {
+        let load: &dyn SpreadLoad = self;
+        self.engine().spreads(kind).then_some(load)
+    }
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         match self.floats(key)? {
             Some(v) => self.engine().remove(&v, row),
             None => Ok(()),
         }
     }
+    /// `holds` is left to its default, as an engine finds a vector's rows
+    /// by the vector's hash alone, which reads no other vector's entries.
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         match self.floats(key)? {
             Some(v) => self.engine().rows(&v),
@@ -345,6 +376,11 @@ impl<E: Engine> Index for VectorIndex<E> {
     }
     fn maintain(&self) -> Result<bool> {
         self.engine().maintain()
+    }
+    // Each row and vector its engine holds, and the invariants it finds broken.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(self: Arc<Self>) -> Result<crate::index::Contents> {
+        self.engine().contents()
     }
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         match probe {
@@ -385,6 +421,65 @@ impl<E: Engine> Index for VectorIndex<E> {
         let group = E::METHOD.to_ascii_uppercase();
         self.accuracy.store(shared_of(on.1, &group, E::LIST_OPTION).accuracy.unwrap_or(0), Ordering::Relaxed);
         self.engine().retune(on.1);
+    }
+}
+
+/// \[DESIGN\] (RULES.md D1565) A load of its engine's inserts at once,
+/// each entry inserted as `load_beside_writers` inserts it, its metric
+/// spot-checked on the first vectors to come.
+impl<E: Engine> ConcurrentLoad for VectorIndex<E> {
+    fn add(&self, (key, row): (Key, RowId)) -> Result<()> {
+        kept(&key, &mut *lock(&self.sample)?);
+        self.insert(key, row)
+    }
+    fn finish(&self, kind: LoadKind) -> Result<()> {
+        self.engine().loaded(kind)?;
+        let sample = std::mem::take(&mut *lock(&self.sample)?);
+        self.spot_checked(&sample)
+    }
+}
+
+/// \[DESIGN\] (RULES.md D1569) A whole load whose engine's passes run on a
+/// fill's workers, the entries taken as `Index::load` takes them.
+impl<E: Engine> SpreadLoad for VectorIndex<E> {
+    fn load_spread(
+        &self,
+        kind: LoadKind,
+        entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>,
+        work: (&WorkAreas, Area),
+        spread: &dyn Spread,
+    ) -> Result<()> {
+        match kind {
+            LoadKind::Whole => self.whole(entries, spread),
+            LoadKind::BesideWriters => self.load_beside_writers(entries, work),
+        }
+    }
+}
+
+impl<E: Engine> VectorIndex<E> {
+    /// Builds it, empty, of `entries`, the vector of each kept to spot-check
+    /// its metric on (R8.3), its engine's pieces run by `spread`.
+    ///
+    /// # Errors
+    ///
+    /// The entries', the engine's load's and the spot check's.
+    fn whole(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, spread: &dyn Spread) -> Result<()> {
+        let mut sample: Vec<Value> = Vec::new();
+        {
+            let mut vectors = entries.filter_map(|entry| {
+                let read = entry.and_then(|(key, row)| {
+                    kept(&key, &mut sample);
+                    Ok((self.floats(&key)?, row))
+                });
+                match read {
+                    Ok((Some(v), row)) => Some(Ok((v, row))),
+                    Ok((None, _)) => None,
+                    Err(error) => Some(Err(error)),
+                }
+            });
+            self.engine().load(&mut vectors, spread)?;
+        }
+        self.spot_checked(&sample)
     }
 }
 

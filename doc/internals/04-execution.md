@@ -213,6 +213,12 @@ from several threads would need undo, locks, constraint checks and
 triggers to take one statement's work from many threads, for a gain only
 on bulk changes.
 
+An index's build reads its table by morsels on the same pool, its
+workers making the entries and, for most methods, writing them too
+(D1520, D1565 to D1567, D1569, 6.12). A load that takes every entry before it
+writes any runs the pieces of its passes on the pool, cut by its data
+alone, so it builds the same index at any degree (D1569).
+
 On a member of a replica group a part may spread past its own node,
 some of its morsels read on other members at the statement's snapshot,
 their rows taken here as a morsel's own, so whoever reads the pipeline
@@ -317,8 +323,8 @@ run to be shown pays for counting and a plan run to be used does not
   D79, D104, D145, D152, D290 to D299, D350 to D352, D354, D355,
   D360 to D362, D364, D369, D376, D378, D379, D389, D460, D570, D600,
   D620, D621, D665, D683, D699, D752, D841, D1072, D1181, D1241, D1246,
-  D1267, D1294 and D1486, and the rules R-CF-6, R-ERR-1, R-SAFE-1 and
-  R-TEST-10.
+  D1267, D1294, D1486, D1520, D1565 and D1569, and the rules R-CF-6,
+  R-ERR-1, R-SAFE-1 and R-TEST-10.
 - The contracts `TableStorage`, `Spill` and `Kernels`.
 - The modules `src/exec`, `src/spill`, `src/kernels`, `src/threads`,
   `src/storage` and `simd/`.

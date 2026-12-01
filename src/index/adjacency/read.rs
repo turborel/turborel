@@ -221,6 +221,19 @@ pub fn rows_of<T: Deref<Target = BLinkTree> + Send>(
     }))
 }
 
+/// Whether `row` has an entry of `tree` under `key`, of `layout`, as
+/// `rows_of` would give it, by one look up of the entry, kept by its ends,
+/// then row id (`Index::holds`).
+///
+/// # Errors
+///
+/// As reading it.
+pub fn holds(tree: &BLinkTree, layout: &Layout, key: &Key, row: RowId) -> Result<bool> {
+    let parts = super::keys::Encoded::of(key, layout)?;
+    let direction = layout.kept.directions().first().copied().unwrap_or(Direction::Out);
+    Ok(tree.get(&super::keys::entry_key(direction, parts.ends(direction), row, &parts.included))?.is_some())
+}
+
 impl AdjacencyIndex {
     /// `estimate`. It is a vertex's degree for an equality of its source,
     /// and otherwise the entries counted, up to `MOST_COUNTED`.

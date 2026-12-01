@@ -3,7 +3,6 @@
 //! back or freed as recovery from that checkpoint ends. The objects of
 //! large objects are kept as the log has them.
 
-use super::changes::RowChange;
 use super::{Definitions, Replaying, take_back};
 use crate::catalog::{IndexDesc, QualifiedName};
 use crate::db::Database;
@@ -12,7 +11,7 @@ use crate::index::Key;
 use crate::log::Lsn;
 use crate::log::record::Change;
 use crate::storage::RowId;
-use crate::txn::{NO_TRANSACTION, Persistence, TxId};
+use crate::txn::{Persistence, TxId};
 
 impl Database {
     /// Replays `kept`, logged at `lsn` by `tx`, now. An object of a large
@@ -110,17 +109,7 @@ impl Database {
         let st = self.snapshot()?;
         let (Some(ix), Ok(index)) = (st.catalog.index(name), st.index_of(name)) else { return Ok(()) };
         take_back(&**index, key, row)?;
-        let change = RowChange {
-            lsn: Lsn(0),
-            tx: NO_TRANSACTION,
-            table: ix.table.clone(),
-            generation: 0,
-            row,
-            before: None,
-            after: None,
-            group: None,
-        };
-        st.restore_entry(&change, &|d: &IndexDesc| d.name == name)
+        st.restore_entry((&ix.table, row), &|d: &IndexDesc| d.name == name)
     }
 
     /// Takes back one entry of `row` under `key` in index `name`, if it is
@@ -131,7 +120,7 @@ impl Database {
     fn take_back_stale(&self, name: &str, row: RowId, key: &Key) -> Result<()> {
         let st = self.snapshot()?;
         let Ok(index) = st.index_of(name) else { return Ok(()) };
-        if index.rows(key)?.contains(&row) {
+        if index.holds(key, row)? {
             index.remove(key, row)?;
         }
         Ok(())

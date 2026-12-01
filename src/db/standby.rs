@@ -61,7 +61,7 @@ use std::sync::Arc;
 use self::merge::{Merged, Stream};
 pub(in crate::db) use self::reopen::Opening;
 use super::export::StateSource;
-use super::recovery::Definitions;
+use super::recovery::{Definitions, RecoveryReport};
 use super::{Database, State, api};
 use crate::diagnostics::Event;
 use crate::error::{Result, SqlError};
@@ -394,7 +394,7 @@ impl Database {
         // Counted toward its next checkpoint, as the changes it would log.
         let changes = u64::try_from(touched.len()).unwrap_or(u64::MAX);
         self.snapshot()?.tx.logged.fetch_add(changes, std::sync::atomic::Ordering::Relaxed);
-        self.change(|st: &mut State| st.mend_followed(&mut touched))?;
+        self.change(|st: &mut State| st.mend_indexes(&mut touched, |_| true, &mut RecoveryReport::default()).map(drop))?;
         self.snapshot()?.tx.settle_covered(last);
         // [DESIGN] The pass is asked for, for the garbage the replay left
         // (`State::note_replayed`, RULES.md D920).

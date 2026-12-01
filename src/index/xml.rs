@@ -281,6 +281,10 @@ impl Index for XmlIndex {
         self.rows_of(value_of(key)?)
     }
 
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        self.holds_of(value_of(key)?, row)
+    }
+
     /// Not known, because no comparison probes it.
     fn estimate(&self, _probe: &Probe) -> Option<usize> {
         None
@@ -290,6 +294,11 @@ impl Index for XmlIndex {
     /// null, as an index of keys derived holds no value to give. Of
     /// lookups, `Probe::Xml`, each row they give, once, its key null. No
     /// other probe is answered, as no comparison probes it.
+    // Every record of its tree.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(self: Arc<Self>) -> Result<super::Contents> {
+        super::contents::of_tree(&self.tree)
+    }
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         if let Probe::Xml(asked) = probe {
             return Box::new(self.probe_rows(asked).map(|row| Ok((Key(vec![Value::Null]), row?))));

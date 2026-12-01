@@ -68,6 +68,13 @@ fn checkpoint_taken(json: &mut Json, taken: u64, took: &CheckpointTook) {
     json.number("pages", took.pages);
 }
 
+/// A fill of an index's fields, the index and what the fill took
+/// (RULES.md D1526).
+fn index_built(json: &mut Json, index: &str, took: &[(&str, u64)]) {
+    counts(json, "index_built", took);
+    json.text("index", index);
+}
+
 /// `event`'s kind and fields, written to `json`.
 fn fields(json: &mut Json, event: &Event) {
     match event {
@@ -98,6 +105,9 @@ fn fields(json: &mut Json, event: &Event) {
         Event::CheckpointOverdue { changes, cause } => overdue(json, *changes, cause),
         Event::FormatsSettled { encodings, checksum_key } => {
             json.texts(&[("event", "formats_settled"), ("encodings", encodings), ("checksum_key", checksum_key)]);
+        }
+        Event::IndexBuilt { index, workers, parts, entries } => {
+            index_built(json, index, &[("workers", *workers), ("parts", *parts), ("entries", *entries)]);
         }
         Event::Replica { change } => replica(json, change),
         Event::Listening { addresses } => listening(json, addresses),
@@ -291,6 +301,20 @@ fn opened(json: &mut Json, how: &Opened) {
             json.number("redone", report.redone);
             json.number("undone", report.undone);
             json.number("cut", report.cut);
+            // How long each phase took (RULES.md D1497).
+            let phases = &report.phases;
+            for (name, took) in [
+                ("catalog_micros", phases.catalog),
+                ("replay_micros", phases.replay),
+                ("decode_micros", phases.decode),
+                ("take_back_micros", phases.take_back),
+                ("mend_micros", phases.mend),
+                ("reads_micros", phases.reads),
+                ("rebuild_micros", phases.rebuild),
+                ("image_micros", phases.image),
+            ] {
+                json.number(name, u64::try_from(took.as_micros()).unwrap_or(u64::MAX));
+            }
         }
     }
 }

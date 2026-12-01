@@ -360,6 +360,27 @@ OK
 (13 rows)
 ```
 
+A shop of many catalogs has its index built on several threads, the
+database's workers, which read the documents. Their paths are added in
+the order one thread reads them, so the index is the same on any number
+of threads. EXECUTOR.DEGREE, as the session sets it, bounds the threads.
+
+```sql
+COMMIT;
+SET EXECUTOR.DEGREE = 2;
+CREATE INDEX CATALOG_PATHS_2 ON CATALOGS (DOC) USING XML_PATH;
+SET EXECUTOR.DEGREE TO DEFAULT;
+DROP INDEX CATALOG_PATHS_2;
+```
+
+```
+OK
+OK
+OK
+OK
+OK
+```
+
 The planner reads the index for an XMLEXISTS of one path from the
 document's root, its predicates compared with literals, and for an
 XMLTABLE joined to its rows. Each row the index gives is checked by the

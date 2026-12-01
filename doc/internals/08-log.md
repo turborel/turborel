@@ -297,9 +297,43 @@ recovery's memory does not grow with the log (D38).
 
 Indexes come last. An index reopened as the checkpoint left it is mended
 for each row recovery touched. Its entries under the keys of that row's
-images are taken back, and one entry under the row's present key is
-made, a load's group at a time (D1235). An index its method cannot
-reopen, or one defined since the image, is built again from its table.
+images are gathered as the change is redone and taken back in batches,
+spread over the workers by row. The image after of a change logged past
+the capture is left out, as the checkpoint captured nothing after its
+position (D590), so an insert after it takes back nothing. The rows each
+change touched are kept in a list of
+their own, which spills like the changes, so the changes are decoded no
+more. Once the replay ends, one entry
+under each row's present key is made, a load's group at a time (D1235).
+The list is read a segment at a time, its rows sorted and each read once
+in row order, after the store of older versions has begun its life
+(D1546). Every version read is committed by then, so no read walks to
+an older one. Each entry is asked of the index by whether the row has it
+under the key, which a method that keeps its entries by key and row id
+answers by one look up, so mending costs as many look ups as recovery
+touched rows, however many rows share a key (D1497).
+
+Nearly every entry made is one the index never had, of a row written
+after the checkpoint, so the adds run on up to EXECUTOR.WORKERS threads,
+in batches of MEMORY.WORK_BYTES (`db/recovery/mend.rs`). Each index has a
+worker of its own, adding in the order one thread would. An HNSW or
+DiskANN index's entries are spread over every worker by row and added
+through its concurrent load, and a full-text or JSON index's adds are
+prepared on the workers and made after in order. No two workers add one
+entry, so the indexes hold what a mending on one thread leaves (D1529).
+
+An index its method cannot reopen, or one defined since the image, is
+built again from its table. The open reports how long its catalog,
+replay, mending, building and image took, of the replay its decoding and
+taking back, of the mending its reads, and the entries each index method
+is given with its workers' time, so a slow open names its phase.
+
+A database closed cleanly has nothing to replay (D1164). Its open reads
+the catalog, the log from its last known end (D1143), each pager's header
+and free list, and each table's and index's meta page. What a statement
+needs past that, a vector index's structure and a table's zones, is read
+on first use or by the maintenance job, so such an open reads as much
+however much the database holds (D1497).
 
 This replay is the only code that applies records. A replica runs it as
 records arrive, and a restore runs it over a log seeded from a backup

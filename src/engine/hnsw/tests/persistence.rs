@@ -119,10 +119,10 @@ fn hnsw_image_lists_are_compressed() {
     let image_bytes: usize = image_pages.iter().map(|p| pool.read(file, p.0).unwrap().len()).sum();
     let graph = read(&hnsw.inner.graph).unwrap();
     let links: usize = graph
-        .levels
-        .iter()
+        .levels()
+        .into_iter()
         .enumerate()
-        .map(|(id, top)| (0..=*top).map(|l| graph.links(u32::try_from(id).unwrap(), l).len()).sum::<usize>())
+        .map(|(id, top)| (0..=top).map(|l| graph.links(u32::try_from(id).unwrap(), l).len()).sum::<usize>())
         .sum();
     let fixed = 2_000 * (8 + 4 + 1 + 8 + dims * 4) + links * 4;
     assert!(image_bytes.saturating_mul(4) < fixed.saturating_mul(3), "image {image_bytes} bytes against {fixed} fixed");
@@ -154,11 +154,11 @@ fn hnsw_image_keeps_list_order() {
     hnsw.save().unwrap();
     let again = reopened(&hnsw, &budget, None).unwrap();
     let (before, after) = (read(&hnsw.inner.graph).unwrap(), read(&again.inner.graph).unwrap());
-    assert_eq!(before.levels, after.levels);
+    assert_eq!(before.levels(), after.levels());
     let mut kept_known = 0_usize;
-    for (id, top) in (0_u32..).zip(before.levels.iter()) {
-        for l in 0..=*top {
-            assert_eq!(after.links(id, l), before.links(id, l), "node {id} layer {l}");
+    for (id, top) in (0_u32..).zip(before.levels()) {
+        for l in 0..=top {
+            assert!(after.links(id, l).eq(before.links(id, l)), "node {id} layer {l}");
             assert_eq!(after.kept(id, l), before.kept(id, l), "node {id} layer {l}");
             kept_known = kept_known.saturating_add(usize::from(before.kept(id, l).is_some()));
         }

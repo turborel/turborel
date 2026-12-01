@@ -112,7 +112,7 @@ impl RowTable {
     /// Row `id` as `tx` sees it, `columns` decoded, or all.
     pub(super) fn get_of(&self, tx: TxId, id: RowId, columns: Option<&[usize]>, near: &mut Near) -> Result<Option<Row>> {
         // Held until its values out of line are fetched (RULES.md D1140).
-        let _pinned = self.frozen.pinned();
+        let _pinned = self.pinned();
         let reader = self.read_row(tx, (id, columns.map_or(EVERY_COLUMN, |c| columns_mask(c.iter().copied()))), near)?;
         near.gone = None;
         // Decoded where it lies in its leaf, if it can be (RULES.md D869).
@@ -151,7 +151,7 @@ impl RowTable {
     /// As `TableStorage::get`.
     pub fn get_listed(&self, tx: TxId, id: RowId, columns: &[usize], (near, out): (&mut Near, &mut Row)) -> Result<bool> {
         // Held until its values out of line are fetched (RULES.md D1140).
-        let _pinned = self.frozen.pinned();
+        let _pinned = self.pinned();
         let reader = self.read_row(tx, (id, columns_mask(columns.iter().copied())), near)?;
         near.gone = None;
         // Decoded where it lies in its leaf, if it can be (RULES.md D869).
@@ -293,7 +293,7 @@ impl RowTable {
         asked: (&[usize], &[usize]),
     ) -> Batches {
         let freezes = self.frozen.columns().is_some();
-        if !freezes && self.frozen.directory().is_ok_and(|directory| directory.groups.is_empty()) {
+        if !freezes && self.groups().is_ok_and(|directory| directory.groups.is_empty()) {
             return self.gathered(tx, columns, condition.as_ref());
         }
         if !freezes {
@@ -334,7 +334,7 @@ impl RowTable {
         let horizon = self.collected_horizon(horizon);
         let keep: Box<dyn Fn(Timestamp, bool) -> bool + Send> = Box::new(move |at, own| if own { at <= as_of } else { at <= horizon });
         let unreadable = self.pending(keep, Some(columns)).map(|read| read.map(|(id, row, _)| (id, row)));
-        let held = match self.frozen.directory() {
+        let held = match self.groups() {
             Ok(directory) => directory,
             Err(e) => return Box::new(iter::once(Err(e))),
         };

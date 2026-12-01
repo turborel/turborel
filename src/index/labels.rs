@@ -236,6 +236,11 @@ impl Index for LabelsIndex {
         }
         Ok(())
     }
+    /// One look up of the entry, kept by row id, then key, where `rows`
+    /// reads every entry.
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        Ok(self.tree.get(&self.entry(key, row)?)?.is_some())
+    }
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         let mut wanted = Vec::new();
         crate::engine::key::encode_key(&key.0, &self.types, &mut wanted)?;
@@ -265,6 +270,11 @@ impl Index for LabelsIndex {
     }
     /// Every entry, in the order of the rows, of `Probe::All`. No other
     /// probe is asked of it, and any other finds nothing.
+    // Every record of its tree.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(self: Arc<Self>) -> Result<super::Contents> {
+        super::contents::of_tree(&self.tree)
+    }
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         if !matches!(probe, Probe::All) {
             return Box::new(std::iter::empty());

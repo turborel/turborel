@@ -37,7 +37,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::counted::Files;
 use super::stats::KeyCounts;
-use super::{BTREE_METHOD, Encoded, Entries, Index, IndexMethod, IndexSizes, Key, KeyOrder, KeyProbe, MOST_COUNTED, Probe, RowIds};
+use super::{
+    BTREE_METHOD, Encoded, Entries, Index, IndexMethod, IndexSizes, Key, KeyOrder, KeyProbe, LoadKind, MOST_COUNTED, Probe, RowIds,
+    SortedLoad, load_by_one,
+};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::io::Durability;
 use crate::disk::pager::PageId;
@@ -47,7 +50,7 @@ use crate::engine::{MEMORY_POOL_BYTES, MemoryPages};
 use crate::error::{Code, Result, SqlError};
 use crate::memory::{Host, MemoryBudget};
 use crate::physical::parallel_rows as rows_of;
-use crate::spill::{Area, WorkAreas, sorted_records};
+use crate::spill::{Area, WorkAreas};
 use crate::stats::parts::count;
 use crate::storage::RowId;
 use crate::value::{CompOp, DataType, Value};
@@ -189,13 +192,14 @@ impl Drop for BLinkIndex {
 
 mod encoded;
 mod entries;
+mod loaded;
 mod range;
 mod sorted;
 mod value;
 
 use entries::{Borrowed, Held};
 use range::{Range, after, from_after, within};
-use value::{HINT, count_of, hint_for, hint_of, noted, put_value_of, value_of};
+use value::{count_of, hint_for, hint_of, noted, put_value_of};
 
 fn corrupt() -> SqlError {
     SqlError::new(Code::Corrupt, "[DESIGN] an index entry is malformed")
@@ -301,6 +305,19 @@ impl BLinkIndex {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The entries `rows` gave and `holds` looked up on this thread, for a
+    /// test of what recovery's mending reads (`db/recovery/tests.rs`).
+    pub(crate) static VISITED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Counts `entries` more visited on this thread.
+#[cfg(test)]
+fn visited(entries: usize) {
+    VISITED.with(|v| v.set(v.get().saturating_add(u64::try_from(entries).unwrap_or(u64::MAX))));
+}
+
 impl Index for BLinkIndex {
     fn insert(&self, key: Key, row: RowId) -> Result<()> {
         self.insert_alone(key, row).map(drop)
@@ -337,40 +354,15 @@ impl Index for BLinkIndex {
         self.sorted(entries)
     }
 
-    /// Built whole. The entries' tree keys are sorted in a spill area of
-    /// `work`. Those alike, of versions of one row under one key, make one
-    /// entry counting them. The tree is loaded from them in order
-    /// (`BLinkTree::load`).
-    ///
-    /// Each record sorted is the tree's key and then the hint the table
-    /// noted as it read the row. No key is a prefix of another
-    /// (`engine/key.rs`), so the hints change no key's order.
-    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, (areas, area): (&WorkAreas, Area)) -> Result<()> {
-        let mut encoded = entries.map(|entry| {
-            entry.and_then(|(key, row)| {
-                let mut record = self.entry(&key, row)?;
-                record.extend_from_slice(&value_of(1, hint_for(row, None)?));
-                Ok(record)
-            })
-        });
-        let mut sorted = sorted_records(areas, area, &mut encoded)?.peekable();
-        let key_of = |record: &[u8]| record.get(..record.len().saturating_sub(HINT)).map(<[u8]>::to_vec).unwrap_or_default();
-        let mut counted = std::iter::from_fn(|| {
-            let first = match sorted.next()? {
-                Ok(first) => first,
-                Err(e) => return Some(Err(e)),
-            };
-            let (key, hint) = (key_of(&first), first.get(first.len().saturating_sub(HINT)..).map_or(Ok(0), hint_of));
-            let mut count = 1_u32;
-            while sorted.next_if(|next| next.as_ref().is_ok_and(|n| key_of(n) == key)).is_some() {
-                count = count.saturating_add(1);
-            }
-            for _ in 0..count {
-                self.keys.added(key.get(..key.len().saturating_sub(ROW_ID)).unwrap_or_default());
-            }
-            Some(hint.map(|hint| (key, value_of(count, hint))))
-        });
-        self.tree.load(&mut counted)
+    /// Built whole, of its records sorted in a spill area of `work`
+    /// (`blink/loaded.rs`).
+    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, work: (&WorkAreas, Area)) -> Result<()> {
+        load_by_one(self, entries, (LoadKind::Whole, work))
+    }
+
+    /// Of either kind, beside writers as a run of sorted inserts.
+    fn sorted_load(&self, _kind: LoadKind) -> Option<&dyn SortedLoad> {
+        Some(self)
     }
 
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
@@ -397,7 +389,21 @@ impl Index for BLinkIndex {
         let prefix = self.prefix(key)?;
         let end = past(&prefix);
         let scan = self.tree.scan(Bound::Included(&prefix), Bound::Excluded(&end), Direction::Forward);
-        scan.map(|entry| entry.and_then(|(found, value)| noted(split(&found)?.1, &value))).collect()
+        let found: Vec<RowId> =
+            scan.map(|entry| entry.and_then(|(found, value)| noted(split(&found)?.1, &value))).collect::<Result<_>>()?;
+        #[cfg(test)]
+        visited(found.len());
+        Ok(found)
+    }
+
+    /// One look up of the entry, as entries are in key order, then row id.
+    /// A key too long for an entry has none.
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        let mut entry = self.prefix(key)?;
+        entry.extend_from_slice(&row.to_be_bytes());
+        #[cfg(test)]
+        visited(1);
+        Ok(entry.len() <= self.tree.max_key() && self.tree.get(&entry)?.is_some())
     }
 
     /// The key's entries, adjacent in the tree, read a leaf at a time as
@@ -486,6 +492,11 @@ impl Index for BLinkIndex {
 
     /// Read a leaf at a time (`engine/tree/scan.rs`), backward for
     /// descending keys.
+    // Every record of its tree.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(self: Arc<Self>) -> Result<super::Contents> {
+        super::contents::of_tree(&self.tree)
+    }
     fn search(self: Arc<Self>, probe: &Probe, order: KeyOrder) -> Entries {
         if matches!(probe, Probe::Predicate { .. } | Probe::Xml(_)) {
             let refused = SqlError::new(Code::Unsupported, "[EXTENSION] btree does not support function or XML lookups");
