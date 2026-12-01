@@ -63,9 +63,9 @@ fn an_rtree_of_geometries_spreads_cut_by_its_centres() {
         filled,
         counted: "SELECT COUNT(*) FROM S",
         queries: &[
-            "SELECT K FROM S WHERE ST_INTERSECTS(SHAPE, ST_GEOMFROMTEXT('POLYGON ((100 100, 300 100, 300 300, 100 300, 100 100))', 0)) = 1 \
+            "SELECT K FROM S WHERE ST_INTERSECTS(SHAPE, ST_GEOMFROMTEXT('POLYGON ((100 100, 400 100, 400 400, 100 400, 100 100))', 0)) = 1 \
              AND K < 5000",
-            "SELECT COUNT(*) FROM S WHERE ST_DISTANCE(SHAPE, ST_GEOMFROMTEXT('POINT (500 500)', 0)) <= 100 AND K < 5000",
+            "SELECT COUNT(*) FROM S WHERE ST_DISTANCE(SHAPE, ST_GEOMFROMTEXT('POINT (500 500)', 0)) <= 150 AND K < 5000",
         ],
         cut: "cut by centres of SS",
     });
