@@ -1,23 +1,20 @@
 //! \[DESIGN\] A full-text index's whole load on many threads, its second
 //! sort and its tree's load cut into ranges of their keys (RULES.md D1568).
-//! The first records, sorted by document, were numbered in order on the
-//! thread filling the index, as one load numbers them (`load.rs`), and
-//! their second records sorted by key and loaded on that thread too, which
-//! held most of a recovery's rebuild.
-//!
-//! The thread filling the index now only reads the first records and cuts
-//! them into chunks of whole documents, counting the documents, so it
-//! knows the number of each chunk's first. The second records of the
-//! first chunk are the sample whose keys, each cut to the run of records
-//! it changes together with (`beside::group_of`), bound the ranges as a
-//! b-tree's fill bounds its own (`db/fill/ranged.rs`). The fill's workers
-//! then number the chunks' documents from those numbers, make their
-//! second records and put each in its range's sorting, while that thread
-//! reads the next chunks (`Pieces::begin`). A sorting that outgrows its
-//! share of the work area is written as a run by the worker that filled
-//! it. Once all are made, each range is merged and loaded into leaves of
-//! its own on any of the workers, and the ranges are joined
-//! (`BLinkTree::join`).
+//! The thread filling the index reads the first records, sorted by
+//! document, and cuts them into chunks of whole rows, counting the
+//! documents for the totals. A document's number is its row's and its
+//! place among the row's documents (`numbers.rs`, RULES.md D1577), so a
+//! chunk of whole rows numbers its own from nothing it is handed. The
+//! second records of the first chunk are the sample whose keys, each cut
+//! to the run of records it changes together with (`beside::group_of`),
+//! bound the ranges as a b-tree's fill bounds its own
+//! (`db/fill/ranged.rs`). The fill's workers then number the chunks'
+//! documents, make their second records and put each in its range's
+//! sorting, while that thread reads the next chunks (`Pieces::begin`). A
+//! sorting that outgrows its share of the work area is written as a run by
+//! the worker that filled it. Once all are made, each range is merged and
+//! loaded into leaves of its own on any of the workers, and the ranges are
+//! joined (`BLinkTree::join`).
 //!
 //! A second record's bytes are its own whatever thread makes it, and each
 //! range is sorted by them, so a term's postings, statistics and stems
@@ -34,6 +31,7 @@ use super::load::{Merged, Numbered, OF_DOCUMENT, doc_head, number_at_head};
 use crate::error::{Code, Result, SqlError};
 use crate::index::{Begun, Job, Pieces, RangeJob, bounds_of, range_of};
 use crate::spill::{Area, Records, Sorting};
+use crate::storage::RowId;
 use crate::sync::lock;
 
 /// \[DESIGN\] The ranges for each thread, as a b-tree's fill has
@@ -60,52 +58,51 @@ fn cut(record: &[u8]) -> &[u8] {
     group_of(record).unwrap_or(record)
 }
 
-/// First records of whole documents, in order, the first document's
-/// number `first`.
+/// First records of whole rows, in order.
 struct Chunk {
     records: Vec<Vec<u8>>,
-    first: u64,
 }
 
-/// The first records read in order, cut into chunks at documents, and
-/// the documents counted.
+/// The first records read in order, cut into chunks at rows, and the
+/// documents counted.
 struct Chunks {
     records: Records,
     /// The record before, so a version alike is kept with it.
     last: Vec<u8>,
+    /// The row of the record before.
+    row: Option<RowId>,
     /// A record read past a chunk, which begins the next.
     next: Option<Vec<u8>>,
     counts: Counts,
 }
 
 impl Chunks {
-    /// The next chunk, of the whole documents whose first records hold
-    /// `bytes` or more, or the rest; none past the last.
+    /// The next chunk, of the whole rows whose first records hold `bytes`
+    /// or more, or the rest; none past the last.
     ///
     /// # Errors
     ///
     /// The records'; SQLCODE -916 for a malformed one.
     fn next_chunk(&mut self, bytes: usize) -> Result<Option<Chunk>> {
-        let (first, mut records, mut held) = (self.counts.next, Vec::new(), 0_usize);
+        let (mut records, mut held) = (Vec::new(), 0_usize);
         while let Some(record) = self.next.take().map(Ok).or_else(|| self.records.next()) {
             let record = record?;
-            let (_, kind, rest) = doc_head(&record)?;
-            let new = kind == OF_DOCUMENT && record != self.last;
-            if new && held >= bytes {
+            let (doc, kind, rest) = doc_head(&record)?;
+            if held >= bytes && self.row != Some(doc.row) {
                 self.next = Some(record);
                 break;
             }
-            if new {
+            if kind == OF_DOCUMENT && record != self.last {
                 let (length, _) = number_at_head(rest)?;
-                self.counts.next = self.counts.next.saturating_add(1);
                 self.counts.totals.documents = self.counts.totals.documents.saturating_add(1);
                 self.counts.totals.length = self.counts.totals.length.saturating_add(u64::from(length));
             }
             held = held.saturating_add(record.len());
+            self.row = Some(doc.row);
             self.last.clone_from(&record);
             records.push(record);
         }
-        Ok((!records.is_empty()).then_some(Chunk { records, first }))
+        Ok((!records.is_empty()).then_some(Chunk { records }))
     }
 
     /// Up to `count` chunks of `bytes` each.
@@ -137,13 +134,13 @@ struct Routing {
     ranges: Arc<Ranges>,
 }
 
-/// The second records of `chunk`, its documents numbered from its first.
+/// The second records of `chunk`, its documents numbered by their rows.
 ///
 /// # Errors
 ///
 /// SQLCODE -916 for a malformed record.
 fn second_records(chunk: Chunk) -> Result<Vec<Vec<u8>>> {
-    let mut numbered = Numbered::from(Box::new(chunk.records.into_iter().map(Ok::<Vec<u8>, SqlError>)), chunk.first);
+    let mut numbered = Numbered::of(Box::new(chunk.records.into_iter().map(Ok::<Vec<u8>, SqlError>)));
     std::iter::from_fn(|| numbered.next_records()).flatten().collect()
 }
 
@@ -155,7 +152,7 @@ impl FullTextIndex {
     ///
     /// The records', the work area's, the pieces' and the tree's.
     pub(super) fn load_ranged(&self, by_document: Records, area: Area, pieces: &dyn Pieces) -> Result<()> {
-        let mut chunks = Chunks { records: by_document, last: Vec::new(), next: None, counts: Counts::default() };
+        let mut chunks = Chunks { records: by_document, last: Vec::new(), row: None, next: None, counts: Counts::default() };
         let hand = area.bytes.checked_div(HAND_SHARE).unwrap_or(area.bytes).max(1);
         let sample = chunks.next_chunk(hand)?.map(second_records).transpose()?.unwrap_or_default();
         let bounds =

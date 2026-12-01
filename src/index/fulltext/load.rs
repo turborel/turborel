@@ -256,13 +256,7 @@ pub(super) struct Numbered {
 impl Numbered {
     /// The numbering of `by_document`, the first records in order.
     pub(super) fn of(by_document: Records) -> Numbered {
-        Numbered::from(by_document, 0)
-    }
-
-    /// The numbering of `by_document`, its first document numbered `next`.
-    pub(super) fn from(by_document: Records, next: u64) -> Numbered {
-        let counts = Counts { next, ..Counts::default() };
-        Numbered { records: by_document.peekable(), last: Vec::new(), doc: None, counts }
+        Numbered { records: by_document.peekable(), last: Vec::new(), doc: None, counts: Counts::default() }
     }
 
     /// The second records of the next first record, none past the last.

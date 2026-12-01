@@ -8,30 +8,46 @@
 //!
 //! A batch holds each document once, of as many versions as it holds of
 //! it, sorted by row and hash, and is cut into pieces at rows' ends, so a
-//! row's documents are numbered in one piece in their hashes' order. The
-//! counting pass counts each document under its row's stripe lock, and
-//! numbers it there by its row as a writer does (`numbers.rs`, RULES.md
-//! D1577). One there, a writer's or one of an earlier batch, has the
-//! batch's versions added to its count, and is written no more. Any other
-//! has its entry written, of the number the least free sequence of its
-//! row gives, and makes the records of its hashed and number entries and
-//! of each of its terms, as the whole load makes them (`load.rs`). So a
-//! writer and the fill beside it, whichever counts a row's document first,
-//! give it one number, and it ends one document of one posting for each
-//! of its terms, its count the versions both added. Each counting piece
-//! keeps its records apart for each writing piece, the one its term's
-//! hash chooses, so all of a term's records of the batch go to one
-//! writing piece.
+//! row's documents are in one piece in their hashes' order. Each is
+//! numbered by its row as a writer numbers it (`numbers.rs`, RULES.md
+//! D1577), in three passes.
 //!
-//! A writing piece takes its records of each counting piece in their
+//! The looking pass reads each row of a piece once, with no lock, and
+//! finds each document there or the number the least free sequence of its
+//! row gives it, those of the row before it counted first
+//! (`FullTextIndex::found_in_row`). The thread filling the index then
+//! takes every row stripe lock and counts every document, their entries
+//! written in key order a leaf at a time (`FullTextIndex::counted`). Each
+//! stripe lock holds the count of documents writers numbered under it. A
+//! row of a stripe whose count changed since the look is looked at again
+//! there, so a writer's document numbered meanwhile is counted with the
+//! row's. One there, a writer's or one of an earlier batch, has the
+//! batch's versions added to its count, and is written no more. Any other
+//! has its entry written of its number. So a writer and the fill beside
+//! it, whichever counts a row's document first, give it one number, and
+//! it ends one document of one posting for each of its terms, its count
+//! the versions both added.
+//!
+//! The numbering pass then makes, with no lock and no write, the records
+//! of the hashed and number entries and of each term of each document
+//! numbered, as the whole load makes them (`load.rs`). Each piece keeps
+//! its records apart for each writing piece, so all of a run's records of
+//! the batch go to one. A posting goes by its term's lock stripe, so no two
+//! writing pieces wait on one stripe.
+//!
+//! A writing piece takes its records of each numbering piece in their
 //! order, so no thread gathers them, and sorts them in memory by their
 //! runs. Each term's postings are put in its blocks in the order they
 //! came, which is the order of their numbers, row order, under its stripe
 //! lock as writers put theirs (`block.rs`). Each term's statistics and
 //! stem counts take one change of their entry for each run of records of
-//! them. Nothing depends on which thread runs which piece, or how many
-//! there are, so the tree's records are those a fill on one thread makes,
-//! and with no writer those of the documents added one by one in turn.
+//! them. A batch's writes run on the fill's workers while the thread
+//! filling the index reads the next batch (`Pieces::begin`), and end
+//! before that batch is looked at, so the batches are written one after
+//! another, and a term's postings of all of them are put in row order too.
+//! Nothing depends on which thread runs which piece, or how many there
+//! are, so the tree's records are those a fill on one thread makes, and
+//! with no writer those of the documents added one by one in turn.
 //!
 //! A document is counted before its terms are written. Until they are,
 //! a writer taking back its last count would take back terms not there,
@@ -43,7 +59,6 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use super::FullTextIndex;
 use super::document::single;
 use super::keys::{
     COUNTS_KEY, Counts, DOCNO_BYTES, Doc, DocumentValue, HASHED, NUMBER, OVERFLOW, POSTING, STATISTIC, STEM, TermStatistics, corrupt,
@@ -53,13 +68,14 @@ use super::load::{FOUR, doc_head, number_at_end, posting_of, term_at, term_recor
 use super::numbers::Found;
 use super::postings::Read;
 use super::write::Ready;
+use super::{FullTextIndex, row_stripe, term_stripe};
 use crate::engine::tree::Update;
 use crate::error::{Code, Result, SqlError};
 use crate::hash::xxhash::xxh3_64_with_seed;
-use crate::index::{Job, Key, Pieces, Prepared, PreparedLoad};
+use crate::index::{Begun, Job, Key, Pieces, Prepared, PreparedLoad};
 use crate::spill::Area;
 use crate::storage::RowId;
-use crate::sync::{lock, write};
+use crate::sync::{lock, lock_builtin, write};
 
 /// \[DESIGN\] The pieces of a batch for each thread. A piece that runs long
 /// leaves the others its share of a thread to even out among them, so with
@@ -80,15 +96,16 @@ const BATCH_SHARE: usize = 32;
 /// The seed of the hash choosing a record's writing piece.
 const PIECE_SEED: u64 = 0x6669_6c6c_6564_7465;
 
-/// A document of a batch, the versions of it the batch holds, and its
-/// document read.
+/// A document of a batch, the versions of it the batch holds, its
+/// document read, and what it found as it was looked for.
 struct Document {
     doc: Doc,
     count: u32,
     read: Read,
+    found: Option<Found>,
 }
 
-/// What a counting piece of a batch gave: the second records of the
+/// What a numbering piece of a batch gave: the second records of the
 /// documents not there before, by the writing piece each goes to, how many
 /// they are, and their lengths summed.
 struct Numbered {
@@ -97,17 +114,20 @@ struct Numbered {
     length: u64,
 }
 
-/// \[DESIGN\] A batch of documents to count and number, in pieces, each
-/// piece's outcome in its own slot, its second records for `writes`
-/// pieces.
+/// \[DESIGN\] A batch of documents to look for, count and number, in
+/// pieces, each piece's outcome in its own slot, its second records for
+/// `writes` pieces.
 struct NumberJob {
     pieces: Vec<Mutex<Vec<Document>>>,
     writes: usize,
     out: Vec<Mutex<Numbered>>,
 }
 
+/// \[DESIGN\] A batch of documents to look for before they are counted.
+struct LookJob(Arc<NumberJob>);
+
 /// \[DESIGN\] A batch's second records, written by pieces each taking its
-/// own of every piece that counted them, in their order.
+/// own of every piece that numbered them, in their order.
 struct WriteJob(Arc<NumberJob>);
 
 /// `items`, sorted by `row`, cut into `pieces` runs as even as they come,
@@ -165,11 +185,29 @@ fn run_end(records: &[Vec<u8>], at: usize) -> usize {
     end
 }
 
-/// The piece of `writes` that writes `record`, of its run's hash, so a
-/// run's records of a batch go to one piece.
+/// \[DESIGN\] (RULES.md D1568) The piece of `writes` that writes `record`,
+/// so a run's records of a batch go to one piece. A posting goes by its
+/// term's lock stripe, so no two pieces put postings under one stripe and
+/// a piece waits on that lock only for a writer. Any other goes by its
+/// run's hash.
 fn piece_of(record: &[u8], writes: usize) -> usize {
+    if let Some(term) = posting_term(record) {
+        return term_stripe(term).checked_rem(writes.max(1)).unwrap_or_default();
+    }
     let hash = xxh3_64_with_seed(group_of(record).unwrap_or(record), PIECE_SEED);
     usize::try_from(hash.checked_rem(u64::try_from(writes.max(1)).unwrap_or(1)).unwrap_or_default()).unwrap_or_default()
+}
+
+/// The term of `record` if it is a posting.
+fn posting_term(record: &[u8]) -> Option<&[u8]> {
+    let (&POSTING, rest) = record.split_first()? else { return None };
+    term_at(rest).ok().map(|(term, _)| term)
+}
+
+/// The error of a document whose entry is not as the fill found it,
+/// under every row lock, which no writer's add or remove changes.
+fn changed() -> SqlError {
+    SqlError::new(Code::Api, "[DESIGN] a full-text document a fill counted changed beside it unseen")
 }
 
 /// The error of a piece that left no outcome.
@@ -204,12 +242,16 @@ impl FullTextIndex {
     ) -> Result<()> {
         // Held over the whole load: a remove waits for it (see the module).
         let _building = write(&self.building)?;
+        let mut writing = Begun::done();
         loop {
-            let batch = self.batch(prepared, bytes.max(1))?;
+            // The next batch is read while the last is written.
+            let batch = self.batch(prepared, bytes.max(1));
+            writing.end()?;
+            let batch = batch?;
             if batch.is_empty() {
                 return Ok(());
             }
-            self.batch_written(batch, pieces)?;
+            writing = self.batch_begun(batch, pieces)?;
         }
     }
 
@@ -233,24 +275,28 @@ impl FullTextIndex {
                 *count = count.saturating_add(1);
             } else {
                 seen.insert(doc, batch.len());
-                batch.push(Document { doc, count: 1, read });
+                batch.push(Document { doc, count: 1, read, found: None });
             }
         }
         batch.sort_by_key(|document| document.doc);
         Ok(batch)
     }
 
-    /// Counts, numbers and writes `batch`, by `pieces`.
+    /// Looks for, counts and numbers `batch`, by `pieces`, and begins its
+    /// writes.
     ///
     /// # Errors
     ///
     /// The tree's and the pieces'.
-    fn batch_written(&self, batch: Vec<Document>, pieces: &dyn Pieces) -> Result<()> {
+    fn batch_begun(&self, batch: Vec<Document>, pieces: &dyn Pieces) -> Result<Begun> {
         let writes = pieces.degree().saturating_mul(PIECES_PER_THREAD);
         let cuts = cut(batch, writes, |document| document.doc.row);
         let count = cuts.len();
         let out = (0..count).map(|_| Mutex::new(Numbered { records: Vec::new(), documents: 0, length: 0 })).collect();
         let job = Arc::new(NumberJob { pieces: cuts, writes, out });
+        let seen: Vec<u64> = self.rows.iter().map(|row| *lock_builtin(row)).collect();
+        pieces.each(Arc::new(LookJob(Arc::clone(&job))), count)?;
+        self.counted(&job, &seen)?;
         pieces.each(Arc::<NumberJob>::clone(&job), count)?;
         let (mut numbered, mut length) = (0_u64, 0_u64);
         for outcome in &job.out {
@@ -259,7 +305,68 @@ impl FullTextIndex {
             length = length.saturating_add(outcome.length);
         }
         self.count_numbered(numbered, length)?;
-        pieces.each(Arc::new(WriteJob(job)), writes)
+        pieces.begin(Arc::new(WriteJob(job)), writes)
+    }
+
+    /// Finds each document of `documents`, sorted by row, there or the
+    /// number its row gives it, a row read once.
+    ///
+    /// # Errors
+    ///
+    /// As `found_in_row`.
+    fn looked(&self, documents: &mut [Document]) -> Result<()> {
+        for row in documents.chunk_by_mut(|a, b| a.doc.row == b.doc.row) {
+            let docs: Vec<Doc> = row.iter().map(|document| document.doc).collect();
+            for (document, found) in row.iter_mut().zip(self.found_in_row(&docs)?) {
+                document.found = Some(found);
+            }
+        }
+        Ok(())
+    }
+
+    /// \[DESIGN\] (RULES.md D1568, D1577) Counts each document of `job`,
+    /// its entry written in key order a leaf at a time (`update_sorted`),
+    /// under every row stripe lock, so no writer adds or counts one of
+    /// them meanwhile. A row of a stripe whose count of writers' documents
+    /// is no longer the one `seen` held as the rows were looked at is
+    /// looked at again first. One there has the batch's versions added to
+    /// its count, and any other is written of its number.
+    ///
+    /// # Errors
+    ///
+    /// The tree's; SQLCODE -910 for a document whose entry is not as found,
+    /// or a lock poisoned.
+    fn counted(&self, job: &NumberJob, seen: &[u64]) -> Result<()> {
+        let mut held = job.pieces.iter().map(lock).collect::<Result<Vec<_>>>()?;
+        // Taken in order, as no writer holds more than one.
+        let rows: Vec<_> = self.rows.iter().map(lock_builtin).collect();
+        let moved = |row| rows.get(row_stripe(row)).map(|now| **now) != seen.get(row_stripe(row)).copied();
+        for piece in &mut held {
+            for again in piece.chunk_by_mut(|a, b| a.doc.row == b.doc.row).filter(|row| row.first().is_some_and(|d| moved(d.doc.row))) {
+                self.looked(again)?;
+            }
+        }
+        let keyed: Vec<(Vec<u8>, usize, usize)> = held
+            .iter()
+            .enumerate()
+            .flat_map(|(p, piece)| piece.iter().enumerate().map(move |(d, document)| (document_key(document.doc), p, d)))
+            .collect();
+        let keys: Vec<(&[u8], usize)> = keyed.iter().map(|(key, ..)| (key.as_slice(), key.len())).collect();
+        let mut change = |n: usize, old: Option<&[u8]>, into: &mut Vec<u8>| {
+            let &(_, p, d) = keyed.get(n).ok_or_else(unmade)?;
+            let document = held.get(p).and_then(|piece| piece.get(d)).ok_or_else(unmade)?;
+            let value = match (document.found, old) {
+                (Some(Found::Counted(_)), Some(old)) => {
+                    let found = DocumentValue::decode(old, document.doc.row)?;
+                    DocumentValue { count: found.count.saturating_add(document.count), ..found }
+                }
+                (Some(Found::Fresh(docno)), None) => DocumentValue { count: document.count, docno, length: document.read.length },
+                (Some(Found::Counted(_)) | None, None) | (Some(Found::Fresh(_)) | None, Some(_)) => return Err(changed()),
+            };
+            into.extend_from_slice(&value.encode());
+            Ok(())
+        };
+        self.tree.update_sorted(&keys, &mut change).map(drop)
     }
 
     /// Adds `documents` documents of `length` words in all to the totals.
@@ -279,8 +386,8 @@ impl FullTextIndex {
         })
     }
 
-    /// Counts and numbers piece `n` of `job`, keeping what it gave in its
-    /// slot.
+    /// Makes the second records of piece `n` of `job`, keeping what it
+    /// gave in its slot.
     ///
     /// # Errors
     ///
@@ -299,27 +406,15 @@ impl FullTextIndex {
         Ok(())
     }
 
-    /// Counts `document` under its row's lock, numbering it by its row if
-    /// it is not there (`FullTextIndex::found`), and puts its second
-    /// records in the pieces of `out`. It is false if it is there, whose
-    /// count it adds to, a writer's or one an earlier batch wrote.
+    /// Puts the second records of `document` in the pieces of `out`, if it
+    /// was numbered as it was counted. It is false if it was there.
     ///
     /// # Errors
     ///
-    /// The tree's; as reading the document's runs.
+    /// SQLCODE -916 if reading the document's runs finds one malformed.
     fn number_one(&self, document: Document, out: &mut [Vec<Vec<u8>>]) -> Result<bool> {
-        let Document { doc, count, read } = document;
-        let length = read.length;
-        let docno = {
-            let _row = self.row_lock(doc.row)?;
-            let (value, docno) = match self.found(doc)? {
-                Found::Counted(found) => (DocumentValue { count: found.count.saturating_add(count), ..found }, None),
-                Found::Fresh(docno) => (DocumentValue { count, docno, length }, Some(docno)),
-            };
-            self.tree.update(&document_key(doc), |_| Ok(Update::Put(value.encode())))?;
-            docno
-        };
-        let Some(docno) = docno else { return Ok(false) };
+        let Document { doc, read, found, .. } = document;
+        let (Some(Found::Fresh(docno)), length) = (found, read.length) else { return Ok(false) };
         let mut number = number_key(docno);
         number.extend_from_slice(&number_value(doc, length));
         let mut made = vec![hashed_key(doc), number];
@@ -336,7 +431,7 @@ impl FullTextIndex {
         Ok(true)
     }
 
-    /// Writes piece `n` of `job`, its records taken from each counting
+    /// Writes piece `n` of `job`, its records taken from each numbering
     /// piece in turn and sorted by their runs, a run at a time.
     ///
     /// # Errors
@@ -411,13 +506,16 @@ impl FullTextIndex {
         self.put_postings(term, postings)
     }
 
-    /// \[DESIGN\] (RULES.md D1568) Runs piece `n` of `job`, a batch of either
+    /// \[DESIGN\] (RULES.md D1568) Runs piece `n` of `job`, a batch of any
     /// pass.
     ///
     /// # Errors
     ///
     /// The piece's, and SQLCODE -910 for a job of no pass of its.
     pub(super) fn beside_piece(&self, job: &Job, n: usize) -> Result<()> {
+        if let Some(LookJob(job)) = job.downcast_ref::<LookJob>() {
+            return self.looked(&mut lock(job.pieces.get(n).ok_or_else(unmade)?)?);
+        }
         if let Some(job) = job.downcast_ref::<NumberJob>() {
             return self.number_piece(job, n);
         }

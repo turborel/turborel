@@ -22,7 +22,7 @@ const BESIDE: &str = "parallel::builds::beside::writers_beside_a_build_in_parall
 const RECOVERED: &str = "parallel::builds::recovered::recovery_rebuilds_each_index_in_parallel";
 
 /// Mechanisms of a parallel fill whose removal must fail its tests.
-pub const PARALLEL_BUILDS: [Mutation; 48] = [
+pub const PARALLEL_BUILDS: [Mutation; 52] = [
     Mutation {
         name: "parallel-builds-pending",
         package: Package::Core,
@@ -427,9 +427,39 @@ pub const PARALLEL_BUILDS: [Mutation; 48] = [
         package: Package::Core,
         breaks: "a full-text fill writes the entry of a document it numbers and none of its records, so its terms are never posted (D1568)",
         file: "src/index/fulltext/beside.rs",
-        original: "Found::Fresh(docno) => (DocumentValue { count, docno, length }, Some(docno)),",
-        replacement: "Found::Fresh(docno) => (DocumentValue { count, docno, length }, None),",
+        original: "let (Some(Found::Fresh(docno)), length) = (found, read.length) else { return Ok(false) };",
+        replacement: "let (Some(Found::Fresh(docno)), length) = (found.filter(|_| false), read.length) else { return Ok(false) };",
         integration: &[EACH],
+        unit: &["index::fulltext::tests::filled::adds_beside_writers_in_pieces_equal_inserting_one_by_one"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-row-moved",
+        package: Package::Core,
+        breaks: "a full-text fill counts a row a writer numbered a document of since the fill looked at it by the look, so both take one sequence (D1568, D1577)",
+        file: "src/index/fulltext/beside.rs",
+        original: ".filter(|row| row.first().is_some_and(|d| moved(d.doc.row)))",
+        replacement: ".filter(|row| row.first().is_some_and(|_| false))",
+        integration: &[],
+        unit: &["index::fulltext::tests::filled::a_writers_document_of_a_row_looked_at_is_numbered_before_the_fills"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-writer-seen",
+        package: Package::Core,
+        breaks: "a writer numbering a full-text document leaves its row stripe's count, so a fill that looked at the row before misses it (D1568, D1577)",
+        file: "src/index/fulltext/write.rs",
+        original: "        *row = row.wrapping_add(1);",
+        replacement: "        let _ = &mut row;",
+        integration: &[],
+        unit: &["index::fulltext::tests::filled::a_writers_document_of_a_row_looked_at_is_numbered_before_the_fills"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-row-held",
+        package: Package::Core,
+        breaks: "a full-text fill's look gives a row's documents of one batch one sequence, as it holds none of those before it (D1577)",
+        file: "src/index/fulltext/numbers.rs",
+        original: "            held.push(sequence_of(docno));",
+        replacement: "            let _ = sequence_of(docno);",
+        integration: &[],
         unit: &["index::fulltext::tests::filled::adds_beside_writers_in_pieces_equal_inserting_one_by_one"],
     },
     Mutation {
@@ -479,6 +509,16 @@ pub const PARALLEL_BUILDS: [Mutation; 48] = [
         file: "src/index/fulltext/ranged.rs",
         original: "    group_of(record).unwrap_or(record)",
         replacement: "    record",
+        integration: &[],
+        unit: &["index::fulltext::tests::filled::a_whole_load_cut_into_ranges_equals_one_load"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-chunk-row",
+        package: Package::Core,
+        breaks: "a full-text whole load cuts its chunks between documents of one row, so the chunk after numbers the row's next from sequence 0 again (D1577)",
+        file: "src/index/fulltext/ranged.rs",
+        original: "if held >= bytes && self.row != Some(doc.row) {",
+        replacement: "if held >= bytes && kind == OF_DOCUMENT && record != self.last {",
         integration: &[],
         unit: &["index::fulltext::tests::filled::a_whole_load_cut_into_ranges_equals_one_load"],
     },
