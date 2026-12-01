@@ -156,6 +156,9 @@ impl Engine for IvfEngine {
     fn insert(&self, vector: &[f32], row: u64) -> Result<()> {
         self.ivf.insert(vector, row)
     }
+    fn insert_run(&self, run: &[(Vec<f32>, u64)]) -> Result<()> {
+        self.ivf.insert_run(run)
+    }
     fn remove(&self, vector: &[f32], row: u64) -> Result<()> {
         self.ivf.remove(vector, row)
     }

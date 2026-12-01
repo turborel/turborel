@@ -28,6 +28,21 @@ pub trait ConcurrentLoad: Send + Sync {
     /// storage's.
     fn add(&self, entry: (Key, RowId)) -> Result<()>;
 
+    /// Adds each of `entries`, a part's, in order, as `add` adds each,
+    /// counting each added in `added`. A method may add a run of them at a
+    /// time, its locks taken once a run. By default, `add` of each.
+    ///
+    /// # Errors
+    ///
+    /// As `add`. The entries added before the error stay added.
+    fn add_each(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, added: &mut u64) -> Result<()> {
+        for entry in entries {
+            self.add(entry?)?;
+            *added = added.saturating_add(1);
+        }
+        Ok(())
+    }
+
     /// Ends the load of `kind` once every entry is added.
     ///
     /// # Errors

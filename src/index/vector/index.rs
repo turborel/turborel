@@ -59,6 +59,16 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     fn meta(&self) -> PageId;
     /// Adds one entry of `row` under `vector`.
     fn insert(&self, vector: &[f32], row: u64) -> Result<()>;
+    /// \[DESIGN\] (RULES.md D1565) Adds an entry of each row of `run` under
+    /// its vector, in order, beside other threads adding theirs. An engine
+    /// may take its locks once for the run. By default, `insert` of each.
+    ///
+    /// # Errors
+    ///
+    /// As `insert`. The entries added before the error stay added.
+    fn insert_run(&self, run: &[(Vec<f32>, u64)]) -> Result<()> {
+        run.iter().try_for_each(|(vector, row)| self.insert(vector, *row))
+    }
     /// Takes back one entry of `row` under `vector`, if there is one.
     fn remove(&self, vector: &[f32], row: u64) -> Result<()>;
     /// The rows with an entry under `vector`, each once.
@@ -430,6 +440,30 @@ impl<E: Engine> ConcurrentLoad for VectorIndex<E> {
         kept(&key, &mut *lock(&self.sample)?);
         self.insert(key, row)
     }
+    // Runs of `INSERT_RUN` entries, so an engine takes its locks once a run,
+    // and the vectors kept to spot-check taken once a part.
+    fn add_each(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, added: &mut u64) -> Result<()> {
+        let (mut run, mut taken, mut sample) = (Vec::with_capacity(INSERT_RUN), 0_u64, Vec::new());
+        for entry in entries {
+            let (key, row) = entry?;
+            kept(&key, &mut sample);
+            if let Some(v) = self.floats(&key)? {
+                run.push((v, row));
+            }
+            taken = taken.saturating_add(1);
+            if run.len() >= INSERT_RUN {
+                self.engine().insert_run(&run)?;
+                run.clear();
+                *added = added.saturating_add(std::mem::take(&mut taken));
+            }
+        }
+        self.engine().insert_run(&run)?;
+        *added = added.saturating_add(taken);
+        let mut kept_all = lock(&self.sample)?;
+        let room = SPOT_SAMPLE.saturating_sub(kept_all.len());
+        kept_all.extend(sample.into_iter().take(room));
+        Ok(())
+    }
     fn finish(&self, kind: LoadKind) -> Result<()> {
         self.engine().loaded(kind)?;
         let sample = std::mem::take(&mut *lock(&self.sample)?);
@@ -480,6 +514,16 @@ impl<E: Engine> VectorIndex<E> {
         self.spot_checked(&sample)
     }
 }
+
+/// \[DESIGN\] (RULES.md D1565) The entries a worker of a fill inserts as one
+/// run. An IVF index's insert beside writers takes its lock for each
+/// entry, under a microsecond of appending, and a degree 4 build of
+/// 2,000,000 so made spent most of its time waiting on the lock and waking
+/// (futex and the scheduler's spin lock as profiled). A run of 1,024 takes
+/// it a thousandth as often, and a writer beside waits at most one run's
+/// appends, under a millisecond. A run holds its vectors, 4 bytes an
+/// element, so it stays small beside the work area.
+const INSERT_RUN: usize = 1_024;
 
 /// \[DESIGN\] How many vectors a build keeps to spot-check its metric on
 /// (R8.3). The check measures every triple, so it stays small.
