@@ -23,7 +23,7 @@ fn next(state: &mut u64) -> u64 {
 /// `count` points, each its row and coordinates under 1,000.
 fn points(count: u64) -> Vec<(RowId, [f64; 2])> {
     let mut state = 0x2545_F491_4F6C_DD1D_u64;
-    let mut coordinate = || f64::from(u32::try_from(next(&mut state) % 100_000).unwrap()) / 100.0;
+    let mut coordinate = || f64::from(u32::try_from(next(&mut state) % 100_000).unwrap()) / 100.0_f64;
     (0..count).map(|row| (row, [coordinate(), coordinate()])).collect()
 }
 
@@ -64,7 +64,8 @@ fn intersects(value: Value) -> Probe {
 fn shapes<'a>(order: impl Iterator<Item = &'a (RowId, [f64; 2])>) -> Arc<dyn Index> {
     let index: Arc<dyn Index> = Arc::from(RTreeMethod::in_memory().create(&[data_type_with_srid(0).unwrap()]).unwrap());
     for (row, [x, y]) in order {
-        let shape = if row % 3 == 0 { format!("LINESTRING ({x} {y}, {} {})", x + 4.0, y + 1.0) } else { format!("POINT ({x} {y})") };
+        let shape =
+            if row % 3 == 0 { format!("LINESTRING ({x} {y}, {} {})", x + 4.0_f64, y + 1.0_f64) } else { format!("POINT ({x} {y})") };
         index.insert(Key(vec![geometry(&shape)]), *row).unwrap();
     }
     index.insert(Key(vec![geometry("POINT EMPTY")]), 99_999).unwrap();
@@ -84,7 +85,7 @@ fn geometry(text: &str) -> Value {
 fn numeric_keys_are_cut_alike_on_copies_split_otherwise() {
     let at = points(6_000);
     let point_keys: Vec<(RowId, Key)> = at.iter().map(|(row, [x, y])| (*row, key(&[*x, *y]))).collect();
-    let rectangles: Vec<(RowId, Key)> = at.iter().map(|(row, [x, y])| (*row, key(&[*x, *y, x + 3.0, y + 2.5]))).collect();
+    let rectangles: Vec<(RowId, Key)> = at.iter().map(|(row, [x, y])| (*row, key(&[*x, *y, x + 3.0_f64, y + 2.5_f64]))).collect();
     let window = Probe::Columns(vec![constraint(0, CompOp::Ge, Value::Approx(200.0)), constraint(1, CompOp::Lt, Value::Approx(600.0))]);
     for (width, entries) in [(2, &point_keys), (4, &rectangles)] {
         let (first, other) = copies(width, entries);
@@ -110,7 +111,7 @@ fn spatial_calls_are_cut_alike_and_an_empty_geometry_is_at_the_origin() {
     assert!(alike(&first, &other, &area, 8) > 4, "an intersection in stripes");
     assert!(alike(&first, &other, &near, 8) > 4, "a distance in stripes");
     let (cuts, parts) = covering(&first, &Probe::All, 16);
-    let zero = cuts.iter().position(|c| Some(0.0) <= super::super::cut::x(c)).unwrap_or(cuts.len());
+    let zero = cuts.iter().position(|c| Some(0.0_f64) <= super::super::cut::x(c)).unwrap_or(cuts.len());
     assert!(parts[zero].iter().any(|(row, _)| *row == 99_999), "the empty geometry at 0");
 }
 
@@ -122,9 +123,9 @@ fn spatial_calls_are_cut_alike_and_an_empty_geometry_is_at_the_origin() {
 fn bounds_and_refusals() {
     let empty = numeric(2, &[]);
     assert_eq!(covering(&empty, &Probe::All, 8).1, vec![Vec::new()], "an empty index, one empty part");
-    let one = numeric(2, &[(1, key(&[1.0, 2.0]))]);
+    let one = numeric(2, &[(1, key(&[1.0_f64, 2.0_f64]))]);
     assert_eq!(covering(&one, &Probe::All, 8).1.concat().len(), 1, "one entry");
-    let same: Vec<(RowId, Key)> = (0..2_000).map(|row| (row, key(&[5.0, 5.0]))).collect();
+    let same: Vec<(RowId, Key)> = (0..2_000).map(|row| (row, key(&[5.0_f64, 5.0_f64]))).collect();
     let (cuts, parts) = covering(&numeric(2, &same), &Probe::All, 8);
     assert!(cuts.is_empty() && parts[0].len() == 2_000, "one centre, one part");
     let many = numeric(2, &points(3_000).into_iter().map(|(row, [x, y])| (row, key(&[x, y]))).collect::<Vec<_>>());

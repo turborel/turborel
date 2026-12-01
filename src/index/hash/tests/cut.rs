@@ -67,7 +67,7 @@ fn every_entry_and_a_key_are_cut_alike_on_copies_of_other_shapes() {
     assert!(alike(&first, &other, &checked, 8) > 1, "a comparison of another type's anchor");
     let (_, parts) = covering(&first, &eq(exact(7, 0)), 8);
     let largest = parts.iter().map(Vec::len).max().unwrap();
-    assert!(largest <= 5_000 / 8 * 2, "a key's parts near even: {largest}");
+    assert!(largest <= 1_250, "a key's parts near even, of 625 rows each: {largest}");
 }
 
 /// Verifies: [DESIGN] RULES.md D1572. An empty index, a probe of one
@@ -80,8 +80,8 @@ fn bounds_and_refusals() {
     let empty = Arc::<dyn Index>::from(method.create(&[INTEGER]).unwrap());
     assert_eq!(covering(&empty, &Probe::All, 8).1, vec![Vec::new()], "an empty index, one empty part");
     let index = filled(&method, 0..3_000, |row| i128::from(row % 3));
-    let (cuts, parts) = covering(&index, &Probe::All, 1);
-    assert!(cuts.is_empty() && parts.len() == 1, "most 1, one part");
+    let (whole, one_part) = covering(&index, &Probe::All, 1);
+    assert!(whole.is_empty() && one_part.len() == 1, "most 1, one part");
     for probe in [eq(exact(5, 0)), eq(Value::Null)] {
         let (cuts, parts) = covering(&index, &probe, 8);
         assert!(cuts.is_empty() && parts == vec![Vec::new()], "{probe:?}: nothing to cut");

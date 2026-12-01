@@ -126,7 +126,7 @@ mod tests {
     /// or bytes of another length no cut.
     #[test]
     fn cut_bytes_keep_the_order_of_their_numbers() {
-        let xs = [f64::MIN, -1.5, -f64::MIN_POSITIVE, -0.0, 0.0, 5e-324, 1.0, f64::MAX];
+        let xs = [f64::MIN, -1.5_f64, -f64::MIN_POSITIVE, -0.0_f64, 0.0_f64, 5e-324_f64, 1.0_f64, f64::MAX];
         for pair in xs.windows(2) {
             assert!(cut_of(pair[0]) <= cut_of(pair[1]), "{pair:?}");
         }
@@ -146,9 +146,9 @@ mod tests {
         assert_eq!(
             stripes,
             vec![
-                Stripe { above: None, upto: Some(1.0) },
-                Stripe { above: Some(1.0), upto: Some(2.0) },
-                Stripe { above: Some(2.0), upto: None },
+                Stripe { above: None, upto: Some(1.0_f64) },
+                Stripe { above: Some(1.0_f64), upto: Some(2.0_f64) },
+                Stripe { above: Some(2.0_f64), upto: None },
             ]
         );
         assert_eq!(stripes_of(&[]), Some(vec![Stripe { above: None, upto: None }]));

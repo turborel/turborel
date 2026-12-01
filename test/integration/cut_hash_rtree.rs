@@ -28,36 +28,36 @@ fn tables() -> (Database, Session) {
          CREATE TABLE S (K INTEGER NOT NULL PRIMARY KEY, SHAPE GEOMETRY(0))",
     )
     .unwrap();
-    let a = db.session("A");
+    let owner = db.session("A");
     for first in (0..ROWS).step_by(500) {
         let ks = first..first + 500;
-        let h: Vec<String> = ks.clone().map(|k| format!("({k}, {}, {})", k % 7, k * 13 % 101)).collect();
-        let p: Vec<String> = ks.clone().map(|k| format!("({k}, {}, {})", k * 37 % 997, k * 91 % 991)).collect();
-        let s: Vec<String> = ks
+        let hashed: Vec<String> = ks.clone().map(|k| format!("({k}, {}, {})", k % 7, k * 13 % 101)).collect();
+        let points: Vec<String> = ks.clone().map(|k| format!("({k}, {}, {})", k * 37 % 997, k * 91 % 991)).collect();
+        let shapes: Vec<String> = ks
             .map(|k| {
-                let (x, y) = (k * 37 % 997, k * 91 % 991);
+                let (east, north) = (k * 37 % 997, k * 91 % 991);
                 let text = if k == 0 {
                     "POINT EMPTY".to_owned()
                 } else if k % 3 == 0 {
-                    format!("LINESTRING ({x} {y}, {} {})", x + 4, y + 1)
+                    format!("LINESTRING ({east} {north}, {} {})", east + 4, north + 1)
                 } else {
-                    format!("POINT ({x} {y})")
+                    format!("POINT ({east} {north})")
                 };
                 format!("({k}, ST_GEOMFROMTEXT('{text}', 0))")
             })
             .collect();
-        for (table, values) in [("H", h), ("P", p), ("S", s)] {
-            a.run(&format!("INSERT INTO {table} VALUES {}", values.join(", "))).unwrap();
+        for (table, values) in [("H", hashed), ("P", points), ("S", shapes)] {
+            owner.run(&format!("INSERT INTO {table} VALUES {}", values.join(", "))).unwrap();
         }
     }
     for index in
         ["CREATE INDEX HG ON H (G) USING hash", "CREATE INDEX PXY ON P (X, Y) USING rtree", "CREATE INDEX SS ON S (SHAPE) USING rtree"]
     {
-        a.run(index).unwrap();
+        owner.run(index).unwrap();
     }
-    a.commit().unwrap();
+    owner.commit().unwrap();
     db.maintain().unwrap();
-    (db, a)
+    (db, owner)
 }
 
 /// The rows of `sql` read whole on one thread, then in morsels of 32

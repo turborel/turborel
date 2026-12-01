@@ -143,7 +143,7 @@ mod tests {
     /// at or below the lower nor wholly past the upper, likewise.
     #[test]
     fn stripes_hold_and_meet_mcdc() {
-        let stripe = Stripe { above: Some(1.0), upto: Some(3.0) };
+        let stripe = Stripe { above: Some(1.0_f64), upto: Some(3.0_f64) };
         assert!(stripe.holds(at(1.0, 3.0)), "centre 2, both hold");
         assert!(!stripe.holds(at(0.0, 2.0)), "centre 1, at the lower, not above it");
         assert!(stripe.holds(at(2.0, 4.0)), "centre 3, at the upper, included");
@@ -161,10 +161,10 @@ mod tests {
     /// each once, fewer than the parts asked; a negative zero is a zero.
     #[test]
     fn cuts_spread_over_their_centres() {
-        assert_eq!(spread(vec![3.0, 1.0, 2.0, 2.0, 4.0], 2), vec![2.0]);
-        assert_eq!(spread(vec![5.0; 9], 4), Vec::<f64>::new(), "one centre, one part");
-        assert_eq!(spread(vec![-0.0, 0.0, 1.0], 3), vec![0.0], "one zero");
+        assert_eq!(spread(vec![3.0_f64, 1.0_f64, 2.0_f64, 2.0_f64, 4.0_f64], 2), vec![2.0_f64]);
+        assert_eq!(spread(vec![5.0_f64; 9], 4), Vec::<f64>::new(), "one centre, one part");
+        assert_eq!(spread(vec![-0.0_f64, 0.0_f64, 1.0_f64], 3), vec![0.0_f64], "one zero");
         assert_eq!(spread(Vec::new(), 4), Vec::<f64>::new());
-        assert_eq!(spread((0..100).map(f64::from).collect(), 1), Vec::<f64>::new(), "most 1");
+        assert_eq!(spread((0_i32..100_i32).map(f64::from).collect(), 1), Vec::<f64>::new(), "most 1");
     }
 }
