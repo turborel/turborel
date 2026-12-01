@@ -252,6 +252,9 @@ impl Core {
             self.tick_transfer()?;
             self.tell_room()?;
         }
+        if ticks > 0 {
+            self.measure_lags();
+        }
         Ok(())
     }
 }

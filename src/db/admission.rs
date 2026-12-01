@@ -112,7 +112,10 @@ impl Change {
     fn of_user(user: &UserStatement) -> Change {
         match user {
             UserStatement::Drop { .. } => Change::Frees,
-            UserStatement::Create { .. } | UserStatement::Alter { .. } | UserStatement::RoleCreator { .. } => Change::Adds,
+            UserStatement::Create { .. }
+            | UserStatement::Alter { .. }
+            | UserStatement::Limits { .. }
+            | UserStatement::RoleCreator { .. } => Change::Adds,
             UserStatement::Owner { .. }
             | UserStatement::Members { .. }
             | UserStatement::Primary { .. }

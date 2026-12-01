@@ -107,7 +107,9 @@ pub(super) async fn change_user(
     let member = db.is_user(&authorization)?.then(|| authorization.clone());
     let key = services.register_cancel(session.canceller())?;
     present.stoppable(session.canceller());
-    present.authenticated(&authorization);
+    // [EXTENSION] Refused past its user's CONNECTION LIMIT, its own
+    // connection not counted (RULES.md D1486).
+    present.authenticated(&authorization, db.user_limits(&authorization)?.connections)?;
     let mut replies = renewed(lent, services, session, "ChangeUser").await?;
     let capabilities = lent.held.granted.names();
     replies.push(Reply::Ready { authorization: authorization.clone(), key: key.key, capabilities, server: turborel::product() });

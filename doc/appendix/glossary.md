@@ -70,4 +70,5 @@
 | transaction | Statements whose changes are made together, or not at all. A transaction is begun by the first statement that needs one, and ended by COMMIT or ROLLBACK. |
 | unknown | The truth of a comparison with a null, neither true nor false. |
 | user *(extension)* | A name a server's client may prove it is, by a password the database keeps a verifier of, or by a certificate. [CREATE USER](../sql/statements/create-user.md). |
+| user limit *(extension)* | The most connections, statements or executor workers one user's sessions hold at once, set by CREATE USER or ALTER USER. [Limits of a user](../operator/05-users.md#limits-of-a-user). |
 | view | A table whose rows are those of its query, found each time it is read. [CREATE VIEW](../sql/statements/create-view.md). |

@@ -185,10 +185,14 @@ impl Session {
     }
 }
 
-/// As a call ends, the session is no longer busy, and its statement is timed.
+/// As a call ends, the session is no longer busy, and its statement is
+/// timed. Its end is noted in the session's counts by the database's
+/// clock, as SERVER's LAST_STATEMENT_ENDED shows it (RULES.md D1487).
 impl Drop for Call<'_> {
     fn drop(&mut self) {
         self.session.ran();
+        let utc = crate::value::datetime::utc_of_unix(self.snapshot.clock.now());
+        self.session.stop.activity().ended_at(utc);
         self.session.busy.set(false);
         if let Some(mut timed) = self.timed.take() {
             timed.rows(u64::try_from(self.session.rows_affected()).unwrap_or(u64::MAX));

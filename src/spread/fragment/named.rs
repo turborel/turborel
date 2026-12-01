@@ -72,7 +72,7 @@ impl Writer<'_> {
         // Read back with the built-in kinds alone, which fails of a
         // plug-in's.
         let written = self.out.get(at..)?;
-        data_type(&mut Reader::new(written, TYPE).with_types(built_in())).ok().map(|_| ())
+        data_type(&mut Reader::new(written, TYPE).with_types(built_in_kinds())).ok().map(|_| ())
     }
 
     /// Writes the function `f`. None if it does not go (as the module's
@@ -228,14 +228,14 @@ fn sendable(v: &Value, depth: usize) -> bool {
         Value::Array(parts) | Value::Multiset(parts) | Value::Row(parts) => within(parts),
         Value::Structured(s) => within(&s.attributes) && s.key.as_ref().is_none_or(|k| within(std::slice::from_ref(k))),
         // No plug-in registers a type of a built-in kind's name.
-        Value::Extension(e) => built_in().get(e.kind.name()).is_some(),
+        Value::Extension(e) => built_in_kinds().get(e.kind.name()).is_some(),
     }
 }
 
 /// The kinds built in, which every member holds as this one does
 /// (`TypeRegistry::builtin`), and among which a part's values and types
 /// are read.
-pub(super) fn built_in() -> &'static TypeRegistry {
+pub(super) fn built_in_kinds() -> &'static TypeRegistry {
     static KINDS: OnceLock<TypeRegistry> = OnceLock::new();
     KINDS.get_or_init(TypeRegistry::builtin)
 }

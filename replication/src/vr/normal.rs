@@ -119,6 +119,18 @@ impl Vr {
         self.send(self.primary_of(self.view), &ok, out);
     }
 
+    /// \[EXTENSION\] (RULES.md D1489) Of a primary in normal status, its
+    /// op-number and each backup's highest PREPAREOK of the view, or the
+    /// log it took over for one not heard from yet. A backup acknowledges
+    /// what it holds durable, so its lag is the op-numbers between.
+    pub(super) fn acknowledged(&self) -> Option<(Lsn, Vec<(crate::ReplicaId, Lsn)>)> {
+        if self.status != Status::Normal || !self.is_primary() {
+            return None;
+        }
+        let acked = |m: &crate::ReplicaId| Lsn(self.lead.acked.get(m).copied().unwrap_or(self.lead.inherited));
+        Some((Lsn(self.op()), self.members.iter().filter(|&&m| m != self.me).map(|m| (*m, acked(m))).collect()))
+    }
+
     /// "The primary waits for f PREPAREOK messages from different backups;
     /// at this point it considers the operation (and all earlier ones) to be
     /// committed" [VRR §4.1 step 5].

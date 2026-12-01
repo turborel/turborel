@@ -15,6 +15,9 @@
 //! * The rows its scans read and the bytes its work areas spilled, from
 //!   its start. Each is one count, which a statement's tally and EXPLAIN
 //!   ANALYZE both read as differences.
+//! * Its counts of rows read and written and of when its last call ended,
+//!   which the database sums over its sessions (`counts.rs`, RULES.md
+//!   D1487).
 //! * The tally of its statements, by text and user (`Tallies`). Only the
 //!   session writes it, so a statement's end takes a lock no other session
 //!   takes but while STATEMENT_STATISTICS is read.
@@ -27,8 +30,10 @@ use crate::hash::xxhash::{Xxh3Map, xxh3_64};
 use crate::sync::lock_builtin;
 use crate::system::Text;
 
+mod counts;
 mod tallies;
 
+pub use counts::{Counted, SessionCounts};
 pub use tallies::{Tallied, Tallies, Tally};
 
 /// \[DESIGN\] How many texts run directly a session keeps the normalization
@@ -83,8 +88,11 @@ pub struct Activity {
     waiting: AtomicU8,
     /// The lock it waits for, and the transaction holding it.
     lock: Mutex<Option<(String, TxId)>>,
-    /// The rows its scans read.
-    read: AtomicU64,
+    /// The rows its scans read and its data changes wrote, and when its
+    /// last call ended, shared with the database's sum of them.
+    counts: Arc<SessionCounts>,
+    /// Whether `counts` is listed with the database's.
+    counted: AtomicBool,
     /// The bytes its work areas spilled.
     spilled: AtomicU64,
     /// The tally of its statements.
@@ -160,7 +168,24 @@ impl Activity {
 
     /// `rows` more rows read by its scans.
     pub(crate) fn read(&self, rows: u64) {
-        self.read.fetch_add(rows, Ordering::Relaxed);
+        self.counts.read(rows);
+    }
+
+    /// `rows` more rows written by a data change, as its ROW_COUNT says.
+    pub(crate) fn wrote(&self, rows: usize) {
+        self.counts.wrote(rows);
+    }
+
+    /// Its last call ended at `utc`, a timestamp's instant.
+    pub(crate) fn ended_at(&self, utc: i64) {
+        self.counts.ended_at(utc);
+    }
+
+    /// Its counts, and whether this is the first time they are asked to be
+    /// listed with the database's.
+    pub(crate) fn counted(&self) -> (&Arc<SessionCounts>, bool) {
+        let first = if self.counted.load(Ordering::Relaxed) { false } else { !self.counted.swap(true, Ordering::Relaxed) };
+        (&self.counts, first)
     }
 
     /// `bytes` more bytes put in a work area's spill area.
@@ -170,7 +195,7 @@ impl Activity {
 
     /// The rows read and the bytes spilled from its start.
     pub fn counts(&self) -> (u64, u64) {
-        (self.read.load(Ordering::Relaxed), self.spilled.load(Ordering::Relaxed))
+        (self.counts.rows_read(), self.spilled.load(Ordering::Relaxed))
     }
 
     /// What it does now.
