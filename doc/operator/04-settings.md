@@ -89,7 +89,7 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  LOCKS.WAIT                                                   | TRANSACTION
  TRANSACTION.ISOLATION                                        | TRANSACTION
  TRANSACTION.STRICT                                           | TRANSACTION
-(32 rows)
+(34 rows)
 ```
 
 A setting fixed when the database is made is refused after.
