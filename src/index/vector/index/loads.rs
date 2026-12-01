@@ -76,7 +76,7 @@ impl<E: Engine> VectorIndex<E> {
     /// # Errors
     ///
     /// The entries', the engine's load's and the spot check's.
-    fn whole(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, spread: &dyn Spread) -> Result<()> {
+    pub(super) fn whole(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, spread: &dyn Spread) -> Result<()> {
         let mut sample: Vec<Value> = Vec::new();
         {
             let mut vectors = entries.filter_map(|entry| {
