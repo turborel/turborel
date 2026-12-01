@@ -11,21 +11,21 @@ use crate::bytes::Put;
 use crate::db::{Database, Session};
 use crate::error::{Code, SqlState};
 use crate::exec::Db;
-use crate::fulltext::rank::{BM25, Corpus, Statistics};
+use crate::fulltext::rank::{BM25, Corpus};
 use crate::fulltext::shipped::Shipped;
 use crate::logical::{Expr, Slot};
 use crate::physical::Plan;
 use crate::value::{DataType, Value};
 
 /// The query whose nearest read ranks F's rows by FB.
-const RANKED: &str = "SELECT K, RANK(B, 'grove2 | grove5') AS R FROM F ORDER BY R DESC NULLS LAST FETCH FIRST 3 ROWS ONLY";
+const RANKED: &str = r#"SELECT K, RANK(B, '"grove2" | "grove5"') AS R FROM F ORDER BY R DESC NULLS LAST FETCH FIRST 3 ROWS ONLY"#;
 
 /// Schema A's table F of 400 rows of text and its full-text index FB.
 fn database() -> (Database, Session) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE F (K INTEGER NOT NULL, B VARCHAR(100), G INTEGER)").unwrap();
     let a = db.session("A");
-    let values: Vec<String> = (0..400).map(|k| format!("({k}, 'row{k} grove{} birch', {})", k % 7, k % 3)).collect();
+    let values: Vec<String> = (0_u32..400).map(|k| format!("({k}, 'row{k} grove{} birch', {})", k % 7, k % 3)).collect();
     a.run(&format!("INSERT INTO F VALUES {}", values.join(", "))).unwrap();
     a.commit().unwrap();
     a.run("CREATE INDEX FB ON F (B) USING fulltext").unwrap();
@@ -52,6 +52,13 @@ fn call(measure: &Expr, pattern: Expr, index: bool) -> Expr {
         args.extend(measure_extras(measure));
     }
     Expr::Call(f.clone(), args)
+}
+
+/// The pattern `measure`, a call of Rank, is given.
+fn pattern_of(measure: &Expr) -> Value {
+    let Expr::Call(_, args) = measure else { panic!("a call of Rank") };
+    let Some(Expr::Const(pattern)) = args.get(1) else { panic!("a constant pattern") };
+    pattern.clone()
 }
 
 /// The arguments of `measure` past its document and pattern.
@@ -83,10 +90,13 @@ fn projected(exprs: Vec<Expr>) -> Plan {
 #[test]
 fn ranks_read_goes_with_its_statistics() {
     let (_db, a) = database();
-    let (st, nearest, index, _) = ranked(&a);
+    let (st, nearest, index, measure) = ranked(&a);
     let bytes = encode(&nearest, &st, &[]).expect("Rank's read goes");
     let part = decode(&bytes, &st).unwrap();
-    assert_eq!(format!("{:?}", part.plan), format!("{nearest:?}"));
+    // Its order of cuts is not sent, as the member cuts where it is told.
+    let Plan::Nearest(mut sent_read) = nearest.clone() else { panic!("a nearest read") };
+    sent_read.cut = None;
+    assert_eq!(format!("{:?}", part.plan), format!("{:?}", Plan::Nearest(sent_read)));
     let sent = part.shipped.get(&index).expect("its index's statistics");
     assert_eq!(part.shipped.len(), 1);
     assert_eq!(sent.corpus.documents, 400);
@@ -94,7 +104,7 @@ fn ranks_read_goes_with_its_statistics() {
     for term in ["grove2", "grove5"] {
         assert!(sent.terms.get(term).is_some_and(|t| t.documents > 50), "{term}: {:?}", sent.terms);
     }
-    let read = Arc::clone(st.index_of(&index).unwrap()).shipped_statistics(&[Value::Char("grove2 | grove5".into())]).unwrap();
+    let read = Arc::clone(st.index_of(&index).unwrap()).shipped_statistics(&[pattern_of(&measure)]).unwrap();
     assert_eq!(read.as_ref(), Some(&**sent), "the index's own");
 }
 
@@ -107,7 +117,7 @@ fn ranks_read_goes_with_its_statistics() {
 fn a_call_of_rank_goes_only_where_its_terms_are_known() {
     let (_db, a) = database();
     let (st, _, index, measure) = ranked(&a);
-    let pattern = Value::Char("grove2".into());
+    let pattern = Value::Char(r#""grove2""#.into());
     let sent = |db: &Db, e: Expr| encode(&projected(vec![e]), db, &[]).map(|bytes| decode(&bytes, db).unwrap().shipped);
     let constant = sent(&st, call(&measure, Expr::Const(pattern.clone()), true)).expect("a constant pattern goes");
     assert!(constant.get(&index).is_some_and(|s| s.terms.contains_key("grove2")), "{constant:?}");
@@ -154,14 +164,14 @@ fn statistics_a_member_cannot_weigh_by_are_refused() {
     let own = Arc::clone(st.index_of(&index).unwrap()).ranking_statistics().unwrap();
     let run = one.db(st.state()).as_shipped(&index, own).expect("statistics");
     assert_eq!(run.corpus().documents, 4, "the member runs the part by those carried");
-    let e = part(&[("NOT_AN_INDEX", statistics())], 1).err().expect("an index not held");
-    assert_eq!(e.code, Code::Api, "{e:?}");
-    let malformed = |e: Option<crate::error::SqlError>, why: &str| {
-        let e = e.unwrap_or_else(|| panic!("{why}: refused"));
+    let unheld = part(&[("NOT_AN_INDEX", statistics())], 1).err().unwrap_or_else(|| panic!("an index not held"));
+    assert_eq!(unheld.code, Code::Api, "{unheld:?}");
+    let malformed = |refused: Option<crate::error::SqlError>, why: &str| {
+        let e = refused.unwrap_or_else(|| panic!("{why}: refused"));
         assert_eq!((e.code, e.sqlstate()), (Code::Connection, SqlState::CONNECTION_FAILURE), "{why}: {e:?}");
     };
     malformed(part(&[], 17).err(), "more indexes than a part ranks by");
-    let counted = part(&[], 16).err().expect("cut short");
+    let counted = part(&[], 16).err().unwrap_or_else(|| panic!("cut short"));
     assert!(!counted.msg.contains("more than"), "as many as a part ranks by are counted: {counted:?}");
     malformed(part(&[(index.as_str(), statistics()), (index.as_str(), statistics())], 2).err(), "an index twice");
     let mut wrong = statistics();

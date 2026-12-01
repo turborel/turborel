@@ -285,7 +285,7 @@ fn a_copy_ahead_ranks_by_the_statistics_carried_to_it() {
         assert!(differ, "{pattern}: the copy's own statistics rank otherwise");
     }
     let wildcard = index.shipped(&[Value::Char(r#""kind%""#.into())]).unwrap().expect("sent");
-    let kinds: Vec<String> = (0..11).map(|k| format!("kind{k}")).collect();
+    let kinds: Vec<String> = (0_u32..11).map(|k| format!("kind{k}")).collect();
     assert!(kinds.iter().all(|kind| wildcard.terms.get(kind).is_some_and(|t| t.documents > 0)), "{:?}", wildcard.terms.keys());
 }
 

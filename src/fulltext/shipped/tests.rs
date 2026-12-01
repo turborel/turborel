@@ -150,7 +150,7 @@ fn malformed_statistics_are_refused() {
     refused(&written(fine, "OWN_RANKING", (0, &[])), "a ranking not built in");
     let count = u32::try_from(MOST_TERMS).unwrap();
     refused(&written(fine, BM25, (count.saturating_add(1), &[])), "more terms than may be sent");
-    let past = read(&written(fine, BM25, (count, &[]))).err().expect("cut short");
+    let past = read(&written(fine, BM25, (count, &[]))).expect_err("cut short");
     assert!(!past.msg.contains("more than"), "as many as may be sent are counted: {past:?}");
     refused(&written(fine, BM25, (2, &["b", "b"])), "a term twice");
     refused(&written(fine, BM25, (2, &["b", "a"])), "terms descending");
