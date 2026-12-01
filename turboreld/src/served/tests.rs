@@ -73,10 +73,12 @@ fn a_replica_served_begins_its_work_once_the_server_serves_it() {
     std::thread::sleep(SERVING_POLL.saturating_mul(LOOKS));
     let changing = db.clone();
     let changed = within(move || changing.set_setting_default("LOCKS.WAIT", &Value::Char("ON".into())));
-    assert!(changed.is_some_and(|c| c.is_ok()), "the definitions are free until the server serves it");
     opening.served("SALES", &db);
+    // Closed before anything is asserted, so a work begun too soon is
+    // ended too, and the runtime it waits on can stop.
     let (closing, closed) = (Arc::clone(&opening), db.clone());
     let closed = within(move || closing.close("SALES", &closed));
+    assert!(changed.is_some_and(|c| c.is_ok()), "the definitions are free until the server serves it");
     assert!(closed.is_some_and(|c| c.is_ok()), "a close ends the work waiting for the group");
     drop(others);
 }
