@@ -28,7 +28,8 @@
 //! else, an outer reference, a subquery not settled, NEXT VALUE FOR, an
 //! invoked routine, a function not deterministic or a plug-in's, a type
 //! or value a plug-in made, or a large object held elsewhere, keeps the
-//! part home, and `encode` gives none.
+//! part home, and `encode` gives none. A value or type of a kind built in
+//! goes.
 //!
 //! A table is named with its generation and degree. A member whose
 //! catalog holds it otherwise refuses the part, as it reads another table.
@@ -141,7 +142,7 @@ fn put_cuts(out: &mut Vec<u8>, cuts: &Cuts) -> Option<()> {
 /// degree, or if the part names a table, index, function, collation or
 /// domain `db` does not hold.
 pub fn decode(bytes: &[u8], db: &State) -> Result<Fragment> {
-    let mut r = Reader::received(bytes, WHAT);
+    let mut r = Reader::received(bytes, WHAT).with_types(named::built_in());
     let mut tables = Vec::new();
     for _ in 0..r.u32()? {
         let read = Read { name: qualified(&mut r)?, generation: r.u32()?, degree: r.u32()? };

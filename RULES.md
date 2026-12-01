@@ -31794,7 +31794,11 @@ over a row's columns and constants.
 - A filter's quiet subquery goes as the constant it settles to (D1132).
   Any other subquery, an outer reference, NEXT VALUE FOR and an invoked
   routine keep the part home.
-- A value or type of a kind a plug-in made keeps the part home, and so
+- A value or type of a kind built in, a geometry, a vector, a full-text
+  pattern or a UUID among them, goes as the codec writes it, and a member
+  reads it among the kinds built in (`TypeRegistry::builtin`), which every
+  member holds alike. No plug-in registers a type of one of their names.
+  A value or type of a kind a plug-in made keeps the part home, and so
   does a large object, or an XML value, not held whole in the value, as it
   refers to a store of the asking node's.
 - A temporary table, and a table whose engine logs nothing, keep the part

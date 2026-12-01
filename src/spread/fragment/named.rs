@@ -1,9 +1,11 @@
 //! \[DESIGN\] (RULES.md D1509) What a part names that a member finds
 //! again in its own state, and the values and types it holds. A value is
 //! as `value/codec.rs` writes it, and a data type as the catalog's
-//! (`value/types/tags.rs`). A value or type of a kind a plug-in made, and
-//! a large object not held whole in the value, a reference to a store of
-//! the asking node's, keep the part home.
+//! (`value/types/tags.rs`). A value or type of a kind built in, as a
+//! geometry or a vector is, goes as the codec writes it, as every member
+//! holds its kind. A value or type of a kind a plug-in made, and a large
+//! object not held whole in the value, a reference to a store of the
+//! asking node's, keep the part home.
 //!
 //! ```text
 //! function:  name (str), its place among those of its name u32, typed (0,
@@ -31,6 +33,7 @@ use crate::functions::ScalarRef;
 use crate::logical::{DomainChecks, Slot};
 use crate::value::codec::put_value;
 use crate::value::collation::{CollationRef, Pad};
+use crate::value::types::TypeRegistry;
 use crate::value::types::tags::{data_type, put_type};
 use crate::value::{DataType, Value, cast_warned};
 
@@ -66,9 +69,10 @@ impl Writer<'_> {
     pub(super) fn data_type(&mut self, t: &DataType) -> Option<()> {
         let at = self.out.len();
         put_type(self.out, t);
-        // Read back with no plug-in's kinds, which fails of one.
+        // Read back with the built-in kinds alone, which fails of a
+        // plug-in's.
         let written = self.out.get(at..)?;
-        data_type(&mut Reader::new(written, TYPE)).ok().map(|_| ())
+        data_type(&mut Reader::new(written, TYPE).with_types(built_in())).ok().map(|_| ())
     }
 
     /// Writes the function `f`. None if it does not go (as the module's
@@ -223,6 +227,15 @@ fn sendable(v: &Value, depth: usize) -> bool {
         Value::Xml(x) => x.lob().is_ok_and(|lob| lob.inline().is_some()),
         Value::Array(parts) | Value::Multiset(parts) | Value::Row(parts) => within(parts),
         Value::Structured(s) => within(&s.attributes) && s.key.as_ref().is_none_or(|k| within(std::slice::from_ref(k))),
-        Value::Extension(_) => false,
+        // No plug-in registers a type of a built-in kind's name.
+        Value::Extension(e) => built_in().get(e.kind.name()).is_some(),
     }
+}
+
+/// The kinds built in, which every member holds as this one does
+/// (`TypeRegistry::builtin`), and among which a part's values and types
+/// are read.
+pub(super) fn built_in() -> &'static TypeRegistry {
+    static KINDS: OnceLock<TypeRegistry> = OnceLock::new();
+    KINDS.get_or_init(TypeRegistry::builtin)
 }
