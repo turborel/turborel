@@ -3,7 +3,7 @@
 use super::*;
 use crate::exec::NoSubqueries;
 use crate::kernels::Portable;
-use crate::storage::Floats;
+use crate::storage::{Floats, Mask};
 use crate::storage::mask::index;
 use crate::value::{ArithOp, Decimal};
 
