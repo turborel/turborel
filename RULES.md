@@ -32024,14 +32024,15 @@ package by an icon of Apple's format and the Windows installer by an
 icon file. Their workflow is built apart from this decision, so the
 icons are kept where it can name them, a path that does not move.
 
-- `artwork/turboreld.icns` and `artwork/turborel.icns` are the kit's
-  `icon.icns` of each program unchanged, 16 to 1024 pixels as Apple's
-  tool lays them out. Each was read as data before it was committed. It
-  holds the images, PNG streams and two small bitmaps, and the tool's
-  record of the icon's name, and nothing else.
+- `artwork/turboreld.icns` is the kit's `icon.icns` of the server
+  unchanged, 16 to 1024 pixels as Apple's tool lays them out. It was
+  read as data before it was committed. It holds the images, PNG streams
+  and two small bitmaps, and the tool's record of the icon's name, and
+  nothing else. One package holds both programs and shows the server's
+  icon, so the client's `icon.icns` is not committed.
 - `artwork/turboreld.ico` and `artwork/turborel.ico` are the kit's
   `icon.ico` of each program, the same file as the one its build script
-  links into it (D1601). A test holds each pair to the same bytes, so the
+  links into it (D1601). A test holds each pair to the same bytes, so an
   installer never shows an icon other than the program's.
 
 The program's own copy stays in its package, as cargo packages a crate
