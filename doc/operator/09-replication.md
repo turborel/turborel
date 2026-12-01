@@ -129,6 +129,18 @@ with those it had, told as a `tls_reload_failed` event. Files taken are
 told as `tls_reloaded`. As the settings are the node's, a change of
 them on one node is that node's alone, never sent to the others.
 
+A backup's member certificate is renewed as a primary's is. Its owner
+connects to the backup itself and runs SET DATABASE
+REPLICATION.TLS_CERTIFICATE and SET DATABASE REPLICATION.TLS_KEY there,
+naming the new files. A backup refuses SET DATABASE of the database's
+settings, as those are logged from the primary, but takes these two and
+REPLICATION.CA, as it takes every node setting, since none is logged.
+The node takes the new pair as its next link is made or taken. A node
+setting holds while the node runs, and as it starts again it takes its
+node settings from `--set` and its configuration file, so the new names
+go there too. Files renewed in place under the names set already need no
+statement, only SIGHUP to the node's `turboreld`.
+
 ## Serving
 
 Clients connect to any node. The primary takes changes. A backup replica

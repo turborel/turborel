@@ -31,11 +31,11 @@ fn log(scratch: &Scratch, me: usize) -> String {
 
 /// Verifies: [EXTENSION] RULES.md D1627. The second member presents a
 /// certificate of an authority the group does not trust, so the first
-/// refuses it, told `connection_refused`, and no link comes up. Its files
+/// refuses it, told `connection_refused`, and takes no link from it. Its files
 /// renewed in place with one of the group's authority, a real SIGHUP to the
 /// process makes it take them again, told `tls_reloaded` of its file, and
 /// the link made next, with the new certificate, comes up, told
-/// `connected` by both.
+/// `connected` by the first.
 #[test]
 fn sighup_takes_a_members_certificate_again() {
     let scratch = Scratch::new("turboreld-member-hangup");
@@ -51,7 +51,10 @@ fn sighup_takes_a_members_certificate_again() {
     let second = member(&scratch, (2, &ports), (&group, &own));
     assert!(eventually(|| log(&scratch, 1).contains(r#""change":"connection_refused""#)), "{}", log(&scratch, 1));
     let linked = |me: usize| log(&scratch, me).contains(r#""change":"connected""#);
-    assert!(!linked(1) && !linked(2), "no link came up");
+    // In TLS 1.3 the dialler finishes its handshake before the listener
+    // refuses its certificate, so the second may count a link the first
+    // never took. The first, which verifies the second, never links.
+    assert!(!linked(1), "no link came up: {}", log(&scratch, 1));
     let mended = issued(&group, "mended", Usages::Both);
     std::fs::copy(&mended.chain, &own.chain).unwrap();
     std::fs::copy(&mended.key, &own.key).unwrap();
@@ -59,7 +62,7 @@ fn sighup_takes_a_members_certificate_again() {
     assert!(hup.success());
     let reloaded = format!(r#""event":"tls_reloaded","certificate":"{}""#, own.chain.display());
     assert!(eventually(|| log(&scratch, 2).contains(&reloaded)), "{}", log(&scratch, 2));
-    assert!(eventually(|| linked(1) && linked(2)), "{}\n{}", log(&scratch, 1), log(&scratch, 2));
+    assert!(eventually(|| linked(1)), "{}\n{}", log(&scratch, 1), log(&scratch, 2));
     for (_, stop, thread) in [first, second] {
         stop.send(()).unwrap();
         thread.join().unwrap().unwrap();
