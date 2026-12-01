@@ -323,7 +323,7 @@ fn a_part_past_its_work_area_gives_way() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D297 an index range scan is cut at its
+/// Verifies: [DESIGN] RULES.md D297, D1570 an index range scan is cut at its
 /// B-link tree's inner keys into morsels of 16 rows, its rows those the
 /// scan gives alone, in key order, of a range and of a range filtered
 /// further.
@@ -336,7 +336,7 @@ fn index_ranges_split_into_morsels() {
         parallel(&a);
         exec(&a, "SET EXECUTOR.MORSEL_ROWS = 16").unwrap();
         let plan = a.physical_plan(sql, &Params::new()).unwrap();
-        assert!(plan.contains("Parallel  (degree=4)") && plan.contains("IndexScan"), "{plan}");
+        assert!(plan.contains("Parallel  (degree=4, cut by keys of ") && plan.contains("IndexScan"), "{plan}");
         assert!(alone.as_ref().is_ok_and(|r| r.len() > 50), "{sql}");
         assert_eq!(alone, rows(&a, sql), "{sql}");
     }
@@ -357,7 +357,7 @@ fn a_sort_of_index_ranges_past_its_work_area() {
     exec(&a, "SET EXECUTOR.MORSEL_ROWS = 16").unwrap();
     exec(&a, "SET MEMORY.WORK_BYTES = 65536").unwrap();
     let plan = a.physical_plan(sql, &Params::new()).unwrap();
-    assert!(plan.contains("Parallel  (degree=4)") && plan.contains("IndexScan") && plan.contains("Sort"), "{plan}");
+    assert!(plan.contains("Parallel  (degree=4, cut by keys of ") && plan.contains("IndexScan") && plan.contains("Sort"), "{plan}");
     assert!(alone.as_ref().is_ok_and(|r| r.len() > 1000), "{sql}");
     assert_eq!(alone, rows(&a, sql));
 }

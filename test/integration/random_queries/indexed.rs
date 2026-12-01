@@ -162,6 +162,38 @@ fn sessions(db: &Database) -> [Session; 3] {
     all
 }
 
+/// The database, its loopback members and its three sessions, alone, in
+/// parts and spread.
+fn setting() -> (Database, Arc<Loopback>, [Session; 3]) {
+    let db = Database::new();
+    db.set_log(Arc::new(MemoryLog::new())).unwrap();
+    made(&db);
+    let loopback = Loopback::set_on(&db);
+    let all = sessions(&db);
+    (db, loopback, all)
+}
+
+/// Asks `sql` in each of `sessions`, the members faulted as seed `own`
+/// draws, and asserts the outcomes agree. It answers whether the query is
+/// planned to spread and whether members gave morsels of it.
+fn asked(loopback: &Loopback, [alone, parts, spread]: &[Session; 3], (own, sql): (u64, &str)) -> (bool, bool) {
+    loopback.reseeded(own);
+    let outcomes: [Outcome; 3] = [rows(alone, sql), rows(parts, sql), rows(spread, sql)];
+    loopback.joined();
+    assert!(outcomes[0].is_ok(), "TURBOREL_QUERY_SEED={own}: {sql}: {:?}", outcomes[0]);
+    assert!(
+        outcomes.iter().all(|o| agree(sql, &outcomes[0], o)),
+        "TURBOREL_QUERY_SEED={own}: {sql}\nalone: {:?}\nin parts: {:?}\nspread: {:?}",
+        outcomes[0],
+        outcomes[1],
+        outcomes[2]
+    );
+    let planned = explained(spread, &format!("EXPLAIN {sql}")).contains("spread over up to");
+    let analyzed = explained(spread, &format!("EXPLAIN ANALYZE {sql}"));
+    loopback.joined();
+    (planned, analyzed.contains("morsels on members=") && !analyzed.contains("morsels on members=0"))
+}
+
 /// Verifies: [DESIGN] RULES.md D1570, D1579, D1583; R-TEST-11. Random
 /// queries through a B-link, a hash, an R-tree, a full-text, a json and an
 /// inverted index, and an R-tree of geometries deciding a window's or a
@@ -172,33 +204,30 @@ fn sessions(db: &Database) -> [Session; 3] {
 /// prints it and the SQL.
 #[test]
 fn random_queries_through_each_index_answer_alike_spread() {
-    let db = Database::new();
-    db.set_log(Arc::new(MemoryLog::new())).unwrap();
-    made(&db);
-    let loopback = Loopback::set_on(&db);
+    let (db, loopback, sessions) = setting();
     let (seed, count) = plan();
     let mut seeds = Rng::new(seed ^ 0x5EED_0000_1583);
-    let [alone, parts, spread] = sessions(&db);
     let (mut planned, mut given) = (0_usize, 0_usize);
     for _ in 0_u64..count {
         let own = seeds.next();
         let sql = query(&mut Rng::new(own));
-        loopback.reseeded(own);
-        let outcomes: [Outcome; 3] = [rows(&alone, &sql), rows(&parts, &sql), rows(&spread, &sql)];
-        loopback.joined();
-        assert!(outcomes[0].is_ok(), "TURBOREL_QUERY_SEED={own}: {sql}: {:?}", outcomes[0]);
-        assert!(
-            outcomes.iter().all(|o| agree(&sql, &outcomes[0], o)),
-            "TURBOREL_QUERY_SEED={own}: {sql}\nalone: {:?}\nin parts: {:?}\nspread: {:?}",
-            outcomes[0],
-            outcomes[1],
-            outcomes[2]
-        );
-        planned += usize::from(explained(&spread, &format!("EXPLAIN {sql}")).contains("spread over up to"));
-        let analyzed = explained(&spread, &format!("EXPLAIN ANALYZE {sql}"));
-        loopback.joined();
-        given += usize::from(analyzed.contains("morsels on members=") && !analyzed.contains("morsels on members=0"));
+        let (spreads, gave) = asked(&loopback, &sessions, (own, &sql));
+        (planned, given) = (planned + usize::from(spreads), given + usize::from(gave));
     }
     loopback.taken_off(&db);
     assert!(planned > 0 && given > 0, "{planned} queries planned to spread, members gave morsels of {given}");
+}
+
+/// Verifies: [EXTENSION] RULES.md D1515, D1519. A range of a B-link read
+/// in parts under EXPLAIN ANALYZE, spread over members of which one's
+/// link is lost midway as seed 13089481818611526540 draws, ends with the
+/// rows read alone. It never ended while a link lost in memory closed at
+/// one end alone, the member waiting for morsels released and this node
+/// for the end of a morsel the member had begun (`spread.rs`).
+#[test]
+fn a_link_lost_midway_under_explain_analyze_ends() {
+    let (db, loopback, sessions) = setting();
+    let sql = "SELECT K, G, N, S FROM D WHERE G BETWEEN 1 AND 6 AND MOD(K, 5) = 0 ORDER BY K";
+    asked(&loopback, &sessions, (13_089_481_818_611_526_540, sql));
+    loopback.taken_off(&db);
 }
