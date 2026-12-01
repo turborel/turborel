@@ -89,7 +89,7 @@ which this manual's history keeps.
 
 ```
 Turborel Inc. Release Signing
-Fingerprint: FILL IN WHEN THE KEY IS MADE
+Primary key fingerprint: BF18 9F09 CC6B A63E AC3F  70BA C3BC E897 7C11 06B0
 ```
 
 The key is imported once, and the list's signature checked with it.

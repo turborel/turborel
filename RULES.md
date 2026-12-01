@@ -32071,7 +32071,8 @@ words are a person's and a fault the checks missed can still be mended.
 A run started by hand is a dry run. It does all of that but the draft
 and keeps the files as the run's artifacts, so each step, signing
 included, is proved on a branch before a tag exists. A run by hand that
-asks to publish fails. No pull request starts the workflow.
+asks to publish fails, and one may be asked to sign nothing, so the
+unsigned path is proved while the credentials are set. No pull request starts the workflow.
 
 `nightly.yml` no longer builds a tag. It publishes from main alone, and
 a run by hand on another branch builds its archives and publishes

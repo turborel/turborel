@@ -7,7 +7,7 @@
 # keeps the files as the run's artifacts, so that each step is proved
 # before a tag is pushed.
 #
-#   gh workflow run release.yml --ref BRANCH -f dry_run=true
+#   gh workflow run release.yml --ref BRANCH -f dry_run=true [-f unsigned=true]
 #
 # The secrets and variables the signing reads are listed in VERSIONING.md's
 # Signing.
@@ -26,6 +26,10 @@ on:
         description: Build, sign, check and keep the files as artifacts, publishing nothing. A run by hand is always one.
         type: boolean
         default: true
+      unsigned:
+        description: Sign nothing, whatever credentials are set, to prove the unsigned path.
+        type: boolean
+        default: false
 
 # One release builds at a time for each tag or branch, and a build that
 # has started finishes.
@@ -91,6 +95,7 @@ jobs:
         id: signing
         env:
           OWN: ${{ github.repository == 'turborel/turborel' }}
+          UNSIGNED: ${{ github.event_name == 'workflow_dispatch' && inputs.unsigned }}
           APPLE_APPLICATION_CERTIFICATE: ${{ secrets.APPLE_APPLICATION_CERTIFICATE != '' }}
           APPLE_APPLICATION_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_APPLICATION_CERTIFICATE_PASSWORD != '' }}
           APPLE_INSTALLER_CERTIFICATE: ${{ secrets.APPLE_INSTALLER_CERTIFICATE != '' }}
@@ -112,6 +117,12 @@ jobs:
           # when none is, and a failure naming the missing when some are.
           decide() {
             output=$1 label=$2; shift 2
+            if [ "$UNSIGNED" = true ]; then
+              echo "$label files are unsigned, as the run was asked to sign nothing."
+              echo "$output=false" >> "$GITHUB_OUTPUT"
+              echo "$label signing on: no" >> "$GITHUB_STEP_SUMMARY"
+              return
+            fi
             set_=() missing=()
             for name in "$@"; do
               if [ "$OWN" = true ] && [ "${!name}" = true ]; then set_+=("$name"); else missing+=("$name"); fi
