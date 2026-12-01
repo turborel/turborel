@@ -406,8 +406,7 @@ pub(super) struct Entries {
 }
 
 impl Entries {
-    /// None yet of `index` of `desc`, made in `pages` by its method among
-    /// `methods`.
+    /// None yet of `index` of `desc`, made in `pages` by its method among `methods`.
     pub(super) fn new(desc: &TableDesc, index: &IndexDesc, pages: &Arc<Pages>, methods: &Methods) -> Entries {
         let method = methods.get(&index.method).cloned();
         Entries { desc: desc.clone(), index: index.clone(), pages: Some(Arc::clone(pages)), method, made: Mutex::default() }
@@ -423,8 +422,7 @@ impl Entries {
         lock_builtin(&self.made).clone()
     }
 
-    /// Adds an entry of each row `read` gives whose key the index holds
-    /// (`IndexDesc::holds`).
+    /// Adds an entry of each row `read` gives whose key the index holds (`IndexDesc::holds`).
     ///
     /// # Errors
     ///
@@ -558,10 +556,9 @@ impl Index for Entries {
     ) -> Result<Option<index::NeighbourEntries>> {
         self.read()?.map_or(Ok(None), |entries| entries.approximate(query, budget, filter))
     }
-    /// The projection of the index made, or, before it is, the one its
-    /// method declares it would make, so a prepared reader sees one
-    /// contract either way (D49, D85). A B-link tree's, as an index of a
-    /// method that serves no temporary table is, has none.
+    /// The projection of the index made, or, before it is, the one its method declares it would make, so a prepared
+    /// reader sees one contract either way (D49, D85). A B-link tree's, as an index of a method that serves no
+    /// temporary table is, has none.
     fn key_projection(&self) -> Option<Arc<dyn KeyProjection>> {
         if let Some(made) = self.made() {
             return made.key_projection();
@@ -580,6 +577,9 @@ impl Index for Entries {
     }
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         self.read()?.map_or(Ok(Vec::new()), |entries| entries.rows(key))
+    }
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        self.read()?.map_or(Ok(false), |entries| entries.holds(key, row))
     }
     fn estimate(&self, probe: &Probe) -> Option<usize> {
         self.made().map_or(Some(0), |entries| entries.estimate(probe))

@@ -42,13 +42,15 @@
 //!   to the writer after it. The entry and byte counts are kept by stripe.
 //!
 //! The directory maps a bucket number to its first page. It is kept in
-//! directory pages that the meta page lists, and in memory. It holds as
+//! directory pages that the meta page lists, and in memory, a segment of
+//! it read as a bucket of the segment is first used (`hash/heads.rs`). It holds as
 //! many buckets as fit in as many directory pages as the meta page can
 //! list, rounded up to a whole segment. Past that the table stops
 //! splitting, and its chains grow longer instead.
 
 mod bucket;
 mod directory;
+mod heads;
 mod rewrite;
 mod scan;
 mod shape;
@@ -131,8 +133,11 @@ pub struct HashTable {
     shape: AtomicU64,
     /// Odd while a change of shape is made.
     version: AtomicU64,
-    /// The first page of each bucket, in segments of `SEGMENT`.
+    /// The first page of each bucket, in segments of `SEGMENT`, each read
+    /// from the directory as it is first used (`hash/heads.rs`).
     heads: Box<[OnceLock<Box<[AtomicU64]>>]>,
+    /// The directory pages and buckets the table was opened with.
+    stored: (Box<[PageId]>, u64),
     /// The directory pages, held while the shape changes.
     directory: Mutex<Vec<PageId>>,
     stripes: Box<[Stripe]>,
@@ -165,7 +170,7 @@ impl HashTable {
         let directory = Self::new_page(&pool, file, head.0.to_le_bytes().to_vec())?;
         let meta = Self::new_page(&pool, file, Vec::new())?;
         let table = HashTable::with(pool, (file, meta), Shape { level: 0, split: 0 }, vec![directory])?;
-        table.set_head(0, head);
+        table.set_head(0, head)?;
         table.persist()?;
         Ok(table)
     }
@@ -174,8 +179,10 @@ impl HashTable {
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 if `meta` is not a table's meta page, or its directory
-    /// does not hold its buckets. Otherwise as `create`.
+    /// SQLCODE -916 if `meta` is not a table's meta page, or it lists more
+    /// or fewer directory pages than its buckets take. Otherwise as
+    /// `create`. A directory page that holds fewer buckets than it should
+    /// is refused as they are first used (`hash/heads.rs`).
     pub fn open(pool: Arc<BufferPool>, file: FileId, meta: PageId) -> Result<HashTable> {
         let page = pool.read(file, meta.0)?.to_vec();
         let u64_at = |at: usize| page.get(at..at.saturating_add(WORD)).and_then(|b| b.try_into().ok()).map(u64::from_le_bytes);
@@ -191,18 +198,12 @@ impl HashTable {
             .collect::<Option<_>>()
             .ok_or_else(|| corrupt("its meta page lists directory pages it has not"))?;
         let shape = Shape { level, split };
-        let table = HashTable::with(pool, (file, meta), shape, directory.clone())?;
-        let mut b = 0_u64;
-        for d in &directory {
-            let ids = table.pool.read(file, d.0)?;
-            for id in ids.as_chunks::<WORD>().0 {
-                table.set_head(b, PageId(u64::from_le_bytes(*id)));
-                b = b.saturating_add(1);
-            }
+        let per_page = pool.capacity(file)?.checked_div(WORD).unwrap_or(0).max(1);
+        if !usize::try_from(shape.buckets()).is_ok_and(|b| b.div_ceil(per_page) == directory.len()) {
+            return Err(corrupt(&format!("its {} directory pages do not hold {} buckets", directory.len(), shape.buckets())));
         }
-        if b != shape.buckets() {
-            return Err(corrupt(&format!("its directory holds {b} buckets, not {}", shape.buckets())));
-        }
+        let mut table = HashTable::with(pool, (file, meta), shape, directory.clone())?;
+        table.stored = (directory.into_boxed_slice(), shape.buckets());
         if let Some(first) = table.stripes.first() {
             first.entries.store(entries, Ordering::Release);
             first.bytes.store(bytes, Ordering::Release);
@@ -240,7 +241,8 @@ impl HashTable {
         let stripes = (0..STRIPES).map(|_| Stripe::default()).collect();
         let (shape, version, directory) = (AtomicU64::new(shape.packed()), AtomicU64::new(0), Mutex::new(directory));
         let tails = (0..heads.len()).map(|_| OnceLock::new()).collect();
-        Ok(HashTable { pool, file, meta, capacity, shape, version, heads, directory, stripes, scans: AtomicU64::new(0), tails })
+        let stored = (Box::default(), 0);
+        Ok(HashTable { pool, file, meta, capacity, shape, version, heads, stored, directory, stripes, scans: AtomicU64::new(0), tails })
     }
 
     fn new_page(pool: &BufferPool, file: FileId, content: Vec<u8>) -> Result<PageId> {
@@ -287,28 +289,6 @@ impl HashTable {
     /// The most buckets its directory holds.
     fn max_buckets(&self) -> u64 {
         u64::try_from(self.heads.len().saturating_mul(SEGMENT)).unwrap_or(u64::MAX)
-    }
-
-    fn segment(&self, b: u64) -> Option<(&OnceLock<Box<[AtomicU64]>>, usize)> {
-        let b = usize::try_from(b).ok()?;
-        Some((self.heads.get(b.checked_div(SEGMENT)?)?, b.checked_rem(SEGMENT)?))
-    }
-
-    /// The first page of bucket `b`.
-    fn head(&self, b: u64) -> Result<PageId> {
-        let missing = || corrupt(&format!("it has no bucket {b}"));
-        let (segment, at) = self.segment(b).ok_or_else(missing)?;
-        let slot = segment.get().and_then(|s| s.get(at)).ok_or_else(missing)?;
-        Ok(PageId(slot.load(Ordering::Acquire)))
-    }
-
-    fn set_head(&self, b: u64, page: PageId) {
-        if let Some((segment, at)) = self.segment(b) {
-            let slots = segment.get_or_init(|| (0..SEGMENT).map(|_| AtomicU64::new(0)).collect());
-            if let Some(slot) = slots.get(at) {
-                slot.store(page.0, Ordering::Release);
-            }
-        }
     }
 
     /// The slot of bucket `b`'s last page kept (`tails`).
@@ -512,7 +492,7 @@ impl HashTable {
         let mut moved = Rewriter::over(self, vec![head]);
         self.each_entry((&pages, moving), &mut |h, e| if h & wide == image { moved.push(h, e) } else { Ok(()) })?;
         moved.finish()?;
-        self.set_head(image, head);
+        self.set_head(image, head)?;
         self.changing(|| {
             self.shape.store(grown.packed(), Ordering::Release);
             let mut stay = Rewriter::over(self, pages.clone());

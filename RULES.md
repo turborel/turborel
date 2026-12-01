@@ -973,6 +973,21 @@ as the core of its verification approach (§8).
 | D1492 | A new member is seeded from a backup and the archive, by node settings read only where its directory is not there yet |
 | D1493 | A replica recovering checks the records its database holds against the primary's log, and one holding another group's is retired |
 | D1494 | The consensus plug-ins carry a hand-over and a refusal of another group's log, in protocol 1 as it stands |
+| D1495 | A vector index reopened is read on first use, or by the maintenance job soon after the database opens |
+| D1496 | A table opened reads its saved zones a segment at a time, and its directory of groups, as each is first asked for |
+| D1497 | A database closed cleanly opens reading as much however much it holds |
+| D1498 | A DiskANN index reopens with its last code page holding the codes of its nodes alone |
+| D1499 | The decoy a server checks a password of an unknown user against is random, made of no password, so a start derives none |
+| D1520 | An index is filled from parts of its table's versions, the morsels its engine splits them into, read by the database's workers |
+| D1521 | A method whose load is cut at its sort gives that cut, and each worker of a fill sorts the records of the parts it takes |
+| D1522 | A fill's sorted runs are merged into the one order its method builds from, and the first part to fail is the error raised |
+| D1523 | A fill's workers look at the statement's cancel, which CREATE INDEX and the statements building indexes take from their session |
+| D1524 | A global index of a partitioned table is filled from the parts of every partition, and one a transaction adds as a UNIQUE constraint's is |
+| D1525 | A fill's threads are bounded as a statement's, and its work area is shared among them by what each holds at once |
+| D1526 | Every fill of an index is told as an event, its threads, its parts and its entries |
+| D1527 | A method whose load is not cut at its sort is handed its entries in the order one thread reads them, made by the workers |
+| D1528 | A method whose add first does work that writes nothing has that work done by the fill's workers |
+| D1529 | A test reads everything an index holds, and its structure's invariants, through a read built for tests alone |
 | D1530 | A database's files may be kept in an object store, by a file system in its own process over a backup target |
 | D1531 | The store puts whole objects that are never replaced, and every write the database makes rests on that alone |
 | D1532 | A file is a tree of immutable chunks, and a space's state is its newest manifest |
@@ -993,6 +1008,10 @@ as the core of its verification approach (§8).
 | D1550 | A Hello names the database its connection is of, as a tail field and a capability of version 1 |
 | D1551 | A server serves databases beside its default, each its own, sharing nothing with another |
 | D1552 | OPEN DATABASE and CLOSE DATABASE open and close a database the default's configuration lists, run by the default's owner |
+| D1565 | A method whose structure takes inserts at once is filled by its inserts on every worker of the fill |
+| D1566 | A b-tree filled beside writers has each worker load its own sorted run, nothing merged |
+| D1567 | An HNSW graph's nodes sit in arrays reserved ahead, read with no lock, each list written under its node's lock |
+| D1569 | A whole load that takes every entry before it writes any runs the pieces of its passes on the fill's workers, cut by its data alone |
 | D1585 | The exception of triggered actions nested in one another is told once, naming their triggers and the condition that failed the innermost |
 | D1590 | A restore to a target with no backup named takes the newest backup on the timeline's path sure to reach it, as its manifest and the history it holds record |
 | D1591 | A target is met only once the backup's own records are all replayed, and a time before the backup began is refused |
@@ -31792,6 +31811,517 @@ group's log, its position. An answer of an unknown byte is read as a
 refusal, so a program's mistake begins no view change
 (`replication/src/plugin/convert.rs`).
 
+#### D1495. A vector index reopened is read on first use, or by the maintenance job soon after the database opens
+
+Each vector method keeps in memory what a search needs at once. DiskANN
+keeps its compressed codes and its cache of hot nodes, HNSW its whole
+graph, and IVF the map of each row to its list. Each read them as its
+index was opened, and every index of a database is opened as the
+database opens (`State::install`). So a database took longer to open
+the more vectors it held, though no statement had asked for them.
+
+Now an index of `diskann`, `hnsw` or `ivf` opened by its locator is
+`Deferred` (`index/vector/deferred.rs`). It holds its meta page and what
+opens its engine, and the engine is opened by the first call that needs
+it, a search, a write, a count or its maintenance. A deferred index is
+due for maintenance, so the maintenance job the database notes as it
+opens (D1212) opens it soon after, off any statement's time, and the
+job then goes round again for what the engine itself has due. Whichever
+comes first opens it. A call that comes during the open waits for it,
+then uses the engine it made. The open runs with no lock held, as it
+may call a quantizer, which may be a plug-in (R-ERR-4). An open that
+fails leaves the index deferred and the error given, and the next call
+tries again, as a budget that refused its memory may have room later. A
+count the planner asks meanwhile is unknown, and a retune is kept and
+given the engine once it is opened. A checkpoint of an index not yet
+opened writes nothing, as nothing changed it. An index made in the
+session is opened at once, as before. Formats stay 1.
+
+Unit tests count the opens of an engine deferred over a search, a
+write, the maintenance job racing, a failed open and a retune. An
+integration test reopens a database of one index of each method, and
+holds that the first query answers as before the close, that a write
+before any query reaches the index, and that the maintenance job's open
+races queries, writes and a close with every row kept.
+
+#### D1496. A table opened reads its saved zones a segment at a time, and its directory of groups, as each is first asked for
+
+A table's zones are saved by segments of 64 (D31), and a table opened
+read every segment. That is a page for each 65,536 row ids of each row
+store table, read whether or not a statement asked for a zone, so a
+database took longer to open the more rows it held.
+
+Now a table opened reads the directory of its segments alone
+(`rows/zones/unread.rs`). Each zone of its rows' ids is a stand-in until
+its segment is read, a zone not known, counted stale and unsettled. A
+stand-in passes every test of a scan and is never visible to every
+reader, so a reader that came to one would be right, only slower. None
+does, as each call that comes to a zone reads its segment first. A
+write, a read asking whether a row is visible to every reader, and the
+maintenance job's look at a zone read that zone's segment. A scan told a
+condition and a count read every segment, and the planner's sample
+those of the zones it looks at. Nothing asks for a zone before its
+first ask but a write (D1212), so a start reads no segment.
+
+A segment is read under the lock of its zones' place, which a call that
+comes to it meanwhile waits for, and each zone is put in place under its
+own lock. Each change of a zone reads its segment first, so a zone read
+is a stand-in no call has changed, and the save of a checkpoint never
+writes a stand-in over a segment not read. A segment that cannot be
+read, its page failing or malformed, keeps its stand-ins, which the
+maintenance job sums up from the rows as it does a segment saved empty.
+A malformed segment no longer stops the table from opening, as it is not
+read then, and the zones stay right. Formats stay 1.
+
+A table of the column store keeps a directory of its frozen groups
+(D31), a summary of each, on a chain of pages. A table opened read it
+whole, so the more groups, the longer an open took. Now a table opened
+notes where the directory is and reads nothing of it
+(`rows/frozen/unread.rs`). The first call that needs it, a scan, a read
+of a row, a write, a commit, a freeze or the planner's cost, reads it
+whole under a lock, as the open did, and a call that comes meanwhile
+waits for that read. A table whose directory is not read is due for
+maintenance, so the database's maintenance job reads it soon after the
+database opens, off any statement's time. The look at whether a table is
+due, which the open makes of every table, reads nothing of it. Until
+it is read the table is held to have groups of every row id, so a write
+looks to the directory, which reads it first, and a read by row id pins
+the directory it reads (D1140). Recovery reads it before it settles the
+groups of loads open at a crash, as the read is what finds them, unless
+the directory's first page says it holds none. Its count is marked when
+it holds one, so the first page alone tells, and the settling a clean
+open makes reads one page a table. A directory that cannot be read
+refuses each call that needs it, as it refused the open before. Formats
+stay 1.
+
+Unit tests open a table of three segments, and hold that the open reads
+none, a write and a read of visibility each read their own segment, a
+scan reads the rest and prunes as saved, a zone written before its
+segment is read holds both, and writes, scans and sums racing read each
+segment once and find every row. Others open a table of two frozen
+groups, and hold that the open, a count and a look at maintenance read
+no directory, the table is due, the first
+scan reads it and finds every row, a change of frozen rows before the
+read is seen once, and scans, reads and changes racing read it once
+and find every row as changed.
+
+#### D1497. A database closed cleanly opens reading as much however much it holds
+
+The time a database takes to open is a cost every start pays, and the
+server listens only once the database is open. A cleanly closed database
+(D1164) needs nothing redone, so its open is to read its catalog, the
+end of its log (D1143), each pager's header and free list, and the meta
+page of each table and index. What else was read grew with the data,
+the vector indexes (D1495), the zones and directories of groups
+(D1496), and the directory of each hash index's buckets.
+
+So an open after a clean close reads a bounded amount, whatever the
+database holds. Each structure a statement needs past that is read when
+a statement first asks for it, or by the maintenance job off any
+statement's time, and its first use answers as one read at once would.
+A tree grown a level reads a page more at its root, which is all an
+open reads more of a larger database.
+
+A hash index's table keeps the first page of each bucket on directory
+pages its meta page lists, a page number a bucket, so the directory
+grows with the index. A table opened read every directory page. Now it
+reads its meta page alone and checks that it lists as many directory
+pages as its buckets take (`engine/hash/heads.rs`). The first pages are
+read a segment of 1,024 buckets at a time, as a bucket of the segment is
+first used. A segment is read for the buckets the table was opened with
+and still has, and each change of a bucket's first page, a split's or a
+merge's, reads its segment first, so a first page read from the
+directory is never one a change replaced. Two calls that read a segment
+at once read the same pages and keep one's. A directory page that holds
+fewer buckets than it should is refused as they are first used. Formats
+stay 1. Unit tests open a table of more than two segments, and hold that
+the open reads none, a lookup reads its own segment, a scan reads the
+rest, splits and merges before a segment is read keep every entry, and
+racing lookups and inserts find every key.
+
+Recovery after a crash still reads
+the log from the last checkpoint, which bounds it by the checkpoint
+interval rather than by the data. Its mending of the indexes reopened is
+bounded the same way. For each row recovery touched it asks an index
+whether the row has an entry under a key (`Index::holds`, recovery's
+`take_back`, the look up before each entry it adds, and
+`take_back_stale`). A
+method that keeps its entries in an order of key and row id, the B-tree,
+the full-text, JSON, XML, adjacency, labels and reachability indexes and
+a temporary table's, answers by one look up of the entry. A hybrid index
+asks its text's or its vector's. The hash and R-tree indexes read the
+key's entries until the row's, as their chains and rectangles keep no
+order of row id, and stop there. A vector or sparse index finds a
+vector's rows by its hash, and a plug-in's index by protocol 1's ask of a
+key's rows, which has no ask of one entry, so both keep the default of
+`rows`. Before, mending gathered every row under the key for each entry
+it asked of, so an open after a crash took as long as the rows that share
+a key, and an open of a large database after a crash did not end. A
+rollback while the database runs takes each entry back by `remove`
+alone, which looks up the entry, and the checks of keys ask the rows of
+a unique key, which are few, so neither needed the change.
+
+Nearly every entry mending makes after a crash is one the index never
+had, of a row written after the checkpoint, so the adds are the work,
+and they run on the database's workers (`db/recovery/mend.rs`). The
+changes are decoded once after their undo, and the entries of each
+change's images are gathered as it is redone and taken back in batches
+on the workers. Those of every index are spread over every worker by the
+hash of their row, as taking an entry back leaves the same index whatever
+order the rows come in, and one row's are taken back by one worker in
+their order. A checkpoint captures its tables and indexes with the gate
+shut, holding every change logged before its position and none after
+(D590). So the image after of a change logged at or past the capture
+the image names, and past the newest checkpoint record read, which a
+capture made durable without its image precedes, is no entry an index
+can hold, and is not looked up. An entry under that key of that row was
+there before the change, and is taken back by the image before of the
+row's first change after the capture. Nearly every change past the
+capture is an insert, which then takes back nothing. The rows each touched are
+kept in a list of their own that spills past the work area, so the
+changes are not read again. Mending reads that list a segment at a
+time, sorts its rows, and reads each once, table by table in row order,
+each read starting at the page the last one found (`get_near`). It
+reads after the undo store's life has begun (D1546), and each version
+it reads is committed by then, so no read walks to an older one. The
+taking back reads only the changes' own images. The
+entries wanted are gathered in batches of MEMORY.WORK_BYTES, and each
+batch is made on up to EXECUTOR.WORKERS threads. Each index has a worker
+of its own, which looks each entry up and adds it by `insert`, in the
+order one thread would. An HNSW or DiskANN index has its entries spread
+over every worker by the hash of their row, added through its concurrent
+load (D1565, D1567), ended once at the end. A full-text or JSON index has
+the work of each add prepared on the workers and its entries added after
+in the order one thread would (D1528). No two workers add the same entry,
+and each entry carries the leaf its row's read noted, which the worker
+notes again before it adds, so a B-tree entry's hint is the one the read
+gave (D500). So the indexes hold what a mending on one thread leaves
+(D1529).
+
+An open after a crash reports how long each of its phases took, reading
+the catalog and opening the log, replaying the log, mending the indexes,
+building those not reopened and recording the image again
+(`RecoveryReport::phases`, `db/files/reopened.rs`). Of the replay it
+reports the time decoding the changes read back and taking back their
+entries, and of the mending the time reading the rows. It reports too
+the entries mending gave each index method and its workers' time on them
+(`Database::mended_on_open`). The `opened` event writes each phase in
+microseconds. A unit test crashes a database after
+twenty rows of one key inserted past a checkpoint over 200 rows of the
+key, and again over 4000, and holds that the open's mending reads no
+more entries of the index over the 4000 than twice those over the 200,
+through a count kept for the test (`index::VISITED`), and that every row
+is found by its index after. It fails with the mending that gathered the
+key's rows. An integration test crashes a database of each built-in
+method's index after half its rows were checkpointed, the other half
+inserted and some rows updated twice, and opens it mending on four
+threads and on one. It holds that the two hold the same, record by
+record or row and vector by row and vector, each structure sound, that
+they answer as the index answered before the crash, and that an approximate
+index's recall on four threads is no lower but by 0.02.
+
+A diagnostic checks an index against its table
+(`Database::index_consistency`, `db/indexes/consistency.rs`). It reads
+every entry the index holds and every row of the table, and matches
+each entry with a row under the row's key now. It gives the entries, the
+rows, the entries stale and the rows missing, and an index is whole when
+it has neither. An integration test crashes a database 200 times at
+points a seeded generator picks, after changes committed and one rolled
+back, with a transaction open across its checkpoints that updated and
+deleted rows, the last checkpoint failed at one of its steps, taken
+whole, or not taken. After each recovery the rows are those committed
+and each index, a B-tree and a hash, is whole. A B-tree's and a hash
+index's entries are matched by key and row, and the other methods', whose
+entries hold no key a row's values give as they are, by row alone. Skipping the image after
+of every change, or of a change a capture made durable without its image
+holds, leaves stale entries it finds. The open-time benchmark's `check`
+step runs the diagnostic on each index of its database.
+
+An integration test makes two databases of a row table keyed, indexed,
+indexed by text and by each vector method, and of a column store table
+of frozen groups of wide summaries, one of four times the rows of the
+other, closes each cleanly and opens it over a file system that counts
+its reads. It holds that the larger's open makes no more than a few
+reads more than the smaller's, and that the first scan of the groups
+finds each.
+
+The open is measured by `server/examples/open_time`, a benchmark of its
+own. It makes, or grows, a database of a realistic mix, a row table
+keyed and indexed three ways, a column store table loaded in groups, a
+table indexed by text and two tables of vectors indexed by each method,
+to a size it is told. It closes it cleanly and times its open embedded, cold from the
+disk and warm, and the server's start to its first accepted login, by
+its phases, the first diagnostic, the open, the listen and the login.
+It counts the open's reads by kind of file, catalog, data, shadow, log,
+groups, undo and plug-ins, so a step that reads more as a database
+grows shows in the count. It asserts no time (R-BENCH-2).
+
+#### D1498. A DiskANN index reopens with its last code page holding the codes of its nodes alone
+
+A DiskANN index trained by a load writes each code page as long as its
+codes, the last shorter than a page's worth. An insert fills a page out
+to a page's worth before it writes a code there. The open required every
+code page to hold a page's worth, so an index loaded and never written
+after could not be reopened (SQLCODE -916).
+
+Now the open takes from each page the codes of its nodes alone, those
+of the nodes still to be read up to a page's worth, and refuses a page
+shorter than that. An index written either way reopens, and formats stay
+1.
+
+A unit test loads an index whose codes fill a page and part of the next,
+reopens it with no write between, and holds that it finds what the
+first did.
+
+#### D1499. The decoy a server checks a password of an unknown user against is random, made of no password, so a start derives none
+
+The mechanism `password` checks a password for a user not there against
+a decoy verifier, so the refusal takes as long as one of a wrong password
+(D43). The decoy was the verifier of the empty password, made as the
+server started. Making it salts a password SERVER.PASSWORD_ITERATIONS
+times, as long as a check, so every start spent that long before it
+listened, whatever the database held.
+
+Now the decoy is a verifier whose salt and keys are random
+(`Pbkdf2::decoy`), of the iterations verifiers are made of. A check
+against it salts the password given as many times, so a refusal takes
+as long as before, and no password matches it but by chance, once in
+2^256. The empty password no longer matches it, which mattered nothing
+since a user not there is refused whatever matches. It derives nothing,
+so a start no longer waits for it.
+
+A unit test makes the decoy of a billion iterations, which a derivation
+would take minutes over, and holds that it names its iterations, that no
+password checks against it and that each is another.
+
+#### D1520. An index is filled from parts of its table's versions, the morsels its engine splits them into, read by the database's workers
+
+An index was filled by one thread reading every version of its table
+that a reader may still see, as CREATE INDEX builds one beside writers
+and as recovery rebuilds one while the database opens. The reading and
+the making of each entry's key took most of a build, and one thread did
+it however many the machine had.
+
+Every fill now runs in `db/fill.rs`. `TableStorage::split_versions`
+cuts a table's versions into morsels of about EXECUTOR.MORSEL_ROWS rows,
+read at the build's snapshot, which are the parts of the fill. The row
+store and the column store split as their scans split (D290). The first
+morsel is the versions awaiting collection, and each other is the frozen
+versions and the tree's of one range of row ids, so the morsels read in
+turn give each version once, as `versions` gives them. An engine that
+cannot split its versions is one part, the whole table. The workers of
+D290 read the parts and make the entries the index holds of them
+(`IndexDesc::holds`), and one thread, the one filling the index, writes
+the index. The log and every file format are as they were, each of
+version 1.
+
+The unit test of the split checks, over a row store and a column store
+with updated, deleted and collected rows, that the morsels together give
+the versions one read gives, at three snapshots.
+
+#### D1521. A method whose load is cut at its sort gives that cut, and each worker of a fill sorts the records of the parts it takes
+
+A b-tree, a full-text, a json, a sparse and an adjacency index each load
+by making records of their entries, sorting them in a work area, and
+building their tree from the sorted records. The sort is where such a
+load may be cut. `Index::sorted_load` gives the cut as a `SortedLoad`,
+which makes an entry's records (`records`) and builds from records in
+order (`load_sorted`). Its own `load` is then `load_by_one`, the two
+halves on one thread, so the one load is the contract both run by.
+
+A fill of such a method runs as many runs as its degree, each on a
+thread of its own. A run takes the next part not taken, by one atomic
+step as a morsel is taken, makes the records of each entry and sorts
+them as they come, spilling past its share of the work area. So the
+parts even out among the threads whatever their sizes.
+
+A b-tree gives its cut beside writers too. Its records are each entry
+and a count of one, and its load beside writers adds them in order, a
+batch at a time, each record of a key and row already there adding its
+count to the old one (`blink/loaded.rs`). The other four give theirs for
+a whole load only, because their tree is loaded in order only while it
+is empty (`BLinkTree::load`). Beside writers they take D1527 or D1528.
+
+The integration test builds an index of each built-in method on four
+threads and on one, over many parts, and finds that the two answer each
+query alike and hold as many entries.
+
+#### D1522. A fill's sorted runs are merged into the one order its method builds from, and the first part to fail is the error raised
+
+The runs of D1521 are merged (`spill::merged_records`), as the runs of
+one sort are merged. Records alike are the same bytes, so the merged
+order is the one a sort of all the records gives, and the method builds
+the index of N threads that it builds of one.
+
+A part may fail as it is read, as a row too short for the index or an
+error of storage. A run that meets a failure notes the part and its
+error and ends. Every run then passes over the parts after the first
+that failed and reads to their end the parts before it, so a failure of
+one of theirs is found. The error raised is the first part's to fail,
+the one one thread reading the parts in turn would meet, whichever
+thread met it first. A run's own failure, as of its spill area, is
+raised after that.
+
+The unit test fails parts out of order and finds the first one's error
+kept, and the parts past it passed over.
+
+#### D1523. A fill's workers look at the statement's cancel, which CREATE INDEX and the statements building indexes take from their session
+
+A build's transaction began with a stop no one could cancel, so CREATE
+INDEX ran to its end once begun. A session's index statement now runs
+its fills asked as its session asks (`fill::asking`), with the stop of
+its cancel and its own values of the EXECUTOR settings. A statement run
+by another, as CREATE LABEL INDEX runs one for each table, is asked as
+the outer one is. A fill no statement asked, as recovery's, takes the
+database's settings and is not canceled.
+
+The runs of the fill look at the stop as they start each morsel
+(`Morsels::stopped`), each worker as it makes each entry, and the thread
+filling the index as it takes each entry or record. A canceled build is
+taken out as any failed build is (D41), and the session goes on.
+
+The integration test cancels a build of each built-in method as it first
+reads back what it spilled, finds SQLCODE -920 and no index left, and
+then builds it.
+
+#### D1524. A global index of a partitioned table is filled from the parts of every partition, and one a transaction adds as a UNIQUE constraint's is
+
+A global index (D157) names a row by its partition and its id in the
+partition. Its fill now cuts each partition's versions into parts in
+turn, each row id packed with its partition's number, so the partitions
+are parts of the fill and the parts of a large partition are read by
+many threads.
+
+A UNIQUE constraint a transaction adds to a partitioned table was filled
+by a scan of each partition as the transaction saw it, on one thread.
+Of partitions whose engines keep versions, it is now filled as the index
+of a UNIQUE constraint of one table is (D447). The fill is of every
+committed version a reader may still see, by parts, and then of each
+row the transaction itself changed, as it left it. A tree with a
+partition whose engine leaves concurrency to the coordinator is filled
+as before, with the rows the transaction sees.
+
+The integration test adds such a constraint to a table of four
+partitions, in a transaction that wrote a row, and finds it filled on
+four threads from the parts of every partition, holding the entries the
+fill on one thread holds. A second adds it to a table one of whose
+partitions the coordinator isolates, and finds each row committed and
+each row written in either partition entered by the scans.
+
+#### D1525. A fill's threads are bounded as a statement's, and its work area is shared among them by what each holds at once
+
+A fill takes EXECUTOR.DEGREE threads, or every worker for 0, as a query
+does (D291), and no more than the workers or its parts. A table of fewer
+rows than EXECUTOR.PARALLEL_MIN_ROWS is filled on one thread, as a query
+of it is read. No new setting or constant is needed, because each of
+these is a statement's already.
+
+The work area is MEMORY.WORK_BYTES, as one load had. A fill of D1521
+holds one sort at a time on each of its threads, so each run's share is
+the area over the degree, and the shares together are the area. A fill
+of D1527 holds at most a run's window of parts, the morsels a run takes
+ahead of the one its reader waits for (`run::window`), so each part's
+share is the area over that window. A part that outgrows its share
+spills the rest of its entries. Either share is so derived from what is
+held at once, not chosen.
+
+The integration test builds an index of each built-in method in the
+least work area, finds it spilled, and finds it answers as its build in
+memory does.
+
+#### D1526. Every fill of an index is told as an event, its threads, its parts and its entries
+
+An operator could not tell how a build ran. Each fill is now noted on
+its thread, and the database tells it as `Event::IndexBuilt`, at the
+info level, once the change that made it is published. The event names
+the index, the threads it took at most, its own among them, the parts of
+its table's versions and the entries it made. A build taken out is not
+told. The server's log writes it as a line of JSON. EXPLAIN shows no
+build, because CREATE INDEX is not explained.
+
+The integration tests read the event to find each build's threads, of
+CREATE INDEX, of recovery and of a global index.
+
+#### D1527. A method whose load is not cut at its sort is handed its entries in the order one thread reads them, made by the workers
+
+A hash index, an R-tree, the vector graph and list indexes, a hybrid
+index, the XML indexes and the label and reachability indexes each build
+from their entries in the order they come. A hash index splits its
+buckets as it grows, an R-tree gathers its entries as they come and
+packs them in tiles, a graph links each vector to those added before it,
+and a list index trains on a sample of the vectors as they come. None
+of these is a sort of records alike whatever their order, so none can
+be cut at one. Each is given D1528 where its add first does work that
+writes nothing, and else is filled so.
+
+Each part of such a fill is a morsel of a run, whose worker reads it and
+makes its entries and holds them, in memory up to its share (D1525) and
+spilled past it. The thread filling the index takes the parts in their
+order and hands their entries to the method's own load, or its load
+beside writers, so the index is the one its load makes of one thread's
+reading. The reading of the versions and the making of each key are on
+the workers, and the method's building is on one thread, as it is made
+to be. The first part to fail is raised after the entries before it are
+taken, as one thread raises it.
+
+#### D1528. A method whose add first does work that writes nothing has that work done by the fill's workers
+
+A full-text index's add reads its document into its words and their
+places, and a json index's reads its document into its terms. Each then
+writes. Beside writers each loads by adding each entry as a writer adds
+one, and the reading is most of each add.
+
+`Index::prepared_load` gives such an add split in two, as a
+`PreparedLoad`. `prepare` does the work that writes nothing, on any
+thread, and `add_prepared` adds the entry as `insert` adds it. A fill of
+D1527 has each worker make its entries ready as it reads them, and the
+thread filling the index adds them in their order, so the index is the
+one its one-by-one load makes. Entries spilled past a part's share are
+made ready by that thread as it reads them back, so the work area bounds
+what is held. The full-text and json indexes give the split beside
+writers. Their whole loads are cut at their sorts (D1521).
+
+Stemming writes nothing too. A full-text index's entry made ready holds
+each term's stem, and each posting record of its whole load's first
+sort holds its term's stem, each made by the thread reading the
+document. So the thread filling the index stems no term, beside writers
+or in a whole load.
+
+A full-text index's adds beside writers still run on that one thread, in
+the order one thread reads the entries. Each takes its document's number
+from the totals entry as it is added, and the blocks a term's postings are
+packed in are laid out by the order they come in. Adds at once would
+number the documents and lay out the blocks in whatever order they met,
+so the index would not be the one a fill on one thread makes.
+
+#### D1529. A test reads everything an index holds, and its structure's invariants, through a read built for tests alone
+
+An index built on many threads is to hold what one built on one holds.
+Its queries see only the entries they reach, and its count of entries
+may match while the entries differ, so neither shows it.
+
+`Index::contents`, built for unit tests and the feature `test-hooks`
+alone, gives everything an index holds as lines a test compares, and the
+invariants of its structure found broken. `Database::index_contents`
+gives it of an index by name. An index of a B-link tree gives each record
+of its tree, its key's bytes and its value's. These are the btree, json,
+full-text, adjacency, label, reachability and XML indexes. An
+approximate index's graph or lists may differ by the order its entries
+came in, so it gives each row and the vector it holds. HNSW finds each
+list on a layer past the layer's most, or holding the node itself or a
+node not on the layer, and an entry off the top layer. DiskANN finds each
+node past the degree bound or with an edge to itself or to no node, and
+a medoid that is no node. IVF finds each entry in more than one list or
+in a list not its centroid's. The sparse index gives each row and its
+vector's hash, and a hybrid index both its parts' contents. Any other,
+the hash and R-tree indexes among them, gives the entries of its own
+search of every entry.
+
+The integration tests compare these of each method's index built on four
+threads and on one, and rebuilt by recovery on four and on one. An
+approximate index's recall is compared as well, the share of the rows a
+nearest query asked exactly gives that it gives, and may fall by one row
+of the 50 its queries ask for.
 #### D1530. A database's files may be kept in an object store, by a file system in its own process over a backup target
 
 `StoreFileSystem` (`disk/store.rs`) is a `FileSystem` whose files are
@@ -32270,6 +32800,160 @@ kept, so a server started again opens what SERVER.DATABASES lists.
 Their COMMAND_FUNCTION_CODE values are -41 and -42. `turborel admin
 databases`, `open-database` and
 `close-database` run them (D218).
+
+#### D1565. A method whose structure takes inserts at once is filled by its inserts on every worker of the fill
+
+A fill of D1527 hands a graph of vectors its entries on one thread, and
+the graph links each as it comes, searching what is there for its
+nearest. That search is nearly all of a build, so the fill's workers,
+which only read the parts, left it on one thread however many there
+were.
+
+An HNSW index's insert already runs beside others. It searches the graph
+and chooses each layer's list with no lock held, then appends the node
+and writes its lists, and chooses a full neighbour's list again with no
+lock held, writing it only if it is still as read (`engine/hnsw/log.rs`).
+Each list is written under its own node's lock, as the published
+parallel builds lock a node's list, and never as the metric runs (D1567).
+
+`Index::concurrent_load` gives such a load as a `ConcurrentLoad`. Its
+`add` may run on many threads at once, and `finish` ends the load on
+one. A fill of it (`fill/concurrent.rs`) runs a run on each thread of
+its degree. A run takes the next part not taken and inserts each entry
+of it, so each worker inserts a morsel of entries at a time beside the
+others. The first part to fail is the error raised, as of D1522. HNSW
+gives it beside writers, and for a whole load unless the index has a
+quantizer, which that load trains on every vector before it links any.
+A whole load so made ends by writing its image, as its own load does.
+DiskANN gives it beside writers, as its inserts search and prune with no
+latch held and write a node's edges only if they are still as read
+(`engine/diskann/fresh.rs`). Its whole load is filled as D1527 says,
+its Vamana passes run in batches on the fill's workers (D1569).
+
+The graph then depends on the order the inserts met in, as a graph that
+writers change does. Its rows and their vectors are those of the graph
+built on one thread, and a fill on one thread inserts them in the order
+that thread reads them. The integration tests of D1529 compare the rows
+and vectors, the invariants and the recall of an index built on four
+threads and on one.
+
+#### D1566. A b-tree filled beside writers has each worker load its own sorted run, nothing merged
+
+A b-tree's fill beside writers sorted its records on the workers, then
+merged the runs and added them to the tree as batches of sorted inserts
+on the one thread filling it (D1521). The merge and the inserts were
+most of the build once the reading was shared, so that thread bounded
+it.
+
+Its inserts are already taken beside writers, each leaf locked once for
+the run of keys it covers, and each adds its count to the entry there
+(`blink/loaded.rs`). Two runs' inserts are so taken as a writer's and
+the build's are. `SortedLoad::loads_runs` says a method's load of a kind
+may take each run apart, and a fill of it has each worker load its own
+run as soon as it is sorted, beside the others, with nothing merged. A
+b-tree says so beside writers. Its whole load still merges, as its tree
+is built bottom up in order, full.
+
+Records alike, of versions of one row under one key, may then be in two
+runs. Their counts add as two batches do. Of two hints, the one whose
+record sorts first is kept, as the first of records alike is kept as
+they merge, so the tree holds the records of one merged load whatever
+order the runs come in. The integration tests compare the raw records of
+a b-tree built on four threads and on one.
+
+#### D1567. An HNSW graph's nodes sit in arrays reserved ahead, read with no lock, each list written under its node's lock
+
+D1565 filled an HNSW index by its inserts on every worker, but its graph
+sat behind one lock. A search took it for each hop, to copy what it read,
+and an insert took it alone to publish its node and to write each back
+edge it chose again. Many threads so spent much of the build waiting on
+that lock, and each write held every hop out, so more threads built it
+little faster than one.
+
+The graph's nodes now sit in arrays reserved ahead (`engine/hnsw/nodes.rs`),
+each word an atomic, as the published parallel builds reserve their
+nodes' memory before they insert. A search finds the arrays under the
+graph's lock once, then reads them hop by hop with no lock at all. A list
+is written ids first and its degree word last, with release, and read
+degree word first, with acquire. So an id a reader sees names a node
+whose words were written before it was appended.
+
+An insert appends its node under the lock of the graph's vector hashes,
+which one append or change of a count holds at a time, its log record
+appended first, so the log's order is the order the nodes changed in. It
+then writes its own lists and its back edges, each under its node's lock,
+one of 1,024 stripes (`engine/hnsw/stripe.rs`). A full list is chosen
+again with no lock held and written only if it is still as read, under
+that node's lock alone. A writer holds one node's lock at a time and
+calls no plug-in under it, so none waits on another's.
+
+The graph's write lock is taken only to widen the arrays, to make a node
+the entry once it tops the others and its lists are in, and to swap in a
+graph maintenance made. Arrays that fill are copied into ones of twice
+the room and the old are retired. A read holding them finds the new ones
+at its next step, so it sees what was written since. The first node is
+the entry at once, as it has no lists to wait for.
+
+A copy of the graph, as maintenance makes, reads the count of changes
+before its words, and each change moves the count on once it is done. So
+a change made beside the copy keeps the copy from being swapped in. A
+checkpoint's image holds the hashes' lock as it is written, so no node is
+appended between the image and the new log. A search may read a list
+part old and part new while a writer changes it. Each id it reads is a
+node's all the same, and only a writer needs a list whole, which it reads
+under that list's lock.
+
+The image's and the change log's formats are as they were. The tests of
+`engine/hnsw/tests/arrays.rs` cover the arrays, their widening, the reads
+that move to new ones, and inserts on four threads at once, and the
+integration tests of D1529 compare an index built on four threads with
+one built on one.
+
+#### D1569. A whole load that takes every entry before it writes any runs the pieces of its passes on the fill's workers, cut by its data alone
+
+An IVF index's whole load trains its centroids by k-means and then puts
+each vector in the list of its nearest. A DiskANN graph's whole load
+links every vector by the paper's two Vamana passes. Each takes every
+entry before it writes any, so a fill of D1527 hands it its entries in
+order, and its passes, nearly all of a recovery's rebuild, ran on the
+one thread filling it however many workers had read the parts.
+
+`Index::spread_load` gives such a load as a `SpreadLoad`. Its
+`load_spread` is handed the entries as `Index::load` is, and with them a
+`Spread` (`engine/spread.rs`), the threads it may run the pieces of its
+passes on. A fill of D1527 gives one of its own workers
+(`fill/spread.rs`). Each `each` it asks is a run of morsels of the fill's
+degree, on the thread filling the index and the database's workers, each
+piece looking first at the fill's cancel, and the first piece to fail in
+number order is the error raised, as of D1522. The parts are all read
+by the time a load has taken its last entry, so its pieces have the
+workers to themselves. Any other caller of a load passes `Alone`, which
+runs every piece in turn on its own thread. The engine has no other way
+to the workers, and starts no thread of its own.
+
+A load cuts its pieces by its data alone, never by the threads, and
+`gather` gives their results in the order of their numbers. So a sum of
+floats is added in one order at any degree, and what is built of it is
+the same whatever the degree.
+
+A DiskANN index's whole load ran the paper's two Vamana passes, each
+point searched for and linked in turn. Its passes now insert their
+points in batches, as the published parallel builds do, in their
+deterministic form (Manohar and others, "ParlayANN", 2024). A pass's
+random order is cut into batches whose sizes double from 1 to a 50th of
+the points, the largest batch of that work. A batch's points do not see
+each other's edges, so the share bounds what a search misses, and the
+doubling keeps the first searches, over a graph still sparse, few
+(`engine/diskann/batched.rs`). Each point of a batch is
+searched for, and its edges pruned, against the graph the batches before
+it left, the points cut into pieces of 32 that the fill's workers take.
+Each point's edges are then written. The back edges the batch makes are
+grouped by the node they reach, and each group is added, and its list
+pruned again past the degree bound, under that node's lock alone, the
+groups cut into pieces too. Each node's list has a lock of its own,
+which a search reads it under. No piece reads what another piece of its
+step writes, so the graph is the one a load on one thread builds, at any
+degree. The build past the build memory builds each cluster's graph so.
 
 #### D1585. The exception of triggered actions nested in one another is told once, naming their triggers and the condition that failed the innermost
 

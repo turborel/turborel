@@ -48,6 +48,7 @@
 | log | The record of the changes of a database kept in a directory, its write-ahead log. Each change is written there before it is made, so a crash loses no committed transaction. [The Log and Recovery](../internals/08-log.md). |
 | log position (LSN) | The place of a record in the log, a number that grows as records are written. Backups, restores and replicas name a point of the log by it. [Backups and Recovery](../operator/10-backups.md). |
 | memory budget | MEMORY.BUDGET_BYTES, the bytes a database's buffer pools, work areas and caches may reserve in all. A sort, join or grouping reserves its grant of it, at most MEMORY.WORK_BYTES, and spills past it. [Appendix C](c-settings.md), and [Threads, Memory and Time](../internals/10-runtime.md) for how. |
+| morsel *(extension)* | A part of a table's rows, of about EXECUTOR.MORSEL_ROWS rows, that one of the database's workers reads at a time, as a query run in parallel or an index's build reads them. [Parallel queries](../operator/04-settings.md#parallel-queries). |
 | native protocol *(extension)* | The protocol of a server and its clients. [The Native Protocol](../client/05-protocol.md). |
 | node | A running server, or a program that embeds Turborel, with the databases it opens. A host is a machine, and a node runs on one. [The System as a Whole](../internals/01-system.md). |
 | non-reserved word | A key word that may also be a name. It is read as a key word only where the syntax puts it. [Appendix B](b-key-words.md). |

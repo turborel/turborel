@@ -373,6 +373,18 @@ impl Index for HashIndex {
         }
     }
 
+    /// The key's entries are read in its bucket's chain until the row's,
+    /// as a chain is kept in no order of row id that one look up could
+    /// find it by. Nothing of them is gathered or spilled.
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        for value in self.table.values(&self.encoded(key)?) {
+            if row_of(&value?)? == row {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// The key's entries, in its bucket's chain, each row once, as
     /// `key_rows` gives them, gathered.
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {

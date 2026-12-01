@@ -88,6 +88,27 @@ OK
 OK
 ```
 
+A large table's spatial index is built on several threads, the
+database's workers, which read its rows and take their envelopes. The
+tree is packed of them in the order one thread reads them, so the index
+is the same on any number of threads. EXECUTOR.DEGREE, as the session
+sets it, bounds the threads
+([CREATE INDEX](../sql/statements/create-index.md)).
+
+```sql
+SET EXECUTOR.DEGREE = 2;
+CREATE INDEX DELIVERIES_LOCATION_2 ON DELIVERIES (LOCATION) USING RTREE;
+SET EXECUTOR.DEGREE TO DEFAULT;
+DROP INDEX DELIVERIES_LOCATION_2;
+```
+
+```
+OK
+OK
+OK
+OK
+```
+
 The indexes are kept up to date as rows change. Each order's address
 is shown in well-known text.
 

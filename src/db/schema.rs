@@ -73,7 +73,7 @@ impl State {
         }
         let (index, ix, built) = self.define_index(spec)?;
         if !built {
-            self.load_index(&*index, &ix, Timestamp::MAX)?;
+            self.load_index(&index, &ix, Timestamp::MAX)?;
         }
         Ok(())
     }

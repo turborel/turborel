@@ -57,6 +57,11 @@ and TYPE DISKANN are `diskann`, a graph on disk with compressed vectors
 in memory. INVERTED and TYPE INVERTED are `inverted`, posting lists of a
 sparse vector's dimensions. With none of these the method is `diskann`.
 
+An index of `diskann`, `hnsw` or `ivf` of a database reopened is read as
+a query or a write first uses it, or by the database's maintenance soon
+after it opens, not as the database opens
+([How long a start takes](../../operator/03-databases.md#how-long-a-start-takes)).
+
 Each other clause sets an option of the method, which is named by the
 method in upper case, a period and the option. DISTANCE sets its METRIC,
 WITH TARGET ACCURACY its TARGET_ACCURACY, QUANTIZATION its QUANTIZER, PQ
@@ -111,6 +116,12 @@ pass first each time its rows double.
 LOAD takes the index's structure into memory, and UNLOAD lets it go, for
 a method that keeps it there. Each is made at once, apart from any
 transaction.
+
+The index is built from the table's rows on several threads, the
+database's workers, and REBUILD builds it so again. The vectors are read
+on the threads and the graph or the lists built of them in the order one
+thread reads them, so the index is the same on any number of threads,
+EXECUTOR.DEGREE bounding them ([CREATE INDEX](create-index.md)).
 
 ## RULES
 

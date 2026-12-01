@@ -129,7 +129,7 @@ fn a_loaded_group_is_written_again_to_the_tables_pages() {
     table.validate(11, 4).unwrap();
     table.commit(11, 4);
     ended(&table, 5);
-    let directory = table.frozen.directory().unwrap();
+    let directory = table.groups().unwrap();
     assert_eq!(directory.groups.len(), 1, "one group");
     assert!(directory.groups[0].extent.is_none(), "on the table's pages");
     let mut all: Vec<(RowId, Row)> = Arc::clone(&table).scan(NO_TRANSACTION, &[0, 1]).map(|r| r.unwrap()).collect();

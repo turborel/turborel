@@ -23,15 +23,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use self::options::{Options, options_of};
 use super::vector::{
-    Ask, Column, Engine, Held, Measured, Place, VectorIndex, approximate_support, column_of, default_desc, disk_metric, disk_quantizer,
-    located, plain, serves,
+    Ask, Column, Deferred, Engine, Held, Measured, Place, VectorIndex, approximate_support, column_of, default_desc, disk_metric,
+    disk_quantizer, located, plain, serves,
 };
-use super::{Index, IndexMethod, NearestQuery, NearestSupport};
+use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::MemoryPages;
 use crate::engine::diskann::{DiskAnn, Layout, MOST_ROUNDS, Plugins, Search};
+use crate::engine::spread::Spread;
 use crate::error::{Code, Result, SqlError};
 use crate::memory::Host;
 use crate::storage::TableOption;
@@ -51,7 +52,7 @@ const DIMS_PER_CODE_BYTE: u32 = 2;
 
 /// \[EXTENSION\] The DiskANN index method, in one pager file.
 pub struct DiskAnnMethod {
-    place: Place<DiskEngine>,
+    place: Place<Deferred<DiskEngine>>,
 }
 
 impl DiskAnnMethod {
@@ -103,16 +104,22 @@ impl DiskAnnMethod {
         let o = options_of(desc)?;
         let (plugins, metric) = self.plugins(&o, column)?;
         let (pool, file) = self.place.files()?;
-        let ann = if let Some(locator) = locator {
-            DiskAnn::open(pool, file, located(locator, column)?, (o.tuning, plugins), self.place.budget())?
+        let budget = self.place.budget();
+        // [DESIGN] RULES.md D1495. One opened is read on first use.
+        let engine = if let Some(locator) = locator {
+            let (meta, rerank, tuning) = (located(locator, column)?, o.rerank, o.tuning);
+            Deferred::later(
+                meta,
+                Box::new(move || {
+                    let ann = DiskAnn::open(Arc::clone(&pool), file, meta, (tuning, plugins.clone()), Arc::clone(&budget))?;
+                    DiskEngine::of(ann, column, rerank)
+                }),
+            )
         } else {
             let layout = Layout { dims: column.dims, degree: o.degree, element: o.element };
-            DiskAnn::create(pool, file, layout, (o.tuning, plugins), self.place.budget())?
+            Deferred::now(DiskEngine::of(DiskAnn::create(pool, file, layout, (o.tuning, plugins), budget)?, column, o.rerank)?)
         };
-        if ann.layout().dims != column.dims {
-            return Err(SqlError::new(Code::Corrupt, "[DESIGN] a DiskANN index's dimensions differ from its column's"));
-        }
-        let held = Held::new(DiskEngine { ann, rerank: AtomicBool::new(o.rerank) });
+        let held = Held::new(engine);
         self.place.keep(&held);
         Ok(Box::new(VectorIndex::new(held, column, metric, o.shared)))
     }
@@ -182,6 +189,18 @@ pub(crate) struct DiskEngine {
 }
 
 impl DiskEngine {
+    /// The engine of `ann`, an index of `column`, reranking as `rerank`.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -916 if its dimensions are not its column's.
+    fn of(ann: DiskAnn, column: Column, rerank: bool) -> Result<DiskEngine> {
+        if ann.layout().dims != column.dims {
+            return Err(SqlError::new(Code::Corrupt, "[DESIGN] a DiskANN index's dimensions differ from its column's"));
+        }
+        Ok(DiskEngine { ann, rerank: AtomicBool::new(rerank) })
+    }
+
     /// The rows `filter` admits of a search widened until it finds
     /// `ask.wanted` of them, its list doubled each time, as the engine's
     /// own filter does. Each row is asked of once. The engine's filter must
@@ -237,11 +256,28 @@ impl Engine for DiskEngine {
     fn rows(&self, vector: &[f32]) -> Result<Vec<u64>> {
         self.ann.rows(vector)
     }
-    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
-        self.ann.load(entries)
+    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
+        self.ann.load_on(entries, spread)
+    }
+    // [DESIGN] (RULES.md D1565) Its inserts search and prune with no
+    // latch held and write a node's edges only if they are still as read
+    // (`engine/diskann/fresh.rs`), so they run at once beside writers.
+    fn concurrent(&self, kind: LoadKind) -> bool {
+        kind == LoadKind::BesideWriters
+    }
+    // [DESIGN] (RULES.md D1569) Its whole load is the paper's Vamana
+    // passes over every vector, each pass's points inserted in batches on
+    // the fill's workers (`engine/diskann/batched.rs`).
+    fn spreads(&self, kind: LoadKind) -> bool {
+        kind == LoadKind::Whole
     }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         self.ann.entries()
+    }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(&self) -> Result<crate::index::Contents> {
+        let (held, broken) = self.ann.held()?;
+        Ok(crate::index::contents::of_vectors(held, broken))
     }
     // R-SAFE-3: a closure kept in a value, as HNSW and IVF keep it in their
     // `Search`, so the trait's filter is kept dyn.

@@ -24,7 +24,7 @@ impl RowTable {
     /// The rows whose newest version is not a deletion. They are the
     /// tree's, and the frozen rows no entry of the tree stands for.
     pub(super) fn count_newest(&self) -> Result<usize> {
-        let directory = self.frozen.directory()?;
+        let directory = self.groups()?;
         let mut rows = usize::try_from(directory.rows()).unwrap_or(usize::MAX);
         for entry in self.tree.scan(Bound::Unbounded, Bound::Unbounded, Direction::Forward) {
             let (k, newest) = entry?;

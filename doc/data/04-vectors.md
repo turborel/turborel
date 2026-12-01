@@ -112,8 +112,35 @@ suits more vectors than memory holds. `hnsw`, used here, keeps a graph
 in memory, `ivf` clusters the vectors into partitions, and `inverted`
 keeps sparse vectors. [CREATE
 VECTOR INDEX](../sql/statements/create-vector-index.md) has the methods
-and how they are tuned. A search by words and by vector at once is
+and how they are tuned. A database reopened does not read its vector
+indexes as it opens. Each is read as a query or a write first uses it,
+or by the database's maintenance soon after it opens, so the first
+search after a start may take longer than the next, and finds the same
+rows. A search by words and by vector at once is
 [Hybrid Search](../sql/15-hybrid-search.md).
+
+A large table's vector index is built on several threads, the
+database's workers, which read its rows and take their vectors. The
+graph is built of them in the order one thread reads them, so the index
+is the same on any number of threads. EXECUTOR.DEGREE, as the session
+sets it, bounds the threads
+([CREATE INDEX](../sql/statements/create-index.md)).
+
+```sql
+COMMIT;
+SET EXECUTOR.DEGREE = 2;
+CREATE VECTOR INDEX RECIPES_V2 ON RECIPES (EMBEDDING) USING HNSW WITH (METRIC = 'COSINE');
+SET EXECUTOR.DEGREE TO DEFAULT;
+DROP INDEX RECIPES_V2;
+```
+
+```
+OK
+OK
+OK
+OK
+OK
+```
 
 ## Choosing a metric
 

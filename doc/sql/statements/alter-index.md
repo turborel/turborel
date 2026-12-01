@@ -41,6 +41,10 @@ FULLTEXT.LANGUAGE and FULLTEXT.STOP_WORDS build the index again.
 REBUILD, MERGE DELTA, LOAD and UNLOAD are of a vector index, and are
 described with [CREATE VECTOR INDEX](create-vector-index.md).
 
+An index built again, as by REBUILD or a change of its options, is
+built from its table's rows on several threads, as CREATE INDEX builds
+one ([CREATE INDEX](create-index.md)).
+
 ## RULES
 
 1. The session has no transaction open.

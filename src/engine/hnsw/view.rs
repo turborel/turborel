@@ -2,22 +2,27 @@
 //! codec and a search's filter are plug-in calls, and no lock of the index
 //! may be held across one (RULES.md R-ERR-4). A filter evaluates rows of a
 //! table, and may reach the index again. So a read of the shared graph
-//! (`Shared`) takes the read lock for one hop only. It copies the
-//! neighbour ids, rows and vectors or codes it needs into buffers, and lets
-//! the lock go. Only then does it decode, measure and filter them.
+//! (`Shared`) takes the graph's read lock only to find its nodes' arrays,
+//! its entry and its epoch, and then reads the arrays a hop at a time with
+//! no lock at all (RULES.md D1567). Their words are atomics that writers
+//! change in place (`nodes.rs`).
 //!
-//! Node ids are stable while the graph grows, as nodes are only appended;
-//! maintenance alone renumbers them, swapping in a graph of a new epoch.
-//! A shared read that finds the epoch changed stops with `Halt::Moved`,
-//! and its caller starts again, a bounded number of times.
+//! Node ids are stable while the graph grows, as nodes are only appended.
+//! Arrays that fill are copied into larger ones, and the old are retired.
+//! A read that finds the arrays it holds retired finds the graph's new
+//! ones, so it sees what was written since. Maintenance alone renumbers
+//! the nodes, swapping in a graph of a new epoch. A shared read that finds
+//! the epoch changed stops with `Halt::Moved`, and its caller starts
+//! again, a bounded number of times.
 //!
 //! A graph nothing else sees yet, as one being loaded, replayed or
 //! repaired, is read directly (`Owned`), with no lock and no copy.
 
 use std::sync::{Arc, RwLock};
 
-use super::graph::{Graph, Store, slot};
+use super::graph::Graph;
 use super::measure::{Codec, Probe};
+use super::nodes::Nodes;
 use super::scratch::Visited;
 use crate::error::{Code, SqlError};
 use crate::sync::read;
@@ -104,15 +109,34 @@ pub trait Source {
     fn rows(&mut self, ids: &[u32], out: &mut Vec<u64>) -> Step<()>;
 }
 
-/// Node `id`'s row in `g`, if it is live.
-fn live_row(g: &Graph, id: u32) -> Option<u64> {
-    g.is_live(id).then(|| g.rows.get(slot(id)).copied().unwrap_or(0))
+/// Node `id`'s row in `nodes`, if it is live.
+#[inline]
+fn live_row(nodes: &Nodes, id: u32) -> Option<u64> {
+    (nodes.count(id) > 0).then(|| nodes.row(id))
+}
+
+/// Node `id`'s vector in `nodes`, its floats or its code decoded by
+/// `codec`, into `out`, of `dims` floats; `code` holds the code read.
+#[inline]
+fn vector_of<'a>(nodes: &Nodes, codec: Option<&Arc<dyn Codec>>, id: u32, (code, out): (&mut Vec<u8>, &'a mut Vec<f32>)) -> &'a [f32] {
+    match codec {
+        None => {
+            nodes.floats(id, out);
+        }
+        Some(codec) => {
+            code.clear();
+            nodes.extend_code(id, code);
+            codec.decode(code, out);
+        }
+    }
+    out
 }
 
 /// A graph read directly, one that nothing else sees.
 pub struct Owned<'g> {
     graph: &'g Graph,
     buf: Vec<f32>,
+    code: Vec<u8>,
 }
 
 impl<'g> Owned<'g> {
@@ -120,7 +144,7 @@ impl<'g> Owned<'g> {
     pub fn new(graph: &'g Graph, buf: Vec<f32>) -> Owned<'g> {
         let mut buf = buf;
         buf.resize(graph.dims, 0.0);
-        Owned { graph, buf }
+        Owned { graph, buf, code: Vec::new() }
     }
 
     /// Its buffer, for the next read.
@@ -134,59 +158,59 @@ impl Source for Owned<'_> {
         self.graph.dims
     }
     fn entry(&mut self) -> Step<(u32, u8)> {
-        Ok((self.graph.entry, self.graph.top))
+        Ok((self.graph.entry(), self.graph.top()))
     }
     #[inline]
     fn hop(&mut self, (id, level): (u32, u8), visited: &mut Visited, each: &mut Each<'_>) -> Step<()> {
-        let g = self.graph;
-        for &e in g.links(id, level) {
+        let (g, codec) = (self.graph.nodes(), self.graph.codec());
+        for e in g.links(id, level) {
             if visited.first(e) {
-                each(e, live_row(g, e), (g.vector(e, &mut self.buf), g.norm(e)));
+                each(e, live_row(g, e), (vector_of(g, codec, e, (&mut self.code, &mut self.buf)), g.norm(e)));
             }
         }
         Ok(())
     }
     fn node(&mut self, id: u32, out: &mut Vec<f32>) -> Step<Option<u64>> {
+        let g = self.graph.nodes();
         out.clear();
-        out.extend_from_slice(self.graph.vector(id, &mut self.buf));
-        Ok(live_row(self.graph, id))
+        out.extend_from_slice(vector_of(g, self.graph.codec(), id, (&mut self.code, &mut self.buf)));
+        Ok(live_row(g, id))
     }
     fn vectors(&mut self, ids: &[u32], out: &mut Vec<f32>) -> Step<()> {
+        let g = self.graph.nodes();
         out.clear();
         for &id in ids {
-            out.extend_from_slice(self.graph.vector(id, &mut self.buf));
+            out.extend_from_slice(vector_of(g, self.graph.codec(), id, (&mut self.code, &mut self.buf)));
         }
         Ok(())
     }
     fn links(&mut self, (id, level): (u32, u8), out: &mut Vec<u32>) -> Step<Option<usize>> {
         out.clear();
-        out.extend_from_slice(self.graph.links(id, level));
+        out.extend(self.graph.links(id, level));
         Ok(self.graph.kept(id, level))
     }
     fn row(&mut self, id: u32) -> Step<Option<u64>> {
-        Ok(live_row(self.graph, id))
+        Ok(live_row(self.graph.nodes(), id))
     }
     fn rows(&mut self, ids: &[u32], out: &mut Vec<u64>) -> Step<()> {
         out.clear();
-        out.extend(ids.iter().map(|id| self.graph.rows.get(slot(*id)).copied().unwrap_or(0)));
+        out.extend(ids.iter().map(|id| self.graph.row(*id)));
         Ok(())
     }
 }
 
-/// A hop's copies, made under the lock and read after it is let go.
+/// A shared read's buffers, kept for the next read.
 #[derive(Default)]
 pub struct Hop {
-    ids: Vec<u32>,
-    rows: Vec<Option<u64>>,
-    norms: Vec<f32>,
-    floats: Vec<f32>,
-    codes: Vec<u8>,
     decoded: Vec<f32>,
+    code: Vec<u8>,
 }
 
-/// The shared graph, read a hop at a time under its read lock.
+/// The shared graph, its nodes' arrays read with no lock.
 pub struct Shared<'a> {
     lock: &'a RwLock<Graph>,
+    /// The arrays read, the graph's when last looked at.
+    nodes: Arc<Nodes>,
     /// The epoch the read began in.
     pub epoch: u64,
     /// The codec of that epoch's graph, if it keeps codes.
@@ -196,25 +220,22 @@ pub struct Shared<'a> {
 }
 
 impl<'a> Shared<'a> {
-    /// A read of the graph behind `lock`, its copies kept in `hop`.
+    /// A read of the graph behind `lock`, its buffers kept in `hop`.
     ///
     /// # Errors
     ///
     /// A poisoned lock.
     pub fn new(lock: &'a RwLock<Graph>, hop: Hop) -> Result<Shared<'a>, SqlError> {
         let g = read(lock)?;
-        let codec = match &g.store {
-            Store::Full(_) => None,
-            Store::Coded { codec, .. } => Some(Arc::clone(codec)),
-        };
+        let (codec, nodes) = (g.codec().cloned(), Arc::clone(g.nodes()));
         let (epoch, dims) = (g.epoch, g.dims);
         drop(g);
         let mut hop = hop;
         hop.decoded.resize(dims, 0.0);
-        Ok(Shared { lock, epoch, codec, dims, hop })
+        Ok(Shared { lock, nodes, epoch, codec, dims, hop })
     }
 
-    /// Its copies' buffers, for the next read.
+    /// Its buffers, for the next read.
     pub fn done(self) -> Hop {
         self.hop
     }
@@ -222,43 +243,6 @@ impl<'a> Shared<'a> {
     /// The codec of the epoch read, if the graph keeps codes.
     pub fn codec(&self) -> Option<&Arc<dyn Codec>> {
         self.codec.as_ref()
-    }
-
-    /// Copies node `id`'s vector or code onto the copies, under `g`.
-    fn copy(&mut self, g: &Graph, id: u32) {
-        match &g.store {
-            Store::Full(_) => {
-                let mut none = [];
-                self.hop.floats.extend_from_slice(g.vector(id, &mut none));
-            }
-            Store::Coded { .. } => self.hop.codes.extend_from_slice(g.code(id).unwrap_or_default()),
-        }
-    }
-
-    /// The `at`th vector copied, decoded, the lock let go.
-    fn copied(&mut self, at: usize) -> &[f32] {
-        let Hop { floats, codes, decoded, .. } = &mut self.hop;
-        let dims = self.dims;
-        match &self.codec {
-            None => floats.get(at.saturating_mul(dims)..at.saturating_add(1).saturating_mul(dims)).unwrap_or_default(),
-            Some(codec) => {
-                let bytes = codec.code_bytes();
-                if let Some(code) = codes.get(at.saturating_mul(bytes)..at.saturating_add(1).saturating_mul(bytes)) {
-                    codec.decode(code, decoded);
-                }
-                decoded
-            }
-        }
-    }
-
-    /// Clears the copies.
-    fn clear(&mut self) {
-        let Hop { ids, rows, norms, floats, codes, .. } = &mut self.hop;
-        ids.clear();
-        rows.clear();
-        norms.clear();
-        floats.clear();
-        codes.clear();
     }
 
     /// The graph, read, if it is still of the epoch begun in.
@@ -269,6 +253,16 @@ impl<'a> Shared<'a> {
         }
         Ok(g)
     }
+
+    /// The arrays to read, the graph's new ones if those held are retired.
+    #[inline]
+    fn fresh(&mut self) -> Step<()> {
+        if self.nodes.is_retired() {
+            let nodes = Arc::clone(self.graph()?.nodes());
+            self.nodes = nodes;
+        }
+        Ok(())
+    }
 }
 
 impl Source for Shared<'_> {
@@ -277,67 +271,53 @@ impl Source for Shared<'_> {
     }
     fn entry(&mut self) -> Step<(u32, u8)> {
         let g = self.graph()?;
-        Ok((g.entry, g.top))
-    }
-    fn hop(&mut self, (id, level): (u32, u8), visited: &mut Visited, each: &mut Each<'_>) -> Step<()> {
-        self.clear();
-        {
-            let g = self.graph()?;
-            for &e in g.links(id, level) {
-                if visited.first(e) {
-                    self.hop.ids.push(e);
-                    self.hop.rows.push(live_row(&g, e));
-                    self.hop.norms.push(g.norm(e));
-                    self.copy(&g, e);
-                }
-            }
+        let (entry, top) = (g.entry(), g.top());
+        if !Arc::ptr_eq(g.nodes(), &self.nodes) {
+            self.nodes = Arc::clone(g.nodes());
         }
-        for at in 0..self.hop.ids.len() {
-            let (Some(e), Some(row)) = (self.hop.ids.get(at).copied(), self.hop.rows.get(at).copied()) else { break };
-            let norm = self.hop.norms.get(at).copied().unwrap_or(0.0);
-            each(e, row, (self.copied(at), norm));
+        Ok((entry, top))
+    }
+    #[inline]
+    fn hop(&mut self, (id, level): (u32, u8), visited: &mut Visited, each: &mut Each<'_>) -> Step<()> {
+        self.fresh()?;
+        let Shared { nodes, codec, hop, .. } = self;
+        for e in nodes.links(id, level) {
+            if visited.first(e) {
+                each(e, live_row(nodes, e), (vector_of(nodes, codec.as_ref(), e, (&mut hop.code, &mut hop.decoded)), nodes.norm(e)));
+            }
         }
         Ok(())
     }
     fn node(&mut self, id: u32, out: &mut Vec<f32>) -> Step<Option<u64>> {
-        self.clear();
-        let row = {
-            let g = self.graph()?;
-            self.copy(&g, id);
-            live_row(&g, id)
-        };
+        self.fresh()?;
+        let Shared { nodes, codec, hop, .. } = self;
         out.clear();
-        out.extend_from_slice(self.copied(0));
-        Ok(row)
+        out.extend_from_slice(vector_of(nodes, codec.as_ref(), id, (&mut hop.code, &mut hop.decoded)));
+        Ok(live_row(nodes, id))
     }
     fn vectors(&mut self, ids: &[u32], out: &mut Vec<f32>) -> Step<()> {
-        self.clear();
-        {
-            let g = self.graph()?;
-            for id in ids {
-                self.copy(&g, *id);
-            }
-        }
+        self.fresh()?;
+        let Shared { nodes, codec, hop, .. } = self;
         out.clear();
-        for at in 0..ids.len() {
-            out.extend_from_slice(self.copied(at));
+        for &id in ids {
+            out.extend_from_slice(vector_of(nodes, codec.as_ref(), id, (&mut hop.code, &mut hop.decoded)));
         }
         Ok(())
     }
     fn links(&mut self, (id, level): (u32, u8), out: &mut Vec<u32>) -> Step<Option<usize>> {
-        let g = self.graph()?;
+        self.fresh()?;
         out.clear();
-        out.extend_from_slice(g.links(id, level));
-        Ok(g.kept(id, level))
+        out.extend(self.nodes.links(id, level));
+        Ok(self.nodes.kept(id, level))
     }
     fn row(&mut self, id: u32) -> Step<Option<u64>> {
-        let g = self.graph()?;
-        Ok(live_row(&g, id))
+        self.fresh()?;
+        Ok(live_row(&self.nodes, id))
     }
     fn rows(&mut self, ids: &[u32], out: &mut Vec<u64>) -> Step<()> {
-        let g = self.graph()?;
+        self.fresh()?;
         out.clear();
-        out.extend(ids.iter().map(|id| g.rows.get(slot(*id)).copied().unwrap_or(0)));
+        out.extend(ids.iter().map(|id| self.nodes.row(*id)));
         Ok(())
     }
 }

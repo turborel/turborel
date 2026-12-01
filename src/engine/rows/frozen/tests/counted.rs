@@ -46,7 +46,7 @@ fn a_grouped_count_is_the_scans_for_every_reader() {
         let table = Arc::new(RowTable::create(&files, &TYPES, options).unwrap());
         let ids: Vec<RowId> = (0..5000).map(|n| table.insert(NO_TRANSACTION, row(n)).unwrap()).collect();
         ended(&table, 1);
-        assert_eq!(table.frozen.directory().unwrap().groups.len(), 2);
+        assert_eq!(table.groups().unwrap().groups.len(), 2);
         counts_as_scanned(&table, &[NO_TRANSACTION]);
         assert_eq!(counted(&table, NO_TRANSACTION), 5000);
         let (own, other, old) = (10, 11, 12);
@@ -86,7 +86,7 @@ fn a_grouped_count_misses_no_row_frozen_as_it_counts() {
     let mut counts = Arc::clone(&table).count(NO_TRANSACTION).unwrap();
     let first = counts.next().unwrap().unwrap();
     ended(&table, 1);
-    assert_eq!(table.frozen.directory().unwrap().groups.len(), 2, "frozen as it counts");
+    assert_eq!(table.groups().unwrap().groups.len(), 2, "frozen as it counts");
     assert_eq!(first.checked_add(counts.sum::<Result<u64>>().unwrap()), Some(5000));
     table.retire_unread().unwrap();
     assert_eq!(counted(&table, NO_TRANSACTION), 5000);

@@ -200,6 +200,19 @@ impl Index for HybridIndex {
             (None, None) => Ok(Vec::new()),
         }
     }
+    /// Of a key, asked of its text's index, or of its vector's if its text
+    /// is null, as `rows` reads them.
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        if key.0.len() != 2 {
+            return Ok(self.every_row()?.contains(&row));
+        }
+        let (text, vector) = split(key)?;
+        match (single(text), single(vector)) {
+            (Some(t), None | Some(_)) => self.text.holds(&t, row),
+            (None, Some(v)) => self.vector.holds(&v, row),
+            (None, None) => Ok(false),
+        }
+    }
     fn key_rows(self: Arc<Self>, key: &Key) -> RowIds {
         match self.rows(key) {
             Ok(found) => Box::new(found.into_iter().map(Ok)),
@@ -228,6 +241,12 @@ impl Index for HybridIndex {
     /// them. A predicate of the text column, CONTAINS or TEXT_MATCHES,
     /// gives the text part's candidates (`HybridMethod::supports_predicate`),
     /// each row once, of the projected key.
+    // Both parts' contents.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(self: Arc<Self>) -> Result<crate::index::Contents> {
+        let text = Arc::clone(&self.text).contents()?;
+        Ok(text.and("vector", Arc::clone(&self.vector).contents()?))
+    }
     fn search(self: Arc<Self>, probe: &Probe, order: KeyOrder) -> Entries {
         let refused = || SqlError::new(Code::Unsupported, "[EXTENSION] the hybrid index method answers no such search");
         let rows = match probe {

@@ -65,7 +65,7 @@ fn a_group_read_before_its_bits_are_marked_misses_no_row() {
     let made = table.made(table.written(&entries, &columns).unwrap()).unwrap();
     let put = table.put((None, Some(made))).unwrap();
     drop(freezing);
-    let entry = Arc::clone(&table.frozen.directory().unwrap().groups[0]);
+    let entry = Arc::clone(&table.groups().unwrap().groups[0]);
     assert!(late.iter().all(|&id| entry.summary.first < id && id < entry.summary.last), "within its range");
     let mut expected: Vec<String> = (0_i32..3000_i32).filter(|n| ![7_i32, 8_i32].contains(n)).map(|n| n.to_string()).collect();
     expected.push("-7".to_owned());

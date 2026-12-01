@@ -77,6 +77,7 @@ use crate::index::{
 use crate::log::{FileLogOptions, LOG_BUFFER, Log, Lsn, Records};
 use crate::value::Value;
 
+mod reopened;
 mod reopening;
 mod running;
 use reopening::{segment_place, undo_log};
@@ -330,6 +331,7 @@ impl Database {
 
     /// `open_managed`'s work.
     fn open_from(&self, fs: &Arc<dyn FileSystem>, dir: &Path, options: &OpenOptions, mode: Mode) -> Result<Opened> {
+        let began = std::time::Instant::now();
         let snapshot = self.snapshot()?;
         if !snapshot.catalog.tables().is_empty()
             || !snapshot.catalog.schemas().is_empty()
@@ -378,8 +380,11 @@ impl Database {
         // The budget the pool is made in, before the definitions are made
         // again: the one given before it opened, else the one recorded.
         snapshot.memory.set_limit(crate::settings::budget_bytes(values.get(crate::settings::MEMORY_BUDGET_BYTES)));
+        let catalog_read = began.elapsed();
         let (image, opened) = self.reopen_or_recover(&place, image, (&*log, cut), mode)?;
+        let imaging = std::time::Instant::now();
         running::begun((fs, dir), (&*catalog, self.snapshot()?.compact_after()), (opened, &image))?;
+        let opened = opened.timed(catalog_read, imaging.elapsed());
         self.set_log(log)?;
         self.attach_files(place.files(catalog))?;
         self.opened(&started, mode)?;

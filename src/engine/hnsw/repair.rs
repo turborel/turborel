@@ -5,10 +5,8 @@
 //! neighbours, so the paths through the tombstone survive it. Then the
 //! graph is made again of its live nodes alone, renumbered.
 
+use super::graph::{Graph, NONE, slot};
 use std::collections::VecDeque;
-use std::sync::Arc;
-
-use super::graph::{Graph, NONE, Store, slot};
 use std::mem::take;
 
 use super::insert::{Build, measured, select};
@@ -24,9 +22,9 @@ impl Graph {
             if !self.is_live(p) {
                 continue;
             }
-            let top = self.levels.get(slot(p)).copied().unwrap_or(0);
+            let top = self.level(p).unwrap_or(0);
             for level in 0..=top {
-                if self.links(p, level).iter().any(|e| !self.is_live(*e)) {
+                if self.links(p, level).any(|e| !self.is_live(e)) {
                     self.relink(metric, (p, level), build, s);
                 }
             }
@@ -39,9 +37,9 @@ impl Graph {
         s.visited.begin(self.len());
         s.visited.first(p);
         s.ids.clear();
-        for &e in self.links(p, level) {
-            let through = if self.is_live(e) { None } else { Some(self.links(e, level)) };
-            for &c in std::iter::once(&e).chain(through.unwrap_or_default()) {
+        for e in self.links(p, level) {
+            let through: Vec<u32> = if self.is_live(e) { Vec::new() } else { self.links(e, level).collect() };
+            for c in std::iter::once(e).chain(through) {
                 if self.is_live(c) && s.visited.first(c) {
                     s.ids.push(c);
                 }
@@ -60,7 +58,7 @@ impl Graph {
         let mut ids = take(&mut s.spare);
         // A live node let go of keeps its last incoming edge (D97); one
         // with no place left is linked again by `reattach`.
-        let before = self.links(p, level).to_vec();
+        let before: Vec<u32> = self.links(p, level).collect();
         let (changed, _) = self.shelter((p, level, None), &before, true, &mut ids);
         self.set_links_kept(p, level, &ids, if changed { None } else { s.known });
         s.spare = ids;
@@ -70,40 +68,31 @@ impl Graph {
     /// to tombstones dropped. Its entry is the old one if live, else a live
     /// node of the highest layer.
     pub fn compacted(&self) -> Graph {
-        let store = match &self.store {
-            Store::Full(_) => Store::Full(Vec::with_capacity(self.live.saturating_mul(self.dims))),
-            Store::Coded { codec, .. } => Store::Coded { codec: Arc::clone(codec), codes: Vec::new() },
-        };
-        let mut out = Graph::new(self.dims, (self.m, self.m0), store);
+        let mut out = Graph::new(self.dims, (self.m, self.m0), self.codec().cloned());
         let mut renumbered = vec![NONE; self.len()];
         let mut buf = vec![0.0_f32; self.dims];
         for (old, new) in (0..u32::try_from(self.len()).unwrap_or(NONE)).filter(|id| self.is_live(*id)).zip(0..NONE) {
-            let at = slot(old);
-            let row = (
-                self.rows.get(at).copied().unwrap_or(0),
-                self.hashes.get(at).copied().unwrap_or(0),
-                self.counts.get(at).copied().unwrap_or(0),
-            );
-            let level = self.levels.get(at).copied().unwrap_or(0);
+            let row = (self.row(old), self.hash(old), self.count_of(old));
+            let level = self.level(old).unwrap_or(0);
             match self.code(old) {
-                Some(code) => out.push_code(row, level, code),
+                Some(code) => out.push_code(row, level, &code),
                 None => out.push(row, level, self.vector(old, &mut buf)),
             };
-            if let Some(mark) = renumbered.get_mut(at) {
+            if let Some(mark) = renumbered.get_mut(slot(old)) {
                 *mark = new;
             }
         }
         let mut ids = Vec::new();
         for (old, new) in renumbered.iter().enumerate().filter(|(_, new)| **new != NONE) {
             let old = u32::try_from(old).unwrap_or(NONE);
-            for level in 0..=self.levels.get(slot(old)).copied().unwrap_or(0) {
+            for level in 0..=self.level(old).unwrap_or(0) {
                 ids.clear();
-                ids.extend(self.links(old, level).iter().filter_map(|e| renumbered.get(slot(*e)).copied().filter(|n| *n != NONE)));
+                ids.extend(self.links(old, level).filter_map(|e| renumbered.get(slot(e)).copied().filter(|n| *n != NONE)));
                 out.set_links(*new, level, &ids);
             }
         }
-        out.entry = renumbered.get(slot(self.entry)).copied().filter(|n| *n != NONE).or_else(|| out.highest()).unwrap_or(NONE);
-        out.top = out.levels.get(slot(out.entry)).copied().unwrap_or(0);
+        let entry = renumbered.get(slot(self.entry())).copied().filter(|n| *n != NONE).or_else(|| out.highest()).unwrap_or(NONE);
+        out.set_entry(entry, out.level(entry).unwrap_or(0));
         out.reattach();
         out
     }
@@ -136,20 +125,20 @@ impl Graph {
         seen.clear();
         seen.resize(self.len(), false);
         queue.clear();
-        queue.push_back(self.entry);
+        queue.push_back(self.entry());
         while let Some(id) = queue.pop_front() {
             let Some(at) = seen.get_mut(slot(id)).filter(|s| !**s) else { continue };
             *at = true;
-            queue.extend(self.links(id, 0).iter().copied());
+            queue.extend(self.links(id, 0));
         }
     }
 
     /// Links node `u` from a node `seen` marks. Gives whether one had a
     /// place.
     fn adopt(&mut self, u: u32, seen: &[bool]) -> bool {
-        let parents: Vec<u32> = self.links(u, 0).iter().copied().chain(std::iter::once(self.entry)).collect();
+        let parents: Vec<u32> = self.links(u, 0).chain(std::iter::once(self.entry())).collect();
         for y in parents.into_iter().filter(|y| seen.get(slot(*y)).copied().unwrap_or(false)) {
-            let mut ids = self.links(y, 0).to_vec();
+            let mut ids: Vec<u32> = self.links(y, 0).collect();
             if ids.len() >= self.m0 {
                 let Some(at) = ids.iter().rposition(|v| self.incoming(*v) > 1) else { continue };
                 ids.remove(at);
@@ -163,7 +152,7 @@ impl Graph {
 
     /// A node of the highest layer, the first such.
     fn highest(&self) -> Option<u32> {
-        let (at, _) = self.levels.iter().enumerate().max_by_key(|(at, level)| (**level, std::cmp::Reverse(*at)))?;
+        let (at, _) = self.levels().into_iter().enumerate().max_by_key(|(at, level)| (*level, std::cmp::Reverse(*at)))?;
         u32::try_from(at).ok()
     }
 }

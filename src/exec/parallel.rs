@@ -57,7 +57,7 @@ pub(super) use self::looped::{loop_degree, looped};
 pub(super) use self::passes::Placed as KeptParts;
 use self::pipeline::Pipeline;
 pub(super) use self::probe::pipelined;
-pub(super) use self::run::Morsels;
+pub(crate) use self::run::{Morsels, Work, window as morsel_window};
 use super::{RowIter, Runner, broken, execute, failed};
 use crate::db::State;
 use crate::error::Result;

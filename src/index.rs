@@ -10,9 +10,13 @@
 
 pub mod adjacency;
 mod blink;
+#[cfg(any(test, feature = "test-hooks"))]
+pub(crate) mod contents;
 pub mod diskann;
 mod key;
 mod names;
+#[cfg(test)]
+pub(crate) use blink::VISITED;
 pub use key::Key;
 pub use names::{BTREE_METHOD, HASH_METHOD, RTREE_METHOD};
 mod counted;
@@ -20,6 +24,7 @@ mod entries;
 #[cfg(test)]
 pub(crate) use entries::searched;
 pub use entries::{Encoded, EncodedEntries, EncodedEntry, Entries, KeyProbe, RowIds};
+mod concurrent_load;
 pub mod expression;
 pub mod fulltext;
 mod hash;
@@ -28,11 +33,14 @@ pub mod ivf;
 pub mod json;
 pub mod labels;
 mod nearest;
+mod prepared_load;
 mod probe;
 mod projection;
 pub mod reachability;
 mod rtree;
+mod sorted_load;
 mod sparse;
+mod spread_load;
 mod stats;
 mod structure;
 mod temporary;
@@ -42,6 +50,9 @@ pub mod xml;
 
 pub use adjacency::{ADJACENCY_METHOD, AdjacencyMethod};
 pub use blink::BTreeMethod;
+pub use concurrent_load::ConcurrentLoad;
+#[cfg(any(test, feature = "test-hooks"))]
+pub use contents::Contents;
 pub use diskann::{DISKANN_METHOD, DiskAnnMethod};
 pub use fulltext::{FULLTEXT_METHOD, FullTextMethod};
 pub use hash::HashMethod;
@@ -50,11 +61,14 @@ pub use ivf::{IVF_METHOD, IvfMethod};
 pub use json::{JSON_METHOD, JsonMethod};
 pub use labels::{LABELS_METHOD, LabelsMethod};
 pub use nearest::{Approximation, FilterHint, NearestQuery, NearestSupport, NeighbourEntries, RowFilter, same_metric};
+pub use prepared_load::{Prepared, PreparedLoad, beside_only};
 pub use probe::{ColumnComparison, KeyOrder, Predicate, Probe};
 pub use projection::KeyProjection;
 pub use reachability::{REACHABILITY_METHOD, ReachabilityMethod};
 pub use rtree::{Envelopes, KeyPairs, RTreeMethod};
+pub use sorted_load::{LoadKind, SortedLoad, load_by_one, whole_only};
 pub use sparse::{BLOCK_SIZE_OPTION, QUANTIZATION_OPTION, SPARSE_METHOD, SparseIndex, SparseMethod, VECTOR_TYPE};
+pub use spread_load::SpreadLoad;
 pub use structure::Index;
 pub use temporary::{InstancePages, TemporaryIndexes};
 pub use uses::{IndexSizes, Used, Uses, Using, part_of, used};

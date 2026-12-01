@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use turborel::db::RecoveryReport;
+use turborel::db::{OpenPhases, RecoveryReport};
 use turborel::diagnostics::Extension;
 use turborel::error::{Code, SqlError};
 use turborel::value::Value;
@@ -49,19 +49,35 @@ fn statements_and_files_are_lines_of_json() {
     assert_eq!(shown(&reopened), format!(r#"{head}"level":"warning","event":"files_reopened","reopened":3000,"limit":1024}}"#));
 }
 
+/// The line of `recovered`'s report, past its time.
+const RECOVERED: &str = concat!(
+    r#""level":"warning","event":"opened","how":"recovered","records":1,"definitions":2,"committed":3,"not_committed":4,"#,
+    r#""redone":5,"undone":6,"cut":7,"catalog_micros":8,"replay_micros":9,"decode_micros":13,"take_back_micros":14,"#,
+    r#""mend_micros":10,"reads_micros":15,"rebuild_micros":11,"image_micros":12}"#,
+);
+
+/// A report of a recovery, each count and phase another.
+fn recovered() -> RecoveryReport {
+    let micros = Duration::from_micros;
+    let (catalog, replay, decode, take_back) = (micros(8), micros(9), micros(13), micros(14));
+    let phases =
+        OpenPhases { catalog, replay, decode, take_back, mend: micros(10), reads: micros(15), rebuild: micros(11), image: micros(12) };
+    RecoveryReport { records: 1, definitions: 2, committed: 3, not_committed: 4, redone: 5, undone: 6, cut: 7, phases }
+}
+
 /// Verifies: [DESIGN] RULES.md D40. Each event is a line of JSON with
 /// its time, level, kind and fields, its strings escaped.
 #[test]
 fn events_are_lines_of_json() {
     let shown = |event: &Event| line(at(0, 0), event);
     let head = r#"{"time":"1970-01-01T00:00:00.000Z","#;
-    let report = RecoveryReport { records: 1, definitions: 2, committed: 3, not_committed: 4, redone: 5, undone: 6, cut: 7 };
+    let report = recovered();
     let cases = [
         (Event::Opened(Opened::Created), r#""level":"info","event":"opened","how":"created"}"#.to_owned()),
         (Event::Opened(Opened::Reopened), r#""level":"info","event":"opened","how":"reopened"}"#.to_owned()),
         (
             Event::Opened(Opened::Recovered(report)),
-            r#""level":"warning","event":"opened","how":"recovered","records":1,"definitions":2,"committed":3,"not_committed":4,"redone":5,"undone":6,"cut":7}"#.to_owned(),
+            RECOVERED.to_owned(),
         ),
         (Event::Closed, r#""level":"info","event":"closed"}"#.to_owned()),
         (
@@ -160,6 +176,18 @@ fn the_files_settled_are_a_line_of_json() {
     assert_eq!(
         line(at(0, 0), &settled),
         r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"formats_settled","encodings":"LZ4,AES-256-GCM:SPARE","checksum_key":"SPARE"}"#
+    );
+}
+
+/// Verifies: [DESIGN] RULES.md D40, D1526. An index built is a line of
+/// JSON at the info level, with the threads it took, its parts, its
+/// entries and its name.
+#[test]
+fn an_index_built_is_a_line_of_json() {
+    let built = Event::IndexBuilt { index: "T_X".into(), workers: 4, parts: 9, entries: 120_000 };
+    assert_eq!(
+        line(at(0, 0), &built),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"index_built","workers":4,"parts":9,"entries":120000,"index":"T_X"}"#
     );
 }
 

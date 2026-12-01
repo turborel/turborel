@@ -18,7 +18,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use self::options::options_of;
-use super::vector::{Ask, Engine, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain, serves};
+use super::vector::{
+    Ask, Deferred, Engine, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain, serves,
+};
 use super::{Index, IndexMethod, NearestQuery, NearestSupport};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
@@ -26,6 +28,7 @@ use crate::disk::pager::PageId;
 use crate::engine::MemoryPages;
 use crate::engine::hnsw::Search;
 use crate::engine::ivf::{AUTO_PROBE_SHARE, Ivf};
+use crate::engine::spread::Spread;
 use crate::error::{Code, Result, SqlError};
 use crate::memory::Host;
 use crate::storage::TableOption;
@@ -39,7 +42,7 @@ pub const IVF_METHOD: &str = "ivf";
 
 /// \[EXTENSION\] The IVF index method, in one pager file.
 pub struct IvfMethod {
-    place: Place<IvfEngine>,
+    place: Place<Deferred<IvfEngine>>,
 }
 
 impl IvfMethod {
@@ -80,14 +83,22 @@ impl IvfMethod {
         let (plugins, metric) = self.place.codec_plugins(&named, column, false)?;
         let (pool, file) = self.place.files()?;
         let budget = self.place.budget();
-        let ivf = match locator {
-            Some(locator) => Ivf::open(pool, (file, located(locator, column)?), &o.config, plugins, &budget)?,
-            None => Ivf::create(pool, file, &o.config, plugins, &budget)?,
+        let (probes, dims) = (o.config.probes, column.width());
+        let engine = match locator {
+            // [DESIGN] RULES.md D1495. Read on first use.
+            Some(locator) => {
+                let (meta, config) = (located(locator, column)?, o.config);
+                Deferred::later(
+                    meta,
+                    Box::new(move || {
+                        let opened = Ivf::open(Arc::clone(&pool), (file, meta), &config, plugins.clone(), &budget)?;
+                        IvfEngine::of(opened, probes, dims)
+                    }),
+                )
+            }
+            None => Deferred::now(IvfEngine::of(Ivf::create(pool, file, &o.config, plugins, &budget)?, probes, dims)?),
         };
-        if ivf.dims() != column.width() {
-            return Err(SqlError::new(Code::Corrupt, "[DESIGN] an IVF index's dimensions differ from its column's"));
-        }
-        let held = Held::new(IvfEngine { ivf, probes: AtomicUsize::new(o.config.probes), dims: column.width() });
+        let held = Held::new(engine);
         self.place.keep(&held);
         Ok(Box::new(VectorIndex::new(held, column, metric, o.shared)))
     }
@@ -146,6 +157,21 @@ pub(crate) struct IvfEngine {
     dims: usize,
 }
 
+impl IvfEngine {
+    /// The engine of `ivf`, an index of a column of `dims` dimensions,
+    /// searching with `probes` as its options set.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -916 if its dimensions are not its column's.
+    fn of(ivf: Ivf, probes: usize, dims: usize) -> Result<IvfEngine> {
+        if ivf.dims() != dims {
+            return Err(SqlError::new(Code::Corrupt, "[DESIGN] an IVF index's dimensions differ from its column's"));
+        }
+        Ok(IvfEngine { ivf, probes: AtomicUsize::new(probes), dims })
+    }
+}
+
 impl Engine for IvfEngine {
     const METHOD: &'static str = IVF_METHOD;
     const LIST_OPTION: &'static str = options::PROBES;
@@ -161,11 +187,18 @@ impl Engine for IvfEngine {
     fn rows(&self, vector: &[f32]) -> Result<Vec<u64>> {
         self.ivf.rows(vector)
     }
-    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
+    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
+        // Its load is cut into no pieces yet (RULES.md D1569).
+        let _ = spread;
         self.ivf.load(entries)
     }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         self.ivf.entries()
+    }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(&self) -> Result<crate::index::Contents> {
+        let (held, broken) = self.ivf.held()?;
+        Ok(crate::index::contents::of_vectors(held, broken))
     }
     fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>> {
         let (lists, _) = self.ivf.shape()?;

@@ -21,7 +21,7 @@
 //! condition may match without its header; a header is read as it is
 //! needed, and held while it was read recently (`columns/cache.rs`). The
 //! summaries are kept on a chain of pages, the first named by the table's
-//! meta page.
+//! meta page, and read as the table first needs them (`unread.rs`).
 //!
 //! ```text
 //! directory:  groups u32, the high bit set if stamps follow
@@ -46,6 +46,7 @@ mod loaded;
 mod shadow_bits;
 mod stamped;
 mod summarized;
+mod unread;
 
 use std::borrow::Cow;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -248,6 +249,10 @@ pub(super) struct Frozen {
     directory: RwLock<Arc<Directory>>,
     /// The first page of the directory as stored, 0 for none.
     stored: AtomicU64,
+    /// The first page of the directory stored and not yet read, 0 once
+    /// it is read, and the lock its read is made under (`unread.rs`).
+    unread: AtomicU64,
+    reading: Mutex<()>,
     /// Held while rows are frozen, one freeze at a time.
     freezing: Mutex<()>,
     retiring: Mutex<Vec<Retiring>>,
@@ -293,6 +298,8 @@ impl Frozen {
             columns: RwLock::new(columns),
             directory: RwLock::default(),
             stored: AtomicU64::new(0),
+            unread: AtomicU64::new(0),
+            reading: Mutex::new(()),
             freezing: Mutex::new(()),
             retiring: Mutex::default(),
             freeing: Mutex::default(),
@@ -312,18 +319,9 @@ impl Frozen {
         self.shadowed.fetch_add(1, Ordering::AcqRel);
     }
 
-    /// The directory, as it is now.
-    pub(super) fn directory(&self) -> Result<Arc<Directory>> {
+    /// The directory, as it is now, read or not (`unread.rs`).
+    fn current(&self) -> Result<Arc<Directory>> {
         Ok(Arc::clone(&*read(&self.directory)?))
-    }
-
-    /// \[DESIGN\] The directory, held by a read by row id from before it
-    /// finds the row's entry until it has fetched the values it keeps out
-    /// of line, so a freeze taking the entry out meanwhile does not free
-    /// them under it (`freeze.rs`, RULES.md D1140). None of a table that
-    /// has never frozen rows, whose reads share no word for it.
-    pub(super) fn pinned(&self) -> Option<Arc<Directory>> {
-        if self.plain() { None } else { self.directory().ok() }
     }
 
     /// The first page of the directory as stored, 0 for none.
@@ -384,7 +382,7 @@ impl RowTable {
     /// Marks every group retired as the table is dropped, so its pages are
     /// freed when the last reader is done.
     pub(super) fn retire_all(&self) -> Result<()> {
-        for entry in &self.frozen.directory()?.groups {
+        for entry in &self.groups()?.groups {
             entry.retire(self.group_of(entry, None)?.pages()?);
         }
         Ok(())
@@ -392,48 +390,24 @@ impl RowTable {
 
     /// Row `id`'s frozen values, if a group holds it now.
     pub(super) fn frozen_row(&self, id: RowId, columns: Option<&[usize]>) -> Result<Option<Row>> {
-        self.frozen_in(&*self.frozen.directory()?, id, columns)
+        self.frozen_in(&*self.groups()?, id, columns)
     }
 
     /// Whether a group's range holds row `id`, or a freeze under way may
     /// freeze it. If so, a deletion of it is kept.
     pub(super) fn frozen_holds(&self, id: RowId) -> bool {
-        id >= self.frozen.freezing_from.load(Ordering::SeqCst) || self.frozen.directory().is_ok_and(|d| d.holding(id).is_some())
+        id >= self.frozen.freezing_from.load(Ordering::SeqCst) || self.groups().is_ok_and(|d| d.holding(id).is_some())
     }
 
     /// A version of row `id`, made as its group was (`stamped.rs`), holding
     /// its frozen values, and the pages of its values out of line; none if
     /// no group holds it.
     pub(super) fn frozen_version(&self, id: RowId) -> Result<Option<(Vec<u8>, Vec<PageId>)>> {
-        let directory = self.frozen.directory()?;
+        let directory = self.groups()?;
         let Some(maker) = directory.holding(id).map(|e| self.group_maker(e)) else { return Ok(None) };
         let Some(row) = self.frozen_in(&directory, id, None)? else { return Ok(None) };
         let (record, pages) = self.encode(id, &row)?;
         Ok(Some((Version { maker, deleted: false, older: None, record: &record }.encode(), pages)))
-    }
-
-    /// Loads the directory whose first page is `first`, as the meta page
-    /// names it, 0 for none.
-    pub(super) fn load_directory(&self, first: u64) -> Result<()> {
-        if first == 0 {
-            return Ok(());
-        }
-        let pages = self.group_pages()?;
-        let (bytes, _) = group::read_chain(&pages, PageId(first))?;
-        let (count, stamps, rest) = stamped::counted(&bytes)?;
-        let summaries = group::read_summaries(rest, self.format.types())?;
-        if summaries.len() != count {
-            return Err(corrupt("its groups' directory is not whole"));
-        }
-        let groups = self.unstamped(self.placed_entries(summaries)?, &stamps);
-        if groups.windows(2).any(|w| w.first().zip(w.get(1)).is_some_and(|(a, b)| a.summary.last >= b.summary.first)) {
-            return Err(corrupt("its groups' row ids overlap"));
-        }
-        let end = groups.last().map_or(0, |e| e.summary.last.saturating_add(1));
-        *crate::sync::write(&self.frozen.directory)? = Arc::new(Directory::of(groups));
-        self.frozen.end_groups(end);
-        self.frozen.stored.store(first, Ordering::Release);
-        self.mark_opened()
     }
 
     /// The group `summary` sums up, as an entry of the directory, in
@@ -498,7 +472,7 @@ impl RowTable {
     /// the frozen rows of the groups they may match. Of a group whose header
     /// is held, it reads only the chunks they may match (`columns/scan.rs`).
     pub(super) fn frozen_read_share(&self, conditions: &Conjunction) -> f64 {
-        let Ok(directory) = self.frozen.directory() else { return 1.0_f64 };
+        let Ok(directory) = self.groups() else { return 1.0_f64 };
         let (frozen, all) = self.frozen_share();
         let read: u64 = directory
             .groups
@@ -569,7 +543,7 @@ impl RowTable {
 
     /// The rows frozen, and all the table's rows, as costs.
     fn frozen_share(&self) -> (f64, f64) {
-        let frozen = self.frozen.directory().map_or(0, |d| d.rows());
+        let frozen = self.groups().map_or(0, |d| d.rows());
         (
             crate::storage::cost_of(usize::try_from(frozen).unwrap_or(usize::MAX)),
             crate::storage::cost_of(self.counted.live.load(Ordering::Acquire)),

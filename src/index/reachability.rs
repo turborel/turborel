@@ -300,6 +300,11 @@ impl Index for ReachabilityIndex {
         }
         Ok(())
     }
+    /// One look up of the entry, kept by its ends, then row id, where
+    /// `rows` reads every entry.
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        Ok(self.tree.get(&self.entry(key, row)?)?.is_some())
+    }
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         let mut out = Vec::new();
         for entry in self.tree.scan(Bound::Unbounded, Bound::Unbounded, Direction::Forward) {
@@ -326,6 +331,11 @@ impl Index for ReachabilityIndex {
         Ok(true)
     }
     /// Every entry, by source, of `Probe::All`. No other probe is asked of it, and any other finds nothing.
+    // Every record of its tree.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(self: Arc<Self>) -> Result<super::Contents> {
+        super::contents::of_tree(&self.tree)
+    }
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         if !matches!(probe, Probe::All) {
             return Box::new(std::iter::empty());
