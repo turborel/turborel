@@ -16,6 +16,14 @@ use turborel::error::{Code, SqlState};
 
 use crate::common::{Scratch, number, os, rows};
 
+/// The fixtures of restores to a target, written once in `support/` for
+/// the program's tests too (RULES.md R-TEST-10).
+#[path = "../../support/src/restores.rs"]
+pub(crate) mod restores;
+
+mod choice;
+mod claims;
+
 /// A database kept in `dir`, its clock `clock`.
 pub(crate) fn open(dir: &Path, clock: &Arc<FixedClock>) -> Database {
     let db = Database::new();

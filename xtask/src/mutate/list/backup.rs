@@ -157,7 +157,7 @@ pub const BACKUP: [Mutation; 26] = [
         file: "src/backup/decide.rs",
         original: "RecoveryTarget::Position(p) => stop <= *p,",
         replacement: "RecoveryTarget::Position(_) => true,",
-        integration: &["restore_choice::a_target_before_the_newest_backup_takes_the_backup_before_it"],
+        integration: &["backups::choice::a_target_before_the_newest_backup_takes_the_backup_before_it"],
         unit: &["backup::decide::tests::the_backup_s_reach_shows_mcdc"],
     },
     Mutation {
@@ -167,7 +167,7 @@ pub const BACKUP: [Mutation; 26] = [
         file: "src/backup/decide.rs",
         original: "RecoveryTarget::Time(t) => ended <= *t,",
         replacement: "RecoveryTarget::Time(_) => true,",
-        integration: &["restore_choice::a_target_before_the_newest_backup_takes_the_backup_before_it"],
+        integration: &["backups::choice::a_target_before_the_newest_backup_takes_the_backup_before_it"],
         unit: &["backup::decide::tests::the_backup_s_reach_shows_mcdc"],
     },
     Mutation {
@@ -177,7 +177,7 @@ pub const BACKUP: [Mutation; 26] = [
         file: "src/backup/decide.rs",
         original: "RecoveryTarget::Point(_) => point.is_none_or(|at| stop <= at),",
         replacement: "RecoveryTarget::Point(_) => point.is_none(),",
-        integration: &["restore_choice::a_target_before_the_newest_backup_takes_the_backup_before_it"],
+        integration: &["backups::choice::a_target_before_the_newest_backup_takes_the_backup_before_it"],
         unit: &["backup::decide::tests::the_backup_s_reach_shows_mcdc"],
     },
     Mutation {
@@ -197,7 +197,7 @@ pub const BACKUP: [Mutation; 26] = [
         file: "src/backup/seed.rs",
         original: "            Step::Stop => {\n                self.end(!based);",
         replacement: "            Step::Stop => {\n                self.end(true);",
-        integration: &["restore_choice::a_target_before_the_backup_s_records_is_refused"],
+        integration: &["backups::choice::a_target_before_the_backup_s_records_is_refused"],
         unit: &[],
     },
     Mutation {
@@ -207,7 +207,7 @@ pub const BACKUP: [Mutation; 26] = [
         file: "src/backup/decide.rs",
         original: "RecoveryTarget::Time(t) => *t < started,",
         replacement: "RecoveryTarget::Time(_) => false,",
-        integration: &["restore_choice::a_target_before_the_backup_s_records_is_refused"],
+        integration: &["backups::choice::a_target_before_the_backup_s_records_is_refused"],
         unit: &["backup::decide::tests::the_backup_s_reach_shows_mcdc"],
     },
     Mutation {
@@ -217,7 +217,7 @@ pub const BACKUP: [Mutation; 26] = [
         file: "src/db/backup/restore.rs",
         original: "if !scanned.met {",
         replacement: "if !scanned.met && scanned.last.0 == u64::MAX {",
-        integration: &["restore_choice::a_target_before_the_backup_s_records_is_refused"],
+        integration: &["backups::choice::a_target_before_the_backup_s_records_is_refused"],
         unit: &[],
     },
     Mutation {
@@ -228,8 +228,8 @@ pub const BACKUP: [Mutation; 26] = [
         original: "                if !target.list(&name)?.contains(&name) {",
         replacement: "                if !name.is_empty() {",
         integration: &[
-            "restore_claims::a_restore_whose_timeline_is_taken_takes_the_next",
-            "restore_claims::restores_at_once_through_one_archive_each_take_a_timeline",
+            "backups::claims::a_restore_whose_timeline_is_taken_takes_the_next",
+            "backups::claims::restores_at_once_through_one_archive_each_take_a_timeline",
         ],
         unit: &[],
     },
@@ -250,7 +250,7 @@ pub const BACKUP: [Mutation; 26] = [
         file: "src/db/backup/take.rs",
         original: "                    if !target.list(&name)?.contains(&name) {",
         replacement: "                    if !name.is_empty() {",
-        integration: &["restore_claims::a_backup_whose_id_is_taken_takes_the_next"],
+        integration: &["backups::claims::a_backup_whose_id_is_taken_takes_the_next"],
         unit: &[],
     },
     Mutation {
@@ -260,7 +260,7 @@ pub const BACKUP: [Mutation; 26] = [
         file: "src/db/backup/take.rs",
         original: "Ok(st.clock.now().max(st.tx.last_wall()))",
         replacement: "Ok(st.clock.now())",
-        integration: &["restore_choice::a_backup_is_dated_at_or_after_the_commits_it_holds"],
+        integration: &["backups::choice::a_backup_is_dated_at_or_after_the_commits_it_holds"],
         unit: &[],
     },
     Mutation {
@@ -270,7 +270,7 @@ pub const BACKUP: [Mutation; 26] = [
         file: "src/db/backup/points.rs",
         original: "if !lock_builtin(&self.backups().naming).insert(name.to_owned()) {",
         replacement: "if !lock_builtin(&self.backups().naming).insert(name.to_owned()) && name.is_empty() {",
-        integration: &["restore_claims::restore_points_of_one_name_at_once_make_one"],
+        integration: &["backups::claims::restore_points_of_one_name_at_once_make_one"],
         unit: &[],
     },
 ];

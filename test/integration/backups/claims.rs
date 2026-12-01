@@ -16,10 +16,10 @@ use turborel::db::Database;
 use turborel::db::backup::{BackupOptions, RestoreOptions};
 use turborel::error::Result;
 
-use crate::backups::{base, dir_target, open, options};
+use super::choice::restore;
+use super::restores::{SECOND, held, made};
+use super::{base, dir_target, open, options};
 use crate::common::Scratch;
-use crate::restore_choice::restore;
-use crate::restores::{SECOND, held, made};
 
 /// A target over a directory's that, the first time an object of `kind`
 /// is begun, writes one of its name first, as a restore or a backup at

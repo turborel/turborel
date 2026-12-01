@@ -15,9 +15,9 @@ use turborel::db::backup::{Chosen, RestoreOptions, RestoreReport};
 use turborel::error::{Result, SqlState};
 use turborel::log::Lsn;
 
-use crate::backups::options;
+use super::options;
+use super::restores::{BETWEEN, Made, SECOND, held, made};
 use crate::common::Scratch;
-use crate::restores::{BETWEEN, Made, SECOND, held, made};
 
 /// Restores into `dir`, from `made`'s backups through its archive, the
 /// backup `backup` (empty for the one chosen) to `target`.
@@ -111,14 +111,14 @@ fn a_backup_is_dated_at_or_after_the_commits_it_holds() {
     let scratch = Scratch::new("restore-dated");
     let clock = Arc::new(FixedClock::at(SECOND));
     let root = scratch.path("db");
-    let db = crate::backups::open(&root, &clock);
-    let archive = crate::backups::dir_target(&scratch.path("archive"));
+    let db = super::open(&root, &clock);
+    let archive = super::dir_target(&scratch.path("archive"));
     db.set_setting("ARCHIVE.TARGET", &turborel::value::Value::Char(archive.clone().into())).unwrap();
     db.set_setting("ARCHIVE.MODE", &turborel::value::Value::Char("ON".into())).unwrap();
     clock.set(5 * SECOND);
-    crate::backups::base(&db, 1);
+    super::base(&db, 1);
     clock.set(2 * SECOND);
-    let location = crate::backups::dir_target(&scratch.path("backups"));
+    let location = super::dir_target(&scratch.path("backups"));
     db.backup(&turborel::db::backup::BackupOptions { location: location.clone(), ..Default::default() }).unwrap();
     db.archive_now().unwrap();
     let made = Made { location, archive, ids: [String::new(), String::new()], point: Lsn(0) };
