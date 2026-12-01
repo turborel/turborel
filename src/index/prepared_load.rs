@@ -10,7 +10,7 @@
 //! second part into pieces the fill's workers run at once
 //! (`PreparedLoad::add_all`, RULES.md D1568), so long as what they write
 //! is what the adds in turn write. The contract test is
-//! `test/integration/parallel_builds.rs`.
+//! `test/integration/parallel/builds.rs`.
 
 use std::any::Any;
 use std::sync::Arc;
@@ -124,6 +124,44 @@ pub trait Pieces {
     /// The first piece's to fail, and SQLCODE -920 if the statement that
     /// asked is canceled.
     fn each(&self, job: Arc<Job>, count: usize) -> Result<()>;
+
+    /// Starts each piece of `job` below `count`, run beside what the caller
+    /// does next, until it ends them (`Begun::end`). One that runs no piece
+    /// beside its caller runs them here, as `each` does.
+    ///
+    /// # Errors
+    ///
+    /// As `each`, here or when they are ended.
+    fn begin(&self, job: Arc<Job>, count: usize) -> Result<Begun> {
+        self.each(job, count)?;
+        Ok(Begun::done())
+    }
+}
+
+/// \[DESIGN\] (RULES.md D1568) Pieces started, running beside their
+/// caller until it ends them. Dropped unended, the pieces not yet taken
+/// are left unrun and those running are waited for.
+pub struct Begun(Option<Box<dyn Iterator<Item = Result<()>>>>);
+
+impl Begun {
+    /// Pieces all run already.
+    pub fn done() -> Begun {
+        Begun(None)
+    }
+
+    /// The pieces whose outcomes `running` gives, in number order.
+    pub fn of(running: Box<dyn Iterator<Item = Result<()>>>) -> Begun {
+        Begun(Some(running))
+    }
+
+    /// Waits for every piece to end.
+    ///
+    /// # Errors
+    ///
+    /// The first piece's to fail, in number order.
+    pub fn end(self) -> Result<()> {
+        self.0.map_or(Ok(()), |mut running| running.try_for_each(|ran| ran))
+    }
 }
 
 /// \[DESIGN\] (RULES.md D1568) Every piece of a load run in turn on the

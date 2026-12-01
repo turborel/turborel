@@ -435,9 +435,13 @@ the ranges joined (D1568). A b-tree beside writers has each worker load
 its own run instead, nothing merged, as batches of sorted inserts that
 add their counts (D1566). A full-text index beside writers takes its
 documents a batch at a time in the order one thread reads them, read on
-the workers. Its new documents are numbered in that order, and the
-workers count and write each batch in pieces, each term's records in one
-piece, its postings put in the order read (D1568). A method
+the workers. Each document is numbered by its row, as a writer numbers
+it (D1577). The workers look for each batch's documents and number them
+in pieces, the batch is counted a leaf at a time under every row lock,
+and the workers write it in pieces while the next batch is read, each
+term's records in one piece, its postings put in row order (D1568). A
+whole load numbers its documents in chunks of whole rows on the workers
+too. A method
 whose structure takes inserts at once has each worker insert the
 entries it makes, beside the others. An HNSW graph so built keeps its
 nodes in arrays reserved ahead, read with no lock, each list written

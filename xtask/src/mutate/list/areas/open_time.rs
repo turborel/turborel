@@ -189,7 +189,7 @@ pub const OPEN_TIME: [Mutation; 20] = [
         file: "src/db/recovery/mend.rs",
         original: "    fn finish(mut self) -> Result<Vec<MethodMended>> {\n        self.run()?;\n",
         replacement: "    fn finish(self) -> Result<Vec<MethodMended>> {\n",
-        integration: &["parallel_builds::mended::recovery_mends_each_index_on_many_threads_as_on_one"],
+        integration: &["parallel::builds::mended::recovery_mends_each_index_on_many_threads_as_on_one"],
         unit: &[],
     },
     Mutation {

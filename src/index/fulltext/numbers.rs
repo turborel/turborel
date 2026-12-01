@@ -158,6 +158,35 @@ impl FullTextIndex {
         }
         Ok(Found::Fresh(numbered(doc.row, least_free(&held))?))
     }
+
+    /// What each of `docs`, documents of one row in their hashes' order,
+    /// finds as it is counted, as `found` finds it with those before it
+    /// counted first. The row is read once.
+    ///
+    /// # Errors
+    ///
+    /// As `found`.
+    pub(super) fn found_in_row(&self, docs: &[Doc]) -> Result<Vec<Found>> {
+        let Some(first) = docs.first() else { return Ok(Vec::new()) };
+        let (lower, upper) = row_range(first.row);
+        let mut there = Vec::new();
+        for entry in self.tree.scan(Bound::Included(&lower), Bound::Excluded(&upper), Direction::Forward) {
+            let (key, value) = entry?;
+            there.push((document_of(&key)?, DocumentValue::decode(&value, first.row)?));
+        }
+        let mut held: Vec<u64> = there.iter().map(|(_, value)| sequence_of(value.docno)).collect();
+        let mut out = Vec::with_capacity(docs.len());
+        for doc in docs {
+            if let Some((_, value)) = there.iter().find(|(at, _)| at == doc) {
+                out.push(Found::Counted(*value));
+                continue;
+            }
+            let docno = numbered(doc.row, least_free(&held))?;
+            held.push(sequence_of(docno));
+            out.push(Found::Fresh(docno));
+        }
+        Ok(out)
+    }
 }
 
 /// Appends `docno` as it follows `before` in a block, its rows'
