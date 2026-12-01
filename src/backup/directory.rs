@@ -92,15 +92,30 @@ impl BackupTarget for DirectoryTarget {
 
     fn begin(&self, name: &str) -> Result<u64> {
         check_name(name)?;
-        let upload = self.next.fetch_add(1, Ordering::Relaxed);
         let target = self.path(name);
         if let Some(parent) = target.parent() {
             OsFileSystem.create_dir_all(parent)?;
         }
-        let path = PathBuf::from(format!("{}{UPLOAD_MARK}{}-{upload}", target.display(), std::process::id()));
-        let file = OsFileSystem.open(&path, OpenMode::CreateNew)?;
-        lock(&self.uploads)?.insert(upload, Upload { name: name.to_owned(), path, file, written: 0 });
-        Ok(upload)
+        // Another target over the directory in this process numbers its
+        // uploads from 0 too, so an upload's file there already is
+        // another's, and the next number is tried. Making the file is the
+        // claim on its name, and the numbers only rise, so the tries end
+        // (RULES.md D1592).
+        loop {
+            let upload = self.next.fetch_add(1, Ordering::Relaxed);
+            let path = PathBuf::from(format!("{}{UPLOAD_MARK}{}-{upload}", target.display(), std::process::id()));
+            match OsFileSystem.open(&path, OpenMode::CreateNew) {
+                Ok(file) => {
+                    lock(&self.uploads)?.insert(upload, Upload { name: name.to_owned(), path, file, written: 0 });
+                    return Ok(upload);
+                }
+                Err(e) => {
+                    if !OsFileSystem.exists(&path)? {
+                        return Err(e);
+                    }
+                }
+            }
+        }
     }
 
     fn write(&self, upload: u64, bytes: &[u8]) -> Result<()> {

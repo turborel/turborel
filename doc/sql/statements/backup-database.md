@@ -47,7 +47,10 @@ encodings and keys, and compressed first if
 BACKUP DATABASE is run at once, apart from any transaction, so no
 ROLLBACK undoes it. It may be canceled as any statement is. What it
 wrote is then removed, and it is recorded CANCELLED. Two backups may run
-at once.
+at once, to one target or two, and of two databases too. A backup's id
+is claimed as it writes its first object, so two never take one. Its
+start and end are dated on the commits' times, never before the last
+commit's though the clock steps back.
 
 ## RULES
 

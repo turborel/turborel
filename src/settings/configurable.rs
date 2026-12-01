@@ -4,7 +4,7 @@
 //! `IndexMethod::configurable`, and so for every kind the database
 //! registers). One that gives none has none.
 
-use super::{Definition, Settings, builtin, canonical, misuse};
+use super::{Definition, Settings, builtin::builtin, canonical, misuse};
 use crate::error::Result;
 
 /// \[DESIGN\] What a plug-in declares of the database's settings, and how it

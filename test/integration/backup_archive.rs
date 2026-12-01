@@ -138,6 +138,32 @@ fn a_restore_begins_a_timeline() {
     assert_eq!(first.setting("ARCHIVE.TIMELINE").unwrap().to_string(), "4", "past the 3 the restore before began");
 }
 
+/// Verifies: [EXTENSION] RULES.md D1592, D1597, D165. A database restored
+/// with no archive named claims its timeline as it first archives, its
+/// history written with its segments. A restore through the archive takes
+/// a timeline past it, so it never archives over them.
+#[test]
+fn a_restore_past_a_timeline_a_database_restored_alone_archived_takes_the_next() {
+    let scratch = Scratch::new("archive-no-history");
+    let clock = Arc::new(FixedClock::at(1_000));
+    let db = open(&scratch.path("db"), &clock);
+    let archive = dir_target(&scratch.path("archive"));
+    archiving(&db, &archive);
+    base(&db, 5);
+    let location = dir_target(&scratch.path("target"));
+    db.backup(&BackupOptions { location: location.clone(), ..BackupOptions::default() }).unwrap();
+    db.archive_now().unwrap();
+    let alone = restored(&options(&scratch.path("alone"), &location), &clock);
+    assert_eq!(alone.setting("ARCHIVE.TIMELINE").unwrap().to_string(), "2");
+    alone.set_job_policy(JobPolicy::Manual).unwrap();
+    commit_row(&alone, 20);
+    alone.archive_now().unwrap();
+    let held = scratch.path("archive").join("archive");
+    assert!(held.join("00000002").exists() && held.join("00000002.history").exists());
+    let through = RestoreOptions { archive: Some(archive), ..options(&scratch.path("through"), &location) };
+    assert_eq!(Database::new().restore(&through).unwrap().timeline, 3);
+}
+
 /// A run-length encoding standing as LZ4, of its id.
 struct AsLz4;
 
