@@ -9,7 +9,8 @@
 #
 #   gh workflow run release.yml --ref BRANCH -f dry_run=true
 #
-# The secrets and variables the signing reads are listed in VERSIONING.md.
+# The secrets and variables the signing reads are listed in VERSIONING.md's
+# Signing.
 # Signing for a platform runs when all of them are set, logs that its
 # files are unsigned when none is, and fails when only some are. Its
 # steps never echo a secret, and a pull request never runs this workflow.
@@ -32,7 +33,7 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
-# No token rights unless a job names them.
+# No token rights unless a job names them (D1614).
 permissions: {}
 
 jobs:
@@ -214,7 +215,7 @@ jobs:
           retention-days: 1
 
   # Both macOS targets, signed, notarized, packed in archives and in
-  # packages, and checked (D1610).
+  # packages, and checked (D1611).
   macos:
     needs: [plan, build]
     runs-on: macos-latest
@@ -402,7 +403,7 @@ jobs:
           rm -f "$RUNNER_TEMP/application.p12" "$RUNNER_TEMP/installer.p12" "$RUNNER_TEMP/notary.p8"
 
   # The Windows programs and their installer, signed through Azure
-  # Trusted Signing, and checked (D1610).
+  # Trusted Signing, and checked (D1612).
   windows:
     needs: [plan, build]
     runs-on: windows-latest
@@ -567,7 +568,7 @@ jobs:
           retention-days: 7
 
   # Every file's SHA-256 in one list, an attestation of the build of each
-  # file and of the list, and the draft's notes.
+  # file and of the list (D1613), and the draft's notes.
   assemble:
     needs: [plan, build, macos, windows]
     runs-on: ubuntu-latest

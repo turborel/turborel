@@ -11,19 +11,124 @@ named pipes of Windows alone.
 
 ## Release 0.1.0
 
-Turborel 0.1.0 is built for Linux (x86-64), macOS (Apple silicon) and
-Windows (x86-64), and published as the release
+Turborel 0.1.0 is built for Linux (x86-64 and arm64), macOS (Apple
+silicon and Intel) and Windows (x86-64), and published as the release
 [v0.1.0](https://github.com/turborel/turborel/releases/tag/v0.1.0).
 
-| Platform | File |
-|---|---|
-| Linux, x86-64 | [turborel-0.1.0-x86_64-unknown-linux-gnu.tar.gz](https://github.com/turborel/turborel/releases/download/v0.1.0/turborel-0.1.0-x86_64-unknown-linux-gnu.tar.gz) |
-| macOS, Apple silicon | [turborel-0.1.0-aarch64-apple-darwin.tar.gz](https://github.com/turborel/turborel/releases/download/v0.1.0/turborel-0.1.0-aarch64-apple-darwin.tar.gz) |
-| Windows, x86-64 | [turborel-0.1.0-x86_64-pc-windows-msvc.zip](https://github.com/turborel/turborel/releases/download/v0.1.0/turborel-0.1.0-x86_64-pc-windows-msvc.zip) |
+| Platform | Archive | Installer |
+|---|---|---|
+| Linux, x86-64 | [turborel-0.1.0-x86_64-unknown-linux-gnu.tar.gz](https://github.com/turborel/turborel/releases/download/v0.1.0/turborel-0.1.0-x86_64-unknown-linux-gnu.tar.gz) | |
+| Linux, arm64 | [turborel-0.1.0-aarch64-unknown-linux-gnu.tar.gz](https://github.com/turborel/turborel/releases/download/v0.1.0/turborel-0.1.0-aarch64-unknown-linux-gnu.tar.gz) | |
+| macOS, Apple silicon | [turborel-0.1.0-aarch64-apple-darwin.tar.gz](https://github.com/turborel/turborel/releases/download/v0.1.0/turborel-0.1.0-aarch64-apple-darwin.tar.gz) | [turborel-0.1.0-aarch64-apple-darwin.pkg](https://github.com/turborel/turborel/releases/download/v0.1.0/turborel-0.1.0-aarch64-apple-darwin.pkg) |
+| macOS, Intel | [turborel-0.1.0-x86_64-apple-darwin.tar.gz](https://github.com/turborel/turborel/releases/download/v0.1.0/turborel-0.1.0-x86_64-apple-darwin.tar.gz) | [turborel-0.1.0-x86_64-apple-darwin.pkg](https://github.com/turborel/turborel/releases/download/v0.1.0/turborel-0.1.0-x86_64-apple-darwin.pkg) |
+| Windows, x86-64 | [turborel-0.1.0-x86_64-pc-windows-msvc.zip](https://github.com/turborel/turborel/releases/download/v0.1.0/turborel-0.1.0-x86_64-pc-windows-msvc.zip) | [turborel-0.1.0-x86_64-pc-windows-msvc.msi](https://github.com/turborel/turborel/releases/download/v0.1.0/turborel-0.1.0-x86_64-pc-windows-msvc.msi) |
 
 Each archive holds the two programs [What is installed](#what-is-installed)
-describes. Before 1.0.0 a database made by one minor release may not open
-with another ([VERSIONING.md](../../VERSIONING.md#before-100)).
+describes, with the license and the README. Before 1.0.0 a database made
+by one minor release may not open with another
+([VERSIONING.md](../../VERSIONING.md#before-100)).
+
+The macOS package installs both programs in `/usr/local/bin`, which is on
+the path of every shell. It is opened from the Finder, or installed from
+a terminal.
+
+```
+sudo installer -pkg turborel-0.1.0-aarch64-apple-darwin.pkg -target /
+```
+
+macOS keeps no way to remove a package, so the programs are removed by
+hand, and the record of the package with them.
+
+```
+sudo rm /usr/local/bin/turboreld /usr/local/bin/turborel
+sudo pkgutil --forget com.turborel.programs
+```
+
+The Windows installer puts both programs in
+`C:\Program Files\Turborel\bin` and adds that folder to the system's
+`PATH`, which a terminal opened afterwards finds. It is opened from
+Explorer, or installed from a terminal.
+
+```
+msiexec /i turborel-0.1.0-x86_64-pc-windows-msvc.msi
+```
+
+A later release's installer replaces the release installed, and an
+earlier one refuses to. Turborel is removed through Installed apps in
+Settings, which takes its folder out of `PATH` again.
+
+### Checking a download
+
+The release's `SHA256SUMS` holds the SHA-256 of each of its files. A
+file is checked against it in the folder it was downloaded to.
+
+```
+$ sha256sum --check --ignore-missing SHA256SUMS
+turborel-0.1.0-x86_64-unknown-linux-gnu.tar.gz: OK
+```
+
+On macOS the same check is `shasum -a 256 --check --ignore-missing
+SHA256SUMS`, and on Windows `Get-FileHash` prints a file's sum to compare
+by eye.
+
+A sum shows only that a file is the one the list names. Each file also
+has an attestation, which GitHub signs, that it was built by Turborel's
+release workflow from the commit of the release's tag. GitHub's
+command-line client, from release 2.49, checks it.
+
+@ATTEST@
+
+A file changed after its build, or built by anything else, fails with
+the reason, and nothing is printed as verified.
+
+### Signatures on macOS and Windows
+
+The macOS programs are signed with Turborel Inc.'s Developer ID and
+notarized by Apple, and so are the packages. Each package carries its
+notarization, stapled to it, so it installs on a machine with no network.
+A program alone cannot carry one, so the first time a program from an
+archive runs, macOS asks Apple for its notarization, and a machine with
+no network then treats it as unsigned. A program the package installed
+was never downloaded alone, and runs at once.
+
+A signed package opens in the installer with no warning, and the lock at
+the right of its window's title names Turborel Inc. `pkgutil
+--check-signature` shows the same, and `spctl` shows Gatekeeper's answer.
+
+```
+pkgutil --check-signature turborel-0.1.0-aarch64-apple-darwin.pkg
+spctl --assess --type install --verbose turborel-0.1.0-aarch64-apple-darwin.pkg
+```
+
+The Windows programs and the installer are signed with Turborel Inc.'s
+certificate, with a timestamp, so the signature stays good after the
+certificate expires. The installer's prompt for an administrator's
+rights names Turborel Inc. as its publisher, and so does the Digital
+Signatures tab of a program's properties. SmartScreen may still warn for
+a while after a certificate is new, until enough downloads have given it
+a reputation.
+
+```
+Get-AuthenticodeSignature turborel-0.1.0-x86_64-pc-windows-msvc.msi
+```
+
+A build whose signing was not set up is unsigned, as a build from source
+is, and the release's notes say so. On macOS a browser marks what it
+downloads, and Gatekeeper then refuses to open an unsigned package or run
+an unsigned program, saying that Apple could not check it for malicious
+software. Open Anyway, in Privacy and Security in System Settings, lets
+it run once it has been refused. A terminal removes the mark instead,
+and a download by `curl` makes none.
+
+```
+xattr -d com.apple.quarantine turboreld turborel
+```
+
+On Windows SmartScreen stops an unsigned installer with "Windows
+protected your PC", and runs it after More info and Run anyway. The
+prompt for an administrator's rights names its publisher as unknown. A
+program taken from a downloaded zip carries the same mark, which
+`Unblock-File` removes.
 
 ### Nightly builds
 
@@ -32,7 +137,8 @@ next release. Each change on main that passes every check is built for
 the same platforms and published as the pre-release
 [nightly](https://github.com/turborel/turborel/releases/tag/nightly). Each build replaces the one
 before, so its files keep their addresses. A nightly may not open a
-database another build made.
+database another build made. Its `SHA256SUMS` and attestations are
+checked as a release's are, and it is signed by no certificate.
 
 | Platform | File |
 |---|---|
@@ -84,6 +190,17 @@ Arguments after the image name go to `turboreld`
 own, so `--dir` is always given. A nightly image is tagged `nightly`, and
 `sha-<commit>` stays on one build of main. Each image is started and
 queried before it is published.
+
+A release's image is signed with Sigstore's cosign, with no key of
+Turborel's own. Its certificate names the workflow that built it and the
+release's tag, and `cosign verify` checks it.
+
+@COSIGN@
+
+The image also has an attestation of its build, which
+`gh attestation verify oci://ghcr.io/turborel/turborel:0.1.0 --repo
+turborel/turborel` checks. A nightly image is neither signed nor
+attested.
 
 ## Building from source
 

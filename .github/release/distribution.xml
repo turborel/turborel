@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The macOS package's description, read by productbuild (RULES.md D1610).
+  The macOS package's description, read by productbuild (RULES.md D1611).
   release.yml puts the release's number, the architecture and the oldest
   system the programs run on where the @...@ words stand. The package
   installs turboreld and turborel in /usr/local/bin, on the system's disk

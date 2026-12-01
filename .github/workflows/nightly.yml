@@ -3,8 +3,8 @@
 # has passed every check (verify.yml) is published as one pre-release
 # tagged `nightly`, made again at each build, its files at fixed
 # addresses, with their SHA-256 sums and an attestation of their build.
-# A nightly is signed by no certificate. A release's tag is built by
-# release.yml (RULES.md D1610). A run started by hand on a branch other
+# A nightly is signed by no certificate (RULES.md D1613). A release's tag
+# is built by release.yml (D1610). A run started by hand on a branch other
 # than main builds the archives and publishes nothing. The toolchain
 # comes from rust-toolchain.toml (R-CM-1).
 name: nightly

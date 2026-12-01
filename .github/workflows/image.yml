@@ -2,7 +2,7 @@
 # main, each platform on a runner of its own architecture, and published to
 # ghcr.io as nightly and by commit. A pushed tag vX.Y.Z is published as
 # X.Y.Z and as latest, signed by cosign with the run's own identity and
-# attested (D1610). Every build is started and queried before anything
+# attested (D1613). Every build is started and queried before anything
 # is pushed. A pull request that touches the image, or a run started by
 # hand on a branch other than main, builds and tests it and publishes
 # nothing.

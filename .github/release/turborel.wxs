@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The Windows installer, built by WiX into an MSI (RULES.md D1610).
+  The Windows installer, built by WiX into an MSI (RULES.md D1612).
   release.yml defines Version, the release's number, Bin, the folder
   holding the two programs, Icon, the server's icon, and License, the
   license's text.
