@@ -54,6 +54,7 @@ mod first_groups;
 mod followed_history;
 mod found_tail;
 mod fragments;
+mod index_cuts;
 mod group_table;
 mod group_tables;
 mod grouped_parts;
@@ -415,6 +416,7 @@ fn grouping() -> [&'static [Mutation]; 21] {
         &similar::SIMILAR,
         &release_fixes::RELEASE_FIXES,
         &fragments::FRAGMENTS,
+        &index_cuts::INDEX_CUTS,
         &spread_parts::SPREAD_PARTS,
         &cut_hash_rtree::CUT_HASH_RTREE,
         &exact_waits::EXACT_WAITS,
