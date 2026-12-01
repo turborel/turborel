@@ -10,11 +10,11 @@ use crate::engine::ivf::parts::{Wanted, part_lists};
 /// A trained index of `flat`, rows numbered from 0, set to re-rank if
 /// `rerank`, coded by `quantizer` if given, and its copy given the rows
 /// last first and the state it trained.
-fn pair(flat: &[f32], dims: usize, quantizer: Option<Arc<dyn Quantizer>>, rerank: bool) -> (Ivf, Ivf) {
+fn pair(flat: &[f32], dims: usize, quantizer: Option<&Arc<dyn Quantizer>>, rerank: bool) -> (Ivf, Ivf) {
     let make = || {
         let budget = MemoryBudget::new(usize::MAX);
         let (pool, file) = pages(&budget);
-        Ivf::create(pool, file, &Config { rerank, ..config(dims) }, (euclidean(), quantizer.clone()), &budget).unwrap()
+        Ivf::create(pool, file, &Config { rerank, ..config(dims) }, (euclidean(), quantizer.cloned()), &budget).unwrap()
     };
     let (ivf, copy) = (make(), make());
     copy.follow(true);
@@ -57,13 +57,13 @@ fn the_parts_merged_are_the_serial_search() {
     let (ivf, copy) = pair(&flat, dims, None, true);
     let probes = 8;
     for n in 0..12 {
-        let q = &flat[n * 211 * dims..(n * 211 + 1) * dims];
+        let q = flat.chunks_exact(dims).step_by(211).nth(n).unwrap();
         let serial = ivf.nearest(q, 10, Search { probes: Some(probes), ..Search::default() }).unwrap();
         let ranged = serial.last().map_or(0.0, |(d, _)| *d);
         let within = ivf.range(q, ranged, Search { probes: Some(probes), ..Search::default() }).unwrap();
         for most in 2..=5 {
             let cuts = ivf.part_cuts(q, (Wanted::Nearest(10), Some(probes)), most).unwrap().unwrap();
-            assert_eq!(cuts.len(), most - 1, "query {n}, {most} parts");
+            assert_eq!(cuts.len(), most.checked_sub(1).unwrap(), "query {n}, {most} parts");
             let here = parts(&ivf, q, (Wanted::Nearest(10), probes), &cuts);
             assert_eq!(merged(&here, 10), serial, "query {n}, {most} parts");
             assert_eq!(here, parts(&copy, q, (Wanted::Nearest(10), probes), &cuts), "the copy's parts, query {n}");
@@ -95,9 +95,9 @@ fn a_part_declines_what_the_serial_search_widens_past() {
         ivf.part(q, wanted, Search { probes: Some(6), filter: Some(&mut keep), ..Search::default() }, (&cuts, n)).unwrap()
     };
     let all = parts(&ivf, q, (Wanted::Nearest(10), 6), &cuts);
-    for n in 0..3 {
+    for (n, part) in all.iter().enumerate() {
         assert_eq!(filtered(Wanted::Nearest(10), n, 2), None, "part {n} declines");
-        assert_eq!(filtered(Wanted::Nearest(10), n, 1), all[n], "part {n} of a filter taking all");
+        assert_eq!(&filtered(Wanted::Nearest(10), n, 1), part, "part {n} of a filter taking all");
     }
     let mut keep = |r: u64| r.is_multiple_of(2);
     let serial = ivf.range(q, 0.5, Search { probes: Some(6), filter: Some(&mut keep), ..Search::default() }).unwrap();
@@ -126,10 +126,10 @@ fn a_search_is_cut_only_into_two_parts_or_more() {
     small.insert(q, 1).unwrap();
     assert_eq!(small.part_cuts(q, (near, None), 4).unwrap(), None, "untrained");
     let sq8: Arc<dyn Quantizer> = Arc::new(Sq8);
-    let (coded, _) = pair(&flat, dims, Some(Arc::clone(&sq8)), true);
+    let (coded, _) = pair(&flat, dims, Some(&sq8), true);
     assert_eq!(coded.part_cuts(q, (near, Some(6)), 3).unwrap(), None, "re-ranked");
     assert!(coded.part_cuts(q, (Wanted::Within(0.5), Some(6)), 3).unwrap().is_some(), "within a radius");
-    let (plain, _) = pair(&flat, dims, Some(sq8), false);
+    let (plain, _) = pair(&flat, dims, Some(&sq8), false);
     let cuts = plain.part_cuts(q, (near, Some(6)), 3).unwrap().unwrap();
     let serial = plain.nearest(q, 10, Search { probes: Some(6), ..Search::default() }).unwrap();
     assert_eq!(merged(&parts(&plain, q, (near, 6), &cuts), 10), serial, "coded, not re-ranked");
@@ -148,7 +148,7 @@ fn cuts_part_the_lists_probed_in_order() {
     let cut = |list: u64| of(list, 77);
     let lists = |p: Option<&[(f32, usize)]>| p.map(|l| l.iter().map(|(_, at)| *at).collect::<Vec<_>>());
     let cuts = [cut(2), cut(4)];
-    let parted = |cuts: &[Vec<u8>], n: usize| part_lists(&order, (cuts, 77), n);
+    let parted = |at: &[Vec<u8>], n: usize| part_lists(&order, (at, 77), n);
     assert_eq!(lists(parted(&cuts, 0)), Some(vec![7, 2]));
     assert_eq!(lists(parted(&cuts, 1)), Some(vec![9, 4]));
     assert_eq!(lists(parted(&cuts, 2)), Some(vec![0]));

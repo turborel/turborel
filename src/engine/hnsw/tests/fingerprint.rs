@@ -12,7 +12,7 @@ fn of(flat: &[f32], dims: usize, rows: &[usize]) -> (Hnsw, Arc<MemoryBudget>) {
     let (pool, file) = pages(&budget);
     let hnsw = Hnsw::create(pool, file, &config(dims), (euclidean(), None), &budget).unwrap();
     for &i in rows {
-        hnsw.insert(&flat[i * dims..(i + 1) * dims], row(i)).unwrap();
+        hnsw.insert(flat.chunks_exact(dims).nth(i).unwrap(), row(i)).unwrap();
     }
     (hnsw, budget)
 }
@@ -39,8 +39,8 @@ fn a_fingerprint_is_the_graphs_whatever_its_numbering() {
     assert_ne!(of(&flat, dims, &backward).0.fingerprint().unwrap(), one.fingerprint().unwrap(), "another order");
     let (rolled, _) = of(&flat, dims, &forward[..400]);
     let (never, _) = of(&flat, dims, &forward[..400]);
-    rolled.insert(&flat[500 * dims..501 * dims], row(500)).unwrap();
-    rolled.remove(&flat[500 * dims..501 * dims], row(500)).unwrap();
+    rolled.insert(flat.chunks_exact(dims).nth(500).unwrap(), row(500)).unwrap();
+    rolled.remove(flat.chunks_exact(dims).nth(500).unwrap(), row(500)).unwrap();
     assert_ne!(rolled.fingerprint().unwrap(), never.fingerprint().unwrap(), "a row rolled back");
     assert_eq!(of(&flat, dims, &[]).0.fingerprint().unwrap(), of(&flat, dims, &[]).0.fingerprint().unwrap());
 }

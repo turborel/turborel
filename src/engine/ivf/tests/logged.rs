@@ -19,11 +19,12 @@ fn empty(dims: usize, quantizer: Option<Arc<dyn Quantizer>>, following: bool) ->
 /// Inserts the vectors of `flat` numbered `rows`, each into both `a` and
 /// `b`, `b` taking them last first.
 fn both(flat: &[f32], dims: usize, rows: std::ops::Range<usize>, (a, b): (&Ivf, &Ivf)) {
+    let vectors: Vec<&[f32]> = flat.chunks_exact(dims).collect();
     for i in rows.clone() {
-        a.insert(&flat[i * dims..(i + 1) * dims], row(i)).unwrap();
+        a.insert(vectors[i], row(i)).unwrap();
     }
     for i in rows.rev() {
-        b.insert(&flat[i * dims..(i + 1) * dims], row(i)).unwrap();
+        b.insert(vectors[i], row(i)).unwrap();
     }
 }
 
@@ -71,7 +72,7 @@ fn a_copy_given_the_trained_state_holds_the_same_lists() {
         assert!(lists.len() > 16, "retrained: {}", lists.len());
         assert_eq!((state, lists), copy.listed().unwrap());
         for n in 0..20 {
-            let q = &flat[n * 97 * dims..(n * 97 + 1) * dims];
+            let q = flat.chunks_exact(dims).step_by(97).nth(n).unwrap();
             for keep in [None, Some(3), Some(50)] {
                 assert_eq!(nearest(&primary, q, keep), nearest(&copy, q, keep), "query {n} keeping {keep:?}");
             }
@@ -93,8 +94,8 @@ fn a_copy_compacts_its_lists_of_its_logged_centroids() {
     trained_into(&primary, &copy);
     let before = copy.listed().unwrap().0;
     for i in 0..1_000 {
-        primary.remove(&flat[i * dims..(i + 1) * dims], row(i)).unwrap();
-        copy.remove(&flat[i * dims..(i + 1) * dims], row(i)).unwrap();
+        primary.remove(flat.chunks_exact(dims).nth(i).unwrap(), row(i)).unwrap();
+        copy.remove(flat.chunks_exact(dims).nth(i).unwrap(), row(i)).unwrap();
     }
     assert!(copy.maintenance_due() && copy.maintain().unwrap(), "compacted");
     assert_eq!(copy.counts().unwrap(), (2_000, 0));
@@ -105,8 +106,8 @@ fn a_copy_compacts_its_lists_of_its_logged_centroids() {
     copy.follow(false);
     // Trained on 2,000, it trains again at 8,000.
     for (i, v) in flat.chunks_exact(dims).enumerate() {
-        copy.insert(v, row(i + 10_000)).unwrap();
-        copy.insert(v, row(i + 20_000)).unwrap();
+        copy.insert(v, row(i.checked_add(10_000).unwrap())).unwrap();
+        copy.insert(v, row(i.checked_add(20_000).unwrap())).unwrap();
     }
     assert!(copy.maintenance_due() && copy.maintain().unwrap(), "promoted, it trains at fourfold growth");
     assert!(copy.trained().is_some(), "and has that to log");
@@ -182,7 +183,7 @@ fn a_trained_state_reads_back_and_malformed_ones_are_refused() {
         }
         assert_eq!(corrupt(&[&bytes[..], &[0]].concat(), quantizer.as_ref()), Some(Code::Corrupt), "a byte after");
         let mut tag = bytes.clone();
-        let at = 4 + centroids.len() * 4;
+        let at = centroids.len().checked_mul(4).and_then(|n| n.checked_add(4)).unwrap();
         tag[at] = 2;
         assert_eq!(corrupt(&tag, quantizer.as_ref()), Some(Code::Corrupt), "an unknown codec");
         let before = ivf.listed().unwrap();
