@@ -154,12 +154,11 @@ impl XmlIndex {
     /// they are taken, then those of a value not one document node.
     /// Of a part, only the rows of `span` (`cut.rs`, RULES.md D1575).
     pub(super) fn found(self: &Arc<Self>, lookup: &XmlLookup, seeks: &Arc<AtomicUsize>, span: RowSpan) -> Result<Found> {
-        let others = match lookup.row {
-            Some(row) => self.others(Some(row), seeks),
-            None => {
-                let (low, high) = span.keys(&[OTHERS]);
-                Box::new(scan(self, &low, &high, seeks).map(|found| found.and_then(|(key, _)| Cursor { bytes: &key, at: 1 }.row())))
-            }
+        let others = if let Some(row) = lookup.row {
+            self.others(Some(row), seeks)
+        } else {
+            let (low, high) = span.keys(&[OTHERS]);
+            Box::new(scan(self, &low, &high, seeks).map(|found| found.and_then(|(key, _)| Cursor { bytes: &key, at: 1 }.row())))
         };
         let found = self.of_entries(lookup, seeks, span)?.chain(others);
         if span.whole() {

@@ -7,6 +7,7 @@ use crate::value::xml::XmlValue;
 use crate::value::xml::{Typing, XmlType};
 use crate::xml::{QName, Sequence, Syntax, Whitespace, encode, parse};
 
+mod cuts;
 mod objects;
 mod probes;
 mod sequences;

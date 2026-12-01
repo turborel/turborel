@@ -65,7 +65,8 @@ fn excludes(bound: &Bound<Vec<u8>>) -> bool {
 }
 
 /// Whether `key` lies within `range`.
-pub(crate) fn within(key: &[u8], range: &KeyRange) -> bool {
+#[cfg(test)]
+fn within(key: &[u8], range: &KeyRange) -> bool {
     let above = match &range.0 {
         Bound::Included(l) => key >= l.as_slice(),
         Bound::Excluded(l) => key > l.as_slice(),
