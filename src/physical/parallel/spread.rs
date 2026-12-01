@@ -140,7 +140,26 @@ fn scanned(plan: &Plan) -> Option<f64> {
         Plan::Counted(c) => scanned(&c.input),
         Plan::SemiJoin(s) => scanned(&s.left),
         Plan::SetOp { left, right, .. } | Plan::Append { left, right, .. } => Some(scanned(left)? + scanned(right)?),
-        _ => None,
+        Plan::Nearest(_)
+        | Plan::IndexScan { .. }
+        | Plan::Product { .. }
+        | Plan::IndexJoin { .. }
+        | Plan::MergeJoin(_)
+        | Plan::RangeJoin(_)
+        | Plan::MarkJoin(_)
+        | Plan::System { .. }
+        | Plan::Values { .. }
+        | Plan::MergeAppend { .. }
+        | Plan::Limit { .. }
+        | Plan::Recursive { .. }
+        | Plan::WorkTable { .. }
+        | Plan::Transition { .. }
+        | Plan::Unnest(_)
+        | Plan::Recognize { .. }
+        | Plan::Polymorphic(_)
+        | Plan::Parallel(_)
+        | Plan::Transfer(_)
+        | Plan::Shared(_) => None,
     }
 }
 
