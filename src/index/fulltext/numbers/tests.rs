@@ -26,7 +26,11 @@ fn numbers_hold_their_row_and_sort_by_it() {
         assert!(a < b && docno_bytes(a) < docno_bytes(b), "{pair:?}");
     }
     assert_eq!(docno_from(&[0; DOCNO_BYTES - 1]).unwrap_err().code, Code::Corrupt);
-    assert_eq!((first_of(MOST_ROW + 1), last_of(MOST_ROW + 1)), (DocNo::MAX, DocNo::MAX), "a row past the last");
+    assert_eq!(
+        (first_of(MOST_ROW.saturating_add(1)), last_of(MOST_ROW.saturating_add(1))),
+        (DocNo::MAX, DocNo::MAX),
+        "a row past the last"
+    );
 }
 
 /// Verifies: [DESIGN] RULES.md D1577, Appendix D. A row of an id past
@@ -41,12 +45,12 @@ fn numbers_hold_their_row_and_sort_by_it() {
 fn a_row_past_what_the_index_numbers_is_refused() {
     assert_eq!(MOST_ROW, (1 << 48) - 1);
     assert!(numbered(MOST_ROW, 0).is_ok());
-    assert_eq!(numbered(MOST_ROW + 1, 0).unwrap_err().code, Code::Unsupported, "a row past the last");
+    assert_eq!(numbered(MOST_ROW.saturating_add(1), 0).unwrap_err().code, Code::Unsupported, "a row past the last");
     assert_eq!(numbered(RowId::MAX, 0).unwrap_err().code, Code::Unsupported);
     assert!(numbered(3, MOST_SEQUENCE).is_ok());
-    assert_eq!(numbered(3, MOST_SEQUENCE + 1).unwrap_err().code, Code::Unsupported, "a sequence past the last");
+    assert_eq!(numbered(3, MOST_SEQUENCE.saturating_add(1)).unwrap_err().code, Code::Unsupported, "a sequence past the last");
     assert_eq!(numbered(MOST_ROW, MOST_SEQUENCE).unwrap_err().code, Code::Unsupported, "the last number of all");
-    assert_eq!(numbered(MOST_ROW - 1, MOST_SEQUENCE).unwrap(), last_of(MOST_ROW - 1));
+    assert_eq!(numbered(MOST_ROW.saturating_sub(1), MOST_SEQUENCE).unwrap(), last_of(MOST_ROW.saturating_sub(1)));
 }
 
 /// Verifies: [DESIGN] RULES.md D1577, a block's numbers. Each number after
@@ -75,14 +79,14 @@ fn numbers_read_back_after_another() {
     assert_eq!(take_after(&plain, first_of(10)).unwrap().0, numbered(12, 0).unwrap(), "no sequence follows");
     assert_eq!(take_after(&flagged, first_of(10)).unwrap().0, numbered(12, 3).unwrap(), "a sequence follows");
     let mut every = Vec::new();
-    let most = numbered(MOST_ROW, MOST_SEQUENCE - 1).unwrap();
+    let most = numbered(MOST_ROW, MOST_SEQUENCE.saturating_sub(1)).unwrap();
     put_after(&mut every, 0, most);
     assert_eq!(every.len(), 10, "seven bytes of rows, three of the sequence");
     assert_eq!(take_after(&every, 0).unwrap().0, most, "a difference of every row");
     assert_eq!(take_after(&every, first_of(1)).unwrap_err().code, Code::Corrupt, "past the last row");
     let mut long = Vec::new();
     put_varint(&mut long, 1);
-    put_varint(&mut long, MOST_SEQUENCE + 1);
+    put_varint(&mut long, MOST_SEQUENCE.saturating_add(1));
     assert_eq!(take_after(&long, 0).unwrap_err().code, Code::Corrupt, "past the last sequence");
 }
 

@@ -85,7 +85,7 @@ fn unfolded(index: &FullTextIndex) -> Vec<(Vec<u8>, Vec<u8>)> {
             out.push((key, value));
             continue;
         }
-        let term = &key[1..key.len() - keys::DOCNO_BYTES - 1];
+        let term = &key[1..key.len().saturating_sub(keys::DOCNO_BYTES).saturating_sub(1)];
         let first = keys::block_docno(&key, term).unwrap();
         for posting in block::decode(first, &value).unwrap() {
             out.push((keys::block_key(term, posting.docno), format!("{:?} {:?}", posting.frequency, posting.places).into_bytes()));

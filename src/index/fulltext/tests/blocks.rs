@@ -78,7 +78,7 @@ fn a_block_reads_back_what_it_holds() {
         Posting { docno: numbered(8, 0), frequency: 4, places: Places::Overflow },
         Posting { docno: numbered(1 << 40_i32, 0), frequency: 1, places: Places::Inline(vec![9, 1, 1, 0]) },
         Posting { docno: numbered((1 << 40_i32) + 300, MOST_SEQUENCE), frequency: 2, places: Places::Inline(Vec::new()) },
-        Posting { docno: numbered(MOST_ROW, MOST_SEQUENCE - 1), frequency: 5, places: Places::Inline(Vec::new()) },
+        Posting { docno: numbered(MOST_ROW, MOST_SEQUENCE.saturating_sub(1)), frequency: 5, places: Places::Inline(Vec::new()) },
     ];
     let first = first_of(5);
     let value = block::encode(first, &postings);

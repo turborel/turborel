@@ -4,6 +4,8 @@
 //! a fill beside it adds leaves what adding them all in turn leaves
 //! (RULES.md D1577, D1568, R-TEST-1, R-TEST-2).
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::thread;
 
 use super::keys::{Doc, DocumentValue, document_key};
@@ -33,11 +35,12 @@ fn documents() -> Vec<(Key, RowId)> {
     out
 }
 
-/// The number of `key`'s document in `row`, from its entry.
+/// The number of `key`'s document in `row`, from its entry; none if it
+/// has none or it cannot be read.
 fn number(index: &FullTextIndex, key: &Key, row: RowId) -> Option<keys::DocNo> {
-    let hash = document::hash_in(key, &index.reading).unwrap().unwrap();
-    let found = index.tree.get(&document_key(Doc { row, hash })).unwrap();
-    found.map(|value| DocumentValue::decode(&value).unwrap().docno)
+    let hash = document::hash_in(key, &index.reading).ok()??;
+    let found = index.tree.get(&document_key(Doc { row, hash })).ok()?;
+    found.and_then(|value| DocumentValue::decode(&value).ok()).map(|value| value.docno)
 }
 
 /// Verifies: [DESIGN] RULES.md D1577. A document is numbered by its row,
@@ -73,7 +76,7 @@ fn a_row_past_what_numbers_hold_is_refused() {
     let index = index();
     index.insert(doc("the last row"), numbers::MOST_ROW).unwrap();
     assert_eq!(number(&index, &doc("the last row"), numbers::MOST_ROW), Some(first_of(numbers::MOST_ROW)));
-    let past = numbers::MOST_ROW + 1;
+    let past = numbers::MOST_ROW.saturating_add(1);
     assert_eq!(index.insert(doc("past the last"), past).unwrap_err().code, Code::Unsupported);
     assert_eq!(number(&index, &doc("past the last"), past), None, "nothing written");
 }
@@ -108,7 +111,7 @@ fn documents_added_in_any_order_are_numbered_alike() {
 struct Beside<'a> {
     load: &'a Arc<FullTextIndex>,
     rows: Vec<(Key, RowId)>,
-    writer: std::sync::Mutex<Option<thread::JoinHandle<()>>>,
+    writer: Mutex<Option<thread::JoinHandle<()>>>,
 }
 
 impl Pieces for Beside<'_> {
@@ -116,7 +119,7 @@ impl Pieces for Beside<'_> {
         4
     }
     fn each(&self, job: Arc<Job>, count: usize) -> Result<()> {
-        let mut writer = self.writer.lock().unwrap();
+        let mut writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
         if writer.is_none() {
             let (index, rows) = (Arc::clone(self.load), self.rows.clone());
             *writer = Some(thread::spawn(move || {
@@ -126,21 +129,23 @@ impl Pieces for Beside<'_> {
             }));
         }
         drop(writer);
-        let next = std::sync::atomic::AtomicUsize::new(0);
+        let (next, failed) = (AtomicUsize::new(0), Mutex::new(Ok(())));
         thread::scope(|scope| {
-            for _ in 0..4 {
+            for _ in 0..self.degree() {
                 scope.spawn(|| {
                     loop {
-                        let n = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        let n = next.fetch_add(1, Ordering::SeqCst);
                         if n >= count {
                             return;
                         }
-                        PreparedLoad::piece(&**self.load, &*job, n).unwrap();
+                        if let Err(e) = PreparedLoad::piece(&**self.load, &*job, n) {
+                            *failed.lock().unwrap_or_else(PoisonError::into_inner) = Err(e);
+                        }
                     }
                 });
             }
         });
-        Ok(())
+        failed.into_inner().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -159,15 +164,15 @@ fn a_writer_racing_a_fill_on_its_rows_leaves_what_adding_in_turn_does() {
             serial.insert(key, row).unwrap();
         }
         let filled = index();
-        let beside = Beside { load: &filled, rows: written, writer: std::sync::Mutex::new(None) };
+        let beside = Beside { load: &filled, rows: written, writer: Mutex::new(None) };
         filled.add_batches(&mut documents().into_iter().map(|entry| filled.prepare(entry)), &beside, 600).unwrap();
         beside.writer.lock().unwrap().take().unwrap().join().unwrap();
         assert_eq!(unfolded(&filled), unfolded(&serial), "round {round}");
         assert_eq!(filled.totals().unwrap(), serial.totals().unwrap(), "round {round}");
         let (serial, filled): (Arc<dyn Index>, Arc<dyn Index>) = (serial, Arc::<FullTextIndex>::clone(&filled));
-        for probe in [Probe::All, Probe::Predicate { predicate: Box::new(common()), value: Value::Char("common".into()) }] {
-            assert!(alike(&serial, &filled, &probe, 8) > 1, "round {round}: {probe:?}");
-        }
+        assert!(alike(&serial, &filled, &Probe::All, 8) > 1, "round {round}: every document in parts");
+        let matches = Probe::Predicate { predicate: Box::new(common()), value: Value::Char("common".into()) };
+        assert!(alike(&serial, &filled, &matches, 8) >= 1, "round {round}: a word's few blocks, of one leaf, in a part");
     }
 }
 
@@ -187,7 +192,7 @@ fn a_fill_numbers_a_rows_documents_in_their_hashes_order() {
         let ready = &mut entries.clone().into_iter().map(|entry| filled.prepare(entry));
         if threads {
             let rows = Vec::new();
-            let beside = Beside { load: &filled, rows, writer: std::sync::Mutex::new(None) };
+            let beside = Beside { load: &filled, rows, writer: Mutex::new(None) };
             filled.add_batches(ready, &beside, 1 << 20).unwrap();
         } else {
             filled.add_batches(ready, &InTurn(&*filled), 1 << 20).unwrap();
