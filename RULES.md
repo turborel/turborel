@@ -968,8 +968,8 @@ as the core of its verification approach (§8).
 | D1527 | A method whose load is not cut at its sort is handed its entries in the order one thread reads them, made by the workers |
 | D1528 | A method whose add first does work that writes nothing has that work done by the fill's workers |
 | D1529 | A test reads everything an index holds, and its structure's invariants, through a read built for tests alone |
-| D1530 | A method whose structure takes inserts at once is filled by its inserts on every worker of the fill |
-| D1531 | A b-tree filled beside writers has each worker load its own sorted run, nothing merged |
+| D1565 | A method whose structure takes inserts at once is filled by its inserts on every worker of the fill |
+| D1566 | A b-tree filled beside writers has each worker load its own sorted run, nothing merged |
 
 ### The project
 
@@ -31417,7 +31417,7 @@ approximate index's recall is compared as well, the share of the rows a
 nearest query asked exactly gives that it gives, and may fall by one row
 of the 50 its queries ask for.
 
-#### D1530. A method whose structure takes inserts at once is filled by its inserts on every worker of the fill
+#### D1565. A method whose structure takes inserts at once is filled by its inserts on every worker of the fill
 
 A fill of D1527 hands a graph of vectors its entries on one thread, and
 the graph links each as it comes, searching what is there for its
@@ -31454,7 +31454,7 @@ that thread reads them. The integration tests of D1529 compare the rows
 and vectors, the invariants and the recall of an index built on four
 threads and on one.
 
-#### D1531. A b-tree filled beside writers has each worker load its own sorted run, nothing merged
+#### D1566. A b-tree filled beside writers has each worker load its own sorted run, nothing merged
 
 A b-tree's fill beside writers sorted its records on the workers, then
 merged the runs and added them to the tree as batches of sorted inserts

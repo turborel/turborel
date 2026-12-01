@@ -240,7 +240,7 @@ impl Engine for DiskEngine {
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
         self.ann.load(entries)
     }
-    // [DESIGN] (RULES.md D1530) Its inserts search and prune with no
+    // [DESIGN] (RULES.md D1565) Its inserts search and prune with no
     // latch held and write a node's edges only if they are still as read
     // (`engine/diskann/fresh.rs`), so they run at once beside writers. Its
     // whole load is the paper's Vamana passes over every vector.

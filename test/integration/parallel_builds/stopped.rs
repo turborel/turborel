@@ -14,7 +14,7 @@ const WIDE_MORSEL: i128 = 1024;
 /// The methods whose fill inserts each entry as it is made, on every
 /// worker. Their concurrent inserts hold no part, so they spill nothing,
 /// and a build of theirs is stopped by its statement's time (RULES.md
-/// D1530).
+/// D1565).
 const INSERTED: [&str; 2] = ["diskann", "hnsw"];
 
 /// `case`'s database for a build on four threads in a work area of `SMALL`
@@ -36,7 +36,7 @@ fn in_memory(case: &Case) -> Vec<String> {
     answers(case, (&db, &s), true)
 }
 
-/// Verifies: [DESIGN] RULES.md D1522, D1525, D1530, D38. An index of each
+/// Verifies: [DESIGN] RULES.md D1522, D1525, D1565, D38. An index of each
 /// built-in method built on four threads in the least work area spills,
 /// its runs or its parts written to spill areas, unless its fill inserts
 /// each entry as it is made and so holds none, and answers each of its
@@ -54,7 +54,7 @@ fn a_build_in_parallel_spills_within_a_small_work_area() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1523, D1530, D44. A build of an index of
+/// Verifies: [DESIGN] RULES.md D1523, D1565, D44. A build of an index of
 /// each built-in method on four threads, canceled as it first reads back
 /// what it spilled, or of one whose fill holds nothing as it runs past a
 /// statement's least time, stops with SQLCODE -920 and leaves no index

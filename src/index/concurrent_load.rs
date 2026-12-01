@@ -1,5 +1,5 @@
 //! \[DESIGN\] A load whose adds run on many threads at once (RULES.md
-//! D1530). A method whose structure takes concurrent adds, and whose build
+//! D1565). A method whose structure takes concurrent adds, and whose build
 //! is a run of adds that each searches what is there before it writes, as
 //! a graph of vectors links each node to its nearest, gives such a load
 //! here (`Index::concurrent_load`). A parallel fill then has each of its
@@ -13,7 +13,7 @@ use crate::error::Result;
 use crate::index::{Key, LoadKind};
 use crate::storage::RowId;
 
-/// \[DESIGN\] (RULES.md D1530) A load of a kind whose adds may run at once.
+/// \[DESIGN\] (RULES.md D1565) A load of a kind whose adds may run at once.
 ///
 /// Contract (RULES.md R-SAFE-3). `add` may be called from many threads at
 /// once, and adds its entry as the method's load of that kind adds it.

@@ -14,7 +14,7 @@
 //!
 //! A method whose load may take each run apart (`SortedLoad::loads_runs`)
 //! has each worker load its own run once it is sorted, beside the others,
-//! and nothing is merged (RULES.md D1531). A b-tree beside writers so loads
+//! and nothing is merged (RULES.md D1566). A b-tree beside writers so loads
 //! its records as many runs of sorted inserts at once.
 //!
 //! A part that fails stops every run past it, and the error raised is that
@@ -115,7 +115,7 @@ pub(super) fn fill(
             if !own.loads_runs(kind) {
                 return Ok((Some(records), made));
             }
-            // [DESIGN] RULES.md D1531. Its own run loaded by each worker.
+            // [DESIGN] RULES.md D1566. Its own run loaded by each worker.
             if !shared.failed.any() {
                 own.load_sorted(checked(&parts, records), kind, (&areas, share))?;
             }

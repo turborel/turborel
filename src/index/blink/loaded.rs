@@ -63,7 +63,7 @@ impl Iterator for Counting<'_> {
 /// The hint of an entry given `hint` whose old value, if there, has `old`.
 /// Of the two, the one whose record sorts first is kept, as the first of
 /// records alike is kept as they are merged, so runs loaded apart in any
-/// order keep the hint of one merged load (RULES.md D1531).
+/// order keep the hint of one merged load (RULES.md D1566).
 fn kept_hint(hint: u64, old: Option<u64>) -> u64 {
     old.filter(|old| value_of(1, *old) < value_of(1, hint)).unwrap_or(hint)
 }
@@ -117,7 +117,7 @@ impl SortedLoad for BLinkIndex {
     }
 
     /// Beside writers its runs are loaded apart, at once, as each batch of
-    /// sorted inserts adds its counts to those there (RULES.md D1531).
+    /// sorted inserts adds its counts to those there (RULES.md D1566).
     fn loads_runs(&self, kind: LoadKind) -> bool {
         kind == LoadKind::BesideWriters
     }

@@ -56,7 +56,7 @@ pub trait SortedLoad: Send + Sync {
     /// The records' own, the work area's and the index's storage's.
     fn load_sorted(&self, sorted: Records, kind: LoadKind, work: (&WorkAreas, Area)) -> Result<()>;
 
-    /// \[DESIGN\] (RULES.md D1531) Whether a fill may call `load_sorted` of
+    /// \[DESIGN\] (RULES.md D1566) Whether a fill may call `load_sorted` of
     /// `kind` once for each of its runs, from many threads at once, each
     /// run's records in order and the runs' keys among one another's, in
     /// place of once of them all merged. Records alike in two runs then

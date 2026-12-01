@@ -162,7 +162,7 @@ impl Engine for HnswEngine {
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
         self.hnsw.load(entries)
     }
-    // [DESIGN] (RULES.md D1530) Its inserts search and choose with no lock
+    // [DESIGN] (RULES.md D1565) Its inserts search and choose with no lock
     // held and publish under the graph's (`engine/hnsw/log.rs`), so they
     // run at once. A whole load is so too, unless it first trains a
     // quantizer on every vector, and ends as that load does, its image

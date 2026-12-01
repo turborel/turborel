@@ -1,5 +1,5 @@
 //! \[DESIGN\] An index filled in parallel, by morsels on the database's
-//! workers (RULES.md D1520 to D1528, D1530). Every fill of an index from its
+//! workers (RULES.md D1520 to D1528, D1565). Every fill of an index from its
 //! table's versions runs here, a CREATE INDEX build's beside writers
 //! (`Index::load_beside_writers`) and a whole load's (`Index::load`), as
 //! recovery rebuilds an index while the database is opened.

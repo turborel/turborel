@@ -63,7 +63,7 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     fn rows(&self, vector: &[f32]) -> Result<Vec<u64>>;
     /// Builds it, empty, of `entries` (`Index::load`).
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()>;
-    /// \[DESIGN\] (RULES.md D1530) Whether its load of `kind` may be its
+    /// \[DESIGN\] (RULES.md D1565) Whether its load of `kind` may be its
     /// inserts run at once, each beside others (`insert`). By default not.
     fn concurrent(&self, kind: LoadKind) -> bool {
         let _ = kind;
@@ -424,7 +424,7 @@ impl<E: Engine> Index for VectorIndex<E> {
     }
 }
 
-/// \[DESIGN\] (RULES.md D1530) A load of its engine's inserts at once,
+/// \[DESIGN\] (RULES.md D1565) A load of its engine's inserts at once,
 /// each entry inserted as `load_beside_writers` inserts it, its metric
 /// spot-checked on the first vectors to come.
 impl<E: Engine> ConcurrentLoad for VectorIndex<E> {

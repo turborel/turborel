@@ -258,7 +258,7 @@ pub trait Index: Send + Sync {
         let _ = kind;
         None
     }
-    /// \[DESIGN\] (RULES.md D1530) Its load of `kind` as adds that may run
+    /// \[DESIGN\] (RULES.md D1565) Its load of `kind` as adds that may run
     /// at once, if its structure takes them so, which a parallel fill runs
     /// on many threads (`db/fill.rs`). By default, none.
     fn concurrent_load(&self, kind: LoadKind) -> Option<&dyn ConcurrentLoad> {

@@ -1,5 +1,5 @@
 //! \[DESIGN\] A fill of a method whose adds may run at once (RULES.md
-//! D1530). The fill runs as many runs as its degree, each on a thread of
+//! D1565). The fill runs as many runs as its degree, each on a thread of
 //! its own. A run takes the next part not taken, by one atomic step, as a
 //! morsel is taken (RULES.md D290), and adds each entry of it to the index
 //! (`ConcurrentLoad::add`), beside the other runs adding theirs, until no
