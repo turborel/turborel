@@ -2,7 +2,7 @@
 //! (RULES.md D1502). Its readers read at the primary's timestamps while it
 //! replays, so each change a committed transaction made is written as a
 //! version stamped with the timestamp the primary committed it at, over the
-//! version it replaces (`TableStorage::apply_at`).
+//! version it replaces (`History::apply_at`).
 //!
 //! The version replaced is appended to the undo store, stamped, as a
 //! transaction's write appends it (`mvcc/versions.rs`), and the new one
@@ -26,12 +26,18 @@ use super::version::{Maker, Version};
 use super::{RowTable, corrupt, key};
 use crate::error::Result;
 use crate::log::Lsn;
-use crate::storage::{Row, RowId, unchanged};
+use crate::storage::{History, Row, RowId, unchanged};
 use crate::txn::Timestamp;
 
 /// How often a write that finds the entry it read changed is tried, as a
 /// freeze may take out a frozen row's entry meanwhile (`mvcc/versions.rs`).
 const TRIES: u8 = 2;
+
+impl History for RowTable {
+    fn apply_at(&self, id: RowId, row: Option<Row>, at: Timestamp) -> Result<()> {
+        self.apply_kept(id, row.as_ref(), at)
+    }
+}
 
 impl RowTable {
     /// Makes row `id` hold `row`, or be absent, as a version committed at

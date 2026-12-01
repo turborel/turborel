@@ -5,10 +5,10 @@
 //! Recovery at open has no reader. It writes each change it redoes or
 //! undoes outright, committed before every snapshot (`TableStorage::apply`).
 //! A following database has readers while it replays. Of a table whose
-//! engine keeps history (`TableStorage::keeps_history`), it writes each
+//! engine keeps history (`TableStorage::history`), it writes each
 //! change a committed transaction made as a version stamped with the
 //! timestamp the primary committed it at, over the version it replaces,
-//! which it keeps for the snapshots before (`TableStorage::apply_at`). No
+//! which it keeps for the snapshots before (`History::apply_at`). No
 //! snapshot reads it until the covered timestamp passes that timestamp
 //! (`txn/followed/covered.rs`). It undoes nothing, as it applies a
 //! transaction's changes only once its commit record is read, and only
@@ -52,7 +52,9 @@ impl Database {
         match (change.group.as_ref(), at) {
             (Some((_, extent)), Some(at)) => storage.loading().map_or(Ok(()), |l| l.redo_group_at(change.row, extent, at))?,
             (Some((_, extent)), None) => storage.loading().map_or(Ok(()), |l| l.redo_group(change.row, extent))?,
-            (None, Some(at)) => storage.apply_at(change.row, change.after.clone(), at)?,
+            (None, Some(at)) => storage
+                .history()
+                .map_or_else(|| storage.apply(change.row, change.after.clone()), |h| h.apply_at(change.row, change.after.clone(), at))?,
             (None, None) => storage.apply(change.row, change.after.clone())?,
         }
         Ok(true)
@@ -67,7 +69,7 @@ impl Database {
             return Ok(false);
         }
         let storage = st.storage_of(&change.table)?;
-        if keeping && storage.keeps_history() {
+        if keeping && storage.history().is_some() {
             return Ok(false);
         }
         let undone_at = analysis.undone_at(change);
@@ -87,7 +89,7 @@ impl Database {
 /// The timestamp the change `change` is kept at, if `keeping` and its
 /// table keeps history: that of its transaction's commit.
 fn kept_at(storage: &dyn TableStorage, analysis: &Analysis, change: &RowChange, keeping: bool) -> Option<Timestamp> {
-    if !keeping || !storage.keeps_history() {
+    if !keeping || storage.history().is_none() {
         return None;
     }
     analysis.committed_at(change.tx)
@@ -103,7 +105,7 @@ impl State {
         let types = self.types.clone();
         let all = |_: &IndexDesc| true;
         touched.visit(&|record| decode_change(record, &types), &mut |change| {
-            let keeps = self.storage_of(&change.table).is_ok_and(|s| s.keeps_history());
+            let keeps = self.storage_of(&change.table).is_ok_and(|s| s.history().is_some());
             if keeps { Ok(()) } else { self.take_back_images(change, &all) }
         })?;
         touched.visit(&|record| decode_change(record, &types), &mut |change| self.restore_entry(change, &all))
