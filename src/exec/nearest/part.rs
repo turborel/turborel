@@ -39,9 +39,11 @@ pub(super) fn declined() -> SqlError {
 }
 
 /// Whether `e` is a part's declining, here or on a member, whose error
-/// comes back by its message and SQLCODE (`parts/wire.rs`).
+/// comes back by its message and SQLCODE (`parts/wire.rs`). Its message is
+/// as `SqlError::new` keeps it, its tag taken off.
 pub(in crate::exec) fn is_declined(e: &SqlError) -> bool {
-    e.msg == PART_DECLINED
+    let declined = declined();
+    e.code == declined.code && e.msg == declined.msg
 }
 
 /// \[DESIGN\] (RULES.md D1579) The rows of part `n` of `read`, its search

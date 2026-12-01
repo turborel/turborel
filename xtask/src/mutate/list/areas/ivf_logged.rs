@@ -20,7 +20,7 @@ const SAME_LISTS: &str = "engine::ivf::tests::logged::a_copy_given_the_trained_s
 const CUTS: &str = "engine::ivf::tests::parts::cuts_not_of_the_copys_order_are_refused";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const IVF_LOGGED: [Mutation; 15] = [
+pub const IVF_LOGGED: [Mutation; 17] = [
     Mutation {
         name: "ivf-trained-logged-again",
         package: Package::Core,
@@ -170,5 +170,25 @@ pub const IVF_LOGGED: [Mutation; 15] = [
         replacement: "        if theirs != print || u64::try_from(*at).ok()? == !list || ends.last().is_some_and(|last| *last >= end) {",
         integration: &[],
         unit: &[CUTS],
+    },
+    Mutation {
+        name: "nearest-declined-any-code",
+        package: Package::Core,
+        breaks: "an error of another code but a part's message is taken for a part declining",
+        file: "src/exec/nearest/part.rs",
+        original: "    e.code == declined.code && e.msg == declined.msg",
+        replacement: "    e.msg == declined.msg",
+        integration: &[],
+        unit: &["exec::nearest::tests::a_part_declining_is_known_by_its_code_and_message"],
+    },
+    Mutation {
+        name: "nearest-declined-tagged",
+        package: Package::Core,
+        breaks: "a part's declining is known only by its message with its tag, which no error keeps, so a declined part fails its read",
+        file: "src/exec/nearest/part.rs",
+        original: "    e.code == declined.code && e.msg == declined.msg",
+        replacement: "    e.code == declined.code && e.msg == PART_DECLINED",
+        integration: &[],
+        unit: &["exec::nearest::tests::a_part_declining_is_known_by_its_code_and_message"],
     },
 ];
