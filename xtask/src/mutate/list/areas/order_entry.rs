@@ -14,7 +14,7 @@
 use super::super::{Mutation, Package};
 
 /// Mechanisms of the order entry paths whose removal must fail their tests.
-pub const ORDER_ENTRY: [Mutation; 24] = [
+pub const ORDER_ENTRY: [Mutation; 23] = [
     Mutation {
         name: "order-entry-extreme-wrong-end",
         package: Package::Core,
@@ -225,16 +225,6 @@ pub const ORDER_ENTRY: [Mutation; 24] = [
         file: "src/physical/kept/shape.rs",
         original: "    rows.same(rows2)\n",
         replacement: "    !rows.same(rows2)\n",
-        integration: &["order_entry_plans::order_entry_procedures_plan_nothing_in_steady_state"],
-        unit: &[],
-    },
-    Mutation {
-        name: "order-entry-element-not-answerable",
-        package: Package::Core,
-        breaks: "a kept write's comparison with an element, which can raise, is answered by no probe",
-        file: "src/physical/access/predicate.rs",
-        original: "&& !(raising && super::super::probe::element_compared(c));\n",
-        replacement: "&& !(raising && super::super::probe::element_compared(c) && false);\n",
         integration: &["order_entry_plans::order_entry_procedures_plan_nothing_in_steady_state"],
         unit: &[],
     },

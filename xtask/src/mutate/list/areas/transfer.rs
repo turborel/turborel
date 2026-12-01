@@ -16,10 +16,10 @@ pub const TRANSFER: [Mutation; 5] = [
     Mutation {
         name: "transfer-raising-chain",
         package: Package::Core,
-        breaks: "a chain that can raise an error is given no phase (D15)",
+        breaks: "a chain that can raise an error is given no phase, though a row it drops is one the statement does not return (D15)",
         file: PAYOFF,
-        original: "    if plan.can_raise() || !crate::exec::transferable(plan, db) {",
-        replacement: "    if !crate::exec::transferable(plan, db) {",
+        original: "    if !crate::exec::transferable(plan, db) {",
+        replacement: "    if plan.can_raise() || !crate::exec::transferable(plan, db) {",
         integration: &[PLANNED],
         unit: &[],
     },

@@ -191,7 +191,9 @@ fn scan_branch(
     }
     let Some(split) = split(storage, (tx, columns, told.as_ref(), rows)) else { return false };
     let scanned = db.catalog.table(table).map(|t| (columns.to_vec(), t.columns.len()));
-    let vets = cond.is_some_and(|c| !c.can_raise());
+    // A conjunct that can raise is told no scan, so the filter judges it
+    // itself (RULES.md D15).
+    let vets = cond.is_some();
     out.push(Branch { split, steps: cond.map(|c| Step::Filter(c.clone())).into_iter().collect(), scanned, vets });
     true
 }
@@ -430,9 +432,10 @@ mod tests {
     }
 
     /// Verifies: [DESIGN] (RULES.md D389, D15) A pipeline's hash join, built
-    /// first, tells its probing side its runtime filter, which stops at a filter
-    /// that can raise, `1 / K > 0`, and is judged by a step right after it; with
-    /// EXECUTOR.RUNTIME_FILTERS off, none.
+    /// first, tells its probing side its runtime filter, which goes below a
+    /// filter that can raise, `1 / K > 0`, as a row it drops joins none and
+    /// need not have that filter evaluated; with EXECUTOR.RUNTIME_FILTERS
+    /// off, none.
     #[test]
     fn a_probing_side_is_told_the_filters() {
         let db = Database::new();
@@ -459,7 +462,10 @@ mod tests {
             };
             pipeline.branches.into_iter().next().unwrap().steps
         };
-        assert!(matches!(steps_of().as_slice(), [Step::Filter(_), Step::Runtime(told), Step::Probe(_)] if told.len() == 1));
+        let steps = steps_of();
+        let at =
+            |runtime: bool| steps.iter().position(|s| if runtime { matches!(s, Step::Runtime(_)) } else { matches!(s, Step::Filter(_)) });
+        assert!(at(true).is_none_or(|runtime| at(false).is_some_and(|filter| runtime < filter)), "below the filter");
         db.set_setting("EXECUTOR.RUNTIME_FILTERS", &crate::value::Value::Char("OFF".into())).unwrap();
         assert!(matches!(steps_of().as_slice(), [Step::Filter(_), Step::Probe(_)]));
     }

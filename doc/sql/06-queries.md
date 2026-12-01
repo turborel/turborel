@@ -256,9 +256,11 @@ from the distinct values of the joined columns, an equality that others
 imply counted once. Two tables joined on several columns are estimated
 by the values those columns hold together, so a join on all of a key's
 columns, or on a foreign key, keeps each row once, and no estimate
-passes the most rows the most frequent values could give. A query with a condition that can raise an error, as
-a division can, is planned in the greedy order described next, which
-keeps the errors raised the same whatever the order.
+passes the most rows the most frequent values could give. A condition
+that can raise an error, as a division can, is ordered as any other. Its
+error is raised of every row the query returns, and one of a row a join
+leaves out may be raised or not, as the standard leaves it to the
+implementation.
 
 A hash join's keys need not be columns. An equality of an expression
 of one table's columns with one of the other's, as
@@ -266,8 +268,7 @@ of one table's columns with one of the other's, as
 join on the two values, each computed once a row of its table, not once
 a pair. EXPLAIN shows the computed key as a column of a projection
 under the join. The expressions must be deterministic and hold no
-subquery, and the condition must raise no error by the columns'
-declared types, as a sum of two INTEGER columns cannot.
+subquery.
 
 A range join answers a condition that compares a value of each table
 by order, as a band `A.X BETWEEN B.Y - 5 AND B.Y + 5` or the overlap of
@@ -281,8 +282,7 @@ PRECEDES and SUCCEEDS join so, and EQUALS and the IMMEDIATELY ones as
 hash joins on the bounds' equalities. The rows are the nested loop's. A
 table too large for [MEMORY.WORK_BYTES](../appendix/c-settings.md) is sorted and searched a part at a
 time, the other read again for each part, so the rows come part by part,
-and only ORDER BY sets their order. A
-condition that could raise an error keeps the nested loop. SET
+and only ORDER BY sets their order. SET
 [PLANNER.RANGE_JOINS](../appendix/c-settings.md) = 'OFF' turns range joins off.
 
 A hash join tells the table it probes with which keys its built rows
@@ -298,9 +298,9 @@ least half the rows of the table it filters, and the rows dropped are
 worth more than the filters cost. A LEFT join's preserved table is
 never filtered by the table that supplies its nulls. The rows read are held within
 MEMORY.WORK_BYTES, a table past it read again with its filters. The
-rows, and their order, are the same either way. A chain of a condition
-that could raise an error, one under FETCH FIRST without ORDER BY, and
-one run in parallel are joined as planned. SET
+rows, and their order, are the same either way. A chain under FETCH
+FIRST without ORDER BY, and one run in parallel, are joined as planned.
+SET
 [PLANNER.PREDICATE_TRANSFER](../appendix/c-settings.md) = 'OFF' turns it off.
 
 An equality repeated in each operand of an OR joins its tables as if
