@@ -93,7 +93,11 @@ fn probe(rng: &mut Rng) -> String {
             let (x, y) = (rng.below(30_usize), rng.below(30_usize));
             format!("X BETWEEN {x} AND {} AND Y BETWEEN {y} AND {}", x + 1 + rng.below(10_usize), y + 1 + rng.below(10_usize))
         }
-        3 => format!("TEXT_MATCHES(T, '{}')", rng.pick(&WORDS)),
+        3 => match rng.below(3_usize) {
+            0 => format!("TEXT_MATCHES(T, '{}')", rng.pick(&WORDS)),
+            1 => format!(r#"CONTAINS(T, '"{}" & "{}"') = 1"#, rng.pick(&WORDS), rng.pick(&WORDS)),
+            _ => format!(r#"CONTAINS(T, '"{}" | "{}%"') = 1"#, rng.pick(&WORDS), &rng.pick(&WORDS)[..2]),
+        },
         _ => match rng.below(2_usize) {
             0 => format!("JSON_VALUE(J, 'lax $.kind') = '{}'", rng.pick(&KINDS)),
             _ => format!("JSON_EXISTS(J, 'lax $ ? (@.n == {})')", rng.below(17_usize)),
@@ -102,14 +106,20 @@ fn probe(rng: &mut Rng) -> String {
 }
 
 /// A query of D read through one of its indexes: rows in order, a count
-/// by group, or the nearest rows of the inverted index by DOT, with a
-/// condition or none.
+/// by group, the nearest rows of the inverted index by DOT, or the best
+/// ranked of the full-text index, with a condition or none.
 fn query(rng: &mut Rng) -> String {
     let (cond, other) = (probe(rng), beyond(rng));
-    match rng.below(4_usize) {
+    match rng.below(5_usize) {
         0 => format!("SELECT K, G, N FROM D WHERE {cond} AND {other} ORDER BY K"),
         1 => format!("SELECT G, COUNT(*), SUM(N) FROM D WHERE {cond} AND {other} GROUP BY G"),
         2 => format!("SELECT COUNT(*), MAX(K) FROM D WHERE {cond} AND {other}"),
+        3 => {
+            let pattern = format!(r#""{}" | "{}""#, rng.pick(&WORDS), rng.pick(&WORDS));
+            let filter = if rng.chance(50) { format!("WHERE {other}") } else { String::new() };
+            let first = 1 + rng.below(12_usize);
+            format!("SELECT K, RANK(T, '{pattern}') FROM D {filter} ORDER BY RANK(T, '{pattern}') DESC FETCH FIRST {first} ROWS ONLY")
+        }
         _ => {
             let near = sparse(&[(u32::try_from(rng.below(23_usize)).unwrap(), 10), (40 + u32::try_from(rng.below(7_usize)).unwrap(), 3)]);
             let filter = if rng.chance(50) { format!("WHERE {other}") } else { String::new() };

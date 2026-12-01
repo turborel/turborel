@@ -248,10 +248,10 @@ pub const PARALLEL_BUILDS: [Mutation; 24] = [
     Mutation {
         name: "parallel-builds-fulltext-numbers",
         package: Package::Core,
-        breaks: "a full-text fill gives every new document of a batch one number, so documents share a number (D1568)",
+        breaks: "a full-text fill writes the entry of a document it numbers and none of its records, so its terms are never posted (D1568)",
         file: "src/index/fulltext/beside.rs",
-        original: "next = next.saturating_add(1);",
-        replacement: "next = next.saturating_add(0);",
+        original: "Found::Fresh(docno) => (DocumentValue { count, docno, length }, Some(docno)),",
+        replacement: "Found::Fresh(docno) => (DocumentValue { count, docno, length }, None),",
         integration: &[EACH],
         unit: &["index::fulltext::tests::filled::adds_beside_writers_in_pieces_equal_inserting_one_by_one"],
     },
