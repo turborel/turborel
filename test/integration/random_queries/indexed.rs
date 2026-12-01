@@ -135,7 +135,7 @@ fn query(rng: &mut Rng) -> String {
             let pattern = format!(r#""{}" | "{}""#, rng.pick(&WORDS), rng.pick(&WORDS));
             let filter = if rng.chance(50) { format!("WHERE {other}") } else { String::new() };
             let first = 1 + rng.below(12_usize);
-            format!("SELECT K, RANK(T, '{pattern}') AS R FROM D {filter} ORDER BY R DESC FETCH FIRST {first} ROWS ONLY")
+            format!("SELECT K, RANK(T, '{pattern}') AS R FROM D {filter} ORDER BY R DESC NULLS LAST FETCH FIRST {first} ROWS ONLY")
         }
         _ => {
             let near = sparse(&[(u32::try_from(rng.below(23_usize)).unwrap(), 10), (40 + u32::try_from(rng.below(7_usize)).unwrap(), 3)]);
