@@ -69,7 +69,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 08004 | Connection exception: the server refused the connection, as past SERVER.MAX_CONNECTIONS or its user's CONNECTION LIMIT |
 | 08006 | Connection exception: connection failure |
 | 08007 | Connection exception: transaction resolution unknown: a commit in doubt, its commit record not synced; decided when the database is opened again |
-| 09000 | Triggered action exception: a trigger's action failed; the message gives the trigger and the SQLSTATE and message of its failure |
+| 09000 | Triggered action exception: a trigger's action failed; the message gives the trigger, the triggers whose actions it was nested in, and the SQLSTATE and message of the failure, each told once |
 | 0A000 | Feature not supported: valid SQL Turborel does not process |
 | 0A001 | Feature not supported: multiple server transactions |
 | 0D000 | Invalid target type specification: TREAT of a value whose most specific type is not the target's or below it |

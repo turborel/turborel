@@ -295,6 +295,7 @@ mod mvcc;
 mod named_schemas;
 mod narrowed_windows;
 mod nearest_parts;
+mod nested_failures;
 mod normal_sorts;
 mod null_ordering;
 mod numeric_functions;

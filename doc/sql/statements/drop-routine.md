@@ -103,4 +103,5 @@ no SQL-invoked routines.
 [CREATE METHOD](create-method.md), [ALTER TYPE](alter-type.md),
 [DROP MODULE](drop-module.md),
 [DROP VECTOR DISTANCE FUNCTION](drop-vector-distance-function.md),
-[REVOKE](revoke.md)
+[REVOKE](revoke.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

@@ -190,4 +190,5 @@ ISO/IEC 9075-4:2006 draft §14.2, with §14.3 for condition names and
 ## SEE ALSO
 
 [BEGIN](begin.md), [SIGNAL](signal.md), [RESIGNAL](resignal.md),
-[GET DIAGNOSTICS](get-diagnostics.md)
+[GET DIAGNOSTICS](get-diagnostics.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)
