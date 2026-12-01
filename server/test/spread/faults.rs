@@ -18,10 +18,12 @@ use super::{PARTS, analyzed, reader, spread};
 use crate::replication::eventually;
 
 /// The accounts, and the amount each begins with.
-const ACCOUNTS: usize = 3_000;
+const ACCOUNTS: usize = SUMMED * EVERY;
 const AMOUNT: usize = 100;
 /// One account in this many is summed, and amounts move only among them.
 const EVERY: usize = 10;
+/// The accounts summed.
+const SUMMED: usize = 300;
 
 /// The sum a reader reads, as one spread part over the accounts. It keeps
 /// one row in `EVERY`, so its rows given back leave members room to gain
@@ -52,7 +54,7 @@ fn accounts(group: &Group) {
 
 /// The sum and count every snapshot holds.
 fn kept() -> String {
-    format!("{},{}", ACCOUNTS / EVERY * AMOUNT, ACCOUNTS / EVERY)
+    format!("{},{SUMMED}", SUMMED * AMOUNT)
 }
 
 /// What the writer and the test share. The writer stays off the member
@@ -88,8 +90,7 @@ fn writer(dbs: Vec<Database>, writing: Arc<Writing>) -> std::thread::JoinHandle<
         while !writing.done.load(Ordering::SeqCst) {
             n += 1;
             writing.rounds.fetch_add(1, Ordering::SeqCst);
-            let summed = ACCOUNTS / EVERY;
-            let (from, to) = (n * 7 % summed * EVERY, n * 13 % summed * EVERY);
+            let (from, to) = (n * 7 % SUMMED * EVERY, n * 13 % SUMMED * EVERY);
             let avoided = *writing.avoid.lock().unwrap();
             for (_, db) in dbs.iter().enumerate().filter(|(at, _)| Some(*at) != avoided) {
                 let s = db.session("Y");
