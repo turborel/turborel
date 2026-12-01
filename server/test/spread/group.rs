@@ -283,16 +283,23 @@ impl Group {
     /// the one serving next if a view change deposed it meanwhile. Each try
     /// waits up to `PATIENCE` for a member to serve, so a setup of many
     /// seconds that a view change cuts short is tried again whole, up to
-    /// `TRIES` times, and not cut off by one wait over all its tries.
+    /// `TRIES` times, and not cut off by one wait over all its tries. A
+    /// commit whose primary a view change deposed while it synced is in
+    /// doubt, and it is tried again too, as every setup is made to be. In
+    /// doubt with no view change is a failure.
     pub(crate) fn on_primary(&self, work: impl Fn(&Database) -> Result<(), Code>) {
         let (began, mut tries) = (std::time::Instant::now(), Vec::new());
         for _ in 0..TRIES {
             let at = self.primary();
+            let changes = self.nodes[at].kept.of("Replica").len();
             let outcome = work(&self.nodes[at].db);
             tries.push(format!("{outcome:?} on member {at} at {} ms", began.elapsed().as_millis()));
             match outcome {
                 Ok(()) => return,
                 Err(Code::TransactionState | Code::Conflict | Code::Connection) => {}
+                Err(Code::InDoubt) => {
+                    assert!(self.nodes[at].kept.of("Replica").len() > changes, "InDoubt with no view change after {tries:?}");
+                }
                 Err(e) => panic!("{e:?} after {tries:?}"),
             }
         }
