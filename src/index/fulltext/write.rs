@@ -11,9 +11,10 @@
 //! undo reads no document. It takes back the terms the insert kept as it
 //! counted them, with their stems, in a list that spills to the work area.
 //!
-//! A document is numbered when first counted, from the totals entry's
-//! next number, which is never given again (`keys.rs`), and its postings
-//! go in each term's blocks under that number (`block.rs`).
+//! A document is numbered by its row when first counted, under the row's
+//! stripe lock, the least sequence the row's other documents leave free
+//! (`numbers.rs`, RULES.md D1577). Its postings go in each term's blocks
+//! under that number (`block.rs`), so they are in row order.
 //!
 //! A row's count and what is written or taken back with it change under
 //! the row's stripe lock (`FullTextIndex::row_lock`), so an insert never
@@ -26,7 +27,8 @@
 //! (`BLinkTree::update`), so threads inserting documents of other rows at
 //! once never lose one. A document's writes failing part way are taken
 //! back, as far as storage lets them be, before the error is given,
-//! because a failed change has not been made (`Index`).
+//! because a failed change has not been made (`Index`). A remove waits for
+//! a fill beside writers to end (`beside.rs`, RULES.md D1568).
 
 use std::cell::Cell;
 
@@ -34,9 +36,10 @@ use super::FullTextIndex;
 use super::block::{Places, Posting};
 use super::document::{hash_of, single};
 use super::keys::{
-    COUNTS_KEY, Counts, Doc, DocumentValue, TermStatistics, corrupt, count_of, count_value, document_key, hashed_key, number_key,
+    COUNTS_KEY, Counts, Doc, DocNo, DocumentValue, TermStatistics, corrupt, count_of, count_value, document_key, hashed_key, number_key,
     number_value, overflow_key, put_varint, statistic_key, stem_key, take_varint,
 };
+use super::numbers::Found;
 use super::postings::{Event, Read, Runs, read, stemmed};
 use crate::engine::tree::Update;
 use crate::error::{Code, Result, SqlError};
@@ -112,6 +115,14 @@ fn counted_of(record: &[u8]) -> Result<Counted> {
     Ok(Counted { term: term.to_vec(), stem })
 }
 
+/// \[DESIGN\] A document read ahead of its add (`FullTextIndex::ready`).
+pub(super) struct Ready {
+    pub(super) key: Key,
+    /// Its row and hash, if it has any words.
+    pub(super) doc: Option<Doc>,
+    pub(super) read: Option<Read>,
+}
+
 impl FullTextIndex {
     /// The bytes of the stem of `term`, cut as terms are.
     ///
@@ -148,10 +159,19 @@ impl FullTextIndex {
     ///
     /// As `read_document` and `stem_of`.
     fn prepared(&self, value: &Value) -> Result<Read> {
-        let read = self.read_document(value)?;
         if !matches!(self.reading.language, Language::Served(_)) {
-            return Ok(read);
+            return self.read_document(value);
         }
+        self.read_stemmed(value)
+    }
+
+    /// The document `value` read, each term's stem with it (`stemmed`).
+    ///
+    /// # Errors
+    ///
+    /// As `read_document` and `stem_of`.
+    fn read_stemmed(&self, value: &Value) -> Result<Read> {
+        let read = self.read_document(value)?;
         let areas = self.spill.areas();
         stemmed(read, &|term| self.stem_of(term), (&areas, self.spill.area))
     }
@@ -166,10 +186,41 @@ impl FullTextIndex {
         let value = single(key)?;
         let Some(hash) = hash_of(value, &self.reading)? else { return Ok(()) };
         let doc = Doc { row, hash };
-        self.note_language(value)?;
         // A count only raised needs no read. One whose entry went since is
         // read, and tried again.
         let read = if self.tree.get(&document_key(doc))?.is_some() { None } else { Some(self.prepared(value)?) };
+        self.add_read((value, doc), read)
+    }
+
+    /// \[DESIGN\] (RULES.md D1528) The document of `row` under `key` read
+    /// ahead of its add, which writes nothing, each term's stem with it,
+    /// so the thread adding it stems nothing.
+    ///
+    /// # Errors
+    ///
+    /// As `read_stemmed`.
+    pub(super) fn ready(&self, key: Key, row: RowId) -> Result<Ready> {
+        let value = single(&key)?;
+        let Some(hash) = hash_of(value, &self.reading)? else { return Ok(Ready { key, doc: None, read: None }) };
+        let read = self.read_stemmed(value)?;
+        Ok(Ready { doc: Some(Doc { row, hash }), read: Some(read), key })
+    }
+
+    /// Adds the entry `ready` was read of, as `add` adds it.
+    ///
+    /// # Errors
+    ///
+    /// As `add`.
+    pub(super) fn add_ready(&self, ready: Ready) -> Result<()> {
+        let Some(doc) = ready.doc else { return Ok(()) };
+        self.add_read((single(&ready.key)?, doc), ready.read)
+    }
+
+    /// `add` of `doc`, a document of `value`, of `read`, the document if it
+    /// was read. One whose entry went since it was not read is read, and
+    /// tried again.
+    fn add_read(&self, (value, doc): (&Value, Doc), read: Option<Read>) -> Result<()> {
+        self.note_language(value)?;
         if self.add_held(doc, read)? {
             return Ok(());
         }
@@ -183,40 +234,27 @@ impl FullTextIndex {
     ///
     /// # Errors
     ///
-    /// As `post`; the tree's.
+    /// As `post`; the tree's; SQLCODE -900, having changed nothing, if the
+    /// row is past what the index numbers (`numbers::numbered`).
     fn add_held(&self, doc: Doc, read: Option<Read>) -> Result<bool> {
         let _row = self.row_lock(doc.row)?;
         let entry = document_key(doc);
-        if let Some(old) = self.tree.get(&entry)? {
-            let found = DocumentValue::decode(&old)?;
-            self.tree.update(&entry, |_| Ok(Update::Put(DocumentValue { count: found.count.saturating_add(1), ..found }.encode())))?;
-            return Ok(true);
-        }
+        let docno = match self.found(doc)? {
+            Found::Counted(found) => {
+                self.tree.update(&entry, |_| Ok(Update::Put(DocumentValue { count: found.count.saturating_add(1), ..found }.encode())))?;
+                return Ok(true);
+            }
+            Found::Fresh(docno) => docno,
+        };
         let Some(read) = read else { return Ok(false) };
-        let docno = self.next_docno()?;
         self.tree.update(&entry, |_| Ok(Update::Put(DocumentValue { count: 1, docno, length: 0 }.encode())))?;
         let posted = self.post((doc, docno), read);
         if posted.is_err() {
             // Taken back as far as storage lets it; the error given is the
-            // write's, which says why. Its number is not given again.
+            // write's, which says why.
             let _ = self.tree.delete(&entry);
         }
         posted.map(|()| true)
-    }
-
-    /// The next document number, taken from the totals entry.
-    ///
-    /// # Errors
-    ///
-    /// The tree's; SQLCODE -916 if the entry is malformed.
-    fn next_docno(&self) -> Result<u64> {
-        let given = Cell::new(0_u64);
-        self.tree.update(&COUNTS_KEY, |old| {
-            let found = old.map(Counts::decode).transpose()?.unwrap_or_default();
-            given.set(found.next);
-            Ok(Update::Put(Counts { next: found.next.saturating_add(1), ..found }.encode()))
-        })?;
-        Ok(given.get())
     }
 
     /// Writes the entries of `read` as `doc`'s, numbered `docno`. It takes
@@ -225,7 +263,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// As reading the document's runs; the tree's.
-    fn post(&self, (doc, docno): (Doc, u64), read: Read) -> Result<()> {
+    fn post(&self, (doc, docno): (Doc, DocNo), read: Read) -> Result<()> {
         let length = read.length;
         let space = ListSpace {
             limit: self.spill.area.bytes,
@@ -245,7 +283,7 @@ impl FullTextIndex {
 
     /// Writes each run of `read`, its chunks past its block and then its
     /// posting in its term's blocks, counted. It keeps `progress`.
-    fn post_runs(&self, read: Read, docno: u64, progress: &mut Progress) -> Result<()> {
+    fn post_runs(&self, read: Read, docno: DocNo, progress: &mut Progress) -> Result<()> {
         for event in self.runs(read) {
             let event = event?;
             let begun = match &event {
@@ -283,7 +321,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// The first of the tree's and the work area's.
-    fn undo(&self, docno: u64, progress: Progress) -> Result<()> {
+    fn undo(&self, docno: DocNo, progress: Progress) -> Result<()> {
         let Progress { term: last, counted, done } = progress;
         let mut first = Ok(());
         for segment in done.into_segments(false, &counted_of) {
@@ -309,7 +347,7 @@ impl FullTextIndex {
 
     /// Takes the posting of `term` numbered `docno` out of its blocks, and
     /// its places past them.
-    fn unpost(&self, term: &[u8], docno: u64) -> Result<()> {
+    fn unpost(&self, term: &[u8], docno: DocNo) -> Result<()> {
         {
             let _term = self.term_lock(term)?;
             self.take_posting(term, docno)?;
@@ -319,12 +357,13 @@ impl FullTextIndex {
 
     /// Adds `doc` to the totals, its length to its entry, and its hashed
     /// and number entries. It takes back the totals if what follows fails.
-    fn post_document(&self, doc: Doc, docno: u64, length: u32) -> Result<()> {
+    fn post_document(&self, doc: Doc, docno: DocNo, length: u32) -> Result<()> {
         self.count_totals(Step::Up, length)?;
         let rest = self
             .tree
             .update(&document_key(doc), |old| {
-                let found = old.map(DocumentValue::decode).transpose()?.unwrap_or(DocumentValue { count: 1, docno, length: 0 });
+                let found =
+                    old.map(|old| DocumentValue::decode(old, doc.row)).transpose()?.unwrap_or(DocumentValue { count: 1, docno, length: 0 });
                 Ok(Update::Put(DocumentValue { length, ..found }.encode()))
             })
             .and_then(|()| self.tree.update(&hashed_key(doc), |_| Ok(Update::Put(Vec::new()))))
@@ -375,23 +414,27 @@ impl FullTextIndex {
                 Step::Up => totals.length.saturating_add(u64::from(length)),
                 Step::Down => totals.length.saturating_sub(u64::from(length)),
             };
-            Ok(Update::Put(Counts { totals, ..found }.encode()))
+            Ok(Update::Put(Counts { totals }.encode()))
         })
     }
 
     /// `remove`. It takes one count of `key`'s document in `row`, and its
-    /// entries with the last.
+    /// entries with the last. It waits for a fill beside writers to end,
+    /// which counts a document before it writes its terms (`beside.rs`).
     ///
     /// # Errors
     ///
-    /// As reading the document; the tree's.
+    /// As reading the document; the tree's; SQLCODE -910 if the fill's lock
+    /// is poisoned.
     pub(super) fn take_back(&self, key: &Key, row: RowId) -> Result<()> {
+        // A fill beside writers ends first (RULES.md D1568).
+        let _building = crate::sync::read(&self.building)?;
         let value = single(key)?;
         let Some(hash) = hash_of(value, &self.reading)? else { return Ok(()) };
         let doc = Doc { row, hash };
         // Only the last count needs a read. One that became the last since
         // is read, and tried again.
-        let held = self.tree.get(&document_key(doc))?.map(|old| DocumentValue::decode(&old)).transpose()?;
+        let held = self.tree.get(&document_key(doc))?.map(|old| DocumentValue::decode(&old, doc.row)).transpose()?;
         let read = if held.is_some_and(|found| found.count <= 1) { Some(self.prepared(value)?) } else { None };
         if self.take_held(doc, read)? {
             return Ok(());
@@ -412,7 +455,7 @@ impl FullTextIndex {
         let (readable, unread, last) = (read.is_some(), Cell::new(false), Cell::new(None));
         self.tree.update(&document_key(doc), |old| {
             let Some(old) = old else { return Ok(Update::Keep) };
-            let found = DocumentValue::decode(old)?;
+            let found = DocumentValue::decode(old, doc.row)?;
             if found.count > 1 {
                 return Ok(Update::Put(DocumentValue { count: found.count.saturating_sub(1), ..found }.encode()));
             }
@@ -440,7 +483,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// The first of reading the runs and the tree's.
-    fn retract(&self, read: Read, docno: u64) -> Result<()> {
+    fn retract(&self, read: Read, docno: DocNo) -> Result<()> {
         let mut first = Ok(());
         for event in self.runs(read) {
             let taken = match event? {

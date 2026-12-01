@@ -31,14 +31,17 @@
 use std::ops::Bound;
 
 use super::FullTextIndex;
-use super::keys::{BLOCK_OVERHEAD, block_docno, block_key, block_range, corrupt, overflow_key, put_varint, take_varint};
+use super::keys::{BLOCK_OVERHEAD, DocNo, block_docno, block_key, block_range, corrupt, overflow_key, put_varint, take_varint};
+use super::numbers::{after_len, put_after, take_after, varint_len};
 use crate::engine::tree::{Direction, Update};
 use crate::error::Result;
 
 /// \[DESIGN\] The most documents in a block.
 pub(super) const MOST_BLOCK_DOCUMENTS: usize = 128;
 /// \[DESIGN\] The bytes a document takes in a block besides its places, at
-/// most. It covers its number's difference, frequency and places' length.
+/// most. It covers its number's difference, its rows' part seven bytes at
+/// most and its sequence's three (`numbers.rs`), its frequency's five and
+/// its places' length's nine.
 const MOST_POSTING_OVERHEAD: usize = 24;
 /// The share of a block's room one document's places may take, as its
 /// inverse, so a quarter.
@@ -59,11 +62,19 @@ pub(super) enum Places {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Posting {
     /// The document's number.
-    pub docno: u64,
+    pub docno: DocNo,
     /// The term's frequency in it.
     pub frequency: u32,
     /// Its places.
     pub places: Places,
+}
+
+/// A term's last block held in memory as postings are put in it, and
+/// whether it is changed since it was read.
+struct Held {
+    first: u64,
+    postings: Vec<Posting>,
+    changed: bool,
 }
 
 /// The bytes a block of `term` may take, an entry's less its key's.
@@ -77,11 +88,11 @@ pub(super) fn inline_most(room: usize) -> usize {
 }
 
 /// The value of a block keyed `first` holding `postings`, in order.
-pub(super) fn encode(first: u64, postings: &[Posting]) -> Vec<u8> {
+pub(super) fn encode(first: DocNo, postings: &[Posting]) -> Vec<u8> {
     let mut ids = Vec::new();
     let mut before = first;
     for posting in postings {
-        put_varint(&mut ids, posting.docno.saturating_sub(before));
+        put_after(&mut ids, before, posting.docno);
         before = posting.docno;
     }
     let mut most = 0_u32;
@@ -121,22 +132,19 @@ fn header(value: &[u8]) -> Result<(usize, u64, &[u8], &[u8])> {
     Ok((count(n)?, most, ids, places))
 }
 
-/// The document numbers of the block keyed `first` of value `value`.
-///
-/// # Errors
-///
-/// SQLCODE -916 if it is malformed.
-pub(super) fn docnos(first: u64, value: &[u8]) -> Result<Vec<u64>> {
+/// The document numbers of the block keyed `first` of value `value`, and
+/// its numbers' and frequencies' section past them.
+fn numbers_of(first: DocNo, value: &[u8]) -> Result<(Vec<DocNo>, &[u8])> {
     let (n, _, mut ids, _) = header(value)?;
     let mut out = Vec::with_capacity(n.min(MOST_BLOCK_DOCUMENTS));
     let mut at = first;
     for _ in 0..n {
-        let (delta, rest) = take_varint(ids)?;
-        at = at.checked_add(delta).ok_or_else(corrupt)?;
+        let (next, rest) = take_after(ids, at)?;
+        at = next;
         out.push(at);
         ids = rest;
     }
-    Ok(out)
+    Ok((out, ids))
 }
 
 /// The document numbers of the block keyed `first` of value `value`, and
@@ -145,12 +153,8 @@ pub(super) fn docnos(first: u64, value: &[u8]) -> Result<Vec<u64>> {
 /// # Errors
 ///
 /// SQLCODE -916 if it is malformed.
-pub(super) fn frequencies(first: u64, value: &[u8]) -> Result<(Vec<u64>, Vec<u32>)> {
-    let numbers = docnos(first, value)?;
-    let (_, _, mut ids, _) = header(value)?;
-    for _ in &numbers {
-        ids = take_varint(ids)?.1;
-    }
+pub(super) fn frequencies(first: DocNo, value: &[u8]) -> Result<(Vec<DocNo>, Vec<u32>)> {
+    let (numbers, mut ids) = numbers_of(first, value)?;
     let mut out = Vec::with_capacity(numbers.len());
     for _ in &numbers {
         let (flagged, rest) = take_varint(ids)?;
@@ -165,13 +169,9 @@ pub(super) fn frequencies(first: u64, value: &[u8]) -> Result<(Vec<u64>, Vec<u32
 /// # Errors
 ///
 /// SQLCODE -916 if it is malformed.
-pub(super) fn decode(first: u64, value: &[u8]) -> Result<Vec<Posting>> {
-    let numbers = docnos(first, value)?;
-    let (_, _, ids, mut places) = header(value)?;
-    let mut ids = ids;
-    for _ in &numbers {
-        ids = take_varint(ids)?.1;
-    }
+pub(super) fn decode(first: DocNo, value: &[u8]) -> Result<Vec<Posting>> {
+    let (numbers, mut ids) = numbers_of(first, value)?;
+    let (_, _, _, mut places) = header(value)?;
     let mut out = Vec::with_capacity(numbers.len());
     for docno in numbers {
         let (flagged, after_ids) = take_varint(ids)?;
@@ -187,7 +187,7 @@ pub(super) fn decode(first: u64, value: &[u8]) -> Result<Vec<Posting>> {
 }
 
 /// Whether a block keyed `first` of `postings` fits a block of `room`.
-pub(super) fn fits(first: u64, postings: &[Posting], room: usize) -> bool {
+pub(super) fn fits(first: DocNo, postings: &[Posting], room: usize) -> bool {
     postings.len() <= MOST_BLOCK_DOCUMENTS && encode(first, postings).len() <= room
 }
 
@@ -214,18 +214,12 @@ fn split_at(postings: &[Posting], appended: bool) -> usize {
     last
 }
 
-/// The bytes `value` takes as a variable-length integer.
-fn varint_len(value: u64) -> usize {
-    let bits = u64::BITS.saturating_sub(value.leading_zeros()).max(1);
-    usize::try_from(bits.div_ceil(7)).unwrap_or(usize::MAX)
-}
-
 /// A block filled in order, as a load fills it, its size kept as each
 /// posting is added, so it is never encoded to learn whether one fits.
 pub(super) struct Builder {
     /// Its key's document number, and its last's.
-    first: u64,
-    last: u64,
+    first: DocNo,
+    last: DocNo,
     most: u32,
     /// The bytes of its numbers' and frequencies' section, and of its
     /// places.
@@ -236,12 +230,12 @@ pub(super) struct Builder {
 
 impl Builder {
     /// An empty block keyed `first`.
-    pub fn new(first: u64) -> Builder {
+    pub fn new(first: DocNo) -> Builder {
         Builder { first, last: first, most: 0, ids: 0, places: 0, postings: Vec::new() }
     }
 
     /// Its key's document number.
-    pub fn first(&self) -> u64 {
+    pub fn first(&self) -> DocNo {
         self.first
     }
 
@@ -255,7 +249,7 @@ impl Builder {
         };
         let ids = self
             .ids
-            .saturating_add(varint_len(posting.docno.saturating_sub(self.last)))
+            .saturating_add(after_len(self.last, posting.docno))
             .saturating_add(varint_len((u64::from(posting.frequency) << 1_u32) | flag));
         let places = self.places.saturating_add(varint_len(u64::try_from(place_bytes).unwrap_or(u64::MAX))).saturating_add(place_bytes);
         let most = self.most.max(posting.frequency);
@@ -285,7 +279,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// The tree's; SQLCODE -916 if a key is malformed.
-    pub(super) fn covering(&self, term: &[u8], docno: u64) -> Result<Option<(u64, Vec<u8>)>> {
+    pub(super) fn covering(&self, term: &[u8], docno: DocNo) -> Result<Option<(DocNo, Vec<u8>)>> {
         let (lower, upper) = block_range(term);
         let bound = block_key(term, docno);
         let before = self.tree.scan(Bound::Included(&lower), Bound::Included(&bound), Direction::Backward).next().transpose()?;
@@ -301,7 +295,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// As `covering`.
-    pub(super) fn posting(&self, term: &[u8], docno: u64) -> Result<Option<Posting>> {
+    pub(super) fn posting(&self, term: &[u8], docno: DocNo) -> Result<Option<Posting>> {
         let Some((first, value)) = self.covering(term, docno)? else { return Ok(None) };
         Ok(decode(first, &value)?.into_iter().find(|p| p.docno == docno))
     }
@@ -340,8 +334,68 @@ impl FullTextIndex {
         Ok(())
     }
 
+    /// \[DESIGN\] (RULES.md D1568) Puts `postings`, in the order given, in
+    /// `term`'s blocks, the caller holding its stripe lock, leaving the
+    /// blocks `put_posting` of each in turn leaves. A posting past every
+    /// document of the term's last block goes there, as it would, but in
+    /// memory, so a block filled by many is written once. Any other is put
+    /// by `put_posting`, the block held written first.
+    ///
+    /// # Errors
+    ///
+    /// As `put_posting`.
+    pub(super) fn put_postings(&self, term: &[u8], postings: Vec<Posting>) -> Result<()> {
+        let room = self.room(term);
+        let mut last = self.last_block(term)?;
+        for posting in postings {
+            if last.as_ref().is_some_and(|held| held.postings.last().is_some_and(|p| p.docno >= posting.docno)) {
+                self.written(term, last.take())?;
+                self.put_posting(term, posting)?;
+                last = self.last_block(term)?;
+                continue;
+            }
+            let Some(held) = last.as_mut() else {
+                last = Some(Held { first: posting.docno, postings: vec![posting], changed: true });
+                continue;
+            };
+            held.postings.push(posting);
+            held.changed = true;
+            if !fits(held.first, &held.postings, room) {
+                let right = held.postings.split_off(split_at(&held.postings, true));
+                let right_first = right.first().map_or(held.first, |p| p.docno);
+                self.write_block(term, held.first, &held.postings)?;
+                last = Some(Held { first: right_first, postings: right, changed: true });
+            }
+        }
+        self.written(term, last)
+    }
+
+    /// The last block of `term`, held to be put in, if it has any.
+    ///
+    /// # Errors
+    ///
+    /// The tree's; SQLCODE -916 if a block is malformed.
+    fn last_block(&self, term: &[u8]) -> Result<Option<Held>> {
+        let (lower, upper) = block_range(term);
+        let found = self.tree.scan(Bound::Included(&lower), Bound::Excluded(&upper), Direction::Backward).next().transpose()?;
+        found
+            .map(|(key, value)| {
+                let first = block_docno(&key, term)?;
+                Ok(Held { first, postings: decode(first, &value)?, changed: false })
+            })
+            .transpose()
+    }
+
+    /// Writes `held`, if it was changed.
+    fn written(&self, term: &[u8], held: Option<Held>) -> Result<()> {
+        match held {
+            Some(Held { first, postings, changed: true }) => self.write_block(term, first, &postings),
+            Some(Held { changed: false, .. }) | None => Ok(()),
+        }
+    }
+
     /// Writes the block of `term` keyed `first` holding `postings`.
-    fn write_block(&self, term: &[u8], first: u64, postings: &[Posting]) -> Result<()> {
+    fn write_block(&self, term: &[u8], first: DocNo, postings: &[Posting]) -> Result<()> {
         let value = encode(first, postings);
         self.tree.update(&block_key(term, first), |_| Ok(Update::Put(value)))
     }
@@ -353,7 +407,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// As `put_posting`.
-    pub(super) fn take_posting(&self, term: &[u8], docno: u64) -> Result<Option<Posting>> {
+    pub(super) fn take_posting(&self, term: &[u8], docno: DocNo) -> Result<Option<Posting>> {
         let Some((first, value)) = self.covering(term, docno)? else { return Ok(None) };
         let mut postings = decode(first, &value)?;
         let Some(at) = postings.iter().position(|p| p.docno == docno) else { return Ok(None) };
@@ -373,7 +427,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// The tree's.
-    pub(super) fn delete_overflow(&self, term: &[u8], docno: u64) -> Result<()> {
+    pub(super) fn delete_overflow(&self, term: &[u8], docno: DocNo) -> Result<()> {
         for chunk in 0..=u16::MAX {
             if self.tree.delete(&overflow_key(term, docno, chunk))?.is_none() {
                 break;

@@ -547,6 +547,10 @@ pub trait TableStorage: Send + Sync {
     fn versions(self: Arc<Self>, _horizon: Timestamp, _as_of: Timestamp, columns: &[usize]) -> Rows {
         self.scan(NO_TRANSACTION, columns)
     }
+    /// \[DESIGN\] (RULES.md D1520) `versions` in morsels of about `rows` rows for a parallel fill, as `split::unsplit_versions` tells.
+    fn split_versions(self: Arc<Self>, _horizon: Timestamp, _as_of: Timestamp, _columns: &[usize], _rows: usize) -> Option<Arc<dyn Split>> {
+        super::split::unsplit_versions()
+    }
     /// \[DESIGN\] Makes each large object of `row`, about to be inserted by `tx` or to replace row `replacing`, one the table
     /// keeps for it (RULES.md D79). The default leaves each as it is. An engine keeping large objects copies one it does not
     /// keep for that row into objects of its own. It hands `log` each object's id and body with what keeps it, a chunk at a

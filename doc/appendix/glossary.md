@@ -48,6 +48,7 @@
 | log | The record of the changes of a database kept in a directory, its write-ahead log. Each change is written there before it is made, so a crash loses no committed transaction. [The Log and Recovery](../internals/08-log.md). |
 | log position (LSN) | The place of a record in the log, a number that grows as records are written. Backups, restores and replicas name a point of the log by it. [Backups and Recovery](../operator/10-backups.md). |
 | memory budget | MEMORY.BUDGET_BYTES, the bytes a database's buffer pools, work areas and caches may reserve in all. A sort, join or grouping reserves its grant of it, at most MEMORY.WORK_BYTES, and spills past it. [Appendix C](c-settings.md), and [Threads, Memory and Time](../internals/10-runtime.md) for how. |
+| morsel *(extension)* | A part of a table's rows, of about EXECUTOR.MORSEL_ROWS rows, that one of the database's workers reads at a time, as a query run in parallel or an index's build reads them. [Parallel queries](../operator/04-settings.md#parallel-queries). |
 | native protocol *(extension)* | The protocol of a server and its clients. [The Native Protocol](../client/05-protocol.md). |
 | node | A running server, or a program that embeds Turborel, with the databases it opens. A host is a machine, and a node runs on one. [The System as a Whole](../internals/01-system.md). |
 | non-reserved word | A key word that may also be a name. It is read as a key word only where the syntax puts it. [Appendix B](b-key-words.md). |
@@ -80,6 +81,7 @@
 | storage limit *(extension)* | STORAGE.MAX_BYTES, the most bytes a database's files may hold on disk, past which a change is refused, SQLSTATE 53100. [A storage limit](../operator/03-databases.md#a-storage-limit). |
 | store *(extension)* | A backup target that keeps a database's files as objects that are never changed, with only a cache of them in memory, as STORAGE.STORE names it. [Stores and Copies](../operator/12-stores.md). |
 | temporary table | A table of which each session has rows of its own, gone as the session ends. It is global, created local or declared local. |
+| timeline *(extension)* | The history of one database's records in the archive of the log. Each restore through the archive begins one, numbered past every other and claimed as its history is written, so restores at once never share one. [Backups and Recovery](../operator/10-backups.md#recovery-to-a-point-in-time). |
 | transaction | Statements whose changes are made together, or not at all. A transaction is begun by the first statement that needs one, and ended by COMMIT or ROLLBACK. |
 | transition variable | A row trigger's name for its row, as it was, the old, or as it is to be, the new. [CREATE TRIGGER](../sql/statements/create-trigger.md). |
 | trigger | An action a schema runs each time a statement inserts into, deletes from or updates its table. [CREATE TRIGGER](../sql/statements/create-trigger.md). |

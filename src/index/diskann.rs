@@ -26,12 +26,13 @@ use super::vector::{
     Ask, Column, Engine, Held, Measured, Place, VectorIndex, approximate_support, column_of, default_desc, disk_metric, disk_quantizer,
     located, plain, serves,
 };
-use super::{Index, IndexMethod, NearestQuery, NearestSupport};
+use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::MemoryPages;
 use crate::engine::diskann::{DiskAnn, Layout, MOST_ROUNDS, Plugins, Search};
+use crate::engine::spread::Spread;
 use crate::error::{Code, Result, SqlError};
 use crate::memory::Host;
 use crate::storage::TableOption;
@@ -237,11 +238,28 @@ impl Engine for DiskEngine {
     fn rows(&self, vector: &[f32]) -> Result<Vec<u64>> {
         self.ann.rows(vector)
     }
-    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
-        self.ann.load(entries)
+    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
+        self.ann.load_on(entries, spread)
+    }
+    // [DESIGN] (RULES.md D1565) Its inserts search and prune with no
+    // latch held and write a node's edges only if they are still as read
+    // (`engine/diskann/fresh.rs`), so they run at once beside writers.
+    fn concurrent(&self, kind: LoadKind) -> bool {
+        kind == LoadKind::BesideWriters
+    }
+    // [DESIGN] (RULES.md D1569) Its whole load is the paper's Vamana
+    // passes over every vector, each pass's points inserted in batches on
+    // the fill's workers (`engine/diskann/batched.rs`).
+    fn spreads(&self, kind: LoadKind) -> bool {
+        kind == LoadKind::Whole
     }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         self.ann.entries()
+    }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(&self) -> Result<crate::index::Contents> {
+        let (held, broken) = self.ann.held()?;
+        Ok(crate::index::contents::of_vectors(held, broken))
     }
     // R-SAFE-3: a closure kept in a value, as HNSW and IVF keep it in their
     // `Search`, so the trait's filter is kept dyn.

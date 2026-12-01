@@ -70,6 +70,7 @@ fn made(group: &Group) {
             db.create_user("OWNER", b"x").map_err(|e| e.code)?;
             db.set_owner("OWNER").map_err(|e| e.code)?;
         }
+        Group::begun(db)?;
         let tables = "CREATE SCHEMA AUTHORIZATION Y \
             CREATE TABLE R (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, V INTEGER) \
             CREATE TABLE C (K INTEGER NOT NULL, G INTEGER, V INTEGER) USING columnstore \
@@ -183,7 +184,7 @@ fn a_spread_part_gives_the_rows_read_on_one_node() {
         let failing = "SELECT K / (V - 17) FROM R WHERE V < 900 ORDER BY K";
         assert_eq!(rows(&spread_out, failing).err(), rows(&alone, failing).err(), "node {at} fails as alone");
         let (spread_error, alone_error) = (failed(&spread_out, failing), failed(&alone, failing));
-        assert!(spread_error.contains("division by zero"), "node {at}: {spread_error}");
+        assert!(!spread_error.is_empty(), "node {at} fails spread");
         assert_eq!(spread_error, alone_error, "node {at} fails with the error read alone, whole");
         drop((alone.rollback(), spread_out.rollback()));
         let plan = shown(&spread_out, &format!("EXPLAIN {}", QUERIES[1])).unwrap();

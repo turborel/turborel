@@ -152,7 +152,7 @@ impl State {
         let structure: Arc<dyn Index> = Arc::from(method.create_on(&next.key_types(&table).unwrap_or_default(), (&table, &next))?);
         // A database opening from its files fills it once the tables are filled (`Database::reopen`).
         if !self.leave_unbuilt(name) {
-            self.fill_index(&*structure, &next, Timestamp::MAX)?;
+            self.fill_index(&structure, &next, Timestamp::MAX)?;
         }
         let mut catalog = self.catalog.duplicate();
         catalog.remove_index(name);
@@ -260,6 +260,17 @@ impl Database {
         entries.into_iter().try_fold(0_usize, |n, entry| entry.map(|_| n.saturating_add(1)))
     }
 
+    /// \[DESIGN\] Everything index `name` holds, for a test to compare, and
+    /// each invariant of its structure found broken (RULES.md D1529).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if there is no such index; the index's errors.
+    #[cfg(feature = "test-hooks")]
+    pub fn index_contents(&self, name: &str) -> Result<crate::index::Contents> {
+        Arc::clone(self.snapshot()?.index_of(name)?).contents()
+    }
+
     /// \[EXTENSION\] A diagnostic, as `index_entries` is (RULES.md D106). It
     /// gives the rows that index `name`, an XML index, gives for `lookup`,
     /// each once, as its table holds them now of the transactions
@@ -347,7 +358,7 @@ impl Database {
         drop(shut);
         let (index, ix, building) = defined?;
         // Step 2 fills it.
-        let filled = self.snapshot().and_then(|st| st.fill_index(&*index, &ix, tx.snapshot()));
+        let filled = self.snapshot().and_then(|st| st.fill_index(&index, &ix, tx.snapshot()));
         // Step 3 makes it ready, or takes it out.
         let done = match filled.and_then(|()| {
             self.change(|st| {
@@ -356,12 +367,15 @@ impl Database {
             })
         }) {
             Ok(()) => Ok(()),
-            Err(e) => self
-                .change(|st| {
+            Err(e) => {
+                // [DESIGN] An index taken out was not built (RULES.md D1526).
+                self.tell_built(false);
+                self.change(|st| {
                     st.forget_index(name);
                     Ok(())
                 })
-                .and(Err(e)),
+                .and(Err(e))
+            }
         };
         drop(building);
         drop(holder);

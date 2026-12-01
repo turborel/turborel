@@ -126,6 +126,27 @@ OK
 OK
 ```
 
+A desk of many tickets has its index built on several threads, the
+database's workers. Each reads a share of the tickets into their words,
+and the words are added in the order one thread reads the tickets, so the
+index is the same on any number of threads. EXECUTOR.DEGREE, as the
+session sets it, bounds the threads
+([CREATE INDEX](../sql/statements/create-index.md)).
+
+```sql
+SET EXECUTOR.DEGREE = 2;
+CREATE INDEX TICKETS_BODY_2 ON TICKETS (BODY) USING FULLTEXT;
+SET EXECUTOR.DEGREE TO DEFAULT;
+DROP INDEX TICKETS_BODY_2;
+```
+
+```
+OK
+OK
+OK
+OK
+```
+
 The index finds the rows a search without it finds. Its options choose
 how it reads text. A desk whose tickets often say `please` can leave it
 out of the index with its own stop words. That builds the index again,
@@ -210,6 +231,69 @@ of a pattern, phrases and wild cards, sentences and paragraphs,
 sound-alike and misspelled words, and thesauri. The
 [reference](../sql/08-fulltext.md) has the FULLTEXT type, which keeps a
 document's language with its text, and how ranking can be tuned.
+
+## Searching in parallel
+
+A search of many tickets runs on several threads, as a scan of a table
+does ([Parallel queries](../operator/04-settings.md#parallel-queries)).
+The index numbers each ticket by its row, so a search is cut into parts
+of rows, and each thread reads the tickets of its rows alone, its words'
+lists from the first of them on. On a member of a replica group, parts
+may be read on the other members too, as each holds the same tickets
+under the same rows ([Spreading queries](../operator/13-spreading.md)).
+EXPLAIN shows the part cut by the rows of the index. The rows are those
+the search finds on one thread.
+
+```sql
+INSERT INTO TICKETS WITH RECURSIVE N (I) AS (VALUES (CAST(6 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 4000)
+  SELECT I, 'Printer ' || CAST(I AS VARCHAR(4)),
+    'The printer on floor ' || CAST(MOD(I, 9) AS VARCHAR(1)) || CASE WHEN MOD(I, 25) = 0 THEN ' jams on every page.' ELSE ' prints.' END
+  FROM N;
+COMMIT;
+SET EXECUTOR.DEGREE = 4;
+SET EXECUTOR.MORSEL_ROWS = 16;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
+SELECT COUNT(*) FROM TICKETS WHERE CONTAINS(BODY, '"jams" & "printer"') = 1 AND ID <> 100;
+EXPLAIN SELECT COUNT(*) FROM TICKETS WHERE CONTAINS(BODY, '"jams" & "printer"') = 1 AND ID <> 100;
+SET EXECUTOR.DEGREE TO DEFAULT;
+SET EXECUTOR.MORSEL_ROWS TO DEFAULT;
+SET EXECUTOR.PARALLEL_MIN_ROWS TO DEFAULT;
+```
+
+```
+OK
+OK
+OK
+OK
+OK
+
+----------------------
+                  159
+(1 row)
+ PLAN
+--------------------------------------------------------------
+ -- bound:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     Filter CONTAINS(TICKETS.BODY, ASSIGN('"jams" & "printer"'), 'TICKETS_BODY') = 1 AND TICKETS.ID <> 100
+       Scan ANN.TICKETS
+ -- rules: constant_folding
+ -- optimized:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     Filter CONTAINS(TICKETS.BODY, CAST('"jams" & "printer"' AS FT_PATTERN), 'TICKETS_BODY') = 1 AND TICKETS.ID <> 100
+       Scan ANN.TICKETS
+ -- physical:
+ Project COUNT(*)
+   Parallel  (degree=4, cut by rows of TICKETS_BODY)
+     Aggregate group by [] computing [COUNT(*)]
+       Filter CONTAINS(TICKETS.BODY, CAST('"jams" & "printer"' AS FT_PATTERN), 'TICKETS_BODY') = 1 AND TICKETS.ID <> 100  (est. rows=0)
+         IndexScan ANN.TICKETS using TICKETS_BODY [fulltext]: CONTAINS(TICKETS.BODY, CAST('"jams" & "printer"' AS FT_PATTERN))  (est. rows=160, cost=1388.0)
+(17 rows)
+OK
+OK
+OK
+```
 
 ## See also
 

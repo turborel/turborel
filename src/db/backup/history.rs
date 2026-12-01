@@ -11,16 +11,48 @@ use std::sync::Arc;
 
 use super::{Backups, Database, formats_of};
 use crate::backup::history::Entry;
+use crate::backup::object::Reading;
 use crate::db::State;
 use crate::disk::block::{BlockFile, BlockId, BlockOptions, HEADER_LEN};
 use crate::disk::io::{Durability, FileSystem};
 use crate::error::Result;
+use crate::files::plugins::PLUGINS;
 use crate::sync::lock;
 
 /// \[EXTENSION\] The plug-in directory the history is kept in.
 pub(crate) const HISTORY_DIR: &str = "turborel-backup";
 /// \[EXTENSION\] The history's file within it.
 const HISTORY_FILE: &str = "history";
+
+/// \[EXTENSION\] Where the history file is within a database's directory,
+/// as a backup's manifest names it, so a restore reads the history a
+/// backup holds (RULES.md D1590).
+pub(super) fn history_within() -> String {
+    format!("{PLUGINS}/{HISTORY_DIR}/{HISTORY_FILE}")
+}
+
+/// The entries of history file `file`, oldest first.
+fn entries_of(file: &BlockFile) -> Result<Vec<Entry>> {
+    let mut entries = Vec::new();
+    let mut cursor = file.cursor(BlockId(HEADER_LEN));
+    let mut payload = Vec::new();
+    while cursor.next(&mut payload)?.is_some() {
+        entries.push(Entry::decode(&payload)?);
+    }
+    Ok(entries)
+}
+
+/// \[EXTENSION\] The entries of the history file at `path` of `fs`, read
+/// with `reading`, as a restore reads the history a backup holds (RULES.md
+/// D1590).
+///
+/// # Errors
+///
+/// SQLCODE -916 if the file is damaged, -915 if it cannot be read.
+pub(super) fn entries_at(fs: &dyn FileSystem, path: &Path, reading: &Reading) -> Result<Vec<Entry>> {
+    let (file, _) = BlockFile::open(fs, path, &reading.hashes, &reading.encodings, BlockOptions::default())?;
+    entries_of(&file)
+}
 
 /// The history file opened, its entries read, and where it is.
 pub(super) struct HistoryFile {
@@ -47,12 +79,7 @@ fn open_history(st: &State, fs: &Arc<dyn FileSystem>, path: &Path) -> Result<His
         return Ok(HistoryFile { file, entries: Vec::new(), fs: Arc::clone(fs), path: path.to_path_buf() });
     }
     let (file, _) = BlockFile::open(&**fs, path, &reading.hashes, &reading.encodings, options)?;
-    let mut entries = Vec::new();
-    let mut cursor = file.cursor(BlockId(HEADER_LEN));
-    let mut payload = Vec::new();
-    while cursor.next(&mut payload)?.is_some() {
-        entries.push(Entry::decode(&payload)?);
-    }
+    let entries = entries_of(&file)?;
     Ok(HistoryFile { file, entries, fs: Arc::clone(fs), path: path.to_path_buf() })
 }
 

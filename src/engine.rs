@@ -19,6 +19,8 @@
 //! * `rtree` is a paged R-link tree for the spatial index method.
 //! * `diskann`, `hnsw`, `ivf` and `sparse` are the paged structures of the
 //!   vector index methods.
+//! * `spread` runs the pieces of a structure's load on the threads a
+//!   parallel fill gives it.
 
 pub mod columns;
 pub mod diskann;
@@ -31,6 +33,7 @@ pub mod record;
 pub mod rows;
 pub mod rtree;
 pub mod sparse;
+pub mod spread;
 pub mod tree;
 
 use std::path::Path;

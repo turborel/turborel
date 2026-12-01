@@ -1,10 +1,13 @@
 //! \[DESIGN\] HNSW changes and their log. Each insert and remove is
-//! appended to the change log before the graph changes, under the graph's
-//! exclusive lock, so the log's order is the graph's. An insert's search
-//! and neighbour selection run before, with no lock held (R-ERR-4). A
-//! change whose log record cannot be written makes none (R-ERR-5). Once the
-//! record is written, the graph's change cannot fail, as its memory was
-//! reserved before.
+//! appended to the change log before the graph changes, under the lock of
+//! the graph's vector hashes, which one change of the nodes holds at a
+//! time, so the log's order is the order the nodes were changed in. An
+//! insert's search and neighbour selection run before, with no lock held
+//! (R-ERR-4). Its node is then appended, and its lists and back edges are
+//! written each under its node's lock, beside other inserts (RULES.md
+//! D1567). A change whose log record cannot be written makes none
+//! (R-ERR-5). Once the record is written, the graph's change cannot fail,
+//! as its memory was reserved before, and room for its node made.
 //!
 //! Opening reads the image, then replays the log over it. A record cut
 //! short at the log's end, which a checkpoint taken during an append may
@@ -15,10 +18,11 @@ use std::sync::Arc;
 use super::chain::{Reader as ChainReader, Tail, corrupt, put_floats, put_varint};
 use std::mem::take;
 
-use super::graph::{Graph, Store};
+use super::graph::{Graph, NONE};
 use super::image::{self, Shape};
-use super::insert::{Build, Payload, plan, reselect};
+use super::insert::{Build, plan, reselect};
 use super::measure::Codec;
+use super::nodes::Words;
 use super::random::{level_of, vector_hash};
 use super::scratch::Scratch;
 use super::view::{Halt, Owned, Shared, TRIES, contended};
@@ -28,6 +32,7 @@ use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};
 use crate::memory::{MemoryBudget, Reservation};
 use crate::sync::{lock, read, write};
+use crate::vector::kernels::squared_norm;
 
 use super::measure::Metric;
 
@@ -81,29 +86,29 @@ impl Inner {
     pub(super) fn insert_owned(&self, graph: &mut Graph, (vector, hash, row): (&[f32], u64, u64)) -> Option<usize> {
         if let Some(id) = graph.find(hash, row, vector) {
             graph.count(id, true);
+            graph.changed();
             return None;
         }
         let level = level_of(self.seed, row, hash, self.m);
         let build = self.build();
         let mut s = self.scratch.take();
         stored(graph.codec(), vector, &mut s);
-        let (query, code) = (take(&mut s.query), take(&mut s.code));
+        let query = take(&mut s.query);
         let mut src = Owned::new(graph, take(&mut s.owned));
         // A direct read never halts, as it takes no lock and sees no epoch.
         let _ = plan(&mut src, &self.metric, (&query, level), &build, &mut s);
         s.owned = src.done();
-        let payload = if graph.codec().is_some() { Payload::Code(&code) } else { Payload::Floats(vector) };
-        let id = graph.publish((row, hash, level), &payload, &mut s);
+        let id = graph.publish((row, hash, level), vector, &mut s);
         let over = take(&mut s.over);
         for &(e, at) in &over {
             let mut again = Owned::new(graph, take(&mut s.owned));
             let chosen = reselect(&mut again, &self.metric, (e, at, id), &build, &mut s);
             s.owned = again.done();
             if chosen.is_ok() {
-                graph.apply((e, at, id), &mut s);
+                graph.apply((e, at, id), None, &mut s);
             }
         }
-        (s.query, s.code, s.over) = (query, code, over);
+        (s.query, s.over) = (query, over);
         self.scratch.give(s);
         Some(graph.node_bytes(level))
     }
@@ -129,7 +134,8 @@ impl Inner {
     /// Chooses node `e`'s list on `level` again with `new` among the
     /// candidates, as its back edge did not fit. The list is computed with
     /// no lock held and written only if it is still as read. Else it is
-    /// computed again, until it is written. A back edge is the way searches
+    /// computed again, until it is written, under the graph's read lock and
+    /// `e`'s own lock alone, beside writers of other lists. A back edge is the way searches
     /// reach `new`, so none is dropped. Each try lost is another writer's
     /// change of the list made, so the writers as a whole make progress.
     /// Maintenance swaps in no graph while a writer is past the fence
@@ -147,12 +153,45 @@ impl Inner {
                 Err(Halt::Moved) => return Ok(()),
                 Err(Halt::Failed(error)) => return Err(error),
             }
-            let mut graph = write(&self.graph)?;
-            if graph.epoch != epoch || graph.apply((e, level, new), s) {
+            let graph = read(&self.graph)?;
+            if graph.epoch != epoch || graph.apply((e, level, new), Some(&self.stripes), s) {
                 return Ok(());
             }
         }
     }
+}
+
+/// What an append of a node did.
+enum Added {
+    /// The entry was there, and is counted once more.
+    Counted,
+    /// The graph changed since the insert was planned, so it is planned
+    /// again.
+    Again,
+    /// The arrays have no room, so they are widened and the append tried
+    /// again.
+    Full,
+    /// The node appended and linked.
+    Node(u32),
+}
+
+/// Whether an insert planned in `epoch` from `entry` must be planned
+/// again, as maintenance swapped in another graph, or it searched a graph
+/// that was empty and is no longer.
+pub(super) fn replanned(graph: &Graph, (epoch, entry): (u64, u32)) -> bool {
+    graph.epoch != epoch || (entry == NONE && graph.len() > 0)
+}
+
+/// Whether a node of top layer `level`, inserted in `epoch`, tops `graph`,
+/// and so is its entry.
+pub(super) fn tops(graph: &Graph, epoch: u64, level: u8) -> bool {
+    graph.epoch == epoch && graph.top() < level
+}
+
+/// The error of a node with no room though room was seen, which the hashes
+/// held between rule out.
+fn unplaced() -> SqlError {
+    SqlError::new(Code::Api, "[DESIGN] an HNSW node found no room its graph had")
 }
 
 /// The vector `vector` stands for once stored by `codec`, in `s.query`,
@@ -181,9 +220,10 @@ fn insert_record(row: u64, vector: &[f32]) -> Vec<u8> {
 
 impl Hnsw {
     /// Adds one entry of `row` under `vector`. Its lists are chosen with
-    /// no lock held (R-ERR-4); then the log record is appended and the
-    /// node published under the graph's lock, so the log's order is the
-    /// graph's.
+    /// no lock held (R-ERR-4). Then the log record is appended and the node
+    /// appended under the lock of the graph's hashes, so the log's order is
+    /// the nodes', and its lists written each under its node's lock
+    /// (RULES.md D1567).
     ///
     /// # Errors
     ///
@@ -215,38 +255,87 @@ impl Hnsw {
         let level = level_of(inner.seed, row, hash, inner.m);
         let held = read(&inner.graph)?.find(hash, row, vector).is_some();
         let planned = if held { None } else { inner.planned(vector, level, s)? };
-        let id = {
-            let mut graph = write(&inner.graph)?;
-            if let Some(id) = graph.find(hash, row, vector) {
-                return self.count_up(&mut graph, id, (row, vector)).map(|()| true);
+        let added = loop {
+            match self.appended(vector, (hash, row, level), planned, s)? {
+                Added::Full => self.widen(level)?,
+                Added::Counted => return Ok(true),
+                Added::Again => return Ok(false),
+                Added::Node(id) => break id,
             }
-            let Some((epoch, entry)) = planned else { return Ok(false) };
-            if graph.epoch != epoch || (entry == graph::NONE && graph.entry != graph::NONE) {
-                return Ok(false);
-            }
-            grow(&mut *lock(&inner.memory)?, graph.node_bytes(level))?;
-            inner.append(&insert_record(row, vector))?;
-            let code = take(&mut s.code);
-            let payload = if graph.codec().is_some() { Payload::Code(&code) } else { Payload::Floats(vector) };
-            let id = graph.publish((row, hash, level), &payload, s);
-            s.code = code;
-            id
         };
+        if let Some((epoch, _)) = planned {
+            self.topped((added, level), epoch)?;
+        }
         let over = take(&mut s.over);
-        let linked = over.iter().try_for_each(|(e, at)| inner.back_edge((*e, *at, id), s));
+        let linked = over.iter().try_for_each(|(e, at)| inner.back_edge((*e, *at, added), s));
         s.over = over;
         linked.map(|()| true)
     }
 
+    /// Appends the node of `vector`, of `hash`, `row` and top layer `level`,
+    /// as `planned`, and links it, its log record appended first, all under
+    /// the graph's read lock. The lists are left to the back edges.
+    fn appended(&self, vector: &[f32], (hash, row, level): (u64, u64, u8), planned: Option<(u64, u32)>, s: &mut Scratch) -> Result<Added> {
+        let inner = &*self.inner;
+        let graph = read(&inner.graph)?;
+        let id = {
+            let mut hashes = graph.hashes();
+            if let Some(id) = graph.find_in(&hashes, (hash, row), vector) {
+                return self.count_up(&graph, id, (row, vector)).map(|()| Added::Counted);
+            }
+            let Some((epoch, entry)) = planned else { return Ok(Added::Again) };
+            if replanned(&graph, (epoch, entry)) {
+                return Ok(Added::Again);
+            }
+            if !graph.room(level) {
+                return Ok(Added::Full);
+            }
+            grow(&mut *lock(&inner.memory)?, graph.node_bytes(level))?;
+            inner.append(&insert_record(row, vector))?;
+            let code = take(&mut s.code);
+            let words = if graph.codec().is_some() { Words::Code(&code) } else { Words::Floats(vector) };
+            let id = graph.append(&mut hashes, ((row, hash, 1), level), (words, squared_norm(&s.query)));
+            s.code = code;
+            id.ok_or_else(unplaced)?
+        };
+        graph.link_new(id, Some(&inner.stripes), s);
+        Ok(Added::Node(id))
+    }
+
+    /// Widens the graph's arrays, under its write lock, if a node of top
+    /// layer `level` still has no room.
+    fn widen(&self, level: u8) -> Result<()> {
+        let mut graph = write(&self.inner.graph)?;
+        if !graph.room(level) {
+            graph.widen(level);
+        }
+        Ok(())
+    }
+
+    /// Makes node `id` of top layer `level` the entry, under the graph's
+    /// write lock, if it tops the graph of `epoch` once its lists are in.
+    fn topped(&self, (id, level): (u32, u8), epoch: u64) -> Result<()> {
+        if read(&self.inner.graph)?.top() >= level {
+            return Ok(());
+        }
+        let graph = write(&self.inner.graph)?;
+        if tops(&graph, epoch, level) {
+            graph.set_entry(id, level);
+            graph.changed();
+        }
+        Ok(())
+    }
+
     /// Counts node `id` of `graph`, an entry of `row` under `vector`,
-    /// once more, its log record appended first.
-    fn count_up(&self, graph: &mut Graph, id: u32, (row, vector): (u64, &[f32])) -> Result<()> {
-        if graph.counts.get(graph::slot(id)).is_some_and(|c| *c == u32::MAX) {
+    /// once more, its log record appended first. The graph's hashes are
+    /// held.
+    fn count_up(&self, graph: &Graph, id: u32, (row, vector): (u64, &[f32])) -> Result<()> {
+        if graph.count_of(id) == u32::MAX {
             return Err(SqlError::new(Code::Api, "[DESIGN] an HNSW entry is inserted too many times"));
         }
         self.inner.append(&insert_record(row, vector))?;
         graph.count(id, true);
-        graph.changes = graph.changes.wrapping_add(1);
+        graph.changed();
         Ok(())
     }
 
@@ -260,14 +349,15 @@ impl Hnsw {
         let inner = &*self.inner;
         let hash = vector_hash(vector);
         let _writing = inner.fence.pass()?;
-        let mut graph = write(&inner.graph)?;
-        let Some(id) = graph.find(hash, row, vector).filter(|id| graph.is_live(*id)) else { return Ok(()) };
+        let graph = read(&inner.graph)?;
+        let hashes = graph.hashes();
+        let Some(id) = graph.find_in(&hashes, (hash, row), vector).filter(|id| graph.is_live(*id)) else { return Ok(()) };
         let mut record = vec![REMOVE];
         put_varint(&mut record, row);
         record.extend_from_slice(&hash.to_le_bytes());
         inner.append(&record)?;
         graph.count(id, false);
-        graph.changes = graph.changes.wrapping_add(1);
+        graph.changed();
         Ok(())
     }
 
@@ -328,8 +418,10 @@ impl Hnsw {
     /// The graph, taken out of the index, an empty one left in its place.
     pub(super) fn taken(&self) -> Result<Graph> {
         let inner = &*self.inner;
-        let empty = Graph::new(inner.dims, (inner.m, inner.m.saturating_mul(2)), Store::Full(Vec::new()));
-        Ok(std::mem::replace(&mut *write(&inner.graph)?, empty))
+        let empty = Graph::new(inner.dims, (inner.m, inner.m.saturating_mul(2)), None);
+        let mut graph = write(&inner.graph)?;
+        graph.nodes().retire();
+        Ok(std::mem::replace(&mut *graph, empty))
     }
 
     /// `replay` over `graph`.
@@ -377,9 +469,10 @@ impl Hnsw {
             }
             REMOVE => {
                 let hash = r.u64()?;
-                let found = graph.of_hash(hash).find(|id| graph.rows.get(graph::slot(*id)) == Some(&row) && graph.is_live(*id));
+                let found = graph.of_hash(&graph.hashes(), hash).find(|id| graph.row(*id) == row && graph.is_live(*id));
                 if let Some(id) = found {
                     graph.count(id, false);
+                    graph.changed();
                 }
             }
             _ => return Err(corrupt("a log record is of no known kind")),
@@ -387,8 +480,6 @@ impl Hnsw {
         Ok(())
     }
 }
-
-use super::graph;
 
 /// The file and pool a log lives in, for its tests.
 #[cfg(test)]

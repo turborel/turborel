@@ -27,7 +27,8 @@ pub enum BackupCommand {
     Restore {
         /// The backup's target.
         location: String,
-        /// The backup's id, or empty for the newest.
+        /// The backup's id, or empty for the one chosen by the target
+        /// (RULES.md D1590).
         backup: String,
         /// The archive, if any.
         archive: Option<String>,
@@ -114,8 +115,9 @@ pub fn run_backup(config: &Config, command: &BackupCommand, out: &mut dyn Write)
             let done = db.restore(&options).map_err(|e| format!("cannot restore: {e}"))?;
             writeln!(
                 out,
-                "restored {} into {}, {} records replayed through {}, as timeline {}",
+                "restored {} ({}) into {}, {} records replayed through {}, as timeline {}",
                 done.backup,
+                done.chosen.why(),
                 dir.display(),
                 done.records,
                 done.last.0,

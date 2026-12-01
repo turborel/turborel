@@ -54,6 +54,7 @@ mod first_groups;
 mod followed_history;
 mod found_tail;
 mod fragments;
+mod fulltext_cuts;
 mod graph_json_xml_cuts;
 mod group_table;
 mod group_tables;
@@ -92,6 +93,7 @@ mod outer_steps;
 mod own_copies;
 mod pair_top;
 mod parallel;
+mod parallel_builds;
 mod parameter_defaults;
 mod placed_rows;
 mod planning_statistics;
@@ -401,7 +403,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 25] {
+fn grouping() -> [&'static [Mutation]; 27] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -422,11 +424,13 @@ fn grouping() -> [&'static [Mutation]; 25] {
         &fragments::FRAGMENTS,
         &index_cuts::INDEX_CUTS,
         &spread_parts::SPREAD_PARTS,
+        &parallel_builds::PARALLEL_BUILDS,
         &cut_hash_rtree::CUT_HASH_RTREE,
         &super::counters::COUNTERS,
         &exact_waits::EXACT_WAITS,
         &served_databases::SERVED_DATABASES,
         &icons::ICONS,
+        &fulltext_cuts::FULLTEXT_CUTS,
         &graph_json_xml_cuts::GRAPH_JSON_XML_CUTS,
     ]
 }

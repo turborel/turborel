@@ -18,10 +18,11 @@ pub fn cut_order(method: &str) -> Option<&'static str> {
 }
 
 /// Each built-in method that cuts its index and the order it cuts in.
-const CUT_ORDERS: [(&str, &str); 11] = [
+const CUT_ORDERS: [(&str, &str); 12] = [
     (BTREE_METHOD, "key"),
     (HASH_METHOD, "hash"),
     (RTREE_METHOD, "centre"),
+    (crate::index::fulltext::FULLTEXT_METHOD, "row"),
     (super::LABELS_METHOD, "row"),
     (super::REACHABILITY_METHOD, "key"),
     (super::ADJACENCY_METHOD, "key"),
@@ -58,4 +59,5 @@ pub fn nearest_cut_of(desc: &crate::catalog::IndexDesc, position: usize) -> Opti
 
 /// Each built-in method that cuts its nearest reads and the order it cuts
 /// them in.
-const NEAREST_CUT_ORDERS: [(&str, &str); 1] = [(crate::index::sparse::SPARSE_METHOD, "row")];
+const NEAREST_CUT_ORDERS: [(&str, &str); 2] =
+    [(crate::index::sparse::SPARSE_METHOD, "row"), (crate::index::fulltext::FULLTEXT_METHOD, "row")];

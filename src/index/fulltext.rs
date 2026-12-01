@@ -11,8 +11,9 @@
 //! object, so readers recheck each row's document by its hash. The tree's
 //! layout is in `keys.rs` and a document's postings in `postings.rs`.
 //! Entries are written and taken back in `write.rs`, read in `search.rs`,
-//! and built whole in `load.rs`. Its options and locator are in
-//! `options.rs`.
+//! and built whole in `load.rs`. Documents are numbered by their rows
+//! (`numbers.rs`), and its searches cut into parts by row (`cut.rs`). Its
+//! options and locator are in `options.rs`.
 //!
 //! A document's entries are written once, by the insert that finds no
 //! entry of its row and hash, and taken back by the remove that takes its
@@ -20,24 +21,28 @@
 //! (`BLinkTree::update`), so threads changing entries at once never lose
 //! a count, of a document or of a term.
 
+mod beside;
 mod block;
 mod cursor;
+mod cut;
 mod document;
 mod keys;
 mod languages;
 mod load;
 mod matcher;
 mod near;
+mod numbers;
 pub(super) mod options;
 mod plan;
 mod postings;
+mod ranged;
 mod rank;
 mod search;
 mod topk;
 mod write;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 pub(crate) use document::{DocChars, chars_of};
 pub use keys::{TermStatistics, Totals};
@@ -50,7 +55,8 @@ pub(crate) use rank::score;
 
 use super::counted::Files;
 use super::{
-    Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, NearestQuery, NearestSupport, NeighbourEntries, Predicate, Probe, RowIds,
+    Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, LoadKind, NearestQuery, NearestSupport, NeighbourEntries, Predicate,
+    PreparedLoad, Probe, RowIds, SortedLoad, beside_only, load_by_one, whole_only,
 };
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
@@ -326,6 +332,10 @@ pub struct FullTextIndex {
     /// Its term-lock stripes. A term's blocks are rewritten under its
     /// stripe's lock, taken after a row's (`write.rs`).
     terms: Vec<Mutex<()>>,
+    /// Held by a fill beside writers over its whole load, and taken to
+    /// remove an entry, so no remove meets a document counted before its
+    /// terms are written (`beside.rs`, RULES.md D1568).
+    building: RwLock<()>,
     discarded: AtomicBool,
     /// The ranking its Rank uses (FULLTEXT.RANKING), changed in place.
     ranking: Mutex<Arc<dyn Ranking>>,
@@ -354,6 +364,7 @@ impl FullTextIndex {
             spill,
             rows: (0..ROW_LOCKS).map(|_| Mutex::new(())).collect(),
             terms: (0..TERM_LOCKS).map(|_| Mutex::new(())).collect(),
+            building: RwLock::new(()),
             ranking: Mutex::new(Arc::new(Bm25)),
             rankings: built_in(),
             discarded: AtomicBool::new(false),
@@ -432,6 +443,29 @@ impl Index for FullTextIndex {
         let Some(found) = self.ranked(&query.value, query.statistics.clone(), budget)? else { return Ok(None) };
         Ok(Some(Box::new(found.map(|entry| entry.map(|(rank, key, row)| (-rank, key, row))))))
     }
+    /// Rows its documents are cut at for Rank, as for every document
+    /// (`cut.rs`, RULES.md D1578).
+    fn nearest_cuts(&self, query: &NearestQuery, most: usize) -> Option<Vec<Vec<u8>>> {
+        (query.function.0.name() == RANK && self_answers(query)).then(|| self.cut_rows(&Probe::All, most))?
+    }
+    /// Part `n`'s documents ranked best first as `nearest` ranks the
+    /// whole, by the query's statistics, the statement's. It asks no
+    /// filter, as `nearest` asks none.
+    fn nearest_part(
+        self: Arc<Self>,
+        query: &NearestQuery,
+        budget: &Arc<MemoryBudget>,
+        _filter: Option<&mut dyn super::RowFilter>,
+        (cuts, n): (&[Vec<u8>], usize),
+    ) -> Result<Option<NeighbourEntries>> {
+        if query.function.0.name() != RANK || !self_answers(query) {
+            return Ok(None);
+        }
+        let Some(part) = cut::spans(cuts).and_then(|spans| spans.into_iter().nth(n)) else { return Ok(None) };
+        let Some(span) = part else { return Ok(Some(Box::new(std::iter::empty()))) };
+        let Some(found) = self.ranked_within(&query.value, query.statistics.clone(), budget, span)? else { return Ok(None) };
+        Ok(Some(Box::new(found.map(|entry| entry.map(|(rank, key, row)| (-rank, key, row))))))
+    }
     /// A snapshot of its statistics (`snapshot`).
     fn ranking_statistics(self: Arc<Self>) -> Result<Option<Arc<dyn Statistics>>> {
         self.snapshot().map(Some)
@@ -448,8 +482,21 @@ impl Index for FullTextIndex {
         self.add(&key, row)?;
         Ok(false)
     }
+    /// Built whole, of its first records sorted in a spill area of `work`
+    /// (`fulltext/load.rs`).
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, work: (&WorkAreas, Area)) -> Result<()> {
-        self.load_whole(entries, work)
+        load_by_one(self, entries, (LoadKind::Whole, work))
+    }
+    /// Of a whole load only, as its tree is loaded in order only while it
+    /// is empty (`BLinkTree::load`). Beside writers each document is added
+    /// as a writer adds one (`fulltext/beside.rs`).
+    fn sorted_load(&self, kind: LoadKind) -> Option<&dyn SortedLoad> {
+        whole_only(kind, self)
+    }
+    /// Beside writers, each document read ahead of its add (RULES.md D1528),
+    /// and the adds written in pieces on the fill's workers (RULES.md D1568).
+    fn prepared_load(&self, kind: LoadKind) -> Option<&dyn PreparedLoad> {
+        beside_only(kind, self)
     }
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         self.take_back(key, row)
@@ -467,8 +514,29 @@ impl Index for FullTextIndex {
     fn probe_pages(&self, _probe: &Probe) -> Option<f64> {
         self.tree.height().ok().map(f64::from)
     }
+    // Every record of its tree.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(self: Arc<Self>) -> Result<super::Contents> {
+        super::contents::of_tree(&self.tree)
+    }
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         search::search(&self, probe)
+    }
+    /// Rows its probe's documents are cut at (`cut.rs`, RULES.md D1578).
+    fn cuts(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
+        self.cut_rows(probe, most)
+    }
+    /// Each part's documents, those of its rows, searched as `search`
+    /// searches them.
+    fn ranges_at(self: Arc<Self>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
+        self.cut_range(probe)?;
+        let parts = cut::spans(cuts)?.into_iter().map(|span| -> Entries {
+            match span {
+                Some(span) => search::search_within(&self, probe, span),
+                None => Box::new(std::iter::empty()),
+            }
+        });
+        Some(parts.collect())
     }
     /// The format, its tree's meta page, its language and stop words.
     fn locator(&self) -> Vec<u8> {

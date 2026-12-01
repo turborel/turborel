@@ -91,7 +91,7 @@ version, and comes with a major release (see
 | `rtree` index locator, numeric or geometry | 1 | the locator's first byte | `index/rtree.rs`, `LOCATOR_VERSION` |
 | `labels` and `reachability` index locators | 1 | the locator's first byte | `index/counted.rs` |
 | `adjacency` index locator | 1 | the locator's first byte | `index/adjacency/options.rs` |
-| `fulltext` index locator | 1 | the locator's first byte | `index/fulltext/options.rs` |
+| `fulltext` index locator, and its tree's entries, documents numbered by row (RULES.md D1577) | 1 | the locator's first byte | `index/fulltext/options.rs`, `index/fulltext/keys.rs`, `index/fulltext/numbers.rs` |
 | `json` index locator | 1 | the locator's first byte | `index/json/options.rs` |
 | Vector index locators (`diskann`, `hnsw`, `ivf`) | 1 | the locator's first byte | `index/vector/index.rs` |
 | `sparse` and hybrid index locators | 1 | the locator's first byte | `index/sparse/options.rs`, `index/vector/hybrid/options.rs` |

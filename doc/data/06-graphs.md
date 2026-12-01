@@ -68,6 +68,27 @@ committed TRANSFER was given an adjacency index *(extension)*, and a
 search follows a transfer from either account without a join
 ([CREATE ADJACENCY INDEX](../sql/statements/create-adjacency-index.md)).
 
+An index of a graph is built from its table's rows on several threads,
+the database's workers, as any index is, and is the same on any number
+of threads. EXECUTOR.DEGREE, as the session sets it, bounds the threads
+([CREATE REACHABILITY INDEX](../sql/statements/create-reachability-index.md)).
+
+```sql
+COMMIT;
+SET EXECUTOR.DEGREE = 2;
+CREATE REACHABILITY INDEX ON GRAPH BANK EDGE TABLE TRANSFER;
+SET EXECUTOR.DEGREE TO DEFAULT;
+DROP INDEX BANK_TRANSFER_REACHABILITY;
+```
+
+```
+OK
+OK
+OK
+OK
+OK
+```
+
 ## Patterns
 
 A pattern names accounts in parentheses and transfers in brackets

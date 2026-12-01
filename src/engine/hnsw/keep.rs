@@ -9,7 +9,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, RwLockReadGuard};
 
 use super::chain::{Reader as ChainReader, Tail, Writer as ChainWriter, free_pages};
-use super::graph::{Graph, Store};
+use super::graph::{Graph, NONE};
 use super::log::{MEMORY_STEP, grow};
 use super::random::{Rng, vector_hash};
 use super::view::{TRIES, contended};
@@ -23,7 +23,7 @@ use crate::sync::{lock, read, write};
 const DEAD_SHARE: usize = 5;
 /// Whether `graph`'s tombstones exceed R10.10's 20% of its nodes.
 fn tombstones_due(graph: &Graph) -> bool {
-    graph.dead > 0 && graph.dead.saturating_mul(DEAD_SHARE) > graph.len()
+    graph.dead() > 0 && graph.dead().saturating_mul(DEAD_SHARE) > graph.len()
 }
 
 /// \[DESIGN\] The fewest log records past which maintenance writes a new
@@ -46,6 +46,10 @@ impl Hnsw {
     pub fn save(&self) -> Result<()> {
         let inner = &*self.inner;
         let (graph, codec) = self.codec_bytes()?;
+        // No node is appended as the image is written, so each whose record
+        // the old log held is in it. Lists may change beside it, and each
+        // is read as some writer left it.
+        let _appends = graph.hashes();
         let mut log = lock(&inner.log)?;
         let mut image_head = lock(&inner.image)?;
         let old = [
@@ -130,6 +134,11 @@ impl Hnsw {
         t.rerank.store(config.rerank, Relaxed);
     }
 
+    /// Whether it has a quantizer, which a load trains first.
+    pub fn has_quantizer(&self) -> bool {
+        self.inner.quantizer.is_some()
+    }
+
     /// Adds every entry of `entries` to the index, empty, which nothing
     /// else reads or writes meanwhile. It trains its quantizer first if
     /// there are enough entries, and then writes its image.
@@ -151,7 +160,7 @@ impl Hnsw {
         }
         // Built apart, with no lock held as the metric and codec run
         // (R-ERR-4), then put in place of the empty graph.
-        let mut graph = Graph::new(inner.dims, (inner.m, inner.m.saturating_mul(2)), Store::Full(Vec::new()));
+        let mut graph = Graph::new(inner.dims, (inner.m, inner.m.saturating_mul(2)), None);
         if rows.len() >= inner.train_rows {
             self.train(&mut graph, &flat)?;
         }
@@ -166,7 +175,8 @@ impl Hnsw {
                 return Err(SqlError::new(Code::Api, "[DESIGN] an HNSW index was written to during its load"));
             }
             graph.epoch = now.epoch.wrapping_add(1);
-            graph.changes = now.changes.wrapping_add(1);
+            graph.set_changes(now.changes().wrapping_add(1));
+            now.nodes().retire();
             *now = graph;
             settle(&mut *lock(&inner.memory)?, &now);
         }
@@ -179,14 +189,17 @@ impl Hnsw {
     fn train(&self, graph: &mut Graph, flat: &[f32]) -> Result<()> {
         let inner = &*self.inner;
         let Some(quantizer) = inner.quantizer.as_ref() else { return Ok(()) };
-        let codec = quantizer.train(&sample(flat, inner.dims, inner.seed), inner.dims, inner.seed)?;
-        let Store::Full(floats) = &graph.store else { return Ok(()) };
-        let bytes = codec.code_bytes();
-        let mut encoded = vec![0_u8; floats.len().checked_div(inner.dims).unwrap_or(0).saturating_mul(bytes)];
-        for (vector, code) in floats.chunks_exact(inner.dims).zip(encoded.chunks_exact_mut(bytes.max(1))) {
-            codec.encode(vector, code);
+        if graph.codec().is_some() {
+            return Ok(());
         }
-        graph.recode(Store::Coded { codec, codes: encoded });
+        let codec = quantizer.train(&sample(flat, inner.dims, inner.seed), inner.dims, inner.seed)?;
+        let bytes = codec.code_bytes();
+        let mut encoded = vec![0_u8; graph.len().saturating_mul(bytes)];
+        let mut buf = vec![0.0_f32; inner.dims];
+        for (id, code) in (0..u32::try_from(graph.len()).unwrap_or(NONE)).zip(encoded.chunks_exact_mut(bytes.max(1))) {
+            codec.encode(graph.vector(id, &mut buf), code);
+        }
+        graph.recode(codec, &encoded);
         Ok(())
     }
 
@@ -198,7 +211,7 @@ impl Hnsw {
         let records = lock(&inner.log).map_or(0, |log| log.1);
         let nodes = u64::try_from(graph.len()).unwrap_or(u64::MAX);
         let dead = tombstones_due(&graph);
-        let untrained = inner.quantizer.is_some() && graph.code_bytes().is_none() && graph.live >= inner.train_rows;
+        let untrained = inner.quantizer.is_some() && graph.code_bytes().is_none() && graph.live() >= inner.train_rows;
         dead || untrained || records > LOG_LEAST.max(nodes.checked_div(LOG_SHARE).unwrap_or(0))
     }
 
@@ -216,7 +229,7 @@ impl Hnsw {
         let _fenced = if inner.lost.load(Relaxed) >= fence::MOST_LOST { Some(inner.fence.raise()?) } else { None };
         if let Some((mut copy, changes, held)) = self.copied()? {
             let mut changed = false;
-            if inner.quantizer.is_some() && copy.code_bytes().is_none() && copy.live >= inner.train_rows {
+            if inner.quantizer.is_some() && copy.code_bytes().is_none() && copy.live() >= inner.train_rows {
                 let flat = live_vectors(&copy);
                 self.train(&mut copy, &flat)?;
                 changed = true;
@@ -250,15 +263,17 @@ impl Hnsw {
     fn copied(&self) -> Result<Option<(Graph, u64, Reservation)>> {
         let inner = &*self.inner;
         let graph = read(&inner.graph)?;
-        let untrained = inner.quantizer.is_some() && graph.code_bytes().is_none() && graph.live >= inner.train_rows;
+        let untrained = inner.quantizer.is_some() && graph.code_bytes().is_none() && graph.live() >= inner.train_rows;
         let dead = tombstones_due(&graph);
         if !(untrained || dead) {
             return Ok(None);
         }
         let used = lock(&inner.memory)?.1;
         let held = inner.budget.reserve(used, "an HNSW index's maintenance copy")?;
+        // Taken before the copy, so a change made beside it moves the count
+        // on past this one and the copy is let go (RULES.md D1567).
+        let changes = graph.changes();
         let copy = graph.clone();
-        let changes = graph.changes;
         Ok(Some((copy, changes, held)))
     }
 
@@ -269,12 +284,13 @@ impl Hnsw {
     fn swap(&self, built: Graph, changes: u64) -> Result<bool> {
         let inner = &*self.inner;
         let mut graph = write(&inner.graph)?;
-        if graph.changes != changes || !inner.fence.idle()? {
+        if graph.changes() != changes || !inner.fence.idle()? {
             return Ok(false);
         }
         let mut built = built;
         built.epoch = graph.epoch.wrapping_add(1);
-        built.changes = changes.wrapping_add(1);
+        built.set_changes(changes.wrapping_add(1));
+        graph.nodes().retire();
         *graph = built;
         inner.scratch.clear();
         settle(&mut *lock(&inner.memory)?, &graph);
@@ -301,7 +317,7 @@ impl Hnsw {
 /// Counts what `graph` holds now as the reservation's use, giving back
 /// what it no longer needs past a step.
 fn settle(memory: &mut (Reservation, usize), graph: &Graph) {
-    let used: usize = (0..graph.len()).map(|at| graph.node_bytes(graph.levels.get(at).copied().unwrap_or(0))).sum();
+    let used: usize = graph.levels().into_iter().map(|level| graph.node_bytes(level)).sum();
     memory.1 = used;
     let enough = used.saturating_add(MEMORY_STEP);
     if memory.0.bytes() > enough {

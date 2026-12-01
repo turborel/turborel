@@ -13,24 +13,19 @@ use super::document::Document;
 use super::keys::{DOCUMENT, POSTING, count_key, count_value, doc, document_key, hashed_key, posting_key, versions_value};
 use super::terms::{TERM_BYTES, Term};
 use crate::error::Result;
-use crate::index::Key;
-use crate::spill::{Area, Records, WorkAreas, sorted_records};
+use crate::index::{Key, LoadKind, Prepared, PreparedLoad, SortedLoad};
+use crate::spill::row_bytes;
+use crate::spill::{Area, Records, WorkAreas};
 use crate::storage::RowId;
 
-/// The keys of one entry, its document's, its hash's and its postings'.
-/// None of a null document.
-fn keys_of(entry: Result<(Key, RowId)>, index: &JsonIndex) -> Vec<Result<Vec<u8>>> {
-    let read = entry.and_then(|(key, row)| Ok(Document::read(&key, index.shape)?.map(|d| (row, d))));
-    match read {
-        Ok(Some((row, document))) => {
-            let at = doc(&document.hash, row);
-            let mut keys = vec![Ok(document_key(row, &document.hash)), Ok(hashed_key(&document.hash, row))];
-            keys.extend(document.terms.iter().map(|term| Ok(posting_key(term, &at))));
-            keys
-        }
-        Ok(None) => Vec::new(),
-        Err(e) => vec![Err(e)],
-    }
+/// The keys of one entry, its document's, its hash's and its postings',
+/// pushed onto `out`. None of a null document.
+fn keys_of((key, row): (&Key, RowId), index: &JsonIndex, out: &mut Vec<Vec<u8>>) -> Result<()> {
+    let Some(document) = Document::read(key, index.shape)? else { return Ok(()) };
+    let at = doc(&document.hash, row);
+    out.extend([document_key(row, &document.hash), hashed_key(&document.hash, row)]);
+    out.extend(document.terms.iter().map(|term| posting_key(term, &at)));
+    Ok(())
 }
 
 /// The term a posting's key is of, if it is one.
@@ -80,20 +75,28 @@ impl Iterator for Entries {
     }
 }
 
-impl JsonIndex {
-    /// `load`. It sorts every entry's keys, then loads the tree of them.
-    ///
-    /// # Errors
-    ///
-    /// As reading the entries and their documents; the spill area's; the
-    /// tree's.
-    pub(super) fn load_whole(
-        &self,
-        entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>,
-        (areas, area): (&WorkAreas, Area),
-    ) -> Result<()> {
-        let mut keys = entries.flat_map(|entry| keys_of(entry, self));
-        let sorted = sorted_records(areas, area, &mut keys)?;
+/// \[DESIGN\] (RULES.md D1521) Its whole load cut at its sort.
+impl SortedLoad for JsonIndex {
+    fn records(&self, entry: (&Key, RowId), _work: (&WorkAreas, Area), out: &mut Vec<Vec<u8>>) -> Result<()> {
+        keys_of(entry, self, out)
+    }
+
+    /// The tree is loaded of the sorted keys.
+    fn load_sorted(&self, sorted: Records, _kind: LoadKind, _work: (&WorkAreas, Area)) -> Result<()> {
         self.tree.load(&mut Entries { keys: sorted.peekable(), term: None, pending: None })
+    }
+}
+
+/// \[DESIGN\] (RULES.md D1528) Its add beside writers split in two. Its
+/// document is read into its terms ahead, and posted in turn.
+impl PreparedLoad for JsonIndex {
+    fn prepare(&self, (key, row): (Key, RowId)) -> Result<Prepared> {
+        let bytes = row_bytes(&key.0);
+        Ok(Prepared::new((Document::read(&key, self.shape)?, row), bytes))
+    }
+
+    fn add_prepared(&self, prepared: Prepared) -> Result<()> {
+        let (document, row) = prepared.work::<(Option<Document>, RowId)>()?;
+        self.add_read(document, row)
     }
 }

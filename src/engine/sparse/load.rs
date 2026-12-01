@@ -189,11 +189,26 @@ impl SparseTree {
             Ok((vector, row)) => records_of(&vector, row).into_iter().map(Ok).collect::<Vec<_>>(),
             Err(error) => vec![Err(error)],
         });
-        let sorted = sorted_records(areas, area, &mut records)?.peekable();
+        self.load_sorted(sorted_records(areas, area, &mut records)?)
+    }
+
+    /// \[DESIGN\] (RULES.md D1521) Pushes onto `out` the records of `row`'s
+    /// `vector`, as `load` sorts them, made by any thread.
+    pub fn records(vector: &SparseVector, row: RowId, out: &mut Vec<Vec<u8>>) {
+        out.extend(records_of(vector, row));
+    }
+
+    /// \[DESIGN\] (RULES.md D1521) As `load`, of the records of every entry
+    /// sorted bytewise, `sorted`.
+    ///
+    /// # Errors
+    ///
+    /// As `load`.
+    pub fn load_sorted(&self, sorted: Records) -> Result<()> {
         let layout = self.layout();
         let mut loader = Loader {
             index: self,
-            sorted,
+            sorted: sorted.peekable(),
             quantization: layout.quantization,
             block: layout.block,
             ready: VecDeque::new(),

@@ -17,7 +17,7 @@
 use std::sync::Arc;
 
 use super::chain::{Reader, Writer, corrupt, put_floats, put_varint};
-use super::graph::{Graph, NONE, Store, slot};
+use super::graph::{Graph, NONE, slot};
 use super::measure::Quantizer;
 use super::random::MAX_LEVEL;
 use crate::error::Result;
@@ -30,47 +30,54 @@ use crate::error::Result;
 /// The buffer pool's.
 pub fn write(graph: &Graph, bytes: &[u8], w: &mut Writer<'_>) -> Result<()> {
     let mut out = Vec::new();
-    match &graph.store {
-        Store::Full(_) => out.push(0),
-        Store::Coded { .. } => {
-            out.push(1);
-            put_varint(&mut out, u64::try_from(bytes.len()).unwrap_or(u64::MAX));
-            out.extend_from_slice(bytes);
-        }
+    if graph.codec().is_some() {
+        out.push(1);
+        put_varint(&mut out, u64::try_from(bytes.len()).unwrap_or(u64::MAX));
+        out.extend_from_slice(bytes);
+    } else {
+        out.push(0);
     }
-    put_varint(&mut out, u64::try_from(graph.len()).unwrap_or(u64::MAX));
-    put_varint(&mut out, if graph.entry == NONE { 0 } else { u64::from(graph.entry).saturating_add(1) });
-    out.push(graph.top);
+    // The count is read once, so the nodes written are those it counts
+    // though a list beside it names one appended since.
+    let n = graph.len();
+    let entry = graph.entry();
+    put_varint(&mut out, u64::try_from(n).unwrap_or(u64::MAX));
+    put_varint(&mut out, if entry == NONE { 0 } else { u64::from(entry).saturating_add(1) });
+    out.push(graph.top());
     w.put(&out)?;
     let mut buf = vec![0.0_f32; graph.dims];
-    for id in 0..u32::try_from(graph.len()).unwrap_or(NONE) {
+    let mut list = Vec::new();
+    for id in 0..u32::try_from(n).unwrap_or(NONE) {
         out.clear();
-        node(graph, id, (&mut out, &mut buf));
+        node(graph, (id, n), (&mut out, &mut buf), &mut list);
         w.put(&out)?;
     }
     Ok(())
 }
 
-/// Node `id`'s part of the image, appended to `out`.
-fn node(graph: &Graph, id: u32, (out, buf): (&mut Vec<u8>, &mut [f32])) {
-    let at = slot(id);
-    put_varint(out, graph.rows.get(at).copied().unwrap_or(0));
-    put_varint(out, u64::from(graph.counts.get(at).copied().unwrap_or(0)));
-    let level = graph.levels.get(at).copied().unwrap_or(0);
+/// Node `id`'s part of the image, of `n` nodes, appended to `out`. A list
+/// is read into `list` once, so its length and ids agree though a writer
+/// changes it beside, and an id of a node past the `n` written is left out.
+fn node(graph: &Graph, (id, n): (u32, usize), (out, buf): (&mut Vec<u8>, &mut [f32]), list: &mut Vec<u32>) {
+    put_varint(out, graph.row(id));
+    put_varint(out, u64::from(graph.count_of(id)));
+    let level = graph.level(id).unwrap_or(0);
     out.push(level);
-    out.extend_from_slice(&graph.hashes.get(at).copied().unwrap_or(0).to_le_bytes());
+    out.extend_from_slice(&graph.hash(id).to_le_bytes());
     match graph.code(id) {
-        Some(code) => out.extend_from_slice(code),
+        Some(code) => out.extend_from_slice(&code),
         None => put_floats(out, graph.vector(id, buf)),
     }
     for l in 0..=level {
-        let list = graph.links(id, l);
+        list.clear();
+        list.extend(graph.links(id, l).filter(|e| slot(*e) < n));
         put_varint(out, u64::try_from(list.len()).unwrap_or(0));
-        put_varint(out, graph.kept(id, l).map_or(0, |k| u64::try_from(k).unwrap_or(0).saturating_add(1)));
+        let kept = graph.kept(id, l).map(|k| k.min(list.len()));
+        put_varint(out, kept.map_or(0, |k| u64::try_from(k).unwrap_or(0).saturating_add(1)));
         let mut before = 0_u32;
-        for &n in list {
-            put_varint(out, step(before, n));
-            before = n;
+        for &e in list.iter() {
+            put_varint(out, step(before, e));
+            before = e;
         }
     }
 }
@@ -107,41 +114,43 @@ pub struct Shape<'a> {
 ///
 /// The buffer pool's, SQLCODE -916 for a malformed image, and `reserve`'s.
 pub fn read(r: &mut Reader<'_>, shape: &Shape<'_>, reserve: &mut dyn FnMut(usize) -> Result<()>) -> Result<Graph> {
-    let store = match (r.u8()?, shape.quantizer) {
-        (0, _) => Store::Full(Vec::new()),
+    let codec = match (r.u8()?, shape.quantizer) {
+        (0, _) => None,
         (1, Some(quantizer)) => {
             let mut bytes = vec![0_u8; usize::try_from(r.varint()?).map_err(|_| corrupt("a codec is too long"))?];
             r.bytes(&mut bytes)?;
-            Store::Coded { codec: quantizer.read(&bytes, shape.dims)?, codes: Vec::new() }
+            Some(quantizer.read(&bytes, shape.dims)?)
         }
         (_, _) => return Err(corrupt("its codec is unknown or its quantizer is missing")),
     };
-    let mut graph = Graph::new(shape.dims, shape.m, store);
+    let mut graph = Graph::new(shape.dims, shape.m, codec);
     let n = u32::try_from(r.varint()?).ok().filter(|n| *n < NONE).ok_or_else(|| corrupt("it holds too many nodes"))?;
     let entry = r.varint()?;
-    graph.top = r.u8()?;
+    let top = r.u8()?;
     let mut floats = vec![0.0_f32; shape.dims];
     let mut code = graph.code_bytes().map(|b| vec![0_u8; b]).unwrap_or_default();
     let mut list = Vec::new();
     for _ in 0..n {
-        read_node(r, &mut graph, (&mut floats, &mut code), (&mut list, n))?;
-        reserve(graph.node_bytes(graph.levels.last().copied().unwrap_or(0)))?;
+        let level = read_node(r, &mut graph, (&mut floats, &mut code), (&mut list, n))?;
+        reserve(graph.node_bytes(level))?;
     }
-    graph.entry = if entry == 0 { NONE } else { u32::try_from(entry.saturating_sub(1)).unwrap_or(NONE) };
-    if (graph.entry == NONE) != (n == 0) || (graph.entry != NONE && graph.entry >= n) || graph.top > MAX_LEVEL {
+    let entry = if entry == 0 { NONE } else { u32::try_from(entry.saturating_sub(1)).unwrap_or(NONE) };
+    if (entry == NONE) != (n == 0) || (entry != NONE && entry >= n) || top > MAX_LEVEL {
         return Err(corrupt("its entry or top layer is out of range"));
     }
+    graph.set_entry(entry, top);
     graph.recount();
     Ok(graph)
 }
 
-/// Reads one node into `graph`, of `n`, its lists read into `list`.
+/// Reads one node into `graph`, of `n`, its lists read into `list`. Gives
+/// its top layer.
 fn read_node(
     r: &mut Reader<'_>,
     graph: &mut Graph,
     (floats, code): (&mut [f32], &mut [u8]),
     (list, n): (&mut Vec<u32>, u32),
-) -> Result<()> {
+) -> Result<u8> {
     let row = r.varint()?;
     let count = u32::try_from(r.varint()?).map_err(|_| corrupt("a count is too large"))?;
     let level = r.u8()?;
@@ -170,5 +179,5 @@ fn read_node(
         }
         graph.set_links_kept(id, l, list, kept);
     }
-    Ok(())
+    Ok(level)
 }

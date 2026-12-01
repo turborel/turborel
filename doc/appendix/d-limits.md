@@ -14,6 +14,8 @@ SQLSTATE 0A000, unless its row below names another condition.
 | Levels of a partitioning tree below its root *(extension)* | 16 |
 | Partitions of a tree with a global index, by their ids *(extension)* | 16,777,216 |
 | Rows of a partition with a global index, by their ids *(extension)* | 1,099,511,627,776 |
+| Rows of a table with a full-text index, by their ids *(extension)* | 281,474,976,710,656, ids from 0 to 2 to the power of 48 less 1 |
+| Documents of one row in a full-text index at once, of its versions kept for older snapshots *(extension)* | 65,536; 65,535 of the last row id |
 | CHARACTER and CHARACTER VARYING | 32,767 characters |
 | BINARY and BINARY VARYING | 32,767 octets |
 | CHARACTER LARGE OBJECT and BINARY LARGE OBJECT | 4G, 4,294,967,296 characters or octets |

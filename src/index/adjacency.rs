@@ -40,7 +40,7 @@ pub use options::{
 use super::counted::Files;
 use super::stats::KeyCounts;
 use super::tree_cut;
-use super::{Entries, Index, IndexMethod, IndexSizes, Key, KeyOrder, Probe, RowIds};
+use super::{Entries, Index, IndexMethod, IndexSizes, Key, KeyOrder, LoadKind, Probe, RowIds, SortedLoad, load_by_one, whole_only};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::io::Durability;
@@ -258,8 +258,15 @@ impl Index for AdjacencyIndex {
         self.add(&key, row)?;
         Ok(false)
     }
+    /// Built whole, of its records sorted in a spill area of `work`
+    /// (`adjacency/load.rs`).
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, work: (&WorkAreas, Area)) -> Result<()> {
-        self.load_whole(entries, work)
+        load_by_one(self, entries, (LoadKind::Whole, work))
+    }
+    /// Of a whole load only, as its tree is loaded in order only while it
+    /// is empty (`BLinkTree::load`).
+    fn sorted_load(&self, kind: LoadKind) -> Option<&dyn SortedLoad> {
+        whole_only(kind, self)
     }
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         self.take_back(key, row)
@@ -292,6 +299,11 @@ impl Index for AdjacencyIndex {
     /// A descent, its levels the tree's.
     fn probe_pages(&self, _probe: &Probe) -> Option<f64> {
         self.tree.height().ok().map(f64::from)
+    }
+    // Every record of its tree.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(self: Arc<Self>) -> Result<super::Contents> {
+        super::contents::of_tree(&self.tree)
     }
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         read::search(&self, probe)

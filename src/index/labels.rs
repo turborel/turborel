@@ -285,6 +285,11 @@ impl Index for LabelsIndex {
     }
     /// Every entry, in the order of the rows, of `Probe::All`. No other
     /// probe is asked of it, and any other finds nothing.
+    // Every record of its tree.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(self: Arc<Self>) -> Result<super::Contents> {
+        super::contents::of_tree(&self.tree)
+    }
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         if !matches!(probe, Probe::All) {
             return Box::new(std::iter::empty());

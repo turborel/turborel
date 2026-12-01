@@ -17,6 +17,7 @@
 mod archive;
 mod assemble;
 pub mod chain;
+mod choose;
 mod copies;
 mod history;
 mod kept;
@@ -28,11 +29,12 @@ mod statements;
 mod take;
 mod verify;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub(super) use self::archive::archived;
+pub use self::choose::Chosen;
 pub use self::copies::{CopyEntry, CopyOptions, CopyReport};
 pub(crate) use self::history::history_entries;
 pub use self::points::Rescanned;
@@ -77,6 +79,9 @@ pub(crate) struct Backups {
     rounds: round::Rounds,
     /// Ids given, so two backups begun in one microsecond differ.
     taken: AtomicU64,
+    /// The names of restore points being made, so two made at once never
+    /// take one name (RULES.md D1595).
+    naming: Mutex<BTreeSet<String>>,
     /// The files the database was opened from, while it is open, whose
     /// copies INFORMATION_SCHEMA.DATABASE_COPIES shows (RULES.md D1543).
     files: Mutex<std::sync::Weak<super::files::DatabaseFiles>>,

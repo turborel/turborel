@@ -262,9 +262,14 @@ pub(super) async fn serve<S: AsyncRead + AsyncWrite + Send + 'static>(stream: S,
 // Unit tests of a part's timing (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
 
-    use super::Timing;
+    use turborel::error::{Code, SqlError};
+    use turborel::parts::PartLink;
+
+    use super::super::net::write_frame;
+    use super::{Serving, Timing, Wire};
 
     /// Verifies: [EXTENSION] RULES.md D1512, D1515. A member waits a
     /// heartbeat and a tick to have applied through a part's position, and
@@ -279,5 +284,56 @@ mod tests {
         assert_eq!((of.beat, of.catch_up, of.lost()), (ms(100), ms(150), ms(500)));
         assert_eq!(Timing::ticking(ms(50), (4, 10)).catch_up, ms(250), "the heartbeat counts");
         assert_eq!(Timing::ticking(ms(20), (2, 10)).catch_up, ms(60), "the tick counts");
+    }
+
+    /// The time `wire` takes to be given up, and how, reading until it is.
+    /// A frame heard comes back as its own end, and None if it goes on.
+    fn given_up(wire: &Wire) -> (Duration, Option<Result<Vec<u8>, SqlError>>) {
+        let began = Instant::now();
+        loop {
+            match wire.recv(Duration::from_millis(10)) {
+                Ok(None) => {}
+                Ok(Some(heard)) => return (began.elapsed(), Some(Ok(heard))),
+                Err(e) => return (began.elapsed(), Some(Err(e))),
+            }
+            if began.elapsed() > Duration::from_secs(5) {
+                return (began.elapsed(), None);
+            }
+        }
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D1515, D1519. A part's link whose
+    /// other side stops sending while its connection stays open, as a
+    /// half open connection or a stalled member does, is given up as lost
+    /// a view timeout after the last frame heard, with SQLCODE -919. A side
+    /// that sends only its heartbeats is kept a view timeout and more.
+    #[test]
+    fn a_link_silent_but_open_is_lost_after_a_view_timeout() {
+        let runtime = crate::runtime::runtime(Some(1)).unwrap();
+        let timing = Timing::ticking(Duration::from_millis(20), (2, 10));
+        let lost = timing.lost();
+        let (silent_end, held_open) = tokio::io::duplex(1_usize << 16);
+        let silent = Wire::over(silent_end, (runtime.handle(), timing), Arc::new(Serving::default()));
+        let (took, ended) = given_up(&silent);
+        let why = ended.unwrap().unwrap_err();
+        assert_eq!(why.code, Code::Connection, "{why:?}");
+        assert!(why.msg.contains("nothing heard"), "{why:?}");
+        assert!(took >= lost.saturating_sub(Duration::from_millis(20)) && took < lost.saturating_mul(4), "given up after {took:?}");
+        drop(held_open);
+        let (beaten_end, mut beating_end) = tokio::io::duplex(1_usize << 16);
+        let beaten = Wire::over(beaten_end, (runtime.handle(), timing), Arc::new(Serving::default()));
+        let beating = runtime.spawn(async move {
+            for _ in 0_u32..15 {
+                tokio::time::sleep(timing.beat).await;
+                if write_frame(&mut beating_end, &[]).await.is_err() {
+                    return None;
+                }
+            }
+            Some(beating_end)
+        });
+        let (kept, then) = given_up(&beaten);
+        assert!(kept >= lost.saturating_mul(2), "heartbeats keep it, given up after {kept:?}: {then:?}");
+        let held = runtime.block_on(beating).unwrap();
+        assert!(held.is_some(), "the beating side wrote every heartbeat");
     }
 }

@@ -5,6 +5,9 @@
 //! the metric and codec run (R-ERR-4). Then, holding the index, the new
 //! state is put in place if no change came meanwhile, and the meta page is
 //! written to name it. A bulk load trains at once on the entries given.
+//! Its k-means and the choice of each entry's list measure their distances
+//! on the threads a `Spread` gives (RULES.md D1569), and the lists are
+//! written on the calling thread in the order the entries came.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
@@ -18,7 +21,8 @@ use super::{
 };
 use crate::disk::pager::PageId;
 use crate::engine::hnsw::random::{Rng, vector_hash};
-use crate::engine::hnsw::{Codec, NO_PAGE, SAMPLE_MOST, grow, sample};
+use crate::engine::hnsw::{Codec, Metric, NO_PAGE, SAMPLE_MOST, grow, sample};
+use crate::engine::spread::{Alone, Spread};
 use crate::error::{Code, Result, SqlError};
 use crate::hash::xxhash::{Xxh3Map, Xxh3Set};
 use crate::memory::Reservation;
@@ -46,8 +50,8 @@ struct Carry {
 enum Source<'a> {
     /// The live entries of an index's lists.
     Lists(&'a Shape),
-    /// Vectors, `dims` each, and their rows.
-    Flat(&'a [f32], &'a [u64]),
+    /// Vectors, `dims` each, their rows and the list of each.
+    Flat(&'a [f32], &'a [u64], &'a [usize]),
 }
 
 impl Inner {
@@ -97,9 +101,10 @@ impl Ivf {
             (Arc::clone(&state.shape), state.changes, (state.live, state.trained_on))
         };
         let (flat, target, codec, held) = self.sampled(&old, counts)?;
-        let dims = inner.dims;
+        let (dims, flat) = (inner.dims, Arc::new(flat));
         let lists = target.min(flat.len().checked_div(dims.saturating_mul(TRAIN_PER_LIST)).unwrap_or(0)).max(1);
-        let centroids = if lists > 1 { kmeans::train(&inner.metric, &flat, (dims, lists), inner.seed) } else { Vec::new() };
+        // Maintenance runs as a job of its own, on its one thread.
+        let centroids = if lists > 1 { kmeans::train(&inner.metric, &flat, (dims, lists), inner.seed, &Alone)? } else { Vec::new() };
         let codec = match (codec, inner.quantizer.as_ref().filter(|_| !flat.is_empty())) {
             (Some(codec), _) => Some(codec),
             (None, Some(quantizer)) => Some(quantizer.train(&flat, dims, inner.seed)?),
@@ -207,10 +212,10 @@ impl Ivf {
         let mut c = Carry { payload: Vec::new(), stored: Vec::new(), v: vec![0.0_f32; inner.dims], buf: Vec::new() };
         let mut page = Vec::new();
         match source {
-            Source::Flat(flat, rows) => {
-                for (vector, row) in flat.chunks_exact(inner.dims).zip(rows.iter()) {
+            Source::Flat(flat, rows, placed) => {
+                for ((vector, row), at) in flat.chunks_exact(inner.dims).zip(rows.iter()).zip(placed.iter()) {
                     state.shape.payload(vector, (&mut c.payload, &mut c.stored));
-                    self.add(state, (*row, 1, vector_hash(vector)), (&c.payload, &c.stored), &mut c.buf)?;
+                    self.add_to(state, (*row, 1, vector_hash(vector)), (&c.payload, &c.stored, *at), &mut c.buf)?;
                 }
             }
             Source::Lists(from) => {
@@ -244,18 +249,25 @@ impl Ivf {
         self.add(state, (row, count, hash), (&c.payload, &c.stored), &mut c.buf)
     }
 
-    /// Adds an entry, counted `count`, to the new `state`. An entry it
-    /// holds already is counted on, as a load of one pair twice needs.
-    fn add(
+    /// Adds an entry, counted `count`, to the new `state`, in the list of
+    /// the centroid nearest its stored vector.
+    fn add(&self, state: &mut State, entry: (u64, u32, u64), (payload, stored): (&[u8], &[f32]), buf: &mut Vec<u8>) -> Result<()> {
+        let at = state.shape.assign(&self.inner.metric, stored);
+        self.add_to(state, entry, (payload, stored, at), buf)
+    }
+
+    /// Adds an entry, counted `count`, to list `at` of the new `state`. An
+    /// entry it holds already is counted on, as a load of one pair twice
+    /// needs.
+    fn add_to(
         &self,
         state: &mut State,
         (row, count, hash): (u64, u32, u64),
-        (payload, stored): (&[u8], &[f32]),
+        (payload, stored, at): (&[u8], &[f32], usize),
         buf: &mut Vec<u8>,
     ) -> Result<()> {
         let inner = &*self.inner;
         let pages = (&*inner.pool, inner.file);
-        let at = state.shape.assign(&inner.metric, stored);
         if let Some(Found { page, slot, .. }) = state.find(pages, (row, hash, payload), at, buf)? {
             for _ in 0..count {
                 lists::count(pages.0, pages.1, (&state.shape.layout, page, slot), true)?;
@@ -298,12 +310,13 @@ impl Ivf {
 
     /// Adds every entry of `entries` to the empty index, which nothing else
     /// reads or writes meanwhile. It trains on them at once if they are
-    /// enough, else it stays one list.
+    /// enough, else it stays one list. Its distances are measured on
+    /// `spread`'s threads.
     ///
     /// # Errors
     ///
-    /// As `insert`, and `maintain`; the entries' own.
-    pub fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
+    /// As `insert`, `maintain` and `Spread::each`; the entries' own.
+    pub fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
         let inner = &*self.inner;
         let mut held = inner.budget.reserve(0, "an IVF index's load")?;
         let (mut flat, mut rows) = (Vec::new(), Vec::new());
@@ -318,14 +331,16 @@ impl Ivf {
         if rows.len() < MIN_LISTS.saturating_mul(TRAIN_PER_LIST) {
             return flat.chunks_exact(inner.dims).zip(rows).try_for_each(|(v, row)| self.insert(v, row));
         }
-        let picked = sample(&flat, inner.dims, inner.seed);
+        let picked = Arc::new(sample(&flat, inner.dims, inner.seed));
         let lists = target.min(rows.len().checked_div(TRAIN_PER_LIST).unwrap_or(1)).max(1);
-        let centroids = kmeans::train(&inner.metric, &picked, (inner.dims, lists), inner.seed);
+        let centroids = kmeans::train(&inner.metric, &picked, (inner.dims, lists), inner.seed, spread)?;
         let codec = inner.quantizer.as_ref().map(|q| q.train(&picked, inner.dims, inner.seed)).transpose()?;
         drop(picked);
+        let flat = Arc::new(flat);
+        let placed = placed(&inner.metric, (&centroids, codec.as_ref()), (&flat, inner.dims), spread)?;
         let changes = read(&inner.state)?.changes;
         // Built with no lock held (R-ERR-4), then put in place.
-        let mut built = self.rebuild((centroids, codec), &Source::Flat(&flat, &rows))?;
+        let mut built = self.rebuild((centroids, codec), &Source::Flat(&flat, &rows, &placed))?;
         built.target = target;
         let mut state = write(&inner.state)?;
         if state.changes != changes {
@@ -336,6 +351,33 @@ impl Ivf {
         }
         self.swap(&mut state, built)
     }
+}
+
+/// The list of each vector of `flat`, `dims` each, among `centroids`, as
+/// `Shape::payload` then `Shape::assign` choose it, coded by `codec` if
+/// given. The vectors are measured on `spread`'s threads.
+///
+/// # Errors
+///
+/// As `Spread::each`.
+fn placed(
+    metric: &Metric,
+    (centroids, codec): (&[f32], Option<&Arc<dyn Codec>>),
+    (flat, dims): (&Arc<Vec<f32>>, usize),
+    spread: &dyn Spread,
+) -> Result<Vec<usize>> {
+    let lists = centroids.len().checked_div(dims).unwrap_or(0);
+    let (m, c, codec) = (metric.clone(), centroids.to_vec(), codec.cloned());
+    kmeans::per_point(spread, (flat, dims), lists, move |v| match &codec {
+        None => kmeans::nearest(&m, &c, dims, v).0,
+        Some(codec) => {
+            let mut payload = vec![0_u8; codec.code_bytes()];
+            codec.encode(v, &mut payload);
+            let mut stored = vec![0.0_f32; v.len()];
+            codec.decode(&payload, &mut stored);
+            kmeans::nearest(&m, &c, dims, &stored).0
+        }
+    })
 }
 
 /// The vector an entry's stored bytes stand for in `state`, into `out`.

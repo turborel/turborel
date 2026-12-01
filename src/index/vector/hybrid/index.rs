@@ -257,6 +257,12 @@ impl Index for HybridIndex {
     /// them. A predicate of the text column, CONTAINS or TEXT_MATCHES,
     /// gives the text part's candidates (`HybridMethod::supports_predicate`),
     /// each row once, of the projected key.
+    // Both parts' contents.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(self: Arc<Self>) -> Result<crate::index::Contents> {
+        let text = Arc::clone(&self.text).contents()?;
+        Ok(text.and("vector", Arc::clone(&self.vector).contents()?))
+    }
     fn search(self: Arc<Self>, probe: &Probe, order: KeyOrder) -> Entries {
         let refused = || SqlError::new(Code::Unsupported, "[EXTENSION] the hybrid index method answers no such search");
         let rows = match probe {
