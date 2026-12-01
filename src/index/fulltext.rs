@@ -529,9 +529,12 @@ impl Index for FullTextIndex {
     /// searches them.
     fn ranges_at(self: Arc<Self>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
         self.cut_range(probe)?;
-        let parts = cut::spans(cuts)?
-            .into_iter()
-            .map(|span| -> Entries { span.map_or_else(|| Box::new(std::iter::empty()), |span| search::search_within(&self, probe, span)) });
+        let parts = cut::spans(cuts)?.into_iter().map(|span| -> Entries {
+            match span {
+                Some(span) => search::search_within(&self, probe, span),
+                None => Box::new(std::iter::empty()),
+            }
+        });
         Some(parts.collect())
     }
     /// The format, its tree's meta page, its language and stop words.

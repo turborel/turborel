@@ -23,14 +23,15 @@ fn keys_and_values_read_back() {
         assert_eq!(document_of(&document_key(d)).unwrap(), d);
         assert_eq!(number_doc(&number_value(d, length)).unwrap(), (d, length));
         assert_eq!(hashed_row(&hashed_key(d)).unwrap(), row);
-        assert_eq!(block_docno(&block_key(b"term", row), b"term").unwrap(), row);
+        let docno = super::super::numbers::numbered(row, u64::from(length));
+        assert_eq!(block_docno(&block_key(b"term", docno), b"term").unwrap(), docno);
         assert_eq!(count_of(&count_value(row)).unwrap(), row);
     }
-    let value = DocumentValue { count: 3, docno: u64::MAX, length: 129 };
+    let value = DocumentValue { count: 3, docno: DocNo::MAX, length: 129 };
     assert_eq!(DocumentValue::decode(&value.encode()).unwrap(), value);
     let stats = TermStatistics { documents: 9, most: 4 };
     assert_eq!(TermStatistics::decode(&stats.encode()).unwrap(), stats);
-    let counts = Counts { totals: Totals { documents: 2, length: 50 }, next: 3 };
+    let counts = Counts { totals: Totals { documents: 2, length: 50 } };
     assert_eq!(Counts::decode(&counts.encode()).unwrap(), counts);
 }
 
@@ -75,11 +76,13 @@ fn malformed_entries_are_refused() {
     let mut wide = Vec::new();
     put_varint(&mut wide, 1);
     put_varint(&mut wide, 1);
+    put_varint(&mut wide, 0);
     put_varint(&mut wide, u64::from(u32::MAX) + 1);
     refused(DocumentValue::decode(&wide));
     let mut wide_count = Vec::new();
     put_varint(&mut wide_count, u64::from(u32::MAX) + 1);
     put_varint(&mut wide_count, 1);
+    put_varint(&mut wide_count, 0);
     put_varint(&mut wide_count, 1);
     refused(DocumentValue::decode(&wide_count));
     let mut wide_length = doc(1, 1).row.to_be_bytes().to_vec();

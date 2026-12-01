@@ -1005,6 +1005,8 @@ as the core of its verification approach (§8).
 | D1566 | A b-tree filled beside writers has each worker load its own sorted run, nothing merged |
 | D1568 | A full-text index's adds beside writers are written a batch at a time in pieces on the fill's workers |
 | D1569 | A whole load that takes every entry before it writes any runs the pieces of its passes on the fill's workers, cut by its data alone |
+| D1577 | A full-text index numbers its documents by their rows |
+| D1578 | A full-text index's searches and its Rank read are cut into parts by row |
 
 ### The project
 
@@ -32485,58 +32487,75 @@ a b-tree built on four threads and on one.
 
 A full-text index's fill beside writers added each document as a writer
 adds one, on the one thread filling it, in the order one thread reads
-them (D1528). Each add took its document's number from the totals entry,
-then wrote its postings, statistics and stems one by one. Those writes
-were nearly all of a CREATE INDEX build once the reading was shared, so
-the build took about as long on four threads as on one.
+them (D1528). Each add numbered its document, then wrote its postings,
+statistics and stems one by one. Those writes were nearly all of a
+CREATE INDEX build once the reading was shared, so the build took about
+as long on four threads as on one.
 
 The workers still read each document into its places and stems as they
 read its part, and the thread filling the index still takes the
 documents made ready in the order one thread reads them. It now takes
 them a batch at a time, each document once with as many versions as the
-batch holds of it, and hands the batch to `PreparedLoad::add_all`. The
-batch is written to the tree the writers change in passes, each cut into
-pieces that the fill's workers run at once (`fill/pieces.rs`). A piece
-is run through the fill's own reference to the index. The parts read
-meanwhile wait at their window, so the threads busy stay about the
-degree. A load by one thread runs each piece in turn (`InTurn`).
+batch holds of it, sorted by row and document hash, and hands the batch
+to `PreparedLoad::add_all`. The batch is written to the tree the writers
+change in two passes, each cut into pieces that the fill's workers run
+at once (`fill/pieces.rs`). A piece is run through the fill's own
+reference to the index. The parts read meanwhile wait at their window,
+so the threads busy stay about the degree. A load by one thread runs
+each piece in turn (`InTurn`).
 
-The first pass looks for each document. The batch then takes as many
-numbers from the totals entry at once as it holds documents not there,
-and gives them out in order. The second pass counts each document under
-its row's stripe lock. One there, a writer's or one of an earlier batch,
-has the batch's versions added to its count. One a writer added since it
-was looked for does too, and its number goes unused, as a number is
-never given again. Any other has its entry written, and makes the
+The first pass is cut at rows' ends, so a row's documents of the batch
+are in one piece, in their hashes' order. It counts each document under
+its row's stripe lock and numbers it there by its row, as a writer
+numbers one (D1577). No number is taken from the totals entry, and none
+is given out ahead of the count. A document there, a writer's or one of
+an earlier batch, has the batch's versions added to its count and is
+written no more. Any other has its entry written, of its row and the
+least sequence the row's other documents leave free, and makes the
 records of its hashed and number entries and of its terms, as the whole
-load makes them (D1521). Each record goes to the piece of the third pass
-that its term's hash chooses, so all of a term's records of the batch go
-to one piece, in the order of their numbers.
+load makes them (D1521). Each record goes to the piece of the second
+pass that its term's hash chooses, so all of a term's records of the
+batch go to one piece.
 
-The third pass sorts each piece's records in memory and writes them. A
-term's postings are put in its blocks in the order of their numbers under
-its stripe lock, as a writer puts its own, so a writer's postings and the
-build's meet in any order. A term's statistics and its stem counts take
-one change of their entry for each run of records of them, and the counts
-add to a writer's. The batches end one after another, so a term's
-postings are put in the order of their numbers across them too. No record
+A writer and the build that meet on one document, one row and one
+document hash, give it one number, and it ends as one document. Whichever
+of them takes the row's stripe lock first finds no entry, numbers the
+document and writes its entry. The other finds that entry under the same
+lock, adds its versions to the count and writes nothing else. So the
+document has one entry, one number entry, one hashed entry and one
+posting of each of its terms, each term's statistics and stem count it
+once, and the totals count it once, with its count the versions both
+added. Neither adds a term's count for a document the other wrote. The
+number does not depend on which came first, as it is of the row, and of
+the sequence the row's other documents leave free under that lock.
+
+The second pass sorts each piece's records in memory and writes them. A
+term's postings are put in its blocks in the order of their numbers,
+which is row order, under its stripe lock, as a writer puts its own, so
+a writer's postings and the build's meet in any order. A term's
+statistics and its stem counts take one change of their entry for each
+run of records of them, and the counts add to a writer's. No record
 depends on which thread runs which piece or on how many pieces there
-are, and with no writer every document is numbered in the order it is
-read, so the tree's records are those of a fill on one thread, byte for
-byte. They are also those of the documents added one by one in that
+are, and every document is numbered by its row, so with no writer the
+tree's records are those of a fill on one thread, byte for byte, a
+row's pending versions first as the fill reads them, whatever the
+morsels' order, and of a global index's partitions read one after
+another. They are also those of the documents added one by one in that
 order. A batch is held in memory, its text a sixty-fourth of the index's
 work area, so it needs no spill area.
 
 A document is counted before its terms are written. A writer taking back
 its last count meanwhile would take back terms that are not there yet,
-and the build would then write them for a document gone. So a remove
-from the index waits for a fill beside writers to end
-(`FullTextIndex::building`). A remove holds no lock the fill waits for,
-so neither waits on the other in a cycle. Adds go on beside the fill.
+and its row's sequence would be free for another document while the
+build writes postings under it. So a remove from the index waits for a
+fill beside writers to end (`FullTextIndex::building`). A remove holds
+no lock the fill waits for, so neither waits on the other in a cycle.
+Adds go on beside the fill.
 
-The whole load in recovery is not changed. It merges the first sort's
-runs, numbers the documents, sorts its records again by key and loads
-the empty tree bottom up in order, each on one thread.
+The whole load in recovery merges the first sort's runs, numbers each
+row's documents by its row in their hashes' order from sequence 0, as
+writers adding them in that order number them, sorts its records again
+by key and loads the empty tree bottom up in order, each on one thread.
 
 #### D1569. A whole load that takes every entry before it writes any runs the pieces of its passes on the fill's workers, cut by its data alone
 
@@ -32564,6 +32583,76 @@ A load cuts its pieces by its data alone, never by the threads, and
 `gather` gives their results in the order of their numbers. So a sum of
 floats is added in one order at any degree, and what is built of it is
 the same whatever the degree.
+
+#### D1577. A full-text index numbers its documents by their rows
+
+A full-text index numbered its documents from a counter in its totals
+entry, in the order it first counted them. Each member of a replica group
+counts them in the order its log replays and its aborted inserts left
+gaps, so one document had another number on each member, and a range of
+numbers meant other documents on each. A part of a search cut by numbers
+would not be the same rows everywhere (D1508).
+
+A document is now numbered by its row. Its number is its row id in the
+high 64 bits and its sequence in the low 64, sixteen bytes big-endian in
+a key (`fulltext/numbers.rs`). A row has more than one document only
+while versions of it holding other documents are kept for older
+snapshots. A document's sequence is the least that none of its row's
+other documents holds, chosen under the row's stripe lock as it is first
+counted, by a writer and by a fill beside writers alike (D1568). A whole
+load numbers each row's documents in their hashes' order from 0, as
+writers adding them in that order do. The totals entry holds the totals
+alone, and nothing numbers a document by a counter.
+
+The numbers sort as the rows do, so a term's postings, its blocks, a
+search's documents and Rank's equal ranks come in row order. Row ids are
+the log's, the same on every member. Every row id fits, so the index
+sets no limit on rows, and a row cannot run out of sequences, as it
+would need more documents at once than a tree holds entries. In a block
+a number follows the one before it as their rows' difference shifted
+left one bit, the low bit set if a sequence other than 0 follows, and
+then that sequence, variable-length integers each. A document of
+sequence 0, nearly every one, costs its block what its rows' difference
+costs. The index's format stays version 1 (VERSIONING.md), as no index
+of the old numbers was released.
+
+#### D1578. A full-text index's searches and its Rank read are cut into parts by row
+
+An index scan is a part of a parallel plan when its method cuts its
+probe (D297, D1508). A full-text index cut none, so a query through one
+read on one thread on one member.
+
+A cut is now a row id, eight bytes big-endian, and part n holds the
+documents of the rows above cut n-1 up to cut n, that row included. As
+documents are numbered by their rows (D1577), a part is the span of
+numbers from the first of its first row to the last of its last, and it
+holds the same documents on every member's copy of the index, whatever
+order the copy added them in and however its tree and blocks are
+shaped. Every document is a part's run of document entries. TEXT_MATCHES
+is its terms' cursors met within the span, each seeking past the blocks
+before it. CONTAINS is its plan's stream within the span. A search of
+the whole index is one part of every row (`fulltext/cut.rs`).
+
+The cuts are where the tree's inner nodes cut the entries the search
+reads most of. For every document they are the document entries'. For
+TEXT_MATCHES they are the blocks of its term of fewest documents, as
+every match is one of its postings, and a rare term whose blocks share a
+leaf is one part. For CONTAINS and for words all stop words they are the
+number entries', one for each document. EXPLAIN names the cut as by rows
+(`CUT_ORDERS`).
+
+Rank's nearest read is cut by row too (D1579). Each part ranks its rows
+best first by MaxScore within its span, of the statistics the statement
+read, the query's snapshot, so a document's rank is the same in any
+part and on any copy, and equal ranks are in row order. The parts merged
+by rank and row are the whole read's candidates in its order, bit for
+bit. The parts run on the threads of the statement's member. A read of
+Rank keeps its part home and is not sent to another member. A member's
+statistics are of its own replay point, and the statement's Rank calls
+read the same snapshot as its read, the totals and every term its
+pattern expands to in each language, by stem, wildcard and fuzzy lists.
+A fragment would have to carry that whole snapshot for the calls and the
+read to agree, and none does. Every other probe of the index spreads.
 
 ## 2. Project layout
 

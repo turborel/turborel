@@ -213,7 +213,7 @@ fn ranks(found: NeighbourEntries) -> Vec<(u64, RowId)> {
 fn rank_is_read_in_parts_by_row() {
     let index = inserted(documents());
     let against = inserted(documents().into_iter().rev().collect());
-    let budget = Arc::new(MemoryBudget::new(usize::MAX));
+    let budget = MemoryBudget::new(usize::MAX);
     for pattern in [r#""common""#, r#""rare" | "kind3""#, r#""kind5" & "words""#] {
         let statistics = Some(index.snapshot().unwrap());
         let query = ranking(pattern, statistics);
@@ -237,4 +237,27 @@ fn rank_is_read_in_parts_by_row() {
     let ascending = NearestQuery { descending: false, ..ranking(r#""common""#, None) };
     assert_eq!(index.nearest_cuts(&ascending, 6), None);
     assert!(Arc::clone(&index).nearest_part(&ascending, &budget, None, (&last, 0)).unwrap().is_none());
+}
+
+/// Verifies: [DESIGN] RULES.md D1578, D1577. A row of several documents,
+/// versions of it holding other texts, next to a cut is in one part
+/// whole, the cut at the row itself or at the row before, so no row is
+/// in two parts and every one of its documents is in its part.
+#[test]
+fn a_rows_documents_are_never_cut_apart() {
+    let mut entries = documents();
+    for text in ["common first version", "common second version", "common third version"] {
+        entries.push((doc(text), 1_500));
+    }
+    let index = dynamic(&inserted(entries));
+    for cut in [1_499_u64, 1_500] {
+        let cuts = [cut.to_be_bytes().to_vec()];
+        for probe in [Probe::All, matching("common"), containing(r#""common""#)] {
+            let parts: Vec<Vec<(RowId, String)>> = Arc::clone(&index).ranges_at(&probe, &cuts).unwrap().into_iter().map(sorted).collect();
+            let holding: Vec<usize> = parts.iter().map(|part| part.iter().filter(|(row, _)| *row == 1_500).count()).collect();
+            assert_eq!(holding.iter().sum::<usize>(), 4, "{probe:?} at {cut}: the row's four documents");
+            assert_eq!(holding.iter().filter(|n| **n > 0).count(), 1, "{probe:?} at {cut}: in one part");
+            assert_eq!(holding[usize::from(cut == 1_499)], 4, "{probe:?} at {cut}: in the part up to its cut");
+        }
+    }
 }
