@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use turborel::db::Database;
-use turborel::error::Code;
+use turborel::error::{Code, SqlError};
 use turborel_test_support::database::rows;
 
 use super::group::Group;
@@ -74,7 +74,8 @@ impl Writing {
     fn avoid(&self, me: Option<usize>) {
         *self.avoid.lock().unwrap() = me;
         let round = self.rounds.load(Ordering::SeqCst);
-        assert!(eventually(|| self.rounds.load(Ordering::SeqCst) > round + 1), "the writer goes round");
+        let went = eventually(|| self.rounds.load(Ordering::SeqCst) > round + 1);
+        assert!(went, "the writer goes round, avoiding {me:?}, from round {round} to {}", self.rounds.load(Ordering::SeqCst));
     }
 }
 
@@ -125,6 +126,16 @@ impl Reads {
     }
 }
 
+/// The sum `SUM` reads in `s`, or the whole error it fails with.
+fn summed(s: &turborel::db::Session) -> Result<Vec<String>, SqlError> {
+    let mut c = s.open_cursor(SUM)?;
+    let mut out = Vec::new();
+    while let Some(r) = c.fetch()? {
+        out.push(r.iter().map(ToString::to_string).collect::<Vec<_>>().join(","));
+    }
+    Ok(out)
+}
+
 /// A session of Y on `db` reading in parts spread over two members, if
 /// `db` takes one now. One being opened again refuses it.
 fn reading(db: &Database) -> Option<turborel::db::Session> {
@@ -148,19 +159,19 @@ fn summer(db: Database, writing: Arc<Writing>, read: Arc<Reads>) -> std::thread:
                 std::thread::sleep(Duration::from_millis(20));
                 continue;
             };
-            let got = rows(s, SUM);
+            let got = summed(s);
             drop(s.rollback());
             // A view changing may refuse a read, never give another sum. A
             // database opened again from another member's state refuses its
             // sessions begun before, so the reader connects again.
-            if let Err(code @ (Code::TransactionState | Code::Connection)) = got {
-                *read.refused.lock().unwrap() = Some(code);
-                if code == Code::Connection {
+            if let Err(e @ SqlError { code: Code::TransactionState | Code::Connection, .. }) = &got {
+                *read.refused.lock().unwrap() = Some(e.code);
+                if e.code == Code::Connection {
                     session = None;
                 }
                 continue;
             }
-            assert_eq!(got, Ok(vec![kept()]), "a spread read keeps the sum");
+            assert_eq!(got.map_err(|e| format!("{e:?}")), Ok(vec![kept()]), "a spread read keeps the sum");
             read.count.fetch_add(1, Ordering::SeqCst);
         }
     })
