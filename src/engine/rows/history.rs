@@ -14,7 +14,9 @@
 //! over the first in place, as no snapshot reads it, which is filed as a
 //! primary files a transaction's own version written over. A version made
 //! at a later timestamp is there already, and the change is not written
-//! again.
+//! again. Each change widens its row's zone as a write does, so a backup's
+//! zones hold what its rows hold and its scans pass by what its primary's
+//! pass by (`zones.rs`, RULES.md D31).
 //!
 //! The large objects a version replaced named are candidates the sweep at
 //! the replay's end frees once no version names them, filed as garbage of
@@ -23,6 +25,7 @@
 use std::sync::atomic::Ordering;
 
 use super::version::{Maker, Version};
+use super::zones::Replaced;
 use super::{RowTable, corrupt, key};
 use crate::error::Result;
 use crate::log::Lsn;
@@ -35,8 +38,8 @@ const TRIES: u8 = 2;
 
 impl RowTable {
     /// Makes row `id` hold `row`, or be absent, as a version committed at
-    /// `at`, keeping the version it replaces for the snapshots before. Ids
-    /// given from now on are past it.
+    /// `at`, keeping the version it replaces for the snapshots before, and
+    /// widens its zone. Ids given from now on are past it.
     ///
     /// # Errors
     ///
@@ -57,6 +60,9 @@ impl RowTable {
                 if !self.lobs.columns().is_empty() {
                     self.lobs.note_kept(id, at)?;
                 }
+                // The zone holds the row as a write's does (`rows/zones.rs`),
+                // so a scan told a condition reads it.
+                self.zones.widen(id, row, Replaced::Unknown);
                 return Ok(());
             }
         }

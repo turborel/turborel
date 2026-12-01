@@ -31635,6 +31635,13 @@ not freed at its end. Other engines keep `apply`, the default, and read
 as before. Recovery at open keeps writing rows outright, as it has no
 reader.
 
+Each change the row store writes so widens its row's zone as a write
+does (D31), so a backup's zones hold what its rows hold. A zone its
+maintenance summed up then holds a value a later commit replayed into
+it, and a scan told a condition passes by only the zones its primary's
+passes by. A test replays an update and an insert into zones a backup
+summed up, and reads them back by a condition.
+
 #### D1503. The covered timestamp
 
 A following database's covered timestamp is the highest floor applied,
@@ -31941,7 +31948,10 @@ lost too. So a member partitioned away is found lost within the time the
 group takes to find it. A node stopping ends its parts' links and waits,
 up to a view timeout, for the parts it serves to end and their reads to
 roll back, as its database closes only with no transaction open
-(`replication/parts.rs`). Unit tests check that
+(`replication/parts.rs`). Every replication connection, made or
+accepted, sends each frame at once, with no wait to gather it with the
+next, as a client's connection does, since a part's messages are small
+and each is waited for. Unit tests check that
 every message reads back as written and that a malformed one is
 refused (SQLCODE -919).
 

@@ -211,3 +211,33 @@ fn a_commit_refused_after_its_timestamp_names_it() {
     replay(&standby, &records(&*log, mark));
     assert_eq!(keys(&standby), ["1", "2", "5"]);
 }
+
+/// Verifies: [DESIGN] RULES.md D31, D1502. A following database's replay,
+/// keeping the versions it replaces, widens the zone of each row it writes
+/// as a write does. A backup's zones, summed up by its maintenance, then
+/// hold a value a later commit wrote there, so a scan told a condition
+/// finds the row, and a zone holding no row of a condition is passed by.
+///
+/// Regression test (R-TEST-7). Replayed with history kept, a write left
+/// its zone as it was. A zone the backup's maintenance had summed up held
+/// none of the values replayed into it after, so a scan told a condition
+/// passed the row by, and a zone never grown was read whole.
+#[test]
+fn a_followed_write_widens_its_zone() {
+    let log = Arc::new(MemoryLog::new());
+    let db = Database::new();
+    db.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE Z (K INTEGER NOT NULL, V INTEGER)").unwrap();
+    let values: Vec<String> = (1..=2_000).map(|k| format!("({k}, {k})")).collect();
+    committed(&db, &[&format!("INSERT INTO Z VALUES {}", values.join(", "))]);
+    let standby = following();
+    replay(&standby, &records(&*log, Lsn(0)));
+    let below = |db: &Database| rows(&db.session("APP"), "SELECT K FROM Z WHERE V < 0").unwrap();
+    assert!(below(&standby).is_empty());
+    standby.maintain().unwrap();
+    let mark = log.end();
+    committed(&db, &["UPDATE Z SET V = -5 WHERE K = 10", "INSERT INTO Z VALUES (2001, -7)"]);
+    replay(&standby, &records(&*log, mark));
+    assert_eq!(below(&db), ["10", "2001"]);
+    assert_eq!(below(&standby), ["10", "2001"], "the backup reads what its primary reads");
+}

@@ -324,7 +324,12 @@ impl TcpTransport {
             let reading = Arc::clone(&self);
             let (telling, asker) = (db.clone(), asker.clone());
             let task = tokio::spawn(async move {
-                if let Err(why) = reading.read_all(stream, &asker, &telling).await {
+                // As a connection made does (`connect`).
+                let read = match stream.set_nodelay(true) {
+                    Ok(()) => reading.read_all(stream, &asker, &telling).await,
+                    Err(e) => Err(e.to_string()),
+                };
+                if let Err(why) = read {
                     telling.tell(&Event::Replica { change: ReplicaChange::ConnectionRefused { peer: peer.to_string(), why } });
                 }
             });
@@ -417,6 +422,9 @@ impl TcpTransport {
     async fn connect(&self, address: &str, hello: &[u8; 8]) -> std::result::Result<Box<dyn Stream>, String> {
         let (host, port) = host_and_port(address).map_err(|e| e.to_string())?;
         let stream = within(self.retry, address, TcpStream::connect((host.as_str(), port))).await?;
+        // A link's frames are small and answered, so none waits to be sent
+        // with the next (RULES.md D1515), as a client's connection does.
+        stream.set_nodelay(true).map_err(|e| format!("{address}: {e}"))?;
         let mut stream: Box<dyn Stream> = match &self.security {
             Some(security) => {
                 let name = ServerName::try_from(host.clone()).map_err(|e| format!("{address}: {e}"))?;
