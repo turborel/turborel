@@ -41,6 +41,7 @@ use std::thread;
 
 use turborel::catalog::QualifiedName;
 use turborel::db::{Database, LogStorage, OpenOptions, Opened, RecoveryReport};
+use turborel::disk::io::FileSystem;
 use turborel::error::{Code, Result};
 use turborel::log::record::{Change, Record};
 use turborel::log::{FileLog, FileLogOptions, Log, Lsn};
@@ -366,13 +367,19 @@ pub fn a_crashed_database_recovers_what_was_committed(kind: &dyn LogKind, dir: &
 /// small buffer pool, so pages are written back while it runs.
 /// `LockingEngine` is registered first.
 pub fn open_kept(kind: &dyn LogKind, dir: &Path) -> (Database, Opened) {
+    open_kept_on(kind, &after_crash(), dir)
+}
+
+/// `open_kept` of file system `fs`, which a test keeps to reach the files
+/// the database holds open.
+pub fn open_kept_on(kind: &dyn LogKind, fs: &Arc<dyn FileSystem>, dir: &Path) -> (Database, Opened) {
     let db = Database::new();
     db.register_engine(Box::new(LockingEngine)).unwrap();
     if let Some(storage) = kind.storage() {
         db.set_log_storage(storage).unwrap();
     }
     small_pool(&db, 32);
-    let opened = db.open_files(&after_crash(), dir, &OpenOptions::default()).unwrap();
+    let opened = db.open_files(fs, dir, &OpenOptions::default()).unwrap();
     (db, opened)
 }
 
