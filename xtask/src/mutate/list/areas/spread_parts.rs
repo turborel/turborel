@@ -9,7 +9,8 @@
 //! position, after a heartbeat and a tick, and a part goes only as far as
 //! its morsels leave a member some, with only the functions and collations
 //! a member holds. A morsel lands only of the member that began it, and
-//! one placed on a member gone is read here.
+//! one placed on a member gone is read here. A backup's replay widens
+//! the zones of the rows it writes, as a part read there passes zones by.
 
 use super::super::{Mutation, Package};
 
@@ -21,7 +22,7 @@ const RIGHTS: &str = "spread::a_member_reads_a_part_as_the_session_that_asked_it
 const LOOK: &str = "parts::asked::tests::a_member_serves_once_applied_through_and_declines_once_its_wait_is_over";
 
 /// Each mechanism of spreading taken away, which its test must then fail.
-pub const SPREAD_PARTS: [Mutation; 18] = [
+pub const SPREAD_PARTS: [Mutation; 19] = [
     Mutation {
         name: "spread-without-spreader",
         package: Package::Server,
@@ -201,5 +202,15 @@ pub const SPREAD_PARTS: [Mutation; 18] = [
         replacement: "                Slot::Asked(i) if shared.fed.get(*i).is_some() => {",
         integration: &[],
         unit: &["exec::parallel::remote::tests::a_morsel_is_waited_for_only_while_its_member_has_the_part_open"],
+    },
+    Mutation {
+        name: "followed-write-zone-unwidened",
+        package: Package::Core,
+        breaks: "a following database's replay leaves the zone of a row it writes as it was, so a scan told a condition passes the row by",
+        file: "src/engine/rows/history.rs",
+        original: "                self.zones.widen(id, row, Replaced::Unknown);",
+        replacement: "                let _unwidened = (id, row, Replaced::Unknown);",
+        integration: &["followed_history::a_followed_write_widens_its_zone"],
+        unit: &[],
     },
 ];
