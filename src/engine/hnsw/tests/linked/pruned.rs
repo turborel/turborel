@@ -5,7 +5,7 @@
 //! refused.
 
 use super::*;
-use crate::engine::hnsw::pruned::{self, Found, PRUNED, check, found};
+use crate::engine::hnsw::pruned::{self, Found, PRUNED, check, found, kept_check};
 use crate::engine::linked::{Bytes, put_varint, step};
 
 /// A graph of `n` nodes of two dimensions, node 0's list on layer 0 set
@@ -31,8 +31,8 @@ fn delta(kept: u64, (before, after): (&[u32], &[u32]), bits: u8, taken: &[(u64, 
     let mut d = vec![PRUNED, 0, 0];
     put_varint(&mut d, kept);
     put_varint(&mut d, u64::try_from(before.len()).unwrap());
-    d.extend_from_slice(&check(before, None));
-    d.extend_from_slice(&check(after, Some(usize::try_from(kept).unwrap().checked_sub(1))));
+    d.extend_from_slice(&check(before));
+    d.extend_from_slice(&kept_check(after, usize::try_from(kept).unwrap().checked_sub(1)));
     d.push(bits);
     put_varint(&mut d, u64::try_from(taken.len()).unwrap());
     let mut last = 0_u32;
@@ -52,7 +52,7 @@ fn delta(kept: u64, (before, after): (&[u32], &[u32]), bits: u8, taken: &[(u64, 
 #[test]
 fn a_held_list_is_after_before_or_neither() {
     let held = [1, 2, 3];
-    let (now, was, other) = (check(&held, Some(None)), check(&held, None), check(&[7], None));
+    let (now, was, other) = (kept_check(&held, None), check(&held), check(&[7]));
     assert_eq!(found((&held, None), (3, other, now)), Found::After, "its check is the check after");
     assert_eq!(found((&held, None), (3, was, other)), Found::Before, "its length and check are those before");
     assert_eq!(found((&held, None), (4, was, other)), Found::Neither, "its length is not");

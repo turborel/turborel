@@ -33,15 +33,23 @@ pub enum Found {
     Neither,
 }
 
-/// The check of `ids`, the low half of the XXH3 of their bytes, and of
-/// the count of them kept, `kept`, if given.
-pub(super) fn check(ids: &[u32], kept: Option<Option<usize>>) -> [u8; 4] {
+/// The check of `ids`, the low half of the XXH3 of their bytes.
+pub(super) fn check(ids: &[u32]) -> [u8; 4] {
+    let bytes: Vec<u8> = ids.iter().flat_map(|id| id.to_le_bytes()).collect();
+    low_half(&bytes)
+}
+
+/// The check of `ids` and the count of them kept, `kept`, if known.
+pub(super) fn kept_check(ids: &[u32], kept: Option<usize>) -> [u8; 4] {
     let mut bytes: Vec<u8> = ids.iter().flat_map(|id| id.to_le_bytes()).collect();
-    if let Some(kept) = kept {
-        let plus_one = kept.map_or(0, |k| u64::try_from(k).unwrap_or(u64::MAX).saturating_add(1));
-        bytes.extend_from_slice(&plus_one.to_le_bytes());
-    }
-    let [a, b, c, d, ..] = xxh3_64(&bytes).to_le_bytes();
+    let plus_one = kept.map_or(0, |k| u64::try_from(k).unwrap_or(u64::MAX).saturating_add(1));
+    bytes.extend_from_slice(&plus_one.to_le_bytes());
+    low_half(&bytes)
+}
+
+/// The low half of the XXH3 of `bytes`.
+fn low_half(bytes: &[u8]) -> [u8; 4] {
+    let [a, b, c, d, ..] = xxh3_64(bytes).to_le_bytes();
     [a, b, c, d]
 }
 
@@ -60,8 +68,8 @@ pub fn pruned(graph: &Graph, (id, level): (u32, u8), before: &[u32]) -> Vec<u8> 
     let kept = graph.kept(id, level).map(|k| k.min(now.len()));
     put_varint(&mut d, kept.map_or(0, |k| u64::try_from(k).unwrap_or(0).saturating_add(1)));
     put_varint(&mut d, u64::try_from(before.len()).unwrap_or(0));
-    d.extend_from_slice(&check(before, None));
-    d.extend_from_slice(&check(&now, Some(kept)));
+    d.extend_from_slice(&check(before));
+    d.extend_from_slice(&kept_check(&now, kept));
     for eight in before.chunks(8) {
         d.push(eight.iter().rev().fold(0_u8, |bits, e| bits.wrapping_shl(1) | u8::from(now.contains(e))));
     }
@@ -107,7 +115,7 @@ pub fn apply(graph: &Graph, b: &mut Bytes<'_>) -> Result<Found> {
     let found = found((&held, graph.kept(id, level).map(|k| k.min(held.len()))), (len, was, after));
     if found == Found::Before {
         let ids = rebuilt(&held, bits, &taken)?;
-        if check(&ids, Some(kept)) != after || kept.is_some_and(|k| k > ids.len()) || ids.len() > most {
+        if kept_check(&ids, kept) != after || kept.is_some_and(|k| k > ids.len()) || ids.len() > most {
             return Err(corrupt("a pruned list is not the list its checks name"));
         }
         graph.set_links_kept(id, level, &ids, kept);
@@ -119,9 +127,9 @@ pub fn apply(graph: &Graph, b: &mut Bytes<'_>) -> Result<Found> {
 /// `len` ids checked `was` to one checked `after` with its count kept. A
 /// list of the ids after, its count kept another, is not the list after.
 pub(super) fn found((held, kept): (&[u32], Option<usize>), (len, was, after): (usize, [u8; 4], [u8; 4])) -> Found {
-    if check(held, Some(kept)) == after {
+    if kept_check(held, kept) == after {
         Found::After
-    } else if held.len() == len && check(held, None) == was {
+    } else if held.len() == len && check(held) == was {
         Found::Before
     } else {
         Found::Neither
