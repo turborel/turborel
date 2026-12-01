@@ -118,7 +118,7 @@ jobs:
           decide() {
             output=$1 label=$2; shift 2
             if [ "$UNSIGNED" = true ]; then
-              echo "$label files are unsigned, as the run was asked to sign nothing."
+              echo "$label files are unsigned, as signing was not requested for this run."
               echo "$output=false" >> "$GITHUB_OUTPUT"
               echo "$label signing on: no" >> "$GITHUB_STEP_SUMMARY"
               return
@@ -257,7 +257,14 @@ jobs:
         run: chmod +x bin/*/turboreld bin/*/turborel
       - name: Say the files are unsigned
         if: env.SIGN != 'true'
-        run: echo "unsigned. The macOS programs and packages are not signed, as the repository holds no Apple credentials."
+        env:
+          UNSIGNED: ${{ github.event_name == 'workflow_dispatch' && inputs.unsigned }}
+        run: |
+          if [ "$UNSIGNED" = true ]; then
+            echo "unsigned. The macOS programs and packages are not signed, as signing was not requested for this run."
+          else
+            echo "unsigned. The macOS programs and packages are not signed, as the repository holds no Apple credentials."
+          fi
       # A keychain of the run's own, with a password made for it, holds the
       # two Developer ID identities. The certificates' files are removed as
       # soon as they are imported. Each .p12 holds the leaf, its key and
@@ -495,7 +502,14 @@ jobs:
       - name: Say the files are unsigned
         if: env.SIGN != 'true'
         shell: bash
-        run: echo "unsigned. The Windows programs and installer are not signed, as the repository holds no Azure signing variables."
+        env:
+          UNSIGNED: ${{ github.event_name == 'workflow_dispatch' && inputs.unsigned }}
+        run: |
+          if [ "$UNSIGNED" = true ]; then
+            echo "unsigned. The Windows programs and installer are not signed, as signing was not requested for this run."
+          else
+            echo "unsigned. The Windows programs and installer are not signed, as the repository holds no Azure signing variables."
+          fi
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         if: env.SIGN == 'true'
         with:
@@ -669,7 +683,14 @@ jobs:
           [ "$(wc -l < SHA256SUMS)" -eq 8 ] || { echo "The release has not its eight files."; exit 1; }
       - name: Say the checksums are unsigned
         if: env.GPG != 'true'
-        run: echo "checksums unsigned. SHA256SUMS has no signature, as the repository holds no release key."
+        env:
+          UNSIGNED: ${{ github.event_name == 'workflow_dispatch' && inputs.unsigned }}
+        run: |
+          if [ "$UNSIGNED" = true ]; then
+            echo "checksums unsigned. SHA256SUMS has no signature, as signing was not requested for this run."
+          else
+            echo "checksums unsigned. SHA256SUMS has no signature, as the repository holds no release key."
+          fi
       # The key, its subkey's secret alone, lives in a key ring of the run's
       # own. The list is signed by it, and the signature is then checked
       # in a second ring that holds only the public key the release
