@@ -121,7 +121,7 @@ impl SystemTable for Backups {
 fn backup_of(entry: Entry) -> Option<BackupEntry> {
     match entry {
         Entry::Backup(b) => Some(b),
-        Entry::Archived(_) | Entry::Removed(_) | Entry::Point { .. } | Entry::Restored { .. } => None,
+        Entry::Archived(_) | Entry::Removed(_) | Entry::Point { .. } | Entry::Restored { .. } | Entry::Began { .. } => None,
     }
 }
 
@@ -154,7 +154,7 @@ impl SystemTable for ArchivedSegments {
                 Entry::Removed(s) => {
                     kept.remove(&(s.location.clone(), s.timeline, s.first.0));
                 }
-                Entry::Backup(_) | Entry::Point { .. } | Entry::Restored { .. } => {}
+                Entry::Backup(_) | Entry::Point { .. } | Entry::Restored { .. } | Entry::Began { .. } => {}
             }
         }
         Ok(kept
@@ -183,7 +183,7 @@ impl SystemTable for RestorePoints {
             .into_iter()
             .filter_map(|e| match e {
                 Entry::Point { name, position, wall } => Some(vec![cut_at(&name, TEXT_LENGTH), count(position.0), time(wall)]),
-                Entry::Backup(_) | Entry::Archived(_) | Entry::Removed(_) | Entry::Restored { .. } => None,
+                Entry::Backup(_) | Entry::Archived(_) | Entry::Removed(_) | Entry::Restored { .. } | Entry::Began { .. } => None,
             })
             .collect())
     }

@@ -1,10 +1,12 @@
 //! \[EXTENSION\] The decisions of backups and the archive of two or more
-//! conditions (RULES.md D160 to D166), each a function of its conditions
-//! alone, so its MC/DC cases are written out beside it (RULES.md R-TEST-8).
+//! conditions (RULES.md D160 to D166, D1590, D1591), each a function of
+//! its conditions alone, so its MC/DC cases are written out beside it
+//! (RULES.md R-TEST-8).
 //! Each test names the pair of cases that shows a condition decides.
 
 use std::time::Duration;
 
+use super::seed::RecoveryTarget;
 use crate::log::Lsn;
 
 /// \[EXTENSION\] Whether a backup's record at `at`, after the record at
@@ -74,6 +76,44 @@ pub fn history_absent((made, there): (bool, bool)) -> bool {
 /// `same_fs` and at the `same_path` (RULES.md D166).
 pub fn same_history((same_fs, same_path): (bool, bool)) -> bool {
     same_fs && same_path
+}
+
+/// \[EXTENSION\] Whether a seed's target is met at the end of its records,
+/// met `pending` at the last record of its first part, or one the end
+/// `ends`, the end itself or a time (RULES.md D164, D1591).
+pub fn met_at_end((pending, ends): (bool, bool)) -> bool {
+    pending || ends
+}
+
+/// \[EXTENSION\] Whether a backup taken on `timeline` and stopped at
+/// `stop` lies on the path of timeline `along`, of `ancestry`. It is on
+/// `along` itself, or on an ancestor with every record before the branch
+/// the path takes from it (RULES.md D1590).
+pub fn on_path((timeline, stop): (u32, Lsn), along: u32, ancestry: &[(u32, Lsn)]) -> bool {
+    timeline == along || ancestry.iter().any(|&(ancestor, branch)| ancestor == timeline && stop <= branch)
+}
+
+/// \[EXTENSION\] Whether a backup stopped at `stop` and ended at `ended`
+/// is sure to reach `target`, its records all before it, as its manifest
+/// tells. A restore point is at `point`, as the history notes it, or made
+/// after the backup if it notes none (RULES.md D1590).
+pub fn reaches(target: &RecoveryTarget, (stop, ended): (Lsn, i64), point: Option<Lsn>) -> bool {
+    match target {
+        RecoveryTarget::End => true,
+        RecoveryTarget::Position(p) => stop <= *p,
+        RecoveryTarget::Time(t) => ended <= *t,
+        RecoveryTarget::Point(_) => point.is_none_or(|at| stop <= at),
+    }
+}
+
+/// \[EXTENSION\] Whether `target` lies before the start of a backup that
+/// began at `started`, a time before it, which a commit its files hold
+/// may come after (RULES.md D1591).
+pub fn before_start(target: &RecoveryTarget, started: i64) -> bool {
+    match target {
+        RecoveryTarget::Time(t) => *t < started,
+        RecoveryTarget::End | RecoveryTarget::Position(_) | RecoveryTarget::Point(_) => false,
+    }
 }
 
 #[cfg(test)]
@@ -172,6 +212,56 @@ mod tests {
         assert!(same_history((true, true)), "10");
         assert!(!same_history((false, true)), "11");
         assert!(!same_history((true, false)), "12");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D1591, R-TEST-8. A seed's target is
+    /// met at the end of its records if met at its first part's last
+    /// record (pair 1, 3) or one the end meets (2, 3).
+    #[test]
+    fn meeting_at_the_end_shows_mcdc() {
+        assert!(met_at_end((true, false)), "1");
+        assert!(met_at_end((false, true)), "2");
+        assert!(!met_at_end((false, false)), "3");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D1590, R-TEST-8. A backup is on the
+    /// path if on the timeline recovered along (pair 1, 4), or on an
+    /// ancestor (2, 3) it stopped before the branch from (2, 5). One on an
+    /// ancestor after the branch, or on no ancestor, is not.
+    #[test]
+    fn the_path_shows_mcdc() {
+        let ancestry = [(1, Lsn(100))];
+        assert!(on_path((3, Lsn(500)), 3, &ancestry), "1");
+        assert!(on_path((1, Lsn(100)), 3, &ancestry), "2");
+        assert!(!on_path((2, Lsn(100)), 3, &ancestry), "3");
+        assert!(!on_path((2, Lsn(500)), 3, &ancestry), "4");
+        assert!(!on_path((4, Lsn(500)), 3, &[]), "no ancestry");
+        assert!(!on_path((1, Lsn(101)), 3, &ancestry), "5");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D1590, D1591, R-TEST-8. A backup
+    /// reaches a position it stopped at or before (pair 1, 2), a time it
+    /// ended at or before (3, 4), and a restore point the history notes
+    /// none of (5, 6) or notes at or past its stop (7, 6); it reaches the
+    /// end always. A time before a backup began is before its start (8, 9),
+    /// and no other target is.
+    #[test]
+    fn the_backup_s_reach_shows_mcdc() {
+        let at = (Lsn(50), 1_000);
+        assert!(reaches(&RecoveryTarget::Position(Lsn(50)), at, None), "1");
+        assert!(!reaches(&RecoveryTarget::Position(Lsn(49)), at, None), "2");
+        assert!(reaches(&RecoveryTarget::Time(1_000), at, None), "3");
+        assert!(!reaches(&RecoveryTarget::Time(999), at, None), "4");
+        let point = RecoveryTarget::Point("P".into());
+        assert!(reaches(&point, at, None), "5");
+        assert!(!reaches(&point, at, Some(Lsn(49))), "6");
+        assert!(reaches(&point, at, Some(Lsn(50))), "7");
+        assert!(reaches(&RecoveryTarget::End, at, Some(Lsn(0))), "the end");
+        assert!(before_start(&RecoveryTarget::Time(999), 1_000), "8");
+        assert!(!before_start(&RecoveryTarget::Time(1_000), 1_000), "9");
+        assert!(!before_start(&RecoveryTarget::Position(Lsn(0)), 1_000), "a position");
+        assert!(!before_start(&point, 1_000), "a point");
+        assert!(!before_start(&RecoveryTarget::End, 1_000), "the end");
     }
 
     /// Verifies: [EXTENSION] RULES.md D166, R-TEST-8. A location names a

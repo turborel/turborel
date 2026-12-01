@@ -15,6 +15,7 @@ use crate::db::{Database, api};
 use crate::error::Result;
 use crate::log::Lsn;
 use crate::log::record::{Change, Record};
+use crate::sync::lock_builtin;
 use crate::txn::NO_TRANSACTION;
 
 /// \[EXTENSION\] What a rescan recorded.
@@ -30,6 +31,11 @@ pub struct Rescanned {
     pub removed: u64,
 }
 
+/// The refusal of a restore point whose name another took.
+fn made_already(name: &str) -> crate::error::SqlError {
+    api(format!("[EXTENSION] RULES.md D164: a restore point {name} was made already"))
+}
+
 impl Database {
     /// \[EXTENSION\] Makes restore point `name`. Its record is logged and
     /// synced, and the history notes it (RULES.md D164). Returns its
@@ -38,14 +44,27 @@ impl Database {
     /// # Errors
     ///
     /// SQLCODE -910 if the database has no log, or a restore point of the
-    /// name was made before. SQLCODE -915 if the log cannot take it, or the
-    /// record cannot be synced. SQLCODE -919 if a session's call makes it
-    /// and its database was or is being opened again since the call began
-    /// (RULES.md D1413).
+    /// name was made before or is being made. SQLCODE -915 if the log
+    /// cannot take it, or the record cannot be synced. SQLCODE -919 if a
+    /// session's call makes it and its database was or is being opened
+    /// again since the call began (RULES.md D1413).
     pub fn create_restore_point(&self, name: &str) -> Result<Lsn> {
+        // The name is claimed while the point is made, so of two made at
+        // once one is refused, as the history is read before either notes
+        // its point (RULES.md D1595).
+        if !lock_builtin(&self.backups().naming).insert(name.to_owned()) {
+            return Err(made_already(name));
+        }
+        let made = self.restore_point_claimed(name);
+        lock_builtin(&self.backups().naming).remove(name);
+        made
+    }
+
+    /// `create_restore_point`'s work, its name claimed.
+    fn restore_point_claimed(&self, name: &str) -> Result<Lsn> {
         let made = self.backup_history()?.iter().any(|e| point_named(e, name));
         if made {
-            return Err(api(format!("[EXTENSION] RULES.md D164: a restore point {name} was made already")));
+            return Err(made_already(name));
         }
         let st = self.admitted_snapshot()?;
         let log = st
@@ -144,7 +163,7 @@ impl Database {
 fn point_named(entry: &Entry, name: &str) -> bool {
     match entry {
         Entry::Point { name: made, .. } => made == name,
-        Entry::Backup(_) | Entry::Archived(_) | Entry::Removed(_) | Entry::Restored { .. } => false,
+        Entry::Backup(_) | Entry::Archived(_) | Entry::Removed(_) | Entry::Restored { .. } | Entry::Began { .. } => false,
     }
 }
 
@@ -156,7 +175,7 @@ fn completed_now<'e>(history: &'e [Entry], location: &str) -> BTreeMap<String, &
     for entry in history {
         let b = match entry {
             Entry::Backup(b) => b,
-            Entry::Archived(_) | Entry::Removed(_) | Entry::Point { .. } | Entry::Restored { .. } => continue,
+            Entry::Archived(_) | Entry::Removed(_) | Entry::Point { .. } | Entry::Restored { .. } | Entry::Began { .. } => continue,
         };
         if b.location != location {
             continue;
@@ -174,7 +193,7 @@ fn completed_now<'e>(history: &'e [Entry], location: &str) -> BTreeMap<String, &
 fn archived_entry<'e>(entry: &'e Entry, location: &str) -> Option<&'e SegmentEntry> {
     match entry {
         Entry::Archived(s) => (s.location == location).then_some(s),
-        Entry::Backup(_) | Entry::Removed(_) | Entry::Point { .. } | Entry::Restored { .. } => None,
+        Entry::Backup(_) | Entry::Removed(_) | Entry::Point { .. } | Entry::Restored { .. } | Entry::Began { .. } => None,
     }
 }
 
@@ -186,7 +205,7 @@ pub(super) fn archived_names(history: &[Entry], location: &str) -> BTreeSet<Stri
         let (removed, s) = match entry {
             Entry::Archived(s) => (false, s),
             Entry::Removed(s) => (true, s),
-            Entry::Backup(_) | Entry::Point { .. } | Entry::Restored { .. } => continue,
+            Entry::Backup(_) | Entry::Point { .. } | Entry::Restored { .. } | Entry::Began { .. } => continue,
         };
         if s.location != location {
             continue;
