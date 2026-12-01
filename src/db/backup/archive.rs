@@ -15,24 +15,36 @@
 //! there by the history its own history says the timeline began with
 //! (RULES.md D1597). So two databases restored with no archive named,
 //! each taking the timeline after the backup's, never archive under one
-//! number. One finds the other's history and archives nothing.
+//! number. One finds the other's history and archives nothing. Only a
+//! restore or a copy begins a timeline, recording its lineage first, so
+//! SET DATABASE refuses ARCHIVE.TIMELINE.
+//!
+//! The job keeps refusing a timeline taken, a round each, and tells it
+//! once as an event, until it is no longer refused or another timeline is
+//! refused (RULES.md D1615). INFORMATION_SCHEMA.ARCHIVE_STATUS shows it.
+//! A database promoted forgets where its archive stood, so it lists the
+//! archive and claims its timeline again before it archives (RULES.md
+//! D1599).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use super::Backups;
 use crate::backup::history::{BackupState, Entry, SegmentEntry, began};
 use crate::backup::object::{ObjectOut, Writing};
-use crate::backup::timeline::{claim_archived, segment_name, segments};
+use crate::backup::timeline::{ARCHIVE_TIMELINE_TAKEN, Lineage, claim_archived, segment_name, segments};
 use crate::backup::{BackupTarget, POSITION_BYTES};
 use crate::bytes::Put;
 use crate::db::{Database, api};
-use crate::error::Result;
+use crate::diagnostics::Event;
+use crate::error::{Code, Result, SqlError};
 use crate::log::{Log, Lsn};
 use crate::settings::{
     ARCHIVE_MODE, ARCHIVE_RETENTION_SECONDS, ARCHIVE_SEGMENT_BYTES, ARCHIVE_TARGET, ARCHIVE_TIMELINE, ARCHIVE_TIMEOUT_MS,
 };
 use crate::sync::lock;
+use crate::value::{Decimal, Value};
 
 /// \[EXTENSION\] The least wait between the archiver's rounds while
 /// ARCHIVE.MODE is ON. It is a tenth of a second, so ARCHIVE.TIMEOUT_MS 0
@@ -54,6 +66,9 @@ pub(super) struct Archiver {
     archived: Option<Lsn>,
     /// Since when records have waited to be archived.
     waiting: Option<Instant>,
+    /// The timeline its last round was refused as another lineage's
+    /// (SQLSTATE TBB03), told once.
+    taken: Option<u32>,
 }
 
 /// What the archiver's settings say.
@@ -66,12 +81,29 @@ struct Asked {
 }
 
 /// The archive job's work. It is a round, then another as ARCHIVE.TIMEOUT_MS
-/// says, while ARCHIVE.MODE is ON.
+/// says, while ARCHIVE.MODE is ON. A round refused as its timeline is
+/// another lineage's was told once already, so it is not the job's
+/// failure, which would be told again each round (RULES.md D1615).
 pub(in crate::db) fn archived(db: &Database) -> Result<Option<Duration>> {
     let Some(asked) = db.archive_asked(false)? else { return Ok(None) };
-    let timeout = asked.timeout;
-    db.archive_round(&asked)?;
-    Ok(Some(timeout.max(LEAST_WAIT)))
+    let again = Some(asked.timeout.max(LEAST_WAIT));
+    let failed = db.archive_told(&asked).err().filter(|e| e.state != Some(ARCHIVE_TIMELINE_TAKEN));
+    failed.map_or(Ok(again), Err)
+}
+
+impl Backups {
+    /// \[EXTENSION\] Where the archiver stands, as ARCHIVE_STATUS shows it.
+    /// That is the timeline its last round was refused as another
+    /// lineage's, if it was, and the last record archived, once it listed
+    /// the archive (RULES.md D1615).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if a lock is poisoned.
+    pub(crate) fn archiver_stands(&self) -> Result<(Option<u32>, Option<Lsn>)> {
+        let state = lock(&self.archiver)?;
+        Ok((state.taken, state.archived.filter(|_| state.listed)))
+    }
 }
 
 impl Database {
@@ -108,9 +140,71 @@ impl Database {
     /// this timeline of another lineage (RULES.md D1597). Else as the log or
     /// the target fails.
     pub fn archive_now(&self) -> Result<Option<Lsn>> {
-        let asked =
-            self.archive_asked(true)?.ok_or_else(|| api("[EXTENSION] RULES.md D163: the log is archived only while ARCHIVE.MODE is ON"))?;
-        self.archive_round(&asked)
+        let asked = self
+            .archive_asked(true)?
+            .ok_or_else(|| api("[EXTENSION] RULES.md D163: the log is archived only while ARCHIVE.MODE is ON and the database serves"))?;
+        self.archive_told(&asked)
+    }
+
+    /// A round, as `archive_round`. A refusal as its timeline is another
+    /// lineage's is told once as an event, until the timeline refused
+    /// changes or a round is not refused (RULES.md D1615).
+    fn archive_told(&self, asked: &Asked) -> Result<Option<Lsn>> {
+        let round = self.archive_round(asked);
+        let refused = round.as_ref().err().filter(|e| e.state == Some(ARCHIVE_TIMELINE_TAKEN));
+        let taken = refused.map(|_| asked.timeline);
+        let before = std::mem::replace(&mut lock(&self.backups().archiver)?.taken, taken);
+        if let Some(e) = refused.filter(|_| before != taken) {
+            self.emit(&Event::Failed(e.clone()));
+        }
+        round
+    }
+
+    /// \[EXTENSION\] Refuses the setting `name` set, reset or given a
+    /// default by hand, with `code`, if it is ARCHIVE.TIMELINE. Only a
+    /// restore or a copy begins a timeline, its lineage recorded first so
+    /// the archive is claimed by it (RULES.md D1597).
+    ///
+    /// # Errors
+    ///
+    /// `code` if it is ARCHIVE.TIMELINE; SQLCODE -910 if the database is
+    /// closed.
+    pub(in crate::db) fn timeline_refused(&self, name: &str, code: Code) -> Result<()> {
+        if self.snapshot()?.settings.key(name) == Some(ARCHIVE_TIMELINE) {
+            return Err(SqlError::new(
+                code,
+                "[EXTENSION] RULES.md D1597: ARCHIVE.TIMELINE is begun by a restore or a copy, which claims it in the archive; restore the database to begin a new timeline",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Forgets where the archive stood, as the database is promoted. It
+    /// served no archiving while it followed, and another member may have
+    /// archived meanwhile. So its next round lists the archive and claims
+    /// its timeline again (RULES.md D1599).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if a lock is poisoned.
+    pub(in crate::db) fn archive_forgotten(&self) -> Result<()> {
+        *lock(&self.backups().archiver)? = Archiver::default();
+        Ok(())
+    }
+
+    /// Begins `timeline` of `lineage`, as a restore or a copy does. The
+    /// lineage is recorded first, so no archiving goes unclaimed, and the
+    /// timeline is then set (RULES.md D1597, D1598).
+    ///
+    /// # Errors
+    ///
+    /// As `record_history` and `set_setting`.
+    pub(super) fn begin_timeline(&self, timeline: u32, lineage: Lineage) -> Result<()> {
+        self.record_history(Entry::Began { timeline, ancestors: lineage.ancestors, wall: lineage.began })?;
+        let value = Value::Exact(Decimal::new(i128::from(timeline), 0));
+        self.change(|st| st.define_setting("ARCHIVE.TIMELINE", Some(&value)))?;
+        self.emit(&Event::SettingChanged { name: "ARCHIVE.TIMELINE".to_owned(), value: Some(value) });
+        self.apply_settings()
     }
 
     /// The archive's target and the last record archived to it, found by
@@ -139,6 +233,7 @@ impl Database {
             listed: true,
             archived,
             waiting: None,
+            taken: None,
         };
         Ok((target, archived))
     }
