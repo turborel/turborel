@@ -113,10 +113,14 @@ a method that keeps it there. Each is made at once, apart from any
 transaction.
 
 The index is built from the table's rows on several threads, the
-database's workers, and REBUILD builds it so again. The vectors are read
-on the threads and the graph or the lists built of them in the order one
-thread reads them, so the index is the same on any number of threads,
-EXECUTOR.DEGREE bounding them ([CREATE INDEX](create-index.md)).
+database's workers, and REBUILD builds it so again, EXECUTOR.DEGREE
+bounding them ([CREATE INDEX](create-index.md)). The vectors are read on
+the threads and inserted there too, and a quantizer is trained there on
+its sample. The index holds the same entries on any number of threads.
+An IVF index's lists and a DiskANN graph built as the database opens are
+the same too. A graph whose inserts meet one another on several threads
+may link its vectors otherwise, so an approximate search may find other
+rows among those nearly as near.
 
 ## RULES
 
