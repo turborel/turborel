@@ -94,7 +94,7 @@ mod tests {
     #[test]
     fn nested_actions_are_told_once() {
         let mut e = SqlError::triggered("S.A".to_owned(), root());
-        for _ in 0..3 {
+        for _ in 0..3_u32 {
             e = SqlError::triggered("S.B".to_owned(), e);
         }
         e = SqlError::triggered("S.C".to_owned(), e);
