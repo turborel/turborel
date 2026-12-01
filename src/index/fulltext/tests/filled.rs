@@ -68,24 +68,27 @@ impl Pieces for Threads<'_> {
         self.threads
     }
     fn each(&self, job: Arc<Job>, count: usize) -> Result<()> {
-        let next = AtomicUsize::new(0);
-        let failed = Mutex::new(Ok(()));
+        let (next, failed) = (AtomicUsize::new(0), Mutex::new(Ok(())));
         thread::scope(|scope| {
             for _ in 0..self.threads {
-                scope.spawn(|| {
-                    loop {
-                        let n = next.fetch_add(1, Ordering::SeqCst);
-                        if n >= count {
-                            return;
-                        }
-                        if let Err(e) = SortedLoad::piece(self.load, &*job, n) {
-                            *failed.lock().unwrap_or_else(PoisonError::into_inner) = Err(e);
-                        }
-                    }
-                });
+                scope.spawn(|| taking(self.load, (&*job, count), (&next, &failed)));
             }
         });
         failed.into_inner().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Runs the pieces of `job` below `count` that `next` gives this thread,
+/// keeping a failure in `failed`.
+fn taking(load: &FullTextIndex, (job, count): (&Job, usize), (next, failed): (&AtomicUsize, &Mutex<Result<()>>)) {
+    loop {
+        let n = next.fetch_add(1, Ordering::SeqCst);
+        if n >= count {
+            return;
+        }
+        if let Err(e) = SortedLoad::piece(load, job, n) {
+            *failed.lock().unwrap_or_else(PoisonError::into_inner) = Err(e);
+        }
     }
 }
 
