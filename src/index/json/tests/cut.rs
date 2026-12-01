@@ -81,7 +81,7 @@ fn a_json_index_cuts_each_kind_of_probe_as_its_method_says() {
     let (index, _) = copies();
     let calls = vec![contains(r#"{"kind":"k3"}"#), crate::index::cut_check::any_call()];
     let probes = crate::index::cut_check::every_kind(&Value::Char("k3".into()), calls);
-    assert_eq!(crate::index::cut_check::agrees(&index, crate::index::JSON_METHOD, &probes), 2, "every entry and its call");
+    assert_eq!(crate::index::cut_check::agrees(&index, JSON_METHOD, &probes), 2, "every entry and its call");
 }
 
 /// Verifies: [EXTENSION] RULES.md R-TEST-8, D1570, D1574. MC/DC of
@@ -90,7 +90,7 @@ fn a_json_index_cuts_each_kind_of_probe_as_its_method_says() {
 /// by neither.
 #[test]
 fn a_json_probe_is_cut_by_each_condition() {
-    let cut = super::super::cut::cut_probe;
+    let cut = cut_probe;
     assert!(cut(&Probe::All), "the first true");
     assert!(cut(&contains(r#"{"kind":"k3"}"#)), "the second true");
     assert!(!cut(&crate::index::cut_check::any_call()), "both false");

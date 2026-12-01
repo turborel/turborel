@@ -148,10 +148,10 @@ fn an_r_tree_cuts_each_kind_of_probe_as_its_method_says() {
     let at = points(2_000);
     let area = intersects(geometry("POLYGON ((100 100, 700 100, 700 900, 100 900, 100 100))"));
     let probes = crate::index::cut_check::every_kind(&Value::Approx(300.0), vec![area]);
-    assert_eq!(crate::index::cut_check::agrees(&shapes(at.iter()), crate::index::RTREE_METHOD, &probes), probes.len());
+    assert_eq!(crate::index::cut_check::agrees(&shapes(at.iter()), RTREE_METHOD, &probes), probes.len());
     let numeric = numeric(2, &at.iter().map(|(row, [x, y])| (*row, key(&[*x, *y]))).collect::<Vec<_>>());
-    let probes = crate::index::cut_check::every_kind(&Value::Approx(300.0), Vec::new());
-    assert_eq!(crate::index::cut_check::agrees(&numeric, crate::index::RTREE_METHOD, &probes), probes.len());
+    let uncalled = crate::index::cut_check::every_kind(&Value::Approx(300.0), Vec::new());
+    assert_eq!(crate::index::cut_check::agrees(&numeric, RTREE_METHOD, &uncalled), uncalled.len());
 }
 
 /// Verifies: [DESIGN] RULES.md R-TEST-8, D1570, D1573. MC/DC of
@@ -161,7 +161,7 @@ fn an_r_tree_cuts_each_kind_of_probe_as_its_method_says() {
 #[test]
 fn an_r_tree_cuts_a_probe_by_each_condition() {
     let call = intersects(geometry("POINT (1 1)"));
-    assert!(!super::super::cut::cut_probe(false, &call), "both false");
-    assert!(super::super::cut::cut_probe(true, &call), "geometry decides");
-    assert!(super::super::cut::cut_probe(false, &Probe::All), "not a call decides");
+    assert!(!cut_probe(false, &call), "both false");
+    assert!(cut_probe(true, &call), "geometry decides");
+    assert!(cut_probe(false, &Probe::All), "not a call decides");
 }

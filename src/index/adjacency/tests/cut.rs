@@ -95,7 +95,7 @@ fn an_adjacency_index_cuts_each_kind_of_probe_as_its_method_says() {
     for kept in [Kept::Both, Kept::In] {
         let (index, _) = copies(&method(Some(1_usize << 30_u32)), kept);
         let probes = crate::index::cut_check::every_kind(&n(7), vec![crate::index::cut_check::any_call()]);
-        let cut = crate::index::cut_check::agrees(&index, crate::index::ADJACENCY_METHOD, &probes);
+        let cut = crate::index::cut_check::agrees(&index, ADJACENCY_METHOD, &probes);
         assert_eq!(cut, 6, "{kept:?}: every entry, two of columns, an equality and two prefixes");
     }
 }
@@ -106,7 +106,7 @@ fn an_adjacency_index_cuts_each_kind_of_probe_as_its_method_says() {
 /// next column is cut.
 #[test]
 fn an_adjacency_probe_is_cut_by_its_operator() {
-    let cut = super::super::read::cut_probe;
+    let cut = cut_probe;
     assert!(cut(&Probe::Compare { op: CompOp::Eq, value: n(1) }) && !cut(&Probe::Compare { op: CompOp::Lt, value: n(1) }));
     let prefix = |then| Probe::Prefix { equal: vec![n(1)], then };
     assert!(cut(&prefix(Some((CompOp::Eq, n(2))))) && !cut(&prefix(Some((CompOp::Ge, n(2))))) && cut(&prefix(None)));

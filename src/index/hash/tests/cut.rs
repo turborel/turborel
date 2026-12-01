@@ -110,6 +110,6 @@ fn bounds_and_refusals() {
 fn a_hash_index_cuts_each_kind_of_probe_as_its_method_says() {
     let index = filled(&HashMethod::in_memory(), 0..3_000, |row| i128::from(row % 50));
     let probes = crate::index::cut_check::every_kind(&exact(7, 0), vec![crate::index::cut_check::any_call()]);
-    let cut = crate::index::cut_check::agrees(&index, crate::index::HASH_METHOD, &probes);
+    let cut = crate::index::cut_check::agrees(&index, HASH_METHOD, &probes);
     assert_eq!(cut, probes.len() - 1, "all but the call");
 }

@@ -123,8 +123,8 @@ fn an_xml_probe_is_cut_by_each_condition() {
     let bare = probe(vec![lookup(Vec::new())], false);
     let valued = probe(vec![lookup(vec![compared(CompOp::Eq, Literal::String("x".into()))])], false);
     let answered = Probe::Xml(Box::new(XmlProbe { queries: Vec::new(), answered: true, lookups: Vec::new(), any: false }));
-    assert!(!crate::index::xml::cut_probe(Method::Value, &bare), "reads every entry");
-    assert!(crate::index::xml::cut_probe(Method::Path, &bare), "the method decides");
-    assert!(crate::index::xml::cut_probe(Method::Value, &valued), "the comparisons decide");
-    assert!(!crate::index::xml::cut_probe(Method::Path, &answered), "the kind decides");
+    assert!(!cut_probe(Method::Value, &bare), "reads every entry");
+    assert!(cut_probe(Method::Path, &bare), "the method decides");
+    assert!(cut_probe(Method::Value, &valued), "the comparisons decide");
+    assert!(!cut_probe(Method::Path, &answered), "the kind decides");
 }
