@@ -262,7 +262,41 @@ EXPLAIN SELECT ID FROM TAGS ORDER BY VECTOR_DISTANCE(TAGS, '[8, [0, 2], [1.0, 0.
 ```
 
 ```
-PENDING
+OK
+OK
+OK
+OK
+OK
+OK
+OK
+           ID
+--------------
+            5
+            1
+(2 rows)
+ PLAN
+--------------------------------------------------------------
+ -- bound:
+ Project TAGS.ID
+   Limit fetch 2 approx
+     Sort VECTOR_DISTANCE(TAGS.TAGS, ASSIGN('[8, [0, 2], [1.0, 0.5]]'), ASSIGN('DOT'))
+       Project TAGS.ID, VECTOR_DISTANCE(TAGS.TAGS, ASSIGN('[8, [0, 2], [1.0, 0.5]]'), ASSIGN('DOT'))
+         Scan ANN.TAGS
+ -- rules: constant_folding
+ -- optimized:
+ Project TAGS.ID
+   Limit fetch 2 approx
+     Sort VECTOR_DISTANCE(TAGS.TAGS, TO_VECTOR('[8,[0,2],[1,0.5]]', 8, 'FLOAT32', 'SPARSE'), 'DOT')
+       Project TAGS.ID, VECTOR_DISTANCE(TAGS.TAGS, TO_VECTOR('[8,[0,2],[1,0.5]]', 8, 'FLOAT32', 'SPARSE'), 'DOT')
+         Scan ANN.TAGS
+ -- physical:
+ Project TAGS.ID
+   Limit fetch 2 approx
+     Sort VECTOR_DISTANCE(TAGS.TAGS, TO_VECTOR('[8,[0,2],[1,0.5]]', 8, 'FLOAT32', 'SPARSE'), 'DOT')
+       Project TAGS.ID, VECTOR_DISTANCE(TAGS.TAGS, TO_VECTOR('[8,[0,2],[1,0.5]]', 8, 'FLOAT32', 'SPARSE'), 'DOT')
+         Parallel  (degree=2, cut by rows of TAGS_V)
+           NearestScan ANN.TAGS using TAGS_V [inverted]: VECTOR_DISTANCE(TAGS.TAGS, TO_VECTOR('[8,[0,2],[1,0.5]]', 8, 'FLOAT32', 'SPARSE'), 'DOT')  (first=2, cost=33.0; approximate DOT post-filter, target accuracy=index, search list=index, beam width=index, probes=index, rerank=every candidate by exact distance)
+(20 rows)
 ```
 
 ## See also
