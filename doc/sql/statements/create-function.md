@@ -212,7 +212,7 @@ table function holds EXECUTE on each of its components.
 | 42000 | -102 | The definition is not well formed |
 | 42000 | -103 | A rule above is broken |
 | 42000 | -104 | Its user does not own the schema, or the owner lacks a privilege the body needs |
-| 0A000 | -900 | A feature not supported is used |
+| 0A000 | -900 | A feature not supported is used, or the body nests views and routine bodies more than 16 deep with its own ([Limits](../../appendix/d-limits.md#nesting)) |
 | 25000 | -917 | The transaction is READ ONLY |
 
 An invocation of a name no function of the schema or registered

@@ -8,8 +8,6 @@
 //! does at once. None is joined, so one blocked by a pipe a process's own
 //! child holds open never holds up the database.
 
-use std::thread;
-
 use crate::error::{Code, Result, SqlError};
 
 /// The prefix of a pipe reader's name.
@@ -23,8 +21,7 @@ const PREFIX: &str = "turborel-plugin";
 /// SQLCODE -915 if the thread cannot be started.
 pub(crate) fn pipe_reader(name: &str, read: impl FnOnce() + Send + 'static) -> Result<()> {
     let label = format!("{PREFIX}-{name}");
-    thread::Builder::new()
-        .name(label.clone())
+    super::builder(label.clone())
         .spawn(read)
         .map(drop)
         .map_err(|e| SqlError::new(Code::Io, format!("[DESIGN] the thread {label} could not be started: {e}")))

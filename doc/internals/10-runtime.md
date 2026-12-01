@@ -20,6 +20,15 @@ is named by its kind, as `turborel-<kind>` for the jobs, the workers and
 the server, with a number where there are several, so an operator's
 tools tell them apart.
 
+Every thread starts from one builder, which gives it one stack (D1472).
+A statement is bound, planned and run by recursion over its tree, each
+recursion bounded by a limit, so the deepest statement the limits allow
+needs a stack that can be measured. The stack is set at twice the most
+measured on each platform, and the server's runtime gives it to
+the threads statements run on. A thread of a default size would make
+whether a valid statement fits depend on where it runs and on the
+environment.
+
 Background work is a job, a function of the database that something asks
 for as it comes due (D55). Checkpoints, maintenance, the log's syncs,
 read-ahead, the sweep that writes old pages in new formats and the
@@ -235,7 +244,8 @@ and the pool's calls into its eviction policy all keep that rule.
 ## See also
 
 - Decisions D3, D19, D29, D38, D40, D44, D54, D55, D56, D57, D164, D222,
-  D233, D247, D290, D298, D683, D746, D765, D972, D1159 and D1246, and
+  D233, D247, D290, D298, D683, D746, D765, D972, D1159, D1246 and
+  D1472, and
   rules R-ERR-1, R-ERR-4, R-SAFE-1 and R-SAFE-5, in RULES.md.
 - The contracts `BackgroundJob`, `Clock`, `Diagnostics` and `Spill`.
 - The modules `src/threads`, `src/memory`, `src/clock`,
