@@ -54,7 +54,10 @@ backup behind waits, at most a heartbeat and a tick of
 REPLICATION.TICK_MS, and declines the part if it is still behind. A
 member also declines a part whose snapshot is older than what its
 collection of old versions has kept. A part declined is read on the
-query's own member, and the query never waits longer than that for it.
+query's own member, and the query never waits longer than that for it. A
+part ranking by a full-text index, by RANK, carries the statistics its
+query read of the index, so a member that has applied more of the log
+ranks each row as the query's own member does.
 
 ## Security
 

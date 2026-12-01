@@ -4,13 +4,15 @@
 //! free, refuses a row past 2^48 less 1, reads back in a block, and a whole load and a fill's batch number
 //! a row's documents together. A part is of whole rows, its cuts ascend,
 //! TEXT_MATCHES is cut by its rarest term, and every probe and Rank read
-//! its part's rows alone.
+//! its part's rows alone. A part ranking by an index carries the
+//! statistics its statement read, a member runs it by them, and bytes of
+//! statistics it cannot weigh by are refused.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism of numbers by row and cuts by row taken away, which its
 /// test must then fail.
-pub const FULLTEXT_CUTS: [Mutation; 20] = [
+pub const FULLTEXT_CUTS: [Mutation; 33] = [
     Mutation {
         name: "fulltext-number-row",
         package: Package::Core,
@@ -213,5 +215,141 @@ pub const FULLTEXT_CUTS: [Mutation; 20] = [
         replacement: "if every.len() < rows.len() {",
         integration: &[],
         unit: &["index::fulltext::tests::cut::text_matches_is_cut_by_its_rarest_term"],
+    },
+    Mutation {
+        name: "fulltext-shipped-ignored",
+        package: Package::Core,
+        breaks: "a member runs a part by its own statistics, not those its statement read, so a copy ahead ranks its rows otherwise (D1578)",
+        file: "src/exec/db.rs",
+        original: "(Some(own), Some(shipped)) => Some(Frozen::of(own, Arc::clone(shipped))),",
+        replacement: "(Some(own), Some(_)) => Some(own),",
+        integration: &[],
+        unit: &["spread::fragment::tests::ranked::a_member_weighs_by_the_statistics_carried"],
+    },
+    Mutation {
+        name: "fulltext-shipped-run",
+        package: Package::Core,
+        breaks: "a member runs a part in its state alone, the statistics carried dropped, so it ranks by its own (D1578)",
+        file: "src/spread/fragment.rs",
+        original: "Db::of(st).shipping(Arc::clone(&self.shipped))",
+        replacement: "Db::of(st)",
+        integration: &[],
+        unit: &["spread::fragment::tests::ranked::statistics_a_member_cannot_weigh_by_are_refused"],
+    },
+    Mutation {
+        name: "fulltext-shipped-term",
+        package: Package::Core,
+        breaks: "a member weighs a term by its own copy's count, not the one sent (D1578)",
+        file: "src/fulltext/shipped.rs",
+        original: "Ok(self.shipped.terms.get(term).copied().unwrap_or(TermStats { documents: 0, most: 0 }))",
+        replacement: "self.own.term(term)",
+        integration: &[],
+        unit: &[
+            "fulltext::shipped::tests::a_member_weighs_by_the_statistics_sent",
+            "index::fulltext::tests::cut::a_copy_ahead_ranks_by_the_statistics_carried_to_it",
+        ],
+    },
+    Mutation {
+        name: "fulltext-shipped-corpus",
+        package: Package::Core,
+        breaks: "a member weighs by its own copy's totals, not those sent (D1578)",
+        file: "src/fulltext/shipped.rs",
+        original: "        self.shipped.corpus\n",
+        replacement: "        self.own.corpus()\n",
+        integration: &[],
+        unit: &[
+            "fulltext::shipped::tests::a_member_weighs_by_the_statistics_sent",
+            "index::fulltext::tests::cut::a_copy_ahead_ranks_by_the_statistics_carried_to_it",
+        ],
+    },
+    Mutation {
+        name: "fulltext-shipped-weight",
+        package: Package::Core,
+        breaks: "a negative weight sent is taken, which no ranking's options hold (D1578, D1519)",
+        file: "src/fulltext/shipped.rs",
+        original: "if !(weight.is_finite() && *weight >= 0.0_f64) {",
+        replacement: "if !weight.is_finite() {",
+        integration: &[],
+        unit: &["fulltext::shipped::tests::malformed_statistics_are_refused"],
+    },
+    Mutation {
+        name: "fulltext-shipped-ascending",
+        package: Package::Core,
+        breaks: "a term sent twice is taken, its second statistics replacing the first (D1578, D1519)",
+        file: "src/fulltext/shipped.rs",
+        original: "is_some_and(|(last, _)| *last >= term)",
+        replacement: "is_some_and(|(last, _)| *last > term)",
+        integration: &[],
+        unit: &["fulltext::shipped::tests::malformed_statistics_are_refused"],
+    },
+    Mutation {
+        name: "fulltext-shipped-most-read",
+        package: Package::Core,
+        breaks: "a member takes one term more than a part may carry (D1578, D1519)",
+        file: "src/fulltext/shipped.rs",
+        original: "if count > MOST_TERMS {",
+        replacement: "if count > MOST_TERMS.saturating_add(1) {",
+        integration: &[],
+        unit: &["fulltext::shipped::tests::malformed_statistics_are_refused"],
+    },
+    Mutation {
+        name: "fulltext-shipped-most-sent",
+        package: Package::Core,
+        breaks: "a part carries one term more than a member takes, which it then declines (D1578)",
+        file: "src/fulltext/shipped.rs",
+        original: "if held.len() >= MOST_TERMS && !held.contains_key(&term) {",
+        replacement: "if held.len() > MOST_TERMS && !held.contains_key(&term) {",
+        integration: &[],
+        unit: &["fulltext::shipped::tests::a_ranking_not_built_in_or_too_many_terms_are_not_sent"],
+    },
+    Mutation {
+        name: "fulltext-shipped-ranking",
+        package: Package::Core,
+        breaks: "a member takes statistics of a ranking a plug-in registered, which it may not hold (D1578, D1519)",
+        file: "src/fulltext/shipped.rs",
+        original: "if named(&built_in(), &ranking).is_none() {",
+        replacement: "if named(&built_in(), &ranking).is_none() && ranking.is_empty() {",
+        integration: &[],
+        unit: &["fulltext::shipped::tests::malformed_statistics_are_refused"],
+    },
+    Mutation {
+        name: "fulltext-ranked-column",
+        package: Package::Core,
+        breaks: "a call of Rank of a column's pattern goes, its terms not sent, so a member weighs its terms as of no document (D1578)",
+        file: "src/spread/fragment/expr.rs",
+        original: "            _ => return None,\n        };\n        self.ranked.push",
+        replacement: "            _ => Value::Null,\n        };\n        self.ranked.push",
+        integration: &[],
+        unit: &["spread::fragment::tests::ranked::a_call_of_rank_goes_only_where_its_terms_are_known"],
+    },
+    Mutation {
+        name: "fulltext-ranked-goes",
+        package: Package::Core,
+        breaks: "Rank, not deterministic, keeps every part home, so its read is never spread (D1578)",
+        file: "src/spread/fragment/named.rs",
+        original: "!(f.0.deterministic() || f.0.ranks())",
+        replacement: "!f.0.deterministic()",
+        integration: &[],
+        unit: &["spread::fragment::tests::ranked::ranks_read_goes_with_its_statistics"],
+    },
+    Mutation {
+        name: "fulltext-ranked-most",
+        package: Package::Core,
+        breaks: "a member takes the statistics of one index more than a part may rank by (D1578, D1519)",
+        file: "src/spread/fragment.rs",
+        original: "    if count > MOST_RANKED {",
+        replacement: "    if count > MOST_RANKED.saturating_add(1) {",
+        integration: &[],
+        unit: &["spread::fragment::tests::ranked::statistics_a_member_cannot_weigh_by_are_refused"],
+    },
+    Mutation {
+        name: "fulltext-ranked-held",
+        package: Package::Core,
+        breaks: "a member takes the statistics of an index it does not hold, and ranks by none (D1578, D1519)",
+        file: "src/spread/fragment.rs",
+        original: "if db.catalog.index(&index).is_none() {",
+        replacement: "if db.catalog.index(&index).is_none() && index.is_empty() {",
+        integration: &[],
+        unit: &["spread::fragment::tests::ranked::statistics_a_member_cannot_weigh_by_are_refused"],
     },
 ];

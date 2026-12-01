@@ -1033,7 +1033,7 @@ as the core of its verification approach (§8).
 | D1572 | A hash index is cut by its keys' hashes with the bits reversed, then rows, a bucket at any level one run of them |
 | D1573 | An R-tree is cut in stripes by the x of each entry's centre, a part reading the subtrees that may hold its stripe |
 | D1577 | A full-text index numbers its documents by their rows |
-| D1578 | A full-text index's searches and its Rank read are cut into parts by row |
+| D1578 | A full-text index's searches and its Rank read are cut into parts by row, and a part carries its statement's statistics |
 | D1579 | A nearest read is cut into parts its index gives, each its best rows, merged by distance and row |
 | D1581 | An inverted index's search is cut by row |
 | D1582 | A hybrid index is cut as its parts cut theirs |
@@ -32027,8 +32027,10 @@ over a row's columns and constants.
   it unprepared. Any other function no registry holds, made for a call
   alone as a regular expression's is, keeps the part home.
 - A function not deterministic keeps the part home, as its value of a row
-  would differ by member. So does any function a plug-in registered, as a
-  member need not have it, nor have it the same (D53).
+  would differ by member. Rank, not deterministic as its index's
+  statistics move, goes with the statistics its statement read, which
+  fix it (D1578). Any function a plug-in registered keeps the part home,
+  as a member need not have it, nor have it the same (D53).
 - A collation goes by name only if it is built in. A domain goes by name,
   and the member makes its checks of its own catalog.
 - A statement's `?` goes as its value, cast to its type, if the cast
@@ -33415,7 +33417,7 @@ stays version 1 (VERSIONING.md), as no index of the old numbers was
 released. A totals entry written with the old counter after its totals
 is still read, the counter read and left.
 
-#### D1578. A full-text index's searches and its Rank read are cut into parts by row
+#### D1578. A full-text index's searches and its Rank read are cut into parts by row, and a part carries its statement's statistics
 
 An index scan is a part of a parallel plan when its method cuts its
 probe (D297, D1508). A full-text index cut none, so a query through one
@@ -33445,16 +33447,36 @@ cut as by rows (`CUT_ORDERS`).
 
 Rank's nearest read is cut by row too (D1579). Each part ranks its rows
 best first by MaxScore within its span, of the statistics the statement
-read, the query's snapshot, so a document's rank is the same in any
-part and on any copy, and equal ranks are in row order. The parts merged
-by rank and row are the whole read's candidates in its order, bit for
-bit. The parts run on the threads of the statement's member. A read of
-Rank keeps its part home and is not sent to another member. A member's
-statistics are of its own replay point, and the statement's Rank calls
-read the same snapshot as its read, the totals and every term its
-pattern expands to in each language, by stem, wildcard and fuzzy lists.
-A fragment would have to carry that whole snapshot for the calls and the
-read to agree, and none does. Every other probe of the index spreads.
+read, the query's snapshot, so a document's rank is the same in any part
+and on any copy, and equal ranks are in row order. The parts merged by
+rank and row are the whole read's candidates in its order, bit for bit.
+
+A member's own statistics are of its own copy, as far as it has applied
+the log, which may be past the statement's snapshot, so its totals and
+its terms' counts may differ. A part that calls Rank by an index, or
+reads its greatest through one, therefore carries that index's
+statistics as the asking node reads them for the statement, as each of
+its own parts reads them (`fulltext/shipped.rs`, `spread/fragment.rs`).
+They are the totals and the ranking's name and options, and the
+statistics of every term each call's pattern expands to in each language
+of the index, by stem, wildcard and fuzzy lists. The member runs the
+part with them in place of its own, for its calls and its read alike
+(`Db::as_shipped`). Its stop words, its terms' length and its language
+are its index's definition, the same on every member. A term not sent is
+of no document, as a document the statement sees holds only terms the
+asking node's index held. So the part ranks each row as on the asking
+node, bit for bit, whichever member reads it.
+
+The fragment is changed in place and stays version 1. A call whose
+pattern is neither a constant nor a `?` keeps its part home, as its
+terms are not known before its rows are read, and so does a part of more
+than 16,384 terms of one index, of more than 16 indexes, of an index
+whose ranking a plug-in registered, or of a partitioned table's index,
+whose partitions' statistics are summed as it is read. A member refuses
+bytes of more terms or indexes, of terms or indexes out of order, of a
+weight not finite or negative, of a ranking not built in, or of an index
+it does not hold, and so declines the part, which the asking node reads
+(D1519).
 
 #### D1579. A nearest read is cut into parts its index gives, each its best rows, merged by distance and row
 
@@ -33491,10 +33513,9 @@ A nearest read is a part only when its measure and condition are calm,
 and its degree and its spread are of the rows its table held as it was
 planned, each morsel giving back at most the rows asked (D1518). It is
 sent in a fragment under tag 11, its measure and condition placed with
-the statement's values. A read of a score keeps its part home, as the
-member's statistics of its index's terms need not be those its
-statement saw. Of a partitioned table each partition's read is its own
-part.
+the statement's values. A read of Rank's greatest carries the
+statistics its statement read of its index, which the member ranks by
+(D1578). Of a partitioned table each partition's read is its own part.
 
 #### D1581. An inverted index's search is cut by row
 

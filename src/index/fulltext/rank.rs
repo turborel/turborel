@@ -19,7 +19,7 @@
 //! the statement. What it remembers is held against the memory budget,
 //! because a mask may match many terms.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
 use super::FullTextIndex;
@@ -28,6 +28,7 @@ use super::matcher::positive_matchers;
 use crate::error::{Code, Result, SqlError};
 use crate::fulltext::pattern::Pattern;
 use crate::fulltext::rank::{Corpus, InDocument, Ranking, Statistics, TermStats};
+use crate::fulltext::shipped::{MOST_TERMS, Shipped};
 use crate::fulltext::text::{StopWords, tokenize_with};
 use crate::fulltext::value::{self, Document};
 use crate::fulltext::{Language, Languages};
@@ -205,6 +206,33 @@ impl FullTextIndex {
         let reservation = self.spill.budget.reserve(0, "a full-text index's statistics")?;
         let ranking = self.ranking().name().to_owned();
         Ok(Arc::new(Snapshot { index: Arc::clone(self), corpus, ranking, terms: Mutex::new((HashMap::new(), reservation)) }))
+    }
+
+    /// \[DESIGN\] (RULES.md D1578) The statistics a part sent to another
+    /// member carries for Rank of `patterns`, a snapshot's of every term
+    /// each pattern's words not under NOT expand to in each language of
+    /// the index (`Shipped`). A null pattern, or one Contains refuses,
+    /// expands to none. None if they are more than `MOST_TERMS`, or its
+    /// ranking is not built in.
+    ///
+    /// # Errors
+    ///
+    /// As `snapshot`, and as listing the terms.
+    pub fn shipped(self: &Arc<Self>, patterns: &[Value]) -> Result<Option<Shipped>> {
+        let statistics = self.snapshot()?;
+        let mut terms = BTreeSet::new();
+        for pattern in patterns {
+            let Some(matchers) = self.matchers_of(pattern)? else { continue };
+            for matcher in matchers {
+                for term in self.listed(&matcher)? {
+                    terms.insert(String::from_utf8_lossy(&term).into_owned());
+                    if terms.len() > MOST_TERMS {
+                        return Ok(None);
+                    }
+                }
+            }
+        }
+        Shipped::of(&*statistics, terms)
     }
 
     /// \[EXTENSION\] The rank of `document`, a FullText value or a
