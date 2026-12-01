@@ -444,8 +444,9 @@ copy met its paths in another order, numbers them otherwise, but a
 row's id is the same on every member. A part of XML_PROPERTY, keyed by
 row first, reads only its rows' entries. A part of another method reads
 the query's entries and keeps the rows of its range, so the rows
-fetched and checked, which cost the most, are shared among the parts. A
-query the index answers alone is read on one thread. EXPLAIN names the
+fetched and checked, which cost the most, are shared among the parts.
+A query the index answers alone is read on one thread, and so is a path
+compared with no value through XML_VALUE, which reads every entry. EXPLAIN names the
 cut on the part's line:
 
 ```sql
