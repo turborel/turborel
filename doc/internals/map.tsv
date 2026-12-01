@@ -35,7 +35,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	replication/src	95e108dd021c8ef5	files added to replication/src, the hand-over and the seed, which the map of the crates still describes
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
 01-system	tree	src/db	cd1e389d5ee76974	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
-01-system	tree	turboreld/src	21c72dda631075fc	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
+01-system	tree	turboreld/src	2d4ad213a1839041	the opener of a database served beside the default begins a replica's work once the server serves it, and gains unit tests, neither of which the map of the crates describes
 02-invariants	chapter	-	e81a54352c8e5d14	
 02-invariants	decision	D15	8de599b9a4a0325a	
 02-invariants	decision	D185	41f14794fa562d92	D185 gains the capability database among the others, and the protocol stays version 1 growing by capabilities as the chapter says
@@ -523,7 +523,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	767db59b2cc0e4cb	
-11-server	chapter	-	5d9754c9deb72882	
+11-server	chapter	-	7ac9436959f4d61e	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -534,8 +534,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D1476	8cabeeec40c59aa2	
 11-server	decision	D1487	05ad7fa232c57ca6	
 11-server	decision	D1550	b31008321c8e36b4	
-11-server	decision	D1551	d6d0b2daf0312cc2	
+11-server	decision	D1551	8200dc6887d10a6f	
 11-server	decision	D1552	9191bb9a2bc7454c	
+11-server	decision	D1619	7b78fd20fbe5e455	
 11-server	decision	D169	138785345f66f3ca	
 11-server	decision	D185	41f14794fa562d92	
 11-server	decision	D190	476fd084326d387d	
