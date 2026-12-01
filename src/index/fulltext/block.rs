@@ -124,15 +124,6 @@ fn header(value: &[u8]) -> Result<(usize, u64, &[u8], &[u8])> {
     Ok((count(n)?, most, ids, places))
 }
 
-/// The document numbers of the block keyed `first` of value `value`.
-///
-/// # Errors
-///
-/// SQLCODE -916 if it is malformed.
-pub(super) fn docnos(first: DocNo, value: &[u8]) -> Result<Vec<DocNo>> {
-    Ok(numbers_of(first, value)?.0)
-}
-
 /// The document numbers of the block keyed `first` of value `value`, and
 /// its numbers' and frequencies' section past them.
 fn numbers_of(first: DocNo, value: &[u8]) -> Result<(Vec<DocNo>, &[u8])> {

@@ -77,7 +77,7 @@ fn a_block_reads_back_what_it_holds() {
     let first = first_of(5);
     let value = block::encode(first, &postings);
     assert_eq!(block::decode(first, &value).unwrap(), postings);
-    assert_eq!(block::docnos(first, &value).unwrap(), postings.iter().map(|p| p.docno).collect::<Vec<_>>());
+    assert_eq!(block::frequencies(first, &value).unwrap().0, postings.iter().map(|p| p.docno).collect::<Vec<_>>());
     assert_eq!(block::decode(first, &value[..value.len() - 1]).unwrap_err().code, Code::Corrupt);
     let whole = block::encode(0, &postings);
     assert_eq!(block::decode(0, &whole).unwrap(), postings, "a difference of every row");
