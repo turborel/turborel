@@ -33575,13 +33575,14 @@ So each link now carries heartbeats both ways, each an empty frame
 (`server/src/replication/net/alive.rs`). The member that made the link
 sends one at each tick it sends nothing else and reads what comes back,
 and the member that took it sends one back at each tick. Each end drops
-the link once it heard nothing for `SILENT_TICKS` ticks, timed from
-the last byte read, and the member that made it makes it again a tick
-later. Each attempt resolves the member's host name afresh, keeps no
+the link once it heard nothing for `SILENT_TICKS` ticks, counted from
+the last byte read in the ticks its own watch runs, so a stall of the
+member counts as one tick, as D1423 has its consensus count one. The
+member that made it makes it again a tick later. Each attempt resolves the member's host name afresh, keeps no
 address resolved before, and has its time to connect for the TCP
 connection and the TLS handshake together. The bytes that arrived are
-read before the silence is judged, so a member slow to run drops no
-link for its own slowness. `SILENT_TICKS` is 4, so that the silence,
+read before the silence is judged, so a member slow to run, or stalled
+with its peers in one process, drops no link for its own slowness. `SILENT_TICKS` is 4, so that the silence,
 the tick's wait, an attempt's time and a primary's heartbeat come to
 the view timeout of 10 ticks at most. A link found dead is so made
 again, and its member heard, before a backup gives its primary up. The

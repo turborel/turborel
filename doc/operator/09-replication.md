@@ -101,7 +101,9 @@ handshake, and one that fails is made again three ticks later.
 
 A link carries heartbeats both ways. Each end sends one at every tick it
 sends nothing else, and drops the link once it has heard nothing on it
-for four ticks, though its own writes still go out. The node that made
+for four ticks, though its own writes still go out. The ticks are those
+the node itself runs, so a node stalled for a while, as one short of
+processor time, counts the stall as a single tick. The node that made
 the link makes it again a tick later. A member whose old address drops
 every packet, a link cut without being closed, and a peer that stopped
 reading are so found within four ticks and dialled again, and the group

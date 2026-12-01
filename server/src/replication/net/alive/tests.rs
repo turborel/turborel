@@ -17,11 +17,16 @@ use turborel_replication::vr::{HEARTBEAT_TICKS, VIEW_TIMEOUT_TICKS};
 use turborel_replication::{ReplicaId, SILENT_TICKS};
 
 use super::super::{HELLO, RETRY_TICKS, TcpTransport, read_frame, write_frame};
-use super::{Names, carry, hear, keep_alive, silence};
+use super::{Names, carry, hear, keep_alive};
 use crate::replication::Links;
 
 /// The tick of these tests.
 const TICK: Duration = Duration::from_millis(20);
+
+/// How long a link may hear nothing, `SILENT_TICKS` ticks of `TICK`.
+fn silence() -> Duration {
+    TICK.saturating_mul(u32::try_from(SILENT_TICKS).unwrap())
+}
 
 /// A runtime of one thread, with its I/O and timers.
 fn runtime() -> tokio::runtime::Runtime {
@@ -65,7 +70,7 @@ fn a_link_made_beats_and_ends_once_silent() {
         let silent_from = Instant::now();
         let why = carried.await.unwrap();
         assert!(why.contains("heard nothing"), "{why}");
-        assert!(silent_from.elapsed() >= silence(TICK).saturating_sub(TICK), "{:?}", silent_from.elapsed());
+        assert!(silent_from.elapsed() >= silence().saturating_sub(TICK), "{:?}", silent_from.elapsed());
         drop(far);
     });
 }
@@ -88,6 +93,33 @@ fn a_link_taken_beats_back_and_ends_once_silent() {
         assert!(why.contains("heard nothing"), "{why}");
         assert_eq!(*taken.lock().unwrap(), [b"one".to_vec(), Vec::new()]);
         drop(far);
+    });
+}
+
+/// Verifies: [DESIGN] RULES.md D1621, D1423. A link whose member stalls
+/// for many ticks, the other end silent through the stall too, as when
+/// both run in one stalled process or the member's machine is starved,
+/// counts the stall as one tick of silence. So it lasts once the stall
+/// ends, and the other end's frames are heard. Regression test (R-TEST-7).
+/// The silence was read off the clock, so a stall longer than
+/// `SILENT_TICKS` ticks dropped every link of a member as it resumed.
+#[test]
+fn a_link_counts_its_own_stall_as_one_tick() {
+    runtime().block_on(async {
+        let (near, mut far) = tokio::io::duplex(1 << 16);
+        let taken = Arc::new(Mutex::new(Vec::new()));
+        let keeping = Arc::clone(&taken);
+        let heard = tokio::spawn(async move { hear(near, TICK, |frame| keeping.lock().unwrap().push(frame)).await });
+        tokio::time::sleep(TICK / 2).await;
+        std::thread::sleep(silence().saturating_mul(3));
+        tokio::time::sleep(TICK / 2).await;
+        write_frame(&mut far, b"after").await.unwrap();
+        tokio::time::sleep(TICK.saturating_mul(2)).await;
+        assert!(!heard.is_finished(), "the link lasts its own stall");
+        assert_eq!(*taken.lock().unwrap(), [b"after".to_vec()]);
+        drop(far);
+        let why = heard.await.unwrap();
+        assert!(!why.contains("heard nothing"), "{why}");
     });
 }
 
@@ -121,7 +153,7 @@ fn a_silent_link_is_made_again_at_the_address_its_name_gives_now() {
         let (mut silent, _) = old.accept().await.unwrap();
         assert_eq!(hello(&mut silent).await, 1);
         *at.lock().unwrap() = new.local_addr().unwrap();
-        let within = silence(TICK).saturating_add(TICK.saturating_mul(10));
+        let within = silence().saturating_add(TICK.saturating_mul(10));
         let (mut again, _) = tokio::time::timeout(within, new.accept()).await.expect("made again in time").unwrap();
         assert_eq!(hello(&mut again).await, 1);
         assert!(asked.load(Ordering::SeqCst) >= 2, "the name resolved at each attempt");

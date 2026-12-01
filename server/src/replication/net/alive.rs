@@ -11,11 +11,17 @@
 //! (`carry`), and the member that took it sends one back at each tick
 //! (`hear`). Each end reads what the other sends, and drops the
 //! connection once it heard nothing for `SILENT_TICKS` ticks, the silence
-//! timed from the last byte read, never from a write. The member that made
-//! it makes it again a tick later, and each attempt resolves the other
-//! member's name afresh (`dial`), keeping no address resolved earlier. The
-//! bytes come before the silence is judged, so a member slow to run finds
-//! the bytes that arrived meanwhile and drops no link of its own slowness.
+//! counted from the last byte read, never from a write. The member that
+//! made it makes it again a tick later, and each attempt resolves the
+//! other member's name afresh (`dial`), keeping no address resolved
+//! earlier.
+//!
+//! The silence is counted in the ticks this member's watch runs, not read
+//! off the clock, so a member stalled for a while counts the stall as one
+//! tick, as its consensus steps frames after the ticks due before them
+//! (D1423). The bytes are read before the silence is judged, so it finds
+//! those that arrived meanwhile. A member slow to run, or whose peers ran
+//! as slowly in the same stall, drops no link of its own slowness.
 //!
 //! TCP keepalive is on for both ends as a second watch (`keep_alive`),
 //! should the heartbeats stop with the program, the connection idle.
@@ -80,11 +86,6 @@ pub(super) fn keep_alive(stream: &TcpStream, tick: Duration) {
     }
 }
 
-/// How long a link may hear nothing, of ticks of `tick`.
-fn silence(tick: Duration) -> Duration {
-    tick.saturating_mul(u32::try_from(SILENT_TICKS).unwrap_or(u32::MAX))
-}
-
 /// Writes the frames of `queue` to `stream`, a link this member made, a
 /// heartbeat at each tick of `tick` it writes nothing else, and reads what
 /// the other member sends back. It ends once a write or read fails, the
@@ -97,7 +98,7 @@ pub(super) async fn carry<S: AsyncRead + AsyncWrite>(stream: S, queue: &mut mpsc
     tokio::select! {
         biased;
         why = drain(&mut reading) => why,
-        why = watch(&heard, silence(tick)) => why,
+        why = watch(&heard, tick) => why,
         why = send(&mut writing, queue, tick) => why,
     }
 }
@@ -113,7 +114,7 @@ pub(super) async fn hear<S: AsyncRead + AsyncWrite>(stream: S, tick: Duration, m
     tokio::select! {
         biased;
         why = frames(&mut reading, &mut take) => why,
-        why = watch(&heard, silence(tick)) => why,
+        why = watch(&heard, tick) => why,
         why = beat(&mut writing, tick) => why,
     }
 }
@@ -165,15 +166,18 @@ async fn beat<W: AsyncWrite + Unpin>(writing: &mut W, tick: Duration) -> String 
     }
 }
 
-/// Ends once `heard` is `silent` old, and says so.
-async fn watch(heard: &Mutex<Instant>, silent: Duration) -> String {
-    loop {
-        let since = heard.lock().unwrap_or_else(PoisonError::into_inner).elapsed();
-        if since >= silent {
-            return format!("heard nothing for {silent:?}");
-        }
-        tokio::time::sleep(silent.saturating_sub(since)).await;
+/// Ends once `heard` stayed the same for `SILENT_TICKS` of its own ticks
+/// of `tick`, and says so. A tick it woke late for counts as one.
+async fn watch(heard: &Mutex<Instant>, tick: Duration) -> String {
+    let last = || *heard.lock().unwrap_or_else(PoisonError::into_inner);
+    let (mut seen, mut silent) = (last(), 0_u64);
+    while silent < SILENT_TICKS {
+        tokio::time::sleep(tick).await;
+        let now = last();
+        silent = if now == seen { silent.saturating_add(1) } else { 0 };
+        seen = now;
     }
+    format!("heard nothing for {SILENT_TICKS} ticks of {tick:?}")
 }
 
 /// A reader that notes when bytes last arrived.

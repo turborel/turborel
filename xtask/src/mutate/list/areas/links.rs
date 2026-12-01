@@ -14,7 +14,7 @@ const LEARNS: &str = "asking::a_member_in_an_old_view_learns_the_view_from_anoth
 
 /// Each mechanism of the links and the asking taken away, which its tests
 /// must then fail.
-pub const LINKS: [Mutation; 9] = [
+pub const LINKS: [Mutation; 10] = [
     Mutation {
         name: "view-change-unasked",
         package: Package::Replication,
@@ -77,6 +77,16 @@ pub const LINKS: [Mutation; 9] = [
         replacement: "        why = frames(&mut reading, &mut take) => why,",
         integration: &[],
         unit: &["replication::net::alive::tests::a_link_taken_beats_back_and_ends_once_silent"],
+    },
+    Mutation {
+        name: "link-silence-off-the-clock",
+        package: Package::Server,
+        breaks: "a link's silence is read off the clock, so a member stalled longer than a few ticks drops every link as it resumes",
+        file: "server/src/replication/net/alive.rs",
+        original: "        silent = if now == seen { silent.saturating_add(1) } else { 0 };",
+        replacement: "        silent = if now == seen { u64::try_from(now.elapsed().as_millis() / tick.as_millis().max(1)).unwrap_or(u64::MAX) } else { 0 };",
+        integration: &[],
+        unit: &["replication::net::alive::tests::a_link_counts_its_own_stall_as_one_tick"],
     },
     Mutation {
         name: "link-idle-unbeaten",
