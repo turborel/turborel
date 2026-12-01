@@ -355,29 +355,42 @@ fn an_ivf_whole_load_runs_on_a_fills_workers() {
     assert!(index.concurrent_load(LoadKind::Whole).is_none());
 }
 
+/// Adds `n` entries of rows from 0, then a null, to an empty index of
+/// `method` built beside writers, as one part, and gives the index and the
+/// entries it counted.
+fn added_in_runs(method: &dyn IndexMethod, n: u64) -> (Arc<dyn Index>, u64) {
+    let index: Arc<dyn Index> = Arc::from(method.create(&[column()]).unwrap());
+    let mut entries = (0..n).map(|r| Ok((key(r), r))).chain(std::iter::once(Ok((Key(vec![Value::Null]), n))));
+    let mut added = 0_u64;
+    index.concurrent_load(LoadKind::BesideWriters).unwrap().add_each(&mut entries, &mut added).unwrap();
+    (index, added)
+}
+
 /// Verifies: [DESIGN] RULES.md D1565. A part's entries added beside
-/// writers as runs of inserts, past one run's length, are each found
-/// under its vector and counted, a null among them added as nothing. An
-/// error ends the adds, and the runs written before it stay counted.
+/// writers as runs of inserts are each found under its vector and
+/// counted, a null among them added as nothing, of each method. Of an IVF
+/// index, past two runs' length, each found on both sides of each run's
+/// end. An error ends the adds, and the runs written before it stay
+/// counted.
 #[test]
 fn a_parts_entries_are_inserted_in_runs() {
-    let n = 2_100_u64;
     for method in methods() {
-        let index: Arc<dyn Index> = Arc::from(method.create(&[column()]).unwrap());
-        let load = index.concurrent_load(LoadKind::BesideWriters).unwrap();
-        let mut entries = (0..n).map(|r| Ok((key(r), r))).chain(std::iter::once(Ok((Key(vec![Value::Null]), n))));
-        let mut added = 0_u64;
-        load.add_each(&mut entries, &mut added).unwrap();
-        assert_eq!(added, 2_101, "{}", method.name());
-        for r in [0, 1_023, 1_024, 2_047, 2_048, 2_099] {
+        let (index, added) = added_in_runs(&*method, 300);
+        assert_eq!(added, 301, "{}", method.name());
+        for r in [0, 150, 299] {
             assert_eq!(index.rows(&key(r)).unwrap(), [r], "{}: row {r}", method.name());
         }
-        let failing = Arc::<dyn Index>::from(method.create(&[column()]).unwrap());
-        let mut broken =
-            (0..1_500).map(|r| Ok((key(r), r))).chain(std::iter::once(Err(crate::error::SqlError::new(Code::Io, "[DESIGN] read"))));
-        let mut counted = 0_u64;
-        let error = failing.concurrent_load(LoadKind::BesideWriters).unwrap().add_each(&mut broken, &mut counted);
-        assert_eq!(error.unwrap_err().code, Code::Io, "{}", method.name());
-        assert_eq!(counted, 1_024, "{}: the one run written", method.name());
     }
+    let (index, added) = added_in_runs(&IvfMethod::in_memory(), 9_000);
+    assert_eq!(added, 9_001);
+    for r in [0, 4_095, 4_096, 8_191, 8_192, 8_999] {
+        assert_eq!(index.rows(&key(r)).unwrap(), [r], "row {r}");
+    }
+    let failing: Arc<dyn Index> = Arc::from(IvfMethod::in_memory().create(&[column()]).unwrap());
+    let mut broken =
+        (0..5_000).map(|r| Ok((key(r), r))).chain(std::iter::once(Err(crate::error::SqlError::new(Code::Io, "[DESIGN] read"))));
+    let mut counted = 0_u64;
+    let error = failing.concurrent_load(LoadKind::BesideWriters).unwrap().add_each(&mut broken, &mut counted);
+    assert_eq!(error.unwrap_err().code, Code::Io);
+    assert_eq!(counted, 4_096, "the one run written");
 }

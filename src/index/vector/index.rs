@@ -519,11 +519,15 @@ impl<E: Engine> VectorIndex<E> {
 /// run. An IVF index's insert beside writers takes its lock for each
 /// entry, under a microsecond of appending, and a degree 4 build of
 /// 2,000,000 so made spent most of its time waiting on the lock and waking
-/// (futex and the scheduler's spin lock as profiled). A run of 1,024 takes
-/// it a thousandth as often, and a writer beside waits at most one run's
-/// appends, under a millisecond. A run holds its vectors, 4 bytes an
-/// element, so it stays small beside the work area.
-const INSERT_RUN: usize = 1_024;
+/// (futex and the scheduler's spin lock as profiled), slower than one
+/// thread. A run takes the lock once. A sweep of that build of 2,000,000
+/// vectors of 16 dimensions on four threads, median of 3, took 1.16 s at
+/// runs of 256, 1.03 s at 1,024 and 0.98 s at 4,096, against 2.1 s on one
+/// thread. So 4,096 is kept. A writer beside waits at most one run's
+/// appends, about 2 ms, and a run holds its vectors, 4 bytes an element,
+/// about 1 MB at 16 dimensions with its placements, small beside the work
+/// area.
+const INSERT_RUN: usize = 4_096;
 
 /// \[DESIGN\] How many vectors a build keeps to spot-check its metric on
 /// (R8.3). The check measures every triple, so it stays small.
