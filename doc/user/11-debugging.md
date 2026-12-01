@@ -88,11 +88,12 @@ CALL RAISE_PAY(10);
 OK
 ```
 
-The debugger waits for the pause, at most 10 seconds here, and is shown
-the call stack, the innermost frame first.
+The debugger waits for the pause and is shown the call stack, the
+innermost frame first. Given seconds, as in `\debug wait 10`, it waits
+at most that long and says so if no event came.
 
 ```sql
-\debug wait 10
+\debug wait
 ```
 
 ```
@@ -106,7 +107,7 @@ Paused at breakpoint 1.
 
 ```sql
 \debug step over
-\debug wait 10
+\debug wait
 ```
 
 ```

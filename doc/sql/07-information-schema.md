@@ -708,6 +708,7 @@ One more of ISO/IEC 9075-11 describes sequence generators.
 | HOST_PLUGINS | PLUGIN_NAME, VERSION, DIRECTORY, IS_PINNED, OBJECT_TYPE, OBJECT_NAME, LICENSE, LICENSE_FILE, PROCESSES_RUNNING, CALLS, STOPPED | each object of each host plug-in the node started: its plug-in's version and directory, YES if PLUGINS.HOST pins its digest, its kind and name (SETTING for each setting it declares), its license's SPDX expression and file as the manifest declares them, its plug-in's processes running and calls made, and why the node stopped if a host plug-in's failure stopped it; the database's owner sees them, any other none ([Host Plug-ins](../client/12-plugins-host.md)) |
 | BACKUPS | BACKUP_ID, LOCATION, KIND, PARENT_ID, TIMELINE, START_POSITION, STOP_POSITION, BYTES, STATE, LABEL, STARTED, ENDED | backup of the database's history, to its owner: its id and target, FULL or INCREMENTAL, the backup it follows or NULL, its timeline, where in the log it starts and, once completed, stops, the bytes it wrote, RUNNING, COMPLETED, FAILED, CANCELLED, GONE or INTERRUPTED, its label or NULL, and when it started and ended ([Backups and Recovery](../operator/10-backups.md)) |
 | ARCHIVED_SEGMENTS | LOCATION, TIMELINE, FIRST_POSITION, LAST_POSITION, BYTES, ARCHIVED | segment of the log archived and not removed, to the owner: its target, timeline, first and last records' positions, bytes, and when it was archived |
+| ARCHIVE_STATUS | TARGET, TIMELINE, STATE, LAST_ARCHIVED | where archiving of the log stands, one row to the owner: the archive's target and the timeline archived under as the settings name them, OFF, HELD while the database follows its group or was deposed, TIMELINE TAKEN while the archive holds the timeline as another database's (SQLSTATE TBB03), or ARCHIVING, and the last record archived once the archiver listed the archive ([Backups and Recovery](../operator/10-backups.md)) |
 | RESTORE_POINTS | POINT_NAME, POSITION, CREATED | restore point, to the owner: its name, its record's position, and when it was made ([CREATE RESTORE POINT](statements/create-restore-point.md)) |
 | DATABASE_COPIES | PARENT_LOCATION, COPY_LOCATION, CHECKPOINT_POSITION, BRANCH_POSITION, TIMELINE, CREATED, SETTLED | copy relation of a database kept in a store, to the owner: the database it is a copy of, if it is one, and each copy made of it, with the parent's and the copy's directories, the position of the checkpoint its files are as of and of its branch point, its timeline, when it was made, and YES once it was opened ([CREATE DATABASE COPY](statements/create-database-copy.md)) |
 
@@ -744,7 +745,7 @@ as its tables do. One kept in a directory reserves the buffer pool of
 its data file.
 
 MEMORY_RESERVATIONS, FILES, JOBS, CONNECTION_ATTRIBUTES, SERVER,
-DATABASES, BACKUPS, ARCHIVED_SEGMENTS, RESTORE_POINTS and DATABASE_COPIES show
+DATABASES, BACKUPS, ARCHIVED_SEGMENTS, ARCHIVE_STATUS, RESTORE_POINTS and DATABASE_COPIES show
 their rows to the database's owner alone, and a non-owner sees no rows. CONNECTIONS shows
 the owner, and a user granted the role MONITOR the owner created, every
 connection, and any other user their own
