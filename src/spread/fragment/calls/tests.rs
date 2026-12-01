@@ -133,9 +133,9 @@ fn xml_calls_are_made_again_alike() {
     assert_eq!(value(&zoned_again, &docs[2]), Ok("Bool(true)".to_owned()), "the asking session's timezone");
     let query = "SELECT XMLQUERY('//a/@n' PASSING BY REF X RETURNING SEQUENCE BY REF NULL ON EMPTY) FROM T";
     alike(&a, query, &docs);
-    let named = "SELECT XMLELEMENT(NAME \"r\", XMLNAMESPACES('urn:p' AS \"p\"), XMLQUERY('count(//p:a)' PASSING BY REF X RETURNING SEQUENCE BY VALUE)) FROM T";
+    let named = "SELECT XMLELEMENT(NAME \"r\", XMLNAMESPACES('urn:p' AS \"p\"), XMLQUERY('count(//p:a)' PASSING BY REF X RETURNING SEQUENCE BY VALUE NULL ON EMPTY)) FROM T";
     alike(&a, named, &docs);
-    let default = "SELECT XMLELEMENT(NAME \"r\", XMLNAMESPACES(DEFAULT 'urn:p'), XMLQUERY('count(//a)' PASSING BY REF X RETURNING SEQUENCE BY VALUE)) FROM T";
+    let default = "SELECT XMLELEMENT(NAME \"r\", XMLNAMESPACES(DEFAULT 'urn:p'), XMLQUERY('count(//a)' PASSING BY REF X RETURNING SEQUENCE BY VALUE NULL ON EMPTY)) FROM T";
     alike(&a, default, &docs);
     let (db, f) = called(&a, default);
     let again = made(&db, &sent(&db, &f).unwrap()).unwrap();
