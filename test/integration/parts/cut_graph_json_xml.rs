@@ -154,6 +154,7 @@ fn an_xml_read_in_parts_gives_its_rows() {
         let both = "SELECT K FROM T WHERE XMLEXISTS('//item[name = \"n1\"]' PASSING BY REF X) AND XMLEXISTS('//order//gift' PASSING BY REF X) AND K < 2900 ORDER BY K";
         let shown = same_rows(&s, both);
         assert!(method != "XML_VALUE" || !shown.contains("cut by rows of I"), "{both}: {shown}");
+        exec(&s, "COMMIT WORK").unwrap();
         exec(&s, "DROP INDEX I").unwrap();
         exec(&s, "COMMIT WORK").unwrap();
     }
