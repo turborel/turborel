@@ -21,12 +21,12 @@ const HOT: u32 = 300;
 /// an order of heat "hot". A cold row has none of them.
 fn row(k: u32) -> String {
     let hot = k < HOT;
-    let (g, n) = if hot { (k % 5, k % 7) } else { (100 + k % 5, 100 + k % 7) };
-    let (x, y) = if hot { (k % 6, (k * 7) % 6) } else { (500 + k % 40, 500 + k % 30) };
+    let (group, number) = if hot { (k % 5, k % 7) } else { (100 + k % 5, 100 + k % 7) };
+    let (across, up) = if hot { (k % 6, (k * 7) % 6) } else { (500 + k % 40, 500 + k % 30) };
     let heat = if hot { "hot" } else { "cold" };
     let source = if hot { k % 5 } else { 100 + k % 5 };
     format!(
-        "({k}, {g}, {n}, {x}, {y}, '{heat} word{} text', '{{\"kind\":\"{heat}\",\"n\":{}}}', {source}, {}, \
+        "({k}, {group}, {number}, {across}, {up}, '{heat} word{} text', '{{\"kind\":\"{heat}\",\"n\":{}}}', {source}, {}, \
          XMLPARSE(DOCUMENT '<order heat=\"{heat}\"><item>i{}</item></order>' STRIP WHITESPACE))",
         k % 11,
         k % 13,
