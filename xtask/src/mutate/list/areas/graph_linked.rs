@@ -347,7 +347,7 @@ pub const GRAPH_LINKED: [Mutation; 35] = [
         package: Package::Core,
         breaks: "recovery keeps the part of a graph index whose run of its whole a crash cut",
         file: "src/db/files/reopened.rs",
-        original: "        Some(ended) => serve && !ended,",
+        original: "        Some(ended) => mode == Mode::Serve && !ended,",
         replacement: "        Some(_) => false,",
         integration: &[CUT_RUN],
         unit: &[RUN_CUT_RULE],
