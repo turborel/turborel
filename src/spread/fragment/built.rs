@@ -154,15 +154,14 @@ fn with_operands(plan: &Plan, left: Plan, right: Plan) -> Plan {
     if let Plan::HashJoin { keys, detail, est, .. } = plan {
         return Plan::HashJoin { left: Box::new(left), right: Box::new(right), keys: keys.clone(), detail: detail.clone(), est: *est };
     }
-    if let Plan::OuterJoin { kind, keys, cond, own, widths, detail, est, .. } = plan {
-        let (keys, cond, own, detail) = (keys.clone(), cond.clone(), own.clone(), detail.clone());
+    if let Plan::OuterJoin { kind, keys, cond, widths, detail, est, .. } = plan {
+        let (keys, cond, detail) = (keys.clone(), cond.clone(), detail.clone());
         return Plan::OuterJoin {
             kind: *kind,
             left: Box::new(left),
             right: Box::new(right),
             keys,
             cond,
-            own,
             widths: *widths,
             detail,
             est: *est,
