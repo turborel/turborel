@@ -107,9 +107,15 @@ pub(crate) fn compared_with(case: &Case<'_>, extra: &Extra<'_>) -> Group {
         extra.members.iter().try_for_each(|(name, value)| db.set_setting(name, &Value::Exact(Decimal::new(*value, 0))).map_err(|e| e.code))
     });
     made(&group, case);
+    // Each member takes the index from the log after its rows, so each is
+    // waited for until its graph is the primary's.
     if let Some(index) = extra.stamped {
-        let stamps: Vec<_> = group.nodes.iter().map(|n| n.db.index_stamp(index).unwrap()).collect();
-        assert!(stamps.iter().all(|s| *s == stamps[0] && s.1.is_some()), "{}: the members' graphs are alike: {stamps:?}", case.name);
+        let at_primary = group.nodes[group.primary()].db.index_stamp(index).unwrap();
+        assert!(at_primary.1.is_some(), "{}: the primary's graph has a fingerprint", case.name);
+        for node in &group.nodes {
+            let alike = eventually(|| node.db.index_stamp(index).ok() == Some(at_primary));
+            assert!(alike, "{}: the members' graphs are alike: {:?} {at_primary:?}", case.name, node.db.index_stamp(index));
+        }
     }
     let primary = group.primary();
     for at in [primary, (primary + 1) % 3] {
