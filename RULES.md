@@ -34165,10 +34165,10 @@ trains, repairs and consolidates nothing, and only writes its pages.
   gap instead, another primary's or another timeline's, it has lost the
   stream (`past_gap`). It builds the index of its rows and waits for a
   run of the whole as a copy holding neither list does, DiskANN too,
-  and any other gap is refused. An entry a checkpoint saw stale, and an entry of a
-  version a follower collects, is taken back only from the part of an
-  index the rows mend (`State::collected_part`), as the primary's
-  records take back the rest.
+  and any other gap is refused. An entry of a version a follower
+  collects is taken back only from the part of an index the rows mend
+  (`State::collected_part`), as the primary's records take back the
+  rest.
 - A hybrid index's vector part of either method is logged so, and its
   fingerprint is that part's. Its text part takes its entries from the
   rows, as no record holds them (`Index::unlogged_part`,

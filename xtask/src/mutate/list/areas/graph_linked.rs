@@ -67,7 +67,7 @@ const DEFERRED: &str = "index::vector::deferred::tests::a_deferred_engine_keeps_
 const PIECES: &str = "db::linked::tests::a_run_is_cut_in_pieces_of_held_bytes";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const GRAPH_LINKED: [Mutation; 38] = [
+pub const GRAPH_LINKED: [Mutation; 37] = [
     Mutation {
         name: "hnsw-added-delta-dropped",
         package: Package::Core,
@@ -367,16 +367,6 @@ pub const GRAPH_LINKED: [Mutation; 38] = [
         replacement: "        self.opened().is_some_and(Engine::logs_structure)",
         integration: &[],
         unit: &[DEFERRED],
-    },
-    Mutation {
-        name: "hybrid-stale-whole",
-        package: Package::Core,
-        breaks: "a follower mends the vector part of a hybrid index for an entry its checkpoint saw stale",
-        file: "src/db/recovery/stale.rs",
-        original: "        let Some(ix) = st.catalog.index(name) else { return Ok(()) };\n        let Ok(Some(index)) = st.mended_part(name) else { return Ok(()) };",
-        replacement: "        let Some(ix) = st.catalog.index(name) else { return Ok(()) };\n        let Ok(Some(index)) = st.index_of(name).map(|i| Some(std::sync::Arc::clone(i))) else { return Ok(()) };",
-        integration: &[HYBRID_FOLLOWERS],
-        unit: &[],
     },
     Mutation {
         name: "hnsw-whole-run-unended",
