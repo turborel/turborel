@@ -31,6 +31,8 @@ fn recovery_builds_a_graph_whose_whole_run_a_crash_cut() {
         s.commit().unwrap();
         cut_next_run("T_CUT", KEPT_BYTES);
         assert!(crashed.whole_wanted("T_CUT", Lsn(0)).unwrap(), "{method} {degree}");
+        // The rest of the run, never logged, as the crash came first.
+        cut_next_run("", 0);
         let found = answers(&crashed);
         assert_eq!(crashed.index_entries("T_CUT").unwrap(), 1_000, "{method} {degree}");
         let (db, opened) = open(&dir);

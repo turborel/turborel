@@ -84,29 +84,42 @@ pub(super) fn scrambled(name: &str, first: u64, index: &dyn crate::index::Index)
     }
 }
 
-/// \[DESIGN\] (RULES.md D1584) The pieces' bytes of index `name`'s next
-/// run, of which only the first reaches the log, as a crash that synced
-/// the first records of a run and not the rest leaves it. None but in a
-/// test.
+/// \[DESIGN\] (RULES.md D1584) The bytes of a piece of index `name`'s
+/// records while `cut_next_run` cuts them. None but in a test.
 pub(super) fn cut_of(name: &str) -> Option<usize> {
     #[cfg(feature = "test-hooks")]
-    if let Ok(mut cut) = CUT.lock() {
-        return cut.take_if(|(n, _)| n == name).map(|(_, bytes)| bytes);
+    if let Ok(cut) = CUT.lock() {
+        return cut.as_ref().filter(|(n, _, _)| n == name).map(|(_, bytes, _)| *bytes);
     }
     let _ = name;
     None
 }
 
-/// The index whose next run `cut_next_run` named, and its pieces' bytes.
-#[cfg(feature = "test-hooks")]
-static CUT: std::sync::Mutex<Option<(String, usize)>> = std::sync::Mutex::new(None);
+/// Whether the next record of index `name` reaches the log: always, but
+/// in a test, after the first while `cut_next_run` cuts them.
+pub(super) fn reaches_log(name: &str) -> bool {
+    #[cfg(feature = "test-hooks")]
+    if let Ok(mut cut) = CUT.lock()
+        && let Some((_, _, first)) = cut.as_mut().filter(|(n, _, _)| n == name)
+    {
+        return std::mem::replace(first, false);
+    }
+    let _ = name;
+    true
+}
 
-/// Has the next run of index `name`'s structure logged cut into pieces of
-/// `bytes`, of which only the first reaches the log, as a crash that
-/// synced the first records of a run and not the rest leaves it.
+/// The index whose records `cut_next_run` cuts, their pieces' bytes, and
+/// whether the first is yet to come.
+#[cfg(feature = "test-hooks")]
+static CUT: std::sync::Mutex<Option<(String, usize, bool)>> = std::sync::Mutex::new(None);
+
+/// Has the records of index `name`'s structure logged from now on cut
+/// into pieces of `bytes`, of which only the first reaches the log, as a
+/// crash that synced the first records of a run and not the rest leaves
+/// it.
 #[cfg(feature = "test-hooks")]
 pub fn cut_next_run(name: &str, bytes: usize) {
     if let Ok(mut cut) = CUT.lock() {
-        *cut = Some((name.to_owned(), bytes));
+        *cut = Some((name.to_owned(), bytes, true));
     }
 }

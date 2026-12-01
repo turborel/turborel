@@ -60,17 +60,16 @@ impl Sink {
     /// `take`'s work.
     fn append(&self, mut first: u64, deltas: &[u8]) -> Result<()> {
         let mut rest = Bytes::new(deltas);
-        let cut = wholes::cut_of(&self.index);
+        let most = wholes::cut_of(&self.index).unwrap_or(HELD_BYTES);
         while !rest.is_empty() {
-            let (n, piece) = piece(&mut rest, cut.unwrap_or(HELD_BYTES))?;
+            let (n, piece) = piece(&mut rest, most)?;
             let change = Change::Linked { index: self.index.clone(), first, deltas: piece.to_vec() };
             let record = Record { tx: NO_TRANSACTION, change };
             record.sized()?;
-            self.log.append(&record.encode())?;
-            first = first.saturating_add(n);
-            if cut.is_some() {
-                break;
+            if wholes::reaches_log(&self.index) {
+                self.log.append(&record.encode())?;
             }
+            first = first.saturating_add(n);
         }
         Ok(())
     }
