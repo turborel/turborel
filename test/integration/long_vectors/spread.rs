@@ -20,7 +20,7 @@ use crate::common::exec;
 
 /// The dimensions of the column, and its rows.
 const DIMS: u32 = 768;
-const ROWS: u64 = 64;
+const ROWS: u64 = 400;
 
 /// One end of a link in memory.
 struct End {
@@ -106,10 +106,12 @@ fn analyzed(s: &Session, sql: &str) -> String {
 fn long_vectors_are_read_in_parts_spread_over_members_d1608() {
     let db = Database::new();
     db.set_log(Arc::new(MemoryLog::new())).unwrap();
-    db.schema(&format!("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, V VECTOR({DIMS}, FLOAT32))")).unwrap();
+    db.schema(&format!("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, V VECTOR({DIMS}, FLOAT32)) CREATE TABLE U (K INTEGER)"))
+        .unwrap();
     let a = db.session("A");
     for k in 0..ROWS {
         a.run(&format!("INSERT INTO T VALUES ({k}, '{}')", text(DIMS, k))).unwrap();
+        a.run(&format!("INSERT INTO U VALUES ({k})")).unwrap();
     }
     a.commit().unwrap();
     let loopback = Arc::new(Loopback { db: Mutex::new(Some(db.clone())), served: Mutex::default() });
@@ -125,13 +127,14 @@ fn long_vectors_are_read_in_parts_spread_over_members_d1608() {
         exec(&spread, set).unwrap();
     }
     let queries = [
+        "SELECT K FROM U ORDER BY K",
         "SELECT K, FROM_VECTOR(V) FROM T ORDER BY K",
         "SELECT COUNT(V), SUM(VECTOR_DIMENSION_COUNT(V)), MAX(CHAR_LENGTH(FROM_VECTOR(V))) FROM T",
         "SELECT K, V FROM T ORDER BY K",
     ];
     for sql in queries {
         let alone = got(&a, sql);
-        assert_eq!(alone.len(), if sql.contains("COUNT") { 1 } else { 64 }, "{sql}");
+        assert_eq!(alone.len(), if sql.contains("COUNT") { 1 } else { 400 }, "{sql}");
         assert_eq!(got(&spread, sql), alone, "{sql}");
         loopback.joined();
         let shown = analyzed(&spread, sql);
