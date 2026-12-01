@@ -106,8 +106,8 @@ pub fn extended_key_usage(der: &[u8]) -> Option<Usage<'_>> {
         if id != EXTENDED_KEY_USAGE {
             continue;
         }
-        if let Some((_, rest)) = expect(after, BOOLEAN) {
-            after = rest;
+        if let Some((_, value)) = expect(after, BOOLEAN) {
+            after = value;
         }
         let (value, _) = expect(after, OCTET_STRING)?;
         return purposes(value).map(Usage::Only);
