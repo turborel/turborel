@@ -130,6 +130,7 @@ mod uuid;
 mod vetted;
 mod wide_parts;
 mod windows_batched;
+mod xml_runs;
 mod xxhash;
 
 use super::Mutation;
@@ -397,7 +398,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 22] {
+fn grouping() -> [&'static [Mutation]; 23] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -421,6 +422,7 @@ fn grouping() -> [&'static [Mutation]; 22] {
         &exact_waits::EXACT_WAITS,
         &served_databases::SERVED_DATABASES,
         &icons::ICONS,
+        &xml_runs::XML_RUNS,
     ]
 }
 
