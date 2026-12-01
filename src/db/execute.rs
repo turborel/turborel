@@ -15,7 +15,7 @@ use crate::ast::{
     AlterAction, DropObject, IndexStatement, PrivilegeDefinition, PrivilegeObject, RevokeStatement, SchemaStatement, SearchCondition,
     SetClause, SqlStatement, TableName, TableStorage,
 };
-use crate::binder::{Context, SearchedTarget, WriteKind, bind_member_write, bind_searched_write, bind_write, qualify};
+use crate::binder::{Context, SearchedTarget, WriteKind, bind_member_write, bind_searched_write, bind_write};
 use crate::catalog::proper_subtables;
 use crate::error::{At, Code, Result, SqlError, SqlState, fail};
 use crate::lexer::{Lexed, lexed};
@@ -24,6 +24,7 @@ use crate::settings::FUNCTION_CALLS;
 use crate::system::Text;
 
 mod command;
+mod targeted;
 
 pub(in crate::db) use command::command_of;
 use command::{diagnostics_statement, prepared_command};
@@ -81,6 +82,9 @@ impl Session {
         self.time_call(&mut call, sql, (prepared.map(|(_, plans)| plans), lexed.as_ref()));
         let keeping = prepared.map(|(_, plans)| self.keeping(call.state(), plans));
         let parsed = Self::parsed(&call, (sql, lexed), params, keeping.as_ref()).and_then(|s| super::embedding::blob_given(s, params));
+        // [EXTENSION] Counted under its user's STATEMENT LIMIT, EXECUTE and
+        // GQL too, the statements they run within it (RULES.md D1486).
+        let (parsed, _running) = self.admit_statement(&call, parsed);
         // [ISO/IEC 9075:1992 §4.19] GET DIAGNOSTICS reads the area as the
         // statement before left it, and leaves it so, refused too.
         if let Ok(SqlStatement::GetDiagnostics(get)) = parsed.as_deref() {
@@ -110,13 +114,7 @@ impl Session {
             return self.create_gql_graph(def, sql);
         }
         self.emptied(prepared.map_or((command, commands::UNRECOGNIZED), |(outer, _)| (outer, function)));
-        let outcome = parsed.and_then(|stmt| {
-            let target = target_of(&stmt).map(|t| qualify(t, &self.default_schema()));
-            self.execute_parsed(&call, &stmt, params, keeping.as_ref()).map_err(|e| match target {
-                Some(t) => e.or_about_table(t.parts()),
-                None => e,
-            })
-        });
+        let outcome = parsed.and_then(|stmt| self.execute_targeted(&call, &stmt, params, keeping.as_ref()));
         // [ISO/IEC 9075:1992 §11.8 GR8] A referential action on a row a
         // cursor changed gives a warning about the cursor [§18.1 GR3e].
         let conflict = self.conflict.borrow_mut().take();
@@ -157,6 +155,7 @@ impl Session {
     pub fn reseal_table(&self, table: &str) -> Result<Completion> {
         let name = super::qualified_name(table)?;
         let call = self.enter()?;
+        let _running = self.admit(&call)?;
         self.emptied((commands::ALTER_TABLE, commands::UNRECOGNIZED));
         let named = TableName { auth: Some(name.auth), ident: name.ident, at: 0 };
         let anew = AlterAction::Storage(TableStorage::default());
@@ -230,8 +229,8 @@ impl Session {
             SqlStatement::SetTimeZone(v) => return done(self.set_time_zone(st, v.as_ref(), params)),
             SqlStatement::SetSetting { name, value } => return done(self.set_named(st, name, value.as_ref(), params)),
             SqlStatement::SetDatabase { name, value } => return done(self.set_database(st, name, value.as_ref(), params)),
-            SqlStatement::Index(index) => return self.may_define().and_then(|()| self.index_statement(st, index)),
-            SqlStatement::User(user) => return self.may_define().and_then(|()| self.user_statement(user)),
+            SqlStatement::Index(index) => return self.may_alter(st, stmt).and_then(|()| self.index_statement(st, index)),
+            SqlStatement::User(user) => return self.may_alter(st, stmt).and_then(|()| self.user_statement(user)),
             SqlStatement::Served(served) => return self.served_statement(served),
             // [ISO/IEC 9075:1992 §4.28] not transaction initiating.
             SqlStatement::GetDiagnostics(get) => return self.get_diagnostics(st, get, params),

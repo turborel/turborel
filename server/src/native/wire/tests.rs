@@ -1,4 +1,5 @@
-//! Unit tests of a connection's wire (RULES.md R-TEST-1).
+//! Unit tests of a connection's wire, its requests framed from the bytes
+//! that arrive and its replies queued (RULES.md R-TEST-1).
 
 use super::*;
 

@@ -235,9 +235,8 @@ pub(super) fn builtin() -> Vec<Definition> {
 }
 
 /// The settings of the features built after the others, each at its key's
-/// place. They follow in the order of their keys, from the vector settings
-/// to the store's settings. Each feature's own module declares
-/// them, and a new feature's settings go at the end.
+/// place, in the order of their keys from the vector settings to the
+/// store's. Each feature's module declares them, and a new one's go last.
 fn last() -> impl Iterator<Item = Definition> {
     let graph = super::graph::definitions().into_iter().chain(super::graph::gql_session()).chain(super::graph::later());
     let (backup, plugins) = (super::backup::definitions(), super::plugins::definitions());
@@ -254,6 +253,7 @@ fn last() -> impl Iterator<Item = Definition> {
         .chain(super::joins::streamed())
         .chain([super::joins::margin(), super::executor::dense_joins(), super::escrow::escrow(), super::executor::point_operations()])
         .chain([super::joins::predicate_transfer(), super::executor::compiled_procedures(), super::debugger::pause_timeout()])
+        .chain(super::limits::definitions())
         .chain(super::storage::definitions())
 }
 

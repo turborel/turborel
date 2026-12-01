@@ -1050,7 +1050,7 @@ TRANSACTION.ISOLATION among them.
 | AUTHORIZATION | the session's current authorization identifier | if the statement changed it, as SET SESSION AUTHORIZATION does |
 | SCHEMA | the session's default schema | if the statement changed it, as SET SCHEMA does |
 | READ_ONLY | YES if the session's transaction is READ ONLY, else NO | if the statement changed it, as SET TRANSACTION or the end of a transaction does |
-| SERVER_READ_ONLY | YES if the server takes no changes, as a backup replica does, else NO | if it changed by the time the statement completed, as a promotion changes it |
+| SERVER_READ_ONLY | YES if the server takes no changes, as a backup replica does and a database whose DATABASE.READ_ONLY is ON, else NO | if it changed by the time the statement completed, as a promotion or SET DATABASE changes it |
 | CATALOG | the name of the database's catalog, the setting CATALOG.NAME, an identifier of 1 to 128 characters, never empty, as the setting takes no null | never |
 | OWNER | YES if the session's current authorization identifier is the database's owner, else NO | if the statement changed AUTHORIZATION and this changed with it |
 

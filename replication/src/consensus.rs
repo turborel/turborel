@@ -47,6 +47,8 @@ use crate::{Configuration, HandOver, Lsn, Mark, ReplicaEvent, ReplicaId, Role};
 ///   machine from what its journal holds ([`Recovered`]).
 /// * Frames. `Send` frames may be lost, delayed, duplicated or reordered
 ///   by the transport, and the protocol sends again what it needs.
+///   They never begin with the driver's own first bytes, `REQUEST`,
+///   `ANSWER` and `ROOM`, 0xF0 to 0xF2.
 /// * Reads. A `Lease` told a primary lapses before any later view can
 ///   serve, so no replica reads at a state a later view's primary changed
 ///   (RULES.md D1417).
@@ -77,6 +79,14 @@ pub trait Consensus: Send {
     /// halts. By default it never fails, for a consensus in the database's
     /// process.
     fn failed(&self) -> Option<SqlError> {
+        None
+    }
+    /// \[EXTENSION\] Of a primary in its view's normal status, its last
+    /// position, and each other member's that it knows the member holds,
+    /// as its acknowledgements tell, so REPLICAS shows each one's lag
+    /// (RULES.md D1489). None of a replica that is not such a primary. By
+    /// default it is none, and REPLICAS shows no lag.
+    fn progress(&self) -> Option<(Lsn, Vec<(ReplicaId, Lsn)>)> {
         None
     }
 }

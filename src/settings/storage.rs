@@ -6,12 +6,12 @@
 use super::builtin::{at_least, count, defined, text, whole};
 use super::{Definition, Effect, Key, Kind};
 
-/// STORAGE.STORE, at its key's place after the debugger's pause timeout.
-pub const STORAGE_STORE: Key = Key(98);
+/// STORAGE.STORE, at its key's place after DATABASE.READ_ONLY.
+pub const STORAGE_STORE: Key = Key(100);
 /// STORAGE.CACHE_BYTES.
-pub const STORAGE_CACHE_BYTES: Key = Key(99);
+pub const STORAGE_CACHE_BYTES: Key = Key(101);
 /// STORAGE.RETAIN_SECONDS.
-pub const STORAGE_RETAIN_SECONDS: Key = Key(100);
+pub const STORAGE_RETAIN_SECONDS: Key = Key(102);
 
 /// \[EXTENSION\] The longest location STORAGE.STORE holds, that of a
 /// backup target's (RULES.md D166).
