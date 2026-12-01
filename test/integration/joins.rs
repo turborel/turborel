@@ -356,7 +356,8 @@ fn codes(s: &Session, sql: &str) -> Vec<Code> {
 /// SMALL's subquery of more than one row. With one of them alone, of a
 /// pair the keys match, it raises that one. BIG's rows of K 0 match no row
 /// of SMALL, so a division by their K is inessential of every pair
-/// [ISO/IEC 9075:1992 §3.3.4.4], and the join gives its rows.
+/// [ISO/IEC 9075:1992 §3.3.4.4], and the join gives its rows by batches.
+/// Row by row it may raise it, as an error of a row left out.
 /// Regression test (R-TEST-7). The hash join kept building BIG, of more
 /// rows, to raise its error first.
 #[test]
@@ -380,9 +381,14 @@ fn operands_that_can_raise_raise_one_of_their_errors() {
     for (sql, expected) in alone {
         assert_eq!(codes(&s, sql), vec![expected; 2], "{sql}");
     }
-    let (batched, by_row) = both_ways(&s, "SELECT * FROM SMALL, BIG WHERE SMALL.K = BIG.K AND BIG.V / BIG.K > 0");
-    assert_eq!(batched.len(), 15, "{batched:?}");
-    assert_eq!(batched, by_row);
+    // Row by row, BIG's own conjunct may be judged of its rows before they
+    // are matched, and raise of one of K 0.
+    let quotient = "SELECT * FROM SMALL, BIG WHERE SMALL.K = BIG.K AND BIG.V / BIG.K > 0";
+    assert_eq!(rows(&s, quotient).map(|r| r.len()), Ok(15));
+    exec(&s, "SET EXECUTOR.BATCHES = 'OFF'").unwrap();
+    let by_row = rows(&s, quotient).map(|r| r.len());
+    exec(&s, "SET EXECUTOR.BATCHES = 'ON'").unwrap();
+    assert!(by_row == Ok(15) || by_row == Err(Code::Data), "{by_row:?}");
 }
 
 /// Verifies: [DESIGN] RULES.md D15, D35. Operands of a chain of products

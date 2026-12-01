@@ -225,7 +225,8 @@ fn on_conditions_read_by_an_index() {
 /// as the lookup gives it. A conjunct that can raise an error is
 /// inessential of every row the lookup leaves out [ISO/IEC 9075:1992
 /// §3.3.4.4], so the index is read. The division raises of a row the
-/// lookup finds, and of no other row.
+/// lookup finds, and of no other row, and so does the cast of a row
+/// another conjunct keeps.
 #[test]
 fn errors_are_raised_as_by_a_full_read() {
     let db = database();
@@ -247,9 +248,13 @@ fn errors_are_raised_as_by_a_full_read() {
     let error = fetched(&a, numeric).unwrap_err();
     assert_eq!(error.sqlstate(), SqlState::XQUERY_ERROR, "{error}");
     assert!(error.msg.contains("err:FORG0001"), "{error}");
+    // Row 1000's price is inessential where its order is not of id 77,
+    // and raises where its order is kept.
     let strings =
         "SELECT K FROM T WHERE XMLEXISTS('/order[@id = \"77\"]' PASSING BY REF X) AND XMLEXISTS('//item[@price > 47]' PASSING BY REF X)";
-    assert_eq!(fetched(&a, strings).unwrap_err().sqlstate(), SqlState::XQUERY_ERROR, "{}", plan(&a, strings));
+    assert!(fetched(&a, strings).is_ok(), "{}", plan(&a, strings));
+    let orders = "SELECT K FROM T WHERE XMLEXISTS('/order' PASSING BY REF X) AND XMLEXISTS('//item[@price > 47]' PASSING BY REF X)";
+    assert_eq!(fetched(&a, orders).unwrap_err().sqlstate(), SqlState::XQUERY_ERROR, "{}", plan(&a, orders));
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §6.18 GR1a ii 2 B

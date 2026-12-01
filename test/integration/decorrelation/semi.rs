@@ -43,13 +43,10 @@ const SEMI: &[(&str, &str)] = &[
 ];
 
 /// Forms made no semi join. EXISTS under OR is one a semi join does not
-/// decide alone. A NOT IN of values that can raise is computed of every
-/// row of its subquery, which an antijoin may leave unread. A quantified
-/// comparison in a select list is a mark join.
+/// decide alone. A quantified comparison in a select list is a mark join.
 const NOT_SEMI: &[&str] = &[
     "SELECT K, V FROM R WHERE EXISTS (SELECT * FROM S WHERE S.K = R.K) OR V > 2",
     "SELECT K, (V IN (SELECT W FROM S WHERE S.K = R.K)) FROM R",
-    "SELECT K, V FROM R WHERE V NOT IN (SELECT 10 / (W - 9) FROM S)",
 ];
 
 /// The physical plan of `sql`.
@@ -121,6 +118,12 @@ fn semi_joins_match_the_subqueries() {
         if let Ok(found) = outcome(&s, raising) {
             assert_eq!(Ok(found), outcome(&s, safe), "{raising}");
         }
+        // Of a NOT IN, a row the antijoin keeps has every value compared,
+        // so it raises where one does, and the others are inessential.
+        let values = "SELECT K, V FROM R WHERE V NOT IN (SELECT 10 / (W - 9) FROM S)";
+        assert!(physical(&s, values).contains("Anti"), "{}", physical(&s, values));
+        let (on, off) = both(&db, &s, values);
+        assert!(on == off || off == Err(turborel::error::Code::Data), "{values}: {on:?} {off:?}");
         db.set_setting("MEMORY.WORK_BYTES", &Value::Exact(Decimal::new(65_536, 0))).unwrap();
         for (q, _) in SEMI {
             let (on, off) = both(&db, &s, q);

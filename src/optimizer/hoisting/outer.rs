@@ -87,7 +87,7 @@ impl Join<'_> {
     pub(super) fn hoisted(&self) -> Option<LogicalPlan> {
         let kind = self.kind;
         let operands = Operands::new(vec![self.left, self.right]);
-        let mut finder = Finder::new(&operands);
+        let mut finder = Finder::new(&operands, false);
         let mut conjuncts = Vec::new();
         split_and(self.cond.clone(), &mut conjuncts);
         let conjuncts: Vec<Cond> = conjuncts.into_iter().map(|c| if operands.searched(&c) { finder.cond(c) } else { c }).collect();

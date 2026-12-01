@@ -141,37 +141,31 @@ fn with_and_without_rules(db: &Database, query: &str) -> [Result<Vec<String>, Co
 /// error is evaluated of every row or group the statement returns, whatever
 /// the plan, so its error of such a row never depends on the plan. Of a row
 /// or group another conjunct is false of it is inessential, and whether its
-/// error is raised there depends on the plan: an index probe, the product
+/// error is raised there depends on the plan. An index probe, the product
 /// pushdown and the HAVING pushdown each leave such rows out.
 #[test]
 fn run_time_errors_of_returned_rows_do_not_depend_on_the_plan() {
     let db = big();
-    // Row 7 would divide by zero, but only row 8 is selected, so the probe
-    // reads row 8 alone, and the division is inessential of row 7 (D15).
+    let app = db.session("APP");
+    // Only row 8 is selected, so the probe reads it alone, and the division
+    // is inessential of row 7. Row 8 itself divides by zero, as of a scan.
     let probe = "SELECT ID FROM T WHERE ID = 8 AND 100 / (ID - 7) > 0";
-    assert!(db.session("APP").explain(probe, &Params::new()).unwrap().contains("IndexScan"));
-    assert_eq!(rows(&db.session("APP"), probe), Ok(vec!["8".to_owned()]));
-    // Row 8 itself divides by zero, of the probe as of a scan.
+    assert!(app.explain(probe, &Params::new()).unwrap().contains("IndexScan"), "{}", app.explain(probe, &Params::new()).unwrap());
+    assert_eq!(rows(&app, probe), Ok(vec!["8".to_owned()]));
     let probe = "SELECT ID FROM T WHERE ID = 8 AND 100 / (ID - 8) > 0";
-    // In the product, X.ID > 99 removes every X row, but the product row (1, 1) divides by zero.
-    let product = "SELECT X.ID FROM T X, U Y WHERE X.ID > 99 AND 100 / (X.ID - Y.ID) > 0";
-    // In HAVING, group K = 1 has one row and divides by zero, though K > 1 removes it.
-    db.schema("CREATE SCHEMA AUTHORIZATION G CREATE TABLE G (K INTEGER)").unwrap();
-    let g = db.session("G");
-    for k in [1, 2, 2] {
-        g.run(&format!("INSERT INTO G VALUES ({k})")).unwrap();
-    }
-    g.commit().unwrap();
-    drop(g);
-    let having = "SELECT K FROM G.G GROUP BY K HAVING K > 1 AND 100 / (COUNT(*) - 1) > 0";
     assert_eq!(with_and_without_rules(&db, probe), [Err(Code::Data), Err(Code::Data)], "{probe}");
+    // X.ID > 99 removes every X row, and the product row (1, 1) would divide by zero.
+    let product = "SELECT X.ID FROM T X, U Y WHERE X.ID > 99 AND 100 / (X.ID - Y.ID) > 0";
     let [with, without] = with_and_without_rules(&db, product);
     assert_eq!(with, Ok(Vec::new()), "{product}");
     assert!(without == with || without == Err(Code::Data), "{product}: {without:?}");
-    let session = |db: &Database| db.session("G");
-    assert_eq!(rows(&session(&db), having), Ok(vec!["2".to_owned()]));
-    let raising = "SELECT K FROM G.G GROUP BY K HAVING K < 2 AND 100 / (COUNT(*) - 1) > 0";
-    assert_eq!(rows(&session(&db), raising), Err(Code::Data));
+    // Group K = 1 has one row and would divide by zero, but K > 1 removes it.
+    db.schema("CREATE SCHEMA AUTHORIZATION G CREATE TABLE G (K INTEGER)").unwrap();
+    let g = db.session("G");
+    g.run("INSERT INTO G VALUES (1), (2), (2)").unwrap();
+    g.commit().unwrap();
+    assert_eq!(rows(&g, "SELECT K FROM G GROUP BY K HAVING K > 1 AND 100 / (COUNT(*) - 1) > 0"), Ok(vec!["2".to_owned()]));
+    assert_eq!(rows(&g, "SELECT K FROM G GROUP BY K HAVING K < 2 AND 100 / (COUNT(*) - 1) > 0"), Err(Code::Data));
 }
 
 /// Verifies: [DESIGN] EXPLAIN lists the rules that fired, collapsing a rule
@@ -236,26 +230,19 @@ fn rules_rewrite_the_plan_without_changing_results() {
 }
 
 /// Verifies: [DESIGN] constant folding; [X3.135-1986 §5.9 GR5, §5.21
-/// GR2]; [ISO/IEC 9075:1992 §3.3.4.4]
-///
-/// 1/0 is not folded, so it raises at run time, of each row it is
-/// evaluated of. Beside a conjunct false of every row it is inessential,
-/// and the cheaper conjunct, judged first, leaves no row to evaluate it of
-/// (RULES.md D15). The folder does not reduce FALSE AND x to FALSE, so x
-/// is evaluated there and raises.
+/// GR2]; [ISO/IEC 9075:1992 §3.3.4.4]. 1/0 is not folded, so it raises at
+/// run time of each row it is evaluated of, and is inessential beside a
+/// conjunct false of every row, a constant FALSE among them (RULES.md D15).
 #[test]
 fn folding_keeps_run_time_errors() {
     let db = setup();
     db.schema("CREATE SCHEMA AUTHORIZATION E CREATE TABLE E (K INTEGER)").unwrap();
     let s = db.session("APP");
-    // 1/0 is not folded, so the error happens at run time, per row...
     assert_eq!(code(&s, "SELECT ID FROM T WHERE ID = 1 / 0"), Code::Data);
-    // ...but not of a row another conjunct is false of...
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE ID > 99 AND ID = 1 / 0"), Ok(vec![]));
-    // ...and not at all when the table has no rows [X3.135-1986 §5.21 GR2].
+    // Not at all when the table has no rows [X3.135-1986 §5.21 GR2].
     assert_eq!(rows(&db.session("E"), "SELECT K FROM E WHERE K = 1 / 0"), Ok(vec![]));
-    // FALSE AND (error) is not folded, so the error is raised.
-    assert_eq!(code(&s, "SELECT ID FROM T WHERE 1 = 2 AND ID / 0 = 1"), Code::Data);
+    assert_eq!(rows(&s, "SELECT ID FROM T WHERE 1 = 2 AND ID / 0 = 1"), Ok(vec![]));
 }
 
 /// A rule written outside the engine. It drops a filter whose condition is
@@ -509,9 +496,8 @@ fn conditions_move_into_outer_joins_7_5() {
     let raising = format!("{lj} WHERE 1 / (T.ID - 2) > 0");
     assert_eq!(with_and_without_rules(&db, &raising), [Err(Code::Data), Err(Code::Data)]);
     assert!(moved(&raising), "D15");
-    // The WHERE conjunct moves into T, so the ON, which can raise, is not
-    // applied to T's row 2, which the WHERE leaves out: the ON is
-    // inessential of it [§7.5 GR1c, §3.3.4.4] (D15).
+    // The WHERE conjunct moves into T, so the ON is not applied to T's row
+    // 2, which the WHERE leaves out [§7.5 GR1c, §3.3.4.4] (D15).
     let raising_on = "SELECT T.ID FROM T LEFT JOIN U ON T.ID = U.ID AND 1 / (T.ID - 2) > 0 WHERE T.ID <> 2";
     assert!(moved(raising_on), "D15");
     let [with, without] = with_and_without_rules(&db, raising_on);

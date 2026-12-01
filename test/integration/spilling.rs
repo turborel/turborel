@@ -206,12 +206,10 @@ fn a_distinct_told_the_keys_of_a_join_holds_their_rows_alone() {
 }
 
 /// Verifies: [DESIGN] [ISO/IEC 9075:1992 §7.5 GR1c, §3.3.4.4]; RULES.md
-/// D15, D38. With MEMORY.WORK_BYTES at its least, an outer join on keys
-/// whose ON conjunct that can raise an error reads one operand's columns
-/// alone, its operands partitioned, judges it of the pairs its keys match
-/// alone. A row that matches nothing by its keys, U's of a null key among
-/// them, keeps its nulls, as the conjunct is inessential of it, and the
-/// rows are those of the join in memory.
+/// D15, D38. With MEMORY.WORK_BYTES at its least, an outer join on keys,
+/// its operands partitioned, judges an ON conjunct that can raise of the
+/// pairs its keys match alone. A row that matches none, U's of a null key
+/// among them, keeps its nulls, and the rows are the join's in memory.
 #[test]
 fn a_partitioned_outer_join_judges_each_operands_own_condition() {
     let (db, whole) = (Database::new(), Database::new());
@@ -227,8 +225,7 @@ fn a_partitioned_outer_join_judges_each_operands_own_condition() {
         "SELECT E.K FROM U LEFT OUTER JOIN E ON E.K = U.G AND 10 / (U.K - 2900) < 1",
     ];
     for query in queries {
-        let partitioned = sorted(&s, query);
-        assert_eq!(partitioned, sorted(&w, query), "{query}");
+        assert_eq!(sorted(&s, query), sorted(&w, query), "{query}");
     }
     assert_eq!(sorted(&s, queries[3]).len(), ROWS);
 }

@@ -3,7 +3,8 @@
 //! over a chain of products that compares the sort keys of a collation of
 //! two operands' columns cannot be placed by the enumeration
 //! (`physical/enumerate/extract.rs`), and the chain is then joined in the
-//! order written.
+//! order written. The expressions of one operand in a period predicate's
+//! arguments are taken too, so a join keys its equalities (D581).
 //!
 //! The filter's condition is evaluated on every row of the product
 //! [X3.135-1986 §5.20 GR2b, §5.21 GR2]. A sort key that reads one operand
@@ -69,7 +70,7 @@ fn product_hoisted(cond: &Cond, chain: &LogicalPlan) -> Option<LogicalPlan> {
     let mut plans = Vec::new();
     operands_of(chain, &mut plans);
     let operands = Operands::new(plans);
-    let mut finder = Finder::new(&operands);
+    let mut finder = Finder::new(&operands, true);
     let mut conjuncts = Vec::new();
     split_and(cond.clone(), &mut conjuncts);
     let conjuncts: Vec<Cond> = conjuncts.into_iter().map(|c| if operands.searched(&c) { finder.cond(c) } else { c }).collect();

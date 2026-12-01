@@ -113,12 +113,15 @@ any one may come first.
 
 Some evaluations stay whole. Constant folding leaves a division by zero
 alone. The SELECT list, CHECK constraints, generated columns and a
-trigger's WHEN are evaluated of each row they cover, and no projection
-that can raise moves below a filter. A FETCH FIRST over an input that
+trigger's WHEN are evaluated of each row they cover, a view's SELECT
+list too, so no filter goes below a projection that can raise. A FETCH FIRST over an input that
 can raise still reads it whole, INTERSECT and EXCEPT keep a filter that
 can raise above them, and a mark join or a scalar subquery is unnested
 only where its subquery raises nothing, the declared types often proving
-it. EXISTS stops at its first row and a scalar subquery at its second.
+it. A filter over another of a second search condition, a HAVING pushed
+over the WHERE or a query's WHERE over a view's, is not merged with it
+while it can raise, as it is not evaluated at all of the rows the lower
+one removes. EXISTS stops at its first row and a scalar subquery at its second.
 
 ## 3.5 Rewrite rules
 

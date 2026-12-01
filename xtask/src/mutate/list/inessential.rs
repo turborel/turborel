@@ -1,14 +1,15 @@
 //! Mutations of conjuncts that can raise an error planned as any other
 //! (RULES.md R-TEST-9, D15) cover an index chosen beside one, a hash join
 //! on the equalities beside one, and a subquery of existence made a semi
-//! join though its correlated conjuncts can raise. One more covers the
+//! join though its correlated conjuncts can raise. Others cover the
 //! filters of two search conditions, which stay apart while the upper can
-//! raise.
+//! raise, a view's SELECT list evaluated of each row, and a period
+//! predicate's bounds made columns, which a join keys.
 
 use super::{Mutation, Package};
 
 /// Each mechanism broken alone, and the tests that fail.
-pub const INESSENTIAL: [Mutation; 4] = [
+pub const INESSENTIAL: [Mutation; 6] = [
     Mutation {
         name: "inessential-index-refused",
         package: Package::Core,
@@ -47,6 +48,26 @@ pub const INESSENTIAL: [Mutation; 4] = [
         original: "        if outer.can_raise() {\n            return None;\n        }",
         replacement: "        if outer.can_raise() && outer.has_subquery() {\n            return None;\n        }",
         integration: &["planning::pushed_having_is_not_evaluated_on_rows_where_removed", "planning::safe_filters_are_still_merged"],
+        unit: &[],
+    },
+    Mutation {
+        name: "inessential-projection-passed",
+        package: Package::Core,
+        breaks: "a filter goes below a projection that can raise, so a view's SELECT list is evaluated of fewer rows",
+        file: "src/optimizer/views.rs",
+        original: "        if exprs.iter().any(Expr::can_raise) || !exprs.iter().all(expr_pure) {",
+        replacement: "        if !exprs.iter().all(expr_pure) {",
+        integration: &["assertion_forms::a_change_raises_what_the_whole_check_raises_6_5"],
+        unit: &["optimizer::views::tests::filters_go_below_projections_that_raise_nothing"],
+    },
+    Mutation {
+        name: "inessential-period-bounds-left",
+        package: Package::Core,
+        breaks: "a period predicate's bounds of one operand are not made its columns, so its equalities key no join",
+        file: "src/optimizer/hoisting/found.rs",
+        original: "        self.any = self.periods && period(&c);",
+        replacement: "        self.any = false && period(&c);",
+        integration: &["range_joins::periods::each_period_predicate_joins_as_the_nested_loop_8_20"],
         unit: &[],
     },
 ];

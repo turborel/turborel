@@ -54,7 +54,7 @@ fn geometry_joins_refine_candidates_and_equal_products() {
 /// another SRID reading every entry, so the error is raised. Another
 /// raising conjunct is inessential of every pair the index leaves out
 /// [ISO/IEC 9075:1992 §3.3.4.4], so the join is indexed, and gives the
-/// pairs it finds, of which none raises. Empty inputs still do not
+/// pairs it finds it true of, of which none raises. Empty inputs still do not
 /// evaluate a relationship on a nonexistent pair.
 #[test]
 fn geometry_joins_preserve_reference_and_other_runtime_errors() {
@@ -76,14 +76,19 @@ fn geometry_joins_preserve_reference_and_other_runtime_errors() {
     with_windows(&db, "GEOMETRY(4326)");
     let a = db.session("A");
     let matched = rows(&a, "SELECT P.ID FROM WINDOWS W JOIN SHAPES P ON ST_INTERSECTS(P.G, W.G) = 1").unwrap();
-    assert!(!matched.is_empty() && !matched.iter().any(|id| id == "100" || id == "101"), "{matched:?}");
+    assert!(!matched.iter().any(|id| id == "100"), "{matched:?}");
+    let mut above: Vec<String> = matched.into_iter().filter(|id| id.parse::<i32>().unwrap() > 100).collect();
+    above.sort();
+    assert!(!above.is_empty());
     for query in [
         "SELECT P.ID FROM WINDOWS W JOIN SHAPES P ON ST_INTERSECTS(P.G, W.G) = 1 AND 1 / (P.ID - 100) > 0",
         "SELECT P.ID FROM WINDOWS W JOIN (SELECT ID, G FROM SHAPES WHERE 1 / (ID - 100) > 0) AS P ON ST_INTERSECTS(P.G, W.G) = 1",
     ] {
         let plan = a.physical_plan(query, &Params::new()).unwrap();
         assert!(plan.contains("SHAPES_G"), "{plan}");
-        assert_eq!(rows(&a, query), Ok(Vec::new()), "{query}");
+        let mut found = rows(&a, query).unwrap();
+        found.sort();
+        assert_eq!(found, above, "{query}");
     }
 }
 

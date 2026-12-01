@@ -1235,7 +1235,8 @@ meets.
 
 Some evaluations stay whole. The SELECT list, the set functions, CHECK
 constraints, generated columns and a trigger's WHEN are evaluated of
-each row or group they cover, and no projection is moved below a filter. A FETCH FIRST over an
+each row or group they cover, a view's and a derived table's too, so
+no filter goes below a projection that can raise. A FETCH FIRST over an
 input that can raise still reads it whole, and so does a cursor at OPEN.
 INTERSECT and EXCEPT keep a filter that can raise above them. A filter
 over another is of a second search condition, as a HAVING pushed below

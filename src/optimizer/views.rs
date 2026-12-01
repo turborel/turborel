@@ -16,10 +16,11 @@ pub const PUSH_FILTER_THROUGH_DISTINCT: &str = "push_filter_through_distinct";
 
 /// Filter(c, Project(e, x)) = Project(e, Filter(c', x)), c' being c with
 /// each column the projection's expression for it. A projection keeps one
-/// row for each row of its input, so the filter keeps the same rows. The
-/// expressions are then evaluated on fewer rows, but on every row the
-/// filter keeps, and the rows it leaves out are the statement's to leave
-/// out, so either may raise an error (RULES.md D15). Every expression of
+/// row for each row of its input, so the filter keeps the same rows. A
+/// condition that can raise is pushed too, as it is then evaluated of the
+/// same rows. An expression of the projection that can raise is not, as
+/// the projection would then be evaluated of fewer rows, and a SELECT list
+/// is evaluated of each row it covers (RULES.md D15). Every expression of
 /// the projection must give the same value of a row each time, as one
 /// substituted is evaluated again for the condition, which one that is
 /// not deterministic must not be (RULES.md D1041).
@@ -32,7 +33,7 @@ impl Rule for PushFilterThroughProject {
     fn apply(&self, plan: &LogicalPlan, _ctx: &RuleContext<'_>) -> Option<LogicalPlan> {
         let LogicalPlan::Filter { cond, input } = plan else { return None };
         let LogicalPlan::Project { exprs, input: rows } = &**input else { return None };
-        if !exprs.iter().all(expr_pure) {
+        if exprs.iter().any(Expr::can_raise) || !exprs.iter().all(expr_pure) {
             return None;
         }
         let pushed = map_cond_exprs(cond.clone(), &|e| substitute(e, exprs));
@@ -183,11 +184,12 @@ mod tests {
 
     /// Verifies: [DESIGN] RULES.md D35, `PushFilterThroughProject`. A filter
     /// over a projection is pushed below it, its columns the projection's
-    /// expressions, a condition or an expression of the projection that can
-    /// raise an error too, as a row the filter leaves out need not have
-    /// them evaluated (RULES.md D15). A filter over anything else is left.
+    /// expressions, a condition that can raise an error too. One over a
+    /// projection that can raise stays above it, as the SELECT list is
+    /// evaluated of each row (RULES.md D15). A filter over anything else is
+    /// left.
     #[test]
-    fn filters_go_below_projections_that_can_raise() {
+    fn filters_go_below_projections_that_raise_nothing() {
         let project = |exprs: Vec<Expr>| move |input| LogicalPlan::Project { exprs: exprs.clone(), input };
         let pushed = applied(
             &PushFilterThroughProject,
@@ -197,7 +199,7 @@ mod tests {
         let Some(LogicalPlan::Project { input, .. }) = pushed else { panic!("{pushed:?}") };
         assert!(matches!(&*input, LogicalPlan::Filter { cond: Cond::Compare(Expr::Neg(_), ..), .. }), "{input:?}");
         let arith = Expr::Arith(Box::new(Expr::Column(0)), ArithOp::Add, Box::new(one()));
-        assert!(applied(&PushFilterThroughProject, equals_one(Expr::Column(0)), project(vec![arith.clone()])).is_some(), "can raise");
+        assert!(applied(&PushFilterThroughProject, equals_one(Expr::Column(0)), project(vec![arith.clone()])).is_none(), "can raise");
         assert!(applied(&PushFilterThroughProject, equals_one(arith), project(vec![Expr::Column(0)])).is_some(), "can raise");
         assert!(applied(&PushFilterThroughProject, equals_one(Expr::Column(0)), |rows| LogicalPlan::Distinct { input: rows }).is_none());
     }
