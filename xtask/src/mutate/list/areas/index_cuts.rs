@@ -19,7 +19,7 @@ const WAND: &str = "src/engine/sparse/wand.rs";
 /// The test of an inverted index's parts.
 const SPARSE: &str = "index::sparse::tests::cut::a_search_cut_by_row_holds_the_whole_and_matches_a_copy";
 /// The test of nearest reads in parts through SQL.
-const ALIKE: &str = "nearest_parts::a_nearest_read_cut_by_row_gives_the_rows_it_gives_alone";
+const ALIKE: &str = "parts::nearest_parts::a_nearest_read_cut_by_row_gives_the_rows_it_gives_alone";
 
 pub const INDEX_CUTS: [Mutation; 14] = [
     Mutation {
@@ -39,7 +39,7 @@ pub const INDEX_CUTS: [Mutation; 14] = [
         file: PARTS,
         original: "    if read.approximate.is_some() && kept.len() < read.first {",
         replacement: "    if read.approximate.is_some() && kept.len() < read.first && false {",
-        integration: &["nearest_parts::a_read_its_parts_find_too_few_rows_for_is_run_alone"],
+        integration: &["parts::nearest_parts::a_read_its_parts_find_too_few_rows_for_is_run_alone"],
         unit: &[],
     },
     Mutation {

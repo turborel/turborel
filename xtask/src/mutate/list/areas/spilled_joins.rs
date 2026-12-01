@@ -30,13 +30,13 @@ const WEIGHED: &str = "src/physical/enumerate/weighed.rs";
 const WEIGHED_PASSES: &str = "physical::enumerate::weighed::tests::only_a_join_a_pipeline_builds_in_parts_costs_passes";
 
 /// The test of a probing side of late columns probed in passes.
-const LATE: &str = "spilled_joins::a_probing_side_of_late_columns_probed_in_passes_gives_its_rows";
+const LATE: &str = "parts::spilled_joins::a_probing_side_of_late_columns_probed_in_passes_gives_its_rows";
 
 /// The test of a later pass's late columns.
 const LATE_PASS: &str = "exec::parallel::passes::tests::a_later_pass_leaves_late_what_the_first_leaves";
 
 /// The test of joins of each kind built past the grant.
-const JOINS: &str = "spilled_joins::joins_built_past_the_grant_give_their_rows";
+const JOINS: &str = "parts::spilled_joins::joins_built_past_the_grant_give_their_rows";
 
 /// Mechanisms whose removal must fail the requirements of a hash join
 /// built in parts and probed in passes.

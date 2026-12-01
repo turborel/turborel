@@ -44,15 +44,16 @@ mod compiled_writes;
 mod composite_columns;
 mod computed_keys;
 mod concepts;
-mod cut_hash_rtree;
 /// The fixtures over a database, written once in `support/` for the tests of the replicated log too (RULES.md R-TEST-10).
 #[path = "../../support/src/database.rs"]
 mod database;
-/// The plug-in type of the tests, written once in `support/` (RULES.md R-TEST-10), included here as the core cannot
-/// depend on `support`'s build of itself.
+/// The plug-in type of the tests, written once in `support/` (RULES.md
+/// R-TEST-10), included here as the core cannot depend on `support`'s
+/// build of itself.
 #[path = "../../support/src/types.rs"]
 mod ident;
-/// The contract every implementation of the kernels keeps, written once in `support/` for a kernel crate's tests too (RULES.md R-TEST-10).
+/// The contract every implementation of the kernels keeps, written once
+/// in `support/` for a kernel crate's tests too (RULES.md R-TEST-10).
 #[path = "../../support/src/kernels.rs"]
 mod kernel_contract;
 /// The suites every log passes, written once in `support/` for the tests of the replicated log too (RULES.md R-TEST-10).
@@ -106,7 +107,6 @@ mod constraints;
 mod contracts;
 mod cost_model;
 mod creation;
-mod crossed_parts;
 mod cursors;
 mod damage;
 mod database_counts;
@@ -169,7 +169,6 @@ mod expression_indexes;
 mod expressions;
 mod extension_types;
 mod failures;
-mod fan_out;
 mod faults;
 mod fenced;
 mod fetch_bounded;
@@ -201,11 +200,8 @@ mod graph_native;
 mod graph_table;
 mod group_commit;
 mod group_tables;
-mod grouped_parts;
 mod grouping_sets;
 mod guarded_reads;
-mod handed_runs;
-mod held_left;
 mod held_lobs;
 mod held_records;
 mod host_plugins;
@@ -254,7 +250,6 @@ mod language;
 mod language_collations;
 mod late_columns;
 mod lateral;
-mod left_read_once;
 mod length_units;
 mod listagg;
 mod load_limits;
@@ -270,7 +265,6 @@ mod log;
 mod log_buffer;
 mod log_durability;
 mod log_sync;
-mod looped_parts;
 mod made_discarded;
 mod manifest_settings;
 mod marked_semi;
@@ -290,7 +284,6 @@ mod multisets;
 mod mvcc;
 mod named_schemas;
 mod narrowed_windows;
-mod nearest_parts;
 mod nested_failures;
 mod normal_sorts;
 mod null_ordering;
@@ -304,12 +297,12 @@ mod outer_rejection;
 mod outer_steps;
 mod pages;
 mod pair_top;
-mod parallel;
 mod parameter_defaults;
 mod partial_groups;
 mod partition_deltas;
 mod partitioned_joins;
 mod partitioning;
+mod parts;
 mod patched_updates;
 mod period_predicates;
 mod periods;
@@ -361,7 +354,6 @@ mod recovery;
 mod referenceable_views;
 mod refusals;
 mod regex_functions;
-mod regrouped_parts;
 mod regular_expressions;
 mod rekeying;
 mod renamed_columns;
@@ -452,14 +444,10 @@ mod spatial_types;
 mod spill_encodings;
 mod spilled_actions;
 mod spilled_checks;
-mod spilled_groups;
-mod spilled_joins;
 mod spilled_order;
 mod spilled_rows;
 mod spilled_sorts;
-mod spilled_windows;
 mod spilling;
-mod split_pairs;
 mod standby;
 mod statement_ends;
 mod statement_statistics;
@@ -527,7 +515,6 @@ mod typed_families;
 mod typed_tables;
 mod typed_vectors;
 mod undo_memory;
-mod ungrouped_parts;
 mod unique_checks;
 mod unique_nulls;
 mod unnest;

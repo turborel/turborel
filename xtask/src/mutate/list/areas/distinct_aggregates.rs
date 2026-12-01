@@ -201,7 +201,7 @@ pub const DISTINCT_AGGREGATES: [Mutation; 19] = [
         file: "src/exec/table/merged.rs",
         original: "states.merge_part(part, (&self.pending.groups, &self.pending.read))?,",
         replacement: "states.merge_part(part, (&self.pending.read, &self.pending.read))?,",
-        integration: &["regrouped_parts::parts_merged_from_their_columns_give_the_plans_groups"],
+        integration: &["parts::regrouped_parts::parts_merged_from_their_columns_give_the_plans_groups"],
         unit: &[COLUMNS_MERGED],
     },
     Mutation {
