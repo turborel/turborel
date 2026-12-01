@@ -43,6 +43,18 @@ fn every_message_of_a_part_reads_back_as_written() {
     }
 }
 
+/// Verifies: [EXTENSION] RULES.md D1509, D1515. Rows a member gives that
+/// hold values of kinds built in, a geometry, read back as written, as a
+/// part's are.
+#[test]
+fn rows_of_kinds_built_in_read_back_as_written() {
+    let point = crate::geometry::Geometry::from_wkt("POINT (1.5 -3)", 4326).unwrap().to_value();
+    let rows = vec![vec![int(1), point]];
+    let Message::Rows(at, given) = Message::decode(&Message::Rows(3, rows.clone()).encode()).unwrap() else { panic!("not rows") };
+    assert_eq!(at, 3);
+    assert_eq!(format!("{given:?}"), format!("{rows:?}"));
+}
+
 /// Verifies: [DESIGN] RULES.md D1515. A message of no kind, cut short, with
 /// bytes left over, or naming no error's SQLCODE is refused as a malformed
 /// message received, SQLCODE -919, never read as another.
