@@ -55,23 +55,48 @@ fn kept() -> String {
     format!("{},{}", ACCOUNTS / EVERY * AMOUNT, ACCOUNTS / EVERY)
 }
 
-/// Moves amounts between the accounts summed on whichever of `dbs` takes changes,
-/// until `done`, counting the moves committed in `moved`. A member that
-/// does not serve, or is stopped, refuses them, and the next is tried.
-fn writer(dbs: Vec<Database>, done: Arc<AtomicBool>, moved: Arc<AtomicUsize>) -> std::thread::JoinHandle<()> {
+/// What the writer and the test share. The writer stays off the member
+/// `avoid` names, and counts its rounds, so the test lets a commit there end
+/// before it cuts the member off or stops it. A commit a primary cut off
+/// cannot end stays in doubt, held until its database is dropped, so the
+/// database could not close (RULES.md D25).
+#[derive(Default)]
+struct Writing {
+    done: AtomicBool,
+    moved: AtomicUsize,
+    rounds: AtomicUsize,
+    avoid: std::sync::Mutex<Option<usize>>,
+}
+
+impl Writing {
+    /// Keeps the writer off member `me`, or lets it back with None, once a
+    /// round it may have begun there has ended.
+    fn avoid(&self, me: Option<usize>) {
+        *self.avoid.lock().unwrap() = me;
+        let round = self.rounds.load(Ordering::SeqCst);
+        assert!(eventually(|| self.rounds.load(Ordering::SeqCst) > round + 1), "the writer goes round");
+    }
+}
+
+/// Moves amounts between the accounts summed on whichever of `dbs` takes
+/// changes, until `writing` is done, counting the moves committed. A member
+/// that does not serve, or is stopped, refuses them, and the next is tried.
+fn writer(dbs: Vec<Database>, writing: Arc<Writing>) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let mut n = 0_usize;
-        while !done.load(Ordering::SeqCst) {
+        while !writing.done.load(Ordering::SeqCst) {
             n += 1;
+            writing.rounds.fetch_add(1, Ordering::SeqCst);
             let summed = ACCOUNTS / EVERY;
             let (from, to) = (n * 7 % summed * EVERY, n * 13 % summed * EVERY);
-            for db in &dbs {
+            let avoided = *writing.avoid.lock().unwrap();
+            for (_, db) in dbs.iter().enumerate().filter(|(at, _)| Some(*at) != avoided) {
                 let s = db.session("Y");
                 let committed = s.run(&format!("UPDATE A SET BAL = BAL - 3 WHERE ID = {from}")).is_ok()
                     && s.run(&format!("UPDATE A SET BAL = BAL + 3 WHERE ID = {to}")).is_ok()
                     && s.commit().is_ok();
                 if committed {
-                    moved.fetch_add(1, Ordering::SeqCst);
+                    writing.moved.fetch_add(1, Ordering::SeqCst);
                     break;
                 }
                 drop(s.rollback());
@@ -111,13 +136,13 @@ fn reading(db: &Database) -> Option<turborel::db::Session> {
     Some(s)
 }
 
-/// Reads the sum spread from `db` until `done`, failing the test on any
+/// Reads the sum spread from `db` until `writing` is done, failing the test on any
 /// sum but the one kept, and counts the reads in `read`. A read refused
 /// as a view changes, or as the database is opened again, is not counted.
-fn summer(db: Database, done: Arc<AtomicBool>, read: Arc<Reads>) -> std::thread::JoinHandle<()> {
+fn summer(db: Database, writing: Arc<Writing>, read: Arc<Reads>) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let mut session = None;
-        while !done.load(Ordering::SeqCst) {
+        while !writing.done.load(Ordering::SeqCst) {
             let Some(s) = &session else {
                 session = reading(&db);
                 std::thread::sleep(Duration::from_millis(20));
@@ -150,26 +175,28 @@ fn summer(db: Database, done: Arc<AtomicBool>, read: Arc<Reads>) -> std::thread:
 fn a_member_stopped_mid_part_leaves_its_rows_whole() {
     let mut group = Group::new("spread-stopped", 3);
     accounts(&group);
-    let (done, moved, read) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)), Arc::new(Reads::default()));
+    let (writing, read) = (Arc::new(Writing::default()), Arc::new(Reads::default()));
     let dbs = group.nodes.iter().map(|n| n.db.clone()).collect();
     let threads = [
-        writer(dbs, Arc::clone(&done), Arc::clone(&moved)),
-        summer(group.nodes[0].db.clone(), Arc::clone(&done), Arc::clone(&read)),
-        summer(group.nodes[0].db.clone(), Arc::clone(&done), Arc::clone(&read)),
+        writer(dbs, Arc::clone(&writing)),
+        summer(group.nodes[0].db.clone(), Arc::clone(&writing), Arc::clone(&read)),
+        summer(group.nodes[0].db.clone(), Arc::clone(&writing), Arc::clone(&read)),
     ];
     for me in [1, 2] {
         let before = read.counted();
         assert!(eventually(|| read.counted() > before + 3));
+        writing.avoid(Some(me));
         group.stop(me);
         let after = read.counted();
         assert!(eventually(|| read.counted() > after + 3), "reads go on without member {me}, refused {:?}", read.refused());
         group.restart(me);
+        writing.avoid(None);
     }
-    done.store(true, Ordering::SeqCst);
+    writing.done.store(true, Ordering::SeqCst);
     for thread in threads {
         thread.join().unwrap();
     }
-    assert!(moved.load(Ordering::SeqCst) > 0, "the writer moved amounts");
+    assert!(writing.moved.load(Ordering::SeqCst) > 0, "the writer moved amounts");
     let s = reader(&group.nodes[0].db, "Y", 2);
     assert!(eventually(|| spread(&s, SUM)), "both members back, the part spreads again:\n{}", analyzed(&s, SUM));
     drop(s);
@@ -187,12 +214,12 @@ fn a_member_stopped_mid_part_leaves_its_rows_whole() {
 fn members_cut_off_and_stopped_never_change_a_read() {
     let mut group = Group::new("spread-cut", 3);
     accounts(&group);
-    let (done, moved, read) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)), Arc::new(Reads::default()));
+    let (writing, read) = (Arc::new(Writing::default()), Arc::new(Reads::default()));
     let dbs = group.nodes.iter().map(|n| n.db.clone()).collect();
     let threads = [
-        writer(dbs, Arc::clone(&done), Arc::clone(&moved)),
-        summer(group.nodes[0].db.clone(), Arc::clone(&done), Arc::clone(&read)),
-        summer(group.nodes[0].db.clone(), Arc::clone(&done), Arc::clone(&read)),
+        writer(dbs, Arc::clone(&writing)),
+        summer(group.nodes[0].db.clone(), Arc::clone(&writing), Arc::clone(&read)),
+        summer(group.nodes[0].db.clone(), Arc::clone(&writing), Arc::clone(&read)),
     ];
     let reads = |group: &Group, at: &str| {
         let before = read.counted();
@@ -200,6 +227,7 @@ fn members_cut_off_and_stopped_never_change_a_read() {
     };
     for step in 0..4 {
         let me = 1 + step % 2;
+        writing.avoid(Some(me));
         group.cut(me, true);
         reads(&group, &format!("step {step}, member {me} cut"));
         if step >= 2 {
@@ -208,14 +236,15 @@ fn members_cut_off_and_stopped_never_change_a_read() {
             group.restart(me);
         }
         group.cut(me, false);
+        writing.avoid(None);
         std::thread::sleep(Duration::from_millis(100));
         reads(&group, &format!("step {step}, member {me} joined again"));
     }
-    done.store(true, Ordering::SeqCst);
+    writing.done.store(true, Ordering::SeqCst);
     for thread in threads {
         thread.join().unwrap();
     }
-    assert!(moved.load(Ordering::SeqCst) > 0, "the writer moved amounts");
+    assert!(writing.moved.load(Ordering::SeqCst) > 0, "the writer moved amounts");
     let s = reader(&group.nodes[0].db, "Y", 2);
     assert!(eventually(|| spread(&s, SUM)), "the group whole again, the part spreads:\n{}", analyzed(&s, SUM));
     drop(s);
