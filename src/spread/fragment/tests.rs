@@ -19,6 +19,8 @@ use crate::value::types::structured::UdtName;
 use crate::value::xml::XmlValue;
 use crate::value::{ArithOp, Binary, CompOp, DataType, Decimal, Value};
 
+mod alone;
+
 /// Schema A, its tables T and U, an index of U, a domain and a sequence.
 fn database() -> (Database, Session) {
     let db = Database::new();

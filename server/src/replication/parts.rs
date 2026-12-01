@@ -54,9 +54,15 @@ impl Timing {
     /// The timing of a group ticking every `tick`.
     pub(super) fn of(tick: Duration) -> Timing {
         let options = VrOptions::default();
+        Timing::ticking(tick, (options.heartbeat_ticks, options.view_timeout_ticks))
+    }
+
+    /// The timing of a group ticking every `tick`, its heartbeat and its
+    /// view timeout so many ticks.
+    fn ticking(tick: Duration, (heartbeat, view_timeout): (u64, u64)) -> Timing {
         let ticks = |n: u64| tick.saturating_mul(u32::try_from(n).unwrap_or(u32::MAX));
-        let beat = ticks(options.heartbeat_ticks);
-        Timing { beat, lost: ticks(options.view_timeout_ticks), catch_up: beat.saturating_add(tick) }
+        let beat = ticks(heartbeat);
+        Timing { beat, lost: ticks(view_timeout), catch_up: beat.saturating_add(tick) }
     }
 
     /// How long a silent link takes to be lost.
@@ -251,4 +257,27 @@ pub(super) async fn serve<S: AsyncRead + AsyncWrite + Send + 'static>(stream: S,
         ending.end();
     });
     drop(served.await);
+}
+
+// Unit tests of a part's timing (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::Timing;
+
+    /// Verifies: [EXTENSION] RULES.md D1512, D1515. A member waits a
+    /// heartbeat and a tick to have applied through a part's position, and
+    /// a link silent a view timeout is lost. Of ticks of 50 ms, a heartbeat
+    /// of 2 and a view timeout of 10, it waits 150 ms. A heartbeat of 4
+    /// waits 250 ms and ticks of 20 ms wait 60 ms, so the heartbeat and the
+    /// tick each count.
+    #[test]
+    fn a_member_waits_a_heartbeat_and_a_tick() {
+        let ms = Duration::from_millis;
+        let of = Timing::ticking(ms(50), (2, 10));
+        assert_eq!((of.beat, of.catch_up, of.lost()), (ms(100), ms(150), ms(500)));
+        assert_eq!(Timing::ticking(ms(50), (4, 10)).catch_up, ms(250), "the heartbeat counts");
+        assert_eq!(Timing::ticking(ms(20), (2, 10)).catch_up, ms(60), "the tick counts");
+    }
 }

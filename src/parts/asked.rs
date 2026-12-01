@@ -90,14 +90,23 @@ fn opened(link: &Arc<dyn PartLink>) -> Option<Open> {
 fn caught_up(db: &Database, position: u64, wait: Duration) -> Result<bool> {
     let until = Instant::now().checked_add(wait);
     loop {
-        if db.applied_position()?.is_some_and(|at| at >= position) {
-            return Ok(true);
-        }
-        if until.is_none_or(|u| Instant::now() >= u) {
-            return Ok(false);
+        let over = until.is_none_or(|u| Instant::now() >= u);
+        if let Some(ready) = looked(db.applied_position()?, position, over) {
+            return Ok(ready);
         }
         std::thread::sleep(LOOK);
     }
+}
+
+/// \[EXTENSION\] (RULES.md D1512) What a member having applied through
+/// `applied`, if it follows a log, finds of a part's `position` at one
+/// look. It serves once it applied through the position, and declines
+/// once it did not and its wait is `over`. Else it looks again.
+fn looked(applied: Option<u64>, position: u64, over: bool) -> Option<bool> {
+    if applied.is_some_and(|at| at >= position) {
+        return Some(true);
+    }
+    over.then_some(false)
 }
 
 /// The part `open` asks of `st`, begun at its snapshot, with the stop
@@ -129,4 +138,28 @@ fn allowed(st: &State, open: &Open, part: &Fragment) -> bool {
 /// statement's binding takes them.
 fn locked(st: &State, txn: &Txn, part: &Fragment) -> bool {
     part.tables.iter().all(|t| st.read_lock(txn, &t.name).is_ok())
+}
+
+// Unit tests of a member's look at a part's position (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests {
+    use super::looked;
+
+    /// Verifies: [EXTENSION] RULES.md D1512 (MC/DC). A member serves a part
+    /// once it applied the log through the part's position, declines it
+    /// once it did not and its wait is over, and else looks again. Applied
+    /// through 10 of position 10 serves, wait over or not, and applied
+    /// through 9 declines with the wait over, so the position decides. Applied
+    /// through 9 looks again with the wait not over, so the wait decides. A
+    /// member following no log has applied nothing, and declines as its wait
+    /// is over.
+    #[test]
+    fn a_member_serves_once_applied_through_and_declines_once_its_wait_is_over() {
+        assert_eq!(looked(Some(10), 10, false), Some(true), "applied through, waiting");
+        assert_eq!(looked(Some(10), 10, true), Some(true), "applied through, the wait over");
+        assert_eq!(looked(Some(9), 10, true), Some(false), "behind, the wait over");
+        assert_eq!(looked(Some(9), 10, false), None, "behind, waiting");
+        assert_eq!(looked(None, 10, true), Some(false), "no log, the wait over");
+        assert_eq!(looked(None, 10, false), None, "no log, waiting");
+    }
 }

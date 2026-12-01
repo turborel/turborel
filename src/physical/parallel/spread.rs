@@ -47,7 +47,16 @@ pub(super) fn members(db: &State, stream: &Plan, (rows, degree): (usize, usize))
     }
     .max(1);
     let returned = piped(stream).unwrap_or_else(|| cost_of(rows)).max(1.0_f64) * ROW_RETURNED;
-    asked.min(worth((cost_of(rows), returned), (degree, workers))).min(morsels.saturating_sub(degree).div_euclid(workers))
+    bounded(asked, (cost_of(rows), returned), (morsels, degree, workers))
+}
+
+/// The members a part spreads to, of `asked` asked, its morsels costing
+/// `read` here and `returned` to decode, of `morsels` morsels on `degree`
+/// threads here and `workers` on each member. They are those asked, no
+/// more than it is worth, and no more than leave each member's threads a
+/// morsel past those of the threads here.
+fn bounded(asked: usize, (read, returned): (f64, f64), (morsels, degree, workers): (usize, usize, usize)) -> usize {
+    asked.min(worth((read, returned), (degree, workers))).min(morsels.saturating_sub(degree).div_euclid(workers.max(1)))
 }
 
 /// The members EXECUTOR.SPREAD_MEMBERS asks, if a server gave the
@@ -104,7 +113,7 @@ fn ends(plan: &Plan) -> bool {
 mod tests {
     use std::sync::Arc;
 
-    use super::{asked, worth};
+    use super::{asked, bounded, worth};
     use crate::catalog::MemoryCatalog;
     use crate::db::State;
     use crate::error::{Code, Result, SqlError};
@@ -151,5 +160,24 @@ mod tests {
         assert_eq!(worth((1_000.0_f64, 100.0_f64), (4_usize, 4_usize)), 10);
         assert_eq!(worth((1_000.0_f64, 100.0_f64), (4_usize, 8_usize)), 5);
         assert_eq!(worth((1_000.0_f64, 300.0_f64), (4_usize, 4_usize)), 3, "the floor of 3.3");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D1518 (MC/DC). A part spreads, to
+    /// one member or more, only if members are asked, its rows given back
+    /// cost less than reading them, it is worth a member, and its morsels
+    /// leave a member's threads one past the threads here. Asked two, a
+    /// part reading 1,000 and giving back 100 of 20 morsels on two threads
+    /// here and two on each member spreads to two. Each condition made false
+    /// alone keeps it home: none asked, as much given back as read, a member
+    /// not worth it as each has eleven times the threads here, and three
+    /// morsels, one past the threads here and too few for a member's two.
+    #[test]
+    fn a_part_spreads_only_as_each_bound_leaves_a_member() {
+        let (read, returned) = (1_000.0_f64, 100.0_f64);
+        assert_eq!(bounded(2, (read, returned), (20, 2, 2)), 2, "every condition holds");
+        assert_eq!(bounded(0, (read, returned), (20, 2, 2)), 0, "none asked");
+        assert_eq!(bounded(2, (read, read), (20, 2, 2)), 0, "as much given back as read");
+        assert_eq!(bounded(2, (read, returned), (200, 2, 22)), 0, "not worth a member of eleven times the threads");
+        assert_eq!(bounded(2, (read, returned), (3, 2, 2)), 0, "too few morsels for a member's threads");
     }
 }

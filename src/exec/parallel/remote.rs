@@ -25,6 +25,8 @@
 mod feed;
 mod placed;
 mod served;
+#[cfg(test)]
+mod tests;
 
 pub(crate) use served::served;
 
