@@ -301,20 +301,21 @@ fn step_of<'a>(
         c.count.opened();
         (vec![Step::Count(Arc::clone(&c.count))], &c.input)
     } else if let Plan::HashJoin { left, right, keys, .. } = plan {
-        let Some((mut steps, table)) = joined((right, keys, left), (db, tx), (limit, passed))? else { return Ok(None) };
+        let Some((mut steps, table)) = joined((right, (keys, None), left), (db, tx), (limit, passed))? else { return Ok(None) };
         if wanted(db) {
             told.extend(table.shared.filters(keys)?);
         }
         steps.push(Step::Probe(table));
         (steps, left)
-    } else if let Plan::OuterJoin { left, right, keys, .. } = plan {
+    } else if let Plan::OuterJoin { left, right, keys, widths, .. } = plan {
         // No filter of its keys goes to its left, every row of which it
-        // gives (RULES.md D369).
-        let Some((mut steps, table)) = joined((right, keys, left), (db, tx), (limit, passed))? else { return Ok(None) };
+        // gives (RULES.md D369). A left row no right row matches takes as
+        // many nulls as the right is wide, though the right has no row.
+        let Some((mut steps, table)) = joined((right, (keys, Some(widths.1)), left), (db, tx), (limit, passed))? else { return Ok(None) };
         steps.push(Step::Outer(table));
         (steps, left)
     } else if let Plan::SemiJoin(s) = plan {
-        let Some((mut steps, table)) = joined((&s.right, &s.keys, &s.left), (db, tx), (limit, passed))? else { return Ok(None) };
+        let Some((mut steps, table)) = joined((&s.right, (&s.keys, None), &s.left), (db, tx), (limit, passed))? else { return Ok(None) };
         // A semi join's left takes its keys' filters, an antijoin's none
         // (RULES.md D369).
         if wanted(db) && !s.anti {
@@ -335,7 +336,7 @@ fn step_of<'a>(
 /// step keeping its first pass's rows before its probe. It is none if it
 /// gave way.
 fn joined(
-    (right, keys, left): (&Plan, &[JoinKey], &Plan),
+    (right, keys, left): (&Plan, (&[JoinKey], Option<usize>), &Plan),
     (db, tx): (&Db, TxId),
     (limit, passed): (&Limit, &mut Option<Box<Passed>>),
 ) -> Result<Option<(Vec<Step>, Arc<Table>)>> {

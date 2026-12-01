@@ -67,7 +67,7 @@ pub(crate) fn reader(db: &Database, user: &str, members: usize) -> turborel::db:
 fn made(group: &Group) {
     group.on_primary(|db| {
         if db.owner().map_err(|e| e.code)?.is_none() {
-            db.create_user("OWNER", b"x").map_err(|e| e.code)?;
+            Group::user(db, "OWNER")?;
             db.set_owner("OWNER").map_err(|e| e.code)?;
         }
         Group::begun(db)?;
@@ -216,12 +216,12 @@ fn a_member_reads_a_part_as_the_session_that_asked_it() {
     made(&group);
     group.on_primary(|db| {
         let s = db.session("Y");
-        s.run("CREATE VIEW SOME_R AS SELECT K, V FROM R").map_err(|e| e.code)?;
+        // A try a view change cut short may have made it.
+        if rows(&s, "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.VIEWS WHERE TABLE_NAME = 'SOME_R'")?.is_empty() {
+            s.run("CREATE VIEW SOME_R AS SELECT K, V FROM R").map_err(|e| e.code)?;
+        }
         for (user, what) in [("VIEWER", "SOME_R"), ("READER", "R")] {
-            match db.create_user(user, b"x") {
-                Ok(()) | Err(turborel::error::SqlError { code: Code::Constraint | Code::Policy, .. }) => {}
-                Err(e) => return Err(e.code),
-            }
+            Group::user(db, user)?;
             s.run(&format!("GRANT SELECT ON {what} TO {user}")).map_err(|e| e.code)?;
         }
         s.commit().map_err(|e| e.code)

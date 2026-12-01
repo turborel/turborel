@@ -1063,6 +1063,7 @@ as the core of its verification approach (§8).
 | D1613 | Every file of a release or a nightly has its SHA-256 in one list and an attestation of its build, a release's list is signed by its OpenPGP key, and a release's image is signed keyless |
 | D1614 | The release's workflows name each action by commit, give each job only the rights it uses, and hold the credentials in the jobs that sign alone |
 | D1615 | A timeline taken is refused each round, told once, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS |
+| D1619 | The work a program does on a database it opened for a server begins once the server serves it |
 
 ### The project
 
@@ -32952,7 +32953,7 @@ directory, if there is one, read as `--config` is for the default
 where they are given, each database a member of its own group. A
 replica's database in a directory of none yet is of a new group if the
 program was given `--owner`, which makes that owner once it serves, as
-for the default. Its sink writes to the `--log` the
+for the default, begun once the server serves it (D1619). Its sink writes to the `--log` the
 default's does, each line naming it in the field `database`, and SIGHUP
 opens that file again for each. Its users are made by `turboreld --dir
 DIRECTORY user add` before it is listed, or by its owner's SQL once it
@@ -34259,6 +34260,52 @@ three rounds of the job. The refusal is told once, no round fails the
 job, and the view shows TIMELINE TAKEN and timeline 2, then ARCHIVING
 and a record once the database archives into a target of its own.
 Mutations tell each round, fail the job, and show neither state.
+
+#### D1619. The work a program does on a database it opened for a server begins once the server serves it
+
+A replica's database that `turboreld` serves beside the default sets
+the settings of its configuration file, and makes the owner `--owner`
+names, once its replica serves as primary (D57, D1551). Both are logged,
+so each is a change of the definitions that holds their turn until the
+group commits it. The first member of a new group serves at once, alone,
+and its group commits nothing until another member runs. The server,
+for its part, makes its share of a database after the program opens it,
+declaring its settings and registering its tables, each a change of the
+definitions too, and it takes no connection until every database listed
+is opened. Begun as the database opened, the program's work could take
+the turn first. The server then waited behind a commit that waited for
+members its operator had not yet started, and took no connection, so a
+member started first never served at all.
+
+So the program begins no such work as it opens a database
+(`databases::Opener::open`). The server tells it once it serves the
+database, its share made (`Opener::served`), and the work begins there,
+on the runtime, as the default's begins once the server is made. The
+work still waits for its group to commit, as any change on a primary
+does, and a close of the database ends it, as stopping the node halts
+the driver its commit waits on. A database closed before the server
+serves it has no work begun, and one closed after has its work ended
+by the close. An opener that does no such work does nothing when told.
+
+Every logged change of the definitions holds their turn until its
+commit, on a replica until the group commits it, so the definitions a
+change publishes are never lost to a view change. The turn is safe to
+hold so long as nothing the commit waits on waits for the turn. The
+commit waits on the driver's job `turborel-replica`, the transport's
+tasks and the other members' programs. The job steps the consensus and
+the journal and changes no definition, and the tasks only tell the sink.
+The job `turborel-replica-apply` does take the turn, to promote, replay,
+open again or install, but the database refuses logged changes while it
+follows, and a primary's change waiting for its commit ends with an
+error as the replica stops serving, before the database is deposed. An
+export for a state transfer holds the checkpoint's turn, not this one.
+The default's work begins after `Server::new`, and nothing the program
+does on the default between then and taking connections changes its
+definitions. So the members' programs were the one way round, a member
+not ready because its own server waited behind the commit, and this
+decision closes it. A change that waits for the turn ends as the one
+holding it does, at the commit, the replica's loss of its view, or the
+node's stop.
 
 ## 2. Project layout
 
