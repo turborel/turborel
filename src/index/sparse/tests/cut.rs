@@ -16,7 +16,8 @@ fn filled(order: impl Iterator<Item = u16>) -> (SparseMethod, Arc<dyn Index>) {
     let method = SparseMethod::in_memory();
     let index: Arc<dyn Index> = Arc::from(method.create(&[column(Some(DIMS), VectorLayout::Sparse)]).unwrap());
     for row in order {
-        let vector = sparse(&[(u32::from(row % 13), f32::from(row % 7 + 1)), (u32::from(row % 5 + 20), 1.0)]);
+        let vector =
+            sparse(&[(u32::from(row % 13), f32::from((row % 7).saturating_add(1))), (u32::from((row % 5).saturating_add(20)), 1.0)]);
         index.insert(key(&vector), u64::from(row)).unwrap();
     }
     (method, index)
