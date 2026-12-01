@@ -102,14 +102,16 @@ pub(super) enum Built {
 /// by the statement's thread. It is none if its rows outgrow `limit`, the join
 /// then giving way to the serial one, which partitions them (RULES.md D38). Of
 /// one read by its morsels it is its passes, if `passes`, the most it may take,
-/// is given (RULES.md D1240).
+/// is given (RULES.md D1240). Its rows are `wide` columns wide, if it is
+/// known, which an outer join pads its unmatched rows to though the operand
+/// gives none.
 ///
 /// # Errors
 ///
 /// As reading the operand fails.
 pub(super) fn built_within(
     right: &Plan,
-    keys: &[JoinKey],
+    (keys, wide): (&[JoinKey], Option<usize>),
     (db, tx): (&Db, TxId),
     (limit, passes): (&Limit, Option<f64>),
 ) -> Result<Held<Built>> {
@@ -120,7 +122,7 @@ pub(super) fn built_within(
         // [EXTENSION] its pipeline spread to members of its group (RULES.md D1518).
         let db = &db.spread_as(p.spread);
         let pipeline = pipeline.spread(&p.input, (db, tx), p.degree);
-        return parallel_built(pipeline, keys, (db, tx), (p.degree, limit, passes));
+        return parallel_built(pipeline, (keys, wide), (db, tx), (p.degree, limit, passes));
     }
     let whole = |held: Held<Arc<Table>>| match held {
         Held::Kept(table) => Held::Kept(Built::Whole(table)),
@@ -132,7 +134,7 @@ pub(super) fn built_within(
     if let Some(shape) = layout(right, db).filter(|_| crate::exec::batched(db) && built_by_batch(right, db)) {
         return batch_built(right, shape, keys, (db, tx), limit).map(whole);
     }
-    rows_built(right, keys, (db, tx), limit).map(whole)
+    rows_built(right, (keys, wide), (db, tx), limit).map(whole)
 }
 
 /// The operand `right` of a hash join on `keys`, read row by row by the
@@ -141,7 +143,7 @@ pub(super) fn built_within(
 /// # Errors
 ///
 /// As reading the operand fails.
-fn rows_built(right: &Plan, keys: &[JoinKey], (db, tx): (&Db, TxId), limit: &Limit) -> Result<Held<Arc<Table>>> {
+fn rows_built(right: &Plan, (keys, wide): (&[JoinKey], Option<usize>), (db, tx): (&Db, TxId), limit: &Limit) -> Result<Held<Arc<Table>>> {
     let mut rows = Vec::new();
     for read in execute(right.clone(), db, tx) {
         let row = read?;
@@ -150,7 +152,7 @@ fn rows_built(right: &Plan, keys: &[JoinKey], (db, tx): (&Db, TxId), limit: &Lim
         }
         rows.push(row);
     }
-    let width = width_of(&rows, keys);
+    let width = width_of(&rows, (keys, wide));
     let parts = vec![batch_of(&rows, width)];
     let shared =
         SharedTable::of(parts, ((0..width).collect(), width), keys, (db.functions.seed().clone(), crate::exec::batch::dense_wanted(db)))?;
@@ -240,10 +242,13 @@ pub(in crate::exec) fn pipelined(plan: &Plan) -> bool {
     }
 }
 
-/// The width of the operand's rows `rows`, or of none, past its keys'
-/// columns, as no row is read of it.
-fn width_of(rows: &[Row], keys: &[JoinKey]) -> usize {
-    rows.first().map_or_else(|| keys.iter().map(|k| k.right.saturating_add(1)).max().unwrap_or(0), Vec::len)
+/// The width of the operand's rows `rows`. Of none it is `wide`, the
+/// operand's width, if known, else past its keys' columns, as no row is
+/// read of it. Of an outer join it is known, as a left row no right row
+/// matches takes that many nulls.
+fn width_of(rows: &[Row], (keys, wide): (&[JoinKey], Option<usize>)) -> usize {
+    let past_keys = || keys.iter().map(|k| k.right.saturating_add(1)).max().unwrap_or(0);
+    rows.first().map(Vec::len).or(wide).unwrap_or_else(past_keys)
 }
 
 /// `pipeline`, a hash join's operand, built by its morsels on up to
@@ -256,7 +261,7 @@ fn width_of(rows: &[Row], keys: &[JoinKey]) -> usize {
 /// then on (RULES.md D1240).
 fn parallel_built(
     pipeline: Pipeline,
-    keys: &[JoinKey],
+    (keys, wide): (&[JoinKey], Option<usize>),
     (db, tx): (&Db, TxId),
     (degree, limit, passes): (usize, &Limit, Option<f64>),
 ) -> Result<Held<Built>> {
@@ -273,11 +278,11 @@ fn parallel_built(
         parts.push((batch, bytes));
         if !limit.on_course((from, taken), (done, count)) {
             let Some(most) = passes else { return Ok(Held::GaveWay) };
-            let shape = shape_of(shape, &parts, keys);
+            let shape = shape_of(shape, &parts, (keys, wide));
             return spilled::spilled((parts, morsels), (keys, shape), (db, tx, degree), (limit, from, most, count));
         }
     }
-    let shape = shape_of(shape, &parts, keys);
+    let shape = shape_of(shape, &parts, (keys, wide));
     // A morsel of no rows may hold no vectors.
     let parts = parts.into_iter().map(|(b, _)| b).filter(|b| b.rows > 0).collect();
     // Put together by the threads that read it (RULES.md D1080).
@@ -286,10 +291,12 @@ fn parallel_built(
 }
 
 /// The columns of an operand's batches `parts` and their rows' width.
-/// They are `shape`, of one read by batch, else every column of the widest.
-fn shape_of(shape: Option<(Vec<usize>, usize)>, parts: &[(Batch, usize)], keys: &[JoinKey]) -> (Vec<usize>, usize) {
+/// They are `shape`, of one read by batch, else every column of the widest
+/// of rows, or of none as `width_of` says, a morsel of no rows holding no
+/// vectors.
+fn shape_of(shape: Option<(Vec<usize>, usize)>, parts: &[(Batch, usize)], keys: (&[JoinKey], Option<usize>)) -> (Vec<usize>, usize) {
     shape.unwrap_or_else(|| {
-        let widest = parts.iter().map(|(b, _)| b.columns.len()).max().unwrap_or_else(|| width_of(&[], keys));
+        let widest = parts.iter().filter(|(b, _)| b.rows > 0).map(|(b, _)| b.columns.len()).max().unwrap_or_else(|| width_of(&[], keys));
         ((0..widest).collect(), widest)
     })
 }
@@ -370,7 +377,7 @@ mod tests {
     fn built_of(db: &Database, plan: &Plan) -> Option<(usize, bool)> {
         let state = Db::from(db.snapshot().unwrap());
         let keys = [JoinKey { left: 0, right: 0, nulls: false }];
-        match built_within(plan, &keys, (&state, crate::txn::NO_TRANSACTION), (&Limit::of(&state), None)).unwrap() {
+        match built_within(plan, (&keys, None), (&state, crate::txn::NO_TRANSACTION), (&Limit::of(&state), None)).unwrap() {
             Held::Kept(Built::Whole(table)) => Some((table.shared.rows(), table.shared.is_direct())),
             Held::Kept(Built::Passed(_)) | Held::GaveWay => None,
         }

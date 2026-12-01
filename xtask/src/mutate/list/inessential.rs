@@ -3,13 +3,15 @@
 //! on the equalities beside one, and a subquery of existence made a semi
 //! join though its correlated conjuncts can raise. Others cover the
 //! filters of two search conditions, which stay apart while the upper can
-//! raise, a view's SELECT list evaluated of each row, and a period
-//! predicate's bounds made columns, which a join keys.
+//! raise, a view's SELECT list evaluated of each row, a period
+//! predicate's bounds made columns, which a join keys, and a LEFT join run
+//! in parallel padding its rows to its right's width though the right
+//! gives no row.
 
 use super::{Mutation, Package};
 
 /// Each mechanism broken alone, and the tests that fail.
-pub const INESSENTIAL: [Mutation; 6] = [
+pub const INESSENTIAL: [Mutation; 7] = [
     Mutation {
         name: "inessential-index-refused",
         package: Package::Core,
@@ -68,6 +70,16 @@ pub const INESSENTIAL: [Mutation; 6] = [
         original: "        self.any = self.periods && period(&c);",
         replacement: "        self.any = false && period(&c);",
         integration: &["range_joins::periods::each_period_predicate_joins_as_the_nested_loop_8_20"],
+        unit: &[],
+    },
+    Mutation {
+        name: "inessential-empty-right-narrowed",
+        package: Package::Core,
+        breaks: "a LEFT join run in parallel whose right gives no row pads its rows to its keys' reach, not to the right's width",
+        file: "src/exec/parallel/probe.rs",
+        original: "    rows.first().map(Vec::len).or(wide).unwrap_or_else(past_keys)",
+        replacement: "    rows.first().map(Vec::len).unwrap_or_else(past_keys)",
+        integration: &["inessential::widths::a_left_join_in_parts_pads_to_its_rights_width"],
         unit: &[],
     },
 ];
