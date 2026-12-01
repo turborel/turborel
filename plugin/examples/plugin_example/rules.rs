@@ -116,7 +116,7 @@ fn levels(n: &Node, depth: usize) -> usize {
         Body::Project(all) => all.iter().collect(),
         Body::Join { condition, .. } => condition.iter().collect(),
         Body::Values(rows) => rows.iter().flatten().collect(),
-        _ => Vec::new(),
+        Body::Kept(_) | Body::Scan { .. } | Body::Sort(_) | Body::Distinct | Body::Set { .. } => Vec::new(),
     };
     let own = exprs.into_iter().map(|e| expression_levels(e, below));
     let inputs = n.inputs.iter().map(|input| levels(input, below));
@@ -135,7 +135,7 @@ fn expression_levels(e: &Expression, depth: usize) -> usize {
             args.iter().map(|a| expression_levels(a, below)).max().unwrap_or(depth)
         }
         Expression::Cast { arg, .. } => expression_levels(arg, below),
-        _ => depth,
+        Expression::Column(_) | Expression::Literal { .. } | Expression::Opaque { .. } => depth,
     }
 }
 
