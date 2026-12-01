@@ -25,6 +25,7 @@ as a table as they come, and each statement's outcome.
 | `--certificate FILE` | over TLS, present the certificate chain of the PEM file FILE |
 | `--key FILE` | the private key of that certificate, in the PEM file FILE |
 | `-U`, `--user NAME` | who connects, the user of the environment by default |
+| `-d`, `--database NAME` | the database, of those the server serves, by default TURBOREL_DATABASE's or the server's own *(extension)* ([Several databases in one server](../operator/03-databases.md#several-databases-in-one-server)) |
 | `-W`, `--password` | prove it by a password, typed without its echo |
 | `-c`, `--command SQL` | run SQL's statements, more than once for more |
 | `-f`, `--file FILE` | run FILE's statements, more than once for more |

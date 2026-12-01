@@ -22,7 +22,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::runtime::Runtime;
+use tokio::runtime::Handle;
 
 use turborel::db::Database;
 use turborel::diagnostics::Event;
@@ -109,7 +109,7 @@ const SERVING_POLL: Duration = Duration::from_millis(100);
 pub(crate) fn once_serving(
     db: &Database,
     node: &Replication,
-    runtime: &Runtime,
+    runtime: &Handle,
     (what, work): (&'static str, impl FnOnce(&Database) -> Result<(), String> + Send + 'static),
 ) {
     let (db, driver) = (db.clone(), Arc::clone(node.driver()));

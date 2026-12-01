@@ -3,9 +3,15 @@
 //! CONNECTION (`parser/served.rs`), run by the database's owner. The
 //! database knows nothing of a server. One serving it registers what ends
 //! and cancels its connections, `ServedConnections`, an extension point.
-//! With none registered, no connection is served.
+//! With none registered, no connection is served. A server of several
+//! databases registers what opens and closes them with its default
+//! (`served/databases.rs`, RULES.md D1552).
+
+mod databases;
 
 use std::sync::Arc;
+
+pub use databases::ServedDatabases;
 
 use super::{Completion, Database, Session};
 use crate::ast::ServedStatement;
@@ -77,19 +83,31 @@ impl Session {
         let (what, (id, at)) = match stmt {
             ServedStatement::End { id } => ("END CONNECTION", *id),
             ServedStatement::Cancel { id } => ("CANCEL CONNECTION", *id),
+            ServedStatement::Open { name, at } => return self.served_database((name, *at), true),
+            ServedStatement::Close { name, at } => return self.served_database((name, *at), false),
         };
-        if self.db.owner()?.as_deref() != Some(self.auth().as_str()) {
-            return fail(Code::Privilege, format!("[EXTENSION] only the database's owner runs {what}, and {} is not it", self.auth()));
-        }
+        self.served_by_owner(what)?;
         let served = self.db.served_connections()?;
-        let done = served.is_some_and(|s| match stmt {
-            ServedStatement::End { .. } => s.end(id),
-            ServedStatement::Cancel { .. } => s.cancel(id),
-        });
+        let end = matches!(stmt, ServedStatement::End { .. });
+        let done = served.is_some_and(|s| if end { s.end(id) } else { s.cancel(id) });
         if !done {
             let msg = format!("[EXTENSION] no connection {id} is served");
             return Err(SqlError::at(Code::Connection, at, msg).with_state(SqlState::CONNECTION_DOES_NOT_EXIST));
         }
         Ok(Completion::Success)
+    }
+
+    /// \[EXTENSION\] Checks that `what`, a statement of what a server
+    /// serves, is run by the database's owner.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -104 if the session's identifier is not the owner's, or the
+    /// database has none.
+    fn served_by_owner(&self, what: &str) -> Result<()> {
+        if self.db.owner()?.as_deref() != Some(self.auth().as_str()) {
+            return fail(Code::Privilege, format!("[EXTENSION] only the database's owner runs {what}, and {} is not it", self.auth()));
+        }
+        Ok(())
     }
 }

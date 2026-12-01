@@ -47,9 +47,12 @@ pub const TLS_CERTIFICATE: &str = "tls_certificate";
 pub const TLS_KEY: &str = "tls_key";
 /// See `HOST`.
 pub const SERVER_NAME: &str = "server_name";
+/// See `HOST`. \[EXTENSION\] The database the session is of, among those
+/// the server serves, or none for its default (RULES.md D1550).
+pub const DATABASE: &str = "database";
 
 /// Every setting's name.
-pub const KEYS: [&str; 18] = [
+pub const KEYS: [&str; 19] = [
     HOST,
     PORT,
     USER,
@@ -68,10 +71,11 @@ pub const KEYS: [&str; 18] = [
     TLS_CERTIFICATE,
     TLS_KEY,
     SERVER_NAME,
+    DATABASE,
 ];
 
 /// The environment's variables, each the setting it gives.
-pub const ENVIRONMENT: [(&str, &str); 10] = [
+pub const ENVIRONMENT: [(&str, &str); 11] = [
     ("TURBOREL_HOST", HOST),
     ("TURBOREL_PORT", PORT),
     ("TURBOREL_USER", USER),
@@ -82,6 +86,7 @@ pub const ENVIRONMENT: [(&str, &str); 10] = [
     ("TURBOREL_SERVICE", SERVICE),
     ("TURBOREL_SERVICE_FILE", SERVICE_FILE),
     ("TURBOREL_PASSFILE", PASSFILE),
+    ("TURBOREL_DATABASE", DATABASE),
 ];
 
 /// A layer of connection settings, each by its name.
