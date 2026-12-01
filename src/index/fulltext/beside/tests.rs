@@ -98,11 +98,7 @@ fn a_runs_records_go_to_one_piece() {
         for t in 0_u32..400 {
             let term = format!("t{t}");
             let piece = piece_of(&posting(term.as_bytes(), 1), writes);
-            assert_eq!(
-                piece,
-                crate::index::fulltext::term_stripe(term.as_bytes()).checked_rem(writes).unwrap(),
-                "{term}: a posting goes by its stripe"
-            );
+            assert_eq!(piece, term_stripe(term.as_bytes()).checked_rem(writes).unwrap(), "{term}: a posting goes by its stripe");
         }
     }
     assert_eq!(piece_of(&[HASHED, 1], 0), 0, "no pieces asked is one");
