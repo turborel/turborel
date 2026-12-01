@@ -9,7 +9,6 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::mem::take;
 use std::sync::Arc;
 
-use super::graph::slot;
 use super::random::vector_hash;
 use super::scratch::Scratch;
 use super::search::{knn, range};
@@ -154,11 +153,13 @@ impl Hnsw {
     /// A poisoned lock.
     pub fn rows(&self, vector: &[f32]) -> Result<Vec<u64>> {
         let graph = read(&self.inner.graph)?;
+        let hashes = graph.hashes();
         let mut rows: Vec<u64> = graph
-            .of_hash(vector_hash(vector))
+            .of_hash(&hashes, vector_hash(vector))
             .filter(|id| graph.is_live(*id) && graph.holds(*id, vector))
-            .filter_map(|id| graph.rows.get(slot(id)).copied())
+            .map(|id| graph.row(id))
             .collect();
+        drop(hashes);
         rows.sort_unstable();
         rows.dedup();
         Ok(rows)
@@ -180,7 +181,7 @@ impl Hnsw {
     /// A poisoned lock.
     pub fn counts(&self) -> Result<(usize, usize)> {
         let graph = read(&self.inner.graph)?;
-        Ok((graph.live, graph.dead))
+        Ok((graph.live(), graph.dead()))
     }
 
     /// Whether it keeps codes, its quantizer trained.
@@ -237,12 +238,8 @@ impl Iterator for Entries {
                 }
             };
             let end = self.next.saturating_add(ENTRIES_CHUNK).min(graph.len());
-            self.rows.extend(
-                (self.next..end)
-                    .filter_map(|at| u32::try_from(at).ok())
-                    .filter(|id| graph.is_live(*id))
-                    .filter_map(|id| graph.rows.get(slot(id)).copied()),
-            );
+            self.rows
+                .extend((self.next..end).filter_map(|at| u32::try_from(at).ok()).filter(|id| graph.is_live(*id)).map(|id| graph.row(id)));
             self.done = end <= self.next;
             self.next = end;
             self.rows.reverse();

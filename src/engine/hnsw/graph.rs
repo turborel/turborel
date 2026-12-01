@@ -1,23 +1,32 @@
 //! \[DESIGN\] The INMEMORY NEIGHBOR GRAPH of vector_standard
-//! (§10.1, §10.2). HNSW's layers (Malkov and Yashunin, §4) are held as
-//! flat arrays, and a node is a dense `u32`. Layer 0's lists sit in one
-//! array of fixed slots, each M0 ids and a degree, so a hop reads one
-//! contiguous run. The upper layers are held by few nodes. They sit in
-//! blocks of M ids a layer, found by each node's first block. A node's
-//! vector is its full `f32`s, or a code once the index's quantizer is
-//! trained. Beside it is the squared norm of the vector a search reads,
-//! its code's decoded if it keeps a code. A metric measured by norms so
-//! sums only `q·v` a hop.
+//! (§10.1, §10.2). HNSW's layers (Malkov and Yashunin, §4) are held in the
+//! arrays of `nodes.rs`, and a node is a dense `u32`. A node's vector is
+//! its full `f32`s, or a code once the index's quantizer is trained.
+//! Beside it is the squared norm of the vector a search reads, its code's
+//! decoded if it keeps a code. A metric measured by norms so sums only
+//! `q·v` a hop.
 //!
 //! A node is an entry, a (vector, row) pair, and it is counted. Inserted
 //! again it counts one more, and removed it counts one less. At none it is
 //! a tombstone. A tombstone is still a waypoint of searches but never a
 //! result, until maintenance unlinks it.
+//!
+//! \[DESIGN\] (RULES.md D1567) Its words change beside readers. Writers
+//! share the graph's lock and change it in place, an append under the
+//! lock of the vector hashes (`hashes`), which one append at a time
+//! holds, and a list under its node's lock (`stripe.rs`). The graph's
+//! write lock is taken only to widen its arrays, to set a new top layer
+//! and entry, and to swap a graph in. So the count of changes is atomic
+//! too, and a copy of the graph reads it before its words.
 
-use std::sync::Arc;
+use std::sync::atomic::Ordering::{AcqRel, Acquire, Relaxed, Release};
+use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, AtomicUsize};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::measure::Codec;
+use super::nodes::{Fields, Links, Nodes, Words};
 use crate::hash::xxhash::Xxh3Map;
+use crate::sync::lock_builtin;
 use crate::vector::kernels::squared_norm;
 
 /// No node, as an empty graph's entry or a node with no upper layers.
@@ -29,22 +38,18 @@ pub fn slot(id: u32) -> usize {
     usize::try_from(id).unwrap_or(usize::MAX)
 }
 
-/// The vectors of the nodes, one after another.
-#[derive(Clone)]
-pub enum Store {
-    /// Full precision, `dims` floats a node.
-    Full(Vec<f32>),
-    /// Codes of a trained codec, its `code_bytes` a node.
-    Coded {
-        /// The codec.
-        codec: Arc<dyn Codec>,
-        /// The codes.
-        codes: Vec<u8>,
-    },
-}
+/// \[DESIGN\] The nodes, and the upper blocks, a graph's first arrays have
+/// room for. Each widening doubles them, so the copies a graph of n nodes
+/// makes come to fewer than n nodes in all. 64 nodes of M0 = 32 is about
+/// 8 KiB, so an empty index holds little. A node holds an upper block for
+/// about one node in M - 1, so as many blocks as nodes are enough for any
+/// M until the first widening.
+const FIRST_ROOM: usize = 64;
+
+/// The vector hashes, the first node of each.
+pub type Hashes = Xxh3Map<u64, u32>;
 
 /// The graph.
-#[derive(Clone)]
 pub struct Graph {
     /// The dimensions of each vector.
     pub dims: usize,
@@ -52,74 +57,71 @@ pub struct Graph {
     pub m: usize,
     /// M0, the most it keeps on layer 0.
     pub m0: usize,
-    /// The nodes' vectors.
-    pub store: Store,
-    /// Each node's vector's squared norm, as `vector` reads the vector.
-    norms: Vec<f32>,
-    /// Each node's row.
-    pub rows: Vec<u64>,
-    /// Each node's count of inserts not removed; 0 for a tombstone.
-    pub counts: Vec<u32>,
-    /// Each node's top layer.
-    pub levels: Vec<u8>,
-    /// Each node's vector hash (`random::vector_hash`).
-    pub hashes: Vec<u64>,
-    /// Layer 0's lists, per node its degree and then M0 ids.
-    links0: Vec<u32>,
-    /// The upper layers' lists, blocks of a degree and then M ids.
-    upper: Vec<u32>,
-    /// Each node's first block in `upper`, or `NONE`.
-    upper_at: Vec<u32>,
-    /// \[DESIGN\] How many of layer 0's lists hold each node, derived
-    /// from the lists and never stored, so that a back edge's reselection
-    /// keeps every node's last incoming edge (RULES.md D97, `shelter`).
-    incoming: Vec<u32>,
+    /// Its codec, once its vectors are coded.
+    codec: Option<Arc<dyn Codec>>,
+    /// Its nodes.
+    nodes: Arc<Nodes>,
+    /// The first node of each vector hash. Its lock is held by one append
+    /// or change of a count at a time.
+    by_hash: Mutex<Hashes>,
     /// The node searches start from, on the top layer; `NONE` if empty.
-    pub entry: u32,
+    entry: AtomicU32,
     /// The top layer.
-    pub top: u8,
-    /// The first node of each vector hash.
-    by_hash: Xxh3Map<u64, u32>,
-    /// The next node of the same hash, or `NONE`.
-    same: Vec<u32>,
+    top: AtomicU8,
     /// Nodes with a count.
-    pub live: usize,
+    live: AtomicUsize,
     /// Tombstones.
-    pub dead: usize,
+    dead: AtomicUsize,
     /// \[DESIGN\] Its epoch. A graph that maintenance swaps in, its nodes
     /// renumbered or its store coded, has the next one. So a search or a
     /// change read in an older epoch starts again (`view`).
     pub epoch: u64,
     /// Its count of changes. Maintenance works on a copy and swaps it in
     /// only if no change came meanwhile.
-    pub changes: u64,
+    changes: AtomicU64,
+}
+
+impl Clone for Graph {
+    /// A copy of every node and list. A change beside it may be copied in
+    /// part, so a copy for maintenance takes the count of changes first
+    /// (`changes`), which that change moves on once it is done.
+    fn clone(&self) -> Graph {
+        let nodes = self.nodes.copied(self.nodes.capacity(), self.code_bytes().unwrap_or(0));
+        Graph {
+            dims: self.dims,
+            m: self.m,
+            m0: self.m0,
+            codec: self.codec.clone(),
+            nodes: Arc::new(nodes),
+            by_hash: Mutex::new(self.hashes().clone()),
+            entry: AtomicU32::new(self.entry()),
+            top: AtomicU8::new(self.top()),
+            live: AtomicUsize::new(self.live()),
+            dead: AtomicUsize::new(self.dead()),
+            epoch: self.epoch,
+            changes: AtomicU64::new(self.changes()),
+        }
+    }
 }
 
 impl Graph {
-    /// An empty graph of vectors of `dims`, M `m`, M0 `m0`.
-    pub fn new(dims: usize, (m, m0): (usize, usize), store: Store) -> Graph {
+    /// An empty graph of vectors of `dims`, M `m`, M0 `m0`, coded by
+    /// `codec` if given.
+    pub fn new(dims: usize, (m, m0): (usize, usize), codec: Option<Arc<dyn Codec>>) -> Graph {
+        let code_bytes = codec.as_ref().map_or(0, |c| c.code_bytes());
         Graph {
             dims,
             m,
             m0,
-            store,
-            norms: Vec::new(),
-            rows: Vec::new(),
-            counts: Vec::new(),
-            levels: Vec::new(),
-            hashes: Vec::new(),
-            links0: Vec::new(),
-            upper: Vec::new(),
-            upper_at: Vec::new(),
-            incoming: Vec::new(),
-            entry: NONE,
-            top: 0,
-            by_hash: Xxh3Map::default(),
-            same: Vec::new(),
-            live: 0,
-            dead: 0,
+            codec,
+            nodes: Arc::new(Nodes::new(dims, (m0, m), code_bytes, (FIRST_ROOM, FIRST_ROOM))),
+            by_hash: Mutex::new(Hashes::default()),
+            entry: AtomicU32::new(NONE),
+            top: AtomicU8::new(0),
+            live: AtomicUsize::new(0),
+            dead: AtomicUsize::new(0),
             epoch: 0,
-            changes: 0,
+            changes: AtomicU64::new(0),
         }
     }
 
@@ -131,335 +133,313 @@ impl Graph {
 
     /// Its codec, if it keeps codes.
     pub fn codec(&self) -> Option<&Arc<dyn Codec>> {
-        match &self.store {
-            Store::Full(_) => None,
-            Store::Coded { codec, .. } => Some(codec),
-        }
+        self.codec.as_ref()
+    }
+
+    /// Its nodes' arrays, which a search reads with no lock.
+    pub fn nodes(&self) -> &Arc<Nodes> {
+        &self.nodes
     }
 
     /// Its nodes, tombstones included.
     pub fn len(&self) -> usize {
-        self.rows.len()
+        self.nodes.len()
+    }
+
+    /// The node searches start from; `NONE` if empty.
+    pub fn entry(&self) -> u32 {
+        self.entry.load(Acquire)
+    }
+
+    /// The top layer.
+    pub fn top(&self) -> u8 {
+        self.top.load(Acquire)
+    }
+
+    /// Makes node `entry` of top layer `top` the entry, as it tops the
+    /// others or is the first.
+    pub fn set_entry(&self, entry: u32, top: u8) {
+        self.top.store(top, Release);
+        self.entry.store(entry, Release);
+    }
+
+    /// Its nodes with a count.
+    pub fn live(&self) -> usize {
+        self.live.load(Relaxed)
+    }
+
+    /// Its tombstones.
+    pub fn dead(&self) -> usize {
+        self.dead.load(Relaxed)
+    }
+
+    /// Its count of changes.
+    pub fn changes(&self) -> u64 {
+        self.changes.load(Acquire)
+    }
+
+    /// Sets its count of changes, as a graph swapped in starts from the
+    /// one it replaces.
+    pub fn set_changes(&self, changes: u64) {
+        self.changes.store(changes, Release);
+    }
+
+    /// Counts a change, once it is made.
+    pub fn changed(&self) {
+        self.changes.fetch_add(1, AcqRel);
     }
 
     /// The bytes a node of top layer `level` takes, near enough, for its
     /// reservation of the memory budget.
     pub fn node_bytes(&self, level: u8) -> usize {
-        let vector = match &self.store {
-            Store::Full(_) => self.dims.saturating_mul(F32_BYTES),
-            Store::Coded { codec, .. } => codec.code_bytes(),
+        let vector = match &self.codec {
+            None => self.dims.saturating_mul(F32_BYTES),
+            Some(codec) => codec.code_bytes(),
         };
         let lists = self.m0.saturating_add(1).saturating_add(self.m.saturating_add(1).saturating_mul(usize::from(level)));
         vector.saturating_add(lists.saturating_mul(ID_BYTES)).saturating_add(NODE_OVERHEAD)
     }
 
-    /// Node `id`'s vector, as its own floats or its code decoded into `buf`.
-    #[inline]
-    pub fn vector<'a>(&'a self, id: u32, buf: &'a mut [f32]) -> &'a [f32] {
-        let at = slot(id);
-        match &self.store {
-            Store::Full(floats) => {
-                floats.get(at.saturating_mul(self.dims)..at.saturating_add(1).saturating_mul(self.dims)).unwrap_or_default()
-            }
-            Store::Coded { codec, codes } => {
-                let bytes = codec.code_bytes();
-                if let Some(code) = codes.get(at.saturating_mul(bytes)..at.saturating_add(1).saturating_mul(bytes)) {
-                    codec.decode(code, buf);
-                }
-                buf
-            }
+    /// Node `id`'s vector, as its own floats or its code decoded, in `buf`,
+    /// which holds `dims` floats.
+    pub fn vector<'a>(&self, id: u32, buf: &'a mut [f32]) -> &'a [f32] {
+        if !self.nodes.floats(id, buf)
+            && let Some(codec) = &self.codec
+        {
+            let mut code = Vec::with_capacity(codec.code_bytes());
+            self.nodes.extend_code(id, &mut code);
+            codec.decode(&code, buf);
         }
+        buf.get(..self.dims).unwrap_or_default()
     }
 
     /// Node `id`'s vector's squared norm.
     #[inline]
     pub fn norm(&self, id: u32) -> f32 {
-        self.norms.get(slot(id)).copied().unwrap_or(0.0)
+        self.nodes.norm(id)
     }
 
-    /// Stores its vectors as `store`, of as many nodes, as when its
-    /// vectors are coded, their norms worked out again.
-    pub fn recode(&mut self, store: Store) {
-        self.store = store;
-        self.norms.clear();
-        let mut buf = self.decode_buffer();
-        for id in 0..u32::try_from(self.len()).unwrap_or(NONE) {
-            let norm = squared_norm(self.vector(id, &mut buf));
-            self.norms.push(norm);
+    /// Keeps its vectors as codes of `codec`, `codes` holding each node's
+    /// in turn, their norms worked out again.
+    pub fn recode(&mut self, codec: Arc<dyn Codec>, codes: &[u8]) {
+        let bytes = codec.code_bytes();
+        let nodes = self.nodes.copied(self.nodes.capacity(), bytes);
+        let mut buf = vec![0.0_f32; self.dims];
+        for (id, code) in (0..u32::try_from(self.len()).unwrap_or(NONE)).zip(codes.chunks_exact(bytes.max(1))) {
+            nodes.set_code(id, code);
+            codec.decode(code, &mut buf);
+            nodes.set_norm(id, squared_norm(&buf));
         }
+        self.nodes.retire();
+        self.nodes = Arc::new(nodes);
+        self.codec = Some(codec);
     }
 
     /// The bytes of each code, if the store is coded.
     pub fn code_bytes(&self) -> Option<usize> {
-        let Store::Coded { codec, .. } = &self.store else { return None };
-        Some(codec.code_bytes())
+        self.codec.as_ref().map(|c| c.code_bytes())
     }
 
     /// Node `id`'s code, if the store is coded.
-    pub fn code(&self, id: u32) -> Option<&[u8]> {
-        let Store::Coded { codec, codes } = &self.store else { return None };
-        let (at, bytes) = (slot(id), codec.code_bytes());
-        codes.get(at.saturating_mul(bytes)..at.saturating_add(1).saturating_mul(bytes))
+    pub fn code(&self, id: u32) -> Option<Vec<u8>> {
+        let bytes = self.code_bytes()?;
+        let mut code = Vec::with_capacity(bytes);
+        self.nodes.extend_code(id, &mut code);
+        Some(code)
     }
 
-    /// The span of `id`'s list on `level` in its array, degree first.
-    fn span(&self, id: u32, level: u8) -> Option<(bool, usize, usize)> {
-        if level == 0 {
-            let width = self.m0.saturating_add(1);
-            return Some((false, slot(id).saturating_mul(width), width));
-        }
-        if level > *self.levels.get(slot(id))? {
-            return None;
-        }
-        let first = *self.upper_at.get(slot(id))?;
-        let block = slot(first).saturating_add(usize::from(level).saturating_sub(1));
-        let width = self.m.saturating_add(1);
-        Some((true, block.saturating_mul(width), width))
+    /// Node `id`'s row.
+    #[inline]
+    pub fn row(&self, id: u32) -> u64 {
+        self.nodes.row(id)
+    }
+
+    /// Node `id`'s count of inserts not removed.
+    pub fn count_of(&self, id: u32) -> u32 {
+        self.nodes.count(id)
+    }
+
+    /// Node `id`'s top layer, none past the graph.
+    pub fn level(&self, id: u32) -> Option<u8> {
+        self.nodes.level(id)
+    }
+
+    /// Node `id`'s vector hash.
+    pub fn hash(&self, id: u32) -> u64 {
+        self.nodes.hash(id)
+    }
+
+    /// Each node's top layer, in id order.
+    pub fn levels(&self) -> Vec<u8> {
+        (0..u32::try_from(self.len()).unwrap_or(NONE)).map(|id| self.level(id).unwrap_or(0)).collect()
     }
 
     /// Node `id`'s neighbours on `level`.
     #[inline]
-    pub fn links(&self, id: u32, level: u8) -> &[u32] {
-        let Some((up, start, width)) = self.span(id, level) else { return &[] };
-        let array = if up { &self.upper } else { &self.links0 };
-        let Some((degree, ids)) = array.get(start..start.saturating_add(width)).and_then(<[u32]>::split_first) else { return &[] };
-        ids.get(..degree_of(*degree)).unwrap_or_default()
+    pub fn links(&self, id: u32, level: u8) -> Links<'_> {
+        self.nodes.links(id, level)
     }
 
     /// How many of node `id`'s first neighbours on `level` the heuristic
     /// kept, the rest being those it set aside, if known.
     pub fn kept(&self, id: u32, level: u8) -> Option<usize> {
-        let (up, start, _) = self.span(id, level)?;
-        let array = if up { &self.upper } else { &self.links0 };
-        Some(slot((*array.get(start)? >> DEGREE_BITS).checked_sub(1)?))
+        self.nodes.kept(id, level)
     }
 
     /// Makes node `id`'s neighbours on `level` `ids`, at most the layer's
-    /// most; ids past it are dropped.
-    pub fn set_links(&mut self, id: u32, level: u8, ids: &[u32]) {
+    /// most; ids past it are dropped. A writer beside others holds the
+    /// node's lock.
+    pub fn set_links(&self, id: u32, level: u8, ids: &[u32]) {
         self.set_links_kept(id, level, ids, None);
     }
 
     /// `set_links`, the first `kept` of `ids` those the heuristic kept,
     /// if known.
-    pub fn set_links_kept(&mut self, id: u32, level: u8, ids: &[u32], kept: Option<usize>) {
-        let Some((up, start, width)) = self.span(id, level) else { return };
-        let Graph { upper, links0, incoming, .. } = self;
-        let array = if up { upper } else { links0 };
-        let Some((degree, slots)) = array.get_mut(start..start.saturating_add(width)).and_then(<[u32]>::split_first_mut) else { return };
-        let n = ids.len().min(slots.len());
-        if !up {
-            slots.iter().take(degree_of(*degree)).for_each(|e| tally(incoming, *e, false));
-            ids.iter().take(n).for_each(|e| tally(incoming, *e, true));
-        }
-        let known = kept.map_or(0, |k| u32::try_from(k.min(n).saturating_add(1)).unwrap_or(0));
-        *degree = u32::try_from(n).unwrap_or(0) | known.checked_shl(DEGREE_BITS).unwrap_or(0);
-        slots.iter_mut().zip(ids).for_each(|(s, i)| *s = *i);
+    pub fn set_links_kept(&self, id: u32, level: u8, ids: &[u32], kept: Option<usize>) {
+        self.nodes.set_links((id, level), ids, kept);
+    }
+
+    /// Adds `new` to node `id`'s neighbours on `level`, if it has room.
+    /// Gives whether it had. A writer beside others holds the node's lock.
+    pub fn push_link(&self, id: u32, level: u8, new: u32) -> bool {
+        self.nodes.push_link((id, level), new)
     }
 
     /// How many of layer 0's lists hold node `id`.
     pub fn incoming(&self, id: u32) -> u32 {
-        self.incoming.get(slot(id)).copied().unwrap_or(0)
-    }
-
-    /// \[DESIGN\] Keeps every node's last incoming edge on layer 0 (RULES.md
-    /// D97). Node `e`'s list `before` is chosen again as `ids`, nearest
-    /// first, and `new` is a candidate it did not hold. A candidate let go
-    /// of that no other list leads to stays in place of the farthest
-    /// candidate chosen that another list leads to. `new` is weighed first.
-    /// A tombstone stays too, unless `live_only`. An edge from one of the
-    /// candidate's own neighbours does not count, as it leads only from the
-    /// candidate's own reach, and a pair could be cut off together. Gives
-    /// whether `ids` changed, and the candidates no place was left for,
-    /// which the caller links from elsewhere. Upper layers lead down to
-    /// layer 0, which holds every node, so their lists are not held.
-    pub fn shelter(
-        &self,
-        (e, level, new): (u32, u8, Option<u32>),
-        before: &[u32],
-        live_only: bool,
-        ids: &mut Vec<u32>,
-    ) -> (bool, Vec<u32>) {
-        let mut homeless = Vec::new();
-        if level != 0 {
-            return (false, homeless);
-        }
-        let mut changed = false;
-        for x in new.iter().chain(before).copied() {
-            if ids.contains(&x) || self.spare_edges(x, e, before.contains(&x)) > 0 || (live_only && !self.is_live(x)) {
-                continue;
-            }
-            if ids.len() >= self.m0 {
-                let Some(at) = ids.iter().rposition(|v| self.spare_edges(*v, e, before.contains(v)) > 0) else {
-                    homeless.push(x);
-                    continue;
-                };
-                ids.remove(at);
-            }
-            ids.push(x);
-            changed = true;
-        }
-        (changed, homeless)
-    }
-
-    /// Links node `x` from node `from` on layer 0, in place of the
-    /// farthest of its list another list leads to, if full (D97).
-    pub fn foster(&mut self, from: u32, x: u32) {
-        let mut ids = self.links(from, 0).to_vec();
-        if from == x || ids.contains(&x) {
-            return;
-        }
-        if ids.len() >= self.m0 {
-            let Some(at) = ids.iter().rposition(|v| self.spare_edges(*v, from, true) > 0) else { return };
-            ids.remove(at);
-        }
-        ids.push(x);
-        self.set_links(from, 0, &ids);
-    }
-
-    /// The edges on layer 0 into node `x` but from node `e`, whose list
-    /// holds it if `held`, and from its own neighbours.
-    fn spare_edges(&self, x: u32, e: u32, held: bool) -> u32 {
-        let mutual = self.links(x, 0).iter().filter(|y| **y != e && self.links(**y, 0).contains(&x)).count();
-        self.incoming(x).saturating_sub(u32::from(held)).saturating_sub(u32::try_from(mutual).unwrap_or(u32::MAX))
+        self.nodes.incoming(id)
     }
 
     /// Counts again how many of layer 0's lists hold each node, as when
     /// an image is read, whose lists name nodes not yet added.
-    pub fn recount(&mut self) {
-        self.incoming.clear();
-        self.incoming.resize(self.len(), 0);
-        let width = self.m0.saturating_add(1);
-        for list in self.links0.chunks_exact(width) {
-            let Some((degree, ids)) = list.split_first() else { continue };
-            ids.iter().take(degree_of(*degree)).for_each(|e| tally(&mut self.incoming, *e, true));
-        }
+    pub fn recount(&self) {
+        self.nodes.recount();
     }
 
-    /// Adds `new` to node `id`'s neighbours on `level`, if it has room.
-    /// Gives whether it had.
-    pub fn push_link(&mut self, id: u32, level: u8, new: u32) -> bool {
-        let Some((up, start, width)) = self.span(id, level) else { return false };
-        let Graph { upper, links0, incoming, .. } = self;
-        let array = if up { upper } else { links0 };
-        let Some((degree, slots)) = array.get_mut(start..start.saturating_add(width)).and_then(<[u32]>::split_first_mut) else {
-            return false;
-        };
-        let at = degree_of(*degree);
-        let Some(free) = slots.get_mut(at) else { return false };
-        *free = new;
-        if !up {
-            tally(incoming, new, true);
-        }
-        // The new neighbour was not weighed by the heuristic, so which of
-        // the list it kept is no longer known.
-        *degree = u32::try_from(at.saturating_add(1)).unwrap_or(0);
-        true
+    /// Whether a node of top layer `level` has room in its arrays.
+    pub fn room(&self, level: u8) -> bool {
+        self.nodes.room(level)
+    }
+
+    /// Puts larger arrays in place of its own, of twice the room, the old
+    /// ones retired. It is done under the graph's write lock, or on a
+    /// graph nothing else sees.
+    pub fn widen(&mut self, level: u8) {
+        let (cap, upper) = self.nodes.capacity();
+        let cap = cap.saturating_mul(2).max(FIRST_ROOM);
+        let upper = upper.saturating_mul(2).max(upper.saturating_add(usize::from(level)));
+        let nodes = self.nodes.copied((cap, upper), self.code_bytes().unwrap_or(0));
+        self.nodes.retire();
+        self.nodes = Arc::new(nodes);
+    }
+
+    /// The vector hashes, held by one append or change of a count at a
+    /// time. No plug-in is called under it.
+    pub fn hashes(&self) -> MutexGuard<'_, Hashes> {
+        lock_builtin(&self.by_hash)
     }
 
     /// Adds a node of `row`, its vector `vector` of hash `hash`, counted
-    /// `count`, up to layer `level`, with no neighbours yet. Gives its id.
+    /// `count`, up to layer `level`, with no neighbours yet, widening its
+    /// arrays if they are full. It is the graph nothing else sees, so it
+    /// codes the vector itself. Gives its id.
     pub fn push(&mut self, (row, hash, count): (u64, u64, u32), level: u8, vector: &[f32]) -> u32 {
-        let id = u32::try_from(self.rows.len()).unwrap_or(NONE);
-        match &mut self.store {
-            Store::Full(floats) => floats.extend_from_slice(vector),
-            Store::Coded { codec, codes } => {
-                let start = codes.len();
-                codes.resize(start.saturating_add(codec.code_bytes()), 0);
-                codec.encode(vector, codes.get_mut(start..).unwrap_or_default());
+        match self.codec.clone() {
+            None => self.push_words((row, hash, count), level, (Words::Floats(vector), squared_norm(vector))),
+            Some(codec) => {
+                let mut code = vec![0_u8; codec.code_bytes()];
+                codec.encode(vector, &mut code);
+                self.push_code((row, hash, count), level, &code)
             }
         }
-        self.add_norm(id);
-        self.add(id, (row, hash, count), level);
-        id
     }
 
-    /// Adds a node whose code is `code`, for an image read.
+    /// Adds a node whose code is `code`, as `push` does, for an image read.
     pub fn push_code(&mut self, (row, hash, count): (u64, u64, u32), level: u8, code: &[u8]) -> u32 {
-        let id = u32::try_from(self.rows.len()).unwrap_or(NONE);
-        if let Store::Coded { codes, .. } = &mut self.store {
-            codes.extend_from_slice(code);
+        let mut buf = vec![0.0_f32; self.dims];
+        if let Some(codec) = &self.codec {
+            codec.decode(code, &mut buf);
         }
-        self.add_norm(id);
-        self.add(id, (row, hash, count), level);
+        self.push_words((row, hash, count), level, (Words::Code(code), squared_norm(&buf)))
+    }
+
+    /// `push` of the words of a vector and its norm.
+    fn push_words(&mut self, entry: (u64, u64, u32), level: u8, (vector, norm): (Words<'_>, f32)) -> u32 {
+        if !self.room(level) {
+            self.widen(level);
+        }
+        let mut hashes = std::mem::take(&mut *self.hashes());
+        let id = self.append(&mut hashes, (entry, level), (vector, norm)).unwrap_or(NONE);
+        *self.hashes() = hashes;
         id
     }
 
-    /// A buffer that `vector` decodes a code into, empty if it keeps no
-    /// codes.
-    fn decode_buffer(&self) -> Vec<f32> {
-        if self.code_bytes().is_some() { vec![0.0_f32; self.dims] } else { Vec::new() }
-    }
-
-    /// Keeps the squared norm of node `id`'s vector, just stored.
-    fn add_norm(&mut self, id: u32) {
-        let mut buf = self.decode_buffer();
-        let norm = squared_norm(self.vector(id, &mut buf));
-        self.norms.push(norm);
-    }
-
-    fn add(&mut self, id: u32, (row, hash, count): (u64, u64, u32), level: u8) {
-        self.rows.push(row);
-        self.counts.push(count);
-        self.levels.push(level);
-        self.hashes.push(hash);
-        self.incoming.push(0);
-        self.links0.resize(self.links0.len().saturating_add(self.m0.saturating_add(1)), 0);
-        if level == 0 {
-            self.upper_at.push(NONE);
-        } else {
-            let width = self.m.saturating_add(1);
-            self.upper_at.push(u32::try_from(self.upper.len().checked_div(width).unwrap_or(0)).unwrap_or(NONE));
-            self.upper.resize(self.upper.len().saturating_add(width.saturating_mul(usize::from(level))), 0);
+    /// Adds a node of `entry`, a row, vector hash and count, up to layer
+    /// `level`, its vector's words and their norm `vector`, if its arrays
+    /// have room; its id. `hashes` is the graph's, held, so one append runs
+    /// at a time. The first node is the entry at once, as it has no
+    /// neighbours to wait for.
+    pub fn append(&self, hashes: &mut Hashes, (entry, level): ((u64, u64, u32), u8), (vector, norm): (Words<'_>, f32)) -> Option<u32> {
+        if !self.room(level) {
+            return None;
         }
-        let before = self.by_hash.insert(hash, id).unwrap_or(NONE);
-        self.same.push(before);
-        if count > 0 {
-            self.live = self.live.saturating_add(1);
-        } else {
-            self.dead = self.dead.saturating_add(1);
+        let (_, hash, count) = entry;
+        let same = hashes.get(&hash).copied().unwrap_or(NONE);
+        let blocks = self.nodes.take_blocks(level);
+        let id = self.nodes.append(&Fields { entry, level, vector, norm, same }, blocks)?;
+        hashes.insert(hash, id);
+        step(if count > 0 { &self.live } else { &self.dead }, true);
+        if self.entry() == NONE {
+            self.set_entry(id, level);
         }
+        Some(id)
     }
 
-    /// The nodes of vector hash `hash`, most recent first.
-    pub fn of_hash(&self, hash: u64) -> impl Iterator<Item = u32> + '_ {
-        let mut next = self.by_hash.get(&hash).copied().unwrap_or(NONE);
+    /// The nodes of vector hash `hash`, most recent first, of `hashes`, the
+    /// graph's.
+    pub fn of_hash<'a>(&'a self, hashes: &Hashes, hash: u64) -> impl Iterator<Item = u32> + 'a {
+        let mut next = hashes.get(&hash).copied().unwrap_or(NONE);
         std::iter::from_fn(move || {
             let id = next;
-            next = *self.same.get(slot(id))?;
-            Some(id)
+            (slot(id) < self.len()).then(|| {
+                next = self.nodes.same(id);
+                id
+            })
         })
     }
 
     /// Whether node `id` holds `vector`. Full vectors are compared exactly.
     /// Codes are matched by the hash alone, as their vectors are not kept.
     pub fn holds(&self, id: u32, vector: &[f32]) -> bool {
-        match &self.store {
-            Store::Full(_) => {
-                let mut none = [];
-                self.vector(id, &mut none).iter().zip(vector).all(|(a, b)| a.to_bits() == b.to_bits())
-            }
-            Store::Coded { .. } => true,
+        if self.codec.is_some() {
+            return true;
         }
+        let mut buf = Vec::with_capacity(self.dims);
+        self.nodes.extend_floats(id, &mut buf);
+        buf.len() == vector.len() && buf.iter().zip(vector).all(|(a, b)| a.to_bits() == b.to_bits())
     }
 
-    /// The node of `row` holding `vector`, of hash `hash`, if any.
+    /// The node of `row` holding `vector`, of hash `hash`, if any, found in
+    /// `hashes`, the graph's.
+    pub fn find_in(&self, hashes: &Hashes, (hash, row): (u64, u64), vector: &[f32]) -> Option<u32> {
+        self.of_hash(hashes, hash).find(|id| self.row(*id) == row && self.holds(*id, vector))
+    }
+
+    /// `find_in`, the hashes taken for it.
     pub fn find(&self, hash: u64, row: u64, vector: &[f32]) -> Option<u32> {
-        self.of_hash(hash).find(|id| self.rows.get(slot(*id)) == Some(&row) && self.holds(*id, vector))
+        self.find_in(&self.hashes(), (hash, row), vector)
     }
 
-    /// Changes node `id`'s count by one, up if `up` and else down.
-    pub fn count(&mut self, id: u32, up: bool) -> Option<()> {
-        let count = self.counts.get_mut(slot(id))?;
-        let before = *count;
-        *count = if up { before.checked_add(1)? } else { before.checked_sub(1)? };
-        let after = *count;
+    /// Changes node `id`'s count by one, up if `up` and else down. The
+    /// graph's hashes are held, or nothing else sees it.
+    pub fn count(&self, id: u32, up: bool) -> Option<()> {
+        let (before, after) = self.nodes.recount_one(id, up)?;
         if before == 0 {
-            self.dead = self.dead.saturating_sub(1);
-            self.live = self.live.saturating_add(1);
+            step(&self.dead, false);
+            step(&self.live, true);
         } else if after == 0 {
-            self.live = self.live.saturating_sub(1);
-            self.dead = self.dead.saturating_add(1);
+            step(&self.live, false);
+            step(&self.dead, true);
         }
         Some(())
     }
@@ -467,30 +447,15 @@ impl Graph {
     /// Whether node `id` is live, not a tombstone.
     #[inline]
     pub fn is_live(&self, id: u32) -> bool {
-        self.counts.get(slot(id)).is_some_and(|c| *c > 0)
+        self.nodes.count(id) > 0
     }
 }
 
-/// \[DESIGN\] The bits of a list's first word that hold its degree, enough
-/// for M0 = 2 * MAX_M. The bits above them hold how many of its first
-/// neighbours the heuristic kept, plus one, or 0 if not known
-/// (`insert::choose`).
-const DEGREE_BITS: u32 = 16;
-/// The degree's bits.
-const DEGREE_MASK: u32 = (1 << DEGREE_BITS) - 1;
-
-/// Counts one list more holding node `id` in `incoming` if `up`, else
-/// one fewer.
-fn tally(incoming: &mut [u32], id: u32, up: bool) {
-    if let Some(n) = incoming.get_mut(slot(id)) {
-        *n = if up { n.saturating_add(1) } else { n.saturating_sub(1) };
-    }
-}
-
-/// The degree a list's first word holds.
-#[inline]
-fn degree_of(word: u32) -> usize {
-    slot(word & DEGREE_MASK)
+/// Counts one more in `counter` if `up`, else one fewer, never past its
+/// bounds.
+fn step(counter: &AtomicUsize, up: bool) {
+    // The closure always gives a value, so the update cannot fail.
+    let _ = counter.fetch_update(Relaxed, Relaxed, |n| Some(if up { n.saturating_add(1) } else { n.saturating_sub(1) }));
 }
 
 /// The bytes of an `f32`.
