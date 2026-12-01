@@ -179,7 +179,7 @@ fn inserts_on_many_threads_link_every_node_beside_each_other() {
 fn insert_each(hnsw: &Hnsw, flat: &[f32], dims: usize, next: &AtomicUsize) {
     loop {
         let i = next.fetch_add(1, Ordering::Relaxed);
-        let Some(v) = flat.get(i * dims..(i + 1) * dims) else { break };
+        let Some(v) = flat.get(i.saturating_mul(dims)..i.saturating_add(1).saturating_mul(dims)) else { break };
         hnsw.insert(v, row(i)).unwrap();
     }
 }
