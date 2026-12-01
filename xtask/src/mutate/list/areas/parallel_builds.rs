@@ -4,8 +4,9 @@
 //! statement's cancel, a global index's partitions, the degree, the event
 //! telling a build, an ordered part's spill, a document read ahead of its
 //! add, the invariants a test reads of each approximate index's structure,
-//! a fill by concurrent inserts, a b-tree's runs loaded apart, and the
-//! pieces of a load spread over a fill's workers.
+//! a fill by concurrent inserts, a b-tree's runs loaded apart, the pieces
+//! of a load spread over a fill's workers, and an IVF whole load's passes
+//! measured on the fill's workers and its build beside writers.
 
 use super::super::{Mutation, Package};
 
@@ -17,7 +18,7 @@ const BESIDE: &str = "parallel_builds::beside::writers_beside_a_build_in_paralle
 const RECOVERED: &str = "parallel_builds::recovered::recovery_rebuilds_each_index_in_parallel";
 
 /// Mechanisms of a parallel fill whose removal must fail its tests.
-pub const PARALLEL_BUILDS: [Mutation; 19] = [
+pub const PARALLEL_BUILDS: [Mutation; 25] = [
     Mutation {
         name: "parallel-builds-pending",
         package: Package::Core,
@@ -213,5 +214,68 @@ pub const PARALLEL_BUILDS: [Mutation; 19] = [
         replacement: "self.degree",
         integration: &[],
         unit: &["db::fill::spread::tests::the_first_piece_to_fail_on_a_fills_workers_is_the_error"],
+    },
+    Mutation {
+        name: "parallel-builds-ivf-spread",
+        package: Package::Core,
+        breaks: "an IVF index's whole load runs its k-means and lists on one thread whatever the fill's degree (D1569)",
+        file: "src/index/ivf.rs",
+        original: "LoadKind::Whole => true,",
+        replacement: "LoadKind::Whole => false,",
+        integration: &[],
+        unit: &["index::vector::tests::an_ivf_whole_load_runs_on_a_fills_workers"],
+    },
+    Mutation {
+        name: "parallel-builds-ivf-point-order",
+        package: Package::Core,
+        breaks: "the pieces of a pass over an IVF load's points are gathered last first, so each point is given another's nearest centre (D1569)",
+        file: "src/engine/ivf/kmeans.rs",
+        original: "Ok(made.into_iter().flatten().collect())",
+        replacement: "Ok(made.into_iter().rev().flatten().collect())",
+        integration: &[],
+        unit: &["engine::ivf::tests::spread::a_pass_is_cut_by_its_points_and_gathered_in_point_order"],
+    },
+    Mutation {
+        name: "parallel-builds-ivf-piece-size",
+        package: Package::Core,
+        breaks: "a pass's pieces are cut by points alone, so a Lloyd's step of many centres is a few long pieces and few workers share it (D1569)",
+        file: "src/engine/ivf/kmeans.rs",
+        original: "let step = PIECE_DISTANCES.checked_div(measures.max(1)).unwrap_or(1).max(1);",
+        replacement: "let step = PIECE_DISTANCES;",
+        integration: &[],
+        unit: &["engine::ivf::tests::spread::a_pass_is_cut_by_its_points_and_gathered_in_point_order"],
+    },
+    Mutation {
+        name: "parallel-builds-ivf-placed-stored",
+        package: Package::Core,
+        breaks: "a coded IVF load places each vector by the vector given, not the one its code stands for, so an entry is not in its centroid's list (D1569)",
+        file: "src/engine/ivf/train.rs",
+        original: "kmeans::nearest(&m, &c, dims, &stored).0",
+        replacement: "kmeans::nearest(&m, &c, dims, v).0",
+        integration: &[],
+        unit: &["engine::ivf::tests::spread::a_spread_load_builds_the_index_one_thread_builds"],
+    },
+    Mutation {
+        name: "parallel-builds-ivf-placed-used",
+        package: Package::Core,
+        breaks: "an IVF load writes every entry to the first list, not the list chosen for it on the workers (D1569)",
+        file: "src/engine/ivf/train.rs",
+        original: "(&c.payload, &c.stored, *at), &mut c.buf)",
+        replacement: "(&c.payload, &c.stored, 0), &mut c.buf)",
+        integration: &[],
+        unit: &[
+            "engine::ivf::tests::ivf_load_trains_at_once",
+            "engine::ivf::tests::spread::a_spread_load_builds_the_index_one_thread_builds",
+        ],
+    },
+    Mutation {
+        name: "parallel-builds-ivf-concurrent",
+        package: Package::Core,
+        breaks: "an IVF index built beside writers inserts its entries on one thread whatever the fill's degree (D1565)",
+        file: "src/index/ivf.rs",
+        original: "LoadKind::BesideWriters => true,",
+        replacement: "LoadKind::BesideWriters => false,",
+        integration: &[],
+        unit: &["index::vector::tests::an_ivf_whole_load_runs_on_a_fills_workers"],
     },
 ];

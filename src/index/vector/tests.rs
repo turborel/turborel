@@ -8,7 +8,7 @@ use super::Column;
 use super::index::located;
 use crate::error::{Code, Result};
 use crate::index::{
-    Approximation, DiskAnnMethod, FilterHint, HnswMethod, Index, IndexMethod, IvfMethod, Key, NearestQuery, Probe, RowFilter,
+    Approximation, DiskAnnMethod, FilterHint, HnswMethod, Index, IndexMethod, IvfMethod, Key, LoadKind, NearestQuery, Probe, RowFilter,
 };
 use crate::memory::MemoryBudget;
 use crate::storage::RowId;
@@ -340,4 +340,17 @@ fn every_method_answers_counts_and_refuses_comparisons() {
         index.discard();
         drop(index);
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D1569, D1565. An IVF index's whole load,
+/// which trains on every entry before it writes any, runs its passes on a
+/// fill's workers. Its load beside writers, an insert of each entry, is
+/// inserts on every worker at once instead.
+#[test]
+fn an_ivf_whole_load_runs_on_a_fills_workers() {
+    let index: Arc<dyn Index> = Arc::from(IvfMethod::in_memory().create(&[column()]).unwrap());
+    assert!(index.spread_load(LoadKind::Whole).is_some());
+    assert!(index.spread_load(LoadKind::BesideWriters).is_none());
+    assert!(index.concurrent_load(LoadKind::BesideWriters).is_some());
+    assert!(index.concurrent_load(LoadKind::Whole).is_none());
 }
