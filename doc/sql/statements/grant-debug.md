@@ -162,4 +162,5 @@ rules of §12.2 and §12.7 that EXECUTE is.
 [GRANT](grant.md), [REVOKE](revoke.md),
 [CREATE PROCEDURE](create-procedure.md),
 [CREATE FUNCTION](create-function.md),
-[Debugging Routines](../../user/11-debugging.md)
+[Debugging Routines](../../user/11-debugging.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)
