@@ -210,7 +210,10 @@ impl DiskAnn {
             self.read_node(id, &mut node)?;
             self.set_code(id, &node.vector)?;
         }
-        self.flush()
+        // Its deltas are logged by the caller, as a copy applying a
+        // codebook logs nothing.
+        let alloc = lock_builtin(&self.inner.alloc);
+        self.write_meta(*alloc)
     }
 
     /// Encodes `vector` as node `id`'s code, in memory and in its page,

@@ -46,6 +46,14 @@ impl Pending {
     pub fn take(&self) -> (u64, Vec<u8>) {
         std::mem::take(&mut *lock_builtin(&self.queue))
     }
+
+    /// Puts back `n` deltas `run` taken and not logged, ahead of those
+    /// pushed since, so they are logged next in their order.
+    pub fn put_back(&self, (n, mut run): (u64, Vec<u8>)) {
+        let mut queue = lock_builtin(&self.queue);
+        run.extend_from_slice(&queue.1);
+        *queue = (n.saturating_add(queue.0), run);
+    }
 }
 
 /// An index's queue of deltas, held.

@@ -330,7 +330,11 @@ impl Hnsw {
         put_varint(&mut record, n);
         put_varint(&mut record, u64::try_from(run.len()).unwrap_or(u64::MAX));
         record.extend_from_slice(&run);
-        log.0.append(&inner.pool, inner.file, &record)?;
+        if let Err(e) = log.0.append(&inner.pool, inner.file, &record) {
+            // Logged next time, as the change stands made.
+            inner.pending.put_back((n, run));
+            return Err(e);
+        }
         log.1 = log.1.saturating_add(n);
         let first = inner.seq.fetch_add(n, AcqRel).saturating_add(1);
         let sink = read(&inner.sink)?.clone();

@@ -54,6 +54,8 @@ fn every_kind() -> Vec<Record> {
         Change::DropIndex { name: "I".into() },
         Change::Trained { index: "ïndex".into(), state: vec![0, 0xFF, 7] },
         Change::Trained { index: String::new(), state: vec![] },
+        Change::Linked { index: "ïndex".into(), first: u64::MAX, deltas: vec![2, 0xFF, 7] },
+        Change::Linked { index: String::new(), first: 0, deltas: vec![] },
         Change::Setting { name: "LOCKS.WAIT".into(), value: Some(Value::Char("ON".into())) },
         Change::Setting { name: "OPTIMIZER.MAX_PASSES".into(), value: None },
         Change::User { name: "ANN".into(), verifier: Some(vec![0, 255, 7]) },

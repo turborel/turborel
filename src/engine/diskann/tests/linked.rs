@@ -115,7 +115,9 @@ fn a_copy_applying_the_runs_holds_the_graph_of_four_threads() {
 #[test]
 fn a_load_training_and_consolidation_reach_a_copy() {
     let points = clustered(900, 16, 8, 139);
-    let (built, kept) = logged(16, true);
+    // Linked once built, as CREATE INDEX links it.
+    let built = empty(16, true);
+    let kept = Arc::new(Kept::default());
     built.load(&mut points.iter().take(600).cloned().zip(0_u64..).map(Ok)).unwrap();
     let sink: Arc<dyn LinkSink> = Arc::<Kept>::clone(&kept);
     built.link_to(Some(sink), true).unwrap();

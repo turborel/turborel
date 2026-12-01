@@ -158,7 +158,9 @@ fn maintenance_reaches_a_copy_as_deltas() {
 fn a_load_and_an_image_written_partway_reach_a_copy() {
     let dims = 8;
     let flat = clustered(900, dims, 8, 127);
-    let (built, kept) = logged(dims, None, 100_000);
+    // Linked once built, as CREATE INDEX links it.
+    let (built, _) = empty(dims, None, 100_000);
+    let kept = Arc::new(Kept::default());
     let mut entries = flat.chunks_exact(dims).take(500).enumerate().map(|(i, v)| Ok((v.to_vec(), row(i))));
     built.load(&mut entries).unwrap();
     let sink: Arc<dyn LinkSink> = Arc::<Kept>::clone(&kept);

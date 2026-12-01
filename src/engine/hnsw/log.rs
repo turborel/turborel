@@ -228,8 +228,13 @@ impl Hnsw {
             Err(contended())
         })();
         inner.scratch.give(s);
-        // Each change made is logged, though a later one failed.
+        // Each change made is logged, though a later one failed. An entry
+        // whose changes the log refused is taken out again, so the insert
+        // leaves none, and its deltas wait for the next to log them.
         let logged = self.flush();
+        if done.is_ok() && logged.is_err() {
+            self.uncount(vector, (hash, row))?;
+        }
         done.and(logged)
     }
 
@@ -346,6 +351,20 @@ impl Hnsw {
         drop(hashes);
         drop(graph);
         self.flush()
+    }
+
+    /// Lowers the count of the entry of `vector`, of `hash`, for `row`, as
+    /// `remove`, its delta left to the next flush.
+    fn uncount(&self, vector: &[f32], (hash, row): (u64, u64)) -> Result<()> {
+        let inner = &*self.inner;
+        let graph = read(&inner.graph)?;
+        let hashes = graph.hashes();
+        if let Some(id) = graph.find_in(&hashes, (hash, row), vector).filter(|id| graph.is_live(*id)) {
+            graph.count(id, false);
+            inner.pending.push(&linked::count(&graph, id));
+            graph.changed();
+        }
+        Ok(())
     }
 
     /// The index whose meta page is `meta`, as it was when its pages were
