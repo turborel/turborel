@@ -53,7 +53,7 @@ const PIECE: usize = 32;
 /// the first searches, over a graph still random, few.
 const BATCH_SHARE: usize = 50;
 
-/// What the pieces of a build share: the points' flat vectors, their
+/// What the pieces of a build share, the points' flat vectors, their
 /// metric, the graph, and the walks of the searches not running.
 pub(super) struct Points {
     pub(super) data: Arc<Vec<f32>>,
@@ -110,7 +110,7 @@ fn piece_of<T>(items: &[T], piece: usize) -> &[T] {
     items.get(lo..lo.saturating_add(PIECE).min(items.len())).unwrap_or_default()
 }
 
-/// Step 1: each point of `batch` and the out-edges it chooses, in the
+/// Step 1, each point of `batch` and the out-edges it chooses, in the
 /// batch's order.
 fn searched(points: &Arc<Points>, batch: &Arc<Vec<u32>>, ask: (u32, Bound, usize), spread: &dyn Spread) -> Result<Vec<(u32, Vec<u32>)>> {
     let pieces = batch.len().div_ceil(PIECE);
@@ -161,7 +161,7 @@ pub(super) fn back_edges_of(chosen: &[(u32, Vec<u32>)]) -> Vec<(u32, Vec<u32>)> 
     groups
 }
 
-/// Step 3: the back edges of each group added, the groups cut into pieces
+/// Step 3, the back edges of each group added, the groups cut into pieces
 /// that `spread` runs.
 fn linked(points: &Arc<Points>, groups: &Arc<Vec<(u32, Vec<u32>)>>, bound: Bound, spread: &dyn Spread) -> Result<()> {
     let pieces = groups.len().div_ceil(PIECE);

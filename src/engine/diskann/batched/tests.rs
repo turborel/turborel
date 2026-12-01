@@ -1,6 +1,7 @@
-//! Unit tests of a Vamana pass in batches: the batches' sizes, the back
+//! Unit tests of a Vamana pass in batches. They cover the batches' sizes, the back
 //! edges grouped by node, a back edge added and pruned under its node's
-//! lock, and a graph the same whatever order the pieces run in.
+//! lock, a pass writing each point's chosen edges, and a graph the same
+//! whatever order the pieces run in.
 
 use super::super::tests::{clustered, l2};
 use super::super::vamana::{self, Graph};
@@ -108,4 +109,17 @@ fn a_broken_metric_fails_a_batched_build() {
     let build = vamana::Build { list: 10, alpha: 1.2, passes: 2, degree: 4, seed: 1 };
     let failed = vamana::build((Arc::new(data), 4), build, &nan, &Backwards).map(|_| ()).unwrap_err();
     assert_eq!(failed.sqlcode(), -910);
+}
+
+/// Verifies: [DESIGN] [DiskANN, NeurIPS 2019 Algorithm 3] RULES.md D1569.
+/// A pass writes each point's chosen out-edges, then adds the back edges
+/// they make. Of points at 0, 1 and 2, the one at 1, searched from 0,
+/// keeps both others at α = 1, and the one at 2 gains the edge back.
+#[test]
+fn a_pass_writes_each_points_chosen_edges_then_its_back_edges() {
+    let shared = Arc::new(points(vec![0.0, 1.0, 2.0], 1, 2));
+    shared.graph.set(0, &[1, 2]).unwrap();
+    let build = vamana::Build { list: 10, alpha: 1.0, passes: 1, degree: 2, seed: 0 };
+    pass(&shared, &[1], (0, 1.0, build), &Alone).unwrap();
+    assert_eq!(lists(&shared.graph), vec![vec![1, 2], vec![0, 2], vec![1]]);
 }

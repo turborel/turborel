@@ -173,12 +173,12 @@ pub const PARALLEL_BUILDS: [Mutation; 17] = [
     Mutation {
         name: "parallel-builds-diskann-batch-own",
         package: Package::Core,
-        breaks: "the out-edges each point of a DiskANN batch chose are never written, so a whole load keeps its random graph (D1569)",
+        breaks: "the out-edges each point of a DiskANN batch chose are never written, so a node keeps the edges it had before its search (D1569)",
         file: "src/engine/diskann/batched.rs",
         original: "            points.graph.set(*point, kept)?;",
         replacement: "            let _ = (point, kept);",
-        integration: &[RECOVERED],
-        unit: &["engine::diskann::tests::recall::two_pass_vamana_with_codes_reaches_its_recall"],
+        integration: &[],
+        unit: &["engine::diskann::batched::tests::a_pass_writes_each_points_chosen_edges_then_its_back_edges"],
     },
     Mutation {
         name: "parallel-builds-diskann-batch-share",
