@@ -72,7 +72,7 @@ impl<'c> Cutting<'c> {
     /// # Errors
     ///
     /// As finding the index, or recording the read, fails.
-    pub(super) fn index(&self, db: &State, tx: TxId, scanned: &Scanned<'_>, (est, n): (usize, usize)) -> Result<Option<Arc<dyn Split>>> {
+    pub(super) fn index(&self, db: &Db, tx: TxId, scanned: &Scanned<'_>, (est, n): (usize, usize)) -> Result<Option<Arc<dyn Split>>> {
         let Some(cuts) = self.cuts else { return indexed::split(db, tx, scanned, (est, self.rows)) };
         let Some(Cuts::Keys(keys)) = cuts.get(n) else { return Ok(None) };
         indexed::split_at(db, tx, scanned, keys.clone())

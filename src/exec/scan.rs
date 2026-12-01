@@ -139,7 +139,7 @@ pub(super) fn indexed(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     let width = covering.then(|| db.catalog.table(&table).map(|t| t.columns.len())).flatten();
     // A scan deciding its entries, reading no column, reads few rows.
     let reads_rows = !(decided.is_some() && needed.is_empty());
-    let deciding = decided.map(|decided| decided::Deciding::new(*decided, db, tx, &table, (needed.is_empty(), located)));
+    let deciding = decided.map(|decided| Deciding::new(*decided, db, tx, &table, (needed.is_empty(), located)));
     let opened = match probed(db, &table, &index, &probe) {
         Ok(opened) => opened,
         Err(e) => return failed(e),
