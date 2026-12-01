@@ -47,9 +47,8 @@ mod concepts;
 /// The fixtures over a database, written once in `support/` for the tests of the replicated log too (RULES.md R-TEST-10).
 #[path = "../../support/src/database.rs"]
 mod database;
-/// The plug-in type of the tests, written once in `support/` (RULES.md
-/// R-TEST-10), included here as the core cannot depend on `support`'s
-/// build of itself.
+/// The plug-in type of the tests, written once in `support/` (RULES.md R-TEST-10), included here as the core cannot depend on
+/// `support`'s build of itself.
 #[path = "../../support/src/types.rs"]
 mod ident;
 /// The contract every implementation of the kernels keeps, written once

@@ -39,12 +39,8 @@
 //! of line are kept. It stores and fetches them through closures given to
 //! `encode_spilling` and the `_with` decoders.
 //!
-//! A column whose type is of one width wider than `IN_PLACE_MOST`, as a
-//! VECTOR of hundreds of dimensions or a long BINARY string, is placed as
-//! one of varying width (RULES.md D1608). Its bytes are the same, but it
-//! may go out of line, so no column fixed in place makes a row longer than
-//! a row may take on its own. A narrower one stays in the fixed part, read
-//! at its offset as before.
+//! A column of one width past `IN_PLACE_MOST`, a long VECTOR or BINARY
+//! string, is kept as one of varying width, so it may go out of line (RULES.md D1608).
 
 use std::borrow::Cow;
 
@@ -73,16 +69,9 @@ const REFERENCE: usize = 12;
 const BITS: usize = 8;
 
 /// \[DESIGN\] (RULES.md D1608) The most bytes a column takes in the fixed
-/// part. A column of one width wider is placed with those of varying width,
-/// so that it may go out of line. It is half of 942, the most a record may
-/// take in a leaf of the smallest page (`MIN_PAGE_SIZE`, 4096 bytes) under
-/// the default checksum and no encodings (`Spill::most`). That is a leaf
-/// entry of (4096 - 16 - 44 - 2 * 68) / 4 - 8 bytes, its page's trailer,
-/// data header and node headers and the entry's overhead taken off
-/// (`Tree::max_entry`), less the row id's 8 and the version's 17. Half, so
-/// a column in place leaves a row as much room again for its other
-/// columns, their own fields and the references of those out of line, on
-/// every page size.
+/// part, half of 942, the most a record may take on the smallest page
+/// under the default checksum and no encodings (`Spill::most`), so a column
+/// in place leaves a row as much room again on every page size.
 pub const IN_PLACE_MOST: usize = 471;
 
 /// Of each column of a row, the bytes of its value of varying width, as
@@ -162,9 +151,8 @@ impl RecordFormat {
         &self.types
     }
 
-    /// The format for columns of `types`, in order. A column of one width
-    /// no wider than `IN_PLACE_MOST` is placed in the fixed part, and every
-    /// other with the columns of varying width (RULES.md D1608).
+    /// The format for columns of `types`, in order, a column of one width
+    /// past `IN_PLACE_MOST` placed as varying (RULES.md D1608).
     pub fn new(types: &[DataType]) -> RecordFormat {
         let mut fixed = 0_usize;
         let mut variable = 0_usize;
