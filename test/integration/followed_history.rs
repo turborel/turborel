@@ -17,6 +17,8 @@ use turborel::value::types::TypeRegistry;
 use crate::common::{exec, rows};
 use crate::replicated_state::committed;
 
+mod reopened;
+
 /// A database logging to `log`, schema APP with T and an index on V, two
 /// rows committed.
 fn primary(log: &Arc<MemoryLog>) -> Database {
