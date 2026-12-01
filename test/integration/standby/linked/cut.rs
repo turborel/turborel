@@ -1,10 +1,12 @@
 //! A run of a graph's whole structure a crash cut (RULES.md D1584). A
-//! build logs its graph as one run, which begins by emptying a copy and
-//! ends with a delta of its own. A crash that synced the run's first
-//! records and not the rest leaves a replay part of the graph, so
-//! recovery builds the index of its rows and holds every entry.
+//! primary logs its graph as one run when a member asks for it, or as it
+//! opens recovered, after the index's definition. The run begins by
+//! emptying a copy and ends with a delta of its own. A crash that synced
+//! the run's first records and not the rest leaves a replay part of the
+//! graph, so recovery builds the index of its rows and holds every entry.
 
 use turborel::db::{Opened, cut_next_run};
+use turborel::log::Lsn;
 
 use super::{METHODS, answers, filled, open};
 use crate::common::Scratch;
@@ -13,8 +15,8 @@ use crate::common::Scratch;
 const KEPT_BYTES: usize = 4_096;
 
 /// Verifies: [DESIGN] RULES.md D1584, D25. For each graph method, built on
-/// one thread and on four, a database crashed after its build committed
-/// with only the first records of the run of its graph logged, recovered
+/// one thread and on four, a database crashed after it logged a run of
+/// its whole graph a member asked for, only the run's first records logged, recovered
 /// by the replay of its log, holds every entry its table's rows give and
 /// answers as the database before the crash did.
 #[test]
@@ -25,9 +27,10 @@ fn recovery_builds_a_graph_whose_whole_run_a_crash_cut() {
         let (crashed, _) = open(&dir);
         filled(&crashed, degree);
         let s = crashed.session("S");
-        cut_next_run("T_CUT", KEPT_BYTES);
         s.run(&format!("CREATE INDEX T_CUT ON T (V) USING {method}")).unwrap();
         s.commit().unwrap();
+        cut_next_run("T_CUT", KEPT_BYTES);
+        assert!(crashed.whole_wanted("T_CUT", Lsn(0)).unwrap(), "{method} {degree}");
         let found = answers(&crashed);
         assert_eq!(crashed.index_entries("T_CUT").unwrap(), 1_000, "{method} {degree}");
         let (db, opened) = open(&dir);

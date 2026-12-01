@@ -200,10 +200,10 @@ fn a_copy_tells_a_whole_run_cut_from_one_ended() {
     whole.apply_linked(first, &run).unwrap();
     assert_eq!(whole.whole_run(), Some(true), "ended");
     let mut b = crate::engine::linked::Bytes::new(&run);
-    for _ in 0..5 {
+    for _ in 0..5_u8 {
         b.delta().unwrap();
     }
-    let cut = run.get(..run.len() - b.rest().len()).unwrap();
+    let cut = &run[..run.len() - b.rest().len()];
     let (part, _) = empty(dims, None, 1_000);
     part.apply_linked(first, cut).unwrap();
     assert_eq!(part.whole_run(), Some(false), "cut");
