@@ -63,7 +63,7 @@ fn a_spatial_probe_deciding_its_call_goes() {
     let (st, plan) = planned(&a, sql);
     let scan = found(&plan, &|p| matches!(p, Plan::IndexScan { decided: Some(_), .. })).unwrap_or_else(|| panic!("{plan:?}"));
     let Plan::IndexScan { probe: Probe::Predicate { predicate, value }, decided: Some(decided), .. } = &scan else { panic!("{scan:?}") };
-    let goes = |plan: Plan| encode(&plan, &st, &[]).is_some();
+    let goes = |sent: Plan| encode(&sent, &st, &[]).is_some();
     assert!(goes(projected(vec![Expr::Const(value.clone())])), "its window {value:?}");
     let call = Expr::Call(predicate.function.clone(), vec![Expr::Column(0), Expr::Const(value.clone())]);
     assert!(goes(projected(vec![call])), "its call of {:?}", predicate.function);

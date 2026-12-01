@@ -42,11 +42,13 @@ fn database() -> Database {
 /// `plan` below its projections, sorts, limits and parallel parts, the
 /// read a part's pipeline is of.
 fn read_of(plan: Plan) -> Plan {
-    match plan {
-        Plan::Project { input, .. } | Plan::Limit { input, .. } | Plan::Sort { input, .. } => read_of(*input),
-        Plan::Parallel(p) => read_of(p.input),
-        other => other,
+    if let Plan::Project { input, .. } | Plan::Limit { input, .. } | Plan::Sort { input, .. } = plan {
+        return read_of(*input);
     }
+    if let Plan::Parallel(p) = plan {
+        return read_of(p.input);
+    }
+    plan
 }
 
 /// Verifies: [DESIGN] RULES.md D1508, D1509, D1573, D1579. A window and a

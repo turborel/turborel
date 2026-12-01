@@ -8,12 +8,14 @@ use crate::physical::{NearestRead, PhysicalPlanner, Plan};
 /// The nearest read in `plan`, under its projections, limits, sorts and
 /// parts.
 fn read_in(plan: &Plan) -> Option<&NearestRead> {
-    match plan {
-        Plan::Nearest(read) => Some(read),
-        Plan::Project { input, .. } | Plan::Limit { input, .. } | Plan::Sort { input, .. } | Plan::Filter { input, .. } => read_in(input),
-        Plan::Parallel(p) => read_in(&p.input),
-        _ => None,
+    if let Plan::Nearest(read) = plan {
+        return Some(read);
     }
+    if let Plan::Project { input, .. } | Plan::Limit { input, .. } | Plan::Sort { input, .. } | Plan::Filter { input, .. } = plan {
+        return read_in(input);
+    }
+    let Plan::Parallel(p) = plan else { return None };
+    read_in(&p.input)
 }
 
 /// Verifies: [DESIGN] RULES.md D1579, D1581. An approximate nearest read
