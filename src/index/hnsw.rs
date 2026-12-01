@@ -173,6 +173,7 @@ impl HnswEngine {
 impl Engine for HnswEngine {
     const METHOD: &'static str = HNSW_METHOD;
     const LIST_OPTION: &'static str = options::EF_SEARCH;
+    const LINKED: bool = true;
     fn meta(&self) -> PageId {
         self.hnsw.meta()
     }

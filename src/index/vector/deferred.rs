@@ -18,13 +18,20 @@
 //! The engine is opened with no lock held, as opening one may call a
 //! quantizer, which may be a plug-in (R-ERR-4). A checkpoint of an index
 //! not yet opened writes nothing, as nothing changed it.
+//!
+//! A database tells each index as it opens whether it follows a log and
+//! gives it the sink of its structure's changes (RULES.md D1580, D1584).
+//! An engine not yet opened keeps both for when it is, and says its
+//! method logs its structure, as no change has made it lose the stream.
+//! Every other call the log's records make of it opens it.
 
-use std::sync::{Condvar, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 use super::ask::Ask;
 use super::index::Engine;
 use crate::catalog::IndexDesc;
 use crate::disk::pager::PageId;
+use crate::engine::linked::{Applied, LinkSink};
 use crate::engine::spread::Spread;
 use crate::error::{Code, Result, SqlError};
 use crate::index::LoadKind;
@@ -52,6 +59,30 @@ pub(crate) struct Deferred<E: Engine> {
     /// The descriptor of a retune that came before the engine could be
     /// opened, given it once it is.
     retuned: Mutex<Option<IndexDesc>>,
+    /// \[DESIGN\] (RULES.md D1580, D1584) Whether it follows a log, and
+    /// the sink of its structure's changes, given before the engine could
+    /// be opened, given it once it is. A database sets both as it opens,
+    /// and opening the engine for them would read every index then.
+    kept: Mutex<Kept>,
+}
+
+/// What a deferred engine is given before it is opened.
+#[derive(Default)]
+struct Kept {
+    /// Whether it follows a log, if it was told.
+    following: Option<bool>,
+    /// The sink of its structure's changes, or none, if it was given.
+    sink: Option<Option<Arc<dyn LinkSink>>>,
+}
+
+impl Kept {
+    /// Gives `engine` what it kept.
+    fn give<E: Engine>(self, engine: &E) -> Result<()> {
+        if let Some(following) = self.following {
+            engine.follow(following);
+        }
+        self.sink.map_or(Ok(()), |sink| engine.link_to(sink, false))
+    }
 }
 
 impl<E: Engine> Deferred<E> {
@@ -60,7 +91,14 @@ impl<E: Engine> Deferred<E> {
         let (meta, cell) = (engine.meta(), OnceLock::new());
         // A cell made empty here takes it, so there is no error to keep.
         let _ = cell.set(engine);
-        Deferred { meta, engine: cell, opening: Mutex::new(Opening::Done), ended: Condvar::new(), retuned: Mutex::new(None) }
+        Deferred {
+            meta,
+            engine: cell,
+            opening: Mutex::new(Opening::Done),
+            ended: Condvar::new(),
+            retuned: Mutex::new(None),
+            kept: Mutex::new(Kept::default()),
+        }
     }
 
     /// The engine of meta page `meta`, which `open` opens on first use.
@@ -71,7 +109,22 @@ impl<E: Engine> Deferred<E> {
             opening: Mutex::new(Opening::Waiting(open)),
             ended: Condvar::new(),
             retuned: Mutex::new(None),
+            kept: Mutex::new(Kept::default()),
         }
+    }
+
+    /// Keeps what `change` sets of what it is given, for the engine once it
+    /// is opened, or gives it to the engine opened meanwhile.
+    ///
+    /// # Errors
+    ///
+    /// The engine's, and a poisoned lock.
+    fn keep(&self, change: impl FnOnce(&mut Kept)) -> Result<()> {
+        let mut kept = lock(&self.kept)?;
+        change(&mut kept);
+        // An open that took what was kept before this came gives it now.
+        let Some(engine) = self.opened() else { return Ok(()) };
+        std::mem::take(&mut *kept).give(engine)
     }
 
     /// The engine if it is open.
@@ -108,6 +161,7 @@ impl<E: Engine> Deferred<E> {
             if let Some(desc) = lock(&self.retuned)?.take() {
                 engine.retune(&desc);
             }
+            std::mem::take(&mut *lock(&self.kept)?).give(&engine)?;
             Ok(engine)
         });
         let mut opening = lock(&self.opening)?;
@@ -212,6 +266,80 @@ impl<E: Engine> Engine for Deferred<E> {
                 }
             }
         }
+    }
+    fn insert_run(&self, run: &[(Vec<f32>, u64)]) -> Result<()> {
+        self.engine()?.insert_run(run)
+    }
+    fn part_cuts(&self, query: &[f32], ask: &Ask, most: usize) -> Option<Vec<Vec<u8>>> {
+        self.engine().ok()?.part_cuts(query, ask, most)
+    }
+    fn part(
+        &self,
+        query: &[f32],
+        ask: &Ask,
+        filter: Option<&mut dyn FnMut(u64) -> bool>,
+        part: (&[Vec<u8>], usize),
+    ) -> Result<Option<Vec<(f32, u64)>>> {
+        self.engine()?.part(query, ask, filter, part)
+    }
+    fn fingerprint(&self) -> Option<u64> {
+        self.engine().ok()?.fingerprint()
+    }
+    fn structure_seq(&self) -> Option<u64> {
+        self.engine().ok()?.structure_seq()
+    }
+    fn trained(&self) -> Option<(u64, Vec<u8>)> {
+        self.engine().ok()?.trained()
+    }
+    fn logged(&self, generation: u64) {
+        if let Ok(engine) = self.engine() {
+            engine.logged(generation);
+        }
+    }
+    fn train_as(&self, state: &[u8]) -> Result<()> {
+        self.engine()?.train_as(state)
+    }
+    /// Kept for the engine while it is not opened, as the database tells
+    /// every index as it opens.
+    fn follow(&self, following: bool) {
+        let _ = self.keep(|kept| kept.following = Some(following));
+    }
+    /// Of an engine not yet opened, its method's, as one opened has not
+    /// lost the stream.
+    fn logs_structure(&self) -> bool {
+        self.opened().map_or(E::LINKED, Engine::logs_structure)
+    }
+    /// A sink kept for the engine while it is not opened, unless its first
+    /// run is the whole structure, which opens it.
+    fn link_to(&self, sink: Option<Arc<dyn LinkSink>>, whole: bool) -> Result<()> {
+        if whole {
+            return self.engine()?.link_to(sink, true);
+        }
+        self.keep(|kept| kept.sink = Some(sink))
+    }
+    fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<Applied> {
+        self.engine()?.apply_linked(first, deltas)
+    }
+    fn await_whole(&self) {
+        if let Ok(engine) = self.engine() {
+            engine.await_whole();
+        }
+    }
+    fn awaits_whole(&self) -> bool {
+        self.opened().is_some_and(Engine::awaits_whole)
+    }
+    #[cfg(feature = "test-hooks")]
+    fn scramble_structure(&self) {
+        if let Ok(engine) = self.engine() {
+            engine.scramble_structure();
+        }
+    }
+    fn carried(&self) -> Option<Vec<u8>> {
+        self.engine().ok()?.carried()
+    }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn listed(&self) -> Result<Option<crate::index::Listed>> {
+        self.engine()?.listed()
     }
 }
 

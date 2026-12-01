@@ -12,6 +12,7 @@ use crate::db::recovery::{Definitions, Touched};
 use crate::db::{Database, MethodMended, OpenPhases, RecoveryReport, State};
 use crate::engine::rows::UndoStore;
 use crate::error::Result;
+use crate::index::Index;
 use crate::log::record::Change;
 use crate::log::{Log, Lsn, sealed};
 use crate::storage::TableStorage;
@@ -109,13 +110,11 @@ impl State {
         // what its records gave it, a transaction's left open too, so only
         // a part of it taking the rows is mended (`State::mended_part`). One
         // a definition replayed made, whose records a crash cut before any
-        // was synced, holds none, and is built of its rows.
-        let linked: Vec<String> = self
-            .indexes
-            .iter()
-            .filter(|(_, i)| i.logs_structure() && i.structure_seq().is_some_and(|seq| seq > 0))
-            .map(|(n, _)| n.clone())
-            .collect();
+        // was synced, holds none, and is built of its rows. Only such an
+        // index is asked its count, as asking reads one reopened.
+        let applied = |n: &String, i: &Arc<dyn Index>| !reopened.replayed.contains(n) || i.structure_seq().is_some_and(|seq| seq > 0);
+        let linked: Vec<String> =
+            self.indexes.iter().filter(|(n, i)| i.logs_structure() && applied(n, i)).map(|(n, _)| n.clone()).collect();
         let logs = |ix: &IndexDesc| linked.contains(&ix.name);
         let kept = |ix: &IndexDesc| !reopened.rebuilds(ix, logs(ix)) && !reopened.whole(ix, logs(ix));
         let methods = self.mend_indexes(touched, kept, mended)?;

@@ -244,6 +244,7 @@ impl DiskEngine {
 impl Engine for DiskEngine {
     const METHOD: &'static str = DISKANN_METHOD;
     const LIST_OPTION: &'static str = options::SEARCH_LIST;
+    const LINKED: bool = true;
     fn meta(&self) -> PageId {
         self.ann.meta()
     }

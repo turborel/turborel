@@ -59,6 +59,10 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     /// The option of its own search list or probes, which once set
     /// searches in place of its TARGET_ACCURACY (`options.rs`).
     const LIST_OPTION: &'static str;
+    /// \[DESIGN\] (RULES.md D1584) Whether the log holds its structure
+    /// change by change, as `logs_structure` says of one that never lost
+    /// the stream. A deferred engine not yet opened answers by it.
+    const LINKED: bool = false;
     /// Its meta page, which reopens it.
     fn meta(&self) -> PageId;
     /// Adds one entry of `row` under `vector`.
