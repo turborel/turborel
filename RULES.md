@@ -1059,6 +1059,7 @@ as the core of its verification approach (§8).
 | D1602 | Each Windows build is checked to carry its icon, read back from the program as Windows reads it |
 | D1603 | The image is described by the labels of the OCI image specification, and shows the server's icon as its logo |
 | D1604 | Each program's installer icons are kept at fixed paths in `artwork/`, the same files as the program's own |
+| D1607 | A store's life begins past the highest commit timestamp a version its files hold may carry, which each image names |
 | D1610 | A release's files are built on a runner of each platform from its tag, checked, and made a draft that a maintainer publishes, and a run by hand is a dry run |
 | D1611 | The macOS programs and packages are signed by Developer ID, notarized through an API key, and the packages stapled, when every Apple credential is set |
 | D1612 | The Windows programs and installer are signed by Trusted Signing through a federated credential, with no secret, when every Azure variable is set |
@@ -32843,13 +32844,15 @@ rows' newest versions as the life before left them, each naming where
 its older version was in that life's store. The same position of the new
 life holds another version, or none. A walk that followed it would read
 a version of another row, or the walk's own, and might never end, as a
-dropped table's freeing did. So the store's life begins at the commit
-timestamp past every one its database's files hold, once the clock is
-moved past them as the database is opened (D25). A version committed
-before it names no version of the store. A walk of a row's versions ends
-there. A reader that needs a version before it, as no reader of this
-life does, is told the version is not in the store, with SQLCODE -916, as
-of one released too soon (D1321).
+dropped table's freeing did. So the store's life begins past the
+highest commit timestamp a version its database's files hold may carry
+(D1607). A version committed before it names no version of the store. A
+walk of a row's versions ends there. A reader that needs a version
+before it is told the version is not in the store, with SQLCODE -916, as
+of one released too soon (D1321). No reader of a primary's new life
+does. A reader of a following database opened again does only if its
+snapshot is before a commit its files held, whose older versions the
+last life's store took with it (D1607).
 
 Every walk back from a version takes this one check, the readers', a
 writer's validation, an index's fill, the telling of a version lost, and
@@ -34085,6 +34088,37 @@ not move.
 
 The program's own copy stays in its package, as cargo packages a crate
 from its folder alone and a checkout on Windows may not make a link.
+
+#### D1607. A store's life begins past the highest commit timestamp a version its files hold may carry, which each image names
+
+A following database's replay stamps each version with the timestamp
+its primary committed it at (D1502), while its own clock gives
+transaction ids to its readers. Opened again, its clock was moved past
+the highest id or timestamp its image names (D164), and its undo store's
+life began there (D1546), past ids the primary's timestamps had not
+reached. Each version its replay then wrote was judged of an earlier
+life, and a reader or an index's fill that walked back from one was
+refused with SQLCODE -916.
+
+So the life begins past the highest commit timestamp a version its files
+hold, or its recovery writes, may carry, not past its ids. Each image
+names that timestamp (`stamped`, `db/image.rs`), a primary's latest
+commit and a following database's highest timestamp a followed log
+named. At open it is the image's, or a commit's the log names after the
+image. Recovery writes the log to its end, so the log is read to there.
+A following database's files hold no change past where its newest table
+is durable (`TableStorage::durable_through`), so the log is read to
+there. The clock then holds the timestamp as named, so the next image
+names none lower.
+
+A version stamped at or before it is of the last life, or one this
+life's replay wrote again of a commit the files held. Either names no
+older version this life gives, and a walk back from it ends there. A
+reader needs one only if its snapshot is before that commit, whose older
+versions went with the last life's store, so it is refused as D1546
+says. A version stamped later is this life's, whatever ids the database
+gave. The positions are not marked with their life, as the version
+format stays as it is (D1546).
 
 #### D1610. A release's files are built on a runner of each platform from its tag, checked, and made a draft that a maintainer publishes, and a run by hand is a dry run
 
