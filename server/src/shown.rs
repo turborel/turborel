@@ -28,6 +28,7 @@
 
 mod activity;
 mod attributes;
+mod moved;
 mod requests;
 mod server;
 mod traffic;

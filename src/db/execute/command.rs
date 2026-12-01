@@ -151,10 +151,20 @@ pub(in crate::db) fn command_of(stmt: &SqlStatement) -> Command {
         SqlStatement::SetDatabase { .. } => commands::SET_DATABASE,
         SqlStatement::Index(i) => index_command(i),
         SqlStatement::User(u) => user_command(u),
-        SqlStatement::Served(ServedStatement::End { .. }) => commands::END_CONNECTION,
-        SqlStatement::Served(ServedStatement::Cancel { .. }) => commands::CANCEL_CONNECTION,
+        SqlStatement::Served(served) => served_command(served),
         SqlStatement::Call(_) => commands::CALL,
         SqlStatement::Return(_) => commands::RETURN,
+    }
+}
+
+/// \[EXTENSION\] How COMMAND_FUNCTION names a statement of what a server
+/// serves (RULES.md D42, D1552).
+fn served_command(served: &ServedStatement) -> Command {
+    match served {
+        ServedStatement::End { .. } => commands::END_CONNECTION,
+        ServedStatement::Cancel { .. } => commands::CANCEL_CONNECTION,
+        ServedStatement::Open { .. } => commands::OPEN_DATABASE,
+        ServedStatement::Close { .. } => commands::CLOSE_DATABASE,
     }
 }
 

@@ -9,6 +9,7 @@ mod backup;
 mod chapters;
 mod commands;
 mod connecting;
+mod databases;
 mod debugging;
 mod delta;
 mod embedding;

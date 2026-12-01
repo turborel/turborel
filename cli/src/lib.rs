@@ -36,9 +36,10 @@ use turborel::error::{Code, SqlError, SqlState};
 use turborel_client::agent::Connected;
 use turborel_client::connection::{Certificate, Mechanism, Trust};
 use turborel_client::scram::Scram;
-use turborel_client::target::{Target, connect_to_within};
+use turborel_client::target::{Target, connect_offering};
 use turborel_client::timeouts::Timeouts;
 use turborel_client::tls;
+use turborel_client::told::Offer;
 
 /// A failure, as the server reports it.
 pub use turborel_client::Failure;
@@ -69,6 +70,8 @@ pub const USAGE: &str = "usage: turborel [options]
       --certificate FILE over TLS, present the certificate chain of the PEM file FILE
       --key FILE         and its private key, of the PEM file FILE
   -U, --user NAME        who connects (default the user of the environment)
+  -d, --database NAME    the database of those the server serves (default its
+                         own, or TURBOREL_DATABASE's)
   -W, --password         prove it by a password, typed without its echo
   -c, --command SQL      run SQL's statements; more than once for more
   -f, --file FILE        run FILE's statements; more than once for more
@@ -168,9 +171,11 @@ pub fn banner(options: &Options, connection: &Connected) -> String {
 pub fn connect(options: &Options, typed: impl FnOnce() -> std::io::Result<String>) -> Result<Connected, String> {
     in_the_clear(options)?;
     let mut mechanism = mechanism(&options.credentials, typed)?;
-    reach(&options.server, (&options.user, mechanism.as_mut()), options.timeouts).map_err(|unreached| match unreached {
-        Unreached::Address(why) => why,
-        Unreached::Refused(failure) => failure.to_string(),
+    reach(&options.server, (&options.user, mechanism.as_mut()), (options.timeouts, options.database.as_deref())).map_err(|unreached| {
+        match unreached {
+            Unreached::Address(why) => why,
+            Unreached::Refused(failure) => failure.to_string(),
+        }
     })
 }
 
@@ -207,14 +212,20 @@ enum Unreached {
 }
 
 /// Connects to `server` as `user`, proved by `mechanism`, waiting on it as
-/// `timeouts` say. Each of its addresses is tried in turn, until one is
+/// `timeouts` say, its session of `database`, or of the server's default
+/// for none (RULES.md D1550). Each of its addresses is tried in turn, until one is
 /// connected to or refuses. If none is reached, the failure says why of
 /// each. So one address's, as a TLS handshake failed, is not hidden by
 /// another's, as one nothing listens at.
-fn reach(server: &Server, (user, mechanism): (&str, &mut dyn Mechanism), timeouts: Timeouts) -> Result<Connected, Unreached> {
+fn reach(
+    server: &Server,
+    (user, mechanism): (&str, &mut dyn Mechanism),
+    (timeouts, database): (Timeouts, Option<&str>),
+) -> Result<Connected, Unreached> {
     let mut failures: Vec<(String, Failure)> = Vec::new();
+    let offer = database.map_or_else(Offer::default, |name| Offer::default().database(name));
     for target in targets(server).map_err(Unreached::Address)? {
-        match connect_to_within(&target, user, mechanism, timeouts) {
+        match connect_offering(&target, (user, mechanism), (timeouts, offer.clone())) {
             Ok(connection) => return Ok(connection),
             Err(failure) => {
                 // A refusal is the server's answer, so no other address is tried.

@@ -157,6 +157,7 @@ mod durability;
 mod dynamic_cursors;
 mod dynamic_manual;
 mod dynamic_statements;
+mod embedded_databases;
 mod embedding_models;
 mod embedding_queue;
 mod embedding_sources;

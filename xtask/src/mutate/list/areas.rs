@@ -99,6 +99,7 @@ mod review_fixes;
 mod rewrites;
 mod row_path;
 mod semi_joins;
+mod served_databases;
 mod server_lines;
 mod set_types;
 mod shared_chunks;
@@ -410,6 +411,7 @@ fn grouping() -> [&'static [Mutation]; 17] {
         &similar::SIMILAR,
         &release_fixes::RELEASE_FIXES,
         &super::counters::COUNTERS,
+        &served_databases::SERVED_DATABASES,
     ]
 }
 

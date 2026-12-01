@@ -1,6 +1,8 @@
 //! The Turborel server (RULES.md D42). It serves a database's sessions to
 //! clients over a network, many at once. `turboreld` runs one. A program
-//! that embeds the database may serve it too, beside its own sessions.
+//! that embeds the database may serve it too, beside its own sessions. A
+//! server serves other databases beside its default, each apart from the
+//! others (`databases`, RULES.md D1551).
 //!
 //! It adds four extension points to the database's (RULES.md R-SAFE-3).
 //! `auth::Authenticator` is how clients prove who they are.
@@ -11,6 +13,7 @@
 pub mod auth;
 mod cancels;
 pub mod certificate;
+pub mod databases;
 mod extensions;
 mod holding;
 pub mod keepalive;

@@ -679,6 +679,7 @@ One more of ISO/IEC 9075-11 describes sequence generators.
 | COLUMN_STORAGE | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, ORDINAL_POSITION, ENCODING, CHUNKS, ROW_COUNT, BYTES, PAGE_BYTES | column of a base table and one way its values are kept: the chunks of one encoding of a column store's frozen rows, its lengths lane, or its rows in the tree, with what they take ([Column storage](#column-storage)) |
 | CONNECTION_ATTRIBUTES | CONNECTION_ID, ATTRIBUTE_NAME, ATTRIBUTE_VALUE | attribute a connection's client gave as it opened, by the connection's ID ([The Native Protocol](../client/05-protocol.md)) |
 | SERVER | WORKERS_BUSY, STATEMENTS_WAITING, CONNECTIONS, REFUSED, CLOSED_UNTOLD, COMMITTED, ROLLED_BACK, ROWS_READ, ROWS_WRITTEN, BYTES_RECEIVED, BYTES_SENT, POOL_HITS, POOL_MISSES, PAGES_READ, PAGES_WRITTEN, LOG_BYTES, ARCHIVE_PENDING_BYTES, BYTES_ON_DISK, LAST_STATEMENT_ENDED | one row: the workers running a statement, the statements waiting for one, the connections, those refused past SERVER.MAX_CONNECTIONS or their user's CONNECTION LIMIT, told why or closed at once, and the database's transactions committed and rolled back since it was opened, of every session, served or embedded; the rows the sessions read and wrote, the bytes the connections received and sent, the data file's pool hits and misses and pages read and written, the log's bytes appended, those not yet archived or NULL, the bytes its files hold as STORAGE.MAX_BYTES counts them, or NULL of a database in memory, and when the last call ended or NULL ([Monitoring](../operator/11-monitoring.md#the-servers-counts)) |
+| DATABASES | NAME, DIRECTORY, STATE, CONNECTIONS, MESSAGE | database the server serves beside its default, or its SERVER.DATABASES lists: its name; the directory it is kept in, or NULL for one the program gave; OPEN, CLOSED, FAILED, OPENING or CLOSING; its connections; and why it failed, or NULL ([Several databases in one server](../operator/03-databases.md#several-databases-in-one-server)) |
 | REPLICAS | MEMBER, ADDRESS, IS_SELF, ROLE, EPOCH, VIEW_NUMBER, IS_CONNECTED, LAST_HEARD_MS, LAG_LSN, LAG_MS | member of the database's replica group ([Replication](../operator/09-replication.md)), in the epoch this node is in, to the owner: its number and address; whether it is this node; PRIMARY, BACKUP or UNKNOWN in the view this node knows, this node UNKNOWN when it is that view's primary but does not serve as one or its majority has not lately confirmed it; the epoch, and that view, or NULL; whether this node's link to it is up; the milliseconds since a frame from it arrived, or NULL; of a primary, the member's lag in positions of the log and in milliseconds, this node's 0, or else NULL |
 | FILES | PATH, KIND, CLASS, IS_OPEN, READS, WRITES, SYNCS | file of the database: DATA, SHADOW (a side file of the data file, or of a plug-in's shadowed file), CATALOG, LOG, UNDO, SPILL, OPENED (the mark of a database reopened clean and running), TRANSFER (a state transfer being fetched by a replica), PLUGIN (a plug-in's own), SERVER (its server's own: the diagnostics log, the socket, the TLS and key files) or OTHER; its class of durability, DURABLE (DATA, CATALOG, LOG, PLUGIN, OPENED), DURABLE AT COMMIT (SHADOW), UNSYNCED (UNDO), SCRATCH (SPILL, TRANSFER), or null for a file not the database's; whether it is open now; its reads, writes and syncs |
 | FILE_FORMATS | KIND, IS_SETTLED, BEHIND | kind of file of a database kept in a directory, DATA, LOG or CATALOG, to its owner: whether every one is in the formats STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name; and what is still in others: the pages of the data file the job `turborel-rekey` has yet to look at, the log's segments, the catalog's file ([The files' formats](../operator/07-encryption.md#the-files-formats)) |
@@ -742,15 +743,18 @@ as its tables do. One kept in a directory reserves the buffer pool of
 its data file.
 
 MEMORY_RESERVATIONS, FILES, JOBS, CONNECTION_ATTRIBUTES, SERVER,
-BACKUPS, ARCHIVED_SEGMENTS and RESTORE_POINTS show their rows to the
-database's owner alone, and a non-owner sees no rows. CONNECTIONS shows
+DATABASES, BACKUPS, ARCHIVED_SEGMENTS and RESTORE_POINTS show their rows
+to the database's owner alone, and a non-owner sees no rows. CONNECTIONS shows
 the owner, and a user granted the role MONITOR the owner created, every
 connection, and any other user their own
 ([Monitoring](../operator/11-monitoring.md)).
 
 CONNECTIONS, CONNECTION_ATTRIBUTES and SERVER are a server's. A
 database a server serves, as `turboreld`'s, has them, and they show no
-connection, and counts of none, while it does not serve. JOBS.POLICY
+connection, and counts of none, while it does not serve. Each database a
+server serves beside its default has its own, which show its own
+connections alone. DATABASES is the default's alone, so a database
+served beside it names no other. JOBS.POLICY
 says how the jobs JOBS lists are run
 ([Appendix C](../appendix/c-settings.md)).
 

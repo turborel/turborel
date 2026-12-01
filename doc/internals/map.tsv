@@ -1,6 +1,6 @@
 # Volume VI's map (RULES.md R-DOC-10). Written by `cargo xtask internals --seal`.
 CHAPTER	KIND	TARGET	SEAL	NOTE
-01-system	chapter	-	1e22367fa20c75a7	
+01-system	chapter	-	766ad5bbd5dbb7c0	
 01-system	decision	D15	523b7f4100a7ad72	
 01-system	decision	D25	fb05accf539590b7	
 01-system	decision	D26	c662ebdfebba5076	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -37,7 +37,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	turboreld/src	f674d6c3e6fa78bb	
 02-invariants	chapter	-	c1b5a2f98be3d42d	
 02-invariants	decision	D15	523b7f4100a7ad72	
-02-invariants	decision	D185	7b0adf629c7bf271	
+02-invariants	decision	D185	41f14794fa562d92	D185 gains the capability database among the others, and the protocol stays version 1 growing by capabilities as the chapter says
 02-invariants	decision	D19	e3562c4d5bfc3b70	
 02-invariants	decision	D220	79999babea857988	
 02-invariants	decision	D226	3c0b8c5b4538978d	
@@ -465,7 +465,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D1486	d7017b5f232dc232	
 10-runtime	decision	D164	22c064d390b41356	
 10-runtime	decision	D19	e3562c4d5bfc3b70	
-10-runtime	decision	D222	aed49ecc324c69dc	
+10-runtime	decision	D222	803277ed116f5dc5	D222 gives each database served its own sink, and a sink still only queues and never waits on a process as the chapter says
 10-runtime	decision	D233	6086f80c5663fefe	
 10-runtime	decision	D247	f744665415eea921	
 10-runtime	decision	D29	aba464feceebeae1	
@@ -506,8 +506,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D1427	800c58c872318315	
 11-server	decision	D1476	8cabeeec40c59aa2	
 11-server	decision	D1487	05ad7fa232c57ca6	
+11-server	decision	D1550	b31008321c8e36b4	
+11-server	decision	D1551	d6d0b2daf0312cc2	
+11-server	decision	D1552	9191bb9a2bc7454c	
 11-server	decision	D169	138785345f66f3ca	
-11-server	decision	D185	7b0adf629c7bf271	
+11-server	decision	D185	41f14794fa562d92	
 11-server	decision	D190	476fd084326d387d	
 11-server	decision	D194	bb6f1f0e90c1facb	
 11-server	decision	D195	9fa26f821abd23d0	
@@ -536,12 +539,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D767	1a6ebdfa1c70b9a4	
 11-server	decision	D768	49e39d712d04bc2c	
 11-server	item	server/src/auth.rs#Authenticator	5218388cf9f3ec0a	
+11-server	item	server/src/databases.rs#Opener	d7702d0b19bba38b	
 11-server	item	server/src/server.rs#Protocol	d55c0004bbf7e567	
 11-server	item	server/src/transport.rs#Listener	02a35402764bb1d8	
 11-server	item	src/db/served.rs#ServedConnections	5106721413a090ad	
+11-server	item	src/db/served/databases.rs#ServedDatabases	d0883f98f03330d6	
 11-server	members	Cargo.toml	557d5bec3bfdb436	
 11-server	tree	protocol/src	edd3d2bbef523f35	
-11-server	tree	server/src	331d5e5eb9c53651	
+11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
 12-replication	chapter	-	2332d149db57ce9b	
 12-replication	decision	D1146	84d1268ade12aa87	

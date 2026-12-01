@@ -40,6 +40,12 @@
 //! While its transaction is active, the wait for a request is
 //! SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS. A user's session ends at its next
 //! request once the user is dropped (RULES.md D43).
+//!
+//! A Hello may name the database the session is of, among those the server
+//! serves (RULES.md D1550). The connection is then served on that
+//! database's services alone, its users, its workers and its limits, and
+//! shown by it (`databases/entered.rs`). One that names none is of the
+//! server's default.
 
 mod copy;
 mod debugging;
@@ -72,6 +78,7 @@ use turborel_protocol::{Attributes, Capabilities, Reply, Request, VERSION, broke
 use wire::Wire;
 
 use crate::auth::{Authenticator, Exchange, Peer, Step};
+use crate::databases::{Entered, entered};
 use crate::server::{Connection, Protocol, Registered, Services, Serving};
 use crate::settings;
 use crate::shown::Present;
@@ -184,23 +191,30 @@ struct Offer {
     attributes: Attributes,
 }
 
-/// Serves `connection` to its end.
+/// SERVER.MAX_MESSAGE_BYTES of the database `services` serves.
+fn most(services: &Services) -> u32 {
+    u32::try_from(settings::count(services.database(), settings::MAX_MESSAGE_BYTES)).unwrap_or(u32::MAX)
+}
+
+/// Serves `connection` to its end, on the database its Hello names.
 async fn serve(connection: Connection) {
-    let Connection { transport, peer, services, present, arrived } = connection;
-    let max_body = u32::try_from(settings::count(services.database(), settings::MAX_MESSAGE_BYTES)).unwrap_or(u32::MAX);
-    // A client's values of types beyond the standard read as the
-    // database's (RULES.md D53).
-    let types = services.database().types().unwrap_or_default();
-    let mut wire = Wire::new(transport, max_body.min(LOGIN_MESSAGE_BYTES), types);
-    wire.counted(present.traffic());
-    let (mut wire, ended) = match services.login(arrived, welcome(&mut wire, (&peer, &present), &services)).await {
-        Ok(Some(admitted)) => {
-            wire.set_max_body(max_body);
-            Box::pin(run(wire, (&services, &present, &peer), admitted)).await
+    let Connection { transport, peer, services: home, present: arrived_as, arrived } = connection;
+    let mut wire = Wire::new(transport, most(&home).min(LOGIN_MESSAGE_BYTES), TypeRegistry::default());
+    wire.counted(arrived_as.traffic());
+    let (entered, ended) = match home.login(arrived, welcome(&mut wire, (&peer, &arrived_as), &home)).await {
+        Ok(Some((entered, admitted))) => {
+            let services = &entered.services;
+            // A client's values of types beyond the standard read as the
+            // database's (RULES.md D53).
+            wire.admit(most(services), services.database().types().unwrap_or_default());
+            let (returned, ended) = Box::pin(run(wire, (services, &entered.present, &peer), admitted)).await;
+            wire = returned;
+            (Some(entered), ended)
         }
-        Ok(None) => (wire, Ok(())),
-        Err(e) => (wire, Err(e)),
+        Ok(None) => (None, Ok(())),
+        Err(e) => (None, Err(e)),
     };
+    let (services, present) = entered.as_ref().map_or((&home, &arrived_as), |e| (&e.services, &e.present));
     // Its row goes before the client can read why it closes, since the
     // client takes that reply for the close itself. The shutdown would take
     // the row out only after the reply.
@@ -228,18 +242,23 @@ fn refused(msg: String) -> SqlError {
     SqlError::new(Code::Connection, msg).with_state(SqlState::INVALID_AUTHORIZATION)
 }
 
-/// The client's first request. A Hello gives its session once
-/// authenticated, with its cancel key registered. A Cancel is done here,
-/// and nothing more follows.
-async fn welcome(wire: &mut Wire, (peer, present): (&Peer, &Present), services: &Services) -> Result<Option<Admitted>> {
+/// The client's first request. A Hello gives the database it names,
+/// entered, and its session once authenticated, with its cancel key
+/// registered. A Cancel is done here, and nothing more follows.
+async fn welcome(wire: &mut Wire, (peer, present): (&Peer, &Present), services: &Services) -> Result<Option<(Entered, Admitted)>> {
     match next(wire, services, present).await? {
         Request::Cancel(key) => {
             services.cancel(&key);
             Ok(None)
         }
-        Request::Hello { version, user, mechanism, initial, capabilities, attributes } => {
+        Request::Hello { version, user, mechanism, initial, capabilities, attributes, database } => {
             let offer = Offer { capabilities, attributes };
-            authenticate(wire, (peer, present), services, ((version, user, mechanism, initial), offer)).await.map(Some)
+            let entered = entered(services, present, database.as_deref()).inspect_err(|e| {
+                told::hello_refused(services.database(), (&user, peer, &mechanism), e);
+            })?;
+            let hello = (version, user, mechanism, initial);
+            let admitted = authenticate(wire, (peer, &entered.present), &entered.services, (hello, offer)).await?;
+            Ok(Some((entered, admitted)))
         }
         Request::Answer(_)
         | Request::Query { .. }

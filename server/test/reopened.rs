@@ -193,7 +193,15 @@ fn begun(server: &Running, way: Way, client: &mut Client) -> (Raw, Vec<u8>) {
     let (user, mechanism) = ("ann".to_owned(), MECHANISM.to_owned());
     match way {
         Way::Hello => {
-            raw.send(&Request::Hello { version: VERSION, user, mechanism, initial, capabilities: vec![], attributes: vec![] });
+            raw.send(&Request::Hello {
+                version: VERSION,
+                user,
+                mechanism,
+                initial,
+                capabilities: vec![],
+                attributes: vec![],
+                database: None,
+            });
         }
         Way::ChangeUser => {
             let capabilities = vec![CHANGE_USER.to_owned()];
@@ -204,6 +212,7 @@ fn begun(server: &Running, way: Way, client: &mut Client) -> (Raw, Vec<u8>) {
                 initial: vec![],
                 capabilities,
                 attributes: vec![],
+                database: None,
             };
             raw.send(&hello);
             assert!(matches!(raw.receive(), Some(Reply::Ready { .. })), "logged in as X first");
@@ -300,8 +309,15 @@ fn a_change_user_taken_while_the_database_is_opened_again_is_rejected() {
     let mut raw = server.raw();
     raw.0.set_read_timeout(Some(HELD)).unwrap();
     let capabilities = vec![CHANGE_USER.to_owned()];
-    let hello =
-        Request::Hello { version: VERSION, user: "X".into(), mechanism: "trust".into(), initial: vec![], capabilities, attributes: vec![] };
+    let hello = Request::Hello {
+        version: VERSION,
+        user: "X".into(),
+        mechanism: "trust".into(),
+        initial: vec![],
+        capabilities,
+        attributes: vec![],
+        database: None,
+    };
     raw.send(&hello);
     assert!(matches!(raw.receive(), Some(Reply::Ready { .. })), "logged in as X first");
     raw.send(&Request::ChangeUser { user: "ann".into(), mechanism: TWICE.into(), initial: vec![] });

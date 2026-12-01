@@ -38,6 +38,14 @@ be shared by any number of threads. Its settings are set by
 sets them. A setting read as the database opens is set before
 `open_files` ([Appendix C](../appendix/c-settings.md)).
 
+A program may hold several databases at once, each made by its own
+`Database::new` or `open`, each kept in a directory of its own. They
+share nothing but the process. Each has its own catalog, users, owner,
+settings, memory budget, threads of background work and sink of
+events, so what one does, and what one fails at, changes nothing of
+another, and one closed leaves the others open. A server serves several
+in this way ([Several databases in one server](../operator/03-databases.md#several-databases-in-one-server)).
+
 ```rust
 use std::path::PathBuf;
 
