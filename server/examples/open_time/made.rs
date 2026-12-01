@@ -261,3 +261,25 @@ fn resumed(db: &Database, noted: u64) -> u64 {
     }
     next
 }
+
+/// The indexes the definitions name, each checked against its table.
+const INDEXES: [&str; 7] = ["ORDERS_CUSTOMER", "ORDERS_PLACED", "ORDERS_NOTE", "DOCS_BODY", "ITEMS_DISK", "TAGS_HNSW", "TAGS_IVF"];
+
+/// Opens the database in `dir`, recovering it if it must, checks each index
+/// the definitions name against its table (`Database::index_consistency`),
+/// and closes it.
+pub fn check(dir: &Path) {
+    let db = opened(dir);
+    for name in INDEXES {
+        let began = Instant::now();
+        let took = || began.elapsed().as_secs_f64();
+        match db.index_consistency(name) {
+            Ok(c) => {
+                let whole = if c.whole() { "whole" } else { "NOT WHOLE" };
+                note(&format!("{name}: {} entries, {} rows, {} stale, {} missing, {whole}, in {:.1} s", c.entries, c.rows, c.stale, c.missing, took()));
+            }
+            Err(e) => note(&format!("{name}: not checked, {e}")),
+        }
+    }
+    db.close().unwrap();
+}

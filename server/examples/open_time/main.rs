@@ -25,7 +25,9 @@
 //! `make` adds rows until the directory holds `TURBOREL_OPEN_GB` GiB, or
 //! until `TURBOREL_OPEN_SECONDS` pass, and closes cleanly. So a large
 //! database is made by several runs, each taking on where the last
-//! stopped. `time` times the starts and the open in this process. `all`,
+//! stopped. `time` times the starts and the open in this process. `check`
+//! opens the database, recovering it if it must, and checks each index
+//! against its table (`Database::index_consistency`). `all`,
 //! the default, makes a database of `TURBOREL_OPEN_GB` (1 by default) in
 //! the harness's directory and times it.
 
@@ -65,7 +67,7 @@ use std::path::PathBuf;
 
 use benches::harness::{self, Bench};
 
-/// The step to run: `make`, `time` or `all`.
+/// The step to run: `make`, `time`, `check` or `all`.
 const STEP_VAR: &str = "TURBOREL_OPEN_STEP";
 /// The directory of the database.
 const DIR_VAR: &str = "TURBOREL_OPEN_DIR";
@@ -104,6 +106,9 @@ fn main() {
     let target = (gb * f64::from(1u32 << 30)) as u64;
     if step == "make" || step == "all" {
         made::make(&dir, target, seconds);
+    }
+    if step == "check" {
+        made::check(&dir);
     }
     if step == "time" || step == "all" {
         harness::note(&format!("{} holds {:.2} GiB", dir.display(), made::bytes_in(&dir) as f64 / f64::from(1u32 << 30)));
