@@ -31,10 +31,10 @@ on:
         type: boolean
         default: false
 
-# One release builds at a time for each tag or branch, and a build that
-# has started finishes.
+# A tag's runs go one at a time, and a run that has started finishes. Dry
+# runs publish nothing, so each is a group of its own.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.ref }}-${{ github.event_name == 'push' && 'tag' || github.run_id }}
   cancel-in-progress: false
 
 # No token rights unless a job names them (D1614).
@@ -542,7 +542,7 @@ jobs:
             $view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null) | Out-Null
             $rows = @()
             while ($null -ne ($record = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null))) {
-              $rows += ((1..$columns | ForEach-Object { $record.GetType().InvokeMember('StringData', 'GetProperty', $null, $record, @($_)) }) -join ' | ')
+              $rows += ((1..$columns | ForEach-Object { $record.GetType().InvokeMember('StringData', 'GetProperty', $null, $record, @([int]$_)) }) -join ' | ')
             }
             $view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null) | Out-Null
             return $rows
