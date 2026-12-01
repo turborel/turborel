@@ -117,7 +117,8 @@ fn a_json_read_in_parts_gives_its_rows() {
 /// index method, filtered past the index, gives alone the rows it gives in
 /// parts cut by rows, and queries joined by AND, read of every lookup,
 /// the rows they give alone.
-/// Of `xml_value`, a lookup compared with no value reads every entry and is
+/// Of `xml_primary`, a lookup it answers whole costs too little to run in
+/// parts. Of `xml_value`, a lookup compared with no value reads every entry and is
 /// not cut, its index's search giving no cuts (`index::xml` unit tests),
 /// and its rows are the same, though EXPLAIN names the order its method
 /// cuts in.
@@ -143,7 +144,14 @@ fn an_xml_read_in_parts_gives_its_rows() {
     for method in ["XML_PATH", "XML_VALUE", "XML_PROPERTY", "XML_PRIMARY"] {
         exec(&s, &format!("CREATE INDEX I ON T (X) USING {method}")).unwrap();
         exec(&s, "COMMIT WORK").unwrap();
-        same_in_parts(&s, "SELECT K FROM T WHERE XMLEXISTS('//item[name = \"n1\"]' PASSING BY REF X) AND K > 1500 ORDER BY K", "row");
+        let named = "SELECT K FROM T WHERE XMLEXISTS('//item[name = \"n1\"]' PASSING BY REF X) AND K > 1500 ORDER BY K";
+        // An XML_PRIMARY index answers this lookup whole, no row checked
+        // again, and its read costs too little to run in parts.
+        if method == "XML_PRIMARY" {
+            same_rows(&s, named);
+        } else {
+            same_in_parts(&s, named, "row");
+        }
         let gifts = "SELECT K FROM T WHERE XMLEXISTS('//order[.//gift]//item' PASSING BY REF X) AND K > 30 ORDER BY K";
         // Of XML_VALUE a lookup of no value reads every entry, so it is not cut.
         if method == "XML_VALUE" {
