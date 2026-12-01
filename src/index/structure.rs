@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use super::{
     ConcurrentLoad, Encoded, Entries, Envelopes, IndexSizes, Key, KeyOrder, KeyProbe, KeyProjection, LoadKind, NearestQuery,
-    NeighbourEntries, PreparedLoad, Probe, RowFilter, RowIds, SortedLoad, xml,
+    NeighbourEntries, PreparedLoad, Probe, RowFilter, RowIds, SortedLoad, SpreadLoad, xml,
 };
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::error::Result;

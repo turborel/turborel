@@ -207,7 +207,7 @@ fn spread_each(
     spread: &dyn SpreadLoad,
     kind: LoadKind,
     (items, work): (&mut InOrder, (&WorkAreas, Area)),
-    workers: &Workers,
+    workers: &Workers<'_>,
 ) -> Result<()> {
     let mut entries = items.map(unready);
     spread.load_spread(kind, &mut entries, work, workers)
