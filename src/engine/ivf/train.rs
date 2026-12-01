@@ -215,7 +215,7 @@ impl Ivf {
             Source::Flat(flat, rows, placed) => {
                 for ((vector, row), at) in flat.chunks_exact(inner.dims).zip(rows.iter()).zip(placed.iter()) {
                     state.shape.payload(vector, (&mut c.payload, &mut c.stored));
-                    self.add_to(state, (*row, 1, vector_hash(vector)), (&c.payload, &c.stored), *at, &mut c.buf)?;
+                    self.add_to(state, (*row, 1, vector_hash(vector)), (&c.payload, &c.stored, *at), &mut c.buf)?;
                 }
             }
             Source::Lists(from) => {
@@ -253,7 +253,7 @@ impl Ivf {
     /// the centroid nearest its stored vector.
     fn add(&self, state: &mut State, entry: (u64, u32, u64), (payload, stored): (&[u8], &[f32]), buf: &mut Vec<u8>) -> Result<()> {
         let at = state.shape.assign(&self.inner.metric, stored);
-        self.add_to(state, entry, (payload, stored), at, buf)
+        self.add_to(state, entry, (payload, stored, at), buf)
     }
 
     /// Adds an entry, counted `count`, to list `at` of the new `state`. An
@@ -263,8 +263,7 @@ impl Ivf {
         &self,
         state: &mut State,
         (row, count, hash): (u64, u32, u64),
-        (payload, stored): (&[u8], &[f32]),
-        at: usize,
+        (payload, stored, at): (&[u8], &[f32], usize),
         buf: &mut Vec<u8>,
     ) -> Result<()> {
         let inner = &*self.inner;
