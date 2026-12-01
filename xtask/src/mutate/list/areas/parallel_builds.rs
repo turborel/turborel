@@ -2,8 +2,9 @@
 //! to D1529) cover the split of a table's versions, a b-tree's sorted load
 //! beside writers, the first part to fail, the statement's cancel, a
 //! global index's partitions, the degree, the event telling a build, an
-//! ordered part's spill, a document read ahead of its add, and the
-//! invariants a test reads of each approximate index's structure.
+//! ordered part's spill, a document read ahead of its add, the invariants
+//! a test reads of each approximate index's structure, and a DiskANN
+//! whole load's passes in batches (D1569).
 
 use super::super::{Mutation, Package};
 
@@ -11,9 +12,11 @@ use super::super::{Mutation, Package};
 const EACH: &str = "parallel_builds::each_method_builds_on_many_threads_the_index_it_builds_on_one";
 /// Writers beside a build on many threads.
 const BESIDE: &str = "parallel_builds::beside::writers_beside_a_build_in_parallel_lose_no_entry";
+/// Each index rebuilt by recovery on many threads and on one.
+const RECOVERED: &str = "parallel_builds::recovered::recovery_rebuilds_each_index_in_parallel";
 
 /// Mechanisms of a parallel fill whose removal must fail its tests.
-pub const PARALLEL_BUILDS: [Mutation; 14] = [
+pub const PARALLEL_BUILDS: [Mutation; 17] = [
     Mutation {
         name: "parallel-builds-pending",
         package: Package::Core,
@@ -156,5 +159,35 @@ pub const PARALLEL_BUILDS: [Mutation; 14] = [
         replacement: "if list == usize::MAX {",
         integration: &[],
         unit: &["engine::ivf::held::tests::lists_broken_invariants_are_each_found"],
+    },
+    Mutation {
+        name: "parallel-builds-diskann-batch-prune",
+        package: Package::Core,
+        breaks: "a DiskANN back edge past R is kept unpruned under its node's lock, so a whole load's node holds more edges than its degree (D1569)",
+        file: "src/engine/diskann/batched.rs",
+        original: "    if list.len() <= bound.degree {",
+        replacement: "    if list.len() <= bound.degree.saturating_mul(2) {",
+        integration: &[RECOVERED],
+        unit: &["engine::diskann::batched::tests::back_edges_fill_a_list_then_prune_it"],
+    },
+    Mutation {
+        name: "parallel-builds-diskann-batch-own",
+        package: Package::Core,
+        breaks: "the out-edges each point of a DiskANN batch chose are never written, so a whole load keeps its random graph (D1569)",
+        file: "src/engine/diskann/batched.rs",
+        original: "            points.graph.set(*point, kept)?;",
+        replacement: "            let _ = (point, kept);",
+        integration: &[RECOVERED],
+        unit: &["engine::diskann::tests::recall::two_pass_vamana_with_codes_reaches_its_recall"],
+    },
+    Mutation {
+        name: "parallel-builds-diskann-batch-share",
+        package: Package::Core,
+        breaks: "a DiskANN pass's batches double past a 50th of its points, so a batch's searches miss much of the graph (D1569)",
+        file: "src/engine/diskann/batched.rs",
+        original: "size = size.saturating_mul(2).min(most);",
+        replacement: "size = size.saturating_mul(2);",
+        integration: &[],
+        unit: &["engine::diskann::batched::tests::batches_double_from_one_to_a_fiftieth"],
     },
 ];
