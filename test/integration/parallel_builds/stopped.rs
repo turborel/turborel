@@ -15,7 +15,7 @@ const WIDE_MORSEL: i128 = 1024;
 /// worker. Their concurrent inserts hold no part, so they spill nothing,
 /// and a build of theirs is stopped by its statement's time (RULES.md
 /// D1565).
-const INSERTED: [&str; 2] = ["diskann", "hnsw"];
+const INSERTED: [&str; 3] = ["diskann", "hnsw", "ivf"];
 
 /// `case`'s database for a build on four threads in a work area of `SMALL`
 /// bytes, of parts of `WIDE_MORSEL` rows, its spill areas made by `spill`.

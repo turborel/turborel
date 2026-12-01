@@ -83,6 +83,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 pub use counts::TreeCounts;
 use counts::{Counters, count};
+pub use load::Leaves;
 
 use node::{CHILD, ENTRY_OVERHEAD, HEADER, KeyRef, Node, Shape};
 pub use pin::Pinned;

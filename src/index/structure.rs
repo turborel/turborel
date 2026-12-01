@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use super::{
     ConcurrentLoad, Encoded, Entries, Envelopes, IndexSizes, Key, KeyOrder, KeyProbe, KeyProjection, LoadKind, NearestQuery,
-    NeighbourEntries, PreparedLoad, Probe, RowFilter, RowIds, SortedLoad, xml,
+    NeighbourEntries, PreparedLoad, Probe, RowFilter, RowIds, SortedLoad, SpreadLoad, xml,
 };
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::error::Result;
@@ -262,6 +262,14 @@ pub trait Index: Send + Sync {
     /// at once, if its structure takes them so, which a parallel fill runs
     /// on many threads (`db/fill.rs`). By default, none.
     fn concurrent_load(&self, kind: LoadKind) -> Option<&dyn ConcurrentLoad> {
+        let _ = kind;
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1569) Its load of `kind` with a fill's workers
+    /// to run its passes on, if it takes every entry before it writes any,
+    /// which a parallel fill hands the entries in order (`db/fill.rs`). By
+    /// default, none.
+    fn spread_load(&self, kind: LoadKind) -> Option<&dyn SpreadLoad> {
         let _ = kind;
         None
     }

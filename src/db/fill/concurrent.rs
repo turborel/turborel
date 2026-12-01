@@ -2,7 +2,7 @@
 //! D1565). The fill runs as many runs as its degree, each on a thread of
 //! its own. A run takes the next part not taken, by one atomic step, as a
 //! morsel is taken (RULES.md D290), and adds each entry of it to the index
-//! (`ConcurrentLoad::add`), beside the other runs adding theirs, until no
+//! (`ConcurrentLoad::add_each`), beside the other runs adding theirs, until no
 //! part is left. So the parts even out among the threads, and the adds,
 //! most of such a build, are on every thread. The thread filling the index
 //! then ends the load (`ConcurrentLoad::finish`).
@@ -71,15 +71,14 @@ fn run(load: &dyn ConcurrentLoad, parts: &Parts, shared: &Shared) -> u64 {
         if n >= parts.len() {
             return added;
         }
-        for entry in parts.entries(n) {
-            if shared.failed.past(n) {
-                return added;
-            }
-            if let Err(e) = entry.and_then(|entry| load.add(entry)) {
-                shared.failed.fail(n, e);
-                return added;
-            }
-            added = added.saturating_add(1);
+        // A part past one that failed is not read on.
+        let mut entries = parts.entries(n).take_while(|_| !shared.failed.past(n));
+        if let Err(e) = load.add_each(&mut entries, &mut added) {
+            shared.failed.fail(n, e);
+            return added;
+        }
+        if shared.failed.past(n) {
+            return added;
         }
     }
 }

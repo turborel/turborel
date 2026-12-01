@@ -1,5 +1,5 @@
 //! \[DESIGN\] An index filled in parallel, by morsels on the database's
-//! workers (RULES.md D1520 to D1528, D1565). Every fill of an index from its
+//! workers (RULES.md D1520 to D1528, D1565, D1569). Every fill of an index from its
 //! table's versions runs here, a CREATE INDEX build's beside writers
 //! (`Index::load_beside_writers`) and a whole load's (`Index::load`), as
 //! recovery rebuilds an index while the database is opened.
@@ -20,11 +20,13 @@
 //!   thread filling it ends the load (`fill/concurrent.rs`).
 //! * Any other method is handed its entries in the order one thread reads
 //!   them, each part's made by a worker and held, or spilled past its share,
-//!   until its turn (`fill/ordered.rs`).
+//!   until its turn (`fill/ordered.rs`). A load that takes every entry
+//!   before it writes any may run the pieces of its passes on the fill's
+//!   workers (`fill/spread.rs`).
 //!
-//! Either of the others writes the index on the one thread filling it. The
-//! index is the one a fill on one thread makes, whatever the degree, and
-//! one filled by concurrent adds holds the entries that fill holds.
+//! The index is the one a fill on one thread makes, whatever the degree,
+//! or, for a structure that depends on the order its adds meet in, one
+//! holding the entries that fill holds.
 //! EXECUTOR.DEGREE bounds the threads, as it bounds a statement's, and a
 //! table of fewer rows than EXECUTOR.PARALLEL_MIN_ROWS is filled by its
 //! own thread alone. A statement's fill takes these settings as its
@@ -37,7 +39,10 @@
 mod concurrent;
 mod ordered;
 mod parts;
+mod pieces;
+mod ranged;
 mod sorted;
+mod spread;
 
 use std::cell::RefCell;
 use std::sync::Arc;

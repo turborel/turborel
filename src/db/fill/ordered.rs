@@ -11,8 +11,14 @@
 //! A method whose add is split in two (`Index::prepared_load`) has the
 //! first half of each entry's add done by the worker making it, and the
 //! second by the thread filling the index, in the same order (RULES.md
-//! D1528). The entries spilled are made ready by that thread as it reads
-//! them, so the work area bounds what is held either way.
+//! D1528), or by the fill's workers in pieces of it (`fill/pieces.rs`,
+//! RULES.md D1568). The entries spilled are made ready by that thread as
+//! it reads them, so the work area bounds what is held either way.
+//!
+//! A method whose load takes every entry before it writes any
+//! (`Index::spread_load`) is handed them so, with the fill's workers to run
+//! the pieces of its passes on, once the parts are read (`fill/spread.rs`,
+//! RULES.md D1569).
 //!
 //! The first error, in the parts' order, is raised after the entries
 //! before it have been taken, as one thread reading them raises it.
@@ -21,9 +27,11 @@ use std::sync::Arc;
 
 use super::State;
 use super::parts::Parts;
+use super::pieces::{FillPieces, Via};
+use super::spread::Workers;
 use crate::error::{Code, Result, SqlError};
 use crate::exec::{Morsels, Work, morsel_window};
-use crate::index::{Index, Key, LoadKind, Prepared, PreparedLoad};
+use crate::index::{Index, Key, LoadKind, Prepared, PreparedLoad, SpreadLoad};
 use crate::spill::{Area, Records, SpillArea, SpillRun, WorkAreas, record_row, row_bytes, row_record};
 use crate::storage::RowId;
 use crate::value::types::TypeRegistry;
@@ -180,28 +188,67 @@ pub(super) fn fill(
     };
     let morsels = Morsels::stopped(st, parts.stop.clone(), (parts.len(), degree), work, None);
     let mut items = InOrder { morsels, current: Box::new(std::iter::empty()), parts: Arc::clone(parts), types: st.types.clone(), made: 0 };
-    match index.prepared_load(kind) {
-        Some(ready) => add_each(ready, &mut items)?,
-        None => load(index, kind, (&mut items, (&st.work, area)))?,
+    match (index.prepared_load(kind), index.spread_load(kind)) {
+        (Some(ready), _) => {
+            let pieces = FillPieces {
+                workers: Workers { st, stop: parts.stop.clone(), degree },
+                index: Arc::clone(index),
+                kind,
+                via: Via::Prepared,
+            };
+            add_each(ready, &mut items, (&pieces, area))?;
+        }
+        (None, Some(spread)) => {
+            let workers = Workers { st, stop: parts.stop.clone(), degree };
+            spread_each(spread, kind, (&mut items, (&st.work, area)), &workers)?;
+        }
+        (None, None) => load(index, kind, (&mut items, (&st.work, area)))?,
     }
     Ok(items.made)
 }
 
-/// Adds each of `items`, as `ready`'s method adds an entry made ready,
-/// making ready those spilled.
+/// Hands `spread`'s load of `kind` the entries of `items`, in a work area
+/// of `areas` as `area` asks, its pieces run by `workers` (RULES.md D1569).
 ///
 /// # Errors
 ///
 /// The items' and the index's.
-fn add_each(ready: &dyn PreparedLoad, items: &mut InOrder) -> Result<()> {
-    for item in items {
-        let prepared = match item? {
-            Item::Ready(prepared) => prepared,
-            Item::Entry(key, row) => ready.prepare((key, row))?,
-        };
-        ready.add_prepared(prepared)?;
+fn spread_each(
+    spread: &dyn SpreadLoad,
+    kind: LoadKind,
+    (items, work): (&mut InOrder, (&WorkAreas, Area)),
+    workers: &Workers<'_>,
+) -> Result<()> {
+    let mut entries = items.map(unready);
+    spread.load_spread(kind, &mut entries, work, workers)
+}
+
+/// The entry of an item as made, never one made ready, which only a
+/// method that makes entries ready is handed.
+///
+/// # Errors
+///
+/// The item's, and SQLCODE -910 for an entry made ready.
+fn unready(item: Result<Item>) -> Result<(Key, RowId)> {
+    match item? {
+        Item::Entry(key, row) => Ok((key, row)),
+        Item::Ready(_) => Err(SqlError::new(Code::Api, "[DESIGN] an entry made ready is loaded by a method that makes none ready")),
     }
-    Ok(())
+}
+
+/// Adds each of `items`, as `ready`'s method adds entries made ready, its
+/// pieces run by `pieces` in the fill's work area `area`, making ready
+/// those spilled.
+///
+/// # Errors
+///
+/// The items' and the index's.
+fn add_each(ready: &dyn PreparedLoad, items: &mut InOrder, (pieces, area): (&FillPieces<'_>, Area)) -> Result<()> {
+    let mut prepared = items.map(|item| match item? {
+        Item::Ready(prepared) => Ok(prepared),
+        Item::Entry(key, row) => ready.prepare((key, row)),
+    });
+    ready.add_all(&mut prepared, (pieces, area))
 }
 
 /// Hands `index`'s load of `kind` the entries of `items`, in a work area of
@@ -211,10 +258,7 @@ fn add_each(ready: &dyn PreparedLoad, items: &mut InOrder) -> Result<()> {
 ///
 /// The items' and the index's.
 fn load(index: &Arc<dyn Index>, kind: LoadKind, (items, (areas, area)): (&mut InOrder, (&WorkAreas, Area))) -> Result<()> {
-    let mut entries = items.map(|item| match item? {
-        Item::Entry(key, row) => Ok((key, row)),
-        Item::Ready(_) => Err(SqlError::new(Code::Api, "[DESIGN] an entry made ready is loaded by a method that makes none ready")),
-    });
+    let mut entries = items.map(unready);
     match kind {
         LoadKind::Whole => index.load(&mut entries, (areas, area)),
         LoadKind::BesideWriters => index.load_beside_writers(&mut entries, (areas, area)),
