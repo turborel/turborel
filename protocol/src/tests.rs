@@ -5,6 +5,7 @@
 mod added;
 mod called;
 mod columns;
+mod database;
 mod debug;
 mod declared;
 mod frames;
@@ -74,6 +75,7 @@ fn requests_read_back_as_written() {
         initial: vec![1, 2],
         capabilities: vec!["one".into(), String::new()],
         attributes: Vec::new(),
+        database: None,
     };
     let key = CancelKey([7; KEY_BYTES]);
     let requests = [

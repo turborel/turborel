@@ -34,7 +34,7 @@ pub(crate) fn settled(
         users::once_serving(
             db,
             node,
-            runtime,
+            runtime.handle(),
             ("the settings given at start", move |primary| {
                 deferred.iter().try_for_each(|g| g.set(primary))?;
                 owner.as_ref().map_or(Ok(()), |owner| users::make_owner_unless_owned(primary, owner))

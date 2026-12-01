@@ -222,11 +222,26 @@ pub fn connect_to_within(
     mechanism: &mut dyn Mechanism,
     timeouts: Timeouts,
 ) -> Result<Connection<Box<dyn Duplex>>> {
+    connect_offering(target, (user, mechanism), (timeouts, Offer::default()))
+}
+
+/// Connects to the server at `target` as `connect_to_within` does, asking
+/// for what `offer` asks, as the database it names (RULES.md D1550).
+///
+/// # Errors
+///
+/// As `connect_to_within`'s; SQLSTATE 08004 if the server serves no
+/// database `offer` names.
+pub fn connect_offering(
+    target: &Target,
+    (user, mechanism): (&str, &mut dyn Mechanism),
+    (timeouts, offer): (Timeouts, Offer),
+) -> Result<Connection<Box<dyn Duplex>>> {
     if matches!(target, Target::Tcp(_)) {
         in_the_clear(mechanism)?;
     }
     let opened = target.opened(timeouts.connect)?;
-    log_in(target, opened, (user, mechanism), (timeouts, Offer::default()))
+    log_in(target, opened, (user, mechanism), (timeouts, offer))
 }
 
 /// Logs in over `opened`, a stream to the server at `target`, as `user`,

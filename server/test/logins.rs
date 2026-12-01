@@ -131,6 +131,7 @@ fn messages_before_a_login_are_small() {
         initial: vec![0; long],
         capabilities: vec![],
         attributes: Vec::new(),
+        database: None,
     });
     let refused = raw.refusal();
     assert_eq!(state(&refused), ("08006", -919));
@@ -148,6 +149,7 @@ fn messages_before_a_login_are_small() {
         initial: vec![0; 100],
         capabilities: vec![],
         attributes: Vec::new(),
+        database: None,
     }
     .encode(&mut hello);
     cut.send_bytes(&hello[..50]);

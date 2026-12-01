@@ -107,6 +107,7 @@ impl Raw {
             initial: vec![],
             capabilities: vec![],
             attributes: Vec::new(),
+            database: None,
         };
         raw.queue(&hello);
         raw.flush();

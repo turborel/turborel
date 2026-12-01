@@ -56,7 +56,7 @@ fn copy_columns_reads_back_as_written() {
         rows: 9,
         columns: vec![Lane { nulls: vec![0xFF, 1], ends: vec![0; 9], bytes: vec![] }],
     }));
-    assert_eq!(capability::ALL.last(), Some(&capability::COLUMNS));
+    assert!(capability::ALL.contains(&capability::COLUMNS));
     assert!(Capabilities::all().has(capability::COLUMNS));
 }
 
