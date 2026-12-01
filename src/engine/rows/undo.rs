@@ -333,7 +333,7 @@ impl UndoStore {
     pub(super) fn older(&self, version: &Version<'_>) -> Result<Option<Held>> {
         let Some(at) = version.older else { return Ok(None) };
         if let Maker::Committed(made) = version.maker
-            && false
+            && made < self.life.load(Ordering::Acquire)
         {
             let earlier = format!("[DESIGN] RULES.md D1546: an older row version, at {}, is of an earlier life of the undo store", at.0);
             return Err(SqlError::new(Code::Corrupt, earlier));

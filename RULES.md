@@ -979,6 +979,7 @@ as the core of its verification approach (§8).
 | D1543 | CREATE DATABASE COPY and DROP DATABASE COPY are the owner's, and INFORMATION_SCHEMA.DATABASE_COPIES shows the copies |
 | D1544 | The suites run over a store when TURBOREL_TEST_STORE says, and a fault store kills a process at each change |
 | D1545 | A point of a database is a position of its log, through which every committed transaction is seen |
+| D1546 | A version committed before its undo store's life began names no older version of it |
 | D1550 | A Hello names the database its connection is of, as a tail field and a capability of version 1 |
 | D1551 | A server serves databases beside its default, each its own, sharing nothing with another |
 | D1552 | OPEN DATABASE and CLOSE DATABASE open and close a database the default's configuration lists, run by the default's owner |
@@ -31690,6 +31691,38 @@ or before it and none after. So a copy made AS OF POSITION the position
 a distributed read named holds what its members read, and a position is
 the one name of a point both keep. A copy's descriptor keeps its branch
 position, and the copy's own log goes on past it.
+
+#### D1546. A version committed before its undo store's life began names no older version of it
+
+The undo store lives as long as one opening of its database, and each
+life gives its positions from the first again. A table's pages keep its
+rows' newest versions as the life before left them, each naming where
+its older version was in that life's store. The same position of the new
+life holds another version, or none. A walk that followed it would read
+a version of another row, or the walk's own, and might never end, as a
+dropped table's freeing did. So the store's life begins at the commit
+timestamp past every one its database's files hold, once the clock is
+moved past them as the database is opened (D25). A version committed
+before it names no version of the store. A walk of a row's versions ends
+there. A reader that needs a version before it, as no reader of this
+life does, is told the version is not in the store, with SQLCODE -916, as
+of one released too soon (D1321).
+
+Every walk back from a version takes this one check, the readers', a
+writer's validation, an index's fill, the telling of a version lost, and
+a dropped table's freeing. A rollback and the collection read only the
+positions their own transactions appended in this life, and recovery
+follows no older version. A position carries no life of its own, as the
+timestamps tell the lives apart already, at no cost to a version. A
+process that lost its database to a later opener reads only the files
+its own manifest names (D1534), and on a local disk the directory's lock
+keeps a second opener out, so no version of another opener's life
+reaches its store.
+
+A dropped table's walk of a row reads at most as many versions as the
+store has given positions. One that reads more names a version twice. The
+freeing then ends with SQLCODE -916, as damage, and the pages not yet
+freed are lost to the file.
 
 #### D1550. A Hello names the database its connection is of, as a tail field and a capability of version 1
 

@@ -206,8 +206,10 @@ fn dropped_indexes_stay_dropped() {
 /// next open refuses as damage.
 ///
 /// Regression test (R-TEST-7). Over the tests' store, the first
-/// process's table, dropped in its open transaction, walked a chain of
-/// older versions that named itself as it was let go, and never ended.
+/// process's table, dropped in its open transaction, was walked as it was
+/// let go. A row's newest version of the life before named the first
+/// position of the undo store, which this life's first version took
+/// again, so the walk never ended (RULES.md D1546).
 #[test]
 fn dropped_tables_stay_dropped() {
     let scratch = Scratch::new("reopen-drop-table");

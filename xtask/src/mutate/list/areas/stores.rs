@@ -1,11 +1,11 @@
 //! Mutations of a database's files in a store and of its copies
-//! (RULES.md R-TEST-9, D1530 to D1545), each breaking one mechanism.
+//! (RULES.md R-TEST-9, D1530 to D1546), each breaking one mechanism.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism of the store and of copies broken alone, and the tests
 /// that fail.
-pub const STORES: [Mutation; 6] = [
+pub const STORES: [Mutation; 7] = [
     Mutation {
         name: "store-manifest-taken-not-fenced",
         package: Package::Core,
@@ -65,5 +65,15 @@ pub const STORES: [Mutation; 6] = [
         replacement: "        let past = self.shared.cache.dirtied(chunk_bytes(made));\n        if !past || made > 0 {",
         integration: &["store::backend::the_cache_holds_no_more_than_its_bound"],
         unit: &[],
+    },
+    Mutation {
+        name: "undo-earlier-life-followed",
+        package: Package::Core,
+        breaks: "a version committed before the undo store's life began is followed to a position of the new life (D1546)",
+        file: "src/engine/rows/undo.rs",
+        original: "            && made < self.life.load(Ordering::Acquire)",
+        replacement: "            && false",
+        integration: &[],
+        unit: &["engine::rows::undo::tests::a_new_life_of_the_undo_store_is_never_read_for_an_earlier_one"],
     },
 ];
