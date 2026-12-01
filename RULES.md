@@ -31668,7 +31668,9 @@ built with.
 them. Its build runs for a run started by hand on any branch, and it
 publishes only for main and for a tag, as `image.yml` does (D241). So a
 branch's archives are built as a release's are and kept as the run's
-artifacts, to be read and checked, and nothing is published.
+artifacts, to be read and checked, and nothing is published. Such a run
+waits in a group of its own, so it never takes the place of main's build
+waiting to run.
 
 The notes of a release and of the nightly show each program's icon
 beside its name, from the artwork at the release's tag or the nightly's
