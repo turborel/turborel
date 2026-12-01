@@ -1,0 +1,174 @@
+//! Random queries through an index of each method, alone, in parts and
+//! spread [DESIGN] (RULES.md D1570, D1579, D1583, R-TEST-11). One table
+//! holds a column for each method, each with its index, and each query
+//! reads through one of them, a random probe of it and a random filter
+//! beyond it, so the part's members give back fewer rows than they read
+//! and the costing spreads it (RULES.md D1518). Each is run alone, in
+//! parts on two threads, and spread over two members of the loopback
+//! group (`spread.rs`), cut off, declining, failing a morsel or lost
+//! midway as each query's seed draws, and the outcomes compared. Each
+//! method's cut is so taken here, on the asking node, and on a member
+//! cutting its own copy where it is told.
+
+use std::sync::Arc;
+
+use turborel::db::{Database, Session};
+use turborel::log::MemoryLog;
+
+use super::spread::{Loopback, PARTS, explained};
+use super::{Outcome, agree, plan};
+use crate::common::{Rng, exec, rows};
+
+/// The rows of the table.
+const ROWS: u32 = 1_200;
+/// The words a text is made of.
+const WORDS: [&str; 8] = ["amber", "birch", "cedar", "delta", "ember", "fjord", "grove", "heath"];
+/// The kinds a document names.
+const KINDS: [&str; 4] = ["red", "green", "blue", "gold"];
+
+/// A sparse vector of 100 dimensions of FLOAT32 weights of `entries`.
+fn sparse(entries: &[(u32, u32)]) -> String {
+    let dims: Vec<String> = entries.iter().map(|(d, _)| d.to_string()).collect();
+    let weights: Vec<String> = entries.iter().map(|(_, w)| format!("{}.{}", 1 + w / 10, w % 10)).collect();
+    format!("TO_VECTOR('[100,[{}],[{}]]', 100, 'FLOAT32', 'SPARSE')", dims.join(","), weights.join(","))
+}
+
+/// Row `k`'s values of table D (K, G, N, X, Y, T, J, SV).
+fn row(k: u32) -> String {
+    let text: Vec<&str> = (0..3).map(|i| WORDS[usize::try_from((k * 7 + i * 3) % 8).unwrap()]).collect();
+    let kind = KINDS[usize::try_from(k % 4).unwrap()];
+    let document = format!(r#"'{{"kind":"{kind}","n":{},"tags":["t{}"]}}'"#, k % 17, k % 5);
+    let vector = sparse(&[(k % 23, k % 89), (k % 7 + 40, 5)]);
+    format!("({k}, {}, {}, {}, {}, '{}', {document}, {vector})", k % 9, (k * 31) % 101, k % 41, (k * 13) % 37, text.join(" "))
+}
+
+/// Schema I's table D of `ROWS` rows and its indexes, a B-link of (G, N),
+/// a hash of N, an R-tree of (X, Y), a full-text index of T, a json index
+/// of J and an inverted index of SV, in `db`, whose log a member reads.
+fn made(db: &Database) {
+    db.schema(
+        "CREATE SCHEMA AUTHORIZATION I CREATE TABLE D (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, N INTEGER, \
+         X DOUBLE PRECISION, Y DOUBLE PRECISION, T VARCHAR(100), J VARCHAR(200), SV VECTOR(100, 257))",
+    )
+    .unwrap();
+    let s = db.session("I");
+    exec(&s, "SET SQL.FUNCTION_CALLS = 'ON'").unwrap();
+    for first in (0..ROWS).step_by(200) {
+        let values: Vec<String> = (first..first + 200).map(row).collect();
+        exec(&s, &format!("INSERT INTO D VALUES {}", values.join(", "))).unwrap();
+    }
+    for index in [
+        "CREATE INDEX D_GN ON D (G, N)",
+        "CREATE INDEX D_N ON D (N) USING hash",
+        "CREATE INDEX D_XY ON D (X, Y) USING rtree",
+        "CREATE INDEX D_T ON D (T) USING fulltext",
+        "CREATE INDEX D_J ON D (J) USING json",
+        "CREATE VECTOR INDEX D_SV ON D (SV) ORGANIZATION INVERTED",
+    ] {
+        exec(&s, index).unwrap();
+    }
+    s.commit().unwrap();
+}
+
+/// A filter beyond any index's probe, of K, or of none.
+fn beyond(rng: &mut Rng) -> String {
+    match rng.below(3_usize) {
+        0 => format!("MOD(K, {}) = {}", 2 + rng.below(5_usize), rng.below(2_usize)),
+        1 => format!("K > {}", rng.below(600_usize)),
+        _ => "1 = 1".to_owned(),
+    }
+}
+
+/// A condition read through one of D's indexes, as its probe, of the
+/// method drawn.
+fn probe(rng: &mut Rng) -> String {
+    match rng.below(5_usize) {
+        0 => match rng.below(3_usize) {
+            0 => format!("G = {}", rng.below(9_usize)),
+            1 => format!("G = {} AND N < {}", rng.below(9_usize), rng.below(101_usize)),
+            _ => format!("G BETWEEN {} AND {}", rng.below(4_usize), 4 + rng.below(5_usize)),
+        },
+        1 => format!("N = {}", rng.below(101_usize)),
+        2 => {
+            let (x, y) = (rng.below(30_usize), rng.below(30_usize));
+            format!("X BETWEEN {x} AND {} AND Y BETWEEN {y} AND {}", x + 1 + rng.below(10_usize), y + 1 + rng.below(10_usize))
+        }
+        3 => format!("TEXT_MATCHES(T, '{}')", rng.pick(&WORDS)),
+        _ => match rng.below(2_usize) {
+            0 => format!("JSON_VALUE(J, 'lax $.kind') = '{}'", rng.pick(&KINDS)),
+            _ => format!("JSON_EXISTS(J, 'lax $ ? (@.n == {})')", rng.below(17_usize)),
+        },
+    }
+}
+
+/// A query of D read through one of its indexes: rows in order, a count
+/// by group, or the nearest rows of the inverted index by DOT, with a
+/// condition or none.
+fn query(rng: &mut Rng) -> String {
+    let (cond, other) = (probe(rng), beyond(rng));
+    match rng.below(4_usize) {
+        0 => format!("SELECT K, G, N FROM D WHERE {cond} AND {other} ORDER BY K"),
+        1 => format!("SELECT G, COUNT(*), SUM(N) FROM D WHERE {cond} AND {other} GROUP BY G"),
+        2 => format!("SELECT COUNT(*), MAX(K) FROM D WHERE {cond} AND {other}"),
+        _ => {
+            let near = sparse(&[(u32::try_from(rng.below(23_usize)).unwrap(), 10), (40 + u32::try_from(rng.below(7_usize)).unwrap(), 3)]);
+            let filter = if rng.chance(50) { format!("WHERE {other}") } else { String::new() };
+            let first = 1 + rng.below(12_usize);
+            format!("SELECT K FROM D {filter} ORDER BY VECTOR_DISTANCE(SV, {near}, 'DOT') FETCH APPROX FIRST {first} ROWS ONLY")
+        }
+    }
+}
+
+/// Sessions of user I, alone, in parts on two threads, and spread over
+/// two members.
+fn sessions(db: &Database) -> [Session; 3] {
+    let all = [db.session("I"), db.session("I"), db.session("I")];
+    for (n, s) in all.iter().enumerate() {
+        exec(s, "SET SQL.FUNCTION_CALLS = 'ON'").unwrap();
+        if n > 0 {
+            PARTS.iter().for_each(|set| exec(s, set).unwrap());
+        }
+    }
+    exec(&all[2], "SET EXECUTOR.SPREAD_MEMBERS = 2").unwrap();
+    all
+}
+
+/// Verifies: [DESIGN] RULES.md D1570, D1579, D1583; R-TEST-11. Random
+/// queries through a B-link, a hash, an R-tree, a full-text, a json and an
+/// inverted index, each with a filter beyond its probe, give the same
+/// outcome alone, in parts on two threads, and spread over two members
+/// faulted at random. Some are planned to spread and have morsels given
+/// by members. Each query is made from a seed of its own, and a failure
+/// prints it and the SQL.
+#[test]
+fn random_queries_through_each_index_answer_alike_spread() {
+    let db = Database::new();
+    db.set_log(Arc::new(MemoryLog::new())).unwrap();
+    made(&db);
+    let loopback = Loopback::set_on(&db);
+    let (seed, count) = plan();
+    let mut seeds = Rng::new(seed ^ 0x5EED_0000_1583);
+    let [alone, parts, spread] = sessions(&db);
+    let (mut planned, mut given) = (0_usize, 0_usize);
+    for _ in 0_u64..count {
+        let own = seeds.next();
+        let sql = query(&mut Rng::new(own));
+        loopback.reseeded(own);
+        let outcomes: [Outcome; 3] = [rows(&alone, &sql), rows(&parts, &sql), rows(&spread, &sql)];
+        loopback.joined();
+        assert!(outcomes[0].is_ok(), "TURBOREL_QUERY_SEED={own}: {sql}: {:?}", outcomes[0]);
+        assert!(
+            outcomes.iter().all(|o| agree(&sql, &outcomes[0], o)),
+            "TURBOREL_QUERY_SEED={own}: {sql}\nalone: {:?}\nin parts: {:?}\nspread: {:?}",
+            outcomes[0],
+            outcomes[1],
+            outcomes[2]
+        );
+        planned += usize::from(explained(&spread, &format!("EXPLAIN {sql}")).contains("spread over up to"));
+        let analyzed = explained(&spread, &format!("EXPLAIN ANALYZE {sql}"));
+        loopback.joined();
+        given += usize::from(analyzed.contains("morsels on members=") && !analyzed.contains("morsels on members=0"));
+    }
+    loopback.taken_off(&db);
+    assert!(planned > 0 && given > 0, "{planned} queries planned to spread, members gave morsels of {given}");
+}
