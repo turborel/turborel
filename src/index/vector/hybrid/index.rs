@@ -256,6 +256,9 @@ impl Index for HybridIndex {
     fn fingerprint(&self) -> Option<u64> {
         self.vector.fingerprint()
     }
+    fn structure_seq(&self) -> Option<u64> {
+        self.vector.structure_seq()
+    }
     fn trained(&self) -> Option<(u64, Vec<u8>)> {
         self.vector.trained()
     }

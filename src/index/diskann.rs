@@ -312,6 +312,10 @@ impl Engine for DiskEngine {
     fn fingerprint(&self) -> Option<u64> {
         self.ann.fingerprint().ok()
     }
+    // The sequence of its graph's last change logged or applied (D1584).
+    fn structure_seq(&self) -> Option<u64> {
+        Some(self.ann.structure_seq())
+    }
 }
 
 #[cfg(test)]

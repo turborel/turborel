@@ -223,4 +223,8 @@ impl Engine for HnswEngine {
     fn fingerprint(&self) -> Option<u64> {
         self.hnsw.fingerprint().ok()
     }
+    // The sequence of its graph's last change logged or applied (D1584).
+    fn structure_seq(&self) -> Option<u64> {
+        Some(self.hnsw.structure_seq())
+    }
 }
