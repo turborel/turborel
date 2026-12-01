@@ -19,11 +19,6 @@ impl<'a> Reader<'a> {
         Self { data, at }
     }
 
-    /// Where the next field starts.
-    pub(crate) fn position(&self) -> usize {
-        self.at
-    }
-
     /// The next `len` bytes.
     pub(crate) fn take(&mut self, len: usize) -> Result<&'a [u8]> {
         let bytes = span(self.data, self.at, len)?;
@@ -113,8 +108,6 @@ pub(crate) fn pad(out: &mut Vec<u8>, to: usize) -> Result<()> {
     Ok(())
 }
 
-/// Bytes of a 16-bit field.
-pub(crate) const U16: usize = size_of::<u16>();
 /// Bytes of a 32-bit field.
 pub(crate) const U32: usize = size_of::<u32>();
 

@@ -143,10 +143,8 @@ fn a_program_must_hold_its_group_and_every_image() {
     let group = icon.group().unwrap();
     let images = only(&[Kind { id: RT_ICON, resources: vec![(1, &icon.images[0].data)] }]);
     assert!(program_icon(&images).unwrap_err().message().contains("numbered 14"));
-    let partial = only(&[
-        Kind { id: RT_ICON, resources: vec![(1, &icon.images[0].data)] },
-        Kind { id: RT_GROUP_ICON, resources: vec![(1, &group)] },
-    ]);
+    let partial =
+        only(&[Kind { id: RT_ICON, resources: vec![(1, &icon.images[0].data)] }, Kind { id: RT_GROUP_ICON, resources: vec![(1, &group)] }]);
     assert!(program_icon(&partial).unwrap_err().message().contains("numbered 2"));
     let empty = only(&[Kind { id: RT_ICON, resources: vec![] }, Kind { id: RT_GROUP_ICON, resources: vec![] }]);
     assert!(program_icon(&empty).unwrap_err().message().contains("is empty"));

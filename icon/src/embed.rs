@@ -137,7 +137,11 @@ mod tests {
         let path = Path::new("out").join("turboreld-icon.obj");
         assert_eq!(
             plan.lines,
-            ["cargo:rerun-if-changed=build.rs", "cargo:rerun-if-changed=turboreld.ico", &format!("cargo:rustc-link-arg-bins={}", path.display())]
+            [
+                "cargo:rerun-if-changed=build.rs",
+                "cargo:rerun-if-changed=turboreld.ico",
+                &format!("cargo:rustc-link-arg-bins={}", path.display())
+            ]
         );
         let (written, object) = plan.object.unwrap();
         assert_eq!(written, path);

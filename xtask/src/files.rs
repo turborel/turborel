@@ -156,7 +156,14 @@ mod tests {
     #[test]
     fn examples_and_build_scripts_are_sources() {
         let root = std::env::temp_dir().join(format!("xtask-files-{}", std::process::id()));
-        let made = ["server/examples/oltp/main.rs", "simd/examples/kernels.rs", "jemalloc/build.rs", "jemalloc/vendor/x.c", "cli/build.rs", "turboreld/build.rs"];
+        let made = [
+            "server/examples/oltp/main.rs",
+            "simd/examples/kernels.rs",
+            "jemalloc/build.rs",
+            "jemalloc/vendor/x.c",
+            "cli/build.rs",
+            "turboreld/build.rs",
+        ];
         for file in made {
             let path = root.join(file);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -164,7 +171,8 @@ mod tests {
         }
         let found = rust_files(&root).unwrap();
         fs::remove_dir_all(&root).unwrap();
-        let sources = ["cli/build.rs", "jemalloc/build.rs", "server/examples/oltp/main.rs", "simd/examples/kernels.rs", "turboreld/build.rs"];
+        let sources =
+            ["cli/build.rs", "jemalloc/build.rs", "server/examples/oltp/main.rs", "simd/examples/kernels.rs", "turboreld/build.rs"];
         assert_eq!(found, sources);
     }
 }
