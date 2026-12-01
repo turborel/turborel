@@ -122,13 +122,7 @@ pub(crate) fn compared_with(case: &Case<'_>, extra: &Extra<'_>) -> Group {
         for node in &group.nodes {
             assert!(eventually(|| node.db.index_stamp(index).is_ok()), "{}: every member holds {index}", case.name);
             let same = eventually(|| node.db.index_stamp(index).ok() == Some(at_primary));
-            assert!(
-                same || extra.may_differ,
-                "{}: the members' graphs are alike: {:?} {at_primary:?}",
-                case.name,
-                node.db.index_stamp(index)
-            );
-            alike &= same;
+            assert!(same, "{}: the members' graphs are alike: {:?} {at_primary:?}", case.name, node.db.index_stamp(index));
         }
     }
     let primary = group.primary();
@@ -144,11 +138,7 @@ pub(crate) fn compared_with(case: &Case<'_>, extra: &Extra<'_>) -> Group {
             assert!(!expected.is_empty(), "{}: {sql} finds rows", case.name);
             let plan = shown(&spread_out, &format!("EXPLAIN {sql}")).unwrap();
             assert!(plan.contains(case.cut) && plan.contains("spread over up to 2 members"), "{}: {sql}:\n{plan}", case.name);
-            if alike {
-                assert!(eventually(|| spread(&spread_out, sql)), "{} node {at} spreads {sql}:\n{}", case.name, analyzed(&spread_out, sql));
-            } else {
-                assert!(!spread(&spread_out, sql), "{} node {at}: no member of another graph gives a part of {sql}", case.name);
-            }
+            assert!(eventually(|| spread(&spread_out, sql)), "{} node {at} spreads {sql}:\n{}", case.name, analyzed(&spread_out, sql));
             assert_eq!(ordered(&spread_out, sql), expected, "{} node {at}: {sql}", case.name);
             drop((alone.rollback(), spread_out.rollback()));
         }

@@ -7,16 +7,13 @@
 /// its whole list to re-rank, alone, with a condition on another column
 /// and within a radius, gives the same rows and distances read on one node
 /// and spread over two members, on the primary and on a backup, the
-/// members giving parts only while their graphs are stamped as the
-/// primary's, and EXPLAIN shows its search cut by rows after the whole
-/// walk. A copy may link its DiskANN graph on its own, so the members'
-/// graphs may differ, and members whose fingerprints differ decline their
-/// parts, the reads giving the same rows.
+/// members' graphs stamped alike, and EXPLAIN shows its search cut by rows
+/// after the whole walk. Members whose fingerprints differ decline their
+/// parts, and the reads give the same rows.
 #[test]
 fn a_diskann_index_spreads_its_nearest_reads_cut_by_rows_after_the_whole_walk() {
     super::walked::checked(
         "spread-diskann",
         "CREATE INDEX TV ON T (V) USING diskann WITH (DISKANN.METRIC = EUCLIDEAN, DISKANN.SEARCH_LIST = 40)",
-        true,
     );
 }
