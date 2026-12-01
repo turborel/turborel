@@ -295,7 +295,10 @@ impl Database {
     /// a file is not of its kind or malformed; -915 if one cannot be read or
     /// written; the errors of recovery.
     pub fn open_files(&self, fs: &Arc<dyn FileSystem>, dir: &Path, options: &OpenOptions) -> Result<Opened> {
-        self.open_files_to(fs, dir, options, Mode::Serve)
+        // A copy on a store is recovered at its first opening (RULES.md D1539).
+        let opened = self.open_copy(fs, dir, options)?.map_or_else(|| self.open_files_to(fs, dir, options, Mode::Serve), Ok)?;
+        self.first_kept()?;
+        Ok(opened)
     }
 
     /// `open_files`, to serve or to follow as `mode` says. How it opened is
@@ -403,8 +406,8 @@ impl Database {
     ) -> Result<(Image, Opened)> {
         Ok(if let Some(image) = image {
             let clean = image.clean && image.through == log.end() && cut == 0;
-            self.attach_pager(place, Pagers::Open)?;
-            let report = self.reopen(&image, log, mode)?;
+            let undo = self.attach_pager(place, Pagers::Open)?;
+            let report = self.reopen(&image, log, (mode, &*undo))?;
             if clean { (image, Opened::Reopened) } else { (image, Opened::Recovered(RecoveryReport { cut, ..report.unwrap_or_default() })) }
         } else {
             // Made, but stopped before its first image, so made again. To
@@ -516,7 +519,7 @@ impl Database {
     /// pool, and registers the column and row stores and the index methods
     /// on it. Tables and indexes share one shadowed file, so one commit
     /// holds both. A file made replaces any there.
-    fn attach_pager(&self, place: &Place<'_>, how: Pagers) -> Result<()> {
+    fn attach_pager(&self, place: &Place<'_>, how: Pagers) -> Result<Arc<UndoStore>> {
         let (fs, path, hash) = (&*place.shadows, place.path(DATA), Arc::clone(&place.layout.formats.hash));
         let pager = match how {
             Pagers::Create => {
@@ -540,6 +543,7 @@ impl Database {
         // (RULES.md D746).
         let undo = UndoStore::batched(undo_log(place)?, place.options.undo_batch).in_budget(&st.memory)?;
         let files = TableFiles::over(Arc::clone(&pool), file, undo).shadowed(Arc::clone(&place.shadows)).segmented(segment_place(place)?);
+        let kept = Arc::clone(files.undo());
         // The column store's tables in the row store's files, which its checkpoints keep (RULES.md D31).
         self.register_engine(Box::new(RowStore::columns(files.clone(), TableOptions::default())))?;
         self.register_engine(Box::new(RowStore::new(files, TableOptions::default())))?;
@@ -554,6 +558,7 @@ impl Database {
         self.register_index_method(Box::new(ReachabilityMethod::new(Arc::clone(&pool), file)))?;
         self.register_vector_methods(&pool, file)?;
         let rankings = self.snapshot()?.rankings.closure();
-        self.register_index_method(Box::new(FullTextMethod::new(pool, file).with_rankings(rankings)))
+        self.register_index_method(Box::new(FullTextMethod::new(pool, file).with_rankings(rankings)))?;
+        Ok(kept)
     }
 }

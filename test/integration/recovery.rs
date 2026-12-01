@@ -9,7 +9,6 @@ use std::sync::{Arc, Mutex};
 use turborel::catalog::TableDesc;
 use turborel::db::{Database, OpenOptions, Opened, Standby};
 use turborel::disk::block::{BlockFile, BlockOptions};
-use turborel::disk::io::OsFileSystem;
 use turborel::error::{Code, Result};
 use turborel::log::{FileLogOptions, Log, MemoryLog};
 use turborel::storage::{Row, RowId, Rows, StorageEngine, TableStorage};
@@ -18,6 +17,7 @@ use turborel::txn::{Persistence, TxCapabilities, TxId};
 use turborel::value::{Decimal, Value};
 
 use crate::common::{Counted, MemoryTable, Scratch, after_crash, rows, sorted};
+use crate::database::{files_at, read_file, write_file};
 use crate::logs::{self, BuiltIn};
 
 /// Verifies: [X3.135-1986 §4.16, §8.2 GR3, §8.9]; [DESIGN] RULES.md D25
@@ -254,25 +254,28 @@ fn a_damaged_log_is_refused_and_a_torn_one_reported() {
         s.commit().unwrap();
     }
     let segment = dir.join("log").join("segment-0000000000.log");
-    let bytes = std::fs::read(&segment).unwrap();
+    // Read and damaged as a process after a crash reaches them, in the
+    // tests' store when there is one (RULES.md D1544).
+    let bytes = read_file(&dir, &segment);
     let mut damaged = bytes.clone();
     damaged[usize::try_from(turborel::disk::block::HEADER_LEN).unwrap() + 9] ^= 0x55;
-    std::fs::write(&segment, &damaged).unwrap();
+    write_file(&dir, &segment, &damaged);
     let refused = Database::new().open_files(&after_crash(), &dir, &OpenOptions::default()).unwrap_err();
     assert_eq!(refused.code, Code::Corrupt);
     assert!(refused.msg.contains("is damaged at offset"), "{refused}");
-    assert_eq!(std::fs::read(&segment).unwrap(), damaged, "unchanged");
+    assert_eq!(read_file(&dir, &segment), damaged, "unchanged");
     // A record's first 10 bytes written over the zeros filled ahead of the
     // records, the crash before the rest.
-    std::fs::write(&segment, &bytes).unwrap();
+    write_file(&dir, &segment, &bytes);
     let filled = BlockOptions { ahead: 1, ..BlockOptions::default() };
-    let (blocks, _) = BlockFile::open(&OsFileSystem, &segment, &turborel::hash::builtin(), &[], filled).unwrap();
+    let (fs, held) = files_at(&dir);
+    let (blocks, _) = BlockFile::open(&*fs, &segment, &turborel::hash::builtin(), &[], filled).unwrap();
     let records_end = usize::try_from(blocks.end().0).unwrap();
-    drop(blocks);
+    drop((blocks, held));
     let mut torn = bytes.clone();
     torn[records_end..records_end + 4].copy_from_slice(&200_u32.to_le_bytes());
     torn[records_end + 4..records_end + 10].copy_from_slice(&[0xAB; 6]);
-    std::fs::write(&segment, &torn).unwrap();
+    write_file(&dir, &segment, &torn);
     let kept = crate::common::Kept::default();
     let db = Database::new();
     db.set_diagnostics(Box::new(kept.clone())).unwrap();

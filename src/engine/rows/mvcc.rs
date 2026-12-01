@@ -412,8 +412,9 @@ impl RowTable {
         if reader.sees(self.maker(&version)) {
             return Ok((!version.deleted).then_some(Seen::Borrowed(version.record)));
         }
-        let Some(at) = version.older else { return Ok(None) };
-        let older = self.undo.read(at).map_err(|e| self.lost(e, newest, gone::Walker::Reading(reader)))?;
+        let Some(older) = self.undo.older(&version).map_err(|e| self.lost(e, newest, gone::Walker::Reading(reader)))? else {
+            return Ok(None);
+        };
         Ok(self.visible_from(older, reader)?.map(Seen::Held))
     }
 
@@ -429,10 +430,10 @@ impl RowTable {
                     let record = version.record.len();
                     return Ok((!version.deleted).then(|| bytes.last(record)));
                 }
-                version.older
+                self.undo.older(&version)
             };
-            let Some(at) = older else { return Ok(None) };
-            bytes = self.undo.read(at).map_err(|e| self.lost(e, &bytes, gone::Walker::Reading(reader)))?;
+            let Some(older) = older.map_err(|e| self.lost(e, &bytes, gone::Walker::Reading(reader)))? else { return Ok(None) };
+            bytes = older;
         }
     }
 }
@@ -544,8 +545,8 @@ impl RowTable {
             return Ok(Newest { row: decoded(version.record, version.deleted)?, pending: None, writer: None, stamp });
         };
         let pending = decoded(version.record, version.deleted)?;
-        let older = version.older.map(|at| self.undo.read(at).map_err(|e| self.lost(e, &newest, gone::Walker::Reading(Reader::Latest))));
-        let committed = older.transpose()?.map(|older| self.visible_from(older, Reader::Latest)).transpose()?.flatten();
+        let older = self.undo.older(&version).map_err(|e| self.lost(e, &newest, gone::Walker::Reading(Reader::Latest)))?;
+        let committed = older.map(|older| self.visible_from(older, Reader::Latest)).transpose()?.flatten();
         let row = committed.map(|record| self.decode(id, &record, None)).transpose()?;
         Ok(Newest { row, pending: Some(pending), writer: Some(by), stamp: 0 })
     }
@@ -574,7 +575,7 @@ impl RowTable {
         let mut found = Vec::new();
         let mut bytes = Held::from(newest);
         loop {
-            let (older, readable_before) = {
+            let older = {
                 let version = Version::parse(&bytes)?;
                 let maker = self.maker(&version);
                 if let (Maker::Committed(at), false) = (maker, version.deleted)
@@ -588,10 +589,10 @@ impl RowTable {
                     Maker::Committed(at) => at > horizon,
                     Maker::Open(_) => true,
                 };
-                (version.older, still)
+                if still { self.undo.older(&version) } else { Ok(None) }
             };
-            match older.filter(|_| readable_before) {
-                Some(at) => bytes = self.undo.read(at).map_err(|e| self.lost(e, &bytes, gone::Walker::Filling(horizon, as_of)))?,
+            match older.map_err(|e| self.lost(e, &bytes, gone::Walker::Filling(horizon, as_of)))? {
+                Some(older) => bytes = older,
                 None => return Ok(found),
             }
         }

@@ -216,7 +216,9 @@ impl Database {
         // [DESIGN] RULES.md D1482. Its free pages are taken from what it holds.
         st.files.hold_data(files.data.clone());
         drop(st);
-        *lock(&self.0.files)? = Some(Arc::new(files));
+        let files = Arc::new(files);
+        self.backups().attached(&files);
+        *lock(&self.0.files)? = Some(files);
         // Written in the formats its settings say, restored or given.
         self.tell_formats()
     }

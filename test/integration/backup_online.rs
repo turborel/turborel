@@ -13,8 +13,8 @@ use turborel::db::backup::BackupOptions;
 use turborel::db::{Database, OpenOptions};
 use turborel::error::{Code, Result, SqlError};
 
-use crate::backups::{base, contents, dir_target, open, options, restored};
-use crate::common::{Scratch, after_crash, exec, rows};
+use crate::backups::{base, contents, dir_target, open, open_on, options, restored};
+use crate::common::{Scratch, after_crash, exec, files, rows};
 
 /// A directory target that, at its `at`th write, tells `reached` and waits
 /// for `go`. True goes on, and false fails the write.
@@ -137,7 +137,7 @@ fn a_backup_taken_as_writers_commit_holds_a_prefix() {
 fn a_crash_during_a_backup_leaves_no_backup() {
     let scratch = Scratch::new("backup-crash");
     let clock = Arc::new(FixedClock::at(1_000));
-    let db = Arc::new(open(&scratch.path("db"), &clock));
+    let db = Arc::new(open_on(&files(), &scratch.path("db"), &clock));
     base(&db, 2_000);
     let (paused, go) = pausing(&db, &scratch.path("target"), 3);
     let taking = {
@@ -145,10 +145,17 @@ fn a_crash_during_a_backup_leaves_no_backup() {
         std::thread::spawn(move || db.backup(&BackupOptions { location: "pausing:t".into(), ..BackupOptions::default() }))
     };
     paused.recv().unwrap();
-    copy_dir(&scratch.path("db"), &scratch.path("crashed"));
+    // On a disk the crash is the files copied as they are. A store keeps
+    // what was synced alone, and a process opening it after takes the
+    // database from the first (RULES.md D1534), so the crash is that.
+    let stored = crate::database::test_store().is_some();
+    let crashed = if stored { scratch.path("db") } else { scratch.path("crashed") };
+    if !stored {
+        copy_dir(&scratch.path("db"), &crashed);
+    }
     let after = Database::new();
     after.set_clock(Arc::clone(&clock) as Arc<dyn turborel::clock::Clock>).unwrap();
-    after.open_files(&after_crash(), &scratch.path("crashed"), &OpenOptions::default()).unwrap();
+    after.open_files(&after_crash(), &crashed, &OpenOptions::default()).unwrap();
     after.create_user("OWNER", b"x").unwrap();
     after.set_owner("OWNER").unwrap();
     let shown = "SELECT TRIM(STATE), STOP_POSITION, ENDED FROM INFORMATION_SCHEMA.BACKUPS";
@@ -160,7 +167,9 @@ fn a_crash_during_a_backup_leaves_no_backup() {
     assert_eq!(taking.join().unwrap().unwrap_err().code, Code::Io);
     assert_eq!(DirectoryTarget::new("t", &scratch.path("target")).unwrap().list("").unwrap(), Vec::<String>::new(), "removed");
     let states: Vec<String> = db.backup_history().unwrap().iter().map(|e| format!("{e:?}")).collect();
-    assert!(states.last().unwrap().contains("Failed"), "{states:?}");
+    // Over a store the first process lost the database to the second, so
+    // it records the failure nowhere.
+    assert!(stored || states.last().unwrap().contains("Failed"), "{states:?}");
     let back = restored(&options(&scratch.path("back"), &target), &clock);
     assert_eq!(contents(&back).len(), 2_000);
 }

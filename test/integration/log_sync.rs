@@ -54,8 +54,14 @@ fn last(log: &Watched) -> Lsn {
     Lsn(log.end().0 - 1_u64)
 }
 
-/// The newest segment of the log of the database in `dir`.
+/// The newest segment of the log of the database in `dir`, which a test
+/// cuts to its last sync (`Faults::cut_to_synced`). Over the tests' store
+/// a failure keeps no write a sync did not make durable and nothing is cut,
+/// so the log's directory stands for it there.
 pub(crate) fn last_segment(dir: &std::path::Path) -> std::path::PathBuf {
+    if crate::database::test_store().is_some() {
+        return dir.join("log");
+    }
     let mut segments: Vec<std::path::PathBuf> = std::fs::read_dir(dir.join("log")).unwrap().map(|e| e.unwrap().path()).collect();
     segments.sort();
     segments.pop().unwrap()

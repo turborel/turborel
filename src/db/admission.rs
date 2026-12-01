@@ -8,7 +8,8 @@
 //! commit of a transaction that logged a change before the switch was
 //! turned on. The operator's statements of the database itself still run,
 //! SET DATABASE, so the switch is turned off again, ALTER DATABASE, BACKUP
-//! DATABASE, CREATE RESTORE POINT, RESCAN BACKUP TARGET and an index's
+//! DATABASE, CREATE RESTORE POINT, RESCAN BACKUP TARGET, CREATE and DROP
+//! DATABASE COPY, whose copy is a database of its own, and an index's
 //! merge of its delta, load and unload. So do reads, a
 //! session's own settings, a temporary table's rows, and every checkpoint,
 //! collection of garbage, maintenance pass, sync and archiving of the log,
@@ -121,7 +122,9 @@ impl Change {
             | UserStatement::Primary { .. }
             | UserStatement::Backup { .. }
             | UserStatement::RestorePoint { .. }
-            | UserStatement::Rescan { .. } => Change::Operates,
+            | UserStatement::Rescan { .. }
+            | UserStatement::CreateCopy { .. }
+            | UserStatement::DropCopy { .. } => Change::Operates,
         }
     }
 }

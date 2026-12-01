@@ -121,7 +121,7 @@ impl TableFiles {
     }
 
     /// The undo store.
-    pub fn undo(&self) -> &UndoStore {
+    pub fn undo(&self) -> &Arc<UndoStore> {
         &self.undo
     }
 

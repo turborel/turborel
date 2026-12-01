@@ -373,17 +373,35 @@ stays the core's. A following database applies records by the same
 replay, and when promoted it aborts every transaction its log left open
 (D57). Chapter 12 covers the rest.
 
+## 8.13 Copies as of a point
+
+On a store (9.9) each checkpoint is kept as an immutable object naming
+the files as it left them (D1537), and STORAGE.RETAIN_SECONDS keeps the
+log after the oldest one kept (D1542). A read as of a log position is
+then a kept checkpoint and the log after it, the recovery a crash there
+would run (D1538). A copy is made so (D1539). It takes the newest kept
+checkpoint at or before the point, writes the parent's records from that
+checkpoint's start to the point as one object, pins the checkpoint, and
+puts its descriptor and then its first manifest, which names the
+parent's objects without copying them. Its first opening recovers it
+through a seeded log of those records, as a restore does (8.11), begins
+a timeline past the parent's (D165), checkpoints and marks itself
+settled. A copy then writes objects of its own space alone, so it never
+changes its parent and the parent's later changes never show through
+(D1540). The point is a log position, which a distributed read names
+too (D1545).
+
 ## See also
 
 - Decisions D25, D30, D31, D38, D48, D57, D62, D160, D163, D164, D165,
   D441, D470, D475, D530, D533, D590, D740, D921, D1137, D1146,
-  D1147, D1235, D1250 and D1258 in RULES.md.
+  D1147, D1235, D1250, D1258 and D1537 to D1545 in RULES.md.
 - The contracts `Log`, `LogStorage`, `TableStorage` and `Standby`.
 - The modules `src/log`, `src/txn`, `src/db/checkpoint`,
   `src/db/recovery`, `src/db/standby`, `src/db/backup`, `src/backup`,
   `src/disk`, `src/engine/rows` and `replication/`.
-- Databases, Replication, and Backups and Recovery in the Operator's
-  Guide, for recovery, checkpoints, replicas and backups as an operator
+- Databases, Replication, Backups and Recovery, and Stores and Copies
+  in the Operator's Guide, for recovery, checkpoints, replicas and backups as an operator
   sees them.
 - Chapter 2 for the rules of one commit point and one replay, 7.2 to 7.4
   for versions and the durable timestamp, 9.2 and 9.5 for the shadowed

@@ -44,7 +44,7 @@ fn read(pager: &Pager, id: u64) -> turborel::error::Result<Vec<u8>> {
 #[test]
 fn a_failed_page_write_changes_nothing() {
     let scratch = Scratch::new("failures-page-write");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let pager = pager(&*fs, &scratch.path("p"));
     pager.allocate(1);
     pager.write(PageId(0), b"before").unwrap();
@@ -70,7 +70,7 @@ fn a_failed_page_write_changes_nothing() {
 fn a_failed_pager_sync_keeps_the_previous_record() {
     let scratch = Scratch::new("failures-page-sync");
     let path = scratch.path("p");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let pager = pager(&*fs, &path);
     pager.allocate(10);
     pager.write(PageId(9), b"last").unwrap();
@@ -101,7 +101,7 @@ fn a_failed_pager_sync_keeps_the_previous_record() {
 #[test]
 fn the_pagers_own_pages_cannot_be_freed() {
     let scratch = Scratch::new("failures-page-own");
-    let (fs, _) = FaultyFs::with_faults();
+    let (fs, _) = FaultyFs::local();
     let pager = pager(&*fs, &scratch.path("p"));
     pager.allocate(10);
     pager.write(PageId(9), b"last").unwrap();
@@ -119,7 +119,7 @@ fn the_pagers_own_pages_cannot_be_freed() {
 #[test]
 fn a_failed_free_keeps_the_pages() {
     let scratch = Scratch::new("failures-page-free");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let pager = pager(&*fs, &scratch.path("p"));
     pager.allocate(2);
     pager.write(PageId(1), b"kept").unwrap();
@@ -141,7 +141,7 @@ fn a_failed_free_keeps_the_pages() {
 fn a_failed_cut_keeps_the_new_record() {
     let scratch = Scratch::new("failures-page-cut");
     let path = scratch.path("p");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let pager = pager(&*fs, &path);
     pager.allocate(10);
     pager.write(PageId(6), b"last kept").unwrap();
@@ -171,7 +171,7 @@ fn a_failed_cut_keeps_the_new_record() {
 #[test]
 fn a_file_half_made_is_removed() {
     let scratch = Scratch::new("failures-half-made-files");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let path = scratch.path("f");
     let make: [&dyn Fn() -> turborel::error::Result<()>; 3] = [
         &|| Pager::create(&*fs, &path, crc32c(), Pipeline::none(), PAGE).map(drop),
@@ -198,7 +198,7 @@ fn a_file_half_made_is_removed() {
 #[test]
 fn a_log_never_synced_syncs_nothing() {
     let scratch = Scratch::new("failures-unsynced-log");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     faults.inject(Rule::fail(Op::Sync));
     faults.inject(Rule::fail(Op::SyncDir));
     let unsynced = FileLogOptions { durability: Durability::None, ..small_segments() };
@@ -217,7 +217,7 @@ fn a_log_never_synced_syncs_nothing() {
 fn block_file_faults_are_reported() {
     let scratch = Scratch::new("failures-blocks");
     let path = scratch.path("b");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let blocks = BlockFile::create(&*fs, &path, crc32c(), Pipeline::none(), BlockOptions::default()).unwrap();
     let id = blocks.append(b"block").unwrap();
     faults.inject(Rule::fail(Op::Sync).times(1));
@@ -246,7 +246,7 @@ fn block_file_faults_are_reported() {
 fn a_log_survives_failed_rotations_and_syncs() {
     let scratch = Scratch::new("failures-log");
     let dir = scratch.path("log");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let log = FileLog::create(Arc::clone(&fs), &dir, crc32c(), small_segments()).unwrap();
     faults.inject(Rule::fail(Op::Open).on("segment-0000000001"));
     let positions: Vec<Lsn> = (0..20).map(|n| log.append(&[u8::try_from(n).unwrap(); 400]).unwrap()).collect();
@@ -281,7 +281,7 @@ fn a_log_survives_failed_rotations_and_syncs() {
 #[test]
 fn a_failed_seal_fails_every_later_sync() {
     let scratch = Scratch::new("failures-log-seal");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let kept = Kept::default();
     let log = FileLog::create(Arc::clone(&fs), &scratch.path("log"), crc32c(), small_segments()).unwrap().telling(Arc::new(kept.clone()));
     faults.inject(Rule::fail(Op::Sync).on("segment-0000000000").times(1));
@@ -354,7 +354,7 @@ fn a_failed_seal_stops_the_database() {
 fn a_half_made_segment_is_made_again_and_told() {
     let scratch = Scratch::new("failures-half-made");
     let dir = scratch.path("log");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let kept = Kept::default();
     let log = FileLog::create(Arc::clone(&fs), &dir, crc32c(), small_segments()).unwrap().telling(Arc::new(kept.clone()));
     faults.inject(Rule::fail(Op::Write).on("segment-0000000001").times(3));
@@ -386,7 +386,7 @@ fn a_half_made_segment_is_made_again_and_told() {
 fn a_failed_truncation_keeps_the_segment() {
     let scratch = Scratch::new("failures-log-truncate");
     let dir = scratch.path("log");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let log = FileLog::create(Arc::clone(&fs), &dir, crc32c(), small_segments()).unwrap();
     let positions: Vec<Lsn> = (0..30).map(|n| log.append(&[u8::try_from(n).unwrap(); 400]).unwrap()).collect();
     log.sync(positions[29]).unwrap();
@@ -442,7 +442,7 @@ fn flip(path: &Path, at: usize) {
 #[test]
 fn opening_a_torn_log_reports_each_failure() {
     let scratch = Scratch::new("failures-log-torn");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let frame = 412_usize;
     let torn = scratch.path("torn");
     let files = three_segments(&torn);
@@ -494,7 +494,7 @@ fn opening_a_torn_log_reports_each_failure() {
 #[test]
 fn buffer_pool_faults_leave_it_usable() {
     let scratch = Scratch::new("failures-buffer");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let pager = Arc::new(pager(&*fs, &scratch.path("p")));
     let pool = BufferPool::new(2, Box::new(Clock::new(2))).unwrap();
     let file = pool.add_pager(Arc::clone(&pager));
