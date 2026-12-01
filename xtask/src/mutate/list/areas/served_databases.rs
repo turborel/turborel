@@ -1,15 +1,17 @@
 //! The mutations of several databases served by one server (RULES.md
-//! R-TEST-9, D1550 to D1552). They take away the database a Hello names,
+//! R-TEST-9, D1550 to D1552, D1615). They take away the database a Hello names,
 //! each database's own budget, credentials, log lines and connections
 //! shown, the following of SERVER.DATABASES, the ending of a closed
 //! database's connections and the wait for them, the failing of one whose
-//! node stopped, and the owner's check of OPEN and CLOSE DATABASE.
+//! node stopped, and the owner's check of OPEN and CLOSE DATABASE. One
+//! begins a replica's work as it opens, before the server serves it
+//! (D1615).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism of the databases a server serves broken alone, and the
 /// tests that fail.
-pub const SERVED_DATABASES: [Mutation; 10] = [
+pub const SERVED_DATABASES: [Mutation; 11] = [
     Mutation {
         name: "hello-database-ignored",
         package: Package::Server,
@@ -112,5 +114,15 @@ pub const SERVED_DATABASES: [Mutation; 10] = [
         replacement: "",
         integration: &["databases::a_database_whose_node_stops_fails_alone"],
         unit: &[],
+    },
+    Mutation {
+        name: "replica-work-begun-as-opened",
+        package: Package::Turboreld,
+        breaks: "a replica's owner and file settings begin as it opens, taking the definitions' turn before the server serves it",
+        file: "turboreld/src/served.rs",
+        original: "insert(name.to_owned(), late);",
+        replacement: "insert(name.to_owned(), late);\n                self.served(name, &db);",
+        integration: &[],
+        unit: &["served::tests::a_replica_served_begins_its_work_once_the_server_serves_it"],
     },
 ];
