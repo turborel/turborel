@@ -45,7 +45,6 @@ use crate::fulltext::{Language, stem};
 use crate::index::Key;
 use crate::spill::{ListItem, ListSpace, SpillList};
 use crate::storage::RowId;
-use crate::sync::read;
 use crate::value::Value;
 
 /// A change to a count: one more, or one less.
@@ -407,7 +406,7 @@ impl FullTextIndex {
     /// is poisoned.
     pub(super) fn take_back(&self, key: &Key, row: RowId) -> Result<()> {
         // A fill beside writers ends first (RULES.md D1568).
-        let _building = read(&self.building)?;
+        let _building = crate::sync::read(&self.building)?;
         let value = single(key)?;
         let Some(hash) = hash_of(value, &self.reading)? else { return Ok(()) };
         let doc = Doc { row, hash };
