@@ -48,6 +48,9 @@ from four contracts, each with contract tests every implementation runs.
   does no I/O, reads no clock and starts no thread. It is given inputs,
   such as a record appended, a frame arrived, a tick or a write made
   durable, and it answers outputs for its driver to carry out in order.
+  A driver may also ask it, as a primary, how far each member has
+  acknowledged the log, and measures each member's lag from that at its
+  ticks. A consensus that does not say shows no lag.
 - `Journal` keeps what the consensus has it persist, the records of its
   log and the protocol's own state. A crash keeps a prefix of its
   writes, and its state is durable before the next output is carried out.
@@ -420,8 +423,10 @@ parts' links and lets the parts it serves roll back before its database
 closes (D1515). Whatever a member does, declining, failing, cut off or
 stopped, its morsels not given back whole are read here, so the
 statement's rows and errors are those it gives alone (D1519). The planner
-spreads a part only where the rows it reads outweigh those sent back,
-and only as far as EXECUTOR.SPREAD_MEMBERS asks (D1517, D1518), and
+spreads a part only where the rows it reads, zones passed by left out,
+outweigh those sent back and each morsel's round trips, where its
+threads here read more than a part costs to open, and only as far as
+EXECUTOR.SPREAD_MEMBERS asks (D1517, D1518), and
 EXPLAIN shows where its morsels ran (D1513).
 
 ## See also

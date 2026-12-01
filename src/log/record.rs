@@ -48,7 +48,9 @@
 //! restore point (25): name | wall time i128
 //! insert rows (26): as `record/batch.rs` says
 //! group loaded (27): as `record/groups.rs` says
-//! trained (28): index | the state its method trained, bytes
+//! user limits (28): authorization identifier | each of its CONNECTION,
+//!              STATEMENT and WORKER LIMIT: set u8 | limit u32
+//! trained (29): index | the state its method trained, bytes
 //! table:   authorization identifier | identifier
 //! options: count u32, each: name | value
 //! zone:    time zone displacement in minutes, i128
@@ -101,7 +103,7 @@ use lobs::{lob_change, put_lob_change};
 use kinds::{
     ABORT, ALTER_INDEX, ALTER_TABLE, CHECKPOINT, COMMIT, CREATE_INDEX, DEFINED, DELETE, DROP, DROP_INDEX, GROUP_LOADED, INSERT,
     INSERT_ROWS, LOB_PUT, LOB_STALE, OWNER, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA, SEQUENCE, SETTING, SPATIAL, STALE,
-    STATEMENT_UNDONE, TRAINED, UPDATE, USER,
+    STATEMENT_UNDONE, TRAINED, UPDATE, USER, USER_LIMITS,
 };
 pub use kinds::{KINDS, REPLICATED};
 
@@ -396,6 +398,14 @@ pub enum Change {
         /// Whether it may.
         allowed: bool,
     },
+    /// \[EXTENSION\] A user's limits set (`db/users/limits.rs`, RULES.md
+    /// D1485). Made outside any transaction.
+    UserLimits {
+        /// The user's authorization identifier.
+        name: String,
+        /// Its limits, all of them.
+        limits: crate::db::UserLimits,
+    },
     /// \[EXTENSION\] The group of replicas keeping the database
     /// reconfigured to `members`, as ALTER DATABASE REPLICATION MEMBERS
     /// names them (RULES.md D57). It is the last record of its epoch,
@@ -484,6 +494,7 @@ impl Record {
             }
             Change::User { name, verifier } => put_user(out, name, verifier.as_deref()),
             Change::RoleCreator { name, allowed } => put_creator(out, name, *allowed),
+            Change::UserLimits { name, limits } => crate::db::put_limits(out, name, limits),
             Change::Spatial(change) => crate::catalog::codec::put_spatial_change(out, change),
             Change::Trained { index, state } => definitions::put_trained(out, index, state),
         }
@@ -536,6 +547,7 @@ impl Record {
             USER => user(&mut r)?,
             OWNER => Change::Owner { name: r.str()? },
             ROLE_CREATOR => Change::RoleCreator { name: r.str()?, allowed: r.u8()? != 0 },
+            USER_LIMITS => Change::UserLimits { name: r.str()?, limits: crate::db::user_limits(&mut r)? },
             RECONFIGURATION => Change::Reconfiguration { members: r.str()? },
             SPATIAL => Change::Spatial(crate::catalog::codec::spatial_change(&mut r)?),
             TRAINED => Change::Trained { index: r.str()?, state: r.bytes()?.to_vec() },

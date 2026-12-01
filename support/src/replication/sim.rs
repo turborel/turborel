@@ -474,10 +474,24 @@ fn append(runner: &mut Runner<Models>, rng: &mut Rng) -> std::result::Result<(),
     }
 }
 
+/// The lags the primary at `primary` shows, if it knows them (RULES.md
+/// D1489). They are of its group's other members alone.
+fn lags_known(runner: &Runner<Models>, primary: usize) -> std::result::Result<(), Violation> {
+    let lags = runner.driver(primary).and_then(|d| d.lags()).unwrap_or_default();
+    let mut world = runner.world();
+    let me = world.id(primary);
+    let members: Vec<_> = (0..world.replicas()).filter(|&i| world.joined(i) && !world.left(i)).map(|i| world.id(i)).collect();
+    match lags.into_iter().find(|(m, _)| *m == me || !members.contains(m)) {
+        Some((m, lag)) => Err(world.fail(&format!("the primary shows member {}, not of its group, lagging {lag:?}", m.0))),
+        None => Ok(()),
+    }
+}
+
 /// The end. Every member's database holds the committed log, which grew
 /// while calm if records were appended. Every replica that left the group
 /// was told it is removed, and its database retired. A replica serves as
-/// primary. The outcomes told agree with the log.
+/// primary, and the lags it shows are of its group. The outcomes told
+/// agree with the log.
 fn converged(runner: &mut Runner<Models>, (before, calm_from): (usize, u64)) -> std::result::Result<Report, Violation> {
     let committed = runner.world().committed_log().to_vec();
     let replicas = runner.world().replicas();
@@ -507,9 +521,10 @@ fn converged(runner: &mut Runner<Models>, (before, calm_from): (usize, u64)) -> 
         let standings = runner.standings();
         return Err(runner.world().fail(&format!("nothing was committed while calm; the replicas: {standings}")));
     }
-    if runner.primary().is_none() {
+    let Some(primary) = runner.primary() else {
         let standings = runner.standings();
         return Err(runner.world().fail(&format!("no replica serves as primary after the calm; the replicas: {standings}")));
-    }
+    };
+    lags_known(runner, primary)?;
     runner.world().finish()
 }

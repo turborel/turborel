@@ -41,7 +41,10 @@ impl Session {
     pub(super) fn open_with(&self, command: (Command, Command), open: impl FnOnce(&super::Call<'_>) -> Result<Cursor>) -> Result<Cursor> {
         let call = self.enter()?;
         self.emptied(command);
-        let opened = open(&call);
+        // [EXTENSION] Counted under its user's STATEMENT LIMIT while it
+        // opens (RULES.md D1486).
+        let admitted = self.admit(&call);
+        let opened = admitted.and_then(|_running| open(&call));
         // [ISO/IEC 9075:1992 §3.3.4.1] It completes with any warning its
         // rows raised as it opened (`Session::warning`).
         let warned = Completion::Success.warned(self.raised());

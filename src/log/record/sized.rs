@@ -45,6 +45,7 @@ impl Record {
             | Change::AlterTable { .. }
             | Change::User { .. }
             | Change::RoleCreator { .. }
+            | Change::UserLimits { .. }
             | Change::Spatial(_) => Ok(()),
         }
     }

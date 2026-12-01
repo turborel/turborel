@@ -299,6 +299,7 @@ impl Database {
             | Change::User { .. }
             | Change::Owner { .. }
             | Change::RoleCreator { .. }
+            | Change::UserLimits { .. }
             | Change::Sequence { .. }
             | Change::Reconfiguration { .. }
             | Change::Trained { .. }) => {
@@ -397,6 +398,7 @@ impl Database {
                 Change::User { name, verifier } => st.users.replay_user(name, verifier.clone()),
                 Change::Owner { name } => st.users.replay_owner(name),
                 Change::RoleCreator { name, allowed } => st.users.replay_creator(name, *allowed),
+                Change::UserLimits { name, limits } => st.users.replay_limits(name, *limits),
                 // It is the group's, not the database's, and the replica knows it.
                 Change::Reconfiguration { .. } => {}
                 // [DESIGN] RULES.md D1580. Its lists made anew of what it trained.

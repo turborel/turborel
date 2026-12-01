@@ -6,7 +6,9 @@
 //! two other members, on the primary and on a backup.
 
 mod btree;
+mod hash;
 mod ivf;
+mod rtree;
 mod sparse;
 
 use turborel::db::Database;

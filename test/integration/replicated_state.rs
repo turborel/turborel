@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
-use turborel::db::{Database, OpenOptions, Opened};
+use turborel::db::{Database, OpenOptions, Opened, UserLimits};
 use turborel::error::Code;
 use turborel::files::FileOwner;
 use turborel::index::BTreeMethod;
@@ -71,7 +71,7 @@ struct Writer {
 /// For every kind of record, a statement that writes it. Records that are
 /// not synced as written (an abort record) are followed by a commit, whose
 /// sync makes them durable.
-const WRITERS: [Writer; 27] = [
+const WRITERS: [Writer; 28] = [
     Writer { kind: 1, run: |db| committed(db, &["INSERT INTO T VALUES (100, 'new')"]) },
     Writer { kind: 2, run: |db| committed(db, &["UPDATE T SET V = 'changed' WHERE K = 1"]) },
     Writer { kind: 3, run: |db| committed(db, &["DELETE FROM T WHERE K = 2"]) },
@@ -189,7 +189,14 @@ const WRITERS: [Writer; 27] = [
         },
     },
     Writer { kind: 27, run: group_loaded },
-    Writer { kind: 28, run: trained },
+    Writer {
+        kind: 28,
+        run: |db| {
+            db.create_user("D", b"verifier").unwrap();
+            db.set_user_limits("D", UserLimits { connections: Some(2), statements: Some(0), workers: None }).unwrap();
+        },
+    },
+    Writer { kind: 29, run: trained },
 ];
 
 /// An IVF index built of enough rows to train, so what it trained is
@@ -235,9 +242,13 @@ fn large_object(db: &Database, name: &str) {
 }
 
 /// What the database holds, as its users see it, through a session of each
-/// of `READERS`.
+/// of `READERS`, and each user's limits (RULES.md D1485).
 fn state(db: &Database) -> Vec<String> {
-    contents(db, &READERS)
+    let mut found = contents(db, &READERS);
+    for user in db.users().unwrap() {
+        found.push(format!("user {user}: {:?}", db.user_limits(&user).unwrap()));
+    }
+    found
 }
 
 /// The kinds of record in the log in `dir`, read as recovery will read
@@ -252,7 +263,7 @@ fn kinds_logged(dir: &Path) -> Vec<u8> {
 /// and a database crashed after it and recovered, by the replay of its
 /// log, holds what it held before the crash, as each table's rows, each
 /// index's entries, and the Information Schema, its definitions, settings
-/// and users among them; the statements listed cover every kind.
+/// and users and their limits among them; the statements listed cover every kind.
 #[test]
 fn every_kind_of_record_is_written_and_replayed() {
     let mut covered: Vec<u8> = WRITERS.iter().map(|w| w.kind).chain(REPLICATED).collect();

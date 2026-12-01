@@ -230,6 +230,9 @@ impl Session {
     /// Returns its completion, no data if none [X3.135-1986 §7.3 GR3a iv].
     pub(super) fn affected(&self, rows: usize) -> Completion {
         self.inner.borrow_mut().area.row_count = rows;
+        // [EXTENSION] Counted as rows written (RULES.md D1487).
+        self.stop.activity().wrote(rows);
+
         if rows == 0 { Completion::NoData } else { Completion::Success }
     }
 

@@ -82,7 +82,7 @@ version, and comes with a major release (see
 | Page file (tables and indexes) | 1 | the file's header | `disk/pager/format.rs`, `FORMAT_VERSION` |
 | Catalog and checkpoint image | 1 | the image's first byte | `db/image.rs`, `IMAGE_FORMAT` |
 | Partitioning descriptors, keys, bounds and index templates | 1 | the catalog image's, as part of it | `catalog/codec/partitions.rs` |
-| Log record, what an index trained among its kinds (kind 28, RULES.md D1580) | 1 | each record's first byte | `log/record.rs`, `RECORD_VERSION` |
+| Log record, what an index trained among its kinds (kind 29, RULES.md D1580) | 1 | each record's first byte | `log/record.rs`, `RECORD_VERSION` |
 | IVF trained state, its centroids and codec as a log record carries it | 1 | the record's version | `engine/ivf/logged.rs` |
 | Row store table | 1 | its meta page | `engine/rows/meta.rs`, `TABLE_FORMAT` |
 | Column store row group, its chunks among it (an ALP chunk's factors marked by its first byte's bit 0x80, RULES.md D353) | 1 | its header's first byte | `engine/columns/group.rs`, `GROUP_FORMAT`; `engine/columns/alp.rs`, `FACTORED` |

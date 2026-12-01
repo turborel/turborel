@@ -38,15 +38,17 @@ pub(super) const RESTORE_POINT: u8 = 25;
 pub(super) const INSERT_ROWS: u8 = 26;
 /// \[EXTENSION\] A load's group (RULES.md D1146).
 pub(super) const GROUP_LOADED: u8 = 27;
+/// \[EXTENSION\] A user's limits (RULES.md D1485).
+pub(super) const USER_LIMITS: u8 = 28;
 /// \[DESIGN\] What an index trained (RULES.md D1580).
-pub(super) const TRAINED: u8 = 28;
+pub(super) const TRAINED: u8 = 29;
 
 /// \[DESIGN\] The tag of every kind of record, in tag order (RULES.md
 /// D57). A kind added gets its tag in `Change::kind`, whose match has no
 /// wildcard, so it does not compile until it has one. A test fails until
 /// its tag is listed here, because `Record::decode` then reads a tag this
 /// does not list.
-pub const KINDS: [u8; 28] = [
+pub const KINDS: [u8; 29] = [
     INSERT,
     UPDATE,
     DELETE,
@@ -74,6 +76,7 @@ pub const KINDS: [u8; 28] = [
     RESTORE_POINT,
     INSERT_ROWS,
     GROUP_LOADED,
+    USER_LIMITS,
     TRAINED,
 ];
 
@@ -113,6 +116,7 @@ impl Change {
             Change::Reconfiguration { .. } => RECONFIGURATION,
             Change::Sequence { .. } => SEQUENCE,
             Change::RoleCreator { .. } => ROLE_CREATOR,
+            Change::UserLimits { .. } => USER_LIMITS,
             Change::Spatial(_) => SPATIAL,
             Change::RestorePoint { .. } => RESTORE_POINT,
             Change::Trained { .. } => TRAINED,

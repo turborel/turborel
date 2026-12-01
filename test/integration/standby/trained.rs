@@ -18,7 +18,7 @@ use turborel::value::{Decimal, Value};
 use crate::common::{Scratch, after_crash, rows};
 
 /// The tag of a record of what an index trained.
-const TRAINED: u8 = 28;
+const TRAINED: u8 = 29;
 
 /// A vector of 16 dimensions of row `n`, near one of 16 centres.
 fn vector(n: u64) -> String {

@@ -7,12 +7,18 @@
 use super::super::Plan;
 
 /// The words a part's line shows of the indexes its part `input` reads
-/// and how each is cut, each `, cut by <order>s of <index>`, none of an
-/// index its method does not cut.
+/// and how each is cut, each `, cut by <order>s of <index>`, the order
+/// made plural, none of an index its method does not cut.
 pub(super) fn cut_words(input: &Plan) -> String {
     let mut read = Vec::new();
     reads(input, &mut read);
-    read.into_iter().filter_map(|(index, order)| order.map(|order| format!(", cut by {order}s of {index}"))).collect()
+    read.into_iter().filter_map(|(index, order)| order.map(|order| format!(", cut by {} of {index}", plural(order)))).collect()
+}
+
+/// The plural of `order`, a noun of one word, "hashes" of "hash".
+fn plural(order: &str) -> String {
+    let ending = if order.ends_with('h') || order.ends_with('s') { "es" } else { "s" };
+    format!("{order}{ending}")
 }
 
 /// Adds to `out` the index of each index scan and nearest read of `plan`,

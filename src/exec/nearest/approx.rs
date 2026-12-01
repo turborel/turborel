@@ -75,6 +75,15 @@ pub(super) fn approximate(
     Ok(scanned(read, storage, db, tx, (false, false)))
 }
 
+/// \[DESIGN\] (RULES.md D1579) `query` of `read` as each of its parts
+/// searches it, and as its index is asked to cut it, of the read's
+/// approximation if it has one, not widened. An index that serves only an
+/// approximate search cuts only the query that says so.
+pub(in crate::exec) fn cut_query(read: &NearestRead, query: NearestQuery) -> NearestQuery {
+    let approximate = read.approximate.as_ref().map(|plan| plan.approximation(read.first, 1, radius(read)));
+    NearestQuery { approximate, ..query }
+}
+
 /// \[EXTENSION\] Of a range search (§9.4, R9.1), the distance the
 /// condition keeps rows below or at, from a conjunct comparing the
 /// measure with a number, either side.
@@ -177,7 +186,7 @@ pub(super) fn approximate_part(
     let key = db.catalog.index(&read.index).map(IndexDesc::key_shape).ok_or_else(|| broken("a nearest index has no definition"))?;
     storage.read_by_condition(tx, &Condition { columns: Vec::new(), probe: Probe::All })?;
     let search = Searching { read, storage, key, db, tx, runner: Runner::new(db, tx) };
-    let asked = NearestQuery { approximate: Some(plan.approximation(read.first, 1, radius(read))), ..query };
+    let asked = cut_query(read, query);
     let Some(kept) = search.search(&index, (&asked, Some((cuts, n))), &plan)? else { return Err(super::part::declined()) };
     Ok(Box::new(checked(kept.best_ided(read.first).into_iter().map(Ok), db.tx.stop_of(tx))))
 }
