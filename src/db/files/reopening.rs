@@ -64,6 +64,7 @@ impl State {
         if !reopening.unbuilt.iter().any(|n| n == name) {
             reopening.unbuilt.push(name.to_owned());
         }
+        reopening.replayed.push(name.to_owned());
         true
     }
 
@@ -81,10 +82,14 @@ impl State {
         if let Some(reopening) = self.reopening.as_mut() {
             let found = reopening.indexes.get(&(index.name.clone(), table.generation));
             let reopened = found.map(|locator| method.open_on(types, locator, (table, index))).transpose()?.flatten();
+            let imaged = found.is_some();
             if let Some(structure) = reopened {
                 return Ok((Arc::from(structure), true));
             }
             reopening.unbuilt.push(index.name.clone());
+            if !imaged {
+                reopening.replayed.push(index.name.clone());
+            }
             // Built once the database is reopened (`Database::reopen`).
             return Ok((Arc::from(method.create_on(types, (table, index))?), true));
         }
@@ -134,12 +139,12 @@ impl Database {
             let reopened = st.reopening.take().unwrap_or_default();
             // [DESIGN] RULES.md D1584. An index whose structure is logged
             // holds what its records gave it, a transaction's left open
-            // too, so it is neither mended nor built again of a table the
-            // replay made, as its definition and every record of its
-            // structure were replayed.
+            // too, so it is not mended. One a definition replayed made is
+            // not built again, as the replay applied every record of its
+            // structure after it, a run of its whole first.
             let linked: Vec<String> = st.indexes.iter().filter(|(_, i)| i.logs_structure()).map(|(n, _)| n.clone()).collect();
-            let rebuilt =
-                |ix: &IndexDesc| reopened.unbuilt.contains(&ix.name) || (reopened.made.contains(&ix.table) && !linked.contains(&ix.name));
+            let whole = |ix: &IndexDesc| linked.contains(&ix.name) && reopened.replayed.contains(&ix.name);
+            let rebuilt = |ix: &IndexDesc| (reopened.unbuilt.contains(&ix.name) || reopened.made.contains(&ix.table)) && !whole(ix);
             // The clock goes first. Rebuilding reads versions, which are
             // seen through the timestamps they were stamped with.
             st.tx.advance_past(image.highest, image.wall);
