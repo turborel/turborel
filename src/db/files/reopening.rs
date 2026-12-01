@@ -143,8 +143,8 @@ impl Database {
             st.tx.holds_stamped(stamped);
             // [DESIGN] RULES.md D1584. An index whose structure is logged
             // holds what its records gave it, a transaction's left open too.
-            let logged: Vec<String> = st.indexes.iter().filter(|(_, i)| i.logs_structure()).map(|(n, _)| n.clone()).collect();
-            st.mend_indexes(&mut touched, |ix| !rebuilt(ix) && !logged.contains(&ix.name))?;
+            let linked: Vec<String> = st.indexes.iter().filter(|(_, i)| i.logs_structure()).map(|(n, _)| n.clone()).collect();
+            st.mend_indexes(&mut touched, |ix| !rebuilt(ix) && !linked.contains(&ix.name))?;
             st.rebuild_indexes_where(rebuilt)?;
             Ok(())
         })?;
