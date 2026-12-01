@@ -35,6 +35,7 @@ mod debugger_api;
 mod declared_types;
 mod keyed_loads;
 mod lane_runs;
+mod open_time;
 mod write_costs;
 // The decode kernels' mutations, beside the areas as `list.rs` holds no
 // more modules.
@@ -55,6 +56,7 @@ mod followed_history;
 mod found_tail;
 mod fragments;
 mod fulltext_cuts;
+mod graph_json_xml_cuts;
 mod graph_linked;
 mod group_table;
 mod group_tables;
@@ -404,7 +406,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 28] {
+fn grouping() -> [&'static [Mutation]; 30] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -427,6 +429,7 @@ fn grouping() -> [&'static [Mutation]; 28] {
         &spread_parts::SPREAD_PARTS,
         &parallel_builds::PARALLEL_BUILDS,
         &cut_hash_rtree::CUT_HASH_RTREE,
+        &open_time::OPEN_TIME,
         &super::counters::COUNTERS,
         &exact_waits::EXACT_WAITS,
         &served_databases::SERVED_DATABASES,
@@ -434,6 +437,7 @@ fn grouping() -> [&'static [Mutation]; 28] {
         &graph_linked::GRAPH_LINKED,
         &icons::ICONS,
         &fulltext_cuts::FULLTEXT_CUTS,
+        &graph_json_xml_cuts::GRAPH_JSON_XML_CUTS,
     ]
 }
 

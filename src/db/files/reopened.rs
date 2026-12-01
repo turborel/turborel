@@ -1,0 +1,152 @@
+//! A database reopened from its files, its tables and indexes as its
+//! image left them, the log replayed where they lack something, and each
+//! phase timed (RULES.md D25, D1497).
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use super::{Mode, Opened, Reopening};
+use crate::catalog::IndexDesc;
+use crate::db::image::Image;
+use crate::db::recovery::{Definitions, Touched};
+use crate::db::{Database, MethodMended, OpenPhases, RecoveryReport, State};
+use crate::engine::rows::UndoStore;
+use crate::error::Result;
+use crate::log::record::Change;
+use crate::log::{Log, Lsn, sealed};
+use crate::storage::TableStorage;
+use crate::txn::{Persistence, Timestamp};
+
+impl Database {
+    /// Makes the definitions of `image` again, reopening its tables and
+    /// indexes; replays from `log` what the tables lack, if any lacks
+    /// something, with a report of it, and mends the indexes reopened where
+    /// it touched rows; builds the indexes not reopened. The life of its
+    /// store of older row versions `undo` begins past every commit timestamp
+    /// a version its files hold, or its recovery writes, may carry (RULES.md
+    /// D1546, D1607). The report holds how long the replay, the mending and
+    /// the building took.
+    pub(super) fn reopen(&self, image: &Image, log: &dyn Log, (mode, undo): (Mode, &UndoStore)) -> Result<Option<RecoveryReport>> {
+        let reopening = Reopening {
+            tables: image.tables.iter().map(|(name, generation, locator)| ((name.clone(), *generation), locator.clone())).collect(),
+            indexes: image.indexes.iter().map(|(name, generation, locator)| ((name.clone(), *generation), locator.clone())).collect(),
+            ..Reopening::default()
+        };
+        self.change(|st| {
+            st.reopening = Some(reopening);
+            st.install(&image.snapshot)
+        })?;
+        let snapshot = self.snapshot()?;
+        let logged = |s: &&Arc<dyn TableStorage>| s.capabilities().persistence == Persistence::Logged;
+        let oldest = snapshot.storage.values().filter(logged).map(|s| s.durable_through()).min().unwrap_or(image.through);
+        // Recovery writes the whole log. A following database's files hold
+        // no change past where each table is durable (D1607).
+        let newest = snapshot.storage.values().filter(logged).map(|s| s.durable_through()).max().unwrap_or(image.through);
+        let stamped = self.stamped(image, log, if mode == Mode::Serve { log.end() } else { newest })?;
+        let replaying = Instant::now();
+        let (report, mut touched) = if image.clean && oldest >= log.end() {
+            self.settle_closed_loads(mode)?;
+            (None, Touched::default())
+        } else {
+            let from = oldest.min(image.start);
+            let (report, touched) = match mode {
+                Mode::Serve => self.replay(&mut log.read_from(from), Definitions::From(image.through))?,
+                Mode::Follow => self.replay_to_image(log, from, image.through)?,
+            };
+            (Some(report), touched)
+        };
+        let replay = replaying.elapsed();
+        let mut mended = report.unwrap_or_default();
+        let (mend, rebuild, methods) = self.change(|st| {
+            let reopened = st.reopening.take().unwrap_or_default();
+            // The clock goes first. Rebuilding reads versions, which are
+            // seen through the timestamps they were stamped with.
+            st.tx.advance_past(image.highest, image.wall);
+            // A version stamped at or before what its files hold names no
+            // older one of this life of the store, and one stamped later
+            // does, whatever its ids (RULES.md D1546, D1607).
+            undo.begin_life(stamped.saturating_add(1));
+            st.tx.holds_stamped(stamped);
+            st.settle_indexes(&reopened, &mut touched, &mut mended)
+        })?;
+        self.mended_now(methods);
+        Ok(report.map(|_| RecoveryReport { phases: OpenPhases { replay, mend, rebuild, ..mended.phases }, ..mended }))
+    }
+
+    /// \[DESIGN\] The highest commit timestamp a version its files hold, or
+    /// its recovery writes, may carry (RULES.md D1607). It is the one
+    /// `image` names, or a commit's the log names after the image and before
+    /// `through`.
+    fn stamped(&self, image: &Image, log: &dyn Log, through: Lsn) -> Result<Timestamp> {
+        let (encodings, types) = self.openers()?;
+        let mut stamped = image.stamped;
+        for read in log.read_from(image.through) {
+            let (position, bytes) = read?;
+            if position >= through {
+                break;
+            }
+            if let Change::Commit { at, .. } = sealed::open(&bytes, &encodings, &types)?.change {
+                stamped = stamped.max(at);
+            }
+        }
+        Ok(stamped)
+    }
+}
+
+impl State {
+    /// Mends the indexes reopened where the replay touched rows, as
+    /// `reopened` says, counting it in `mended`, and builds those not
+    /// reopened. How long the mending and the building took, and the
+    /// entries each method was given.
+    fn settle_indexes(
+        &mut self,
+        reopened: &Reopening,
+        touched: &mut Touched,
+        mended: &mut RecoveryReport,
+    ) -> Result<(Duration, Duration, Vec<MethodMended>)> {
+        let mending = Instant::now();
+        // [DESIGN] RULES.md D1584. An index whose structure is logged holds
+        // what its records gave it, a transaction's left open too, so only
+        // a part of it taking the rows is mended (`State::mended_part`).
+        let linked: Vec<String> = self.indexes.iter().filter(|(_, i)| i.logs_structure()).map(|(n, _)| n.clone()).collect();
+        let logs = |ix: &IndexDesc| linked.contains(&ix.name);
+        let kept = |ix: &IndexDesc| !reopened.rebuilds(ix, logs(ix)) && !reopened.whole(ix, logs(ix));
+        let methods = self.mend_indexes(touched, kept, mended)?;
+        let building = Instant::now();
+        self.rebuild_indexes_where(|ix| reopened.rebuilds(ix, logs(ix)))?;
+        self.fill_unlogged_parts(&reopened.replayed, &|ix| reopened.whole(ix, logs(ix)))?;
+        Ok((building.duration_since(mending), building.elapsed(), methods))
+    }
+}
+
+impl Reopening {
+    /// Whether index `ix` is built anew as the database opens, not mended.
+    /// It is if it could not be reopened, or its table was made again by a
+    /// definition replayed, unless it is `whole`.
+    pub(in crate::db) fn rebuilds(&self, ix: &IndexDesc, linked: bool) -> bool {
+        (self.unbuilt.contains(&ix.name) || self.made.contains(&ix.table)) && !self.whole(ix, linked)
+    }
+
+    /// \[DESIGN\] (RULES.md D1584) Whether index `ix`, whose structure the
+    /// log holds if `linked`, was made by a definition replayed, so the
+    /// replay applied every record of its structure after it, a run of its
+    /// whole first. It is neither built again nor mended, and only its part
+    /// taking the rows, made empty with it, is filled.
+    pub(in crate::db) fn whole(&self, ix: &IndexDesc, linked: bool) -> bool {
+        linked && self.replayed.contains(&ix.name)
+    }
+}
+
+impl Opened {
+    /// As it is, with how long reading the catalog and recording the image
+    /// again took, if it recovered (RULES.md D1497).
+    pub(super) fn timed(self, catalog: Duration, image: Duration) -> Opened {
+        match self {
+            Opened::Recovered(mut report) => {
+                report.phases = OpenPhases { catalog, image, ..report.phases };
+                Opened::Recovered(report)
+            }
+            Opened::Created | Opened::Reopened => self,
+        }
+    }
+}

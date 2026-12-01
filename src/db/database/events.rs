@@ -3,12 +3,25 @@
 //! each extension's sink queues it (RULES.md D222).
 
 use super::Database;
+use crate::db::MethodMended;
 use crate::diagnostics::{Diagnostics, Event, Extension, Level};
 use crate::error::Result;
 use crate::settings;
-use crate::sync::read;
+use crate::sync::{lock_builtin, read};
 
 impl Database {
+    /// \[DESIGN\] The entries its last open after a crash mended into each
+    /// index method, and its workers' time on them, of the methods given
+    /// any, none if it opened cleanly (RULES.md D1497).
+    pub fn mended_on_open(&self) -> Vec<MethodMended> {
+        lock_builtin(&self.0.mended).clone()
+    }
+
+    /// Keeps `methods` as what its open's mending did.
+    pub(in crate::db) fn mended_now(&self, methods: Vec<MethodMended>) {
+        *lock_builtin(&self.0.mended) = methods;
+    }
+
     /// \[DESIGN\] Gives `event` to its sink, as a program serving it tells
     /// what it does itself (RULES.md D40, D42), as `emit` does.
     pub fn tell(&self, event: &Event) {

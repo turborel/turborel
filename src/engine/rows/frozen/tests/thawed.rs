@@ -15,7 +15,7 @@ fn a_frozen_row_changed_is_held_by_its_zone_in_the_columns_it_keeps() {
     let (_, files) = files();
     let (table, ids) = table(&files, 0, 2148);
     ended(&table, 1);
-    assert_eq!(table.frozen.directory().unwrap().groups.len(), 1);
+    assert_eq!(table.groups().unwrap().groups.len(), 1);
     table.begin(5, 4).unwrap();
     // Its zone holds a row of the tree, of another key.
     table.update(5, ids[0], row(-7)).unwrap();

@@ -17,7 +17,9 @@ use crate::catalog::QualifiedName;
 use crate::catalog::xml_schemas::PERMANENT;
 use crate::error::Result;
 use crate::functions::{BinaryEncoding, xml_schema_type};
-use crate::functions::{Evaluation, RegularColumn, ScalarRef, TableColumn, XmlCopy, XmlDocument, XmlExistsOf, XmlQueryOf, XmlTableOf};
+use crate::functions::{
+    Evaluation, RegularColumn, ScalarRef, TableColumn, XmlCopy, XmlDocument, XmlExistsOf, XmlQueryOf, XmlSource, XmlTableOf,
+};
 use crate::logical::Expr;
 use crate::settings::XQUERY_STATIC_TYPING;
 use crate::value::datetime::{MICROS_PER_DAY, MICROS_PER_MINUTE};
@@ -173,7 +175,16 @@ impl Binder<'_> {
             micros: local.rem_euclid(MICROS_PER_DAY),
             zone: Some(now.zone),
         };
-        Ok(Evaluation { query, context: bound.context, one_node: bound.one_node, now: moment, timezone: now.zone })
+        let (namespaces, default_element) = self.namespaces_in_scope();
+        let source = XmlSource {
+            text: text.to_owned(),
+            namespaces,
+            default_element,
+            variables: bound.names.clone(),
+            static_typing: self.static_typing(),
+        };
+        let source = Some(Arc::new(source));
+        Ok(Evaluation { query, context: bound.context, one_node: bound.one_node, now: moment, timezone: now.zone, source })
     }
 
     /// [§6.18] XMLQUERY. RETURNING CONTENT, implicit too, of no returning

@@ -120,7 +120,7 @@ fn copied_then_frozen(by_scan: bool) -> bool {
     let frozen = table.eligible(None, 1, 2048).unwrap();
     let made = table.made(table.written(&frozen, &columns).unwrap()).unwrap();
     let put = table.put((None, Some(made))).unwrap();
-    let held = if by_scan { Some(table.frozen.directory().unwrap()) } else { table.frozen.pinned() };
+    let held = if by_scan { Some(table.groups().unwrap()) } else { table.pinned() };
     let record = copied(&table, ids[9]);
     table.marked(put, frozen).unwrap();
     assert_eq!(entries(&table), 52, "the frozen rows' entries taken out");

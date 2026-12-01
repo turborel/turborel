@@ -19,6 +19,7 @@
 use std::sync::Arc;
 
 use super::{Database, State};
+use crate::catalog::IndexDesc;
 use crate::diagnostics::Event;
 use crate::engine::linked::{Applied, Bytes, LinkSink};
 use crate::error::Result;
@@ -138,18 +139,25 @@ impl State {
 
     /// \[DESIGN\] (RULES.md D1584) Fills from its table's rows the part
     /// taking the rows of each index of `replayed`, those a definition
-    /// replayed made, whose structure the log holds by `linked`.
+    /// replayed made, that `whole` chooses.
     ///
     /// # Errors
     ///
     /// As `load_index`.
-    pub(super) fn fill_unlogged_parts(&self, replayed: &[String], linked: &[String]) -> Result<()> {
-        let names: std::collections::BTreeSet<&String> = replayed.iter().filter(|n| linked.contains(n)).collect();
+    pub(super) fn fill_unlogged_parts(&self, replayed: &[String], whole: &dyn Fn(&IndexDesc) -> bool) -> Result<()> {
+        let names: std::collections::BTreeSet<&String> = replayed.iter().collect();
         for name in names {
-            let (Some(ix), Some(part)) = (self.catalog.index(name).cloned(), self.mended_part(name)?) else { continue };
+            let Some(ix) = self.catalog.index(name).cloned().filter(|ix| whole(ix)) else { continue };
+            let Some(part) = self.mended_part(name)? else { continue };
             self.load_index(&part, &ix, crate::txn::Timestamp::MAX)?;
         }
         Ok(())
+    }
+
+    /// \[DESIGN\] (RULES.md D1584) Whether the log holds the structure of
+    /// index `ix`.
+    pub(super) fn logs(&self, ix: &IndexDesc) -> bool {
+        self.index_of(&ix.name).is_ok_and(|i| i.logs_structure())
     }
 
     /// Links index `name` to the log once built, as `link_index`.

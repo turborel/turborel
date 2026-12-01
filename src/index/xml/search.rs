@@ -20,7 +20,8 @@ use std::ops::Bound;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::keys::{Cursor, ENTRIES, OTHERS, ROW, after, ordinal_of, parse_entry};
+use super::cut::RowSpan;
+use super::keys::{Cursor, DOCUMENTS, ENTRIES, MARKS, OTHERS, ROW, after, ordinal_of, parse_entry};
 use super::lookup::{Resolved, ValueRange, XmlCost, XmlLookup, XmlQuery, value_ranges};
 use super::probe::XmlProbe;
 use super::{Held, Method, VALUE_PREFIX_BYTES, XmlIndex};
@@ -151,9 +152,19 @@ fn mark_every(kept: &mut SpillMap, found: &mut [Found]) -> Result<u8> {
 impl XmlIndex {
     /// The rows of each entry `lookup` reads, and the seeks it made, as
     /// they are taken, then those of a value not one document node.
-    pub(super) fn found(self: &Arc<Self>, lookup: &XmlLookup, seeks: &Arc<AtomicUsize>) -> Result<Found> {
-        let others = self.others(lookup.row, seeks);
-        Ok(Box::new(self.of_entries(lookup, seeks)?.chain(others)))
+    /// Of a part, only the rows of `span` (`cut.rs`, RULES.md D1575).
+    pub(super) fn found(self: &Arc<Self>, lookup: &XmlLookup, seeks: &Arc<AtomicUsize>, span: RowSpan) -> Result<Found> {
+        let others = if let Some(row) = lookup.row {
+            self.others(Some(row), seeks)
+        } else {
+            let (low, high) = span.keys(&[OTHERS]);
+            Box::new(scan(self, &low, &high, seeks).map(|found| found.and_then(|(key, _)| Cursor { bytes: &key, at: 1 }.row())))
+        };
+        let found = self.of_entries(lookup, seeks, span)?.chain(others);
+        if span.whole() {
+            return Ok(Box::new(found));
+        }
+        Ok(Box::new(found.filter(move |row| row.as_ref().ok().is_none_or(|row| span.holds(*row)))))
     }
 
     /// The rows of a value not one document node, of `row` alone if
@@ -166,7 +177,8 @@ impl XmlIndex {
 
     /// The rows of each entry `lookup` reads, and the seeks it made, as
     /// they are taken, or none if a name it tests has no token.
-    fn of_entries(self: &Arc<Self>, lookup: &XmlLookup, seeks: &Arc<AtomicUsize>) -> Result<Found> {
+    /// Of `xml_property` asked of no row it reads only the rows of `span`.
+    fn of_entries(self: &Arc<Self>, lookup: &XmlLookup, seeks: &Arc<AtomicUsize>, span: RowSpan) -> Result<Found> {
         let Some(resolved) = lookup.pattern.resolve(&self.dictionary())? else { return Ok(Box::new(std::iter::empty())) };
         let resolved = Arc::new(resolved);
         let values = value_ranges(&lookup.comparisons, VALUE_PREFIX_BYTES);
@@ -190,7 +202,8 @@ impl XmlIndex {
                 rows_of(scans, (self.method, lookup.row), self.checks(resolved, None))
             }
             (Method::Property, None) => {
-                let scans = ranged(self, &[ENTRIES], None, seeks);
+                let (low, high) = span.keys(&[ENTRIES]);
+                let scans = vec![scan(self, &low, &high, seeks)];
                 rows_of(scans, (self.method, None), self.checks(resolved, values))
             }
             (Method::Primary, None | Some(_)) => {
@@ -208,7 +221,7 @@ impl XmlIndex {
 
     /// The rows `lookup` may select, each once, as they are taken.
     pub(super) fn lookup_rows(self: Arc<Self>, lookup: &XmlLookup) -> RowIds {
-        match self.found(lookup, &Arc::default()) {
+        match self.found(lookup, &Arc::default(), RowSpan::ALL) {
             Ok(found) => self.once(found),
             Err(e) => Box::new(std::iter::once(Err(e))),
         }
@@ -217,7 +230,12 @@ impl XmlIndex {
     /// The rows `probe` gives, each once, as they are taken, of every
     /// lookup or of any.
     pub(super) fn probe_rows(self: Arc<Self>, probe: &XmlProbe) -> RowIds {
-        let found: Result<Vec<Found>> = probe.lookups.iter().map(|l| self.found(l, &Arc::default())).collect();
+        self.probe_rows_in(probe, RowSpan::ALL)
+    }
+
+    /// `probe_rows` of the rows of `span` alone, a part (RULES.md D1575).
+    pub(super) fn probe_rows_in(self: Arc<Self>, probe: &XmlProbe, span: RowSpan) -> RowIds {
+        let found: Result<Vec<Found>> = probe.lookups.iter().map(|l| self.found(l, &Arc::default(), span)).collect();
         let mut found = match found {
             Ok(found) => found,
             Err(e) => return Box::new(std::iter::once(Err(e))),
@@ -249,6 +267,21 @@ impl XmlIndex {
         }))
     }
 
+    /// The rows holding a value, each once, of every entry, `Probe::All`,
+    /// those of `span` alone. A row's marks of two values, as two of its
+    /// versions hold, are one pair of the null key, given once (D85,
+    /// D443). The marks are in order of value, not of row, so the rows
+    /// given are kept, and a part reads every mark.
+    pub(super) fn every_in(self: &Arc<Self>, span: RowSpan) -> RowIds {
+        let marks = scan(self, &[MARKS], &Bound::Excluded(vec![DOCUMENTS]), &AtomicUsize::new(0));
+        let rows = marks.map(|found| {
+            let key = found?.0;
+            Cursor { bytes: &key, at: key.len().saturating_sub(ROW) }.row()
+        });
+        let kept = rows.filter(move |row| row.as_ref().ok().is_none_or(|row| span.holds(*row)));
+        self.once(Box::new(kept))
+    }
+
     /// The space a set of rows is kept in, spilling to a work area.
     fn space(&self) -> ListSpace {
         let areas = lock_builtin(&self.work).clone();
@@ -278,7 +311,7 @@ impl XmlIndex {
             return self.primary_cost(lookup);
         }
         let seeks = Arc::new(AtomicUsize::new(0));
-        let Ok(found) = self.found(lookup, &seeks) else { return XmlCost { entries: None, pages: None } };
+        let Ok(found) = self.found(lookup, &seeks, RowSpan::ALL) else { return XmlCost { entries: None, pages: None } };
         let mut entries = Some(0_usize);
         for row in found {
             if row.is_err() {

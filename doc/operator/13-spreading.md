@@ -46,6 +46,14 @@ member holds, nor a hash join built in passes. A part is spread over
 the members whose links are up as it runs, so a plan kept while a
 member is down spreads once the member is back.
 
+A part calling JSON_EXISTS, JSON_VALUE, JSON_QUERY, XMLEXISTS or
+XMLQUERY carries each call as it was written, with the asking
+session's time zone and current time and the namespaces in scope, and
+the member makes the call again of them, so it gives what it gives on
+the query's own member. A part whose XML query is statically typed,
+validates, imports a schema or a module, or is read beside an XQuery
+function a user registered stays on the query's own member.
+
 ## What a member reads
 
 A part carries its query's snapshot. A member reads it only once it has
@@ -81,7 +89,8 @@ member cut. Each method cuts in an order every copy shares, whatever
 shape its own copy has grown to. A B-link index is cut at its keys, and
 a hash index at its keys' hashes. An R-tree is cut in stripes by the
 centre of each entry's box, a full-text index at the rows its documents
-are of, and a json index at its documents. The graph methods are cut at
+are of, a json index at its documents, and an XML index at its rows.
+The graph methods are cut at
 their keys or rows. A nearest read is cut too. An inverted index cuts
 its search at rows, and each morsel gives its own nearest rows, which
 the query's member puts in order, so a query asking the nearest 10
@@ -144,8 +153,8 @@ OK
  Project COUNT(*), SUM(READINGS.READING)
    Parallel  (degree=2, cut by keys of READINGS_SENSOR, spread over up to 2 members)
      Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
-       Filter READINGS.READING < 50  (est. rows=71)
-         IndexScan OWNER.READINGS using READINGS_SENSOR [btree]: READINGS.SENSOR = 3  (est. rows=214, cost=1852.4)
+       Filter READINGS.READING < 50  (est. rows=66)
+         IndexScan OWNER.READINGS using READINGS_SENSOR [btree]: READINGS.SENSOR = 3  (est. rows=198, cost=1714.8)
 (17 rows)
 ```
 

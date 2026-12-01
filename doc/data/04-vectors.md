@@ -112,7 +112,11 @@ suits more vectors than memory holds. `hnsw`, used here, keeps a graph
 in memory, `ivf` clusters the vectors into partitions, and `inverted`
 keeps sparse vectors. [CREATE
 VECTOR INDEX](../sql/statements/create-vector-index.md) has the methods
-and how they are tuned. A search by words and by vector at once is
+and how they are tuned. A database reopened does not read its vector
+indexes as it opens. Each is read as a query or a write first uses it,
+or by the database's maintenance soon after it opens, so the first
+search after a start may take longer than the next, and finds the same
+rows. A search by words and by vector at once is
 [Hybrid Search](../sql/15-hybrid-search.md).
 
 A large table's vector index is built on several threads, the

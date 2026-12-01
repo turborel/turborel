@@ -5,8 +5,7 @@
 //! (`Loading::redo_group`). Its rows' index entries are mended as a row's
 //! are, a group at a time (RULES.md D1235). The entries of its rows,
 //! decoded from its extent, are taken back. Then the entries of each row it
-//! holds now are made, each index taking those it lacks at once
-//! (`Index::insert_sorted`).
+//! holds now are made, as a row's are (`recovery/mend.rs`).
 
 use super::changes::RowChange;
 use super::{Analysis, take_back};
@@ -15,8 +14,7 @@ use crate::db::{Database, State};
 use crate::error::Result;
 use crate::log::Lsn;
 use crate::log::record::GroupLoaded;
-use crate::storage::RowId;
-use crate::txn::{NO_TRANSACTION, TxId};
+use crate::txn::TxId;
 
 /// The change of the group `loaded`, logged at `lsn` by `tx`.
 pub(super) fn change((lsn, tx): (Lsn, TxId), loaded: GroupLoaded) -> RowChange {
@@ -43,31 +41,6 @@ impl State {
                     take_back(&*index, &key, Self::entry_id(*partition, *id)?)?;
                 }
             }
-        }
-        Ok(())
-    }
-
-    /// Makes the entry of each row of the group of `change`, through `last`,
-    /// under its key now, in each index `kept` chooses, unless it is there.
-    /// The entries an index lacks are added at once.
-    pub(super) fn restore_group(&self, change: &RowChange, last: RowId, kept: &impl Fn(&IndexDesc) -> bool) -> Result<()> {
-        let storage = self.storage_of(&change.table)?;
-        let mut now = Vec::new();
-        for id in change.row..=last {
-            if let Some(row) = storage.get(NO_TRANSACTION, id)? {
-                now.push((id, row));
-            }
-        }
-        for (ix, partition) in self.table_indexes(&change.table).into_iter().filter(|(ix, _)| kept(ix)) {
-            let Some(index) = self.mended_part(&ix.name)? else { continue };
-            let mut lacked = Vec::new();
-            for (id, row) in &now {
-                let id = Self::entry_id(partition, *id)?;
-                if let Some(key) = ix.entry_of(row).filter(|k| index.rows(k).is_ok_and(|ids| !ids.contains(&id))) {
-                    lacked.push((key, id));
-                }
-            }
-            index.insert_sorted(&lacked, false)?;
         }
         Ok(())
     }

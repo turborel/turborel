@@ -73,7 +73,7 @@ fn straddled(files: &TableFiles, sorted: bool) -> (Arc<RowTable>, Vec<RowId>) {
     let table = Arc::new(RowTable::create(files, &TYPES, options).unwrap());
     let ids: Vec<RowId> = (0..5000).map(|n| table.insert(NO_TRANSACTION, row(n)).unwrap()).collect();
     ended(&table, 1);
-    assert_eq!(table.frozen.directory().unwrap().groups.len(), 2);
+    assert_eq!(table.groups().unwrap().groups.len(), 2);
     table.update(NO_TRANSACTION, ids[1500], row(-1500)).unwrap();
     table.delete(NO_TRANSACTION, ids[2500]).unwrap();
     (table, ids)

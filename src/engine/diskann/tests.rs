@@ -153,3 +153,21 @@ fn an_index_reopens_after_a_checkpoint() {
     *pool.write(file, index.meta()).unwrap() = vec![78, 2];
     assert_eq!(DiskAnn::open(pool, file, index.meta(), (tuning(), plugins(true)), budget).err().unwrap().code, Code::Corrupt);
 }
+
+/// Verifies: [EXTENSION] [DiskANN, NeurIPS 2019 §3.1] An index built by a
+/// load, its codes trained and no node inserted after, reopens with its
+/// codes, its last code page holding fewer codes than a page holds. A
+/// regression test (R-TEST-7), it fails if a reopen takes a code page
+/// shorter than a full page's codes as malformed (SQLCODE -916).
+#[test]
+fn an_index_built_by_a_load_alone_reopens() {
+    let points = clustered(1500, 16, 10, 13);
+    let (pool, file, budget) = pool();
+    let index = DiskAnn::create(Arc::clone(&pool), file, layout(16, 24), (tuning(), plugins(true)), Arc::clone(&budget)).unwrap();
+    index.load(&mut points.iter().cloned().zip(0_u64..).map(Ok)).unwrap();
+    index.flush().unwrap();
+    let reopened = DiskAnn::open(Arc::clone(&pool), file, index.meta(), (tuning(), plugins(true)), budget).unwrap();
+    for q in points.iter().step_by(97) {
+        assert_eq!(reopened.search(q, &ten()).unwrap().0, index.search(q, &ten()).unwrap().0);
+    }
+}

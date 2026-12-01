@@ -119,7 +119,7 @@ pub const FOLLOWED_HISTORY: [Mutation; 13] = [
         name: "life-past-ids",
         package: Package::Core,
         breaks: "a store's life begins past the ids its database gave, so a following database opened again takes its replay's versions as of an earlier life",
-        file: "src/db/files/reopening.rs",
+        file: "src/db/files/reopened.rs",
         original: "undo.begin_life(stamped.saturating_add(1));",
         replacement: "undo.begin_life(st.tx.latest_commit().saturating_add(1));",
         integration: &["followed_history::reopened::a_reopened_following_database_reads_what_its_replay_replaced"],

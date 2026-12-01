@@ -310,6 +310,20 @@ fn opened(json: &mut Json, how: &Opened) {
             json.number("redone", report.redone);
             json.number("undone", report.undone);
             json.number("cut", report.cut);
+            // How long each phase took (RULES.md D1497).
+            let phases = &report.phases;
+            for (name, took) in [
+                ("catalog_micros", phases.catalog),
+                ("replay_micros", phases.replay),
+                ("decode_micros", phases.decode),
+                ("take_back_micros", phases.take_back),
+                ("mend_micros", phases.mend),
+                ("reads_micros", phases.reads),
+                ("rebuild_micros", phases.rebuild),
+                ("image_micros", phases.image),
+            ] {
+                json.number(name, u64::try_from(took.as_micros()).unwrap_or(u64::MAX));
+            }
         }
     }
 }

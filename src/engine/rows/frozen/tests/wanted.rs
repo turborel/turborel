@@ -6,7 +6,7 @@ use super::*;
 /// Of each group of `table`, which of the columns `[0, 1]` its header as
 /// held holds, none if it is not held.
 fn held(table: &RowTable) -> Vec<Option<Vec<bool>>> {
-    let directory = table.frozen.directory().unwrap();
+    let directory = table.groups().unwrap();
     directory.groups.iter().map(|e| e.slot.peek().unwrap().map(|g| (0..TYPES.len()).map(|c| g.holds(Some(&[c]))).collect())).collect()
 }
 

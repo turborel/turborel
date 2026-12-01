@@ -71,7 +71,7 @@ impl RowTable {
     pub(in crate::engine::rows) fn rewrite_due(&self, columns: Columns, cutoff: Timestamp) -> Result<bool> {
         let shadowed =
             due(usize::try_from(self.frozen.shadowed.load(Ordering::Acquire)).unwrap_or(usize::MAX), columns.group_rows, &columns);
-        let directory = self.frozen.directory()?;
+        let directory = self.groups()?;
         if !shadowed && !stale(&directory.groups, &columns) {
             return Ok(false);
         }
