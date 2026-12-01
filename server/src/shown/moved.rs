@@ -17,7 +17,9 @@ impl Present {
     /// is logging in still. The row goes as the `Listed` is dropped.
     pub(crate) fn moved(&self, to: &Arc<Shown>) -> (Present, Listed) {
         let taken = self.shown.locked().remove(&self.id);
-        let (peer, secure) = taken.map_or((String::new(), false), |e| (e.peer, e.secure));
+        // Its bytes go with it, and none is added to those of the
+        // connections closed where it was (RULES.md D1488).
+        let (peer, secure, carried) = taken.map_or((String::new(), false, Arc::default()), |e| (e.peer, e.secure, e.traffic));
         let id = to.next.fetch_add(1, Ordering::Relaxed).saturating_add(1);
         let (end, ended) = watch::channel(false);
         let entry = Entry {
@@ -29,10 +31,11 @@ impl Present {
             stop: None,
             attributes: Arc::default(),
             queued: Arc::default(),
+            traffic: carried,
         };
-        let (queued, state) = (Arc::clone(&entry.queued), Arc::clone(&entry.state));
+        let (queued, state, traffic) = (Arc::clone(&entry.queued), Arc::clone(&entry.state), Arc::clone(&entry.traffic));
         to.locked().insert(id, entry);
-        (Present { shown: Arc::clone(to), id, ended, queued, state }, Listed { shown: Arc::clone(to), id })
+        (Present { shown: Arc::clone(to), id, ended, queued, state, traffic }, Listed { shown: Arc::clone(to), id })
     }
 }
 

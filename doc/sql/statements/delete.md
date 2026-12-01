@@ -88,6 +88,7 @@ DELETE on the table. SELECT on each other table a subquery reads.
 | 2201H | -301 | A row of a system-time period begins after the transaction timestamp: another transaction changed it later |
 | TB911 | -911 | A row was written by another transaction, not committed under LOCKS.WAIT OFF, or committed after this one's snapshot at REPEATABLE READ or SERIALIZABLE; or a wait for it would deadlock or passed LOCKS.TIMEOUT_MS: the statement is undone, and may be run again |
 | 25000 | -917 | The transaction is READ ONLY |
+| 25006 | -917 | The database is read only, as DATABASE.READ_ONLY is ON ([A read-only database](../../operator/03-databases.md#a-read-only-database)) |
 | 02000 | 100 | Not an error: no row was deleted |
 
 A statement that fails deletes no row.

@@ -271,7 +271,7 @@ impl Vr {
     /// `me` is not one of them, an option is 0, or the lease is longer than
     /// half a view timeout (RULES.md D1417).
     pub fn new(configuration: &[Member], me: ReplicaId, options: VrOptions) -> Result<Vr> {
-        let sorted = members_of(configuration);
+        let sorted = reconfigure::members_of(configuration);
         if sorted.len() != configuration.len() || !sorted.contains(&me) {
             return Err(misuse("the members name each replica once, this one among them"));
         }
@@ -348,7 +348,7 @@ impl Vr {
         vr.epoch = state.epoch;
         vr.epoch_began = state.began;
         if !state.configuration.is_empty() {
-            vr.members = members_of(&state.configuration);
+            vr.members = reconfigure::members_of(&state.configuration);
             vr.configuration = state.configuration;
         }
         vr.highest = vr.highest.max(state.highest);
@@ -558,14 +558,6 @@ impl Vr {
     }
 }
 
-/// The members of `configuration`, by number, each once.
-fn members_of(configuration: &[Member]) -> Vec<ReplicaId> {
-    let mut members: Vec<ReplicaId> = configuration.iter().map(|m| m.id).collect();
-    members.sort_unstable();
-    members.dedup();
-    members
-}
-
 impl Consensus for Vr {
     fn name(&self) -> &'static str {
         NAME
@@ -576,6 +568,10 @@ impl Consensus for Vr {
     fn changing_view(&self) -> bool {
         self.status == Status::ViewChange
     }
+    fn progress(&self) -> Option<(Lsn, Vec<(ReplicaId, Lsn)>)> {
+        self.acknowledged()
+    }
+
     fn step(&mut self, input: Input, out: &mut Vec<Output>) {
         match input {
             Input::Append(record) => self.append(record, out),

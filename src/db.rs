@@ -63,6 +63,7 @@ use crate::error::{Code, Result, SqlError, SqlState, fail};
 use crate::settings::{COMMIT_SYNC, LOCKS_TIMEOUT_MS, STATEMENT_TIMEOUT_MS};
 use crate::txn::{SessionEnd, Stop, TxId, Txn, Window};
 
+mod admission;
 mod alter;
 mod area;
 mod assertions;
@@ -173,14 +174,15 @@ pub use served::{ServedConnections, ServedDatabases};
 pub use state::State;
 use stream::Stream;
 pub use stream::{Cursor, Direct};
-pub use users::Credentials;
+pub use users::{Credentials, UserLimits};
+pub(crate) use users::{put_limits, user_limits};
 
 /// \[DESIGN\] The default of STORAGE.REKEY_BYTES_PER_SECOND, 8 MiB a second,
 /// a pace a disk bears beside the database's own work (RULES.md D48).
 pub const REKEY_BYTES_PER_SECOND: u64 = 8 << 20;
 pub use checkpoint::OVERDUE;
 pub use completion::{Completion, SQLCODE_NO_DATA};
-pub use database::{Database, EndedCounts, TransactionsEnded};
+pub use database::{Counting, Database, DatabaseCounts, EndedCounts, TransactionsEnded};
 pub use export::{ExportedFile, RECORDS_FILE, StateSource, decode_records};
 pub use files::{CHECKPOINT_AFTER, CHECKPOINT_BYTES, OpenOptions, Opened, POOL_BYTES};
 use integrity::Deferral;
@@ -357,6 +359,8 @@ pub struct Session {
     locators: RefCell<lobs::Locators>,
     /// The tables of the INSERTs it ran directly, resolved (`db/write/targets.rs`).
     targets: RefCell<write::Targets>,
+    /// \[EXTENSION\] What it keeps of its user's limits (`db/users/limits.rs`, RULES.md D1486).
+    limits: users::Kept,
 }
 
 /// One call on a session. It holds the snapshot it runs against, and keeps
@@ -438,6 +442,7 @@ impl Session {
             targets: RefCell::default(),
             running: RefCell::new(None),
             published: RefCell::new(None),
+            limits: users::Kept::default(),
         }
     }
 
@@ -524,7 +529,7 @@ impl Session {
         // [DESIGN] Its reserved increments are applied first, so its
         // constraints are checked of the rows it leaves (RULES.md D452).
         if let Some(tx) = open
-            && let Err(e) = st.fold(&tx).and_then(|()| self.check_at_commit(st, &tx))
+            && let Err(e) = st.fold(&tx).and_then(|()| self.check_at_commit(st, &tx)).and_then(|()| st.commit_admitted(&tx))
         {
             // [ISO/IEC 9075:1992 §14.3 GR5a] its changes canceled.
             self.rollback_in(st)?;

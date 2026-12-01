@@ -1,0 +1,97 @@
+//! \[EXTENSION\] INFORMATION_SCHEMA.SERVER, one row of counts, for the
+//! database's owner alone (RULES.md D42, D334, D1487, D1488).
+//!
+//! It counts workers running a statement, statements waiting for one,
+//! connections, and those refused past SERVER.MAX_CONNECTIONS or their
+//! user's CONNECTION LIMIT (D1486), told or closed at once. It counts the database's transactions committed and
+//! rolled back since it was opened, of every session, served or not. It
+//! counts what the database did of its work (`Database::counted`): the rows
+//! its sessions read and wrote and when their last call ended, its buffer
+//! pool's hits and misses, the pages of its data file read and written, the
+//! bytes its log appended, those its archive has still to take, and the
+//! bytes it holds on disk. It counts the bytes the server's connections
+//! received and sent, of those served and those closed (`traffic.rs`).
+//! Each is read as the row is, with no lock any statement takes as it runs.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use turborel::catalog::ColumnDesc;
+use turborel::db::{Counting, EndedCounts};
+use turborel::error::Result;
+use turborel::storage::Row;
+use turborel::system::{Seen, SystemTable};
+use turborel::value::Value;
+
+use super::activity::{time, time_column};
+use super::{Shown, count, counted, counted_or_null};
+
+/// The columns of the server's own counts, then the database's
+/// transactions, in order.
+const OWN: [&str; 7] = ["WORKERS_BUSY", "STATEMENTS_WAITING", "CONNECTIONS", "REFUSED", "CLOSED_UNTOLD", "COMMITTED", "ROLLED_BACK"];
+/// The columns of what the database and the connections counted of their
+/// work, never null, in order.
+const WORK: [&str; 9] =
+    ["ROWS_READ", "ROWS_WRITTEN", "BYTES_RECEIVED", "BYTES_SENT", "POOL_HITS", "POOL_MISSES", "PAGES_READ", "PAGES_WRITTEN", "LOG_BYTES"];
+
+/// \[EXTENSION\] INFORMATION_SCHEMA.SERVER.
+pub(crate) struct Server(pub(crate) Arc<Shown>, pub(crate) EndedCounts, pub(crate) Counting);
+
+impl Shown {
+    /// The connections served, and the bytes they and those closed
+    /// received and sent.
+    fn served(&self) -> (u64, (u64, u64)) {
+        let rows = self.locked();
+        let connections = u64::try_from(rows.len()).unwrap_or(u64::MAX);
+        let add = |(r, s): (u64, u64), (more_r, more_s): (u64, u64)| (r.saturating_add(more_r), s.saturating_add(more_s));
+        let live = rows.values().fold((0, 0), |sum, e| add(sum, e.traffic.now()));
+        drop(rows);
+        (connections, add(live, self.closed_traffic.now()))
+    }
+}
+
+impl SystemTable for Server {
+    fn name(&self) -> &'static str {
+        "SERVER"
+    }
+
+    fn columns(&self) -> Vec<ColumnDesc> {
+        let mut columns: Vec<ColumnDesc> = OWN.into_iter().chain(WORK).map(counted).collect();
+        columns.extend([counted_or_null("ARCHIVE_PENDING_BYTES"), counted_or_null("BYTES_ON_DISK"), time_column("LAST_STATEMENT_ENDED")]);
+        columns
+    }
+
+    fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
+        if !seen.is_owner() {
+            return Ok(Vec::new());
+        }
+        let shown = &self.0;
+        let (connections, (received, sent)) = shown.served();
+        let read = |n: &AtomicU64| count(n.load(Ordering::Relaxed));
+        let ended = self.1.now();
+        let work = self.2.now().unwrap_or_default();
+        let sessions = work.sessions;
+        let or_null = |n: Option<u64>| n.map_or(Value::Null, count);
+        Ok(vec![vec![
+            read(&shown.busy),
+            read(&shown.waiting),
+            count(connections),
+            read(&shown.refused),
+            read(&shown.closed),
+            count(ended.committed),
+            count(ended.rolled_back),
+            count(sessions.rows_read),
+            count(sessions.rows_written),
+            count(received),
+            count(sent),
+            count(work.pool_hits),
+            count(work.pool_misses),
+            count(work.pages_read),
+            count(work.pages_written),
+            count(work.log_bytes),
+            or_null(work.archive_pending_bytes),
+            or_null(work.bytes_on_disk),
+            sessions.last_ended.map_or(Value::Null, time),
+        ]])
+    }
+}

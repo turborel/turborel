@@ -4,7 +4,10 @@
 //! node, its role in the view this node knows, and the view's number. It
 //! holds whether this node's link to it is up, and how long ago a frame
 //! from it arrived. The transport and the driver's watch keep what it shows
-//! (`Links`).
+//! (`Links`). A primary that knows them shows each member's lag behind it,
+//! in positions of the log and in milliseconds, as its driver measures them
+//! (`Driver::lags`, RULES.md D1489), and its own as none. Any other node
+//! shows them null.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -15,7 +18,7 @@ use turborel::error::Result;
 use turborel::storage::Row;
 use turborel::system::{Seen, SystemTable};
 use turborel::value::Value;
-use turborel_replication::{Driver, Member, ReplicaId};
+use turborel_replication::{Driver, Lag, Member, ReplicaId};
 
 use crate::shown::{count, counted, counted_or_null, text};
 
@@ -106,6 +109,8 @@ impl SystemTable for Replicas {
             counted_or_null("VIEW_NUMBER"),
             text("IS_CONNECTED", 3, true),
             counted_or_null("LAST_HEARD_MS"),
+            counted_or_null("LAG_LSN"),
+            counted_or_null("LAG_MS"),
         ]
     }
 
@@ -119,6 +124,13 @@ impl SystemTable for Replicas {
         let view = self.0.view();
         let epoch = *self.0.epoch.lock().unwrap_or_else(PoisonError::into_inner);
         let members = self.0.members();
+        let lags = self.1.lags();
+        // This node, a primary that knows the others' lags, lags itself by none.
+        let lag = |member: &ReplicaId, me: bool, of: fn(&Lag) -> u64| match (&lags, me) {
+            (Some(_), true) => count(0),
+            (Some(lags), false) => lags.get(member).map_or(Value::Null, |l| count(of(l))),
+            (None, _) => Value::Null,
+        };
         let rows = members.iter().map(|(member, address)| {
             let link = links.get(member).copied().unwrap_or_default();
             let me = *member == self.0.me;
@@ -132,6 +144,8 @@ impl SystemTable for Replicas {
                 view.map_or(Value::Null, |(v, _)| count(v)),
                 yes(me || link.up),
                 link.heard.map_or(Value::Null, |at| count(u64::try_from(at.elapsed().as_millis()).unwrap_or(u64::MAX))),
+                lag(member, me, |l| l.positions),
+                lag(member, me, |l| l.millis),
             ]
         });
         Ok(rows.collect())

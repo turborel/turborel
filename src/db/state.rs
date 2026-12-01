@@ -340,7 +340,7 @@ impl State {
         if !kept.as_ref().is_some_and(|o| o.is_of(&self.tx, self.log.as_ref()) && space(o.space())) {
             *kept = None;
         }
-        kept.get_or_insert_with(|| Arc::new(Origin::new(&self.tx, self.log.as_ref(), self.list_space())))
+        kept.get_or_insert_with(|| Arc::new(Origin::new(&self.tx, self.log.as_ref(), self.list_space()).admitted_by(&self.files)))
     }
 
     /// \[DESIGN\] Where a list of this snapshot's spills (RULES.md D38). It
