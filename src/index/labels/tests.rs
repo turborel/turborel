@@ -115,3 +115,33 @@ fn a_refused_numbering_gives_no_members() {
     }
     assert!(ix.maintenance_due());
 }
+
+/// Verifies: [DESIGN] RULES.md D1576, D1508. A read of every entry is cut
+/// into up to 1, 4 and 16 parts holding its entries each once, and a copy
+/// filled in the reverse order, with rows written and taken back between,
+/// cut where the first was holds the same entries part by part. An empty
+/// index is one empty part, no other probe is cut, and cuts not ascending
+/// are refused.
+#[test]
+fn a_read_of_every_entry_is_cut_into_the_same_parts_on_either_copy() {
+    let method = LabelsMethod::in_memory();
+    let (first, second) = (index(&method), index(&method));
+    let (cuts, parts) = crate::index::cut_check::covering(&first, &Probe::All, 4);
+    assert!(cuts.is_empty() && parts == vec![Vec::new()]);
+    for row in 0..4_000_u64 {
+        first.insert(key(row % 97), row).unwrap();
+    }
+    for row in (0..4_000_u64).rev() {
+        second.insert(key(row % 97), row).unwrap();
+        if row % 5 == 0 {
+            second.insert(key(1), 10_000 + row).unwrap();
+            second.remove(&key(1), 10_000 + row).unwrap();
+        }
+    }
+    for most in [1, 4, 16] {
+        crate::index::cut_check::alike(&first, &second, &Probe::All, most);
+    }
+    assert!(crate::index::cut_check::alike(&first, &second, &Probe::All, 16) > 4, "many parts");
+    assert!(first.cuts(&Probe::Compare { op: CompOp::Eq, value: key(1).0[0].clone() }, 4).is_none());
+    assert!(Arc::clone(&first).ranges_at(&Probe::All, &[vec![2_u8], vec![1_u8]]).is_none());
+}

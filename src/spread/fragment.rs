@@ -47,6 +47,7 @@
 //! (RULES.md D1519).
 
 mod built;
+mod calls;
 mod cond;
 mod expr;
 mod named;

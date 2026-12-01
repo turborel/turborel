@@ -16,6 +16,11 @@
 //! again. Until then the index answers nothing, and searches are not
 //! pruned. Durability is the tree's. Its pages are synced at a
 //! checkpoint, and recovery mends or rebuilds it as every index (D25).
+//!
+//! A read of every entry is cut into parts at its tree's keys (RULES.md
+//! D1576). A key is an edge's values and its row, the same bytes on every
+//! member, so another member's parts cut at them hold the same edges,
+//! whatever its tree's shape or its labels.
 
 mod landmarks;
 mod state;
@@ -25,11 +30,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::counted::{self, Files};
+use super::tree_cut;
 use super::{Entries, Index, IndexMethod, Key, KeyOrder, Probe};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::engine::key::{decode_front, encode_key};
-use crate::engine::tree::{BLinkTree, Direction, scan_of};
+use crate::engine::tree::{BLinkTree, Direction, scan_owned};
 use crate::engine::{MEMORY_POOL_BYTES, MemoryPages};
 use crate::error::{Code, Result, SqlError};
 use crate::graph::indexes::Reachability;
@@ -340,13 +346,22 @@ impl Index for ReachabilityIndex {
         if !matches!(probe, Probe::All) {
             return Box::new(std::iter::empty());
         }
-        let index = Arc::clone(&self);
-        let scan = scan_of(Held(self), Bound::Unbounded, Bound::Unbounded, Direction::Forward);
-        Box::new(scan.map(move |entry| {
-            let (key, _) = entry?;
-            let parsed = index.parse(&key)?;
-            Ok((Key(parsed.values), parsed.row))
-        }))
+        entries_within(self, (Bound::Unbounded, Bound::Unbounded))
+    }
+    /// \[DESIGN\] (RULES.md D1576) Its tree's inner keys, each an edge's
+    /// source, destination and row, of every entry, up to about `most`
+    /// parts. They are made of an edge's values and its logged row alone,
+    /// so they mean the same entries on every member.
+    fn cuts(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
+        matches!(probe, Probe::All).then(|| tree_cut::cuts(&self.tree, &(Bound::Unbounded, Bound::Unbounded), most)).flatten()
+    }
+    /// Its entries cut at `cuts`, each part read by source.
+    fn ranges_at(self: Arc<Self>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
+        if !matches!(probe, Probe::All) {
+            return None;
+        }
+        let parts = tree_cut::parts((Bound::Unbounded, Bound::Unbounded), cuts)?;
+        Some(parts.into_iter().map(|part| entries_within(Arc::clone(&self), part)).collect())
     }
     /// Its source's columns and its tree's meta page.
     fn locator(&self) -> Vec<u8> {
@@ -355,6 +370,17 @@ impl Index for ReachabilityIndex {
     fn discard(&self) {
         self.discarded.store(true, Ordering::Release);
     }
+}
+
+/// The entries of `index` whose tree keys lie within `range`, by source.
+fn entries_within(index: Arc<ReachabilityIndex>, range: tree_cut::KeyRange) -> Entries {
+    let parsing = Arc::clone(&index);
+    let scan = scan_owned(Held(index), range.0, range.1, Direction::Forward);
+    Box::new(scan.map(move |entry| {
+        let (key, _) = entry?;
+        let parsed = parsing.parse(&key)?;
+        Ok((Key(parsed.values), parsed.row))
+    }))
 }
 
 impl Reachability for ReachabilityIndex {

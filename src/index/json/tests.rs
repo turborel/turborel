@@ -155,3 +155,6 @@ fn every_document_and_refused_probes() {
     let predicate = Box::new(Predicate { function: ScalarRef(Arc::new(crate::fulltext::matches::TextMatches)), column: 0, argument: None });
     assert_eq!(refused(&Probe::Predicate { predicate, value: Value::Null }), Code::Unsupported);
 }
+
+// The searches cut into parts (RULES.md D1574).
+mod cut;

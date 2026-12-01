@@ -1037,6 +1037,9 @@ as the core of its verification approach (§8).
 | D1571 | A part's fragment carries a call's probe and the conjunct its scan decides |
 | D1572 | A hash index is cut by its keys' hashes with the bits reversed, then rows, a bucket at any level one run of them |
 | D1573 | An R-tree is cut in stripes by the x of each entry's centre, a part reading the subtrees that may hold its stripe |
+| D1574 | A json index is cut by its documents, every entry by row and a call by hash and row |
+| D1575 | An XML index is cut by row, and its probe goes in a part |
+| D1576 | A label, reachability and adjacency index is cut at the keys of its tree |
 | D1577 | A full-text index numbers its documents by their rows |
 | D1578 | A full-text index's searches and its Rank read are cut into parts by row, and a part carries its statement's statistics |
 | D1579 | A nearest read is cut into parts its index gives, each its best rows, merged by distance and row |
@@ -32317,8 +32320,21 @@ over a row's columns and constants.
   from (`ScalarFunction::prepared_of`), as a geometry predicate's does,
   goes as that one when it is the only function of its name, since a
   preparation gives the same results of any arguments. The member runs
-  it unprepared. Any other function no registry holds, made for a call
-  alone as a regular expression's is, keeps the part home.
+  it unprepared. A function the binder made for one call goes as what
+  made it, and the member makes it again as the binder made it
+  (`spread/fragment/calls.rs`). A JSON query operator's call goes as its
+  path's text, the instant and displacement it was parsed in, its PASSING
+  names and its clauses. An XMLEXISTS or XMLQUERY goes as its query's
+  text, the namespaces and default namespace in scope, its variables'
+  names, the statement's current dateTime and implicit timezone, and its
+  passing and empty behaviours, and is compiled again of the database's
+  built-in functions and collations. A query statically typed, one that
+  validates or imports a schema or a module, and one compiled where a
+  function was registered beside the built-in ones keep the part home, as
+  their meaning reads what a part does not carry. A member that cannot
+  parse or compile what it reads declines the part (D1519). Any other
+  function no registry holds, made for a call alone as a regular
+  expression's is, keeps the part home.
 - A function not deterministic keeps the part home, as its value of a row
   would differ by member. Rank, not deterministic as its index's
   statistics move, goes with the statistics its statement read, which
@@ -33700,6 +33716,85 @@ its number is, the sign bit set of a positive and every bit flipped of
 a negative, a negative zero a zero. Bytes of NaN or of another length,
 or cuts not ascending, give the part back. A function's call of a
 numeric index is not cut, as its search refuses it.
+#### D1574. A json index is cut by its documents, every entry by row and a call by hash and row
+
+A json index (D91) keeps a document's entries keyed by its row and
+then its hash, the entries finding a document's rows keyed by its hash
+and then its row, and each term's postings keyed by the term and then
+the hash and row of the document. A document's hash is of its value
+alone (XXH3-128), and a row's id is logged, so each of those keys is the
+same bytes on every member of a replica group, whatever its tree's
+shape (D1508).
+
+A read of every entry is cut at the tree's inner keys among the
+documents' entries, so a part is a range of rows. A call's search is cut
+in the order of hash and row, at the tree's inner keys among the
+entries by hash, less their tag. Each part reads, of each term its need
+reads, only the postings of its range of documents, and of the
+documents its call cannot read, only theirs in its range, and merges
+them as the whole search does. A call that needs every document reads
+the entries by hash in its range. An AND's rarest part drives and the
+rest are looked up of each document it gives, as alone. So a part reads
+its share of each posting list and no more, and the parts together read
+what the search reads once. No other probe is cut.
+
+#### D1575. An XML index is cut by row, and its probe goes in a part
+
+An XML index's entries are keyed by the ids its dictionary gives paths as
+values come (D106), and an `xml_value` index keys a value before its
+path. Another member numbers its paths in the order it meets them, so no
+order of its keys but the row's is the same on every member. So each of
+the four methods is cut by row. A cut is a row id's eight octets, taken
+from the rows of the marks at the tree's inner keys, which are in order
+of value and so a sample of the rows held. A part is the rows above one
+cut up to the next, including it.
+
+Path ids the same on every member were weighed, each a hash of its path
+with a flag when two collide that would make the index decline to cut.
+That changes every key of every XML index for a cut, and a collision,
+however rare, would leave a query uncut on a database that met one. Row
+cuts change no key. Their cost is counted. A part of `xml_property`,
+keyed by row first, and the rows of values that are not one document
+node, keyed by row, read only their part's keys. A part of `xml_path`,
+`xml_value` or `xml_primary` reads each lookup's entries whole and keeps
+the rows of its part, so d parts read the lookup's entries d times. They
+are read in parallel, so a part takes as long to read them as the whole
+search, and what each row then costs, fetched and checked by its query,
+is read once over the parts. That was measured. A lookup of `xml_path`
+reads the entries of its paths alone, few beside the rows it checks, and
+its parts took no longer than the search alone. A lookup of `xml_value`
+compared with no value reads every entry of the index, and its parts,
+each reading them again, took longer than the search alone. So an
+`xml_value` probe of such a lookup is not cut. A probe the index answers of its entries
+alone stays serial (D1570), as its rows are not checked.
+
+A part reading through an XML index goes to members. Its probe is
+written whole, its queries' and lookups' patterns, names by prefix,
+namespace and local name, literals by kind, and rows asked, so the
+member's index looks them up in its own dictionary
+(`spread/fragment/plan/xml.rs`). A count past a probe's bounds, a
+pattern of no step and an unknown tag are refused as malformed, and a
+probe past its bounds is not written, so its part stays home.
+
+#### D1576. A label, reachability and adjacency index is cut at the keys of its tree
+
+A label index (D149) keys a row by its row id and its key, a
+reachability index (D150) an edge by its source, destination and row,
+and an adjacency index (D141) an edge by a direction's tag and its
+vertices, properties and row. Each key is made of an entry's values and
+logged row alone, so the tree's inner keys are cut points meaning the
+same entries on every member (D1508), whatever shape its tree has
+(`index/tree_cut.rs`).
+
+A read of every entry of a label or reachability index is cut at its
+tree's inner keys, and no other probe is. An adjacency read is cut
+within the range of keys its probe reads, a vertex's list in one
+direction, a prefix of the key, or the reverse entries of an equality of
+the destination. A search reads a vertex's list of the compacted
+adjacency and its delta when they hold it, and a part reads it of the
+tree, which holds the same entries in key order, so a part's entries are
+exactly those of the search in its range, compacted or not.
+
 #### D1577. A full-text index numbers its documents by their rows
 
 A full-text index numbered its documents from a counter in its totals

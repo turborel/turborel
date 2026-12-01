@@ -12,16 +12,17 @@
 //! reads, so neither is freed while it is read.
 
 use std::collections::HashSet;
-use std::ops::{Deref, Range};
+use std::ops::{Bound, Deref, Range};
 use std::sync::Arc;
 
 use super::AdjacencyIndex;
 use super::csr::Csr;
 use super::keys::{FORWARD, REVERSE, anchored, decode_all, degree_key, degree_of, parse, tag, within};
 use super::options::Layout;
-use crate::engine::tree::{BLinkTree, Direction as Order, Scan, scan_of};
+use crate::engine::tree::{BLinkTree, Direction as Order, Scan, scan_owned};
 use crate::error::{Code, Result, SqlError};
 use crate::graph::adjacency::{Direction, Step};
+use crate::index::tree_cut::KeyRange;
 use crate::index::{ColumnComparison, Entries, Key, MOST_COUNTED, Probe};
 use crate::storage::RowId;
 use crate::value::{CompOp, Value, compare};
@@ -37,10 +38,9 @@ impl Deref for Held {
     }
 }
 
-/// The scan of the keys of `tree` beginning with `prefix`.
-fn scan<T: Deref<Target = BLinkTree>>(tree: T, prefix: &[u8]) -> Scan<T> {
-    let (low, high) = within(prefix);
-    scan_of(tree, low.as_ref().map(Vec::as_slice), high.as_ref().map(Vec::as_slice), Order::Forward)
+/// The scan of the keys of `tree` within `range`.
+fn scan<T: Deref<Target = BLinkTree>>(tree: T, range: KeyRange) -> Scan<T> {
+    scan_owned(tree, range.0, range.1, Order::Forward)
 }
 
 /// `prefix` after `tag`.
@@ -107,8 +107,18 @@ fn entries<T: Deref<Target = BLinkTree> + Send>(
     layout: &Arc<Layout>,
     (prefix, check): (&[u8], Option<Probe>),
 ) -> impl Iterator<Item = Result<(Key, RowId)>> + Send + use<T> {
+    entries_in(tree, layout, (within(prefix), check))
+}
+
+/// The entries of `tree` whose keys lie within `range`, keys in column
+/// order, those `check` does not answer left out.
+pub(super) fn entries_in<T: Deref<Target = BLinkTree> + Send>(
+    tree: T,
+    layout: &Arc<Layout>,
+    (range, check): (KeyRange, Option<Probe>),
+) -> impl Iterator<Item = Result<(Key, RowId)>> + Send + use<T> {
     let layout = Arc::clone(layout);
-    scan(tree, prefix).filter_map(move |entry| {
+    scan(tree, range).filter_map(move |entry| {
         let found = entry.and_then(|(key, _)| {
             let parsed = parse(&key, &layout)?;
             Ok((parsed.key(&layout)?, parsed.row))
@@ -175,6 +185,28 @@ pub fn search(index: &Arc<AdjacencyIndex>, probe: &Probe) -> Entries {
     }
 }
 
+/// \[DESIGN\] (RULES.md D1576) The range of tree keys `probe` reads in
+/// `layout`, and the probe each key read is checked by, if any. It is the
+/// range `search` scans, and of a vertex's forward list, which `search`
+/// may read of the compacted adjacency, the tree's entries of the list,
+/// which are the same. An equality with null reads an empty range. None
+/// of a probe it does not answer.
+pub(super) fn tree_range(layout: &Layout, probe: &Probe) -> Option<(KeyRange, Option<Probe>)> {
+    let (prefix, check) = if let Probe::Columns(each) = probe {
+        reverse_plan(layout, each, probe)
+    } else {
+        match equalities(probe).ok()? {
+            None => (vec![tag(layout.kept.directions().first().copied().unwrap_or(Direction::Out))], None),
+            Some(equal) => match plan(layout, &equal) {
+                Plan::Nothing => return Some(((Bound::Excluded(Vec::new()), Bound::Excluded(Vec::new())), None)),
+                Plan::Vertex(vertex) => (tagged(FORWARD, &vertex), None),
+                Plan::Scan(prefix, check) => (prefix, check),
+            },
+        }
+    };
+    Some((within(&prefix), check))
+}
+
 /// How the entries `each` answers are read in `layout`. Equalities of the
 /// destination's columns, in order, of an index keeping reverse entries,
 /// read the destination's reverse entries, unchecked if its bytes alone
@@ -212,7 +244,7 @@ pub fn rows_of<T: Deref<Target = BLinkTree> + Send>(
     let (vertex, other) = parts.ends(direction);
     let prefix = [&[tag(direction)], vertex, other].concat();
     let (layout, included) = (Arc::clone(layout), parts.included);
-    Ok(scan(tree, &prefix).filter_map(move |entry| {
+    Ok(scan(tree, within(&prefix)).filter_map(move |entry| {
         let found = entry.and_then(|(bytes, _)| {
             let parsed = parse(&bytes, &layout)?;
             Ok((parsed.included == included.as_slice()).then_some(parsed.row))
@@ -245,7 +277,7 @@ impl AdjacencyIndex {
             Plan::Scan(prefix, check) => (prefix, check),
         };
         let mut counted = 0_usize;
-        for entry in scan(&self.tree, &prefix) {
+        for entry in scan(&self.tree, within(&prefix)) {
             let (key, _) = entry.ok()?;
             let answers = match check.as_ref() {
                 Some(p) => p.answers(&parse(&key, &self.layout).and_then(|e| e.key(&self.layout)).ok()?.0),
@@ -325,7 +357,7 @@ impl AdjacencyIndex {
         let kept = self.layout.kept.keeps(direction);
         let other = self.layout.kept.directions().first().copied().unwrap_or(Direction::Out);
         let start = if kept { tagged(tag(direction), &prefix) } else { vec![tag(other)] };
-        for entry in scan(&self.tree, &start) {
+        for entry in scan(&self.tree, within(&start)) {
             let (key, _) = entry?;
             let parsed = parse(&key, &self.layout)?;
             // Kept the other way, the entry's other end is the vertex.
