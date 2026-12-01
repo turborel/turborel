@@ -93,8 +93,10 @@ Fingerprint: FILL IN WHEN THE KEY IS MADE
 ```
 
 The key is imported once, and the list's signature checked with it.
-GnuPG says which key made a good signature, and the fingerprint it prints
-must be the one above. A list changed after it was signed is a bad
+The signature is made by a subkey, so GnuPG prints a good signature with
+the primary key's fingerprint, and that fingerprint must be the one
+above. The key's name and address may change, and only the fingerprint
+says which key it is. A list changed after it was signed is a bad
 signature.
 
 ```
