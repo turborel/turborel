@@ -9,6 +9,7 @@
 
 mod faults;
 pub(crate) mod group;
+pub(crate) mod indexes;
 
 use turborel::db::{Database, Direct};
 use turborel::error::Code;
@@ -96,7 +97,7 @@ fn explained(s: &turborel::db::Session, sql: &str) -> Result<String, Code> {
 }
 
 /// The lines the EXPLAIN `explain` gives in `s`, run as a direct statement.
-fn shown(s: &turborel::db::Session, explain: &str) -> Result<String, Code> {
+pub(crate) fn shown(s: &turborel::db::Session, explain: &str) -> Result<String, Code> {
     let text = match s.direct(explain).map_err(|e| e.code)? {
         Direct::Rows(mut c) => {
             let mut lines = Vec::new();
@@ -114,7 +115,7 @@ fn shown(s: &turborel::db::Session, explain: &str) -> Result<String, Code> {
 /// The rows of `sql` in `s`, sorted, as a query with no ORDER BY gives
 /// them in any order. A large object is shown by its text, whether it is
 /// held whole, as one a member sent is, or read from its table.
-fn ordered(s: &turborel::db::Session, sql: &str) -> Vec<String> {
+pub(crate) fn ordered(s: &turborel::db::Session, sql: &str) -> Vec<String> {
     let shown = |v: &Value| match v {
         Value::Lob(l) => String::from_utf8(l.bounded(u64::MAX).unwrap().unwrap()).unwrap(),
         other => other.to_string(),
