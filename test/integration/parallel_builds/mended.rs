@@ -1,12 +1,12 @@
 //! Recovery's mending of the indexes reopened, on the database's workers
 //! (RULES.md D1497). Each built-in method's index, reopened as its
 //! checkpoint left it, is mended on four threads and on one to the same
-//! entries, as it held before the crash.
+//! entries, answering as it answered before the crash.
 
 use std::path::Path;
 
 use super::cases::{Case, ROWS, cases};
-use super::{RECALL_FALL, WORKERS, alike, create, held, number, readied, recall};
+use super::{RECALL_FALL, WORKERS, alike, answers, create, held, number, readied, recall};
 use crate::common::{Scratch, after_crash, exec};
 use turborel::db::{Database, OpenOptions, Opened};
 
@@ -25,22 +25,23 @@ fn on_files(dir: &Path, workers: i128) -> (Database, Opened) {
 /// `case`'s table of half its rows in a database of files in `dir`, its
 /// index made and checkpointed; then the other half inserted and some rows
 /// updated twice, committed, and the database opened again as after a
-/// crash, mending on up to `workers` threads. What the index held before
-/// the crash, and the database recovered.
+/// crash, mending on up to `workers` threads. What the index answered
+/// before the crash, and the database recovered.
 fn mended(case: &Case, dir: &Path, workers: i128) -> (Vec<String>, Database) {
+    let half = ROWS >> 1_u32;
     let (crashed, _) = on_files(dir, workers);
     (case.define)(&crashed);
     let s = crashed.session("S");
-    case.insert(&s, 0..ROWS / 2);
+    case.insert(&s, 0..half);
     s.commit().unwrap();
     create(case, &s);
     crashed.checkpoint().unwrap();
-    case.insert(&s, ROWS / 2..ROWS);
+    case.insert(&s, half..ROWS);
     for _ in 0..2 {
         exec(&s, &format!("UPDATE {} SET N = N WHERE N < 100 OR N >= {}", case.table, ROWS - 100)).unwrap();
     }
     s.commit().unwrap();
-    let before = held(case, &crashed);
+    let before = answers(case, (&crashed, &s), case.exact);
     drop((s, crashed));
     let (db, opened) = on_files(dir, workers);
     assert!(matches!(opened, Opened::Recovered(report) if report.redone > 0), "{}: {opened:?}", case.method);
@@ -51,7 +52,7 @@ fn mended(case: &Case, dir: &Path, workers: i128) -> (Vec<String>, Database) {
 /// method's index, reopened as its checkpoint left it, for the rows
 /// written and updated after it, on four threads and on one. The two hold
 /// the same, record by record or row and vector by row and vector, each
-/// structure sound, and that is what the index held before the crash. An
+/// structure sound, and answer as the index answered before the crash. An
 /// approximate index mended on four threads finds the nearest rows no
 /// worse but by `RECALL_FALL` than the one mended on one.
 #[test]
@@ -62,7 +63,7 @@ fn recovery_mends_each_index_on_many_threads_as_on_one() {
         let (_, alone) = mended(&case, &scratch.path("alone"), 1);
         let by_many = held(&case, &many);
         alike(&case, &held(&case, &alone), &by_many);
-        alike(&case, &before, &by_many);
+        assert_eq!(answers(&case, (&many, &many.session("S")), case.exact), before, "{}: as before the crash", case.method);
         if !case.exact {
             let (by_one, by_four) = (recall(&case, &alone.session("S")), recall(&case, &many.session("S")));
             assert!(by_four >= by_one - RECALL_FALL, "{}: recall {by_four} mended on four threads, {by_one} on one", case.method);

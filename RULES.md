@@ -31952,7 +31952,7 @@ method's index after half its rows were checkpointed, the other half
 inserted and some rows updated twice, and opens it mending on four
 threads and on one. It holds that the two hold the same, record by
 record or row and vector by row and vector, each structure sound, that
-this is what the index held before the crash, and that an approximate
+they answer as the index answered before the crash, and that an approximate
 index's recall on four threads is no lower but by 0.02.
 
 An integration test makes two databases of a row table keyed, indexed,

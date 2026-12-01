@@ -317,7 +317,7 @@ An index its method cannot reopen, or one defined since the image, is
 built again from its table. The open reports how long its catalog,
 replay, mending, building and image took, of the replay its decoding and
 taking back, of the mending its reads, and the entries each index method
-was given with its workers' time, so a slow open names its phase.
+is given with its workers' time, so a slow open names its phase.
 
 A database closed cleanly has nothing to replay (D1164). Its open reads
 the catalog, the log from its last known end (D1143), each pager's header
