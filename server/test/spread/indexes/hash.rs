@@ -16,7 +16,7 @@ fn a_hash_index_spreads_cut_by_its_hashes() {
     let filled = (0..ROWS)
         .step_by(500)
         .map(|first| {
-            let values: Vec<String> = (first..first + 500).map(|k| format!("({k}, {}, {})", k % 5, (k * 7) % 101)).collect();
+            let values: Vec<String> = (first..first + 500).map(|k| format!("({k}, {}, {})", k % 30, (k * 7) % 101)).collect();
             format!("INSERT INTO H VALUES {}", values.join(", "))
         })
         .chain(["CREATE INDEX HG ON H (G) USING hash".to_owned()])
@@ -26,10 +26,7 @@ fn a_hash_index_spreads_cut_by_its_hashes() {
         tables: "CREATE SCHEMA AUTHORIZATION Y CREATE TABLE H (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, V INTEGER)",
         filled,
         counted: "SELECT COUNT(*), SUM(V) FROM H",
-        queries: &[
-            "SELECT K, V FROM H WHERE G = 4 AND MOD(K, 7) = 0",
-            "SELECT G, COUNT(*), SUM(V) FROM H WHERE G = 2 AND MOD(V, 5) = 1 GROUP BY G",
-        ],
+        queries: &["SELECT K, V FROM H WHERE G = 4 AND V < 50", "SELECT G, COUNT(*), SUM(V) FROM H WHERE G = 2 AND V > 20 GROUP BY G"],
         cut: "cut by hashes of HG",
     });
 }

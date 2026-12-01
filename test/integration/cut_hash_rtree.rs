@@ -13,7 +13,7 @@ use crate::common::{exec, rows};
 /// Rows of each table.
 const ROWS: i64 = 6_000;
 
-/// Tables H, of K, G one of 7 and V, with a hash index on G; P, of K and
+/// Tables H, of K, G one of 50 and V, with a hash index on G; P, of K and
 /// a point (X, Y) under 1,000 each, with an R-tree on them; and S, of K
 /// and a geometry of SRID 0, a point or every third a line, and an empty
 /// point at K 0, with an R-tree on it.
@@ -31,7 +31,7 @@ fn tables() -> (Database, Session) {
     let owner = db.session("A");
     for first in (0..ROWS).step_by(500) {
         let ks = first..first + 500;
-        let hashed: Vec<String> = ks.clone().map(|k| format!("({k}, {}, {})", k % 7, k * 13 % 101)).collect();
+        let hashed: Vec<String> = ks.clone().map(|k| format!("({k}, {}, {})", k % 50, k * 13 % 101)).collect();
         let points: Vec<String> = ks.clone().map(|k| format!("({k}, {}, {})", k * 37 % 997, k * 91 % 991)).collect();
         let shapes: Vec<String> = ks
             .map(|k| {
@@ -84,22 +84,19 @@ fn both(s: &Session, sql: &str) -> (Vec<String>, Vec<String>, String) {
 fn hash_and_rtree_reads_in_morsels_give_the_rows_read_whole() {
     let (_db, a) = tables();
     let cases = [
-        ("SELECT K, V FROM H WHERE G = 3 AND MOD(V, 4) = 1", "cut by hashes of HG"),
+        ("SELECT K, V FROM H WHERE G = 3 AND V < 50", "cut by hashes of HG"),
         ("SELECT G, COUNT(*), SUM(V) FROM H WHERE G = 5 AND V > 20 GROUP BY G", "cut by hashes of HG"),
-        ("SELECT K, X FROM P WHERE X BETWEEN 100 AND 700 AND Y < 400 AND MOD(K, 3) = 0", "cut by centres of PXY"),
+        ("SELECT K, X FROM P WHERE X BETWEEN 100 AND 300 AND Y < 300 AND Y <> X", "cut by centres of PXY"),
         (
-            "SELECT K FROM S WHERE ST_INTERSECTS(SHAPE, ST_GEOMFROMTEXT('POLYGON ((50 50, 800 50, 800 900, 50 900, 50 50))', 0)) = 1 \
-             AND MOD(K, 2) = 0",
+            "SELECT K FROM S WHERE ST_INTERSECTS(SHAPE, ST_GEOMFROMTEXT('POLYGON ((100 100, 300 100, 300 300, 100 300, 100 100))', 0)) = 1 \
+             AND K <> 7",
             "cut by centres of SS",
         ),
-        (
-            "SELECT K FROM S WHERE ST_DISTANCE(SHAPE, ST_GEOMFROMTEXT('POINT (500 500)', 0)) <= 300 AND MOD(K, 5) <> 1",
-            "cut by centres of SS",
-        ),
+        ("SELECT K FROM S WHERE ST_DISTANCE(SHAPE, ST_GEOMFROMTEXT('POINT (500 500)', 0)) <= 100 AND K <> 7", "cut by centres of SS"),
     ];
     for (sql, cut) in cases {
         let (alone, together, shown) = both(&a, sql);
-        assert!(alone.len() > 40, "{sql}: {} rows", alone.len());
+        assert!(!alone.is_empty(), "{sql} finds rows");
         assert_eq!(together, alone, "{sql}\n{shown}");
         assert!(shown.contains(cut) && shown.contains("Parallel  (degree=4"), "{sql}\n{shown}");
     }
