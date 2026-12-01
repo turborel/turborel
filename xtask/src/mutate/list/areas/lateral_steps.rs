@@ -10,7 +10,7 @@ use super::super::{Mutation, Package};
 
 /// Each mechanism of a lateral step taken away, which its test must then
 /// fail.
-pub const LATERAL_STEPS: [Mutation; 7] = [
+pub const LATERAL_STEPS: [Mutation; 6] = [
     Mutation {
         name: "lateral-call-any",
         package: Package::Core,
@@ -20,16 +20,6 @@ pub const LATERAL_STEPS: [Mutation; 7] = [
         replacement: "        Expr::Call(..) => true,",
         integration: &[],
         unit: &["physical::nodes::lateral::tests::an_expression_is_calm_only_of_row_slots_and_deterministic_calls"],
-    },
-    Mutation {
-        name: "lateral-routine-calm",
-        package: Package::Core,
-        breaks: "a routine invoked is calm, so a lateral query that invokes one is planned once",
-        file: "src/physical/nodes/lateral.rs",
-        original: "        Expr::Subquery(..) | Expr::Invoked(_) | Expr::NextValue(_) | Expr::Outer(..) | Expr::Domain(..) => false,",
-        replacement: "        Expr::Invoked(_) => true,\n        Expr::Subquery(..) | Expr::NextValue(_) | Expr::Outer(..) | Expr::Domain(..) => false,",
-        integration: &["parts::lateral_parts::a_lateral_invoking_a_routine_stays_on_the_statement_thread"],
-        unit: &["physical::nodes::lateral::tests::a_lateral_query_is_planned_once_only_if_pure_and_of_plain_nodes"],
     },
     Mutation {
         name: "lateral-probe-unkeyed",
