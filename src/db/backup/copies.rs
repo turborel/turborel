@@ -323,16 +323,22 @@ impl Database {
         if !seed.reached()?.met {
             return Err(not_reached(&RecoveryTarget::End));
         }
-        // The copy's timeline begins after its parent's, which its settings
-        // still name, as its making's lineage said (RULES.md D1598).
-        let parent_timeline = u32::try_from(self.snapshot()?.settings.integer(ARCHIVE_TIMELINE)).unwrap_or(1);
-        let lineage = Lineage::after(self.own_ancestry(parent_timeline)?, (parent_timeline, Lsn(of.descriptor.branch)), of.descriptor.wall);
-        let timeline = of.descriptor.timeline;
-        self.record_history(Entry::Began { timeline, ancestors: lineage.ancestors, wall: lineage.began })?;
-        self.set_setting("ARCHIVE.TIMELINE", &Value::Exact(Decimal::new(i128::from(timeline), 0)))?;
+        self.copy_began(&of.descriptor)?;
         self.checkpoint()?;
         versions.settle(dir)?;
         Ok(Some(opened))
+    }
+
+    /// Begins the timeline of the copy `descriptor` describes, opened the
+    /// first time. It follows its parent's, which the copy's settings still
+    /// name, and its lineage is recorded as its making claimed it (RULES.md
+    /// D1598).
+    fn copy_began(&self, descriptor: &Descriptor) -> Result<()> {
+        let parent_timeline = u32::try_from(self.snapshot()?.settings.integer(ARCHIVE_TIMELINE)).unwrap_or(1);
+        let lineage = Lineage::after(self.own_ancestry(parent_timeline)?, (parent_timeline, Lsn(descriptor.branch)), descriptor.wall);
+        let timeline = descriptor.timeline;
+        self.record_history(Entry::Began { timeline, ancestors: lineage.ancestors, wall: lineage.began })?;
+        self.set_setting("ARCHIVE.TIMELINE", &Value::Exact(Decimal::new(i128::from(timeline), 0)))
     }
 }
 
