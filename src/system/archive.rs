@@ -33,7 +33,7 @@ pub(super) struct ArchiveStatus(pub(super) Arc<Kept>);
 /// The archiver's state, as the module says, of whether ARCHIVE.MODE is
 /// `on`, the database `held` from serving, and the timeline archived under
 /// `taken`.
-fn state_of(on: bool, held: bool, taken: bool) -> &'static str {
+fn state_of((on, held, taken): (bool, bool, bool)) -> &'static str {
     if !on {
         "OFF"
     } else if held {
@@ -67,7 +67,7 @@ impl SystemTable for ArchiveStatus {
         let timeline = u32::try_from(settings.integer(ARCHIVE_TIMELINE)).unwrap_or(1);
         let (taken, archived) = self.0.archiver_stands()?;
         let held = seen.state.tx.held().is_some();
-        let state = state_of(settings.is_on(ARCHIVE_MODE), held, taken == Some(timeline));
+        let state = state_of((settings.is_on(ARCHIVE_MODE), held, taken == Some(timeline)));
         Ok(vec![vec![
             cut_at(settings.word(ARCHIVE_TARGET), TEXT_LENGTH),
             count(timeline),
@@ -86,11 +86,11 @@ mod tests {
     /// condition is shown to decide it alone against ARCHIVING (MC/DC).
     #[test]
     fn the_state_is_decided_in_order() {
-        assert_eq!(state_of(true, false, false), "ARCHIVING");
-        assert_eq!(state_of(false, false, false), "OFF");
-        assert_eq!(state_of(true, true, false), "HELD");
-        assert_eq!(state_of(true, false, true), "TIMELINE TAKEN");
-        assert_eq!(state_of(false, true, true), "OFF");
-        assert_eq!(state_of(true, true, true), "HELD");
+        assert_eq!(state_of((true, false, false)), "ARCHIVING");
+        assert_eq!(state_of((false, false, false)), "OFF");
+        assert_eq!(state_of((true, true, false)), "HELD");
+        assert_eq!(state_of((true, false, true)), "TIMELINE TAKEN");
+        assert_eq!(state_of((false, true, true)), "OFF");
+        assert_eq!(state_of((true, true, true)), "HELD");
     }
 }

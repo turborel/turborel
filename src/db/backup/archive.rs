@@ -82,8 +82,8 @@ struct Asked {
 
 /// The archive job's work. It is a round, then another as ARCHIVE.TIMEOUT_MS
 /// says, while ARCHIVE.MODE is ON. A round refused as its timeline is
-/// another lineage's was told once already, so it is no failure of the
-/// job's, told again each round (RULES.md D1615).
+/// another lineage's was told once already, so it is not the job's
+/// failure, which would be told again each round (RULES.md D1615).
 pub(in crate::db) fn archived(db: &Database) -> Result<Option<Duration>> {
     let Some(asked) = db.archive_asked(false)? else { return Ok(None) };
     let again = Some(asked.timeout.max(LEAST_WAIT));
