@@ -1036,11 +1036,13 @@ as the core of its verification approach (§8).
 | D1575 | An XML index is cut by row, and its probe goes in a part |
 | D1576 | A label, reachability and adjacency index is cut at the keys of its tree |
 | D1577 | A full-text index numbers its documents by their rows |
-| D1578 | A full-text index's searches and its Rank read are cut into parts by row |
+| D1578 | A full-text index's searches and its Rank read are cut into parts by row, and a part carries its statement's statistics |
 | D1579 | A nearest read is cut into parts its index gives, each its best rows, merged by distance and row |
+| D1580 | An IVF index's training is logged and taken by every copy, and its nearest reads are cut by the lists they probe |
 | D1581 | An inverted index's search is cut by row |
 | D1582 | A hybrid index is cut as its parts cut theirs |
 | D1583 | Each method's cut is tested alike, alone, in parts and spread |
+| D1584 | A vector index's fingerprint is its trained state or its graph in an order of its rows, and a member searches a part only of its own |
 | D1585 | The exception of triggered actions nested in one another is told once, naming their triggers and the condition that failed the innermost |
 | D1590 | A restore to a target with no backup named takes the newest backup on the timeline's path sure to reach it, as its manifest and the history it holds record |
 | D1591 | A target is met only once the backup's own records are all replayed, and a time before the backup began is refused |
@@ -32043,8 +32045,10 @@ over a row's columns and constants.
   function no registry holds, made for a call alone as a regular
   expression's is, keeps the part home.
 - A function not deterministic keeps the part home, as its value of a row
-  would differ by member. So does any function a plug-in registered, as a
-  member need not have it, nor have it the same (D53).
+  would differ by member. Rank, not deterministic as its index's
+  statistics move, goes with the statistics its statement read, which
+  fix it (D1578). Any function a plug-in registered keeps the part home,
+  as a member need not have it, nor have it the same (D53).
 - A collation goes by name only if it is built in. A domain goes by name,
   and the member makes its checks of its own catalog.
 - A statement's `?` goes as its value, cast to its type, if the cast
@@ -33510,7 +33514,7 @@ stays version 1 (VERSIONING.md), as no index of the old numbers was
 released. A totals entry written with the old counter after its totals
 is still read, the counter read and left.
 
-#### D1578. A full-text index's searches and its Rank read are cut into parts by row
+#### D1578. A full-text index's searches and its Rank read are cut into parts by row, and a part carries its statement's statistics
 
 An index scan is a part of a parallel plan when its method cuts its
 probe (D297, D1508). A full-text index cut none, so a query through one
@@ -33540,16 +33544,36 @@ cut as by rows (`CUT_ORDERS`).
 
 Rank's nearest read is cut by row too (D1579). Each part ranks its rows
 best first by MaxScore within its span, of the statistics the statement
-read, the query's snapshot, so a document's rank is the same in any
-part and on any copy, and equal ranks are in row order. The parts merged
-by rank and row are the whole read's candidates in its order, bit for
-bit. The parts run on the threads of the statement's member. A read of
-Rank keeps its part home and is not sent to another member. A member's
-statistics are of its own replay point, and the statement's Rank calls
-read the same snapshot as its read, the totals and every term its
-pattern expands to in each language, by stem, wildcard and fuzzy lists.
-A fragment would have to carry that whole snapshot for the calls and the
-read to agree, and none does. Every other probe of the index spreads.
+read, the query's snapshot, so a document's rank is the same in any part
+and on any copy, and equal ranks are in row order. The parts merged by
+rank and row are the whole read's candidates in its order, bit for bit.
+
+A member's own statistics are of its own copy, as far as it has applied
+the log, which may be past the statement's snapshot, so its totals and
+its terms' counts may differ. A part that calls Rank by an index, or
+reads its greatest through one, therefore carries that index's
+statistics as the asking node reads them for the statement, as each of
+its own parts reads them (`fulltext/shipped.rs`, `spread/fragment.rs`).
+They are the totals and the ranking's name and options, and the
+statistics of every term each call's pattern expands to in each language
+of the index, by stem, wildcard and fuzzy lists. The member runs the
+part with them in place of its own, for its calls and its read alike
+(`Db::as_shipped`). Its stop words, its terms' length and its language
+are its index's definition, the same on every member. A term not sent is
+of no document, as a document the statement sees holds only terms the
+asking node's index held. So the part ranks each row as on the asking
+node, bit for bit, whichever member reads it.
+
+The fragment is changed in place and stays version 1. A call whose
+pattern is neither a constant nor a `?` keeps its part home, as its
+terms are not known before its rows are read, and so does a part of more
+than 16,384 terms of one index, of more than 16 indexes, of an index
+whose ranking a plug-in registered, or of a partitioned table's index,
+whose partitions' statistics are summed as it is read. A member refuses
+bytes of more terms or indexes, of terms or indexes out of order, of a
+weight not finite or negative, of a ranking not built in, or of an index
+it does not hold, and so declines the part, which the asking node reads
+(D1519).
 
 #### D1579. A nearest read is cut into parts its index gives, each its best rows, merged by distance and row
 
@@ -33586,10 +33610,74 @@ A nearest read is a part only when its measure and condition are calm,
 and its degree and its spread are of the rows its table held as it was
 planned, each morsel giving back at most the rows asked (D1518). It is
 sent in a fragment under tag 11, its measure and condition placed with
-the statement's values. A read of a score keeps its part home, as the
-member's statistics of its index's terms need not be those its
-statement saw. Of a partitioned table each partition's read is its own
-part.
+the statement's values. A read of Rank's greatest carries the
+statistics its statement read of its index, which the member ranks by
+(D1578). Of a partitioned table each partition's read is its own part.
+
+#### D1580. An IVF index's training is logged and taken by every copy, and its nearest reads are cut by the lists they probe
+
+An IVF index trains by seeded k-means on a sample of its live entries,
+and trains again as it grows fourfold, passes a fifth of tombstones or
+is set another count of lists. The k-means gives the same centroids bit
+for bit at any degree (D1569), but the sample does not. A load samples
+its entries in the order they reach it, and maintenance samples in the
+order the lists hold them, which follows the order the entries came in.
+The copies of one index on the members of a replica group take their
+entries in orders of their own, a build's workers among them (D1565),
+so they would train apart, and their lists would hold other rows.
+
+So only the copy of a database taking changes trains. What it trains,
+its centroids and its quantizer's codec if it has one, is logged as a
+record of its own (`Change::Trained`, kind 29), outside any transaction,
+in the index method's format, opaque to the log (`engine/ivf/logged.rs`).
+Maintenance logs it and syncs it under the gate, so no checkpoint holds
+the state before the log does, and a build logs it after the index's
+own record. A state not yet logged keeps its index's maintenance due.
+Logging it fails only where the database takes no change, and the state
+waits then, its table noted for maintenance. A database with no log
+counts it logged at once.
+
+A database following a log trains nothing of its own. Each index is told
+so as it is made, and every index whenever the database begins or stops
+following (`Index::follow`). A load of a copy following inserts each
+entry into its one untrained list, and its maintenance writes its lists
+again of the centroids it has, only past a fifth of tombstones, with
+nothing to log. The copy takes each trained record in log order
+(`Index::train_as`) and writes its lists anew of its live entries, each
+in the list of the logged centroid nearest its stored vector. An entry
+whose codec bytes are the copy's own keeps its code. That list is the
+one an insert chooses (`Shape::assign`). So whatever order a copy's rows
+came in, and whenever the record reaches it, the copy then holds in each
+list the rows its primary holds, and every later insert is placed alike.
+Recovery replays the record as a copy following does. An index rebuilt
+of its rows, as recovery rebuilds them, follows as its database does and
+takes the state the log held of the one it replaces (`Index::carried`).
+A database promoted trains again as its maintenance finds it due. The
+lists are not made byte for byte alike, and the order inside a list is
+the copy's own.
+
+A search's rows do not depend on the order inside a list. The candidates
+are kept by distance and then row in a bounded heap, and its widening
+counts whole lists. So two copies holding the same rows in each list,
+in any order, give the same rows at the same distances.
+
+A nearest read through an IVF index is cut by the lists it probes
+(`Ivf::part_cuts`, `Ivf::part`, `engine/ivf/parts.rs`). They are the
+NPROBE whose centroids are nearest the query, in order of distance and
+then list number, cut into runs. Each cut is where its run ends in that
+order, the number of the run's last list, and the fingerprint of the
+copy that cut (D1584), so the cuts ascend as their bytes do, as every
+method's must (D1570). A member holding the same centroids orders the
+lists alike, finds each cut's list where the cut ends, and reads the
+same runs. A part ranks its rows by distance and then row and never
+widens. A search of the k nearest widens while its filter refuses an
+entry of its lists or they hold fewer than k, so a part whose filter
+refused an entry declines and the read runs alone (D1579), and parts
+merging to fewer than asked run it alone too. A quantized index that
+re-ranks is not cut for the nearest, since what a part re-ranks of its
+lists is not what the whole re-ranks of them all. A search within a
+radius scans its lists and no more, so it is cut whatever its filter
+refuses.
 
 #### D1581. An inverted index's search is cut by row
 
@@ -33628,6 +33716,33 @@ random queries read a table with an index of each method, each query a
 random probe and a filter beyond it, alone, in parts and spread over
 members faulted at random, and compare the outcomes
 (`test/integration/random_queries/indexed.rs`, R-TEST-11).
+#### D1584. A vector index's fingerprint is its trained state or its graph in an order of its rows, and a member searches a part only of its own
+
+A member cutting its copy of an index where another member cut finds
+the same rows only if what decides each part's rows, beyond the rows
+the log gives, is the same on both. `Index::fingerprint` is the XXH3 of
+it. An IVF index's is that of its trained state as the log holds it
+(D1580). An HNSW or DiskANN index's is that of its graph in an order of
+its nodes named by their rows and vector hashes, never by the ids its
+copy gave them. Each node's count, layer, vector or code, and its
+neighbours' names in order of names are written, then the entry or
+medoid and the codebook. A method of nothing beyond its rows has none.
+An IVF index's cuts carry it, each cut its list and the fingerprint of
+the copy that cut, so a member whose copy's differs, as one the log has
+not yet brought what its primary trained, declines the part, and the
+read runs alone (D1579). A cut of another method would carry it alike.
+
+Graphs replayed from the log are not the same on every member. The
+levels are seeded by row and vector, but a node's links follow the
+nodes there when it was inserted. The primary inserts as statements run,
+beside one another and a build's workers (D1565), and inserts and then
+removes the rows of a transaction rolled back. A copy following inserts
+a transaction's rows as it commits, and never those rolled back. Repair
+and consolidation run as each copy's own tombstones say, and renumber
+or reuse its nodes, and a quantizer trains on what each copy holds
+then. So HNSW and DiskANN reads are not cut, and the fingerprint is
+what a cut of theirs would be checked by.
+
 #### D1585. The exception of triggered actions nested in one another is told once, naming their triggers and the condition that failed the innermost
 
 A triggered action that fails raises the triggered action exception,
@@ -33923,7 +34038,6 @@ icons are kept where it can name them, a path that does not move.
 
 The program's own copy stays in its package, as cargo packages a crate
 from its folder alone and a checkout on Windows may not make a link.
-
 
 ## 2. Project layout
 

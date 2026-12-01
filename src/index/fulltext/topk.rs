@@ -363,6 +363,22 @@ impl FullTextIndex {
         budget: &Arc<MemoryBudget>,
         span: Span,
     ) -> Result<Option<NeighbourEntries>> {
+        let Some(matchers) = self.matchers_of(pattern)? else { return Ok(None) };
+        let statistics = match statistics {
+            Some(statistics) => statistics,
+            None => self.snapshot()?,
+        };
+        Ok(Some(Box::new(self.ranked_by(matchers, (&*statistics, budget), span)?)))
+    }
+
+    /// The matchers of the words of `pattern` not under NOT, read in each
+    /// language of the index, each once. None for a null pattern or one
+    /// Contains refuses.
+    ///
+    /// # Errors
+    ///
+    /// As making a matcher.
+    pub(super) fn matchers_of(&self, pattern: &Value) -> Result<Option<Vec<Matcher>>> {
         let Some(text) = crate::fulltext::types::pattern_of(pattern) else { return Ok(None) };
         let mut matchers: Vec<Matcher> = Vec::new();
         for language in self.languages().iter() {
@@ -376,11 +392,7 @@ impl FullTextIndex {
                 }
             }
         }
-        let statistics = match statistics {
-            Some(statistics) => statistics,
-            None => self.snapshot()?,
-        };
-        Ok(Some(Box::new(self.ranked_by(matchers, (&*statistics, budget), span)?)))
+        Ok(Some(matchers))
     }
 
     /// As `ranked_within`, of the matchers of the pattern's words read in

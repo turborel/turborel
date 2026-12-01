@@ -71,7 +71,8 @@ impl Database {
             | Change::RoleCreator { .. }
             | Change::UserLimits { .. }
             | Change::Spatial(_)
-            | Change::Reconfiguration { .. } => Ok(()),
+            | Change::Reconfiguration { .. }
+            | Change::Trained { .. } => Ok(()),
         }
     }
 

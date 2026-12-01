@@ -49,6 +49,7 @@ use crate::exec::Db;
 use crate::logical::{Cond, Expr, OuterJoin};
 use crate::physical::{Decided, JoinKey, NodeCount, Plan, SemiJoin, SemiMethod};
 use crate::txn::Persistence;
+use crate::value::Value;
 
 const SCAN: u8 = 1;
 const INDEX_SCAN: u8 = 2;
@@ -65,6 +66,9 @@ const COUNTED: u8 = 10;
 pub(super) struct Writer<'a> {
     pub(super) db: &'a Db,
     pub(super) out: &'a mut Vec<u8>,
+    /// The index and pattern of each call of Rank it wrote, whose
+    /// statistics the part carries (RULES.md D1578).
+    pub(super) ranked: Vec<(String, Value)>,
 }
 
 /// The tables `plan` scans, each once, as `db` holds them. None if one is
@@ -141,7 +145,7 @@ pub(super) fn deeper(depth: usize) -> Option<usize> {
 impl<'a> Writer<'a> {
     /// A writer of a part of a statement executed in `db` to `out`.
     pub(super) fn new(db: &'a Db, out: &'a mut Vec<u8>) -> Writer<'a> {
-        Writer { db, out }
+        Writer { db, out, ranked: Vec::new() }
     }
 
     /// Writes `plan`, `depth` below its part's top. None if it holds

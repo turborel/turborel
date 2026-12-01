@@ -163,6 +163,9 @@ impl Index for HybridIndex {
     fn ranking_statistics(self: Arc<Self>) -> Result<Option<Arc<dyn Statistics>>> {
         Arc::clone(&self.text).ranking_statistics()
     }
+    fn shipped_statistics(self: Arc<Self>, patterns: &[Value]) -> Result<Option<crate::fulltext::shipped::Shipped>> {
+        Arc::clone(&self.text).shipped_statistics(patterns)
+    }
     fn key_projection(&self) -> Option<Arc<dyn KeyProjection>> {
         Some(Arc::clone(&self.projection))
     }
@@ -251,6 +254,29 @@ impl Index for HybridIndex {
     fn maintain(&self) -> Result<bool> {
         let text = self.text.maintain()?;
         Ok(self.vector.maintain()? || text)
+    }
+    // Its vector part's, which may train (RULES.md D1580, D1584).
+    fn fingerprint(&self) -> Option<u64> {
+        self.vector.fingerprint()
+    }
+    fn trained(&self) -> Option<(u64, Vec<u8>)> {
+        self.vector.trained()
+    }
+    fn logged(&self, generation: u64) {
+        self.vector.logged(generation);
+    }
+    fn train_as(&self, state: &[u8]) -> Result<()> {
+        self.vector.train_as(state)
+    }
+    fn follow(&self, following: bool) {
+        self.vector.follow(following);
+    }
+    fn carried(&self) -> Option<Vec<u8>> {
+        self.vector.carried()
+    }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn listed(&self) -> Result<Option<crate::index::Listed>> {
+        self.vector.listed()
     }
     /// Every row once, of the projected key, for `Probe::All`. These are
     /// the rows of the text part, then those of the vector part not among

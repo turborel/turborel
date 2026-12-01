@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::fulltext::matches::TextMatches;
+use crate::fulltext::shipped::Frozen;
 use crate::fulltext::types::Contains;
 use crate::functions::ScalarRef;
 use crate::index::InTurn;
@@ -250,6 +251,42 @@ fn rank_is_read_in_parts_by_row() {
     let ascending = NearestQuery { descending: false, ..ranking(r#""common""#, None) };
     assert_eq!(index.nearest_cuts(&ascending, 6), None);
     assert!(Arc::clone(&index).nearest_part(&ascending, &budget, None, (&last, 0)).unwrap().is_none());
+}
+
+/// Verifies: [DESIGN] RULES.md D1578. A copy holding more documents, as a
+/// member that applied the log past a statement's snapshot holds, ranks
+/// each part of Rank's read by the statistics the statement read of the
+/// first copy, carried to it, bit for bit as the first copy ranks it, of
+/// the rows both hold. Of its own statistics it ranks them otherwise. A
+/// pattern of a wildcard sends every term it expands to.
+#[test]
+fn a_copy_ahead_ranks_by_the_statistics_carried_to_it() {
+    let index = inserted(documents());
+    let mut more = documents();
+    more.extend((ROWS..ROWS.saturating_add(600)).map(|row| (doc(&format!("common kind3 rare later{row}")), row)));
+    let ahead = inserted(more);
+    let budget = MemoryBudget::new(usize::MAX);
+    let held = |found: NeighbourEntries| ranks(found).into_iter().filter(|(_, row)| *row < ROWS).collect::<Vec<_>>();
+    for pattern in [r#""common""#, r#""rare" | "kind3""#, r#""kind%" & "words""#] {
+        let value = Value::Char(pattern.into());
+        let shipped = Arc::new(index.shipped(std::slice::from_ref(&value)).unwrap().expect("sent"));
+        let query = ranking(pattern, Some(index.snapshot().unwrap()));
+        let carried = ranking(pattern, Some(Frozen::of(ahead.snapshot().unwrap(), Arc::clone(&shipped))));
+        let own = ranking(pattern, Some(ahead.snapshot().unwrap()));
+        let cuts = index.nearest_cuts(&query, 6).unwrap();
+        let mut differ = false;
+        for n in 0..=cuts.len() {
+            let here = held(Arc::clone(&index).nearest_part(&query, &budget, None, (&cuts, n)).unwrap().unwrap());
+            let there = held(Arc::clone(&ahead).nearest_part(&carried, &budget, None, (&cuts, n)).unwrap().unwrap());
+            assert_eq!(there, here, "{pattern}: part {n} of the statistics carried");
+            let by_own = held(Arc::clone(&ahead).nearest_part(&own, &budget, None, (&cuts, n)).unwrap().unwrap());
+            differ |= by_own != here;
+        }
+        assert!(differ, "{pattern}: the copy's own statistics rank otherwise");
+    }
+    let wildcard = index.shipped(&[Value::Char(r#""kind%""#.into())]).unwrap().expect("sent");
+    let kinds: Vec<String> = (0_u32..11).map(|k| format!("kind{k}")).collect();
+    assert!(kinds.iter().all(|kind| wildcard.terms.get(kind).is_some_and(|t| t.documents > 0)), "{:?}", wildcard.terms.keys());
 }
 
 /// Verifies: [DESIGN] RULES.md D1578, D1577. A row of several documents,

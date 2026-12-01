@@ -91,7 +91,8 @@ impl Analysis {
             | Change::Checkpoint
             | Change::RestorePoint { .. }
             | Change::Stale { .. }
-            | Change::LobStale { .. } => {}
+            | Change::LobStale { .. }
+            | Change::Trained { .. } => {}
         }
     }
 

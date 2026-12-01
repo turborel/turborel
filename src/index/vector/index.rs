@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 
 use super::ask::Ask;
 use super::column::{Column, entry_key, projection, refused};
-use super::options::{Shared, serves, shared_of, unit_radius};
+use super::options::{Shared, shared_of, unit_radius};
 use super::place::Measured;
 use crate::bytes::{Put, Reader};
 use crate::catalog::{IndexDesc, TableDesc};
@@ -38,6 +38,8 @@ use crate::storage::RowId;
 use crate::sync::lock;
 use crate::value::Value;
 use crate::vector::metric::{EUCLIDEAN_SQUARED, L2_SQUARED, VectorMetric, spot_check};
+
+mod parts;
 
 /// The version of a vector index's locator.
 const LOCATOR_VERSION: u8 = 1;
@@ -120,6 +122,67 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     fn free(&self) -> Result<()>;
     /// Takes the options of `desc` that change in place.
     fn retune(&self, desc: &IndexDesc);
+    /// \[DESIGN\] (RULES.md D1580) The cuts of its search for `ask` near
+    /// `query` into up to `most` parts. By default none, the search uncut.
+    fn part_cuts(&self, query: &[f32], ask: &Ask, most: usize) -> Option<Vec<Vec<u8>>> {
+        let _ = (query, ask, most);
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1580) Part `n` of that search cut at `cuts`,
+    /// its candidates as `search` gives them, or none if it cannot cut it
+    /// so, as by default.
+    ///
+    /// # Errors
+    ///
+    /// As `search`.
+    fn part(
+        &self,
+        query: &[f32],
+        ask: &Ask,
+        filter: Option<&mut dyn FnMut(u64) -> bool>,
+        part: (&[Vec<u8>], usize),
+    ) -> Result<Option<Vec<(f32, u64)>>> {
+        let _ = (query, ask, filter, part);
+        Ok(None)
+    }
+    /// \[DESIGN\] (RULES.md D1584) As `Index::fingerprint`. By default none.
+    fn fingerprint(&self) -> Option<u64> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1580) As `Index::trained`. By default none.
+    fn trained(&self) -> Option<(u64, Vec<u8>)> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1580) As `Index::logged`.
+    fn logged(&self, generation: u64) {
+        let _ = generation;
+    }
+    /// \[DESIGN\] (RULES.md D1580) As `Index::train_as`. By default refused.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -916, as by default; the engine's.
+    fn train_as(&self, state: &[u8]) -> Result<()> {
+        let _ = state;
+        Err(SqlError::new(Code::Corrupt, format!("[DESIGN] the {} index method trains nothing, so takes no trained state", Self::METHOD)))
+    }
+    /// \[DESIGN\] (RULES.md D1580) As `Index::follow`.
+    fn follow(&self, following: bool) {
+        let _ = following;
+    }
+    /// \[DESIGN\] (RULES.md D1580) As `Index::carried`. By default none.
+    fn carried(&self) -> Option<Vec<u8>> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1580) As `Index::listed`. By default none.
+    ///
+    /// # Errors
+    ///
+    /// Its storage's.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn listed(&self) -> Result<Option<crate::index::Listed>> {
+        Ok(None)
+    }
 }
 
 /// An engine and whether its index was dropped. When the last reference
@@ -249,52 +312,6 @@ impl<E: Engine> VectorIndex<E> {
             (true, true) | (false, false) => radius,
         }
     }
-
-    /// The candidates of an approximate search, or none to decline.
-    fn candidates(&self, query: &NearestQuery, filter: Option<&mut dyn RowFilter>) -> Result<Option<Vec<(f32, u64)>>> {
-        let (Some(approximation), Some(call)) = (query.approximate.as_ref(), query.metric.as_deref()) else { return Ok(None) };
-        let Some(q) = self.column.query(&query.value).filter(|_| serves(&self.metric, self.normalized, call)) else { return Ok(None) };
-        let accuracy = Some(self.accuracy.load(Ordering::Relaxed)).filter(|a| *a > 0);
-        let mut ask = Ask::of(approximation).of_index(accuracy);
-        ask.radius = ask.radius.map(|r| self.radius(call, r, &q));
-        let mut failed = None;
-        let found = match filter {
-            Some(f) => {
-                let key = entry_key();
-                // After its first error the filter is asked nothing more,
-                // and the search, admitting nothing, ends.
-                let mut admits = |row: u64| {
-                    if failed.is_some() {
-                        return false;
-                    }
-                    match f.admits(&key, row) {
-                        Ok(admitted) => admitted,
-                        Err(error) => {
-                            failed = Some(error);
-                            false
-                        }
-                    }
-                };
-                self.engine().search(&q, &ask, Some(&mut admits))
-            }
-            None => self.engine().search(&q, &ask, None),
-        };
-        if let Some(error) = failed {
-            return Err(error);
-        }
-        match found {
-            Ok(found) => Ok(Some(found)),
-            // Its memory refused, the scan, budgeted as it is, reads the
-            // table instead (D38).
-            Err(error) => {
-                if error.code == Code::Resources {
-                    Ok(None)
-                } else {
-                    Err(error)
-                }
-            }
-        }
-    }
 }
 
 impl<E: Engine> Index for VectorIndex<E> {
@@ -304,15 +321,44 @@ impl<E: Engine> Index for VectorIndex<E> {
         budget: &Arc<MemoryBudget>,
         filter: Option<&mut dyn RowFilter>,
     ) -> Result<Option<NeighbourEntries>> {
-        let Some(mut found) = self.candidates(query, filter)? else { return Ok(None) };
-        let mut seen = std::collections::HashSet::with_capacity(found.len());
-        found.retain(|(_, row)| seen.insert(*row));
-        let Ok(reservation) = budget.reserve(found.len().saturating_mul(CANDIDATE_BYTES), CANDIDATES) else { return Ok(None) };
-        let key = entry_key();
-        Ok(Some(Box::new(found.into_iter().map(move |(distance, row)| {
-            let _held = (&self, &reservation);
-            Ok((f64::from(distance), key.clone(), row))
-        }))))
+        let Some(found) = self.candidates(query, filter)? else { return Ok(None) };
+        Ok(self.streamed(found, budget))
+    }
+    // The lists it probes, of an engine that cuts them (RULES.md D1580).
+    fn nearest_cuts(&self, query: &NearestQuery, most: usize) -> Option<Vec<Vec<u8>>> {
+        self.part_cuts(query, most)
+    }
+    fn nearest_part(
+        self: Arc<Self>,
+        query: &NearestQuery,
+        budget: &Arc<MemoryBudget>,
+        filter: Option<&mut dyn RowFilter>,
+        part: (&[Vec<u8>], usize),
+    ) -> Result<Option<NeighbourEntries>> {
+        let Some(found) = self.part(query, filter, part)? else { return Ok(None) };
+        Ok(self.streamed(found, budget))
+    }
+    fn fingerprint(&self) -> Option<u64> {
+        self.engine().fingerprint()
+    }
+    fn trained(&self) -> Option<(u64, Vec<u8>)> {
+        self.engine().trained()
+    }
+    fn logged(&self, generation: u64) {
+        self.engine().logged(generation);
+    }
+    fn train_as(&self, state: &[u8]) -> Result<()> {
+        self.engine().train_as(state)
+    }
+    fn follow(&self, following: bool) {
+        self.engine().follow(following);
+    }
+    fn carried(&self) -> Option<Vec<u8>> {
+        self.engine().carried()
+    }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn listed(&self) -> Result<Option<crate::index::Listed>> {
+        self.engine().listed()
     }
     fn key_projection(&self) -> Option<Arc<dyn KeyProjection>> {
         Some(Arc::clone(&self.projection))

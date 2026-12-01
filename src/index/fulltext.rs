@@ -68,6 +68,7 @@ use crate::fulltext::Language;
 use crate::fulltext::matches::TEXT_MATCHES;
 use crate::fulltext::pattern::{CONTAINS, RANK};
 use crate::fulltext::rank::{Bm25, Ranking, Rankings, Statistics, built_in, named};
+use crate::fulltext::shipped::Shipped;
 use crate::fulltext::text::StopWords;
 use crate::fulltext::value::FULLTEXT;
 use crate::hash::xxhash::xxh3_64_with_seed;
@@ -75,7 +76,7 @@ use crate::memory::{Host, MemoryBudget};
 use crate::spill::{Area, DEFAULT_SPILL_BATCH, WORK_FLOOR, WorkAreas};
 use crate::storage::{RowId, TableOption};
 use crate::sync::lock_builtin;
-use crate::value::{CompOp, DataType};
+use crate::value::{CompOp, DataType, Value};
 use document::Reading;
 use options::{Options, located, options, options_of, ranking_named};
 
@@ -469,6 +470,10 @@ impl Index for FullTextIndex {
     /// A snapshot of its statistics (`snapshot`).
     fn ranking_statistics(self: Arc<Self>) -> Result<Option<Arc<dyn Statistics>>> {
         self.snapshot().map(Some)
+    }
+    /// The statistics of `patterns`' terms a part carries (`shipped`).
+    fn shipped_statistics(self: Arc<Self>, patterns: &[Value]) -> Result<Option<Shipped>> {
+        self.shipped(patterns)
     }
     fn key_projection(&self) -> Option<Arc<dyn KeyProjection>> {
         let projection: Arc<dyn KeyProjection> = Arc::<document::Projection>::clone(&self.projection);

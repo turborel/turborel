@@ -65,6 +65,27 @@ impl Ivf {
     }
 }
 
+impl Ivf {
+    /// Its trained state, as the log holds it, and the rows of each list's
+    /// live entries, ascending (RULES.md D1580).
+    ///
+    /// # Errors
+    ///
+    /// The buffer pool's; SQLCODE -916 for a malformed page.
+    pub fn listed(&self) -> Result<crate::index::Listed> {
+        let shape = self.snapshot()?;
+        let mut lists = Vec::with_capacity(shape.heads.len());
+        for (list, head) in shape.heads.iter().enumerate() {
+            let mut read = (Vec::new(), Vec::new());
+            self.read_list(&shape, (list, *head), &mut read)?;
+            let mut rows: Vec<u64> = read.0.into_iter().map(|(row, _)| row).collect();
+            rows.sort_unstable();
+            lists.push(rows);
+        }
+        Ok((super::logged::state_bytes(&shape), lists))
+    }
+}
+
 /// Each entry of `listed` in more than one list, or in a list other than
 /// its stored vector's.
 fn once(listed: &[Listed]) -> Vec<String> {

@@ -35,6 +35,14 @@ fn built(flat: &[f32], dims: usize, quantizer: Option<Arc<dyn Quantizer>>) -> (I
     (ivf, budget)
 }
 
+/// Tells `ivf` the log holds what it trained, as a database does once it
+/// logged it (RULES.md D1580).
+fn held(ivf: &Ivf) {
+    if let Some((generation, _)) = ivf.trained() {
+        ivf.logged(generation);
+    }
+}
+
 /// The index of `ivf`'s pages opened again, as a database would.
 fn reopened(ivf: &Ivf, budget: &Arc<MemoryBudget>, quantizer: Option<Arc<dyn Quantizer>>) -> Result<Ivf> {
     Ivf::open(Arc::clone(&ivf.inner.pool), (ivf.inner.file, ivf.meta()), &config(ivf.dims()), (euclidean(), quantizer), budget)
@@ -69,6 +77,8 @@ fn ivf_recall_at_10_once_trained() {
     assert!(ivf.maintenance_due());
     assert!(ivf.maintain().unwrap());
     assert_eq!(ivf.shape().unwrap(), (54, false));
+    assert!(ivf.maintenance_due(), "due until the log holds what it trained");
+    held(&ivf);
     assert!(!ivf.maintenance_due());
     let r = mean_recall(&probing(&ivf, None), &flat, dims, &|_| true);
     assert!(r >= 0.9_f64, "recall@10 {r}");
@@ -283,6 +293,7 @@ fn ivf_is_due_once_tombstones_exceed_a_fifth() {
     let flat = clustered(1_000, dims, 10, 37);
     let (ivf, _budget) = built(&flat, dims, None);
     ivf.maintain().unwrap();
+    held(&ivf);
     assert!(ivf.shape().unwrap().0 > 1);
     assert!(!ivf.maintenance_due());
     for (i, v) in flat.chunks_exact(dims).enumerate().take(200) {
@@ -536,5 +547,9 @@ fn ivf_failed_insert_counts_no_memory() {
     assert_eq!(ivf.counts().unwrap(), (3, 0));
 }
 
+// What it trained, logged and taken by a copy (RULES.md D1580).
+mod logged;
+// Its search cut into parts of its lists (RULES.md D1580).
+mod parts;
 // The whole load's distances measured in pieces (RULES.md D1569).
 mod spread;

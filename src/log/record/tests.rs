@@ -52,6 +52,8 @@ fn every_kind() -> Vec<Record> {
         },
         Change::AlterIndex { name: "I".into(), options: vec![] },
         Change::DropIndex { name: "I".into() },
+        Change::Trained { index: "ïndex".into(), state: vec![0, 0xFF, 7] },
+        Change::Trained { index: String::new(), state: vec![] },
         Change::Setting { name: "LOCKS.WAIT".into(), value: Some(Value::Char("ON".into())) },
         Change::Setting { name: "OPTIMIZER.MAX_PASSES".into(), value: None },
         Change::User { name: "ANN".into(), verifier: Some(vec![0, 255, 7]) },

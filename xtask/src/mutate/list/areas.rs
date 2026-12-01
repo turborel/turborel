@@ -66,6 +66,7 @@ mod icons;
 mod implied_edges;
 mod index_cuts;
 mod insert_values;
+mod ivf_logged;
 mod join_build;
 mod join_estimates;
 mod join_table;
@@ -429,6 +430,7 @@ fn grouping() -> [&'static [Mutation]; 27] {
         &super::counters::COUNTERS,
         &exact_waits::EXACT_WAITS,
         &served_databases::SERVED_DATABASES,
+        &ivf_logged::IVF_LOGGED,
         &icons::ICONS,
         &fulltext_cuts::FULLTEXT_CUTS,
         &graph_json_xml_cuts::GRAPH_JSON_XML_CUTS,

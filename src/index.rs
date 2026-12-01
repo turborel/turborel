@@ -54,6 +54,11 @@ pub use blink::BTreeMethod;
 pub use concurrent_load::ConcurrentLoad;
 #[cfg(any(test, feature = "test-hooks"))]
 pub use contents::Contents;
+
+/// \[DESIGN\] (RULES.md D1580) What an index trained, as its method writes
+/// it, and the rows of each of its lists, ascending, for a test to compare.
+#[cfg(any(test, feature = "test-hooks"))]
+pub type Listed = (Vec<u8>, Vec<Vec<u64>>);
 pub use diskann::{DISKANN_METHOD, DiskAnnMethod};
 pub use fulltext::{FULLTEXT_METHOD, FullTextMethod};
 pub use hash::HashMethod;

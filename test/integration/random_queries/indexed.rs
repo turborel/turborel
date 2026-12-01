@@ -33,7 +33,12 @@ fn sparse(entries: &[(u32, u32)]) -> String {
     format!("TO_VECTOR('[100,[{}],[{}]]', 100, 'FLOAT32', 'SPARSE')", dims.join(","), weights.join(","))
 }
 
-/// Row `k`'s values of table D (K, G, N, X, Y, T, J, SV, S, SRC, DST,
+/// A vector of 4 dimensions of FLOAT32 of `parts`.
+fn dense(parts: [u32; 4]) -> String {
+    format!("TO_VECTOR('[{},{},{},{}]', 4, 'FLOAT32')", parts[0], parts[1], parts[2], parts[3])
+}
+
+/// Row `k`'s values of table D (K, G, N, X, Y, T, J, SV, S, DV, SRC, DST,
 /// XD), its shape a point at (X, Y) or, of every third row, a short line
 /// from it, its edge from SRC to DST and its order XD, a gift in every
 /// seventh.
@@ -44,11 +49,12 @@ fn row(k: u32) -> String {
     let vector = sparse(&[(k % 23, k % 89), (k % 7 + 40, 5)]);
     let (x, y) = (k % 41, (k * 13) % 37);
     let shape = if k.is_multiple_of(3) { format!("LINESTRING ({x} {y}, {} {})", x + 2, y + 1) } else { format!("POINT ({x} {y})") };
+    let dense = dense([k % 7, k % 11, k % 13, k % 17]);
     let gift = if k.is_multiple_of(7) { "<gift/>" } else { "" };
     let order = format!("XMLPARSE(DOCUMENT '<order k=\"{k}\"><item price=\"{}\">{gift}</item></order>' STRIP WHITESPACE)", k % 50);
     let edge = format!("{}, {}", k % 13, (k * 7) % 29);
     format!(
-        "({k}, {}, {}, {x}, {y}, '{}', {document}, {vector}, ST_GEOMFROMTEXT('{shape}', 0), {edge}, {order})",
+        "({k}, {}, {}, {x}, {y}, '{}', {document}, {vector}, ST_GEOMFROMTEXT('{shape}', 0), {dense}, {edge}, {order})",
         k % 9,
         (k * 31) % 101,
         text.join(" ")
@@ -57,14 +63,14 @@ fn row(k: u32) -> String {
 
 /// Schema I's table D of `ROWS` rows and its indexes, a B-link of (G, N),
 /// a hash of N, an R-tree of (X, Y), a full-text index of T, a json index
-/// of J, an inverted index of SV, an R-tree of the geometries S, an
-/// adjacency index of (SRC, DST) and an `xml_path` index of XD, in `db`,
-/// whose log a member reads.
+/// of J, an inverted index of SV, an R-tree of the geometries S, an IVF
+/// index of DV, an adjacency index of (SRC, DST) and an `xml_path` index
+/// of XD, in `db`, whose log a member reads.
 fn made(db: &Database) {
     db.schema(
         "CREATE SCHEMA AUTHORIZATION I CREATE TABLE D (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, N INTEGER, \
          X DOUBLE PRECISION, Y DOUBLE PRECISION, T VARCHAR(100), J VARCHAR(200), SV VECTOR(100, 257), S GEOMETRY(0), \
-         SRC INTEGER NOT NULL, DST INTEGER NOT NULL, XD XML(DOCUMENT))",
+         DV VECTOR(4, FLOAT32), SRC INTEGER NOT NULL, DST INTEGER NOT NULL, XD XML(DOCUMENT))",
     )
     .unwrap();
     let s = db.session("I");
@@ -82,6 +88,7 @@ fn made(db: &Database) {
         "CREATE INDEX D_J ON D (J) USING json",
         "CREATE VECTOR INDEX D_SV ON D (SV) ORGANIZATION INVERTED",
         "CREATE INDEX D_S ON D (S) USING rtree",
+        "CREATE INDEX D_DV ON D (DV) USING ivf WITH (IVF.METRIC = EUCLIDEAN)",
         "CREATE INDEX D_SD ON D (SRC, DST) USING adjacency",
         "CREATE INDEX D_XD ON D (XD) USING xml_path",
     ] {
@@ -147,11 +154,12 @@ fn probe(rng: &mut Rng) -> String {
 /// A query of D read through one of its indexes: rows in order with
 /// their shapes, or with calls of JSON and XML query operators of their
 /// documents, which go to members as what made them (RULES.md D1509), a
-/// count by group, the nearest rows of the inverted index by DOT, or the
-/// best ranked of the full-text index, with a condition or none.
+/// count by group, the nearest rows of the inverted index by DOT or of
+/// the IVF index by EUCLIDEAN, or the best ranked of the full-text index,
+/// with a condition or none.
 fn query(rng: &mut Rng) -> String {
     let (cond, other) = (probe(rng), beyond(rng));
-    match rng.below(6_usize) {
+    match rng.below(7_usize) {
         0 => format!("SELECT K, G, N, S FROM D WHERE {cond} AND {other} ORDER BY K"),
         4 => format!(
             "SELECT K, JSON_VALUE(J, 'lax $.kind'), JSON_EXISTS(J, 'lax $.tags ? (@ == \"t{}\")'), \
@@ -166,6 +174,12 @@ fn query(rng: &mut Rng) -> String {
             let filter = if rng.chance(50) { format!("WHERE {other}") } else { String::new() };
             let first = 1 + rng.below(12_usize);
             format!("SELECT K, RANK(T, '{pattern}') AS R FROM D {filter} ORDER BY R DESC NULLS LAST FETCH FIRST {first} ROWS ONLY")
+        }
+        5 => {
+            let near = dense([0, 1, 2, 3].map(|_| u32::try_from(rng.below(17_usize)).unwrap()));
+            let filter = if rng.chance(50) { format!("WHERE {other}") } else { String::new() };
+            let first = 1 + rng.below(12_usize);
+            format!("SELECT K FROM D {filter} ORDER BY VECTOR_DISTANCE(DV, {near}, 'EUCLIDEAN') FETCH APPROX FIRST {first} ROWS ONLY")
         }
         _ => {
             let near = sparse(&[(u32::try_from(rng.below(23_usize)).unwrap(), 10), (40 + u32::try_from(rng.below(7_usize)).unwrap(), 3)]);
@@ -224,14 +238,14 @@ fn asked(loopback: &Loopback, [alone, parts, spread]: &[Session; 3], (own, sql):
     (planned, analyzed.contains("morsels on members=") && !analyzed.contains("morsels on members=0"))
 }
 
-/// Verifies: [DESIGN] RULES.md D1570, D1579, D1583; R-TEST-11. Random
-/// queries through a B-link, a hash, an R-tree, a full-text, a json, an
-/// inverted, an adjacency and an `xml_path` index, and an R-tree of
-/// geometries deciding a window's or a distance's call, each with a filter beyond its probe, give the same
-/// outcome alone, in parts on two threads, and spread over two members
-/// faulted at random. Some are planned to spread and have morsels given
-/// by members. Each query is made from a seed of its own, and a failure
-/// prints it and the SQL.
+/// Verifies: [DESIGN] RULES.md D1570, D1579, D1580, D1583; R-TEST-11.
+/// Random queries through a B-link, a hash, an R-tree, a full-text, a
+/// json, an inverted, an IVF, an adjacency and an `xml_path` index, and
+/// an R-tree of geometries deciding a window's or a distance's call, each
+/// with a filter beyond its probe, give the same outcome alone, in parts
+/// on two threads, and spread over two members faulted at random. Some
+/// are planned to spread and have morsels given by members. Each query is
+/// made from a seed of its own, and a failure prints it and the SQL.
 #[test]
 fn random_queries_through_each_index_answer_alike_spread() {
     let (db, loopback, sessions) = setting();

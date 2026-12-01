@@ -30,6 +30,7 @@
 
 mod chain;
 mod fence;
+mod fingerprint;
 mod graph;
 #[cfg(any(test, feature = "test-hooks"))]
 mod held;

@@ -138,6 +138,17 @@ pub trait Index: Send + Sync {
     fn ranking_statistics(self: Arc<Self>) -> Result<Option<Arc<dyn crate::fulltext::rank::Statistics>>> {
         Ok(None)
     }
+    /// \[DESIGN\] (RULES.md D1578) The statistics a part sent to another
+    /// member carries for Rank of `patterns` by its column, a snapshot's
+    /// of the terms they expand to. None by default, as it ranks nothing,
+    /// and none if it cannot send them, which keeps the part home.
+    ///
+    /// # Errors
+    ///
+    /// As reading them.
+    fn shipped_statistics(self: Arc<Self>, _patterns: &[crate::value::Value]) -> Result<Option<crate::fulltext::shipped::Shipped>> {
+        Ok(None)
+    }
     /// A fixed projection of original keys, or none for exact keys.
     /// See [`KeyProjection`] for counts, candidate and recheck contracts.
     fn key_projection(&self) -> Option<Arc<dyn KeyProjection>> {
@@ -402,6 +413,54 @@ pub trait Index: Send + Sync {
         _filter: Option<&mut dyn RowFilter>,
         _part: (&[Vec<u8>], usize),
     ) -> Result<Option<NeighbourEntries>> {
+        Ok(None)
+    }
+    /// \[DESIGN\] (RULES.md D1584) The XXH3 of what decides which rows each
+    /// part of its searches finds, beyond the rows the log gives it. A copy
+    /// on another member searches a part this index cut only if its
+    /// fingerprint is this one's. By default, none, nothing beyond its rows.
+    fn fingerprint(&self) -> Option<u64> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1580) A state it trained of its own that the
+    /// log does not hold yet, by its generation, as its method writes it.
+    /// By default, none.
+    fn trained(&self) -> Option<(u64, Vec<u8>)> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1580) The log holds the state of `generation`
+    /// that `trained` gave. By default, nothing.
+    fn logged(&self, _generation: u64) {}
+    /// \[DESIGN\] (RULES.md D1580) Takes `state`, which its copy on the
+    /// primary trained and logged, in place of training. By default, it
+    /// trains nothing, and is refused one.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -916 if it takes none, or `state` is malformed. Its
+    /// storage's.
+    fn train_as(&self, _state: &[u8]) -> Result<()> {
+        Err(crate::error::SqlError::new(crate::error::Code::Corrupt, "[DESIGN] a trained state is logged of an index that trains none"))
+    }
+    /// \[DESIGN\] (RULES.md D1580) Whether its database follows a log
+    /// another replica writes, so it trains nothing of its own. By
+    /// default, nothing.
+    fn follow(&self, _following: bool) {}
+    /// \[DESIGN\] (RULES.md D1580) The state the log holds of it, which an
+    /// index rebuilt in its place takes (`train_as`). None for a state not
+    /// yet logged. By default, none.
+    fn carried(&self) -> Option<Vec<u8>> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1580) What it trained, as `trained` writes
+    /// it, and the rows of each of its lists, ascending, for a test to
+    /// compare. By default, none.
+    ///
+    /// # Errors
+    ///
+    /// Its storage's.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn listed(&self) -> Result<Option<super::Listed>> {
         Ok(None)
     }
     /// What finds this index again when the database is opened

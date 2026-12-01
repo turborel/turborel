@@ -15,16 +15,17 @@
 //! warning:   SQLSTATE (str)
 //! ```
 //!
-//! A function goes only if it is deterministic, no plug-in registered it,
-//! and the asking node's registry holds it under its name (or `typed`
-//! gave it of one that does), so the member's gives the same. A function
-//! prepared of a call's constants that names what it was prepared from,
-//! as a geometry's does, goes as that one, the only one of its name. A
-//! JSON query operator's call, XMLEXISTS and XMLQUERY go as what made
-//! them, a name of no characters first (`calls.rs`). Any other function
-//! made for a call alone, as a regular expression's is, keeps the part
-//! home. A collation goes only if it is built in, and a domain is found in
-//! the member's catalog, its checks made of its constraints there.
+//! A function goes only if it is deterministic or ranks (RULES.md
+//! D1578), no plug-in registered it, and the asking node's registry
+//! holds it under its name (or `typed` gave it of one that does), so
+//! the member's gives the same. A function prepared of a call's
+//! constants that names what it was prepared from, as a geometry's
+//! does, goes as that one, the only one of its name. A JSON query
+//! operator's call, XMLEXISTS and XMLQUERY go as what made them, a name
+//! of no characters first (`calls.rs`). Any other function made for a
+//! call alone, as a regular expression's is, keeps the part home. A
+//! collation goes only if it is built in, and a domain is found in the
+//! member's catalog, its checks made of its constraints there.
 
 use std::sync::{Arc, OnceLock};
 
@@ -58,15 +59,19 @@ impl Writer<'_> {
     /// evaluation gives it. None if it has none, or if casting it to its
     /// type raises an error or a warning, which its rows would raise.
     pub(super) fn slot(&mut self, slot: &Slot) -> Option<()> {
+        let given = self.slot_value(slot)?;
+        self.value(&given)
+    }
+
+    /// The value the statement gave the `?` `slot`, cast to its type. None
+    /// as `slot` says.
+    pub(super) fn slot_value(&self, slot: &Slot) -> Option<Value> {
         let given = self.db.slots()?.get(slot.index)?;
         if crate::value::held(given, &slot.data_type) {
-            return self.value(given);
+            return Some(given.clone());
         }
         let (cast, warning) = cast_warned(given.clone(), &slot.data_type).ok()?;
-        if warning.is_some() {
-            return None;
-        }
-        self.value(&cast)
+        warning.is_none().then_some(cast)
     }
 
     /// Writes `t`. None if a plug-in made a kind of it.
@@ -83,7 +88,8 @@ impl Writer<'_> {
     /// documentation says).
     pub(super) fn function(&mut self, f: &ScalarRef) -> Option<()> {
         let name = f.0.name();
-        if self.db.functions.is_plugin(name) || !f.0.deterministic() {
+        // Rank goes, its statement's statistics with it (`expr.rs`).
+        if self.db.functions.is_plugin(name) || !(f.0.deterministic() || f.0.ranks()) {
             return None;
         }
         // A function made for one call goes as what made it (`calls.rs`).

@@ -1,0 +1,101 @@
+//! \[EXTENSION\] A vector index's approximate search, whole or a part of
+//! it (RULES.md D1579, D1580). The query's vector and request are worked
+//! out once, the engine searches with the query's filter asked of each
+//! candidate outside its locks, and the candidates are given once a row,
+//! their memory reserved of the budget.
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use super::{CANDIDATE_BYTES, CANDIDATES, Engine, VectorIndex};
+use crate::error::{Code, Result};
+use crate::index::vector::ask::Ask;
+use crate::index::vector::column::entry_key;
+use crate::index::vector::options::serves;
+use crate::index::{NearestQuery, NeighbourEntries, RowFilter};
+use crate::memory::MemoryBudget;
+
+/// An engine's search of a query's vector and request, its filter given.
+type Run<'a> = &'a mut dyn FnMut(&[f32], &Ask, Option<&mut dyn FnMut(u64) -> bool>) -> Result<Option<Vec<(f32, u64)>>>;
+
+impl<E: Engine> VectorIndex<E> {
+    /// The vector and request of `query`'s approximate search, or none if
+    /// it asks none of this index.
+    fn asked(&self, query: &NearestQuery) -> Option<(Vec<f32>, Ask)> {
+        let (Some(approximation), Some(call)) = (query.approximate.as_ref(), query.metric.as_deref()) else { return None };
+        let q = self.column.query(&query.value).filter(|_| serves(&self.metric, self.normalized, call))?;
+        let accuracy = Some(self.accuracy.load(Ordering::Relaxed)).filter(|a| *a > 0);
+        let mut ask = Ask::of(approximation).of_index(accuracy);
+        ask.radius = ask.radius.map(|r| self.radius(call, r, &q));
+        Some((q, ask))
+    }
+
+    /// The candidates of an approximate search, or none to decline.
+    pub(super) fn candidates(&self, query: &NearestQuery, filter: Option<&mut dyn RowFilter>) -> Result<Option<Vec<(f32, u64)>>> {
+        self.run(query, filter, &mut |q, ask, f| self.engine().search(q, ask, f).map(Some))
+    }
+
+    /// The cuts of `query`'s approximate search into up to `most` parts,
+    /// as its engine cuts it.
+    pub(super) fn part_cuts(&self, query: &NearestQuery, most: usize) -> Option<Vec<Vec<u8>>> {
+        let (q, ask) = self.asked(query)?;
+        self.engine().part_cuts(&q, &ask, most)
+    }
+
+    /// The candidates of part `part` of `query`'s approximate search, or
+    /// none if its engine declines it.
+    pub(super) fn part(
+        &self,
+        query: &NearestQuery,
+        filter: Option<&mut dyn RowFilter>,
+        part: (&[Vec<u8>], usize),
+    ) -> Result<Option<Vec<(f32, u64)>>> {
+        self.run(query, filter, &mut |q, ask, f| self.engine().part(q, ask, f, part))
+    }
+
+    /// `run` of `query`'s vector and request, `filter` asked of each
+    /// candidate. After its first error the filter is asked nothing more,
+    /// the search, admitting nothing, ends, and the error is returned. A
+    /// search whose memory is refused declines, so the read, budgeted as
+    /// it is, reads the table instead (D38).
+    fn run(&self, query: &NearestQuery, filter: Option<&mut dyn RowFilter>, run: Run<'_>) -> Result<Option<Vec<(f32, u64)>>> {
+        let Some((q, ask)) = self.asked(query) else { return Ok(None) };
+        let mut failed = None;
+        let found = match filter {
+            Some(f) => {
+                let key = entry_key();
+                let mut admits = |row: u64| {
+                    if failed.is_some() {
+                        return false;
+                    }
+                    f.admits(&key, row).unwrap_or_else(|error| {
+                        failed = Some(error);
+                        false
+                    })
+                };
+                run(&q, &ask, Some(&mut admits))
+            }
+            None => run(&q, &ask, None),
+        };
+        if let Some(error) = failed {
+            return Err(error);
+        }
+        match found {
+            Err(error) if error.code == Code::Resources => Ok(None),
+            other => other,
+        }
+    }
+
+    /// `found` as the index's candidates, once a row, their memory
+    /// reserved of `budget`; none if it is refused.
+    pub(super) fn streamed(self: Arc<Self>, mut found: Vec<(f32, u64)>, budget: &Arc<MemoryBudget>) -> Option<NeighbourEntries> {
+        let mut seen = std::collections::HashSet::with_capacity(found.len());
+        found.retain(|(_, row)| seen.insert(*row));
+        let reservation = budget.reserve(found.len().saturating_mul(CANDIDATE_BYTES), CANDIDATES).ok()?;
+        let key = entry_key();
+        Some(Box::new(found.into_iter().map(move |(distance, row)| {
+            let _held = (&self, &reservation);
+            Ok((f64::from(distance), key.clone(), row))
+        })))
+    }
+}

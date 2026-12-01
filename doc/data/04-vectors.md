@@ -271,6 +271,18 @@ a sparse vector of eight tags, and finds those most like a savory
 starter's. Morsels of one row here stand for the many rows a real site
 reads.
 
+A nearest read through an `ivf` index is cut at the lists it probes, a
+run of them a part, the nearest centroid's first. On a replica group
+the primary logs the centroids it trains, and every other member places
+its rows by them, so each member's lists hold the same rows and a part
+reads the same lists wherever it runs. A part whose condition turns
+away a row of its lists, or parts finding fewer rows than asked, make
+the query read the index again on one thread, as the index alone would
+search more lists then. A quantized index that re-ranks its candidates
+reads its nearest rows on one thread. An `hnsw` or `diskann` index is
+read on one thread too, since each member's graph is linked in the
+order its rows came.
+
 ```sql
 CREATE TABLE TAGS (ID INTEGER PRIMARY KEY, TAGS VECTOR(8, FLOAT32, SPARSE));
 INSERT INTO TAGS VALUES (1, '[8, [0, 3], [1.0, 0.5]]'), (2, '[8, [0, 4], [0.8, 0.9]]'),
