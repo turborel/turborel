@@ -32027,8 +32027,9 @@ built with.
 
 A release's installers show Turborel by the server's icon, the macOS
 package by an icon of Apple's format and the Windows installer by an
-icon file (D1611, D1612). Their workflow is built apart from this decision, so the
-icons are kept where it can name them, a path that does not move.
+icon file (D1611, D1612). Their workflow is built apart from this
+decision, so the icons are kept where it can name them, a path that does
+not move.
 
 - `artwork/turboreld.icns` is the kit's `icon.icns` of the server
   unchanged, 16 to 1024 pixels as Apple's tool lays them out. It was
