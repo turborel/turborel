@@ -25,8 +25,6 @@ use crate::params::Params;
 use crate::physical::Plan;
 use crate::value::{DataType, Value};
 pub(super) use changed::analyzing;
-#[cfg(feature = "test-hooks")]
-pub use scans::ScanCut;
 
 /// The name of EXPLAIN's one column.
 const PLAN_COLUMN: &str = "PLAN";
