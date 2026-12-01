@@ -188,7 +188,8 @@ impl State {
             | Change::Owner { .. }
             | Change::RoleCreator { .. }
             | Change::Sequence { .. }
-            | Change::Reconfiguration { .. } => Err(api(format!("[DESIGN] {change:?} is not a change a transaction makes"))),
+            | Change::Reconfiguration { .. }
+            | Change::Trained { .. } => Err(api(format!("[DESIGN] {change:?} is not a change a transaction makes"))),
         }
     }
 }
@@ -233,6 +234,7 @@ impl State {
                 | Change::RoleCreator { .. }
                 | Change::Sequence { .. }
                 | Change::Spatial(_)
+                | Change::Trained { .. }
                 | Change::Reconfiguration { .. } => Vec::new(),
             };
             for table in renewed {

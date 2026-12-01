@@ -300,7 +300,8 @@ impl Database {
             | Change::Owner { .. }
             | Change::RoleCreator { .. }
             | Change::Sequence { .. }
-            | Change::Reconfiguration { .. }) => {
+            | Change::Reconfiguration { .. }
+            | Change::Trained { .. }) => {
                 self.definition_at((lsn, tx), definition, replaying, report)?;
                 None
             }
@@ -398,6 +399,8 @@ impl Database {
                 Change::RoleCreator { name, allowed } => st.users.replay_creator(name, *allowed),
                 // It is the group's, not the database's, and the replica knows it.
                 Change::Reconfiguration { .. } => {}
+                // [DESIGN] RULES.md D1580. Its lists made anew of what it trained.
+                Change::Trained { index, state } => st.train_index(index, state)?,
                 // [DESIGN] RULES.md D62. Its counter goes on from there.
                 Change::Sequence { name, epoch, resume } => st.sequences.replay(name, *epoch, *resume)?,
                 Change::Drop { .. } | Change::AlterTable { .. } | Change::Defined { .. } | Change::Spatial(_) => {

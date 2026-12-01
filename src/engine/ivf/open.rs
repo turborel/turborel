@@ -59,6 +59,7 @@ impl Ivf {
             locate: Xxh3Map::default(),
             collided: Xxh3Set::default(),
             changes: 0,
+            generation: 0,
         };
         mapped(&pool, file, &mut state)?;
         let mut memory = (budget.reserve(0, "an IVF index's centroids and map")?, 0);

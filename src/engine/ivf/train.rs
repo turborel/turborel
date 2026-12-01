@@ -10,14 +10,14 @@
 //! written on the calling thread in the order the entries came.
 
 use std::sync::Arc;
-use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::Ordering::{Acquire, Relaxed, Release};
 
 use super::lists::{self, Layout};
 use super::open::{free_state, used};
 use super::write::{Found, floats_of};
 use super::{
-    Config, F32_BYTES, Inner, Ivf, MAX_LISTS, MIN_LISTS, RETRAIN_GROWTH, Retired, Shape, State, TRAIN_PER_LIST, kmeans, meta_bytes,
-    write_centres,
+    Centres, Config, F32_BYTES, Inner, Ivf, MAX_LISTS, MIN_LISTS, RETRAIN_GROWTH, Retired, Shape, State, TRAIN_PER_LIST, kmeans,
+    meta_bytes, write_centres,
 };
 use crate::disk::pager::PageId;
 use crate::engine::hnsw::random::{Rng, vector_hash};
@@ -47,7 +47,7 @@ struct Carry {
 }
 
 /// Where a rebuild's entries come from.
-enum Source<'a> {
+pub(super) enum Source<'a> {
     /// The live entries of an index's lists.
     Lists(&'a Shape),
     /// Vectors, `dims` each, their rows and the list of each.
@@ -57,7 +57,7 @@ enum Source<'a> {
 impl Inner {
     /// The lists an index of `live` rows trains. It is the count set, else
     /// sqrt(N) and at least `MIN_LISTS`.
-    fn target_lists(&self, live: u64) -> usize {
+    pub(super) fn target_lists(&self, live: u64) -> usize {
         let set = self.tuning.lists.load(Relaxed);
         let auto = usize::try_from(live).unwrap_or(usize::MAX).isqrt().max(MIN_LISTS);
         if set == 0 { auto } else { set }.min(MAX_LISTS)
@@ -70,19 +70,31 @@ impl Inner {
 }
 
 impl Ivf {
-    /// Whether maintenance is due. It is due with enough rows to train,
-    /// growth past fourfold, tombstones past a fifth, or a changed count of
-    /// lists.
+    /// Whether maintenance is due. It is due for the training due
+    /// (`training_due`), and while a state it trained is not yet logged.
     pub fn maintenance_due(&self) -> bool {
+        self.training_due().is_some() || self.unlogged()
+    }
+
+    /// The training due, if any, and whether it trains anew. It trains
+    /// anew with enough rows to train, growth past fourfold, tombstones
+    /// past a fifth, or a changed count of lists. Following a log another
+    /// replica writes, it trains nothing, and only writes its lists again
+    /// of the centroids it has once tombstones pass a fifth (RULES.md
+    /// D1580).
+    fn training_due(&self) -> Option<bool> {
         let inner = &*self.inner;
-        let Ok(state) = read(&inner.state) else { return false };
+        let Ok(state) = read(&inner.state) else { return None };
         let rows = u64::try_from(MIN_LISTS.saturating_mul(TRAIN_PER_LIST)).unwrap_or(u64::MAX);
         let untrained = state.trained_on == 0 && state.live >= rows;
         let grown = state.trained_on > 0 && state.live >= state.trained_on.saturating_mul(RETRAIN_GROWTH);
         let dead = state.dead > 0 && state.dead.saturating_mul(DEAD_SHARE) > state.live.saturating_add(state.dead);
         let set = inner.tuning.lists.load(Relaxed);
         let relisted = state.trained_on > 0 && set != 0 && set != state.target;
-        untrained || grown || dead || relisted
+        if inner.following.load(Acquire) {
+            return dead.then_some(false);
+        }
+        (untrained || grown || dead || relisted).then_some(true)
     }
 
     /// Does the maintenance due, and whether it did any.
@@ -92,28 +104,20 @@ impl Ivf {
     /// The buffer pool's; the quantizer's; -918 if the budget refuses the
     /// sample; the index stands as it was then.
     pub fn maintain(&self) -> Result<bool> {
-        if !self.maintenance_due() {
-            return Ok(false);
-        }
+        let Some(anew) = self.training_due() else { return Ok(false) };
         let inner = &*self.inner;
         let (old, changes, counts) = {
             let state = read(&inner.state)?;
             (Arc::clone(&state.shape), state.changes, (state.live, state.trained_on))
         };
-        let (flat, target, codec, held) = self.sampled(&old, counts)?;
-        let (dims, flat) = (inner.dims, Arc::new(flat));
-        let lists = target.min(flat.len().checked_div(dims.saturating_mul(TRAIN_PER_LIST)).unwrap_or(0)).max(1);
-        // Maintenance runs as a job of its own, on its one thread.
-        let centroids = if lists > 1 { kmeans::train(&inner.metric, &flat, (dims, lists), inner.seed, &Alone)? } else { Vec::new() };
-        let codec = match (codec, inner.quantizer.as_ref().filter(|_| !flat.is_empty())) {
-            (Some(codec), _) => Some(codec),
-            (None, Some(quantizer)) => Some(quantizer.train(&flat, dims, inner.seed)?),
-            (None, None) => None,
+        let (centres, target) = if anew {
+            self.trained_anew(&old, counts)?
+        } else {
+            ((old.centroids.clone(), old.codec.clone()), read(&inner.state)?.target)
         };
-        drop((flat, held));
         // Built with no lock held, as the metric and codec run (R-ERR-4),
         // from the lists of the shape sampled, whose pages it keeps.
-        let mut built = self.rebuild((centroids, codec), &Source::Lists(&old))?;
+        let mut built = self.rebuild(centres, &Source::Lists(&old))?;
         built.target = target;
         let mut state = write(&inner.state)?;
         if state.changes != changes || !Arc::ptr_eq(&state.shape, &old) {
@@ -125,7 +129,34 @@ impl Ivf {
             return Ok(false);
         }
         self.swap(&mut state, built)?;
+        if !anew {
+            // Its centroids are those the log holds already.
+            inner.logged.store(state.generation, Release);
+        }
         Ok(true)
+    }
+
+    /// Centroids and a codec trained anew on a sample of `old`'s lists, of
+    /// an index of `counts` live entries and rows trained on, and the lists
+    /// trained for.
+    ///
+    /// # Errors
+    ///
+    /// As `maintain`.
+    fn trained_anew(&self, old: &Shape, counts: (u64, u64)) -> Result<(Centres, usize)> {
+        let inner = &*self.inner;
+        let (flat, target, codec, held) = self.sampled(old, counts)?;
+        let (dims, flat) = (inner.dims, Arc::new(flat));
+        let lists = target.min(flat.len().checked_div(dims.saturating_mul(TRAIN_PER_LIST)).unwrap_or(0)).max(1);
+        // Maintenance runs as a job of its own, on its one thread.
+        let centroids = if lists > 1 { kmeans::train(&inner.metric, &flat, (dims, lists), inner.seed, &Alone)? } else { Vec::new() };
+        let codec = match (codec, inner.quantizer.as_ref().filter(|_| !flat.is_empty())) {
+            (Some(codec), _) => Some(codec),
+            (None, Some(quantizer)) => Some(quantizer.train(&flat, dims, inner.seed)?),
+            (None, None) => None,
+        };
+        drop((flat, held));
+        Ok(((centroids, codec), target))
     }
 
     /// A sample of the live vectors, as stored, at most the target lists'
@@ -166,7 +197,7 @@ impl Ivf {
 
     /// A new state of `centroids`' lists, coded by `codec`, holding the
     /// entries of `source`; its pages freed if it fails.
-    fn rebuild(&self, (centroids, codec): (Vec<f32>, Option<Arc<dyn Codec>>), source: &Source<'_>) -> Result<State> {
+    pub(super) fn rebuild(&self, (centroids, codec): (Vec<f32>, Option<Arc<dyn Codec>>), source: &Source<'_>) -> Result<State> {
         let inner = &*self.inner;
         let (pool, file) = (&*inner.pool, inner.file);
         let layout = Layout::new(pool, file, codec.as_ref().map_or(inner.dims.saturating_mul(F32_BYTES), |c| c.code_bytes()))?;
@@ -182,6 +213,7 @@ impl Ivf {
             locate: Xxh3Map::default(),
             collided: Xxh3Set::default(),
             changes: 0,
+            generation: 0,
         };
         let filled = (|| {
             state.centres = write_centres(pool, file, &state.shape.centroids, state.shape.codec.as_ref())?;
@@ -280,7 +312,7 @@ impl Ivf {
     /// Makes `built` the index's state. Its memory is reserved, and the
     /// meta page is written to name it. Then the old state's pages are
     /// freed.
-    fn swap(&self, state: &mut State, built: State) -> Result<()> {
+    pub(super) fn swap(&self, state: &mut State, mut built: State) -> Result<()> {
         let inner = &*self.inner;
         let (pool, file) = (&*inner.pool, inner.file);
         let config = inner.config();
@@ -298,6 +330,7 @@ impl Ivf {
             let _ = free_state(pool, file, &built);
             return Err(error);
         }
+        built.generation = state.generation.saturating_add(1);
         let old = std::mem::replace(state, built);
         // The meta page names the new state. The old one's pages are freed
         // once no search reads them, when the last holder of its shape lets
@@ -328,7 +361,9 @@ impl Ivf {
             rows.push(row);
         }
         let target = inner.target_lists(u64::try_from(rows.len()).unwrap_or(u64::MAX));
-        if rows.len() < MIN_LISTS.saturating_mul(TRAIN_PER_LIST) {
+        // A database following a log trains nothing of its own; the log
+        // gives what its primary trained (RULES.md D1580).
+        if rows.len() < MIN_LISTS.saturating_mul(TRAIN_PER_LIST) || inner.following.load(Acquire) {
             return flat.chunks_exact(inner.dims).zip(rows).try_for_each(|(v, row)| self.insert(v, row));
         }
         let picked = Arc::new(sample(&flat, inner.dims, inner.seed));

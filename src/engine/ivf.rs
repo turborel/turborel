@@ -25,13 +25,15 @@
 mod held;
 mod kmeans;
 mod lists;
+mod logged;
 mod open;
+mod parts;
 mod query;
 mod train;
 mod write;
 
-use std::sync::atomic::{AtomicBool, AtomicUsize};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use lists::{Layout, List};
 pub(crate) use query::AUTO_PROBE_SHARE;
@@ -108,6 +110,8 @@ struct Shape {
     heads: Vec<PageId>,
     /// The pages to free when it is let go, once retired.
     retired: Mutex<Option<Retired>>,
+    /// The XXH3 of its trained state, once asked (`logged.rs`).
+    fingerprint: OnceLock<u64>,
 }
 
 /// A retired state's pages.
@@ -121,7 +125,7 @@ struct Retired {
 impl Shape {
     /// A shape of no lists yet.
     fn new(centroids: Vec<f32>, codec: Option<Arc<dyn Codec>>, layout: Layout) -> Shape {
-        Shape { centroids, codec, layout, heads: Vec::new(), retired: Mutex::new(None) }
+        Shape { centroids, codec, layout, heads: Vec::new(), retired: Mutex::new(None), fingerprint: OnceLock::new() }
     }
 }
 
@@ -163,6 +167,9 @@ struct State {
     /// The count of its changes. Training works with no lock held, and puts
     /// its new state in place only if no change came meanwhile.
     changes: u64,
+    /// The count of the states put in place since it was made or opened,
+    /// each trained or taken from the log (RULES.md D1580).
+    generation: u64,
 }
 
 /// The settings a change of an index's options makes in place.
@@ -188,6 +195,12 @@ struct Inner {
     budget: Arc<MemoryBudget>,
     /// Buffers of searches done, for the next.
     buffers: Mutex<Vec<query::Buffers>>,
+    /// The generation of the state the log holds, logged or taken from it
+    /// (RULES.md D1580).
+    logged: AtomicU64,
+    /// Whether it follows a log another replica writes, and so trains
+    /// nothing of its own (RULES.md D1580).
+    following: AtomicBool,
 }
 
 impl Ivf {
@@ -251,6 +264,8 @@ impl Ivf {
                 memory: Mutex::new(p.memory),
                 budget: p.budget,
                 buffers: Mutex::new(Vec::new()),
+                logged: AtomicU64::new(0),
+                following: AtomicBool::new(false),
             }),
         }
     }
@@ -313,6 +328,7 @@ fn fresh(pool: &BufferPool, file: FileId, (layout, made): (Layout, &mut Vec<Page
         locate: Xxh3Map::default(),
         collided: Xxh3Set::default(),
         changes: 0,
+        generation: 0,
     })
 }
 

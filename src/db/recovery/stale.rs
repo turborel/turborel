@@ -70,7 +70,8 @@ impl Database {
             | Change::Owner { .. }
             | Change::RoleCreator { .. }
             | Change::Spatial(_)
-            | Change::Reconfiguration { .. } => Ok(()),
+            | Change::Reconfiguration { .. }
+            | Change::Trained { .. } => Ok(()),
         }
     }
 
