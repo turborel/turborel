@@ -279,6 +279,8 @@ Each field is written only where the capability that adds it was
 granted and it has something to say. The tags come in increasing order.
 A tag the message does not take, or one not past the last, fails the
 connection. A message with an empty tail is its first form exactly.
+Hello's fields, tags 1 and 21, are sent before anything is granted,
+each only where it says something.
 
 | Tag | Field | Written as | In |
 |---|---|---|---|
@@ -302,6 +304,7 @@ connection. A message with an empty tail is its first form exactly.
 | 18 | time | total, queued, locks, each `u64` | Complete |
 | 19 | declared | a count `u32`, then of each column its type's name and its type as SQL writes it, strings | Prepared, Description |
 | 20 | called | a procedure's specific name, its schema and name, strings, then a count `u32` and of each `?` its mode `u8`, its parameter's ordinal position `u32` and its parameter type | Prepared |
+| 21 | database | string | Hello |
 
 A message takes at most 32 attributes. A name is 1 to 64 bytes and a
 value at most 1024. More fails the connection.
@@ -392,6 +395,7 @@ mechanism of its own ([Plug-ins](07-plugins.md)).
 | `parameter-modes` | a Prepared of a CALL carries its procedure and each `?` with its parameter's mode, tag 20 |
 | `debugger` | the request Debug, answered by Debugged or a Complete, and the Event the server sends unasked |
 | `columns` | the request CopyColumns, with `copy` |
+| `database` | says Hello may name its database, tag 21, which every server of this release reads, granted or not *(extension)* |
 
 The server ignores a name it does not know. A client never sends a
 request, or a tail field, of a capability it was not granted. One that
@@ -414,13 +418,22 @@ Hello 'H'
   mechanism      string
   initial        bytes, the mechanism's first bytes
   capabilities   strings
-  tail           1 attributes
+  tail           1 attributes, 21 database
 ```
 
 The first message of a connection that signs in. The server reads its
 attributes whether or not `connection-attributes` is granted, and shows
 them in INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES. A user name is read as
 an identifier, so `ann` signs in as ANN.
+
+Tag 21 names the database the connection is of, among those the server
+serves, read as an identifier too, so `sales` is SALES. A Hello without
+it is of the server's default. The name is checked before the user is
+proved, and one the server does not serve now is refused with an Error,
+SQLSTATE 08004, and the connection closed
+([Several databases in one server](../operator/03-databases.md#several-databases-in-one-server)).
+A server of a release before `database` fails the connection, as the
+tag is one it does not take.
 
 ### Answer 'A'
 

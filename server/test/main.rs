@@ -41,6 +41,7 @@ mod completions;
 mod composite;
 mod connections;
 mod copying;
+mod databases;
 mod debugged;
 mod debugging;
 mod declared;

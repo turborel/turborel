@@ -151,9 +151,9 @@ impl Wire {
         (self.compress, self.diagnostics) = (compress, diagnostics);
     }
 
-    /// Takes requests of at most `max_body` bytes from now on.
-    pub(super) fn set_max_body(&mut self, max_body: u32) {
-        self.max_body = max_body;
+    /// Takes requests of at most `max_body` bytes, of the `types` of the database logged in to, from now on.
+    pub(super) fn admit(&mut self, max_body: u32, types: TypeRegistry) {
+        (self.max_body, self.types) = (max_body, types);
     }
 
     /// A watch on its peer, if its transport has one (RULES.md D335).

@@ -32,6 +32,10 @@ pub struct Offer {
     pub attributes: Attributes,
     /// The shortest request sent compressed, once compression is granted.
     pub compress_from: usize,
+    /// \[EXTENSION\] The database the session is of, among those the
+    /// server serves, an `<identifier>` as written; none for the server's
+    /// default (RULES.md D1550).
+    pub database: Option<String>,
 }
 
 impl Default for Offer {
@@ -39,7 +43,7 @@ impl Default for Offer {
     /// network is fast, and no attributes.
     fn default() -> Offer {
         let capabilities = ALL.iter().filter(|&&name| name != COMPRESSION).map(|&name| name.to_owned()).collect();
-        Offer { capabilities, attributes: Vec::new(), compress_from: DEFAULT_THRESHOLD }
+        Offer { capabilities, attributes: Vec::new(), compress_from: DEFAULT_THRESHOLD, database: None }
     }
 }
 
@@ -56,6 +60,14 @@ impl Offer {
         if !self.capabilities.iter().any(|name| name == COMPRESSION) {
             self.capabilities.push(COMPRESSION.to_owned());
         }
+        self
+    }
+
+    /// \[EXTENSION\] As it is, naming the database `name`, of those the
+    /// server serves (RULES.md D1550).
+    #[must_use]
+    pub fn database(mut self, name: &str) -> Offer {
+        self.database = Some(name.to_owned());
         self
     }
 

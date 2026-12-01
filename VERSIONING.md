@@ -114,6 +114,7 @@ version, and comes with a major release (see
 | Native compressed frame (`z`), a zlib stream | 1, the protocol's; RFC 1950 | the stream's header | `protocol/src/compress.rs`, `protocol/src/zlib.rs` |
 | Native export file | 1, the protocol's | none, its frames being the protocol's | `client/src/export.rs` |
 | Native protocol, a UUID's field (tag 27) among it | 1 | the client's Hello | `protocol/src/lib.rs`, `VERSION`; `protocol/src/fields.rs` |
+| Native protocol, the database a Hello names (tag 21, capability `database`, RULES.md D1550) among it | 1, the protocol's | the client's Hello | `protocol/src/request.rs`, `protocol/src/tail.rs`, `DATABASE` |
 | Plug-in protocol | 1 | HELLO and WELCOME's first field | `plugin.rs`, `PROTOCOL` |
 | Plug-in payloads of kinds 10 to 19 (rankings to sinks of events) | 1, as the protocol | the protocol's version | `plugin/payload/` |
 | Plug-in payloads of host kinds 20 to 31 (encodings to background jobs) | 1, as the protocol | the protocol's version | `plugin/payload/hosted.rs` |

@@ -7,7 +7,9 @@
 //!
 //! Connection attributes in Hello are the exception. They are sent
 //! before anything is granted, so every server of version 1 reads them,
-//! and the client asks for `CONNECTION_ATTRIBUTES` only to say so.
+//! and the client asks for `CONNECTION_ATTRIBUTES` only to say so. The
+//! database a Hello names is one too, and the client asks for `DATABASE`
+//! to say so (RULES.md D1550).
 
 /// The server sends a Notice for each completion condition of class 01 a
 /// statement raises, and for its own notices, before the statement's
@@ -76,8 +78,13 @@ pub const DEBUGGER: &str = "debugger";
 /// (RULES.md D1148).
 pub const COLUMNS: &str = "columns";
 
+/// \[EXTENSION\] Hello names the database the session is of, among those
+/// the server serves, in its tail. A Hello that names none is of the
+/// server's default database (RULES.md D1550).
+pub const DATABASE: &str = "database";
+
 /// Every capability of version 1, in the order of their bits.
-pub const ALL: [&str; 22] = [
+pub const ALL: [&str; 23] = [
     NOTICES,
     STATUS,
     DIAGNOSTICS,
@@ -100,6 +107,7 @@ pub const ALL: [&str; 22] = [
     PARAMETER_MODES,
     DEBUGGER,
     COLUMNS,
+    DATABASE,
 ];
 
 /// \[DESIGN\] A set of capabilities, one bit for each of `ALL`.

@@ -47,13 +47,14 @@ fn a_uri_gives_its_user_hosts_and_settings() {
     assert_eq!(bare.hosts, [Host::Tcp(DEFAULT_HOST.to_owned(), DEFAULT_PORT)]);
 }
 
-/// Verifies: [DESIGN] RULES.md D202. A URI of another scheme, of a path,
-/// of a key that names no setting, of a pair without `=`, or of a `%` not
-/// followed by two hexadecimal digits is refused (SQLSTATE 08001). So is
-/// a word no setting takes, a port that is no number, and no user.
+/// Verifies: [DESIGN] RULES.md D202, D1550. A URI of another scheme, of a
+/// path of two segments, of a key that names no setting, of a pair without
+/// `=`, or of a `%` not followed by two hexadecimal digits is refused
+/// (SQLSTATE 08001). So is a word no setting takes, a port that is no
+/// number, and no user.
 #[test]
 fn a_malformed_uri_or_setting_is_refused() {
-    for uri in ["other://a@b", "turborel://a@b/db", "turborel://a@b/?color=red", "turborel://a@b/?tls_mode", "turborel://a%4@b"] {
+    for uri in ["other://a@b", "turborel://a@b/db/x", "turborel://a@b/?color=red", "turborel://a@b/?tls_mode", "turborel://a%4@b"] {
         assert_eq!(Options::from_uri(uri).unwrap_err().sqlstate, "08001", "{uri}");
     }
     for uri in ["turborel://a@b/?tls_mode=always", "turborel://a@b:port", "turborel://a@b/?connect_timeout=-1", "turborel://b"] {
@@ -196,4 +197,22 @@ fn a_password_file_matches_a_local_socket_by_its_path() {
     let settings = Settings::resolve_in(&explicit, environment(&[])).unwrap();
     assert_eq!(settings.password_for(&Host::Local(PathBuf::from("/run/s.sock"))).as_deref(), Some("local"));
     std::fs::remove_file(&file).unwrap();
+}
+
+/// Verifies: [EXTENSION] RULES.md D1550, D202. A URI's path names the
+/// database, percent-decoded, as the setting `database` and the variable
+/// TURBOREL_DATABASE do, the program's over the environment's; a path
+/// empty or `/` alone names none, the server's default.
+#[test]
+fn a_uri_path_names_the_database() {
+    let named = |uri: &str, variables: &[(&str, &str)]| {
+        Settings::resolve_in(&Options::from_uri(uri).unwrap(), environment(variables)).unwrap().database
+    };
+    assert_eq!(named("turborel://ann@h/sales", &[]).as_deref(), Some("sales"));
+    assert_eq!(named("turborel://ann@h/%22Hr%20Db%22?tls_mode=disable", &[]).as_deref(), Some("\"Hr Db\""));
+    assert_eq!(named("turborel://ann@h/", &[]), None);
+    assert_eq!(named("turborel://ann@h", &[]), None);
+    assert_eq!(named("turborel://ann@h/", &[("TURBOREL_DATABASE", "hr")]).as_deref(), Some("hr"));
+    assert_eq!(named("turborel://ann@h/sales", &[("TURBOREL_DATABASE", "hr")]).as_deref(), Some("sales"), "the URI's first");
+    assert_eq!(named("turborel://ann@h/?database=hr", &[]).as_deref(), Some("hr"));
 }

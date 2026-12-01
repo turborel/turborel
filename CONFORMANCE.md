@@ -202,6 +202,7 @@ statement's outcome, as the client library exposes it, follows.
 | `declared-types` | ISO/IEC 9075:1992 §6.1, §21.3.5 | A column described carries the type it was declared with, its DATA_TYPE name as its data type descriptor keeps it and the type as SQL writes it, so INTEGER is told apart from the exact numeric type it is (D396). |
 | `status`, `ping`, `reset`, `change-user`, `query-attributes`, `connection-attributes`, `multi-statement`, `compression`, `commit-position` | none | Extensions of the protocol, RULES.md D189 to D194 and D196. |
 | `debugger` | none | An extension of the protocol: one connection attaches to another's session by its ID and drives its routines, its pauses sent unasked as Events (RULES.md D1030 to D1034). |
+| `database` | none | An extension of the protocol: Hello names the database the connection is of, among those the server serves (RULES.md D1550). |
 
 ### Dynamic SQL
 
@@ -4405,6 +4406,24 @@ The ID is from INFORMATION_SCHEMA.CONNECTIONS. The server reaches them through
 a `ServedConnections` it registers (`Database::set_served_connections`). CANCEL
 is no key word.
 
+### A server's databases
+
+No standard defines these (RULES.md D1551, D1552). A server serves its
+default database and others beside it, each a catalog of its own with
+its own users, settings and budget. A client's Hello names the one it is
+of (D1550), or none for the default. The default's owner opens and
+closes those SERVER.DATABASES lists, in a transaction or not. A name
+not listed, busy, or with no server is SQLSTATE 08003.
+
+```
+OPEN DATABASE name     -- opens it from its directory, recovering it
+CLOSE DATABASE name    -- ends its connections and closes it
+```
+
+INFORMATION_SCHEMA.DATABASES shows each, with its state. The server
+reaches them through a `ServedDatabases` it registers
+(`Database::set_served_databases`) with its default alone.
+
 ### Debugging routines
 
 | Facility | Behavior |
@@ -5308,7 +5327,7 @@ The SQLSTATE classes are §22.1, in `error/state.rs` and `db/completion.rs`.
 | ISO/IEC 9075-2:2023 §6.4 GR6 to GR9 CURRENT_USER, CURRENT_ROLE, SESSION_USER, SYSTEM_USER | CURRENT_USER is the top cell's user, null in a trigger or routine of a schema a role owns, and CURRENT_ROLE is its role. SESSION_USER and SYSTEM_USER are the session's user identifier, which SET SESSION AUTHORIZATION sets, as a library runs under no operating system user of its own. | `catalog/roles.rs`, `binder/values.rs` |
 | ISO/IEC 9075-2:2023 §12.4 IW141 who may create a role | The database's owner, and each user it allows by ALTER USER ... CREATE ROLE. | `db/roles.rs`, `db/users.rs` |
 | §5.4; Annex B, item 41 which `<identifier>`s are valid `<authorization identifier>`s | Any, for a session the host program starts. A server's client is one of the users the database keeps (RULES.md D43), or one its authenticator accepts, the name it gives read as an `<identifier>`. | `db/users.rs`, `lexer.rs` |
-| §4.30, §15.1 GR8a the authorization identifier a session begins with, and the default SQL-server | The user the client connects as, at a server. For a session the host program starts, the identifier it names. DEFAULT is the server the command line names, connected to as it starts. | `db.rs`, `cli/src/dial.rs` |
+| §4.30, §15.1 GR8a the authorization identifier a session begins with, and the default SQL-server | The user the client connects as, at a server, of the database it names or the server's default (RULES.md D1550). For a session the host program starts, the identifier it names. DEFAULT is the server the command line names, connected to as it starts. | `db.rs`, `cli/src/dial.rs` |
 | §15.1 SR1, GR4 the implicit `<user name>`, and restrictions on one | The user the command line names. One named is proved as the command line says, a password typed asked for again, and the server accepts or refuses it (RULES.md D43). | `cli/src/dial.rs` |
 | §15.1 GR8b how an `<SQL-server name>` determines the server | It is an address, 'host', 'host:port', '[IPv6 address]:port', on Unix a socket's path beginning '/', or on Windows a named pipe's name beginning '\\'. It uses TLS when the default server's connection does, trusting the same certificates. An address is no `<identifier>`, so CONNECT to one names its connection with AS [GR6]. | `cli/src/dial.rs` |
 | §16.4 GR4 whether a session sets another authorization identifier | A session begun by the database's owner sets any, a user or not. Any other session sets only the one it began with (SQLSTATE 28000) (RULES.md D43). | `db/session.rs` |
