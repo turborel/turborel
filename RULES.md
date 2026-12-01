@@ -989,6 +989,7 @@ as the core of its verification approach (§8).
 | D1565 | A method whose structure takes inserts at once is filled by its inserts on every worker of the fill |
 | D1566 | A b-tree filled beside writers has each worker load its own sorted run, nothing merged |
 | D1567 | An HNSW graph's nodes sit in arrays reserved ahead, read with no lock, each list written under its node's lock |
+| D1568 | A full-text index's adds beside writers, and a whole load cut at its sort, are written in pieces on the fill's workers |
 | D1569 | A whole load that takes every entry before it writes any runs the pieces of its passes on the fill's workers, cut by its data alone |
 
 ### The project
@@ -31952,12 +31953,10 @@ sort holds its term's stem, each made by the thread reading the
 document. So the thread filling the index stems no term, beside writers
 or in a whole load.
 
-A full-text index's adds beside writers still run on that one thread, in
-the order one thread reads the entries. Each takes its document's number
-from the totals entry as it is added, and the blocks a term's postings are
-packed in are laid out by the order they come in. Adds at once would
-number the documents and lay out the blocks in whatever order they met,
-so the index would not be the one a fill on one thread makes.
+A full-text index's adds beside writers once all ran on that one thread,
+in the order one thread reads the entries. Its adds of a batch of them
+are now written in pieces on the fill's workers (D1568), so that the
+index is still the one a fill on one thread makes.
 
 #### D1529. A test reads everything an index holds, and its structure's invariants, through a read built for tests alone
 
@@ -32258,6 +32257,117 @@ The image's and the change log's formats are as they were. The tests of
 that move to new ones, and inserts on four threads at once, and the
 integration tests of D1529 compare an index built on four threads with
 one built on one.
+
+#### D1568. A full-text index's adds beside writers, and a whole load cut at its sort, are written in pieces on the fill's workers
+
+A full-text index's fill beside writers added each document as a writer
+adds one, on the one thread filling it, in the order one thread reads
+them (D1528). Each add took its document's number from the totals entry,
+then wrote its postings, statistics and stems one by one. Those writes
+were nearly all of a CREATE INDEX build once the reading was shared, so
+the build took about as long on four threads as on one. A whole load cut
+at its sort (D1521) merged its runs and loaded its tree on that one
+thread too, which was most of a recovery's rebuild once the runs were
+sorted apart.
+
+The workers still read each document into its places and stems as they
+read its part, and the thread filling the index still takes the
+documents made ready in the order one thread reads them. It now takes
+them a batch at a time, each document once with as many versions as the
+batch holds of it, and hands the batch to `PreparedLoad::add_all`. The
+batch is written to the tree the writers change in passes, each cut into
+pieces that the fill's workers run at once (`fill/pieces.rs`). A piece
+is run through the fill's own reference to the index. The parts read
+meanwhile and the batch's pieces take threads of the one pool of
+workers, so the threads busy stay within the pool's. A load by one
+thread runs each piece in turn (`InTurn`).
+
+The first pass looks for each document. The batch then takes as many
+numbers from the totals entry at once as it holds documents not there,
+and gives them out in order. The thread filling the index then counts
+every document of the batch, their entries written in key order a leaf
+at a time (`BLinkTree::update_sorted`) under every row stripe lock,
+taken in order, since no writer holds more than one. Written one by one
+on the workers, each under its own stripe, the entries met at the
+tree's right edge, where new rows' documents go, and waited on its
+latches. One there, a writer's or one of an earlier
+batch, has the batch's versions added to its count. One a writer added
+since it was looked for does too, and its number goes unused, as a
+number is never given again. Any other has its entry written. The
+second pass then makes, with no lock and no write, the records of the
+hashed and number entries and of the terms of each document numbered,
+as the whole load makes them (D1521). Each counting piece keeps its records apart for
+each piece of the third pass, the one its term's hash chooses, so all of
+a term's records of the batch go to one piece. A posting goes by its
+term's lock stripe, so no two pieces put postings under one stripe, and
+a piece waits on that lock only for a writer.
+
+Each piece of the third pass takes its records of each counting piece
+in their order, so no one thread gathers them, sorts them in memory by
+their runs alone, each run's records kept in the order they came, and
+writes them. A term's postings are put in its blocks in the order their
+documents were read under its stripe lock, as a writer puts its own, so
+a writer's postings and the build's meet in any order. A block splits by
+the order its postings come in, so the order read, which a fill on one
+thread puts them in, is kept whatever their numbers. A term's run of
+postings is put in its last block in memory while each is past that
+block's last document, and each block it fills is written once, as the
+blocks the postings put one by one leave. Any other posting is put as a
+writer puts one. A term's statistics and its stem counts take one change
+of their entry for each run of records of them, and the counts add to a
+writer's. A batch's writes run on the fill's workers while the thread
+filling the index reads the next batch, and end before that batch is
+looked for, so the batches are written one after another, and a term's
+postings are put in the order read across them too. No record depends on which thread
+runs which piece or on how many pieces there are, and with no writer
+every document is numbered in the order it is read, so the tree's
+records are those of a fill on one thread, byte for byte. They are also
+those of the documents added one by one in that order. A batch is held
+in memory, its text a thirty-second of the fill's work area, so it needs
+no spill area. A fill holds no grant, so its area is the floor (D298)
+and a batch some two thousand documents. A grant held beside the pages a
+CREATE INDEX writes left the pool no room, and a whole load given one
+sorted no faster than in the floor's runs.
+
+A document is counted before its terms are written. A writer taking back
+its last count meanwhile would take back terms that are not there yet,
+and the build would then write them for a document gone. So a remove
+from the index waits for a fill beside writers to end
+(`FullTextIndex::building`). A remove holds no lock the fill waits for,
+so neither waits on the other in a cycle. Adds go on beside the fill.
+
+A whole load cut at its sort may now be cut into ranges of its keys,
+four for each thread of the fill. A tree is loaded a range at a time on
+any thread into leaves of its own (`BLinkTree::load_range`), filled as
+one load fills them. The ranges are then joined (`BLinkTree::join`), each
+range's last leaf linked to the next range's first and parted from it by
+the shortest key between, and the levels above are made over all the
+leaves. One load is one range so joined. A b-tree's records are cut by
+their tree keys (`SortedLoad::cut`). The fill reads 16 entries of each
+of up to 256 parts spread over the table, and keys evenly spaced among
+theirs bound the ranges. Each run sorts each range's records apart, and
+each range's runs are merged and loaded on a worker of their own
+(`fill/ranged.rs`, `SortedLoad::load_ranges`). A range's runs are merged
+in passes in the whole of the thread's share of the work area, and only
+the last merge of each is left open in the range's own part of it, since
+merges as narrow as that part read took several passes more than one
+sort of all the records (`Sorting::sorted_in`). A full-text index's first
+records are sorted by document. The thread filling it reads them and
+cuts them into chunks of whole documents, counting the documents, so it
+knows the number of each chunk's first, and the fill's workers number
+each chunk's documents from it and make their second records while that
+thread reads the next chunks. A second record is cut by the run of
+records it changes together with, a term's postings, statistics or
+stems. The second records of the first chunk bound the ranges, and each
+record goes to its range's sorting, which the worker that fills it
+writes as a run once it outgrows its share of the work area. Once all
+are made, each range is merged and loaded on a worker, in that worker's
+share of the work area (`fulltext/ranged.rs`). A record's bytes are its own whatever thread
+makes it, and each range is sorted by them. Every record alike in its
+cut falls in one range, in the order one merge of them all gives, so each
+range makes the entries one load makes of them. The tree holds the
+entries of one load whatever the bounds or the degree. Only where the
+leaves end at a range's end may differ.
 
 #### D1569. A whole load that takes every entry before it writes any runs the pieces of its passes on the fill's workers, cut by its data alone
 

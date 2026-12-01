@@ -4,9 +4,11 @@
 //! (RULES.md R-TEST-1, R-TEST-2). Searches are in `tests/search.rs`. The
 //! method, bulk loads, locators, threads and dropped indexes are in
 //! `tests/method.rs`. Blocks of postings and cursors are in `tests/blocks.rs`.
+//! A fill beside writers is in `tests/filled.rs`.
 
 mod blocks;
 mod contains;
+mod filled;
 mod languages;
 mod locked;
 pub(super) mod method;

@@ -20,6 +20,7 @@
 //! (`BLinkTree::update`), so threads changing entries at once never lose
 //! a count, of a document or of a term.
 
+mod beside;
 mod block;
 mod cursor;
 mod document;
@@ -31,13 +32,14 @@ mod near;
 pub(super) mod options;
 mod plan;
 mod postings;
+mod ranged;
 mod rank;
 mod search;
 mod topk;
 mod write;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 pub(crate) use document::{DocChars, chars_of};
 pub use keys::{TermStatistics, Totals};
@@ -327,6 +329,10 @@ pub struct FullTextIndex {
     /// Its term-lock stripes. A term's blocks are rewritten under its
     /// stripe's lock, taken after a row's (`write.rs`).
     terms: Vec<Mutex<()>>,
+    /// Held by a fill beside writers over its whole load, and taken to
+    /// remove an entry, so no remove meets a document counted before its
+    /// terms are written (`beside.rs`, RULES.md D1568).
+    building: RwLock<()>,
     discarded: AtomicBool,
     /// The ranking its Rank uses (FULLTEXT.RANKING), changed in place.
     ranking: Mutex<Arc<dyn Ranking>>,
@@ -355,6 +361,7 @@ impl FullTextIndex {
             spill,
             rows: (0..ROW_LOCKS).map(|_| Mutex::new(())).collect(),
             terms: (0..TERM_LOCKS).map(|_| Mutex::new(())).collect(),
+            building: RwLock::new(()),
             ranking: Mutex::new(Arc::new(Bm25)),
             rankings: built_in(),
             discarded: AtomicBool::new(false),
@@ -402,11 +409,15 @@ impl FullTextIndex {
     ///
     /// SQLCODE -916 if the stripe is missing, which it never is.
     fn term_lock(&self, term: &[u8]) -> Result<std::sync::MutexGuard<'_, ()>> {
-        let hash = xxh3_64_with_seed(term, TERM_SEED);
-        let stripe = usize::try_from(hash.checked_rem(TERM_LOCKS).unwrap_or_default()).unwrap_or_default();
-        let lock = self.terms.get(stripe).ok_or_else(keys::corrupt)?;
+        let lock = self.terms.get(term_stripe(term)).ok_or_else(keys::corrupt)?;
         Ok(lock_builtin(lock))
     }
+}
+
+/// The stripe of `term`'s lock.
+fn term_stripe(term: &[u8]) -> usize {
+    let hash = xxh3_64_with_seed(term, TERM_SEED);
+    usize::try_from(hash.checked_rem(TERM_LOCKS).unwrap_or_default()).unwrap_or_default()
 }
 
 /// A dropped index's pages are freed when the last reference to it goes,
@@ -456,11 +467,12 @@ impl Index for FullTextIndex {
     }
     /// Of a whole load only, as its tree is loaded in order only while it
     /// is empty (`BLinkTree::load`). Beside writers each document is added
-    /// as a writer adds one (`fulltext/write.rs`).
+    /// as a writer adds one (`fulltext/beside.rs`).
     fn sorted_load(&self, kind: LoadKind) -> Option<&dyn SortedLoad> {
         whole_only(kind, self)
     }
-    /// Beside writers, each document read ahead of its add (RULES.md D1528).
+    /// Beside writers, each document read ahead of its add (RULES.md D1528),
+    /// and the adds written in pieces on the fill's workers (RULES.md D1568).
     fn prepared_load(&self, kind: LoadKind) -> Option<&dyn PreparedLoad> {
         beside_only(kind, self)
     }

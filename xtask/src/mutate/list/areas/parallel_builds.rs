@@ -7,8 +7,10 @@
 //! a fill by concurrent inserts, an HNSW graph's arrays and node locks that
 //! its inserts on many threads share, a b-tree's runs loaded apart, the
 //! pieces of a load spread over a fill's workers, a DiskANN whole load's
-//! passes in batches, and an IVF whole load's passes measured on the
-//! fill's workers and its build beside writers by inserts on every worker.
+//! passes in batches, an IVF whole load's passes measured on the fill's
+//! workers and its build beside writers by inserts on every worker, a
+//! full-text index's adds beside writers in pieces, and a whole load cut
+//! into ranges of its keys.
 
 use super::super::{Mutation, Package};
 
@@ -20,7 +22,7 @@ const BESIDE: &str = "parallel_builds::beside::writers_beside_a_build_in_paralle
 const RECOVERED: &str = "parallel_builds::recovered::recovery_rebuilds_each_index_in_parallel";
 
 /// Mechanisms of a parallel fill whose removal must fail its tests.
-pub const PARALLEL_BUILDS: [Mutation; 36] = [
+pub const PARALLEL_BUILDS: [Mutation; 48] = [
     Mutation {
         name: "parallel-builds-pending",
         package: Package::Core,
@@ -127,10 +129,10 @@ pub const PARALLEL_BUILDS: [Mutation; 36] = [
     Mutation {
         name: "parallel-builds-ready",
         package: Package::Core,
-        breaks: "a full-text document read ahead of its add is never added (D1528)",
-        file: "src/index/fulltext/write.rs",
-        original: "Ok(Ready { doc: Some(Doc { row, hash }), read: Some(read), key })",
-        replacement: "Ok(Ready { doc: None, read: Some(read), key })",
+        breaks: "a json document read ahead of its add is never added (D1528)",
+        file: "src/index/json/load.rs",
+        original: "self.add_read(document, row)",
+        replacement: "self.add_read(None, row)",
         integration: &[EACH, BESIDE],
         unit: &[],
     },
@@ -379,6 +381,126 @@ pub const PARALLEL_BUILDS: [Mutation; 36] = [
         replacement: "size = size.saturating_mul(2);",
         integration: &[],
         unit: &["engine::diskann::batched::tests::batches_double_from_one_to_a_fiftieth"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-remove-waits",
+        package: Package::Core,
+        breaks: "a remove meets a full-text document counted before its terms are written, and the fill then writes terms of a document gone (D1568)",
+        file: "src/index/fulltext/write.rs",
+        original: "let _building = crate::sync::read(&self.building)?;",
+        replacement: "let _building = ();",
+        integration: &[],
+        unit: &["index::fulltext::tests::filled::a_writers_remove_waits_for_a_fill_beside_writers"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-term-piece",
+        package: Package::Core,
+        breaks: "a full-text fill sends a term's postings of a batch to many pieces, so two threads put them out of order (D1568)",
+        file: "src/index/fulltext/beside.rs",
+        original: "xxh3_64_with_seed(group_of(record).unwrap_or(record), PIECE_SEED)",
+        replacement: "xxh3_64_with_seed(record, PIECE_SEED)",
+        integration: &[],
+        unit: &["index::fulltext::beside::tests::a_runs_records_go_to_one_piece"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-writers-count",
+        package: Package::Core,
+        breaks: "a full-text fill puts its versions' count over a writer's document's, so collection takes it back while a version holds it (D1568)",
+        file: "src/index/fulltext/beside.rs",
+        original: "DocumentValue { count: found.count.saturating_add(document.count), ..found }",
+        replacement: "DocumentValue { count: document.count, ..found }",
+        integration: &[],
+        unit: &["index::fulltext::tests::filled::adds_beside_writers_add_to_a_document_there"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-stripe-piece",
+        package: Package::Core,
+        breaks: "a full-text fill sends postings of one lock stripe to many writing pieces, so its pieces wait on each other's term locks (D1568)",
+        file: "src/index/fulltext/beside.rs",
+        original: "        return term_stripe(term).checked_rem(writes.max(1)).unwrap_or_default();",
+        replacement: "        let _ = term;",
+        integration: &[],
+        unit: &["index::fulltext::beside::tests::a_runs_records_go_to_one_piece"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-numbers",
+        package: Package::Core,
+        breaks: "a full-text fill gives every new document of a batch one number, so documents share a number (D1568)",
+        file: "src/index/fulltext/beside.rs",
+        original: "next = next.saturating_add(1);",
+        replacement: "next = next.saturating_add(0);",
+        integration: &[EACH],
+        unit: &["index::fulltext::tests::filled::adds_beside_writers_in_pieces_equal_inserting_one_by_one"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-statistics",
+        package: Package::Core,
+        breaks: "a run of a term's statistics in a full-text fill counts one document, however many hold the term (D1568)",
+        file: "src/index/fulltext/beside.rs",
+        original: "documents: found.documents.saturating_add(documents)",
+        replacement: "documents: found.documents.saturating_add(1)",
+        integration: &[],
+        unit: &["index::fulltext::tests::filled::adds_beside_writers_in_pieces_equal_inserting_one_by_one"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-read-order",
+        package: Package::Core,
+        breaks: "a full-text fill puts a term's postings of a batch in the order of their numbers, not as read, so its blocks split apart from a fill on one thread's (D1568)",
+        file: "src/index/fulltext/beside.rs",
+        original: "records.sort_by(|a, b| group_of(a).unwrap_or(a).cmp(group_of(b).unwrap_or(b)));",
+        replacement: "records.sort_unstable();",
+        integration: &[],
+        unit: &["index::fulltext::beside::tests::a_pieces_records_keep_each_runs_order_as_read"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-run-flushed",
+        package: Package::Core,
+        breaks: "a term's run of postings drops the block it held before a posting out of order, so the postings put in memory are lost (D1568)",
+        file: "src/index/fulltext/block.rs",
+        original: "self.written(term, last.take())?;",
+        replacement: "last.take();",
+        integration: &[],
+        unit: &["index::fulltext::tests::blocks::postings_put_as_a_run_leave_the_blocks_of_each_in_turn"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-gather",
+        package: Package::Core,
+        breaks: "a full-text fill's writing piece takes the records of the first counting piece alone, so the others' are never written (D1568)",
+        file: "src/index/fulltext/beside.rs",
+        original: "for counted in &job.out {",
+        replacement: "for counted in job.out.iter().take(1) {",
+        integration: &[],
+        unit: &["index::fulltext::tests::filled::adds_beside_writers_in_pieces_equal_inserting_one_by_one"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-ranged-cut",
+        package: Package::Core,
+        breaks: "a full-text whole load cuts its ranges by whole records, so a term's postings fall in many ranges and make blocks one load does not (D1568)",
+        file: "src/index/fulltext/ranged.rs",
+        original: "    group_of(record).unwrap_or(record)",
+        replacement: "    record",
+        integration: &[],
+        unit: &["index::fulltext::tests::filled::a_whole_load_cut_into_ranges_equals_one_load"],
+    },
+    Mutation {
+        name: "parallel-builds-range-bound",
+        package: Package::Core,
+        breaks: "a key at a range's bound goes in the range before it, so records alike may fall in two ranges (D1568)",
+        file: "src/index/sorted_load.rs",
+        original: "bounds.partition_point(|bound| bound.as_slice() <= key)",
+        replacement: "bounds.partition_point(|bound| bound.as_slice() < key)",
+        integration: &[],
+        unit: &["db::fill::ranged::tests::ranges_are_bounded_evenly_and_a_key_falls_after_its_bounds"],
+    },
+    Mutation {
+        name: "parallel-builds-join-link",
+        package: Package::Core,
+        breaks: "a range's last leaf is joined with no right link, so a scan ends at the first range (D1568)",
+        file: "src/engine/tree/load.rs",
+        original: "self.write_node(before, &leaf_shape(Some(&high), Some(id), self.meta), &held)?;",
+        replacement: "self.write_node(before, &leaf_shape(Some(&high), None, self.meta), &held)?;",
+        integration: &[],
+        unit: &["engine::tree::tests::ranges::ranges_loaded_apart_and_joined_hold_every_entry_in_order"],
     },
     Mutation {
         name: "parallel-builds-vector-run-counted",

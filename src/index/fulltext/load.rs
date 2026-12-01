@@ -28,6 +28,9 @@
 //! full blocks as they pass (`block::Builder`). The statistics and stems
 //! of a term are counted. The totals' key sorts first, before they are
 //! known, so it is written once the tree is loaded.
+//!
+//! An index filled beside writers numbers its documents and writes their
+//! records of the same kinds in pieces on the fill's workers (`beside.rs`).
 
 use std::iter::Peekable;
 
@@ -40,38 +43,37 @@ use super::keys::{
     stem_key,
 };
 use super::postings::{Event, read};
-use super::write::Ready;
 use crate::engine::tree::Update;
 use crate::error::Result;
-use crate::index::{Key, LoadKind, Prepared, PreparedLoad, SortedLoad};
+use crate::index::{Job, Key, LoadKind, Pieces, SortedLoad};
 use crate::spill::{Area, Records, WorkAreas, sorted_records};
 use crate::storage::RowId;
 
 /// Bytes of a length or frequency in a record.
-const FOUR: usize = 4;
+pub(super) const FOUR: usize = 4;
 /// Bytes of a document's row and hash at a first record's head.
-const DOC_BYTES: usize = 8 + HASH_BYTES;
+pub(super) const DOC_BYTES: usize = 8 + HASH_BYTES;
 /// What a first record holds after its document.
-const OF_DOCUMENT: u8 = 0;
+pub(super) const OF_DOCUMENT: u8 = 0;
 const OF_CHUNK: u8 = 1;
 const OF_POSTING: u8 = 2;
 /// The flag of a posting record whose places follow.
 const INLINE: u8 = 1;
 
 /// The four bytes at the end of `record`, big-endian, and the rest.
-fn number_at_end(record: &[u8]) -> Result<(&[u8], u32)> {
+pub(super) fn number_at_end(record: &[u8]) -> Result<(&[u8], u32)> {
     let (rest, number) = record.split_at_checked(record.len().checked_sub(FOUR).ok_or_else(corrupt)?).ok_or_else(corrupt)?;
     Ok((rest, u32::from_be_bytes(number.try_into().map_err(|_| corrupt())?)))
 }
 
 /// The four bytes at the head of `bytes`, big-endian, and the rest.
-fn number_at_head(bytes: &[u8]) -> Result<(u32, &[u8])> {
+pub(super) fn number_at_head(bytes: &[u8]) -> Result<(u32, &[u8])> {
     let (number, rest) = bytes.split_at_checked(FOUR).ok_or_else(corrupt)?;
     Ok((u32::from_be_bytes(number.try_into().map_err(|_| corrupt())?), rest))
 }
 
 /// The term at the head of `bytes`, up to its end, and what follows it.
-fn term_at(bytes: &[u8]) -> Result<(&[u8], &[u8])> {
+pub(super) fn term_at(bytes: &[u8]) -> Result<(&[u8], &[u8])> {
     let end = bytes.iter().position(|&b| b == 0).ok_or_else(corrupt)?;
     let (term, rest) = bytes.split_at_checked(end).ok_or_else(corrupt)?;
     Ok((term, rest.get(1..).unwrap_or_default()))
@@ -92,7 +94,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// The runs'; `stem_of`'s.
-    fn event_record(&self, doc: Doc, event: Result<Event>) -> Result<Vec<u8>> {
+    pub(super) fn event_record(&self, doc: Doc, event: Result<Event>) -> Result<Vec<u8>> {
         Ok(match event? {
             Event::Overflow(term, chunk, bytes) => {
                 let mut record = doc_record(doc, OF_CHUNK);
@@ -156,12 +158,36 @@ impl SortedLoad for FullTextIndex {
     /// The first records are numbered and sorted again by key. The tree is
     /// then loaded from them, and the totals are written.
     fn load_sorted(&self, by_document: Records, _kind: LoadKind, (areas, area): (&WorkAreas, Area)) -> Result<()> {
-        let mut numbered = Numbered { records: by_document.peekable(), last: Vec::new(), doc: None, counts: Counts::default() };
+        let mut numbered = Numbered::of(by_document);
         let mut keyed = std::iter::from_fn(|| numbered.next_records()).flatten();
         let by_key = sorted_records(areas, area, &mut keyed)?;
-        let counts = numbered.counts;
-        let mut merged = Merged { index: self, records: by_key, back: None };
+        let mut merged = Merged::of(self, by_key);
         self.tree.load(&mut merged)?;
+        self.loaded(&numbered.counts)
+    }
+
+    /// On many threads the second sort and the tree's load are cut into
+    /// ranges of the keys (`ranged.rs`, RULES.md D1568).
+    fn load_sorted_on(&self, by_document: Records, kind: LoadKind, work: (&WorkAreas, Area), pieces: &dyn Pieces) -> Result<()> {
+        if pieces.degree() <= 1 {
+            return self.load_sorted(by_document, kind, work);
+        }
+        self.load_ranged(by_document, work.1, pieces)
+    }
+
+    fn piece(&self, job: &Job, n: usize) -> Result<()> {
+        self.ranged_piece(job, n)
+    }
+}
+
+impl FullTextIndex {
+    /// Writes what a whole load leaves past its tree, the languages noted
+    /// and `counts`, the totals, if any document was loaded.
+    ///
+    /// # Errors
+    ///
+    /// The tree's.
+    pub(super) fn loaded(&self, counts: &Counts) -> Result<()> {
         self.write_languages()?;
         if counts.totals.documents == 0 {
             return Ok(());
@@ -170,21 +196,74 @@ impl SortedLoad for FullTextIndex {
     }
 }
 
+/// The document of first record `record`, its kind and what follows.
+///
+/// # Errors
+///
+/// SQLCODE -916 if it is malformed.
+pub(super) fn doc_head(record: &[u8]) -> Result<(Doc, u8, &[u8])> {
+    let (head, rest) = record.split_at_checked(DOC_BYTES).ok_or_else(corrupt)?;
+    let (row, hash) = head.split_at_checked(8).ok_or_else(corrupt)?;
+    let doc = Doc { row: RowId::from_be_bytes(row.try_into().map_err(|_| corrupt())?), hash: hash.try_into().map_err(|_| corrupt())? };
+    let (&kind, rest) = rest.split_first().ok_or_else(corrupt)?;
+    Ok((doc, kind, rest))
+}
+
+/// The second records of a first record of a term in document `docno`,
+/// of `kind`, a chunk's or a posting's, and `rest` after its kind. A chunk
+/// makes its entry with its bytes' length at the end. A posting makes its
+/// posting key with what it holds, and its statistic and stem keys with
+/// the document's number, the statistic's with the frequency too.
+///
+/// # Errors
+///
+/// SQLCODE -916 if it is malformed.
+pub(super) fn term_records(kind: u8, rest: &[u8], docno: u64) -> Result<Vec<Vec<u8>>> {
+    let (term, rest) = term_at(rest)?;
+    if kind == OF_CHUNK {
+        let (chunk, bytes) = rest.split_at_checked(2).ok_or_else(corrupt)?;
+        let mut out = overflow_key(term, docno, u16::from_be_bytes(chunk.try_into().map_err(|_| corrupt())?));
+        out.extend_from_slice(bytes);
+        out.extend_from_slice(&u32::try_from(bytes.len()).unwrap_or(u32::MAX).to_be_bytes());
+        return Ok(vec![out]);
+    }
+    let (stem, rest) = term_at(rest)?;
+    let mut posting = block_key(term, docno);
+    posting.extend_from_slice(rest);
+    let mut statistic = statistic_key(term);
+    statistic.extend_from_slice(&docno.to_be_bytes());
+    statistic.extend_from_slice(rest.get(..FOUR).ok_or_else(corrupt)?);
+    let mut stemmed = stem_key(stem, term);
+    stemmed.extend_from_slice(&docno.to_be_bytes());
+    Ok(vec![posting, statistic, stemmed])
+}
+
 /// The first records read in order, versions alike kept once and each
 /// document numbered, making the second's.
-struct Numbered {
+pub(super) struct Numbered {
     records: Peekable<Records>,
     /// The record before, so one alike is passed over.
     last: Vec<u8>,
     /// The document being read, and its number.
     doc: Option<(Doc, u64)>,
     /// The totals, and the next number.
-    counts: Counts,
+    pub(super) counts: Counts,
 }
 
 impl Numbered {
+    /// The numbering of `by_document`, the first records in order.
+    pub(super) fn of(by_document: Records) -> Numbered {
+        Numbered::from(by_document, 0)
+    }
+
+    /// The numbering of `by_document`, its first document numbered `next`.
+    pub(super) fn from(by_document: Records, next: u64) -> Numbered {
+        let counts = Counts { next, ..Counts::default() };
+        Numbered { records: by_document.peekable(), last: Vec::new(), doc: None, counts }
+    }
+
     /// The second records of the next first record, none past the last.
-    fn next_records(&mut self) -> Option<Vec<Result<Vec<u8>>>> {
+    pub(super) fn next_records(&mut self) -> Option<Vec<Result<Vec<u8>>>> {
         loop {
             let record = match self.records.next()? {
                 Ok(record) => record,
@@ -201,31 +280,12 @@ impl Numbered {
 
     /// The second records of first record `record`.
     fn made(&mut self, record: &[u8]) -> Result<Vec<Result<Vec<u8>>>> {
-        let (head, rest) = record.split_at_checked(DOC_BYTES).ok_or_else(corrupt)?;
-        let (row, hash) = head.split_at_checked(8).ok_or_else(corrupt)?;
-        let doc = Doc { row: RowId::from_be_bytes(row.try_into().map_err(|_| corrupt())?), hash: hash.try_into().map_err(|_| corrupt())? };
-        let (&kind, rest) = rest.split_first().ok_or_else(corrupt)?;
+        let (doc, kind, rest) = doc_head(record)?;
         if kind == OF_DOCUMENT {
             return self.document(doc, record, rest);
         }
         let Some((_, docno)) = self.doc.filter(|(at, _)| *at == doc) else { return Err(corrupt()) };
-        let (term, rest) = term_at(rest)?;
-        if kind == OF_CHUNK {
-            let (chunk, bytes) = rest.split_at_checked(2).ok_or_else(corrupt)?;
-            let mut out = overflow_key(term, docno, u16::from_be_bytes(chunk.try_into().map_err(|_| corrupt())?));
-            out.extend_from_slice(bytes);
-            out.extend_from_slice(&u32::try_from(bytes.len()).unwrap_or(u32::MAX).to_be_bytes());
-            return Ok(vec![Ok(out)]);
-        }
-        let (stem, rest) = term_at(rest)?;
-        let mut posting = block_key(term, docno);
-        posting.extend_from_slice(rest);
-        let mut statistic = statistic_key(term);
-        statistic.extend_from_slice(&docno.to_be_bytes());
-        statistic.extend_from_slice(rest.get(..FOUR).ok_or_else(corrupt)?);
-        let mut stemmed = stem_key(stem, term);
-        stemmed.extend_from_slice(&docno.to_be_bytes());
-        Ok(vec![Ok(posting), Ok(statistic), Ok(stemmed)])
+        Ok(term_records(kind, rest, docno)?.into_iter().map(Ok).collect())
     }
 
     /// The second records of a document of `doc` whose first record is
@@ -252,7 +312,7 @@ impl Numbered {
 
 /// The tree's entries of the second records, postings packed into
 /// blocks, statistics and stems counted.
-struct Merged<'a> {
+pub(super) struct Merged<'a> {
     index: &'a FullTextIndex,
     records: Records,
     /// A record read past a block it did not fit, to be read again.
@@ -261,7 +321,7 @@ struct Merged<'a> {
 
 /// The posting a second posting record holds after its tag, as its term
 /// and the posting.
-fn posting_of(record: &[u8]) -> Result<(&[u8], Posting)> {
+pub(super) fn posting_of(record: &[u8]) -> Result<(&[u8], Posting)> {
     let (term, rest) = term_at(record.get(1..).unwrap_or_default())?;
     let (docno, rest) = rest.split_at_checked(DOCNO_BYTES).ok_or_else(corrupt)?;
     let (frequency, rest) = number_at_head(rest)?;
@@ -271,6 +331,11 @@ fn posting_of(record: &[u8]) -> Result<(&[u8], Posting)> {
 }
 
 impl Merged<'_> {
+    /// The entries of `index`'s second records `records`, in order.
+    pub(super) fn of(index: &FullTextIndex, records: Records) -> Merged<'_> {
+        Merged { index, records, back: None }
+    }
+
     /// The next record, the one given back or else the sort's.
     fn pull(&mut self) -> Option<Result<Vec<u8>>> {
         self.back.take().map(Ok).or_else(|| self.records.next())
@@ -360,19 +425,5 @@ impl Iterator for Merged<'_> {
 
     fn next(&mut self) -> Option<Result<(Vec<u8>, Vec<u8>)>> {
         Some(self.pull()?.and_then(|first| self.entry(first)))
-    }
-}
-
-/// \[DESIGN\] (RULES.md D1528) Its add beside writers split in two. Its
-/// document is read into its places ahead (`FullTextIndex::ready`), and
-/// added in turn.
-impl PreparedLoad for FullTextIndex {
-    fn prepare(&self, (key, row): (Key, RowId)) -> Result<Prepared> {
-        let bytes = crate::spill::row_bytes(&key.0);
-        Ok(Prepared::new(self.ready(key, row)?, bytes))
-    }
-
-    fn add_prepared(&self, prepared: Prepared) -> Result<()> {
-        self.add_ready(prepared.work::<Ready>()?)
     }
 }
