@@ -25,7 +25,6 @@ use crate::error::Result;
 use crate::index::Index;
 use crate::log::record::{Change, Record};
 use crate::log::{Log, Lsn};
-use crate::sync::lock_builtin;
 use crate::txn::{HELD_BYTES, NO_TRANSACTION, Transactions};
 
 mod wholes;
@@ -102,9 +101,6 @@ impl State {
     pub(super) fn link_index(&self, name: &str, index: &dyn Index, whole: bool) -> Result<()> {
         // One that lost the stream is linked again by a run of its whole.
         let Some(log) = self.log.as_ref().filter(|_| whole || index.logs_structure()) else { return Ok(()) };
-        if whole && index.structure_seq().is_some() {
-            lock_builtin(&self.wholes).insert(name.to_owned(), log.end());
-        }
         let sink = Sink { log: Arc::clone(log), tx: Arc::clone(&self.tx), index: name.to_owned() };
         index.link_to(Some(Arc::new(sink)), whole)
     }

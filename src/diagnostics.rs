@@ -414,6 +414,7 @@ impl Event {
             | Event::TlsFailed { .. }
             | Event::TlsReloadFailed { .. }
             | Event::LoginFailed { .. }
+            | Event::IndexUnfollowed { .. }
             | Event::ConnectionsRefused { .. } => Level::Warning,
             Event::AcceptFailed { .. } => Level::Error,
             Event::Database { change, .. } => change.level(),
@@ -435,7 +436,6 @@ impl Event {
                 ReplicaChange::Foreign { .. } => Level::Error,
             },
             Event::Failed(e) => worth(e.code).unwrap_or(Level::Warning),
-            Event::IndexUnfollowed { .. } => Level::Warning,
             Event::Thread { change, .. } => match change {
                 ThreadChange::Started | ThreadChange::Stopped => Level::Info,
                 ThreadChange::Failed(_) => Level::Warning,

@@ -44,7 +44,7 @@ impl Database {
         }
         let Some(index) = st.indexes.get(name).filter(|index| index.structure_seq().is_some()) else { return Ok(false) };
         {
-            let mut wholes = lock_builtin(&st.wholes);
+            let mut wholes = lock_builtin(self.wholes());
             if wholes.get(name).is_some_and(|last| *last > at) {
                 return Ok(false);
             }
