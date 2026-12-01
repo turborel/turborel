@@ -76,7 +76,7 @@ pub const RELEASE_FIXES: [Mutation; 8] = [
         name: "commit-wall-forgotten-in-checkpoint",
         package: Package::Core,
         breaks: "a checkpoint keeps no wall time of the last commit, so a commit after a clean reopen with the clock stepped back is dated before it",
-        file: "src/db/files.rs",
+        file: "src/db/files/reopened.rs",
         original: "st.tx.advance_past(image.highest, image.wall);",
         replacement: "st.tx.advance_past(image.highest, i64::MIN);",
         integration: &["backups::a_commit_after_a_restart_is_never_dated_before_the_last_before_it"],

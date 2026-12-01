@@ -129,7 +129,7 @@ pub const LOAD_LIMITS: [Mutation; 25] = [
         name: "groups-kept-closed",
         package: Package::Core,
         breaks: "a database closed cleanly reopens holding apart the groups of loads stored before they settled, their rows lost",
-        file: "src/db/files.rs",
+        file: "src/db/files/reopened.rs",
         original: "            self.settle_closed_loads(mode)?;",
         replacement: "",
         integration: &["bulk_durable::a_loads_committed_rows_outlive_the_end_of_the_database"],
