@@ -125,11 +125,14 @@ impl DiskAnn {
 
     /// Hands the deltas pushed to the sink, numbered on from the last. The
     /// logging lock is held throughout, so runs go in the queue's order.
+    /// The meta page is written with the sequence, with no delta of its
+    /// own, so the page a checkpoint writes counts every delta logged
+    /// before it, which a replay from it never meets.
     ///
     /// # Errors
     ///
     /// The sink's. The changes are made, so the database stops taking
-    /// changes.
+    /// changes. The buffer pool's.
     pub(super) fn log_pending(&self) -> Result<()> {
         let inner = &*self.inner;
         let _logging = lock_builtin(&inner.logging);
@@ -139,7 +142,8 @@ impl DiskAnn {
         }
         let first = inner.seq.fetch_add(n, AcqRel).saturating_add(1);
         let sink = read(&inner.sink)?.clone();
-        sink.map_or(Ok(()), |sink| sink.take(first, &run))
+        let taken = sink.map_or(Ok(()), |sink| sink.take(first, &run));
+        taken.and(self.write_meta(*lock_builtin(&inner.alloc), false))
     }
 
     /// Gives the index `sink`, which takes its deltas from now on, or none.
@@ -395,9 +399,8 @@ impl DiskAnn {
         Ok(())
     }
 
-    /// Writes the meta page, which a checkpoint makes durable. Its delta
-    /// logged, the page is written again, so the sequence it keeps counts
-    /// that delta, which a replay from the checkpoint never meets.
+    /// Writes the meta page, which a checkpoint makes durable, and logs its
+    /// delta (`log_pending`).
     ///
     /// # Errors
     ///
@@ -406,8 +409,7 @@ impl DiskAnn {
         let alloc = lock_builtin(&self.inner.alloc);
         self.write_meta(*alloc, true)?;
         drop(alloc);
-        self.log_pending()?;
-        self.write_meta(*lock_builtin(&self.inner.alloc), false)
+        self.log_pending()
     }
 
     /// Writes the meta page as a run applied leaves it, its sequence
