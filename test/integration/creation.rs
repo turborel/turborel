@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use turborel::db::{Database, OpenOptions, Opened};
-use turborel::disk::io::{FileSystem, OpenMode};
+use turborel::disk::io::OpenMode;
 use turborel::error::Code;
 use turborel::hash::crc::{CRC32_ISCSI, Crc, CrcParams};
 use turborel::hash::{HashFunction, HashId};

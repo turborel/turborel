@@ -8,7 +8,6 @@
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use turborel::db::{Database, OpenOptions, Session};
-use turborel::disk::io::FileSystem;
 use turborel::error::{Code, Result, fail};
 use turborel::functions::ScalarFunction;
 use turborel::value::{DataType, Decimal, MAX_EXACT_PRECISION, Spelled, Value};

@@ -2,7 +2,6 @@
 //! as they were taken when made (RULES.md D74).
 
 use turborel::db::{Database, OpenOptions, Session};
-use turborel::disk::io::FileSystem;
 use turborel::error::{Code, Result, fail};
 use turborel::functions::ScalarFunction;
 use turborel::value::{DataType, MAX_EXACT_PRECISION, Spelled, Value};
