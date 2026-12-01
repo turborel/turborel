@@ -13,6 +13,7 @@ use crate::hash::crc::{CRC32_ISCSI, Crc};
 use crate::memory::MemoryBudget;
 
 mod changes;
+mod fingerprint;
 mod persistence;
 mod reach;
 mod shelter;

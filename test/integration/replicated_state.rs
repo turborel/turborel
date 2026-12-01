@@ -71,7 +71,7 @@ struct Writer {
 /// For every kind of record, a statement that writes it. Records that are
 /// not synced as written (an abort record) are followed by a commit, whose
 /// sync makes them durable.
-const WRITERS: [Writer; 26] = [
+const WRITERS: [Writer; 27] = [
     Writer { kind: 1, run: |db| committed(db, &["INSERT INTO T VALUES (100, 'new')"]) },
     Writer { kind: 2, run: |db| committed(db, &["UPDATE T SET V = 'changed' WHERE K = 1"]) },
     Writer { kind: 3, run: |db| committed(db, &["DELETE FROM T WHERE K = 2"]) },
@@ -189,7 +189,23 @@ const WRITERS: [Writer; 26] = [
         },
     },
     Writer { kind: 27, run: group_loaded },
+    Writer { kind: 28, run: trained },
 ];
+
+/// An IVF index built of enough rows to train, so what it trained is
+/// logged (RULES.md D1580).
+fn trained(db: &Database) {
+    committed(db, &["CREATE TABLE VT (K INTEGER, V VECTOR(4, FLOAT32))"]);
+    let s = db.session("APP");
+    for start in (0..700).step_by(100) {
+        let values: Vec<String> = (start..start + 100)
+            .map(|k| format!("({k}, TO_VECTOR('[{},{},{},{}]', 4, 'FLOAT32'))", k % 7, k % 11, k % 13, k % 17))
+            .collect();
+        s.run(&format!("INSERT INTO VT VALUES {}", values.join(", "))).unwrap();
+    }
+    s.commit().unwrap();
+    committed(db, &["CREATE INDEX VT_V ON VT (V) USING ivf WITH (IVF.METRIC = EUCLIDEAN)"]);
+}
 
 /// A group a load writes straight to a segment of a table of the column
 /// store of no index (RULES.md D1146).
