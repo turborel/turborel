@@ -359,7 +359,7 @@ impl Database {
         // Counted toward its next checkpoint, as the changes it would log.
         let changes = u64::try_from(touched.len()).unwrap_or(u64::MAX);
         self.snapshot()?.tx.logged.fetch_add(changes, std::sync::atomic::Ordering::Relaxed);
-        self.change(|st: &mut State| st.mend_indexes(&mut touched, |_| true, &mut RecoveryReport::default()))?;
+        self.change(|st: &mut State| st.mend_indexes(&mut touched, |_| true, &mut RecoveryReport::default()).map(drop))?;
         // [DESIGN] The pass is asked for, for the garbage the replay left
         // (`State::note_replayed`, RULES.md D920).
         self.maintain_if_due();

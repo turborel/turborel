@@ -20,7 +20,7 @@ const UNREAD: &str = "src/engine/rows/zones/unread.rs";
 const GROUPS: &str = "src/engine/rows/frozen/unread.rs";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const OPEN_TIME: [Mutation; 16] = [
+pub const OPEN_TIME: [Mutation; 17] = [
     Mutation {
         name: "vector-opened-at-once",
         package: Package::Core,
@@ -186,8 +186,8 @@ pub const OPEN_TIME: [Mutation; 16] = [
         package: Package::Core,
         breaks: "mending after a crash never makes the entries of its last batch",
         file: "src/db/recovery/mend.rs",
-        original: "    fn finish(mut self, report: &mut RecoveryReport) -> Result<()> {\n        self.run()?;\n",
-        replacement: "    fn finish(self, report: &mut RecoveryReport) -> Result<()> {\n",
+        original: "    fn finish(mut self) -> Result<Vec<MethodMended>> {\n        self.run()?;\n",
+        replacement: "    fn finish(self) -> Result<Vec<MethodMended>> {\n",
         integration: &["parallel_builds::mended::recovery_mends_each_index_on_many_threads_as_on_one"],
         unit: &[],
     },

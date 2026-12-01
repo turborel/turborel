@@ -62,17 +62,7 @@ fn recovered() -> RecoveryReport {
     let (catalog, replay, decode, take_back) = (micros(8), micros(9), micros(13), micros(14));
     let phases =
         OpenPhases { catalog, replay, decode, take_back, mend: micros(10), reads: micros(15), rebuild: micros(11), image: micros(12) };
-    RecoveryReport {
-        records: 1,
-        definitions: 2,
-        committed: 3,
-        not_committed: 4,
-        redone: 5,
-        undone: 6,
-        cut: 7,
-        phases,
-        ..RecoveryReport::default()
-    }
+    RecoveryReport { records: 1, definitions: 2, committed: 3, not_committed: 4, redone: 5, undone: 6, cut: 7, phases }
 }
 
 /// Verifies: [DESIGN] RULES.md D40. Each event is a line of JSON with

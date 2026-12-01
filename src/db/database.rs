@@ -25,7 +25,7 @@ use super::files::DatabaseFiles;
 use super::served::{ServedConnections, ServedDatabases};
 use super::stores::Storages;
 use super::users::Credentials;
-use super::{Session, State, qualified_name};
+use super::{MethodMended, Session, State, qualified_name};
 use crate::catalog::{Catalog, MemoryCatalog, QualifiedName};
 use crate::diagnostics::{Diagnostics, Extension, NoDiagnostics};
 use crate::error::{Code, Result, SqlError, fail};
@@ -107,6 +107,8 @@ struct Shared {
     /// Its services. Opened again in place, it begins another, and the
     /// sessions of earlier ones are refused (`database/service.rs`).
     service: AtomicU64,
+    /// The entries its last open's mending gave each index method.
+    mended: Mutex<Vec<MethodMended>>,
     /// Whether its service is being opened again in place, when no login
     /// is taken (`database/service.rs`).
     reopening: AtomicBool,
@@ -158,6 +160,7 @@ impl Database {
             in_doubt: Mutex::new(Vec::new()),
             opening: Mutex::new(None),
             service: AtomicU64::new(0),
+            mended: Mutex::new(Vec::new()),
             reopening: AtomicBool::new(false),
             retired: AtomicBool::new(false),
             ended: Arc::default(),

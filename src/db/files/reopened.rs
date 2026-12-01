@@ -48,17 +48,18 @@ impl Database {
         };
         let replay = replaying.elapsed();
         let mut mended = report.unwrap_or_default();
-        let (mend, rebuild) = self.change(|st| {
+        let (mend, rebuild, methods) = self.change(|st| {
             let reopened = st.reopening.take().unwrap_or_default();
             // The clock goes first. Rebuilding reads versions, which are
             // seen through the timestamps they were stamped with.
             st.tx.advance_past(image.highest, image.wall);
             let mending = Instant::now();
-            st.mend_indexes(&mut touched, |ix| !reopened.rebuilds(ix), &mut mended)?;
+            let methods = st.mend_indexes(&mut touched, |ix| !reopened.rebuilds(ix), &mut mended)?;
             let building = Instant::now();
             st.rebuild_indexes_where(|ix| reopened.rebuilds(ix))?;
-            Ok((building.duration_since(mending), building.elapsed()))
+            Ok((building.duration_since(mending), building.elapsed(), methods))
         })?;
+        self.mended_now(methods);
         Ok(report.map(|_| RecoveryReport { phases: OpenPhases { replay, mend, rebuild, ..mended.phases }, ..mended }))
     }
 }

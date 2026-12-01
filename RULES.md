@@ -31567,7 +31567,7 @@ kept in a list of their own that spills past the work area, so the
 changes are not read again. Mending reads that list a segment at a
 time, sorts its rows, and reads each once, table by table in row order,
 each read starting at the page the last one found (`get_near`). The
-entries wanted are gathered in batches of SPILL.BATCH_BYTES, and each
+entries wanted are gathered in batches of MEMORY.WORK_BYTES, and each
 batch is made on up to EXECUTOR.WORKERS threads. Each index has a worker
 of its own, which looks each entry up and adds it by `insert`, in the
 order one thread would. An HNSW or DiskANN index has its entries spread
@@ -31584,7 +31584,7 @@ building those not reopened and recording the image again
 reports the time decoding the changes read back and taking back their
 entries, and of the mending the time reading the rows. It reports too
 the entries mending gave each index method and its workers' time on them
-(`RecoveryReport::mended`). The `opened` event writes each phase in
+(`Database::mended_on_open`). The `opened` event writes each phase in
 microseconds. A unit test crashes a database after
 twenty rows of one key inserted past a checkpoint over 200 rows of the
 key, and again over 4000, and holds that the open's mending reads no

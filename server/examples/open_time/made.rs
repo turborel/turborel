@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use turborel::db::{Database, OpenOptions, Opened, RecoveryReport, Session};
+use turborel::db::{Database, MethodMended, OpenOptions, Opened, RecoveryReport, Session};
 use turborel::error::Code;
 use turborel::params::Load;
 use turborel::storage::lanes::Lanes;
@@ -98,7 +98,7 @@ fn opened(dir: &Path) -> Database {
     let fs = db.file_system().unwrap();
     let began = Instant::now();
     if let Opened::Recovered(report) = db.open_files(&fs, dir, &OpenOptions::default()).unwrap() {
-        recovered(&report, began.elapsed());
+        recovered(&report, &db.mended_on_open(), began.elapsed());
     }
     db.set_setting("LOG.COMMIT_SYNC", &Value::Char("OFF".into())).unwrap();
     db
@@ -106,8 +106,9 @@ fn opened(dir: &Path) -> Database {
 
 /// Notes what recovery did in `took`, as `report` tells it, each phase and
 /// what of it went to decoding, taking back and reading, and the entries
-/// mending added to each index method and the time its workers took.
-fn recovered(report: &RecoveryReport, took: Duration) {
+/// mending added to each index method and the time its workers took, as
+/// `mended` tells.
+fn recovered(report: &RecoveryReport, mended: &[MethodMended], took: Duration) {
     let (p, ms) = (report.phases, |d: Duration| d.as_secs_f64() * 1000.0);
     note(&format!(
         concat!(
@@ -125,7 +126,7 @@ fn recovered(report: &RecoveryReport, took: Duration) {
         ms(p.image)
     ));
     note(&format!("   decode {:.0} ms, take back {:.0} ms, current reads {:.0} ms", ms(p.decode), ms(p.take_back), ms(p.reads)));
-    for m in report.mended.iter().filter(|m| !m.method.is_empty()) {
+    for m in mended {
         note(&format!("   mended {}: {} entries added, workers' time {:.0} ms", m.method, m.entries, ms(m.spent)));
     }
 }

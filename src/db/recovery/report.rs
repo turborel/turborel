@@ -25,57 +25,20 @@ pub struct RecoveryReport {
     pub cut: u64,
     /// \[DESIGN\] How long each phase of the open took (RULES.md D1497).
     pub phases: OpenPhases,
-    /// \[DESIGN\] The entries mending added, by index method, those of
-    /// methods it added none to left empty (RULES.md D1497).
-    pub mended: [MethodMended; METHODS.len()],
 }
 
-/// \[DESIGN\] The built-in index methods, by the name each is made by, and
-/// last the name the entries of any other are counted under.
-pub const METHODS: [&str; 18] = [
-    "btree",
-    "hash",
-    "rtree",
-    "fulltext",
-    "json",
-    "xml_path",
-    "xml_value",
-    "xml_property",
-    "xml_primary",
-    "diskann",
-    "hnsw",
-    "ivf",
-    "inverted",
-    "hybrid",
-    "adjacency",
-    "labels",
-    "reachability",
-    "other",
-];
-
-/// \[DESIGN\] The entries mending added to the indexes of one method, and
-/// the time its workers took on them, a worker's each added, whether they
-/// ran beside each other or not.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// \[DESIGN\] The entries the last open's mending added to the indexes of
+/// one method, and the time its workers took on them, a worker's each
+/// added, whether they ran beside each other or not
+/// (`Database::mended_on_open`, RULES.md D1497).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MethodMended {
-    /// The method's name, empty of one mending added nothing to.
-    pub method: &'static str,
+    /// The method's name.
+    pub method: String,
     /// Entries added.
     pub entries: u64,
     /// Time looking each entry up and adding those lacking.
     pub spent: Duration,
-}
-
-impl RecoveryReport {
-    /// Counts `entries` added to an index of `method` in `spent`.
-    pub(in crate::db) fn mended_by(&mut self, method: &str, entries: u64, spent: Duration) {
-        let at = METHODS.iter().position(|m| *m == method).unwrap_or(METHODS.len().saturating_sub(1));
-        if let (Some(slot), Some(name)) = (self.mended.get_mut(at), METHODS.get(at)) {
-            slot.method = name;
-            slot.entries = slot.entries.saturating_add(entries);
-            slot.spent = slot.spent.saturating_add(spent);
-        }
-    }
 }
 
 /// \[DESIGN\] How long each phase of an open after a crash took, so an

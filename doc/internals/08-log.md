@@ -306,7 +306,7 @@ touched rows, however many rows share a key (D1497).
 
 Nearly every entry made is one the index never had, of a row written
 after the checkpoint, so the adds run on up to EXECUTOR.WORKERS threads,
-in batches of SPILL.BATCH_BYTES (`db/recovery/mend.rs`). Each index has a
+in batches of MEMORY.WORK_BYTES (`db/recovery/mend.rs`). Each index has a
 worker of its own, adding in the order one thread would. An HNSW or
 DiskANN index's entries are spread over every worker by row and added
 through its concurrent load, and a full-text or JSON index's adds are

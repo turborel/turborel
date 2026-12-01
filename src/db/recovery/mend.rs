@@ -16,7 +16,7 @@
 //! order, so the reads of rows near each other share their pages
 //! (`TableStorage::get_near`).
 //!
-//! The entries wanted are gathered in batches of SPILL.BATCH_BYTES, and
+//! The entries wanted are gathered in batches of MEMORY.WORK_BYTES, and
 //! each batch is made on up to EXECUTOR.WORKERS threads. Each index is
 //! mended by a worker of its own, which looks each entry up and adds it by
 //! `insert` if it is not there, in the order one thread mending would. The
@@ -38,7 +38,7 @@ use std::time::{Duration, Instant};
 
 use super::analysis::Analysis;
 use super::changes::{Changes, RowChange, TouchedRows, decode_change, decode_touched, encode_touched};
-use super::{RecoveryReport, Touched, take_back};
+use super::{MethodMended, RecoveryReport, Touched, take_back};
 use crate::catalog::{IndexDesc, QualifiedName};
 use crate::db::{Database, State};
 use crate::error::{Code, Result, SqlError};
@@ -94,7 +94,7 @@ struct Batch {
     indexes: Vec<Mended>,
     wanted: Vec<Wanted>,
     bytes: usize,
-    /// SPILL.BATCH_BYTES, past which a batch is made.
+    /// MEMORY.WORK_BYTES, past which a batch is made.
     most: usize,
     /// EXECUTOR.WORKERS, the threads a batch is made on.
     threads: usize,
@@ -209,17 +209,22 @@ impl Batch {
         })
     }
 
-    /// Makes what is left, then ends each concurrent load. Counts in
-    /// `report` the entries each method was given.
-    fn finish(mut self, report: &mut RecoveryReport) -> Result<()> {
+    /// Makes what is left, then ends each concurrent load. Gives the
+    /// entries each method was given, in the order first met.
+    fn finish(mut self) -> Result<Vec<MethodMended>> {
         self.run()?;
+        let mut methods: Vec<MethodMended> = Vec::new();
         for mended in &self.indexes {
             if let Some(load) = mended.index.concurrent_load(LoadKind::BesideWriters).filter(|_| mended.concurrent) {
                 timed(&mended.spent, || load.finish(LoadKind::BesideWriters))?;
             }
-            report.mended_by(&mended.method, mended.added.load(Ordering::Relaxed), spent_of(&mended.spent));
+            let (entries, spent) = (mended.added.load(Ordering::Relaxed), spent_of(&mended.spent));
+            match methods.iter_mut().find(|m| m.method == mended.method) {
+                Some(m) => (m.entries, m.spent) = (m.entries.saturating_add(entries), m.spent.saturating_add(spent)),
+                None => methods.push(MethodMended { method: mended.method.clone(), entries, spent }),
+            }
         }
-        Ok(())
+        Ok(methods)
     }
 }
 
@@ -258,22 +263,22 @@ impl Database {
 impl State {
     /// Makes every index `kept` chooses hold the entry of each row
     /// `touched` holds, under its key now, as the module's documentation
-    /// says. Counts in `report` the entries each method was given, and the
-    /// time taken reading the rows.
+    /// says. Counts in `report` the time taken reading the rows, and gives
+    /// the entries each method was given.
     pub(in crate::db) fn mend_indexes(
         &self,
         touched: &mut Touched,
         kept: impl Fn(&IndexDesc) -> bool,
         report: &mut RecoveryReport,
-    ) -> Result<()> {
-        let (mut batch, reading) = (Batch::new(workers_of(self), self.load_area().batch), AtomicU64::new(0));
+    ) -> Result<Vec<MethodMended>> {
+        let (mut batch, reading) = (Batch::new(workers_of(self), self.load_area().bytes), AtomicU64::new(0));
         let decoding = AtomicU64::new(0);
         let decode = |record: &[u8]| timed(&decoding, || decode_touched(record));
         touched.visit_slices(&decode, &mut |slice| self.wanted_of(slice, &kept, &mut batch, &reading))?;
-        batch.finish(report)?;
+        let methods = batch.finish()?;
         report.phases.reads = spent_of(&reading);
         report.phases.decode = report.phases.decode.saturating_add(spent_of(&decoding));
-        Ok(())
+        Ok(methods)
     }
 
     /// Makes the entry of row `row` of `table` under its key now, in each
@@ -281,7 +286,7 @@ impl State {
     pub(super) fn restore_entry(&self, (table, row): (&QualifiedName, RowId), kept: &impl Fn(&IndexDesc) -> bool) -> Result<()> {
         let mut batch = Batch::new(1, usize::MAX);
         self.wanted_in(table, &mut std::iter::once(row), kept, (&mut batch, &AtomicU64::new(0)))?;
-        batch.finish(&mut RecoveryReport::default())
+        batch.finish().map(drop)
     }
 
     /// Whether index `ix` is mended, not built anew, as the database opens.

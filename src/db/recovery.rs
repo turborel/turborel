@@ -55,7 +55,7 @@ use std::sync::Arc;
 use analysis::Analysis;
 pub(super) use changes::Touched;
 use changes::{Changes, RowChange, encode_change};
-pub use report::{METHODS, MethodMended, OpenPhases, RecoveryReport};
+pub use report::{MethodMended, OpenPhases, RecoveryReport};
 
 use super::indexes::IndexSpec;
 use super::{Database, State};
