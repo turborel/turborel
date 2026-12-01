@@ -269,7 +269,9 @@ impl DiskAnn {
                 self.emptied()?;
                 self.inner.run.begun();
             }
-            ENDED => self.inner.run.ended(),
+            // Noted only once it is known whole.
+            ENDED if b.is_empty() => self.inner.run.ended(),
+            ENDED => {}
             _ => return Err(corrupt("a DiskANN delta is of no known kind")),
         }
         if b.is_empty() { Ok(()) } else { Err(corrupt("a DiskANN delta is longer than its kind")) }
