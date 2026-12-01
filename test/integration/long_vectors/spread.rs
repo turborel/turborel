@@ -100,8 +100,13 @@ fn analyzed(s: &Session, sql: &str) -> String {
 /// Verifies: [EXTENSION] RULES.md D1508, D1515, D1608. A table of
 /// VECTOR(768, FLOAT32), each vector out of line, is read in parts spread
 /// over two members. Queries of its vectors' text, of set functions over
-/// them, and of the vectors themselves give what they give read alone, and
-/// members run morsels of the first two.
+/// them, and of the vectors themselves give what they give read alone, as
+/// a table of no vector does, and members give back each one's morsels,
+/// none read here again.
+///
+/// Regression (RULES.md R-TEST-7). A member's rows holding a vector were
+/// refused as they came back, its type's kind unknown, so every morsel it
+/// held was read here again.
 #[test]
 fn long_vectors_are_read_in_parts_spread_over_members_d1608() {
     let db = Database::new();
@@ -139,7 +144,7 @@ fn long_vectors_are_read_in_parts_spread_over_members_d1608() {
         loopback.joined();
         let shown = analyzed(&spread, sql);
         loopback.joined();
-        println!("{sql}\n{shown}\n");
+        assert!(shown.contains("morsels on members=") && !shown.contains("rerun here"), "{sql}\n{shown}");
     }
     db.set_spreader(None).unwrap();
     *loopback.db.lock().unwrap() = None;

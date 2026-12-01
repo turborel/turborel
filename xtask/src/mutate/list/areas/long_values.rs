@@ -1,7 +1,8 @@
 //! The mutations of long values of one width (RULES.md R-TEST-9, D1608)
 //! cover the record's placing of a column of one width past the bound in
-//! its fixed part, a bound moved off the record's room, and the bound's
-//! own column placed as varying.
+//! its fixed part, a bound moved off the record's room, the bound's own
+//! column placed as varying, and a member's rows of vectors read with no
+//! kinds of type.
 
 use super::super::{Mutation, Package};
 
@@ -12,7 +13,7 @@ const WIDE: &str = "engine::record::tests::wide::wide_columns_of_one_width_go_ou
 
 /// Mechanisms of long values of one width whose removal must fail their
 /// tests.
-pub const LONG_VALUES: [Mutation; 3] = [
+pub const LONG_VALUES: [Mutation; 4] = [
     Mutation {
         name: "record-wide-in-place",
         package: Package::Core,
@@ -45,5 +46,15 @@ pub const LONG_VALUES: [Mutation; 3] = [
         replacement: "|&w| w < IN_PLACE_MOST",
         integration: &[],
         unit: &[WIDE],
+    },
+    Mutation {
+        name: "parts-rows-untyped",
+        package: Package::Core,
+        breaks: "the rows a member gives back are read with the database's kinds of type, so its vectors come back (RULES.md D1608)",
+        file: "src/exec/parallel/remote/feed.rs",
+        original: "Message::decode_with(&bytes, &shared.types)",
+        replacement: "Message::decode(&bytes)",
+        integration: &["long_vectors::spread::long_vectors_are_read_in_parts_spread_over_members_d1608"],
+        unit: &[],
     },
 ];

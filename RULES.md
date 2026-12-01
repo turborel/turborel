@@ -33833,7 +33833,11 @@ line otherwise, as a long string does. Every reader of a record reads a
 column through the format, by `bytes_with`, `column_with` and the `_with`
 decoders, so each fetches the value from its page wherever it is kept.
 The column store's chunks keep a vector as a fixed-width field still, as
-they take its width from its type and not from the record (R4.5).
+they take its width from its type and not from the record (R4.5). A
+member running a spread part reads its vectors from its own files, and
+the node gathering the part reads the rows it gives back with the
+database's kinds of type, so a vector comes back as a value as a
+member read it (D1515).
 
 The bound is derived from the record's layout. The most a record may take
 is a leaf entry less the row id's key and the version's header
@@ -33857,7 +33861,7 @@ of FLOAT16, update them in and out of line and delete them, build every
 vector index kind over them and compare each nearest search with an
 exact scan, and keep them through a crash, a column store table, a
 temporary table, the embedding pipeline, a backup restored, an export
-installed and a standby's replay. A test of the row store derives the
+installed, a standby's replay and a part spread over members. A test of the row store derives the
 bound from a table on the smallest page, and one of the record draws rows
 of random columns each side of the bound and reads each back. Mutations
 place every column of one width in the fixed part again and move the
