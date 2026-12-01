@@ -108,7 +108,7 @@ fn a_broken_metric_fails_a_batched_build() {
     let nan: Arc<dyn Metric> = Arc::new(|_: &[f32], _: &[f32]| f32::NAN);
     let build = Build { list: 10, alpha: 1.2, passes: 2, degree: 4, seed: 1 };
     let failed = vamana::build((Arc::new(data), 4), build, &nan, &Backwards).map(|_| ()).unwrap_err();
-    assert_eq!(failed.sqlcode(), -910);
+    assert_eq!(failed.sqlcode(), -910_i32);
 }
 
 /// Verifies: [DESIGN] [DiskANN, NeurIPS 2019 Algorithm 3] RULES.md D1569.
@@ -120,6 +120,6 @@ fn a_pass_writes_each_points_chosen_edges_then_its_back_edges() {
     let shared = Arc::new(points(vec![0.0, 1.0, 2.0], 1, 2));
     shared.graph.set(0, &[1, 2]).unwrap();
     let build = Build { list: 10, alpha: 1.0, passes: 1, degree: 2, seed: 0 };
-    pass(&shared, &[1], (0, 1.0, build), &Alone).unwrap();
+    pass(&shared, &[1], (0, 1.0_f64, build), &Alone).unwrap();
     assert_eq!(lists(&shared.graph), vec![vec![1, 2], vec![0, 2], vec![1]]);
 }
