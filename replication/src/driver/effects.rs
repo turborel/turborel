@@ -250,6 +250,7 @@ impl Core {
         for _ in 0..ticks {
             self.step(Input::Tick)?;
             self.tick_transfer()?;
+            self.tell_room()?;
         }
         Ok(())
     }

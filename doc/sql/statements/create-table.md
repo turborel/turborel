@@ -487,6 +487,8 @@ names. The privileges the query of AS needs to be run.
 | 42000 | -103 | A rule above is broken |
 | 42000 | -104 | Its user does not own the schema, or a constraint's, or lacks REFERENCES or USAGE it needs |
 | 25000 | -917 | The transaction is READ ONLY |
+| 25006 | -917 | The database is read only, as DATABASE.READ_ONLY is ON ([A read-only database](../../operator/03-databases.md#a-read-only-database)) |
+| 53100 | -918 | The change would leave the database's files past STORAGE.MAX_BYTES ([A storage limit](../../operator/03-databases.md#a-storage-limit)) |
 | 0A000 | -900 | A CHARACTER SET clause of another character set |
 | 42000 | -103 | A COLLATE clause of no collation, or of a column not of a character string |
 | 02000 | 100 | Not an error: the query of AS ... WITH DATA had no row |

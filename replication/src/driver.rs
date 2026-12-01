@@ -16,7 +16,8 @@
 //! `turborel-test-support` calls the whole turn.
 //!
 //! \[EXTENSION\] A state transfer (RULES.md D57, `transfer.rs`) crosses in
-//! frames the driver tells from the consensus's by their first byte. A
+//! frames the driver tells from the consensus's by their first byte, as
+//! does each member's report of its room (`room.rs`, RULES.md D1483). A
 //! request from a replica fetching is answered out of this database's
 //! export. The export is taken as the first request comes, and let go once
 //! none comes for a while, the database is deposed, or a transfer is
@@ -40,6 +41,7 @@ mod job;
 mod log;
 mod reads;
 mod restart;
+mod room;
 mod seams;
 mod transfer;
 
@@ -57,6 +59,7 @@ pub use self::job::{APPLY_LABEL, DriverJob, JOB_LABEL};
 pub use self::log::{GroupLog, GroupLogs, Joined, Make, OpenJournal, Retention};
 use self::reads::{Gate, Reads};
 pub use self::restart::Remake;
+use self::room::{ROOM, Rooms};
 pub use self::seams::{Arrived, Blocking, Inbox, Ticker, Ticks, Unwatched, Wait, Watch};
 use self::transfer::Served;
 use crate::transfer::{ANSWER, Fetching, REQUEST, StateTransfer};
@@ -182,6 +185,8 @@ struct Core {
     removal_untold: bool,
     /// \[DESIGN\] What its reads are confirmed by (`driver/reads.rs`).
     gate: Gate,
+    /// \[DESIGN\] The room its members told (`driver/room.rs`).
+    rooms: Rooms,
     /// \[EXTENSION\] What became of the hand-over last asked, until taken.
     handed: Option<HandOver>,
 }
@@ -218,6 +223,7 @@ impl Driver {
             retired: false,
             removal_untold: false,
             gate: Gate::new(Arc::clone(&reads)),
+            rooms: Rooms::new(crate::nonce()),
             handed: None,
         };
         let applying = Mutex::new(None);
@@ -262,6 +268,7 @@ impl Driver {
     /// database's replay, promotion while it serves, or opening again. The
     /// driver then takes nothing.
     pub fn turn(self: &Arc<Self>, db: &dyn Standby) -> Result<()> {
+        self.share_room(db);
         self.move_on()?;
         self.carry_out(db)
     }
@@ -318,6 +325,7 @@ impl Driver {
             match frame.first() {
                 Some(&REQUEST) => core.pending.push_back(Effect::Answer(from, frame)),
                 Some(&ANSWER) => core.took_answer(from, &frame)?,
+                Some(&ROOM) => core.rooms.heard(from, &frame),
                 Some(_) | None => core.step(Input::Received { from, frame })?,
             }
         }

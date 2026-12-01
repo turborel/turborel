@@ -24,7 +24,7 @@ use crate::common::make_vr;
 const SEEDS: Range<u64> = 0..40;
 
 /// A run with no fault at all, long enough never to end in a test.
-fn calm_plan() -> Plan {
+pub(crate) fn calm_plan() -> Plan {
     let weather = Weather { drop: 0, duplicate: 0, delay: 3, late: 0, late_delay: 1 };
     let faults = Faults {
         weather,

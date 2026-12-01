@@ -55,8 +55,10 @@ command-line client.
   [a routine debugger](doc/user/11-debugging.md).
 - [Replication](doc/operator/09-replication.md) over mutual TLS, its
   primary moved on demand, new members seeded from backups and queries
-  [spread](doc/operator/12-spreading.md) over the members, and online
-  [backups](doc/operator/10-backups.md) and recovery to a point in time.
+  [spread](doc/operator/12-spreading.md) over the members, online
+  [backups](doc/operator/10-backups.md) and recovery to a point in time,
+  a [storage limit](doc/operator/03-databases.md#a-storage-limit) and a
+  [read-only switch](doc/operator/03-databases.md#a-read-only-database).
 - Compression and encryption at rest, and roles with privileges.
 - External [plug-ins](doc/client/07-plugins.md) of many kinds, storage
   engines, index methods, data types and functions among them, run as

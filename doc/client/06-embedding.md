@@ -26,6 +26,12 @@ database needs besides its log and its catalog. A file in its directory
 of no kind the database knows is refused (SQLCODE -910), as a copy would
 leave it behind.
 
+`bytes_on_disk` gives the bytes the files in a database's directory hold
+now, the count STORAGE.MAX_BYTES is judged by, kept as the files change
+and found again by one walk as the database opens
+([A storage limit](../operator/03-databases.md#a-storage-limit)). It is
+none of a database held in memory.
+
 A `Database` is a handle. A clone of it is the same database, and it may
 be shared by any number of threads. Its settings are set by
 `set_setting`, as [SET DATABASE](../sql/statements/set-database.md)
@@ -54,6 +60,7 @@ fn main() -> Result<(), turborel::error::SqlError> {
     db.close()?;
     drop(db);
     let again = Database::open(&dir)?;
+    assert!(again.bytes_on_disk()? > 0);
     let page = again.setting("STORAGE.PAGE_BYTES")?;
     assert_eq!(page.to_string(), "8192");
     assert!(matches!(page, Value::Exact(_)));

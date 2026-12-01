@@ -5241,6 +5241,7 @@ The SQLSTATE classes are §22.1, in `error/state.rs` and `db/completion.rs`.
 | An exact numeric literal of more digits than 38, an approximate one beyond DOUBLE PRECISION's range | 42000, SQLCODE -103 [ISO/IEC 9075-2:2023 §5.3 SR29, SR30] (RULES.md D970) |
 | Text of such a number cast, or given as a parameter | 22003 [ISO/IEC 9075-2:2023 §6.13 GR8b ii, GR9b ii] |
 | This implementation's own conditions | Class TB, the subclass the SQLCODE's digits |
+| A change past the database's storage limit, or a member's of its group of replicas | 53100, of class 53, insufficient resources, which begins with a digit the standard leaves to the implementation [ISO/IEC 9075-2:2023 §24.1], so CLASS_ORIGIN is not ISO 9075. A change while DATABASE.READ_ONLY is ON is 25006, of a read-only SQL-transaction [§14.10 GR1] (RULES.md D1481, D1482) |
 | A server's conditions | Class 08, with 08004 for a connection refused and 08006 for one failed. 28000 for credentials refused. |
 | A commit whose commit record could not be synced | 08007, transaction resolution unknown [§4.29], in doubt until the database is opened again |
 | A conflict that undoes a statement | TB911 |
@@ -5252,6 +5253,7 @@ The SQLSTATE classes are §22.1, in `error/state.rs` and `db/completion.rs`.
 | §4.19 the size of the diagnostics area, and the order of its conditions | One condition, the statement's, successful completion too [§4.18] | `db/area.rs` |
 | IA079, 2023 §9.17 GR22 whether condition areas past the first are occupied | None. Of 09000 [§15.21 GR6m], the cause's condition is left out, MORE Y, its SQLSTATE and message within the 09000's | `db/area.rs`, `db/triggers/run.rs` |
 | §18.1 GR1e ROW_COUNT after other statements; Table 21's L; GR3b, GR3c an implementation's class origin; GR3k MESSAGE_TEXT | ROW_COUNT is 0. L is the longest character string, and it is never reached. The class origin of class TB is TURBOREL. MESSAGE_TEXT is the error's message with its rule, empty for a completion | `db/area.rs` |
+| 2023 §24.1, an implementation-defined class, and the class origin of one | Class 53, insufficient resources, subclass 100, of a change past STORAGE.MAX_BYTES, the database's own or a member's of its group. Its CLASS_ORIGIN and SUBCLASS_ORIGIN are Turborel's, not ISO 9075, as of class TB (RULES.md D1482, D1483) | `files/room.rs`, `db/area.rs` |
 | §14.1 GR6, GR7 diagnostics area limit | A statement reports one condition, so any limit of 1 or more holds | `db/session.rs` |
 | 2023 §23.1 Table 37, Table 38, IL205, the maximum length of a character string item | 32,767 characters, the longest character string varying | `db/area.rs` |
 | 2023 §23.1 GR2d, GR2e, Table 39, IE005, IV190, IV212, the identifiers and codes of this implementation's statements | Each statement's first words, and a negative code of its own, -1 to -14, as the manual's page of GET DIAGNOSTICS lists them | `db/area/commands.rs` |

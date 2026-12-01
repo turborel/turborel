@@ -64,6 +64,7 @@ use crate::error::{Code, Result, SqlError, SqlState, fail};
 use crate::settings::{COMMIT_SYNC, LOCKS_TIMEOUT_MS, STATEMENT_TIMEOUT_MS};
 use crate::txn::{SessionEnd, Stop, TxId, Txn, Window};
 
+mod admission;
 mod alter;
 mod area;
 mod assertions;
@@ -524,7 +525,7 @@ impl Session {
         // [DESIGN] Its reserved increments are applied first, so its
         // constraints are checked of the rows it leaves (RULES.md D452).
         if let Some(tx) = open
-            && let Err(e) = st.fold(&tx).and_then(|()| self.check_at_commit(st, &tx))
+            && let Err(e) = st.fold(&tx).and_then(|()| self.check_at_commit(st, &tx)).and_then(|()| st.commit_admitted(&tx))
         {
             // [ISO/IEC 9075:1992 §14.3 GR5a] its changes canceled.
             self.rollback_in(st)?;

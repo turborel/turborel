@@ -118,6 +118,27 @@ to them through the database (D56). Each declares its directory kept as
 written, the plug-in syncing what it must, or shadowed like the data
 file, so it reaches the disk at the database's checkpoints.
 
+The manager also counts the bytes the database's files hold (D1480). As
+the database opens, with its directory's lock held, one walk of the file
+system finds every file under the directory and its length, so the
+count is right after a crash. From then on each file it opens shares a
+cell with the count, and a write past the end, a change of size, a
+removal or a rename moves the count by what moved. No statement walks
+the directory, and `Database::bytes_on_disk` reads the count in one
+load. STORAGE.MAX_BYTES is judged against it (D1482). A change is
+admitted while the count, what the change writes and a reserve stay
+within the limit. The reserve is what a checkpoint may write before it
+frees anything, twice the side files and the buffer pool, as its capture
+and its copy into the data file both hold them, and the catalog and a
+segment of the log. So the work that frees room still runs as the files
+near the limit. A transaction that may add is admitted again at each
+record it holds, and a large object's chunk or a batch of rows before
+it is written, so
+only the pages written back between two of those checks go unchecked.
+They are at most the pool and one row's pages, which the reserve's
+second count of the pool covers. A member of a group also fits what the
+others told of their room (D1483).
+
 ## 9.4 Two forms of file
 
 Turborel writes files in two forms only. What is appended and read in

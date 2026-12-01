@@ -12,23 +12,37 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use super::undo::{UndoLog, UndoSpace};
 use super::{Beginning, Reading, Timestamp, Transactions, TxId, TxState, Txn};
+use crate::files::Registry;
 use crate::log::Log;
 use crate::sync::lock_builtin;
 
 /// What a transaction begins from. It holds the coordinator, the log its
-/// changes and its end are written to, if any, and where its undo entries
-/// spill.
+/// changes and its end are written to, if any, where its undo entries
+/// spill, and the files whose room its writes to the log are admitted by
+/// (RULES.md D1482), if they are kept.
 pub(crate) struct Origin {
     pub(super) shared: Arc<Transactions>,
     pub(super) log: Option<Arc<dyn Log>>,
     space: Arc<UndoSpace>,
+    room: Option<Arc<Registry>>,
 }
 
 impl Origin {
     /// The origin of `shared`'s transactions, logging to `log`, spilling in
     /// `space`.
     pub(crate) fn new(shared: &Arc<Transactions>, log: Option<&Arc<dyn Log>>, space: UndoSpace) -> Origin {
-        Origin { shared: Arc::clone(shared), log: log.map(Arc::clone), space: Arc::new(space) }
+        Origin { shared: Arc::clone(shared), log: log.map(Arc::clone), space: Arc::new(space), room: None }
+    }
+
+    /// It, its transactions' writes to the log admitted by the room
+    /// `files` leave (RULES.md D1482).
+    pub(crate) fn admitted_by(self, files: &Arc<Registry>) -> Origin {
+        Origin { room: Some(Arc::clone(files)), ..self }
+    }
+
+    /// The files whose room its transactions' writes are admitted by.
+    pub(super) fn room(&self) -> Option<&Registry> {
+        self.room.as_deref()
     }
 
     /// Whether it is of `shared`'s transactions, logging to `log`. A session

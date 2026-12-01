@@ -213,7 +213,8 @@ impl Session {
         if changes && self.mode.get().access == AccessMode::ReadOnly {
             return Err(read_only(stmt, rule));
         }
-        Ok(())
+        // [DESIGN] RULES.md D1481, D1482. Admitted as its operator bounds the database.
+        if changes { self.admitted(st, stmt) } else { Ok(()) }
     }
 
     /// [ISO/IEC 9075:1992 §16.2] SET SCHEMA. The value of `v`, without
