@@ -82,3 +82,15 @@ pub enum Cuts {
     /// The last key of each morsel but the last, encoded.
     Keys(Vec<Vec<u8>>),
 }
+
+/// \[DESIGN\] (RULES.md D1520) What `TableStorage::split_versions` gives by
+/// default. An engine splits the versions `TableStorage::versions` gives
+/// into morsels of about the rows asked for, for the workers of a parallel
+/// fill of an index (`db/fill.rs`). Together the morsels give each version
+/// once, each morsel in the order the engine reads it. An engine that
+/// cannot split them gives none, this default, and the fill reads
+/// `versions` as one part.
+#[must_use]
+pub(super) fn unsplit_versions() -> Option<Arc<dyn Split>> {
+    None
+}
