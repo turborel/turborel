@@ -5,7 +5,7 @@
 //! on the primary alone.
 
 use super::*;
-use crate::engine::hnsw::graph::{Graph, Store, slot};
+use crate::engine::hnsw::graph::Graph;
 
 /// An index of `rows` of `flat`, inserted in that order.
 fn of(flat: &[f32], dims: usize, rows: &[usize]) -> (Hnsw, Arc<MemoryBudget>) {
@@ -51,21 +51,19 @@ fn a_fingerprint_is_the_graphs_whatever_its_numbering() {
 fn renumbered(graph: &Graph) -> Graph {
     let len = u32::try_from(graph.len()).unwrap();
     let new_id = |id: u32| len.checked_sub(1).and_then(|last| last.checked_sub(id)).unwrap();
-    let mut out = Graph::new(graph.dims, (graph.m, graph.m0), Store::Full(Vec::new()));
+    let mut out = Graph::new(graph.dims, (graph.m, graph.m0), graph.codec().cloned());
     let mut buf = vec![0.0_f32; graph.dims];
     for old in (0..len).rev() {
-        let at = slot(old);
-        let named = (graph.rows[at], graph.hashes[at], graph.counts[at]);
-        out.push(named, graph.levels[at], graph.vector(old, &mut buf));
+        let named = (graph.row(old), graph.hash(old), graph.count_of(old));
+        out.push(named, graph.level(old).unwrap(), graph.vector(old, &mut buf));
     }
     for old in 0..len {
-        for level in 0..=graph.levels[slot(old)] {
-            let links: Vec<u32> = graph.links(old, level).iter().map(|n| new_id(*n)).collect();
+        for level in 0..=graph.level(old).unwrap() {
+            let links: Vec<u32> = graph.links(old, level).map(new_id).collect();
             out.set_links_kept(new_id(old), level, &links, graph.kept(old, level));
         }
     }
-    out.entry = new_id(graph.entry);
-    out.top = graph.top;
+    out.set_entry(new_id(graph.entry()), graph.top());
     out
 }
 
@@ -79,10 +77,10 @@ fn a_graph_renumbered_keeps_its_fingerprint() {
     let rows: Vec<usize> = (0..400).collect();
     let (hnsw, _) = of(&flat, dims, &rows);
     let graph = hnsw.inner.graph.read().unwrap();
-    let mut other = renumbered(&graph);
+    let other = renumbered(&graph);
     assert_eq!(other.fingerprint(), graph.fingerprint(), "renumbered");
     let last = u32::try_from(other.len()).unwrap().checked_sub(1).unwrap();
-    let links: Vec<u32> = other.links(last, 0).iter().copied().skip(1).collect();
+    let links: Vec<u32> = other.links(last, 0).skip(1).collect();
     other.set_links_kept(last, 0, &links, None);
     assert_ne!(other.fingerprint(), graph.fingerprint(), "a link changed");
 }

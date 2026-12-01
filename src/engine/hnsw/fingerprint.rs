@@ -23,7 +23,7 @@
 use std::hash::Hasher;
 
 use super::Hnsw;
-use super::graph::{Graph, NONE, slot};
+use super::graph::{Graph, NONE};
 use crate::error::Result;
 use crate::hash::xxhash::Xxh3Hasher;
 use crate::sync::read;
@@ -41,10 +41,11 @@ impl Graph {
         for &id in &nodes {
             self.write_node(&mut h, id, &mut buf);
         }
-        let (row, hash) = if self.entry == NONE { (0, 0) } else { self.name(self.entry) };
+        let entry = self.entry();
+        let (row, hash) = if entry == NONE { (0, 0) } else { self.name(entry) };
         h.write_u64(row);
         h.write_u64(hash);
-        h.write_u8(self.top);
+        h.write_u8(self.top());
         if let Some(codec) = self.codec() {
             let mut bytes = Vec::new();
             codec.write(&mut bytes);
@@ -55,24 +56,24 @@ impl Graph {
 
     /// Node `id`'s name.
     fn name(&self, id: u32) -> Name {
-        (self.rows.get(slot(id)).copied().unwrap_or(0), self.hashes.get(slot(id)).copied().unwrap_or(0))
+        (self.row(id), self.hash(id))
     }
 
     /// Writes node `id` to `h`, as the module's documentation says, its
     /// vector decoded into `buf` if it keeps no code.
     fn write_node(&self, h: &mut Xxh3Hasher, id: u32, buf: &mut [f32]) {
         let (row, hash) = self.name(id);
-        let top = self.levels.get(slot(id)).copied().unwrap_or(0);
+        let top = self.level(id).unwrap_or(0);
         h.write_u64(row);
         h.write_u64(hash);
-        h.write_u32(self.counts.get(slot(id)).copied().unwrap_or(0));
+        h.write_u32(self.count_of(id));
         h.write_u8(top);
         match self.code(id) {
-            Some(code) => h.write(code),
+            Some(code) => h.write(&code),
             None => self.vector(id, buf).iter().for_each(|x| h.write_u32(x.to_bits())),
         }
         for level in 0..=top {
-            let links = self.links(id, level);
+            let links: Vec<u32> = self.links(id, level).collect();
             let (kept, aside) = links.split_at(self.kept(id, level).unwrap_or(links.len()).min(links.len()));
             for run in [kept, aside] {
                 let mut names: Vec<Name> = run.iter().map(|n| self.name(*n)).collect();
