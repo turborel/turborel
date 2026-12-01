@@ -30,6 +30,9 @@ pub const SIMD_DIR: &str = "simd/src";
 /// The jemalloc allocator's Rust sources, beside its vendored C (RULES.md
 /// D765).
 pub const JEMALLOC_DIR: &str = "jemalloc/src";
+/// The programs' icons, which their build scripts link into them on
+/// Windows (RULES.md D1601).
+pub const ICON_DIR: &str = "icon/src";
 /// Directories, relative to the workspace root, that hold the project's Rust code.
 pub const SOURCE_DIRS: &[&str] = &[
     LIBRARY_DIR,
@@ -53,12 +56,13 @@ pub const SOURCE_DIRS: &[&str] = &[
     SIMD_DIR,
     "simd/examples",
     JEMALLOC_DIR,
+    ICON_DIR,
     "support/src",
     "xtask/src",
 ];
 /// Rust files, relative to the workspace root, that lie in no source
-/// directory.
-pub const SOURCE_FILES: &[&str] = &["jemalloc/build.rs"];
+/// directory, the build scripts.
+pub const SOURCE_FILES: &[&str] = &["jemalloc/build.rs", "turboreld/build.rs", "cli/build.rs"];
 
 /// The extension of a Rust source file.
 pub const RUST_EXTENSION: &str = "rs";
@@ -146,18 +150,21 @@ mod tests {
     use super::*;
 
     /// Verifies: [TOOL] R-SIZE-2, R-SAFE-5 the Rust files of the examples
-    /// of the server and of the kernels, and the allocator's build script,
-    /// are among the project's sources, so the checks read them.
+    /// of the server and of the kernels, and the build scripts of the
+    /// allocator and of the programs, are among the project's sources, so
+    /// the checks read them.
     #[test]
     fn examples_and_build_scripts_are_sources() {
         let root = std::env::temp_dir().join(format!("xtask-files-{}", std::process::id()));
-        for file in ["server/examples/oltp/main.rs", "simd/examples/kernels.rs", "jemalloc/build.rs", "jemalloc/vendor/x.c"] {
+        let made = ["server/examples/oltp/main.rs", "simd/examples/kernels.rs", "jemalloc/build.rs", "jemalloc/vendor/x.c", "cli/build.rs", "turboreld/build.rs"];
+        for file in made {
             let path = root.join(file);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(&path, "").unwrap();
         }
         let found = rust_files(&root).unwrap();
         fs::remove_dir_all(&root).unwrap();
-        assert_eq!(found, ["jemalloc/build.rs", "server/examples/oltp/main.rs", "simd/examples/kernels.rs"]);
+        let sources = ["cli/build.rs", "jemalloc/build.rs", "server/examples/oltp/main.rs", "simd/examples/kernels.rs", "turboreld/build.rs"];
+        assert_eq!(found, sources);
     }
 }

@@ -50,6 +50,9 @@ pub enum Package {
     /// The jemalloc allocator, `turborel-jemalloc`, its unit tests alone
     /// (RULES.md D765).
     Jemalloc,
+    /// The programs' icons, `turborel-icon`, its unit tests alone (RULES.md
+    /// D1601).
+    Icon,
     /// The server program, `turboreld`.
     Turboreld,
 }
@@ -70,6 +73,7 @@ impl Package {
             Package::Plugin => "turborel-plugin",
             Package::Simd => "turborel-simd",
             Package::Jemalloc => "turborel-jemalloc",
+            Package::Icon => "turborel-icon",
             Package::Turboreld => "turboreld",
         }
     }
@@ -77,9 +81,9 @@ impl Package {
     /// Its integration test binary.
     fn integration(self) -> &'static str {
         match self {
-            // The kernels' and the allocator's mutations name unit tests
-            // alone.
-            Package::Core | Package::Simd | Package::Jemalloc => "integration",
+            // The kernels', the allocator's and the icons' mutations name
+            // unit tests alone.
+            Package::Core | Package::Simd | Package::Jemalloc | Package::Icon => "integration",
             Package::Replication => "replication",
             Package::Server | Package::Client | Package::Plugin => "server",
             Package::Cli => "cli",
@@ -140,6 +144,7 @@ impl Target {
                 | Package::Plugin
                 | Package::Simd
                 | Package::Jemalloc
+                | Package::Icon
                 | Package::Turboreld => {
                     vec!["--lib"]
                 }
@@ -220,6 +225,7 @@ fn unmutated_problems(root: &Path, chosen: &[&Mutation]) -> Result<Vec<String>> 
         Package::Plugin,
         Package::Simd,
         Package::Jemalloc,
+        Package::Icon,
         Package::Turboreld,
     ] {
         for target in [Target::Integration, Target::Unit] {

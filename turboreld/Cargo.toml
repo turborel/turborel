@@ -11,6 +11,8 @@ keywords = ["database", "sql", "server", "dbms", "turborel"]
 categories = ["database-implementations", "command-line-utilities"]
 # The test target is declared below, in `test/`.
 autotests = false
+# Links the program's icon into it on Windows (RULES.md D1601).
+build = "build.rs"
 
 [dependencies]
 turborel = { version = "0.1.0", path = ".." }
@@ -42,9 +44,18 @@ turborel-jemalloc = { version = "0.1.0", path = "../jemalloc", optional = true }
 default = ["jemalloc"]
 jemalloc = ["dep:turborel-jemalloc"]
 
+# The program's icon, which the build script writes as an object file
+# and links into `turboreld.exe` (RULES.md D1601).
+[build-dependencies]
+turborel-icon = { version = "0.1.0", path = "../icon" }
+
 [dev-dependencies]
 turborel-client = { version = "0.1.0", path = "../client", features = ["tls", "scram"] }
 turborel-test-support = { path = "../support", features = ["tls"] }
+
+# The icon read back from `turboreld.exe` by its test (RULES.md D1602).
+[target.'cfg(windows)'.dev-dependencies]
+turborel-icon = { path = "../icon" }
 
 [lints]
 workspace = true
