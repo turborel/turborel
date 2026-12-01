@@ -220,7 +220,25 @@ OK
 OK
 OK
  PLAN
-(to be pasted)
+--------------------------------------------------------------
+ -- bound:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     Filter HOPS.SRC = 3 AND HOPS.ID > 1000
+       Scan ANN.HOPS
+ -- rules: none
+ -- optimized:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     Filter HOPS.SRC = 3 AND HOPS.ID > 1000
+       Scan ANN.HOPS
+ -- physical:
+ Project COUNT(*)
+   Parallel  (degree=2, cut by keys of HOPS_ADJ)
+     Aggregate group by [] computing [COUNT(*)]
+       Filter HOPS.ID > 1000  (est. rows=20)
+         IndexScan ANN.HOPS using HOPS_ADJ [adjacency]: HOPS.SRC = 3  (est. rows=60, cost=528.0)
+(17 rows)
 OK
 OK
 ```

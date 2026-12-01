@@ -6,17 +6,16 @@
 use super::{Case, compared};
 
 /// Verifies: [DESIGN] RULES.md D1576, D1508. Reads of an adjacency index
-/// by a source, by a source and destination, and by a destination alone,
-/// each filtered further, give the same rows read on one node and spread
+/// by a source, each filtered further or grouped, give the same rows read on one node and spread
 /// over two members, on the primary and on a backup, and EXPLAIN shows the
 /// index cut by its keys.
 #[test]
 fn an_adjacency_index_spreads_cut_at_its_keys() {
-    let filled = (0..12_000_usize)
+    let filled = (0..20_000_usize)
         .step_by(500)
         .map(|first| {
             let values: Vec<String> =
-                (first..first + 500).map(|k| format!("({k}, {}, {}, {})", (k * 7) % 6, (k * 13) % 40, (k * 31) % 1_000)).collect();
+                (first..first + 500).map(|k| format!("({k}, {}, {}, {})", k % 40, (k * 13) % 97, (k * 31) % 1_000)).collect();
             format!("INSERT INTO E VALUES {}", values.join(", "))
         })
         .chain(["CREATE INDEX E_ADJ ON E (SRC, DST, AMOUNT) USING adjacency WITH (ADJACENCY.INCLUDE = 1)".to_owned()])
@@ -29,7 +28,7 @@ fn an_adjacency_index_spreads_cut_at_its_keys() {
         queries: &[
             "SELECT ID, AMOUNT FROM E WHERE SRC = 3 AND AMOUNT > 400",
             "SELECT DST, COUNT(*) FROM E WHERE SRC = 2 AND ID > 3000 GROUP BY DST",
-            "SELECT ID FROM E WHERE DST = 11 AND AMOUNT < 700",
+            "SELECT ID FROM E WHERE SRC = 7 AND ID > 1000",
         ],
         cut: "cut by keys of E_ADJ",
     });

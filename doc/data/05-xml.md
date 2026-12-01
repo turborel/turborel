@@ -467,19 +467,29 @@ row first, reads only its rows' entries. A part of another method reads
 the query's entries and keeps the rows of its range, so the rows
 fetched and checked, which cost the most, are shared among the parts.
 A query the index answers alone is read on one thread, and so is a path
-compared with no value through XML_VALUE, which reads every entry. EXPLAIN names the
-cut on the part's line:
+compared with no value through XML_VALUE, which reads every entry.
+EXPLAIN names the cut on the part's line:
 
 ```sql
+CREATE TABLE ORDERS (ID INTEGER PRIMARY KEY, DOC XML(DOCUMENT));
+INSERT INTO ORDERS
+    WITH RECURSIVE N (I) AS (VALUES (CAST(0 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 2999)
+    SELECT I, XMLPARSE(DOCUMENT '<order><item><name>n' || CAST(MOD(I, 4) AS VARCHAR(1)) || '</name></item></order>' STRIP WHITESPACE) FROM N;
+COMMIT;
+CREATE INDEX ORDER_PATHS ON ORDERS (DOC) USING XML_PATH;
 SET EXECUTOR.DEGREE = 2;
 SET EXECUTOR.MORSEL_ROWS = 32;
 SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
-EXPLAIN SELECT COUNT(*) FROM CATALOGS WHERE XMLEXISTS('//product[.//tag = "clearance"]//name' PASSING BY REF DOC) AND ID > 100;
+EXPLAIN SELECT COUNT(*) FROM ORDERS WHERE XMLEXISTS('//item[name = "n1"]' PASSING BY REF DOC) AND ID > 30;
 SET EXECUTOR.MORSEL_ROWS = 16384;
 SET EXECUTOR.PARALLEL_MIN_ROWS = 65536;
 ```
 
 ```
+OK
+OK
+OK
+OK
 OK
 OK
 OK
