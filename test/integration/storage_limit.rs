@@ -309,3 +309,31 @@ fn a_large_object_past_the_limit_is_refused_before_it_is_written() {
     s.rollback().unwrap();
     drop((s, db));
 }
+
+/// Verifies: [EXTENSION] RULES.md D1487, D1480, D1482. The bytes on disk
+/// of a database's counts, which SERVER shows as BYTES_ON_DISK, are the
+/// count STORAGE.MAX_BYTES admits a change against, and what the
+/// operating system finds in its directory, as rows are written, after a
+/// checkpoint and after recovery. A limit of that count refuses the next
+/// change that adds. A database of no directory counts none.
+#[test]
+fn the_counted_bytes_on_disk_are_what_the_storage_limit_sees() {
+    let scratch = Scratch::new("storage-counted");
+    let dir = scratch.path("db");
+    let (crashed, _) = open(&dir);
+    define(&crashed);
+    let seen = |db: &Database| (db.counted().bytes_on_disk, Some(db.bytes_on_disk().unwrap()), Some(walked(&dir)));
+    let same = |(counted, limit, files): (Option<u64>, Option<u64>, Option<u64>)| counted == limit && limit == files;
+    fill(&crashed, 0, 1_000).unwrap();
+    assert!(same(seen(&crashed)), "as it runs {:?}", seen(&crashed));
+    crashed.checkpoint().unwrap();
+    assert!(same(seen(&crashed)), "after a checkpoint {:?}", seen(&crashed));
+    fill(&crashed, 1_000, 1_200).unwrap();
+    let (db, _) = open(&dir);
+    assert!(same(seen(&db)), "after recovery {:?}", seen(&db));
+    let counted = db.counted().bytes_on_disk.unwrap();
+    db.session("APP").run(&format!("SET DATABASE STORAGE.MAX_BYTES = {counted}")).unwrap();
+    assert_eq!(fill(&db, 1_200, 1_201).unwrap_err().sqlstate().to_string(), "53100", "the limit of the count shown");
+    drop((crashed, db));
+    assert_eq!(Database::new().counted().bytes_on_disk, None, "a database of no directory");
+}

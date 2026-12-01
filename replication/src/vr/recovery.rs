@@ -117,7 +117,7 @@ impl Vr {
         if epoch > self.epoch {
             self.epoch = epoch;
             self.epoch_began = m.began;
-            self.members = super::members_of(&m.configuration);
+            self.members = super::reconfigure::members_of(&m.configuration);
             self.configuration.clone_from(&m.configuration);
             self.recovering.responses.clear();
             out.push(Output::Epoch { epoch, configuration: m.configuration.clone() });
