@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use super::Held;
 use crate::error::Result;
-use crate::exec::nearest::{is_declined, part, slotted_measure};
+use crate::exec::nearest::{cut_query, is_declined, part, slotted_measure};
 use crate::exec::{Db, RowIter, broken, execute};
 use crate::physical::{NearestRead, Plan};
 use crate::storage::{Cuts, Row, Rows, Split, row_id_of};
@@ -44,8 +44,9 @@ struct NearestSplit {
 /// As finding its index.
 pub(super) fn split(db: &Db, tx: TxId, read: &NearestRead, most: usize) -> Result<Option<Arc<dyn Split>>> {
     let index = db.index_of(&read.index)?;
-    let Some(query) = slotted_measure(read.clone(), db)?.query() else { return Ok(None) };
-    let Some(cuts) = index.nearest_cuts(&query, most.max(1)) else { return Ok(None) };
+    let slotted = slotted_measure(read.clone(), db)?;
+    let Some(query) = slotted.query() else { return Ok(None) };
+    let Some(cuts) = index.nearest_cuts(&cut_query(&slotted, query), most.max(1)) else { return Ok(None) };
     Ok(split_at(db, tx, read, cuts))
 }
 
