@@ -33,7 +33,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	protocol/src	edd3d2bbef523f35	
 01-system	tree	replication/src	95e108dd021c8ef5	files added to replication/src, the hand-over and the seed, which the map of the crates still describes
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by several databases served, their own configuration files, and the replica hand-over and seed, which the chapter already describes
-01-system	tree	src/db	ed8aed4bf7319d50	the trees moved by several databases served, their own configuration files, and the replica hand-over and seed, which the chapter already describes
+01-system	tree	src/db	ff685c44536ad188	the database module gains the parts a query spreads, the admission of changes and the count of its bytes, and the system the chapter draws is the same
 01-system	tree	turboreld/src	21c72dda631075fc	the trees moved by several databases served, their own configuration files, and the replica hand-over and seed, which the chapter already describes
 02-invariants	chapter	-	c1b5a2f98be3d42d	
 02-invariants	decision	D15	523b7f4100a7ad72	
@@ -264,7 +264,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	tree	src/catalog	a772dc8d99101004	
 05-catalog	tree	src/db/database	c3b55d0e8eede0b8	
-05-catalog	tree	src/settings	5d03f5efa53a5a13	two settings of spreading join the executor settings, kept as every setting is
+05-catalog	tree	src/settings	7eee1dc6bb1209a7	the settings of spreading and of the limits join the built-in ones, kept as every setting is, which the chapter already describes
 05-catalog	tree	src/system	c9100b5be275e846	
 06-tables	chapter	-	055abf0f828c44ce	
 06-tables	decision	D100	843615caa252f0ff	
@@ -500,7 +500,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	rule	R-SAFE-5	c2af0bb5cfa8396d	
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
-10-runtime	tree	src/threads	90c86a3dd04c6725	
+10-runtime	tree	src/threads	ac57771a86f397a7	the part threads module the chapter already describes
 11-server	chapter	-	95c8a5ca0bdec183	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
@@ -552,7 +552,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	5f23f58d287801cd	
+12-replication	chapter	-	3e15f8c49f5892cc	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
