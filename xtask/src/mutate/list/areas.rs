@@ -131,6 +131,7 @@ mod uuid;
 mod vetted;
 mod wide_parts;
 mod windows_batched;
+mod xml_runs;
 mod xxhash;
 
 use super::Mutation;
@@ -423,6 +424,7 @@ fn grouping() -> [&'static [Mutation]; 23] {
         &exact_waits::EXACT_WAITS,
         &served_databases::SERVED_DATABASES,
         &icons::ICONS,
+        &xml_runs::XML_RUNS,
     ]
 }
 
