@@ -31541,7 +31541,8 @@ the log from the last checkpoint, which bounds it by the checkpoint
 interval rather than by the data. Its mending of the indexes reopened is
 bounded the same way. For each row recovery touched it asks an index
 whether the row has an entry under a key (`Index::holds`, recovery's
-`take_back`, `restore_entry`, `restore_group` and `take_back_stale`). A
+`take_back`, the look up before each entry it adds, and
+`take_back_stale`). A
 method that keeps its entries in an order of key and row id, the B-tree,
 the full-text, JSON, XML, adjacency, labels and reachability indexes and
 a temporary table's, answers by one look up of the entry. A hybrid index
@@ -31557,17 +31558,46 @@ rollback while the database runs takes each entry back by `remove`
 alone, which looks up the entry, and the checks of keys ask the rows of
 a unique key, which are few, so neither needed the change.
 
+Nearly every entry mending makes after a crash is one the index never
+had, of a row written after the checkpoint, so the adds are the work,
+and they run on the database's workers (`db/recovery/mend.rs`). The
+changes are decoded once after their undo, and each change's images
+have their entries taken back as it is redone. The rows each touched are
+kept in a list of their own that spills past the work area, so the
+changes are not read again. Mending reads that list a segment at a
+time, sorts its rows, and reads each once, table by table in row order,
+each read starting at the page the last one found (`get_near`). The
+entries wanted are gathered in batches of SPILL.BATCH_BYTES, and each
+batch is made on up to EXECUTOR.WORKERS threads. Each index has a worker
+of its own, which looks each entry up and adds it by `insert`, in the
+order one thread would. An HNSW or DiskANN index has its entries spread
+over every worker by the hash of their row, added through its concurrent
+load (D1565, D1567), ended once at the end. A full-text or JSON index has
+the work of each add prepared on the workers and its entries added after
+in the order one thread would (D1568). No two workers add the same entry,
+so the indexes hold what a mending on one thread leaves (D1529).
+
 An open after a crash reports how long each of its phases took, reading
 the catalog and opening the log, replaying the log, mending the indexes,
 building those not reopened and recording the image again
-(`RecoveryReport::phases`, `db/files/reopened.rs`), and the `opened`
-event writes each in microseconds. A unit test crashes a database after
+(`RecoveryReport::phases`, `db/files/reopened.rs`). Of the replay it
+reports the time decoding the changes read back and taking back their
+entries, and of the mending the time reading the rows. It reports too
+the entries mending gave each index method and its workers' time on them
+(`RecoveryReport::mended`). The `opened` event writes each phase in
+microseconds. A unit test crashes a database after
 twenty rows of one key inserted past a checkpoint over 200 rows of the
 key, and again over 4000, and holds that the open's mending reads no
 more entries of the index over the 4000 than twice those over the 200,
 through a count kept for the test (`index::VISITED`), and that every row
 is found by its index after. It fails with the mending that gathered the
-key's rows.
+key's rows. An integration test crashes a database of each built-in
+method's index after half its rows were checkpointed, the other half
+inserted and some rows updated twice, and opens it mending on four
+threads and on one. It holds that the two hold the same, record by
+record or row and vector by row and vector, each structure sound, that
+this is what the index held before the crash, and that an approximate
+index's recall on four threads is no lower but by 0.02.
 
 An integration test makes two databases of a row table keyed, indexed,
 indexed by text and by each vector method, and of a column store table

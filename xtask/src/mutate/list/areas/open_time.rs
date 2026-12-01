@@ -7,7 +7,8 @@
 //! holds no group of a load open. A DiskANN index loaded alone
 //! reopens with its last code page short. A server's decoy verifier is
 //! random, derived from no password (D1499). Recovery's mending looks
-//! each entry up, however many rows share its key (D1497).
+//! each entry up, however many rows share its key, and makes every batch
+//! of entries on its workers (D1497).
 
 use super::super::{Mutation, Package};
 
@@ -179,5 +180,15 @@ pub const OPEN_TIME: [Mutation; 16] = [
         replacement: "Ok(entry.len() <= self.tree.max_key() && self.rows(key)?.contains(&row))",
         integration: &[],
         unit: &["db::recovery::tests::mending_reads_as_much_however_many_rows_share_a_key"],
+    },
+    Mutation {
+        name: "mend-last-batch-dropped",
+        package: Package::Core,
+        breaks: "mending after a crash never makes the entries of its last batch",
+        file: "src/db/recovery/mend.rs",
+        original: "    fn finish(mut self, report: &mut RecoveryReport) -> Result<()> {\n        self.run()?;\n",
+        replacement: "    fn finish(self, report: &mut RecoveryReport) -> Result<()> {\n",
+        integration: &["parallel_builds::mended::recovery_mends_each_index_on_many_threads_as_on_one"],
+        unit: &[],
     },
 ];
