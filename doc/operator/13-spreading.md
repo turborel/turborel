@@ -153,8 +153,8 @@ OK
  Project COUNT(*), SUM(READINGS.READING)
    Parallel  (degree=2, cut by keys of READINGS_SENSOR, spread over up to 2 members)
      Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
-       Filter READINGS.READING < 50  (est. rows=71)
-         IndexScan OWNER.READINGS using READINGS_SENSOR [btree]: READINGS.SENSOR = 3  (est. rows=214, cost=1852.4)
+       Filter READINGS.READING < 50  (est. rows=66)
+         IndexScan OWNER.READINGS using READINGS_SENSOR [btree]: READINGS.SENSOR = 3  (est. rows=198, cost=1714.8)
 (17 rows)
 ```
 
