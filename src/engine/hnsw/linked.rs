@@ -22,28 +22,17 @@
 //! which logs them for the members of a group (`LinkSink`). The number of
 //! the last is the graph's sequence (`Hnsw::structure_seq`).
 
+use std::sync::Arc;
 use std::sync::atomic::Ordering::{AcqRel, Acquire, Release};
-use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::Hnsw;
 use super::chain::{Tail, corrupt, put_floats, put_varint};
 use super::graph::{Graph, NONE};
 use super::measure::Codec;
+use crate::engine::linked::{Bytes, step, stepped};
+pub use crate::engine::linked::{LinkSink, Pending};
 use crate::error::Result;
-use crate::sync::{lock, lock_builtin, read};
-
-/// \[DESIGN\] (RULES.md D1584) Where an index's deltas go once made, as
-/// its log record for the members of a group.
-pub trait LinkSink: Send + Sync {
-    /// Takes `deltas`, each its length as a varint and then its bytes,
-    /// numbered from `first` in order.
-    ///
-    /// # Errors
-    ///
-    /// The log's. The deltas are made, so the database stops taking
-    /// changes.
-    fn take(&self, first: u64, deltas: &[u8]) -> Result<()>;
-}
+use crate::sync::{lock, read};
 
 /// A node appended: its id, row, hash, count, top layer and words.
 const NODE: u8 = 1;
@@ -60,44 +49,6 @@ const ENTRY: u8 = 5;
 const CODEC: u8 = 6;
 /// The graph compacted (`Graph::compacted`).
 const COMPACT: u8 = 7;
-
-/// An index's deltas made and not yet drained, their count and bytes.
-#[derive(Default)]
-pub struct Pending {
-    queue: Mutex<(u64, Vec<u8>)>,
-}
-
-impl Pending {
-    /// Pushes `delta` after those pushed before.
-    pub fn push(&self, delta: &[u8]) {
-        Held(lock_builtin(&self.queue)).push(delta);
-    }
-
-    /// The queue, held, so a change made while it is held is pushed before
-    /// any delta another writer makes once it sees the change. A node is
-    /// appended so, as a list naming it may be pushed as soon as it is.
-    pub fn hold(&self) -> Held<'_> {
-        Held(lock_builtin(&self.queue))
-    }
-
-    /// The deltas pushed, taken, and their count.
-    pub fn take(&self) -> (u64, Vec<u8>) {
-        std::mem::take(&mut *lock_builtin(&self.queue))
-    }
-}
-
-/// An index's queue of deltas, held.
-pub struct Held<'a>(MutexGuard<'a, (u64, Vec<u8>)>);
-
-impl Held<'_> {
-    /// Pushes `delta` after those pushed before.
-    pub fn push(&mut self, delta: &[u8]) {
-        let queue = &mut *self.0;
-        queue.0 = queue.0.saturating_add(1);
-        put_varint(&mut queue.1, u64::try_from(delta.len()).unwrap_or(u64::MAX));
-        queue.1.extend_from_slice(delta);
-    }
-}
 
 /// Node `id` of `graph` as it is now, its vector read into `buf`.
 pub fn node(graph: &Graph, id: u32, buf: &mut [f32]) -> Vec<u8> {
@@ -188,93 +139,6 @@ pub fn changed_lists(before: &Graph, after: &Graph) -> Vec<Vec<u8>> {
     deltas
 }
 
-/// The zigzag step from `before` to `n`.
-fn step(before: u32, n: u32) -> u64 {
-    match n.checked_sub(before) {
-        Some(up) => u64::from(up).saturating_mul(2),
-        None => u64::from(before.saturating_sub(n)).saturating_mul(2).saturating_sub(1),
-    }
-}
-
-/// The id `code` steps to from `before`.
-fn stepped(before: u32, code: u64) -> Option<u32> {
-    let size = u32::try_from(code.div_ceil(2)).ok()?;
-    if code.is_multiple_of(2) { before.checked_add(size) } else { before.checked_sub(size) }
-}
-
-/// The bytes of a delta, read in turn.
-pub struct Bytes<'a> {
-    rest: &'a [u8],
-}
-
-impl<'a> Bytes<'a> {
-    /// The bytes of `rest`, from their start.
-    pub fn new(rest: &'a [u8]) -> Bytes<'a> {
-        Bytes { rest }
-    }
-
-    /// Whether every byte is read.
-    pub fn is_empty(&self) -> bool {
-        self.rest.is_empty()
-    }
-
-    /// The next `n` bytes.
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -916 past the end.
-    pub fn take(&mut self, n: usize) -> Result<&'a [u8]> {
-        let (now, rest) = self.rest.split_at_checked(n).ok_or_else(|| corrupt("a graph delta is cut short"))?;
-        self.rest = rest;
-        Ok(now)
-    }
-
-    /// The next byte.
-    ///
-    /// # Errors
-    ///
-    /// As `take`.
-    pub fn u8(&mut self) -> Result<u8> {
-        self.take(1)?.first().copied().ok_or_else(|| corrupt("a graph delta is cut short"))
-    }
-
-    /// The next LEB128 varint.
-    ///
-    /// # Errors
-    ///
-    /// As `take`, and SQLCODE -916 past 64 bits.
-    pub fn varint(&mut self) -> Result<u64> {
-        let mut value = 0_u64;
-        for shift in (0..u64::BITS).step_by(7) {
-            let byte = self.u8()?;
-            value |= u64::from(byte & 0x7F).checked_shl(shift).unwrap_or(0);
-            if byte & 0x80 == 0 {
-                return Ok(value);
-            }
-        }
-        Err(corrupt("a varint is longer than 64 bits"))
-    }
-
-    /// The next varint, as a node id.
-    ///
-    /// # Errors
-    ///
-    /// As `varint`, and SQLCODE -916 for no id.
-    pub fn id(&mut self) -> Result<u32> {
-        u32::try_from(self.varint()?).ok().filter(|id| *id < NONE).ok_or_else(|| corrupt("a graph delta names no node"))
-    }
-
-    /// The next delta of a run, as its length and bytes.
-    ///
-    /// # Errors
-    ///
-    /// As `take`.
-    pub fn delta(&mut self) -> Result<&'a [u8]> {
-        let len = usize::try_from(self.varint()?).map_err(|_| corrupt("a graph delta is too long"))?;
-        self.take(len)
-    }
-}
-
 /// What a delta's codec is read by: the bytes of one, into the codec.
 pub type CodecOf<'a> = &'a dyn Fn(&[u8]) -> Result<Arc<dyn Codec>>;
 
@@ -340,7 +204,7 @@ fn apply_node(graph: &mut Graph, b: &mut Bytes<'_>) -> Result<()> {
     let level = b.u8()?;
     let at = usize::try_from(id).map_err(|_| corrupt("a node id is out of range"))?;
     if at < graph.len() {
-        b.take(b.rest.len())?;
+        b.take(b.rest().len())?;
         return Ok(());
     }
     if at != graph.len() || level > super::random::MAX_LEVEL {
@@ -516,7 +380,7 @@ impl Hnsw {
             }
             b.delta()?;
         }
-        let run = b.rest;
+        let run = b.rest();
         let quantizer = inner.quantizer.clone();
         let dims = inner.dims;
         let codec_of = move |bytes: &[u8]| -> Result<Arc<dyn Codec>> {
