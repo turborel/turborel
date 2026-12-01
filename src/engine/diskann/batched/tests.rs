@@ -48,11 +48,11 @@ fn lists(graph: &Graph) -> Vec<Vec<u32>> {
 /// no points.
 #[test]
 fn batches_double_from_one_to_a_fiftieth() {
-    assert!(batches(0).is_empty());
+    assert_eq!(batches(0), Vec::<(usize, usize)>::new());
     assert_eq!(batches(3), vec![(0, 1), (1, 2), (2, 3)], "a 50th of 3 is one point");
     let all = batches(1000);
     let sizes: Vec<usize> = all.iter().map(|(lo, hi)| hi - lo).collect();
-    assert_eq!(sizes.get(..6).unwrap(), [1, 2, 4, 8, 16, 20]);
+    assert_eq!(&sizes[..6], [1, 2, 4, 8, 16, 20]);
     assert!(sizes.iter().all(|&s| s <= 20));
     assert!(all.windows(2).all(|w| w[0].1 == w[1].0), "each starts where the last ended");
     assert_eq!((all.first().unwrap().0, all.last().unwrap().1), (0, 1000));
@@ -64,7 +64,7 @@ fn batches_double_from_one_to_a_fiftieth() {
 fn back_edges_are_grouped_by_node() {
     let chosen = vec![(5, vec![1, 2]), (3, vec![2, 7]), (9, vec![2])];
     assert_eq!(back_edges_of(&chosen), vec![(1, vec![5]), (2, vec![3, 5, 9]), (7, vec![3])]);
-    assert!(back_edges_of(&[]).is_empty());
+    assert_eq!(back_edges_of(&[]), Vec::<(u32, Vec<u32>)>::new());
 }
 
 /// Verifies: [DESIGN] [DiskANN, NeurIPS 2019 Algorithm 3] RULES.md D1569.
@@ -88,7 +88,7 @@ fn back_edges_fill_a_list_then_prune_it() {
 #[test]
 fn a_build_is_the_same_whatever_order_its_pieces_run_in() {
     let data: Vec<f32> = clustered(3000, 8, 6, 11).into_iter().flatten().collect();
-    let build = vamana::Build { list: 40, alpha: 1.2, passes: 2, degree: 16, seed: 5 };
+    let build = Build { list: 40, alpha: 1.2, passes: 2, degree: 16, seed: 5 };
     let (one, medoid) = vamana::build((Arc::new(data.clone()), 8), build, &metric(), &Alone).unwrap();
     let (other, again) = vamana::build((Arc::new(data), 8), build, &metric(), &Backwards).unwrap();
     assert_eq!(medoid, again);
@@ -106,7 +106,7 @@ fn a_build_is_the_same_whatever_order_its_pieces_run_in() {
 fn a_broken_metric_fails_a_batched_build() {
     let data: Vec<f32> = clustered(200, 4, 2, 3).into_iter().flatten().collect();
     let nan: Arc<dyn Metric> = Arc::new(|_: &[f32], _: &[f32]| f32::NAN);
-    let build = vamana::Build { list: 10, alpha: 1.2, passes: 2, degree: 4, seed: 1 };
+    let build = Build { list: 10, alpha: 1.2, passes: 2, degree: 4, seed: 1 };
     let failed = vamana::build((Arc::new(data), 4), build, &nan, &Backwards).map(|_| ()).unwrap_err();
     assert_eq!(failed.sqlcode(), -910);
 }
@@ -119,7 +119,7 @@ fn a_broken_metric_fails_a_batched_build() {
 fn a_pass_writes_each_points_chosen_edges_then_its_back_edges() {
     let shared = Arc::new(points(vec![0.0, 1.0, 2.0], 1, 2));
     shared.graph.set(0, &[1, 2]).unwrap();
-    let build = vamana::Build { list: 10, alpha: 1.0, passes: 1, degree: 2, seed: 0 };
+    let build = Build { list: 10, alpha: 1.0, passes: 1, degree: 2, seed: 0 };
     pass(&shared, &[1], (0, 1.0, build), &Alone).unwrap();
     assert_eq!(lists(&shared.graph), vec![vec![1, 2], vec![0, 2], vec![1]]);
 }
