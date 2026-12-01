@@ -45,6 +45,7 @@
 mod analysis;
 mod changes;
 mod groups;
+mod mend;
 mod report;
 mod stale;
 
@@ -53,8 +54,8 @@ use std::sync::Arc;
 
 use analysis::Analysis;
 pub(super) use changes::Touched;
-use changes::{RowChange, decode_change, encode_change};
-pub use report::{OpenPhases, RecoveryReport};
+use changes::{Changes, RowChange, encode_change};
+pub use report::{METHODS, MethodMended, OpenPhases, RecoveryReport};
 
 use super::indexes::IndexSpec;
 use super::{Database, State};
@@ -204,9 +205,8 @@ impl Database {
     ) -> Result<(RecoveryReport, Touched)> {
         let mut report = RecoveryReport::default();
         let mut analysis = Analysis::default();
-        let mut changes = Touched::new(self.snapshot()?.list_space());
+        let mut changes = Changes::new(self.snapshot()?.list_space());
         let mut replaying = Replaying { definitions, pending: HashMap::new(), lobs: HashMap::new() };
-        let types = self.snapshot()?.types.clone();
         for read in records {
             let (lsn, record) = read?;
             report.records = report.records.saturating_add(1);
@@ -218,18 +218,7 @@ impl Database {
         // [EXTENSION] The groups of loads still open as a table was stored are
         // kept or dropped first (RULES.md D533).
         self.settle_loads(&analysis)?;
-        changes.visit_newest(&|record| decode_change(record, &types), &mut |change| {
-            if !analysis.stands(change) && self.undo(change, &analysis)? {
-                report.undone = report.undone.saturating_add(1);
-            }
-            Ok(())
-        })?;
-        changes.visit(&|record| decode_change(record, &types), &mut |change| {
-            if analysis.stands(change) && self.redo(change, &analysis)? {
-                report.redone = report.redone.saturating_add(1);
-            }
-            Ok(())
-        })?;
+        let touched = self.undone_and_redone(&mut changes, &analysis, &mut report)?;
         // The large objects no row names now are freed. They are those of
         // transactions that did not commit, or of versions replaced
         // (RULES.md D79).
@@ -244,7 +233,7 @@ impl Database {
         // [DESIGN] RULES.md D920. The maintenance pass collects the garbage
         // the replay left.
         st.note_replayed();
-        Ok((report, changes))
+        Ok((report, touched))
     }
 
     /// Replays the record `record`. A definition made outside a transaction
@@ -468,56 +457,6 @@ impl State {
             let index: Arc<dyn Index> = Arc::from(method.create_on(&types, (table, &ix))?);
             self.load_index(&index, &ix, Timestamp::MAX)?;
             self.indexes.insert(ix.name.clone(), index);
-        }
-        Ok(())
-    }
-
-    /// Makes every index `kept` chooses hold one entry for each row recovery
-    /// touched, under its key now, and none under any other key its images
-    /// had. An index reopened as a checkpoint left it holds the entries of
-    /// versions undone, redone or folded into one, and this mends it. Rows
-    /// not touched keep their entries. There are two passes over the
-    /// changes, read a segment at a time. The first takes back every entry
-    /// of a row under the keys of a change's images. That takes back its key
-    /// now too, because a row recovery touched is as one of its images left
-    /// it. The second makes its entry under its key now, once.
-    pub(super) fn mend_indexes(&self, touched: &mut Touched, kept: impl Fn(&IndexDesc) -> bool) -> Result<()> {
-        let types = self.types.clone();
-        touched.visit(&|record| decode_change(record, &types), &mut |change| self.take_back_images(change, &kept))?;
-        touched.visit(&|record| decode_change(record, &types), &mut |change| self.restore_entry(change, &kept))
-    }
-
-    /// Takes back every entry of the row `change` touched under the keys
-    /// of its images, in each index `kept` chooses.
-    fn take_back_images(&self, change: &RowChange, kept: &impl Fn(&IndexDesc) -> bool) -> Result<()> {
-        if let Some((_, extent)) = &change.group {
-            return self.take_back_group(change, extent, kept);
-        }
-        // A dropped table has no indexes left to mend (`Database::redo`).
-        for (ix, partition) in self.table_indexes(&change.table).into_iter().filter(|(ix, _)| kept(ix)) {
-            let (index, id) = (self.index_of(&ix.name)?, Self::entry_id(partition, change.row)?);
-            for key in change.before.iter().chain(&change.after).filter_map(|r| ix.entry_of(r)) {
-                take_back(&**index, &key, id)?;
-            }
-        }
-        Ok(())
-    }
-
-    /// Makes the entry of the row `change` touched under its key now, in
-    /// each index `kept` chooses, unless there.
-    fn restore_entry(&self, change: &RowChange, kept: &impl Fn(&IndexDesc) -> bool) -> Result<()> {
-        if self.catalog.table(&change.table).is_none() {
-            return Ok(());
-        }
-        if let Some((last, _)) = &change.group {
-            return self.restore_group(change, *last, kept);
-        }
-        let Some(now) = self.storage_of(&change.table)?.get(NO_TRANSACTION, change.row)? else { return Ok(()) };
-        for (ix, partition) in self.table_indexes(&change.table).into_iter().filter(|(ix, _)| kept(ix)) {
-            let (index, id) = (self.index_of(&ix.name)?, Self::entry_id(partition, change.row)?);
-            if let Some(key) = ix.entry_of(&now).filter(|k| index.holds(k, id).is_ok_and(|held| !held)) {
-                index.insert(key, id)?;
-            }
         }
         Ok(())
     }

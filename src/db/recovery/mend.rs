@@ -1,0 +1,353 @@
+//! \[DESIGN\] Recovery's mending of the indexes reopened, on the database's
+//! workers (RULES.md D25, D1497). An index reopened as a checkpoint left it
+//! holds the entries of versions undone, redone or folded into one, and
+//! lacks those of rows written after it. Mending makes each hold one entry
+//! for each row recovery touched, under its key now, and none under any
+//! other key its images had. Rows not touched keep their entries.
+//!
+//! The changes are decoded once more after their undo, as they are redone.
+//! Each change's images have their entries taken back then, each a look up
+//! and seldom a removal (`Index::holds`). That takes back the row's key now
+//! too, because a row recovery touched is as one of its images left it.
+//! The rows each change touched are kept in a list that spills, apart from
+//! the changes, and once the replay is done the entry of each row under
+//! its key now is made, once. That is the work. The list is read a segment
+//! at a time, its rows sorted and each read once, table by table in row
+//! order, so the reads of rows near each other share their pages
+//! (`TableStorage::get_near`).
+//!
+//! The entries wanted are gathered in batches of SPILL.BATCH_BYTES, and
+//! each batch is made on up to EXECUTOR.WORKERS threads. Each index is
+//! mended by a worker of its own, which looks each entry up and adds it by
+//! `insert` if it is not there, in the order one thread mending would. The
+//! entries of an index whose own load takes adds at once, as a graph of
+//! vectors does, are spread over every worker by the hash of their row,
+//! and added through that load, ended once every batch is made
+//! (`Index::concurrent_load`). A method whose entries depend on the order
+//! they are added in, as a full-text index numbers its documents, has the
+//! work of each add that writes nothing spread so, and its entries added
+//! after in the order one thread mending would add them
+//! (`Index::prepared_load`). No two workers add the same entry, and the
+//! indexes hold what a mending on one thread leaves, entry by entry, or
+//! for a graph the same rows and vectors (RULES.md D1529).
+
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+use super::analysis::Analysis;
+use super::changes::{Changes, RowChange, TouchedRows, decode_change, decode_touched, encode_touched};
+use super::{RecoveryReport, Touched, take_back};
+use crate::catalog::{IndexDesc, QualifiedName};
+use crate::db::{Database, State};
+use crate::error::{Code, Result, SqlError};
+use crate::hash::xxhash::xxh3_64_words;
+use crate::index::{Index, Key, LoadKind, Prepared};
+use crate::physical::workers_of;
+use crate::spill::row_bytes;
+use crate::storage::{Near, RowId};
+use crate::txn::NO_TRANSACTION;
+
+/// The bytes a wanted entry takes beside its key's values, its slot and row.
+const ENTRY_BYTES: usize = 32;
+
+/// `run`'s result, its time added to the nanoseconds `spent` counts.
+fn timed<T>(spent: &AtomicU64, run: impl FnOnce() -> T) -> T {
+    let began = Instant::now();
+    let done = run();
+    spent.fetch_add(u64::try_from(began.elapsed().as_nanos()).unwrap_or(u64::MAX), Ordering::Relaxed);
+    done
+}
+
+/// The time the nanoseconds `spent` counts.
+fn spent_of(spent: &AtomicU64) -> Duration {
+    Duration::from_nanos(spent.load(Ordering::Relaxed))
+}
+
+/// An entry a row recovery touched is to hold, in the index of `slot`.
+struct Wanted {
+    slot: usize,
+    key: Key,
+    row: RowId,
+}
+
+/// An index mended, its method, and how its entries are made.
+struct Mended {
+    name: String,
+    method: String,
+    index: Arc<dyn Index>,
+    /// Whether its concurrent load takes its entries.
+    concurrent: bool,
+    /// Whether its entries are spread over every worker, as they are of a
+    /// concurrent or prepared load.
+    spread: bool,
+    /// The entries added, and the nanoseconds spent looking up and adding.
+    added: AtomicU64,
+    spent: AtomicU64,
+}
+
+/// The entries wanted of the rows touched, gathered until a batch's bytes,
+/// then made on the workers.
+struct Batch {
+    /// The indexes entries are made in, by slot.
+    indexes: Vec<Mended>,
+    wanted: Vec<Wanted>,
+    bytes: usize,
+    /// SPILL.BATCH_BYTES, past which a batch is made.
+    most: usize,
+    /// EXECUTOR.WORKERS, the threads a batch is made on.
+    threads: usize,
+}
+
+impl Batch {
+    /// A batch made on `threads` threads once it holds `most` bytes.
+    fn new(threads: usize, most: usize) -> Batch {
+        Batch { indexes: Vec::new(), wanted: Vec::new(), bytes: 0, most, threads: threads.max(1) }
+    }
+
+    /// The slot of index `ix`, `index`.
+    fn slot(&mut self, ix: &IndexDesc, index: &Arc<dyn Index>) -> usize {
+        if let Some(at) = self.indexes.iter().position(|m| m.name == ix.name) {
+            return at;
+        }
+        let prepared = index.prepared_load(LoadKind::BesideWriters).is_some();
+        let concurrent = !prepared && index.concurrent_load(LoadKind::BesideWriters).is_some();
+        let (added, spent) = (AtomicU64::new(0), AtomicU64::new(0));
+        let (name, method, index) = (ix.name.clone(), ix.method.clone(), Arc::clone(index));
+        self.indexes.push(Mended { name, method, index, concurrent, spread: prepared || concurrent, added, spent });
+        self.indexes.len().saturating_sub(1)
+    }
+
+    /// Adds `wanted`, and makes the batch once it holds its bytes.
+    fn push(&mut self, wanted: Wanted) -> Result<()> {
+        self.bytes = self.bytes.saturating_add(row_bytes(&wanted.key.0)).saturating_add(ENTRY_BYTES);
+        self.wanted.push(wanted);
+        if self.bytes >= self.most { self.run() } else { Ok(()) }
+    }
+
+    /// The worker that makes the entry of `row` in the index of `slot`.
+    fn owner(&self, slot: usize, row: RowId) -> usize {
+        let spread = self.indexes.get(slot).is_some_and(|m| m.spread);
+        let slot = u64::try_from(slot).unwrap_or(u64::MAX);
+        let chosen = if spread { xxh3_64_words(&[slot, row], 0) } else { slot };
+        let threads = u64::try_from(self.threads).unwrap_or(1);
+        usize::try_from(chosen.checked_rem(threads).unwrap_or(0)).unwrap_or(0)
+    }
+
+    /// The index of `slot`.
+    fn mended(&self, slot: usize) -> Result<&Mended> {
+        self.indexes.get(slot).ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a mended index has no slot"))
+    }
+
+    /// Makes the entry `w` if its index lacks it. It gives the work of the
+    /// add, prepared, of a method whose entries are added in order.
+    fn made(&self, w: &Wanted) -> Result<Option<Prepared>> {
+        let mended = self.mended(w.slot)?;
+        let index = &mended.index;
+        timed(&mended.spent, || {
+            if index.holds(&w.key, w.row)? {
+                return Ok(None);
+            }
+            mended.added.fetch_add(1, Ordering::Relaxed);
+            if let Some(load) = index.prepared_load(LoadKind::BesideWriters) {
+                return load.prepare((w.key.clone(), w.row)).map(Some);
+            }
+            match index.concurrent_load(LoadKind::BesideWriters) {
+                Some(load) => load.add((w.key.clone(), w.row))?,
+                None => index.insert(w.key.clone(), w.row)?,
+            }
+            Ok(None)
+        })
+    }
+
+    /// Worker `me`'s part of `wanted`, each entry it owns made, in order,
+    /// and the prepared adds, each with its place in `wanted`.
+    fn part(&self, wanted: &[Wanted], me: usize) -> Result<Vec<(usize, Prepared)>> {
+        let mut prepared = Vec::new();
+        for (at, w) in wanted.iter().enumerate().filter(|(_, w)| self.owner(w.slot, w.row) == me) {
+            if let Some(p) = self.made(w)? {
+                prepared.push((at, p));
+            }
+        }
+        Ok(prepared)
+    }
+
+    /// Makes the entries gathered, each row's once in each index, on the
+    /// workers, then adds those prepared in their order.
+    fn run(&mut self) -> Result<()> {
+        let mut seen = HashSet::new();
+        let wanted: Vec<Wanted> = std::mem::take(&mut self.wanted).into_iter().filter(|w| seen.insert((w.slot, w.row))).collect();
+        self.bytes = 0;
+        let mut prepared = if self.threads <= 1 { self.part(&wanted, 0)? } else { self.parts(&wanted)? };
+        prepared.sort_unstable_by_key(|(at, _)| *at);
+        for (at, p) in prepared {
+            let mended = self.mended(wanted.get(at).map_or(usize::MAX, |w| w.slot))?;
+            let load = mended.index.prepared_load(LoadKind::BesideWriters);
+            let load = load.ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a prepared entry's index has no prepared load"))?;
+            timed(&mended.spent, || load.add_prepared(p))?;
+        }
+        Ok(())
+    }
+
+    /// `part` of `wanted` on each worker, a thread each, joined.
+    fn parts(&self, wanted: &[Wanted]) -> Result<Vec<(usize, Prepared)>> {
+        std::thread::scope(|scope| {
+            let mut handles = Vec::new();
+            for me in 0..self.threads {
+                let run = move || self.part(wanted, me);
+                let handle = crate::threads::builder(format!("turborel-mend-{me}"))
+                    .spawn_scoped(scope, run)
+                    .map_err(|e| SqlError::new(Code::Api, format!("[DESIGN] a mending worker could not be started: {e}")))?;
+                handles.push(handle);
+            }
+            let mut all = Vec::new();
+            for handle in handles {
+                all.extend(handle.join().map_err(|_| SqlError::new(Code::Api, "[DESIGN] a mending worker failed"))??);
+            }
+            Ok(all)
+        })
+    }
+
+    /// Makes what is left, then ends each concurrent load. Counts in
+    /// `report` the entries each method was given.
+    fn finish(mut self, report: &mut RecoveryReport) -> Result<()> {
+        self.run()?;
+        for mended in &self.indexes {
+            if let Some(load) = mended.index.concurrent_load(LoadKind::BesideWriters).filter(|_| mended.concurrent) {
+                timed(&mended.spent, || load.finish(LoadKind::BesideWriters))?;
+            }
+            report.mended_by(&mended.method, mended.added.load(Ordering::Relaxed), spent_of(&mended.spent));
+        }
+        Ok(())
+    }
+}
+
+impl Database {
+    /// Undoes each change of `changes` that does not stand, newest first,
+    /// then redoes each that does, oldest first, as `analysis` says, each
+    /// counted in `report`. As it redoes them it takes back the entries of
+    /// every change's images, and keeps the rows each touched, which it
+    /// gives.
+    pub(super) fn undone_and_redone(&self, changes: &mut Changes, analysis: &Analysis, report: &mut RecoveryReport) -> Result<Touched> {
+        let st = self.snapshot()?;
+        let (decoding, taking) = (AtomicU64::new(0), AtomicU64::new(0));
+        let decode = |record: &[u8]| timed(&decoding, || decode_change(record, &st.types));
+        changes.visit_newest(&decode, &mut |change| {
+            if !analysis.stands(change) && self.undo(change, analysis)? {
+                report.undone = report.undone.saturating_add(1);
+            }
+            Ok(())
+        })?;
+        let mut touched = Touched::new(st.list_space());
+        changes.visit(&decode, &mut |change| {
+            timed(&taking, || st.take_back_images(change, &|ix| st.mended(ix)))?;
+            let last = change.group.as_ref().map_or(change.row, |(last, _)| *last);
+            touched.push(TouchedRows { table: change.table.clone(), first: change.row, last }, &mut encode_touched)?;
+            if analysis.stands(change) && self.redo(change, analysis)? {
+                report.redone = report.redone.saturating_add(1);
+            }
+            Ok(())
+        })?;
+        report.phases.decode = spent_of(&decoding);
+        report.phases.take_back = spent_of(&taking);
+        Ok(touched)
+    }
+}
+
+impl State {
+    /// Makes every index `kept` chooses hold the entry of each row
+    /// `touched` holds, under its key now, as the module's documentation
+    /// says. Counts in `report` the entries each method was given, and the
+    /// time taken reading the rows.
+    pub(in crate::db) fn mend_indexes(
+        &self,
+        touched: &mut Touched,
+        kept: impl Fn(&IndexDesc) -> bool,
+        report: &mut RecoveryReport,
+    ) -> Result<()> {
+        let (mut batch, reading) = (Batch::new(workers_of(self), self.load_area().batch), AtomicU64::new(0));
+        let decoding = AtomicU64::new(0);
+        let decode = |record: &[u8]| timed(&decoding, || decode_touched(record));
+        touched.visit_slices(&decode, &mut |slice| self.wanted_of(slice, &kept, &mut batch, &reading))?;
+        batch.finish(report)?;
+        report.phases.reads = spent_of(&reading);
+        report.phases.decode = report.phases.decode.saturating_add(spent_of(&decoding));
+        Ok(())
+    }
+
+    /// Makes the entry of row `row` of `table` under its key now, in each
+    /// index `kept` chooses, unless there, on this thread.
+    pub(super) fn restore_entry(&self, (table, row): (&QualifiedName, RowId), kept: &impl Fn(&IndexDesc) -> bool) -> Result<()> {
+        let mut batch = Batch::new(1, usize::MAX);
+        self.wanted_in(table, &mut std::iter::once(row), kept, (&mut batch, &AtomicU64::new(0)))?;
+        batch.finish(&mut RecoveryReport::default())
+    }
+
+    /// Whether index `ix` is mended, not built anew, as the database opens.
+    /// Every index is of a database following its primary.
+    fn mended(&self, ix: &IndexDesc) -> bool {
+        self.reopening.as_ref().is_none_or(|reopening| !reopening.rebuilds(ix))
+    }
+
+    /// Takes back every entry of the row `change` touched under the keys
+    /// of its images, in each index `kept` chooses.
+    fn take_back_images(&self, change: &RowChange, kept: &impl Fn(&IndexDesc) -> bool) -> Result<()> {
+        if let Some((_, extent)) = &change.group {
+            return self.take_back_group(change, extent, kept);
+        }
+        // A dropped table has no indexes left to mend (`Database::redo`).
+        for (ix, partition) in self.table_indexes(&change.table).into_iter().filter(|(ix, _)| kept(ix)) {
+            let (index, id) = (self.index_of(&ix.name)?, Self::entry_id(partition, change.row)?);
+            for key in change.before.iter().chain(&change.after).filter_map(|r| ix.entry_of(r)) {
+                take_back(&**index, &key, id)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Adds to `batch` the entry wanted of each row of `slice`, each row
+    /// read once, table by table in row order, the time reading counted in
+    /// `reading`.
+    fn wanted_of(&self, slice: &[TouchedRows], kept: &impl Fn(&IndexDesc) -> bool, batch: &mut Batch, reading: &AtomicU64) -> Result<()> {
+        let mut rows: Vec<(&QualifiedName, RowId)> = slice.iter().flat_map(|t| (t.first..=t.last).map(move |id| (&t.table, id))).collect();
+        rows.sort_unstable();
+        rows.dedup();
+        for of_table in rows.chunk_by(|a, b| a.0 == b.0) {
+            if let Some((table, _)) = of_table.first() {
+                self.wanted_in(table, &mut of_table.iter().map(|(_, id)| *id), kept, (&mut *batch, reading))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Adds to `batch` the entry of each row of `ids` of `table` under its
+    /// key now, in each index `kept` chooses, the time reading counted in
+    /// `reading`. A row gone has none.
+    fn wanted_in(
+        &self,
+        table: &QualifiedName,
+        ids: &mut dyn Iterator<Item = RowId>,
+        kept: &impl Fn(&IndexDesc) -> bool,
+        (batch, reading): (&mut Batch, &AtomicU64),
+    ) -> Result<()> {
+        if self.catalog.table(table).is_none() {
+            return Ok(());
+        }
+        let indexes: Vec<_> = self.table_indexes(table).into_iter().filter(|(ix, _)| kept(ix)).collect();
+        if indexes.is_empty() {
+            return Ok(());
+        }
+        let (storage, mut near) = (self.storage_of(table)?, Near::default());
+        for id in ids {
+            let Some(now) = timed(reading, || storage.get_near(NO_TRANSACTION, id, None, &mut near))? else { continue };
+            for (ix, partition) in &indexes {
+                if let Some(key) = ix.entry_of(&now) {
+                    let slot = batch.slot(ix, self.index_of(&ix.name)?);
+                    batch.push(Wanted { slot, key, row: Self::entry_id(*partition, id)? })?;
+                }
+            }
+        }
+        Ok(())
+    }
+}

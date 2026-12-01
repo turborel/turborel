@@ -198,7 +198,7 @@ pub use {
     formats::FileFormats,
     image::IMAGE_FORMAT,
     indexes::AccuracyReport,
-    recovery::{OpenPhases, RecoveryReport},
+    recovery::{METHODS, MethodMended, OpenPhases, RecoveryReport},
 };
 
 /// The state and transaction a statement runs in.

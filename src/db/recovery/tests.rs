@@ -50,8 +50,10 @@ fn mended_visits(rows: u32, touched: u32) -> u64 {
     let fs: Arc<dyn FileSystem> = Arc::new(crate::disk::memory::MemoryFileSystem::new());
     let dir = std::path::Path::new("/mended");
     let number = |n: i64| Value::Exact(crate::value::Decimal::new(i128::from(n), 0));
+    // On this thread alone, as the count kept for the test is its own.
     let open = || {
         let db = Database::new();
+        db.set_setting("EXECUTOR.WORKERS", &number(1)).unwrap();
         let opened = db.open_files(&fs, dir, &OpenOptions::default()).unwrap();
         db.set_setting("CHECKPOINT.AFTER_CHANGES", &number(i64::MAX)).unwrap();
         db.set_setting("CHECKPOINT.AFTER_BYTES", &number(i64::MAX)).unwrap();

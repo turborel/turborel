@@ -47,22 +47,28 @@ impl Database {
             (Some(report), touched)
         };
         let replay = replaying.elapsed();
+        let mut mended = report.unwrap_or_default();
         let (mend, rebuild) = self.change(|st| {
             let reopened = st.reopening.take().unwrap_or_default();
-            let rebuilt = |ix: &IndexDesc| reopened.unbuilt.contains(&ix.name) || reopened.made.contains(&ix.table);
             // The clock goes first. Rebuilding reads versions, which are
             // seen through the timestamps they were stamped with.
             st.tx.advance_past(image.highest, image.wall);
             let mending = Instant::now();
-            st.mend_indexes(&mut touched, |ix| !rebuilt(ix))?;
+            st.mend_indexes(&mut touched, |ix| !reopened.rebuilds(ix), &mut mended)?;
             let building = Instant::now();
-            st.rebuild_indexes_where(rebuilt)?;
+            st.rebuild_indexes_where(|ix| reopened.rebuilds(ix))?;
             Ok((building.duration_since(mending), building.elapsed()))
         })?;
-        Ok(report.map(|mut report| {
-            report.phases = OpenPhases { replay, mend, rebuild, ..report.phases };
-            report
-        }))
+        Ok(report.map(|_| RecoveryReport { phases: OpenPhases { replay, mend, rebuild, ..mended.phases }, ..mended }))
+    }
+}
+
+impl Reopening {
+    /// Whether index `ix` is built anew as the database opens, not mended.
+    /// It is if it could not be reopened, or its table was made again by a
+    /// definition replayed.
+    pub(in crate::db) fn rebuilds(&self, ix: &IndexDesc) -> bool {
+        self.unbuilt.contains(&ix.name) || self.made.contains(&ix.table)
     }
 }
 

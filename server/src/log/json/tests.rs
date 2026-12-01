@@ -52,15 +52,27 @@ fn statements_and_files_are_lines_of_json() {
 /// The line of `recovered`'s report, past its time.
 const RECOVERED: &str = concat!(
     r#""level":"warning","event":"opened","how":"recovered","records":1,"definitions":2,"committed":3,"not_committed":4,"#,
-    r#""redone":5,"undone":6,"cut":7,"catalog_micros":8,"replay_micros":9,"#,
-    r#""mend_micros":10,"rebuild_micros":11,"image_micros":12}"#,
+    r#""redone":5,"undone":6,"cut":7,"catalog_micros":8,"replay_micros":9,"decode_micros":13,"take_back_micros":14,"#,
+    r#""mend_micros":10,"reads_micros":15,"rebuild_micros":11,"image_micros":12}"#,
 );
 
 /// A report of a recovery, each count and phase another.
 fn recovered() -> RecoveryReport {
     let micros = Duration::from_micros;
-    let phases = OpenPhases { catalog: micros(8), replay: micros(9), mend: micros(10), rebuild: micros(11), image: micros(12) };
-    RecoveryReport { records: 1, definitions: 2, committed: 3, not_committed: 4, redone: 5, undone: 6, cut: 7, phases }
+    let (catalog, replay, decode, take_back) = (micros(8), micros(9), micros(13), micros(14));
+    let phases =
+        OpenPhases { catalog, replay, decode, take_back, mend: micros(10), reads: micros(15), rebuild: micros(11), image: micros(12) };
+    RecoveryReport {
+        records: 1,
+        definitions: 2,
+        committed: 3,
+        not_committed: 4,
+        redone: 5,
+        undone: 6,
+        cut: 7,
+        phases,
+        ..RecoveryReport::default()
+    }
 }
 
 /// Verifies: [DESIGN] RULES.md D40. Each event is a line of JSON with

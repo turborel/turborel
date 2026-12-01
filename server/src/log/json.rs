@@ -306,7 +306,10 @@ fn opened(json: &mut Json, how: &Opened) {
             for (name, took) in [
                 ("catalog_micros", phases.catalog),
                 ("replay_micros", phases.replay),
+                ("decode_micros", phases.decode),
+                ("take_back_micros", phases.take_back),
                 ("mend_micros", phases.mend),
+                ("reads_micros", phases.reads),
                 ("rebuild_micros", phases.rebuild),
                 ("image_micros", phases.image),
             ] {

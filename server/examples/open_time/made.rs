@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use turborel::db::{Database, OpenOptions, Opened, Session};
+use turborel::db::{Database, OpenOptions, Opened, RecoveryReport, Session};
 use turborel::error::Code;
 use turborel::params::Load;
 use turborel::storage::lanes::Lanes;
@@ -98,26 +98,36 @@ fn opened(dir: &Path) -> Database {
     let fs = db.file_system().unwrap();
     let began = Instant::now();
     if let Opened::Recovered(report) = db.open_files(&fs, dir, &OpenOptions::default()).unwrap() {
-        let p = report.phases;
-        let ms = |d: Duration| d.as_secs_f64() * 1000.0;
-        note(&format!(
-            concat!(
-                "   recovered in {:.0} ms, {} records, {} redone, {} undone;",
-                " catalog {:.0} ms, replay {:.0} ms, mend {:.0} ms, rebuild {:.0} ms, image {:.0} ms"
-            ),
-            ms(began.elapsed()),
-            report.records,
-            report.redone,
-            report.undone,
-            ms(p.catalog),
-            ms(p.replay),
-            ms(p.mend),
-            ms(p.rebuild),
-            ms(p.image)
-        ));
+        recovered(&report, began.elapsed());
     }
     db.set_setting("LOG.COMMIT_SYNC", &Value::Char("OFF".into())).unwrap();
     db
+}
+
+/// Notes what recovery did in `took`, as `report` tells it, each phase and
+/// what of it went to decoding, taking back and reading, and the entries
+/// mending added to each index method and the time its workers took.
+fn recovered(report: &RecoveryReport, took: Duration) {
+    let (p, ms) = (report.phases, |d: Duration| d.as_secs_f64() * 1000.0);
+    note(&format!(
+        concat!(
+            "   recovered in {:.0} ms, {} records, {} redone, {} undone;",
+            " catalog {:.0} ms, replay {:.0} ms, mend {:.0} ms, rebuild {:.0} ms, image {:.0} ms"
+        ),
+        ms(took),
+        report.records,
+        report.redone,
+        report.undone,
+        ms(p.catalog),
+        ms(p.replay),
+        ms(p.mend),
+        ms(p.rebuild),
+        ms(p.image)
+    ));
+    note(&format!("   decode {:.0} ms, take back {:.0} ms, current reads {:.0} ms", ms(p.decode), ms(p.take_back), ms(p.reads)));
+    for m in report.mended.iter().filter(|m| !m.method.is_empty()) {
+        note(&format!("   mended {}: {} entries added, workers' time {:.0} ms", m.method, m.entries, ms(m.spent)));
+    }
 }
 
 /// Makes the database in `dir` or grows it, until it holds `target` bytes
