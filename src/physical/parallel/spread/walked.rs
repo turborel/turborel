@@ -24,7 +24,7 @@ use crate::settings::INDEX_DESCENT_COST;
 use crate::storage::cost_of;
 
 /// The whole walk of `read`, if its index cuts it into shares of one.
-pub(super) fn walk_of(db: &State, read: &NearestRead) -> Option<Walk> {
+pub(in crate::physical::parallel) fn walk_of(db: &State, read: &NearestRead) -> Option<Walk> {
     if read.cut != Some(WALK_ORDER) {
         return None;
     }

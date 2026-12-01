@@ -28,6 +28,8 @@
 
 mod walked;
 
+pub(super) use walked::walk_of;
+
 use super::super::Plan;
 use crate::db::State;
 use crate::settings::{EXECUTOR_MORSEL_ROWS, EXECUTOR_SPREAD_MEMBERS, EXECUTOR_SPREAD_MORSEL_COST, EXECUTOR_SPREAD_WORKERS};

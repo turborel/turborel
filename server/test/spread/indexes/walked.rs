@@ -16,9 +16,13 @@ const ROWS: u32 = 3_000;
 const INDEX: &str = "TV";
 
 /// The settings of the cases: each member builds on one thread, and each
-/// session prices a walk at nothing.
-const EXTRA: Extra<'static> =
-    Extra { members: &[("EXECUTOR.DEGREE", 1)], sessions: &["SET PLANNER.INDEX_DESCENT_COST = 0"], stamped: Some(INDEX) };
+/// session prices a walk at nothing and cuts the candidates a walk gives,
+/// which its parts' degree is of, into morsels of two.
+const EXTRA: Extra<'static> = Extra {
+    members: &[("EXECUTOR.DEGREE", 1)],
+    sessions: &["SET PLANNER.INDEX_DESCENT_COST = 0", "SET EXECUTOR.MORSEL_ROWS = 2"],
+    stamped: Some(INDEX),
+};
 
 /// A vector of 8 dimensions of FLOAT32 of row `k`, near one of 12 centres.
 fn dense(k: u32) -> String {

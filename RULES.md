@@ -33645,7 +33645,8 @@ cut is the greatest hash of its share, the sequence of the last change
 the cutting copy's graph logged or applied (`Index::structure_seq`) and
 that copy's fingerprint, each a u64 big-endian, so the cuts ascend as
 their bytes do. The parts are no more than the candidates the walk is
-expected to give (`Index::nearest_walk`). Each node reading parts walks
+expected to give (`Index::nearest_walk`), and the read's degree is of
+those candidates, not of its table's rows. Each node reading parts walks
 once, the first of its morsels to ask making the walk for all of them
 (`exec/nearest/walked.rs`), and each morsel fetches, measures and ranks
 its share as any part of the read does. The candidates of all the
