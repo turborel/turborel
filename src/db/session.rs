@@ -379,9 +379,10 @@ impl Session {
     /// # Errors
     ///
     /// Those of `as_owner`; SQLCODE -103 if there is no such setting, or
-    /// it is fixed once the database is created; -301 if the value is not
-    /// of its kind or range, or names what is not registered; the other
-    /// errors of `Database::set_setting`.
+    /// it is fixed once the database is created or is ARCHIVE.TIMELINE
+    /// (RULES.md D1597); -301 if the value is not of its kind or range, or
+    /// names what is not registered; the other errors of
+    /// `Database::set_setting`.
     pub(super) fn set_database(&self, st: &State, name: &str, value: Option<&ValueSpecification>, params: &Params) -> Result<()> {
         self.may_define()?;
         self.as_owner("SET DATABASE")?;
@@ -397,6 +398,7 @@ impl Session {
         {
             return fail(Code::SyntaxRule, refused);
         }
+        self.db.timeline_refused(&definition.name, Code::SyntaxRule)?;
         let Some(given) = value else { return self.db.reset_setting(&definition.name) };
         let (v, _) = self.value_in(st, given, params, None)?;
         crate::settings::accepted(&definition.name, &definition.kind, &v).map_err(|e| SqlError { code: Code::Data, ..e })?;

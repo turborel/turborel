@@ -6,7 +6,7 @@
 use super::{Mutation, Package};
 
 /// Each mechanism of backups broken alone, and the tests that fail.
-pub const BACKUP: [Mutation; 30] = [
+pub const BACKUP: [Mutation; 36] = [
     Mutation {
         name: "fence-ignores-a-taken-lock",
         package: Package::Core,
@@ -300,10 +300,13 @@ pub const BACKUP: [Mutation; 30] = [
         name: "restore-began-unrecorded",
         package: Package::Core,
         breaks: "a database restored with no archive named knows no lineage, so it claims nothing as it archives",
-        file: "src/db/backup/restore.rs",
+        file: "src/db/backup/archive.rs",
         original: "        self.record_history(Entry::Began { timeline, ancestors: lineage.ancestors, wall: lineage.began })?;\n",
         replacement: "",
-        integration: &["backups::archiving::databases_restored_with_no_archive_never_archive_under_one_timeline"],
+        integration: &[
+            "backups::archiving::databases_restored_with_no_archive_never_archive_under_one_timeline",
+            "store::copies::a_copy_archives_under_the_timeline_its_making_claimed",
+        ],
         unit: &[],
     },
     Mutation {
@@ -314,6 +317,66 @@ pub const BACKUP: [Mutation; 30] = [
         original: "(parent_timeline, Lsn(descriptor.branch)), descriptor.wall)",
         replacement: "(parent_timeline, Lsn(descriptor.branch)), descriptor.wall.saturating_add(1))",
         integration: &["store::copies::a_copy_archives_under_the_timeline_its_making_claimed"],
+        unit: &[],
+    },
+    Mutation {
+        name: "promoted-archiver-kept",
+        package: Package::Server,
+        breaks: "a member promoted again goes on from where its archive stood before, writing a segment over another member's",
+        file: "src/db/standby.rs",
+        original: "        self.archive_forgotten()?;\n",
+        replacement: "",
+        integration: &["handing::a_member_promoted_archives_on_from_the_last_segment"],
+        unit: &[],
+    },
+    Mutation {
+        name: "archive-taken-told-each-round",
+        package: Package::Core,
+        breaks: "a timeline taken is told again each round",
+        file: "src/db/backup/archive.rs",
+        original: "refused.filter(|_| before != taken)",
+        replacement: "refused",
+        integration: &["backups::archiving::a_timeline_taken_is_told_once_and_shown"],
+        unit: &[],
+    },
+    Mutation {
+        name: "archive-taken-job-fails",
+        package: Package::Core,
+        breaks: "a timeline taken fails the archive job each round, told as its failure",
+        file: "src/db/backup/archive.rs",
+        original: ".err().filter(|e| e.state != Some(ARCHIVE_TIMELINE_TAKEN))",
+        replacement: ".err()",
+        integration: &["backups::archiving::a_timeline_taken_is_told_once_and_shown"],
+        unit: &[],
+    },
+    Mutation {
+        name: "archive-status-taken-unshown",
+        package: Package::Core,
+        breaks: "ARCHIVE_STATUS shows a timeline taken as archiving",
+        file: "src/system/archive.rs",
+        original: "taken == Some(timeline)",
+        replacement: "false",
+        integration: &["backups::archiving::a_timeline_taken_is_told_once_and_shown"],
+        unit: &[],
+    },
+    Mutation {
+        name: "archive-status-held-unshown",
+        package: Package::Core,
+        breaks: "ARCHIVE_STATUS shows a database following as archiving",
+        file: "src/system/archive.rs",
+        original: "    } else if held {\n",
+        replacement: "    } else if false {\n",
+        integration: &[],
+        unit: &["system::archive::tests::the_state_is_decided_in_order"],
+    },
+    Mutation {
+        name: "archive-timeline-by-hand",
+        package: Package::Core,
+        breaks: "ARCHIVE.TIMELINE is set by hand, begun with no lineage recorded",
+        file: "src/db/backup/archive.rs",
+        original: "settings.key(name) == Some(ARCHIVE_TIMELINE)",
+        replacement: "settings.key(name).is_none()",
+        integration: &["backups::archiving::archive_timeline_is_refused_by_hand"],
         unit: &[],
     },
 ];
