@@ -103,12 +103,17 @@ pub(in crate::exec) struct Frame {
 impl Frame {
     /// The frame of the operand's rows `right`, one batch of its columns
     /// `columns` of its rows `width` wide, joined on `keys`, hashed by
-    /// `seed`.
+    /// `seed`. Of an operand that gave no batch it holds a column of no row
+    /// for each of `columns`, so a LEFT join's rows of nulls have the
+    /// columns its layout says, as the serial join's do (`held.rs`).
     ///
     /// # Errors
     ///
     /// A key column the batch lacks (SQLCODE -910).
-    pub(in crate::exec) fn of(right: Batch, (columns, width): (Vec<usize>, usize), keys: &[JoinKey], seed: Seed) -> Result<Frame> {
+    pub(in crate::exec) fn of(mut right: Batch, (columns, width): (Vec<usize>, usize), keys: &[JoinKey], seed: Seed) -> Result<Frame> {
+        if right.rows == 0 && right.columns.len() < columns.len() {
+            right.columns.resize_with(columns.len(), || Column::nulls(0));
+        }
         let places = keys
             .iter()
             .map(|k| columns.iter().position(|&c| c == k.right).ok_or_else(|| crate::exec::broken("a join key its built batch lacks")))
