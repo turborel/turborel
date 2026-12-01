@@ -3,6 +3,8 @@
 //! made to run, it is none, so a statement run pays nothing for it. A plan
 //! is written as EXPLAIN writes it, an operator a line.
 
+mod cuts;
+
 use std::fmt::Write;
 
 use super::{PhysicalPlanner, Plan};
@@ -135,7 +137,9 @@ impl Plan {
                 writeln!(out, "{pad}{detail}")
             }
             Plan::Polymorphic(p) => writeln!(out, "{pad}Polymorphic table function {}", p.function()),
-            Plan::Parallel(p) => writeln!(out, "{pad}Parallel  (degree={}{})", p.degree, spread_word(p.spread)),
+            Plan::Parallel(p) => {
+                writeln!(out, "{pad}Parallel  (degree={}{}{})", p.degree, cuts::cut_words(&p.input), spread_word(p.spread))
+            }
             Plan::Counted(c) => return write_counted(c, out, depth),
             Plan::Transfer(t) => writeln!(out, "{pad}{}", t.line()),
         };

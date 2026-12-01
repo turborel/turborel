@@ -214,9 +214,9 @@ fn scan_branch(
 /// (RULES.md D610), judged by the runtime filters `told`. It returns
 /// whether it could be.
 fn index_branch(plan: &Plan, (db, tx, rows): (&Db, TxId, Cutting<'_>), told: &[Told], out: &mut Vec<Branch>) -> Result<bool> {
-    let Plan::IndexScan { table, index, probe, slots, columns, covering, est, .. } = plan else { return Ok(false) };
+    let Plan::IndexScan { table, index, probe, slots, columns, covering, est, decided, .. } = plan else { return Ok(false) };
     let placed = db.probe(probe, slots)?;
-    let scanned = Scanned { table, index, probe: &placed, columns, covering: *covering };
+    let scanned = Scanned { table, index, probe: &placed, columns, covering: *covering, decided: decided.as_deref() };
     let Some(split) = rows.index(db, tx, &scanned, (crate::physical::parallel_rows(*est), out.len()))? else { return Ok(false) };
     out.push(Branch { split, steps: judged(told.to_vec()), scanned: None, vets: false });
     Ok(true)

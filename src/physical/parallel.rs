@@ -462,8 +462,12 @@ fn stream_in(plan: &Plan, db: Option<&State>) -> Option<usize> {
     if let Plan::SeqScan { order, located, rows, .. } = plan {
         return (order.is_empty() && !located).then_some(*rows);
     }
-    if let Plan::IndexScan { reverse: false, located: false, decided: None, probe, est, .. } = plan {
-        return (!matches!(probe, Probe::Xml(_) | Probe::Predicate { .. })).then(|| rows_of(*est));
+    // [DESIGN] (RULES.md D1570) Of any probe its index may cut, a
+    // function's call and an XML query among them, and a conjunct it
+    // decides of each entry (RULES.md D85). An XML query the index
+    // answers from its entries is read whole (`exec/answered.rs`).
+    if let Plan::IndexScan { reverse: false, located: false, probe, est, .. } = plan {
+        return (!answered(probe)).then(|| rows_of(*est));
     }
     if let Plan::Filter { cond, input, .. } = plan {
         let calm = calm_cond(cond) || db.is_some_and(|db| bound_calm(cond, db));
@@ -487,6 +491,11 @@ fn stream_in(plan: &Plan, db: Option<&State>) -> Option<usize> {
     }
     let Plan::Append { left, right, .. } = plan else { return None };
     Some(stream_in(left, db)?.saturating_add(stream_in(right, db)?))
+}
+
+/// Whether `probe` is an XML query its index answers from its entries.
+fn answered(probe: &Probe) -> bool {
+    if let Probe::Xml(asked) = probe { asked.answered } else { false }
 }
 
 /// \[DESIGN\] Whether the part `plan` reads a table kept by column with

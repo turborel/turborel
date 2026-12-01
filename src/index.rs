@@ -14,8 +14,10 @@ pub mod diskann;
 mod key;
 mod names;
 pub use key::Key;
-pub use names::{BTREE_METHOD, HASH_METHOD, RTREE_METHOD};
+pub use names::{BTREE_METHOD, HASH_METHOD, RTREE_METHOD, cut_order};
 mod counted;
+#[cfg(test)]
+pub(crate) mod cut_check;
 mod entries;
 #[cfg(test)]
 pub(crate) use entries::searched;

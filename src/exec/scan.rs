@@ -6,6 +6,7 @@
 //! while the statement is not canceled (RULES.md D44).
 
 mod decided;
+pub(in crate::exec) use decided::Deciding;
 mod encoded;
 
 use std::sync::Arc;

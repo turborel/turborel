@@ -10,7 +10,8 @@
 //!                most (0, or 1 and u64), located u8
 //! 2 index scan:  table name, index (str), method (str), probe (probe.rs),
 //!                reverse u8, columns, detail (str), est f64, cost f64,
-//!                covering u8, located u8
+//!                covering u8, located u8, decided (0, or 1, a cond and
+//!                its column u32)
 //! 3 filter:      cond, detail (str), est f64, of read u8, input
 //! 4 project:     exprs (count u32, each an expr), detail (str), input
 //! 5 hash join:   left, right, keys, detail (str), est f64
@@ -28,8 +29,8 @@
 //! ```
 //!
 //! An index scan's probe is written placed with its statement's values,
-//! its slots then none. One that decides a conjunct of its own, as a
-//! spatial scan does, keeps its part home.
+//! its slots then none. The conjunct a scan decides of each entry, as a
+//! spatial scan does (RULES.md D85), goes with it (RULES.md D1571).
 
 pub(super) mod probe;
 
@@ -43,7 +44,7 @@ use crate::db::State;
 use crate::error::Result;
 use crate::exec::Db;
 use crate::logical::{Cond, Expr, OuterJoin};
-use crate::physical::{JoinKey, NodeCount, Plan, SemiJoin, SemiMethod};
+use crate::physical::{Decided, JoinKey, NodeCount, Plan, SemiJoin, SemiMethod};
 use crate::txn::Persistence;
 
 const SCAN: u8 = 1;
@@ -197,9 +198,6 @@ impl<'a> Writer<'a> {
         else {
             return None;
         };
-        if decided.is_some() {
-            return None;
-        }
         let placed = self.db.probe(probe, slots).ok()?;
         self.out.put_u8(INDEX_SCAN);
         put_name(self.out, table);
@@ -213,6 +211,11 @@ impl<'a> Writer<'a> {
         self.float(*cost);
         self.flag(*covering);
         self.flag(*located);
+        self.flag(decided.is_some());
+        if let Some(decided) = decided {
+            self.cond(&decided.cond, 1)?;
+            self.position(decided.column)?;
+        }
         Some(())
     }
 
@@ -414,15 +417,16 @@ impl<'a> Reading<'a> {
     }
 
     /// An index scan, as `Writer::scan` wrote it.
-    fn index_scan(&self, r: &mut Reader<'_>) -> Result<Plan> {
+    fn index_scan(&mut self, r: &mut Reader<'_>) -> Result<Plan> {
         let (table, index, method) = (self.table(r)?, r.str()?, r.str()?);
         if self.db.catalog.index(&index).is_none_or(|ix| ix.table != table) {
             return Err(missing(&format!("index {index} of the table {table}")));
         }
-        let (probe, reverse, columns, detail) = (probe::probe(r)?, flag(r)?, positions(r)?, r.str()?);
+        let (probe, reverse, columns, detail) = (probe::probe(self, r)?, flag(r)?, positions(r)?, r.str()?);
         let (est, cost, covering, located) = (float(r)?, float(r)?, flag(r)?, flag(r)?);
+        let decided = if flag(r)? { Some(Box::new(Decided { cond: self.cond(r, 1)?, column: position(r)? })) } else { None };
         let slots = Vec::new();
-        Ok(Plan::IndexScan { table, index, method, probe, slots, reverse, columns, detail, est, cost, covering, located, decided: None })
+        Ok(Plan::IndexScan { table, index, method, probe, slots, reverse, columns, detail, est, cost, covering, located, decided })
     }
 
     /// An outer join, as `Writer::join` wrote it.
