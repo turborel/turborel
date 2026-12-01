@@ -277,8 +277,8 @@ pub fn check(dir: &Path) {
             Ok(c) => {
                 let whole = if c.whole() { "whole" } else { "NOT WHOLE" };
                 let by = if c.by_key { "key and row" } else { "row" };
-                let (e, r, s, m) = (c.entries, c.rows, c.stale, c.missing);
-                note(&format!("{name}: {e} entries, {r} rows, {s} stale, {m} missing, by {by}, {whole}, in {:.1} s", took()));
+                let counts = format!("{} entries, {} rows, {} stale, {} missing", c.entries, c.rows, c.stale, c.missing);
+                note(&format!("{name}: {counts}, by {by}, {whole}, in {:.1} s", took()));
             }
             Err(e) => note(&format!("{name}: not checked, {e}")),
         }
