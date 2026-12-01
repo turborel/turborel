@@ -2,10 +2,11 @@
 //! taken, then an export (`db/export.rs`), which holds the checkpoints'
 //! turn shared. So no checkpoint changes the data file or truncates the
 //! log while the backup reads them. Readers and writers go on, writing to
-//! the log and the side files. Each durable file is copied a chunk at a
-//! time. A full backup copies every chunk, and an incremental one the
-//! chunks whose digest differs from its parent's. Then the checkpoint's
-//! image is copied. Then the log's records are copied, from the first that
+//! the log and the side files. The checkpoint's image is copied first, the
+//! claim on the backup's id (RULES.md D1594). Each durable file is copied
+//! a chunk at a time. A full backup copies every chunk, and an incremental
+//! one the chunks whose digest differs from its parent's. Then the log's
+//! records are copied, from the first that
 //! recovery from it reads to the log's end, and the log is synced through
 //! the last. The manifest is written last. Restored, the
 //! backup is recovered from its checkpoint with those records, as after a
@@ -198,7 +199,7 @@ impl Database {
         self.checkpoint()?;
         let mut export = self.export()?;
         let (image, from) = self.recovery_from(export.image())?;
-        let id = self.new_backup_id(&*target)?;
+        let (id, claimed) = self.claim_backup_id(&*target, (export.image(), &writing))?;
         let timeline = u32::try_from(self.snapshot()?.settings.integer(ARCHIVE_TIMELINE)).unwrap_or(1);
         let kind = if parent.is_some() { BackupKind::Incremental } else { BackupKind::Full };
         let entry = BackupEntry {
@@ -212,11 +213,16 @@ impl Database {
             bytes: 0,
             state: BackupState::Running,
             label: options.label.clone(),
-            started: self.snapshot()?.clock.now(),
+            started: self.dated_now()?,
             ended: 0,
         };
         let total = export.files().iter().map(|f| f.length).fold(0_u64, u64::saturating_add);
-        self.begin_backup(&entry, total)?;
+        if let Err(e) = self.begin_backup(&entry, total) {
+            // The failure is what is reported. An image left is no backup
+            // without its manifest.
+            let _ = target.remove(&format!("{}{IMAGE}", backup_prefix(&id)));
+            return Err(e);
+        }
         let mut copying = Copying {
             db: self,
             target: &*target,
@@ -224,7 +230,7 @@ impl Database {
             prefix: backup_prefix(&id),
             id,
             stop,
-            bytes: 0,
+            bytes: claimed,
             chunks: 0,
             written: 0,
         };
@@ -254,7 +260,6 @@ impl Copying<'_> {
             let prior = parent.and_then(|p| p.files.iter().find(|f| f.within == name));
             files.push(self.file(export, (index, file), prior)?);
         }
-        self.bytes = self.bytes.saturating_add(write_one(self.target, &format!("{}{IMAGE}", self.prefix), self.writing, export.image())?);
         let (stop, records) = self.records(from)?;
         let manifest = Manifest {
             id: self.id.clone(),
@@ -265,7 +270,7 @@ impl Copying<'_> {
             through,
             stop,
             started: entry.started,
-            ended: self.db.snapshot()?.clock.now(),
+            ended: self.db.dated_now()?,
             label: entry.label.clone(),
             records,
             bytes: self.bytes,
@@ -306,7 +311,7 @@ impl Database {
         target: &dyn BackupTarget,
     ) -> Result<BackupReport> {
         lock_builtin(&self.backups().running).remove(&entry.id);
-        entry.ended = self.snapshot()?.clock.now();
+        entry.ended = self.dated_now()?;
         match made {
             Ok((manifest, report)) => {
                 entry = BackupEntry { state: BackupState::Completed, stop: manifest.stop, bytes: report.bytes, ..entry };
@@ -328,17 +333,39 @@ impl Database {
         }
     }
 
-    /// An id for a backup to `target`. It is when it begins, then a count,
-    /// so ids sort as backups began.
-    fn new_backup_id(&self, target: &dyn BackupTarget) -> Result<String> {
+    /// An id for a backup to `target`, claimed by writing `image` there in
+    /// `writing`, as its first object, and that object's bytes (RULES.md
+    /// D1594). It is when it begins, then a count, so ids sort as backups
+    /// began. A target never replaces an object, so of two databases that
+    /// make one id in one microsecond, one writes the image and the other
+    /// takes the next count. The count only rises, so the tries end.
+    fn claim_backup_id(&self, target: &dyn BackupTarget, (image, writing): (&[u8], &Writing)) -> Result<(String, u64)> {
         let micros = u64::try_from(self.snapshot()?.clock.now()).unwrap_or(0);
         loop {
             let n = self.backups().taken.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let id = format!("B{micros:020}-{n:06}");
-            if target.list(&backup_prefix(&id))?.is_empty() {
-                return Ok(id);
+            if !target.list(&backup_prefix(&id))?.is_empty() {
+                continue;
+            }
+            let name = format!("{}{IMAGE}", backup_prefix(&id));
+            match write_one(target, &name, writing, image) {
+                Ok(bytes) => return Ok((id, bytes)),
+                Err(e) => {
+                    if !target.list(&name)?.contains(&name) {
+                        return Err(e);
+                    }
+                }
             }
         }
+    }
+
+    /// The time now on the scale of the commits' times, never before the
+    /// last commit's, which rise though the clock steps back (RULES.md
+    /// D164, D1596). A backup's start and end are dated so, and every
+    /// commit it holds is at or before its end.
+    fn dated_now(&self) -> Result<i64> {
+        let st = self.snapshot()?;
+        Ok(st.clock.now().max(st.tx.last_wall()))
     }
 
     /// The formats a backup's objects are written in, compressed first if

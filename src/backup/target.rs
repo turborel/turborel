@@ -25,7 +25,8 @@ use crate::sync::lock;
 /// * An object exists once `finish` of its upload returns, durably, and
 ///   never before. `read` and `list` see none of an upload not finished.
 /// * An object is never replaced. `finish` of an upload whose name exists
-///   fails (SQLCODE -910), the object left as it was.
+///   fails (SQLCODE -910), the object left as it was. Restores and backups
+///   at once claim timelines and ids by it (RULES.md D1592, D1594).
 /// * `read(name, offset, max)` returns up to `max` bytes from `offset`,
 ///   fewer only at the object's end, none at or past it. An object not
 ///   there is refused (SQLCODE -910).

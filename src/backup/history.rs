@@ -13,11 +13,14 @@
 //! removed (3):   segment
 //! point (4):     name | position u64 | wall i128
 //! restored (5):  location | id | timeline u32 | branch u64 | wall i128
+//! began (6):     timeline u32 | ancestors u32, each: timeline u32 |
+//!                branch u64 | wall i128
 //! segment:       location | timeline u32 | first u64 | last u64 |
 //!                bytes u64 | wall i128
 //! ```
 
 use super::BackupKind;
+use super::timeline::{Ancestry, Lineage};
 use crate::bytes::{Put, Reader};
 use crate::error::{Code, Result, SqlError};
 use crate::log::Lsn;
@@ -32,6 +35,7 @@ const ARCHIVED: u8 = 2;
 const REMOVED: u8 = 3;
 const POINT: u8 = 4;
 const RESTORED: u8 = 5;
+const BEGAN: u8 = 6;
 
 /// \[EXTENSION\] Where a backup stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,6 +156,27 @@ pub enum Entry {
         /// When it was restored.
         wall: i64,
     },
+    /// The database began a timeline, by a restore or as a copy (RULES.md
+    /// D1598). It is what the timeline's history in an archive holds, so
+    /// the database claims the timeline there as that history.
+    Began {
+        /// The timeline.
+        timeline: u32,
+        /// Its ancestors, oldest first.
+        ancestors: Ancestry,
+        /// When it began.
+        wall: i64,
+    },
+}
+
+/// \[EXTENSION\] The lineage of timeline `timeline` the newest of
+/// `entries` that began it names (RULES.md D1598), none if none did, as of
+/// the first timeline or one this database's history never saw begin.
+pub fn began(entries: &[Entry], timeline: u32) -> Option<Lineage> {
+    entries.iter().rev().find_map(|e| match e {
+        Entry::Began { timeline: t, ancestors, wall } => (*t == timeline).then(|| Lineage { ancestors: ancestors.clone(), began: *wall }),
+        Entry::Backup(_) | Entry::Archived(_) | Entry::Removed(_) | Entry::Point { .. } | Entry::Restored { .. } => None,
+    })
 }
 
 /// An instant as an entry writes it.
@@ -203,6 +228,15 @@ fn backup(r: &mut Reader<'_>) -> Result<BackupEntry> {
     Ok(BackupEntry { id, location, kind, parent, timeline, from, stop, bytes, state, label, started, ended })
 }
 
+fn began_entry(r: &mut Reader<'_>) -> Result<Entry> {
+    let timeline = r.u32()?;
+    let mut ancestors = Vec::new();
+    for _ in 0..r.u32()? {
+        ancestors.push((r.u32()?, Lsn(r.u64()?)));
+    }
+    Ok(Entry::Began { timeline, ancestors, wall: wall(r)? })
+}
+
 impl Entry {
     /// It encoded.
     pub fn encode(&self) -> Vec<u8> {
@@ -234,6 +268,18 @@ impl Entry {
                 out.put_u64(branch.0);
                 put_wall(&mut out, *wall);
             }
+            Entry::Began { timeline, ancestors, wall } => {
+                out.put_u8(BEGAN);
+                out.put_u32(*timeline);
+                // Each ancestor is a timeline of its own, a u32, so a u32
+                // counts them.
+                out.put_u32(u32::try_from(ancestors.len()).unwrap_or(u32::MAX));
+                for (ancestor, branch) in ancestors {
+                    out.put_u32(*ancestor);
+                    out.put_u64(branch.0);
+                }
+                put_wall(&mut out, *wall);
+            }
         }
         out
     }
@@ -256,6 +302,7 @@ impl Entry {
             RESTORED => {
                 Entry::Restored { location: r.str()?, id: r.str()?, timeline: r.u32()?, branch: Lsn(r.u64()?), wall: wall(&mut r)? }
             }
+            BEGAN => began_entry(&mut r)?,
             _ => return Err(r.corrupt("its kind is unknown")),
         };
         r.finish()?;
@@ -268,7 +315,7 @@ mod tests {
     use super::*;
 
     /// An entry of each kind.
-    fn entries() -> [Entry; 5] {
+    fn entries() -> [Entry; 6] {
         let segment = SegmentEntry { location: "/a".into(), timeline: 1, first: Lsn(1), last: Lsn(4), bytes: 9, wall: 3 };
         let backup = BackupEntry {
             id: "B".into(),
@@ -290,6 +337,7 @@ mod tests {
             Entry::Removed(segment),
             Entry::Point { name: "P".into(), position: Lsn(3), wall: -4 },
             Entry::Restored { location: "/b".into(), id: "B".into(), timeline: 2, branch: Lsn(7), wall: 5 },
+            Entry::Began { timeline: 3, ancestors: vec![(1, Lsn(4)), (2, Lsn(9))], wall: 6 },
         ]
     }
 
@@ -304,6 +352,19 @@ mod tests {
         assert_eq!(Entry::decode(&[HISTORY_FORMAT, 9]).err().map(|e| e.code), Some(Code::Corrupt));
         assert_eq!(BackupState::of(0), None);
         assert_eq!(BackupState::of(BackupState::Gone.code()), Some(BackupState::Gone));
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D1598. A timeline's lineage is the one
+    /// the newest entry that began it names, whatever entries come between,
+    /// and none for a timeline no entry began.
+    #[test]
+    fn a_timeline_s_lineage_is_the_newest_that_began_it() {
+        let began_at = |timeline: u32, wall: i64| Entry::Began { timeline, ancestors: vec![(1, Lsn(wall.unsigned_abs()))], wall };
+        let [backup, ..] = entries();
+        let held = [began_at(2, 3), backup, began_at(3, 4), began_at(2, 5)];
+        assert_eq!(began(&held, 2), Some(Lineage { ancestors: vec![(1, Lsn(5))], began: 5 }));
+        assert_eq!(began(&held, 3).map(|l| l.began), Some(4));
+        assert_eq!(began(&held, 1), None);
     }
 
     /// Verifies: [EXTENSION] RULES.md D166, the history's entries. SQLCODE
@@ -323,7 +384,7 @@ mod tests {
             format[0] = HISTORY_FORMAT.wrapping_add(1);
             assert_eq!(corrupt(&format), Some(Code::Corrupt));
         }
-        let [backup, _, _, point, _] = entries();
+        let [backup, _, _, point, _, _] = entries();
         let bytes = backup.encode();
         // The format, the kind, then the id "B", the location "/b" and the
         // backup's kind. Strings are a u32 length and their bytes.
