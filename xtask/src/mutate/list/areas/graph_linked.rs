@@ -67,7 +67,7 @@ const DEFERRED: &str = "index::vector::deferred::tests::a_deferred_engine_keeps_
 const PIECES: &str = "db::linked::tests::a_run_is_cut_in_pieces_of_held_bytes";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const GRAPH_LINKED: [Mutation; 39] = [
+pub const GRAPH_LINKED: [Mutation; 38] = [
     Mutation {
         name: "hnsw-added-delta-dropped",
         package: Package::Core,
@@ -102,11 +102,11 @@ pub const GRAPH_LINKED: [Mutation; 39] = [
         name: "hnsw-gap-taken",
         package: Package::Core,
         breaks: "a run past a gap in the count is applied",
-        file: "src/engine/hnsw/linked.rs",
-        original: "        if first > seq.saturating_add(1) {",
-        replacement: "        if first > seq.saturating_add(u64::MAX) {",
+        file: "src/engine/linked.rs",
+        original: "    if first <= seq.saturating_add(1) {",
+        replacement: "    if first <= seq.saturating_add(u64::MAX) {",
         integration: &[],
-        unit: &[HNSW_GAP],
+        unit: &[HNSW_GAP, DISKANN_GAP],
     },
     Mutation {
         name: "diskann-links-dropped",
@@ -117,16 +117,6 @@ pub const GRAPH_LINKED: [Mutation; 39] = [
         replacement: "            let _ = delta;",
         integration: &[FOLLOWERS],
         unit: &[DISKANN_FOUR],
-    },
-    Mutation {
-        name: "diskann-gap-taken",
-        package: Package::Core,
-        breaks: "a run past a gap in the count is applied",
-        file: "src/engine/diskann/linked.rs",
-        original: "        if first > seq.saturating_add(1) {",
-        replacement: "        if first > seq.saturating_add(u64::MAX) {",
-        integration: &[],
-        unit: &[DISKANN_GAP],
     },
     Mutation {
         name: "linked-built-unlinked",

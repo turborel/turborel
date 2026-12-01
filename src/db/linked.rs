@@ -250,10 +250,7 @@ impl Database {
     /// SQLCODE -910 if there is no such index. The index's, and the log's.
     pub(super) fn log_wholes(&self, names: &[String]) -> Result<()> {
         let st = self.snapshot()?;
-        for name in names {
-            st.link_index(name, &**st.index_of(name)?, true)?;
-        }
-        Ok(())
+        names.iter().try_for_each(|name| st.link_index(name, &**st.index_of(name)?, true))
     }
 
     /// \[DESIGN\] (RULES.md D1584) The number of the last change of index
