@@ -324,7 +324,10 @@ Closing one sets it closing before it ends its connections, and a
 connection that enters a database looks whether it is closing only once
 its row is shown there. So each connection is either ended by the close
 or turns itself away, and none slips in between. The close waits for
-every row to go before the program closes the database. A design that
+every row to go before the program closes the database. A database whose
+node a host plug-in's failure stops is closed in the same way, the
+registry watching that database's own stop and failing it on a thread
+that may wait, so the process and the others go on. A design that
 shared one database's services among all would let one database's busy
 workers, failed sign-ins or exhausted budget hold up the others, and a
 design of one process for each database would give up the one port and
