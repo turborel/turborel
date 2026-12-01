@@ -238,11 +238,16 @@ A search of many tickets runs on several threads, as a scan of a table
 does ([Parallel queries](../operator/04-settings.md#parallel-queries)).
 The index numbers each ticket by its row, so a search is cut into parts
 of rows, and each thread reads the tickets of its rows alone, its words'
-lists from the first of them on. On a member of a replica group, parts
-may be read on the other members too, as each holds the same tickets
-under the same rows ([Spreading queries](../operator/13-spreading.md)).
-EXPLAIN shows the part cut by the rows of the index. The rows are those
-the search finds on one thread.
+lists from the first of them on. A read of the best tickets by RANK is
+cut so too, each part giving the best of its rows, all ranked by the
+statistics the query read, and the parts' best are merged. On a member
+of a replica group, parts may be read on the other members too, as each
+holds the same tickets under the same rows ([Spreading
+queries](../operator/13-spreading.md)). A part ranking by RANK takes the
+statistics the query read with it, so a member that holds tickets added
+since ranks each ticket as the query's own member does. EXPLAIN shows
+the part cut by the rows of the index. The rows are those the search
+finds on one thread, and their ranks the same.
 
 ```sql
 INSERT INTO TICKETS WITH RECURSIVE N (I) AS (VALUES (CAST(6 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 4000)

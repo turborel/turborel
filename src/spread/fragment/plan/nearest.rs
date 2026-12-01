@@ -1,8 +1,8 @@
 //! \[DESIGN\] (RULES.md D1579) A nearest read in a part's bytes, the whole
 //! of its part, its measure and condition written as a filter's are, so
-//! their slots go placed with its statement's values. A read of a score
-//! keeps its part home, as the member's statistics of its index's terms
-//! need not be those its statement saw here.
+//! their slots go placed with its statement's values. A read of Rank's
+//! greatest goes with the statistics its statement read of its index, as
+//! its measure is a call of Rank (`expr.rs`, RULES.md D1578).
 //!
 //! What order its index cuts it in is not sent, as the member cuts where
 //! it is told.
@@ -31,9 +31,6 @@ pub(super) const NEAREST: u8 = 11;
 impl Writer<'_> {
     /// Writes `read`. None if a member cannot read it alone.
     pub(super) fn nearest(&mut self, read: &NearestRead) -> Option<()> {
-        if read.descending && read.query().is_some_and(|q| q.function.0.ranks()) {
-            return None;
-        }
         self.out.put_u8(NEAREST);
         crate::catalog::codec::put_name(self.out, &read.table);
         self.out.put_str(&read.index);
