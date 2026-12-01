@@ -49,12 +49,12 @@ fn a_trigger_nested_in_itself_past_the_limit_is_told_once() {
 #[test]
 fn a_failure_in_triggers_fired_in_turn_is_told_once() {
     let a = session();
-    a.run("CREATE TABLE FIRST (N INTEGER)").unwrap();
-    a.run("CREATE TABLE SECOND (N INTEGER)").unwrap();
-    a.run("CREATE TRIGGER OUTER_T AFTER INSERT ON FIRST REFERENCING NEW AS X FOR EACH ROW INSERT INTO SECOND VALUES (X.N)").unwrap();
-    a.run("CREATE TRIGGER INNER_T AFTER INSERT ON SECOND REFERENCING NEW AS X FOR EACH ROW INSERT INTO FIRST VALUES (1 / (X.N - X.N))")
+    a.run("CREATE TABLE FIRED (N INTEGER)").unwrap();
+    a.run("CREATE TABLE FIRING (N INTEGER)").unwrap();
+    a.run("CREATE TRIGGER OUTER_T AFTER INSERT ON FIRED REFERENCING NEW AS X FOR EACH ROW INSERT INTO FIRING VALUES (X.N)").unwrap();
+    a.run("CREATE TRIGGER INNER_T AFTER INSERT ON FIRING REFERENCING NEW AS X FOR EACH ROW INSERT INTO FIRED VALUES (1 / (X.N - X.N))")
         .unwrap();
-    let e = a.run("INSERT INTO FIRST VALUES (7)").unwrap_err();
+    let e = a.run("INSERT INTO FIRED VALUES (7)").unwrap_err();
     assert_eq!((e.sqlcode(), e.sqlstate().as_str()), (-301, "09000"));
     assert_eq!(
         e.described(),
