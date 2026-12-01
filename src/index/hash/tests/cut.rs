@@ -50,11 +50,13 @@ fn every_entry_and_a_key_are_cut_alike_on_copies_of_other_shapes() {
     let rows = 0..25_000_u64;
     let first = filled(&method, rows.clone(), spread_key);
     let other = filled(&method, rows.rev(), spread_key);
-    for row in 100_000..400_000_u64 {
-        other.insert(key(-1), row).unwrap();
+    // Keys of their own, so the table splits as they fill it, and merges
+    // back as they go only while it is a quarter full (`engine/hash.rs`).
+    for row in 100_000..200_000_u64 {
+        other.insert(key(-i128::from(row)), row).unwrap();
     }
-    for row in 100_000..400_000_u64 {
-        other.remove(&key(-1), row).unwrap();
+    for row in 100_000..200_000_u64 {
+        other.remove(&key(-i128::from(row)), row).unwrap();
     }
     assert!(buckets(&other) > buckets(&first), "the copy keeps more buckets: {} and {}", buckets(&other), buckets(&first));
     let checked = Probe::Compare { op: CompOp::Eq, value: Value::Approx(7.0) };
