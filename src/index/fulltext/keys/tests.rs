@@ -24,7 +24,7 @@ fn keys_and_values_read_back() {
         assert_eq!(document_of(&document_key(d)).unwrap(), d);
         assert_eq!(number_doc(&number_value(d, length)).unwrap(), (d, length));
         assert_eq!(hashed_row(&hashed_key(d)).unwrap(), row);
-        let docno = super::super::numbers::numbered(row.min(super::super::numbers::MOST_ROW), sequence).unwrap();
+        let docno = numbered(row.min(super::super::numbers::MOST_ROW), sequence).unwrap();
         assert_eq!(block_docno(&block_key(b"term", docno), b"term").unwrap(), docno);
         assert_eq!(count_of(&count_value(row)).unwrap(), row);
     }

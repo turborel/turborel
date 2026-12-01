@@ -15,7 +15,7 @@ use crate::index::searched;
 /// The number of the document of `row` at `sequence`, both within what
 /// the index numbers.
 fn numbered(row: RowId, sequence: u64) -> DocNo {
-    crate::index::fulltext::numbers::numbered(row, sequence).unwrap()
+    numbers::numbered(row, sequence).unwrap()
 }
 
 /// The blocks of `term` in `index`, each one's first number and postings.

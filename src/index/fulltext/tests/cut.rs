@@ -124,7 +124,7 @@ fn copies_added_in_other_orders_hold_the_same_parts() {
 /// probe it does not answer are not cut, or nothing.
 #[test]
 fn cuts_at_the_boundaries() {
-    let empty = dynamic(&super::index());
+    let empty = dynamic(&index());
     for probe in probes() {
         let (cuts, parts) = covering(&empty, &probe, 4);
         assert!(cuts.is_empty() && parts.iter().all(Vec::is_empty), "{probe:?}");

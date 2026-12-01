@@ -132,20 +132,24 @@ impl Pieces for Beside<'_> {
         let (next, failed) = (AtomicUsize::new(0), Mutex::new(Ok(())));
         thread::scope(|scope| {
             for _ in 0..self.degree() {
-                scope.spawn(|| {
-                    loop {
-                        let n = next.fetch_add(1, Ordering::SeqCst);
-                        if n >= count {
-                            return;
-                        }
-                        if let Err(e) = PreparedLoad::piece(&**self.load, &*job, n) {
-                            *failed.lock().unwrap_or_else(PoisonError::into_inner) = Err(e);
-                        }
-                    }
-                });
+                scope.spawn(|| taking(self.load, (&*job, count), (&next, &failed)));
             }
         });
         failed.into_inner().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Runs the pieces of `job` below `count` that `next` gives this thread,
+/// keeping a failure in `failed`.
+fn taking(load: &FullTextIndex, (job, count): (&Job, usize), (next, failed): (&AtomicUsize, &Mutex<Result<()>>)) {
+    loop {
+        let n = next.fetch_add(1, Ordering::SeqCst);
+        if n >= count {
+            return;
+        }
+        if let Err(e) = PreparedLoad::piece(load, job, n) {
+            *failed.lock().unwrap_or_else(PoisonError::into_inner) = Err(e);
+        }
     }
 }
 
