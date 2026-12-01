@@ -50,7 +50,7 @@ fn called(a: &Session, sql: &str) -> (Db, ScalarRef) {
 /// The bytes `f` is written as, none if it keeps its part home.
 fn sent(db: &Db, f: &ScalarRef) -> Option<Vec<u8>> {
     let mut out = Vec::new();
-    Writer { db, out: &mut out }.function(f)?;
+    Writer { db, out: &mut out, ranked: Vec::new() }.function(f)?;
     Some(out)
 }
 
