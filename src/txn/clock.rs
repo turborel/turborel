@@ -38,6 +38,8 @@ use std::time::Duration;
 use super::{Timestamp, TxId};
 use crate::sync::{Alone, lock_builtin, thread_stripe};
 
+mod follow;
+
 /// Commits that may be under way at once before one waits.
 const RING: u64 = 4096;
 /// Stripes of the open snapshots.
@@ -105,6 +107,18 @@ pub(super) struct Clock {
     /// The wall time of the last commit given one (`commit_wall`), in
     /// microseconds from 1970; `i64::MIN` before the first.
     wall: Alone<AtomicI64>,
+    /// The highest horizon given (RULES.md D1505). A read at a snapshot
+    /// given it begins only at or past it (`clock/follow.rs`).
+    last_horizon: AtomicU64,
+    /// The highest commit timestamp whose commit record was appended
+    /// (RULES.md D1501).
+    appended: Alone<AtomicU64>,
+    /// Whether it follows the timestamps of a log another replica writes
+    /// (RULES.md D1503). Its stable and durable timestamps are then the
+    /// covered one, and it gives no commit timestamp of its own.
+    following: AtomicBool,
+    /// The highest commit timestamp a followed log named.
+    seen: AtomicU64,
 }
 
 impl Clock {
@@ -124,6 +138,10 @@ impl Clock {
                 .map(|_| Stripe { snapshots: Mutex::new(BTreeMap::new()), oldest: AtomicU64::new(NONE), active: AtomicUsize::new(0) })
                 .collect(),
             wall: Alone(AtomicI64::new(i64::MIN)),
+            last_horizon: AtomicU64::new(0),
+            appended: Alone(AtomicU64::new(0)),
+            following: AtomicBool::new(false),
+            seen: AtomicU64::new(0),
         }
     }
 
@@ -242,8 +260,13 @@ impl Clock {
         stripe.oldest.store(snapshots.first_key_value().map_or(NONE, |(&s, _)| s), Ordering::SeqCst);
     }
 
-    /// A commit timestamp, later than every one given before.
+    /// A commit timestamp, later than every one given before. While it
+    /// follows, it is the covered timestamp, as a commit there writes only
+    /// temporary tables, which no other session reads (RULES.md D1503).
     pub(super) fn take_commit(&self) -> Timestamp {
+        if self.following.load(Ordering::SeqCst) {
+            return self.durable.load(Ordering::SeqCst);
+        }
         let at = self.next_commit.fetch_add(1, Ordering::SeqCst);
         // Its slot in each ring is free once the commit `RING` before it is
         // durable. After a failed sync none is, and no change is taken.
@@ -367,31 +390,52 @@ impl Clock {
     /// it. A collection given such a horizon only collects less. A walk of
     /// versions outside any transaction raises it to its table's collected
     /// horizon (RULES.md D1322).
+    ///
+    /// \[DESIGN\] It is read twice, the first noted as given between, and
+    /// the lesser is the answer (RULES.md D1505). A read at a snapshot
+    /// given it counts its snapshot open, then looks at the highest noted.
+    /// Either it sees one past its snapshot and does not begin, or the
+    /// second read here sees its snapshot.
     pub(super) fn horizon(&self) -> Timestamp {
+        let first = self.oldest_open();
+        self.last_horizon.fetch_max(first, Ordering::SeqCst);
+        first.min(self.oldest_open())
+    }
+
+    /// The durable timestamp, read first, or the oldest open snapshot.
+    fn oldest_open(&self) -> Timestamp {
         let durable = self.durable.load(Ordering::SeqCst);
         self.stripes.iter().map(|s| s.oldest.load(Ordering::SeqCst)).fold(durable, u64::min)
     }
 
     /// Moves the counters past `highest`, an id or timestamp found in the
     /// log. No commit is under way, as in recovery, so every commit up to it
-    /// counts as ended.
+    /// counts as ended. While it follows, only its ids move, as its
+    /// timestamps are the followed log's (RULES.md D1503).
     pub(super) fn advance_past(&self, highest: u64) {
         let next = highest.saturating_add(1);
         self.next_id.fetch_max(stride_after(next), Ordering::SeqCst);
+        if self.following.load(Ordering::SeqCst) {
+            return;
+        }
         let commit = self.next_commit.fetch_max(next, Ordering::SeqCst).max(next);
         self.stable.fetch_max(commit.saturating_sub(1), Ordering::SeqCst);
         self.durable.fetch_max(commit.saturating_sub(1), Ordering::SeqCst);
+        // What recovery wrote names no older version (RULES.md D1505).
+        self.last_horizon.fetch_max(commit.saturating_sub(1), Ordering::SeqCst);
     }
 
     /// The highest transaction id or commit timestamp given so far, or past
-    /// which the counters were moved.
+    /// which the counters were moved, or a followed log named.
     pub(super) fn highest(&self) -> u64 {
-        self.next_id.load(Ordering::SeqCst).max(self.next_commit.load(Ordering::SeqCst)).saturating_sub(1)
+        let given = self.next_id.load(Ordering::SeqCst).max(self.next_commit.load(Ordering::SeqCst)).saturating_sub(1);
+        given.max(self.seen.load(Ordering::SeqCst))
     }
 
-    /// The latest commit timestamp given, 0 for none.
+    /// The latest commit timestamp given, or a followed log named, 0 for
+    /// none.
     pub(super) fn latest_commit(&self) -> Timestamp {
-        self.next_commit.load(Ordering::SeqCst).saturating_sub(1)
+        self.next_commit.load(Ordering::SeqCst).saturating_sub(1).max(self.seen.load(Ordering::SeqCst))
     }
 
     /// The next transaction id, for tests.

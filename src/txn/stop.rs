@@ -87,6 +87,13 @@ pub struct Stop {
     /// \[EXTENSION\] The debugger attached to the session, if one is
     /// (RULES.md D1005).
     debugged: Debugged,
+    /// \[EXTENSION\] The authorization its session's statements run with
+    /// now, as a member running a part of one checks it (RULES.md D1516).
+    asker: Mutex<Option<crate::catalog::Authorization>>,
+    /// \[EXTENSION\] The transaction of its session that last began a
+    /// statement, and the timestamp it reads at, as a part sent to another
+    /// member reads there (RULES.md D1512).
+    reading: [AtomicU64; 2],
     /// \[EXTENSION\] The share of the executor's workers its user's
     /// statements hold, if its user has a WORKER LIMIT (RULES.md D1486).
     share: Mutex<Option<crate::threads::Share>>,
@@ -116,6 +123,8 @@ impl Default for Stop {
             changed: Changed::default(),
             activity: Activity::default(),
             debugged: Debugged::default(),
+            asker: Mutex::default(),
+            reading: [AtomicU64::new(0), AtomicU64::new(0)],
             share: Mutex::default(),
         }
     }
@@ -132,6 +141,36 @@ fn expired(timeout: u64) -> SqlError {
 }
 
 impl Stop {
+    /// \[EXTENSION\] (RULES.md D1516) Notes that its session's statements
+    /// run with `who` from now on, as its session enters a call, a
+    /// routine of another owner or leaves one.
+    pub(crate) fn ask_as(&self, who: crate::catalog::Authorization) {
+        *self.asker.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(who);
+    }
+
+    /// \[EXTENSION\] The authorization its session's statements run with
+    /// now, if its session told it one.
+    pub(crate) fn asker(&self) -> Option<crate::catalog::Authorization> {
+        self.asker.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    }
+
+    /// \[EXTENSION\] (RULES.md D1512) Notes that `tx`, of its session,
+    /// reads at `snapshot` from now on.
+    pub(crate) fn reads_at(&self, tx: TxId, snapshot: crate::txn::Timestamp) {
+        let [by, at] = &self.reading;
+        at.store(snapshot, Ordering::Release);
+        by.store(tx, Ordering::Release);
+    }
+
+    /// \[EXTENSION\] The timestamp `tx` reads at, if it is the one of its
+    /// session `reads_at` noted last. Its session's statements run one at
+    /// a time, so it is the one its statement running reads at.
+    pub(crate) fn snapshot_of(&self, tx: TxId) -> Option<crate::txn::Timestamp> {
+        let [by, at] = &self.reading;
+        let snapshot = (by.load(Ordering::Acquire) == tx).then(|| at.load(Ordering::Acquire))?;
+        (by.load(Ordering::Acquire) == tx).then_some(snapshot)
+    }
+
     /// \[EXTENSION\] The debugger attached to its session, if one is
     /// (RULES.md D1005).
     pub(crate) fn debugged(&self) -> &Debugged {

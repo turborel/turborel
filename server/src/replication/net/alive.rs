@@ -1,5 +1,5 @@
 //! \[DESIGN\] How a link between members is kept alive, and found dead
-//! (RULES.md D1621, D1622). A member's link to another is a connection it
+//! (RULES.md D1621). A member's link to another is a connection it
 //! makes and writes its frames to, and the other end reads them. A write
 //! succeeds into a connection whose other end went away without closing
 //! it, as a member's does when it is made again at a new address and its
@@ -13,7 +13,7 @@
 //! connection once it heard nothing for `SILENT_TICKS` ticks, the silence
 //! counted from the last byte read, never from a write. The member that
 //! made it makes it again a tick later, and each attempt resolves the
-//! other member's name afresh (`dial`), keeping no address resolved
+//! other member's name afresh (`sockets::connected`), keeping no address resolved
 //! earlier.
 //!
 //! The silence is counted in the ticks this member's watch runs, not read
@@ -23,68 +23,21 @@
 //! those that arrived meanwhile. A member slow to run, or whose peers ran
 //! as slowly in the same stall, drops no link of its own slowness.
 //!
-//! TCP keepalive is on for both ends as a second watch (`keep_alive`),
-//! should the heartbeats stop with the program, the connection idle.
+//! TCP keepalive is on for both ends as a second watch
+//! (`sockets::keep_alive`), should the heartbeats stop with the program,
+//! the connection idle.
 
-use std::future::Future;
 use std::io;
-use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, ReadBuf};
-use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 use turborel_replication::SILENT_TICKS;
-use turborel_replication::vr::VIEW_TIMEOUT_TICKS;
 
 use super::{read_frame, write_frame};
-use crate::keepalive::Keepalive;
-
-/// \[DESIGN\] The probes of TCP keepalive left unanswered before the
-/// system drops a link. One is enough, as the heartbeats already let the
-/// connection idle a view timeout first.
-const PROBES: u32 = 1;
-/// \[DESIGN\] The seconds between keepalive's probes, the least the
-/// systems count.
-const PROBE_INTERVAL: Duration = Duration::from_secs(1);
-
-/// How a link resolves a member's host name and port to its addresses.
-pub(super) type Names = Arc<dyn Fn(String, u16) -> Pin<Box<dyn Future<Output = io::Result<Vec<SocketAddr>>> + Send>> + Send + Sync>;
-
-/// The system's resolution of names.
-pub(super) fn system_names() -> Names {
-    Arc::new(|host, port| Box::pin(async move { Ok(tokio::net::lookup_host((host.as_str(), port)).await?.collect()) }))
-}
-
-/// A connection to `host` at `port`, its name resolved by `names` now,
-/// each address it gives tried in turn.
-pub(super) async fn dial(names: &Names, host: &str, port: u16) -> io::Result<TcpStream> {
-    let mut failed = None;
-    for address in names(host.to_owned(), port).await? {
-        match TcpStream::connect(address).await {
-            Ok(stream) => return Ok(stream),
-            Err(e) => failed = Some(e),
-        }
-    }
-    Err(failed.unwrap_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("{host} names no address"))))
-}
-
-/// Turns TCP keepalive on for a link's `stream`, its connection idle for
-/// a view timeout of ticks of `tick` before the first probe, in whole
-/// seconds. A platform that cannot set the times keeps its own, and one
-/// that cannot turn it on goes without, the heartbeats watching the link
-/// all the same.
-pub(super) fn keep_alive(stream: &TcpStream, tick: Duration) {
-    let idle = tick.saturating_mul(u32::try_from(VIEW_TIMEOUT_TICKS).unwrap_or(u32::MAX));
-    let idle = Duration::from_secs(idle.as_millis().div_ceil(1000).max(1).try_into().unwrap_or(u64::MAX));
-    let times = Keepalive { idle: Some(idle), interval: Some(PROBE_INTERVAL), probes: Some(PROBES) };
-    if times.apply(stream).is_err() {
-        drop(Keepalive::default().apply(stream));
-    }
-}
 
 /// Writes the frames of `queue` to `stream`, a link this member made, a
 /// heartbeat at each tick of `tick` it writes nothing else, and reads what

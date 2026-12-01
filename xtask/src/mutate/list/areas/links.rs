@@ -112,10 +112,13 @@ pub const LINKS: [Mutation; 10] = [
         name: "link-keepalive-off",
         package: Package::Server,
         breaks: "a link between members has no TCP keepalive, so a stopped member's links last until a write fails",
-        file: "server/src/replication/net/alive.rs",
+        file: "server/src/replication/net/sockets.rs",
         original: "    if times.apply(stream).is_err() {\n        drop(Keepalive::default().apply(stream));\n    }",
         replacement: "    drop(times);",
         integration: &[],
-        unit: &["replication::net::alive::tests::a_link_has_tcp_keepalive_after_a_view_timeout_of_quiet"],
+        unit: &[
+            "replication::net::sockets::tests::a_link_has_tcp_keepalive_after_a_view_timeout_of_quiet",
+            "replication::net::sockets::tests::both_ends_of_a_link_send_each_write_at_once",
+        ],
     },
 ];

@@ -12,6 +12,8 @@
 //! whose journals were lost from a backup of the group, as hand-overs go on.
 //! One makes each member crashed again at a new address, the others' links
 //! to it lost until each is made again.
+//! One reads spread over the members beside the writers, through the faults
+//! of real databases.
 
 use super::{Faults, Plan, Weather};
 
@@ -19,7 +21,7 @@ use super::{Faults, Plan, Weather};
 pub type Named = (&'static str, fn() -> Plan);
 
 /// A plan by name, as `cargo xtask simulate --plan NAME` picks it.
-pub const PLANS: [Named; 11] = [
+pub const PLANS: [Named; 12] = [
     ("three", three),
     ("five", five),
     ("storm", storm),
@@ -31,6 +33,7 @@ pub const PLANS: [Named; 11] = [
     ("handing", handing),
     ("seeding", seeding),
     ("moving", moving),
+    ("spreading", spreading),
 ];
 
 /// The plan named `name`, if one is.
@@ -63,7 +66,7 @@ fn of(replicas: u32) -> Plan {
         full_moments: 1,
         moved: 0,
     };
-    Plan { replicas, spares: 0, faulty: 3000, calm: 2000, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults }
+    Plan { replicas, spares: 0, faulty: 3000, calm: 2000, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults, spread: 0 }
 }
 
 /// A group of three.
@@ -121,7 +124,7 @@ pub fn retaining() -> Plan {
         full_moments: 1,
         moved: 0,
     };
-    Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults }
+    Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults, spread: 0 }
 }
 
 /// Three replicas keeping 200 bytes of the log, crashing often, half of
@@ -144,7 +147,7 @@ pub fn losing() -> Plan {
         full_moments: 1,
         moved: 0,
     };
-    Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults }
+    Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults, spread: 0 }
 }
 
 /// Three replicas with real databases, with 2000 moments of faults and
@@ -169,7 +172,7 @@ pub fn databases() -> Plan {
         full_moments: 1,
         moved: 0,
     };
-    Plan { replicas: 3, spares: 0, faulty: 2000, calm: 2000, append: 200, tick_moments: 5, retain_bytes: 4096, faults }
+    Plan { replicas: 3, spares: 0, faulty: 2000, calm: 2000, append: 200, tick_moments: 5, retain_bytes: 4096, faults, spread: 0 }
 }
 
 /// Three replicas and four spares, through the faults of `three` but
@@ -212,7 +215,7 @@ pub fn filling() -> Plan {
         full_moments: 500,
         moved: 0,
     };
-    Plan { replicas: 5, spares: 0, faulty: 2000, calm: 2500, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults }
+    Plan { replicas: 5, spares: 0, faulty: 2000, calm: 2500, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults, spread: 0 }
 }
 
 /// Three replicas with the faults of `databases`, whose primary is asked
@@ -235,6 +238,16 @@ pub fn seeding() -> Plan {
     let mut plan = losing();
     plan.faults.seed = 500;
     plan.faults.hand_over = 3;
+    plan
+}
+
+/// \[EXTENSION\] The faults of `databases`, a reader on the primary's
+/// database reading spread over the members at 20 moments in a thousand,
+/// beside the writers (RULES.md D1511 to D1519). Each member it asks may be
+/// behind, cut off, declining, failing a morsel or lost midway.
+pub fn spreading() -> Plan {
+    let mut plan = databases();
+    plan.spread = 20;
     plan
 }
 

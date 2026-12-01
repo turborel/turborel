@@ -273,6 +273,21 @@ applied, which may lag the primary. A session that must read its own
 write names its commit's log position and waits until the backup replica
 has applied that far (D194, 11.6).
 
+A backup reads at the primary's own commit timestamps. Each commit
+record carries its floor, the primary's stable timestamp as the record
+is appended, and each abort record the timestamp its transaction took and
+committed nothing at (D1500, D1501). The backup's covered timestamp is
+the highest floor applied, moved on over each later timestamp a record
+names, one after another, and its readers read there (D1503). Its replay
+keeps the version a change replaces for older snapshots, collected as a
+primary collects its own (D1502). It takes back no index entry of such a
+version as it replays, and mends each row's entry under its present key, so
+collection takes the old entries back once no snapshot reads them.
+Opened again, it keeps the versions from the first commit past what its
+files held, as its store's new life begins there (D1607). Its position
+applied stops before a commit not yet covered, so a read that waits for
+a position reads every commit at or before it, whole (D1504).
+
 A primary must not serve reads of a state a newer view has already
 changed. A primary cut off from every other member would otherwise go
 on calling itself primary while another took over. So a primary serves
@@ -401,16 +416,57 @@ changes in order, at most one primary serves a view, no primary
 confirming reads has a later view served (D1417), and once the faults
 stop the group converges. A failure names its seed, so the run can be
 made again exactly. Tests in real time could not reach most of these
-orders of events, and a seed reaches each of them again at will.
+orders of events, and a seed reaches each of them again at will. A
+reader on the primary's real database also reads spread over the
+members, served over links in memory that fail as the seed draws, and
+its rows must be those it reads alone in the same snapshot (D1519).
+
+## 12.10 Parts of a query on other members
+
+Every member holds the whole database and reads it at the primary's
+timestamps, so a query's parallel part may read some of its morsels on
+the other members and give the rows it gives read alone (D1511). The
+asking node sends its statement's snapshot as a value, its timestamp and
+the log position through which every commit at or before it has its
+record (D1506). A member reads it only once its position applied reaches
+that position, waiting a heartbeat and a tick, and only if no horizon it
+has given is past the snapshot, else it declines (D1505, D1512).
+
+The part travels as a fragment, the pipeline below the operator that
+ends it (D1507). The member cuts its copy where the asking node cut its
+own, at row ids and index keys, which the log makes the same everywhere
+(D1508). What a member cannot evaluate alone keeps the part home
+(D1509), and the operands a hash join builds go as the rows the asking
+node built, so every member numbers its matches alike (D1510).
+
+The morsels are dealt to members by their threads, and each member is
+fed by a thread of the asking node's. A thread here takes a member's
+morsel once the member gave it whole, waits for one begun, and reads one
+not begun itself (D1514). A member runs as the asking session, its
+SELECT checked in the member's catalog (D1516). The link is a connection
+to the member's replication listener under the same mutual TLS, kept
+alive by the consensus's heartbeat and given up after its view timeout,
+as is a connection the member never answers. A node stopping ends its
+parts' links and lets the parts it serves roll back before its database
+closes (D1515). Whatever a member does, declining, failing, cut off or
+stopped, its morsels not given back whole are read here, so the
+statement's rows and errors are those it gives alone (D1519). The planner
+spreads a part only where the rows it reads, zones passed by left out,
+outweigh those sent back and each morsel's round trips, where its
+threads here read more than a part costs to open, and only as far as
+EXECUTOR.SPREAD_MEMBERS asks (D1517, D1518), and
+EXPLAIN shows where its morsels ran (D1513).
 
 ## See also
 
 - Decisions D25, D38, D55, D56, D57, D168, D194, D225, D270, D273,
   D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429, D1431,
-  D1490, D1491, D1492 and D1493 in RULES.md, and R-ERR-4.
+  D1490, D1491, D1492, D1493 and D1500 to D1519 in RULES.md, and
+  R-ERR-4.
 - The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
   `Standby` and `Log`.
 - The modules `replication/`, `src/db/standby`, `src/db`, `src/files`,
+  `src/parts` and `src/spread` for parts on other members,
   `server/` for the node and its network, and `support/` for the
   simulator.
 - Replication in the Operator's Guide, for replication as an operator

@@ -173,7 +173,7 @@ impl State {
             | Change::Update { .. }
             | Change::Delete { .. }
             | Change::Commit { .. }
-            | Change::Abort
+            | Change::Abort { .. }
             | Change::StatementUndone { .. }
             | Change::Checkpoint
             | Change::RestorePoint { .. }
@@ -216,7 +216,7 @@ impl State {
                 | Change::Update { .. }
                 | Change::Delete { .. }
                 | Change::Commit { .. }
-                | Change::Abort
+                | Change::Abort { .. }
                 | Change::StatementUndone { .. }
                 | Change::Checkpoint
                 | Change::RestorePoint { .. }

@@ -51,7 +51,9 @@ mod fetch_path;
 #[path = "estimates.rs"]
 mod estimates;
 mod first_groups;
+mod followed_history;
 mod found_tail;
+mod fragments;
 mod group_table;
 mod group_tables;
 mod grouped_parts;
@@ -115,6 +117,7 @@ mod skipping;
 mod sorts;
 mod spilled_joins;
 mod split_pairs;
+mod spread_parts;
 mod statistics;
 mod steady;
 mod stores;
@@ -399,7 +402,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 24] {
+fn grouping() -> [&'static [Mutation]; 26] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -418,6 +421,8 @@ fn grouping() -> [&'static [Mutation]; 24] {
         &logins::LOGINS,
         &similar::SIMILAR,
         &release_fixes::RELEASE_FIXES,
+        &fragments::FRAGMENTS,
+        &spread_parts::SPREAD_PARTS,
         &open_time::OPEN_TIME,
         &parallel_builds::PARALLEL_BUILDS,
         &super::counters::COUNTERS,
@@ -429,8 +434,9 @@ fn grouping() -> [&'static [Mutation]; 24] {
 }
 
 /// External plug-ins' areas, in order, then the routine debugger's
-/// protocol's and the store's, as `last` holds no more.
-fn plugins() -> [&'static [Mutation]; 11] {
+/// protocol's, then a following database's history's and the store's, as
+/// `last` holds no more.
+fn plugins() -> [&'static [Mutation]; 12] {
     [
         &super::plugins::PLUGINS,
         &super::plugins::PACKAGES,
@@ -442,6 +448,7 @@ fn plugins() -> [&'static [Mutation]; 11] {
         &super::plugins::settings::SETTINGS_PLUGINS,
         &super::plugins::planner::PLANNER,
         &debugger_api::DEBUGGER_API,
+        &followed_history::FOLLOWED_HISTORY,
         &stores::STORES,
     ]
 }

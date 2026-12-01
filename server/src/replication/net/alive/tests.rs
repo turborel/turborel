@@ -16,8 +16,9 @@ use turborel_replication::driver::Inbox;
 use turborel_replication::vr::{HEARTBEAT_TICKS, VIEW_TIMEOUT_TICKS};
 use turborel_replication::{ReplicaId, SILENT_TICKS};
 
+use super::super::sockets::Names;
 use super::super::{HELLO, RETRY_TICKS, TcpTransport, read_frame, write_frame};
-use super::{Names, carry, hear, keep_alive};
+use super::{carry, hear};
 use crate::replication::Links;
 
 /// The tick of these tests.
@@ -165,27 +166,6 @@ fn a_silent_link_is_made_again_at_the_address_its_name_gives_now() {
         assert_eq!(frame, b"after");
         linking.abort();
         drop(silent);
-    });
-}
-
-/// Verifies: [DESIGN] RULES.md D1622. A link has TCP keepalive on, its
-/// first probe after a view timeout of ticks, rounded up to whole seconds,
-/// here a second and a half made two. Its probes are a second apart, and
-/// the first unanswered drops it.
-#[test]
-fn a_link_has_tcp_keepalive_after_a_view_timeout_of_quiet() {
-    runtime().block_on(async {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let stream = tokio::net::TcpStream::connect(listener.local_addr().unwrap()).await.unwrap();
-        keep_alive(&stream, Duration::from_millis(150));
-        let socket = socket2::SockRef::from(&stream);
-        assert!(socket.keepalive().unwrap());
-        #[cfg(target_os = "linux")]
-        {
-            assert_eq!(socket.tcp_keepalive_time().unwrap(), Duration::from_secs(2));
-            assert_eq!(socket.tcp_keepalive_interval().unwrap(), Duration::from_secs(1));
-            assert_eq!(socket.tcp_keepalive_retries().unwrap(), 1);
-        }
     });
 }
 

@@ -79,6 +79,7 @@ impl Drop for Pushed<'_> {
         let s = self.session;
         *s.auth.borrow_mut() = std::mem::take(&mut self.auth);
         *s.role.borrow_mut() = self.role.take();
+        s.stop.ask_as(s.authorization());
         *s.schema.borrow_mut() = std::mem::take(&mut self.schema);
         s.prepared_collation.replace(std::mem::replace(&mut self.collating, Collating::AsSet));
         s.inner.borrow_mut().area = std::mem::take(&mut self.area);
@@ -117,7 +118,7 @@ impl Session {
         if let Some(level) = level {
             self.open_level(level);
         }
-        Ok(Pushed {
+        let pushed = Pushed {
             session: self,
             auth: self.auth.replace(owner),
             role: self.role.take(),
@@ -125,6 +126,8 @@ impl Session {
             collating: self.prepared_collation.replace(Collating::Fixed(None)),
             area: std::mem::take(&mut self.inner.borrow_mut().area),
             level: level.is_some(),
-        })
+        };
+        self.stop.ask_as(self.authorization());
+        Ok(pushed)
     }
 }

@@ -104,6 +104,8 @@ pub(in crate::exec) fn built_by_batch(plan: &Plan, db: &State) -> bool {
 pub(super) fn batches(plan: Plan, (db, tx): (&Db, TxId), deferred: &Deferred) -> Result<Batches> {
     let grouped = grouping(&plan, db);
     let Plan::Parallel(p) = plan else { return Err(broken("a part run in parallel is not one")) };
+    // [EXTENSION] its pipeline spread to members of its group (RULES.md D1518).
+    let db = &db.spread_as(p.spread);
     if grouped {
         return grouped_batches(*p, (db, tx), deferred);
     }
@@ -138,12 +140,12 @@ pub(super) fn batches(plan: Plan, (db, tx): (&Db, TxId), deferred: &Deferred) ->
 ///
 /// As its input's. SQLCODE -910 of a part not such a grouping.
 fn grouped_batches(part: Parallel, (db, tx): (&Db, TxId), deferred: &Deferred) -> Result<Batches> {
-    let Parallel { degree, input } = part;
+    let Parallel { degree, input, spread } = part;
     // An analyzed plan's count of the grouping's rows, taken of the part's
     // (RULES.md D378).
     if let Plan::Counted(c) = input {
         let Counted { count, input: counted } = *c;
-        let run = Plan::Parallel(Box::new(Parallel { degree, input: counted }));
+        let run = Plan::Parallel(Box::new(Parallel { degree, input: counted, spread }));
         return stream::batches_with(Plan::Counted(Box::new(Counted { count, input: run })), (db, tx), deferred);
     }
     let input = told::grouping_of(input, db);
@@ -190,7 +192,7 @@ mod tests {
 
     /// `input` as a part run in parallel.
     fn part(input: Plan) -> Plan {
-        Plan::Parallel(Box::new(Parallel { degree: 4, input }))
+        Plan::Parallel(Box::new(Parallel { degree: 4, input, spread: 0 }))
     }
 
     /// Verifies: [DESIGN] (RULES.md D1221) A join's keys find at most one group

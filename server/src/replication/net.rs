@@ -19,10 +19,14 @@
 //! as long, its TLS handshake within it, so both stay well within a view
 //! timeout. An attempt must not run longer. Windows tries a connection to
 //! a port nothing listens at again before it fails, however soon the port
-//! opens. Each attempt resolves the member's name afresh.
+//! opens. Each attempt resolves the member's name afresh, and each
+//! connection has TCP keepalive on (`net/sockets.rs`, D1622).
 //!
 //! Each link carries heartbeats both ways, and one that hears nothing for
 //! a few ticks is dropped and made again (`net/alive.rs`, RULES.md D1621).
+
+mod alive;
+mod sockets;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
@@ -44,8 +48,6 @@ use turborel_replication::{Configuration, Member, ReplicaId, Transport};
 
 use super::shown::Links;
 use crate::listening::addresses;
-
-mod alive;
 
 /// \[DESIGN\] What a connection between replicas begins with, the name of
 /// this protocol and its version.
@@ -83,11 +85,15 @@ pub struct TcpTransport {
     /// The interval of the replica's ticks, by which its links beat.
     tick: Duration,
     /// How a link resolves a member's name, afresh at each attempt.
-    names: alive::Names,
+    names: sockets::Names,
     listen: String,
     security: Option<Security>,
     /// How long a link down waits before it is made again.
     retry: Duration,
+    /// How a part's link is kept alive (`replication/parts.rs`).
+    timing: super::parts::Timing,
+    /// The parts this node serves and the links of those it asks.
+    parts: Arc<super::parts::Serving>,
     /// The members linked, which a reconfiguration changes.
     linked: Mutex<Linked>,
     inbox: Arc<Inbox>,
@@ -221,10 +227,12 @@ impl TcpTransport {
         Ok(TcpTransport {
             me,
             tick,
-            names: alive::system_names(),
+            names: sockets::system_names(),
             listen,
             security,
             retry: tick.saturating_mul(RETRY_TICKS),
+            timing: super::parts::Timing::of(tick),
+            parts: Arc::default(),
             linked: Mutex::new(linked),
             inbox,
             links,
@@ -286,12 +294,19 @@ impl TcpTransport {
     /// \[EXTENSION\] Stops listening, reading and sending. Every task is
     /// ended and its connections closed.
     pub fn stop(&self) {
+        // Its parts end first, as the links they run over are ended next.
+        self.parts.stop(self.timing.lost());
         for task in self.tasks.lock().unwrap_or_else(PoisonError::into_inner).drain(..) {
             task.abort();
         }
         for (_, keeper) in std::mem::take(&mut self.linked.lock().unwrap_or_else(PoisonError::into_inner).keepers) {
             keeper.abort();
         }
+    }
+
+    /// The parts this node serves and the links of those it asks.
+    pub(super) fn parts(&self) -> &Arc<super::parts::Serving> {
+        &self.parts
     }
 
     /// The address this transport listens at.
@@ -310,7 +325,7 @@ impl TcpTransport {
     /// connection not taken is told.
     async fn accept_all(self: Arc<Self>, listener: TcpListener, db: Database, asker: JobAsker) {
         loop {
-            let (stream, peer) = match listener.accept().await {
+            let (stream, peer) = match sockets::accepted(&listener, self.tick).await {
                 Ok(accepted) => accepted,
                 Err(e) => {
                     // An accept a signal interrupts is asked again at once.
@@ -323,7 +338,11 @@ impl TcpTransport {
             let reading = Arc::clone(&self);
             let (telling, asker) = (db.clone(), asker.clone());
             let task = tokio::spawn(async move {
-                if let Err(why) = reading.read_all(stream, &asker).await {
+                let read = match stream {
+                    Ok(stream) => reading.read_all(stream, &asker, &telling).await,
+                    Err(why) => Err(why),
+                };
+                if let Err(why) = read {
                     telling.tell(&Event::Replica { change: ReplicaChange::ConnectionRefused { peer: peer.to_string(), why } });
                 }
             });
@@ -333,29 +352,40 @@ impl TcpTransport {
         }
     }
 
-    /// Reads a connection, its hello and then its frames into the inbox.
-    async fn read_all(&self, stream: TcpStream, asker: &JobAsker) -> std::result::Result<(), String> {
-        alive::keep_alive(&stream, self.tick);
+    /// Reads a connection, its hello and then its frames into the inbox, or
+    /// serves the part it asks (`replication/parts.rs`) as `db`.
+    async fn read_all(&self, stream: TcpStream, asker: &JobAsker, db: &Database) -> std::result::Result<(), String> {
         match &self.security {
             Some(security) => {
                 let secured = security.acceptor.accept(stream).await.map_err(|e| format!("TLS refused: {e}"))?;
-                self.read_frames(secured, asker).await
+                self.read_frames(secured, asker, db).await
             }
-            None => self.read_frames(stream, asker).await,
+            None => self.read_frames(stream, asker, db).await,
         }
     }
 
     /// Reads the hello and frames of `stream`, and keeps it alive. A
-    /// heartbeat is heard, and put in no inbox (`net/alive.rs`).
-    async fn read_frames<S: AsyncRead + AsyncWrite + Unpin>(&self, mut stream: S, asker: &JobAsker) -> std::result::Result<(), String> {
+    /// heartbeat is heard, and put in no inbox (`net/alive.rs`). A
+    /// connection carrying a part is served as one (RULES.md D1515).
+    async fn read_frames<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
+        &self,
+        mut stream: S,
+        asker: &JobAsker,
+        db: &Database,
+    ) -> std::result::Result<(), String> {
         let mut hello = [0_u8; 12];
         stream.read_exact(&mut hello).await.map_err(|e| format!("no hello: {e}"))?;
-        if hello.get(..8) != Some(HELLO.as_slice()) {
+        let part = hello.get(..8) == Some(super::parts::HELLO.as_slice());
+        if hello.get(..8) != Some(HELLO.as_slice()) && !part {
             return Err("not a replica's hello".to_owned());
         }
         let from = ReplicaId(u32::from_le_bytes(hello.get(8..12).and_then(|b| b.try_into().ok()).unwrap_or_default()));
         if !self.linked.lock().unwrap_or_else(PoisonError::into_inner).linked(from) || from == self.me {
             return Err(format!("member {} is no other member", from.0));
+        }
+        if part {
+            super::parts::serve(stream, db.clone(), (self.timing, &self.parts)).await;
+            return Ok(());
         }
         let why = alive::hear(stream, self.tick, |frame| {
             self.links.heard(from);
@@ -376,7 +406,7 @@ impl TcpTransport {
         let address = self.linked.lock().unwrap_or_else(PoisonError::into_inner).addresses.get(&member).cloned().unwrap_or_default();
         let mut told: Option<String> = None;
         loop {
-            match self.connect(&address).await {
+            match self.connect(&address, HELLO).await {
                 Ok(stream) => {
                     told = None;
                     self.links.up(member, true);
@@ -398,13 +428,20 @@ impl TcpTransport {
         }
     }
 
+    /// \[EXTENSION\] A connection to `member` carrying a part, its hello
+    /// written (RULES.md D1515).
+    pub(super) async fn connect_part(&self, member: ReplicaId) -> std::result::Result<Box<dyn Stream>, String> {
+        let address = self.linked.lock().unwrap_or_else(PoisonError::into_inner).addresses.get(&member).cloned();
+        let address = address.ok_or_else(|| format!("member {} is no other member", member.0))?;
+        self.connect(&address, super::parts::HELLO).await
+    }
+
     /// A connection to `address`, secured if the links are, its hello
-    /// written. Its name is resolved now, and its TLS handshake is given
-    /// the time of an attempt too.
-    async fn connect(&self, address: &str) -> std::result::Result<Box<dyn Stream>, String> {
+    /// `hello` and this member's number written. Its name is resolved now,
+    /// and its TLS handshake is given the time of an attempt too.
+    async fn connect(&self, address: &str, hello: &[u8; 8]) -> std::result::Result<Box<dyn Stream>, String> {
         let (host, port) = host_and_port(address).map_err(|e| e.to_string())?;
-        let stream = within(self.retry, address, alive::dial(&self.names, &host, port)).await?;
-        alive::keep_alive(&stream, self.tick);
+        let stream = within(self.retry, address, sockets::connected(&self.names, (&host, port), self.tick)).await?;
         let mut stream: Box<dyn Stream> = match &self.security {
             Some(security) => {
                 let name = ServerName::try_from(host.clone()).map_err(|e| format!("{address}: {e}"))?;
@@ -414,7 +451,7 @@ impl TcpTransport {
             }
             None => Box::new(stream),
         };
-        let mut hello = HELLO.to_vec();
+        let mut hello = hello.to_vec();
         hello.extend_from_slice(&self.me.0.to_le_bytes());
         stream.write_all(&hello).await.map_err(|e| format!("{address}: {e}"))?;
         Ok(stream)
@@ -422,12 +459,12 @@ impl TcpTransport {
 }
 
 /// A connection's stream, secured or not.
-trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
+pub(super) trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
 
 impl<S: AsyncRead + AsyncWrite + Unpin + Send> Stream for S {}
 
 /// Writes `frame`, its length and then its bytes.
-async fn write_frame<S: AsyncWrite + Unpin>(stream: &mut S, frame: &[u8]) -> std::io::Result<()> {
+pub(super) async fn write_frame<S: AsyncWrite + Unpin>(stream: &mut S, frame: &[u8]) -> std::io::Result<()> {
     let len = u32::try_from(frame.len()).map_err(|_| std::io::Error::other("a frame too long"))?;
     stream.write_all(&len.to_le_bytes()).await?;
     stream.write_all(frame).await?;
@@ -436,7 +473,7 @@ async fn write_frame<S: AsyncWrite + Unpin>(stream: &mut S, frame: &[u8]) -> std
 
 /// Reads a frame, its length and then its bytes. They are read as they
 /// arrive, `RESERVED` of them reserved at first.
-async fn read_frame<S: AsyncRead + Unpin>(stream: &mut S) -> std::io::Result<Vec<u8>> {
+pub(super) async fn read_frame<S: AsyncRead + Unpin>(stream: &mut S) -> std::io::Result<Vec<u8>> {
     let mut len = [0_u8; 4];
     stream.read_exact(&mut len).await?;
     let len = usize::try_from(u32::from_le_bytes(len)).unwrap_or(usize::MAX);

@@ -14,16 +14,19 @@ use crate::txn::Timestamp;
 /// Where a record's body begins, after its version, kind and transaction.
 const BODY: usize = 10;
 
-/// Writes a commit's body, its timestamp and wall time.
-pub(super) fn put_commit(out: &mut Vec<u8>, at: Timestamp, wall: i64) {
+/// Writes a commit's body, its timestamp, wall time and floor. The floor
+/// goes last, so its wall time is read without it (`commit_wall`).
+pub(super) fn put_commit(out: &mut Vec<u8>, at: Timestamp, wall: i64, floor: Timestamp) {
     out.put_u64(at);
     out.put_i128(i128::from(wall));
+    out.put_u64(floor);
 }
 
 /// A commit, as `put_commit` wrote it.
 pub(super) fn commit(r: &mut Reader<'_>) -> Result<Change> {
     let at = r.u64()?;
-    Ok(Change::Commit { at, wall: wall(r)? })
+    let wall = wall(r)?;
+    Ok(Change::Commit { at, wall, floor: r.u64()? })
 }
 
 /// Writes a restore point's body, its name and wall time.
@@ -74,7 +77,7 @@ mod tests {
     /// record whole. It reads none from a record of another kind.
     #[test]
     fn commits_and_points_are_read_from_bytes() {
-        let commit = Record { tx: 3, change: Change::Commit { at: 9, wall: -5 } }.encode();
+        let commit = Record { tx: 3, change: Change::Commit { at: 9, wall: -5, floor: 8 } }.encode();
         let point = Record { tx: 0, change: Change::RestorePoint { name: "P".into(), wall: 4 } }.encode();
         assert_eq!(commit_wall(&commit), Some(-5));
         assert_eq!(point_name(&point), Some("P".to_owned()));

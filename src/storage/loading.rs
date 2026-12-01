@@ -8,7 +8,7 @@ use crate::error::Result;
 use crate::memory::Reservation;
 use crate::storage::lanes::Records;
 use crate::storage::{Row, RowId};
-use crate::txn::TxId;
+use crate::txn::{Timestamp, TxId};
 
 /// \[DESIGN\] A group a load wrote (RULES.md D1146). It holds its rows' ids,
 /// in order, and the extent it was written as, if it went to a segment. The
@@ -68,6 +68,18 @@ pub trait Loading {
     ///
     /// SQLCODE -916 if the extent is not whole. Writing it may fail too.
     fn redo_group(&self, first: RowId, extent: &[u8]) -> Result<()>;
+
+    /// \[DESIGN\] As `redo_group`, in a following database's replay, of a
+    /// load committed at `at` (RULES.md D1502). An engine keeping history
+    /// stamps the group so no snapshot before `at` reads its rows. The
+    /// default is `redo_group`.
+    ///
+    /// # Errors
+    ///
+    /// As `redo_group`.
+    fn redo_group_at(&self, first: RowId, extent: &[u8], _at: Timestamp) -> Result<()> {
+        self.redo_group(first, extent)
+    }
 
     /// \[DESIGN\] The rows of the group a load's log record holds as
     /// `extent`, each with its id, decoded. Recovery takes their index

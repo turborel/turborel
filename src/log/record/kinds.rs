@@ -94,7 +94,7 @@ impl Change {
             Change::Update { .. } => UPDATE,
             Change::Delete { .. } => DELETE,
             Change::Commit { .. } => COMMIT,
-            Change::Abort => ABORT,
+            Change::Abort { .. } => ABORT,
             Change::Checkpoint => CHECKPOINT,
             Change::StatementUndone { .. } => STATEMENT_UNDONE,
             Change::Stale { .. } => STALE,

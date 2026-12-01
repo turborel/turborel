@@ -29,24 +29,27 @@ pub struct Db {
     slots: Option<Slots>,
     /// Of a kept plan, what its correlated subqueries settled (RULES.md D793).
     subqueries: Option<Arc<KeptSubqueries>>,
+    /// \[EXTENSION\] Of a part run in parallel, the most members of its
+    /// replica group its pipeline spreads to, 0 for none (RULES.md D1518).
+    spread: usize,
 }
 
 impl Db {
     /// `state`, for a plan with no slots.
     pub fn of(state: &Arc<State>) -> Db {
-        Db { state: Arc::clone(state), slots: None, subqueries: None }
+        Db { state: Arc::clone(state), slots: None, subqueries: None, spread: 0 }
     }
 
     /// `state`, for a kept plan whose slots hold `slots` (RULES.md D610).
     pub fn slotted(state: &Arc<State>, slots: Slots) -> Db {
-        Db { state: Arc::clone(state), slots: Some(slots), subqueries: None }
+        Db { state: Arc::clone(state), slots: Some(slots), subqueries: None, spread: 0 }
     }
 
     /// Its statement's slots, executed in `state`, a copy of its own made
     /// for a part of the statement.
     #[must_use]
     pub fn in_state(&self, state: Arc<State>) -> Db {
-        Db { state, slots: self.slots.clone(), subqueries: self.subqueries.clone() }
+        Db { state, slots: self.slots.clone(), subqueries: self.subqueries.clone(), spread: self.spread }
     }
 
     /// It, running a kept plan whose correlated subqueries keep what they
@@ -54,6 +57,20 @@ impl Db {
     #[must_use]
     pub fn keeping(self, subqueries: Arc<KeptSubqueries>) -> Db {
         Db { subqueries: Some(subqueries), ..self }
+    }
+
+    /// \[EXTENSION\] It, running a part run in parallel whose pipeline
+    /// spreads to at most `members` members of its replica group, 0 for
+    /// none (RULES.md D1518). A part within it is run by its own.
+    #[must_use]
+    pub(crate) fn spread_as(&self, members: usize) -> Db {
+        Db { spread: members, ..self.clone() }
+    }
+
+    /// \[EXTENSION\] The most members the pipeline of the part it runs
+    /// spreads to, 0 for none.
+    pub(crate) fn spread(&self) -> usize {
+        self.spread
     }
 
     /// What its kept plan's correlated subqueries settled, if it runs one.
@@ -92,7 +109,7 @@ impl Deref for Db {
 
 impl From<Arc<State>> for Db {
     fn from(state: Arc<State>) -> Db {
-        Db { state, slots: None, subqueries: None }
+        Db { state, slots: None, subqueries: None, spread: 0 }
     }
 }
 

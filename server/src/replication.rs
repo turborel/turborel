@@ -27,6 +27,7 @@
 //! the archive first (`seed`, RULES.md D1492).
 
 mod net;
+mod parts;
 mod shown;
 #[cfg(test)]
 mod tests;
@@ -318,6 +319,9 @@ impl Prepared {
             None => DriverJob::add(db, &driver, self.tick)?,
         };
         self.transport.serve(runtime, db, db.job_asker(job))?;
+        // [EXTENSION] Queries' parts spread over the members linked (RULES.md D1515).
+        let parts = parts::Parts::new(Arc::clone(&self.transport), Arc::clone(&self.links), runtime.clone(), parts::Timing::of(self.tick));
+        db.set_spreader(Some(Arc::new(parts)))?;
         db.register_system_table(Box::new(Replicas(Arc::clone(&self.links), Arc::clone(&driver))))?;
         db.request_job(job, Duration::ZERO);
         Ok(Replication { driver, transport: self.transport })
@@ -351,6 +355,8 @@ impl Replication {
     pub fn stop(&self, db: &Database) -> Result<()> {
         self.transport.stop();
         self.driver.settle(refused("the node stopped"));
+        // Its queries' parts spread no more.
+        db.set_spreader(None)?;
         db.depose()
     }
 }
