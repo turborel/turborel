@@ -169,12 +169,12 @@ mod tests {
         // The root: no named entries, 2 numbered, each leading to a directory.
         let mut root = Reader::new(bytes, 12);
         assert_eq!((root.u16().unwrap(), root.u16().unwrap()), (0, 2));
-        assert_eq!((root.u32().unwrap(), root.u32().unwrap()), (3, SUBDIRECTORY | 32));
-        assert_eq!((root.u32().unwrap(), root.u32().unwrap()), (14, SUBDIRECTORY | 64));
+        assert_eq!((root.u32().unwrap(), root.u32().unwrap()), (3, SUBDIRECTORY | 0x20));
+        assert_eq!((root.u32().unwrap(), root.u32().unwrap()), (14, SUBDIRECTORY | 0x40));
         let mut icons = Reader::new(bytes, 32 + 14);
         assert_eq!(icons.u16().unwrap(), 2);
-        assert_eq!((icons.u32().unwrap(), icons.u32().unwrap()), (1, SUBDIRECTORY | 88));
-        assert_eq!((icons.u32().unwrap(), icons.u32().unwrap()), (2, SUBDIRECTORY | 112));
+        assert_eq!((icons.u32().unwrap(), icons.u32().unwrap()), (1, SUBDIRECTORY | 0x58));
+        assert_eq!((icons.u32().unwrap(), icons.u32().unwrap()), (2, SUBDIRECTORY | 0x70));
         let mut language = Reader::new(bytes, 88 + 14);
         assert_eq!(language.u16().unwrap(), 1);
         assert_eq!((language.u32().unwrap(), language.u32().unwrap()), (NEUTRAL, 160));

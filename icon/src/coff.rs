@@ -203,7 +203,7 @@ mod tests {
             assert_eq!(header.u16().unwrap(), machine.code());
             assert_eq!(header.u16().unwrap(), 1);
             assert_eq!(header.u32().unwrap(), 0);
-            let symbols = header.offset().unwrap();
+            assert_eq!(header.offset().unwrap(), 92);
             assert_eq!(header.u32().unwrap(), 2);
             assert_eq!(&object[20..28], b".rsrc\0\0\0");
             let mut sec = Reader::new(&object, 36);
@@ -211,18 +211,23 @@ mod tests {
             assert_eq!(sec.offset().unwrap(), 60);
             assert_eq!(sec.offset().unwrap(), 72);
             assert_eq!(&object[60..72], &section().bytes[..]);
-            let mut relocations = Reader::new(&object, 72);
-            for fixup in [0, 8] {
-                assert_eq!(relocations.u32().unwrap(), fixup);
-                assert_eq!(relocations.u32().unwrap(), 0);
-                assert_eq!(relocations.u16().unwrap(), machine.image_relative());
-            }
-            assert_eq!(symbols, 92);
-            assert_eq!(&object[92..100], b".rsrc\0\0\0");
-            assert_eq!((object[104], object[108], object[109]), (1, STATIC, 1));
-            assert_eq!(object.len(), 92 + 2 * 18 + 4);
-            assert!(object.ends_with(&[4, 0, 0, 0]));
+            relocations_and_symbols(&object, machine);
         }
+    }
+
+    /// Checks the relocations and the symbols of `object`, of the section
+    /// of `section()`, for `machine`.
+    fn relocations_and_symbols(object: &[u8], machine: Machine) {
+        let mut relocations = Reader::new(object, 72);
+        for fixup in [0, 8] {
+            assert_eq!(relocations.u32().unwrap(), fixup);
+            assert_eq!(relocations.u32().unwrap(), 0);
+            assert_eq!(relocations.u16().unwrap(), machine.image_relative());
+        }
+        assert_eq!(&object[92..100], b".rsrc\0\0\0");
+        assert_eq!((object[104], object[108], object[109]), (1, STATIC, 1));
+        assert_eq!(object.len(), 92 + 2 * 18 + 4);
+        assert!(object.ends_with(&[4, 0, 0, 0]));
     }
 
     /// Verifies: [DESIGN] D1601 an object for x86 says by `@feat.00` that
