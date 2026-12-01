@@ -424,26 +424,28 @@ add their counts (D1566). A full-text index beside writers takes its
 documents a batch at a time in the order one thread reads them, read on
 the workers. Its new documents are numbered in that order, and the
 workers count and write each batch in pieces, each term's records in one
-piece, its postings put in the order read (D1568). A method
-whose structure takes inserts at once has each worker insert the
-entries it makes, beside the others. An HNSW graph so built keeps its
-nodes in arrays reserved ahead, read with no lock, each list written
-under its node's lock. A DiskANN graph does so beside writers, and an
-IVF index beside writers takes each part's entries as runs of inserts,
-each run written under one hold of its lock (D1565, D1567). Any other method is handed its entries in the order one
-thread reads them, each morsel's made by a worker and held until its
-turn, and a method whose add first reads its document has that reading
-done there too (D1527, D1528). One that takes every entry before it
-writes any, as IVF trains its centroids and DiskANN links its graph by
-Vamana's passes, runs the pieces of its passes on the workers, cut by
-its data and never by the threads (D1569). The index is the one a fill
-on one thread makes, whatever the degree, or for a graph whose shape
-depends on the order its inserts meet in, one holding the same rows and
-vectors. Tests show it by a read built for them alone of everything each
-index holds, an approximate one's rows and vectors and its structure's
-invariants (D1529). The fill is bounded by the statement's degree and
-cancel and by its work area (D1523, D1525), and each is told as an
-event (D1526).
+piece, its postings put in the order read (D1568). A method whose
+structure takes inserts at once has each worker insert the entries it
+makes, beside the others. An HNSW graph so built keeps its nodes in
+arrays reserved ahead, read with no lock, each list written under its
+node's lock. A DiskANN graph does so beside writers, and an IVF index
+beside writers takes each part's entries as runs of inserts, each run
+written under one hold of its lock (D1565, D1567). Any other method is
+handed its entries in the order one thread reads them, each morsel's
+made by a worker and held until its turn, and a method whose add first
+reads its document has that reading done there too (D1527, D1528). One
+that takes every entry before it writes any, as IVF trains its centroids
+and DiskANN links its graph by Vamana's passes, runs the pieces of its
+passes on the workers, cut by its data and never by the threads. A
+quantizer trains its codebook in such pieces too, and an HNSW graph that
+keeps codes trains first and then links its entries in pieces beside one
+another (D1569). The index is the one a fill on one thread makes,
+whatever the degree, or for a graph whose shape depends on the order its
+inserts meet in, one holding the same rows and vectors. Tests show it by
+a read built for them alone of everything each index holds, an
+approximate one's rows and vectors and its structure's invariants
+(D1529). The fill is bounded by the statement's degree and cancel and by
+its work area (D1523, D1525), and each is told as an event (D1526).
 
 A freeze or a rewrite of a group changes no index entry, because no row
 id changes. A load adds the entries of its new rows, a group at a time
