@@ -31931,7 +31931,10 @@ over every worker by the hash of their row, added through its concurrent
 load (D1565, D1567), ended once at the end. A full-text or JSON index has
 the work of each add prepared on the workers and its entries added after
 in the order one thread would (D1568). No two workers add the same entry,
-so the indexes hold what a mending on one thread leaves (D1529).
+and each entry carries the leaf its row's read noted, which the worker
+notes again before it adds, so a B-tree entry's hint is the one the read
+gave (D500). So the indexes hold what a mending on one thread leaves
+(D1529).
 
 An open after a crash reports how long each of its phases took, reading
 the catalog and opening the log, replaying the log, mending the indexes,

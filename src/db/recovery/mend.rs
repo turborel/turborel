@@ -27,8 +27,10 @@
 //! they are added in, as a full-text index numbers its documents, has the
 //! work of each add that writes nothing spread so, and its entries added
 //! after in the order one thread mending would add them
-//! (`Index::prepared_load`). No two workers add the same entry, and the
-//! indexes hold what a mending on one thread leaves, entry by entry, or
+//! (`Index::prepared_load`). No two workers add the same entry. Each entry
+//! carries the leaf its row's read noted, which the worker adding it notes
+//! again first, so its hint is the one the read gave (RULES.md D500). So
+//! the indexes hold what a mending on one thread leaves, entry by entry, or
 //! for a graph the same rows and vectors (RULES.md D1529).
 
 use std::collections::HashSet;
@@ -41,6 +43,7 @@ use super::changes::{Changes, RowChange, TouchedRows, decode_change, decode_touc
 use super::{MethodMended, RecoveryReport, Touched, take_back};
 use crate::catalog::{IndexDesc, QualifiedName};
 use crate::db::{Database, State};
+use crate::engine::tree::hints;
 use crate::error::{Code, Result, SqlError};
 use crate::hash::xxhash::xxh3_64_words;
 use crate::index::{Index, Key, LoadKind, Prepared};
@@ -65,11 +68,14 @@ fn spent_of(spent: &AtomicU64) -> Duration {
     Duration::from_nanos(spent.load(Ordering::Relaxed))
 }
 
-/// An entry a row recovery touched is to hold, in the index of `slot`.
+/// An entry a row recovery touched is to hold, in the index of `slot`,
+/// and the leaf its table's read of the row noted, by the row's id in its
+/// table (`engine/tree/hints.rs`).
 struct Wanted {
     slot: usize,
     key: Key,
     row: RowId,
+    read: (RowId, u64),
 }
 
 /// An index mended, its method, and how its entries are made.
@@ -149,6 +155,9 @@ impl Batch {
             if index.holds(&w.key, w.row)? {
                 return Ok(None);
             }
+            // The leaf the read noted, on the thread that adds the entry,
+            // so its hint is the one the read gave (RULES.md D500).
+            hints::note(w.read.0, w.read.1);
             mended.added.fetch_add(1, Ordering::Relaxed);
             if let Some(load) = index.prepared_load(LoadKind::BesideWriters) {
                 return load.prepare((w.key.clone(), w.row)).map(Some);
@@ -346,10 +355,11 @@ impl State {
         let (storage, mut near) = (self.storage_of(table)?, Near::default());
         for id in ids {
             let Some(now) = timed(reading, || storage.get_near(NO_TRANSACTION, id, None, &mut near))? else { continue };
+            let read = (id, hints::leaf_of(id).unwrap_or(hints::NO_LEAF));
             for (ix, partition) in &indexes {
                 if let Some(key) = ix.entry_of(&now) {
                     let slot = batch.slot(ix, self.index_of(&ix.name)?);
-                    batch.push(Wanted { slot, key, row: Self::entry_id(*partition, id)? })?;
+                    batch.push(Wanted { slot, key, row: Self::entry_id(*partition, id)?, read })?;
                 }
             }
         }
