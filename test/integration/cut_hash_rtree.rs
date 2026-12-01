@@ -50,12 +50,14 @@ fn tables() -> (Database, Session) {
             owner.run(&format!("INSERT INTO {table} VALUES {}", values.join(", "))).unwrap();
         }
     }
+    // An index statement runs outside a transaction.
+    owner.commit().unwrap();
     for index in
         ["CREATE INDEX HG ON H (G) USING hash", "CREATE INDEX PXY ON P (X, Y) USING rtree", "CREATE INDEX SS ON S (SHAPE) USING rtree"]
     {
         owner.run(index).unwrap();
+        owner.commit().unwrap();
     }
-    owner.commit().unwrap();
     db.maintain().unwrap();
     (db, owner)
 }

@@ -674,7 +674,25 @@ OK
 OK
 OK
  PLAN
-(to be pasted)
+--------------------------------------------------------------
+ -- bound:
+ Project COUNT(*), SUM(READINGS.READING)
+   Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
+     Filter READINGS.SENSOR = 3 AND READINGS.READING < 50
+       Scan ANN.READINGS
+ -- rules: none
+ -- optimized:
+ Project COUNT(*), SUM(READINGS.READING)
+   Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
+     Filter READINGS.SENSOR = 3 AND READINGS.READING < 50
+       Scan ANN.READINGS
+ -- physical:
+ Project COUNT(*), SUM(READINGS.READING)
+   Parallel  (degree=2, cut by hashes of READINGS_SENSOR)
+     Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
+       Filter READINGS.READING < 50  (est. rows=67)
+         IndexScan ANN.READINGS using READINGS_SENSOR [hash]: READINGS.SENSOR = 3  (est. rows=200, cost=1726.0)
+(17 rows)
 OK
 OK
 ```
