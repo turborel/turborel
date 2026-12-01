@@ -153,7 +153,9 @@ fn actual(s: &turborel::db::Session, sql: &str) -> Vec<String> {
 /// over how many members it spreads, and EXPLAIN ANALYZE that members
 /// gave morsels, and the rows each step gave as read alone. A query whose
 /// rows divide by zero fails spread as it fails alone. A part reading too
-/// few rows to be worth it is not spread.
+/// few rows to be worth it is not spread. A window part computed by batch
+/// read its stream whole here and spread nothing though EXPLAIN said it
+/// spread, which the window query fails without its fix.
 #[test]
 fn a_spread_part_gives_the_rows_read_on_one_node() {
     let group = Group::new("spread-rows", 3);
