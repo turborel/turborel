@@ -32027,7 +32027,9 @@ points a seeded generator picks, after changes committed and one rolled
 back, with a transaction open across its checkpoints that updated and
 deleted rows, the last checkpoint failed at one of its steps, taken
 whole, or not taken. After each recovery the rows are those committed
-and each index, a B-tree and a hash, is whole. Skipping the image after
+and each index, a B-tree and a hash, is whole. A B-tree's and a hash
+index's entries are matched by key and row, and the other methods', whose
+entries hold no key a row's values give as they are, by row alone. Skipping the image after
 of every change, or of a change a capture made durable without its image
 holds, leaves stale entries it finds. The open-time benchmark's `check`
 step runs the diagnostic on each index of its database.

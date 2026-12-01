@@ -1,7 +1,10 @@
 //! \[DESIGN\] A diagnostic that checks an index against its table (RULES.md
 //! D1497). Each entry the index holds is matched with a row of its table
 //! under the row's key now, and each row the index should hold with an
-//! entry. An index recovery mended holds what one built on the table would,
+//! entry. A B-tree's or a hash index's entries are matched by key and row.
+//! The other methods hold no key a row's values give as they are, a vector
+//! quantized or a document's terms, so theirs are matched by row alone.
+//! An index recovery mended holds what one built on the table would,
 //! so the check finds no entry stale and none missing. It reads the whole
 //! index and the whole table, and keeps a hash of each entry's key and its
 //! row, so it is for tests and for a database at rest.
@@ -29,6 +32,8 @@ pub struct Consistency {
     pub stale: u64,
     /// Rows the index holds no entry of under their key now.
     pub missing: u64,
+    /// Whether entries were matched by key and row, not by row alone.
+    pub by_key: bool,
 }
 
 impl Consistency {
@@ -38,8 +43,15 @@ impl Consistency {
     }
 }
 
-/// The hash of `key`'s values, and `row`, an entry as the check compares it.
-fn entry(key: &Key, row: RowId) -> (u64, RowId) {
+/// The methods whose entries hold the key a row's values give.
+const KEYED: [&str; 2] = ["btree", "hash"];
+
+/// The hash of `key`'s values, if `by_key`, and `row`, an entry as the
+/// check compares it.
+fn entry(key: &Key, row: RowId, by_key: bool) -> (u64, RowId) {
+    if !by_key {
+        return (0, row);
+    }
     let mut bytes = Vec::new();
     for value in &key.0 {
         put_value(&mut bytes, value);
@@ -63,26 +75,28 @@ impl Database {
         if !own {
             return Err(api(format!("[DESIGN] index {name} is a global index, which the check does not read")));
         }
-        let held = held(&st, name)?;
+        let by_key = KEYED.iter().any(|m| m.eq_ignore_ascii_case(&ix.method));
+        let held = held(&st, name, by_key)?;
         let columns: Vec<usize> = (0..table.columns.len()).collect();
         let mut wanted = Vec::new();
         for read in Arc::clone(st.storage_of(&ix.table)?).scan(NO_TRANSACTION, &columns) {
             let (id, row) = read?;
             if let Some(key) = ix.entry_of(&row) {
-                wanted.push(entry(&key, id));
+                wanted.push(entry(&key, id, by_key));
             }
         }
         wanted.sort_unstable();
-        Ok(compared(&held, &wanted))
+        Ok(Consistency { by_key, ..compared(&held, &wanted) })
     }
 }
 
-/// The entries index `name` of `st` holds, sorted.
-fn held(st: &State, name: &str) -> Result<Vec<(u64, RowId)>> {
+/// The entries index `name` of `st` holds, sorted, by key and row if
+/// `by_key`.
+fn held(st: &State, name: &str, by_key: bool) -> Result<Vec<(u64, RowId)>> {
     let mut held = Vec::new();
     for read in Arc::clone(st.index_of(name)?).search(&Probe::All, KeyOrder::Ascending) {
         let (key, row) = read?;
-        held.push(entry(&key, row));
+        held.push(entry(&key, row, by_key));
     }
     held.sort_unstable();
     Ok(held)
@@ -105,5 +119,5 @@ fn compared(held: &[(u64, RowId)], wanted: &[(u64, RowId)]) -> Consistency {
             Ordering::Greater => (w, missing) = (w.saturating_add(1), missing.saturating_add(1)),
         }
     }
-    Consistency { entries: count(held.len()), rows: count(wanted.len()), stale, missing }
+    Consistency { entries: count(held.len()), rows: count(wanted.len()), stale, missing, by_key: true }
 }

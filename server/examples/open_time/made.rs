@@ -276,7 +276,9 @@ pub fn check(dir: &Path) {
         match db.index_consistency(name) {
             Ok(c) => {
                 let whole = if c.whole() { "whole" } else { "NOT WHOLE" };
-                note(&format!("{name}: {} entries, {} rows, {} stale, {} missing, {whole}, in {:.1} s", c.entries, c.rows, c.stale, c.missing, took()));
+                let by = if c.by_key { "key and row" } else { "row" };
+                let (e, r, s, m) = (c.entries, c.rows, c.stale, c.missing);
+                note(&format!("{name}: {e} entries, {r} rows, {s} stale, {m} missing, by {by}, {whole}, in {:.1} s", took()));
             }
             Err(e) => note(&format!("{name}: not checked, {e}")),
         }

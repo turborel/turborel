@@ -199,7 +199,10 @@ pub const OPEN_TIME: [Mutation; 20] = [
         file: "src/db/recovery/mend.rs",
         original: "change.after.iter().filter(|_| held)",
         replacement: "change.after.iter().filter(|_| false)",
-        integration: &["recovery::recovery_reads_its_changes_a_segment_at_a_time"],
+        integration: &[
+            "recovery::recovery_reads_its_changes_a_segment_at_a_time",
+            "checkpoint_phases::crash_loop::every_index_holds_its_tables_rows_after_a_crash_at_random",
+        ],
         unit: &[],
     },
     Mutation {
@@ -219,7 +222,7 @@ pub const OPEN_TIME: [Mutation; 20] = [
         file: "src/db/recovery/analysis.rs",
         original: "lsn < at || self.checkpointed.is_some_and(|newest| lsn <= newest)",
         replacement: "lsn < at",
-        integration: &[],
+        integration: &["checkpoint_phases::crash_loop::every_index_holds_its_tables_rows_after_a_crash_at_random"],
         unit: &["db::recovery::tests::indexes_reopened_hold_only_changes_before_their_capture"],
     },
 ];
