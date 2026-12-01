@@ -534,7 +534,7 @@ impl Database {
         // (RULES.md D746).
         let undo = UndoStore::batched(undo_log(place)?, place.options.undo_batch).in_budget(&st.memory)?;
         let files = TableFiles::over(Arc::clone(&pool), file, undo).shadowed(Arc::clone(&place.shadows)).segmented(segment_place(place)?);
-        let undo = Arc::clone(files.undo());
+        let kept = Arc::clone(files.undo());
         // The column store's tables in the row store's files, which its checkpoints keep (RULES.md D31).
         self.register_engine(Box::new(RowStore::columns(files.clone(), TableOptions::default())))?;
         self.register_engine(Box::new(RowStore::new(files, TableOptions::default())))?;
@@ -550,6 +550,6 @@ impl Database {
         self.register_vector_methods(&pool, file)?;
         let rankings = self.snapshot()?.rankings.closure();
         self.register_index_method(Box::new(FullTextMethod::new(pool, file).with_rankings(rankings)))?;
-        Ok(undo)
+        Ok(kept)
     }
 }
