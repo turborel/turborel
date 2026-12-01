@@ -17,6 +17,10 @@
 //! and nothing is merged (RULES.md D1566). A b-tree beside writers so loads
 //! its records as many runs of sorted inserts at once.
 //!
+//! A method whose writes from the merged order are cut into pieces
+//! (`SortedLoad::load_pieces`) has them run on the fill's workers, through
+//! the fill's reference to the index (RULES.md D1568).
+//!
 //! A part that fails stops every run past it, and the error raised is that
 //! of the first part to fail, the first one thread reading the parts in
 //! turn would meet. Parts before it are read to their end, so a failure
@@ -28,9 +32,11 @@ use std::sync::{Arc, Mutex};
 
 use super::State;
 use super::parts::Parts;
+use super::spread::Workers;
+use crate::engine::spread::Spread;
 use crate::error::{Code, Result, SqlError};
 use crate::exec::{Morsels, Work};
-use crate::index::{Index, Key, LoadKind, SortedLoad};
+use crate::index::{Index, Job, Key, LoadKind, Pieces, SortedLoad};
 use crate::spill::{Area, Records, WorkAreas, merged_records, sorted_records};
 use crate::storage::RowId;
 use crate::sync::lock_builtin;
@@ -134,9 +140,31 @@ pub(super) fn fill(
         return Err(e);
     }
     if !load.loads_runs(kind) {
-        load.load_sorted(checked(parts, merged_records(runs)?), kind, (&st.work, area))?;
+        let pieces = FillPieces { workers: Workers { st, stop: parts.stop.clone(), degree }, index: Arc::clone(index), kind };
+        load.load_pieces(checked(parts, merged_records(runs)?), kind, (&st.work, area), &pieces)?;
     }
     Ok(entries)
+}
+
+/// \[DESIGN\] (RULES.md D1568) The fill's workers, running the pieces of
+/// the jobs `index`'s sorted load of `kind` cuts its writes into. Each
+/// piece is run through the fill's own reference to the index, so a load
+/// that holds no reference to itself hands its pieces to other threads.
+pub(super) struct FillPieces<'a> {
+    pub(super) workers: Workers<'a>,
+    pub(super) index: Arc<dyn Index>,
+    pub(super) kind: LoadKind,
+}
+
+impl Pieces for FillPieces<'_> {
+    fn degree(&self) -> usize {
+        self.workers.degree()
+    }
+
+    fn each(&self, job: Arc<Job>, count: usize) -> Result<()> {
+        let (index, kind) = (Arc::clone(&self.index), self.kind);
+        self.workers.each(count, Arc::new(move |n| index.sorted_load(kind).ok_or_else(not_sorted)?.piece(&*job, n)))
+    }
 }
 
 /// `records`, each looking first at the stop of `parts`, if any.

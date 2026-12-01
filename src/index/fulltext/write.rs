@@ -26,7 +26,8 @@
 //! (`BLinkTree::update`), so threads inserting documents of other rows at
 //! once never lose one. A document's writes failing part way are taken
 //! back, as far as storage lets them be, before the error is given,
-//! because a failed change has not been made (`Index`).
+//! because a failed change has not been made (`Index`). A remove waits for
+//! a fill beside writers to end (`beside.rs`, RULES.md D1568).
 
 use std::cell::Cell;
 
@@ -44,6 +45,7 @@ use crate::fulltext::{Language, stem};
 use crate::index::Key;
 use crate::spill::{ListItem, ListSpace, SpillList};
 use crate::storage::RowId;
+use crate::sync::read;
 use crate::value::Value;
 
 /// A change to a count: one more, or one less.
@@ -110,14 +112,6 @@ fn counted_of(record: &[u8]) -> Result<Counted> {
         Some(_) | None => return Err(corrupt()),
     };
     Ok(Counted { term: term.to_vec(), stem })
-}
-
-/// \[DESIGN\] A document read ahead of its add (`FullTextIndex::ready`).
-pub(super) struct Ready {
-    key: Key,
-    /// Its row and hash, if it has any words.
-    doc: Option<Doc>,
-    read: Option<Read>,
 }
 
 impl FullTextIndex {
@@ -187,30 +181,6 @@ impl FullTextIndex {
         // read, and tried again.
         let read = if self.tree.get(&document_key(doc))?.is_some() { None } else { Some(self.prepared(value)?) };
         self.add_read((value, doc), read)
-    }
-
-    /// \[DESIGN\] (RULES.md D1528) The document of `row` under `key` read
-    /// ahead of its add, which writes nothing, each term's stem with it,
-    /// so the thread adding it stems nothing.
-    ///
-    /// # Errors
-    ///
-    /// As `read_stemmed`.
-    pub(super) fn ready(&self, key: Key, row: RowId) -> Result<Ready> {
-        let value = single(&key)?;
-        let Some(hash) = hash_of(value, &self.reading)? else { return Ok(Ready { key, doc: None, read: None }) };
-        let read = self.read_stemmed(value)?;
-        Ok(Ready { doc: Some(Doc { row, hash }), read: Some(read), key })
-    }
-
-    /// Adds the entry `ready` was read of, as `add` adds it.
-    ///
-    /// # Errors
-    ///
-    /// As `add`.
-    pub(super) fn add_ready(&self, ready: Ready) -> Result<()> {
-        let Some(doc) = ready.doc else { return Ok(()) };
-        self.add_read((single(&ready.key)?, doc), ready.read)
     }
 
     /// `add` of `doc`, a document of `value`, of `read`, the document if it
@@ -428,12 +398,16 @@ impl FullTextIndex {
     }
 
     /// `remove`. It takes one count of `key`'s document in `row`, and its
-    /// entries with the last.
+    /// entries with the last. It waits for a fill beside writers to end,
+    /// which counts a document before it writes its terms (`beside.rs`).
     ///
     /// # Errors
     ///
-    /// As reading the document; the tree's.
+    /// As reading the document; the tree's; SQLCODE -910 if the fill's lock
+    /// is poisoned.
     pub(super) fn take_back(&self, key: &Key, row: RowId) -> Result<()> {
+        // A fill beside writers ends first (RULES.md D1568).
+        let _building = read(&self.building)?;
         let value = single(key)?;
         let Some(hash) = hash_of(value, &self.reading)? else { return Ok(()) };
         let doc = Doc { row, hash };

@@ -20,6 +20,7 @@
 //! (`BLinkTree::update`), so threads changing entries at once never lose
 //! a count, of a document or of a term.
 
+mod beside;
 mod block;
 mod cursor;
 mod document;
@@ -37,7 +38,7 @@ mod topk;
 mod write;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 pub(crate) use document::{DocChars, chars_of};
 pub use keys::{TermStatistics, Totals};
@@ -50,8 +51,8 @@ pub(crate) use rank::score;
 
 use super::counted::Files;
 use super::{
-    Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, LoadKind, NearestQuery, NearestSupport, NeighbourEntries, Predicate,
-    PreparedLoad, Probe, RowIds, SortedLoad, beside_only, load_by_one, whole_only,
+    Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, LoadKind, NearestQuery, NearestSupport, NeighbourEntries, Predicate, Probe,
+    RowIds, SortedLoad, load_by_one,
 };
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
@@ -327,6 +328,10 @@ pub struct FullTextIndex {
     /// Its term-lock stripes. A term's blocks are rewritten under its
     /// stripe's lock, taken after a row's (`write.rs`).
     terms: Vec<Mutex<()>>,
+    /// Held by a fill beside writers over its whole load, and taken to
+    /// remove an entry, so no remove meets a document counted before its
+    /// terms are written (`beside.rs`, RULES.md D1568).
+    building: RwLock<()>,
     discarded: AtomicBool,
     /// The ranking its Rank uses (FULLTEXT.RANKING), changed in place.
     ranking: Mutex<Arc<dyn Ranking>>,
@@ -355,6 +360,7 @@ impl FullTextIndex {
             spill,
             rows: (0..ROW_LOCKS).map(|_| Mutex::new(())).collect(),
             terms: (0..TERM_LOCKS).map(|_| Mutex::new(())).collect(),
+            building: RwLock::new(()),
             ranking: Mutex::new(Arc::new(Bm25)),
             rankings: built_in(),
             discarded: AtomicBool::new(false),
@@ -454,15 +460,17 @@ impl Index for FullTextIndex {
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, work: (&WorkAreas, Area)) -> Result<()> {
         load_by_one(self, entries, (LoadKind::Whole, work))
     }
-    /// Of a whole load only, as its tree is loaded in order only while it
-    /// is empty (`BLinkTree::load`). Beside writers each document is added
-    /// as a writer adds one (`fulltext/write.rs`).
-    fn sorted_load(&self, kind: LoadKind) -> Option<&dyn SortedLoad> {
-        whole_only(kind, self)
+    /// Beside writers, of its first records sorted, numbered and written in
+    /// pieces (`fulltext/beside.rs`).
+    fn load_beside_writers(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, work: (&WorkAreas, Area)) -> Result<()> {
+        load_by_one(self, entries, (LoadKind::BesideWriters, work))
     }
-    /// Beside writers, each document read ahead of its add (RULES.md D1528).
-    fn prepared_load(&self, kind: LoadKind) -> Option<&dyn PreparedLoad> {
-        beside_only(kind, self)
+    /// Of either load. A whole one loads its empty tree in order
+    /// (`BLinkTree::load`), and one beside writers writes its records in
+    /// pieces among theirs (RULES.md D1568).
+    fn sorted_load(&self, kind: LoadKind) -> Option<&dyn SortedLoad> {
+        let _ = kind;
+        Some(self)
     }
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         self.take_back(key, row)

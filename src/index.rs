@@ -64,7 +64,7 @@ pub use probe::{ColumnComparison, KeyOrder, Predicate, Probe};
 pub use projection::KeyProjection;
 pub use reachability::{REACHABILITY_METHOD, ReachabilityMethod};
 pub use rtree::{Envelopes, KeyPairs, RTreeMethod};
-pub use sorted_load::{LoadKind, SortedLoad, load_by_one, whole_only};
+pub use sorted_load::{InTurn, Job, LoadKind, Pieces, SortedLoad, load_by_one, whole_only};
 pub use sparse::{BLOCK_SIZE_OPTION, QUANTIZATION_OPTION, SPARSE_METHOD, SparseIndex, SparseMethod, VECTOR_TYPE};
 pub use spread_load::SpreadLoad;
 pub use structure::Index;
