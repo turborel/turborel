@@ -40,7 +40,7 @@ impl State {
             let Some(index) = self.mended_part(&ix.name)? else { continue };
             for (id, row) in &rows {
                 if let Some(key) = ix.entry_of(row) {
-                    take_back(&**index, &key, Self::entry_id(*partition, *id)?)?;
+                    take_back(&*index, &key, Self::entry_id(*partition, *id)?)?;
                 }
             }
         }

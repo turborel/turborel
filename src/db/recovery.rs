@@ -501,7 +501,7 @@ impl State {
             let Some(index) = self.mended_part(&ix.name)? else { continue };
             let id = Self::entry_id(partition, change.row)?;
             for key in change.before.iter().chain(&change.after).filter_map(|r| ix.entry_of(r)) {
-                take_back(&**index, &key, id)?;
+                take_back(&*index, &key, id)?;
             }
         }
         Ok(())
