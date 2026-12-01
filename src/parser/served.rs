@@ -1,7 +1,8 @@
 //! \[EXTENSION\] Statements of the connections a server serves (RULES.md
 //! D42). One ends a connection, the other cancels what it runs, each
-//! named by its ID in INFORMATION_SCHEMA.CONNECTIONS. ISO/IEC 9075:1992
-//! has none. In its notation:
+//! named by its ID in INFORMATION_SCHEMA.CONNECTIONS. Two more open and
+//! close a database the server serves beside its default (RULES.md
+//! D1552). ISO/IEC 9075:1992 has none. In its notation:
 //!
 //! ```text
 //! <end connection statement> ::=
@@ -9,11 +10,18 @@
 //! <cancel connection statement> ::=
 //!       CANCEL CONNECTION <connection identifier>
 //! <connection identifier> ::= <unsigned integer>
+//! <open database statement> ::= OPEN DATABASE <database name>
+//! <close database statement> ::= CLOSE DATABASE <database name>
+//! <database name> ::= <identifier>
 //! ```
 //!
 //! END and CONNECTION are `<reserved word>`s; CANCEL is not one, and stays
 //! a `<regular identifier>` everywhere else, matched as a word here alone
-//! (as the levels of isolation are, `parser/session.rs`).
+//! (as the levels of isolation are, `parser/session.rs`). OPEN and CLOSE
+//! are `<reserved word>`s that begin the cursor statements too, and
+//! DATABASE is no key word. So a database statement begins at OPEN or
+//! CLOSE, then the word DATABASE, then an `<identifier>`, and OPEN or
+//! CLOSE of a cursor named DATABASE is still read as one.
 
 use super::Parser;
 use crate::ast::{ServedStatement, SqlStatement};
@@ -23,6 +31,9 @@ use crate::lexer::{Tok, kw};
 /// \[EXTENSION\] The word that begins a `<cancel connection statement>`. It
 /// is a `<regular identifier>` elsewhere, as no standard reserves it.
 pub(crate) const CANCEL: &str = "CANCEL";
+/// \[EXTENSION\] The word after OPEN or CLOSE that begins a database
+/// statement (RULES.md D1552). It is a `<regular identifier>` elsewhere.
+const DATABASE: &str = "DATABASE";
 
 impl Parser {
     /// Whether a `<cancel connection statement>` begins here. It does at
@@ -42,6 +53,27 @@ impl Parser {
         Ok(SqlStatement::Served(if end { ServedStatement::End { id } } else { ServedStatement::Cancel { id } }))
     }
 
+    /// Whether an `<open database statement>` or a `<close database
+    /// statement>` begins here. It does at OPEN or CLOSE, then the word
+    /// DATABASE, then an `<identifier>`.
+    pub(super) fn at_served_database(&self) -> bool {
+        let (Tok::KeyWord(first), Tok::Identifier(word), Tok::Identifier(_)) = (self.peek(), self.peek_at(1), self.peek_at(2)) else {
+            return false;
+        };
+        (*first == kw::OPEN || *first == kw::CLOSE) && word == DATABASE
+    }
+
+    /// `<open database statement>` or `<close database statement>`, as
+    /// the first word, OPEN or CLOSE (`at_served_database`), says.
+    pub(super) fn served_database(&mut self) -> Result<SqlStatement> {
+        let open = self.is_kw(kw::OPEN);
+        self.advance();
+        self.advance();
+        let at = self.here();
+        let name = self.identifier()?;
+        Ok(SqlStatement::Served(if open { ServedStatement::Open { name, at } } else { ServedStatement::Close { name, at } }))
+    }
+
     /// `<connection identifier>` ::= `<unsigned integer>`. It gives its
     /// value, and where it begins.
     fn connection_identifier(&mut self) -> Result<(u64, usize)> {
@@ -57,5 +89,28 @@ impl Parser {
         })?;
         self.advance();
         Ok((id, at))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The statement `sql` is.
+    fn parsed(sql: &str) -> Result<SqlStatement> {
+        Parser::new(sql)?.sql_statement()
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D1552. OPEN DATABASE and CLOSE DATABASE
+    /// read the `<identifier>` after them, a regular one folded to upper
+    /// case and a delimited one kept, and where it begins. OPEN and CLOSE of
+    /// a cursor, one named DATABASE among them, are a cursor's still.
+    #[test]
+    fn open_and_close_database_are_read_beside_cursors() {
+        let shown = |sql: &str| format!("{:?}", parsed(sql).unwrap());
+        assert_eq!(shown("OPEN DATABASE sales"), r#"Served(Open { name: "SALES", at: 14 })"#);
+        assert_eq!(shown("close database \"Hr\""), r#"Served(Close { name: "Hr", at: 15 })"#);
+        assert_eq!(shown("OPEN DATABASE"), r#"Open("DATABASE")"#, "a cursor named DATABASE");
+        assert_eq!(shown("CLOSE C"), r#"Close("C")"#);
     }
 }

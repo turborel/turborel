@@ -27,6 +27,7 @@
 //! 19 declared     count u32, then each column's declared type, its name
 //!                 and as SQL writes it, strings (`declared.rs`)
 //! 20 called       a CALL's procedure and its `?`s' modes (`called.rs`)
+//! 21 database     string: the database a Hello names (RULES.md D1550)
 //! ```
 
 use turborel::bytes::{Put, Reader};
@@ -59,6 +60,9 @@ pub(crate) const TIME: u8 = 18;
 pub(crate) const DECLARED: u8 = 19;
 /// A CALL's procedure and its `?`s' modes, of a Prepared.
 pub(crate) const CALLED: u8 = 20;
+/// \[EXTENSION\] The database a Hello names, of the server's many
+/// (RULES.md D1550).
+pub(crate) const DATABASE: u8 = 21;
 
 /// \[DESIGN\] The most attributes a message takes.
 pub const MAX_ATTRIBUTES: usize = 32;

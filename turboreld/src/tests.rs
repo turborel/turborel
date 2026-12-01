@@ -1,5 +1,7 @@
 //! Unit tests of `turboreld`'s command line (RULES.md R-TEST-1, R-TEST-2).
 
+use std::sync::Mutex;
+
 use turborel::backup::seed::RecoveryTarget;
 use turborel::log::Lsn;
 

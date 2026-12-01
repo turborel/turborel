@@ -12,7 +12,7 @@ use turborel::value::Value;
 use turborel::value::types::TypeRegistry;
 
 use crate::fields::{flag, put_flag, put_row, put_strs, row, strs};
-use crate::tail::{ATTRIBUTES, CURSOR, MULTI, Tail, attributes, put_attributes, put_mark, put_number};
+use crate::tail::{ATTRIBUTES, CURSOR, DATABASE, MULTI, Tail, attributes, put_attributes, put_mark, put_number, put_text};
 use crate::{Attributes, CancelKey, DebugRequest, KEY_BYTES, LobRequest, broken, frame};
 
 const HELLO: u8 = b'H';
@@ -64,6 +64,10 @@ pub enum Request {
         /// at most `MAX_ATTRIBUTES` (RULES.md D191). They are shown in
         /// INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES. Its tail.
         attributes: Attributes,
+        /// \[EXTENSION\] The database the session is of, as written, if the
+        /// client names one (RULES.md D1550). None is the server's
+        /// default. Its tail, after the attributes.
+        database: Option<String>,
     },
     /// The client's answer to a Challenge.
     Answer(Vec<u8>),
@@ -293,24 +297,33 @@ impl Request {
 }
 
 impl Request {
-    /// Appends a Hello's body to `b`, its attributes in its tail. It
-    /// appends nothing of another request.
+    /// Appends a Hello's body to `b`, its attributes and its database in
+    /// its tail. It appends nothing of another request.
     fn put_hello(&self, b: &mut Vec<u8>) {
-        let Request::Hello { version, user, mechanism, initial, capabilities, attributes } = self else { return };
+        let Request::Hello { version, user, mechanism, initial, capabilities, attributes, database } = self else { return };
         b.put_u32(*version);
         b.put_str(user);
         b.put_str(mechanism);
         b.put_bytes(initial);
         put_strs(b, capabilities);
         put_attributes(b, ATTRIBUTES, attributes);
+        put_text(b, DATABASE, database.as_deref());
     }
 }
 
-/// A Hello, its attributes in its tail.
+/// A Hello, its attributes and its database in its tail. Each tag is read
+/// in turn, so a Hello naming a database and no attribute is read too.
 fn hello(r: &mut Reader<'_>) -> Result<Request> {
     let (version, user, mechanism, initial, capabilities) = (r.u32()?, r.str()?, r.str()?, r.bytes()?.to_vec(), strs(r)?);
-    let (attributes, _, _) = tail(r, &[ATTRIBUTES])?;
-    Ok(Request::Hello { version, user, mechanism, initial, capabilities, attributes })
+    let (mut attributes, mut database, mut tail) = (Vec::new(), None, Tail::new());
+    while let Some(tag) = tail.next(r, &[ATTRIBUTES, DATABASE])? {
+        if tag == ATTRIBUTES {
+            attributes = self::attributes(r)?;
+        } else {
+            database = Some(r.str()?);
+        }
+    }
+    Ok(Request::Hello { version, user, mechanism, initial, capabilities, attributes, database })
 }
 
 /// A request's tail, of the tags `taken`. It gives its attributes, whether

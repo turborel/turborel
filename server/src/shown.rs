@@ -27,6 +27,7 @@
 
 mod activity;
 mod attributes;
+mod moved;
 mod requests;
 
 use std::collections::BTreeMap;

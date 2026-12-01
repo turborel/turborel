@@ -2,7 +2,7 @@
 //! holds this list to the directory's.
 
 /// Each page's file name and text.
-pub const PAGES: [(&str, &str); 141] = [
+pub const PAGES: [(&str, &str); 143] = [
     ("allocate-cursor.md", include_str!("../../../doc/sql/statements/allocate-cursor.md")),
     ("allocate-descriptor.md", include_str!("../../../doc/sql/statements/allocate-descriptor.md")),
     ("alter-database.md", include_str!("../../../doc/sql/statements/alter-database.md")),
@@ -22,6 +22,7 @@ pub const PAGES: [(&str, &str); 141] = [
     ("call.md", include_str!("../../../doc/sql/statements/call.md")),
     ("cancel-connection.md", include_str!("../../../doc/sql/statements/cancel-connection.md")),
     ("case-statement.md", include_str!("../../../doc/sql/statements/case-statement.md")),
+    ("close-database.md", include_str!("../../../doc/sql/statements/close-database.md")),
     ("close.md", include_str!("../../../doc/sql/statements/close.md")),
     ("commit.md", include_str!("../../../doc/sql/statements/commit.md")),
     ("connect.md", include_str!("../../../doc/sql/statements/connect.md")),
@@ -114,6 +115,7 @@ pub const PAGES: [(&str, &str); 141] = [
     ("leave.md", include_str!("../../../doc/sql/statements/leave.md")),
     ("loop.md", include_str!("../../../doc/sql/statements/loop.md")),
     ("merge.md", include_str!("../../../doc/sql/statements/merge.md")),
+    ("open-database.md", include_str!("../../../doc/sql/statements/open-database.md")),
     ("open.md", include_str!("../../../doc/sql/statements/open.md")),
     ("pipe-row.md", include_str!("../../../doc/sql/statements/pipe-row.md")),
     ("prepare.md", include_str!("../../../doc/sql/statements/prepare.md")),

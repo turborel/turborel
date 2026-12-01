@@ -1,19 +1,21 @@
 //! \[DESIGN\] A connection URI (RULES.md D202), read into `Options`.
 //!
 //! ```text
-//! turborel://[<user>[:<password>]@][<host>[:<port>][,<host>[:<port>]]...][/][?<key>=<value>[&<key>=<value>]...]
+//! turborel://[<user>[:<password>]@][<host>[:<port>][,<host>[:<port>]]...][/[<database>]][?<key>=<value>[&<key>=<value>]...]
 //! ```
 //!
-//! Its user, password, hosts and values are percent-encoded (RFC 3986
-//! §2.1), so a host `%2Frun%2Fturborel.sock` names a Unix socket, and an
-//! IPv6 address is written in brackets (RFC 3986 §3.2.2). Each `<key>` is
-//! a setting's name (`options::KEYS`). A server serves one database, so
-//! the URI names none, and its path is empty, or `/` alone.
+//! Its user, password, hosts, database and values are percent-encoded (RFC
+//! 3986 §2.1), so a host `%2Frun%2Fturborel.sock` names a Unix socket, and
+//! an IPv6 address is written in brackets (RFC 3986 §3.2.2). Each `<key>`
+//! is a setting's name (`options::KEYS`). Its path names the database, of
+//! those the server serves (RULES.md D1550), as the setting `database`
+//! does. A path that is empty, or `/` alone, names none, and the session is
+//! of the server's default. A path of more than one segment is refused.
 
 use crate::connection::Result;
 
 use super::invalid;
-use super::options::{HOST, Options, PASSWORD, USER};
+use super::options::{DATABASE, HOST, Options, PASSWORD, USER};
 
 /// The scheme a connection URI begins with.
 pub const SCHEME: &str = "turborel://";
@@ -52,17 +54,20 @@ impl Options {
     ///
     /// # Errors
     ///
-    /// SQLSTATE 08001 if it is not one. It may have another scheme, a path,
-    /// a key that names no setting, a value without `=`, or bad
-    /// percent-encoding.
+    /// SQLSTATE 08001 if it is not one. It may have another scheme, a path
+    /// of more than one segment, a key that names no setting, a value
+    /// without `=`, or bad percent-encoding.
     pub fn from_uri(uri: &str) -> Result<Options> {
         let rest = uri.strip_prefix(SCHEME).ok_or_else(|| invalid(&format!("[DESIGN] a connection URI begins with {SCHEME}")))?;
         let (before, query) = rest.split_once('?').unwrap_or((rest, ""));
         let (authority, path) = before.split_once('/').unwrap_or((before, ""));
-        if !path.is_empty() {
-            return Err(invalid(&format!("[DESIGN] a connection URI names no database, so has no path, not /{path}")));
+        if path.contains('/') {
+            return Err(invalid(&format!("[EXTENSION] a connection URI's path names one database, not /{path}")));
         }
         let mut options = Options::new();
+        if !path.is_empty() {
+            options.set(DATABASE, &decode(path)?)?;
+        }
         let (userinfo, hosts) = authority.rsplit_once('@').unwrap_or(("", authority));
         if !userinfo.is_empty() {
             let (user, password) = userinfo.split_once(':').map_or((userinfo, None), |(u, p)| (u, Some(p)));
