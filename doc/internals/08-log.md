@@ -307,8 +307,8 @@ more. Once the replay ends, one entry
 under each row's present key is made, a load's group at a time (D1235).
 The list is read a segment at a time, its rows sorted and each read once
 in row order, after the store of older versions has begun its life
-(D1546). Every version read is committed by then, so no read walks to
-an older one. Each entry is asked of the index by whether the row has it
+(D1546, D1607). Every version read is committed by then, so no read
+walks to an older one. Each entry is asked of the index by whether the row has it
 under the key, which a method that keeps its entries by key and row id
 answers by one look up, so mending costs as many look ups as recovery
 touched rows, however many rows share a key (D1497).
