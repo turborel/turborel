@@ -155,7 +155,7 @@ pub const GRAPH_LINKED: [Mutation; 38] = [
         package: Package::Core,
         breaks: "a codebook adopted while a run is applied logs the queue under the lock the apply holds, and waits on itself",
         file: "src/engine/diskann/codes.rs",
-        original: "        self.write_meta(*alloc)\n",
+        original: "        self.write_meta(*alloc, true)\n",
         replacement: "        drop(alloc);\n        self.flush()\n",
         integration: &[],
         unit: &[DISKANN_LOAD],
