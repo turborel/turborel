@@ -119,17 +119,21 @@ impl MorselRows {
                         return Ok(None);
                     }
                 }
-                Step::Lateral(u) => {
-                    let Some(lateral) = &u.lateral else { return Err(broken("a lateral step has no plan")) };
-                    let made = crate::exec::unnest::lateral_rows(u, lateral, row, &self.runner)?;
-                    self.waiting.push(Waiting::Lateral(at, made.into_iter()));
-                    return Ok(None);
-                }
+                Step::Lateral(u) => return self.lateral(u, at, row),
                 Step::Runtime(..) => {}
             }
             at = at.saturating_add(1);
         }
         Ok(Some(row))
+    }
+
+    /// \[DESIGN\] (RULES.md D1605) Takes `row` to the lateral step `u` at
+    /// `at`, which leaves the rows it makes of it waiting. It returns none.
+    fn lateral(&mut self, u: &crate::logical::Unnest<()>, at: usize, row: Row) -> Result<Option<Row>> {
+        let Some(lateral) = &u.lateral else { return Err(broken("a lateral step has no plan")) };
+        let made = crate::exec::unnest::lateral_rows(u, lateral, row, &self.runner)?;
+        self.waiting.push(Waiting::Lateral(at, made.into_iter()));
+        Ok(None)
     }
 
     /// The next row to take through the steps, and the place of the step

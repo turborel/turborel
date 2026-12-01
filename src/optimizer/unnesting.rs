@@ -145,7 +145,7 @@ fn unnested(node: &Node<'_>, found: &Found, ctx: &RuleContext<'_>) -> Option<Log
     if !target.sub.outer.iter().all(|o| typed::plain_key(o, node.input(), &*ctx.db.catalog)) {
         return None;
     }
-    let pure = target.sub.outer.iter().all(expr_pure) && pure::plan_pure(&target.sub.plan);
+    let pure = target.sub.outer.iter().all(expr_pure) && plan_pure(&target.sub.plan);
     // A subquery that may go unevaluated is computed for every binding,
     // and every row of it read. EXISTS may stop at its deciding row and a
     // scalar subquery at its second, unless it is a grouping of one row,

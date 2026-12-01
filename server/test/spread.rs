@@ -10,6 +10,7 @@
 mod faults;
 pub(crate) mod group;
 pub(crate) mod indexes;
+mod lateral;
 
 use turborel::db::{Database, Direct};
 use turborel::error::Code;

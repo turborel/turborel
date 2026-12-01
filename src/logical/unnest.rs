@@ -31,11 +31,11 @@ pub struct Unnest<P> {
     /// as a collection derived table is, laterally, the table. Its operands
     /// are `collections` (`JsonTable::open`), its columns are its own, and
     /// `spread` and `ordinality` are none.
-    pub json: Option<std::sync::Arc<crate::json::JsonTable>>,
+    pub json: Option<Arc<crate::json::JsonTable>>,
     /// \[EXTENSION\] Of a GRAPH_TABLE, which is planned as a lateral
     /// derived table is, the bound table. Its operands are `collections`,
     /// and its columns are its COLUMNS (`logical/graph.rs`).
-    pub graph: Option<std::sync::Arc<GraphMatch>>,
+    pub graph: Option<Arc<GraphMatch>>,
     /// \[DESIGN\] (RULES.md D1605) Of a lateral derived table whose
     /// query is planned once with each outer reference a slot, that plan,
     /// which a part's threads and members run for each row
