@@ -111,10 +111,10 @@ fn a_fills_workers_run_a_jobs_pieces_through_its_index() {
     let pieces = sorted::FillPieces { workers: spread::Workers { st: &st, stop: None, degree: 4 }, index: Arc::clone(&index), kind };
     assert_eq!(crate::index::Pieces::degree(&pieces), 4);
     let refused = crate::index::Pieces::each(&pieces, Arc::new(Stray), 3).unwrap_err();
-    assert_eq!(refused.sqlcode(), -910);
+    assert_eq!(refused.sqlcode(), -910_i32);
     let load = index.sorted_load(kind).unwrap();
     let alone = InTurn(load);
     assert_eq!(crate::index::Pieces::degree(&alone), 1);
-    assert_eq!(crate::index::Pieces::each(&alone, Arc::new(Stray), 2).unwrap_err().sqlcode(), -910);
+    assert_eq!(crate::index::Pieces::each(&alone, Arc::new(Stray), 2).unwrap_err().sqlcode(), -910_i32);
     assert!(crate::index::Pieces::each(&alone, Arc::new(Stray), 0).is_ok(), "no piece runs none");
 }

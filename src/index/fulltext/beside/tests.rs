@@ -35,7 +35,7 @@ fn a_batch_is_cut_into_even_ranges_none_empty() {
     assert_eq!(even_cuts(10, 4), vec![0..3, 3..6, 6..9, 9..10]);
     assert_eq!(even_cuts(3, 8), vec![0..1, 1..2, 2..3], "no more ranges than items");
     assert_eq!(even_cuts(5, 0), vec![0..5], "one range at least");
-    assert!(even_cuts(0, 4).is_empty(), "no items, no range");
+    assert_eq!(even_cuts(0, 4), Vec::<Range<usize>>::new(), "no items, no range");
 }
 
 /// Verifies: [DESIGN] RULES.md D1568. Records are of one run if both are
@@ -96,5 +96,5 @@ fn a_batch_of_second_records_is_never_cut_within_a_terms_postings() {
         assert_eq!(next, records.len(), "{pieces} pieces: every record");
     }
     assert_eq!(term_cuts(&records, 1), vec![0..records.len()]);
-    assert!(term_cuts(&[], 4).is_empty());
+    assert_eq!(term_cuts(&[], 4), Vec::<Range<usize>>::new());
 }

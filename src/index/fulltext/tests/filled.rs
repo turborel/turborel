@@ -79,7 +79,7 @@ impl Pieces for Threads<'_> {
                             return;
                         }
                         if let Err(e) = SortedLoad::piece(self.load, &*job, n) {
-                            *failed.lock().unwrap() = Err(e);
+                            *failed.lock().unwrap_or_else(PoisonError::into_inner) = Err(e);
                         }
                     }
                 });
@@ -144,12 +144,12 @@ impl Pieces for Meddled<'_> {
     }
     fn each(&self, job: Arc<Job>, count: usize) -> Result<()> {
         (0..count).try_for_each(|n| SortedLoad::piece(&**self.load, &*job, n))?;
-        let mut writer = self.writer.lock().unwrap();
+        let mut writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
         if writer.is_none() {
             let (index, (key, row)) = (Arc::clone(self.load), self.remove.clone());
             let handle = thread::spawn(move || index.remove(&key, row));
             thread::sleep(Duration::from_millis(200));
-            *self.early.lock().unwrap() = Some(handle.is_finished());
+            *self.early.lock().unwrap_or_else(PoisonError::into_inner) = Some(handle.is_finished());
             *writer = Some(handle);
         }
         Ok(())
