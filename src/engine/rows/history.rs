@@ -16,6 +16,12 @@
 //! at a later timestamp is there already, and the change is not written
 //! again.
 //!
+//! A following database's readers are the ones that scan, and no read of
+//! its primary warms its tables. So the first change replayed into a table
+//! warms it, and each keeps its zone as a primary's write does from its
+//! warming on. A scan told a condition on a following database passes by
+//! zones from its first, waiting for no maintenance (RULES.md D868).
+//!
 //! The large objects a version replaced named are candidates the sweep at
 //! the replay's end frees once no version names them, filed as garbage of
 //! the latest commit kept (`lobs/owned.rs`).
@@ -50,6 +56,9 @@ impl RowTable {
     /// still open, as replay writes only what committed. Writing it may
     /// fail too.
     pub(super) fn apply_kept(&self, id: RowId, row: Option<&Row>, at: Timestamp) -> Result<()> {
+        // Before its id is given, so its zone is known from its first row
+        // (RULES.md D868).
+        self.zones.warm();
         self.next.fetch_max(id.saturating_add(1), Ordering::SeqCst);
         self.blocks.clear();
         self.reserve_past(id)?;

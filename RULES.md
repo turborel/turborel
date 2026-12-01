@@ -18639,7 +18639,14 @@ These warm the table:
 - the first plan that weighs an index-only read of the table
   (`settled_share`);
 - the first read that asks whether a row is visible to all;
-- the first count of its rows.
+- the first count of its rows;
+- on a following database, the first change its replay writes into it.
+
+A following database's readers are the ones that scan, and no read of
+its primary warms its tables. Warmed only by a reader, a table replay
+filled would be read whole until the maintenance thread had summed every
+zone up. So its replay warms it, and each change replayed keeps its zone
+from the first (D1502).
 
 Warming makes a zone not known for every block of row ids given so far,
 and the maintenance thread sums them up as it does those of a table
