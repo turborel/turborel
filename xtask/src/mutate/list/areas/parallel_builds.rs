@@ -5,8 +5,9 @@
 //! telling a build, an ordered part's spill, a document read ahead of its
 //! add, the invariants a test reads of each approximate index's structure,
 //! a fill by concurrent inserts, an HNSW graph's arrays and node locks that
-//! its inserts on many threads share, a b-tree's runs loaded apart, and the
-//! pieces of a load spread over a fill's workers.
+//! its inserts on many threads share, a b-tree's runs loaded apart, the
+//! pieces of a load spread over a fill's workers, and a DiskANN whole
+//! load's passes in batches.
 
 use super::super::{Mutation, Package};
 
@@ -18,7 +19,7 @@ const BESIDE: &str = "parallel_builds::beside::writers_beside_a_build_in_paralle
 const RECOVERED: &str = "parallel_builds::recovered::recovery_rebuilds_each_index_in_parallel";
 
 /// Mechanisms of a parallel fill whose removal must fail its tests.
-pub const PARALLEL_BUILDS: [Mutation; 26] = [
+pub const PARALLEL_BUILDS: [Mutation; 29] = [
     Mutation {
         name: "parallel-builds-pending",
         package: Package::Core,
@@ -284,5 +285,35 @@ pub const PARALLEL_BUILDS: [Mutation; 26] = [
         replacement: "self.degree",
         integration: &[],
         unit: &["db::fill::spread::tests::the_first_piece_to_fail_on_a_fills_workers_is_the_error"],
+    },
+    Mutation {
+        name: "parallel-builds-diskann-batch-prune",
+        package: Package::Core,
+        breaks: "a DiskANN back edge past R is kept unpruned under its node's lock, so a whole load's node holds more edges than its degree (D1569)",
+        file: "src/engine/diskann/batched.rs",
+        original: "    if list.len() <= bound.degree {",
+        replacement: "    if list.len() <= bound.degree.saturating_mul(2) {",
+        integration: &[RECOVERED],
+        unit: &["engine::diskann::batched::tests::back_edges_fill_a_list_then_prune_it"],
+    },
+    Mutation {
+        name: "parallel-builds-diskann-batch-own",
+        package: Package::Core,
+        breaks: "the out-edges each point of a DiskANN batch chose are never written, so a node keeps the edges it had before its search (D1569)",
+        file: "src/engine/diskann/batched.rs",
+        original: "            points.graph.set(*point, kept)?;",
+        replacement: "            let _ = (point, kept);",
+        integration: &[],
+        unit: &["engine::diskann::batched::tests::a_pass_writes_each_points_chosen_edges_then_its_back_edges"],
+    },
+    Mutation {
+        name: "parallel-builds-diskann-batch-share",
+        package: Package::Core,
+        breaks: "a DiskANN pass's batches double past a 50th of its points, so a batch's searches miss much of the graph (D1569)",
+        file: "src/engine/diskann/batched.rs",
+        original: "size = size.saturating_mul(2).min(most);",
+        replacement: "size = size.saturating_mul(2);",
+        integration: &[],
+        unit: &["engine::diskann::batched::tests::batches_double_from_one_to_a_fiftieth"],
     },
 ];
