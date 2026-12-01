@@ -82,7 +82,7 @@ mod tests {
             }
             Ok(n)
         });
-        assert!(got.unwrap_err().to_string().contains("[DESIGN] piece 3"));
+        assert_eq!(got.unwrap_err().msg, "piece 3");
         assert_eq!(failed.lock().unwrap().first(), Some(&3));
     }
 
@@ -93,9 +93,10 @@ mod tests {
         let db = Database::new();
         let st = db.snapshot().unwrap();
         let stop = Arc::new(Stop::default());
+        let _window = stop.window();
         stop.cancel();
-        let workers = Workers { st: &st, stop: Some(stop), degree: 4 };
+        let workers = Workers { st: &st, stop: Some(Arc::clone(&stop)), degree: 4 };
         let got = gather(&workers, 8, Ok);
-        assert_eq!(got.unwrap_err().sqlcode(), -920);
+        assert_eq!(got.unwrap_err().sqlcode(), -920_i32);
     }
 }
