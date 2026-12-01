@@ -258,6 +258,35 @@ OK
 has every rule. The [reference](../sql/14-vectors.md) has sparse
 vectors, the other formats, every function and the catalog's views.
 
+## Reading in parallel
+
+A query reading many rows is read on several threads in morsels
+([Parallel queries](../operator/04-settings.md#parallel-queries)), and
+on a replica group over its other members as well
+([Spreading Queries](../operator/13-spreading.md)). A nearest read
+through an `inverted` index is cut into parts at rows. Each part gives
+its own nearest rows, and the best of them all are the query's, the
+rows it gives read on one thread. The site keeps each recipe's tags as
+a sparse vector of eight tags, and finds those most like a savory
+starter's. Morsels of one row here stand for the many rows a real site
+reads.
+
+```sql
+CREATE TABLE TAGS (ID INTEGER PRIMARY KEY, TAGS VECTOR(8, FLOAT32, SPARSE));
+INSERT INTO TAGS VALUES (1, '[8, [0, 3], [1.0, 0.5]]'), (2, '[8, [0, 4], [0.8, 0.9]]'),
+    (3, '[8, [1, 5], [1.0, 0.7]]'), (4, '[8, [1, 6], [0.9, 0.4]]'), (5, '[8, [0, 2], [0.6, 1.0]]');
+CREATE VECTOR INDEX TAGS_V ON TAGS (TAGS) ORGANIZATION INVERTED;
+SET EXECUTOR.DEGREE = 2;
+SET EXECUTOR.MORSEL_ROWS = 1;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
+SELECT ID FROM TAGS ORDER BY VECTOR_DISTANCE(TAGS, '[8, [0, 2], [1.0, 0.5]]', DOT) FETCH APPROX FIRST 2 ROWS ONLY;
+EXPLAIN SELECT ID FROM TAGS ORDER BY VECTOR_DISTANCE(TAGS, '[8, [0, 2], [1.0, 0.5]]', DOT) FETCH APPROX FIRST 2 ROWS ONLY;
+```
+
+```
+PENDING
+```
+
 ## See also
 
 [Vectors](../sql/14-vectors.md),
