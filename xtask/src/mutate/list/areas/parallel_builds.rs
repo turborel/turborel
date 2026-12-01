@@ -4,7 +4,8 @@
 //! global index's partitions, the degree, the event telling a build, an
 //! ordered part's spill, a document read ahead of its add, the invariants
 //! a test reads of each approximate index's structure, and an IVF whole
-//! load's passes measured on the fill's workers (D1569).
+//! load's passes measured on the fill's workers and its build beside
+//! writers by inserts on every worker (D1565, D1569).
 
 use super::super::{Mutation, Package};
 
@@ -14,7 +15,7 @@ const EACH: &str = "parallel_builds::each_method_builds_on_many_threads_the_inde
 const BESIDE: &str = "parallel_builds::beside::writers_beside_a_build_in_parallel_lose_no_entry";
 
 /// Mechanisms of a parallel fill whose removal must fail its tests.
-pub const PARALLEL_BUILDS: [Mutation; 19] = [
+pub const PARALLEL_BUILDS: [Mutation; 20] = [
     Mutation {
         name: "parallel-builds-pending",
         package: Package::Core,
@@ -210,5 +211,15 @@ pub const PARALLEL_BUILDS: [Mutation; 19] = [
             "engine::ivf::tests::ivf_load_trains_at_once",
             "engine::ivf::tests::spread::a_spread_load_builds_the_index_one_thread_builds",
         ],
+    },
+    Mutation {
+        name: "parallel-builds-ivf-concurrent",
+        package: Package::Core,
+        breaks: "an IVF index built beside writers inserts its entries on one thread whatever the fill's degree (D1565)",
+        file: "src/index/ivf.rs",
+        original: "LoadKind::BesideWriters => true,",
+        replacement: "LoadKind::BesideWriters => false,",
+        integration: &[],
+        unit: &["index::vector::tests::an_ivf_whole_load_runs_on_a_fills_workers"],
     },
 ];

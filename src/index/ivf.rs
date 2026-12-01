@@ -165,9 +165,18 @@ impl Engine for IvfEngine {
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
         self.ivf.load(entries, spread)
     }
-    // A whole load trains on every entry before it writes any, and its
-    // distances are measured on the fill's workers (RULES.md D1569).
-    // Beside writers it inserts one by one, untrained.
+    // Beside writers it inserts each entry as a writer does, into its one
+    // untrained list, so the fill's workers insert at once, each placing
+    // its entry with no lock held (RULES.md D1565). A whole load trains
+    // first, so it takes every entry before it writes any.
+    fn concurrent(&self, kind: LoadKind) -> bool {
+        match kind {
+            LoadKind::BesideWriters => true,
+            LoadKind::Whole => false,
+        }
+    }
+    // A whole load's distances are measured on the fill's workers (RULES.md
+    // D1569).
     fn spreads(&self, kind: LoadKind) -> bool {
         match kind {
             LoadKind::Whole => true,
