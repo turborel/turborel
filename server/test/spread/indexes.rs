@@ -77,12 +77,22 @@ fn made(group: &Group, case: &Case<'_>) {
 /// backup, that EXPLAIN shows its index's cut and EXPLAIN ANALYZE that
 /// members gave morsels.
 pub(crate) fn compared(case: &Case<'_>) {
+    compared_in(case, &[]);
+}
+
+/// As `compared`, each reading session having run `settings` first, which
+/// the members' own sessions have not.
+pub(crate) fn compared_in(case: &Case<'_>, settings: &[&str]) {
     let group = Group::new(case.name, 3);
     made(&group, case);
     let primary = group.primary();
     for at in [primary, (primary + 1) % 3] {
         let db = &group.nodes[at].db;
         let (alone, spread_out) = (reader(db, "Y", 0), reader(db, "Y", 2));
+        for set in settings {
+            alone.run(set).unwrap();
+            spread_out.run(set).unwrap();
+        }
         for sql in case.queries {
             let expected = ordered(&alone, sql);
             assert!(!expected.is_empty(), "{}: {sql} finds rows", case.name);

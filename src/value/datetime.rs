@@ -101,6 +101,13 @@ impl<'a> Clocked<'a> {
         self.now.zone
     }
 
+    /// \[DESIGN\] The instant and the displacement, the read not noted. A
+    /// path a member of a replica group parses again of them reads the
+    /// instant only where the asking node's parse did (RULES.md D1509).
+    pub fn unnoted(self) -> Now {
+        self.now
+    }
+
     /// Where its reads are noted, if anywhere.
     pub fn noted(self) -> Option<&'a Cell<bool>> {
         self.read

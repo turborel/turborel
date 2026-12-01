@@ -34,6 +34,30 @@ pub struct Evaluation {
     pub now: Moment,
     /// Its implicit timezone, in minutes east of UTC.
     pub timezone: i16,
+    /// What the query was compiled of, if the binder compiled it of a
+    /// call's text (RULES.md D1509).
+    pub source: Option<Arc<XmlSource>>,
+}
+
+/// \[DESIGN\] (RULES.md D1509) What a query was compiled of in the
+/// statement, so a member of a replica group compiles it again alike. The
+/// rest of its static context is the database's: its functions, its
+/// collations, and the XML Schemas and XQuery modules registered, which a
+/// query that reads none does not depend on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct XmlSource {
+    /// The query as written.
+    pub text: String,
+    /// The prefixes the namespace declarations in scope bind, each to its
+    /// URI, the innermost last [§10.20 SR2d i].
+    pub namespaces: Vec<(String, String)>,
+    /// The default namespace a declaration in scope sets, the zero-length
+    /// string of NO DEFAULT, none of none [§10.20 SR2d ii].
+    pub default_element: Option<String>,
+    /// The names of the variables passed, in order [§6.18 SR5a].
+    pub variables: Vec<String>,
+    /// Whether it was statically typed [§6.18 SR6].
+    pub static_typing: bool,
 }
 
 /// The error of a context item of more than one item [§6.18 GR1a ii 2 B
@@ -116,6 +140,10 @@ impl ScalarFunction for XmlQueryOf {
         "XMLQUERY"
     }
 
+    fn per_call(&self) -> Option<super::super::PerCall<'_>> {
+        Some(super::super::PerCall::XmlQuery(self))
+    }
+
     fn return_type(&self, _: &[DataType]) -> Result<DataType> {
         Ok(DataType::Xml(crate::value::xml::XmlType::Sequence))
     }
@@ -194,6 +222,10 @@ pub struct XmlExistsOf(pub Evaluation);
 impl ScalarFunction for XmlExistsOf {
     fn name(&self) -> &'static str {
         "XMLEXISTS"
+    }
+
+    fn per_call(&self) -> Option<super::super::PerCall<'_>> {
+        Some(super::super::PerCall::XmlExists(&self.0))
     }
 
     fn return_type(&self, _: &[DataType]) -> Result<DataType> {
@@ -344,7 +376,7 @@ impl XmlTableOf {
             }
             TableColumn::Regular(c) => c,
         };
-        let evaluation = Evaluation { query: Arc::clone(&column.query), context: true, ..self.rows.clone() };
+        let evaluation = Evaluation { query: Arc::clone(&column.query), context: true, source: None, ..self.rows.clone() };
         let value = evaluation.with(Some(item.clone()), Vec::new(), statement)?;
         if value.items().is_empty() {
             return Ok(args.get(column.default).cloned().unwrap_or(Value::Null));

@@ -102,6 +102,8 @@ pub struct JsonCall {
     /// expression only if they are one call, as a set function's label
     /// tells them apart.
     label: String,
+    /// The `<JSON path specification>` as written.
+    text: String,
     /// The `<JSON path specification>`, parsed.
     path: Path,
     /// Each `<JSON argument>`'s identifier, and whether it is FORMAT JSON.
@@ -127,7 +129,15 @@ impl JsonCall {
     /// identifier's value and whether it is FORMAT JSON.
     pub fn new(text: &str, path: Path, passing: Vec<(String, bool)>, operation: JsonOperation) -> JsonCall {
         let label = label(text, &passing, &operation);
-        JsonCall { label, path, passing, operation }
+        JsonCall { label, text: text.to_owned(), path, passing, operation }
+    }
+
+    /// \[DESIGN\] (RULES.md D1509) What made it, the path specification
+    /// as written and as parsed, the PASSING arguments and the operation,
+    /// so a member of a replica group makes it again
+    /// (`spread/fragment/calls.rs`).
+    pub(crate) fn made_of(&self) -> (&str, &Path, &[(String, bool)], &JsonOperation) {
+        (&self.text, &self.path, &self.passing, &self.operation)
     }
 }
 
@@ -231,6 +241,9 @@ fn behavior<'a>(slot: ValueSlot, defaults: &mut impl Iterator<Item = &'a Value>)
 impl ScalarFunction for JsonCall {
     fn name(&self) -> &str {
         &self.label
+    }
+    fn per_call(&self) -> Option<super::PerCall<'_>> {
+        Some(super::PerCall::Json(self))
     }
     /// \[EXTENSION\] Its operator, path and behaviours, for an index
     /// (`functions/json/probe.rs`).

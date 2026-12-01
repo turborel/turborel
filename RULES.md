@@ -32027,8 +32027,21 @@ over a row's columns and constants.
   from (`ScalarFunction::prepared_of`), as a geometry predicate's does,
   goes as that one when it is the only function of its name, since a
   preparation gives the same results of any arguments. The member runs
-  it unprepared. Any other function no registry holds, made for a call
-  alone as a regular expression's is, keeps the part home.
+  it unprepared. A function the binder made for one call goes as what
+  made it, and the member makes it again as the binder made it
+  (`spread/fragment/calls.rs`). A JSON query operator's call goes as its
+  path's text, the instant and displacement it was parsed in, its PASSING
+  names and its clauses. An XMLEXISTS or XMLQUERY goes as its query's
+  text, the namespaces and default namespace in scope, its variables'
+  names, the statement's current dateTime and implicit timezone, and its
+  passing and empty behaviours, and is compiled again of the database's
+  built-in functions and collations. A query statically typed, one that
+  validates or imports a schema or a module, and one compiled where a
+  function was registered beside the built-in ones keep the part home, as
+  their meaning reads what a part does not carry. A member that cannot
+  parse or compile what it reads declines the part (D1519). Any other
+  function no registry holds, made for a call alone as a regular
+  expression's is, keeps the part home.
 - A function not deterministic keeps the part home, as its value of a row
   would differ by member. So does any function a plug-in registered, as a
   member need not have it, nor have it the same (D53).

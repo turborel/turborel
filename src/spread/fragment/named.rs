@@ -19,9 +19,11 @@
 //! and the asking node's registry holds it under its name (or `typed`
 //! gave it of one that does), so the member's gives the same. A function
 //! prepared of a call's constants that names what it was prepared from,
-//! as a geometry's does, goes as that one, the only one of its name. Any
-//! other function made for a call alone, as a regular expression's is,
-//! keeps the part home. A collation goes only if it is built in, and a domain is found in
+//! as a geometry's does, goes as that one, the only one of its name. A
+//! JSON query operator's call, XMLEXISTS and XMLQUERY go as what made
+//! them, a name of no characters first (`calls.rs`). Any other function
+//! made for a call alone, as a regular expression's is, keeps the part
+//! home. A collation goes only if it is built in, and a domain is found in
 //! the member's catalog, its checks made of its constraints there.
 
 use std::sync::{Arc, OnceLock};
@@ -83,6 +85,10 @@ impl Writer<'_> {
         let name = f.0.name();
         if self.db.functions.is_plugin(name) || !f.0.deterministic() {
             return None;
+        }
+        // A function made for one call goes as what made it (`calls.rs`).
+        if let Some(call) = f.0.per_call() {
+            return self.per_call(&call);
         }
         // A function prepared of its constant arguments, as a geometry's
         // is, goes as the one function of its name it was prepared from,
@@ -154,6 +160,9 @@ impl Reading<'_> {
     /// plug-in's of its name.
     pub(super) fn function(&self, r: &mut Reader<'_>) -> Result<ScalarRef> {
         let name = r.str()?;
+        if name.is_empty() {
+            return self.per_call(r);
+        }
         let at = super::plan::position(r)?;
         let asked = if flag(r)? {
             let mut types = Vec::new();

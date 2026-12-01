@@ -35,6 +35,7 @@
 //! catalog holds it otherwise refuses the part, as it reads another table.
 
 mod built;
+mod calls;
 mod cond;
 mod expr;
 mod named;

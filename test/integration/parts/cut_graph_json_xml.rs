@@ -6,7 +6,7 @@
 
 use turborel::db::{Database, Session};
 
-use crate::common::{exec, serial_then_parallel};
+use crate::common::{exec, rows, serial_then_parallel};
 
 /// The next of a seeded sequence of pseudo-random numbers.
 fn next(state: &mut u64) -> u64 {
@@ -158,4 +158,30 @@ fn an_xml_read_in_parts_gives_its_rows() {
         exec(&s, "DROP INDEX I").unwrap();
         exec(&s, "COMMIT WORK").unwrap();
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D1509. The calls the spread cases read in
+/// the asking session's time zone, a JSON path's datetime() of a text of
+/// no zone and an XQuery comparison of a dateTime of none, give other
+/// values in another zone, so those cases show the zone carried to the
+/// members (`server/test/spread/indexes`).
+#[test]
+fn the_zoned_calls_read_the_sessions_time_zone() {
+    let db = Database::new();
+    db.schema("CREATE SCHEMA AUTHORIZATION Z CREATE TABLE D (ID INTEGER NOT NULL, DOC VARCHAR(200), X XML(DOCUMENT))").unwrap();
+    let s = db.session("Z");
+    for h in 0..6 {
+        let doc = format!(r#"{{"t":"2024-01-02 0{h}:30:00","u":"2024-01-02 02:00:00+00:00"}}"#);
+        let order = format!("XMLPARSE(DOCUMENT '<order t=\"2024-01-02T0{h}:30:00\"/>' STRIP WHITESPACE)");
+        exec(&s, &format!("INSERT INTO D VALUES ({h}, '{doc}', {order})")).unwrap();
+    }
+    exec(&s, "COMMIT WORK").unwrap();
+    let json = "SELECT ID, JSON_EXISTS(DOC, 'lax $ ? (@.t.datetime() < @.u.datetime())') FROM D ORDER BY ID";
+    let xml =
+        "SELECT ID, XMLEXISTS('/order[xs:dateTime(@t) lt xs:dateTime(\"2024-01-02T02:00:00Z\")]' PASSING BY REF X) FROM D ORDER BY ID";
+    let utc = (rows(&s, json), rows(&s, xml));
+    exec(&s, "SET TIME ZONE INTERVAL '02:00' HOUR TO MINUTE").unwrap();
+    let zoned = (rows(&s, json), rows(&s, xml));
+    assert!(utc.0.is_ok() && utc.0 != zoned.0, "{json}: {utc:?} {zoned:?}");
+    assert!(utc.1.is_ok() && utc.1 != zoned.1, "{xml}: {utc:?} {zoned:?}");
 }

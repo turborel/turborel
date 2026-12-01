@@ -6,17 +6,25 @@
 //! list, those it cannot read too. An XML part is a span of rows, each
 //! row in one, keeping its rows alone, an xml_value lookup of no value
 //! not cut, and its probe goes in a part,
-//! refused of a pattern of no step.
+//! refused of a pattern of no step. A JSON or XML call goes in a part as
+//! what made it, its displacement, implicit timezone and namespaces with
+//! it, and a query reading what a part does not carry stays home.
 
 use super::super::{Mutation, Package};
 
 /// The test of a json index's parts.
 const JSON: &str = "index::json::tests::cut::a_json_search_is_cut_into_the_same_parts_on_either_copy";
+/// The test of JSON calls made again of their bytes.
+const CALLS_JSON: &str = "spread::fragment::calls::tests::json_calls_are_made_again_alike";
+/// The test of XML calls made again of their bytes.
+const CALLS_XML: &str = "spread::fragment::calls::tests::xml_calls_are_made_again_alike";
+/// The test of what keeps a call's part home.
+const CALLS_HOME: &str = "spread::fragment::calls::tests::what_a_query_reads_beside_its_text_keeps_its_part_home";
 /// The test of an XML index's parts.
 const XML: &str = "index::xml::tests::cuts::an_xml_search_is_cut_by_row_into_the_same_parts_on_either_copy";
 
 /// Each mechanism of a cut taken away, which its test must then fail.
-pub const GRAPH_JSON_XML_CUTS: [Mutation; 13] = [
+pub const GRAPH_JSON_XML_CUTS: [Mutation; 20] = [
     Mutation {
         name: "cut-part-excludes-cut",
         package: Package::Core,
@@ -146,5 +154,75 @@ pub const GRAPH_JSON_XML_CUTS: [Mutation; 13] = [
         replacement: "                super::xml::put_xml(self.out, asked)?;\n                return None;",
         integration: &["spread::indexes::xml::xml_indexes_spread_cut_at_rows"],
         unit: &[],
+    },
+    Mutation {
+        name: "per-call-home",
+        package: Package::Core,
+        breaks: "a JSON or XML call keeps its part home",
+        file: "src/spread/fragment/named.rs",
+        original: "            return self.per_call(&call);",
+        replacement: "            return None;",
+        integration: &[],
+        unit: &[CALLS_JSON],
+    },
+    Mutation {
+        name: "per-call-json-zone-dropped",
+        package: Package::Core,
+        breaks: "a JSON path is parsed again in UTC, not the asking session's displacement",
+        file: "src/spread/fragment/calls.rs",
+        original: "        put_i16(self.out, path.now.zone);",
+        replacement: "        put_i16(self.out, 0);",
+        integration: &[],
+        unit: &[CALLS_JSON],
+    },
+    Mutation {
+        name: "per-call-xml-timezone-dropped",
+        package: Package::Core,
+        breaks: "an XQuery query is evaluated in UTC, not the statement's implicit timezone",
+        file: "src/spread/fragment/calls.rs",
+        original: "        put_i16(self.out, evaluation.timezone);",
+        replacement: "        put_i16(self.out, 0);",
+        integration: &[],
+        unit: &[CALLS_XML],
+    },
+    Mutation {
+        name: "per-call-default-namespace-dropped",
+        package: Package::Core,
+        breaks: "a query's default namespace is not carried",
+        file: "src/spread/fragment/calls.rs",
+        original: "        self.flag(source.default_element.is_some());",
+        replacement: "        self.flag(false);",
+        integration: &[],
+        unit: &[CALLS_XML],
+    },
+    Mutation {
+        name: "per-call-static-typing-carried",
+        package: Package::Core,
+        breaks: "a query statically typed goes, compiled untyped on the member",
+        file: "src/spread/fragment/calls.rs",
+        original: "    !source.static_typing && !query.validates()",
+        replacement: "    !query.validates()",
+        integration: &[],
+        unit: &[CALLS_HOME],
+    },
+    Mutation {
+        name: "per-call-validating-carried",
+        package: Package::Core,
+        breaks: "a query that validates goes, its schemas not carried",
+        file: "src/spread/fragment/calls.rs",
+        original: "    !source.static_typing && !query.validates() && query.imports()",
+        replacement: "    !source.static_typing && query.imports()",
+        integration: &[],
+        unit: &[CALLS_HOME],
+    },
+    Mutation {
+        name: "per-call-registered-functions-carried",
+        package: Package::Core,
+        breaks: "a query of a library of registered functions goes",
+        file: "src/spread/fragment/calls.rs",
+        original: "query.modules().is_empty() && built_in_alone",
+        replacement: "query.modules().is_empty()",
+        integration: &[],
+        unit: &[CALLS_HOME],
     },
 ];

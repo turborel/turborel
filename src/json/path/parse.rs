@@ -117,7 +117,7 @@ pub fn parse_path(text: &str, now: Clocked<'_>) -> Result<Path> {
     if parser.peek().is_some() {
         return Err(parser.expected(END));
     }
-    Ok(Path { mode, expr: expr.node, zone: parser.now.zone() })
+    Ok(Path { mode, expr: expr.node, zone: parser.now.zone(), now: parser.now.unnoted() })
 }
 
 impl Parser<'_> {
