@@ -88,6 +88,6 @@ impl DiskAnn {
     /// graph it logged or applied. Copies that applied the same changes in
     /// order give the same.
     pub fn structure_seq(&self) -> u64 {
-        self.inner.seq.load(std::sync::atomic::Ordering::Acquire)
+        self.inner.seq.load(Ordering::Acquire)
     }
 }
