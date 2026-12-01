@@ -31,9 +31,17 @@ const COUNT_VAR: &str = "TURBOREL_QUERY_COUNT";
 
 /// The tables, each of the columns `NUMBERS` and `STRINGS`. A is of the row
 /// store with a B-link and a hash index, B of the column store, C of the
-/// row store with no index and few rows, and a derived table of A's
-/// columns in another order, so plans of every kind are made.
-const TABLES: [&str; 4] = ["A", "B", "C", "(SELECT V, S, N, G, K FROM A)"];
+/// row store with no index and few rows, a derived table of A's columns in
+/// another order, and the last of `NESTED` views on views of A, so plans
+/// of every kind are made.
+const TABLES: [&str; 5] = ["A", "B", "C", "(SELECT V, S, N, G, K FROM A)", "W16"];
+/// The views W1 to W16, each on the one before and W1 on A, and the
+/// functions F1 to F16, each invoking the one before, as deep as views and
+/// routine bodies nest (RULES.md D1473).
+const NESTED: usize = 16;
+/// The precisions of the exact types text is cast to, the least, those
+/// each side of 64 bits and the greatest (RULES.md D1470).
+const PRECISIONS: [u32; 4] = [1, 18, 19, 38];
 const NUMBERS: [&str; 4] = ["K", "G", "N", "V"];
 const STRINGS: [&str; 1] = ["S"];
 const COMPARISONS: [&str; 6] = ["=", "<>", "<", "<=", ">", ">="];
@@ -55,6 +63,12 @@ pub(super) fn schema() -> Database {
     db.create_index("A_G", "Q.A", &["G"], "btree").unwrap();
     db.create_index("A_S", "Q.A", &["S"], "hash").unwrap();
     let s = db.session("Q");
+    s.run("CREATE VIEW W1 AS SELECT K, G, N, S, V FROM A").unwrap();
+    s.run("CREATE FUNCTION F1 (X INTEGER) RETURNS INTEGER CONTAINS SQL RETURN X + 1").unwrap();
+    for k in 2..=NESTED {
+        s.run(&format!("CREATE VIEW W{k} AS SELECT K, G, N, S, V FROM W{}", k - 1)).unwrap();
+        s.run(&format!("CREATE FUNCTION F{k} (X INTEGER) RETURNS INTEGER CONTAINS SQL RETURN F{}(X) + 1", k - 1)).unwrap();
+    }
     for (table, count, step) in [("A", 60_i64, 1_i64), ("B", 45_i64, 2_i64), ("C", 8_i64, 3_i64)] {
         let values: Vec<String> = (1_i64..=count).map(|k| row(k, step)).collect();
         s.run(&format!("INSERT INTO {table} VALUES {}", values.join(", "))).unwrap();
@@ -153,7 +167,7 @@ fn condition(rng: &mut Rng, scope: &Scope, depth: usize) -> String {
 /// IN, BETWEEN, LIKE, IS NULL, or one with a subquery.
 fn predicate(rng: &mut Rng, scope: &Scope) -> String {
     let not = if rng.chance(25_usize) { "NOT " } else { "" };
-    match rng.below(11_usize) {
+    match rng.below(12_usize) {
         0 | 1 => format!("{} {} {}", scope.number(rng), rng.pick(&COMPARISONS), rng.number()),
         2 => format!("{} {} {}", scope.number(rng), rng.pick(&COMPARISONS), scope.number(rng)),
         // Three constants, or ten, which a set judges (`logical/sets.rs`).
@@ -167,6 +181,7 @@ fn predicate(rng: &mut Rng, scope: &Scope) -> String {
         6 => format!("{} IS {not}NULL", scope.column(rng)),
         7 => format!("{} {} {}", scope.string(rng), rng.pick(&COMPARISONS), rng.pick(&STRING_VALUES)),
         8 => format!("{} / {} {} {}", scope.number(rng), scope.divisor(rng), rng.pick(&COMPARISONS), rng.number()),
+        9 => format!("{not}{} = 1", nested_geometry(rng)),
         _ => subquery_predicate(rng, scope, not),
     }
 }
@@ -213,6 +228,39 @@ fn subquery_predicate(rng: &mut Rng, scope: &Scope, not: &str) -> String {
     }
 }
 
+/// Whether a geometry collection nested near the limit of nesting is
+/// empty, at times one of parentheses nested near the WKT reader's limit,
+/// past the geometry's, which is refused (RULES.md D1473).
+fn nested_geometry(rng: &mut Rng) -> String {
+    let depth = if rng.chance(2_usize) { 120 + rng.below(17_usize) } else { 10 + rng.below(7_usize) };
+    let inner = rng.pick(&["POINT EMPTY", "POINT (1 2)"]);
+    format!("ST_GEOMFROMTEXT('{}{inner}{}').ST_ISEMPTY()", "GEOMETRYCOLLECTION (".repeat(depth), ")".repeat(depth))
+}
+
+/// Text cast to an exact type of one of `PRECISIONS`, of as many whole
+/// digits as it holds or fewer, at times one more, which is out of range,
+/// with a sign, leading zeros and fraction digits at times.
+fn exact_text(rng: &mut Rng) -> String {
+    let precision = PRECISIONS[rng.below(PRECISIONS.len())];
+    let scale = u32::try_from(rng.below(usize::try_from(precision.min(3)).unwrap() + 1)).unwrap();
+    let holds = usize::try_from(precision - scale).unwrap();
+    let whole = if rng.chance(4_usize) { holds + 1 } else { rng.below(holds + 1) };
+    let fraction = rng.below(usize::try_from(scale).unwrap() + 2);
+    let int = match digits(rng, whole) {
+        int if int.is_empty() => "0".to_owned(),
+        int => int.replacen('0', "1", usize::from(int.starts_with('0'))),
+    };
+    let sign = rng.pick(&["", "", "-", "+"]);
+    let zeros = rng.pick(&["", "", "00"]);
+    let text = if fraction == 0 { format!("{sign}{zeros}{int}") } else { format!("{sign}{zeros}{int}.{}", digits(rng, fraction)) };
+    format!("CAST('{text}' AS NUMERIC({precision},{scale}))")
+}
+
+/// `n` random decimal digits.
+fn digits(rng: &mut Rng, n: usize) -> String {
+    (0..n).map(|_| char::from(b'0' + u8::try_from(rng.below(10_usize)).unwrap())).collect()
+}
+
 /// A `<set function specification>` over the scope's columns.
 fn set_function(rng: &mut Rng, scope: &Scope) -> String {
     match rng.below(8_usize) {
@@ -228,12 +276,15 @@ fn set_function(rng: &mut Rng, scope: &Scope) -> String {
 }
 
 /// A `<value expression>` of a row, a column, or a number column with
-/// arithmetic, a quotient among it.
+/// arithmetic, a quotient among it, the deepest function of `NESTED`
+/// invoked, or text cast to an exact type.
 fn value(rng: &mut Rng, scope: &Scope) -> String {
-    match rng.below(5_usize) {
+    match rng.below(7_usize) {
         0 => format!("{} + {}", scope.number(rng), rng.number()),
         1 => format!("{} * {}", scope.number(rng), scope.number(rng)),
         2 => format!("{} / {}", scope.number(rng), scope.divisor(rng)),
+        3 => format!("F{NESTED}({})", scope.number(rng)),
+        4 => exact_text(rng),
         _ => scope.column(rng),
     }
 }
@@ -326,7 +377,10 @@ fn plan() -> (u64, u64) {
 /// BETWEEN, LIKE and IS NULL, subqueries (IN, EXISTS and quantified
 /// comparisons correlated, scalar),
 /// set functions with and without DISTINCT, GROUP BY and HAVING, DISTINCT,
-/// UNION, EXCEPT and INTERSECT, and ORDER BY, over tables of both stores,
+/// UNION, EXCEPT and INTERSECT, and ORDER BY, over tables of both stores
+/// and views nested as deep as they nest, with functions nested so, text
+/// cast to exact types at the edges of their precision (RULES.md D1470)
+/// and WKT nested near its limits (D1473),
 /// give the same outcome with every optimizer rule on and off, read by
 /// batches and row by row, and with range joins (RULES.md D580) and
 /// without. Each query is made from a seed of its own;

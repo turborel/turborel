@@ -107,7 +107,8 @@ beyond that range, is one no type holds, so it breaks a Syntax Rule
 prepared [ISO/IEC 9075-2:2023 §5.3 SR29, SR30]. One too near zero for
 DOUBLE PRECISION is zero. Text of such a number cast, or given as a
 parameter, is a value, so it is out of range of an exact type (SQLSTATE
-22003), and cast to DOUBLE PRECISION is the number, if within its range. A
+22003), read exactly and never as the approximate number nearest it, and
+cast to DOUBLE PRECISION is the number, if within its range. A
 datetime literal is a valid date or time.
 
 ```sql
@@ -134,7 +135,7 @@ turborel: SQLCODE -102 (SQLSTATE 42000): expected end of statement, found 'cd' (
 (1 row)
 turborel: SQLCODE -103 (SQLSTATE 42000): no exact type holds 999999999999999999999999999999999999999, of 39 digits; the maximum precision is 38 [ISO/IEC 9075-2:2023 §5.3 SR29] (at character 7)
 turborel: SQLCODE -103 (SQLSTATE 42000): 1E400 is outside the range of this implementation's approximate numbers [ISO/IEC 9075-2:2023 §5.3 SR30] (at character 7)
-turborel: SQLCODE -301 (SQLSTATE 22003): 1E39 does not fit NUMERIC(38,0) [ISO/IEC 9075:1992 §6.10 GR3a ii]
+turborel: SQLCODE -301 (SQLSTATE 22003): '999999999999999999999999999999999999999' has more whole digits than an exact number holds [ISO/IEC 9075-2:2023 §6.13 GR8b ii, GR8a ii]
 turborel: SQLCODE -103 (SQLSTATE 42000): TIME '25:00:00' is no valid <datetime literal> [ISO/IEC 9075:1992 §5.3 SR21, SR22; ISO/IEC 9075-2:2023 §5.3 SR43] (at character 7)
 ```
 

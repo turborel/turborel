@@ -175,9 +175,10 @@ fn a_kept_node_is_taken_back_once() {
     refused(g.back(Node { inputs: vec![turned], ..root() }), "an input of other types");
 }
 
-/// The stack of the thread a test of the deepest forms runs on. A test
-/// build's frames of a plan taken back are larger than a release's.
-const DEEP_STACK: usize = 16 * 1024 * 1024;
+/// The stack of the thread a test of the deepest forms runs on. It is
+/// the stack every thread of Turborel's has, where a plug-in's plan is
+/// read and taken back (RULES.md D1472).
+const DEEP_STACK: usize = crate::threads::STACK_BYTES;
 
 /// Verifies: [DESIGN] RULES.md D277, R-CF-6. A form of nodes nested to
 /// `MAX_DEPTH` is taken back, and one nested past it is refused, never
