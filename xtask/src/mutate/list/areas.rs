@@ -22,6 +22,7 @@ mod computed_keys;
 mod conditions;
 mod copy_columns;
 mod cost_model;
+mod cut_hash_rtree;
 mod explain_unrun;
 mod io_path;
 // The count's mutations, beside the areas as `list.rs` holds no more
@@ -415,6 +416,7 @@ fn grouping() -> [&'static [Mutation]; 20] {
         &release_fixes::RELEASE_FIXES,
         &fragments::FRAGMENTS,
         &spread_parts::SPREAD_PARTS,
+        &cut_hash_rtree::CUT_HASH_RTREE,
         &exact_waits::EXACT_WAITS,
         &served_databases::SERVED_DATABASES,
     ]

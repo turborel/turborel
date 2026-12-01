@@ -19,7 +19,7 @@
 use std::sync::Arc;
 
 use super::{HashIndex, Lookup, answering, row_of};
-use crate::engine::hash::reversed_of;
+use crate::engine::hash::{Reversed, reversed_of};
 use crate::error::Result;
 use crate::index::{Entries, Key, Probe};
 use crate::storage::RowId;
@@ -62,6 +62,18 @@ fn parts_of(cuts: &[Vec<u8>]) -> Option<Vec<(Option<Place>, Option<Place>)>> {
 /// Whether `place` is of the part from above `low` to `high`, included.
 fn holds((low, high): (Option<Place>, Option<Place>), place: Place) -> bool {
     low.is_none_or(|l| place > l) && high.is_none_or(|h| place <= h)
+}
+
+/// The entries of a bucket, each its reversed hash, key and value, of the
+/// part within `bounds`, each its key and value.
+fn within(entries: Vec<Reversed>, bounds: (Option<Place>, Option<Place>)) -> Result<Vec<(Vec<u8>, Vec<u8>)>> {
+    let mut mine = Vec::with_capacity(entries.len());
+    for (hash, key, value) in entries {
+        if holds(bounds, (hash, row_of(&value)?)) {
+            mine.push((key, value));
+        }
+    }
+    Ok(mine)
 }
 
 impl HashIndex {
@@ -128,15 +140,7 @@ impl HashIndex {
         let buckets = Arc::clone(&self.table).scan_part((from, to));
         Box::new(buckets.flat_map(move |bucket| {
             let _entries_owner = &owner;
-            let kept = bucket.and_then(|entries| {
-                let mut mine = Vec::with_capacity(entries.len());
-                for (hash, key, value) in entries {
-                    if holds(bounds, (hash, row_of(&value)?)) {
-                        mine.push((key, value));
-                    }
-                }
-                answering(mine, &types, &probe)
-            });
+            let kept = bucket.and_then(|entries| answering(within(entries, bounds)?, &types, &probe));
             match kept {
                 Ok(found) => found.into_iter().map(Ok).collect::<Vec<_>>(),
                 Err(e) => vec![Err(e)],

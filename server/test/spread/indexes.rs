@@ -6,6 +6,8 @@
 //! two other members, on the primary and on a backup.
 
 mod btree;
+mod hash;
+mod rtree;
 
 use turborel::db::Database;
 use turborel_test_support::database::rows;

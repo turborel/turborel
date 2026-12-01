@@ -641,6 +641,44 @@ turborel: SQLCODE -900 (SQLSTATE 0A000): the adjacency index method keys an edge
 OK
 ```
 
+A query run on more threads than one reads a `hash` index's entries in
+parts, as it reads a table's rows. They are cut by their keys' hashes,
+the bits of each reversed, and then by their rows. A bucket of the
+table, however far the table has grown, is one run of that order, and
+every member of a replica group holds the same keys and rows, so a part
+a member reads of its copy is the part read here. The rows of one key
+share its hash and are cut by their rows. EXPLAIN names the cut on the
+part's line:
+
+```sql
+CREATE TABLE READINGS (ID INTEGER PRIMARY KEY, SENSOR INTEGER NOT NULL, LEVEL INTEGER NOT NULL);
+INSERT INTO READINGS
+    WITH RECURSIVE N (I) AS (VALUES (CAST(0 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 5999)
+    SELECT I, MOD(I, 40), MOD(I * 7, 101) FROM N;
+COMMIT;
+CREATE INDEX READINGS_SENSOR ON READINGS (SENSOR) USING HASH;
+SET EXECUTOR.DEGREE = 2;
+SET EXECUTOR.MORSEL_ROWS = 32;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
+EXPLAIN SELECT COUNT(*), SUM(LEVEL) FROM READINGS WHERE SENSOR = 3 AND MOD(ID, 3) = 0;
+SET EXECUTOR.MORSEL_ROWS = 16384;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 65536;
+```
+
+```
+OK
+OK
+OK
+OK
+OK
+OK
+OK
+ PLAN
+(to be pasted)
+OK
+OK
+```
+
 A session with a transaction open:
 
 ```sql

@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use super::{RTreeIndex, probe};
 use crate::engine::rtree::Stripe;
-use crate::index::{Entries, Probe};
+use crate::index::{Entries, Index, Probe};
 use crate::spatial::Bounds;
 
 /// The sign bit of an f64.
