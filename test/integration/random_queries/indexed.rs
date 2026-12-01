@@ -38,8 +38,9 @@ fn dense(parts: [u32; 4]) -> String {
     format!("TO_VECTOR('[{},{},{},{}]', 4, 'FLOAT32')", parts[0], parts[1], parts[2], parts[3])
 }
 
-/// Row `k`'s values of table D (K, G, N, X, Y, T, J, SV, S, DV), its shape a
-/// point at (X, Y) or, of every third row, a short line from it.
+/// Row `k`'s values of table D (K, G, N, X, Y, T, J, SV, S, DV, HV, AV), its
+/// shape a point at (X, Y) or, of every third row, a short line from it.
+/// HV and AV hold DV's vector.
 fn row(k: u32) -> String {
     let text: Vec<&str> = (0..3).map(|i| WORDS[usize::try_from((k * 7 + i * 3) % 8).unwrap()]).collect();
     let kind = KINDS[usize::try_from(k % 4).unwrap()];
@@ -49,7 +50,7 @@ fn row(k: u32) -> String {
     let shape = if k.is_multiple_of(3) { format!("LINESTRING ({x} {y}, {} {})", x + 2, y + 1) } else { format!("POINT ({x} {y})") };
     let dense = dense([k % 7, k % 11, k % 13, k % 17]);
     format!(
-        "({k}, {}, {}, {x}, {y}, '{}', {document}, {vector}, ST_GEOMFROMTEXT('{shape}', 0), {dense})",
+        "({k}, {}, {}, {x}, {y}, '{}', {document}, {vector}, ST_GEOMFROMTEXT('{shape}', 0), {dense}, {dense}, {dense})",
         k % 9,
         (k * 31) % 101,
         text.join(" ")
@@ -58,13 +59,14 @@ fn row(k: u32) -> String {
 
 /// Schema I's table D of `ROWS` rows and its indexes, a B-link of (G, N),
 /// a hash of N, an R-tree of (X, Y), a full-text index of T, a json index
-/// of J, an inverted index of SV, an R-tree of the geometries S and an
-/// IVF index of DV, in `db`, whose log a member reads.
+/// of J, an inverted index of SV, an R-tree of the geometries S, an IVF
+/// index of DV, an HNSW index of HV and a DiskANN index of AV, in `db`,
+/// whose log a member reads.
 fn made(db: &Database) {
     db.schema(
         "CREATE SCHEMA AUTHORIZATION I CREATE TABLE D (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, N INTEGER, \
          X DOUBLE PRECISION, Y DOUBLE PRECISION, T VARCHAR(100), J VARCHAR(200), SV VECTOR(100, 257), S GEOMETRY(0), \
-         DV VECTOR(4, FLOAT32))",
+         DV VECTOR(4, FLOAT32), HV VECTOR(4, FLOAT32), AV VECTOR(4, FLOAT32))",
     )
     .unwrap();
     let s = db.session("I");
@@ -83,6 +85,8 @@ fn made(db: &Database) {
         "CREATE VECTOR INDEX D_SV ON D (SV) ORGANIZATION INVERTED",
         "CREATE INDEX D_S ON D (S) USING rtree",
         "CREATE INDEX D_DV ON D (DV) USING ivf WITH (IVF.METRIC = EUCLIDEAN)",
+        "CREATE INDEX D_HV ON D (HV) USING hnsw WITH (HNSW.METRIC = EUCLIDEAN)",
+        "CREATE INDEX D_AV ON D (AV) USING diskann WITH (DISKANN.METRIC = EUCLIDEAN)",
     ] {
         exec(&s, index).unwrap();
     }
@@ -136,12 +140,12 @@ fn probe(rng: &mut Rng) -> String {
 
 /// A query of D read through one of its indexes: rows in order with
 /// their shapes, a count by group, the nearest rows of the inverted index
-/// by DOT or of the IVF index by EUCLIDEAN, or the best ranked of the
-/// full-text index, with a condition or
-/// none.
+/// by DOT or of the IVF, HNSW or DiskANN index by EUCLIDEAN, the last two
+/// alone, beyond a filter or within a radius, or the best ranked of the
+/// full-text index, with a condition or none.
 fn query(rng: &mut Rng) -> String {
     let (cond, other) = (probe(rng), beyond(rng));
-    match rng.below(6_usize) {
+    match rng.below(8_usize) {
         0 => format!("SELECT K, G, N, S FROM D WHERE {cond} AND {other} ORDER BY K"),
         1 => format!("SELECT G, COUNT(*), SUM(N) FROM D WHERE {cond} AND {other} GROUP BY G"),
         2 => format!("SELECT COUNT(*), MAX(K) FROM D WHERE {cond} AND {other}"),
@@ -157,6 +161,7 @@ fn query(rng: &mut Rng) -> String {
             let first = 1 + rng.below(12_usize);
             format!("SELECT K FROM D {filter} ORDER BY VECTOR_DISTANCE(DV, {near}, 'EUCLIDEAN') FETCH APPROX FIRST {first} ROWS ONLY")
         }
+        5 | 6 => walked(rng, if rng.chance(50) { "HV" } else { "AV" }, &other),
         _ => {
             let near = sparse(&[(u32::try_from(rng.below(23_usize)).unwrap(), 10), (40 + u32::try_from(rng.below(7_usize)).unwrap(), 3)]);
             let filter = if rng.chance(50) { format!("WHERE {other}") } else { String::new() };
@@ -166,12 +171,29 @@ fn query(rng: &mut Rng) -> String {
     }
 }
 
+/// \[DESIGN\] (RULES.md D1584) A nearest read of `column` through its
+/// HNSW or DiskANN index, each part walking it whole, its rows with their
+/// distances, alone, beyond the filter `other` or within a radius.
+fn walked(rng: &mut Rng, column: &str, other: &str) -> String {
+    let near = dense([0, 1, 2, 3].map(|_| u32::try_from(rng.below(17_usize)).unwrap()));
+    let distance = format!("VECTOR_DISTANCE({column}, {near}, 'EUCLIDEAN')");
+    let filter = match rng.below(3_usize) {
+        0 => String::new(),
+        1 => format!("WHERE {other}"),
+        _ => format!("WHERE {distance} < {}", 2 + rng.below(12_usize)),
+    };
+    let first = 1 + rng.below(12_usize);
+    format!("SELECT K, {distance} FROM D {filter} ORDER BY {distance} FETCH APPROX FIRST {first} ROWS ONLY")
+}
+
 /// Sessions of user I, alone, in parts on two threads, and spread over
-/// two members.
+/// two members. Each prices a graph's walk at nothing, so a read each part
+/// walks whole spreads as the others do (RULES.md D1584).
 fn sessions(db: &Database) -> [Session; 3] {
     let all = [db.session("I"), db.session("I"), db.session("I")];
     for (n, s) in all.iter().enumerate() {
         exec(s, "SET SQL.FUNCTION_CALLS = 'ON'").unwrap();
+        exec(s, "SET PLANNER.INDEX_DESCENT_COST = 0").unwrap();
         if n > 0 {
             for set in PARTS {
                 exec(s, set).unwrap();
@@ -214,11 +236,11 @@ fn asked(loopback: &Loopback, [alone, parts, spread]: &[Session; 3], (own, sql):
     (planned, analyzed.contains("morsels on members=") && !analyzed.contains("morsels on members=0"))
 }
 
-/// Verifies: [DESIGN] RULES.md D1570, D1579, D1580, D1583; R-TEST-11.
+/// Verifies: [DESIGN] RULES.md D1570, D1579, D1580, D1583, D1584; R-TEST-11.
 /// Random queries through a B-link, a hash, an R-tree, a full-text, a
-/// json, an inverted and an IVF index, and an R-tree of geometries
-/// deciding a window's or a distance's call, each with a filter beyond
-/// its probe, give the same outcome alone, in parts on two threads, and
+/// json, an inverted, an IVF, an HNSW and a DiskANN index, and an R-tree
+/// of geometries deciding a window's or a distance's call, each with a
+/// filter beyond its probe, give the same outcome alone, in parts on two threads, and
 /// spread over two members faulted at random. Some are planned to
 /// spread and have morsels given by members. Each query is made from a
 /// seed of its own, and a failure prints it and the SQL.
