@@ -11,6 +11,7 @@
 //! a member holds. A morsel lands only of the member that began it, and
 //! one placed on a member gone is read here. A backup's replay widens
 //! the zones of the rows it writes, as a part read there passes zones by.
+//! Both ends of a link send each write at once.
 
 use super::super::{Mutation, Package};
 
@@ -22,7 +23,7 @@ const RIGHTS: &str = "spread::a_member_reads_a_part_as_the_session_that_asked_it
 const LOOK: &str = "parts::asked::tests::a_member_serves_once_applied_through_and_declines_once_its_wait_is_over";
 
 /// Each mechanism of spreading taken away, which its test must then fail.
-pub const SPREAD_PARTS: [Mutation; 23] = [
+pub const SPREAD_PARTS: [Mutation; 24] = [
     Mutation {
         name: "spread-without-spreader",
         package: Package::Server,
@@ -252,5 +253,15 @@ pub const SPREAD_PARTS: [Mutation; 23] = [
         replacement: "        let _unwidened = (row, &newest);",
         integration: &[],
         unit: &["engine::rows::zones::written::replayed::a_replayed_row_widens_its_zone"],
+    },
+    Mutation {
+        name: "link-writes-held",
+        package: Package::Server,
+        breaks: "a link's connection holds a small frame back for the next, so each answer of a part waits out the delay",
+        file: "server/src/replication/net/sockets.rs",
+        original: "    stream.set_nodelay(true)?;\n",
+        replacement: "",
+        integration: &[],
+        unit: &["replication::net::sockets::tests::both_ends_of_a_link_send_each_write_at_once"],
     },
 ];

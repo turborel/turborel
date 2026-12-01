@@ -89,7 +89,7 @@ pub const FOLLOWED_HISTORY: [Mutation; 13] = [
         file: "src/db/standby.rs",
         original: "self.replay_now(sorted.now, sorted.ended, last)?;",
         replacement: "tx.settle_covered(last);\n        self.replay_now(sorted.now, sorted.ended, last)?;",
-        integration: &["applied_position::a_replay_that_fails_moves_no_position_applied"],
+        integration: &["followed_history::applied_position::a_replay_that_fails_moves_no_position_applied"],
         unit: &[],
     },
     Mutation {
