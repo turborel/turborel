@@ -256,7 +256,7 @@ impl<'a> Writer<'a> {
 
     /// Writes `plan`, an outer join.
     fn outer(&mut self, plan: &Plan, deeper: usize) -> Option<()> {
-        let Plan::OuterJoin { kind, left, right, keys, cond, own, widths, detail, est } = plan else { return None };
+        let Plan::OuterJoin { kind, left, right, keys, cond, widths, detail, est } = plan else { return None };
         self.out.put_u8(OUTER_JOIN);
         self.out.put_u8(match kind {
             OuterJoin::Left => 0,
@@ -267,11 +267,6 @@ impl<'a> Writer<'a> {
         self.plan(right, deeper)?;
         self.keys(keys)?;
         self.some_cond(cond.as_ref(), deeper)?;
-        self.out.put_u8(u8::from(own.is_some()));
-        if let Some(own) = own {
-            self.some_cond(own.0.as_ref(), deeper)?;
-            self.some_cond(own.1.as_ref(), deeper)?;
-        }
         self.widths(*widths)?;
         self.out.put_str(detail);
         self.float(*est);
@@ -449,9 +444,8 @@ impl<'a> Reading<'a> {
         };
         let (left, right) = (Box::new(self.plan(r, deeper)?), Box::new(self.plan(r, deeper)?));
         let (keys, cond) = (keys(r)?, self.some_cond(r, deeper)?);
-        let own = if flag(r)? { Some(Box::new((self.some_cond(r, deeper)?, self.some_cond(r, deeper)?))) } else { None };
         let widths = (position(r)?, position(r)?);
-        Ok(Plan::OuterJoin { kind, left, right, keys, cond, own, widths, detail: r.str()?, est: float(r)? })
+        Ok(Plan::OuterJoin { kind, left, right, keys, cond, widths, detail: r.str()?, est: float(r)? })
     }
 
     /// A semi join or antijoin, as `Writer::semi` wrote it.
