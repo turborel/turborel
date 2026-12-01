@@ -44,6 +44,7 @@
 //! | `TableFunction`, `Procedure` | the spatial routines, ST_TINTable | table functions and CALL (RULES.md D125) |
 //! | `Embedder`          | the feature-hashing models | CREATE EMBEDDING MODEL (RULES.md D101) |
 //! | `PackageCrypto`     | none in the core      | packages' digests and signatures (RULES.md D173) |
+//! | `Spreader`, `PartLink` | none, every part read on its own node | a query's parts on other members (`set_spreader`, RULES.md D1511) |
 //!
 //! Plus the settings (`settings.rs`, RULES.md D36), plug-ins' too, per database and session.
 //! \[DESIGN\] A `Database` is a cheap handle that sessions share, on any number of threads (RULES.md D27). Each statement runs
