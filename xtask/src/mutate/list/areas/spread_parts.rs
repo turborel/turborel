@@ -210,7 +210,7 @@ pub const SPREAD_PARTS: [Mutation; 19] = [
         file: "src/engine/rows/history.rs",
         original: "                self.zones.widen(id, row, Replaced::Unknown);",
         replacement: "                let _unwidened = (id, row, Replaced::Unknown);",
-        integration: &["followed_history::a_followed_write_widens_its_zone"],
-        unit: &[],
+        integration: &[],
+        unit: &["engine::rows::zones::written::replayed::a_replayed_row_widens_its_zone"],
     },
 ];

@@ -9,15 +9,12 @@
 use std::sync::Arc;
 
 use turborel::db::{Database, Standby};
-use turborel::disk::io::FileSystem;
-use turborel::disk::memory::MemoryFileSystem;
 use turborel::error::Code;
 use turborel::log::record::{Change, Record};
 use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::value::types::TypeRegistry;
 
-use crate::common::{exec, rows, scanned};
-use crate::following;
+use crate::common::{exec, rows};
 use crate::replicated_state::committed;
 
 /// A database logging to `log`, schema APP with T and an index on V, two
@@ -213,44 +210,4 @@ fn a_commit_refused_after_its_timestamp_names_it() {
     committed(&db, &["INSERT INTO T VALUES (5, 'five')"]);
     replay(&standby, &records(&*log, mark));
     assert_eq!(keys(&standby), ["1", "2", "5"]);
-}
-
-/// Verifies: [DESIGN] RULES.md D31, D1502. A following database's replay,
-/// keeping the versions it replaces, widens the zone of each row it writes
-/// as a write does. A backup's zones, summed up by its maintenance, then
-/// hold a value a later commit wrote there, so a scan told a condition
-/// finds the row, and a zone holding no row of a condition is passed by.
-///
-/// Regression test (R-TEST-7). Replayed with history kept, a write left
-/// its zone as it was. A zone the backup's maintenance had summed up held
-/// none of the values replayed into it after, so a scan told a condition
-/// passed the row by, and a zone never grown was read whole.
-#[test]
-fn a_followed_write_widens_its_zone() {
-    let log = Arc::new(MemoryLog::new());
-    let db = Database::new();
-    db.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
-    db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE Z (K INTEGER NOT NULL, V INTEGER)").unwrap();
-    let values: Vec<String> = (1..=4_000).map(|k| format!("({k}, {k})")).collect();
-    committed(&db, &[&format!("INSERT INTO Z VALUES {}", values.join(", "))]);
-    // Opened from its files, its tables are of the store that keeps
-    // history, as a backup's are.
-    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
-    let (standby, holds) = following::following(&fs, &log);
-    following::give(&standby, &log, holds, following::last(&log));
-    let high = "SELECT K FROM Z WHERE V > 3500";
-    let below = |db: &Database| rows(&db.session("APP"), "SELECT K FROM Z WHERE V < 0").unwrap();
-    for db in [&db, &standby] {
-        assert_eq!(below(db), Vec::<String>::new());
-        db.maintain().unwrap();
-    }
-    // Of four zones of a thousand and twenty four rows, the last alone may
-    // hold a value above 3500.
-    let read = scanned(&standby.session("APP"), high);
-    assert!(read < 4_000, "the backup's scan passes zones by, reading {read}");
-    let mark = following::last(&log);
-    committed(&db, &["UPDATE Z SET V = -5 WHERE K = 10", "INSERT INTO Z VALUES (4001, -7)"]);
-    following::give(&standby, &log, mark, following::last(&log));
-    assert_eq!(below(&db), ["10", "4001"]);
-    assert_eq!(below(&standby), ["10", "4001"], "the backup reads what its primary reads");
 }

@@ -118,7 +118,7 @@ fn committed(db: &Database, statements: &[&str]) {
 
 /// A database opened from `fs` to follow `log`: it, and through where it
 /// holds the log.
-pub(crate) fn following(fs: &Arc<dyn FileSystem>, log: &Arc<MemoryLog>) -> (Database, Lsn) {
+fn following(fs: &Arc<dyn FileSystem>, log: &Arc<MemoryLog>) -> (Database, Lsn) {
     let db = Database::new();
     db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into())).unwrap();
     db.set_log_storage(Box::new(Given(Arc::clone(log)))).unwrap();
@@ -127,7 +127,7 @@ pub(crate) fn following(fs: &Arc<dyn FileSystem>, log: &Arc<MemoryLog>) -> (Data
 }
 
 /// The records of `log` after `holds`, through `through`, given to `db`.
-pub(crate) fn give(db: &Database, log: &MemoryLog, holds: Lsn, through: Lsn) {
+fn give(db: &Database, log: &MemoryLog, holds: Lsn, through: Lsn) {
     let records: Vec<_> = log.read_from(Lsn(holds.0 + 1_u64)).take_while(|r| r.as_ref().is_ok_and(|(at, _)| *at <= through)).collect();
     Standby::replay(db, &mut records.into_iter()).unwrap();
 }
@@ -138,7 +138,7 @@ fn shown(db: &Database) -> Vec<String> {
 }
 
 /// The log's last position.
-pub(crate) fn last(log: &MemoryLog) -> Lsn {
+fn last(log: &MemoryLog) -> Lsn {
     Lsn(log.end().0 - 1_u64)
 }
 
