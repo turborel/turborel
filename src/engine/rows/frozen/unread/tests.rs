@@ -148,6 +148,6 @@ fn recovery_leaves_a_directory_of_no_open_load_unread() {
     assert_eq!(opened.frozen.unread.load(Ordering::Acquire), table.frozen.stored(), "settled, not read");
     let page = |count: u32| [vec![0; super::super::LINK], count.to_le_bytes().to_vec()].concat();
     assert!(!super::stamped::stamped_head(&page(2)));
-    assert!(super::stamped::stamped_head(&page(2 | 1_u32 << 31)));
+    assert!(super::stamped::stamped_head(&page(2 | 1_u32 << 31_u32)));
     assert!(super::stamped::stamped_head(&[0; 10]), "too short to say");
 }
