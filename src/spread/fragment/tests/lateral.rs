@@ -74,7 +74,9 @@ fn what_a_member_cannot_run_of_a_lateral_step_keeps_the_part_home() {
     assert!(encode(&changed(&|_| {}), &st, &[]).is_some(), "unchanged, it goes");
     let distinct = changed(&|p| {
         if let Plan::Aggregate { aggs, .. } = p {
-            aggs.iter_mut().for_each(|agg| agg.distinct = true);
+            for agg in aggs.iter_mut() {
+                agg.distinct = true;
+            }
         }
     });
     assert!(encode(&distinct, &st, &[]).is_none(), "a DISTINCT set function");
