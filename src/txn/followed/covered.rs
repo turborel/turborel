@@ -139,6 +139,18 @@ impl Transactions {
         }
     }
 
+    /// \[DESIGN\] The highest commit timestamp a version it holds may carry,
+    /// for an image (`db/image.rs`, RULES.md D1607).
+    pub(crate) fn stamped(&self) -> Timestamp {
+        self.clock.stamped()
+    }
+
+    /// \[DESIGN\] Its files, as it opened, hold versions stamped through
+    /// `at`, so an image it takes names none lower (RULES.md D1607).
+    pub(crate) fn holds_stamped(&self, at: Timestamp) {
+        self.clock.seen(at);
+    }
+
     /// The covered timestamp, and the abort records past it, for an image
     /// (`db/image.rs`). A primary's is its stable timestamp, which every
     /// commit has reached as its checkpoint holds writers out.

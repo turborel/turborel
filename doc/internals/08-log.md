@@ -273,8 +273,9 @@ crash loses the collection, so the checkpoint logs each such entry after
 L, and recovery from that checkpoint takes it back.
 
 The image records the definitions, where each table and index is, L,
-the first record of the oldest transaction open at L, and the covered
-timestamp with the abort records' timestamps past it (D1503). The log is cut
+the first record of the oldest transaction open at L, the covered
+timestamp with the abort records' timestamps past it (D1503), and the
+highest commit timestamp a version it holds may carry (D1607). The log is cut
 back no further than that, than any table still needs, or than the
 archive has copied (D163). A checkpoint falls due after enough row
 changes or bytes written (D25, D1137), and runs as a job no transaction

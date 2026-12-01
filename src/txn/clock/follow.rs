@@ -57,6 +57,14 @@ impl Clock {
         self.seen.fetch_max(at, Ordering::SeqCst);
     }
 
+    /// \[DESIGN\] The highest commit timestamp a version it holds may carry
+    /// (RULES.md D1607). Following, it is the highest a followed log named,
+    /// as its counters moved past its own transaction ids too. Else it is
+    /// its latest commit.
+    pub(in crate::txn) fn stamped(&self) -> Timestamp {
+        if self.follows() { self.seen.load(Ordering::SeqCst) } else { self.latest_commit() }
+    }
+
     /// Whether it follows a log.
     pub(in crate::txn) fn follows(&self) -> bool {
         self.following.load(Ordering::SeqCst)

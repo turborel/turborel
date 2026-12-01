@@ -2,14 +2,16 @@
 //! D1500 to D1506) cover the covered timestamp's floor and its position,
 //! the abort record of a commit no record covers, reads at a snapshot
 //! given against the horizons given, the image's covered timestamp, the
-//! position applied only once a replay applied its records, and the
-//! versions a replay keeps and files for collection.
+//! position applied only once a replay applied its records, the versions
+//! a replay keeps and files for collection, and the life of the store a
+//! following database opened again begins past what its files hold
+//! (D1607).
 
 use super::super::{Mutation, Package};
 
 /// Mechanisms whose removal must fail the requirements of a following
 /// database's history.
-pub const FOLLOWED_HISTORY: [Mutation; 10] = [
+pub const FOLLOWED_HISTORY: [Mutation; 13] = [
     Mutation {
         name: "covered-floor",
         package: Package::Core,
@@ -112,5 +114,35 @@ pub const FOLLOWED_HISTORY: [Mutation; 10] = [
         replacement: "let _ = (replaced, shared);",
         integration: &["followed_history::a_snapshot_held_on_a_following_database_reads_its_rows_while_later_commits_replay"],
         unit: &[],
+    },
+    Mutation {
+        name: "life-past-ids",
+        package: Package::Core,
+        breaks: "a store's life begins past the ids its database gave, so a following database opened again takes its replay's versions as of an earlier life",
+        file: "src/db/files/reopening.rs",
+        original: "undo.begin_life(stamped.saturating_add(1));",
+        replacement: "undo.begin_life(st.tx.latest_commit().saturating_add(1));",
+        integration: &["followed_history::reopened::a_reopened_following_database_reads_what_its_replay_replaced"],
+        unit: &[],
+    },
+    Mutation {
+        name: "stamped-past-ids",
+        package: Package::Core,
+        breaks: "a following database's image names its counters past its own ids as the highest timestamp a version carries",
+        file: "src/txn/clock/follow.rs",
+        original: "if self.follows() { self.seen.load(Ordering::SeqCst) } else { self.latest_commit() }",
+        replacement: "self.latest_commit()",
+        integration: &["followed_history::reopened::a_reopened_following_database_reads_what_its_replay_replaced"],
+        unit: &[],
+    },
+    Mutation {
+        name: "image-stamped-unwritten",
+        package: Package::Core,
+        breaks: "an image names no highest commit timestamp a version carries",
+        file: "src/db/image.rs",
+        original: "out.put_u64(self.stamped);",
+        replacement: "out.put_u64(0);",
+        integration: &[],
+        unit: &["db::image::tests::an_image_reads_back_as_written"],
     },
 ];
