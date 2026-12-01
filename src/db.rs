@@ -24,6 +24,7 @@
 //! | `Spill`             | `PagedSpill`          | operators past MEMORY.WORK_BYTES (RULES.md D38) |
 //! | `Credentials`       | none, no password kept | CREATE and ALTER USER (RULES.md D43) |
 //! | `ServedConnections` | none, no connection served | END and CANCEL CONNECTION (RULES.md D42) |
+//! | `ServedDatabases`   | none, no other database served | OPEN and CLOSE DATABASE (RULES.md D1552) |
 //! | `SqlType`           | SQL's standard types  | data types (RULES.md D53)        |
 //! | `Collation`         | UCS_BASIC, UNICODE and others | comparison of strings (RULES.md D60) |
 //! | `XQueryFunction`    | the core of fn:       | XQuery's function calls (RULES.md D106) |
@@ -169,7 +170,7 @@ pub use lobs::LOB_READ_OCTETS;
 pub use prepared::Prepared;
 pub use rekey::FormatsBehind;
 use scroll::{Kept, Updatable};
-pub use served::ServedConnections;
+pub use served::{ServedConnections, ServedDatabases};
 pub use state::State;
 use stream::Stream;
 pub use stream::{Cursor, Direct};

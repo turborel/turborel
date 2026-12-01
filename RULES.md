@@ -978,6 +978,9 @@ as the core of its verification approach (§8).
 | D1517 | EXECUTOR.SPREAD_MEMBERS, 0 by default, and EXECUTOR.SPREAD_WORKERS bound how far a part spreads |
 | D1518 | A part spreads over at most ⌊d·c/(w·r)⌋ members, its rows read here against those given back, and only past its own threads' morsels |
 | D1519 | A member declining, failing a morsel, partitioned away or stopped has its morsels read here, so the statement gives the same rows and no error |
+| D1550 | A Hello names the database its connection is of, as a tail field and a capability of version 1 |
+| D1551 | A server serves databases beside its default, each its own, sharing nothing with another |
+| D1552 | OPEN DATABASE and CLOSE DATABASE open and close a database the default's configuration lists, run by the default's owner |
 
 ### The project
 
@@ -9313,6 +9316,8 @@ and its field, in increasing order of tag, to the end of the body. A field
 is written only where it says something, so a message whose tail is empty
 is its first form. A tag a message does not take, or one out of order, is
 a connection failure. Tags are shared across messages and never reused.
+Hello's own fields, its attributes and the database it names (D1550),
+are sent before anything is granted, each only where it says something.
 
 The client library asks for every capability but compression by
 default, as compression costs time where the network is fast
@@ -9570,14 +9575,16 @@ never by a service.
 The environment's variables are TURBOREL_HOST, TURBOREL_PORT,
 TURBOREL_USER, TURBOREL_PASSWORD, TURBOREL_TLS_MODE,
 TURBOREL_APPLICATION_NAME, TURBOREL_CONNECT_TIMEOUT, TURBOREL_SERVICE,
-TURBOREL_SERVICE_FILE and TURBOREL_PASSFILE. An empty one gives
-nothing. The environment is read through a function the caller may
+TURBOREL_SERVICE_FILE, TURBOREL_PASSFILE and TURBOREL_DATABASE. An empty
+one gives nothing. The environment is read through a function the caller may
 give (`Settings::resolve_in`), so tests set no process variable.
 
-A URI is `turborel://user:password@host:port,host:port/?key=value`,
+A URI is `turborel://user:password@host:port,host:port/database?key=value`,
 percent-encoded, an IPv6 address bracketed and a local socket an
-encoded path. A server serves one database, so the URI names none and
-has no path. A setting that cannot be read is SQLSTATE 08001. The
+encoded path. Its path names the database, of those the server serves
+(D1550), as the setting `database` does, and a path empty or `/` alone
+names none, the server's default. A path of two segments is refused. A
+setting that cannot be read is SQLSTATE 08001. The
 application name is sent as the connection attribute `application`
 (D191), which INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES shows.
 
@@ -9828,14 +9835,17 @@ only over TLS or a local socket, never over plain TCP.
 
 `turborel admin COMMAND` (`admin.rs`) is a session like any other, and
 each command is one or two statements. It shows through the Information
-Schema's SERVER, CONNECTIONS, SETTINGS and HOST_PLUGINS, and changes
-through END CONNECTION, CANCEL CONNECTION, SET DATABASE, CREATE SCHEMA,
-DROP SCHEMA and ALTER USER. So every command is authorized as its
+Schema's SERVER, CONNECTIONS, SETTINGS, HOST_PLUGINS and DATABASES, and
+changes through END CONNECTION, CANCEL CONNECTION, SET DATABASE, CREATE
+SCHEMA, DROP SCHEMA, ALTER USER, OPEN DATABASE and CLOSE DATABASE. So every command is authorized as its
 statement is, and none needs a protocol message of its own.
 
-There are twelve commands, `ping`, `status`, `processlist`,
+There are fifteen commands, `ping`, `status`, `processlist`,
 `host-plugins`, `kill`, `cancel`, `variables`, `password`,
-`create-schema`, `drop-schema`, `version` and `tls`.
+`create-schema`, `drop-schema`, `version`, `tls`, `databases`,
+`open-database` and `close-database`. The last three show
+INFORMATION_SCHEMA.DATABASES and run OPEN DATABASE and CLOSE DATABASE
+(D1552), the name read as one identifier before it is sent.
 
 - Dropping a schema asks first, unless `--yes` is given, and is refused
   without a terminal to ask at.
@@ -9929,6 +9939,12 @@ A sink of events is told each event the database emits. The events are
 queued, at most 4096 (`process::QUEUE`) with the rest counted as
 dropped, and sent BATCH at a time by a thread of its own, so emitting
 never waits on a pipe (`bridge/process.rs`).
+
+Credentials and a sink are the process-wide state of the database that
+registered them, never of the process the server runs in. A server that
+serves several databases (D1551) registers each database's plug-ins with
+it, so each has its own credentials, its own sink and its own plug-in
+processes, and an event of one is told to that database's sink alone.
 
 #### D223. A plug-in type is its program's text and binary forms, with a key the database orders by
 
@@ -31619,6 +31635,161 @@ cursor is partly read, and cut members off from the group and stop and
 start them while sessions on every member run spread queries over
 tables a writer keeps an invariant of, holding that every result keeps
 it and equals the one read alone. The gate loops them twenty runs.
+#### D1550. A Hello names the database its connection is of, as a tail field and a capability of version 1
+
+A server may serve several databases (D1551), so a client must say which
+it wants before it proves who it is, as its users are that database's.
+Hello names it as the tail field `database` (tag 21, `tail.rs`), after
+the attributes, an `<identifier>` as the client wrote it. The server
+reads it as SQL reads one, a regular name folded to upper case and a
+delimited one kept (`turborel::lexer::authorization_identifier`). A
+Hello that names none is of the server's default, so a client of the
+first form, sending no tag, is served as it ever was. The capability
+`database` says a server takes the field, and a client asks for it with
+the rest. The field goes in Hello, before anything is granted, as the
+attributes do (D191). A server of a release before this one takes the
+unknown tag as a connection failure (D185), so a client that names a
+database learns at once that the server serves none by name.
+
+The name is checked before any authenticator runs. A name that is no
+identifier, or names no database served now, or one being closed, is
+refused with SQLSTATE 08004 and told to the default's sink as a login
+failed (D1452), the event `login_failed` of the user and mechanism the
+Hello named, its message naming the database. The default's sink is
+told because no database the name could mean exists to be told, and
+the operator watches the default's. The refusal is not slowed and not
+counted against the client's address, as no credential was tried, so a
+client that names a database closed for a moment is not locked out once
+it opens. The refusal says the name, as the client gave it. It
+says no more of which databases are served, so a client not yet
+authenticated learns nothing it did not send.
+
+The client library names a database by `Offer::database`, by the
+setting `database`, by the path of a connection URI, and by
+TURBOREL_DATABASE (D202). The command-line client names one by
+`--database` or `-d`, or by TURBOREL_DATABASE.
+
+#### D1551. A server serves databases beside its default, each its own, sharing nothing with another
+
+One process may serve several databases, so an operator runs one server
+for many small ones, and opens and closes each without stopping the
+rest. The server's own database, the one it was made with, is its
+default, of no name. Each other is a database of its own, as two
+embedded in one process are (`Database::new`). Its catalog, users,
+owner, credentials, settings, memory budget (D38), pools of threads
+(D290), plug-ins, keys and sink of events are its own, so no state
+crosses between them. The server gives each its own share
+(`server/src/databases/served.rs`), its workers counted against its own
+SERVER.WORKERS, its logins slowed by its own failures (D1452), its
+connections shown by its own CONNECTIONS, ended by its own END
+CONNECTION, attached to by its own debugger (D1031), and its users
+checked by its own authenticators. A connection is moved to the
+database its Hello names (D1550), its row of CONNECTIONS with it, and is
+served by that database's share from then on. Each database's
+SERVER.* settings apply to its own connections once they have entered
+it, as the idle timeout, the longest message and the types it sends.
+
+What a connection meets before its Hello is the server's, and so the
+default's. That is where it listens and how (SERVER.PORT,
+SERVER.SOCKET, TLS), how many connections it takes (SERVER.MAX_CONNECTIONS,
+D1452), how long a login may take, the runtime with its blocking pool
+(D1453), and the keys that cancel statements, as a Cancel names no
+database and a key is a secret of its own. A database served beside the
+default has no INFORMATION_SCHEMA.DATABASES and no SERVER.DATABASES, so
+it names no other.
+
+The default's setting SERVER.DATABASES lists the others, each by its
+name and the directory it is kept in, as `NAME=DIRECTORY` by commas, a
+name given once and a directory holding no comma. It is a setting of
+the statement's effect (D36), kept with the default and set by `--set`,
+a configuration file or SET DATABASE. Before the server takes
+connections it opens each, and as the setting changes it opens those
+added, closes those taken out, and closes and opens again one whose
+directory changed. One it keeps is left as it is, open, closed or
+failed. A value that cannot be read changes nothing and is told.
+
+What opens a database by its directory is the program's
+(`databases::Opener`). The program opens it as it opens its own, so a
+failure of its recovery is that database's alone. The server tells the
+default's sink each database opened, closed or failed
+(`Event::Database`), and INFORMATION_SCHEMA.DATABASES shows the
+default's owner each listed or served, by NAME, DIRECTORY, STATE (OPEN,
+CLOSED, FAILED, OPENING or CLOSING), CONNECTIONS and MESSAGE, the
+failure of one that failed. One that failed is served by none until it
+is opened again. A program may also serve a database it opened itself
+(`Databases::serve`), which is closed and forgotten by CLOSE DATABASE.
+
+`turboreld` opens each listed directory as it opens its own
+(`turboreld/src/served.rs`). It registers the database's plug-ins with
+it, its keys a keyring of its own over `--keys`, starts its host
+plug-ins, opens it as the replica its settings name if they name one
+(D57), with a node of its own, and gives its clients the mechanisms its
+own clients have, over its own users. Its settings are those kept with
+it and those of the configuration file `turboreld.toml` of its
+directory, if there is one, read as `--config` is for the default
+(D42). A replica's node settings are kept nowhere, so that file is
+where they are given, each database a member of its own group. A
+replica's database in a directory of none yet is of a new group if the
+program was given `--owner`, which makes that owner once it serves, as
+for the default. Its sink writes to the `--log` the
+default's does, each line naming it in the field `database`, and SIGHUP
+opens that file again for each. Its users are made by `turboreld --dir
+DIRECTORY user add` before it is listed, or by its owner's SQL once it
+is served. A backup of it is its owner's BACKUP DATABASE, run over a
+connection to it.
+
+A host plug-in's failure that stops one database's node (D229) fails
+that database alone. The server ends its connections, closes it and
+shows it FAILED with why, and tells the default's sink
+`database_failed`. The process and the other databases are served on,
+where a failure that stops the default's node stops the program as it
+does for a server of one database. One listed is opened again by OPEN
+DATABASE once its plug-in is mended. The server watches the database's
+own stop (`Database::on_host_stop`), so the opener of any program gets
+it.
+
+What the databases share is the process, its processors and memory.
+Each budget bounds what its own database reserves (D38), so the budgets
+of all are what the operator must fit in the machine.
+
+#### D1552. OPEN DATABASE and CLOSE DATABASE open and close a database the default's configuration lists, run by the default's owner
+
+An operator opens and closes one database while the others are served,
+in SQL and with no tool of its own, as END CONNECTION ends one
+connection (D42). So the default's owner runs
+
+```text
+<open database statement> ::= OPEN DATABASE <database name>
+<close database statement> ::= CLOSE DATABASE <database name>
+<database name> ::= <identifier>
+```
+
+`parser/served.rs`. ISO/IEC 9075 has neither, so each is an [EXTENSION].
+OPEN and CLOSE begin the cursor statements too, and DATABASE is no key
+word, so a database statement begins at OPEN or CLOSE, the word
+DATABASE, then an identifier, and OPEN or CLOSE of a cursor named
+DATABASE is still one.
+
+They reach the server through what it registered with its default
+(`ServedDatabases`), an extension point that is no plug-in's kind
+(D220), as what it opens is a database of this process. A database
+served beside the default has none, so its owner opens and closes none
+(SQLSTATE 08003). Any user but the default's owner is refused (SQLCODE
+-104). A name SERVER.DATABASES does not list, and no database served, is
+refused with SQLSTATE 08003, and so is one being opened or closed.
+
+OPEN DATABASE opens the database by its listed directory, and returns
+once it has recovered and is served, or with why it could not be. One
+open already is left so. CLOSE DATABASE first takes no connection to
+it, then ends each it has, as END CONNECTION does, each told SQLSTATE
+08006 at its next request, and once every one has ended the program
+closes it. One closed already is left so. A database a program served
+(`Databases::serve`) is forgotten once closed, and a database listed
+stays listed, closed until it is opened again. Neither statement is
+kept, so a server started again opens what SERVER.DATABASES lists.
+Their COMMAND_FUNCTION_CODE values are -41 and -42. `turborel admin
+databases`, `open-database` and
+`close-database` run them (D218).
 
 ## 2. Project layout
 

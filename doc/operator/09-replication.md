@@ -78,6 +78,14 @@ waits in the same way, since it cannot tell a new group from one that
 holds a log elsewhere. It is a new member, or one whose directory was
 lost, and takes the group's state.
 
+A database a server serves beside its default is replicated on its own,
+its node's settings given in the configuration file of its directory
+([Several databases in one server](03-databases.md#several-databases-in-one-server)).
+Each such database is a member of its own group, at its own
+REPLICATION.LISTEN, and closing it stops its node while the server's
+other databases serve on. Opened again, it follows its group from its
+log as a node started again does.
+
 ## Serving
 
 Clients connect to any node. The primary takes changes. A backup replica

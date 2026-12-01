@@ -100,6 +100,7 @@ mod review_fixes;
 mod rewrites;
 mod row_path;
 mod semi_joins;
+mod served_databases;
 mod server_lines;
 mod set_types;
 mod shared_chunks;
@@ -391,7 +392,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 18] {
+fn grouping() -> [&'static [Mutation]; 19] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -411,6 +412,7 @@ fn grouping() -> [&'static [Mutation]; 18] {
         &release_fixes::RELEASE_FIXES,
         &fragments::FRAGMENTS,
         &spread_parts::SPREAD_PARTS,
+        &served_databases::SERVED_DATABASES,
     ]
 }
 

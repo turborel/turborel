@@ -363,6 +363,98 @@ is each failure of its work. The threads are named for their work.
 The server's own threads, which serve connections, are told in
 [Running the Server](02-turboreld.md#signals).
 
+## Several databases in one server *(extension)*
+
+One server may serve several databases, so many small ones share one
+process and one port, and each is opened and closed without stopping the
+rest. The database `--dir` or `--memory` names is the server's default.
+The others are listed in the default's setting SERVER.DATABASES, each by
+its name and the directory it is kept in, as `NAME=DIRECTORY` by commas.
+
+```toml
+[SERVER]
+DATABASES = "SALES=/var/lib/turborel/sales,HR=/var/lib/turborel/hr"
+```
+
+A name is an `<identifier>`, a regular one folded to upper case, so
+`sales` is SALES and `"Hr"` is Hr. A directory holds no comma. Each
+database is made first as any is, with its owner, by `turboreld --dir
+DIRECTORY user add NAME --owner` ([Users](05-users.md)), and its settings
+are kept with it. The server opens each listed directory before it takes
+connections. A change of SERVER.DATABASES, by SET DATABASE or a
+configuration file, opens a database it adds and closes one it takes
+out. One whose directory changes is closed and opened again.
+
+Each database is a database of its own, sharing nothing with another.
+Its users, owner and passwords are its own, so a user of one is no user
+of another. Its settings are its own, as its MEMORY.BUDGET_BYTES and its
+SERVER.WORKERS, so a statement that exhausts one database's budget, or
+holds every worker it has, holds up no other. Its plug-ins, its keys,
+its host plug-ins and its replica are its own, and so are its backups,
+which its owner takes over a connection to it
+([BACKUP DATABASE](../sql/statements/backup-database.md)). Its events go
+to the `--log` the default's go to, each line naming it in the field
+`database` ([Diagnostics](08-diagnostics.md)), and SIGHUP opens that file
+again for each.
+
+A database served beside the default takes the settings kept with it,
+and those of the configuration file `turboreld.toml` in its directory if
+there is one, read as `--config` is read for the default
+([Settings](04-settings.md)). A replica's settings, which are kept
+nowhere, are given there, so a database of the server may be a member of
+a replica group of its own while the default and the others are not
+([Replication](09-replication.md)). Its group is new if the server was
+started with `--owner` and the directory holds no database yet, and that
+owner is made once it serves.
+
+```toml
+[SERVER]
+TLS_CERTIFICATE = '/etc/turborel/node2.pem'
+TLS_KEY = '/etc/turborel/node2.key'
+
+[REPLICATION]
+REPLICA = 2
+MEMBERS = '1=db1.example.com:7423,2=db2.example.com:7423,3=db3.example.com:7423'
+CA = '/etc/turborel/ca.pem'
+```
+
+What a connection meets before it names its database is the server's,
+and so set on the default. That is where it listens, its TLS, how many
+connections it takes, and how long a login may take
+([Connections](06-network.md)). A database served beside the default has
+no SERVER.DATABASES of its own.
+
+A client names the database as it connects, by `--database` of
+[the turborel command](../client/01-turborel.md), or the path of a
+connection URI, `turborel://ann@db.example.com/sales`
+([Connecting](../client/04-library-connections.md)). A client that names
+none is of the default. A name the server does not serve now is refused
+with SQLSTATE 08004.
+
+The default's owner opens and closes one by
+[OPEN DATABASE](../sql/statements/open-database.md) and
+[CLOSE DATABASE](../sql/statements/close-database.md), and sees each in
+INFORMATION_SCHEMA.DATABASES, its state OPEN, CLOSED, FAILED, OPENING
+or CLOSING, its connections, and why it failed. Closing one ends each of
+its connections first, as END CONNECTION does. A database whose recovery
+fails, as the server starts or as it is opened again, is FAILED, its
+failure told as the `database_failed` event and shown, and the server
+serves the others. It is served again once it is repaired, from a backup
+if need be ([Backups and Recovery](10-backups.md)), and opened again.
+
+A host plug-in's failure that stops one database's node fails that
+database alone. Its connections are ended, it is closed and shown
+FAILED with why, and `database_failed` is told, while the server and
+the other databases go on. Such a failure of the default's node stops
+the server, as it does when the server serves one database
+([Plug-ins](../client/07-plugins.md)). OPEN DATABASE opens it again
+once its plug-in is mended.
+
+A Hello naming a database the server does not serve now is told to the
+default's sink as `login_failed`, its message naming the database. It
+is not slowed or counted against the client's address, as nothing was
+tried.
+
 ## See also
 
 - [Settings](04-settings.md)

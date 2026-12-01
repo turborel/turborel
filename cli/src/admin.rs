@@ -4,7 +4,10 @@
 //! options open as any other. What they show is the Information Schema's
 //! (`SERVER`, `CONNECTIONS`, `SETTINGS`, `HOST_PLUGINS`). What they change
 //! goes by the operator statements END CONNECTION, CANCEL CONNECTION and
-//! SET DATABASE, and by CREATE SCHEMA, DROP SCHEMA and ALTER USER.
+//! SET DATABASE, and by CREATE SCHEMA, DROP SCHEMA and ALTER USER. The
+//! databases a server serves beside its default (RULES.md D1551) are shown
+//! by `DATABASES` and opened and closed by OPEN DATABASE and CLOSE
+//! DATABASE, over a session of the default.
 //! Dropping a schema asks first, unless `--yes` is given. Without a
 //! terminal to ask at, it is refused.
 //!
@@ -46,6 +49,10 @@ pub const ADMIN_USAGE: &str = "usage: turborel admin [connection options] COMMAN
                          license, processes and calls, and why the node stopped
   tls CERTIFICATE KEY    the PEM files of the server's certificate chain and key,
                          taken for the connections after
+  databases              the databases the server serves beside its default, and
+                         the state of each
+  open-database NAME     open the database NAME, listed in SERVER.DATABASES
+  close-database NAME    close the database NAME, ending its connections
 
 The connection options are turborel's: turborel --help tells them. The
 program exits with 0 if the command succeeded, 1 if it failed, and 2 if the
@@ -54,6 +61,9 @@ connection was lost.";
 /// The statement `host-plugins` runs.
 const HOST_PLUGINS: &str = "SELECT PLUGIN_NAME, VERSION, OBJECT_TYPE, OBJECT_NAME, IS_PINNED, LICENSE, PROCESSES_RUNNING, CALLS, STOPPED \
                             FROM INFORMATION_SCHEMA.HOST_PLUGINS ORDER BY PLUGIN_NAME, OBJECT_TYPE, OBJECT_NAME";
+
+/// The statement `databases` runs.
+const DATABASES: &str = "SELECT NAME, DIRECTORY, STATE, CONNECTIONS, MESSAGE FROM INFORMATION_SCHEMA.DATABASES ORDER BY NAME";
 
 /// The statement `ping` runs.
 const PING: &str = "VALUES 1";
@@ -93,6 +103,21 @@ pub enum Admin {
     Version,
     /// `tls CERTIFICATE KEY`.
     Tls(String, String),
+    /// \[EXTENSION\] `databases`, `open-database NAME` or `close-database
+    /// NAME` (RULES.md D1552).
+    Served(Served),
+}
+
+/// \[EXTENSION\] A command of the databases a server serves beside its
+/// default (RULES.md D1552).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Served {
+    /// `databases`.
+    List,
+    /// `open-database NAME`.
+    Open(String),
+    /// `close-database NAME`.
+    Close(String),
 }
 
 /// A command, and the session it runs in.
@@ -135,6 +160,9 @@ impl Invocation {
                 Admin::DropSchema { name, cascade: flag("--cascade"), yes: flag("--yes") }
             }
             "version" => Admin::Version,
+            "databases" => Admin::Served(Served::List),
+            "open-database" => Admin::Served(Served::Open(first.cloned().ok_or("open-database needs the database's name")?)),
+            "close-database" => Admin::Served(Served::Close(first.cloned().ok_or("close-database needs the database's name")?)),
             "tls" => match args.as_slice() {
                 [certificate, key] => Admin::Tls((*certificate).clone(), (*key).clone()),
                 _ => return Err("tls needs the files of the certificate chain and of the key".to_owned()),
@@ -216,7 +244,23 @@ pub fn run<S: Statements + ?Sized>(connection: &mut S, invocation: &Invocation, 
                 console,
             )
         }
+        Admin::Served(served) => databases(connection, served, console),
     }
+}
+
+/// \[EXTENSION\] `databases` shows the databases served beside the
+/// default; `open-database` and `close-database` open and close one, by
+/// its name as written, an `<identifier>` (RULES.md D1552).
+/// The name is read here as one identifier, so nothing more is sent with
+/// it.
+fn databases<S: Statements + ?Sized>(connection: &mut S, served: &Served, console: &mut Console<'_>) -> Result<(), String> {
+    let (verb, name, said) = match served {
+        Served::List => return show(connection, DATABASES, false, console),
+        Served::Open(name) => ("OPEN", name, "open"),
+        Served::Close(name) => ("CLOSE", name, "closed"),
+    };
+    let folded = turborel::lexer::authorization_identifier(name).map_err(|_| format!("{name} is no database's name, an identifier"))?;
+    done(connection, &format!("{verb} DATABASE {}", identifier(&folded)), &format!("Database {folded} is {said}."), console)
 }
 
 /// `ping` sends Ping, which no worker of the server takes (RULES.md
@@ -330,6 +374,18 @@ mod tests {
         assert_eq!(invocation("status"), Ok(Admin::Status));
         assert_eq!(invocation("processlist"), Ok(Admin::Processes));
         assert_eq!(invocation("host-plugins"), Ok(Admin::HostPlugins));
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D1552, D218. `databases` lists the
+    /// databases served, and `open-database` and `close-database` take the
+    /// name of one; without it they are refused.
+    #[test]
+    fn database_commands_are_read() {
+        assert_eq!(invocation("databases"), Ok(Admin::Served(Served::List)));
+        assert_eq!(invocation("open-database sales"), Ok(Admin::Served(Served::Open("sales".into()))));
+        assert_eq!(invocation("close-database \"Hr\""), Ok(Admin::Served(Served::Close("\"Hr\"".into()))));
+        assert!(invocation("open-database").is_err());
+        assert!(invocation("close-database").is_err());
     }
 
     /// Verifies: [DESIGN] RULES.md D218. A setting's pattern is upper case,

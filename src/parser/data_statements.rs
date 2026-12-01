@@ -112,6 +112,10 @@ impl Parser {
     /// 9075:1992 §17.14, §17.16] of an `<extended cursor name>`, or OPEN
     /// with a `<using clause>`.
     pub(super) fn open_or_close(&mut self) -> Result<SqlStatement> {
+        // [EXTENSION] OPEN or CLOSE DATABASE, of a served database (RULES.md D1552).
+        if self.at_served_database() {
+            return self.served_database();
+        }
         let open = self.is_kw(kw::OPEN);
         self.advance();
         if let Some(dynamic) = self.dynamic_open_or_close(open)? {

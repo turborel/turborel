@@ -18,6 +18,11 @@
 //! It tells what it does (`told.rs`). It tells where it listens, that it
 //! stops or hurries, accepts that failed, TLS and logins that failed, and
 //! connections refused past SERVER.MAX_CONNECTIONS.
+//!
+//! It serves other databases beside its default, each with services of
+//! its own (`services.rs`, `databases.rs`, RULES.md D1551). Its listeners,
+//! its limit of connections and its stopping are the default's, and so the
+//! server's.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -29,33 +34,30 @@ use tokio::task::JoinSet;
 use turborel::db::Database;
 use turborel::diagnostics::Event;
 use turborel::error::{Code, Result, SqlError, SqlState};
-use turborel::settings::ON;
-use turborel::txn::Stop;
-use turborel::value::Value;
-use turborel_protocol::{CancelKey, broken};
+use turborel_protocol::broken;
 
 pub use crate::cancels::Registered;
 pub use crate::limit::Permit;
 pub(crate) use closed::{IDLE_WAITING, hurrying, went_past};
+pub use services::Services;
 
 mod closed;
+mod services;
 mod stage;
 
+use services::Shared;
 use stage::Stage;
 
 use crate::auth::{Authenticator, Peer};
-use crate::cancels::Cancels;
+use crate::databases::{Databases, Opener, Served};
 use crate::holding::{Hold, Holding};
 use crate::limit::{Held, Limit};
 use crate::logins::Logins;
-use crate::password::Pbkdf2;
-use crate::settings::{
-    IDLE_IN_TRANSACTION_TIMEOUT_MS, IDLE_TIMEOUT_MS, LOGIN_TIMEOUT_MS, MAX_CONNECTIONS, MAX_REFUSALS, MAX_WORKERS, SHUTDOWN_TIMEOUT_MS,
-};
-use crate::settings::{count, declare, millis};
-use crate::shown::{self, Operator, Present, Shown};
+use crate::settings::{MAX_CONNECTIONS, MAX_REFUSALS, SHUTDOWN_TIMEOUT_MS};
+use crate::settings::{count, millis};
+use crate::shown::{Operator, Present, Shown};
 use crate::tls::{Handshaken, Secured, Tls};
-use crate::told::{Throttle, Told};
+use crate::told::Throttle;
 use crate::transport::{Listener, Transport};
 
 /// \[DESIGN\] How long a listener waits after failing to accept, so a
@@ -132,215 +134,6 @@ pub struct Endpoint {
     pub tls: Option<Arc<Tls>>,
 }
 
-/// \[DESIGN\] What a server shares with the connections it serves.
-#[derive(Clone)]
-pub struct Services(Arc<Shared>);
-
-/// What the services share.
-struct Shared {
-    db: Database,
-    authenticators: Vec<Arc<dyn Authenticator>>,
-    workers: Arc<Limit>,
-    /// The connections keeping a thread waiting for their next request, as
-    /// many as `MAX_WORKERS` at most. They are the blocking pool's threads
-    /// beside those running statements (`native/lent.rs`, `runtime.rs`).
-    hot: Arc<Limit>,
-    stop: stage::Heard,
-    /// What cancels each connection's statements, by its key (RULES.md D45).
-    cancels: Arc<Cancels>,
-    /// What it shows of itself (`shown.rs`).
-    shown: Arc<Shown>,
-    /// Failed accepts, and connections refused, told at most once a minute.
-    throttles: (Throttle, Throttle),
-    /// What checks logins, apart from the workers (`logins.rs`).
-    logins: Arc<Logins>,
-}
-
-impl Services {
-    /// The database served.
-    pub fn database(&self) -> &Database {
-        &self.0.db
-    }
-
-    /// The authenticator of `mechanism`, if the server has one, or else if
-    /// an extension of the database brings one (`extensions.rs`). Its
-    /// refusals are told, for an audit of who tried to connect.
-    pub fn authenticator(&self, mechanism: &str) -> Option<Arc<dyn Authenticator>> {
-        let own = self.0.authenticators.iter().find(|a| a.mechanism() == mechanism).cloned();
-        let inner = own.or_else(|| crate::extensions::extended(&self.0.db, mechanism))?;
-        Some(Arc::new(Told { inner, db: self.0.db.clone() }))
-    }
-
-    /// Runs `work` on a worker once one is free, as fewer statements run
-    /// than SERVER.WORKERS says.
-    ///
-    /// # Errors
-    ///
-    /// A connection failure if the worker failed, which is a defect.
-    pub async fn run<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> Result<T> {
-        self.spawn(work).await.await.map_err(|_| broken("[DESIGN] a worker failed"))
-    }
-
-    /// `work` on a worker, once fewer statements run than SERVER.WORKERS
-    /// says. It is counted waiting until then, and busy while it runs. Its
-    /// handle may be dropped, as a request's is, its replies the worker's.
-    pub async fn spawn<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> tokio::task::JoinHandle<T> {
-        self.spawn_with(move |permit| {
-            let done = work();
-            drop(permit);
-            done
-        })
-        .await
-    }
-
-    /// As `spawn`, with `work` given its permit, to give up while it waits
-    /// on its client and take again (`Permit`).
-    pub async fn spawn_with<T: Send + 'static>(&self, work: impl FnOnce(Permit) -> T + Send + 'static) -> tokio::task::JoinHandle<T> {
-        let permit = self.permit().await;
-        tokio::task::spawn_blocking(move || work(permit))
-    }
-
-    /// A worker's permit, for work a connection's own thread runs
-    /// (`native/home.rs`), taken as `spawn` takes it.
-    pub(crate) async fn permit(&self) -> Permit {
-        Permit::taken(&self.0.workers, &self.0.shown, &self.0.db).await
-    }
-
-    /// A connection's place among those keeping a thread of the blocking
-    /// pool, a worker waiting for their next request or a home of their
-    /// own (`native/home.rs`), if fewer than `MAX_WORKERS` do. The pool so
-    /// has a thread for each beside the statements running. It is held while
-    /// the connection keeps one. Neither holds a permit while it waits, so a
-    /// statement waiting for one is not kept waiting by it.
-    pub(crate) fn hot(&self) -> Option<Held> {
-        self.0.hot.try_take(MAX_WORKERS)
-    }
-
-    /// What checks logins, on threads apart from the workers, and slows
-    /// clients whose logins fail (`logins.rs`).
-    pub fn logins(&self) -> &Logins {
-        &self.0.logins
-    }
-
-    /// `work`, if it is done within SERVER.LOGIN_TIMEOUT_MS of `arrived`,
-    /// when the connection was taken. That covers it being secured and
-    /// authenticated, the two within the one limit, so a client that never
-    /// finishes does not hold its place.
-    ///
-    /// # Errors
-    ///
-    /// As `work` fails, or a connection failure if the time ran out.
-    pub async fn login<T>(&self, arrived: Instant, work: impl Future<Output = Result<T>>) -> Result<T> {
-        self.bounded(LOGIN_TIMEOUT_MS, arrived, work, "to begin TLS and authenticate").await
-    }
-
-    /// `work`, if it is done within SERVER.IDLE_TIMEOUT_MS, as the server
-    /// waits on its client for a request or to take what it is sent.
-    ///
-    /// # Errors
-    ///
-    /// As `work` fails, or a connection failure if the time ran out.
-    pub async fn idle<T>(&self, work: impl Future<Output = Result<T>>) -> Result<T> {
-        self.bounded(IDLE_TIMEOUT_MS, Instant::now(), work, IDLE_WAITING).await
-    }
-
-    /// `work`, if it is done within the milliseconds of the setting `name`
-    /// of `from`, and before the server hurries. A setting of 0 is no limit.
-    /// The connection fails once the time runs out, having waited
-    /// `waiting`, or once the server hurries.
-    async fn bounded<T>(&self, name: &str, from: Instant, work: impl Future<Output = Result<T>>, waiting: &str) -> Result<T> {
-        let timed = async {
-            let Some(limit) = millis(self.database(), name) else { return work.await };
-            tokio::time::timeout(limit.saturating_sub(from.elapsed()), work).await.unwrap_or_else(|_| Err(went_past(name, limit, waiting)))
-        };
-        tokio::select! {
-            done = timed => done,
-            () = self.hurried() => Err(hurrying()),
-        }
-    }
-
-    /// Whether the server hurries, for a worker that waits on its client
-    /// itself, as `bounded` would end its wait (`native/lent.rs`).
-    pub(crate) fn is_hurried(&self) -> bool {
-        self.0.stop.is(Stage::Hurried)
-    }
-
-    /// `work`, if it is done within SERVER.IDLE_TIMEOUT_MS of `from`, and
-    /// within SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS of it too if
-    /// `in_transaction`. It bounds the server's wait for a client's next
-    /// request, the wait of its worker on the client counted from `from`
-    /// (RULES.md D842), as its locks are held while its transaction is
-    /// active.
-    ///
-    /// # Errors
-    ///
-    /// As `work` fails, or a connection failure if the time ran out.
-    pub async fn idle_since<T>(&self, from: Instant, in_transaction: bool, work: impl Future<Output = Result<T>>) -> Result<T> {
-        let waiting = "with its transaction active and nothing from the client";
-        let work =
-            async { if in_transaction { self.bounded(IDLE_IN_TRANSACTION_TIMEOUT_MS, from, work, waiting).await } else { work.await } };
-        self.bounded(IDLE_TIMEOUT_MS, from, work, IDLE_WAITING).await
-    }
-
-    /// Whether the server still takes statements.
-    pub fn is_serving(&self) -> bool {
-        self.0.stop.is(Stage::Serving)
-    }
-
-    /// Done once the server stops.
-    pub async fn stopping(&self) {
-        let mut stop = self.0.stop.watch();
-        // An error means the server is gone, so it has stopped too.
-        let _ = stop.wait_for(|stage| *stage != Stage::Serving).await;
-    }
-
-    /// Done once the server hurries.
-    async fn hurried(&self) {
-        let mut stop = self.0.stop.watch();
-        // An error means the server is gone, which ends every wait too.
-        let _ = stop.wait_for(|stage| *stage == Stage::Hurried).await;
-    }
-
-    /// One more connection refused past SERVER.MAX_CONNECTIONS, told at
-    /// most once a minute.
-    fn refused(&self) {
-        if let Some(refused) = self.0.throttles.1.one(Instant::now()) {
-            let limit = u64::try_from(count(self.database(), MAX_CONNECTIONS)).unwrap_or(u64::MAX);
-            self.database().tell(&Event::ConnectionsRefused { refused, limit });
-        }
-    }
-
-    /// One more accept that failed, for `why`, told at most once a minute.
-    fn accept_failed(&self, why: &std::io::Error) {
-        if let Some(failures) = self.0.throttles.0.one(Instant::now()) {
-            self.database().tell(&Event::AcceptFailed { failures, message: why.to_string() });
-        }
-    }
-
-    /// \[DESIGN\] A new key that cancels `stop`'s statements from another
-    /// connection (RULES.md D45). It is kept until what is returned is
-    /// dropped (`Cancels::register`).
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -915 if the system gives no randomness.
-    pub fn register_cancel(&self, stop: Arc<Stop>) -> Result<Registered> {
-        self.0.cancels.register(stop)
-    }
-
-    /// The attributes of the requests running, which QUERY_ATTRIBUTE reads
-    /// (RULES.md D191).
-    pub(crate) fn requests(&self) -> &Arc<shown::Requests> {
-        &self.0.shown.requests
-    }
-
-    /// \[DESIGN\] Cancels the statement the session of `key` runs, if it
-    /// is one's (RULES.md D45).
-    pub fn cancel(&self, key: &CancelKey) {
-        self.0.cancels.cancel(key);
-    }
-}
-
 /// \[DESIGN\] A server of `Database`. The database stays the caller's,
 /// who may run sessions of its own beside the server's.
 pub struct Server {
@@ -349,6 +142,8 @@ pub struct Server {
     shown: Arc<Shown>,
     /// What checks logins once it serves, made with it, so a test may read it.
     pub(crate) logins: Arc<Logins>,
+    /// The databases it serves beside `db`, its default (RULES.md D1551).
+    databases: Databases,
 }
 
 impl Server {
@@ -359,24 +154,17 @@ impl Server {
     /// Its tables, CONNECTIONS, SERVER and CONNECTION_ATTRIBUTES, and what
     /// END and CANCEL CONNECTION reach its connections by (`Operator`), are
     /// registered with `db` (`shown.rs`), in place of any of a server before.
+    /// So are SERVER.DATABASES, the databases it serves beside `db`, and
+    /// what OPEN and CLOSE DATABASE reach them by (`databases.rs`).
     ///
     /// # Errors
     ///
     /// As `settings::declare`, registering a system table or setting a
     /// plug-in fails.
     pub fn new(db: Database) -> Result<Server> {
-        declare(&db)?;
-        // A row's second writer waits for the first to end, as clients of a
-        // server expect, and deadlocks are refused (RULES.md D28).
-        db.set_setting_default("LOCKS.WAIT", &Value::Char(ON.into()))?;
-        db.set_credentials(Box::new(Pbkdf2::of(&db)))?;
-        let shown = Arc::new(Shown::default());
-        db.register_system_table(Box::new(shown::Connections(Arc::clone(&shown))))?;
-        db.register_system_table(Box::new(shown::Server(Arc::clone(&shown), db.ended_counts())))?;
-        db.register_system_table(Box::new(shown::ConnectionAttributes(Arc::clone(&shown))))?;
-        db.replace_scalar_function(Box::new(shown::QueryAttribute(Arc::clone(&shown.requests))))?;
-        db.set_served_connections(Box::new(Operator::of(&shown)))?;
-        Ok(Server { db, authenticators: Vec::new(), shown, logins: Arc::default() })
+        let shown = crate::databases::serving(&db)?;
+        let databases = Databases::of(&db)?;
+        Ok(Server { db, authenticators: Vec::new(), shown, logins: Arc::default(), databases })
     }
 
     /// The database served.
@@ -388,6 +176,19 @@ impl Server {
     /// the server, so it is used while the server serves.
     pub fn operator(&self) -> Operator {
         Operator::of(&self.shown)
+    }
+
+    /// \[EXTENSION\] The databases it serves beside its default, kept apart
+    /// from the server, so they are opened and closed while it serves
+    /// (RULES.md D1551).
+    pub fn databases(&self) -> Databases {
+        self.databases.clone()
+    }
+
+    /// \[EXTENSION\] Sets what opens the databases SERVER.DATABASES lists,
+    /// each by its directory, and closes them (RULES.md D1551).
+    pub fn set_opener(&mut self, opener: Arc<dyn Opener>) {
+        self.databases.set_opener(opener);
     }
 
     /// Adds `authenticator`, for clients that ask for its mechanism.
@@ -418,13 +219,20 @@ impl Server {
     /// it waits for is the next one. It runs on the caller's runtime, whose
     /// blocking threads should be as many as SERVER.WORKERS may say
     /// (`settings::MAX_WORKERS`).
+    ///
+    /// Before it takes connections, it opens the databases SERVER.DATABASES
+    /// lists, each that fails told and left closed, and it opens and closes
+    /// them as the setting changes. Once every connection is closed, it
+    /// closes them (`databases.rs`).
     pub async fn serve_until(self, endpoints: Vec<Endpoint>, stop: impl Future<Output = ()>, hurry: impl Future<Output = ()>) {
         let (announce, heard) = stage::channel();
         let limits = (Arc::new(Limit::default()), Arc::new(Limit::default()));
-        let (cancels, throttles) = (Arc::default(), (Throttle::default(), Throttle::default()));
-        let (db, authenticators, shown, logins) = (self.db, self.authenticators, self.shown, self.logins);
-        let (workers, hot) = (Arc::default(), Arc::default());
-        let services = Services(Arc::new(Shared { db, authenticators, workers, hot, stop: heard, cancels, shown, throttles, logins }));
+        let throttles = (Throttle::default(), Throttle::default());
+        let databases = self.databases.clone();
+        let shared = Arc::new(Shared { hot: Arc::default(), stop: heard, cancels: Arc::default(), throttles, databases });
+        let home = Served::default_of(self.db, self.authenticators, (self.shown, self.logins));
+        let services = Services::of(shared, home);
+        let followed = services.databases().follow().await;
         let addresses = endpoints.iter().map(|e| e.listener.address()).collect();
         let mut listening = JoinSet::new();
         for endpoint in endpoints {
@@ -433,25 +241,34 @@ impl Server {
         services.database().tell(&Event::Listening { addresses });
         stop.await;
         announce.send(Stage::Stopping);
+        followed.abort();
         services.database().tell(&Event::Stopping { connections: u64::try_from(limits.0.held()).unwrap_or(u64::MAX) });
-        let deadline = async {
-            match millis(services.database(), SHUTDOWN_TIMEOUT_MS) {
-                Some(limit) => tokio::time::sleep(limit).await,
-                None => std::future::pending().await,
-            }
-        };
-        tokio::select! {
-            () = drained(&mut listening) => return,
-            () = deadline => {}
-            () = hurry => {}
+        stopped(&services, &mut listening, hurry, &announce).await;
+        services.databases().close_all().await;
+    }
+}
+
+/// Done once every connection of `listening` has ended, after the server
+/// was told to stop. Past SERVER.SHUTDOWN_TIMEOUT_MS, or once `hurry` is
+/// done, it hurries, `announce` telling the connections so.
+async fn stopped(services: &Services, listening: &mut JoinSet<()>, hurry: impl Future<Output = ()>, announce: &stage::Announce) {
+    let deadline = async {
+        match millis(services.database(), SHUTDOWN_TIMEOUT_MS) {
+            Some(limit) => tokio::time::sleep(limit).await,
+            None => std::future::pending().await,
         }
-        announce.send(Stage::Hurried);
-        services.database().tell(&Event::StopHurried { sessions: services.0.cancels.cancel_all() });
-        loop {
-            tokio::select! {
-                () = drained(&mut listening) => return,
-                () = tokio::time::sleep(RECANCEL) => { services.0.cancels.cancel_all(); }
-            }
+    };
+    tokio::select! {
+        () = drained(listening) => return,
+        () = deadline => {}
+        () = hurry => {}
+    }
+    announce.send(Stage::Hurried);
+    services.database().tell(&Event::StopHurried { sessions: services.cancel_all() });
+    loop {
+        tokio::select! {
+            () = drained(listening) => return,
+            () = tokio::time::sleep(RECANCEL) => { services.cancel_all(); }
         }
     }
 }
@@ -478,7 +295,7 @@ async fn listen(endpoint: Endpoint, services: Services, (connections, refusals):
                         let arrival = Arrival { protocol: Arc::clone(&endpoint.protocol), tls: endpoint.tls.clone(), services: services.clone() };
                         open.spawn(arrival.welcome(transport, peer, place));
                     } else {
-                        services.0.shown.closed.fetch_add(1, Ordering::Relaxed);
+                        services.served().shown.closed.fetch_add(1, Ordering::Relaxed);
                         services.refused();
                         drop(transport);
                     }
@@ -524,11 +341,11 @@ impl Arrival {
         let Some((secured, peer)) = self.secured(transport, peer, arrived).await else { return };
         let above: Box<dyn Transport> = Box::new(Holding::new(secured, kept.clone()));
         if served {
-            let (present, listed) = self.services.0.shown.connected(&peer);
+            let (present, listed) = self.services.served().shown.connected(&peer);
             kept.keep(listed);
             self.protocol.serve(Connection { transport: above, peer, services: self.services, present, arrived }).await;
         } else {
-            self.services.0.shown.refused.fetch_add(1, Ordering::Relaxed);
+            self.services.served().shown.refused.fetch_add(1, Ordering::Relaxed);
             self.services.refused();
             self.protocol.refuse(above, too_many()).await;
         }
