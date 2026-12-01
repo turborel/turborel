@@ -234,7 +234,8 @@ impl FullTextIndex {
     ///
     /// # Errors
     ///
-    /// As `post`; the tree's.
+    /// As `post`; the tree's; SQLCODE -900, having changed nothing, if the
+    /// row is past what the index numbers (`numbers::numbered`).
     fn add_held(&self, doc: Doc, read: Option<Read>) -> Result<bool> {
         let _row = self.row_lock(doc.row)?;
         let entry = document_key(doc);

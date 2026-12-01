@@ -29,7 +29,7 @@
 //! `crate::bytes` writes them, or variable-length.
 
 pub(super) use super::numbers::{DOCNO_BYTES, DocNo};
-use super::numbers::{docno_bytes, docno_from, put_whole, take_whole};
+use super::numbers::{docno_bytes, docno_from};
 use crate::bytes::{Put, Reader};
 use crate::error::{Code, Result, SqlError};
 use crate::storage::RowId;
@@ -280,7 +280,7 @@ impl DocumentValue {
     pub fn encode(self) -> Vec<u8> {
         let mut out = Vec::with_capacity(VARINT_MOST);
         put_varint(&mut out, u64::from(self.count));
-        put_whole(&mut out, self.docno);
+        put_varint(&mut out, self.docno);
         put_varint(&mut out, u64::from(self.length));
         out
     }
@@ -292,7 +292,7 @@ impl DocumentValue {
     /// SQLCODE -916 if they are not one.
     pub fn decode(bytes: &[u8]) -> Result<DocumentValue> {
         let (count, rest) = take_varint(bytes)?;
-        let (docno, rest) = take_whole(rest)?;
+        let (docno, rest) = take_varint(rest)?;
         let (length, rest) = take_varint(rest)?;
         if !rest.is_empty() {
             return Err(corrupt());
@@ -366,11 +366,18 @@ impl Counts {
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 if they are not some.
+    /// SQLCODE -916 if they are not some, the totals alone or the
+    /// totals and an old counter.
     pub(super) fn decode(bytes: &[u8]) -> Result<Counts> {
         let mut reader = Reader::new(bytes, "full-text totals");
         let totals = Totals { documents: reader.u64()?, length: reader.u64()? };
         let value = Counts { totals };
+        // An entry made before documents were numbered by row ends in
+        // the counter that numbered them. Its number is read and left,
+        // since no document is numbered from it now (D1577).
+        if !reader.at_end() {
+            reader.u64()?;
+        }
         reader.finish()?;
         Ok(value)
     }

@@ -258,7 +258,7 @@ impl Numbered {
 
     /// The second records of a document of `doc` whose first record is
     /// `record`, holding its length in `rest`. Its versions are counted, and
-    /// it is numbered.
+    /// it is numbered, or refused past what the index numbers (`numbered`).
     fn document(&mut self, doc: Doc, record: &[u8], rest: &[u8]) -> Result<Vec<Result<Vec<u8>>>> {
         let mut count = 1_u32;
         while self.records.next_if(|next| next.as_ref().is_ok_and(|n| n.as_slice() == record)).is_some() {
@@ -266,8 +266,8 @@ impl Numbered {
         }
         let (length, _) = number_at_head(rest)?;
         let docno = match self.doc {
-            Some((before, number)) if before.row == doc.row => numbered(doc.row, sequence_of(number).saturating_add(1)),
-            Some(_) | None => numbered(doc.row, 0),
+            Some((before, number)) if before.row == doc.row => numbered(doc.row, sequence_of(number).saturating_add(1))?,
+            Some(_) | None => numbered(doc.row, 0)?,
         };
         self.counts.totals.documents = self.counts.totals.documents.saturating_add(1);
         self.counts.totals.length = self.counts.totals.length.saturating_add(u64::from(length));

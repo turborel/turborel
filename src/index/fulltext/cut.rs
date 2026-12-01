@@ -17,7 +17,8 @@
 //!
 //! The cuts are chosen where the tree's inner nodes cut the entries the
 //! search reads most of, so the parts read about as much each. For every
-//! document they are the document entries'. For TEXT_MATCHES they are the
+//! document they are the document entries', keyed by row. The others are
+//! keyed by number, and a cut there is the row of the number it falls in. For TEXT_MATCHES they are the
 //! blocks of its term of fewest documents, whose postings every match is
 //! one of. For CONTAINS, and words all stop words, they are the number
 //! entries', one for each document. Only where a part ends depends on the
@@ -27,7 +28,7 @@ use std::ops::Bound;
 
 use super::FullTextIndex;
 use super::keys::{DOCUMENT, DocNo, NUMBER, TermStatistics, block_range, statistic_key, tag_range};
-use super::numbers::{first_of, last_of};
+use super::numbers::{MOST_ROW, SEQUENCE_BITS, first_of, last_of};
 use crate::fulltext::pattern::CONTAINS;
 use crate::index::Probe;
 use crate::storage::RowId;
@@ -55,7 +56,7 @@ pub(super) fn spans(cuts: &[Vec<u8>]) -> Option<Vec<Option<Span>>> {
     let mut first = Some(0);
     for row in &rows {
         out.push(first.map(|first| (first, last_of(*row))));
-        first = row.checked_add(1).map(first_of);
+        first = row.checked_add(1).filter(|next| *next <= MOST_ROW).map(first_of);
     }
     out.push(first.map(|first| (first, DocNo::MAX)));
     Some(out)
@@ -63,13 +64,15 @@ pub(super) fn spans(cuts: &[Vec<u8>]) -> Option<Vec<Option<Span>>> {
 
 /// The row a cut of the tree's entries under `prefix` names, of the eight
 /// bytes after it, those cut short read as 0, so any key cuts at a row.
-fn row_at(key: &[u8], prefix: &[u8]) -> Option<RowId> {
+/// They are a row's id shifted right `shift` bits, 0 for entries keyed by
+/// row and a sequence's for those keyed by number.
+fn row_at(key: &[u8], prefix: &[u8], shift: u32) -> Option<RowId> {
     let rest = key.strip_prefix(prefix)?;
     let mut row = [0_u8; CUT_BYTES];
     for (to, from) in row.iter_mut().zip(rest) {
         *to = *from;
     }
-    Some(RowId::from_be_bytes(row))
+    Some(RowId::from_be_bytes(row) >> shift)
 }
 
 impl FullTextIndex {
@@ -77,19 +80,20 @@ impl FullTextIndex {
     /// parts reading about as much each. None for a probe it does not
     /// answer.
     pub(super) fn cut_rows(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
-        let (prefix, upper) = self.cut_range(probe)?;
+        let (prefix, upper, shift) = self.cut_range(probe)?;
         let keys = self.tree.cuts(Bound::Included(&prefix), Bound::Excluded(&upper), most).ok()?;
-        let mut rows: Vec<RowId> = keys.iter().filter_map(|key| row_at(key, &prefix)).collect();
+        let mut rows: Vec<RowId> = keys.iter().filter_map(|key| row_at(key, &prefix, shift)).collect();
         rows.dedup();
         Some(rows.into_iter().map(|row| row.to_be_bytes().to_vec()).collect())
     }
 
     /// The entries `cut_rows` cuts `probe` by, as the prefix of their keys
-    /// before the row and the bound past them.
-    pub(super) fn cut_range(&self, probe: &Probe) -> Option<(Vec<u8>, Vec<u8>)> {
-        let numbers = || (vec![NUMBER], tag_range(NUMBER).1);
+    /// before the row or number, the bound past them, and the shift of a
+    /// row's id in them (`row_at`).
+    pub(super) fn cut_range(&self, probe: &Probe) -> Option<(Vec<u8>, Vec<u8>, u32)> {
+        let numbers = || (vec![NUMBER], tag_range(NUMBER).1, SEQUENCE_BITS);
         let words = match probe {
-            Probe::All => return Some((vec![DOCUMENT], tag_range(DOCUMENT).1)),
+            Probe::All => return Some((vec![DOCUMENT], tag_range(DOCUMENT).1, 0)),
             Probe::Predicate { predicate, value } => {
                 if predicate.function.0.name() == CONTAINS {
                     return Some(numbers());
@@ -106,7 +110,10 @@ impl FullTextIndex {
                 fewest = Some((documents, term));
             }
         }
-        Some(fewest.map_or_else(numbers, |(_, term)| block_range(&term)))
+        Some(fewest.map_or_else(numbers, |(_, term)| {
+            let (prefix, upper) = block_range(&term);
+            (prefix, upper, SEQUENCE_BITS)
+        }))
     }
 }
 

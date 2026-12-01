@@ -32,17 +32,17 @@ use std::ops::Bound;
 
 use super::FullTextIndex;
 use super::keys::{BLOCK_OVERHEAD, DocNo, block_docno, block_key, block_range, corrupt, overflow_key, put_varint, take_varint};
-use super::numbers::{after_len, put_after, take_after};
+use super::numbers::{after_len, put_after, take_after, varint_len};
 use crate::engine::tree::{Direction, Update};
 use crate::error::Result;
 
 /// \[DESIGN\] The most documents in a block.
 pub(super) const MOST_BLOCK_DOCUMENTS: usize = 128;
 /// \[DESIGN\] The bytes a document takes in a block besides its places, at
-/// most. It covers its number's difference, its rows' and its sequence's
-/// parts ten bytes each at most (`numbers.rs`), its frequency's five and
+/// most. It covers its number's difference, its rows' part seven bytes at
+/// most and its sequence's three (`numbers.rs`), its frequency's five and
 /// its places' length's nine.
-const MOST_POSTING_OVERHEAD: usize = 34;
+const MOST_POSTING_OVERHEAD: usize = 24;
 /// The share of a block's room one document's places may take, as its
 /// inverse, so a quarter.
 const INLINE_SHARE: usize = 4;
@@ -204,12 +204,6 @@ fn split_at(postings: &[Posting], appended: bool) -> usize {
         }
     }
     last
-}
-
-/// The bytes `value` takes as a variable-length integer.
-fn varint_len(value: u64) -> usize {
-    let bits = u64::BITS.saturating_sub(value.leading_zeros()).max(1);
-    usize::try_from(bits.div_ceil(7)).unwrap_or(usize::MAX)
 }
 
 /// A block filled in order, as a load fills it, its size kept as each

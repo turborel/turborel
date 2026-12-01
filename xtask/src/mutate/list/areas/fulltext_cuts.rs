@@ -1,7 +1,7 @@
 //! The mutations of a full-text index's documents numbered by their rows
 //! and its searches cut into parts by row (RULES.md R-TEST-9, D1577,
 //! D1578). A number holds its row and a sequence the least its row leaves
-//! free, read back in a block, and a whole load and a fill's batch number
+//! free, refuses a row past 2^48 less 1, reads back in a block, and a whole load and a fill's batch number
 //! a row's documents together. A part is of whole rows, its cuts ascend,
 //! TEXT_MATCHES is cut by its rarest term, and every probe and Rank read
 //! its part's rows alone.
@@ -10,14 +10,14 @@ use super::super::{Mutation, Package};
 
 /// Each mechanism of numbers by row and cuts by row taken away, which its
 /// test must then fail.
-pub const FULLTEXT_CUTS: [Mutation; 15] = [
+pub const FULLTEXT_CUTS: [Mutation; 19] = [
     Mutation {
         name: "fulltext-number-row",
         package: Package::Core,
         breaks: "a document's number holds its sequence alone, not its row, so numbers do not sort by row and a cut at a row means other documents on each copy (D1577)",
         file: "src/index/fulltext/numbers.rs",
-        original: "(DocNo::from(row) << SEQUENCE_BITS) | DocNo::from(sequence)",
-        replacement: "DocNo::from(sequence)",
+        original: "    Ok((row << SEQUENCE_BITS) | sequence)",
+        replacement: "    Ok(sequence)",
         integration: &[],
         unit: &["index::fulltext::numbers::tests::numbers_hold_their_row_and_sort_by_it"],
     },
@@ -36,10 +36,10 @@ pub const FULLTEXT_CUTS: [Mutation; 15] = [
         package: Package::Core,
         breaks: "a block flags a sequence after a number of sequence 0 and none after another, so its numbers read back wrong (D1577)",
         file: "src/index/fulltext/numbers.rs",
-        original: "put_varint(out, (u128::from(rows) << 1_u32) | u128::from(sequence != 0));",
-        replacement: "put_varint(out, (u128::from(rows) << 1_u32) | u128::from(sequence == 0));",
+        original: "put_varint(out, (rows << 1_u32) | u64::from(sequence != 0));",
+        replacement: "put_varint(out, (rows << 1_u32) | u64::from(sequence == 0));",
         integration: &[],
-        unit: &["index::fulltext::numbers::tests::numbers_read_back_after_another_and_whole"],
+        unit: &["index::fulltext::numbers::tests::numbers_read_back_after_another"],
     },
     Mutation {
         name: "fulltext-found-own",
@@ -163,5 +163,45 @@ pub const FULLTEXT_CUTS: [Mutation; 15] = [
         replacement: "spans.into_iter().nth(0)",
         integration: &[],
         unit: &["index::fulltext::tests::cut::rank_is_read_in_parts_by_row"],
+    },
+    Mutation {
+        name: "fulltext-most-row",
+        package: Package::Core,
+        breaks: "the last row a number holds is refused, so a row the index can number is not indexed (D1577)",
+        file: "src/index/fulltext/numbers.rs",
+        original: "    if row > MOST_ROW {\n        return Err(refused(",
+        replacement: "    if row >= MOST_ROW {\n        return Err(refused(",
+        integration: &[],
+        unit: &["index::fulltext::numbers::tests::a_row_past_what_the_index_numbers_is_refused"],
+    },
+    Mutation {
+        name: "fulltext-cut-number-row",
+        package: Package::Core,
+        breaks: "a cut among entries keyed by number is read as a row's id, so it names a row 65,536 times past the one it falls in (D1578)",
+        file: "src/index/fulltext/cut.rs",
+        original: "Some(RowId::from_be_bytes(row) >> shift)",
+        replacement: "Some(RowId::from_be_bytes(row))",
+        integration: &[],
+        unit: &["index::fulltext::cut::tests::a_key_cuts_at_the_row_after_its_prefix"],
+    },
+    Mutation {
+        name: "fulltext-span-past-last-row",
+        package: Package::Core,
+        breaks: "the part past a cut of the last row a number holds spans the last number, which no row past it holds (D1578)",
+        file: "src/index/fulltext/cut.rs",
+        original: "row.checked_add(1).filter(|next| *next <= MOST_ROW).map(first_of)",
+        replacement: "row.checked_add(1).map(first_of)",
+        integration: &[],
+        unit: &["index::fulltext::cut::tests::cuts_make_spans_of_whole_rows"],
+    },
+    Mutation {
+        name: "fulltext-last-number",
+        package: Package::Core,
+        breaks: "the last row's last sequence numbers a document, the number that ends a search's streams, so a search never finds it (D1577)",
+        file: "src/index/fulltext/numbers.rs",
+        original: "sequence > MOST_SEQUENCE || (row == MOST_ROW && sequence == MOST_SEQUENCE)",
+        replacement: "sequence > MOST_SEQUENCE",
+        integration: &[],
+        unit: &["index::fulltext::numbers::tests::a_row_past_what_the_index_numbers_is_refused"],
     },
 ];

@@ -32634,9 +32634,10 @@ gaps, so one document had another number on each member, and a range of
 numbers meant other documents on each. A part of a search cut by numbers
 would not be the same rows everywhere (D1508).
 
-A document is now numbered by its row. Its number is its row id in the
-high 64 bits and its sequence in the low 64, sixteen bytes big-endian in
-a key (`fulltext/numbers.rs`). A row has more than one document only
+A document is now numbered by its row. Its number is its row id shifted
+left 16 bits, with its sequence in the low 16, eight bytes big-endian in
+a key as before (`fulltext/numbers.rs`). Rows from `from` up to `to` are
+the numbers from `from << 16` up to `to << 16`. A row has more than one document only
 while versions of it holding other documents are kept for older
 snapshots. A document's sequence is the least that none of its row's
 other documents holds, chosen under the row's stripe lock as it is first
@@ -32647,15 +32648,19 @@ alone, and nothing numbers a document by a counter.
 
 The numbers sort as the rows do, so a term's postings, its blocks, a
 search's documents and Rank's equal ranks come in row order. Row ids are
-the log's, the same on every member. Every row id fits, so the index
-sets no limit on rows, and a row cannot run out of sequences, as it
-would need more documents at once than a tree holds entries. In a block
+the log's, the same on every member. A row of an id of 2^48 or more is
+refused with SQLCODE -900, and so is a row's 65,537th document at once,
+which needs 65,536 versions of it kept for older snapshots (Appendix D).
+The last number of all, the last row's last sequence, is no document's,
+as it ends a search's streams. The refusal comes as the document is
+counted, before anything of it is written. In a block
 a number follows the one before it as their rows' difference shifted
 left one bit, the low bit set if a sequence other than 0 follows, and
 then that sequence, variable-length integers each. A document of
 sequence 0, nearly every one, costs its block what its rows' difference
 costs. The index's format stays version 1 (VERSIONING.md), as no index
-of the old numbers was released.
+of the old numbers was released. A totals entry written with the old
+counter after its totals is still read, the counter read and left.
 
 #### D1578. A full-text index's searches and its Rank read are cut into parts by row
 
@@ -32679,8 +32684,10 @@ reads most of. For every document they are the document entries'. For
 TEXT_MATCHES they are the blocks of its term of fewest documents, as
 every match is one of its postings, and a rare term whose blocks share a
 leaf is one part. For CONTAINS and for words all stop words they are the
-number entries', one for each document. EXPLAIN names the cut as by rows
-(`CUT_ORDERS`).
+number entries', one for each document. The document entries are keyed
+by row, and the others by number, where a cut names the row of the number
+it falls in, its bytes shifted right 16 bits. EXPLAIN names the cut as by
+rows (`CUT_ORDERS`).
 
 Rank's nearest read is cut by row too (D1579). Each part ranks its rows
 best first by MaxScore within its span, of the statistics the statement

@@ -9,8 +9,14 @@ use super::*;
 use crate::index::fulltext::block::{self, Builder, MOST_BLOCK_DOCUMENTS, Places, Posting, fits};
 use crate::index::fulltext::cursor::{Cursor, Docs, intersect};
 use crate::index::fulltext::keys::DocNo;
-use crate::index::fulltext::numbers::{first_of, numbered, row_of};
+use crate::index::fulltext::numbers::{MOST_ROW, MOST_SEQUENCE, first_of, row_of};
 use crate::index::searched;
+
+/// The number of the document of `row` at `sequence`, both within what
+/// the index numbers.
+fn numbered(row: RowId, sequence: u64) -> DocNo {
+    crate::index::fulltext::numbers::numbered(row, sequence).unwrap()
+}
 
 /// The blocks of `term` in `index`, each one's first number and postings.
 fn blocks(index: &FullTextIndex, term: &[u8]) -> Vec<(DocNo, Vec<Posting>)> {
@@ -71,8 +77,8 @@ fn a_block_reads_back_what_it_holds() {
         Posting { docno: numbered(7, 2), frequency: 100_000, places: Places::Overflow },
         Posting { docno: numbered(8, 0), frequency: 4, places: Places::Overflow },
         Posting { docno: numbered(1 << 40_i32, 0), frequency: 1, places: Places::Inline(vec![9, 1, 1, 0]) },
-        Posting { docno: numbered((1 << 40_i32) + 300, u64::MAX), frequency: 2, places: Places::Inline(Vec::new()) },
-        Posting { docno: numbered(u64::MAX, u64::MAX), frequency: 5, places: Places::Inline(Vec::new()) },
+        Posting { docno: numbered((1 << 40_i32) + 300, MOST_SEQUENCE), frequency: 2, places: Places::Inline(Vec::new()) },
+        Posting { docno: numbered(MOST_ROW, MOST_SEQUENCE - 1), frequency: 5, places: Places::Inline(Vec::new()) },
     ];
     let first = first_of(5);
     let value = block::encode(first, &postings);

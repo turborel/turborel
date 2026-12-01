@@ -19,11 +19,12 @@ fn refused<T: std::fmt::Debug>(r: Result<T>) {
 #[test]
 fn keys_and_values_read_back() {
     for (row, length) in [(0, 0), (7, 300), (u64::MAX, u32::MAX)] {
+        let sequence = u64::from(length).min(super::super::numbers::MOST_SEQUENCE);
         let d = doc(row, 0xA5);
         assert_eq!(document_of(&document_key(d)).unwrap(), d);
         assert_eq!(number_doc(&number_value(d, length)).unwrap(), (d, length));
         assert_eq!(hashed_row(&hashed_key(d)).unwrap(), row);
-        let docno = super::super::numbers::numbered(row, u64::from(length));
+        let docno = super::super::numbers::numbered(row.min(super::super::numbers::MOST_ROW), sequence).unwrap();
         assert_eq!(block_docno(&block_key(b"term", docno), b"term").unwrap(), docno);
         assert_eq!(count_of(&count_value(row)).unwrap(), row);
     }
@@ -33,6 +34,12 @@ fn keys_and_values_read_back() {
     assert_eq!(TermStatistics::decode(&stats.encode()).unwrap(), stats);
     let counts = Counts { totals: Totals { documents: 2, length: 50 } };
     assert_eq!(Counts::decode(&counts.encode()).unwrap(), counts);
+    let mut counted = counts.encode();
+    counted.put_u64(77);
+    assert_eq!(Counts::decode(&counted).unwrap(), counts, "an old counter is read and left");
+    let mut longer = counted.clone();
+    longer.put_u64(1);
+    refused(Counts::decode(&longer));
 }
 
 /// Verifies: [DESIGN] RULES.md D86, full-text entries, R-ERR-2. Every

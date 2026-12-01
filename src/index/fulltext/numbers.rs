@@ -1,10 +1,12 @@
 //! \[DESIGN\] (RULES.md D1577) A full-text index's document numbers. A
-//! document is numbered by its row, the row's id in the high bits and its
-//! place among the row's documents, its sequence, in the low 64. So the numbers sort as the rows do, and a term's
-//! postings, its blocks and every search's documents come in row order.
-//! The row ids are the log's, so a range of rows names the same documents
-//! in every member's copy of the index, whatever order each member added
-//! them in (RULES.md D1508, D1578).
+//! document is numbered by its row, the row's id in the high 48 bits and
+//! its place among the row's documents, its sequence, in the low 16. So
+//! the numbers sort as the rows do, and a term's postings, its blocks and
+//! every search's documents come in row order. The row ids are the log's,
+//! so a range of rows names the same documents in every member's copy of
+//! the index, whatever order each member added them in (RULES.md D1508,
+//! D1578). Rows `from` up to `to` are the numbers `from << 16` up to
+//! `to << 16`.
 //!
 //! A row has more than one document only while versions of it holding
 //! different documents are kept for older snapshots. A document's
@@ -13,61 +15,86 @@
 //! and a fill beside it choose the same number of one row and document
 //! (RULES.md D1568). A whole load numbers each row's documents in their
 //! hashes' order from 0, as the least free gives them added in that order.
+//! A row of an id past `MOST_ROW`, or with more than `MOST_SEQUENCE` other
+//! documents at once, is refused with SQLCODE -900. The last number of
+//! all is no document's, as it ends a search's streams.
 //!
-//! A number is written as `DOCNO_BYTES` bytes big-endian, the row's eight
-//! and the sequence's eight, so every row id fits and a row never runs
-//! out of sequences, as it would need more documents at once than a tree
-//! holds entries. In a block, a number is
-//! written after the one before it as its rows' difference shifted left
-//! one bit, the low bit set if a sequence follows, and then the sequence,
-//! variable-length integers each (`block.rs`). A document of sequence 0,
-//! nearly every one, costs its block what its rows' difference costs.
+//! A number is written in a key as its eight bytes big-endian. In a block,
+//! a number is written after the one before it as its rows' difference
+//! shifted left one bit, the low bit set if a sequence follows, and then
+//! the sequence, variable-length integers each (`block.rs`). A document of
+//! sequence 0, nearly every one, costs its block what its rows' difference
+//! costs.
 
 use std::ops::Bound;
 
 use super::FullTextIndex;
-use super::keys::{Doc, DocumentValue, corrupt, document_of, row_range};
+use super::keys::{Doc, DocumentValue, corrupt, document_of, put_varint, row_range, take_varint};
 use crate::engine::tree::Direction;
-use crate::error::Result;
+use crate::error::{Code, Result, SqlError};
 use crate::storage::RowId;
 
 /// \[DESIGN\] A document's number, its row and its sequence.
-pub(super) type DocNo = u128;
+pub(super) type DocNo = u64;
 
 /// \[DESIGN\] The bits of a document number below its row, a sequence's.
-pub(super) const SEQUENCE_BITS: u32 = 64;
+pub(super) const SEQUENCE_BITS: u32 = 16;
 
-/// Bytes of a document number in a key, the row's eight and the
-/// sequence's eight.
+/// \[DESIGN\] The greatest sequence, 65,535.
+pub(super) const MOST_SEQUENCE: u64 = (1 << SEQUENCE_BITS) - 1;
+
+/// \[DESIGN\] The greatest row id a full-text index numbers, 2^48 less 1.
+pub(super) const MOST_ROW: RowId = DocNo::MAX >> SEQUENCE_BITS;
+
+/// Bytes of a document number in a key.
 pub(super) const DOCNO_BYTES: usize = size_of::<DocNo>();
 
 /// The number of the document of `row` at `sequence`.
-pub(super) fn numbered(row: RowId, sequence: u64) -> DocNo {
-    (DocNo::from(row) << SEQUENCE_BITS) | DocNo::from(sequence)
+///
+/// # Errors
+///
+/// SQLCODE -900 if the row's id is past `MOST_ROW` or the sequence past
+/// `MOST_SEQUENCE`, or the number would be the last of all.
+pub(super) fn numbered(row: RowId, sequence: u64) -> Result<DocNo> {
+    if row > MOST_ROW {
+        return Err(refused(format!("row {row}, as it numbers rows of ids up to {MOST_ROW}")));
+    }
+    // The last number of all ends a search's streams (`cursor.rs`), so
+    // the last row's last sequence is no document's.
+    if sequence > MOST_SEQUENCE || (row == MOST_ROW && sequence == MOST_SEQUENCE) {
+        return Err(refused(format!("a document of row {row}, as it numbers 65,536 documents of a row at once")));
+    }
+    Ok((row << SEQUENCE_BITS) | sequence)
+}
+
+/// A row past what a full-text index numbers.
+fn refused(what: String) -> SqlError {
+    SqlError::new(Code::Unsupported, format!("[EXTENSION] a full-text index cannot number {what} (RULES.md D1577)"))
 }
 
 /// The row of document number `docno`.
 pub(super) fn row_of(docno: DocNo) -> RowId {
-    RowId::try_from(docno >> SEQUENCE_BITS).unwrap_or(RowId::MAX)
+    docno >> SEQUENCE_BITS
 }
 
 /// The sequence of document number `docno`.
 pub(super) fn sequence_of(docno: DocNo) -> u64 {
-    u64::try_from(docno & DocNo::from(u64::MAX)).unwrap_or_default()
+    docno & MOST_SEQUENCE
 }
 
-/// The first document number of `row`, of sequence 0.
+/// The first document number of `row`, of sequence 0; the last number of
+/// all for a row past `MOST_ROW`, which holds none.
 pub(super) fn first_of(row: RowId) -> DocNo {
-    numbered(row, 0)
+    if row > MOST_ROW { DocNo::MAX } else { row << SEQUENCE_BITS }
 }
 
-/// The last document number `row` may have.
+/// The last document number `row` may have; the last of all for a row
+/// past `MOST_ROW`.
 pub(super) fn last_of(row: RowId) -> DocNo {
-    numbered(row, u64::MAX)
+    if row > MOST_ROW { DocNo::MAX } else { (row << SEQUENCE_BITS) | MOST_SEQUENCE }
 }
 
-/// `docno`'s bytes in a key, big-endian, its row's and then its
-/// sequence's, so they sort as the numbers do.
+/// `docno`'s bytes in a key, big-endian, so they sort as the numbers do.
 pub(super) fn docno_bytes(docno: DocNo) -> [u8; DOCNO_BYTES] {
     docno.to_be_bytes()
 }
@@ -82,11 +109,8 @@ pub(super) fn docno_from(bytes: &[u8]) -> Result<DocNo> {
 }
 
 /// The least sequence not among `held`, those of a row's other documents.
-///
-/// # Errors
-///
-/// SQLCODE -916 if the row holds every sequence, which no tree holds.
-pub(super) fn least_free(held: &[u64]) -> Result<u64> {
+/// It may be past `MOST_SEQUENCE`, which `numbered` refuses.
+pub(super) fn least_free(held: &[u64]) -> u64 {
     let mut sorted = held.to_vec();
     sorted.sort_unstable();
     sorted.dedup();
@@ -95,9 +119,9 @@ pub(super) fn least_free(held: &[u64]) -> Result<u64> {
         if sequence != free {
             break;
         }
-        free = free.checked_add(1).ok_or_else(corrupt)?;
+        free = free.saturating_add(1);
     }
-    Ok(free)
+    free
 }
 
 /// What a row's stripe lock finds of a document as it is counted.
@@ -117,7 +141,8 @@ impl FullTextIndex {
     ///
     /// # Errors
     ///
-    /// The tree's; SQLCODE -916 if an entry is malformed.
+    /// The tree's; SQLCODE -916 if an entry is malformed; SQLCODE -900 if
+    /// the row is past what the index numbers (`numbered`).
     pub(super) fn found(&self, doc: Doc) -> Result<Found> {
         let (lower, upper) = row_range(doc.row);
         let mut held = Vec::new();
@@ -129,47 +154,8 @@ impl FullTextIndex {
             }
             held.push(sequence_of(value.docno));
         }
-        Ok(Found::Fresh(numbered(doc.row, least_free(&held)?)))
+        Ok(Found::Fresh(numbered(doc.row, least_free(&held))?))
     }
-}
-
-/// The bits a varint byte carries.
-const VARINT_SHIFT: u32 = 7;
-/// The flag of a varint byte with more after it.
-const VARINT_MORE: u8 = 0x80;
-/// The bits of a varint byte's value.
-const VARINT_MASK: u8 = 0x7F;
-/// The most bytes a varint here takes, of a row's difference and its
-/// flag, 65 bits in sevens.
-const VARINT_MOST: usize = 10;
-
-/// Appends `value` as a variable-length integer, seven bits a byte, low
-/// first, the high bit set on every byte but the last.
-fn put_varint(out: &mut Vec<u8>, mut value: u128) {
-    while value > u128::from(VARINT_MASK) {
-        out.push(u8::try_from(value & u128::from(VARINT_MASK)).unwrap_or_default() | VARINT_MORE);
-        value >>= VARINT_SHIFT;
-    }
-    out.push(u8::try_from(value).unwrap_or_default());
-}
-
-/// The variable-length integer at the front of `bytes`, and the rest.
-fn take_varint(bytes: &[u8]) -> Result<(u128, &[u8])> {
-    let mut value = 0_u128;
-    for (at, &byte) in bytes.iter().enumerate().take(VARINT_MOST) {
-        let shift = u32::try_from(at).map_err(|_| corrupt())?.saturating_mul(VARINT_SHIFT);
-        value |= u128::from(byte & VARINT_MASK).checked_shl(shift).unwrap_or_default();
-        if byte & VARINT_MORE == 0 {
-            return Ok((value, bytes.get(at.saturating_add(1)..).unwrap_or_default()));
-        }
-    }
-    Err(corrupt())
-}
-
-/// The variable-length integer at the front of `bytes` as a u64.
-fn take_u64(bytes: &[u8]) -> Result<(u64, &[u8])> {
-    let (value, rest) = take_varint(bytes)?;
-    Ok((u64::try_from(value).map_err(|_| corrupt())?, rest))
 }
 
 /// Appends `docno` as it follows `before` in a block, its rows'
@@ -178,9 +164,9 @@ fn take_u64(bytes: &[u8]) -> Result<(u64, &[u8])> {
 pub(super) fn put_after(out: &mut Vec<u8>, before: DocNo, docno: DocNo) {
     let rows = row_of(docno).saturating_sub(row_of(before));
     let sequence = sequence_of(docno);
-    put_varint(out, (u128::from(rows) << 1_u32) | u128::from(sequence != 0));
+    put_varint(out, (rows << 1_u32) | u64::from(sequence != 0));
     if sequence != 0 {
-        put_varint(out, u128::from(sequence));
+        put_varint(out, sequence);
     }
 }
 
@@ -188,14 +174,14 @@ pub(super) fn put_after(out: &mut Vec<u8>, before: DocNo, docno: DocNo) {
 pub(super) fn after_len(before: DocNo, docno: DocNo) -> usize {
     let rows = row_of(docno).saturating_sub(row_of(before));
     let sequence = sequence_of(docno);
-    let head = varint_len((u128::from(rows) << 1_u32) | u128::from(sequence != 0));
-    if sequence == 0 { head } else { head.saturating_add(varint_len(u128::from(sequence))) }
+    let head = varint_len((rows << 1_u32) | u64::from(sequence != 0));
+    if sequence == 0 { head } else { head.saturating_add(varint_len(sequence)) }
 }
 
 /// The bytes `value` takes as a variable-length integer.
-fn varint_len(value: u128) -> usize {
-    let bits = u128::BITS.saturating_sub(value.leading_zeros()).max(1);
-    usize::try_from(bits.div_ceil(VARINT_SHIFT)).unwrap_or(usize::MAX)
+pub(super) fn varint_len(value: u64) -> usize {
+    let bits = u64::BITS.saturating_sub(value.leading_zeros()).max(1);
+    usize::try_from(bits.div_ceil(7)).unwrap_or(usize::MAX)
 }
 
 /// The document number at the front of `bytes`, written after `before`
@@ -203,34 +189,16 @@ fn varint_len(value: u128) -> usize {
 ///
 /// # Errors
 ///
-/// SQLCODE -916 if it is cut short, or its row is past the last.
+/// SQLCODE -916 if it is cut short, or its row or sequence is past the
+/// last.
 pub(super) fn take_after(bytes: &[u8], before: DocNo) -> Result<(DocNo, &[u8])> {
     let (head, rest) = take_varint(bytes)?;
-    let rows = u64::try_from(head >> 1_u32).map_err(|_| corrupt())?;
-    let row = row_of(before).checked_add(rows).ok_or_else(corrupt)?;
+    let row = row_of(before).checked_add(head >> 1_u32).filter(|row| *row <= MOST_ROW).ok_or_else(corrupt)?;
     if head & 1 == 0 {
         return Ok((first_of(row), rest));
     }
-    let (sequence, rest) = take_u64(rest)?;
-    Ok((numbered(row, sequence), rest))
-}
-
-/// Appends `docno` whole, its row and then its sequence.
-pub(super) fn put_whole(out: &mut Vec<u8>, docno: DocNo) {
-    put_varint(out, u128::from(row_of(docno)));
-    put_varint(out, u128::from(sequence_of(docno)));
-}
-
-/// The document number at the front of `bytes`, written by `put_whole`,
-/// and the rest.
-///
-/// # Errors
-///
-/// SQLCODE -916 if it is cut short or either part is past 64 bits.
-pub(super) fn take_whole(bytes: &[u8]) -> Result<(DocNo, &[u8])> {
-    let (row, rest) = take_u64(bytes)?;
-    let (sequence, rest) = take_u64(rest)?;
-    Ok((numbered(row, sequence), rest))
+    let (sequence, rest) = take_varint(rest)?;
+    Ok((numbered(row, sequence).map_err(|_| corrupt())?, rest))
 }
 
 // Unit tests of numbers by row read back as written, in a block's form

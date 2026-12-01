@@ -7,7 +7,7 @@
 use std::thread;
 
 use super::keys::{Doc, DocumentValue, document_key};
-use super::numbers::{numbered, row_of, sequence_of};
+use super::numbers::{first_of, row_of, sequence_of};
 use super::*;
 use crate::index::cut_check::alike;
 use crate::index::{InTurn, Job, Pieces, PreparedLoad};
@@ -57,12 +57,25 @@ fn a_rows_documents_take_the_least_sequence_free() {
     let sequences = |keys: &[&Key]| keys.iter().map(|key| number(&index, key, 5).map(sequence_of)).collect::<Vec<_>>();
     assert_eq!(sequences(&[&a, &b, &c]), [Some(0), Some(1), Some(2)]);
     assert_eq!(number(&index, &a, 5).map(row_of), Some(5));
-    assert_eq!(number(&index, &doc("another row"), 6), Some(numbered(6, 0)), "another row's first document");
+    assert_eq!(number(&index, &doc("another row"), 6), Some(first_of(6)), "another row's first document");
     index.remove(&b, 5).unwrap();
     index.insert(d.clone(), 5).unwrap();
     assert_eq!(sequences(&[&a, &b, &c, &d]), [Some(0), None, Some(2), Some(1)], "the freed sequence taken");
     index.insert(b.clone(), 5).unwrap();
     assert_eq!(sequences(&[&b]), [Some(3)], "one past the last held");
+}
+
+/// Verifies: [DESIGN] RULES.md D1577, Appendix D. The last row a number
+/// holds is indexed, and a row past it is refused with SQLCODE -900,
+/// leaving no entry.
+#[test]
+fn a_row_past_what_numbers_hold_is_refused() {
+    let index = index();
+    index.insert(doc("the last row"), numbers::MOST_ROW).unwrap();
+    assert_eq!(number(&index, &doc("the last row"), numbers::MOST_ROW), Some(first_of(numbers::MOST_ROW)));
+    let past = numbers::MOST_ROW + 1;
+    assert_eq!(index.insert(doc("past the last"), past).unwrap_err().code, Code::Unsupported);
+    assert_eq!(number(&index, &doc("past the last"), past), None, "nothing written");
 }
 
 /// Verifies: [DESIGN] RULES.md D1577, D1508. Documents added in any order,
