@@ -3,15 +3,16 @@
 //! scale or none, is read back as written, its measure's operand placed.
 
 use super::{database, name, round_trip, state_of};
+use crate::functions::ScalarRef;
 use crate::logical::{Cond, Expr, SearchTarget, Strategy};
 use crate::physical::{ApproximateRead, NearestRead, Plan};
 use crate::value::{CompOp, Value};
 
-/// A nearest read of U by its index, of `approximate` and `scale`.
-fn read(approximate: Option<ApproximateRead>, scale: Option<(f64, f64)>) -> Plan {
-    let distance = crate::vector::functions().into_iter().find(|f| f.name() == "VECTOR_DISTANCE").unwrap();
+/// A nearest read of U by its index, of `approximate` and `scale`, its
+/// measure `distance`'s call.
+fn read(distance: &ScalarRef, approximate: Option<ApproximateRead>, scale: Option<(f64, f64)>) -> Plan {
     let measure = Expr::Call(
-        crate::functions::ScalarRef(distance),
+        distance.clone(),
         vec![Expr::Column(1), Expr::Const(Value::Char("[1, 2]".into())), Expr::Const(Value::Char("DOT".into()))],
     );
     Plan::Nearest(Box::new(NearestRead {
@@ -53,9 +54,11 @@ fn a_nearest_read_is_read_back() {
         selectivity: 0.25_f64,
         fallback: given,
     };
-    round_trip(&st, &read(None, None));
-    round_trip(&st, &read(None, Some((1.0_f64, 1_000.0_f64))));
+    // The function the state holds, as a member finds it by its name.
+    let distance = st.functions.scalar("VECTOR_DISTANCE").unwrap();
+    round_trip(&st, &read(&distance, None, None));
+    round_trip(&st, &read(&distance, None, Some((1.0_f64, 1_000.0_f64))));
     for (strategy, given) in [(Strategy::Pre, true), (Strategy::In, false), (Strategy::Post, true)] {
-        round_trip(&st, &read(Some(asked(strategy, given)), None));
+        round_trip(&st, &read(&distance, Some(asked(strategy, given)), None));
     }
 }
