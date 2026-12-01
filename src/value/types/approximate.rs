@@ -194,7 +194,7 @@ impl SqlType for Approximate {
     fn anchor(&self, v: &Value, _: &DataType) -> Option<(Value, bool)> {
         let nearest = match v {
             Value::Approx(_) => return Some((v.clone(), true)),
-            Value::Exact(d) => d.nearest(),
+            Value::Exact(d) => d.to_f64(),
             Value::DecFloat(d) => d.to_f64(),
             Value::Null
             | Value::Char(_)

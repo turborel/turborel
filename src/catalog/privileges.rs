@@ -8,6 +8,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Catalog, QualifiedName, ViewDesc, Who};
 
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+thread_local! {
+    /// The times this thread found the applicable privileges, for its tests.
+    static FOUND: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// [X3.135-1986 §6.6] A set of privileges on one table. It holds the
 /// `<action>`s, UPDATE per column [X3.135-1986 §6.6 SR2], and INSERT and REFERENCES
 /// too [ISO/IEC 9075:1992 §10.3].
@@ -288,6 +297,8 @@ pub fn merged(descs: Vec<PrivilegeDesc>) -> Vec<PrivilegeDesc> {
 /// N2593) §19.1] and of Simple feature access's SF_INFORMTN_SCHEMA
 /// (RULES.md D136).
 pub fn applicable(catalog: &dyn Catalog, who: Who<'_>, name: &QualifiedName) -> (Actions, Actions) {
+    #[cfg(test)]
+    FOUND.with(|n| n.set(n.get().saturating_add(1)));
     let information = [crate::system::INFORMATION_SCHEMA, crate::system::ST_INFORMTN_SCHEMA, crate::system::SF_INFORMTN_SCHEMA];
     if information.contains(&name.auth.as_str()) {
         let select = Actions { select: true, ..Actions::default() };

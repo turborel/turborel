@@ -957,6 +957,7 @@ as the core of its verification approach (§8).
 | D1471 | A wait a signal interrupts is made again with the time left of its limit, measured from a monotonic clock as it began |
 | D1472 | Every thread Turborel makes has one stack, STACK_BYTES, set where threads are made, of twice the most the deepest statements were measured to need |
 | D1473 | Views and routine bodies nest at most 16 deep, counted together, and WKT's parentheses are bounded as they are read |
+| D1474 | An exact number's double is the one nearest its value, rounded once, a tie to the even |
 | D1490 | ALTER DATABASE REPLICATION PRIMARY TO hands the primary's view to a member caught up, by one view change the primary starts itself |
 | D1491 | A record a replica takes none for now is refused as a connection lost, and a primary giving its view up confirms no read after |
 | D1492 | A new member is seeded from a backup and the archive, by node settings read only where its directory is not there yet |
@@ -31041,7 +31042,8 @@ value and '1E39' is 22003. Formats stay 1.
 Unit tests of the reading and an integration test cast text at the
 precisions 1, 18, 19 and 38, of both signs, with leading zeros, a scale,
 underscores and exponents, and give the same edges as dynamic parameters
-and as loads by row and by column.
+and as loads by row and by column. The random queries cast text of each
+of those precisions, a digit past them at times (R-TEST-11).
 
 #### D1471. A wait a signal interrupts is made again with the time left of its limit, measured from a monotonic clock as it began
 
@@ -31115,9 +31117,11 @@ release is. It was run on a hosted runner of Linux, macOS and Windows.
 STACK_BYTES is a power of two at least twice the most of those, so a
 build of other frames or a platform's larger ones has room. The
 server's test `stack` runs every case on a blocking thread of the
-runtime and on a thread of the builder. A plug-in plan form nested to
-its limit is read and taken back on a thread of that stack in its unit
-tests.
+runtime and on a thread of the builder, each case in a process of its
+own, so a case that overflows fails the test by name. A plug-in plan form
+nested to its limit is read and taken back on a thread of that stack in
+its unit tests, and an integration test plans and runs one, the example
+plug-in's rule NESTING putting a query within DISTINCTs to the limit.
 
 The size is no setting. It is fixed by the limits, which are fixed too,
 and a smaller one would let a valid statement overflow. A stack is
@@ -31156,6 +31160,12 @@ twice and a chain of n views took 2^n steps to define or read. A chain
 of 64 did not end, which the test of the limit showed while it was 64.
 Now `privileges::derived` finds those on each table or view the view
 reads once (`Underlying`), and the cost grows with the chain's length.
+A unit test counts the times they are found as each view of a chain of
+16 is defined, and the last view finds them at most as many times over
+as the first as it is deep. The random queries read the last of 16 views
+on views, invoke the last of 16 functions each invoking the one before,
+and read WKT nested near the geometry's limit and near the reader's
+(R-TEST-11).
 
 The WKT reader recursed over the parentheses of its text before the
 geometry's nesting limit of 16 was checked, so text nested 200,000 deep
@@ -31169,6 +31179,28 @@ nests 128 deep, XML 512, XQuery 64 and 256, a regular expression's groups
 64, a type 16, a full-text pattern 100, a plug-in's plan form 400, and
 triggers and procedures nest 16 deep. A recursive query and cascaded
 actions are loops.
+
+#### D1474. An exact number's double is the one nearest its value, rounded once, a tie to the even
+
+An exact number becomes a double where it meets an approximate one in
+arithmetic, in a cast to DOUBLE PRECISION or REAL, and in the functions
+that compute in doubles. Its approximation for an approximate type is a
+value of that type with no other value between it and the number, and
+which of the two is taken is implementation-defined [ISO/IEC
+9075-2:2023 §4.5.2, IA192]. Turborel takes the nearer, a tie going to
+the even, as IEEE 754 rounds. `Decimal::to_f64` did not give it. It rounded the units to a
+double, then the power of ten of the scale, then their quotient, so a
+value of more than 53 bits of units, or of a scale past 22, could be
+one place off. Comparison already used the nearest double, by a second
+function, so a value could compare by one double and compute by another.
+
+Now `Decimal::to_f64` rounds once. Units of at most 2^53 at a scale of
+at most 22 are each a double exactly, so their one division rounds
+once, and that is the common case. A scale of 0 is a cast of the units,
+which rounds once. Any other value is read from its digits, as Rust's
+parsing rounds to nearest. The second function is gone, and comparison,
+hashing and arithmetic share the one double. A unit test checks values
+that were one place off, and the cases of each branch.
 
 #### D1490. ALTER DATABASE REPLICATION PRIMARY TO hands the primary's view to a member caught up, by one view change the primary starts itself
 

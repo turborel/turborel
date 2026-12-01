@@ -2,12 +2,15 @@
 //! an exact type is read exactly (RULES.md D1470). A wait a signal
 //! interrupts is made again with the time left, in the client and in the
 //! server (D1471). Views and routine bodies nest at most `MAX_EXPANDED`
-//! deep, and WKT's parentheses are bounded as they are read (D1473).
+//! deep, a view's privileges are found once for each it reads, and WKT's
+//! parentheses are bounded as they are read (D1473). Every thread has the
+//! stack the deepest statement needs (D1472). An exact number's double is
+//! rounded once (D1474).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const EXACT_WAITS: [Mutation; 5] = [
+pub const EXACT_WAITS: [Mutation; 8] = [
     Mutation {
         name: "exact-text-through-double",
         package: Package::Core,
@@ -60,5 +63,35 @@ pub const EXACT_WAITS: [Mutation; 5] = [
         replacement: "            if false {",
         integration: &[],
         unit: &["spatial::formats::wkt::lexer::tests::parentheses_nest_no_deeper_than_the_limit"],
+    },
+    Mutation {
+        name: "privileges-found-again",
+        package: Package::Core,
+        breaks: "a view's privileges on what it reads are found again for each privilege that asks, so a chain of views costs twice over at each view",
+        file: "src/catalog/privileges.rs",
+        original: "        if let Some((_, known)) = self.found.iter().find(|(n, _)| n == name) {",
+        replacement: "        if let Some((_, known)) = self.found.iter().find(|_| false) {",
+        integration: &[],
+        unit: &["catalog::privileges::tests::a_chain_of_views_finds_privileges_as_often_as_it_is_long"],
+    },
+    Mutation {
+        name: "stack-too-small",
+        package: Package::Server,
+        breaks: "every thread is given a stack of 1 MiB, less than the deepest statements the limits allow need",
+        file: "src/threads.rs",
+        original: "pub const STACK_BYTES: usize = 8 << 20;",
+        replacement: "pub const STACK_BYTES: usize = 1 << 20;",
+        integration: &["stack::the_deepest_statements_run_on_the_stack_every_thread_has"],
+        unit: &[],
+    },
+    Mutation {
+        name: "decimal-double-rounded",
+        package: Package::Core,
+        breaks: "an exact number's double is its units rounded, divided by its power of ten rounded, and rounded again",
+        file: "src/value/decimal.rs",
+        original: "            _ => format!(\"{}e-{}\", self.units, self.scale).parse().unwrap_or(f64::NAN),",
+        replacement: "            _ => nearest_f64(self.units) / f64::from(RADIX).powi(i32::try_from(self.scale).unwrap_or(i32::MAX)),",
+        integration: &[],
+        unit: &["value::decimal::tests::to_f64_rounds_once"],
     },
 ];

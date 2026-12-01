@@ -391,6 +391,22 @@ INTEGER columns is INTEGER, and of INTEGER and SMALLINT NUMERIC. The
 name is no part of the type. INTEGER and NUMERIC(10, 0) are one type,
 so a foreign key of one references the other.
 
+An exact number made approximate, by a CAST or in arithmetic with an
+approximate number, is the double nearest it, a tie going to the even.
+It is rounded once, however many digits it has, so the exact 10^-23 is
+the double shown as 1E-23.
+
+```sql
+SELECT CAST(0.00000000000000000000001 AS DOUBLE PRECISION) AS TINY FROM NUM;
+```
+
+```
+                     TINY
+--------------------------
+                    1E-23
+(1 row)
+```
+
 BIGINT holds every number of 18 digits, from -999999999999999999 to
 999999999999999999, the most digits a 64-bit integer always holds, so
 a 64-bit integer past them, as 9223372036854775807 is, does not fit

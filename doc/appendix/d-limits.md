@@ -60,6 +60,12 @@ SQLSTATE 09000, the triggered action exception, and keeps SQLCODE -900.
 A full-text search pattern nests at most 100 deep, and a deeper one is
 SQLSTATE 2FF01.
 
+A plan in the plan form an optimizer rule of a plug-in reads and writes
+nests at most 400 nodes deep. A rule is skipped, with the warning
+SQLSTATE 01T02, for a statement whose plan nests deeper, or when the plan
+it gives back does ([Optimizer Rules and
+Statistics](../client/11-plugins-planner.md)).
+
 Array, multiset and row types nest at most 16 deep, an array of rows of
 arrays counting three. A deeper type is refused as it is read.
 
