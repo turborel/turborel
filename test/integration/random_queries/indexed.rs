@@ -145,13 +145,20 @@ fn probe(rng: &mut Rng) -> String {
 }
 
 /// A query of D read through one of its indexes: rows in order with
-/// their shapes, a count by group, the nearest rows of the inverted index
-/// by DOT, or the best ranked of the full-text index, with a condition or
-/// none.
+/// their shapes, or with calls of JSON and XML query operators of their
+/// documents, which go to members as what made them (RULES.md D1509), a
+/// count by group, the nearest rows of the inverted index by DOT, or the
+/// best ranked of the full-text index, with a condition or none.
 fn query(rng: &mut Rng) -> String {
     let (cond, other) = (probe(rng), beyond(rng));
-    match rng.below(5_usize) {
+    match rng.below(6_usize) {
         0 => format!("SELECT K, G, N, S FROM D WHERE {cond} AND {other} ORDER BY K"),
+        4 => format!(
+            "SELECT K, JSON_VALUE(J, 'lax $.kind'), JSON_EXISTS(J, 'lax $.tags ? (@ == \"t{}\")'), \
+             XMLEXISTS('//item[@price = \"{}\"]' PASSING BY REF XD) FROM D WHERE {cond} AND {other} ORDER BY K",
+            rng.below(5_usize),
+            rng.below(50_usize)
+        ),
         1 => format!("SELECT G, COUNT(*), SUM(N) FROM D WHERE {cond} AND {other} GROUP BY G"),
         2 => format!("SELECT COUNT(*), MAX(K) FROM D WHERE {cond} AND {other}"),
         3 => {
