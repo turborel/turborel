@@ -117,14 +117,14 @@ pub(super) fn ordered(plan: &Plan, rows: RowIter, (db, tx): (&Db, TxId)) -> Resu
         return Ok(execute(plan.clone(), db, tx));
     }
     kept.sort_by(|a, b| by_key(&a.0, &b.0));
-    let rows: Vec<Result<Row>> = kept
+    let given: Vec<Result<Row>> = kept
         .into_iter()
         .map(|(_, mut row)| {
             row.pop();
             Ok(row)
         })
         .collect();
-    Ok(Box::new(rows.into_iter()))
+    Ok(Box::new(given.into_iter()))
 }
 
 /// A row's order key, its distance, negated of a score so the greatest

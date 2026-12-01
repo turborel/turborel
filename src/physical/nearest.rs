@@ -58,6 +58,10 @@ pub struct NearestRead {
     /// \[DESIGN\] (RULES.md D1579) The rows its table held as it was
     /// planned, which the degree of a read in parts is of.
     pub rows: f64,
+    /// \[DESIGN\] (RULES.md D1579, D1582) The order its index cuts its
+    /// search in, as EXPLAIN names it (`index::nearest_cut_of`), none if
+    /// the search stays whole. A member, told where to cut, needs none.
+    pub cut: Option<&'static str>,
     /// \[EXTENSION\] Of an approximate index's read, what it asks of it;
     /// none of a certified one (D94).
     pub approximate: Option<ApproximateRead>,
@@ -254,6 +258,7 @@ impl PhysicalPlanner<'_> {
             detail,
             cost: 0.0,
             rows: self.table_rows(table).unwrap_or_default(),
+            cut: None,
             approximate: None,
             scale,
         };

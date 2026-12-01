@@ -73,6 +73,10 @@ pub(super) fn served(query: &NearestQuery, shape: Option<(u32, Element)>) -> Opt
     query_vector(&query.value, shape).filter(|_| same_metric(DOT, call))
 }
 
+/// The shape of a column, and the rows of a part, the first and the last,
+/// if a part is searched.
+type Shaped = (Option<(u32, Element)>, Option<(u64, u64)>);
+
 /// The candidates of an approximate search of `tree`, of a column of
 /// `shape`, as (distance, row) nearest first, or none to decline. They are
 /// of the rows `rows`, the first and the last, if given (RULES.md D1581).
@@ -82,7 +86,7 @@ pub(super) fn served(query: &NearestQuery, shape: Option<(u32, Element)>) -> Opt
 /// Those of the tree and of `filter`.
 pub(super) fn candidates(
     tree: &SparseTree,
-    (shape, rows): (Option<(u32, Element)>, Option<(u64, u64)>),
+    (shape, rows): Shaped,
     (query, budget): (&NearestQuery, &Arc<MemoryBudget>),
     filter: Option<&mut dyn RowFilter>,
 ) -> Result<Option<Vec<(f64, u64)>>> {
