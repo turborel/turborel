@@ -15,13 +15,10 @@ use super::group::Group;
 use super::{analyzed, ordered, reader, shown, spread};
 use crate::replication::eventually;
 
-/// Lets the cases call functions by name, as a vector's or a document's
-/// methods are asked.
-const CALLS: &str = "SET SQL.FUNCTION_CALLS = 'ON'";
-
 /// What a case of a method makes and asks. `tables` is the schema
 /// statement of user Y's tables, `filled` the statements Y runs to fill
-/// them and make their indexes, `counted` a query of the rows every member
+/// them and make their indexes, each index made once the rows before it
+/// are committed, `counted` a query of the rows every member
 /// must hold before the queries are asked, and `queries` the queries each
 /// read through an index of the method. Each query filters its index's
 /// rows further, as a part whose members give back every row they read
@@ -51,8 +48,11 @@ fn made(group: &Group, case: &Case<'_>) {
         }
         db.schema(case.tables).map_err(|e| e.code)?;
         let s = db.session("Y");
-        s.run(CALLS).map_err(|e| e.code)?;
         for sql in &case.filled {
+            // An index is made outside a transaction, after the rows.
+            if sql.starts_with("CREATE") {
+                s.commit().map_err(|e| e.code)?;
+            }
             s.run(sql).map_err(|e| e.code)?;
         }
         s.commit().map_err(|e| e.code)
@@ -75,9 +75,6 @@ pub(crate) fn compared(case: &Case<'_>) {
     for at in [primary, (primary + 1) % 3] {
         let db = &group.nodes[at].db;
         let (alone, spread_out) = (reader(db, "Y", 0), reader(db, "Y", 2));
-        for s in [&alone, &spread_out] {
-            s.run(CALLS).unwrap();
-        }
         for sql in case.queries {
             let expected = ordered(&alone, sql);
             assert!(!expected.is_empty(), "{}: {sql} finds rows", case.name);
