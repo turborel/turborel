@@ -405,8 +405,9 @@ sorted inserts that add their counts (D1566). A method
 whose structure takes inserts at once has each worker insert the
 entries it makes, beside the others. An HNSW graph so built keeps its
 nodes in arrays reserved ahead, read with no lock, each list written
-under its node's lock, and a DiskANN graph does so beside writers
-(D1565, D1567). Any other method is handed its entries in the order one
+under its node's lock. A DiskANN graph does so beside writers, and an
+IVF index beside writers takes each part's entries as runs of inserts,
+each run written under one hold of its lock (D1565, D1567). Any other method is handed its entries in the order one
 thread reads them, each morsel's made by a worker and held until its
 turn, and a method whose add first reads its document has that reading
 done there too (D1527, D1528). One that takes every entry before it
