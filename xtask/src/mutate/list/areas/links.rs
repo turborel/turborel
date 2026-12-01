@@ -60,7 +60,7 @@ pub const LINKS: [Mutation; 10] = [
         package: Package::Server,
         breaks: "a link this member made is never found silent, so one to an address dropping every packet lasts for good",
         file: "server/src/replication/net/alive.rs",
-        original: "        why = drain(&mut reading) => why,\n        why = watch(&heard, silence(tick)) => why,",
+        original: "        why = drain(&mut reading) => why,\n        why = watch(&heard, tick) => why,",
         replacement: "        why = drain(&mut reading) => why,",
         integration: &[],
         unit: &[
@@ -73,7 +73,7 @@ pub const LINKS: [Mutation; 10] = [
         package: Package::Server,
         breaks: "a link another member made is never found silent, so its reader waits for good",
         file: "server/src/replication/net/alive.rs",
-        original: "        why = frames(&mut reading, &mut take) => why,\n        why = watch(&heard, silence(tick)) => why,",
+        original: "        why = frames(&mut reading, &mut take) => why,\n        why = watch(&heard, tick) => why,",
         replacement: "        why = frames(&mut reading, &mut take) => why,",
         integration: &[],
         unit: &["replication::net::alive::tests::a_link_taken_beats_back_and_ends_once_silent"],
