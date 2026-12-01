@@ -232,4 +232,21 @@ mod tests {
         let mut failing = [Ok(vec![1]), Err(crate::error::SqlError::new(crate::error::Code::Io, "no"))].into_iter();
         assert!(sorted_records(&areas, Area::new(1 << 20, 4096), &mut failing).is_err());
     }
+
+    /// Verifies: [DESIGN] RULES.md D1568. Runs merged in passes in one
+    /// area and left open in a narrower one sort as one area sorts them.
+    #[test]
+    fn runs_merged_wide_and_left_open_narrow_sort_alike() {
+        let mut expected = shuffled();
+        expected.sort();
+        let areas = areas(Some(std::sync::Arc::new(Held { broken: false })), 1 << 20);
+        let (mut sorting, small) = (Sorting::default(), Area::new(512, 64));
+        for record in shuffled() {
+            if sorting.push(record) > small.bytes {
+                sorting.spill(&areas, small).unwrap();
+            }
+        }
+        let got: Vec<Vec<u8>> = sorting.sorted_in(small, Area::new(512, 1024)).unwrap().collect::<Result<_>>().unwrap();
+        assert_eq!(got, expected);
+    }
 }
