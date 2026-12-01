@@ -196,6 +196,18 @@ fn heartbeats() -> Vec<Vec<u8>> {
     out.into_iter().filter_map(|o| if let Output::Send { to: ReplicaId(2_u32), frame } = o { Some(frame) } else { None }).collect()
 }
 
+/// The frames replica 3, a backup hearing nothing for the pause, sends
+/// replica 2. The first asks for a view change (RULES.md D1620).
+fn asked() -> Vec<Vec<u8>> {
+    let mut alone = Vr::new(&group(), ReplicaId(3_u32), options()).unwrap();
+    let mut out = Vec::new();
+    alone.step(Input::Opened(Lsn(0_u64)), &mut out);
+    for _ in 0..PAUSE {
+        alone.step(Input::Tick, &mut out);
+    }
+    out.into_iter().filter_map(|o| if let Output::Send { to: ReplicaId(2_u32), frame } = o { Some(frame) } else { None }).collect()
+}
+
 /// A backup, replica 2, deposed first if `deposed`, whose driver did not
 /// run for a pause that began at `began`, joined to a database holding
 /// nothing, and its inbox.
@@ -225,7 +237,8 @@ fn in_view_0(driver: &Driver) -> bool {
 /// not run for three view timeouts, its primary's heartbeats arriving
 /// meanwhile, steps each after the ticks due before it arrived. So it
 /// counts its primary's silence from the last and stays in its view. The
-/// same pause with no frame starts a view change. Ticks of a real interval
+/// same pause with no frame from its primary, the other backup asking for
+/// a view change after its own timeout, starts one (RULES.md D1620). Ticks of a real interval
 /// take those due by a time, never past now. Regression test (R-TEST-7).
 /// Frames were stepped before every tick, so a pause longer than the view
 /// timeout started a view change, and a group under load changed views
@@ -240,7 +253,9 @@ fn a_replica_paused_while_its_primary_is_heard_keeps_its_view() {
     heard.move_on().unwrap();
     assert!(in_view_0(&heard), "{}", heard.describe());
 
-    let (silent, _) = paused(false, began);
+    let (silent, others) = paused(false, began);
+    let asking = asked().swap_remove(0);
+    others.push_at(ReplicaId(3_u32), asking, began + TICK * 20_u32);
     silent.move_on().unwrap();
     assert!(silent.describe().contains("status: ViewChange"), "{}", silent.describe());
 

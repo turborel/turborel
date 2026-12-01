@@ -57,6 +57,7 @@ mod json;
 mod lobs;
 mod logins;
 mod modes;
+mod moved;
 mod negotiated;
 mod numbers;
 mod passwords;

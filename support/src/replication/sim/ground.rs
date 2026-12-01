@@ -22,9 +22,10 @@ use turborel_replication::driver::{Remake, Wait};
 use turborel_replication::{Driver, Journal, Lsn, Parts, StateTransfer};
 
 use super::super::group::{Make, configuration};
+use super::parts::Started;
 use super::parts::{journal, watch};
 use super::plugged::{Plug, Unplugged};
-use super::world::{Started, locked};
+use super::world::locked;
 use super::{Plan, Violation, World};
 
 /// Moments past the end of the run's plan within which a sync waiting must

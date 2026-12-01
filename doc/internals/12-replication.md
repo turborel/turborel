@@ -332,6 +332,29 @@ each frame arrived, then the frame (D1423). A replica that did not run
 for a while, but heard its primary throughout, does not start a view
 change.
 
+Nor does one that alone hears no primary. A replica whose timer runs
+out first asks the other members whether they would change views, and
+starts the change only once a quorum, itself counted, is willing
+(D1620). A backup replica that hears its primary is not willing, and
+neither is a primary a quorum answers. So a member cut off on its own
+links, slow to run, or restarted before its links are made deposes no
+primary the rest follow, and the views do not churn while it lags. A
+member asked that is normal in a later view says so, and the asker
+joins that view and fetches what it lacks, which is how a member
+restarted while the group moved on finds the group's view. The asking
+changes no replica's view or status, so the view change after it is
+the paper's, and the lease's argument above is unchanged.
+
+A link between two members is a connection one makes and the other
+takes, and each end hears the other's heartbeats (D1621). Each end
+drops a link it has heard nothing on for a few ticks, timed from the
+last byte read, and the member that made it makes it again, resolving
+the other's name at each attempt. A member restarted at a new address,
+its old one silent, is so reached again within a view timeout, before
+its backup replicas would give it up, and TCP keepalive watches the
+link as well should the program stop and its system keep the
+connection (D1622).
+
 SQL clients get no at-most-once guarantee (D57). A client that loses its
 connection while committing may not know whether its commit took
 effect.

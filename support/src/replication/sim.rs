@@ -92,6 +92,10 @@ pub struct Faults {
     pub disk_full: u32,
     /// The most moments a disk stays full.
     pub full_moments: u64,
+    /// Per mille of restarts at a new address, the old one dropping every
+    /// packet. The others' links to the replica are lost until each is
+    /// found dead and made again (`Network::moved`, RULES.md D1621).
+    pub moved: u32,
 }
 
 /// What a run is, its group, how long, how busy, and its faults.

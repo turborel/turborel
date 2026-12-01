@@ -16,6 +16,7 @@ use crate::common::make_vr;
 const SEEDS_OF_THREE: Range<u64> = 0..300;
 const SEEDS_OF_FIVE: Range<u64> = 0..100;
 const SEEDS_OF_STORMS: Range<u64> = 1000..1100;
+const SEEDS_OF_MOVES: Range<u64> = 2000..2200;
 
 /// Runs `seeds` of `plan`, and fails naming every seed that failed.
 fn sweep(plan: &Plan, seeds: Range<u64>) -> Vec<Report> {
@@ -62,6 +63,17 @@ fn groups_of_five_stay_safe_and_converge() {
 #[test]
 fn groups_stay_safe_through_storms() {
     sweep(&plans::storm(), SEEDS_OF_STORMS);
+}
+
+/// Verifies: [DESIGN] RULES.md D1621 [VRR §8.1]. The same of groups of
+/// three whose members, crashed, are each made again at a new address, the
+/// old one dropping every packet. The others' links to such a member are
+/// lost until each is found dead and made again, as the server's
+/// transport does it, the member's name resolved afresh.
+#[test]
+fn groups_whose_members_move_stay_safe_and_converge() {
+    let reports = sweep(&plans::moving(), SEEDS_OF_MOVES);
+    assert!(reports.iter().filter(|r| r.crashes > 0).count() > 100, "members hardly moved");
 }
 
 /// Verifies: [DESIGN] RULES.md D57, R-TEST-5. A run is made again exactly

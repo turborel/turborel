@@ -10,6 +10,8 @@
 //! replicas are started again in place. One hands the primacy over to a
 //! member at random, through partitions and crashes. One seeds members
 //! whose journals were lost from a backup of the group, as hand-overs go on.
+//! One makes each member crashed again at a new address, the others' links
+//! to it lost until each is made again.
 
 use super::{Faults, Plan, Weather};
 
@@ -17,7 +19,7 @@ use super::{Faults, Plan, Weather};
 pub type Named = (&'static str, fn() -> Plan);
 
 /// A plan by name, as `cargo xtask simulate --plan NAME` picks it.
-pub const PLANS: [Named; 10] = [
+pub const PLANS: [Named; 11] = [
     ("three", three),
     ("five", five),
     ("storm", storm),
@@ -28,6 +30,7 @@ pub const PLANS: [Named; 10] = [
     ("filling", filling),
     ("handing", handing),
     ("seeding", seeding),
+    ("moving", moving),
 ];
 
 /// The plan named `name`, if one is.
@@ -58,6 +61,7 @@ fn of(replicas: u32) -> Plan {
         hand_over: 0,
         disk_full: 0,
         full_moments: 1,
+        moved: 0,
     };
     Plan { replicas, spares: 0, faulty: 3000, calm: 2000, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults }
 }
@@ -91,6 +95,7 @@ pub fn storm() -> Plan {
         hand_over: 0,
         disk_full: 0,
         full_moments: 1,
+        moved: 0,
     };
     storm
 }
@@ -114,6 +119,7 @@ pub fn retaining() -> Plan {
         hand_over: 0,
         disk_full: 0,
         full_moments: 1,
+        moved: 0,
     };
     Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults }
 }
@@ -136,6 +142,7 @@ pub fn losing() -> Plan {
         hand_over: 0,
         disk_full: 0,
         full_moments: 1,
+        moved: 0,
     };
     Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults }
 }
@@ -160,6 +167,7 @@ pub fn databases() -> Plan {
         hand_over: 0,
         disk_full: 0,
         full_moments: 1,
+        moved: 0,
     };
     Plan { replicas: 3, spares: 0, faulty: 2000, calm: 2000, append: 200, tick_moments: 5, retain_bytes: 4096, faults }
 }
@@ -202,6 +210,7 @@ pub fn filling() -> Plan {
         hand_over: 0,
         disk_full: 3,
         full_moments: 500,
+        moved: 0,
     };
     Plan { replicas: 5, spares: 0, faulty: 2000, calm: 2500, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults }
 }
@@ -226,5 +235,16 @@ pub fn seeding() -> Plan {
     let mut plan = losing();
     plan.faults.seed = 500;
     plan.faults.hand_over = 3;
+    plan
+}
+
+/// The faults of `three`, crashes twice as often, each replica crashed
+/// made again at a new address, its old one dropping every packet (RULES.md
+/// D1621). The others' links to it are lost until each is found dead and
+/// made again, as the server's transport does it.
+pub fn moving() -> Plan {
+    let mut plan = of(3);
+    plan.faults.crash = 8;
+    plan.faults.moved = 1000;
     plan
 }

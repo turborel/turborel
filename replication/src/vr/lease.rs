@@ -53,14 +53,16 @@ impl Vr {
         if self.quorum() <= 1 {
             return u64::MAX;
         }
+        self.quorum_beat().map_or(0, |confirmed| confirmed.saturating_add(self.options.lease_ticks))
+    }
+
+    /// The latest beat a quorum of the view echoed, its own now counted, if
+    /// any (RULES.md D1417, D1620).
+    pub(super) fn quorum_beat(&self) -> Option<u64> {
         let mut beats: Vec<u64> = self.others().into_iter().filter_map(|backup| self.lead.beats.get(&backup).copied()).collect();
         beats.push(self.timers.now);
         beats.sort_unstable_by(|a, b| b.cmp(a));
-        let confirmed = beats.get(self.quorum().saturating_sub(1)).copied().unwrap_or(0);
-        if confirmed == 0 {
-            return 0;
-        }
-        confirmed.saturating_add(self.options.lease_ticks)
+        beats.get(self.quorum().saturating_sub(1)).copied().filter(|&beat| beat != 0)
     }
 
     /// Tells the driver how many ticks from now its reads are confirmed,

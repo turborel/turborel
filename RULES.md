@@ -1035,6 +1035,9 @@ as the core of its verification approach (§8).
 | D1614 | The release's workflows name each action by commit, give each job only the rights it uses, and hold the credentials in the jobs that sign alone |
 | D1615 | A timeline taken is refused each round, told once, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS |
 | D1619 | The work a program does on a database it opened for a server begins once the server serves it |
+| D1620 | A replica asks the other members before it starts a view change, and starts one only once a quorum is willing |
+| D1621 | A link between members carries heartbeats both ways, is dropped after a few silent ticks, and is made again at the address its member's name gives then |
+| D1622 | TCP keepalive watches each link between members, its first probe after a view timeout of quiet |
 
 ### The project
 
@@ -33515,6 +33518,89 @@ not ready because its own server waited behind the commit, and this
 decision closes it. A change that waits for the turn ends as the one
 holding it does, at the commit, the replica's loss of its view, or the
 node's stop.
+
+#### D1620. A replica asks the other members before it starts a view change, and starts one only once a quorum is willing
+
+[VRR §4.2] has a replica that times out start a view change at once,
+and its STARTVIEWCHANGE moves every replica that takes it. D1417 kept a
+backup that still hears its primary from following another's, but the
+primary itself followed any later view. So one member that heard no
+primary deposed a primary the rest still followed. A member cut off on
+its incoming links alone, one restarted whose links were not yet made,
+and one too slow to read its frames in time each did so, and the group
+changed views again and again while that member stayed behind. Under a
+tight limit of processor time a member's ticks run late, its timer runs
+out though its primary is alive, and the churn of views grew with the
+time the group ran. It is the finding of one view change a second that
+D1423 and D1417 answered for backups, met again through the primary,
+which those decisions left obeying.
+
+So a replica whose timer runs out asks every other member, by an
+ASKCHANGE naming the view it would start, and asks again at each
+heartbeat its timer stays out (`vr/asking.rs`). A member is willing if
+the view asked for is later than its own and it does not hold to its
+own. A backup holds while it heard its primary within a view timeout,
+as D1417 has it. A primary holds for a view timeout after it entered
+its view, and while a quorum, itself counted, echoed a beat it sent
+within one. One in a view change holds nothing. Its CHANGEANSWER says
+whether it is willing, its view, and whether it is normal there. The
+asker starts the view change once a quorum, itself counted, is
+willing, its timer still out. An ASKCHANGE for the view it asks for
+counts its sender as willing, so members that lost their primary
+together need no more round trips than before. Neither message changes
+any replica's view or status, so the view change after them is VR's,
+and its safety is unchanged.
+
+An answer not willing from a member normal in a later view, or in the
+view the asker is changing to, tells the asker the view the group is
+in. It moves to that view and fetches the log from its primary
+(`later_view`, [VRR §5.2]), as one that takes a frame of a later view
+does. A member restarted while the group moved on so joins the
+group's view by the first answer it hears, even if the group's primary
+cannot reach it yet. A group of one asks no one, and its quorum is
+itself. The two messages are new tags of the version 1 frame (D57).
+
+#### D1621. A link between members carries heartbeats both ways, is dropped after a few silent ticks, and is made again at the address its member's name gives then
+
+A member's link to another was a connection it made and only wrote. A
+write succeeds into a connection whose other end went away without a
+close, as one does when its member is restarted at a new address and
+the old address drops every packet. So such a link was never found
+dead and never made again, and the member restarted heard none of the
+others, though they heard it. The TLS handshake of an attempt had no
+bound either, and the member taking a link waited for its frames
+forever.
+
+So each link now carries heartbeats both ways, each an empty frame
+(`server/src/replication/net/alive.rs`). The member that made the link
+sends one at each tick it sends nothing else and reads what comes back,
+and the member that took it sends one back at each tick. Each end drops
+the link once it heard nothing for `SILENT_TICKS` ticks, timed from
+the last byte read, and the member that made it makes it again a tick
+later. Each attempt resolves the member's host name afresh, keeps no
+address resolved before, and has its time to connect for the TCP
+connection and the TLS handshake together. The bytes that arrived are
+read before the silence is judged, so a member slow to run drops no
+link for its own slowness. `SILENT_TICKS` is 4, so that the silence,
+the tick's wait, an attempt's time and a primary's heartbeat come to
+the view timeout of 10 ticks at most. A link found dead is so made
+again, and its member heard, before a backup gives its primary up. The
+simulator's network loses the links to a member restarted at a new
+address until each is made again by the same timing (`Faults::moved`).
+An empty frame was never sent before, as every frame of VR holds its
+tag, so the frame format stays version 1.
+
+#### D1622. TCP keepalive watches each link between members, its first probe after a view timeout of quiet
+
+The heartbeats of D1621 stop if the program stops but its system
+keeps the connection, and a member's own reads may stall. So both ends
+of each link turn TCP keepalive on, its first probe after a view
+timeout of ticks of quiet, rounded up to whole seconds, a probe a
+second, and the link dropped at the first unanswered
+(`alive::keep_alive`). One probe is enough, as the link was quiet for a
+view timeout first. A system that cannot set the times keeps its own,
+and one that cannot turn keepalive on leaves the link to the
+heartbeats, so no platform refuses a link for it.
 
 ## 2. Project layout
 

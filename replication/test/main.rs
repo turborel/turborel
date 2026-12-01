@@ -18,6 +18,7 @@
 
 mod common;
 
+mod asking;
 mod contract;
 mod databases;
 mod disk_full;

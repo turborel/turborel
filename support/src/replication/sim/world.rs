@@ -15,11 +15,11 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use turborel_replication::Transport;
 use turborel_replication::driver::{Inbox, Ticker};
-use turborel_replication::{Configuration, Recovered, ReplicaId};
+use turborel_replication::{Configuration, ReplicaId};
 
 use super::super::Journal;
 use super::epochs::Epochs;
-use super::parts::{Disk, SimTicks};
+use super::parts::{Disk, SimTicks, Started};
 use super::{Checker, Link, Network, PER_MILLE, Plan, Report, Rng, Violation, Weather};
 
 /// A replica's membership of the group, as it told it.
@@ -44,6 +44,8 @@ pub struct Node {
     up: bool,
     /// While down, the moment it is made again.
     up_at: u64,
+    /// While down, the moment it went down.
+    down_at: u64,
     /// Whether it started over a journal holding no state, lost in a crash
     /// or a new member's, and has not yet entered a view since. Meanwhile
     /// no other loses its journal and no reconfiguration is asked. A group
@@ -60,25 +62,6 @@ pub struct Node {
     /// Its node's setting of the members. It is the last configuration it
     /// entered naming it, or for a spare the members as it joined.
     setting: Vec<ReplicaId>,
-}
-
-/// A replica made again, with what its journal holds and the parts its
-/// driver is made of.
-pub struct Started {
-    /// Whether it is a new group's replica, made as the run begins. The
-    /// others are made from their journals, recovering if those hold
-    /// nothing, as a node started without `--owner`.
-    pub new_group: bool,
-    /// What its journal holds.
-    pub recovered: Recovered,
-    /// Its disk, with its journal on it.
-    pub disk: Arc<Mutex<Disk>>,
-    /// Its end of the network.
-    pub link: Arc<Link>,
-    /// Where its frames arrive.
-    pub inbox: Arc<Inbox>,
-    /// Its ticks due.
-    pub ticks: Arc<SimTicks>,
 }
 
 /// What a moment did that the drivers' side carries out. It names the
@@ -149,6 +132,7 @@ impl World {
                     ticks: Arc::default(),
                     up: false,
                     up_at: if joined { 0 } else { u64::MAX },
+                    down_at: 0,
                     journal_lost: false,
                     phase: rng.below(plan.tick_moments),
                     membership: if joined { Membership::Joined } else { Membership::Spare },
@@ -525,7 +509,7 @@ impl World {
         node.link.take();
         node.ticks.take();
         node.up = false;
-        node.up_at = if calm { self.now + 1 } else { self.now + down };
+        (node.down_at, node.up_at) = (self.now, if calm { self.now + 1 } else { self.now + down });
         self.report.crashes += 1;
         let id = node.id;
         self.note(id, &super::seeding::told(seed.as_deref(), lose));
@@ -536,9 +520,15 @@ impl World {
 
     /// Makes replica `index` again. It gives what its journal holds and the
     /// parts its driver is made of. Its link links its node's setting of
-    /// the members.
+    /// the members. At the chance `Faults::moved` it is made again at a new
+    /// address, and the others' links to it are lost a while
+    /// (`Network::moved`).
     pub fn start(&mut self, index: usize) -> Started {
         let setting = self.setting(index);
+        if self.rng.chance(self.plan.faults.moved) {
+            let others: Vec<ReplicaId> = self.nodes.iter().map(|n| n.id).filter(|&id| id != self.nodes[index].id).collect();
+            self.network.moved(self.nodes[index].id, &others, (self.nodes[index].down_at, self.now), self.plan.tick_moments);
+        }
         let node = &mut self.nodes[index];
         node.up = true;
         let _ = node.link.reconfigure(&super::super::group::configuration(&setting));
