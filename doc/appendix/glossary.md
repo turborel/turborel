@@ -19,6 +19,8 @@
 | column | A value of each row of a table, of a name and a data type. |
 | column store *(extension)* | The built-in storage engine `columnstore`. It takes rows as the row store does, then freezes them into groups kept column by column. [Table Options](g-table-options.md), and [Tables and Indexes](../internals/06-tables.md) for how. |
 | command-line client | `turborel`, the program that runs SQL typed or read from files against a server. [The turborel Command](../client/01-turborel.md). |
+| compound statement | A block of statements, BEGIN ... END, with variables, conditions, cursors and handlers of its own, known within it alone. [BEGIN](../sql/statements/begin.md). |
+| condition | What a statement raises as it completes otherwise than well, by its SQLSTATE a warning, no data or an exception. A program may declare one by name and raise it by SIGNAL. [Conditions and handlers](../sql/26-routines.md#conditions-and-handlers). |
 | connection setting | A setting of one connection of the client library, as its host, its user or its TLS, and not a setting of the database. [Connection Settings, Pipelines and Pools](../client/04-library-connections.md). |
 | constraint | A rule the rows of tables must keep, as NOT NULL, UNIQUE, PRIMARY KEY, a foreign key, a CHECK, a domain's or an assertion. |
 | correlation name | A name a FROM clause gives a table, as S in `STAFF S`. |
@@ -32,7 +34,9 @@
 | event log | The file of events a server writes, a line of JSON each, apart from the log. [Diagnostics](../operator/08-diagnostics.md#the-event-log). |
 | extension | What Turborel has that the standards do not, marked *(extension)* in this manual. |
 | foreign key | A constraint that a row's values match those of a row of another table, or its own. |
+| function | A routine that gives a value, invoked by its name in an expression, or a method of a type, or a polymorphic table function. [CREATE FUNCTION](../sql/statements/create-function.md). |
 | hand-over *(extension)* | The move of a group's primacy to a member the operator names, by one view change, once the member holds every change committed. [Moving the primary](../operator/09-replication.md#moving-the-primary). |
+| handler | What a compound statement runs in place of failing when a statement within it raises a condition it is for, of type CONTINUE, EXIT or UNDO. [DECLARE HANDLER](../sql/statements/declare-handler.md). |
 | hint *(extension)* | A request to the planner written in a statement, as the comment `/*+ ... */`, HINT ( ... ) of a vector search, or OPTIONS ( ... ) of GRAPH_TABLE. A hint never changes the rows a statement gives. |
 | index *(extension)* | A structure that finds rows from column values, of an index method. The built-in methods use B-link trees and hash tables for comparisons, R-trees for coordinates and geometries, and indexes of their own for full text, JSON, vectors and graphs. A plug-in may also find rows for a function used in a WHERE filter. |
 | index method *(extension)* | The kind of an index, named by CREATE INDEX ... USING and written in prose as its name, as `btree`, `hash`, `rtree`, `fulltext`, `json`, `hnsw` or `diskann`. A plug-in may register more. [CREATE INDEX](../sql/statements/create-index.md), and [Tables and Indexes](../internals/06-tables.md) for how. |
@@ -51,9 +55,12 @@
 | password file *(extension)* | A file whose whole content, but for one line end at its close, is a password `turboreld` reads by `--password-file`. On Unix it is refused if others may read it. [Passwords from a file](../operator/05-users.md#passwords-from-a-file). |
 | plug-in *(extension)* | Code of another party that the database runs as a process of its own, installed from a package. It may be a storage engine, an index method, a data type, a function, and more. [Plug-ins](../client/07-plugins.md). |
 | plug-in protocol *(extension)* | Protocol 1, the one a database and a plug-in's process speak over pipes. [Plug-ins](../client/07-plugins.md). |
+| polymorphic table function | A function invoked in FROM that gives a table, of table or descriptor parameters, whose component procedures do its work. [CREATE FUNCTION](../sql/statements/create-function.md#polymorphic-table-functions). |
 | primary *(extension)* | The replica of a group that commits transactions and serves the others its log. [Replication](../operator/09-replication.md). |
 | privilege | The right to do an action on an object, as SELECT, INSERT, UPDATE, DELETE, REFERENCES, USAGE, TRIGGER, EXECUTE, UNDER or DEBUG. [GRANT](../sql/statements/grant.md). |
+| procedure | A routine run by CALL, whose OUT and INOUT parameters give values back. [CREATE PROCEDURE](../sql/statements/create-procedure.md). |
 | replica *(extension)* | A member of a group of nodes that keep one database. The primary commits transactions, and the backup replicas follow its log. [Replication](../operator/09-replication.md), and [Replication](../internals/12-replication.md) of Volume VI for how. |
+| routine | SQL kept in a schema under a name, a procedure or a function, invoked by that name and run with the privileges of its schema's owner. [SQL-Invoked Routines and Persistent Stored Modules](../sql/26-routines.md). |
 | row store *(extension)* | The built-in storage engine `rowstore`, the default, which keeps each row whole. [Tables and Indexes](../internals/06-tables.md). |
 | schema | A named set of tables, views, domains, assertions, routines, types and other objects, of one owner. [CREATE SCHEMA](../sql/statements/create-schema.md). |
 | seed *(extension)* | A new member's database made from a backup and the archive of a group's log before it joins, so it takes no copy of the primary's files. [Seeding a new member](../operator/09-replication.md#seeding-a-new-member). |
@@ -61,10 +68,16 @@
 | session | A connection's, or a program's, run of statements, of an authorization identifier, a default schema, a time zone and settings of its own. |
 | setting *(extension)* | A named value that changes how the database or a session works. [Settings](c-settings.md). |
 | signs in | Of a user, proves its name to a server and begins a session. |
+| specific name | The name that tells a routine apart from the others of its name in its schema. [Specific names and overloads](../sql/26-routines.md#specific-names-and-overloads). |
+| SQL variable | A variable a compound statement declares, of a data type, known within the statement alone. [BEGIN](../sql/statements/begin.md). |
+| SQL-data access | What a routine says its body does with tables, CONTAINS SQL, READS SQL DATA or MODIFIES SQL DATA, which its body is checked against. [SQL-data access](../sql/26-routines.md#sql-data-access). |
+| SQL-server module | An object of a schema that holds routines and temporary tables of their own, dropped whole. [CREATE MODULE](../sql/statements/create-module.md). |
 | SQLSTATE | The five characters of a statement's outcome. [SQLSTATE and SQLCODE](a-sqlstate.md). |
 | storage engine *(extension)* | What keeps a table's rows. It is the row store, `rowstore`, by default, the column store, `columnstore`, named by CREATE TABLE ... USING, or one a plug-in registers. On the same page it is called the engine. [Table Options](g-table-options.md), and [Tables and Indexes](../internals/06-tables.md) for how. |
 | temporary table | A table of which each session has rows of its own, gone as the session ends. It is global, created local or declared local. |
 | transaction | Statements whose changes are made together, or not at all. A transaction is begun by the first statement that needs one, and ended by COMMIT or ROLLBACK. |
+| transition variable | A row trigger's name for its row, as it was, the old, or as it is to be, the new. [CREATE TRIGGER](../sql/statements/create-trigger.md). |
+| trigger | An action a schema runs each time a statement inserts into, deletes from or updates its table. [CREATE TRIGGER](../sql/statements/create-trigger.md). |
 | unknown | The truth of a comparison with a null, neither true nor false. |
 | user *(extension)* | A name a server's client may prove it is, by a password the database keeps a verifier of, or by a certificate. [CREATE USER](../sql/statements/create-user.md). |
 | view | A table whose rows are those of its query, found each time it is read. [CREATE VIEW](../sql/statements/create-view.md). |

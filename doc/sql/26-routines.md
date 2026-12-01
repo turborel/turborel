@@ -25,6 +25,13 @@ CREATE TABLE EVENTS (STEP INTEGER, NOTE VARCHAR(60));
 COMMIT;
 ```
 
+```
+OK
+OK
+OK
+OK
+```
+
 ## Kinds of routine
 
 A routine is a procedure or a function. A function is a regular
@@ -64,6 +71,28 @@ CALL MOVE_TO(3, 'OPS');
 CREATE FUNCTION NATIVE (N INTEGER) RETURNS INTEGER LANGUAGE C CONTAINS SQL RETURN N;
 ```
 
+```
+OK
+OK
+OK
+OK
+OK
+OK
+OK
+ NAME                 | DEPT |     MONTHLY
+----------------------+------+-------------
+ Ada                  | ENG  |      600.00
+ Grace                | ENG  |      675.00
+ Edsger               | ENG  |      450.00
+(3 rows)
+            K |       TWICE
+--------------+-------------
+            1 |        5.00
+(1 row)
+OK
+turborel: SQLCODE -900 (SQLSTATE 0A000): LANGUAGE C makes an external routine, which turborel does not support [ISO/IEC 9075-2:2023 §11.60 SR9i] (at character 51)
+```
+
 ## The routine descriptor
 
 Each routine is kept as a descriptor in its schema. It holds the
@@ -77,17 +106,42 @@ authorization, the user whose privileges it runs with.
 
 [INFORMATION_SCHEMA.ROUTINES](07-information-schema.md) shows the
 descriptors, and PARAMETERS their parameters. ROUTINE_DEFINITION, the
-body, is shown to the owner of the routine's schema alone.
+body, is shown to the owner of the routine's schema alone. A structured
+type brings routines of its own, an observer and a mutator of each
+attribute and a constructor function, beside the methods its definition
+declares. SECURITY_TYPE is DEFINER of each, as the next sections tell.
 
 ```sql
-SELECT CAST(SPECIFIC_NAME AS VARCHAR(18)) AS SPECIFIC, CAST(ROUTINE_TYPE AS VARCHAR(9)) AS TYPE,
+SELECT CAST(SPECIFIC_NAME AS VARCHAR(20)) AS SPECIFIC, CAST(ROUTINE_TYPE AS VARCHAR(18)) AS TYPE,
        CAST(IS_DETERMINISTIC AS VARCHAR(3)) AS DET, CAST(SQL_DATA_ACCESS AS VARCHAR(17)) AS ACCESS,
        CAST(SECURITY_TYPE AS VARCHAR(7)) AS SECURITY
   FROM INFORMATION_SCHEMA.ROUTINES WHERE ROUTINE_SCHEMA = 'ANN' ORDER BY ROUTINE_NAME;
-SELECT CAST(SPECIFIC_NAME AS VARCHAR(18)) AS SPECIFIC, ORDINAL_POSITION AS N,
+SELECT CAST(SPECIFIC_NAME AS VARCHAR(20)) AS SPECIFIC, ORDINAL_POSITION AS N,
        CAST(PARAMETER_MODE AS VARCHAR(5)) AS MODE, CAST(PARAMETER_NAME AS VARCHAR(8)) AS NAME,
-       CAST(DATA_TYPE AS VARCHAR(10)) AS TYPE
+       CAST(DATA_TYPE AS VARCHAR(12)) AS TYPE
   FROM INFORMATION_SCHEMA.PARAMETERS WHERE SPECIFIC_SCHEMA = 'ANN' ORDER BY SPECIFIC_NAME, ORDINAL_POSITION;
+```
+
+```
+ SPECIFIC           | TYPE      | DET | ACCESS            | SECURITY
+--------------------+-----------+-----+-------------------+----------
+ BAG_AMOUNT_OBSERVE | INSTANCE  | YES | CONTAINS SQL      | DEFINER
+ BAG_AMOUNT_MUTATOR | INSTANCE  | YES | CONTAINS SQL      | DEFINER
+ BAG_CONSTRUCTOR    | FUNCTION  | NO  | CONTAINS SQL      | DEFINER
+ BAG_DOUBLED_3      | INSTANCE  | NO  | CONTAINS SQL      | DEFINER
+ MONTHLY_1          | FUNCTION  | YES | CONTAINS SQL      | DEFINER
+ MOVE_TO_2          | PROCEDURE | NO  | MODIFIES SQL DATA | DEFINER
+(6 rows, with a warning: SQLSTATE 01004)
+ SPECIFIC           |            N | MODE  | NAME     | TYPE
+--------------------+--------------+-------+----------+------------
+ BAG_AMOUNT_MUTATOR |            1 | IN    | SELF     | USER-DEFIN
+ BAG_AMOUNT_MUTATOR |            2 | IN    | ATTR     | DECIMAL
+ BAG_AMOUNT_OBSERVE |            1 | IN    | SELF     | USER-DEFIN
+ BAG_DOUBLED_3      |            1 | IN    | SELF     | USER-DEFIN
+ MONTHLY_1          |            1 | IN    | YEARLY   | DECIMAL
+ MOVE_TO_2          |            1 | IN    | WHO      | INTEGER
+ MOVE_TO_2          |            2 | IN    | TO_DEPT  | CHARACTER
+(7 rows, with a warning: SQLSTATE 01004)
 ```
 
 ## Specific names and overloads
@@ -129,6 +183,10 @@ the name, of the first schema of the path that has one, of as many
 parameters as there are arguments, or of more whose defaults fill the
 rest, the one of fewest parameters if several take them.
 
+So `KIND_OF(2.5)` below, of an exact argument, invokes the function of
+INTEGER, though a function of DOUBLE PRECISION is there, and `KIND_OF('a')`
+invokes none once the function of VARCHAR is dropped.
+
 The subject routine of an invocation in a view, a constraint, a
 trigger, a generated column or another routine's body is chosen as that
 definition is made, and kept. An overload created later never changes
@@ -147,6 +205,27 @@ SELECT S, SCALED(1) AS NOW FROM SCALES;
 DROP FUNCTION KIND_OF RESTRICT;
 DROP SPECIFIC FUNCTION KIND_OF_TEXT RESTRICT;
 VALUES (KIND_OF('a'));
+```
+
+```
+OK
+OK
+OK
+              |              |              |
+--------------+--------------+--------------+--------------
+ exact        | exact        | approximate  | text
+(1 row)
+turborel: SQLCODE -103 (SQLSTATE 42000): function ANN.KIND_OF (BIGINT) is not told apart from function ANN.KIND_OF_5 (INTEGER), as an invocation of arguments of its types would invoke either [ISO/IEC 9075-2:2023 §11.60 SR20b] (at character 16)
+OK
+OK
+OK
+ S            | NOW
+--------------+--------------
+ approximate  | exact
+(1 row)
+turborel: SQLCODE -103 (SQLSTATE 42000): ANN.KIND_OF designates not exactly one routine [ISO/IEC 9075-2:2023 §10.6 SR3c] (at character 14)
+OK
+turborel: SQLCODE -103 (SQLSTATE 42000): no function KIND_OF of 1 parameters takes arguments of (CHARACTER(1)) [ISO/IEC 9075-2:2023 §9.18 SR10d] (at character 8)
 ```
 
 ## Parameters and arguments
@@ -194,11 +273,31 @@ BEGIN
 END;
 CALL RAISE_ADA(DEFAULT, ?, ?);
 CALL RAISE_ADA(NOW_PAID => ?, YEARLY => ?, BY_MONTH => 50);
-CALL RAISE_ADA(50, 0, ?);
+CALL RAISE_ADA(50, 0, 0);
 CALL MOVE_TO(3, 'RESEARCH');
 CREATE FUNCTION HALVED (N DECIMAL(9,2)) RETURNS DECIMAL(9,2) CONTAINS SQL RETURNS NULL ON NULL INPUT
   RETURN N / 2;
 VALUES (HALVED(5), HALVED(CAST(NULL AS DECIMAL(9,2))));
+```
+
+```
+OK
+OK
+      YEARLY |    NOW_PAID
+-------------+-------------
+     1200.00 |     7300.00
+(1 row)
+      YEARLY |    NOW_PAID
+-------------+-------------
+      600.00 |     7350.00
+(1 row)
+turborel: SQLCODE -103 (SQLSTATE 42000): a <dynamic parameter specification> is in a prepared statement only [ISO/IEC 9075:1992 §6.2 SR2] (at character 22)
+turborel: SQLCODE -301 (SQLSTATE 22001): a value of 8 characters, not spaces beyond 3, does not fit CHARACTER(3) [ISO/IEC 9075-2:2023 §9.18 GR4c i; ISO/IEC 9075:1992 §9.2 GR3b ii]
+OK
+             |
+-------------+-------------
+        2.50 |        NULL
+(1 row)
 ```
 
 ## SQL-data access
@@ -243,6 +342,22 @@ DELETE FROM EVENTS;
 COMMIT;
 ```
 
+```
+turborel: SQLCODE -103 (SQLSTATE 42000): the body of ANN.HEADS possibly reads SQL-data, and it is CONTAINS SQL (IA076) [ISO/IEC 9075-2:2023 §11.60 SR23d]
+OK
+turborel: SQLCODE -103 (SQLSTATE 42000): the body of ANN.SNEAK possibly modifies SQL-data, and it is READS SQL DATA (IA075) [ISO/IEC 9075-2:2023 §11.60 SR23c]
+turborel: SQLCODE -103 (SQLSTATE 42000): an SQL routine is not NO SQL [ISO/IEC 9075-2:2023 §11.60 SR9m ii] (at character 49)
+OK
+OK
+         STEP | NOTE
+--------------+--------------------------------------------------------------
+            3 | pay was 5400.00
+(1 row)
+turborel: SQLCODE -103 (SQLSTATE 42000): function ANN.LOGGED possibly modifies SQL-data, so it is not invoked here [ISO/IEC 9075-2:2023 §7.17 SR25, §11.49 SR11] (at character 7)
+OK
+OK
+```
+
 ## DETERMINISTIC
 
 A routine of DETERMINISTIC gives the same result of the same arguments
@@ -258,6 +373,17 @@ CREATE TABLE PAID (ID INTEGER, YEARLY DECIMAL(9,2),
                    BY_MONTH DECIMAL(9,2) GENERATED ALWAYS AS (MONTHLY(YEARLY)));
 INSERT INTO PAID (ID, YEARLY) VALUES (1, 86400);
 SELECT ID, BY_MONTH FROM PAID;
+```
+
+```
+OK
+turborel: SQLCODE -103 (SQLSTATE 42000): CHECK ANN.CHECKED_CHECK1: a CHECK condition shall not contain a potential source of non-determinism: an invocation of function ANN.PLAIN, which is not deterministic [ISO/IEC 9075-2:2023 §9.16 SR1am, §11.9 CR2] (at character 13)
+OK
+OK
+           ID |    BY_MONTH
+--------------+-------------
+            1 |     7200.00
+(1 row)
 ```
 
 ## Whose privileges a routine runs with
@@ -284,10 +410,29 @@ VALUES (WHO_RUNS());
 COMMIT;
 ```
 
+```
+OK
+turborel: SQLCODE -900 (SQLSTATE 0A000): a <rights clause> needs Feature T324, “Explicit security for SQL routines”, which turborel does not support [ISO/IEC 9075-2:2023 §11.60 CR24] (at character 41)
+OK
+
+------------------------------------------
+ ANN for ANN
+(1 row)
+OK
+```
+
 ```sql
 -- BOB
 VALUES (ANN.WHO_RUNS());
 COMMIT;
+```
+
+```
+
+------------------------------------------
+ ANN for BOB
+(1 row)
+OK
 ```
 
 ## Dynamic result sets and RETURNS TABLE
@@ -338,6 +483,21 @@ CREATE FUNCTION NUMBERED (T TABLE PASS THROUGH WITH ROW SEMANTICS) RETURNS TABLE
 SELECT P.N, X.NAME FROM TABLE (NUMBERED (TABLE (ITEMS) AS X)) AS P ORDER BY P.N;
 ```
 
+```
+turborel: SQLCODE -900 (SQLSTATE 0A000): DYNAMIC RESULT SETS above 0 needs Feature T471, “Result sets return value”, which turborel does not support [ISO/IEC 9075-2:2023 §11.60 CR1] (at character 42)
+turborel: SQLCODE -900 (SQLSTATE 0A000): a monomorphic table function needs Feature T326, “Table functions”, which turborel does not support [ISO/IEC 9075-2:2023 §11.60 SR4b, CR25] (at character 70)
+OK
+OK
+OK
+OK
+            N | NAME
+--------------+------------
+            1 | pen
+            2 | ink
+            3 | pad
+(3 rows)
+```
+
 ## SQL-server modules
 
 An SQL-server module, defined by [CREATE MODULE](statements/create-module.md),
@@ -368,10 +528,24 @@ CALL NOTE_SEEN(3);
 VALUES (SEEN_COUNT());
 SELECT COUNT(*) FROM MODULE.SEEN;
 DROP FUNCTION SEEN_COUNT RESTRICT;
-SELECT CAST(ROUTINE_NAME AS VARCHAR(12)) AS ROUTINE, CAST(MODULE_NAME AS VARCHAR(10)) AS MODULE,
+SELECT CAST(ROUTINE_NAME AS VARCHAR(12)) AS ROUTINE, CAST(MODULE_NAME AS VARCHAR(10)) AS IN_MODULE,
        CAST(SCHEMA_LEVEL_ROUTINE AS VARCHAR(3)) AS SCHEMA_LEVEL
   FROM INFORMATION_SCHEMA.ROUTINES WHERE MODULE_NAME IS NOT NULL ORDER BY ROUTINE_NAME;
 COMMIT;
+```
+
+```
+OK
+OK
+OK
+
+--------------
+            2
+(1 row)
+turborel: SQLCODE -103 (SQLSTATE 42000): table MODULE.SEEN is not defined [X3.135-1986 §5.4 SR5] (at character 21)
+turborel: SQLCODE -103 (SQLSTATE 42000): routine ANN.SEEN_COUNT is of module ANN.STAFF_LIB, not a schema-level routine: it goes with DROP MODULE [ISO/IEC 9075-2:2023 §11.62 SR2] (at character 14)
+turborel: SQLCODE -102 (SQLSTATE 42000): expected an <identifier>, found MODULE (at character 89)
+OK
 ```
 
 ## The compound statement
@@ -436,6 +610,27 @@ SELECT STEP, NOTE FROM EVENTS;
 BEGIN DECLARE CONTINUE HANDLER FOR SQLEXCEPTION BEGIN END; DECLARE N INTEGER; END;
 DELETE FROM EVENTS;
 COMMIT;
+```
+
+```
+OK
+         STEP | NOTE
+--------------+--------------------------------------------------------------
+            1 | the first N
+            3 | the column hides DEPT
+           10 | the outer N, the inner gone
+          110 | inner N and the outer by its label
+(4 rows)
+OK
+turborel: SQLCODE -301 (SQLSTATE 22012): a divisor shall not be 0 [X3.135-1986 §5.9 GR5]
+turborel: SQLCODE -301 (SQLSTATE 22012): a divisor shall not be 0 [X3.135-1986 §5.9 GR5]
+         STEP | NOTE
+--------------+--------------------------------------------------------------
+            1 | kept
+(1 row)
+turborel: SQLCODE -102 (SQLSTATE 42000): a compound statement declares its variables and conditions, then its cursors, then its handlers, before its statements, found DECLARE [ISO/IEC 9075-4:2006 draft §14.1] (at character 59)
+OK
+OK
 ```
 
 ## Control statements
@@ -507,6 +702,16 @@ END;
 VALUES (COLLATZ_STEPS(6), COLLATZ_STEPS(27), ODD_SUM(9), DIGITS_OF(0), DIGITS_OF(-4096));
 ```
 
+```
+OK
+OK
+OK
+              |              |              |              |
+--------------+--------------+--------------+--------------+--------------
+            8 |          111 |           25 |            1 |            4
+(1 row)
+```
+
 ## Conditions and handlers
 
 A condition is what a statement raises as it completes otherwise than
@@ -561,7 +766,7 @@ statement's cancellation among them.
 
 ```sql
 BEGIN
-  DECLARE BIG INTEGER DEFAULT 99999;
+  DECLARE BIG INTEGER DEFAULT 100000;
   DECLARE CONTINUE HANDLER FOR SQLSTATE '22012'
     INSERT INTO EVENTS VALUES (1, 'outer, of 22012');
   INNER_BLOCK: BEGIN
@@ -604,6 +809,38 @@ DELETE FROM EVENTS;
 COMMIT;
 ```
 
+```
+OK
+         STEP | NOTE
+--------------+--------------------------------------------------------------
+            1 | outer, of 22012
+            2 | inner, of any exception
+        99999 | never
+(3 rows)
+OK
+OK
+         STEP | NOTE
+--------------+--------------------------------------------------------------
+            1 | before
+            4 | left the block
+(2 rows)
+OK
+OK
+         STEP | NOTE
+--------------+--------------------------------------------------------------
+            5 | undone before me
+(1 row)
+OK
+OK, with a warning: SQLSTATE 01H01
+turborel: SQLCODE -401 (SQLSTATE 45000): condition MINE signalled [ISO/IEC 9075-4:2006 draft §17.2] (at character 30)
+         STEP | NOTE
+--------------+--------------------------------------------------------------
+            6 | after the warning
+(1 row)
+OK
+OK
+```
+
 ### The diagnostics area
 
 Each statement of a program empties the diagnostics area and leaves its
@@ -644,6 +881,19 @@ SELECT STEP, NOTE FROM EVENTS;
 RESIGNAL;
 DELETE FROM EVENTS;
 COMMIT;
+```
+
+```
+OK
+turborel: SQLCODE -301 (SQLSTATE 22001): a department is three letters
+OK
+         STEP | NOTE
+--------------+--------------------------------------------------------------
+            1 | 22001 a department is three letters
+(1 row)
+turborel: SQLCODE -301 (SQLSTATE 0K000): RESIGNAL where no handler is executing [ISO/IEC 9075-4:2006 draft §17.3 GR1] (at character 0)
+OK
+OK
 ```
 
 ## Cursors in routines
@@ -699,6 +949,20 @@ VALUES (TOTAL_OF('ENG'), TOTAL_OF('OPS'));
 COMMIT;
 ```
 
+```
+OK
+       RAISED
+--------------
+            1
+(1 row)
+OK
+               |
+---------------+---------------
+      15450.00 |       6000.00
+(1 row)
+OK
+```
+
 ## Triggers
 
 A trigger is a routine's neighbour. Its action is a statement run each
@@ -740,6 +1004,21 @@ DELETE FROM EVENTS;
 COMMIT;
 ```
 
+```
+OK
+OK
+OK
+         STEP | NOTE
+--------------+--------------------------------------------------------------
+            1 | paid 11025.00
+(1 row)
+turborel: SQLCODE -103 (SQLSTATE 42000): a trigger's compound statement is ATOMIC [ISO/IEC 9075-4:2006 draft §9.19 SR1] (at character 43)
+OK
+OK
+OK
+OK
+```
+
 ## Privileges
 
 EXECUTE on a routine lets its holder invoke it, by a function's name, a
@@ -764,12 +1043,28 @@ GRANT EXECUTE ON FUNCTION PAYROLL TO BOB;
 COMMIT;
 ```
 
+```
+OK
+OK
+OK
+```
+
 ```sql
 -- BOB
 VALUES (ANN.PAYROLL('ENG'));
 SELECT SUM(PAY) FROM ANN.STAFF;
 VALUES (ANN.MONTHLY(1200));
 COMMIT;
+```
+
+```
+
+---------------
+      19125.00
+(1 row)
+turborel: SQLCODE -104 (SQLSTATE 42000): BOB has no SELECT privilege on ANN.STAFF [X3.135-1986 §5.25 SR1; X3.135-1986 §6.6 SR3] (at character 21)
+turborel: SQLCODE -104 (SQLSTATE 42000): BOB holds EXECUTE on no function ANN.MONTHLY of arguments of (NUMERIC(4,0)) [ISO/IEC 9075-2:2023 §9.18 SR6] (at character 8)
+OK
 ```
 
 ## The debugger *(extension)*
@@ -793,6 +1088,11 @@ GRANT DEBUG ON FUNCTION COLLATZ_STEPS TO BOB;
 COMMIT;
 ```
 
+```
+OK
+OK
+```
+
 ```sql
 -- BOB
 SELECT CAST(ROUTINE_NAME AS VARCHAR(14)) AS ROUTINE, ROUTINE_DEFINITION IS NULL AS HIDDEN,
@@ -800,6 +1100,15 @@ SELECT CAST(ROUTINE_NAME AS VARCHAR(14)) AS ROUTINE, ROUTINE_DEFINITION IS NULL 
   FROM INFORMATION_SCHEMA.ROUTINES WHERE ROUTINE_NAME = 'COLLATZ_STEPS';
 VALUES (ANN.COLLATZ_STEPS(6));
 COMMIT;
+```
+
+```
+ ROUTINE        | HIDDEN |          TEXT_LENGTH
+----------------+--------+----------------------
+ COLLATZ_STEPS  | TRUE   |                  326
+(1 row)
+turborel: SQLCODE -104 (SQLSTATE 42000): BOB holds EXECUTE on no function ANN.COLLATZ_STEPS of arguments of (NUMERIC(1,0)) [ISO/IEC 9075-2:2023 §9.18 SR6] (at character 8)
+OK
 ```
 
 ## How a routine runs
@@ -832,6 +1141,16 @@ VALUES (NO_RETURN(1));
 VALUES (NO_RETURN(0));
 ```
 
+```
+turborel: SQLCODE -103 (SQLSTATE 42000): no function named FACTORIAL is registered (at character 108)
+OK
+
+--------------
+            1
+(1 row)
+turborel: SQLCODE -301 (SQLSTATE 2F005): function ANN.NO_RETURN executed no <return statement> [ISO/IEC 9075-2:2023 §9.18 GR8b ix 1]
+```
+
 ## Limits
 
 Views and the bodies of routines nest at most 16 deep, counted
@@ -840,7 +1159,11 @@ Triggered actions and procedures run by CALL nest at most 16 deep as
 they run, counted together. A statement's text, a routine's body among
 them, is at most 64 levels deep as it is read.
 [Appendix D](../appendix/d-limits.md#nesting) gives these and the other
-limits, the 64 SQL descriptor areas a session holds among them.
+limits, the 64 SQL descriptor areas a session holds among them. A
+trigger whose action fires it again nests until its WHEN condition
+stops it, or until the limit does. Past the limit the statement that
+fired the trigger fails with SQLSTATE 09000, which a handler may take,
+and SQLCODE -900.
 
 ```sql
 CREATE TABLE CHAIN (N INTEGER);
@@ -848,9 +1171,39 @@ CREATE TRIGGER AGAIN AFTER INSERT ON CHAIN REFERENCING NEW AS X FOR EACH ROW
   WHEN (X.N < 5) INSERT INTO CHAIN VALUES (X.N + 1);
 INSERT INTO CHAIN VALUES (1);
 SELECT N FROM CHAIN ORDER BY N;
-INSERT INTO CHAIN VALUES (-100);
+BEGIN
+  DECLARE S CHAR(5);
+  DECLARE CONTINUE HANDLER FOR SQLEXCEPTION
+  BEGIN
+    GET STACKED DIAGNOSTICS CONDITION 1 S = RETURNED_SQLSTATE;
+    INSERT INTO EVENTS VALUES (16, 'past the limit, SQLSTATE ' || S);
+  END;
+  INSERT INTO CHAIN VALUES (-100);
+END;
 SELECT COUNT(*) FROM CHAIN;
+SELECT STEP, NOTE FROM EVENTS;
+DELETE FROM EVENTS;
 COMMIT;
+```
+
+```
+OK
+OK
+OK
+            N
+--------------
+            1
+            2
+            3
+            4
+            5
+(5 rows)
+turborel: SQLCODE -900 (SQLSTATE 09000): the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 0A000: triggered actions and SQL-invoked procedures nest at most 16 deep: ANN.AGAIN would nest deeper [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m]
+
+----------------------
+                    5
+(1 row)
+OK
 ```
 
 ## What Turborel claims
@@ -858,11 +1211,14 @@ COMMIT;
 Of Part 2's routines, Features T321 (Basic SQL-invoked routines) and
 its subfeatures, T325 (Qualified SQL parameter references), T341
 (Overloading of SQL-invoked functions and procedures), T522 and T523
-(Default values for IN and INOUT parameters of procedures), T521 and
-T524 (Named arguments), and the polymorphic table functions of B200 to
-B209 are claimed. T324 (Explicit security for SQL routines), T471
-(Result sets return value), T326 (Table functions) and T525 (Default
-values for parameters of functions) are not, nor any external routine.
+(Default values for IN and INOUT parameters of procedures), B033
+(Untyped SQL-invoked function arguments), B128 (Routine language SQL),
+S203 (Array parameters), S204 (Array as result type of functions) and B200 to B209, the
+polymorphic table functions, are claimed. Named arguments, of a CALL
+(T521) and of a polymorphic table function's invocation (T524), are
+built. T324 (Explicit security for SQL routines), T471 (Result sets
+return value), T326 (Table functions), T525 (Default values for
+parameters of functions) and external routines are not.
 
 Of SQL/PSM, Part 4, the subfeatures P002-01 to P002-15 of P002
 (Computational completeness) are claimed, the compound statement, the

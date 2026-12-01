@@ -129,4 +129,5 @@ DESCRIPTOR.
 ## SEE ALSO
 
 [CREATE FUNCTION](create-function.md), [GET DESCRIPTOR](get-descriptor.md),
-[SET DESCRIPTOR](set-descriptor.md), [PIPE ROW](pipe-row.md)
+[SET DESCRIPTOR](set-descriptor.md), [PIPE ROW](pipe-row.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

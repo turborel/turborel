@@ -255,4 +255,5 @@ variables as targets.
 
 [Errors](../../user/10-errors.md), [SQLSTATE](../../appendix/a-sqlstate.md),
 [The Embedded Library](../../client/06-embedding.md),
-[DECLARE HANDLER](declare-handler.md), [SIGNAL](signal.md)
+[DECLARE HANDLER](declare-handler.md), [SIGNAL](signal.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

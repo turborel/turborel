@@ -322,4 +322,5 @@ Feature P002. SQL-86 and SQL-92 have no triggers.
 [DROP TRIGGER](drop-trigger.md), [CALL](call.md), [GRANT](grant.md), [BEGIN](begin.md),
 [GET DIAGNOSTICS](get-diagnostics.md), [CREATE VIEW](create-view.md),
 [Constraints](../../user/07-constraints.md), [Information
-Schema](../07-information-schema.md)
+Schema](../07-information-schema.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

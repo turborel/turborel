@@ -1974,7 +1974,9 @@ FUNCTION and CREATE PROCEDURE define a routine of an SQL routine body
 [§11.60], DROP ROUTINE, FUNCTION and
 PROCEDURE drop one [§11.62], a function is invoked in a value expression
 [§9.18, §10.4], a procedure by CALL [§16.1], and a function's body is a
-RETURN [§16.2].
+RETURN [§16.2]. The manual is
+[doc/sql/26-routines.md](doc/sql/26-routines.md), with a page of each
+statement.
 
 | Feature | Rules | What Turborel does |
 |---|---|---|
@@ -2000,10 +2002,10 @@ named argument of a function other than a polymorphic table function
 (T524), a monomorphic table function's RETURNS TABLE (T326), DYNAMIC
 RESULT SETS above 0 (T471) and a language other than SQL are refused
 with SQLCODE -900. A routine's behavior is always DEFINER's, as SR23b
-leaves it without T324. Routines do not recurse. A body binds before its
-routine exists, and a chain of routines invoking routines is refused at
-64. Procedures and
-triggered actions nest at most 16 deep (see [Limits](#limits)). The
+leaves it without T324. Routines do not recurse, as a body binds before its
+routine exists. Views and routine bodies nest at most 16 deep, counted
+together, and procedures and triggered actions nest at most 16 deep as
+they run (see [Limits](#limits)). The
 static rules leave nothing for 2F002, 2F003 and 2F004 to catch as a
 routine runs [§9.18 GR6h, GR8b], so they are never raised. FUNCTION,
 RETURNS, RETURN, CALL, SPECIFIC, ROUTINE, DETERMINISTIC, READS,
@@ -2217,6 +2219,7 @@ Persistent stored modules, ISO/IEC 9075-4, written from its 2006 draft
 (RULES.md D76, D77). Part 4 adds to Part 2's routines and triggers the
 compound statement, local variables, conditions, cursors and handlers,
 the control statements, SIGNAL and RESIGNAL, and SQL-server modules.
+The manual is [doc/sql/26-routines.md](doc/sql/26-routines.md).
 
 Subfeatures P002-01 to P002-15 of P002 (Computational completeness) are
 claimed. They are the compound statement, the handler, condition and SQL variable
@@ -5481,6 +5484,7 @@ SQLCODE -900 (RULES.md D18).
 | Regular expression steps | 10,000,000, of a search with back-references | A back-reference matches no automaton, so its search goes back and can take time exponential in the string. One without any takes time linear in it, with no limit. | `regex/backtrack.rs` |
 | Grouping sets | 4,096 of a GROUP BY, and GROUPING of 59 columns | 2023 §7.13 SR14 and SR16 set no maximum, and a CUBE of n sets stands for 2 to the n. GROUPING's value is of 18 digits [§6.9 SR10b], which 2 to the 59 fits and 2 to the 60 does not. | `binder/grouping_sets.rs`, `binder/grouping_sets/expansion.rs` |
 | Trigger and procedure nesting | 16 levels of triggered actions and procedures executed within each other, past which the statement fails with SQLCODE -900, of a trigger's action SQLSTATE 09000 | §15.21 and §9.18 set no limit, and a trigger whose action executes it again would recurse until the stack overflowed. 16 levels run in half of Rust's default 2 MiB thread stack. | `db/nested.rs` |
+| View and routine body nesting | 16 levels of views and SQL routine bodies, counted together, each bound within the view or routine that names or invokes it, past which the statement is refused with SQLCODE -900 | §4.35.2 and §11.32 set no limit, and a view or a routine body is bound afresh where it is named or invoked, by a recursion within the statement's own, so a long chain would overflow the stack (RULES.md D1473). | `binder.rs`, `binder/context.rs` |
 | XMLMAP's text | 64 MiB of a mapping's data, of all its tables, held as a set function writes it, row by row, and of its XML Schema document | §9.10 to §9.17 set no limit, and a table holds rows without end. The data is held as text until it is parsed, bounded as it grows. | `functions/xml/map/rows.rs`, `functions/xml/map/data.rs` |
 | XML text and values | Elements and content models nest 512 deep. A tree holds 16 MiB of text and 1,048,576 nodes and namespace bindings. XMLPARSE reads 16 MiB more of entities' replacement texts and 64 MiB of input. A value's stored form is 64 MiB | XML 1.0 and Part 14 set no limit, and nested entities expand without end. A walk of a tree keeps a stack of its ancestors. | `xml.rs` |
 | XQuery queries | Expressions nest 64 deep. An evaluation nests 256 deep in operations and function calls. A static typing nests 256 deep in expressions, its types 256 deep, with an axis's closure of 4,096 item types. A sequence holds 1,048,576 items. One evaluation constructs nodes of 64 MiB | XQuery sets none. The parser, the analysis, the static typing and the evaluation recurse, so each is bounded within half of a thread's stack. | `xquery.rs`, `xquery/eval.rs`, `xquery/statics.rs` |

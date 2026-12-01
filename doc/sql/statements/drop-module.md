@@ -89,4 +89,5 @@ SQL:2023 have no SQL-server modules.
 ## SEE ALSO
 
 [CREATE MODULE](create-module.md), [DROP ROUTINE](drop-routine.md),
-[DROP SCHEMA](drop-schema.md)
+[DROP SCHEMA](drop-schema.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

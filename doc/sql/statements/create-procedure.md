@@ -256,4 +256,5 @@ SQL-invoked routines.
 [CALL](call.md), [CREATE FUNCTION](create-function.md),
 [DROP ROUTINE](drop-routine.md), [GRANT](grant.md),
 [CREATE TRIGGER](create-trigger.md), [GET DIAGNOSTICS](get-diagnostics.md),
-[BEGIN](begin.md), [DECLARE HANDLER](declare-handler.md)
+[BEGIN](begin.md), [DECLARE HANDLER](declare-handler.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)
