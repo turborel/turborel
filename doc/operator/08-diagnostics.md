@@ -17,6 +17,14 @@ exists is appended to as it is.
 
 Each line has its `time`, in UTC to the millisecond, its `level`,
 `info`, `warning` or `error`, its `event`, and the fields of its event.
+A line of a database the server serves beside its default names it in
+the field `database`, after its level
+([Several databases in one server](03-databases.md#several-databases-in-one-server)).
+
+```
+{"time":"2026-10-28T19:41:25.004Z","level":"info","database":"SALES","event":"opened","how":"reopened"}
+{"time":"2026-10-28T19:41:25.006Z","level":"info","event":"database_opened","name":"SALES"}
+```
 
 | Event | Level | Fields | When |
 |---|---|---|---|
@@ -43,9 +51,12 @@ Each line has its `time`, in UTC to the millisecond, its `level`,
 | `tls_failed` | warning | `peer`, `message` | a client's TLS handshake failed, or did not end within SERVER.LOGIN_TIMEOUT_MS |
 | `tls_reloaded` | info | `certificate`, the chain's file | the server took its TLS files again, on SIGHUP or a change of their settings ([TLS](06-network.md#tls)) |
 | `tls_reload_failed` | warning | `message` | the server could not take its TLS files again, and keeps those it had |
-| `login_failed` | warning | `user`, `peer`, `mechanism`, `message` | a client was refused as the user it named, by the mechanism it asked for, or before any was asked: for a protocol version not served, a user name that is no identifier (then as written), or a mechanism not served; never with its password |
+| `login_failed` | warning | `user`, `peer`, `mechanism`, `message` | a client was refused as the user it named, by the mechanism it asked for, or before any was asked: for a protocol version not served, a user name that is no identifier (then as written), or a mechanism not served; or for a database the server does not serve now, told to the default's sink with the name in `message`, not slowed nor counted against its address; never with its password |
 | `replica` | info; warning if refused, down, recovering or removed; error if foreign | `change`: `view_changed` (`view`, `primary`), `serving` (`view`), `stopped`, `recovering`, `recovered` (`view`, `from`), `state_installed` (`position`), `seeded` (`backup`, `position`), `foreign` (`position`), `epoch_entered` (`epoch`, `members`), `removed`, `frame_refused` (`from`, `why`), `append_refused`, `connected` (`member`), `disconnected` (`member`, `why`) or `connection_refused` (`peer`, `why`) | the database's replica changed ([Replication](09-replication.md)): it entered a view, serves as its primary or stopped; its log held no state, new or lost, so it recovers from the group before it takes part, and recovered, normal in `view` with the log of member `from`; it installed a state transfer of the primary's database, holding the log through `position`; its directory was seeded from `backup` and the archive, its database holding the log through `position`; it was refused, its database holding at `position` a change of another group's log, and serves nothing until the server is stopped; it entered an epoch, of `members`, or was removed from the group, serving nothing until the server is stopped; a frame was refused, or a record appended while it serves as no primary; its link to a member came up or went down, or a connection to its listener was not taken |
 | `connections_refused` | warning | `refused`, since last told, `limit` | connections were refused past SERVER.MAX_CONNECTIONS, `limit`; told at most once a minute ([Limits on connections](06-network.md#limits-on-connections)) |
+| `database_opened` | info | `name` | the server opened a database beside its default, or a program gave it one to serve |
+| `database_closed` | info | `name` | the server closed a database it served beside its default, its connections ended |
+| `database_failed` | error | `name`, `message` | a database the server serves beside its default could not be opened, its recovery failed among other causes, or a failure of its own closed it, as a host plug-in's failure that stopped its node; the server serves the others |
 | `other` | as the event's | `debug`, the event as the server's program prints it | an event the program writing the log does not know, of a later database |
 
 A `peer` is the client's address and port, or `local` for a Unix

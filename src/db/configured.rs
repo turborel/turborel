@@ -97,6 +97,9 @@ impl Database {
         if let Some(served) = self.served_connections()? {
             tell(served.configurable(), settings);
         }
+        if let Some(served) = self.served_databases()? {
+            tell(served.configurable(), settings);
+        }
         Ok(())
     }
 }

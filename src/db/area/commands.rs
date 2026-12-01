@@ -363,3 +363,8 @@ pub(in crate::db) const CREATE_EXTENSION: Command = command("CREATE EXTENSION", 
 pub(in crate::db) const ALTER_EXTENSION: Command = command("ALTER EXTENSION", -39);
 /// \[EXTENSION\] DROP EXTENSION (RULES.md D168).
 pub(in crate::db) const DROP_EXTENSION: Command = command("DROP EXTENSION", -40);
+/// \[EXTENSION\] OPEN DATABASE (RULES.md D1552). The statements of the
+/// databases a server serves take -41 and -42, past the extensions'.
+pub(in crate::db) const OPEN_DATABASE: Command = command("OPEN DATABASE", -41);
+/// \[EXTENSION\] CLOSE DATABASE (RULES.md D1552).
+pub(in crate::db) const CLOSE_DATABASE: Command = command("CLOSE DATABASE", -42);
