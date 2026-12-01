@@ -109,4 +109,5 @@ PIPE ROW.
 ## SEE ALSO
 
 [CREATE FUNCTION](create-function.md), [FETCH](fetch.md),
-[SET DESCRIPTOR](set-descriptor.md), [COPY DESCRIPTOR](copy-descriptor.md)
+[SET DESCRIPTOR](set-descriptor.md), [COPY DESCRIPTOR](copy-descriptor.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

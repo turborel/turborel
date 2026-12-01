@@ -108,4 +108,5 @@ such statement.
 
 ## SEE ALSO
 
-[CASE](case-statement.md), [BEGIN](begin.md)
+[CASE](case-statement.md), [BEGIN](begin.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

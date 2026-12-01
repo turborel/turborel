@@ -1,13 +1,14 @@
 # Volume VI's map (RULES.md R-DOC-10). Written by `cargo xtask internals --seal`.
 CHAPTER	KIND	TARGET	SEAL	NOTE
-01-system	chapter	-	766ad5bbd5dbb7c0	
+01-system	chapter	-	555c3b3d0da29deb	
 01-system	decision	D15	523b7f4100a7ad72	
+01-system	decision	D1601	8b39777acd10b20d	
 01-system	decision	D25	fb05accf539590b7	
 01-system	decision	D26	c662ebdfebba5076	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	decision	D29	aba464feceebeae1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	decision	D296	687c2bd826532727	
-01-system	decision	D3	3853afbd99e69a3f	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+01-system	decision	D3	06e7d5342c5a3bd3	
 01-system	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	decision	D31	fa52b9a1fb8dadfe	
 01-system	decision	D32	516c593a297e6476	
@@ -24,7 +25,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	item	src/optimizer.rs#Rule	573bb2b08b097d89	
 01-system	item	src/storage/engine.rs#StorageEngine	2b71c5e6c4d854f0	
 01-system	item	src/storage/table.rs#TableStorage	a2bff805298683d4	
-01-system	members	Cargo.toml	557d5bec3bfdb436	
+01-system	members	Cargo.toml	9266f32a27373135	
 01-system	rule	R-DOC-10	1b5aa84f29a2ddde	
 01-system	rule	R-SAFE-1	7b71b084a106f1d1	
 01-system	rule	R-SAFE-3	abf04da21bd178ff	
@@ -50,7 +51,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	decision	D283	246d9ef00d4d69dd	
 02-invariants	decision	D29	aba464feceebeae1	
 02-invariants	decision	D296	687c2bd826532727	
-02-invariants	decision	D3	3853afbd99e69a3f	
+02-invariants	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
 02-invariants	decision	D30	b5dc0e6e974366d1	
 02-invariants	decision	D33	6821cc69cec538d2	
 02-invariants	decision	D34	b51efc749c7b3155	D34 adds the settle mark of index-only scans, which this chapter does not describe, so it stays true
@@ -194,7 +195,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D297	ec3768af0d7ba8c4	
 04-execution	decision	D298	8cb84ed07db9a6fb	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D299	38409063bc84fa53	
-04-execution	decision	D3	3853afbd99e69a3f	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+04-execution	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
 04-execution	decision	D31	fa52b9a1fb8dadfe	
 04-execution	decision	D350	733e0aeac2b18e47	
 04-execution	decision	D351	2052051667282c8d	
@@ -459,7 +460,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D26	c662ebdfebba5076	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D283	246d9ef00d4d69dd	
 09-storage	decision	D284	69e3a491bf7c956e	
-09-storage	decision	D3	3853afbd99e69a3f	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+09-storage	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
 09-storage	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D31	fa52b9a1fb8dadfe	
 09-storage	decision	D38	2274628ff1bacfe1	
@@ -498,7 +499,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D29	aba464feceebeae1	
 10-runtime	decision	D290	2fb0af2eee26e4f5	
 10-runtime	decision	D298	8cb84ed07db9a6fb	
-10-runtime	decision	D3	3853afbd99e69a3f	
+10-runtime	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
 10-runtime	decision	D38	2274628ff1bacfe1	
 10-runtime	decision	D40	65642b6e6406c49f	
 10-runtime	decision	D44	b9b90085ec7f7425	
@@ -551,7 +552,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D255	7a6208e48f282aee	
 11-server	decision	D26	c662ebdfebba5076	
 11-server	decision	D27	aab6135718f39d8d	
-11-server	decision	D3	3853afbd99e69a3f	
+11-server	decision	D3	06e7d5342c5a3bd3	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
 11-server	decision	D335	f4b4ae963a31380d	
 11-server	decision	D36	78f4edb9a89e19f3	
 11-server	decision	D39	3f7a3ce993de1b04	
@@ -571,7 +572,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	item	server/src/transport.rs#Listener	02a35402764bb1d8	
 11-server	item	src/db/served.rs#ServedConnections	5106721413a090ad	
 11-server	item	src/db/served/databases.rs#ServedDatabases	d0883f98f03330d6	
-11-server	members	Cargo.toml	557d5bec3bfdb436	
+11-server	members	Cargo.toml	9266f32a27373135	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
@@ -655,7 +656,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	decision	D282	169abe13ffa7dee7	
 13-plugins	decision	D283	246d9ef00d4d69dd	
 13-plugins	decision	D29	aba464feceebeae1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-13-plugins	decision	D3	3853afbd99e69a3f	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+13-plugins	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
 13-plugins	decision	D31	fa52b9a1fb8dadfe	
 13-plugins	decision	D328	dda80f49508736bb	
 13-plugins	decision	D34	b51efc749c7b3155	D34 adds the settle mark of index-only scans, which this chapter does not describe, so it stays true

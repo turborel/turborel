@@ -12,9 +12,11 @@
 > [VERSIONING.md](VERSIONING.md) says.
 
 Turborel (TUR-boh-rel) is a relational database system written in
-Rust. Embed it as a library, or run it as a server, `turboreld`, for
-many clients at once, and query it in SQL with `turborel`, its
-command-line client.
+Rust. Embed it as a library, or run it as a server,
+<img src="artwork/turboreld-icon.svg" alt="" height="20" align="top"> `turboreld`,
+for many clients at once, and query it in SQL with
+<img src="artwork/turborel-icon.svg" alt="" height="20" align="top"> `turborel`,
+its command-line client.
 
 ## What it has
 
