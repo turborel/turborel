@@ -78,14 +78,14 @@ fn a_run_ends_at_the_first_record_not_of_it() {
 /// asked.
 #[test]
 fn a_runs_records_go_to_one_piece() {
-    for writes in [1, 4, 16] {
+    for writes in [1_usize, 4, 16] {
         let first = piece_of(&posting(b"common", 1), writes);
         for docno in 2..200 {
             assert_eq!(piece_of(&posting(b"common", docno), writes), first, "{writes} pieces, document {docno}");
         }
         assert_eq!(piece_of(&statistic(b"common", 7, 2), writes), piece_of(&statistic(b"common", 9, 1), writes));
         let spread: std::collections::BTreeSet<usize> =
-            (0..400).map(|t| piece_of(&posting(format!("t{t}").as_bytes(), 1), writes)).collect();
+            (0_u32..400).map(|t| piece_of(&posting(format!("t{t}").as_bytes(), 1), writes)).collect();
         assert!(spread.iter().all(|piece| *piece < writes), "{writes} pieces: {spread:?}");
         assert_eq!(spread.len(), writes, "{writes} pieces: terms reach every piece");
     }
