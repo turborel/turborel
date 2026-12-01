@@ -32313,12 +32313,10 @@ every document is numbered in the order it is read, so the tree's
 records are those of a fill on one thread, byte for byte. They are also
 those of the documents added one by one in that order. A batch is held
 in memory, its text a thirty-second of the fill's work area, so it needs
-no spill area. A fill beside writers holds no grant, because the pages
-its statement writes stay in the pool until it ends, and a grant held
-beside them left the pool no room. Its area is the floor (D298), and a
-batch some two thousand documents. A whole load sorts as an operator
-does, so its area is a grant of MEMORY.WORK_BYTES held to its end. The
-floor would have its sort spill hundreds of runs.
+no spill area. A fill holds no grant, so its area is the floor (D298)
+and a batch some two thousand documents. A grant held beside the pages a
+CREATE INDEX writes left the pool no room, and a whole load given one
+sorted no faster than in the floor's runs.
 
 A document is counted before its terms are written. A writer taking back
 its last count meanwhile would take back terms that are not there yet,
