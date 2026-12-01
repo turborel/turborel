@@ -12,13 +12,17 @@ use super::{analyzed, reader, spread};
 use crate::replication::eventually;
 
 /// The queries, each over A LEFT JOIN C, its right empty as no N passes 9,
-/// read above by a mark join, and one whose left keeps no row either, so
-/// each member's morsels give none.
+/// read above by a mark join. The left keeps the rows of one N, so a part
+/// gives back far fewer rows than it reads and spreads. The last keeps no
+/// row of the left, so each member's morsels give none.
 const QUERIES: [&str; 3] = [
-    "SELECT X.K, Y.N FROM A X LEFT JOIN C Y ON X.G = Y.G AND Y.N > 9 WHERE X.S LIKE '%B%' OR NOT (X.K IN (SELECT S.V FROM C S WHERE S.V = Y.N))",
-    "SELECT Y.G FROM A X LEFT JOIN C Y ON X.G = Y.G AND Y.N > 9 WHERE ((Y.V NOT BETWEEN 13 AND 2 AND X.S LIKE '%B%') OR NOT (X.K IN (SELECT S.V FROM C S WHERE S.V = Y.N AND S.G < 4)))",
+    "SELECT X.K, Y.N FROM A X LEFT JOIN C Y ON X.G = Y.G AND Y.N > 9 WHERE X.N = 3 AND (X.S LIKE '%B%' OR NOT (X.K IN (SELECT S.V FROM C S WHERE S.V = Y.N)))",
+    "SELECT Y.G FROM A X LEFT JOIN C Y ON X.G = Y.G AND Y.N > 9 WHERE X.N = 3 AND ((Y.V NOT BETWEEN 13 AND 2 AND X.S LIKE '%B%') OR NOT (X.K IN (SELECT S.V FROM C S WHERE S.V = Y.N AND S.G < 4)))",
     "SELECT X.K, Y.N FROM A X LEFT JOIN C Y ON X.G = Y.G AND Y.N > 9 WHERE X.N > 9 AND (X.S LIKE '%B%' OR NOT (X.K IN (SELECT S.V FROM C S WHERE S.V = Y.N)))",
 ];
+
+/// The rows of A, many morsels of them.
+const ROWS: i64 = 3_000;
 
 /// Row `k` of a table whose values move by `step`, each column null at a
 /// period of its own.
@@ -41,7 +45,8 @@ fn sorted(s: &turborel::db::Session, sql: &str) -> Vec<String> {
 
 /// Verifies: [ISO/IEC 9075:1992 §7.5 GR5b, §8.4] [EXTENSION] RULES.md D15,
 /// D1075, D1510, D1514. Spread over two members, by batches and row by
-/// row, a LEFT join whose right operand gives no row, read above by a mark
+/// row, its links costing nothing, a LEFT join of the rows of 3,000 that
+/// hold one N, whose right operand gives no row, read above by a mark
 /// join of a NOT IN correlated by its padded columns, gives the rows it
 /// gives read alone, and so does one whose left keeps no row, each
 /// member's morsels giving none. EXPLAIN ANALYZE shows members gave
@@ -63,21 +68,21 @@ fn rows_padded_in_a_spread_part_are_read_as_alone() {
         )
         .map_err(|e| e.code)?;
         let s = db.session("Y");
-        for (table, count, step) in [("A", 60_i64, 1_i64), ("C", 8, 3)] {
-            let values: Vec<String> = (1..=count).map(|k| row(k, step)).collect();
-            s.run(&format!("INSERT INTO {table} VALUES {}", values.join(", "))).map_err(|e| e.code)?;
+        for first in (1..=ROWS).step_by(500) {
+            let values: Vec<String> = (first..first + 500).map(|k| row(k, 1)).collect();
+            s.run(&format!("INSERT INTO A VALUES {}", values.join(", "))).map_err(|e| e.code)?;
         }
+        let values: Vec<String> = (1..=8).map(|k| row(k, 3)).collect();
+        s.run(&format!("INSERT INTO C VALUES {}", values.join(", "))).map_err(|e| e.code)?;
         s.commit().map_err(|e| e.code)
     });
     for node in &group.nodes {
         let s = node.db.session("Y");
         assert!(eventually(|| rows(&s, "SELECT COUNT(*) FROM C") == Ok(vec!["8".to_owned()])));
+        assert!(eventually(|| rows(&s, "SELECT COUNT(*) FROM A") == Ok(vec![ROWS.to_string()])));
     }
     let db = &group.nodes[group.primary()].db;
     let (alone, spread_out) = (reader(db, "Y", 0), reader(db, "Y", 2));
-    for s in [&alone, &spread_out] {
-        s.run("SET EXECUTOR.MORSEL_ROWS = 4").unwrap();
-    }
     for batches in ["ON", "OFF"] {
         for s in [&alone, &spread_out] {
             s.run(&format!("SET EXECUTOR.BATCHES = '{batches}'")).unwrap();
