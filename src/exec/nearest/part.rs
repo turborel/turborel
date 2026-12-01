@@ -23,7 +23,7 @@ use super::{Search, slotted_measure};
 use crate::catalog::IndexDesc;
 use crate::error::{Code, Result, SqlError};
 use crate::exec::entries::Reading;
-use crate::exec::{Db, RowIter, Runner, broken};
+use crate::exec::{Db, RowIter, Runner, Subqueries, broken};
 use crate::index::Probe;
 use crate::physical::NearestRead;
 use crate::storage::Condition;
@@ -31,16 +31,17 @@ use crate::txn::{TxId, checked};
 
 /// \[DESIGN\] What a part that cannot be read in parts says, which makes
 /// its read run alone. No reader of a statement's rows sees it.
-const PART_DECLINED: &str = "a part of a nearest read cannot be read apart";
+const PART_DECLINED: &str = "[DESIGN] a part of a nearest read cannot be read apart";
 
 /// The error of a part that declines.
 pub(super) fn declined() -> SqlError {
-    SqlError::new(Code::Api, format!("[DESIGN] {PART_DECLINED}"))
+    SqlError::new(Code::Api, PART_DECLINED)
 }
 
-/// Whether `e` is a part's declining, here or on a member.
+/// Whether `e` is a part's declining, here or on a member, whose error
+/// comes back by its message and SQLCODE (`parts/wire.rs`).
 pub(in crate::exec) fn is_declined(e: &SqlError) -> bool {
-    e.code == Code::Api && e.msg == PART_DECLINED
+    e.msg == PART_DECLINED
 }
 
 /// \[DESIGN\] (RULES.md D1579) The rows of part `n` of `read`, its search
