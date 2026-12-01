@@ -285,7 +285,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D149	2a2fedf308b98273	
 06-tables	decision	D1495	6c981d888e757d19	
 06-tables	decision	D1496	24c903d30ac61a3a	
-06-tables	decision	D1497	5354b2811c55de02	
+06-tables	decision	D1497	16315f9a5fe71f17	the decision of the open time adds that recovery takes back no image after past the capture, spread by row, which the tables chapter does not describe, so it stays true
 06-tables	decision	D15	523b7f4100a7ad72	
 06-tables	decision	D150	79c0248e6d49a430	
 06-tables	decision	D1520	fbe5b3f4c09b9ed6	
@@ -399,7 +399,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	065f81cdac1a6c68	
-08-log	chapter	-	b6f073d3e5561134	
+08-log	chapter	-	c5c0b61a007609f3	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -408,7 +408,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1235	53271643fc7be744	
 08-log	decision	D1250	3dab04c19f6eee43	
 08-log	decision	D1258	96b43bceeb6b476f	
-08-log	decision	D1497	5354b2811c55de02	
+08-log	decision	D1497	16315f9a5fe71f17	
 08-log	decision	D1529	2f0ec15fdd90aae4	
 08-log	decision	D1537	203325b299afef6e	
 08-log	decision	D1538	26d9f2dbfd488e15	
