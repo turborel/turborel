@@ -62,7 +62,7 @@ impl Shared {
     /// Takes in `message` from the member of place `i`, and answers
     /// whether the part goes on with it. One it declines, or a message it
     /// does not send, ends it.
-    fn heard(&self, i: usize, message: Message) -> bool {
+    pub(super) fn heard(&self, i: usize, message: Message) -> bool {
         let at = |m: u32| usize::try_from(m).unwrap_or(usize::MAX);
         let mut slots = self.slots();
         match message {
