@@ -26,7 +26,7 @@
 //! 10 counted:    input, its count made anew where it is read
 //! 11 nearest:    a nearest read (nearest.rs)
 //! 12 lateral:    a lateral step and its query's plan (lateral.rs), whose
-//!                plan alone holds 13 sorts and 14 limits
+//!                plan alone holds 13 sorts, 14 limits and 15 groupings
 //! keys:          count u32, each left u32, right u32, nulls u8
 //! ```
 //!
