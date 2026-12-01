@@ -351,7 +351,25 @@ OK
 OK
 OK
  PLAN
-(to be pasted)
+--------------------------------------------------------------
+ -- bound:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     Filter JSON_VALUE 'lax $.kind' RETURNING CHARACTER VARYING(32767) NULL ON EMPTY NULL ON ERROR(EVENTS.DOC) = 'k7' AND EVENTS.ID > 1000
+       Scan ANN.EVENTS
+ -- rules: none
+ -- optimized:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     Filter JSON_VALUE 'lax $.kind' RETURNING CHARACTER VARYING(32767) NULL ON EMPTY NULL ON ERROR(EVENTS.DOC) = 'k7' AND EVENTS.ID > 1000
+       Scan ANN.EVENTS
+ -- physical:
+ Project COUNT(*)
+   Parallel  (degree=2, cut by documents of EVENTS_DOC)
+     Aggregate group by [] computing [COUNT(*)]
+       Filter JSON_VALUE 'lax $.kind' RETURNING CHARACTER VARYING(32767) NULL ON EMPTY NULL ON ERROR(EVENTS.DOC) = 'k7' AND EVENTS.ID > 1000  (est. rows=35)
+         IndexScan ANN.EVENTS using EVENTS_DOC [json]: JSON_VALUE 'lax $.kind' RETURNING CHARACTER VARYING(32767) NULL ON EMPTY NULL ON ERROR(EVENTS.DOC) = 'k7'  (est. rows=120, cost=1050.0)
+(17 rows)
 OK
 OK
 ```

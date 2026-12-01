@@ -494,7 +494,25 @@ OK
 OK
 OK
  PLAN
-(to be pasted)
+--------------------------------------------------------------
+ -- bound:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     Filter XMLEXISTS(ORDERS.DOC) AND ORDERS.ID > 30
+       Scan ANN.ORDERS
+ -- rules: none
+ -- optimized:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     Filter XMLEXISTS(ORDERS.DOC) AND ORDERS.ID > 30
+       Scan ANN.ORDERS
+ -- physical:
+ Project COUNT(*)
+   Parallel  (degree=2, cut by rows of ORDER_PATHS)
+     Aggregate group by [] computing [COUNT(*)]
+       Filter ORDERS.ID > 30 AND XMLEXISTS(ORDERS.DOC)  (est. rows=144)
+         IndexScan ANN.ORDERS using ORDER_PATHS [xml_path]: ORDERS.DOC has //item/name = 'n1'  (est. rows=750, cost=6519.3)
+(17 rows)
 OK
 OK
 ```
