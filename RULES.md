@@ -31795,8 +31795,9 @@ over a row's columns and constants.
   refers to a store of the asking node's.
 - A temporary table, and a table whose engine logs nothing, keep the part
   home, as the log gives a member none of their rows.
-- An index scan that decides a conjunct of its own (D85), and a probe of a
-  function's call or of an XML index, keep the part home.
+- An index scan's probe of a function's call goes as the function does,
+  and a conjunct the scan decides of its own (D85) goes with it (D1571).
+  An XML index's probe goes, its queries whole (D1575).
 
 A member's pipeline judges no runtime filter (D369, D389). A runtime
 filter drops only rows the probe it is made of drops, so the rows a morsel
