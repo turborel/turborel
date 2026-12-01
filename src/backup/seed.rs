@@ -7,6 +7,12 @@
 //! committed before the target are present, the others undone, as after a
 //! crash there.
 //!
+//! The first part is the backup's own log. The backup's files were copied
+//! while the database served, so they are whole only with every record of
+//! that log replayed. A target met before its last record is not met, and
+//! the restore is refused (RULES.md D1591). So a target before the backup
+//! is never taken as met by a recovery that served none of what it asked.
+//!
 //! The seed is let go once a checkpoint truncates the log past it, so the
 //! restored database's log is then its file log alone.
 
@@ -36,7 +42,8 @@ pub enum RecoveryTarget {
 
 /// \[EXTENSION\] One object of records on the path to the target. It names
 /// its target and its object, and for a timeline's ancestor its last
-/// position on the path (RULES.md D165).
+/// position on the path (RULES.md D165). A seed's first part is the
+/// records its base's files need whole, as the module says.
 #[derive(Clone)]
 pub struct SeedPart {
     /// Where it is.
@@ -53,7 +60,8 @@ pub struct Reached {
     /// The last record's position served.
     pub last: Lsn,
     /// Whether the target was met. A record past it or at it meets it, and
-    /// so does the records' end for `End` and `Time`.
+    /// so does the records' end for `End` and `Time`, but never before the
+    /// first part's last record (RULES.md D1591).
     pub met: bool,
     /// The records served.
     pub records: u64,
@@ -82,6 +90,26 @@ impl Seed {
     /// SQLCODE -910 if a thread panicked while recording it.
     pub fn reached(&self) -> Result<Reached> {
         Ok(*lock(&self.reached)?)
+    }
+
+    /// \[EXTENSION\] How far its records go, read through once and served
+    /// to no one, as recovery will read them (RULES.md D1593). A restore
+    /// knows so whether its target is met, and where its timeline
+    /// branches, before it does any work. What `reached` reports is then
+    /// cleared, for recovery's reading.
+    ///
+    /// # Errors
+    ///
+    /// As reading the parts fails. SQLCODE -910 if a thread panicked while
+    /// recording how far they went.
+    pub fn scan(seed: &Arc<Seed>) -> Result<Reached> {
+        for read in SeedRecords::new(Arc::clone(seed), Lsn(u64::MAX)) {
+            read?;
+        }
+        let mut held = lock(&seed.reached)?;
+        let reached = *held;
+        *held = Reached::default();
+        Ok(reached)
     }
 }
 
@@ -136,13 +164,16 @@ pub(crate) struct SeedRecords {
     part: usize,
     current: Option<ObjectIn>,
     done: bool,
+    /// Whether the target was met at the last record served, a record of
+    /// the first part, so it holds only if no record of that part follows.
+    pending: bool,
     reached: Reached,
 }
 
 impl SeedRecords {
     /// The records of `seed` from `from` on.
     pub(crate) fn new(seed: Arc<Seed>, from: Lsn) -> SeedRecords {
-        SeedRecords { seed, from, part: 0, current: None, done: false, reached: Reached::default() }
+        SeedRecords { seed, from, part: 0, current: None, done: false, pending: false, reached: Reached::default() }
     }
 
     /// Ends the reading, the target met or not.
@@ -157,7 +188,7 @@ impl SeedRecords {
     }
 
     /// The next record of the parts in order, after the last served, on
-    /// the path. It is none at their end.
+    /// the path. It is none at their end. `part` is then the part it is of.
     fn next_record(&mut self) -> Result<Option<(Lsn, Vec<u8>)>> {
         loop {
             let Some(part) = self.seed.parts.get(self.part).cloned() else { return Ok(None) };
@@ -183,6 +214,38 @@ impl SeedRecords {
     }
 }
 
+impl SeedRecords {
+    /// Steps the reading over record `bytes` at `at`, ending it once the
+    /// target is met or cannot be. Whether the record is served.
+    fn stepped(&mut self, at: Lsn, bytes: &[u8]) -> bool {
+        // A record of the first part, the backup's own, is one its files
+        // need, so the target is not met before it (RULES.md D1591).
+        let based = self.part == 0;
+        if self.pending {
+            self.end(!based);
+            return false;
+        }
+        let last = match step(&self.seed.stop, at, bytes) {
+            Step::Stop => {
+                self.end(!based);
+                return false;
+            }
+            Step::Serve => false,
+            Step::ServeLast => true,
+        };
+        self.reached.last = at;
+        self.reached.records = self.reached.records.saturating_add(1);
+        if last {
+            if based {
+                self.pending = true;
+            } else {
+                self.end(true);
+            }
+        }
+        true
+    }
+}
+
 impl Iterator for SeedRecords {
     type Item = Result<(Lsn, Vec<u8>)>;
 
@@ -191,8 +254,8 @@ impl Iterator for SeedRecords {
             let (at, bytes) = match self.next_record() {
                 Ok(Some(found)) => found,
                 Ok(None) => {
-                    let met = matches!(self.seed.stop, RecoveryTarget::End | RecoveryTarget::Time(_));
-                    self.end(met);
+                    let ends = matches!(self.seed.stop, RecoveryTarget::End | RecoveryTarget::Time(_));
+                    self.end(crate::backup::decide::met_at_end((self.pending, ends)));
                     return None;
                 }
                 Err(e) => {
@@ -200,20 +263,8 @@ impl Iterator for SeedRecords {
                     return Some(Err(e));
                 }
             };
-            let last = match step(&self.seed.stop, at, &bytes) {
-                Step::Stop => {
-                    self.end(true);
-                    return None;
-                }
-                Step::Serve => false,
-                Step::ServeLast => true,
-            };
-            self.reached.last = at;
-            self.reached.records = self.reached.records.saturating_add(1);
-            if last {
-                self.end(true);
-            }
-            if at >= self.from {
+            let served = self.stepped(at, &bytes);
+            if served && at >= self.from {
                 return Some(Ok((at, bytes)));
             }
         }

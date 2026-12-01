@@ -5,7 +5,10 @@
 //! segments of the one it branched from, though positions after the branch
 //! repeat. Each timeline but the first has a history object naming its
 //! ancestors. Each ancestor comes with its last position that the
-//! timeline's records follow.
+//! timeline's records follow. Writing the history is the claim on the
+//! timeline's number, as a target never replaces an object, so restores
+//! at once through one archive each take a number of its own (RULES.md
+//! D1592).
 //!
 //! ```text
 //! archive/<timeline, 8 digits>/<first, 20 digits>-<last, 20 digits>
@@ -150,6 +153,37 @@ pub fn write_history(target: &dyn BackupTarget, (timeline, ancestors): (u32, &An
         out.put_u64(branch.0);
     }
     write_one(target, &history_name(timeline), writing, &out).map(|_| ())
+}
+
+/// \[EXTENSION\] Claims the timeline a restore begins, which follows
+/// `ancestors`, by writing its history to `target` (RULES.md D1592). It is
+/// the first past `past` and past every timeline the target has, so never
+/// one whose segments are there without a history. A history another
+/// restore wrote meanwhile is that one's claim, and the next number past
+/// it is tried. Each try is of a number past the last, so the tries end,
+/// at the highest number a timeline has.
+///
+/// # Errors
+///
+/// SQLCODE -910 if no number past `past` is free. Else as `write_history`
+/// fails other than by another's claim, or as the target fails.
+pub fn claim(target: &dyn BackupTarget, (past, ancestors): (u32, &Ancestry), writing: &Writing) -> Result<u32> {
+    let mut tried = past;
+    loop {
+        let next = highest(target)?.unwrap_or(tried).max(tried).checked_add(1).ok_or_else(|| {
+            SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D1592: no timeline past {past} is free, the last a timeline has taken"))
+        })?;
+        match write_history(target, (next, ancestors), writing) {
+            Ok(()) => return Ok(next),
+            Err(e) => {
+                let name = history_name(next);
+                if !target.list(&name)?.contains(&name) {
+                    return Err(e);
+                }
+            }
+        }
+        tried = next;
+    }
 }
 
 #[cfg(test)]

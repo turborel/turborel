@@ -68,6 +68,10 @@ mod kernel_contract;
 /// of the replicated log too (RULES.md R-TEST-10).
 #[path = "../../support/src/logs.rs"]
 mod logs;
+/// The fixtures of restores to a target, written once in `support/` for
+/// the program's tests too (RULES.md R-TEST-10).
+#[path = "../../support/src/restores.rs"]
+mod restores;
 
 mod array_targets;
 mod arrays;
@@ -374,6 +378,8 @@ mod reopen;
 mod reopen_changes;
 mod replaced_rows;
 mod replicated_state;
+mod restore_choice;
+mod restore_claims;
 mod restrict;
 mod revoke;
 mod rewrites;

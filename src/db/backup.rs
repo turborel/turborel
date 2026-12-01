@@ -17,6 +17,7 @@
 mod archive;
 mod assemble;
 pub mod chain;
+mod choose;
 mod history;
 mod points;
 mod restore;
@@ -26,11 +27,12 @@ mod statements;
 mod take;
 mod verify;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub(super) use self::archive::archived;
+pub use self::choose::Chosen;
 pub(crate) use self::history::history_entries;
 pub use self::points::Rescanned;
 pub use self::restore::{RestoreOptions, RestoreReport, STAGING};
@@ -74,6 +76,9 @@ pub(crate) struct Backups {
     rounds: round::Rounds,
     /// Ids given, so two backups begun in one microsecond differ.
     taken: AtomicU64,
+    /// The names of restore points being made, so two made at once never
+    /// take one name (RULES.md D1595).
+    naming: Mutex<BTreeSet<String>>,
 }
 
 /// \[EXTENSION\] The first position of the log a checkpoint keeps, as the
