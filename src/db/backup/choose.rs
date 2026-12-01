@@ -107,24 +107,21 @@ fn by_target(
     let newest = manifest_of(target, "", reading)?;
     let along = options.timeline.unwrap_or(newest.timeline);
     let ancestry = archive.map(|a| timeline::ancestry(a, along, reading)).transpose()?.unwrap_or_default();
-    // The restore point's position, once read from the history of the
+    // The restore point's position, read once, from the history of the
     // newest backup on the path.
-    let mut point: Option<Option<Lsn>> = None;
+    let (mut point, mut looked) = (None, false);
     let mut earliest = None;
     for id in backup_ids(&**target)?.iter().rev() {
         let m = if *id == newest.id { newest.clone() } else { manifest_of(target, id, reading)? };
         if !on_path((m.timeline, m.stop), along, &ancestry) {
             continue;
         }
-        let at = if let Some(at) = point {
-            at
-        } else {
-            let at = noted(target, &m, &options.target, reading)?;
-            point = Some(at);
-            at
-        };
-        if reaches(&options.target, (m.stop, m.ended), at) {
-            let chosen = if unnoted(&options.target, at) { Chosen::Unnoted } else { Chosen::Before };
+        if !looked {
+            point = noted(target, &m, &options.target, reading)?;
+            looked = true;
+        }
+        if reaches(&options.target, (m.stop, m.ended), point) {
+            let chosen = if unnoted(&options.target, point) { Chosen::Unnoted } else { Chosen::Before };
             return Ok(Choice { chain: chain_of(target, id, reading)?, chosen, along });
         }
         earliest = Some(m.id);

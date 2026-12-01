@@ -64,6 +64,7 @@
 | SQLSTATE | The five characters of a statement's outcome. [SQLSTATE and SQLCODE](a-sqlstate.md). |
 | storage engine *(extension)* | What keeps a table's rows. It is the row store, `rowstore`, by default, the column store, `columnstore`, named by CREATE TABLE ... USING, or one a plug-in registers. On the same page it is called the engine. [Table Options](g-table-options.md), and [Tables and Indexes](../internals/06-tables.md) for how. |
 | temporary table | A table of which each session has rows of its own, gone as the session ends. It is global, created local or declared local. |
+| timeline *(extension)* | The history of one database's records in the archive of the log. Each restore through the archive begins one, numbered past every other and claimed as its history is written, so restores at once never share one. [Backups and Recovery](../operator/10-backups.md#recovery-to-a-point-in-time). |
 | transaction | Statements whose changes are made together, or not at all. A transaction is begun by the first statement that needs one, and ended by COMMIT or ROLLBACK. |
 | unknown | The truth of a comparison with a null, neither true nor false. |
 | user *(extension)* | A name a server's client may prove it is, by a password the database keeps a verifier of, or by a certificate. [CREATE USER](../sql/statements/create-user.md). |
