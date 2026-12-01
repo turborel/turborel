@@ -5685,8 +5685,9 @@ the medoid, are held in memory reserved from the budget (D38).
   dead share first.
 - The codebook is borrowed for each query (`Codes::table`), so a
   database quantizer's own table of distances serves.
-- A checkpoint writes the meta page, and recovery mends the index from
-  the rows redone (D25).
+- A checkpoint writes the meta page with its count of deltas, and
+  recovery applies the deltas the log holds past it (D1584), then mends
+  the index from the rows redone (D25).
 
 A search gives each node it expands, in the candidate list, the
 full-precision distance that its read brought, in place of its code's
@@ -5718,8 +5719,9 @@ build and FreshDiskANN's prunes measure vectors held in arrays, by
 
 The graph is held in memory reserved from the budget (R10.7, D38,
 `engine/hnsw.rs`). Each change is appended to a log in pages as it is
-made, and a checkpoint folds the log into a new image, so opening the
-index again needs no rebuild (R14.6). The metric, the codec and the
+made, as the run of deltas the database logs too (D1584), and a
+checkpoint folds the log into a new image, with its count of deltas, so
+opening the index again needs no rebuild (R14.6). The metric, the codec and the
 filter run outside the graph's locks (R-ERR-4).
 
 Maintenance repairs a copy of the graph with no lock held, and swaps it
@@ -33616,16 +33618,51 @@ the copy that cut, so a member whose copy's differs, as one the log has
 not yet brought what its primary trained, declines the part, and the
 read runs alone (D1579). A cut of another method would carry it alike.
 
-Graphs replayed from the log are not the same on every member. The
-levels are seeded by row and vector, but a node's links follow the
-nodes there when it was inserted. The primary inserts as statements run,
-beside one another and a build's workers (D1565), and inserts and then
-removes the rows of a transaction rolled back. A copy following inserts
-a transaction's rows as it commits, and never those rolled back. Repair
-and consolidation run as each copy's own tombstones say, and renumber
-or reuse its nodes, and a quantizer trains on what each copy holds
-then. So HNSW and DiskANN reads are not cut, and the fingerprint is
-what a cut of theirs would be checked by.
+Graphs are the same on every member because the log holds their links.
+A node's links follow the nodes there when it was inserted, and the
+primary inserts as statements run, beside one another and a build's
+workers (D1565), so a copy inserting apart would link apart. So the
+copy taking changes logs each change an HNSW or DiskANN index makes of
+its structure, as deltas, and every other copy applies them and makes
+none of its own (`engine/linked.rs`, `db/linked.rs`). Its maintenance
+trains, repairs and consolidates nothing, and only writes its pages.
+
+- A delta states what its part of the graph now holds, never a step
+  from what it held. An HNSW delta is a node with its row, hash, count,
+  layer and vector or code, a count, a list whole with its kept count,
+  an id added to a list, the entry, the codec, or the graph compacted.
+  A DiskANN delta is a node's record, its links, flags, row and count,
+  a key of the row map put or taken, the meta page, or the codebook.
+  So a delta applied twice, or over pages written while it was made,
+  leaves what it would once. A list pruned, repaired or fostered is
+  logged whole for that reason.
+- Each delta is pushed onto the index's queue as its change is made,
+  under the lock of what it changed (D1567), so the deltas of a node
+  come in the order its changes were made. A node is appended with the
+  queue held, so no list naming it comes before it. An id is logged
+  where it was given, so ids given out of order by writers at degree 4,
+  and ids left unused, are placed as they were.
+- The queue is drained as a statement's change of the index ends, into
+  a record outside any transaction (`Change::Linked`), appended
+  unsynced. Its deltas are numbered on from the index's count of them,
+  which its image or meta page keeps. The commit that follows syncs
+  them with its own. A record past a gap in the count is refused.
+- A row rolled back, or rolled back to a savepoint, is taken out of the
+  index as any row is, a count lowered, and that is logged too. A crash
+  after an insert's deltas were logged and before its commit leaves the
+  node, counted, in the primary's graph as recovery replays it and in a
+  follower's alike.
+- An index is logged whole once built, after its definition, as a run
+  that begins by emptying a copy, so a copy holds the primary's graph
+  whatever its own build made. A database recovered logs each index
+  whole again, as what recovery mended was made before its log was set.
+  A follower, recovery and a restore apply the records in log order and
+  pass over the deltas an index's pages already hold. A follower mends
+  no such index from the rows it replays.
+
+The decisions are `apply_linked`'s skip and gap and `link_to`'s whole
+run. So every copy's fingerprint is its primary's once it has applied
+the same records.
 
 #### D1585. The exception of triggered actions nested in one another is told once, naming their triggers and the condition that failed the innermost
 

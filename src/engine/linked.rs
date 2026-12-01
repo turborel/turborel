@@ -163,7 +163,7 @@ impl<'a> Bytes<'a> {
 pub fn put_varint(out: &mut Vec<u8>, mut value: u64) {
     while value > 0x7F {
         out.push(u8::try_from(value & 0x7F).unwrap_or(0) | 0x80);
-        value >>= 7;
+        value >>= 7_u32;
     }
     out.push(u8::try_from(value).unwrap_or(0));
 }

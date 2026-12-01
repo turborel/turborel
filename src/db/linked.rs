@@ -134,6 +134,20 @@ impl Database {
     pub(super) fn apply_linked(&self, name: &str, first: u64, deltas: &[u8]) -> Result<()> {
         self.snapshot()?.index_of(name)?.apply_linked(first, deltas)
     }
+
+    /// \[DESIGN\] (RULES.md D1584) The number of the last change of index
+    /// `name`'s structure logged or applied, and its fingerprint, for a
+    /// test to compare across copies.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if there is no such index.
+    #[cfg(feature = "test-hooks")]
+    pub fn linked_stamp(&self, name: &str) -> Result<(Option<u64>, Option<u64>)> {
+        let st = self.snapshot()?;
+        let index = st.index_of(name)?;
+        Ok((index.structure_seq(), index.fingerprint()))
+    }
 }
 
 #[cfg(test)]

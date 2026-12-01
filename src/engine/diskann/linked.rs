@@ -173,6 +173,7 @@ impl DiskAnn {
     }
 
     /// Node `id`'s record as its page holds it, into `out`.
+    #[cfg(test)]
     pub(super) fn record_bytes(&self, id: u32, out: &mut Vec<u8>) -> Result<()> {
         let (page, offset) = self.locate(id)?;
         let content = self.inner.pool.read(self.inner.file, page)?;

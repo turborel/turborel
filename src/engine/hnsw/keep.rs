@@ -306,7 +306,9 @@ impl Hnsw {
             return Ok(false);
         }
         let mut pending = inner.pending.hold();
-        deltas.iter().for_each(|d| pending.push(d));
+        for d in deltas {
+            pending.push(d);
+        }
         drop(pending);
         let mut built = built;
         built.epoch = graph.epoch.wrapping_add(1);

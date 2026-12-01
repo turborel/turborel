@@ -122,6 +122,13 @@ is the same on any number of threads. EXECUTOR.DEGREE, as the session
 sets it, bounds the threads
 ([CREATE INDEX](../sql/statements/create-index.md)).
 
+On a replica group the primary logs each link its `hnsw` or `diskann`
+graph makes, as a build ends and as each statement inserts or deletes,
+and every other member applies them and links nothing of its own. So
+each member holds the primary's graph link for link, whatever order its
+writers ran in, and so does a database recovered after a crash or
+restored from a backup.
+
 ```sql
 COMMIT;
 SET EXECUTOR.DEGREE = 2;

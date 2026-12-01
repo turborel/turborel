@@ -77,7 +77,8 @@ as it likes and change that layout, and the log does not notice.
 
 The log holds no index entries. Its index records are definitions only,
 and after a crash the indexes are mended or rebuilt from the rows (8.9).
-The one exception is a checkpoint's list of stale entries (8.8).
+The exceptions are a checkpoint's list of stale entries (8.8), what an
+index trains, and a graph's links, below.
 
 What an index trains is logged too, as an IVF index's centroids and its
 quantizer's codec (D1580). Training samples the entries in the order
@@ -91,6 +92,24 @@ of the nearest logged centroid, which is the list an insert chooses. So
 every copy holds the same rows in each list, and recovery replays the
 record alike. An index recovery rebuilds of its rows takes the state the
 log held of the one it replaces. The state is the index method's, opaque to the log.
+
+The links of an HNSW or DiskANN graph are logged as well (D1584). A
+node's links follow the nodes there when it was inserted, and writers
+insert beside one another, so a copy inserting apart would link apart.
+Each change the primary's copy makes of its graph is pushed as a delta
+onto the index's queue, under the lock of what it changed, and the
+queue is drained into a LINKED record outside any transaction as the
+change ends. The record is appended unsynced, and the commit after it
+syncs it. Each delta states what its part of the graph now holds, so a
+delta applied twice, or over pages written while it was made, leaves
+what it would once. The deltas are numbered, the index's pages keep the
+number of the last, and a copy passes over those it holds and refuses
+a gap. A row rolled back is taken out of the index, and that is logged
+too. A built index is logged whole after its definition, as a run that
+empties a copy first, and so is each index of a database recovered,
+since recovery mended it before its log was set. A follower, recovery
+and a restore apply the records in log order, and a follower mends no
+such index from its rows.
 
 A record of a table with encodings, compression or encryption, is
 sealed whole through them, as the table's pages are (D48). Replay

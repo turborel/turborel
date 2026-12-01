@@ -218,19 +218,16 @@ fn apply_node(graph: &mut Graph, b: &mut Bytes<'_>) -> Result<()> {
     if at != graph.len() || level > super::random::MAX_LEVEL {
         return Err(corrupt("a node is appended out of order"));
     }
-    match graph.code_bytes() {
-        Some(bytes) => {
-            let code = b.take(bytes)?.to_vec();
-            graph.push_code((row, hash, count), level, &code);
-        }
-        None => {
-            let mut floats = vec![0.0_f32; graph.dims];
-            for x in &mut floats {
-                *x = f32::from_bits(u32::from_le_bytes(b.take(4)?.try_into().map_err(|_| corrupt("a float is cut short"))?));
-            }
-            graph.push((row, hash, count), level, &floats);
-        }
+    if let Some(bytes) = graph.code_bytes() {
+        let code = b.take(bytes)?.to_vec();
+        graph.push_code((row, hash, count), level, &code);
+        return Ok(());
     }
+    let mut floats = vec![0.0_f32; graph.dims];
+    for x in &mut floats {
+        *x = f32::from_bits(u32::from_le_bytes(b.take(4)?.try_into().map_err(|_| corrupt("a float is cut short"))?));
+    }
+    graph.push((row, hash, count), level, &floats);
     Ok(())
 }
 
@@ -364,7 +361,7 @@ impl Hnsw {
         }
         *crate::sync::write(&inner.sink)? = sink;
         drop((pending, graph));
-        if whole { self.logged(&mut *log) } else { Ok(()) }
+        if whole { self.logged(&mut log) } else { Ok(()) }
     }
 
     /// \[DESIGN\] (RULES.md D1584) Makes the index follow another copy's

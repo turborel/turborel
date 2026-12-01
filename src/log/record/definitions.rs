@@ -345,6 +345,12 @@ pub(super) fn put_creator(out: &mut Vec<u8>, name: &str, allowed: bool) {
     out.put_u8(u8::from(allowed));
 }
 
+/// Writes an index's name and the options it is altered to.
+pub(super) fn put_index_options(out: &mut Vec<u8>, name: &str, options: &[(String, Value)]) {
+    out.put_str(name);
+    put_options(out, options);
+}
+
 /// Writes an index's name and the state it trained.
 pub(super) fn put_trained(out: &mut Vec<u8>, index: &str, state: &[u8]) {
     out.put_str(index);
