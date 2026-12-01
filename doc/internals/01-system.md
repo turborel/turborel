@@ -48,6 +48,7 @@ turborel-replication      turborel-plugin (the SDK)
 beside the core   turborel-lz4, turborel-aes    encodings, as plug-ins
                   turborel-simd                 kernels on vector instructions
                   turborel-jemalloc             the server program's allocator
+the build         turborel-icon                 the programs' icons, linked on Windows
 tools             xtask, turborel-test-support
 ```
 
@@ -57,7 +58,9 @@ never depends on the client, nor the client on the server. Replication
 lives in a crate of its own that depends on the core alone, and the core
 never depends on it (12.2). The plug-in SDK depends on the core alone, so
 an author's program builds against the same frames the database reads
-(13.9).
+(13.9). The programs' build scripts alone depend on the icon crate, which
+depends on nothing, and it puts each program's icon in its file on Windows
+without a tool of that system's (D1601).
 
 The direction matters more than the list. Nothing below reaches up. The
 core knows nothing of a server, of a network or of replication, and each
@@ -276,7 +279,7 @@ volume is wrong and is fixed (R-DOC-10).
 ## See also
 
 - Decisions D3, D15, D25, D26, D27, D29, D31, D32, D34, D35, D39, D42,
-  D30, D48, D57 and D296, and rules R-SAFE-1, R-SAFE-3 and R-DOC-10, in
+  D30, D48, D57, D296 and D1601, and rules R-SAFE-1, R-SAFE-3 and R-DOC-10, in
   RULES.md.
 - The contracts `StorageEngine`, `TableStorage`, `IndexMethod`, `Index`,
   `Log`, `FileSystem` and `Rule`.
