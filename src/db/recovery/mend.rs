@@ -7,8 +7,13 @@
 //!
 //! The changes are decoded once more after their undo, as they are redone.
 //! The entries of each change's images are gathered then, and taken back
-//! in batches on the workers as the entries made are below, each a look up
-//! and seldom a removal (`Index::holds`). That takes back the row's key now
+//! in batches on the workers, each a look up and seldom a removal
+//! (`Index::holds`). Those of every index are spread over every worker by
+//! the hash of their row, as an entry taken back leaves the same index
+//! whatever order the rows are taken in, and a row's are taken back by one
+//! worker in their order. The image after of a change logged past the
+//! capture the indexes were reopened by is left out, as they hold no
+//! entry it made (`Analysis::may_hold`). That takes back the row's key now
 //! too, because a row recovery touched is as one of its images left it.
 //! The rows each change touched are kept in a list that spills, apart from
 //! the changes, and once the replay is done the entry of each row under
@@ -141,9 +146,11 @@ impl Batch {
         if self.bytes >= self.most { self.run() } else { Ok(()) }
     }
 
-    /// The worker that makes the entry of `row` in the index of `slot`.
+    /// The worker that makes the entry of `row` in the index of `slot`. Of
+    /// a batch taking back, every index's entries are spread by row, as
+    /// what a taking back leaves does not hang on the order of its rows.
     fn owner(&self, slot: usize, row: RowId) -> usize {
-        let spread = self.indexes.get(slot).is_some_and(|m| m.spread);
+        let spread = self.taking || self.indexes.get(slot).is_some_and(|m| m.spread);
         let slot = u64::try_from(slot).unwrap_or(u64::MAX);
         let chosen = if spread { xxh3_64_words(&[slot, row], 0) } else { slot };
         let threads = u64::try_from(self.threads).unwrap_or(1);
@@ -270,7 +277,8 @@ impl Database {
         let mut touched = Touched::new(st.list_space());
         let mut taken = Batch::taking(workers_of(&st), st.load_area().bytes);
         changes.visit(&decode, &mut |change| {
-            timed(&taking, || st.take_back_images(change, &|ix| st.mended(ix), &mut taken))?;
+            let held = analysis.may_hold(change.lsn);
+            timed(&taking, || st.take_back_images((change, held), &|ix| st.mended(ix), &mut taken))?;
             let last = change.group.as_ref().map_or(change.row, |(last, _)| *last);
             touched.push(TouchedRows { table: change.table.clone(), first: change.row, last }, &mut encode_touched)?;
             if analysis.stands(change) && self.redo(change, analysis)? {
@@ -322,15 +330,19 @@ impl State {
 
     /// Gives `taken` every entry of the row `change` touched under the
     /// keys of its images, in each index `kept` chooses, to take back. A
-    /// load's group's are taken back at once.
-    fn take_back_images(&self, change: &RowChange, kept: &impl Fn(&IndexDesc) -> bool, taken: &mut Batch) -> Result<()> {
+    /// load's group's are taken back at once. Its image after is left out
+    /// unless the indexes may hold what `change` made, `held`. An index
+    /// holding that row's entry under that key then held it before the
+    /// change, under the image before of the row's first change after the
+    /// capture, which is taken back (RULES.md D1497).
+    fn take_back_images(&self, (change, held): (&RowChange, bool), kept: &impl Fn(&IndexDesc) -> bool, taken: &mut Batch) -> Result<()> {
         if let Some((_, extent)) = &change.group {
             return self.take_back_group(change, extent, kept);
         }
         // A dropped table has no indexes left to mend (`Database::redo`).
         for (ix, partition) in self.table_indexes(&change.table).into_iter().filter(|(ix, _)| kept(ix)) {
             let (slot, row) = (taken.slot(&ix, self.index_of(&ix.name)?), Self::entry_id(partition, change.row)?);
-            for key in change.before.iter().chain(&change.after).filter_map(|r| ix.entry_of(r)) {
+            for key in change.before.iter().chain(change.after.iter().filter(|_| held)).filter_map(|r| ix.entry_of(r)) {
                 taken.push(Wanted { slot, key, row, read: (change.row, hints::NO_LEAF) })?;
             }
         }

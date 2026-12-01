@@ -95,3 +95,19 @@ fn mending_reads_as_much_however_many_rows_share_a_key() {
     assert!(few > 0, "the index was mended");
     assert!(many <= few.saturating_mul(2), "{many} entries read over 4000 rows of the key, {few} over 200");
 }
+
+/// Verifies: [DESIGN] RULES.md D1497. The indexes reopened by an image
+/// captured at a position may hold what a change logged before it made,
+/// and what one logged at or before a later checkpoint record made, and
+/// nothing else; with no capture known, they may hold anything.
+#[test]
+fn indexes_reopened_hold_only_changes_before_their_capture() {
+    let none = analysis::Analysis::default();
+    assert!(none.may_hold(Lsn(u64::MAX)), "no capture known");
+    let image = analysis::Analysis { captured: Some(Lsn(100)), ..analysis::Analysis::default() };
+    assert!(image.may_hold(Lsn(99)));
+    assert!(!image.may_hold(Lsn(100)), "a change at the capture is after it");
+    let later = analysis::Analysis { captured: Some(Lsn(100)), checkpointed: Some(Lsn(150)), ..analysis::Analysis::default() };
+    assert!(later.may_hold(Lsn(150)), "a later capture is before its record");
+    assert!(!later.may_hold(Lsn(151)));
+}

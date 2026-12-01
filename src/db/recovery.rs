@@ -204,7 +204,13 @@ impl Database {
         definitions: Definitions,
     ) -> Result<(RecoveryReport, Touched)> {
         let mut report = RecoveryReport::default();
-        let mut analysis = Analysis::default();
+        // Only an image names a capture. A follower's capture is of records
+        // replayed, not of its own checkpoint records, so none is known.
+        let captured = match definitions {
+            Definitions::From(at) => Some(at),
+            Definitions::All | Definitions::Following(_) => None,
+        };
+        let mut analysis = Analysis { captured, ..Analysis::default() };
         let mut changes = Changes::new(self.snapshot()?.list_space());
         let mut replaying = Replaying { definitions, pending: HashMap::new(), lobs: HashMap::new() };
         for read in records {

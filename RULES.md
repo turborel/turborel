@@ -31964,7 +31964,18 @@ had, of a row written after the checkpoint, so the adds are the work,
 and they run on the database's workers (`db/recovery/mend.rs`). The
 changes are decoded once after their undo, and the entries of each
 change's images are gathered as it is redone and taken back in batches
-on the workers, as the entries made are. The rows each touched are
+on the workers. Those of every index are spread over every worker by the
+hash of their row, as taking an entry back leaves the same index whatever
+order the rows come in, and one row's are taken back by one worker in
+their order. A checkpoint captures its tables and indexes with the gate
+shut, holding every change logged before its position and none after
+(D590). So the image after of a change logged at or past the capture
+the image names, and past the newest checkpoint record read, which a
+capture made durable without its image precedes, is no entry an index
+can hold, and is not looked up. An entry under that key of that row was
+there before the change, and is taken back by the image before of the
+row's first change after the capture. Nearly every change past the
+capture is an insert, which then takes back nothing. The rows each touched are
 kept in a list of their own that spills past the work area, so the
 changes are not read again. Mending reads that list a segment at a
 time, sorts its rows, and reads each once, table by table in row order,
