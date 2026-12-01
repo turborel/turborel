@@ -270,7 +270,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	750a050e96c6b94d	two settings are added to the list of built-in ones, which the chapter does not enumerate, so it stays true
 05-catalog	tree	src/system	c9100b5be275e846	
-06-tables	chapter	-	43cee714fba1cb67	
+06-tables	chapter	-	f33b5821beeb0e45	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	26d84d43bc5ac879	D106 names the XML search's methods by their trait, XmlSearch, which the chapter does not name
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -285,7 +285,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D149	2a2fedf308b98273	
 06-tables	decision	D1495	6c981d888e757d19	
 06-tables	decision	D1496	24c903d30ac61a3a	
-06-tables	decision	D1497	f601f4160a90af60	
+06-tables	decision	D1497	ced6aee6901081b4	
 06-tables	decision	D15	523b7f4100a7ad72	
 06-tables	decision	D150	79c0248e6d49a430	
 06-tables	decision	D1520	fbe5b3f4c09b9ed6	
@@ -399,7 +399,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	065f81cdac1a6c68	
-08-log	chapter	-	6d58bb708ccd8b6f	
+08-log	chapter	-	c4db31b7638079b0	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -408,8 +408,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1235	53271643fc7be744	
 08-log	decision	D1250	3dab04c19f6eee43	
 08-log	decision	D1258	96b43bceeb6b476f	
-08-log	decision	D1497	f601f4160a90af60	
-08-log	decision	D1529	0000000000000000	
+08-log	decision	D1497	ced6aee6901081b4	
+08-log	decision	D1529	2f0ec15fdd90aae4	
 08-log	decision	D160	6ff48d4b58b01a1d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D163	adb17dfb2a67567f	
 08-log	decision	D164	22c064d390b41356	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -439,7 +439,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/backup	30bafbe15a54cdbb	
 08-log	tree	src/db/backup	1b828e2d20a35d7f	a seed of a replica group member added beside the restore, which the log and its replay are unchanged by
 08-log	tree	src/db/checkpoint	74e1e561d363ec57	
-08-log	tree	src/db/recovery	02fc441e6cf65acf	
+08-log	tree	src/db/recovery	08d1afd1fc4842b6	
 08-log	tree	src/log	06cb68d34a79f700	
 08-log	tree	src/log/file	c0c6683e0cd72813	
 09-storage	chapter	-	91a1839849d8f601	
