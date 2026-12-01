@@ -10,10 +10,10 @@ use crate::index::{Approximation, FilterHint};
 use crate::vector::{Layout as VectorLayout, Shape, typed, value_of};
 
 /// The dimensions of the column.
-const DIMS: u32 = 100;
+pub(super) const DIMS: u32 = 100;
 
 /// VECTOR(`dims`, FLOAT32, `layout`).
-fn column(dims: Option<u32>, layout: VectorLayout) -> DataType {
+pub(super) fn column(dims: Option<u32>, layout: VectorLayout) -> DataType {
     typed(Shape { dims, element: Some(Element::Float32), layout: Some(layout) }).unwrap()
 }
 
@@ -30,7 +30,7 @@ fn filled() -> (SparseMethod, Arc<dyn Index>) {
 }
 
 /// VECTOR_DISTANCE of `metric`, approximately for `first` rows, of `query`.
-fn query(metric: &str, value: Value, approximation: Approximation) -> NearestQuery {
+pub(super) fn query(metric: &str, value: Value, approximation: Approximation) -> NearestQuery {
     let function = crate::vector::functions().into_iter().find(|f| f.name() == "VECTOR_DISTANCE").unwrap();
     NearestQuery {
         function: ScalarRef(function),
@@ -44,7 +44,7 @@ fn query(metric: &str, value: Value, approximation: Approximation) -> NearestQue
     }
 }
 
-fn asked(first: usize, radius: Option<f64>, filter: FilterHint) -> Approximation {
+pub(super) fn asked(first: usize, radius: Option<f64>, filter: FilterHint) -> Approximation {
     Approximation { first, search_list: None, beam_width: None, probes: None, accuracy: None, widen: 1, radius, filter }
 }
 

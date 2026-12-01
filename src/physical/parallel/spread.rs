@@ -46,7 +46,10 @@ pub(super) fn members(db: &State, stream: &Plan, (rows, degree): (usize, usize))
         n => n,
     }
     .max(1);
-    let returned = piped(stream).unwrap_or_else(|| cost_of(rows)).max(1.0_f64) * ROW_RETURNED;
+    // [DESIGN] (RULES.md D1579) Each morsel of a nearest read gives back
+    // as many rows as it asks at most.
+    let given = if let Plan::Nearest(read) = stream { Some(cost_of(read.first) * cost_of(morsels)) } else { piped(stream) };
+    let returned = given.unwrap_or_else(|| cost_of(rows)).max(1.0_f64) * ROW_RETURNED;
     bounded(asked, (cost_of(rows), returned), (morsels, degree, workers))
 }
 

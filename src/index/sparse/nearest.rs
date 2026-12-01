@@ -66,26 +66,31 @@ fn query_vector(value: &Value, (dims, element): (u32, Element)) -> Option<Sparse
     SparseVector::new(dims, entries).ok()
 }
 
+/// The query vector of `query` on a column of `shape`, if the index
+/// serves it.
+pub(super) fn served(query: &NearestQuery, shape: Option<(u32, Element)>) -> Option<SparseVector> {
+    let (Some(_), Some(call), Some(shape)) = (query.approximate.as_ref(), query.metric.as_deref(), shape) else { return None };
+    query_vector(&query.value, shape).filter(|_| same_metric(DOT, call))
+}
+
 /// The candidates of an approximate search of `tree`, of a column of
-/// `shape`, as (distance, row) nearest first, or none to decline.
+/// `shape`, as (distance, row) nearest first, or none to decline. They are
+/// of the rows `rows`, the first and the last, if given (RULES.md D1581).
 ///
 /// # Errors
 ///
 /// Those of the tree and of `filter`.
 pub(super) fn candidates(
     tree: &SparseTree,
-    shape: Option<(u32, Element)>,
+    (shape, rows): (Option<(u32, Element)>, Option<(u64, u64)>),
     (query, budget): (&NearestQuery, &Arc<MemoryBudget>),
     filter: Option<&mut dyn RowFilter>,
 ) -> Result<Option<Vec<(f64, u64)>>> {
-    let (Some(approximation), Some(call), Some(shape)) = (query.approximate.as_ref(), query.metric.as_deref(), shape) else {
-        return Ok(None);
-    };
-    let Some(q) = query_vector(&query.value, shape).filter(|_| same_metric(DOT, call)) else { return Ok(None) };
+    let (Some(approximation), Some(q)) = (query.approximate.as_ref(), served(query, shape)) else { return Ok(None) };
     let asked = Asked::of(approximation);
     let key = entry_key();
     let mut admits = filter.map(|f| move |row: u64| f.admits(&key, row));
-    let ask = Ask { filter: admits.as_mut().map(|a| -> &mut dyn FnMut(u64) -> Result<bool> { a }), rescore: None };
+    let ask = Ask { filter: admits.as_mut().map(|a| -> &mut dyn FnMut(u64) -> Result<bool> { a }), rescore: None, rows };
     let found = match asked.radius {
         Some(radius) => tree.within(&q, -radius, ask, budget),
         None => tree.top_k(&q, asked.list(asked.wanted), ask, budget),
