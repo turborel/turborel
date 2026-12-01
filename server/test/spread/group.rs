@@ -300,6 +300,14 @@ impl Group {
         s.commit().map_err(|e| e.code)
     }
 
+    /// Makes user `name` on `db`, unless an earlier try of a setup made it.
+    pub(crate) fn user(db: &Database, name: &str) -> Result<(), Code> {
+        match db.create_user(name, b"x") {
+            Ok(()) | Err(turborel::error::SqlError { code: Code::Constraint | Code::Policy, .. }) => Ok(()),
+            Err(e) => Err(e.code),
+        }
+    }
+
     /// Stops every member.
     pub(crate) fn stop_all(mut self) {
         for me in 0..self.nodes.len() {
