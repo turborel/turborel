@@ -23,7 +23,9 @@ use crate::replication::eventually;
 /// must hold before the queries are asked, and `queries` the queries each
 /// read through an index of the method. Each query filters its index's
 /// rows further, as a part whose members give back every row they read
-/// gains nothing and is not spread (RULES.md D1518).
+/// gains nothing and is not spread (RULES.md D1518). Its filter raises no
+/// error, as a conjunct that may raise one is checked of every row and
+/// keeps the table's scan.
 pub(crate) struct Case<'a> {
     /// The name of the replica group, unique among the tests.
     pub(crate) name: &'a str,

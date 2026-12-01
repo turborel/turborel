@@ -37,6 +37,7 @@ fn table(degree: u32) -> Session {
             .collect();
         s.run(&format!("INSERT INTO T VALUES {}", values.join(", "))).unwrap();
     }
+    s.commit().unwrap();
     s.run("CREATE VECTOR INDEX TSV ON T (SV) ORGANIZATION INVERTED").unwrap();
     s.commit().unwrap();
     for set in ["SET EXECUTOR.MORSEL_ROWS = 64", "SET EXECUTOR.PARALLEL_MIN_ROWS = 0"] {
