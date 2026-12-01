@@ -19,7 +19,6 @@ use turborel::log::{FileLog, FileLogOptions, Log, Lsn};
 use turborel::params::Load;
 use turborel::value::Value;
 use turborel::value::lob::Lob;
-use turborel::value::types::TypeRegistry;
 
 use crate::common::{Scratch, after_crash, contents, exec, number, os, rows};
 use crate::file_manager::keeping;
@@ -255,7 +254,7 @@ fn state(db: &Database) -> Vec<String> {
 /// them.
 fn kinds_logged(dir: &Path) -> Vec<u8> {
     let (log, _) = FileLog::open(os(), &dir.join("log"), &turborel::hash::builtin(), &[], FileLogOptions::default()).unwrap();
-    log.read_from(Lsn(0)).map(|read| Record::decode(&read.unwrap().1, &TypeRegistry::builtin()).unwrap().change.kind()).collect()
+    log.read_from(Lsn(0)).map(|read| Record::decode(&read.unwrap().1, &Database::new().types().unwrap()).unwrap().change.kind()).collect()
 }
 
 /// Verifies: [DESIGN] RULES.md D57, D25 (the coverage of record kinds). For

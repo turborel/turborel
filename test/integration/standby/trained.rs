@@ -12,7 +12,6 @@ use turborel::db::{Database, OpenOptions, Opened, Session, Standby};
 use turborel::log::record::Record;
 use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::threads::JobPolicy;
-use turborel::value::types::TypeRegistry;
 use turborel::value::{Decimal, Value};
 
 use crate::common::{Scratch, after_crash, rows};
@@ -121,7 +120,7 @@ fn replayed(follower: &Database, log: &MemoryLog, from: Lsn, keep: &dyn Fn(&[u8]
 
 /// The kind of the record `bytes` holds.
 fn kind(bytes: &[u8]) -> u8 {
-    Record::decode(bytes, &TypeRegistry::builtin()).unwrap().change.kind()
+    Record::decode(bytes, &Database::new().types().unwrap()).unwrap().change.kind()
 }
 
 /// The nearest rows of five queries through `db`, read on four threads.
