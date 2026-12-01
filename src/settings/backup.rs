@@ -71,7 +71,7 @@ pub(super) fn definitions() -> [Definition; 7] {
         ),
         defined(
             ("ARCHIVE.TIMELINE", Kind::Integer { min: 1, max: i128::from(u32::MAX) }, whole(1)),
-            "The timeline the database's archived records are kept under, 1 for a database never restored and a new one for each restore, set by the restore so it never writes over the archive of the database it was restored from.",
+            "The timeline the database's archived records are kept under, 1 for a database never restored and a new one for each restore or copy, set by the restore or copy so it never writes over the archive of the database it was made from. SET DATABASE may not set it.",
         ),
         defined(
             ("BACKUP.COMPRESSION", Kind::Choice(SWITCHES), text(OFF)),
