@@ -1,7 +1,7 @@
 //! Unit tests of how mending takes back an index's entries on the
 //! database's workers (RULES.md R-TEST-1).
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::ThreadId;
 
 use super::*;
@@ -15,18 +15,23 @@ struct Noted {
     removed: Mutex<Vec<(ThreadId, RowId)>>,
 }
 
+/// `mutex`, locked, a poisoned one as it was left.
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 impl Index for Noted {
     fn insert(&self, _key: Key, row: RowId) -> Result<()> {
-        self.held.lock().unwrap().insert(row);
+        locked(&self.held).insert(row);
         Ok(())
     }
     fn remove(&self, _key: &Key, row: RowId) -> Result<()> {
-        self.held.lock().unwrap().remove(&row);
-        self.removed.lock().unwrap().push((std::thread::current().id(), row));
+        locked(&self.held).remove(&row);
+        locked(&self.removed).push((std::thread::current().id(), row));
         Ok(())
     }
     fn rows(&self, _key: &Key) -> Result<Vec<RowId>> {
-        Ok(self.held.lock().unwrap().iter().copied().collect())
+        Ok(locked(&self.held).iter().copied().collect())
     }
     fn estimate(&self, _probe: &Probe) -> Option<usize> {
         None
@@ -63,7 +68,7 @@ fn desc(name: &str) -> IndexDesc {
 fn entries_held_are_taken_back_on_the_mending_thread_in_order() {
     let held: HashSet<RowId> = (0..400).filter(|r| r % 3 != 0).collect();
     let index = Arc::new(Noted { held: Mutex::new(held.clone()), removed: Mutex::new(Vec::new()) });
-    let as_index: Arc<dyn Index> = Arc::clone(&index) as Arc<dyn Index>;
+    let as_index: Arc<dyn Index> = Arc::<Noted>::clone(&index);
     let mut batch = Batch::taking(4, usize::MAX);
     let slot = batch.slot(&desc("T_V"), &as_index);
     for row in (0..400).rev() {
