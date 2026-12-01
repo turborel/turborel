@@ -34,6 +34,9 @@ mod backup;
 mod config_file;
 mod databases;
 mod geometry;
+// The icon is linked into the program on Windows alone (RULES.md D1601).
+#[cfg(windows)]
+mod icon;
 mod keys;
 mod password_file;
 mod program;

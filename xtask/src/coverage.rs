@@ -1,8 +1,8 @@
 //! Structural coverage of the product's crates by their tests (RULES.md
 //! R-COV). The crates are those of `PACKAGES`. They are the library, the
 //! wire protocol, the plug-in SDK, the client, the server and its program,
-//! the command-line client, the LZ4 and AES-256-GCM plug-ins, replication
-//! and the vector kernels. Coverage is measured with rustc's source-based
+//! the command-line client, the LZ4 and AES-256-GCM plug-ins, replication,
+//! the vector kernels and the programs' icons. Coverage is measured with rustc's source-based
 //! coverage (`-C instrument-coverage`) and the LLVM tools of the pinned
 //! toolchain.
 //!
@@ -30,7 +30,7 @@ use crate::files;
 use crate::json::{self, Json};
 
 /// The packages whose coverage is measured.
-pub const PACKAGES: [&str; 11] = [
+pub const PACKAGES: [&str; 12] = [
     "turborel",
     "turborel-protocol",
     "turborel-plugin",
@@ -42,9 +42,10 @@ pub const PACKAGES: [&str; 11] = [
     "turborel-aes",
     "turborel-replication",
     "turborel-simd",
+    "turborel-icon",
 ];
 /// The measured sources, relative to the workspace root.
-const MEASURED_DIRS: [&str; 11] = [
+const MEASURED_DIRS: [&str; 12] = [
     files::LIBRARY_DIR,
     files::PROTOCOL_DIR,
     files::PLUGIN_DIR,
@@ -56,6 +57,7 @@ const MEASURED_DIRS: [&str; 11] = [
     files::AES_DIR,
     files::REPLICATION_DIR,
     files::SIMD_DIR,
+    files::ICON_DIR,
 ];
 /// Builds the example plug-in into the instrumented build directory, which
 /// a test build leaves out. The plug-in tests start it as a program of its
