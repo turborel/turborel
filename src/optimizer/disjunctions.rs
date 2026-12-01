@@ -16,8 +16,9 @@ pub const FACTOR_DISJUNCTIONS: &str = "factor_disjunctions";
 /// product of which each operand of a disjunction holds a conjunct, the
 /// disjunction of those conjuncts is added, implied by the whole, so it
 /// can be pushed to the table and filter it first. The filter keeps the
-/// same rows. Neither applies to one that can raise an error, as each
-/// changes which rows a condition is evaluated on (RULES.md D15).
+/// same rows. Each changes which rows a condition is evaluated on, but
+/// not of the rows it keeps, so one that can raise an error is factored
+/// too (RULES.md D15).
 pub struct FactorDisjunctions;
 
 impl Rule for FactorDisjunctions {
@@ -26,9 +27,6 @@ impl Rule for FactorDisjunctions {
     }
     fn apply(&self, plan: &LogicalPlan, _ctx: &RuleContext<'_>) -> Option<LogicalPlan> {
         let LogicalPlan::Filter { cond, input } = plan else { return None };
-        if cond.can_raise() {
-            return None;
-        }
         let mut conjuncts = Vec::new();
         split_and(cond.clone(), &mut conjuncts);
         let mut changed = false;

@@ -562,7 +562,8 @@ fn appended_batches(chain: Plan, (db, tx): (&Db, TxId), _deferred: &Deferred) ->
 
 /// A scan's batches (`TableStorage::scan_batches`), its columns `deferred` leaves unread late (RULES.md D361), told a sort's
 /// bound above if there is one (D379) and the ranges of the runtime filters told it, then judged by each of those filters, no
-/// row filtered by the condition yet (D369). It says to its filter, one that cannot raise, what it judged of each batch (D1266).
+/// row filtered by the condition yet (D369). It says to its filter what it judged of each batch (D1266), of no conjunct that can
+/// raise, which the filter judges itself (D15).
 fn scan_of(scan: (&QualifiedName, &[usize], Option<Filtering<'_>>), deferred: &Deferred, db: &Db, tx: TxId) -> Result<Batches> {
     let storage = Arc::clone(db.storage_of(scan.0)?);
     let mut pushed = scan.2.and_then(|(cond, _)| pushed_conjuncts(cond));
@@ -573,7 +574,7 @@ fn scan_of(scan: (&QualifiedName, &[usize], Option<Filtering<'_>>), deferred: &D
     if !more.is_empty() {
         pushed.get_or_insert_with(|| Conjunction(Vec::new())).0.extend(more);
     }
-    let hears = scan.2.filter(|(cond, _)| !cond.can_raise()).map(|(_, said)| said);
+    let hears = scan.2.map(|(_, said)| said);
     let read = vetted::scanned(storage, tx, (scan.1, pushed.as_ref()), deferred, hears);
     let batches = Box::new(counted(read, db.tx.stop_of(tx), |(b, _)| u64::try_from(b.rows).unwrap_or(u64::MAX)));
     Ok(runtime::applied(batches, told.to_vec(), scan.1, (db, true)))

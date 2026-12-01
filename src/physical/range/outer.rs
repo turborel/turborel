@@ -31,7 +31,10 @@ impl PhysicalPlanner<'_> {
         let flip = Flip { width: left.width(), right_width: right.width() };
         let swapped = kind == OuterJoin::Right;
         let on = if swapped { flip.cond(cond.clone()) } else { cond.clone() };
-        if !self.searchable(&on, probe.width()) {
+        let mut parts = Vec::new();
+        crate::logical::split_and(on.clone(), &mut parts);
+        // A geometry relationship is the geometry join's, as of an inner join.
+        if !self.searchable(&on, probe.width()) || parts.iter().any(|c| crate::physical::spatial::recognized(c).is_some()) {
             return None;
         }
         let est = self.estimating(|e| e.outer_card((kind, cond), (left, right))).rows;

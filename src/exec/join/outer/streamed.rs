@@ -5,9 +5,8 @@
 //! given as the left rows probe each part, not written to runs and merged back
 //! into the join's order, so a join of streams reads each of them once
 //! (`exec/batch/joined/outer.rs`). A part's right rows that matched none
-//! come once the left partition has probed it. The left rows of a null key
-//! or barred by their own condition, and the right rows of a null key,
-//! last. The pairs come in the order of their partitions.
+//! come once the left partition has probed it. The left rows of a null key,
+//! and the right rows of a null key, last. The pairs come in the order of their partitions.
 
 use std::collections::VecDeque;
 use std::iter::Peekable;
@@ -33,8 +32,7 @@ const UNMATCHED: u8 = 0;
 pub(super) fn joined(left: RowIter, (held, rest): (Vec<Row>, RowIter), spec: Spec, mut work: Work) -> RowIter {
     match prepared(left, (held, rest), &spec, &mut work) {
         Ok((pending, last)) => {
-            let judged = spec.own.1.is_some() && last.1;
-            Box::new(Streamed { spec, work, judged, pending, current: None, last: Some(last.0), ready: VecDeque::new(), done: false })
+            Box::new(Streamed { spec, work, pending, current: None, last: Some(last), ready: VecDeque::new(), done: false })
         }
         Err(e) => failed(e),
     }
@@ -44,20 +42,16 @@ pub(super) fn joined(left: RowIter, (held, rest): (Vec<Row>, RowIter), spec: Spe
 /// and how many times it was partitioned again.
 type Pending = (Box<dyn SpillRun>, usize, Box<dyn SpillRun>, usize);
 
-/// The rows given last, and whether the left had a row.
-type Last = (Vec<Records>, bool);
-
 /// Both operands partitioned, each pair to join, and the rows given last,
 /// the left's alone with nulls and the right's of a null key, after nulls
-/// if kept, and whether the left had a row.
-fn prepared(left: RowIter, (held, rest): (Vec<Row>, RowIter), spec: &Spec, work: &mut Work) -> Result<(Vec<Pending>, Last)> {
+/// if kept.
+fn prepared(left: RowIter, (held, rest): (Vec<Row>, RowIter), spec: &Spec, work: &mut Work) -> Result<(Vec<Pending>, Vec<Records>)> {
     let parts = Parts::new(spec, work)?;
     let (rights, lonely_right) = parts.rights(held.into_iter().map(Ok).chain(rest), spec, work)?;
-    let (lefts, lonely_left, any_left) = parts.lefts(left, spec, work)?;
-    let judged = spec.own.1.as_ref().filter(|_| any_left);
-    let lonely_right = alone_rights(lonely_right.into_records()?, (spec, judged), work)?;
+    let (lefts, lonely_left) = parts.lefts(left, spec, work)?;
+    let lonely_right = alone_rights(lonely_right.into_records()?, spec, work)?;
     let pending = rights.into_iter().zip(lefts).map(|((right, bytes), probes)| (right, bytes, probes, 0)).collect();
-    Ok((pending, (vec![lonely_left.into_records()?, lonely_right], any_left)))
+    Ok((pending, vec![lonely_left.into_records()?, lonely_right]))
 }
 
 /// A pair being joined, what is left of its right partition, its left
@@ -76,8 +70,6 @@ struct Pair {
 struct Streamed {
     spec: Spec,
     work: Work,
-    /// Whether the right's own condition is judged of each of its rows.
-    judged: bool,
     pending: Vec<Pending>,
     current: Option<Pair>,
     /// The rows given last, once every pair is joined.
@@ -110,7 +102,7 @@ impl Streamed {
     /// partition `probes`, its next part held, `before` the flags of the
     /// parts before.
     fn part_of(&mut self, mut right: Peekable<Records>, mut probes: Box<dyn SpillRun>, before: Option<Records>) -> Result<Pair> {
-        let part = Part::of(&mut right, (&self.spec, self.judged), &self.work)?;
+        let part = Part::of(&mut right, &self.spec, &self.work)?;
         let flags = if right.peek().is_none() { None } else { Some(self.work.run()?) };
         let left = probes.records()?;
         Ok(Pair { right, probes, part, left, before, flags })

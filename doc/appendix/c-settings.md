@@ -105,7 +105,7 @@ server's settings, those of REPLICATION marked *node* are the node's.
 | OPTIMIZER.FACTOR_DISJUNCTIONS | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.FETCH_DEPENDENTS_LATE | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.GROUP_BEFORE_OUTER_JOIN | ON | ONE OF ON, OFF | at once | *session* |
-| OPTIMIZER.HOIST_RAISING_EXPRESSIONS | ON | ONE OF ON, OFF | at once | *session* |
+| OPTIMIZER.HOIST_SORT_KEYS | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.INLINE_FUNCTIONS | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.MARK_JOINS | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.MAX_PASSES | 64 | INTEGER FROM 1 TO 1000000 | at once |  |
@@ -119,7 +119,6 @@ server's settings, those of REPLICATION marked *node* are the node's.
 | OPTIMIZER.PUSH_FILTER_THROUGH_WINDOW | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.PUSH_HAVING_INTO_WHERE | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.PUSH_LIMIT_THROUGH_UNION | ON | ONE OF ON, OFF | at once | *session* |
-| OPTIMIZER.PUSH_RAISING_FILTER_INTO_PRODUCT | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.REDUCE_GROUPING_KEYS | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.REMOVE_REDUNDANT_DISTINCT | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.SEMI_JOINS | ON | ONE OF ON, OFF | at once | *session* |
@@ -190,7 +189,7 @@ Each is described in a sentence.
 - ARCHIVE.RETENTION_SECONDS. The seconds an archived segment is kept. Zero means for ever. An older one is removed once the newest backup no longer needs its records.
 - ARCHIVE.SEGMENT_BYTES. The bytes of records gathered before they are archived as one segment.
 - ARCHIVE.TARGET. Where the log is archived, a directory's path or a location of a target provider's scheme, as scheme:rest; none if empty.
-- ARCHIVE.TIMELINE. The timeline the database's archived records are kept under, 1 for a database never restored and a new one for each restore, set by the restore so it never writes over the archive of the database it was restored from.
+- ARCHIVE.TIMELINE. The timeline the database's archived records are kept under, 1 for a database never restored and a new one for each restore or copy, set by the restore or copy so it never writes over the archive of the database it was made from. SET DATABASE may not set it.
 - ARCHIVE.TIMEOUT_MS. The most milliseconds a durable record waits to be archived, whatever ARCHIVE.SEGMENT_BYTES says. Zero archives every record as soon as the archiver runs.
 - BACKUP.COMPRESSION. Whether backups and archived segments pass through the LZ4 encoding, which must be registered, before the database's own encodings, ON, or not, OFF.
 - CATALOG.COMPACT_AFTER_IMAGES. The images the catalog file holds after which the next is written, alone, to the other file.

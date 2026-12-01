@@ -125,9 +125,12 @@ fn geometry_index_filters_refine_candidates_and_equal_scans() {
     }
 }
 
-/// Verifies: [DESIGN] D15, D85. Prepared geometry lookups replace NULL,
-/// EMPTY and reference-changing values. An SRID mismatch outside every
-/// stored envelope must still raise, even when the query geometry is empty.
+/// Verifies: [DESIGN] D15, D85; [ISO/IEC 9075:1992 §3.3.4.4]. Prepared
+/// geometry lookups replace NULL, EMPTY and reference-changing values. An
+/// SRID mismatch outside every stored envelope must still raise, even when
+/// the query geometry is empty. A division beside the lookup is
+/// inessential of every row the index leaves out, so the index is read,
+/// and it raises of a row the lookup finds alone.
 #[test]
 fn geometry_index_prepared_values_preserve_srid_errors() {
     let db = populated();
@@ -146,10 +149,14 @@ fn geometry_index_prepared_values_preserve_srid_errors() {
         let value = Geometry::from_wkt(text, 0).unwrap().to_value();
         assert_eq!(a.open_prepared(&query, &[value]).and_then(|mut c| c.fetch()).unwrap_err().code, Code::Data);
     }
-    let bad = "SELECT ID FROM SHAPES WHERE ST_INTERSECTS(G, ST_POINT(5, 5, 4326)) = 1 AND 1 / (ID - 10) > 0";
-    let plan = a.physical_plan(bad, &Params::new()).unwrap();
-    assert!(!plan.contains("SHAPES_G"), "{plan}");
-    assert_eq!(rows(&a, bad).unwrap_err(), Code::Data);
+    let found = rows(&a, "SELECT ID FROM SHAPES WHERE ST_INTERSECTS(G, ST_POINT(5, 5, 4326)) = 1 ORDER BY ID").unwrap();
+    let divided =
+        |id: &str| format!("SELECT ID FROM SHAPES WHERE ST_INTERSECTS(G, ST_POINT(5, 5, 4326)) = 1 AND 1 / (ID - {id}) <> 0 ORDER BY ID");
+    let plan = a.physical_plan(&divided(&found[0]), &Params::new()).unwrap();
+    assert!(plan.contains("SHAPES_G"), "{plan}");
+    assert_eq!(rows(&a, &divided(&found[0])).unwrap_err(), Code::Data);
+    assert!(!found.contains(&"10".to_owned()), "{found:?}");
+    assert_eq!(rows(&a, &divided("10")), Ok(found));
 }
 
 /// Verifies: [DESIGN] D85. Old snapshots see their own envelope and shape.
@@ -162,7 +169,7 @@ fn geometry_index_rechecks_visible_projection_and_shape() {
     writer.run("UPDATE SHAPES SET G = ST_GEOMFROMTEXT('LINESTRING (0 0, 4 4)', 4326) WHERE ID = 0").unwrap();
     writer.commit().unwrap();
     reader.run("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ").unwrap();
-    let diagonal = "SELECT ID FROM SHAPES WHERE ST_INTERSECTS(G, ST_POINT(1, 1, 4326)) = 1 AND ID = 0";
+    let diagonal = "SELECT ID FROM SHAPES WHERE ST_INTERSECTS(G, ST_POINT(1, 1, 4326)) = 1 AND ID + 0 = 0";
     assert!(reader.physical_plan(diagonal, &Params::new()).unwrap().contains("SHAPES_G"));
     assert_eq!(rows(&reader, diagonal).unwrap(), ["0"]);
     writer.run("UPDATE SHAPES SET G = ST_GEOMFROMTEXT('LINESTRING (0 4, 4 0)', 4326) WHERE ID = 0").unwrap();

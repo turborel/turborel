@@ -24,11 +24,12 @@ fn applied(cond: Cond) -> Option<LogicalPlan> {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.15 GR3]; [DESIGN] RULES.md D374,
 /// D15. A conjunct over the partitioning column goes below the window,
-/// one over another column stays above. None goes below beside one left
-/// above that can raise, which would then be evaluated of fewer rows.
+/// one over another column stays above. One goes below beside one left
+/// above that can raise, which is then evaluated of fewer rows, as it is
+/// inessential of a row the other is false of [ISO/IEC 9075:1992 §3.3.4.4].
 ///
-/// Decision `down.is_empty() || keep can raise`. MC/DC: (F F) moved;
-/// (T F) left; (F T) left.
+/// Decision `down.is_empty()`. (F) moved, beside a conjunct that cannot
+/// raise and one that can; (T) left.
 #[test]
 fn conjuncts_of_the_partition_go_below() {
     let partitioned = Cond::Compare(Expr::Column(0), CompOp::Eq, number(7));
@@ -38,6 +39,6 @@ fn conjuncts_of_the_partition_go_below() {
     let Some(LogicalPlan::Filter { input, .. }) = applied(both(&other)) else { panic!("F F") };
     let LogicalPlan::Window(window) = *input else { panic!("a window") };
     assert!(matches!(window.input, LogicalPlan::Filter { .. }));
-    assert!(applied(other).is_none(), "T F");
-    assert!(applied(both(&raising)).is_none(), "F T");
+    assert!(applied(other).is_none(), "T");
+    assert!(applied(both(&raising)).is_some(), "F, beside one that can raise");
 }

@@ -1,0 +1,847 @@
+# A release's files (RULES.md D1610). A pushed tag vX.Y.Z builds the
+# programs for each platform, signs them where the repository holds the
+# signing credentials, packs them in archives and installers, sums and
+# attests every file, checks them all, and makes the release of that name
+# as a draft, which a maintainer reads and publishes by hand. A run
+# started by hand is a dry run. It does all of that but the draft, and
+# keeps the files as the run's artifacts, so that each step is proved
+# before a tag is pushed.
+#
+#   gh workflow run release.yml --ref BRANCH -f dry_run=true [-f unsigned=true]
+#
+# The secrets and variables the signing reads are listed in VERSIONING.md's
+# Signing.
+# Signing for a platform runs when all of them are set, logs that its
+# files are unsigned when none is, and fails when only some are. Its
+# steps never echo a secret, and a pull request never runs this workflow.
+# The toolchain comes from rust-toolchain.toml (R-CM-1).
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build, sign, check and keep the files as artifacts, publishing nothing. A run by hand is always one.
+        type: boolean
+        default: true
+      unsigned:
+        description: Sign nothing, whatever credentials are set, to prove the unsigned path.
+        type: boolean
+        default: false
+
+# A tag's runs go one at a time, and a run that has started finishes. Dry
+# runs publish nothing, so each is a group of its own.
+concurrency:
+  group: release-${{ github.ref }}-${{ github.event_name == 'push' && 'tag' || github.run_id }}
+  cancel-in-progress: false
+
+# No token rights unless a job names them (D1614).
+permissions: {}
+
+jobs:
+  # The release's number, and whether each platform signs.
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
+      apple: ${{ steps.signing.outputs.apple }}
+      azure: ${{ steps.signing.outputs.azure }}
+      gpg: ${{ steps.signing.outputs.gpg }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      # Every published crate gives the one number, and a tag must be it.
+      - name: Name the release
+        id: version
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          numbers=$(cargo metadata --no-deps --locked --format-version 1 \
+            | jq -r '.packages[] | select(.publish != []) | .version' | sort -u)
+          if [ "$(printf '%s\n' "$numbers" | wc -l)" -ne 1 ]; then
+            echo "The crates give more than one version: $(echo $numbers)."
+            exit 1
+          fi
+          version=$numbers
+          if [ "$EVENT" = push ]; then
+            if [ "$REF_TYPE" != tag ] || [ "v$version" != "$TAG" ]; then
+              echo "The tag $TAG is not the version $version the crates give."
+              exit 1
+            fi
+            publish=true
+          else
+            if [ "$DRY_RUN" != true ]; then
+              echo "A run by hand is a dry run. A release is published only by pushing its tag."
+              exit 1
+            fi
+            publish=false
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "Turborel $version, publish $publish" >> "$GITHUB_STEP_SUMMARY"
+      # Only whether each credential is set reaches the script, never its value.
+      - name: Find the signing credentials
+        id: signing
+        env:
+          OWN: ${{ github.repository == 'turborel/turborel' }}
+          UNSIGNED: ${{ github.event_name == 'workflow_dispatch' && inputs.unsigned }}
+          APPLE_APPLICATION_CERTIFICATE: ${{ secrets.APPLE_APPLICATION_CERTIFICATE != '' }}
+          APPLE_APPLICATION_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_APPLICATION_CERTIFICATE_PASSWORD != '' }}
+          APPLE_INSTALLER_CERTIFICATE: ${{ secrets.APPLE_INSTALLER_CERTIFICATE != '' }}
+          APPLE_INSTALLER_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_INSTALLER_CERTIFICATE_PASSWORD != '' }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY != '' }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID != '' }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID != '' }}
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID != '' }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID != '' }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID != '' }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT != '' }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE != '' }}
+          RELEASE_GPG_PRIVATE_KEY: ${{ secrets.RELEASE_GPG_PRIVATE_KEY != '' }}
+          RELEASE_GPG_PASSPHRASE: ${{ secrets.RELEASE_GPG_PASSPHRASE != '' }}
+          RELEASE_GPG_FINGERPRINT: ${{ vars.RELEASE_GPG_FINGERPRINT != '' }}
+        run: |
+          # decide OUTPUT LABEL NAME...: true when every NAME is set, false
+          # when none is, and a failure naming the missing when some are.
+          decide() {
+            output=$1 label=$2; shift 2
+            if [ "$UNSIGNED" = true ]; then
+              echo "$label files are unsigned, as signing was not requested for this run."
+              echo "$output=false" >> "$GITHUB_OUTPUT"
+              echo "$label signing on: no" >> "$GITHUB_STEP_SUMMARY"
+              return
+            fi
+            set_=() missing=()
+            for name in "$@"; do
+              if [ "$OWN" = true ] && [ "${!name}" = true ]; then set_+=("$name"); else missing+=("$name"); fi
+            done
+            if [ ${#missing[@]} -eq 0 ]; then
+              echo "$label signing is on."
+              echo "$output=true" >> "$GITHUB_OUTPUT"
+            elif [ ${#set_[@]} -eq 0 ]; then
+              echo "$label files are unsigned, as no $label signing credential is set."
+              echo "$output=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "$label signing has only some of its credentials. Missing ${missing[*]}."
+              exit 1
+            fi
+            echo "$label signing on: $([ ${#missing[@]} -eq 0 ] && echo yes || echo no)" >> "$GITHUB_STEP_SUMMARY"
+          }
+          decide apple macOS APPLE_APPLICATION_CERTIFICATE APPLE_APPLICATION_CERTIFICATE_PASSWORD \
+            APPLE_INSTALLER_CERTIFICATE APPLE_INSTALLER_CERTIFICATE_PASSWORD \
+            APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER_ID
+          decide azure Windows AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID \
+            AZURE_SIGNING_ENDPOINT AZURE_SIGNING_ACCOUNT AZURE_SIGNING_PROFILE
+          decide gpg Checksum RELEASE_GPG_PRIVATE_KEY RELEASE_GPG_PASSPHRASE RELEASE_GPG_FINGERPRINT
+
+  # Each platform on a runner of its own, so nothing is cross-compiled
+  # and jemalloc's configure runs for the system it builds on (D765).
+  build:
+    needs: plan
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - name: Check the runner builds for the target
+        shell: bash
+        run: |
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          if [ "$host" != "$TARGET" ]; then
+            echo "The runner builds for $host, not $TARGET."
+            exit 1
+          fi
+      - name: Build the server and the client
+        run: cargo build --release --locked -p turboreld -p turborel-cli
+      # The server allocates through jemalloc on each target but Windows'
+      # MSVC, where it uses the system's allocator (D765).
+      - name: Check the programs
+        shell: bash
+        run: |
+          exe=; [ "$RUNNER_OS" = Windows ] && exe=.exe
+          for program in turboreld turborel; do
+            out=$(target/release/$program$exe --version)
+            echo "$out"
+            case "$out" in *" $VERSION"*) ;; *) echo "$program does not print $VERSION."; exit 1 ;; esac
+          done
+          if [ "$RUNNER_OS" != Windows ]; then
+            # grep reads all that nm writes, as -q would stop early and
+            # break nm's pipe.
+            nm target/release/turboreld | grep '_tr_je_mallocx' > /dev/null || { echo "turboreld holds no jemalloc."; exit 1; }
+            echo "turboreld allocates through jemalloc."
+          fi
+      - name: Pack the archive (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          dir=turborel-$VERSION-$TARGET
+          mkdir "$dir"
+          cp target/release/turboreld target/release/turborel LICENSE README.md "$dir"/
+          tar -czf "$dir.tar.gz" "$dir"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'Linux'
+        with:
+          name: release-${{ matrix.target }}
+          path: turborel-${{ env.VERSION }}-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+      # macOS and Windows sign and pack in jobs of their own, which hold
+      # the credentials this job never sees.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os != 'Linux'
+        with:
+          name: bin-${{ matrix.target }}
+          path: |
+            target/release/turboreld
+            target/release/turborel
+            target/release/turboreld.exe
+            target/release/turborel.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  # Both macOS targets, signed, notarized, packed in archives and in
+  # packages, and checked (D1611).
+  macos:
+    needs: [plan, build]
+    runs-on: macos-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      SIGN: ${{ needs.plan.outputs.apple }}
+      COPYFILE_DISABLE: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bin-*-apple-darwin
+          path: bin
+      # An artifact keeps no file modes.
+      - name: Mark the programs runnable
+        run: chmod +x bin/*/turboreld bin/*/turborel
+      - name: Say the files are unsigned
+        if: env.SIGN != 'true'
+        env:
+          UNSIGNED: ${{ github.event_name == 'workflow_dispatch' && inputs.unsigned }}
+        run: |
+          if [ "$UNSIGNED" = true ]; then
+            echo "unsigned. The macOS programs and packages are not signed, as signing was not requested for this run."
+          else
+            echo "unsigned. The macOS programs and packages are not signed, as the repository holds no Apple credentials."
+          fi
+      # A keychain of the run's own, with a password made for it, holds the
+      # two Developer ID identities. The certificates' files are removed as
+      # soon as they are imported. Each .p12 holds the leaf, its key and
+      # Apple's Developer ID G2 intermediate, in the legacy encryption the
+      # system's import reads. An identity is found by its certificate's
+      # common name and named by its SHA-1, never by the friendly name a
+      # .p12 gives it. A dry run with no credentials imports a throwaway
+      # pair made in the same form, to prove the import, and signs nothing
+      # with it.
+      - name: Import the Developer ID certificates
+        if: env.SIGN == 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          APPLICATION: ${{ secrets.APPLE_APPLICATION_CERTIFICATE }}
+          APPLICATION_PASSWORD: ${{ secrets.APPLE_APPLICATION_CERTIFICATE_PASSWORD }}
+          INSTALLER: ${{ secrets.APPLE_INSTALLER_CERTIFICATE }}
+          INSTALLER_PASSWORD: ${{ secrets.APPLE_INSTALLER_CERTIFICATE_PASSWORD }}
+        run: |
+          keychain=$RUNNER_TEMP/release.keychain-db
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          if [ "$SIGN" = true ]; then
+            printf '%s' "$APPLICATION" | base64 --decode > "$RUNNER_TEMP/application.p12"
+            printf '%s' "$INSTALLER" | base64 --decode > "$RUNNER_TEMP/installer.p12"
+            valid=-v
+          else
+            echo "A throwaway self-signed pair, made as the real .p12 files are, proves the import. It signs nothing."
+            ossl=$(brew --prefix openssl@3)/bin/openssl
+            work=$RUNNER_TEMP/throwaway
+            mkdir -p "$work"
+            APPLICATION_PASSWORD=$(openssl rand -hex 16)
+            INSTALLER_PASSWORD=$(openssl rand -hex 16)
+            "$ossl" req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=Throwaway Developer ID Certification Authority" \
+              -addext basicConstraints=critical,CA:true -addext keyUsage=critical,keyCertSign \
+              -keyout "$work/ca.key" -out "$work/ca.pem" 2>/dev/null
+            for kind in Application Installer; do
+              case $kind in
+                Application) eku=codeSigning file=application pass=$APPLICATION_PASSWORD ;;
+                Installer) eku=1.2.840.113635.100.4.13 file=installer pass=$INSTALLER_PASSWORD ;;
+              esac
+              "$ossl" req -newkey rsa:2048 -nodes -subj "/UID=THROWAWAY0/CN=Developer ID $kind: Turborel Inc. (THROWAWAY0)/OU=THROWAWAY0/O=Turborel Inc./C=US" \
+                -keyout "$work/$file.key" -out "$work/$file.csr" 2>/dev/null
+              printf 'basicConstraints=critical,CA:false\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,%s\n' "$eku" > "$work/$file.ext"
+              "$ossl" x509 -req -in "$work/$file.csr" -CA "$work/ca.pem" -CAkey "$work/ca.key" -CAcreateserial -days 1 \
+                -extfile "$work/$file.ext" -out "$work/$file.pem" 2>/dev/null
+              "$ossl" pkcs12 -export -legacy -inkey "$work/$file.key" -in "$work/$file.pem" -certfile "$work/ca.pem" \
+                -name "Developer ID $kind" -passout "pass:$pass" -out "$RUNNER_TEMP/$file.p12"
+            done
+            valid=
+          fi
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/application.p12" -k "$keychain" -f pkcs12 -P "$APPLICATION_PASSWORD" \
+            -T /usr/bin/codesign >/dev/null
+          security import "$RUNNER_TEMP/installer.p12" -k "$keychain" -f pkcs12 -P "$INSTALLER_PASSWORD" \
+            -T /usr/bin/productsign >/dev/null
+          rm -f "$RUNNER_TEMP/application.p12" "$RUNNER_TEMP/installer.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          # identity PREFIX: the SHA-1 of the identity in the keychain whose
+          # certificate's common name begins with PREFIX, valid ones alone
+          # for a real pair.
+          identity() {
+            for sha in $(security find-identity $valid "$keychain" | awk '$1 ~ /^[0-9]+\)$/ { print $2 }' | sort -u); do
+              cn=$(security find-certificate -a -Z -p "$keychain" \
+                | awk -v h="$sha" '$0 == "SHA-1 hash: " h { p = 1; next } p { print } /END CERTIFICATE/ { if (p) exit }' \
+                | openssl x509 -noout -subject -nameopt RFC2253 | sed -n 's/.*CN=\([^,]*\).*/\1/p')
+              case "$cn" in "$1"*) echo "$sha $cn" >&2; echo "$sha"; return ;; esac
+            done
+          }
+          application=$(identity "Developer ID Application: ")
+          installer=$(identity "Developer ID Installer: ")
+          if [ -z "$application" ] || [ -z "$installer" ]; then
+            echo "The certificates hold no Developer ID Application or no Developer ID Installer identity."
+            exit 1
+          fi
+          if [ "$SIGN" != true ]; then
+            echo "The throwaway pair imported and was found by its common names. It is deleted unused."
+            security delete-keychain "$keychain"
+            rm -rf "$RUNNER_TEMP/throwaway"
+            exit 0
+          fi
+          {
+            echo "KEYCHAIN=$keychain"
+            echo "APPLICATION_IDENTITY=$application"
+            echo "INSTALLER_IDENTITY=$installer"
+          } >> "$GITHUB_ENV"
+      # The hardened runtime and a secure timestamp, both of which
+      # notarization requires.
+      - name: Sign the programs
+        if: env.SIGN == 'true'
+        run: |
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            for program in turboreld turborel; do
+              file=bin/bin-$target/$program
+              codesign --force --options runtime --timestamp --keychain "$KEYCHAIN" \
+                --sign "$APPLICATION_IDENTITY" --identifier "com.turborel.$program" "$file"
+              codesign --verify --strict --verbose=2 "$file"
+              codesign --display --verbose=2 "$file" 2>&1 | grep -E '^(Authority|Timestamp|Identifier|Runtime)'
+            done
+          done
+      - name: Pack the archives
+        run: |
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            dir=turborel-$VERSION-$target
+            mkdir -p "$dir" dist
+            cp bin/bin-$target/turboreld bin/bin-$target/turborel LICENSE README.md "$dir"/
+            tar -czf "dist/$dir.tar.gz" "$dir"
+          done
+      # One package for each architecture, installing both programs in
+      # /usr/local/bin. Its window shows the server's icon (D1604), drawn
+      # from the icon file by the system's own converter.
+      - name: Build the packages
+        run: |
+          mkdir -p "$RUNNER_TEMP/resources"
+          sips -s format png -Z 128 artwork/turboreld.icns --out "$RUNNER_TEMP/resources/turboreld.png" >/dev/null
+          cp LICENSE "$RUNNER_TEMP/resources/LICENSE.txt"
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            case $target in
+              aarch64-*) arch=arm64 minos=11.0 ;;
+              x86_64-*) arch=x86_64 minos=10.12 ;;
+            esac
+            root=$RUNNER_TEMP/root-$target
+            mkdir -p "$root/usr/local/bin" "$RUNNER_TEMP/components-$target"
+            cp bin/bin-$target/turboreld bin/bin-$target/turborel "$root/usr/local/bin/"
+            pkgbuild --root "$root" --identifier com.turborel.programs --version "$VERSION" \
+              --install-location / "$RUNNER_TEMP/components-$target/programs.pkg"
+            sed -e "s/@VERSION@/$VERSION/g" -e "s/@ARCH@/$arch/g" -e "s/@MINOS@/$minos/g" \
+              .github/release/distribution.xml > "$RUNNER_TEMP/distribution-$target.xml"
+            productbuild --distribution "$RUNNER_TEMP/distribution-$target.xml" \
+              --resources "$RUNNER_TEMP/resources" --package-path "$RUNNER_TEMP/components-$target" \
+              "$RUNNER_TEMP/unsigned-$target.pkg"
+            if [ "$SIGN" = true ]; then
+              productsign --sign "$INSTALLER_IDENTITY" --keychain "$KEYCHAIN" --timestamp \
+                "$RUNNER_TEMP/unsigned-$target.pkg" "dist/turborel-$VERSION-$target.pkg"
+            else
+              cp "$RUNNER_TEMP/unsigned-$target.pkg" "dist/turborel-$VERSION-$target.pkg"
+            fi
+          done
+      # The programs are sent in one archive, then each package, and the
+      # packages are stapled. A bare program cannot hold a ticket, so
+      # Gatekeeper finds a program's online.
+      - name: Notarize
+        if: env.SIGN == 'true'
+        env:
+          API_KEY: ${{ secrets.APPLE_API_KEY }}
+          API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          key=$RUNNER_TEMP/notary.p8
+          printf '%s\n' "$API_KEY" > "$key"
+          notarize() {
+            result=$(xcrun notarytool submit "$1" --key "$key" --key-id "$API_KEY_ID" --issuer "$API_ISSUER_ID" \
+              --wait --timeout 1h --output-format json)
+            id=$(printf '%s' "$result" | jq -r .id)
+            status=$(printf '%s' "$result" | jq -r .status)
+            echo "$1, submission $id, $status"
+            if [ "$status" != Accepted ]; then
+              xcrun notarytool log "$id" --key "$key" --key-id "$API_KEY_ID" --issuer "$API_ISSUER_ID" || true
+              exit 1
+            fi
+          }
+          ditto -c -k bin "$RUNNER_TEMP/programs.zip"
+          notarize "$RUNNER_TEMP/programs.zip"
+          for package in dist/*.pkg; do
+            notarize "$package"
+            xcrun stapler staple "$package"
+            xcrun stapler validate "$package"
+          done
+          rm -f "$key"
+      - name: Check the signatures
+        if: env.SIGN == 'true'
+        run: |
+          for file in bin/*/turboreld bin/*/turborel; do
+            codesign --verify --strict --verbose=2 "$file"
+            spctl --assess --type open --context context:primary-signature --verbose=2 "$file"
+          done
+          for package in dist/*.pkg; do
+            pkgutil --check-signature "$package"
+            spctl --assess --type install --verbose=2 "$package"
+          done
+      # Each package holds the two programs at their place, and the one
+      # for this runner's architecture installs them and they run.
+      - name: Check the packages
+        run: |
+          for package in dist/*.pkg; do
+            files=$(pkgutil --payload-files "$package" | sort)
+            echo "$package"
+            echo "$files"
+            for program in turboreld turborel; do
+              echo "$files" | grep -qx "./usr/local/bin/$program" || { echo "$package lacks $program."; exit 1; }
+            done
+          done
+          package=dist/turborel-$VERSION-aarch64-apple-darwin.pkg
+          sudo installer -pkg "$package" -target /
+          pkgutil --pkg-info com.turborel.programs
+          /usr/local/bin/turboreld --version
+          /usr/local/bin/turborel --version
+          sudo rm -f /usr/local/bin/turboreld /usr/local/bin/turborel
+          sudo pkgutil --forget com.turborel.programs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-macos
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove the keychain
+        if: always() && env.SIGN == 'true'
+        run: |
+          if [ -n "$KEYCHAIN" ]; then security delete-keychain "$KEYCHAIN" || true; fi
+          rm -f "$RUNNER_TEMP/application.p12" "$RUNNER_TEMP/installer.p12" "$RUNNER_TEMP/notary.p8"
+
+  # The Windows programs and their installer, signed through Azure
+  # Trusted Signing, and checked (D1612).
+  windows:
+    needs: [plan, build]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # The token azure/login trades for Azure's, with no client secret.
+      id-token: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      SIGN: ${{ needs.plan.outputs.azure }}
+      TARGET: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bin-x86_64-pc-windows-msvc
+          path: bin
+      - name: Say the files are unsigned
+        if: env.SIGN != 'true'
+        shell: bash
+        env:
+          UNSIGNED: ${{ github.event_name == 'workflow_dispatch' && inputs.unsigned }}
+        run: |
+          if [ "$UNSIGNED" = true ]; then
+            echo "unsigned. The Windows programs and installer are not signed, as signing was not requested for this run."
+          else
+            echo "unsigned. The Windows programs and installer are not signed, as the repository holds no Azure signing variables."
+          fi
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        if: env.SIGN == 'true'
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      # The signer takes azure/login's session alone, so no other
+      # credential in the runner's environment is ever tried.
+      - name: Sign the programs
+        if: env.SIGN == 'true'
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: |
+            ${{ github.workspace }}\bin\turboreld.exe
+            ${{ github.workspace }}\bin\turborel.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+          exclude-visual-studio-code-credential: true
+          exclude-azure-powershell-credential: true
+          exclude-azure-developer-cli-credential: true
+          exclude-interactive-browser-credential: true
+      - name: Check the programs' signatures
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: |
+          foreach ($file in 'bin\turboreld.exe', 'bin\turborel.exe') {
+            $signature = Get-AuthenticodeSignature $file
+            "$file $($signature.Status) $($signature.SignerCertificate.Subject)"
+            if ($signature.Status -ne 'Valid' -or $null -eq $signature.TimeStamperCertificate) { throw "$file is not signed with a timestamp." }
+          }
+      # WiX 5, a .NET tool, under its own open license.
+      - name: Install WiX
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix --version
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          Copy-Item LICENSE "$env:RUNNER_TEMP\LICENSE.txt"
+          wix build .github/release/turborel.wxs -arch x64 `
+            -d "Version=$env:VERSION" -d "Bin=bin" -d "Icon=artwork\turboreld.ico" -d "License=$env:RUNNER_TEMP\LICENSE.txt" `
+            -o "turborel-$env:VERSION-$env:TARGET.msi"
+          if ($LASTEXITCODE -ne 0) { throw "wix failed." }
+      - name: Sign the installer
+        if: env.SIGN == 'true'
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\turborel-${{ env.VERSION }}-x86_64-pc-windows-msvc.msi
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Turborel ${{ env.VERSION }}
+          description-url: https://turborel.com
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+          exclude-visual-studio-code-credential: true
+          exclude-azure-powershell-credential: true
+          exclude-azure-developer-cli-credential: true
+          exclude-interactive-browser-credential: true
+      - name: Check the installer's signature
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: |
+          $file = "turborel-$env:VERSION-$env:TARGET.msi"
+          $signature = Get-AuthenticodeSignature $file
+          "$file $($signature.Status) $($signature.SignerCertificate.Subject)"
+          if ($signature.Status -ne 'Valid' -or $null -eq $signature.TimeStamperCertificate) { throw "$file is not signed with a timestamp." }
+      # The installer's tables, read as Windows Installer reads them, then
+      # an install, a run from the new PATH, and a removal.
+      - name: Check the installer
+        shell: pwsh
+        run: |
+          $msi = (Resolve-Path "turborel-$env:VERSION-$env:TARGET.msi").Path
+          $installer = New-Object -ComObject WindowsInstaller.Installer
+          $db = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, @($msi, 0))
+          function Query($sql, $columns) {
+            $view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @($sql))
+            $view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null) | Out-Null
+            $rows = @()
+            while ($null -ne ($record = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null))) {
+              $rows += ((1..$columns | ForEach-Object { $record.GetType().InvokeMember('StringData', 'GetProperty', $null, $record, @([int]$_)) }) -join ' | ')
+            }
+            $view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null) | Out-Null
+            return $rows
+          }
+          $files = Query 'SELECT `FileName`, `Component_` FROM `File`' 2
+          $environment = Query 'SELECT `Name`, `Value`, `Component_` FROM `Environment`' 3
+          $icons = Query 'SELECT `Name` FROM `Icon`' 1
+          $properties = Query "SELECT ``Property``, ``Value`` FROM ``Property`` WHERE ``Property`` = 'UpgradeCode' OR ``Property`` = 'ARPPRODUCTICON' OR ``Property`` = 'ProductVersion'" 2
+          'File:'; $files; 'Environment:'; $environment; 'Icon:'; $icons; 'Property:'; $properties
+          if (-not ($files -match 'turboreld\.exe') -or -not ($files -match 'turborel\.exe')) { throw 'The installer lacks a program.' }
+          if (-not ($environment -match 'PATH \| \[~\];\[BINFOLDER\]')) { throw 'The installer does not add its folder to PATH.' }
+          if (-not ($icons -match 'turboreld\.ico')) { throw 'The installer has no icon.' }
+          if (-not ($properties -match 'UpgradeCode \| \{6C6C6F1D-957F-4633-BC0A-BD3C10F62960\}')) { throw 'The upgrade code is not the product''s.' }
+          $null = [System.Runtime.InteropServices.Marshal]::ReleaseComObject($db)
+          $p = Start-Process msiexec -ArgumentList '/i', "`"$msi`"", '/qn', '/l*v', "`"$env:RUNNER_TEMP\install.log`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\install.log" -Tail 40; throw "The install failed, $($p.ExitCode)." }
+          $bin = Join-Path $env:ProgramFiles 'Turborel\bin'
+          $path = [Environment]::GetEnvironmentVariable('PATH', 'Machine')
+          if (-not ($path.Split(';') -contains $bin) -and -not ($path.Split(';') -contains "$bin\")) { throw "PATH lacks $bin." }
+          & "$bin\turboreld.exe" --version
+          & "$bin\turborel.exe" --version
+          $p = Start-Process msiexec -ArgumentList '/x', "`"$msi`"", '/qn' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "The removal failed, $($p.ExitCode)." }
+          if (Test-Path "$bin\turboreld.exe") { throw 'The removal left the server.' }
+          $path = [Environment]::GetEnvironmentVariable('PATH', 'Machine')
+          if ($path.Split(';') -contains $bin -or $path.Split(';') -contains "$bin\") { throw "The removal left $bin in PATH." }
+          'The installer installs, adds its folder to PATH, and removes both.'
+      - name: Pack the archive
+        shell: pwsh
+        run: |
+          $dir = "turborel-$env:VERSION-$env:TARGET"
+          New-Item -ItemType Directory $dir, dist | Out-Null
+          Copy-Item bin\turboreld.exe, bin\turborel.exe, LICENSE, README.md $dir
+          Compress-Archive -Path $dir -DestinationPath "dist\$dir.zip"
+          Move-Item "$dir.msi" dist\
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-windows
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # Every file's SHA-256 in one list, signed by Turborel Inc.'s release
+  # key where it is set, an attestation of the build of each file, of the
+  # list and of its signature (D1613), and the draft's notes.
+  assemble:
+    needs: [plan, build, macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      APPLE: ${{ needs.plan.outputs.apple }}
+      AZURE: ${{ needs.plan.outputs.azure }}
+      GPG: ${{ needs.plan.outputs.gpg }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Sum every file
+        working-directory: dist
+        run: |
+          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS
+          cat SHA256SUMS
+          # Five archives, two packages and the installer.
+          [ "$(wc -l < SHA256SUMS)" -eq 8 ] || { echo "The release has not its eight files."; exit 1; }
+      - name: Say the checksums are unsigned
+        if: env.GPG != 'true'
+        env:
+          UNSIGNED: ${{ github.event_name == 'workflow_dispatch' && inputs.unsigned }}
+        run: |
+          if [ "$UNSIGNED" = true ]; then
+            echo "checksums unsigned. SHA256SUMS has no signature, as signing was not requested for this run."
+          else
+            echo "checksums unsigned. SHA256SUMS has no signature, as the repository holds no release key."
+          fi
+      # The key, its subkey's secret alone, lives in a key ring of the run's
+      # own. The list is signed by it, and the signature is then checked
+      # in a second ring that holds only the public key the release
+      # publishes, so it is checked as a user checks it.
+      - name: Sign the checksums
+        if: env.GPG == 'true'
+        working-directory: dist
+        env:
+          KEY: ${{ secrets.RELEASE_GPG_PRIVATE_KEY }}
+          PASSPHRASE: ${{ secrets.RELEASE_GPG_PASSPHRASE }}
+          FINGERPRINT: ${{ vars.RELEASE_GPG_FINGERPRINT }}
+        run: |
+          expected=$(printf '%s' "$FINGERPRINT" | tr -d ' ' | tr a-f A-F)
+          export GNUPGHOME=$RUNNER_TEMP/gnupg-sign
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$KEY" | gpg --batch --quiet --import
+          primary=$(gpg --batch --with-colons --list-keys | awk -F: '$1 == "fpr" { print $10; exit }')
+          if [ "$primary" != "$expected" ]; then
+            echo "The release key's fingerprint $primary is not RELEASE_GPG_FINGERPRINT, $expected."
+            exit 1
+          fi
+          printf '%s' "$PASSPHRASE" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 \
+            --local-user "$expected" --detach-sign --armor --output SHA256SUMS.asc SHA256SUMS
+          gpg --batch --armor --export "$expected" > turborel-release-key.asc
+          export GNUPGHOME=$RUNNER_TEMP/gnupg-check
+          mkdir -m 700 "$GNUPGHOME"
+          gpg --batch --quiet --import turborel-release-key.asc
+          status=$(gpg --batch --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS 2>/dev/null)
+          signer=$(printf '%s\n' "$status" | awk '$2 == "VALIDSIG" { print $NF }')
+          if [ "$signer" != "$expected" ]; then
+            echo "SHA256SUMS.asc is not a good signature by the key $expected."
+            exit 1
+          fi
+          gpg --batch --verify SHA256SUMS.asc SHA256SUMS
+      - name: Remove the key rings
+        if: always() && env.GPG == 'true'
+        run: rm -rf "$RUNNER_TEMP/gnupg-sign" "$RUNNER_TEMP/gnupg-check"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Write the draft's notes
+        env:
+          TAG: v${{ needs.plan.outputs.version }}
+        run: |
+          signing=
+          if [ "$APPLE" = true ]; then
+            signing="The macOS programs are signed with Turborel Inc.'s Developer ID and notarized by Apple, and the packages are signed, notarized and stapled."
+          else
+            signing="The macOS files are not signed."
+          fi
+          if [ "$AZURE" = true ]; then
+            signing="$signing The Windows programs and installer are signed with Turborel Inc.'s certificate."
+          else
+            signing="$signing The Windows files are not signed."
+          fi
+          if [ "$GPG" = true ]; then
+            signing="$signing SHA256SUMS is signed by Turborel Inc.'s release key, in SHA256SUMS.asc, whose public key is turborel-release-key.asc."
+          else
+            signing="$signing SHA256SUMS is not signed."
+          fi
+          mkdir notes
+          sed -e "s/@VERSION@/$VERSION/g" -e "s/@TAG@/$TAG/g" -e "s/@SIGNING@/$signing/" \
+            .github/release/notes.md > notes/notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: turborel-${{ env.VERSION }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: notes/notes.md
+          if-no-files-found: error
+          retention-days: 14
+
+  # The files as a user downloads them, checked by the user's own steps
+  # (doc/operator/01-installing.md).
+  check:
+    needs: [plan, assemble]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      attestations: read
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: turborel-${{ env.VERSION }}
+          path: dist
+      - name: Check the sums and the attestations
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GPG: ${{ needs.plan.outputs.gpg }}
+        run: |
+          sha256sum --check --strict SHA256SUMS
+          if [ "$GPG" = true ]; then
+            export GNUPGHOME=$RUNNER_TEMP/gnupg
+            mkdir -m 700 "$GNUPGHOME"
+            gpg --batch --quiet --import turborel-release-key.asc
+            gpg --batch --verify SHA256SUMS.asc SHA256SUMS
+            rm -rf "$GNUPGHOME"
+          else
+            [ ! -e SHA256SUMS.asc ] || { echo "An unsigned run holds a signature."; exit 1; }
+          fi
+          for file in *; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+          done
+      - name: Check the archives
+        working-directory: dist
+        run: |
+          for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu aarch64-apple-darwin x86_64-apple-darwin x86_64-pc-windows-msvc; do
+            dir=turborel-$VERSION-$target
+            case $target in
+              *windows*) listing=$(unzip -Z1 "$dir.zip" | tr '\\' / | grep -v '/$' | sort); exe=.exe ;;
+              *) listing=$(tar -tzf "$dir.tar.gz" | grep -v '/$' | sort); exe= ;;
+            esac
+            expected=$(printf '%s\n' "$dir/LICENSE" "$dir/README.md" "$dir/turborel$exe" "$dir/turboreld$exe" | sort)
+            echo "$listing"
+            [ "$listing" = "$expected" ] || { echo "$dir does not hold the programs, LICENSE and README.md alone."; exit 1; }
+          done
+          tar -xzf "turborel-$VERSION-x86_64-unknown-linux-gnu.tar.gz"
+          "turborel-$VERSION-x86_64-unknown-linux-gnu/turboreld" --version
+
+  # A tag's release, made as a draft. A maintainer fills in its notes and
+  # publishes it by hand.
+  publish:
+    needs: [plan, check]
+    if: github.event_name == 'push' && github.ref_type == 'tag' && needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: turborel-${{ env.VERSION }}
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notes
+          path: notes
+      - name: Make the release's draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/* --draft --verify-tag \
+            --title "Turborel $VERSION" --notes-file notes/notes.md

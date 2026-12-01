@@ -1,9 +1,10 @@
 //! \[DESIGN\] (RULES.md D369) Where a hash join's runtime filters judge
 //! the rows of its left operand. A join tells its filters to its left
 //! operand's stream, each of a column of its rows. Each operator takes
-//! them down to its scan through those that pass a column on as it is and
-//! raise no error. Those are a filter whose condition cannot raise and
-//! reads no subquery, and a projection of columns, the column it passes on
+//! them down to its scan through those that pass a column on as it is.
+//! Those are a filter whose condition reads no subquery, one that can raise
+//! an error too, as a row the filter drops joins no row and need not have
+//! it evaluated (RULES.md D15), and a projection of columns, the column it passes on
 //! mapped to the one it is of, if none of its expressions can raise by the
 //! declared types of the columns it reads (`typed.rs`, RULES.md D1062).
 //! An inner hash join takes them to both its operands (RULES.md D600). It
@@ -11,14 +12,11 @@
 //! right key equals. It takes them to its right, as it builds it, of the
 //! right's columns, or of the right key a left key equals. A filter moved
 //! across an equality judges exact numbers alone, whose equality is their
-//! value's. A part hoisted under its guard (RULES.md D373) is such a
-//! projection over a product, so a filter never reaches the operand the
-//! guard asks has a row.
+//! value's.
 //!
-//! Any other operator, as an aggregation, an outer join, a LIMIT or one
-//! that can raise, judges them of the batches it gives, right above it.
-//! A row below it a filter dropped could have raised an error row by row
-//! (RULES.md D15). An analyzed plan's count of an operator's rows passes
+//! Any other operator, as an aggregation, an outer join, a LIMIT or a
+//! projection that can raise, judges them of the batches it gives, right
+//! above it. An analyzed plan's count of an operator's rows passes
 //! them on, so it counts the rows the operator gives as it runs. A scan
 //! in no order is told a filter's range and its keys as conjuncts
 //! (`stream::scan_of`, RULES.md D1294). It judges its rows by them as it
@@ -84,7 +82,7 @@ impl Told {
 fn passed(plan: &Plan, column: usize, db: &State) -> Option<(usize, bool)> {
     match plan {
         Plan::SeqScan { order, .. } => order.is_empty().then_some((column, false)),
-        Plan::Filter { cond, .. } => (!cond.can_raise() && !cond.has_subquery()).then_some((column, false)),
+        Plan::Filter { cond, .. } => (!cond.has_subquery()).then_some((column, false)),
         Plan::Project { exprs, input, .. } => moved(exprs, column).filter(|_| !typed::exprs_raise(exprs, input, db)).map(|c| (c, false)),
         Plan::HashJoin { left, keys, .. } => {
             let (_, width) = stream::layout(left, db)?;
@@ -140,15 +138,16 @@ fn passed(plan: &Plan, column: usize, db: &State) -> Option<(usize, bool)> {
 /// An inner merge join's is of its left's columns or the left key its
 /// right key equals. A grouping's is the input column of a grouping
 /// column. A
-/// join passes none if the rest of its condition can raise (RULES.md
-/// D15).
+/// join passes none if the rest of its condition reads a subquery.
 fn row_by_row(plan: &Plan, column: usize, db: &State) -> Option<(usize, bool)> {
     match plan {
         // A DISTINCT's every column is a grouping column (RULES.md D1066).
         Plan::IndexScan { .. } | Plan::Distinct { .. } => Some((column, false)),
-        Plan::IndexJoin { left, cond, .. } => (!raises(cond.as_ref()) && column < stream::layout(left, db)?.1).then_some((column, false)),
+        Plan::IndexJoin { left, cond, .. } => {
+            (!subqueried(cond.as_ref()) && column < stream::layout(left, db)?.1).then_some((column, false))
+        }
         Plan::MergeJoin(m) => {
-            if raises(m.cond.as_ref()) {
+            if subqueried(m.cond.as_ref()) {
                 return None;
             }
             column.checked_sub(m.widths.0).map_or(Some((column, false)), |r| (r == m.key.right).then_some((m.key.left, true)))
@@ -185,10 +184,11 @@ fn row_by_row(plan: &Plan, column: usize, db: &State) -> Option<(usize, bool)> {
     }
 }
 
-/// Whether a join's rest of its condition `cond` can raise or reads a
-/// subquery.
-fn raises(cond: Option<&Cond>) -> bool {
-    cond.is_some_and(|c| c.can_raise() || c.has_subquery())
+/// Whether a join's rest of its condition `cond` reads a subquery. One
+/// that can raise an error need not be evaluated on a row a filter drops,
+/// which joins none (RULES.md D15).
+fn subqueried(cond: Option<&Cond>) -> bool {
+    cond.is_some_and(Cond::has_subquery)
 }
 
 /// The column of a projection's input that its column `column` is, of
@@ -233,7 +233,7 @@ fn built_column(plan: &Plan, column: usize, db: &State) -> Option<(usize, bool)>
     if let Plan::MergeJoin(m) = plan {
         // Its right operand, as `row_by_row` passes its left (RULES.md D600).
         told::layout(plan, db)?;
-        if raises(m.cond.as_ref()) {
+        if subqueried(m.cond.as_ref()) {
             return None;
         }
         let right = column.checked_sub(m.widths.0).map(|r| (r, false));
@@ -278,9 +278,9 @@ pub(super) fn reaches(plan: &Plan, column: usize, db: &State) -> bool {
 /// the right key a left key equals. A right row the filter drops matches
 /// only left rows it drops. Of an antijoin none, as a right row of a null
 /// key it drops would change what NOT IN finds of every left row. Of a
-/// semi join whose condition can raise none (RULES.md D15).
+/// semi join whose condition reads a subquery none.
 fn semi_built(s: &SemiJoin, column: usize) -> Option<(usize, bool)> {
-    if s.anti || !matches!(s.method, SemiMethod::Hash) || raises(s.cond.as_ref()) {
+    if s.anti || !matches!(s.method, SemiMethod::Hash) || subqueried(s.cond.as_ref()) {
         return None;
     }
     s.keys.iter().find(|k| k.left == column).map(|k| (k.right, true))
