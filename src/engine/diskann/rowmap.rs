@@ -119,18 +119,22 @@ impl DiskAnn {
 
     /// Records node `node` under key `k`. Gives whether the key was absent.
     pub(super) fn map(&self, k: &[u8; KEY], node: u32) -> Result<bool> {
+        // The queue is held across the change, so a key's deltas come in
+        // the order it changed (RULES.md D1584).
+        let mut deltas = self.pushes().then(|| self.inner.deltas.hold());
         let put = self.inner.rowmap.insert(k, &node.to_le_bytes())?;
-        if put {
-            self.push(&super::linked::keyed(k, node, true));
+        if let Some(deltas) = deltas.as_mut().filter(|_| put) {
+            deltas.push(&super::linked::keyed(k, node, true));
         }
         Ok(put)
     }
 
     /// Takes key `k` out if it still names node `node`.
     pub(super) fn unmap(&self, k: &[u8; KEY], node: u32) -> Result<bool> {
+        let mut deltas = self.pushes().then(|| self.inner.deltas.hold());
         let taken = self.inner.rowmap.delete_if(k, &node.to_le_bytes())?;
-        if taken {
-            self.push(&super::linked::keyed(k, node, false));
+        if let Some(deltas) = deltas.as_mut().filter(|_| taken) {
+            deltas.push(&super::linked::keyed(k, node, false));
         }
         Ok(taken)
     }

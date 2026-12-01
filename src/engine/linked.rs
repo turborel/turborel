@@ -139,7 +139,7 @@ impl<'a> Bytes<'a> {
     ///
     /// As `varint`, and SQLCODE -916 for no id.
     pub fn id(&mut self) -> Result<u32> {
-        u32::try_from(self.varint()?).ok().filter(|id| *id < NONE).ok_or_else(|| corrupt("a graph delta names no node"))
+        u32::try_from(self.varint()?).ok().filter(|id| *id < u32::MAX).ok_or_else(|| corrupt("a graph delta names no node"))
     }
 
     /// The next delta of a run, as its length and bytes.

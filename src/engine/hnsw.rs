@@ -158,7 +158,7 @@ struct Inner {
     /// The graph's deltas made and not yet logged (`linked.rs`).
     pending: linked::Pending,
     /// Where its deltas go once logged, if anywhere.
-    sink: RwLock<Option<Arc<dyn linked::LinkSink>>>,
+    sink: RwLock<Option<Arc<dyn LinkSink>>>,
     /// Whether it follows another copy's deltas (`Hnsw::follow`).
     following: AtomicBool,
 }

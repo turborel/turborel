@@ -118,7 +118,7 @@ impl DiskAnn {
     /// Pushes `delta`, if the index pushes deltas.
     pub(super) fn push(&self, delta: &[u8]) {
         if self.pushes() {
-            self.inner.pending.push(delta);
+            self.inner.deltas.push(delta);
         }
     }
 
@@ -132,7 +132,7 @@ impl DiskAnn {
     pub(super) fn log_pending(&self) -> Result<()> {
         let inner = &*self.inner;
         let _logging = lock_builtin(&inner.logging);
-        let (n, run) = inner.pending.take();
+        let (n, run) = inner.deltas.take();
         if n == 0 {
             return Ok(());
         }
@@ -331,20 +331,20 @@ impl DiskAnn {
     /// Pushes `log_whole`'s run.
     fn push_whole(&self) -> Result<()> {
         let inner = &*self.inner;
-        inner.pending.push(&[RESET]);
+        inner.deltas.push(&[RESET]);
         let codes = read(&inner.book)?.codes.clone();
         if let Some(codes) = codes {
-            inner.pending.push(&book(&codes.write()));
+            inner.deltas.push(&book(&codes.write()));
         }
         let next = lock_builtin(&inner.alloc).next;
         for id in 0..next {
             let (page, offset) = self.locate(id)?;
             let content = inner.pool.write(inner.file, PageId(page))?;
             let record = content.get(offset..offset.saturating_add(inner.shape.record)).unwrap_or_default();
-            inner.pending.push(&node(id, record));
+            inner.deltas.push(&node(id, record));
         }
         {
-            let mut pending = inner.pending.hold();
+            let mut pending = inner.deltas.hold();
             for entry in inner.rowmap.scan(Unbounded, Unbounded, Direction::Forward) {
                 let (k, id) = entry?;
                 let k: [u8; KEY] = k.try_into().map_err(|_| corrupt("a row map key is not a key"))?;
@@ -353,7 +353,7 @@ impl DiskAnn {
             }
         }
         let alloc = lock_builtin(&inner.alloc);
-        inner.pending.push(&meta(self, *alloc));
+        inner.deltas.push(&meta(self, *alloc));
         Ok(())
     }
 

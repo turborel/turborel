@@ -309,7 +309,7 @@ struct Inner {
     /// (RULES.md D1584).
     seq: AtomicU64,
     /// The graph's deltas made and not yet logged (`linked.rs`).
-    pending: Pending,
+    deltas: Pending,
     /// Where its deltas go once logged, if anywhere.
     sink: RwLock<Option<Arc<dyn LinkSink>>>,
     /// Held as deltas are handed on or applied, so runs keep their order.
@@ -453,7 +453,7 @@ impl DiskAnn {
                 hops: AtomicU64::new(0),
                 searches: AtomicU64::new(0),
                 seq: AtomicU64::new(state.seq),
-                pending: Pending::default(),
+                deltas: Pending::default(),
                 sink: RwLock::new(None),
                 logging: Mutex::new(()),
                 following: AtomicBool::new(false),

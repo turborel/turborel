@@ -11,7 +11,7 @@ use crate::sync::{lock_builtin, read, write};
 
 use super::meta::NO_NODE;
 use super::node::{FREE, Node, corrupt};
-use super::{Alloc, DiskAnn, linked};
+use super::{DiskAnn, linked};
 
 impl DiskAnn {
     /// The page and offset of node `id`'s record.
@@ -62,7 +62,7 @@ impl DiskAnn {
         shape.encode(&node, record)?;
         if self.pushes() {
             let delta = if whole { linked::node(id, record.get(..shape.record).unwrap_or_default()) } else { linked::links(id, &node) };
-            self.inner.pending.push(&delta);
+            self.inner.deltas.push(&delta);
         }
         drop(content);
         self.recache(id, &node)?;
