@@ -169,8 +169,7 @@ pub fn connect_local(
 ///
 /// # Errors
 ///
-/// As `Connection::open`; a connection failure if none can be made, in
-/// time.
+/// As `Connection::open`; a connection failure if none is made in time.
 #[cfg(windows)]
 pub fn connect_local(path: &std::path::Path, user: &str, mechanism: &mut dyn Mechanism) -> Result<Connection<std::fs::File>> {
     let timeouts = Timeouts::default();
@@ -197,8 +196,8 @@ impl<S: Read + Write> Connection<S> {
     }
 
     /// Opens a connection over `stream` as `open` does, asking for what
-    /// `offer` asks (RULES.md D185). The server grants what it serves of
-    /// it, as `granted` then says.
+    /// `offer` asks (RULES.md D185), of the database it names (D1550). The
+    /// server grants what it serves of it, as `granted` then says.
     ///
     /// # Errors
     ///
@@ -212,6 +211,7 @@ impl<S: Read + Write> Connection<S> {
             initial: mechanism.initial(),
             capabilities: offer.capabilities,
             attributes: offer.attributes,
+            database: offer.database,
         };
         connection.send(&hello)?;
         connection.logged_in(mechanism, offer.compress_from)

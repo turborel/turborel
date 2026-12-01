@@ -46,6 +46,7 @@ CONFORMANCE.md.
 | ROLLBACK TO SAVEPOINT: cursors, prepared statements, diagnostics | every open cursor closed, one opened before the savepoint too; no prepared statement deallocated; the diagnostics area tells of the ROLLBACK as of any statement |
 | The diagnostics area | one condition, of the last statement; MORE is N |
 | An SQL-server's name | an address, 'host:port' or a socket's path |
+| The databases of an SQL-server *(extension)* | its default, and those its SERVER.DATABASES lists or its program serves, each named by an identifier a client's Hello gives ([Several databases in one server](../operator/03-databases.md#several-databases-in-one-server)) |
 | A view | not materialized, its query read into each query that reads it |
 | A constraint not named | named for its table, its kind and a number, as `T_PRIMARY1` |
 | The null treatment of a UNIQUE constraint or predicate that writes none | NULLS DISTINCT |

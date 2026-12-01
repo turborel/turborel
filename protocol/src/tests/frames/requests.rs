@@ -7,7 +7,7 @@ use turborel::value::lob::LobKind;
 
 use super::{Sample, Side, client, raw};
 use crate::capability::{
-    CHANGE_USER, COLUMNS, COMPRESSION, CONNECTION_ATTRIBUTES, COPY, CURSORS, DECLARED_TYPES, DESCRIBE, MULTI_STATEMENT, PING,
+    CHANGE_USER, COLUMNS, COMPRESSION, CONNECTION_ATTRIBUTES, COPY, CURSORS, DATABASE, DECLARED_TYPES, DESCRIBE, MULTI_STATEMENT, PING,
     QUERY_ATTRIBUTES, RESET, STATUS,
 };
 use crate::compress::compress_frames;
@@ -22,6 +22,20 @@ fn hello(capabilities: &[&str], attributes: Vec<(String, String)>) -> Request {
         initial: Vec::new(),
         capabilities: capabilities.iter().map(|c| (*c).to_owned()).collect(),
         attributes,
+        database: None,
+    }
+}
+
+/// A Hello as ANN by `trust`, asking nothing, naming the database SALES.
+fn of_sales() -> Request {
+    Request::Hello {
+        version: VERSION,
+        user: "ANN".into(),
+        mechanism: "trust".into(),
+        initial: Vec::new(),
+        capabilities: Vec::new(),
+        attributes: Vec::new(),
+        database: Some("SALES".into()),
     }
 }
 
@@ -41,6 +55,7 @@ fn opening() -> Vec<Sample> {
         initial: b"n,,n=,r=abc".to_vec(),
         capabilities: Vec::new(),
         attributes: Vec::new(),
+        database: None,
     };
     vec![
         client(
@@ -69,6 +84,12 @@ fn opening() -> Vec<Sample> {
             "Hello, tail 1 the most attributes (32), a0 to a31, each value the empty string",
         ),
         client("hello-scram", &[], &scram, "Hello, mechanism scram-sha-256, first bytes the client-first message n,,n=,r=abc"),
+        client(
+            "hello-database",
+            &[DATABASE],
+            &of_sales(),
+            "Hello, version 1, user ANN, mechanism trust, asking no capability, tail 21 the database SALES",
+        ),
         client("answer", &[], &Request::Answer(b"c=biws,r=abc,p=xyz".to_vec()), "Answer, the bytes c=biws,r=abc,p=xyz"),
         client("answer-empty", &[], &Request::Answer(Vec::new()), "Answer of no bytes, as SCRAM's last step"),
         client("cancel", &[], &Request::Cancel(CancelKey([0xA5; KEY_BYTES])), "Cancel, a key of 16 octets A5"),

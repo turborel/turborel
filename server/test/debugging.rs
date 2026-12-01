@@ -56,6 +56,7 @@ fn a_debug_request_needs_the_capability_granted() {
         initial: vec![],
         capabilities: vec![turborel_protocol::capability::DEBUGGER.into()],
         attributes: vec![],
+        database: None,
     });
     assert!(matches!(malformed.receive(), Some(turborel_protocol::Reply::Ready { .. })));
     malformed.send_bytes(&[b'V', 1, 0, 0, 0, 9]);
