@@ -15,7 +15,7 @@ use super::{Descriptor, NUMBER_BYTES, SIGN, SqlType, take};
 use crate::bytes::{Put, Reader};
 use crate::error::{Code, Result, SqlError, SqlState, fail_with};
 use crate::value::NARROW_EXACT_PRECISION;
-use crate::value::cast::{approximate_to_exact, numeric_literal, uncastable};
+use crate::value::cast::{approximate_to_exact, exact_numeric_literal, uncastable};
 use crate::value::comparison::{compare_numbers, number_bucket};
 use crate::value::{Bucket, DataType, Decimal, Value, assignment_rule, pow10, unassignable};
 use crate::value::{Spelled, spelling};
@@ -262,14 +262,16 @@ impl SqlType for Exact {
     }
 
     /// [ISO/IEC 9075:1992 §6.10 GR3] A string's `<signed numeric literal>`,
-    /// its spaces trimmed, cast \[GR3b\]. A number's extra digits truncated,
-    /// as store assignment does, and an approximate one rounded \[GR3a,
+    /// its spaces trimmed, cast \[GR3b\], an exact one of more whole digits
+    /// than any exact type holds out of range [ISO/IEC 9075-2:2023 §6.13
+    /// GR8b ii, GR8a ii]. A number's extra digits truncated, as store
+    /// assignment does, and an approximate one rounded \[GR3a,
     /// implementation-defined\]. An interval of one field, as a number of
     /// it \[GR3c\].
     fn cast(&self, v: Value, t: &DataType) -> Result<Value> {
         match v {
             Value::Null => Ok(Value::Null),
-            Value::Char(s) => self.cast(numeric_literal(&s)?, t),
+            Value::Char(s) => self.cast(exact_numeric_literal(&s)?, t),
             Value::Exact(_) => self.assign(v, t, "ISO/IEC 9075:1992 §6.10 GR3a"),
             Value::Approx(x) => approximate_to_exact(x, shape(t), "ISO/IEC 9075:1992 §6.10 GR3a ii"),
             Value::DecFloat(_) => self.assign(v, t, "ISO/IEC 9075-2:2023 §6.13 GR8a"),

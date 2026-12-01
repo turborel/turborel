@@ -91,7 +91,9 @@ default, as a statement may run as long as it must. `connect`,
 says. `target::connect_to_within` takes `Timeouts` of its own, and
 `set_read_timeout` changes a connection's read timeout. A wait that runs
 out loses the connection (SQLSTATE 08006), saying the server did not
-answer in time.
+answer in time. A signal that interrupts a wait is no failure. The wait
+goes on for what is left of its limit, measured from when it began, so
+signals that come often never stretch it past its limit.
 
 A connection over a stream given to `Connection::open` waits as its
 maker set the stream to, and so does `terminate`.

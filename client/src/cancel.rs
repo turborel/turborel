@@ -10,8 +10,8 @@ use std::time::Duration;
 use turborel_protocol::{CancelKey, Request};
 
 use crate::connection::{Result, failed};
-use crate::target::Target;
-use crate::timeouts::uninterrupted;
+use crate::target::{Duplex, Target};
+use crate::timeouts::{Patient, limit};
 
 /// What cancels the statement a connection runs, from any thread.
 #[derive(Clone)]
@@ -44,16 +44,18 @@ impl Canceller {
         self.cancel_within(CANCEL_WITHIN)
     }
 
-    /// Cancels as `cancel` does, waiting at most `limit` for each step.
+    /// Cancels as `cancel` does, waiting at most `within` for each step.
     ///
     /// # Errors
     ///
     /// As `cancel`'s.
-    pub fn cancel_within(&self, limit: Duration) -> Result<()> {
-        let mut stream = self.target.stream_within(Some(limit))?;
+    pub fn cancel_within(&self, within: Duration) -> Result<()> {
+        // Each wait a signal interrupts is made again with the time left
+        // (RULES.md D1471).
+        let mut stream = Patient::bounded(self.target.stream_within(Some(within))?, limit::<Box<dyn Duplex>>, Some(within))?;
         let mut bytes = Vec::new();
         Request::Cancel(self.key).encode(&mut bytes);
-        let sent = stream.write_all(&bytes).and_then(|()| uninterrupted(|| stream.flush()));
+        let sent = stream.write_all(&bytes).and_then(|()| stream.flush());
         sent.map_err(|e| failed(&format!("[DESIGN] cannot send: {e}")))?;
         // The server closes it, saying nothing.
         let mut rest = Vec::new();

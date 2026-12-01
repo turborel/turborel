@@ -4,7 +4,7 @@
 //! lives past the work that started it. The graph algorithms run their
 //! morsels on them.
 
-use std::thread::{Builder, scope};
+use std::thread::scope;
 
 use crate::error::{Code, Result, SqlError};
 
@@ -22,7 +22,7 @@ pub(crate) fn on_threads<R: Send>(kind: &str, threads: usize, run: &(impl Fn() -
     scope(|s| {
         let mut handles = Vec::with_capacity(threads.saturating_sub(1));
         for k in 1..threads {
-            let started = Builder::new().name(format!("{PREFIX}{kind}-{k}")).spawn_scoped(s, run);
+            let started = super::builder(format!("{PREFIX}{kind}-{k}")).spawn_scoped(s, run);
             handles
                 .push(started.map_err(|e| SqlError::new(Code::Resources, format!("[DESIGN] a thread {PREFIX}{kind} did not start: {e}")))?);
         }
