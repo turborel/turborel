@@ -273,8 +273,9 @@ crash loses the collection, so the checkpoint logs each such entry after
 L, and recovery from that checkpoint takes it back.
 
 The image records the definitions, where each table and index is, L,
-the first record of the oldest transaction open at L, and the covered
-timestamp with the abort records' timestamps past it (D1503). The log is cut
+the first record of the oldest transaction open at L, the covered
+timestamp with the abort records' timestamps past it (D1503), and the
+highest commit timestamp a version it holds may carry (D1607). The log is cut
 back no further than that, than any table still needs, or than the
 archive has copied (D163). A checkpoint falls due after enough row
 changes or bytes written (D25, D1137), and runs as a job no transaction
@@ -364,7 +365,9 @@ and the database that begins a timeline records that lineage in its own
 backup history (D1598). A database restored with no archive named, or a
 copy made while its parent did not archive, claims its timeline so as it
 first archives, and archives nothing under another database's history
-of it (D1597).
+of it (D1597). Only a restore or a copy begins a timeline, so SET
+DATABASE refuses ARCHIVE.TIMELINE. A refusal is kept up a round each,
+told once as an event, and shown in ARCHIVE_STATUS (D1615).
 
 ## 8.12 Replicas
 
@@ -376,7 +379,10 @@ replay, and when promoted it aborts every transaction its log left open
 (D57). A commit record carries the floor its reader on a replica moves
 its covered timestamp by, and an abort record the timestamp its
 transaction took, so every timestamp is named by a record (D1500,
-D1501). Chapter 12 covers the rest.
+D1501). A member promoted begins no timeline, as its log goes on with
+its group's, and lists the archive again before it archives, so it goes
+on after the last segment any member archived (D1599). Chapter 12 covers
+the rest.
 
 ## 8.13 Copies as of a point
 
@@ -401,7 +407,7 @@ too (D1545).
 - Decisions D25, D30, D31, D38, D48, D57, D62, D160, D163, D164, D165,
   D441, D470, D475, D530, D533, D590, D740, D921, D1137, D1146,
   D1147, D1235, D1250, D1258, D1537 to D1545, D1590 to D1594, D1597
-  and D1598 in RULES.md.
+  to D1599 and D1615 in RULES.md.
 - The contracts `Log`, `LogStorage`, `TableStorage` and `Standby`.
 - The modules `src/log`, `src/txn`, `src/db/checkpoint`,
   `src/db/recovery`, `src/db/standby`, `src/db/backup`, `src/backup`,

@@ -1050,17 +1050,20 @@ as the core of its verification approach (§8).
 | D1596 | A backup's start and end are dated on the commits' times, never before the last commit's |
 | D1597 | A database claims its timeline in an archive as it first archives there, and archives nothing under another database's claim |
 | D1598 | A timeline's lineage is its ancestry and when it began, and the database that begins it records it in its history |
+| D1599 | A member promoted begins no timeline, and lists the archive and claims its timeline again before it archives |
 | D1600 | Each program has an icon of its own, from one vector source in `artwork/`, and the repository keeps only the files a release uses |
 | D1601 | A program's icon is linked into it on Windows as an object file its build script writes, with no resource compiler and no third-party crate |
 | D1602 | Each Windows build is checked to carry its icon, read back from the program as Windows reads it |
 | D1603 | The image is described by the labels of the OCI image specification, and shows the server's icon as its logo |
 | D1604 | Each program's installer icons are kept at fixed paths in `artwork/`, the same files as the program's own |
 | D1605 | A lateral derived table's query is planned once with slots and runs as a step of a part cut by its input's rows, on threads and members |
+| D1607 | A store's life begins past the highest commit timestamp a version its files hold may carry, which each image names |
 | D1610 | A release's files are built on a runner of each platform from its tag, checked, and made a draft that a maintainer publishes, and a run by hand is a dry run |
 | D1611 | The macOS programs and packages are signed by Developer ID, notarized through an API key, and the packages stapled, when every Apple credential is set |
 | D1612 | The Windows programs and installer are signed by Trusted Signing through a federated credential, with no secret, when every Azure variable is set |
 | D1613 | Every file of a release or a nightly has its SHA-256 in one list and an attestation of its build, a release's list is signed by its OpenPGP key, and a release's image is signed keyless |
 | D1614 | The release's workflows name each action by commit, give each job only the rights it uses, and hold the credentials in the jobs that sign alone |
+| D1615 | A timeline taken is refused each round, told once, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS |
 
 ### The project
 
@@ -32826,13 +32829,15 @@ rows' newest versions as the life before left them, each naming where
 its older version was in that life's store. The same position of the new
 life holds another version, or none. A walk that followed it would read
 a version of another row, or the walk's own, and might never end, as a
-dropped table's freeing did. So the store's life begins at the commit
-timestamp past every one its database's files hold, once the clock is
-moved past them as the database is opened (D25). A version committed
-before it names no version of the store. A walk of a row's versions ends
-there. A reader that needs a version before it, as no reader of this
-life does, is told the version is not in the store, with SQLCODE -916, as
-of one released too soon (D1321).
+dropped table's freeing did. So the store's life begins past the
+highest commit timestamp a version its database's files hold may carry
+(D1607). A version committed before it names no version of the store. A
+walk of a row's versions ends there. A reader that needs a version
+before it is told the version is not in the store, with SQLCODE -916, as
+of one released too soon (D1321). No reader of a primary's new life
+does. A reader of a following database opened again does only if its
+snapshot is before a commit its files held, whose older versions the
+last life's store took with it (D1607).
 
 Every walk back from a version takes this one check, the readers', a
 writer's validation, an index's fill, the telling of a version lost, and
@@ -33796,8 +33801,18 @@ the archive and the timeline and saying what to do, to restore the
 backup again through that archive, which takes a timeline free there.
 The log is meanwhile held from truncation, as every refusal of the
 archiver holds it (D163). The first timeline has no history and is not
-claimed, and neither is a timeline the database's history never saw
-begin, as one set by hand.
+claimed.
+
+Only a restore or a copy begins a timeline, as only they record the
+lineage it is claimed by (`begin_timeline`). A timeline set by hand
+would have no lineage of the database's to claim it by, and one set
+back to a number archived under before would write after another
+database's records. So ARCHIVE.TIMELINE set, reset or given a default
+by hand is refused, by SET DATABASE with SQLCODE -103 and by the
+program's calls with SQLCODE -910, and the message names a restore as
+the way to a new timeline (`timeline_refused`). Claiming the number as
+the setting changed was the other way, and was not taken, as the claim
+would be made by a lineage made up for it.
 
 #### D1598. A timeline's lineage is its ancestry and when it began, and the database that begins it records it in its history
 
@@ -33815,6 +33830,41 @@ along, and a copy follows the one its parent's history records, both
 at its making and at its first opening, so the copy's claim and its
 record match. The history object's layout and the backup history's
 entries stay of format 1, changed in place.
+
+#### D1599. A member promoted begins no timeline, and lists the archive and claims its timeline again before it archives
+
+The backup history is a durable file of the database's (D166). It is
+not logged, so it does not reach a group's members by the log. It
+reaches them with a state transfer, whose export carries the durable
+files, and with a seed, whose backup carries it (D1492). So a member
+holds the history of the primary it took its state from, and with it
+the lineage its group's timeline began with.
+
+A member promoted (`Standby::promote`) goes on with its group's log,
+numbered as the group numbers it, so it begins no timeline. A timeline
+begun at each view change would cut the archive at each hand-over, and
+a restore or a seed would have to follow every one. Only the member
+serving archives, as one following or deposed is held (D163). It
+archives only records its group committed, as the archiver syncs
+through a segment's last record before it writes it, and on a member
+that waits for the group's commit. So two members never archive
+records that differ under one timeline.
+
+What a promotion did not do was forget where the archive stood. A
+member that served, was deposed and serves again kept the last record
+archived of its earlier term, though another member archived since.
+Its next segment then began after that record, over records the other
+had archived, and the archive held two segments of the same positions.
+So a promotion forgets where the archive stood (`archive_forgotten`).
+The member's first round lists the archive again and claims its
+timeline there (D1597), and goes on after the last segment any member
+archived. The round is asked for at once, as the promotion applies the
+archive's settings.
+
+The test hands a group's primacy from member 1 to 2 and back while each
+archives. Every segment of timeline 1 begins after the one before,
+every member is on timeline 1, and the member deposed archives nothing.
+A mutation keeps the archiver's place across the promotion.
 
 #### D1600. Each program has an icon of its own, from one vector source in `artwork/`, and the repository keeps only the files a release uses
 
@@ -34011,6 +34061,37 @@ the rows read on one node, spread over two members, on the primary and
 a backup. Unit tests hold the planning decision and the fragment to
 their cases (R-TEST-2).
 
+#### D1607. A store's life begins past the highest commit timestamp a version its files hold may carry, which each image names
+
+A following database's replay stamps each version with the timestamp
+its primary committed it at (D1502), while its own clock gives
+transaction ids to its readers. Opened again, its clock was moved past
+the highest id or timestamp its image names (D164), and its undo store's
+life began there (D1546), past ids the primary's timestamps had not
+reached. Each version its replay then wrote was judged of an earlier
+life, and a reader or an index's fill that walked back from one was
+refused with SQLCODE -916.
+
+So the life begins past the highest commit timestamp a version its files
+hold, or its recovery writes, may carry, not past its ids. Each image
+names that timestamp (`stamped`, `db/image.rs`), a primary's latest
+commit and a following database's highest timestamp a followed log
+named. At open it is the image's, or a commit's the log names after the
+image. Recovery writes the log to its end, so the log is read to there.
+A following database's files hold no change past where its newest table
+is durable (`TableStorage::durable_through`), so the log is read to
+there. The clock then holds the timestamp as named, so the next image
+names none lower.
+
+A version stamped at or before it is of the last life, or one this
+life's replay wrote again of a commit the files held. Either names no
+older version this life gives, and a walk back from it ends there. A
+reader needs one only if its snapshot is before that commit, whose older
+versions went with the last life's store, so it is refused as D1546
+says. A version stamped later is this life's, whatever ids the database
+gave. The positions are not marked with their life, as the version
+format stays as it is (D1546).
+
 #### D1610. A release's files are built on a runner of each platform from its tag, checked, and made a draft that a maintainer publishes, and a run by hand is a dry run
 
 `release.yml` makes a release's files. A pushed tag `vX.Y.Z` starts it,
@@ -34152,6 +34233,37 @@ read only by the steps that sign, a step's script sees only whether a
 credential is set, never its value, and a password made for a run is
 masked in its log. A run in a fork, or of a repository other than
 Turborel's, signs nothing.
+
+#### D1615. A timeline taken is refused each round, told once, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS
+
+The archive job retries a round refused as its timeline is another
+database's (D1597), as it retries every refusal, so an operator who
+resolves it is answered at once. Each failure of a job is told as an
+event (D55), so the server log took the same refusal each round while
+it lasted, and an operator found the state only by reading those
+lines.
+
+So the refusal is kept apart from the job's failures (`archive_told`).
+The archiver keeps the timeline its last round was refused, and a
+refusal is told as an event, a warning, only as that changes. That is
+the first round refused, or a round refused under another timeline. A
+round not refused clears it, so a refusal after is told again. A job's
+round so refused is no failure of the job's, and is not told as one.
+`archive_now` still returns the refusal to its caller each time.
+
+INFORMATION_SCHEMA.ARCHIVE_STATUS shows it, one row to the owner and
+none to another user. Its columns are TARGET, TIMELINE, STATE and
+LAST_ARCHIVED. STATE is OFF while ARCHIVE.MODE is OFF, HELD while the
+database follows its group or was deposed, TIMELINE TAKEN while the
+last round was refused under the timeline the settings name, and
+ARCHIVING otherwise. LAST_ARCHIVED is the last record archived once
+the archiver listed the archive, and NULL before.
+
+The test refuses a restored database's timeline by `archive_now` and
+three rounds of the job. The refusal is told once, no round fails the
+job, and the view shows TIMELINE TAKEN and timeline 2, then ARCHIVING
+and a record once the database archives into a target of its own.
+Mutations tell each round, fail the job, and show neither state.
 
 ## 2. Project layout
 

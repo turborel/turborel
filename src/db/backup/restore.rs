@@ -35,7 +35,6 @@ use crate::db::{Database, OpenOptions, StorePlace, api};
 use crate::disk::io::FileSystem;
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::log::{FileLogOptions, Lsn};
-use crate::value::{Decimal, Value};
 
 /// \[EXTENSION\] The suffix of a restore's staging directory.
 pub const STAGING: &str = ".restoring";
@@ -222,8 +221,7 @@ impl Database {
             None => Lineage::after(self.own_ancestry(along)?, (along, reached.last), wall),
         };
         self.record_history(Entry::Restored { location: target.location(), id: newest.id.clone(), timeline, branch: reached.last, wall })?;
-        self.record_history(Entry::Began { timeline, ancestors: lineage.ancestors, wall: lineage.began })?;
-        self.set_setting("ARCHIVE.TIMELINE", &Value::Exact(Decimal::new(i128::from(timeline), 0)))?;
+        self.begin_timeline(timeline, lineage)?;
         self.checkpoint()?;
         self.close()?;
         Ok(RestoreReport { backup: newest.id, chosen, timeline, last: reached.last, records: reached.records })
