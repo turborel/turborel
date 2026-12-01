@@ -20,12 +20,7 @@ fn diag_widths() {
     ];
     for parallel in [true] {
         if parallel {
-            for set in [
-                "SET EXECUTOR.MORSEL_ROWS = 4",
-                "SET EXECUTOR.PARALLEL_MIN_ROWS = 0",
-                "SET EXECUTOR.DEGREE = 2",
-                "SET EXECUTOR.SPREAD_MORSEL_COST = 0",
-            ] {
+            for set in ["SET EXECUTOR.MORSEL_ROWS = 4", "SET EXECUTOR.PARALLEL_MIN_ROWS = 0", "SET EXECUTOR.DEGREE = 2"] {
                 s.run(set).unwrap();
             }
         }
