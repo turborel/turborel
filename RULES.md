@@ -33651,7 +33651,10 @@ workers (D1565), so a copy inserting apart would link apart. So the
 copy taking changes logs each change an HNSW or DiskANN index makes of
 its structure, as deltas, and every other copy applies them and makes
 none of its own (`engine/linked.rs`, `db/linked.rs`). Its maintenance
-trains, repairs and consolidates nothing, and only writes its pages.
+trains, repairs and consolidates nothing, and only writes its pages. A
+hybrid index's vector part is not linked so. Its text part takes its
+entries from the rows each copy replays, and the two are made together,
+so each copy links its own and members decline its parts.
 
 - A delta states what its part of the graph now holds, never a step
   from what it held. An HNSW delta is a node with its row, hash, count,
