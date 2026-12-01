@@ -77,13 +77,13 @@ const PARTS: [&str; 3] = ["SET EXECUTOR.DEGREE = 4", "SET EXECUTOR.MORSEL_ROWS =
 /// Asserts that each query of `probe`, a condition read through index
 /// `index`, a LEFT join of T's rows it finds to L and of L to them, gives
 /// in parts, by batch and by row, the rows it gives alone, and answers
-/// whether EXPLAIN in parts names a cut of `index`.
-fn alike(s: &Session, index: &str, probe: &str) -> bool {
+/// EXPLAIN in parts of each.
+fn alike(s: &Session, probe: &str) -> String {
     let queries = [
-        format!("SELECT T.K, L.V FROM T LEFT JOIN L ON T.K = L.K WHERE {probe} AND T.K < 60 ORDER BY T.K, L.V"),
-        format!("SELECT L.K, R.K, R.G FROM L LEFT JOIN (SELECT K, G FROM T WHERE {probe} AND K < 60) R ON L.K = R.K ORDER BY L.K"),
+        format!("SELECT T.K, L.V FROM T LEFT JOIN L ON T.K = L.K WHERE {probe} AND MOD(T.K, 50) = 0 ORDER BY T.K, L.V"),
+        format!("SELECT L.K, R.K, R.G FROM L LEFT JOIN (SELECT K, G FROM T WHERE {probe} AND MOD(K, 50) = 0) R ON L.K = R.K ORDER BY L.K"),
     ];
-    let mut named = false;
+    let mut plans = String::new();
     for sql in &queries {
         for set in ALONE.iter().chain(["SET EXECUTOR.BATCHES = 'OFF'"].iter()) {
             exec(s, set).unwrap();
@@ -94,13 +94,13 @@ fn alike(s: &Session, index: &str, probe: &str) -> bool {
             exec(s, set).unwrap();
         }
         let shown = s.physical_plan(sql, &turborel::params::Params::new()).unwrap();
-        named |= shown.contains(&format!(" of {index}"));
+        plans.push_str(&shown);
         for batches in ["ON", "OFF"] {
             exec(s, &format!("SET EXECUTOR.BATCHES = '{batches}'")).unwrap();
             assert_eq!(rows(s, sql), alone, "{sql}, batches {batches}: {shown}");
         }
     }
-    named
+    plans
 }
 
 /// Verifies: [DESIGN] RULES.md D1570, D389. A probe of a B-link, a hash,
@@ -120,7 +120,8 @@ fn empty_morsels_of_each_method_under_a_left_join_read_as_alone() {
         ("T_J", "JSON_VALUE(J, 'lax $.kind') = 'hot'"),
         ("T_SD", "SRC = 3"),
     ] {
-        assert!(alike(&s, index, probe), "{index}: read in parts");
+        let plans = alike(&s, probe);
+        assert!(plans.contains(&format!(" of {index}")), "{index}: read in parts: {plans}");
     }
 }
 
@@ -135,8 +136,9 @@ fn empty_morsels_of_each_xml_method_under_a_left_join_read_as_alone() {
     for method in ["XML_PATH", "XML_VALUE", "XML_PROPERTY", "XML_PRIMARY"] {
         exec(&s, &format!("CREATE INDEX T_XD ON T (XD) USING {method}")).unwrap();
         exec(&s, "COMMIT WORK").unwrap();
-        let named = alike(&s, "T_XD", "XMLEXISTS('/order[@heat = \"hot\"]/item' PASSING BY REF XD)");
-        assert!(named || method == "XML_VALUE" || method == "XML_PRIMARY", "{method}: read in parts");
+        let plans = alike(&s, "XMLEXISTS('/order[@heat = \"hot\"]/item' PASSING BY REF XD)");
+        let named = plans.contains(" of T_XD");
+        assert!(named || method == "XML_VALUE" || method == "XML_PRIMARY", "{method}: read in parts: {plans}");
         exec(&s, "DROP INDEX T_XD").unwrap();
         exec(&s, "COMMIT WORK").unwrap();
     }
