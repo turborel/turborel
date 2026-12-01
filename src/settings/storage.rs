@@ -6,7 +6,7 @@
 use super::builtin::{at_least, count, defined, text, whole};
 use super::{Definition, Effect, Key, Kind};
 
-/// STORAGE.STORE, at its key's place after DATABASE.READ_ONLY.
+/// STORAGE.STORE, at its key's place after the limits' settings.
 pub const STORAGE_STORE: Key = Key(100);
 /// STORAGE.CACHE_BYTES.
 pub const STORAGE_CACHE_BYTES: Key = Key(101);
