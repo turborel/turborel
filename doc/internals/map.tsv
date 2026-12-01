@@ -169,7 +169,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/parser	ff094d548acb5293	the parser adds the statements of copies, which the chapter does not describe, so it stays true
 03-statements	tree	src/physical	cfa1e90345837129	
 03-statements	tree	src/stats	f80cd331506849b1	
-04-execution	chapter	-	bd1717e1c22e5030	
+04-execution	chapter	-	7ede4cf8a716077d	
 04-execution	decision	D104	cae35370174551e9	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D1072	e3627ca14cec9af9	
 04-execution	decision	D1181	136208760eee1346	
