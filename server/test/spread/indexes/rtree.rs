@@ -4,8 +4,9 @@
 
 use super::{Case, compared};
 
-/// The rows of each table.
-const ROWS: usize = 3_000;
+/// The rows of each table, so a window of a few hundredths of them reads
+/// more morsels than the threads here and on two members take.
+const ROWS: usize = 20_000;
 
 /// The INSERTs of `ROWS` rows into `table`, 500 a statement, each its key
 /// and what `of` gives of it.
@@ -35,8 +36,8 @@ fn an_rtree_of_points_spreads_cut_by_its_centres() {
         filled,
         counted: "SELECT COUNT(*), SUM(X) FROM P",
         queries: &[
-            "SELECT K, X FROM P WHERE X BETWEEN 100 AND 300 AND Y < 300 AND Y <> X",
-            "SELECT COUNT(*), SUM(Y) FROM P WHERE X > 700 AND Y BETWEEN 100 AND 300 AND Y <> X",
+            "SELECT K, X FROM P WHERE X BETWEEN 100 AND 300 AND Y < 300 AND K < 5000",
+            "SELECT COUNT(*), SUM(Y) FROM P WHERE X > 700 AND Y BETWEEN 100 AND 300 AND K < 5000",
         ],
         cut: "cut by centres of PXY",
     });
@@ -63,8 +64,8 @@ fn an_rtree_of_geometries_spreads_cut_by_its_centres() {
         counted: "SELECT COUNT(*) FROM S",
         queries: &[
             "SELECT K FROM S WHERE ST_INTERSECTS(SHAPE, ST_GEOMFROMTEXT('POLYGON ((100 100, 300 100, 300 300, 100 300, 100 100))', 0)) = 1 \
-             AND K <> 7",
-            "SELECT COUNT(*) FROM S WHERE ST_DISTANCE(SHAPE, ST_GEOMFROMTEXT('POINT (500 500)', 0)) <= 100 AND K <> 7",
+             AND K < 5000",
+            "SELECT COUNT(*) FROM S WHERE ST_DISTANCE(SHAPE, ST_GEOMFROMTEXT('POINT (500 500)', 0)) <= 100 AND K < 5000",
         ],
         cut: "cut by centres of SS",
     });

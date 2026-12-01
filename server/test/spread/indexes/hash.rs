@@ -4,8 +4,9 @@
 
 use super::{Case, compared};
 
-/// The rows of the table.
-const ROWS: usize = 3_000;
+/// The rows of the table, so a key of a fortieth of them reads more
+/// morsels than the threads here and on two members take.
+const ROWS: usize = 20_000;
 
 /// Verifies: [EXTENSION] RULES.md D1508, D1572. Equalities of a hash
 /// index, filtered further and under a grouping, give the same rows read
@@ -16,7 +17,7 @@ fn a_hash_index_spreads_cut_by_its_hashes() {
     let filled = (0..ROWS)
         .step_by(500)
         .map(|first| {
-            let values: Vec<String> = (first..first + 500).map(|k| format!("({k}, {}, {})", k % 30, (k * 7) % 101)).collect();
+            let values: Vec<String> = (first..first + 500).map(|k| format!("({k}, {}, {})", k % 40, (k * 7) % 101)).collect();
             format!("INSERT INTO H VALUES {}", values.join(", "))
         })
         .chain(["CREATE INDEX HG ON H (G) USING hash".to_owned()])
@@ -26,7 +27,7 @@ fn a_hash_index_spreads_cut_by_its_hashes() {
         tables: "CREATE SCHEMA AUTHORIZATION Y CREATE TABLE H (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, V INTEGER)",
         filled,
         counted: "SELECT COUNT(*), SUM(V) FROM H",
-        queries: &["SELECT K, V FROM H WHERE G = 4 AND V < 50", "SELECT G, COUNT(*), SUM(V) FROM H WHERE G = 2 AND V > 20 GROUP BY G"],
+        queries: &["SELECT K, V FROM H WHERE G = 4 AND V < 30", "SELECT G, COUNT(*), SUM(V) FROM H WHERE G = 2 AND V > 70 GROUP BY G"],
         cut: "cut by hashes of HG",
     });
 }
