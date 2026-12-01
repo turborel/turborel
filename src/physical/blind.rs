@@ -234,7 +234,9 @@ impl PhysicalPlanner<'_> {
         else {
             return (plan, Gone::default());
         };
-        let semi = !needed.iter().any(|&c| c >= lw) && !cond.as_ref().is_some_and(Cond::can_raise);
+        // A pair past an outer row's first match gives no row of the
+        // statement's, so its condition need not be evaluated (RULES.md D15).
+        let semi = !needed.iter().any(|&c| c >= lw);
         let mut of_left: Vec<usize> = with_cond(needed, cond.as_ref()).into_iter().filter(|&c| c < lw).collect();
         of_left.extend(probe_columns(&probe));
         let (reduced, gone) = self.reduced(*outer_rows, sizes.kid(0), &of_left);

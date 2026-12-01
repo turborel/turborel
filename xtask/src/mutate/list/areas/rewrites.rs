@@ -1,6 +1,5 @@
 //! The mutations of the optimizer's rewrites (RULES.md R-TEST-9, D373 to
-//! D375) cover the rules' places among the rules, the guard of a hoisted
-//! part that can raise and the operands it may read again, the typed bound
+//! D375) cover the rules' places among the rules, the typed bound
 //! of exact arithmetic, the filters that may go into a set operation or
 //! below a window, the FETCH FIRST that may go into UNION ALL, and the
 //! keys a join is removed on; of D1061, an outer join left by a comparison
@@ -17,9 +16,6 @@
 //! and each sum given a sum and count of its own.
 
 use super::super::{Mutation, Package};
-
-/// The test of hoisted parts raising as the product would.
-const RAISING: &str = "rewrites::hoisting::hoisted_parts_raise_as_the_product_would";
 
 /// The test of joins the rule must keep.
 const KEPT: &str = "rewrites::elimination::joins_that_could_change_rows_are_kept";
@@ -43,45 +39,15 @@ const SHIFTED: &str = "rewrites::shifted::sums_of_a_value_and_a_constant_share_i
 const UNSHIFTED: &str = "rewrites::shifted::sums_that_could_differ_are_left";
 
 /// Mechanisms whose removal must fail the rewrites' requirements.
-pub const REWRITES: [Mutation; 41] = [
+pub const REWRITES: [Mutation; 38] = [
     Mutation {
         name: "rewrites-hoisting-unregistered",
         package: Package::Core,
-        breaks: "the hoisting rule is among the built-in rules",
+        breaks: "the rule hoisting sort keys is among the built-in rules",
         file: "src/optimizer.rs",
-        original: "        o.add(Box::new(HoistRaisingExpressions));",
+        original: "        o.add(Box::new(HoistSortKeys));",
         replacement: "",
-        integration: &["rewrites::hoisting::hoisted_parts_let_chains_be_enumerated"],
-        unit: &[],
-    },
-    Mutation {
-        name: "rewrites-hoisting-unguarded",
-        package: Package::Core,
-        breaks: "a hoisted part that can raise is computed over a guard of the other operands",
-        file: "src/optimizer/hoisting.rs",
-        original: "            *guarded.get_mut(at)? |= can_raise_typed(&own, &|c| plan_column_type(plan, c, catalog));",
-        replacement: "            *guarded.get_mut(at)? |= can_raise_typed(&own, &|c| plan_column_type(plan, c, catalog)) && at > count;",
-        integration: &[RAISING],
-        unit: &["optimizer::hoisting::tests::parts_are_columns_of_their_operands"],
-    },
-    Mutation {
-        name: "rewrites-hoisting-outer-guarded",
-        package: Package::Core,
-        breaks: "no guard is made over an operand of an outer reference",
-        file: "src/optimizer/hoisting.rs",
-        original: "        if guarded.contains(&true) && operands.plans.iter().any(|o| o.width() == 0 || plan_has_outer(o) || !plain(o)) {",
-        replacement: "        if guarded.contains(&true) && operands.plans.iter().any(|o| o.width() == 0 || !plain(o)) {",
-        integration: &[],
-        unit: &["optimizer::hoisting::tests::what_cannot_be_taken_is_left"],
-    },
-    Mutation {
-        name: "rewrites-hoisting-guard-reads-again",
-        package: Package::Core,
-        breaks: "no guard evaluates again an operand that is not a plain read, as a table function",
-        file: "src/optimizer/hoisting.rs",
-        original: "        if guarded.contains(&true) && operands.plans.iter().any(|o| o.width() == 0 || plan_has_outer(o) || !plain(o)) {",
-        replacement: "        if guarded.contains(&true) && operands.plans.iter().any(|o| o.width() == 0 || plan_has_outer(o)) {",
-        integration: &["rewrites::hoisting::a_guard_never_evaluates_a_table_function_again"],
+        integration: &["rewrites::hoisting::outer_joins_keep_their_rows_hoisted"],
         unit: &[],
     },
     Mutation {
@@ -119,8 +85,8 @@ pub const REWRITES: [Mutation; 41] = [
         package: Package::Core,
         breaks: "no conjunct goes below a window beside one left above that can raise",
         file: "src/optimizer/windows.rs",
-        original: "        if down.is_empty() || keep.iter().any(Cond::can_raise) {",
-        replacement: "        if down.is_empty() {",
+        original: "        if down.is_empty() {",
+        replacement: "        if down.is_empty() || keep.iter().any(Cond::can_raise) {",
         integration: &[],
         unit: &["optimizer::windows::tests::conjuncts_of_the_partition_go_below"],
     },

@@ -15,14 +15,11 @@
 //! (`expr.rs`, RULES.md D362), as `A > B`, `-B > C`, `B * 2 > C` and
 //! `CASE ... END = 1`.
 //!
-//! Of a filter that cannot raise, a conjunct whose evaluation gives none
-//! of a batch is judged a row at a time of the rows kept. A filter that
-//! can raise an error is judged over vectors only if all of it can be,
-//! each conjunct of every row given, as the filter row by row would judge
-//! it. If one of its conjuncts gives none of a batch, the batch is judged
-//! whole a row at a time, so every row it would raise for still does. A
-//! filter of which some conjunct cannot be judged so is judged a row at a
-//! time of every batch. A batch whose judgment raises an error is judged
+//! A conjunct whose evaluation gives none of a batch is judged a row at a
+//! time of the rows kept. A conjunct that can raise an error is judged of
+//! the rows the ones before it kept alone, as one need not be evaluated on
+//! a row another is false of, and every row the filter keeps has had each
+//! judged (RULES.md D15). A batch whose judgment raises an error is judged
 //! again a row at a time, in order. So the rows before its failing one
 //! come first, as row by row, for an EXISTS that stops at one of them
 //! (RULES.md D15).
@@ -45,7 +42,7 @@ use std::sync::{Arc, OnceLock};
 use crate::logical::{Cond, Expr, InSet, Truth, compared_unpadded, compared_with_constant, in_list, told_conjuncts};
 use crate::storage::mask::index;
 use crate::storage::sel::rows_of;
-use crate::storage::{Batch, Column, Mask, Sel, Vetted};
+use crate::storage::{Batch, Column, Sel, Vetted};
 use crate::value::{CompOp, LikePattern, Value, constant_pattern};
 
 pub(crate) use bound::bound_by;
@@ -170,8 +167,6 @@ pub(in crate::exec) struct Judging {
     /// The filter whole, judged a row at a time of a batch of which a
     /// conjunct over vectors gives none.
     whole: Cond,
-    /// Whether it can raise an error.
-    raising: bool,
     width: usize,
     /// \[DESIGN\] (RULES.md D1127) Of a filter holding a scalar subquery
     /// that reads nothing of its rows, how the filter judges with each
@@ -194,8 +189,7 @@ impl Judging {
         let (judged, rest) = split(cond, columns);
         let width = columns.iter().max().map_or(0, |&c| c.saturating_add(1));
         let late = bound::binds(cond).then(OnceLock::new);
-        let (whole, raising) = (cond.clone(), cond.can_raise());
-        Judging { columns: columns.to_vec(), judged, rest, whole, raising, width, late, told: Vec::new(), said: None }
+        Judging { columns: columns.to_vec(), judged, rest, whole: cond.clone(), width, late, told: Vec::new(), said: None }
     }
 
     /// \[DESIGN\] (RULES.md D1127) The filter with its subqueries of no
@@ -211,11 +205,10 @@ impl Judging {
 
     /// The rows of `batch` the filter keeps, of those at `rows`, which a
     /// filter before kept, or of all. They are those its conjuncts judged over
-    /// vectors keep, then of those, those the rest keeps. A filter that
-    /// cannot raise passes each conjunct the rows the one before kept, a
-    /// selection chained (RULES.md D354). One that can judges each of every
-    /// row given, as row by row it would be (RULES.md D15), the rows each
-    /// keeps a mask, the masks joined.
+    /// vectors keep, then of those, those the rest keeps. Each conjunct is
+    /// passed the rows the one before kept, a selection chained (RULES.md
+    /// D354). One that can raise an error need not be evaluated on a row
+    /// another is false of (RULES.md D15).
     pub(super) fn kept_of(&self, batch: &Batch, rows: Option<&[u32]>, runner: &Runner) -> Result<Sel> {
         if let Some(late) = &self.late {
             // No row judged runs no subquery.
@@ -223,9 +216,6 @@ impl Judging {
                 return Ok(Sel::of(Vec::new()));
             }
             return self.bound(late, runner)?.kept_of(batch, rows, runner);
-        }
-        if self.raising {
-            return self.kept_raising(batch, rows, runner);
         }
         let mut kept: Option<Vec<u32>> = None;
         // What the scan judged exactly of these rows is not judged again,
@@ -266,31 +256,6 @@ impl Judging {
         match &self.rest {
             Some(rest) => self.by_rows(rest, batch, &kept, runner).map(Sel::of),
             None => Ok(kept.into_iter().collect()),
-        }
-    }
-
-    /// `kept_of` of a filter that can raise an error. Each conjunct is judged
-    /// of every row given, the rows it keeps a mask, the masks joined.
-    fn kept_raising(&self, batch: &Batch, rows: Option<&[u32]>, runner: &Runner) -> Result<Sel> {
-        let mut all: Option<Mask> = None;
-        for judged in &self.judged {
-            let Some(true_of) = judged.kept(batch, rows, runner, runner.kernels()) else {
-                return self.by_rows(&self.whole, batch, &places(rows, batch.rows), runner).map(Sel::of);
-            };
-            let mut mask = Mask::none(batch.rows);
-            for &r in &true_of {
-                mask.set(index(r));
-            }
-            all = Some(all.map_or(mask.clone(), |held| held.and(&mask)));
-        }
-        let mut out = Vec::new();
-        match &all {
-            Some(mask) => runner.kernels().select_mask(mask.words(), (None, rows), &mut out),
-            None => out.extend(rows.map_or_else(|| rows_of(0..batch.rows), <[u32]>::to_vec)),
-        }
-        match &self.rest {
-            Some(rest) => self.by_rows(rest, batch, &places(Some(&out), batch.rows), runner).map(Sel::of),
-            None => Ok(Sel::of(out)),
         }
     }
 
@@ -367,9 +332,6 @@ fn placed(cond: &Cond, columns: &[usize]) -> (Vec<(Judged, u64)>, Option<Cond>) 
         let mut found = Vec::new();
         gather(conjunct, columns, (&mut found, &mut rest));
         judged.extend(found.into_iter().map(|j| (j, told.map_or(0, Vetted::bit))));
-    }
-    if cond.can_raise() && !rest.is_empty() {
-        return (Vec::new(), Some(cond.clone()));
     }
     // A LIKE last, as it costs more a row than the rest, which may leave it
     // fewer.

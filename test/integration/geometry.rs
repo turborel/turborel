@@ -185,7 +185,9 @@ fn geometry_survives_checkpoint_and_crash_recovery() {
 
 /// Verifies: [EXTENSION] D85. Integer-valued spatial relationships work
 /// in SQL filters and joins, preserve NULL and EMPTY semantics, and bind
-/// prepared geometry parameters. D15 errors survive other filters.
+/// prepared geometry parameters. An SRID error is raised of a row the
+/// query keeps, and is inessential of one another conjunct is false of
+/// (D15).
 #[test]
 fn sql_relationships_refine_shapes_and_preserve_errors() {
     let db = registered();
@@ -209,7 +211,8 @@ fn sql_relationships_refine_shapes_and_preserve_errors() {
     assert!(cursor.fetch().unwrap().is_none());
     drop(cursor);
     a.run("UPDATE SHAPES SET G = ST_SETSRID(G, 4326) WHERE ID = 2").unwrap();
-    assert_eq!(rows(&a, "SELECT ID FROM SHAPES WHERE ID = 1 AND ST_INTERSECTS(G, ST_POINT(1, 1)) = 1").unwrap_err(), Code::Data);
+    assert_eq!(rows(&a, "SELECT ID FROM SHAPES WHERE ID = 1 AND ST_INTERSECTS(G, ST_POINT(1, 1)) = 1"), Ok(vec!["1".to_owned()]));
+    assert_eq!(rows(&a, "SELECT ID FROM SHAPES WHERE ID = 2 AND ST_INTERSECTS(G, ST_POINT(1, 1)) = 1").unwrap_err(), Code::Data);
     assert_eq!(rows(&a, "VALUES ST_INTERSECTS(ST_POINT(0, 0), 1)").unwrap_err(), Code::SyntaxRule);
 }
 
@@ -255,8 +258,8 @@ fn prepared_relationships_preserve_parameter_reuse_and_lazy_errors() {
 
 /// Verifies: [EXTENSION] D85. ST_DISTANCE measures geometry in filters,
 /// joins and deterministic nearest ordering. Prepared constants preserve
-/// NULL and EMPTY results, and D15 errors when other filters would skip a
-/// row.
+/// NULL and EMPTY results. An SRID error is raised of a row the query
+/// keeps, and is inessential of one another conjunct is false of (D15).
 #[test]
 fn sql_distance_filters_joins_and_nearest_ordering() {
     let db = registered();
@@ -290,7 +293,8 @@ fn sql_distance_filters_joins_and_nearest_ordering() {
         assert_eq!(rows(&a, "SELECT ST_DISTANCE(G, ST_GEOMFROMTEXT('bad')) FROM SHAPES WHERE ID = 99").unwrap(), Vec::<String>::new());
     }
     a.run("UPDATE SHAPES SET G = ST_SETSRID(G, 4326) WHERE ID = 2").unwrap();
-    assert_eq!(rows(&a, "SELECT ID FROM SHAPES WHERE ID = 1 AND ST_DISTANCE(G, ST_POINT(0, 0)) < 7").unwrap_err(), Code::Data);
+    assert_eq!(rows(&a, "SELECT ID FROM SHAPES WHERE ID = 1 AND ST_DISTANCE(G, ST_POINT(0, 0)) < 7"), Ok(vec!["1".to_owned()]));
+    assert_eq!(rows(&a, "SELECT ID FROM SHAPES WHERE ID = 2 AND ST_DISTANCE(G, ST_POINT(0, 0)) < 7").unwrap_err(), Code::Data);
 }
 
 /// Verifies: [EXTENSION] D53, D85. An optional column SRID rejects mixed

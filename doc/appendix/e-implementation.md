@@ -54,6 +54,7 @@ CONFORMANCE.md.
 | A sequence generator of no type; its bounds unwritten | NUMERIC(18); ascending, 1 to the type's greatest value, descending, its least to -1 |
 | The values a crash skips of a sequence generator | at most 1024, those reserved and not given out |
 | A recursive query with no fixpoint | refused after EXECUTOR.MAX_ITERATIONS iterations, a million unless the session sets another, 0 for no limit |
+| Whether the error of an inessential part of a condition is raised [ISO/IEC 9075:1992 §3.3.4.4] | as the plan reads it. A conjunct of a row another conjunct is false of, or of a row an index, a skipped block or a pruned partition never reads, may go unevaluated. Every row a statement returns or changes has each conjunct evaluated, so its error is raised |
 | How a recursive query is evaluated | over every row each iteration, as the standard says, or over only the rows the last iteration added where that gives the same rows |
 | The order of a recursive query's rows | as they are found, unless ORDER BY orders them |
 | An array type's maximum cardinality written without one; the greatest | 65,535; 65,535 |

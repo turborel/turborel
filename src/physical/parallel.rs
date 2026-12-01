@@ -435,11 +435,12 @@ fn rooted(plan: &Plan, db: Option<&State>) -> Option<usize> {
         return (calm_read && !read.located && read.cut.is_some()).then(|| rows_of(read.rows));
     }
     // A HAVING condition over a grouping that is a part is judged of each
-    // group by the part's threads (RULES.md D1073).
+    // group by the part's threads, one that can raise too, as the order
+    // it is judged in is implementation-dependent (RULES.md D1073, D15).
     if let Plan::Filter { cond, input, .. } = plan
         && matches!(**input, Plan::Aggregate { streamed: false, .. })
     {
-        return (calm_cond(cond) && !cond.can_raise()).then(|| rooted(input, db)).flatten();
+        return calm_cond(cond).then(|| rooted(input, db)).flatten();
     }
     if let Plan::Sort { input, .. } = plan {
         return stream_in(input, db);
@@ -487,7 +488,7 @@ fn stream_in(plan: &Plan, db: Option<&State>) -> Option<usize> {
     }
     // A LEFT join's probe on its keys alone is a step of its left's
     // pipeline (RULES.md D1076).
-    if let Plan::OuterJoin { kind: OuterJoin::Left, left, keys, cond: None, own: None, .. } = plan {
+    if let Plan::OuterJoin { kind: OuterJoin::Left, left, keys, cond: None, .. } = plan {
         return (!keys.is_empty()).then(|| stream_in(left, db)).flatten();
     }
     // A hashed semi join's or antijoin's probe is a step of its left's

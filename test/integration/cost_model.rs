@@ -47,19 +47,24 @@ fn a_filter_judges_its_selective_conjunct_first() {
     assert_eq!(by_rows, batched);
 }
 
-/// Verifies: [DESIGN] (RULES.md D650, D15) a filter one of whose
-/// conjuncts can raise an error keeps the written order, and raises the
-/// error of every row the standard judges it of.
+/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §3.3.4.4] (RULES.md D650, D15) a
+/// filter one of whose conjuncts can raise an error is ranked as any
+/// other, the equality before the range, and gives the rows it gives with
+/// the conjuncts in any order, or the error of a row a conjunct before is
+/// not false of.
 #[test]
-fn a_filter_that_can_raise_keeps_the_written_order() {
+fn a_filter_that_can_raise_is_ranked() {
     let (_db, s) = tables();
     let sql = "SELECT A FROM T WHERE A > 5 AND 10 / C > 1 AND B = 7";
     let plan = s.explain(sql, &Params::new()).unwrap();
     let line = filter_line(&plan);
     let (a, b) = (line.find("A > 5").unwrap(), line.find("B = 7").unwrap());
-    assert!(a < b, "{plan}");
-    let raised = fetched(&s, sql).map_err(|e| e.sqlstate().as_str().to_owned());
-    assert_eq!(raised, Err("22012".to_owned()), "10 / C of A 7, its C 0");
+    assert!(b < a, "{plan}");
+    let written = "SELECT A FROM T WHERE A > 5 AND B = 7 AND CASE WHEN C = 0 THEN 0 ELSE 10 / C END > 1";
+    match fetched(&s, sql) {
+        Ok(found) => assert_eq!(Ok(found), fetched(&s, written).map_err(|e| e.code), "{sql}"),
+        Err(e) => assert_eq!(e.sqlstate().as_str(), "22012", "{sql}"),
+    }
 }
 
 /// Rows of L and R.

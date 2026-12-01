@@ -55,9 +55,12 @@ an inner join, and of a LEFT outer join whose right table is the
 indexed one.
 
 A part of a WHERE clause, or of an ON clause, that can raise an error,
-as a division can, is evaluated on every row of the tables it reads.
-Those tables are then read whole, so the error is raised whatever the
-plan. An index changes no result, only how fast it comes.
+as a division can, does not keep the index from being chosen. The part
+is evaluated on every row the statement returns or changes, so its
+error of such a row is always raised. A row the index leaves out is one
+another part is not true of, and an error the part would raise of it
+may not be raised. An index changes no result of rows that raise
+nothing, only how fast it comes.
 
 A plug-in method may also support a filter such as `WHERE f(column, ?)`.
 The registered function takes two arguments, returns BOOLEAN or null and
@@ -70,8 +73,8 @@ The index may return extra rows, called candidates. The executor fetches
 each visible row and checks the full WHERE condition before returning it.
 Only functions that promise the same answer for the same inputs, no side
 effects, no errors for accepted arguments and null for a null argument
-can use this lookup. A filter that can raise keeps a full table read, so
-an index cannot hide its error. This Boolean function contract is
+can use this lookup. Another part of the filter may raise an error, and
+its error of a row the lookup leaves out may not be raised. This Boolean function contract is
 separate from the built-in geometry lookup described below. See
 [Indexes for function calls](../../client/06-embedding.md#indexes-for-function-calls)
 for a runnable example and the Rust API.
