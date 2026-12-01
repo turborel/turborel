@@ -40,6 +40,13 @@ to a megabyte past its records, written with zeros, so a commit's sync
 does not grow the file. A segment is cut back to its records when the
 next one begins.
 
+A segment grows past its size by at most as much again, as LOG.SEGMENT_BYTES
+is at most 2 GiB and a segment holds 4 GiB, and a commit past that fails
+with SQLCODE -915 until a segment can be begun. A database's log has
+4,294,967,296 segments over its life, 256 PiB at the default size. Once
+its last is full every change fails with SQLCODE -915, and the database
+is made again from its SQL ([Limits](../appendix/d-limits.md)).
+
 A database made with `--memory` has no directory, and it is gone when
 the server stops. Its pages, its temporary tables' rows and what its
 queries spill are all kept in memory, of its MEMORY.BUDGET_BYTES, and
