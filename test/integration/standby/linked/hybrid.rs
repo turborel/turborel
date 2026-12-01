@@ -61,9 +61,12 @@ fn changed(s: &Session) {
     s.commit().unwrap();
 }
 
-/// The fingerprint of D_H, its text part's rows of three words and its
+/// An index's count of changes and fingerprint.
+type Stamp = (Option<u64>, Option<u64>);
+
+/// The count of changes and fingerprint of D_H, its text part's rows of three words and its
 /// nearest rows of two vectors, through `db`.
-fn held(db: &Database) -> ((Option<u64>, Option<u64>), Vec<Vec<String>>) {
+fn held(db: &Database) -> (Stamp, Vec<Vec<String>>) {
     let s = db.session("S");
     let words = ["grove4", "amber", "changed"].map(|w| format!("SELECT N FROM D WHERE TEXT_MATCHES(B, '{w}') ORDER BY N"));
     let near = [3, 1_000_003]
