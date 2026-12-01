@@ -189,10 +189,15 @@ as a query reading many rows is. The table's rows are cut into morsels
 of about EXECUTOR.MORSEL_ROWS rows, and each thread takes the next
 morsel left and makes the entries of its rows. Of a `btree`, `fulltext`,
 `json`, `inverted` or `adjacency` index each thread sorts its entries,
-and the sorted runs are merged. Of any other method the entries are
-added in the order the rows are read. A `fulltext` or `json` index reads
-each document into its terms on the threads, and adds them in that
-order. Either way the index is the one a build on one thread makes. The
+and the sorted runs are merged, or of a `btree` each loaded apart. A
+`fulltext` or `json` index reads each document into its terms on the
+threads, and a `fulltext` index writes its postings there in pieces too.
+An `hnsw`, `diskann` or `ivf` index has each thread insert the vectors it
+reads, and a load that takes every vector before it writes any, as
+recovery's is, runs its passes on the threads. Of any other method the
+entries are added in the order the rows are read. Either way the index
+holds the entries a build on one thread makes, and is that index but for
+the links of an approximate vector index's graph. The
 build takes at most EXECUTOR.DEGREE threads, as the session sets it, and
 a table of fewer rows than EXECUTOR.PARALLEL_MIN_ROWS is read by the
 session's thread alone. Its work area is MEMORY.WORK_BYTES, shared among

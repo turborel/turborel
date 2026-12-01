@@ -295,15 +295,19 @@ An index is built on the workers too, by CREATE INDEX, by a UNIQUE
 constraint added, by an index built again and by recovery. The table's
 rows are read in morsels, each thread making the entries of those it
 takes. A method that builds from its entries sorted, as `btree` does,
-has each thread sort its own, and the runs merged. Any other is given
-its entries in the order one thread reads them. Either way the index is
-the same on any number of threads. A build takes at most EXECUTOR.DEGREE
-threads, the session's value for a statement and the database's for
-recovery, and a table of fewer rows than EXECUTOR.PARALLEL_MIN_ROWS is
-built by one. It holds no more than MEMORY.WORK_BYTES, shared among its
-threads, and spills what passes it. The event `index_built` tells the
-threads each build took
-([The event log](08-diagnostics.md#the-event-log)).
+has each thread sort its own, and the runs merged or each loaded apart.
+A `fulltext` index writes its postings in pieces on the threads. A
+vector method has each thread insert its own, and a load that takes
+every vector before it writes any runs its passes on the threads. Any
+other is given its entries in the order one thread reads them. Either
+way the index holds the same entries on any number of threads, and is
+the same index but for the links of an approximate vector index's graph.
+A build takes at most EXECUTOR.DEGREE threads, the session's value for a
+statement and the database's for recovery, and a table of fewer rows
+than EXECUTOR.PARALLEL_MIN_ROWS is built by one. It holds no more than
+MEMORY.WORK_BYTES, shared among its threads, and spills what passes it.
+The event `index_built` tells the threads each build took ([The event
+log](08-diagnostics.md#the-event-log)).
 
 An operator holds its rows in memory up to a grant of the memory budget,
 then spills. The grants share half of what the buffer pools leave of

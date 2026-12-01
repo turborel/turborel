@@ -32818,32 +32818,6 @@ approximate index's recall is compared as well, the share of the rows a
 nearest query asked exactly gives that it gives, and may fall by one row
 of the 50 its queries ask for.
 
-An index built on many threads is to hold what one built on one holds.
-Its queries see only the entries they reach, and its count of entries
-may match while the entries differ, so neither shows it.
-
-`Index::contents`, built for unit tests and the feature `test-hooks`
-alone, gives everything an index holds as lines a test compares, and the
-invariants of its structure found broken. `Database::index_contents`
-gives it of an index by name. An index of a B-link tree gives each record
-of its tree, its key's bytes and its value's. These are the btree, json,
-full-text, adjacency, label, reachability and XML indexes. An
-approximate index's graph or lists may differ by the order its entries
-came in, so it gives each row and the vector it holds. HNSW finds each
-list on a layer past the layer's most, or holding the node itself or a
-node not on the layer, and an entry off the top layer. DiskANN finds each
-node past the degree bound or with an edge to itself or to no node, and
-a medoid that is no node. IVF finds each entry in more than one list or
-in a list not its centroid's. The sparse index gives each row and its
-vector's hash, and a hybrid index both its parts' contents. Any other,
-the hash and R-tree indexes among them, gives the entries of its own
-search of every entry.
-
-The integration tests compare these of each method's index built on four
-threads and on one, and rebuilt by recovery on four and on one. An
-approximate index's recall is compared as well, the share of the rows a
-nearest query asked exactly gives that it gives, and may fall by one row
-of the 50 its queries ask for.
 #### D1530. A database's files may be kept in an object store, by a file system in its own process over a backup target
 
 `StoreFileSystem` (`disk/store.rs`) is a `FileSystem` whose files are
@@ -33599,7 +33573,8 @@ nearest centroid. The distances are nearly all of it, each sampled
 point's to each centre in Lloyd's steps and to each seed k-means++
 chooses, and each vector's to each centroid at the end. Each pass is cut
 into runs of points of about 16,384 distances a piece, by the points and
-the centres alone, and run on the fill's workers (`engine/ivf/kmeans.rs`).
+the centres alone, and run on the fill's workers (`engine/ivf/kmeans.rs`,
+`engine/spread.rs`).
 A point's distances depend on it and the centres alone, and the means and
 the seeds' weights are summed on the thread filling the index in point
 order, so the centroids are the same bit for bit at any degree. The lists
@@ -33607,6 +33582,28 @@ are written on that thread in the order the entries came. A piece is
 about 0.2 ms at 16 dimensions, a hundred times what taking it costs, and
 a sweep of 4,096, 16,384 and 65,536 found the load's time within 1
 percent at each. Maintenance trains on its own job's thread.
+
+An index that keeps codes trains its quantizer on a sample of its
+vectors before it codes any, and a whole load hands the quantizer its
+spread (`Quantizer::train_spread`). PQ's k-means measures each round's
+assignments in pieces of about 16,384 distances, cut by the sample alone
+and gathered in point order (`engine/spread.rs`), and sums its means on
+the thread filling the index, so its codebook is the same at any degree
+(`vector/pq.rs`). A piece of a subspace of 4 dimensions is about 50
+microseconds, still ten times what taking it costs. SQ8 and BQ train by
+one pass over the sample, too short to cut, and a plug-in's quantizer
+trains on the thread that asks. A DiskANN load then codes every node in
+pieces of 64, each node's code its own, 64 PQ codes being about the
+distances of a piece of k-means. An IVF load keeps the code it made of
+each vector as it placed it on the workers, and writes that code. An
+HNSW index whose quantizer trains takes every entry before it links any,
+so its whole load is a spread load and not the inserts at once of D1565.
+On more than one thread it trains, puts the empty graph with its codec
+in place, inserts its entries in pieces of 32 beside one another as
+inserts beside writers run (D1567), and then writes its image. On one
+thread it links each entry into a graph built apart and puts that in
+place. Its graph is not the same at each degree, as no HNSW graph built
+beside other inserts is, and D1529 compares its entries and invariants.
 
 #### D1570. Every method's index is cut in an order every member shares, and EXPLAIN names it
 

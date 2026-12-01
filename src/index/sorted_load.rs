@@ -41,7 +41,7 @@ pub enum LoadKind {
 /// them.
 ///
 /// Contract (RULES.md R-SAFE-3, checked for every built-in method that has
-/// one by `test/integration/parallel_builds.rs`): `records` may be called
+/// one by `test/integration/parallel/builds.rs`): `records` may be called
 /// from many threads at once, and depends on its entry alone, so the
 /// records of a set of entries are the same however they are shared among
 /// threads. `load_sorted` is called once, from one thread, after every

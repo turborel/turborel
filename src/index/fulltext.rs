@@ -413,11 +413,15 @@ impl FullTextIndex {
     ///
     /// SQLCODE -916 if the stripe is missing, which it never is.
     fn term_lock(&self, term: &[u8]) -> Result<std::sync::MutexGuard<'_, ()>> {
-        let hash = xxh3_64_with_seed(term, TERM_SEED);
-        let stripe = usize::try_from(hash.checked_rem(TERM_LOCKS).unwrap_or_default()).unwrap_or_default();
-        let lock = self.terms.get(stripe).ok_or_else(keys::corrupt)?;
+        let lock = self.terms.get(term_stripe(term)).ok_or_else(keys::corrupt)?;
         Ok(lock_builtin(lock))
     }
+}
+
+/// The stripe of `term`'s lock.
+fn term_stripe(term: &[u8]) -> usize {
+    let hash = xxh3_64_with_seed(term, TERM_SEED);
+    usize::try_from(hash.checked_rem(TERM_LOCKS).unwrap_or_default()).unwrap_or_default()
 }
 
 /// A dropped index's pages are freed when the last reference to it goes,
