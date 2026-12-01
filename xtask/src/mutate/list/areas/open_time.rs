@@ -8,7 +8,8 @@
 //! reopens with its last code page short. A server's decoy verifier is
 //! random, derived from no password (D1499). Recovery's mending looks
 //! each entry up, however many rows share its key, and makes every batch
-//! of entries on its workers (D1497).
+//! of entries on its workers (D1497), taking back no image after of a
+//! change past the capture its indexes were reopened by.
 
 use super::super::{Mutation, Package};
 
@@ -20,7 +21,7 @@ const UNREAD: &str = "src/engine/rows/zones/unread.rs";
 const GROUPS: &str = "src/engine/rows/frozen/unread.rs";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const OPEN_TIME: [Mutation; 17] = [
+pub const OPEN_TIME: [Mutation; 20] = [
     Mutation {
         name: "vector-opened-at-once",
         package: Package::Core,
@@ -190,5 +191,35 @@ pub const OPEN_TIME: [Mutation; 17] = [
         replacement: "    fn finish(self) -> Result<Vec<MethodMended>> {\n",
         integration: &["parallel_builds::mended::recovery_mends_each_index_on_many_threads_as_on_one"],
         unit: &[],
+    },
+    Mutation {
+        name: "take-back-after-image-dropped",
+        package: Package::Core,
+        breaks: "recovery takes back no image after, so an entry a checkpoint captured of a change undone stays",
+        file: "src/db/recovery/mend.rs",
+        original: "change.after.iter().filter(|_| held)",
+        replacement: "change.after.iter().filter(|_| false)",
+        integration: &["recovery::recovery_reads_its_changes_a_segment_at_a_time"],
+        unit: &[],
+    },
+    Mutation {
+        name: "take-back-capture-ignored",
+        package: Package::Core,
+        breaks: "recovery looks up the image after of every change, though its indexes hold none past their capture",
+        file: "src/db/recovery/analysis.rs",
+        original: "self.captured.is_none_or(|at| lsn < at || self.checkpointed.is_some_and(|newest| lsn <= newest))",
+        replacement: "self.captured.is_none_or(|_| true)",
+        integration: &[],
+        unit: &["db::recovery::tests::indexes_reopened_hold_only_changes_before_their_capture"],
+    },
+    Mutation {
+        name: "take-back-later-checkpoint-ignored",
+        package: Package::Core,
+        breaks: "recovery skips the image after of a change a capture made durable without its image holds",
+        file: "src/db/recovery/analysis.rs",
+        original: "lsn < at || self.checkpointed.is_some_and(|newest| lsn <= newest)",
+        replacement: "lsn < at",
+        integration: &[],
+        unit: &["db::recovery::tests::indexes_reopened_hold_only_changes_before_their_capture"],
     },
 ];
