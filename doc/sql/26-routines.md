@@ -123,25 +123,25 @@ SELECT CAST(SPECIFIC_NAME AS VARCHAR(20)) AS SPECIFIC, ORDINAL_POSITION AS N,
 ```
 
 ```
- SPECIFIC           | TYPE      | DET | ACCESS            | SECURITY
---------------------+-----------+-----+-------------------+----------
- BAG_AMOUNT_OBSERVE | INSTANCE  | YES | CONTAINS SQL      | DEFINER
- BAG_AMOUNT_MUTATOR | INSTANCE  | YES | CONTAINS SQL      | DEFINER
- BAG_CONSTRUCTOR    | FUNCTION  | NO  | CONTAINS SQL      | DEFINER
- BAG_DOUBLED_3      | INSTANCE  | NO  | CONTAINS SQL      | DEFINER
- MONTHLY_1          | FUNCTION  | YES | CONTAINS SQL      | DEFINER
- MOVE_TO_2          | PROCEDURE | NO  | MODIFIES SQL DATA | DEFINER
-(6 rows, with a warning: SQLSTATE 01004)
- SPECIFIC           |            N | MODE  | NAME     | TYPE
---------------------+--------------+-------+----------+------------
- BAG_AMOUNT_MUTATOR |            1 | IN    | SELF     | USER-DEFIN
- BAG_AMOUNT_MUTATOR |            2 | IN    | ATTR     | DECIMAL
- BAG_AMOUNT_OBSERVE |            1 | IN    | SELF     | USER-DEFIN
- BAG_DOUBLED_3      |            1 | IN    | SELF     | USER-DEFIN
- MONTHLY_1          |            1 | IN    | YEARLY   | DECIMAL
- MOVE_TO_2          |            1 | IN    | WHO      | INTEGER
- MOVE_TO_2          |            2 | IN    | TO_DEPT  | CHARACTER
-(7 rows, with a warning: SQLSTATE 01004)
+ SPECIFIC             | TYPE               | DET | ACCESS            | SECURITY
+----------------------+--------------------+-----+-------------------+----------
+ BAG_AMOUNT_OBSERVER  | INSTANCE METHOD    | YES | CONTAINS SQL      | DEFINER
+ BAG_AMOUNT_MUTATOR   | INSTANCE METHOD    | YES | CONTAINS SQL      | DEFINER
+ BAG_CONSTRUCTOR      | FUNCTION           | NO  | CONTAINS SQL      | DEFINER
+ BAG_DOUBLED_3        | INSTANCE METHOD    | NO  | CONTAINS SQL      | DEFINER
+ MONTHLY_1            | FUNCTION           | YES | CONTAINS SQL      | DEFINER
+ MOVE_TO_2            | PROCEDURE          | NO  | MODIFIES SQL DATA | DEFINER
+(6 rows)
+ SPECIFIC             |            N | MODE  | NAME     | TYPE
+----------------------+--------------+-------+----------+--------------
+ BAG_AMOUNT_MUTATOR   |            1 | IN    | SELF     | USER-DEFINED
+ BAG_AMOUNT_MUTATOR   |            2 | IN    | ATTR     | DECIMAL
+ BAG_AMOUNT_OBSERVER  |            1 | IN    | SELF     | USER-DEFINED
+ BAG_DOUBLED_3        |            1 | IN    | SELF     | USER-DEFINED
+ MONTHLY_1            |            1 | IN    | YEARLY   | DECIMAL
+ MOVE_TO_2            |            1 | IN    | WHO      | INTEGER
+ MOVE_TO_2            |            2 | IN    | TO_DEPT  | CHARACTER
+(7 rows)
 ```
 
 ## Specific names and overloads
@@ -184,8 +184,10 @@ parameters as there are arguments, or of more whose defaults fill the
 rest, the one of fewest parameters if several take them.
 
 So `KIND_OF(2.5)` below, of an exact argument, invokes the function of
-INTEGER, though a function of DOUBLE PRECISION is there, and `KIND_OF('a')`
-invokes none once the function of VARCHAR is dropped.
+INTEGER, though a function of DOUBLE PRECISION is there. A function of
+BIGINT is refused beside it, as every exact type comes first alike and
+an invocation could take either. `KIND_OF('a')` invokes none once the
+function of VARCHAR is dropped.
 
 The subject routine of an invocation in a view, a constraint, a
 trigger, a generated column or another routine's body is chosen as that
@@ -291,7 +293,7 @@ OK
 -------------+-------------
       600.00 |     7350.00
 (1 row)
-turborel: SQLCODE -103 (SQLSTATE 42000): a <dynamic parameter specification> is in a prepared statement only [ISO/IEC 9075:1992 §6.2 SR2] (at character 22)
+turborel: SQLCODE -103 (SQLSTATE 42000): the argument of parameter YEARLY of procedure ANN.RAISE_ADA shall be a target specification [ISO/IEC 9075-2:2023 §9.18 SR9h iii 1]
 turborel: SQLCODE -301 (SQLSTATE 22001): a value of 8 characters, not spaces beyond 3, does not fit CHARACTER(3) [ISO/IEC 9075-2:2023 §9.18 GR4c i; ISO/IEC 9075:1992 §9.2 GR3b ii]
 OK
              |
@@ -544,7 +546,11 @@ OK
 (1 row)
 turborel: SQLCODE -103 (SQLSTATE 42000): table MODULE.SEEN is not defined [X3.135-1986 §5.4 SR5] (at character 21)
 turborel: SQLCODE -103 (SQLSTATE 42000): routine ANN.SEEN_COUNT is of module ANN.STAFF_LIB, not a schema-level routine: it goes with DROP MODULE [ISO/IEC 9075-2:2023 §11.62 SR2] (at character 14)
-turborel: SQLCODE -102 (SQLSTATE 42000): expected an <identifier>, found MODULE (at character 89)
+ ROUTINE      | IN_MODULE  | SCHEMA_LEVEL
+--------------+------------+--------------
+ NOTE_SEEN    | STAFF_LIB  | NO
+ SEEN_COUNT   | STAFF_LIB  | NO
+(2 rows)
 OK
 ```
 
@@ -815,7 +821,7 @@ OK
 --------------+--------------------------------------------------------------
             1 | outer, of 22012
             2 | inner, of any exception
-        99999 | never
+            3 | inner, of 22003
 (3 rows)
 OK
 OK
@@ -1162,8 +1168,8 @@ them, is at most 64 levels deep as it is read.
 limits, the 64 SQL descriptor areas a session holds among them. A
 trigger whose action fires it again nests until its WHEN condition
 stops it, or until the limit does. Past the limit the statement that
-fired the trigger fails with SQLSTATE 09000, which a handler may take,
-and SQLCODE -900.
+fired the trigger fails with SQLSTATE 09000 and SQLCODE -900, which a
+handler may take.
 
 ```sql
 CREATE TABLE CHAIN (N INTEGER);
@@ -1198,11 +1204,16 @@ OK
             4
             5
 (5 rows)
-turborel: SQLCODE -900 (SQLSTATE 09000): the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 09000: the triggered action of trigger ANN.AGAIN failed: SQLSTATE 0A000: triggered actions and SQL-invoked procedures nest at most 16 deep: ANN.AGAIN would nest deeper [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m] [ISO/IEC 9075-2:2023 §15.21 GR6m]
+OK
 
 ----------------------
                     5
 (1 row)
+         STEP | NOTE
+--------------+--------------------------------------------------------------
+           16 | past the limit, SQLSTATE 09000
+(1 row)
+OK
 OK
 ```
 
