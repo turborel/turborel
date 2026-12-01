@@ -71,8 +71,18 @@ pub(crate) struct Deferred<E: Engine> {
 struct Kept {
     /// Whether it follows a log, if it was told.
     following: Option<bool>,
-    /// The sink of its structure's changes, or none, if it was given.
-    sink: Option<Option<Arc<dyn LinkSink>>>,
+    /// The sink of its structure's changes, if it was given.
+    sink: Given,
+}
+
+/// Whether a deferred engine was given a sink of its structure's changes.
+#[derive(Default)]
+enum Given {
+    /// Not given.
+    #[default]
+    Not,
+    /// Given this sink, or none.
+    Sink(Option<Arc<dyn LinkSink>>),
 }
 
 impl Kept {
@@ -81,7 +91,10 @@ impl Kept {
         if let Some(following) = self.following {
             engine.follow(following);
         }
-        self.sink.map_or(Ok(()), |sink| engine.link_to(sink, false))
+        match self.sink {
+            Given::Not => Ok(()),
+            Given::Sink(sink) => engine.link_to(sink, false),
+        }
     }
 }
 
@@ -315,7 +328,7 @@ impl<E: Engine> Engine for Deferred<E> {
         if whole {
             return self.engine()?.link_to(sink, true);
         }
-        self.keep(|kept| kept.sink = Some(sink))
+        self.keep(|kept| kept.sink = Given::Sink(sink))
     }
     fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<Applied> {
         self.engine()?.apply_linked(first, deltas)
