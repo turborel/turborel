@@ -48,30 +48,34 @@ fn following(fs: &Arc<dyn FileSystem>, log: &Arc<MemoryLog>) -> Database {
 
 /// Verifies: [DESIGN] RULES.md D1546, D1607. A following database whose own
 /// transaction ids ran far past the timestamps it was given, as its readers
-/// take ids, is opened again from its checkpoint. A snapshot held there
-/// reads its rows while a later update replays, the version the replay
-/// replaced read back from this life of its store, not refused as of an
-/// earlier life.
+/// take ids, is opened again from its checkpoint, twice, the second from a
+/// checkpoint taken after its clock was moved past those ids. Each time a
+/// snapshot held there reads its rows while a later update replays, the
+/// version the replay replaced read back from this life of its store, not
+/// refused as of an earlier life.
 #[test]
 fn a_reopened_following_database_reads_what_its_replay_replaced() {
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     let log = Arc::new(MemoryLog::new());
     let db = primary(&log);
-    let standby = following(&fs, &log);
-    for _ in 0..200 {
-        assert_eq!(keys(&standby), ["1", "2"]);
+    let mut standby = following(&fs, &log);
+    for value in ["deux", "dos"] {
+        for _ in 0..200 {
+            assert_eq!(keys(&standby), ["1", "2"]);
+        }
+        standby.checkpoint().unwrap();
+        drop(standby);
+        standby = following(&fs, &log);
+        let held = standby.session("APP");
+        held.run("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ").unwrap();
+        let all = "SELECT K, V FROM T ORDER BY K";
+        let before = rows(&held, all).unwrap();
+        let mark = log.end();
+        committed(&db, &[&format!("UPDATE T SET V = '{value}' WHERE K = 2")]);
+        let mut records = log.read_from(mark);
+        Standby::replay(&standby, &mut records).unwrap();
+        assert_eq!(rows(&held, all), Ok(before), "the held snapshot reads the version replaced");
+        held.commit().unwrap();
+        assert_eq!(rows(&standby.session("APP"), all).unwrap(), ["1,one   ".to_owned(), format!("2,{value:<6}")]);
     }
-    standby.checkpoint().unwrap();
-    drop(standby);
-    let standby = following(&fs, &log);
-    let held = standby.session("APP");
-    held.run("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ").unwrap();
-    let all = "SELECT K, V FROM T ORDER BY K";
-    let before = rows(&held, all).unwrap();
-    let mark = log.end();
-    committed(&db, &["UPDATE T SET V = 'deux' WHERE K = 2"]);
-    let mut records = log.read_from(mark);
-    Standby::replay(&standby, &mut records).unwrap();
-    assert_eq!(rows(&held, all), Ok(before), "the held snapshot reads the version replaced");
-    assert_eq!(rows(&standby.session("APP"), all).unwrap(), ["1,one   ", "2,deux  "]);
 }

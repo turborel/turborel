@@ -168,6 +168,12 @@ pinned while a reader may need it, and the log is cut before the oldest
 pin, so whole segments go. Batches written stay in memory within a share
 of the budget (D746). A crash loses the store and nothing with it, since
 no snapshot outlives a crash and recovery undoes from the main log.
+Each opening begins a new life of the store, whose positions start over,
+so a version the files kept names a place of a store that is gone. The
+life begins past the highest commit timestamp a version in the files may
+carry, which each image names, and a walk back ends at a version stamped
+before it (D1546, D1607). A following database's readers take ids of its
+own, so the life is set by timestamps and never by its ids.
 Large objects are not versioned. Each is immutable, belongs to the
 version naming it, and goes when that version is collected (D79).
 

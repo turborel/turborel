@@ -267,8 +267,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	tree	src/catalog	2054b0993ffeb9cd	a view derives its owner's privileges on what it reads once, the chapter tells no cost of that, and a test counter is no design
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
-05-catalog	tree	src/settings	cef4f5c21c88e741	the store and spreading settings are settings like any other, each defined in its feature module; how settings are kept is as the chapter says
-05-catalog	tree	src/system	94f367aeed4dfa7b	the settings and system views add those of the store and its copies, which the chapter does not list, so it stays true
+05-catalog	tree	src/settings	6535fea731184981	the settings and system views add those of the store, its copies and the limits, which the chapter does not list, so it stays true
+05-catalog	tree	src/system	1b6c021923d43d66	A new view of the archive in src/system and a setting description in src/settings; 5.6 and 5.7 still hold, as the view is one more of Turborel's own system tables built the same way
 06-tables	chapter	-	ee3a4c29c911186e	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	d1707cb32293678d	
@@ -381,8 +381,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	item	src/txn/capabilities.rs#Undo	f7ea969ccc0a99d8	
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
-07-transactions	tree	src/txn	8de5028a1f07379a	src/txn joins the restore branch and the spread branch, each of whose changes the chapter already tells
-08-log	chapter	-	4326282e8e36c648	
+07-transactions	tree	src/txn	065f81cdac1a6c68	
+08-log	chapter	-	69a6d703fb29a5f4	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1146	84d1268ade12aa87	
 08-log	decision	D1147	6ed1fb4021f557c0	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -403,9 +403,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1592	b337b074c9eef3c1	
 08-log	decision	D1593	1e6beffe43cb034e	
 08-log	decision	D1594	90442c59ee2953bd	
-08-log	decision	D1597	e37f89764ddb8579	
+08-log	decision	D1597	6b5b15aa3ce29f4a	
 08-log	decision	D1598	7dc3311da0eafee7	
+08-log	decision	D1599	1ff12a45d2679d95	
 08-log	decision	D160	494d80b189bcdbb5	
+08-log	decision	D1615	24eb491f43b9a227	
 08-log	decision	D163	adb17dfb2a67567f	
 08-log	decision	D164	c2d424d63bbf42ae	
 08-log	decision	D165	1b96e301ccfdfed1	

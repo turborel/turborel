@@ -31,6 +31,7 @@
 //! OPEN. Binding a view never makes them, and the Definition Schema's rows
 //! of a view's columns are found by binding it.
 
+mod archive;
 mod backups;
 mod column_stats;
 mod column_storage;
@@ -232,7 +233,7 @@ pub(crate) fn builtin() -> SystemTables {
 
 /// \[EXTENSION\] Adds to `tables` the views of the backups `backups` keeps
 /// (RULES.md D166). They are BACKUPS, ARCHIVED_SEGMENTS and RESTORE_POINTS,
-/// and DATABASE_COPIES (RULES.md D1543).
+/// ARCHIVE_STATUS (RULES.md D1615) and DATABASE_COPIES (RULES.md D1543).
 pub(crate) fn backup_tables(tables: &mut SystemTables, backups: &Arc<crate::db::backup::Backups>) {
     for table in backups::tables(backups) {
         tables.insert(name_of(&*table), table);

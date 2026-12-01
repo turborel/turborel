@@ -280,7 +280,9 @@ committed nothing at (D1500, D1501). The backup's covered timestamp is
 the highest floor applied, moved on over each later timestamp a record
 names, one after another, and its readers read there (D1503). Its replay
 keeps the version a change replaces for older snapshots, collected as a
-primary collects its own (D1502). Its position applied stops before a
+primary collects its own (D1502). Opened again, it keeps them from the
+first commit past what its files held, as its store's new life begins
+there (D1607). Its position applied stops before a
 commit not yet covered, so a read that waits for a position reads every
 commit at or before it, whole (D1504).
 
