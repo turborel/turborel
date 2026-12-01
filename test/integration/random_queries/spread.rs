@@ -26,7 +26,7 @@ use crate::common::{Rng, exec, rows};
 
 /// What a session reading in parts sets, so the small tables are read in
 /// many morsels on two threads.
-const PARTS: [&str; 3] = ["SET EXECUTOR.MORSEL_ROWS = 4", "SET EXECUTOR.PARALLEL_MIN_ROWS = 0", "SET EXECUTOR.DEGREE = 2"];
+pub(super) const PARTS: [&str; 3] = ["SET EXECUTOR.MORSEL_ROWS = 4", "SET EXECUTOR.PARALLEL_MIN_ROWS = 0", "SET EXECUTOR.DEGREE = 2"];
 
 /// Of ten links a member opens, how many are cut off, declined, lost
 /// midway and given a failed morsel. The rest serve.
@@ -75,15 +75,34 @@ impl PartLink for End {
 
 /// Two members that are the database itself, each part served on a
 /// thread of its own, a member's faults drawn from the query's seed.
-struct Loopback {
+pub(super) struct Loopback {
     db: Mutex<Option<Database>>,
     rng: Mutex<Rng>,
     served: Mutex<Vec<JoinHandle<()>>>,
 }
 
 impl Loopback {
+    /// Members that are `db` itself, its spreader set to them, their
+    /// faults drawn from seed 0 until `reseeded`.
+    pub(super) fn set_on(db: &Database) -> Arc<Loopback> {
+        let loopback = Arc::new(Loopback { db: Mutex::new(Some(db.clone())), rng: Mutex::new(Rng::new(0)), served: Mutex::default() });
+        db.set_spreader(Some(Arc::clone(&loopback) as Arc<dyn Spreader>)).unwrap();
+        loopback
+    }
+
+    /// Draws the members' faults from `seed`.
+    pub(super) fn reseeded(&self, seed: u64) {
+        *self.rng.lock().unwrap() = Rng::new(seed);
+    }
+
+    /// Takes the spreader off `db` and lets the members go.
+    pub(super) fn taken_off(&self, db: &Database) {
+        db.set_spreader(None).unwrap();
+        *self.db.lock().unwrap() = None;
+    }
+
     /// Waits for every part served to end.
-    fn joined(&self) {
+    pub(super) fn joined(&self) {
         for served in std::mem::take(&mut *self.served.lock().unwrap()) {
             served.join().unwrap();
         }
@@ -150,7 +169,7 @@ fn spreadable(rng: &mut Rng) -> String {
 }
 
 /// The text EXPLAIN `sql` gives in `s`, as a direct statement, or none.
-fn explained(s: &Session, sql: &str) -> String {
+pub(super) fn explained(s: &Session, sql: &str) -> String {
     let text = match s.direct(sql) {
         Ok(Direct::Rows(mut c)) => {
             let mut lines = Vec::new();
@@ -178,8 +197,7 @@ fn random_queries_answer_alike_spread_over_members() {
     let db = Database::new();
     db.set_log(Arc::new(MemoryLog::new())).unwrap();
     let db = filled(db);
-    let loopback = Arc::new(Loopback { db: Mutex::new(Some(db.clone())), rng: Mutex::new(Rng::new(0)), served: Mutex::default() });
-    db.set_spreader(Some(Arc::clone(&loopback) as Arc<dyn Spreader>)).unwrap();
+    let loopback = Loopback::set_on(&db);
     let (seed, count) = plan();
     let mut seeds = Rng::new(seed ^ 0x5EED_0000_1511);
     let alone = db.session("Q");
@@ -194,7 +212,7 @@ fn random_queries_answer_alike_spread_over_members() {
         let own = seeds.next();
         let shaped = i % 2 == 1;
         let sql = if shaped { spreadable(&mut Rng::new(own)) } else { query(&mut Rng::new(own)) };
-        *loopback.rng.lock().unwrap() = Rng::new(own);
+        loopback.reseeded(own);
         let outcomes: [Outcome; 3] = [rows(&alone, &sql), rows(&parts, &sql), rows(&spread, &sql)];
         loopback.joined();
         assert!(
@@ -213,8 +231,7 @@ fn random_queries_answer_alike_spread_over_members() {
             reread += usize::from(analyzed.contains("rerun here=") && !analyzed.contains("rerun here=0"));
         }
     }
-    db.set_spreader(None).unwrap();
-    *loopback.db.lock().unwrap() = None;
+    loopback.taken_off(&db);
     assert!(planned * 2 >= spreadable_count, "{planned} of {spreadable_count} spreadable queries planned to spread");
     assert!(given > 0 && reread > 0, "members gave morsels of {given} queries, and had them read here of {reread}");
 }

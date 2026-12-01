@@ -80,6 +80,17 @@ pub(crate) struct HybridIndex {
     projection: Arc<dyn KeyProjection>,
 }
 
+/// The rows of `found`, a part's entries, each once, of the projected key.
+fn once_each(found: Entries) -> Entries {
+    let mut given = HashSet::new();
+    let rows = found.map(|entry| entry.map(|(_, row)| row));
+    let once = rows.filter(move |row| match row {
+        Ok(row) => given.insert(*row),
+        Err(_) => true,
+    });
+    Box::new(once.map(|row| row.map(|row| (entry_key(), row))))
+}
+
 impl HybridIndex {
     /// The index of parts `text` and `vector`.
     pub(super) fn new(text: Box<dyn Index>, vector: Box<dyn Index>) -> HybridIndex {
@@ -130,6 +141,24 @@ impl Index for HybridIndex {
         let mut rekeyed_filter = filter.map(|f| Rekeyed(f, entry_key()));
         let asked = rekeyed_filter.as_mut().map(|f| -> &mut dyn RowFilter { f });
         Ok(Arc::clone(part).approximate(&Self::of_part(query), budget, asked)?.map(rekeyed))
+    }
+    /// \[DESIGN\] (RULES.md D1582) Cut as its part of the column asked
+    /// cuts its own search, so each part is that part's.
+    fn nearest_cuts(&self, query: &NearestQuery, most: usize) -> Option<Vec<Vec<u8>>> {
+        let part = if query.column == VECTOR { &self.vector } else { &self.text };
+        part.nearest_cuts(&Self::of_part(query), most)
+    }
+    fn nearest_part(
+        self: Arc<Self>,
+        query: &NearestQuery,
+        budget: &Arc<MemoryBudget>,
+        filter: Option<&mut dyn RowFilter>,
+        cut: (&[Vec<u8>], usize),
+    ) -> Result<Option<NeighbourEntries>> {
+        let part = if query.column == VECTOR { &self.vector } else { &self.text };
+        let mut rekeyed_filter = filter.map(|f| Rekeyed(f, entry_key()));
+        let asked = rekeyed_filter.as_mut().map(|f| -> &mut dyn RowFilter { f });
+        Ok(Arc::clone(part).nearest_part(&Self::of_part(query), budget, asked, cut)?.map(rekeyed))
     }
     fn ranking_statistics(self: Arc<Self>) -> Result<Option<Arc<dyn Statistics>>> {
         Arc::clone(&self.text).ranking_statistics()
@@ -267,13 +296,7 @@ impl Index for HybridIndex {
                 // recheck tells apart, so each row is given once (D85,
                 // D443). The text part gives them in no order of row, so the
                 // rows given are kept.
-                let mut given = HashSet::new();
-                let rows = Arc::clone(&self.text).search(probe, order).map(|entry| entry.map(|(_, row)| row));
-                let once = rows.filter(move |row| match row {
-                    Ok(row) => given.insert(*row),
-                    Err(_) => true,
-                });
-                return Box::new(once.map(|row| row.map(|row| (entry_key(), row))));
+                return once_each(Arc::clone(&self.text).search(probe, order));
             }
             Probe::Columns(_) | Probe::Compare { .. } | Probe::Prefix { .. } | Probe::Range { .. } | Probe::Xml(_) => Err(refused()),
         };
@@ -281,6 +304,26 @@ impl Index for HybridIndex {
             Ok(rows) => Box::new(rows.into_iter().map(|row| Ok((entry_key(), row)))),
             Err(error) => Box::new(std::iter::once(Err(error))),
         }
+    }
+    /// \[DESIGN\] (RULES.md D1582) A predicate of its text cut as the
+    /// full-text part cuts it, at rows (RULES.md D1578), so all of a row's
+    /// entries fall in one range. Every entry is its part's rows and the
+    /// vector part's beside them, whose order no cut of one part keeps, so
+    /// it stays whole.
+    fn cuts(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
+        let Probe::Predicate { predicate, .. } = probe else { return None };
+        if predicate.column != TEXT {
+            return None;
+        }
+        self.text.cuts(probe, most)
+    }
+    fn ranges_at(self: Arc<Self>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
+        let Probe::Predicate { predicate, .. } = probe else { return None };
+        if predicate.column != TEXT {
+            return None;
+        }
+        let ranges = Arc::clone(&self.text).ranges_at(probe, cuts)?;
+        Some(ranges.into_iter().map(once_each).collect())
     }
     fn locator(&self) -> Vec<u8> {
         super::options::locator(&self.text.locator(), &self.vector.locator())

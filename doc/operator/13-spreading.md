@@ -63,6 +63,32 @@ reads, and declines the part otherwise. A session that reads a table
 through a view only, without SELECT on the table, so has its parts read
 on its own member.
 
+## Indexes
+
+A part that reads through an index is cut into morsels by the index's
+method, and a member cuts its own copy of the index where the query's
+member cut. Each method cuts in an order every copy shares, whatever
+shape its own copy has grown to. A B-link index is cut at its keys, and
+a hash index at its keys' hashes. An R-tree is cut in stripes by the
+centre of each entry's box, a full-text index at the rows its documents
+are of, and a json index at its documents. The graph methods are cut at
+their keys or rows. A nearest read is cut too. An inverted index cuts
+its search at rows, and each morsel gives its own nearest rows, which
+the query's member puts in order, so a query asking the nearest 10
+reads each morsel's best 10. A hybrid index is cut as its parts are.
+A nearest read of a score of words stays on the query's own member.
+
+EXPLAIN names each index a part reads and how it is cut.
+
+```sql
+CREATE INDEX ORDERS_REGION ON ORDERS (REGION);
+EXPLAIN SELECT ID, AMOUNT FROM ORDERS WHERE REGION BETWEEN 'region 1' AND 'region 8' AND AMOUNT < 50;
+```
+
+```
+PENDING
+```
+
 ## A member lost
 
 A member stopped, cut off from the group or failing mid part loses
