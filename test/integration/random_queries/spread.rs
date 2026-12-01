@@ -210,10 +210,14 @@ pub(super) fn explained(s: &Session, sql: &str) -> String {
 /// Random queries, half of the generator's and half of the shapes whose
 /// parts the costing spreads, give the same outcome alone, in parts on two
 /// threads, and spread over two members cut off, declining, failing a
-/// morsel or lost midway at random. At least half of the spreadable ones
-/// are planned to spread, and members give morsels of some and have
-/// morsels read here of others, so both ways are taken. Each query is made
-/// from a seed of its own, and a failure prints it and the SQL.
+/// morsel or lost midway at random. How many of a seed's spreadable
+/// queries the costing spreads turns on how many rows their conditions
+/// keep, so past the queries asked more spreadable ones are made until a
+/// quarter of that count have been planned to spread. Each seed then
+/// spreads as much work, and one that falls short within as many again
+/// fails. Members give morsels of some and have morsels read here of
+/// others, so both ways are taken. Each query is made from a seed of its
+/// own, and a failure prints it and the SQL.
 #[test]
 fn random_queries_answer_alike_spread_over_members() {
     let db = Database::new();
@@ -230,9 +234,12 @@ fn random_queries_answer_alike_spread_over_members() {
     }
     exec(&spread, "SET EXECUTOR.SPREAD_MEMBERS = 2").unwrap();
     let (mut spreadable_count, mut planned, mut given, mut reread) = (0_usize, 0_usize, 0_usize, 0_usize);
-    for i in 0_u64..count {
+    let target = usize::try_from(count.div_ceil(4)).unwrap();
+    let mut i = 0_u64;
+    while i < count || (planned < target && i < count.saturating_mul(2)) {
         let own = seeds.next();
-        let shaped = i % 2 == 1;
+        let shaped = i >= count || i % 2 == 1;
+        i += 1;
         let sql = if shaped { spreadable(&mut Rng::new(own)) } else { query(&mut Rng::new(own)) };
         loopback.reseeded(own);
         let outcomes: [Outcome; 3] = [rows(&alone, &sql), rows(&parts, &sql), rows(&spread, &sql)];
@@ -254,6 +261,9 @@ fn random_queries_answer_alike_spread_over_members() {
         }
     }
     loopback.taken_off(&db);
-    assert!(planned * 2 >= spreadable_count, "{planned} of {spreadable_count} spreadable queries planned to spread");
+    assert!(
+        planned >= target,
+        "TURBOREL_QUERY_SEED={seed}: {planned} of {spreadable_count} spreadable queries planned to spread, short of {target}"
+    );
     assert!(given > 0 && reread > 0, "members gave morsels of {given} queries, and had them read here of {reread}");
 }
