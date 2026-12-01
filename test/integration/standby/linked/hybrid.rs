@@ -70,7 +70,7 @@ fn held(db: &Database) -> (Option<u64>, Vec<Vec<String>>) {
     let words = ["grove4", "amber", "changed"].map(|w| format!("SELECT N FROM D WHERE TEXT_MATCHES(B, '{w}') ORDER BY N"));
     let near = [3, 1_000_003]
         .map(|q| format!("SELECT N FROM D ORDER BY VECTOR_DISTANCE(V, {}, 'EUCLIDEAN') FETCH APPROX FIRST 10 ROWS ONLY", vector(q)));
-    let plan = rows(&s, &format!("EXPLAIN {}", words[0])).unwrap().join("\n");
+    let plan = s.explain(&words[0], &turborel::params::Params::new()).unwrap();
     assert!(plan.contains("D_H"), "{plan}");
     let found = words.iter().chain(&near).map(|sql| rows(&s, sql).unwrap()).collect();
     s.commit().unwrap();
