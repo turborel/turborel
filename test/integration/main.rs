@@ -293,6 +293,7 @@ mod multisets;
 mod mvcc;
 mod named_schemas;
 mod narrowed_windows;
+mod nested_failures;
 mod normal_sorts;
 mod null_ordering;
 mod numeric_functions;

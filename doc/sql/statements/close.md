@@ -73,4 +73,5 @@ X3.135-1986 §8.1. A local cursor's is ISO/IEC 9075-4:2006 draft §12.4, Feature
 ## SEE ALSO
 
 [DECLARE CURSOR](declare-cursor.md), [ALLOCATE CURSOR](allocate-cursor.md),
-[OPEN](open.md), [FETCH](fetch.md)
+[OPEN](open.md), [FETCH](fetch.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

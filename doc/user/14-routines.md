@@ -6,7 +6,10 @@ A routine is SQL given a name and kept in a schema, to be run again by
 that name. A function gives a value, and is invoked in an expression as
 a built-in function is. A procedure does something, and is run by
 CALL. Their bodies are SQL, a statement or a program of statements, in
-the language of SQL/PSM.
+the language of SQL/PSM. What all routines have in common, how an
+invocation finds its routine, how a program's blocks and handlers nest
+and how its conditions are handled, is told in the reference chapter
+[SQL-Invoked Routines and Persistent Stored Modules](../sql/26-routines.md).
 
 The examples are of the tables of [Getting Started](02-getting-started.md).
 
@@ -137,7 +140,8 @@ A program has [IF](../sql/statements/if.md),
 SQLSTATE a program chooses. A handler,
 [DECLARE HANDLER](../sql/statements/declare-handler.md), catches one
 raised in its compound statement, and does what it says instead of
-failing.
+failing. The handler chosen is the innermost one for the condition
+([Conditions and handlers](../sql/26-routines.md#conditions-and-handlers)).
 
 ```sql
 CREATE PROCEDURE CHECKED_RAISE (IN CODE CHAR(3), IN PERCENT INTEGER) MODIFIES SQL DATA
@@ -194,7 +198,8 @@ parameters ([The Information Schema](../sql/07-information-schema.md)).
 
 A schema may hold several functions of one name, each of other types or
 another number of parameters. An invocation runs the one its
-arguments' types choose. [DROP ROUTINE](../sql/statements/drop-routine.md)
+arguments' types choose, as [Specific names and
+overloads](../sql/26-routines.md#specific-names-and-overloads) tells. [DROP ROUTINE](../sql/statements/drop-routine.md)
 drops a routine, named by its name and, of an overload, its
 parameters' types. With RESTRICT it is refused while anything, as a
 view or another routine, invokes it.
@@ -245,6 +250,8 @@ Feature P002. SQL-86 and SQL-92 have no routines.
   [CREATE MODULE](../sql/statements/create-module.md)
 - [BEGIN](../sql/statements/begin.md) and the other statements of
   SQL/PSM, in the [Statements](../sql/statements/README.md)
+- [SQL-Invoked Routines and Persistent Stored Modules](../sql/26-routines.md),
+  the reference to what routines have in common
 - [Debugging Routines](11-debugging.md)
 - [Roles](15-roles.md), for granting EXECUTE to many users at once
 
