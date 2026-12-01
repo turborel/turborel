@@ -416,6 +416,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1540	114ee751ed873d8a	
 08-log	decision	D1542	7a598283aace6910	
 08-log	decision	D1545	ceb452a84c23aaa4	
+08-log	decision	D1546	31b11eae66fcde93	D1546 is mapped for the chapter citing it, as the mend reads after the undo store life begins, which the chapter tells true
 08-log	decision	D1590	b3fd08e5f179a2f3	
 08-log	decision	D1591	2cc13e882db2f773	
 08-log	decision	D1592	b337b074c9eef3c1	
