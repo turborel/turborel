@@ -139,8 +139,8 @@ fn exact(n: i128) -> Expr {
 
 /// Verifies: [DESIGN] (RULES.md D1507) every node a pipeline is made of
 /// is written and read back as it was: a table's scan, an index scan, a
-/// filter, a projection, a hash join, an outer join of each kind with its
-/// own conditions, a semi join of each method, an append, a `VALUES` and
+/// filter, a projection, a hash join, an outer join of each kind, with a
+/// condition and without, a semi join of each method, an append, a `VALUES` and
 /// a counted operator, its count made anew; with the tables it reads,
 /// each once, and the cuts of each branch.
 #[test]
@@ -166,14 +166,12 @@ fn every_node_is_read_back() {
         plan = Plan::SemiJoin(Box::new(semi));
     }
     for (n, kind) in [OuterJoin::Left, OuterJoin::Right, OuterJoin::Full].into_iter().enumerate() {
-        let own = (n == 0).then(|| Box::new((Some(Cond::Const(Truth::False)), None)));
         plan = Plan::OuterJoin {
             kind,
             left: Box::new(plan),
             right: Box::new(values.clone()),
             keys: keys.clone(),
             cond: (n == 1).then_some(Cond::Const(Truth::Unknown)),
-            own,
             widths: (3, 2),
             detail: "outer".into(),
             est: 9.0_f64,
