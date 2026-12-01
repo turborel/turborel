@@ -42,9 +42,10 @@ const LOST: usize = 1;
 const FAILED: usize = 1;
 
 /// One end of a link in memory. A member's end may be lost after so many
-/// messages it sent, or fail the first morsel it ends.
+/// messages it sent, or fail the first morsel it ends. A link lost sends
+/// and takes in nothing more, at either end, as a connection closed.
 struct End {
-    out: Sender<Vec<u8>>,
+    out: Mutex<Option<Sender<Vec<u8>>>>,
     from: Mutex<Receiver<Vec<u8>>>,
     lost_after: Option<usize>,
     sent: AtomicUsize,
@@ -59,6 +60,8 @@ fn lost() -> SqlError {
 impl PartLink for End {
     fn send(&self, message: Vec<u8>) -> Result<()> {
         if self.lost_after.is_some_and(|k| self.sent.fetch_add(1, Ordering::AcqRel) >= k) {
+            // The other end finds it closed, and this end takes in no more.
+            drop(self.out.lock().unwrap().take());
             return Err(lost());
         }
         let message = match Message::decode(&message) {
@@ -67,10 +70,13 @@ impl PartLink for End {
             }
             _ => message,
         };
-        self.out.send(message).map_err(|_| lost())
+        self.out.lock().unwrap().as_ref().ok_or_else(lost)?.send(message).map_err(|_| lost())
     }
 
     fn recv(&self, wait: Duration) -> Result<Option<Vec<u8>>> {
+        if self.out.lock().unwrap().is_none() {
+            return Err(lost());
+        }
         match self.from.lock().unwrap().recv_timeout(wait) {
             Ok(message) => Ok(Some(message)),
             Err(RecvTimeoutError::Timeout) => Ok(None),
@@ -113,10 +119,20 @@ impl Spreader for Loopback {
         let lost_after = (CUT + DECLINED..CUT + DECLINED + LOST).contains(&fault).then_some(after);
         let fail = (CUT + DECLINED + LOST..CUT + DECLINED + LOST + FAILED).contains(&fault);
         let ((to_member, at_member), (to_here, here)) = (mpsc::channel(), mpsc::channel());
-        let asking =
-            End { out: to_member, from: Mutex::new(here), lost_after: None, sent: AtomicUsize::new(0), fail: AtomicBool::new(false) };
-        let serving: Arc<dyn PartLink> =
-            Arc::new(End { out: to_here, from: Mutex::new(at_member), lost_after, sent: AtomicUsize::new(0), fail: AtomicBool::new(fail) });
+        let asking = End {
+            out: Mutex::new(Some(to_member)),
+            from: Mutex::new(here),
+            lost_after: None,
+            sent: AtomicUsize::new(0),
+            fail: AtomicBool::new(false),
+        };
+        let serving: Arc<dyn PartLink> = Arc::new(End {
+            out: Mutex::new(Some(to_here)),
+            from: Mutex::new(at_member),
+            lost_after,
+            sent: AtomicUsize::new(0),
+            fail: AtomicBool::new(fail),
+        });
         let db = self.db.lock().unwrap().clone().ok_or_else(lost)?;
         let served = std::thread::Builder::new()
             .name(format!("loopback-member-{}", member.id))
