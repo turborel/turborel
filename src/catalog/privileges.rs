@@ -8,6 +8,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Catalog, QualifiedName, ViewDesc, Who};
 
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+thread_local! {
+    /// The times this thread found the applicable privileges, for its tests.
+    static FOUND: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// [X3.135-1986 §6.6] A set of privileges on one table. It holds the
 /// `<action>`s, UPDATE per column [X3.135-1986 §6.6 SR2], and INSERT and REFERENCES
 /// too [ISO/IEC 9075:1992 §10.3].
@@ -288,6 +297,8 @@ pub fn merged(descs: Vec<PrivilegeDesc>) -> Vec<PrivilegeDesc> {
 /// N2593) §19.1] and of Simple feature access's SF_INFORMTN_SCHEMA
 /// (RULES.md D136).
 pub fn applicable(catalog: &dyn Catalog, who: Who<'_>, name: &QualifiedName) -> (Actions, Actions) {
+    #[cfg(test)]
+    FOUND.with(|n| n.set(n.get().saturating_add(1)));
     let information = [crate::system::INFORMATION_SCHEMA, crate::system::ST_INFORMTN_SCHEMA, crate::system::SF_INFORMTN_SCHEMA];
     if information.contains(&name.auth.as_str()) {
         let select = Actions { select: true, ..Actions::default() };
@@ -351,34 +362,61 @@ fn system_granted(
 
 /// The privileges of `owner`, alone in its cell, the owner of view `view`,
 /// that the view's definition gives it, and those of them grantable, as
-/// `applicable` says.
+/// `applicable` says. Those on each table or view it reads are found once,
+/// though both its SELECT and its REFERENCES ask for them, so the cost of a
+/// chain of views does not double at each view (RULES.md D1473).
 fn derived(catalog: &dyn Catalog, owner: Who<'_>, view: &ViewDesc) -> (Actions, Actions) {
+    let mut under = Underlying { catalog, owner, found: Vec::new() };
     let (mut held, mut grantable) = if let Some((table, columns)) = &view.updates {
-        let (on_table, with_option) = applicable(catalog, owner, table);
+        let (on_table, with_option) = under.applicable(table);
         (through(&on_table, columns), through(&with_option, columns))
     } else {
         let select = Actions { select: true, ..Actions::default() };
-        let all_grantable = view.reads.iter().all(|t| applicable(catalog, owner, t).1.select);
+        let all_grantable = view.reads.iter().all(|t| under.applicable(t).1.select);
         (select.clone(), if all_grantable { select } else { Actions::default() })
     };
-    (held.references, grantable.references) = view_references(catalog, owner, view);
+    (held.references, grantable.references) = view_references(&mut under, view);
     (held, grantable)
 }
 
-/// [ISO/IEC 9075:1992 §11.19 GR6b] The columns of `view` its owner `auth`
-/// holds REFERENCES on, and those of them grantable. It holds it on each
+/// The privileges `owner` holds on the tables and views a view reads, each
+/// found by `applicable` once and kept.
+struct Underlying<'a> {
+    /// The catalog they are found in.
+    catalog: &'a dyn Catalog,
+    /// The view's owner, alone in its cell.
+    owner: Who<'a>,
+    /// Those found, by the name of what they are on.
+    found: Vec<(QualifiedName, (Actions, Actions))>,
+}
+
+impl Underlying<'_> {
+    /// What `applicable` says of `name`, found once.
+    fn applicable(&mut self, name: &QualifiedName) -> (Actions, Actions) {
+        if let Some((_, known)) = self.found.iter().find(|(n, _)| n == name) {
+            return known.clone();
+        }
+        let known = applicable(self.catalog, self.owner, name);
+        self.found.push((name.clone(), known.clone()));
+        known
+    }
+}
+
+/// [ISO/IEC 9075:1992 §11.19 GR6b] The columns of `view` its owner holds
+/// REFERENCES on, and those of them grantable. It holds it on each
 /// column all of whose underlying columns of its leaf underlying tables,
 /// base tables or views, it holds REFERENCES on, grantable if all are. It
 /// does so only when it holds REFERENCES on some column of every leaf
 /// underlying table. None if what the view
 /// is drawn from is not recorded.
-fn view_references(catalog: &dyn Catalog, owner: Who<'_>, view: &ViewDesc) -> (BTreeSet<usize>, BTreeSet<usize>) {
+fn view_references(under: &mut Underlying<'_>, view: &ViewDesc) -> (BTreeSet<usize>, BTreeSet<usize>) {
     let Some(u) = &view.underlying else { return (BTreeSet::new(), BTreeSet::new()) };
-    let leaves: Vec<(&QualifiedName, (Actions, Actions))> = u.leaves.iter().map(|t| (t, applicable(catalog, owner, t))).collect();
+    let leaves: Vec<(&QualifiedName, (Actions, Actions))> = u.leaves.iter().map(|t| (t, under.applicable(t))).collect();
     if !leaves.iter().all(|(_, (held, _))| !held.references.is_empty()) {
         return (BTreeSet::new(), BTreeSet::new());
     }
-    // Whether `owner` holds REFERENCES on column `c` of leaf `t`, grantable if `grantable`.
+    let catalog = under.catalog;
+    // Whether the owner holds REFERENCES on column `c` of leaf `t`, grantable if `grantable`.
     let holds = |(t, c): &(QualifiedName, String), grantable: bool| {
         let Some(at) = column_at(catalog, t, c) else { return false };
         leaves.iter().find(|(l, _)| *l == t).is_some_and(|(_, (held, with))| if grantable { with } else { held }.references.contains(&at))

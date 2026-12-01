@@ -142,7 +142,7 @@ pub(super) fn own_rows(db: &State, view: &ViewDesc, reader: Reader<'_>) -> Resul
             return Err(broken(&format!("view {} is not of its type's reference representation", view.name)));
         }
     };
-    let Reader { purpose, own, user, now, .. } = reader;
+    let Reader { purpose, own, user, now, expanded, .. } = reader;
     let params = Params::new();
     let cx = Context {
         purpose,
@@ -150,6 +150,7 @@ pub(super) fn own_rows(db: &State, view: &ViewDesc, reader: Reader<'_>) -> Resul
         own,
         user,
         now,
+        expanded: super::context::deeper(expanded)?,
         schema: &view.names,
         ..Context::new(db, owner_of(&*db.catalog, &view.name.auth), &params)
     };

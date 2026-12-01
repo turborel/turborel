@@ -30,6 +30,7 @@ use turborel_protocol::{Failure, HEADER, Reply, Request, broken};
 
 use crate::shown::Traffic;
 use crate::transport::Transport;
+use waits::{Budget, again};
 
 /// \[DESIGN\] The bytes a connection holds for what its client sends. The
 /// inbox grows past them for a longer request, by at most `RESERVED` at a
@@ -202,11 +203,13 @@ impl Wire {
 
     /// Reads what the client sends apart from the runtime, waiting at most
     /// `within` for it, and says whether anything came. Nothing comes if
-    /// the transport cannot be read so.
+    /// the transport cannot be read so. A read a signal interrupts is made
+    /// again with the time left (`waits.rs`).
     pub(super) fn fill_within(&mut self, within: Duration) -> Result<bool> {
         self.make_room();
         let Wire { transport, inbox, start, end, .. } = self;
         let Some(direct) = transport.direct() else { return Ok(false) };
+        let budget = Some(Budget::from_now(within));
         direct.wait(within).map_err(|e| cannot_receive(&e))?;
         loop {
             let read = direct.read(inbox.get_mut(*end..).unwrap_or_default());
@@ -221,8 +224,9 @@ impl Wire {
                     if nothing_yet(&e) {
                         return Ok(false);
                     }
-                    if e.kind() != ErrorKind::Interrupted {
-                        return Err(cannot_receive(&e));
+                    let retried = again(direct, e, budget).map_err(|e| cannot_receive(&e))?;
+                    if !retried {
+                        return Ok(false);
                     }
                 }
             }
@@ -365,6 +369,12 @@ impl Wire {
     /// wrote all of it. The rest is for `send_rest`. None of it is written
     /// if the transport cannot be written so.
     pub(super) fn sent_now(&mut self) -> Result<bool> {
+        self.sent_by(None)
+    }
+
+    /// Writes as `sent_now` does, a write a signal interrupts made again
+    /// with the time left of `budget`, if given (`waits.rs`).
+    fn sent_by(&mut self, budget: Option<Budget>) -> Result<bool> {
         let Wire { transport, out, sent, .. } = self;
         let Some(direct) = transport.direct() else { return Ok(false) };
         while *sent < out.len() {
@@ -376,8 +386,9 @@ impl Wire {
                     if nothing_yet(&e) {
                         return Ok(false);
                     }
-                    if e.kind() != ErrorKind::Interrupted {
-                        return Err(cannot_send(&e));
+                    let retried = again(direct, e, budget).map_err(|e| cannot_send(&e))?;
+                    if !retried {
+                        return Ok(false);
                     }
                 }
             }
@@ -391,8 +402,9 @@ impl Wire {
                     if nothing_yet(&e) {
                         return Ok(false);
                     }
-                    if e.kind() != ErrorKind::Interrupted {
-                        return Err(cannot_send(&e));
+                    let retried = again(direct, e, budget).map_err(|e| cannot_send(&e))?;
+                    if !retried {
+                        return Ok(false);
                     }
                 }
             }
@@ -408,8 +420,9 @@ impl Wire {
     /// The write failed, so the connection is gone.
     pub(super) fn sent_within(&mut self, within: Duration) -> Result<bool> {
         let Some(direct) = self.transport.direct() else { return Ok(false) };
+        let budget = Budget::from_now(within);
         direct.wait(within).map_err(|e| cannot_send(&e))?;
-        self.sent_now()
+        self.sent_by(Some(budget))
     }
 
     /// Sends the rest of the replies queued, through the runtime.
@@ -468,6 +481,8 @@ impl Wire {
         let _ = tokio::time::timeout(within, drained).await;
     }
 }
+
+mod waits;
 
 // Unit tests of the wire's framing and queueing (RULES.md R-TEST-1).
 #[cfg(test)]

@@ -6,7 +6,6 @@
 
 use std::io::Read;
 use std::sync::mpsc::{Receiver, channel};
-use std::thread;
 
 use turborel::plugin::limits::DEFAULT_MAX_MESSAGE_BYTES;
 use turborel::plugin::wire::{Message, read_frame};
@@ -36,7 +35,7 @@ fn limit_of(max: u64) -> u64 {
 /// If the thread cannot be started.
 pub(super) fn messages(mut input: impl Read + Send + 'static) -> std::io::Result<Receiver<Input>> {
     let (to, from) = channel();
-    thread::Builder::new().name(NAME.to_owned()).spawn(move || {
+    turborel::threads::builder(NAME.to_owned()).spawn(move || {
         let mut most = BEFORE_HELLO;
         loop {
             let message = match read_frame(&mut input, most) {

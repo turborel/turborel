@@ -5144,6 +5144,7 @@ topic. The Where column names the file that implements each.
 | 2023 §6.1 SR22, ID062, the precision of DECFLOAT written without one | 34 | `value.rs`, `parser/data_type.rs` |
 | 2023 §6.1 SR36, IL054, the range of DECFLOAT | Adjusted exponents from -6143 to 6144 | `value/decfloat.rs` |
 | 2023 §4.5.2, IA192, how a DECFLOAT value is rounded | Half to even | `value/decfloat.rs` |
+| 2023 §4.5.2, IA192, an exact number's approximation for DOUBLE PRECISION or REAL | The nearest, rounded once, a tie to the even (RULES.md D1474) | `value/decimal.rs` |
 | 2023 §4.5.2, IV119, the type of an `<approximate numeric literal>` | Approximate numeric, never DECFLOAT | `binder/values.rs` |
 | 2023 §6.30 SR1a, IV134, the precision of an arithmetic result with a DECFLOAT operand | 34 | `value/types/decfloat.rs`, `binder/expression.rs` |
 | 2023 §10.9 SR7g v, IV170, the precision of SUM and AVG of DECFLOAT | 34 | `functions.rs` |
@@ -5472,7 +5473,7 @@ SQLCODE -900 (RULES.md D18).
 |---|---|---|---|
 | BINARY and BINARY VARYING length | 32,767 octets | 2023 §6.1 SR4 requires only a length above 0. | `value.rs`, `parser/data_type.rs` |
 | CHARACTER length | 32,767 characters | 86 §5.5 SR2 requires only a length above 0. Values are stored padded to their length [86 §8.7 GR7b], so without a limit `CHAR(4000000000)` could allocate about 4 GB for each value. | `value.rs`, `parser/data_type.rs` |
-| Exact precision | 38 digits, for NUMERIC, DECIMAL, exact literals and every exact result. A column of more than 18 is kept in 128 bits (RULES.md D695, D698). A literal of more breaks 2023 §5.3 SR29, SQLSTATE 42000, and text of more cast to an exact type is 22003 (RULES.md D970) | 86 §5.5 SR6, SR7 and 86 §5.2 SR4 set no maximum, and 2023 §6.1 SR27a leaves it implementation-defined (IL043). | `value.rs`, `parser/data_type.rs`, `parser/literal.rs`, `value/types/exact.rs` |
+| Exact precision | 38 digits, for NUMERIC, DECIMAL, exact literals and every exact result. A column of more than 18 is kept in 128 bits (RULES.md D695, D698). A literal of more breaks 2023 §5.3 SR29, SQLSTATE 42000, and text of more whole digits cast to an exact type is 22003, never read through the nearest double (RULES.md D970, D1470) | 86 §5.5 SR6, SR7 and 86 §5.2 SR4 set no maximum, and 2023 §6.1 SR27a leaves it implementation-defined (IL043). | `value.rs`, `parser/data_type.rs`, `parser/literal.rs`, `value/types/exact.rs` |
 | FLOAT precision | 53 binary digits, and approximate literals within the range of a double | 86 §5.5 SR10 allows more precision than asked for, but sets no maximum. | `parser/data_type.rs`, `parser/literal.rs` |
 | `<unsigned integer>` | 4,294,967,295 | 86 §5.2 sets no maximum. | `parser.rs` |
 | A sum of SUM or AVG on the way to its total | 128 bits, past some 10^20 exact values of 18 digits, two of 38, or 10^18 intervals of 9 digits of days. The total is judged against 38 digits | §6.5 GR2b iv judges only the total against the range of the result, so whether a sum raises does not depend on the order of its rows (RULES.md D15). Each sum before it is kept wider than the result, but not without bound. | `functions/sum.rs` |

@@ -21,7 +21,7 @@ use turborel_protocol::scram::{EXPORTER_BYTES, EXPORTER_LABEL};
 use crate::Failure;
 use crate::connection::{Connection, Mechanism, Result, TlsChannel, failed};
 use crate::target::Target;
-use crate::timeouts::{Bound, Timeouts, limit, tcp_to, uninterrupted};
+use crate::timeouts::{Bound, Patient, Timeouts, limit, tcp_to};
 
 /// A connection's stream, secured.
 pub type TlsStream = StreamOwned<ClientConnection, TcpStream>;
@@ -208,12 +208,16 @@ pub fn channel(stream: &TlsStream) -> TlsChannel {
 /// # Errors
 ///
 /// As `connect`'s.
-pub(crate) fn secured(mut tcp: TcpStream, (name, config): (&str, &Arc<ClientConfig>)) -> Result<TlsStream> {
+pub(crate) fn secured(tcp: TcpStream, (name, config): (&str, &Arc<ClientConfig>)) -> Result<TlsStream> {
     let server = ServerName::try_from(name.to_owned()).map_err(|e| failed(&format!("[DESIGN] {name} is no server's name: {e}")))?;
     let mut session = ClientConnection::new(Arc::clone(config), server).map_err(|e| failed(&format!("[DESIGN] cannot begin TLS: {e}")))?;
     tcp.set_nodelay(true).map_err(|e| failed(&format!("[DESIGN] cannot set the connection up: {e}")))?;
+    // Each wait a signal interrupts is made again with the time left of
+    // the limit the connection's maker set (RULES.md D1471).
+    let within = tcp.read_timeout().map_err(|e| failed(&format!("[DESIGN] cannot set the connection up: {e}")))?;
+    let mut patient = Patient::bounded(tcp, limit::<TcpStream>, within)?;
     while session.is_handshaking() {
-        uninterrupted(|| session.complete_io(&mut tcp)).map_err(|e| failed(&format!("[DESIGN] the TLS handshake failed: {e}")))?;
+        session.complete_io(&mut patient).map_err(|e| failed(&format!("[DESIGN] the TLS handshake failed: {e}")))?;
     }
-    Ok(StreamOwned::new(session, tcp))
+    Ok(StreamOwned::new(session, patient.into_inner()))
 }

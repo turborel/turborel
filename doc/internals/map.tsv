@@ -28,7 +28,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	rule	R-DOC-10	1b5aa84f29a2ddde	
 01-system	rule	R-SAFE-1	7b71b084a106f1d1	
 01-system	rule	R-SAFE-3	abf04da21bd178ff	
-01-system	tree	client/src	da4fa27e62c96c64	
+01-system	tree	client/src	49977843b8d897bc	the client waits again with the time left after a signal, within its own timeouts module, and its crates and parts stand as told
 01-system	tree	plugin/src	7a78e69dcd8c7867	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	tree	protocol/src	edd3d2bbef523f35	
 01-system	tree	replication/src	95e108dd021c8ef5	files added to replication/src, the hand-over and the seed, which the map of the crates still describes
@@ -72,7 +72,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	rule	R-ERR-4	5a903bb24db0afcf	
 02-invariants	rule	R-SAFE-1	7b71b084a106f1d1	
 02-invariants	rule	R-SAFE-5	c2af0bb5cfa8396d	
-03-statements	chapter	-	daaba271428da7c6	
+03-statements	chapter	-	5ddf24dfb45f74c8	
 03-statements	decision	D105	dcc30fe3cc9567f8	
 03-statements	decision	D106	26d84d43bc5ac879	D106 names the XML search's methods by their trait, XmlSearch, which the chapter does not name
 03-statements	decision	D1086	cec1ea4b7148384c	
@@ -88,6 +88,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D1306	1714e526734f4534	
 03-statements	decision	D144	b09ca948b2369889	
 03-statements	decision	D147	c3354b1f38226f26	
+03-statements	decision	D1473	fba01e1ecde1d237	D1473 now says why the limit is 16 and how the privileges memo is tested; views and routine bodies are still bounded together as the chapter says
 03-statements	decision	D15	523b7f4100a7ad72	
 03-statements	decision	D152	7e02c256688be81a	
 03-statements	decision	D18	9acd445dbd8aa2fe	
@@ -462,6 +463,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	chapter	-	83c3888c65ed2103	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
+10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
 10-runtime	decision	D1486	d7017b5f232dc232	
 10-runtime	decision	D164	22c064d390b41356	
 10-runtime	decision	D19	e3562c4d5bfc3b70	

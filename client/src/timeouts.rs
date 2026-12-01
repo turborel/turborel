@@ -15,9 +15,13 @@
 //! opened (`pipe.rs`), because the standard library sets no limit on a
 //! pipe's reads and writes.
 
+mod patient;
+
 use std::io;
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::time::Duration;
+
+pub(crate) use patient::{Patient, within};
 
 use crate::connection::{Result, failed};
 
@@ -136,10 +140,12 @@ pub(crate) fn io_failed(what: &str, e: &io::Error) -> crate::Failure {
 
 /// \[DESIGN\] What `io` gives, asked again each time a signal interrupts
 /// it (`ErrorKind::Interrupted`), as `Read::read_exact` and
-/// `Write::write_all` ask again (RULES.md D1047). A read or a write that
-/// waits under a timeout is interrupted by a signal, or by its process
-/// frozen and thawed, with nothing lost, so it is no failure of the
-/// connection.
+/// `Write::write_all` ask again (RULES.md D1047). A call that waits is
+/// interrupted by a signal, or by its process frozen and thawed, with
+/// nothing lost, so it is no failure of the connection. It is for a call
+/// of no limit of time. One under a limit is made again with the time
+/// left of it (`within`, `Patient`, RULES.md D1471).
+#[cfg(unix)]
 pub(crate) fn uninterrupted<T>(mut io: impl FnMut() -> io::Result<T>) -> io::Result<T> {
     loop {
         match io() {
@@ -154,7 +160,8 @@ pub(crate) fn uninterrupted<T>(mut io: impl FnMut() -> io::Result<T>) -> io::Res
 }
 
 /// A TCP connection to `address`, made within `within` if given. Each of
-/// its addresses is tried in turn, until one is connected to.
+/// its addresses is tried in turn, until one is connected to. A connect a
+/// signal interrupts is made again with the time left (RULES.md D1471).
 ///
 /// # Errors
 ///
@@ -163,16 +170,26 @@ pub(crate) fn tcp_to(address: impl ToSocketAddrs, within: Option<Duration>) -> R
     let addresses: Vec<SocketAddr> = address.to_socket_addrs().map_err(|e| io_failed("connect", &e))?.collect();
     let mut last = io::Error::new(io::ErrorKind::InvalidInput, "no address to connect to");
     for at in &addresses {
-        let made = uninterrupted(|| match within {
-            Some(limit) => TcpStream::connect_timeout(at, limit),
-            None => TcpStream::connect(at),
-        });
+        let made = connect(at, within);
         match made {
             Ok(stream) => return Ok(stream),
             Err(e) => last = e,
         }
     }
     Err(io_failed("connect", &last))
+}
+
+/// A TCP connection to `at`, made within `within` if given. A connect a
+/// signal interrupts is made again with the time left (RULES.md D1471).
+///
+/// # Errors
+///
+/// The system's, and `TimedOut` once the limit has passed.
+pub(crate) fn connect(at: &SocketAddr, within: Option<Duration>) -> io::Result<TcpStream> {
+    self::within(within, |left| match left {
+        Some(limit) => TcpStream::connect_timeout(at, limit),
+        None => TcpStream::connect(at),
+    })
 }
 
 #[cfg(test)]

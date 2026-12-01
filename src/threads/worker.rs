@@ -77,8 +77,7 @@ impl Worker {
         }
         self.signal.set(|w| *w = Wake::default());
         let signal = Arc::clone(&self.signal);
-        let thread = thread::Builder::new()
-            .name(label.into())
+        let thread = super::builder(label.into())
             .spawn(move || run(&db, &signal, &job))
             .map_err(|e| SqlError::new(Code::Io, format!("[DESIGN] the thread {label} could not be started: {e}")))?;
         *slot = Some(thread);
