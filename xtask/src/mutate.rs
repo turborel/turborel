@@ -148,6 +148,7 @@ impl Target {
                 | Package::Plugin
                 | Package::Simd
                 | Package::Jemalloc
+                | Package::Icon
                 | Package::Turboreld => vec!["--test", package.integration()],
             },
             Target::Unit => match package {
