@@ -4,7 +4,6 @@ use super::split;
 use crate::db::Database;
 use crate::exec::Db;
 use crate::physical::{NearestRead, PhysicalPlanner, Plan};
-use crate::storage::Split;
 
 /// The nearest read in `plan`, under its projections, limits, sorts and
 /// parts.
