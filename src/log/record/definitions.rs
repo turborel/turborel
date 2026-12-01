@@ -351,6 +351,14 @@ pub(super) fn put_trained(out: &mut Vec<u8>, index: &str, state: &[u8]) {
     out.put_bytes(state);
 }
 
+/// Writes an index's name, the number of its first change, and the
+/// changes of its structure.
+pub(super) fn put_linked(out: &mut Vec<u8>, index: &str, first: u64, deltas: &[u8]) {
+    out.put_str(index);
+    out.put_u64(first);
+    out.put_bytes(deltas);
+}
+
 /// What `put_user` wrote, as a change.
 pub(super) fn user(r: &mut Reader<'_>) -> Result<Change> {
     let name = r.str()?;

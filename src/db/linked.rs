@@ -1,0 +1,174 @@
+//! \[DESIGN\] (RULES.md D1584) The changes of an index's structure, logged.
+//! A graph index of the HNSW or DiskANN method changes its structure as
+//! each row is inserted, and the links it makes follow the order its
+//! writers ran in, so copies inserting apart would hold apart graphs. So
+//! the copy of the database taking changes logs each change its indexes
+//! make as deltas, and every other copy applies them and makes none of its
+//! own. An index's deltas go to the log as records outside any transaction
+//! (`Change::Linked`), appended unsynced as they are made. The commit that
+//! follows syncs them with its own, so a row's entry is never durable after
+//! its row. A rollback takes the entry back, as a change logged too.
+//!
+//! An index is linked to the log once it is built, its first run the whole
+//! graph, after its definition. It is linked again whenever the log is
+//! set. After a recovery each is linked so again, as the entries recovery
+//! mended were made before the log was set. A copy following applies each
+//! record in log order, as recovery and a restore replay it, and an index
+//! passes over the deltas its pages already hold.
+
+use std::sync::Arc;
+
+use super::{Database, State};
+use crate::engine::linked::{Bytes, LinkSink};
+use crate::error::Result;
+use crate::index::Index;
+use crate::log::Log;
+use crate::log::record::{Change, Record};
+use crate::txn::{HELD_BYTES, NO_TRANSACTION, Transactions};
+
+/// Where an index's deltas go: its database's log.
+struct Sink {
+    /// The log.
+    log: Arc<dyn Log>,
+    /// The database's transactions, stopped if a record cannot be appended.
+    tx: Arc<Transactions>,
+    /// The index's name.
+    index: String,
+}
+
+impl LinkSink for Sink {
+    /// Appends `deltas` as records of at most HELD_BYTES of deltas each,
+    /// beyond a single delta that is longer, so a run of a whole graph is
+    /// a run of records of the size a transaction's are written in.
+    fn take(&self, first: u64, deltas: &[u8]) -> Result<()> {
+        let appended = self.append(first, deltas);
+        if let Err(e) = &appended {
+            // The index holds what the log lacks (RULES.md D25).
+            self.tx.stop_changes(e);
+        }
+        appended
+    }
+}
+
+impl Sink {
+    /// `take`'s work.
+    fn append(&self, mut first: u64, deltas: &[u8]) -> Result<()> {
+        let mut rest = Bytes::new(deltas);
+        while !rest.is_empty() {
+            let (n, piece) = piece(&mut rest)?;
+            let change = Change::Linked { index: self.index.clone(), first, deltas: piece.to_vec() };
+            let record = Record { tx: NO_TRANSACTION, change };
+            record.sized()?;
+            self.log.append(&record.encode())?;
+            first = first.saturating_add(n);
+        }
+        Ok(())
+    }
+}
+
+/// The deltas at the front of `rest` that fit in HELD_BYTES, at least one,
+/// taken, and their count.
+fn piece<'a>(rest: &mut Bytes<'a>) -> Result<(u64, &'a [u8])> {
+    let all = rest.rest();
+    let mut n = 0_u64;
+    while !rest.is_empty() {
+        let before = rest.rest();
+        rest.delta()?;
+        let used = all.len().saturating_sub(rest.rest().len());
+        if n > 0 && used > HELD_BYTES {
+            *rest = Bytes::new(before);
+            break;
+        }
+        n = n.saturating_add(1);
+    }
+    let used = all.len().saturating_sub(rest.rest().len());
+    Ok((n, all.get(..used).unwrap_or_default()))
+}
+
+impl State {
+    /// Links index `name`, `index`, to the log, if the log holds its
+    /// structure and there is a log. If `whole`, its first run is its
+    /// whole structure, as once it is built.
+    ///
+    /// # Errors
+    ///
+    /// The index's, and the log's.
+    pub(super) fn link_index(&self, name: &str, index: &dyn Index, whole: bool) -> Result<()> {
+        let Some(log) = self.log.as_ref().filter(|_| index.logs_structure()) else { return Ok(()) };
+        let sink = Sink { log: Arc::clone(log), tx: Arc::clone(&self.tx), index: name.to_owned() };
+        index.link_to(Some(Arc::new(sink)), whole)
+    }
+
+    /// Links each index to the log, as `link_index`.
+    ///
+    /// # Errors
+    ///
+    /// As `link_index`, the first; the others are linked still.
+    pub(super) fn link_indexes(&self, whole: bool) -> Result<()> {
+        let mut failed = None;
+        for (name, index) in &self.indexes {
+            if let Err(e) = self.link_index(name, &**index, whole) {
+                failed = failed.or(Some(e));
+            }
+        }
+        failed.map_or(Ok(()), Err)
+    }
+
+    /// Links index `name` to the log once built, as `link_index`.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if there is no such index. As `link_index`.
+    pub(super) fn link_built(&self, name: &str) -> Result<()> {
+        self.link_index(name, &**self.index_of(name)?, true)
+    }
+}
+
+impl Database {
+    /// Has index `name` apply the deltas `deltas`, numbered from `first`,
+    /// as the log replays them.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if there is no such index. The index's, applying them.
+    pub(super) fn apply_linked(&self, name: &str, first: u64, deltas: &[u8]) -> Result<()> {
+        self.snapshot()?.index_of(name)?.apply_linked(first, deltas)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::linked::put_varint;
+
+    /// Frames each of `deltas`, as a queue holds them.
+    fn framed(deltas: &[Vec<u8>]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for d in deltas {
+            put_varint(&mut out, u64::try_from(d.len()).unwrap());
+            out.extend_from_slice(d);
+        }
+        out
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1584 (MC/DC of `piece`'s cut). A run
+    /// is cut into pieces of at most HELD_BYTES, none empty, a delta longer
+    /// than that alone in its piece, and the pieces hold the run in order.
+    #[test]
+    fn a_run_is_cut_in_pieces_of_held_bytes() {
+        let big = vec![7_u8; HELD_BYTES];
+        let small = vec![1_u8; 10];
+        let run = framed(&[small.clone(), big.clone(), small.clone(), small.clone()]);
+        let mut rest = Bytes::new(&run);
+        let mut pieces = Vec::new();
+        while !rest.is_empty() {
+            pieces.push(piece(&mut rest).unwrap());
+        }
+        let counts: Vec<u64> = pieces.iter().map(|p| p.0).collect();
+        assert_eq!(counts, [1, 1, 2]);
+        assert_eq!(pieces.iter().flat_map(|p| p.1.iter().copied()).collect::<Vec<_>>(), run);
+        let alone = framed(std::slice::from_ref(&small));
+        assert_eq!(piece(&mut Bytes::new(&alone)).unwrap(), (1, alone.as_slice()));
+        assert!(piece(&mut Bytes::new(&[5, 1])).is_err(), "cut short");
+    }
+}

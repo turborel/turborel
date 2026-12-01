@@ -381,6 +381,11 @@ impl Database {
         let (image, opened) = self.reopen_or_recover(&place, image, (&*log, cut), mode)?;
         running::begun((fs, dir), (&*catalog, self.snapshot()?.compact_after()), (opened, &image))?;
         self.set_log(log)?;
+        // [DESIGN] RULES.md D1584. What recovery mended of an index was
+        // made before the log was set, so it is logged whole.
+        if matches!((opened, mode), (Opened::Recovered(_), Mode::Serve)) {
+            self.snapshot()?.link_indexes(true)?;
+        }
         self.attach_files(place.files(catalog))?;
         self.opened(&started, mode)?;
         self.follow_if(mode, (image.through, image.start), &image.covered)?;

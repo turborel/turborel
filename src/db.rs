@@ -113,6 +113,7 @@ mod index_statements;
 mod indexes;
 mod integrity;
 pub(crate) mod kernels;
+mod linked;
 mod lobs;
 mod log_sync;
 mod long_texts;

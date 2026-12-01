@@ -216,7 +216,8 @@ fn scope(record: &Record) -> Scope {
         | Change::RestorePoint { .. }
         | Change::Stale { .. }
         | Change::LobStale { .. }
-        | Change::Trained { .. } => false,
+        | Change::Trained { .. }
+        | Change::Linked { .. } => false,
     };
     if of_transaction && tx != NO_TRANSACTION { Scope::Open(tx) } else { Scope::Now }
 }

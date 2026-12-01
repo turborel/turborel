@@ -92,7 +92,8 @@ impl Analysis {
             | Change::RestorePoint { .. }
             | Change::Stale { .. }
             | Change::LobStale { .. }
-            | Change::Trained { .. } => {}
+            | Change::Trained { .. }
+            | Change::Linked { .. } => {}
         }
     }
 

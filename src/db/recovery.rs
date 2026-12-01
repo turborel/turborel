@@ -302,7 +302,8 @@ impl Database {
             | Change::UserLimits { .. }
             | Change::Sequence { .. }
             | Change::Reconfiguration { .. }
-            | Change::Trained { .. }) => {
+            | Change::Trained { .. }
+            | Change::Linked { .. }) => {
                 self.definition_at((lsn, tx), definition, replaying, report)?;
                 None
             }
@@ -362,7 +363,13 @@ impl Database {
         if tx != NO_TRANSACTION && matches!(definition, Change::Schema { .. }) {
             replaying.pending.entry(tx).or_default().push((lsn, definition));
         } else if replaying.replays(lsn) {
-            self.replay_definition(&definition)?;
+            // [DESIGN] RULES.md D1584. Applied from the state as it stands,
+            // as no definition changes.
+            if let Change::Linked { index, first, deltas } = &definition {
+                self.apply_linked(index, *first, deltas)?;
+            } else {
+                self.replay_definition(&definition)?;
+            }
             report.definitions = report.definitions.saturating_add(1);
         }
         Ok(())
@@ -403,6 +410,9 @@ impl Database {
                 Change::Reconfiguration { .. } => {}
                 // [DESIGN] RULES.md D1580. Its lists made anew of what it trained.
                 Change::Trained { index, state } => st.train_index(index, state)?,
+                // [DESIGN] RULES.md D1584. Its structure changed as its
+                // primary's copy changed.
+                Change::Linked { index, first, deltas } => st.index_of(index)?.apply_linked(*first, deltas)?,
                 // [DESIGN] RULES.md D62. Its counter goes on from there.
                 Change::Sequence { name, epoch, resume } => st.sequences.replay(name, *epoch, *resume)?,
                 Change::Drop { .. } | Change::AlterTable { .. } | Change::Defined { .. } | Change::Spatial(_) => {

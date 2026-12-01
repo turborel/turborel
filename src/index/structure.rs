@@ -442,6 +442,35 @@ pub trait Index: Send + Sync {
     /// another replica writes, so it trains nothing of its own. By
     /// default, nothing.
     fn follow(&self, _following: bool) {}
+    /// \[DESIGN\] (RULES.md D1584) Whether the log holds its structure
+    /// change by change, so a copy applies its changes and recomputes none.
+    /// A replay then neither builds it from its table's rows nor mends it.
+    /// By default, no.
+    fn logs_structure(&self) -> bool {
+        false
+    }
+    /// \[DESIGN\] (RULES.md D1584) Gives it `sink`, which takes the changes
+    /// of its structure from now on, or none. If `whole`, the sink's first
+    /// run is the whole structure, which a copy takes in place of whatever
+    /// it held, as an index just built is logged. By default, nothing.
+    ///
+    /// # Errors
+    ///
+    /// A poisoned lock.
+    fn link_to(&self, _sink: Option<Arc<dyn crate::engine::linked::LinkSink>>, _whole: bool) -> Result<()> {
+        Ok(())
+    }
+    /// \[DESIGN\] (RULES.md D1584) Applies the changes of its structure
+    /// `deltas`, numbered from `first`, that another copy logged. By
+    /// default refused.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -916 if its structure is not logged, or `deltas` are
+    /// malformed. Its storage's.
+    fn apply_linked(&self, _first: u64, _deltas: &[u8]) -> Result<()> {
+        Err(crate::error::SqlError::new(crate::error::Code::Corrupt, "[DESIGN] a change of structure is logged of an index that logs none"))
+    }
     /// \[DESIGN\] (RULES.md D1580) The state the log holds of it, which an
     /// index rebuilt in its place takes (`train_as`). None for a state not
     /// yet logged. By default, none.

@@ -316,6 +316,19 @@ impl Engine for DiskEngine {
     fn structure_seq(&self) -> Option<u64> {
         Some(self.ann.structure_seq())
     }
+    // The log holds its graph change by change (RULES.md D1584).
+    fn logs_structure(&self) -> bool {
+        true
+    }
+    fn follow(&self, following: bool) {
+        self.ann.follow(following);
+    }
+    fn link_to(&self, sink: Option<Arc<dyn crate::engine::linked::LinkSink>>, whole: bool) -> Result<()> {
+        self.ann.link_to(sink, whole)
+    }
+    fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<()> {
+        self.ann.apply_linked(first, deltas)
+    }
 }
 
 #[cfg(test)]

@@ -59,6 +59,12 @@ impl Held<'_> {
         put_varint(&mut queue.1, u64::try_from(delta.len()).unwrap_or(u64::MAX));
         queue.1.extend_from_slice(delta);
     }
+
+    /// Drops the deltas pushed and not yet drained, as a run of the whole
+    /// index takes their place.
+    pub fn clear(&mut self) {
+        *self.0 = (0, Vec::new());
+    }
 }
 
 /// The zigzag step from `before` to `n`.

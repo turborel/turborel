@@ -70,7 +70,7 @@ struct Writer {
 /// For every kind of record, a statement that writes it. Records that are
 /// not synced as written (an abort record) are followed by a commit, whose
 /// sync makes them durable.
-const WRITERS: [Writer; 28] = [
+const WRITERS: [Writer; 29] = [
     Writer { kind: 1, run: |db| committed(db, &["INSERT INTO T VALUES (100, 'new')"]) },
     Writer { kind: 2, run: |db| committed(db, &["UPDATE T SET V = 'changed' WHERE K = 1"]) },
     Writer { kind: 3, run: |db| committed(db, &["DELETE FROM T WHERE K = 2"]) },
@@ -196,6 +196,7 @@ const WRITERS: [Writer; 28] = [
         },
     },
     Writer { kind: 29, run: trained },
+    Writer { kind: 30, run: linked },
 ];
 
 /// An IVF index built of enough rows to train, so what it trained is
@@ -211,6 +212,19 @@ fn trained(db: &Database) {
     }
     s.commit().unwrap();
     committed(db, &["CREATE INDEX VT_V ON VT (V) USING ivf WITH (IVF.METRIC = EUCLIDEAN)"]);
+}
+
+/// An HNSW index whose links are logged as rows are inserted, one
+/// rolled back (RULES.md D1584).
+fn linked(db: &Database) {
+    committed(db, &["CREATE TABLE HT (K INTEGER, V VECTOR(4, FLOAT32))", "CREATE INDEX HT_V ON HT (V) USING hnsw"]);
+    let s = db.session("APP");
+    for k in 0..60 {
+        s.run(&format!("INSERT INTO HT VALUES ({k}, TO_VECTOR('[{},{},{},{}]', 4, 'FLOAT32'))", k % 7, k % 11, k % 13, k % 17)).unwrap();
+    }
+    s.commit().unwrap();
+    s.run("INSERT INTO HT VALUES (99, TO_VECTOR('[9,9,9,9]', 4, 'FLOAT32'))").unwrap();
+    s.rollback().unwrap();
 }
 
 /// A group a load writes straight to a segment of a table of the column

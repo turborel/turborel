@@ -271,6 +271,15 @@ impl Index for HybridIndex {
     fn follow(&self, following: bool) {
         self.vector.follow(following);
     }
+    fn logs_structure(&self) -> bool {
+        self.vector.logs_structure()
+    }
+    fn link_to(&self, sink: Option<Arc<dyn crate::engine::linked::LinkSink>>, whole: bool) -> Result<()> {
+        self.vector.link_to(sink, whole)
+    }
+    fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<()> {
+        self.vector.apply_linked(first, deltas)
+    }
     fn carried(&self) -> Option<Vec<u8>> {
         self.vector.carried()
     }

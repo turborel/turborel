@@ -476,7 +476,8 @@ impl Database {
         self.change(|st| {
             st.declare_plugin(log.name(), log.configurable())?;
             st.log = Some(log);
-            Ok(())
+            // [DESIGN] RULES.md D1584. Its indexes' structure goes to it.
+            st.link_indexes(false)
         })?;
         self.tell_plugin(told.configurable())?;
         self.tell_durability()

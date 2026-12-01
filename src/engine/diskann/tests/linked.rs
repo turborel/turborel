@@ -30,7 +30,7 @@ fn empty(dims: u32, pq: bool) -> DiskAnn {
 fn logged(dims: u32, pq: bool) -> (DiskAnn, Arc<Kept>) {
     let index = empty(dims, pq);
     let kept = Arc::new(Kept::default());
-    index.link_to(Some(Arc::clone(&kept) as Arc<dyn LinkSink>)).unwrap();
+    index.link_to(Some(Arc::clone(&kept) as Arc<dyn LinkSink>), false).unwrap();
     (index, kept)
 }
 
@@ -116,7 +116,7 @@ fn a_load_training_and_consolidation_reach_a_copy() {
     let points = clustered(900, 16, 8, 139);
     let (built, kept) = logged(16, true);
     built.load(&mut points.iter().take(600).cloned().zip(0_u64..).map(Ok)).unwrap();
-    built.log_whole().unwrap();
+    built.link_to(Some(Arc::clone(&kept) as Arc<dyn LinkSink>), true).unwrap();
     inserted(&built, &points, (600, 4));
     for (i, p) in points.iter().enumerate().skip(1).step_by(3) {
         built.remove(p, u64::try_from(i).unwrap()).unwrap();

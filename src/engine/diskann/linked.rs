@@ -24,7 +24,6 @@ use std::ops::Bound::Unbounded;
 
 use super::node::Node;
 use super::{Alloc, DiskAnn};
-use crate::disk::pager::PageId;
 use crate::engine::linked::{Bytes, LinkSink, corrupt, put_varint, step, stepped};
 use crate::engine::tree::Direction;
 use crate::error::Result;
@@ -142,13 +141,24 @@ impl DiskAnn {
     }
 
     /// Gives the index `sink`, which takes its deltas from now on, or none.
+    /// If `whole`, the sink's first run is the whole graph, as `log_whole`
+    /// says, and no delta pushed before it reaches the sink.
     ///
     /// # Errors
     ///
-    /// A poisoned lock.
-    pub fn link_to(&self, sink: Option<Arc<dyn LinkSink>>) -> Result<()> {
-        *crate::sync::write(&self.inner.sink)? = sink;
-        Ok(())
+    /// A poisoned lock. As `log_whole`.
+    pub fn link_to(&self, sink: Option<Arc<dyn LinkSink>>, whole: bool) -> Result<()> {
+        let inner = &*self.inner;
+        let logging = lock_builtin(&inner.logging);
+        let mut pending = inner.deltas.hold();
+        let whole = whole && sink.is_some() && self.pushes();
+        if whole {
+            pending.clear();
+            pending.push(&[RESET]);
+        }
+        *crate::sync::write(&inner.sink)? = sink;
+        drop((pending, logging));
+        if whole { self.log_whole() } else { Ok(()) }
     }
 
     /// \[DESIGN\] (RULES.md D1584) Makes the index follow another copy's
@@ -310,28 +320,21 @@ impl DiskAnn {
         Ok(())
     }
 
-    /// \[DESIGN\] (RULES.md D1584) Logs the whole graph as one run that
-    /// begins by emptying it, so a copy that applies it holds this graph
-    /// whatever it held. An index is logged so once built, as the deltas of
-    /// its build are logged before the index is. Writers go on beside it.
-    /// Each record is read and pushed under its page's latch, and the keys
-    /// with the queue held, as writers push theirs, so a change made
-    /// meanwhile is pushed after what it changed.
-    ///
-    /// # Errors
-    ///
-    /// The buffer pool's, and the sink's.
-    pub fn log_whole(&self) -> Result<()> {
-        if self.pushes() {
-            self.push_whole()?;
-        }
+    /// \[DESIGN\] (RULES.md D1584) Logs the whole graph after the delta
+    /// that empties a copy (`link_to`), so a copy that applies the run holds
+    /// this graph whatever it held. An index is logged so once built, as the
+    /// deltas of its build are logged before the index is. Writers go on
+    /// beside it. Each record is read and pushed under its page's latch, and
+    /// the keys with the queue held, as writers push theirs, so a change
+    /// made meanwhile is pushed after what it changed.
+    fn log_whole(&self) -> Result<()> {
+        self.push_whole()?;
         self.log_pending()
     }
 
     /// Pushes `log_whole`'s run.
     fn push_whole(&self) -> Result<()> {
         let inner = &*self.inner;
-        inner.deltas.push(&[RESET]);
         let codes = read(&inner.book)?.codes.clone();
         if let Some(codes) = codes {
             inner.deltas.push(&book(&codes.write()));
@@ -339,9 +342,9 @@ impl DiskAnn {
         let next = lock_builtin(&inner.alloc).next;
         for id in 0..next {
             let (page, offset) = self.locate(id)?;
-            let content = inner.pool.write(inner.file, PageId(page))?;
-            let record = content.get(offset..offset.saturating_add(inner.shape.record)).unwrap_or_default();
-            inner.deltas.push(&node(id, record));
+            let content = inner.pool.read(inner.file, page)?;
+            let record = content.get(offset..offset.saturating_add(inner.shape.record));
+            inner.deltas.push(&node(id, record.ok_or_else(|| corrupt("a DiskANN node is past its page"))?));
         }
         {
             let mut pending = inner.deltas.hold();

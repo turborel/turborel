@@ -102,8 +102,8 @@ use lobs::{lob_change, put_lob_change};
 
 use kinds::{
     ABORT, ALTER_INDEX, ALTER_TABLE, CHECKPOINT, COMMIT, CREATE_INDEX, DEFINED, DELETE, DROP, DROP_INDEX, GROUP_LOADED, INSERT,
-    INSERT_ROWS, LOB_PUT, LOB_STALE, OWNER, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA, SEQUENCE, SETTING, SPATIAL, STALE,
-    STATEMENT_UNDONE, TRAINED, UPDATE, USER, USER_LIMITS,
+    INSERT_ROWS, LINKED, LOB_PUT, LOB_STALE, OWNER, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA, SEQUENCE, SETTING, SPATIAL,
+    STALE, STATEMENT_UNDONE, TRAINED, UPDATE, USER, USER_LIMITS,
 };
 pub use kinds::{KINDS, REPLICATED};
 
@@ -427,6 +427,17 @@ pub enum Change {
         /// Its trained state, opaque to the log.
         state: Vec<u8>,
     },
+    /// \[DESIGN\] (RULES.md D1584) Changes of an index's structure, as
+    /// its method writes them, numbered on from `first`, which every
+    /// replica's copy applies in place of making its own.
+    Linked {
+        /// The index.
+        index: String,
+        /// The number of the first change.
+        first: u64,
+        /// The changes, opaque to the log.
+        deltas: Vec<u8>,
+    },
 }
 
 /// A log record, which is a change and the transaction that made it.
@@ -497,6 +508,7 @@ impl Record {
             Change::UserLimits { name, limits } => crate::db::put_limits(out, name, limits),
             Change::Spatial(change) => crate::catalog::codec::put_spatial_change(out, change),
             Change::Trained { index, state } => definitions::put_trained(out, index, state),
+            Change::Linked { index, first, deltas } => definitions::put_linked(out, index, *first, deltas),
         }
     }
 
@@ -551,6 +563,7 @@ impl Record {
             RECONFIGURATION => Change::Reconfiguration { members: r.str()? },
             SPATIAL => Change::Spatial(crate::catalog::codec::spatial_change(&mut r)?),
             TRAINED => Change::Trained { index: r.str()?, state: r.bytes()?.to_vec() },
+            LINKED => Change::Linked { index: r.str()?, first: r.u64()?, deltas: r.bytes()?.to_vec() },
             other => return Err(r.corrupt(&format!("no kind of record has tag {other}"))),
         };
         r.finish()?;

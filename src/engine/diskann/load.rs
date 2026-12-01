@@ -79,7 +79,7 @@ impl DiskAnn {
             return Err(SqlError::new(Code::Api, "[DESIGN] a DiskANN index is loaded only while it is empty"));
         }
         // Its pages are written with no delta pushed. The index is logged
-        // whole once built (`log_whole`, RULES.md D1584).
+        // whole once built (`link_to`, RULES.md D1584).
         self.inner.loading.store(true, Ordering::Release);
         let loaded = self.load_whole(entries, spread);
         self.inner.loading.store(false, Ordering::Release);

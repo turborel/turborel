@@ -29,7 +29,7 @@ use super::Hnsw;
 use super::chain::{Tail, corrupt, put_floats, put_varint};
 use super::graph::{Graph, NONE};
 use super::measure::Codec;
-use crate::engine::linked::{Bytes, step, stepped};
+use crate::engine::linked::{Bytes, Held, step, stepped};
 pub use crate::engine::linked::{LinkSink, Pending};
 use crate::error::Result;
 use crate::sync::{lock, read};
@@ -287,29 +287,10 @@ pub fn apply_run(graph: &mut Graph, deltas: &[u8], codec_of: CodecOf<'_>) -> Res
 }
 
 impl Hnsw {
-    /// \[DESIGN\] (RULES.md D1584) Logs the whole graph as one run that
-    /// begins by emptying it, so a copy that applies it holds this graph
-    /// whatever it held. An index is logged so once built, as the deltas of
-    /// its build are logged before the index is. Writers go on beside it.
-    /// The queue is held as the graph is read, so a change made meanwhile
-    /// is pushed after, and applied again over the run, which changes
-    /// nothing.
-    ///
-    /// # Errors
-    ///
-    /// As `flush`.
-    pub fn log_whole(&self) -> Result<()> {
-        let (graph, book) = self.codec_bytes()?;
-        self.whole(&graph, graph.codec().is_some().then_some(book.as_slice()));
-        drop(graph);
-        self.flush()
-    }
-
-    /// Pushes the deltas of the whole of `graph`, its codec's bytes `book`
-    /// if it keeps codes: the graph emptied, the codec, each node and its
-    /// lists, and the entry.
-    fn whole(&self, graph: &Graph, book: Option<&[u8]>) {
-        let mut pending = self.inner.pending.hold();
+    /// Pushes onto `pending` the deltas of the whole of `graph`, its codec's
+    /// bytes `book` if it keeps codes: the graph emptied, the codec, each
+    /// node and its lists, and the entry.
+    fn whole(pending: &mut Held<'_>, graph: &Graph, book: Option<&[u8]>) {
         pending.push(&[RESET]);
         if let Some(book) = book {
             pending.push(&codec(book));
@@ -334,7 +315,7 @@ impl Hnsw {
     /// The buffer pool's, or the sink's. The changes are made, so the
     /// database stops taking changes.
     pub(super) fn flush(&self) -> Result<()> {
-        self.logged(&mut lock(&self.inner.log)?)
+        self.logged(&mut *lock(&self.inner.log)?)
     }
 
     /// `flush`, the log's lock held as `log`.
@@ -360,13 +341,30 @@ impl Hnsw {
     }
 
     /// Gives the index `sink`, which takes its deltas from now on, or none.
+    /// \[DESIGN\] (RULES.md D1584) If `whole`, the sink's first run is the
+    /// whole graph, which begins by emptying a copy, so a copy that applies
+    /// it holds this graph whatever it held. An index is linked so once
+    /// built, as the deltas of its build are logged before the index is, and
+    /// no delta pushed before reaches the sink. Writers go on beside it. The
+    /// queue is held as the graph is read, so a change made meanwhile is
+    /// pushed after, and applied again over the run, which changes nothing.
     ///
     /// # Errors
     ///
-    /// A poisoned lock.
-    pub fn link_to(&self, sink: Option<Arc<dyn LinkSink>>) -> Result<()> {
-        *crate::sync::write(&self.inner.sink)? = sink;
-        Ok(())
+    /// A poisoned lock. As `flush`.
+    pub fn link_to(&self, sink: Option<Arc<dyn LinkSink>>, whole: bool) -> Result<()> {
+        let inner = &*self.inner;
+        let (graph, book) = self.codec_bytes()?;
+        let mut log = lock(&inner.log)?;
+        let mut pending = inner.pending.hold();
+        let whole = whole && sink.is_some() && !self.following();
+        if whole {
+            pending.clear();
+            Self::whole(&mut pending, &graph, graph.codec().is_some().then_some(book.as_slice()));
+        }
+        *crate::sync::write(&inner.sink)? = sink;
+        drop((pending, graph));
+        if whole { self.logged(&mut *log) } else { Ok(()) }
     }
 
     /// \[DESIGN\] (RULES.md D1584) Makes the index follow another copy's

@@ -34,7 +34,7 @@ fn empty(dims: usize, quantizer: Option<Arc<dyn Quantizer>>, train: usize) -> (H
 fn logged(dims: usize, quantizer: Option<Arc<dyn Quantizer>>, train: usize) -> (Hnsw, Arc<Kept>) {
     let (hnsw, _) = empty(dims, quantizer, train);
     let kept = Arc::new(Kept::default());
-    hnsw.link_to(Some(Arc::clone(&kept) as Arc<dyn LinkSink>)).unwrap();
+    hnsw.link_to(Some(Arc::clone(&kept) as Arc<dyn LinkSink>), false).unwrap();
     (hnsw, kept)
 }
 
@@ -160,7 +160,7 @@ fn a_load_and_an_image_written_partway_reach_a_copy() {
     let (built, kept) = logged(dims, None, 100_000);
     let mut entries = flat.chunks_exact(dims).take(500).enumerate().map(|(i, v)| Ok((v.to_vec(), row(i))));
     built.load(&mut entries).unwrap();
-    built.log_whole().unwrap();
+    built.link_to(Some(Arc::clone(&kept) as Arc<dyn LinkSink>), true).unwrap();
     inserted(&built, &flat, dims, (500..700, 2));
     let (copy, budget) = empty(dims, None, 100_000);
     copy.insert(flat.chunks_exact(dims).nth(899).unwrap(), row(9_999)).unwrap();
