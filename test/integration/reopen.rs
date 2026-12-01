@@ -204,6 +204,10 @@ fn dropped_indexes_stay_dropped() {
 /// does not keep. The crashed database's session, ended after the reopen,
 /// wrote its rollback over the log the reopened one wrote to, which the
 /// next open refuses as damage.
+///
+/// Regression test (R-TEST-7). Over the tests' store, the first
+/// process's table, dropped in its open transaction, walked a chain of
+/// older versions that named itself as it was let go, and never ended.
 #[test]
 fn dropped_tables_stay_dropped() {
     let scratch = Scratch::new("reopen-drop-table");

@@ -12,6 +12,7 @@
 //! costs space only. Versions a crash left in the pages name older ones the
 //! undo store no longer has (`rows/recovery.rs`). Those are not followed.
 
+use std::collections::BTreeSet;
 use std::ops::Bound;
 use std::sync::atomic::Ordering;
 
@@ -38,12 +39,17 @@ impl RowTable {
             let (key, newest) = entry?;
             let id = row_id(&key)?;
             let mut bytes = Held::from(newest);
+            // \[DESIGN\] A chain that names a version it walked already,
+            // as one a process that lost its database to another may hold,
+            // ends the walk, so the drop ends.
+            let mut walked = BTreeSet::new();
             loop {
                 let version = Version::parse(&bytes)?;
                 if !version.deleted {
                     self.free_values(id, version.record);
                 }
-                let Some(older) = version.older.and_then(|at| self.undo.read(at).ok()) else { break };
+                let next = version.older.filter(|at| walked.insert(*at));
+                let Some(older) = next.and_then(|at| self.undo.read(at).ok()) else { break };
                 bytes = older;
             }
         }
