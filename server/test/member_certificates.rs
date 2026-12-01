@@ -84,10 +84,10 @@ fn members_and_clients_are_shown_certificates_of_their_own() {
         .collect();
     let first = committed(&nodes, 1);
     assert!(held(&nodes, 1), "{:?}", nodes.iter().map(|n| n.kept.all()).collect::<Vec<_>>());
-    let server = start(&first.db, &[]);
-    over_tls(&server, &public, "localhost").unwrap().terminate().unwrap();
-    assert_eq!(state(&over_tls(&server, &private, "localhost").err().unwrap()).0, "08006", "the members' certificate is not shown");
-    drop(server);
+    let running = start(&first.db, &[]);
+    over_tls(&running, &public, "localhost").unwrap().terminate().unwrap();
+    assert_eq!(state(&over_tls(&running, &private, "localhost").err().unwrap()).0, "08006", "the members' certificate is not shown");
+    drop(running);
     for node in nodes {
         node.stop();
     }
