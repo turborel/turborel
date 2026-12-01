@@ -33,6 +33,11 @@ const SUMMED: usize = 300;
 /// last heard, and opening one to it waits at most another.
 const SILENT_READ: Duration = Duration::from_secs(5);
 
+/// A read longer than this waited on a silent member, as it is most of a
+/// view timeout, 500 ms, less a heartbeat of 100 ms since it was last
+/// heard, and a read alone takes a few tens of milliseconds.
+const CAUGHT: Duration = Duration::from_millis(350);
+
 /// The sum a reader reads, as one spread part over the accounts. It keeps
 /// one row in `EVERY`, so its rows given back leave members room to gain
 /// (RULES.md D1518).
@@ -280,13 +285,15 @@ fn members_cut_off_and_stopped_never_change_a_read() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D1515, D1519. Each other member silenced
-/// in turn, everything it sends held while every connection to and from it
-/// stays open, as a half open connection or a stalled member is, while
-/// readers on the first read the sum spread and a writer moves amounts. A
-/// part open on the silent member is given up once nothing is heard from it
-/// for a view timeout, and its morsels are read on the first. So every read
-/// gives the sum kept, none takes longer than `SILENT_READ`, and reads go
-/// on. The rows read spread again once it is heard again.
+/// in turn, what it sends over every connection open to the first held
+/// while each stays open, as a half open connection is, while readers on
+/// the first read the sum spread and a writer moves amounts. A part open on
+/// the silent member is given up once nothing is heard from it for a view
+/// timeout, and its morsels are read on the first. So every read gives the
+/// sum kept, none takes longer than `SILENT_READ`, and reads go on. Rounds
+/// go on until a read caught waiting on a silent member, one taking more
+/// than `CAUGHT`, ended. The rows read spread once every member is heard
+/// again.
 #[test]
 fn a_member_gone_silent_with_its_links_open_leaves_reads_whole() {
     let group = Group::new("spread-silent", 3);
@@ -298,20 +305,27 @@ fn a_member_gone_silent_with_its_links_open_leaves_reads_whole() {
         summer(group.nodes[0].db.clone(), Arc::clone(&writing), Arc::clone(&read)),
         summer(group.nodes[0].db.clone(), Arc::clone(&writing), Arc::clone(&read)),
     ];
-    for me in [1, 2] {
+    let mut caught = None;
+    for round in 0..40 {
+        let me = 1 + round % 2;
         let before = read.counted();
-        assert!(eventually(|| read.counted() > before + 3), "reads before member {me} is silenced");
+        assert!(eventually(|| read.counted() > before + 3), "reads before member {me} is silenced, round {round}");
         writing.avoid(Some(me));
         read.slowest.store(0, Ordering::SeqCst);
         group.silence(me, true);
         let after = read.counted();
         let went = eventually(|| read.counted() > after + 3);
-        assert!(went, "reads go on with member {me} silent, refused {:?}", read.refused());
+        assert!(went, "reads go on with member {me} silent, round {round}, refused {:?}", read.refused());
         let slowest = Duration::from_millis(read.slowest.load(Ordering::SeqCst));
         assert!(slowest < SILENT_READ, "a read with member {me} silent took {slowest:?}");
         group.silence(me, false);
         writing.avoid(None);
+        if slowest > CAUGHT {
+            caught = Some(slowest);
+            break;
+        }
     }
+    assert!(caught.is_some(), "a read was caught waiting on a silent member");
     writing.done.store(true, Ordering::SeqCst);
     for thread in threads {
         thread.join().unwrap();
