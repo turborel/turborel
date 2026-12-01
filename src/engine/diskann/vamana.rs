@@ -93,7 +93,7 @@ pub(super) struct Build {
     pub(super) seed: u64,
 }
 
-/// A Vamana graph of `points`, flat vectors and their dimensions, and its
+/// A Vamana graph of `flat`, vectors and their dimensions, and its
 /// medoid (`NO_NODE` if empty), its batches' pieces run by `spread`. The
 /// graph is the same whatever the threads `spread` has.
 ///
@@ -106,7 +106,7 @@ pub(super) fn build(
     metric: &Arc<dyn Metric>,
     spread: &dyn Spread,
 ) -> Result<(Arc<Graph>, u32)> {
-    let (data, dims) = points;
+    let (data, dims) = flat;
     let n = data.len().checked_div(dims).unwrap_or(0);
     let graph = Arc::new(Graph::new(n, build.degree));
     if n == 0 {
