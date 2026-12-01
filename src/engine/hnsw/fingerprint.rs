@@ -95,7 +95,9 @@ impl Hnsw {
     ///
     /// A poisoned lock.
     pub fn fingerprint(&self) -> Result<u64> {
-        Ok(read(&self.inner.graph)?.fingerprint())
+        let print = read(&self.inner.graph)?.fingerprint();
+        // One that lost its primary's deltas is no copy of it (RULES.md D1584).
+        Ok(if self.lost() { !print } else { print })
     }
 }
 

@@ -271,5 +271,5 @@ fn grow(book: &mut Book, end: usize) -> Result<()> {
 }
 
 fn lock_next(index: &DiskAnn) -> u32 {
-    crate::sync::lock_builtin(&index.inner.alloc).next
+    lock_builtin(&index.inner.alloc).next
 }

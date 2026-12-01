@@ -45,6 +45,7 @@ mod lists;
 mod log;
 pub mod measure;
 mod nodes;
+mod pruned;
 mod query;
 pub mod random;
 mod repair;
@@ -161,6 +162,8 @@ struct Inner {
     sink: RwLock<Option<Arc<dyn LinkSink>>>,
     /// Whether it follows another copy's deltas (`Hnsw::follow`).
     following: AtomicBool,
+    /// Whether it lost its primary's deltas (`Hnsw::lost`).
+    lost: AtomicBool,
 }
 
 impl Hnsw {
@@ -250,6 +253,7 @@ impl Hnsw {
                 pending: linked::Pending::default(),
                 sink: RwLock::new(None),
                 following: AtomicBool::new(false),
+                lost: AtomicBool::new(false),
             }),
         }
     }

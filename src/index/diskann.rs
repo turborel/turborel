@@ -326,7 +326,7 @@ impl Engine for DiskEngine {
     fn link_to(&self, sink: Option<Arc<dyn crate::engine::linked::LinkSink>>, whole: bool) -> Result<()> {
         self.ann.link_to(sink, whole)
     }
-    fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<()> {
+    fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
         self.ann.apply_linked(first, deltas)
     }
 }

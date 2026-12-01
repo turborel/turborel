@@ -24,7 +24,7 @@ use std::ops::Bound::Unbounded;
 
 use super::node::Node;
 use super::{Alloc, DiskAnn};
-use crate::engine::linked::{Bytes, LinkSink, corrupt, put_varint, step, stepped};
+use crate::engine::linked::{Applied, Bytes, LinkSink, corrupt, put_varint, step, stepped};
 use crate::engine::tree::Direction;
 use crate::error::Result;
 use crate::sync::{lock_builtin, read};
@@ -192,7 +192,7 @@ impl DiskAnn {
     /// SQLCODE -916 for a malformed run, or one past a gap in the
     /// sequence. The quantizer's, reading a codebook, and the buffer
     /// pool's.
-    pub fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<()> {
+    pub fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<Applied> {
         let inner = &*self.inner;
         let _logging = lock_builtin(&inner.logging);
         // A run of the whole graph is taken whatever the copy held.
@@ -206,7 +206,7 @@ impl DiskAnn {
         let applied = self.apply_from(deltas, (first, seq));
         let kept = self.flush_meta();
         inner.applying.store(false, Release);
-        applied.and(kept)
+        applied.and(kept).map(|()| Applied::Taken)
     }
 
     /// Applies each delta of `deltas`, numbered from `first`, past `seq`.

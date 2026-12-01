@@ -248,6 +248,16 @@ pub enum Event {
         /// The entries it made.
         entries: u64,
     },
+    /// \[DESIGN\] An index whose structure the log holds met a change of a
+    /// part it never held, as its log was replayed at position `at`, so it
+    /// is built again of its rows and waits for a run of its whole
+    /// structure (RULES.md D1584).
+    IndexUnfollowed {
+        /// The index.
+        index: String,
+        /// The log position of the change.
+        at: u64,
+    },
     /// \[EXTENSION\] The database's replica, of a group keeping its log
     /// (RULES.md D57), changed. It tells what its consensus reports, and
     /// what its transport does.
@@ -425,6 +435,7 @@ impl Event {
                 ReplicaChange::Foreign { .. } => Level::Error,
             },
             Event::Failed(e) => worth(e.code).unwrap_or(Level::Warning),
+            Event::IndexUnfollowed { .. } => Level::Warning,
             Event::Thread { change, .. } => match change {
                 ThreadChange::Started | ThreadChange::Stopped => Level::Info,
                 ThreadChange::Failed(_) => Level::Warning,

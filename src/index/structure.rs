@@ -472,16 +472,22 @@ pub trait Index: Send + Sync {
         Ok(())
     }
     /// \[DESIGN\] (RULES.md D1584) Applies the changes of its structure
-    /// `deltas`, numbered from `first`, that another copy logged. By
-    /// default refused.
+    /// `deltas`, numbered from `first`, that another copy logged. It says
+    /// whether it lost the stream of them, as a change of a part it never
+    /// held, so it waits for a run of the whole structure. By default
+    /// refused.
     ///
     /// # Errors
     ///
     /// SQLCODE -916 if its structure is not logged, or `deltas` are
     /// malformed. Its storage's.
-    fn apply_linked(&self, _first: u64, _deltas: &[u8]) -> Result<()> {
+    fn apply_linked(&self, _first: u64, _deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
         Err(crate::error::SqlError::new(crate::error::Code::Corrupt, "[DESIGN] a change of structure is logged of an index that logs none"))
     }
+    /// \[DESIGN\] (RULES.md D1584) Makes it wait for a run of its whole
+    /// structure, as an index built again of its rows in place of one that
+    /// lost the stream. By default, nothing.
+    fn await_whole(&self) {}
     /// \[DESIGN\] (RULES.md D1580) The state the log holds of it, which an
     /// index rebuilt in its place takes (`train_as`). None for a state not
     /// yet logged. By default, none.

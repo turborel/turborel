@@ -248,7 +248,7 @@ impl Graph {
             let (changed, homeless) = self.shelter((e, level, Some(new)), &s.before, false, &mut spare);
             self.set_links_kept(e, level, &spare, if changed { None } else { s.known });
             if let Some(p) = pending {
-                p.push(&linked::list(self, e, level));
+                p.push(&super::pruned::pruned(self, (e, level), &s.before));
             }
             s.spare = spare;
             homeless

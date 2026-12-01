@@ -227,9 +227,10 @@ impl Engine for HnswEngine {
     fn structure_seq(&self) -> Option<u64> {
         Some(self.hnsw.structure_seq())
     }
-    // The log holds its graph change by change (RULES.md D1584).
+    // The log holds its graph change by change, unless it lost the
+    // stream (RULES.md D1584).
     fn logs_structure(&self) -> bool {
-        true
+        !self.hnsw.lost()
     }
     fn follow(&self, following: bool) {
         self.hnsw.follow(following);
@@ -237,7 +238,10 @@ impl Engine for HnswEngine {
     fn link_to(&self, sink: Option<Arc<dyn crate::engine::linked::LinkSink>>, whole: bool) -> Result<()> {
         self.hnsw.link_to(sink, whole)
     }
-    fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<()> {
+    fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
         self.hnsw.apply_linked(first, deltas)
+    }
+    fn await_whole(&self) {
+        self.hnsw.await_whole();
     }
 }

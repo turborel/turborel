@@ -29,7 +29,8 @@ use super::Hnsw;
 use super::chain::{Tail, corrupt, put_floats, put_varint};
 use super::graph::{Graph, NONE};
 use super::measure::Codec;
-use crate::engine::linked::{Bytes, Held, step, stepped};
+use super::pruned::{Found, PRUNED};
+use crate::engine::linked::{Applied, Bytes, Held, step, stepped};
 pub use crate::engine::linked::{LinkSink, Pending};
 use crate::error::Result;
 use crate::sync::{lock, read};
@@ -144,15 +145,21 @@ pub fn changed_lists(before: &Graph, after: &Graph) -> Vec<Vec<u8>> {
 /// What a delta's codec is read by: the bytes of one, into the codec.
 pub type CodecOf<'a> = &'a dyn Fn(&[u8]) -> Result<Arc<dyn Codec>>;
 
-/// Applies `delta` to `graph`, which nothing else changes meanwhile.
+/// Applies `delta` to `graph`, which nothing else changes meanwhile. Gives
+/// which list a pruned list found (`pruned::Found`), and of any other
+/// delta, that it was applied.
 ///
 /// # Errors
 ///
 /// SQLCODE -916 for a malformed delta, or one naming a node the graph
 /// lacks.
-pub fn apply(graph: &mut Graph, delta: &[u8], codec_of: CodecOf<'_>) -> Result<()> {
+pub fn apply(graph: &mut Graph, delta: &[u8], codec_of: CodecOf<'_>) -> Result<Found> {
     let mut b = Bytes::new(delta);
     match b.u8()? {
+        PRUNED => {
+            let found = super::pruned::apply(graph, &mut b)?;
+            return if b.is_empty() { Ok(found) } else { Err(corrupt("a graph delta is longer than its kind")) };
+        }
         NODE => apply_node(graph, &mut b)?,
         COUNT => {
             let (id, now) = (b.id()?, u32::try_from(b.varint()?).map_err(|_| corrupt("a count is too large"))?);
@@ -180,7 +187,7 @@ pub fn apply(graph: &mut Graph, delta: &[u8], codec_of: CodecOf<'_>) -> Result<(
                 let codec = codec_of(b.take(delta.len().saturating_sub(1))?)?;
                 recode(graph, codec);
             }
-            return Ok(());
+            return Ok(Found::Before);
         }
         COMPACT => {
             let compacted = graph.compacted();
@@ -195,11 +202,11 @@ pub fn apply(graph: &mut Graph, delta: &[u8], codec_of: CodecOf<'_>) -> Result<(
         _ => return Err(corrupt("a graph delta is of no known kind")),
     }
     graph.changed();
-    if b.is_empty() { Ok(()) } else { Err(corrupt("a graph delta is longer than its kind")) }
+    if b.is_empty() { Ok(Found::Before) } else { Err(corrupt("a graph delta is longer than its kind")) }
 }
 
 /// Errs unless `graph` holds node `id`.
-fn known(graph: &Graph, id: u32) -> Result<()> {
+pub(super) fn known(graph: &Graph, id: u32) -> Result<()> {
     if usize::try_from(id).is_ok_and(|at| at < graph.len()) { Ok(()) } else { Err(corrupt("a graph delta names no node")) }
 }
 
@@ -268,19 +275,23 @@ pub fn recode(graph: &mut Graph, codec: Arc<dyn Codec>) {
 }
 
 /// Applies each delta of the run `deltas` to `graph`, as `apply`. Gives
-/// how many there were.
+/// how many there were, and whether the graph followed them all. It stops
+/// at a pruned list that found neither list, which the graph cannot
+/// follow.
 ///
 /// # Errors
 ///
 /// As `apply`.
-pub fn apply_run(graph: &mut Graph, deltas: &[u8], codec_of: CodecOf<'_>) -> Result<u64> {
+pub fn apply_run(graph: &mut Graph, deltas: &[u8], codec_of: CodecOf<'_>) -> Result<(u64, bool)> {
     let mut b = Bytes::new(deltas);
     let mut n = 0_u64;
     while !b.is_empty() {
-        apply(graph, b.delta()?, codec_of)?;
+        if apply(graph, b.delta()?, codec_of)? == Found::Neither {
+            return Ok((n, false));
+        }
         n = n.saturating_add(1);
     }
-    Ok(n)
+    Ok((n, true))
 }
 
 impl Hnsw {
@@ -321,8 +332,24 @@ impl Hnsw {
     ///
     /// As `flush`.
     pub(super) fn logged(&self, log: &mut (Tail, u64)) -> Result<()> {
+        let taken = self.inner.pending.take();
+        self.log_run(log, taken, &mut |back| self.inner.pending.put_back(back))
+    }
+
+    /// Logs the deltas `pending` holds, as `logged`, the queue held.
+    ///
+    /// # Errors
+    ///
+    /// As `flush`.
+    pub(super) fn logged_held(&self, log: &mut (Tail, u64), pending: &mut Held<'_>) -> Result<()> {
+        let taken = pending.take();
+        self.log_run(log, taken, &mut |back| pending.put_back(back))
+    }
+
+    /// Logs the `n` deltas `run`, taken of the queue, which `back` puts
+    /// back if the log refuses them.
+    fn log_run(&self, log: &mut (Tail, u64), (n, run): (u64, Vec<u8>), back: &mut dyn FnMut((u64, Vec<u8>))) -> Result<()> {
         let inner = &*self.inner;
-        let (n, run) = inner.pending.take();
         if n == 0 {
             return Ok(());
         }
@@ -332,11 +359,16 @@ impl Hnsw {
         record.extend_from_slice(&run);
         if let Err(e) = log.0.append(&inner.pool, inner.file, &record) {
             // Logged next time, as the change stands made.
-            inner.pending.put_back((n, run));
+            back((n, run));
             return Err(e);
         }
         log.1 = log.1.saturating_add(n);
         let first = inner.seq.fetch_add(n, AcqRel).saturating_add(1);
+        // A copy following, that lost its primary's stream and inserts as
+        // its rows are replayed, hands none on (RULES.md D1584).
+        if self.following() {
+            return Ok(());
+        }
         let sink = read(&inner.sink)?.clone();
         sink.map_or(Ok(()), |sink| sink.take(first, &run))
     }
@@ -360,6 +392,7 @@ impl Hnsw {
         let mut pending = inner.pending.hold();
         let whole = whole && sink.is_some() && !self.following();
         if whole {
+            inner.lost.store(false, Release);
             pending.clear();
             Self::whole(&mut pending, &graph, graph.codec().is_some().then_some(book.as_slice()));
         }
@@ -384,19 +417,25 @@ impl Hnsw {
     /// \[DESIGN\] (RULES.md D1584) Applies the run `deltas`, numbered from
     /// `first`, as another copy logged them. Those it holds already, by
     /// its sequence, are passed over. They are appended to its own log, so
-    /// the copy keeps them across a restart.
+    /// the copy keeps them across a restart. A pruned list of a list the
+    /// copy never held loses the stream: the run is applied no further,
+    /// and the copy passes over every run until one of the whole graph
+    /// (`lost`).
     ///
     /// # Errors
     ///
     /// SQLCODE -916 for a malformed run, or one past a gap in the
     /// sequence. The buffer pool's.
-    pub fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<()> {
+    pub fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<Applied> {
         let inner = &*self.inner;
         // The graph before the log, as `save` takes them.
         let mut graph = crate::sync::write(&inner.graph)?;
         let mut log = lock(&inner.log)?;
         // A run of the whole graph is taken whatever the copy held.
         let whole = Bytes::new(deltas).delta().ok().and_then(|d| d.first().copied()) == Some(RESET);
+        if !whole && inner.lost.load(Acquire) {
+            return Ok(Applied::Taken);
+        }
         let seq = if whole { first.saturating_sub(1) } else { inner.seq.load(Acquire) };
         if first > seq.saturating_add(1) {
             return Err(corrupt("a graph's deltas skip some of its sequence"));
@@ -404,7 +443,7 @@ impl Hnsw {
         let mut b = Bytes::new(deltas);
         for _ in first..=seq {
             if b.is_empty() {
-                return Ok(());
+                return Ok(Applied::Taken);
             }
             b.delta()?;
         }
@@ -414,9 +453,13 @@ impl Hnsw {
         let codec_of = move |bytes: &[u8]| -> Result<Arc<dyn Codec>> {
             quantizer.as_ref().ok_or_else(|| corrupt("a codec is logged for an index with no quantizer"))?.read(bytes, dims)
         };
-        let n = apply_run(&mut graph, run, &codec_of)?;
+        let (n, followed) = apply_run(&mut graph, run, &codec_of)?;
         super::keep::reserve_for(&mut *lock(&inner.memory)?, &graph)?;
         drop(graph);
+        inner.lost.store(!followed, Release);
+        if !followed {
+            return Ok(Applied::Lost);
+        }
         let mut record = Vec::with_capacity(run.len().saturating_add(16));
         put_varint(&mut record, n);
         put_varint(&mut record, u64::try_from(run.len()).unwrap_or(u64::MAX));
@@ -424,6 +467,19 @@ impl Hnsw {
         log.0.append(&inner.pool, inner.file, &record)?;
         log.1 = log.1.saturating_add(n);
         inner.seq.store(seq.saturating_add(n), Release);
-        Ok(())
+        Ok(Applied::Taken)
+    }
+
+    /// Whether it lost its primary's stream of deltas, so it waits for a
+    /// run of the whole graph (`apply_linked`). Its fingerprint is then
+    /// its graph's complement, so no member takes it for its primary's.
+    pub fn lost(&self) -> bool {
+        self.inner.lost.load(Acquire)
+    }
+
+    /// Makes it wait for a run of the whole graph, as an index built again
+    /// of its rows in place of one that lost the stream.
+    pub fn await_whole(&self) {
+        self.inner.lost.store(true, Release);
     }
 }

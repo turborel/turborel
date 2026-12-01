@@ -53,8 +53,12 @@ impl Hnsw {
         let _appends = graph.hashes();
         let mut log = lock(&inner.log)?;
         // The deltas made are logged first, so the image holds each of
-        // them its sequence counts (RULES.md D1584).
-        self.logged(&mut log)?;
+        // them its sequence counts (RULES.md D1584). The queue is held
+        // until the image is written, so a list changed meanwhile has its
+        // delta waiting, its writer holding its lock, and the image holds
+        // at most that one change of it, which its delta passes over.
+        let mut pending = inner.pending.hold();
+        self.logged_held(&mut log, &mut pending)?;
         let seq = inner.seq.load(std::sync::atomic::Ordering::Acquire);
         let mut image_head = lock(&inner.image)?;
         let old = [

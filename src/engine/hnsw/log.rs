@@ -474,8 +474,8 @@ impl Hnsw {
         let codec_of = move |bytes: &[u8]| -> Result<Arc<dyn Codec>> {
             quantizer.as_ref().ok_or_else(|| corrupt("a codec is logged for an index with no quantizer"))?.read(bytes, dims)
         };
-        let applied = linked::apply_run(graph, run, &codec_of)?;
-        if applied != n {
+        let (applied, followed) = linked::apply_run(graph, run, &codec_of)?;
+        if applied != n || !followed {
             return Err(corrupt("a log record's count is not its deltas'"));
         }
         inner.seq.fetch_add(n, std::sync::atomic::Ordering::AcqRel);

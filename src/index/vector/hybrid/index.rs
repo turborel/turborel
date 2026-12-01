@@ -280,8 +280,11 @@ impl Index for HybridIndex {
     fn link_to(&self, sink: Option<Arc<dyn crate::engine::linked::LinkSink>>, whole: bool) -> Result<()> {
         self.vector.link_to(sink, whole)
     }
-    fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<()> {
+    fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
         self.vector.apply_linked(first, deltas)
+    }
+    fn await_whole(&self) {
+        self.vector.await_whole();
     }
     fn carried(&self) -> Option<Vec<u8>> {
         self.vector.carried()

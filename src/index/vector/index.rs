@@ -194,16 +194,22 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
         Ok(())
     }
     /// \[DESIGN\] (RULES.md D1584) Applies the changes of its structure
-    /// `deltas`, numbered from `first`, that another copy logged. By
-    /// default refused.
+    /// `deltas`, numbered from `first`, that another copy logged. It says
+    /// whether it lost the stream of them, as a change of a part it never
+    /// held, so it waits for a run of the whole structure. By default
+    /// refused.
     ///
     /// # Errors
     ///
     /// SQLCODE -916 if its structure is not logged, or `deltas` are
     /// malformed. Its storage's.
-    fn apply_linked(&self, _first: u64, _deltas: &[u8]) -> Result<()> {
+    fn apply_linked(&self, _first: u64, _deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
         Err(SqlError::new(Code::Corrupt, "[DESIGN] a change of structure is logged of an index that logs none"))
     }
+    /// \[DESIGN\] (RULES.md D1584) Makes it wait for a run of its whole
+    /// structure, as an index built again of its rows in place of one that
+    /// lost the stream. By default, nothing.
+    fn await_whole(&self) {}
     /// \[DESIGN\] (RULES.md D1580) As `Index::carried`. By default none.
     fn carried(&self) -> Option<Vec<u8>> {
         None
@@ -396,8 +402,11 @@ impl<E: Engine> Index for VectorIndex<E> {
     fn link_to(&self, sink: Option<Arc<dyn crate::engine::linked::LinkSink>>, whole: bool) -> Result<()> {
         self.engine().link_to(sink, whole)
     }
-    fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<()> {
+    fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
         self.engine().apply_linked(first, deltas)
+    }
+    fn await_whole(&self) {
+        self.engine().await_whole();
     }
     fn carried(&self) -> Option<Vec<u8>> {
         self.engine().carried()

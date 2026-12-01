@@ -9,6 +9,9 @@ use std::sync::Mutex;
 use super::*;
 use crate::engine::hnsw::graph::Graph;
 use crate::engine::hnsw::linked::{self, LinkSink};
+use crate::engine::linked::Applied;
+
+mod pruned;
 
 /// A sink that keeps each run it is handed.
 #[derive(Default)]
@@ -42,7 +45,7 @@ fn logged(dims: usize, quantizer: Option<Arc<dyn Quantizer>>, train: usize) -> (
 /// Applies each run `kept` holds to `copy`, in order.
 fn applied(copy: &Hnsw, kept: &Kept) {
     for (first, run) in kept.0.lock().unwrap().iter() {
-        copy.apply_linked(*first, run).unwrap();
+        assert_eq!(copy.apply_linked(*first, run).unwrap(), Applied::Taken);
     }
 }
 
@@ -206,7 +209,7 @@ fn malformed_deltas_are_refused() {
     let mut graph = Graph::new(2, (4, 8), None);
     let codec_of = |_: &[u8]| -> Result<Arc<dyn Codec>> { Err(SqlError::new(Code::Corrupt, "no codec")) };
     let corrupt = |g: &mut Graph, delta: &[u8]| linked::apply(g, delta, &codec_of).err().map(|e| e.code);
-    assert_eq!(corrupt(&mut graph, &[9]), Some(Code::Corrupt), "no known kind");
+    assert_eq!(corrupt(&mut graph, &[10]), Some(Code::Corrupt), "no known kind");
     assert_eq!(corrupt(&mut graph, &[]), Some(Code::Corrupt), "empty");
     assert_eq!(corrupt(&mut graph, &[1, 1, 0]), Some(Code::Corrupt), "cut short");
     let mut node = vec![1, 1, 7];

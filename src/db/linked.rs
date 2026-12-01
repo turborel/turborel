@@ -19,11 +19,12 @@
 use std::sync::Arc;
 
 use super::{Database, State};
-use crate::engine::linked::{Bytes, LinkSink};
+use crate::diagnostics::Event;
+use crate::engine::linked::{Applied, Bytes, LinkSink};
 use crate::error::Result;
 use crate::index::Index;
-use crate::log::Log;
 use crate::log::record::{Change, Record};
+use crate::log::{Log, Lsn};
 use crate::txn::{HELD_BYTES, NO_TRANSACTION, Transactions};
 
 /// Where an index's deltas go: its database's log.
@@ -94,7 +95,8 @@ impl State {
     ///
     /// The index's, and the log's.
     pub(super) fn link_index(&self, name: &str, index: &dyn Index, whole: bool) -> Result<()> {
-        let Some(log) = self.log.as_ref().filter(|_| index.logs_structure()) else { return Ok(()) };
+        // One that lost the stream is linked again by a run of its whole.
+        let Some(log) = self.log.as_ref().filter(|_| whole || index.logs_structure()) else { return Ok(()) };
         let sink = Sink { log: Arc::clone(log), tx: Arc::clone(&self.tx), index: name.to_owned() };
         index.link_to(Some(Arc::new(sink)), whole)
     }
@@ -126,13 +128,26 @@ impl State {
 
 impl Database {
     /// Has index `name` apply the deltas `deltas`, numbered from `first`,
-    /// as the log replays them.
+    /// as the log replays them at `at`. An index that loses the stream, as
+    /// a change of a part it never held, is told of as a warning and built
+    /// again of its rows. It then waits for a run of its whole structure,
+    /// so its fingerprint differs from its primary's until one comes, and
+    /// the replay goes on.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if there is no such index. The index's, applying them.
-    pub(super) fn apply_linked(&self, name: &str, first: u64, deltas: &[u8]) -> Result<()> {
-        self.snapshot()?.index_of(name)?.apply_linked(first, deltas)
+    /// SQLCODE -910 if there is no such index. The index's, applying them
+    /// or built again.
+    pub(super) fn apply_linked(&self, name: &str, (first, deltas): (u64, &[u8]), at: Lsn) -> Result<()> {
+        if self.snapshot()?.index_of(name)?.apply_linked(first, deltas)? == Applied::Taken {
+            return Ok(());
+        }
+        self.emit(&Event::IndexUnfollowed { index: name.to_owned(), at: at.0 });
+        self.change(|st| {
+            st.rebuild_indexes_where(|ix| ix.name == name)?;
+            st.index_of(name)?.await_whole();
+            Ok(())
+        })
     }
 
     /// \[DESIGN\] (RULES.md D1584) The number of the last change of index

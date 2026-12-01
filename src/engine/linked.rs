@@ -23,6 +23,17 @@ pub trait LinkSink: Send + Sync {
     fn take(&self, first: u64, deltas: &[u8]) -> Result<()>;
 }
 
+/// What a copy made of a run of another copy's deltas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Applied {
+    /// It applied the run, passed over it, or waits for a run of the whole
+    /// index.
+    Taken,
+    /// It lost the stream: the run changed a part of the index from what
+    /// the copy never held. It waits for a run of the whole index.
+    Lost,
+}
+
 /// An index's deltas made and not yet drained, their count and bytes.
 #[derive(Default)]
 pub struct Pending {
@@ -49,10 +60,8 @@ impl Pending {
 
     /// Puts back `n` deltas `run` taken and not logged, ahead of those
     /// pushed since, so they are logged next in their order.
-    pub fn put_back(&self, (n, mut run): (u64, Vec<u8>)) {
-        let mut queue = lock_builtin(&self.queue);
-        run.extend_from_slice(&queue.1);
-        *queue = (n.saturating_add(queue.0), run);
+    pub fn put_back(&self, taken: (u64, Vec<u8>)) {
+        Held(lock_builtin(&self.queue)).put_back(taken);
     }
 }
 
@@ -66,6 +75,18 @@ impl Held<'_> {
         queue.0 = queue.0.saturating_add(1);
         put_varint(&mut queue.1, u64::try_from(delta.len()).unwrap_or(u64::MAX));
         queue.1.extend_from_slice(delta);
+    }
+
+    /// The deltas pushed, taken, and their count.
+    pub fn take(&mut self) -> (u64, Vec<u8>) {
+        std::mem::take(&mut *self.0)
+    }
+
+    /// As `Pending::put_back`.
+    pub fn put_back(&mut self, (n, mut run): (u64, Vec<u8>)) {
+        let queue = &mut *self.0;
+        run.extend_from_slice(&queue.1);
+        *queue = (n.saturating_add(queue.0), run);
     }
 
     /// Drops the deltas pushed and not yet drained, as a run of the whole
