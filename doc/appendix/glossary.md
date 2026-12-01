@@ -80,6 +80,7 @@
 | storage limit *(extension)* | STORAGE.MAX_BYTES, the most bytes a database's files may hold on disk, past which a change is refused, SQLSTATE 53100. [A storage limit](../operator/03-databases.md#a-storage-limit). |
 | store *(extension)* | A backup target that keeps a database's files as objects that are never changed, with only a cache of them in memory, as STORAGE.STORE names it. [Stores and Copies](../operator/12-stores.md). |
 | temporary table | A table of which each session has rows of its own, gone as the session ends. It is global, created local or declared local. |
+| timeline *(extension)* | The history of one database's records in the archive of the log. Each restore through the archive begins one, numbered past every other and claimed as its history is written, so restores at once never share one. [Backups and Recovery](../operator/10-backups.md#recovery-to-a-point-in-time). |
 | transaction | Statements whose changes are made together, or not at all. A transaction is begun by the first statement that needs one, and ended by COMMIT or ROLLBACK. |
 | transition variable | A row trigger's name for its row, as it was, the old, or as it is to be, the new. [CREATE TRIGGER](../sql/statements/create-trigger.md). |
 | trigger | An action a schema runs each time a statement inserts into, deletes from or updates its table. [CREATE TRIGGER](../sql/statements/create-trigger.md). |
