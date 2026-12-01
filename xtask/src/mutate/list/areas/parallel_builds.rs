@@ -22,7 +22,7 @@ const BESIDE: &str = "parallel_builds::beside::writers_beside_a_build_in_paralle
 const RECOVERED: &str = "parallel_builds::recovered::recovery_rebuilds_each_index_in_parallel";
 
 /// Mechanisms of a parallel fill whose removal must fail its tests.
-pub const PARALLEL_BUILDS: [Mutation; 47] = [
+pub const PARALLEL_BUILDS: [Mutation; 48] = [
     Mutation {
         name: "parallel-builds-pending",
         package: Package::Core,
@@ -411,6 +411,16 @@ pub const PARALLEL_BUILDS: [Mutation; 47] = [
         replacement: "DocumentValue { count, ..found }",
         integration: &[],
         unit: &["index::fulltext::tests::filled::adds_beside_writers_add_to_a_document_there"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-stripe-piece",
+        package: Package::Core,
+        breaks: "a full-text fill sends postings of one lock stripe to many writing pieces, so its pieces wait on each other's term locks (D1568)",
+        file: "src/index/fulltext/beside.rs",
+        original: "        return term_stripe(term).checked_rem(writes.max(1)).unwrap_or_default();",
+        replacement: "        let _ = term;",
+        integration: &[],
+        unit: &["index::fulltext::beside::tests::a_runs_records_go_to_one_piece"],
     },
     Mutation {
         name: "parallel-builds-fulltext-numbers",

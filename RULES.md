@@ -32291,7 +32291,9 @@ never given again. Any other has its entry written, and makes the
 records of its hashed and number entries and of its terms, as the whole
 load makes them (D1521). Each counting piece keeps its records apart for
 each piece of the third pass, the one its term's hash chooses, so all of
-a term's records of the batch go to one piece.
+a term's records of the batch go to one piece. A posting goes by its
+term's lock stripe, so no two pieces put postings under one stripe, and
+a piece waits on that lock only for a writer.
 
 Each piece of the third pass takes its records of each counting piece
 in their order, so no one thread gathers them, sorts them in memory by

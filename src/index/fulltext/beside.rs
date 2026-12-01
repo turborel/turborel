@@ -17,7 +17,9 @@
 //! the records of its hashed and number entries and of each of its terms,
 //! as the whole load makes them (`load.rs`). Each counting piece keeps its
 //! records apart for each writing piece, the one its term's hash chooses,
-//! so all of a term's records of the batch go to one writing piece.
+//! so all of a term's records of the batch go to one writing piece. A
+//! posting goes by its term's lock stripe, so no two writing pieces wait
+//! on one stripe.
 //!
 //! A writing piece takes its records of each counting piece in their
 //! order, so no thread gathers them, and sorts them in memory by their
@@ -44,7 +46,6 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use super::FullTextIndex;
 use super::document::single;
 use super::keys::{
     COUNTS_KEY, Counts, DOCNO_BYTES, Doc, DocumentValue, HASHED, NUMBER, OVERFLOW, POSTING, STATISTIC, STEM, TermStatistics, corrupt,
@@ -53,6 +54,7 @@ use super::keys::{
 use super::load::{FOUR, doc_head, number_at_end, posting_of, term_at, term_records};
 use super::postings::Read;
 use super::write::Ready;
+use super::{FullTextIndex, term_stripe};
 use crate::engine::tree::Update;
 use crate::error::{Code, Result, SqlError};
 use crate::hash::xxhash::xxh3_64_with_seed;
@@ -162,11 +164,23 @@ fn run_end(records: &[Vec<u8>], at: usize) -> usize {
     end
 }
 
-/// The piece of `writes` that writes `record`, of its run's hash, so a
-/// run's records of a batch go to one piece.
+/// \[DESIGN\] (RULES.md D1568) The piece of `writes` that writes `record`,
+/// so a run's records of a batch go to one piece. A posting goes by its
+/// term's lock stripe, so no two pieces put postings under one stripe and
+/// a piece waits on that lock only for a writer. Any other goes by its
+/// run's hash.
 fn piece_of(record: &[u8], writes: usize) -> usize {
+    if let Some(term) = posting_term(record) {
+        return term_stripe(term).checked_rem(writes.max(1)).unwrap_or_default();
+    }
     let hash = xxh3_64_with_seed(group_of(record).unwrap_or(record), PIECE_SEED);
     usize::try_from(hash.checked_rem(u64::try_from(writes.max(1)).unwrap_or(1)).unwrap_or_default()).unwrap_or_default()
+}
+
+/// The term of `record` if it is a posting.
+fn posting_term(record: &[u8]) -> Option<&[u8]> {
+    let (&POSTING, rest) = record.split_first()? else { return None };
+    term_at(rest).ok().map(|(term, _)| term)
 }
 
 /// The error of a document gone since a fill looked for it.
