@@ -11,9 +11,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use super::undo::{UndoLog, UndoSpace};
-use super::{Beginning, Transactions, TxState, Txn};
+use super::{Beginning, Reading, Timestamp, Transactions, TxId, TxState, Txn};
 use crate::files::Registry;
 use crate::log::Log;
+use crate::sync::lock_builtin;
 
 /// What a transaction begins from. It holds the coordinator, the log its
 /// changes and its end are written to, if any, where its undo entries
@@ -66,10 +67,30 @@ impl Origin {
     /// run out in practice. Its snapshot is the durable timestamp then. Its changes
     /// and its end go to the log, if there is one (RULES.md D25). Its undo
     /// entries spill in the origin's space.
-    pub(crate) fn begin(self: &Arc<Self>, (lock_wait, reading, stop): Beginning) -> Txn {
+    pub(crate) fn begin(self: &Arc<Self>, beginning: Beginning) -> Txn {
+        let (id, snapshot) = self.shared.clock.begin();
+        self.made(id, snapshot, beginning)
+    }
+
+    /// \[DESIGN\] A transaction reading at `snapshot`, a snapshot taken on
+    /// another member of its group or earlier here, as `begin` begins one
+    /// at the durable timestamp (RULES.md D1505). It reads at that one
+    /// snapshot, whatever `reading` says of its statements, and changes
+    /// nothing, so a commit of a change it made is refused (SQLCODE -913).
+    /// It is none if a horizon given was past `snapshot`, as what it would
+    /// read there may be collected.
+    pub(crate) fn begin_at(self: &Arc<Self>, snapshot: Timestamp, (lock_wait, _, stop): Beginning) -> Option<Txn> {
+        let id = self.shared.clock.begin_at(snapshot)?;
+        let txn = self.made(id, snapshot, (lock_wait, Reading::Snapshot, stop));
+        lock_builtin(&txn.state).doomed = Some("it reads at a snapshot given it, so it changes nothing");
+        Some(txn)
+    }
+
+    /// Transaction `id`, at `snapshot`, made and registered.
+    fn made(self: &Arc<Self>, id: TxId, snapshot: Timestamp, (lock_wait, reading, stop): Beginning) -> Txn {
         let shared = &self.shared;
-        let (id, snapshot) = shared.clock.begin();
         shared.stops.insert(id, Arc::clone(&stop));
+        stop.reads_at(id, snapshot);
         shared.ends.begin(id);
         Txn {
             id,

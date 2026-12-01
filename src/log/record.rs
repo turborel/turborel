@@ -12,8 +12,9 @@
 //! update (2):  table | generation u32 | row id u64 | after-image row |
 //!              the before-image's columns changed (`record/images.rs`)
 //! delete (3):  table | generation u32 | row id u64 | before-image row
-//! commit (4):  commit timestamp u64 | wall time i128
-//! abort (5):   (nothing)
+//! commit (4):  commit timestamp u64 | wall time i128 | floor u64
+//! abort (5):   commit timestamp u64 it took and committed nothing at, 0
+//!              for none
 //! schema (6):  owner | the `<schema>` text | tables (count u32, each:
 //!              identifier, engine) | now | epochs | typed u8
 //! create index (7): name | table | columns (count u32, names) | method |
@@ -162,6 +163,10 @@ pub enum Change {
         /// \[EXTENSION\] When it committed by the database's clock, for
         /// recovery to a time (RULES.md D164).
         wall: i64,
+        /// The stable timestamp as its record was appended. Every commit
+        /// before it had ended, so its record is earlier in the log, or it
+        /// logged nothing (RULES.md D1500).
+        floor: Timestamp,
     },
     /// \[EXTENSION\] A restore point, recovery's target by name (RULES.md
     /// D164); replayed as nothing.
@@ -172,7 +177,11 @@ pub enum Change {
         wall: i64,
     },
     /// The transaction was rolled back.
-    Abort,
+    Abort {
+        /// The commit timestamp it took and committed nothing at, 0 for
+        /// none (RULES.md D1501).
+        at: Timestamp,
+    },
     /// A statement of the transaction failed and was undone
     /// [X3.135-1986 §7.3 GR3b i]. Its changes logged at and after `from`
     /// are canceled.
@@ -441,9 +450,10 @@ impl Record {
                 images::put_update(out, (table, *generation, *row), before, after);
             }
             Change::Delete { table, generation, row, before } => put_row_change(out, (table, *generation, *row), &[before]),
-            Change::Commit { at, wall } => marks::put_commit(out, *at, *wall),
+            Change::Commit { at, wall, floor } => marks::put_commit(out, *at, *wall, *floor),
             Change::RestorePoint { name, wall } => marks::put_point(out, name, *wall),
-            Change::Abort | Change::Checkpoint => {}
+            Change::Abort { at } => out.put_u64(*at),
+            Change::Checkpoint => {}
             Change::StatementUndone { from } => out.put_u64(from.0),
             Change::Stale { through, index, row, key } => {
                 out.put_u64(through.0);
@@ -506,7 +516,7 @@ impl Record {
             DELETE => Change::Delete { table: table(&mut r)?, generation: r.u32()?, row: r.u64()?, before: row(&mut r)? },
             COMMIT => marks::commit(&mut r)?,
             RESTORE_POINT => marks::point(&mut r)?,
-            ABORT => Change::Abort,
+            ABORT => Change::Abort { at: r.u64()? },
             CHECKPOINT => Change::Checkpoint,
             STATEMENT_UNDONE => Change::StatementUndone { from: Lsn(r.u64()?) },
             STALE => Change::Stale { through: Lsn(r.u64()?), index: r.str()?, row: r.u64()?, key: row(&mut r)? },

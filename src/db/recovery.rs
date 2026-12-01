@@ -46,6 +46,7 @@ mod analysis;
 mod changes;
 mod groups;
 mod mend;
+mod redo;
 mod report;
 mod stale;
 
@@ -68,7 +69,7 @@ use crate::log::{Log, Lsn};
 use crate::spill::Area;
 use crate::storage::RowId;
 use crate::txn::Timestamp;
-use crate::txn::{NO_TRANSACTION, Persistence, TxId};
+use crate::txn::{NO_TRANSACTION, TxId};
 use crate::value::types::TypeRegistry;
 
 /// Which of the log's definitions reading it replays. They are all, or those
@@ -210,7 +211,10 @@ impl Database {
             Definitions::From(at) => Some(at),
             Definitions::All | Definitions::Following(_) => None,
         };
-        let mut analysis = Analysis { captured, ..Analysis::default() };
+        // [DESIGN] RULES.md D1502. A following database keeps the versions
+        // replay replaces, stamped as the primary committed them.
+        let keeping = matches!(definitions, Definitions::Following(_));
+        let mut analysis = Analysis::captured_at(captured);
         let mut changes = Changes::new(self.snapshot()?.list_space());
         let mut replaying = Replaying { definitions, pending: HashMap::new(), lobs: HashMap::new() };
         for read in records {
@@ -224,7 +228,7 @@ impl Database {
         // [EXTENSION] The groups of loads still open as a table was stored are
         // kept or dropped first (RULES.md D533).
         self.settle_loads(&analysis)?;
-        let touched = self.undone_and_redone(&mut changes, &analysis, &mut report)?;
+        let touched = self.undone_and_redone(&mut changes, (&analysis, keeping), &mut report)?;
         // The large objects no row names now are freed. They are those of
         // transactions that did not commit, or of versions replaced
         // (RULES.md D79).
@@ -236,6 +240,9 @@ impl Database {
         report.not_committed = u64::try_from(analysis.transactions.len()).unwrap_or(u64::MAX).saturating_sub(committed);
         let st = self.snapshot()?;
         st.tx.advance_past(analysis.highest, analysis.wall);
+        if keeping {
+            st.tx.note_ended(analysis.ends());
+        }
         // [DESIGN] RULES.md D920. The maintenance pass collects the garbage
         // the replay left.
         st.note_replayed();
@@ -281,7 +288,7 @@ impl Database {
                 self.committed((lsn, tx), replaying, report)?;
                 None
             }
-            Change::Abort => {
+            Change::Abort { .. } => {
                 replaying.pending.remove(&tx);
                 replaying.lobs.remove(&tx);
                 None
@@ -379,7 +386,7 @@ impl Database {
                 | Change::Update { .. }
                 | Change::Delete { .. }
                 | Change::Commit { .. }
-                | Change::Abort
+                | Change::Abort { .. }
                 | Change::Checkpoint
                 | Change::RestorePoint { .. }
                 | Change::Stale { .. }
@@ -389,53 +396,6 @@ impl Database {
             }
             Ok(())
         })
-    }
-
-    /// Redoes `change`, which stands, and says whether it did. It redoes it
-    /// if its table's engine is recovered from the log and its pages lack
-    /// it or hold it unstamped. It redoes it too if the engine makes its own
-    /// writes durable but may not have been told it committed.
-    fn redo(&self, change: &RowChange, analysis: &Analysis) -> Result<bool> {
-        let st = self.snapshot()?;
-        if !current(&st, change) {
-            return Ok(false);
-        }
-        let storage = st.storage_of(&change.table)?;
-        let durable = storage.durable_through();
-        let committed_late = analysis.committed.get(&change.tx).is_some_and(|&at| at >= durable);
-        let lacks = match storage.capabilities().persistence {
-            Persistence::Logged => change.lsn >= durable || committed_late,
-            // Its commit may have been in doubt, never told the engine.
-            Persistence::Forced => true,
-            Persistence::External | Persistence::None => false,
-        };
-        if let Some((_, extent)) = change.group.as_ref().filter(|_| lacks) {
-            storage.loading().map_or(Ok(()), |l| l.redo_group(change.row, extent))?;
-        } else if lacks {
-            storage.apply(change.row, change.after.clone())?;
-        }
-        Ok(lacks)
-    }
-
-    /// Undoes `change`, which does not stand, if its table's engine may hold
-    /// it without its undo. Says whether it did.
-    fn undo(&self, change: &RowChange, analysis: &Analysis) -> Result<bool> {
-        let st = self.snapshot()?;
-        if !current(&st, change) {
-            return Ok(false);
-        }
-        let storage = st.storage_of(&change.table)?;
-        let undone_at = analysis.undone_at(change);
-        let holds = match storage.capabilities().persistence {
-            Persistence::Forced => undone_at.is_none(),
-            Persistence::Logged => undone_at.is_none_or(|at| at >= storage.durable_through()),
-            Persistence::External | Persistence::None => false,
-        };
-        // A load's group is redone only if it stands, so never undone.
-        if holds && change.group.is_none() {
-            storage.apply(change.row, change.before.clone())?;
-        }
-        Ok(holds)
     }
 }
 

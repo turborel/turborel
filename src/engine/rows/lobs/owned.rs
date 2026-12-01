@@ -25,7 +25,7 @@ use crate::engine::rows::version::Version;
 use crate::error::{Code, Result, SqlError};
 use crate::storage::{LobLog, Row, RowId};
 use crate::sync::lock;
-use crate::txn::{NO_TRANSACTION, TxId};
+use crate::txn::{NO_TRANSACTION, Timestamp, TxId};
 use crate::value::Value;
 use crate::value::lob::{CHUNK_OCTETS, Chunk, Lob, LobKind, count_chars};
 use crate::value::xml::XmlValue;
@@ -194,8 +194,13 @@ impl RowTable {
     /// checkpoint it began from. Each is looked for in the newest versions
     /// of the rows it touched, as no other's names one. A directory names
     /// its segments.
+    ///
+    /// \[DESIGN\] A following database's replay keeps the versions it
+    /// replaces (`rows/history.rs`), which may still name such an object.
+    /// So what its sweep finds is garbage of the latest commit it kept a
+    /// version at, freed once no snapshot reads before it (RULES.md D1502).
     pub(in crate::engine::rows) fn sweep_objects(&self) -> Result<()> {
-        let (candidates, touched) = self.lobs.take_candidates()?;
+        let (candidates, touched, kept) = self.lobs.take_candidates()?;
         if candidates.is_empty() {
             return Ok(());
         }
@@ -204,7 +209,11 @@ impl RowTable {
             self.named_by(id, &mut named)?;
         }
         let freed: Vec<u64> = candidates.into_iter().filter(|o| !named.contains(o)).collect();
-        self.free_objects(&freed);
+        if kept == 0 {
+            self.free_objects(&freed);
+        } else {
+            self.file_objects(kept, freed);
+        }
         Ok(())
     }
 
@@ -241,6 +250,9 @@ fn held(lob: &Lob, kind: LobKind) -> Result<Lob> {
 pub(in crate::engine::rows) struct Candidates {
     pub(super) objects: Vec<u64>,
     pub(super) rows: BTreeSet<RowId>,
+    /// The latest commit timestamp a following database's replay kept a
+    /// version at since the last sweep, 0 for none.
+    pub(super) kept: Timestamp,
 }
 
 impl super::LobSpace {
@@ -264,13 +276,27 @@ impl super::LobSpace {
         Ok(())
     }
 
-    /// The candidates and rows noted, then forgotten.
+    /// Notes row `id` as touched by a following database's replay, which
+    /// kept the version it replaced, its change committed at `at`.
     ///
     /// # Errors
     ///
     /// As `note_candidates`.
-    fn take_candidates(&self) -> Result<(Vec<u64>, BTreeSet<RowId>)> {
+    pub(in crate::engine::rows) fn note_kept(&self, id: RowId, at: Timestamp) -> Result<()> {
         let mut c = lock(&self.candidates)?;
-        Ok((std::mem::take(&mut c.objects), std::mem::take(&mut c.rows)))
+        c.rows.insert(id);
+        c.kept = c.kept.max(at);
+        Ok(())
+    }
+
+    /// The candidates and rows noted, and the latest timestamp kept at,
+    /// then forgotten.
+    ///
+    /// # Errors
+    ///
+    /// As `note_candidates`.
+    fn take_candidates(&self) -> Result<(Vec<u64>, BTreeSet<RowId>, Timestamp)> {
+        let mut c = lock(&self.candidates)?;
+        Ok((std::mem::take(&mut c.objects), std::mem::take(&mut c.rows), std::mem::take(&mut c.kept)))
     }
 }

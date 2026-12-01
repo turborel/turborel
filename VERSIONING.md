@@ -111,6 +111,7 @@ version, and comes with a major release (see
 | Encrypted page sealing | 1 | the sealed header | `aes/src/sealer.rs` |
 | Replication state in the journal | 1 | its first byte | `replication/src/vr/frame.rs`, `STATE_FORMAT` |
 | Replication connection | 1 | its hello, `TBREPL\0\x01` | `server/src/replication/net.rs` |
+| Connection of a query's parts between members, and its messages (RULES.md D1515) | 1 | its hello, `TBPART\0\x01` | `server/src/replication/parts.rs`, `HELLO`; `parts/wire.rs` |
 | Native protocol capabilities, and a message's tail of tagged fields | 1, the protocol's | Hello asks by name, Ready grants as bits | `protocol/src/capability.rs`, `protocol/src/tail.rs` |
 | Native compressed frame (`z`), a zlib stream | 1, the protocol's; RFC 1950 | the stream's header | `protocol/src/compress.rs`, `protocol/src/zlib.rs` |
 | Native export file | 1, the protocol's | none, its frames being the protocol's | `client/src/export.rs` |

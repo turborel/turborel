@@ -375,7 +375,11 @@ impl Txn {
         let refused =
             |why: String| SqlError::new(Code::CommitFailed, format!("[X3.135-1986 §8.2] {why}, so the transaction was rolled back"));
         self.origin.shared.taking_changes().map_err(|e| refused(e.described()))?;
-        let record = Record { tx: self.id, change: Change::Commit { at, wall } };
+        // [DESIGN] RULES.md D1500, D1501. Noted before its floor is read, so
+        // a commit with no record that misses this sees a floor past it.
+        let clock = &self.origin.shared.clock;
+        clock.appending(at);
+        let record = Record { tx: self.id, change: Change::Commit { at, wall, floor: clock.stable() } };
         // [DESIGN] RULES.md D470. Its held records and the commit record go in one write.
         let lsn =
             self.write_with(log, &record).map_err(|e| refused(format!("the commit record could not be written: {}", e.described())))?;
@@ -435,14 +439,42 @@ impl Txn {
     /// database's log is its replica's, which may serve again in a later
     /// view for the database opened again (RULES.md D57). The primary
     /// promoted there aborts each transaction its log leaves open.
+    ///
+    /// \[DESIGN\] It names the commit timestamp the transaction took, if a
+    /// participant refused its commit or its commit record could not be
+    /// written (RULES.md D1501). A transaction with no record in the log
+    /// writes one only if a following database may wait on that timestamp
+    /// (`Clock::uncovered`).
     pub(super) fn log_abort(&self) {
         self.drop_held();
+        let abandoned = lock_builtin(&self.state).abandoned;
+        let named = abandoned != 0 && self.origin.shared.clock.uncovered(abandoned);
+        if self.reached_log() || named {
+            self.append_abort(abandoned);
+        }
+    }
+
+    /// \[DESIGN\] Its commit at `at` has ended, committed with no commit
+    /// record, as it logged no change (RULES.md D1501). An abort record
+    /// names `at` if a following database may wait on it
+    /// (`Clock::uncovered`).
+    pub(super) fn cover_unrecorded(&self, at: Timestamp) {
+        let recorded = lock_builtin(&self.state).logged;
+        if !recorded && self.origin.log.is_some() && self.origin.shared.clock.uncovered(at) {
+            self.append_abort(at);
+        }
+    }
+
+    /// Appends its abort record, naming the commit timestamp `at` it took
+    /// and committed nothing the log holds at, 0 for none, unless the
+    /// database is held. A failed append stops the database's changes.
+    fn append_abort(&self, at: Timestamp) {
         let shared = &self.origin.shared;
         if shared.held().is_some() {
             return;
         }
-        let Some(log) = self.origin.log.as_ref().filter(|_| self.reached_log()) else { return };
-        if let Err(e) = log.append(&Record { tx: self.id, change: Change::Abort }.encode()) {
+        let Some(log) = self.origin.log.as_ref() else { return };
+        if let Err(e) = log.append(&Record { tx: self.id, change: Change::Abort { at } }.encode()) {
             let why = format!(
                 "[DESIGN] the abort record of a transaction rolled back could not be appended after its records: {}",
                 e.described()

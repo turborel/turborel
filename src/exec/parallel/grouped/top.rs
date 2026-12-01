@@ -188,7 +188,7 @@ impl Top {
         let (bound, mut keys) = (bound::shared(keys, most.rows, never_null), keys.to_vec());
         keys.push(SortKey::ascending(columns.len()));
         let counts = Counts { projected, grouped, ..Counts::default() };
-        let top = Top { columns, keys, most: most.rows, run: (db.clone(), tx), counts, filled: BATCH_ROWS, bound };
+        let top = Top { columns, keys, most: most.rows, run: (db.spread_as(p.spread), tx), counts, filled: BATCH_ROWS, bound };
         (!most.ties).then_some((top, grouping, p.degree))
     }
 

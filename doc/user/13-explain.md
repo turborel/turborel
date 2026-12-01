@@ -188,6 +188,12 @@ An estimate far from the actual rows is where a plan goes wrong. Each
 step's time is shown too, unless the database's clock stands still, as
 it does for these examples.
 
+A query on a member of a replica group may have parts of it read on the
+other members as well, when its session asks it
+([Spreading Queries](../operator/13-spreading.md)). EXPLAIN shows over
+how many members such a part may spread, and EXPLAIN ANALYZE how many of
+its morsels they gave. Its rows are the same wherever it is read.
+
 ## A data change
 
 EXPLAIN of an INSERT, UPDATE, DELETE or MERGE shows what the change

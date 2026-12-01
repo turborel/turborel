@@ -1,7 +1,5 @@
-//! \[DESIGN\] Settings (RULES.md D36), the registry of every setting and
-//! the values set, the database's and a session's own. Each setting is
-//! declared once, with its kind, its default, whether a session may set it
-//! for itself, and when a change takes effect.
+//! \[DESIGN\] Settings (RULES.md D36), the registry of every setting and the values set, the database's and a session's own. Each setting
+//! is declared once, with its kind, its default, whether a session may set it for itself, and when a change takes effect.
 //!
 //! The built-in settings are declared here, and a plug-in declares its own
 //! (`Configurable`). A database's value of a setting is a definition,
@@ -24,6 +22,7 @@ mod joins;
 mod kind;
 mod limits;
 mod plugins;
+mod spread;
 mod started;
 mod storage;
 mod vector;
@@ -70,6 +69,7 @@ pub use plugins::{
     HOST_ONLY, PLUGINS_CALL_TIMEOUT_MS, PLUGINS_CANCEL_GRACE_MS, PLUGINS_DIRECTORIES, PLUGINS_MAX_CALL_BYTES, PLUGINS_MAX_MESSAGE_BYTES,
     PLUGINS_MEMORY_BYTES, PLUGINS_PROCESSES, PLUGINS_REQUIRE_SIGNED, PLUGINS_TRUSTED_KEYS,
 };
+pub use spread::{EXECUTOR_SPREAD_MEMBERS, EXECUTOR_SPREAD_MORSEL_COST, EXECUTOR_SPREAD_WORKERS};
 pub use started::Started;
 pub use storage::{STORAGE_CACHE_BYTES, STORAGE_RETAIN_SECONDS, STORAGE_STORE};
 pub use vector::{

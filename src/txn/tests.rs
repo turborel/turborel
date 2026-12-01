@@ -182,14 +182,14 @@ fn the_log_appends_with_no_lock_held() {
     let watched: Arc<dyn Log> = log.clone();
     let tx = Arc::new(shared.begin(Some(&watched), (LockWait::NoWait, Reading::Serializable, Arc::default()), UndoSpace::default()));
     log.tx.set(Arc::downgrade(&tx)).unwrap();
-    tx.log_change(crate::log::record::Change::Abort).unwrap();
+    tx.log_change(crate::log::record::Change::Abort { at: 0 }).unwrap();
     assert!(lock_builtin(&log.locked).is_empty(), "held, not written");
     shared.write_held().unwrap();
     tx.statement_undone();
     shared.write_held().unwrap();
     assert_eq!(*lock_builtin(&log.locked), [false, false]);
     tx.begin_statement(|| false).unwrap();
-    tx.log_change(crate::log::record::Change::Abort).unwrap();
+    tx.log_change(crate::log::record::Change::Abort { at: 0 }).unwrap();
     tx.statement_undone();
     shared.write_held().unwrap();
     assert_eq!(lock_builtin(&log.locked).len(), 2, "held and undone: nothing written");
@@ -208,7 +208,7 @@ fn a_transactions_first_record_and_stop_last_until_it_ends() {
     let origin = Arc::new(Origin::new(&shared, Some(&log), UndoSpace::default()));
     let begin = || origin.begin((LockWait::NoWait, Reading::Serializable, Arc::default()));
     let (writer, reader) = (begin(), begin());
-    writer.log_change(crate::log::record::Change::Abort).unwrap();
+    writer.log_change(crate::log::record::Change::Abort { at: 0 }).unwrap();
     assert!(shared.oldest_logged().is_none(), "held, not written");
     shared.write_held().unwrap();
     assert!(shared.oldest_logged().is_some(), "the writer's first");
@@ -232,6 +232,34 @@ fn a_transactions_first_record_and_stop_last_until_it_ends() {
     assert!(more.iter().all(|tx| shared.stop_of(tx.id).is_some()), "the others still open");
 }
 
+/// Verifies: [DESIGN] RULES.md D1505. A transaction begun at a snapshot
+/// given reads at it, its stop found by its id until it ends, and changes
+/// nothing; it holds the horizon at its snapshot. Once a horizon past a
+/// snapshot was given, none begins there. MC/DC pair, a horizon given past
+/// the snapshot against none.
+#[test]
+fn a_transaction_begun_at_a_snapshot_given_reads_there_alone() {
+    let shared = Arc::new(Transactions::default());
+    let origin = Arc::new(Origin::new(&shared, None, UndoSpace::default()));
+    let beginning = || (LockWait::NoWait, Reading::Serializable, Arc::default());
+    for _ in 0_u8..3 {
+        let at = shared.clock.take_commit();
+        shared.clock.end_commit(at);
+        shared.clock.end_syncs(std::iter::once(at));
+    }
+    let given = origin.begin_at(2, beginning()).expect("no horizon was given");
+    assert_eq!(given.snapshot(), 2);
+    assert!(lock_builtin(&given.state).doomed.is_some(), "it changes nothing");
+    assert!(shared.stop_of(given.id).is_some());
+    assert_eq!(shared.clock.horizon(), 2, "held at its snapshot");
+    let id = given.id;
+    drop(given);
+    assert!(shared.stop_of(id).is_none(), "ended");
+    assert_eq!(shared.clock.horizon(), 3);
+    assert!(origin.begin_at(2, beginning()).is_none(), "a horizon of 3 was given");
+    assert!(origin.begin_at(3, beginning()).is_some());
+}
+
 /// The record of row `row` of a table deleted.
 fn deletion(row: u64) -> crate::log::record::Change {
     let table = QualifiedName { auth: "A".into(), ident: "T".into() };
@@ -244,7 +272,7 @@ fn logged(log: &dyn Log) -> Vec<(TxId, bool)> {
     let types = crate::value::types::TypeRegistry::default();
     let read = |bytes: Vec<u8>| crate::log::record::Record::decode(&bytes, &types).unwrap();
     let records = log.read_from(Lsn(0)).map(|at| read(at.unwrap().1));
-    records.map(|record| (record.tx, matches!(record.change, crate::log::record::Change::Abort))).collect()
+    records.map(|record| (record.tx, matches!(record.change, crate::log::record::Change::Abort { .. }))).collect()
 }
 
 /// Verifies: [X3.135-1986 §8.9]; [DESIGN] RULES.md D25, D470, D1250, a

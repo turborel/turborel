@@ -45,6 +45,7 @@
 //! | `TableFunction`, `Procedure` | the spatial routines, ST_TINTable | table functions and CALL (RULES.md D125) |
 //! | `Embedder`          | the feature-hashing models | CREATE EMBEDDING MODEL (RULES.md D101) |
 //! | `PackageCrypto`     | none in the core      | packages' digests and signatures (RULES.md D173) |
+//! | `Spreader`, `PartLink` | none, every part read on its own node | a query's parts on other members (`set_spreader`, RULES.md D1511) |
 //!
 //! Plus the settings (`settings.rs`, RULES.md D36), plug-ins' too, per database and session.
 //! \[DESIGN\] A `Database` is a cheap handle that sessions share, on any number of threads (RULES.md D27). Each statement runs
@@ -121,6 +122,7 @@ mod modules;
 mod nested;
 mod observed;
 pub(crate) mod partitions;
+mod parts;
 mod position;
 pub(crate) mod prepared;
 pub(crate) mod ptf;
@@ -414,7 +416,7 @@ impl Session {
     }
 
     fn new(db: Database, auth: &str) -> Session {
-        Session {
+        let session = Session {
             service: db.service(),
             db,
             auth: RefCell::new(auth.to_string()),
@@ -443,7 +445,11 @@ impl Session {
             running: RefCell::new(None),
             published: RefCell::new(None),
             limits: users::Kept::default(),
-        }
+        };
+        // [EXTENSION] Its parts run as it on other members (RULES.md D1516),
+        // told again wherever its authorization changes.
+        session.stop.ask_as(session.authorization());
+        session
     }
 
     /// Starts a call. It marks the session busy and takes the current

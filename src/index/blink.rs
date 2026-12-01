@@ -528,10 +528,15 @@ impl Index for BLinkIndex {
         encoded::searched(self, probe, order)
     }
 
-    /// Its range's parts, cut at its tree's keys, each read as `search`
-    /// reads, a leaf at a time.
-    fn ranges(self: Arc<Self>, probe: &Probe, most: usize) -> Option<Vec<Entries>> {
-        let parts = self.cut(self.range(probe)?, most).ok()?;
+    /// Its tree's inner keys within its range, up to about `most` parts.
+    fn cuts(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
+        self.cut_keys(&self.range(probe)?, most).ok()
+    }
+
+    /// Its range's parts, cut at `cuts`, each read as `search` reads, a
+    /// leaf at a time.
+    fn ranges_at(self: Arc<Self>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
+        let parts = range::cut_at(self.range(probe)?, cuts)?;
         let each = parts.into_iter().map(|part| -> Entries {
             let found = Self::entries_within(Held(Arc::clone(&self)), (probe, Some(part)), (true, Direction::Forward));
             Box::new(found.map(|found| found.and_then(|(key, row)| Ok((key.ok_or_else(corrupt)?, row)))))

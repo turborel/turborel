@@ -19,6 +19,7 @@
 //! itself (RULES.md R-ERR-4).
 
 mod morsels;
+mod parts;
 mod pipes;
 mod pool;
 mod scoped;
@@ -31,6 +32,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub(crate) use morsels::morsels;
+pub(crate) use parts::{beside, part_thread};
 pub(crate) use pipes::{pipe_reader, plugin_sender};
 pub(crate) use pool::{Pool, Task};
 pub(crate) use scoped::on_threads;
@@ -265,15 +267,23 @@ struct Record {
 }
 
 /// \[DESIGN\] A database's jobs. It holds those of its own, whether it is
-/// closing, and the executor's workers (`threads/pool.rs`, RULES.md D290).
+/// closing, the executor's workers (`threads/pool.rs`, RULES.md D290), and
+/// the members of its replica group its parallel parts may spread to
+/// (`parts.rs`, RULES.md D1515).
 #[derive(Default)]
 pub(crate) struct Jobs {
     listed: Mutex<Vec<Arc<Job>>>,
     closing: AtomicBool,
     workers: Arc<Pool>,
+    spreading: crate::parts::Spreading,
 }
 
 impl Jobs {
+    /// \[EXTENSION\] The spreader registered, if any (RULES.md D1515).
+    pub(crate) fn spreading(&self) -> &crate::parts::Spreading {
+        &self.spreading
+    }
+
     /// The executor's workers, shared by every statement run in parallel.
     pub(crate) fn workers(&self) -> &Arc<Pool> {
         &self.workers

@@ -116,7 +116,8 @@ pages and is logged as rows.
 txn 7  GROUP_LOADED  facts   rows first..last  extent        written at once
 txn 7  UPDATE        items   row 41            before, after held
 txn 7  INSERT        events  row 900           after         held
-txn 7  COMMIT        timestamp, wall time      written with the held two
+txn 7  COMMIT        timestamp, wall time,     written with the held two
+                     floor
 ```
 
 Here `items` is a row table, and `events` and `facts` are column
@@ -258,7 +259,9 @@ crash loses the collection, so the checkpoint logs each such entry after
 L, and recovery from that checkpoint takes it back.
 
 The image records the definitions, where each table and index is, L,
-and the first record of the oldest transaction open at L. The log is cut
+the first record of the oldest transaction open at L, the covered
+timestamp with the abort records' timestamps past it (D1503), and the
+highest commit timestamp a version it holds may carry (D1607). The log is cut
 back no further than that, than any table still needs, or than the
 archive has copied (D163). A checkpoint falls due after enough row
 changes or bytes written (D25, D1137), and runs as a job no transaction
@@ -304,8 +307,8 @@ more. Once the replay ends, one entry
 under each row's present key is made, a load's group at a time (D1235).
 The list is read a segment at a time, its rows sorted and each read once
 in row order, after the store of older versions has begun its life
-(D1546). Every version read is committed by then, so no read walks to
-an older one. Each entry is asked of the index by whether the row has it
+(D1546, D1607). Every version read is committed by then, so no read
+walks to an older one. Each entry is asked of the index by whether the row has it
 under the key, which a method that keeps its entries by key and row id
 answers by one look up, so mending costs as many look ups as recovery
 touched rows, however many rows share a key (D1497).
@@ -393,9 +396,12 @@ it never decodes (D57). A replicated log is another `Log`, whose sync
 returns once the group has committed the record, so the commit point
 stays the core's. A following database applies records by the same
 replay, and when promoted it aborts every transaction its log left open
-(D57). A member promoted begins no timeline, as its log goes on with its
-group's, and lists the archive again before it archives, so it goes on
-after the last segment any member archived (D1599). Chapter 12 covers
+(D57). A commit record carries the floor its reader on a replica moves
+its covered timestamp by, and an abort record the timestamp its
+transaction took, so every timestamp is named by a record (D1500,
+D1501). A member promoted begins no timeline, as its log goes on with
+its group's, and lists the archive again before it archives, so it goes
+on after the last segment any member archived (D1599). Chapter 12 covers
 the rest.
 
 ## 8.13 Copies as of a point

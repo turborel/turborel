@@ -263,13 +263,20 @@ impl Database {
     /// then redoes each that does, oldest first, as `analysis` says, each
     /// counted in `report`. As it redoes them it takes back the entries of
     /// every change's images, and keeps the rows each touched, which it
-    /// gives.
-    pub(super) fn undone_and_redone(&self, changes: &mut Changes, analysis: &Analysis, report: &mut RecoveryReport) -> Result<Touched> {
+    /// gives. If `keeping`, a table keeping history keeps the versions
+    /// replaced and the entries of their images, which collection takes
+    /// back once no snapshot reads them (RULES.md D1502).
+    pub(super) fn undone_and_redone(
+        &self,
+        changes: &mut Changes,
+        (analysis, keeping): (&Analysis, bool),
+        report: &mut RecoveryReport,
+    ) -> Result<Touched> {
         let st = self.snapshot()?;
         let (decoding, taking) = (AtomicU64::new(0), AtomicU64::new(0));
         let decode = |record: &[u8]| timed(&decoding, || decode_change(record, &st.types));
         changes.visit_newest(&decode, &mut |change| {
-            if !analysis.stands(change) && self.undo(change, analysis)? {
+            if !analysis.stands(change) && self.undo(change, analysis, keeping)? {
                 report.undone = report.undone.saturating_add(1);
             }
             Ok(())
@@ -278,10 +285,13 @@ impl Database {
         let mut taken = Batch::taking(workers_of(&st), st.load_area().bytes);
         changes.visit(&decode, &mut |change| {
             let held = analysis.may_hold(change.lsn);
-            timed(&taking, || st.take_back_images((change, held), &|ix| st.mended(ix), &mut taken))?;
+            let kept = keeping && st.storage_of(&change.table).is_ok_and(|s| s.history().is_some());
+            if !kept {
+                timed(&taking, || st.take_back_images((change, held), &|ix| st.mended(ix), &mut taken))?;
+            }
             let last = change.group.as_ref().map_or(change.row, |(last, _)| *last);
             touched.push(TouchedRows { table: change.table.clone(), first: change.row, last }, &mut encode_touched)?;
-            if analysis.stands(change) && self.redo(change, analysis)? {
+            if analysis.stands(change) && self.redo(change, analysis, keeping)? {
                 report.redone = report.redone.saturating_add(1);
             }
             Ok(())

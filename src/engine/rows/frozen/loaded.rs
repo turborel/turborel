@@ -32,7 +32,7 @@ use crate::hash::HashFunction;
 use crate::memory::Reservation;
 use crate::storage::RowId;
 use crate::sync::{lock_builtin, read};
-use crate::txn::TxId;
+use crate::txn::{Timestamp, TxId};
 
 /// \[DESIGN\] The most bytes of an extent, half the longest block of the
 /// log (`DEFAULT_MAX_BLOCK`). So its record, the extent and a head of a few
@@ -99,14 +99,17 @@ impl RowTable {
 
     /// Redoes a committed load's group, `extent` as its record holds it,
     /// of rows from `first`. It is appended to a segment of the table, and
-    /// put in its directory committed before every snapshot, unless a group
-    /// of its range is there. A table of no segments writes it to pages.
+    /// put in its directory stamped committed at `made`, 0 for before every
+    /// snapshot, unless a group of its range is there. A table of no
+    /// segments writes it to pages. A following database's replay stamps it
+    /// with the timestamp the primary committed it at (RULES.md D1502), and
+    /// it is unstamped once the horizon passes that (`settle_groups`).
     ///
     /// # Errors
     ///
     /// SQLCODE -916 if the extent is not whole, and as appending it and
     /// storing the directory.
-    pub(in crate::engine::rows) fn redo_extent(&self, first: RowId, extent: &[u8]) -> Result<()> {
+    pub(in crate::engine::rows) fn redo_extent(&self, first: RowId, extent: &[u8], made: Timestamp) -> Result<()> {
         let hashes = self.frozen.extents.placed().map_or_else(crate::hash::builtin, |(p, _)| p.hashes());
         let (head, hash) = head_any(&hashes, extent)?;
         if head.first != first || self.groups()?.holding(first).is_some() {
@@ -120,9 +123,10 @@ impl RowTable {
                 let base = placed?;
                 let summary = self.summary_at(&segment, (base, length), PageId(head.header))?;
                 let entry = self.entry_in(summary, Some((Arc::clone(&segment), base)));
+                entry.made.store(made, Ordering::Release);
                 self.publish_entry((None, Some((entry, Vec::new()))), Vec::new())?;
             }
-            None => self.redo_on_pages(extent, hash, PageId(head.header))?,
+            None => self.redo_on_pages(extent, (hash, PageId(head.header)), made)?,
         }
         self.next.fetch_max(head.last.saturating_add(1), Ordering::SeqCst);
         self.reserve_past(head.last)?;
@@ -134,13 +138,14 @@ impl RowTable {
     /// `header`, on pages of the pool. A table of no segments keeps its
     /// groups so, as a database in memory following one on disk does. The
     /// group is read from the extent held in memory a while, and written
-    /// again.
-    fn redo_on_pages(&self, extent: &[u8], hash: Arc<dyn HashFunction>, header: PageId) -> Result<()> {
+    /// again, stamped committed at `made`.
+    fn redo_on_pages(&self, extent: &[u8], (hash, header): (Arc<dyn HashFunction>, PageId), made: Timestamp) -> Result<()> {
         let (ids, rows) = self.held_rows(extent, hash, header)?;
         let columns = (*read(&self.frozen.columns)?).unwrap_or_default();
         let written = self.group_from(&self.group_pages()?, ids, Batch::Rows(&rows), &columns)?;
         let pages = written.pages()?;
         let entry = self.entry_of(written)?;
+        entry.made.store(made, Ordering::Release);
         self.publish_entry((None, Some((entry, pages))), Vec::new())
     }
 

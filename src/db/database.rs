@@ -1,6 +1,5 @@
-//! \[DESIGN\] The `Database` handle. It holds the current snapshot of the
-//! definitions and changes them (RULES.md D27), and it gives the extension
-//! points and settings reached through Rust.
+//! \[DESIGN\] The `Database` handle. It holds the current snapshot of the definitions and changes them (RULES.md D27), and it gives the
+//! extension points and settings reached through Rust.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError, RwLock, Weak};
@@ -48,10 +47,9 @@ use crate::value::Value;
 /// A shared handle to a database. Cloning it is cheap, and clones may be used
 /// from any thread (`Send + Sync`).
 ///
-/// A plug-in, or a closure given to `with_optimizer` or `with_cost_model`,
-/// must not call back into the database (RULES.md R-ERR-4). A call back
-/// into the running session, or a change of definitions, is refused with
-/// SQLCODE -910. One into another session may conflict with its locks (-911).
+/// A plug-in, or a closure given to `with_optimizer` or `with_cost_model`, must not call back into the database (RULES.md R-ERR-4). A call
+/// back into the running session, or a change of definitions, is refused with SQLCODE -910. One into another session may conflict with its
+/// locks (-911).
 ///
 /// The program's handles, and its sessions', are counted apart from those
 /// a job of its own holds while it works (`handles.rs`). As the program's

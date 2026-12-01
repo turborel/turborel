@@ -8,7 +8,14 @@
 //! position of the first record of the oldest transaction open then
 //! (`start`), from which recovery reads the log. It holds the highest
 //! transaction id or timestamp given, and the wall time of the last commit
-//! (RULES.md D164).
+//! (RULES.md D164). It holds the covered timestamp, below which every
+//! commit it holds is read, with the timestamps past it that the abort
+//! records it holds name (`txn/followed/covered.rs`, RULES.md D1503). A
+//! primary's is its stable timestamp, which every commit then had reached,
+//! and none past it. It holds the highest commit timestamp a version it
+//! holds may carry, which a following database's own transaction ids do
+//! not raise, so its store of older row versions begins its next life past
+//! it (RULES.md D1546, D1607).
 //!
 //! `clean` says the database was closed there, so nothing has changed
 //! since. If the log ends there, it is reopened with nothing replayed
@@ -17,7 +24,8 @@
 //!
 //! ```text
 //! image:  format u8 (IMAGE_FORMAT), clean u8 (0 or 1), through u64,
-//!         start u64, highest u64, wall i64, snapshot (`db/snapshot.rs`),
+//!         start u64, highest u64, wall i64, covered u64, stamped u64,
+//!         above u32, each u64, snapshot (`db/snapshot.rs`),
 //!         tables u32, each auth (str), ident (str), generation u32,
 //!           locator (bytes),
 //!         indexes u32, each name (str), its table's generation u32,
@@ -32,6 +40,7 @@ use crate::bytes::{Put, Reader, count_of, fits};
 use crate::catalog::QualifiedName;
 use crate::error::Result;
 use crate::log::Lsn;
+use crate::txn::Covered;
 use crate::value::types::TypeRegistry;
 
 /// The format of an image.
@@ -41,6 +50,11 @@ pub const IMAGE_FORMAT: u8 = 1;
 const THROUGH: std::ops::Range<usize> = 2..10;
 /// Where its `highest` lies, after `through` and `start`.
 const HIGHEST: std::ops::Range<usize> = 18..26;
+/// Where the covered timestamp is in an image's bytes, after the wall time.
+const COVERED: std::ops::Range<usize> = 34..42;
+/// Where the highest commit timestamp a version may carry is, after the
+/// covered timestamp.
+const STAMPED: std::ops::Range<usize> = 42..50;
 
 /// \[DESIGN\] A database as of a checkpoint.
 #[derive(Debug, Clone, Default)]
@@ -56,6 +70,11 @@ pub(super) struct Image {
     pub(super) highest: u64,
     /// The wall time of its last commit, in microseconds from 1970.
     pub(super) wall: i64,
+    /// Its covered timestamp, and the abort records past it.
+    pub(super) covered: Covered,
+    /// The highest commit timestamp a version it holds may carry (RULES.md
+    /// D1607).
+    pub(super) stamped: u64,
     /// Its definitions, as they were (`db/snapshot.rs`).
     pub(super) snapshot: Snapshot,
     /// Each table's locator.
@@ -80,6 +99,13 @@ impl Image {
         out.put_u64(self.start.0);
         out.put_u64(self.highest);
         out.put_u64(self.wall.cast_unsigned());
+        out.put_u64(self.covered.through());
+        out.put_u64(self.stamped);
+        let abandoned = self.covered.abandoned();
+        out.put_u32(count_of(abandoned.len()));
+        for at in abandoned {
+            out.put_u64(at);
+        }
         self.snapshot.put(&mut out);
         out.put_u32(count_of(self.tables.len()));
         let mut tables: Vec<_> = self.tables.iter().collect();
@@ -111,19 +137,30 @@ impl Image {
     fn sized(&self) -> Result<()> {
         fits(self.tables.len(), "an image's list of tables")?;
         fits(self.indexes.len(), "an image's list of indexes")?;
+        fits(self.covered.abandoned().len(), "an image's list of abort records")?;
         self.snapshot.sized()
     }
 
     /// Whether `last`, the image recorded last, is this one but for the
-    /// highest id given, no higher than its own (RULES.md D1164). Recording
-    /// it again would change nothing. An image of the same log position
-    /// follows no record logged, so nothing kept holds an id given since.
+    /// highest id given, the covered timestamp and the highest commit
+    /// timestamp a version may carry, each no higher than its own (RULES.md
+    /// D1164, D1503, D1607). Recording it again would change nothing. An
+    /// image of the same log position follows no record logged, so nothing
+    /// kept holds an id given since, nor a version of a commit since.
     pub(super) fn recorded_in(&self, last: &[u8]) -> bool {
-        let Some(highest) = last.get(HIGHEST).and_then(|b| <[u8; 8]>::try_from(b).ok()).map(u64::from_le_bytes) else { return false };
         let Ok(mut mine) = self.encode() else { return false };
-        let Some(at) = mine.get_mut(HIGHEST) else { return false };
-        at.copy_from_slice(&highest.to_le_bytes());
-        highest <= self.highest && mine == last
+        let as_last = |bytes: &mut Vec<u8>, at: std::ops::Range<usize>, own: u64| {
+            let word = last.get(at.clone()).and_then(|b| <[u8; 8]>::try_from(b).ok());
+            let Some(was) = word.map(u64::from_le_bytes) else { return false };
+            bytes.get_mut(at).is_some_and(|to| {
+                to.copy_from_slice(&was.to_le_bytes());
+                was <= own
+            })
+        };
+        let highest = as_last(&mut mine, HIGHEST, self.highest);
+        let covered = as_last(&mut mine, COVERED, self.covered.through());
+        let stamped = as_last(&mut mine, STAMPED, self.stamped);
+        highest && covered && stamped && mine == last
     }
 
     /// The log position `last`, the image recorded last, holds every change
@@ -149,13 +186,16 @@ impl Image {
             _ => return Err(r.corrupt("its clean flag is neither 0 nor 1")),
         };
         let (through, start, highest, wall) = (Lsn(r.u64()?), Lsn(r.u64()?), r.u64()?, r.u64()?.cast_signed());
+        let (covered, stamped) = (r.u64()?, r.u64()?);
+        let abandoned = (0..r.u32()?).map(|_| r.u64()).collect::<Result<Vec<_>>>()?;
+        let covered = Covered::of(covered, &abandoned);
         let snapshot = Snapshot::get(&mut r)?;
         let tables = (0..r.u32()?)
             .map(|_| Ok((QualifiedName { auth: r.str()?, ident: r.str()? }, r.u32()?, r.bytes()?.to_vec())))
             .collect::<Result<_>>()?;
         let indexes = (0..r.u32()?).map(|_| Ok((r.str()?, r.u32()?, r.bytes()?.to_vec()))).collect::<Result<_>>()?;
         r.finish()?;
-        Ok(Image { clean, through, start, highest, wall, snapshot, tables, indexes })
+        Ok(Image { clean, through, start, highest, wall, covered, stamped, snapshot, tables, indexes })
     }
 }
 
@@ -173,19 +213,23 @@ mod tests {
             start: Lsn(40),
             highest: 9,
             wall: -3,
+            covered: Covered::of(7, &[9, 11]),
+            stamped: 8,
             snapshot: Snapshot::default(),
             tables: vec![(QualifiedName { auth: "A".into(), ident: "T".into() }, 2, vec![1, 2, 3])],
             indexes: vec![("I".into(), 2, vec![4]), ("J".into(), 0, Vec::new())],
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D25, an image. Its flag, positions,
-    /// highest id, last commit's wall time, definitions and locators read
-    /// back as written.
+    /// Verifies: [DESIGN] RULES.md D25, D1503, D1607, an image. Its flag,
+    /// positions, highest id, last commit's wall time, covered timestamp
+    /// and the abort records past it, the highest commit timestamp a
+    /// version may carry, definitions and locators read back as written.
     #[test]
     fn an_image_reads_back_as_written() {
         let read = Image::decode(&image(true).encode().unwrap(), &TypeRegistry::default()).unwrap();
         assert_eq!((read.clean, read.through, read.start, read.highest, read.wall), (true, Lsn(77), Lsn(40), 9, -3));
+        assert_eq!((read.covered, read.stamped), (Covered::of(7, &[9, 11]), 8));
         assert_eq!(format!("{:?}", read.snapshot), format!("{:?}", image(true).snapshot));
         assert_eq!((read.tables, read.indexes), (image(true).tables, image(true).indexes));
     }
@@ -216,5 +260,22 @@ mod tests {
         for bad in [format, flag, [whole.clone(), vec![0]].concat(), whole[..whole.len() - 1].to_vec()] {
             assert_eq!(Image::decode(&bad, &TypeRegistry::default()).err().map(|e| e.code), Some(Code::Corrupt));
         }
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1164, D1503, D1607. An image is the
+    /// one recorded last if it differs only by a higher id given, a higher
+    /// covered timestamp or a higher commit timestamp a version may carry,
+    /// as a start that changes nothing moves them. One whose covered or
+    /// carried timestamp is lower, or whose abort records past it differ,
+    /// is not. MC/DC pairs, each timestamp higher against lower, and the
+    /// abort records the same against not.
+    #[test]
+    fn an_image_is_the_last_but_for_a_later_id_or_covered_timestamp() {
+        let last = image(true).encode().unwrap();
+        let later = Image { highest: 12, covered: Covered::of(8, &[9, 11]), stamped: 10, ..image(true) };
+        assert!(later.recorded_in(&last));
+        assert!(!Image { stamped: 7, ..image(true) }.recorded_in(&last), "a lower carried timestamp");
+        assert!(!Image { covered: Covered::of(6, &[9, 11]), ..image(true) }.recorded_in(&last), "lower");
+        assert!(!Image { covered: Covered::of(7, &[9]), ..image(true) }.recorded_in(&last), "other abort records");
     }
 }

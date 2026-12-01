@@ -1,0 +1,139 @@
+# Spreading Queries *(extension)*
+
+[Contents](README.md)
+
+## Parts on other members
+
+Every member of a replica group holds the whole database
+([Replication](09-replication.md)). A query reading many rows runs its
+parts on several threads, each reading its tables in morsels
+([Parallel queries](04-settings.md#parallel-queries)). On a member of a
+group, such a part may have some of its morsels read on the other
+members as well. Each member reads its own copy of the tables at the
+query's snapshot and sends back the rows its morsels give. The operator
+the part ends in, a grouping, a sort, window functions or a set
+operation, runs on the member the query runs on, over every morsel's
+rows. So the query's rows are those it gives read on one member alone.
+
+A session asks it by EXECUTOR.SPREAD_MEMBERS, the most other members a
+part spreads to. It is 0 by default, and every part then stays on its
+own member. EXECUTOR.SPREAD_WORKERS is the threads each member is asked
+to give a part, 0 for as many as the part has on its own member. A
+member gives no more than its own EXECUTOR.WORKERS
+([Appendix C](../appendix/c-settings.md)).
+
+A query on the primary and one on a backup spread alike. A change, and
+the rows it reads to change, stays on the primary.
+
+## Which parts spread
+
+The planner spreads a part only where its rows are worth sending. A
+morsel read on another member costs that member what it costs here, and
+costs this member the decoding of the rows it sends back. A part whose
+filters keep a fraction of what it reads spreads over at most as many
+members as that fraction leaves this member's threads time to decode,
+and never more than SPREAD_MEMBERS. Each morsel a member gives back
+also costs the round trips of its link, EXECUTOR.SPREAD_MORSEL_COST
+rows read, a part's opening twenty times that, so a part whose morsels
+read little, as a scan its zone maps cut short, keeps them here. The
+default fits hosts of one network. A slower network asks more, and zero
+counts none. A part that
+keeps every row it reads gains nothing and is not spread. Nor is a part
+whose threads here read less than a part costs to open on its members,
+nor a part of no more morsels than
+its own threads take, a part reading a temporary table, which no other
+member holds, nor a hash join built in passes. A part is spread over
+the members whose links are up as it runs, so a plan kept while a
+member is down spreads once the member is back.
+
+## What a member reads
+
+A part carries its query's snapshot. A member reads it only once it has
+applied the group's log through the last commit the snapshot sees. A
+backup behind waits, at most a heartbeat and a tick of
+REPLICATION.TICK_MS, and declines the part if it is still behind. A
+member also declines a part whose snapshot is older than what its
+collection of old versions has kept. A part declined is read on the
+query's own member, and the query never waits longer than that for it.
+
+## Security
+
+A part travels on a connection to the member's REPLICATION.LISTEN,
+made and secured as the replication links are, by mutual TLS, so only
+members whose certificates REPLICATION.CA verifies ask parts of each
+other or serve them.
+
+A member reads a part as the session that asked it, its authorization
+identifier and its current role, never as the member's own owner. It
+checks in its own catalog that they hold SELECT on every table the part
+reads, and declines the part otherwise. A session that reads a table
+through a view only, without SELECT on the table, so has its parts read
+on its own member.
+
+## A member lost
+
+A member stopped, cut off from the group or failing mid part loses
+nothing of a query. A morsel's rows are taken only once the member has
+sent them whole, and every morsel a member has not given back is read
+on the query's own member in its place. A member that sends nothing for
+a view timeout is given up as lost, as a backup gives up a primary. An
+error a morsel's rows raise is raised by the query as it would be read
+alone. So a query gives the same rows, or the same error, whatever the
+members do, and only takes longer.
+
+## Watching it
+
+EXPLAIN shows a part that may spread, and over how many members at most.
+EXPLAIN ANALYZE notes of the operator ending it `morsels on members`, the
+morsels the members gave, and `rerun here`, those placed on a member and
+read on the query's own instead
+([EXPLAIN](../sql/statements/explain.md)).
+
+A part spread over the two other members of a group of three, its
+morsels of 256 rows read on two threads, over a table ORDERS of 2,000
+rows, too few to spread unless the links are counted as costing
+nothing:
+
+```sql
+SET EXECUTOR.DEGREE = 2;
+SET EXECUTOR.MORSEL_ROWS = 256;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
+SET EXECUTOR.SPREAD_MEMBERS = 2;
+SET EXECUTOR.SPREAD_MORSEL_COST = 0;
+EXPLAIN SELECT REGION, SUM(AMOUNT) FROM ORDERS WHERE AMOUNT < 50 GROUP BY REGION;
+```
+
+```
+OK
+OK
+OK
+OK
+OK
+ PLAN
+--------------------------------------------------------------
+ -- bound:
+ Project ORDERS.REGION, SUM(ORDERS.AMOUNT)
+   Aggregate group by [ORDERS.REGION] computing [SUM(ORDERS.AMOUNT)]
+     Filter ORDERS.AMOUNT < 50
+       Scan OWNER.ORDERS
+ -- rules: none
+ -- optimized:
+ Project ORDERS.REGION, SUM(ORDERS.AMOUNT)
+   Aggregate group by [ORDERS.REGION] computing [SUM(ORDERS.AMOUNT)]
+     Filter ORDERS.AMOUNT < 50
+       Scan OWNER.ORDERS
+ -- physical:
+ Project ORDERS.REGION, SUM(ORDERS.AMOUNT)
+   Parallel  (degree=2, spread over up to 2 members)
+     Aggregate group by [ORDERS.REGION] computing [SUM(ORDERS.AMOUNT)]
+       Filter ORDERS.AMOUNT < 50  (est. rows=667)
+         SeqScan OWNER.ORDERS  (rows=2000, cost=1866.7)
+(17 rows)
+```
+
+## See also
+
+- [Replication](09-replication.md)
+- [Settings](04-settings.md)
+- [EXPLAIN](../sql/statements/explain.md)
+- [Appendix C: Settings](../appendix/c-settings.md)

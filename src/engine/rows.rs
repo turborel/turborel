@@ -44,6 +44,7 @@ mod files;
 mod framed;
 mod frozen;
 mod gathered;
+mod history;
 mod ids;
 mod in_place;
 mod lobs;
@@ -95,7 +96,7 @@ use crate::log::Lsn;
 use crate::stats::Statistics;
 use crate::storage::VettedBatches;
 use crate::storage::{
-    Batches, Condition, Conjunction, Garbage, Near, Newest, Region, Removed, Row, RowId, Rows, ScanOrder, Split, TableStorage,
+    Batches, Condition, Conjunction, Garbage, History, Near, Newest, Region, Removed, Row, RowId, Rows, ScanOrder, Split, TableStorage,
 };
 use crate::txn::{Concurrency, NO_TRANSACTION, Persistence, ReadMode, Timestamp, TxCapabilities, TxId, Undo};
 
@@ -234,22 +235,7 @@ impl TableStorage for RowTable {
     /// Puts row `id` back, or replaces it if it is there; ids given from
     /// now on are past it.
     fn restore(&self, tx: TxId, id: RowId, row: Row) -> Result<()> {
-        self.next.fetch_max(id.saturating_add(1), Ordering::SeqCst);
-        // A thread's block may hold the id, so blocks are taken past it from here on.
-        self.blocks.clear();
-        self.reserve_past(id)?;
-        let (mut framed, pages) = self.encode_framed(id, &row)?;
-        let restored = match self.insert_version(tx, id, &mut framed) {
-            Ok(true) => {
-                self.counted.live.fetch_add(1, Ordering::AcqRel);
-                Ok(())
-            }
-            Ok(false) => self.write_version(tx, id, Some(&mut framed), Past::Snapshot).map(|_| ()),
-            Err(e) => Err(e),
-        };
-        restored.inspect_err(|_| self.free(&pages))?;
-        self.zones.widen(id, Some(&row), Replaced::Unknown);
-        Ok(())
+        self.restore_version(tx, id, &row)
     }
 
     fn get(&self, tx: TxId, id: RowId) -> Result<Option<Row>> {
@@ -301,6 +287,11 @@ impl TableStorage for RowTable {
     fn split(self: Arc<Self>, tx: TxId, columns: &[usize], conditions: Option<&Conjunction>, rows: usize) -> Option<Arc<dyn Split>> {
         let split: Arc<dyn Split> = Arc::new(self.split_of(tx, columns, conditions.cloned(), rows).ok()?);
         Some(split)
+    }
+
+    /// Split at the row ids another member's split was cut at, its groups' rows clipped to them (`rows/split/at.rs`, RULES.md D1508).
+    fn split_at(self: Arc<Self>, tx: TxId, columns: &[usize], conditions: Option<&Conjunction>, cuts: &[RowId]) -> Option<Arc<dyn Split>> {
+        Some(Arc::new(self.split_at_of(tx, (columns, conditions.cloned()), cuts).ok()??))
     }
 
     /// Every table does. A table of the column store reads its frozen rows
@@ -406,6 +397,11 @@ impl TableStorage for RowTable {
         self.apply_newest(id, row.as_ref())?;
         self.zones.widen(id, row.as_ref(), Replaced::Unknown);
         Ok(())
+    }
+
+    /// Keeps the version a replay replaces (`rows/history.rs`).
+    fn history(&self) -> Option<&dyn History> {
+        Some(self)
     }
 
     fn analyze(&self) -> Result<()> {

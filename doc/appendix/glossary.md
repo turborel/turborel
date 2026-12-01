@@ -72,6 +72,7 @@
 | setting *(extension)* | A named value that changes how the database or a session works. [Settings](c-settings.md). |
 | signs in | Of a user, proves its name to a server and begins a session. |
 | specific name | The name that tells a routine apart from the others of its name in its schema. [Specific names and overloads](../sql/26-routines.md#specific-names-and-overloads). |
+| spread part *(extension)* | A query's parallel part some of whose morsels other members of its replica group read, each at the query's snapshot. [Spreading Queries](../operator/13-spreading.md), and [Replication](../internals/12-replication.md) of Volume VI for how. |
 | SQL variable | A variable a compound statement declares, of a data type, known within the statement alone. [BEGIN](../sql/statements/begin.md). |
 | SQL-data access | What a routine says its body does with tables, CONTAINS SQL, READS SQL DATA or MODIFIES SQL DATA, which its body is checked against. [SQL-data access](../sql/26-routines.md#sql-data-access). |
 | SQL-server module | An object of a schema that holds routines and temporary tables of their own, dropped whole. [CREATE MODULE](../sql/statements/create-module.md). |

@@ -3,7 +3,7 @@
 //! by the types of their parameters, and aggregate functions, the standard
 //! set functions among them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::builtin::{Procedure, TableFunction};
@@ -37,6 +37,9 @@ pub struct Registry {
     /// \[DESIGN\] The seed groupings hash their keys by, drawn at random as
     /// the database opens (RULES.md D357).
     seed: crate::exec::Seed,
+    /// \[DESIGN\] (RULES.md D1509) The names of the scalar functions
+    /// plug-ins registered, which no part sent to another member calls.
+    plugins: HashSet<String>,
 }
 
 /// A set function a `Registry` holds as the standard defines it, no
@@ -123,7 +126,7 @@ impl Registry {
             .map(|f| (f.name().to_owned(), f))
             .collect();
         let kernels: Arc<dyn crate::kernels::Kernels> = Arc::new(crate::kernels::Portable);
-        Registry { scalars, aggregates, standard, tables, procedures, kernels, seed: crate::exec::Seed::default() }
+        Registry { scalars, aggregates, standard, tables, procedures, kernels, seed: crate::exec::Seed::default(), plugins: HashSet::new() }
     }
 
     /// The kernels batches run on.
@@ -285,6 +288,25 @@ impl Registry {
     pub(crate) fn configurables(&self) -> impl Iterator<Item = &dyn crate::settings::Configurable> {
         let scalars = self.scalars.values().flatten().filter_map(|f| f.0.configurable());
         scalars.chain(self.aggregates.values().filter_map(|f| f.0.configurable()))
+    }
+
+    /// \[DESIGN\] (RULES.md D1509) As `add_scalar`, of a plug-in's
+    /// function, its name noted as a plug-in's.
+    ///
+    /// # Errors
+    ///
+    /// As `add_scalar`.
+    pub(crate) fn add_plugin_scalar(&mut self, f: Arc<dyn ScalarFunction>) -> Result<()> {
+        let name = f.name().to_owned();
+        self.add_scalar(f)?;
+        self.plugins.insert(name);
+        Ok(())
+    }
+
+    /// \[DESIGN\] (RULES.md D1509) Whether a plug-in registered a scalar
+    /// function named `name`.
+    pub(crate) fn is_plugin(&self, name: &str) -> bool {
+        self.plugins.contains(name)
     }
 
     /// The scalar function named `name` registered first, if one is.

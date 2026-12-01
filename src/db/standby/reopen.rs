@@ -43,7 +43,7 @@ use crate::error::Result;
 use crate::log::record::{Change, Record};
 use crate::log::{Log, Lsn, sealed};
 use crate::sync::{lock, lock_builtin};
-use crate::txn::{Following, Held, Transactions};
+use crate::txn::{Covered, Following, Held, Transactions};
 
 /// \[DESIGN\] How a database was first opened from its files. It holds its
 /// file manager, its directory, its options, and its state before, from
@@ -134,10 +134,13 @@ impl Database {
     /// `start`. If it is to follow, it follows from `start`, unless it holds
     /// a table keeping state outside its directory and log. Then it is
     /// deposed and refused (SQLCODE -900, SQLSTATE TBR02, RULES.md D57).
-    pub(in crate::db) fn follow_if(&self, mode: Mode, (through, start): (Lsn, Lsn)) -> Result<()> {
+    /// Its clock reads at `covered`, the checkpoint's covered timestamp
+    /// (RULES.md D1503).
+    pub(in crate::db) fn follow_if(&self, mode: Mode, (through, start): (Lsn, Lsn), covered: &Covered) -> Result<()> {
         if mode == Mode::Follow {
             let tx = Arc::clone(&self.snapshot()?.tx);
-            *lock_builtin(&tx.following) = Following { image: through, replayed: Lsn(start.0.saturating_sub(1)), replicated: true };
+            let replayed = Lsn(start.0.saturating_sub(1));
+            tx.follow_from(Following { image: through, replayed, replicated: true, covered: covered.clone() });
             tx.hold(Some(Held::Following));
             // A table no state transfer carries: it serves no change, and
             // follows nothing, until it is opened again.

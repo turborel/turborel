@@ -105,6 +105,7 @@ pub(super) fn part_layout(part: &Plan) -> Option<(Vec<usize>, usize)> {
 /// As the part's rows. SQLCODE -910 of a part that gives no batches.
 pub(super) fn part_batches(part: Parallel, (db, tx): (&Db, TxId), ordered: bool) -> Result<Batches> {
     let (columns, _) = part_layout(&part.input).ok_or_else(|| broken("a part run in parallel that gives no batches"))?;
+    let db = &db.spread_as(part.spread);
     // Its partitions' groups as batches, no row made between (RULES.md
     // D1220), or of a part that gives way, the rows of its plan run alone.
     match crate::exec::parallel::grouped_batches(&part.input, (db, tx, part.degree), &[], (&columns, ordered))? {
