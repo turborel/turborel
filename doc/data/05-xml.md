@@ -437,6 +437,36 @@ OK
 (12 rows)
 ```
 
+A query run on more threads than one reads an XML index in parts, as it
+reads a table's rows. They are ranges of rows. An index numbers each
+path as it first meets it, so another member of a replica group, whose
+copy met its paths in another order, numbers them otherwise, but a
+row's id is the same on every member. A part of XML_PROPERTY, keyed by
+row first, reads only its rows' entries. A part of another method reads
+the query's entries and keeps the rows of its range, so the rows
+fetched and checked, which cost the most, are shared among the parts. A
+query the index answers alone is read on one thread. EXPLAIN names the
+cut on the part's line:
+
+```sql
+SET EXECUTOR.DEGREE = 2;
+SET EXECUTOR.MORSEL_ROWS = 32;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
+EXPLAIN SELECT COUNT(*) FROM CATALOGS WHERE XMLEXISTS('//product[price > 390]' PASSING BY REF DOC) AND MOD(ID, 2) = 0;
+SET EXECUTOR.MORSEL_ROWS = 16384;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 65536;
+```
+
+```
+OK
+OK
+OK
+ PLAN
+(to be pasted)
+OK
+OK
+```
+
 The [reference](../sql/19-xml.md) gives each function's rules and
 errors, XQuery whole, and the keys of each XML index method.
 
