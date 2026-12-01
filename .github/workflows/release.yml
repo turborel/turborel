@@ -188,7 +188,9 @@ jobs:
             case "$out" in *" $VERSION"*) ;; *) echo "$program does not print $VERSION."; exit 1 ;; esac
           done
           if [ "$RUNNER_OS" != Windows ]; then
-            nm target/release/turboreld | grep -q '_tr_je_mallocx' || { echo "turboreld holds no jemalloc."; exit 1; }
+            # grep reads all that nm writes, as -q would stop early and
+            # break nm's pipe.
+            nm target/release/turboreld | grep '_tr_je_mallocx' > /dev/null || { echo "turboreld holds no jemalloc."; exit 1; }
             echo "turboreld allocates through jemalloc."
           fi
       - name: Pack the archive (Linux)
