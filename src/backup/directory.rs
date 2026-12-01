@@ -54,6 +54,11 @@ impl DirectoryTarget {
         })
     }
 
+    /// Where the directory of the parts `within` is.
+    fn path_within(&self, within: &str) -> PathBuf {
+        if within.is_empty() { self.root.clone() } else { self.path(within) }
+    }
+
     /// Where object `name` is.
     fn path(&self, name: &str) -> PathBuf {
         name.split(SEPARATOR).fold(self.root.clone(), |path, part| path.join(part))
@@ -157,9 +162,18 @@ impl BackupTarget for DirectoryTarget {
         Ok(out)
     }
 
+    /// Walks only the directory the prefix's parts before its last `/`
+    /// name, as every object of the prefix is under it. So a store of many
+    /// databases lists one's objects alone (RULES.md D1531).
     fn list(&self, prefix: &str) -> Result<Vec<String>> {
         let mut names = Vec::new();
-        Self::walk(&self.root, "", &mut names)?;
+        let within = prefix.rsplit_once(SEPARATOR).map_or("", |(dir, _)| dir);
+        let parts_ok = within.is_empty() || check_name(within).is_ok();
+        let dir = if parts_ok { self.path_within(within) } else { self.root.clone() };
+        if parts_ok && !within.is_empty() && !OsFileSystem.exists(&dir)? {
+            return Ok(names);
+        }
+        Self::walk(&dir, if parts_ok { within } else { "" }, &mut names)?;
         names.retain(|n| n.starts_with(prefix));
         names.sort();
         Ok(names)

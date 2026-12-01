@@ -7,10 +7,10 @@
 use std::sync::Arc;
 
 use turborel::db::{Database, Session};
-use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::disk::io::FileSystem;
 use turborel::error::Code;
 
-use crate::common::{Scratch, after_crash, code_of, opened, trimmed};
+use crate::common::{Scratch, after_crash, code_of, files, opened, trimmed};
 
 /// The columns of table `table`, by name.
 fn columns(s: &Session, table: &str) -> Vec<String> {
@@ -161,7 +161,7 @@ fn schema_dropped_11_2() {
 fn recovered() {
     for (case, checkpoint, closed) in [("closed", false, true), ("crashed", false, false), ("checkpointed", true, false)] {
         let scratch = Scratch::new(&format!("generated-named-{case}"));
-        let (fs, dir): (Arc<dyn FileSystem>, _) = (Arc::new(OsFileSystem), scratch.path("db"));
+        let (fs, dir): (Arc<dyn FileSystem>, _) = (files(), scratch.path("db"));
         let before = opened(&fs, &dir);
         granted(&before);
         if checkpoint {

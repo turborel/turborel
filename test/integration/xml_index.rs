@@ -14,7 +14,7 @@ use turborel::index::xml::{Axis, Comparison, Literal, MAX_KEYED_NODES, PathPatte
 use turborel::value::{CompOp, Value};
 use turborel::xml::QName;
 
-use crate::common::{Scratch, after_crash, os, rows, sorted};
+use crate::common::{Scratch, after_crash, files, rows, sorted};
 
 /// The methods, as CREATE INDEX names them.
 const METHODS: [&str; 4] = ["XML_PATH", "XML_VALUE", "XML_PROPERTY", "XML_PRIMARY"];
@@ -225,7 +225,7 @@ fn indexes_are_reopened_and_recovered() {
         db.open_files(fs, &dir, &OpenOptions::default()).unwrap();
         db
     };
-    let db = open(&os());
+    let db = open(&files());
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, X XML)").unwrap();
     let a = db.session("A");
     for (n, method) in METHODS.iter().enumerate() {
@@ -237,7 +237,7 @@ fn indexes_are_reopened_and_recovered() {
     drop(a);
     db.close().unwrap();
     drop(db);
-    let before = open(&os());
+    let before = open(&files());
     every_lookup_answers(&before, &["I0", "I1", "I2", "I3"]);
     let a = before.session("A");
     insert(&a, 3, r#"<order no="30"><item>tea</item></order>"#);

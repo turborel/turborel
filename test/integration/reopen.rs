@@ -3,8 +3,6 @@
 //! indexes and constraints; recovered from its log after stopping without
 //! closing; and the refusals of opening and closing.
 
-use std::fs::OpenOptions as FileOptions;
-use std::io::Write;
 use std::path::Path;
 
 use turborel::db::{Completion, Database, OpenOptions, Opened};
@@ -14,7 +12,8 @@ use turborel::log::{FileLog, FileLogOptions, Log};
 use turborel::params::Params;
 use turborel::txn::NO_TRANSACTION;
 
-use crate::common::{Scratch, exec, os, rows};
+use crate::common::{Scratch, after_crash, exec, listed, os, rows};
+use crate::database::{files_at, read_file, test_store, write_file};
 use crate::logs::{self, BuiltIn, answers, define_kept, fill_kept};
 
 /// The database in `dir`, its log the built-in (`logs::open_kept`).
@@ -59,17 +58,21 @@ fn a_torn_catalog_record_is_cut_off() {
     let expected = answers(&db);
     db.close().unwrap();
     drop(db);
-    FileOptions::new().append(true).open(dir.join("catalog.0")).unwrap().write_all(&[1, 2, 3, 4, 5, 6, 7, 8, 9]).unwrap();
+    let catalog = dir.join("catalog.0");
+    let mut torn = read_file(&dir, &catalog);
+    torn.extend_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    write_file(&dir, &catalog, &torn);
     let (db, opened) = open(&dir);
     assert_eq!(opened, Opened::Reopened, "the clean record stands");
     assert_eq!(answers(&db), expected);
     db.close().unwrap();
     drop(db);
     // A record appended to the log after the clean close, so not reopened.
-    let (log, _) = FileLog::open(os(), &dir.join("log"), &turborel::hash::builtin(), &[], FileLogOptions::default()).unwrap();
+    let (fs, held) = files_at(&dir);
+    let (log, _) = FileLog::open(fs, &dir.join("log"), &turborel::hash::builtin(), &[], FileLogOptions::default()).unwrap();
     let at = log.append(&Record { tx: NO_TRANSACTION, change: Change::Checkpoint }.encode()).unwrap();
     log.sync(at).unwrap();
-    drop(log);
+    drop((log, held));
     let (db, opened) = open(&dir);
     assert!(matches!(opened, Opened::Recovered(_)), "{opened:?}");
     assert_eq!(answers(&db), expected);
@@ -93,7 +96,9 @@ fn opening_and_closing_refuse_what_they_cannot_do() {
     let memory = Database::new();
     memory.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
     assert_eq!(memory.open_files(&os(), &scratch.path("third"), &OpenOptions::default()).err().map(|e| e.code), Some(Code::Api));
-    let reopened = Database::open(&scratch.path("db")).unwrap();
+    // `Database::open` opens the disk's files, so over the tests' store the
+    // database is opened as the others are.
+    let reopened = if test_store().is_some() { open(&scratch.path("db")).0 } else { Database::open(&scratch.path("db")).unwrap() };
     assert_eq!(rows(&reopened.session("APP"), "SELECT K FROM T"), Ok(vec!["1".into()]));
 }
 
@@ -199,6 +204,12 @@ fn dropped_indexes_stay_dropped() {
 /// does not keep. The crashed database's session, ended after the reopen,
 /// wrote its rollback over the log the reopened one wrote to, which the
 /// next open refuses as damage.
+///
+/// Regression test (R-TEST-7). Over the tests' store, the first
+/// process's table, dropped in its open transaction, was walked as it was
+/// let go. A row's newest version of the life before named the first
+/// position of the undo store, which this life's first version took
+/// again, so the walk never ended (RULES.md D1546).
 #[test]
 fn dropped_tables_stay_dropped() {
     let scratch = Scratch::new("reopen-drop-table");
@@ -430,11 +441,10 @@ fn a_database_is_open_in_one_place_at_a_time() {
 
 /// The bytes of each catalog file of the database in `dir`, by name.
 fn catalog_files(dir: &Path) -> Vec<(String, Vec<u8>)> {
-    let mut files: Vec<(String, Vec<u8>)> = std::fs::read_dir(dir)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
+    let mut files: Vec<(String, Vec<u8>)> = listed(dir, dir)
+        .into_iter()
         .filter(|path| path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("catalog.")))
-        .map(|path| (path.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read(&path).unwrap()))
+        .map(|path| (path.file_name().unwrap().to_string_lossy().into_owned(), read_file(dir, &path)))
         .collect();
     files.sort();
     files
@@ -461,13 +471,14 @@ fn a_start_that_changes_nothing_records_no_image() {
     drop(db);
     // The first start may keep what its maintenance found.
     let start = || {
-        let (db, opened) = open(&dir);
+        let fs = after_crash();
+        let (db, opened) = logs::open_kept_on(&BuiltIn(FileLogOptions::default()), &fs, &dir);
         assert_eq!(opened, Opened::Reopened);
-        assert!(dir.join("opened").exists(), "marked running");
+        assert!(fs.exists(&dir.join("opened")).unwrap(), "marked running");
         assert_eq!(answers(&db), expected);
         db.maintain().unwrap();
         db.close().unwrap();
-        assert!(!dir.join("opened").exists(), "closed clean");
+        assert!(!listed(&dir, &dir).contains(&dir.join("opened")), "closed clean");
     };
     start();
     let before = catalog_files(&dir);

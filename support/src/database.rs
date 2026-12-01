@@ -24,11 +24,13 @@
 )]
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
+use turborel::backup::{BackupTarget, DirectoryTarget, MemoryTarget};
 use turborel::catalog::TableDesc;
 use turborel::db::{Database, Session};
 use turborel::disk::io::{DiskFile, FileLock, FileSystem, OpenMode, OsFileSystem};
+use turborel::disk::store::{StoreFileSystem, StoreOptions};
 use turborel::error::{Code, Result, SqlError};
 use turborel::hash::HashFunction;
 use turborel::hash::crc::{CRC32_ISCSI, Crc};
@@ -205,9 +207,113 @@ fn takings_beside(lock: &Path) -> PathBuf {
 }
 
 /// `AfterCrash`, for a test that crashes a database and opens it again.
+///
+/// With `TURBOREL_TEST_STORE` set, its files are kept in a store instead
+/// (RULES.md D1544), its unsynced files in `AfterCrash`. The store is a
+/// directory target at the path the variable names, or one in memory if it
+/// names `memory`, shared by every test of the process. Each call is a
+/// process of its own, with a cache of its own, so a database opened again
+/// through a new one reads what the store holds alone. A lock is taken over
+/// from an earlier opener, which is then fenced (RULES.md D1534).
 pub fn after_crash() -> Arc<dyn FileSystem> {
-    Arc::new(AfterCrash)
+    match test_store() {
+        Some(store) => {
+            let options = StoreOptions { cache_bytes: STORE_CACHE, local: Arc::new(AfterCrash), budget: None };
+            Arc::new(StoreFileSystem::new(store, options).unwrap())
+        }
+        None => Arc::new(AfterCrash),
+    }
 }
+
+/// The file system a test first opens a database through when it opens
+/// the database again later through `after_crash`. With
+/// `TURBOREL_TEST_STORE` set it is a process of the tests' store, so the
+/// later process finds there what this one made. Else it is the operating
+/// system's.
+pub fn files() -> Arc<dyn FileSystem> {
+    match test_store() {
+        Some(_) => after_crash(),
+        None => os(),
+    }
+}
+
+/// The variable that runs the tests' files on a store (`after_crash`).
+pub const TEST_STORE: &str = "TURBOREL_TEST_STORE";
+
+/// The cache of each file system over the tests' store, the default of
+/// STORAGE.CACHE_BYTES.
+const STORE_CACHE: usize = 128 << 20;
+
+/// The store `TURBOREL_TEST_STORE` names, made once a process.
+pub fn test_store() -> Option<Arc<dyn BackupTarget>> {
+    static STORE: OnceLock<Option<Arc<dyn BackupTarget>>> = OnceLock::new();
+    STORE
+        .get_or_init(|| {
+            let named = std::env::var(TEST_STORE).ok().filter(|v| !v.is_empty())?;
+            let store: Arc<dyn BackupTarget> = if named == "memory" {
+                Arc::new(MemoryTarget::new("memory:tests"))
+            } else {
+                std::fs::create_dir_all(&named).unwrap();
+                Arc::new(DirectoryTarget::new(&format!("dir:{named}"), Path::new(&named)).unwrap())
+            };
+            Some(store)
+        })
+        .clone()
+}
+
+/// The bytes of file `file` of database directory `dir`, as a process
+/// opening the database after a crash reads them: from the tests' store
+/// when there is one, else from the disk.
+pub fn read_file(dir: &Path, file: &Path) -> Vec<u8> {
+    let Some(fs) = test_store().map(|_| after_crash()) else { return std::fs::read(file).unwrap() };
+    let _held = fs.lock(&dir.join(LOCK_FILE)).unwrap();
+    let opened = fs.open(file, OpenMode::ReadOnly).unwrap();
+    let mut bytes = vec![0; usize::try_from(opened.size().unwrap()).unwrap()];
+    if !bytes.is_empty() {
+        opened.read_exact_at(&mut bytes, 0).unwrap();
+    }
+    bytes
+}
+
+/// Makes file `file` of database directory `dir` hold `bytes`, durably,
+/// as damage done to it between two processes: in the tests' store when
+/// there is one, else on the disk.
+pub fn write_file(dir: &Path, file: &Path, bytes: &[u8]) {
+    let Some(fs) = test_store().map(|_| after_crash()) else { return std::fs::write(file, bytes).unwrap() };
+    let _held = fs.lock(&dir.join(LOCK_FILE)).unwrap();
+    let opened = fs.open(file, OpenMode::ReadWrite).unwrap();
+    opened.set_size(0).unwrap();
+    opened.write_all_at(bytes, 0).unwrap();
+    opened.sync(turborel::disk::io::Durability::Full).unwrap();
+}
+
+/// A file system that reaches the files of database directory `dir` as a
+/// process opening the database after a crash does, with its lock of
+/// `dir` held while it is kept: the tests' store's when there is one, else
+/// the disk's, which needs none.
+pub fn files_at(dir: &Path) -> (Arc<dyn FileSystem>, Option<FileLock>) {
+    match test_store() {
+        Some(_) => {
+            let fs = after_crash();
+            let held = fs.lock(&dir.join(LOCK_FILE)).unwrap();
+            (fs, Some(held))
+        }
+        None => (Arc::new(OsFileSystem), None),
+    }
+}
+
+/// The paths in directory `path` of database directory `dir`, sorted, as
+/// a process opening the database after a crash finds them: in the tests'
+/// store when there is one, else on the disk.
+pub fn listed(dir: &Path, path: &Path) -> Vec<PathBuf> {
+    let (fs, held) = files_at(dir);
+    let found = fs.read_dir(path).unwrap();
+    drop(held);
+    found
+}
+
+/// The lock file of a database's directory, as the database names it.
+const LOCK_FILE: &str = "lock";
 
 /// A table in memory that leaves undo and isolation to the coordinator
 /// (`TxCapabilities::default()`). It is the base of the test engines that

@@ -10,6 +10,14 @@
 //! bytes in it, as a log's records do over the zeros filled ahead of them.
 //! It also notes each sync's durability, for the tests of what is synced
 //! how.
+//!
+//! When TURBOREL_TEST_STORE says, the file system under the faults is a
+//! store's, a process of its own (RULES.md D1544), so the tests of failure
+//! paths reach their files through the store. A process that opens the
+//! store after loses what no sync made durable, so a file is not cut back.
+//! A test of a part alone, a log, a pager or a block file outside any
+//! database's directory, keeps its files on the disk whatever the variable
+//! says (`FaultyFs::local`), as a store keeps only databases' directories.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -126,13 +134,12 @@ pub struct Faults {
     unsynced: Mutex<HashMap<PathBuf, Overwritten>>,
     /// Each sync of a file done, in order, with its path and durability.
     syncs: Mutex<Vec<(PathBuf, Durability)>>,
+    /// Whether the files are a store's, which holds nothing no sync made
+    /// durable.
+    stored: bool,
 }
 
 impl Faults {
-    pub fn new() -> Arc<Faults> {
-        Arc::new(Faults::default())
-    }
-
     /// Adds `rule`.
     pub fn inject(&self, rule: Rule) {
         self.rules.lock().unwrap().push(rule);
@@ -158,6 +165,9 @@ impl Faults {
     /// did, as a failure of the system leaves a file appended to. What no sync
     /// covered is lost.
     pub fn cut_to_synced(&self, path: &Path) {
+        if self.stored {
+            return;
+        }
         let size = self.synced.lock().unwrap().get(path).copied().unwrap_or(0);
         let file = OsFileSystem.open(path, OpenMode::ReadWrite).unwrap();
         // Bytes written over since, put back as they were, the last first.
@@ -212,16 +222,33 @@ fn injected(op: Op, path: &Path) -> SqlError {
     SqlError::new(Code::Io, format!("injected: {op:?} of {} failed", path.display()))
 }
 
-/// The real file system, with `faults`.
+/// The real file system, or the store's when the tests run over one, with
+/// `faults`.
 pub struct FaultyFs {
     pub faults: Arc<Faults>,
+    inner: Arc<dyn FileSystem>,
 }
 
 impl FaultyFs {
     /// A faulty file system and its faults, to inject into.
     pub fn with_faults() -> (Arc<dyn FileSystem>, Arc<Faults>) {
-        let faults = Faults::new();
-        (Arc::new(FaultyFs { faults: Arc::clone(&faults) }), faults)
+        match crate::database::test_store() {
+            Some(_) => Self::over(crate::database::after_crash(), true),
+            None => Self::local(),
+        }
+    }
+
+    /// A faulty file system of the disk's files and its faults, whatever
+    /// TURBOREL_TEST_STORE says, for a test of a part alone, outside any
+    /// database's directory.
+    pub fn local() -> (Arc<dyn FileSystem>, Arc<Faults>) {
+        Self::over(Arc::new(OsFileSystem), false)
+    }
+
+    /// `inner` with faults, its files a store's if `stored`.
+    fn over(inner: Arc<dyn FileSystem>, stored: bool) -> (Arc<dyn FileSystem>, Arc<Faults>) {
+        let faults = Arc::new(Faults { stored, ..Faults::default() });
+        (Arc::new(FaultyFs { faults: Arc::clone(&faults), inner }), faults)
     }
 
     fn check(&self, op: Op, path: &Path) -> Result<()> {
@@ -235,34 +262,37 @@ impl FaultyFs {
 impl FileSystem for FaultyFs {
     fn open(&self, path: &Path, mode: OpenMode) -> Result<Box<dyn DiskFile>> {
         self.check(Op::Open, path)?;
-        Ok(Box::new(FaultyFile { inner: OsFileSystem.open(path, mode)?, path: path.to_path_buf(), faults: Arc::clone(&self.faults) }))
+        Ok(Box::new(FaultyFile { inner: self.inner.open(path, mode)?, path: path.to_path_buf(), faults: Arc::clone(&self.faults) }))
     }
     fn remove(&self, path: &Path) -> Result<()> {
         self.check(Op::Remove, path)?;
-        OsFileSystem.remove(path)
+        self.inner.remove(path)
     }
     fn exists(&self, path: &Path) -> Result<bool> {
-        OsFileSystem.exists(path)
+        self.inner.exists(path)
     }
     fn rename(&self, from: &Path, to: &Path) -> Result<()> {
-        OsFileSystem.rename(from, to)
+        self.inner.rename(from, to)
     }
     fn remove_tree(&self, path: &Path) -> Result<()> {
-        OsFileSystem.remove_tree(path)
+        self.inner.remove_tree(path)
     }
     fn lock(&self, path: &Path) -> Result<turborel::disk::io::FileLock> {
-        OsFileSystem.lock(path)
+        self.inner.lock(path)
     }
     fn create_dir_all(&self, path: &Path) -> Result<()> {
-        OsFileSystem.create_dir_all(path)
+        self.inner.create_dir_all(path)
     }
     fn read_dir(&self, path: &Path) -> Result<Vec<PathBuf>> {
         self.check(Op::ReadDir, path)?;
-        OsFileSystem.read_dir(path)
+        self.inner.read_dir(path)
     }
     fn sync_dir(&self, path: &Path) -> Result<()> {
         self.check(Op::SyncDir, path)?;
-        OsFileSystem.sync_dir(path)
+        self.inner.sync_dir(path)
+    }
+    fn versions(&self) -> Option<&dyn turborel::disk::store::Versions> {
+        self.inner.versions()
     }
 }
 
