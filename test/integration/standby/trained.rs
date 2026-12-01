@@ -121,7 +121,7 @@ fn replayed(follower: &Database, log: &MemoryLog, from: Lsn, keep: &dyn Fn(&[u8]
 
 /// The kind of the record `bytes` holds.
 fn kind(bytes: &[u8]) -> u8 {
-    Record::decode(bytes, &TypeRegistry::default()).unwrap().change.kind()
+    Record::decode(bytes, &TypeRegistry::builtin()).unwrap().change.kind()
 }
 
 /// The nearest rows of five queries through `db`, read on four threads.
