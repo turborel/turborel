@@ -26,7 +26,7 @@ const LOOKS: u32 = 3;
 /// links in the clear, written as `dir`'s configuration file.
 fn own_file(dir: &Path, ports: &[u16]) {
     std::fs::create_dir_all(dir).unwrap();
-    let members: Vec<String> = ports.iter().enumerate().map(|(n, p)| format!("{}=127.0.0.1:{p}", n + 1)).collect();
+    let members: Vec<String> = ports.iter().enumerate().map(|(n, p)| format!("{}=127.0.0.1:{p}", n.saturating_add(1))).collect();
     let text = format!("[REPLICATION]\nREPLICA = 1\nMEMBERS = '{}'\nTLS = 'OFF'\nTICK_MS = 50\n", members.join(","));
     std::fs::write(dir.join(OWN_CONFIG), text).unwrap();
 }
@@ -54,7 +54,7 @@ fn within<T: Send + 'static>(call: impl FnOnce() -> T + Send + 'static) -> Optio
 fn a_replica_served_begins_its_work_once_the_server_serves_it() {
     let scratch = Scratch::new("turboreld-served-settling");
     let dir = scratch.path("sales");
-    let held: Vec<TcpListener> = (0..3).map(|_| TcpListener::bind("127.0.0.1:0").unwrap()).collect();
+    let held: Vec<TcpListener> = (0_u8..3).map(|_| TcpListener::bind("127.0.0.1:0").unwrap()).collect();
     let ports: Vec<u16> = held.iter().map(|l| l.local_addr().unwrap().port()).collect();
     // Member 1 listens at its own; the others' are held, never answering.
     let others: Vec<TcpListener> = held.into_iter().skip(1).collect();
