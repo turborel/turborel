@@ -63,7 +63,7 @@ const POSITIONED: &str = "triggers_routed::a_positioned_change_of_a_view_runs_it
 const ACTION: &str = "triggers_routed::a_triggered_action_changes_a_trigger_view";
 
 /// The mutations of triggers, in the order they run.
-pub const TRIGGERS: [Mutation; 40] = [
+pub const TRIGGERS: [Mutation; 42] = [
     Mutation {
         name: "triggers-before-insert-skipped",
         package: Package::Core,
