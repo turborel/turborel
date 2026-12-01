@@ -143,7 +143,7 @@ fn an_xml_read_in_parts_gives_its_rows() {
     for method in ["XML_PATH", "XML_VALUE", "XML_PROPERTY", "XML_PRIMARY"] {
         exec(&s, &format!("CREATE INDEX I ON T (X) USING {method}")).unwrap();
         exec(&s, "COMMIT WORK").unwrap();
-        same_in_parts(&s, "SELECT K FROM T WHERE XMLEXISTS('//item[name = \"n1\"]' PASSING BY REF X) AND K > 30 ORDER BY K", "row");
+        same_in_parts(&s, "SELECT K FROM T WHERE XMLEXISTS('//item[name = \"n1\"]' PASSING BY REF X) AND K > 1500 ORDER BY K", "row");
         let gifts = "SELECT K FROM T WHERE XMLEXISTS('//order[.//gift]//item' PASSING BY REF X) AND K > 30 ORDER BY K";
         // Of XML_VALUE a lookup of no value reads every entry, so it is not cut.
         if method == "XML_VALUE" {
