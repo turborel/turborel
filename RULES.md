@@ -988,11 +988,11 @@ as the core of its verification approach (§8).
 | D1517 | EXECUTOR.SPREAD_MEMBERS, 0 by default, and EXECUTOR.SPREAD_WORKERS bound how far a part spreads |
 | D1518 | A part spreads over at most ⌊d·c/(w·r)⌋ members, its rows read here against those given back, and only past its own threads' morsels |
 | D1519 | A member declining, failing a morsel, partitioned away or stopped has its morsels read here, so the statement gives the same rows and no error |
-| D1572 | A hash index is cut by its keys' hashes with the bits reversed, then rows, a bucket at any level one run of them |
-| D1573 | An R-tree is cut in stripes by the x of each entry's centre, a part reading the subtrees that may hold its stripe |
 | D1550 | A Hello names the database its connection is of, as a tail field and a capability of version 1 |
 | D1551 | A server serves databases beside its default, each its own, sharing nothing with another |
 | D1552 | OPEN DATABASE and CLOSE DATABASE open and close a database the default's configuration lists, run by the default's owner |
+| D1572 | A hash index is cut by its keys' hashes with the bits reversed, then rows, a bucket at any level one run of them |
+| D1573 | An R-tree is cut in stripes by the x of each entry's centre, a part reading the subtrees that may hold its stripe |
 
 ### The project
 
@@ -32026,65 +32026,6 @@ queries, and queries of the shapes the costing spreads, alone, in parts
 and spread over members that are their database itself, failing as the
 simulator's do, and compare the outcomes.
 
-#### D1572. A hash index is cut by its keys' hashes with the bits reversed, then rows, a bucket at any level one run of them
-
-A hash index's entries are cut into parts read apart (D297) and spread
-over members (D1508), so its parts must be the same entries on every
-member. A bucket's number is not. A linear hash table of 2^L + s buckets
-holds a key of hash h in bucket h mod 2^L, or h mod 2^(L+1) once the
-bucket below s is split, so where an entry lies depends on how far the
-table has grown, and that is each member's own.
-
-The hash of a key is of its encoded bytes alone, by a vetted hash the
-same on every platform, and a row id is logged. So the entries are
-ordered by their hash with its bits reversed, then by row, and that order
-is the same on every member. The bucket h mod 2^d is the run of reversed
-hashes whose top d bits are those of h mod 2^d reversed. So every bucket,
-whatever the table's level and split pointer, is one run of the order,
-and a part from one reversed hash to another reads only the buckets of
-its run and keeps of them the entries within it.
-
-A cut is the reversed hash and the row, each eight bytes, big-endian. A
-probe of every entry, or of comparisons checked against every entry, is
-cut at the ends of runs of the asking node's buckets, each cut's row the
-greatest, so each part there reads whole buckets. A key's entries share
-its hash, so an equality is cut at its rows, sampled evenly from a count
-of them, and each part reads the key's chain and keeps its own rows. A
-key no entry has, or a comparison with NULL, is one empty part. A
-function's call is not a hash index's probe and is not cut. Cuts not of
-sixteen bytes, or not ascending, give the part back.
-
-#### D1573. An R-tree is cut in stripes by the x of each entry's centre, a part reading the subtrees that may hold its stripe
-
-An R-tree's shape is each member's own. Splits depend on the order of
-inserts, a packed tree is laid out otherwise, and freed nodes are
-reclaimed as each member's maintenance runs, so no subtree, page or
-node order names the same entries on two members. An entry's bounds are
-its key, which every member holds alike. So the entries are cut in
-stripes by the x of the centre of their bounds, half the lower x added
-to half the upper, which IEEE arithmetic gives alike everywhere. A
-stripe holds the entries whose centres lie above its lower x and at or
-below its upper.
-
-A branch's bounds hold every entry under it, and a centre rises with
-either x. So no entry under a branch whose upper x, as a centre, is at
-or below the stripe's lower x, or whose lower x is past its upper, is of
-the stripe, and a part does not read it. Each part reads its probe's
-window as the search does, of a numeric key's comparisons, an
-intersection, a relation or a distance, with the decided conjuncts its
-scan carries (D85) decided of each part's entries as of the whole.
-
-The cuts are of the centres of the highest level of the asking node's
-tree holding a few for each part asked within the probe's window,
-sorted and spread evenly, each once. A node split meanwhile makes the
-parts less even, never wrong. Bounds are finite, so no centre is NaN or
-infinite. An empty geometry has no envelope and is projected to the
-origin, so its centre is 0. A cut is the x in eight bytes ordered as
-its number is, the sign bit set of a positive and every bit flipped of
-a negative, a negative zero a zero. Bytes of NaN or of another length,
-or cuts not ascending, give the part back. A function's call of a
-numeric index is not cut, as its search refuses it.
-
 #### D1550. A Hello names the database its connection is of, as a tail field and a capability of version 1
 
 A server may serve several databases (D1551), so a client must say which
@@ -32240,6 +32181,65 @@ kept, so a server started again opens what SERVER.DATABASES lists.
 Their COMMAND_FUNCTION_CODE values are -41 and -42. `turborel admin
 databases`, `open-database` and
 `close-database` run them (D218).
+
+#### D1572. A hash index is cut by its keys' hashes with the bits reversed, then rows, a bucket at any level one run of them
+
+A hash index's entries are cut into parts read apart (D297) and spread
+over members (D1508), so its parts must be the same entries on every
+member. A bucket's number is not. A linear hash table of 2^L + s buckets
+holds a key of hash h in bucket h mod 2^L, or h mod 2^(L+1) once the
+bucket below s is split, so where an entry lies depends on how far the
+table has grown, and that is each member's own.
+
+The hash of a key is of its encoded bytes alone, by a vetted hash the
+same on every platform, and a row id is logged. So the entries are
+ordered by their hash with its bits reversed, then by row, and that order
+is the same on every member. The bucket h mod 2^d is the run of reversed
+hashes whose top d bits are those of h mod 2^d reversed. So every bucket,
+whatever the table's level and split pointer, is one run of the order,
+and a part from one reversed hash to another reads only the buckets of
+its run and keeps of them the entries within it.
+
+A cut is the reversed hash and the row, each eight bytes, big-endian. A
+probe of every entry, or of comparisons checked against every entry, is
+cut at the ends of runs of the asking node's buckets, each cut's row the
+greatest, so each part there reads whole buckets. A key's entries share
+its hash, so an equality is cut at its rows, sampled evenly from a count
+of them, and each part reads the key's chain and keeps its own rows. A
+key no entry has, or a comparison with NULL, is one empty part. A
+function's call is not a hash index's probe and is not cut. Cuts not of
+sixteen bytes, or not ascending, give the part back.
+
+#### D1573. An R-tree is cut in stripes by the x of each entry's centre, a part reading the subtrees that may hold its stripe
+
+An R-tree's shape is each member's own. Splits depend on the order of
+inserts, a packed tree is laid out otherwise, and freed nodes are
+reclaimed as each member's maintenance runs, so no subtree, page or
+node order names the same entries on two members. An entry's bounds are
+its key, which every member holds alike. So the entries are cut in
+stripes by the x of the centre of their bounds, half the lower x added
+to half the upper, which IEEE arithmetic gives alike everywhere. A
+stripe holds the entries whose centres lie above its lower x and at or
+below its upper.
+
+A branch's bounds hold every entry under it, and a centre rises with
+either x. So no entry under a branch whose upper x, as a centre, is at
+or below the stripe's lower x, or whose lower x is past its upper, is of
+the stripe, and a part does not read it. Each part reads its probe's
+window as the search does, of a numeric key's comparisons, an
+intersection, a relation or a distance, with the decided conjuncts its
+scan carries (D85) decided of each part's entries as of the whole.
+
+The cuts are of the centres of the highest level of the asking node's
+tree holding a few for each part asked within the probe's window,
+sorted and spread evenly, each once. A node split meanwhile makes the
+parts less even, never wrong. Bounds are finite, so no centre is NaN or
+infinite. An empty geometry has no envelope and is projected to the
+origin, so its centre is 0. A cut is the x in eight bytes ordered as
+its number is, the sign bit set of a positive and every bit flipped of
+a negative, a negative zero a zero. Bytes of NaN or of another length,
+or cuts not ascending, give the part back. A function's call of a
+numeric index is not cut, as its search refuses it.
 
 ## 2. Project layout
 
