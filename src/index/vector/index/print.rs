@@ -77,14 +77,14 @@ mod tests {
     #[test]
     fn a_fingerprint_is_kept_until_its_sequence_moves() {
         let kept = KeptPrint::default();
-        let (seq, made) = (Cell::new(3_u64), Cell::new(0_u32));
+        let (seq, calls) = (Cell::new(3_u64), Cell::new(0_u32));
         let make = || {
-            made.set(made.get() + 1);
-            Some(u64::from(made.get()) * 100)
+            calls.set(calls.get() + 1);
+            Some(u64::from(calls.get()) * 100)
         };
         assert_eq!(kept.of(&|| Some(seq.get()), &make), Some(100));
         assert_eq!(kept.of(&|| Some(seq.get()), &make), Some(100), "kept at the same sequence");
-        assert_eq!(made.get(), 1);
+        assert_eq!(calls.get(), 1);
         seq.set(4);
         assert_eq!(kept.of(&|| Some(seq.get()), &make), Some(200), "a write invalidates it");
         let moving = Cell::new(9_u64);

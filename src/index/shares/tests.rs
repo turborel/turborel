@@ -29,7 +29,7 @@ fn a_walk_is_cut_into_two_shares_at_least() {
     assert_eq!(share_cuts(0, STAMP), None);
     assert_eq!(share_cuts(1, STAMP), None);
     let cuts = share_cuts(2, STAMP).unwrap();
-    assert_eq!(cuts, vec![[(u64::MAX / 2).to_be_bytes(), 7_u64.to_be_bytes(), 0xABCD_u64.to_be_bytes()].concat()]);
+    assert_eq!(cuts, vec![[(u64::MAX >> 1_u32).to_be_bytes(), 7_u64.to_be_bytes(), 0xABCD_u64.to_be_bytes()].concat()]);
 }
 
 /// Verifies: [DESIGN] RULES.md D1584 (MC/DC). Cuts read as shares only if
