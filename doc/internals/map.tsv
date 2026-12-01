@@ -73,7 +73,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	rule	R-ERR-4	5a903bb24db0afcf	
 02-invariants	rule	R-SAFE-1	7b71b084a106f1d1	
 02-invariants	rule	R-SAFE-5	c2af0bb5cfa8396d	
-03-statements	chapter	-	5ddf24dfb45f74c8	
+03-statements	chapter	-	928fdbfaf0fcc8d1	
 03-statements	decision	D105	dcc30fe3cc9567f8	
 03-statements	decision	D106	26d84d43bc5ac879	D106 names the XML search's methods by their trait, XmlSearch, which the chapter does not name
 03-statements	decision	D1086	cec1ea4b7148384c	
@@ -168,7 +168,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/optimizer	40a0f20e7d849a41	
 03-statements	tree	src/params	9cf579aca9c052d5	
 03-statements	tree	src/parser	ff094d548acb5293	the parser adds the statements of copies, which the chapter does not describe, so it stays true
-03-statements	tree	src/physical	cfa1e90345837129	
+03-statements	tree	src/physical	8731fedcd5648dd2	
 03-statements	tree	src/stats	f80cd331506849b1	
 04-execution	chapter	-	4b7950679b084963	
 04-execution	decision	D104	cae35370174551e9	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -270,7 +270,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	cef4f5c21c88e741	the store and spreading settings are settings like any other, each defined in its feature module; how settings are kept is as the chapter says
 05-catalog	tree	src/system	94f367aeed4dfa7b	the settings and system views add those of the store and its copies, which the chapter does not list, so it stays true
-06-tables	chapter	-	055abf0f828c44ce	
+06-tables	chapter	-	1263545f7a7604cc	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	26d84d43bc5ac879	D106 names the XML search's methods by their trait, XmlSearch, which the chapter does not name
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -331,7 +331,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine/columns	e386e3f5d60b46f4	
 06-tables	tree	src/engine/rows	a17331f1017b7b98	a unit test of the zones a replay widens; the row store does as the chapter says
 06-tables	tree	src/engine/tree	9730e3b4f9ade72c	
-06-tables	tree	src/index	7a019dad9a1b969d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+06-tables	tree	src/index	25f8069062e78dd3	
 06-tables	tree	src/storage	967a1ff9f5bd2d5c	
 07-transactions	chapter	-	a3e432ae0feb7173	
 07-transactions	decision	D1236	7604e29620c090f5	
@@ -580,7 +580,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	64c92f29ab35d437	
+12-replication	chapter	-	bbad7b9a060251e8	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -604,7 +604,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1506	0728f0f1f792a6c5	
 12-replication	decision	D1507	89d173ae6f1fdc74	
 12-replication	decision	D1508	1daafe0a9cd80007	
-12-replication	decision	D1509	c43e963b6b5dac08	
+12-replication	decision	D1509	d65125743e4430eb	
 12-replication	decision	D1510	3d969c83860cc4b2	
 12-replication	decision	D1511	242105a21fa45628	
 12-replication	decision	D1512	f39f7046e703848a	
