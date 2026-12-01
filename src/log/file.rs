@@ -2,7 +2,9 @@
 //! segments, each a block file, the next begun as the current one reaches
 //! the segment size. A position holds the segment's number in its high bits
 //! and the record's block id in its low `OFFSET_BITS`. So positions sort in
-//! log order.
+//! log order. No segment is begun past `LAST_SEGMENT`, and the last one
+//! takes no record past its size, so positions never stop rising unseen
+//! (RULES.md D1628).
 //!
 //! Appends go to the current segment through the block manager, several
 //! threads at once. Beginning a segment waits for the appends still writing
@@ -59,21 +61,15 @@ use crate::sync::{Signal, lock_builtin};
 
 mod buffered;
 mod open;
+mod positions;
 mod reader;
 mod segments;
 
 pub use buffered::LOG_BUFFER;
+pub use positions::{LAST_SEGMENT, OFFSET_BITS};
+use positions::{OFFSET_MASK, lsn, segment_name, segment_number, spent, split};
 use reader::Reader;
 
-/// Bits of a position that hold the block id within its segment. Segments
-/// hold up to 2^40 bytes, and there may be 2^24 of them.
-pub const OFFSET_BITS: u32 = 40;
-/// The block id bits of a position.
-const OFFSET_MASK: u64 = (1 << OFFSET_BITS) - 1;
-/// The prefix and suffix of a segment file's name, around ten digits of the
-/// segment's number, so a sorted listing is in log order.
-const SEGMENT_PREFIX: &str = "segment-";
-const SEGMENT_SUFFIX: &str = ".log";
 /// \[DESIGN\] The default size at which a segment is ended.
 pub const DEFAULT_SEGMENT_SIZE: u64 = 64 * 1024 * 1024;
 /// \[DESIGN\] The bytes a segment keeps written with zeros past its
@@ -84,8 +80,12 @@ pub const DEFAULT_SEGMENT_SIZE: u64 = 64 * 1024 * 1024;
 pub const DEFAULT_FILL_AHEAD: u64 = 1024 * 1024;
 /// \[DESIGN\] The smallest segment size allowed, a few blocks at least.
 pub const MIN_SEGMENT_SIZE: u64 = 4096;
-/// \[DESIGN\] The largest segment size, which a position's block id bits hold.
-pub const MAX_SEGMENT_SIZE: u64 = OFFSET_MASK;
+/// \[DESIGN\] The largest segment size, 2 GiB, half of what a position's
+/// block id bits hold (RULES.md D1628). The other half takes the records
+/// appended past the size while the next segment is begun, at least 31 of
+/// the largest a block holds (`DEFAULT_MAX_BLOCK`), and a segment is never
+/// written past `OFFSET_MASK` (`BlockOptions::limit`).
+pub const MAX_SEGMENT_SIZE: u64 = 1 << (OFFSET_BITS - 1);
 /// \[DESIGN\] The durability a file log syncs with by default, and the
 /// default of LOG.DURABILITY. It syncs the data and what reading it back
 /// needs, enough for a record synced to be read after a crash.
@@ -233,27 +233,6 @@ fn durability_of(code: u8) -> Durability {
     }
 }
 
-/// The position of block `id` of segment `number`.
-fn lsn(number: u64, id: BlockId) -> Lsn {
-    Lsn((number << OFFSET_BITS) | (id.0 & OFFSET_MASK))
-}
-
-/// The segment number and block id of position `lsn`.
-fn split(lsn: Lsn) -> (u64, BlockId) {
-    (lsn.0 >> OFFSET_BITS, BlockId(lsn.0 & OFFSET_MASK))
-}
-
-/// The file name of segment `number`.
-fn segment_name(number: u64) -> String {
-    format!("{SEGMENT_PREFIX}{number:010}{SEGMENT_SUFFIX}")
-}
-
-/// The segment number a file name gives, if it is a segment's.
-fn segment_number(path: &Path) -> Option<u64> {
-    let name = path.file_name()?.to_str()?;
-    name.strip_prefix(SEGMENT_PREFIX)?.strip_suffix(SEGMENT_SUFFIX)?.parse().ok()
-}
-
 impl Segment {
     fn new(number: u64, blocks: BlockFile) -> Arc<Segment> {
         Arc::new(Segment {
@@ -319,7 +298,7 @@ impl FileLog {
     ///
     /// # Errors
     ///
-    /// As `create`'s.
+    /// As `create`'s. SQLCODE -915 if `first` is past `LAST_SEGMENT`.
     pub fn create_at(
         fs: Arc<dyn FileSystem>,
         dir: &Path,
@@ -327,6 +306,9 @@ impl FileLog {
         first: u64,
     ) -> Result<FileLog> {
         check_segment_size(options.segment_size)?;
+        if first > LAST_SEGMENT {
+            return Err(spent(dir));
+        }
         match options.durability {
             Durability::None => fs.create_dir_all(dir)?,
             Durability::Data | Durability::Full => fs.create_dir_durably(dir)?,
@@ -452,8 +434,15 @@ fn segment_file(
 
 /// The block files' options of a log of `options`. Zeros are filled ahead
 /// no further than a segment's size.
+/// No block of a segment starts or ends past what a position's block id
+/// bits hold (RULES.md D1628).
 fn segment_blocks(options: &FileLogOptions) -> BlockOptions {
-    BlockOptions { ahead: options.blocks.ahead.min(options.segment_size), ahead_once_synced: options.buffer > 0, ..options.blocks }
+    BlockOptions {
+        ahead: options.blocks.ahead.min(options.segment_size),
+        ahead_once_synced: options.buffer > 0,
+        limit: options.blocks.limit.min(OFFSET_MASK),
+        ..options.blocks
+    }
 }
 
 /// Checks that a segment size is in range, else SQLCODE -910.
