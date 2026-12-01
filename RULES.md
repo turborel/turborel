@@ -32036,6 +32036,7 @@ made again from its seed. The random queries run the generator's
 queries, and queries of the shapes the costing spreads, alone, in parts
 and spread over members that are their database itself, failing as the
 simulator's do, and compare the outcomes.
+
 #### D1520. An index is filled from parts of its table's versions, the morsels its engine splits them into, read by the database's workers
 
 An index was filled by one thread reading every version of its table
