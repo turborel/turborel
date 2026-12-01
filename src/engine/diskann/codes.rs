@@ -17,7 +17,7 @@ use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};
 use crate::memory::Reservation;
-use crate::sync::{read, write};
+use crate::sync::{lock_builtin, read, write};
 
 use super::chunks::{Chunks, NO_PAGE};
 use super::meta::Meta;
