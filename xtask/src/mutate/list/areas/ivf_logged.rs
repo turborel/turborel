@@ -17,7 +17,7 @@ const GIVEN: &str = "engine::ivf::tests::logged::a_state_is_given_to_log_only_un
 /// The test of a copy given the trained state.
 const SAME_LISTS: &str = "engine::ivf::tests::logged::a_copy_given_the_trained_state_holds_the_same_lists";
 /// The test of the cuts' bytes.
-const CUTS: &str = "engine::ivf::tests::parts::cuts_part_the_lists_probed_in_order";
+const CUTS: &str = "engine::ivf::tests::parts::cuts_not_of_the_copys_order_are_refused";
 
 /// Each mechanism taken away, which its test must then fail.
 pub const IVF_LOGGED: [Mutation; 15] = [
