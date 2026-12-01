@@ -10,7 +10,7 @@ use super::super::{Mutation, Package};
 
 /// Each mechanism of numbers by row and cuts by row taken away, which its
 /// test must then fail.
-pub const FULLTEXT_CUTS: [Mutation; 19] = [
+pub const FULLTEXT_CUTS: [Mutation; 20] = [
     Mutation {
         name: "fulltext-number-row",
         package: Package::Core,
@@ -203,5 +203,15 @@ pub const FULLTEXT_CUTS: [Mutation; 19] = [
         replacement: "sequence > MOST_SEQUENCE",
         integration: &[],
         unit: &["index::fulltext::numbers::tests::a_row_past_what_the_index_numbers_is_refused"],
+    },
+    Mutation {
+        name: "fulltext-rare-term-numbers",
+        package: Package::Core,
+        breaks: "a rare term's few blocks are kept though the number entries cut it into more parts, so its search reads on one thread (D1578)",
+        file: "src/index/fulltext/cut.rs",
+        original: "if every.len() > rows.len() {",
+        replacement: "if every.len() < rows.len() {",
+        integration: &[],
+        unit: &["index::fulltext::tests::cut::text_matches_is_cut_by_its_rarest_term"],
     },
 ];

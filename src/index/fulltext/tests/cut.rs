@@ -167,20 +167,31 @@ fn cuts_not_ascending_are_refused() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1578. The cuts of TEXT_MATCHES are those
-/// of its term of fewest documents, so a rare word's search is cut into
-/// parts of its documents, each holding about as many.
+/// of its term of fewest documents, so its parts each read about as many
+/// of its postings, or the number entries' where the term's few blocks
+/// would cut it into fewer parts, as a rare word's one block would.
 ///
 /// MC/DC of `cut_range`'s choice of the term, whether one has fewer
 /// documents than the fewest yet: "rare common" and "common rare" choose
-/// alike, the first condition met once and passed over once.
+/// alike, the first condition met once and passed over once. MC/DC of
+/// `cut_rows`' turn to the number entries, whether they cut more: the rare
+/// word's one block against them, and the common word's blocks, cut as
+/// often as they are, kept.
 #[test]
 fn text_matches_is_cut_by_its_rarest_term() {
     let index = inserted(documents());
-    let rare = index.cut_rows(&matching("rare"), 64).unwrap();
-    assert_eq!(index.cut_rows(&matching("rare common"), 64).unwrap(), rare);
-    assert_eq!(index.cut_rows(&matching("common rare"), 64).unwrap(), rare);
-    let common = index.cut_rows(&matching("common"), 64).unwrap();
-    assert!(common.len() > rare.len(), "{} cuts of the common word, {} of the rare", common.len(), rare.len());
+    let rare = index.cut_range(&matching("rare")).unwrap();
+    assert_eq!(index.cut_range(&matching("rare common")).unwrap(), rare);
+    assert_eq!(index.cut_range(&matching("common rare")).unwrap(), rare);
+    assert_eq!(rare.0.first(), Some(&POSTING), "the rare word's blocks");
+    let numbers = index.cut_range(&containing(r#""rare""#)).unwrap();
+    assert!(index.rows_cut(&rare, 64).unwrap().len() < index.rows_cut(&numbers, 64).unwrap().len());
+    assert_eq!(index.cut_rows(&matching("rare common"), 64), index.cut_rows(&containing(r#""rare""#), 64), "the number entries'");
+    let common = index.cut_range(&matching("common")).unwrap();
+    let (blocks, every) = (index.rows_cut(&common, 2).unwrap(), index.rows_cut(&numbers, 2).unwrap());
+    assert_eq!(blocks.len(), every.len(), "each cut as often as asked");
+    let rows: Vec<Vec<u8>> = blocks.iter().map(|row| row.to_be_bytes().to_vec()).collect();
+    assert_eq!(index.cut_rows(&matching("common"), 2).unwrap(), rows, "the common word's blocks kept");
 }
 
 /// The nearest query of Rank of the column by `pattern`, best first, of

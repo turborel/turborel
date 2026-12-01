@@ -33296,12 +33296,13 @@ the whole index is one part of every row (`fulltext/cut.rs`).
 The cuts are where the tree's inner nodes cut the entries the search
 reads most of. For every document they are the document entries'. For
 TEXT_MATCHES they are the blocks of its term of fewest documents, as
-every match is one of its postings, and a rare term whose blocks share a
-leaf is one part. For CONTAINS and for words all stop words they are the
+every match is one of its postings. A rare term's blocks may share a
+leaf and cut it into fewer parts than the number entries do, and then it
+is cut at those. For CONTAINS and for words all stop words they are the
 number entries', one for each document. The document entries are keyed
-by row, and the others by number, where a cut names the row of the number
-it falls in, its bytes shifted right 16 bits. EXPLAIN names the cut as by
-rows (`CUT_ORDERS`).
+by row, and the others by number, where a cut names the row of the
+number it falls in, its bytes shifted right 16 bits. EXPLAIN names the
+cut as by rows (`CUT_ORDERS`).
 
 Rank's nearest read is cut by row too (D1579). Each part ranks its rows
 best first by MaxScore within its span, of the statistics the statement

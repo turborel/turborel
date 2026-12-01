@@ -18,16 +18,18 @@
 //! The cuts are chosen where the tree's inner nodes cut the entries the
 //! search reads most of, so the parts read about as much each. For every
 //! document they are the document entries', keyed by row. The others are
-//! keyed by number, and a cut there is the row of the number it falls in. For TEXT_MATCHES they are the
-//! blocks of its term of fewest documents, whose postings every match is
-//! one of. For CONTAINS, and words all stop words, they are the number
-//! entries', one for each document. Only where a part ends depends on the
-//! copy cut first, never what a part holds.
+//! keyed by number, and a cut there is the row of the number it falls in.
+//! For TEXT_MATCHES they are the blocks of its term of fewest documents,
+//! whose postings every match is one of, or the number entries' where a
+//! rare term's few blocks would cut it into fewer parts. For CONTAINS,
+//! and words all stop words, they are the number entries', one for each
+//! document. Only where a part ends depends on the copy cut first, never
+//! what a part holds.
 
 use std::ops::Bound;
 
 use super::FullTextIndex;
-use super::keys::{DOCUMENT, DocNo, NUMBER, TermStatistics, block_range, statistic_key, tag_range};
+use super::keys::{DOCUMENT, DocNo, NUMBER, POSTING, TermStatistics, block_range, statistic_key, tag_range};
 use super::numbers::{MOST_ROW, SEQUENCE_BITS, first_of, last_of};
 use crate::fulltext::pattern::CONTAINS;
 use crate::index::Probe;
@@ -80,11 +82,26 @@ impl FullTextIndex {
     /// parts reading about as much each. None for a probe it does not
     /// answer.
     pub(super) fn cut_rows(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
-        let (prefix, upper, shift) = self.cut_range(probe)?;
-        let keys = self.tree.cuts(Bound::Included(&prefix), Bound::Excluded(&upper), most).ok()?;
-        let mut rows: Vec<RowId> = keys.iter().filter_map(|key| row_at(key, &prefix, shift)).collect();
-        rows.dedup();
+        let range = self.cut_range(probe)?;
+        let mut rows = self.rows_cut(&range, most)?;
+        // A rare term's blocks may share a leaf, and cut it into fewer
+        // parts than the number entries, one for each document, cut it.
+        if range.0.first() == Some(&POSTING) {
+            let every = self.rows_cut(&(vec![NUMBER], tag_range(NUMBER).1, SEQUENCE_BITS), most)?;
+            if every.len() > rows.len() {
+                rows = every;
+            }
+        }
         Some(rows.into_iter().map(|row| row.to_be_bytes().to_vec()).collect())
+    }
+
+    /// The rows the tree's inner nodes cut the entries of `range` at, as
+    /// `cut_range` gives it, up to about `most`.
+    pub(super) fn rows_cut(&self, (prefix, upper, shift): &(Vec<u8>, Vec<u8>, u32), most: usize) -> Option<Vec<RowId>> {
+        let keys = self.tree.cuts(Bound::Included(prefix), Bound::Excluded(upper), most).ok()?;
+        let mut rows: Vec<RowId> = keys.iter().filter_map(|key| row_at(key, prefix, *shift)).collect();
+        rows.dedup();
+        Some(rows)
     }
 
     /// The entries `cut_rows` cuts `probe` by, as the prefix of their keys

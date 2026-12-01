@@ -262,6 +262,37 @@ SET EXECUTOR.PARALLEL_MIN_ROWS TO DEFAULT;
 
 ```
 OK
+OK
+OK
+OK
+OK
+
+----------------------
+                  159
+(1 row)
+ PLAN
+--------------------------------------------------------------
+ -- bound:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     Filter CONTAINS(TICKETS.BODY, ASSIGN('"jams" & "printer"'), 'TICKETS_BODY') = 1 AND TICKETS.ID <> 100
+       Scan ANN.TICKETS
+ -- rules: constant_folding
+ -- optimized:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     Filter CONTAINS(TICKETS.BODY, CAST('"jams" & "printer"' AS FT_PATTERN), 'TICKETS_BODY') = 1 AND TICKETS.ID <> 100
+       Scan ANN.TICKETS
+ -- physical:
+ Project COUNT(*)
+   Parallel  (degree=4, cut by rows of TICKETS_BODY)
+     Aggregate group by [] computing [COUNT(*)]
+       Filter CONTAINS(TICKETS.BODY, CAST('"jams" & "printer"' AS FT_PATTERN), 'TICKETS_BODY') = 1 AND TICKETS.ID <> 100  (est. rows=0)
+         IndexScan ANN.TICKETS using TICKETS_BODY [fulltext]: CONTAINS(TICKETS.BODY, CAST('"jams" & "printer"' AS FT_PATTERN))  (est. rows=160, cost=1388.0)
+(17 rows)
+OK
+OK
+OK
 ```
 
 ## See also

@@ -76,7 +76,7 @@ fn a_search_cut_by_row_gives_the_rows_it_gives_alone() {
 fn ranks_best_rows_read_in_parts_are_those_read_alone() {
     let (alone, parted) = (table(1), table(4));
     for (pattern, first) in [(r#""grove2" | "grove9""#, 25), (r#""grove7""#, 40), (r#""grove4" & "cedar""#, 10)] {
-        let sql = format!("SELECT K, RANK(B, '{pattern}') FROM T ORDER BY RANK(B, '{pattern}') DESC FETCH FIRST {first} ROWS ONLY");
+        let sql = format!("SELECT K, RANK(B, '{pattern}') AS R FROM T ORDER BY R DESC FETCH FIRST {first} ROWS ONLY");
         let shown = parted.physical_plan(&sql, &Params::new()).unwrap();
         assert!(shown.contains("cut by rows of TB"), "{sql}:\n{shown}");
         let expected = rows(&alone, &sql).unwrap();
