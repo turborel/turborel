@@ -59,7 +59,7 @@ pub use ivf::{IVF_METHOD, IvfMethod};
 pub use json::{JSON_METHOD, JsonMethod};
 pub use labels::{LABELS_METHOD, LabelsMethod};
 pub use nearest::{Approximation, FilterHint, NearestQuery, NearestSupport, NeighbourEntries, RowFilter, same_metric};
-pub use prepared_load::{InTurn, Job, Pieces, Prepared, PreparedLoad, beside_only};
+pub use prepared_load::{Begun, InTurn, Job, Pieces, Prepared, PreparedLoad, beside_only};
 pub use probe::{ColumnComparison, KeyOrder, Predicate, Probe};
 pub use projection::KeyProjection;
 pub use reachability::{REACHABILITY_METHOD, ReachabilityMethod};

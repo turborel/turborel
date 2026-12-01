@@ -7,15 +7,18 @@
 //! `each` it asks is a run of morsels of the fill's degree
 //! (`fill/spread.rs`), each piece run through the fill's own reference to
 //! the index, so a method that holds no reference to itself hands its
-//! pieces to other threads. The parts read meanwhile wait at their window
-//! while a batch is written, so the threads of both stay about the degree.
+//! pieces to other threads. A batch's writes may be begun and run on
+//! while the thread filling the index reads the parts after them
+//! (`Pieces::begin`). Both runs take threads of the one pool of workers,
+//! so the threads at work for the fill stay within the pool's.
 
 use std::sync::Arc;
 
 use super::spread::Workers;
 use crate::engine::spread::Spread;
 use crate::error::{Code, Result, SqlError};
-use crate::index::{Index, Job, LoadKind, Pieces};
+use crate::exec::{Lead, Morsels, Work};
+use crate::index::{Begun, Index, Job, LoadKind, Pieces};
 
 /// The fill's workers, running the pieces of `index`'s load of `kind` by
 /// `via`.
@@ -60,5 +63,16 @@ impl Pieces for FillPieces<'_> {
     fn each(&self, job: Arc<Job>, count: usize) -> Result<()> {
         let (index, load) = (Arc::clone(&self.index), (self.kind, self.via));
         self.workers.each(count, Arc::new(move |n| run(&*index, load, &*job, n)))
+    }
+
+    /// A run of the fill's degree whose workers take every piece, none
+    /// waiting for the caller to read its outcome (`Lead::unmetered`), so
+    /// they run on while the caller reads the parts after them.
+    fn begin(&self, job: Arc<Job>, count: usize) -> Result<Begun> {
+        let (index, load) = (Arc::clone(&self.index), (self.kind, self.via));
+        let work: Work<()> = Box::new(move |n| run(&*index, load, &*job, n));
+        let Workers { st, stop, .. } = &self.workers;
+        let lead = Lead::unmetered(count.max(1));
+        Ok(Begun::of(Box::new(Morsels::stopped(st, stop.clone(), (count, self.workers.degree()), work, Some(lead)))))
     }
 }

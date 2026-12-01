@@ -32306,8 +32306,10 @@ block's last document, and each block it fills is written once, as the
 blocks the postings put one by one leave. Any other posting is put as a
 writer puts one. A term's statistics and its stem counts take one change
 of their entry for each run of records of them, and the counts add to a
-writer's. The batches end one after another, so a term's postings are
-put in the order read across them too. No record depends on which thread
+writer's. A batch's writes run on the fill's workers while the thread
+filling the index reads the next batch, and end before that batch is
+looked for, so the batches are written one after another, and a term's
+postings are put in the order read across them too. No record depends on which thread
 runs which piece or on how many pieces there are, and with no writer
 every document is numbered in the order it is read, so the tree's
 records are those of a fill on one thread, byte for byte. They are also

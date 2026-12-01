@@ -25,8 +25,11 @@
 //! documents were read, under its stripe lock as writers put theirs
 //! (`block.rs`), since a block splits by the order its postings come in.
 //! Each term's statistics and stem counts take one change of their entry
-//! for each run of records of them. The batches end one after another, so
-//! a term's postings of all of them are put in the order read too.
+//! for each run of records of them. A batch's writes run on the fill's
+//! workers while the thread filling the index reads the next batch
+//! (`Pieces::begin`), and end before that batch is looked for, so the
+//! batches are written one after another, and a term's postings of all
+//! of them are put in the order read too.
 //! Nothing depends on which thread runs which piece, or how many there
 //! are, so the tree's records are those a fill on one thread makes, and
 //! with no writer those of the documents added one by one in turn.
@@ -53,7 +56,7 @@ use super::write::Ready;
 use crate::engine::tree::Update;
 use crate::error::{Code, Result, SqlError};
 use crate::hash::xxhash::xxh3_64_with_seed;
-use crate::index::{Job, Key, Pieces, Prepared, PreparedLoad};
+use crate::index::{Begun, Job, Key, Pieces, Prepared, PreparedLoad};
 use crate::spill::Area;
 use crate::storage::RowId;
 use crate::sync::{lock, write};
@@ -203,12 +206,16 @@ impl FullTextIndex {
     ) -> Result<()> {
         // Held over the whole load: a remove waits for it (see the module).
         let _building = write(&self.building)?;
+        let mut writing = Begun::done();
         loop {
-            let batch = self.batch(prepared, bytes.max(1))?;
+            // The next batch is read while the last is written.
+            let batch = self.batch(prepared, bytes.max(1));
+            writing.end()?;
+            let batch = batch?;
             if batch.is_empty() {
                 return Ok(());
             }
-            self.batch_written(batch, pieces)?;
+            writing = self.batch_begun(batch, pieces)?;
         }
     }
 
@@ -238,12 +245,12 @@ impl FullTextIndex {
         Ok(batch)
     }
 
-    /// Counts, numbers and writes `batch`, by `pieces`.
+    /// Counts and numbers `batch`, by `pieces`, and begins its writes.
     ///
     /// # Errors
     ///
     /// The tree's and the pieces'.
-    fn batch_written(&self, batch: Vec<Document>, pieces: &dyn Pieces) -> Result<()> {
+    fn batch_begun(&self, batch: Vec<Document>, pieces: &dyn Pieces) -> Result<Begun> {
         let writes = pieces.degree().saturating_mul(PIECES_PER_THREAD);
         let cuts = cut(batch, writes);
         let count = cuts.len();
@@ -259,7 +266,7 @@ impl FullTextIndex {
             length = length.saturating_add(outcome.length);
         }
         self.count_numbered(numbered, length)?;
-        pieces.each(Arc::new(WriteJob(job)), writes)
+        pieces.begin(Arc::new(WriteJob(job)), writes)
     }
 
     /// Looks for each document of piece `n` of `job`, marking those not
