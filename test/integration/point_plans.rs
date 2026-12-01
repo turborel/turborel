@@ -55,15 +55,21 @@ fn a_key_that_is_not_unique_is_still_priced() {
     assert!(plan(&s, "SELECT C FROM P WHERE D = 7").contains("SeqScan"));
 }
 
-/// Verifies: [DESIGN] RULES.md D15. A conjunct that can raise an error sees
-/// every row, so even a whole unique key is not probed past it.
+/// Verifies: [ISO/IEC 9075:1992 §3.3.4.4]; [DESIGN] RULES.md D15. A
+/// conjunct that can raise an error is inessential of every row the probe
+/// of a whole unique key leaves out, so the key is probed past it. It
+/// raises of the row the probe finds, and the row of C 56 another key
+/// finds raises nothing.
 #[test]
-fn a_conjunct_that_can_raise_keeps_its_scan() {
+fn a_conjunct_that_can_raise_is_probed_past() {
     let db = setup();
     let s = keyed(&db);
     let sql = "SELECT C FROM P WHERE A = 5 AND B = 6 AND 1 / (C - 56) = 1";
-    assert!(plan(&s, sql).contains("SeqScan"));
+    assert!(plan(&s, sql).contains("IndexScan"), "{}", plan(&s, sql));
     assert_eq!(code(&s, sql), Code::Data);
+    let other = "SELECT C FROM P WHERE A = 5 AND B = 7 AND 1 / (C - 56) = 1";
+    assert!(plan(&s, other).contains("IndexScan"), "{}", plan(&s, other));
+    assert_eq!(rows(&s, other), Ok(vec!["57".into()]));
 }
 
 /// The rows of `p`, a query, opened with `values`, each as text.

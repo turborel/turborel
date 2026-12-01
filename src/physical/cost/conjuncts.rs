@@ -34,10 +34,11 @@ const SUBQUERY: f64 = 1_000.0;
 const LEAST_DROPPED: f64 = 1e-6;
 
 /// `conds`, the conjuncts of one filter, in the order it judges them best.
-/// That is ascending by rank, ties as given, or as given if any can raise
-/// an error.
+/// That is ascending by rank, ties as given. A conjunct that can raise an
+/// error is ranked too, as one judged after a conjunct false of a row need
+/// not be evaluated on it (RULES.md D15).
 pub(in crate::physical) fn ranked(conds: Vec<Cond>, known: Known<'_>) -> Vec<Cond> {
-    if conds.len() < 2 || conds.iter().any(Cond::can_raise) {
+    if conds.len() < 2 {
         return conds;
     }
     let mut ranked: Vec<(f64, Cond)> = conds.into_iter().map(|c| (rank(&c, known), c)).collect();

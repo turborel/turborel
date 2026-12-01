@@ -64,7 +64,9 @@ struct Reduced<'p> {
 /// The steps of a phase over the chain `plan`, and what EXPLAIN shows of
 /// it, if one is worth planning.
 pub(super) fn planned((db, seen): (&State, &Seen), plan: &Plan) -> Option<(Vec<Step>, String)> {
-    if plan.can_raise() || !crate::exec::transferable(plan, db) {
+    // A row a step drops joins no row, so an error a condition would raise
+    // of it may go unraised (RULES.md D15).
+    if !crate::exec::transferable(plan, db) {
         return None;
     }
     let found = leaves(plan);

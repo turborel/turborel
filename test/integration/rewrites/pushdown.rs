@@ -4,7 +4,8 @@
 
 use turborel::optimizer::{PUSH_FILTER_THROUGH_SET_OPERATION, PUSH_FILTER_THROUGH_WINDOW, PUSH_LIMIT_THROUGH_UNION};
 
-use super::{alike, left, tables};
+use super::{COLUMNS, alike, left, of_store, rewritten, tables};
+use crate::common::rows;
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR3b iii]; [DESIGN] RULES.md
 /// D374. A filter over UNION ALL, UNION, INTERSECT and EXCEPT, with ALL
@@ -41,8 +42,10 @@ fn filters_go_into_set_operations() {
 /// conjunct over a window's partitioning columns goes below it, of
 /// ROW_NUMBER, RANK, aggregates over ROWS and RANGE frames, LAG and of
 /// windows one over another, each function's value alike; one over
-/// another column, and one beside a conjunct left above that can raise,
-/// stay above.
+/// another column stays above. One beside a conjunct left above that can
+/// raise goes below too, as that conjunct is inessential of the rows the
+/// one below leaves out (RULES.md D15), and the rows are those of the
+/// conjunct over the partition's rows alone.
 #[test]
 fn filters_go_below_window_partitions() {
     let (_db, s) = tables();
@@ -59,8 +62,15 @@ fn filters_go_below_window_partitions() {
     let stacked = "SELECT * FROM (SELECT C.K, C.X, SUM(C.X) OVER (PARTITION BY C.K) T,
           COUNT(*) OVER (PARTITION BY C.K, C.X) U FROM {C} C) X WHERE X.K = 3 AND X.X > 0 ORDER BY 1, 2";
     alike(&s, PUSH_FILTER_THROUGH_WINDOW, stacked);
-    for filter in ["X.V = 3", "X.K = 7 AND 10 / X.V > 1", "X.S LIKE 's1%'"] {
+    for filter in ["X.V = 3", "X.S LIKE 's1%'"] {
         left(&s, PUSH_FILTER_THROUGH_WINDOW, &windowed.replace("{F}", filter));
+    }
+    let raising = windowed.replace("{F}", "X.K = 7 AND 10 / X.V > 1");
+    let partition = windowed.replace("FROM {A} A", "FROM (SELECT * FROM {A} WHERE K = 7) A").replace("{F}", "10 / X.V > 1");
+    for prefix in ["", COLUMNS] {
+        let (query, alone) = (of_store(&raising, prefix), of_store(&partition, prefix));
+        assert!(rewritten(&s, PUSH_FILTER_THROUGH_WINDOW, &query), "{query}");
+        assert_eq!(rows(&s, &query), rows(&s, &alone), "{query}");
     }
 }
 

@@ -43,11 +43,11 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
     Mutation {
         name: "having-part-takes-raising",
         package: Package::Core,
-        breaks: "a HAVING condition that can raise is judged by its grouping's part, in no order",
+        breaks: "a HAVING condition that can raise stays above its grouping's part",
         file: "src/physical/parallel.rs",
-        original: "return (calm_cond(cond) && !cond.can_raise()).then(|| rooted(input, db)).flatten();",
-        replacement: "return calm_cond(cond).then(|| rooted(input, db)).flatten();",
-        integration: &["grouped_parts::a_having_condition_that_can_raise_stays_above_its_part"],
+        original: "return calm_cond(cond).then(|| rooted(input, db)).flatten();",
+        replacement: "return (calm_cond(cond) && !cond.can_raise()).then(|| rooted(input, db)).flatten();",
+        integration: &["grouped_parts::a_having_condition_that_can_raise_is_judged_by_its_part"],
         unit: &[],
     },
     Mutation {

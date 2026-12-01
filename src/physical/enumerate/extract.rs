@@ -12,21 +12,16 @@
 //!
 //! A conjunct goes down into an outer join's preserved operand only
 //! (the optimizer's `push_filter_into_outer_join` has moved the rest
-//! where they may go). One that would have to stay over an outer join, a
-//! condition that can raise an error (RULES.md D15) by the declared types
-//! of the columns it reads (`logical/raises.rs`, D373), or an equality of
-//! collated sort keys (`physical/collated.rs`) leaves the chain to the
-//! plan it was given. The optimizer makes the parts of conditions that
-//! can raise or are sort keys, of one operand alone, columns of that
+//! where they may go). A conjunct is placed wherever its columns are,
+//! one that can raise an error as any, as each row the chain keeps still
+//! has it evaluated (RULES.md D15). An equality of collated sort keys
+//! (`physical/collated.rs`) leaves the chain to the plan it was given.
+//! The optimizer makes the sort keys of one operand alone columns of that
 //! operand (`optimizer/hoisting.rs`), so what is left is of two.
 
 use super::bits::{Set, bit, members};
 use super::conflicts::{Kind, Shape};
-use crate::catalog::Catalog;
-use crate::logical::{
-    Cond, Expr, LogicalPlan, OuterJoin, Types, and_all, cond_can_raise_typed, cond_columns, map_cond_columns, plan_column_type, split_and,
-};
-use crate::optimizer::is_guarded;
+use crate::logical::{Cond, Expr, LogicalPlan, OuterJoin, and_all, cond_columns, map_cond_columns, split_and};
 
 /// A relation of the chain. It holds its plan, its own filter's conjuncts
 /// within, its first column in the chain's columns, and how many it has.
@@ -67,10 +62,10 @@ enum Raw {
 }
 
 /// Whether `plan` is a chain. A chain is a product, an outer join, a semi
-/// join, or a filter over a chain, not over a guard (`optimizer::is_guarded`).
+/// join, or a filter over a chain.
 pub(super) fn is_chain(plan: &LogicalPlan) -> bool {
     match plan {
-        LogicalPlan::Filter { input, .. } => !is_guarded(plan) && is_chain(input),
+        LogicalPlan::Filter { input, .. } => is_chain(input),
         LogicalPlan::Product { .. } | LogicalPlan::OuterJoin { .. } | LogicalPlan::SemiJoin { .. } => true,
         LogicalPlan::Scan { .. }
         | LogicalPlan::Aggregate { .. }
@@ -92,18 +87,17 @@ pub(super) fn is_chain(plan: &LogicalPlan) -> bool {
     }
 }
 
-/// Whether `c`, over the chain's columns of the types `types` gives,
-/// cannot be moved, because it can raise an error or compares sort keys.
-fn fixed(c: &Cond, types: Types<'_>) -> bool {
+/// Whether `c` cannot be moved, because it compares sort keys.
+fn fixed(c: &Cond) -> bool {
     let mut keyed = false;
     c.for_each_expr(&mut |e| keyed = keyed || matches!(e, Expr::SortKey(..)));
-    keyed || cond_can_raise_typed(c, types)
+    keyed
 }
 
 /// The chain `plan`, its columns beginning at `start`, its relations
-/// added to `leaves`, the chain's columns of the types `types` gives.
-fn raw(plan: &LogicalPlan, (start, cx): (usize, Cx<'_>), leaves: &mut Vec<Leaf>, depth: usize) -> Option<Raw> {
-    let types = cx.types;
+/// added to `leaves`, of a chain of `width` columns.
+fn raw(plan: &LogicalPlan, (start, width): (usize, usize), leaves: &mut Vec<Leaf>, depth: usize) -> Option<Raw> {
+    let cx = width;
     if depth > super::bits::MAX_RELATIONS.saturating_mul(2) {
         return None;
     }
@@ -118,11 +112,11 @@ fn raw(plan: &LogicalPlan, (start, cx): (usize, Cx<'_>), leaves: &mut Vec<Leaf>,
             if !is_chain(plan) {
                 return Some(leaf(plan, start, leaves));
             }
-            let conds = unfixed(shifted(cond), types)?;
+            let conds = unfixed(shifted(cond))?;
             Some(Raw::Filtered(conds, Box::new(raw(input, (start, cx), leaves, deeper)?)))
         }
         LogicalPlan::OuterJoin { kind, cond, left, right } => {
-            if fixed(&shifted(cond), types) {
+            if fixed(&shifted(cond)) {
                 return None;
             }
             let l = raw(left, (start, cx), leaves, deeper)?;
@@ -154,20 +148,11 @@ fn raw(plan: &LogicalPlan, (start, cx): (usize, Cx<'_>), leaves: &mut Vec<Leaf>,
     }
 }
 
-/// The conjuncts of `cond`, if none is fixed by the types `types`.
-fn unfixed(cond: Cond, types: Types<'_>) -> Option<Vec<Cond>> {
+/// The conjuncts of `cond`, if none is fixed.
+fn unfixed(cond: Cond) -> Option<Vec<Cond>> {
     let mut conds = Vec::new();
     split_and(cond, &mut conds);
-    (!conds.iter().any(|c| fixed(c, types))).then_some(conds)
-}
-
-/// What taking a chain apart reads. It is the types of its columns, the
-/// catalog they are of, and how many it has.
-#[derive(Clone, Copy)]
-struct Cx<'a> {
-    types: Types<'a>,
-    catalog: &'a dyn Catalog,
-    width: usize,
+    (!conds.iter().any(fixed)).then_some(conds)
 }
 
 /// The semi join or antijoin of `left` and `right` on `cond`, its left's
@@ -177,21 +162,16 @@ struct Cx<'a> {
 fn semi(
     (anti, cond): (bool, &Cond),
     (left, right): (&LogicalPlan, &LogicalPlan),
-    (start, cx): (usize, Cx<'_>),
+    (start, chain): (usize, usize),
     (leaves, depth): (&mut Vec<Leaf>, usize),
 ) -> Option<Raw> {
     let width = left.width();
-    let pair = |c: usize| match c.checked_sub(width) {
-        Some(at) => plan_column_type(right, at, cx.catalog),
-        None => plan_column_type(left, c, cx.catalog),
-    };
-    if fixed(cond, &pair) {
+    if fixed(cond) {
         return None;
     }
-    let l = raw(left, (start, cx), leaves, depth)?;
-    let hidden = leaves.iter().map(|f| f.start.saturating_add(f.width)).fold(cx.width, usize::max);
-    let own = |c: usize| c.checked_sub(hidden).and_then(|at| plan_column_type(right, at, cx.catalog));
-    let r = raw(right, (hidden, Cx { types: &own, ..cx }), leaves, depth)?;
+    let l = raw(left, (start, chain), leaves, depth)?;
+    let hidden = leaves.iter().map(|f| f.start.saturating_add(f.width)).fold(chain, usize::max);
+    let r = raw(right, (hidden, chain), leaves, depth)?;
     let shifted = map_cond_columns(cond.clone(), &|i| match i.checked_sub(width) {
         Some(at) => at.saturating_add(hidden),
         None => i.saturating_add(start),
@@ -207,11 +187,10 @@ fn leaf(plan: &LogicalPlan, start: usize, leaves: &mut Vec<Leaf>) -> Raw {
 }
 
 /// The initial operator tree of the chain `plan`, if its conjuncts may all
-/// be placed, its columns' types those `catalog` declares.
-pub(super) fn extract(plan: &LogicalPlan, catalog: &dyn Catalog) -> Option<Query> {
+/// be placed.
+pub(super) fn extract(plan: &LogicalPlan) -> Option<Query> {
     let mut query = Query { width: plan.width(), ..Query::default() };
-    let types = |c: usize| plan_column_type(plan, c, catalog);
-    let tree = raw(plan, (0, Cx { types: &types, catalog, width: query.width }), &mut query.leaves, 0)?;
+    let tree = raw(plan, (0, query.width), &mut query.leaves, 0)?;
     let mut filters: Vec<Vec<Cond>> = vec![Vec::new(); query.leaves.len()];
     query.place(tree, Vec::new(), &mut filters)?;
     for (leaf, conds) in query.leaves.iter_mut().zip(filters) {
@@ -222,15 +201,12 @@ pub(super) fn extract(plan: &LogicalPlan, catalog: &dyn Catalog) -> Option<Query
     Some(query)
 }
 
-/// `plan` under the conjuncts `conds` too, in its own filter unless that
-/// is over a guard.
+/// `plan` under the conjuncts `conds` too, in its own filter.
 fn filtered(plan: LogicalPlan, mut conds: Vec<Cond>) -> LogicalPlan {
     if conds.is_empty() {
         return plan;
     }
-    if let LogicalPlan::Filter { cond, input } = &plan
-        && !is_guarded(&plan)
-    {
+    if let LogicalPlan::Filter { cond, input } = &plan {
         conds.insert(0, cond.clone());
         let Some(joined) = and_all(conds) else { return plan };
         return LogicalPlan::Filter { cond: joined, input: input.clone() };

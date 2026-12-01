@@ -8,7 +8,9 @@ use turborel::value::Value;
 
 /// Verifies: [EXTENSION] D85. Numeric window construction finds the same
 /// boundary points and polygon-hole exclusions with and without an index.
-/// Every prepared execution supplies new coordinate parameters.
+/// Every prepared execution supplies new coordinate parameters. An
+/// invalid rectangle raises of a row a key finds, and is inessential of
+/// every row when the key finds none (RULES.md D15).
 #[test]
 fn numeric_geometry_windows_match_scans_and_bind_parameters() {
     let db = populated();
@@ -34,8 +36,10 @@ fn numeric_geometry_windows_match_scans_and_bind_parameters() {
             assert!(cursor.fetch().unwrap().is_none());
         }
         assert_eq!(rows(&a, fixed).unwrap(), ["4", "5", "6"]);
-        let invalid = "SELECT ID FROM SHAPES WHERE ID = 9999 AND ST_INTERSECTS(G, ST_MAKEENVELOPE(0, 0, 0, 1, 4326)) = 1";
-        assert_eq!(rows(&a, invalid).unwrap_err(), Code::Data);
+        let invalid =
+            |id: i32| format!("SELECT ID FROM SHAPES WHERE ID = {id} AND ST_INTERSECTS(G, ST_MAKEENVELOPE(0, 0, 0, 1, 4326)) = 1");
+        assert_eq!(rows(&a, &invalid(9999)), Ok(Vec::new()), "inessential of every row");
+        assert_eq!(rows(&a, &invalid(5)).unwrap_err(), Code::Data);
     }
 }
 

@@ -1,5 +1,6 @@
-//! \[DESIGN\] Spatial window candidates preserve D15 errors. The indexed
-//! column enforces an SRID, and every other conjunct is non-raising. The index must
+//! \[DESIGN\] Spatial window candidates leave out no row their own conjunct
+//! raises of. The indexed column enforces an SRID. Another conjunct may
+//! raise, as it need not be evaluated on a row a window leaves out (D15). The index must
 //! fall back to all entries when a later prepared argument changes
 //! reference, and the full SQL comparison remains a residual. A relate
 //! pattern is a constant that implies meeting. A distance unit is a
@@ -29,8 +30,7 @@ pub(super) struct Against<'a> {
 }
 
 /// The window probes of the index `against` names, one for each spatial
-/// conjunct of `conds` on its one column, of a table of `all` rows. There
-/// are none if another conjunct can raise (D15).
+/// conjunct of `conds` on its one column, of a table of `all` rows.
 pub(super) fn candidates(conds: &[Cond], against: &Against<'_>, all: f64) -> Vec<Candidate> {
     let [data_type] = against.types else { return Vec::new() };
     let Some(srid) = fixed_srid(data_type).filter(|_| !against.ix.is_collated()) else { return Vec::new() };
@@ -38,9 +38,6 @@ pub(super) fn candidates(conds: &[Cond], against: &Against<'_>, all: f64) -> Vec
         .iter()
         .enumerate()
         .filter_map(|(at, cond)| {
-            if conds.iter().enumerate().any(|(other, c)| other != at && c.can_raise()) {
-                return None;
-            }
             let found = recognized(cond)?;
             let (column, argument, other) = found.split()?;
             if against.ix.columns.as_slice() != [column] {

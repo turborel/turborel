@@ -7,12 +7,9 @@
 mod rejecting;
 mod within;
 
-use super::raising::guarded;
 use super::{Rule, RuleContext, wrap};
 use crate::exec::{NoSubqueries, eval_cond};
-use crate::logical::{
-    Cond, LogicalPlan, OuterJoin, Truth, cond_can_raise_typed, cond_columns, map_cond_columns, plan_column_type, plan_has_outer, split_and,
-};
+use crate::logical::{Cond, LogicalPlan, OuterJoin, Truth, cond_columns, map_cond_columns, split_and};
 use crate::value::Value;
 
 /// See [`super::CONSTANT_FOLDING`].
@@ -24,9 +21,7 @@ pub const PUSH_FILTER_INTO_OUTER_JOIN: &str = "push_filter_into_outer_join";
 ///
 /// * A WHERE conjunct over the preserved operand's columns alone, of a LEFT
 ///   or RIGHT join, keeps the rows of the join made from rows of that
-///   operand it keeps. Those are the same, filtered first. It is not moved
-///   if the ON condition can raise an error, as that is then evaluated on
-///   fewer rows.
+///   operand it keeps. Those are the same, filtered first.
 /// * A WHERE conjunct over the other operand's columns alone that is not
 ///   true when they are null keeps none of the rows a preserved operand
 ///   gives with nulls. The join is then the inner join, or, of a FULL join,
@@ -40,31 +35,21 @@ pub const PUSH_FILTER_INTO_OUTER_JOIN: &str = "push_filter_into_outer_join";
 ///   that supplies nulls alone moves into it. A row of that operand it is
 ///   not true of matches no row, as if it were not there.
 ///
-/// Only conditions that cannot raise an error move, as they are then
-/// evaluated on other rows (RULES.md D15). But an ON conjunct that can, of
-/// the columns of the operand that supplies nulls alone, moves onto that
-/// operand over a guard, an EXISTS of the other (`optimizer/raising.rs`),
-/// if every ON conjunct that can raise is such. The ON condition is
-/// applied to every row of the product of the operands [§7.5 GR1c], so
-/// such a conjunct is evaluated on every row of its operand when the other
-/// has a row, and on none when it has none, as over the guard. One of the
-/// preserved operand's columns stays, as its operand's rows are all kept
-/// and no filter of them is its. The join judges it of each of that
-/// operand's rows itself, still on its keys (`physical/join.rs`).
+/// A condition that can raise an error moves as any. Moved, it is
+/// evaluated on other rows, but on every row the join gives, and an error
+/// of another row is of a row the statement leaves out (RULES.md D15). An
+/// ON conjunct of the preserved operand's columns alone stays, as its
+/// operand's rows are all kept and no filter of them is its.
 pub struct PushFilterIntoOuterJoin;
 
 impl Rule for PushFilterIntoOuterJoin {
     fn name(&self) -> &'static str {
         PUSH_FILTER_INTO_OUTER_JOIN
     }
-    fn apply(&self, plan: &LogicalPlan, ctx: &RuleContext<'_>) -> Option<LogicalPlan> {
+    fn apply(&self, plan: &LogicalPlan, _ctx: &RuleContext<'_>) -> Option<LogicalPlan> {
         match plan {
             LogicalPlan::Filter { cond, input } => {
-                // Judged by the declared types of the join's columns, as a
-                // filter pushed into a product is (RULES.md D373).
-                let catalog = &*ctx.db.catalog;
-                let raises = || cond.can_raise() && cond_can_raise_typed(cond, &|c| plan_column_type(input, c, catalog));
-                if !matches!(**input, LogicalPlan::OuterJoin { .. } | LogicalPlan::Product { .. }) || raises() {
+                if !matches!(**input, LogicalPlan::OuterJoin { .. } | LogicalPlan::Product { .. }) {
                     return None;
                 }
                 let LogicalPlan::OuterJoin { kind, cond: on, left, right } = &**input else {
@@ -75,9 +60,7 @@ impl Rule for PushFilterIntoOuterJoin {
                     return Some(LogicalPlan::Filter { cond: cond.clone(), input: Box::new(made) });
                 };
                 let join = Join { kind: *kind, on, left, right };
-                // An ON that can raise is applied to every row of the
-                // product [§7.5 GR1c], so the preserved operand is not filtered first.
-                join.simplified(cond).or_else(|| (!on.can_raise()).then(|| join.preserved_pushed(cond)).flatten())
+                join.simplified(cond).or_else(|| join.preserved_pushed(cond))
             }
             LogicalPlan::OuterJoin { kind, cond: on, left, right } => Join { kind: *kind, on, left, right }.on_pushed(),
             LogicalPlan::Scan { .. }
@@ -218,9 +201,8 @@ impl Join<'_> {
     }
 
     /// The join, its ON conjuncts over the columns of the operand a LEFT or
-    /// RIGHT join gives nulls alone moved into that operand; of a condition
-    /// that can raise an error, those that can (`raising_pushed`); `None`
-    /// if there are none.
+    /// RIGHT join gives nulls alone moved into that operand; `None` if there
+    /// are none.
     fn on_pushed(&self) -> Option<LogicalPlan> {
         let nulls = match self.kind {
             OuterJoin::Left => Side::Right,
@@ -229,9 +211,6 @@ impl Join<'_> {
         };
         let mut conjuncts = Vec::new();
         split_and(self.on.clone(), &mut conjuncts);
-        if self.on.can_raise() {
-            return self.raising_pushed(nulls, conjuncts);
-        }
         let (moved, kept): (Vec<Cond>, Vec<Cond>) = conjuncts.into_iter().partition(|c| side(c, self.width()) == Some(nulls));
         if moved.is_empty() {
             return None;
@@ -239,34 +218,6 @@ impl Join<'_> {
         // No conjunct left is a condition always true.
         let on = crate::logical::and_all(kept).unwrap_or(Cond::Const(Truth::True));
         Some(Join { on: &on, ..*self }.with_moved(nulls, moved))
-    }
-
-    /// The join, its ON `conjuncts` that can raise an error, each over the
-    /// columns of `nulls`, the operand it gives nulls, alone, moved onto
-    /// that operand over a guard of the other (`raising::guarded`); `None`
-    /// if another can raise, or the other has an outer reference slot,
-    /// which the guard's subquery would leave unfilled.
-    fn raising_pushed(&self, nulls: Side, conjuncts: Vec<Cond>) -> Option<LogicalPlan> {
-        let (raising, kept): (Vec<Cond>, Vec<Cond>) = conjuncts.into_iter().partition(Cond::can_raise);
-        let (operand, other) = match nulls {
-            Side::Left => (self.left, self.right),
-            Side::Right => (self.right, self.left),
-        };
-        if raising.iter().any(|c| side(c, self.width()) != Some(nulls)) || plan_has_outer(other) {
-            return None;
-        }
-        let width = self.width();
-        let moved = match nulls {
-            Side::Left => raising,
-            Side::Right => raising.into_iter().map(|c| map_cond_columns(c, &|i| i.saturating_sub(width))).collect(),
-        };
-        let operand = guarded(0, moved, &[operand, other])?;
-        let on = crate::logical::and_all(kept).unwrap_or(Cond::Const(Truth::True));
-        let join = Join { on: &on, ..*self };
-        Some(match nulls {
-            Side::Left => join.of(Some(self.kind), operand, self.right.clone()),
-            Side::Right => join.of(Some(self.kind), self.left.clone(), operand),
-        })
     }
 
     /// The join, `moved`, conditions over `side`'s columns, applied to that
