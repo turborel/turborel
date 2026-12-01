@@ -7,14 +7,18 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError, RwLock, Weak};
 use std::thread::{self, ThreadId};
 
 mod admitted;
+mod counts;
 pub(super) mod ended;
 mod events;
 mod handles;
 mod published;
+mod seed;
 mod service;
+mod slots;
 mod turn;
 
 pub(super) use admitted::Admitted;
+pub use counts::{Counting, DatabaseCounts};
 pub use ended::{EndedCounts, TransactionsEnded};
 use handles::Program;
 pub(crate) use handles::WeakDatabase;
@@ -102,6 +106,8 @@ struct Shared {
     /// Its transactions committed and rolled back, as its snapshots share
     /// them (`database/ended.rs`).
     ended: Arc<ended::Ended>,
+    /// What it counts of its work, as SERVER shows it (`database/counts.rs`).
+    counts: counts::Counts,
     /// How it was first opened from its files, to open it again in place
     /// (`db/standby/reopen.rs`).
     opening: Mutex<Option<Arc<super::standby::Opening>>>,
@@ -118,6 +124,9 @@ struct Shared {
     /// What its prepared statements keep, shared by its sessions
     /// (`prepared/shared.rs`, RULES.md D610).
     prepared: super::prepared::Shared,
+    /// \[EXTENSION\] What each user's sessions hold now under its limits
+    /// (`users/limits.rs`, RULES.md D1486).
+    gauges: super::users::Gauges,
 }
 
 impl Default for Database {
@@ -162,10 +171,18 @@ impl Database {
             reopening: AtomicBool::new(false),
             retired: AtomicBool::new(false),
             ended: Arc::default(),
+            counts: counts::Counts::default(),
             prepared: super::prepared::Shared::default(),
+            gauges: super::users::Gauges::default(),
         });
         db.serve_read_ahead();
         db
+    }
+
+    /// \[EXTENSION\] What each user's sessions hold now under its limits
+    /// (RULES.md D1486).
+    pub(super) fn gauges(&self) -> &super::users::Gauges {
+        &self.0.gauges
     }
 
     /// \[DESIGN\] A database over a `Catalog` plug-in. Every table and index the
@@ -192,7 +209,11 @@ impl Database {
 
     /// Keeps `files` as those it was opened from.
     pub(super) fn attach_files(&self, files: DatabaseFiles) -> Result<()> {
-        self.snapshot()?.rekey.attach(files.data.clone(), Arc::clone(&files.catalog));
+        let st = self.snapshot()?;
+        st.rekey.attach(files.data.clone(), Arc::clone(&files.catalog));
+        // [DESIGN] RULES.md D1482. Its free pages are taken from what it holds.
+        st.files.hold_data(files.data.clone());
+        drop(st);
         *lock(&self.0.files)? = Some(Arc::new(files));
         // Written in the formats its settings say, restored or given.
         self.tell_formats()
@@ -246,18 +267,6 @@ impl Database {
         next.published()?;
         self.publish(next)?;
         Ok(out)
-    }
-
-    /// Hashes its groupings' and joins' keys by the seed of `word` from now
-    /// on, in place of the one drawn at random as it opened, so a test whose
-    /// rows fall in parts and cells by their keys' hashes finds them in the
-    /// same ones each run (RULES.md R-TEST-5).
-    #[cfg(test)]
-    pub(crate) fn fix_seed(&self, word: u64) -> Result<()> {
-        self.change(|st| {
-            st.functions.set_seed(crate::exec::Seed::fixed(word));
-            Ok(())
-        })
     }
 
     /// Waits until no other thread is changing the definitions, then takes
@@ -320,27 +329,6 @@ impl Database {
         self.declare_plugin(spill.name(), spill.configurable())?;
         self.snapshot()?.work.set_spill(Arc::clone(&spill));
         self.tell_plugin(spill.configurable())
-    }
-
-    /// Where it keeps its catalog and its log (`db/stores.rs`).
-    pub(super) fn storages(&self) -> &Storages {
-        &self.0.storages
-    }
-
-    /// Where what makes users' verifiers is kept (`db/users.rs`).
-    pub(super) fn credentials_slot(&self) -> &RwLock<Option<Arc<dyn Credentials>>> {
-        &self.0.credentials
-    }
-
-    /// Where what ends a serving server's connections is kept (`served.rs`).
-    pub(super) fn served_slot(&self) -> &RwLock<Option<Arc<dyn ServedConnections>>> {
-        &self.0.served
-    }
-
-    /// Where what opens and closes the databases served beside it is kept
-    /// (`served/databases.rs`).
-    pub(super) fn served_databases_slot(&self) -> &RwLock<Option<Arc<dyn ServedDatabases>>> {
-        &self.0.served_databases
     }
 
     /// What it provides the plug-ins registered with it.
@@ -505,6 +493,10 @@ impl Database {
     /// setting it declares is refused (RULES.md D36).
     pub fn set_log(&self, log: Arc<dyn Log>) -> Result<()> {
         let told = Arc::clone(&log);
+        // [EXTENSION] Its bytes are counted from here, the last one's first,
+        // with no lock held as either is asked (RULES.md D1487, R-ERR-4).
+        let before = self.snapshot().ok().and_then(|st| st.log.clone());
+        self.0.counts.log_set(before.as_deref(), &*log);
         self.change(|st| {
             st.declare_plugin(log.name(), log.configurable())?;
             st.log = Some(log);

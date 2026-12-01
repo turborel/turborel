@@ -10,9 +10,10 @@ asks. A client may begin TLS on the same port. A TLS handshake begins
 with the byte 22, and no message of the protocol does, so the server
 tells the two apart by the first byte.
 
-This page describes version 1, the only version. The protocol grows by
-capabilities, never by a new version. A client names the capabilities it
-wants as it connects, and the server grants those it has. Each behavior
+This page describes version 1, the only version, which Turborel 0.1.0
+speaks. The protocol grows by capabilities, never by a new version. A
+client names the capabilities it wants as it connects, and the server
+grants those it has. Each behavior
 added since the first form of version 1 has a capability of its own, so
 a client that asks for none sees the first form alone, byte for byte.
 
@@ -1049,7 +1050,7 @@ TRANSACTION.ISOLATION among them.
 | AUTHORIZATION | the session's current authorization identifier | if the statement changed it, as SET SESSION AUTHORIZATION does |
 | SCHEMA | the session's default schema | if the statement changed it, as SET SCHEMA does |
 | READ_ONLY | YES if the session's transaction is READ ONLY, else NO | if the statement changed it, as SET TRANSACTION or the end of a transaction does |
-| SERVER_READ_ONLY | YES if the server takes no changes, as a backup replica does, else NO | if it changed by the time the statement completed, as a promotion changes it |
+| SERVER_READ_ONLY | YES if the server takes no changes, as a backup replica does and a database whose DATABASE.READ_ONLY is ON, else NO | if it changed by the time the statement completed, as a promotion or SET DATABASE changes it |
 | CATALOG | the name of the database's catalog, the setting CATALOG.NAME, an identifier of 1 to 128 characters, never empty, as the setting takes no null | never |
 | OWNER | YES if the session's current authorization identifier is the database's owner, else NO | if the statement changed AUTHORIZATION and this changed with it |
 

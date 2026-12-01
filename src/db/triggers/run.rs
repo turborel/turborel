@@ -27,7 +27,7 @@ use super::super::{Session, State, StatementContext};
 use crate::ast::{SchemaStatement, SearchCondition, SqlStatement, StatementList, TriggerDefinition};
 use crate::binder::bind_when;
 use crate::catalog::{ActionTime, Catalog, ColumnDesc, QualifiedName, TriggerDesc, TriggerLevel, owner_of};
-use crate::error::{Code, Result, SqlError, SqlState, Subject};
+use crate::error::{Code, Result, SqlError, Subject};
 use crate::exec::{HeldRows, Runner, TransitionRows, eval};
 use crate::logical::{Expr, filled_expr};
 use crate::params::{Params, Transitions};
@@ -78,7 +78,7 @@ impl Session {
     /// The same is raised past `MAX_NESTING` nested contexts
     /// (`db/nested.rs`).
     pub(in crate::db) fn invoke(&self, cx: StatementContext<'_>, t: &TriggerDesc, given: Invocation) -> Result<Option<Vec<Value>>> {
-        self.invoked(cx, t, given).map_err(|e| triggered_exception(t, &e))
+        self.invoked(cx, t, given).map_err(|e| triggered_exception(t, e))
     }
 
     /// The work of `invoke`, its error not yet made the trigger's.
@@ -234,12 +234,8 @@ pub(crate) fn trigger_texts(t: &TriggerDesc) -> Result<(Option<String>, String)>
 /// [ISO/IEC 9075-2:2023 §15.21 GR6m, §23.1 GR4g] The triggered action
 /// exception of trigger `t`, raised for `cause`. It is SQLSTATE 09000,
 /// about the trigger and its table, with the SQLCODE and text of the cause.
-fn triggered_exception(t: &TriggerDesc, cause: &SqlError) -> SqlError {
-    let msg = format!(
-        "[ISO/IEC 9075-2:2023 §15.21 GR6m] the triggered action of trigger {} failed: SQLSTATE {}: {}",
-        t.name,
-        cause.sqlstate().as_str(),
-        cause.described()
-    );
-    SqlError::new(cause.code, msg).with_state(SqlState::TRIGGERED_ACTION_EXCEPTION).about(Subject::trigger(t.name.parts(), t.table.parts()))
+/// An exception of an action nested in this one is told once, its
+/// triggers named with this one (RULES.md D1585).
+fn triggered_exception(t: &TriggerDesc, cause: SqlError) -> SqlError {
+    SqlError::triggered(t.name.to_string(), cause).about(Subject::trigger(t.name.parts(), t.table.parts()))
 }

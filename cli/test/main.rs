@@ -39,6 +39,9 @@ mod connections;
 mod edits;
 mod exported;
 mod extensions;
+// The icon is linked into the program on Windows alone (RULES.md D1601).
+#[cfg(windows)]
+mod icon;
 mod imports;
 mod manual;
 mod plain;

@@ -86,8 +86,7 @@ where
         for me in 0..width {
             let (queues, failed, work, range) = (&queues, &failed, &work, &range);
             let run = move || worker(me, (queues, failed), stop, |m| work(range(m)));
-            let handle = thread::Builder::new()
-                .name(format!("{WORKER_NAME}-{me}"))
+            let handle = super::builder(format!("{WORKER_NAME}-{me}"))
                 .spawn_scoped(scope, run)
                 .map_err(|e| SqlError::new(Code::Api, format!("[DESIGN] a graph search worker could not be started: {e}")))?;
             handles.push(handle);

@@ -95,7 +95,7 @@ The condition information items, of condition 1:
 |---|---|---|
 | CONDITION_NUMBER | exact | 1 |
 | RETURNED_SQLSTATE | character | The SQLSTATE |
-| CLASS_ORIGIN, SUBCLASS_ORIGIN | character | `ISO 9075` for the standard's classes; `TURBOREL` for Turborel's own, as TB911 |
+| CLASS_ORIGIN, SUBCLASS_ORIGIN | character | `ISO 9075` for the standard's classes; `TURBOREL` for Turborel's own, as TB911 and 53100 |
 | MESSAGE_TEXT | character | The message, as the client shows it, without its position |
 | MESSAGE_LENGTH, MESSAGE_OCTET_LENGTH | exact | Its length in characters, and in octets |
 | CONSTRAINT_CATALOG, CONSTRAINT_SCHEMA, CONSTRAINT_NAME | character | The constraint or assertion broken |
@@ -255,4 +255,5 @@ variables as targets.
 
 [Errors](../../user/10-errors.md), [SQLSTATE](../../appendix/a-sqlstate.md),
 [The Embedded Library](../../client/06-embedding.md),
-[DECLARE HANDLER](declare-handler.md), [SIGNAL](signal.md)
+[DECLARE HANDLER](declare-handler.md), [SIGNAL](signal.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

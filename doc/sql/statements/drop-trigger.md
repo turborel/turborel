@@ -76,4 +76,5 @@ triggers.
 ## SEE ALSO
 
 [CREATE TRIGGER](create-trigger.md), [DROP TABLE](drop-table.md),
-[DROP VIEW](drop-view.md)
+[DROP VIEW](drop-view.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

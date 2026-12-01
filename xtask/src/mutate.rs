@@ -50,6 +50,9 @@ pub enum Package {
     /// The jemalloc allocator, `turborel-jemalloc`, its unit tests alone
     /// (RULES.md D765).
     Jemalloc,
+    /// The programs' icons, `turborel-icon`, its unit tests alone (RULES.md
+    /// D1601).
+    Icon,
     /// The server program, `turboreld`.
     Turboreld,
 }
@@ -57,6 +60,11 @@ pub enum Package {
 /// \[TOOL\] The client's features its unit tests are built with, every
 /// mechanism it has.
 const CLIENT_FEATURES: &str = "tls,scram";
+
+/// \[TOOL\] The feature the core's integration tests are built with, as
+/// the gate builds them, for the hooks some of them call
+/// (`turborel-test-support`'s replication).
+const CORE_TEST_FEATURES: &str = "turborel-test-support/replication";
 
 impl Package {
     /// Its name, as cargo knows it.
@@ -70,6 +78,7 @@ impl Package {
             Package::Plugin => "turborel-plugin",
             Package::Simd => "turborel-simd",
             Package::Jemalloc => "turborel-jemalloc",
+            Package::Icon => "turborel-icon",
             Package::Turboreld => "turboreld",
         }
     }
@@ -77,9 +86,9 @@ impl Package {
     /// Its integration test binary.
     fn integration(self) -> &'static str {
         match self {
-            // The kernels' and the allocator's mutations name unit tests
-            // alone.
-            Package::Core | Package::Simd | Package::Jemalloc => "integration",
+            // The kernels', the allocator's and the icons' mutations name
+            // unit tests alone.
+            Package::Core | Package::Simd | Package::Jemalloc | Package::Icon => "integration",
             Package::Replication => "replication",
             Package::Server | Package::Client | Package::Plugin => "server",
             Package::Cli => "cli",
@@ -130,7 +139,18 @@ impl Target {
     /// The arguments of `cargo test` that choose the binary, of `package`.
     fn args(self, package: Package) -> Vec<&'static str> {
         match self {
-            Target::Integration => vec!["--test", package.integration()],
+            Target::Integration => match package {
+                Package::Core => vec!["--test", package.integration(), "--features", CORE_TEST_FEATURES],
+                Package::Replication
+                | Package::Server
+                | Package::Client
+                | Package::Cli
+                | Package::Plugin
+                | Package::Simd
+                | Package::Jemalloc
+                | Package::Icon
+                | Package::Turboreld => vec!["--test", package.integration()],
+            },
             Target::Unit => match package {
                 Package::Client => vec!["--lib", "--features", CLIENT_FEATURES],
                 Package::Core
@@ -140,6 +160,7 @@ impl Target {
                 | Package::Plugin
                 | Package::Simd
                 | Package::Jemalloc
+                | Package::Icon
                 | Package::Turboreld => {
                     vec!["--lib"]
                 }
@@ -220,6 +241,7 @@ fn unmutated_problems(root: &Path, chosen: &[&Mutation]) -> Result<Vec<String>> 
         Package::Plugin,
         Package::Simd,
         Package::Jemalloc,
+        Package::Icon,
         Package::Turboreld,
     ] {
         for target in [Target::Integration, Target::Unit] {

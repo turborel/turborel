@@ -45,6 +45,11 @@ A view of one table's rows and columns, as this one is, may be changed
 through. An UPDATE of ENGINEERS changes EMPLOYEES
 ([CREATE VIEW](../sql/statements/create-view.md)).
 
+A view may read other views, and call functions whose bodies read views
+in turn. Each is read where it is named, within the one that names it,
+and views and routine bodies nest so at most 16 deep
+([Limits](../appendix/d-limits.md#nesting)).
+
 ## Domains
 
 A *domain* is a data type with a default and constraints, which many
@@ -58,7 +63,10 @@ Every session acts as an *authorization identifier*. A server's client
 acts as the user it connected as. A schema belongs to one authorization
 identifier, and privileges are granted to them. One user is the
 database's owner, who manages the users
-([Users and Authentication](../operator/05-users.md)).
+([Users and Authentication](../operator/05-users.md)). The owner may
+also bound what one user takes of the database at once, its connections,
+its statements and the workers serving them, so one user cannot crowd
+out the others ([Limits of a user](../operator/05-users.md#limits-of-a-user)).
 
 A *role* is a name privileges are granted to, which is then granted to
 users or to other roles. A session whose user holds a role acts with

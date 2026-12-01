@@ -29,7 +29,7 @@ use super::{Plan, Violation, World};
 
 /// Moments past the end of the run's plan within which a sync waiting must
 /// have been answered, as the faults have long stopped.
-const SYNC_GRACE: u64 = 10_000;
+pub(super) const SYNC_GRACE: u64 = 10_000;
 
 /// The most ticks a replica whose disk filled waits between tries to start
 /// it again in place, as a node's job waits (`MOST_WAITS` of

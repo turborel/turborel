@@ -1974,7 +1974,9 @@ FUNCTION and CREATE PROCEDURE define a routine of an SQL routine body
 [§11.60], DROP ROUTINE, FUNCTION and
 PROCEDURE drop one [§11.62], a function is invoked in a value expression
 [§9.18, §10.4], a procedure by CALL [§16.1], and a function's body is a
-RETURN [§16.2].
+RETURN [§16.2]. The manual is
+[doc/sql/26-routines.md](doc/sql/26-routines.md), with a page of each
+statement.
 
 | Feature | Rules | What Turborel does |
 |---|---|---|
@@ -2000,10 +2002,10 @@ named argument of a function other than a polymorphic table function
 (T524), a monomorphic table function's RETURNS TABLE (T326), DYNAMIC
 RESULT SETS above 0 (T471) and a language other than SQL are refused
 with SQLCODE -900. A routine's behavior is always DEFINER's, as SR23b
-leaves it without T324. Routines do not recurse. A body binds before its
-routine exists, and a chain of routines invoking routines is refused at
-64. Procedures and
-triggered actions nest at most 16 deep (see [Limits](#limits)). The
+leaves it without T324. Routines do not recurse, as a body binds before its
+routine exists. Views and routine bodies nest at most 16 deep, counted
+together, and procedures and triggered actions nest at most 16 deep as
+they run (see [Limits](#limits)). The
 static rules leave nothing for 2F002, 2F003 and 2F004 to catch as a
 routine runs [§9.18 GR6h, GR8b], so they are never raised. FUNCTION,
 RETURNS, RETURN, CALL, SPECIFIC, ROUTINE, DETERMINISTIC, READS,
@@ -2217,6 +2219,7 @@ Persistent stored modules, ISO/IEC 9075-4, written from its 2006 draft
 (RULES.md D76, D77). Part 4 adds to Part 2's routines and triggers the
 compound statement, local variables, conditions, cursors and handlers,
 the control statements, SIGNAL and RESIGNAL, and SQL-server modules.
+The manual is [doc/sql/26-routines.md](doc/sql/26-routines.md).
 
 Subfeatures P002-01 to P002-15 of P002 (Computational completeness) are
 claimed. They are the compound statement, the handler, condition and SQL variable
@@ -5144,6 +5147,7 @@ topic. The Where column names the file that implements each.
 | 2023 §6.1 SR22, ID062, the precision of DECFLOAT written without one | 34 | `value.rs`, `parser/data_type.rs` |
 | 2023 §6.1 SR36, IL054, the range of DECFLOAT | Adjusted exponents from -6143 to 6144 | `value/decfloat.rs` |
 | 2023 §4.5.2, IA192, how a DECFLOAT value is rounded | Half to even | `value/decfloat.rs` |
+| 2023 §4.5.2, IA192, an exact number's approximation for DOUBLE PRECISION or REAL | The nearest, rounded once, a tie to the even (RULES.md D1474) | `value/decimal.rs` |
 | 2023 §4.5.2, IV119, the type of an `<approximate numeric literal>` | Approximate numeric, never DECFLOAT | `binder/values.rs` |
 | 2023 §6.30 SR1a, IV134, the precision of an arithmetic result with a DECFLOAT operand | 34 | `value/types/decfloat.rs`, `binder/expression.rs` |
 | 2023 §10.9 SR7g v, IV170, the precision of SUM and AVG of DECFLOAT | 34 | `functions.rs` |
@@ -5241,6 +5245,7 @@ The SQLSTATE classes are §22.1, in `error/state.rs` and `db/completion.rs`.
 | An exact numeric literal of more digits than 38, an approximate one beyond DOUBLE PRECISION's range | 42000, SQLCODE -103 [ISO/IEC 9075-2:2023 §5.3 SR29, SR30] (RULES.md D970) |
 | Text of such a number cast, or given as a parameter | 22003 [ISO/IEC 9075-2:2023 §6.13 GR8b ii, GR9b ii] |
 | This implementation's own conditions | Class TB, the subclass the SQLCODE's digits |
+| A change past the database's storage limit, or a member's of its group of replicas | 53100, of class 53, insufficient resources, which begins with a digit the standard leaves to the implementation [ISO/IEC 9075-2:2023 §24.1], so CLASS_ORIGIN is not ISO 9075. A change while DATABASE.READ_ONLY is ON is 25006, of a read-only SQL-transaction [§14.10 GR1] (RULES.md D1481, D1482) |
 | A server's conditions | Class 08, with 08004 for a connection refused and 08006 for one failed. 28000 for credentials refused. |
 | A commit whose commit record could not be synced | 08007, transaction resolution unknown [§4.29], in doubt until the database is opened again |
 | A conflict that undoes a statement | TB911 |
@@ -5252,6 +5257,7 @@ The SQLSTATE classes are §22.1, in `error/state.rs` and `db/completion.rs`.
 | §4.19 the size of the diagnostics area, and the order of its conditions | One condition, the statement's, successful completion too [§4.18] | `db/area.rs` |
 | IA079, 2023 §9.17 GR22 whether condition areas past the first are occupied | None. Of 09000 [§15.21 GR6m], the cause's condition is left out, MORE Y, its SQLSTATE and message within the 09000's | `db/area.rs`, `db/triggers/run.rs` |
 | §18.1 GR1e ROW_COUNT after other statements; Table 21's L; GR3b, GR3c an implementation's class origin; GR3k MESSAGE_TEXT | ROW_COUNT is 0. L is the longest character string, and it is never reached. The class origin of class TB is TURBOREL. MESSAGE_TEXT is the error's message with its rule, empty for a completion | `db/area.rs` |
+| 2023 §24.1, an implementation-defined class, and the class origin of one | Class 53, insufficient resources, subclass 100, of a change past STORAGE.MAX_BYTES, the database's own or a member's of its group. Its CLASS_ORIGIN and SUBCLASS_ORIGIN are Turborel's, not ISO 9075, as of class TB (RULES.md D1482, D1483) | `files/room.rs`, `db/area.rs` |
 | §14.1 GR6, GR7 diagnostics area limit | A statement reports one condition, so any limit of 1 or more holds | `db/session.rs` |
 | 2023 §23.1 Table 37, Table 38, IL205, the maximum length of a character string item | 32,767 characters, the longest character string varying | `db/area.rs` |
 | 2023 §23.1 GR2d, GR2e, Table 39, IE005, IV190, IV212, the identifiers and codes of this implementation's statements | Each statement's first words, and a negative code of its own, -1 to -14, as the manual's page of GET DIAGNOSTICS lists them | `db/area/commands.rs` |
@@ -5470,7 +5476,7 @@ SQLCODE -900 (RULES.md D18).
 |---|---|---|---|
 | BINARY and BINARY VARYING length | 32,767 octets | 2023 §6.1 SR4 requires only a length above 0. | `value.rs`, `parser/data_type.rs` |
 | CHARACTER length | 32,767 characters | 86 §5.5 SR2 requires only a length above 0. Values are stored padded to their length [86 §8.7 GR7b], so without a limit `CHAR(4000000000)` could allocate about 4 GB for each value. | `value.rs`, `parser/data_type.rs` |
-| Exact precision | 38 digits, for NUMERIC, DECIMAL, exact literals and every exact result. A column of more than 18 is kept in 128 bits (RULES.md D695, D698). A literal of more breaks 2023 §5.3 SR29, SQLSTATE 42000, and text of more cast to an exact type is 22003 (RULES.md D970) | 86 §5.5 SR6, SR7 and 86 §5.2 SR4 set no maximum, and 2023 §6.1 SR27a leaves it implementation-defined (IL043). | `value.rs`, `parser/data_type.rs`, `parser/literal.rs`, `value/types/exact.rs` |
+| Exact precision | 38 digits, for NUMERIC, DECIMAL, exact literals and every exact result. A column of more than 18 is kept in 128 bits (RULES.md D695, D698). A literal of more breaks 2023 §5.3 SR29, SQLSTATE 42000, and text of more whole digits cast to an exact type is 22003, never read through the nearest double (RULES.md D970, D1470) | 86 §5.5 SR6, SR7 and 86 §5.2 SR4 set no maximum, and 2023 §6.1 SR27a leaves it implementation-defined (IL043). | `value.rs`, `parser/data_type.rs`, `parser/literal.rs`, `value/types/exact.rs` |
 | FLOAT precision | 53 binary digits, and approximate literals within the range of a double | 86 §5.5 SR10 allows more precision than asked for, but sets no maximum. | `parser/data_type.rs`, `parser/literal.rs` |
 | `<unsigned integer>` | 4,294,967,295 | 86 §5.2 sets no maximum. | `parser.rs` |
 | A sum of SUM or AVG on the way to its total | 128 bits, past some 10^20 exact values of 18 digits, two of 38, or 10^18 intervals of 9 digits of days. The total is judged against 38 digits | §6.5 GR2b iv judges only the total against the range of the result, so whether a sum raises does not depend on the order of its rows (RULES.md D15). Each sum before it is kept wider than the result, but not without bound. | `functions/sum.rs` |
@@ -5480,6 +5486,7 @@ SQLCODE -900 (RULES.md D18).
 | Regular expression steps | 10,000,000, of a search with back-references | A back-reference matches no automaton, so its search goes back and can take time exponential in the string. One without any takes time linear in it, with no limit. | `regex/backtrack.rs` |
 | Grouping sets | 4,096 of a GROUP BY, and GROUPING of 59 columns | 2023 §7.13 SR14 and SR16 set no maximum, and a CUBE of n sets stands for 2 to the n. GROUPING's value is of 18 digits [§6.9 SR10b], which 2 to the 59 fits and 2 to the 60 does not. | `binder/grouping_sets.rs`, `binder/grouping_sets/expansion.rs` |
 | Trigger and procedure nesting | 16 levels of triggered actions and procedures executed within each other, past which the statement fails with SQLCODE -900, of a trigger's action SQLSTATE 09000 | §15.21 and §9.18 set no limit, and a trigger whose action executes it again would recurse until the stack overflowed. 16 levels run in half of Rust's default 2 MiB thread stack. | `db/nested.rs` |
+| View and routine body nesting | 16 levels of views and SQL routine bodies, counted together, each bound within the view or routine that names or invokes it, past which the statement is refused with SQLCODE -900 | §4.35.2 and §11.32 set no limit, and a view or a routine body is bound afresh where it is named or invoked, by a recursion within the statement's own, so a long chain would overflow the stack (RULES.md D1473). | `binder.rs`, `binder/context.rs` |
 | XMLMAP's text | 64 MiB of a mapping's data, of all its tables, held as a set function writes it, row by row, and of its XML Schema document | §9.10 to §9.17 set no limit, and a table holds rows without end. The data is held as text until it is parsed, bounded as it grows. | `functions/xml/map/rows.rs`, `functions/xml/map/data.rs` |
 | XML text and values | Elements and content models nest 512 deep. A tree holds 16 MiB of text and 1,048,576 nodes and namespace bindings. XMLPARSE reads 16 MiB more of entities' replacement texts and 64 MiB of input. A value's stored form is 64 MiB | XML 1.0 and Part 14 set no limit, and nested entities expand without end. A walk of a tree keeps a stack of its ancestors. | `xml.rs` |
 | XQuery queries | Expressions nest 64 deep. An evaluation nests 256 deep in operations and function calls. A static typing nests 256 deep in expressions, its types 256 deep, with an axis's closure of 4,096 item types. A sequence holds 1,048,576 items. One evaluation constructs nodes of 64 MiB | XQuery sets none. The parser, the analysis, the static typing and the evaluation recurse, so each is bounded within half of a thread's stack. | `xquery.rs`, `xquery/eval.rs`, `xquery/statics.rs` |

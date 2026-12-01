@@ -142,6 +142,14 @@ its TLS, if any, is begun.
 turborel: SQLCODE -919 (SQLSTATE 08004): the server has as many connections as it takes
 ```
 
+A login past its user's CONNECTION LIMIT is refused so too, once the
+client has proved who it is, and the connection closed ([Limits of a
+user](05-users.md#limits-of-a-user)).
+
+```
+turborel: SQLCODE -919 (SQLSTATE 08004): [EXTENSION] RULES.md D1486: the user BOB holds as many connections as its CONNECTION LIMIT, 2, allows
+```
+
 At most SERVER.MAX_REFUSALS such refusals are made at once. A
 connection past them too is closed at once and told nothing, so clients
 that flood the server hold no more of it than that. Either way the event
@@ -318,6 +326,13 @@ OK
                     2 |                    1
 (1 row)
 ```
+
+CONNECTIONS shows how many bytes each connection received and sent, as
+BYTES_RECEIVED and BYTES_SENT, and SERVER their sums over the
+connections served and those closed since the server started. They are
+the bytes of the protocol's messages, a compressed message counted as it
+crossed compressed, and TLS's own records are left out. A connection
+refused is not counted ([Monitoring](11-monitoring.md#the-servers-counts)).
 
 ## See also
 

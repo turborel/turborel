@@ -151,4 +151,5 @@ SQL-92 have no such statement.
 
 [RESIGNAL](resignal.md), [DECLARE HANDLER](declare-handler.md),
 [BEGIN](begin.md), [GET DIAGNOSTICS](get-diagnostics.md),
-[PREPARE](prepare.md)
+[PREPARE](prepare.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

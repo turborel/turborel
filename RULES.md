@@ -953,6 +953,21 @@ as the core of its verification approach (§8).
 | D1463 | A morsel split into partitions that outgrows the grant is read on from where its thread stopped, never again |
 | D1464 | A table whose last pass of statistics saw no row is due for one once a row is written |
 | D1465 | A read that needs no rows is told to its table's engine by `read_by_conjunction`, never by a scan begun and dropped |
+| D1470 | Text cast to an exact type is read exactly, and one of more whole digits than 38 is out of range, never read through the nearest double |
+| D1471 | A wait a signal interrupts is made again with the time left of its limit, measured from a monotonic clock as it began |
+| D1472 | Every thread Turborel makes has one stack, STACK_BYTES, set where threads are made, of twice the most the deepest statements were measured to need |
+| D1473 | Views and routine bodies nest at most 16 deep, counted together, and WKT's parentheses are bounded as they are read |
+| D1474 | An exact number's double is the one nearest its value, rounded once, a tie to the even |
+| D1480 | A database's bytes on disk are counted by one walk as it opens and kept as its file manager changes its files |
+| D1481 | DATABASE.READ_ONLY refuses every change a session asks for with SQLSTATE 25006, and leaves maintenance running |
+| D1482 | STORAGE.MAX_BYTES refuses a change that adds past it with SQLSTATE 53100, keeping a reserve derived from a checkpoint's steps |
+| D1483 | Each member tells the group its room, so the primary refuses a change a member has no room for, and the read-only switch is logged so every member holds it |
+| D1484 | SERVER_READ_ONLY reports the switch, and `Database::bytes_on_disk` gives the count to what reads it |
+| D1485 | A user may have a CONNECTION, STATEMENT and WORKER LIMIT, set by CREATE and ALTER USER and kept, logged and replicated with it |
+| D1486 | A login or statement past its user's limit is refused as past the server's own, a worker past it is not taken, and a limit lowered ends nothing |
+| D1487 | A database counts its rows read and written, its pool's and pages' traffic, its log's and archive's bytes, each where its work is, summed as SERVER is read |
+| D1488 | Each connection counts the bytes of its wire, shown in CONNECTIONS, and SERVER sums them of the connections served and closed |
+| D1489 | A primary shows each member's lag in REPLICAS, in positions of the log and in milliseconds from a mark the member has to reach |
 | D1490 | ALTER DATABASE REPLICATION PRIMARY TO hands the primary's view to a member caught up, by one view change the primary starts itself |
 | D1491 | A record a replica takes none for now is refused as a connection lost, and a primary giving its view up confirms no read after |
 | D1492 | A new member is seeded from a backup and the archive, by node settings read only where its directory is not there yet |
@@ -973,6 +988,12 @@ as the core of its verification approach (§8).
 | D1552 | OPEN DATABASE and CLOSE DATABASE open and close a database the default's configuration lists, run by the default's owner |
 | D1565 | A method whose structure takes inserts at once is filled by its inserts on every worker of the fill |
 | D1566 | A b-tree filled beside writers has each worker load its own sorted run, nothing merged |
+| D1585 | The exception of triggered actions nested in one another is told once, naming their triggers and the condition that failed the innermost |
+| D1600 | Each program has an icon of its own, from one vector source in `artwork/`, and the repository keeps only the files a release uses |
+| D1601 | A program's icon is linked into it on Windows as an object file its build script writes, with no resource compiler and no third-party crate |
+| D1602 | Each Windows build is checked to carry its icon, read back from the program as Windows reads it |
+| D1603 | The image is described by the labels of the OCI image specification, and shows the server's icon as its logo |
+| D1604 | Each program's installer icons are kept at fixed paths in `artwork/`, the same files as the program's own |
 
 ### The project
 
@@ -1019,6 +1040,10 @@ it.
 `turboreld` allocates through jemalloc by default where it builds. That
 is no third-party crate. Its C source is vendored in `jemalloc/` and
 bound by Turborel's own crate, `turborel-jemalloc` (D765).
+
+The programs' build scripts link each program's icon into it on Windows
+through `turborel-icon`, Turborel's own crate, which takes nothing beyond
+the standard library (D1601).
 
 Generated data counts too. `src/value/collation/unicode13.bin` is no
 dependency, but it cannot be read line by line. So `cargo xtask unicode`
@@ -1749,7 +1774,8 @@ Nesting is bounded by `MAX_NESTING` (16), so the deepest chain runs on
 half the default stack (`db/nested.rs`). Triggered actions and the
 procedures that CALL runs (D73) count against the one bound. Each is a
 context pushed with its owner, schema and diagnostics area. A deeper one
-fails with SQLCODE -900, raised as SQLSTATE 09000 of a trigger's action.
+fails with SQLCODE -900, raised as SQLSTATE 09000 of a trigger's action,
+which is told once however deep the chain (D1585).
 A trigger that writes its own table recurses until its WHEN condition
 stops it or the bound does.
 
@@ -21007,13 +21033,12 @@ receive: Interrupted system call" (SQLSTATE 08006) of a server that
 answered nothing wrong.
 
 So every such call is made again while it is interrupted. In the client
-that is `timeouts::uninterrupted`, around the following:
-
-- Terminate's wait for the close;
-- the debugger's wait for an event;
-- the flush after a request's bytes and after a Cancel's;
-- the TLS handshake's steps;
-- a connect by TCP or by a local socket, which makes its socket anew.
+a connection's stream, a Cancel's and the TLS handshake's are read and
+written through `timeouts::Patient`, which makes each read, write and
+flush again, Terminate's wait for the close and the debugger's wait for
+an event among them. A connect by TCP is made again by
+`timeouts::connect`, and one by a local socket by
+`timeouts::uninterrupted`, each making its socket anew.
 
 In the server, the thread that reads and writes a connection itself
 makes an interrupted read, write or flush again (`native/wire.rs`).
@@ -21024,9 +21049,8 @@ backoff, for clients (`server.rs`) and for the members of a cluster
 
 The reads and writes through the runtime are of sockets that do not
 block, which wait nowhere a signal could interrupt. The replication
-crate reads and writes no socket itself. A wait made again begins its
-timeout again, so a call interrupted waits at most its timeout after
-the last signal.
+crate reads and writes no socket itself. A wait made again is given
+what is left of its limit, never the whole of it again (D1471).
 
 ### Parallel joins
 
@@ -31035,6 +31059,546 @@ tells each partition. The unit tests check that a read so noted makes
 a writer of a matching row conflict at commit, and a writer of another
 row not.
 
+#### D1470. Text cast to an exact type is read exactly, and one of more whole digits than 38 is out of range, never read through the nearest double
+
+D970 holds that text of more whole digits than the maximum precision is
+a value no exact type fits, out of range, 22003 [ISO/IEC 9075-2:2023
+§6.13 GR8b ii, GR8a ii]. The cast did not do so. It read such text as the
+approximate number nearest, as a cast to DOUBLE PRECISION reads it, and
+then cast that number to the exact type. The double nearest 10^38 is less
+than 10^38, so the cast of the text of a one and 38 zeros to NUMERIC(38,0) gave
+99999999999999997748809823456034029568. Forty digits were out of range
+only because their double was too.
+
+Now a cast to an exact type reads its text by `cast::exact_numeric_literal`.
+An exact literal is read exactly, and one of more whole digits than 38,
+its leading zeros and underscores not counted, is 22003 whatever its
+fraction (`value/types/exact.rs`). Every way text reaches an exact type
+goes through that cast. That is CAST, a dynamic parameter's value cast
+to its type [§17.9 GR5g] and then assigned, a load's cells given as rows
+of text or by column (D1148), a descriptor's value and the SQL/JSON item
+methods that cast a string. A cast to DOUBLE PRECISION or REAL still
+reads such text as the nearest number, as D970 says.
+
+An approximate literal's text, as '1E38', is cast as the standard says.
+The value of an `<approximate numeric literal>` is a value of its
+approximate type [§5.3 GR8], and the cast is that of the literal
+[§6.13 GR8b ii], so of an approximate number to an exact type [GR8a].
+Its value is the double nearest, and an exact type holds that double's
+own value if it fits. So '1E38' cast to NUMERIC(38,0) gives the double's
+value and '1E39' is 22003. Formats stay 1.
+
+Unit tests of the reading and an integration test cast text at the
+precisions 1, 18, 19 and 38, of both signs, with leading zeros, a scale,
+underscores and exponents, and give the same edges as dynamic parameters
+and as loads by row and by column. The random queries cast text of each
+of those precisions, a digit past them at times (R-TEST-11).
+
+#### D1471. A wait a signal interrupts is made again with the time left of its limit, measured from a monotonic clock as it began
+
+A call that waits under a limit of time returns `ErrorKind::Interrupted`
+when a signal reaches its thread, with nothing lost, and D1047 makes it
+again. It was made again with its whole limit. So under signals that
+came more often than its limit, a timed wait never timed out. The
+client's `timeouts::uninterrupted` gave `TcpStream::connect_timeout`
+the whole limit each time, and the standard library's `read_exact`,
+`write_all` and `read_to_end` make an interrupted call again with the
+limit the socket keeps.
+
+Now every wait under a limit notes the monotonic clock as it begins
+(`Instant`). Each time a signal interrupts it, it is made again with what
+is left of its limit, and once nothing is left it fails as timed out,
+which a connection reports as the server not answering in time. In the
+client a connect is made so (`timeouts::connect`). A connection's stream
+is read and written through `timeouts::Patient`, which bounds the socket
+by the time left before a call made again and puts the whole limit back
+after it, so no interruption reaches the standard library's loops. The
+TLS handshake and a cancel's connection are read and written through it
+too. A stream given to `Connection::open` is bounded by its maker, so its
+calls are made again as they were. A connect to a local socket has no
+limit and is made again as before.
+
+In the server, a thread that reads or writes its connection apart from
+the runtime sets its socket's wait to the time left before a call made
+again, and once nothing is left takes it as a wait run out
+(`native/wire/waits.rs`). A connection's home waits for a job for what is
+left of its time kept after a wakeup with none (`native/home.rs`). The
+runtime's own reads, writes, accepts and timers wait nowhere a signal
+interrupts, and the replication crate reads no socket itself. The pool's
+wait for a connection, a named pipe's wait while busy and the CLI's
+waits already count from a deadline or wait without a limit.
+
+The unit tests make each interruption with a stream or a call of their
+own and each wait's time with a clock of their own. No signal is sent
+and no clock read.
+
+#### D1472. Every thread Turborel makes has one stack, STACK_BYTES, set where threads are made, of twice the most the deepest statements were measured to need
+
+A statement is bound, planned and run by recursion over its tree, and
+each recursion is bounded by a limit (R-CF-6). So a statement needs at
+most the stack its deepest form needs. Threads took the size their maker
+gave by default. That is 2 MiB for a thread of the standard library,
+which RUST_MIN_STACK changes, 2 MiB for tokio's, and the system's own
+for the main thread. So whether the deepest statement fit depended on
+the thread it ran on and on the environment. A change once made the
+deepest chain of joins need more than half the default stack, which a
+test caught and 88aea703 took back.
+
+Now one constant, `threads::STACK_BYTES`, gives every thread its stack.
+`threads::builder` makes a named thread of that stack, and every thread
+of the database, the server, the command-line client and the plug-in SDK
+begins from it, the scoped ones too. The server's runtime gives it to
+its I/O threads and its blocking threads, where statements run
+(`thread_stack_size`). The xtask check of R-SAFE-5 counts the builder as
+a place that makes threads. A program's main thread is the system's,
+and runs no statement of a connection.
+
+The size is derived from a measurement. The support crate's `stack`
+module holds the deepest statements the limits allow (D1473). They are
+each statement shape at the parser's limit of nesting, the deepest chain
+of joins, triggers and procedures nested past their limit, views on
+views and functions in functions to the limit of expansion with the
+deepest text each holds, and the deepest JSON, XML, regular expression
+and WKT the readers take. A recursive query is a loop, and is there to
+show it. The `stack_need` program finds by halving the least stack each
+needs, each try a process of its own, built as the tests are and as a
+release is. It was run on a hosted runner of Linux, macOS and Windows.
+STACK_BYTES is a power of two at least twice the most of those, so a
+build of other frames or a platform's larger ones has room. The
+server's test `stack` runs every case on a blocking thread of the
+runtime and on a thread of the builder, each case in a process of its
+own, so a case that overflows fails the test by name. A plug-in plan form
+nested to its limit is read and taken back on a thread of that stack in
+its unit tests, and an integration test plans and runs one, the example
+plug-in's rule NESTING putting a query within DISTINCTs to the limit.
+
+The size is no setting. It is fixed by the limits, which are fixed too,
+and a smaller one would let a valid statement overflow. A stack is
+reserved address space, of which a thread touches only what it uses.
+
+#### D1473. Views and routine bodies nest at most 16 deep, counted together, and WKT's parentheses are bounded as they are read
+
+The parser bounds the nesting of a statement's text (R-CF-6). But a view
+named in a query is expanded where it is named, its own text bound by a
+recursion within the query's, and so is the body of an SQL-invoked
+routine where it is invoked. A view's text and a routine's are each
+bound afresh. The chain of routine bodies was bounded by 64, and began
+again within each view, and views were not bounded at all. So a chain
+of views, or of views and functions in turn, bound by a recursion as
+deep as its definitions went, and a long enough chain overflowed the
+stack.
+
+Now a binder's context counts the views and routine bodies it is bound
+within (`Context::expanded`). Each view expanded and each routine body
+bound adds one, and past `binder::MAX_EXPANDED`, 16, the statement is
+refused with SQLCODE -900, SQLSTATE 0A000. The count is a byte, which
+keeps a context as small as it was. Each level may hold the deepest text
+the parser takes, so the deepest statement is bounded by the product,
+and D1472 measures it. A limit of the parser's 64 was tried first, and
+64 views each of the deepest subqueries overflowed the stack of D1472 in
+a test build. The limit is 16, as deep as triggers and procedures nest
+as they run, and its deepest statement fits that stack twice. CREATE VIEW binds its
+query within the view itself, as it is read, so a view that could not be
+read is not defined, and CREATE FUNCTION and CREATE PROCEDURE bind a body
+within its routine already.
+
+A chain of views was costly in another way. The privileges a view's
+owner holds on it are derived from those on what it reads, and SELECT
+and REFERENCES each asked for those, so each view of a chain found them
+twice and a chain of n views took 2^n steps to define or read. A chain
+of 64 did not end, which the test of the limit showed while it was 64.
+Now `privileges::derived` finds those on each table or view the view
+reads once (`Underlying`). Defining a view expands each view below it,
+and each of those finds the privileges on what it reads, so the cost
+grows with the square of the chain's length and no longer doubles at
+each view. A unit test counts the times they are found as each view of a
+chain of 16 is defined, and the last view finds them at most the square
+of its depth times as often as the first. The random queries read the last of 16 views
+on views, invoke the last of 16 functions each invoking the one before,
+and read WKT nested near the geometry's limit and near the reader's
+(R-TEST-11).
+
+The WKT reader recursed over the parentheses of its text before the
+geometry's nesting limit of 16 was checked, so text nested 200,000 deep
+overflowed the stack. Its lexer now counts the open parentheses and
+refuses more than 128, SQLCODE -900. A level of a value opens at most
+five lists, a solid's shells, surfaces, polygons, curves and points, so
+eight a level are more than any value the limit of 16 takes.
+
+The other recursions were audited and were bounded already. JSON text
+nests 128 deep, XML 512, XQuery 64 and 256, a regular expression's groups
+64, a type 16, a full-text pattern 100, a plug-in's plan form 400, and
+triggers and procedures nest 16 deep. A recursive query and cascaded
+actions are loops.
+
+#### D1474. An exact number's double is the one nearest its value, rounded once, a tie to the even
+
+An exact number becomes a double where it meets an approximate one in
+arithmetic, in a cast to DOUBLE PRECISION or REAL, and in the functions
+that compute in doubles. Its approximation for an approximate type is a
+value of that type with no other value between it and the number, and
+which of the two is taken is implementation-defined [ISO/IEC
+9075-2:2023 §4.5.2, IA192]. Turborel takes the nearer, a tie going to
+the even, as IEEE 754 rounds. `Decimal::to_f64` did not give it. It rounded the units to a
+double, then the power of ten of the scale, then their quotient, so a
+value of more than 53 bits of units, or of a scale past 22, could be
+one place off. Comparison already used the nearest double, by a second
+function, so a value could compare by one double and compute by another.
+
+Now `Decimal::to_f64` rounds once. Units of at most 2^53 at a scale of
+at most 22 are each a double exactly, so their one division rounds
+once, and that is the common case. A scale of 0 is a cast of the units,
+which rounds once. Any other value is read from its digits, as Rust's
+parsing rounds to nearest. The second function is gone, and comparison,
+hashing and arithmetic share the one double. A unit test checks values
+that were one place off, and the cases of each branch.
+
+#### D1480. A database's bytes on disk are counted by one walk as it opens and kept as its file manager changes its files
+
+STORAGE.MAX_BYTES (D1482) and a counter of a user's bytes need the
+bytes a database's files hold, cheaply and right after a crash. A walk
+of the directory per statement costs a system call per file, so the
+count is kept instead (`files/meter.rs`).
+
+As the database opens, once it holds its directory's lock, one walk of
+the file system it was given finds every file under the directory and
+counts its length. That is right after a crash and a clean close alike,
+as it reads the files as they are. Opened again in place, it walks
+again. From then on each file its file manager opens keeps its length in
+a cell the count shares. A write past its end adds what it reached past,
+a size set moves it either way, a removal or a removal of a directory
+takes its files' bytes, and a rename over a file takes the bytes of the
+one replaced. A file a handle holds open as the walk runs keeps its
+cell, so its writes go on moving the count. Reading the count is one
+load.
+
+Every file in the directory counts. That is the data file, its side
+files, the catalog, the log, the undo store, the column store's groups,
+spill files, a state transfer staged in `transfer/`, the plug-ins'
+directories and the lock. A backup's target and the archive lie
+elsewhere and do not. A file written there by another file system than
+the database's, as a transfer of pages stages its files, is counted at
+the next open, and at its length if the manager opens it first. The side
+files and the catalog are also kept apart, as the reserve is derived of
+them. A database opened from no directory counts none.
+
+#### D1481. DATABASE.READ_ONLY refuses every change a session asks for with SQLSTATE 25006, and leaves maintenance running
+
+An operator needs to stop a database's changes for a while, for a
+migration, an audit or a full disk, and keep serving reads. A database
+setting serves, not a statement of its own, as a database setting is
+already logged and replayed, kept across a restart, given as the server
+starts or set by SET DATABASE as it runs, set by the owner alone, and
+shown in INFORMATION_SCHEMA.SETTINGS. A statement would need all of that
+built again.
+
+While it is ON, every change a session asks for is refused, with the
+SQLSTATE of a change in a read-only transaction [ISO/IEC 9075-2:2023
+§14.10 GR1], 25006, and SQLCODE -917. A change is a row of a persistent
+table inserted, updated, merged, deleted or truncated, any SQL-schema
+statement, a grant and a revocation among them, a statement of an index
+or of a user, and a value drawn from a sequence generator, as that moves
+its generator. The commit of a transaction that logged a change before
+the switch was turned on is refused too, and it is rolled back. The
+check is where a READ ONLY transaction's is, at each statement, nested
+ones of routines and triggers among them, so a CALL of a routine that
+only reads is taken.
+
+Queries run, and so do a session's own settings and its temporary
+tables' rows, as neither is logged. The operator's statements of the
+database run, SET DATABASE, so the switch is turned off again, ALTER
+DATABASE, BACKUP DATABASE, CREATE RESTORE POINT, RESCAN BACKUP TARGET,
+the ending of a connection and an index's merge of its delta, load and
+unload. Checkpoints, the collection of old row versions, statistics, the
+freezing of groups, the syncs, archiving and truncation of the log and
+the writing of files in new formats run, as no session asks for them and
+none changes what the database holds. So the check is in the session's
+path, not in the log's, which those write through.
+
+#### D1482. STORAGE.MAX_BYTES refuses a change that adds past it with SQLSTATE 53100, keeping a reserve derived from a checkpoint's steps
+
+A database whose disk fills fails its writes of I/O (D57), and a
+checkpoint that cannot write keeps the log from being truncated, so the
+room it would free never comes. STORAGE.MAX_BYTES, a node setting, 0 for
+none, bounds the bytes counted (D1480) below the disk's size, and keeps
+room within it for the work that frees room (`files/room.rs`).
+
+The reserve is what a checkpoint may write before it frees anything. Its
+capture puts at most every page the buffer pool holds in the sealed side
+file, beside what the side files hold already. Its commit copies that
+batch into the data file, which grows by at most as much, before the
+side file is removed. Its image goes in the catalog, whose compaction
+writes the last image to a file of its own before the old one goes. Its
+record and the entries it logs may begin a segment of the log. So the
+reserve is twice the side files and STORAGE.POOL_BYTES, and the catalog
+and LOG.SEGMENT_BYTES. Collection and maintenance run under a
+checkpoint's turn or between them, so the one reserve serves them all.
+
+A change is admitted while the bytes counted, what it is about to
+write and the reserve stay within the limit. Only when they would pass
+it are the data file's free pages taken off, as the pager fills them
+before it grows the file. A statement that may add is admitted as it
+begins, an INSERT, an UPDATE, a MERGE, a definition and a statement of
+an index or a user, and its transaction is noted growing. Each record
+it then holds is admitted for every byte it holds, so each run of its
+records written before its commit is admitted before it is written, and
+so is its commit for the records it still holds. A chunk of a large
+object, a batch of rows inserted together and the records of rows given
+by column are admitted for their bytes before they go to the table, as
+they are written before their record is held. A refusal is
+SQLCODE -918 with SQLSTATE 53100. Class 53 begins with a digit, which
+the standard leaves to the implementation [ISO/IEC 9075-2:2023 §24.1],
+so GET DIAGNOSTICS gives its class origin as Turborel's. A DELETE,
+TRUNCATE TABLE and a DROP are not refused, as they free room once a
+checkpoint has taken them, nor are the operator's statements of D1481.
+
+The limit is read from the settings as they are published, so a change
+by SET DATABASE holds for the next statement, raised or lowered.
+
+The reserve also bounds what a statement writes past the limit between
+two of its admissions. The log writes nothing not admitted, as its runs
+and its commit are admitted before they are written and a checkpoint
+writes only records held, which were admitted, but for a new segment of
+at most LOG.SEGMENT_BYTES. A large object's chunk and a batch of rows are
+admitted before they are written, and a chunk's object header is within
+a page. Each page written back goes to a side file, which holds a page
+once however often it is written (D30). Those written back between two
+admissions were dirty in the pool at the first, at most
+STORAGE.POOL_BYTES, or made dirty by the one change between beyond the
+bytes admitted for it, the space its rows' pages leave free and, for each
+index, the pages its entries and a split write. Call those W. So the files pass what the
+first admission saw by at most the pool, W, a page and a segment. That
+admission left the reserve below the limit, and the reserve holds the
+pool twice and a segment. One pool and the segment cover their own
+terms, and the second pool covers W and the page. So one statement
+never takes the files past the limit while one row's pages fit in the
+pool, as a pool of any use holds them, and otherwise past it by no more
+than what those pages pass the pool by. A batch's rows count as one row
+here. Statements running at once
+are each admitted alone, so each may write its own such bytes.
+
+#### D1483. Each member tells the group its room, so the primary refuses a change a member has no room for, and the read-only switch is logged so every member holds it
+
+A backup applies its group's log through replay, not a session, so
+neither bound of D1481 and D1482 stops it. That is chosen. A backup
+refusing a change its group committed would hold other rows than its
+primary, and the group's members must hold the same. So the limit is
+held across the group at the primary instead. Each member's
+STORAGE.MAX_BYTES is a node setting never logged, as each node's disk is
+its own.
+
+Each member's driver looks at its database's room each turn, the bytes
+its files hold less the free pages, its reserve and its limit, and tells
+them to every member in a frame of its own over the group's transport,
+the link its records and acknowledgments go by. The frame begins with
+0xF2, beside a state transfer's 0xF0 and 0xF1, which no consensus frame
+begins with, so the driver takes it before the consensus sees it. A
+room is told once it changes, at most once a tick, and again unchanged
+every VR heartbeat's ticks, so one lost is soon made good. Each driver
+keeps the last room each member told, and gives its database the least
+room among the members its transport links. A change is admitted only
+while it fits that room as well as its own, and is refused otherwise
+with the same SQLSTATE 53100. So the primary refuses a change before a
+member it sends its records to has no room for it. A member that stops
+reporting, crashed or cut off, is judged by the last room it told. A
+member's limit raised or lowered is told at the next tick, so the
+primary takes or refuses changes again as soon as it hears. Every
+member's room is judged, not a quorum's, as each is sent every record.
+A frame is the driver's own and the protocol stays at version 1.
+
+A backup whose limit was lowered before the primary heard of it still
+applies what the group commits, and its disk then fails it as D57 says
+if it fills. It serves again once it has room.
+
+DATABASE.READ_ONLY is the database's setting, logged as a setting is,
+so every member applies it at the same place in the log and a backup
+promoted holds it. A backup refuses changes as a follower anyway, and
+once promoted it refuses them still until the switch is turned off at
+the new primary.
+
+#### D1484. SERVER_READ_ONLY reports the switch, and `Database::bytes_on_disk` gives the count to what reads it
+
+`Session::takes_changes` is false while DATABASE.READ_ONLY is ON, as it
+is for a follower, so a native session's status SERVER_READ_ONLY is YES
+and a client's role reads the database as one that takes no change
+(D190). The status is told after the next statement once it changes.
+
+`Database::bytes_on_disk` gives the count of D1480 as one load, for a
+program and for counters of a user's or a database's use. It is the
+count the limit is judged by, so what a counter shows is what refuses.
+
+#### D1485. A user may have a CONNECTION, STATEMENT and WORKER LIMIT, set by CREATE and ALTER USER and kept, logged and replicated with it
+
+An operator bounds what one user takes of a server shared by many. The
+server's own settings bound all users together, SERVER.MAX_CONNECTIONS
+the connections, SERVER.WORKERS the statements running and
+EXECUTOR.WORKERS the executor's pool (D290). A user given none of the
+three limits is bounded by them alone, as before.
+
+A `<user limit>` is `{ CONNECTION | STATEMENT | WORKER } LIMIT
+<unsigned integer>`, or NO before the resource to take its limit away.
+CREATE USER takes any number after its password, and ALTER USER takes
+one or more in place of a password or CREATE ROLE. A resource is named
+once in a statement, else SQLCODE -103 at the second. A limit may be 0,
+which refuses every connection or statement of the user, or for
+workers runs each of its statements on its own thread. STATEMENT,
+WORKER and LIMIT are non-reserved words. No part of ISO/IEC 9075 has a
+statement of users, so the syntax follows that of D43's statements.
+
+The limits are definitions, as the users are (`db/users/limits.rs`).
+ALTER USER reads the user's limits and sets those it names in one
+change of the state, so two at once never lose one. Each change is
+logged as a record of its own kind, USER_LIMITS, of the user's name and
+its three limits whole, so replay sets them and needs nothing before
+it. A checkpoint keeps every user's limits after the users allowed to
+create roles. A user dropped loses its limits. As log records, they
+reach every replica and are enforced by the one that serves. Formats
+stay 1, the record and the image changed in place.
+
+INFORMATION_SCHEMA.USERS shows each user's limits in CONNECTION_LIMIT,
+STATEMENT_LIMIT and WORKER_LIMIT, null where it has none, and a server's
+CONNECTIONS shows each connection's user's limits in the same columns.
+
+Unit tests write and read the limits and change them by resource, and
+round-trip both records. Integration tests set, change and show them by
+statement and API, refuse their wrong forms, and keep them across a
+checkpoint and a crash. A replication test holds that a backup has the
+primary's limits and enforces them once promoted.
+
+#### D1486. A login or statement past its user's limit is refused as past the server's own, a worker past it is not taken, and a limit lowered ends nothing
+
+A server refuses a login past its user's CONNECTION LIMIT with SQLSTATE
+08004, as it refuses a connection past SERVER.MAX_CONNECTIONS, and
+counts it among REFUSED. The check is made as the connection is shown
+authenticated, under the lock of the connections shown, so two logins of
+one user never both pass the last place. It counts the user's other
+connections that are authenticated, so a client that has not proved who
+it is holds no place of anyone's. A ChangeUser counts the connection
+under the new user.
+
+A statement past its user's STATEMENT LIMIT is refused at once with
+SQLCODE -918, as a prepared statement past SERVER.MAX_STATEMENTS is. It
+does not wait, since a session waiting would hold a worker of the
+server's that the user's running statements may need to end. A
+statement counts while it runs, of a session of the user's in a server
+or an embedded program, and a cursor while it is opened. Every way a
+session starts work is admitted. That is a statement run directly or
+prepared, EXECUTE, EXECUTE IMMEDIATE and EXECUTE GQL, a cursor opened,
+and the API's prepare, cursor declared, plan explained, table resealed
+and own schema made. A call made within a statement that holds a place,
+as EXECUTE runs what it names and a GQL request its statements, takes
+none more, so a limit of 1 still runs them. COMMIT, ROLLBACK, FETCH,
+CLOSE, GET DIAGNOSTICS and the wait for a told commit to be durable
+count under no limit, so a session refused can still end its
+transaction and read why. What the database does with no session, its
+host program's definitions and its maintenance, is no user's and is
+counted under none. The count
+is one per user, alone on its cache lines (D782), and a session keeps
+its user's gauge between calls, so while no user has a limit a
+statement reads one flag and nothing more.
+
+A user's WORKER LIMIT is a share of the executor's workers (D290) for
+all its statements together (`threads/share.rs`). A run of morsels takes
+a place of the share for each morsel a worker runs for it and gives it
+back as the morsel ends. A worker that finds no place takes no morsel,
+and the statement's own thread, which counts under no share, takes the
+rest. So a share slows a statement and never refuses or stalls it.
+
+A limit lowered below what its user holds takes nothing away. The
+connections stay open, the statements run on to their end, and the
+morsels running end as they would. Nothing more is taken until the user
+holds less than the new limit. Ending a connection is the operator's,
+as for a user whose password changed (D43).
+
+Unit tests hold that a share takes no more places than its most and
+that a run with a share of one lets one worker in. Integration tests
+refuse a statement and a cursor past a STATEMENT LIMIT while another of
+the user's waits, let the uncounted statements and another user's run,
+and let a statement run on to its end under a limit lowered to 0.
+Others refuse each other way a session starts work past the limit, and
+run EXECUTE IMMEDIATE and EXECUTE of a prepared statement under a limit
+of 1. A server test refuses a login past a CONNECTION LIMIT with 08004
+and shows the limits in CONNECTIONS.
+
+### Operator counters
+
+#### D1487. A database counts its rows read and written, its pool's and pages' traffic, its log's and archive's bytes, each where its work is, summed as SERVER is read
+
+An operator running a server unattended watches what it does by
+INFORMATION_SCHEMA.SERVER, and a count that every statement adds to
+would cost every statement. So no count of this kind is kept where all
+sessions write. Each is kept where its work is, and the sum is made as
+SERVER is read, `Database::counted` giving it to a program that embeds
+the library.
+
+A session keeps its own block of counts, alone on its cache lines
+(`txn/stop/activity/counts.rs`). ROWS_READ is the rows its scans read,
+as STATEMENT_STATISTICS counts them (D521). ROWS_WRITTEN is the rows
+its data changes inserted, updated or deleted, as each one's ROW_COUNT
+says, a data change a routine runs counting as one of its own.
+The rows a referential action changes are not in a ROW_COUNT, and not
+counted. LAST_STATEMENT_ENDED is when its
+last call ended, a statement, a fetch or a commit, by the database's
+clock (D54). The session's threads write the block by relaxed adds and
+stores, and no lock. It is listed with the database as its first
+statement runs (`db/database/counts.rs`), and once no session holds it
+it is folded into the counts of sessions ended as the list is next read
+or added to, as the tallies of statements are.
+
+POOL_HITS and POOL_MISSES are the data file's buffer pool's own counts,
+the hits counted by thread. PAGES_READ is its pager's pages read from
+disk, those never written left out, and PAGES_WRITTEN its pages
+written. LOG_BYTES is the bytes the log appended since it was set,
+told by its positions (`Log::bytes_between`, D1231) from where they
+were last read to its end and added up as they are read, so no append
+counts them. A log that numbers its records, as a replica's does, may
+let go of records between two reads and loses their bytes from the
+count. ARCHIVE_PENDING_BYTES is the bytes of the records after the
+last one archived through the log's end, null while archiving is off
+or before the archiver has found how far the archive goes. BYTES_ON_DISK
+is the count of the database's files that STORAGE.MAX_BYTES admits a
+change against (D1480, D1482), the one `Database::bytes_on_disk` reads,
+so what an operator watches is what the limit sees. It is null of a
+database opened from no directory, which counts no file.
+
+These counts begin at 0 as the database is made and go on when it is
+opened again in place, as the counts of transactions ended do (D334).
+None is kept in its files.
+
+#### D1488. Each connection counts the bytes of its wire, shown in CONNECTIONS, and SERVER sums them of the connections served and closed
+
+A connection's wire counts the bytes of the protocol's frames, each
+frame received as it is taken and the replies as they are queued to be
+written, a compressed frame as sent compressed, and TLS's own records
+left out (`shown/traffic.rs`). Only the thread holding the wire writes
+the counts, by relaxed adds on the connection's own block, alone on its
+cache lines. CONNECTIONS shows them as BYTES_RECEIVED and BYTES_SENT.
+As a connection's row goes its bytes are added to those of the
+connections closed, and SERVER shows those added to the bytes of the
+connections served. A connection refused is not counted. The counts
+begin at 0 as the server starts.
+
+#### D1489. A primary shows each member's lag in REPLICAS, in positions of the log and in milliseconds from a mark the member has to reach
+
+A primary in its view's normal status knows from each backup's
+acknowledgements what the backup holds durable, and so its lag. The
+consensus tells it by `Consensus::progress`, whose default tells
+nothing, so a plug-in consensus shows no lag. Viewstamped Replication
+tells its op-number and each backup's highest PREPAREOK of the view, or
+the log the primary took over for a backup not heard from yet.
+
+LAG_LSN is the primary's last position less the member's. LAG_MS is
+measured by the driver at its ticks with one mark a member
+(`driver/lags.rs`). While the member lacks records a measurement
+begins at the primary's last position and the instant it is seen, and
+it ends once the member holds that position, when the next begins. So
+LAG_MS is how long ago the primary had appended a record the member
+still lacks. Of a member that keeps up it is at most about twice the
+true lag, and of one that does not it grows. Keeping a time for every
+record appended would cost each append, and one mark a member costs
+nothing between ticks. The primary shows itself lagging by none, and
+any node that is not such a primary shows both null.
+
 #### D1490. ALTER DATABASE REPLICATION PRIMARY TO hands the primary's view to a member caught up, by one view change the primary starts itself
 
 An operator moves the primary to a chosen member before taking the
@@ -31650,6 +32214,156 @@ they merge, so the tree holds the records of one merged load whatever
 order the runs come in. The integration tests compare the raw records of
 a b-tree built on four threads and on one.
 
+#### D1585. The exception of triggered actions nested in one another is told once, naming their triggers and the condition that failed the innermost
+
+A triggered action that fails raises the triggered action exception,
+SQLSTATE 09000, for the condition that failed it [ISO/IEC 9075-2:2023
+§15.21 GR6m]. An action nested in another fails that one too, and so on
+out to the statement, so a trigger that fires itself until the bound of
+nesting (D71) stops it fails each of its levels in turn. Told as each
+level wraps the message of the one within it, the trigger's name and
+the rule were repeated at every level, a message of the bound's depth.
+
+The exception keeps, as `SqlError::triggered` (`error/triggered.rs`),
+the triggers whose actions failed and the condition that failed the
+innermost. An action whose failure is such an exception adds its own
+trigger to that list and does not tell the inner message again. The
+message names the innermost trigger, then the triggers it was nested
+in, a run of one trigger by its name and a count, then the SQLSTATE and
+message of the condition, each rule cited once. Its SQLCODE is the
+condition's, and it is about the outermost trigger, as GET DIAGNOSTICS
+gives TRIGGER_NAME [§23.1 GR4g]. A procedure raises no exception of its
+own as it fails, so a chain of procedures tells its failure as it
+was raised, and function bodies nest only as they are bound (D1473).
+
+#### D1600. Each program has an icon of its own, from one vector source in `artwork/`, and the repository keeps only the files a release uses
+
+`turboreld` and `turborel` have icons of their own, in the family of
+Turborel Studio's. Each is a white rounded square, Studio's own outline,
+holding a flat-shaded ribbon. The server's is a helix of three even
+turns in maroon, which reads as a database's cylinder. The client's is a
+prompt `>_` in green.
+
+The icons came as the kit `turborel-icons-0.1.0.zip` attached to issue
+80, whose SHA-256 is
+`2b2278c3d63ad2d2359ab16b01841465e598bb466d8a60dd63140533d4db6fbc`. It
+holds a folder for each program with its vector icon, `icon.svg`, and
+the rasters made from it, the set Studio ships. Each vector icon was
+read whole before it was committed. It holds a title, gradients and
+shapes, and no script, no reference outside itself and no foreign
+object. `artwork/turboreld-icon.svg` and `artwork/turborel-icon.svg` are
+the kit's two `icon.svg` files unchanged, beside the logos, and
+`artwork/README.md` gives the source of each file there.
+
+The repository keeps only the files some part of a release uses.
+
+- Each program's Windows icon is the kit's `icon.ico`, committed in its
+  package as `turboreld/turboreld.ico` and `cli/turborel.ico`, where its
+  build script reads it (D1601). It holds PNG images of 16, 24, 32, 48,
+  64, 128 and 256 pixels, 32 bits each, the sizes Windows' shell shows a
+  program at.
+- The manual shows each vector icon from `doc/images/`, the artwork's
+  file drawn at 32 pixels, since the documentation site serves only what
+  is under `doc/`. A test holds each copy to the artwork's picture.
+- The README shows the artwork's files.
+- The installers' icons are in `artwork/` (D1604).
+- The kit's PNGs of single sizes, its Linux `hicolor` tree and its
+  Windows tiles are not committed. No release makes a Linux package
+  with a desktop entry, or a Windows package of the store, the only
+  places that would show them. A release that makes one commits the
+  kit's files it needs with it.
+
+The build does not make the rasters from the vector icons, as that
+needs a rasterizer of SVG, which the standard library lacks. A new icon
+comes as a new kit, and its vector icon and its icon file are committed
+together.
+
+#### D1601. A program's icon is linked into it on Windows as an object file its build script writes, with no resource compiler and no third-party crate
+
+Windows shows the icon a program's file holds among its resources, its
+first group icon. A resource is usually made by a resource compiler from
+a script and then linked. Each Windows toolchain has a compiler of its
+own, and each crate that drives one needs that one installed, so neither
+is used.
+
+`turborel-icon` (`icon/`), Turborel's own crate on the standard library
+alone, writes the resources itself. Each program's `build.rs` calls
+`turborel_icon::embed` with the program's icon file. For a Windows
+target it reads the icon, writes an object file of one `.rsrc` section
+in `OUT_DIR`, and has cargo link that object into the package's
+programs by `cargo:rustc-link-arg-bins`. For any other target it does
+nothing, as a program there carries no icon. An icon file that is
+missing or is no icon fails the build.
+
+The section is the tree the PE format's specification gives. Its types
+are RT_ICON, holding each image as the icon file holds it, numbered 1 to
+n, and RT_GROUP_ICON, holding one group icon numbered 1 that lists the
+images by number. Each resource is in the neutral language, which a
+lookup in any language finds. That is the tree a resource compiler makes
+of one icon. The object is COFF. Each data entry holds its resource's
+offset in the section, and a relocation of the machine's ADDR32NB makes
+it an address relative to the image. An x86 object carries `@feat.00`
+too, saying it is fit for `/SAFESEH`, which rustc links x86 programs
+with.
+
+Every Windows linker makes such a section the program's resources. The
+system's `link.exe` and LLVM's take a resource compiler's objects the
+same way, and GNU ld those of `windres`. So one object serves the MSVC
+and GNU targets alike. The machines are x86, x86-64, ARM and ARM64, the
+architectures Windows runs on. A Windows target of another architecture
+builds its programs without icons, and cargo shows a warning that says
+so.
+
+#### D1602. Each Windows build is checked to carry its icon, read back from the program as Windows reads it
+
+`turborel_icon::program_icon` reads a program's file as the PE format
+lays it out. It follows the resource table to the first group icon and
+reads each image the group names. The programs' tests
+`turboreld/test/icon.rs` and `cli/test/icon.rs` run on Windows. Each
+reads its program back and requires its icon to be its icon file, every
+image byte for byte. `verify` runs on Windows for every change to main
+(D21), and the archives of a release and of a nightly are built from a
+commit of main, so no release's program can lack its icon unseen. The
+crate's own tests link its objects with a small linker of their own and
+read them back on every platform.
+
+#### D1603. The image is described by the labels of the OCI image specification, and shows the server's icon as its logo
+
+The Dockerfile labels the image with the OCI annotations a registry
+shows, its title, description, home page, documentation, source,
+vendor and license. `image.yml` adds its version and revision when it
+publishes it.
+
+The OCI specification defines no logo, and it reserves the namespace
+`org.opencontainers` to itself, so no label there may name one. The
+logo is given as `io.artifacthub.package.logo-url`, the label the
+public index of cloud native packages reads for a container image. It
+is the server's icon, `artwork/turboreld-icon.svg`, since the image runs
+the server. The Dockerfile names the file on main, and `image.yml`
+names it at the commit it publishes, so an image keeps the logo it was
+built with.
+
+#### D1604. Each program's installer icons are kept at fixed paths in `artwork/`, the same files as the program's own
+
+A release's installers show each program by its icon, the macOS
+package by an icon of Apple's format and the Windows installer by an
+icon file. Their workflow is built apart from this decision, so the
+icons are kept where it can name them, a path that does not move.
+
+- `artwork/turboreld.icns` is the kit's `icon.icns` of the server
+  unchanged, 16 to 1024 pixels as Apple's tool lays them out. It was
+  read as data before it was committed. It holds the images, PNG streams
+  and two small bitmaps, and the tool's record of the icon's name, and
+  nothing else. One package holds both programs and shows the server's
+  icon, so the client's `icon.icns` is not committed.
+- `artwork/turboreld.ico` and `artwork/turborel.ico` are the kit's
+  `icon.ico` of each program, the same file as the one its build script
+  links into it (D1601). A test holds each pair to the same bytes, so an
+  installer never shows an icon other than the program's.
+
+The program's own copy stays in its package, as cargo packages a crate
+from its folder alone and a checkout on Windows may not make a link.
+
 ## 2. Project layout
 
 ```
@@ -31674,7 +32388,7 @@ TRADEMARK.md            the use of the name and the logos
 SECURITY.md             how to report a vulnerability
 AGENTS.md               the guide for coding agents
 CLAUDE.md               points Claude Code to AGENTS.md
-artwork/                the logos
+artwork/                the logos, and the programs' icons (D1600)
 .github/                CI (workflows/), issue forms, labels, the pull
                         request template
 src/                    the library (lib.rs), one concept per module
@@ -31699,6 +32413,8 @@ simd/src/               the kernels in vector instructions (D460)
 simd/examples/          benchmarks of the kernels
 jemalloc/               the server program's allocator, over the C
                         source vendored in vendor/ (D765)
+icon/src/               the programs' icons, which their build scripts
+                        link into them on Windows (D1601)
 replication/src/        the replication crate (D57)
 replication/test/       its integration tests
 support/src/            fixtures shared by the crates' tests

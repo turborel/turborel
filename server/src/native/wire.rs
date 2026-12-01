@@ -28,7 +28,9 @@ use turborel::value::types::TypeRegistry;
 use turborel_protocol::compress::{COMPRESSED, compress_frames, decompress};
 use turborel_protocol::{Failure, HEADER, Reply, Request, broken};
 
+use crate::shown::Traffic;
 use crate::transport::Transport;
+use waits::{Budget, again};
 
 /// \[DESIGN\] The bytes a connection holds for what its client sends. The
 /// inbox grows past them for a longer request, by at most `RESERVED` at a
@@ -61,6 +63,9 @@ pub(super) struct Wire {
     /// Whether the inbox holds what the client sent and is not taken yet,
     /// as the connection's watch is told (`transport/watch.rs`).
     ahead: Arc<AtomicBool>,
+    /// \[EXTENSION\] The bytes it received and sent, as CONNECTIONS shows
+    /// them (RULES.md D1488).
+    traffic: Arc<Traffic>,
 }
 
 /// A whole request in the inbox, as `Wire::arrived` finds it.
@@ -140,7 +145,14 @@ impl Wire {
     pub(super) fn new(transport: Box<dyn Transport>, max_body: u32, types: TypeRegistry) -> Wire {
         let (out, compress, diagnostics) = (Vec::new(), None, false);
         let ahead = Arc::new(AtomicBool::new(false));
-        Wire { transport, inbox: vec![0; INBOX], start: 0, end: 0, max_body, types, out, sent: 0, compress, diagnostics, ahead }
+        let traffic = Arc::default();
+        Wire { transport, inbox: vec![0; INBOX], start: 0, end: 0, max_body, types, out, sent: 0, compress, diagnostics, ahead, traffic }
+    }
+
+    /// \[EXTENSION\] Counts its bytes from now on in `traffic`, its
+    /// connection's (RULES.md D1488).
+    pub(super) fn counted(&mut self, traffic: Arc<Traffic>) {
+        self.traffic = traffic;
     }
 
     /// Compresses each frame sent of at least `threshold` bytes from now
@@ -191,11 +203,13 @@ impl Wire {
 
     /// Reads what the client sends apart from the runtime, waiting at most
     /// `within` for it, and says whether anything came. Nothing comes if
-    /// the transport cannot be read so.
+    /// the transport cannot be read so. A read a signal interrupts is made
+    /// again with the time left (`waits.rs`).
     pub(super) fn fill_within(&mut self, within: Duration) -> Result<bool> {
         self.make_room();
         let Wire { transport, inbox, start, end, .. } = self;
         let Some(direct) = transport.direct() else { return Ok(false) };
+        let budget = Some(Budget::from_now(within));
         direct.wait(within).map_err(|e| cannot_receive(&e))?;
         loop {
             let read = direct.read(inbox.get_mut(*end..).unwrap_or_default());
@@ -210,8 +224,9 @@ impl Wire {
                     if nothing_yet(&e) {
                         return Ok(false);
                     }
-                    if e.kind() != ErrorKind::Interrupted {
-                        return Err(cannot_receive(&e));
+                    let retried = again(direct, e, budget).map_err(|e| cannot_receive(&e))?;
+                    if !retried {
+                        return Ok(false);
                     }
                 }
             }
@@ -279,6 +294,7 @@ impl Wire {
     /// Takes the next request's `len` bytes. The inbox, once emptied,
     /// shrinks back to `INBOX`.
     fn consume(&mut self, len: usize) {
+        self.traffic.received(len);
         self.start = self.start.saturating_add(len);
         self.note_ahead();
         if self.start == self.end {
@@ -325,6 +341,7 @@ impl Wire {
             self.out.clear();
             self.sent = 0;
         }
+        let queued = self.out.len();
         let mut plain = Vec::new();
         let into = if self.compress.is_some() { &mut plain } else { &mut self.out };
         for reply in replies {
@@ -333,6 +350,7 @@ impl Wire {
         if let Some(threshold) = self.compress {
             compress_frames(&mut self.out, &plain, threshold);
         }
+        self.traffic.sent(self.out.len().saturating_sub(queued));
     }
 
     /// The bytes queued and not yet sent.
@@ -351,6 +369,12 @@ impl Wire {
     /// wrote all of it. The rest is for `send_rest`. None of it is written
     /// if the transport cannot be written so.
     pub(super) fn sent_now(&mut self) -> Result<bool> {
+        self.sent_by(None)
+    }
+
+    /// Writes as `sent_now` does, a write a signal interrupts made again
+    /// with the time left of `budget`, if given (`waits.rs`).
+    fn sent_by(&mut self, budget: Option<Budget>) -> Result<bool> {
         let Wire { transport, out, sent, .. } = self;
         let Some(direct) = transport.direct() else { return Ok(false) };
         while *sent < out.len() {
@@ -362,8 +386,9 @@ impl Wire {
                     if nothing_yet(&e) {
                         return Ok(false);
                     }
-                    if e.kind() != ErrorKind::Interrupted {
-                        return Err(cannot_send(&e));
+                    let retried = again(direct, e, budget).map_err(|e| cannot_send(&e))?;
+                    if !retried {
+                        return Ok(false);
                     }
                 }
             }
@@ -377,8 +402,9 @@ impl Wire {
                     if nothing_yet(&e) {
                         return Ok(false);
                     }
-                    if e.kind() != ErrorKind::Interrupted {
-                        return Err(cannot_send(&e));
+                    let retried = again(direct, e, budget).map_err(|e| cannot_send(&e))?;
+                    if !retried {
+                        return Ok(false);
                     }
                 }
             }
@@ -394,8 +420,9 @@ impl Wire {
     /// The write failed, so the connection is gone.
     pub(super) fn sent_within(&mut self, within: Duration) -> Result<bool> {
         let Some(direct) = self.transport.direct() else { return Ok(false) };
+        let budget = Budget::from_now(within);
         direct.wait(within).map_err(|e| cannot_send(&e))?;
-        self.sent_now()
+        self.sent_by(Some(budget))
     }
 
     /// Sends the rest of the replies queued, through the runtime.
@@ -455,141 +482,11 @@ impl Wire {
     }
 }
 
+mod waits;
+
+// Unit tests of the wire's framing and queueing (RULES.md R-TEST-1).
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A wire of one end of a pipe of `capacity` bytes, taking bodies of
-    /// at most `max_body`, and the other end.
-    fn piped(capacity: usize, max_body: u32) -> (Wire, tokio::io::DuplexStream) {
-        let (near, far) = tokio::io::duplex(capacity);
-        (Wire::new(Box::new(near), max_body, TypeRegistry::default()), far)
-    }
-
-    /// `request`, encoded.
-    fn encoded(request: &Request) -> Vec<u8> {
-        let mut out = Vec::new();
-        request.encode(&mut out);
-        out
-    }
-
-    /// Verifies: [DESIGN] RULES.md D42. A request is read whole from the
-    /// bytes it arrives in, however they are split. The next sent with it
-    /// is found arrived, taken if asked for, and left if not or if it is not
-    /// whole. A wire that no thread reads itself reads nothing apart from
-    /// the runtime and sends nothing so, and the runtime sends it all.
-    #[test]
-    fn requests_are_framed_from_the_bytes_that_arrive() {
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        runtime.block_on(async {
-            let (mut wire, mut far) = piped(1024, 1024);
-            let mut bytes = encoded(&Request::Query { sql: "SELECT 1".into(), ends: false, attributes: Vec::new(), multi: false });
-            bytes.extend(encoded(&Request::Terminate));
-            bytes.extend(encoded(&Request::Fetch { statement: 1, cursor: 0, rows: 2 }));
-            let rest = bytes.split_off(3);
-            far.write_all(&bytes).await.unwrap();
-            let far = tokio::spawn(async move {
-                far.write_all(&rest).await.unwrap();
-                far
-            });
-            {
-                let Request::Query { sql, .. } = wire.receive().await.unwrap() else { panic!("not the value expected") };
-                assert_eq!(sql, "SELECT 1");
-            }
-            assert!(!wire.is_direct());
-            assert!(!wire.fill_within(Duration::from_millis(1)).unwrap(), "not read apart from the runtime");
-            assert!(matches!(wire.arrived(|_| None::<()>), Arrived::Left), "whole, not taken");
-            let terminate = wire.arrived(|request| matches!(request, Request::Terminate).then_some(()));
-            assert!(matches!(terminate, Arrived::Taken(())));
-            assert!(matches!(wire.receive().await.unwrap(), Request::Fetch { statement: 1, cursor: 0, rows: 2 }));
-            assert!(matches!(wire.arrived(|_| Some(())), Arrived::Awaited), "nothing there");
-            wire.queue(&[Reply::Suspended]);
-            assert!(!wire.sent_now().unwrap(), "not written apart from the runtime");
-            wire.send_rest().await.unwrap();
-            let mut far = far.await.unwrap();
-            let mut expected = Vec::new();
-            Reply::Suspended.encode(&mut expected);
-            let mut got = vec![0; expected.len()];
-            far.read_exact(&mut got).await.unwrap();
-            assert_eq!(got, expected);
-            wire.close().await;
-            assert_eq!(far.read(&mut got).await.unwrap(), 0, "closed");
-        });
-    }
-
-    /// Verifies: [DESIGN] RULES.md D231, D233. Replies queued wait behind
-    /// those not yet sent and go in one write. Once all are sent, the next
-    /// queued begins the buffer anew, so it holds one write's replies, not
-    /// every reply sent. A request come whole is seen without taking it.
-    /// Many come whole hold the inbox at `INBOX`, and the server reads no
-    /// more until they are taken.
-    #[test]
-    fn replies_queue_into_one_write_and_requests_are_seen_whole() {
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        runtime.block_on(async {
-            let (mut wire, mut far) = piped(1 << 20, 1 << 20);
-            let mut one = Vec::new();
-            Reply::Suspended.encode(&mut one);
-            wire.queue(&[Reply::Suspended]);
-            wire.queue(&[Reply::Suspended]);
-            assert_eq!(wire.queued(), 2 * one.len(), "behind the first");
-            wire.send_rest().await.unwrap();
-            assert_eq!(wire.queued(), 0);
-            wire.queue(&[Reply::Suspended]);
-            assert_eq!(wire.out.len(), one.len(), "begun anew");
-            wire.send_rest().await.unwrap();
-            let mut got = vec![0; 3 * one.len()];
-            far.read_exact(&mut got).await.unwrap();
-            assert_eq!(got, one.repeat(3));
-            assert!(!wire.has_whole());
-            let mut many = Vec::new();
-            for _ in 0..2_000_u32 {
-                many.extend(encoded(&Request::Fetch { statement: 1, cursor: 0, rows: 2 }));
-            }
-            far.write_all(&many).await.unwrap();
-            assert!(matches!(wire.receive().await.unwrap(), Request::Fetch { .. }));
-            assert!(wire.has_whole(), "the next come whole, not taken");
-            assert_eq!(wire.inbox.len(), INBOX, "read no further than the inbox");
-        });
-    }
-
-    /// Whether `receiving` is still waiting after a moment.
-    async fn still_waiting(receiving: impl Future<Output = Result<Request>>) -> bool {
-        tokio::time::timeout(Duration::from_millis(50), receiving).await.is_err()
-    }
-
-    /// Verifies: [DESIGN] RULES.md D42. A body longer than
-    /// SERVER.MAX_MESSAGE_BYTES is refused by its header, before it is
-    /// read. A long body allowed is taken as its bytes arrive. The inbox
-    /// grows by at most `RESERVED` at a time, is never reserved whole, and
-    /// shrinks back once the request is taken. A client closing within a
-    /// message fails the connection.
-    #[test]
-    fn a_body_is_taken_as_it_arrives_never_reserved_whole() {
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        runtime.block_on(async {
-            let (mut short, mut client) = piped(1 << 20, 16);
-            let long = Request::Query { sql: "x".repeat(200_000), ends: false, attributes: Vec::new(), multi: false };
-            let bytes = encoded(&long);
-            client.write_all(&bytes[..HEADER]).await.unwrap();
-            let refused = short.receive().await.unwrap_err();
-            assert!(refused.msg.contains("longer than"), "{}", refused.msg);
-            let (mut wire, mut far) = piped(1 << 20, u32::MAX);
-            far.write_all(&bytes[..RESERVED]).await.unwrap();
-            assert!(still_waiting(wire.receive()).await);
-            assert!(wire.inbox.len() <= bytes.len() && wire.inbox.len() < 2 * RESERVED, "grown by steps: {}", wire.inbox.len());
-            far.write_all(&bytes[RESERVED..]).await.unwrap();
-            {
-                let Request::Query { sql, .. } = wire.receive().await.unwrap() else { panic!("not the value expected") };
-                assert_eq!(sql.len(), 200_000);
-            }
-            assert_eq!(wire.inbox.len(), INBOX, "shrunk back");
-            far.write_all(&bytes[..HEADER + 10]).await.unwrap();
-            drop(far);
-            assert!(wire.receive().await.unwrap_err().msg.contains("closed within a message"));
-        });
-    }
-}
+mod tests;
 
 // A stream whose calls a signal interrupts, read and written apart from
 // the runtime (RULES.md D1047).

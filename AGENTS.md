@@ -62,6 +62,7 @@ Project automation is Rust in `xtask/`, never shell scripts (D7, R-TOOL-1).
 | `simd/` | `turborel-simd` | kernels on vector instructions, chosen at run time |
 | `replication/` | `turborel-replication` | Viewstamped Replication and its extension points, std only |
 | `jemalloc/` | `turborel-jemalloc` | the server program's default allocator, over jemalloc's vendored C |
+| `icon/` | `turborel-icon` | the programs' icons, which their build scripts link into them on Windows |
 | `support/` | `turborel-test-support` | fixtures the crates' tests share |
 | `xtask/` | `xtask` | the project's checks and tools |
 

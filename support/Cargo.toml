@@ -33,6 +33,12 @@ required-features = ["replication"]
 name = "unicode_check"
 required-features = ["database"]
 
+# The stack the deepest statements need, of each case of `stack.rs`
+# (RULES.md D1472).
+[[bin]]
+name = "stack_need"
+required-features = ["database"]
+
 [features]
 client = ["dep:turborel-client"]
 server = ["client", "dep:turborel", "dep:turborel-protocol", "dep:turborel-server", "turborel-server/test-support", "dep:tokio"]
