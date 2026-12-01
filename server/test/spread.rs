@@ -25,8 +25,14 @@ const ROWS: usize = 3_000;
 const LOBS: usize = 300;
 
 /// What a session reading in parts of few morsels sets, so even a small
-/// table is read in many morsels on two threads.
-pub(crate) const PARTS: [&str; 3] = ["SET EXECUTOR.MORSEL_ROWS = 64", "SET EXECUTOR.PARALLEL_MIN_ROWS = 0", "SET EXECUTOR.DEGREE = 2"];
+/// table is read in many morsels on two threads, its links counted as
+/// costing nothing, so its parts spread.
+pub(crate) const PARTS: [&str; 4] = [
+    "SET EXECUTOR.MORSEL_ROWS = 64",
+    "SET EXECUTOR.PARALLEL_MIN_ROWS = 0",
+    "SET EXECUTOR.DEGREE = 2",
+    "SET EXECUTOR.SPREAD_MORSEL_COST = 0",
+];
 
 /// The queries compared, one of each kind of part.
 const QUERIES: [&str; 10] = [

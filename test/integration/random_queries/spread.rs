@@ -25,8 +25,14 @@ use super::{Outcome, Scope, agree, condition, filled, plan, query};
 use crate::common::{Rng, exec, rows};
 
 /// What a session reading in parts sets, so the small tables are read in
-/// many morsels on two threads.
-const PARTS: [&str; 3] = ["SET EXECUTOR.MORSEL_ROWS = 4", "SET EXECUTOR.PARALLEL_MIN_ROWS = 0", "SET EXECUTOR.DEGREE = 2"];
+/// many morsels on two threads, the links counted as costing nothing, so
+/// their parts spread.
+const PARTS: [&str; 4] = [
+    "SET EXECUTOR.MORSEL_ROWS = 4",
+    "SET EXECUTOR.PARALLEL_MIN_ROWS = 0",
+    "SET EXECUTOR.DEGREE = 2",
+    "SET EXECUTOR.SPREAD_MORSEL_COST = 0",
+];
 
 /// Of ten links a member opens, how many are cut off, declined, lost
 /// midway and given a failed morsel. The rest serve.

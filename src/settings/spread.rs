@@ -9,12 +9,14 @@ use super::{Definition, Effect, Key};
 pub const EXECUTOR_SPREAD_MEMBERS: Key = Key(100);
 /// EXECUTOR.SPREAD_WORKERS.
 pub const EXECUTOR_SPREAD_WORKERS: Key = Key(101);
+/// EXECUTOR.SPREAD_MORSEL_COST.
+pub const EXECUTOR_SPREAD_MORSEL_COST: Key = Key(102);
 
 /// A setting a session may set for itself, from its next statement.
 const SESSION: (bool, Effect) = (true, Effect::Statement);
 
 /// The settings of spreading, in the order of their keys.
-pub(super) fn definitions() -> [Definition; 2] {
+pub(super) fn definitions() -> [Definition; 3] {
     [
         defined(
             ("EXECUTOR.SPREAD_MEMBERS", at_least(0), count(0)),
@@ -25,6 +27,11 @@ pub(super) fn definitions() -> [Definition; 2] {
             ("EXECUTOR.SPREAD_WORKERS", at_least(0), count(0)),
             SESSION,
             "The threads each member is asked to give a part spread to it, no more than its own EXECUTOR.WORKERS. Zero, the default, means as many as the part runs on here.",
+        ),
+        defined(
+            ("EXECUTOR.SPREAD_MORSEL_COST", at_least(0), count(700)),
+            SESSION,
+            "What each morsel a member gives back costs this member in the round trips of its link, in rows read, and a part's opening on its members as many as twenty morsels. The planner spreads a part only where the rows it reads outweigh its rows given back and these. The default is that of links between hosts of one network, and zero counts none, as of links that cost nothing. Its rows are the same either way.",
         ),
     ]
 }

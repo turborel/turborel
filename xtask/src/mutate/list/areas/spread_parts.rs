@@ -22,7 +22,7 @@ const RIGHTS: &str = "spread::a_member_reads_a_part_as_the_session_that_asked_it
 const LOOK: &str = "parts::asked::tests::a_member_serves_once_applied_through_and_declines_once_its_wait_is_over";
 
 /// Each mechanism of spreading taken away, which its test must then fail.
-pub const SPREAD_PARTS: [Mutation; 19] = [
+pub const SPREAD_PARTS: [Mutation; 22] = [
     Mutation {
         name: "spread-without-spreader",
         package: Package::Server,
@@ -48,10 +48,40 @@ pub const SPREAD_PARTS: [Mutation; 19] = [
         package: Package::Core,
         breaks: "a part whose rows given back are as many as it reads is spread",
         file: "src/physical/parallel/spread.rs",
-        original: "    if read <= returned {",
-        replacement: "    if read < returned {",
+        original: "    if read <= returned || read <= cost_of(here) * opened {",
+        replacement: "    if read < returned || read <= cost_of(here) * opened {",
         integration: &[],
         unit: &["physical::parallel::spread::tests::a_part_is_worth_the_members_its_rows_given_back_leave_room_for"],
+    },
+    Mutation {
+        name: "spread-opening-uncounted",
+        package: Package::Core,
+        breaks: "a part whose threads here read less than it costs to open on members is spread",
+        file: "src/physical/parallel/spread.rs",
+        original: "    if read <= returned || read <= cost_of(here) * opened {",
+        replacement: "    if read <= returned {",
+        integration: &[],
+        unit: &["physical::parallel::spread::tests::a_part_is_worth_the_members_its_rows_given_back_leave_room_for"],
+    },
+    Mutation {
+        name: "spread-scans-unpriced",
+        package: Package::Core,
+        breaks: "a part weighs the rows its tables hold, not its scans as priced past their zones, and spreads a scan its zones cut short",
+        file: "src/physical/parallel/spread.rs",
+        original: "    let read = scanned(stream).unwrap_or_else(|| cost_of(rows));",
+        replacement: "    let read = cost_of(rows);",
+        integration: &[],
+        unit: &["physical::parallel::spread::tests::a_part_weighs_its_scans_as_priced_and_its_links"],
+    },
+    Mutation {
+        name: "spread-links-free",
+        package: Package::Core,
+        breaks: "a part counts no cost of the links its morsels come back over, and spreads morsels that read little",
+        file: "src/physical/parallel/spread.rs",
+        original: "    let trips = cost_of(db.settings.count(EXECUTOR_SPREAD_MORSEL_COST));",
+        replacement: "    let trips = cost_of(db.settings.count(EXECUTOR_SPREAD_MORSEL_COST)) * 0.0_f64;",
+        integration: &[],
+        unit: &["physical::parallel::spread::tests::a_part_weighs_its_scans_as_priced_and_its_links"],
     },
     Mutation {
         name: "placed-members-first",
@@ -158,8 +188,8 @@ pub const SPREAD_PARTS: [Mutation; 19] = [
         package: Package::Core,
         breaks: "a part spreads to members its morsels leave none for",
         file: "src/physical/parallel/spread.rs",
-        original: "    asked.min(worth((read, returned), (degree, workers))).min(morsels.saturating_sub(degree).div_euclid(workers.max(1)))",
-        replacement: "    asked.min(worth((read, returned), (degree, workers))).min(morsels.max(1))",
+        original: "    asked.min(worth(costs, (degree, workers))).min(morsels.saturating_sub(degree).div_euclid(workers.max(1)))",
+        replacement: "    asked.min(worth(costs, (degree, workers))).min(morsels.max(1))",
         integration: &[],
         unit: &["physical::parallel::spread::tests::a_part_spreads_only_as_each_bound_leaves_a_member"],
     },
