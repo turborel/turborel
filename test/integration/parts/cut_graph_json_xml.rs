@@ -117,8 +117,8 @@ fn a_json_read_in_parts_gives_its_rows() {
 /// index method, filtered past the index, gives alone the rows it gives in
 /// parts cut by rows, and queries joined by AND, read of every lookup,
 /// the rows they give alone.
-/// Of `xml_primary`, a lookup it answers whole costs too little to run in
-/// parts. Of `xml_value`, a lookup compared with no value reads every entry and is
+/// Of `xml_primary`, whose reads the planner finds too dear or too cheap
+/// to run in parts, the rows are compared alone. Of `xml_value`, a lookup compared with no value reads every entry and is
 /// not cut, its index's search giving no cuts (`index::xml` unit tests),
 /// and its rows are the same, though EXPLAIN names the order its method
 /// cuts in.
@@ -145,16 +145,18 @@ fn an_xml_read_in_parts_gives_its_rows() {
         exec(&s, &format!("CREATE INDEX I ON T (X) USING {method}")).unwrap();
         exec(&s, "COMMIT WORK").unwrap();
         let named = "SELECT K FROM T WHERE XMLEXISTS('//item[name = \"n1\"]' PASSING BY REF X) AND K > 1500 ORDER BY K";
-        // An XML_PRIMARY index answers this lookup whole, no row checked
-        // again, and its read costs too little to run in parts.
+        // An XML_PRIMARY index's reads cost the planner more than the
+        // table's scan or too little to run in parts, so of it the rows
+        // are compared alone; its cuts are its unit tests' (`index::xml`).
         if method == "XML_PRIMARY" {
             same_rows(&s, named);
         } else {
             same_in_parts(&s, named, "row");
         }
         let gifts = "SELECT K FROM T WHERE XMLEXISTS('//order[.//gift]//item' PASSING BY REF X) AND K > 30 ORDER BY K";
-        // Of XML_VALUE a lookup of no value reads every entry, so it is not cut.
-        if method == "XML_VALUE" {
+        // Of XML_VALUE a lookup of no value reads every entry, so it is not
+        // cut, and of XML_PRIMARY the rows are compared alone, as above.
+        if method == "XML_VALUE" || method == "XML_PRIMARY" {
             same_rows(&s, gifts);
         } else {
             same_in_parts(&s, gifts, "row");
